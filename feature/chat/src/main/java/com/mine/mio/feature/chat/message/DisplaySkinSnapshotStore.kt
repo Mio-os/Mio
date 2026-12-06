@@ -23,12 +23,15 @@ internal class DisplaySkinSnapshotStore(
     private val dirProvider: () -> File,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     private val debounceMs: Long = FLUSH_DEBOUNCE_MS,
+    private val currentNodeIdProvider: () -> String = { "local" },
 ) {
     constructor(
         dir: File,
         scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
         debounceMs: Long = FLUSH_DEBOUNCE_MS,
     ) : this(dirProvider = { dir }, scope = scope, debounceMs = debounceMs)
+
+    internal fun newChatSessionKey(): String = newChatSessionKeyFor(currentNodeIdProvider())
 
     @Serializable
     internal data class Entry(
@@ -237,12 +240,9 @@ internal class DisplaySkinSnapshotStore(
         // 新聊天虚拟期（sessionId=null）合成缓存键：非本机节点追加 :nodeId 后缀隔离，防止切节点串开场白缓存。
         internal const val NEW_CHAT_SESSION_KEY = "newchat"
 
-        internal fun newChatSessionKey(): String {
-            val nodeId = org.koin.core.context.GlobalContext.getOrNull()
-                ?.getOrNull<com.mine.mio.core.domain.repository.NodeFileRepository>()
-                ?.scopeNodeId
-                ?.takeIf { it.isNotBlank() && it != "local" }
-            return if (nodeId == null) NEW_CHAT_SESSION_KEY else "$NEW_CHAT_SESSION_KEY:$nodeId"
+        internal fun newChatSessionKeyFor(nodeId: String?): String {
+            val clean = nodeId?.takeIf { it.isNotBlank() && it != "local" }
+            return if (clean == null) NEW_CHAT_SESSION_KEY else "$NEW_CHAT_SESSION_KEY:$clean"
         }
         const val TAG = "DisplaySkinSnapshotStore"
         const val SUFFIX = ".skin.json"

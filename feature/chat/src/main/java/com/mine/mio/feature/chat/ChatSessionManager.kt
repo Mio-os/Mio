@@ -39,12 +39,12 @@ internal class ChatSessionManager(
     private val greetings: ChatGreetingSeeder,
     private val savedScrolls: SavedScrollRegistry,
     private val skinSnapshots: DisplaySkinSnapshotStore,
-    private val finalMarkdown: com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache,
+    private val finalMarkdown: com.mine.mio.feature.chat.pipeline.FinalMarkdownCache,
     private val scope: CoroutineScope,
     private val sendCommands: com.mine.mio.core.domain.session.SessionSendCommands,
     internal val sessionDrafts: com.mine.mio.feature.chat.viewstate.SessionDraftStore =
         com.mine.mio.feature.chat.viewstate.SessionDraftStore(),
-    private val scaffoldCaches: com.mine.mio.feature.chat.component.ChatScaffoldCaches? = null,
+    private val scaffoldCaches: com.mine.mio.feature.chat.pipeline.ChatScaffoldCaches? = null,
 ) {
     private val _uiState: MutableStateFlow<ChatUiState> get() = store._uiState
     // deletedSessions = 已删会话墓碑（切会话收集器晚一拍写回草稿/缓存时的门卫）
@@ -179,9 +179,9 @@ internal class ChatSessionManager(
             }
         }
         if ((markdownEnabled || skin?.scripts?.isNotEmpty() == true) && cache.messages.isNotEmpty()) {
-            val range = com.mine.mio.feature.chat.component.firstPreparedRange(cache.messages, saved)
+            val range = com.mine.mio.feature.chat.pipeline.firstPreparedRange(cache.messages, saved)
             if (!range.isEmpty()) {
-                val inputs = com.mine.mio.feature.chat.message.parts.richtext.MarkdownDisplayInputs(
+                val inputs = com.mine.mio.feature.chat.pipeline.MarkdownDisplayInputs(
                     latex = latexEnabled,
                     skin = skin,
                     macro = null,

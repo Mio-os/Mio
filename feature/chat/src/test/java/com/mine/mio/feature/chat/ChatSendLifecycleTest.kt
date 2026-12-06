@@ -7,8 +7,8 @@ import com.mine.mio.core.domain.session.*
 import com.mine.mio.core.model.*
 import com.mine.mio.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.mio.feature.chat.message.SavedScrollRegistry
-import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache
-import com.mine.mio.core.contentui.render.FinalMarkdownDiskStore
+import com.mine.mio.feature.chat.pipeline.FinalMarkdownCache
+import com.mine.mio.core.contentui.cache.FinalMarkdownDiskStore
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentHost
 import java.lang.reflect.Proxy
 import kotlinx.coroutines.CompletableDeferred

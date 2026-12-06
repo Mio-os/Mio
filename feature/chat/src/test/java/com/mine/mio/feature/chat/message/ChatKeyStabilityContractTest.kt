@@ -1,10 +1,12 @@
 package com.mine.mio.feature.chat.message
 
+import com.mine.mio.feature.chat.pipeline.contentDocumentKey
+
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.NativeSearchReport
 import com.mine.mio.core.model.NativeWebSearch
-import com.mine.mio.feature.chat.message.document.PartKey
-import com.mine.mio.feature.chat.message.document.PartKeyMapper
+import com.mine.mio.feature.chat.pipeline.PartKey
+import com.mine.mio.feature.chat.pipeline.PartKeyMapper
 import com.mine.mio.feature.chat.message.parts.ChainStep
 import com.mine.mio.feature.chat.message.parts.MessagePartBlock
 import com.mine.mio.feature.chat.message.parts.groupMessageParts

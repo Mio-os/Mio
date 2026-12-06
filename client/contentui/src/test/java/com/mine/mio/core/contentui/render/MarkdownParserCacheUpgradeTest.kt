@@ -1,5 +1,9 @@
 package com.mine.mio.core.contentui.render
 
+import com.mine.mio.core.contentui.cache.FinalMarkdownCodec
+import com.mine.mio.core.contentui.cache.FinalMarkdownKey
+import com.mine.mio.core.contentui.cache.FinalMarkdownMaxEntry
+
 import com.mine.mio.core.contentui.document.DocumentBlock
 import com.mine.mio.core.contentui.document.InlineNode
 import org.junit.jupiter.api.Assertions.assertEquals

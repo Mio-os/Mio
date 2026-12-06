@@ -1,5 +1,7 @@
 package com.mine.mio.feature.chat.message
 
+import com.mine.mio.feature.chat.pipeline.contentDocumentKeys
+
 import com.mine.mio.core.model.ChatMessagePart
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test

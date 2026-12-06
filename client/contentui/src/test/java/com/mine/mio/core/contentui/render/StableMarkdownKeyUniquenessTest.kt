@@ -1,5 +1,8 @@
 package com.mine.mio.core.contentui.render
 
+import com.mine.mio.core.contentui.cache.FinalMarkdownCodec
+import com.mine.mio.core.contentui.cache.FinalMarkdownMaxEntry
+
 import com.mine.mio.core.contentui.document.ChatDocumentCompiler
 import com.mine.mio.core.contentui.document.CompletionMode
 import com.mine.mio.core.contentui.document.DisplayOptions

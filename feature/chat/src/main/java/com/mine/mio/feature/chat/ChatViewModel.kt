@@ -37,6 +37,19 @@ class ChatViewModel internal constructor(
         bindDisplayMacroEvaluator(viewModelScope, evaluator, shellState, uiState)
     }
 
+    init {
+        com.mine.mio.feature.chat.pipeline.bindPresentationPipeline(
+            scope = viewModelScope,
+            pipeline = host.presentationPipeline,
+            finalMarkdown = host.finalMarkdown,
+            scaffoldCaches = host.scaffoldCaches,
+            savedScrolls = host.sessionScrolls,
+            uiState = uiState,
+            shellState = shellState,
+            macroEvaluator = macroEvaluator,
+        )
+    }
+
     // 语音输入编排（长按胶囊录音 → 松手识别 → 回填草稿）。lazy：首次长按才实例化；
     // 录音协程跑在 [viewModelScope]，页面销毁即取消（不遗留麦克风占用）。
     internal val voiceInput: VoiceInputController by lazy {
@@ -79,8 +92,13 @@ class ChatViewModel internal constructor(
     // 跨导航压栈保活的主体转场热快照缓存（随节点切换自动清场）。
     internal val scaffoldCaches get() = host.scaffoldCaches
 
-    // 纯 Kotlin 内容加工管道（脱离 Compose 生命周期，切页/退桌面不断电，节点切换自动清场）。
-    internal val presentationPipeline get() = host.presentationPipeline
+    // 纯 Kotlin 内容加工管道成品流（由 ViewModel 协程主动驱动，UI 只读消费，切页/退桌面不断电）。
+    internal val preparedPages: StateFlow<Map<String, com.mine.mio.feature.chat.pipeline.PreparedChatContent>>
+        get() = host.presentationPipeline.pages
+
+    internal val slashRegistry get() = host.slashRegistry
+    internal val mediaRepo get() = host.mediaRepo
+    internal val nodeFiles get() = host.nodeFiles
 
     // 生成通知器（进程级）：ChatScreen 只用它维护「页面在屏」——通知的收发判断全在通知器内，页面侧不写通知规则。
     internal val notifier: ChatGenerationNotifier get() = host.notifier

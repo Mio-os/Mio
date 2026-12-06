@@ -20,7 +20,7 @@ import com.mine.mio.core.contentui.PreparedCode
 import com.mine.mio.core.contentui.rememberContentState
 import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.message.LocalReadPart
-import com.mine.mio.feature.chat.message.LocalContentDocumentKey
+import com.mine.mio.feature.chat.pipeline.LocalContentDocumentKey
 import com.mine.mio.core.contentui.render.MarkdownCodeBlock
 import dev.chrisbanes.haze.HazeState
 

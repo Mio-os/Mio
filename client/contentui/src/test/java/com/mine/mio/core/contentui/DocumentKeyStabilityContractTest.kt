@@ -6,8 +6,8 @@ import com.mine.mio.core.contentui.document.DisplayOptions
 import com.mine.mio.core.contentui.document.DocumentBlock
 import com.mine.mio.core.contentui.document.DocumentId
 import com.mine.mio.core.contentui.document.SourceStamp
-import com.mine.mio.core.contentui.render.FinalMarkdownCodec
-import com.mine.mio.core.contentui.render.FinalMarkdownMaxEntry
+import com.mine.mio.core.contentui.cache.FinalMarkdownCodec
+import com.mine.mio.core.contentui.cache.FinalMarkdownMaxEntry
 import com.mine.mio.core.contentui.render.MarkdownArtifact
 import com.mine.mio.core.contentui.render.blockContentSignature
 import com.mine.mio.core.contentui.render.buildTableModel
