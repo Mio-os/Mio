@@ -68,5 +68,12 @@ internal object PluginMessagePartMapper {
             arguments = part.arguments,
             resultJson = part.resultJson,
         )
+        is ChatMessagePart.Hook -> PluginMessagePartDto(
+            type = "hook",
+            name = part.title,
+            content = part.detail,
+            running = part.running,
+            meta = runCatching { json.encodeToJsonElement(part) as? JsonObject }.getOrNull(),
+        )
     }
 }

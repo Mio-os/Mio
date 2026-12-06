@@ -88,4 +88,19 @@ sealed interface ChatMessagePart {
         val arguments: String = "",
         val resultJson: String = "",
     ) : ChatMessagePart
+
+    // 钩子/回合自动化执行过程块（对齐 Claude Agent SDK hook_started/response 与 DSH turn-process）：
+    // 与 Thinking/Tool 同构归入大回复气泡的过程折叠段；running == true 表示仍在执行，
+    // 完成后原位定格为可展开的执行日志（触发阶段、结果状态、耗时与摘要）；不进 prompt 历史。
+    @Serializable
+    @SerialName("hook")
+    data class Hook(
+        val hookId: String,
+        val stage: String,
+        val title: String,
+        val detail: String = "",
+        val status: String = "completed",
+        val durationMs: Long? = null,
+        val running: Boolean = false,
+    ) : ChatMessagePart
 }

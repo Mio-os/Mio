@@ -15,6 +15,7 @@ interface RoundAutomation {
         modelId: String,
         history: List<ChatMessage>,
         input: List<ChatMessagePart>,
+        onActivity: (String) -> Unit = {},
     ): RoundAutomationResult
 
     fun after(sessionId: String, replyId: String, source: RunSource?, context: com.mine.mio.core.model.RunContext = com.mine.mio.core.model.RunContext(), onAttached: suspend () -> Unit)

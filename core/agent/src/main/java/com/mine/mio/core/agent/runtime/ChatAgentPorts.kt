@@ -399,7 +399,7 @@ class ChatAgentPorts(
 
     override suspend fun finish(result: AgentRunResult) {
         val final = preparePartsForPersistence(finalParts(parts.toList()), true)
-        if (final.isEmpty()) error("模型返回了空响应")
+        if (final.none { it !is ChatMessagePart.Hook }) error("模型返回了空响应")
         val cur = resolveTurn() // 终局上报用实际收尾时的模型
         kotlinx.coroutines.withContext(com.mine.mio.core.domain.automation.CompletedReplySource(currentIdentity().runSource, currentIdentity().context)) {
             persist(final, cur.model.id, stats.usage(), lastRoundUsage, persistenceStats(), segmentStartedAt, System.currentTimeMillis())

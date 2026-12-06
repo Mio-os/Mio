@@ -55,24 +55,30 @@ private const val FoldRunningAlphaMin = 0.35f
 private const val FoldRunningPulseMillis = 900
 private val FoldStepSpacing = 2.dp
 
-// 段活动（头部文案/图标的数据源）：running 工具 > 未完思考 > 完成定格
+// 段活动（头部文案/图标的数据源）：running 工具/钩子 > 未完思考 > 完成定格
 internal sealed interface SegmentActivity {
     data object Thinking : SegmentActivity
     data class Tooling(val name: String) : SegmentActivity
-    data class Done(val seconds: Float, val tools: Int) : SegmentActivity
+    data class Hooking(val title: String) : SegmentActivity
+    data class Done(val seconds: Float, val tools: Int, val hooks: Int = 0) : SegmentActivity
 }
 
-// 段活动推导（纯函数）：最后一个 running 工具优先，其次未完成思考，否则按思考时长定格
+// 段活动推导（纯函数）：最后一个 running 工具/钩子优先，其次未完成思考，否则按思考时长与工具/钩子数定格
 internal fun segmentActivityOf(steps: List<ChatMessagePart>): SegmentActivity {
     var firstThinking: ChatMessagePart.Thinking? = null
     var lastThinking: ChatMessagePart.Thinking? = null
     var thinking = false
     var toolCount = 0
+    var hookCount = 0
     for (index in steps.indices.reversed()) {
         when (val step = steps[index]) {
             is ChatMessagePart.Tool -> {
                 if (step.running) return SegmentActivity.Tooling(step.name)
                 toolCount++
+            }
+            is ChatMessagePart.Hook -> {
+                if (step.running) return SegmentActivity.Hooking(step.title.ifBlank { step.hookId })
+                hookCount++
             }
             is ChatMessagePart.Thinking -> {
                 firstThinking = step
@@ -86,7 +92,7 @@ internal fun segmentActivityOf(steps: List<ChatMessagePart>): SegmentActivity {
     val start = firstThinking?.createdAt ?: 0L
     val end = lastThinking?.finishedAt ?: lastThinking?.createdAt ?: 0L
     val seconds = if (start <= 0L) 0f else ((end - start) / 1000f).coerceAtLeast(0f)
-    return SegmentActivity.Done(seconds, toolCount)
+    return SegmentActivity.Done(seconds, toolCount, hookCount)
 }
 
 // 过程折叠行：头部（图标+实时文案+箭头）+ RevealBox 段内容（思考行/工具行平铺）
@@ -140,6 +146,7 @@ private fun ProcessSteps(steps: List<ChatMessagePart>, config: MessageDisplayCon
     Column(Modifier.fillMaxWidth()) {
         var thinkOrd = 0
         val toolOrd = HashMap<String, Int>()
+        val hookOrd = HashMap<String, Int>()
         val imgOrd = HashMap<String, Int>()
         chain.forEachIndexed { index, step ->
             val stableKey: String = when (step) {
@@ -148,6 +155,12 @@ private fun ProcessSteps(steps: List<ChatMessagePart>, config: MessageDisplayCon
                     val ord = toolOrd[step.part.name] ?: 0
                     toolOrd[step.part.name] = ord + 1
                     "tool:${step.part.name}:$ord"
+                }
+                is ChainStep.Hook -> {
+                    val id = "${step.part.hookId}:${step.part.stage}"
+                    val ord = hookOrd[id] ?: 0
+                    hookOrd[id] = ord + 1
+                    "hook:$id:$ord"
                 }
                 is ChainStep.StandaloneImage -> {
                     val ord = imgOrd[step.part.url] ?: 0
@@ -172,19 +185,33 @@ private fun ProcessSteps(steps: List<ChatMessagePart>, config: MessageDisplayCon
     }
 }
 
-// 折叠行头部：图标随活动换（灯泡/MCP）、文案实时（正在思考/正在调用/已思考…）、运行中呼吸
+// 折叠行头部：图标随活动换（灯泡/MCP/钩子）、文案实时（正在思考/正在调用/正在执行/已完成…）、运行中呼吸
 @Composable
 private fun FoldHeader(activity: SegmentActivity, expanded: Boolean, onToggle: () -> Unit) {
     val label = when (activity) {
         SegmentActivity.Thinking -> stringResource(R.string.chat_process_thinking)
         is SegmentActivity.Tooling -> stringResource(R.string.chat_process_tooling, activity.name)
-        is SegmentActivity.Done -> if (activity.tools > 0) {
-            stringResource(R.string.chat_process_done_tools, activity.seconds, activity.tools)
-        } else {
-            stringResource(R.string.chat_process_done_thinking, activity.seconds)
+        is SegmentActivity.Hooking -> stringResource(R.string.chat_process_hooking, activity.title)
+        is SegmentActivity.Done -> when {
+            activity.hooks > 0 && activity.tools == 0 && activity.seconds == 0f ->
+                stringResource(R.string.chat_process_done_hooks, activity.hooks)
+            activity.hooks > 0 && activity.tools > 0 ->
+                stringResource(R.string.chat_process_done_tools_hooks, activity.seconds, activity.tools, activity.hooks)
+            activity.hooks > 0 ->
+                stringResource(R.string.chat_process_done_thinking_hooks, activity.seconds, activity.hooks)
+            activity.tools > 0 ->
+                stringResource(R.string.chat_process_done_tools, activity.seconds, activity.tools)
+            else ->
+                stringResource(R.string.chat_process_done_thinking, activity.seconds)
         }
     }
-    val icon = if (activity is SegmentActivity.Tooling) AppIcons.Settings_Mcp else AppIcons.Model_Thinking
+    val icon = when {
+        activity is SegmentActivity.Tooling -> AppIcons.Settings_Mcp
+        activity is SegmentActivity.Hooking -> AppIcons.Settings_Tools
+        activity is SegmentActivity.Done && activity.hooks > 0 && activity.tools == 0 && activity.seconds == 0f ->
+            AppIcons.Settings_Tools
+        else -> AppIcons.Model_Thinking
+    }
     ProcessFoldHeader(label, icon, activity !is SegmentActivity.Done, expanded, onToggle)
 }
 

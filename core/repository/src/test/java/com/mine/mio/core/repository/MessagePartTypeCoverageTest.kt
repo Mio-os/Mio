@@ -109,6 +109,17 @@ class MessagePartTypeCoverageTest {
                 },
                 domain = ChatMessagePart.McpApp("s1", "create_view", "ui://excalidraw/mcp-app.html", "画板", "{}", "{}"),
             ),
+            TypeSample(
+                constantName = "HOOK",
+                literal = MessagePartType.HOOK,
+                row = { id ->
+                    MessagePartEntity(
+                        id, "m1", MessagePartType.HOOK, 0,
+                        """{"hookId":"plugin.review","stage":"turn/before","title":"并行审校","detail":"注入 1 段上下文","status":"completed","durationMs":42,"running":false}""",
+                    )
+                },
+                domain = ChatMessagePart.Hook("plugin.review", "turn/before", "并行审校", "注入 1 段上下文", "completed", 42L, false),
+            ),
         )
 
         // MessagePartType 的常量（object 的 const val = 类上的 static final String 字段）

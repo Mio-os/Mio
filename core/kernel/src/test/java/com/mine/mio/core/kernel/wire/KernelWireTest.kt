@@ -88,6 +88,7 @@ class KernelWireTest {
             ChatMessagePart.Deliverable("file://out.apk", "成品"),
             ChatMessagePart.A2ui("<a2ui-json>[1]</a2ui-json>"),
             ChatMessagePart.McpApp("s1", "create_view", "ui://excalidraw/mcp-app.html", "画板", """{"a":1}""", """{"ok":true}"""),
+            ChatMessagePart.Hook("plugin.review", "turn/before", "并行审校", "注入上下文", "completed", 35L, false),
         )
         assertRoundtrip(KernelEvent.PartsSnapshot(sid, parts))
     }

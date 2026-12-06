@@ -171,4 +171,41 @@ class ChatTimelineStoreTest {
         store.beginSend(null, PendingSend("1", u1, "asst", null, 100L))
         assertEquals(listOf("vg", "user_1"), store.uiState.value.messages.map { it.id })
     }
+
+    @Test
+    fun runningHookInsideBubbleSuppressesBottomSpinnerWhileRetryStillShows() {
+        val (store, _) = storeFor("A")
+        store.onReplyStarted("A", "r1")
+        store.applyObservedTurn(
+            "A",
+            running = true,
+            live = AgentLiveView("r1", AgentLiveView.Phase.AWAITING_FIRST, null, null, runId = "run-1"),
+        )
+        assertTrue(store.uiState.value.awaitingFirstToken)
+
+        // 钩子在气泡内运行中：底部纯转圈让位，避免双加载
+        store.submitParts(
+            "A",
+            "r1",
+            listOf(ChatMessagePart.Hook("plugin.review", "turn/before", "并行分析", status = "running", running = true)),
+        )
+        assertFalse(store.uiState.value.awaitingFirstToken)
+
+        // 钩子完成后模型仍在等首字：底部纯转圈恢复
+        store.submitParts(
+            "A",
+            "r1",
+            listOf(ChatMessagePart.Hook("plugin.review", "turn/before", "并行分析", "注入 1 段上下文", "completed", 40L, running = false)),
+        )
+        assertTrue(store.uiState.value.awaitingFirstToken)
+
+        // 网络重试时底部重试提示始终可见
+        store.applyObservedTurn(
+            "A",
+            running = true,
+            live = AgentLiveView("r1", AgentLiveView.Phase.AWAITING_FIRST, null, AgentRetry(1, 3, "429 请求过频", 1000L), runId = "run-1"),
+        )
+        assertTrue(store.uiState.value.awaitingFirstToken)
+        assertEquals("429 请求过频", store.uiState.value.retrying?.reason)
+    }
 }

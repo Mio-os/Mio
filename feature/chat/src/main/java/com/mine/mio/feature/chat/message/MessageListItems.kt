@@ -36,9 +36,8 @@ internal fun LazyListScope.messageItems(
     // 完成折盒读位延后（仅作用末条）
     ttsController: TtsPlaybackController? = null,
     ttsState: TtsPlaybackState? = null,
-    // 等待指示器：请求在途无 chunk 期间为真
+    // 等待指示器：请求在途无 chunk 或重试期间为真
     awaiting: Boolean = false,
-    awaitingNode: String? = null,
     awaitingRetry: String? = null,
     // 取证槽位号（逐气泡坐标探针的来源标）
     probeSlot: Int = 0,
@@ -89,7 +88,7 @@ internal fun LazyListScope.messageItems(
                             .traceBubbleBounds(probeSlot, message.id)
                             .topStageAnchorMeasure(topStage, message.id),
                     )
-                    if (isLast) TailGeneratingIndicator(awaiting, awaitingNode, awaitingRetry)
+                    if (isLast) TailGeneratingIndicator(awaiting, awaitingRetry)
                 }
             }
             return@itemsIndexed
@@ -143,13 +142,13 @@ internal fun LazyListScope.messageItems(
                     },
                 )
             }
-            if (isLast) InlineNonBodyContent { TailGeneratingIndicator(awaiting, awaitingNode, awaitingRetry) }
+            if (isLast) InlineNonBodyContent { TailGeneratingIndicator(awaiting, awaitingRetry) }
         }
     }
     // 空列表没有宿主，仍可在正文区显示零高度等待提示。
     if (messages.isEmpty() && awaiting) {
         item(key = GeneratingIndicatorItemKey) {
-            InlineNonBodyContent { TailGeneratingIndicator(true, awaitingNode, awaitingRetry) }
+            InlineNonBodyContent { TailGeneratingIndicator(true, awaitingRetry) }
         }
     }
 }

@@ -149,7 +149,7 @@ internal fun ChatScaffoldContent(
                             ComposerBar(
                                 draft = chrome.draft, attachments = chrome.attachments,
                                 generating = chrome.generating,
-                                awaitingFirstToken = chrome.awaitingFirstToken || !chrome.activityLabel.isNullOrBlank(),
+                                awaitingFirstToken = chrome.awaitingFirstToken,
                                 bindings = composer,
                             )
                         }

@@ -38,7 +38,6 @@ internal const val GeneratingIndicatorTag = "generating-indicator"
 @Composable
 internal fun TailGeneratingIndicator(
     visible: Boolean,
-    flowNode: String?,
     retryLabel: String?,
 ) {
     val visibility = remember { MutableTransitionState(false) }
@@ -53,20 +52,18 @@ internal fun TailGeneratingIndicator(
             layout(constraints.maxWidth, 0) { child.placeRelative((constraints.maxWidth - child.width) / 2, gap) }
         },
     ) {
-        GeneratingIndicator(flowNode, retryLabel)
+        GeneratingIndicator(retryLabel)
     }
 }
 
-// 生成中指示器：发送后等待上游首个响应期间显示转圈（不带头像）。
-// 旁显文字两档：重试中（次数 + 原因，危险色）优先于流程节点名——重试比「跑到哪个节点」更该被看见。
+// 生成中指示器：仅在等待模型首字（纯转圈）与网络瞬态重试（原因文案）期间显示；
+// 钩子/自动化执行过程归消息气泡内 ProcessFoldRow 承载，不污染本指示器。
 @Composable
 fun GeneratingIndicator(
-    flowNode: String? = null,
     retryLabel: String? = null,
     modifier: Modifier = Modifier,
 ) {
-    val label = retryLabel ?: flowNode
-    if (label == null) {
+    if (retryLabel == null) {
         ContainedLoadingIndicator(
             modifier = modifier.size(SpinnerSize).testTag(GeneratingIndicatorTag),
             // 去掉容器背景圆，只留扫动弧；弧色跟随主题主色
@@ -85,10 +82,9 @@ fun GeneratingIndicator(
                 indicatorColor = MaterialTheme.colorScheme.primary,
             )
             Text(
-                text = label,
+                text = retryLabel,
                 style = MaterialTheme.typography.labelSmall,
-                // 重试是「异常但仍在自动恢复」，用警示色与普通节点名区分
-                color = if (retryLabel != null) MaterialTheme.textColors.danger else MaterialTheme.textColors.secondary,
+                color = MaterialTheme.textColors.danger,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -101,7 +97,7 @@ fun GeneratingIndicator(
 private fun GeneratingIndicatorPreview() {
     MioTheme {
         Column {
-            GeneratingIndicator(flowNode = "抽取要点")
+            GeneratingIndicator()
             GeneratingIndicator(retryLabel = "正在重试 2/3 · 429 请求过频")
         }
     }
