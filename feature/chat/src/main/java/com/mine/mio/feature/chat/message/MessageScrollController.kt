@@ -307,6 +307,8 @@ internal class MessageScrollController(
     @OptIn(ExperimentalFoundationApi::class)
     private suspend fun ScrollScope.chaseTailWithSpring() {
         var lastFrameNs = 0L
+        var idleCoastSec = 0f
+        var emptyEmitFrames = 0
         try {
             while (canFollow) {
                 val frameNs = withFrameNanos { it }
@@ -327,10 +329,30 @@ internal class MessageScrollController(
                 }
                 if (overhang <= StickToBottomSpring.SettleThresholdPx) {
                     if (overhang > 0f) scrollBy(overhang)
-                    break
+                    tailSpring.clearAccumulated()
+                    emptyEmitFrames = 0
+                    // 贴底后短暂自然滑行衰减动量（≤60ms），紧接着来新行时无缝续滑，避免一行一顿急停急启；
+                    // 期间用户任意触摸或离底会立刻打断（canFollow 瞬变 false + scroll(Default) 立即让权）。
+                    tailSpring.decay(dtSec)
+                    idleCoastSec += dtSec
+                    if (idleCoastSec >= StickToBottomSpring.IdleCoastWindowSec ||
+                        tailSpring.velocityPxPerSec < StickToBottomSpring.RestVelocityPxPerSec
+                    ) {
+                        break
+                    }
+                    continue
                 }
+                idleCoastSec = 0f
                 val step = tailSpring.step(overhang, dtSec)
-                if (step <= 0f) break
+                if (step <= 0f) {
+                    // 小数像素正在累积桶内凑整（120Hz 尾段常见），继续等下一 VSYNC 帧；兜底防死等。
+                    if (++emptyEmitFrames >= 60) {
+                        scrollBy(overhang)
+                        break
+                    }
+                    continue
+                }
+                emptyEmitFrames = 0
                 val consumed = scrollBy(step)
                 if (consumed < 0.01f) break
             }
