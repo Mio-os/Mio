@@ -46,7 +46,7 @@ import com.mine.mio.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.mio.core.domain.session.HistoryPage
 import com.mine.mio.core.domain.session.SessionConfigOwner
 import com.mine.mio.core.model.SessionConfig
-import com.mine.mio.feature.chat.ChatUiState
+import com.mine.mio.feature.chat.ChatChromeState
 import com.mine.mio.feature.chat.LruMap
 import com.mine.mio.feature.chat.composer.ComposerBar
 import com.mine.mio.feature.chat.composer.ComposerBindings
@@ -61,6 +61,8 @@ import com.mine.mio.feature.chat.pipeline.ChatScaffoldCaches
 import com.mine.mio.feature.chat.pipeline.PreparedChatContent
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.SavedScrollStore
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 // 会话视图（对话 ↔ 轨迹 ↔ 统计）转场：与会话切换同频，先清场再轻量同向落位
 private const val viewExitMillis = 85
@@ -74,10 +76,10 @@ private val viewSwitchShift = 14.dp
 // 聊天页内容骨架：Scaffold + 悬浮顶栏+ ComposerBar + 会话切换转场；无状态纯函数，状态与回调由 ChatScreen 壳层下发
 @Composable
 internal fun ChatScaffoldContent(
-    uiState: ChatUiState,
+    chrome: ChatChromeState,
     composer: ComposerBindings,
     displayConfig: MessageDisplayConfig,
-    preparedPages: Map<String, PreparedChatContent> = emptyMap(),
+    preparedPagesFlow: StateFlow<Map<String, PreparedChatContent>> = remember { MutableStateFlow(emptyMap()) },
     // 会话维度滚动位置记忆（像素级 index+offset 对）：寄存域在进程级宿主，本层只透传给 MessageList；默认 null = 无记忆
     savedScroll: SavedScrollStore? = null,
     onMenuClick: () -> Unit,
@@ -145,9 +147,9 @@ internal fun ChatScaffoldContent(
                         ) {
                             taskBar()
                             ComposerBar(
-                                draft = uiState.draft, attachments = uiState.attachments,
-                                generating = uiState.generating,
-                                awaitingFirstToken = uiState.awaitingFirstToken || !uiState.activityLabel.isNullOrBlank(),
+                                draft = chrome.draft, attachments = chrome.attachments,
+                                generating = chrome.generating,
+                                awaitingFirstToken = chrome.awaitingFirstToken || !chrome.activityLabel.isNullOrBlank(),
                                 bindings = composer,
                             )
                         }
@@ -176,7 +178,7 @@ internal fun ChatScaffoldContent(
                         label = "session-view-switch",
                     ) { targetView ->
                         if (targetView == SessionView.Chat) ChatSessionSwitcher(
-                            uiState = uiState, contentCache = contentCache, preparedPages = preparedPages,
+                            chrome = chrome, contentCache = contentCache, preparedPagesFlow = preparedPagesFlow,
                             displayConfig = displayConfig, savedScroll = savedScroll,
                             onRegenerate = onRegenerate, onSwipeVersion = onSwipeVersion,
                             onDeleteMessage = onDeleteMessage, onEditMessage = onEditMessage,
@@ -186,8 +188,8 @@ internal fun ChatScaffoldContent(
                             contentTopInset = statusBarTop + floatingTopBarSpace,
                         )
                         else {
-                            var paneSessionId by remember { mutableStateOf(uiState.sessionId) }
-                            if (targetView == view) paneSessionId = uiState.sessionId
+                            var paneSessionId by remember { mutableStateOf(chrome.sessionId) }
+                            if (targetView == view) paneSessionId = chrome.sessionId
                             SessionHistoryPane(
                                 sessionId = paneSessionId,
                                 view = targetView,
@@ -200,7 +202,7 @@ internal fun ChatScaffoldContent(
                     }
                     // 简洁形态顶栏：叠在内容之上（零布局高度），命中区为侧栏按钮与右侧胶囊
                     ChatTopBar(
-                        sessionId = uiState.sessionId,
+                        sessionId = chrome.sessionId,
                         view = view, select = { view = it },
                         composer = composer,
                         effectiveConfig = effectiveConfig,
@@ -230,7 +232,7 @@ internal fun ChatScaffoldContent(
                         taskOverlay()
                         slashOverlay()
                         SlashCommandPopup(
-                            draft = uiState.draft,
+                            draft = chrome.draft,
                             commands = composer.slashCommands,
                             hazeState = composer.hazeState,
                             onCommandClick = composer.onSlashCommandClick,
@@ -250,7 +252,7 @@ internal fun ChatScaffoldContent(
 private fun ChatScaffoldContentPreview() {
     MioTheme {
         ChatScaffoldContent(
-            uiState = ChatUiState(),
+            chrome = ChatChromeState(),
             composer = ComposerBindings(modelName = "gpt-4o"),
             displayConfig = MessageDisplayConfig(),
             onMenuClick = {},

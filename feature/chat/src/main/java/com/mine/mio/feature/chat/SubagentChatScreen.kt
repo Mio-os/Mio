@@ -4,7 +4,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -24,6 +28,7 @@ import com.mine.mio.core.model.StartupSnapshot
 import com.mine.mio.feature.chat.navigation.SessionConfigRoute
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import org.koin.compose.getKoin
 import org.koin.compose.koinInject
 
 // 子代理入口：直接复用主聊天页 ChatScreen，只为子代理会话建页面作用域的选中态与宿主
@@ -45,7 +50,7 @@ fun SubagentChatScreen(
     val regexRepo: RegexRepository = koinInject()
     val globalSelection: ChatSelection = koinInject()
     val factories: ChatScopedHostFactory = koinInject()
-    val speech: com.mine.mio.core.domain.voice.SpeechService = koinInject()
+    val koin = getKoin()
     val voiceProfiles: com.mine.mio.core.domain.repository.VoiceProfilesRepository = koinInject()
     val scope = rememberCoroutineScope()
 
@@ -94,13 +99,22 @@ fun SubagentChatScreen(
     val displayScripts = remember(activeSelection) {
         ChatDisplayScripts(activeSelection, assistantRepo, regexRepo, sessions)
     }
-    val viewModel = remember(host, speech, voiceProfiles, displayScripts) {
-        ChatViewModel(
-            host = host,
-            speech = lazyOf(speech),
-            profiles = voiceProfiles,
-            displayScripts = displayScripts,
-        )
+    // 页面级 ViewModelStore 托管：退出子代理页时触发 onCleared()，取消 viewModelScope 内全部常驻协程，杜绝泄漏。
+    val vmStore = remember(host, voiceProfiles, displayScripts) { ViewModelStore() }
+    val viewModel = remember(vmStore) {
+        val factory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T = ChatViewModel(
+                host = host,
+                speech = lazy { koin.get() },
+                profiles = voiceProfiles,
+                displayScripts = displayScripts,
+            ) as T
+        }
+        ViewModelProvider(vmStore, factory)[ChatViewModel::class.java]
+    }
+    DisposableEffect(vmStore) {
+        onDispose { vmStore.clear() }
     }
 
     ChatScreen(

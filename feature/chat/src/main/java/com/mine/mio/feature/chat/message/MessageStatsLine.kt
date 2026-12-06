@@ -1,8 +1,8 @@
 package com.mine.mio.feature.chat.message
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,7 +18,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,6 +26,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
@@ -42,7 +43,6 @@ import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.GenerationStats
 import com.mine.mio.core.model.TokenUsage
-import kotlinx.coroutines.delay
 import java.util.Locale
 
 // 统计行尺寸
@@ -125,23 +125,33 @@ private fun StatsBlock(
     edgeAligned: Boolean,
     detail: @Composable () -> Unit,
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
+    // 仅在真正被按住时才由 pointerInput 懒启手势协程；滑进视口零后台协程、零 onSizeChanged 写 state 触发二次重组。
     var peek by remember { mutableStateOf(false) }
-    LaunchedEffect(pressed) {
-        if (pressed) {
-            delay(PeekDelayMs)
-            peek = true // 按住超时 → 浮窗；期间松手（pressed 变 false）则本协程重启走 else
-        } else peek = false
-    }
-    // Box 包住「块行 + 浮窗」：布局恒定（尺寸只由块行决定）+ 浮窗锚定块自身边界
-    var blockHeightPx by remember { mutableStateOf(0) }
-    Box(modifier = Modifier.onSizeChanged { blockHeightPx = it.height }) {
+    val blockHeightPx = remember { IntArray(1) }
+    Box(modifier = Modifier.onSizeChanged { blockHeightPx[0] = it.height }) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(StatsItemGap),
-            // clickable 只为产 press 交互（无点击语义、无涟漪）；与横滑切版本不同手势轴，不冲突
-            modifier = Modifier.clickable(interactionSource = interaction, indication = null) {},
+            // 非消费式按下监听：与竖向滚动、横滑切版本互不冲突；按满 PeekDelayMs 才弹出详情浮窗，松手即隐
+            modifier = Modifier.pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    val timedOut = try {
+                        withTimeout(PeekDelayMs) { waitForUpOrCancellation() }
+                        false
+                    } catch (_: PointerEventTimeoutCancellationException) {
+                        true
+                    }
+                    if (timedOut) {
+                        peek = true
+                        try {
+                            waitForUpOrCancellation()
+                        } finally {
+                            peek = false
+                        }
+                    }
+                }
+            },
         ) {
             Icon(
                 imageVector = icon,
@@ -152,7 +162,7 @@ private fun StatsBlock(
             Text(text = text, style = MaterialTheme.typography.labelSmall, color = color)
         }
         if (peek) {
-            StatsPeekPopup(edgeAligned = edgeAligned, blockHeightPx = blockHeightPx) { detail() }
+            StatsPeekPopup(edgeAligned = edgeAligned, blockHeightPx = blockHeightPx[0]) { detail() }
         }
     }
 }

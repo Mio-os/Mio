@@ -53,9 +53,8 @@ fun ChatScreen(
     onNewChatClick: (() -> Unit)? = null,
     browserPane: (@Composable (String, Modifier, (String) -> Unit) -> Unit)? = null,
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val chrome by viewModel.chromeState.collectAsStateWithLifecycle()
     val shell by viewModel.shellState.collectAsStateWithLifecycle()
-    val preparedPages by viewModel.preparedPages.collectAsStateWithLifecycle()
     // 进程级接线（定时唤醒/事件喂回）懒启动：首个聊天页进场才构造宿主整张图，冷启动不再付。
     LaunchedEffect(Unit) { ChatWiring.ensureStarted() }
     val foreground = LocalNavForeground.current
@@ -70,16 +69,13 @@ fun ChatScreen(
     val scope = rememberCoroutineScope()
     val expandEditCallback = chatMessageEditor(viewModel, onPushTextEditorRoute)
     val notifyGate = rememberChatNotificationGate(viewModel.notifier)
-    val contextRing = remember(uiState.messages, shell.ringWindow) {
-        computeContextRing(uiState.messages, shell.ringWindow)
-    }
-    val snackbarState = rememberChatSnackbar(viewModel, uiState.sessionId)
+    val snackbarState = rememberChatSnackbar(viewModel, chrome.sessionId)
     val voiceWiring = rememberVoiceInputWiring(viewModel.voiceInput, snackbarState, viewModel::onVoiceResult)
     val voiceState by voiceWiring.state.collectAsStateWithLifecycle()
     val configOwner = shell.configOwner
     val effectiveConfig = rememberSessionConfig(configOwner)
     val configMenuController = rememberConfigBoxMenuController()
-    val permissions = ChatPermissions(uiState.sessionId.orEmpty(), enabled = onSessionSelect == null)
+    val permissions = ChatPermissions(chrome.sessionId.orEmpty(), enabled = onSessionSelect == null)
     val openSessionConfig = remember(onOpenSessionConfig, configOwner) {
         { target: SessionConfigTarget, config: SessionConfig? ->
             onOpenSessionConfig(SessionConfigRoute(target, configOwner), config)
@@ -87,7 +83,7 @@ fun ChatScreen(
     }
     val slashHost = rememberSlashCommandHostState(
         registry = viewModel.slashRegistry,
-        draft = uiState.draft,
+        draft = chrome.draft,
         sessionId = configOwner.sessionId,
         assistantId = shell.currentAssistantId,
         modelId = shell.currentModelId,
@@ -104,7 +100,7 @@ fun ChatScreen(
         modelName = shell.modelName,
         permissions = permissions,
         thinking = shell.thinking,
-        contextRing = contextRing,
+        contextRing = chrome.contextRing,
         hazeState = hazeState,
         effectSettings = shell.effectSettings,
         sessionId = configOwner.sessionId.orEmpty(),
@@ -133,19 +129,19 @@ fun ChatScreen(
 
     val onMenuClick = remember(scope, drawerState) { { scope.launch { drawerState.open() }; Unit } }
     val pendingSwitch = remember { arrayOfNulls<Job>(1) }
-    val browserSlot: (@Composable (Modifier) -> Unit)? = remember(browserPane, uiState.sessionId, viewModel) {
-        val sid = uiState.sessionId.orEmpty()
+    val browserSlot: (@Composable (Modifier) -> Unit)? = remember(browserPane, chrome.sessionId, viewModel) {
+        val sid = chrome.sessionId.orEmpty()
         if (browserPane != null) {
             { modifier -> browserPane(sid, modifier, viewModel::onBrowserTarget) }
         } else null
     }
     val taskBarState = rememberComposerTaskBarState(
-        sessionId = uiState.sessionId,
+        sessionId = chrome.sessionId,
         viewModel = viewModel,
-        activeRunId = uiState.activeRunId,
-        canPromote = uiState.flowNode == null,
+        activeRunId = chrome.activeRunId,
+        canPromote = chrome.flowNode == null,
     )
-    val slashDraftActive = parseSlashDraftQuery(uiState.draft) != null
+    val slashDraftActive = parseSlashDraftQuery(chrome.draft) != null
     LaunchedEffect(slashDraftActive) { if (slashDraftActive) taskBarState?.onSelect(null) }
     LaunchedEffect(slashHost.overlay) { if (slashHost.overlay != null) taskBarState?.onSelect(null) }
 
@@ -153,7 +149,7 @@ fun ChatScreen(
         viewModel = viewModel,
         snackbarState = snackbarState,
         fontSettings = shell.fontSettings,
-        keepScreenOn = foreground && (uiState.generating || voiceState.isRecording),
+        keepScreenOn = foreground && (chrome.generating || voiceState.isRecording),
     ) {
         ChatScreenFrame(
             currentAssistant = shell.currentAssistant,
@@ -161,7 +157,7 @@ fun ChatScreen(
             drawerState = drawerState,
             pushSidebar = pushSidebar,
             onSessionClick = { id ->
-                if (id == uiState.sessionId) scope.launch { drawerState.close() }
+                if (id == chrome.sessionId) scope.launch { drawerState.close() }
                 else if (onSessionSelect != null) { onSessionSelect(id); scope.launch { drawerState.close() } }
                 else {
                     viewModel.prefetchSession(id)
@@ -176,12 +172,12 @@ fun ChatScreen(
         ) {
             CompositionLocalProvider(LocalStreamScrollPause provides viewModel::setStreamScrollPaused) {
                 ChatScaffoldContent(
-                    uiState = uiState,
+                    chrome = chrome,
                     composer = composer,
                     effectiveConfig = effectiveConfig,
                     configOwner = configOwner,
                     displayConfig = displayConfig,
-                    preparedPages = preparedPages,
+                    preparedPagesFlow = viewModel.preparedPages,
                     savedScroll = viewModel.sessionScrolls,
                     scaffoldCaches = viewModel.scaffoldCaches,
                     onMenuClick = onMenuClick,

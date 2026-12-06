@@ -32,6 +32,10 @@ class ChatViewModel internal constructor(
     internal val shellState: StateFlow<ChatScreenShellState> =
         createChatScreenShellState(host, viewModelScope, displayScripts, uiState)
 
+    // 页面交互壳切片（不含 messages 正文与 versions，流式吐字期间零发射，避免顶栏/输入栏每帧陪跑重组）。
+    internal val chromeState: StateFlow<ChatChromeState> =
+        createChatChromeState(uiState, shellState, viewModelScope)
+
     // 显示端正则宏求值器（身份稳定单实例，由 ViewModel 协程同步刷新，绝不在 Compose 组合期写入）。
     internal val macroEvaluator = DisplayMacroEvaluator().also { evaluator ->
         bindDisplayMacroEvaluator(viewModelScope, evaluator, shellState, uiState)
@@ -70,11 +74,12 @@ class ChatViewModel internal constructor(
         )
     }
 
-    // 消息朗读编排（每条助手消息的「听」→ TTS → 分段播放）。lazy 同 [voiceInput]：首次点听才实例化。
+    // 消息朗读编排（每条助手消息的「听」→ TTS → 分段播放）。控制器本身轻量无 I/O，
+    // 底层 SpeechService 经 speechProvider 严格延迟到用户首次点击「听」时才解析（不击穿冷启动懒加载）。
     internal val ttsPlayback: com.mine.mio.core.audio.TtsPlaybackController by lazy {
         com.mine.mio.core.audio.TtsPlaybackController(
             profiles = profiles,
-            speech = speech.value,
+            speechProvider = { speech.value },
             player = com.mine.mio.core.audio.MediaPlayerSegmentPlayer(),
             scope = viewModelScope,
         )

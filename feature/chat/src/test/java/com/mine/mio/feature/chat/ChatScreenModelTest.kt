@@ -89,4 +89,43 @@ class ChatScreenModelTest {
         assertEquals(80, ring.outputTokens)
         assertEquals(1000, ring.windowTokens)
     }
+
+    @Test
+    fun chromeStateStaysEqualAcrossStreamingDeltasAndUpdatesOnCompletion() {
+        val settled = ChatMessage(
+            "a1",
+            ChatRole.Assistant,
+            listOf(ChatMessagePart.Text("done")),
+            lastUsage = TokenUsage(promptTokens = 200, completionTokens = 40),
+        )
+        val live1 = ChatMessage(
+            "a2",
+            ChatRole.Assistant,
+            listOf(ChatMessagePart.Text("hello")),
+            lastUsage = TokenUsage(promptTokens = 300, completionTokens = 10),
+        )
+        val live2 = live1.copy(
+            parts = listOf(ChatMessagePart.Text("hello world streaming more text")),
+            lastUsage = TokenUsage(promptTokens = 300, completionTokens = 95),
+        )
+        val base = ChatUiState(
+            sessionId = "s1",
+            messages = listOf(settled, live1),
+            liveReplyId = "a2",
+            generating = true,
+            awaitingFirstToken = false,
+        )
+        val chrome1 = base.toChromeState(ringWindow = 1000)
+        val chrome2 = base.copy(messages = listOf(settled, live2)).toChromeState(ringWindow = 1000)
+        // 流式吐字与实时 usage 波动下 ChatChromeState 必须完全相等，保证 ChatScreen 顶栏/输入栏零陪跑重组。
+        assertEquals(chrome1, chrome2)
+        assertEquals(200, chrome1.contextRing?.inputTokens)
+        assertEquals(40, chrome1.contextRing?.outputTokens)
+
+        // 完结升格后（generating = false, liveReplyId = null）立即切到最新完成回合的用量。
+        val finished = base.copy(messages = listOf(settled, live2), liveReplyId = null, generating = false)
+            .toChromeState(ringWindow = 1000)
+        assertEquals(300, finished.contextRing?.inputTokens)
+        assertEquals(95, finished.contextRing?.outputTokens)
+    }
 }

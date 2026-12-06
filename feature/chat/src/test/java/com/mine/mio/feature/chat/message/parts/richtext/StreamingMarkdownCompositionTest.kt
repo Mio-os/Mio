@@ -212,7 +212,7 @@ class StreamingMarkdownCompositionTest {
             val pages by pipeline.pages.collectAsStateWithLifecycle()
             val message = ChatMessage("reply", ChatRole.Assistant, listOf(ChatMessagePart.Text(content)), createdAt = 1L)
             val source = CachedContent(listOf(message), emptyMap(), message.id.takeIf { streaming })
-            val page = pipeline.submit(
+            val submitted = pipeline.submit(
                 PresentationRequest(
                     sessionId = session,
                     content = source,
@@ -224,7 +224,8 @@ class StreamingMarkdownCompositionTest {
                     hasOlder = false,
                     newerCount = 0,
                 ),
-            ) ?: pages[session]
+            )
+            val page = pages[session] ?: submitted
             if (page != null) {
                 SideEffect { preparedArtifact = page.bodies[message.id]?.artifacts?.get(0) }
                 MessageList(
