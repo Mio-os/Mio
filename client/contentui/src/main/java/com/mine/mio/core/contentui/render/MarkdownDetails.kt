@@ -36,8 +36,6 @@ import com.mine.mio.core.contentui.document.InlineNode
 import com.mine.mio.core.contentui.document.InlineStyleSpec
 import com.mine.mio.core.contentui.render.respectMessageSurface
 import dev.chrisbanes.haze.HazeState
-import org.jsoup.nodes.Element
-import org.jsoup.nodes.Node
 
 // details 折叠卡私有尺寸（集中声明，design/claude/ui-rules.md §3.7）；圆角直接用 MaterialTheme.shapes.large（同代码块）
 private val DetailsCardVerticalMargin = 4.dp

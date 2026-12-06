@@ -1,8 +1,6 @@
 package com.mine.mio.feature.chat.viewstate
 
 import com.mine.mio.feature.chat.pipeline.ChatScaffoldCaches
-import com.mine.mio.feature.chat.message.SavedScroll
-import com.mine.mio.feature.chat.message.SavedScrollRegistry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

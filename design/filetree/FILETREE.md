@@ -120,7 +120,7 @@ MineChat/
 
 ## 6. Android 业务页面：`feature/*`（25 模块，禁止互依赖）
 
-- **主聊天与首页**：`:feature:chat`（核心入口 `ChatGenerationHost.kt` / `ChatTimelineStore.kt` / `ChatSessionManager.kt` / `pipeline/ChatPresentationPipeline.kt` / `ChatScreen.kt`）、`:feature:home`、`:feature:pets`
+- **主聊天与首页**：`:feature:chat`（核心入口 `ChatGenerationHost.kt` / `ChatTimelineStore.kt` / `ChatSessionManager.kt` / `pipeline/ChatPresentationPipeline.kt` / `viewstate/SavedScrollStore.kt` / `ChatScreen.kt`）、`:feature:home`、`:feature:pets`
 - **模型、助手与提示词资产**：`:feature:provider`、`:feature:assistant`、`:feature:preset`、`:feature:regex`、`:feature:skill`
 - **能力与创作**：`:feature:tools`、`:feature:workenv`、`:feature:browser`、`:feature:knowledge`、`:feature:memory`、`:feature:automation`、`:feature:voice`、`:feature:imagegen`、`:feature:videogen`、`:feature:creation`
 - **系统设置、数据与诊断**：`:feature:settings`、`:feature:globalconfig`、`:feature:userprofile`、`:feature:datadetails`、`:feature:datamanage`、`:feature:netcapture`、`:feature:logcat`

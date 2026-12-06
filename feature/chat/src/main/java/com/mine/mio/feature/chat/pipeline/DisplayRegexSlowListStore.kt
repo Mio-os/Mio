@@ -1,4 +1,4 @@
-package com.mine.mio.feature.chat.message
+package com.mine.mio.feature.chat.pipeline
 
 import android.content.Context
 import android.content.SharedPreferences

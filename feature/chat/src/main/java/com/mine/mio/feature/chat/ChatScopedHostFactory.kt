@@ -8,7 +8,7 @@ import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.domain.repository.ProviderRepository
 import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.domain.repository.SettingsRepository
-import com.mine.mio.feature.chat.message.DisplaySkinSnapshotStore
+import com.mine.mio.feature.chat.pipeline.DisplaySkinSnapshotStore
 import kotlinx.coroutines.cancel
 import org.koin.core.Koin
 

@@ -12,9 +12,9 @@ import com.mine.mio.core.model.TimelineWindow
 import com.mine.mio.core.model.TimelineWindowMode
 import com.mine.mio.core.model.TimelineWindowRequest
 import com.mine.mio.core.model.SessionType
-import com.mine.mio.feature.chat.message.DisplaySkinSnapshotStore
-import com.mine.mio.feature.chat.message.SavedScrollRegistry
-import com.mine.mio.feature.chat.message.SavedScrollStore
+import com.mine.mio.feature.chat.pipeline.DisplaySkinSnapshotStore
+import com.mine.mio.feature.chat.viewstate.SavedScrollRegistry
+import com.mine.mio.feature.chat.viewstate.SavedScrollStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -146,8 +146,8 @@ internal class ChatSessionManager(
                 saved.dataIndexOf(cache.messages) == null
             ) {
                 savedScrolls[sid] = window.restoredAnchorId?.let {
-                    com.mine.mio.feature.chat.message.SavedScroll(it, 0)
-                } ?: com.mine.mio.feature.chat.message.SavedScroll.Bottom
+                    com.mine.mio.feature.chat.viewstate.SavedScroll(it, 0)
+                } ?: com.mine.mio.feature.chat.viewstate.SavedScroll.Bottom
             }
             if (cache != placeholder) {
                 cacheBySession[sid] = cache
@@ -162,7 +162,7 @@ internal class ChatSessionManager(
         sid: String,
         markdownEnabled: Boolean,
         latexEnabled: Boolean,
-        skin: com.mine.mio.feature.chat.message.DisplaySkinHandle?,
+        skin: com.mine.mio.feature.chat.pipeline.DisplaySkinHandle?,
     ) {
         if (sid.isBlank() || sid in deletedSessions) return
         val saved = savedScrolls[sid]

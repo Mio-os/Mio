@@ -36,7 +36,7 @@ import com.mine.mio.feature.chat.message.MessageGenerationState
 import com.mine.mio.feature.chat.message.MessageList
 import com.mine.mio.feature.chat.message.MessageListActions
 import com.mine.mio.feature.chat.message.MessagePagingState
-import com.mine.mio.feature.chat.message.SavedScrollStore
+import com.mine.mio.feature.chat.viewstate.SavedScrollStore
 import com.mine.mio.feature.chat.message.SessionLoadingSkeleton
 import com.mine.mio.feature.chat.message.parts.LocalSentImageSizes
 import com.mine.mio.feature.chat.pipeline.CachedContent

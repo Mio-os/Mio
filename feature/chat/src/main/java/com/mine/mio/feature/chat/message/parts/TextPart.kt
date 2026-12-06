@@ -19,7 +19,6 @@ fun TextPart(
     markdownEnabled: Boolean = true,
     latexEnabled: Boolean = true,
     htmlEnabled: Boolean = false,
-    paginate: Boolean = true,
     preparedArtifact: MarkdownArtifact? = null,
 ) {
     MarkdownText(
@@ -30,7 +29,6 @@ fun TextPart(
         markdownEnabled = markdownEnabled,
         latexEnabled = latexEnabled,
         htmlEnabled = htmlEnabled,
-        paginate = paginate,
         preparedArtifact = preparedArtifact,
     )
 }

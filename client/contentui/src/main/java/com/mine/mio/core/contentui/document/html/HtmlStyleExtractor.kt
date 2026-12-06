@@ -1,4 +1,4 @@
-package com.mine.mio.core.contentui.render
+package com.mine.mio.core.contentui.document.html
 
 // 字符串阶段（解析前）摘出 style/script：HTML5 解析器会把未配平的 <style> 内容当 RAWTEXT
 // 吞掉后续正文，先摘可让解析器没机会吞。闭合的 style 内容进 css 资产、闭合的 script 连内容摘除；

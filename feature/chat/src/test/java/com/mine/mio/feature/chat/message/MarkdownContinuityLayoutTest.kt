@@ -77,7 +77,7 @@ class MarkdownContinuityLayoutTest {
                     Column {
                         BasicText("UNCHANGED_NEIGHBOUR")
                         CompositionLocalProvider(LocalBodyStreaming provides streaming) {
-                            MarkdownText(source, latexEnabled = true, htmlEnabled = true, paginate = false)
+                            MarkdownText(source, latexEnabled = true, htmlEnabled = true)
                         }
                     }
                 }

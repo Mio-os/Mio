@@ -43,7 +43,6 @@ internal fun UserBodyBubble(
                 markdownEnabled = config.markdownEnabled,
                 latexEnabled = config.latexEnabled,
                 htmlEnabled = config.htmlEnabled,
-                paginate = false,
                 preparedArtifact = preparedArtifact,
             )
         }

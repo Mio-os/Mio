@@ -7,14 +7,14 @@ import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
 import com.mine.mio.core.model.RegexPlacement
 import com.mine.mio.core.model.RegexScript
-import com.mine.mio.feature.chat.message.DisplaySkinSnapshotStore
-import com.mine.mio.feature.chat.message.displaySkinHandle
+import com.mine.mio.feature.chat.pipeline.DisplaySkinSnapshotStore
+import com.mine.mio.feature.chat.pipeline.displaySkinHandle
 import com.mine.mio.core.contentui.document.DocumentBlock
 import com.mine.mio.core.contentui.document.InlineNode
 import com.mine.mio.core.contentui.cache.FinalMarkdownDiskStore
 import com.mine.mio.core.contentui.render.MarkdownArtifact
 import com.mine.mio.core.contentui.render.MarkdownParseCache
-import com.mine.mio.feature.chat.message.DisplayRegexPartCache
+import com.mine.mio.feature.chat.pipeline.DisplayRegexPartCache
 import com.mine.mio.feature.chat.pipeline.FinalMarkdownCache
 import com.mine.mio.feature.chat.pipeline.MarkdownDisplayInputs
 import com.mine.mio.feature.chat.pipeline.PreparedMessage

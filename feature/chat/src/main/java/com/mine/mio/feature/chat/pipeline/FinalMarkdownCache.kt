@@ -13,13 +13,8 @@ import com.mine.mio.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
+import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.model.log.ProbeGate
-import com.mine.mio.feature.chat.message.ChatScrollProbe
-import com.mine.mio.feature.chat.message.DisplaySkinHandle
-import com.mine.mio.feature.chat.message.parts.groupMessageParts
-import com.mine.mio.feature.chat.message.parts.readPartIndex
-import com.mine.mio.feature.chat.message.parts.withInlineSearchCitations
-import com.mine.mio.feature.chat.message.transformPartsCached
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -136,6 +131,11 @@ internal class FinalMarkdownCache(private val disk: FinalMarkdownDiskStore) {
         displayBySession.remove(session, inputs)
     }
 
+    /** 切换远端节点时清掉跨节点会话显示参数映射（L0 磁盘快照按内容哈希隔离不受影响）。 */
+    fun clearOnNodeSwitch() {
+        displayBySession.clear()
+    }
+
     suspend fun warm(session: String, messages: List<ChatMessage>, depths: (Int) -> Int) {
         val inputs = displayBySession[session] ?: return
         messages.forEachIndexed { index, message -> prepare(session, message, depths(index), inputs) }
@@ -224,11 +224,15 @@ internal class FinalMarkdownCache(private val disk: FinalMarkdownDiskStore) {
         val restored = bytes?.let(FinalMarkdownCodec::decode)
         if (restored != null) {
             MarkdownParseCache.put(text, latex, restored)
-            ChatScrollProbe.ev("markdown hit") { "sid=${session.takeLast(6)} msg=${message.takeLast(6)} bytes=${bytes.size}" }
+            if (ProbeGate.scrollTraceOn) {
+                MineLog.w("ChatScroll", "markdown hit sid=${session.takeLast(6)} msg=${message.takeLast(6)} bytes=${bytes.size}")
+            }
             return restored
         }
         if (bytes != null) withContext(Dispatchers.IO) { disk.invalidate(key) }
-        ChatScrollProbe.ev("markdown miss") { "sid=${session.takeLast(6)} msg=${message.takeLast(6)} part=$part" }
+        if (ProbeGate.scrollTraceOn) {
+            MineLog.w("ChatScroll", "markdown miss sid=${session.takeLast(6)} msg=${message.takeLast(6)} part=$part")
+        }
         return loadMarkdownArtifact(text, latex).also { queue.trySend(Write(key, it, session)) }
     }
 
@@ -236,10 +240,11 @@ internal class FinalMarkdownCache(private val disk: FinalMarkdownDiskStore) {
         if (!ProbeGate.scrollTraceOn) return
         withContext(Dispatchers.IO) {
             val usage = disk.usage(FinalMarkdownKey.sessionId(session))
-            ChatScrollProbe.ev("markdown disk") {
-                "sid=${session.takeLast(6)} stage=$stage entry=$entryBytes bytes=${usage.bytes} " +
-                    "sessionBytes=${usage.sessionBytes} charged=${usage.charged} peak=${usage.peakCharged}"
-            }
+            MineLog.w(
+                "ChatScroll",
+                "markdown disk sid=${session.takeLast(6)} stage=$stage entry=$entryBytes bytes=${usage.bytes} " +
+                    "sessionBytes=${usage.sessionBytes} charged=${usage.charged} peak=${usage.peakCharged}",
+            )
         }
     }
 }

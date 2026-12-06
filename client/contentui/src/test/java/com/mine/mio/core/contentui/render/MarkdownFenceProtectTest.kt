@@ -1,5 +1,8 @@
 package com.mine.mio.core.contentui.render
 
+import com.mine.mio.core.contentui.document.protectFenceLines
+import com.mine.mio.core.contentui.document.html.looksLikeHtmlDocument
+
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue

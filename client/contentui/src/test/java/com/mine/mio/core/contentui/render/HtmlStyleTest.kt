@@ -1,6 +1,10 @@
 package com.mine.mio.core.contentui.render
 
 import androidx.compose.ui.graphics.Color
+import com.mine.mio.core.contentui.document.html.HtmlInlineStyle
+import com.mine.mio.core.contentui.document.html.parseCssColor
+import com.mine.mio.core.contentui.document.html.parseCssFontSize
+import com.mine.mio.core.contentui.document.html.parseInlineStyle
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight

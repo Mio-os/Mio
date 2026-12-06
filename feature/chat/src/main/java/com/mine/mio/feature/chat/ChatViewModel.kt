@@ -7,7 +7,7 @@ import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.RunSource
 import com.mine.mio.feature.chat.composer.onAddPastedText
 import com.mine.mio.feature.chat.composer.onRemoveAttachment
-import com.mine.mio.feature.chat.message.SavedScrollStore
+import com.mine.mio.feature.chat.viewstate.SavedScrollStore
 import com.mine.mio.feature.chat.notify.ChatGenerationNotifier
 import com.mine.mio.core.audio.VoiceInputController
 import com.mine.mio.core.audio.VoiceTranscriber

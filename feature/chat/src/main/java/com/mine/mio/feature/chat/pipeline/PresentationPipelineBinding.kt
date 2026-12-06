@@ -3,7 +3,7 @@ package com.mine.mio.feature.chat.pipeline
 import com.mine.mio.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.mio.feature.chat.ChatScreenShellState
 import com.mine.mio.feature.chat.ChatUiState
-import com.mine.mio.feature.chat.message.SavedScrollStore
+import com.mine.mio.feature.chat.viewstate.SavedScrollStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow

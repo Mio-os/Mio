@@ -5,8 +5,8 @@ import com.mine.mio.core.domain.greeting.GreetingSeeder
 import com.mine.mio.core.domain.repository.*
 import com.mine.mio.core.domain.session.*
 import com.mine.mio.core.model.*
-import com.mine.mio.feature.chat.message.DisplaySkinSnapshotStore
-import com.mine.mio.feature.chat.message.SavedScrollRegistry
+import com.mine.mio.feature.chat.pipeline.DisplaySkinSnapshotStore
+import com.mine.mio.feature.chat.viewstate.SavedScrollRegistry
 import com.mine.mio.feature.chat.pipeline.FinalMarkdownCache
 import com.mine.mio.core.contentui.cache.FinalMarkdownDiskStore
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentHost

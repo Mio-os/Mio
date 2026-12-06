@@ -10,7 +10,7 @@ import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.PreferenceSettings
 import com.mine.mio.core.model.TokenUsage
 import com.mine.mio.core.model.UserProfile
-import com.mine.mio.feature.chat.message.DisplaySkinSnapshotStore
+import com.mine.mio.feature.chat.pipeline.DisplaySkinSnapshotStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

@@ -1,9 +1,6 @@
 package com.mine.mio.feature.chat.pipeline
 
-import androidx.compose.runtime.compositionLocalOf
 import com.mine.mio.core.model.ChatMessagePart
-
-internal val LocalContentDocumentKey = compositionLocalOf<String?> { null }
 
 internal fun contentDocumentKey(message: String, part: PartKey): String = "$message/$part"
 

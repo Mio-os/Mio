@@ -4,8 +4,6 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.mine.mio.core.domain.remote.LOCAL_SERVER_NODE_ID
 import com.mine.mio.core.domain.remote.NodeStorageLayout
-import com.mine.mio.feature.chat.message.SavedBodyBlock
-import com.mine.mio.feature.chat.message.SavedScroll
 import java.util.concurrent.ConcurrentHashMap
 
 // 聊天页视图状态的节点隔离落盘口：抽屉列表位置 + 消息列表位置 + 输入草稿。

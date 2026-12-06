@@ -1,5 +1,7 @@
 package com.mine.mio.feature.chat.message
 
+import com.mine.mio.feature.chat.pipeline.DisplayRegexPartCache
+import com.mine.mio.feature.chat.pipeline.transformPartsCached
 import com.mine.mio.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.mio.core.domain.prompt.regex.DisplayRegexTransformer
 import com.mine.mio.core.domain.prompt.regex.DisplaySkinFingerprints

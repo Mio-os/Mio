@@ -1,6 +1,5 @@
 package com.mine.mio.core.contentui.document
 
-import com.mine.mio.core.contentui.render.singleBlockImageSrc
 import com.mine.mio.core.contentui.document.html.adaptHtmlScopeToBlocks
 import com.mine.mio.core.contentui.document.blockMathLatex
 import org.intellij.markdown.MarkdownElementTypes

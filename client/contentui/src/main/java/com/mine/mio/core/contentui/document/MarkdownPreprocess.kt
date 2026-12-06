@@ -1,7 +1,6 @@
 package com.mine.mio.core.contentui.document
 
 import com.mine.mio.core.contentui.document.holdTrailingHalfTag
-import com.mine.mio.core.contentui.render.protectFenceLines
 
 // S1 → S2 解析预处理（带精确分段区间映射）：
 // 1) STREAMING_REPAIR 下暂扣尾部半标签（TERMINAL 不暂扣）；

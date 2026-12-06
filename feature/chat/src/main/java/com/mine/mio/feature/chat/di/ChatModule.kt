@@ -12,8 +12,8 @@ import com.mine.mio.feature.chat.ChatViewModel
 import com.mine.mio.feature.chat.A2uiActionBus
 import com.mine.mio.feature.chat.AutomationDeliverWiring
 import com.mine.mio.feature.chat.SessionDeletion
-import com.mine.mio.feature.chat.message.DisplaySkinSnapshotStore
-import com.mine.mio.feature.chat.message.DisplayRegexSlowListStore
+import com.mine.mio.feature.chat.pipeline.DisplaySkinSnapshotStore
+import com.mine.mio.feature.chat.pipeline.DisplayRegexSlowListStore
 import com.mine.mio.feature.chat.pipeline.FinalMarkdownCache
 import com.mine.mio.core.contentui.cache.FinalMarkdownDiskStore
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentHost
@@ -110,7 +110,17 @@ val chatModule = module {
     // 富内容全屏 WebView 宿主（仅按需全屏打开 HTML / Mermaid 时懒创建 WebView，零冷启动成本）。
     single { RichContentHost(get()) }
     single { FinalMarkdownDiskStore(File(get<Context>().cacheDir, "final_markdown")) }
-    single { FinalMarkdownCache(get()) }
+    single {
+        val registry = get<com.mine.mio.core.domain.remote.NodeCacheRegistry>()
+        val cache = FinalMarkdownCache(get())
+        // 切节点统一清场：会话显示参数映射、显示正则换肤缓存、公共渲染 L0 节点态缓存归口在此（不再搭车 A2UI 工厂）。
+        registry.registerOnSwitch { _, _ ->
+            cache.clearOnNodeSwitch()
+            com.mine.mio.feature.chat.pipeline.DisplayRegexPartCache.clear()
+            com.mine.mio.core.contentui.ContentUiNodeCaches.clearOnNodeSwitch()
+        }
+        cache
+    }
     // speech 传 Lazy：VM 构造不再解析 SpeechService（它摸 cacheDir + DataStore）
     viewModel { com.mine.mio.feature.chat.composer.ChatPermissionsViewModel(get(), get()) }
     viewModel { ChatViewModel(get(), speech = lazy { get() }, profiles = get(), displayScripts = get()) }
@@ -132,10 +142,7 @@ val chatModule = module {
     single {
         val registry = get<com.mine.mio.core.domain.remote.NodeCacheRegistry>()
         val hosts = com.mine.mio.feature.chat.message.parts.A2uiCardHostRegistry()
-        registry.registerOnSwitch { _, _ ->
-            hosts.clear()
-            com.mine.mio.core.contentui.ContentUiNodeCaches.clearOnNodeSwitch()
-        }
+        registry.registerOnSwitch { _, _ -> hosts.clear() }
         hosts
     }
 }

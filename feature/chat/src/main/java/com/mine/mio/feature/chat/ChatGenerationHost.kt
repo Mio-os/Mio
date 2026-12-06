@@ -11,9 +11,9 @@ import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.domain.repository.SettingsRepository
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.log.MineLog
-import com.mine.mio.feature.chat.message.DisplaySkinSnapshotStore
-import com.mine.mio.feature.chat.message.SavedScrollRegistry
-import com.mine.mio.feature.chat.message.SavedScrollStore
+import com.mine.mio.feature.chat.pipeline.DisplaySkinSnapshotStore
+import com.mine.mio.feature.chat.viewstate.SavedScrollRegistry
+import com.mine.mio.feature.chat.viewstate.SavedScrollStore
 import com.mine.mio.feature.chat.notify.AppForegroundTracker
 import com.mine.mio.feature.chat.notify.ChatGenerationNotifier
 import com.mine.mio.feature.chat.viewstate.ChatViewStateStore
@@ -316,7 +316,7 @@ internal class ChatGenerationHost(
         prefetchJob = scope.launch {
             val prefs = settingsRepo.preferenceSettingsSnapshot()
             val list = scripts?.warm(id).orEmpty()
-            val skin = if (list.isEmpty()) null else com.mine.mio.feature.chat.message.displaySkinHandle(list, id, skinSnapshots)
+            val skin = if (list.isEmpty()) null else com.mine.mio.feature.chat.pipeline.displaySkinHandle(list, id, skinSnapshots)
             sessions.prefetch(id, prefs.markdown, prefs.latex, skin)
         }
     }
