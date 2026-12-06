@@ -24,12 +24,10 @@ import kotlin.math.roundToInt
 
 /**
  * Minimum block count required before engaging SubcomposeLayout viewport virtualization.
- * - Active streaming keeps [VirtualizeMinBlocks] (48) so short/medium replies never switch container mid-stream.
- * - Settled history replies use [VirtualizeMinBlocksSettled] (12) so 2+ screen replies only compose the visible
- *   ~6-8 blocks on entry and unmount offscreen inner blocks to zero inside [LazyLayoutCacheWindow].
+ * Keeping the threshold at 48 avoids mid-scroll estimated-height jumps and LazyLayoutCacheWindow
+ * churn on 12–47 block messages; settled prose runs instead batch into single Layout nodes.
  */
 const val VirtualizeMinBlocks = 48
-const val VirtualizeMinBlocksSettled = 12
 
 private const val HysteresisExtraBlockAllowance = 12
 private const val DefaultFallbackViewportPx = 1600f

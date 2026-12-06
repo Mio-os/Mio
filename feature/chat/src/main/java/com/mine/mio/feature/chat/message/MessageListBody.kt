@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
+import androidx.compose.foundation.text.LocalBackgroundTextMeasurementExecutor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -37,6 +38,17 @@ import com.mine.mio.core.renderengine.latex.LocalLatexEnvironment
 
 // 流式落屏滑动退让回调：用户主动拖动或惯性滑行期间暂缓流式高度变更，停手立刻补齐（仅响应用户滚动，不拦程序自动跟底）。
 internal val LocalStreamScrollPause = staticCompositionLocalOf<((Boolean) -> Unit)?> { null }
+
+// Compose 1.9+ 官方后台文字预测量单线程执行器（进程级守护线程，零页面重建泄漏），
+// 在 LazyColumn 预组合阶段提前预热系统字形/换行缓存，减轻主线程 measure 尖峰。
+private val ChatTextMeasurementExecutor: java.util.concurrent.Executor by lazy {
+    java.util.concurrent.Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "mio-text-measure").apply {
+            isDaemon = true
+            priority = Thread.NORM_PRIORITY - 1
+        }
+    }
+}
 
 // 列表壳：公式测量器 + 读位通道下发 + 触摸标志 + 正向 LazyColumn（新内容在底，锚定边 = 首可见项顶边）+ 右下角回底 FAB。
 // contentPadding 物理上下语义：top = 视觉顶（滚动可穿入），bottom = 输入栏上方留白（底锚线，与 Effects 读数同源）；
@@ -74,9 +86,8 @@ internal fun MessageListBody(
     }
     val cacheEnabled = placed.value
     val cacheWindow = remember(cacheEnabled) {
-        // 放宽前后缓存窗（3.5 屏前 / 4.5 屏后）：定稿长消息 >= 12 块离屏后内块退回空窗零占位，
-        // 仅保留外壳与 Fenwick 索引，避免 8k–12k px 超长气泡上下回滑时反复触发 item首组合尖峰。
-        LazyLayoutCacheWindow(aheadFraction = 3.5f, behindFraction = 4.5f, isNonScrollCachingEnabled = cacheEnabled)
+        // 保持 2.0 屏前后缓存窗，配合单层定稿纯文本合批，避免超大缓存窗与内层跳高叠放大重造。
+        LazyLayoutCacheWindow(aheadFraction = 2.0f, behindFraction = 2.0f, isNonScrollCachingEnabled = cacheEnabled)
     }
     val latexEnvironment = rememberLatexEnvironment()
     val contentViewport = remember { com.mine.mio.core.contentui.render.ContentViewport() }
@@ -126,6 +137,7 @@ internal fun MessageListBody(
     if (ProbeGate.scrollTraceOn) SideEffect { ChatScrollProbe.ev("Body重组", slot = probeSlot) }
     Box(modifier.fillMaxSize()) {
         CompositionLocalProvider(
+            LocalBackgroundTextMeasurementExecutor provides ChatTextMeasurementExecutor,
             LocalLatexMeasurer provides latexEnvironment.measurer,
             LocalLatexEnvironment provides latexEnvironment,
             com.mine.mio.core.contentui.render.LocalContentViewport provides contentViewport,

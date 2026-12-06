@@ -21,12 +21,15 @@ import com.mine.mio.core.contentui.render.LocalBodyStreaming
 import com.mine.mio.core.contentui.render.LocalCacheableContent
 import com.mine.mio.core.contentui.render.LocalContentViewport
 import com.mine.mio.core.contentui.render.MarkdownArtifact
+import com.mine.mio.core.contentui.render.MarkdownRenderSegment
 import com.mine.mio.core.contentui.render.PlainContentText
+import com.mine.mio.core.contentui.render.SettledProseRunContent
 import com.mine.mio.core.contentui.render.StableMarkdownBlock
 import com.mine.mio.core.contentui.render.StableMarkdownBlockContent
 import com.mine.mio.core.contentui.render.VirtualizeMinBlocks
-import com.mine.mio.core.contentui.render.VirtualizeMinBlocksSettled
 import com.mine.mio.core.contentui.render.VirtualizedMarkdownColumn
+import com.mine.mio.core.contentui.render.batchSettledMarkdownBlocks
+import com.mine.mio.core.contentui.render.canBatchSettledMarkdown
 import com.mine.mio.core.contentui.selection.isInlineSelectionActive
 import com.mine.mio.feature.chat.message.LocalContentDocumentKey
 import com.mine.mio.feature.chat.message.LocalReadOrdinal
@@ -92,13 +95,13 @@ fun MarkdownText(
                     val viewport = LocalContentViewport.current
                     val selecting = isInlineSelectionActive()
                     val onAboveViewportAdjust = LocalAboveViewportScrollAdjust.current
-                    // 挂载后经历过流式的正文原位定稿时维持同一阈值，防止 bodyStreaming true→false 瞬间切换容器导致块节点销毁闪屏；
-                    // 纯历史定稿长回复冷滑入屏走低阈值虚拟化，避免 12~47 块长气泡整条首组合卡帧。
+                    val shouldVirt = blocks.size >= VirtualizeMinBlocks && viewport != null && !selecting
+                    // 挂载后经历过流式的正文原位定稿时维持逐块路径，绝不在 bodyStreaming true→false 瞬间切换合批容器导致节点重建；
+                    // 仅对挂载时已定稿的历史阅读态合并连续纯文本/标题/简单列表引用，零猜高、大幅削减 Compose 子节点。
                     val docKey = LocalContentDocumentKey.current ?: part
                     val seenStreaming = remember(docKey) { BooleanArray(1) { bodyStreaming } }
                     if (bodyStreaming) seenStreaming[0] = true
-                    val virtThreshold = if (seenStreaming[0]) VirtualizeMinBlocks else VirtualizeMinBlocksSettled
-                    val shouldVirt = blocks.size >= virtThreshold && viewport != null && !selecting
+                    val batchSettledProse = !shouldVirt && !seenStreaming[0] && canBatchSettledMarkdown()
                     if (shouldVirt) {
                         VirtualizedMarkdownColumn(
                             blocks = blocks,
@@ -111,6 +114,35 @@ fun MarkdownText(
                                 LocalCacheableContent provides (!bodyStreaming || index < artifact.frozenBlockCount),
                             ) {
                                 ReadableMarkdownBlock(block, index, hazeState, htmlEnabled)
+                            }
+                        }
+                    } else if (batchSettledProse) {
+                        val segments = remember(blocks, htmlEnabled) { batchSettledMarkdownBlocks(blocks, htmlEnabled) }
+                        for (segment in segments) {
+                            when (segment) {
+                                is MarkdownRenderSegment.ProseRun -> {
+                                    key("prose:${segment.blocks.first().stableKey}:${segment.blocks.size}") {
+                                        Box(Modifier.trackReadBlock(segment.startIndex)) {
+                                            CompositionLocalProvider(
+                                                LocalCacheableContent provides true,
+                                                LocalReadOrdinal provides segment.startIndex,
+                                            ) {
+                                                SettledProseRunContent(
+                                                    blocks = segment.blocks,
+                                                    blockGap = MarkdownBlockGap,
+                                                    htmlEnabled = htmlEnabled,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                is MarkdownRenderSegment.Single -> {
+                                    key(segment.block.stableKey) {
+                                        CompositionLocalProvider(LocalCacheableContent provides true) {
+                                            ReadableMarkdownBlock(segment.block, segment.index, hazeState, htmlEnabled)
+                                        }
+                                    }
+                                }
                             }
                         }
                     } else {
