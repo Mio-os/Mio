@@ -31,8 +31,10 @@ interface AutomationTaskDao {
         UPDATE automation_tasks SET next_fire_at = :nextFireAt,
             last_run_at = COALESCE(:firedAt, last_run_at),
             run_count = run_count + CASE WHEN :firedAt IS NULL THEN 0 ELSE 1 END,
+            enabled = CASE WHEN :firedAt IS NOT NULL AND max_runs IS NOT NULL AND (run_count + 1) >= max_runs THEN 0 ELSE enabled END,
             consecutive_misses = CASE WHEN :firedAt IS NULL THEN consecutive_misses ELSE 0 END
         WHERE id = :id AND enabled = 1 AND updated_at = :updatedAt AND next_fire_at IS :previousFireAt
+            AND (max_runs IS NULL OR run_count < max_runs)
     """)
     suspend fun advanceSchedule(
         id: String, updatedAt: Long, previousFireAt: Long?, nextFireAt: Long?, firedAt: Long?,

@@ -24,6 +24,7 @@ import com.mine.mio.core.model.GenerationStats
 import com.mine.mio.core.model.GenerationStatsCollector
 import com.mine.mio.core.model.PromptMessage
 import com.mine.mio.core.model.Provider
+import com.mine.mio.core.model.resolveVideoInput
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.TokenUsage
 import com.mine.mio.core.model.ToolCall
@@ -85,6 +86,7 @@ class ChatAgentPorts(
     private var offeredConfig: SessionConfig? = null
     private var offeredTools: Set<String>? = null
     private var offeredParallelTools: Set<String> = emptySet()
+    private var offeredMediaCapabilities: com.mine.mio.core.model.ModelMediaCapabilities? = null
     private val overflowHook = if (includeOverflowRecoveryHook) compactor?.let { OverflowRecoveryHook(it, assistant, resolveTurn) } else null
     private val localImageOffloadHook = if (includeDefaultRecoveryHooks) ImageOffloadRecoveryHook() else null
     private val localRetryHook = if (includeDefaultRecoveryHooks) DefaultLlmRetryHook() else null
@@ -259,6 +261,12 @@ class ChatAgentPorts(
         val outgoing = workspacePrompt?.render(activeMessages, offeredTools.orEmpty(), cur.windowTokens) ?: activeMessages
         val (effectiveTurn, request) = applyRequestOverrides(cur, outgoing, gate, fallbackModelId, resolveModelById)
         lastModelId = effectiveTurn.model.id
+        offeredMediaCapabilities = com.mine.mio.core.model.ModelMediaCapabilities(
+            supportsImageInput = com.mine.mio.core.model.Modality.IMAGE in effectiveTurn.model.inputModalities,
+            supportsVideoInput = effectiveTurn.provider.resolveVideoInput(effectiveTurn.model) != null,
+            supportsAudioInput = com.mine.mio.core.model.Modality.AUDIO in effectiveTurn.model.inputModalities,
+            modelDisplayName = effectiveTurn.model.displayName,
+        )
         val replyBeforeRequest = CompressionBudget.replayTokens(parts)
         val applier = RoundStreamApplier(
             parts = parts,
@@ -305,7 +313,12 @@ class ChatAgentPorts(
         val output = runToolRound(
             toolDispatcher = toolDispatcher,
             toolCalls = calls,
-            identity = currentIdentity().copy(comfyOffers = comfyOffers, offeredToolNames = offeredTools, workspaceConfig = offeredConfig ?: currentIdentity().workspaceConfig),
+            identity = currentIdentity().copy(
+                comfyOffers = comfyOffers,
+                offeredToolNames = offeredTools,
+                workspaceConfig = offeredConfig ?: currentIdentity().workspaceConfig,
+                mediaCapabilities = offeredMediaCapabilities,
+            ),
             parallelTools = offeredParallelTools,
             parts = parts,
             stats = stats,

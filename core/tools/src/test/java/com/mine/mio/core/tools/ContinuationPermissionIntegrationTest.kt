@@ -18,15 +18,15 @@ import org.junit.jupiter.api.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class ContinuationPermissionIntegrationTest {
     @Test
-    fun `主轮请求带清单保存说明 下一次请求收到冲突项与整表重提指引`() = runTest {
+    fun `主轮请求带清单保存说明 支持多项进行中与五种状态回填`() = runTest {
         val f = ContinuationRuntimeFixture(backgroundScope)
         fun submit(secondStatus: String) = Json.parseToJsonElement(
             """{"items":[{"text":"A","status":"IN_PROGRESS"},{"text":"B","status":"$secondStatus"}]}""",
         ).jsonObject
         f.stream.reply = { _, step ->
             when (step) {
-                1 -> listOf(ChatStreamEvent.ToolCalls(listOf(ToolCall("conflict", "todo_write", submit("IN_PROGRESS")))))
-                2 -> listOf(ChatStreamEvent.ToolCalls(listOf(ToolCall("retry", "todo_write", submit("PENDING")))))
+                1 -> listOf(ChatStreamEvent.ToolCalls(listOf(ToolCall("parallel", "todo_write", submit("IN_PROGRESS")))))
+                2 -> listOf(ChatStreamEvent.ToolCalls(listOf(ToolCall("update", "todo_write", submit("SKIPPED")))))
                 else -> listOf(ChatStreamEvent.TextDelta("done"))
             } + ChatStreamEvent.Done()
         }
@@ -39,12 +39,11 @@ class ContinuationPermissionIntegrationTest {
         for (fact in listOf("按会话保存", "重启", "未完成", "5 分钟", "立即清空")) {
             assertTrue(fact in declaration, declaration)
         }
-        val feedback = requests[1].messages.single { it.toolCallId == "conflict" }.texts.joinToString()
-        for (detail in listOf("第 1 项「A」、第 2 项「B」", "清单未更新", "提交完整清单")) {
-            assertTrue(detail in feedback, feedback)
-        }
-        assertTrue(requests[2].messages.single { it.toolCallId == "retry" }.texts.any { "1 进行中" in it })
-        assertEquals(listOf(TodoStatus.IN_PROGRESS, TodoStatus.PENDING), f.todos.list("s").value.map { it.status })
+        val firstFeedback = requests[1].messages.single { it.toolCallId == "parallel" }.texts.joinToString()
+        assertTrue("2 进行中" in firstFeedback, firstFeedback)
+        val secondFeedback = requests[2].messages.single { it.toolCallId == "update" }.texts.joinToString()
+        assertTrue("1 进行中" in secondFeedback && "1 已跳过" in secondFeedback, secondFeedback)
+        assertEquals(listOf(TodoStatus.IN_PROGRESS, TodoStatus.SKIPPED), f.todos.list("s").value.map { it.status })
     }
 
     @Test

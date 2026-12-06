@@ -33,6 +33,7 @@ data class ToolCallContext(
     val runId: String? = null,
     val offeredToolNames: Set<String>? = null,
     val maxPermissionMode: com.mine.mio.core.model.SessionPermission? = null,
+    val mediaCapabilities: com.mine.mio.core.model.ModelMediaCapabilities? = null,
 ) {
     val runtimeConfig get() = context.overrideConfig
 }

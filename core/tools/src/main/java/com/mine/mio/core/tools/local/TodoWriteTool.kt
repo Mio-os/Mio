@@ -30,8 +30,8 @@ class TodoWriteTool(
     override val definition = ToolDefinition(
         name = TOOL_NAME,
         description = "维护当前会话的任务清单、状态和优先级。" +
-            "每次提交完整清单，整表替换，同时最多一项可为 IN_PROGRESS。" +
-            "清单按会话保存，重启后可恢复未完成的清单。全部完成后保留 5 分钟，传空数组可立即清空。",
+            "每次提交完整清单，整表替换；支持多项同时 IN_PROGRESS（适配并行工具/子代理），状态含 PENDING/IN_PROGRESS/COMPLETED/SKIPPED/FAILED。" +
+            "清单按会话保存，重启后可恢复未完成的清单。全部完成或跳过后保留 5 分钟，传空数组可立即清空。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
@@ -56,6 +56,7 @@ class TodoWriteTool(
                                                     put("type", "string")
                                                     put("enum", buildJsonArray {
                                                         add("PENDING"); add("IN_PROGRESS"); add("COMPLETED")
+                                                        add("SKIPPED"); add("FAILED")
                                                     })
                                                     put("description", "状态（缺省 PENDING）")
                                                 },
@@ -100,36 +101,35 @@ class TodoWriteTool(
             if (text.isEmpty()) return ToolResultContent("❌ 任务条目 content 不能为空。", isError = true)
             val rawStatus = obj["status"]?.jsonPrimitive?.contentOrNull
             val status = rawStatus.toTodoStatus()
-                ?: return ToolResultContent("❌ 未知状态「$rawStatus」（只认 PENDING/IN_PROGRESS/COMPLETED）。", isError = true)
+                ?: return ToolResultContent("❌ 未知状态「$rawStatus」（只认 PENDING/IN_PROGRESS/COMPLETED/SKIPPED/FAILED）。", isError = true)
             val rawPriority = obj["priority"]?.jsonPrimitive?.contentOrNull
             val priority = rawPriority.toTodoPriority()
                 ?: return ToolResultContent("❌ 未知优先级「$rawPriority」（只认 HIGH/MEDIUM/LOW）。", isError = true)
             TodoItem(text = text, status = status, priority = priority)
         }
         val doing = items.count { it.status == TodoStatus.IN_PROGRESS }
-        if (doing > 1) {
-            val conflicts = items.mapIndexedNotNull { index, item ->
-                if (item.status == TodoStatus.IN_PROGRESS) "第 ${index + 1} 项「${item.text}」" else null
-            }.joinToString("、")
-            return ToolResultContent(
-                "❌ 清单未更新。$conflicts 同时标为 IN_PROGRESS（共 $doing 项）。" +
-                    "请按实际进度至多保留一项进行中，其余改为 PENDING 或 COMPLETED，再提交完整清单。",
-                isError = true,
-            )
-        }
         store.replace(sessionId, items)
         if (items.isEmpty()) return ToolResultContent("✅ 任务清单已清空。")
         val done = items.count { it.status == TodoStatus.COMPLETED }
+        val skipped = items.count { it.status == TodoStatus.SKIPPED }
+        val failed = items.count { it.status == TodoStatus.FAILED }
         val lines = items.joinToString("\n") { item ->
             val mark = when (item.status) {
                 TodoStatus.COMPLETED -> "[x]"
                 TodoStatus.IN_PROGRESS -> "[>]"
                 TodoStatus.PENDING -> "[ ]"
+                TodoStatus.SKIPPED -> "[-]"
+                TodoStatus.FAILED -> "[!]"
             }
             "$mark ${item.text}"
         }
-        val doingText = if (doing == 1) " · 1 进行中" else ""
-        return ToolResultContent("✅ 任务清单已更新（${items.size} 项 · $done 完成$doingText）\n$lines")
+        val extra = buildList {
+            if (doing > 0) add("$doing 进行中")
+            if (skipped > 0) add("$skipped 已跳过")
+            if (failed > 0) add("$failed 失败")
+        }.joinToString(" · ")
+        val extraText = if (extra.isNotEmpty()) " · $extra" else ""
+        return ToolResultContent("✅ 任务清单已更新（${items.size} 项 · $done 完成$extraText）\n$lines")
     }
 
     private fun String?.toTodoStatus(): TodoStatus? = when (this?.uppercase()) {
@@ -137,6 +137,8 @@ class TodoWriteTool(
         "PENDING" -> TodoStatus.PENDING
         "IN_PROGRESS" -> TodoStatus.IN_PROGRESS
         "COMPLETED" -> TodoStatus.COMPLETED
+        "SKIPPED" -> TodoStatus.SKIPPED
+        "FAILED" -> TodoStatus.FAILED
         else -> null
     }
 

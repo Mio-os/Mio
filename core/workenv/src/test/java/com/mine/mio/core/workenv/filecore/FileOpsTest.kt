@@ -220,7 +220,7 @@ class FileOpsTest {
     }
 
     @Test
-    fun `readText 头部截断不切碎多字节 UTF-8 中文且图片拒读引导 read_image`() {
+    fun `readText 头部截断不切碎多字节 UTF-8 中文且图片拒读纯文本`() {
         // 每个汉字 3 字节，maxBytes=10 恰好落在第 4 个汉字内部
         File(root, "zh.txt").writeText("一二三四五六")
         val cut = FileOps.readText(root, "zh.txt", maxBytes = 10)
@@ -228,11 +228,11 @@ class FileOpsTest {
         assertEquals("一二三", cut.text)
         assertFalse(cut.text.contains('\uFFFD'))
 
-        // PNG 魔数头触发图片分类提示 read_image
+        // PNG 魔数头触发非文本拦截
         File(root, "pic.png").writeBytes(
             byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A) + ByteArray(32),
         )
         val e = assertThrows(WorkEnvFileException::class.java) { FileOps.readText(root, "pic.png") }
-        assertTrue(e.message!!.contains("read_image"), e.message)
+        assertTrue(e.message!!.contains("图片文件"), e.message)
     }
 }

@@ -1,7 +1,9 @@
 package com.mine.mio.core.workenv.tool
 
 import com.mine.mio.core.domain.ChatSelection
+import com.mine.mio.core.domain.media.PlatformMediaCodec
 import com.mine.mio.core.domain.repository.AssistantRepository
+import com.mine.mio.core.domain.repository.MediaRepository
 import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.domain.session.resolveSessionRuntime
 import com.mine.mio.core.domain.tool.BackgroundResultSink
@@ -38,6 +40,9 @@ class WorkEnvToolContext(
     // 后台作业完成事件总线（bg_run 终态投 AgentEvent，AgentEventWiring 消费拉起一轮）；
     // null = 测试/未装配不发事件，作业执行不受影响
     val events: BackgroundResultSink? = null,
+    // 图库媒体仓库与编解码器（供 workenv_read_file 统一读取工作区/图库图片与媒体文件）
+    val media: MediaRepository? = null,
+    val mediaCodec: PlatformMediaCodec = PlatformMediaCodec.Noop,
 ) {
 
     // 解析结果：Ok = 工作区文件根；Err = 现成可读错误

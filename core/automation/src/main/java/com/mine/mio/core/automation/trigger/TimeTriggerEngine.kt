@@ -97,16 +97,20 @@ class TimeTriggerEngine(
         var earliest: Long? = null
         for (task in tasks) {
             if (!task.enabled || !task.action.usesSchedule || !task.isSupportedSetup()) continue
+            val maxRuns = task.maxRuns
+            if (maxRuns != null && task.runCount >= maxRuns) continue
             val timeTriggers = task.triggers.filter { it !is AutomationTrigger.Rounds }
             if (timeTriggers.isEmpty()) continue
             val nextFire = task.nextFireAt
             if (nextFire == null || nextFire <= now) {
-                val next = minNextFire(timeTriggers, Instant.ofEpochMilli(now), task.createdAt)
+                val rawNext = minNextFire(timeTriggers, Instant.ofEpochMilli(now), task.createdAt)
                 val firedAt = now.takeIf {
                     nextFire != null && timeTriggers.any { trigger ->
                         TriggerScheduler.nextFire(trigger, Instant.ofEpochMilli(nextFire - 1), task.createdAt) == nextFire
                     }
                 }
+                val exhaustedAfterFire = firedAt != null && maxRuns != null && (task.runCount + 1) >= maxRuns
+                val next = if (exhaustedAfterFire) null else rawNext
                 if (next == null && nextFire == null) continue
                 pending += task.id to suspend {
                     if (onDeliveryDue != null && firedAt != null &&
@@ -130,6 +134,8 @@ class TimeTriggerEngine(
         val nowInstant = Instant.ofEpochMilli(nowMs)
         for (task in tasks) {
             if (!task.enabled || !task.action.usesSchedule || !task.isSupportedSetup()) continue
+            val maxRuns = task.maxRuns
+            if (maxRuns != null && task.runCount >= maxRuns) continue
             val timeTriggers = task.triggers.filter { it !is AutomationTrigger.Rounds }
             if (timeTriggers.isEmpty()) continue
             val candidate = task.nextFireAt ?: minNextFire(timeTriggers, nowInstant, task.createdAt) ?: continue

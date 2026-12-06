@@ -38,8 +38,8 @@ class JobOutputTool(private val center: BackgroundJobCenter) : Tool {
 
     override val definition = ToolDefinition(
         name = TOOL_NAME,
-        description = "按 job_id 分片读取当前会话后台作业的完整输出或回执正文（支持 Shell / MCP / 媒体作业）。" +
-            "支持 offset+limit 切片、tail_chars 尾读，以及 wait_seconds 等待运行中作业完成。",
+        description = "跨类型后台输出读取：按 job_id 分片读取当前会话后台作业（MCP / 生图 / 生视频 / Shell）的完整输出或回执正文，" +
+            "支持 offset+limit 切片、tail_chars 尾读与 wait_seconds 阻塞等待。终端进程交互输入（stdin/Ctrl+C）请用 workenv_process。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put("properties", buildJsonObject {
@@ -128,8 +128,8 @@ class JobCancelTool(private val center: BackgroundJobCenter) : Tool {
 
     override val definition = ToolDefinition(
         name = TOOL_NAME,
-        description = "停止当前会话的后台作业：Shell 终止进程，MCP 请求取消，HTTP 图片请求停止本地作业；" +
-            "视频仅停止跟踪，不取消远端生成，提交阶段不支持停止；ComfyUI 图片暂不支持取消。已结束时返回当前状态。",
+        description = "跨类型后台作业取消：停止当前会话的后台作业（MCP 请求取消、HTTP 生图停止本地作业、Shell 终止进程；" +
+            "视频仅停止跟踪不取消远端生成，ComfyUI 生图暂不支持取消）。仅需控制终端进程时也可用 workenv_process(action=\"stop\")。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put("properties", buildJsonObject {

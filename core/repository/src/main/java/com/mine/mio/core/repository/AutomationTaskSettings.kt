@@ -14,6 +14,8 @@ internal data class TaskSettings(
     val returnResult: Boolean = false,
     val recipe: com.mine.mio.core.model.AutomationRecipe? = null,
     val version: Int = 1,
+    val prompt: String = "",
+    val cancelOnJobId: String? = null,
 ) {
     fun encode(json: Json): String = json.encodeToString(serializer(), this)
 

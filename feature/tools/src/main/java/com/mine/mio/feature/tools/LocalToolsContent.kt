@@ -43,7 +43,6 @@ import com.mine.mio.core.domain.tool.JOB_TOOL_ID
 import com.mine.mio.core.domain.tool.KNOWLEDGE_TOOL_ID
 import com.mine.mio.core.domain.tool.MEMORY_TOOL_ID
 import com.mine.mio.core.domain.tool.MOEGIRL_TOOL_ID
-import com.mine.mio.core.domain.tool.READ_IMAGE_TOOL_ID
 import com.mine.mio.core.domain.tool.SCHEDULE_TOOL_ID
 import com.mine.mio.core.domain.tool.SEARCH_TOOL_ID
 import com.mine.mio.core.domain.tool.SESSION_TOOL_ID
@@ -145,7 +144,6 @@ private fun toolSetVectorIcon(groupId: String): ImageVector? = when (groupId) {
     WORKENV_TOOL_ID -> AppIcons.Settings_WorkEnv
     IMAGE_TOOL_ID -> AppIcons.Composer_Image
     ADVANCED_IMAGE_TOOL_ID -> AppIcons.Home_Generation
-    READ_IMAGE_TOOL_ID -> AppIcons.Settings_Render
     VIDEO_TOOL_ID -> AppIcons.Tool_Video
     MEMORY_TOOL_ID -> AppIcons.Settings_Memory
     SKILL_TOOL_ID -> AppIcons.Settings_Skill

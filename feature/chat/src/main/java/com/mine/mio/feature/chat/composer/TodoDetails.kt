@@ -28,18 +28,25 @@ internal fun TodoDetails(items: List<TodoItem>) {
 @Composable
 private fun TodoDetailRow(item: TodoItem) {
     val colors = MaterialTheme.colorScheme
-    val completed = item.status == TodoStatus.COMPLETED
+    val muted = item.status == TodoStatus.COMPLETED || item.status == TodoStatus.SKIPPED
+    val failed = item.status == TodoStatus.FAILED
     val (mark, markColor) = when (item.status) {
         TodoStatus.COMPLETED -> "✓" to colors.outline
         TodoStatus.IN_PROGRESS -> "▶" to colors.primary
         TodoStatus.PENDING -> "○" to colors.onSurfaceVariant
+        TodoStatus.SKIPPED -> "–" to colors.outline
+        TodoStatus.FAILED -> "✕" to colors.error
     }
     Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(vertical = rowPadding)) {
         Text(mark, Modifier.width(statusWidth), color = markColor, style = MaterialTheme.typography.labelMedium)
         Text(
-            if (item.priority == TodoPriority.HIGH && !completed) "❗ ${item.text}" else item.text,
-            color = if (completed) colors.outline else colors.onSurface,
-            textDecoration = if (completed) TextDecoration.LineThrough else null,
+            if (item.priority == TodoPriority.HIGH && !muted) "❗ ${item.text}" else item.text,
+            color = when {
+                failed -> colors.error
+                muted -> colors.outline
+                else -> colors.onSurface
+            },
+            textDecoration = if (muted) TextDecoration.LineThrough else null,
             style = MaterialTheme.typography.bodyMedium,
         )
     }

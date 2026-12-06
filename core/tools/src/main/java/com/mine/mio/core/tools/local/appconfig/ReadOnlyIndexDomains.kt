@@ -15,7 +15,6 @@ import com.mine.mio.core.domain.tool.JOB_TOOL_ID
 import com.mine.mio.core.domain.tool.KNOWLEDGE_TOOL_ID
 import com.mine.mio.core.domain.tool.MEMORY_TOOL_ID
 import com.mine.mio.core.domain.tool.MOEGIRL_TOOL_ID
-import com.mine.mio.core.domain.tool.READ_IMAGE_TOOL_ID
 import com.mine.mio.core.domain.tool.SCHEDULE_TOOL_ID
 import com.mine.mio.core.domain.tool.SEARCH_TOOL_ID
 import com.mine.mio.core.domain.tool.SESSION_TOOL_ID
@@ -79,10 +78,9 @@ internal class ToolGroupIndexDomainHandler(private val deps: AppConfigDeps) : Co
             HANIME_TOOL_ID to "Hanime 检索",
             WEBGRAB_TOOL_ID to "网页抓取（url_content）",
             KNOWLEDGE_TOOL_ID to "知识库检索（search_knowledge）",
-            WORKENV_TOOL_ID to "工作环境文件与 Shell",
+            WORKENV_TOOL_ID to "工作环境文件（文本/图片/视频）与 Shell",
             IMAGE_TOOL_ID to "简单生图（generate_image）",
             ADVANCED_IMAGE_TOOL_ID to "高级生图（独立协议/ComfyUI）",
-            READ_IMAGE_TOOL_ID to "读图（read_image）",
             VIDEO_TOOL_ID to "视频生成",
             MEMORY_TOOL_ID to "长期记忆读写",
             SKILL_TOOL_ID to "技能加载（skill/skill_list）",

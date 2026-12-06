@@ -8,6 +8,7 @@ import com.mine.mio.core.model.ToolDefinition
 import com.mine.mio.core.model.ToolResultContent
 import com.mine.mio.core.model.ToolSource
 import java.io.File
+import java.net.URI
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
@@ -58,7 +59,6 @@ class PresentTool(
         if (path.isEmpty()) return ToolResultContent("❌ 缺少参数 path。", isError = true)
         val description = arguments["description"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
         if (description.isEmpty()) return ToolResultContent("❌ 缺少参数 description。", isError = true)
-        // 路径三形态复用 read_image 的解析（file:// 双回退 / 绝对 / bases 相对）
         val file = resolvePermittedImage(path, basesFor(call.sessionId), call)
             ?: return ToolResultContent("❌ 文件不存在：$path（工作区相对路径、file:// URI 或绝对路径）", isError = true)
         return ToolResultContent(
@@ -70,4 +70,29 @@ class PresentTool(
     companion object {
         const val TOOL_NAME = "present"
     }
+}
+
+internal fun resolvePermittedImage(raw: String, bases: List<File>, call: ToolCallContext): File? {
+    val environment = call.permissionEnvironment ?: return resolveLocalFile(raw, bases)
+    val project = environment.workspacePath.takeIf { it.isNotEmpty() }?.let(::File)
+    val external = environment.externalPath.takeIf { it.isNotEmpty() }?.let(::File)
+    val path = raw.removePrefix("/")
+    val (relative, roots) = when {
+        path.startsWith("ext/") -> path.removePrefix("ext/") to listOfNotNull(external)
+        path.startsWith("workspace/") -> path.removePrefix("workspace/") to listOfNotNull(project)
+        else -> raw to (listOfNotNull(project) + bases + listOfNotNull(external))
+    }
+    val file = resolveLocalFile(relative, roots)?.canonicalFile ?: return null
+    return file.takeIf { candidate -> roots.any { candidate.toPath().startsWith(it.canonicalFile.toPath()) } }
+}
+
+private fun resolveLocalFile(raw: String, bases: List<File>): File? = when {
+    raw.startsWith("file://") -> {
+        val stripped = raw.removePrefix("file://")
+        val fromUri = runCatching { URI.create(raw).path }.getOrNull()?.takeIf { it.isNotBlank() }
+        (fromUri?.let { File(it).takeIf { f -> f.isFile } })
+            ?: File(stripped).takeIf { it.isFile }
+    }
+    File(raw).isAbsolute -> File(raw).takeIf { it.isFile }
+    else -> bases.map { File(it, raw) }.firstOrNull { it.isFile }
 }

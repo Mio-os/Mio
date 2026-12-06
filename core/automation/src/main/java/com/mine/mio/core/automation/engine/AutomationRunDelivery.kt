@@ -41,9 +41,10 @@ internal class AutomationRunDelivery(
     }
 
     private suspend fun deliver(task: AutomationTask, run: AutomationRun) {
+        val wakeText = task.prompt.ifBlank { "[自动化] ${task.title}" }
         val result = try {
             turns.value.submit(AutomationDelivery(requireNotNull(run.kernelRunId), task.id, requireNotNull(run.sessionId),
-                "[自动化] ${task.title}", useFrozenConfig = false))
+                wakeText, useFrozenConfig = false))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

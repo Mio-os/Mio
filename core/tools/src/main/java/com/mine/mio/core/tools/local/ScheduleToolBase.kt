@@ -109,8 +109,15 @@ open class ScheduleToolBase(
         put(
             "properties",
             buildJsonObject {
-                put("preset_id", buildJsonObject { put("type", "string"); put("description", "用户选定的任务预设 ID") })
-                put("title", buildJsonObject { put("type", "string"); put("description", "任务名称") })
+                put("prompt", buildJsonObject {
+                    put("type", "string")
+                    put("description", "到点唤醒时作为用户消息送入本会话的指令正文（与 preset_id 至少填一个；不填 preset_id 时沿用当前会话预设）")
+                })
+                put("preset_id", buildJsonObject {
+                    put("type", "string")
+                    put("description", "可选：该轮唤醒临时套用的任务预设 ID；省略则沿用当前会话预设")
+                })
+                put("title", buildJsonObject { put("type", "string"); put("description", "任务名称（可省略）") })
                 put("after_seconds", buildJsonObject { put("type", "integer"); put("description", "N 秒后（一次性，≥5）") })
                 put("at", buildJsonObject { put("type", "string"); put("description", "一次性绝对时间 yyyy-MM-dd HH:mm") })
                 put("daily", buildJsonObject { put("type", "string"); put("description", "每天 HH:mm") })
@@ -122,8 +129,15 @@ open class ScheduleToolBase(
                     },
                 )
                 put("cron", buildJsonObject { put("type", "string"); put("description", "五字段 cron（分 时 日 月 周）") })
+                put("max_runs", buildJsonObject {
+                    put("type", "integer")
+                    put("description", "可选：周期任务最多执行次数（≥1），达到后自动停用；防止无限循环消耗额度")
+                })
+                put("cancel_on_job_id", buildJsonObject {
+                    put("type", "string")
+                    put("description", "可选（仅一次性延时/定点任务）：绑定后台作业/子代理 ID 或 \"*\"（本会话任意后台终态事件），对方提前结束时自动撤销本定时任务")
+                })
             },
         )
-        put("required", buildJsonArray { add("preset_id") })
     }
 }

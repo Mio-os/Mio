@@ -107,7 +107,9 @@ class ProcessSessionManager(
         isDaemon: Boolean,
         waitMs: Long,
         backgroundTimeoutMs: Long,
+        notifyAfterMs: Long? = null,
         onBackgroundSettled: (suspend (ManagedProcessSnapshot) -> Unit)? = null,
+        onProgressReminder: (suspend (ManagedProcessSnapshot, tailPreview: String) -> Unit)? = null,
         starter: (logFile: File) -> ManagedProcessHandle,
     ): ProcessStartOutcome {
         val id = "proc-" + UUID.randomUUID().toString().take(8)
@@ -154,6 +156,7 @@ class ProcessSessionManager(
 
         val monitor = scope.launch {
             var lastWatchdogAt = startedAt
+            var reminderSent = false
             val deadline = if (isDaemon) Long.MAX_VALUE else startedAt + backgroundTimeoutMs
             try {
                 while (true) {
@@ -195,6 +198,17 @@ class ProcessSessionManager(
                             notifyIfBackground = true,
                         )
                         return@launch
+                    }
+                    if (notifyAfterMs != null && !reminderSent &&
+                        deliveryMode.get() == DeliveryMode.BACKGROUNDED &&
+                        currentNow >= startedAt + notifyAfterMs
+                    ) {
+                        reminderSent = true
+                        val currentSnap = entries[id] ?: initial
+                        val tail = ProcessLogReader.readTail(logFile, ProcessLogReader.DEFAULT_TAIL_PREVIEW_CHARS).text
+                        if (onProgressReminder != null) {
+                            runSuspendCatching { onProgressReminder(currentSnap, tail) }
+                        }
                     }
                     if (currentNow - lastWatchdogAt >= watchdogIntervalMs) {
                         lastWatchdogAt = currentNow

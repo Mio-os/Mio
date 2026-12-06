@@ -1,5 +1,7 @@
 package com.mine.mio.core.workenv.tool
 
+import com.mine.mio.core.domain.attachment.filekind.FileClassifier
+import com.mine.mio.core.domain.attachment.filekind.FileKind
 import com.mine.mio.core.domain.tool.Tool
 import com.mine.mio.core.domain.tool.WORKENV_TOOL_ID
 import com.mine.mio.core.model.ToolDefinition
@@ -91,9 +93,9 @@ class WorkEnvReadFileTool(
     override val definition = ToolDefinition(
         name = TOOL_NAME,
         access = com.mine.mio.core.model.ToolAccess.READ,
-        description = "读取工作环境中的文本文件（单次最多 ${WorkEnvLimits.READ_MAX_BYTES / 1024}KB，返回行号与总行数）。" +
-            "可用 offset（1 起）/limit 按行分段读；单次输出超 24000 字符会自动落盘并返回 spill_id，可用 read_tool_output 分段回查原文。" +
-            "图片/视频/音频/压缩包等二进制文件不支持文本读取，不要重试。",
+        description = "读取工作环境中的文本文件、图片或短 MP4 视频（文本单次最多 ${WorkEnvLimits.READ_MAX_BYTES / 1024}KB，返回行号与总行数）。" +
+            "文本可用 offset（1 起）/limit 按行分段读；单次输出超 24000 字符会自动落盘并返回 spill_id，可用 read_tool_output 分段回查原文。" +
+            "图片（含 mio-image:// 图库引用）与 MP4 视频（≤4MB）自动走多模态通道供模型分析；若当前模型未开启读图/读视频能力或格式不支持，会返回明确错误而非中断回合。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
@@ -103,7 +105,7 @@ class WorkEnvReadFileTool(
                         "path",
                         buildJsonObject {
                             put("type", "string")
-                            put("description", "相对会话工作目录的文件路径")
+                            put("description", "相对会话工作目录的文件路径，或 mio-image:// 图库引用（可用 /workspace/、/ext/、skills/ 前缀指定根）")
                         },
                     )
                     put(
@@ -130,11 +132,21 @@ class WorkEnvReadFileTool(
 
     override suspend fun invoke(arguments: JsonObject, call: com.mine.mio.core.domain.tool.ToolCallContext): ToolResultContent = withContext(Dispatchers.IO) {
         ctx.run {
+            val path = str(arguments, "path") ?: return@run err("缺少路径参数 path。")
+            if (WorkEnvMediaReader.isLibraryImageRef(path)) {
+                return@run WorkEnvMediaReader.readLibraryImage(ctx, path, call)
+            }
             when (val root = ctx.resolveRoot(call)) {
                 is WorkEnvToolContext.Root.Err -> root.content
                 is WorkEnvToolContext.Root.Ok -> {
-                    val path = str(arguments, "path") ?: return@run err("缺少路径参数 path。")
                     val resolved = ctx.resolvePath(root, path)
+                    val target = ctx.targetFile(resolved)
+                    if (target.isFile && target.canRead()) {
+                        val classification = FileClassifier.classify(target)
+                        if (classification.kind != FileKind.Text) {
+                            return@run WorkEnvMediaReader.readNonText(ctx, target, path, classification, call)
+                        }
+                    }
                     val offset = int(arguments, "offset")
                     val limit = int(arguments, "limit")
                     val result = if (offset != null || limit != null) {
@@ -142,7 +154,7 @@ class WorkEnvReadFileTool(
                     } else {
                         readWhole(resolved)
                     }
-                    ctx.recordFileRead(call.sessionId, ctx.targetFile(resolved))
+                    ctx.recordFileRead(call.sessionId, target)
                     result
                 }
             }

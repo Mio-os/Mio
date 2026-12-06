@@ -81,6 +81,13 @@ class WorkEnvShellTool(
                             type = "integer",
                         ),
                     )
+                    put(
+                        "notify_after_seconds",
+                        prop(
+                            "可选：进程转入后台且运行满 N 秒（$NOTIFY_MIN_SECONDS..$NOTIFY_MAX_SECONDS）仍未结束时，自动附带最新尾部日志唤醒提醒一次，便于发现交互卡住而无需轮询",
+                            type = "integer",
+                        ),
+                    )
                 },
             )
             put("required", buildJsonArray { add("command") })
@@ -128,6 +135,8 @@ class WorkEnvShellTool(
             .coerceIn(WAIT_MIN_SECONDS, WAIT_MAX_SECONDS)
         val bgTimeoutSeconds = (arguments["timeout_seconds"]?.jsonPrimitive?.intOrNull ?: DEFAULT_BG_TIMEOUT_SECONDS)
             .coerceIn(BG_TIMEOUT_MIN_SECONDS, BG_TIMEOUT_MAX_SECONDS)
+        val notifyAfterSeconds = arguments["notify_after_seconds"]?.jsonPrimitive?.intOrNull
+            ?.coerceIn(NOTIFY_MIN_SECONDS, NOTIFY_MAX_SECONDS)
         val (resolvedCwd, resolvedCwdFile) = root.shellCwdResolved(str(arguments, "cwd"))
         val request = ShellExecRequest(
             envId = root.envId,
@@ -171,6 +180,23 @@ class WorkEnvShellTool(
                 }
             }
 
+        val onProgressReminder: (suspend (ManagedProcessSnapshot, String) -> Unit)? =
+            if (events == null || sessionId.isBlank() || notifyAfterSeconds == null) null else { snap, tail ->
+                events.submit(
+                    AgentEvent(
+                        jobId = snap.id,
+                        sessionId = sessionId,
+                        kind = AgentEvent.Kind.PROGRESS,
+                        text = ProcessResultText.stillRunningReminder(snap, tail),
+                        workspaceBindingId = root.environment.bindingId,
+                        context = call.context.continuation(),
+                        notify = !call.context.silentBackgroundJobs,
+                        jobKind = JobKind.SHELL,
+                        artifacts = listOf(JobArtifact("log", "jobs/${snap.id}.log", "终端日志")),
+                    ),
+                )
+            }
+
         val outcome = ctx.engine.processes.launch(
             envId = root.envId,
             sessionId = sessionId,
@@ -182,7 +208,9 @@ class WorkEnvShellTool(
             isDaemon = isDaemon,
             waitMs = waitSeconds * 1_000L,
             backgroundTimeoutMs = bgTimeoutSeconds * 1_000L,
+            notifyAfterMs = notifyAfterSeconds?.let { it * 1_000L },
             onBackgroundSettled = onSettled,
+            onProgressReminder = onProgressReminder,
         ) { logFile ->
             ProcessLauncher.start(launchSpec, logFile, ctx.engine.ptyProvider)
         }
@@ -197,6 +225,7 @@ class WorkEnvShellTool(
                     tailPreview = outcome.tailPreview,
                     notify = shouldNotify,
                     isAndroidDaemon = isDaemon && ctx.engine.platformProfile.osName.equals("Android", ignoreCase = true),
+                    notifyAfterSeconds = notifyAfterSeconds,
                 ),
             )
         }
@@ -215,6 +244,8 @@ class WorkEnvShellTool(
         const val BG_TIMEOUT_MIN_SECONDS = 60
         const val BG_TIMEOUT_MAX_SECONDS = 7_200
         const val DEFAULT_BG_TIMEOUT_SECONDS = 1_800
+        const val NOTIFY_MIN_SECONDS = 10
+        const val NOTIFY_MAX_SECONDS = 3_600
 
         // 终态 → 后台完成事件映射：FINISHED/FAILED 投事件，CANCELLED/RUNNING 不投
         internal fun settlementEvent(snapshot: ManagedProcessSnapshot, sessionId: String): AgentEvent? =

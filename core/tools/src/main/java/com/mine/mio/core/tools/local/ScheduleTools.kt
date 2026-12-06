@@ -21,6 +21,7 @@ import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -35,8 +36,8 @@ class ScheduleCreateTool(
 
     override val definition = ToolDefinition(
         name = "schedule_create",
-        description = "为当前会话创建按指定任务预设执行的定时任务。" +
-            "after_seconds、at、daily、weekly、cron 必须且只能指定一种；周期任务初始停用。",
+        description = "为当前会话创建定时唤醒任务：支持直接传 prompt（沿用当前会话预设）或指定 preset_id（套用专用任务预设），两者至少填一个。" +
+            "after_seconds、at、daily、weekly、cron 必须且只能指定一种；周期任务默认停用，可用 max_runs 限制最大触发次数；一次性任务可用 cancel_on_job_id 在关联后台任务提前完成时自动取消。",
         inputSchema = scheduleJson(),
         source = ToolSource.LOCAL,
         group = SCHEDULE_TOOL_ID,
@@ -45,15 +46,31 @@ class ScheduleCreateTool(
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
         val sid = sessionId(call) ?: return err("定时唤醒缺少会话上下文（无选中会话）。")
+        val prompt = arguments["prompt"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
         val presetId = arguments["preset_id"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-        val preset = presets.getById(presetId) ?: return err("请选择有效的任务预设 preset_id。")
-        val title = arguments["title"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty().ifBlank { preset.name }
+        if (prompt.isEmpty() && presetId.isEmpty()) {
+            return err("请至少提供 prompt（触发消息）或 preset_id（任务预设）之一。")
+        }
+        val preset = if (presetId.isNotEmpty()) {
+            presets.getById(presetId) ?: return err("请选择有效的任务预设 preset_id。")
+        } else null
+        val maxRuns = if (arguments.containsKey("max_runs")) {
+            val n = arguments["max_runs"]?.jsonPrimitive?.intOrNull
+            if (n == null || n < 1) return err("max_runs 必须是 ≥1 的整数。")
+            n
+        } else null
+        val cancelOnJobId = arguments["cancel_on_job_id"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+        val title = arguments["title"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            .ifBlank { preset?.name ?: prompt.lineSequence().firstOrNull()?.take(24).orEmpty().ifBlank { "定时唤醒" } }
         val now = System.currentTimeMillis()
         val timing = parseTiming(arguments, now)
             ?: return err("时机参数非法：五档（after_seconds/at/daily/weekly/cron）必须恰好给一种且合法。")
         if (timing.nextFireAt <= now) return err("触发时间必须晚于现在。")
         // 周期任务初始停用；一次性任务直接生效。
         val isRecurring = timing.trigger !is AutomationTrigger.At && timing.trigger !is AutomationTrigger.After
+        if (cancelOnJobId != null && isRecurring) {
+            return err("cancel_on_job_id 仅适用于一次性定时任务（after_seconds / at）。")
+        }
         val task = AutomationTask(
             id = "sched-" + UUID.randomUUID().toString().take(8),
             title = title.take(60),
@@ -65,14 +82,24 @@ class ScheduleCreateTool(
             anchorType = "SESSION",
             anchorId = sid,
             execution = ExecutionKind.SESSION_WAKE,
+            recurring = isRecurring,
+            maxRuns = maxRuns,
             createdAt = now,
             updatedAt = now,
             nextFireAt = timing.nextFireAt,
+            prompt = prompt,
+            cancelOnJobId = cancelOnJobId,
         )
         runSuspendCatching { repo.upsert(task) }.onFailure { return err("写入定时唤醒失败：${it.message}") }
         val state = if (isRecurring) "已停用 · 计划时间" else "下次"
+        val details = buildList {
+            preset?.let { add("预设：${it.name}") } ?: add("预设：沿用当前会话预设")
+            if (prompt.isNotEmpty()) add("指令：${prompt.take(60)}")
+            maxRuns?.let { add("上限：$it 次") }
+            cancelOnJobId?.let { add("联动取消：$it") }
+        }.joinToString(" · ")
         return ToolResultContent(
-            "✅ 已创建定时唤醒 ${task.id} · $state ${ScheduleMath.format(timing.nextFireAt)}（${timing.describe}）\n预设：${preset.name}",
+            "✅ 已创建定时唤醒 ${task.id} · $state ${ScheduleMath.format(timing.nextFireAt)}（${timing.describe}）\n$details",
         )
     }
 }
@@ -100,7 +127,9 @@ class ScheduleListTool(
         if (all.isEmpty()) return ToolResultContent("⏰ 当前会话没有定时唤醒。")
         val lines = all.joinToString("\n") { s ->
             val state = if (s.enabled) ScheduleMath.format(s.nextFireAt ?: 0) else "已停用"
-            "- ${s.id} · $state · ${s.title}"
+            val runsTag = s.maxRuns?.let { " · ${s.runCount}/$it 次" }.orEmpty()
+            val cancelTag = s.cancelOnJobId?.let { " · 联动:$it" }.orEmpty()
+            "- ${s.id} · $state$runsTag$cancelTag · ${s.title}"
         }
         return ToolResultContent("⏰ 当前会话定时唤醒（${all.size} 条）\n$lines")
     }
@@ -178,17 +207,46 @@ class ScheduleUpdateTool(
             ?: return err("时机参数非法：五档（after_seconds/at/daily/weekly/cron）必须恰好给一种且合法。")
         else null
         val title = arguments["title"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
-        val presetId = arguments["preset_id"]?.jsonPrimitive?.contentOrNull?.trim()
-        if (presetId != null && presets.getById(presetId) == null) return err("请选择有效的任务预设 preset_id。")
+        val prompt = if (arguments.containsKey("prompt")) {
+            arguments["prompt"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        } else null
+        val presetId = if (arguments.containsKey("preset_id")) {
+            arguments["preset_id"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        } else null
+        if (presetId != null && presetId.isNotEmpty() && presets.getById(presetId) == null) {
+            return err("请选择有效的任务预设 preset_id。")
+        }
+        val nextPrompt = prompt ?: current.prompt
+        val nextPresetId = presetId ?: current.presetId
+        if (nextPrompt.isEmpty() && nextPresetId.isEmpty()) {
+            return err("prompt 与 preset_id 不能同时为空。")
+        }
+        val maxRuns = if (arguments.containsKey("max_runs")) {
+            val n = arguments["max_runs"]?.jsonPrimitive?.intOrNull
+            if (n == null || n < 1) return err("max_runs 必须是 ≥1 的整数。")
+            n
+        } else current.maxRuns
+        val nextTriggers = timing?.let { listOf(it.trigger) } ?: current.triggers
+        val nextRecurring = nextTriggers.none { it is AutomationTrigger.At || it is AutomationTrigger.After }
+        val cancelOnJobId = if (arguments.containsKey("cancel_on_job_id")) {
+            arguments["cancel_on_job_id"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+        } else current.cancelOnJobId
+        if (cancelOnJobId != null && nextRecurring) {
+            return err("cancel_on_job_id 仅适用于一次性定时任务（after_seconds / at）。")
+        }
         val enabled = arguments["enabled"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull()
         val updated = current.copy(
             title = title?.take(60) ?: current.title,
-            presetId = presetId ?: current.presetId,
+            presetId = nextPresetId,
             presetBindingRequired = presetId == null && current.presetBindingRequired,
             enabled = enabled ?: current.enabled,
-            triggers = timing?.let { listOf(it.trigger) } ?: current.triggers,
+            triggers = nextTriggers,
+            recurring = nextRecurring,
+            maxRuns = maxRuns,
             nextFireAt = timing?.nextFireAt ?: current.nextFireAt,
             updatedAt = now,
+            prompt = nextPrompt,
+            cancelOnJobId = cancelOnJobId,
         )
         runSuspendCatching { repo.upsert(updated) }.onFailure { return err("修改失败：${it.message}") }
         val whenText = if (updated.enabled) "下次 ${ScheduleMath.format(updated.nextFireAt ?: 0)}" else "已停用"

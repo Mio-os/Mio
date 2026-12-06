@@ -18,7 +18,7 @@ data class EncodedImageBytes(
 )
 
 // 跨平台媒体编解码端口：隔离 Android Bitmap/ExifInterface/MediaExtractor 与纯 JVM ImageIO，
-// 供 core:network（ImageEncoder / ComfyProfileVerifier）与 core:tools（ReadImageTool）共用。
+// 供 core:network（ImageEncoder / ComfyProfileVerifier）与 core:workenv（WorkEnvMediaReader）共用。
 interface PlatformMediaCodec {
     fun probeImage(file: File): ImageBounds?
 
