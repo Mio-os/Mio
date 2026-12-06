@@ -23,6 +23,7 @@ internal fun MessagePartEntity.toPart(blobStore: MessagePartBlobStore? = null): 
         MessagePartType.WEB_SEARCH -> ChatMessagePart.WebSearch(Json.decodeFromString(raw()))
         MessagePartType.A2UI -> ChatMessagePart.A2ui(raw())
         MessagePartType.MCP_APP -> Json.decodeFromString<ChatMessagePart.McpApp>(raw())
+        MessagePartType.HOOK -> Json.decodeFromString<ChatMessagePart.Hook>(raw())
         MessagePartType.SUMMARY -> ChatMessagePart.Summary(
             content = raw(),
             foldedFromId = foldedFromId.orEmpty(),
@@ -72,6 +73,7 @@ internal fun ChatMessagePart.toPartEntity(
         is ChatMessagePart.WebSearch -> MessagePartEntity(id, messageId, MessagePartType.WEB_SEARCH, index, store(Json.encodeToString(report.forStorage())))
         is ChatMessagePart.A2ui -> MessagePartEntity(id, messageId, MessagePartType.A2UI, index, store(raw))
         is ChatMessagePart.McpApp -> MessagePartEntity(id, messageId, MessagePartType.MCP_APP, index, store(Json.encodeToString(this)))
+        is ChatMessagePart.Hook -> MessagePartEntity(id, messageId, MessagePartType.HOOK, index, store(Json.encodeToString(this)))
         is ChatMessagePart.Summary -> MessagePartEntity(
             id = id,
             messageId = messageId,

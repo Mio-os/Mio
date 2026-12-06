@@ -22,7 +22,6 @@ class RoundAutomationTurnHook(
 
     override suspend fun beforeTurn(context: TurnBeforeContext): TurnBeforeResult {
         val turn = context.turn
-        turn.reportActivity(TurnActivity(HOOK_ID, "BEFORE_REPLY", "前置自动化"))
         val pre = automation.value.before(
             identity = turn.identity,
             assistant = turn.assistant,
@@ -30,6 +29,7 @@ class RoundAutomationTurnHook(
             modelId = turn.modelId,
             history = turn.history(),
             input = turn.input,
+            onActivity = { label -> turn.reportActivity(TurnActivity(HOOK_ID, "BEFORE_REPLY", label)) },
         )
         if (pre.text.isBlank() && pre.attachments.isEmpty() && pre.modelImages.isEmpty()) {
             return TurnBeforeResult.PASS

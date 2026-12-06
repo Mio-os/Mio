@@ -119,6 +119,16 @@ private fun KernelWire.encodePart(part: ChatMessagePart): JsonObject = when (par
         put("arguments", part.arguments)
         put("resultJson", part.resultJson)
     }
+    is ChatMessagePart.Hook -> obj {
+        put("type", "hook")
+        put("hookId", part.hookId)
+        put("stage", part.stage)
+        put("title", part.title)
+        put("detail", part.detail)
+        put("status", part.status)
+        part.durationMs?.let { put("durationMs", it) }
+        put("running", part.running)
+    }
 }
 
 private fun KernelWire.decodePart(json: JsonObject): ChatMessagePart? = when (str(json, "type")) {
@@ -154,6 +164,15 @@ private fun KernelWire.decodePart(json: JsonObject): ChatMessagePart? = when (st
         title = str(json, "title"),
         arguments = str(json, "arguments"),
         resultJson = str(json, "resultJson"),
+    )
+    "hook" -> ChatMessagePart.Hook(
+        hookId = str(json, "hookId"),
+        stage = str(json, "stage"),
+        title = str(json, "title"),
+        detail = str(json, "detail"),
+        status = str(json, "status").ifBlank { "completed" },
+        durationMs = optLong(json, "durationMs"),
+        running = bool(json, "running") ?: false,
     )
     else -> null
 }

@@ -134,11 +134,18 @@ class ChatGenerationRunner(
                 }
             }
         } else null
+        val parts = mutableListOf<ChatMessagePart>()
+        val hookTracker = TurnHookPartTracker(
+            parts = parts,
+            listener = listener,
+            onDelta = onDelta,
+            auditSink = hookAudit,
+        )
         val turnPipeline = if (isolatedInbox) null else pipelineRegistry.turnPipeline(
             sessionId = identity.sessionId,
             assistantId = assistant.id,
             runId = runId,
-            onRecord = hookAudit,
+            onRecord = hookTracker::onRecord,
             enabledHooks = enabledHooks,
         )
         val turnContext = if (turnPipeline == null) null else TurnLifecycleContext(
@@ -152,7 +159,7 @@ class ChatGenerationRunner(
             modelId = modelId,
             isMainSession = isMainSession,
             history = { history },
-            reportActivity = listener.activityReporter(),
+            reportActivity = hookTracker::onActivity,
         )
         var before = if (turnPipeline != null && turnContext != null) {
             turnPipeline.runBeforeTurn(turnContext)
@@ -162,7 +169,11 @@ class ChatGenerationRunner(
         if (shortCircuit != null && turnPipeline != null && turnContext != null) {
             val now = System.currentTimeMillis()
             listener.onTurnStart(1)
-            val value = turnPipeline.runAfterTurn(turnContext, shortCircuit, before.materials, before.attachments)
+            val combined = parts.toList() + shortCircuit
+            hookTracker.beginAfterTurn()
+            val after = turnPipeline.runAfterTurn(turnContext, combined, before.materials, before.attachments)
+            val afterHooks = hookTracker.drainAfterTurnParts()
+            val value = if (afterHooks.isEmpty()) after else after + afterHooks.filterNot { it in after }
             withContext(com.mine.mio.core.domain.automation.CompletedReplySource(identity.runSource, identity.context)) {
                 persist(value, null, null, null, null, now, System.currentTimeMillis())
             }
@@ -223,7 +234,6 @@ class ChatGenerationRunner(
             )
             ResolvedTurn(lastGoodModel, lastGoodProvider, config, resolved.definitions, resolved.comfyOffers)
         }
-        val parts = mutableListOf<ChatMessagePart>()
         val startedAt = System.currentTimeMillis()
         val stats = GenerationStatsCollector()
         var committingAfterTurn = false
@@ -278,7 +288,10 @@ class ChatGenerationRunner(
             },
             includeDefaultRecoveryHooks = !pipelineRegistry.hasStepHook(com.mine.mio.core.agent.runtime.DefaultLlmRetryHook.HOOK_ID),
             includeOverflowRecoveryHook = false,
-            onSegmentReset = runOverflowHook::reset,
+            onSegmentReset = {
+                runOverflowHook.reset()
+                hookTracker.reset()
+            },
             preparePartsForPersistence = { raw, completed ->
                 pipelineRegistry.preparePartsForPersistence(raw, completed, sid, assistant.id, runId, enabledHooks)
             },
@@ -318,7 +331,10 @@ class ChatGenerationRunner(
                 val final = when {
                     completed && turnPipeline != null && turnContext != null -> {
                         committingAfterTurn = true
-                        turnPipeline.runAfterTurn(turnContext, result, before.materials, before.attachments)
+                        hookTracker.beginAfterTurn()
+                        val after = turnPipeline.runAfterTurn(turnContext, result, before.materials, before.attachments)
+                        val afterHooks = hookTracker.drainAfterTurnParts()
+                        if (afterHooks.isEmpty()) after else after + afterHooks.filterNot { it in after }
                     }
                     else -> result
                 }
@@ -360,7 +376,7 @@ class ChatGenerationRunner(
                 runId = runId,
                 enabledHooks = enabledHooks,
             )
-            if (final.isEmpty()) return@withContext false
+            if (final.none { it !is ChatMessagePart.Hook }) return@withContext false
             persist(
                 final, model.id, stats.usage(), ports.lastRoundUsage,
                 ports.persistenceStats().copy(interrupted = true), ports.segmentStartedAt, System.currentTimeMillis(),

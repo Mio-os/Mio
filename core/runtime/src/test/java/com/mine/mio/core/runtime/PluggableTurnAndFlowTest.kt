@@ -48,10 +48,17 @@ class PluggableTurnAndFlowTest {
         val firstRun = requireNotNull(f.queries.awaitRun(first.runId))
         assertEquals(AgentRunView.State.COMPLETED, firstRun.state)
         assertTrue(f.stream.requests.first().messages.flatMap { it.texts }.any { "[设定资料]" in it })
+        val persisted = f.messages.rows.single { it.id == firstRun.resultMessageId }.parts
         assertEquals(
             listOf(ChatMessagePart.Text("once upon a time"), ChatMessagePart.Image("file:///story-art.png")),
-            f.messages.rows.single { it.id == firstRun.resultMessageId }.parts,
+            persisted.filterNot { it is ChatMessagePart.Hook },
         )
+        val hooks = persisted.filterIsInstance<ChatMessagePart.Hook>()
+        assertEquals(listOf("检索设定", "正在生成配图"), hooks.map { it.title })
+        assertEquals(listOf("turn/before", "turn/after"), hooks.map { it.stage })
+        assertTrue(hooks.all { !it.running && it.status == "completed" })
+        assertTrue(hooks[0].detail.contains("设定资料"))
+        assertTrue(hooks[1].detail.contains("追加 1 项内容"))
         val labels = events.filterIsInstance<KernelEvent.ActivityStarted>().map { it.label }
         assertEquals(listOf("检索设定", "正在生成配图"), labels)
         assertEquals(2, events.filterIsInstance<KernelEvent.ActivityEnded>().size)

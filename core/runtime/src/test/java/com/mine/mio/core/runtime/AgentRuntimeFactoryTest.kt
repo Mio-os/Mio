@@ -72,7 +72,11 @@ class AgentRuntimeFactoryTest {
         val send = f.send.send(SendChat("s", NewChat("a", "m"), parts("direct"), "request", null)) as SendChatResult.Accepted
         val run = f.queries.awaitRun(send.runId)!!
         assertEquals(AgentRunView.State.COMPLETED, run.state, failures::toString)
-        assertEquals(parts("direct"), f.queries.timeline("s").single { it.id == run.resultMessageId }.parts)
+        val savedParts = f.queries.timeline("s").single { it.id == run.resultMessageId }.parts
+        assertEquals(parts("direct"), savedParts.filterNot { it is ChatMessagePart.Hook })
+        val hookLog = savedParts.filterIsInstance<ChatMessagePart.Hook>().single()
+        assertEquals("test.short_circuit", hookLog.hookId)
+        assertEquals("blocked", hookLog.status)
         assertEquals(0, f.stream.calls)
         assertEquals(listOf("s"), f.completedSessions)
     }

@@ -189,7 +189,7 @@ class TurnLifecyclePipeline(
             }
             when (outcome) {
                 is TurnBeforeResult.ShortCircuit -> {
-                    record(hook.id, "turn/before", HookOutcome.BLOCKED, started, "short-circuit", context.sessionId, context.runId)
+                    record(hook.id, "turn/before", HookOutcome.BLOCKED, started, summarizeShortCircuit(outcome.reply), context.sessionId, context.runId)
                     return TurnBeforeOutcome(
                         shortCircuitReply = outcome.reply,
                         materials = materials.toList(),
@@ -200,7 +200,7 @@ class TurnLifecyclePipeline(
                     )
                 }
                 is TurnBeforeResult.Continue -> {
-                    record(hook.id, "turn/before", HookOutcome.COMPLETED, started, null, context.sessionId, context.runId)
+                    record(hook.id, "turn/before", HookOutcome.COMPLETED, started, summarizeBeforeContinue(outcome), context.sessionId, context.runId)
                     materials += outcome.materials
                     attachments += outcome.attachments
                     promptAdditions += outcome.promptAdditions
@@ -236,7 +236,9 @@ class TurnLifecyclePipeline(
                 turn.reportActivity(null)
             }
             if (result is TurnStoppingResult.Continue) {
-                record(hook.id, "turn/stopping", HookOutcome.BLOCKED, started, result.reason ?: "continue", turn.sessionId, turn.runId)
+                val summary = result.reason?.takeIf { it.isNotBlank() }
+                    ?: result.prompt.trim().take(200).ifBlank { "continue" }
+                record(hook.id, "turn/stopping", HookOutcome.BLOCKED, started, summary, turn.sessionId, turn.runId)
                 return result
             }
             record(hook.id, "turn/stopping", HookOutcome.COMPLETED, started, null, turn.sessionId, turn.runId)
@@ -265,7 +267,12 @@ class TurnLifecyclePipeline(
             } finally {
                 context.reportActivity(null)
             }
-            record(hook.id, "turn/after", HookOutcome.COMPLETED, started, decision::class.simpleName, context.sessionId, context.runId)
+            val detail = when (decision) {
+                TurnAfterResult.Keep -> null
+                is TurnAfterResult.Append -> "追加 ${decision.parts.size} 项内容"
+                is TurnAfterResult.Replace -> "改写回复内容"
+            }
+            record(hook.id, "turn/after", HookOutcome.COMPLETED, started, detail, context.sessionId, context.runId)
             current = when (decision) {
                 TurnAfterResult.Keep -> current
                 is TurnAfterResult.Append -> current + decision.parts.filterNot { it in current }
@@ -377,11 +384,37 @@ class TurnLifecyclePipeline(
                 event = event,
                 outcome = outcome,
                 durationMs = (System.nanoTime() - startedNano) / 1_000_000,
-                detail = detail?.take(200),
+                detail = detail?.take(400),
                 sessionId = sessionId,
                 runId = runId,
             ),
         )
+    }
+
+    private fun summarizeShortCircuit(reply: List<ChatMessagePart>): String {
+        val preview = reply.filterIsInstance<ChatMessagePart.Text>()
+            .joinToString("\n") { it.content }
+            .trim()
+        return if (preview.isBlank()) "已直接返回回复" else preview.take(300)
+    }
+
+    private fun summarizeBeforeContinue(outcome: TurnBeforeResult.Continue): String? {
+        val items = mutableListOf<String>()
+        if (outcome.promptAdditions.isNotEmpty()) {
+            val preview = outcome.promptAdditions.joinToString("\n").trim().take(240)
+            items += if (preview.isNotBlank()) "注入 ${outcome.promptAdditions.size} 段上下文：$preview" else "注入 ${outcome.promptAdditions.size} 段上下文"
+        }
+        if (outcome.materials.isNotEmpty()) {
+            val preview = outcome.materials.filterIsInstance<ChatMessagePart.Text>()
+                .joinToString("\n") { it.content }
+                .trim()
+                .take(240)
+            items += if (preview.isNotBlank()) "附加 ${outcome.materials.size} 项资料：$preview" else "附加 ${outcome.materials.size} 项资料"
+        }
+        if (outcome.attachments.isNotEmpty()) items += "附带 ${outcome.attachments.size} 个附件"
+        if (outcome.modelImages.isNotEmpty()) items += "附带 ${outcome.modelImages.size} 张参考图"
+        if (!outcome.overrideInputText.isNullOrBlank()) items += "改写本轮输入"
+        return items.takeIf { it.isNotEmpty() }?.joinToString("；")
     }
 
     companion object {

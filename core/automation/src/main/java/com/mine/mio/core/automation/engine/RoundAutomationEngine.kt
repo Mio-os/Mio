@@ -82,6 +82,7 @@ internal class RoundAutomationEngine(
         modelId: String,
         history: List<ChatMessage>,
         input: List<ChatMessagePart>,
+        onActivity: (String) -> Unit,
     ): RoundAutomationResult {
         if (!identity.context.userInitiated || identity.replyId.isNullOrBlank() ||
             (identity.rootSessionId != null && identity.rootSessionId != identity.sessionId)
@@ -96,6 +97,7 @@ internal class RoundAutomationEngine(
             val remaining = (deadline - System.nanoTime()) / 1_000_000
             if (remaining <= 0) break
             if (!task.matchesRound(history, includesInput, pending)) continue
+            onActivity(task.title.ifBlank { "前置自动化" })
             results += runTask(task, identity, assistant, history, input, remaining.coerceAtMost(executionConfig.beforeReplyTaskTimeoutMs))
         }
         return RoundAutomationResult(

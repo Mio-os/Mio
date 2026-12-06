@@ -42,7 +42,8 @@ import kotlinx.coroutines.isActive
 // 过程折叠行展开后的段内行（第二层折叠）：思考行点开看全文、工具行点开看参数/结果/diff/回显图。
 // 行骨架复用 ThinkingStepRow；工具详情从旧底部弹窗改为行内展开（内容组件全复用）。
 
-internal fun ChainStep.hasTimelineNode(): Boolean = this is ChainStep.Think || this is ChainStep.Tool
+internal fun ChainStep.hasTimelineNode(): Boolean =
+    this is ChainStep.Think || this is ChainStep.Tool || this is ChainStep.Hook
 
 // 相邻带图标步骤（思考/工具）之间连接竖线；单步或遇无图标独立图片自然断开。
 internal fun List<ChainStep>.timelineLinksAt(index: Int): StepTimelineLinks {
@@ -67,6 +68,7 @@ internal fun FoldStepItem(
     when (step) {
         is ChainStep.Think -> FoldThinkRow(step.part, stepKey, config, hazeState, timeline, topSpacing)
         is ChainStep.Tool -> FoldToolRow(step.part, step.images, hazeState, timeline, topSpacing)
+        is ChainStep.Hook -> FoldHookRow(step.part, timeline, topSpacing)
         is ChainStep.StandaloneImage -> Box(Modifier.padding(top = topSpacing)) { ImageAttachment(step.part.url) }
     }
 }
@@ -232,6 +234,103 @@ internal fun mediaTaskCardKind(part: ChatMessagePart.Tool): MediaTaskCardKind? {
     }
 }
 
+// 钩子行：与工具行同构——图标 + 标题 + 状态/耗时摘要 + 点开查看触发时机与产出结果
+@Composable
+private fun FoldHookRow(
+    part: ChatMessagePart.Hook,
+    timeline: StepTimelineLinks,
+    topSpacing: Dp,
+) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val statusText = when {
+        part.running -> stringResource(R.string.chat_hook_status_running)
+        part.status == "blocked" -> stringResource(R.string.chat_hook_status_blocked)
+        part.status == "failed" -> stringResource(R.string.chat_hook_status_failed)
+        else -> formatHookDuration(part.durationMs) ?: stringResource(R.string.chat_hook_status_completed)
+    }
+    val tint = when {
+        part.running -> MaterialTheme.colorScheme.primary
+        part.status == "failed" || part.status == "blocked" -> MaterialTheme.textColors.danger
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    ThinkingStepRow(
+        icon = {
+            Icon(
+                imageVector = AppIcons.Settings_Tools,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(ChatPartsDimens.stepIconSize),
+            )
+        },
+        label = {
+            Text(
+                text = part.title.ifBlank { part.hookId },
+                style = MaterialTheme.typography.titleSmall,
+                color = if (part.running) MaterialTheme.colorScheme.primary else MaterialTheme.textColors.secondary,
+            )
+        },
+        extra = {
+            Text(
+                text = statusText,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (part.status == "failed" || part.status == "blocked") {
+                    MaterialTheme.textColors.danger
+                } else {
+                    MaterialTheme.textColors.tertiary
+                },
+            )
+        },
+        expanded = expanded,
+        onExpandedChange = { expanded = it },
+        contentVisible = expanded,
+        releaseWhenClosed = true,
+        timeline = timeline,
+        topSpacing = topSpacing,
+        content = {
+            FoldHookDetail(part)
+        },
+    )
+}
+
+@Composable
+private fun FoldHookDetail(part: ChatMessagePart.Hook) {
+    val stageLabel = when (part.stage) {
+        "turn/before", "BEFORE_REPLY", "BEFORE_TURN" -> stringResource(R.string.chat_hook_stage_before)
+        "turn/stopping", "TURN_STOPPING" -> stringResource(R.string.chat_hook_stage_stopping)
+        "turn/after", "AFTER_TURN" -> stringResource(R.string.chat_hook_stage_after)
+        else -> part.stage
+    }
+    val duration = formatHookDuration(part.durationMs)
+    val meta = buildString {
+        append(stageLabel)
+        if (part.hookId.isNotBlank()) append(" · ").append(part.hookId)
+        if (duration != null) append(" · ").append(duration)
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+        ToolSection(title = stringResource(R.string.chat_hook_stage_title)) {
+            Text(
+                text = meta,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.textColors.secondary,
+            )
+        }
+        if (part.detail.isNotBlank()) {
+            ToolSection(title = stringResource(R.string.chat_hook_result_title)) {
+                Text(
+                    text = part.detail,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.textColors.primary,
+                )
+            }
+        }
+    }
+}
+
+private fun formatHookDuration(durationMs: Long?): String? {
+    if (durationMs == null || durationMs < 0L) return null
+    return if (durationMs < 1_000L) "${durationMs}ms" else String.format("%.1fs", durationMs / 1000f)
+}
+
 // 思考耗时初值（createdAt 无效回 0）
 private fun initialFoldSeconds(part: ChatMessagePart.Thinking): Float {
     if (part.createdAt <= 0L) return 0f
@@ -243,6 +342,7 @@ private fun initialFoldSeconds(part: ChatMessagePart.Thinking): Float {
 @Composable
 private fun FoldStepItemPreview() {
     val steps = listOf(
+        ChainStep.Hook(ChatMessagePart.Hook("plugin.review", "turn/before", "并行需求分析", "注入 1 段上下文：需求风险清单", "completed", 128L, false)),
         ChainStep.Tool(ChatMessagePart.Tool("read_file", "结果……", arguments = "{\"p\":\"a\"}"), emptyList()),
         ChainStep.Tool(ChatMessagePart.Tool("web_search", "结果……", arguments = "{\"q\":1}"), emptyList()),
         ChainStep.Think(ChatMessagePart.Thinking("先拆解一下……", createdAt = 1L, finishedAt = 2L)),

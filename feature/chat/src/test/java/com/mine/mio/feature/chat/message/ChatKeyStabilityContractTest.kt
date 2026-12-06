@@ -87,6 +87,7 @@ class ChatKeyStabilityContractTest {
                         toolOrd[step.part.name] = ord + 1
                         "tool:${step.part.name}:$ord"
                     }
+                    is ChainStep.Hook -> "hook:${step.part.hookId}:${step.part.stage}"
                     is ChainStep.StandaloneImage -> "img:${step.part.url}"
                 }
             }

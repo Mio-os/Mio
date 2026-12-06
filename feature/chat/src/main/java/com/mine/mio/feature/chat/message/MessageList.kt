@@ -171,9 +171,9 @@ internal fun MessageList(
         peekMaxPx = peekMaxPx,
     )
 
-    // 等待指示器唯一真相：本轮模型请求在途尚未首响应，或处于钩子/自动化等内核活动阶段。
-    val awaiting = generation.awaitingFirstToken || !generation.activityLabel.isNullOrBlank()
-    val awaitingLabel = generation.flowNode ?: generation.activityLabel
+    // 等待指示器唯一真相：仅响应模型请求等待延迟（纯转圈）或网络瞬态重试；
+    // 钩子/插件执行过程统一在消息气泡内 ProcessFoldRow 承载，不污染底部指示器。
+    val awaiting = generation.awaitingFirstToken || generation.retrying != null
     val awaitingRetry = generation.retrying?.let { retryLabel(it.attempt, it.maxAttempts, it.reason) }
 
     // content lambda 驻留（键 = 真正进条目的输入）：MessageList 域内其余状态翻转（读位起落/跟随翻转）
@@ -181,7 +181,7 @@ internal fun MessageList(
     val listContent: LazyListScope.() -> Unit = remember(
         messages, preparedMessages, versions, generating, newerCount, rows, saved?.anchorId, restoreBlock,
         config, ttsController, ttsState, actions,
-        awaiting, awaitingLabel, awaitingRetry, probeSlot, readOnly,
+        awaiting, awaitingRetry, probeSlot, readOnly,
     ) {
         {
             messageItems(
@@ -193,7 +193,6 @@ internal fun MessageList(
                 ttsController = ttsController,
                 ttsState = ttsState,
                 awaiting = awaiting && newerCount == 0,
-                awaitingNode = awaitingLabel,
                 awaitingRetry = awaitingRetry,
                 probeSlot = probeSlot,
                 readOnly = readOnly,

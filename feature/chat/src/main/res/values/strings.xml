@@ -191,12 +191,25 @@
     <!-- 聊天·消息渲染 -->
     <string name="chat_process_thinking">正在思考</string>
     <string name="chat_process_tooling">正在调用 %1$s</string>
+    <string name="chat_process_hooking">正在执行 %1$s</string>
     <string name="chat_process_done_thinking">已思考 %1$.1f 秒</string>
     <string name="chat_process_done_tools">已思考 %1$.1f 秒 · %2$d 个工具</string>
+    <string name="chat_process_done_hooks">已执行 %1$d 项钩子</string>
+    <string name="chat_process_done_thinking_hooks">已思考 %1$.1f 秒 · %2$d 项钩子</string>
+    <string name="chat_process_done_tools_hooks">已思考 %1$.1f 秒 · %2$d 个工具 · %3$d 项钩子</string>
     <string name="chat_thinking_seconds">思考了 %1$.1f 秒</string>
     <string name="chat_tool_prefix">工具：%1$s</string>
     <string name="chat_tool_request">请求参数</string>
     <string name="chat_tool_response">响应内容</string>
+    <string name="chat_hook_stage_title">触发时机</string>
+    <string name="chat_hook_result_title">执行结果</string>
+    <string name="chat_hook_stage_before">回复前（turn/before）</string>
+    <string name="chat_hook_stage_stopping">收口前（turn/stopping）</string>
+    <string name="chat_hook_stage_after">回复后（turn/after）</string>
+    <string name="chat_hook_status_running">执行中</string>
+    <string name="chat_hook_status_blocked">已拦截</string>
+    <string name="chat_hook_status_failed">失败</string>
+    <string name="chat_hook_status_completed">已完成</string>
     <!-- 工具 diff 预览（2026-10-19 → design/功能/工具diff预览/方案.md） -->
     <string name="chat_tool_diff_title">变更预览</string>
     <string name="chat_tool_diff_overwrite">整文件覆盖写入</string>

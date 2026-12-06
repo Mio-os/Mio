@@ -20,4 +20,7 @@ internal object MessagePartType {
 
     // MCP Apps 视图入口卡分片的 type 值（content = ChatMessagePart.McpApp JSON，零库迁移）
     const val MCP_APP = "mcp_app"
+
+    // 钩子/回合自动化执行过程块分片的 type 值（content = ChatMessagePart.Hook JSON，零库迁移）
+    const val HOOK = "hook"
 }

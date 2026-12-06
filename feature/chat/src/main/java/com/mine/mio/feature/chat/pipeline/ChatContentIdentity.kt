@@ -80,6 +80,11 @@ object PartKeyMapper {
                     val ord = mediaCounts.merge("web_search", 1, Int::plus)!! - 1
                     PartKey.Media("web_search", "", ord)
                 }
+                is ChatMessagePart.Hook -> {
+                    val id = "${part.hookId}:${part.stage}"
+                    val ord = mediaCounts.merge("hook:$id", 1, Int::plus)!! - 1
+                    PartKey.Media("hook", id, ord)
+                }
             }
             result += key to part
         }

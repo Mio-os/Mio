@@ -31,6 +31,7 @@ fun List<ChatMessagePart>.groupMessageParts(): List<MessagePartBlock> {
         when (part) {
             is ChatMessagePart.Thinking,
             is ChatMessagePart.Tool,
+            is ChatMessagePart.Hook,
             -> {
                 if (thinking.isEmpty()) thinkingStart = index
                 thinking.add(part)
@@ -63,10 +64,11 @@ fun List<ChatMessagePart>.a2uiOrdinals(): Map<Int, Int> {
     return out
 }
 
-// 折叠盒渲染步：思考 → Think；工具 → Tool 并吞并紧随的回显图；无主图 → StandaloneImage 兜底独立渲染
+// 折叠盒渲染步：思考 → Think；工具 → Tool 并吞并紧随的回显图；钩子 → Hook；无主图 → StandaloneImage 兜底独立渲染
 internal sealed interface ChainStep {
     data class Think(val part: ChatMessagePart.Thinking) : ChainStep
     data class Tool(val part: ChatMessagePart.Tool, val images: List<ChatMessagePart.Image>) : ChainStep
+    data class Hook(val part: ChatMessagePart.Hook) : ChainStep
     data class StandaloneImage(val part: ChatMessagePart.Image) : ChainStep
 }
 
@@ -92,6 +94,10 @@ internal fun pairToolImages(steps: List<ChatMessagePart>): List<ChainStep> {
             is ChatMessagePart.Tool -> {
                 flushTool()
                 toolPart = step
+            }
+            is ChatMessagePart.Hook -> {
+                flushTool()
+                result.add(ChainStep.Hook(step))
             }
             is ChatMessagePart.Image ->
                 if (toolPart != null) toolImages.add(step) else result.add(ChainStep.StandaloneImage(step))
