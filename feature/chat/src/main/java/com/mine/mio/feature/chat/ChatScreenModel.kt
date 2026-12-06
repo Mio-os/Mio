@@ -5,6 +5,7 @@ import com.mine.mio.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.mio.core.domain.task.TaskModelResolver
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatMessage
+import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
 import com.mine.mio.core.model.EffectSettings
 import com.mine.mio.core.model.FontSettings
@@ -62,10 +63,70 @@ internal data class ChatScreenShellState(
     val persona: String,
 )
 
-internal fun computeContextRing(messages: List<ChatMessage>, ringWindow: Int): ContextRingData? {
+/**
+ * 聊天页高频外壳切片（不含 `messages` 正文与 `versions`，经 `distinctUntilChanged` 去重）：
+ * 流式吐字期间除首字 `awaitingFirstToken` 翻一次外完全静默，彻底切断顶栏 / 输入栏 / 斜杠面板的逐帧陪跑重组。
+ */
+@Immutable
+internal data class ChatChromeState(
+    val sessionId: String? = null,
+    val draft: String = "",
+    val attachments: List<ChatMessagePart> = emptyList(),
+    val generating: Boolean = false,
+    val awaitingFirstToken: Boolean = false,
+    val activityLabel: String? = null,
+    val flowNode: String? = null,
+    val activeRunId: String? = null,
+    val retrying: com.mine.mio.core.domain.session.AgentRetry? = null,
+    val sessionLoading: Boolean = false,
+    val coldSessionRestore: Boolean = false,
+    val loadingOlder: Boolean = false,
+    val sentMessageId: String? = null,
+    val hasMessages: Boolean = false,
+    val contextRing: ContextRingData? = null,
+)
+
+internal fun computeContextRing(
+    messages: List<ChatMessage>,
+    ringWindow: Int,
+    excludeMessageId: String? = null,
+): ContextRingData? {
     if (ringWindow <= 0) return null
-    val ringUsage = messages.lastOrNull { it.role == ChatRole.Assistant && it.lastUsage != null }?.lastUsage
+    val ringUsage = messages.lastOrNull {
+        it.id != excludeMessageId && it.role == ChatRole.Assistant && it.lastUsage != null
+    }?.lastUsage
     return ContextRingData(ringUsage?.promptTokens ?: 0, ringUsage?.completionTokens ?: 0, ringWindow)
+}
+
+internal fun ChatUiState.toChromeState(ringWindow: Int): ChatChromeState = ChatChromeState(
+    sessionId = sessionId,
+    draft = draft,
+    attachments = attachments,
+    generating = generating,
+    awaitingFirstToken = awaitingFirstToken,
+    activityLabel = activityLabel,
+    flowNode = flowNode,
+    activeRunId = activeRunId,
+    retrying = retrying,
+    sessionLoading = sessionLoading,
+    coldSessionRestore = coldSessionRestore,
+    loadingOlder = loadingOlder,
+    sentMessageId = sentMessageId,
+    hasMessages = messages.isNotEmpty(),
+    // 流式生成中上下文环让位给四色描边，忽略在飞回复的实时 usage 波动，等完结一次性平滑扫弧。
+    contextRing = computeContextRing(messages, ringWindow, excludeMessageId = liveReplyId.takeIf { generating }),
+)
+
+internal fun createChatChromeState(
+    uiState: StateFlow<ChatUiState>,
+    shellState: StateFlow<ChatScreenShellState>,
+    scope: CoroutineScope,
+): StateFlow<ChatChromeState> {
+    val ringWindow = shellState.map { it.ringWindow }.distinctUntilChanged()
+    val initial = uiState.value.toChromeState(shellState.value.ringWindow)
+    return combine(uiState, ringWindow) { ui, window -> ui.toChromeState(window) }
+        .distinctUntilChanged()
+        .stateIn(scope, SharingStarted.Eagerly, initial)
 }
 
 internal fun buildChatScreenShellState(

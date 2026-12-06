@@ -195,9 +195,16 @@ private fun TableLayout(
         }
         val cacheable = LocalCacheableContent.current
         val cached = TablePreparation.get(model, environment, promoteToMain = cacheable)
+        val lastGeometry = remember { arrayOfNulls<TableGeometry>(1) }
         val syncBuilt = if (cached == null && !model.hasInlineMath && model.cells.size <= SyncTableMaxCells) {
             remember(model, environment, cacheable) {
-                TablePreparation.prepareSync(model, environment, measurer, cacheable)
+                TablePreparation.prepareSync(
+                    model = model,
+                    environment = environment,
+                    measurer = measurer,
+                    cacheable = cacheable,
+                    previous = lastGeometry[0],
+                )
             }
         } else null
         // 常规表格首帧同步直出；超大/含公式表格经统一 SWR 原语异步准备，未命中保住上一帧几何绝不塌回 56dp 占位。
@@ -208,6 +215,7 @@ private fun TableLayout(
             syncGet = { cached ?: syncBuilt },
             prepare = { previous -> TablePreparation.prepare(model, environment, measurer, cacheable, previous) },
         )
+        if (geometry != null) lastGeometry[0] = geometry
         if (geometry == null) {
             val rowCount = (model.cells.size / model.columnCount.coerceAtLeast(1)).coerceAtLeast(1)
             val estimatedHeight = (EstimatedColdRowHeight * rowCount).coerceIn(MinCellWidth, MaxColdPlaceholderHeight)

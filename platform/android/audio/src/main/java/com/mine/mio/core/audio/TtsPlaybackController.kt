@@ -37,12 +37,27 @@ data class TtsPlaybackState(
 // 选启用且就绪的 TTS 配置，按该配置启动整段或 PCM 播放。
 class TtsPlaybackController(
     private val profiles: VoiceProfilesRepository,
-    private val speech: SpeechService,
+    private val speechProvider: () -> SpeechService,
     private val player: SegmentPlayer,
     private val scope: CoroutineScope,
     private val pcmPlayer: PcmStreamPlayer = AudioTrackPcmPlayer(),
     private val measureVolume: Boolean = false,
 ) {
+    constructor(
+        profiles: VoiceProfilesRepository,
+        speech: SpeechService,
+        player: SegmentPlayer,
+        scope: CoroutineScope,
+        pcmPlayer: PcmStreamPlayer = AudioTrackPcmPlayer(),
+        measureVolume: Boolean = false,
+    ) : this(
+        profiles = profiles,
+        speechProvider = { speech },
+        player = player,
+        scope = scope,
+        pcmPlayer = pcmPlayer,
+        measureVolume = measureVolume,
+    )
 
     private val _state = MutableStateFlow(TtsPlaybackState())
     val state: StateFlow<TtsPlaybackState> = _state.asStateFlow()
@@ -91,12 +106,12 @@ class TtsPlaybackController(
             val started: () -> Unit = {
                 scope.launch { markPlaying(session, messageId) }
             }
-            val samples = speech.streamPcm(profile, text)
+            val samples = speechProvider().streamPcm(profile, text)
             if (measureVolume) pcmPlayer.playWithVolume(pcm.sampleRate, pcm.channelCount, samples, started, volume)
             else pcmPlayer.play(pcm.sampleRate, pcm.channelCount, samples, started)
             complete(session)
         } else {
-            val files = speech.synthesizeToFiles(profile, text)
+            val files = speechProvider().synthesizeToFiles(profile, text)
             check(files.isNotEmpty()) { "这条消息没有可朗读的文本" }
             markPlaying(session, messageId)
             if (measureVolume) player.playWithVolume(files, { complete(session) }, volume)

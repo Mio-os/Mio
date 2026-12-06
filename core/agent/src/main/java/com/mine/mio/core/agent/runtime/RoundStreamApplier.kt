@@ -42,24 +42,26 @@ internal class RoundStreamApplier(
     private var searchPlaceholder: Int? = null
     private val groundedText = StringBuilder()
     private var lastGroundingEmitMs: Long = 0L
+    private var lastLiveStatsEmitMs: Long = 0L
     private val hasExternalDeltaObserver = onDelta !== NoopPartsDelta
 
     fun apply(event: ChatStreamEvent) {
         when (event) {
             is ChatStreamEvent.ThinkingDelta -> {
                 onContent()
+                val now = System.currentTimeMillis()
                 thinking.append(event.text)
-                val op = buffer.appendThinking(event.text, System.currentTimeMillis())
+                val op = buffer.appendThinking(event.text, now)
                 emitIncremental(listOf(op))
                 stats.onStreamDelta()
                 streamListener.onThinkingDelta(event.text)
-                emitLiveStats(stats, streamListener)
+                emitLiveStatsThrottled(now)
             }
             is ChatStreamEvent.TextDelta -> {
                 onContent()
+                val now = System.currentTimeMillis()
                 if (geminiGrounding) {
                     groundedText.append(event.text)
-                    val now = System.currentTimeMillis()
                     val first = searchPlaceholder == null
                     if (first || now - lastGroundingEmitMs >= 50L) {
                         lastGroundingEmitMs = now
@@ -73,7 +75,7 @@ internal class RoundStreamApplier(
                     emitIncremental(ops)
                 }
                 stats.onStreamDelta()
-                emitLiveStats(stats, streamListener)
+                emitLiveStatsThrottled(now)
             }
             is ChatStreamEvent.ToolCallStart -> {
                 onContent()
@@ -142,6 +144,13 @@ internal class RoundStreamApplier(
     /** Syncs StringBuilder slots back to the shared [parts] list (called at round end, error, or cancellation). */
     fun flushToParts() {
         buffer.syncTo(parts)
+    }
+
+    private fun emitLiveStatsThrottled(nowMs: Long) {
+        if (lastLiveStatsEmitMs == 0L || nowMs - lastLiveStatsEmitMs >= LIVE_STATS_THROTTLE_MS) {
+            lastLiveStatsEmitMs = nowMs
+            emitLiveStats(stats, streamListener, nowMs)
+        }
     }
 
     private fun emitIncremental(ops: List<PartDelta>) {
@@ -240,5 +249,10 @@ internal class RoundStreamApplier(
     }
 }
 
-internal fun emitLiveStats(stats: GenerationStatsCollector, listener: AgentLoopListener) =
-    listener.onLiveStats(stats.usageLive(), stats.statsLive(System.currentTimeMillis()))
+internal const val LIVE_STATS_THROTTLE_MS = 150L
+
+internal fun emitLiveStats(
+    stats: GenerationStatsCollector,
+    listener: AgentLoopListener,
+    nowMs: Long = System.currentTimeMillis(),
+) = listener.onLiveStats(stats.usageLive(), stats.statsLive(nowMs))

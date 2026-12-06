@@ -25,9 +25,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.LocalColdStartReady
+import com.mine.mio.feature.chat.ChatChromeState
 import com.mine.mio.feature.chat.ChatUiState
 import com.mine.mio.feature.chat.LruMap
+import com.mine.mio.feature.chat.toChromeState
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.MessageGenerationState
 import com.mine.mio.feature.chat.message.MessageList
@@ -39,6 +42,7 @@ import com.mine.mio.feature.chat.message.parts.LocalSentImageSizes
 import com.mine.mio.feature.chat.pipeline.CachedContent
 import com.mine.mio.feature.chat.pipeline.PreparedChatContent
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 
 // 会话切换转场：先干脆清场（85ms）再微幅上浮淡入（45ms 错峰 + 165ms），消除文字重影与慢热两段式
 private const val sessionSwitchFadeOutMillis = 85
@@ -49,7 +53,45 @@ private const val sessionSkeletonDelayMillis = 120L
 private val sessionEnterShift = 8.dp
 
 // 纯只读会话切换转场壳：零 koinInject、零组合期 submit() 与缓存写副作用；
-// 所有内容加工与缓存更新均由 ViewModel 协程经 bindPresentationPipeline 主动驱动，本层只读 preparedPages 播转场动画。
+// 将 preparedPagesFlow 的收集收口在本层内部，流式吐字期间仅重组消息列表，绝不向上牵连 ChatScreen / 顶栏 / 输入栏。
+@Composable
+internal fun ChatSessionSwitcher(
+    chrome: ChatChromeState,
+    contentCache: LruMap<String, CachedContent>,
+    preparedPagesFlow: StateFlow<Map<String, PreparedChatContent>>,
+    displayConfig: MessageDisplayConfig,
+    savedScroll: SavedScrollStore?,
+    onRegenerate: (String) -> Unit,
+    onSwipeVersion: (String, Int) -> Unit,
+    onDeleteMessage: (String) -> Unit,
+    onEditMessage: (String, String) -> Unit,
+    onExpandEdit: ((String, String) -> Unit)? = null,
+    onLoadPage: (Boolean) -> Unit,
+    onWarmPages: (Boolean) -> Unit,
+    onJumpToLatest: () -> Unit,
+    innerPadding: PaddingValues,
+    contentTopInset: Dp = 0.dp,
+) {
+    val preparedPages by preparedPagesFlow.collectAsStateWithLifecycle()
+    ChatSessionSwitcherContent(
+        chrome = chrome,
+        contentCache = contentCache,
+        preparedPages = preparedPages,
+        displayConfig = displayConfig,
+        savedScroll = savedScroll,
+        onRegenerate = onRegenerate,
+        onSwipeVersion = onSwipeVersion,
+        onDeleteMessage = onDeleteMessage,
+        onEditMessage = onEditMessage,
+        onExpandEdit = onExpandEdit,
+        onLoadPage = onLoadPage,
+        onWarmPages = onWarmPages,
+        onJumpToLatest = onJumpToLatest,
+        innerPadding = innerPadding,
+        contentTopInset = contentTopInset,
+    )
+}
+
 @Composable
 internal fun ChatSessionSwitcher(
     uiState: ChatUiState,
@@ -66,11 +108,48 @@ internal fun ChatSessionSwitcher(
     onWarmPages: (Boolean) -> Unit,
     onJumpToLatest: () -> Unit,
     innerPadding: PaddingValues,
+    contentTopInset: Dp = 0.dp,
+) {
+    ChatSessionSwitcherContent(
+        chrome = uiState.toChromeState(ringWindow = 0),
+        contentCache = contentCache,
+        preparedPages = preparedPages,
+        displayConfig = displayConfig,
+        savedScroll = savedScroll,
+        onRegenerate = onRegenerate,
+        onSwipeVersion = onSwipeVersion,
+        onDeleteMessage = onDeleteMessage,
+        onEditMessage = onEditMessage,
+        onExpandEdit = onExpandEdit,
+        onLoadPage = onLoadPage,
+        onWarmPages = onWarmPages,
+        onJumpToLatest = onJumpToLatest,
+        innerPadding = innerPadding,
+        contentTopInset = contentTopInset,
+    )
+}
+
+@Composable
+private fun ChatSessionSwitcherContent(
+    chrome: ChatChromeState,
+    contentCache: LruMap<String, CachedContent>,
+    preparedPages: Map<String, PreparedChatContent>,
+    displayConfig: MessageDisplayConfig,
+    savedScroll: SavedScrollStore?,
+    onRegenerate: (String) -> Unit,
+    onSwipeVersion: (String, Int) -> Unit,
+    onDeleteMessage: (String) -> Unit,
+    onEditMessage: (String, String) -> Unit,
+    onExpandEdit: ((String, String) -> Unit)? = null,
+    onLoadPage: (Boolean) -> Unit,
+    onWarmPages: (Boolean) -> Unit,
+    onJumpToLatest: () -> Unit,
+    innerPadding: PaddingValues,
     // 悬浮顶栏内衬（只推首项起点，见 MessageListBody KDoc）
     contentTopInset: Dp = 0.dp,
 ) {
-    val targetSlot = remember(uiState.sessionId, uiState.coldSessionRestore) {
-        SessionContentSlot(uiState.sessionId, uiState.coldSessionRestore)
+    val targetSlot = remember(chrome.sessionId, chrome.coldSessionRestore) {
+        SessionContentSlot(chrome.sessionId, chrome.coldSessionRestore)
     }
     val enterShiftPx = with(LocalDensity.current) { sessionEnterShift.roundToPx() }
     AnimatedContent(
@@ -93,10 +172,10 @@ internal fun ChatSessionSwitcher(
         val sid = slot.sessionId
         val slotKey = sid.orEmpty()
         val cached = contentCache[slotKey]
-        val active = sid == uiState.sessionId
-        val loading = active && uiState.sessionLoading
+        val active = sid == chrome.sessionId
+        val loading = active && chrome.sessionLoading
         val prepared = preparedPages[slotKey]
-        val hasCachedMessages = (cached?.messages ?: uiState.messages.takeIf { active }).orEmpty().isNotEmpty()
+        val hasCachedMessages = cached?.messages?.isNotEmpty() == true || (active && chrome.hasMessages)
         val waiting = prepared == null || (sid != null && loading && !hasCachedMessages)
         var showSkeleton by remember(sid) { mutableStateOf(false) }
         LaunchedEffect(sid, waiting) {
@@ -126,19 +205,19 @@ internal fun ChatSessionSwitcher(
                     ) {
                         val generation = remember(
                             active,
-                            uiState.generating,
-                            uiState.awaitingFirstToken,
-                            uiState.flowNode,
-                            uiState.activityLabel,
-                            uiState.retrying,
+                            chrome.generating,
+                            chrome.awaitingFirstToken,
+                            chrome.flowNode,
+                            chrome.activityLabel,
+                            chrome.retrying,
                         ) {
                             if (active) {
                                 MessageGenerationState(
-                                    generating = uiState.generating,
-                                    awaitingFirstToken = uiState.awaitingFirstToken,
-                                    flowNode = uiState.flowNode,
-                                    activityLabel = uiState.activityLabel,
-                                    retrying = uiState.retrying,
+                                    generating = chrome.generating,
+                                    awaitingFirstToken = chrome.awaitingFirstToken,
+                                    flowNode = chrome.flowNode,
+                                    activityLabel = chrome.activityLabel,
+                                    retrying = chrome.retrying,
                                 )
                             } else {
                                 MessageGenerationState()
@@ -149,7 +228,7 @@ internal fun ChatSessionSwitcher(
                             prepared.hasOlder,
                             prepared.newerCount,
                             prepared.canLoadNewer,
-                            uiState.loadingOlder,
+                            chrome.loadingOlder,
                             onLoadPage,
                             onWarmPages,
                             onJumpToLatest,
@@ -157,7 +236,7 @@ internal fun ChatSessionSwitcher(
                             MessagePagingState(
                                 hasOlder = active && prepared.hasOlder,
                                 newerCount = if (active) prepared.newerCount else 0,
-                                loadingOlder = active && uiState.loadingOlder,
+                                loadingOlder = active && chrome.loadingOlder,
                                 onLoadPage = { older -> if (active && (older || prepared.canLoadNewer)) onLoadPage(older) },
                                 onWarmPages = { older -> if (active) onWarmPages(older) },
                                 onJumpToLatest = onJumpToLatest,
@@ -185,7 +264,7 @@ internal fun ChatSessionSwitcher(
                             savedScroll = savedScroll,
                             restoreCold = slot.coldRestore,
                             contentTopInset = contentTopInset,
-                            sentMessageId = uiState.sentMessageId?.takeIf { active },
+                            sentMessageId = chrome.sentMessageId?.takeIf { active },
                         )
                     }
                 }

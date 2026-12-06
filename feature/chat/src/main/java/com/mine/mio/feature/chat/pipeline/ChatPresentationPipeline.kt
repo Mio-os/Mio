@@ -114,11 +114,7 @@ internal class ChatPresentationPipeline(
                     request.content, live?.id, slot.livePresentedIds, waitForSentImages = media != null,
                 )
                 updateLivePresentedIdsLocked(slot, page, rawShown, request.content, live?.id)
-                val (shown, needsTailWork) = buildPublishedLocked(slot, rawShown, request.content, live?.id, request.inputs)
-                slot.published = shown
-                publishPagesLocked()
-                if (needsTailWork) ensureTailWorkerLocked(slot, request)
-                return shown
+                return publishOrDeferTailLocked(slot, request, rawShown, live?.id)
             }
         }
     }
@@ -205,11 +201,28 @@ internal class ChatPresentationPipeline(
             val live = source.lastOrNull()?.takeIf { it.id == req.content.liveReplyId && req.newerCount == 0 }
             val rawShown = page.withPresentedTail(req.content, live?.id, slot.livePresentedIds, waitForSentImages = media != null)
             updateLivePresentedIdsLocked(slot, page, rawShown, req.content, live?.id)
-            val (shown, needsTailWork) = buildPublishedLocked(slot, rawShown, req.content, live?.id, req.inputs)
+            publishOrDeferTailLocked(slot, req, rawShown, live?.id)
+        }
+    }
+
+    private fun publishOrDeferTailLocked(
+        slot: SessionSlot,
+        request: PresentationRequest,
+        rawShown: PreparedChatContent,
+        liveId: String?,
+    ): PreparedChatContent {
+        val (shown, needsTailWork) = buildPublishedLocked(slot, rawShown, request.content, liveId, request.inputs)
+        val previous = slot.published
+        // 流式吐字稳态增量与首字编译均走单次提交：待 tailWorker 编出新 MarkdownArtifact 后一次发布，
+        // 消除每 16ms 先推「新字 + 旧成品」再推「新字 + 新成品」的双重重组，也消灭首字 preparedArtifact=null 的二次解析与闪烁。
+        val deferLivePublish = needsTailWork && liveId != null && previous != null &&
+            canDeferLiveTailPublish(previous, shown, liveId)
+        if (!deferLivePublish) {
             slot.published = shown
             publishPagesLocked()
-            if (needsTailWork) ensureTailWorkerLocked(slot, req)
         }
+        if (needsTailWork) ensureTailWorkerLocked(slot, request)
+        return slot.published ?: shown
     }
 
     private fun ensureTailWorkerLocked(slot: SessionSlot, request: PresentationRequest) {
@@ -229,7 +242,15 @@ internal class ChatPresentationPipeline(
             val page = slot.settled ?: return
             val live = req.content.messages.lastOrNull()?.takeIf { it.id == req.content.liveReplyId && req.newerCount == 0 }
             val rawShown = page.withPresentedTail(req.content, live?.id, slot.livePresentedIds, waitForSentImages = media != null)
-            collectTailWorkLocked(slot, rawShown, live?.id, req.inputs)
+            val pending = collectTailWorkLocked(slot, rawShown, live?.id, req.inputs)
+            if (pending.isEmpty()) {
+                val (shown, _) = buildPublishedLocked(slot, rawShown, req.content, live?.id, req.inputs)
+                if (slot.published != shown) {
+                    slot.published = shown
+                    publishPagesLocked()
+                }
+            }
+            pending
         }
         if (work.isEmpty()) return
         var changed = false
@@ -521,6 +542,35 @@ internal class ChatPresentationPipeline(
             tailJob?.cancel()
             tailChannel.close()
         }
+    }
+
+    private fun canDeferLiveTailPublish(
+        previous: PreparedChatContent,
+        shown: PreparedChatContent,
+        liveId: String,
+    ): Boolean {
+        if (previous.hasOlder != shown.hasOlder ||
+            previous.newerCount != shown.newerCount ||
+            previous.canLoadNewer != shown.canLoadNewer ||
+            previous.tailReady != shown.tailReady ||
+            previous.versions != shown.versions ||
+            previous.sentImageSizes != shown.sentImageSizes
+        ) return false
+        if (shown.messages.lastOrNull()?.id != liveId) return false
+        val settledCount = when {
+            shown.messages.size == previous.messages.size && previous.messages.lastOrNull()?.id == liveId ->
+                shown.messages.size - 1
+            shown.messages.size == previous.messages.size + 1 ->
+                previous.messages.size
+            else -> return false
+        }
+        for (i in 0 until settledCount) {
+            val prevMsg = previous.messages[i]
+            val nextMsg = shown.messages[i]
+            if (prevMsg != nextMsg) return false
+            if (previous.bodies[prevMsg.id] != shown.bodies[nextMsg.id]) return false
+        }
+        return true
     }
 
     private companion object {

@@ -223,5 +223,82 @@ class PreparedChatContentTest {
         }
     }
 
+    @Test
+    fun streamingSubmitDefersStaleArtifactAndPublishesOnceCompiled() = runBlocking {
+        DisplayRegexPartCache.clearForTest()
+        MarkdownParseCache.clearForTest()
+        val pipelineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val cache = FinalMarkdownCache(FinalMarkdownDiskStore(temp.newFolder()))
+            val pipeline = ChatPresentationPipeline(scope = pipelineScope, cache = cache)
+            val inputs = MarkdownDisplayInputs(latex = false, skin = null, macro = null, markdown = true)
+            val u1 = ChatMessage("u1", ChatRole.User, listOf(ChatMessagePart.Text("hi")))
+            pipeline.submit(
+                PresentationRequest(
+                    sessionId = "s-single",
+                    content = CachedContent(listOf(u1), emptyMap(), liveReplyId = null),
+                    inputs = inputs,
+                    saved = null,
+                    generating = false,
+                    cold = false,
+                    loading = false,
+                    hasOlder = false,
+                    newerCount = 0,
+                ),
+            )
+            withTimeout(5_000) {
+                pipeline.pages.first { it["s-single"]?.messages?.map(ChatMessage::id) == listOf("u1") }
+            }
+
+            // 首字到达：等待后台编出 MarkdownArtifact 后一次发布，绝不发出 preparedArtifact == null 引发二次解析闪烁。
+            val live1 = ChatMessage("live-1", ChatRole.Assistant, listOf(ChatMessagePart.Text("Hello **world**")))
+            val sync1 = pipeline.submit(
+                PresentationRequest(
+                    sessionId = "s-single",
+                    content = CachedContent(listOf(u1, live1), emptyMap(), liveReplyId = live1.id),
+                    inputs = inputs,
+                    saved = null,
+                    generating = true,
+                    cold = false,
+                    loading = false,
+                    hasOlder = false,
+                    newerCount = 0,
+                ),
+            )
+            assertEquals(listOf("u1"), sync1?.messages?.map(ChatMessage::id))
+            val published1 = withTimeout(5_000) {
+                pipeline.pages.first { it["s-single"]?.messages?.lastOrNull()?.id == live1.id }.getValue("s-single")
+            }
+            assertTrue(published1.bodies.getValue(live1.id).artifact(0, "Hello **world**", false) != null)
+
+            // 续字到达：绝不先发「新字 + 旧成品」双推重组，直到新成品编好后一次性发布。
+            val live2 = live1.copy(parts = listOf(ChatMessagePart.Text("Hello **world** and more")))
+            val sync2 = pipeline.submit(
+                PresentationRequest(
+                    sessionId = "s-single",
+                    content = CachedContent(listOf(u1, live2), emptyMap(), liveReplyId = live2.id),
+                    inputs = inputs,
+                    saved = null,
+                    generating = true,
+                    cold = false,
+                    loading = false,
+                    hasOlder = false,
+                    newerCount = 0,
+                ),
+            )
+            assertEquals("Hello **world**", sync2?.messages?.last()?.parts?.text())
+            val published2 = withTimeout(5_000) {
+                pipeline.pages.first {
+                    it["s-single"]?.messages?.lastOrNull()?.parts?.text() == "Hello **world** and more"
+                }.getValue("s-single")
+            }
+            assertTrue(published2.bodies.getValue(live2.id).artifact(0, "Hello **world** and more", false) != null)
+        } finally {
+            pipelineScope.cancel()
+            DisplayRegexPartCache.clearForTest()
+            MarkdownParseCache.clearForTest()
+        }
+    }
+
     private fun List<ChatMessagePart>.text(): String = filterIsInstance<ChatMessagePart.Text>().single().content
 }

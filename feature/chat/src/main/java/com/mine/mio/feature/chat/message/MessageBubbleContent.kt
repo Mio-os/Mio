@@ -22,7 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
@@ -82,7 +82,7 @@ internal fun MessageBubbleContent(
             messageLongPress(codeLongPressOwnership) { anchor, point -> state.open(rowKey, anchor, point) }
         } else Modifier
         val start = selecting?.takeIf { it.menu.rowKey == rowKey }?.start
-        val placement = if (start != null) Modifier.onGloballyPositioned { start.placed = true } else Modifier
+        val placement = if (start != null) Modifier.onPlaced { start.placed = true } else Modifier
         Box(longPress.then(placement)) {
             InlineSelectionBody(selecting, rowKey, content)
             if (menu != null && enabled) {
@@ -140,7 +140,7 @@ private fun messageLongPress(
     val coordinates = remember { PressCoordinates() }
     val actionLabel = stringResource(R.string.chat_message_options)
     return Modifier
-        .onGloballyPositioned { coordinates.current = it }
+        .onPlaced { coordinates.current = it }
         .pointerInput(codeLongPressOwnership) {
             awaitEachGesture {
                 val down = awaitFirstDown()
