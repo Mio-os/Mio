@@ -10,7 +10,7 @@ import com.mine.mio.feature.chat.attachments.savePastedText
 internal fun ChatGenerationHost.onAddPastedText(text: String) {
     if (text.length <= LargePasteThreshold) return
     launchInternal {
-        val part = savePastedText(hostApplication, text)
+        val part = savePastedText(hostApplication, text, attachmentRepo, selection.activeNodeId.value)
         if (part == null) {
             postErrorInternal("超长粘贴保存失败，请重试或改用选文件")
         } else {

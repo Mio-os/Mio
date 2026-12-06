@@ -46,7 +46,7 @@ import com.mine.mio.feature.chat.attachments.rememberChatFileOpener
 import com.mine.mio.feature.chat.message.parts.richtext.ImagePreviewDialog
 import java.io.File
 import kotlin.math.roundToInt
-import org.koin.core.context.GlobalContext
+import com.mine.mio.feature.chat.LocalChatRuntimeDeps
 
 private const val ReplyImageWidthFraction = 0.72f
 private const val UserAttachmentWidthFraction = 0.8f
@@ -70,7 +70,7 @@ internal fun ImageAttachment(
         return
     }
     val reference = remember(url) { if (url.startsWith("/")) Uri.fromFile(File(url)).toString() else url }
-    val media = remember { GlobalContext.getOrNull()?.getOrNull<MediaRepository>() }
+    val media = LocalChatRuntimeDeps.current.media
     val image = media?.let { rememberMediaImage(it, reference) }
     if (image?.deleted == true) {
         DeletedChatImage(modifier)

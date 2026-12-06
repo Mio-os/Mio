@@ -1,7 +1,7 @@
 package com.mine.mio.feature.chat.message.parts.richtext
 
 import com.mine.mio.core.contentui.render.HtmlStyleExtractor
-import com.mine.mio.core.contentui.render.HtmlWhitespace
+import com.mine.mio.core.contentui.document.html.HtmlWhitespace
 import com.mine.mio.core.contentui.document.flavour
 import com.mine.mio.core.contentui.document.parser
 import org.intellij.markdown.html.HtmlGenerator

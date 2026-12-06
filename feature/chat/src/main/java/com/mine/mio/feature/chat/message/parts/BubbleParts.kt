@@ -1,7 +1,7 @@
 package com.mine.mio.feature.chat.message.parts
 
-import com.mine.mio.feature.chat.message.LocalContentDocumentKey
-import com.mine.mio.feature.chat.message.contentDocumentKeys
+import com.mine.mio.feature.chat.pipeline.LocalContentDocumentKey
+import com.mine.mio.feature.chat.pipeline.contentDocumentKeys
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -31,11 +31,11 @@ import com.mine.mio.feature.chat.message.LocalReadPart
 import com.mine.mio.feature.chat.message.ReadPart
 import com.mine.mio.feature.chat.message.trackReadBlock
 import com.mine.mio.feature.chat.message.UserBodyBubble
-import com.mine.mio.feature.chat.message.parts.richtext.PreparedMessage
+import com.mine.mio.feature.chat.pipeline.PreparedMessage
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.ProvideRichContentContext
 import com.mine.mio.core.contentui.render.LocalContentViewport
 import com.mine.mio.core.contentui.render.respectMessageSurface
-import org.koin.compose.koinInject
+import com.mine.mio.feature.chat.LocalChatRuntimeDeps
 
 // 新消息体渲染器（2026-11-08 拍板）：助手 = 唯一外壳气泡装全部——过程折叠行 + 正文直排交替，
 // 正文/成果一律不折；用户消息走旧分派原样（无思考/工具）。旧渲染路径（MessagePartBlocks/
@@ -98,10 +98,7 @@ internal fun BubbleParts(
     // 收集循环住宿主自己的 scope（M2.7 修复：组合域 LaunchedEffect 会在 activity 销毁时取消收集，
     // 官方 finally 随即清空全部面 = 回 home 重进卡消失——探针实锤 + 官方源码定罪）。
     val a2uiHost = if (renderParts.any { it is ChatMessagePart.A2ui }) {
-        val appContext = LocalContext.current.applicationContext
-        val actionBus = koinInject<com.mine.mio.feature.chat.A2uiActionBus>()
-        val registry = koinInject<A2uiCardHostRegistry>()
-        registry.hostOf(messageId) { A2uiCardHost(appContext, actionBus) }
+        LocalChatRuntimeDeps.current.a2uiHostOf?.invoke(messageId)
     } else {
         null
     }

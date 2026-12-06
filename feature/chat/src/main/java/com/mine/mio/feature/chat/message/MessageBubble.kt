@@ -36,7 +36,7 @@ import com.mine.mio.feature.chat.message.parts.DeliverableBar
 import com.mine.mio.core.contentui.render.LocalBodyStreaming
 import com.mine.mio.feature.chat.message.parts.LocalMessagePhase
 import com.mine.mio.feature.chat.message.parts.MessagePhase
-import com.mine.mio.feature.chat.message.parts.richtext.PreparedMessage
+import com.mine.mio.feature.chat.pipeline.PreparedMessage
 import com.mine.mio.core.contentui.render.LocalMessageSurfaceVisible
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme

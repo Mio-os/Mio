@@ -15,7 +15,7 @@ import com.mine.mio.core.model.ChatRole
 import com.mine.mio.feature.chat.message.parts.LocalMessagePhase
 import com.mine.mio.feature.chat.message.parts.MessagePhase
 import com.mine.mio.feature.chat.message.parts.resolveMessagePhase
-import com.mine.mio.feature.chat.message.parts.richtext.PreparedMessage
+import com.mine.mio.feature.chat.pipeline.PreparedMessage
 import com.mine.mio.core.model.MessageSource
 import com.mine.mio.core.model.log.ProbeGate
 import com.mine.mio.core.audio.TtsPlaybackController

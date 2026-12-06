@@ -16,27 +16,43 @@ import java.security.MessageDigest
 // 待发图片单独暂存。写入用户消息时图库登记原件并将暂存引用转为图库引用。
 
 // 批量导入选择器返回的 content:// URI（图库 / 文件共用同一套 copy + mime 甄别），落进真相目录
-internal suspend fun importContentUris(context: Context, uris: List<Uri>): List<ChatMessagePart> =
-    uris.mapNotNull { importContentUri(context, it) }
+internal suspend fun importContentUris(
+    context: Context,
+    uris: List<Uri>,
+    attachmentRepo: AttachmentRepository? = null,
+    nodeId: String = "local",
+): List<ChatMessagePart> =
+    uris.mapNotNull { importContentUri(context, it, attachmentRepo, nodeId) }
 
 // 超长粘贴 → 文件附件（经当前节点 AttachmentRepository 流式落盘，本机落 upload/，云端自动上传至服务端）
-internal suspend fun savePastedText(context: Context, text: String): ChatMessagePart.Document? =
+internal suspend fun savePastedText(
+    context: Context,
+    text: String,
+    attachmentRepo: AttachmentRepository? = null,
+    nodeId: String = "local",
+): ChatMessagePart.Document? =
     withContext(Dispatchers.IO) {
         runCatching {
             val fileName = "pasted_${System.currentTimeMillis()}.txt"
-            val repo = org.koin.core.context.GlobalContext.getOrNull()?.getOrNull<AttachmentRepository>()
-            val stored = repo?.storeDocument(fileName, text.byteInputStream(Charsets.UTF_8))
+            val stored = attachmentRepo?.storeDocument(fileName, text.byteInputStream(Charsets.UTF_8))
             if (stored != null) {
                 ChatMessagePart.Document(stored.url, fileName)
             } else {
                 val target = File(uploadDir(context), fileName)
                 target.writeText(text, Charsets.UTF_8)
-                ChatMessagePart.Document(Uri.fromFile(target).toString(), fileName).also(::warmAttachmentMetadata)
+                ChatMessagePart.Document(Uri.fromFile(target).toString(), fileName).also {
+                    warmAttachmentMetadata(it, nodeId)
+                }
             }
         }.getOrNull()
     }
 
-internal suspend fun importContentUri(context: Context, uri: Uri): ChatMessagePart? =
+internal suspend fun importContentUri(
+    context: Context,
+    uri: Uri,
+    attachmentRepo: AttachmentRepository? = null,
+    nodeId: String = "local",
+): ChatMessagePart? =
     withContext(Dispatchers.IO) {
         runCatching {
             val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
@@ -44,15 +60,14 @@ internal suspend fun importContentUri(context: Context, uri: Uri): ChatMessagePa
             val target = copyIntoUpload(context, uri, mime, fileName) ?: return@runCatching null
             val part = partOf(target, fileName)
             if (part is ChatMessagePart.Document) {
-                val repo = org.koin.core.context.GlobalContext.getOrNull()?.getOrNull<AttachmentRepository>()
-                val stored = repo?.let { r -> target.inputStream().use { input -> r.storeDocument(fileName, input) } }
+                val stored = attachmentRepo?.let { r -> target.inputStream().use { input -> r.storeDocument(fileName, input) } }
                 if (stored != null) {
                     val storedLocal = AttachmentPaths.localPathOf(stored.url)
                     if (storedLocal != target.absolutePath) runCatching { target.delete() }
                     return@runCatching ChatMessagePart.Document(stored.url, fileName)
                 }
             }
-            part.also(::warmAttachmentMetadata)
+            part.also { warmAttachmentMetadata(it, nodeId) }
         }.getOrNull()
     }
 

@@ -55,6 +55,7 @@ fun ChatScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val shell by viewModel.shellState.collectAsStateWithLifecycle()
+    val preparedPages by viewModel.preparedPages.collectAsStateWithLifecycle()
     // 进程级接线（定时唤醒/事件喂回）懒启动：首个聊天页进场才构造宿主整张图，冷启动不再付。
     LaunchedEffect(Unit) { ChatWiring.ensureStarted() }
     val foreground = LocalNavForeground.current
@@ -84,11 +85,8 @@ fun ChatScreen(
             onOpenSessionConfig(SessionConfigRoute(target, configOwner), config)
         }
     }
-    val slashRegistry = remember {
-        org.koin.core.context.GlobalContext.getOrNull()?.getOrNull<com.mine.mio.core.domain.command.SlashCommandRegistry>()
-    }
     val slashHost = rememberSlashCommandHostState(
-        registry = slashRegistry,
+        registry = viewModel.slashRegistry,
         draft = uiState.draft,
         sessionId = configOwner.sessionId,
         assistantId = shell.currentAssistantId,
@@ -183,12 +181,9 @@ fun ChatScreen(
                     effectiveConfig = effectiveConfig,
                     configOwner = configOwner,
                     displayConfig = displayConfig,
-                    skin = shell.displaySkin,
-                    skinReady = shell.skinReady,
-                    macroEvaluator = viewModel.macroEvaluator,
+                    preparedPages = preparedPages,
                     savedScroll = viewModel.sessionScrolls,
                     scaffoldCaches = viewModel.scaffoldCaches,
-                    presentationPipeline = viewModel.presentationPipeline,
                     onMenuClick = onMenuClick,
                     onNewChatClick = onNewChatClick ?: viewModel::onNewChat,
                     onRegenerate = viewModel::onRegenerate,

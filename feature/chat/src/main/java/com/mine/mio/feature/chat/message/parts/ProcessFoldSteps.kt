@@ -32,7 +32,7 @@ import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.message.ListTouchFlag
-import com.mine.mio.feature.chat.message.LocalContentDocumentKey
+import com.mine.mio.feature.chat.pipeline.LocalContentDocumentKey
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.delay

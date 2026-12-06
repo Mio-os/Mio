@@ -51,13 +51,16 @@ internal class ChatGenerationHost(
     internal val messageRepo: MessageRepository,
     internal val settingsRepo: SettingsRepository,
     internal val skinSnapshots: DisplaySkinSnapshotStore,
-    finalMarkdown: com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache,
+    internal val finalMarkdown: com.mine.mio.feature.chat.pipeline.FinalMarkdownCache,
     internal val providerRepo: Lazy<ProviderRepository>,
     private val presentation: com.mine.mio.core.domain.session.AgentPresentation,
     internal val commands: com.mine.mio.core.domain.session.AgentCommands,
     private val sendCommands: com.mine.mio.core.domain.session.SessionSendCommands,
     private val timelineUpdates: com.mine.mio.core.domain.session.RuntimeTimelineUpdates,
-    mediaRepo: com.mine.mio.core.domain.repository.MediaRepository? = null,
+    internal val mediaRepo: com.mine.mio.core.domain.repository.MediaRepository? = null,
+    internal val nodeFiles: com.mine.mio.core.domain.repository.NodeFileRepository? = null,
+    internal val attachmentRepo: com.mine.mio.core.domain.repository.AttachmentRepository? = null,
+    internal val slashRegistry: com.mine.mio.core.domain.command.SlashCommandRegistry? = null,
     private val scopedSessionId: String? = null,
 ) {
 
@@ -80,12 +83,12 @@ internal class ChatGenerationHost(
         scope = scope,
         initialNodeId = initialNodeId,
     )
-    internal val presentationPipeline = com.mine.mio.feature.chat.component.ChatPresentationPipeline(
+    internal val presentationPipeline = com.mine.mio.feature.chat.pipeline.ChatPresentationPipeline(
         scope = scope,
         cache = finalMarkdown,
         media = mediaRepo,
     )
-    internal val scaffoldCaches = com.mine.mio.feature.chat.component.ChatScaffoldCaches(
+    internal val scaffoldCaches = com.mine.mio.feature.chat.pipeline.ChatScaffoldCaches(
         onClear = presentationPipeline::clear,
     )
     private val _uiState = MutableStateFlow(

@@ -15,27 +15,19 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.LocalColdStartReady
-import com.mine.mio.core.designsystem.component.LocalNavForeground
-import com.mine.mio.core.domain.prompt.regex.DisplayMacroEvaluator
-import com.mine.mio.core.domain.repository.MediaRepository
-import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.feature.chat.ChatUiState
 import com.mine.mio.feature.chat.LruMap
-import com.mine.mio.feature.chat.message.DisplaySkinHandle
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.MessageGenerationState
 import com.mine.mio.feature.chat.message.MessageList
@@ -44,10 +36,9 @@ import com.mine.mio.feature.chat.message.MessagePagingState
 import com.mine.mio.feature.chat.message.SavedScrollStore
 import com.mine.mio.feature.chat.message.SessionLoadingSkeleton
 import com.mine.mio.feature.chat.message.parts.LocalSentImageSizes
-import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache
-import com.mine.mio.feature.chat.message.parts.richtext.MarkdownDisplayInputs
+import com.mine.mio.feature.chat.pipeline.CachedContent
+import com.mine.mio.feature.chat.pipeline.PreparedChatContent
 import kotlinx.coroutines.delay
-import org.koin.compose.koinInject
 
 // 会话切换转场：先干脆清场（85ms）再微幅上浮淡入（45ms 错峰 + 165ms），消除文字重影与慢热两段式
 private const val sessionSwitchFadeOutMillis = 85
@@ -57,16 +48,14 @@ private const val sessionContentRevealMillis = 140
 private const val sessionSkeletonDelayMillis = 120L
 private val sessionEnterShift = 8.dp
 
-// 会话切换：旧槽读 contentCache 快照干脆淡出，新槽优先命中 preparedCache 首帧直出；
-// 冷会话加载超过阈值才显骨架，避免快载时一闪而过。冷启动恢复直接落位。
+// 纯只读会话切换转场壳：零 koinInject、零组合期 submit() 与缓存写副作用；
+// 所有内容加工与缓存更新均由 ViewModel 协程经 bindPresentationPipeline 主动驱动，本层只读 preparedPages 播转场动画。
 @Composable
 internal fun ChatSessionSwitcher(
     uiState: ChatUiState,
     contentCache: LruMap<String, CachedContent>,
+    preparedPages: Map<String, PreparedChatContent>,
     displayConfig: MessageDisplayConfig,
-    skin: DisplaySkinHandle?,
-    skinReady: Boolean,
-    macroEvaluator: DisplayMacroEvaluator?,
     savedScroll: SavedScrollStore?,
     onRegenerate: (String) -> Unit,
     onSwipeVersion: (String, Int) -> Unit,
@@ -79,26 +68,11 @@ internal fun ChatSessionSwitcher(
     innerPadding: PaddingValues,
     // 悬浮顶栏内衬（只推首项起点，见 MessageListBody KDoc）
     contentTopInset: Dp = 0.dp,
-    pipeline: ChatPresentationPipeline? = null,
 ) {
-    val currentSid = uiState.sessionId.orEmpty()
-    val previous = contentCache[currentSid]
-    if (previous == null || previous.messages !== uiState.messages || previous.versions !== uiState.versions ||
-        previous.liveReplyId != uiState.liveReplyId
-    ) {
-        contentCache[currentSid] = CachedContent(uiState.messages, uiState.versions, uiState.liveReplyId)
-    }
     val targetSlot = remember(uiState.sessionId, uiState.coldSessionRestore) {
         SessionContentSlot(uiState.sessionId, uiState.coldSessionRestore)
     }
     val enterShiftPx = with(LocalDensity.current) { sessionEnterShift.roundToPx() }
-    val finalMarkdown: FinalMarkdownCache = koinInject()
-    val media: MediaRepository = koinInject()
-    val fallbackScope = rememberCoroutineScope()
-    val activePipeline = pipeline ?: remember(finalMarkdown, media, fallbackScope) {
-        ChatPresentationPipeline(scope = fallbackScope, cache = finalMarkdown, media = media)
-    }
-    val preparedPages by activePipeline.pages.collectAsStateWithLifecycle()
     AnimatedContent(
         targetState = targetSlot,
         transitionSpec = {
@@ -117,42 +91,13 @@ internal fun ChatSessionSwitcher(
         label = "session-switch",
     ) { slot ->
         val sid = slot.sessionId
-        val cached = contentCache[sid.orEmpty()] ?: CachedContent(uiState.messages, uiState.versions, uiState.liveReplyId)
+        val slotKey = sid.orEmpty()
+        val cached = contentCache[slotKey]
         val active = sid == uiState.sessionId
         val loading = active && uiState.sessionLoading
-        val inputs = MarkdownDisplayInputs(
-            latex = displayConfig.latexEnabled,
-            skin = skin,
-            macro = macroEvaluator,
-            markdown = displayConfig.markdownEnabled,
-        )
-        if (displayConfig.markdownEnabled && sid != null && active) {
-            DisposableEffect(finalMarkdown, sid, inputs) {
-                finalMarkdown.show(sid, inputs)
-                onDispose { finalMarkdown.hide(sid, inputs) }
-            }
-        }
-        val savedAnchor = sid?.let { savedScroll?.get(it) }
-        val slotKey = sid.orEmpty()
-        val liveSlotPage = preparedPages[slotKey]
-        val prepared = if (active) {
-            activePipeline.submit(
-                PresentationRequest(
-                    sessionId = sid,
-                    content = cached,
-                    inputs = inputs,
-                    saved = savedAnchor,
-                    generating = uiState.generating,
-                    cold = slot.coldRestore,
-                    loading = loading || !skinReady,
-                    hasOlder = uiState.hasOlder,
-                    newerCount = uiState.newerCount,
-                ),
-            ) ?: liveSlotPage
-        } else {
-            liveSlotPage
-        }
-        val waiting = prepared == null || sid != null && loading && cached.messages.isEmpty()
+        val prepared = preparedPages[slotKey]
+        val hasCachedMessages = (cached?.messages ?: uiState.messages.takeIf { active }).orEmpty().isNotEmpty()
+        val waiting = prepared == null || (sid != null && loading && !hasCachedMessages)
         var showSkeleton by remember(sid) { mutableStateOf(false) }
         LaunchedEffect(sid, waiting) {
             if (waiting) {
@@ -263,10 +208,3 @@ private enum class SessionSlotStage { Blank, Skeleton, Ready }
 
 // 转场中的槽保留各自的选中来源，退出时维持原渲染结构。
 private data class SessionContentSlot(val sessionId: String?, val coldRestore: Boolean)
-
-// 转场快照：某会话的消息 + 版本，供 AnimatedContent 旧槽在退出动画期间渲染旧内容
-internal data class CachedContent(
-    val messages: List<ChatMessage>,
-    val versions: Map<String, List<String>>,
-    val liveReplyId: String? = null,
-)

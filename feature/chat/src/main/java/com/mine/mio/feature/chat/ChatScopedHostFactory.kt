@@ -66,6 +66,9 @@ internal class ChatScopedHostFactory(private val koin: Koin) {
             providerRepo = lazy { koin.get<ProviderRepository>() },
             commands = koin.get(), sendCommands = koin.get(), timelineUpdates = koin.get(),
             mediaRepo = koin.get(),
+            nodeFiles = koin.getOrNull(),
+            attachmentRepo = koin.getOrNull(),
+            slashRegistry = koin.getOrNull(),
             scopedSessionId = sessionId,
         )
     }

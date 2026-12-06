@@ -1,6 +1,6 @@
 package com.mine.mio.core.contentui.document.html
 
-import com.mine.mio.core.contentui.render.HtmlWhitespace
+import com.mine.mio.core.contentui.document.html.HtmlWhitespace
 import com.mine.mio.core.contentui.document.InlineNode
 import com.mine.mio.core.contentui.document.SourceSpan
 import com.mine.mio.core.contentui.document.SpanRelation

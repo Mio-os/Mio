@@ -1,5 +1,9 @@
 package com.mine.mio.feature.chat.component
 
+import com.mine.mio.feature.chat.pipeline.CachedContent
+
+import androidx.compose.runtime.collectAsState
+
 import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.Bitmap
@@ -26,8 +30,8 @@ import com.mine.mio.feature.chat.ChatUiState
 import com.mine.mio.feature.chat.LruMap
 import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
-import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache
-import com.mine.mio.core.contentui.render.FinalMarkdownDiskStore
+import com.mine.mio.feature.chat.pipeline.FinalMarkdownCache
+import com.mine.mio.core.contentui.cache.FinalMarkdownDiskStore
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentHost
 import java.io.File
 import java.security.MessageDigest
@@ -106,13 +110,56 @@ class SentImageColdStartLayoutTest {
                 val cache = LruMap<String, CachedContent>(1)
                 var state by mutableStateOf(ChatUiState(sessionId = "cold", coldSessionRestore = true, sessionLoading = true))
                 compose.setContent {
-                    MioTheme {
-                        ChatSessionSwitcher(
-                            state, cache, MessageDisplayConfig(markdownEnabled = markdown, avatarSurge = false),
-                            skin = null, skinReady = true, macroEvaluator = null, savedScroll = null,
-                            onRegenerate = {}, onSwipeVersion = { _, _ -> }, onDeleteMessage = {}, onEditMessage = { _, _ -> },
-                            onLoadPage = {}, onWarmPages = {}, onJumpToLatest = {}, innerPadding = PaddingValues(0.dp),
+                    val scope = androidx.compose.runtime.rememberCoroutineScope()
+                    val finalMarkdown = androidx.compose.runtime.remember {
+                        org.koin.core.context.GlobalContext.get().get<FinalMarkdownCache>()
+                    }
+                    val pipeline = androidx.compose.runtime.remember(scope, finalMarkdown) {
+                        com.mine.mio.feature.chat.pipeline.ChatPresentationPipeline(
+                            scope = scope,
+                            cache = finalMarkdown,
+                            media = delayed,
                         )
+                    }
+                    val pages by pipeline.pages.collectAsState()
+                    val inputs = androidx.compose.runtime.remember(markdown) {
+                        com.mine.mio.feature.chat.pipeline.MarkdownDisplayInputs(
+                            latex = true, skin = null, macro = null, markdown = markdown,
+                        )
+                    }
+                    androidx.compose.runtime.LaunchedEffect(state) {
+                        val sid = state.sessionId
+                        val cached = CachedContent(state.messages, state.versions, state.liveReplyId)
+                        cache[sid.orEmpty()] = cached
+                        pipeline.submit(
+                            com.mine.mio.feature.chat.pipeline.PresentationRequest(
+                                sessionId = sid,
+                                content = cached,
+                                inputs = inputs,
+                                saved = null,
+                                generating = state.generating,
+                                cold = state.coldSessionRestore,
+                                loading = state.sessionLoading,
+                                hasOlder = state.hasOlder,
+                                newerCount = state.newerCount,
+                            ),
+                        )
+                    }
+                    MioTheme {
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            com.mine.mio.feature.chat.LocalChatRuntimeDeps provides
+                                com.mine.mio.feature.chat.ChatRuntimeDeps(media = delayed),
+                        ) {
+                            ChatSessionSwitcher(
+                                uiState = state,
+                                contentCache = cache,
+                                preparedPages = pages,
+                                displayConfig = MessageDisplayConfig(markdownEnabled = markdown, avatarSurge = false),
+                                savedScroll = null,
+                                onRegenerate = {}, onSwipeVersion = { _, _ -> }, onDeleteMessage = {}, onEditMessage = { _, _ -> },
+                                onLoadPage = {}, onWarmPages = {}, onJumpToLatest = {}, innerPadding = PaddingValues(0.dp),
+                            )
+                        }
                     }
                 }
                 compose.mainClock.autoAdvance = false

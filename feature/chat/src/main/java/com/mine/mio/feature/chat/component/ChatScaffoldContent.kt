@@ -57,7 +57,8 @@ import com.mine.mio.feature.chat.composer.LocalComposerGlass
 import com.mine.mio.feature.chat.composer.SessionView
 import com.mine.mio.feature.chat.composer.rememberConfigBoxMenuController
 import com.mine.mio.feature.chat.history.SessionHistoryPane
-import com.mine.mio.feature.chat.message.DisplaySkinHandle
+import com.mine.mio.feature.chat.pipeline.ChatScaffoldCaches
+import com.mine.mio.feature.chat.pipeline.PreparedChatContent
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.SavedScrollStore
 
@@ -76,9 +77,7 @@ internal fun ChatScaffoldContent(
     uiState: ChatUiState,
     composer: ComposerBindings,
     displayConfig: MessageDisplayConfig,
-    skin: DisplaySkinHandle?,
-    skinReady: Boolean = true,
-    macroEvaluator: DisplayMacroEvaluator? = null,
+    preparedPages: Map<String, PreparedChatContent> = emptyMap(),
     // 会话维度滚动位置记忆（像素级 index+offset 对）：寄存域在进程级宿主，本层只透传给 MessageList；默认 null = 无记忆
     savedScroll: SavedScrollStore? = null,
     onMenuClick: () -> Unit,
@@ -104,7 +103,6 @@ internal fun ChatScaffoldContent(
     effectiveConfig: SessionConfig? = null,
     configOwner: SessionConfigOwner? = null,
     scaffoldCaches: ChatScaffoldCaches = remember { ChatScaffoldCaches() },
-    presentationPipeline: ChatPresentationPipeline? = null,
 ) {
     // 转场快照：由进程级 ChatGenerationHost 寄存，跨 Nav3 压栈与视图切换保活，节点切换时自动清场
     var view by rememberSaveable(configOwner) { mutableStateOf(SessionView.Chat) }
@@ -178,9 +176,8 @@ internal fun ChatScaffoldContent(
                         label = "session-view-switch",
                     ) { targetView ->
                         if (targetView == SessionView.Chat) ChatSessionSwitcher(
-                            uiState = uiState, contentCache = contentCache, pipeline = presentationPipeline,
-                            displayConfig = displayConfig,
-                            skin = skin, skinReady = skinReady, macroEvaluator = macroEvaluator, savedScroll = savedScroll,
+                            uiState = uiState, contentCache = contentCache, preparedPages = preparedPages,
+                            displayConfig = displayConfig, savedScroll = savedScroll,
                             onRegenerate = onRegenerate, onSwipeVersion = onSwipeVersion,
                             onDeleteMessage = onDeleteMessage, onEditMessage = onEditMessage,
                             onExpandEdit = onExpandEdit,
@@ -256,7 +253,6 @@ private fun ChatScaffoldContentPreview() {
             uiState = ChatUiState(),
             composer = ComposerBindings(modelName = "gpt-4o"),
             displayConfig = MessageDisplayConfig(),
-            skin = null,
             onMenuClick = {},
             onNewChatClick = {},
             onRegenerate = {},

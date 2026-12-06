@@ -14,7 +14,7 @@ import com.mine.mio.core.domain.repository.NodeFileRepository
 import com.mine.mio.feature.chat.R
 import java.io.File
 import kotlinx.coroutines.launch
-import org.koin.core.context.GlobalContext
+import com.mine.mio.feature.chat.LocalChatRuntimeDeps
 
 // 聊天内置文件阅读页路由桥（由 app 导航壳注入，兼容主聊天与子代理页）。
 val LocalOpenChatFile = staticCompositionLocalOf<((path: String, displayName: String) -> Unit)?> { null }
@@ -28,7 +28,7 @@ internal fun rememberChatFileOpener(): (path: String, displayName: String) -> Un
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val openInApp = LocalOpenChatFile.current
-    val nodeFiles = remember { GlobalContext.getOrNull()?.getOrNull<NodeFileRepository>() }
+    val nodeFiles = LocalChatRuntimeDeps.current.nodeFiles
     return remember(context, openInApp, nodeFiles) {
         { path: String, displayName: String ->
             scope.launch {

@@ -11,7 +11,7 @@ import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
 import com.mine.mio.feature.chat.message.DisplaySkinSnapshotStore
-import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache
+import com.mine.mio.feature.chat.pipeline.FinalMarkdownCache
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -104,7 +104,7 @@ internal class ChatGreetingSeeder(
                 assistantRepo.assistants.first { it.isNotEmpty() } // getById 已证选中有行，非空必达
                 withTimeoutOrNull(600) { modelRepo.models.first { it.isNotEmpty() } } // 空模型配置不悬挂
                 val allVersions = allVersionMessages()
-                val newChatKey = DisplaySkinSnapshotStore.newChatSessionKey()
+                val newChatKey = skinSnapshots.newChatSessionKey()
                 skinSnapshots.promoteNow(newChatKey, allVersions)
                 val prefs = settingsRepo.preferenceSettingsSnapshot()
                 if (prefs.markdown) {
@@ -159,7 +159,7 @@ internal class ChatGreetingSeeder(
         }
         applyScope.launch {
             if (!preview.isEmpty) {
-                skinSnapshots.promoteNow(DisplaySkinSnapshotStore.newChatSessionKey(), allVersionMessages())
+                skinSnapshots.promoteNow(skinSnapshots.newChatSessionKey(), allVersionMessages())
             }
             projectVirtual(skipAsyncWarm = false)
         }
@@ -185,7 +185,7 @@ internal class ChatGreetingSeeder(
         }
         if (!preview.isEmpty && !skipAsyncWarm) {
             val allVersions = allVersionMessages()
-            val newChatKey = DisplaySkinSnapshotStore.newChatSessionKey()
+            val newChatKey = skinSnapshots.newChatSessionKey()
             val prefs = settingsRepo.preferenceSettingsSnapshot()
             if (prefs.markdown) {
                 finalMarkdown.warmSessionAsync(newChatKey, allVersions, prefs.latex)

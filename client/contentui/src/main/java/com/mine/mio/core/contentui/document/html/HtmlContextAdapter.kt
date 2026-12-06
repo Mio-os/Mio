@@ -9,9 +9,9 @@ import com.mine.mio.core.contentui.document.TableRowModel
 import com.mine.mio.core.contentui.document.TextAlignKind
 import com.mine.mio.core.contentui.document.mergeAdjacentTextInlines
 import com.mine.mio.core.contentui.render.HtmlContainerTags
-import com.mine.mio.core.contentui.render.HtmlDisplaySanitizer
+import com.mine.mio.core.contentui.document.html.HtmlDisplaySanitizer
 import com.mine.mio.core.contentui.render.HtmlStyleExtractor
-import com.mine.mio.core.contentui.render.HtmlWhitespace
+import com.mine.mio.core.contentui.document.html.HtmlWhitespace
 import com.mine.mio.core.contentui.document.blockMathLatex
 import com.mine.mio.core.contentui.document.html.detailsParts
 import com.mine.mio.core.contentui.document.flavour

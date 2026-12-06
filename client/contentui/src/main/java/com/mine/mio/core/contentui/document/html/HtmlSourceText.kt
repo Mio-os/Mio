@@ -3,7 +3,7 @@ package com.mine.mio.core.contentui.document.html
 import com.mine.mio.core.contentui.document.InlineNode
 import com.mine.mio.core.contentui.document.SourceSpan
 import com.mine.mio.core.contentui.document.SpanRelation
-import com.mine.mio.core.contentui.render.HtmlWhitespace
+import com.mine.mio.core.contentui.document.html.HtmlWhitespace
 import org.jsoup.parser.Parser
 
 internal data class HtmlTextRun(val text: String, val span: SourceSpan, val relation: SpanRelation = SpanRelation.IDENTITY)

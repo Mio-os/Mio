@@ -1,5 +1,7 @@
 package com.mine.mio.feature.chat.component
 
+import com.mine.mio.feature.chat.pipeline.*
+
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
@@ -9,14 +11,14 @@ import com.mine.mio.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.mio.feature.chat.message.displaySkinHandle
 import com.mine.mio.core.contentui.document.DocumentBlock
 import com.mine.mio.core.contentui.document.InlineNode
-import com.mine.mio.core.contentui.render.FinalMarkdownDiskStore
+import com.mine.mio.core.contentui.cache.FinalMarkdownDiskStore
 import com.mine.mio.core.contentui.render.MarkdownArtifact
 import com.mine.mio.core.contentui.render.MarkdownParseCache
 import com.mine.mio.feature.chat.message.DisplayRegexPartCache
-import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache
-import com.mine.mio.feature.chat.message.parts.richtext.MarkdownDisplayInputs
-import com.mine.mio.feature.chat.message.parts.richtext.PreparedMessage
-import com.mine.mio.feature.chat.message.parts.richtext.cachedPreparedMessage
+import com.mine.mio.feature.chat.pipeline.FinalMarkdownCache
+import com.mine.mio.feature.chat.pipeline.MarkdownDisplayInputs
+import com.mine.mio.feature.chat.pipeline.PreparedMessage
+import com.mine.mio.feature.chat.pipeline.cachedPreparedMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

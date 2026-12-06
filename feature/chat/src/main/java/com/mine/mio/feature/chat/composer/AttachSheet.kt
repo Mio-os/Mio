@@ -41,10 +41,17 @@ internal fun AttachSheet(
     onDismiss: () -> Unit,
     hazeState: HazeState? = null,
 ) {
-    val pickers = rememberAttachPickers(onPicked = onPicked, onDismiss = onDismiss)
     val context = LocalContext.current
-    val media = koinInject<MediaRepository>()
+    val runtimeDeps = com.mine.mio.feature.chat.LocalChatRuntimeDeps.current
+    val media = runtimeDeps.media ?: koinInject<MediaRepository>()
     val attachments = koinInject<AttachmentRepository>()
+    val nodeId = runtimeDeps.nodeFiles?.scopeNodeId ?: "local"
+    val pickers = rememberAttachPickers(
+        onPicked = onPicked,
+        onDismiss = onDismiss,
+        attachmentRepo = attachments,
+        nodeId = nodeId,
+    )
     val scope = rememberCoroutineScope()
     var showInApp by remember { mutableStateOf(false) }
     var inAppFiles by remember { mutableStateOf<List<InAppFile>>(emptyList()) }
@@ -86,7 +93,7 @@ internal fun AttachSheet(
                 showInApp = false
                 onDismiss()
                 scope.launch {
-                    withContext(Dispatchers.IO) { parts.forEach(::warmAttachmentMetadata) }
+                    withContext(Dispatchers.IO) { parts.forEach { warmAttachmentMetadata(it, nodeId) } }
                     onPicked(parts)
                 }
             })
@@ -107,6 +114,8 @@ internal class AttachPickers(
 private fun rememberAttachPickers(
     onPicked: (List<ChatMessagePart>) -> Unit,
     onDismiss: () -> Unit,
+    attachmentRepo: AttachmentRepository? = null,
+    nodeId: String = "local",
 ): AttachPickers {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -145,7 +154,7 @@ private fun rememberAttachPickers(
     val galleryLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
             scope.launch {
-                val parts = importContentUris(context, uris)
+                val parts = importContentUris(context, uris, attachmentRepo, nodeId)
                 // 选到图才收回；直接返回（空列表）不收回，弹窗保持
                 if (parts.isNotEmpty()) {
                     onPicked(parts)
@@ -157,7 +166,7 @@ private fun rememberAttachPickers(
     val fileLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
             scope.launch {
-                val parts = importContentUris(context, uris)
+                val parts = importContentUris(context, uris, attachmentRepo, nodeId)
                 // 选到文件才收回；直接返回（空列表）不收回，弹窗保持
                 if (parts.isNotEmpty()) {
                     onPicked(parts)

@@ -14,8 +14,8 @@ import com.mine.mio.feature.chat.AutomationDeliverWiring
 import com.mine.mio.feature.chat.SessionDeletion
 import com.mine.mio.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.mio.feature.chat.message.DisplayRegexSlowListStore
-import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache
-import com.mine.mio.core.contentui.render.FinalMarkdownDiskStore
+import com.mine.mio.feature.chat.pipeline.FinalMarkdownCache
+import com.mine.mio.core.contentui.cache.FinalMarkdownDiskStore
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentHost
 import com.mine.mio.feature.chat.attachments.ChatFileViewerViewModel
 import com.mine.mio.feature.chat.background.BackgroundCenterViewModel
@@ -55,6 +55,9 @@ val chatModule = module {
             providerRepo = lazy { koin.get() },
             commands = get(), sendCommands = get(), timelineUpdates = get(),
             mediaRepo = get(),
+            nodeFiles = getOrNull(),
+            attachmentRepo = getOrNull(),
+            slashRegistry = getOrNull(),
         )
     }
     // 子代理页的会话作用域宿主工厂：主聊天宿主仍是进程单例，只在子代理入口按会话建一份；切节点时清场防泄漏。
@@ -99,7 +102,10 @@ val chatModule = module {
         val slowListStore = DisplayRegexSlowListStore(context, currentNodeIdProvider = { selection.activeNodeId.value })
         DisplayRegexTransformer.installSlowScriptStore(slowListStore)
         registry.registerOnDelete { deletedNodeId -> slowListStore.deleteNodeState(deletedNodeId) }
-        DisplaySkinSnapshotStore(dirProvider = { layout.displaySkinDir(selection.activeNodeId.value) })
+        DisplaySkinSnapshotStore(
+            dirProvider = { layout.displaySkinDir(selection.activeNodeId.value) },
+            currentNodeIdProvider = { selection.activeNodeId.value },
+        )
     }
     // 富内容全屏 WebView 宿主（仅按需全屏打开 HTML / Mermaid 时懒创建 WebView，零冷启动成本）。
     single { RichContentHost(get()) }

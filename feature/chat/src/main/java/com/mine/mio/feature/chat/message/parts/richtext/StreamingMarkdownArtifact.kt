@@ -6,10 +6,10 @@ import com.mine.mio.core.contentui.ContentState
 import com.mine.mio.core.contentui.render.MarkdownArtifact
 import com.mine.mio.core.contentui.render.MarkdownParseCache
 import com.mine.mio.core.contentui.render.rememberMarkdownContent
-import com.mine.mio.feature.chat.message.LocalContentDocumentKey
+import com.mine.mio.feature.chat.pipeline.LocalContentDocumentKey
 import com.mine.mio.feature.chat.message.ReadPart
-import com.mine.mio.feature.chat.message.contentDocumentKey
-import com.mine.mio.feature.chat.message.document.PartKey
+import com.mine.mio.feature.chat.pipeline.contentDocumentKey
+import com.mine.mio.feature.chat.pipeline.PartKey
 import java.util.UUID
 
 /** Chat supplies identity; the public session owns preparation, cache hits and every commit. */

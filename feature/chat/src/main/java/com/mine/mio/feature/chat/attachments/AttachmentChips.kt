@@ -50,7 +50,7 @@ import com.mine.mio.core.mediaview.rememberMediaImage
 import com.mine.mio.core.mediaview.MediaImageThumbnail
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.koin.core.context.GlobalContext
+import com.mine.mio.feature.chat.LocalChatRuntimeDeps
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.navigation.DraftImagePreviewRoute
@@ -109,7 +109,7 @@ private fun DraftImage(url: String, sessionId: String, index: Int, onRemove: () 
     val file = remember(url) { File(AttachmentPaths.localPathOf(url) ?: url) }
     val managed = url.startsWith(LibraryImageReferencePrefix)
     val localDraft = remember(url, file, managed) { !managed && file.isFile }
-    val media = remember { GlobalContext.getOrNull()?.getOrNull<MediaRepository>() }
+    val media = LocalChatRuntimeDeps.current.media
     // 本地未发送草稿图严禁请求远端 MediaRepository（否则次帧被 Server 404 链接顶掉导致变黑）；
     // 仅已入库引用（mio-image://）或本地缺失的远端图走当前节点 MediaRepository。
     val image = if (localDraft) null else media?.let { rememberMediaImage(it, url) }

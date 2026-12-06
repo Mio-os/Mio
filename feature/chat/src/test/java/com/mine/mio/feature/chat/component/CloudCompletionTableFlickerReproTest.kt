@@ -1,5 +1,7 @@
 package com.mine.mio.feature.chat.component
 
+import androidx.compose.runtime.collectAsState
+
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Box
@@ -23,7 +25,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
-import com.mine.mio.core.contentui.render.FinalMarkdownDiskStore
+import com.mine.mio.core.contentui.cache.FinalMarkdownDiskStore
 import com.mine.mio.core.contentui.render.MarkdownParseCache
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.domain.repository.SettingsRepository
@@ -40,7 +42,7 @@ import com.mine.mio.feature.chat.message.DisplayRegexPartCache
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.SavedScroll
 import com.mine.mio.feature.chat.message.SavedScrollStore
-import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache
+import com.mine.mio.feature.chat.pipeline.FinalMarkdownCache
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentHost
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -164,21 +166,56 @@ class CloudCompletionTableFlickerReproTest {
         }
         state = initialState
         compose.setContent {
+            val scope = androidx.compose.runtime.rememberCoroutineScope()
+            val finalMarkdown = remember { org.koin.core.context.GlobalContext.get().get<FinalMarkdownCache>() }
+            val pipeline = remember(scope, finalMarkdown) {
+                com.mine.mio.feature.chat.pipeline.ChatPresentationPipeline(scope = scope, cache = finalMarkdown)
+            }
+            val contentCache = remember { LruMap<String, com.mine.mio.feature.chat.pipeline.CachedContent>(4) }
+            val pages by pipeline.pages.collectAsState()
+            val config = remember(topStagePin) {
+                MessageDisplayConfig(
+                    markdownEnabled = true,
+                    latexEnabled = true,
+                    avatarSurge = false,
+                    tokenStats = true,
+                    pinUserMessage = topStagePin,
+                )
+            }
+            val inputs = remember {
+                com.mine.mio.feature.chat.pipeline.MarkdownDisplayInputs(
+                    latex = true, skin = null, macro = null, markdown = true,
+                )
+            }
+            androidx.compose.runtime.LaunchedEffect(state) {
+                val sid = state.sessionId
+                val cached = com.mine.mio.feature.chat.pipeline.CachedContent(state.messages, state.versions, state.liveReplyId)
+                contentCache[sid.orEmpty()] = cached
+                pipeline.submit(
+                    com.mine.mio.feature.chat.pipeline.PresentationRequest(
+                        sessionId = sid,
+                        content = cached,
+                        inputs = inputs,
+                        saved = sid?.let(scroll::get),
+                        generating = state.generating,
+                        cold = state.coldSessionRestore,
+                        loading = state.sessionLoading,
+                        hasOlder = state.hasOlder,
+                        newerCount = state.newerCount,
+                    ),
+                )
+            }
             MioTheme {
                 LookaheadScope {
                     val view = androidx.compose.ui.platform.LocalView.current as RootForTest
                     SideEffect { root = view }
                     Box(Modifier.fillMaxSize()) {
                         ChatSessionSwitcher(
-                            state, remember { LruMap(4) },
-                            MessageDisplayConfig(
-                                markdownEnabled = true,
-                                latexEnabled = true,
-                                avatarSurge = false,
-                                tokenStats = true,
-                                pinUserMessage = topStagePin,
-                            ),
-                            skin = null, skinReady = true, macroEvaluator = null, savedScroll = scroll,
+                            uiState = state,
+                            contentCache = contentCache,
+                            preparedPages = pages,
+                            displayConfig = config,
+                            savedScroll = scroll,
                             onRegenerate = {}, onSwipeVersion = { _, _ -> }, onDeleteMessage = {},
                             onEditMessage = { _, _ -> }, onLoadPage = {}, onWarmPages = {},
                             onJumpToLatest = {}, innerPadding = padding,

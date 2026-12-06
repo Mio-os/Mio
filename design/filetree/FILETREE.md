@@ -92,7 +92,7 @@ MineChat/
 |---|---|---|
 | `:client:designsystem` | 主题/MCU 色彩/字体/尺寸、公共组件（`EntityCard`/`SettingsPage`/`EditorTextField`）、`AppIcons` 与品牌 SVG | `component/`、`theme/`、`icon/AppIcons.kt`、`assets/icons/` |
 | `:client:renderengine` | Vendored `org.intellij.markdown` 解析器与 LaTeX 公式适配层 | `client/renderengine/`（含模块 `CLAUDE.md`） |
-| `:client:contentui` | 自有 Markdown/HTML 编译、块级 SWR 准备、前台 Drain（`ContentDelivery`）与原生内容卡 | `ContentDelivery.kt`、`render/FinalMarkdownDiskStore.kt` |
+| `:client:contentui` | 自有 Markdown/HTML 编译、块级虚拟化与定稿纯文本合批、磁盘/内存缓存与原生内容卡 | `cache/FinalMarkdownDiskStore.kt`、`document/html/`、`render/SettledProseRun.kt` |
 | `:client:editor` | 公共分块虚拟化文本编辑器（编码与格式识别） | `client/editor/` |
 | `:client:mediaview` | 媒体缩略图、全屏预览、元数据面板与导出 | `client/mediaview/` |
 | `:client:websandbox` | 受控 WebView 沙箱底座（富内容 / 插件独立页 / MCP Apps 共用） | `client/websandbox/` |
@@ -120,7 +120,7 @@ MineChat/
 
 ## 6. Android 业务页面：`feature/*`（25 模块，禁止互依赖）
 
-- **主聊天与首页**：`:feature:chat`（核心入口 `ChatGenerationHost.kt` / `ChatTimelineStore.kt` / `ChatSessionManager.kt` / `ChatScreen.kt`）、`:feature:home`、`:feature:pets`
+- **主聊天与首页**：`:feature:chat`（核心入口 `ChatGenerationHost.kt` / `ChatTimelineStore.kt` / `ChatSessionManager.kt` / `pipeline/ChatPresentationPipeline.kt` / `ChatScreen.kt`）、`:feature:home`、`:feature:pets`
 - **模型、助手与提示词资产**：`:feature:provider`、`:feature:assistant`、`:feature:preset`、`:feature:regex`、`:feature:skill`
 - **能力与创作**：`:feature:tools`、`:feature:workenv`、`:feature:browser`、`:feature:knowledge`、`:feature:memory`、`:feature:automation`、`:feature:voice`、`:feature:imagegen`、`:feature:videogen`、`:feature:creation`
 - **系统设置、数据与诊断**：`:feature:settings`、`:feature:globalconfig`、`:feature:userprofile`、`:feature:datadetails`、`:feature:datamanage`、`:feature:netcapture`、`:feature:logcat`

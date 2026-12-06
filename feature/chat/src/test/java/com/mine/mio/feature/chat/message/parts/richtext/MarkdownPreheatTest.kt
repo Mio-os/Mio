@@ -1,5 +1,7 @@
 package com.mine.mio.feature.chat.message.parts.richtext
 
+import com.mine.mio.feature.chat.pipeline.preheatWindowIndices
+
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
