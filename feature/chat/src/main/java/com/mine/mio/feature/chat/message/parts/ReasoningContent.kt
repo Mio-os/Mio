@@ -26,7 +26,6 @@ internal fun ReasoningContent(
             markdownEnabled = config.markdownEnabled,
             latexEnabled = config.latexEnabled,
             htmlEnabled = config.htmlEnabled,
-            paginate = false,
         )
     }
 }

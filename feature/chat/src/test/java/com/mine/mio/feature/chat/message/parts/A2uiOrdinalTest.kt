@@ -1,5 +1,6 @@
 package com.mine.mio.feature.chat.message.parts
 
+import com.mine.mio.feature.chat.pipeline.a2uiOrdinals
 import com.mine.mio.core.model.ChatMessagePart
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test

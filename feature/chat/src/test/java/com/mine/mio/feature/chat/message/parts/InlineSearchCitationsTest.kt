@@ -1,5 +1,6 @@
 package com.mine.mio.feature.chat.message.parts
 
+import com.mine.mio.feature.chat.pipeline.withInlineSearchCitations
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.NativeSearchReport
 import com.mine.mio.core.model.NativeWebSearch

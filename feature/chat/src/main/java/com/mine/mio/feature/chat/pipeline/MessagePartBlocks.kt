@@ -1,4 +1,4 @@
-package com.mine.mio.feature.chat.message.parts
+package com.mine.mio.feature.chat.pipeline
 
 import com.mine.mio.core.model.ChatMessagePart
 

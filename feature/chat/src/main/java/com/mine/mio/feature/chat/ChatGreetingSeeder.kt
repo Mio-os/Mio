@@ -10,7 +10,7 @@ import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
-import com.mine.mio.feature.chat.message.DisplaySkinSnapshotStore
+import com.mine.mio.feature.chat.pipeline.DisplaySkinSnapshotStore
 import com.mine.mio.feature.chat.pipeline.FinalMarkdownCache
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

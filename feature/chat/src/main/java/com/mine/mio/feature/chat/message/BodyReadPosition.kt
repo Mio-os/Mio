@@ -1,5 +1,6 @@
 package com.mine.mio.feature.chat.message
 
+import com.mine.mio.feature.chat.viewstate.SavedBodyBlock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect

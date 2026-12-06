@@ -1,5 +1,9 @@
 package com.mine.mio.feature.chat.message
 
+import com.mine.mio.feature.chat.viewstate.SavedScroll
+import com.mine.mio.feature.chat.viewstate.SavedScrollStore
+import com.mine.mio.feature.chat.viewstate.TailScrollOffset
+import com.mine.mio.feature.chat.viewstate.initialMessageListPosition
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyListState

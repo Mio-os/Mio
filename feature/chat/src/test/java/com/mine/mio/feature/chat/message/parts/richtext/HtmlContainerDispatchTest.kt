@@ -1,7 +1,7 @@
 package com.mine.mio.feature.chat.message.parts.richtext
 
 import com.mine.mio.core.contentui.render.HtmlBlockContainer
-import com.mine.mio.core.contentui.render.hasBlockChildren
+import com.mine.mio.core.contentui.document.html.hasBlockChildren
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import org.junit.jupiter.api.Assertions.assertFalse

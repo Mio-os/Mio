@@ -7,10 +7,10 @@ import com.mine.mio.core.model.NativeSearchReport
 import com.mine.mio.core.model.NativeWebSearch
 import com.mine.mio.feature.chat.pipeline.PartKey
 import com.mine.mio.feature.chat.pipeline.PartKeyMapper
-import com.mine.mio.feature.chat.message.parts.ChainStep
-import com.mine.mio.feature.chat.message.parts.MessagePartBlock
-import com.mine.mio.feature.chat.message.parts.groupMessageParts
-import com.mine.mio.feature.chat.message.parts.pairToolImages
+import com.mine.mio.feature.chat.pipeline.ChainStep
+import com.mine.mio.feature.chat.pipeline.MessagePartBlock
+import com.mine.mio.feature.chat.pipeline.groupMessageParts
+import com.mine.mio.feature.chat.pipeline.pairToolImages
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 

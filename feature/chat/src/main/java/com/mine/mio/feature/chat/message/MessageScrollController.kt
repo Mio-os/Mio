@@ -1,5 +1,6 @@
 package com.mine.mio.feature.chat.message
 
+import com.mine.mio.feature.chat.viewstate.TailScrollOffset
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.gestures.ScrollScope

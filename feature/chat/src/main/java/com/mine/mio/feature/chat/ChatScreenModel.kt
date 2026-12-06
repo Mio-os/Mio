@@ -20,10 +20,10 @@ import com.mine.mio.core.model.defaultThinking
 import com.mine.mio.core.model.providerTypeOf
 import com.mine.mio.core.domain.session.SessionConfigOwner
 import com.mine.mio.feature.chat.composer.ContextRingData
-import com.mine.mio.feature.chat.message.DisplaySkinHandle
-import com.mine.mio.feature.chat.message.DisplaySkinSnapshotStore
+import com.mine.mio.feature.chat.pipeline.DisplaySkinHandle
+import com.mine.mio.feature.chat.pipeline.DisplaySkinSnapshotStore
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
-import com.mine.mio.feature.chat.message.displaySkinHandle
+import com.mine.mio.feature.chat.pipeline.displaySkinHandle
 import com.mine.mio.feature.chat.message.messageModelIndex
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

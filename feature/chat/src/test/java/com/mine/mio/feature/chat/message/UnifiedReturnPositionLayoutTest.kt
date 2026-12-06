@@ -1,5 +1,8 @@
 package com.mine.mio.feature.chat.message
 
+import com.mine.mio.feature.chat.viewstate.SavedScroll
+import com.mine.mio.feature.chat.viewstate.SavedScrollStore
+import com.mine.mio.feature.chat.viewstate.initialMessageListPosition
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height

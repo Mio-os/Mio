@@ -1,4 +1,4 @@
-package com.mine.mio.feature.chat.message
+package com.mine.mio.feature.chat.pipeline
 
 import com.mine.mio.core.domain.prompt.regex.DisplaySkinFingerprints
 import com.mine.mio.core.model.ChatMessage

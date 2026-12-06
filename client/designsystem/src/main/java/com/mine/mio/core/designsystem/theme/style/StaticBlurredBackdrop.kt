@@ -13,8 +13,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -23,8 +21,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.mine.mio.core.designsystem.theme.GlassTintAlpha
@@ -289,29 +285,4 @@ internal fun DrawScope.drawStaticGlassBackdrop(
         topLeft = Offset(0f, dstTop.toFloat()),
         size = androidx.compose.ui.geometry.Size(size.width, dstH.toFloat()),
     )
-}
-
-/** 轻量静态玻璃绘制修饰符（供短气泡如 UserBodyBubble / Thinking / Summary 复用，零 Layout 重测）。 */
-internal fun Modifier.staticGlassFill(
-    backdrop: StaticBlurredBackdropState,
-    tint: Color,
-    originX: () -> Float,
-    originY: () -> Float,
-    onPositioned: (Float, Float) -> Unit,
-): Modifier = if (backdrop.mode == StaticBackdropMode.PassthroughTint) {
-    this.drawBehind { drawRect(tint.copy(alpha = GlassTintAlpha)) }
-} else {
-    this
-        .onGloballyPositioned { coords ->
-            val p = coords.positionInWindow()
-            onPositioned(p.x, p.y)
-        }
-        .drawBehind {
-            drawStaticGlassBackdrop(
-                backdrop = backdrop,
-                tint = tint,
-                bubbleOriginX = originX(),
-                bubbleOriginY = originY(),
-            )
-        }
 }

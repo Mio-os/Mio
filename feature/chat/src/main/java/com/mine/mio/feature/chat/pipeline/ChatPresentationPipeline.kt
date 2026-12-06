@@ -7,10 +7,9 @@ import com.mine.mio.core.domain.repository.MediaRepository
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.MonotonicTextStamps
+import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.model.log.ProbeGate
-import com.mine.mio.feature.chat.message.ChatScrollProbe
-import com.mine.mio.feature.chat.message.DisplayRegexDraft
-import com.mine.mio.feature.chat.message.SavedScroll
+import com.mine.mio.feature.chat.viewstate.SavedScroll
 import com.mine.mio.feature.chat.pipeline.contentDocumentKeys
 import com.mine.mio.feature.chat.pipeline.FinalMarkdownCache
 import com.mine.mio.feature.chat.pipeline.MarkdownDisplayInputs
@@ -18,9 +17,6 @@ import com.mine.mio.feature.chat.pipeline.PreparedMessage
 import com.mine.mio.feature.chat.pipeline.displayedMessageParts
 import com.mine.mio.feature.chat.pipeline.markdownSource
 import com.mine.mio.feature.chat.pipeline.prepareMessageWithoutDisk
-import com.mine.mio.feature.chat.message.sameSkinnedShape
-import com.mine.mio.feature.chat.message.skinnedPartsIfCached
-import com.mine.mio.feature.chat.message.transformPartsCached
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -173,8 +169,12 @@ internal class ChatPresentationPipeline(
                 sentImageSizes = imageSizes.toMap(),
             )
             commitSettled(slot, initial)
-            ChatScrollProbe.ev("markdown ready") {
-                "sid=${cacheSession.takeLast(6)} messages=${firstRange.count()} ms=${android.os.SystemClock.elapsedRealtime() - started}"
+            if (ProbeGate.scrollTraceOn) {
+                MineLog.w(
+                    "ChatScroll",
+                    "markdown ready sid=${cacheSession.takeLast(6)} messages=${firstRange.count()} " +
+                        "ms=${android.os.SystemClock.elapsedRealtime() - started}",
+                )
             }
             yield()
             prepare(settled.lastIndex downTo (firstRange.last + 1))
@@ -387,7 +387,7 @@ internal class ChatPresentationPipeline(
         slot: SessionSlot,
         message: ChatMessage,
         depth: Int,
-        skin: com.mine.mio.feature.chat.message.DisplaySkinHandle?,
+        skin: DisplaySkinHandle?,
         macroStamp: String,
     ): Pair<List<ChatMessagePart>, Boolean> {
         if (skin == null) return message.parts to false

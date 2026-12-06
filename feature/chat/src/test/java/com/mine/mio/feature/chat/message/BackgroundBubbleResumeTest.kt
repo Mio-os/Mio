@@ -1,5 +1,7 @@
 package com.mine.mio.feature.chat.message
 
+import com.mine.mio.feature.chat.viewstate.SavedScroll
+import com.mine.mio.feature.chat.viewstate.SavedScrollStore
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.height

@@ -1,4 +1,4 @@
-package com.mine.mio.feature.chat.message
+package com.mine.mio.feature.chat.viewstate
 
 import com.mine.mio.core.model.ChatMessage
 

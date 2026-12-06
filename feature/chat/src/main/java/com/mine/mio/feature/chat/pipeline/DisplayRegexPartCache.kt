@@ -1,4 +1,4 @@
-package com.mine.mio.feature.chat.message
+package com.mine.mio.feature.chat.pipeline
 
 import com.mine.mio.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.mio.core.domain.prompt.regex.DisplayRegexTransformer
@@ -31,8 +31,11 @@ internal object DisplayRegexPartCache {
 
     fun put(key: Key, value: ChatMessagePart) = store.put(key, value)
 
+    /** 切换远端节点时清掉跨节点正则换肤内存缓存。 */
+    fun clear() = store.clear()
+
     // 测试专用：清空缓存。
-    fun clearForTest() = store.clear()
+    fun clearForTest() = clear()
 }
 
 // 从脚本表的 minDepth / maxDepth 提取全部状态翻转边界点（升序去重）：

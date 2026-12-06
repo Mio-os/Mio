@@ -8,16 +8,11 @@ import com.mine.mio.core.contentui.document.TableCellModel
 import com.mine.mio.core.contentui.document.TableRowModel
 import com.mine.mio.core.contentui.document.TextAlignKind
 import com.mine.mio.core.contentui.document.mergeAdjacentTextInlines
-import com.mine.mio.core.contentui.render.HtmlContainerTags
 import com.mine.mio.core.contentui.document.html.HtmlDisplaySanitizer
-import com.mine.mio.core.contentui.render.HtmlStyleExtractor
 import com.mine.mio.core.contentui.document.html.HtmlWhitespace
 import com.mine.mio.core.contentui.document.blockMathLatex
 import com.mine.mio.core.contentui.document.html.detailsParts
 import com.mine.mio.core.contentui.document.flavour
-import com.mine.mio.core.contentui.render.hasBlockChildren
-import com.mine.mio.core.contentui.render.extractHtmlPreCode
-import com.mine.mio.core.contentui.render.singleBlockImageSrc
 import org.intellij.markdown.MarkdownElementTypes
 import org.intellij.markdown.ast.ASTNode
 import org.intellij.markdown.ast.CompositeASTNode

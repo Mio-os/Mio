@@ -4,7 +4,7 @@ import com.mine.mio.core.domain.repository.MediaImageSize
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
-import com.mine.mio.feature.chat.message.SavedScroll
+import com.mine.mio.feature.chat.viewstate.SavedScroll
 
 internal data class PreparedChatContent(
     val messages: List<ChatMessage>,

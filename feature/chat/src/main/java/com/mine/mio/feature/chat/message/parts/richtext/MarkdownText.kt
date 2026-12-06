@@ -31,7 +31,6 @@ import com.mine.mio.core.contentui.render.VirtualizedMarkdownColumn
 import com.mine.mio.core.contentui.render.batchSettledMarkdownBlocks
 import com.mine.mio.core.contentui.render.canBatchSettledMarkdown
 import com.mine.mio.core.contentui.selection.isInlineSelectionActive
-import com.mine.mio.feature.chat.pipeline.LocalContentDocumentKey
 import com.mine.mio.feature.chat.message.LocalReadOrdinal
 import com.mine.mio.feature.chat.message.LocalReadPart
 import com.mine.mio.feature.chat.message.trackReadBlock
@@ -53,7 +52,6 @@ fun MarkdownText(
     markdownEnabled: Boolean = true,
     latexEnabled: Boolean = true,
     htmlEnabled: Boolean = false,
-    @Suppress("UNUSED_PARAMETER") paginate: Boolean = true,
     preparedArtifact: MarkdownArtifact? = null,
 ) {
     val bodyStreaming = LocalBodyStreaming.current

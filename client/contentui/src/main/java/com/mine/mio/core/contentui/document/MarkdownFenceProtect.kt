@@ -1,4 +1,4 @@
-package com.mine.mio.core.contentui.render
+package com.mine.mio.core.contentui.document
 
 // CommonMark "type 6" HTML 块名册：行首 `<名册标签` 后接空白 / `>` / 行尾即开启，
 // **止于空行**，块内一切都是裸 HTML。type 1 的 raw-text 四件（script/pre/style/textarea）刻意不入本表。
@@ -31,7 +31,7 @@ internal fun protectFenceLines(content: String): String {
             out.add(line)
             continue
         }
-        val run = fenceMarker(trimmed)
+        val run = protectFenceMarker(trimmed)
         if (fenceRun != null) {
             // 围栏内：只判闭合，内容一律原样
             if (run != null && run[0] == fenceRun[0] && run.length >= fenceRun.length &&
@@ -76,7 +76,7 @@ private fun opensBlankTerminatedBlock(line: String): Boolean {
 }
 
 // 行首围栏标记（3 个及以上 ``` 或 ~~~，其后只准跟 info 串）；非围栏行返回 null。
-private fun fenceMarker(trimmed: String): String? {
+private fun protectFenceMarker(trimmed: String): String? {
     val ch = trimmed.firstOrNull() ?: return null
     if (ch != '`' && ch != '~') return null
     val n = trimmed.takeWhile { it == ch }.length

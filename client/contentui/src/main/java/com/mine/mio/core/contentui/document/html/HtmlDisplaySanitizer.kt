@@ -1,6 +1,5 @@
 package com.mine.mio.core.contentui.document.html
 
-import com.mine.mio.core.contentui.render.ExtractedMarkup
 
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element

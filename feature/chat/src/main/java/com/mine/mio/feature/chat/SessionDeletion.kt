@@ -3,7 +3,7 @@ package com.mine.mio.feature.chat
 import com.mine.mio.core.domain.ChatSelection
 import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.domain.session.SessionLifecycleCommands
-import com.mine.mio.feature.chat.message.DisplaySkinSnapshotStore
+import com.mine.mio.feature.chat.pipeline.DisplaySkinSnapshotStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch

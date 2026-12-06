@@ -31,7 +31,7 @@ import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
 import com.mine.mio.feature.chat.R
-import com.mine.mio.feature.chat.message.parts.withInlineSearchCitations
+import com.mine.mio.feature.chat.pipeline.withInlineSearchCitations
 import com.mine.mio.core.audio.TtsPlaybackPhase
 import kotlin.math.roundToInt
 

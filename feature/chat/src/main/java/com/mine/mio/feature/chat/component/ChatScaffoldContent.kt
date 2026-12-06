@@ -60,7 +60,7 @@ import com.mine.mio.feature.chat.history.SessionHistoryPane
 import com.mine.mio.feature.chat.pipeline.ChatScaffoldCaches
 import com.mine.mio.feature.chat.pipeline.PreparedChatContent
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
-import com.mine.mio.feature.chat.message.SavedScrollStore
+import com.mine.mio.feature.chat.viewstate.SavedScrollStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 

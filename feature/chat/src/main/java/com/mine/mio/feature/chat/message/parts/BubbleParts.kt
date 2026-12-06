@@ -1,6 +1,9 @@
 package com.mine.mio.feature.chat.message.parts
 
-import com.mine.mio.feature.chat.pipeline.LocalContentDocumentKey
+import com.mine.mio.feature.chat.pipeline.MessagePartBlock
+import com.mine.mio.feature.chat.pipeline.a2uiOrdinals
+import com.mine.mio.feature.chat.pipeline.readPartIndex
+import com.mine.mio.feature.chat.message.parts.richtext.LocalContentDocumentKey
 import com.mine.mio.feature.chat.pipeline.contentDocumentKeys
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column

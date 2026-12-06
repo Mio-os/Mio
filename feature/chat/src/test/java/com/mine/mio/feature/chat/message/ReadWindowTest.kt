@@ -1,5 +1,7 @@
 package com.mine.mio.feature.chat.message
 
+import com.mine.mio.feature.chat.viewstate.InitialMessageListPosition
+import com.mine.mio.feature.chat.viewstate.initialMessageListPosition
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatRole
 import org.junit.Test

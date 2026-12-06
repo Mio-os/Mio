@@ -38,10 +38,10 @@ import com.mine.mio.core.repository.di.repositoryModule
 import com.mine.mio.feature.chat.ChatTimelineStore
 import com.mine.mio.feature.chat.ChatUiState
 import com.mine.mio.feature.chat.LruMap
-import com.mine.mio.feature.chat.message.DisplayRegexPartCache
+import com.mine.mio.feature.chat.pipeline.DisplayRegexPartCache
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
-import com.mine.mio.feature.chat.message.SavedScroll
-import com.mine.mio.feature.chat.message.SavedScrollStore
+import com.mine.mio.feature.chat.viewstate.SavedScroll
+import com.mine.mio.feature.chat.viewstate.SavedScrollStore
 import com.mine.mio.feature.chat.pipeline.FinalMarkdownCache
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentHost
 import org.junit.After
