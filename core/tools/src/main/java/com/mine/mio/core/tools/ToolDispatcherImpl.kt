@@ -81,6 +81,7 @@ class ToolDispatcherImpl(
             runId = identity.runId,
             offeredToolNames = identity.offeredToolNames,
             maxPermissionMode = identity.maxPermissionMode,
+            mediaCapabilities = identity.mediaCapabilities,
         )
         val pre = hooks.evaluateToolPreExecute(context)
         val deniedReason = pre.deniedReason

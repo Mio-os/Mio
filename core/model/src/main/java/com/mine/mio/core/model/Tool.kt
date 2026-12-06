@@ -52,13 +52,24 @@ data class ToolDefinition(
     }
 }
 
+// 当前轮生效模型的多模态输入能力快照：工具执行期据此判断是否可将图片/视频/音频直接传给模型，
+// 未开启对应能力时在工具层优雅报错，避免后续请求因不支持媒体而 400 中断。
+data class ModelMediaCapabilities(
+    val supportsImageInput: Boolean = true,
+    val supportsVideoInput: Boolean = false,
+    val supportsAudioInput: Boolean = false,
+    val modelDisplayName: String = "",
+)
+
 // 工具执行结果：回传模型的文本 + 是否出错 + 回显用户的图片（file:// URI，仅展示通道，不回传模型）。
 data class ToolResultContent(
     val text: String,
     val isError: Boolean = false,
     val images: List<String> = emptyList(),
-    // 模型可见图片（file:// 本地路径；视觉通道）：回填协议转成紧随的 user 图片消息进下一步请求，三协议通吃
+    // 模型可见图片（file:// 本地路径或图库引用；视觉通道）：回填协议转成紧随的 user 图片消息进下一步请求，三协议通吃
     val modelImages: List<String> = emptyList(),
+    // 模型可见视频（本地 MP4 等；视频输入通道）：回填协议转成紧随的 user 视频消息进下一步请求
+    val modelVideos: List<PromptVideo> = emptyList(),
     // 交付卡通道（#72 M4）：present 宣告的成品文件，回填时追加为 Deliverable part（展示+落库，不进 prompt）
     val deliverables: List<ChatMessagePart.Deliverable> = emptyList(),
     // MCP Apps 交互视图通道（#120 M3）：展示+落库，不进 prompt

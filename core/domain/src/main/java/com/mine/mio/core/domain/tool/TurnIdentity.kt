@@ -28,6 +28,7 @@ data class TurnIdentity(
     // 子代理精细化作用域（P1-3）：工具名白名单（与父可用集取交集）与权限上限（只收不放）。
     val allowedToolNames: Set<String>? = null,
     val maxPermissionMode: com.mine.mio.core.model.SessionPermission? = null,
+    val mediaCapabilities: com.mine.mio.core.model.ModelMediaCapabilities? = null,
 ) {
     val runtimeConfig get() = context.overrideConfig
 }

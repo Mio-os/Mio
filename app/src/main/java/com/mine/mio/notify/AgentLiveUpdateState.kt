@@ -296,7 +296,6 @@ internal object LiveUpdateDerivation {
         "search_knowledge" to "检索知识库",
         "search_tools" to "检索工具",
         "read_tool_output" to "读取输出",
-        "read_image" to "查看图片",
         "present" to "交付文件",
         "skill" to "加载技能",
         "skill_list" to "查看技能",

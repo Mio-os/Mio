@@ -132,11 +132,18 @@ suspend fun runToolRound(
         if (result.additionalContexts.isNotEmpty()) {
             pendingHookContexts += result.additionalContexts.map { "[${call.name}] $it" }
         }
-        if (result.modelImages.isNotEmpty()) {
+        if (result.modelImages.isNotEmpty() && identity.mediaCapabilities?.supportsImageInput != false) {
             pendingImageMessages += PromptMessage(
                 role = "user",
                 texts = listOf("（${call.name} 返回的图片）"),
                 images = result.modelImages.map { PromptImage(it) },
+            )
+        }
+        if (result.modelVideos.isNotEmpty() && identity.mediaCapabilities?.supportsVideoInput != false) {
+            pendingImageMessages += PromptMessage(
+                role = "user",
+                texts = listOf("（${call.name} 返回的视频）"),
+                videos = result.modelVideos,
             )
         }
     }

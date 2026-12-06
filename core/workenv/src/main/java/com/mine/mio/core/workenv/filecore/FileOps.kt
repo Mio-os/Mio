@@ -210,9 +210,8 @@ object FileOps {
     private fun requireTextual(file: File, relPath: String) {
         val cls = FileClassifier.classify(file)
         if (cls.kind != FileKind.Text) {
-            val hint = if (cls.kind == FileKind.Image) "；读取图片请改用 read_image 工具" else ""
             throw WorkEnvFileException(
-                "不是文本文件（${cls.kind.label}，${FileFormats.fmtBytes(file.length())}）: $relPath——二进制内容不支持文本读取$hint",
+                "不是文本文件（${cls.kind.label}，${FileFormats.fmtBytes(file.length())}）: $relPath——二进制内容不支持文本读取",
             )
         }
     }

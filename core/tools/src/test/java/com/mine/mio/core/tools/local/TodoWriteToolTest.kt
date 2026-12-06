@@ -92,13 +92,13 @@ class TodoWriteToolTest {
     }
 
     @Test
-    fun `多项进行中拒收且不落库`() = runBlocking {
+    fun `多项进行中正常落库并回报进行中计数`() = runBlocking {
         val fakes = Fakes().apply { selectionStore.snapshot = com.mine.mio.core.model.StartupSnapshot(sessionId = "s1") }
         val result = tool(fakes).invokeWith(args("A" to "IN_PROGRESS", "B" to "IN_PROGRESS"))
 
-        assertTrue(result.isError)
-        assertTrue("第 1 项「A」、第 2 项「B」" in result.text, result.text)
-        assertTrue(fakes.store.list("s1").value.isEmpty())
+        assertFalse(result.isError, result.text)
+        assertTrue("2 进行中" in result.text, result.text)
+        assertEquals(listOf(TodoStatus.IN_PROGRESS, TodoStatus.IN_PROGRESS), fakes.store.list("s1").value.map { it.status })
     }
 
     @Test
@@ -120,55 +120,37 @@ class TodoWriteToolTest {
         val submitted = listOf(
             TodoItem("A 项", TodoStatus.IN_PROGRESS, TodoPriority.HIGH),
             TodoItem("B 项", TodoStatus.IN_PROGRESS, TodoPriority.HIGH),
-            TodoItem("C 项", TodoStatus.PENDING, TodoPriority.LOW),
+            TodoItem("C 项", TodoStatus.SKIPPED, TodoPriority.LOW),
+            TodoItem("D 项", TodoStatus.FAILED, TodoPriority.MEDIUM),
         )
         val result = write.invokeWith(payload(submitted))
-        assertTrue(result.isError)
-        assertTrue("第 1 项「A 项」、第 2 项「B 项」" in result.text, result.text)
-        assertFalse("C 项" in result.text)
-        for (detail in listOf("清单未更新", "PENDING", "COMPLETED", "提交完整清单")) {
-            assertTrue(detail in result.text, result.text)
-        }
-        assertEquals(originalText, read.invokeWith().text)
-        assertArrayEquals(originalFile, dir.resolve("s1.json").readBytes())
+        assertFalse(result.isError, result.text)
+        assertTrue("4 项 · 0 完成 · 2 进行中 · 1 已跳过 · 1 失败" in result.text, result.text)
         val reopened = TodoListStore(dir)
-        assertEquals(original, reopened.list("s1").value)
-        assertEquals(originalText, TodoReadTool(reopened, selection).invokeWith().text)
-
-        val corrected = listOf(submitted[0], submitted[1].copy(status = TodoStatus.PENDING), submitted[2])
-        val retry = TodoWriteTool(reopened, selection).invokeWith(payload(corrected))
-        assertFalse(retry.isError)
-        assertTrue("3 项 · 0 完成 · 1 进行中" in retry.text)
-        val restored = TodoListStore(dir)
-        assertEquals(corrected, restored.list("s1").value)
-        assertEquals(listOf(TodoItem("另一会话")), restored.list("s2").value)
+        assertEquals(submitted, reopened.list("s1").value)
+        assertEquals(listOf(TodoItem("另一会话")), reopened.list("s2").value)
         assertEquals(
-            "当前任务清单（3 项 · 0 完成 · 1 进行中）\n[>]（高） A 项\n[ ]（高） B 项\n[ ] C 项",
-            TodoReadTool(restored, selection).invokeWith().text,
+            "当前任务清单（4 项 · 0 完成 · 2 进行中 · 1 已跳过 · 1 失败）\n[>]（高） A 项\n[>]（高） B 项\n[-] C 项\n[!] D 项",
+            TodoReadTool(reopened, selection).invokeWith().text,
         )
     }
 
     @Test
-    fun `六条同名任务的全部进行中位置组合均可区分`() = runBlocking {
+    fun `支持多项同时进行中与全部五种状态`() = runBlocking {
         val write = tool(Fakes())
-        for (mask in 0 until 64) {
-            val items = List(6) { index ->
-                val active = mask and (1 shl index) != 0
-                val status = when {
-                    active -> TodoStatus.IN_PROGRESS
-                    index % 2 == 0 -> TodoStatus.PENDING
-                    else -> TodoStatus.COMPLETED
-                }
-                TodoItem("同名", status)
-            }
-            val expected = items.indices.filter { items[it].status == TodoStatus.IN_PROGRESS }
-                .map { "第 ${it + 1} 项「同名」" }
-            val result = write.invokeWith(payload(items))
-            assertEquals(expected.size > 1, result.isError, "mask=$mask")
-            if (result.isError) {
-                assertEquals(expected, Regex("第 [0-9]+ 项「同名」").findAll(result.text).map { it.value }.toList())
-            }
-        }
+        val items = listOf(
+            TodoItem("并行任务1", TodoStatus.IN_PROGRESS),
+            TodoItem("并行任务2", TodoStatus.IN_PROGRESS),
+            TodoItem("已完成", TodoStatus.COMPLETED),
+            TodoItem("已跳过", TodoStatus.SKIPPED),
+            TodoItem("失败项", TodoStatus.FAILED),
+            TodoItem("待办项", TodoStatus.PENDING),
+        )
+        val result = write.invokeWith(payload(items))
+        assertFalse(result.isError, result.text)
+        assertTrue("2 进行中" in result.text, result.text)
+        assertTrue("1 已跳过" in result.text, result.text)
+        assertTrue("1 失败" in result.text, result.text)
     }
 
     @Test

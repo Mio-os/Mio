@@ -98,6 +98,8 @@ fun sharedCoreServicesAndToolsModule(
                 get(localQualifier),
                 get(localQualifier),
                 get(),
+                get(localQualifier),
+                get(),
             ) +
             memoryTools(get(localQualifier), get(), get(localQualifier)) +
             skillTools(

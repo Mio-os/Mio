@@ -52,7 +52,6 @@ const val WORKENV_TOOL_ID = "workenv"
 const val VIDEO_TOOL_ID = "video_generation"
 const val ADVANCED_IMAGE_TOOL_ID = "image_advanced"
 const val IMAGE_TOOL_ID = "image"
-const val READ_IMAGE_TOOL_ID = "read_image"
 
 // ---- 记忆分区 ----
 const val MEMORY_TOOL_ID = "memory"

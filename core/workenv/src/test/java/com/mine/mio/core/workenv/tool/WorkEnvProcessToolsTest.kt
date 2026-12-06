@@ -181,6 +181,62 @@ class WorkEnvProcessToolsTest {
         }
     }
 
+    @Test
+    fun `ProcessSessionManager emits one-shot progress reminder while still running`(@TempDir temp: File) = runBlocking {
+        val jobsDir = File(temp, "jobs").apply { mkdirs() }
+        var clock = 1_000L
+        val manager = com.mine.mio.core.workenv.process.ProcessSessionManager(
+            jobsDir = jobsDir,
+            now = { clock },
+        )
+        val reminders = mutableListOf<Pair<String, String>>()
+        val release = java.util.concurrent.CountDownLatch(1)
+        try {
+            val outcome = manager.launch(
+                envId = "env-1",
+                sessionId = "s1",
+                workspaceBindingId = "b1",
+                command = "long-build",
+                cwd = "/workspace",
+                mode = "test",
+                runInBackground = true,
+                isDaemon = false,
+                waitMs = 1_000L,
+                backgroundTimeoutMs = 60_000L,
+                notifyAfterMs = 500L,
+                onProgressReminder = { snap, tail -> reminders += snap.id to tail },
+            ) { logFile ->
+                logFile.writeText("building step 1...\nContinue? [y/n]")
+                object : com.mine.mio.core.workenv.process.ManagedProcessHandle {
+                    override val isAlive: Boolean get() = release.count > 0
+                    override val exitCode: Int? get() = if (release.count == 0L) 0 else null
+                    override fun awaitExit(timeoutMs: Long): Boolean =
+                        release.await(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+                    override fun writeInput(bytes: ByteArray) = Unit
+                    override fun sendInterrupt() = release.countDown()
+                    override fun sendEof() = Unit
+                    override fun destroyTree() = release.countDown()
+                }
+            }
+            assertTrue(outcome is com.mine.mio.core.workenv.process.ProcessStartOutcome.Backgrounded)
+            // 时钟推进到 notifyAfterMs 之后
+            clock = 1_600L
+            val deadline = System.currentTimeMillis() + 3_000L
+            while (reminders.isEmpty() && System.currentTimeMillis() < deadline) delay(30)
+            assertEquals(1, reminders.size, "应触发一次仍在运行提醒")
+            assertTrue(reminders.single().second.contains("Continue? [y/n]"))
+
+            // 继续推进时间，确认只提醒一次（不刷屏）
+            clock = 5_000L
+            delay(250)
+            assertEquals(1, reminders.size, "进度提醒应为一次性，不重复刷屏")
+            release.countDown()
+        } finally {
+            release.countDown()
+            manager.shutdown()
+        }
+    }
+
     private fun selectionFor(sessionId: String) = ChatSelection(
         store = object : SelectionStore {
             override val modelId = MutableStateFlow("")

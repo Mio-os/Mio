@@ -17,7 +17,8 @@ class JobListTool(private val center: BackgroundJobCenter) : Tool {
 
     override val definition = ToolDefinition(
         name = TOOL_NAME,
-        description = "列出最近 20 个后台作业的 ID、状态及输出或产物摘要，新作业在前。",
+        description = "跨类型后台总管：列出当前会话最近 20 个后台作业（聚合 MCP / 生图 / 生视频 / Shell）的 ID、状态及产物摘要，新作业在前。" +
+            "若只需操作终端进程（读实时日志、发 stdin 或 Ctrl+C），优先用 workenv_process。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put("properties", buildJsonObject {})

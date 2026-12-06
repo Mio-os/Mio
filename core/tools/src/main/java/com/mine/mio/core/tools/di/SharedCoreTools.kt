@@ -11,7 +11,6 @@ import com.mine.mio.core.tools.local.AgentToolDeps
 import com.mine.mio.core.tools.local.AskUserTool
 import com.mine.mio.core.tools.local.ComfyImageQuery
 import com.mine.mio.core.tools.local.PresentTool
-import com.mine.mio.core.tools.local.ReadImageTool
 import com.mine.mio.core.tools.local.ScheduleCreateTool
 import com.mine.mio.core.tools.local.ScheduleDeleteTool
 import com.mine.mio.core.tools.local.ScheduleListTool
@@ -133,14 +132,6 @@ fun Scope.buildSharedToolCatalog(
                 uploadDir,
                 get(localQualifier),
                 get(),
-            ),
-        )
-        add(
-            ReadImageTool(
-                bases = listOf(filesDir, uploadDir),
-                media = get(localQualifier),
-                mediaCodec = get(),
-                workspaceRootFor = workspaceRootFor,
             ),
         )
         add(AgentRunTool(agentDeps))

@@ -16,7 +16,7 @@ data class AgentEvent(
     val jobKind: JobKind? = null,
     val sourceTool: String = "",
 ) {
-    enum class Kind { FINISHED, FAILED }
+    enum class Kind { FINISHED, FAILED, PROGRESS }
     enum class Source { BACKGROUND, SUBAGENT }
 }
 

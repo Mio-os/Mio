@@ -334,12 +334,14 @@ fun sharedAgentRuntimeModule(
     single<AutomationTurnPort> { get<RuntimeAutomationTurns>() }
     single {
         val pluginOutputs = lazy { get<PluginDaemonRunner>() }
+        val scheduleCancel = com.mine.mio.core.runtime.ScheduleEventCancelObserver(get(localQualifier))
         RuntimeBackgroundDelivery(
             runtime = get(),
             sessions = get(localQualifier),
             scope = get<MioCoreScopes>().runtimeScope,
             observers = listOf(
                 BackgroundEventObserver { event -> pluginOutputs.value.notifyBackgroundResult(event) },
+                scheduleCancel,
             ),
         )
     }

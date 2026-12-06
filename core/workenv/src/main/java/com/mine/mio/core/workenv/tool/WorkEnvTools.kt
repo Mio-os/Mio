@@ -1,7 +1,9 @@
 package com.mine.mio.core.workenv.tool
 
 import com.mine.mio.core.domain.ChatSelection
+import com.mine.mio.core.domain.media.PlatformMediaCodec
 import com.mine.mio.core.domain.repository.AssistantRepository
+import com.mine.mio.core.domain.repository.MediaRepository
 import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.domain.tool.BackgroundResultSink
 import com.mine.mio.core.domain.tool.Tool
@@ -16,8 +18,10 @@ fun workenvTools(
     assistantRepo: AssistantRepository,
     sessionRepo: SessionRepository,
     events: BackgroundResultSink? = null,
+    media: MediaRepository? = null,
+    mediaCodec: PlatformMediaCodec = PlatformMediaCodec.Noop,
 ): List<Tool> {
-    val ctx = WorkEnvToolContext(engine, selection, assistantRepo, sessionRepo, events)
+    val ctx = WorkEnvToolContext(engine, selection, assistantRepo, sessionRepo, events, media, mediaCodec)
     return listOf(
         WorkEnvListFilesTool(ctx),
         WorkEnvReadFileTool(ctx),

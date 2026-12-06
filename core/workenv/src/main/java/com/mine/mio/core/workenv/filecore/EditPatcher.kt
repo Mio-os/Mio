@@ -19,6 +19,50 @@ object EditPatcher {
         val matchKind: MatchKind,
     )
 
+    data class EditOp(
+        val oldText: String,
+        val newText: String,
+        val replaceAll: Boolean = false,
+    )
+
+    data class BatchEditResult(
+        val newText: String,
+        val editCount: Int,
+        val totalReplacements: Int,
+        val firstChangedLine: Int,
+        val diffPreview: String,
+        val matchKinds: Set<MatchKind>,
+    )
+
+    // 原子多处编辑：在内存中按序应用全部 edits，任一项失败立即抛 WorkEnvFileException（零落盘副作用）。
+    fun applyBatchDetailed(text: String, edits: List<EditOp>): BatchEditResult {
+        if (edits.isEmpty()) throw WorkEnvFileException("edits 不能为空数组")
+        var current = text
+        var totalReplacements = 0
+        var firstLine = Int.MAX_VALUE
+        val kinds = linkedSetOf<MatchKind>()
+        edits.forEachIndexed { index, op ->
+            val step = try {
+                applyDetailed(current, op.oldText, op.newText, op.replaceAll)
+            } catch (e: WorkEnvFileException) {
+                throw WorkEnvFileException("第 ${index + 1} 项编辑失败（本次所有修改均已回滚）：${e.message}")
+            }
+            current = step.newText
+            totalReplacements += step.replacements
+            if (step.firstChangedLine < firstLine) firstLine = step.firstChangedLine
+            kinds += step.matchKind
+        }
+        val (overallFirstLine, preview) = buildDiffPreview(text, current)
+        return BatchEditResult(
+            newText = current,
+            editCount = edits.size,
+            totalReplacements = totalReplacements,
+            firstChangedLine = if (firstLine == Int.MAX_VALUE) overallFirstLine else overallFirstLine,
+            diffPreview = preview,
+            matchKinds = kinds,
+        )
+    }
+
     // 统计逐字出现次数（不重叠，从左到右）
     fun countMatches(text: String, oldText: String): Int {
         if (oldText.isEmpty()) return 0

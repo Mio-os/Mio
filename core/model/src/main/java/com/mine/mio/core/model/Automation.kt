@@ -107,9 +107,20 @@ data class AutomationTask(
     val resolvedConfig: AgentConfigBaseline? = null,
     val scopeAvailable: Boolean = true,
     val recipe: AutomationRecipe? = null,
+    // 会话定时唤醒（SESSION_WAKE）的直接触发消息（作为用户消息送入会话，不绕过会话预设）；空串走旧标题回退。
+    val prompt: String = "",
+    // 一次性定时唤醒的提前取消条件：指定 job_id/agent_id 或 "*"（本会话任一后台终态事件）到达时自动撤销本定时任务。
+    val cancelOnJobId: String? = null,
 )
 
 fun AutomationTask.hasTimeTrigger() = triggers.any { it !is AutomationTrigger.Rounds }
+
+// 会话定时唤醒（SESSION_WAKE）仅填 prompt 且未显式覆写预设时，直接沿用当前会话的生效配置与预设。
+fun AutomationTask.inheritsSessionWakeConfig(): Boolean =
+    execution == ExecutionKind.SESSION_WAKE &&
+        prompt.isNotBlank() &&
+        SessionConfig::presetId.name !in bindingOverrides.fields &&
+        (resolvedConfig != null || presetId.isBlank())
 
 fun AutomationTask.isSupportedSetup() = recipe?.validFor(this) ?: when (execution) {
     ExecutionKind.INJECT -> !hasTimeTrigger()

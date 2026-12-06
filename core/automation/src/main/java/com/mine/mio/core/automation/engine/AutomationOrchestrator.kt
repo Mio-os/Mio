@@ -24,6 +24,7 @@ import com.mine.mio.core.model.ExecutionKind
 import com.mine.mio.core.model.MessageSource
 import com.mine.mio.core.model.SessionType
 import com.mine.mio.core.model.appliesTo
+import com.mine.mio.core.model.inheritsSessionWakeConfig
 import com.mine.mio.core.model.isSupportedSetup
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
@@ -167,9 +168,10 @@ class AutomationOrchestrator(
         }
         if (!task.enabled || !task.action.usesSchedule || !task.isSupportedSetup() ||
             task.execution == ExecutionKind.INJECT) return
+        val inheritsSessionConfig = task.inheritsSessionWakeConfig()
         val unavailable = when {
             !task.scopeAvailable -> "目标会话已不存在，请重新选择。"
-            presets != null && (task.presetId.isBlank() || presets.getById(task.presetId) == null) ->
+            !inheritsSessionConfig && presets != null && (task.presetId.isBlank() || presets.getById(task.presetId) == null) ->
                 "任务范围缺少有效预设，可更新默认配置或绑定任务预设。"
             else -> null
         }

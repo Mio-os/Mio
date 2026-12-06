@@ -21,6 +21,7 @@ import com.mine.mio.core.domain.tool.TurnIdentity
 import com.mine.mio.core.domain.tool.resolveRunContext
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ReceiptPlacement
+import com.mine.mio.core.model.inheritsSessionWakeConfig
 import com.mine.mio.core.model.isSupportedSetup
 import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.CancellationException
@@ -71,14 +72,24 @@ class SendTurnPipeline(
         val automation = (request.automationTaskId ?: request.context.automationTaskId)?.let { taskId ->
             automationTasks?.getById(taskId)?.takeIf {
                 val manual = request.useFrozenAutomationConfig && request.source == com.mine.mio.core.model.RunSource.EXTERNAL
+                val inheritsSession = it.inheritsSessionWakeConfig()
                 (manual || it.enabled) && it.scopeAvailable && it.isSupportedSetup() &&
-                    (if (request.useFrozenAutomationConfig) it.recipe != null else automationPresets?.getById(it.presetId) != null)
+                    (when {
+                        request.useFrozenAutomationConfig -> it.recipe != null
+                        inheritsSession -> true
+                        else -> automationPresets?.getById(it.presetId) != null
+                    })
             } ?: run {
                 listener.onRunSkipped("AUTOMATION_UNAVAILABLE", "自动化任务或其预设已不可用")
                 return
             }
         }
-        val configured = automation?.takeUnless { request.useFrozenAutomationConfig }?.let { AgentConfigResolver.forAutomation(it).values }
+        val inheritsSessionWake = automation != null &&
+            !request.useFrozenAutomationConfig &&
+            automation.inheritsSessionWakeConfig() &&
+            automation.bindingOverrides.fields.isEmpty()
+        val configured = automation?.takeUnless { request.useFrozenAutomationConfig || inheritsSessionWake }
+            ?.let { AgentConfigResolver.forAutomation(it).values }
         val override = request.context.overrideConfig ?: configured
         check(request.context.overrideConfig == null || configured == null || override == configured) {
             "RESOURCE_CHANGED: 自动化执行配置已改变"
@@ -144,7 +155,7 @@ class SendTurnPipeline(
                 assistant = assistant,
                 sessionConfig = effective,
                 history = promptChain,
-                userInput = if (automation == null || automation.recipe != null) parts else listOf(ChatMessagePart.Text("自动化任务已触发。")),
+                userInput = if (automation == null || automation.recipe != null || automation.prompt.isNotBlank()) parts else listOf(ChatMessagePart.Text("自动化任务已触发。")),
                 modelId = modelId,
                 listener = listener,
                 isMainSession = session.sessionType == com.mine.mio.core.model.SessionType.MAIN,

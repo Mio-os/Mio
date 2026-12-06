@@ -42,17 +42,26 @@ class TodoReadTool(
         if (items.isEmpty()) return ToolResultContent("（任务清单为空）")
         val done = items.count { it.status == TodoStatus.COMPLETED }
         val doing = items.count { it.status == TodoStatus.IN_PROGRESS }
+        val skipped = items.count { it.status == TodoStatus.SKIPPED }
+        val failed = items.count { it.status == TodoStatus.FAILED }
         val lines = items.joinToString("\n") { item ->
             val mark = when (item.status) {
                 TodoStatus.COMPLETED -> "[x]"
                 TodoStatus.IN_PROGRESS -> "[>]"
                 TodoStatus.PENDING -> "[ ]"
+                TodoStatus.SKIPPED -> "[-]"
+                TodoStatus.FAILED -> "[!]"
             }
             val priority = if (item.priority == com.mine.mio.core.model.TodoPriority.HIGH) "（高）" else ""
             "$mark$priority ${item.text}"
         }
-        val doingText = if (doing == 1) " · 1 进行中" else ""
-        return ToolResultContent("当前任务清单（${items.size} 项 · $done 完成$doingText）\n$lines")
+        val extra = buildList {
+            if (doing > 0) add("$doing 进行中")
+            if (skipped > 0) add("$skipped 已跳过")
+            if (failed > 0) add("$failed 失败")
+        }.joinToString(" · ")
+        val extraText = if (extra.isNotEmpty()) " · $extra" else ""
+        return ToolResultContent("当前任务清单（${items.size} 项 · $done 完成$extraText）\n$lines")
     }
 
     companion object {

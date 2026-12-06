@@ -192,11 +192,56 @@ class ScheduleToolsTest {
         assertEquals("改后", ctx.repo.rows[id]?.title)
     }
 
-    // 预设缺失 = 可读错误
+    // 预设和指令同时缺失 = 可读错误
     @Test
-    fun `空预设报错`() = runBlocking {
+    fun `空预设且无指令报错`() = runBlocking {
         val ctx = Ctx()
         val result = ctx.create.invokeWith(buildJsonObject { put("preset_id", ""); put("after_seconds", 300) })
         assertTrue(result.isError)
+    }
+
+    // 仅传 prompt 不传 preset_id：直接沿用当前会话预设
+    @Test
+    fun `仅传prompt沿用当前会话预设并支持联动取消与次数上限`() = runBlocking {
+        val ctx = Ctx()
+        val oneShot = ctx.create.invokeWith(
+            buildJsonObject {
+                put("prompt", "20 分钟后提醒我关火")
+                put("after_seconds", 1200)
+                put("cancel_on_job_id", "proc-12345678")
+            },
+        )
+        assertFalse(oneShot.isError, oneShot.text)
+        assertTrue(oneShot.text.contains("沿用当前会话预设"), oneShot.text)
+        val t1 = ctx.repo.rows.values.single()
+        assertEquals("", t1.presetId)
+        assertEquals("20 分钟后提醒我关火", t1.prompt)
+        assertEquals("proc-12345678", t1.cancelOnJobId)
+
+        // 周期任务支持 max_runs，但不允许 cancel_on_job_id
+        val badRecurring = ctx.create.invokeWith(
+            buildJsonObject {
+                put("prompt", "每天查天气")
+                put("daily", "08:00")
+                put("cancel_on_job_id", "*")
+            },
+        )
+        assertTrue(badRecurring.isError)
+
+        val goodRecurring = ctx.create.invokeWith(
+            buildJsonObject {
+                put("prompt", "每天查天气")
+                put("daily", "08:00")
+                put("max_runs", 5)
+            },
+        )
+        assertFalse(goodRecurring.isError, goodRecurring.text)
+        val t2 = ctx.repo.rows.values.first { it.id != t1.id }
+        assertEquals(5, t2.maxRuns)
+        assertEquals("每天查天气", t2.prompt)
+
+        val listed = ctx.list.invokeWith(buildJsonObject { })
+        assertTrue(listed.text.contains("0/5 次"), listed.text)
+        assertTrue(listed.text.contains("联动:proc-12345678"), listed.text)
     }
 }

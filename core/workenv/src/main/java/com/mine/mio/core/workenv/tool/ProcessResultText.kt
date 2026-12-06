@@ -27,6 +27,7 @@ internal object ProcessResultText {
         tailPreview: String,
         notify: Boolean,
         isAndroidDaemon: Boolean,
+        notifyAfterSeconds: Int? = null,
     ): String = buildString {
         if (promotedFromTimeout) {
             append("命令在 ${waitSeconds}s 内未结束，已自动转入后台继续运行（未终止）：process_id=${snapshot.id}。")
@@ -36,6 +37,9 @@ internal object ProcessResultText {
         }
         append("日志：jobs/${snapshot.id}.log。")
         append(if (notify) "结束或失败后会自动通知。" else "本会话静默运行，结束后不自动通知。")
+        if (notify && notifyAfterSeconds != null) {
+            append("若运行满 ${notifyAfterSeconds}s 仍未结束，将自动附带尾部日志提醒一次。")
+        }
         if (isAndroidDaemon) {
             append("\n提示：Android 端不受系统长期保活保护，应用退后台或重启后常驻进程可能被系统回收。")
         }
@@ -103,6 +107,23 @@ internal object ProcessResultText {
         "【终端进程失败】${snapshot.id} · ${snapshot.error ?: "未知原因"} · 用时 ${formatElapsed(snapshot.elapsedMs)}\n" +
             "日志 jobs/${snapshot.id}.log（${ProcessLogReader.formatBytes(snapshot.logBytes)}），" +
             "用 workenv_process(action=\"read\", process_id=\"${snapshot.id}\") 读取。"
+
+    fun stillRunningReminder(snapshot: ManagedProcessSnapshot, tailPreview: String): String = buildString {
+        append("【终端进程仍在运行】${snapshot.id} · 已运行 ${formatElapsed(snapshot.elapsedMs)}")
+        append(" · 日志 ${ProcessLogReader.formatBytes(snapshot.logBytes)}")
+        append("\n命令：${snapshot.command.replace('\n', ' ').take(100)}")
+        val preview = tailPreview.trimEnd()
+        if (preview.isNotEmpty()) {
+            append("\n最新尾部输出：\n")
+            append(preview)
+        } else {
+            append("\n最新尾部输出：$NO_OUTPUT")
+        }
+        append(
+            "\n\n若在等待交互确认可用 workenv_process(action=\"input\", process_id=\"${snapshot.id}\") 输入，" +
+                "若卡死可用 action=\"stop\" 终止，否则继续等待完成通知。",
+        )
+    }
 
     private fun stateWord(state: ProcessState): String = when (state) {
         ProcessState.RUNNING -> "running"

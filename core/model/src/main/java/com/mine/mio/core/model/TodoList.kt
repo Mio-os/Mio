@@ -2,9 +2,9 @@ package com.mine.mio.core.model
 
 import kotlinx.serialization.Serializable
 
-// 任务清单条目状态（会话级内存态，零持久化）
+// 任务清单条目状态（按会话落盘持久化）
 @Serializable
-enum class TodoStatus { PENDING, IN_PROGRESS, COMPLETED }
+enum class TodoStatus { PENDING, IN_PROGRESS, COMPLETED, SKIPPED, FAILED }
 
 // 任务优先级（对齐 ZCode TodoWrite：high/medium/low，缺省 MEDIUM）
 @Serializable

@@ -117,7 +117,8 @@ class TodoListStore(
 
     private fun file(sessionId: String): File? = dir?.resolve("${sessionId.ifBlank { "default" }}.json")
 
-    private fun List<TodoItem>.isComplete(): Boolean = isNotEmpty() && all { it.status == TodoStatus.COMPLETED }
+    private fun List<TodoItem>.isComplete(): Boolean =
+        isNotEmpty() && all { it.status == TodoStatus.COMPLETED || it.status == TodoStatus.SKIPPED }
 
     private fun persist(sessionId: String, items: List<TodoItem>, completedAt: Long?) {
         val target = file(sessionId) ?: return

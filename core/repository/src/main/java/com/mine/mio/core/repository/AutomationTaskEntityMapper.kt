@@ -16,8 +16,8 @@ internal fun AutomationTask.toEntity(json: kotlinx.serialization.json.Json, stor
     title = title,
     kind = kind.name,
     enabled = enabled,
-    triggersJson = (recipe?.let { TaskSettings(triggers, action = action, recipe = it, version = 3) }
-        ?: TaskSettings(triggers, action, position, returnResult)).encode(json),
+    triggersJson = (recipe?.let { TaskSettings(triggers, action = action, recipe = it, version = 3, prompt = prompt, cancelOnJobId = cancelOnJobId) }
+        ?: TaskSettings(triggers, action, position, returnResult, prompt = prompt, cancelOnJobId = cancelOnJobId)).encode(json),
     anchorType = anchorType,
     anchorId = anchorId,
     execution = execution.name,
@@ -71,5 +71,7 @@ internal fun AutomationTaskEntity.toDomain(
     resolvedConfig = resolved,
     scopeAvailable = base != null,
     recipe = settings.recipe,
+    prompt = settings.prompt,
+    cancelOnJobId = settings.cancelOnJobId,
     )
 }
