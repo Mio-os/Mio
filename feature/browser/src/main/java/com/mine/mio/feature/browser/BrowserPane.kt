@@ -18,6 +18,9 @@ fun BrowserPane(
     sessionId: String,
     modifier: Modifier = Modifier,
     onTarget: (String) -> Unit,
+    // 面板激活态上报（全屏/浮窗 = true，最小化胶囊 = false；关闭 = false）：
+    // 聊天页据此在浏览器在场期间关闭抽屉边缘手势，把横向拖拽（含网页滑块验证）交还 WebView。
+    onActiveChange: (Boolean) -> Unit = {},
 ) {
     val state by session.state.collectAsStateWithLifecycle()
     val current = state ?: return
@@ -33,6 +36,7 @@ fun BrowserPane(
         onDispose {
             session.setPicking(false)
             session.setPanelVisible(false)
+            onActiveChange(false)
         }
     }
     BrowserFloatingWindow(
@@ -44,7 +48,7 @@ fun BrowserPane(
             onManual = { session.setManual(!current.manual) },
             onSelect = { session.select(it) },
             onStopPicking = { session.setPicking(false) },
-            onVisibleChange = { session.setPanelVisible(it) },
+            onVisibleChange = { session.setPanelVisible(it); onActiveChange(it) },
             onNavigate = { session.navigateUser(it) },
             onBack = { session.goBackUser() },
             onForward = { session.goForwardUser() },

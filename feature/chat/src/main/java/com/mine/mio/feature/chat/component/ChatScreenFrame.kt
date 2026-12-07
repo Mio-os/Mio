@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.DrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
 import com.mine.mio.core.designsystem.theme.style.LocalStaticBlurredBackdrop
 import com.mine.mio.core.designsystem.theme.style.rememberStaticBlurredBackdropState
@@ -19,6 +20,7 @@ internal fun ChatScreenFrame(
     currentAssistant: Assistant?,
     hazeState: HazeState,
     drawerState: DrawerState,
+    browserActive: State<Boolean>,
     pushSidebar: Boolean,
     onSessionClick: (String) -> Unit,
     content: @Composable () -> Unit,
@@ -28,6 +30,7 @@ internal fun ChatScreenFrame(
         ChatDrawerHost(
             drawerState = drawerState,
             pushSidebar = pushSidebar,
+            browserActive = browserActive,
             onSessionClick = onSessionClick,
         ) {
             CompositionLocalProvider(LocalStaticBlurredBackdrop provides staticBackdrop) {
