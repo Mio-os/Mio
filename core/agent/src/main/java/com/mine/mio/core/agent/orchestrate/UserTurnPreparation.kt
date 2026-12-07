@@ -49,6 +49,11 @@ class UserTurnPreparation(
         changed(sid)
         coroutineContext.ensureActive()
         val compressed = budgetResult as? BudgetOutcome.Compressed
+        val promptChain = when (val result = budgetResult) {
+            is BudgetOutcome.Compressed -> result.chain
+            is BudgetOutcome.Pruned -> result.chain
+            else -> null
+        }
         val compactReminder = compressed?.injectedContexts?.let {
             com.mine.mio.core.domain.lifecycle.SessionContextDiff()
                 .project(it, com.mine.mio.core.domain.lifecycle.SessionLifecycleSource.COMPACT)
@@ -56,7 +61,7 @@ class UserTurnPreparation(
         return request.copy(
             input = message.parts,
             persistedUserId = input.messageId,
-            promptHistory = compressed?.chain ?: history,
+            promptHistory = promptChain ?: history,
             sessionReminders = if (compactReminder == null) request.sessionReminders else request.sessionReminders + compactReminder,
             prepareUser = null,
         )

@@ -39,6 +39,9 @@ internal class ChatCompressor(
                     noticeEvents.tryEmit("已压缩历史：${outcome.foldedCount} 条折叠为摘要")
                     // 手动档没有随后的生成收尾来重载 ⇒ 这里自己刷一次，摘要卡当场可见
                 }
+                is BudgetOutcome.Pruned -> {
+                    noticeEvents.tryEmit("已清理 ${outcome.prunedCalls} 个旧工具输出（约释放 ${outcome.freedTokens} token），无需摘要")
+                }
                 is BudgetOutcome.Skipped -> notifySkip(Trigger.Manual, outcome.reason)
                 is BudgetOutcome.Failed -> notifyFailure(Trigger.Manual, outcome.reason)
             }
@@ -58,6 +61,8 @@ internal class ChatCompressor(
                     "链尾这些内容还不够保留比例，没有可折叠的部分"
                 SkipReason.FoldNotWorthIt ->
                     "可折叠的历史比摘要目标还小，压了反而更长"
+                SkipReason.AutoPaused ->
+                    "自动压缩已暂停（连续失败或压后仍越线）；可手动「立即压缩」或开新会话"
                 // 手动档不受「自动档开关 + 越线」这组门禁约束（decide 已豁免）；真到了也不静默
                 else -> "当前不需要压缩"
             },

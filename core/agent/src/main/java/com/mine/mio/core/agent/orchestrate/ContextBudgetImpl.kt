@@ -18,10 +18,12 @@ import com.mine.mio.core.domain.task.CompressionPlanner
 import com.mine.mio.core.domain.task.ContextCompressor
 import com.mine.mio.core.domain.task.Decision
 import com.mine.mio.core.domain.task.FoldPlan
+import com.mine.mio.core.domain.task.SkipReason
 import com.mine.mio.core.domain.task.TaskModelResolver
 import com.mine.mio.core.domain.task.Trigger
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatMessage
+import com.mine.mio.core.model.log.MineLog
 import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -42,6 +44,8 @@ class ContextBudgetImpl(
     // 同模型 KV 缓存复用压缩通道（P2-2A）：当压缩模型与主聊天模型一致时优先复用前缀缓存，失败自动回退 compress。
     private val inlineCompress: (suspend (FoldPlan, Assistant, String, com.mine.mio.core.model.SessionConfig, String) -> CompressionOutcome)? = null,
     private val contextViewStore: com.mine.mio.core.domain.context.ContextViewStore? = null,
+    // 自动压缩熔断（连续失败 / 压后仍越线；手动不受限）
+    private val breaker: com.mine.mio.core.domain.task.CompactionBreaker = com.mine.mio.core.domain.task.CompactionBreaker(),
 ) : ContextBudget {
 
     override suspend fun fold(
@@ -69,9 +73,77 @@ class ContextBudgetImpl(
         )
         val budget = CompressionBudget.historyTokens(chain, pendingInput)
         val pinnedIds = contextViewStore?.get(sessionId)?.pinnedIds.orEmpty()
-        return when (val decision = CompressionPlanner.decide(chain, config, trigger, budget, pinnedIds)) {
-            is Decision.Skip -> BudgetOutcome.Skipped(decision.reason)
-            is Decision.Compress -> run(assistant, sessionId, chain, decision.plan, sessionConfig, chatModelId)
+        val line = CompressionPlanner.rulerTokens(config.windowTokens, config.triggerPercent)
+
+        // 标准门禁（配置缺失 / 自动未开 / 未越线）：直接沿用 decide 的 Skip 语义，不启用清理
+        val autoBelowLine = trigger == Trigger.Auto && (config.triggerPercent <= 0 || budget <= line)
+        if (config.modelId.isBlank() || config.windowTokens <= 0 || autoBelowLine) {
+            return when (val decision = CompressionPlanner.decide(chain, config, trigger, budget, pinnedIds)) {
+                is Decision.Skip -> BudgetOutcome.Skipped(decision.reason)
+                is Decision.Compress -> run(assistant, sessionId, chain, decision.plan, sessionConfig, chatModelId)
+            }
+        }
+
+        // 熔断：自动档暂停（手动 /compact 不受限）
+        if (trigger == Trigger.Auto && breaker.isPaused(sessionId)) {
+            MineLog.w("Compaction", "自动压缩已暂停（${breaker.pausedReason(sessionId)}），session=$sessionId")
+            return BudgetOutcome.Skipped(SkipReason.AutoPaused)
+        }
+
+        // ① 清理层：先清旧工具输出（无模型调用、只改模型视图）
+        val prunePlan = com.mine.mio.core.domain.task.CompactionPrune.plan(chain, pinnedIds)
+        val view = if (prunePlan.stubbedCalls > 0) {
+            com.mine.mio.core.domain.task.CompactionPrune.apply(chain, prunePlan)
+        } else {
+            chain
+        }
+        val viewBudget = if (prunePlan.stubbedCalls > 0) {
+            CompressionBudget.historyTokens(view, pendingInput)
+        } else {
+            budget
+        }
+        if (prunePlan.stubbedCalls > 0 && line > 0 && viewBudget <= line) {
+            // 清理即止：不摘要、不落摘要行
+            if (trigger == Trigger.Auto) breaker.noteAutoSuccess(sessionId)
+            val freed = (budget - viewBudget).coerceAtLeast(0)
+            MineLog.w("Compaction", "仅清理旧工具输出：${prunePlan.stubbedCalls} 个调用，释放约 $freed token，session=$sessionId")
+            return BudgetOutcome.Pruned(view, prunePlan.stubbedCalls, freed)
+        }
+
+        // ② 摘要层：在清理后的视图上选边界（触发 75% / 保留 40% / 压缩比 30 口径不变）
+        return when (val decision = CompressionPlanner.decide(view, config, trigger, viewBudget, pinnedIds)) {
+            is Decision.Skip -> {
+                if (trigger == Trigger.Auto) {
+                    MineLog.w("Compaction", "自动压缩跳过：${decision.reason}，session=$sessionId")
+                }
+                BudgetOutcome.Skipped(decision.reason)
+            }
+            is Decision.Compress -> {
+                val outcome = run(assistant, sessionId, view, decision.plan, sessionConfig, chatModelId)
+                when (outcome) {
+                    is BudgetOutcome.Compressed -> {
+                        val post = CompressionBudget.historyTokens(outcome.chain, pendingInput)
+                        val stillOver = if (trigger == Trigger.Auto && line > 0 && post > line) post else 0
+                        if (trigger == Trigger.Auto) {
+                            if (stillOver > 0) {
+                                breaker.noteStillOver(sessionId)
+                                MineLog.w("Compaction", "压缩后仍越线：post=$post line=$line，session=$sessionId")
+                            } else {
+                                breaker.noteAutoSuccess(sessionId)
+                            }
+                        }
+                        if (stillOver > 0) outcome.copy(stillOverTokens = stillOver) else outcome
+                    }
+                    is BudgetOutcome.Failed -> {
+                        if (trigger == Trigger.Auto) {
+                            breaker.noteAutoFailure(sessionId)
+                            MineLog.w("Compaction", "自动压缩失败：${outcome.reason}，session=$sessionId")
+                        }
+                        outcome
+                    }
+                    else -> outcome
+                }
+            }
         }
     }
 
@@ -94,13 +166,21 @@ class ContextBudgetImpl(
                 ratio = sessionConfig.compressRatio,
             )
             if (config.modelId.isBlank() || config.windowTokens <= 0 || config.triggerPercent <= 0) return false
-            val budget = CompressionBudget.historyTokens(chain, "")
+            val pinnedIds = contextViewStore?.get(sessionId)?.pinnedIds.orEmpty()
+            // 预热区判定与 fold 同口径：先按清理后的视图预算计量（清理已能压在线下时，没必要预热摘要）
+            val rawBudget = CompressionBudget.historyTokens(chain, "")
+            val prunePlan = com.mine.mio.core.domain.task.CompactionPrune.plan(chain, pinnedIds)
+            val view = if (prunePlan.stubbedCalls > 0) {
+                com.mine.mio.core.domain.task.CompactionPrune.apply(chain, prunePlan)
+            } else {
+                chain
+            }
+            val budget = if (prunePlan.stubbedCalls > 0) CompressionBudget.historyTokens(view, "") else rawBudget
             val triggerLine = CompressionPlanner.rulerTokens(config.windowTokens, config.triggerPercent)
             val prePercent = (config.triggerPercent - PRECOMPACT_LEAD_PERCENT).coerceAtLeast(1)
             val preLine = CompressionPlanner.rulerTokens(config.windowTokens, prePercent)
             if (budget <= preLine || budget > triggerLine) return false
-            val pinnedIds = contextViewStore?.get(sessionId)?.pinnedIds.orEmpty()
-            val decision = CompressionPlanner.decide(chain, config, Trigger.Manual, budget, pinnedIds)
+            val decision = CompressionPlanner.decide(view, config, Trigger.Manual, budget, pinnedIds)
             val plan = (decision as? Decision.Compress)?.plan ?: return false
             val existing = cache.peek(sessionId)
             if (existing != null &&

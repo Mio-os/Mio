@@ -93,6 +93,9 @@ data class CompressResponseDto(
     val foldedCount: Int = 0,
     val reason: String? = null,
     val chain: List<ChatMessage> = emptyList(),
+    // PRUNED = 仅清理旧工具输出（无摘要）：清理调用数与估算释放量
+    val prunedCalls: Int = 0,
+    val freedTokens: Int = 0,
 )
 
 @Serializable

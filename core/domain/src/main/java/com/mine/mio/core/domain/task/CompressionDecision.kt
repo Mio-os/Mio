@@ -26,6 +26,9 @@ enum class SkipReason {
 
     // 压后估算仍高于上限，或折出来的比摘要目标还小
     FoldNotWorthIt,
+
+    // 自动档已被熔断暂停（连续失败 / 压后仍越线），需手动压缩或开新会话
+    AutoPaused,
 }
 
 // 折叠计划（Compress 的载荷）：边界 + 保留段 + 模型一次算齐交给调用方
