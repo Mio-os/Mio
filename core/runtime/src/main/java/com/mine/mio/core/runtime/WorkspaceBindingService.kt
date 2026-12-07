@@ -17,7 +17,9 @@ class WorkspaceBindingService(
         val session = sessions.getById(sessionId) ?: return
         val inherited = session.config ?: assistants.getById(session.assistantId)?.let(SessionConfig::of) ?: SessionConfig()
         val enabled = workspaceId.isNotBlank() && projectContext
-        if (inherited.workenvId == workspaceId && inherited.workspaceContext == enabled) return
+        val cwdValid = inherited.workspaceCwd.isBlank() ||
+            workEnvs.resolveWorkDirectory(workspaceId, inherited.workspaceCwd) != null
+        if (inherited.workenvId == workspaceId && inherited.workspaceContext == enabled && cwdValid) return
         var currentBinding: String? = null
         holdSessionTree(
             runtime.awaitReady(),
@@ -27,11 +29,13 @@ class WorkspaceBindingService(
         ) {
             sessions.updateConfig(sessionId) { config ->
                 val current = config ?: inherited
+                val keepCwd = current.workenvId == workspaceId &&
+                    (current.workspaceCwd.isBlank() || cwdValid)
                 val nextBinding = UUID.randomUUID().toString()
                 currentBinding = nextBinding
                 current.copy(
                     workenvId = workspaceId,
-                    workspaceCwd = if (current.workenvId == workspaceId) current.workspaceCwd else "",
+                    workspaceCwd = if (keepCwd) current.workspaceCwd else "",
                     workspaceContext = enabled,
                     workspaceBindingId = nextBinding,
                 )

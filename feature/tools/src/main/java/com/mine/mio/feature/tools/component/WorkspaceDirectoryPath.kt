@@ -113,9 +113,16 @@ internal fun activeRootId(roots: List<HostDirectoryRoot>, currentPath: String): 
         ?.id
 }
 
-// 仅当存在多个互相独立的入口（如多盘符、Android 手机存储/私有目录、已建工作区）时展示切换条；单树直接靠面包屑直达。
-internal fun filterSwitchableRoots(roots: List<HostDirectoryRoot>): List<HostDirectoryRoot> =
-    if (roots.size > 1) roots else emptyList()
+// 仅当存在多个互相独立的入口（如多盘符、Android 手机存储/私有目录、已建工作区）或当前路径不在任何已知根下时展示切换条，便于一键脱困；单树正常浏览靠面包屑直达。
+internal fun filterSwitchableRoots(
+    roots: List<HostDirectoryRoot>,
+    currentPath: String = "",
+): List<HostDirectoryRoot> =
+    if (roots.size > 1 || (roots.isNotEmpty() && currentPath.isNotBlank() && activeRootId(roots, currentPath) == null)) {
+        roots
+    } else {
+        emptyList()
+    }
 
 @Composable
 internal fun DirectoryBreadcrumbBar(

@@ -119,4 +119,26 @@ class ProotCommandTest {
         assertEquals(4, without.count { it == "-b" })
         assertTrue(without.none { it.endsWith(":${ProotCommand.SKILLS_DIR}") })
     }
+
+    @Test
+    fun `宿主机同路径挂载追加到 proot argv 且去重并排除保留挂载点`() {
+        val shared = File(dir, "storage/emulated/0")
+        val argv = ProotCommand.argv(
+            prootExec = proot,
+            rootDir = root,
+            cwd = shared.absolutePath,
+            workspaceDir = files,
+            envTmpDir = envTmp,
+            binFarmDir = farm,
+            nativeLibraryDir = libDir,
+            tail = ProotCommand.oneshotTail(shared.absolutePath, "pwd"),
+            hostDirExists = { false },
+            externalDir = shared,
+            extraHostBinds = listOf(files, shared, shared, root, libDir),
+        )
+        assertTrue("${files.absolutePath}:${files.absolutePath}" in argv)
+        assertTrue("${shared.absolutePath}:${shared.absolutePath}" in argv)
+        assertEquals(1, argv.count { it == "${shared.absolutePath}:${shared.absolutePath}" })
+        assertTrue("${root.absolutePath}:${root.absolutePath}" !in argv)
+    }
 }

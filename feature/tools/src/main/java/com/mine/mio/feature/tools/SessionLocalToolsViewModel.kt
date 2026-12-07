@@ -353,9 +353,11 @@ class SessionLocalToolsViewModel(
                 if (sid == null) {
                     if (!ownsActiveDraft()) return@launch
                     val previous = config.value ?: return@launch
+                    val keepCwd = previous.workenvId == envId &&
+                        (previous.workspaceCwd.isBlank() || workEnvRepo.resolveWorkDirectory(envId, previous.workspaceCwd) != null)
                     selection.draftWorkspace.value = previous.copy(
                         workenvId = envId, workspaceContext = enabled && envId.isNotBlank(),
-                        workspaceCwd = if (previous.workenvId == envId) previous.workspaceCwd else "",
+                        workspaceCwd = if (keepCwd) previous.workspaceCwd else "",
                         workspaceBindingId = UUID.randomUUID().toString(),
                     )
                 } else if (workspaceRebinder != null) {

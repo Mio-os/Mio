@@ -135,24 +135,25 @@ data class PlatformWorkEnvProfile(
     val exposeSeparateNativeShell: Boolean,
     val nativeShellBinary: String = "/system/bin/sh",
 ) {
-    fun defaultDescriptor(defaultCwd: String): EnvironmentDescriptor = when (defaultKind) {
-        WorkEnvKind.ANDROID_PROOT -> EnvironmentDescriptor(
-            osName = osName,
-            shellName = "sh",
-            kind = defaultKind,
-            defaultCwd = defaultCwd,
-            supportsContainer = true,
-            exposeNativeShell = exposeSeparateNativeShell,
-            rootHint = "已绑定工作区时 /workspace 指向私有目录、/ext 指向已挂载共享存储；未绑定工作区时默认操作内置原生目录；skills/ 前缀指向全局技能目录",
-            shellToolSummary = "在工作环境中执行 shell 命令（支持同步、后台与常驻模式）。" +
-                "读写/搜索/修改文件优先用 workenv_read_file/grep/glob/edit_file/apply_patch，不要用 shell 跑 cat/grep/sed。" +
-                "默认走 Android 原生 /system/bin/sh；如需完整 Linux 工具链（git/python/apk 等）或隔离环境，请指定 target=\"container\" 进入 proot 容器。" +
-                "前台等待 wait_seconds（默认 30s）未完成时自动转后台不杀进程并返回 process_id，随后用 workenv_process 读日志/发 stdin/停止。" +
-                "禁止前台 sleep >= 25 秒空等；审批按会话权限档位执行。",
-            bgToolSummary = "专管本会话通过 workenv_shell 启动的终端进程（list 列表 / read 实时读日志 / input 发送 stdin 或 Ctrl+C / stop 终止进程树）。" +
-                "需要看终端实时输出或向运行中命令输入内容时优先用本工具；查看 MCP/生图/生视频等跨类型后台总账请用 job_list/job_output。",
-        )
-        WorkEnvKind.HOST_SANDBOX, WorkEnvKind.HOST_DIRECT -> {
+    fun defaultDescriptor(defaultCwd: String): EnvironmentDescriptor =
+        if (osName.equals("Android", ignoreCase = true)) {
+            EnvironmentDescriptor(
+                osName = osName,
+                shellName = "sh",
+                kind = defaultKind,
+                defaultCwd = defaultCwd,
+                supportsContainer = supportsContainer,
+                exposeNativeShell = exposeSeparateNativeShell,
+                rootHint = "当前工作目录为 $defaultCwd；未绑定工作区或已开启拓展时可操作手机存储，skills/ 前缀指向全局技能目录",
+                shellToolSummary = "在工作环境中执行 shell 命令（支持同步、后台与常驻模式）。" +
+                    "读写/搜索/修改文件优先用 workenv_read_file/grep/glob/edit_file/apply_patch，不要用 shell 跑 cat/grep/sed。" +
+                    "默认走 Android 原生 /system/bin/sh；如需完整 Linux 工具链（git/python/apk 等）或隔离环境，请指定 target=\"container\" 进入 proot 容器。" +
+                    "前台等待 wait_seconds（默认 30s）未完成时自动转后台不杀进程并返回 process_id，随后用 workenv_process 读日志/发 stdin/停止。" +
+                    "禁止前台 sleep >= 25 秒空等；审批按会话权限档位执行。",
+                bgToolSummary = "专管本会话通过 workenv_shell 启动的终端进程（list 列表 / read 实时读日志 / input 发送 stdin 或 Ctrl+C / stop 终止进程树）。" +
+                    "需要看终端实时输出或向运行中命令输入内容时优先用本工具；查看 MCP/生图/生视频等跨类型后台总账请用 job_list/job_output。",
+            )
+        } else {
             val shellLabel = if (osName.startsWith("Windows", ignoreCase = true)) "PowerShell/cmd" else "bash/sh"
             EnvironmentDescriptor(
                 osName = osName,
@@ -171,7 +172,6 @@ data class PlatformWorkEnvProfile(
                     "运行中即可实时读取增量或尾部输出，无需等待进程结束。",
             )
         }
-    }
 
     companion object {
         fun android(abi: String = "arm64-v8a"): PlatformWorkEnvProfile = PlatformWorkEnvProfile(

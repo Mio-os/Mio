@@ -138,7 +138,9 @@ private fun WorkspaceDirectoryPanelContent(
     modifier: Modifier = Modifier,
 ) {
     val currentPath = state.listing.currentPath
-    val switchableRoots = remember(state.roots.roots) { filterSwitchableRoots(state.roots.roots) }
+    val switchableRoots = remember(state.roots.roots, currentPath) {
+        filterSwitchableRoots(state.roots.roots, currentPath)
+    }
     val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = DividerAlpha)
     val slowLoading = rememberDelayedLoading(state.loading)
 

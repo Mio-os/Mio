@@ -56,6 +56,8 @@ object ProotCommand {
         externalDir: File? = null,
         // 全局技能根；非空时追加 -b skills:/skills（技能脚本原地执行）
         skillsDir: File? = null,
+        // 宿主机同路径挂载：让容器内直接用宿主机真实路径访问工作区/外部存储（Host-to-Sandbox Mount Parity）
+        extraHostBinds: List<File> = emptyList(),
     ): List<String> {
         val command = mutableListOf(
             prootExec.absolutePath,
@@ -69,6 +71,18 @@ object ProotCommand {
         )
         externalDir?.let { command += listOf("-b", "${it.absolutePath}:$EXT_DIR") }
         skillsDir?.let { command += listOf("-b", "${it.absolutePath}:$SKILLS_DIR") }
+        val reservedTargets = setOf(
+            "/", WORKSPACE_DIR, TMP_DIR, FARM_DIR, EXT_DIR, SKILLS_DIR,
+            nativeLibraryDir.absolutePath, rootDir.absolutePath,
+        ) + SYSTEM_BINDS
+        // 入口（ShellExecutor.collectHostBinds）已做 canonical/目录存在/去重；这里只守住容器自身挂载表不被覆盖
+        extraHostBinds
+            .map { it.absolutePath }
+            .distinct()
+            .filter { it !in reservedTargets }
+            .forEach { hostPath ->
+                command += listOf("-b", "$hostPath:$hostPath")
+            }
         SYSTEM_BINDS.filter(hostDirExists).forEach { path ->
             command += "-b"
             command += path

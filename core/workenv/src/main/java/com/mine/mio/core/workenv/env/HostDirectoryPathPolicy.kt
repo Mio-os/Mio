@@ -15,10 +15,13 @@ class HostDirectoryPathPolicy(
     private val allowHostDirect: Boolean = false,
     additionalAllowedRoots: List<File> = emptyList(),
     private val privilegedBridge: PrivilegedFileBridge? = null,
+    externalDir: File? = null,
+    private val externalError: String? = null,
 ) : EnvironmentPathPolicy {
 
     private val rootCanon: File = PrivilegedFileOps.safeCanonical(rootDir)
-    private val extraRootsCanon: List<File> = additionalAllowedRoots
+    private val externalCanon: File? = externalDir?.let { PrivilegedFileOps.safeCanonical(it) }
+    private val extraRootsCanon: List<File> = (additionalAllowedRoots + listOfNotNull(externalCanon))
         .mapNotNull { runCatching { PrivilegedFileOps.safeCanonical(it) }.getOrNull() }
         .filter { it != rootCanon }
         .distinct()
@@ -36,6 +39,9 @@ class HostDirectoryPathPolicy(
         return isAbsoluteHostPath(trimmed) ||
             slash == WORKSPACE_MOUNT || slash.startsWith("$WORKSPACE_MOUNT/") ||
             slash == "/$WORKSPACE_MOUNT" || slash.startsWith("/$WORKSPACE_MOUNT/") ||
+            ((externalCanon != null || externalError != null) &&
+                (slash == EXT_MOUNT || slash.startsWith("$EXT_MOUNT/") ||
+                    slash == "/$EXT_MOUNT" || slash.startsWith("/$EXT_MOUNT/"))) ||
             slash == SKILLS_MOUNT || slash.startsWith("$SKILLS_MOUNT/") ||
             slash == "/$SKILLS_MOUNT" || slash.startsWith("/$SKILLS_MOUNT/")
     }
@@ -67,6 +73,20 @@ class HostDirectoryPathPolicy(
                 rel = if (target == rootCanon) "" else PathGuard.relativeTo(rootCanon, target),
                 prefix = "",
             )
+        }
+
+        // 兼容历史会话/提示词沿用的 /ext 或 ext/ 写法：映射到已授权的共享存储根
+        if (externalCanon != null || externalError != null) {
+            extractMountTail(slash, EXT_MOUNT)?.let { rel ->
+                val ext = externalCanon ?: throw WorkEnvFileException(externalError ?: "共享存储未挂载")
+                val target = if (rel.isEmpty()) ext else PathGuard.resolve(ext, rel)
+                    ?: throw WorkEnvFileException("路径非法或越界: $raw")
+                return ResolvedPath(
+                    root = ext,
+                    rel = if (target == ext) "" else PathGuard.relativeTo(ext, target),
+                    prefix = normalizeDisplay(ext).trimEnd('/') + "/",
+                )
+            }
         }
 
         val baseDir = resolveCwdFile(cwd) ?: rootCanon
@@ -169,6 +189,7 @@ class HostDirectoryPathPolicy(
 
     companion object {
         private const val WORKSPACE_MOUNT = "workspace"
+        private const val EXT_MOUNT = "ext"
         private const val SKILLS_MOUNT = "skills"
 
         fun isWindowsDrivePath(raw: String): Boolean {
@@ -190,11 +211,16 @@ class HostDirectoryPathPolicy(
         fun normalizeDisplay(file: File): String =
             file.path.replace('\\', '/')
 
-        private fun extractMountTail(slashPath: String, mount: String): String? = when {
-            slashPath == mount || slashPath == "/$mount" -> ""
-            slashPath.startsWith("$mount/") -> slashPath.removePrefix("$mount/")
-            slashPath.startsWith("/$mount/") -> slashPath.removePrefix("/$mount/")
-            else -> null
+        private fun extractMountTail(slashPath: String, mount: String): String? {
+            val tail = when {
+                slashPath == mount || slashPath == "/$mount" -> ""
+                slashPath.startsWith("$mount/") -> slashPath.removePrefix("$mount/")
+                slashPath.startsWith("/$mount/") -> slashPath.removePrefix("/$mount/")
+                else -> return null
+            }
+            // 入口归一化尾巴：折叠重复斜杠与 "." 段（如 /ext//project/ → project；workspace/./a → a），
+            // 下游 PathGuard 保持对前导斜杠/越界的硬拒绝，不在此二次设防。
+            return tail.split('/').filter { it.isNotEmpty() && it != "." }.joinToString("/")
         }
     }
 }
