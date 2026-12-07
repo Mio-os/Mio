@@ -198,9 +198,15 @@ class ProcessToBodyFollowLayoutTest {
     }
 
     private fun awaitBody(batch: Int, following: Boolean) {
-        compose.waitUntil(20_000) { frame(following); sample("BODY_END_$batch").markerPresent }
+        // 富排版异步就绪会逐波增高内容：跟随态要等到弹簧真正贴底（scroll==maxScroll）再断言，
+        // 固定帧数窗会在收尾前卡进「差一段」的中间态（45 帧 = 恰好短 100px）。
+        compose.waitUntil(20_000) {
+            frame(following)
+            val s = sample("BODY_END_$batch")
+            s.markerPresent && (!following || s.scroll >= s.maxScroll - 1f)
+        }
         admittedBodyMarkers += "BODY_END_$batch"
-        repeat(45) { frame(following) }
+        repeat(if (following) 20 else 45) { frame(following) }
         if (mixedMarkdown) compose.runOnUiThread {
             val nodes = placedSemantics(root)
             for (marker in listOf("LIST_ITEM_$batch", "TABLE_CELL_$batch", "CODE_VALUE_$batch", "HTML_VALUE_$batch")) {
@@ -240,6 +246,13 @@ class ProcessToBodyFollowLayoutTest {
     private fun assertAtTail(stage: String, marker: String) {
         val current = sample(marker)
         println("PROCESS_CHAIN stage=$stage time=${compose.mainClock.currentTime} sample=$current")
+        if (marker.isNotEmpty()) {
+            val evidence = placedSemantics(root).textEvidence(marker)
+            println(
+                "TAIL_EVIDENCE stage=$stage marker=$marker present=${evidence.present} " +
+                    "within=${evidence.fullyWithinClip} glyph=${evidence.glyphBounds} clip=${evidence.clipBounds}",
+            )
+        }
         assertFalse("$stage must keep following", current.detached)
         assertTrue("$stage must have a scrollable, measured reply", current.scroll > 0f)
         assertEquals("$stage must reach the real list end", current.maxScroll, current.scroll, 1f)

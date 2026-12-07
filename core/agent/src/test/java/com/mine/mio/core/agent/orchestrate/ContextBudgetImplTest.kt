@@ -232,6 +232,40 @@ class ContextBudgetImplTest {
     }
 
     @Test
+    fun `锚点对清理失明回归：清理即够时不得因锚点预算虚高而 NothingToFold`() = runTest {
+        // 复现真机病理（2026-12-07 d08ae358 会话）：末条消息带真实 usage 锚点（150K 实测），
+        // 旧工具调用在锚点之前的消息里。旧口径 viewBudget 仍用锚点（对清理完全失明）：
+        // 保留预算 = 30% × 150K = 45K > 清理后窗口估算 ⇒ keepStartIndex 走到底 ⇒ NothingToFold
+        //（「链尾这些内容还不够保留比例」）。修复后清理改用视图口径重测 ⇒ Pruned。
+        val sessions = FakeSessions().apply { rows["s1"] = session(config(trigger = 50)) }
+        val (impl, _) = budget(sessions, window = 200_000, compress = { _, _, _ -> TODO("不应触达引擎") })
+        val chain = listOf(
+            ChatMessage(id = "u0", role = ChatRole.User, parts = listOf(ChatMessagePart.Text("啊".repeat(96)))),
+            ChatMessage(
+                id = "a0",
+                role = ChatRole.Assistant,
+                parts = (0 until 8).map { ChatMessagePart.Tool("web_search", content = "啊".repeat(2_500), arguments = """{"q":"x"}""") },
+            ),
+            ChatMessage(id = "u1", role = ChatRole.User, parts = listOf(ChatMessagePart.Text("啊".repeat(96)))),
+            ChatMessage(
+                id = "a1",
+                role = ChatRole.Assistant,
+                parts = listOf(ChatMessagePart.Text("哦".repeat(96))),
+                stats = com.mine.mio.core.model.GenerationStats(
+                    contextBudget = com.mine.mio.core.model.ReplyContextBudget(150_000, 50, 0),
+                ),
+            ),
+        )
+
+        val outcome = impl.fold(assistant(), "s1", chain, Trigger.Auto, "")
+
+        assertTrue(outcome is BudgetOutcome.Pruned, "旧口径这里会是 NothingToFold；实际=$outcome")
+        outcome as BudgetOutcome.Pruned
+        assertEquals(3, outcome.prunedCalls)   // 8 − 保留最近 5 次
+        assertTrue(outcome.freedTokens > 0)
+    }
+
+    @Test
     fun `会话行不在：Skipped 无原因（静默）`() = runTest {
         val (impl, _) = budget(FakeSessions(), compress = { _, _, _ -> TODO("不应触达引擎") })
 

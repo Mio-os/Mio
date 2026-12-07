@@ -53,9 +53,15 @@ object CompressionBudget {
         return (minOf(size, DocumentPromptText.INLINE_CAP_BYTES.toLong()) / BYTES_PER_TOKEN_ROUGH).toInt()
     }
 
-    // 当前发送窗口的历史规模：锚点 = 窗口内最近一条带 usage 的消息（含其自身输出），其后与输入用字符估算补齐
-    fun historyTokens(chain: List<ChatMessage>, pendingInput: String = ""): Int {
+    // 视图口径整窗估算（无锚点）：清理/折叠改写链后，锚点（改写前的实测回放）已失效，
+    // 用纯字符估算重测「将要发送的窗口」。触发线比较、门禁算术与此同尺。
+    fun windowEstimateTokens(chain: List<ChatMessage>, pendingInput: String = ""): Int {
         val window = chain.subList(ChainWindow.foldStartIndex(chain), chain.size)
+        return estimateMessagesTokens(window) + estimateTokens(pendingInput)
+    }
+
+    // 当前发送窗口的历史规模：锚点 = 窗口内最近一条带 usage 的消息（含其自身输出），其后与输入用字符估算补齐
+    fun historyTokens(chain: List<ChatMessage>, pendingInput: String = ""): Int {        val window = chain.subList(ChainWindow.foldStartIndex(chain), chain.size)
         val anchor = window.indexOfLast {
             (it.stats?.contextBudget?.promptTokens ?: (it.lastUsage ?: it.usage)?.promptTokens ?: 0) > 0
         }
@@ -108,12 +114,15 @@ object CompressionBudget {
         }
     }
 
-    // 参与计量的文本：正文 / 摘要正文 / 工具入参与结果
+    // 参与计量的文本：正文 / 摘要正文 / 思考 / 工具入参与结果。
+    // 思考计额（2026-12-07 修正）：思考回传开关开着时思考原文全量进请求（实测 473K ≈ 含思考估算 459K），
+    // 不计会把整窗估小 ~1/3，让边界与门禁系统性失准；关回传的商上高估 = 保守方向（少清、多折），可接受。
     private fun measurableText(message: ChatMessage): String = buildString {
         for (part in message.parts) {
             when (part) {
                 is ChatMessagePart.Text -> append(part.content)
                 is ChatMessagePart.Summary -> append(part.content)
+                is ChatMessagePart.Thinking -> append(part.content)
                 is ChatMessagePart.Tool -> append(part.arguments).append(part.content)
                 else -> Unit
             }

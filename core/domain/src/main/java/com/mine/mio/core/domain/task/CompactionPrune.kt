@@ -35,14 +35,17 @@ object CompactionPrune {
     fun stubText(name: String, resultChars: Int, argChars: Int): String =
         "[旧工具输出已清理 | ${name.ifBlank { "tool" }} | 结果 $resultChars 字符 / 参数 $argChars 字符 | 需要数据时重新调用该工具]"
 
-    // 生成清理计划：按链上 Tool part 出现顺序计算「龄」，从最新往回数
+    // 生成清理计划：按链上 Tool part 出现顺序计算「龄」，从最新往回数。
+    // 只清发送窗口（最新摘要行起）——摘要行之前的历史不进请求，清了只虚增计数。
     fun plan(
         chain: List<ChatMessage>,
         pinnedIds: Set<String> = emptySet(),
         policy: PrunePolicy = PrunePolicy(),
     ): PrunePlan {
+        val windowStart = com.mine.mio.core.domain.chat.ChainWindow.foldStartIndex(chain)
         val calls = ArrayList<Triple<Int, Int, ChatMessagePart.Tool>>()
         chain.forEachIndexed { messageIndex, message ->
+            if (messageIndex < windowStart) return@forEachIndexed
             if (message.id in pinnedIds) return@forEachIndexed
             message.parts.forEachIndexed { partIndex, part ->
                 if (part is ChatMessagePart.Tool && !part.running &&
