@@ -43,7 +43,7 @@ fun SubagentChatScreen(
     onOpenSessionAutomation: ((String) -> Unit)? = null,
     onOpenSubagent: (String) -> Unit = {},
     onOpenTraceDetail: (String, com.mine.mio.core.domain.session.TraceRecord) -> Unit = { _, _ -> },
-    browserPane: (@Composable (String, Modifier, (String) -> Unit) -> Unit)? = null,
+    browserPane: (@Composable (String, Modifier, (String) -> Unit, (Boolean) -> Unit) -> Unit)? = null,
 ) {
     val sessions: SessionRepository = koinInject()
     val assistantRepo: AssistantRepository = koinInject()

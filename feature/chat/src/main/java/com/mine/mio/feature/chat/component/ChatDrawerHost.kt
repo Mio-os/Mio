@@ -7,8 +7,10 @@ import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -28,6 +30,7 @@ private const val pushContentScaleDrop = 0.08f
 internal fun ChatDrawerHost(
     drawerState: DrawerState,
     pushSidebar: Boolean,
+    browserActive: State<Boolean>,
     onSessionClick: (String) -> Unit,
     content: @Composable () -> Unit,
 ) {
@@ -36,6 +39,9 @@ internal fun ChatDrawerHost(
 
     ModalNavigationDrawer(
         drawerState = drawerState,
+        // 浏览器全屏/浮窗在场时关闭边缘手势：横向拖拽（含网页滑块验证）必须交给 WebView，
+        // 不允许被抽屉手势拦截；最小化（胶囊）态浏览器回调 false，抽屉手势照常可用。
+        gesturesEnabled = !browserActive.value,
         drawerContent = {
             ChatDrawer(
                 // isOpen = 抽屉开启（含手势过半）：门控底部昼夜时钟卡的 tick 与呼吸动画
@@ -74,6 +80,7 @@ private fun ChatDrawerHostPreview() {
         ChatDrawerHost(
             drawerState = rememberDrawerState(DrawerValue.Closed),
             pushSidebar = false,
+            browserActive = remember { mutableStateOf(false) },
             onSessionClick = {},
         ) {
             Box(Modifier.fillMaxSize())

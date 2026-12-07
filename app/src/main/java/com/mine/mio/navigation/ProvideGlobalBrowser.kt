@@ -24,7 +24,7 @@ import org.koin.compose.koinInject
 // 仅在连接本机节点时暴露本机 WebView 共享浏览器入口；连远端 Server 时隐藏，避免本机 WebView 与远端节点混淆。
 @Composable
 internal fun ProvideGlobalBrowser(
-    content: @Composable (browserPane: @Composable (String, Modifier, (String) -> Unit) -> Unit) -> Unit,
+    content: @Composable (browserPane: @Composable (String, Modifier, (String) -> Unit, (Boolean) -> Unit) -> Unit) -> Unit,
 ) {
     val session: BrowserSession = koinInject()
     val serverNodes: ServerNodesController = koinInject()
@@ -47,8 +47,8 @@ internal fun ProvideGlobalBrowser(
     val entry = remember(session, status, isRemote) {
         if (isRemote) null else GlobalBrowserEntry(status = status, onOpen = session::openManual)
     }
-    val pane = remember<@Composable (String, Modifier, (String) -> Unit) -> Unit>(session) {
-        { sessionId, modifier, onTarget -> BrowserPane(session, sessionId, modifier, onTarget) }
+    val pane = remember<@Composable (String, Modifier, (String) -> Unit, (Boolean) -> Unit) -> Unit>(session) {
+        { sessionId, modifier, onTarget, onActive -> BrowserPane(session, sessionId, modifier, onTarget, onActive) }
     }
     CompositionLocalProvider(LocalGlobalBrowserEntry provides entry) {
         content(pane)

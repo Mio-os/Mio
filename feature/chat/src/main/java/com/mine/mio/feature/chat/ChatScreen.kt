@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
@@ -51,7 +52,7 @@ fun ChatScreen(
     onPushTextEditorRoute: ((String) -> Unit)? = null,
     onSessionSelect: ((String) -> Unit)? = null,
     onNewChatClick: (() -> Unit)? = null,
-    browserPane: (@Composable (String, Modifier, (String) -> Unit) -> Unit)? = null,
+    browserPane: (@Composable (String, Modifier, (String) -> Unit, (Boolean) -> Unit) -> Unit)? = null,
 ) {
     val chrome by viewModel.chromeState.collectAsStateWithLifecycle()
     val shell by viewModel.shellState.collectAsStateWithLifecycle()
@@ -65,6 +66,9 @@ fun ChatScreen(
         shell.displayConfigBase.copy(hazeState = hazeState)
     }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
+    // 浏览器面板激活态（全屏/浮窗在场）：激活期间关掉抽屉边缘手势，横向拖拽（含网页滑块验证）留给 WebView，
+    // 最小化态回调 false 不误伤抽屉手势；读取点在 ChatDrawerHost 内，重组范围收敛在抽屉宿主。
+    val browserActive = remember { mutableStateOf(false) }
     val pushSidebar = shell.effectSettings.sidebarMode == SidebarMode.Push
     val scope = rememberCoroutineScope()
     val expandEditCallback = chatMessageEditor(viewModel, onPushTextEditorRoute)
@@ -132,7 +136,7 @@ fun ChatScreen(
     val browserSlot: (@Composable (Modifier) -> Unit)? = remember(browserPane, chrome.sessionId, viewModel) {
         val sid = chrome.sessionId.orEmpty()
         if (browserPane != null) {
-            { modifier -> browserPane(sid, modifier, viewModel::onBrowserTarget) }
+            { modifier -> browserPane(sid, modifier, viewModel::onBrowserTarget) { browserActive.value = it } }
         } else null
     }
     val taskBarState = rememberComposerTaskBarState(
@@ -155,6 +159,7 @@ fun ChatScreen(
             currentAssistant = shell.currentAssistant,
             hazeState = hazeState,
             drawerState = drawerState,
+            browserActive = browserActive,
             pushSidebar = pushSidebar,
             onSessionClick = { id ->
                 if (id == chrome.sessionId) scope.launch { drawerState.close() }
