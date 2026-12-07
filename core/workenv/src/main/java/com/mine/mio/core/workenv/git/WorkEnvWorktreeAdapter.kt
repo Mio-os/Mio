@@ -24,26 +24,15 @@ class WorkEnvWorktreeAdapter(
         val baseDir = roots.paths.directory(baseCwd)?.second ?: roots.workspace
         val created = GitWorktreeHelper.create(baseDir, agentId).getOrElse { return Result.failure(it) }
 
-        val workspaceCwd = when (roots.kind) {
-            WorkEnvKind.ANDROID_PROOT -> {
-                val wsCanon = roots.workspace.canonicalFile
-                if (!PathGuard.isInside(wsCanon, created.worktreeDir)) {
-                    GitWorktreeHelper.forceRemove(created.repoRoot, created.worktreeDir, created.branchName)
-                    return Result.failure(IllegalStateException("Git 仓库根目录超出 /workspace 范围，无法在容器内安全挂载 worktree。"))
-                }
-                val rel = PathGuard.relativeTo(wsCanon, created.worktreeDir)
-                "/workspace/$rel"
-            }
-            WorkEnvKind.HOST_SANDBOX -> {
-                val wsCanon = roots.workspace.canonicalFile
-                if (!PathGuard.isInside(wsCanon, created.worktreeDir)) {
-                    GitWorktreeHelper.forceRemove(created.repoRoot, created.worktreeDir, created.branchName)
-                    return Result.failure(IllegalStateException("Git 仓库根目录超出沙箱工作区范围，无法创建 worktree 隔离。"))
-                }
-                HostDirectoryPathPolicy.normalizeDisplay(created.worktreeDir)
-            }
-            WorkEnvKind.HOST_DIRECT -> HostDirectoryPathPolicy.normalizeDisplay(created.worktreeDir)
+        // 三端统一真实路径（方案 A）：worktree 的会话 cwd 一律是宿主机真实路径；
+        // 沙箱形态额外要求 worktree 必须落在本工作区内，直通形态不限。
+        if (roots.kind == WorkEnvKind.HOST_SANDBOX &&
+            !PathGuard.isInside(roots.workspace.canonicalFile, created.worktreeDir)
+        ) {
+            GitWorktreeHelper.forceRemove(created.repoRoot, created.worktreeDir, created.branchName)
+            return Result.failure(IllegalStateException("Git 仓库根目录超出沙箱工作区范围，无法创建 worktree 隔离。"))
         }
+        val workspaceCwd = HostDirectoryPathPolicy.normalizeDisplay(created.worktreeDir)
 
         return Result.success(
             SubagentWorktreeHandle(

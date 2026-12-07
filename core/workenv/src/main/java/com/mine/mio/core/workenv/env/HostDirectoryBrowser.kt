@@ -33,21 +33,22 @@ internal object HostDirectoryBrowser {
                 isDefault = true,
                 isWorkspace = true,
             )
-            if (roots.kind == WorkEnvKind.ANDROID_PROOT && roots.external != null) {
-                list += HostDirectoryRoot(
-                    id = "container_ext",
-                    label = "共享存储 (/ext)",
-                    path = "/ext",
-                )
-            } else if (roots.kind == WorkEnvKind.HOST_DIRECT) {
+            if (roots.kind == WorkEnvKind.HOST_DIRECT) {
                 appendHostQuickRoots(list, engine, isAndroid, isWindows, defaultPath, allowDirect = true)
+            }
+            val hostGranted = !isAndroid || engine.isHostStorageGranted()
+            val hint = when {
+                !isAndroid -> null
+                !hostGranted -> "授予全文件访问权限后可浏览手机存储目录"
+                roots.external == null -> "在工作区配置中开启全文件访问后可浏览手机存储目录"
+                else -> null
             }
             return HostDirectoryRoots(
                 osName = osName,
                 defaultPath = defaultPath,
                 roots = list.distinctBy { it.path },
-                hostAccessGranted = roots.external != null || !isAndroid,
-                permissionHint = if (isAndroid && roots.external == null) "授予全文件访问权限后可浏览手机存储目录" else null,
+                hostAccessGranted = hostGranted,
+                permissionHint = hint,
             )
         }
 
@@ -138,7 +139,7 @@ internal object HostDirectoryBrowser {
                 ?.sortedWith(compareBy<File>({ it.name.startsWith(".") }, { it.name.lowercase() }))
                 ?.take(MAX_DIR_ENTRIES)
                 ?.mapNotNull { child ->
-                    val childDisplay = childDisplayPath(roots, displayPath, child) ?: return@mapNotNull null
+                    val childDisplay = childDisplayPath(child) ?: return@mapNotNull null
                     HostDirectoryEntry(
                         name = child.name,
                         path = childDisplay,
@@ -176,7 +177,7 @@ internal object HostDirectoryBrowser {
         if (parentDir.isDirectory && parentDir.canWrite()) {
             if (!newDir.exists() && !newDir.mkdir()) return null
             if (!newDir.isDirectory) return null
-            val display = childDisplayPath(roots, parentDisplay, newDir) ?: return null
+            val display = childDisplayPath(newDir) ?: return null
             return roots.paths.directory(display)?.first
         }
         val bridge = engine.privilegedFileBridge?.takeIf { it.isActive() } ?: return null
@@ -269,22 +270,11 @@ internal object HostDirectoryBrowser {
     }
 
     private fun resolveParentDisplay(roots: WorkEnvEngine.Roots, displayPath: String, dir: File): String? {
-        if (roots.kind == WorkEnvKind.ANDROID_PROOT) {
-            val trimmed = displayPath.trimEnd('/')
-            val slash = trimmed.lastIndexOf('/')
-            if (slash <= 0) return null
-            val candidate = trimmed.substring(0, slash)
-            return roots.paths.directory(candidate)?.first?.takeIf { it != displayPath }
-        }
         val parent = dir.parentFile ?: return null
         val candidate = HostDirectoryPathPolicy.normalizeDisplay(parent.canonicalFile)
         return roots.paths.directory(candidate)?.first?.takeIf { it != displayPath }
     }
 
-    private fun childDisplayPath(roots: WorkEnvEngine.Roots, parentDisplay: String, child: File): String? =
-        if (roots.kind == WorkEnvKind.ANDROID_PROOT) {
-            "${parentDisplay.trimEnd('/')}/${child.name}"
-        } else {
-            runCatching { HostDirectoryPathPolicy.normalizeDisplay(child.canonicalFile) }.getOrNull()
-        }
+    private fun childDisplayPath(child: File): String? =
+        runCatching { HostDirectoryPathPolicy.normalizeDisplay(child.canonicalFile) }.getOrNull()
 }

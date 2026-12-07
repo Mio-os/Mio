@@ -78,12 +78,16 @@ class SwitchableWorkspaceRebinder(
             ?: client.chat.assistants.getById(session.assistantId)?.let(SessionConfig::of)
             ?: SessionConfig()
         val enabled = workspaceId.isNotBlank() && projectContext
-        if (inherited.workenvId == workspaceId && inherited.workspaceContext == enabled) return
+        val cwdValid = inherited.workspaceCwd.isBlank() ||
+            client.assets.workEnvs.resolveWorkDirectory(workspaceId, inherited.workspaceCwd) != null
+        if (inherited.workenvId == workspaceId && inherited.workspaceContext == enabled && cwdValid) return
         client.chat.sessions.updateConfig(sessionId) { cfg ->
             val current = cfg ?: inherited
+            val keepCwd = current.workenvId == workspaceId &&
+                (current.workspaceCwd.isBlank() || cwdValid)
             current.copy(
                 workenvId = workspaceId,
-                workspaceCwd = if (current.workenvId == workspaceId) current.workspaceCwd else "",
+                workspaceCwd = if (keepCwd) current.workspaceCwd else "",
                 workspaceContext = enabled,
                 workspaceBindingId = UUID.randomUUID().toString(),
             )

@@ -78,11 +78,13 @@ class WorkEnvFileRepositoryImpl(private val engine: WorkEnvEngine) : WorkEnvFile
     override suspend fun capabilities(): WorkEnvCapability =
         withContext(Dispatchers.IO) { engine.probe.get() }
 
-    // 按环境形态分流根视图：ANDROID_PROOT 走容器挂载根视图，宿主机形态直通工作区根目录视图
+    // 按工作区存储形态分流用户侧文件页视图：Android 工作区（无宿主机直挂路径）保留容器根视图（workspace/rootfs），
+    // 宿主机目录工作区直通对应根目录视图。
     private fun viewFor(envId: String): EnvironmentRootView? {
+        val meta = engine.store.metaFor(envId) ?: return null
         val envDir = engine.envDirFor(envId) ?: return null
         val roots = engine.roots(envId) ?: return null
-        return if (roots.kind == WorkEnvKind.ANDROID_PROOT) {
+        return if (meta.kind == WorkEnvKind.ANDROID_PROOT) {
             ContainerRootView(envDir, filesDir = roots.workspace, externalDir = roots.external)
         } else {
             HostDirectoryRootView(roots.workspace)

@@ -29,6 +29,7 @@ class ProotShellBackend(
             cwd = request.cwd,
             external = request.externalDir,
             project = request.workspaceDir,
+            cwdFile = request.cwdFile,
         )
 
     override suspend fun execute(request: ShellExecRequest): ShellResult =
@@ -41,6 +42,7 @@ class ProotShellBackend(
             project = request.workspaceDir,
             stdin = request.stdin,
             extraEnv = request.extraEnv,
+            cwdFile = request.cwdFile,
         )
 
     override fun shutdown() = executor.shutdown()

@@ -56,6 +56,8 @@ class WorkspaceDirectoryPathTest {
             HostDirectoryRoot("default", "默认工作目录", "/home/ubuntu/workspace", isDefault = true),
         )
         assertTrue(filterSwitchableRoots(single).isEmpty())
+        assertTrue(filterSwitchableRoots(single, "/home/ubuntu/workspace/demo").isEmpty())
+        assertEquals(1, filterSwitchableRoots(single, "/other/missing/path").size)
 
         val multi = listOf(
             HostDirectoryRoot("default", "默认工作目录", "/storage/emulated/0/Mio", isDefault = true),

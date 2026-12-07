@@ -92,30 +92,38 @@ class WorkEnvMetaTest {
         val repo = WorkEnvRepositoryImpl(engine)
         val files = WorkEnvFileRepositoryImpl(engine)
         val id = repo.create("Project").id
-        val privateDir = requireNotNull(engine.rootFor(id))
+        val privateDir = requireNotNull(engine.rootFor(id)).canonicalFile
+        val privateDisplay = com.mine.mio.core.workenv.env.HostDirectoryPathPolicy.normalizeDisplay(privateDir)
+        val projectDisplay = com.mine.mio.core.workenv.env.HostDirectoryPathPolicy.normalizeDisplay(project.canonicalFile)
         File(privateDir, "local.txt").writeText("private")
-        assertEquals("/workspace", repo.resolveWorkDirectory(id, "/workspace"))
+        assertEquals(privateDisplay, repo.resolveWorkDirectory(id, ""))
+        assertEquals(privateDisplay, repo.resolveWorkDirectory(id, "/workspace"))
         assertEquals(listOf("local.txt"), files.listDir(id, "workspace")?.map { it.name })
         assertNull(repo.resolveWorkDirectory(id, "/ext/project"))
+        assertNull(repo.resolveWorkDirectory(id, project.absolutePath))
 
         repo.setExtension(id, WorkEnvExtension(global = true))
         assertNull(engine.roots(id)?.external)
         granted = true
         val roots = requireNotNull(engine.roots(id))
         assertEquals(shared, roots.external)
-        assertEquals("/ext/project", repo.resolveWorkDirectory(id, "/ext//project/"))
-        val relative = roots.paths.resolve("/ext/project", "ext.txt")
-        assertEquals("/ext/project/ext.txt", relative.prefix + relative.rel)
+        assertEquals(projectDisplay, repo.resolveWorkDirectory(id, "/ext//project/"))
+        assertEquals(projectDisplay, repo.resolveWorkDirectory(id, project.absolutePath))
+        val relative = roots.paths.resolve(projectDisplay, "ext.txt")
         assertEquals(File(project, "ext.txt").canonicalFile, roots.paths.target(relative))
-        assertEquals(File(privateDir, "local.txt").canonicalFile,
-            roots.paths.target(roots.paths.resolve("/ext/project", "/workspace/local.txt")))
+        assertEquals(
+            File(privateDir, "local.txt").canonicalFile,
+            roots.paths.target(roots.paths.resolve(projectDisplay, "/workspace/local.txt")),
+        )
         assertEquals(listOf("ext.txt"), files.listDir(id, "ext/project")?.map { it.name })
 
         granted = false
         assertNull(repo.resolveWorkDirectory(id, "/ext/project"))
-        assertEquals("/workspace", repo.resolveWorkDirectory(id, "/workspace"))
+        assertNull(repo.resolveWorkDirectory(id, project.absolutePath))
+        assertEquals(privateDisplay, repo.resolveWorkDirectory(id, "/workspace"))
         granted = true
-        assertEquals("/ext/project", repo.resolveWorkDirectory(id, "/ext/project"))
+        assertEquals(projectDisplay, repo.resolveWorkDirectory(id, "/ext/project"))
+        assertEquals(projectDisplay, repo.resolveWorkDirectory(id, project.absolutePath))
         repo.setExtension(id, WorkEnvExtension())
         assertNull(engine.roots(id)?.external)
         assertEquals(listOf("local.txt"), files.listDir(id, "workspace")?.map { it.name })

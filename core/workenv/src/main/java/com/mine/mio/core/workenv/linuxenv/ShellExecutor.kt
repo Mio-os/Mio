@@ -1,6 +1,7 @@
 package com.mine.mio.core.workenv.linuxenv
 
 import com.mine.mio.core.model.LinuxEnvStatus
+import com.mine.mio.core.workenv.filecore.PathGuard
 import com.mine.mio.core.workenv.probe.BinaryLocator
 import com.mine.mio.core.workenv.process.ShellLaunchSpec
 import com.mine.mio.core.workenv.store.WorkEnvStore
@@ -50,8 +51,9 @@ class ShellExecutor(
         cwd: String,
         external: File?,
         project: File,
+        cwdFile: File? = null,
     ): ShellLaunchSpec {
-        val prep = prepare(envId, cwd, external, project)
+        val prep = prepare(envId, cwd, external, project, cwdFile)
         return ShellLaunchSpec(
             argv = argv(prep, ProotCommand.oneshotTail(prep.cwd, command)),
             env = env(prep),
@@ -70,8 +72,9 @@ class ShellExecutor(
         project: File,
         stdin: String? = null,
         extraEnv: Map<String, String> = emptyMap(),
+        cwdFile: File? = null,
     ): ShellResult = withContext(Dispatchers.IO) {
-        runOneShot(prepare(envId, cwd, external, project), command, timeoutMs, stdin, extraEnv)
+        runOneShot(prepare(envId, cwd, external, project, cwdFile), command, timeoutMs, stdin, extraEnv)
     }
 
     fun shutdown() = Unit
@@ -91,6 +94,7 @@ class ShellExecutor(
         val cwd: String,
         val externalDir: File?,
         val skillsDir: File?,
+        val extraHostBinds: List<File>,
     )
 
     private fun prepare(
@@ -98,6 +102,7 @@ class ShellExecutor(
         rawCwd: String,
         external: File? = externalRoot(envId),
         workspace: File? = workspaceRoot(envId),
+        cwdFile: File? = null,
     ): Prep {
         if (workspace == null || !workspace.isDirectory || !workspace.canRead()) {
             throw WorkEnvShellException("工作环境不存在或已删除、扩展目录不可访问，或全文件权限已撤销，请检查工作区配置")
@@ -123,7 +128,60 @@ class ShellExecutor(
         val tmpDir = File(baseDir, TMP_DIR_NAME).apply { mkdirs() }
         farm.ensure()
         RootfsPatcher.patch(rootDir)
-        return Prep(envId, imageId, rootDir, workspace, envTmpDir, prootExec, prootLoader, tmpDir, ProotCommand.containerCwd(rawCwd), external, skillsRoot())
+        val skills = skillsRoot()
+        val hostBinds = collectHostBinds(rootDir, workspace, external, skills, cwdFile)
+        val effectiveCwd = resolveEffectiveCwd(rawCwd, cwdFile, hostBinds)
+        return Prep(
+            envId = envId,
+            imageId = imageId,
+            rootDir = rootDir,
+            workspaceDir = workspace,
+            envTmpDir = envTmpDir,
+            prootExec = prootExec,
+            prootLoader = prootLoader,
+            tmpDir = tmpDir,
+            cwd = effectiveCwd,
+            externalDir = external,
+            skillsDir = skills,
+            extraHostBinds = hostBinds,
+        )
+    }
+
+    private fun collectHostBinds(
+        rootDir: File,
+        workspace: File,
+        external: File?,
+        skills: File?,
+        cwdFile: File?,
+    ): List<File> = buildList {
+        val rootCanon = runCatching { rootDir.canonicalFile }.getOrDefault(rootDir)
+        fun addIfMountable(dir: File?) {
+            val canon = runCatching { dir?.canonicalFile }.getOrNull() ?: return
+            if (!canon.isDirectory) return
+            if (canon == rootCanon || PathGuard.isInside(rootCanon, canon)) return
+            if (none { it == canon }) add(canon)
+        }
+        addIfMountable(workspace)
+        addIfMountable(external)
+        addIfMountable(skills)
+        if (cwdFile != null) {
+            val cwdCanon = runCatching { cwdFile.canonicalFile }.getOrNull()
+            if (cwdCanon != null && none { PathGuard.isInside(it, cwdCanon) }) {
+                addIfMountable(cwdCanon)
+            }
+        }
+    }
+
+    private fun resolveEffectiveCwd(
+        rawCwd: String,
+        cwdFile: File?,
+        hostBinds: List<File>,
+    ): String {
+        val cwdCanon = runCatching { cwdFile?.canonicalFile }.getOrNull()
+        if (cwdCanon != null && cwdCanon.isDirectory && hostBinds.any { PathGuard.isInside(it, cwdCanon) }) {
+            return cwdCanon.path.replace('\\', '/')
+        }
+        return ProotCommand.containerCwd(rawCwd)
     }
 
     // 单发执行（保留供直接 executeAuthorized 调用）；阻塞叶子包 runInterruptible
@@ -164,6 +222,7 @@ class ShellExecutor(
         tail = tail,
         externalDir = prep.externalDir,
         skillsDir = prep.skillsDir,
+        extraHostBinds = prep.extraHostBinds,
     )
 
     private fun env(prep: Prep): Map<String, String> = ProotCommand.env(prep.prootLoader, prep.tmpDir)

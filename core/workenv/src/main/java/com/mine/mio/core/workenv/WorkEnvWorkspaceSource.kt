@@ -8,6 +8,7 @@ import com.mine.mio.core.domain.workspace.WorkspaceText
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.WorkEnvKind
 import com.mine.mio.core.workenv.env.EnvironmentPathPolicy
+import com.mine.mio.core.workenv.env.HostDirectoryPathPolicy
 import com.mine.mio.core.workenv.filecore.PathGuard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -101,26 +102,15 @@ internal class WorkEnvWorkspaceSource(
         override suspend fun environment(tools: Set<String>): String = withContext(Dispatchers.IO) {
             val current = resolveRoots(binding.workenvId) ?: return@withContext ""
             val capabilities = buildList {
-                if (current.kind == WorkEnvKind.ANDROID_PROOT) {
-                    if (tools.any { it in FILE_TOOLS }) {
-                        add("文件根=/workspace")
-                        if (current.external != null) add("扩展根=/ext")
-                        if (engine.skillsDir != null) add("全局技能根=/skills")
-                    }
-                    val shellTools = tools.intersect(SHELL_TOOLS)
-                    if (shellTools.isNotEmpty() && engine.shellRouter.isAvailable(binding.workenvId)) {
-                        add("${shellTools.sorted().joinToString("/")}=${engine.shellRouter.describeTargets(binding.workenvId)}")
-                    }
-                } else {
-                    if (tools.any { it in FILE_TOOLS }) {
-                        val modeLabel = if (current.kind == WorkEnvKind.HOST_DIRECT) "宿主机直通" else "宿主机目录沙箱"
-                        add("环境=${current.descriptor.osName}（$modeLabel）")
-                        if (engine.skillsDir != null) add("全局技能根=/skills")
-                    }
-                    val shellTools = tools.intersect(SHELL_TOOLS)
-                    if (shellTools.isNotEmpty() && engine.shellRouter.isAvailable(binding.workenvId)) {
-                        add("${shellTools.sorted().joinToString("/")}=${engine.shellRouter.describeTargets(binding.workenvId)}")
-                    }
+                if (tools.any { it in FILE_TOOLS }) {
+                    val modeLabel = if (current.kind == WorkEnvKind.HOST_DIRECT) "宿主机直通" else "宿主机目录沙箱"
+                    add("环境=${current.descriptor.osName}（$modeLabel）")
+                    if (current.external != null) add("共享存储=${HostDirectoryPathPolicy.normalizeDisplay(current.external)}")
+                    if (engine.skillsDir != null) add("全局技能根=/skills")
+                }
+                val shellTools = tools.intersect(SHELL_TOOLS)
+                if (shellTools.isNotEmpty() && engine.shellRouter.isAvailable(binding.workenvId)) {
+                    add("${shellTools.sorted().joinToString("/")}=${engine.shellRouter.describeTargets(binding.workenvId)}")
                 }
             }
             if (capabilities.isEmpty()) "" else (listOf("默认工作目录=$cwd") + capabilities).joinToString("，")
