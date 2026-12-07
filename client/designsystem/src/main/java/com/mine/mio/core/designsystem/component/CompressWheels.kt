@@ -9,6 +9,7 @@ import com.mine.mio.core.model.COMPRESS_RATIO_STEP
 import com.mine.mio.core.model.COMPRESS_TRIGGER_PERCENT_MAX
 import com.mine.mio.core.model.COMPRESS_TRIGGER_PERCENT_MIN
 import com.mine.mio.core.model.COMPRESS_TRIGGER_PERCENT_STEP
+import com.mine.mio.core.model.DEFAULT_COMPRESS_TRIGGER_PERCENT
 
 // 上下文压缩四把滚轮（压缩方式 / 触发比例 / 保留比例 / 压缩比）的档位表与换算（纯函数，零 Compose 依赖）。
 // 全局 / 助手 / 会话三处共用；数字一律取 core:model 常量。
@@ -37,9 +38,12 @@ object CompressWheels {
     // 触发比例滚轮条目表（「50%」…「95%」）
     fun triggerEntries(): List<String> = triggerValues.map { "$it%" }
 
-    // 触发比例 → 滚轮初始索引（越界夹进范围）
+    // 触发比例 → 滚轮初始索引（越界夹进范围）。
+    // 0 = 旧库迁移行的「未设置/关」：滚轮回落默认档 75（不是最小档 50），确认后落默认值；
+    // 取消则保持 0 不动（引擎仍按「关」处理）。显示与引擎语义都不被这一眼篡改。
     fun triggerIndex(value: Int): Int {
-        val clamped = value.coerceIn(COMPRESS_TRIGGER_PERCENT_MIN, COMPRESS_TRIGGER_PERCENT_MAX)
+        val effective = if (value <= 0) DEFAULT_COMPRESS_TRIGGER_PERCENT else value
+        val clamped = effective.coerceIn(COMPRESS_TRIGGER_PERCENT_MIN, COMPRESS_TRIGGER_PERCENT_MAX)
         return triggerValues.indexOfFirst { it >= clamped }.coerceAtLeast(0)
     }
 
