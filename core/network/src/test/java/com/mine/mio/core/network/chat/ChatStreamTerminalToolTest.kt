@@ -85,6 +85,22 @@ class ChatStreamTerminalToolTest {
         assertEquals(1, run(ProviderType.Google, frame("STOP")).calls)
     }
 
+    @Test
+    fun `同帧正文尾巴先于工具开始事件交付`() = runBlocking {
+        // 同帧「正文尾巴 + 工具分片」：工具开始必须先让位于本帧正文增量，
+        // 否则正文尾巴会被排到工具行之后、拆成工具后的新正文段（真机表现为被截断后夹在工具之间）。
+        val frames = arrayOf(
+            """{"choices":[{"delta":{"role":"assistant","content":"好的。"}}]}""",
+            """{"choices":[{"delta":{"content":"尾巴","tool_calls":[{"index":0,"id":"c1","function":{"name":"count","arguments":"{}"}}]}}]}""",
+            openAiEnd("tool_calls"),
+        )
+        val events = run(ProviderType.OpenAI, *frames).events
+        val textIdx = events.indexOfFirst { it is ChatStreamEvent.TextDelta && it.text == "尾巴" }
+        val startIdx = events.indexOfFirst { it is ChatStreamEvent.ToolCallStart }
+        assertTrue(textIdx >= 0 && startIdx >= 0, "应同时收到正文尾巴与工具开始事件: $events")
+        assertTrue(textIdx < startIdx, "同帧正文尾巴必须早于工具开始事件: $events")
+    }
+
     private fun assertRejected(result: Observed) {
         assertEquals(0, result.calls, "A failed response cannot execute any accumulated tool")
         assertEquals(1, result.events.count { it is ChatStreamEvent.Failed })
