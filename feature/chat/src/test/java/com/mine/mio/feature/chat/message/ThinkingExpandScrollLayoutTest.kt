@@ -30,9 +30,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 
-// 手动展开契约（ui-rules.md §3.9，Robolectric / JVM）：
-// ① 预计带内时展开中不逐帧补滚，停稳后最多补一次；大展开保住点击时读位。
-// ② 展开整屏长思考再收起回到不足一屏后，自动回归跟随态（FAB 消失），唤起/收起键盘与展开前完全一致。
+// 手动展开契约（滚动与跟随实现全账 §13 + MessageScrollController.onManualExpand，Robolectric / JVM）：
+// ① 手动展开即暂停跟底（点开 = 读位）：展开过程不逐帧拉动、停稳后不回拽；内容超出视口时回底按钮在场。
+// ② 大展开保住点击时读位；收起回到不足一屏后 onLayout 静默复跟（回底按钮消失），键盘跟随与展开前一致。
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w393dp-h800dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -85,7 +85,7 @@ class ThinkingExpandScrollLayoutTest {
                 sample()
             }
             assertSettledExpansion(before, outer)
-            assertFalse("带内展开应保持跟随",
+            assertTrue("手动展开即读位暂停跟底，超出视口时回底按钮应在场",
                 compose.onAllNodesWithContentDescription("回到底部").fetchSemanticsNodes().isNotEmpty())
             val innerClickTop = outer.last().userTop
             compose.onNodeWithText("思考了", substring = true).performClick()

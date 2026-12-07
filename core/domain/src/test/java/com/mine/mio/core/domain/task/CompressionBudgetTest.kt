@@ -4,6 +4,8 @@ import com.mine.mio.core.domain.attachment.filekind.DocumentPromptText
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
+import com.mine.mio.core.model.GenerationStats
+import com.mine.mio.core.model.ReplyContextBudget
 import com.mine.mio.core.model.TokenUsage
 import java.io.File
 import kotlin.test.Test
@@ -41,6 +43,30 @@ class CompressionBudgetTest {
             CompressionBudget.estimateMessagesTokens(listOf(big)) >= 400,
             "长工具结果必须计入（否则预算严重低估）",
         )
+    }
+
+    // 思考原文计入估算（2026-12-07 修正）：思考回传开着时思考全量进请求（真机实测 473K ≈ 含思考估算 459K），
+    // 不计会把整窗估小 ~1/3，保留边界与门禁系统性失准。
+    @Test
+    fun `思考原文按全量计额`() {
+        val msg = ChatMessage(
+            "m", ChatRole.Assistant,
+            listOf(ChatMessagePart.Thinking("想".repeat(100), 1L, 2L), ChatMessagePart.Text("答")),
+        )
+        assertEquals(100 + 1 + 4, CompressionBudget.estimateMessagesTokens(listOf(msg)))
+    }
+
+    // 视图口径（无锚点）：清理/折叠改写链后锚点（改写前实测）失效，重测必须不被锚点毒化。
+    @Test
+    fun `窗口视图估算不参与锚点`() {
+        val anchored = ChatMessage(
+            "a1", ChatRole.Assistant, listOf(ChatMessagePart.Text("哦".repeat(96))),
+            stats = GenerationStats(contextBudget = ReplyContextBudget(150_000, 50, 0)),
+        )
+        val chain = listOf(user("u0", "啊".repeat(96)), anchored)
+        // 锚点口径 = 实测 150K+；视图口径 = 两条纯估算 ≈ 200
+        assertEquals(200, CompressionBudget.windowEstimateTokens(chain))
+        assertTrue(CompressionBudget.historyTokens(chain) > 100_000, "锚点口径应如实反映实测")
     }
 
     // 没有上一轮 usage ⇒ 回落纯字符估算（窗口全量 + 本轮输入）。

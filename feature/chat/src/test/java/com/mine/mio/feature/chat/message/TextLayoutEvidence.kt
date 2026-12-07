@@ -1,6 +1,8 @@
 package com.mine.mio.feature.chat.message
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -34,9 +36,11 @@ internal fun List<SemanticsNode>.textEvidence(marker: String): TextLayoutEvidenc
     for (node in matches) {
         val layouts = mutableListOf<TextLayoutResult>()
         node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
+        var coveredByLayout = false
         for (layout in layouts) {
             val start = layout.layoutInput.text.text.indexOf(marker)
             if (start < 0) continue
+            coveredByLayout = true
             val coordinates = node.layoutInfo.coordinates
             val clip = node.boundsInRoot
             val boxes = (start until start + marker.length).filter { !marker[it - start].isWhitespace() }.map { offset ->
@@ -54,6 +58,18 @@ internal fun List<SemanticsNode>.textEvidence(marker: String): TextLayoutEvidenc
                     box.top >= clip.top - 1 && box.bottom <= clip.bottom + 1
             }
             candidate = TextLayoutEvidence(true, visible, bounds, clip)
+            if (visible) return candidate
+        }
+        // Canvas 直绘文本（StableText/MarkdownTable 快路径）只发布语义 Text、没有 GetTextLayoutResult；
+        // 叶子节点上布局框 == 字形框，用「未裁剪布局框 ⊆ 裁剪后可见框」做几何等价判定。
+        if (!coveredByLayout && node.children.isEmpty()) {
+            val topLeft = node.layoutInfo.coordinates.localToRoot(Offset.Zero)
+            val unclipped = Rect(topLeft, Size(node.size.width.toFloat(), node.size.height.toFloat()))
+            val clip = node.boundsInRoot
+            val visible = clip.width > 0 && clip.height > 0 &&
+                unclipped.left >= clip.left - 1 && unclipped.right <= clip.right + 1 &&
+                unclipped.top >= clip.top - 1 && unclipped.bottom <= clip.bottom + 1
+            candidate = TextLayoutEvidence(true, visible, unclipped, clip)
             if (visible) return candidate
         }
     }

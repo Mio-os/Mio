@@ -61,7 +61,9 @@ class TextLayoutEvidenceTest {
         }
     }
 
-    @Test fun semanticTextWithoutTextLayoutCannotSatisfyTheVisibilityAssertion() {
+    // Canvas 直绘文本（StableText/MarkdownTable 快路径）只发布语义 Text、没有 GetTextLayoutResult：
+    // 叶子节点改按「布局框 ⊆ 裁剪后可见框」几何判定 —— 在屏内即通过（旧契约「无布局一律不可见」随快路径作废）。
+    @Test fun onScreenSemanticsTextWithoutLayoutPassesByGeometry() {
         compose.setContent {
             val view = LocalView.current as RootForTest
             SideEffect { root = view }
@@ -71,7 +73,39 @@ class TextLayoutEvidenceTest {
         compose.runOnIdle {
             val evidence = placedSemantics(root).textEvidence("NOT_DRAWN")
             assertTrue(evidence.present)
-            assertFalse(evidence.fullyWithinClip)
+            assertTrue("On-screen childless semantics text must pass by geometry: $evidence", evidence.fullyWithinClip)
+        }
+    }
+
+    // 几何判定的反向钉子：同样的无布局文本被滚出屏外时必须失败，滚回后必须通过。
+    @Test fun offscreenSemanticsTextWithoutLayoutFailsByGeometryUntilScrolledBack() {
+        lateinit var scroll: androidx.compose.foundation.ScrollState
+        compose.setContent {
+            val view = LocalView.current as RootForTest
+            SideEffect { root = view }
+            scroll = rememberScrollState()
+            Box(Modifier.width(260.dp).height(120.dp).verticalScroll(scroll)) {
+                androidx.compose.foundation.layout.Column {
+                    Box(Modifier.height(500.dp))
+                    Box(
+                        Modifier
+                            .height(40.dp)
+                            .semantics { text = AnnotatedString("PHANTOM_END") },
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.runOnIdle {
+            val before = placedSemantics(root).textEvidence("PHANTOM_END")
+            assertTrue(before.present)
+            assertFalse("Off-screen childless semantics text must fail by geometry: $before", before.fullyWithinClip)
+            runBlocking { scroll.scrollTo(scroll.maxValue) }
+        }
+        compose.waitForIdle()
+        compose.runOnIdle {
+            val after = placedSemantics(root).textEvidence("PHANTOM_END")
+            assertTrue("Scrolled back into view, geometry must pass: $after", after.fullyWithinClip)
         }
     }
 }

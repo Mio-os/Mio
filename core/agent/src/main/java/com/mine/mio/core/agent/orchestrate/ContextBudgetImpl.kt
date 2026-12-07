@@ -98,7 +98,8 @@ class ContextBudgetImpl(
             chain
         }
         val viewBudget = if (prunePlan.stubbedCalls > 0) {
-            CompressionBudget.historyTokens(view, pendingInput)
+            // 锚点量的是清理前的实测回放，清理后已失效：改用视图口径（纯估算）重测将要发送的窗口
+            CompressionBudget.windowEstimateTokens(view, pendingInput)
         } else {
             budget
         }
@@ -122,7 +123,8 @@ class ContextBudgetImpl(
                 val outcome = run(assistant, sessionId, view, decision.plan, sessionConfig, chatModelId)
                 when (outcome) {
                     is BudgetOutcome.Compressed -> {
-                        val post = CompressionBudget.historyTokens(outcome.chain, pendingInput)
+                        // 折叠同样改写了链：锚点已失效，压后复测一律走视图口径
+                        val post = CompressionBudget.windowEstimateTokens(outcome.chain, pendingInput)
                         val stillOver = if (trigger == Trigger.Auto && line > 0 && post > line) post else 0
                         if (trigger == Trigger.Auto) {
                             if (stillOver > 0) {
@@ -167,7 +169,8 @@ class ContextBudgetImpl(
             )
             if (config.modelId.isBlank() || config.windowTokens <= 0 || config.triggerPercent <= 0) return false
             val pinnedIds = contextViewStore?.get(sessionId)?.pinnedIds.orEmpty()
-            // 预热区判定与 fold 同口径：先按清理后的视图预算计量（清理已能压在线下时，没必要预热摘要）
+            // 预热区判定与 fold 同口径：清理已能压在线下时没必要预热摘要；
+            // 清理后同样用视图口径重测（锚点对清理后的链失效）
             val rawBudget = CompressionBudget.historyTokens(chain, "")
             val prunePlan = com.mine.mio.core.domain.task.CompactionPrune.plan(chain, pinnedIds)
             val view = if (prunePlan.stubbedCalls > 0) {
@@ -175,7 +178,7 @@ class ContextBudgetImpl(
             } else {
                 chain
             }
-            val budget = if (prunePlan.stubbedCalls > 0) CompressionBudget.historyTokens(view, "") else rawBudget
+            val budget = if (prunePlan.stubbedCalls > 0) CompressionBudget.windowEstimateTokens(view, "") else rawBudget
             val triggerLine = CompressionPlanner.rulerTokens(config.windowTokens, config.triggerPercent)
             val prePercent = (config.triggerPercent - PRECOMPACT_LEAD_PERCENT).coerceAtLeast(1)
             val preLine = CompressionPlanner.rulerTokens(config.windowTokens, prePercent)

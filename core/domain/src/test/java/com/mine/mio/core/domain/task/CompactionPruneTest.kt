@@ -93,6 +93,26 @@ class CompactionPruneTest {
     }
 
     @Test
+    fun `摘要行之前的工具不清理`() {
+        // 摘要行把前史挡在发送窗口外：其上的工具调用不进请求，清了只虚增计数与释放量的口径
+        val preSummary = (0 until 12).map { toolMsg("old$it", 2_500) }
+        val summary = ChatMessage(
+            id = "sum",
+            role = ChatRole.Assistant,
+            parts = listOf(ChatMessagePart.Summary("摘要", "f", "t")),
+        )
+        val window = (0 until 4).map { toolMsg("new$it", 2_500) }
+        val chain = preSummary + summary + window
+
+        val plan = CompactionPrune.plan(chain)
+
+        // 窗口内只有 4 次调用，全部落在「保留最近 5 次」里 ⇒ 不清；
+        // 若不按窗口收口，12 个前史大结果会全部被清（stubbed=12）——本用例反向钉死这一点
+        assertEquals(0, plan.stubbedCalls)
+        assertEquals(0, CompactionPrune.plan(window).stubbedCalls)
+    }
+
+    @Test
     fun `无清理项时视图原样返回`() {
         val chain = listOf(userMsg("u1"), toolMsg("t1", 10))
         val view = CompactionView.promptChain(chain)

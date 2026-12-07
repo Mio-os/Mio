@@ -55,7 +55,7 @@ class StreamThinkingExpandCollapseLayoutTest {
     }
 
     @Test
-    fun `流式生成期间展开思考再折叠后即使下方已有正文仍应恢复自动跟随`() {
+    fun `流式生成期间展开思考再折叠后下方仍有超屏正文时不自动回跟需显式回底`() {
         val longThinking = (1..48).joinToString("\n") { "第 $it 步深度推理分析，把思考区撑满一整屏高度。" }
         val u1 = ChatMessage("u1", ChatRole.User, listOf(ChatMessagePart.Text("小猫咪")))
         var messages by mutableStateOf(listOf(u1))
@@ -140,16 +140,30 @@ class StreamThinkingExpandCollapseLayoutTest {
         compose.runOnIdle { generating = false }
         compose.waitForIdle()
 
-        val finalAxis = scrollAxis()!!
+        // 5) 收起后下方仍有超屏正文：读位结束不自动回跟（§13 规则），列表保持脱离、回底按钮在场
+        val detachedAxis = scrollAxis()!!
+        println("STREAM_COLLAPSE axis=$detachedAxis")
         assertTrue(
-            "Expected auto-follow to bottom after collapse+stream, got $finalAxis",
-            finalAxis.second > 500f && finalAxis.second - finalAxis.first <= 50f,
+            "Collapse with body still over one screen must not auto-follow: $detachedAxis",
+            detachedAxis.second - detachedAxis.first > 50f,
         )
 
+        // 6) 用户显式回底（回底按钮）恢复跟随到底
+        compose.onNodeWithContentDescription("回到底部").performClick()
+        compose.mainClock.advanceTimeBy(400L)
+        compose.waitForIdle()
+        val returnedAxis = scrollAxis()!!
+        println("STREAM_RETURNED axis=$returnedAxis")
+        assertTrue(
+            "Explicit return-to-bottom must restore follow: $returnedAxis",
+            returnedAxis.second - returnedAxis.first <= 50f,
+        )
+
+        // 7) 回底后手动上下滚动仍然可用
         compose.onRoot().performTouchInput { swipeDown() }
         compose.waitForIdle()
         val afterDown = scrollAxis()!!
-        assertTrue("Expected swipeDown to scroll up: final=$finalAxis afterDown=$afterDown", afterDown.first < finalAxis.first)
+        assertTrue("Expected swipeDown to scroll up: returned=$returnedAxis afterDown=$afterDown", afterDown.first < returnedAxis.first)
 
         compose.onRoot().performTouchInput { swipeUp() }
         compose.waitForIdle()
