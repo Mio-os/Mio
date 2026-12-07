@@ -189,6 +189,29 @@ class ContextBudgetImplTest {
     }
 
     @Test
+    fun `自动档越线且清理即够：返回 Pruned 不触达引擎`() = runTest {
+        // 窗口 200000 × 触发 8% = 线 16000；12 次 2500 token 工具调用 ≈ 30000 > 线；
+        // 保留最近 5 次 + 清理 7 次 ⇒ 清理后 ≈ 12.9k ≤ 线 → Pruned（不摘摘要）
+        val sessions = FakeSessions().apply { rows["s1"] = session(config(trigger = 8)) }
+        val (impl, _) = budget(sessions, window = 200_000, compress = { _, _, _ -> TODO("不应触达引擎") })
+        val chain = (0 until 12).map { i ->
+            ChatMessage(
+                id = "t$i",
+                role = ChatRole.Assistant,
+                parts = listOf(ChatMessagePart.Tool("web_search", content = "啊".repeat(2_500), arguments = """{"q":"x"}""")),
+            )
+        }
+
+        val outcome = impl.fold(assistant(), "s1", chain, Trigger.Auto, "")
+
+        assertTrue(outcome is BudgetOutcome.Pruned, "实际=$outcome")
+        outcome as BudgetOutcome.Pruned
+        assertEquals(7, outcome.prunedCalls)
+        assertTrue(outcome.freedTokens > 0)
+        assertTrue(CompressionBudget.historyTokens(outcome.chain) <= 16_000)
+    }
+
+    @Test
     fun `引擎失败：Failed 带可读原因`() = runTest {
         val sessions = FakeSessions().apply { rows["s1"] = session(config()) }
         val (impl, _) = budget(sessions, compress = { _, _, _ -> CompressionOutcome.Failed("压缩模型没有返回内容") })

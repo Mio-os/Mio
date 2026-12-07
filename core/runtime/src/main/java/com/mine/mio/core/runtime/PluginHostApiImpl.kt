@@ -362,6 +362,11 @@ class PluginHostApiImpl(
                     foldedCount = outcome.foldedCount,
                 )
             }
+            is BudgetOutcome.Pruned -> PluginAgentCompactResult(
+                compacted = false,
+                sessionId = sessionId,
+                reason = "pruned:${outcome.prunedCalls}",
+            )
             is BudgetOutcome.Skipped -> PluginAgentCompactResult(
                 compacted = false,
                 sessionId = sessionId,

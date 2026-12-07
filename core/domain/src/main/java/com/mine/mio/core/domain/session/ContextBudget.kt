@@ -19,14 +19,25 @@ interface ContextBudget {
     ): BudgetOutcome
 }
 
-// 压缩落点：Compressed = 摘要已落库并接回缝上的新链；其余 = 本轮不压（原链照用）。
+// 压缩落点：Compressed = 摘要已落库并接回缝上的新链；Pruned = 仅清理旧工具输出（无摘要、不落库）；
+// 其余 = 本轮不压（原链照用）。
 sealed class BudgetOutcome {
     // foldedCount = 折叠区真消息条数（不含被吸收的上一条摘要行；提示文案用）。
     // injectedContexts = 会话 COMPACT 钩子返回的上下文片段，由调用方投影进本轮首步提示词。
+    // stillOverTokens = 压缩后估算仍越线的 token 数（0 = 已回到线下；自动档告警与熔断用）。
     data class Compressed(
         val chain: List<ChatMessage>,
         val foldedCount: Int,
         val injectedContexts: List<String> = emptyList(),
+        val stillOverTokens: Int = 0,
+    ) : BudgetOutcome()
+
+    // prunedCalls = 本次清理的旧工具调用数；freedTokens = 估算释放量。
+    // chain = 清理后的模型视图（只用于发送；库与 UI 原文不动）。
+    data class Pruned(
+        val chain: List<ChatMessage>,
+        val prunedCalls: Int,
+        val freedTokens: Int,
     ) : BudgetOutcome()
 
     // reason = null 表示静默不压（会话行不在等边缘态）；非 null = decide 门禁原因（手动档回音用）。

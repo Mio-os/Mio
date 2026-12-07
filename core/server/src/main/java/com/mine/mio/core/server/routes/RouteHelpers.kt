@@ -94,6 +94,13 @@ internal fun BudgetOutcome?.toDto(): CompressResponseDto = when (this) {
         foldedCount = foldedCount,
         chain = chain,
     )
+    // 仅清理：只回链与计数（客户端据此把清理后的链用于本轮发送）
+    is BudgetOutcome.Pruned -> CompressResponseDto(
+        outcome = "PRUNED",
+        chain = chain,
+        prunedCalls = prunedCalls,
+        freedTokens = freedTokens,
+    )
     is BudgetOutcome.Skipped -> CompressResponseDto(
         outcome = "SKIPPED",
         reason = reason?.name,

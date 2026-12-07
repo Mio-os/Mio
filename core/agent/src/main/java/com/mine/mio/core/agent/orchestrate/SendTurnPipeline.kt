@@ -131,7 +131,12 @@ class SendTurnPipeline(
             val newText = parts.filterIsInstance<ChatMessagePart.Text>().joinToString("") { it.content }
             val sent = if (override == null) budget?.fold(assistant, sessionId, history, Trigger.Auto, newText) else null
             val compressed = sent as? BudgetOutcome.Compressed
-            val promptChain = compressed?.chain ?: history
+            // 压缩结论链：摘要链（Compressed）或仅清理链（Pruned）都进 prompt；其余原链
+            val promptChain = when (val result = sent) {
+                is BudgetOutcome.Compressed -> result.chain
+                is BudgetOutcome.Pruned -> result.chain
+                else -> history
+            }
             val compactReminder = compressed?.injectedContexts?.let {
                 com.mine.mio.core.domain.lifecycle.SessionContextDiff()
                     .project(it, com.mine.mio.core.domain.lifecycle.SessionLifecycleSource.COMPACT)
