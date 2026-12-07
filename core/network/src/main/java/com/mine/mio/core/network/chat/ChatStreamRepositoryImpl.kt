@@ -180,18 +180,19 @@ class ChatStreamRepositoryImpl(
                         val events = runCatching {
                             if (frameObj != null) format.parseDelta(frameObj) else format.parseDelta(payload)
                         }.getOrDefault(emptyList())
-                        // 已知名字的工具调用先发 ToolCallStart（每个只发一次），UI 立即渲染执行中行
-                        toolCallsAcc.values.forEach { acc ->
-                            val name = acc.name
-                            if (!name.isNullOrEmpty() && acc.startEmitted.compareAndSet(false, true)) {
-                                deliver(ChatStreamEvent.ToolCallStart(name))
-                            }
-                        }
                         events.forEach { event ->
                             when (event) {
                                 is ChatStreamEvent.Failed -> terminal = event
                                 is ChatStreamEvent.Done -> if (terminal !is ChatStreamEvent.Failed) terminal = event
                                 else -> deliver(event)
+                            }
+                        }
+                        // 工具开始行必须晚于本帧正文/思考增量（每个调用只发一次）：
+                        // 同帧「正文尾巴 + 工具分片」时，尾巴只能落进本段正文，不能排到工具行之后被拆成新正文段。
+                        toolCallsAcc.values.forEach { acc ->
+                            val name = acc.name
+                            if (!name.isNullOrEmpty() && acc.startEmitted.compareAndSet(false, true)) {
+                                deliver(ChatStreamEvent.ToolCallStart(name))
                             }
                         }
                         if (terminal is ChatStreamEvent.Failed ||
