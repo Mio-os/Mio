@@ -127,16 +127,28 @@ class SendTurnPipeline(
                 listener.onTurnFailed("会话绑定的模型已被删除，请重新选择模型")
                 return
             }
-            // 压缩下沉：管线自动判断（与 UI 发送路径同一决策）；折叠链进 prompt，原链做锚
+            // 触顶同步压缩：越过触顶线时占用前台阻塞状态；失败直接报错停下，绝不强发超限上下文。
             val newText = parts.filterIsInstance<ChatMessagePart.Text>().joinToString("") { it.content }
-            val sent = if (override == null) budget?.fold(assistant, sessionId, history, Trigger.Auto, newText) else null
-            val compressed = sent as? BudgetOutcome.Compressed
-            // 压缩结论链：摘要链（Compressed）或仅清理链（Pruned）都进 prompt；其余原链
-            val promptChain = when (val result = sent) {
-                is BudgetOutcome.Compressed -> result.chain
-                is BudgetOutcome.Pruned -> result.chain
-                else -> history
+            val sent = if (override == null) {
+                budget?.fold(
+                    assistant = assistant,
+                    sessionId = sessionId,
+                    chain = history,
+                    trigger = Trigger.Auto,
+                    pendingInput = newText,
+                    onStatus = { label ->
+                        if (label != null) listener.onActivityStarted(UserTurnPreparation.COMPACT_ACTIVITY_ID, UserTurnPreparation.COMPACT_STAGE, label)
+                        else listener.onActivityEnded(UserTurnPreparation.COMPACT_ACTIVITY_ID, UserTurnPreparation.COMPACT_STAGE)
+                    },
+                )
+            } else null
+            if (sent is BudgetOutcome.Failed) {
+                val reason = sent.reason?.takeIf(String::isNotBlank) ?: "压缩失败"
+                listener.onTurnFailed("上下文压缩失败：$reason")
+                return
             }
+            val compressed = sent as? BudgetOutcome.Compressed
+            val promptChain = compressed?.chain ?: history
             val compactReminder = compressed?.injectedContexts?.let {
                 com.mine.mio.core.domain.lifecycle.SessionContextDiff()
                     .project(it, com.mine.mio.core.domain.lifecycle.SessionLifecycleSource.COMPACT)

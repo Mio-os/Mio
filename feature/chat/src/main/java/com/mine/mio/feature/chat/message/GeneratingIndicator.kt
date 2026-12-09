@@ -39,6 +39,7 @@ internal const val GeneratingIndicatorTag = "generating-indicator"
 internal fun TailGeneratingIndicator(
     visible: Boolean,
     retryLabel: String?,
+    statusLabel: String? = null,
 ) {
     val visibility = remember { MutableTransitionState(false) }
     visibility.targetState = visible
@@ -52,18 +53,21 @@ internal fun TailGeneratingIndicator(
             layout(constraints.maxWidth, 0) { child.placeRelative((constraints.maxWidth - child.width) / 2, gap) }
         },
     ) {
-        GeneratingIndicator(retryLabel)
+        GeneratingIndicator(retryLabel = retryLabel, statusLabel = statusLabel)
     }
 }
 
-// 生成中指示器：仅在等待模型首字（纯转圈）与网络瞬态重试（原因文案）期间显示；
-// 钩子/自动化执行过程归消息气泡内 ProcessFoldRow 承载，不污染本指示器。
+// 生成中指示器：仅响应等待模型首字（纯转圈）、前台触顶压缩阻塞态（副色文案）与网络瞬态重试（红字原因）；
+// 普通钩子/自动化执行过程归消息气泡内 ProcessFoldRow 承载，不污染本指示器。
 @Composable
 fun GeneratingIndicator(
     retryLabel: String? = null,
+    statusLabel: String? = null,
     modifier: Modifier = Modifier,
 ) {
-    if (retryLabel == null) {
+    val label = retryLabel ?: statusLabel
+    val isError = retryLabel != null
+    if (label == null) {
         ContainedLoadingIndicator(
             modifier = modifier.size(SpinnerSize).testTag(GeneratingIndicatorTag),
             // 去掉容器背景圆，只留扫动弧；弧色跟随主题主色
@@ -82,9 +86,9 @@ fun GeneratingIndicator(
                 indicatorColor = MaterialTheme.colorScheme.primary,
             )
             Text(
-                text = retryLabel,
+                text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.textColors.danger,
+                color = if (isError) MaterialTheme.textColors.danger else MaterialTheme.textColors.secondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -98,6 +102,7 @@ private fun GeneratingIndicatorPreview() {
     MioTheme {
         Column {
             GeneratingIndicator()
+            GeneratingIndicator(statusLabel = "正在压缩上下文…")
             GeneratingIndicator(retryLabel = "正在重试 2/3 · 429 请求过频")
         }
     }

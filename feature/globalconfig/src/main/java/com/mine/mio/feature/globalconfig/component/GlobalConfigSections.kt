@@ -9,6 +9,7 @@ import androidx.compose.ui.res.stringResource
 import com.mine.mio.core.designsystem.component.BindingSection
 import com.mine.mio.core.designsystem.component.BindingSectionCard
 import com.mine.mio.core.designsystem.component.CardGroup
+import com.mine.mio.core.designsystem.component.CompressWheels
 import com.mine.mio.core.designsystem.component.ConfigurationBinding
 import com.mine.mio.core.designsystem.component.OptionPickerItem
 import com.mine.mio.core.designsystem.component.ValuePill
@@ -44,27 +45,24 @@ internal fun GlobalModelTab(state: GlobalConfigUiState, actions: GlobalConfigAct
     }
 }
 
-// 「上下文压缩」分区：压缩方式（触顶压缩 / 预压缩）+ 触发/保留/压缩比三行。
+// 「上下文压缩」分区：预压缩比例 / 触顶压缩比例 / 保留比例 / 压缩比四行。
 @Composable
 private fun GlobalCompressSection(config: SessionConfig, actions: GlobalConfigActions) {
-    val triggerPercent = config.compressTriggerPercent
+    val offLabel = stringResource(R.string.global_config_compress_off)
     CardGroup(title = { Text(stringResource(R.string.global_config_compress)) }) {
         item(
-            onClick = { actions.openPicker(GlobalConfigPicker.CompressMode) },
-            headlineContent = { Text(stringResource(R.string.global_config_compress_mode)) },
+            onClick = { actions.openPicker(GlobalConfigPicker.CompressPrecompact) },
+            headlineContent = { Text(stringResource(R.string.global_config_compress_precompact)) },
             trailingContent = {
-                ValuePill(
-                    text = stringResource(
-                        if (config.compressPrecompact) R.string.global_config_compress_mode_precompact
-                        else R.string.global_config_compress_mode_threshold,
-                    ),
-                )
+                ValuePill(text = CompressWheels.percentOrOff(config.compressPrecompactPercent, offLabel))
             },
         )
         item(
             onClick = { actions.openPicker(GlobalConfigPicker.CompressTrigger) },
             headlineContent = { Text(stringResource(R.string.global_config_compress_trigger)) },
-            trailingContent = { ValuePill(text = "$triggerPercent%") },
+            trailingContent = {
+                ValuePill(text = CompressWheels.percentOrOff(config.compressTriggerPercent, offLabel))
+            },
         )
         item(
             onClick = { actions.openPicker(GlobalConfigPicker.CompressKeep) },

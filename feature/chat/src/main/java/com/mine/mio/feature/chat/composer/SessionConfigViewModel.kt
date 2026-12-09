@@ -36,8 +36,8 @@ internal class SessionConfigViewModel(
     fun selectCompressModel(owner: SessionConfigOwner, modelId: String) =
         viewModelScope.launch { configs.setCompressModel(owner, modelId) }
 
-    fun setCompressPrecompact(owner: SessionConfigOwner, precompact: Boolean) =
-        viewModelScope.launch { configs.setCompressPrecompact(owner, precompact) }
+    fun setCompressPrecompactPercent(owner: SessionConfigOwner, percent: Int) =
+        viewModelScope.launch { configs.setCompressPrecompactPercent(owner, percent) }
 
     fun setCompressTrigger(owner: SessionConfigOwner, percent: Int) =
         viewModelScope.launch { configs.setCompressTrigger(owner, percent) }

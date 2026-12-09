@@ -60,10 +60,8 @@ class GlobalConfigViewModel(
 
 
     // ---- 上下文压缩 ----
-    // 压缩方式二选一（true = 预压缩，false = 触顶压缩）。
-    fun onCompressModeSelect(precompact: Boolean) = write {
-        it.copy(compressPrecompact = precompact)
-    }
+    // 预压缩比例（0 = 关闭，30..90）。
+    fun onCompressPrecompactSelect(value: Int) = write { it.copy(compressPrecompactPercent = value) }
 
     fun onCompressTriggerSelect(value: Int) = write { it.copy(compressTriggerPercent = value) }
 

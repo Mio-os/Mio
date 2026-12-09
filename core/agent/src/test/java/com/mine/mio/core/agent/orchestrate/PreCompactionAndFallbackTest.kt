@@ -10,6 +10,7 @@ import com.mine.mio.core.domain.session.BudgetOutcome
 import com.mine.mio.core.domain.task.CompressionBudget
 import com.mine.mio.core.domain.task.CompressionOutcome
 import com.mine.mio.core.domain.task.PreCompactionCache
+import com.mine.mio.core.domain.task.SkipReason
 import com.mine.mio.core.domain.task.Trigger
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatMessage
@@ -22,29 +23,31 @@ import com.mine.mio.core.model.RunSource
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.SessionTimeline
 import com.mine.mio.core.model.UserProfile
-import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-// P2-2A 压缩统一与后台预压缩单测：
+// 双线压缩核心单测：
 // 1. compressModelId 留空自动回落主聊天模型，并优先走同模型 KV 复用压缩（失败透明降级原文本压缩）；
-// 2. 68%–80% 预热区后台预压缩生成草稿，真撞线命中指纹零等待秒切（零模型调用）；
-// 3. 历史变化导致指纹失配时自动回退同步压缩；连续失败 3 次自动熔断。
+// 2. 50% 后台预压缩越线后直接生成摘要落库当新锚点并回调 onCompacted；
+// 3. 后台预压缩在飞且尚未结束时撞 75% 触顶线：前台直接接管等待其落库，绝不重复调模型；
+// 4. 预压缩比例 = 0 时关闭后台预压缩，但 75% 触顶压缩照常工作；
+// 5. 后台预压缩连续失败 3 次熔断不影响 75% 触顶压缩，触顶成功后解除熔断。
 class PreCompactionAndFallbackTest {
 
     private fun assistant() = Assistant(id = "a1", name = "助手", avatar = "", modelId = "chat-m")
 
     private fun chain(count: Int = 10): List<ChatMessage> = (0 until count).map { i ->
         val text = "啊".repeat(100 - CompressionBudget.PER_MESSAGE_OVERHEAD_TOKENS)
-        if (i % 2 == 0) ChatMessage(id = "u${i / 2}", role = ChatRole.User, parts = listOf(ChatMessagePart.Text(text)))
-        else ChatMessage(id = "a${i / 2}", role = ChatRole.Assistant, parts = listOf(ChatMessagePart.Text(text)))
+        if (i % 2 == 0) ChatMessage(id = "u${i / 2}", role = ChatRole.User, parts = listOf(ChatMessagePart.Text(text)), createdAt = (i + 1) * 100L)
+        else ChatMessage(id = "a${i / 2}", role = ChatRole.Assistant, parts = listOf(ChatMessagePart.Text(text)), createdAt = (i + 1) * 100L, finishedAt = (i + 1) * 100L)
     }
 
     @Test
@@ -66,7 +69,7 @@ class PreCompactionAndFallbackTest {
             },
         )
 
-        val out = impl.fold(assistant(), "s1", chain(10), Trigger.Auto, "")
+        val out = impl.fold(assistant(), "s1", messages.current(), Trigger.Auto, "")
         assertTrue(out is BudgetOutcome.Compressed)
         assertEquals("chat-m", inlineModelUsed)
         assertEquals(0, fallbackCalls)
@@ -88,22 +91,22 @@ class PreCompactionAndFallbackTest {
             inlineCompress = { _, _, _, _, _ -> CompressionOutcome.Failed("tool call emitted") },
         )
 
-        val out = impl.fold(assistant(), "s1", chain(10), Trigger.Auto, "")
+        val out = impl.fold(assistant(), "s1", messages.current(), Trigger.Auto, "")
         assertTrue(out is BudgetOutcome.Compressed)
         assertEquals(1, fallbackCalls)
         assertEquals("fallback-ok", messages.lastSummary)
     }
 
     @Test
-    fun `background pre-compaction warms in lead zone and fold hits cache with zero extra LLM calls`() = runTest {
-        // 窗口 1200 / 触发 80% = 960 / 预热线 68% = 816；9 条消息 = 900 ∈ (816, 960] 命中预热区。
-        val cfg = SessionConfig(compressModelId = "", compressTriggerPercent = 80, compressKeepPercent = 30, compressRatio = 100)
+    fun `background pre-compaction at 50 percent persists summary directly and updates anchor`() = runTest {
+        // 窗口 1200 / 预压线 50% = 600 / 触顶线 75% = 900；8 条消息 = 800 ∈ (600, 900]。
+        val cfg = SessionConfig(compressModelId = "", compressPrecompactPercent = 50, compressTriggerPercent = 75, compressKeepPercent = 40, compressRatio = 30)
         val sessions = FakeSessions(ChatSession("s1", "S", assistantId = "a1", modelId = "chat-m", config = cfg))
         val models = FakeModels(ModelInfo("chat-m", "gpt-5", "GPT-5", "p1", contextTokens = 1_200))
-        val nineMsgs = chain(9)
-        val messages = FakeMessages(nineMsgs)
+        val messages = FakeMessages(chain(8))
         val cache = PreCompactionCache()
         var llmCalls = 0
+        var compactedNotifications = 0
         val impl = ContextBudgetImpl(
             sessionRepo = sessions,
             modelRepo = models,
@@ -111,58 +114,107 @@ class PreCompactionAndFallbackTest {
             settingsRepo = fakeSettings(),
             compress = { plan, _, _ -> llmCalls++; CompressionOutcome.Success("pre-summary", plan.modelId, 1) },
             preCompactionCache = cache,
+            onCompacted = { compactedNotifications++ },
         )
 
         val hook = PreCompactionTurnHook(sessions, FakeAssistants(assistant()), messages) { a, sid, ch ->
             impl.tryPreCompact(a, sid, ch)
         }
         hook.onTurnCommittedAsync(TurnCommittedContext("s1", "rep-1", emptyList(), RunSource.USER, RunContext.user("s1")))
-        assertEquals(1, llmCalls, "预热区应触发一次后台预压缩")
-        assertEquals("pre-summary", cache.peek("s1")?.content)
-
-        // 随后带 100 token pendingInput 撞过 960 临界点（总 1000 > 960），折叠边界不变 → 0ms 命中草稿，不再调 LLM
-        val out = impl.fold(assistant(), "s1", nineMsgs, Trigger.Auto, "啊".repeat(100))
-        assertTrue(out is BudgetOutcome.Compressed)
-        assertEquals(1, llmCalls, "撞线直接消费预压缩草稿，不应再调用模型")
+        assertEquals(1, llmCalls, "达到 50% 预压线应触发一次后台预压缩并直接落库")
         assertEquals("pre-summary", messages.lastSummary)
-        assertNull(cache.peek("s1"), "落盘后缓存已清空")
+        assertEquals(1, compactedNotifications, "落库后应立即触发界面刷新")
+
+        // 压完后的最新链水位已回落到 75% 以下，下一轮发消息直接跳过触顶压缩
+        val out = impl.fold(assistant(), "s1", messages.current(), Trigger.Auto, "继续")
+        assertEquals(BudgetOutcome.Skipped(SkipReason.BelowThreshold), out)
+        assertEquals(1, llmCalls, "后台预压缩已直接生效，发消息无需重压")
     }
 
     @Test
-    fun `pre-compaction circuit breaker trips after 3 consecutive failures`() = runTest {
-        val cfg = SessionConfig(compressModelId = "", compressTriggerPercent = 80, compressKeepPercent = 30, compressRatio = 100)
+    fun `foreground threshold fold awaits in-flight background pre-compaction without duplicate LLM call`() = runTest {
+        val cfg = SessionConfig(compressModelId = "", compressPrecompactPercent = 50, compressTriggerPercent = 75, compressKeepPercent = 40, compressRatio = 30)
         val sessions = FakeSessions(ChatSession("s1", "S", assistantId = "a1", modelId = "chat-m", config = cfg))
         val models = FakeModels(ModelInfo("chat-m", "gpt-5", "GPT-5", "p1", contextTokens = 1_200))
-        val nineMsgs = chain(9)
-        val messages = FakeMessages(nineMsgs)
+        val messages = FakeMessages(chain(10)) // 1000 > 900(75%) 且 > 600(50%)
         val cache = PreCompactionCache()
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        var llmCalls = 0
+        val impl = ContextBudgetImpl(
+            sessionRepo = sessions,
+            modelRepo = models,
+            messageRepo = messages,
+            settingsRepo = fakeSettings(),
+            compress = { plan, _, _ ->
+                llmCalls++
+                started.complete(Unit)
+                release.await()
+                CompressionOutcome.Success("shared-summary", plan.modelId, 1)
+            },
+            preCompactionCache = cache,
+        )
+
+        val bg = async { impl.tryPreCompact(assistant(), "s1", messages.current()) }
+        started.await()
+
+        val statuses = mutableListOf<String?>()
+        val fg = async {
+            impl.fold(assistant(), "s1", messages.current(), Trigger.Auto, "继续", onStatus = { statuses += it })
+        }
+        release.complete(Unit)
+
+        assertTrue(bg.await())
+        val fgOutcome = fg.await()
+        assertTrue(fgOutcome is BudgetOutcome.Compressed, "实际=$fgOutcome")
+        assertEquals(1, llmCalls, "前台触顶压缩应接管在飞后台预压缩，不得重复调用模型")
+        assertEquals(listOf(ContextBudgetImpl.FOREGROUND_COMPACTING_LABEL, null), statuses)
+    }
+
+    @Test
+    fun `background circuit breaker trips after 3 failures without blocking foreground threshold fold`() = runTest {
+        val cfg = SessionConfig(compressModelId = "", compressPrecompactPercent = 50, compressTriggerPercent = 75, compressKeepPercent = 30, compressRatio = 100)
+        val sessions = FakeSessions(ChatSession("s1", "S", assistantId = "a1", modelId = "chat-m", config = cfg))
+        val models = FakeModels(ModelInfo("chat-m", "gpt-5", "GPT-5", "p1", contextTokens = 1_200))
+        val messages = FakeMessages(chain(10))
+        val cache = PreCompactionCache()
+        var fail = true
         var calls = 0
         val impl = ContextBudgetImpl(
             sessionRepo = sessions,
             modelRepo = models,
             messageRepo = messages,
             settingsRepo = fakeSettings(),
-            compress = { _, _, _ -> calls++; CompressionOutcome.Failed("timeout") },
+            compress = { plan, _, _ ->
+                calls++
+                if (fail) CompressionOutcome.Failed("timeout")
+                else CompressionOutcome.Success("fg-ok", plan.modelId, 1)
+            },
             preCompactionCache = cache,
         )
-        repeat(5) { assertFalse(impl.tryPreCompact(assistant(), "s1", nineMsgs)) }
-        assertEquals(3, calls, "连续失败 3 次后熔断不再重复调用")
+        repeat(5) { assertFalse(impl.tryPreCompact(assistant(), "s1", messages.current())) }
+        assertEquals(3, calls, "后台预压缩连续失败 3 次后熔断不再白耗 Token")
         assertTrue(cache.isCircuitOpen("s1"))
+
+        // 后台熔断不得拦住 75% 触顶压缩，且触顶成功后应自动恢复后台熔断
+        fail = false
+        val out = impl.fold(assistant(), "s1", messages.current(), Trigger.Auto, "")
+        assertTrue(out is BudgetOutcome.Compressed)
+        assertFalse(cache.isCircuitOpen("s1"))
     }
 
     @Test
-    fun `threshold mode disables background pre-compaction while threshold fold still works`() = runTest {
+    fun `precompact percent 0 disables background pre-compaction while threshold fold still works`() = runTest {
         val cfg = SessionConfig(
             compressModelId = "",
-            compressPrecompact = false,
-            compressTriggerPercent = 80,
+            compressPrecompactPercent = 0,
+            compressTriggerPercent = 75,
             compressKeepPercent = 30,
             compressRatio = 100,
         )
         val sessions = FakeSessions(ChatSession("s1", "S", assistantId = "a1", modelId = "chat-m", config = cfg))
         val models = FakeModels(ModelInfo("chat-m", "gpt-5", "GPT-5", "p1", contextTokens = 1_200))
-        val nineMsgs = chain(9)
-        val messages = FakeMessages(nineMsgs)
+        val messages = FakeMessages(chain(9))
         val cache = PreCompactionCache()
         var llmCalls = 0
         val impl = ContextBudgetImpl(
@@ -174,13 +226,12 @@ class PreCompactionAndFallbackTest {
             preCompactionCache = cache,
         )
 
-        assertFalse(impl.tryPreCompact(assistant(), "s1", nineMsgs))
-        assertEquals(0, llmCalls, "触顶压缩模式不应在预热区触发后台预压缩")
-        assertNull(cache.peek("s1"))
+        assertFalse(impl.tryPreCompact(assistant(), "s1", messages.current()))
+        assertEquals(0, llmCalls, "预压缩比例 = 0 时不应触发后台预压缩")
 
-        val out = impl.fold(assistant(), "s1", nineMsgs, Trigger.Auto, "啊".repeat(100))
+        val out = impl.fold(assistant(), "s1", messages.current(), Trigger.Auto, "啊".repeat(100))
         assertTrue(out is BudgetOutcome.Compressed)
-        assertEquals(1, llmCalls, "真到达触发线后应同步压缩并复用当前聊天模型")
+        assertEquals(1, llmCalls, "真到达 75% 触顶线后应同步压缩")
     }
 
     private class FakeSessions(vararg list: ChatSession) : SessionRepository {
@@ -227,11 +278,13 @@ class PreCompactionAndFallbackTest {
         override suspend fun delete(id: String) {}
     }
 
-    private class FakeMessages(private val list: List<ChatMessage>) : MessageRepository {
+    private class FakeMessages(initial: List<ChatMessage>) : MessageRepository {
+        private val rows = initial.toMutableList()
         var lastSummary: String? = null
-        override suspend fun getTimeline(sessionId: String) = SessionTimeline(list, emptyMap())
+        fun current(): List<ChatMessage> = rows.toList()
+        override suspend fun getTimeline(sessionId: String) = SessionTimeline(rows.toList(), emptyMap())
         override suspend fun getWindow(sessionId: String, request: com.mine.mio.core.model.TimelineWindowRequest) = error("unused")
-        override suspend fun hasAnyMessage(sessionId: String) = list.isNotEmpty()
+        override suspend fun hasAnyMessage(sessionId: String) = rows.isNotEmpty()
         override suspend fun appendUser(sessionId: String, id: String, parts: List<ChatMessagePart>, source: String) = error("unused")
         override suspend fun setReceiptPlacement(receiptIds: List<String>, placement: com.mine.mio.core.model.ReceiptPlacement?) {}
         override suspend fun seedGreeting(sessionId: String, groupId: String, texts: List<String>, selectedIndex: Int, createdAt: Long) = error("unused")
@@ -239,7 +292,11 @@ class PreCompactionAndFallbackTest {
         override suspend fun regenerate(existingId: String, id: String, parts: List<ChatMessagePart>, modelId: String?, usage: com.mine.mio.core.model.TokenUsage?, lastUsage: com.mine.mio.core.model.TokenUsage?, stats: com.mine.mio.core.model.GenerationStats?, createdAt: Long, finishedAt: Long?) = error("unused")
         override suspend fun insertSummary(sessionId: String, id: String, content: String, foldedFromId: String, foldedToId: String, modelId: String?): ChatMessage {
             lastSummary = content
-            return ChatMessage(id, ChatRole.Assistant, listOf(ChatMessagePart.Summary(content, foldedFromId, foldedToId)))
+            val now = 10_000L
+            val row = ChatMessage(id, ChatRole.Assistant, listOf(ChatMessagePart.Summary(content, foldedFromId, foldedToId, createdAt = now)), createdAt = now)
+            val idx = rows.indexOfFirst { it.id == foldedToId }
+            if (idx >= 0) rows.add(idx + 1, row)
+            return row
         }
         override suspend fun unfoldSummary(summaryId: String) {}
         override suspend fun versionsOf(messageId: String) = emptyList<ChatMessage>()

@@ -1,5 +1,6 @@
 package com.mine.mio.core.agent.orchestrate
 
+import com.mine.mio.core.agent.AgentLoopListener
 import com.mine.mio.core.agent.TurnRequest
 import com.mine.mio.core.domain.greeting.GreetingPreview
 import com.mine.mio.core.domain.greeting.GreetingSeeder
@@ -11,11 +12,13 @@ import com.mine.mio.core.domain.session.SessionResolution
 import com.mine.mio.core.domain.task.Trigger
 import com.mine.mio.core.model.ChatMessagePart
 import java.util.UUID
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.coroutineContext
+
+// 触顶同步压缩失败信号：由 TurnPipelines 捕获并向 UI 报错停下，绝不拿超限上下文强行发给模型。
+internal class ForegroundCompactionFailedException(val reason: String) : RuntimeException(reason)
 
 class UserTurnPreparation(
     private val messages: MessageRepository,
@@ -24,7 +27,11 @@ class UserTurnPreparation(
     private val greetings: GreetingSeeder,
     private val changed: (String) -> Unit,
 ) {
-    suspend fun prepare(request: TurnRequest.Send, resolution: SessionResolution.Resolved): TurnRequest.Send {
+    suspend fun prepare(
+        request: TurnRequest.Send,
+        resolution: SessionResolution.Resolved,
+        listener: AgentLoopListener = AgentLoopListener.None,
+    ): TurnRequest.Send {
         val input = requireNotNull(request.prepareUser)
         val sid = request.sessionId
         val assistant = resolution.assistant
@@ -37,23 +44,28 @@ class UserTurnPreparation(
             }
         }
         val text = request.input.filterIsInstance<ChatMessagePart.Text>().joinToString("") { it.content }
-        val budgetResult = try {
-            budget.fold(assistant, sid, history, Trigger.Auto, text)
-        } catch (_: CancellationException) {
-            null
-        }
+        val budgetResult = budget.fold(
+            assistant = assistant,
+            sessionId = sid,
+            chain = history,
+            trigger = Trigger.Auto,
+            pendingInput = text,
+            onStatus = { label ->
+                if (label != null) listener.onActivityStarted(COMPACT_ACTIVITY_ID, COMPACT_STAGE, label)
+                else listener.onActivityEnded(COMPACT_ACTIVITY_ID, COMPACT_STAGE)
+            },
+        )
         val message = withContext(NonCancellable) {
             messages.appendUser(sid, input.messageId, request.input)
                 .also { sessions.touch(sid) }
         }
         changed(sid)
         coroutineContext.ensureActive()
-        val compressed = budgetResult as? BudgetOutcome.Compressed
-        val promptChain = when (val result = budgetResult) {
-            is BudgetOutcome.Compressed -> result.chain
-            is BudgetOutcome.Pruned -> result.chain
-            else -> null
+        if (budgetResult is BudgetOutcome.Failed) {
+            val reason = budgetResult.reason?.takeIf(String::isNotBlank) ?: "压缩失败"
+            throw ForegroundCompactionFailedException("上下文压缩失败：$reason")
         }
+        val compressed = budgetResult as? BudgetOutcome.Compressed
         val compactReminder = compressed?.injectedContexts?.let {
             com.mine.mio.core.domain.lifecycle.SessionContextDiff()
                 .project(it, com.mine.mio.core.domain.lifecycle.SessionLifecycleSource.COMPACT)
@@ -61,9 +73,14 @@ class UserTurnPreparation(
         return request.copy(
             input = message.parts,
             persistedUserId = input.messageId,
-            promptHistory = promptChain ?: history,
+            promptHistory = compressed?.chain ?: history,
             sessionReminders = if (compactReminder == null) request.sessionReminders else request.sessionReminders + compactReminder,
             prepareUser = null,
         )
+    }
+
+    companion object {
+        const val COMPACT_ACTIVITY_ID = "builtin.compaction"
+        const val COMPACT_STAGE = "before_turn"
     }
 }

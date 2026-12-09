@@ -7,8 +7,8 @@ internal enum class GlobalConfigPicker {
     Regex,
     KnowledgeBase,
     WorkEnv,
-    // 上下文压缩三弹层。
-    CompressMode,
+    // 上下文压缩四弹层。
+    CompressPrecompact,
     CompressTrigger,
     CompressKeep,
     CompressRatio,
@@ -19,8 +19,7 @@ internal enum class GlobalConfigPicker {
 // （归宿 = 自动化页「记忆沉淀」任务的 Switch）。
 internal class GlobalConfigActions(
     val openPicker: (GlobalConfigPicker) -> Unit = {},
-    // 压缩方式枚举（true = 自动；存储派生，不新增键）。
-    val writeCompressMode: (Boolean) -> Unit = {},
+    val writeCompressPrecompact: (Int) -> Unit = {},
     val writeCompressTrigger: (Int) -> Unit = {},
     val writeCompressKeep: (Int) -> Unit = {},
     val writeCompressRatio: (Int) -> Unit = {},

@@ -57,7 +57,7 @@ fun AssistantModelConfigScreen(
             // ── 上下文压缩分区──
             CompressSection(
                 compress = CompressSetting(
-                    precompact = a.compressPrecompact,
+                    precompactPercent = a.compressPrecompactPercent,
                     triggerPercent = a.compressTriggerPercent,
                     keepPercent = a.compressKeepPercent,
                     ratio = a.compressRatio,
@@ -65,7 +65,7 @@ fun AssistantModelConfigScreen(
                     windowTokens = TaskModelResolver.chatWindowTokens(models.firstOrNull { it.id == a.modelId }),
                     modelReady = effectiveCompressModelName != null,
                 ),
-                onModeClick = { openSheet = ConfigSheet.CompressMode },
+                onPrecompactClick = { openSheet = ConfigSheet.CompressPrecompact },
                 onTriggerClick = { openSheet = ConfigSheet.CompressTrigger },
                 onKeepClick = { openSheet = ConfigSheet.CompressKeep },
                 onRatioClick = { openSheet = ConfigSheet.CompressRatio },
@@ -83,7 +83,7 @@ fun AssistantModelConfigScreen(
 
 // 模型配置页的弹层目标态（模型选择已迁行内菜单，只剩压缩四弹层）。
 internal enum class ConfigSheet {
-    CompressMode, CompressTrigger, CompressKeep, CompressRatio,
+    CompressPrecompact, CompressTrigger, CompressKeep, CompressRatio,
 }
 
 // 解析当前绑定模型名（未设置 / 未找到则 null → 胶囊显示占位）。

@@ -69,7 +69,15 @@ class TurnPipelines(
             } else listener.onRunSkipped("SESSION_MISSING", "会话已不存在")
             return
         }
-        val request = if (input.prepareUser != null) checkNotNull(prepareUser).prepare(input, resolution) else input
+        val request = if (input.prepareUser != null) {
+            try {
+                checkNotNull(prepareUser).prepare(input, resolution, listener)
+            } catch (e: ForegroundCompactionFailedException) {
+                listener.onTurnFailed(e.reason)
+                onFailure(input.sessionId, e.reason)
+                return
+            }
+        } else input
         val identity = TurnIdentity(
             sessionId = request.sessionId,
             replyId = request.replyId,

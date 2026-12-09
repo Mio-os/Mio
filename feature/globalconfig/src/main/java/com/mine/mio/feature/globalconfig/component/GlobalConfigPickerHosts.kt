@@ -52,23 +52,26 @@ internal fun GlobalConfigPickerHosts(
             onSelect = actions.writeWorkEnv,
             onDismiss = onDismiss,
         )
-        GlobalConfigPicker.CompressMode -> CompressWheelPicker(
-            title = stringResource(R.string.global_config_compress_mode),
-            entries = CompressWheels.modeEntries(
-                thresholdLabel = stringResource(R.string.global_config_compress_mode_threshold),
-                precompactLabel = stringResource(R.string.global_config_compress_mode_precompact),
-            ),
-            initialIndex = CompressWheels.modeIndex(config.compressPrecompact),
-            onPick = { actions.writeCompressMode(CompressWheels.modeIsPrecompact(it)) },
-            onDismiss = onDismiss,
-        )
-        GlobalConfigPicker.CompressTrigger -> CompressWheelPicker(
-            title = stringResource(R.string.global_config_compress_trigger),
-            entries = CompressWheels.triggerEntries(),
-            initialIndex = CompressWheels.triggerIndex(config.compressTriggerPercent),
-            onPick = { actions.writeCompressTrigger(CompressWheels.triggerValue(it)) },
-            onDismiss = onDismiss,
-        )
+        GlobalConfigPicker.CompressPrecompact -> {
+            val offLabel = stringResource(R.string.global_config_compress_off)
+            CompressWheelPicker(
+                title = stringResource(R.string.global_config_compress_precompact),
+                entries = CompressWheels.precompactEntries(offLabel),
+                initialIndex = CompressWheels.precompactIndex(config.compressPrecompactPercent),
+                onPick = { actions.writeCompressPrecompact(CompressWheels.precompactValue(it)) },
+                onDismiss = onDismiss,
+            )
+        }
+        GlobalConfigPicker.CompressTrigger -> {
+            val offLabel = stringResource(R.string.global_config_compress_off)
+            CompressWheelPicker(
+                title = stringResource(R.string.global_config_compress_trigger),
+                entries = CompressWheels.triggerEntries(offLabel),
+                initialIndex = CompressWheels.triggerIndex(config.compressTriggerPercent),
+                onPick = { actions.writeCompressTrigger(CompressWheels.triggerValue(it)) },
+                onDismiss = onDismiss,
+            )
+        }
         GlobalConfigPicker.CompressKeep -> CompressWheelPicker(
             title = stringResource(R.string.global_config_compress_keep),
             entries = CompressWheels.keepEntries(),

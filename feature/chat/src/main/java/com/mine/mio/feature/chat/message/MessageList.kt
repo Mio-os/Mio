@@ -171,9 +171,10 @@ internal fun MessageList(
         peekMaxPx = peekMaxPx,
     )
 
-    // 等待指示器唯一真相：仅响应模型请求等待延迟（纯转圈）或网络瞬态重试；
-    // 钩子/插件执行过程统一在消息气泡内 ProcessFoldRow 承载，不污染底部指示器。
-    val awaiting = generation.awaitingFirstToken || generation.retrying != null
+    // 等待指示器唯一真相：响应等待模型首字（纯转圈）、前台触顶压缩阻塞态（副色文案）或网络瞬态重试（红字）；
+    // 普通钩子/插件执行过程仍在消息气泡内 ProcessFoldRow 承载，不污染底部指示器。
+    val compactingStatus = generation.activityLabel?.takeIf { it.contains("压缩") }
+    val awaiting = generation.awaitingFirstToken || generation.retrying != null || compactingStatus != null
     val awaitingRetry = generation.retrying?.let { retryLabel(it.attempt, it.maxAttempts, it.reason) }
 
     // content lambda 驻留（键 = 真正进条目的输入）：MessageList 域内其余状态翻转（读位起落/跟随翻转）
@@ -181,7 +182,7 @@ internal fun MessageList(
     val listContent: LazyListScope.() -> Unit = remember(
         messages, preparedMessages, versions, generating, newerCount, rows, saved?.anchorId, restoreBlock,
         config, ttsController, ttsState, actions,
-        awaiting, awaitingRetry, probeSlot, readOnly,
+        awaiting, awaitingRetry, compactingStatus, probeSlot, readOnly,
     ) {
         {
             messageItems(
@@ -194,6 +195,7 @@ internal fun MessageList(
                 ttsState = ttsState,
                 awaiting = awaiting && newerCount == 0,
                 awaitingRetry = awaitingRetry,
+                awaitingStatus = compactingStatus,
                 probeSlot = probeSlot,
                 readOnly = readOnly,
             )

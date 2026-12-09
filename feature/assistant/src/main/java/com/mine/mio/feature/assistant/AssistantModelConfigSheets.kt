@@ -17,7 +17,7 @@ internal fun AssistantModelConfigSheets(
     CompressSheets(open = open, assistant = assistant, onClose = onClose, viewModel = viewModel)
 }
 
-// 压缩四弹层：压缩方式 / 触发 / 保留 / 压缩比滚轮（档位表走公共件 CompressWheels）。
+// 压缩四弹层：预压缩 / 触顶 / 保留 / 压缩比滚轮（档位表走公共件 CompressWheels）。
 @Composable
 private fun CompressSheets(
     open: ConfigSheet?,
@@ -26,16 +26,14 @@ private fun CompressSheets(
     viewModel: AssistantEditViewModel,
 ) {
     val a = assistant ?: return
+    val offLabel = stringResource(R.string.assistant_compress_off)
     ChoiceWheelSheet(
-        show = open == ConfigSheet.CompressMode,
-        title = stringResource(R.string.assistant_compress_mode),
-        entries = CompressWheels.modeEntries(
-            thresholdLabel = stringResource(R.string.assistant_compress_mode_threshold),
-            precompactLabel = stringResource(R.string.assistant_compress_mode_precompact),
-        ),
-        initialIndex = CompressWheels.modeIndex(a.compressPrecompact),
+        show = open == ConfigSheet.CompressPrecompact,
+        title = stringResource(R.string.assistant_compress_precompact),
+        entries = CompressWheels.precompactEntries(offLabel),
+        initialIndex = CompressWheels.precompactIndex(a.compressPrecompactPercent),
         onConfirm = { index ->
-            viewModel.onCompressModeChange(CompressWheels.modeIsPrecompact(index))
+            viewModel.onCompressPrecompactPercentChange(CompressWheels.precompactValue(index))
             onClose()
         },
         onDismiss = onClose,
@@ -43,7 +41,7 @@ private fun CompressSheets(
     ChoiceWheelSheet(
         show = open == ConfigSheet.CompressTrigger,
         title = stringResource(R.string.assistant_compress_threshold),
-        entries = CompressWheels.triggerEntries(),
+        entries = CompressWheels.triggerEntries(offLabel),
         initialIndex = CompressWheels.triggerIndex(a.compressTriggerPercent),
         onConfirm = { index ->
             viewModel.onCompressTriggerPercentChange(CompressWheels.triggerValue(index))

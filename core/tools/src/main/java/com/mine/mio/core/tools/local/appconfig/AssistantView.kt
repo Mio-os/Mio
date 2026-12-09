@@ -60,7 +60,7 @@ internal fun renderAssistant(a: Assistant, b: BindingNames): String = buildStrin
     )
     appendLine("· preset_id: ${a.presetId.ifBlank { "（内置默认）" }} · regex_enabled: ${a.regexEnabled}")
     appendLine("· regex_group_ids: ${a.regexGroupIds.ifEmpty { listOf("（无）") }.joinToString(", ")}")
-    appendLine("· compress: model=${a.compressModelId.ifBlank { "（复用聊天模型）" }} mode=${if (a.compressPrecompact) "预压缩" else "触顶压缩"} trigger=${a.compressTriggerPercent}% keep=${a.compressKeepPercent}% ratio=${a.compressRatio}")
+    appendLine("· compress: model=${a.compressModelId.ifBlank { "（复用聊天模型）" }} precompact=${a.compressPrecompactPercent}% trigger=${a.compressTriggerPercent}% keep=${a.compressKeepPercent}% ratio=${a.compressRatio}")
     appendLine("· enabled_hooks: ${if (a.enabledHooks.isEmpty()) "（无）" else a.enabledHooks.joinToString(", ")}")
     appendLine("· background: ${a.background.ifBlank { "（空）" }} · gradient: ${a.useGradientBackground} · opacity: ${a.backgroundOpacity}")
     appendLine("【绑定解析】")

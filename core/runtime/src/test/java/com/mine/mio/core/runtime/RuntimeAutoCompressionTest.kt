@@ -90,14 +90,16 @@ class RuntimeAutoCompressionTest {
     }
 
     @Test
-    fun `压缩模型报错后仍用完整历史回答本轮`() = runTest {
+    fun `触顶压缩报错时直接失败停下且不向聊天模型发送超限请求`() = runTest {
         val f = Fixture(backgroundScope, listOf(
-            listOf(ChatStreamEvent.Failed("压缩模型不可用", 503)), answer("正常回复", 760),
+            listOf(ChatStreamEvent.Failed("压缩模型不可用", 503)),
         ))
-        val history = f.withHistory()
-        f.sendAndCheck("fallback", "继续", "正常回复")
-        assertEquals(listOf("summary-wire", "test"), f.stream.requests.map { it.modelId })
-        assertTrue(history.all { it in f.stream.requests.last().text() })
+        f.withHistory()
+        val result = f.send.send(SendChat("s", NewChat("a", "m"), parts("继续"), "fail-stop")) as SendChatResult.Accepted
+        val run = requireNotNull(f.queries.awaitRun(result.runId))
+        assertEquals(AgentRunView.State.FAILED, run.state)
+        assertEquals("TURN_FAILED", run.failureCode)
+        assertEquals(listOf("summary-wire"), f.stream.requests.map { it.modelId }, "压缩失败后不得再强发聊天请求")
         assertTrue(f.queries.timeline("s").flatMap { it.parts }.none { it is ChatMessagePart.Summary })
     }
 }

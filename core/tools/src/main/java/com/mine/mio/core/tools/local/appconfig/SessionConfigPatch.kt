@@ -23,7 +23,7 @@ internal object SessionConfigPatch {
         FieldSpec("advanced_image_profile_id", "string", "绑定高级生图配置 id（\"\" = 解绑）", refDomain = "advanced_image_profile"),
         FieldSpec("video_profile_id", "string", "绑定视频生成配置 id（\"\" = 解绑）", refDomain = "video_profile"),
         FieldSpec("compress_model_id", "string", "压缩模型 id（\"\" = 留空默认复用当前聊天模型）", refDomain = "model"),
-        FieldSpec("compress_precompact", "boolean", "压缩方式：true = 后台预压缩，false = 触顶同步压缩"),
+        FieldSpec("compress_precompact_percent", "integer", "预压缩触发比例（0 = 关闭，30..90，默认 50）"),
         FieldSpec("compress_trigger_percent", "integer", "自动压缩触发百分比 0..100（0 = 关）"),
         FieldSpec("compress_keep_percent", "integer", "压缩后保留原文百分比 1..100"),
         FieldSpec("compress_ratio", "integer", "压缩比（折叠区 ÷ 本值 = 摘要目标，≥1）"),
@@ -70,7 +70,7 @@ internal object SessionConfigPatch {
         str("advanced_image_profile_id") { next.copy(advancedImageProfileId = it) }
         str("video_profile_id") { next.copy(videoProfileId = it) }
         str("compress_model_id") { next.copy(compressModelId = it) }
-        bool("compress_precompact") { next.copy(compressPrecompact = it) }
+        int("compress_precompact_percent") { next.copy(compressPrecompactPercent = it.coerceIn(0, 100)) }
         int("compress_trigger_percent") { next.copy(compressTriggerPercent = it.coerceIn(0, 100)) }
         int("compress_keep_percent") { next.copy(compressKeepPercent = it.coerceIn(1, 100)) }
         int("compress_ratio") { next.copy(compressRatio = it.coerceAtLeast(1)) }
@@ -106,7 +106,7 @@ internal object SessionConfigPatch {
         )
         appendLine(
             "· compress: model=${cfg.compressModelId.ifBlank { "（复用聊天模型）" }}" +
-                " precompact=${cfg.compressPrecompact}" +
+                " precompact=${cfg.compressPrecompactPercent}%" +
                 " trigger=${cfg.compressTriggerPercent}% keep=${cfg.compressKeepPercent}% ratio=${cfg.compressRatio}",
         )
         appendLine(

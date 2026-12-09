@@ -62,7 +62,7 @@ class AppConfigLifecycleTest {
                         put("workenv_id", "w1")
                         put("workspace_context", true)
                         put("workspace_cwd", "/repo")
-                        put("compress_precompact", false)
+                        put("compress_precompact_percent", 0)
                         put("memory_auto_extract", true)
                     },
                 )
@@ -75,7 +75,7 @@ class AppConfigLifecycleTest {
         assertEquals("w1", cfg.workenvId)
         assertEquals(true, cfg.workspaceContext)
         assertEquals("/repo", cfg.workspaceCwd)
-        assertEquals(false, cfg.compressPrecompact)
+        assertEquals(0, cfg.compressPrecompactPercent)
         assertEquals(true, cfg.memoryAutoExtract)
         assertEquals("p1", cfg.presetId, "未给键必须保留")
         assertTrue("下一个请求" in ok.text)
