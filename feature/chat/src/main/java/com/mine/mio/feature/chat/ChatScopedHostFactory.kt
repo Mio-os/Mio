@@ -69,6 +69,11 @@ internal class ChatScopedHostFactory(private val koin: Koin) {
             nodeFiles = koin.getOrNull(),
             attachmentRepo = koin.getOrNull(),
             slashRegistry = koin.getOrNull(),
+            a2uiPreheater = com.mine.mio.feature.chat.message.parts.A2uiColdPreheater(
+                koin.get<Application>(),
+                koin.get(),
+                koin.get(),
+            ),
             scopedSessionId = sessionId,
         )
     }

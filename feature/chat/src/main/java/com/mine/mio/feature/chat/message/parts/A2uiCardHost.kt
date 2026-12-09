@@ -6,6 +6,7 @@ import androidx.a2ui.compose.ui.catalog.A2uiBasicCatalogV1
 import androidx.a2ui.model.catalog.functions.A2uiLocaleProvider
 import androidx.a2ui.model.processor.A2uiActionInterceptor
 import androidx.a2ui.model.processor.A2uiMessageProcessor
+import androidx.a2ui.model.protocol.A2uiCreateSurfaceMessage
 import androidx.a2ui.model.protocol.A2uiDeleteSurfaceMessage
 import androidx.a2ui.model.protocol.A2uiEventAction
 import androidx.compose.foundation.layout.Box
@@ -34,8 +35,6 @@ import java.util.Locale
 internal class A2uiCardHost(context: Context, bus: A2uiActionBus) {
     private val preparations = java.util.concurrent.ConcurrentHashMap<Int, A2uiPreparation>()
     fun preparation(ordinal: Int): A2uiPreparation = preparations.computeIfAbsent(ordinal) { A2uiPreparation() }
-    val cardOwners = HashMap<Int, Int>()
-    val ownedSurfaces = HashMap<Int, MutableSet<String>>()
 
     val processor: A2uiMessageProcessor = A2uiMessageProcessor(
         catalogs = listOf(basicCatalog(context)),
@@ -72,8 +71,7 @@ internal class A2uiCardHost(context: Context, bus: A2uiActionBus) {
     // 卡序号 → 拒收降级标记（元素级隔离：一个块烂不影响别的块）
     val rejected = mutableStateMapOf<Int, Boolean>()
 
-    // surfaceId → 建面所在的 partIndex（渲染归属：各卡只画自己块里建的面；deleteSurface 时摘除）。
-    // 值仍是绝对 partIndex（渲染过滤要用当前下标），由各卡每次组合幂等重登记——下标漂移也能自愈。
+    // surfaceId → 建面所在的卡序号 ordinal（跨流式/换肤/落库回读恒定不变，预热与首帧零漂移直接命中）。
     val owner = mutableStateMapOf<String, Int>()
 
     // 段重启纪元：重置后 +1——各卡投喂 LaunchedEffect 挂此键，账本清零后全体重喂
@@ -95,19 +93,62 @@ internal class A2uiCardHost(context: Context, bus: A2uiActionBus) {
         scope.cancel()
     }
 
+    /** 幂等增量投喂信封（进屏前预热与组合期共用）；返回本次新建立的 surfaceId 集合供预热器等待就绪。 */
+    fun feed(ordinal: Int, prepared: PreparedA2ui): Set<String> {
+        val envelopes = prepared.result.envelopes
+        var fedCount = fed[ordinal] ?: 0
+        val previous = fedEnvelopes[ordinal]
+        if (fedCount > 0 && (envelopes.size < fedCount || previous == null || envelopes.take(fedCount) != previous)) {
+            resetForRestart()
+            fedCount = 0
+        }
+        val created = LinkedHashSet<String>()
+        while (fedCount < envelopes.size) {
+            val message = prepared.messages[fedCount]
+            when (message) {
+                is A2uiCreateSurfaceMessage -> {
+                    owner[message.surfaceId] = ordinal
+                    created += message.surfaceId
+                }
+                is A2uiDeleteSurfaceMessage -> {
+                    owner.remove(message.surfaceId)
+                    created.remove(message.surfaceId)
+                }
+                else -> Unit
+            }
+            val ok = message != null && runCatching { processor.processMessage(message) }.isSuccess
+            fedCount++
+            fed[ordinal] = fedCount
+            fedEnvelopes[ordinal] = envelopes.take(fedCount)
+            if (!ok) {
+                rejected[ordinal] = true
+                break
+            }
+        }
+        return created
+    }
+
+    /** 检查某张卡的当前源码是否已完成解析与投喂（含降级拒收态，防反复预热）。 */
+    fun isReady(ordinal: Int, raw: String): Boolean {
+        val prepared = preparation(ordinal).peek(raw) ?: return false
+        if (rejected[ordinal] == true) return true
+        val envelopes = prepared.result.envelopes
+        if (envelopes.isEmpty()) return true
+        return (fed[ordinal] ?: 0) >= envelopes.size
+    }
+
     /** 段重启（插话 steer 后同消息重吐卡）：删本宿主全部面 + 清账本；各卡经 restartEpoch 重新从零投喂 */
     fun resetForRestart() {
         owner.keys.toList().forEach { surfaceId ->
             runCatching { processor.processMessage(A2uiDeleteSurfaceMessage(surfaceId)) }
         }
         owner.clear()
-        cardOwners.clear()
-        ownedSurfaces.clear()
         fed.clear()
         fedEnvelopes.clear()
         rejected.clear()
         restartEpoch.intValue++
-    }}
+    }
+}
 
 // A2UI 宿主寄存表（M2.1 修复：宿主出组合域）：messageId → host，访问序 LRU 上限 [limit]——
 // 出屏不销毁（状态/首帧全高两修的根基）；被淘汰的宿主回屏重建 = 回到模型原值（同修复前行为，可接受降级）。
@@ -122,6 +163,8 @@ internal class A2uiCardHostRegistry(private val limit: Int = 32) {
             return evict
         }
     }
+
+    fun peek(messageId: String): A2uiCardHost? = hosts[messageId]
 
     fun hostOf(messageId: String, create: () -> A2uiCardHost): A2uiCardHost = hosts.getOrPut(messageId, create)
 

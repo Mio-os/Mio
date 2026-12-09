@@ -57,6 +57,8 @@ internal class ChatPresentationPipeline(
     private val cache: FinalMarkdownCache?,
     private val media: MediaRepository? = null,
     private val maxSessions: Int = DEFAULT_MAX_SESSIONS,
+    private val hasUnpreparedContent: ((ChatMessage) -> Boolean)? = null,
+    private val preheatContent: (suspend (ChatMessage) -> Unit)? = null,
 ) {
     private val lock = Any()
     private val slots = LinkedHashMap<String, SessionSlot>(maxSessions + 1, 0.75f, true)
@@ -76,7 +78,8 @@ internal class ChatPresentationPipeline(
             val hasSkin = request.inputs.skin?.scripts?.isNotEmpty() == true
             val useMarkdownCache = cache != null && request.inputs.markdown
             val needsImageSizes = !useMarkdownCache && media != null && source.any { it.hasUnpreparedSentImage(emptyMap()) }
-            val needsSettledPipeline = useMarkdownCache || hasSkin || needsImageSizes
+            val needsContentPreheat = hasUnpreparedContent != null && source.any(hasUnpreparedContent)
+            val needsSettledPipeline = useMarkdownCache || hasSkin || needsImageSizes || needsContentPreheat
             if (!needsSettledPipeline) {
                 val direct = PreparedChatContent(source, request.content.versions, emptyMap(), request.hasOlder, request.newerCount)
                 slot.settled = direct
@@ -96,6 +99,7 @@ internal class ChatPresentationPipeline(
                             settled, request.content.versions, request.inputs, request.saved,
                             request.hasOlder, request.newerCount,
                             liveOffset = if (live != null) 1 else 0, waitForSentImages = media != null,
+                            hasUnpreparedContent = hasUnpreparedContent,
                         )?.let { slot.settled = it }
                     }
                     val sig = SettledSignature(settled, request.content.versions, request.inputs, request.hasOlder, request.newerCount, live != null)
@@ -135,12 +139,15 @@ internal class ChatPresentationPipeline(
         val ready = currentSettled?.bodies.orEmpty().toMutableMap()
         ready.keys.retainAll(settled.mapTo(mutableSetOf()) { it.id })
         val imageSizes = currentSettled?.sentImageSizes.orEmpty().toMutableMap()
-        val lookedUpImages = mutableSetOf<String>()
+        val lookedUpImages = currentSettled?.lookedUpImageRefs.orEmpty().toMutableSet()
         val cacheSession = request.sessionId.orEmpty()
         suspend fun prepare(indices: Iterable<Int>) {
             if (media != null) {
                 val references = sentImageReferences(settled, indices, lookedUpImages)
                 if (references.isNotEmpty()) imageSizes.putAll(media.savedImageSizes(references))
+            }
+            if (preheatContent != null) {
+                for (index in indices) preheatContent.invoke(settled[index])
             }
             if (!useMarkdownCache && !hasSkin) return
             for (index in indices) {
@@ -167,6 +174,7 @@ internal class ChatPresentationPipeline(
                 request.hasOlder && firstRange.first == 0, request.newerCount + pendingNewer,
                 canLoadNewer = pendingNewer == 0, tailReady = pendingNewer == 0,
                 sentImageSizes = imageSizes.toMap(),
+                lookedUpImageRefs = lookedUpImages.toSet(),
             )
             commitSettled(slot, initial)
             if (ProbeGate.scrollTraceOn) {
@@ -185,6 +193,7 @@ internal class ChatPresentationPipeline(
         val full = PreparedChatContent(
             settled, request.content.versions, ready.toMap(), request.hasOlder, request.newerCount,
             sentImageSizes = imageSizes.toMap(),
+            lookedUpImageRefs = lookedUpImages.toSet(),
         )
         commitSettled(slot, full)
         if (useMarkdownCache && cacheSession.isNotBlank()) {

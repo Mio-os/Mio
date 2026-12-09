@@ -61,6 +61,7 @@ internal class ChatGenerationHost(
     internal val nodeFiles: com.mine.mio.core.domain.repository.NodeFileRepository? = null,
     internal val attachmentRepo: com.mine.mio.core.domain.repository.AttachmentRepository? = null,
     internal val slashRegistry: com.mine.mio.core.domain.command.SlashCommandRegistry? = null,
+    private val a2uiPreheater: com.mine.mio.feature.chat.message.parts.A2uiColdPreheater? = null,
     private val scopedSessionId: String? = null,
 ) {
 
@@ -87,6 +88,8 @@ internal class ChatGenerationHost(
         scope = scope,
         cache = finalMarkdown,
         media = mediaRepo,
+        hasUnpreparedContent = a2uiPreheater?.let { it::needsPreheat },
+        preheatContent = a2uiPreheater?.let { it::preheat },
     )
     internal val scaffoldCaches = com.mine.mio.feature.chat.pipeline.ChatScaffoldCaches(
         onClear = presentationPipeline::clear,

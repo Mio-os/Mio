@@ -2,8 +2,6 @@ package com.mine.mio.feature.chat.message.parts
 
 import com.mine.mio.core.contentui.render.LocalBodyStreaming
 import com.mine.mio.core.contentui.render.respectMessageSurface
-import androidx.a2ui.model.protocol.A2uiCreateSurfaceMessage
-import androidx.a2ui.model.protocol.A2uiDeleteSurfaceMessage
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -65,10 +63,12 @@ internal fun A2uiCard(
     hazeState: HazeState?,
 ) {
     val streaming = LocalBodyStreaming.current
-    // 统一 SWR 准备：part.raw 增量更新时持有上一帧有效解析产物，避免卡片被卸载闪回占位行。
+    // 统一 SWR 准备：冷启动预热或同块复查经 syncGet 第 0 帧直接同步命中，零占位条闪烁；
+    // 流式 part.raw 增量更新时持有上一帧有效解析产物，避免卡片被卸载闪回占位行。
     val prepared = com.mine.mio.core.contentui.rememberStablePrepared<PreparedA2ui>(
         ownerKey = host to ordinal,
         part.raw,
+        syncGet = { host.preparation(ordinal).peek(part.raw) },
         prepare = { host.preparation(ordinal).prepare(part.raw) },
     )
     val envelopes = prepared?.result?.envelopes.orEmpty()
@@ -124,10 +124,8 @@ private fun A2uiPlaceholder() {
     )
 }
 
-// 渲染宿主：信封增量投喂进消息级 processor；只画本 partIndex 建的面（跨块更新经共享 activeSurfaces 自然生效）。
-// 投喂键挂 restartEpoch——插话段重启后账本清零，全体卡重新从零投喂。
-// 账本键 = [ordinal]（卡序号，跨「流式/落库回读」稳定）；归属 owner 值 = [partIndex]（当前绝对下标，
-// 每次组合幂等重登记——落库丢空白分片导致下标前移时，归属自动跟上，不再出现「喂过但画不出」）。
+// 渲染宿主：信封增量投喂进消息级 processor；只画本卡序号 ordinal 建的面（跨块更新经共享 activeSurfaces 自然生效）。
+// 投喂逻辑复用 host.feed，进屏前预热已完成时首帧同步即有完整 SurfaceModel、零二次重组。
 @Composable
 private fun A2uiSurfaceHost(
     prepared: PreparedA2ui,
@@ -136,44 +134,12 @@ private fun A2uiSurfaceHost(
     host: A2uiCardHost,
 ) {
     val restartEpoch = host.restartEpoch.intValue
-    val envelopes = prepared.result.envelopes
-    LaunchedEffect(prepared, partIndex, restartEpoch) {
-        var fedCount = host.fed[ordinal] ?: 0
-        // 段重启检测：已喂信封前缀对不上（steer 清 parts 后同消息重吐卡）→ 删旧面清账本从零重喂
-        val previous = host.fedEnvelopes[ordinal]
-        if (fedCount > 0 && (envelopes.size < fedCount || previous == null || envelopes.take(fedCount) != previous)) {
-            host.resetForRestart()
-            fedCount = 0
-        }
-        if (host.cardOwners.put(ordinal, partIndex) != partIndex) {
-            host.ownedSurfaces[ordinal]?.forEach { host.owner[it] = partIndex }
-        }
-        while (fedCount < envelopes.size) {
-            val message = prepared.messages[fedCount]
-            when (message) {
-                is A2uiCreateSurfaceMessage -> {
-                    host.owner[message.surfaceId] = partIndex
-                    host.ownedSurfaces.getOrPut(ordinal) { HashSet() }.add(message.surfaceId)
-                }
-                is A2uiDeleteSurfaceMessage -> {
-                    host.owner.remove(message.surfaceId)
-                    host.ownedSurfaces.values.forEach { it.remove(message.surfaceId) }
-                }
-                else -> Unit
-            }
-            val ok = message != null && runCatching { host.processor.processMessage(message) }.isSuccess
-            fedCount++
-            host.fed[ordinal] = fedCount
-            host.fedEnvelopes[ordinal] = envelopes.take(fedCount)
-            if (!ok) {
-                host.rejected[ordinal] = true
-                break
-            }
-        }
+    LaunchedEffect(prepared, ordinal, restartEpoch) {
+        host.feed(ordinal, prepared)
     }
     val surfaces by host.processor.activeSurfaces.collectAsStateWithLifecycle()
-    val mine by remember(host, partIndex) {
-        androidx.compose.runtime.derivedStateOf { surfaces.filter { host.owner[it.id] == partIndex } }
+    val mine by remember(host, ordinal) {
+        androidx.compose.runtime.derivedStateOf { surfaces.filter { host.owner[it.id] == ordinal } }
     }
     // ⚠ 不限高（用户令 2026-11-12：写多高渲染多高）——List 纵向滚动件的无限高崩溃由
     // A2uiEnvelopeMapper 在映射层把纵向 List 改写为 Column 解决（M2.3），容器不再设界。
