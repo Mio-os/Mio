@@ -3,6 +3,7 @@ package com.mine.mio.feature.chat.composer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.mine.mio.core.domain.command.SlashCommand
+import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.SessionConfig
@@ -43,6 +44,10 @@ data class ComposerBindings(
     val onRemoveAttachment: (Int) -> Unit = {},
     // 当前显示会话 id（空 = 新聊天未落库态）；记忆整页路由的参数源。
     val sessionId: String = "",
+    // 角色卡可选挂载（配置盒一键挂载/切换/卸载；空 = 通用对话）。
+    val assistants: List<Assistant> = emptyList(),
+    val currentAssistant: Assistant? = null,
+    val onMountAssistant: (String?) -> Unit = {},
     // 模型 chip：候选（CHAT 类型）+ 当前选中 + 选中写回。
     val chatModels: List<ModelInfo> = emptyList(),
     val currentModelId: String = "",

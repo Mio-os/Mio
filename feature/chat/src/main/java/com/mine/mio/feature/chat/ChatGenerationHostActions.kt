@@ -48,6 +48,7 @@ internal fun ChatGenerationHost.onSessionSelect(id: String) {
 }
 
 internal fun ChatGenerationHost.onNewChat() {
+    selection.syncAssistantForSession("")
     if (selection.selectedSessionId.value != null) {
         selection.clearSession()
     } else {
@@ -55,6 +56,13 @@ internal fun ChatGenerationHost.onNewChat() {
         launchInternal { sessions.switchSession(null, mainChat = true) }
     }
 }
+
+internal fun ChatGenerationHost.onNewChatInWorkspace(workspaceId: String) {
+    selection.selectWorkspace(workspaceId)
+    onNewChat()
+}
+
+internal fun ChatGenerationHost.onMountAssistant(assistantId: String?) = mountAssistant(assistantId)
 
 // 停止生成：只取消当前显示会话那条（其他会话的生成不受影响）。
 // 外派轮（父代理派发）跑在观察面内核上，本内核无可停 ⇒ 一并取消，页面「停止」才不是死键。

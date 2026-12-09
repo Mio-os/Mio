@@ -28,6 +28,10 @@ class ChatSelection(
     private val _selectedSessionId = MutableStateFlow<String?>(null)
     val selectedSessionId: StateFlow<String?> = _selectedSessionId.asStateFlow()
 
+    // 当前工作区 ID（"" = 日常 / 无绑定工作区）；新建会话 (+) 默认继承当前工作区。
+    private val _currentWorkspaceId = MutableStateFlow("")
+    val currentWorkspaceId: StateFlow<String> = _currentWorkspaceId.asStateFlow()
+
     // 节点热切换世代号：每次 reloadFrom 单调递增，供会话宿主与显示缓存清场，即便新旧节点同 sessionId 也能重装。
     private val _backendGeneration = MutableStateFlow(0L)
     val backendGeneration: StateFlow<Long> = _backendGeneration.asStateFlow()
@@ -90,6 +94,19 @@ class ChatSelection(
         writer.enqueue(SelectionWriter.Persist.Model(id))
     }
 
+    fun selectWorkspace(workspaceId: String) {
+        _currentWorkspaceId.value = workspaceId.trim()
+    }
+
+    // 跟随当前会话同步挂载角色卡（不切换/清空当前会话；空串 = 未挂载）。
+    fun syncAssistantForSession(assistantId: String) {
+        val next = assistantId.trim()
+        if (_currentAssistantId.value == next) return
+        primedAssistantId = null
+        _currentAssistantId.value = next
+        writer.enqueue(SelectionWriter.Persist.Assistant(next, _selectedSessionId.value.orEmpty()))
+    }
+
     // 切换助手：存旧取新——离开前寄存当前会话到旧助手，进入后恢复新助手上次停留的会话并一笔写盘
     fun selectAssistant(id: String) {
         val from = _currentAssistantId.value
@@ -107,19 +124,20 @@ class ChatSelection(
 
     fun selectSession(id: String) = setSession(id)
 
-    // 深链专用：一次把助手 + 会话切到位，助手键与会话键一笔写盘（避免两笔异步写竞态互盖）
+    // 深链专用：一次把挂载角色 + 会话切到位，一笔写盘（允许 assistantId 为空串＝未挂载角色卡）
     fun selectSessionInAssistant(assistantId: String, sessionId: String) {
-        if (assistantId.isBlank() || sessionId.isBlank()) return
+        if (sessionId.isBlank()) return
+        val normalizedAssistant = assistantId.trim()
         val from = _currentAssistantId.value
-        if (from != assistantId) {
+        if (from != normalizedAssistant) {
             if (from.isNotBlank()) lastSessionByAssistant[from] = _selectedSessionId.value.orEmpty()
-            _currentAssistantId.value = assistantId
+            _currentAssistantId.value = normalizedAssistant
             primedAssistantId = null // 深链确定意图 = 取代预填猜测（见 restoreAssistant 判据③）
         }
         selectionTouched = true
-        lastSessionByAssistant[assistantId] = sessionId
+        if (normalizedAssistant.isNotBlank()) lastSessionByAssistant[normalizedAssistant] = sessionId
         _selectedSessionId.value = sessionId
-        writer.enqueue(SelectionWriter.Persist.AssistantAndSession(assistantId, sessionId))
+        writer.enqueue(SelectionWriter.Persist.AssistantAndSession(normalizedAssistant, sessionId))
     }
 
     // 清空当前会话选中（删除会话/新建聊天后调用），回到懒播种空态
@@ -179,6 +197,7 @@ class ChatSelection(
         writer.enqueue(SelectionWriter.Persist.Reset)
         lastSessionByAssistant.clear()
         draftWorkspace.value = null
+        _currentWorkspaceId.value = ""
         selectionTouched = true
         primedAssistantId = null
         primedSessionId = null

@@ -6,6 +6,7 @@ import com.mine.mio.core.domain.session.SessionLifecycleCommands
 import com.mine.mio.feature.chat.pipeline.DisplaySkinSnapshotStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -25,8 +26,7 @@ internal class SessionDeletion(
                 host.sessions.evictSession(it)
             }
             if (selection.selectedSessionId.value in ids) {
-                val assistant = selection.currentAssistantId.value
-                val fallback = sessions.latestWithMessages(assistant)?.id
+                val fallback = sessions.observeMainSessions().first().firstOrNull { it.id !in ids }?.id
                 if (fallback == null) selection.clearSession() else selection.selectSession(fallback)
             }
         } catch (e: CancellationException) {

@@ -304,4 +304,11 @@
     <string name="image_cloud_retry">重新加载图片</string>
     <string name="chat_config_reset_global">跟随全局</string>
     <string name="chat_config_reset_global_done">已恢复跟随全局配置</string>
+    <string name="drawer_title">会话</string>
+    <string name="drawer_workspace_daily">日常</string>
+    <string name="drawer_workspace_new_chat">在此工作区新建会话</string>
+    <string name="drawer_empty">暂无</string>
+    <string name="chat_config_role_card">角色卡</string>
+    <string name="chat_config_role_card_none">未挂载</string>
+    <string name="chat_config_role_card_unmount">不挂载（通用对话）</string>
 </resources>

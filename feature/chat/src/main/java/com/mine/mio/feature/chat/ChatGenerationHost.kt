@@ -295,10 +295,28 @@ internal class ChatGenerationHost(
             session to selected
         }.collect { (session, selected) ->
             if (session != null) {
+                if (scopedSessionId == null) {
+                    selection.syncAssistantForSession(session.assistantId)
+                    selection.selectWorkspace(session.config?.workenvId.orEmpty())
+                }
                 val target = session.modelId.orEmpty()
-                if (target != selected) selection.selectModel(target)
+                if (target.isNotBlank() && target != selected) selection.selectModel(target)
             }
             greetings.refreshForNewChat()
+        }
+    }
+
+    // 在当前会话挂载/切换/卸载角色卡：空会话即时刷新虚拟开场白预览，已有消息的会话只切后续轮次不补播开场白。
+    fun mountAssistant(assistantId: String?) {
+        val target = assistantId?.trim().orEmpty()
+        val sid = uiState.value.sessionId ?: selection.selectedSessionId.value
+        selection.syncAssistantForSession(target)
+        scope.launch {
+            if (!sid.isNullOrBlank()) {
+                sessionRepo.setAssistant(sid, target.ifBlank { null })
+            }
+            val empty = uiState.value.messages.none { !greetings.isVirtual(it.id) }
+            greetings.onSessionChanged(sid, empty = empty)
         }
     }
 

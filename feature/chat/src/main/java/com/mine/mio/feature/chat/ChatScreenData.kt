@@ -16,6 +16,7 @@ import com.mine.mio.feature.chat.notify.VisibleSessionPromptHost
 import org.koin.core.context.GlobalContext
 import com.mine.mio.core.domain.session.SessionConfigAccess
 import com.mine.mio.core.domain.session.SessionConfigOwner
+import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.EffectSettings
 import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.SessionConfig
@@ -49,6 +50,9 @@ internal fun rememberComposerBindings(
     hazeState: HazeState,
     effectSettings: EffectSettings,
     sessionId: String,
+    assistants: List<Assistant> = emptyList(),
+    currentAssistant: Assistant? = null,
+    onMountAssistant: (String?) -> Unit = {},
     onHomeClick: () -> Unit,
     chatModels: List<ModelInfo>,
     currentModelId: String,
@@ -61,7 +65,8 @@ internal fun rememberComposerBindings(
     onSlashCommandClick: (com.mine.mio.core.domain.command.SlashCommand, String) -> Unit = { _, _ -> },
 ): ComposerBindings = remember(
     viewModel, notifyGate, modelName, permissions, thinking, contextRing, hazeState,
-    effectSettings.surfaceStyleMode, effectSettings.messageAnimation, sessionId, onHomeClick,
+    effectSettings.surfaceStyleMode, effectSettings.messageAnimation, sessionId,
+    assistants, currentAssistant, onMountAssistant, onHomeClick,
     chatModels, currentModelId, onModelSelect, onOpenSessionConfig, onOpenSessionMemory,
     onOpenSessionAutomation, voice, slashCommands, onSlashCommandClick,
 ) {
@@ -89,6 +94,9 @@ internal fun rememberComposerBindings(
         onLargePaste = viewModel::onAddPastedText,
         onRemoveAttachment = viewModel::onRemoveAttachment,
         sessionId = sessionId,
+        assistants = assistants,
+        currentAssistant = currentAssistant,
+        onMountAssistant = onMountAssistant,
         chatModels = chatModels,
         currentModelId = currentModelId,
         onModelSelect = onModelSelect,

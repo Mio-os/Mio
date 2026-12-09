@@ -33,37 +33,28 @@ import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
 import com.mine.mio.core.designsystem.theme.style.solidColor
 import com.mine.mio.core.domain.ChatSelection
-import com.mine.mio.core.domain.repository.AssistantRepository
 import com.mine.mio.core.domain.repository.SessionRepository
-import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.DaylightSchedule
-import com.mine.mio.feature.chat.R
-import com.mine.mio.feature.chat.component.AssistantSwitcher
 import com.mine.mio.feature.chat.component.DayNightClock
 import com.mine.mio.feature.chat.component.SessionDrawerList
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 
-// 聊天页侧边栏：顶部助手切换器 → 会话列表（置顶/时间分区）→ 底部多选操作栏（多选态）/ 昼夜时钟卡（常态）。
-// active = 抽屉开启：关闭时面板仍保持合成，时钟 tick 与呼吸动画靠它冻结防空转。
-// 多选态提升到此层（同时决定顶部/列表/底部三处形态）；顶部槽与底部多选栏已拆私件。
+// 聊天页侧边栏：顶部会话标题栏（多选态切多选操作头）→ 按工作区分组的会话列表（置顶 + 日常 + 各工作区折叠组）→
+// 底部多选操作栏（多选态）/ 昼夜时钟卡（常态）。
 @Composable
 fun ChatDrawer(
     active: Boolean,
     onSessionClick: (String) -> Unit,
+    onNewChatInWorkspace: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val selection = koinInject<ChatSelection>()
-    val assistantRepo = koinInject<AssistantRepository>()
     val drawerViewModel: ChatDrawerViewModel = koinViewModel()
-    val assistants by assistantRepo.assistants.collectAsStateWithLifecycle(initialValue = emptyList())
-    val currentAssistantId by selection.currentAssistantId.collectAsStateWithLifecycle()
     val selectedSessionId by selection.selectedSessionId.collectAsStateWithLifecycle()
-    // 会话列表（含分区头）已由 ChatDrawerViewModel 上提分组，items 原样转交列表渲染
+    val currentWorkspaceId by selection.currentWorkspaceId.collectAsStateWithLifecycle()
     val items by drawerViewModel.items.collectAsStateWithLifecycle(initialValue = emptyList())
-
-    val currentAssistant = assistants.find { it.id == currentAssistantId }
 
     var multiSelectMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(emptySet<String>()) }
@@ -81,8 +72,7 @@ fun ChatDrawer(
                 multiSelectMode = multiSelectMode,
                 selectedCount = selectedIds.size,
                 onExitMultiSelect = { multiSelectMode = false; selectedIds = emptySet() },
-                assistants = assistants,
-                current = currentAssistant,
+                onNewChatClick = { onNewChatInWorkspace(currentWorkspaceId) },
             )
             SessionDrawerList(
                 items = items,
@@ -92,6 +82,8 @@ fun ChatDrawer(
                 onToggleSelect = { id -> selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id },
                 onEnterMultiSelect = { id -> multiSelectMode = true; selectedIds = setOf(id) },
                 onSessionClick = onSessionClick,
+                onWorkspaceToggle = drawerViewModel::toggleWorkspace,
+                onNewChatInWorkspace = onNewChatInWorkspace,
                 // 删除策略归 SessionDeletion 用例：UI 只触发，不直接调仓储
                 onDeleteRequest = drawerViewModel::deleteSession,
                 // 滚动位置寄存 + 落盘：组合期读一次字段作初值，滚动经 onDrawerScrolled 回写（400ms 去抖落盘）
@@ -108,8 +100,6 @@ fun ChatDrawer(
                     onExit = { multiSelectMode = false; selectedIds = emptySet() },
                 )
             } else {
-                // 常态底部 = 昼夜时钟卡（active 门控 tick/呼吸动画 + 展开按需重算 + 点击授权/刷新粗定位）。
-                // navigationBarsPadding：edge-to-edge 下抬到可用区底边，防数字行被系统导航条压住。
                 DrawerDayNightFooter(
                     active = active,
                     drawerViewModel = drawerViewModel,
@@ -120,27 +110,38 @@ fun ChatDrawer(
     }
 }
 
-// 抽屉顶部槽：多选态 = 「已选择 N + 叉」，常态 = 助手切换器。
+// 抽屉顶部槽：多选态 = 「已选择 N + 叉」，常态 = 「会话」标题 + 快捷新建按钮。
 @Composable
 private fun DrawerHeaderSlot(
     multiSelectMode: Boolean,
     selectedCount: Int,
     onExitMultiSelect: () -> Unit,
-    assistants: List<Assistant>,
-    current: Assistant?,
+    onNewChatClick: () -> Unit,
 ) {
-    val selection = koinInject<ChatSelection>()
     if (multiSelectMode) {
         MultiSelectHeader(
             count = selectedCount,
             onExit = onExitMultiSelect,
         )
     } else {
-        AssistantSwitcher(
-            assistants = assistants,
-            current = current,
-            onSelect = selection::selectAssistant,
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(ChatDimens.drawerItemPadding),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.drawer_title),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = onNewChatClick) {
+                Icon(
+                    imageVector = AppIcons.Chat_New,
+                    contentDescription = stringResource(R.string.chat_new_chat),
+                )
+            }
+        }
     }
 }
 

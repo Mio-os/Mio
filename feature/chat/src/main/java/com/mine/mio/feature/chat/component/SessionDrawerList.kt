@@ -32,6 +32,7 @@ import com.mine.mio.core.designsystem.component.TextInputDialog
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.domain.repository.SessionForkRepository
+import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatSession
 import com.mine.mio.feature.chat.ChatDimens
 import com.mine.mio.feature.chat.R
@@ -53,6 +54,8 @@ internal fun SessionDrawerList(
     onToggleSelect: (String) -> Unit,
     onEnterMultiSelect: (String) -> Unit,
     onSessionClick: (String) -> Unit,
+    onWorkspaceToggle: (String) -> Unit = {},
+    onNewChatInWorkspace: (String) -> Unit = {},
     onDeleteRequest: (String) -> Unit,
     scrollIndex: Int,
     scrollOffset: Int,
@@ -81,50 +84,65 @@ internal fun SessionDrawerList(
             items = items,
             key = { it.key },
             contentType = { item ->
-                val header = (item as SessionListItem.Item).header
-                when (header) {
-                    SessionSectionHeader.Pinned -> "pinned-header-row"
-                    is SessionSectionHeader.Date -> "date-header-row"
-                    null -> "session-row"
+                when (item) {
+                    is SessionListItem.WorkspaceHeader -> "workspace-header"
+                    is SessionListItem.Item -> when (item.header) {
+                        SessionSectionHeader.Pinned -> "pinned-header-row"
+                        is SessionSectionHeader.Date -> "date-header-row"
+                        null -> "session-row"
+                    }
                 }
             },
         ) { item ->
-            val entry = item as SessionListItem.Item
-            // 分区头附着在分组首行同一节点内：删除分区最后一条时头与行同帧一起淡出，消除顶部重锚卡顿。
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .animateItem(
-                        fadeInSpec = tween(drawerItemFadeMillis, easing = FastOutSlowInEasing),
-                        placementSpec = spring(
-                            dampingRatio = Spring.DampingRatioNoBouncy,
-                            stiffness = Spring.StiffnessMedium,
-                            visibilityThreshold = IntOffset.VisibilityThreshold,
-                        ),
-                        fadeOutSpec = tween(drawerItemFadeMillis, easing = FastOutSlowInEasing),
+            val itemModifier = Modifier
+                .fillMaxWidth()
+                .animateItem(
+                    fadeInSpec = tween(drawerItemFadeMillis, easing = FastOutSlowInEasing),
+                    placementSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMedium,
+                        visibilityThreshold = IntOffset.VisibilityThreshold,
                     ),
-                verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
-            ) {
-                when (val header = entry.header) {
-                    SessionSectionHeader.Pinned -> PinnedSectionHeader()
-                    is SessionSectionHeader.Date -> DateSectionHeader(header.date)
-                    null -> Unit
-                }
-                DrawerSessionItemRow(
-                    session = entry.session,
-                    selectedSessionId = selectedSessionId,
-                    multiSelectMode = multiSelectMode,
-                    inSelection = entry.session.id in selectedIds,
-                    menuOpen = menuSessionId == entry.session.id,
-                    menuOffsetX = menuOffsetX,
-                    onToggleSelect = onToggleSelect,
-                    onSessionClick = onSessionClick,
-                    onLongClick = { menuSessionId = it },
-                    onMenuDismiss = { menuSessionId = null },
-                    onEnterMultiSelect = onEnterMultiSelect,
-                    onRenameRequest = { id -> renameTargetId = id; menuSessionId = null },
-                    onDeleteRequest = onDeleteRequest,
+                    fadeOutSpec = tween(drawerItemFadeMillis, easing = FastOutSlowInEasing),
                 )
+            when (item) {
+                is SessionListItem.WorkspaceHeader -> {
+                    DrawerWorkspaceHeaderRow(
+                        header = item,
+                        onToggle = { onWorkspaceToggle(item.workspaceId) },
+                        onNewChat = { onNewChatInWorkspace(item.workspaceId) },
+                        modifier = itemModifier,
+                    )
+                }
+                is SessionListItem.Item -> {
+                    // 分区头附着在分组首行同一节点内：删除分区最后一条时头与行同帧一起淡出，消除顶部重锚卡顿。
+                    Column(
+                        modifier = itemModifier,
+                        verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+                    ) {
+                        when (val header = item.header) {
+                            SessionSectionHeader.Pinned -> PinnedSectionHeader()
+                            is SessionSectionHeader.Date -> DateSectionHeader(header.date)
+                            null -> Unit
+                        }
+                        DrawerSessionItemRow(
+                            session = item.session,
+                            mountedAssistant = item.mountedAssistant,
+                            selectedSessionId = selectedSessionId,
+                            multiSelectMode = multiSelectMode,
+                            inSelection = item.session.id in selectedIds,
+                            menuOpen = menuSessionId == item.session.id,
+                            menuOffsetX = menuOffsetX,
+                            onToggleSelect = onToggleSelect,
+                            onSessionClick = onSessionClick,
+                            onLongClick = { menuSessionId = it },
+                            onMenuDismiss = { menuSessionId = null },
+                            onEnterMultiSelect = onEnterMultiSelect,
+                            onRenameRequest = { id -> renameTargetId = id; menuSessionId = null },
+                            onDeleteRequest = onDeleteRequest,
+                        )
+                    }
+                }
             }
         }
     }
@@ -160,6 +178,7 @@ private fun DrawerListScrollMemory(
 @Composable
 private fun DrawerSessionItemRow(
     session: ChatSession,
+    mountedAssistant: Assistant?,
     selectedSessionId: String?,
     multiSelectMode: Boolean,
     inSelection: Boolean,
@@ -179,6 +198,7 @@ private fun DrawerSessionItemRow(
     val scope = rememberCoroutineScope()
     DrawerSessionRow(
         session = session,
+        mountedAssistant = mountedAssistant,
         selectedSessionId = selectedSessionId,
         multiSelectMode = multiSelectMode,
         inSelection = inSelection,

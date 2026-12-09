@@ -120,20 +120,26 @@ class AgentRuntimeFactory(
         kernel.attachHost(
             config = KernelHostConfig(
                 createSession = { id ->
-                    assistants.getById(id)?.let { assistant ->
+                    val normalizedId = id.trim()
+                    val assistant = if (normalizedId.isBlank()) null else assistants.getById(normalizedId)
+                    if (normalizedId.isNotBlank() && assistant == null) {
+                        null
+                    } else {
                         val globalCfg = configs?.global() ?: SessionConfig()
                         val created = sessions.createSession(ChatSession(
-                            id = nextId(), title = assistant.name.take(24), assistantId = id,
+                            id = nextId(),
+                            title = assistant?.name?.take(24).orEmpty(),
+                            assistantId = assistant?.id.orEmpty(),
                             modelId = globalCfg.chatModelId.ifBlank { null },
                         )) { it }
                         val createdId = created.id
                         val startupContexts = committedRegistry.sessionPipeline(
                             sessionId = createdId,
-                            assistantId = id,
+                            assistantId = assistant?.id.orEmpty(),
                             onRecord = recorder.hookAuditSink(createdId),
                             enabledHooks = created.config?.enabledHooks ?: globalCfg.enabledHooks,
                         ).run(
-                            SessionLifecycleInput(createdId, id, SessionLifecycleSource.STARTUP),
+                            SessionLifecycleInput(createdId, assistant?.id.orEmpty(), SessionLifecycleSource.STARTUP),
                         )
                         committedRegistry.stashPendingSessionContexts(createdId, startupContexts)
                         createdId
@@ -143,8 +149,8 @@ class AgentRuntimeFactory(
                 deleteSession = { sid -> deleteSession(kernel, sid) },
                 listAssistants = assistants::assistantsNow,
                 listSessions = { assistant ->
-                    val ids = assistant?.let(::listOf) ?: assistants.assistantsNow().mapNotNull { it.id }
-                    ids.flatMap { sessions.observeByAssistant(it).first() }
+                    if (assistant != null) sessions.observeByAssistant(assistant).first()
+                    else sessions.observeMainSessions().first()
                 },
                 getTimeline = { messages.getTimeline(it).messages },
             ),

@@ -35,15 +35,14 @@ internal class ChatSendCoordinator(
             return
         }
         val assistantId = selection.currentAssistantId.value
-        if (assistantId.isBlank()) {
-            errors.tryEmit("未选择助手，请在侧边栏选择助手")
-            return
-        }
         val parts = state.attachments + state.draft.trim().takeIf(String::isNotEmpty)
             ?.let { listOf(ChatMessagePart.Text(it)) }.orEmpty()
         if (parts.isEmpty()) return
 
-        val workspace = selection.draftWorkspace.value
+        val draftWorkspace = selection.draftWorkspace.value
+        val workspace = draftWorkspace ?: selection.currentWorkspaceId.value.takeIf { it.isNotBlank() }?.let {
+            com.mine.mio.core.model.SessionConfig(workenvId = it)
+        }
         val request = SendChat(sid, NewChat(assistantId, selection.currentModelId.value, workspace),
             parts, sessions.nextId(), greetings.previewForSend(assistantId))
         val modelId = request.newChat.modelId.ifBlank { null }
@@ -67,7 +66,7 @@ internal class ChatSendCoordinator(
                         selection.currentAssistantId.value == assistantId
                     ) {
                         sessions.adoptSession(result.sessionId, state.messages + message)
-                        selection.draftWorkspace.compareAndSet(workspace, null)
+                        if (draftWorkspace != null) selection.draftWorkspace.compareAndSet(draftWorkspace, null)
                         selection.selectSession(result.sessionId)
                     }
                     if (result.queued) {
