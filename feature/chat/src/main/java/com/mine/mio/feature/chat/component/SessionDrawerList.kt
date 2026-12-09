@@ -6,7 +6,9 @@ import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -21,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -28,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.TextInputDialog
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.domain.repository.SessionRepository
@@ -54,8 +58,6 @@ internal fun SessionDrawerList(
     onToggleSelect: (String) -> Unit,
     onEnterMultiSelect: (String) -> Unit,
     onSessionClick: (String) -> Unit,
-    onWorkspaceToggle: (String) -> Unit = {},
-    onNewChatInWorkspace: (String) -> Unit = {},
     onDeleteRequest: (String) -> Unit,
     scrollIndex: Int,
     scrollOffset: Int,
@@ -67,80 +69,81 @@ internal fun SessionDrawerList(
     var renameTargetId by remember { mutableStateOf<String?>(null) }
 
     val listState = rememberLazyListState(scrollIndex, scrollOffset)
-    // 滚动记忆效应对（首帧空列表补跳 + 位置回写），声明序契约见其 KDoc
     DrawerListScrollMemory(items, listState, scrollIndex, scrollOffset, onScrolled)
 
     var listWidthPx by remember { mutableIntStateOf(0) }
     val menuOffsetX: Dp = with(LocalDensity.current) { listWidthPx.toDp() } - ChatDimens.drawerMenuWidth - Dimens.spacingS
 
-    LazyColumn(
-        state = listState,
-        modifier = modifier
-            .fillMaxWidth()
-            .onSizeChanged { listWidthPx = it.width },
-        verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
-    ) {
-        items(
-            items = items,
-            key = { it.key },
-            contentType = { item ->
-                when (item) {
-                    is SessionListItem.WorkspaceHeader -> "workspace-header"
-                    is SessionListItem.Item -> when (item.header) {
-                        SessionSectionHeader.Pinned -> "pinned-header-row"
-                        is SessionSectionHeader.Date -> "date-header-row"
-                        null -> "session-row"
-                    }
-                }
-            },
-        ) { item ->
-            val itemModifier = Modifier
+    if (items.isEmpty()) {
+        Box(
+            modifier = modifier.fillMaxWidth(),
+            contentAlignment = Alignment.Center,
+        ) {
+            EmptyStateHint(
+                text = stringResource(R.string.drawer_empty),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    } else {
+        LazyColumn(
+            state = listState,
+            modifier = modifier
                 .fillMaxWidth()
-                .animateItem(
-                    fadeInSpec = tween(drawerItemFadeMillis, easing = FastOutSlowInEasing),
-                    placementSpec = spring(
-                        dampingRatio = Spring.DampingRatioNoBouncy,
-                        stiffness = Spring.StiffnessMedium,
-                        visibilityThreshold = IntOffset.VisibilityThreshold,
-                    ),
-                    fadeOutSpec = tween(drawerItemFadeMillis, easing = FastOutSlowInEasing),
-                )
-            when (item) {
-                is SessionListItem.WorkspaceHeader -> {
-                    DrawerWorkspaceHeaderRow(
-                        header = item,
-                        onToggle = { onWorkspaceToggle(item.workspaceId) },
-                        onNewChat = { onNewChatInWorkspace(item.workspaceId) },
-                        modifier = itemModifier,
-                    )
-                }
-                is SessionListItem.Item -> {
-                    // 分区头附着在分组首行同一节点内：删除分区最后一条时头与行同帧一起淡出，消除顶部重锚卡顿。
-                    Column(
-                        modifier = itemModifier,
-                        verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
-                    ) {
-                        when (val header = item.header) {
-                            SessionSectionHeader.Pinned -> PinnedSectionHeader()
-                            is SessionSectionHeader.Date -> DateSectionHeader(header.date)
-                            null -> Unit
+                .onSizeChanged { listWidthPx = it.width },
+            verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+        ) {
+            items(
+                items = items,
+                key = { it.key },
+                contentType = { item ->
+                    when (item) {
+                        is SessionListItem.Item -> when (item.header) {
+                            SessionSectionHeader.Pinned -> "pinned-header-row"
+                            is SessionSectionHeader.Date -> "date-header-row"
+                            null -> "session-row"
                         }
-                        DrawerSessionItemRow(
-                            session = item.session,
-                            mountedAssistant = item.mountedAssistant,
-                            selectedSessionId = selectedSessionId,
-                            multiSelectMode = multiSelectMode,
-                            inSelection = item.session.id in selectedIds,
-                            menuOpen = menuSessionId == item.session.id,
-                            menuOffsetX = menuOffsetX,
-                            onToggleSelect = onToggleSelect,
-                            onSessionClick = onSessionClick,
-                            onLongClick = { menuSessionId = it },
-                            onMenuDismiss = { menuSessionId = null },
-                            onEnterMultiSelect = onEnterMultiSelect,
-                            onRenameRequest = { id -> renameTargetId = id; menuSessionId = null },
-                            onDeleteRequest = onDeleteRequest,
-                        )
+                    }
+                },
+            ) { item ->
+                val itemModifier = Modifier
+                    .fillMaxWidth()
+                    .animateItem(
+                        fadeInSpec = tween(drawerItemFadeMillis, easing = FastOutSlowInEasing),
+                        placementSpec = spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMedium,
+                            visibilityThreshold = IntOffset.VisibilityThreshold,
+                        ),
+                        fadeOutSpec = tween(drawerItemFadeMillis, easing = FastOutSlowInEasing),
+                    )
+                when (item) {
+                    is SessionListItem.Item -> {
+                        Column(
+                            modifier = itemModifier,
+                            verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+                        ) {
+                            when (val header = item.header) {
+                                SessionSectionHeader.Pinned -> PinnedSectionHeader()
+                                is SessionSectionHeader.Date -> DateSectionHeader(header.date)
+                                null -> Unit
+                            }
+                            DrawerSessionItemRow(
+                                session = item.session,
+                                mountedAssistant = item.mountedAssistant,
+                                selectedSessionId = selectedSessionId,
+                                multiSelectMode = multiSelectMode,
+                                inSelection = item.session.id in selectedIds,
+                                menuOpen = menuSessionId == item.session.id,
+                                menuOffsetX = menuOffsetX,
+                                onToggleSelect = onToggleSelect,
+                                onSessionClick = onSessionClick,
+                                onLongClick = { menuSessionId = it },
+                                onMenuDismiss = { menuSessionId = null },
+                                onEnterMultiSelect = onEnterMultiSelect,
+                                onRenameRequest = { id -> renameTargetId = id; menuSessionId = null },
+                                onDeleteRequest = onDeleteRequest,
+                            )
+                        }
                     }
                 }
             }
