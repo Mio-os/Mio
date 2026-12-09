@@ -139,7 +139,6 @@ internal class RemoteMemoryRepository(
     override suspend fun reorder(scope: MemoryScope, category: MemoryCategory, orderedNames: List<String>) {
         client.post<MemoryReorderDto, BoolResponseDto>("/memory/reorder", MemoryReorderDto(scope, category, orderedNames))
     }
-    override suspend fun deleteSessionMemory(sessionId: String) = deleteScopeFiles(MemoryScope.session(sessionId))
     override suspend fun listNonGlobalScopes(): List<MemoryScope> = client.get("/memory/non-global-scopes")
 }
 

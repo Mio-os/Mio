@@ -40,10 +40,8 @@ import com.mine.mio.feature.pets.models.PetModelsDestination
 import com.mine.mio.feature.pets.models.PetModelsRoute
 import com.mine.mio.feature.pets.settings.PetSettingsDestination
 import com.mine.mio.feature.home.navigation.HomeRoute
-import com.mine.mio.feature.memory.SessionMemoryScreen
-import com.mine.mio.feature.memory.navigation.MemoryFileEditRoute
 import com.mine.mio.feature.memory.navigation.MemoryRoute
-import com.mine.mio.feature.memory.navigation.SessionMemoryRoute
+import com.mine.mio.feature.memory.navigation.WorkspaceMemoryRoute
 import com.mine.mio.feature.userprofile.UserProfileScreen
 import com.mine.mio.feature.userprofile.navigation.UserProfileRoute
 import kotlinx.coroutines.CancellationException
@@ -76,8 +74,9 @@ internal fun AppNavDisplay(
     val openSessionAutomation: (String) -> Unit = { sessionId -> backStack.add(AutomationRoute(sessionId)) }
     val openSessionMemory: (String) -> Unit = { sessionId ->
         navigationScope.launch {
-            val owner = sessions.resolveMemoryOwner(sessionId) ?: return@launch
-            backStack.add(owner.sessionId?.let(::SessionMemoryRoute) ?: MemoryRoute)
+            val owner = if (sessionId.isBlank()) null else sessions.resolveMemoryOwner(sessionId)
+            val workspaceId = owner?.workspaceId?.takeIf { it.isNotBlank() }
+            backStack.add(workspaceId?.let(::WorkspaceMemoryRoute) ?: MemoryRoute)
         }
     }
     // morph 进行中信号：转场窗口内启用下方 PredictiveBackHandler 抢手势消费
@@ -204,25 +203,6 @@ internal fun AppNavDisplay(
                     resourceBindings = rememberSessionResourceBindingsSlot(key.owner),
                     fallbackConfig = configFallback.value?.takeIf { it.first == key }?.second,
                     onBack = { if (backStack.lastOrNull() == key) backStack.removeLastOrNull() },
-                )
-            }
-            // 会话记忆整页：与全局/助手共用同一身体，点文件进会话级编辑页
-            entry<SessionMemoryRoute> { key ->
-                SessionMemoryScreen(
-                    sessionId = key.sessionId,
-                    onBack = { backStack.removeLastOrNull() },
-                    onFileClick = { file ->
-                        slots.memoryFile.value = file
-                        backStack.add(
-                            MemoryFileEditRoute(
-                                name = file.name,
-                                category = file.category.name.lowercase(),
-                                scope = "session",
-                                sessionId = key.sessionId,
-                            ),
-                        )
-                    },
-                    // 点沉淀会话行 → 进该 MEMORY 子会话页（沉淀过程可回看可续话）
                 )
             }
             entry<UserProfileRoute> {

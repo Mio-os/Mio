@@ -49,7 +49,6 @@ class AssistantDeletionTest {
     // 只实现删除口（可注毒失败），其余成员本测试不触达，触达即抛。
     private class FakeMemoryRepo : MemoryRepository {
         val deletedScopes = mutableListOf<MemoryScope>()
-        val deletedSessions = mutableListOf<String>()
         var failScopeDelete = false
         override suspend fun deleteScopeFiles(scope: MemoryScope) {
             if (failScopeDelete) throw IOException("清理失败")
@@ -81,7 +80,6 @@ class AssistantDeletionTest {
         override suspend fun reorder(
             scope: MemoryScope, category: MemoryCategory, orderedNames: List<String>,
         ): Unit = TODO()
-        override suspend fun deleteSessionMemory(sessionId: String) { deletedSessions += sessionId }
     }
 
     // 只实现 deleteByAnchor（记录调用），其余成员本测试不触达，触达即抛。
@@ -235,8 +233,8 @@ class AssistantDeletionTest {
 
         deletion.delete("a2")
 
-        // 角色卡可选挂载：删除助手不再级联清除会话、会话记忆、自动化或任务清单
-        assertTrue(memory.deletedSessions.isEmpty())
+        // 角色卡可选挂载：删除助手不再级联清除会话、记忆、自动化或任务清单
+        assertTrue(memory.deletedScopes.isEmpty())
         assertTrue(automation.deletedAnchors.isEmpty())
         assertEquals(1, todos.list("s1").value.size)
         assertEquals("s1", sessions.getById("s1")?.id)

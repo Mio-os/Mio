@@ -198,17 +198,9 @@ internal class MemoryRepositoryImpl(
         fileDao.reorder(type, id, category.toColumn(), normalized)
     }
 
-    // ---- 会话级清理 ----
-
-    override suspend fun deleteSessionMemory(sessionId: String) = fileLock.withLock {
-        changes?.deleteScope("SESSION", sessionId)
-        fileDao.deleteByScope("SESSION", sessionId)
-    }
-
     override suspend fun listNonGlobalScopes(): List<MemoryScope> =
         fileDao.listNonGlobalScopes().mapNotNull { row ->
             when (row.scope_type.uppercase()) {
-                "SESSION" -> MemoryScope.session(row.scope_id)
                 "WORKSPACE" -> MemoryScope.workspace(row.scope_id)
                 else -> null
             }

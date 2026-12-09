@@ -85,8 +85,7 @@ class StorageCleanerRepositoryTest {
         val memory = FakeMemoryRepo(
             mutableMapOf(
                 MemoryScope.global() to mutableListOf(memFile("global_note")),
-                MemoryScope.session("s-live") to mutableListOf(memFile("live_note")),
-                MemoryScope.session("s-dead") to mutableListOf(memFile("dead_session_note")),
+                MemoryScope.workspace("env-1") to mutableListOf(memFile("live_ws_note")),
                 MemoryScope.workspace("w-dead") to mutableListOf(memFile("dead_ws_note")),
             ),
         )
@@ -129,7 +128,6 @@ class StorageCleanerRepositoryTest {
         assertFalse(orphanPluginData.exists())
         assertFalse(staleStage.exists())
         assertFalse(staleWorkenvTmp.exists())
-        assertTrue(memory.getFiles(MemoryScope.session("s-dead")).isEmpty())
         assertTrue(memory.getFiles(MemoryScope.workspace("w-dead")).isEmpty())
 
         // 现存引用与全部软引用资产 100% 完好
@@ -142,7 +140,7 @@ class StorageCleanerRepositoryTest {
         assertTrue(livePluginData.exists())
         assertTrue(softWorkenv.exists())
         assertEquals(1, memory.getFiles(MemoryScope.global()).size)
-        assertEquals(1, memory.getFiles(MemoryScope.session("s-live")).size)
+        assertEquals(1, memory.getFiles(MemoryScope.workspace("env-1")).size)
 
         // 再扫一遍必须全空
         assertTrue(repo.scanOrphans().isEmpty)
@@ -220,7 +218,6 @@ class StorageCleanerRepositoryTest {
         override suspend fun deleteScopeFiles(scope: MemoryScope) { store.remove(scope) }
         override suspend fun setPinned(scope: MemoryScope, category: MemoryCategory, name: String, pinned: Boolean) = Unit
         override suspend fun reorder(scope: MemoryScope, category: MemoryCategory, orderedNames: List<String>) = Unit
-        override suspend fun deleteSessionMemory(sessionId: String) { store.remove(MemoryScope.session(sessionId)) }
         override suspend fun listNonGlobalScopes() = store.keys.filter { it.type != com.mine.mio.core.model.MemoryScopeType.GLOBAL }
     }
 }

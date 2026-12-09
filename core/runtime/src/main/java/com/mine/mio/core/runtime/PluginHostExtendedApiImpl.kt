@@ -278,7 +278,6 @@ class PluginHostExtendedApiImpl(
 
     private fun parseMemoryScope(scopeType: String, scopeId: String): MemoryScope =
         when (scopeType.trim().lowercase()) {
-            "session" -> MemoryScope.session(scopeId.trim().ifBlank { throw IllegalArgumentException("session 记忆缺少 scopeId") })
             "workspace" -> MemoryScope.workspace(scopeId.trim().ifBlank { throw IllegalArgumentException("workspace 记忆缺少 scopeId") })
             else -> MemoryScope.global()
         }

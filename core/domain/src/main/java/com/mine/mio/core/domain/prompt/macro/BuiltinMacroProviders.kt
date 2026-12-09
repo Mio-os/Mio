@@ -7,7 +7,7 @@ import com.mine.mio.core.domain.repository.MemoryRepository
 import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.domain.repository.SkillRepository
 
-// 内置记忆与画像宏提供者：向 MacroProviderRegistry 注册两路三层记忆 6 宏（支持按需懒查库）。
+// 内置记忆与画像宏提供者：向 MacroProviderRegistry 注册两层记忆 4 宏（工作区 / 全局 × 综合 / 画像）。
 class MemoryMacroProvider(
     private val memoryRepo: MemoryRepository,
     private val sessionRepo: SessionRepository? = null,
@@ -21,16 +21,12 @@ class MemoryMacroProvider(
         val pools = if (sessionRepo != null && !context.sessionId.isNullOrBlank()) {
             builder.buildForSession(sessionRepo, context.sessionId)
         } else {
-            builder.build(context.sessionId, context.config.workenvId.takeIf { it.isNotBlank() })
+            builder.build(context.config.workenvId.takeIf { it.isNotBlank() })
         }
         return linkedMapOf(
-            "memory_session" to pools.session,
             "memory_workspace" to pools.workspace,
-            "memory_assistant" to pools.workspace,
             "memory_global" to pools.global,
-            "profile_session" to pools.profileSession,
             "profile_workspace" to pools.profileWorkspace,
-            "profile_assistant" to pools.profileWorkspace,
             "profile_global" to pools.profileGlobal,
         )
     }
@@ -38,13 +34,9 @@ class MemoryMacroProvider(
     companion object {
         const val ID = "builtin.macro.memory"
         val MACRO_NAMES = setOf(
-            "memory_session", "memorysession",
             "memory_workspace", "memoryworkspace",
-            "memory_assistant", "memoryassistant",
             "memory_global", "memoryglobal",
-            "profile_session", "profilesession",
             "profile_workspace", "profileworkspace",
-            "profile_assistant", "profileassistant",
             "profile_global", "profileglobal",
         )
     }

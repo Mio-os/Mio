@@ -73,11 +73,6 @@ interface MemoryRepository {
     // 全列顺序写回（拖拽结束一次性重写 sort_order，常驻与否都参与排序）
     suspend fun reorder(scope: MemoryScope, category: MemoryCategory, orderedNames: List<String>)
 
-    // ---- 会话级清理 ----
-
-    // 会话记忆清理：删 SESSION 域全部文件（会话删除联动）
-    suspend fun deleteSessionMemory(sessionId: String)
-
-    // 列出所有非 GLOBAL 的记忆域（SESSION / ASSISTANT），供手动孤儿扫描对账；绝不含 GLOBAL。
+    // 列出所有非 GLOBAL 的记忆域（WORKSPACE），供手动孤儿扫描对账；绝不含 GLOBAL。
     suspend fun listNonGlobalScopes(): List<MemoryScope> = emptyList()
 }

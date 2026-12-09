@@ -95,8 +95,8 @@ object DefaultPresetFactory {
     )
 
     private fun contentOf(identifier: String): String = when (identifier) {
-        ENTRY_USER_PROFILE -> "{{profile_global}}\n\n{{profile_workspace}}\n\n{{profile_session}}"
-        ENTRY_LONG_TERM_MEMORY -> "{{memory_global}}\n\n{{memory_workspace}}\n\n{{memory_session}}"
+        ENTRY_USER_PROFILE -> "{{profile_global}}\n\n{{profile_workspace}}"
+        ENTRY_LONG_TERM_MEMORY -> "{{memory_global}}\n\n{{memory_workspace}}"
         ENTRY_RUNTIME_CONTEXT -> "{{executionEnvironment}}\n\n{{project_instructions}}\n\n{{skill}}"
         GenUiInstructions.ENTRY_IDENTIFIER -> GenUiInstructions.TEXT
         PluginDevInstructions.ENTRY_IDENTIFIER -> PluginDevInstructions.TEXT

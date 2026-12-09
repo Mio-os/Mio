@@ -102,7 +102,7 @@ class ScopedMemoryViewModelTest {
     fun `空白名提示且不查仓库`() = runTest {
         val repo = FakeMemoryRepository()
         val vm = vm(repo)
-        vm.bind(MemoryScope.session("s1"))
+        vm.bind(MemoryScope.workspace("w1"))
         vm.createFile("  ")
         assertEquals(AppSnackbarNotice("文件名不能为空", AppSnackbarType.Error), vm.message.value)
         assertTrue(repo.getFileCalls.isEmpty())

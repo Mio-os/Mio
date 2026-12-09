@@ -49,15 +49,15 @@ class MemoryReadTool internal constructor(
                             put("type", "array")
                             put("items", buildJsonObject { put("type", "string") })
                             put("maxItems", MAX_READ_NAMES)
-                            put("description", "要读取的文件名列表；缺省返回三段清单")
+                            put("description", "要读取的文件名列表；缺省返回两段清单（工作区 + 全局）")
                         },
                     )
                     put(
                         "scope",
                         buildJsonObject {
                             put("type", "string")
-                            put("enum", buildJsonArray { add("workspace"); add("session"); add("global") })
-                            put("description", "级：workspace = 当前工作区（项目）记忆（缺省）/ session = 所属主会话记忆 / global = 用户全局记忆")
+                            put("enum", buildJsonArray { add("workspace"); add("global") })
+                            put("description", "级：workspace = 当前工作区（项目）记忆（缺省）/ global = 用户全局记忆")
                         },
                     )
                     put(
@@ -82,15 +82,9 @@ class MemoryReadTool internal constructor(
         if (names == null) defaultRead(resolver) else readNames(resolver, names, arguments.argString("scope"), arguments.argString("category"))
     }
 
-    // 缺省读：三域清单（每域按栏分组）。
+    // 缺省读：两域清单（工作区 + 全局，每域按栏分组）。
     private suspend fun defaultRead(resolver: MemoryContextResolver): ToolResultContent {
         val builder = StringBuilder()
-        val session = resolver.sessionId()
-        if (session != null) {
-            builder.append("<memory_session_listing>\n")
-            appendListing(builder, memoryRepo.getFiles(MemoryScope.session(session)))
-            builder.append("</memory_session_listing>\n\n")
-        }
         val workspaceId = resolver.workspaceId()
         if (workspaceId != null) {
             builder.append("<memory_workspace_listing>\n")

@@ -29,9 +29,9 @@ class MemoryConsolidationTest {
     }
 
     @Test
-    fun `同一预设覆盖三层且提示词证据编号对应源消息`() {
+    fun `同一预设覆盖两层且提示词证据编号对应源消息`() {
         val discipline = MemoryPresets.createConversation().entries.single { it.identifier == "memoryDiscipline" }.content
-        for (part in listOf("session", "assistant", "global", "数据边界", "forget=true", "source")) {
+        for (part in listOf("workspace", "global", "数据边界", "forget=true", "source")) {
             assertTrue(part in discipline, part)
         }
     }

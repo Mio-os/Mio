@@ -138,9 +138,6 @@ class ScopedMemoryViewModel(
         null -> flowOf(null)
         MemoryScopeType.GLOBAL -> configRepo?.observeGlobal() ?: flowOf(null)
         MemoryScopeType.WORKSPACE -> flowOf(null)
-        MemoryScopeType.SESSION -> sessionRepo?.observeById(s.id)?.map { session ->
-            session?.config ?: configRepo?.global()
-        } ?: flowOf(null)
     }
 
     fun onAutoExtractToggle(enabled: Boolean) {
@@ -161,12 +158,6 @@ class ScopedMemoryViewModel(
             when (s.type) {
                 MemoryScopeType.GLOBAL -> configRepo?.updateGlobal(transform)
                 MemoryScopeType.WORKSPACE -> Unit
-                MemoryScopeType.SESSION -> {
-                    val repo = sessionRepo ?: return@launch
-                    val session = repo.getById(s.id) ?: return@launch
-                    val fallback = session.config ?: configRepo?.global() ?: SessionConfig()
-                    repo.updateConfig(s.id) { current -> transform(current ?: fallback) }
-                }
             }
         }
     }

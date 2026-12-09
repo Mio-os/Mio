@@ -130,14 +130,11 @@ class MemoryToolScopeTest {
     }
 
     @Test
-    fun `read 缺省读三段清单且按栏分组（会话 + 工作区 + 全局）`() = suspendToolTest {
+    fun `read 缺省读两段清单且按栏分组（工作区 + 全局）`() = suspendToolTest {
         write("背景", "- 工作区设定\n")
         write("用户", "- 用户事实\n", scope = "global", category = "profile")
-        write("本局约定", "- 本局约定\n", scope = "session")
         val read = MemoryReadTool(sessions, repo).invokeWith(buildJsonObject { })
         val text = read.text
-        assertTrue("<memory_session_listing>" in text)
-        assertTrue("本局约定" in text)
         assertTrue("<memory_workspace_listing>" in text)
         assertTrue("背景" in text)
         assertTrue("<memory_listing>" in text)
@@ -204,65 +201,26 @@ class MemoryToolScopeTest {
         assertEquals(1, fileDao.files.keys.count { it.name == "杂记" && it.scopeType == "WORKSPACE" })
     }
 
-    // ---- session scope 三值 ----
+    // ---- 两层共享与全局隔离 ----
 
     @Test
-    fun `write scope session 落 SESSION 域（会话文件）`() = suspendToolTest {
-        val result = write("本局约定", "- 只在本局有效\n", scope = "session")
-        assertFalse(result.isError)
-        assertEquals(1, fileDao.files.values.count { it.scopeType == "SESSION" && it.scopeId == "s1" })
-    }
-
-    @Test
-    fun `read scope session 读会话域文件（同名多域各读各的）`() = suspendToolTest {
-        write("同题", "角色版\n")
-        write("同题", "全局版\n", scope = "global")
-        write("同题", "会话版\n", scope = "session")
-        val sessionRead = MemoryReadTool(sessions, repo).invokeWith(
-            buildJsonObject {
-                put("scope", "session")
-                put("names", buildJsonArray { add("同题") })
-            },
-        )
-        assertTrue("会话版" in sessionRead.text)
-        assertTrue("角色版" !in sessionRead.text)
-    }
-
-    @Test
-    fun `scope session 无会话语境回可读错误`() = suspendToolTest {
-        val result = MemoryWriteTool(FakeSessionRepo(), repo).invokeWith(
-            writeArguments("杂记", "- 临时\n", scope = "session"),
-        )
-        assertTrue(result.isError)
-        assertTrue("会话语境" in result.text)
-        assertEquals(0, fileDao.files.size)
-    }
-
-    @Test
-    fun `沉淀后人工续聊修改的文件立即由主会话和其他子会话读取`() = suspendToolTest {
-        val scope = MemoryScope.session("s1")
-        assertFalse(write("项目", "项目 A", "session", sessionId = "m1", runSource = RunSource.MEMORY).isError)
-        assertFalse(write("项目", "项目 B", "session", sessionId = "m1", runSource = RunSource.USER, rootSessionId = "m1").isError)
-        assertEquals(1, fileDao.files.values.count { it.scopeType == "SESSION" })
+    fun `沉淀后人工续聊修改的工作区文件立即由主会话和其他子会话读取`() = suspendToolTest {
+        val scope = MemoryScope.workspace("w1")
+        assertFalse(write("项目", "项目 A", "workspace", sessionId = "m1", runSource = RunSource.MEMORY).isError)
+        assertFalse(write("项目", "项目 B", "workspace", sessionId = "m1", runSource = RunSource.USER, rootSessionId = "m1").isError)
+        assertEquals(1, fileDao.files.values.count { it.scopeType == "WORKSPACE" })
         repo.setPinned(scope, MemoryCategory.COMPREHENSIVE, "项目", true)
         val pools = MemoryPoolBuilder(repo)
         for (id in listOf("s1", "m1", "sub", "auto")) {
-            assertEquals("项目 B", pools.buildForSession(sessions, id).session)
+            assertEquals("项目 B", pools.buildForSession(sessions, id).workspace)
         }
-        val childWrite = write("决定", "继续测试", "session", sessionId = "sub", runSource = RunSource.SUBAGENT)
+        val childWrite = write("决定", "继续测试", "workspace", sessionId = "sub", runSource = RunSource.SUBAGENT)
         assertFalse(childWrite.isError)
         assertTrue("继续测试" in repo.getFile(scope, MemoryCategory.COMPREHENSIVE, "决定")!!.body)
     }
 
     @Test
-    fun `MEMORY 全局沉淀无父级时两域全关只写 GLOBAL`() = suspendToolTest {
-        val sessionResult = write(
-            "本局约定", "- 临时\n", scope = "session",
-            sessionId = "global-memory", runSource = RunSource.MEMORY, rootSessionId = null,
-        )
-        assertTrue(sessionResult.isError)
-        assertTrue("会话语境" in sessionResult.text)
-
+    fun `MEMORY 全局沉淀无工作区语境时只写 GLOBAL`() = suspendToolTest {
         val workspaceResult = write(
             "背景", "- 设定\n",
             sessionId = "global-memory", runSource = RunSource.MEMORY, rootSessionId = null,

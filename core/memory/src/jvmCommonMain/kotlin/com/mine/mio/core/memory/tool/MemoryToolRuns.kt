@@ -68,11 +68,12 @@ class MemoryToolRuns internal constructor(
         shouldCommit: (T) -> Boolean,
         block: suspend () -> T,
     ): T {
-        val owner = ConversationMemoryOwner(sessionId, assistantId)
+        val owner = sessions.resolveMemoryOwner(sessionId) ?: ConversationMemoryOwner(sessionId, null)
+        val scope = owner.workspaceId?.let(MemoryScope::workspace) ?: MemoryScope.global()
         val ids = messages.map { it.id }
         val draft = batch(
             id = batchId,
-            scope = MemoryScope.session(sessionId),
+            scope = scope,
             owner = owner,
             sources = ids,
             sourceTimes = messages.associate { it.id to it.createdAt },
@@ -97,7 +98,7 @@ class MemoryToolRuns internal constructor(
                 if (call.runSource == RunSource.MEMORY) return ToolResultContent("整理批次已结束。", isError = true)
                 if (name == "memory_read") return tool.invoke(arguments, call)
                 val owner = sessions.resolveMemoryOwner(call.sessionId) ?: ConversationMemoryOwner(null, null)
-                val scope = owner.sessionId?.let(MemoryScope::session) ?: MemoryScope.global()
+                val scope = owner.workspaceId?.let(MemoryScope::workspace) ?: MemoryScope.global()
                 val source = call.userMessageId ?: call.replyId ?: return tool.invoke(arguments, call)
                 val sourceAt = messages.messageVersion(source)?.createdAt ?: System.currentTimeMillis()
                 val draft = batch(UUID.randomUUID().toString(), scope, owner, listOf(source), mapOf(source to sourceAt), call.sessionId)
