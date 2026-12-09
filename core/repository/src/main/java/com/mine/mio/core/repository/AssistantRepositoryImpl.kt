@@ -56,17 +56,14 @@ class AssistantRepositoryImpl(
     }
 
     override suspend fun delete(id: String) {
-        check(id != DEFAULT_ASSISTANT_ID) { "默认助手不可删除（要改请先复制一份）" }
-        attachments.retainExistingImages()
+        // 删角色卡：外键对 session.assistant_id 为 SET NULL（绝不删会话），只级联清理私有正则与未引用头像。
         var deletedAvatar = ""
         db.inWriteTransaction {
             assistantDao.getById(id)?.let {
                 deletedAvatar = it.avatar
                 assistantDao.delete(it)
             }
-            configDao.deleteOrphanSessions()
         }
-        attachments.sweepOrphans()
         imageCleaner?.deleteIfUnreferenced(deletedAvatar)
     }
 

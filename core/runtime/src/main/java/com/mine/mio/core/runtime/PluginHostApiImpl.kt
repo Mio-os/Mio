@@ -108,8 +108,7 @@ class PluginHostApiImpl(
 
     override suspend fun createSession(input: PluginCreateSessionInput): PluginSessionSummary {
         val assistantId = input.assistantId?.trim()?.takeIf { it.isNotEmpty() }
-            ?: throw IllegalArgumentException("未绑定助手，请先选择助手")
-        val assistant = assistants.getById(assistantId)
+        val assistant = if (assistantId == null) null else assistants.getById(assistantId)
             ?: throw IllegalArgumentException("指定的助手不存在：$assistantId")
 
         val baseConfig = configs?.global() ?: SessionConfig()
@@ -118,8 +117,8 @@ class PluginHostApiImpl(
             .ifBlank { null }
         val now = System.currentTimeMillis()
         val created = sessions.createSession(
-            ChatSession(UUID.randomUUID().toString(), input.title.trim().ifBlank { assistant.name.ifBlank { "新会话" } },
-                assistant.id, resolvedModelId, createdAt = now, updatedAt = now),
+            ChatSession(UUID.randomUUID().toString(), input.title.trim().ifBlank { assistant?.name?.ifBlank { "新会话" } ?: "新会话" },
+                assistant?.id.orEmpty(), resolvedModelId, createdAt = now, updatedAt = now),
         ) { cfg ->
             if (resolvedModelId != null && cfg.chatModelId.isBlank()) cfg.copy(chatModelId = resolvedModelId) else cfg
         }

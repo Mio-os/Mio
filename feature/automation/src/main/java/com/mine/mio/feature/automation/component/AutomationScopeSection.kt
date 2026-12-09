@@ -20,24 +20,19 @@ import com.mine.mio.core.model.ChatSession
 import com.mine.mio.feature.automation.AutomationScopeSessionState
 import com.mine.mio.feature.automation.AutomationScopeUiState
 import com.mine.mio.feature.automation.R
-import com.mine.mio.feature.automation.navigation.AutomationScopePickerMode
 import com.mine.mio.feature.automation.scopeLabel
 
-private val ScopeTypes = listOf("GLOBAL", "ASSISTANT", "SESSION")
+private val ScopeTypes = listOf("GLOBAL", "SESSION")
 
 @Composable
 internal fun AutomationScopeSection(
     state: AutomationScopeUiState,
     onSetGlobal: () -> Unit,
-    onPick: (AutomationScopePickerMode) -> Unit,
+    onPick: () -> Unit,
 ) {
-    val mode = when (state.type) {
-        "ASSISTANT" -> AutomationScopePickerMode.ASSISTANT
-        "SESSION" -> AutomationScopePickerMode.SESSION
-        else -> null
-    }
-    val target = if (mode == null) null else scopeTargetText(state)
-    val onChoose = if (state.fixed || mode == null) null else { { onPick(mode) } }
+    val isSession = state.type == "SESSION"
+    val target = if (!isSession) null else scopeTargetText(state)
+    val onChoose = if (state.fixed || !isSession) null else onPick
     CardGroup(title = { Text(stringResource(R.string.automation_scope_label)) }) {
         if (!state.fixed) item(headlineContent = {
             SegmentedChoiceRow(
@@ -47,8 +42,7 @@ internal fun AutomationScopeSection(
                 onSelect = { type ->
                     when (type) {
                         "GLOBAL" -> onSetGlobal()
-                        "ASSISTANT" -> onPick(AutomationScopePickerMode.ASSISTANT)
-                        "SESSION" -> onPick(AutomationScopePickerMode.SESSION)
+                        "SESSION" -> onPick()
                     }
                 },
             )
@@ -67,15 +61,11 @@ internal fun AutomationScopeSection(
 
 private fun scopeTargetLabel(state: AutomationScopeUiState): Int = when {
     state.fixed -> R.string.automation_source_session
-    state.type == "SESSION" -> R.string.automation_anchor_session_label
-    else -> R.string.automation_anchor_assistant_label
+    else -> R.string.automation_anchor_session_label
 }
 
 @Composable
 private fun scopeTargetText(state: AutomationScopeUiState): String {
-    if (state.type == "ASSISTANT") {
-        return state.assistant?.name ?: stringResource(R.string.automation_scope_assistant_missing)
-    }
     val session = when (val record = state.sessionState) {
         AutomationScopeSessionState.Loading -> return stringResource(R.string.automation_scope_sessions_loading)
         is AutomationScopeSessionState.Loaded -> record.session ?: return stringResource(R.string.automation_session_missing)

@@ -69,6 +69,9 @@ interface SessionRepository {
     // 重命名会话标题
     suspend fun rename(id: String, title: String)
 
+    // 挂载 / 切换 / 卸载会话角色卡（null 或空串 = 不挂载助手）
+    suspend fun setAssistant(id: String, assistantId: String?) = Unit
+
     // 刷新「最后活跃时间」，用于会话列表排序
     suspend fun touch(id: String)
 

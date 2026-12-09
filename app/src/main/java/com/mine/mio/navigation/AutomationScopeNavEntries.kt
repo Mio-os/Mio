@@ -10,10 +10,7 @@ import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import com.mine.mio.core.domain.repository.AutomationScopeResult
 import com.mine.mio.core.model.AutomationTarget
-import com.mine.mio.feature.automation.AutomationScopeAssistantScreen
 import com.mine.mio.feature.automation.AutomationScopeSessionScreen
-import com.mine.mio.feature.automation.navigation.AutomationScopeAssistantRoute
-import com.mine.mio.feature.automation.navigation.AutomationScopePickerMode
 import com.mine.mio.feature.automation.navigation.AutomationScopeSessionRoute
 import com.mine.mio.feature.automation.navigation.OpenAutomationScopePicker
 
@@ -30,7 +27,7 @@ internal fun rememberAutomationScopeNavigation(stack: List<NavKey>): AutomationS
 internal class AutomationScopeNavigation : ViewModel() {
     private data class Request(
         val origin: NavKey,
-        val assistantRoute: AutomationScopeAssistantRoute,
+        val route: AutomationScopeSessionRoute,
         val apply: suspend (AutomationTarget) -> AutomationScopeResult,
     )
 
@@ -44,30 +41,17 @@ internal class AutomationScopeNavigation : ViewModel() {
     }
 
     fun discardClosed(top: NavKey?) {
-        if (request?.assistantRoute != assistantRoute(top)) request = null
+        if (request?.route != top) request = null
     }
 
-    fun owns(route: NavKey): Boolean = request?.assistantRoute == assistantRoute(route) && request != null
-
-    suspend fun chooseAssistant(
-        stack: MutableList<NavKey>,
-        route: AutomationScopeAssistantRoute,
-        id: String,
-    ): AutomationScopeResult {
-        if (route.mode == AutomationScopePickerMode.ASSISTANT) {
-            return apply(stack, route, AutomationTarget.Assistant(id))
-        }
-        if (stack.lastOrNull() != route || !owns(route)) return AutomationScopeResult.MISSING_TASK
-        stack.add(AutomationScopeSessionRoute(route, id))
-        return AutomationScopeResult.APPLIED
-    }
+    fun owns(route: NavKey): Boolean = request?.route == route && request != null
 
     suspend fun apply(
         stack: MutableList<NavKey>,
-        route: NavKey,
+        route: AutomationScopeSessionRoute,
         target: AutomationTarget,
     ): AutomationScopeResult {
-        val active = request?.takeIf { it.assistantRoute == assistantRoute(route) && it.origin in stack }
+        val active = request?.takeIf { it.route == route && it.origin in stack }
             ?: return AutomationScopeResult.MISSING_TASK
         if (stack.lastOrNull() != route) return AutomationScopeResult.MISSING_TASK
         val result = active.apply(target)
@@ -83,14 +67,7 @@ internal class AutomationScopeNavigation : ViewModel() {
     fun finish(stack: MutableList<NavKey>, route: NavKey) {
         if (stack.lastOrNull() != route) return
         stack.removeLastOrNull()
-        if (route is AutomationScopeSessionRoute && stack.lastOrNull() == route.assistantRoute) stack.removeLastOrNull()
         discardClosed(stack.lastOrNull())
-    }
-
-    private fun assistantRoute(key: NavKey?): AutomationScopeAssistantRoute? = when (key) {
-        is AutomationScopeAssistantRoute -> key
-        is AutomationScopeSessionRoute -> key.assistantRoute
-        else -> null
     }
 }
 
@@ -98,19 +75,11 @@ internal fun EntryProviderScope<NavKey>.automationScopeEntries(
     stack: MutableList<NavKey>,
     navigation: AutomationScopeNavigation,
 ) {
-    entry<AutomationScopeAssistantRoute> { route ->
-        if (scopeEntryActive(stack, route, navigation)) AutomationScopeAssistantScreen(
-            route = route,
-            onBack = { navigation.back(stack, route) },
-            onSelect = { id -> navigation.chooseAssistant(stack, route, id) },
-        )
-    }
     entry<AutomationScopeSessionRoute> { route ->
         if (scopeEntryActive(stack, route, navigation)) AutomationScopeSessionScreen(
             route = route,
             onBack = { navigation.back(stack, route) },
-            onCancel = { navigation.finish(stack, route) },
-            onSelect = { id -> navigation.apply(stack, route, AutomationTarget.Session(id, route.assistantId)) },
+            onSelect = { id -> navigation.apply(stack, route, AutomationTarget.Session(id)) },
         )
     }
 }

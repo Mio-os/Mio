@@ -34,7 +34,7 @@ internal class AutomationConfigBases(
     }
 
     fun observe(type: String, id: String) = when (type) {
-        "GLOBAL", "ASSISTANT" -> global
+        "GLOBAL" -> global
         "SESSION" -> combine(
             global,
             configs.observe(ConfigScope.SESSION.name, id),
@@ -44,7 +44,7 @@ internal class AutomationConfigBases(
     }
 
     suspend fun read(type: String, id: String): AgentConfigBaseline? = when (type) {
-        "GLOBAL", "ASSISTANT" -> configs.get(ConfigScope.GLOBAL.name, "").globalConfig()
+        "GLOBAL" -> configs.get(ConfigScope.GLOBAL.name, "").globalConfig()
         "SESSION" -> {
             val session = sessions.getById(id) ?: return null
             val shared = configs.get(ConfigScope.GLOBAL.name, "").globalConfig()
@@ -66,7 +66,7 @@ internal class AutomationConfigBases(
         val sessions: Map<String, AgentConfigBaseline>,
     ) {
         fun get(type: String, id: String): AgentConfigBaseline? = when (type) {
-            "GLOBAL", "ASSISTANT" -> global
+            "GLOBAL" -> global
             "SESSION" -> sessions[id]
             else -> error("未知自动化范围 $type")
         }

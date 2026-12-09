@@ -51,7 +51,5 @@ internal fun AutomationTask.belongsTo(sessionId: String): Boolean =
 
 internal fun sessionRules(tasks: List<AutomationTask>, session: ChatSession): List<AutomationTask> {
     val (local, inherited) = tasks.partition { it.belongsTo(session.id) }
-    return local + inherited.filter {
-        it.anchorType == "GLOBAL" || (it.anchorType == "ASSISTANT" && it.anchorId == session.assistantId)
-    }
+    return local + inherited.filter { it.anchorType == "GLOBAL" }
 }

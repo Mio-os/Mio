@@ -14,8 +14,8 @@ class SessionTaskResolverImpl(
     override suspend fun resolve(sessionId: String, assistantId: String?): SessionResolution {
         val session = sessionRepo.getById(sessionId)
             ?: return SessionResolution.Failed(SessionResolution.Reason.SESSION_MISSING)
-        val assistant = assistantRepo.getById(assistantId ?: session.assistantId)
-            ?: return SessionResolution.Failed(SessionResolution.Reason.ASSISTANT_MISSING)
+        val targetAssistantId = assistantId?.takeIf { it.isNotBlank() } ?: session.assistantId.takeIf { it.isNotBlank() }
+        val assistant = targetAssistantId?.let { assistantRepo.getById(it) }
         // 派发任务续聊仍按冻结的任务预设运行，兼容继承过旧父流程的执行会话。
         val executionSession = if (session.dispatchedByAutomation) {
             session.copy(config = AgentConfigResolver.forDelegation(AgentConfigResolver.forSession(session)))

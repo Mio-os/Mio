@@ -88,6 +88,10 @@ interface SessionDao {
     @Query("UPDATE session SET title = :title WHERE id = :id")
     suspend fun rename(id: String, title: String)
 
+    // 挂载 / 切换 / 卸载会话角色卡（null = 不挂载助手）。
+    @Query("UPDATE session SET assistant_id = :assistantId WHERE id = :id")
+    suspend fun setAssistant(id: String, assistantId: String?)
+
     // 批量删除（级联删各自消息）。
     @Query("DELETE FROM session WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<String>)
@@ -107,6 +111,6 @@ interface SessionDao {
 }
 
 data class AssistantSessionCountRow(
-    val assistantId: String,
+    val assistantId: String?,
     val count: Long,
 )

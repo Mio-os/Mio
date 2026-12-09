@@ -151,17 +151,11 @@ class SubagentTurnRunner(
         // 会话 + 助手经解析口一次拿全（T9.1）；失败文案逐字保持旧直查口径
         val resolution = resolver.resolve(request.sessionId)
         if (resolution is SessionResolution.Failed) {
-            return failed(
-                if (resolution.reason == SessionResolution.Reason.SESSION_MISSING) {
-                    "子代理会话已不存在（${request.sessionId}）。"
-                } else {
-                    "会话所属助手已不存在。"
-                }
-            )
+            return failed("子代理会话已不存在（${request.sessionId}）。")
         }
         val resolved = resolution as SessionResolution.Resolved
         val session = resolved.session
-        val assistant = resolved.assistant
+        val assistant = resolved.effectiveAssistant
         val config = AgentConfigResolver.forDelegation(request.context.overrideConfig ?: resolved.config, request.modelId)
         val modelId = config.chatModelId
         if (modelId.isBlank()) return failed("未绑定聊天模型。")

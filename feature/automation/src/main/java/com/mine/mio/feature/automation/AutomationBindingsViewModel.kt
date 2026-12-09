@@ -59,8 +59,7 @@ class AutomationBindingsViewModel(
     private fun groups(task: Flow<AutomationTask?>) = task.map { it?.let { task -> task.anchorType to task.anchorId } }
         .distinctUntilChanged().flatMapLatest { anchor ->
             when (anchor?.first) {
-                "ASSISTANT" -> flowOf(anchor.second)
-                "SESSION" -> sessions.observeById(anchor.second).map { it?.assistantId }
+                "SESSION" -> sessions.observeById(anchor.second).map { it?.assistantId?.takeIf { id -> id.isNotBlank() } }
                 else -> flowOf(null)
             }
         }.distinctUntilChanged().flatMapLatest { assistantId ->

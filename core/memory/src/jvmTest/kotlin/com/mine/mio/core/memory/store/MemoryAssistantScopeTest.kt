@@ -10,11 +10,11 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-// ASSISTANT 域：域隔离读写 / 栏列共存 / 级联清理 / scope 工厂。
+// WORKSPACE 域：域隔离读写 / 栏列共存 / 清理 / scope 工厂。
 class MemoryAssistantScopeTest {
 
-    private val a1 = MemoryScope.assistant("assistant-1")
-    private val a2 = MemoryScope.assistant("assistant-2")
+    private val a1 = MemoryScope.workspace("workspace-1")
+    private val a2 = MemoryScope.workspace("workspace-2")
     private val global = MemoryScope.global()
 
     private fun repo(fakes: TestFakes = TestFakes()) = fakes to MemoryRepositoryImpl(fakes.file)
@@ -24,13 +24,13 @@ class MemoryAssistantScopeTest {
     )
 
     @Test
-    fun `assistant 工厂键 = ASSISTANT 加助手 id`() {
-        assertEquals(MemoryScopeType.ASSISTANT, a1.type)
-        assertEquals("assistant-1", a1.id)
+    fun `workspace 工厂键 = WORKSPACE 加工作区 id`() {
+        assertEquals(MemoryScopeType.WORKSPACE, a1.type)
+        assertEquals("workspace-1", a1.id)
     }
 
     @Test
-    fun `同名三域互不串（GLOBAL 与两助手各一份）`() = suspendTest {
+    fun `同名三域互不串（GLOBAL 与两工作区各一份）`() = suspendTest {
         val (fakes, repo) = repo()
         for (scope in listOf(global, a1, a2)) {
             assertTrue(
@@ -38,8 +38,8 @@ class MemoryAssistantScopeTest {
             )
         }
         assertEquals("内容-", repo.getFile(global, MemoryCategory.COMPREHENSIVE, "设定")?.content?.trim())
-        assertEquals("内容-assistant-1", repo.getFile(a1, MemoryCategory.COMPREHENSIVE, "设定")?.content?.trim())
-        assertEquals("内容-assistant-2", repo.getFile(a2, MemoryCategory.COMPREHENSIVE, "设定")?.content?.trim())
+        assertEquals("内容-workspace-1", repo.getFile(a1, MemoryCategory.COMPREHENSIVE, "设定")?.content?.trim())
+        assertEquals("内容-workspace-2", repo.getFile(a2, MemoryCategory.COMPREHENSIVE, "设定")?.content?.trim())
         assertEquals(3, fakes.file.files.size)
     }
 

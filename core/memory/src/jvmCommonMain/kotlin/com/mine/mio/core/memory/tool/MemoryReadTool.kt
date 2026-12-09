@@ -34,10 +34,10 @@ class MemoryReadTool internal constructor(
 
     override val definition = ToolDefinition(
         name = "memory_read",
-        description = "读取记忆。不带参数时返回三段清单：所属主会话的共享记忆、当前角色自己的记忆、全局记忆" +
+        description = "读取记忆。不带参数时返回三段清单：当前会话记忆、当前工作区（项目）记忆、全局记忆" +
             "（每段按「用户画像 / 综合记忆」两栏分组）。带 names 时读取具体文件全文" +
-            "（scope = 级缺省读当前角色，category = 栏缺省综合）。" +
-            "分工：关于用户本人的长期事实在全局；关于本角色/剧情/设定的在当前角色名下；只在本局有效的在会话域。",
+            "（scope = 级缺省读工作区，category = 栏缺省综合）。" +
+            "分工：关于用户本人的长期事实在全局；关于当前项目/工作区约定与上下文的在工作区；只在本局有效的在会话域。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
@@ -56,8 +56,8 @@ class MemoryReadTool internal constructor(
                         "scope",
                         buildJsonObject {
                             put("type", "string")
-                            put("enum", buildJsonArray { add("assistant"); add("session"); add("global") })
-                            put("description", "级：assistant = 当前角色的记忆（缺省）/ session = 所属主会话的共享记忆 / global = 用户全局记忆")
+                            put("enum", buildJsonArray { add("workspace"); add("session"); add("global") })
+                            put("description", "级：workspace = 当前工作区（项目）记忆（缺省）/ session = 所属主会话记忆 / global = 用户全局记忆")
                         },
                     )
                     put(
@@ -91,11 +91,11 @@ class MemoryReadTool internal constructor(
             appendListing(builder, memoryRepo.getFiles(MemoryScope.session(session)))
             builder.append("</memory_session_listing>\n\n")
         }
-        val assistantId = resolver.assistantId()
-        if (assistantId != null) {
-            builder.append("<memory_assistant_listing>\n")
-            appendListing(builder, memoryRepo.getFiles(MemoryScope.assistant(assistantId)))
-            builder.append("</memory_assistant_listing>\n\n")
+        val workspaceId = resolver.workspaceId()
+        if (workspaceId != null) {
+            builder.append("<memory_workspace_listing>\n")
+            appendListing(builder, memoryRepo.getFiles(MemoryScope.workspace(workspaceId)))
+            builder.append("</memory_workspace_listing>\n\n")
         }
         builder.append("<memory_listing>\n")
         appendListing(builder, memoryRepo.getFiles(MemoryScope.global()))

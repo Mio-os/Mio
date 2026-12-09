@@ -175,7 +175,7 @@ class AssistantDeletionTest {
     }
 
     @Test
-    fun `delete cascades memory cleanup and selection fallback to first remaining`() = runBlocking {
+    fun `delete removes assistant and falls back selection to first remaining`() = runBlocking {
         val assistants = FakeAssistantRepo()
         assistants.upsert(assistant("a1"))
         assistants.upsert(assistant("a2"))
@@ -185,8 +185,7 @@ class AssistantDeletionTest {
         deletion.delete("a2")
 
         assertNull(assistants.getById("a2"))
-        assertEquals(listOf(MemoryScope.assistant("a2")), memory.deletedScopes)
-        // 删的是当前选中 → 完整切到剩余第一个（指针不悬空）
+        assertTrue(memory.deletedScopes.isEmpty())
         assertEquals("a1", selection.currentAssistantId.value)
     }
 
@@ -201,28 +200,12 @@ class AssistantDeletionTest {
         deletion.delete("a2")
 
         assertNull(assistants.getById("a2"))
-        assertEquals(listOf(MemoryScope.assistant("a2")), memory.deletedScopes)
-        assertEquals("a1", selection.currentAssistantId.value)
-    }
-
-    @Test
-    fun `memory cleanup failure does not block deletion or fallback`() = runBlocking {
-        val assistants = FakeAssistantRepo()
-        assistants.upsert(assistant("a1"))
-        assistants.upsert(assistant("a2"))
-        val memory = FakeMemoryRepo()
-        memory.failScopeDelete = true
-        val (deletion, selection) = build(assistants, memory, selectedId = "a2")
-
-        deletion.delete("a2") // runCatching 吞掉 IOException，主链完成
-
-        assertNull(assistants.getById("a2"))
         assertTrue(memory.deletedScopes.isEmpty())
         assertEquals("a1", selection.currentAssistantId.value)
     }
 
     @Test
-    fun `no fallback leaves pointer for cold start`() = runBlocking {
+    fun `no fallback clears selection to unmounted`() = runBlocking {
         val assistants = FakeAssistantRepo()
         assistants.upsert(assistant("a2"))
         val memory = FakeMemoryRepo()
@@ -231,13 +214,12 @@ class AssistantDeletionTest {
         deletion.delete("a2")
 
         assertNull(assistants.getById("a2"))
-        assertEquals(listOf(MemoryScope.assistant("a2")), memory.deletedScopes)
-        // 无回落（正常不可达：内置助手不可删）→ 指针原位留待冷启兜底
-        assertEquals("a2", selection.currentAssistantId.value)
+        assertTrue(memory.deletedScopes.isEmpty())
+        assertEquals("", selection.currentAssistantId.value)
     }
 
     @Test
-    fun `deleting assistant purges session-scoped artifacts of its own sessions only`() = runBlocking {
+    fun `deleting assistant preserves sessions and session-scoped artifacts`() = runBlocking {
         val assistants = FakeAssistantRepo()
         assistants.upsert(assistant("a1"))
         assistants.upsert(assistant("a2"))
@@ -253,11 +235,11 @@ class AssistantDeletionTest {
 
         deletion.delete("a2")
 
-        // 会话级附属四件逐会话补删，且只动 a2 名下的（s3 不受牵连）
-        assertEquals(listOf("s1", "s2"), memory.deletedSessions)
-        assertEquals(listOf("s1", "s2"), automation.deletedAnchors)
-        assertTrue(todos.list("s1").value.isEmpty(), "任务清单随会话删除清空")
-        // 别人的会话与记忆原封不动
+        // 角色卡可选挂载：删除助手不再级联清除会话、会话记忆、自动化或任务清单
+        assertTrue(memory.deletedSessions.isEmpty())
+        assertTrue(automation.deletedAnchors.isEmpty())
+        assertEquals(1, todos.list("s1").value.size)
+        assertEquals("s1", sessions.getById("s1")?.id)
         assertEquals("s3", sessions.getById("s3")?.id)
     }
 }

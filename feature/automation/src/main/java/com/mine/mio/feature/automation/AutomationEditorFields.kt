@@ -16,7 +16,6 @@ import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.TavernPreset
 import com.mine.mio.feature.automation.component.AutomationScopeSection
 import com.mine.mio.feature.automation.component.ExecutionSection
-import com.mine.mio.feature.automation.navigation.AutomationScopePickerMode
 
 @Composable
 internal fun AutomationTaskForm(
@@ -33,7 +32,7 @@ internal fun AutomationTaskForm(
     onOpenTools: () -> Unit,
     onOpenBindings: () -> Unit,
     onSetGlobalScope: () -> Unit,
-    onPickScope: (AutomationScopePickerMode) -> Unit,
+    onPickScope: () -> Unit,
     onPickTimerSession: () -> Unit = {},
     executionSelected: Boolean = true,
     onExecutionSelected: () -> Unit = {},

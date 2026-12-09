@@ -38,6 +38,7 @@ class SessionForkOpsTest {
         override suspend fun touch(id: String, timestamp: Long) = error("unused")
         override suspend fun setPinned(ids: List<String>, pinned: Boolean) = error("unused")
         override suspend fun rename(id: String, title: String) = error("unused")
+        override suspend fun setAssistant(id: String, assistantId: String?) = error("unused")
         override suspend fun deleteByIds(ids: List<String>) = error("unused")
         override suspend fun derivedIdsExpiredBefore(cutoff: Long): List<String> = error("unused")
         override suspend fun allSessionIds(): List<String> = rows.map { it.id }

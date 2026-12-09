@@ -60,4 +60,9 @@ data class Assistant(
     val mesExamples: String = "",
     // ---- 角色卡：备用开场白 ----
     val alternateGreetings: List<String> = emptyList(),
-)
+) {
+    companion object {
+        // 未挂载角色卡时的空角色占位（所有卡字段与 id 均为空串，零提示词注入、零私有正则）。
+        val NONE = Assistant(id = "", name = "", avatar = "")
+    }
+}

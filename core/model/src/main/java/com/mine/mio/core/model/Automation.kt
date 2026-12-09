@@ -11,8 +11,7 @@ enum class ExecutionKind { SESSION_WAKE, CHILD, INJECT }
 
 sealed class AutomationTarget(val anchorType: String, val anchorId: String) {
     data object All : AutomationTarget("GLOBAL", "")
-    data class Assistant(val id: String) : AutomationTarget("ASSISTANT", id)
-    data class Session(val id: String, val assistantId: String) : AutomationTarget("SESSION", id)
+    data class Session(val id: String, val assistantId: String = "") : AutomationTarget("SESSION", id)
 }
 
 @Serializable
@@ -128,9 +127,8 @@ fun AutomationTask.isSupportedSetup() = recipe?.validFor(this) ?: when (executio
     ExecutionKind.SESSION_WAKE -> anchorType == "SESSION" && anchorId.isNotBlank() && hasTimeTrigger() && triggers.none { it is AutomationTrigger.Rounds }
 }
 
-fun AutomationTask.appliesTo(sessionId: String, assistantId: String): Boolean = when (anchorType) {
+fun AutomationTask.appliesTo(sessionId: String, @Suppress("UNUSED_PARAMETER") assistantId: String = ""): Boolean = when (anchorType) {
     "SESSION" -> anchorId == sessionId
-    "ASSISTANT" -> anchorId == assistantId
     "GLOBAL" -> true
     else -> false
 }

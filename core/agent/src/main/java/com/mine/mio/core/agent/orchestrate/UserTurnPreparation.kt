@@ -34,10 +34,10 @@ class UserTurnPreparation(
     ): TurnRequest.Send {
         val input = requireNotNull(request.prepareUser)
         val sid = request.sessionId
-        val assistant = resolution.assistant
+        val assistant = resolution.effectiveAssistant
         val history = withContext(NonCancellable) {
             val current = messages.getTimeline(sid).messages
-            if (current.isNotEmpty()) current else {
+            if (current.isNotEmpty() || resolution.assistant == null) current else {
                 val greeting = input.greeting ?: GreetingPreview(greetings.resolveGreetings(assistant))
                 val anchor = greetings.persistPending(sid, UUID.randomUUID().toString(), assistant, greeting, assistant.id)
                 if (anchor == null) current else messages.getTimeline(sid).messages

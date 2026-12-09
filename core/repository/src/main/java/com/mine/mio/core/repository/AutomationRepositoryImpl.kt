@@ -124,7 +124,8 @@ class AutomationRepositoryImpl(
 
     private suspend fun matchesSession(id: String, assistantId: String?): Boolean {
         val session = sessions.getById(id) ?: return false
-        return assistantId == null || (session.assistantId == assistantId && session.sessionType == SessionType.MAIN.name)
+        if (session.sessionType != SessionType.MAIN.name) return false
+        return assistantId.isNullOrBlank() || session.assistantId == assistantId
     }
 
     private suspend fun readTask(id: String): AutomationTask? = taskDao.getById(id)?.read()

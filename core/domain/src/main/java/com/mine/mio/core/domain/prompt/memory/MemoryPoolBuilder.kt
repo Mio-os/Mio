@@ -12,20 +12,20 @@ class MemoryPoolBuilder(private val repo: MemoryRepository) {
 
     suspend fun buildForSession(sessions: SessionRepository, sessionId: String): MemoryPools {
         val owner = sessions.resolveMemoryOwner(sessionId)
-        return build(owner?.sessionId, owner?.assistantId)
+        return build(owner?.sessionId, owner?.workspaceId)
     }
 
     // 六级一次查齐，池拼装在 IO 线程。
-    suspend fun build(sessionId: String?, assistantId: String?): MemoryPools {
-        val session = sessionId?.let { MemoryScope.session(it) }
-        val assistant = assistantId?.let { MemoryScope.assistant(it) }
+    suspend fun build(sessionId: String?, workspaceId: String?): MemoryPools {
+        val session = sessionId?.takeIf { it.isNotBlank() }?.let { MemoryScope.session(it) }
+        val workspace = workspaceId?.takeIf { it.isNotBlank() }?.let { MemoryScope.workspace(it) }
         val global = MemoryScope.global()
         return MemoryPools(
             session = poolOf(session, MemoryCategory.COMPREHENSIVE),
-            assistant = poolOf(assistant, MemoryCategory.COMPREHENSIVE),
+            workspace = poolOf(workspace, MemoryCategory.COMPREHENSIVE),
             global = poolOf(global, MemoryCategory.COMPREHENSIVE),
             profileSession = poolOf(session, MemoryCategory.PROFILE),
-            profileAssistant = poolOf(assistant, MemoryCategory.PROFILE),
+            profileWorkspace = poolOf(workspace, MemoryCategory.PROFILE),
             profileGlobal = poolOf(global, MemoryCategory.PROFILE),
         )
     }

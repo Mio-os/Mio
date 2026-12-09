@@ -15,12 +15,9 @@ import com.mine.mio.feature.assistant.navigation.AssistantAltGreetingsRoute
 import com.mine.mio.feature.assistant.navigation.AssistantDetailRoute
 import com.mine.mio.feature.assistant.navigation.AssistantPromptRoute
 import com.mine.mio.feature.assistant.navigation.AssistantRoute
-import com.mine.mio.feature.memory.AssistantMemoryScreen
-import com.mine.mio.feature.memory.navigation.AssistantMemoryRoute
-import com.mine.mio.feature.memory.navigation.MemoryFileEditRoute
 import com.mine.mio.feature.regex.navigation.RegexRoute
 
-// 助手 feature 导航装配：列表 → 详情 → 角色卡 / 备用开场白 / 私有正则 / 记忆；运行配置已收归全局与会话二层。
+// 助手 feature 导航装配：列表 → 详情 → 角色卡 / 备用开场白 / 私有正则；运行配置已收归全局与会话二层，记忆归属工作区与会话。
 internal fun EntryProviderScope<NavKey>.assistantEntries(
     backStack: NavBackStack<NavKey>,
     slots: DetailSnapshotSlots,
@@ -44,26 +41,8 @@ internal fun EntryProviderScope<NavKey>.assistantEntries(
                     backStack.add(AssistantPromptRoute(a.id))
                 },
                 onRegexClick = { id -> backStack.add(RegexRoute(ownerAssistantId = id)) },
-                onMemoryClick = { id -> backStack.add(AssistantMemoryRoute(assistantId = id)) },
             )
         }
-    }
-    entry<AssistantMemoryRoute> { key ->
-        AssistantMemoryScreen(
-            assistantId = key.assistantId,
-            onBack = { backStack.removeLastOrNull() },
-            onFileClick = { file ->
-                slots.memoryFile.value = file
-                backStack.add(
-                    MemoryFileEditRoute(
-                        name = file.name,
-                        category = file.category.name.lowercase(),
-                        scope = "assistant",
-                        assistantId = key.assistantId,
-                    ),
-                )
-            },
-        )
     }
     entry<AssistantPromptRoute> { key ->
         AssistantPromptScreen(

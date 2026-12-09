@@ -72,7 +72,7 @@ class MemoryEditTool internal constructor(
     override val definition = ToolDefinition(
         name = "memory_edit",
         description = "在记忆文件里做一处精确替换（old_str 必须在文件中唯一）。new_str 留空时删除匹配片段。" +
-            "scope = 级（缺省 \"assistant\" 当前角色）；category = 栏（缺省 \"comprehensive\" 综合）。" +
+            "scope = 级（缺省 \"workspace\" 当前工作区）；category = 栏（缺省 \"comprehensive\" 综合）。" +
             "if_version 传最近一次读到的 version。",
         inputSchema = writeSchema(
             extra = {
@@ -118,7 +118,7 @@ class MemoryDeleteTool internal constructor(
     override val definition = ToolDefinition(
         name = "memory_delete",
         description = "删除一份记忆文件。用户明确要求遗忘时设置 forget=true，整理中的移动或去重不设置。" +
-            "scope = 级（缺省 \"assistant\" 当前角色）；category = 栏（缺省 \"comprehensive\" 综合）。" +
+            "scope = 级（缺省 \"workspace\" 当前工作区）；category = 栏（缺省 \"comprehensive\" 综合）。" +
             "if_version 传最近一次读到的 version。",
         inputSchema = writeSchema(
             extra = {
@@ -143,11 +143,11 @@ class MemoryDeleteTool internal constructor(
     }
 }
 
-// scope 参数 → 级（缺省 assistant；具体 id 由调用方结合 resolver 填）。
+// scope 参数 → 级（缺省 workspace；具体 id 由调用方结合 resolver 填）。
 internal fun fileScopeOf(scopeRaw: String): MemoryScope = when (scopeRaw.trim().lowercase()) {
     "global" -> MemoryScope.global()
     "session" -> MemoryScope(MemoryScopeType.SESSION, "")
-    else -> MemoryScope(MemoryScopeType.ASSISTANT, "")
+    else -> MemoryScope(MemoryScopeType.WORKSPACE, "")
 }
 
 // category 参数 → 栏（缺省综合）。
@@ -157,15 +157,15 @@ internal fun categoryOf(categoryRaw: String): MemoryCategory =
 // 四元组定位结果（scope/category 或可读错误）。
 internal data class MemoryTarget(val scope: MemoryScope?, val category: MemoryCategory?, val error: String?)
 
-// scope + category + resolver → 具体级与栏（assistant/session 需语境 id；缺语境 = 可读错误）。
+// scope + category + resolver → 具体级与栏（workspace/session 需语境 id；缺语境 = 可读错误）。
 internal suspend fun MemoryContextResolver.resolveTarget(scopeRaw: String, categoryRaw: String): MemoryTarget {
     val category = categoryOf(categoryRaw)
     val scope = fileScopeOf(scopeRaw)
     return when (scope.type) {
-        MemoryScopeType.ASSISTANT -> {
-            val assistantId = assistantId()
-                ?: return MemoryTarget(scope, category, "❌ 当前没有选中助手，无法操作角色记忆；如要操作全局请传 scope=\"global\"。")
-            MemoryTarget(MemoryScope.assistant(assistantId), category, null)
+        MemoryScopeType.WORKSPACE -> {
+            val workspaceId = workspaceId()
+                ?: return MemoryTarget(scope, category, "❌ 当前会话未绑定工作区，无法操作工作区记忆；如要操作全局请传 scope=\"global\"，或操作会话传 scope=\"session\"。")
+            MemoryTarget(MemoryScope.workspace(workspaceId), category, null)
         }
         MemoryScopeType.SESSION -> {
             val sessionId = sessionId()
@@ -178,8 +178,8 @@ internal suspend fun MemoryContextResolver.resolveTarget(scopeRaw: String, categ
 
 private fun kotlinx.serialization.json.JsonObjectBuilder.putScopeSchema() = put("scope", buildJsonObject {
     put("type", "string")
-    put("enum", buildJsonArray { add("assistant"); add("session"); add("global") })
-    put("description", "级：assistant = 当前角色的记忆（缺省）/ session = 所属主会话的共享记忆/ global = 用户全局记忆")
+    put("enum", buildJsonArray { add("workspace"); add("session"); add("global") })
+    put("description", "级：workspace = 当前工作区（项目）记忆（缺省）/ session = 所属主会话记忆 / global = 用户全局记忆")
 })
 
 private fun kotlinx.serialization.json.JsonObjectBuilder.putCategorySchema() = put("category", buildJsonObject {

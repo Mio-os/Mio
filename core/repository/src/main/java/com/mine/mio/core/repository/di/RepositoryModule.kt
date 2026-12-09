@@ -253,6 +253,7 @@ fun repositoryCoreModule(
     single<StorageStatsRepository>(named("local_backend")) { get<StorageStatsRepositoryImpl>() }
     single<StorageStatsRepository> { get<StorageStatsRepositoryImpl>() }
     single {
+        val koin = getKoin()
         val media = get<MediaRepository>(named("local_backend"))
         StorageCleanerRepositoryImpl(
             filesDir = paths().filesDir,
@@ -263,6 +264,11 @@ fun repositoryCoreModule(
             imageCleaner = get(),
             agentConfigDao = get(),
             isOwnedGalleryImage = { media.ownsLocalImage(it) },
+            liveWorkEnvIdsProvider = {
+                val repo = koin.getOrNull<WorkEnvRepository>(named("local_backend"))
+                    ?: koin.getOrNull<WorkEnvRepository>()
+                repo?.workEnvs?.first().orEmpty().mapTo(hashSetOf()) { it.id }
+            },
         )
     }
     single<StorageCleanerRepository>(named("local_backend")) { get<StorageCleanerRepositoryImpl>() }

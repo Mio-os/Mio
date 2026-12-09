@@ -19,7 +19,6 @@ import com.mine.mio.core.domain.repository.AutomationScopeResult
 import com.mine.mio.core.model.AutomationTask
 import com.mine.mio.core.model.SessionType
 import com.mine.mio.core.model.isSupportedSetup
-import com.mine.mio.feature.automation.navigation.AutomationScopePickerMode
 import com.mine.mio.feature.automation.navigation.OpenAutomationScopePicker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -79,7 +78,7 @@ fun AutomationTaskDetailScreen(
             onOpenBindings = onOpenBindings,
             onSetGlobalScope = viewModel::setGlobalScope,
             onPickTimerSession = {
-                onOpenScope(scope.picker(AutomationScopePickerMode.SESSION)) { target ->
+                onOpenScope(scope.picker()) { target ->
                     viewModel.saveConfig { old ->
                         val recipe = requireNotNull(old.recipe)
                         old.copy(recipe = recipe.copy(timerSessionId = target.anchorId))
@@ -87,7 +86,7 @@ fun AutomationTaskDetailScreen(
                     AutomationScopeResult.APPLIED
                 }
             },
-            onPickScope = { mode -> onOpenScope(scope.picker(mode), viewModel::setScope) },
+            onPickScope = { onOpenScope(scope.picker(), viewModel::setScope) },
         ) {
             SavedTaskFeedback(current)
             if (anchorSessionId != null && current.recipe != null) {

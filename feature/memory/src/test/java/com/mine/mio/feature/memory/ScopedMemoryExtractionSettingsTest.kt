@@ -126,7 +126,6 @@ class ScopedMemoryExtractionSettingsTest {
         val vm = ScopedMemoryViewModel(
             memoryRepo = FakeMemoryRepository(),
             configRepo = configRepo,
-            assistantRepo = FakeAssistantRepo(),
             sessionRepo = FakeSessionRepo(),
             modelRepo = FakeModelRepo(testModels()),
             presetRepo = FakePresetRepo(testPresets()),
@@ -168,7 +167,6 @@ class ScopedMemoryExtractionSettingsTest {
         val vm = ScopedMemoryViewModel(
             memoryRepo = FakeMemoryRepository(),
             configRepo = configRepo,
-            assistantRepo = FakeAssistantRepo(),
             sessionRepo = sessionRepo,
             modelRepo = FakeModelRepo(testModels()),
             presetRepo = FakePresetRepo(testPresets()),

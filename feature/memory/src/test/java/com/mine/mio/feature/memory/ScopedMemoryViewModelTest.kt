@@ -50,15 +50,15 @@ class ScopedMemoryViewModelTest {
         val repo = FakeMemoryRepository()
         val vm = vm(repo)
         subscribe(vm)
-        vm.bind(MemoryScope.assistant("a1"))
-        vm.bind(MemoryScope.assistant("a1"))
-        assertEquals(listOf(MemoryScope.assistant("a1")), repo.filesFlowScopes, "同域二次 bind 不重订阅")
-        repo.emitFiles(MemoryScope.assistant("a1"), listOf(file("f1")))
+        vm.bind(MemoryScope.workspace("w1"))
+        vm.bind(MemoryScope.workspace("w1"))
+        assertEquals(listOf(MemoryScope.workspace("w1")), repo.filesFlowScopes, "同域二次 bind 不重订阅")
+        repo.emitFiles(MemoryScope.workspace("w1"), listOf(file("f1")))
         assertEquals(listOf("f1"), vm.files.value.map { it.name })
-        vm.bind(MemoryScope.assistant("a2"))
+        vm.bind(MemoryScope.workspace("w2"))
         assertEquals(2, repo.filesFlowScopes.size, "换域切流（flatMapLatest 重订新域）")
         assertEquals(emptyList<MemoryFile>(), vm.files.value, "切流重发新域清单（旧域不再回流）")
-        repo.emitFiles(MemoryScope.assistant("a2"), listOf(file("f2")))
+        repo.emitFiles(MemoryScope.workspace("w2"), listOf(file("f2")))
         assertEquals(listOf("f2"), vm.files.value.map { it.name }, "新域清单到货")
     }
 
@@ -113,10 +113,10 @@ class ScopedMemoryViewModelTest {
     fun `重名新建提示且不写`() = runTest {
         val repo = FakeMemoryRepository().apply { getFileResult = file("x") }
         val vm = vm(repo)
-        vm.bind(MemoryScope.assistant("a1"))
+        vm.bind(MemoryScope.workspace("w1"))
         vm.createFile("x")
         assertEquals(AppSnackbarNotice("已存在同名文件：x", AppSnackbarType.Error), vm.message.value)
-        assertEquals(MemoryScope.assistant("a1"), repo.getFileCalls.single().first, "查重走绑定域")
+        assertEquals(MemoryScope.workspace("w1"), repo.getFileCalls.single().first, "查重走绑定域")
         assertTrue(repo.writeFileCalls.isEmpty())
     }
 
@@ -140,10 +140,10 @@ class ScopedMemoryViewModelTest {
     fun `删除走绑定域免版本校验成功文案`() = runTest {
         val repo = FakeMemoryRepository()
         val vm = vm(repo)
-        vm.bind(MemoryScope.assistant("a1"))
+        vm.bind(MemoryScope.workspace("w1"))
         vm.deleteFile(file("x"))
         val call = repo.deleteFileCalls.single()
-        assertEquals(MemoryScope.assistant("a1"), call.scope, "删除钉死当前绑定域")
+        assertEquals(MemoryScope.workspace("w1"), call.scope, "删除钉死当前绑定域")
         assertEquals(MemoryCategory.PROFILE, call.category, "栏随文件")
         assertEquals("x", call.name)
         assertNull(call.ifVersion, "UI 删除免版本校验（对齐编辑页分字段直写）")
@@ -177,9 +177,9 @@ class ScopedMemoryViewModelTest {
         val repo = FakeMemoryRepository()
         val vm = vm(repo)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.shownByCategory.toList(mutableListOf()) }
-        vm.bind(MemoryScope.assistant("a1"))
+        vm.bind(MemoryScope.workspace("w1"))
         repo.emitFiles(
-            MemoryScope.assistant("a1"),
+            MemoryScope.workspace("w1"),
             listOf(
                 MemoryFile(category = MemoryCategory.PROFILE, name = "p1", content = "c", updatedAt = 0L),
                 MemoryFile(category = MemoryCategory.COMPREHENSIVE, name = "c1", content = "c", updatedAt = 0L),

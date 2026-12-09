@@ -201,18 +201,17 @@ class AutomationViewModelTest {
         val session = com.mine.mio.core.model.ChatSession("s1", "Chat", assistantId = "a1")
         val local = testTask("own").copy(anchorType = "SESSION", anchorId = "s1")
         val otherSession = local.copy(id = "other-session", anchorId = "s2")
-        val assistant = testTask("assistant").copy(anchorType = "ASSISTANT", anchorId = "a1")
-        val otherAssistant = assistant.copy(id = "other-assistant", anchorId = "a2")
+        val globalTask = testTask("global").copy(anchorType = "GLOBAL", anchorId = "")
         val system = testTask("system").copy(kind = com.mine.mio.core.model.AutomationKind.SYSTEM, anchorType = "GLOBAL")
-        repo.store.value = listOf(otherSession, assistant, system, otherAssistant, local)
+        repo.store.value = listOf(otherSession, globalTask, system, local)
         val vm = AutomationViewModel(repo, FakeAutomationSessions(session))
 
-        assertEquals(listOf(local, assistant, system), sessionRules(repo.store.value, session))
+        assertEquals(listOf(local, globalTask, system), sessionRules(repo.store.value, session))
         vm.delete(system)
         vm.delete(local)
         advanceUntilIdle()
-        assertEquals(listOf(assistant, system), sessionRules(repo.store.value, session))
-        assertEquals(listOf(otherSession, assistant, system, otherAssistant), repo.store.value)
+        assertEquals(listOf(globalTask, system), sessionRules(repo.store.value, session))
+        assertEquals(listOf(otherSession, globalTask, system), repo.store.value)
     }
 }
 

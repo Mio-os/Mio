@@ -68,7 +68,8 @@ class SendTurnPipeline(
     ) {
         val sessionId = request.sessionId
         var parts = request.input
-        val (session, assistant) = resolution
+        val session = resolution.session
+        val assistant = resolution.effectiveAssistant
         val automation = (request.automationTaskId ?: request.context.automationTaskId)?.let { taskId ->
             automationTasks?.getById(taskId)?.takeIf {
                 val manual = request.useFrozenAutomationConfig && request.source == com.mine.mio.core.model.RunSource.EXTERNAL

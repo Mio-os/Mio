@@ -29,7 +29,7 @@ internal class MemoryBatch(
     private val store = MemoryRepositoryImpl(draft)
     private val resolver = object : MemoryContextResolver {
         override suspend fun sessionId() = owner.sessionId
-        override suspend fun assistantId() = owner.assistantId
+        override suspend fun workspaceId() = owner.workspaceId
     }
     private val fileTools = memoryFileTools(sessions, store, resolver).associateBy { it.definition.name }
     private val mutex = Mutex()

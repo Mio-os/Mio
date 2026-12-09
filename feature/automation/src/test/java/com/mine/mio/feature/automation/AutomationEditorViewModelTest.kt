@@ -49,21 +49,21 @@ class AutomationEditorViewModelTest {
 
         vm.writeBinding(SessionConfig::regexGroupIds) { it.copy(regexGroupIds = listOf("chosen-rx")) }
         vm.writeBinding(SessionConfig::workenvId) { it.copy(workenvId = "chosen-workspace") }
-        vm.setScope(AutomationTarget.Assistant("assistant"))
+        vm.setScope(AutomationTarget.Session("s1"))
         advanceUntilIdle()
-        assertEquals("assistant-preset", vm.bindingConfig?.values?.presetId)
+        assertEquals("session-preset", vm.bindingConfig?.values?.presetId)
         assertEquals(listOf("chosen-rx"), vm.bindingConfig?.values?.regexGroupIds)
         assertEquals("chosen-workspace", vm.bindingConfig?.values?.workenvId)
         vm.writeBinding(SessionConfig::regexGroupIds)
-        assertEquals(listOf("assistant-rx"), vm.bindingConfig?.values?.regexGroupIds)
+        assertEquals(listOf("session-rx"), vm.bindingConfig?.values?.regexGroupIds)
         assertTrue(repo.writes.isEmpty(), "保存表单前只改草稿")
 
         fillDraft(vm)
         vm.saveDraft({ assertNull(it) }, {})
         advanceUntilIdle()
         val (task, bindings) = repo.writes.single()
-        assertEquals("ASSISTANT", task.anchorType)
-        assertEquals("assistant", task.anchorId)
+        assertEquals("SESSION", task.anchorType)
+        assertEquals("s1", task.anchorId)
         assertEquals(mapOf(SessionConfig::workenvId.name to JsonPrimitive("chosen-workspace")), bindings.fields)
     }
 
@@ -141,10 +141,10 @@ class AutomationEditorViewModelTest {
 
         override fun observeConfigBase(anchorType: String, anchorId: String) = flowOf(
             when (anchorType) {
-                "GLOBAL", "SESSION" -> Global
-                "ASSISTANT" -> Global.copy(values = Global.values.copy(
-                    presetId = "assistant-preset",
-                    regexGroupIds = listOf("assistant-rx"),
+                "GLOBAL" -> Global
+                "SESSION" -> Global.copy(values = Global.values.copy(
+                    presetId = "session-preset",
+                    regexGroupIds = listOf("session-rx"),
                 ))
                 else -> null
             },

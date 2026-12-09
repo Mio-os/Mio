@@ -16,6 +16,7 @@ import com.mine.mio.core.server.api.BoolResponseDto
 import com.mine.mio.core.server.api.EditPartsDto
 import com.mine.mio.core.server.api.IdListDto
 import com.mine.mio.core.server.api.InvalidateScopes
+import com.mine.mio.core.server.api.NameDto
 import com.mine.mio.core.server.api.RenameDto
 import com.mine.mio.core.server.api.SelectionDto
 import com.mine.mio.core.server.api.ServerEvent
@@ -256,6 +257,13 @@ private fun Route.installSessionAndMessageRoutes(services: MioServerServices, ev
             val id = call.requirePathParam("id") ?: return@patch
             val body = call.receive<RenameDto>()
             services.sessions.rename(id, body.title)
+            eventBus.invalidate(InvalidateScopes.SESSIONS, id)
+            call.respond(BoolResponseDto(true))
+        }
+        patch("/{id}/assistant") {
+            val id = call.requirePathParam("id") ?: return@patch
+            val body = call.receive<NameDto>()
+            services.sessions.setAssistant(id, body.name.ifBlank { null })
             eventBus.invalidate(InvalidateScopes.SESSIONS, id)
             call.respond(BoolResponseDto(true))
         }

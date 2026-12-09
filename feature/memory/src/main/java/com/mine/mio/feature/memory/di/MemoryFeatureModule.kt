@@ -8,6 +8,6 @@ import org.koin.dsl.module
 
 // 记忆 feature 的 Koin 装配
 val memoryFeatureModule = module {
-    viewModel { ScopedMemoryViewModel(get(), get(), get(), get(), get(), get()) }
+    viewModel { ScopedMemoryViewModel(get(), get(), get(), get(), get()) }
     viewModelOf(::MemoryFileEditViewModel)
 }

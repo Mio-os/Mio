@@ -74,7 +74,7 @@ class AutomationBindingsRepositoryTest {
     @Test
     fun `自建任务和副本可以继续复制并独立删除`() = runBlocking {
         val db = AutomationRepositoryFixture()
-        val source = AutomationTask("report", "日报", anchorType = "ASSISTANT", anchorId = "a1",
+        val source = AutomationTask("report", "日报", anchorType = "GLOBAL", anchorId = "",
             triggers = listOf(AutomationTrigger.Every(60)))
         val overrides = AgentConfigResolver.patchField(
             AgentConfigOverrides(), "chatModelId", SessionConfig(chatModelId = "explicit-model"),
@@ -205,7 +205,7 @@ class AutomationBindingsRepositoryTest {
             assertEquals(AutomationScopeResult.MISSING_SESSION, db.repo.setScope(task.id, target))
             assertEquals(before, db.tasks.getValue(task.id))
         }
-        assertEquals(AutomationScopeResult.APPLIED, db.repo.setScope(task.id, AutomationTarget.Assistant("other")))
+        assertEquals(AutomationScopeResult.APPLIED, db.repo.setScope(task.id, AutomationTarget.All))
         assertEquals(AutomationScopeResult.APPLIED, db.repo.setScope(task.id, AutomationTarget.Session("s1", "owner")))
         val after = db.tasks.getValue(task.id)
         assertEquals(before, after.copy(updatedAt = before.updatedAt))

@@ -42,8 +42,10 @@ import com.mine.mio.feature.logcat.LogcatScreen
 import com.mine.mio.feature.logcat.navigation.LogcatRoute
 import com.mine.mio.feature.memory.MemoryFileEditScreen
 import com.mine.mio.feature.memory.MemoryScreen
+import com.mine.mio.feature.memory.WorkspaceMemoryScreen
 import com.mine.mio.feature.memory.navigation.MemoryFileEditRoute
 import com.mine.mio.feature.memory.navigation.MemoryRoute
+import com.mine.mio.feature.memory.navigation.WorkspaceMemoryRoute
 import com.mine.mio.feature.netcapture.NetworkCaptureScreen
 import com.mine.mio.feature.netcapture.NetworkLogDetailScreen
 import com.mine.mio.feature.netcapture.navigation.NetworkCaptureRoute
@@ -120,12 +122,29 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(
             // 点沉淀会话行 → 进该 MEMORY 子会话页（沉淀过程可回看可续话）
         )
     }
+    entry<WorkspaceMemoryRoute> { key ->
+        WorkspaceMemoryScreen(
+            workspaceId = key.workspaceId,
+            onBack = { backStack.removeLastOrNull() },
+            onFileClick = { file ->
+                slots.memoryFile.value = file
+                backStack.add(
+                    MemoryFileEditRoute(
+                        name = file.name,
+                        category = file.category.name.lowercase(),
+                        scope = "workspace",
+                        workspaceId = key.workspaceId,
+                    ),
+                )
+            },
+        )
+    }
     entry<MemoryFileEditRoute> { key ->
         MemoryFileEditScreen(
             name = key.name,
             category = key.category,
             scope = key.scope,
-            assistantId = key.assistantId,
+            workspaceId = key.workspaceId,
             sessionId = key.sessionId,
             fallback = slots.memoryFile.value,
             onBack = { backStack.removeLastOrNull() },
@@ -147,6 +166,7 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(
             onBack = { backStack.removeLastOrNull() },
             // 文件页点文本文件 → 高级文本编辑页（不再走底部预览弹层）
             onOpenFile = { envId, relPath -> backStack.add(WorkEnvFileEditRoute(envId = envId, relPath = relPath)) },
+            onMemoryClick = { id -> backStack.add(WorkspaceMemoryRoute(workspaceId = id)) },
         )
     }
     entry<WorkEnvFileEditRoute> { key ->

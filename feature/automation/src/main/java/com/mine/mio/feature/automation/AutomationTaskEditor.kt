@@ -16,7 +16,6 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.AutomationTarget
 import com.mine.mio.core.model.SessionConfig
-import com.mine.mio.feature.automation.navigation.AutomationScopePickerMode
 import com.mine.mio.feature.automation.navigation.OpenAutomationScopePicker
 import org.koin.androidx.compose.koinViewModel
 
@@ -79,11 +78,11 @@ private fun EditorForm(
             onOpenTools = { if (!viewModel.saving) onOpenTools(viewModel) },
             onOpenBindings = { if (!viewModel.saving) onOpenBindings(viewModel) },
             onSetGlobalScope = { viewModel.setScope(AutomationTarget.All) },
-            onPickScope = { mode ->
-                if (!viewModel.saving) onOpenScope(scope.picker(mode)) { target -> viewModel.setScope(target) }
+            onPickScope = {
+                if (!viewModel.saving) onOpenScope(scope.picker()) { target -> viewModel.setScope(target) }
             },
             onPickTimerSession = {
-                onOpenScope(scope.picker(AutomationScopePickerMode.SESSION)) { target ->
+                onOpenScope(scope.picker()) { target ->
                     val recipe = requireNotNull(draft.recipe)
                     draft = draft.copy(recipe = recipe.copy(timerSessionId = target.anchorId))
                     com.mine.mio.core.domain.repository.AutomationScopeResult.APPLIED

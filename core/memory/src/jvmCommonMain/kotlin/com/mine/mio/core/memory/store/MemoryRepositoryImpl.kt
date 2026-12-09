@@ -209,7 +209,7 @@ internal class MemoryRepositoryImpl(
         fileDao.listNonGlobalScopes().mapNotNull { row ->
             when (row.scope_type.uppercase()) {
                 "SESSION" -> MemoryScope.session(row.scope_id)
-                "ASSISTANT" -> MemoryScope.assistant(row.scope_id)
+                "WORKSPACE" -> MemoryScope.workspace(row.scope_id)
                 else -> null
             }
         }
