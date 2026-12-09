@@ -108,6 +108,9 @@ fun ChatScreen(
         hazeState = hazeState,
         effectSettings = shell.effectSettings,
         sessionId = configOwner.sessionId.orEmpty(),
+        assistants = shell.assistants,
+        currentAssistant = shell.currentAssistant,
+        onMountAssistant = viewModel::onMountAssistant,
         onHomeClick = onHomeClick,
         chatModels = shell.chatModels,
         currentModelId = shell.currentModelId,
@@ -173,6 +176,10 @@ fun ChatScreen(
                         viewModel.onSessionSelect(id)
                     }
                 }
+            },
+            onNewChatInWorkspace = { workspaceId ->
+                scope.launch { drawerState.close() }
+                viewModel.onNewChatInWorkspace(workspaceId)
             },
         ) {
             CompositionLocalProvider(LocalStreamScrollPause provides viewModel::setStreamScrollPaused) {

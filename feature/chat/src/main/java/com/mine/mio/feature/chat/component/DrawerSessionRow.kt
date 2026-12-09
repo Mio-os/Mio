@@ -1,7 +1,9 @@
 package com.mine.mio.feature.chat.component
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -14,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.surfaceColorAtElevation
@@ -24,6 +27,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -32,12 +36,16 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
 import com.mine.mio.core.designsystem.component.AppPopover
+import com.mine.mio.core.designsystem.component.EntityIcon
+import com.mine.mio.core.designsystem.component.entityAvatarStyle
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.textColors
+import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatSession
 import com.mine.mio.feature.chat.ChatDimens
 import com.mine.mio.feature.chat.R
+import com.mine.mio.feature.chat.SessionListItem
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -49,12 +57,16 @@ private val DrawerRowVerticalPadding = 6.dp
 private val DrawerHighlightElevation = 8.dp
 // 分区头左缩进：8（外边距）+ 12（内缩）= 20dp，与行内文字左对齐
 private val DrawerHeaderTextInset = 20.dp
+private val DrawerRoleBadgeSize = 20.dp
+private val DrawerWorkspaceIconSize = 18.dp
+private val DrawerWorkspaceActionSize = 32.dp
 
 // 抽屉单条会话行：圆角高亮 + 点击进入 / 长按弹菜单（右对齐）+ 多选勾选标识；menuOffsetX 由列表级一次测宽算出
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun DrawerSessionRow(
     session: ChatSession,
+    mountedAssistant: Assistant? = null,
     selectedSessionId: String?,
     multiSelectMode: Boolean,
     inSelection: Boolean,
@@ -93,7 +105,12 @@ internal fun DrawerSessionRow(
                 ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            DrawerSessionRowContent(session = session, multiSelectMode = multiSelectMode, inSelection = inSelection)
+            DrawerSessionRowContent(
+                session = session,
+                mountedAssistant = mountedAssistant,
+                multiSelectMode = multiSelectMode,
+                inSelection = inSelection,
+            )
         }
         // 0 尺寸 wrapper 不可删：DropdownMenu 的 popup 锚点 = 其宿主节点，让整行当锚点菜单会下移一整行；
 // 收口件 AppPopover 在同一节点上补拦截层 + 返回键归属（长按菜单无焦点窗口自身收不到返回键/外点）。
@@ -113,15 +130,27 @@ internal fun DrawerSessionRow(
     }
 }
 
-// 行内容：多选勾选（非多选态不占位）+ 标题（空白回退「新聊天」）
+// 行内容：多选勾选（非多选态不占位）+ 已挂载角色卡小头像（可选）+ 标题（空白回退「新聊天」）
 @Composable
-private fun DrawerSessionRowContent(session: ChatSession, multiSelectMode: Boolean, inSelection: Boolean) {
+private fun DrawerSessionRowContent(
+    session: ChatSession,
+    mountedAssistant: Assistant?,
+    multiSelectMode: Boolean,
+    inSelection: Boolean,
+) {
     if (multiSelectMode) {
         Icon(
             imageVector = AppIcons.Settings_Check,
             contentDescription = null,
             tint = if (inSelection) MaterialTheme.colorScheme.primary else Color.Transparent,
             modifier = Modifier.size(Dimens.iconMedium),
+        )
+        Spacer(modifier = Modifier.width(Dimens.spacingS))
+    } else if (mountedAssistant != null) {
+        EntityIcon(
+            name = mountedAssistant.name.trim().take(1).ifBlank { "A" },
+            image = mountedAssistant.avatar.takeIf { it.isNotBlank() },
+            style = entityAvatarStyle(DrawerRoleBadgeSize),
         )
         Spacer(modifier = Modifier.width(Dimens.spacingS))
     }
@@ -131,6 +160,66 @@ private fun DrawerSessionRowContent(session: ChatSession, multiSelectMode: Boole
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
     )
+}
+
+// 工作区折叠分组头：目录/日常图标 + 名称 + 数量 + 快捷新建按钮 + 折叠箭头。
+@Composable
+internal fun DrawerWorkspaceHeaderRow(
+    header: SessionListItem.WorkspaceHeader,
+    onToggle: () -> Unit,
+    onNewChat: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val rotation by animateFloatAsState(
+        targetValue = if (header.collapsed) 0f else 90f,
+        label = "drawer-workspace-chevron",
+    )
+    val label = if (header.isDaily) stringResource(R.string.drawer_workspace_daily) else header.title
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = Dimens.spacingS)
+            .clip(DrawerRowShape)
+            .clickable(onClick = onToggle)
+            .padding(start = Dimens.spacingM, end = Dimens.spacingXs, top = Dimens.spacingXs, bottom = Dimens.spacingXs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = AppIcons.Chevron_Right,
+            contentDescription = null,
+            tint = MaterialTheme.textColors.secondary,
+            modifier = Modifier
+                .size(DrawerWorkspaceIconSize)
+                .rotate(rotation),
+        )
+        Spacer(modifier = Modifier.width(Dimens.spacingXs))
+        Icon(
+            imageVector = if (header.isDaily) AppIcons.Chat_Text else AppIcons.Workenv_Folder,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(DrawerWorkspaceIconSize),
+        )
+        Spacer(modifier = Modifier.width(Dimens.spacingS))
+        Text(
+            text = if (header.count > 0) "$label · ${header.count}" else label,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.textColors.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        IconButton(
+            onClick = onNewChat,
+            modifier = Modifier.size(DrawerWorkspaceActionSize),
+        ) {
+            Icon(
+                imageVector = AppIcons.Add,
+                contentDescription = stringResource(R.string.drawer_workspace_new_chat),
+                tint = MaterialTheme.textColors.secondary,
+                modifier = Modifier.size(DrawerWorkspaceIconSize),
+            )
+        }
+    }
 }
 
 // 置顶分区头：透明字色，与日期头共用样式（modifier = 列表项动画槽）

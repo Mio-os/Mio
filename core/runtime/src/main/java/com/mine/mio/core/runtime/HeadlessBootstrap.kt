@@ -72,17 +72,13 @@ class HeadlessBootstrap(
             selection.revokePrimedAssistant()
         }
 
-        if (selection.currentAssistantId.value.isBlank()) {
-            seeding.join()
-            assistantRepo.assistantsNow().firstOrNull()?.let { first ->
-                selection.restoreAssistant(first.id)
-                selectionStore.setAssistantId(first.id)
-            }
-        }
-
         if (restore && sid.isNotBlank()) {
             val session = sessionRepo.getById(sid)
-            if (session != null && session.assistantId == selection.currentAssistantId.value) {
+            if (session != null) {
+                if (session.assistantId != selection.currentAssistantId.value) {
+                    selection.restoreAssistant(session.assistantId)
+                }
+                selection.selectWorkspace(session.config?.workenvId.orEmpty())
                 selection.restoreSession(sid)
             } else {
                 selection.revokePrimedSession()

@@ -26,10 +26,10 @@ abstract class BaseMioKernelService : AppFunctionService() {
     }
 
     /**
-     * Creates a new chat session for the specified assistant and returns the session ID.
+     * Creates a new chat session (optionally mounting an assistant role card) and returns the session ID.
      * Use the returned session ID with send_message to start a conversation.
      *
-     * @param assistantId The ID of the assistant to create the session for.
+     * @param assistantId Optional role card ID to mount; pass empty string for a direct general chat.
      * @return The session ID (UUID string).
      */
     @AppFunctionDeclaration(isDescribedByKDoc = true)

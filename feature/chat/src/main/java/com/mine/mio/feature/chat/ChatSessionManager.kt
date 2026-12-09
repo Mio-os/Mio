@@ -71,21 +71,31 @@ internal class ChatSessionManager(
 
     // 新行 id = 纯 UUID v4。
     fun nextId() = UUID.randomUUID().toString()
-    suspend fun createNewSession(assistant: Assistant): ChatSession {
+    suspend fun createNewSession(
+        assistantId: String = "",
+        workspaceId: String = selection.currentWorkspaceId.value,
+    ): ChatSession {
         val draft = selection.draftWorkspace.value
+        val workspace = draft ?: workspaceId.trim().takeIf { it.isNotBlank() }?.let { SessionConfig(workenvId = it) }
         val session = sendCommands.create(com.mine.mio.core.domain.session.NewChat(
-            assistant.id, "", draft,
+            assistantId = assistantId.trim(),
+            modelId = selection.currentModelId.value,
+            workspace = workspace,
         ))
-        selection.draftWorkspace.compareAndSet(draft, null)
+        if (draft != null) selection.draftWorkspace.compareAndSet(draft, null)
         return session
     }
     // 切换会话：立即切壳（sessionId + 用缓存占位），转场不等 DB 读；再异步读最新消息/版本覆盖。
     suspend fun switchSession(sid: String?, mainChat: Boolean) {
         cancelPage()
-        // null 态 = 立即建行选中（新聊天从此是真会话）；助手未就绪（清库首启播种中）也必须清掉悬空旧 sessionId。
+        // null 态 = 直接建行选中（无须选择助手，继承当前工作区 + 上次使用模型 + 实时全局配置）。
         if (sid.isNullOrBlank()) {
-            val aid = selection.currentAssistantId.value
-            val created = if (aid.isNotBlank()) assistantRepo.getById(aid)?.let { createNewSession(it) } else null
+            val created = runCatching {
+                createNewSession(
+                    assistantId = selection.currentAssistantId.value,
+                    workspaceId = selection.currentWorkspaceId.value,
+                )
+            }.getOrNull()
             if (created != null) {
                 selection.selectSession(created.id)
             } else {

@@ -3,30 +3,35 @@ package com.mine.mio.feature.chat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.mio.core.domain.ChatSelection
+import com.mine.mio.core.domain.repository.AssistantRepository
 import com.mine.mio.core.domain.repository.DaylightRepository
 import com.mine.mio.core.domain.repository.SessionRepository
+import com.mine.mio.core.domain.repository.WorkEnvRepository
+import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatSession
 import com.mine.mio.core.model.DaylightSchedule
+import com.mine.mio.core.model.WorkEnv
 import com.mine.mio.feature.chat.viewstate.ChatViewStateStore
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-// 侧边栏会话列表状态：把「置顶分区头 / 日期分区头 / 会话行」的分组上提到这里完成。
-// 会话列表走 SessionRepository.observeByAssistant（按当前助手），分组为纯转换；构造器 internal（装配在 di/ChatModule.kt）。
-@OptIn(ExperimentalCoroutinesApi::class)
+// 侧边栏会话列表状态（逻辑三层：全局 → 工作区 → 会话）：
+// 订阅全部主会话 + 工作区 + 角色卡，按置顶区 + 各工作区折叠组 + 日常组投影，彻底解绑助手树。
 class ChatDrawerViewModel internal constructor(
     private val selection: ChatSelection,
     private val sessionRepo: SessionRepository,
+    private val workEnvRepo: WorkEnvRepository,
+    private val assistantRepo: AssistantRepository,
     private val viewState: ChatViewStateStore,
     private val sessionDeletion: SessionDeletion,
     private val daylightRepo: DaylightRepository,
@@ -34,10 +39,17 @@ class ChatDrawerViewModel internal constructor(
 
     val daylight: StateFlow<DaylightSchedule> = daylightRepo.schedule
 
-    val items: StateFlow<List<SessionListItem>> = selection.currentAssistantId
-        .flatMapLatest { id -> sessionRepo.observeByAssistant(id) }
-        .map { sessions -> groupSessions(sessions) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    // 折叠中的工作区 ID 集合（"" 代表「日常」分组）。
+    private val collapsedWorkspaces = MutableStateFlow<Set<String>>(emptySet())
+
+    val items: StateFlow<List<SessionListItem>> = combine(
+        sessionRepo.observeMainSessions(),
+        workEnvRepo.workEnvs,
+        assistantRepo.assistants,
+        collapsedWorkspaces,
+    ) { sessions, workEnvs, assistants, collapsed ->
+        groupSessionsByWorkspace(sessions, workEnvs, assistants, collapsed)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private var activeNodeId: String = selection.activeNodeId.value
 
@@ -60,6 +72,12 @@ class ChatDrawerViewModel internal constructor(
                 drawerScrollIndex = viewState.readDrawerIndex(nextNodeId)
                 drawerScrollOffset = viewState.readDrawerOffset(nextNodeId)
             }
+        }
+    }
+
+    fun toggleWorkspace(workspaceId: String) {
+        collapsedWorkspaces.update { current ->
+            if (workspaceId in current) current - workspaceId else current + workspaceId
         }
     }
 
@@ -103,32 +121,102 @@ class ChatDrawerViewModel internal constructor(
         viewModelScope.launch { daylightRepo.refreshIfNeeded(force = force) }
     }
 
-    // 入参已按 pinned DESC, updated_at DESC 排好：分区头附着在每组首条会话上，删除分区末条时头与行同帧原子退场。
-    private fun groupSessions(sessions: List<ChatSession>): List<SessionListItem> {
-        val items = ArrayList<SessionListItem>(sessions.size)
-        val zone = ZoneId.systemDefault()
-        var previousDate: LocalDate? = null
-        var pinnedHeaderEmitted = false
-        for (session in sessions) {
-            val header = if (session.pinned) {
-                previousDate = null
-                if (!pinnedHeaderEmitted) {
-                    pinnedHeaderEmitted = true
-                    SessionSectionHeader.Pinned
-                } else null
-            } else {
-                val date = Instant.ofEpochMilli(session.updatedAt).atZone(zone).toLocalDate()
-                val dateHeader = if (date != previousDate) SessionSectionHeader.Date(date) else null
-                previousDate = date
-                dateHeader
-            }
-            items += SessionListItem.Item(session = session, header = header)
-        }
-        return items
-    }
-
     private companion object {
         // 尾随去抖窗口（与消息列表侧 SavedScrollRegistry 同值：停手 400ms 即落一笔）。
         const val DRAWER_WRITE_DEBOUNCE_MS = 400L
+    }
+}
+
+internal fun groupSessionsByWorkspace(
+    sessions: List<ChatSession>,
+    workEnvs: List<WorkEnv>,
+    assistants: List<Assistant>,
+    collapsed: Set<String>,
+): List<SessionListItem> {
+    val assistantMap = assistants.associateBy { it.id }
+    val workEnvIds = workEnvs.mapTo(HashSet()) { it.id }
+    val (pinned, regular) = sessions.partition { it.pinned }
+    val result = ArrayList<SessionListItem>(sessions.size + workEnvs.size + 1)
+
+    // 置顶会话始终浮在最上方，跨工作区一键直达。
+    pinned.forEachIndexed { index, session ->
+        result += SessionListItem.Item(
+            session = session,
+            header = if (index == 0) SessionSectionHeader.Pinned else null,
+            mountedAssistant = assistantMap[session.assistantId],
+        )
+    }
+
+    // 未创建任何工作区时，沿用简洁日期分组（今天/昨天/月日），减少视觉噪音。
+    if (workEnvs.isEmpty()) {
+        appendDateGrouped(regular, assistantMap, result)
+        return result
+    }
+
+    val byWorkspace = regular.groupBy { session ->
+        session.config?.workenvId?.takeIf { it in workEnvIds }.orEmpty()
+    }
+
+    // 日常（无绑定工作区）分组放首位，方便随手聊天。
+    val dailySessions = byWorkspace[""].orEmpty()
+    val dailyCollapsed = "" in collapsed
+    result += SessionListItem.WorkspaceHeader(
+        workspaceId = "",
+        title = "",
+        count = dailySessions.size,
+        collapsed = dailyCollapsed,
+        isDaily = true,
+    )
+    if (!dailyCollapsed) {
+        dailySessions.forEach { session ->
+            result += SessionListItem.Item(
+                session = session,
+                mountedAssistant = assistantMap[session.assistantId],
+            )
+        }
+    }
+
+    // 各工作区按最近活跃会话时间倒序排列（无会话的工作区按创建时间倒序，仍保留 + 入口）。
+    val orderedEnvs = workEnvs.sortedByDescending { env ->
+        byWorkspace[env.id]?.maxOfOrNull { it.updatedAt } ?: env.createdAt
+    }
+    for (env in orderedEnvs) {
+        val envSessions = byWorkspace[env.id].orEmpty()
+        val isCollapsed = env.id in collapsed
+        result += SessionListItem.WorkspaceHeader(
+            workspaceId = env.id,
+            title = env.name,
+            count = envSessions.size,
+            collapsed = isCollapsed,
+            isDaily = false,
+        )
+        if (!isCollapsed) {
+            envSessions.forEach { session ->
+                result += SessionListItem.Item(
+                    session = session,
+                    mountedAssistant = assistantMap[session.assistantId],
+                )
+            }
+        }
+    }
+    return result
+}
+
+private fun appendDateGrouped(
+    sessions: List<ChatSession>,
+    assistantMap: Map<String, Assistant>,
+    out: MutableList<SessionListItem>,
+) {
+    val zone = ZoneId.systemDefault()
+    var previousDate: LocalDate? = null
+    for (session in sessions) {
+        val date = Instant.ofEpochMilli(session.updatedAt).atZone(zone).toLocalDate()
+        val header = if (date != previousDate) SessionSectionHeader.Date(date) else null
+        previousDate = date
+        out += SessionListItem.Item(
+            session = session,
+            header = header,
+            mountedAssistant = assistantMap[session.assistantId],
+        )
     }
 }
