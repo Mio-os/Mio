@@ -121,7 +121,6 @@ private fun taskBindingFields(
 @Composable
 internal fun automationInheritanceLabel(anchorType: String): String = stringResource(when (anchorType) {
     "GLOBAL" -> R.string.automation_binding_follow_global
-    "ASSISTANT" -> R.string.automation_binding_follow_assistant
     "SESSION" -> R.string.automation_binding_follow_session
     else -> R.string.automation_binding_follow_scope
 })

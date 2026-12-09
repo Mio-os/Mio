@@ -11,6 +11,7 @@ internal data class AutomationScopeSessionRow(
     val id: String,
     val title: String,
     val activityTime: String,
+    val assistantId: String = "",
     val creationTime: String? = null,
 )
 
@@ -28,6 +29,7 @@ internal fun scopeSessionRows(
             id = session.id,
             title = session.title.ifBlank { untitled },
             activityTime = Instant.ofEpochMilli(updatedAt).atZone(zone).format(ActivityTimeFormat),
+            assistantId = session.assistantId,
         )
     }
     val counts = rows.groupingBy { it.title to it.activityTime }.eachCount()

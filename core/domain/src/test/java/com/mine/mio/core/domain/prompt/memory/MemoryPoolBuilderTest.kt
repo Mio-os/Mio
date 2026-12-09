@@ -17,7 +17,7 @@ import kotlin.test.assertTrue
 class MemoryPoolBuilderTest {
 
     private val global = MemoryScope.global()
-    private val assistant = MemoryScope.assistant("a1")
+    private val workspace = MemoryScope.workspace("w1")
     private val session = MemoryScope.session("s1")
 
     private fun file(
@@ -43,7 +43,7 @@ class MemoryPoolBuilderTest {
 
     @Test
     fun `空库六级全空串`() = runBlocking {
-        val pools = builder().build(sessionId = "s1", assistantId = "a1")
+        val pools = builder().build(sessionId = "s1", workspaceId = "w1")
         assertEquals(MemoryPools.EMPTY, pools)
     }
 
@@ -98,35 +98,35 @@ class MemoryPoolBuilderTest {
     fun `三级与两栏各取各的不串`() = runBlocking {
         val pools = builder(
             file(session, "会话综合", body = "- S", pinned = true),
-            file(assistant, "助手综合", body = "- A", pinned = true),
+            file(workspace, "工作区综合", body = "- W", pinned = true),
             file(global, "全局综合", body = "- G", pinned = true),
             file(session, "会话画像", category = MemoryCategory.PROFILE, body = "- ps", pinned = true),
-            file(assistant, "助手画像", category = MemoryCategory.PROFILE, body = "- pa", pinned = true),
+            file(workspace, "工作区画像", category = MemoryCategory.PROFILE, body = "- pw", pinned = true),
             file(global, "全局画像", category = MemoryCategory.PROFILE, body = "- pg", pinned = true),
-        ).build("s1", "a1")
+        ).build("s1", "w1")
 
         assertEquals("- S", pools.session)
-        assertEquals("- A", pools.assistant)
+        assertEquals("- W", pools.workspace)
         assertEquals("- G", pools.global)
         assertEquals("- ps", pools.profileSession)
-        assertEquals("- pa", pools.profileAssistant)
+        assertEquals("- pw", pools.profileWorkspace)
         assertEquals("- pg", pools.profileGlobal)
     }
 
     @Test
     fun `语境缺失的级恒空`() = runBlocking {
-        // 全局沉淀路：sessionId/assistantId 均 null ⇒ 只有全局池有值
+        // 全局沉淀路：sessionId/workspaceId 均 null ⇒ 只有全局池有值
         val pools = builder(
             file(session, "s", body = "- S", pinned = true),
-            file(assistant, "a", body = "- A", pinned = true),
+            file(workspace, "w", body = "- W", pinned = true),
             file(global, "g", body = "- G", pinned = true),
-        ).build(sessionId = null, assistantId = null)
+        ).build(sessionId = null, workspaceId = null)
 
         assertEquals("", pools.session)
-        assertEquals("", pools.assistant)
+        assertEquals("", pools.workspace)
         assertEquals("- G", pools.global)
         assertEquals("", pools.profileSession)
-        assertEquals("", pools.profileAssistant)
+        assertEquals("", pools.profileWorkspace)
     }
 
     @Test

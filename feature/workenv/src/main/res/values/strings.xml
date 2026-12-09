@@ -11,7 +11,7 @@
     <string name="workenv_cancel">取消</string>
     <string name="workenv_delete">删除</string>
     <string name="workenv_delete_title">删除工作环境</string>
-    <string name="workenv_delete_message">将删除工作环境「%1$s」及其 %2$d 个文件，绑定它的助手会变为未绑定，删除后不可恢复。</string>
+    <string name="workenv_delete_message">将删除工作环境「%1$s」及其 %2$d 个文件，使用它的会话会变为未绑定，删除后不可恢复。</string>
 
     <!-- 工作环境详情页 -->
     <string name="workenv_detail_title">工作环境详情</string>
@@ -33,6 +33,8 @@
     <string name="workenv_config_downloading_indeterminate">下载中…</string>
     <string name="workenv_config_extracting">解压中（%1$d 条目）</string>
     <string name="workenv_config_broken">容器损坏：%1$s</string>
+    <string name="workenv_memory_title">工作区记忆</string>
+    <string name="workenv_memory_desc">查看和管理此工作区的专属记忆文件</string>
 
     <!-- M6 工作区拓展 -->
     <string name="workenv_extension_section">工作区拓展</string>

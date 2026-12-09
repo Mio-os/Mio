@@ -14,10 +14,10 @@ class MemoryMacrosTest {
 
     private val pools = MemoryPools(
         session = "会话综合",
-        assistant = "助手综合",
+        workspace = "工作区综合",
         global = "全局综合",
         profileSession = "会话画像",
-        profileAssistant = "助手画像",
+        profileWorkspace = "工作区画像",
         profileGlobal = "全局画像",
     )
 
@@ -25,10 +25,12 @@ class MemoryMacrosTest {
     fun sixMacrosExpandFromPools() {
         val r = resolver(pools)
         assertEquals("会话综合", r.apply("{{memory_session}}"))
-        assertEquals("助手综合", r.apply("{{memory_assistant}}"))
+        assertEquals("工作区综合", r.apply("{{memory_workspace}}"))
+        assertEquals("工作区综合", r.apply("{{memory_assistant}}"))
         assertEquals("全局综合", r.apply("{{memory_global}}"))
         assertEquals("会话画像", r.apply("{{profile_session}}"))
-        assertEquals("助手画像", r.apply("{{profile_assistant}}"))
+        assertEquals("工作区画像", r.apply("{{profile_workspace}}"))
+        assertEquals("工作区画像", r.apply("{{profile_assistant}}"))
         assertEquals("全局画像", r.apply("{{profile_global}}"))
     }
 
@@ -36,10 +38,12 @@ class MemoryMacrosTest {
     fun camelCaseAliasesWork() {
         val r = resolver(pools)
         assertEquals("会话综合", r.apply("{{memorySession}}"))
-        assertEquals("助手综合", r.apply("{{memoryAssistant}}"))
+        assertEquals("工作区综合", r.apply("{{memoryWorkspace}}"))
+        assertEquals("工作区综合", r.apply("{{memoryAssistant}}"))
         assertEquals("全局综合", r.apply("{{memoryGlobal}}"))
         assertEquals("会话画像", r.apply("{{profileSession}}"))
-        assertEquals("助手画像", r.apply("{{profileAssistant}}"))
+        assertEquals("工作区画像", r.apply("{{profileWorkspace}}"))
+        assertEquals("工作区画像", r.apply("{{profileAssistant}}"))
         assertEquals("全局画像", r.apply("{{profileGlobal}}"))
     }
 
@@ -86,9 +90,9 @@ class MemoryMacrosTest {
     fun allSixInOneTemplate() {
         val r = resolver(pools)
         val out = r.apply(
-            "{{memory_session}}|{{memory_assistant}}|{{memory_global}}|" +
-                "{{profile_session}}|{{profile_assistant}}|{{profile_global}}",
+            "{{memory_session}}|{{memory_workspace}}|{{memory_global}}|" +
+                "{{profile_session}}|{{profile_workspace}}|{{profile_global}}",
         )
-        assertEquals("会话综合|助手综合|全局综合|会话画像|助手画像|全局画像", out)
+        assertEquals("会话综合|工作区综合|全局综合|会话画像|工作区画像|全局画像", out)
     }
 }

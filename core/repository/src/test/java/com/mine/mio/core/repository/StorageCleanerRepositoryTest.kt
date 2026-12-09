@@ -87,7 +87,7 @@ class StorageCleanerRepositoryTest {
                 MemoryScope.global() to mutableListOf(memFile("global_note")),
                 MemoryScope.session("s-live") to mutableListOf(memFile("live_note")),
                 MemoryScope.session("s-dead") to mutableListOf(memFile("dead_session_note")),
-                MemoryScope.assistant("a-dead") to mutableListOf(memFile("dead_ast_note")),
+                MemoryScope.workspace("w-dead") to mutableListOf(memFile("dead_ws_note")),
             ),
         )
         val imageCleaner = PrivateImageCleaner(
@@ -103,6 +103,7 @@ class StorageCleanerRepositoryTest {
             messagePartDao = parts,
             memory = memory,
             imageCleaner = imageCleaner,
+            liveWorkEnvIdsProvider = { setOf("env-1") },
         )
 
         val scan = repo.scanOrphans()
@@ -129,7 +130,7 @@ class StorageCleanerRepositoryTest {
         assertFalse(staleStage.exists())
         assertFalse(staleWorkenvTmp.exists())
         assertTrue(memory.getFiles(MemoryScope.session("s-dead")).isEmpty())
-        assertTrue(memory.getFiles(MemoryScope.assistant("a-dead")).isEmpty())
+        assertTrue(memory.getFiles(MemoryScope.workspace("w-dead")).isEmpty())
 
         // 现存引用与全部软引用资产 100% 完好
         assertTrue(liveAvatar.exists())
@@ -179,6 +180,7 @@ class StorageCleanerRepositoryTest {
         override suspend fun touch(id: String, timestamp: Long) = Unit
         override suspend fun setPinned(ids: List<String>, pinned: Boolean) = Unit
         override suspend fun rename(id: String, title: String) = Unit
+        override suspend fun setAssistant(id: String, assistantId: String?) = Unit
         override suspend fun sweepOrphanChildren() = Unit
         override suspend fun derivedIdsExpiredBefore(cutoff: Long) = emptyList<String>()
         override suspend fun sweepEmptySessions(keep: List<String>, cutoff: Long) = Unit

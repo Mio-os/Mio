@@ -82,7 +82,7 @@ class RuntimeAgentCommands(
         val session = sessions.getById(sessionId) ?: return
         val chain = messages.getTimeline(sessionId).messages
         val target = chain.find { it.id == messageId } ?: return
-        val assistant = assistants.getById(session.assistantId)
+        val assistant = session.assistantId.takeIf { it.isNotBlank() }?.let { assistants.getById(it) }
         val parts = assembler.applyEditReceipt(assistant, session.modelId.orEmpty(), sessionId, chain, target.parts, text)
         messages.editMessage(messageId, parts)
         timeline.changed(sessionId)
@@ -123,7 +123,7 @@ class RuntimeAgentCommands(
             kernel.sessionRecorder.custom(sessionId, type, data)
         }, { kotlinx.serialization.json.buildJsonObject { put("source", "manual") } })
         return kotlinx.coroutines.withContext(trace + com.mine.mio.core.domain.session.RequestSnapshot(kernel.sessionRecorder::snapshot)) {
-            budget.fold(resolved.assistant, sessionId, messages.getTimeline(sessionId).messages, Trigger.Manual, "")
+            budget.fold(resolved.effectiveAssistant, sessionId, messages.getTimeline(sessionId).messages, Trigger.Manual, "")
         }.also { if (it is com.mine.mio.core.domain.session.BudgetOutcome.Compressed) timeline.changed(sessionId) }
     }
 

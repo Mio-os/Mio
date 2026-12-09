@@ -88,18 +88,21 @@ class SessionTaskResolverTest {
         assertTrue(result is SessionResolution.Resolved)
         result as SessionResolution.Resolved
         assertEquals("s1", result.session.id)
-        assertEquals("显式者", result.assistant.id)
+        assertEquals("显式者", result.assistant?.id)
     }
 
     @Test
-    fun `显式 assistantId 缺失：即使会话归属助手在场也报 ASSISTANT_MISSING`() = runTest {
+    fun `显式 assistantId 缺失：允许无挂载角色卡解析为 null`() = runTest {
         val sessions = FakeSessions().apply { rows["s1"] = session("s1", "归属者") }
         val assistants = FakeAssistants().apply { rows["归属者"] = assistant("归属者") }
         val resolver = SessionTaskResolverImpl(sessions, assistants)
 
         val result = resolver.resolve("s1", "不在场的")
 
-        assertEquals(SessionResolution.Failed(SessionResolution.Reason.ASSISTANT_MISSING), result)
+        assertTrue(result is SessionResolution.Resolved)
+        result as SessionResolution.Resolved
+        assertEquals(null, result.assistant)
+        assertEquals(Assistant.NONE, result.effectiveAssistant)
     }
 
     @Test
@@ -111,17 +114,20 @@ class SessionTaskResolverTest {
         val result = resolver.resolve("s1")
 
         assertTrue(result is SessionResolution.Resolved)
-        assertEquals("归属者", (result as SessionResolution.Resolved).assistant.id)
+        assertEquals("归属者", (result as SessionResolution.Resolved).assistant?.id)
     }
 
     @Test
-    fun `回退后助手缺失：报 ASSISTANT_MISSING`() = runTest {
+    fun `回退后助手缺失：允许无挂载角色卡运行`() = runTest {
         val sessions = FakeSessions().apply { rows["s1"] = session("s1", "归属者") }
         val resolver = SessionTaskResolverImpl(sessions, FakeAssistants())
 
         val result = resolver.resolve("s1")
 
-        assertEquals(SessionResolution.Failed(SessionResolution.Reason.ASSISTANT_MISSING), result)
+        assertTrue(result is SessionResolution.Resolved)
+        result as SessionResolution.Resolved
+        assertEquals(null, result.assistant)
+        assertEquals(Assistant.NONE, result.effectiveAssistant)
     }
 
     @Test

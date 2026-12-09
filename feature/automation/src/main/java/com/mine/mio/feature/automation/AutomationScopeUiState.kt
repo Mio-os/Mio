@@ -7,8 +7,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.AutomationTask
 import com.mine.mio.core.model.ChatSession
-import com.mine.mio.feature.automation.navigation.AutomationScopeAssistantRoute
-import com.mine.mio.feature.automation.navigation.AutomationScopePickerMode
+import com.mine.mio.feature.automation.navigation.AutomationScopeSessionRoute
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -20,7 +19,7 @@ internal data class AutomationScopeUiState(
     val sessionState: AutomationScopeSessionState = AutomationScopeSessionState.Loading,
     val fixed: Boolean = false,
 ) {
-    fun picker(mode: AutomationScopePickerMode) = AutomationScopeAssistantRoute(mode, assistantId, sessionId)
+    fun picker() = AutomationScopeSessionRoute(sessionId)
     val session: ChatSession? get() = (sessionState as? AutomationScopeSessionState.Loaded)?.session
 }
 
@@ -41,8 +40,7 @@ internal fun automationScopeState(
         val flow = remember(sessionId) { observeSession(sessionId).map { AutomationScopeSessionState.Loaded(it) } }
         flow.collectAsStateWithLifecycle<AutomationScopeSessionState>(AutomationScopeSessionState.Loading).value
     }
-    val assistantId = if (task.anchorType == "ASSISTANT") task.anchorId
-        else (sessionState as? AutomationScopeSessionState.Loaded)?.session?.assistantId
+    val assistantId = (sessionState as? AutomationScopeSessionState.Loaded)?.session?.assistantId?.takeIf { it.isNotBlank() }
     return AutomationScopeUiState(
         type = task.anchorType,
         assistant = assistants.firstOrNull { it.id == assistantId },

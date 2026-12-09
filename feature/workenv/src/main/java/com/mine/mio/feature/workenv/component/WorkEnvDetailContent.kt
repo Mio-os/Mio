@@ -45,6 +45,7 @@ internal fun WorkEnvDetailContent(
     onReinstallClick: () -> Unit,
     onInstallUrlChange: (String) -> Unit,
     onInstallConfirm: () -> Unit,
+    onMemoryClick: () -> Unit = {},
     extensionActions: WorkEnvExtensionActions = WorkEnvExtensionActions(),
 ) {
     // 页面内局部态：三点弹层目标 / 详情弹层 / 新建弹窗
@@ -109,6 +110,7 @@ internal fun WorkEnvDetailContent(
             onNameChange = onNameChange,
             onInstallClick = onInstallClick,
             onReinstallClick = onReinstallClick,
+            onMemoryClick = onMemoryClick,
             extensionActions = extensionActions,
         )
     }
@@ -178,6 +180,7 @@ private fun WorkEnvDetailTabBody(
     onNameChange: (String) -> Unit,
     onInstallClick: () -> Unit,
     onReinstallClick: () -> Unit,
+    onMemoryClick: () -> Unit = {},
     extensionActions: WorkEnvExtensionActions = WorkEnvExtensionActions(),
 ) {
     when (tab) {
@@ -186,6 +189,7 @@ private fun WorkEnvDetailTabBody(
             onNameChange = onNameChange,
             onInstallClick = onInstallClick,
             onReinstallClick = onReinstallClick,
+            onMemoryClick = onMemoryClick,
             modifier = tabModifier,
             extensionActions = extensionActions,
         )

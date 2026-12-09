@@ -4,7 +4,6 @@ import com.mine.mio.core.designsystem.component.AppSnackbarNotice
 import com.mine.mio.core.designsystem.component.AppSnackbarType
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.mine.mio.core.domain.repository.AssistantRepository
 import com.mine.mio.core.domain.repository.ConfigRepository
 import com.mine.mio.core.domain.repository.MemoryRepository
 import com.mine.mio.core.domain.repository.ModelRepository
@@ -36,7 +35,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-// 当前作用域（全局 / 助手 / 会话）的记忆自动提取配置态。
+// 当前作用域（全局 / 工作区 / 会话）的记忆自动提取配置态。
 data class MemoryExtractionSettingsUiState(
     val autoExtract: Boolean = false,
     val modelId: String = "",
@@ -47,13 +46,12 @@ data class MemoryExtractionSettingsUiState(
     val presets: List<TavernPreset> = emptyList(),
 )
 
-// 记忆页 VM：scope 参数化单 VM，全局/助手/会话三薄壳共用，bind 决定当前域。
+// 记忆页 VM：scope 参数化单 VM，全局/工作区/会话三薄壳共用，bind 决定当前域。
 // bind 切域 = flatMapLatest 重订；文件操作与自动提取配置均使用当前绑定域。
 @OptIn(ExperimentalCoroutinesApi::class)
 class ScopedMemoryViewModel(
     private val memoryRepo: MemoryRepository,
     private val configRepo: ConfigRepository? = null,
-    private val assistantRepo: AssistantRepository? = null,
     private val sessionRepo: SessionRepository? = null,
     private val modelRepo: ModelRepository? = null,
     private val presetRepo: PresetRepository? = null,
@@ -139,7 +137,7 @@ class ScopedMemoryViewModel(
     private fun observeScopeConfig(s: MemoryScope?): Flow<SessionConfig?> = when (s?.type) {
         null -> flowOf(null)
         MemoryScopeType.GLOBAL -> configRepo?.observeGlobal() ?: flowOf(null)
-        MemoryScopeType.ASSISTANT -> flowOf(null)
+        MemoryScopeType.WORKSPACE -> flowOf(null)
         MemoryScopeType.SESSION -> sessionRepo?.observeById(s.id)?.map { session ->
             session?.config ?: configRepo?.global()
         } ?: flowOf(null)
@@ -162,7 +160,7 @@ class ScopedMemoryViewModel(
         viewModelScope.launch {
             when (s.type) {
                 MemoryScopeType.GLOBAL -> configRepo?.updateGlobal(transform)
-                MemoryScopeType.ASSISTANT -> Unit
+                MemoryScopeType.WORKSPACE -> Unit
                 MemoryScopeType.SESSION -> {
                     val repo = sessionRepo ?: return@launch
                     val session = repo.getById(s.id) ?: return@launch

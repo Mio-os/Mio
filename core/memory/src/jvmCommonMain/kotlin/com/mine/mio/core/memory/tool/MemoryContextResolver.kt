@@ -7,10 +7,10 @@ import com.mine.mio.core.domain.tool.ToolCallContext
 
 internal interface MemoryContextResolver {
     suspend fun sessionId(): String?
-    suspend fun assistantId(): String?
+    suspend fun workspaceId(): String?
 }
 
-// 本轮执行身份决定从哪条会话查树，存储的父子关系决定共享记忆归属。
+// 本轮执行身份决定从哪条会话查树，存储的父子关系与工作区绑定决定共享记忆归属。
 internal class CallMemoryContextResolver(
     private val sessions: SessionRepository,
     private val call: ToolCallContext,
@@ -29,5 +29,5 @@ internal class CallMemoryContextResolver(
 
     override suspend fun sessionId(): String? = owner()?.sessionId
 
-    override suspend fun assistantId(): String? = owner()?.assistantId
+    override suspend fun workspaceId(): String? = owner()?.workspaceId
 }

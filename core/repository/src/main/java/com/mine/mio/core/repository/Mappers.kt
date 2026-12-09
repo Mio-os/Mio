@@ -97,7 +97,7 @@ internal fun ChatSession.toEntity(
     updatedAt: Long = 0L,
 ) = SessionEntity(
     id = id,
-    assistantId = assistantId,
+    assistantId = assistantId.ifBlank { null },
     title = title,
     workspaceCwd = config?.workspaceCwd ?: "/workspace",
     workspaceBindingId = config?.workspaceBindingId.orEmpty(),
@@ -113,7 +113,7 @@ internal fun ChatSession.toEntity(
 internal fun SessionEntity.toDomain(config: SessionConfig? = null, automated: Boolean = false) = ChatSession(
     id = id,
     title = title,
-    assistantId = assistantId,
+    assistantId = assistantId.orEmpty(),
     modelId = config?.chatModelId?.ifBlank { null },
     createdAt = createdAt,
     updatedAt = updatedAt,

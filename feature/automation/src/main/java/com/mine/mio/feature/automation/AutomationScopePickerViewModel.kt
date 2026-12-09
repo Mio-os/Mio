@@ -10,15 +10,12 @@ import com.mine.mio.core.domain.repository.SessionRepository
 
 class AutomationScopePickerViewModel(
     assistants: AssistantRepository,
-    private val sessions: SessionRepository,
+    sessions: SessionRepository,
 ) : ViewModel() {
     internal val assistants = assistants.assistants
+    internal val mainSessions = sessions.observeMainSessions()
     internal var feedback by mutableStateOf(AutomationScopeFeedback())
         private set
-
-    internal fun observeSessions(assistantId: String) = sessions.observeByAssistant(assistantId)
-
-    internal fun observeSession(sessionId: String) = sessions.observeById(sessionId)
 
     internal suspend fun submit(pick: suspend () -> AutomationScopeResult) {
         if (feedback.saving) return

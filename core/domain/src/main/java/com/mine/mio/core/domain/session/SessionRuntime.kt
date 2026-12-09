@@ -24,10 +24,10 @@ suspend fun resolveSessionRuntime(
     val session = sessionId?.takeIf { it.isNotBlank() }?.let { sessionRepo.getById(it) }
     if (runtimeConfig != null && session == null) return null
     val assistantId = session?.assistantId?.takeIf { it.isNotBlank() } ?: selection.currentAssistantId.value
-    if (assistantId.isBlank()) return null
-    val assistant = assistantRepo.getById(assistantId) ?: return null
+    val assistant = assistantId.takeIf { it.isNotBlank() }?.let { assistantRepo.getById(it) }
+    if (session == null && assistant == null) return null
     return SessionRuntime(
-        assistant = assistant,
+        assistant = assistant ?: Assistant.NONE,
         config = runtimeConfig ?: AgentConfigResolver.sessionSnapshot(session?.config),
     )
 }

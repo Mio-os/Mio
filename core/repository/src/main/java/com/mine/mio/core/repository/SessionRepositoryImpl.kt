@@ -190,6 +190,10 @@ class SessionRepositoryImpl(
         sessionDao.rename(id, title)
     }
 
+    override suspend fun setAssistant(id: String, assistantId: String?) {
+        sessionDao.setAssistant(id, assistantId?.takeIf { it.isNotBlank() })
+    }
+
     override suspend fun touch(id: String) {
         sessionDao.touch(id, System.currentTimeMillis())
     }

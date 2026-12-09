@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 3,
-    "identityHash": "e0d2504348226ba8f54c6f35d1897ec7",
+    "identityHash": "27d37e7596f1bcbfebbba75182f9e1e6",
     "entities": [
       {
         "tableName": "assistant",
@@ -285,7 +285,7 @@
       },
       {
         "tableName": "session",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `assistant_id` TEXT NOT NULL, `title` TEXT NOT NULL, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, `pinned` INTEGER NOT NULL, `parent_session_id` TEXT, `origin_message_id` TEXT, `session_type` TEXT NOT NULL, `depth` INTEGER NOT NULL, `workspace_cwd` TEXT NOT NULL, `workspace_binding_id` TEXT NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`assistant_id`) REFERENCES `assistant`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `assistant_id` TEXT, `title` TEXT NOT NULL, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, `pinned` INTEGER NOT NULL, `parent_session_id` TEXT, `origin_message_id` TEXT, `session_type` TEXT NOT NULL, `depth` INTEGER NOT NULL, `workspace_cwd` TEXT NOT NULL, `workspace_binding_id` TEXT NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`assistant_id`) REFERENCES `assistant`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )",
         "fields": [
           {
             "fieldPath": "id",
@@ -296,8 +296,7 @@
           {
             "fieldPath": "assistantId",
             "columnName": "assistant_id",
-            "affinity": "TEXT",
-            "notNull": true
+            "affinity": "TEXT"
           },
           {
             "fieldPath": "title",
@@ -387,7 +386,7 @@
         "foreignKeys": [
           {
             "table": "assistant",
-            "onDelete": "CASCADE",
+            "onDelete": "SET NULL",
             "onUpdate": "NO ACTION",
             "columns": [
               "assistant_id"
@@ -1630,7 +1629,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'e0d2504348226ba8f54c6f35d1897ec7')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '27d37e7596f1bcbfebbba75182f9e1e6')"
     ]
   }
 }

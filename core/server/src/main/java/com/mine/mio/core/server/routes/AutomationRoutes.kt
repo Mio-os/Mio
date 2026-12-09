@@ -83,7 +83,6 @@ internal fun Route.installAutomationRoutes(services: MioServerServices, eventBus
             val body = call.receive<AutomationScopeDto>()
             val target = when (body.anchorType) {
                 "GLOBAL" -> AutomationTarget.All
-                "ASSISTANT" -> AutomationTarget.Assistant(body.anchorId)
                 "SESSION" -> AutomationTarget.Session(body.anchorId, body.assistantId.orEmpty())
                 else -> return@patch call.respondError(
                     io.ktor.http.HttpStatusCode.BadRequest,

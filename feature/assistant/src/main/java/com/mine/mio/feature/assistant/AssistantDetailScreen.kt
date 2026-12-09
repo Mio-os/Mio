@@ -45,8 +45,8 @@ import org.koin.androidx.compose.koinViewModel
 // 助手详情中枢页私有尺寸
 private val DetailAvatarSize = 96.dp
 
-// 助手详情＝角色卡挂载编辑页：点击头像换图 + 角色卡 / 私有显示正则 / 记忆入口。
-// 模型、工具、预设、压缩等运行配置已收归全局配置与会话配置二层。
+// 助手详情＝角色卡挂载编辑页：点击头像换图 + 角色卡 / 私有显示正则。
+// 模型、工具、预设、压缩等运行配置已收归全局配置与会话配置二层；记忆已归入工作区与会话。
 @Composable
 fun AssistantDetailScreen(
     assistantId: String? = null,
@@ -54,7 +54,6 @@ fun AssistantDetailScreen(
     onBack: () -> Unit = {},
     onCardClick: (Assistant) -> Unit = {},
     onRegexClick: (String) -> Unit = {},
-    onMemoryClick: (String) -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -75,7 +74,6 @@ fun AssistantDetailScreen(
         onPickAvatar = { if (a != null) pickAvatar.launch("image/*") },
         onCardClick = { _ -> a?.let(onCardClick) },
         onRegexClick = onRegexClick,
-        onMemoryClick = onMemoryClick,
     )
 }
 
@@ -86,7 +84,6 @@ private fun AssistantDetailContent(
     onPickAvatar: () -> Unit,
     onCardClick: (String) -> Unit,
     onRegexClick: (String) -> Unit,
-    onMemoryClick: (String) -> Unit,
 ) {
     val id = uiState.id
     val avatarShared = id?.let { Modifier.sharedElementTransition(assistantAvatarSharedKey(it)) } ?: Modifier
@@ -105,7 +102,6 @@ private fun AssistantDetailContent(
             id = id,
             onCardClick = onCardClick,
             onRegexClick = onRegexClick,
-            onMemoryClick = onMemoryClick,
         )
     }
 }
@@ -157,7 +153,6 @@ private fun PromptEngineeringGroup(
     id: String?,
     onCardClick: (String) -> Unit,
     onRegexClick: (String) -> Unit,
-    onMemoryClick: (String) -> Unit,
 ) {
     CardGroup(title = { Text(stringResource(R.string.assistant_prompt_section)) }) {
         item(
@@ -171,12 +166,6 @@ private fun PromptEngineeringGroup(
             leadingContent = { DetailItemIcon(AppIcons.Settings_Regex) },
             headlineContent = { Text(stringResource(R.string.assistant_regex)) },
             supportingContent = { Text(stringResource(R.string.assistant_regex_desc)) },
-        )
-        item(
-            onClick = id?.let { i -> { onMemoryClick(i) } },
-            leadingContent = { DetailItemIcon(AppIcons.Settings_Memory) },
-            headlineContent = { Text(stringResource(R.string.assistant_memory)) },
-            supportingContent = { Text(stringResource(R.string.assistant_memory_desc)) },
         )
     }
 }
@@ -205,7 +194,6 @@ private fun AssistantDetailPreview() {
             onPickAvatar = {},
             onCardClick = {},
             onRegexClick = {},
-            onMemoryClick = {},
         )
     }
 }

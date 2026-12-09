@@ -88,7 +88,7 @@ internal class AutomationDomainHandler(
         val payload = args.fieldsPayload(AUTO_META_KEYS)
         val title = payload.strOrNull("title") ?: return errResult("缺少 title（任务标题必填）。")
         val anchorType = (payload.strOrNull("anchor_type") ?: "GLOBAL").uppercase()
-        if (anchorType !in VALID_ANCHORS) return errResult("anchor_type 非法：$anchorType（GLOBAL|ASSISTANT|SESSION）。")
+        if (anchorType !in VALID_ANCHORS) return errResult("anchor_type 非法：$anchorType（GLOBAL|SESSION）。")
         val anchorId = payload.rawStrOrNull("anchor_id")?.trim().orEmpty()
         if (anchorType != "GLOBAL" && anchorId.isBlank()) return errResult("anchor_type=$anchorType 时必须提供 anchor_id。")
         val execution = parseExecution(payload.strOrNull("execution")) ?: return errResult("execution 非法（SESSION_WAKE|CHILD|INJECT）。")
@@ -173,15 +173,11 @@ internal class AutomationDomainHandler(
             val aId = payload.rawStrOrNull("anchor_id")?.trim() ?: old.anchorId
             when (aType) {
                 "GLOBAL" -> AutomationTarget.All
-                "ASSISTANT" -> {
-                    if (aId.isBlank()) return errResult("anchor_type=ASSISTANT 需要 anchor_id。")
-                    AutomationTarget.Assistant(aId)
-                }
                 "SESSION" -> {
                     val s = deps.sessions.getById(aId) ?: return errResult("会话不存在（$aId）。")
                     AutomationTarget.Session(s.id, s.assistantId)
                 }
-                else -> return errResult("anchor_type 非法：$aType。")
+                else -> return errResult("anchor_type 非法：$aType（仅支持 GLOBAL / SESSION）。")
             }.also { changed += "scope" }
         } else null
 

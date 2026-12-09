@@ -6,7 +6,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-// 会话身份、谱系和工作区运行状态。模型绑定与执行配置位于 agent_config。
+// 会话身份、谱系和工作区运行状态。助手改为可选挂载（删助手只置 NULL，绝不级联删会话）。
 @Entity(
     tableName = "session",
     foreignKeys = [
@@ -14,14 +14,14 @@ import androidx.room.PrimaryKey
             entity = AssistantEntity::class,
             parentColumns = ["id"],
             childColumns = ["assistant_id"],
-            onDelete = ForeignKey.CASCADE,
+            onDelete = ForeignKey.SET_NULL,
         ),
     ],
     indices = [Index("assistant_id"), Index("parent_session_id")],
 )
 data class SessionEntity(
     @PrimaryKey val id: String,
-    @ColumnInfo(name = "assistant_id") val assistantId: String,
+    @ColumnInfo(name = "assistant_id") val assistantId: String? = null,
     val title: String,
     @ColumnInfo(name = "created_at") val createdAt: Long = 0L,
     @ColumnInfo(name = "updated_at") val updatedAt: Long = 0L,

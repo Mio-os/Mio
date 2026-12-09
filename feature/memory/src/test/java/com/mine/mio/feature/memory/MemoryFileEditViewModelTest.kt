@@ -136,13 +136,13 @@ class MemoryFileEditViewModelTest {
         assertEquals(MemoryCategory.PROFILE, loadedVm(repo, category = "PROFILE").uiState.value.category)
         assertEquals(MemoryCategory.PROFILE, loadedVm(repo, category = "profile").uiState.value.category)
         assertEquals(MemoryCategory.COMPREHENSIVE, loadedVm(repo, category = "杂项").uiState.value.category, "非 profile 一律综合栏")
-        // scope=assistant → 保存走 assistant(id)；global → global()（assistantId 被忽略）
-        val vmA = loadedVm(repo, category = "profile", scope = "assistant", assistantId = "a9")
+        // scope=workspace → 保存走 workspace(id)；global → global()（workspaceId 被忽略）
+        val vmA = loadedVm(repo, category = "profile", scope = "workspace", assistantId = "w9")
         vmA.save()
-        assertEquals(MemoryScope.assistant("a9"), repo.updateCalls.last().scope, "assistant 域保存钉助手 id")
+        assertEquals(MemoryScope.workspace("w9"), repo.updateCalls.last().scope, "workspace 域保存钉工作区 id")
         val vmG = loadedVm(repo, category = "profile", scope = "global", assistantId = "ignored")
         vmG.save()
-        assertEquals(MemoryScope.global(), repo.updateCalls.last().scope, "global 域忽略 assistantId")
+        assertEquals(MemoryScope.global(), repo.updateCalls.last().scope, "global 域忽略 workspaceId")
     }
 
     @Test
@@ -211,11 +211,11 @@ class MemoryFileEditViewModelTest {
     @Test
     fun `常驻开关即写库走定位锚钉路由域`() = runTest {
         val repo = FakeMemoryRepository().apply { getFileResult = file("k") }
-        val vm = loadedVm(repo, scope = "assistant", assistantId = "a7")
+        val vm = loadedVm(repo, scope = "workspace", assistantId = "w7")
         vm.onNameChange("改名未保存")
         vm.onPinnedChange(true)
         val call = repo.setPinnedCalls.single()
-        assertEquals(MemoryScope.assistant("a7"), call.first, "开关钉路由域")
+        assertEquals(MemoryScope.workspace("w7"), call.first, "开关钉路由域")
         assertEquals("k", call.third.first, "名走定位锚：改名未保存仍拨库里的原名")
         assertTrue(call.third.second, "开常驻只拨 pinned")
         assertTrue(vm.uiState.value.pinned)

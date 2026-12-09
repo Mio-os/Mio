@@ -57,14 +57,14 @@ interface MessagePartDao {
                COUNT(*) AS partCount,
                COALESCE(SUM(LENGTH(CAST(mp.content AS BLOB))), 0) AS byteTotal,
                COALESCE(SUM(LENGTH(mp.content)), 0) AS charTotal,
-               a.id AS assistantId,
-               a.name AS assistantName,
-               a.avatar AS assistantAvatar
+               COALESCE(a.id, '') AS assistantId,
+               COALESCE(a.name, '未挂载角色') AS assistantName,
+               COALESCE(a.avatar, '') AS assistantAvatar
         FROM message_part mp
         JOIN message m ON m.id = mp.message_id
         JOIN session s ON s.id = m.session_id
-        JOIN assistant a ON a.id = s.assistant_id
-        GROUP BY mp.type, a.id, a.name, a.avatar
+        LEFT JOIN assistant a ON a.id = s.assistant_id
+        GROUP BY mp.type, COALESCE(a.id, ''), COALESCE(a.name, '未挂载角色'), COALESCE(a.avatar, '')
         ORDER BY MIN(mp.rowid)
         """
     )
@@ -75,11 +75,11 @@ interface MessagePartDao {
         """
         SELECT mp.type AS type,
                mp.content AS path,
-               a.id AS assistantId
+               COALESCE(a.id, '') AS assistantId
         FROM message_part mp
         JOIN message m ON m.id = mp.message_id
         JOIN session s ON s.id = m.session_id
-        JOIN assistant a ON a.id = s.assistant_id
+        LEFT JOIN assistant a ON a.id = s.assistant_id
         WHERE mp.type IN (:types)
         """
     )

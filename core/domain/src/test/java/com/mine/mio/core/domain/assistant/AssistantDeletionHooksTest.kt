@@ -163,22 +163,23 @@ class AssistantDeletionHooksTest {
             assistants, FakeMemoryRepo(), sessions, FakeAutomationRepo(), TodoListStore(), selection,
             withCascadeStopped = { ids, cascade ->
                 events += "before:$ids"
-                // 钩子必须先于助手行删除（此时 FK 还在——正是取消在飞的意义所在）
-                assertTrue(assistants.getById("a2") != null, "取消钩子须在级联删除之前")
+                assertTrue(assistants.getById("a2") != null)
                 cascade()
                 events += "after:$ids"
-                // 清场钩子必须晚于级联（行已删，内核状态才不至于为已删会话续跑空轮）
-                assertNull(assistants.getById("a2"), "清场钩子须在级联删除之后")
+                assertNull(assistants.getById("a2"))
             },
         )
 
         deletion.delete("a2")
 
-        assertEquals(listOf("before:[s1]", "after:[s1]"), events, "双钩子按「取消 → 级联 → forget」顺序各一次")
+        // 助手降级为可选挂载角色卡后，删除助手不再级联取消或删除会话
+        assertNull(assistants.getById("a2"))
+        assertTrue(events.isEmpty())
+        assertTrue(sessions.getById("s1") != null)
     }
 
     @Test
-    fun `hooks absent keeps legacy semantics (no kernel wiring, tests and bare assemblies)`() = runBlocking {
+    fun `hooks absent deletes assistant without touching memory or sessions`() = runBlocking {
         val assistants = FakeAssistantRepo()
         assistants.upsert(assistant("a1"))
         assistants.upsert(assistant("a2"))
@@ -189,9 +190,10 @@ class AssistantDeletionHooksTest {
             assistants, memory, sessions, FakeAutomationRepo(), TodoListStore(), ChatSelection(FakeStore(), sessions),
         )
 
-        deletion.delete("a2") // 无钩子 = 旧语义，主链照常完成
+        deletion.delete("a2")
 
         assertNull(assistants.getById("a2"))
-        assertEquals(listOf(MemoryScope.assistant("a2")), memory.deletedScopes)
+        assertTrue(memory.deletedScopes.isEmpty())
+        assertTrue(sessions.getById("s9") != null)
     }
 }

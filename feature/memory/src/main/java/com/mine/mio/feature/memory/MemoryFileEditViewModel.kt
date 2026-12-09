@@ -14,7 +14,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-// 记忆文件编辑页 VM：scope/assistantId 由路由钉死，四元组定位 = 级 + 栏 + 名。
+// 记忆文件编辑页 VM：scope/workspaceId 由路由钉死，四元组定位 = 级 + 栏 + 名。
 // 字段直写免校验覆盖（护栏在仓库层）；改名 = 重命名文件，key = 加载时的定位锚。
 // 常驻开关（2026-11-10 自列表行移入）：开关即写库（单列 UPDATE），不随保存走。
 class MemoryFileEditViewModel(
@@ -24,7 +24,7 @@ class MemoryFileEditViewModel(
     data class UiState(
         val loaded: Boolean = false,
         val scope: String = "global",
-        val assistantId: String = "",
+        val workspaceId: String = "",
         val sessionId: String = "",
         val category: MemoryCategory = MemoryCategory.COMPREHENSIVE,
         // 定位锚 = 加载时的文件名（改名后保存仍指向它）
@@ -63,21 +63,21 @@ class MemoryFileEditViewModel(
         )
     }
 
-    // scope + 路由 assistantId/sessionId → 域（global 两 id 均忽略）
-    private fun fileScope(scope: String, assistantId: String, sessionId: String): MemoryScope = when (scope) {
-        "assistant" -> MemoryScope.assistant(assistantId)
+    // scope + 路由 workspaceId/sessionId → 域（global 两 id 均忽略）
+    private fun fileScope(scope: String, workspaceId: String, sessionId: String): MemoryScope = when (scope) {
+        "workspace" -> MemoryScope.workspace(workspaceId)
         "session" -> MemoryScope.session(sessionId)
         else -> MemoryScope.global()
     }
 
-    fun load(name: String, category: String, scope: String, assistantId: String, sessionId: String = "") {
+    fun load(name: String, category: String, scope: String, workspaceId: String, sessionId: String = "") {
         if (_uiState.value.loaded) return
         viewModelScope.launch {
             val fileCategory = categoryOf(category)
-            val file = memoryRepo.getFile(fileScope(scope, assistantId, sessionId), fileCategory, name)
+            val file = memoryRepo.getFile(fileScope(scope, workspaceId, sessionId), fileCategory, name)
             if (file == null) {
                 _uiState.value = UiState(
-                    loaded = true, scope = scope, assistantId = assistantId, sessionId = sessionId,
+                    loaded = true, scope = scope, workspaceId = workspaceId, sessionId = sessionId,
                     category = fileCategory, key = name, name = name,
                     error = "记忆文件不存在（可能已被删除）",
                 )
@@ -86,7 +86,7 @@ class MemoryFileEditViewModel(
             _uiState.value = UiState(
                 loaded = true,
                 scope = scope,
-                assistantId = assistantId,
+                workspaceId = workspaceId,
                 sessionId = sessionId,
                 category = file.category,
                 key = file.name,
@@ -115,7 +115,7 @@ class MemoryFileEditViewModel(
         update { it.copy(pinned = pinned) }
         viewModelScope.launch {
             memoryRepo.setPinned(
-                fileScope(state.scope, state.assistantId, state.sessionId),
+                fileScope(state.scope, state.workspaceId, state.sessionId),
                 state.category,
                 state.key,
                 pinned,
@@ -131,7 +131,7 @@ class MemoryFileEditViewModel(
                 _uiState.value = _uiState.value.copy(saving = true, saved = false, error = null)
                 val state = _uiState.value
                 val result = memoryRepo.updateFileFields(
-                    scope = fileScope(state.scope, state.assistantId, state.sessionId),
+                    scope = fileScope(state.scope, state.workspaceId, state.sessionId),
                     category = state.category,
                     name = state.key,
                     newName = state.name,

@@ -21,14 +21,16 @@ class MemoryMacroProvider(
         val pools = if (sessionRepo != null && !context.sessionId.isNullOrBlank()) {
             builder.buildForSession(sessionRepo, context.sessionId)
         } else {
-            builder.build(context.sessionId, context.assistant.id)
+            builder.build(context.sessionId, context.config.workenvId.takeIf { it.isNotBlank() })
         }
         return linkedMapOf(
             "memory_session" to pools.session,
-            "memory_assistant" to pools.assistant,
+            "memory_workspace" to pools.workspace,
+            "memory_assistant" to pools.workspace,
             "memory_global" to pools.global,
             "profile_session" to pools.profileSession,
-            "profile_assistant" to pools.profileAssistant,
+            "profile_workspace" to pools.profileWorkspace,
+            "profile_assistant" to pools.profileWorkspace,
             "profile_global" to pools.profileGlobal,
         )
     }
@@ -37,9 +39,11 @@ class MemoryMacroProvider(
         const val ID = "builtin.macro.memory"
         val MACRO_NAMES = setOf(
             "memory_session", "memorysession",
+            "memory_workspace", "memoryworkspace",
             "memory_assistant", "memoryassistant",
             "memory_global", "memoryglobal",
             "profile_session", "profilesession",
+            "profile_workspace", "profileworkspace",
             "profile_assistant", "profileassistant",
             "profile_global", "profileglobal",
         )

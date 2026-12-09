@@ -141,7 +141,7 @@ internal class RoundAutomationEngine(
             it.enabled && it.isSupportedSetup() && it.action.usesSchedule && it.position == position && it.runsInsideReply() &&
                 it.appliesTo(sessionId, assistantId) && it.triggers.any { trigger -> trigger is AutomationTrigger.Rounds }
         }.sortedWith(compareBy<AutomationTask> {
-            when (it.anchorType) { "SESSION" -> 0; "ASSISTANT" -> 1; else -> 2 }
+            if (it.anchorType == "SESSION") 0 else 1
         }.thenBy { it.createdAt }.thenBy { it.id })
 
     private suspend fun skipWithoutPreset(task: AutomationTask, sessionId: String): Boolean {

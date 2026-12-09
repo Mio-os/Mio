@@ -29,7 +29,7 @@ import com.mine.mio.core.model.MemoryCategory
 import com.mine.mio.core.model.MemoryFile
 import org.koin.androidx.compose.koinViewModel
 
-// 记忆文件编辑页（整页路由宿主：全局/助手/会话三级）：四字段 + 保存直写（改名 = 重命名文件）。
+// 记忆文件编辑页（整页路由宿主：全局/工作区/会话三级）：四字段 + 保存直写（改名 = 重命名文件）。
 // 保存 = 标题栏右上角动作；删除只走列表行三点（本页无删除入口）；
 // fallback = 列表页快照（点击瞬间随路由送入），首帧即终态。
 @Composable
@@ -37,7 +37,7 @@ fun MemoryFileEditScreen(
     name: String,
     category: String = "comprehensive",
     scope: String = "global",
-    assistantId: String = "",
+    workspaceId: String = "",
     sessionId: String = "",
     fallback: MemoryFile? = null,
     viewModel: MemoryFileEditViewModel = koinViewModel(),
@@ -45,8 +45,8 @@ fun MemoryFileEditScreen(
 ) {
     // 首帧兜底（先于 collect）：快照组合期一次种进 VM，首帧渲染即终态；load() 到场以库真值接管
     remember(viewModel, fallback) { fallback?.let(viewModel::seed); true }
-    LaunchedEffect(name, category, scope, assistantId, sessionId) {
-        viewModel.load(name, category, scope, assistantId, sessionId)
+    LaunchedEffect(name, category, scope, workspaceId, sessionId) {
+        viewModel.load(name, category, scope, workspaceId, sessionId)
     }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 

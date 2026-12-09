@@ -4,8 +4,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -17,6 +19,7 @@ import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
 import com.mine.mio.core.designsystem.component.WideCapsule
+import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
@@ -33,6 +36,7 @@ internal fun WorkEnvConfigTab(
     onNameChange: (String) -> Unit,
     onInstallClick: () -> Unit,
     onReinstallClick: () -> Unit,
+    onMemoryClick: () -> Unit = {},
     modifier: Modifier = Modifier,
     extensionActions: WorkEnvExtensionActions = WorkEnvExtensionActions(),
 ) {
@@ -115,6 +119,19 @@ internal fun WorkEnvConfigTab(
                     },
                 )
             }
+            item(
+                onClick = onMemoryClick,
+                leadingContent = {
+                    Icon(
+                        imageVector = AppIcons.Settings_Memory,
+                        contentDescription = null,
+                        modifier = Modifier.size(Dimens.iconMedium),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                },
+                headlineContent = { Text(stringResource(R.string.workenv_memory_title)) },
+                supportingContent = { Text(stringResource(R.string.workenv_memory_desc)) },
+            )
         }
         if (supportsContainer) {
             uiState.containerError?.let { text ->

@@ -9,6 +9,7 @@ import com.mine.mio.core.model.ChatSession
 import com.mine.mio.core.model.MemoryCategory
 import com.mine.mio.core.model.MemoryScope
 import com.mine.mio.core.model.RunSource
+import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.SessionType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -51,9 +52,9 @@ class MemoryToolScopeTest {
         override suspend fun sweepEmptySessions(keep: Collection<String>, graceMs: Long) = Unit
     }
 
-    // 主会话 s1（助手 a1）+ 它名下的 MEMORY 沉淀子会话 m1
+    // 主会话 s1（绑定工作区 w1）+ 它名下的 MEMORY 沉淀子会话 m1
     private val sessions = FakeSessionRepo(
-        ChatSession(id = "s1", title = "源会话", assistantId = "a1"),
+        ChatSession(id = "s1", title = "源会话", assistantId = "a1", config = SessionConfig(workenvId = "w1")),
         ChatSession(
             id = "m1", title = "记忆沉淀", assistantId = "a1",
             parentSessionId = "s1", sessionType = SessionType.SUBAGENT, depth = 1,
@@ -105,10 +106,10 @@ class MemoryToolScopeTest {
     )
 
     @Test
-    fun `write 缺省 scope 与 category 落 ASSISTANT 域综合栏`() = suspendToolTest {
+    fun `write 缺省 scope 与 category 落 WORKSPACE 域综合栏`() = suspendToolTest {
         val result = write("背景", "- 已确认的设定\n")
         assertFalse(result.isError)
-        assertEquals(1, fileDao.files.values.count { it.scopeType == "ASSISTANT" && it.scopeId == "a1" && it.category == "COMPREHENSIVE" })
+        assertEquals(1, fileDao.files.values.count { it.scopeType == "WORKSPACE" && it.scopeId == "w1" && it.category == "COMPREHENSIVE" })
         assertEquals(0, fileDao.files.values.count { it.scopeType == "GLOBAL" })
     }
 
@@ -117,27 +118,27 @@ class MemoryToolScopeTest {
         val result = write("用户", "- 用户事实\n", scope = "global", category = "profile")
         assertFalse(result.isError)
         assertEquals(1, fileDao.files.values.count { it.scopeType == "GLOBAL" && it.category == "PROFILE" })
-        assertEquals(0, fileDao.files.values.count { it.scopeType == "ASSISTANT" })
+        assertEquals(0, fileDao.files.values.count { it.scopeType == "WORKSPACE" })
     }
 
     @Test
-    fun `scope assistant 无助手语境回可读错误`() = suspendToolTest {
+    fun `scope workspace 无工作区语境回可读错误`() = suspendToolTest {
         val result = MemoryWriteTool(FakeSessionRepo(), repo).invokeWith(writeArguments("背景", "- 设定\n"))
         assertTrue(result.isError)
-        assertTrue("没有选中助手" in result.text)
+        assertTrue("未绑定工作区" in result.text)
         assertEquals(0, fileDao.files.size)
     }
 
     @Test
-    fun `read 缺省读三段清单且按栏分组（会话 + 角色 + 全局）`() = suspendToolTest {
-        write("背景", "- 角色设定\n")
+    fun `read 缺省读三段清单且按栏分组（会话 + 工作区 + 全局）`() = suspendToolTest {
+        write("背景", "- 工作区设定\n")
         write("用户", "- 用户事实\n", scope = "global", category = "profile")
         write("本局约定", "- 本局约定\n", scope = "session")
         val read = MemoryReadTool(sessions, repo).invokeWith(buildJsonObject { })
         val text = read.text
         assertTrue("<memory_session_listing>" in text)
         assertTrue("本局约定" in text)
-        assertTrue("<memory_assistant_listing>" in text)
+        assertTrue("<memory_workspace_listing>" in text)
         assertTrue("背景" in text)
         assertTrue("<memory_listing>" in text)
         assertTrue("[用户画像]" in text) // 栏分组标签
@@ -200,7 +201,7 @@ class MemoryToolScopeTest {
         )
         assertFalse(result.isError)
         assertNull(fileDao.files.keys.firstOrNull { it.name == "杂记" && it.scopeType == "GLOBAL" })
-        assertEquals(1, fileDao.files.keys.count { it.name == "杂记" && it.scopeType == "ASSISTANT" })
+        assertEquals(1, fileDao.files.keys.count { it.name == "杂记" && it.scopeType == "WORKSPACE" })
     }
 
     // ---- session scope 三值 ----
@@ -262,12 +263,12 @@ class MemoryToolScopeTest {
         assertTrue(sessionResult.isError)
         assertTrue("会话语境" in sessionResult.text)
 
-        val assistantResult = write(
+        val workspaceResult = write(
             "背景", "- 设定\n",
             sessionId = "global-memory", runSource = RunSource.MEMORY, rootSessionId = null,
         )
-        assertTrue(assistantResult.isError)
-        assertTrue("没有选中助手" in assistantResult.text)
+        assertTrue(workspaceResult.isError)
+        assertTrue("未绑定工作区" in workspaceResult.text)
 
         val globalResult = write(
             "世界大事", "- 公共信息\n", scope = "global",

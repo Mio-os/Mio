@@ -63,7 +63,7 @@ class UsageStatsRepositoryImpl(
 
         val assistants = assistantDao.getAll()
         val assistantMap = assistants.associateBy { it.id }
-        val sessionCountsByAssistant = sessionDao.countMainByAssistant().associate { it.assistantId to it.count }
+        val sessionCountsByAssistant = sessionDao.countMainByAssistant().associate { it.assistantId.orEmpty() to it.count }
         val providers = providerDao.getAll()
         val providerMap = providers.associateBy { it.id }
         val models = modelDao.observeAll().first()
@@ -75,7 +75,8 @@ class UsageStatsRepositoryImpl(
                 assistantId = row.assistantId,
                 name = live?.name?.takeIf { it.isNotBlank() }
                     ?: row.nameSnapshot.takeIf { it.isNotBlank() }
-                    ?: row.assistantId.take(8),
+                    ?: row.assistantId.takeIf { it.isNotBlank() }?.take(8)
+                    ?: "未挂载角色",
                 avatar = live?.avatar.orEmpty(),
                 promptTokens = row.promptTokens,
                 completionTokens = row.completionTokens,

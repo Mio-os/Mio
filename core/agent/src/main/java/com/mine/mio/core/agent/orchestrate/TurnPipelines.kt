@@ -64,9 +64,7 @@ class TurnPipelines(
     private suspend fun send(input: TurnRequest.Send, listener: AgentLoopListener) {
         val resolution = resolver.resolve(input.sessionId, input.assistantId)
         if (resolution !is SessionResolution.Resolved) {
-            if ((resolution as? SessionResolution.Failed)?.reason == SessionResolution.Reason.ASSISTANT_MISSING) {
-                listener.onTurnFailed("会话所属的助手已被删除，无法生成回复")
-            } else listener.onRunSkipped("SESSION_MISSING", "会话已不存在")
+            listener.onRunSkipped("SESSION_MISSING", "会话已不存在")
             return
         }
         val request = if (input.prepareUser != null) {
@@ -97,7 +95,7 @@ class TurnPipelines(
             sendPipeline.runSend(request, listener, resolution, receipts)
             return
         }
-        val assistant = resolution.assistant
+        val assistant = resolution.effectiveAssistant
         val aid = request.assistantId
         runner().generateWithPresenter(
             identity = identity,
@@ -116,24 +114,22 @@ class TurnPipelines(
             isMainSession = resolution.session.sessionType == SessionType.MAIN,
             sessionRefresher = { sessionRepo.getById(request.sessionId) },
             assistantRefresher = {
-                (resolver.resolve(request.sessionId, aid) as? SessionResolution.Resolved)?.assistant
+                (resolver.resolve(request.sessionId, aid) as? SessionResolution.Resolved)?.effectiveAssistant
             },
             landInputs = { inputs ->
-                sendPipeline.landInputs(request.sessionId, assistant.id.orEmpty(), inputs)
+                sendPipeline.landInputs(request.sessionId, assistant.id, inputs)
             },
         )
     }
 
     private suspend fun regenerate(request: TurnRequest.Regenerate, listener: AgentLoopListener) {
-        if (request.replyId.isBlank() || request.assistantId.isBlank()) {
+        if (request.replyId.isBlank()) {
             listener.onTurnFailed("重生成请求缺少目标，无法执行")
             return
         }
-        val resolution = resolver.resolve(request.sessionId, request.assistantId)
+        val resolution = resolver.resolve(request.sessionId, request.assistantId.takeIf { it.isNotBlank() })
         if (resolution !is SessionResolution.Resolved) {
-            if ((resolution as? SessionResolution.Failed)?.reason == SessionResolution.Reason.ASSISTANT_MISSING) {
-                listener.onTurnFailed("会话所属的助手已被删除，无法重生成")
-            } else listener.onRunSkipped("SESSION_MISSING", "会话已不存在")
+            listener.onRunSkipped("SESSION_MISSING", "会话已不存在")
             return
         }
         val timeline = messageRepo.getTimeline(request.sessionId).messages
@@ -157,7 +153,7 @@ class TurnPipelines(
             rootSessionId = request.sessionId,
             userMessageId = if (fromUser) target.id else precedingUserId,
         )
-        val assistant = resolution.assistant
+        val assistant = resolution.effectiveAssistant
         runner().generateWithPresenter(
             identity = identity,
             presenter = presenter,
@@ -174,10 +170,10 @@ class TurnPipelines(
             isMainSession = resolution.session.sessionType == SessionType.MAIN,
             sessionRefresher = { sessionRepo.getById(request.sessionId) },
             assistantRefresher = {
-                (resolver.resolve(request.sessionId, request.assistantId) as? SessionResolution.Resolved)?.assistant
+                (resolver.resolve(request.sessionId, request.assistantId.takeIf { it.isNotBlank() }) as? SessionResolution.Resolved)?.effectiveAssistant
             },
             landInputs = { inputs ->
-                sendPipeline.landInputs(request.sessionId, assistant.id.orEmpty(), inputs)
+                sendPipeline.landInputs(request.sessionId, assistant.id, inputs)
             },
         )
     }

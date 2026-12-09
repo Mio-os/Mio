@@ -30,6 +30,7 @@ class StorageCleanerRepositoryImpl(
     private val imageCleaner: PrivateImageCleaner,
     private val agentConfigDao: AgentConfigDao? = null,
     private val isOwnedGalleryImage: suspend (File) -> Boolean = { false },
+    private val liveWorkEnvIdsProvider: suspend () -> Set<String> = { emptySet() },
     private val graceMs: Long = DEFAULT_GRACE_MS,
 ) : StorageCleanerRepository {
 
@@ -94,7 +95,7 @@ class StorageCleanerRepositoryImpl(
         val cutoff = now - graceMs
         val tempCutoff = now - TEMP_GRACE_MS
         val liveSessions = sessionDao.allSessionIds().toHashSet()
-        val liveAssistants = assistantDao.getAll().mapTo(hashSetOf()) { it.id }
+        val liveWorkEnvs = liveWorkEnvIdsProvider()
 
         val map = LinkedHashMap<OrphanCategory, List<File>>()
         map[OrphanCategory.SESSION_LOGS] = findOrphanSessionLogsAndBlobs(liveSessions, cutoff)
@@ -104,7 +105,7 @@ class StorageCleanerRepositoryImpl(
         map[OrphanCategory.PLUGIN_RESIDUES] = findPluginResidues(tempCutoff)
         map[OrphanCategory.TEMP_DOWNLOADS] = findTempDownloads(tempCutoff)
 
-        val orphanMemory = findOrphanMemoryScopes(liveSessions, liveAssistants)
+        val orphanMemory = findOrphanMemoryScopes(liveSessions, liveWorkEnvs)
         return Snapshot(map, orphanMemory)
     }
 
@@ -204,12 +205,12 @@ class StorageCleanerRepositoryImpl(
 
     private suspend fun findOrphanMemoryScopes(
         liveSessions: Set<String>,
-        liveAssistants: Set<String>,
+        liveWorkEnvs: Set<String>,
     ): List<Pair<MemoryScope, Pair<Int, Long>>> =
         memory.listNonGlobalScopes().mapNotNull { scope ->
             val isOrphan = when (scope.type) {
                 MemoryScopeType.SESSION -> scope.id !in liveSessions
-                MemoryScopeType.ASSISTANT -> scope.id !in liveAssistants
+                MemoryScopeType.WORKSPACE -> scope.id !in liveWorkEnvs
                 MemoryScopeType.GLOBAL -> false
             }
             if (!isOrphan) return@mapNotNull null

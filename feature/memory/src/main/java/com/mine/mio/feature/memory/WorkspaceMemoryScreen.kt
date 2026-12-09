@@ -17,15 +17,15 @@ import com.mine.mio.core.model.MemoryScope
 import com.mine.mio.feature.memory.component.CreateFileDialog
 import org.koin.androidx.compose.koinViewModel
 
-// 按当前作用域显示记忆文件。
+// 按工作区作用域显示记忆文件。
 @Composable
-fun AssistantMemoryScreen(
-    assistantId: String,
+fun WorkspaceMemoryScreen(
+    workspaceId: String,
     viewModel: ScopedMemoryViewModel = koinViewModel(),
     onBack: () -> Unit = {},
     onFileClick: (MemoryFile) -> Unit,
 ) {
-    LaunchedEffect(assistantId) { viewModel.bind(MemoryScope.assistant(assistantId)) }
+    LaunchedEffect(workspaceId) { viewModel.bind(MemoryScope.workspace(workspaceId)) }
     val shownByCategory by viewModel.shownByCategory.collectAsStateWithLifecycle()
     val loaded by viewModel.loaded.collectAsStateWithLifecycle()
     val tab by viewModel.tab.collectAsStateWithLifecycle()
@@ -73,7 +73,7 @@ fun AssistantMemoryScreen(
 
 @Preview(showBackground = true)
 @Composable
-private fun AssistantMemoryScreenPreview() {
+private fun WorkspaceMemoryScreenPreview() {
     MioTheme {
         AssistantMemoryContent(
             title = "记忆",
@@ -81,8 +81,8 @@ private fun AssistantMemoryScreenPreview() {
                 MemoryCategory.PROFILE to listOf(
                     MemoryFile(
                         category = MemoryCategory.PROFILE,
-                        name = "用户",
-                        content = "---`nname: 用户`n---`n- 称呼TA为「教授」",
+                        name = "项目约定",
+                        content = "---\nname: 项目约定\n---\n- 统一使用 Kotlin",
                         updatedAt = System.currentTimeMillis(),
                     ),
                 ),

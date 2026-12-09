@@ -290,6 +290,9 @@ internal class RemoteSessionRepository(
     override suspend fun rename(id: String, title: String) {
         client.patch<RenameDto, BoolResponseDto>("/sessions/${enc(id)}/title", RenameDto(title))
     }
+    override suspend fun setAssistant(id: String, assistantId: String?) {
+        client.patch<NameDto, BoolResponseDto>("/sessions/${enc(id)}/assistant", NameDto(assistantId.orEmpty()))
+    }
     override suspend fun touch(id: String) {
         client.postEmpty<BoolResponseDto>("/sessions/${enc(id)}/touch")
     }

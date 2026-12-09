@@ -30,8 +30,7 @@ internal data class ExecutionOptions(
 internal fun executionOptions(task: AutomationTask, executionSelected: Boolean): ExecutionOptions {
     val hasTime = task.hasTimeTrigger()
     val timeOnly = hasTime && task.triggers.none { it is AutomationTrigger.Rounds }
-    val fixedReturn = task.execution == ExecutionKind.CHILD && hasTime &&
-        (task.anchorType == "GLOBAL" || task.anchorType == "ASSISTANT")
+    val fixedReturn = task.execution == ExecutionKind.CHILD && hasTime && task.anchorType == "GLOBAL"
     return ExecutionOptions(
         usesTimeOnly = timeOnly,
         position = when {
