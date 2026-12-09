@@ -43,7 +43,7 @@ class WorkEnvDetailViewModelTest {
     @Test
     fun `load未命中数据字段保持默认不列目录`() = runTest(mainDispatcher) {
         val fileRepo = FakeWorkEnvFileRepository()
-        val vm = WorkEnvDetailViewModel(FakeWorkEnvRepository(), fileRepo, FakeLinuxEnvRepository())
+        val vm = WorkEnvDetailViewModel(FakeWorkEnvRepository(), fileRepo)
         vm.load("ghost")
         advanceUntilIdle()
         val s = vm.uiState.value
@@ -59,7 +59,7 @@ class WorkEnvDetailViewModelTest {
     @Test
     fun `连续改名防抖静默后只落库一次`() = runTest(mainDispatcher) {
         val repo = FakeWorkEnvRepository().apply { stored["e1"] = WorkEnv(id = "e1", name = "原名") }
-        val vm = WorkEnvDetailViewModel(repo, FakeWorkEnvFileRepository(), FakeLinuxEnvRepository())
+        val vm = WorkEnvDetailViewModel(repo, FakeWorkEnvFileRepository())
         vm.load("e1")
         advanceUntilIdle()
         vm.onNameChange("新名一")
@@ -75,7 +75,7 @@ class WorkEnvDetailViewModelTest {
     @Test
     fun `防抖期内切页签立即先冲改名`() = runTest(mainDispatcher) {
         val repo = FakeWorkEnvRepository().apply { stored["e1"] = WorkEnv(id = "e1", name = "原名") }
-        val vm = WorkEnvDetailViewModel(repo, FakeWorkEnvFileRepository(), FakeLinuxEnvRepository())
+        val vm = WorkEnvDetailViewModel(repo, FakeWorkEnvFileRepository())
         vm.load("e1")
         advanceUntilIdle()
         vm.onNameChange("新名")
@@ -92,7 +92,7 @@ class WorkEnvDetailViewModelTest {
     @Test
     fun `名字全空白防抖到期回退原名零落库`() = runTest(mainDispatcher) {
         val repo = FakeWorkEnvRepository().apply { stored["e1"] = WorkEnv(id = "e1", name = "原名") }
-        val vm = WorkEnvDetailViewModel(repo, FakeWorkEnvFileRepository(), FakeLinuxEnvRepository())
+        val vm = WorkEnvDetailViewModel(repo, FakeWorkEnvFileRepository())
         vm.load("e1")
         advanceUntilIdle()
         vm.onNameChange("   ")
@@ -108,7 +108,7 @@ class WorkEnvDetailViewModelTest {
     fun `读文件失败置一次性提示不开预览可清位`() = runTest(mainDispatcher) {
         val repo = FakeWorkEnvRepository().apply { stored["e1"] = WorkEnv(id = "e1", name = "区") }
         val fileRepo = FakeWorkEnvFileRepository()
-        val vm = WorkEnvDetailViewModel(repo, fileRepo, FakeLinuxEnvRepository())
+        val vm = WorkEnvDetailViewModel(repo, fileRepo)
         vm.load("e1")
         advanceUntilIdle()
         vm.onEntryClick(entry("a.txt", "a.txt", isDirectory = false))
@@ -124,7 +124,7 @@ class WorkEnvDetailViewModelTest {
     fun `导入三中一败计数回调与导出命名兜底`() = runTest(mainDispatcher) {
         val repo = FakeWorkEnvRepository().apply { stored["e1"] = WorkEnv(id = "e1", name = "区") }
         val fileRepo = FakeWorkEnvFileRepository().apply { importFail += "bad" }
-        val vm = WorkEnvDetailViewModel(repo, fileRepo, FakeLinuxEnvRepository())
+        val vm = WorkEnvDetailViewModel(repo, fileRepo)
         vm.load("e1")
         advanceUntilIdle()
         var result: Pair<Int, Int>? = null
@@ -139,8 +139,8 @@ class WorkEnvDetailViewModelTest {
         assertEquals(2 to 1, result, "3 个 1 失败 → onResult(2,1)，Screen 据此拼 snackbar")
         assertEquals(3, fileRepo.importCalls.size)
         assertTrue(
-            fileRepo.importCalls.all { it.first == "e1" && it.second == "workspace" },
-            "落位当前目录（默认 = 容器视角的 workspace，即真实数据区）",
+            fileRepo.importCalls.all { it.first == "e1" && it.second == "" },
+            "落位当前目录（默认 = 工作区真实根目录）",
         )
         // 导出失败（工作区不存在/超 20MB）→ 回调 null
         var ready: String? = "unset"
@@ -157,93 +157,5 @@ class WorkEnvDetailViewModelTest {
         advanceUntilIdle()
         assertEquals("workenv.zip", ready2, "名称空白走兜底名")
         assertEquals(listOf("e1", "e2"), fileRepo.exportZipCalls)
-    }
-
-    @Test
-    fun `容器_状态与路径投影_安装走后台受理`() = runTest(mainDispatcher) {
-        val repo = FakeWorkEnvRepository().apply {
-            stored["e1"] = WorkEnv(id = "e1", name = "区")
-        }
-        val linuxEnv = FakeLinuxEnvRepository().apply {
-            containerPathResult = "/data/user/0/com.mine.mio/files/workenv/envs/e1/rootfs/root"
-        }
-        val vm = WorkEnvDetailViewModel(repo, FakeWorkEnvFileRepository(), linuxEnv)
-        vm.load("e1")
-        advanceUntilIdle()
-
-        val loaded = vm.uiState.value
-        assertTrue(loaded.containerStatus is com.mine.mio.core.model.LinuxEnvStatus.NotInstalled, "新工作区 = 未装")
-        assertFalse(loaded.containerReady)
-        assertEquals(
-            "/data/user/0/com.mine.mio/files/workenv/envs/e1/rootfs/root",
-            loaded.containerPath,
-            "路径胶囊 = 本区 rootfs 绝对路径",
-        )
-
-        // 安装 = 打开弹窗（预填官方链接）→ 确认走后台受理
-        vm.onInstallClick()
-        assertTrue(vm.uiState.value.showInstallDialog, "点绑定容器行 = 打开安装弹窗")
-        assertEquals(linuxEnv.defaultContainerUrl, vm.uiState.value.installUrl, "默认填充官方链接（实体文本）")
-        vm.onInstallUrlChange("https://example.com/custom.tar.gz")
-        vm.onInstallConfirm()
-        advanceUntilIdle()
-        assertEquals(listOf("e1"), linuxEnv.startInstallCalls, "安装走 startInstall 后台受理")
-        assertEquals(listOf("https://example.com/custom.tar.gz"), linuxEnv.startInstallUrls, "自定义链接透传")
-        assertTrue(linuxEnv.installCalls.isEmpty(), "不得走阻塞式 install")
-        assertFalse(vm.uiState.value.showInstallDialog, "确认即关弹窗")
-
-        // 状态流推进到已装 ⇒ containerReady 翻转
-        linuxEnv.statusFlow.value = mapOf(
-            "e1" to com.mine.mio.core.model.LinuxEnvStatus.Installed(
-                image = com.mine.mio.core.model.RootfsImageInfo(
-                    imageId = "alpine-3.24.2-aarch64",
-                    displayName = "Alpine Linux 3.24.2（aarch64）",
-                    version = "3.24.2",
-                    abi = "aarch64",
-                ),
-            ),
-        )
-        runCurrent()
-        assertTrue(vm.uiState.value.containerReady, "已装 ⇒「有」")
-
-        // 卸载记账
-        vm.onUninstallContainer()
-        advanceUntilIdle()
-        assertEquals(listOf("e1"), linuxEnv.uninstallCalls)
-    }
-
-    // 契约：前置不满足必须回可读错误，链接为空/非法时不得受理安装。
-    @Test
-    fun `安装确认_链接为空或非法必须回可读错误且不受理`() = runTest(mainDispatcher) {
-        val repo = FakeWorkEnvRepository().apply {
-            stored["e1"] = WorkEnv(id = "e1", name = "区")
-        }
-        val linuxEnv = FakeLinuxEnvRepository()
-        val vm = WorkEnvDetailViewModel(repo, FakeWorkEnvFileRepository(), linuxEnv)
-        vm.load("e1")
-        advanceUntilIdle()
-
-        // 空链接
-        vm.onInstallClick()
-        vm.onInstallUrlChange("   ")
-        vm.onInstallConfirm()
-        advanceUntilIdle()
-        assertTrue(vm.uiState.value.containerError != null, "空链接必须给可读错误，不得静默")
-        assertTrue(vm.uiState.value.showInstallDialog, "校验失败时弹窗留着让用户改")
-        assertTrue(linuxEnv.startInstallCalls.isEmpty(), "非法输入不得受理安装")
-
-        // 非 http(s) 链接
-        vm.onInstallUrlChange("ftp://example.com/x.tar.gz")
-        vm.onInstallConfirm()
-        advanceUntilIdle()
-        assertTrue(vm.uiState.value.containerError!!.contains("http"), "错误要点明协议要求")
-        assertTrue(linuxEnv.startInstallCalls.isEmpty())
-
-        // 合法链接 ⇒ 受理 + 关弹窗
-        vm.onInstallUrlChange("https://example.com/ok.tar.gz")
-        vm.onInstallConfirm()
-        advanceUntilIdle()
-        assertEquals(listOf("e1"), linuxEnv.startInstallCalls)
-        assertFalse(vm.uiState.value.showInstallDialog)
     }
 }

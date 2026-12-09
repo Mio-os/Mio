@@ -7,6 +7,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
@@ -19,10 +20,11 @@ fun BindingBubble(
     title: String,
     boundName: String?,
     noneText: String,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     description: String? = null,
+    leadingIcon: ImageVector? = null,
 ) {
     CardGroup(modifier = modifier, title = { Text(title) }) {
         bindingItem(
@@ -32,6 +34,7 @@ fun BindingBubble(
             onClick = onClick,
             onLongClick = onLongClick,
             description = description?.let { text -> { text } },
+            leadingIcon = leadingIcon,
         )
     }
 }
@@ -40,9 +43,10 @@ fun CardGroupScope.bindingItem(
     title: @Composable () -> String,
     boundName: String?,
     noneText: @Composable () -> String,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     onLongClick: (() -> Unit)? = null,
     description: (@Composable () -> String)? = null,
+    leadingIcon: ImageVector? = null,
 ) {
     item(
         onClick = onClick,
@@ -52,9 +56,9 @@ fun CardGroupScope.bindingItem(
             if (description != null) {
                 Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
                     Text(description(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.textColors.secondary)
-                    WideCapsule(text = boundName, noneText = noneText())
+                    WideCapsule(text = boundName, noneText = noneText(), leadingIcon = leadingIcon)
                 }
-            } else WideCapsule(text = boundName, noneText = noneText())
+            } else WideCapsule(text = boundName, noneText = noneText(), leadingIcon = leadingIcon)
         },
     )
 }

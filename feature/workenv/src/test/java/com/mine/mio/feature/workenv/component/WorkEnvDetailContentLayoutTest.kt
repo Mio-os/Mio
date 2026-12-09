@@ -36,10 +36,6 @@ class WorkEnvDetailContentLayoutTest {
                     onDeleteFileConfirm = {},
                     onImportClick = {},
                     onExportClick = {},
-                    onInstallClick = {},
-                    onReinstallClick = {},
-                    onInstallUrlChange = {},
-                    onInstallConfirm = {},
                 )
             }
         }

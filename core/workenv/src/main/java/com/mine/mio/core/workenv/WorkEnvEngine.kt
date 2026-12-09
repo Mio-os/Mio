@@ -86,7 +86,7 @@ class WorkEnvEngine(
                 ""
             } else {
                 val spec = specForAbi()
-                if (spec == null) "未适配（本机 ABI 无可用容器）" else "${spec.displayName}（按工作区安装）"
+                if (spec == null) "未适配（本机 ABI 无可用容器）" else "${spec.displayName}（全局共享）"
             }
         },
         osName = platformProfile.osName,
@@ -123,10 +123,10 @@ class WorkEnvEngine(
         val container = containerShellBackendOverride ?: if (platformProfile.supportsContainer) {
             ProotShellBackend(
                 executor = shell,
-                availability = { envId ->
+                availability = {
                     binaryLocator.locate(CapabilityProbe.PROOT_EXEC_TOOL)?.canExecute() == true &&
                         binaryLocator.locate(CapabilityProbe.PROOT_LOADER_TOOL)?.canExecute() == true &&
-                        envDirFor(envId)?.let { RootfsDoctor.check(it) is LinuxEnvStatus.Installed } == true
+                        RootfsDoctor.check(store.containerDir()) is LinuxEnvStatus.Installed
                 },
             )
         } else {
@@ -213,7 +213,7 @@ class WorkEnvEngine(
             workspace = dir,
             external = external,
             externalError = null,
-            extension = WorkEnvExtension(global = allowDirect || (isAndroid && hostAccess)),
+            extension = WorkEnvExtension(global = allowDirect || (isAndroid && hostAccess), nativeShell = true),
             paths = policy,
             descriptor = platformProfile.defaultDescriptor(policy.defaultCwd),
         )
@@ -235,22 +235,22 @@ class WorkEnvEngine(
     fun roots(envId: String): Roots? {
         val meta = store.metaFor(envId) ?: return null
         val workspace = store.filesDirFor(envId) ?: return null
-        val extension = meta.extension
         val hostAccess = isHostStorageGranted()
         val shared = defaultSharedStorageRoot()?.takeIf { it.isDirectory && it.canRead() }
         val deniedText = storageGateway?.deniedReason() ?: "全文件访问未获授权"
         val isAndroid = platformProfile.osName.equals("Android", ignoreCase = true)
         val tier = if (isAndroid) privilegeGateway?.effectiveTier() ?: AndroidPrivilegeTier.STANDARD else AndroidPrivilegeTier.STANDARD
 
-        val grantedShared = if (extension.global && hostAccess) shared else null
+        // 不再设工作区级拓展开关：原生 Shell 默认常开，共享存储权限直接跟随系统全文件授权与平台特权档。
+        val grantedShared = if (hostAccess) shared else null
         val allowDirect = if (isAndroid) {
             meta.kind == WorkEnvKind.HOST_DIRECT || tier == AndroidPrivilegeTier.ROOT
         } else {
-            meta.kind == WorkEnvKind.HOST_DIRECT || (extension.global && hostAccess)
+            meta.kind == WorkEnvKind.HOST_DIRECT || hostAccess
         }
         val extraRoots = if (isAndroid) {
             buildList {
-                if (extension.global && hostAccess) {
+                if (hostAccess) {
                     grantedShared?.let(::add)
                     add(privateDefaultDir.canonicalFile)
                 }
@@ -267,13 +267,11 @@ class WorkEnvEngine(
         }
         val effectiveKind = when {
             allowDirect -> WorkEnvKind.HOST_DIRECT
-            isAndroid && ((extension.global && grantedShared != null) || tier.atLeast(AndroidPrivilegeTier.ADB)) ->
-                WorkEnvKind.HOST_DIRECT
+            isAndroid && (grantedShared != null || tier.atLeast(AndroidPrivilegeTier.ADB)) -> WorkEnvKind.HOST_DIRECT
             else -> WorkEnvKind.HOST_SANDBOX
         }
         val externalError = if (isAndroid) {
             when {
-                !extension.global -> "未开启全文件访问（工作区详情 → 配置 → 工作区拓展）"
                 !hostAccess -> deniedText
                 shared == null -> "共享存储不可用"
                 else -> null
@@ -296,7 +294,7 @@ class WorkEnvEngine(
             workspace = workspace,
             external = external,
             externalError = externalError,
-            extension = if (isAndroid) extension else extension.copy(global = allowDirect),
+            extension = WorkEnvExtension(global = if (isAndroid) hostAccess else allowDirect, nativeShell = true),
             paths = policy,
             descriptor = platformProfile.copy(defaultKind = effectiveKind).defaultDescriptor(policy.defaultCwd),
         )

@@ -79,7 +79,7 @@ class WorkEnvMetaTest {
     }
 
     @Test
-    fun `shared mount follows switch and system grant while workspace stays fixed`() = runBlocking {
+    fun `shared storage follows system grant directly while workspace files view stays clean`() = runBlocking {
         var granted = false
         val shared = File(dir, "shared").apply { mkdir() }
         val project = File(shared, "project").apply { mkdir() }
@@ -98,12 +98,10 @@ class WorkEnvMetaTest {
         File(privateDir, "local.txt").writeText("private")
         assertEquals(privateDisplay, repo.resolveWorkDirectory(id, ""))
         assertEquals(privateDisplay, repo.resolveWorkDirectory(id, "/workspace"))
-        assertEquals(listOf("local.txt"), files.listDir(id, "workspace")?.map { it.name })
+        assertEquals(listOf("local.txt"), files.listDir(id, "")?.map { it.name })
         assertNull(repo.resolveWorkDirectory(id, "/ext/project"))
         assertNull(repo.resolveWorkDirectory(id, project.absolutePath))
 
-        repo.setExtension(id, WorkEnvExtension(global = true))
-        assertNull(engine.roots(id)?.external)
         granted = true
         val roots = requireNotNull(engine.roots(id))
         assertEquals(shared, roots.external)
@@ -115,18 +113,11 @@ class WorkEnvMetaTest {
             File(privateDir, "local.txt").canonicalFile,
             roots.paths.target(roots.paths.resolve(projectDisplay, "/workspace/local.txt")),
         )
-        assertEquals(listOf("ext.txt"), files.listDir(id, "ext/project")?.map { it.name })
 
         granted = false
         assertNull(repo.resolveWorkDirectory(id, "/ext/project"))
         assertNull(repo.resolveWorkDirectory(id, project.absolutePath))
         assertEquals(privateDisplay, repo.resolveWorkDirectory(id, "/workspace"))
-        granted = true
-        assertEquals(projectDisplay, repo.resolveWorkDirectory(id, "/ext/project"))
-        assertEquals(projectDisplay, repo.resolveWorkDirectory(id, project.absolutePath))
-        repo.setExtension(id, WorkEnvExtension())
-        assertNull(engine.roots(id)?.external)
-        assertEquals(listOf("local.txt"), files.listDir(id, "workspace")?.map { it.name })
     }
 
     @Test

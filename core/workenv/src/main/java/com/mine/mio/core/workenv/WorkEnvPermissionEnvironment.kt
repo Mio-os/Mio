@@ -27,7 +27,7 @@ internal class WorkEnvPermissionEnvironment(
         engine.store.changes,
     ) { _, _ -> get(sessionId) }.transformLatest { initial ->
         emit(initial)
-        if (initial.workspaceId.isNotBlank() && engine.store.extensionFor(initial.workspaceId)?.global == true) {
+        if (initial.workspaceId.isNotBlank() && engine.platformProfile.osName.equals("Android", ignoreCase = true)) {
             while (true) {
                 delay(1_000)
                 emit(get(sessionId))

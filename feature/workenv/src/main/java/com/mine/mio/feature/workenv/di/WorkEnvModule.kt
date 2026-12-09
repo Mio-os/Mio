@@ -3,12 +3,13 @@ package com.mine.mio.feature.workenv.di
 import com.mine.mio.feature.workenv.WorkEnvDetailViewModel
 import com.mine.mio.feature.workenv.WorkEnvFileEditViewModel
 import com.mine.mio.feature.workenv.WorkEnvViewModel
+import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
 
-// 工作环境 feature 装配：列表页 + 详情页（含配置/文件两页签）+ 文件编辑页（高级文本编辑器）。
+// 工作环境 feature 装配：列表页（含 Android 全局容器工具链卡）+ 详情页（配置/文件）+ 文件编辑页。
 val workenvFeatureModule = module {
-    viewModelOf(::WorkEnvViewModel)
+    viewModel { WorkEnvViewModel(get(), get(), getOrNull(), getOrNull()) }
     viewModelOf(::WorkEnvDetailViewModel)
     viewModelOf(::WorkEnvFileEditViewModel)
 }

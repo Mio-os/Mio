@@ -25,15 +25,18 @@ class WorkEnvStore(private val baseDir: File) {
 
     fun envsDir(): File = File(baseDir, "envs")
 
+    // 全局共享 Linux 容器根目录（workenv/container/），供所有工作区与日常模式复用，删工作区不影响容器
+    fun containerDir(): File = File(baseDir, "container")
+
     // 工作区根（envs/<id>/）；id 非法 = null
     fun envDirFor(id: String): File? =
         if (validateId(id)) File(envsDir(), id) else null
 
-    // 工具/文件面的根：ANDROID_PROOT = envs/<id>/files/；宿主机形态有 hostPath 时指向宿主机目录（不自动创建外部目录）
+    // 工具/文件面的根：绑定了真实 hostPath 时直接指向该目录（Android/Linux/Windows 统一），否则落回 envs/<id>/files/
     fun filesDirFor(id: String): File? {
         val envDir = envDirFor(id) ?: return null
         val meta = WorkEnvMetaIo.read(File(envDir, WorkEnvMetaIo.META_FILE_NAME)) ?: return null
-        if (meta.kind != WorkEnvKind.ANDROID_PROOT && meta.hostPath.isNotBlank()) {
+        if (meta.hostPath.isNotBlank()) {
             return File(meta.hostPath).takeIf { it.isDirectory }
         }
         return File(envDir, WorkEnvMetaIo.FILES_DIR_NAME)
@@ -77,13 +80,14 @@ class WorkEnvStore(private val baseDir: File) {
         val id = UUID.randomUUID().toString()
         val envDir = File(envsDir(), id)
         File(envDir, WorkEnvMetaIo.FILES_DIR_NAME).mkdirs()
-        val cleanHostPath = if (kind == WorkEnvKind.ANDROID_PROOT) "" else hostPath.trim()
+        val cleanHostPath = hostPath.trim()
         val meta = WorkEnvMeta(
             id = id,
             name = name,
             createdAt = now,
             updatedAt = now,
-            extGlobal = kind == WorkEnvKind.HOST_DIRECT,
+            extGlobal = true,
+            extNativeShell = true,
             kind = kind,
             hostPath = cleanHostPath,
         )

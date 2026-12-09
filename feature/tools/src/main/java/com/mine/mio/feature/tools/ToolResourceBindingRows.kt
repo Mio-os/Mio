@@ -48,8 +48,8 @@ internal fun CardGroupScope.knowledgeBindingItem(
 internal fun CardGroupScope.workspaceBindingItem(
     config: SessionConfig,
     workEnvs: List<WorkEnv>,
-    onClick: () -> Unit,
-    onClear: () -> Unit,
+    onClick: (() -> Unit)?,
+    onClear: (() -> Unit)?,
     description: @Composable () -> String = { stringResource(ConfigurationBinding.Workspace.description) },
 ) {
     configurationBindingItem(
@@ -57,14 +57,20 @@ internal fun CardGroupScope.workspaceBindingItem(
         value = workEnvs.firstOrNull { it.id == config.workenvId }?.name,
         noneText = { stringResource(if (config.workenvId.isBlank()) R.string.tools_binding_unset else R.string.tools_workspace_invalid) },
         onClick = onClick,
-        onClear = onClear.takeIf { config.workenvId.isNotBlank() },
+        onClear = onClear?.takeIf { config.workenvId.isNotBlank() },
         description = description,
     )
 }
 
 @Composable
-internal fun sessionWorkspaceBindingDescription(storage: SessionStorageAccess?): String {
-    val description = stringResource(ConfigurationBinding.Workspace.description)
+internal fun sessionWorkspaceBindingDescription(
+    workenvId: String,
+    storage: SessionStorageAccess?,
+): String {
+    val description = stringResource(
+        if (workenvId.isBlank()) R.string.tools_workspace_locked_daily_desc
+        else R.string.tools_workspace_locked_desc,
+    )
     val status = when (storage) {
         SessionStorageAccess.SHARED -> R.string.tools_session_workspace_storage_shared
         SessionStorageAccess.SHARED_UNAVAILABLE -> R.string.tools_session_workspace_storage_unavailable

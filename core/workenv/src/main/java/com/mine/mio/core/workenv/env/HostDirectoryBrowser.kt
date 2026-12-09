@@ -40,7 +40,6 @@ internal object HostDirectoryBrowser {
             val hint = when {
                 !isAndroid -> null
                 !hostGranted -> "授予全文件访问权限后可浏览手机存储目录"
-                roots.external == null -> "在工作区配置中开启全文件访问后可浏览手机存储目录"
                 else -> null
             }
             return HostDirectoryRoots(

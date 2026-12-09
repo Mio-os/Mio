@@ -12,12 +12,25 @@
     <string name="workenv_delete">删除</string>
     <string name="workenv_delete_title">删除工作环境</string>
     <string name="workenv_delete_message">将删除工作环境「%1$s」及其 %2$d 个文件，使用它的会话会变为未绑定，删除后不可恢复。</string>
+    <string name="workenv_delete_host_message">仅移除工作区「%1$s」的登记与工作区记忆，不会删除宿主机目录中的任何文件。</string>
+    <string name="workenv_global_container_section">Linux 容器工具链</string>
+    <string name="workenv_global_container_title">全局共享容器</string>
+    <string name="workenv_global_container_hint">点击安装，供全部工作区与日常模式共享，不改变工作目录</string>
+    <string name="workenv_global_container_ready_hint">已就绪，长按可重装；所有工作区与日常模式共享</string>
+    <string name="workenv_list_section">工作区</string>
+    <string name="workenv_dir_label">工作目录</string>
+    <string name="workenv_dir_private_default">应用私有目录</string>
+    <string name="workenv_dir_pick_hint">默认应用私有目录（点此选择真实目录）</string>
+    <string name="workenv_dir_picker_title">选择工作目录</string>
+    <string name="workenv_dir_use_current">使用此目录</string>
+    <string name="workenv_dir_parent">上一级</string>
+    <string name="workenv_dir_clear_default">改用私有目录</string>
 
     <!-- 工作环境详情页 -->
     <string name="workenv_detail_title">工作环境详情</string>
     <string name="workenv_tab_config">配置</string>
     <string name="workenv_tab_files">文件</string>
-    <string name="workenv_config_section">容器配置</string>
+    <string name="workenv_config_section">工作区配置</string>
     <string name="workenv_config_container_status">容器状态</string>
     <string name="workenv_config_container_info">容器镜像</string>
     <string name="workenv_config_none">暂无</string>

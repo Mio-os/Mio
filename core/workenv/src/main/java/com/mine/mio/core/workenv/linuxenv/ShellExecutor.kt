@@ -105,14 +105,13 @@ class ShellExecutor(
         cwdFile: File? = null,
     ): Prep {
         if (workspace == null || !workspace.isDirectory || !workspace.canRead()) {
-            throw WorkEnvShellException("工作环境不存在或已删除、扩展目录不可访问，或全文件权限已撤销，请检查工作区配置")
+            throw WorkEnvShellException("工作目录不存在或无访问权限，请检查工作区目录配置或系统文件权限")
         }
-        val envDir = store.envDirFor(envId)
-            ?: throw WorkEnvShellException("工作环境不存在或已删除，请重新绑定")
-        val imageId = when (val status = RootfsDoctor.check(envDir)) {
+        val containerDir = store.containerDir()
+        val imageId = when (val status = RootfsDoctor.check(containerDir)) {
             is LinuxEnvStatus.Installed -> status.image.imageId
             LinuxEnvStatus.NotInstalled ->
-                throw WorkEnvShellException("容器未安装（请到工作区详情 → 配置 → 安装容器）")
+                throw WorkEnvShellException("容器未安装（请到设置 → 工作环境 → 安装 Linux 容器工具链）")
             is LinuxEnvStatus.Broken ->
                 throw WorkEnvShellException("容器已损坏，请重装（${status.reason}）")
             is LinuxEnvStatus.Downloading, is LinuxEnvStatus.Extracting ->
@@ -122,9 +121,9 @@ class ShellExecutor(
             ?: throw WorkEnvShellException("proot 不可用（本机限制）")
         val prootLoader = locator.locate(PROOT_LOADER_TOOL)
             ?: throw WorkEnvShellException("proot 不可用（本机限制）")
-        val rootDir = RootfsDoctor.envRootTree(envDir)
-        // tmp 永远住工作区自己的 env 目录
-        val envTmpDir = File(envDir, ENV_TMP_NAME).apply { mkdirs() }
+        val rootDir = RootfsDoctor.envRootTree(containerDir)
+        // 容器内 /tmp 落在共享容器 tmp 下，跨工作区与日常模式统一可用
+        val envTmpDir = File(containerDir, ENV_TMP_NAME).apply { mkdirs() }
         val tmpDir = File(baseDir, TMP_DIR_NAME).apply { mkdirs() }
         farm.ensure()
         RootfsPatcher.patch(rootDir)

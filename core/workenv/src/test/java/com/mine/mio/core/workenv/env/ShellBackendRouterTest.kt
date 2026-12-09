@@ -61,20 +61,15 @@ class ShellBackendRouterTest {
     }
 
     @Test
-    fun `未绑定工作区时默认走原生，显式 target=container 返回未绑定提示`() = runBlocking {
+    fun `未绑定工作区时默认走原生，显式 target=container 复用全局共享容器`() = runBlocking {
         val native = FakeBackend("android_native", "Android sh (Toybox)", supportsContainer = false, available = true)
         val proot = FakeBackend("android_proot", "sh (proot)", supportsContainer = true, available = true)
         val router = ShellBackendRouter(native, proot)
 
         assertEquals("ran:android_native:whoami", router.execute(req(ShellTarget.AUTO, envId = "")).output)
         assertEquals("ran:android_native:whoami", router.execute(req(ShellTarget.NATIVE, envId = "")).output)
-        assertTrue(router.describeTargets("").contains("需先绑定工作区"))
-
-        val ex = assertThrows(WorkEnvShellException::class.java) {
-            runBlocking { router.execute(req(ShellTarget.CONTAINER, envId = "")) }
-        }
-        assertTrue(ex.message.orEmpty().contains("未绑定工作区"))
-        assertTrue(ex.message.orEmpty().contains("target=native"))
+        assertTrue(router.describeTargets("").contains("显式传 target=container 进入"))
+        assertEquals("ran:android_proot:whoami", router.execute(req(ShellTarget.CONTAINER, envId = "")).output)
     }
 
     @Test

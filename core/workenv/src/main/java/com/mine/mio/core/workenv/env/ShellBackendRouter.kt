@@ -38,7 +38,7 @@ class ShellBackendRouter(
 
     override fun isAvailable(envId: String): Boolean =
         nativeBackend.isAvailable(envId) ||
-            (envId.isNotBlank() && containerBackend?.isAvailable(envId) == true) ||
+            containerBackend?.isAvailable(envId) == true ||
             (isAdbAuthorized() && adbBackend?.isAvailable(envId) == true) ||
             (isRootAuthorized() && rootBackend?.isAvailable(envId) == true)
 
@@ -63,7 +63,7 @@ class ShellBackendRouter(
                 defaultTrack == AndroidPrivilegeTier.ADB &&
                     adbBackend?.isAvailable(envId) == true -> ShellTarget.ADB
                 else -> {
-                    val containerReady = envId.isNotBlank() && containerBackend?.isAvailable(envId) == true
+                    val containerReady = containerBackend?.isAvailable(envId) == true
                     if (preferContainerWhenAvailable && containerReady) ShellTarget.CONTAINER else ShellTarget.NATIVE
                 }
             }
@@ -75,11 +75,6 @@ class ShellBackendRouter(
         return when (effective) {
             ShellTarget.NATIVE, ShellTarget.AUTO -> nativeBackend
             ShellTarget.CONTAINER -> {
-                if (envId.isBlank()) {
-                    throw WorkEnvShellException(
-                        "当前会话未绑定工作区，无法进入容器环境（请先在「绑定」页绑定工作区并安装容器，或改用 target=native 在原生环境执行）。",
-                    )
-                }
                 containerBackend
                     ?: throw WorkEnvShellException("当前平台未安装或未配置容器环境（可使用 target=native 运行原生 Shell）。")
             }
@@ -131,7 +126,7 @@ class ShellBackendRouter(
     fun describeTargets(envId: String): String {
         val nativeReady = nativeBackend.isAvailable(envId)
         val container = containerBackend
-        val containerReady = envId.isNotBlank() && container?.isAvailable(envId) == true
+        val containerReady = container?.isAvailable(envId) == true
         val autoTarget = resolveEffectiveTarget(envId, ShellTarget.AUTO)
         val items = buildList {
             val nativeState = when {
@@ -142,7 +137,6 @@ class ShellBackendRouter(
             add("native=${nativeBackend.shellDisplayName}（$nativeState）")
             if (container != null) {
                 val containerState = when {
-                    envId.isBlank() -> "需先绑定工作区并安装容器"
                     containerReady && autoTarget == ShellTarget.CONTAINER -> "默认"
                     containerReady -> "可用，显式传 target=container 进入"
                     else -> "未安装"
