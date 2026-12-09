@@ -67,7 +67,7 @@ class TurnHookPartTrackerTest {
             sessionId = "s-1",
             replyId = "r-1",
             identity = TurnIdentity("s-1", "r-1"),
-            assistant = Assistant(id = "a-1", name = "Mio", avatar = "", modelId = "m-1"),
+            assistant = Assistant(id = "a-1", name = "Mio", avatar = ""),
             config = SessionConfig(),
             input = listOf(ChatMessagePart.Text("hi")),
             reportActivity = tracker::onActivity,

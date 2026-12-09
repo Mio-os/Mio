@@ -83,7 +83,7 @@ class AutomationDispatchTest {
             taskRepo, AutomationChildEngine(sessionRepo, unused(), lazy { error("unexpected child run") }),
             AutomationEventBus(), bus, sessionRepo, unused { method, args ->
                 check(method == "getById")
-                com.mine.mio.core.model.Assistant(id = args[0] as String, name = "assistant", avatar = "", modelId = "m1")
+                com.mine.mio.core.model.Assistant(id = args[0] as String, name = "assistant", avatar = "")
             }, unused(), unused(),
             deliveryLedger = object : com.mine.mio.core.domain.automation.AutomationDeliveryLedger {
                 override suspend fun begin(task: AutomationTask,

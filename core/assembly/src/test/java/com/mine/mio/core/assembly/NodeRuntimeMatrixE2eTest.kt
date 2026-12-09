@@ -72,7 +72,7 @@ class NodeRuntimeMatrixE2eTest {
             assertEquals(BackendStatus.LOCAL, runtime.router.state.value.status)
             assertFalse(runtime.router.current.isRemote)
 
-            val custom = Assistant(id = "embedded-win-a1", name = "Local Win Assistant", avatar = "", modelId = "")
+            val custom = Assistant(id = "embedded-win-a1", name = "Local Win Assistant", avatar = "")
             runtime.client.chat.assistants.upsert(custom)
             val all = runtime.client.chat.assistants.assistantsNow()
             assertTrue(all.any { it.id == "embedded-win-a1" })
@@ -123,7 +123,7 @@ class NodeRuntimeMatrixE2eTest {
                 assertTrue(ServerCapabilities.DEVICE in localInfo.capabilities)
                 assertTrue(ServerCapabilities.BROWSER in localInfo.capabilities)
 
-                winClient.client.chat.assistants.upsert(Assistant(id = "win-only", name = "Win Assistant", avatar = "", modelId = ""))
+                winClient.client.chat.assistants.upsert(Assistant(id = "win-only", name = "Win Assistant", avatar = ""))
                 assertTrue(winClient.client.chat.assistants.assistantsNow().any { it.id == "win-only" })
 
                 // 2. Windows 客户端切换至手机 Android Server 对等节点
@@ -133,7 +133,7 @@ class NodeRuntimeMatrixE2eTest {
                 assertTrue(ServerCapabilities.MOBILE in switchedToPhone.remoteInfo!!.capabilities)
                 assertFalse(winClient.client.chat.assistants.assistantsNow().any { it.id == "win-only" })
 
-                winClient.client.chat.assistants.upsert(Assistant(id = "phone-only", name = "Phone Assistant", avatar = "", modelId = ""))
+                winClient.client.chat.assistants.upsert(Assistant(id = "phone-only", name = "Phone Assistant", avatar = ""))
                 assertTrue(winClient.client.chat.assistants.assistantsNow().any { it.id == "phone-only" })
 
                 // 3. 切回本机：自动回到 127.0.0.1 Windows Server，数据完全隔离

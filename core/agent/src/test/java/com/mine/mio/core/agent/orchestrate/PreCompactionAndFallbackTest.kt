@@ -42,7 +42,7 @@ import org.junit.jupiter.api.Test
 // 5. 后台预压缩连续失败 3 次熔断不影响 75% 触顶压缩，触顶成功后解除熔断。
 class PreCompactionAndFallbackTest {
 
-    private fun assistant() = Assistant(id = "a1", name = "助手", avatar = "", modelId = "chat-m")
+    private fun assistant() = Assistant(id = "a1", name = "助手", avatar = "")
 
     private fun chain(count: Int = 10): List<ChatMessage> = (0 until count).map { i ->
         val text = "啊".repeat(100 - CompressionBudget.PER_MESSAGE_OVERHEAD_TOKENS)
@@ -265,8 +265,6 @@ class PreCompactionAndFallbackTest {
         override suspend fun upsert(assistant: Assistant) {}
         override suspend fun delete(id: String) {}
         override suspend fun copy(id: String) = null
-        override suspend fun assistantConfig(id: String) = SessionConfig()
-        override suspend fun updateAssistantConfig(id: String, transform: (SessionConfig) -> SessionConfig) {}
     }
 
     private class FakeModels(private val m: ModelInfo) : ModelRepository {

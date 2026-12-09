@@ -153,15 +153,6 @@ internal class RemoteAssistantRepository(
             .let { resolveAssetsForDisplay(it) }
             .also { prewarm() }
     }.getOrNull()
-    override suspend fun assistantConfig(id: String): SessionConfig =
-        client.get("/assistants/${enc(id)}/config")
-    override suspend fun updateAssistantConfig(id: String, transform: (SessionConfig) -> SessionConfig) {
-        val current = assistantConfig(id)
-        val updated = transform(current)
-        if (updated != current) {
-            client.put<SessionConfig, SessionConfig>("/assistants/${enc(id)}/config", updated)
-        }
-    }
 
     // 上传本机新选的头像到 Server assistant_assets/，绝不把手机私有路径直接 PUT 进远端库。
     private suspend fun uploadLocalAssets(assistant: Assistant): Assistant {
@@ -278,6 +269,9 @@ internal class RemoteSessionRepository(
         if (next != existing.config) {
             client.put<SessionConfig, SessionConfig>("/sessions/${enc(sessionId)}/config", next)
         }
+    }
+    override suspend fun resetConfigToGlobal(sessionId: String) {
+        client.postEmpty<BoolResponseDto>("/sessions/${enc(sessionId)}/config/reset")
     }
     override suspend fun delete(id: String) {
         client.delete<BoolResponseDto>("/sessions/${enc(id)}")

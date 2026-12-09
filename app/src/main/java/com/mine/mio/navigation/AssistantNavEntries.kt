@@ -9,30 +9,20 @@ import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import com.mine.mio.core.designsystem.component.LocalNavAnimatedVisibilityScope
 import com.mine.mio.feature.assistant.AssistantAltGreetingsScreen
 import com.mine.mio.feature.assistant.AssistantDetailScreen
+import com.mine.mio.feature.assistant.AssistantPromptScreen
+import com.mine.mio.feature.assistant.AssistantScreen
+import com.mine.mio.feature.assistant.navigation.AssistantAltGreetingsRoute
+import com.mine.mio.feature.assistant.navigation.AssistantDetailRoute
+import com.mine.mio.feature.assistant.navigation.AssistantPromptRoute
+import com.mine.mio.feature.assistant.navigation.AssistantRoute
 import com.mine.mio.feature.memory.AssistantMemoryScreen
 import com.mine.mio.feature.memory.navigation.AssistantMemoryRoute
 import com.mine.mio.feature.memory.navigation.MemoryFileEditRoute
-import com.mine.mio.feature.assistant.AssistantModelConfigScreen
-import com.mine.mio.feature.assistant.AssistantPromptScreen
-import com.mine.mio.feature.assistant.AssistantScreen
-import com.mine.mio.feature.assistant.AssistantSettingsScreen
-import com.mine.mio.feature.assistant.AssistantTavernBindingScreen
-import com.mine.mio.feature.assistant.navigation.AssistantAltGreetingsRoute
-import com.mine.mio.feature.assistant.navigation.AssistantDetailRoute
-import com.mine.mio.feature.assistant.navigation.AssistantModelConfigRoute
-import com.mine.mio.feature.assistant.navigation.AssistantPromptRoute
-import com.mine.mio.feature.assistant.navigation.AssistantRoute
-import com.mine.mio.feature.assistant.navigation.AssistantSettingsRoute
-import com.mine.mio.feature.assistant.navigation.AssistantTavernBindingRoute
 import com.mine.mio.feature.regex.navigation.RegexRoute
-import com.mine.mio.feature.tools.AssistantLocalToolsScreen
-import com.mine.mio.feature.tools.AssistantToolBindings
-import com.mine.mio.feature.tools.navigation.AssistantLocalToolsRoute
 
-// 助手 feature 导航装配：列表 → 详情 → 模型配置/设置/系统提示词/提示工程/工具/记忆等子页；只有 app 壳认识 feature Screen
+// 助手 feature 导航装配：列表 → 详情 → 角色卡 / 备用开场白 / 私有正则 / 记忆；运行配置已收归全局与会话二层。
 internal fun EntryProviderScope<NavKey>.assistantEntries(
     backStack: NavBackStack<NavKey>,
-    // 详情页首帧兜底快照槽：AssistantMemoryRoute 点击先写值再 push（entry 渲染在 SettingsNavEntries）
     slots: DetailSnapshotSlots,
 ) {
     entry<AssistantRoute> {
@@ -49,24 +39,11 @@ internal fun EntryProviderScope<NavKey>.assistantEntries(
             AssistantDetailScreen(
                 assistantId = key.assistantId,
                 onBack = { backStack.removeLastOrNull() },
-                onModelConfigClick = { a ->
-                    slots.assistant.value = a
-                    backStack.add(AssistantModelConfigRoute(a.id))
-                },
-                onSettingsClick = { a ->
-                    slots.assistant.value = a
-                    backStack.add(AssistantSettingsRoute(a.id))
-                },
-                onTavernBindingClick = { a ->
-                    slots.assistant.value = a
-                    backStack.add(AssistantTavernBindingRoute(a.id))
-                },
                 onCardClick = { a ->
                     slots.assistant.value = a
                     backStack.add(AssistantPromptRoute(a.id))
                 },
                 onRegexClick = { id -> backStack.add(RegexRoute(ownerAssistantId = id)) },
-                onToolsClick = { id -> backStack.add(AssistantLocalToolsRoute(id)) },
                 onMemoryClick = { id -> backStack.add(AssistantMemoryRoute(assistantId = id)) },
             )
         }
@@ -86,39 +63,6 @@ internal fun EntryProviderScope<NavKey>.assistantEntries(
                     ),
                 )
             },
-            // 点沉淀会话行 → 进该 MEMORY 子会话页（沉淀过程可回看可续话）
-        )
-    }
-    entry<AssistantLocalToolsRoute> { key ->
-        AssistantLocalToolsScreen(
-            assistantId = key.assistantId,
-            onBack = { backStack.removeLastOrNull() },
-        )
-    }
-    entry<AssistantModelConfigRoute> { key ->
-        AssistantModelConfigScreen(
-            assistantId = key.assistantId,
-            fallback = slots.assistant.value,
-            onBack = { backStack.removeLastOrNull() },
-        )
-    }
-    entry<AssistantSettingsRoute> { key ->
-        SharedTransitionBridge {
-            AssistantSettingsScreen(
-                assistantId = key.assistantId,
-                fallback = slots.assistant.value,
-                onBack = { backStack.removeLastOrNull() },
-            )
-        }
-    }
-    entry<AssistantTavernBindingRoute> { key ->
-        AssistantTavernBindingScreen(
-            assistantId = key.assistantId,
-            fallback = slots.assistant.value,
-            resourceBindings = { assistant, onKnowledgeSelect, onWorkspaceSelect, onImageModelSelect, onCompressModelSelect, onAdvancedSelect, onVideoSelect ->
-                AssistantToolBindings(assistant, onKnowledgeSelect, onWorkspaceSelect, onImageModelSelect, onCompressModelSelect, onAdvancedSelect, onVideoSelect)
-            },
-            onBack = { backStack.removeLastOrNull() },
         )
     }
     entry<AssistantPromptRoute> { key ->

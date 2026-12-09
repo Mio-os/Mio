@@ -185,7 +185,7 @@ class LocalBackendIsolationGateTest {
                     providerId = "p-local",
                 ),
             )
-            localAssistants.upsert(Assistant(id = "a1", name = "默认助手", avatar = "默", modelId = "m-local"))
+            localAssistants.upsert(Assistant(id = "a1", name = "默认助手", avatar = "默"))
             com.mine.mio.core.domain.prompt.preset.BuiltinPresetSeeder.seed(koin.get(local))
             localSelection.setModelId("m-local")
             localSelection.syncStartupMirror(StartupSnapshot(modelId = "m-local", assistantId = "a1"))

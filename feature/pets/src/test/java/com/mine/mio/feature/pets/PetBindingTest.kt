@@ -13,7 +13,7 @@ class PetBindingTest {
     private val draftBinding = PetBinding("assistant", null)
     private val accepted = PetBinding("assistant", "session")
     private val other = PetBinding("other", "other-session")
-    private val assistant = Assistant(id = "assistant", name = "助手", avatar = "", modelId = "")
+    private val assistant = Assistant(id = "assistant", name = "助手", avatar = "")
     private val catalog = PetsCatalog(
         settings = PetSettings(binding = accepted),
         assistants = listOf(assistant),

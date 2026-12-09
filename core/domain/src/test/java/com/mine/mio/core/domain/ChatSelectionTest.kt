@@ -75,20 +75,14 @@ class ChatSelectionTest {
     private fun selection(snapshot: StartupSnapshot = StartupSnapshot(restoreLastSession = true)) =
         ChatSelection(FakeStore(snapshot), FakeSessions())
 
-    private class ConfigAssistants(vararg initial: Assistant) : AssistantRepository {
-        private val rows = MutableStateFlow(initial.toList())
-        override val assistants: Flow<List<Assistant>> = rows
-        override fun assistantsSnapshot(): List<Assistant> = rows.value
-        override suspend fun assistantsNow(): List<Assistant> = rows.value
-        override suspend fun getById(id: String): Assistant? = rows.value.find { it.id == id }
-        override suspend fun upsert(assistant: Assistant) {
-            rows.value = rows.value.filterNot { it.id == assistant.id } + assistant
+    private class FakeConfigs(initial: SessionConfig = SessionConfig()) :
+        com.mine.mio.core.domain.repository.ConfigRepository {
+        private val state = MutableStateFlow(initial)
+        override fun observeGlobal(): Flow<SessionConfig> = state
+        override suspend fun global(): SessionConfig = state.value
+        override suspend fun updateGlobal(transform: (SessionConfig) -> SessionConfig) {
+            state.value = transform(state.value)
         }
-        override suspend fun delete(id: String) = error("Unexpected delete")
-        override suspend fun copy(id: String): Assistant? = error("Unexpected copy")
-        override suspend fun assistantConfig(id: String): SessionConfig = error("Unexpected config read")
-        override suspend fun updateAssistantConfig(id: String, transform: (SessionConfig) -> SessionConfig) =
-            error("Unexpected config write")
     }
 
     @Test
@@ -100,7 +94,7 @@ class ChatSelectionTest {
         val other = ChatSession("other", "新会话", "assistant", config = SessionConfig(presetId = "other-preset"))
         listOf(parent, child, other).forEach { sessions.upsert(it) }
         val selection = ChatSelection(FakeStore(StartupSnapshot(sessionId = parent.id, restoreLastSession = true)), sessions)
-        val configs = SessionConfigAccess(sessions, ConfigAssistants())
+        val configs = SessionConfigAccess(sessions, FakeConfigs())
         val owner = SessionConfigOwner(child.id, child.assistantId)
 
         selection.restoreSession(other.id)
@@ -114,26 +108,23 @@ class ChatSelectionTest {
     }
 
     @Test
-    fun `旧会话缺快照时按持久归属补基座而已删除会话不回写助手`() = runBlocking {
-        val ownerAssistant = Assistant(id = "owner", name = "归属助手", avatar = "", modelId = "",
-            presetId = "preset", compressModelId = "compress")
-        val otherAssistant = Assistant(id = "other", name = "当前助手", avatar = "", modelId = "")
+    fun `未建会话直通全局且已删除会话不回写全局`() = runBlocking {
         val sessions = FakeSessions()
-        val assistants = ConfigAssistants(ownerAssistant, otherAssistant)
-        val configs = SessionConfigAccess(sessions, assistants)
-        val owner = SessionConfigOwner("old", otherAssistant.id)
-        sessions.upsert(ChatSession("old", "旧会话", ownerAssistant.id))
+        val globalConfigs = FakeConfigs(SessionConfig(presetId = "preset", compressModelId = "compress"))
+        val configs = SessionConfigAccess(sessions, globalConfigs)
+        val owner = SessionConfigOwner("old", "other")
+        sessions.upsert(ChatSession("old", "旧会话", "owner"))
 
         assertEquals("preset", configs.observe(owner).first()?.presetId)
         configs.update(owner) { it.copy(knowledgeBaseId = "kb") }
-        assertEquals(SessionConfig.of(ownerAssistant).copy(knowledgeBaseId = "kb"), sessions.getById("old")?.config)
+        assertEquals(globalConfigs.global().copy(knowledgeBaseId = "kb"), sessions.getById("old")?.config)
         sessions.delete("old")
         configs.update(owner) { it.copy(presetId = "wrong") }
         assertEquals(null, configs.observe(owner).first())
-        assertEquals(otherAssistant, assistants.getById(otherAssistant.id))
+        assertEquals("preset", globalConfigs.global().presetId)
 
-        configs.update(SessionConfigOwner(null, ownerAssistant.id)) { it.copy(presetId = "new-default") }
-        assertEquals("new-default", assistants.getById(ownerAssistant.id)?.presetId)
+        configs.update(SessionConfigOwner(null, "owner")) { it.copy(presetId = "new-default") }
+        assertEquals("new-default", globalConfigs.global().presetId)
     }
 
     @Test

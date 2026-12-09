@@ -187,7 +187,7 @@ class AgentLiveUpdateCoordinatorTest {
 
         private val assistants: AssistantRepository = proxyOf { method, _ ->
             if (method.name == "getById") {
-                Assistant(id = "a1", name = "小澪", avatar = "", modelId = "m1")
+                Assistant(id = "a1", name = "小澪", avatar = "")
             } else {
                 error("Unexpected AssistantRepository.${method.name}")
             }

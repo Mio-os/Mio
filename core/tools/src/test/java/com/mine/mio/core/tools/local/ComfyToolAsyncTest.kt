@@ -137,7 +137,7 @@ class ComfyToolAsyncTest {
         }
         val jobs = MediaJobProvider(videos = videoService, comfyImages = imageService,
             sink = BackgroundResultSink { event.complete(it) }, scope = scope)
-        private val assistants = ImageGenToolTest.FakeAssistantRepo(Assistant("a", "assistant", "", modelId = "chat"))
+        private val assistants = ImageGenToolTest.FakeAssistantRepo(Assistant("a", "assistant", ""))
         private val sessions = ImageGenToolTest.FakeSessionRepo(ChatSession("s", "session", "a", config = config))
         private val selection = ChatSelection(ImageGenToolTest.FakeSelectionStore(StartupSnapshot(assistantId = "a")), sessions)
         private val media = Proxy.newProxyInstance(MediaRepository::class.java.classLoader,

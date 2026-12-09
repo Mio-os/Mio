@@ -160,7 +160,7 @@ class AgentRunTool(private val deps: AgentToolDeps) : Tool {
             ?: return ToolResultContent("❌ 子代理缺少助手上下文（助手已删除）。", isError = true)
 
         val title = arguments["title"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
-        val parentModelId = (call.runtimeConfig ?: AgentConfigResolver.forSession(session, assistant)).chatModelId
+        val parentModelId = (call.runtimeConfig ?: AgentConfigResolver.forSession(session)).chatModelId
         val explicitModelId = arguments["model_id"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
         val modelId = explicitModelId ?: parentModelId
         AgentToolCore.modelError(deps.models, deps.providers, modelId)?.let {

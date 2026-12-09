@@ -131,7 +131,7 @@ class HeadlessBootstrap(
             Provider("p4", "DeepSeek", ProviderType.OpenAI, baseUrl = "https://api.deepseek.com", path = ProviderType.OpenAI.defaultPath),
         )
         val assistants = listOf(
-            Assistant(DEFAULT_ASSISTANT_ID, "默认助手", "默", modelId = ""),
+            Assistant(DEFAULT_ASSISTANT_ID, "默认助手", "默"),
         )
     }
 }

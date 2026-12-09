@@ -30,7 +30,7 @@ class DualImageDispatchTest {
     }
     private fun pair(count: IntArray, protocol: AdvancedImageProtocol = AdvancedImageProtocol.GEMINI,
         events: MutableList<AgentEvent> = mutableListOf()): List<Tool> {
-        val assistant = Assistant("a", "name", "", modelId = "chat")
+        val assistant = Assistant("a", "name", "")
         val sessions = ImageGenToolTest.FakeSessionRepo(ChatSession(id = "s", title = "s", assistantId = "a"))
         val assistants = ImageGenToolTest.FakeAssistantRepo(assistant)
         val selection = ChatSelection(ImageGenToolTest.FakeSelectionStore(StartupSnapshot(assistantId = "a")), sessions)

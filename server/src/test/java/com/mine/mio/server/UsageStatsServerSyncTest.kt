@@ -55,7 +55,7 @@ class UsageStatsServerSyncTest {
 
             providers.upsert(Provider(id = "p1", name = "Google", type = ProviderType.Google, baseUrl = "https://example.com", apiKey = ""))
             models.upsert(ModelInfo(id = "uuid-model-1", wireId = "gemini-2.5-pro", name = "我的显示名", providerId = "p1", type = ModelType.CHAT))
-            assistants.upsert(Assistant(id = "asst-1", name = "云端助手", avatar = "", modelId = "uuid-model-1"))
+            assistants.upsert(Assistant(id = "asst-1", name = "云端助手", avatar = ""))
             sessions.upsert(ChatSession(id = "sess-1", assistantId = "asst-1", title = "会话1"))
 
             val now = System.currentTimeMillis()

@@ -70,7 +70,7 @@ class PromptContributorPipelineTest {
             ChatMessage("a0", ChatRole.Assistant, listOf(ChatMessagePart.Text("收到"))),
         )
         val result = assembler.assemble(
-            assistant = Assistant(id = "a1", name = "Coder", avatar = "", modelId = "m1", description = "资深工程师"),
+            assistant = Assistant(id = "a1", name = "Coder", avatar = "", description = "资深工程师"),
             sessionConfig = SessionConfig(knowledgeBaseId = "kb1"),
             modelWireId = "gpt",
             history = history,
@@ -134,7 +134,7 @@ class PromptContributorPipelineTest {
             ),
         )
         val withRun = assembler.assemble(
-            assistant = Assistant(id = "a1", name = "Mio", avatar = "", modelId = "m1"),
+            assistant = Assistant(id = "a1", name = "Mio", avatar = ""),
             sessionConfig = SessionConfig(presetId = "custom_no_skill"),
             modelWireId = "gpt",
             history = history,
@@ -156,7 +156,7 @@ class PromptContributorPipelineTest {
         // 卸载/清作用域后立刻不再生效
         runHandle.unregister()
         val afterUnregister = assembler.assemble(
-            assistant = Assistant(id = "a1", name = "Mio", avatar = "", modelId = "m1"),
+            assistant = Assistant(id = "a1", name = "Mio", avatar = ""),
             sessionConfig = SessionConfig(presetId = "custom_no_skill"),
             modelWireId = "gpt",
             history = emptyList(),
@@ -196,7 +196,7 @@ class PromptContributorPipelineTest {
             modelRepo = fakeModels(),
             pipelineRegistry = registry,
         )
-        val a = Assistant(id = "a1", name = "Mio", avatar = "", modelId = "m1")
+        val a = Assistant(id = "a1", name = "Mio", avatar = "")
         val rev1 = assembler.prefixRevision(a, SessionConfig(), "gpt", sessionId = "s1")
         dynamicTick = 99
         val rev2 = assembler.prefixRevision(a, SessionConfig(), "gpt", sessionId = "s1")

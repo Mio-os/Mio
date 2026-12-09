@@ -74,7 +74,7 @@ class PromptHarnessExtensionTest {
             harnessEventsProvider = { root.events },
             macroProvidersProvider = { root.macroProviders },
         )
-        val assistant = Assistant("a1", "Mio", "", "m1")
+        val assistant = Assistant("a1", "Mio", "")
 
         val out1 = assembler.assemble(
             assistant = assistant,
@@ -124,7 +124,7 @@ class PromptHarnessExtensionTest {
             harnessEventsProvider = { root.events },
             macroProvidersProvider = { root.macroProviders },
         )
-        val assistant = Assistant("a1", "Mio", "", "m1")
+        val assistant = Assistant("a1", "Mio", "")
 
         // 全局中间件在总装结果尾部追加一条系统提醒
         root.waterfall(HarnessEvents.PROMPT_ASSEMBLE, priority = 10) { inv, next ->
@@ -235,7 +235,7 @@ class PromptHarnessExtensionTest {
             macroProvidersProvider = { root.macroProviders },
         )
         val out = assembler.assemble(
-            assistant = Assistant("a1", "Mio", "", "m1"),
+            assistant = Assistant("a1", "Mio", ""),
             sessionConfig = SessionConfig(presetId = "p_lazy"),
             modelWireId = "gpt-5",
             history = emptyList(),

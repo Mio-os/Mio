@@ -137,7 +137,7 @@ class HookScopeAndMatcherTest {
             sessionId = "s9",
             replyId = "m9",
             identity = TurnIdentity("s9", "m9", RunSource.USER),
-            assistant = Assistant(id = "a9", name = "A", avatar = "", modelId = ""),
+            assistant = Assistant(id = "a9", name = "A", avatar = ""),
             config = SessionConfig(),
             input = listOf(ChatMessagePart.Text("hello")),
         )

@@ -74,9 +74,7 @@ class SwitchableWorkspaceRebinder(
             return
         }
         val session = client.chat.sessions.getById(sessionId) ?: return
-        val inherited = session.config
-            ?: client.chat.assistants.getById(session.assistantId)?.let(SessionConfig::of)
-            ?: SessionConfig()
+        val inherited = session.config ?: client.chat.config.global()
         val enabled = workspaceId.isNotBlank() && projectContext
         val cwdValid = inherited.workspaceCwd.isBlank() ||
             client.assets.workEnvs.resolveWorkDirectory(workspaceId, inherited.workspaceCwd) != null
@@ -100,9 +98,7 @@ class SwitchableWorkspaceRebinder(
             return local.changeDirectory(sessionId, workspaceId, path)
         }
         val session = client.chat.sessions.getById(sessionId) ?: return false
-        val inherited = session.config
-            ?: client.chat.assistants.getById(session.assistantId)?.let(SessionConfig::of)
-            ?: SessionConfig()
+        val inherited = session.config ?: client.chat.config.global()
         if (inherited.workenvId != workspaceId) return false
         val directory = if (path.isBlank()) {
             ""

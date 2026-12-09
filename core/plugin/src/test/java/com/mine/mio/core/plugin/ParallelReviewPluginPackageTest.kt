@@ -97,7 +97,7 @@ class ParallelReviewPluginPackageTest {
                 sessionId = "s1",
                 replyId = "rep1",
                 identity = TurnIdentity("s1", "rep1"),
-                assistant = Assistant("a1", "Mio", "", "m1"),
+                assistant = Assistant("a1", "Mio", ""),
                 config = SessionConfig(),
                 input = listOf(ChatMessagePart.Text("帮我上线工作区命令钩子")),
                 reportActivity = { act: TurnActivity? -> act?.label?.let(activities::add) },

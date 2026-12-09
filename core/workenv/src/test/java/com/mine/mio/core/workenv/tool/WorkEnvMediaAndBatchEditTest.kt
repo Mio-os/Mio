@@ -222,7 +222,7 @@ class WorkEnvMediaAndBatchEditTest {
     )
 
     private fun fakeAssistants(): AssistantRepository = object : AssistantRepository {
-        private val a = Assistant(id = "a1", name = "测试助手", avatar = "", modelId = "")
+        private val a = Assistant(id = "a1", name = "测试助手", avatar = "")
         override val assistants: Flow<List<Assistant>> = flowOf(listOf(a))
         override fun assistantsSnapshot(): List<Assistant> = listOf(a)
         override suspend fun assistantsNow(): List<Assistant> = listOf(a)
@@ -230,8 +230,6 @@ class WorkEnvMediaAndBatchEditTest {
         override suspend fun upsert(assistant: Assistant) = Unit
         override suspend fun delete(id: String) = Unit
         override suspend fun copy(id: String): Assistant? = null
-        override suspend fun assistantConfig(id: String): SessionConfig = SessionConfig()
-        override suspend fun updateAssistantConfig(id: String, transform: (SessionConfig) -> SessionConfig) = Unit
     }
 
     private fun fakeSessions(vararg items: ChatSession): SessionRepository = object : SessionRepository {

@@ -30,6 +30,7 @@ class RuntimeAgentCommands(
     private val budget: ContextBudget,
     private val assembler: ChatPromptAssembler,
     private val timeline: RuntimeTimeline,
+    private val configs: com.mine.mio.core.domain.repository.ConfigRepository? = null,
 ) : AgentCommands {
     private val kernel get() = runtime.kernel
 
@@ -107,8 +108,7 @@ class RuntimeAgentCommands(
     override suspend fun chooseModel(sessionId: String?, assistantId: String, modelId: String) {
         if (modelId.isBlank()) return
         if (sessionId == null) {
-            val assistant = assistants.getById(assistantId) ?: return
-            if (assistant.modelId != modelId) assistants.upsert(assistant.copy(modelId = modelId))
+            configs?.updateGlobal { if (it.chatModelId == modelId) it else it.copy(chatModelId = modelId) }
         } else {
             val session = sessions.getById(sessionId) ?: return
             if (session.modelId != modelId) sessions.upsert(session.copy(modelId = modelId, config = null))

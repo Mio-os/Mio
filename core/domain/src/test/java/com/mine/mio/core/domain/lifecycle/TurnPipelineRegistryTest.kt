@@ -19,7 +19,7 @@ class TurnPipelineRegistryTest {
         sessionId = "s1",
         replyId = "m1",
         identity = TurnIdentity("s1", "m1"),
-        assistant = Assistant("a1", "Bot", "", "model1"),
+        assistant = Assistant("a1", "Bot", ""),
         config = SessionConfig(chatModelId = "model1"),
         input = listOf(ChatMessagePart.Text("hello")),
         reportActivity = { activities += it },

@@ -139,7 +139,6 @@ internal fun layoutListViewModel(seed: List<Assistant> = emptyList()): Assistant
     val regexRepo = LayoutRegexRepository()
     return AssistantViewModel(
         assistantRepo = assistantRepo,
-        modelRepo = LayoutModelRepository(),
         regexRepo = regexRepo,
         cardImport = AssistantCardImport(assistantRepo, regexRepo),
         deletion = AssistantDeletion(

@@ -198,7 +198,7 @@ class PluginHookUpgradeTest {
                 val sections = contribs.single().contribute(
                     com.mine.mio.core.domain.prompt.pipeline.PromptContributionContext(
                         sessionId = "s1",
-                        assistant = com.mine.mio.core.model.Assistant("a1", "Bot", "", "gpt-5"),
+                        assistant = com.mine.mio.core.model.Assistant("a1", "Bot", ""),
                         config = com.mine.mio.core.model.SessionConfig(),
                         modelWireId = "gpt-5",
                         history = emptyList(),

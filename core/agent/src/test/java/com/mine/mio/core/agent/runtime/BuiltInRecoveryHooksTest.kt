@@ -30,7 +30,7 @@ import org.junit.jupiter.api.Test
 
 class BuiltInRecoveryHooksTest {
 
-    private val assistant = Assistant(id = "a1", name = "测试", avatar = "", modelId = "m-primary")
+    private val assistant = Assistant(id = "a1", name = "测试", avatar = "")
     private val primaryModel = ModelInfo(id = "m-primary", wireId = "primary-wire", name = "Primary", providerId = "p1")
     private val backupModel = ModelInfo(id = "m-backup", wireId = "backup-wire", name = "Backup", providerId = "p1")
     private val provider = Provider(id = "p1", name = "P", type = ProviderType.OpenAI)

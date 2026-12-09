@@ -92,8 +92,8 @@ class ComfyImageEntrypointsTest {
                 val models = port<ModelRepository> { flowOf(emptyList<ModelInfo>()) }
                 val vm = CreationLibraryViewModel(models,profiles,SimpleImageGenerationService(models,app.koin.get(),app.koin.get()),
                     advanced,media,SavedStateHandle(),jobs)
-                val sessions = port<SessionRepository> { ChatSession("s","session","a") }
-                val assistant = Assistant("a","assistant","",modelId="llm",advancedImageProfileId="chat")
+                val sessions = port<SessionRepository> { ChatSession("s","session","a",config=SessionConfig(advancedImageProfileId="chat")) }
+                val assistant = Assistant("a","assistant","")
                 val selection = ChatSelection(port<SelectionStore> { StartupSnapshot(assistantId="a") },sessions)
                 val ref = media.importImage(com.mine.mio.core.domain.attachment.ImageBytes { it.write(png) },"frame.png")
                 val turn = ChatMessage("user",ChatRole.User,listOf(ChatMessagePart.Image(ref)))

@@ -96,7 +96,7 @@ class MemoryExtractionTurnHookTest {
         streamHandler: (ChatStreamRequest) -> List<ChatStreamEvent> = { listOf(ChatStreamEvent.TextDelta("ok"), ChatStreamEvent.Done()) },
     ): MemoryExtractionTurnHook {
         val session = ChatSession("s1", "主会话", "a1", modelId = "m-chat", config = sessionConfig)
-        val assistant = Assistant("a1", "Mio", "", modelId = "m-chat")
+        val assistant = Assistant("a1", "Mio", "")
         val chatModel = ModelInfo(id = "m-chat", wireId = "gpt-chat", name = "Chat", providerId = "p1", providerName = "OpenAI")
         val extractModel = ModelInfo(id = "m-fast", wireId = "gpt-fast", name = "Fast", providerId = "p1", providerName = "OpenAI")
         val provider = Provider("p1", "OpenAI", ProviderType.OpenAI, baseUrl = "https://api.example.com", enabled = true)

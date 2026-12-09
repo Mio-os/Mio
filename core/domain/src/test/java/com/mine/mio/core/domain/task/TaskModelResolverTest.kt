@@ -29,15 +29,10 @@ class TaskModelResolverTest {
     }
 
     @Test
-    fun `会话快照压缩模型优先且空串不回退助手`() {
-        val assistant = Assistant(
-            id = "a1", name = "助手", avatar = "", modelId = "m1",
-            compressModelId = "assistant-model",
-        )
-
+    fun `会话快照压缩模型优先且空串回落全局默认`() {
         assertEquals("session-model", TaskModelResolver.compressModelId(SessionConfig(compressModelId = "session-model")))
         assertEquals("", TaskModelResolver.compressModelId(SessionConfig()))
-        assertEquals("assistant-model", TaskModelResolver.compressModelId(assistant))
+        assertEquals("global-model", TaskModelResolver.compressModelId(SessionConfig(), globalDefault = "global-model"))
     }
 
     private fun model(contextTokens: Int) = ModelInfo(

@@ -34,7 +34,7 @@ import kotlinx.coroutines.SupervisorJob
 
 val chatModule = module {
     // 显示端正则脚本流：Room Flow → 渲染端纯显示换肤。
-    single { ChatDisplayScripts(get(), get(), get(), get()) }
+    single { ChatDisplayScripts(get(), get(), get(), get(), get()) }
     // 生成宿主：生命周期随进程不随页面，生成跑在宿主自己的 scope 上，切页/切会话/退后台都不中断。
     // 六件套 + automationEvents 必须 Lazy：宿主在首帧（VM 创建）就被求值，改非惰性会把重活拉回冷启动首帧。
     single {

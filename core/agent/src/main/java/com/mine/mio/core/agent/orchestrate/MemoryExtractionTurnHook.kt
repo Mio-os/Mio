@@ -109,7 +109,7 @@ class MemoryExtractionTurnHook(
     private suspend fun extractSession(sessionId: String, replyId: String) {
         val session = sessions.getById(sessionId)?.takeIf { it.sessionType == SessionType.MAIN } ?: return
         val assistant = assistants.getById(session.assistantId) ?: return
-        val config = AgentConfigResolver.forSession(session, assistant)
+        val config = AgentConfigResolver.forSession(session)
         if (!config.memoryAutoExtract) return
 
         val presetId = config.memoryExtractPresetId.ifBlank { MEMORY_PRESET_ID }

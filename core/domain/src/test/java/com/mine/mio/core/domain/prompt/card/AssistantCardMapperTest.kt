@@ -29,19 +29,15 @@ class AssistantCardMapperTest {
         alternateGreetings = listOf("备用一", "备用二"),
     )
 
-    // 本机配置浓样本：overlay/fromCard 都不得动这些位（采样已下沉模型级 #70 D11，助手不再带 temperature）。
     private val local = Assistant(
         id = "a1",
         name = "旧名",
         avatar = "/sdcard/a.png",
-        modelId = "m1",
-        background = "/bg.png",
-        presetId = "p1",
     )
 
     @Test
     fun `fromCard fills all 7 card fields with clean local shell`() {
-        val a = AssistantCardMapper.fromCard(fields, id = "new", modelId = "m9")
+        val a = AssistantCardMapper.fromCard(fields, id = "new")
         assertEquals(fields.name, a.name)
         assertEquals(fields.description, a.description)
         assertEquals(fields.personality, a.personality)
@@ -51,12 +47,11 @@ class AssistantCardMapperTest {
         assertEquals(fields.alternateGreetings, a.alternateGreetings)
         // 本机壳
         assertEquals("new", a.id)
-        assertEquals("m9", a.modelId)
         assertEquals("", a.avatar)
     }
 
     @Test
-    fun `overlay replaces 7 fields and keeps local config`() {
+    fun `overlay replaces 7 fields and keeps local avatar`() {
         val a = AssistantCardMapper.overlay(local, fields)
         assertEquals(fields.name, a.name)
         assertEquals(fields.description, a.description)
@@ -65,18 +60,15 @@ class AssistantCardMapperTest {
         assertEquals(fields.firstMessage, a.firstMessage)
         assertEquals(fields.mesExamples, a.mesExamples)
         assertEquals(fields.alternateGreetings, a.alternateGreetings)
-        // 本机配置原样保留
+        // 本机壳原样保留
         assertEquals("a1", a.id)
-        assertEquals("m1", a.modelId)
         assertEquals("/sdcard/a.png", a.avatar)
-        assertEquals("/bg.png", a.background)
-        assertEquals("p1", a.presetId)
     }
 
     @Test
     fun `toCardFields is exact inverse of fromCard`() {
         val roundTripped = AssistantCardMapper.toCardFields(
-            AssistantCardMapper.fromCard(fields, id = "x", modelId = "y"),
+            AssistantCardMapper.fromCard(fields, id = "x"),
         )
         assertEquals(fields, roundTripped)
     }
@@ -119,7 +111,7 @@ class AssistantCardMapperTest {
             val id = c.str("id")
             val bytes = Base64.getDecoder().decode(c.str("fileBase64"))
             val original = CharacterCardJsonParser.parse(c.str("fileName"), bytes).fields
-            val assistant = AssistantCardMapper.fromCard(original, id = "rt", modelId = "rt")
+            val assistant = AssistantCardMapper.fromCard(original, id = "rt")
             val exported = CharacterCardWriter.toJson(assistant)
             val reparsed = CharacterCardJsonParser.parse(
                 "rt.json", exported.toString().toByteArray(Charsets.UTF_8),

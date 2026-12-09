@@ -53,7 +53,7 @@ class ConfiguredAutomationDispatchTest {
                 created += session
             }
         }, object : AssistantRepository by unused() {
-            override suspend fun getById(id: String) = Assistant(id, "助手", "", modelId = "m")
+            override suspend fun getById(id: String) = Assistant(id, "助手", "")
         }, object : MessageRepository by unused() {
             override suspend fun deliverAutomationReceipt(sessionId: String, replyId: String?, runId: String, output: List<ChatMessagePart>): Boolean {
                 assertEquals(listOf(ChatMessagePart.Text("新结果")), output)

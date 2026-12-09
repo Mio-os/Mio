@@ -8,7 +8,7 @@ import kotlinx.serialization.json.JsonObject
 data class AgentConfigOverrides(val fields: JsonObject = JsonObject(emptyMap()))
 
 @Serializable
-enum class AgentConfigScope { BUILTIN, GLOBAL, ASSISTANT, SESSION, AUTOMATION }
+enum class AgentConfigScope { BUILTIN, GLOBAL, SESSION, AUTOMATION }
 
 @Serializable
 data class AgentConfigSource(val scope: AgentConfigScope, val ownerId: String = "")

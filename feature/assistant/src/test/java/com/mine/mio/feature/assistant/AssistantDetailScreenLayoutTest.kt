@@ -35,7 +35,6 @@ class AssistantDetailScreenLayoutTest {
         // VM 在 setContent 之前建好（放组合里会随重组重建）
         val viewModel = AssistantDetailViewModel(
             assistantRepo = LayoutAssistantRepository(listOfNotNull(seed)),
-            modelRepo = LayoutModelRepository(),
         )
         if (assistantId != null) viewModel.load(assistantId)
         compose.setContent {

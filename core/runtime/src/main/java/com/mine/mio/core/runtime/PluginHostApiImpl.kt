@@ -75,6 +75,7 @@ class PluginHostApiImpl(
     override val system: PluginSystemApi? = null,
     private val llmAndTaskRunner: PluginLlmAndTaskRunner? = null,
     private val agentCommandsProvider: () -> AgentCommands? = { null },
+    private val configs: com.mine.mio.core.domain.repository.ConfigRepository? = null,
 ) : PluginHostApi {
 
     private val configJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
@@ -101,7 +102,7 @@ class PluginHostApiImpl(
 
     override suspend fun getSessionConfig(sessionId: String): JsonObject? {
         val session = sessions.getById(sessionId) ?: return null
-        val cfg = session.config ?: assistants.assistantConfig(session.assistantId)
+        val cfg = session.config ?: configs?.global() ?: SessionConfig()
         return configJson.encodeToJsonElement(SessionConfig.serializer(), cfg) as JsonObject
     }
 
@@ -111,17 +112,16 @@ class PluginHostApiImpl(
         val assistant = assistants.getById(assistantId)
             ?: throw IllegalArgumentException("指定的助手不存在：$assistantId")
 
-        val baseConfig = assistants.assistantConfig(assistant.id)
+        val baseConfig = configs?.global() ?: SessionConfig()
         val resolvedModelId = input.modelId?.trim().orEmpty()
-            .ifBlank { assistant.modelId.trim() }
             .ifBlank { baseConfig.chatModelId.trim() }
             .ifBlank { null }
         val now = System.currentTimeMillis()
         val created = sessions.createSession(
             ChatSession(UUID.randomUUID().toString(), input.title.trim().ifBlank { assistant.name.ifBlank { "新会话" } },
                 assistant.id, resolvedModelId, createdAt = now, updatedAt = now),
-        ) {
-            if (resolvedModelId != null && baseConfig.chatModelId.isBlank()) baseConfig.copy(chatModelId = resolvedModelId) else baseConfig
+        ) { cfg ->
+            if (resolvedModelId != null && cfg.chatModelId.isBlank()) cfg.copy(chatModelId = resolvedModelId) else cfg
         }
         onSessionCreated(created.id, created.assistantId)
         return toSessionSummary(created)
@@ -145,7 +145,7 @@ class PluginHostApiImpl(
 
     override suspend fun updateSessionConfig(sessionId: String, patch: JsonObject): JsonObject {
         val existing = sessions.getById(sessionId) ?: throw IllegalArgumentException("会话不存在：$sessionId")
-        val current = existing.config ?: assistants.assistantConfig(existing.assistantId)
+        val current = existing.config ?: configs?.global() ?: SessionConfig()
         val baseObj = configJson.encodeToJsonElement(SessionConfig.serializer(), current) as JsonObject
         val merged = JsonObject(baseObj + patch)
         val updated = try {
@@ -178,14 +178,14 @@ class PluginHostApiImpl(
 
     override suspend fun getAssistantConfig(assistantId: String): PluginAssistantConfigSummary? {
         if (assistants.getById(assistantId) == null) return null
-        val cfg = assistants.assistantConfig(assistantId)
+        val cfg = configs?.global() ?: SessionConfig()
         return PluginAssistantConfigSummary(cfg.chatModelId, cfg.presetId, cfg.workenvId, cfg.knowledgeBaseId, cfg.localTools)
     }
 
     override suspend fun createAssistant(input: PluginCreateAssistantInput): PluginAssistantSummary {
         val name = input.name.trim()
         if (name.isBlank()) throw IllegalArgumentException("助手名称不能为空")
-        val assistant = Assistant(UUID.randomUUID().toString(), name, "", input.modelId.trim(), input.description, presetId = input.presetId.trim())
+        val assistant = Assistant(UUID.randomUUID().toString(), name, "", input.description)
         assistants.upsert(assistant)
         return toAssistantSummary(assistant)
     }
@@ -195,8 +195,6 @@ class PluginHostApiImpl(
         val updated = existing.copy(
             name = input.name?.trim()?.takeIf { it.isNotEmpty() } ?: existing.name,
             description = input.description ?: existing.description,
-            modelId = input.modelId?.trim() ?: existing.modelId,
-            presetId = input.presetId?.trim() ?: existing.presetId,
         )
         assistants.upsert(updated)
         return toAssistantSummary(updated)
@@ -398,7 +396,7 @@ class PluginHostApiImpl(
     }
 
     private fun toSessionSummary(s: ChatSession) = PluginSessionSummary(s.id, s.title, s.assistantId, s.modelId, s.pinned, s.createdAt, s.updatedAt)
-    private fun toAssistantSummary(a: Assistant) = PluginAssistantSummary(a.id, a.name, a.description, a.modelId, a.presetId)
+    private fun toAssistantSummary(a: Assistant) = PluginAssistantSummary(a.id, a.name, a.description, "", "")
     private fun toModelSummary(m: ModelInfo) = PluginModelSummary(m.id, m.displayName, m.providerId, m.providerName, m.wireId)
     private fun toMessageSummary(sessionId: String, m: ChatMessage) = PluginMessageSummary(
         id = m.id, sessionId = sessionId, role = if (m.role == ChatRole.User) "user" else "assistant",

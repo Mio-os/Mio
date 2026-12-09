@@ -11,18 +11,6 @@ data object AssistantRoute : NavKey
 @Serializable
 data class AssistantDetailRoute(val assistantId: String? = null) : NavKey
 
-// 模型配置子页：聊天模型 / 温度 / Top-p
-@Serializable
-data class AssistantModelConfigRoute(val assistantId: String) : NavKey
-
-// 助手设定子页：头像 / 背景（渐变 / 背景图 / 不透明度）
-@Serializable
-data class AssistantSettingsRoute(val assistantId: String) : NavKey
-
-// Tavern 绑定子页：全局预设 / 世界书 / 正则 1:1:1 绑定
-@Serializable
-data class AssistantTavernBindingRoute(val assistantId: String) : NavKey
-
 // 角色卡子页：名称 / 描述 / 开场白 + 各子页入口
 @Serializable
 data class AssistantPromptRoute(val assistantId: String) : NavKey
@@ -33,7 +21,7 @@ data class AssistantAltGreetingsRoute(val assistantId: String) : NavKey
 
 // ── 共享元素转场 key：同一助手在转场两端用同一 key 配对飞行 ──
 
-// 头像 key：列表 → 详情 → 设定三页整元素飞行
+// 头像 key：列表 → 详情整元素飞行
 internal fun assistantAvatarSharedKey(assistantId: String): String = "assistant-avatar-$assistantId"
 
 // 名称 key：列表 → 详情两页的文字边界飞行

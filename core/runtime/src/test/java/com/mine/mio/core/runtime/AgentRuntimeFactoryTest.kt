@@ -177,7 +177,7 @@ class AgentRuntimeFactoryTest {
         dispatchTool: suspend (String, TurnIdentity) -> ToolResultContent = { name, _ -> error("Unexpected tool $name") },
     ) {
         val sessions = FakeSessions().apply { rows["s"] = ChatSession("s", "Test", "a", modelId = "m") }
-        val assistants = FakeAssistants().apply { rows["a"] = Assistant("a", "Test", "", "m") }
+        val assistants = FakeAssistants().apply { rows["a"] = Assistant("a", "Test", "") }
         val models = FakeModels().apply { rows["m"] = ModelInfo(id = "m", wireId = "test", name = "Test", providerId = "p") }
         private val providers = FakeProviders().apply { rows["p"] = Provider(id = "p", name = "Test", type = ProviderType.OpenAI) }
         val messages = FakeMessages()

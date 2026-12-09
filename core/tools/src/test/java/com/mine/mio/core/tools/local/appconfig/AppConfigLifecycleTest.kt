@@ -21,7 +21,7 @@ class AppConfigLifecycleTest {
     @Test
     fun `session_config 支持读现值、拒写死引用且不落半截、写入新增记忆与工作区字段`() = runTest {
         val assistants = FakeAssistantRepository()
-        assistants.add(Assistant(id = "a1", name = "n", avatar = "", modelId = "m1", presetId = "p1"))
+        assistants.add(Assistant(id = "a1", name = "n", avatar = ""))
         val sessions = FakeSessionRepository()
         sessions.add(
             ChatSession(
@@ -114,7 +114,7 @@ class AppConfigLifecycleTest {
     @Test
     fun `assistant delete 走删除端口并回报会话影响面`() = runTest {
         val assistants = FakeAssistantRepository()
-        assistants.add(Assistant(id = "a2", name = "要被删的", avatar = "", modelId = "m1"))
+        assistants.add(Assistant(id = "a2", name = "要被删的", avatar = ""))
         val sessions = FakeSessionRepository()
         sessions.add(ChatSession(id = "s1", title = "1", assistantId = "a2"))
         sessions.add(ChatSession(id = "s2", title = "2", assistantId = "a2"))
@@ -157,24 +157,16 @@ class AppConfigLifecycleTest {
     @Test
     fun `补丁空数组=清空，非字符串元素被忽略`() {
         val base = Assistant(
-            id = "a", name = "n", avatar = "", modelId = "m",
-            alternateGreetings = listOf("g1", "g2"), regexGroupIds = listOf("g1"),
+            id = "a", name = "n", avatar = "",
+            alternateGreetings = listOf("g1", "g2"),
         )
         val (patched, changed) = AssistantPatch.apply(
             base,
             buildJsonObject {
                 put("alternate_greetings", buildJsonArray { })
-                put(
-                    "regex_group_ids",
-                    buildJsonArray {
-                        add(JsonPrimitive(1))
-                        add(JsonPrimitive("g2"))
-                    },
-                )
             },
         )
         assertTrue(patched.alternateGreetings.isEmpty())
-        assertEquals(listOf("g2"), patched.regexGroupIds)
-        assertEquals(setOf("alternate_greetings", "regex_group_ids"), changed.toSet())
+        assertEquals(setOf("alternate_greetings"), changed.toSet())
     }
 }

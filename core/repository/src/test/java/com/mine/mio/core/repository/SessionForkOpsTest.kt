@@ -63,7 +63,6 @@ class SessionForkOpsTest {
         override fun observeAutomationSessionConfigs(): Flow<List<AgentConfigEntity>> = error("unused")
         override suspend fun delete(scope: String, ownerId: String) = error("unused")
         override suspend fun deleteByIds(scope: String, ownerIds: List<String>) = error("unused")
-        override suspend fun deleteOrphanAssistants() = error("unused")
         override suspend fun deleteOrphanSessions() = error("unused")
         override suspend fun deleteOrphanTasks() = error("unused")
     }
@@ -81,7 +80,7 @@ class SessionForkOpsTest {
         )
 
     @Test
-    fun sessionWritesSeparateBaselineAndWorkspaceState() = runBlocking {
+    fun sessionInheritsLiveGlobalAndSupportsExplicitOverridesAndReset() = runBlocking {
         val sessions = FakeSessionDao()
         val configs = FakeConfigDao()
         val repo = SessionRepositoryImpl(
@@ -96,24 +95,34 @@ class SessionForkOpsTest {
         configs.upsert(AgentConfigEntity("GLOBAL", "", overridesJson = """{"presetId":"at-birth","chatModelId":"m1"}"""))
         val session = com.mine.mio.core.model.ChatSession(id = "s1", title = "", assistantId = "a1")
         repo.upsert(session)
-        val baseline = configs.get("SESSION", "s1")!!.baselineJson
+        assertNull(configs.get("SESSION", "s1")!!.baselineJson)
 
+        // 全局变更实时生效到未覆盖字段
         configs.upsert(AgentConfigEntity("GLOBAL", "", overridesJson = """{"presetId":"later","chatModelId":"m2"}"""))
-        assertEquals("at-birth", repo.getById("s1")?.config?.presetId)
+        assertEquals("later", repo.getById("s1")?.config?.presetId)
+        assertEquals("m2", repo.getById("s1")?.modelId)
+
+        // 会话显式覆盖独立于全局，工作目录单独落 SessionEntity
         repo.updateConfig("s1") {
             checkNotNull(it).copy(presetId = "", workspaceCwd = "/workspace/new", workspaceBindingId = "binding")
         }
         val saved = checkNotNull(repo.getById("s1"))
-        assertEquals("m1", saved.modelId)
+        assertEquals("m2", saved.modelId)
         assertEquals("", saved.config?.presetId)
         assertEquals("/workspace/new", saved.config?.workspaceCwd)
         assertEquals("binding", sessions.getById("s1")?.workspaceBindingId)
-        assertEquals(baseline, configs.get("SESSION", "s1")?.baselineJson)
         assertEquals("""{"presetId":null}""", configs.get("SESSION", "s1")?.overridesJson)
 
         repo.upsert(saved.copy(modelId = "m3", config = null))
         assertEquals("m3", repo.getById("s1")?.modelId)
         assertEquals("/workspace/new", repo.getById("s1")?.config?.workspaceCwd)
+
+        // 重置跟随全局：清空覆盖，保留工作目录
+        repo.resetConfigToGlobal("s1")
+        val reset = checkNotNull(repo.getById("s1"))
+        assertEquals("later", reset.config?.presetId)
+        assertEquals("m2", reset.modelId)
+        assertEquals("/workspace/new", reset.config?.workspaceCwd)
     }
 
     @Test
@@ -124,7 +133,7 @@ class SessionForkOpsTest {
         val configs = FakeConfigDao().apply {
             rows += configRow(com.mine.mio.core.model.ConfigScope.SESSION, "s1").freeze(
                 com.mine.mio.core.domain.session.AgentConfigResolver.builtin,
-                com.mine.mio.core.model.AgentConfigSource(com.mine.mio.core.model.AgentConfigScope.ASSISTANT, "a1"),
+                com.mine.mio.core.model.AgentConfigSource(com.mine.mio.core.model.AgentConfigScope.GLOBAL, ""),
                 1,
             ).patch(com.mine.mio.core.model.SessionConfig(), com.mine.mio.core.model.SessionConfig(presetId = "p1"))
         }
@@ -162,7 +171,6 @@ class SessionForkOpsTest {
         assertEquals(30_000L, u2.slotOrder)
         assertEquals(4, parts.parts.count { it.messageId in copied.map { m -> m.id } })
         val forkConfig = checkNotNull(configs.get("SESSION", "b1"))
-        assertEquals("{}", forkConfig.overridesJson)
         assertEquals("p1", forkConfig.frozenSession().values.presetId)
     }
 

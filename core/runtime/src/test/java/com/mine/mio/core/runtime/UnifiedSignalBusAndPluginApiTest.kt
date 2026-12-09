@@ -306,7 +306,7 @@ class UnifiedSignalBusAndPluginApiTest {
     )
 
     private class MemAssistants : AssistantRepository {
-        private val map = linkedMapOf("a1" to Assistant("a1", "Mio", "", "m1"))
+        private val map = linkedMapOf("a1" to Assistant("a1", "Mio", ""))
         override val assistants: Flow<List<Assistant>> = flowOf(map.values.toList())
         override fun assistantsSnapshot() = map.values.toList()
         override suspend fun assistantsNow() = map.values.toList()
@@ -314,8 +314,6 @@ class UnifiedSignalBusAndPluginApiTest {
         override suspend fun upsert(assistant: Assistant) { map[assistant.id] = assistant }
         override suspend fun delete(id: String) { map.remove(id) }
         override suspend fun copy(id: String) = null
-        override suspend fun assistantConfig(id: String) = SessionConfig(chatModelId = "m1")
-        override suspend fun updateAssistantConfig(id: String, transform: (SessionConfig) -> SessionConfig) = Unit
     }
 
     private class MemModels : ModelRepository {

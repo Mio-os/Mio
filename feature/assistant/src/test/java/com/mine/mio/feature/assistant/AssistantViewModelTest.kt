@@ -72,8 +72,6 @@ class AssistantViewModelTest {
         override suspend fun assistantsNow(): List<Assistant> = TODO()
         override suspend fun delete(id: String) { TODO() }
         override suspend fun copy(id: String): Assistant? = TODO()
-        override suspend fun assistantConfig(id: String): SessionConfig = SessionConfig()
-        override suspend fun updateAssistantConfig(id: String, transform: (SessionConfig) -> SessionConfig) = Unit
     }
 
     private class FakeModelRepository : ModelRepository {
@@ -169,7 +167,7 @@ class AssistantViewModelTest {
 
     private fun buildVm(
         assistantRepo: FakeAssistantRepository,
-        modelRepo: FakeModelRepository,
+        @Suppress("UNUSED_PARAMETER") modelRepo: FakeModelRepository = FakeModelRepository(),
         regexRepo: FakeRegexRepository = FakeRegexRepository(),
     ): AssistantViewModel {
         val deletion = AssistantDeletion(
@@ -178,11 +176,11 @@ class AssistantViewModelTest {
             ChatSelection(FakeSelectionStore(), FakeSessionRepository()),
         )
         val cardImport = AssistantCardImport(assistantRepo, regexRepo)
-        return AssistantViewModel(assistantRepo, modelRepo, regexRepo, cardImport, deletion)
+        return AssistantViewModel(assistantRepo, regexRepo, cardImport, deletion)
     }
 
-    private fun assistant(id: String, name: String, modelId: String) =
-        Assistant(id = id, name = name, avatar = "", modelId = modelId)
+    private fun assistant(id: String, name: String, @Suppress("UNUSED_PARAMETER") modelId: String = "") =
+        Assistant(id = id, name = name, avatar = "")
 
     private fun model(id: String, name: String, wireId: String = id) =
         ModelInfo(id = id, wireId = wireId, name = name, providerId = "p1")
@@ -196,25 +194,18 @@ class AssistantViewModelTest {
     )
 
     @Test
-    fun `列表模型名映射回退与内置助手标记`() = runTest {
+    fun `列表展示名称与内置助手标记`() = runTest {
         val assistantRepo = FakeAssistantRepository().apply {
             listOf(
-                assistant(id = "x1", name = "甲", modelId = "m1"), // 绑存在模型
-                assistant(id = "x2", name = "乙", modelId = "m9"), // 绑已删模型
-                assistant(id = "x3", name = "丙", modelId = "m2"), // 绑空名模型（displayName 回落 wireId）
-                assistant(id = DEFAULT_ASSISTANT_ID, name = "内置", modelId = ""),
+                assistant(id = "x1", name = "甲"),
+                assistant(id = DEFAULT_ASSISTANT_ID, name = "内置"),
             ).forEach { stored[it.id] = it }
             assistants.value = stored.values.toList()
         }
-        val modelRepo = FakeModelRepository().apply {
-            models.value = listOf(model("m1", name = "GPT-4o"), model("m2", name = "", wireId = "gemini-2.5"))
-        }
-        val vm = buildVm(assistantRepo, modelRepo)
+        val vm = buildVm(assistantRepo)
         subscribe(vm)
         val items = vm.uiState.value.assistants.associateBy { it.id }
-        assertEquals("GPT-4o", items.getValue("x1").modelName, "绑存在模型 → 取 displayName")
-        assertEquals("m9", items.getValue("x2").modelName, "绑已删模型 → 裸 modelId 回退（可读不可解析）")
-        assertEquals("gemini-2.5", items.getValue("x3").modelName, "displayName 唯一口径：空名回落 wireId")
+        assertEquals("甲", items.getValue("x1").name)
         assertEquals(
             listOf(DEFAULT_ASSISTANT_ID),
             vm.uiState.value.assistants.filter { it.isDefault }.map { it.id },
@@ -223,37 +214,28 @@ class AssistantViewModelTest {
     }
 
     @Test
-    fun `onCreate默认模型回填空库空串恰一模型取其id`() = runTest {
-        val emptyRepo = FakeAssistantRepository()
-        val emptyVm = buildVm(emptyRepo, FakeModelRepository())
+    fun `onCreate新建助手落库并回传新id`() = runTest {
+        val repo = FakeAssistantRepository()
+        val vm = buildVm(repo)
         var created = ""
-        emptyVm.onCreate("新助手甲") { created = it }
-        val saved = emptyRepo.upserts.single()
-        assertEquals("", saved.modelId, "空模型库 → 落库 modelId 空串（不铸幽灵引用）")
+        vm.onCreate("新助手甲") { created = it }
+        val saved = repo.upserts.single()
         assertEquals("新助手甲", saved.name)
         assertTrue(saved.id.isNotBlank(), "新行由 VM 铸 UUID")
         assertEquals(saved.id, created, "onCreated 回传的即落库 id（跳转详情用）")
-        val oneRepo = FakeAssistantRepository()
-        buildVm(oneRepo, FakeModelRepository().apply { models.value = listOf(model("m1", name = "首模型")) })
-            .onCreate("甲")
-        assertEquals("m1", oneRepo.upserts.single().modelId, "恰一模型 → 默认绑它")
     }
 
     @Test
-    fun `onCreateFromCard按首模型回填空库空串卡字段壳落位`() = runTest {
+    fun `onCreateFromCard导卡落位且无内嵌正则时不落私有脚本`() = runTest {
         val repo = FakeAssistantRepository()
         val regexRepo = FakeRegexRepository()
-        val vm = buildVm(repo, FakeModelRepository().apply { models.value = listOf(model("m1", name = "首模型")) }, regexRepo)
+        val vm = buildVm(repo, regexRepo = regexRepo)
         var created = ""
         vm.onCreateFromCard(card(), onFailed = { error("导入不应失败") }) { created = it }
         val saved = repo.upserts.single()
-        assertEquals("m1", saved.modelId, "有模型 → 首模型 id")
         assertEquals("Seraphina", saved.name, "卡名即助手名（列表展示名同源）")
         assertEquals(saved.id, created)
         assertTrue(regexRepo.scripts.isEmpty(), "卡无内嵌正则 → 不落私有脚本")
-        val emptyRepo = FakeAssistantRepository()
-        buildVm(emptyRepo, FakeModelRepository()).onCreateFromCard(card(), onFailed = { error("导入不应失败") }) {}
-        assertEquals("", emptyRepo.upserts.single().modelId, "空模型库 → modelId 空串")
     }
 
     @Test

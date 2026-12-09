@@ -18,7 +18,7 @@ class SessionTaskResolverImpl(
             ?: return SessionResolution.Failed(SessionResolution.Reason.ASSISTANT_MISSING)
         // 派发任务续聊仍按冻结的任务预设运行，兼容继承过旧父流程的执行会话。
         val executionSession = if (session.dispatchedByAutomation) {
-            session.copy(config = AgentConfigResolver.forDelegation(AgentConfigResolver.forSession(session, assistant)))
+            session.copy(config = AgentConfigResolver.forDelegation(AgentConfigResolver.forSession(session)))
         } else session
         return SessionResolution.Resolved(executionSession, assistant)
     }

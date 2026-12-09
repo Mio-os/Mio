@@ -3,21 +3,18 @@ package com.mine.mio.feature.assistant
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.mio.core.domain.repository.AssistantRepository
-import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.model.Assistant
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-// 助手详情中枢 VM：确保助手 id 存在并镜像实时 assistant；编辑都在子页各自即时 upsert。
+// 助手详情中枢 VM：确保助手 id 存在、镜像实时 assistant，并支持直接在详情页更换头像。
 class AssistantDetailViewModel(
     private val assistantRepo: AssistantRepository,
-    private val modelRepo: ModelRepository,
 ) : ViewModel() {
 
     private val _id = MutableStateFlow<String?>(null)
@@ -43,7 +40,6 @@ class AssistantDetailViewModel(
                         id = newId,
                         name = NEW_ASSISTANT_NAME,
                         avatar = "",
-                        modelId = modelRepo.models.first().firstOrNull()?.id.orEmpty(),
                     ),
                 )
                 newId
@@ -52,8 +48,13 @@ class AssistantDetailViewModel(
         }
     }
 
+    fun onAvatarChange(path: String) {
+        val current = uiState.value.assistant ?: return
+        if (current.avatar == path) return
+        viewModelScope.launch { assistantRepo.upsert(current.copy(avatar = path)) }
+    }
+
     private companion object {
-        // 新建助手的默认名（数据种子，与 BootstrapService 的「默认助手」同惯例，不进 strings.xml）。
         const val NEW_ASSISTANT_NAME = "新助手"
     }
 }

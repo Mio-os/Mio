@@ -7,7 +7,6 @@ import com.mine.mio.core.model.AgentConfigBaseline
 import com.mine.mio.core.model.AgentConfigOverrides
 import com.mine.mio.core.model.AgentConfigScope
 import com.mine.mio.core.model.AgentConfigSource
-import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.FrozenAgentConfig
 import com.mine.mio.core.model.SessionConfig
 import kotlinx.serialization.json.Json
@@ -91,9 +90,9 @@ object AgentConfigResolver {
     fun explicitAutomationValues(overrides: AgentConfigOverrides): SessionConfig =
         automation(builtin, "", overrides).values
 
-    /** 会话已解析的配置优先。未创建会话时使用当前助手的有效配置。 */
-    fun sessionSnapshot(stored: SessionConfig?, assistant: Assistant): SessionConfig =
-        stored ?: SessionConfig.of(assistant)
+    /** 会话已解析的配置优先；未创建会话或无快照时回落全局默认。 */
+    fun sessionSnapshot(stored: SessionConfig?, global: SessionConfig = SessionConfig()): SessionConfig =
+        stored ?: global
 
     fun storedValue(key: String, value: kotlinx.serialization.json.JsonElement): kotlinx.serialization.json.JsonElement =
         if (key in bindingKeys && value == JsonPrimitive("")) JsonNull else value
@@ -108,8 +107,8 @@ object AgentConfigResolver {
         return AgentConfigOverrides(JsonObject(fields))
     }
 
-    fun forSession(session: ChatSession, assistant: Assistant): SessionConfig {
-        val config = sessionSnapshot(session.config, assistant)
+    fun forSession(session: ChatSession, global: SessionConfig = SessionConfig()): SessionConfig {
+        val config = sessionSnapshot(session.config, global)
         val modelId = session.modelId?.takeIf(String::isNotBlank) ?: return config
         return if (config.chatModelId == modelId) config else config.copy(chatModelId = modelId)
     }

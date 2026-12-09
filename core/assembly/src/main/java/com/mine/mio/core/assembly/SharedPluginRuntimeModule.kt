@@ -236,6 +236,7 @@ fun sharedPluginAndSkillModule(
                 koin.getOrNull<com.mine.mio.core.domain.session.AgentCommands>(localQualifier)
                     ?: koin.getOrNull<com.mine.mio.core.domain.session.AgentCommands>()
             },
+            configs = get(localQualifier),
         )
     }
 }

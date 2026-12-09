@@ -63,7 +63,7 @@ class ContextBudgetImpl(
         onStatus: ((String?) -> Unit)?,
     ): BudgetOutcome {
         val session = sessionRepo.getById(sessionId) ?: return BudgetOutcome.Skipped(null)
-        val sessionConfig = AgentConfigResolver.forSession(session, assistant)
+        val sessionConfig = AgentConfigResolver.forSession(session)
         val chatModelId = sessionConfig.chatModelId
         val config = buildConfig(sessionConfig, chatModelId, sessionConfig.compressTriggerPercent)
         val pinnedIds = contextViewStore?.get(sessionId)?.pinnedIds.orEmpty()
@@ -94,7 +94,7 @@ class ContextBudgetImpl(
     suspend fun tryPreCompact(assistant: Assistant, sessionId: String, chain: List<ChatMessage>): Boolean {
         if (preCompactionCache.isCircuitOpen(sessionId)) return false
         val session = sessionRepo.getById(sessionId) ?: return false
-        val sessionConfig = AgentConfigResolver.forSession(session, assistant)
+        val sessionConfig = AgentConfigResolver.forSession(session)
         val prePercent = sessionConfig.compressPrecompactPercent
         if (prePercent <= 0) return false
         val chatModelId = sessionConfig.chatModelId

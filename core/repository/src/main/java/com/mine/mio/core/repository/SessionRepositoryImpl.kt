@@ -1,23 +1,22 @@
 package com.mine.mio.core.repository
 
-import com.mine.mio.core.model.AgentConfigBaseline
 import com.mine.mio.core.database.dao.AgentConfigDao
 import com.mine.mio.core.database.dao.SessionDao
+import com.mine.mio.core.database.entity.AgentConfigEntity
 import com.mine.mio.core.database.entity.SessionEntity
-import com.mine.mio.core.model.AgentConfigScope
+import com.mine.mio.core.domain.repository.AttachmentRepository
+import com.mine.mio.core.domain.repository.SessionRepository
+import com.mine.mio.core.model.AgentConfigBaseline
 import com.mine.mio.core.model.AgentConfigSource
 import com.mine.mio.core.model.ChatSession
 import com.mine.mio.core.model.ConfigScope
-import com.mine.mio.core.model.SessionType
 import com.mine.mio.core.model.SessionConfig
-import com.mine.mio.core.domain.repository.AttachmentRepository
-import com.mine.mio.core.domain.repository.SessionRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 
-// 会话仓库实现：配置快照住 agent_config(scope=SESSION)，ChatSession.config 是投影；
-// 列表整层一次取齐配置，不做逐会话 N+1
+// 会话仓库实现：二层实时配置（GLOBAL → SESSION），ChatSession.config 为实时合并投影；
+// 仅当会话行写入冻结基线（自动化派发等 createWithBaseline）时按冻结基线解析，其余普通会话全部实时跟随 GLOBAL。
 class SessionRepositoryImpl(
     private val sessionDao: SessionDao,
     private val configDao: AgentConfigDao,
@@ -27,14 +26,29 @@ class SessionRepositoryImpl(
     private val usageRecorder: UsageLedgerRecorder? = null,
 ) : SessionRepository {
 
+    private val globalFlow: Flow<AgentConfigBaseline>
+        get() = configDao.observe(ConfigScope.GLOBAL.name, "").map { it.globalConfig() }
+
     override fun observeByAssistant(assistantId: String): Flow<List<ChatSession>> =
-        sessionDao.observeByAssistant(assistantId).map { rows -> rows.toDomainList() }
+        combine(
+            sessionDao.observeByAssistant(assistantId),
+            configDao.observeByScope(ConfigScope.SESSION.name),
+            globalFlow,
+        ) { rows, configs, global -> rows.toDomainList(configs, global) }
 
     override fun observeMainSessions(): Flow<List<ChatSession>> =
-        sessionDao.observeAllMain().map { rows -> rows.toDomainList() }
+        combine(
+            sessionDao.observeAllMain(),
+            configDao.observeByScope(ConfigScope.SESSION.name),
+            globalFlow,
+        ) { rows, configs, global -> rows.toDomainList(configs, global) }
 
     override fun observeChildren(parentSessionId: String): Flow<List<ChatSession>> =
-        sessionDao.observeChildren(parentSessionId).map { rows -> rows.toDomainList() }
+        combine(
+            sessionDao.observeChildren(parentSessionId),
+            configDao.observeByScope(ConfigScope.SESSION.name),
+            globalFlow,
+        ) { rows, configs, global -> rows.toDomainList(configs, global) }
 
     override suspend fun sessionIdsOfAssistant(assistantId: String): List<String> =
         sessionDao.idsByAssistant(assistantId)
@@ -43,18 +57,22 @@ class SessionRepositoryImpl(
         sessionDao.mainSessionIds()
 
     override suspend fun getById(id: String): ChatSession? = tx.run {
-        sessionDao.getById(id)?.withConfig(configOf(id))
+        val global = readGlobal()
+        sessionDao.getById(id)?.withConfig(configOf(id), global)
     }
 
     override fun observeById(id: String): Flow<ChatSession?> =
         combine(
             sessionDao.observeById(id),
             configDao.observe(ConfigScope.SESSION.name, id),
-        ) { entity, configRow -> entity?.withConfig(configRow) }
+            globalFlow,
+        ) { entity, configRow, global -> entity?.withConfig(configRow, global) }
 
     // 删除回退：最近一条有真实消息的会话（配置投影同 getById）
-    override suspend fun latestWithMessages(assistantId: String): ChatSession? =
-        sessionDao.latestWithMessages(assistantId)?.let { it.withConfig(configOf(it.id)) }
+    override suspend fun latestWithMessages(assistantId: String): ChatSession? = tx.run {
+        val global = readGlobal()
+        sessionDao.latestWithMessages(assistantId)?.let { it.withConfig(configOf(it.id), global) }
+    }
 
     override suspend fun upsert(session: ChatSession) {
         saveSession(session)
@@ -78,51 +96,64 @@ class SessionRepositoryImpl(
             val now = System.currentTimeMillis()
             if (existing == null) createdNow = now
             check((birth == null && initialize == null) || existing == null) { "会话出生基线只能在创建时写入" }
-            val row = configDao.get(ConfigScope.SESSION.name, session.id) ?: if (birth == null) {
+            val global = readGlobal()
+            val existingRow = configDao.get(ConfigScope.SESSION.name, session.id)
+            val row = existingRow ?: if (birth == null) {
                 newSessionConfig(session, now)
-            } else configRow(ConfigScope.SESSION, session.id).freeze(birth.first, birth.second, now)
-            val current = row.toSessionConfig()
+            } else {
+                configRow(ConfigScope.SESSION, session.id).freeze(birth.first, birth.second, now)
+            }
+            val parentValues = if (row.baselineJson != null) row.frozenSession().values else global.values
+            val current = row.resolveSession(global).values
             val requested = initialize?.invoke(current) ?: session.config ?: current
             val entity = session.copy(config = requested).toEntity(existing?.createdAt ?: now, now)
             val model = when {
                 initialize != null -> session.modelId ?: requested.chatModelId
-                existing == null -> session.modelId ?: current.chatModelId
+                existing == null -> session.modelId ?: requested.chatModelId
                 else -> session.modelId.orEmpty()
             }
-            val next = row.patch(current, requested.copy(chatModelId = model))
+            val next = row.patchAgainst(parentValues, current, requested.copy(chatModelId = model))
             val saved = if (existing != null && session.config == null) entity.copy(
                 workspaceCwd = existing.workspaceCwd,
                 workspaceBindingId = existing.workspaceBindingId,
             ) else entity
             val stored = existing?.let { saved.copy(sessionType = it.sessionType) } ?: saved
             sessionDao.upsert(stored)
-            if (existing == null || next != row) configDao.upsert(next)
-            stored.withConfig(next)
+            if (existingRow == null || next != row) configDao.upsert(next)
+            stored.withConfig(next, global)
         }
         createdNow?.let { usageRecorder?.recordSessionCreated(it) }
         return savedSession
     }
 
-    private suspend fun newSessionConfig(session: ChatSession, now: Long): com.mine.mio.core.database.entity.AgentConfigEntity {
+    private suspend fun newSessionConfig(session: ChatSession, now: Long): AgentConfigEntity {
         val parent = session.parentSessionId?.let { configDao.get(ConfigScope.SESSION.name, it) }
-        val base = parent?.frozenSession() ?: configDao.assistantBaseline(session.assistantId)
-        val source = if (parent == null) AgentConfigSource(AgentConfigScope.ASSISTANT, session.assistantId)
-            else AgentConfigSource(AgentConfigScope.SESSION, parent.ownerId)
-        return configRow(ConfigScope.SESSION, session.id).freeze(base, source, now)
+        return parent?.copy(ownerId = session.id, updatedAt = now)
+            ?: configRow(ConfigScope.SESSION, session.id).copy(updatedAt = now)
     }
 
     override suspend fun updateConfig(sessionId: String, transform: (SessionConfig?) -> SessionConfig) {
         tx.run {
             val entity = sessionDao.getById(sessionId) ?: return@run
-            val row = checkNotNull(configDao.get(ConfigScope.SESSION.name, sessionId))
-            val current = entity.toDomain(row.toSessionConfig()).config
+            val global = readGlobal()
+            val existingRow = configDao.get(ConfigScope.SESSION.name, sessionId)
+            val row = existingRow ?: configRow(ConfigScope.SESSION, sessionId)
+            val parentValues = if (row.baselineJson != null) row.frozenSession().values else global.values
+            val current = entity.toDomain(row.resolveSession(global).values).config
             val next = transform(current)
             if (next == current) return@run
-            val patched = row.patch(checkNotNull(current), next)
-            if (patched != row) configDao.upsert(patched)
+            val patched = row.patchAgainst(parentValues, checkNotNull(current), next)
+            if (existingRow == null || patched != row) configDao.upsert(patched)
             if (next.workspaceCwd != entity.workspaceCwd || next.workspaceBindingId != entity.workspaceBindingId) {
                 sessionDao.upsert(entity.copy(workspaceCwd = next.workspaceCwd, workspaceBindingId = next.workspaceBindingId))
             }
+        }
+    }
+
+    override suspend fun resetConfigToGlobal(sessionId: String) {
+        tx.run {
+            if (sessionDao.getById(sessionId) == null) return@run
+            configDao.upsert(configRow(ConfigScope.SESSION, sessionId).copy(updatedAt = System.currentTimeMillis()))
         }
     }
 
@@ -187,13 +218,19 @@ class SessionRepositoryImpl(
         }
     }
 
-    // 单会话配置投影（无行 = null = 未落库态哨兵）
+    private suspend fun readGlobal(): AgentConfigBaseline =
+        configDao.get(ConfigScope.GLOBAL.name, "").globalConfig()
+
+    // 单会话配置投影
     private suspend fun configOf(sessionId: String) = configDao.get(ConfigScope.SESSION.name, sessionId)
 
     // 列表投影：配置层一次取齐再按 ownerId 配
-    private suspend fun List<SessionEntity>.toDomainList(): List<ChatSession> {
+    private fun List<SessionEntity>.toDomainList(
+        configRows: List<AgentConfigEntity>,
+        global: AgentConfigBaseline,
+    ): List<ChatSession> {
         if (isEmpty()) return emptyList()
-        val configs = configDao.listByScope(ConfigScope.SESSION.name).associateBy { it.ownerId }
-        return map { it.withConfig(configs[it.id]) }
+        val configs = configRows.associateBy { it.ownerId }
+        return map { it.withConfig(configs[it.id], global) }
     }
 }

@@ -115,7 +115,7 @@ class ContextBudgetImplTest {
 
     // ---- 夹具 ----
 
-    private fun assistant() = Assistant(id = "a1", name = "助手", avatar = "", modelId = "chat")
+    private fun assistant() = Assistant(id = "a1", name = "助手", avatar = "")
 
     private fun session(config: SessionConfig) =
         ChatSession(id = "s1", title = "会话", assistantId = "a1", modelId = "chat", config = config)

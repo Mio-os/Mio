@@ -15,7 +15,7 @@ interface SessionTaskResolver {
 // 解析产物：会话 + 助手（成功）或失败原因。
 sealed class SessionResolution {
     data class Resolved(val session: ChatSession, val assistant: Assistant) : SessionResolution() {
-        val config get() = AgentConfigResolver.forSession(session, assistant)
+        val config get() = AgentConfigResolver.forSession(session)
     }
 
     enum class Reason { SESSION_MISSING, ASSISTANT_MISSING }

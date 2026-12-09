@@ -192,7 +192,7 @@ class BackendRouterHotSwitchTest {
                 ),
             )
             models.upsert(ModelInfo(id = "m-mock", name = "mock-gpt", wireId = "mock-gpt", providerId = "p-mock", type = ModelType.CHAT))
-            assistants.upsert(Assistant(id = DEFAULT_ASSISTANT_ID, name = "Stream Bot", avatar = "", modelId = "m-mock"))
+            assistants.upsert(Assistant(id = DEFAULT_ASSISTANT_ID, name = "Stream Bot", avatar = ""))
             val created = sendCommands.create(NewChat(assistantId = DEFAULT_ASSISTANT_ID, modelId = "m-mock"))
 
             // 1. 空闲会话上 combine(running, live) 必须在 1s 内立即产出 (false, null)，绝不能被 mapNotNull 卡死

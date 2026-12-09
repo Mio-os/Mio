@@ -66,7 +66,7 @@ internal class SubagentRunStore(
         if (childDepth > AgentToolCore.MAX_DEPTH) {
             error("子代理深度已达上限（最多 ${AgentToolCore.MAX_DEPTH} 层）。")
         }
-        val base = parentConfig ?: AgentConfigResolver.forSession(parent, assistant)
+        val base = parentConfig ?: AgentConfigResolver.forSession(parent)
         sessions.createSession(
             ChatSession(
                 id = childId,

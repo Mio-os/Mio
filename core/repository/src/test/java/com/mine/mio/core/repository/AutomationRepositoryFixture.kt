@@ -20,7 +20,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 
 internal class AutomationRepositoryFixture {
-    val assistant = AgentConfigSource(AgentConfigScope.ASSISTANT, "a1")
+    val globalSource = AgentConfigSource(AgentConfigScope.GLOBAL)
     val tasks = mutableMapOf<String, AutomationTaskEntity>()
     val sessions = mutableMapOf<String, SessionEntity>()
     val runRows = mutableListOf<AutomationRunEntity>()
@@ -30,7 +30,6 @@ internal class AutomationRepositoryFixture {
     val configs = mutableMapOf(
         ("GLOBAL" to "") to AgentConfigEntity("GLOBAL", "",
             overridesJson = """{"chatModelId":"global-model","presetId":"preset","workenvId":"global-workspace"}"""),
-        ("ASSISTANT" to "a1") to assistantRow("kb", "rx"),
     )
     private val preset = PresetEntity("preset", "日报预设")
     private var inTransaction = false
@@ -152,8 +151,8 @@ internal class AutomationRepositoryFixture {
         },
     )
 
-    fun assistantRow(knowledge: String, regexGroup: String) = AgentConfigEntity("ASSISTANT", "a1",
-        overridesJson = """{"chatModelId":"assistant-model","knowledgeBaseId":"$knowledge","regexGroupIds":["$regexGroup"]}""")
+    fun sessionRow(id: String, knowledge: String, regexGroup: String) = AgentConfigEntity("SESSION", id,
+        overridesJson = """{"chatModelId":"session-model","knowledgeBaseId":"$knowledge","regexGroupIds":["$regexGroup"]}""")
 }
 
 private inline fun <reified T> dao(noinline call: (String, Array<Any?>) -> Any? = { method, _ -> error(method) }): T =

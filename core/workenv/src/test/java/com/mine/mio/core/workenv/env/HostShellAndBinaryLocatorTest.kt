@@ -232,7 +232,7 @@ class HostShellAndBinaryLocatorTest {
         val unboundTools = workenvTools(
             engine,
             fakeSelection(),
-            fakeAssistants(Assistant(id = "a1", name = "A", avatar = "", modelId = "")),
+            fakeAssistants(Assistant(id = "a1", name = "A", avatar = "")),
             fakeSessions(unboundSession),
         )
         val writeTool = unboundTools.first { it.definition.name == WorkEnvWriteFileTool.TOOL_NAME }
@@ -283,8 +283,6 @@ class HostShellAndBinaryLocatorTest {
         override suspend fun upsert(assistant: Assistant) = Unit
         override suspend fun delete(id: String) = Unit
         override suspend fun copy(id: String): Assistant? = null
-        override suspend fun assistantConfig(id: String): SessionConfig = SessionConfig()
-        override suspend fun updateAssistantConfig(id: String, transform: (SessionConfig) -> SessionConfig) = Unit
     }
 
     private fun fakeSessions(vararg list: ChatSession): SessionRepository = object : SessionRepository {

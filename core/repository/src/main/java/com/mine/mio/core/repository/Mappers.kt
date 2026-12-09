@@ -77,39 +77,18 @@ internal fun Assistant.toEntity(
     updatedAt = updatedAt,
 )
 
-// 实体 → 助手领域对象；config = 助手级配置行投影（缺行走出厂值），引用 id 列表取自连接表
-internal fun AssistantEntity.toDomain(
-    config: SessionConfig? = null,
-): Assistant {
-    val c = config ?: SessionConfig()
-    return Assistant(
-        id = id,
-        name = name,
-        avatar = avatar,
-        modelId = c.chatModelId,
-        description = description,
-        personality = personality,
-        scenario = scenario,
-        firstMessage = firstMessage,
-        mesExamples = mesExamples,
-        alternateGreetings = alternateGreetings.fromJsonArrayString(),
-        localTools = c.localTools,
-        knowledgeBaseId = c.knowledgeBaseId,
-        workenvId = c.workenvId,
-        imageModelId = c.imageModelId,
-        advancedImageProfileId = c.advancedImageProfileId,
-        videoProfileId = c.videoProfileId,
-        compressModelId = c.compressModelId,
-        compressPrecompactPercent = c.compressPrecompactPercent,
-        compressTriggerPercent = c.compressTriggerPercent,
-        compressKeepPercent = c.compressKeepPercent,
-        compressRatio = c.compressRatio,
-        presetId = c.presetId,
-        regexEnabled = c.regexEnabled,
-        regexGroupIds = c.regexGroupIds,
-        enabledHooks = c.enabledHooks,
-    )
-}
+// 实体 → 助手领域对象（纯身份 + 角色卡字段，不携带运行期配置）
+internal fun AssistantEntity.toDomain(): Assistant = Assistant(
+    id = id,
+    name = name,
+    avatar = avatar,
+    description = description,
+    personality = personality,
+    scenario = scenario,
+    firstMessage = firstMessage,
+    mesExamples = mesExamples,
+    alternateGreetings = alternateGreetings.fromJsonArrayString(),
+)
 
 // ---- Session ----
 

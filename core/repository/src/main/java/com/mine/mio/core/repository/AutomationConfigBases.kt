@@ -23,34 +23,33 @@ internal class AutomationConfigBases(
 
     val observed = combine(
         global,
-        configs.observeByScope(ConfigScope.ASSISTANT.name),
         configs.observeAutomationSessionConfigs(),
         sessions.observeAllMain(),
-    ) { shared, assistants, sessionConfigs, sessionRows ->
-        val byId = sessionRows.associateBy { it.id }
+    ) { shared, sessionConfigs, sessionRows ->
+        val cfgById = sessionConfigs.associateBy { it.ownerId }
         Snapshot(
             shared,
-            assistants.associate { it.ownerId to it.resolve(shared) },
-            sessionConfigs.associate { it.ownerId to it.frozenSession().withSessionRuntime(byId[it.ownerId]) },
+            sessionRows.associate { s -> s.id to cfgById[s.id].resolveSession(shared).withSessionRuntime(s) },
         )
     }
 
     fun observe(type: String, id: String) = when (type) {
-        "GLOBAL" -> global
-        "ASSISTANT" -> combine(global, configs.observe(ConfigScope.ASSISTANT.name, id)) { shared, row ->
-            row?.resolve(shared) ?: shared
-        }
+        "GLOBAL", "ASSISTANT" -> global
         "SESSION" -> combine(
+            global,
             configs.observe(ConfigScope.SESSION.name, id),
             sessions.observeById(id),
-        ) { row, session -> row?.frozenSession()?.withSessionRuntime(session) }
+        ) { shared, row, session -> session?.let { row.resolveSession(shared).withSessionRuntime(it) } }
         else -> flowOf(null)
     }
 
     suspend fun read(type: String, id: String): AgentConfigBaseline? = when (type) {
-        "GLOBAL" -> configs.get(ConfigScope.GLOBAL.name, "").globalConfig()
-        "ASSISTANT" -> configs.assistantBaseline(id)
-        "SESSION" -> configs.get(ConfigScope.SESSION.name, id)?.frozenSession()?.withSessionRuntime(sessions.getById(id))
+        "GLOBAL", "ASSISTANT" -> configs.get(ConfigScope.GLOBAL.name, "").globalConfig()
+        "SESSION" -> {
+            val session = sessions.getById(id) ?: return null
+            val shared = configs.get(ConfigScope.GLOBAL.name, "").globalConfig()
+            configs.get(ConfigScope.SESSION.name, id).resolveSession(shared).withSessionRuntime(session)
+        }
         else -> error("未知自动化范围 $type")
     }
 
@@ -64,12 +63,10 @@ internal class AutomationConfigBases(
 
     data class Snapshot(
         val global: AgentConfigBaseline,
-        val assistants: Map<String, AgentConfigBaseline>,
         val sessions: Map<String, AgentConfigBaseline>,
     ) {
         fun get(type: String, id: String): AgentConfigBaseline? = when (type) {
-            "GLOBAL" -> global
-            "ASSISTANT" -> assistants[id] ?: global
+            "GLOBAL", "ASSISTANT" -> global
             "SESSION" -> sessions[id]
             else -> error("未知自动化范围 $type")
         }

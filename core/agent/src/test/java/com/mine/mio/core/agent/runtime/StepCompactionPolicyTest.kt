@@ -51,7 +51,7 @@ class StepCompactionPolicyTest {
         }
 
         val ports = ChatAgentPorts(
-            assistant = Assistant("a1", "Bot", "", "m-big"),
+            assistant = Assistant("a1", "Bot", ""),
             identity = TurnIdentity("s1"),
             resolveTurn = { ResolvedTurn(currentModel, provider, SessionConfig(), emptyList()) },
             assembler = { ChatAgentPorts.AssembledPrompt(listOf(PromptMessage("user", listOf("hi")))) },

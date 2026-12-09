@@ -2,7 +2,6 @@ package com.mine.mio.core.domain.prompt.pipeline
 
 import com.mine.mio.core.domain.prompt.preset.DefaultPresetFactory
 import com.mine.mio.core.domain.session.AgentConfigResolver
-import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.BUILTIN_PRESET_ID
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.TavernPreset
@@ -11,8 +10,8 @@ import com.mine.mio.core.model.TavernPreset
 // 单轨规范：始终存在显式可视化预设；未绑定（空串）或悬空引用统一回落内置默认预设（builtin_default → DefaultPresetFactory）。
 object PromptRouteResolver {
 
-    fun effectiveConfig(config: SessionConfig?, assistant: Assistant): SessionConfig =
-        AgentConfigResolver.sessionSnapshot(config, assistant)
+    fun effectiveConfig(config: SessionConfig?, fallback: SessionConfig = SessionConfig()): SessionConfig =
+        AgentConfigResolver.sessionSnapshot(config, fallback)
 
     enum class PayloadSource { CONFIG, BUILTIN }
 

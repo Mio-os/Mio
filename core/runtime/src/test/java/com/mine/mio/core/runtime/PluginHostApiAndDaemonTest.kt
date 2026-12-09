@@ -230,7 +230,7 @@ class PluginHostApiAndDaemonTest {
     )
 
     private class FakeAssistants(modelId: String = "m1", private val configModelId: String = "") : AssistantRepository {
-        private val map = linkedMapOf("a1" to Assistant(id = "a1", name = "默认助手", avatar = "", modelId = modelId))
+        private val map = linkedMapOf("a1" to Assistant(id = "a1", name = "默认助手", avatar = ""))
         override val assistants: Flow<List<Assistant>> = flowOf(map.values.toList())
         override fun assistantsSnapshot() = map.values.toList()
         override suspend fun assistantsNow() = map.values.toList()
@@ -238,8 +238,6 @@ class PluginHostApiAndDaemonTest {
         override suspend fun upsert(assistant: Assistant) { map[assistant.id] = assistant }
         override suspend fun delete(id: String) { map.remove(id) }
         override suspend fun copy(id: String) = null
-        override suspend fun assistantConfig(id: String) = SessionConfig(chatModelId = configModelId)
-        override suspend fun updateAssistantConfig(id: String, transform: (SessionConfig) -> SessionConfig) = Unit
     }
 
     private class FakeModels : ModelRepository {

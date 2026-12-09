@@ -28,7 +28,7 @@ class ToolCheckpointTest {
 
     private val model = ModelInfo(id = "m1", wireId = "gpt-5", name = "GPT-5", providerId = "p1")
     private val provider = Provider(id = "p1", name = "OpenAI", type = ProviderType.OpenAI)
-    private val assistant = Assistant(id = "a1", name = "Mio", avatar = "", modelId = "m1")
+    private val assistant = Assistant(id = "a1", name = "Mio", avatar = "")
 
     private val dummyStream = object : ChatStreamRepository {
         override fun stream(request: ChatStreamRequest): Flow<ChatStreamEvent> = emptyFlow()

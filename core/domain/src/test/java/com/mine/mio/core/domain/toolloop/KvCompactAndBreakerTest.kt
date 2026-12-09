@@ -34,7 +34,7 @@ class KvCompactAndBreakerTest {
 
     private val model = ModelInfo(id = "m-main", name = "Main", wireId = "claude-sonnet", providerId = "p1")
     private val provider = Provider(id = "p1", name = "P", type = ProviderType.Claude, apiKey = "k")
-    private val assistant = Assistant(id = "a1", name = "Mio", avatar = "", modelId = "m-main")
+    private val assistant = Assistant(id = "a1", name = "Mio", avatar = "")
     private val toolDef = ToolDefinition("read_file", "read", JsonObject(emptyMap()), ToolSource.LOCAL)
 
     private fun fakeSettings(): UserProfileRepository = Proxy.newProxyInstance(

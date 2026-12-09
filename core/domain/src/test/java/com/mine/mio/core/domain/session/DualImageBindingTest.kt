@@ -15,7 +15,7 @@ class DualImageBindingTest {
                 if (simple != null) put("imageModelId", if (simple.isEmpty()) JsonNull else JsonPrimitive(simple))
                 if (advanced != null) put("advancedImageProfileId", if (advanced.isEmpty()) JsonNull else JsonPrimitive(advanced))
             })
-            val resolved = AgentConfigResolver.resolve(parent, AgentConfigSource(AgentConfigScope.ASSISTANT, "assistant"), overrides).values
+            val resolved = AgentConfigResolver.resolve(parent, AgentConfigSource(AgentConfigScope.SESSION, "s1"), overrides).values
             assertEquals(simple ?: "legacy", resolved.imageModelId); assertEquals(advanced ?: "profile", resolved.advancedImageProfileId)
             assertEquals(resolved, Json.decodeFromString<SessionConfig>(Json.encodeToString(resolved)))
             val delegated = AgentConfigResolver.forDelegation(resolved)

@@ -31,7 +31,7 @@ import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Test
 
 class PetTasksTest {
-    private val assistant = Assistant(id = "assistant", name = "助手", avatar = "", modelId = "")
+    private val assistant = Assistant(id = "assistant", name = "助手", avatar = "")
     private val run = AgentRunView("run", "bound", RunSource.USER, AgentRunView.State.COMPLETED, "reply", null)
     private val parts = listOf(ChatMessagePart.Text("第一段"), ChatMessagePart.Text("第二段"))
     private val replies = mapOf(

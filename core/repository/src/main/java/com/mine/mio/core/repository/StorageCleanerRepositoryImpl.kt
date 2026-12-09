@@ -82,7 +82,6 @@ class StorageCleanerRepositoryImpl(
         }
         agentConfigDao?.let { dao ->
             runCatching {
-                dao.deleteOrphanAssistants()
                 dao.deleteOrphanSessions()
                 dao.deleteOrphanTasks()
             }

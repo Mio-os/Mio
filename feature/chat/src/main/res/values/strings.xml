@@ -302,4 +302,6 @@
     <string name="chat_flow_cancelled">已取消</string>
     <string name="chat_flow_interrupted">已中断</string>
     <string name="image_cloud_retry">重新加载图片</string>
+    <string name="chat_config_reset_global">跟随全局</string>
+    <string name="chat_config_reset_global_done">已恢复跟随全局配置</string>
 </resources>
