@@ -76,24 +76,24 @@ class MemoryMacrosInPresetRouteTest {
     }
 
     @Test
-    fun sixPoolsInOrderInsideOneTemplate() {
-        // 用户可把三级写进同一条，顺序由用户在预设里摆放决定（引擎不排序）
+    fun fourPoolsInOrderInsideOneTemplate() {
+        // 用户可把两级写进同一条，顺序由用户在预设里摆放决定（引擎不排序）
         val pools = MemoryPools(
-            session = "S", workspace = "W", global = "G",
-            profileSession = "ps", profileWorkspace = "pw", profileGlobal = "pg",
+            workspace = "W", global = "G",
+            profileWorkspace = "pw", profileGlobal = "pg",
         )
         val result = PromptBuilder.build(
             card = card(),
             preset = preset(
-                mainContent = "{{memory_session}}/{{memory_workspace}}/{{memory_global}}" +
-                    "|{{profile_session}}/{{profile_workspace}}/{{profile_global}}",
+                mainContent = "{{memory_workspace}}/{{memory_global}}" +
+                    "|{{profile_workspace}}/{{profile_global}}",
             ),
             history = emptyList(),
             config = config(pools),
         )
         val all = result.messages.joinToString("") { it.content }
-        assertTrue(all.contains("S/W/G"), "三级综合记忆应按模板顺序展开；实际=$all")
-        assertTrue(all.contains("ps/pw/pg"), "三级画像应按模板顺序展开；实际=$all")
+        assertTrue(all.contains("W/G"), "两级综合记忆应按模板顺序展开；实际=$all")
+        assertTrue(all.contains("pw/pg"), "两级画像应按模板顺序展开；实际=$all")
     }
 
     @Test

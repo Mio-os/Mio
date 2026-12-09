@@ -25,7 +25,6 @@ class MemoryFileEditViewModel(
         val loaded: Boolean = false,
         val scope: String = "global",
         val workspaceId: String = "",
-        val sessionId: String = "",
         val category: MemoryCategory = MemoryCategory.COMPREHENSIVE,
         // 定位锚 = 加载时的文件名（改名后保存仍指向它）
         val key: String = "",
@@ -63,21 +62,20 @@ class MemoryFileEditViewModel(
         )
     }
 
-    // scope + 路由 workspaceId/sessionId → 域（global 两 id 均忽略）
-    private fun fileScope(scope: String, workspaceId: String, sessionId: String): MemoryScope = when (scope) {
+    // scope + 路由 workspaceId → 域（global 忽略 id）
+    private fun fileScope(scope: String, workspaceId: String): MemoryScope = when (scope) {
         "workspace" -> MemoryScope.workspace(workspaceId)
-        "session" -> MemoryScope.session(sessionId)
         else -> MemoryScope.global()
     }
 
-    fun load(name: String, category: String, scope: String, workspaceId: String, sessionId: String = "") {
+    fun load(name: String, category: String, scope: String, workspaceId: String) {
         if (_uiState.value.loaded) return
         viewModelScope.launch {
             val fileCategory = categoryOf(category)
-            val file = memoryRepo.getFile(fileScope(scope, workspaceId, sessionId), fileCategory, name)
+            val file = memoryRepo.getFile(fileScope(scope, workspaceId), fileCategory, name)
             if (file == null) {
                 _uiState.value = UiState(
-                    loaded = true, scope = scope, workspaceId = workspaceId, sessionId = sessionId,
+                    loaded = true, scope = scope, workspaceId = workspaceId,
                     category = fileCategory, key = name, name = name,
                     error = "记忆文件不存在（可能已被删除）",
                 )
@@ -87,7 +85,6 @@ class MemoryFileEditViewModel(
                 loaded = true,
                 scope = scope,
                 workspaceId = workspaceId,
-                sessionId = sessionId,
                 category = file.category,
                 key = file.name,
                 name = file.name,
@@ -115,7 +112,7 @@ class MemoryFileEditViewModel(
         update { it.copy(pinned = pinned) }
         viewModelScope.launch {
             memoryRepo.setPinned(
-                fileScope(state.scope, state.workspaceId, state.sessionId),
+                fileScope(state.scope, state.workspaceId),
                 state.category,
                 state.key,
                 pinned,
@@ -131,7 +128,7 @@ class MemoryFileEditViewModel(
                 _uiState.value = _uiState.value.copy(saving = true, saved = false, error = null)
                 val state = _uiState.value
                 val result = memoryRepo.updateFileFields(
-                    scope = fileScope(state.scope, state.workspaceId, state.sessionId),
+                    scope = fileScope(state.scope, state.workspaceId),
                     category = state.category,
                     name = state.key,
                     newName = state.name,

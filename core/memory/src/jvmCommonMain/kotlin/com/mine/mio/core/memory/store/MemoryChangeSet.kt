@@ -65,8 +65,7 @@ internal class MemoryChangeSet(val run: String) {
     }
 
     private fun scopeLabel(type: String) = when (type) {
-        "SESSION" -> "会话"
-        "ASSISTANT" -> "助手"
+        "WORKSPACE" -> "工作区"
         else -> "全局"
     }
 }

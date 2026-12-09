@@ -38,7 +38,7 @@ class MemoryBatchTest {
         SessionRepository::class.java.classLoader,
         arrayOf(SessionRepository::class.java),
     ) { _, method, _ -> error(method.name) } as SessionRepository
-    private val root = MemoryScope.session("root")
+    private val root = MemoryScope.workspace("w1")
     private val global = MemoryScope.global()
     private val category = MemoryCategory.COMPREHENSIVE
 
@@ -84,7 +84,7 @@ class MemoryBatchTest {
     private suspend fun batch(
         message: String,
         at: Long = 1,
-        owner: ConversationMemoryOwner = ConversationMemoryOwner(root.id, "assistant"),
+        owner: ConversationMemoryOwner = ConversationMemoryOwner("root", root.id),
     ) = MemoryBatch(UUID.randomUUID().toString(), root, listOf(message), owner, sessions, db, repo, mapOf(message to at)).also {
         it.call("memory_read")
     }
@@ -103,15 +103,15 @@ class MemoryBatchTest {
     @Test
     fun moveAndForgetPreserveOtherFactsAndRedactOriginalEvidence() = runBlocking {
         val first = batch("original")
-        first.write("session", "水彩\n保留")
+        first.write("workspace", "水彩\n保留")
         first.commit()
         val move = batch("promotion", 2)
         move.write("global", "水彩")
-        move.write("session", "保留")
+        move.write("workspace", "保留")
         assertNull(repo.getFile(global, category, "偏好"))
         move.commit()
         assertEquals("保留", repo.getFile(root, category, "偏好")!!.content)
-        assertEquals("从会话移入", changes(global).single().operation)
+        assertEquals("从工作区移入", changes(global).single().operation)
         assertEquals(move.id, changes(root).first().runId)
         val forget = batch("forget", 3)
         assertFalse(forget.call("memory_delete", "scope" to "global", "name" to "偏好", "forget" to "true").isError)
@@ -131,11 +131,11 @@ class MemoryBatchTest {
     @Test
     fun concurrentEditRollsBackWholeMoveAndReceipt() = runBlocking {
         val seed = batch("first")
-        seed.write("session", "旧条目")
+        seed.write("workspace", "旧条目")
         seed.commit()
         val stale = batch("second")
         stale.write("global", "旧条目")
-        stale.write("session", "其余")
+        stale.write("workspace", "其余")
         repo.writeFile(root, category, "偏好", "更新后的正文", null)
         assertThrows(MemoryVersionConflict::class.java) { runBlocking { stale.commit(recordReceipt = true) } }
         assertNull(repo.getFile(global, category, "偏好"))
@@ -156,10 +156,10 @@ class MemoryBatchTest {
     }
 
     @Test
-    fun globalPageCannotEditAssistantOrCommitOtherStagedWorkAfterError() = runBlocking {
+    fun globalPageCannotEditWorkspaceOrCommitOtherStagedWorkAfterError() = runBlocking {
         val restricted = batch("example", owner = ConversationMemoryOwner(null, null))
         restricted.write("global", "允许")
-        assertTrue(restricted.call("memory_write", "name" to "偏好", "scope" to "assistant", "content" to "越界").isError)
+        assertTrue(restricted.call("memory_write", "name" to "偏好", "scope" to "workspace", "content" to "越界").isError)
         assertThrows(IllegalStateException::class.java) { runBlocking { restricted.commit() } }
         assertTrue(repo.getFiles(global).isEmpty())
     }

@@ -146,7 +146,6 @@ class MemoryDeleteTool internal constructor(
 // scope 参数 → 级（缺省 workspace；具体 id 由调用方结合 resolver 填）。
 internal fun fileScopeOf(scopeRaw: String): MemoryScope = when (scopeRaw.trim().lowercase()) {
     "global" -> MemoryScope.global()
-    "session" -> MemoryScope(MemoryScopeType.SESSION, "")
     else -> MemoryScope(MemoryScopeType.WORKSPACE, "")
 }
 
@@ -157,20 +156,15 @@ internal fun categoryOf(categoryRaw: String): MemoryCategory =
 // 四元组定位结果（scope/category 或可读错误）。
 internal data class MemoryTarget(val scope: MemoryScope?, val category: MemoryCategory?, val error: String?)
 
-// scope + category + resolver → 具体级与栏（workspace/session 需语境 id；缺语境 = 可读错误）。
+// scope + category + resolver → 具体级与栏（workspace 需语境 id；缺语境 = 可读错误）。
 internal suspend fun MemoryContextResolver.resolveTarget(scopeRaw: String, categoryRaw: String): MemoryTarget {
     val category = categoryOf(categoryRaw)
     val scope = fileScopeOf(scopeRaw)
     return when (scope.type) {
         MemoryScopeType.WORKSPACE -> {
             val workspaceId = workspaceId()
-                ?: return MemoryTarget(scope, category, "❌ 当前会话未绑定工作区，无法操作工作区记忆；如要操作全局请传 scope=\"global\"，或操作会话传 scope=\"session\"。")
+                ?: return MemoryTarget(scope, category, "❌ 当前会话未绑定工作区，无法操作工作区记忆；如要操作全局请传 scope=\"global\"。")
             MemoryTarget(MemoryScope.workspace(workspaceId), category, null)
-        }
-        MemoryScopeType.SESSION -> {
-            val sessionId = sessionId()
-                ?: return MemoryTarget(scope, category, "❌ 当前没有会话语境，无法操作会话记忆。")
-            MemoryTarget(MemoryScope.session(sessionId), category, null)
         }
         MemoryScopeType.GLOBAL -> MemoryTarget(MemoryScope.global(), category, null)
     }
@@ -178,8 +172,8 @@ internal suspend fun MemoryContextResolver.resolveTarget(scopeRaw: String, categ
 
 private fun kotlinx.serialization.json.JsonObjectBuilder.putScopeSchema() = put("scope", buildJsonObject {
     put("type", "string")
-    put("enum", buildJsonArray { add("workspace"); add("session"); add("global") })
-    put("description", "级：workspace = 当前工作区（项目）记忆（缺省）/ session = 所属主会话记忆 / global = 用户全局记忆")
+    put("enum", buildJsonArray { add("workspace"); add("global") })
+    put("description", "级：workspace = 当前工作区（项目）记忆（缺省）/ global = 用户全局记忆")
 })
 
 private fun kotlinx.serialization.json.JsonObjectBuilder.putCategorySchema() = put("category", buildJsonObject {

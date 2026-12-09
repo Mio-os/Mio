@@ -13,12 +13,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 // 池装配契约：只收 pinned=true 文件；只放 body（不加标题/分隔标签）；多文件空行分隔；
-// 池内顺序 = sortOrder 升序（同值按 name 兜底）；空池 = 空串；六级各取各的。
+// 池内顺序 = sortOrder 升序（同值按 name 兜底）；空池 = 空串；两级两栏各取各的。
 class MemoryPoolBuilderTest {
 
     private val global = MemoryScope.global()
     private val workspace = MemoryScope.workspace("w1")
-    private val session = MemoryScope.session("s1")
 
     private fun file(
         scope: MemoryScope,
@@ -42,8 +41,8 @@ class MemoryPoolBuilderTest {
         MemoryPoolBuilder(FakeRepo(files.toList()))
 
     @Test
-    fun `空库六级全空串`() = runBlocking {
-        val pools = builder().build(sessionId = "s1", workspaceId = "w1")
+    fun `空库四池全空串`() = runBlocking {
+        val pools = builder().build(workspaceId = "w1")
         assertEquals(MemoryPools.EMPTY, pools)
     }
 
@@ -52,7 +51,7 @@ class MemoryPoolBuilderTest {
         val pools = builder(
             file(global, "甲", body = "- 甲"),
             file(global, "乙", body = "- 乙", pinned = true),
-        ).build("s1", "a1")
+        ).build("w1")
         assertEquals("- 乙", pools.global, "非常驻文件不得进池")
     }
 
@@ -60,7 +59,7 @@ class MemoryPoolBuilderTest {
     fun `只放 body 不加标题`() = runBlocking {
         val pools = builder(
             file(global, "饮食", body = "- 不吃香菜\n- 喜欢川菜", pinned = true),
-        ).build("s1", "a1")
+        ).build("w1")
         assertEquals("- 不吃香菜\n- 喜欢川菜", pools.global)
         // 关键：不得出现 frontmatter 或标题包装
         assertTrue(!pools.global.contains("name:"), "不得含 frontmatter")
@@ -73,7 +72,7 @@ class MemoryPoolBuilderTest {
         val pools = builder(
             file(global, "甲", body = "- A", pinned = true, sortOrder = 0),
             file(global, "乙", body = "- B", pinned = true, sortOrder = 1),
-        ).build("s1", "a1")
+        ).build("w1")
         assertEquals("- A\n\n- B", pools.global)
     }
 
@@ -83,49 +82,41 @@ class MemoryPoolBuilderTest {
             file(global, "c", body = "- c", pinned = true, sortOrder = 2),
             file(global, "a", body = "- a", pinned = true, sortOrder = 0),
             file(global, "b", body = "- b", pinned = true, sortOrder = 1),
-        ).build("s1", "a1")
+        ).build("w1")
         assertEquals("- a\n\n- b\n\n- c", pools.global)
 
         val tie = builder(
             file(global, "乙", body = "- 乙", pinned = true, sortOrder = 0),
             file(global, "甲", body = "- 甲", pinned = true, sortOrder = 0),
-        ).build("s1", "a1")
+        ).build("w1")
         // 同 sortOrder 按 name 升序（Kotlin String 自然序 = UTF-16 码点序，乙 U+4E59 < 甲 U+7532）
         assertEquals("- 乙\n\n- 甲", tie.global)
     }
 
     @Test
-    fun `三级与两栏各取各的不串`() = runBlocking {
+    fun `两级与两栏各取各的不串`() = runBlocking {
         val pools = builder(
-            file(session, "会话综合", body = "- S", pinned = true),
             file(workspace, "工作区综合", body = "- W", pinned = true),
             file(global, "全局综合", body = "- G", pinned = true),
-            file(session, "会话画像", category = MemoryCategory.PROFILE, body = "- ps", pinned = true),
             file(workspace, "工作区画像", category = MemoryCategory.PROFILE, body = "- pw", pinned = true),
             file(global, "全局画像", category = MemoryCategory.PROFILE, body = "- pg", pinned = true),
-        ).build("s1", "w1")
+        ).build("w1")
 
-        assertEquals("- S", pools.session)
         assertEquals("- W", pools.workspace)
         assertEquals("- G", pools.global)
-        assertEquals("- ps", pools.profileSession)
         assertEquals("- pw", pools.profileWorkspace)
         assertEquals("- pg", pools.profileGlobal)
     }
 
     @Test
-    fun `语境缺失的级恒空`() = runBlocking {
-        // 全局沉淀路：sessionId/workspaceId 均 null ⇒ 只有全局池有值
+    fun `无工作区时工作区池恒空`() = runBlocking {
         val pools = builder(
-            file(session, "s", body = "- S", pinned = true),
             file(workspace, "w", body = "- W", pinned = true),
             file(global, "g", body = "- G", pinned = true),
-        ).build(sessionId = null, workspaceId = null)
+        ).build(workspaceId = null)
 
-        assertEquals("", pools.session)
         assertEquals("", pools.workspace)
         assertEquals("- G", pools.global)
-        assertEquals("", pools.profileSession)
         assertEquals("", pools.profileWorkspace)
     }
 
@@ -135,7 +126,7 @@ class MemoryPoolBuilderTest {
             file(global, "甲", body = "- A", pinned = true, sortOrder = 0),
             file(global, "空", body = "   ", pinned = true, sortOrder = 1),
             file(global, "乙", body = "- B", pinned = true, sortOrder = 2),
-        ).build("s1", "a1")
+        ).build("w1")
         assertEquals("- A\n\n- B", pools.global, "空正文不占位、不产生三重换行")
     }
 
@@ -153,6 +144,5 @@ class MemoryPoolBuilderTest {
         override suspend fun deleteScopeFiles(scope: MemoryScope): Unit = TODO()
         override suspend fun setPinned(scope: MemoryScope, category: MemoryCategory, name: String, pinned: Boolean): Unit = TODO()
         override suspend fun reorder(scope: MemoryScope, category: MemoryCategory, orderedNames: List<String>): Unit = TODO()
-        override suspend fun deleteSessionMemory(sessionId: String): Unit = TODO()
     }
 }

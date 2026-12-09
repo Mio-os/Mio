@@ -85,7 +85,7 @@ class DevPresetsTest {
     }
 
     @Test
-    fun `memory preset defines three-tier scope rules`() {
+    fun `memory preset defines two-tier scope rules`() {
         val p = MemoryPresets.createConversation()
         assertEquals("整理记忆", p.name)
         assertEquals(14, p.entries.size)
@@ -102,8 +102,7 @@ class DevPresetsTest {
         assertEquals(listOf("memoryDiscipline"), ids.filterNot { it in DefaultPresetFactory.DEFAULT_ORDER })
         assertEquals("", p.entries.first { it.identifier == "main" }.content)
         val body = p.entries.first { it.identifier == "memoryDiscipline" }.content
-        assertTrue(body.contains("scope=\"session\""))
-        assertTrue(body.contains("scope=\"assistant\""))
+        assertTrue(body.contains("scope=\"workspace\""))
         assertTrue(body.contains("scope=\"global\""))
         assertTrue(body.contains("category=\"profile\""))
         assertTrue(body.contains("category=\"comprehensive\""))

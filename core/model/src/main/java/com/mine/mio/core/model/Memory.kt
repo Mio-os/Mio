@@ -4,9 +4,9 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 // 记忆域模型（纯数据）；markdown 解析/拼装住 core:memory 实现层
-enum class MemoryScopeType { SESSION, WORKSPACE, GLOBAL }
+enum class MemoryScopeType { WORKSPACE, GLOBAL }
 
-// 一个记忆作用域：GLOBAL（id 恒空串）/ WORKSPACE（id = 工作区 id）/ SESSION（id = 会话 id）
+// 一个记忆作用域：GLOBAL（id 恒空串）/ WORKSPACE（id = 工作区 id）
 @Serializable
 data class MemoryScope(
     val type: MemoryScopeType,
@@ -14,7 +14,6 @@ data class MemoryScope(
 ) {
     companion object {
         fun global() = MemoryScope(MemoryScopeType.GLOBAL, "")
-        fun session(sessionId: String) = MemoryScope(MemoryScopeType.SESSION, sessionId)
         fun workspace(workspaceId: String) = MemoryScope(MemoryScopeType.WORKSPACE, workspaceId)
     }
 }

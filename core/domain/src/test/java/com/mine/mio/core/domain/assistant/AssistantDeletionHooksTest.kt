@@ -77,7 +77,6 @@ class AssistantDeletionHooksTest {
         override suspend fun reorder(
             scope: MemoryScope, category: com.mine.mio.core.model.MemoryCategory, orderedNames: List<String>,
         ) = TODO()
-        override suspend fun deleteSessionMemory(sessionId: String) = Unit
     }
 
     private class FakeSessions : SessionRepository {

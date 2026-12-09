@@ -104,8 +104,6 @@ class MemoryFileEditScreenLayoutTest {
             category: MemoryCategory,
             orderedNames: List<String>,
         ) = Unit
-
-        override suspend fun deleteSessionMemory(sessionId: String) = Unit
     }
 
     private fun screen(file: MemoryFile?) {

@@ -135,7 +135,6 @@ class PluginHostExtendedApiTest {
         override suspend fun deleteScopeFiles(scope: MemoryScope) = Unit
         override suspend fun setPinned(scope: MemoryScope, category: MemoryCategory, name: String, pinned: Boolean) = Unit
         override suspend fun reorder(scope: MemoryScope, category: MemoryCategory, orderedNames: List<String>) = Unit
-        override suspend fun deleteSessionMemory(sessionId: String) = Unit
     }
 
     private class InMemoryKbRepo : KnowledgeBaseRepository {

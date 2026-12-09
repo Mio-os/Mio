@@ -68,7 +68,6 @@ internal class FakeMemoryRepository : MemoryRepository {
         reorderGate?.await()
         reorderCalls += Triple(scope, category, orderedNames)
     }
-    override suspend fun deleteSessionMemory(sessionId: String): Unit = TODO()
     fun emitFiles(scope: MemoryScope, files: List<MemoryFile>) {
         fileStates.getOrPut(scope) { MutableStateFlow(emptyList()) }.value = files
     }

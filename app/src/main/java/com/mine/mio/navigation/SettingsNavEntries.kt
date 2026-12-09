@@ -145,7 +145,6 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(
             category = key.category,
             scope = key.scope,
             workspaceId = key.workspaceId,
-            sessionId = key.sessionId,
             fallback = slots.memoryFile.value,
             onBack = { backStack.removeLastOrNull() },
         )

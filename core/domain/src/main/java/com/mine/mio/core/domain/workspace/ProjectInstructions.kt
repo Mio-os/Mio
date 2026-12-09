@@ -5,7 +5,7 @@ private const val MAX_DOCUMENT_BYTES = 32 * 1024
 private const val MAX_IMPORT_DEPTH = 4
 private const val MAX_DOCUMENTS_PER_DIRECTORY = 24
 
-enum class InstructionFamily { GEMINI, CLAUDE, AGENTS }
+enum class InstructionFamily { GEMINI, CLAUDE, CLAUDE_LOCAL, AGENTS }
 
 data class ProjectInstruction(
     val family: InstructionFamily,
@@ -33,6 +33,7 @@ internal suspend fun readProjectInstructions(
             val names = when (family) {
                 InstructionFamily.GEMINI -> listOf("GEMINI.md")
                 InstructionFamily.CLAUDE -> listOf("CLAUDE.md", ".claude/CLAUDE.md")
+                InstructionFamily.CLAUDE_LOCAL -> listOf("CLAUDE.local.md")
                 InstructionFamily.AGENTS -> listOf("AGENTS.override.md", "AGENTS.md")
             }
             var selected: WorkspaceText? = null

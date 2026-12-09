@@ -77,13 +77,13 @@ class MemoryWriteTest {
     }
 
     @Test
-    fun `SESSION 域文件写放行（会话文件随本会话同寿）`() = suspendTest {
+    fun `WORKSPACE 域文件写放行（工作区记忆随工作区同寿）`() = suspendTest {
         val (fakes, repo) = repo()
-        val session = MemoryScope(MemoryScopeType.SESSION, "s1")
-        val result = repo.writeFile(session, food, "本局约定", "x", "new")
+        val workspace = MemoryScope(MemoryScopeType.WORKSPACE, "w1")
+        val result = repo.writeFile(workspace, food, "项目约定", "x", "new")
         assertTrue(result is MemoryWriteResult.Success)
-        assertEquals("x", repo.getFile(session, food, "本局约定")?.content)
-        assertEquals(1, fakes.file.getByScope("SESSION", "s1").size)
+        assertEquals("x", repo.getFile(workspace, food, "项目约定")?.content)
+        assertEquals(1, fakes.file.getByScope("WORKSPACE", "w1").size)
     }
 
     @Test

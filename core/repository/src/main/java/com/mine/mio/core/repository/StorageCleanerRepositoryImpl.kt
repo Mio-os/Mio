@@ -209,7 +209,6 @@ class StorageCleanerRepositoryImpl(
     ): List<Pair<MemoryScope, Pair<Int, Long>>> =
         memory.listNonGlobalScopes().mapNotNull { scope ->
             val isOrphan = when (scope.type) {
-                MemoryScopeType.SESSION -> scope.id !in liveSessions
                 MemoryScopeType.WORKSPACE -> scope.id !in liveWorkEnvs
                 MemoryScopeType.GLOBAL -> false
             }

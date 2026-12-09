@@ -46,7 +46,6 @@ class SessionLifecycle(
             withContext(Dispatchers.IO) {
                 affected.forEach { id ->
                     kernel.forget(id)
-                    memory.deleteSessionMemory(id)
                     automation.deleteByAnchor(id)
                     todos.delete(id)
                     sessionRecorder?.deleteSession(id)

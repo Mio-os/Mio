@@ -109,9 +109,9 @@
     <string name="chat_slash_skills_title">技能</string>
     <string name="chat_slash_empty">暂无</string>
 
-    <!-- 配置区·记忆（#55：tile 点击跳 SessionMemoryRoute 全屏页，sheet 版已退役；页面文案在 feature:memory） -->
+    <!-- 配置区·记忆（两层：有工作区直达工作区记忆，日常直达全局记忆） -->
     <string name="chat_config_memory">记忆</string>
-    <string name="chat_config_memory_value">本会话记忆</string>
+    <string name="chat_config_memory_value">工作区 / 全局</string>
 
     <!-- 子代理（工具异步 T4，配置面板「子代理」块 + 会话 sheet） -->
     <string name="chat_subagent_title">子代理</string>

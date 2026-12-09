@@ -157,31 +157,17 @@ class ScopedMemoryExtractionSettingsTest {
     }
 
     @Test
-    fun `会话记忆页未物化配置时继承全局配置且写入不抹除其他键`() = runTest {
-        val configRepo = FakeConfigRepo(
-            SessionConfig(chatModelId = "global-chat", memoryAutoExtract = true, memoryExtractPresetId = "custom-p"),
-        )
-        val sessionRepo = FakeSessionRepo(
-            listOf(ChatSession(id = "s1", title = "测试", assistantId = "a1", config = null)),
-        )
+    fun `工作区记忆页不展示自动提取设置`() = runTest {
         val vm = ScopedMemoryViewModel(
             memoryRepo = FakeMemoryRepository(),
-            configRepo = configRepo,
-            sessionRepo = sessionRepo,
+            configRepo = FakeConfigRepo(),
+            sessionRepo = FakeSessionRepo(),
             modelRepo = FakeModelRepo(testModels()),
             presetRepo = FakePresetRepo(testPresets()),
         )
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.extractionSettings.toList(mutableListOf()) }
-        vm.bind(MemoryScope.session("s1"))
+        vm.bind(MemoryScope.workspace("w1"))
 
-        val inherited = checkNotNull(vm.extractionSettings.value)
-        assertTrue(inherited.autoExtract)
-        assertEquals("custom-p", inherited.presetId)
-
-        vm.onAutoExtractToggle(false)
-        val saved = checkNotNull(sessionRepo.getById("s1")?.config)
-        assertFalse(saved.memoryAutoExtract)
-        assertEquals("global-chat", saved.chatModelId)
-        assertEquals("custom-p", saved.memoryExtractPresetId)
+        assertNull(vm.extractionSettings.value)
     }
 }

@@ -6,25 +6,22 @@ import com.mine.mio.core.domain.session.resolveMemoryOwner
 import com.mine.mio.core.model.MemoryCategory
 import com.mine.mio.core.model.MemoryScope
 
-// 记忆注入池装配：{{memory_*}} / {{profile_*}} 六宏的取值源，由 ChatPromptAssembler 调用。
+// 记忆注入池装配：{{memory_workspace}} / {{memory_global}} / {{profile_workspace}} / {{profile_global}} 四宏取值源。
 // 每级每栏取常驻文件正文按序拼接，只放 body、空池为空串；跨级不合并，顺序由预设摆位决定。
 class MemoryPoolBuilder(private val repo: MemoryRepository) {
 
     suspend fun buildForSession(sessions: SessionRepository, sessionId: String): MemoryPools {
         val owner = sessions.resolveMemoryOwner(sessionId)
-        return build(owner?.sessionId, owner?.workspaceId)
+        return build(owner?.workspaceId)
     }
 
-    // 六级一次查齐，池拼装在 IO 线程。
-    suspend fun build(sessionId: String?, workspaceId: String?): MemoryPools {
-        val session = sessionId?.takeIf { it.isNotBlank() }?.let { MemoryScope.session(it) }
+    // 两层（工作区 + 全局）× 两栏一次查齐。
+    suspend fun build(workspaceId: String?): MemoryPools {
         val workspace = workspaceId?.takeIf { it.isNotBlank() }?.let { MemoryScope.workspace(it) }
         val global = MemoryScope.global()
         return MemoryPools(
-            session = poolOf(session, MemoryCategory.COMPREHENSIVE),
             workspace = poolOf(workspace, MemoryCategory.COMPREHENSIVE),
             global = poolOf(global, MemoryCategory.COMPREHENSIVE),
-            profileSession = poolOf(session, MemoryCategory.PROFILE),
             profileWorkspace = poolOf(workspace, MemoryCategory.PROFILE),
             profileGlobal = poolOf(global, MemoryCategory.PROFILE),
         )

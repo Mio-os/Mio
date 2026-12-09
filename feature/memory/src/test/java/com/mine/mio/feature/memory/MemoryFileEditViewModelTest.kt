@@ -74,7 +74,6 @@ class MemoryFileEditViewModelTest {
             setPinnedCalls += Triple(scope, category, name to pinned)
         }
         override suspend fun reorder(scope: MemoryScope, category: MemoryCategory, orderedNames: List<String>): Unit = TODO()
-        override suspend fun deleteSessionMemory(sessionId: String): Unit = TODO()
     }
 
     private fun file(name: String, category: MemoryCategory = MemoryCategory.PROFILE, content: String = "c") =
