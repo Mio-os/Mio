@@ -28,17 +28,16 @@ class ShellExecutorPrepareTest {
     private fun createEnv(): String = WorkEnvStore(baseDir).create("测试区").id
 
     // 让 Doctor 判 Installed：meta 落盘 + root/bin/sh 在场；withSh=false = 判 Broken
-    private fun installFakeImage(envId: String, withSh: Boolean = true) {
-        val envDir = WorkEnvStore(baseDir).envDirFor(envId)!!
-        val rootfsDir = RootfsDoctor.envRootfsDir(envDir)
-        // 容器目录必须在场（否则 Doctor 判 NotInstalled 而非 Broken）
+    private fun installFakeImage(withSh: Boolean = true) {
+        val containerDir = WorkEnvStore(baseDir).containerDir().apply { mkdirs() }
+        val rootfsDir = RootfsDoctor.envRootfsDir(containerDir)
         rootfsDir.mkdirs()
         RootfsMetaIo.writeAtomic(
-            RootfsDoctor.envMetaFile(envDir),
+            RootfsDoctor.envMetaFile(containerDir),
             RootfsMeta(imageId = "test-1.0-aarch64", displayName = "测试镜像", version = "1.0", abi = "aarch64"),
         )
         if (withSh) {
-            val bin = File(RootfsDoctor.envRootTree(envDir), "bin").apply { mkdirs() }
+            val bin = File(RootfsDoctor.envRootTree(containerDir), "bin").apply { mkdirs() }
             File(bin, "sh").writeText("#!/bin/sh\n")
         }
     }
@@ -53,27 +52,27 @@ class ShellExecutorPrepareTest {
         )
 
     @Test
-    fun `工作区不存在_抛可读异常`() {
+    fun `工作目录不存在_抛可读异常`() {
         val e = assertThrows<WorkEnvShellException> {
             prepareLaunch("no-such-env")
         }
-        assertTrue(e.message!!.contains("不存在或已删除"))
+        assertTrue(e.message!!.contains("不存在"))
     }
 
     @Test
-    fun `容器未安装_抛可读异常并指路配置页`() {
+    fun `容器未安装_抛可读异常并指路工作环境页`() {
         val envId = createEnv()
         val e = assertThrows<WorkEnvShellException> {
             prepareLaunch(envId)
         }
         assertTrue(e.message!!.contains("容器未安装"))
-        assertTrue(e.message!!.contains("安装容器"))
+        assertTrue(e.message!!.contains("工作环境"))
     }
 
     @Test
     fun `容器损坏_抛可读异常并带原因`() {
         val envId = createEnv()
-        installFakeImage(envId, withSh = false) // meta 在但 bin/sh 缺 = Doctor 判 Broken
+        installFakeImage(withSh = false) // meta 在但 bin/sh 缺 = Doctor 判 Broken
         val e = assertThrows<WorkEnvShellException> {
             prepareLaunch(envId)
         }
@@ -84,7 +83,7 @@ class ShellExecutorPrepareTest {
     @Test
     fun `proot 缺席_抛可读异常_绝无裸跑宿主旁路`() {
         val envId = createEnv()
-        installFakeImage(envId) // 本区 rootfs 全就位，唯 libDir 无 proot 两件套
+        installFakeImage() // 全局 rootfs 全就位，唯 libDir 无 proot 两件套
         val e = assertThrows<WorkEnvShellException> {
             prepareLaunch(envId)
         }

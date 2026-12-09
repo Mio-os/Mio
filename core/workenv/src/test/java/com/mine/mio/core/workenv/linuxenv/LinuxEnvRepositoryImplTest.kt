@@ -44,19 +44,18 @@ class LinuxEnvRepositoryImplTest {
     }
 
     @Test
-    fun `容器路径指向本区 rootfs 且为绝对路径`() {
+    fun `容器路径指向全局共享 rootfs 且为绝对路径`() {
         val envId = WorkEnvStore(dir).create("测试区").id
         val path = repo().containerPath(envId)
         assertTrue(File(path).isAbsolute, "必须是绝对路径（真机从手机根目录起写）: $path")
-        assertTrue(path.replace('\\', '/').endsWith("/envs/$envId/rootfs"), "实测: $path")
+        assertTrue(path.replace('\\', '/').endsWith("/container/rootfs"), "实测: $path")
     }
 
     @Test
-    fun `卸载_未装为空操作_不存在区为可读错误`() = runBlocking {
+    fun `卸载未装全局容器为空操作`() = runBlocking {
         val envId = WorkEnvStore(dir).create("测试区").id
         // 未装时卸载是空操作（目录不存在 = 成功），不产生错误文本
         assertNull(repo().uninstall(envId))
-        // 不存在的区 = 可读错误而非异常
-        assertNotNull(repo().uninstall("ghost-env"))
+        assertNull(repo().uninstall())
     }
 }

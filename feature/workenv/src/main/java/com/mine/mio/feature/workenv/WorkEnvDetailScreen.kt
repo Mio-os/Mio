@@ -14,7 +14,6 @@ import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.model.WorkEnv
 import com.mine.mio.feature.workenv.component.WorkEnvDetailContent
-import com.mine.mio.feature.workenv.component.WorkEnvExtensionActions
 import com.mine.mio.feature.workenv.component.rememberWorkEnvSafActions
 import org.koin.androidx.compose.koinViewModel
 
@@ -109,15 +108,6 @@ fun WorkEnvDetailScreen(
         onDeleteFileConfirm = viewModel::onDeleteFileConfirm,
         onImportClick = saf.launchImport,
         onExportClick = saf.launchExport,
-        onInstallClick = viewModel::onInstallClick,
-        onReinstallClick = viewModel::onReinstallClick,
-        onInstallUrlChange = viewModel::onInstallUrlChange,
-        onInstallConfirm = viewModel::onInstallConfirm,
         onMemoryClick = { onMemoryClick(uiState.envId.ifBlank { envId }) },
-        extensionActions = WorkEnvExtensionActions(
-            onGlobalChange = viewModel::onExtensionGlobalChange,
-            onNativeShellChange = viewModel::onExtensionNativeShellChange,
-            onPermissionState = viewModel::onAllFilesPermissionState,
-        ),
     )
 }

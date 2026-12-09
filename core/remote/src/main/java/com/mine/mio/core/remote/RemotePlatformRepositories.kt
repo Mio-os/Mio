@@ -143,8 +143,12 @@ internal class RemoteLinuxEnvRepository(
     override suspend fun imageInfo(envId: String): RootfsImageInfo? =
         client.get<LinuxEnvActionResponseDto>("/linux-env/${enc(envId)}/image").imageInfo
 
-    override fun statusOf(envId: String): LinuxEnvStatus =
-        latestSnapshot.get().statuses[envId] ?: LinuxEnvStatus.NotInstalled
+    override fun statusOf(envId: String): LinuxEnvStatus {
+        val map = latestSnapshot.get().statuses
+        return map[LinuxEnvRepository.GLOBAL_CONTAINER_ID]
+            ?: map[envId]
+            ?: LinuxEnvStatus.NotInstalled
+    }
 
     override fun containerPath(envId: String): String =
         containerPaths[envId] ?: runBlocking(Dispatchers.IO) {

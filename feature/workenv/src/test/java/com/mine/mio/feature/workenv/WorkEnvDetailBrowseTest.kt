@@ -41,7 +41,7 @@ class WorkEnvDetailBrowseTest {
     fun `面包屑中间段与根寻址`() = runTest(mainDispatcher) {
         val repo = FakeWorkEnvRepository().apply { stored["e1"] = WorkEnv(id = "e1", name = "区") }
         val fileRepo = FakeWorkEnvFileRepository()
-        val vm = WorkEnvDetailViewModel(repo, fileRepo, FakeLinuxEnvRepository())
+        val vm = WorkEnvDetailViewModel(repo, fileRepo)
         vm.load("e1")
         advanceUntilIdle()
         vm.onEntryClick(entry("c", "a/b/c", isDirectory = true)) // 下钻最深
@@ -61,7 +61,7 @@ class WorkEnvDetailBrowseTest {
     fun `返回上一级逐级回退根上不动`() = runTest(mainDispatcher) {
         val repo = FakeWorkEnvRepository().apply { stored["e1"] = WorkEnv(id = "e1", name = "区") }
         val fileRepo = FakeWorkEnvFileRepository()
-        val vm = WorkEnvDetailViewModel(repo, fileRepo, FakeLinuxEnvRepository())
+        val vm = WorkEnvDetailViewModel(repo, fileRepo)
         vm.load("e1")
         advanceUntilIdle()
         vm.onEntryClick(entry("b", "workspace/a/b", isDirectory = true)) // 下钻两级
@@ -89,7 +89,7 @@ class WorkEnvDetailBrowseTest {
     fun `系统返回按目录层逐级回容器根再回配置页最后放行`() = runTest(mainDispatcher) {
         val repo = FakeWorkEnvRepository().apply { stored["e1"] = WorkEnv(id = "e1", name = "区") }
         val fileRepo = FakeWorkEnvFileRepository()
-        val vm = WorkEnvDetailViewModel(repo, fileRepo, FakeLinuxEnvRepository())
+        val vm = WorkEnvDetailViewModel(repo, fileRepo)
         vm.load("e1")
         advanceUntilIdle()
         vm.onTabSelect(1)
@@ -116,15 +116,15 @@ class WorkEnvDetailBrowseTest {
     fun `新建条目落位当前目录失败给一次性提示`() = runTest(mainDispatcher) {
         val repo = FakeWorkEnvRepository().apply { stored["e1"] = WorkEnv(id = "e1", name = "区") }
         val fileRepo = FakeWorkEnvFileRepository().apply { createFail += "bad" }
-        val vm = WorkEnvDetailViewModel(repo, fileRepo, FakeLinuxEnvRepository())
+        val vm = WorkEnvDetailViewModel(repo, fileRepo)
         vm.load("e1")
         advanceUntilIdle()
         vm.onCreateEntry("新建目录", isDirectory = true)
         advanceUntilIdle()
         assertEquals(
-            listOf(FakeWorkEnvFileRepository.CreateCall("e1", "workspace", "新建目录", true)),
+            listOf(FakeWorkEnvFileRepository.CreateCall("e1", "", "新建目录", true)),
             fileRepo.createCalls,
-            "落位当前目录（默认 = 容器视角的 workspace）",
+            "落位当前目录（默认 = 工作区根目录）",
         )
         assertNull(vm.uiState.value.errorText, "成功静默不提示")
         vm.onCreateEntry("bad", isDirectory = false)

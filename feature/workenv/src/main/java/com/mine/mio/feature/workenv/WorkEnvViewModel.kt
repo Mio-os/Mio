@@ -2,8 +2,14 @@ package com.mine.mio.feature.workenv
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mine.mio.core.domain.repository.LinuxEnvRepository
+import com.mine.mio.core.domain.repository.MemoryRepository
 import com.mine.mio.core.domain.repository.WorkEnvFileRepository
 import com.mine.mio.core.domain.repository.WorkEnvRepository
+import com.mine.mio.core.model.HostDirectoryListing
+import com.mine.mio.core.model.HostDirectoryRoots
+import com.mine.mio.core.model.LinuxEnvStatus
+import com.mine.mio.core.model.MemoryScope
 import com.mine.mio.core.model.WorkEnvStats
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,43 +18,49 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-// 新建/删除弹窗的瞬时状态（不进列表流）。
-private data class DialogState(
+// 弹窗与全局容器的瞬时状态（不进列表流）。
+private data class ScreenOverlayState(
     val showCreate: Boolean = false,
     val createName: String = "",
+    val createHostPath: String = "",
+    val createError: String? = null,
+    val showDirectoryPicker: Boolean = false,
+    val directoryRoots: HostDirectoryRoots = HostDirectoryRoots(),
+    val directoryListing: HostDirectoryListing? = null,
+    val directoryLoading: Boolean = false,
     val deleteTarget: WorkEnvSummary? = null,
+    val supportsContainer: Boolean = false,
+    val containerStatus: LinuxEnvStatus = LinuxEnvStatus.NotInstalled,
+    val containerPath: String = "",
+    val containerBusy: Boolean = false,
+    val containerError: String? = null,
+    val showInstallDialog: Boolean = false,
+    val installUrl: String = "",
+    val installIsReinstall: Boolean = false,
 )
 
-// 工作环境列表页 ViewModel：列表 × 体量快照合并出摘要，弹窗态独立持有。
-// stats 异步逐条补（列表先出、进程内缓存、refreshStats 定点刷新）。
-@OptIn(ExperimentalCoroutinesApi::class)   // flatMapLatest 实验 API（行为已稳定，仅标注消警）
+// 工作环境列表页 ViewModel：列表 × 体量快照合并 + Android 全局共享容器工具链 + 宿主机目录选择创建。
+@OptIn(ExperimentalCoroutinesApi::class)
 class WorkEnvViewModel(
     private val workEnvRepo: WorkEnvRepository,
     private val fileRepo: WorkEnvFileRepository,
+    private val linuxEnvRepo: LinuxEnvRepository? = null,
+    private val memoryRepo: MemoryRepository? = null,
 ) : ViewModel() {
 
-    private val dialog = MutableStateFlow(DialogState())
-
-    // 进程内体量缓存（envId → stats）。
+    private val overlay = MutableStateFlow(ScreenOverlayState())
     private val statsCache = mutableMapOf<String, WorkEnvStats>()
-
-    // 已算完的体量（只含本次进程内算过的）。
     private val loadedStats = MutableStateFlow<Map<String, WorkEnvStats>>(emptyMap())
-
-    // 已发起的统计（防同一区重复并发）。
     private val requested = mutableSetOf<String>()
 
-    // 工作区列表 → 摘要（null = 首包尚未返回，用于首帧骨架占位）。
     private val summaries: StateFlow<List<WorkEnvSummary>?> = workEnvRepo.workEnvs.flatMapLatest { envs ->
         if (envs.isEmpty()) {
             flowOf(emptyList())
         } else {
-            // 先按缓存/未算状态发射，避免首屏等待
             combine(flowOf(envs), loadedStats) { list, stats ->
                 list.map { env ->
                     val cached = stats[env.id] ?: statsCache[env.id]
@@ -58,8 +70,61 @@ class WorkEnvViewModel(
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    val uiState: StateFlow<WorkEnvUiState> = combine(summaries, overlay) { list, o ->
+        WorkEnvUiState(
+            summaries = list.orEmpty(),
+            loaded = list != null,
+            showCreateDialog = o.showCreate,
+            createName = o.createName,
+            createHostPath = o.createHostPath,
+            createError = o.createError,
+            showDirectoryPicker = o.showDirectoryPicker,
+            directoryRoots = o.directoryRoots,
+            directoryListing = o.directoryListing,
+            directoryLoading = o.directoryLoading,
+            deleteTarget = o.deleteTarget,
+            supportsContainer = o.supportsContainer,
+            containerStatus = o.containerStatus,
+            containerPath = o.containerPath,
+            containerBusy = o.containerBusy,
+            containerError = o.containerError,
+            showInstallDialog = o.showInstallDialog,
+            installUrl = o.installUrl,
+            installIsReinstall = o.installIsReinstall,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WorkEnvUiState(loaded = false))
+
+    private fun overlayAsUiState(o: ScreenOverlayState = overlay.value): WorkEnvUiState =
+        WorkEnvUiState(
+            supportsContainer = o.supportsContainer,
+            containerStatus = o.containerStatus,
+            containerPath = o.containerPath,
+            containerBusy = o.containerBusy,
+            containerError = o.containerError,
+            showInstallDialog = o.showInstallDialog,
+            installUrl = o.installUrl,
+            installIsReinstall = o.installIsReinstall,
+        )
+
+    private val containerController = WorkEnvContainerController(
+        linuxEnvRepo = linuxEnvRepo,
+        scope = viewModelScope,
+        state = { overlayAsUiState() },
+        update = { transform ->
+            overlay.update { current ->
+                val next = transform(overlayAsUiState(current))
+                current.copy(
+                    containerBusy = next.containerBusy,
+                    containerError = next.containerError,
+                    showInstallDialog = next.showInstallDialog,
+                    installUrl = next.installUrl,
+                    installIsReinstall = next.installIsReinstall,
+                )
+            }
+        },
+    )
+
     init {
-        // 列表每次变化：给未算过的区各起一个 IO 统计任务（不阻塞发射）
         viewModelScope.launch {
             workEnvRepo.workEnvs.collect { envs ->
                 envs.forEach { env ->
@@ -71,26 +136,43 @@ class WorkEnvViewModel(
                             statsCache[env.id] = stats
                             loadedStats.update { it + (env.id to stats) }
                         } else {
-                            // 失败也标记为已请求，等 refreshStats 再试（避免疯狂重试）
                             requested -= env.id
                         }
                     }
                 }
             }
         }
+        viewModelScope.launch {
+            val capability = runCatching { fileRepo.capabilities() }.getOrNull()
+            val supports = capability?.supportsContainer ?: false
+            overlay.update { it.copy(supportsContainer = supports) }
+        }
+        linuxEnvRepo?.let { repo ->
+            val globalId = LinuxEnvRepository.GLOBAL_CONTAINER_ID
+            viewModelScope.launch {
+                overlay.update { it.copy(containerPath = repo.containerPath(globalId)) }
+                repo.status.collect { latest ->
+                    val status = latest[globalId] ?: repo.statusOf(globalId)
+                    overlay.update {
+                        it.copy(
+                            containerStatus = status,
+                            containerPath = repo.containerPath(globalId),
+                        )
+                    }
+                }
+            }
+            viewModelScope.launch {
+                repo.installFailures.collect { failures ->
+                    val text = failures[globalId] ?: failures.values.firstOrNull()
+                    if (text != null) {
+                        overlay.update { it.copy(containerError = text) }
+                        repo.clearInstallFailure(globalId)
+                    }
+                }
+            }
+        }
     }
 
-    val uiState: StateFlow<WorkEnvUiState> = combine(summaries, dialog) { list, d ->
-        WorkEnvUiState(
-            summaries = list.orEmpty(),
-            loaded = list != null,
-            showCreateDialog = d.showCreate,
-            createName = d.createName,
-            deleteTarget = d.deleteTarget,
-        )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WorkEnvUiState(loaded = false))
-
-    // 定点刷新单个区的体量（文件增删后调用）。
     fun refreshStats(envId: String) {
         statsCache.remove(envId)
         requested -= envId
@@ -103,33 +185,121 @@ class WorkEnvViewModel(
     }
 
     fun onCreateClick() {
-        dialog.value = DialogState(showCreate = true)
+        overlay.update {
+            it.copy(
+                showCreate = true,
+                createName = "",
+                createHostPath = "",
+                createError = null,
+                showDirectoryPicker = false,
+            )
+        }
     }
 
     fun onCreateNameChange(name: String) {
-        dialog.value = dialog.value.copy(createName = name)
+        overlay.update { it.copy(createName = name, createError = null) }
+    }
+
+    fun onOpenDirectoryPicker() {
+        overlay.update { it.copy(showDirectoryPicker = true, directoryLoading = true) }
+        viewModelScope.launch {
+            val roots = runCatching { workEnvRepo.browseRoots("") }.getOrDefault(HostDirectoryRoots())
+            val startPath = overlay.value.createHostPath.ifBlank { roots.defaultPath }
+            val listing = runCatching { workEnvRepo.listDirectories("", startPath) }.getOrNull()
+            overlay.update {
+                it.copy(
+                    directoryRoots = roots,
+                    directoryListing = listing,
+                    directoryLoading = false,
+                )
+            }
+        }
+    }
+
+    fun onBrowseDirectory(path: String) {
+        overlay.update { it.copy(directoryLoading = true) }
+        viewModelScope.launch {
+            val listing = runCatching { workEnvRepo.listDirectories("", path) }.getOrNull()
+            overlay.update { it.copy(directoryListing = listing, directoryLoading = false) }
+        }
+    }
+
+    fun onSelectCreateHostPath(path: String) {
+        overlay.update { current ->
+            val autoName = if (current.createName.isBlank() && path.isNotBlank()) {
+                path.trimEnd('/', '\\').substringAfterLast('/').substringAfterLast('\\')
+            } else {
+                current.createName
+            }
+            current.copy(
+                createName = autoName,
+                createHostPath = path,
+                createError = null,
+                showDirectoryPicker = false,
+            )
+        }
+    }
+
+    fun onCloseDirectoryPicker() {
+        overlay.update { it.copy(showDirectoryPicker = false) }
     }
 
     fun onDialogDismiss() {
-        dialog.value = DialogState()
+        overlay.update {
+            it.copy(
+                showCreate = false,
+                createName = "",
+                createHostPath = "",
+                createError = null,
+                showDirectoryPicker = false,
+                deleteTarget = null,
+                showInstallDialog = false,
+            )
+        }
     }
 
-    // 确认创建：id = UUID（仓库内铸），默认名 = 用户输入。
     fun onCreateConfirm() {
-        val name = dialog.value.createName.trim()
+        val current = overlay.value
+        val name = current.createName.trim()
         if (name.isEmpty()) return
-        dialog.value = DialogState()
-        viewModelScope.launch { workEnvRepo.create(name) }
+        val hostPath = current.createHostPath.trim()
+        viewModelScope.launch {
+            val result = runCatching {
+                if (hostPath.isNotEmpty()) {
+                    workEnvRepo.createHost(name = name, hostPath = hostPath, directAccess = true)
+                } else {
+                    workEnvRepo.create(name)
+                }
+            }
+            if (result.isSuccess) {
+                overlay.update {
+                    it.copy(showCreate = false, createName = "", createHostPath = "", createError = null)
+                }
+            } else {
+                overlay.update {
+                    it.copy(createError = result.exceptionOrNull()?.message ?: "创建工作区失败")
+                }
+            }
+        }
     }
 
     fun onDeleteRequest(summary: WorkEnvSummary) {
-        dialog.value = DialogState(deleteTarget = summary)
+        overlay.update { it.copy(deleteTarget = summary) }
     }
 
     fun onDeleteConfirm() {
-        val target = dialog.value.deleteTarget ?: return
-        dialog.value = DialogState()
+        val target = overlay.value.deleteTarget ?: return
+        overlay.update { it.copy(deleteTarget = null) }
         statsCache.remove(target.workEnv.id)
-        viewModelScope.launch { workEnvRepo.delete(target.workEnv.id) }
+        viewModelScope.launch {
+            workEnvRepo.delete(target.workEnv.id)
+            runCatching { memoryRepo?.deleteScopeFiles(MemoryScope.workspace(target.workEnv.id)) }
+        }
     }
+
+    fun onInstallClick() = containerController.onInstallClick()
+    fun onInstallUrlChange(url: String) = containerController.onInstallUrlChange(url)
+    fun onInstallConfirm() = containerController.onInstallConfirm()
+    fun onReinstallClick() = containerController.onReinstallClick()
+    fun onUninstallContainer() = containerController.onUninstallContainer()
 }

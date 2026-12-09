@@ -252,11 +252,6 @@ class HostShellAndBinaryLocatorTest {
         val sRes = unboundShell.invoke(sArgs, ToolCallContext(sessionId = "s-unbound", name = unboundShell.definition.name, tool = unboundShell, arguments = sArgs))
         assertFalse(sRes.isError, sRes.text)
         assertTrue(sRes.text.contains("你好Mio"), sRes.text)
-
-        val cArgs = buildJsonObject { put("command", echoCmd); put("target", "container") }
-        val cRes = unboundShell.invoke(cArgs, ToolCallContext(sessionId = "s-unbound", name = unboundShell.definition.name, tool = unboundShell, arguments = cArgs))
-        assertTrue(cRes.isError)
-        assertTrue(cRes.text.contains("未绑定工作区"), cRes.text)
     }
 
     private fun fakeSelection(): ChatSelection = ChatSelection(

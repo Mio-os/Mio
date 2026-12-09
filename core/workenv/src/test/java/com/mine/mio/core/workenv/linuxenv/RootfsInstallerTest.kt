@@ -74,9 +74,9 @@ class RootfsInstallerTest {
 
     private fun createEnv(name: String = "测试区"): String = WorkEnvStore(dir).create(name).id
 
-    private fun envDirOf(envId: String) = WorkEnvStore(dir).envDirFor(envId)!!
+    private fun containerDir() = WorkEnvStore(dir).containerDir()
 
-    private fun rootTreeOf(envId: String) = RootfsDoctor.envRootTree(envDirOf(envId))
+    private fun rootTree() = RootfsDoctor.envRootTree(containerDir())
 
     @Test
     fun `安装成功_解压五修 meta 状态全就位`() = runBlocking {
@@ -94,13 +94,13 @@ class RootfsInstallerTest {
         assertEquals("test-1.0-aarch64", image.imageId)
         assertEquals("测试镜像", image.displayName)
 
-        // 树落在工作区自己目录内
-        assertTrue(File(rootTreeOf(envId), "bin/sh").isFile)
-        assertEquals("marker-content", File(rootTreeOf(envId), "a.txt").readText())
-        assertTrue(File(rootTreeOf(envId), "etc/resolv.conf").readText().contains("223.5.5.5"))
-        assertTrue(File(rootTreeOf(envId), "tmp").isDirectory)
+        // 树落在全局共享容器目录内
+        assertTrue(File(rootTree(), "bin/sh").isFile)
+        assertEquals("marker-content", File(rootTree(), "a.txt").readText())
+        assertTrue(File(rootTree(), "etc/resolv.conf").readText().contains("223.5.5.5"))
+        assertTrue(File(rootTree(), "tmp").isDirectory)
 
-        val meta = RootfsMetaIo.read(RootfsDoctor.envMetaFile(envDirOf(envId)))
+        val meta = RootfsMetaIo.read(RootfsDoctor.envMetaFile(containerDir()))
         assertEquals(url1, meta!!.sourceUrl)
         assertEquals(sha256Of(bytes), meta.sha256)
 
@@ -121,7 +121,7 @@ class RootfsInstallerTest {
         assertNull(installer.install(envId), "不校验 ⇒ 不符也收")
         assertEquals(listOf(url1), fake.attempted, "首源即收——不再因 sha256 不符走 failover")
         assertTrue(installer.statusOf(envId) is LinuxEnvStatus.Installed, "不符照样装成")
-        val meta = RootfsMetaIo.read(RootfsDoctor.envMetaFile(envDirOf(envId)))
+        val meta = RootfsMetaIo.read(RootfsDoctor.envMetaFile(containerDir()))
         assertEquals(sha256Of(bytesB), meta!!.sha256, "实算值照记（排查用）")
     }
 
@@ -134,35 +134,30 @@ class RootfsInstallerTest {
 
         assertNull(installer.install(envId))
         assertEquals(listOf(url1, url2), fake.attempted)
-        val meta = RootfsMetaIo.read(RootfsDoctor.envMetaFile(envDirOf(envId)))
+        val meta = RootfsMetaIo.read(RootfsDoctor.envMetaFile(containerDir()))
         assertEquals(url2, meta!!.sourceUrl)
     }
 
     @Test
-    fun `卸载只删本区容器_他区不动`() = runBlocking {
+    fun `卸载清理全局共享容器且不影响工作区文件`() = runBlocking {
         val bytesA = fixture("a.txt")
-        val bytesB = fixture("b.txt")
         val envA = createEnv("区A")
-        val envB = createEnv("区B")
+        val envFile = File(WorkEnvStore(dir).filesDirFor(envA)!!, "keep.txt").apply { writeText("ok") }
         val fake = FakeDownloader(bytesA)
         val installer = installer(fake, specFor(bytesA))
-        assertNull(installer.install(envA))
-        fake.goodBytes = bytesB
-        assertNull(installer.install(envB))
+        assertNull(installer.install())
 
-        assertNull(installer.uninstall(envA))
-        assertFalse(RootfsDoctor.envRootfsDir(envDirOf(envA)).exists(), "本区容器删净")
-        assertTrue(File(rootTreeOf(envB), "b.txt").isFile, "他区原样")
-        assertEquals(LinuxEnvStatus.NotInstalled, installer.statusOf(envA))
-        assertTrue(installer.statusOf(envB) is LinuxEnvStatus.Installed)
-        assertNull(installer.imageInfo(envA))
+        assertNull(installer.uninstall())
+        assertFalse(RootfsDoctor.envRootfsDir(containerDir()).exists(), "全局容器删净")
+        assertTrue(envFile.isFile, "工作区文件零影响")
+        assertEquals(LinuxEnvStatus.NotInstalled, installer.statusOf())
+        assertNull(installer.imageInfo())
     }
 
     @Test
     fun `重装_新树换位后旧树删除`() = runBlocking {
         val bytesA = fixture("a.txt")
         val bytesB = fixture("b.txt")
-        val envId = createEnv()
         val fake = FakeDownloader(bytesA)
         val variables = mutableMapOf<String, RootfsImageSpec>()
         val installer = RootfsInstaller(
@@ -173,56 +168,45 @@ class RootfsInstallerTest {
         )
         variables["spec"] = specFor(bytesA)
 
-        assertNull(installer.install(envId))
-        assertTrue(File(rootTreeOf(envId), "a.txt").isFile)
+        assertNull(installer.install())
+        assertTrue(File(rootTree(), "a.txt").isFile)
 
         // 换包重装：spec 原位替换
         variables["spec"] = specFor(bytesB)
         fake.goodBytes = bytesB
-        assertNull(installer.reinstall(envId))
-        assertTrue(File(rootTreeOf(envId), "b.txt").isFile)
-        assertFalse(File(rootTreeOf(envId), "a.txt").exists(), "旧树已删")
+        assertNull(installer.reinstall())
+        assertTrue(File(rootTree(), "b.txt").isFile)
+        assertFalse(File(rootTree(), "a.txt").exists(), "旧树已删")
         assertTrue(
-            envDirOf(envId).listFiles()!!.none { it.name.contains(".old-") },
+            containerDir().listFiles()!!.none { it.name.contains(".old-") },
             "换位残骸应清理",
         )
-        assertTrue(installer.statusOf(envId) is LinuxEnvStatus.Installed)
-    }
-
-    @Test
-    fun `工作区不存在_可读错误`() = runBlocking {
-        val installer = installer(FakeDownloader(ByteArray(0)), specFor(fixture("a.txt")))
-        val error = installer.install("ghost-env")
-        assertTrue(error != null, "不存在的区必须回可读错误")
-        assertTrue(error!!.contains("不存在"), "错误应可读: $error")
+        assertTrue(installer.statusOf() is LinuxEnvStatus.Installed)
     }
 
     @Test
     fun `本机无可用镜像_可读错误`() = runBlocking {
-        val envId = createEnv()
         val installer = installer(FakeDownloader(ByteArray(0)), null)
-        val error = installer.install(envId)
+        val error = installer.install()
         assertTrue(error != null)
         assertTrue(error!!.contains("暂无可用容器"), "错误应可读: $error")
     }
 
     @Test
-    fun `双区状态互不干扰`() = runBlocking {
+    fun `全局容器一次安装多工作区共享`() = runBlocking {
         val bytesA = fixture("a.txt")
-        val bytesB = fixture("b.txt")
         val envA = createEnv("区A")
         val envB = createEnv("区B")
         val fake = FakeDownloader(bytesA)
         val installer = installer(fake, specFor(bytesA))
 
-        assertNull(installer.install(envA)) // A 就位
-        fake.goodBytes = bytesB
-        assertNull(installer.install(envB)) // B 就位，A 状态不被覆盖
+        assertNull(installer.install())
         assertTrue(installer.statusOf(envA) is LinuxEnvStatus.Installed)
         assertTrue(installer.statusOf(envB) is LinuxEnvStatus.Installed)
-        // 两区各自一棵树、互不共享
-        assertTrue(File(rootTreeOf(envA), "a.txt").isFile)
-        assertTrue(File(rootTreeOf(envB), "b.txt").isFile)
-        assertFalse(File(rootTreeOf(envB), "a.txt").exists(), "B 区不得看到 A 区的文件（隔离）")
+        assertEquals(1, fake.attempted.size)
+        // 删除任一工作区不影响全局容器
+        WorkEnvStore(dir).delete(envA)
+        assertTrue(installer.statusOf(envB) is LinuxEnvStatus.Installed)
+        assertTrue(File(rootTree(), "a.txt").isFile)
     }
 }

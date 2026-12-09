@@ -253,6 +253,8 @@
     <string name="tools_web_search_off">已关闭</string>
     <string name="tools_web_search_unconfigured">待配置</string>
     <string name="tools_workspace_invalid">工作区不可用</string>
+    <string name="tools_workspace_locked_desc">已锁定为会话所属工作区（不可中途换绑；切换子目录请用顶栏目录菜单）</string>
+    <string name="tools_workspace_locked_daily_desc">日常会话（未绑定工作区；如需工作区请从侧边栏切换并新建会话）</string>
     <string name="tools_workspace_context">允许预设宏与 Skill 工具加载项目内容</string>
     <string name="tools_workspace_rebind_hint">切换工作区会结束当前运行。聊天历史保留。</string>
     <string name="tools_workspace_changing">正在停止并切换…</string>

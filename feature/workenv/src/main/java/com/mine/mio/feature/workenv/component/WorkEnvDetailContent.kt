@@ -41,12 +41,7 @@ internal fun WorkEnvDetailContent(
     onDeleteFileConfirm: () -> Unit,
     onImportClick: () -> Unit,
     onExportClick: () -> Unit,
-    onInstallClick: () -> Unit,
-    onReinstallClick: () -> Unit,
-    onInstallUrlChange: (String) -> Unit,
-    onInstallConfirm: () -> Unit,
     onMemoryClick: () -> Unit = {},
-    extensionActions: WorkEnvExtensionActions = WorkEnvExtensionActions(),
 ) {
     // 页面内局部态：三点弹层目标 / 详情弹层 / 新建弹窗
     var fileMenuFor by remember { mutableStateOf<WorkEnvFileEntry?>(null) }
@@ -108,10 +103,7 @@ internal fun WorkEnvDetailContent(
             onBreadcrumbClick = onBreadcrumbClick,
             onEntryMore = { fileMenuFor = it },
             onNameChange = onNameChange,
-            onInstallClick = onInstallClick,
-            onReinstallClick = onReinstallClick,
             onMemoryClick = onMemoryClick,
-            extensionActions = extensionActions,
         )
     }
     if (showInfoSheet) {
@@ -142,15 +134,6 @@ internal fun WorkEnvDetailContent(
         onDialogDismiss = onDialogDismiss,
         onDeleteFileConfirm = onDeleteFileConfirm,
     )
-    if (uiState.showInstallDialog) {
-        WorkEnvContainerInstallDialog(
-            isReinstall = uiState.installIsReinstall,
-            url = uiState.installUrl,
-            onUrlChange = onInstallUrlChange,
-            onConfirm = onInstallConfirm,
-            onDismiss = onDialogDismiss,
-        )
-    }
 }
 
 // 顶栏右上「导入」入口（仅文件页签显示；图标 = 导入，与右下「新建」加号区分）。
@@ -178,20 +161,14 @@ private fun WorkEnvDetailTabBody(
     onBreadcrumbClick: (Int) -> Unit,
     onEntryMore: (WorkEnvFileEntry) -> Unit,
     onNameChange: (String) -> Unit,
-    onInstallClick: () -> Unit,
-    onReinstallClick: () -> Unit,
     onMemoryClick: () -> Unit = {},
-    extensionActions: WorkEnvExtensionActions = WorkEnvExtensionActions(),
 ) {
     when (tab) {
         0 -> WorkEnvConfigTab(
             uiState = uiState,
             onNameChange = onNameChange,
-            onInstallClick = onInstallClick,
-            onReinstallClick = onReinstallClick,
             onMemoryClick = onMemoryClick,
             modifier = tabModifier,
-            extensionActions = extensionActions,
         )
         else -> com.mine.mio.core.designsystem.component.LoadableContent(
             loaded = uiState.entriesLoaded,
@@ -246,10 +223,6 @@ private fun WorkEnvDetailConfigTabPreview() {
             onDeleteFileConfirm = {},
             onImportClick = {},
             onExportClick = {},
-            onInstallClick = {},
-            onReinstallClick = {},
-            onInstallUrlChange = {},
-            onInstallConfirm = {},
         )
     }
 }
@@ -272,10 +245,6 @@ private fun WorkEnvDetailFilesTabPreview() {
             onDeleteFileConfirm = {},
             onImportClick = {},
             onExportClick = {},
-            onInstallClick = {},
-            onReinstallClick = {},
-            onInstallUrlChange = {},
-            onInstallConfirm = {},
         )
     }
 }
