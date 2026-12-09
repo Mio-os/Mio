@@ -95,7 +95,11 @@ class ChatSelection(
     }
 
     fun selectWorkspace(workspaceId: String) {
-        _currentWorkspaceId.value = workspaceId.trim()
+        val next = workspaceId.trim()
+        if (_currentWorkspaceId.value != next) {
+            draftWorkspace.value = null
+            _currentWorkspaceId.value = next
+        }
     }
 
     // 跟随当前会话同步挂载角色卡（不切换/清空当前会话；空串 = 未挂载）。

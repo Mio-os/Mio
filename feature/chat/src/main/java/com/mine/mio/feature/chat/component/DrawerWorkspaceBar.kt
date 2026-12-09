@@ -4,21 +4,28 @@ import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -28,7 +35,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -37,18 +43,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.PopupProperties
-import com.mine.mio.core.designsystem.component.AppPopover
 import com.mine.mio.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.component.EntityActionSheet
@@ -57,7 +59,6 @@ import com.mine.mio.core.designsystem.component.HostDirectoryBrowserPanel
 import com.mine.mio.core.designsystem.component.SheetAction
 import com.mine.mio.core.designsystem.component.TextInputDialog
 import com.mine.mio.core.designsystem.component.entityAvatarStyle
-import com.mine.mio.core.designsystem.component.rememberAppPopoverState
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.textColors
@@ -70,22 +71,23 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val DropdownHorizontalInset = 12.dp
-private val DropdownMinWidth = 220.dp
-private val DropdownAvatarSize = 36.dp
-private val DropdownRowHorizontal = 12.dp
-private val DropdownRowEnd = 8.dp
-private val DropdownRowVertical = 8.dp
-private val DropdownRowGap = 12.dp
-private val DropdownMoreButtonSize = 32.dp
-private val DropdownMoreIconSize = 18.dp
 private val HeaderChevronSize = 18.dp
-private val CreateDialogCorner = 20.dp
+private val DialogCorner = 20.dp
+private val SwitcherDialogMaxWidth = 316.dp
+private const val SwitcherDialogWidthFraction = 0.84f
+private val SwitcherHeaderHeight = 52.dp
+private val SwitcherListMaxHeight = 360.dp
+private val SwitcherRowCorner = 14.dp
+private val SwitcherAvatarSize = 44.dp
+private val SwitcherMoreButtonSize = 36.dp
+private val SwitcherMoreIconSize = 20.dp
+private const val SwitcherDividerAlpha = 0.45f
+private const val SwitcherSelectedBgAlpha = 0.42f
+private val CreateDialogMaxWidth = 344.dp
 private val CreateDialogListHeight = 256.dp
 
 // 侧边栏顶部工作区切换器：
-// 左侧 = 40dp 头像 + 工作区名称 + 紧贴名称的下拉箭头；右侧 = 独立留白分隔的「+」新建工作区按钮。
-// 下拉列表居中留边、紧凑等高；右侧三点底部弹窗仅含「重命名 / 删除」，点击弹窗头像可切相册或图片链接。
+// 左侧 = 40dp 头像 + 工作区名称 + 紧贴名称的下拉箭头（点击打开居中精致浮窗）；右侧 = 独立「+」新建工作区。
 @Composable
 internal fun DrawerWorkspaceHeaderBar(
     workspaces: List<DrawerWorkspaceOption>,
@@ -97,12 +99,10 @@ internal fun DrawerWorkspaceHeaderBar(
     onDeleteWorkspace: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var headerWidth by remember { mutableIntStateOf(0) }
-    val density = LocalDensity.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val popover = rememberAppPopoverState()
 
+    var showSwitcherDialog by remember { mutableStateOf(false) }
     var actionTarget by remember { mutableStateOf<DrawerWorkspaceOption?>(null) }
     var renameTarget by remember { mutableStateOf<DrawerWorkspaceOption?>(null) }
     var renameDraft by remember { mutableStateOf("") }
@@ -124,131 +124,75 @@ internal fun DrawerWorkspaceHeaderBar(
         }
     }
 
-    AppPopover(state = popover, modifier = modifier) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(
+                start = ChatDimens.drawerItemPadding,
+                top = Dimens.spacingM,
+                end = Dimens.spacingS,
+                bottom = Dimens.spacingM,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .onSizeChanged { headerWidth = it.width }
-                .padding(
-                    start = ChatDimens.drawerItemPadding,
-                    top = Dimens.spacingM,
-                    end = Dimens.spacingS,
-                    bottom = Dimens.spacingM,
-                ),
+                .weight(1f)
+                .noRippleClickable { showSwitcherDialog = true },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
+            EntityIcon(
+                name = activeWorkspace?.name?.trim()?.take(1)?.ifEmpty { "W" } ?: "W",
+                image = activeWorkspace?.avatar?.takeIf { it.isNotBlank() },
+                style = entityAvatarStyle(ChatDimens.drawerAssistantAvatarSize),
+            )
+            Spacer(modifier = Modifier.width(Dimens.spacingM))
+            Text(
+                text = activeWorkspace?.name.orEmpty().ifBlank { stringResource(R.string.drawer_workspace_switch_title) },
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.textColors.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Spacer(modifier = Modifier.width(Dimens.spacingXs))
+            Icon(
+                imageVector = AppIcons.Chevron_Right,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
-                    .weight(1f)
-                    .noRippleClickable { popover.toggle() },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                EntityIcon(
-                    name = activeWorkspace?.name?.trim()?.take(1)?.ifEmpty { "W" } ?: "W",
-                    image = activeWorkspace?.avatar?.takeIf { it.isNotBlank() },
-                    style = entityAvatarStyle(ChatDimens.drawerAssistantAvatarSize),
-                )
-                Spacer(modifier = Modifier.width(Dimens.spacingM))
-                Text(
-                    text = activeWorkspace?.name.orEmpty().ifBlank { stringResource(R.string.drawer_workspace_switch_title) },
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.textColors.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                Spacer(modifier = Modifier.width(Dimens.spacingXs))
-                Icon(
-                    imageVector = AppIcons.Chevron_Right,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .size(HeaderChevronSize)
-                        .rotate(90f),
-                )
-            }
-            Spacer(modifier = Modifier.width(Dimens.spacingS))
-            IconButton(onClick = onAddWorkspaceClick) {
-                Icon(
-                    imageVector = AppIcons.Add,
-                    contentDescription = stringResource(R.string.drawer_workspace_create),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+                    .size(HeaderChevronSize)
+                    .rotate(90f),
+            )
         }
+        Spacer(modifier = Modifier.width(Dimens.spacingS))
+        IconButton(onClick = onAddWorkspaceClick) {
+            Icon(
+                imageVector = AppIcons.Add,
+                contentDescription = stringResource(R.string.drawer_workspace_create),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 
-        val menuWidth = with(density) { (headerWidth.toDp() - DropdownHorizontalInset * 2).coerceAtLeast(DropdownMinWidth) }
-        DropdownMenu(
-            expanded = popover.expanded,
-            onDismissRequest = popover::dismiss,
-            offset = DpOffset(DropdownHorizontalInset, 0.dp),
-            modifier = Modifier.width(menuWidth),
-            shape = MaterialTheme.shapes.large,
-            properties = PopupProperties(focusable = false, dismissOnClickOutside = false, dismissOnBackPress = false),
-        ) {
-            workspaces.forEach { ws ->
-                val selected = ws.id == activeWorkspace?.id
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            onSelectWorkspace(ws.id)
-                            popover.dismiss()
-                        }
-                        .padding(
-                            start = DropdownRowHorizontal,
-                            top = DropdownRowVertical,
-                            end = DropdownRowEnd,
-                            bottom = DropdownRowVertical,
-                        ),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    EntityIcon(
-                        name = ws.name.trim().take(1).ifEmpty { "W" },
-                        image = ws.avatar.takeIf { it.isNotBlank() },
-                        style = entityAvatarStyle(DropdownAvatarSize),
-                    )
-                    Spacer(modifier = Modifier.width(DropdownRowGap))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = ws.name,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = MaterialTheme.textColors.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (ws.path.isNotBlank()) {
-                            Text(
-                                text = ws.path,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.textColors.secondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(Dimens.spacingXs))
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(DropdownMoreButtonSize)
-                            .clip(CircleShape)
-                            .clickable {
-                                popover.dismiss()
-                                actionTarget = ws
-                            },
-                    ) {
-                        Icon(
-                            imageVector = AppIcons.More_Vertical,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(DropdownMoreIconSize),
-                        )
-                    }
-                }
-            }
-        }
+    if (showSwitcherDialog) {
+        DrawerWorkspaceSwitcherDialog(
+            workspaces = workspaces,
+            activeWorkspaceId = activeWorkspace?.id,
+            onSelectWorkspace = { id ->
+                onSelectWorkspace(id)
+                showSwitcherDialog = false
+            },
+            onAddWorkspace = {
+                showSwitcherDialog = false
+                onAddWorkspaceClick()
+            },
+            onOpenActions = { ws ->
+                showSwitcherDialog = false
+                actionTarget = ws
+            },
+            onDismiss = { showSwitcherDialog = false },
+        )
     }
 
     actionTarget?.let { target ->
@@ -356,6 +300,126 @@ internal fun DrawerWorkspaceHeaderBar(
     }
 }
 
+// 居中圆角工作区切换浮窗（与「+」新建工作区同款弹层）：适中宽度 + 右上角「+」+ 44dp 大头像单列对齐。
+@Composable
+private fun DrawerWorkspaceSwitcherDialog(
+    workspaces: List<DrawerWorkspaceOption>,
+    activeWorkspaceId: String?,
+    onSelectWorkspace: (String) -> Unit,
+    onAddWorkspace: () -> Unit,
+    onOpenActions: (DrawerWorkspaceOption) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(SwitcherDialogWidthFraction)
+                .widthIn(max = SwitcherDialogMaxWidth),
+            shape = RoundedCornerShape(DialogCorner),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 6.dp,
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(SwitcherHeaderHeight)
+                        .padding(start = Dimens.spacingL, end = Dimens.spacingS),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.drawer_workspace_switch_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.textColors.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = onAddWorkspace) {
+                        Icon(
+                            imageVector = AppIcons.Add,
+                            contentDescription = stringResource(R.string.drawer_workspace_create),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = SwitcherDividerAlpha))
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = SwitcherListMaxHeight),
+                    contentPadding = PaddingValues(Dimens.spacingS),
+                    verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
+                ) {
+                    items(workspaces, key = { it.id }) { ws ->
+                        val selected = ws.id == activeWorkspaceId
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(SwitcherRowCorner))
+                                .background(
+                                    if (selected) {
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = SwitcherSelectedBgAlpha)
+                                    } else {
+                                        Color.Transparent
+                                    },
+                                )
+                                .clickable { onSelectWorkspace(ws.id) }
+                                .padding(horizontal = Dimens.spacingS, vertical = Dimens.spacingS),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            EntityIcon(
+                                name = ws.name.trim().take(1).ifEmpty { "W" },
+                                image = ws.avatar.takeIf { it.isNotBlank() },
+                                style = entityAvatarStyle(SwitcherAvatarSize),
+                            )
+                            Spacer(modifier = Modifier.width(Dimens.spacingM))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = ws.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = MaterialTheme.textColors.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (ws.path.isNotBlank()) {
+                                    Text(
+                                        text = ws.path,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.textColors.secondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(Dimens.spacingXs))
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(SwitcherMoreButtonSize)
+                                    .clip(CircleShape)
+                                    .clickable { onOpenActions(ws) },
+                            ) {
+                                Icon(
+                                    imageVector = AppIcons.More_Vertical,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(SwitcherMoreIconSize),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun DrawerWorkspaceAvatarDialog(
     hasAvatar: Boolean,
@@ -432,8 +496,9 @@ internal fun DrawerCreateWorkspaceDialog(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = Dimens.pageSideInset),
-            shape = RoundedCornerShape(CreateDialogCorner),
+                .padding(horizontal = Dimens.pageSideInset)
+                .widthIn(max = CreateDialogMaxWidth),
+            shape = RoundedCornerShape(DialogCorner),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 6.dp,
         ) {
