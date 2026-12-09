@@ -67,7 +67,6 @@ internal fun fakeAssistant(id: String = "a1"): Assistant = Assistant(
     id = id,
     name = "测试助手",
     avatar = "",
-    modelId = "",
 )
 
 internal class FakeAssistantRepository(
@@ -82,8 +81,6 @@ internal class FakeAssistantRepository(
     override suspend fun upsert(assistant: Assistant) = Unit
     override suspend fun delete(id: String) = Unit
     override suspend fun copy(id: String): Assistant? = null
-    override suspend fun assistantConfig(id: String): SessionConfig = SessionConfig()
-    override suspend fun updateAssistantConfig(id: String, transform: (SessionConfig) -> SessionConfig) = Unit
 }
 
 internal class FakeSessionRepository : SessionRepository {

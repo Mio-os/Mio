@@ -123,7 +123,7 @@ class KernelDebugReceiver : BroadcastReceiver() {
             "com.mine.mio.DEBUG_LIST_ASSISTANTS" -> {
                 val assistants = kernel.listAssistants()
                 if (assistants.isEmpty()) { Log.i(TAG, "📋 没有助手"); return }
-                assistants.forEach { a -> Log.i(TAG, "👤 助手 id=${a.id} name=${a.name} model=${a.modelId?.take(8)}") }
+                assistants.forEach { a -> Log.i(TAG, "👤 助手 id=${a.id} name=${a.name}") }
             }
 
             "com.mine.mio.DEBUG_LIST_SESSIONS" -> {

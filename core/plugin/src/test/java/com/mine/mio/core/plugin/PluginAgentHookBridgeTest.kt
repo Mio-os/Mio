@@ -65,7 +65,7 @@ class PluginAgentHookBridgeTest {
         sessionId = "s1",
         replyId = "m1",
         identity = TurnIdentity(sessionId = "s1", replyId = "m1"),
-        assistant = Assistant(id = "a1", name = "Mio", avatar = "M", modelId = "m1"),
+        assistant = Assistant(id = "a1", name = "Mio", avatar = "M"),
         config = SessionConfig(),
         input = listOf(ChatMessagePart.Text(input)),
     )

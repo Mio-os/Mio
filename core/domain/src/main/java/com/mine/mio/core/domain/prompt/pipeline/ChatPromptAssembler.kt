@@ -117,7 +117,7 @@ class ChatPromptAssembler(
             }
         }
 
-        val cfg = PromptRouteResolver.effectiveConfig(sessionConfig, assistant)
+        val cfg = PromptRouteResolver.effectiveConfig(sessionConfig)
         val payload = resolveActivePreset(cfg.presetId)
         if (requireSelectedPreset) {
             check(payload.source == PromptRouteResolver.PayloadSource.CONFIG) { "步骤绑定的预设已删除" }
@@ -277,7 +277,7 @@ class ChatPromptAssembler(
         runId: String? = null,
     ): Any {
         val profile = settingsRepo.userProfile.first()
-        val cfg = PromptRouteResolver.effectiveConfig(sessionConfig, assistant)
+        val cfg = PromptRouteResolver.effectiveConfig(sessionConfig)
         val preset = resolveActivePreset(cfg.presetId).preset
         val viewRev = if (contextViewStore != null && !sessionId.isNullOrBlank()) {
             contextViewStore.get(sessionId).revision
@@ -322,7 +322,7 @@ class ChatPromptAssembler(
         newText: String,
     ): List<ChatMessagePart> {
         val profile = settingsRepo.userProfile.first()
-        val resolvedModelId = modelId.ifBlank { assistant?.modelId.orEmpty() }
+        val resolvedModelId = modelId
         val resolved = modelRepo.getById(resolvedModelId)
         val modelName = resolved?.displayName ?: resolvedModelId
         val evaluator = DisplayMacroEvaluator()

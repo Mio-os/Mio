@@ -3,34 +3,33 @@ package com.mine.mio.core.repository
 import com.mine.mio.core.domain.session.AgentConfigResolver
 import com.mine.mio.core.model.AgentConfigScope
 import com.mine.mio.core.model.AgentConfigSource
-import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatSession
 import com.mine.mio.core.model.ConfigScope
 import com.mine.mio.core.model.SessionConfig
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
-// session.config 快照列往返保真 + 创建定型契约：
-// 映射不漏（键值不丢不串）、SessionConfig.of 全键拷入定型；旧快照含退役键可平滑忽略
+// session.config 配置往返保真与二层实时继承契约：
+// 映射不漏（键值不丢不串）、旧快照含退役键可平滑忽略、实时会话只写差分覆盖并在回归全局值时自动清键。
 class SessionConfigRoundTripTest {
 
     @Test
     fun `旧配置快照包含已退役字段时可平滑解码`() {
         val base = AgentConfigResolver.builtin.copy(values = SessionConfig(chatModelId = "m1"))
-        val origin = AgentConfigSource(AgentConfigScope.ASSISTANT, "a")
+        val origin = AgentConfigSource(AgentConfigScope.GLOBAL, "")
         val row = configRow(ConfigScope.SESSION, "s").freeze(base, origin, 1)
         val legacy = row.copy(
             baselineJson = row.baselineJson!!.replaceFirst("{", """{"runMode":"FLOW","flowId":"legacy-flow","runInterventions":[{"phase":"BEFORE_MAIN","steps":[]}],"""),
             overridesJson = """{"runInterventions":[],"runMode":"FLOW","flowId":"x","chatModelId":"m2"}""",
         )
-        assertEquals("m2", legacy.toSessionConfig().chatModelId)
+        assertEquals("m2", legacy.frozenSession().values.chatModelId)
     }
 
     @Test
     fun `整包真值往返不丢不串`() {
-        val base = com.mine.mio.core.domain.session.AgentConfigResolver.builtin.copy(values = fullConfig())
-        val origin = com.mine.mio.core.model.AgentConfigSource(com.mine.mio.core.model.AgentConfigScope.ASSISTANT, "a1")
-        val c = configRow(com.mine.mio.core.model.ConfigScope.SESSION, "s1").freeze(base, origin, 10).toSessionConfig()
+        val base = AgentConfigResolver.builtin.copy(values = fullConfig())
+        val origin = AgentConfigSource(AgentConfigScope.GLOBAL, "")
+        val c = configRow(ConfigScope.SESSION, "s1").freeze(base, origin, 10).frozenSession().values
         assertEquals(listOf("moegirl", "workenv"), c.localTools)
         assertEquals("p1", c.presetId)
         assertEquals(false, c.regexEnabled)
@@ -56,9 +55,9 @@ class SessionConfigRoundTripTest {
 
     @Test
     fun `sparse overrides preserve frozen baseline and distinguish inherit and clear`() {
-        val builtin = com.mine.mio.core.domain.session.AgentConfigResolver.builtin
-        val scope = com.mine.mio.core.model.ConfigScope.SESSION
-        val origin = com.mine.mio.core.model.AgentConfigSource(com.mine.mio.core.model.AgentConfigScope.ASSISTANT, "a1")
+        val builtin = AgentConfigResolver.builtin
+        val scope = ConfigScope.SESSION
+        val origin = AgentConfigSource(AgentConfigScope.GLOBAL, "")
         val base = builtin.copy(values = fullConfig().copy(regexGroupIds = listOf("r1", "r2")))
         val row = configRow(scope, "s1").freeze(base, origin, 10)
         val next = base.values.copy(
@@ -76,8 +75,8 @@ class SessionConfigRoundTripTest {
 
     @Test
     fun `automation binding can explicitly mask future defaults and resume inheritance`() {
-        val defaults = com.mine.mio.core.domain.session.AgentConfigResolver.builtin
-        val row = configRow(com.mine.mio.core.model.ConfigScope.AUTOMATION, "task")
+        val defaults = AgentConfigResolver.builtin
+        val row = configRow(ConfigScope.AUTOMATION, "task")
         val key = SessionConfig::workenvId.name
         val cleared = row.patchField(key, defaults.values)
         val groupKey = SessionConfig::regexGroupIds.name
@@ -91,7 +90,7 @@ class SessionConfigRoundTripTest {
     }
 
     @Test
-    fun `清空三个配置层的资源绑定会保留显式空值`() {
+    fun `清空两层配置资源绑定保留显式空值且实时会话回归全局时清键`() {
         val defaults = AgentConfigResolver.builtin
         val bound = fullConfig()
         val cleared = bound.copy(
@@ -101,70 +100,24 @@ class SessionConfigRoundTripTest {
         )
         val global = configRow(ConfigScope.GLOBAL, "").patch(defaults.values, bound).patch(bound, cleared)
         val inherited = defaults.copy(values = bound)
-        val assistant = configRow(ConfigScope.ASSISTANT, "a1").patch(bound, cleared)
-        val session = configRow(ConfigScope.SESSION, "s1")
-            .freeze(inherited, AgentConfigSource(AgentConfigScope.ASSISTANT, "a1"), 10)
+        val liveSession = configRow(ConfigScope.SESSION, "s1").patchAgainst(bound, bound, cleared)
+        val frozenSession = configRow(ConfigScope.SESSION, "s2")
+            .freeze(inherited, AgentConfigSource(AgentConfigScope.AUTOMATION, "t1"), 10)
             .patch(bound, cleared)
 
         assertEquals(cleared, global.resolve(defaults).values)
-        assertEquals(cleared, assistant.resolve(inherited).values)
-        assertEquals(cleared, assistant.resolve(inherited.copy(values = bound.copy(workenvId = "new-workspace"))).values)
-        assertEquals(cleared, session.toSessionConfig())
+        assertEquals(cleared, liveSession.resolveSession(inherited).values)
+        assertEquals(cleared, liveSession.resolveSession(inherited.copy(values = bound.copy(workenvId = "new-workspace"))).values)
+        assertEquals(cleared, frozenSession.frozenSession().values)
+
+        // 把会话字段改回与全局相等后，覆盖键自动消除
+        val restored = liveSession.patchAgainst(bound, cleared, bound)
+        assertEquals("{}", restored.overridesJson)
     }
-
-    // ---- 创建定型（SessionConfig.of） ----
-
-    @Test
-    fun `of 把助手配置全键拷入定型`() {
-        val config = SessionConfig.of(fullAssistant())
-        assertEquals(listOf("moegirl"), config.localTools)
-        assertEquals("p1", config.presetId)
-        assertEquals(false, config.regexEnabled)
-        assertEquals(listOf("r1"), config.regexGroupIds)
-        assertEquals("cm1", config.compressModelId)
-        assertEquals(75, config.compressTriggerPercent)
-        assertEquals(40, config.compressKeepPercent)
-        assertEquals(20, config.compressRatio)
-        assertEquals("kb1", config.knowledgeBaseId)
-        assertEquals("we1", config.workenvId)
-        assertEquals("im1", config.imageModelId)
-        assertEquals(listOf("p1:pre", "p2:post"), config.enabledHooks)
-    }
-
-    // 定型 = 整包拷贝：助手后来的变化与快照无关
-    @Test
-    fun `定型后助手再改不影响快照`() {
-        val config = SessionConfig.of(fullAssistant())
-        val mutated = fullAssistant().copy(presetId = "别的")
-        val ignored = SessionConfig.of(mutated)
-        assertEquals("p1", config.presetId)
-        assertEquals("别的", ignored.presetId)
-    }
-
-    // ---- 夹具 ----
 
     private fun fullConfig() = SessionConfig(
         chatModelId = "m1",
         localTools = listOf("moegirl", "workenv"),
-        presetId = "p1",
-        regexEnabled = false,
-        regexGroupIds = listOf("r1"),
-        compressModelId = "cm1",
-        compressTriggerPercent = 75,
-        compressKeepPercent = 40,
-        compressRatio = 20,
-        knowledgeBaseId = "kb1",
-        workenvId = "we1",
-        imageModelId = "im1",
-        enabledHooks = listOf("p1:pre", "p2:post"),
-    )
-
-    private fun fullAssistant() = Assistant(
-        id = "a1",
-        name = "助手甲",
-        avatar = "av.png",
-        modelId = "m1",
-        localTools = listOf("moegirl"),
         presetId = "p1",
         regexEnabled = false,
         regexGroupIds = listOf("r1"),

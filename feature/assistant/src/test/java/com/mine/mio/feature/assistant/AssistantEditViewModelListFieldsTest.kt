@@ -50,8 +50,6 @@ class AssistantEditViewModelListFieldsTest {
         override suspend fun assistantsNow(): List<Assistant> { TODO() }
         override suspend fun delete(id: String) { TODO() }
         override suspend fun copy(id: String): Assistant? = TODO()
-        override suspend fun assistantConfig(id: String): SessionConfig = SessionConfig()
-        override suspend fun updateAssistantConfig(id: String, transform: (SessionConfig) -> SessionConfig) = Unit
     }
 
     private class FakeModelRepository : ModelRepository {
@@ -74,7 +72,7 @@ class AssistantEditViewModelListFieldsTest {
     // 组 VM 并载入种子助手（Main 落 Unconfined → load 同步完成）。
     private fun loadedVm(seed: Assistant): Pair<AssistantEditViewModel, FakeAssistantRepository> {
         val repo = FakeAssistantRepository()
-        val vm = AssistantEditViewModel(repo, FakeModelRepository(), FakeProviderRepository())
+        val vm = AssistantEditViewModel(repo)
         repo.stored[seed.id] = seed
         vm.load(seed.id)
         return vm to repo
@@ -87,7 +85,6 @@ class AssistantEditViewModelListFieldsTest {
         id = id,
         name = "名",
         avatar = "",
-        modelId = "m1",
         alternateGreetings = alternateGreetings,
     )
 

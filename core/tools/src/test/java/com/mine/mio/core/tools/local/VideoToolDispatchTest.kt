@@ -13,8 +13,10 @@ import org.junit.jupiter.api.Test
 
 class VideoToolDispatchTest {
     @Test fun chatAndFlowUseTheirOwnBindingsAndReceipts() = runBlocking {
-        val assistant = Assistant("a", "assistant", "", modelId = "chat", videoProfileId = "chat-video")
-        val sessions = ImageGenToolTest.FakeSessionRepo(ChatSession(id = "session", title = "test", assistantId = "a"))
+        val assistant = Assistant("a", "assistant", "")
+        val sessions = ImageGenToolTest.FakeSessionRepo(
+            ChatSession(id = "session", title = "test", assistantId = "a", config = SessionConfig(videoProfileId = "chat-video")),
+        )
         val selection = ChatSelection(ImageGenToolTest.FakeSelectionStore(StartupSnapshot(assistantId = "a")), sessions)
         val calls = mutableMapOf<String, VideoTask>()
         val service = object : VideoGenerationService {

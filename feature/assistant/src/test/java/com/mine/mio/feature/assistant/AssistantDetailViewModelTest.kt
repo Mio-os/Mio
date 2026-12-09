@@ -50,8 +50,6 @@ class AssistantDetailViewModelTest {
         override suspend fun assistantsNow(): List<Assistant> { TODO() }
         override suspend fun delete(id: String) { TODO() }
         override suspend fun copy(id: String): Assistant? = TODO()
-        override suspend fun assistantConfig(id: String): SessionConfig = SessionConfig()
-        override suspend fun updateAssistantConfig(id: String, transform: (SessionConfig) -> SessionConfig) = Unit
     }
 
     private class FakeModelRepository : ModelRepository {
@@ -68,22 +66,18 @@ class AssistantDetailViewModelTest {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.toList(mutableListOf()) }
     }
 
-    private fun assistant(id: String, name: String, modelId: String) =
-        Assistant(id = id, name = name, avatar = "", modelId = modelId)
-
-    private fun model(id: String, name: String = id) = ModelInfo(id = id, wireId = id, name = name, providerId = "p1")
+    private fun assistant(id: String, name: String) =
+        Assistant(id = id, name = name, avatar = "")
 
     @Test
     fun `load空id新建助手恰落一库`() = runTest {
         val repo = FakeAssistantRepository()
-        val modelRepo = FakeModelRepository().apply { models.value = listOf(model("m1", name = "首模型")) }
-        val vm = AssistantDetailViewModel(repo, modelRepo)
+        val vm = AssistantDetailViewModel(repo)
         subscribe(vm)
         vm.load(null)
         val saved = repo.upserts.single()
         assertEquals("新助手", saved.name, "新建默认名（数据种子，与 Bootstrap 默认助手同惯例）")
-        assertEquals("m1", saved.modelId, "默认模型 = 模型库首行")
-        assertTrue(saved.id.isNotBlank(), "新 id 由 VM 铸——三个子页必有可编辑的 id")
+        assertTrue(saved.id.isNotBlank(), "新 id 由 VM 铸")
         assertEquals(saved.id, vm.uiState.value.id, "指针指向落库行")
         assertEquals("新助手", vm.uiState.value.name, "头部镜像经列表流刷新")
     }
@@ -91,36 +85,42 @@ class AssistantDetailViewModelTest {
     @Test
     fun `load二调幂等仍只有一次落库`() = runTest {
         val repo = FakeAssistantRepository()
-        val vm = AssistantDetailViewModel(repo, FakeModelRepository().apply { models.value = listOf(model("m1")) })
+        val vm = AssistantDetailViewModel(repo)
         subscribe(vm)
         vm.load(null)
         val first = repo.upserts.single().id
-        vm.load(null) // _id 已定 → 任意二调（含异 id）早退
+        vm.load(null)
         vm.load("other")
-        assertEquals(1, repo.upserts.size, "二调早退——重复进入不重复建行（并发子页共享同一 id）")
+        assertEquals(1, repo.upserts.size, "二调早退——重复进入不重复建行")
         assertEquals(first, vm.uiState.value.id)
     }
 
     @Test
     fun `load既有id零落库镜像随子页回写刷新`() = runTest {
         val repo = FakeAssistantRepository().apply {
-            stored["e1"] = assistant(id = "e1", name = "原名", modelId = "m1")
+            stored["e1"] = assistant(id = "e1", name = "原名")
             assistants.value = stored.values.toList()
         }
-        val vm = AssistantDetailViewModel(repo, FakeModelRepository())
+        val vm = AssistantDetailViewModel(repo)
         subscribe(vm)
         vm.load("e1")
         assertTrue(repo.upserts.isEmpty(), "既有 id 只定指针，不落库")
         assertEquals("e1", vm.uiState.value.id)
         assertEquals("原名", vm.uiState.value.name, "镜像 = 仓库流实时值")
-        repo.upsert(repo.stored.getValue("e1").copy(name = "子页改名")) // 模拟子页 EditViewModel 即时回写
+        repo.upsert(repo.stored.getValue("e1").copy(name = "子页改名"))
         assertEquals("子页改名", vm.uiState.value.name, "本页不开编辑态，头部随流跟随子页回写")
     }
 
     @Test
-    fun `空模型库新建回退空modelId`() = runTest {
-        val repo = FakeAssistantRepository()
-        AssistantDetailViewModel(repo, FakeModelRepository()).load(null)
-        assertEquals("", repo.upserts.single().modelId, "无模型可绑 → 空串（不铸幽灵引用）")
+    fun `onAvatarChange即时更新头像并落库`() = runTest {
+        val repo = FakeAssistantRepository().apply {
+            stored["e1"] = assistant(id = "e1", name = "原名")
+            assistants.value = stored.values.toList()
+        }
+        val vm = AssistantDetailViewModel(repo)
+        subscribe(vm)
+        vm.load("e1")
+        vm.onAvatarChange("/avatars/a.png")
+        assertEquals("/avatars/a.png", repo.upserts.single().avatar)
     }
 }

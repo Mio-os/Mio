@@ -65,8 +65,7 @@ class ScopedMemoryExtractionSettingsTest {
         }
     }
 
-    private class FakeAssistantRepo(initial: Map<String, SessionConfig> = emptyMap()) : AssistantRepository {
-        val configs = initial.toMutableMap()
+    private class FakeAssistantRepo : AssistantRepository {
         override val assistants: Flow<List<Assistant>> = flowOf(emptyList())
         override fun assistantsSnapshot(): List<Assistant> = emptyList()
         override suspend fun assistantsNow(): List<Assistant> = emptyList()
@@ -74,10 +73,6 @@ class ScopedMemoryExtractionSettingsTest {
         override suspend fun upsert(assistant: Assistant) = Unit
         override suspend fun delete(id: String) = Unit
         override suspend fun copy(id: String): Assistant? = null
-        override suspend fun assistantConfig(id: String): SessionConfig = configs[id] ?: SessionConfig()
-        override suspend fun updateAssistantConfig(id: String, transform: (SessionConfig) -> SessionConfig) {
-            configs[id] = transform(assistantConfig(id))
-        }
     }
 
     private class FakeSessionRepo(initial: List<ChatSession> = emptyList()) : SessionRepository {
@@ -163,42 +158,17 @@ class ScopedMemoryExtractionSettingsTest {
     }
 
     @Test
-    fun `助手记忆页读写助手级自动提取配置并实时回刷`() = runTest {
-        val assistantRepo = FakeAssistantRepo(
-            mapOf("a1" to SessionConfig(chatModelId = "keep-me", memoryAutoExtract = false)),
-        )
-        val vm = ScopedMemoryViewModel(
-            memoryRepo = FakeMemoryRepository(),
-            configRepo = FakeConfigRepo(),
-            assistantRepo = assistantRepo,
-            sessionRepo = FakeSessionRepo(),
-            modelRepo = FakeModelRepo(testModels()),
-            presetRepo = FakePresetRepo(testPresets()),
-        )
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.extractionSettings.toList(mutableListOf()) }
-        vm.bind(MemoryScope.assistant("a1"))
-
-        assertFalse(checkNotNull(vm.extractionSettings.value).autoExtract)
-        vm.onAutoExtractToggle(true)
-        vm.onExtractModelSelect("m-chat")
-
-        assertTrue(checkNotNull(vm.extractionSettings.value).autoExtract)
-        assertEquals("GPT-5", checkNotNull(vm.extractionSettings.value).modelName)
-        assertEquals("keep-me", assistantRepo.assistantConfig("a1").chatModelId)
-    }
-
-    @Test
-    fun `会话记忆页未物化配置时继承助手配置且写入不抹除其他键`() = runTest {
-        val assistantRepo = FakeAssistantRepo(
-            mapOf("a1" to SessionConfig(chatModelId = "assistant-chat", memoryAutoExtract = true, memoryExtractPresetId = "custom-p")),
+    fun `会话记忆页未物化配置时继承全局配置且写入不抹除其他键`() = runTest {
+        val configRepo = FakeConfigRepo(
+            SessionConfig(chatModelId = "global-chat", memoryAutoExtract = true, memoryExtractPresetId = "custom-p"),
         )
         val sessionRepo = FakeSessionRepo(
             listOf(ChatSession(id = "s1", title = "测试", assistantId = "a1", config = null)),
         )
         val vm = ScopedMemoryViewModel(
             memoryRepo = FakeMemoryRepository(),
-            configRepo = FakeConfigRepo(),
-            assistantRepo = assistantRepo,
+            configRepo = configRepo,
+            assistantRepo = FakeAssistantRepo(),
             sessionRepo = sessionRepo,
             modelRepo = FakeModelRepo(testModels()),
             presetRepo = FakePresetRepo(testPresets()),
@@ -213,7 +183,7 @@ class ScopedMemoryExtractionSettingsTest {
         vm.onAutoExtractToggle(false)
         val saved = checkNotNull(sessionRepo.getById("s1")?.config)
         assertFalse(saved.memoryAutoExtract)
-        assertEquals("assistant-chat", saved.chatModelId)
+        assertEquals("global-chat", saved.chatModelId)
         assertEquals("custom-p", saved.memoryExtractPresetId)
     }
 }

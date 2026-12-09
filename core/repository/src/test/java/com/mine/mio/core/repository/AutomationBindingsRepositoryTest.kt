@@ -112,28 +112,30 @@ class AutomationBindingsRepositoryTest {
     }
 
     @Test
-    fun `指定助手跟随助手无需会话 保留同值覆盖并可重置`() = runBlocking {
+    fun `全局自动化任务跟随全局配置 保留同值覆盖并可重置`() = runBlocking {
         val db = AutomationRepositoryFixture()
-        val task = AutomationTask("task", "日报", anchorType = "ASSISTANT", anchorId = "a1")
-        val base = db.repo.observeConfigBase("ASSISTANT", "a1").first()!!
-        val overrides = AgentConfigResolver.patchField(AgentConfigOverrides(), "knowledgeBaseId", base.values)
+        val task = AutomationTask("task", "日报", anchorType = "GLOBAL", anchorId = "")
+        val base = db.repo.observeConfigBase("GLOBAL", "").first()!!
+        val overrides = AgentConfigResolver.patchField(AgentConfigOverrides(), "workenvId", base.values)
         assertEquals(AutomationCreateResult.CREATED, db.repo.createWithBindings(task, overrides))
         assertTrue(db.sessions.isEmpty())
 
-        db.configs["ASSISTANT" to "a1"] = db.assistantRow("new-kb", "new-rx")
+        db.configs["GLOBAL" to ""] = AgentConfigEntity(
+            "GLOBAL", "",
+            overridesJson = """{"chatModelId":"global-model","presetId":"preset","workenvId":"new-workspace","regexGroupIds":["new-rx"]}""",
+        )
         val saved = db.repo.getById(task.id)!!
         val runtime = AgentConfigResolver.forAutomation(saved)
         assertEquals(saved, db.repo.tasks.first().single())
         assertTrue(saved.enabled)
         assertEquals("preset", runtime.values.presetId)
-        assertEquals("assistant-model", runtime.values.chatModelId)
-        assertEquals("kb", runtime.values.knowledgeBaseId)
-        assertEquals(db.assistant, runtime.sources["regexGroupIds"])
-        assertEquals(listOf("new-rx"), runtime.values.regexGroupIds)
+        assertEquals("global-model", runtime.values.chatModelId)
         assertEquals("global-workspace", runtime.values.workenvId)
+        assertEquals(db.globalSource, runtime.sources["regexGroupIds"])
+        assertEquals(listOf("new-rx"), runtime.values.regexGroupIds)
 
-        db.repo.updateBinding(task.id, SessionConfig::knowledgeBaseId, null)
-        assertEquals("new-kb", db.repo.getById(task.id)?.resolvedConfig?.values?.knowledgeBaseId)
+        db.repo.updateBinding(task.id, SessionConfig::workenvId, null)
+        assertEquals("new-workspace", db.repo.getById(task.id)?.resolvedConfig?.values?.workenvId)
         assertEquals(emptySet<String>(), db.repo.getById(task.id)?.bindingOverrides?.fields?.keys)
     }
 
@@ -181,7 +183,7 @@ class AutomationBindingsRepositoryTest {
         db.sessions["s1"] = SessionEntity("s1", "owner", "")
         db.configs["SESSION" to "s1"] = configRow(ConfigScope.SESSION, "s1").freeze(
             AgentConfigResolver.builtin.copy(values = SessionConfig(chatModelId = "session-model", presetId = "preset")),
-            db.assistant,
+            db.globalSource,
             now = 1,
         )
         db.sessions["child"] = SessionEntity("child", "owner", "子代理", sessionType = "SUBAGENT")

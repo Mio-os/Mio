@@ -45,15 +45,13 @@ const val SAMPLING_TEMPERATURE_MAX = 2f
 const val SAMPLING_TOP_P_MIN = 0f
 const val SAMPLING_TOP_P_MAX = 1f
 
-// 助手（角色）：身份 + 角色卡 + 绑定模型 + ST 绑定 + 压缩配置；name 同时是角色卡的角色名
-// 提示工程载体只剩预设（2026-11-11 用户令）：卡字段 mainPromptOverride/postHistoryInstructions 等九项已删，
-// 系统提示由用户在预设里自己写；流程节点同律绑预设（不经助手），分支路由指令走管线级 systemPromptOverride 通道
+// 助手（角色卡）：身份 + 头像 + 角色卡基础六项与备用开场白；name 同时是角色卡的角色名。
+// 运行期配置全部归属二层配置体系（GLOBAL → SESSION），助手不再承载模型/工具/压缩/预设等任何运行参数。
 @Serializable
 data class Assistant(
     val id: String,
     val name: String,
-    val avatar: String,
-    val modelId: String,
+    val avatar: String = "",
     // ---- 角色卡：基础六项（name 即角色名，不重复存） ----
     val description: String = "",
     val personality: String = "",
@@ -62,34 +60,4 @@ data class Assistant(
     val mesExamples: String = "",
     // ---- 角色卡：备用开场白 ----
     val alternateGreetings: List<String> = emptyList(),
-    // ---- 其余 ----
-    val localTools: List<String> = emptyList(),
-    // 绑定的知识库 id（软引用，"" = 未绑定；查不到即报未绑定）
-    val knowledgeBaseId: String = "",
-    // 绑定的工作环境 id（软引用，"" = 未绑定；工具查不到即报可读错误）
-    val workenvId: String = "",
-    // 绑定的生图模型 id（软引用，"" = 未绑定；generate_image 工具据此解析）
-    val imageModelId: String = "",
-    val advancedImageProfileId: String = "",
-    // ---- 上下文压缩 ----
-    // 压缩模型 id（软引用，"" = 留空默认复用当前聊天模型；指定后优先使用该模型）；运行期读会话快照
-    val compressModelId: String = "",
-    // 预压缩比例：回复结束后越过「聊天模型窗口 × 本值%」即在后台静默压缩并直接落摘要行；0 = 关闭预压缩
-    val compressPrecompactPercent: Int = DEFAULT_COMPRESS_PRECOMPACT_PERCENT,
-    // 触顶压缩比例：发消息前越过「聊天模型窗口 × 本值%」时占用前台 UI 同步阻塞压缩；0 = 关闭触顶压缩
-    val compressTriggerPercent: Int = DEFAULT_COMPRESS_TRIGGER_PERCENT,
-    // 折叠策略：压完保留本次实际上下文的百分之几作为原文（手动/自动共用）
-    val compressKeepPercent: Int = DEFAULT_COMPRESS_KEEP_PERCENT,
-    // 压缩比：折叠区 ÷ 本值 = 摘要目标；越界由 CompressionPlanner 夹取
-    val compressRatio: Int = DEFAULT_COMPRESS_RATIO,
-    // ---- 提示词与显示正则绑定 ----
-    // 绑定的预设 id（软引用，"" = 回落内置默认预设）
-    val presetId: String = "",
-    // 助手级显示正则总开关
-    val regexEnabled: Boolean = true,
-    // 引用的全局显示正则组 id（按 sort_order 升序）
-    val regexGroupIds: List<String> = emptyList(),
-    val videoProfileId: String = "",
-    // 按需挂载的 opt_in 钩子有序列表（元素为 "pluginId:handler" 或 "pluginId"，顺序即执行顺序）。
-    val enabledHooks: List<String> = emptyList(),
 )

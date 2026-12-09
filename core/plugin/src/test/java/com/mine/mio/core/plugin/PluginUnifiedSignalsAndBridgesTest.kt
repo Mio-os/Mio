@@ -183,7 +183,7 @@ class PluginUnifiedSignalsAndBridgesTest {
                 val contributors = registry.promptContributors()
                 assertEquals(2, contributors.size)
 
-                val assistant = Assistant(id = "a1", name = "Mio", avatar = "", modelId = "m1")
+                val assistant = Assistant(id = "a1", name = "Mio", avatar = "")
                 val cfg = SessionConfig(presetId = "p-custom")
                 val ctx = PromptContributionContext(
                     sessionId = "s1",

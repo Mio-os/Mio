@@ -30,7 +30,7 @@ class SlashCommandRegistryTest {
         sessionId = "s-1",
         replyId = "rep-1",
         identity = TurnIdentity(sessionId = "s-1", runSource = source),
-        assistant = Assistant(id = "a-1", name = "A", avatar = "", modelId = "m-1"),
+        assistant = Assistant(id = "a-1", name = "A", avatar = ""),
         config = SessionConfig(),
         input = listOf(ChatMessagePart.Text(text)),
         modelId = "m-1",

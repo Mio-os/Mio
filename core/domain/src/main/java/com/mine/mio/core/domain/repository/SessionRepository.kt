@@ -48,8 +48,11 @@ interface SessionRepository {
             dispatchedByAutomation = origin.scope == AgentConfigScope.AUTOMATION))
     }
 
-    // 就地改会话 config 快照（读-改-写一跳；会话不存在静默跳过；同值不落库）
+    // 就地改会话 config 覆盖（读-改-写一跳；会话不存在静默跳过；同值不落库；与全局一致的键自动清除覆盖回归跟随全局）
     suspend fun updateConfig(sessionId: String, transform: (SessionConfig?) -> SessionConfig)
+
+    // 清除会话级全部运行参数覆盖，恢复实时跟随全局配置（保留会话工作目录与工作区绑定）
+    suspend fun resetConfigToGlobal(sessionId: String) = Unit
 
     // 删会话（级联删其全部消息）
     suspend fun delete(id: String)

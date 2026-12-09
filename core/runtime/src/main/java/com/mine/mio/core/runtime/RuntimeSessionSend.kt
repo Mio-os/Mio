@@ -21,13 +21,13 @@ class RuntimeSessionSend(
     private val runtime: AgentRuntime,
     private val sessions: SessionRepository,
     private val assistants: AssistantRepository,
+    private val configs: com.mine.mio.core.domain.repository.ConfigRepository? = null,
 ) : SessionSendCommands {
     override suspend fun create(input: NewChat): ChatSession {
         runtime.awaitReady()
         val assistant = requireNotNull(assistants.getById(input.assistantId)) { "当前助手已不存在，请重新选择" }
-        val baseConfig = assistants.assistantConfig(assistant.id)
+        val baseConfig = configs?.global() ?: SessionConfig()
         val resolvedModelId = input.modelId.trim()
-            .ifBlank { assistant.modelId.trim() }
             .ifBlank { baseConfig.chatModelId.trim() }
             .ifBlank { null }
         return sessions.createSession(ChatSession(
@@ -35,7 +35,6 @@ class RuntimeSessionSend(
             title = "",
             assistantId = assistant.id,
             modelId = resolvedModelId,
-            config = SessionConfig.of(assistant),
         )) { config ->
             val draft = input.workspace ?: return@createSession config
             config.copy(

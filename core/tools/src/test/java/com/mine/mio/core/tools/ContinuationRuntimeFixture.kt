@@ -21,7 +21,7 @@ import kotlinx.coroutines.flow.flowOf
 internal class ContinuationRuntimeFixture(scope: CoroutineScope, questions: QuestionBus? = null) {
     val config = SessionConfig(chatModelId = "m", localTools = listOf("test"))
     val sessions = FakeSessionRepository().apply { add(ChatSession("s", "main", assistantId = "a", config = config)) }
-    val assistants = FakeAssistantRepository().apply { add(Assistant("a", "test", "", modelId = "m")) }
+    val assistants = FakeAssistantRepository().apply { add(Assistant("a", "test", "")) }
     val models = FakeModelRepository().apply { add(ModelInfo(id = "m", name = "model", wireId = "model", providerId = "p")) }
     val providers = FakeProviderRepository().apply { add(Provider("p", "provider", ProviderType.OpenAI)) }
     val stream = FakeStreamRepository()

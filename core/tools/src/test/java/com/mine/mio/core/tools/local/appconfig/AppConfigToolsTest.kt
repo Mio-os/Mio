@@ -48,17 +48,16 @@ class AppConfigToolsTest {
         assertTrue("安全边界" in catalog.text, catalog.text)
 
         val assistantSchema = schema.invoke(buildJsonObject { put("domain", "assistant") }, toolCall())
-        assertTrue(!assistantSchema.isError && "workenv_id" in assistantSchema.text && "compress_precompact_percent" in assistantSchema.text, assistantSchema.text)
+        assertTrue(!assistantSchema.isError && "description" in assistantSchema.text && "first_message" in assistantSchema.text, assistantSchema.text)
     }
 
     @Test
-    fun `assistant patch 只改给定键并补全 workenv_id 与 compress_precompact_percent`() = runTest {
+    fun `assistant patch 只改给定角色卡键并忽略未知键`() = runTest {
         val assistants = FakeAssistantRepository()
         assistants.add(
             Assistant(
-                id = "a1", name = "旧名", avatar = "默", modelId = "m1",
+                id = "a1", name = "旧名", avatar = "默",
                 description = "旧描述", personality = "旧性格",
-                localTools = listOf("workenv"), presetId = "p1", regexEnabled = false,
             ),
         )
         val patch = allAppConfigTools(appConfigTestDeps(assistants = assistants)).byName("config_patch")
@@ -71,8 +70,7 @@ class AppConfigToolsTest {
                     "fields",
                     buildJsonObject {
                         put("description", "新描述")
-                        put("workenv_id", "w1")
-                        put("compress_precompact_percent", 0)
+                        put("scenario", "新场景")
                         put("regexEnabled", "驼峰不认")
                     },
                 )
@@ -82,20 +80,17 @@ class AppConfigToolsTest {
 
         val saved = assistants.assistantsNow().first { it.id == "a1" }
         assertEquals("新描述", saved.description)
-        assertEquals("w1", saved.workenvId)
-        assertEquals(0, saved.compressPrecompactPercent)
+        assertEquals("新场景", saved.scenario)
         assertEquals("旧性格", saved.personality, "未给字段不得被冲掉")
-        assertEquals(listOf("workenv"), saved.localTools)
         assertTrue(result.text.startsWith("✅"), result.text)
         assertTrue("下一个请求" in result.text, result.text)
-        assertTrue("仅影响之后新建的会话" in result.text, result.text)
         assertTrue("regexEnabled" in result.text, result.text)
     }
 
     @Test
     fun `assistant patch 空补丁与未知键返回可读错误与合法字段提示`() = runTest {
         val assistants = FakeAssistantRepository()
-        assistants.add(Assistant(id = "a1", name = "n", avatar = "", modelId = "m1"))
+        assistants.add(Assistant(id = "a1", name = "n", avatar = ""))
         val patch = allAppConfigTools(appConfigTestDeps(assistants = assistants)).byName("config_patch")
 
         val empty = patch.invoke(buildJsonObject { put("domain", "assistant"); put("id", "a1") }, toolCall())
@@ -109,17 +104,13 @@ class AppConfigToolsTest {
             },
             toolCall(),
         )
-        assertTrue(badKey.isError && "合法字段" in badKey.text && "workenv_id" in badKey.text, badKey.text)
+        assertTrue(badKey.isError && "合法字段" in badKey.text && "description" in badKey.text, badKey.text)
     }
 
     @Test
-    fun `assistant create 落一行并回新 id 与模型回落`() = runTest {
+    fun `assistant create 落一行并回新 id`() = runTest {
         val assistants = FakeAssistantRepository()
-        val models = FakeModelRepository()
-        models.add(ModelInfo(id = "m1", wireId = "w", name = "W", providerId = "p1", providerName = "P", type = ModelType.CHAT))
-        val sessions = FakeSessionRepository()
-        sessions.add(ChatSession(id = "s1", title = "t", assistantId = "", modelId = "m1"))
-        val create = allAppConfigTools(appConfigTestDeps(assistants = assistants, sessions = sessions, models = models))
+        val create = allAppConfigTools(appConfigTestDeps(assistants = assistants))
             .byName("config_create")
 
         val r = create.invoke(
@@ -132,7 +123,6 @@ class AppConfigToolsTest {
 
         assertTrue(r.text.startsWith("✅"), r.text)
         val created = assistants.assistantsNow().first { it.name == "新角色" }
-        assertEquals("m1", created.modelId, "省略 model_id 时回落会话模型")
         assertEquals("描述", created.description)
         assertTrue(r.text.contains(created.id))
     }

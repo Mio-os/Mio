@@ -35,11 +35,6 @@ data object MobileSettingsRoute : NavKey
 @Serializable
 data class McpServerDetailRoute(val serverId: String) : NavKey
 
-// 助手·本地工具开关页：助手详情「功能配置 → 工具」直达（纯开关页，无页签）。
-// 勾 = 进上下文，不勾 = 沉池子靠 search_tools 揭示。
-@Serializable
-data class AssistantLocalToolsRoute(val assistantId: String) : NavKey
-
 // 插件详情页（参数化单 entry：点插件条目直进，页内 = 运行开关 + 独立页入口 + 配置 + 工具清单 + 权限）。
 @Serializable
 data class PluginPageRoute(val pluginId: String) : NavKey

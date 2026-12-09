@@ -115,7 +115,7 @@ class PluginPhase1PrimitivesTest {
                 sessionId = "s1",
                 replyId = "rep1",
                 identity = TurnIdentity("s1", "rep1"),
-                assistant = Assistant("a1", "Assistant", "", "m1"),
+                assistant = Assistant("a1", "Assistant", ""),
                 config = SessionConfig(enabledHooks = listOf("workflow_kit:on_before")),
                 input = listOf(ChatMessagePart.Text("hi")),
                 reportActivity = { act: TurnActivity? -> act?.label?.let(activities::add) },

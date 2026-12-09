@@ -50,4 +50,7 @@ internal class SessionConfigViewModel(
 
     fun setCompressParams(owner: SessionConfigOwner, ratio: Int, keepPercent: Int) =
         viewModelScope.launch { configs.setCompressParams(owner, ratio, keepPercent) }
+
+    fun resetToGlobal(owner: SessionConfigOwner) =
+        viewModelScope.launch { configs.resetToGlobal(owner) }
 }

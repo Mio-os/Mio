@@ -39,12 +39,6 @@ class AssistantDeletionHooksTest {
             flow.value = rows.values.toList()
         }
         override suspend fun copy(id: String): Assistant? = null
-        override suspend fun assistantConfig(id: String): com.mine.mio.core.model.SessionConfig =
-            com.mine.mio.core.model.SessionConfig()
-        override suspend fun updateAssistantConfig(
-            id: String,
-            transform: (com.mine.mio.core.model.SessionConfig) -> com.mine.mio.core.model.SessionConfig,
-        ) = Unit
     }
 
     // 内存级最小 fake：删除三口全部记调，其余不触达即抛。
@@ -154,7 +148,7 @@ class AssistantDeletionHooksTest {
         override suspend fun sweepRuns(cutoff: Long) = TODO()
     }
 
-    private fun assistant(id: String) = Assistant(id = id, name = "助手$id", avatar = "", modelId = "")
+    private fun assistant(id: String) = Assistant(id = id, name = "助手$id", avatar = "")
 
     @Test
     fun `kernel hooks fire in order — cancel-and-join before cascade, forget after`() = runBlocking {

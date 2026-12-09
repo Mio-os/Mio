@@ -44,8 +44,6 @@ class AssistantDeletionTest {
             flow.value = rows.values.toList()
         }
         override suspend fun copy(id: String): Assistant? = null
-    override suspend fun assistantConfig(id: String): SessionConfig = SessionConfig()
-    override suspend fun updateAssistantConfig(id: String, transform: (SessionConfig) -> SessionConfig) = Unit
     }
 
     // 只实现删除口（可注毒失败），其余成员本测试不触达，触达即抛。
@@ -161,7 +159,7 @@ class AssistantDeletionTest {
     }
 
     private fun assistant(id: String) =
-        Assistant(id = id, name = "助手$id", avatar = "", modelId = "")
+        Assistant(id = id, name = "助手$id", avatar = "")
 
     // 装配用例，持有 selection 供断言读 currentAssistantId。
     private fun build(

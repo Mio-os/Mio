@@ -8,7 +8,7 @@
     <string name="global_config_compress">上下文压缩</string>
 
     <!-- 模型行副标题（助手「模型设置」同款，2026-10-27 用户令照写） -->
-    <string name="global_config_chat_model_desc">新建助手时默认携带的聊天模型</string>
+    <string name="global_config_chat_model_desc">全局默认聊天模型，直通全部未单独覆盖的会话</string>
 
     <!-- 底部页签（SegmentTabRow，2026-10-27 分类改版） -->
     <string name="global_config_tab_model">模型配置</string>

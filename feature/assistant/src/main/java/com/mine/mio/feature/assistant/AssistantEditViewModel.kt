@@ -3,37 +3,19 @@ package com.mine.mio.feature.assistant
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.mio.core.domain.repository.AssistantRepository
-import com.mine.mio.core.domain.repository.ModelRepository
-import com.mine.mio.core.domain.repository.ProviderRepository
 import com.mine.mio.core.model.Assistant
-import com.mine.mio.core.model.DEFAULT_COMPRESS_TRIGGER_PERCENT
-import com.mine.mio.core.model.ModelInfo
-import com.mine.mio.core.model.Provider
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-// 助手单字段编辑 VM（模型配置 / 助手设定 / 提示词三子页共用）：setter 即改即落库，无保存按钮。
+// 助手角色卡字段编辑 VM（角色卡 / 备用开场白子页共用）：setter 即改即落库，无保存按钮。
 class AssistantEditViewModel(
     private val assistantRepo: AssistantRepository,
-    private val modelRepo: ModelRepository,
-    // 提供商只读清单（页面级展示保留）。
-    private val providerRepo: ProviderRepository,
 ) : ViewModel() {
 
     private val _assistant = MutableStateFlow<Assistant?>(null)
     val assistant: StateFlow<Assistant?> = _assistant.asStateFlow()
-
-    // 全量模型清单（只读）：页面名字解析 / 压缩窗口判据用。
-    val models: StateFlow<List<ModelInfo>> = modelRepo.models
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-    // 全部提供商（只读）：解析助手绑定模型所属协议用。
-    val providers: StateFlow<List<Provider>> = providerRepo.providers
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun load(assistantId: String) {
         viewModelScope.launch {
@@ -51,12 +33,13 @@ class AssistantEditViewModel(
     private fun update(transform: (Assistant) -> Assistant) {
         val current = _assistant.value ?: return
         val updated = transform(current)
-        if (updated == current) return // 相等早退：同值/越界编辑不进状态、不落库
+        if (updated == current) return
         _assistant.value = updated
         viewModelScope.launch { assistantRepo.upsert(updated) }
     }
 
     fun onNameChange(value: String) = update { it.copy(name = value) }
+    fun onAvatarChange(value: String) = update { it.copy(avatar = value) }
 
     // ---- 角色卡字段 ----
     fun onDescriptionChange(value: String) = update { it.copy(description = value) }
@@ -85,20 +68,4 @@ class AssistantEditViewModel(
             it
         }
     }
-
-    fun onModelSelect(id: String) = update { it.copy(modelId = id) }
-
-    // ---- 自动压缩 ----
-    fun onCompressKeepPercentChange(value: Int) = update { it.copy(compressKeepPercent = value) }
-
-    // 压缩比（折叠区 ÷ 本值 = 摘要目标）。
-    fun onCompressRatioChange(value: Int) = update { it.copy(compressRatio = value) }
-
-    // 触顶压缩比例（0 = 关闭，50..95）。
-    fun onCompressTriggerPercentChange(value: Int) = update { it.copy(compressTriggerPercent = value) }
-
-    // 预压缩比例（0 = 关闭，30..90）。
-    fun onCompressPrecompactPercentChange(value: Int) = update { it.copy(compressPrecompactPercent = value) }
-    fun onAvatarChange(value: String) = update { it.copy(avatar = value) }
-
 }

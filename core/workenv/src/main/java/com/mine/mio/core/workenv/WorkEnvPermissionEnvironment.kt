@@ -41,7 +41,7 @@ internal class WorkEnvPermissionEnvironment(
         withContext(Dispatchers.IO) {
         if (sessionId.isBlank()) return@withContext PermissionEnvironment()
         val session = sessions.getById(sessionId) ?: return@withContext PermissionEnvironment()
-        val effective = config ?: session.config ?: assistants.assistantConfig(session.assistantId)
+        val effective = config ?: session.config ?: com.mine.mio.core.model.SessionConfig()
         engine.permissionEnvironment(effective.workenvId).copy(bindingId = effective.workspaceBindingId)
     }
 }

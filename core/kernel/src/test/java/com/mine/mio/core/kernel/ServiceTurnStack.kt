@@ -118,7 +118,7 @@ internal fun buildTurnStack(
         rows["s1"] = com.mine.mio.core.model.ChatSession(id = "s1", title = "会话", assistantId = "a1", modelId = "m1")
     }
     val assistants = FakeAssistants().apply {
-        rows["a1"] = com.mine.mio.core.model.Assistant(id = "a1", name = "测试", avatar = "", modelId = "m1")
+        rows["a1"] = com.mine.mio.core.model.Assistant(id = "a1", name = "测试", avatar = "")
     }
     val models = FakeModels().apply {
         rows["m1"] = com.mine.mio.core.model.ModelInfo(id = "m1", wireId = "gpt-test", name = "t", providerId = "p1")

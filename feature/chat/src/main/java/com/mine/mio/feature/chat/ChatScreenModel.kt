@@ -191,7 +191,7 @@ internal fun buildChatScreenShellState(
     )
     val skinSessionKey = sessionId ?: skinStore.newChatSessionKey()
     val displaySkin = displaySkinHandle(displayScripts.orEmpty(), skinSessionKey, skinStore)
-    val ringModelId = currentModelId.ifBlank { currentAssistant?.modelId.orEmpty() }
+    val ringModelId = currentModelId
     val ringWindow = TaskModelResolver.chatWindowTokens(models.firstOrNull { it.id == ringModelId })
     val configOwner = SessionConfigOwner(sessionId ?: selectedSessionId, currentAssistantId)
     return ChatScreenShellState(

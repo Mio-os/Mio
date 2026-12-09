@@ -106,7 +106,7 @@ class ChatGenerationRunner(
         isMainSession: Boolean = true,
         onCheckpoint: (suspend (parts: List<ChatMessagePart>, appendFromIndex: Int, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, startedAt: Long) -> Unit)? = null,
     ) {
-        val initial = AgentConfigResolver.sessionSnapshot(sessionConfig, assistant)
+        val initial = AgentConfigResolver.sessionSnapshot(sessionConfig)
         val originalInput = userInput.ifEmpty {
             history.lastOrNull { it.id == identity.userMessageId && it.role == com.mine.mio.core.model.ChatRole.User }?.parts.orEmpty()
         }
@@ -221,7 +221,7 @@ class ChatGenerationRunner(
         val excluded = if (!identity.context.capabilities(identity.runSource).allowScheduleTools) setOf(SCHEDULE_TOOL_ID) else emptySet()
         val resolveTurn: suspend () -> ResolvedTurn = {
             val session = sessionRefresher?.invoke()
-            val config = session?.let { AgentConfigResolver.forSession(it, assistant) } ?: initial
+            val config = session?.let { AgentConfigResolver.forSession(it) } ?: initial
             val mid = scope?.modelId ?: config.chatModelId.ifBlank { modelId }
             if (mid != lastGoodModel.id || sessionRefresher != null) {
                 modelRepo.getById(mid)?.let { m ->
@@ -269,7 +269,7 @@ class ChatGenerationRunner(
             },
             prefixRevisionProvider = {
                 val session = sessionRefresher?.invoke()
-                val config = session?.let { AgentConfigResolver.forSession(it, assistant) } ?: initial
+                val config = session?.let { AgentConfigResolver.forSession(it) } ?: initial
                 val mid = scope?.modelId ?: config.chatModelId.ifBlank { modelId }
                 val liveModel = if (mid != lastGoodModel.id || sessionRefresher != null) {
                     modelRepo.getById(mid) ?: lastGoodModel

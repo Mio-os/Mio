@@ -9,12 +9,11 @@ import com.mine.mio.core.model.UserProfile
 // 卡字段七项（2026-11-11 用户令裁剪：系统指令/附加信息等九项已退役，系统提示由预设承载）。
 object AssistantCardMapper {
 
-    // 卡字段 → 新建助手：七字段整卡填充；id/modelId 由调用方生成，本机配置走默认。
-    fun fromCard(fields: CharacterCardFields, id: String, modelId: String): Assistant = Assistant(
+    // 卡字段 → 新建助手：七字段整卡填充；id 由调用方生成，头像默认空。
+    fun fromCard(fields: CharacterCardFields, id: String): Assistant = Assistant(
         id = id,
         name = fields.name,
         avatar = "",
-        modelId = modelId,
         description = fields.description,
         personality = fields.personality,
         scenario = fields.scenario,

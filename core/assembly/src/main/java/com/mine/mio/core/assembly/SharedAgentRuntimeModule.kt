@@ -219,7 +219,7 @@ fun sharedAgentRuntimeModule(
             resolver = get(), budget = get(),
             recorder = get(), automationTasks = get(localQualifier), presets = get(localQualifier),
             automationEvents = get(), timeline = get(), greetings = get(localQualifier),
-            pipelineRegistry = get(), harnessContext = get(),
+            pipelineRegistry = get(), harnessContext = get(), configs = get(localQualifier),
         )
     }
     single<com.mine.mio.core.domain.workspace.WorkspaceHookLoader> {
@@ -261,6 +261,7 @@ fun sharedAgentRuntimeModule(
             runtime = get(),
             sessions = get(localQualifier),
             assistants = get(localQualifier),
+            configs = get(localQualifier),
         )
     }
     single<SessionSendCommands>(named("local_backend")) { get<RuntimeSessionSend>() }
@@ -289,6 +290,7 @@ fun sharedAgentRuntimeModule(
             budget = get(),
             assembler = get(),
             timeline = get(),
+            configs = get(localQualifier),
         )
     }
     single<AgentCommands>(named("local_backend")) { get<RuntimeAgentCommands>() }

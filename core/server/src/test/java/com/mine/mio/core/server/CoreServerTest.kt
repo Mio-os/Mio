@@ -276,8 +276,6 @@ class CoreServerTest {
                 override suspend fun upsert(assistant: Assistant) { assistantMap[assistant.id] = assistant }
                 override suspend fun delete(id: String) { assistantMap.remove(id) }
                 override suspend fun copy(id: String): Assistant? = assistantMap[id]?.copy(id = "${id}_copy")
-                override suspend fun assistantConfig(id: String) = SessionConfig()
-                override suspend fun updateAssistantConfig(id: String, transform: (SessionConfig) -> SessionConfig) {}
             },
             sessions = object : SessionRepository {
                 override fun observeByAssistant(assistantId: String) = flowOf(sessionMap.values.filter { it.assistantId == assistantId })

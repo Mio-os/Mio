@@ -32,9 +32,6 @@ interface AgentConfigDao {
     """)
     fun observeAutomationSessionConfigs(): Flow<List<AgentConfigEntity>>
 
-    @Query("DELETE FROM agent_config WHERE scope = 'ASSISTANT' AND NOT EXISTS (SELECT 1 FROM assistant WHERE assistant.id = owner_id)")
-    suspend fun deleteOrphanAssistants()
-
     @Query("DELETE FROM agent_config WHERE scope = 'SESSION' AND NOT EXISTS (SELECT 1 FROM session WHERE session.id = owner_id)")
     suspend fun deleteOrphanSessions()
 

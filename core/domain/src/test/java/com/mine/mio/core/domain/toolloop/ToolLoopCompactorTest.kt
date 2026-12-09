@@ -201,7 +201,7 @@ internal class ToolLoopCompactorTest {
             newResultChars = 0,
             toolDefsChars = 0,
             windowTokens = 4_000,
-            assistant = com.mine.mio.core.model.Assistant(id = "a1", name = "A", avatar = "", modelId = "m1"),
+            assistant = com.mine.mio.core.model.Assistant(id = "a1", name = "A", avatar = ""),
             sessionConfig = com.mine.mio.core.model.SessionConfig(),
             chatModelId = "m1",
             round = 5,

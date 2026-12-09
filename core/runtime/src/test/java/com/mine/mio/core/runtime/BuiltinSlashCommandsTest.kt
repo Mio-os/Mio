@@ -42,7 +42,7 @@ class BuiltinSlashCommandsTest {
 
     @Test
     fun `builtin commands help status mode compact skills work end-to-end`() = runTest {
-        val assistant = Assistant(id = "a1", name = "默认助手", avatar = "", modelId = "m1")
+        val assistant = Assistant(id = "a1", name = "默认助手", avatar = "")
         val model = ModelInfo(id = "m1", wireId = "gpt-5", name = "GPT-5", providerId = "p1")
         val permFlow = MutableStateFlow(SessionPermissionState(SessionPermission.GUARDED))
         val permissions = object : SessionPermissions {
@@ -148,8 +148,6 @@ class BuiltinSlashCommandsTest {
         override suspend fun upsert(assistant: Assistant) {}
         override suspend fun delete(id: String) {}
         override suspend fun copy(id: String): Assistant? = null
-        override suspend fun assistantConfig(id: String) = SessionConfig()
-        override suspend fun updateAssistantConfig(id: String, transform: (SessionConfig) -> SessionConfig) {}
     }
 
     private class FakeMessageRepo(private val list: List<ChatMessage>) : MessageRepository {

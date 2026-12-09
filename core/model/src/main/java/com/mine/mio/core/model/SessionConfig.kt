@@ -41,49 +41,7 @@ data class SessionConfig(
     val videoProfileId: String = "",
     // 按需挂载的 opt_in 钩子有序列表（元素为 "pluginId:handler" 或 "pluginId"，顺序即执行顺序）。
     val enabledHooks: List<String> = emptyList(),
-) {
-    companion object {
-        // 新建助手从全局种子物化：配置键整体覆盖助手，身份与内容字段原样不动
-        fun applyTo(config: SessionConfig, assistant: Assistant): Assistant = assistant.copy(
-            modelId = config.chatModelId,
-            localTools = config.localTools,
-            presetId = config.presetId,
-            regexEnabled = config.regexEnabled,
-            regexGroupIds = config.regexGroupIds,
-            compressModelId = config.compressModelId,
-            compressPrecompactPercent = config.compressPrecompactPercent,
-            compressTriggerPercent = config.compressTriggerPercent,
-            compressKeepPercent = config.compressKeepPercent,
-            compressRatio = config.compressRatio,
-            knowledgeBaseId = config.knowledgeBaseId,
-            workenvId = config.workenvId,
-            imageModelId = config.imageModelId,
-            advancedImageProfileId = config.advancedImageProfileId,
-            videoProfileId = config.videoProfileId,
-            enabledHooks = config.enabledHooks,
-        )
-
-        // 创建定型唯一入口：读助手当时值整包合成，只在会话建行时调用一次
-        fun of(a: Assistant): SessionConfig = SessionConfig(
-            chatModelId = a.modelId,
-            localTools = a.localTools,
-            presetId = a.presetId,
-            regexEnabled = a.regexEnabled,
-            regexGroupIds = a.regexGroupIds,
-            compressModelId = a.compressModelId,
-            compressPrecompactPercent = a.compressPrecompactPercent,
-            compressTriggerPercent = a.compressTriggerPercent,
-            compressKeepPercent = a.compressKeepPercent,
-            compressRatio = a.compressRatio,
-            knowledgeBaseId = a.knowledgeBaseId,
-            workenvId = a.workenvId,
-            imageModelId = a.imageModelId,
-            advancedImageProfileId = a.advancedImageProfileId,
-            videoProfileId = a.videoProfileId,
-            enabledHooks = a.enabledHooks,
-        )
-    }
-}
+)
 
 fun List<String>.toggleGroupBinding(id: String, keepLast: Boolean = false): List<String> = when {
     keepLast && singleOrNull() == id -> this

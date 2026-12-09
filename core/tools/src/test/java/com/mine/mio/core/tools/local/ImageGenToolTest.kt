@@ -38,7 +38,10 @@ class ImageGenToolTest {
 
     private val defaultAssistant = Assistant(
         id = "a1", name = "助手甲", avatar = "",
-        modelId = "m1", imageModelId = "img1",
+    )
+    private val defaultSession = ChatSession(
+        id = "s1", title = "会话", assistantId = "a1",
+        config = SessionConfig(imageModelId = "img1"),
     )
     private val defaultModel = ModelInfo(
         id = "img1", wireId = "Kwai-Kolors/Kolors", name = "Kolors", providerId = "p1", type = ModelType.IMAGE,
@@ -89,8 +92,6 @@ class ImageGenToolTest {
         override suspend fun upsert(assistant: Assistant) = Unit
         override suspend fun delete(id: String) = Unit
         override suspend fun copy(id: String): Assistant? = null
-        override suspend fun assistantConfig(id: String): SessionConfig = SessionConfig()
-        override suspend fun updateAssistantConfig(id: String, transform: (SessionConfig) -> SessionConfig) = Unit
     }
 
     internal class FakeModelRepo(private val model: ModelInfo?) : ModelRepository {
@@ -128,7 +129,7 @@ class ImageGenToolTest {
         model: ModelInfo? = defaultModel,
         provider: Provider? = defaultProvider,
         repo: ImageGenerationRepository = FakeImageGenRepo(pngBytes),
-        session: ChatSession? = null,
+        session: ChatSession? = defaultSession,
         dir: File,
     ): ImageGenTool {
         val sessionRepo = FakeSessionRepo(session)
@@ -140,7 +141,7 @@ class ImageGenToolTest {
         )
     }
 
-    private fun invokePrompt(tool: ImageGenTool, prompt: String?, sessionId: String? = null): ToolResultContent = runBlocking {
+    private fun invokePrompt(tool: ImageGenTool, prompt: String?, sessionId: String? = "s1"): ToolResultContent = runBlocking {
         val args = if (prompt == null) JsonObject(emptyMap()) else buildJsonObject { put("prompt", prompt) }
         tool.invoke(
             args,
@@ -160,7 +161,7 @@ class ImageGenToolTest {
 
     @Test
     fun `未选中助手报可读错误`() {
-        val out = invokePrompt(buildTool(assistantId = "", dir = tempDir), "a cat")
+        val out = invokePrompt(buildTool(assistantId = "", session = null, dir = tempDir), "a cat", sessionId = null)
         assertTrue(out.isError)
         assertTrue(out.text.contains("未选中助手"))
     }
@@ -168,7 +169,7 @@ class ImageGenToolTest {
     @Test
     fun `未绑定生图模型报可读错误`() {
         val out = invokePrompt(
-            buildTool(assistant = defaultAssistant.copy(imageModelId = ""), dir = tempDir),
+            buildTool(session = defaultSession.copy(config = SessionConfig(imageModelId = "")), dir = tempDir),
             "a cat",
         )
         assertTrue(out.isError)
@@ -228,7 +229,7 @@ class ImageGenToolTest {
             assistantId = "a1",
             config = SessionConfig(imageModelId = "img1"),
         )
-        val tool = buildTool(assistant = defaultAssistant.copy(imageModelId = ""), session = session, dir = dir)
+        val tool = buildTool(assistant = defaultAssistant, session = session, dir = dir)
         val out = invokePrompt(tool, "a cat", sessionId = "s1")
 
         assertFalse(out.isError, out.text)

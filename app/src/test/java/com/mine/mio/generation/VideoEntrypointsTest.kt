@@ -153,8 +153,8 @@ class VideoEntrypointsTest {
     }
 
     private suspend fun submitTools(service: VideoGenerationService) {
-        val sessions = port<SessionRepository> { ChatSession("s", "session", "a") }
-        val assistant = Assistant("a", "assistant", "", modelId = "chat", videoProfileId = "chat")
+        val sessions = port<SessionRepository> { ChatSession("s", "session", "a", config = SessionConfig(videoProfileId = "chat")) }
+        val assistant = Assistant("a", "assistant", "")
         val selection = ChatSelection(port<SelectionStore> { StartupSnapshot(assistantId = "a") }, sessions)
         val (submit, query) = videoGenerationTools(selection, port<AssistantRepository> { assistant }, sessions, service,
             mediaJobs = com.mine.mio.core.tools.local.MediaJobProvider())

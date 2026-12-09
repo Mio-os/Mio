@@ -40,11 +40,10 @@ internal object SessionForkOps {
                 depth = 0,
             ),
         )
-        val base = configDao.get(ConfigScope.SESSION.name, sourceId)?.frozenSession()
-            ?: configDao.assistantBaseline(source.assistantId)
-        configDao.upsert(configRow(ConfigScope.SESSION, newId).freeze(
-            base, AgentConfigSource(AgentConfigScope.SESSION, sourceId), now,
-        ))
+        val sourceConfig = configDao.get(ConfigScope.SESSION.name, sourceId)
+        val forkRow = sourceConfig?.copy(ownerId = newId, updatedAt = now)
+            ?: configRow(ConfigScope.SESSION, newId).copy(updatedAt = now)
+        configDao.upsert(forkRow)
         forkAll(messageDao, partDao, sourceId, newId)
         return true
     }

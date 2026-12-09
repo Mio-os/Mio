@@ -83,19 +83,19 @@ class ChatPromptAssemblerRouteTest {
     }
 
     @Test
-    fun `助手后改不回溯老快照`() = runBlocking {
+    fun `助手后改名称不改变预设绑定`() = runBlocking {
         val oldConfig = SessionConfig(presetId = "p1")
-        val mutatedAssistant = assistant(presetId = "面目全非").copy(regexEnabled = false)
+        val mutatedAssistant = assistant().copy(name = "改名后")
         val result = assembler(presets = mapOf("p1" to customPreset("p1")))
             .assemble(mutatedAssistant, sessionConfig = oldConfig, modelWireId = "gpt", history = emptyList(), userInput = userInput)
-        assertTrue(result.messages.any { m -> m.texts.any { it.contains("角色描述正文") } }, "快照冻结：助手改绑定/开关都不回溯")
+        assertTrue(result.messages.any { m -> m.texts.any { it.contains("角色描述正文") } }, "预设绑定由 SessionConfig 控制")
     }
 
     @Test
-    fun `config 缺失哨兵回退助手当前值`() = runBlocking {
-        val result = assembler(presets = mapOf("p1" to customPreset("p1")))
-            .assemble(assistant(presetId = "p1"), sessionConfig = null, modelWireId = "gpt", history = emptyList(), userInput = userInput)
-        assertTrue(result.messages.any { m -> m.texts.any { it.contains("角色描述正文") } }, "哨兵回退 = 助手当时值")
+    fun `config 缺失哨兵回退内置默认显式预设`() = runBlocking {
+        val result = assembler(presets = builtinOnly())
+            .assemble(assistant(), sessionConfig = null, modelWireId = "gpt", history = emptyList(), userInput = userInput)
+        assertTrue(result.messages.any { m -> m.texts.any { it.contains("角色描述正文") } }, "哨兵回退默认显式预设")
     }
 
     // ---- {{hasTool::*}} 门禁经 assemble 全链 ----
@@ -187,13 +187,11 @@ class ChatPromptAssemblerRouteTest {
         BUILTIN_PRESET_ID to DefaultPresetFactory.createMinimal().copy(id = BUILTIN_PRESET_ID, name = "内置默认预设"),
     )
 
-    internal fun assistant(presetId: String) = Assistant(
+    internal fun assistant(presetId: String = "") = Assistant(
         id = "a1",
         name = "甲",
         avatar = "",
-        modelId = "m1",
         description = "角色描述正文",
-        presetId = presetId,
     )
 
     internal fun assembler(presets: Map<String, TavernPreset>) = ChatPromptAssembler(

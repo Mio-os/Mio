@@ -1,6 +1,5 @@
 package com.mine.mio.core.agent.runtime
 
-import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.SessionConfig
 
 // 无头生成的作用域覆盖：主聊天传 null（沿用原口径）；子代理传自己的会话 id / 模型 / 工具组，
@@ -11,17 +10,16 @@ data class GenerationScope(
     val localTools: List<String>? = null,
 )
 
-// 本地工具组解析优先级：无头 scope > 会话 config 快照 > 助手当前值。
+// 本地工具组解析优先级：无头 scope > 会话/全局配置。
 fun resolveLocalTools(
     scope: GenerationScope?,
     sessionConfig: SessionConfig?,
-    assistant: Assistant,
-): List<String> = scope?.localTools ?: sessionConfig?.localTools ?: assistant.localTools
+): List<String> = scope?.localTools ?: sessionConfig?.localTools.orEmpty()
 
-// 模型解析序：无头覆盖 > 会话 session.model_id > 助手出厂值。
+// 模型解析序：无头覆盖 > 会话 session.model_id > 配置 chatModelId。
 fun resolveModelId(
     scope: GenerationScope?,
     sessionModelId: String?,
-    assistant: Assistant,
+    sessionConfig: SessionConfig? = null,
 ): String = (scope?.modelId ?: sessionModelId).orEmpty()
-    .ifBlank { assistant.modelId }
+    .ifBlank { sessionConfig?.chatModelId.orEmpty() }

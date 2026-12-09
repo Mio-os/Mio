@@ -1,19 +1,14 @@
 package com.mine.mio.core.domain.task
 
-import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.DEFAULT_CONTEXT_TOKENS
 import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.SessionConfig
 
-// 非聊天任务（压缩等）的模型解析口：会话/助手覆盖 → 全局默认 → 未配置（""）。
+// 非聊天任务（压缩等）的模型解析口：会话覆盖 → 全局默认 → 未配置（""）。
 // 调用点一律经本对象取模型；"" = 未配置，压缩整体不可用，不回落聊天模型。
 object TaskModelResolver {
 
-    // 上下文压缩用哪个模型；"" = 未配置。
-    fun compressModelId(assistant: Assistant, globalDefault: String = ""): String =
-        assistant.compressModelId.ifBlank { globalDefault }
-
-    // 会话快照口径：运行中的压缩只认会话 config，"" = 未配置，不回退助手。
+    // 会话快照口径：运行中的压缩只认会话/全局 config，"" = 未配置。
     fun compressModelId(config: SessionConfig, globalDefault: String = ""): String =
         config.compressModelId.ifBlank { globalDefault }
 

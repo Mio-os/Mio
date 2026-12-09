@@ -1,6 +1,5 @@
 package com.mine.mio.core.repository
 
-import com.mine.mio.core.database.dao.AgentConfigDao
 import com.mine.mio.core.database.entity.AgentConfigEntity
 import com.mine.mio.core.database.entity.SessionEntity
 import com.mine.mio.core.domain.session.AgentConfigResolver
@@ -37,10 +36,17 @@ internal fun AgentConfigEntity.resolve(parent: AgentConfigBaseline): AgentConfig
 
 private fun AgentConfigEntity.baselineSource() = configJson.decodeFromString<BaselineSource>(checkNotNull(baselineSourceJson))
 
-internal fun SessionEntity.withConfig(row: AgentConfigEntity?): ChatSession {
-    if (row == null) return toDomain()
-    val source = row.baselineSource()
-    return toDomain(row.sessionBaseline(source).values, automated = source.origin.scope == AgentConfigScope.AUTOMATION)
+/** 二层实时解析：无行或无冻结基线则实时继承 GLOBAL 并叠加本会话覆盖；有冻结基线（自动化派发等）走冻结基线。 */
+internal fun AgentConfigEntity?.resolveSession(global: AgentConfigBaseline): AgentConfigBaseline = when {
+    this == null -> global
+    baselineJson != null -> frozenSession()
+    else -> resolve(global)
+}
+
+internal fun SessionEntity.withConfig(row: AgentConfigEntity?, global: AgentConfigBaseline): ChatSession {
+    val baseline = row.resolveSession(global)
+    val automated = row?.baselineSourceJson != null && row.baselineSource().origin.scope == AgentConfigScope.AUTOMATION
+    return toDomain(baseline.values, automated = automated)
 }
 
 internal fun AgentConfigEntity.frozenSession(): AgentConfigBaseline = sessionBaseline(baselineSource())
@@ -70,6 +76,36 @@ internal fun AgentConfigEntity.patch(current: SessionConfig, next: SessionConfig
     )
 }
 
+/**
+ * 实时会话差分补丁：只写入相对 [current] 发生变化的键；
+ * 对实时继承会话（[baselineJson] == null），若新值重新等于父级（[parent]）则直接移除覆盖键，自动回归实时继承。
+ */
+internal fun AgentConfigEntity.patchAgainst(
+    parent: SessionConfig,
+    current: SessionConfig,
+    next: SessionConfig,
+): AgentConfigEntity {
+    val before = current.storageFields()
+    val after = next.storageFields()
+    val parentFields = parent.storageFields()
+    val mutable = overrides().fields.toMutableMap()
+    var changed = false
+    for ((key, newVal) in after) {
+        if (before[key] == newVal) continue
+        changed = true
+        if (baselineJson == null && parentFields[key] == newVal) {
+            mutable.remove(key)
+        } else {
+            mutable[key] = AgentConfigResolver.storedValue(key, newVal)
+        }
+    }
+    if (!changed) return this
+    return copy(
+        overridesJson = configJson.encodeToString(JsonObject(mutable)),
+        updatedAt = System.currentTimeMillis(),
+    )
+}
+
 internal fun AgentConfigEntity.patchField(key: String, value: SessionConfig?): AgentConfigEntity {
     val current = overrides()
     val next = AgentConfigResolver.patchField(current, key, value)
@@ -85,12 +121,5 @@ private fun SessionConfig.storageFields(): JsonObject = JsonObject(
     )).jsonObject - setOf(SessionConfig::workspaceCwd.name, SessionConfig::workspaceBindingId.name),
 )
 
-internal fun AgentConfigEntity.toSessionConfig(): SessionConfig = frozenSession().values
-
 internal fun AgentConfigEntity?.globalConfig(): AgentConfigBaseline =
     this?.resolve(AgentConfigResolver.builtin) ?: AgentConfigResolver.builtin
-
-internal suspend fun AgentConfigDao.assistantBaseline(id: String): AgentConfigBaseline {
-    val global = get(ConfigScope.GLOBAL.name, "").globalConfig()
-    return get(ConfigScope.ASSISTANT.name, id)?.resolve(global) ?: global
-}

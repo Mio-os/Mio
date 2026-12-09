@@ -55,7 +55,7 @@ class WorkEnvStepOneDefectRegressionTest {
             workspaceBindingId = "bind-1",
         )
         val session = ChatSession(id = "s1", title = "t", assistantId = "a1", config = config)
-        val assistant = Assistant(id = "a1", name = "A", avatar = "", modelId = "m1")
+        val assistant = Assistant(id = "a1", name = "A", avatar = "")
         val sessions = fakeSessionRepo(session)
         val assistants = fakeAssistantRepo(assistant)
         val selection = ChatSelection(fakeSelectionStore("a1", "s1"), sessions)

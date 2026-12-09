@@ -61,8 +61,8 @@ class AgentControlToolsTest {
     private fun fakesWithContext(): Fakes = Fakes().apply {
         models.add(model)
         providers.add(provider)
-        sessions.add(ChatSession(id = "s1", title = "会话", assistantId = "a1"))
-        assistants.add(Assistant(id = "a1", name = "默认助手", avatar = "", modelId = "m1"))
+        sessions.add(ChatSession(id = "s1", title = "会话", assistantId = "a1", modelId = "m1"))
+        assistants.add(Assistant(id = "a1", name = "默认助手", avatar = ""))
         store.snapshot = StartupSnapshot(assistantId = "a1", sessionId = "s1")
     }
 

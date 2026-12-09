@@ -72,8 +72,6 @@ class FakeAssistants : AssistantRepository {
     override suspend fun upsert(assistant: Assistant) { rows[assistant.id] = assistant }
     override suspend fun delete(id: String) { rows.remove(id) }
     override suspend fun copy(id: String): Assistant? = null
-    override suspend fun assistantConfig(id: String): SessionConfig = SessionConfig()
-    override suspend fun updateAssistantConfig(id: String, transform: (SessionConfig) -> SessionConfig) = Unit
 }
 
 class FakeModels : ModelRepository {

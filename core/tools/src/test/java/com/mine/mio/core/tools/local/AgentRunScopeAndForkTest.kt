@@ -37,7 +37,7 @@ class AgentRunScopeAndForkTest {
             add(ChatSession(id = "parent-1", assistantId = "a1", title = "主会话", config = SessionConfig(chatModelId = "m1")))
         }
         val assistants = FakeAssistantRepository().apply {
-            add(Assistant(id = "a1", name = "Mio", avatar = "", modelId = "m1"))
+            add(Assistant(id = "a1", name = "Mio", avatar = ""))
         }
         val messages = FakeMessageRepository().apply {
             // 造一条超 8k 的长历史，验证 window 与 cache_prefix 的区别

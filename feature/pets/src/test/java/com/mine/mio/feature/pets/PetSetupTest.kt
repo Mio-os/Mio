@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Test
 class PetSetupTest {
     private val builtIn = PetPackEntry(BuiltInPackPath, BuiltInPackName, builtIn = true, clipCount = 12)
     private val external = PetPackEntry("pack-1/manifest.json", "大肥鱼", builtIn = false, clipCount = 8)
-    private val assistants = listOf("first", "second").map { Assistant(id = it, name = it, avatar = "", modelId = "") }
+    private val assistants = listOf("first", "second").map { Assistant(id = it, name = it, avatar = "") }
     private val catalog = PetsCatalog(
         settings = PetSettings(PetBinding("first", "session"), modelPath = external.path),
         assistants = assistants,

@@ -63,9 +63,8 @@ internal class SessionConfigDomainHandler(private val deps: AppConfigDeps) : Con
             ?: return errResult("缺少会话上下文（无选中会话，也未提供 id）。")
         val session = deps.sessions.getById(sessionId)
             ?: return errResult("会话不存在（$sessionId）。")
-        val base = session.config ?: deps.assistants.getById(session.assistantId)?.let(SessionConfig::of)
-            ?: return errResult("会话所属助手不存在（${session.assistantId}）。")
-        val snapshotTag = if (session.config != null) "已冻结会话快照" else "未落快照（当前继承助手默认）"
+        val base = session.config ?: deps.config.global()
+        val snapshotTag = if (session.config != null) "实时配置（继承全局+会话覆盖）" else "继承全局默认"
         return okResult(
             SessionConfigPatch.render(
                 "会话 ${session.id}（${session.title.ifBlank { "未命名会话" }}｜助手=${session.assistantId}｜$snapshotTag）：",
@@ -79,8 +78,7 @@ internal class SessionConfigDomainHandler(private val deps: AppConfigDeps) : Con
             ?: return errResult("缺少会话上下文（无选中会话，也未提供 id）。")
         val session = deps.sessions.getById(sessionId)
             ?: return errResult("会话不存在（$sessionId）。")
-        val base = session.config ?: deps.assistants.getById(session.assistantId)?.let(SessionConfig::of)
-            ?: return errResult("会话所属助手不存在（${session.assistantId}）。")
+        val base = session.config ?: deps.config.global()
         val payload = args.fieldsPayload(PATCH_META_KEYS + "session_id")
         val (patched, changed) = SessionConfigPatch.apply(base, payload)
         val unknown = SessionConfigPatch.unknownKeys(payload)

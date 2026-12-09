@@ -15,7 +15,7 @@ class WorkspaceBindingService(
 ) : WorkspaceRebinder {
     override suspend fun bind(sessionId: String, workspaceId: String, projectContext: Boolean) {
         val session = sessions.getById(sessionId) ?: return
-        val inherited = session.config ?: assistants.getById(session.assistantId)?.let(SessionConfig::of) ?: SessionConfig()
+        val inherited = session.config ?: SessionConfig()
         val enabled = workspaceId.isNotBlank() && projectContext
         val cwdValid = inherited.workspaceCwd.isBlank() ||
             workEnvs.resolveWorkDirectory(workspaceId, inherited.workspaceCwd) != null
@@ -45,7 +45,7 @@ class WorkspaceBindingService(
 
     override suspend fun changeDirectory(sessionId: String, workspaceId: String, path: String): Boolean {
         val session = sessions.getById(sessionId) ?: return false
-        val inherited = session.config ?: assistants.getById(session.assistantId)?.let(SessionConfig::of) ?: return false
+        val inherited = session.config ?: SessionConfig()
         if (inherited.workenvId != workspaceId) return false
         val directory = if (path.isBlank()) {
             ""

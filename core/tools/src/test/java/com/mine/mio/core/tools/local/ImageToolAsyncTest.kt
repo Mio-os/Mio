@@ -94,7 +94,7 @@ class ImageToolAsyncTest {
         val event = CompletableDeferred<AgentEvent>()
         val jobs = MediaJobProvider(sink = BackgroundResultSink { event.complete(it) }, scope = scope)
         private val bytes = byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10)
-        private val assistants = ImageGenToolTest.FakeAssistantRepo(Assistant("a", "assistant", "", modelId = "chat"))
+        private val assistants = ImageGenToolTest.FakeAssistantRepo(Assistant("a", "assistant", ""))
         private val sessions = ImageGenToolTest.FakeSessionRepo(ChatSession("s", "session", "a",
             config = SessionConfig(imageModelId = "image", advancedImageProfileId = "advanced")))
         private val selection = ChatSelection(ImageGenToolTest.FakeSelectionStore(StartupSnapshot(assistantId = "a")), sessions)

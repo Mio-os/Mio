@@ -23,8 +23,6 @@ internal class FakeAssistantRepo(
     override suspend fun upsert(assistant: Assistant) = Unit
     override suspend fun delete(id: String) = Unit
     override suspend fun copy(id: String): Assistant? = null
-    override suspend fun assistantConfig(id: String): SessionConfig = SessionConfig()
-    override suspend fun updateAssistantConfig(id: String, transform: (SessionConfig) -> SessionConfig) = Unit
 }
 
 internal class FakeModelRepo : ModelRepository {

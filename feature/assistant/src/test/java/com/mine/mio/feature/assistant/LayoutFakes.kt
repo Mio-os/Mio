@@ -44,12 +44,6 @@ internal class LayoutAssistantRepository(seed: List<Assistant> = emptyList()) : 
         upsert(copied)
         return copied
     }
-
-    override suspend fun assistantConfig(id: String): SessionConfig = SessionConfig()
-    override suspend fun updateAssistantConfig(id: String, transform: (SessionConfig) -> SessionConfig) {
-        val current = getById(id) ?: return
-        upsert(SessionConfig.applyTo(transform(SessionConfig.of(current)), current))
-    }
 }
 
 // 模型仓库：恒空（胶囊走「未选择」分支）。
@@ -99,17 +93,16 @@ internal fun layoutAssistant(
     id = id,
     name = "测试助手",
     avatar = "",
-    modelId = "m1",
     alternateGreetings = alternateGreetings,
 )
 
 // 已载入 seed 的编辑 VM（Main 已设 Unconfined，load 同步完成，首帧即满载）。
 internal fun loadedEditViewModel(seed: Assistant): AssistantEditViewModel {
     val repo = LayoutAssistantRepository(listOf(seed))
-    return AssistantEditViewModel(repo, LayoutModelRepository(), LayoutProviderRepository())
+    return AssistantEditViewModel(repo)
         .also { it.load(seed.id) }
 }
 
 // 未载入的编辑 VM（空态）：页面走 assistant == null 的空壳分支，与满载态各钉一条。
 internal fun emptyEditViewModel(): AssistantEditViewModel =
-    AssistantEditViewModel(LayoutAssistantRepository(), LayoutModelRepository(), LayoutProviderRepository())
+    AssistantEditViewModel(LayoutAssistantRepository())

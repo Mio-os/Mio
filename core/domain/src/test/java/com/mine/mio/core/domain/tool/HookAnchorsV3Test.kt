@@ -141,7 +141,7 @@ class HookAnchorsV3Test {
             sessionId = "s1",
             replyId = "m1",
             identity = TurnIdentity("s1"),
-            assistant = Assistant("a1", "Mio", "", "m1"),
+            assistant = Assistant("a1", "Mio", ""),
             config = SessionConfig(),
             input = emptyList(),
         )

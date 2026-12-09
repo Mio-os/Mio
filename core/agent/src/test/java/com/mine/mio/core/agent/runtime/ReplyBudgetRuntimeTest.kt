@@ -153,7 +153,7 @@ class ReplyBudgetRuntimeTest {
         private val model = ModelInfo("model", "wire", "model", "provider")
         private val provider = Provider("provider", "provider", ProviderType.OpenAI)
         private val ports = ChatAgentPorts(
-            assistant = Assistant("assistant", "assistant", "", modelId = "model"), identity = TurnIdentity(sessionId = "session"),
+            assistant = Assistant("assistant", "assistant", ""), identity = TurnIdentity(sessionId = "session"),
             resolveTurn = {
                 ResolvedTurn(
                     model,

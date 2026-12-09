@@ -139,16 +139,9 @@ class ScopedMemoryViewModel(
     private fun observeScopeConfig(s: MemoryScope?): Flow<SessionConfig?> = when (s?.type) {
         null -> flowOf(null)
         MemoryScopeType.GLOBAL -> configRepo?.observeGlobal() ?: flowOf(null)
-        MemoryScopeType.ASSISTANT -> {
-            val repo = assistantRepo ?: return flowOf(null)
-            flow { emit(repo.assistantConfig(s.id)) }
-        }
+        MemoryScopeType.ASSISTANT -> flowOf(null)
         MemoryScopeType.SESSION -> sessionRepo?.observeById(s.id)?.map { session ->
-            when {
-                session == null -> null
-                session.config != null -> session.config
-                else -> assistantRepo?.assistantConfig(session.assistantId) ?: SessionConfig()
-            }
+            session?.config ?: configRepo?.global()
         } ?: flowOf(null)
     }
 
@@ -169,15 +162,11 @@ class ScopedMemoryViewModel(
         viewModelScope.launch {
             when (s.type) {
                 MemoryScopeType.GLOBAL -> configRepo?.updateGlobal(transform)
-                MemoryScopeType.ASSISTANT -> {
-                    val repo = assistantRepo ?: return@launch
-                    repo.updateAssistantConfig(s.id, transform)
-                    configRevision.value++
-                }
+                MemoryScopeType.ASSISTANT -> Unit
                 MemoryScopeType.SESSION -> {
                     val repo = sessionRepo ?: return@launch
                     val session = repo.getById(s.id) ?: return@launch
-                    val fallback = session.config ?: assistantRepo?.assistantConfig(session.assistantId) ?: SessionConfig()
+                    val fallback = session.config ?: configRepo?.global() ?: SessionConfig()
                     repo.updateConfig(s.id) { current -> transform(current ?: fallback) }
                 }
             }

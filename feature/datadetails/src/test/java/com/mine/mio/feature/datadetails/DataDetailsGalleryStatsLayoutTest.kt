@@ -60,7 +60,7 @@ class DataDetailsGalleryStatsLayoutTest {
             val imageBytes = runBlocking {
                 val first = importImage(media, 1).first
                 val others = listOf(importImage(media, 2).second, importImage(media, 3).second)
-                application.koin.get<AssistantRepository>().upsert(Assistant("stats-assistant", "统计助手", "", ""))
+                application.koin.get<AssistantRepository>().upsert(Assistant("stats-assistant", "统计助手", ""))
                 application.koin.get<SessionRepository>().upsert(ChatSession(SessionId, "统计会话", "stats-assistant"))
                 messages.appendUser(SessionId, "stats-message", List(7) { ChatMessagePart.Image(first) })
                 requireNotNull(media.localCopy(first)).length() + others.sum()

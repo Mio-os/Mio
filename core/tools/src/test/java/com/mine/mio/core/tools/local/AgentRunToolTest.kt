@@ -71,13 +71,13 @@ class AgentRunToolTest {
     private fun fakesWithContext(): Fakes = Fakes().apply {
         models.add(model)
         providers.add(provider)
-        sessions.add(ChatSession(id = "s1", title = "会话", assistantId = "a1"))
-        assistants.add(
-            Assistant(
-                id = "a1", name = "默认助手", avatar = "", modelId = "m1",
-                localTools = listOf("moegirl", "agent"),
+        sessions.add(
+            ChatSession(
+                id = "s1", title = "会话", assistantId = "a1", modelId = "m1",
+                config = SessionConfig(chatModelId = "m1", localTools = listOf("moegirl", "agent")),
             ),
         )
+        assistants.add(Assistant(id = "a1", name = "默认助手", avatar = ""))
         store.snapshot = StartupSnapshot(assistantId = "a1", sessionId = "s1")
     }
 
@@ -173,8 +173,7 @@ class AgentRunToolTest {
     fun `子会话继承父会话快照并扣 agent 组`() = runBlocking {
         val fakes = fakesWithContext()
         fakes.sessions.byId["s1"] = fakes.sessions.byId.getValue("s1").copy(
-            config = SessionConfig.of(fakes.assistants.assistantsSnapshot().single())
-                .copy(localTools = listOf("knowledge", "agent", "memory")),
+            config = SessionConfig(localTools = listOf("knowledge", "agent", "memory")),
         )
         val result = tool(fakes).invokeWith(taskArgs())
         assertFalse(result.isError)
@@ -200,7 +199,7 @@ class AgentRunToolTest {
     @Test
     fun `归属随派发上下文不随全局选中`() = runBlocking {
         val fakes = fakesWithContext().apply {
-            sessions.add(ChatSession(id = "s2", title = "另一会话", assistantId = "a1"))
+            sessions.add(ChatSession(id = "s2", title = "另一会话", assistantId = "a1", modelId = "m1"))
         }
         val result = tool(fakes).invokeWith(taskArgs(), sessionId = "s2", replyId = "reply-77")
         assertFalse(result.isError)

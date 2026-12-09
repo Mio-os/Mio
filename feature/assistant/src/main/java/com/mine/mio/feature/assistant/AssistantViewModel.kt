@@ -1,53 +1,48 @@
 package com.mine.mio.feature.assistant
 
-import kotlinx.coroutines.CancellationException
 import android.content.ContentResolver
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.mio.core.domain.assistant.AssistantCardImport
 import com.mine.mio.core.domain.assistant.AssistantDeletion
-import com.mine.mio.core.model.DEFAULT_ASSISTANT_ID
-import com.mine.mio.core.domain.repository.AssistantRepository
-import com.mine.mio.core.domain.repository.ModelRepository
-import com.mine.mio.core.domain.repository.RegexRepository
 import com.mine.mio.core.domain.prompt.card.CharacterCardWriter
 import com.mine.mio.core.domain.prompt.card.ParsedCharacterCard
+import com.mine.mio.core.domain.repository.AssistantRepository
+import com.mine.mio.core.domain.repository.RegexRepository
 import com.mine.mio.core.model.Assistant
+import com.mine.mio.core.model.DEFAULT_ASSISTANT_ID
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.util.UUID
 
 class AssistantViewModel(
     private val assistantRepo: AssistantRepository,
-    private val modelRepo: ModelRepository,
     private val regexRepo: RegexRepository,
     private val cardImport: AssistantCardImport,
     private val deletion: AssistantDeletion,
 ) : ViewModel() {
 
-    val uiState: StateFlow<AssistantUiState> = combine(
-        assistantRepo.assistants,
-        modelRepo.models,
-    ) { assistants, models ->
-        AssistantUiState(
-            assistants = assistants.map { a ->
-                AssistantListItem(
-                    id = a.id,
-                    name = a.name,
-                    avatar = a.avatar,
-                    modelName = models.firstOrNull { it.id == a.modelId }?.displayName ?: a.modelId,
-                    isDefault = a.id == DEFAULT_ASSISTANT_ID,
-                )
-            }
-        )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AssistantUiState(loaded = false))
+    val uiState: StateFlow<AssistantUiState> = assistantRepo.assistants
+        .map { assistants ->
+            AssistantUiState(
+                assistants = assistants.map { a ->
+                    AssistantListItem(
+                        id = a.id,
+                        name = a.name,
+                        avatar = a.avatar,
+                        modelName = "",
+                        isDefault = a.id == DEFAULT_ASSISTANT_ID,
+                    )
+                },
+            )
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AssistantUiState(loaded = false))
 
-    // 新建助手：仅名称（+ 默认模型）落库；onCreated 回传新 id 供跳转详情。
+    // 新建助手：仅名称落库；onCreated 回传新 id 供跳转详情。
     fun onCreate(name: String, onCreated: (String) -> Unit = {}) = viewModelScope.launch {
         val newId = UUID.randomUUID().toString()
         assistantRepo.upsert(
@@ -55,8 +50,7 @@ class AssistantViewModel(
                 id = newId,
                 name = name,
                 avatar = "",
-                modelId = modelRepo.models.first().firstOrNull()?.id.orEmpty(),
-            )
+            ),
         )
         onCreated(newId)
     }
@@ -64,7 +58,7 @@ class AssistantViewModel(
     fun onCreateFromCard(card: ParsedCharacterCard, onFailed: () -> Unit, onCreated: (String) -> Unit) =
         viewModelScope.launch {
             val newId = try {
-                cardImport.import(card, modelId = modelRepo.models.first().firstOrNull()?.id.orEmpty())
+                cardImport.import(card)
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (failure: Exception) {
@@ -80,7 +74,7 @@ class AssistantViewModel(
     // 导出暂存 JSON：放 VM 而非 Screen remember（SAF 后台销毁重建会丢 remember 状态）。
     private var pendingExportJson: String? = null
 
-    // 导出第一段：助手 + 私有书/正则序列化为 V2 卡 JSON 暂存，文件名回传 Screen 拉起 SAF。
+    // 导出第一段：助手 + 私有正则序列化为 V2 卡 JSON 暂存，文件名回传 Screen 拉起 SAF。
     fun onExport(id: String, onReady: (fileName: String) -> Unit) = viewModelScope.launch {
         val assistant = assistantRepo.getById(id) ?: return@launch
         val scripts = regexRepo.getPrivateForAssistant(id)
@@ -96,6 +90,6 @@ class AssistantViewModel(
         return true
     }
 
-    // 删除助手（级联删会话 + 记忆域 + 选中指针回落）：级联在 core:domain AssistantDeletion。
+    // 删除助手：级联逻辑在 core:domain AssistantDeletion。
     fun onDelete(id: String) = viewModelScope.launch { deletion.delete(id) }
 }

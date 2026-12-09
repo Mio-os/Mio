@@ -33,7 +33,7 @@ class ChatScreenModelTest {
             providerId = "p1",
             contextTokens = 128_000,
         )
-        val assistant = Assistant(id = "a1", name = "Mio", avatar = "", modelId = "m1")
+        val assistant = Assistant(id = "a1", name = "Mio", avatar = "")
         val state = buildChatScreenShellState(
             models = listOf(model),
             providers = emptyList(),

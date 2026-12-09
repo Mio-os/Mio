@@ -35,8 +35,6 @@ class AssistantCardImportTest {
             flow.value = rows.values.toList()
         }
         override suspend fun copy(id: String): Assistant? = null
-        override suspend fun assistantConfig(id: String): SessionConfig = SessionConfig()
-        override suspend fun updateAssistantConfig(id: String, transform: (SessionConfig) -> SessionConfig) = Unit
     }
 
     private class FakeRegexRepo : RegexRepository {
@@ -64,12 +62,11 @@ class AssistantCardImportTest {
             ),
         )
 
-        val newId = AssistantCardImport(assistants, regexes).import(card, modelId = "m1")
+        val newId = AssistantCardImport(assistants, regexes).import(card)
 
         val a = assistants.getById(newId)!!
         assertEquals("爱丽丝", a.name)
         assertEquals("卡描述", a.description)
-        assertEquals("m1", a.modelId)
         assertEquals("", a.avatar)
         val scripts = regexes.getPrivateForAssistant(newId)
         assertEquals(2, scripts.size)
@@ -87,7 +84,6 @@ class AssistantCardImportTest {
         val regexes = FakeRegexRepo()
         val newId = AssistantCardImport(assistants, regexes).import(
             ParsedCharacterCard(fields = CharacterCardFields(name = "裸字段"), regexScripts = emptyList()),
-            modelId = "",
         )
         assertEquals("裸字段", assistants.getById(newId)!!.name)
         assertTrue(regexes.getPrivateForAssistant(newId).isEmpty())

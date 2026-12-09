@@ -61,8 +61,7 @@ internal class AgentBackgroundJobs(internal val deps: AgentToolDeps) {
             }
             val baseConfig = parentConfig ?: run {
                 val parent = deps.sessions.getById(sessionId)
-                val assistant = deps.assistants.getById(assistantId)
-                if (parent != null && assistant != null) AgentConfigResolver.forSession(parent, assistant) else null
+                if (parent != null) AgentConfigResolver.forSession(parent) else null
             }
             val created = port.create(
                 workenvId = baseConfig?.workenvId.orEmpty(),
@@ -79,8 +78,7 @@ internal class AgentBackgroundJobs(internal val deps: AgentToolDeps) {
         val effectiveParentConfig = if (worktreeHandle != null) {
             val base = parentConfig ?: run {
                 val parent = deps.sessions.getById(sessionId)
-                val assistant = deps.assistants.getById(assistantId)
-                if (parent != null && assistant != null) AgentConfigResolver.forSession(parent, assistant) else null
+                if (parent != null) AgentConfigResolver.forSession(parent) else null
             }
             base?.copy(workspaceCwd = worktreeHandle.workspaceCwd)
         } else {

@@ -201,17 +201,6 @@ private fun Route.installAssistantRoutes(services: MioServerServices, eventBus: 
             eventBus.invalidate(InvalidateScopes.ASSISTANTS, copied.id)
             call.respond(copied)
         }
-        get("/{id}/config") {
-            val id = call.requirePathParam("id") ?: return@get
-            call.respond(services.assistants.assistantConfig(id))
-        }
-        put("/{id}/config") {
-            val id = call.requirePathParam("id") ?: return@put
-            val updated = call.receive<SessionConfig>()
-            services.assistants.updateAssistantConfig(id) { updated }
-            eventBus.invalidate(InvalidateScopes.ASSISTANTS, id)
-            call.respond(services.assistants.assistantConfig(id))
-        }
         get("/{id}/session-ids") {
             val id = call.requirePathParam("id") ?: return@get
             call.respond(IdListDto(services.sessions.sessionIdsOfAssistant(id)))
@@ -283,6 +272,12 @@ private fun Route.installSessionAndMessageRoutes(services: MioServerServices, ev
             services.sessions.updateConfig(id) { next }
             eventBus.invalidate(InvalidateScopes.SESSIONS, id)
             call.respond(services.sessions.getById(id)?.config ?: next)
+        }
+        post("/{id}/config/reset") {
+            val id = call.requirePathParam("id") ?: return@post
+            services.sessions.resetConfigToGlobal(id)
+            eventBus.invalidate(InvalidateScopes.SESSIONS, id)
+            call.respond(BoolResponseDto(true))
         }
         post("/{id}/touch") {
             val id = call.requirePathParam("id") ?: return@post
@@ -369,6 +364,7 @@ private fun Route.installConfigAndSelectionRoutes(services: MioServerServices, e
             val next = call.receive<SessionConfig>()
             services.config.updateGlobal { next }
             eventBus.invalidate(InvalidateScopes.CONFIG)
+            eventBus.invalidate(InvalidateScopes.SESSIONS)
             call.respond(services.config.global())
         }
     }

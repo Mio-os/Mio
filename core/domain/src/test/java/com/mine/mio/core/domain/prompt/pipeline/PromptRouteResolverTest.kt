@@ -17,27 +17,21 @@ class PromptRouteResolverTest {
     // ---- effectiveConfig：零引用与哨兵回退 ----
 
     @Test
-    fun `config 在场原样返回不与助手合并`() {
+    fun `config 在场原样返回不与兜底合并`() {
         val config = SessionConfig(presetId = "p1")
-        val assistant = assistant(presetId = "别的")
-        assertSame(config, PromptRouteResolver.effectiveConfig(config, assistant))
+        assertSame(config, PromptRouteResolver.effectiveConfig(config, SessionConfig(presetId = "别的")))
     }
 
     @Test
-    fun `null 哨兵回退助手当前值定型一次`() {
-        val assistant = assistant(presetId = "p1")
-        val fallback = PromptRouteResolver.effectiveConfig(null, assistant)
+    fun `null 哨兵回退全局兜底`() {
+        val fallback = PromptRouteResolver.effectiveConfig(null, SessionConfig(presetId = "p1"))
         assertEquals("p1", fallback.presetId)
     }
 
-    // 哨兵回退 = 定型快照：助手后续变化不影响回退产物。
     @Test
-    fun `哨兵回退产物与助手后续变化无关`() {
-        val assistant = assistant(presetId = "p1")
-        val fallback = PromptRouteResolver.effectiveConfig(null, assistant)
-        val mutated = assistant.copy(presetId = "p2")
-        assertEquals("p2", PromptRouteResolver.effectiveConfig(null, mutated).presetId)
-        assertEquals("p1", fallback.presetId)
+    fun `null 无兜底回退默认空配置`() {
+        val fallback = PromptRouteResolver.effectiveConfig(null)
+        assertEquals("", fallback.presetId)
     }
 
     // ---- resolvePreset：两层 ----
@@ -78,13 +72,5 @@ class PromptRouteResolverTest {
         configPresetId = configPresetId,
         lookup = { store[it] },
         builtin = { builtin },
-    )
-
-    private fun assistant(presetId: String) = Assistant(
-        id = "a1",
-        name = "助手甲",
-        avatar = "",
-        modelId = "m1",
-        presetId = presetId,
     )
 }

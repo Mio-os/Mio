@@ -109,8 +109,6 @@ internal class FakeAssistantRepository : AssistantRepository {
     override suspend fun upsert(assistant: Assistant) { byId[assistant.id] = assistant }
     override suspend fun delete(id: String) { byId.remove(id) }
     override suspend fun copy(id: String): Assistant? = null
-        override suspend fun assistantConfig(id: String): SessionConfig = SessionConfig()
-        override suspend fun updateAssistantConfig(id: String, transform: (SessionConfig) -> SessionConfig) = Unit
 }
 
 // 后台路径轮询等待：断言前等异步产物就位；条件成立即真，超时回末次判定。

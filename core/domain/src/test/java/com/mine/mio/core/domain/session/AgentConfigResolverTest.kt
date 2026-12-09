@@ -13,35 +13,35 @@ import kotlin.test.assertFalse
 
 class AgentConfigResolverTest {
     private val global = AgentConfigSource(AgentConfigScope.GLOBAL)
-    private val assistant = AgentConfigSource(AgentConfigScope.ASSISTANT, "assistant")
+    private val session = AgentConfigSource(AgentConfigScope.SESSION, "main")
     private val main = SessionConfigOwner("main", "assistant")
     private val fork = SessionConfigOwner("fork", "assistant")
     private val child = SessionConfigOwner("child", "assistant")
     private val grandchild = SessionConfigOwner("grandchild", "assistant")
 
     @Test
-    fun `assistant inherits live fields and explicit resets survive serialization`() {
+    fun `session inherits live global fields and explicit resets survive serialization`() {
         val defaults = AgentConfigResolver.resolve(
             AgentConfigResolver.builtin, global,
             patch("""{"presetId":"default","localTools":["files"],"chatModelId":"model-a","regexEnabled":true}"""),
         )
         val saved = patch("""{"presetId":null,"localTools":[],"regexEnabled":false}""")
         val reloaded = Json.decodeFromString<AgentConfigOverrides>(Json.encodeToString(saved))
-        val resolved = AgentConfigResolver.resolve(defaults, assistant, reloaded)
+        val resolved = AgentConfigResolver.resolve(defaults, session, reloaded)
 
         assertEquals(saved, reloaded)
         assertEquals("", resolved.values.presetId)
         assertEquals(emptyList(), resolved.values.localTools)
         assertFalse(resolved.values.regexEnabled)
         assertEquals("model-a", resolved.values.chatModelId)
-        assertEquals(assistant, resolved.sources["presetId"])
+        assertEquals(session, resolved.sources["presetId"])
         assertEquals(global, resolved.sources["chatModelId"])
         assertEquals(AgentConfigScope.BUILTIN, resolved.sources["workenvId"]?.scope)
 
         val updated = AgentConfigResolver.resolve(
             defaults, global, patch("""{"chatModelId":"model-b","presetId":"other","localTools":["web"]}"""),
         )
-        val next = AgentConfigResolver.resolve(updated, assistant, reloaded)
+        val next = AgentConfigResolver.resolve(updated, session, reloaded)
         assertEquals("model-b", next.values.chatModelId)
         assertEquals("", next.values.presetId)
         assertEquals(emptyList(), next.values.localTools)
@@ -49,14 +49,14 @@ class AgentConfigResolverTest {
     }
 
     @Test
-    fun `session fixes its baseline and fork descendants capture direct parent effective values`() {
+    fun `frozen session fixes its baseline and fork descendants capture direct parent effective values`() {
         val original = AgentConfigResolver.resolve(
-            AgentConfigResolver.builtin, assistant, patch("""{"presetId":"original","workenvId":"ws"}"""),
+            AgentConfigResolver.builtin, global, patch("""{"presetId":"original","workenvId":"ws"}"""),
         )
         val saved = FrozenAgentConfig(original, patch("""{"presetId":"parent"}"""))
         val reloaded = Json.decodeFromString<FrozenAgentConfig>(Json.encodeToString(saved))
-        val assistantNow = AgentConfigResolver.resolve(
-            original, assistant, patch("""{"workenvId":"another"}"""),
+        val globalNow = AgentConfigResolver.resolve(
+            original, global, patch("""{"workenvId":"another"}"""),
         )
         val parent = AgentConfigResolver.session(main, reloaded)
         val branch = AgentConfigResolver.session(fork, FrozenAgentConfig(parent))
@@ -65,7 +65,7 @@ class AgentConfigResolverTest {
         )
         val grandchildEffective = AgentConfigResolver.session(grandchild, FrozenAgentConfig(childEffective))
 
-        assertEquals("another", assistantNow.values.workenvId)
+        assertEquals("another", globalNow.values.workenvId)
         assertEquals("ws", parent.values.workenvId)
         assertEquals(parent, branch)
         assertEquals("parent", branch.values.presetId)

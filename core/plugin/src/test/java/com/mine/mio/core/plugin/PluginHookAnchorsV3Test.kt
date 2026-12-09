@@ -182,7 +182,7 @@ class PluginHookAnchorsV3Test {
                     sessionId = "s-v3",
                     replyId = "rep-1",
                     identity = TurnIdentity(sessionId = "s-v3"),
-                    assistant = Assistant("a1", "A", "", "m1"),
+                    assistant = Assistant("a1", "A", ""),
                     config = SessionConfig(),
                     input = emptyList(),
                 )

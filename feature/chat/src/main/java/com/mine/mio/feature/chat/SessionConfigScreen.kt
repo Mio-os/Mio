@@ -1,5 +1,7 @@
 package com.mine.mio.feature.chat
 
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -73,7 +75,22 @@ private fun InjectPageHost(
     val models by modelRepo.models.collectAsStateWithLifecycle(
         initialValue = remember(modelRepo) { modelRepo.modelsSnapshot() },
     )
-    SettingsPage(title = stringResource(R.string.chat_config_binding), onBack = onBack) {
+    val snackbar = rememberAppSnackbarState()
+    val resetDoneText = stringResource(R.string.chat_config_reset_global_done)
+    SettingsPage(
+        title = stringResource(R.string.chat_config_binding),
+        onBack = onBack,
+        topBarActions = {
+            if (owner.sessionId != null) {
+                TextButton(onClick = {
+                    vm.resetToGlobal(owner)
+                    snackbar.show(resetDoneText, AppSnackbarType.Success)
+                }) {
+                    Text(stringResource(R.string.chat_config_reset_global))
+                }
+            }
+        },
+    ) {
         InjectDetailBody(
             config = shown,
             presets = presets,
@@ -101,7 +118,21 @@ private fun CompressPageHost(owner: SessionConfigOwner, fallbackConfig: SessionC
     LaunchedEffect(host) { host.errorEvents.collect { snackbar.show(it, AppSnackbarType.Error) } }
     LaunchedEffect(host) { host.noticeEvents.collect { snackbar.show(it, AppSnackbarType.Success) } }
     val shown = config ?: fallbackConfig
-    SettingsPage(title = stringResource(R.string.chat_config_compress), onBack = onBack) {
+    val resetDoneText = stringResource(R.string.chat_config_reset_global_done)
+    SettingsPage(
+        title = stringResource(R.string.chat_config_compress),
+        onBack = onBack,
+        topBarActions = {
+            if (owner.sessionId != null) {
+                TextButton(onClick = {
+                    vm.resetToGlobal(owner)
+                    snackbar.show(resetDoneText, AppSnackbarType.Success)
+                }) {
+                    Text(stringResource(R.string.chat_config_reset_global))
+                }
+            }
+        },
+    ) {
         CompressDetailBody(
             precompactPercent = shown?.compressPrecompactPercent ?: com.mine.mio.core.model.DEFAULT_COMPRESS_PRECOMPACT_PERCENT,
             triggerPercent = shown?.compressTriggerPercent ?: com.mine.mio.core.model.DEFAULT_COMPRESS_TRIGGER_PERCENT,

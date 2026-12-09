@@ -69,15 +69,13 @@ class SessionTaskResolverTest {
         override suspend fun upsert(assistant: Assistant) { rows[assistant.id] = assistant }
         override suspend fun delete(id: String) { rows.remove(id) }
         override suspend fun copy(id: String): Assistant? = null
-        override suspend fun assistantConfig(id: String): SessionConfig = SessionConfig()
-        override suspend fun updateAssistantConfig(id: String, transform: (SessionConfig) -> SessionConfig) = Unit
     }
 
     private fun session(id: String, assistantId: String) =
         ChatSession(id = id, title = "会话$id", assistantId = assistantId)
 
     private fun assistant(id: String) =
-        Assistant(id = id, name = "助手$id", avatar = "", modelId = "")
+        Assistant(id = id, name = "助手$id", avatar = "")
 
     @Test
     fun `显式 assistantId 命中：不读会话归属`() = runTest {

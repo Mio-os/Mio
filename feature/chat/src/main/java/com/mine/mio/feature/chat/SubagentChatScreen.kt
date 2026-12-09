@@ -97,7 +97,7 @@ fun SubagentChatScreen(
     LaunchedEffect(current.id) { host.reloadDisplayed() }
     val activeSelection = scopedHost.selection
     val displayScripts = remember(activeSelection) {
-        ChatDisplayScripts(activeSelection, assistantRepo, regexRepo, sessions)
+        ChatDisplayScripts(activeSelection, assistantRepo, regexRepo, sessions, koin.getOrNull())
     }
     // 页面级 ViewModelStore 托管：退出子代理页时触发 onCleared()，取消 viewModelScope 内全部常驻协程，杜绝泄漏。
     val vmStore = remember(host, voiceProfiles, displayScripts) { ViewModelStore() }

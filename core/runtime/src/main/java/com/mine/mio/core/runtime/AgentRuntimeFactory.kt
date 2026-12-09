@@ -57,6 +57,7 @@ class AgentRuntimeFactory(
     private val greetings: com.mine.mio.core.domain.greeting.GreetingSeeder,
     private val pipelineRegistry: TurnPipelineRegistry? = null,
     private val harnessContext: com.mine.mio.core.domain.harness.HarnessContext? = null,
+    private val configs: com.mine.mio.core.domain.repository.ConfigRepository? = null,
 ) {
     fun create(
         scope: CoroutineScope,
@@ -120,15 +121,17 @@ class AgentRuntimeFactory(
             config = KernelHostConfig(
                 createSession = { id ->
                     assistants.getById(id)?.let { assistant ->
-                        val createdId = sessions.createSession(ChatSession(
+                        val globalCfg = configs?.global() ?: SessionConfig()
+                        val created = sessions.createSession(ChatSession(
                             id = nextId(), title = assistant.name.take(24), assistantId = id,
-                            modelId = assistant.modelId, config = SessionConfig.of(assistant),
-                        )) { it }.id
+                            modelId = globalCfg.chatModelId.ifBlank { null },
+                        )) { it }
+                        val createdId = created.id
                         val startupContexts = committedRegistry.sessionPipeline(
                             sessionId = createdId,
                             assistantId = id,
                             onRecord = recorder.hookAuditSink(createdId),
-                            enabledHooks = assistant.enabledHooks,
+                            enabledHooks = created.config?.enabledHooks ?: globalCfg.enabledHooks,
                         ).run(
                             SessionLifecycleInput(createdId, id, SessionLifecycleSource.STARTUP),
                         )

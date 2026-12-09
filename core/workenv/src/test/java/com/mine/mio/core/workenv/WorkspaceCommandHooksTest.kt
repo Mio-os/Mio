@@ -148,7 +148,7 @@ class WorkspaceCommandHooksTest {
             sessionId = "s1",
             replyId = "rep-1",
             identity = TurnIdentity("s1", "rep-1"),
-            assistant = Assistant("a1", "Mio", "", "m1"),
+            assistant = Assistant("a1", "Mio", ""),
             config = configA,
             input = listOf(ChatMessagePart.Text("hello")),
         )

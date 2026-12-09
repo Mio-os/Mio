@@ -1,7 +1,6 @@
 package com.mine.mio.feature.tools.di
 
 import com.mine.mio.core.domain.session.SessionConfigOwner
-import com.mine.mio.feature.tools.AssistantLocalToolsViewModel
 import com.mine.mio.feature.tools.HanimeSettingsViewModel
 import com.mine.mio.feature.tools.WebSearchSettingsViewModel
 import com.mine.mio.feature.tools.WebSearchListViewModel
@@ -29,7 +28,6 @@ val toolsModule = module {
     viewModel { MobileSettingsViewModel(get(), getOrNull()) }
     viewModelOf(::McpServersViewModel)
     viewModelOf(::McpServerDetailViewModel)
-    viewModelOf(::AssistantLocalToolsViewModel)
     viewModel { (owner: SessionConfigOwner) ->
         SessionLocalToolsViewModel(owner, get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), getOrNull())
     }

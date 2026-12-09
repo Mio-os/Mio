@@ -35,7 +35,7 @@ internal class OverflowRecoveryHook(
         val recovered = compactor.recoverFromOverflow(
             messages = context.messages.subList(0, tailStart).toMutableList(),
             assistant = assistant,
-            sessionConfig = AgentConfigResolver.sessionSnapshot(cur.sessionConfig, assistant),
+            sessionConfig = AgentConfigResolver.sessionSnapshot(cur.sessionConfig),
             chatModelId = cur.model.id,
             windowTokens = cur.windowTokens,
             toolDefinitions = cur.toolDefinitions,

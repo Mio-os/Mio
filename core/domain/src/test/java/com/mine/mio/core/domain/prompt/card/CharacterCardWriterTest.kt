@@ -20,7 +20,6 @@ class CharacterCardWriterTest {
         id = "a1",
         name = "爱丽丝",
         avatar = "/sdcard/avatar.png",
-        modelId = "m1",
         description = "角色描述",
         personality = "开朗活泼",
         scenario = "剧情背景",
