@@ -2,6 +2,7 @@ package com.mine.mio.feature.globalconfig
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mine.mio.core.domain.repository.AssistantRepository
 import com.mine.mio.core.domain.repository.ConfigRepository
 import com.mine.mio.core.domain.repository.KnowledgeBaseRepository
 import com.mine.mio.core.domain.repository.ModelRepository
@@ -23,6 +24,7 @@ private const val StopTimeoutMillis = 5_000L
 // 全局配置页 VM：唯一写口 = ConfigRepository.updateGlobal 读-改-写；每个 setter 只动自己那一键，不碰助手/会话。
 class GlobalConfigViewModel(
     private val configRepository: ConfigRepository,
+    assistantRepository: AssistantRepository,
     presetRepository: PresetRepository,
     regexRepository: RegexGroupRepository,
     knowledgeBaseRepository: KnowledgeBaseRepository,
@@ -33,7 +35,7 @@ class GlobalConfigViewModel(
 ) : ViewModel() {
 
     val uiState: StateFlow<GlobalConfigUiState> = combine(
-        combine(configRepository.observeGlobal(), presetRepository.presets, ::Pair),
+        combine(configRepository.observeGlobal(), assistantRepository.assistants, presetRepository.presets, ::Triple),
         combine(
             regexRepository.groupsWithCount.map { groups -> groups.filter { it.ownerAssistantId == null } },
             knowledgeBaseRepository.knowledgeBases,
@@ -41,9 +43,10 @@ class GlobalConfigViewModel(
         ),
         combine(workEnvRepository.workEnvs, modelRepository.models, ::Pair),
         combine(advanced.profiles, videos.profiles, ::Pair),
-    ) { (config, presets), (regexScripts, knowledgeBases), (workEnvs, models), (advancedProfiles, videoProfiles) ->
+    ) { (config, assistants, presets), (regexScripts, knowledgeBases), (workEnvs, models), (advancedProfiles, videoProfiles) ->
         GlobalConfigUiState(
             config = config,
+            assistants = assistants,
             presets = presets,
             regexScripts = regexScripts,
             knowledgeBases = knowledgeBases,
@@ -73,6 +76,8 @@ class GlobalConfigViewModel(
 
     // 全局默认聊天模型：只进 GLOBAL 种子，新建助手物化进 assistant.modelId。
     fun onChatModelSelect(modelId: String) = write { it.copy(chatModelId = modelId) }
+
+    fun onDefaultAssistantSelect(assistantId: String) = write { it.copy(defaultAssistantId = assistantId) }
 
     fun onPresetSelect(presetId: String) = write { it.copy(presetId = presetId) }
 

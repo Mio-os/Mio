@@ -21,7 +21,8 @@ internal class WorkEnvPermissionEnvironment(
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     override fun observe(sessionId: String) = combine(
         sessions.observeById(sessionId).distinctUntilChanged { old, new ->
-            old?.config?.workenvId == new?.config?.workenvId &&
+            old?.config?.workspaceId == new?.config?.workspaceId &&
+                old?.config?.workenvId == new?.config?.workenvId &&
                 old?.config?.workspaceBindingId == new?.config?.workspaceBindingId && old?.assistantId == new?.assistantId
         },
         engine.store.changes,
@@ -42,8 +43,19 @@ internal class WorkEnvPermissionEnvironment(
         if (sessionId.isBlank()) return@withContext PermissionEnvironment()
         val session = sessions.getById(sessionId) ?: return@withContext PermissionEnvironment()
         val effective = config ?: session.config ?: com.mine.mio.core.model.SessionConfig()
-        engine.permissionEnvironment(effective.workenvId).copy(bindingId = effective.workspaceBindingId)
+        engine.sessionPermissionEnvironment(effective.workspaceId, effective.workenvId, effective.workspaceBindingId)
     }
+}
+
+internal fun WorkEnvEngine.sessionPermissionEnvironment(
+    workspaceId: String,
+    workenvId: String,
+    bindingId: String,
+): PermissionEnvironment {
+    val effectiveId = workspaceId.ifBlank { workenvId }
+    if (effectiveId.isBlank()) return PermissionEnvironment(bindingId = bindingId)
+    val resolved = resolveSessionRoots(workspaceId, workenvId) ?: return PermissionEnvironment(bindingId = bindingId)
+    return resolved.permissionEnvironment(effectiveId).copy(bindingId = bindingId)
 }
 
 internal fun WorkEnvEngine.permissionEnvironment(id: String): PermissionEnvironment =

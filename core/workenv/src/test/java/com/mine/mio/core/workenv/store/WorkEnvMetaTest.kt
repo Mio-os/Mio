@@ -98,7 +98,19 @@ class WorkEnvMetaTest {
         File(privateDir, "local.txt").writeText("private")
         assertEquals(privateDisplay, repo.resolveWorkDirectory(id, ""))
         assertEquals(privateDisplay, repo.resolveWorkDirectory(id, "/workspace"))
-        assertEquals(listOf("local.txt"), files.listDir(id, "")?.map { it.name })
+        // 容器未安装时，工作环境文件视图不暴露宿主/工作区文件；仅在容器安装后展示容器自身内部 rootfs 文件。
+        assertNull(files.listDir(id, ""))
+        val envDir = requireNotNull(engine.envDirFor(id))
+        val rootfs = com.mine.mio.core.workenv.linuxenv.RootfsDoctor.envRootfsDir(envDir).apply { mkdirs() }
+        com.mine.mio.core.workenv.linuxenv.RootfsMetaIo.writeAtomic(
+            com.mine.mio.core.workenv.linuxenv.RootfsDoctor.envMetaFile(envDir),
+            com.mine.mio.core.workenv.linuxenv.RootfsMeta(imageId = "test", displayName = "Alpine", version = "1.0", abi = "aarch64"),
+        )
+        File(rootfs, "bin").apply { mkdirs() }.resolve("sh").writeText("#!/bin/sh\n")
+        File(rootfs, "container_only.txt").writeText("inside-container")
+        val rootNames = files.listDir(id, "")?.map { it.name }.orEmpty()
+        assertTrue("container_only.txt" in rootNames)
+        assertTrue("local.txt" !in rootNames)
         assertNull(repo.resolveWorkDirectory(id, "/ext/project"))
         assertNull(repo.resolveWorkDirectory(id, project.absolutePath))
 

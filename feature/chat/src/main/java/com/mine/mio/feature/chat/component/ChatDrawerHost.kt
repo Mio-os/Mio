@@ -33,6 +33,7 @@ internal fun ChatDrawerHost(
     browserActive: State<Boolean>,
     onSessionClick: (String) -> Unit,
     onNewChatInWorkspace: (String) -> Unit = {},
+    onOpenWorkspaceMemory: (String) -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     // 抽屉面板实测像素宽：供挤压模式把 currentOffset 换算成 0(关)..1(全开) 进度
@@ -49,6 +50,7 @@ internal fun ChatDrawerHost(
                 active = drawerState.isOpen,
                 onSessionClick = onSessionClick,
                 onNewChatInWorkspace = onNewChatInWorkspace,
+                onOpenWorkspaceMemory = onOpenWorkspaceMemory,
                 modifier = Modifier.onSizeChanged { drawerWidthPx = it.width.toFloat() },
             )
         },

@@ -23,11 +23,9 @@ sealed interface SessionListItem {
     }
 }
 
-// 侧边栏工作区切换选项（"" 代表日常 / 无绑定工作区）。
+// 侧边栏工作区切换选项（纯真实工作区：id + 名称 + 真实目录路径）。
 data class DrawerWorkspaceOption(
     val id: String,
     val name: String,
-    val hostPath: String,
-    val sessionCount: Int,
-    val isDaily: Boolean = false,
+    val path: String,
 )

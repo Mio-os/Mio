@@ -36,21 +36,21 @@ import com.mine.mio.core.domain.ChatSelection
 import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.model.DaylightSchedule
 import com.mine.mio.feature.chat.component.DayNightClock
-import com.mine.mio.feature.chat.component.DrawerCreateWorkspaceDialog
+import com.mine.mio.feature.chat.component.DrawerCreateWorkspaceSheet
 import com.mine.mio.feature.chat.component.DrawerWorkspaceHeaderBar
-import com.mine.mio.feature.chat.component.DrawerWorkspaceSwitcherDialog
 import com.mine.mio.feature.chat.component.SessionDrawerList
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 
-// 聊天页侧边栏：顶部双胶囊（左工作区切换器 + 右「+」新建工作区；多选态切多选操作头）→
+// 聊天页侧边栏：顶部工作区切换器（左大头像+名称下拉列表含三点管理，右「+」新建工作区；多选态切多选操作头）→
 // 当前工作区会话列表（置顶 + 日期分组 + 挂载角色卡徽标）→ 底部多选操作栏 / 昼夜时钟卡。
 @Composable
 fun ChatDrawer(
     active: Boolean,
     onSessionClick: (String) -> Unit,
     onNewChatInWorkspace: (String) -> Unit = {},
+    onOpenWorkspaceMemory: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val selection = koinInject<ChatSelection>()
@@ -63,7 +63,6 @@ fun ChatDrawer(
 
     var multiSelectMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(emptySet<String>()) }
-    var showWorkspaceSwitcher by remember { mutableStateOf(false) }
 
     Surface(
         modifier = modifier
@@ -80,9 +79,13 @@ fun ChatDrawer(
                 )
             } else {
                 DrawerWorkspaceHeaderBar(
+                    workspaces = workspaces,
                     activeWorkspace = activeWorkspace,
-                    onSwitcherClick = { showWorkspaceSwitcher = true },
+                    onSelectWorkspace = drawerViewModel::selectWorkspace,
                     onAddWorkspaceClick = drawerViewModel::openCreateWorkspace,
+                    onRenameWorkspace = drawerViewModel::renameWorkspace,
+                    onOpenWorkspaceMemory = onOpenWorkspaceMemory,
+                    onDeleteWorkspace = drawerViewModel::deleteWorkspace,
                 )
             }
             SessionDrawerList(
@@ -116,28 +119,11 @@ fun ChatDrawer(
         }
     }
 
-    if (showWorkspaceSwitcher) {
-        DrawerWorkspaceSwitcherDialog(
-            workspaces = workspaces,
-            activeWorkspaceId = activeWorkspace.id,
-            onSelect = { id ->
-                drawerViewModel.selectWorkspace(id)
-                showWorkspaceSwitcher = false
-            },
-            onAddNew = {
-                showWorkspaceSwitcher = false
-                drawerViewModel.openCreateWorkspace()
-            },
-            onDismiss = { showWorkspaceSwitcher = false },
-        )
-    }
-
     if (createState.visible) {
-        DrawerCreateWorkspaceDialog(
+        DrawerCreateWorkspaceSheet(
             state = createState,
             onNameChange = drawerViewModel::onCreateWorkspaceNameChange,
             onBrowseDirectory = drawerViewModel::onBrowseCreateDirectory,
-            onUsePrivateDirectory = drawerViewModel::onUsePrivateDirectory,
             onCreateSubdirectory = drawerViewModel::onCreateSubdirectory,
             onConfirm = drawerViewModel::confirmCreateWorkspace,
             onDismiss = drawerViewModel::dismissCreateWorkspace,

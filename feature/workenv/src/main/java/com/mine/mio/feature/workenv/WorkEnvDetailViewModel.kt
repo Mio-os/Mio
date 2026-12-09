@@ -4,12 +4,15 @@ import android.content.ContentResolver
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mine.mio.core.domain.repository.LinuxEnvRepository
 import com.mine.mio.core.domain.repository.WorkEnvFileRepository
 import com.mine.mio.core.domain.repository.WorkEnvRepository
+import com.mine.mio.core.model.LinuxEnvStatus
 import com.mine.mio.core.model.WorkEnv
 import com.mine.mio.core.model.WorkEnvFileEntry
 import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.feature.workenv.component.WorkEnvImportFile
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,11 +22,11 @@ import kotlinx.coroutines.launch
 private const val EXPORT_FALLBACK_NAME = "workenv"
 private const val TAG = "WorkEnvDetail"
 
-// 工作环境详情页 ViewModel：装载与页签/改名/导出收口；文件浏览委托 WorkEnvBrowseController。
-// 容器工具链已上提至列表页全局共享，工作区自身只承载「名称 + 真实目录 + 工作区记忆 + 文件浏览」。
+// 工作环境详情页 ViewModel：管理单个独立容器工具链环境（名称、容器装卸/重装、以及该容器自身内部文件浏览）。
 class WorkEnvDetailViewModel(
     private val workEnvRepo: WorkEnvRepository,
     private val fileRepo: WorkEnvFileRepository,
+    private val linuxEnvRepo: LinuxEnvRepository? = null,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(WorkEnvDetailUiState())
     val uiState: StateFlow<WorkEnvDetailUiState> = _uiState.asStateFlow()
@@ -42,8 +45,21 @@ class WorkEnvDetailViewModel(
         update = { transform -> _uiState.update(transform) },
     )
 
+    private val containerController = WorkEnvContainerController(
+        linuxEnvRepo = linuxEnvRepo,
+        scope = viewModelScope,
+        state = { _uiState.value },
+        update = { transform -> _uiState.update(transform) },
+        onContainerChanged = {
+            browseController.refreshDir()
+            browseController.refreshStats()
+        },
+    )
+
     private var pendingExportBytes: ByteArray? = null
     private var seeded = false
+    private var observeContainerJob: Job? = null
+    private var observeFailuresJob: Job? = null
 
     fun seed(env: WorkEnv) {
         if (seeded || _uiState.value.envId.isNotBlank()) return
@@ -52,7 +68,6 @@ class WorkEnvDetailViewModel(
             it.copy(
                 envId = env.id,
                 name = env.name,
-                hostPath = env.hostPath,
                 createdAt = env.createdAt,
             )
         }
@@ -61,20 +76,57 @@ class WorkEnvDetailViewModel(
     fun load(envId: String) {
         viewModelScope.launch {
             val env = workEnvRepo.getById(envId) ?: return@launch
+            val status = linuxEnvRepo?.statusOf(env.id) ?: LinuxEnvStatus.NotInstalled
+            val path = linuxEnvRepo?.containerPath(env.id).orEmpty()
             _uiState.update {
                 it.copy(
                     envId = env.id,
                     name = env.name,
-                    hostPath = env.hostPath,
                     createdAt = env.createdAt,
+                    containerStatus = status,
+                    containerPath = path,
                 )
             }
+            observeContainer(env.id)
             browseController.refreshDir()
             browseController.refreshStats()
         }
         viewModelScope.launch {
             val capability = fileRepo.capabilities()
             _uiState.update { it.copy(capability = capability) }
+        }
+    }
+
+    private fun observeContainer(envId: String) {
+        val repo = linuxEnvRepo ?: return
+        observeContainerJob?.cancel()
+        observeFailuresJob?.cancel()
+        observeContainerJob = viewModelScope.launch {
+            var wasReady = _uiState.value.containerReady
+            repo.status.collect { latest ->
+                val status = latest[envId] ?: repo.statusOf(envId)
+                val nowReady = status is LinuxEnvStatus.Installed
+                _uiState.update {
+                    it.copy(
+                        containerStatus = status,
+                        containerPath = repo.containerPath(envId),
+                    )
+                }
+                if (nowReady != wasReady) {
+                    wasReady = nowReady
+                    browseController.refreshDir()
+                    browseController.refreshStats()
+                }
+            }
+        }
+        observeFailuresJob = viewModelScope.launch {
+            repo.installFailures.collect { failures ->
+                val text = failures[envId]
+                if (text != null) {
+                    _uiState.update { it.copy(containerError = text) }
+                    repo.clearInstallFailure(envId)
+                }
+            }
         }
     }
 
@@ -88,6 +140,12 @@ class WorkEnvDetailViewModel(
         _uiState.update { it.copy(name = name) }
         nameController.schedule()
     }
+
+    fun onInstallClick() = containerController.onInstallClick()
+    fun onInstallUrlChange(url: String) = containerController.onInstallUrlChange(url)
+    fun onInstallConfirm() = containerController.onInstallConfirm()
+    fun onReinstallClick() = containerController.onReinstallClick()
+    fun onUninstallContainer() = containerController.onUninstallContainer()
 
     fun onEntryClick(entry: WorkEnvFileEntry) = browseController.onEntryClick(entry)
     fun onBreadcrumbClick(index: Int) = browseController.onBreadcrumbClick(index)
@@ -119,6 +177,7 @@ class WorkEnvDetailViewModel(
             it.copy(
                 preview = null,
                 deleteFileTarget = null,
+                showInstallDialog = false,
             )
         }
     }

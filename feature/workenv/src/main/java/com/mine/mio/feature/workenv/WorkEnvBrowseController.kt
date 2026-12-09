@@ -132,13 +132,18 @@ internal class WorkEnvBrowseController(
     suspend fun exportForExternalOpen(relPath: String, dest: java.io.File): Boolean =
         fileRepo.exportTo(state().envId, relPath, dest)
 
-    // 刷新当前目录：失败落空列表 + 一次性提示，不伪装成「空目录」。
+    // 刷新当前目录：容器未安装时直接落空列表不误报错误；其他失败落空列表 + 一次性提示。
     suspend fun refreshDir() {
         val current = state()
         val entries = fileRepo.listDir(current.envId, current.currentPath)
         update {
             if (entries == null) {
-                it.copy(entries = emptyList(), entriesLoaded = true, errorText = R.string.workenv_list_failed)
+                val awaitingContainer = it.capability?.supportsContainer == true && !it.containerReady
+                it.copy(
+                    entries = emptyList(),
+                    entriesLoaded = true,
+                    errorText = if (awaitingContainer) null else R.string.workenv_list_failed,
+                )
             } else {
                 it.copy(entries = entries, entriesLoaded = true)
             }

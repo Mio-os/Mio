@@ -19,14 +19,15 @@ import com.mine.mio.core.designsystem.component.formatFileSize
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.model.LinuxEnvStatus
+import com.mine.mio.core.model.RootfsImageInfo
 import com.mine.mio.core.model.WorkEnv
 import com.mine.mio.core.model.WorkEnvStats
 import com.mine.mio.feature.workenv.component.WorkEnvActionSheet
-import com.mine.mio.feature.workenv.component.WorkEnvGlobalContainerCard
 import com.mine.mio.feature.workenv.component.WorkEnvListDialogs
 import org.koin.androidx.compose.koinViewModel
 
-// 工作环境列表页（薄壳）：注入 + 收集 + 转交。
+// 工作环境列表页（薄壳）：管理独立容器与工具链环境。
 @Composable
 fun WorkEnvScreen(
     viewModel: WorkEnvViewModel = koinViewModel(),
@@ -40,18 +41,10 @@ fun WorkEnvScreen(
         onWorkEnvClick = onWorkEnvClick,
         onCreateClick = viewModel::onCreateClick,
         onCreateNameChange = viewModel::onCreateNameChange,
-        onOpenDirectoryPicker = viewModel::onOpenDirectoryPicker,
-        onBrowseDirectory = viewModel::onBrowseDirectory,
-        onSelectCreateHostPath = viewModel::onSelectCreateHostPath,
-        onCloseDirectoryPicker = viewModel::onCloseDirectoryPicker,
         onDialogDismiss = viewModel::onDialogDismiss,
         onCreateConfirm = viewModel::onCreateConfirm,
         onDeleteRequest = viewModel::onDeleteRequest,
         onDeleteConfirm = viewModel::onDeleteConfirm,
-        onInstallClick = viewModel::onInstallClick,
-        onReinstallClick = viewModel::onReinstallClick,
-        onInstallUrlChange = viewModel::onInstallUrlChange,
-        onInstallConfirm = viewModel::onInstallConfirm,
     )
 }
 
@@ -62,21 +55,13 @@ private fun WorkEnvScreenContent(
     onWorkEnvClick: (WorkEnv) -> Unit,
     onCreateClick: () -> Unit,
     onCreateNameChange: (String) -> Unit,
-    onOpenDirectoryPicker: () -> Unit,
-    onBrowseDirectory: (String) -> Unit,
-    onSelectCreateHostPath: (String) -> Unit,
-    onCloseDirectoryPicker: () -> Unit,
     onDialogDismiss: () -> Unit,
     onCreateConfirm: () -> Unit,
     onDeleteRequest: (WorkEnvSummary) -> Unit,
     onDeleteConfirm: () -> Unit,
-    onInstallClick: () -> Unit = {},
-    onReinstallClick: () -> Unit = {},
-    onInstallUrlChange: (String) -> Unit = {},
-    onInstallConfirm: () -> Unit = {},
 ) {
     var menuFor by remember { mutableStateOf<WorkEnvSummary?>(null) }
-    val hasScrollableContent = uiState.supportsContainer || !uiState.loaded || uiState.summaries.isNotEmpty()
+    val hasScrollableContent = !uiState.loaded || uiState.summaries.isNotEmpty()
     SettingsPage(
         title = stringResource(R.string.workenv_title),
         onBack = onBack,
@@ -90,16 +75,10 @@ private fun WorkEnvScreenContent(
         },
         contentScrollable = hasScrollableContent,
     ) {
-        if (uiState.supportsContainer) {
-            WorkEnvGlobalContainerCard(
-                uiState = uiState,
-                onInstallClick = onInstallClick,
-                onReinstallClick = onReinstallClick,
-            )
-        }
         WorkEnvList(
             summaries = uiState.summaries,
             loaded = uiState.loaded,
+            supportsContainer = uiState.supportsContainer,
             onWorkEnvClick = onWorkEnvClick,
             onMoreClick = { menuFor = it },
         )
@@ -118,15 +97,9 @@ private fun WorkEnvScreenContent(
     WorkEnvListDialogs(
         uiState = uiState,
         onCreateNameChange = onCreateNameChange,
-        onOpenDirectoryPicker = onOpenDirectoryPicker,
-        onBrowseDirectory = onBrowseDirectory,
-        onSelectCreateHostPath = onSelectCreateHostPath,
-        onCloseDirectoryPicker = onCloseDirectoryPicker,
         onDialogDismiss = onDialogDismiss,
         onCreateConfirm = onCreateConfirm,
         onDeleteConfirm = onDeleteConfirm,
-        onInstallUrlChange = onInstallUrlChange,
-        onInstallConfirm = onInstallConfirm,
     )
 }
 
@@ -134,6 +107,7 @@ private fun WorkEnvScreenContent(
 private fun WorkEnvList(
     summaries: List<WorkEnvSummary>,
     loaded: Boolean,
+    supportsContainer: Boolean,
     onWorkEnvClick: (WorkEnv) -> Unit,
     onMoreClick: (WorkEnvSummary) -> Unit,
 ) {
@@ -144,14 +118,16 @@ private fun WorkEnvList(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
             summaries.forEach { summary ->
-                val subtitle = when {
-                    summary.workEnv.hostPath.isNotBlank() -> summary.workEnv.hostPath
-                    summary.statsLoaded -> stringResource(
+                val subtitle = if (supportsContainer) {
+                    containerStatusText(summary.containerStatus)
+                } else if (summary.statsLoaded) {
+                    stringResource(
                         R.string.workenv_summary,
                         summary.stats.fileCount,
                         formatFileSize(summary.stats.totalBytes),
                     )
-                    else -> stringResource(R.string.workenv_summary_loading)
+                } else {
+                    stringResource(R.string.workenv_summary_loading)
                 }
                 EntityCard(
                     title = summary.workEnv.name,
@@ -164,6 +140,19 @@ private fun WorkEnvList(
     }
 }
 
+@Composable
+internal fun containerStatusText(status: LinuxEnvStatus): String = when (status) {
+    is LinuxEnvStatus.Installed -> status.image.displayName
+    LinuxEnvStatus.NotInstalled -> stringResource(R.string.workenv_config_not_created)
+    is LinuxEnvStatus.Downloading -> if (status.percent >= 0) {
+        stringResource(R.string.workenv_config_downloading, status.percent)
+    } else {
+        stringResource(R.string.workenv_config_downloading_indeterminate)
+    }
+    is LinuxEnvStatus.Extracting -> stringResource(R.string.workenv_config_extracting, status.entries)
+    is LinuxEnvStatus.Broken -> stringResource(R.string.workenv_config_broken, status.reason)
+}
+
 @Preview(showBackground = true)
 @Composable
 private fun WorkEnvScreenEmptyPreview() {
@@ -174,10 +163,6 @@ private fun WorkEnvScreenEmptyPreview() {
             onWorkEnvClick = {},
             onCreateClick = {},
             onCreateNameChange = {},
-            onOpenDirectoryPicker = {},
-            onBrowseDirectory = {},
-            onSelectCreateHostPath = {},
-            onCloseDirectoryPicker = {},
             onDialogDismiss = {},
             onCreateConfirm = {},
             onDeleteRequest = {},
@@ -195,14 +180,14 @@ private fun WorkEnvScreenListPreview() {
                 supportsContainer = true,
                 summaries = listOf(
                     WorkEnvSummary(
-                        workEnv = WorkEnv(id = "env1", name = "测试区", hostPath = "/storage/emulated/0/Projects/Demo"),
-                        stats = WorkEnvStats(fileCount = 3, totalBytes = 45 * 1024),
-                        statsLoaded = true,
+                        workEnv = WorkEnv(id = "env1", name = "Python 环境"),
+                        containerStatus = LinuxEnvStatus.Installed(
+                            RootfsImageInfo("alpine-3.24", "Alpine Linux 3.24（aarch64）", "3.24", "aarch64"),
+                        ),
                     ),
                     WorkEnvSummary(
-                        workEnv = WorkEnv(id = "env2", name = "剧本素材"),
-                        stats = WorkEnvStats(fileCount = 12, totalBytes = 3 * 1024 * 1024),
-                        statsLoaded = true,
+                        workEnv = WorkEnv(id = "env2", name = "Node 环境"),
+                        containerStatus = LinuxEnvStatus.NotInstalled,
                     ),
                 ),
             ),
@@ -210,10 +195,6 @@ private fun WorkEnvScreenListPreview() {
             onWorkEnvClick = {},
             onCreateClick = {},
             onCreateNameChange = {},
-            onOpenDirectoryPicker = {},
-            onBrowseDirectory = {},
-            onSelectCreateHostPath = {},
-            onCloseDirectoryPicker = {},
             onDialogDismiss = {},
             onCreateConfirm = {},
             onDeleteRequest = {},

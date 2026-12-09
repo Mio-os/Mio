@@ -40,9 +40,9 @@ internal class ChatSendCoordinator(
         if (parts.isEmpty()) return
 
         val draftWorkspace = selection.draftWorkspace.value
-        val workspace = draftWorkspace ?: selection.currentWorkspaceId.value.takeIf { it.isNotBlank() }?.let {
-            com.mine.mio.core.model.SessionConfig(workenvId = it)
-        }
+        val activeWs = selection.currentWorkspaceId.value.trim().ifBlank { "default" }
+        val workspace = draftWorkspace?.copy(workspaceId = draftWorkspace.workspaceId.ifBlank { activeWs })
+            ?: com.mine.mio.core.model.SessionConfig(workspaceId = activeWs)
         val request = SendChat(sid, NewChat(assistantId, selection.currentModelId.value, workspace),
             parts, sessions.nextId(), greetings.previewForSend(assistantId))
         val modelId = request.newChat.modelId.ifBlank { null }

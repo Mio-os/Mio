@@ -24,18 +24,15 @@ internal class WorkEnvWorkspaceSource(
 
     override suspend fun openForRun(sessionId: String, config: SessionConfig, temporary: Boolean): WorkspaceRun? =
         withContext(Dispatchers.IO) {
-            val roots = resolveRoots(config.workenvId) ?: return@withContext null
+            val roots = engine.resolveSessionRoots(config.workspaceId, config.workenvId) ?: return@withContext null
             val resolved = roots.paths.directory(config.workspaceCwd)
             val (cwd, root) = when {
                 resolved != null -> resolved
-                config.workenvId.isBlank() -> roots.paths.defaultCwd to roots.workspace
+                config.workspaceId.isNotBlank() || config.workenvId.isBlank() -> roots.paths.defaultCwd to roots.workspace
                 else -> return@withContext null
             }
             WorkspaceRun(config, cwd, ProjectFiles(sessionId, config, roots.paths, root, cwd, temporary))
         }
-
-    private fun resolveRoots(workenvId: String): WorkEnvEngine.Roots? =
-        if (workenvId.isBlank()) engine.defaultNativeRoots() else engine.roots(workenvId)
 
     private inner class ProjectFiles(
         private val sessionId: String,
@@ -48,12 +45,13 @@ internal class WorkEnvWorkspaceSource(
         override suspend fun isCurrent(): Boolean = withContext(Dispatchers.IO) {
             val live = if (sessionId.isEmpty()) null else
                 (sessions.getById(sessionId) ?: return@withContext false).config
-            if (!temporary && live != null && (live.workenvId != binding.workenvId ||
+            if (!temporary && live != null && (live.workspaceId != binding.workspaceId ||
+                    live.workenvId != binding.workenvId ||
                     live.workspaceBindingId != binding.workspaceBindingId ||
                     live.workspaceContext != binding.workspaceContext || live.workspaceCwd != binding.workspaceCwd)) return@withContext false
-            val current = resolveRoots(binding.workenvId) ?: return@withContext false
+            val current = engine.resolveSessionRoots(binding.workspaceId, binding.workenvId) ?: return@withContext false
             val resolved = current.paths.directory(cwd)?.second
-                ?: if (binding.workenvId.isBlank()) current.workspace else null
+                ?: if (binding.workspaceId.isNotBlank() || binding.workenvId.isBlank()) current.workspace else null
             resolved == root
         }
 
@@ -100,7 +98,7 @@ internal class WorkEnvWorkspaceSource(
         }
 
         override suspend fun environment(tools: Set<String>): String = withContext(Dispatchers.IO) {
-            val current = resolveRoots(binding.workenvId) ?: return@withContext ""
+            val current = engine.resolveSessionRoots(binding.workspaceId, binding.workenvId) ?: return@withContext ""
             val capabilities = buildList {
                 if (tools.any { it in FILE_TOOLS }) {
                     val modeLabel = if (current.kind == WorkEnvKind.HOST_DIRECT) "宿主机直通" else "宿主机目录沙箱"

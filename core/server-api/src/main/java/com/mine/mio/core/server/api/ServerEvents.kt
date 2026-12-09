@@ -20,6 +20,7 @@ object InvalidateScopes {
     const val CONFIG = "config"
     const val SELECTION = "selection"
     const val WORKENV = "workenv"
+    const val WORKSPACE = "workspace"
     const val KNOWLEDGE = "knowledge"
     const val MEMORY = "memory"
     const val PRESETS = "presets"

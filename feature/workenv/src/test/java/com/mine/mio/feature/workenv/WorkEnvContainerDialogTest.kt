@@ -1,14 +1,11 @@
 package com.mine.mio.feature.workenv
 
-import com.mine.mio.core.domain.repository.LinuxEnvRepository
 import com.mine.mio.core.model.LinuxEnvStatus
 import com.mine.mio.core.model.RootfsImageInfo
+import com.mine.mio.core.model.WorkEnv
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.toList
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
@@ -21,13 +18,12 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-// 全局共享容器工具链动作专项单测（已迁至 WorkEnvViewModel 列表页顶部）：
+// 工作环境独立容器动作专项单测（归属 WorkEnvDetailViewModel）：
 // 安装/重装弹窗语义、链接校验、取消必关、状态流回填、卸载记账。
 @OptIn(ExperimentalCoroutinesApi::class)
 class WorkEnvContainerDialogTest {
 
     private val mainDispatcher = StandardTestDispatcher()
-    private val globalId = LinuxEnvRepository.GLOBAL_CONTAINER_ID
 
     @BeforeEach
     fun setUp() {
@@ -39,44 +35,45 @@ class WorkEnvContainerDialogTest {
         Dispatchers.resetMain()
     }
 
-    private fun kotlinx.coroutines.test.TestScope.subscribe(vm: WorkEnvViewModel) {
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.toList(mutableListOf()) }
+    private fun loadedVm(envId: String = "env-1", linuxEnv: FakeLinuxEnvRepository): WorkEnvDetailViewModel {
+        val repo = FakeWorkEnvRepository().apply { stored[envId] = WorkEnv(id = envId, name = "Python 容器") }
+        return WorkEnvDetailViewModel(repo, FakeWorkEnvFileRepository(), linuxEnv)
     }
 
     @Test
     fun `首次点击安装_长按重装_弹窗标题与分流正确`() = runTest(mainDispatcher) {
         val linuxEnv = FakeLinuxEnvRepository()
-        val vm = WorkEnvViewModel(FakeWorkEnvRepository(), FakeWorkEnvFileRepository(), linuxEnv)
-        subscribe(vm)
+        val vm = loadedVm("env-1", linuxEnv)
+        vm.load("env-1")
         advanceUntilIdle()
 
         vm.onInstallClick()
         runCurrent()
         assertTrue(vm.uiState.value.showInstallDialog)
-        assertFalse(vm.uiState.value.installIsReinstall, "首次点击是「安装容器」不是重装")
+        assertFalse(vm.uiState.value.installIsReinstall)
         vm.onDialogDismiss()
         runCurrent()
 
         vm.onReinstallClick()
         runCurrent()
-        assertTrue(vm.uiState.value.showInstallDialog, "长按必须弹重装弹窗")
-        assertTrue(vm.uiState.value.installIsReinstall, "已有容器时长按 =「重装容器」")
-        assertEquals(linuxEnv.defaultContainerUrl, vm.uiState.value.installUrl, "重装也预填官方链接")
+        assertTrue(vm.uiState.value.showInstallDialog)
+        assertTrue(vm.uiState.value.installIsReinstall)
+        assertEquals(linuxEnv.defaultContainerUrl, vm.uiState.value.installUrl)
 
         vm.onInstallUrlChange("https://example.com/new.tar.gz")
         vm.onInstallConfirm()
         advanceUntilIdle()
-        assertEquals(listOf(globalId), linuxEnv.reinstallCalls, "重装走 reinstall(global)")
-        assertEquals(listOf("https://example.com/new.tar.gz"), linuxEnv.reinstallUrls, "按弹窗里的链接重装")
-        assertTrue(linuxEnv.startInstallCalls.isEmpty(), "重装不得走首次安装受理")
+        assertEquals(listOf("env-1"), linuxEnv.reinstallCalls)
+        assertEquals(listOf("https://example.com/new.tar.gz"), linuxEnv.reinstallUrls)
+        assertTrue(linuxEnv.startInstallCalls.isEmpty())
         assertFalse(vm.uiState.value.showInstallDialog)
     }
 
     @Test
     fun `取消安装弹窗_必须关闭且不留安装动作`() = runTest(mainDispatcher) {
         val linuxEnv = FakeLinuxEnvRepository()
-        val vm = WorkEnvViewModel(FakeWorkEnvRepository(), FakeWorkEnvFileRepository(), linuxEnv)
-        subscribe(vm)
+        val vm = loadedVm("env-1", linuxEnv)
+        vm.load("env-1")
         advanceUntilIdle()
 
         vm.onInstallClick()
@@ -89,16 +86,16 @@ class WorkEnvContainerDialogTest {
     }
 
     @Test
-    fun `全局容器状态投影与链接校验正确`() = runTest(mainDispatcher) {
+    fun `单工作环境容器状态投影与链接校验正确`() = runTest(mainDispatcher) {
         val linuxEnv = FakeLinuxEnvRepository().apply {
-            containerPathResult = "/data/user/0/com.mine.mio/files/workenv/container/rootfs"
+            containerPathResult = "/data/user/0/com.mine.mio/files/workenv/envs/env-1/rootfs"
         }
-        val vm = WorkEnvViewModel(FakeWorkEnvRepository(), FakeWorkEnvFileRepository(), linuxEnv)
-        subscribe(vm)
+        val vm = loadedVm("env-1", linuxEnv)
+        vm.load("env-1")
         advanceUntilIdle()
 
         assertFalse(vm.uiState.value.containerReady)
-        assertEquals("/data/user/0/com.mine.mio/files/workenv/container/rootfs", vm.uiState.value.containerPath)
+        assertEquals("/data/user/0/com.mine.mio/files/workenv/envs/env-1/rootfs", vm.uiState.value.containerPath)
 
         vm.onInstallClick()
         vm.onInstallUrlChange("   ")
@@ -117,11 +114,11 @@ class WorkEnvContainerDialogTest {
         vm.onInstallUrlChange("https://example.com/ok.tar.gz")
         vm.onInstallConfirm()
         advanceUntilIdle()
-        assertEquals(listOf(globalId), linuxEnv.startInstallCalls)
+        assertEquals(listOf("env-1"), linuxEnv.startInstallCalls)
         assertFalse(vm.uiState.value.showInstallDialog)
 
         linuxEnv.statusFlow.value = mapOf(
-            globalId to LinuxEnvStatus.Installed(
+            "env-1" to LinuxEnvStatus.Installed(
                 image = RootfsImageInfo(
                     imageId = "alpine-3.24.2-aarch64",
                     displayName = "Alpine Linux 3.24.2（aarch64）",
@@ -135,6 +132,6 @@ class WorkEnvContainerDialogTest {
 
         vm.onUninstallContainer()
         advanceUntilIdle()
-        assertEquals(listOf(globalId), linuxEnv.uninstallCalls)
+        assertEquals(listOf("env-1"), linuxEnv.uninstallCalls)
     }
 }

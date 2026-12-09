@@ -67,7 +67,12 @@ private fun InjectPageHost(
     resourceBindings: @Composable (SessionConfig?, CardGroupScope.() -> Unit, CardGroupScope.() -> Unit) -> Unit,
 ) {
     val vm: SessionConfigViewModel = koinViewModel()
+    val scopedHosts: ChatScopedHostFactory = koinInject()
+    val host = scopedHosts.find(owner.sessionId) ?: koinInject<ChatGenerationHost>()
     val config = rememberSessionConfig(owner)
+    val assistants by vm.assistants.collectAsStateWithLifecycle()
+    val assistantId by remember(vm, owner) { vm.observeAssistantId(owner) }
+        .collectAsStateWithLifecycle(initialValue = owner.assistantId)
     val presets by vm.presets.collectAsStateWithLifecycle()
     val regexes by vm.regexScripts.collectAsStateWithLifecycle()
     val shown = config ?: fallbackConfig
@@ -93,8 +98,11 @@ private fun InjectPageHost(
     ) {
         InjectDetailBody(
             config = shown,
+            assistants = assistants,
+            selectedAssistantId = assistantId,
             presets = presets,
-            regexScripts = regexes.filter { it.ownerAssistantId == null || it.ownerAssistantId == owner.assistantId },
+            regexScripts = regexes.filter { it.ownerAssistantId == null || it.ownerAssistantId == assistantId },
+            onSelectAssistant = { host.onMountAssistant(it.ifBlank { null }) },
             onSelectPreset = { vm.selectPreset(owner, it) },
             onSelectRegex = { vm.selectRegex(owner, it) },
             onClearRegex = { vm.clearRegex(owner) },

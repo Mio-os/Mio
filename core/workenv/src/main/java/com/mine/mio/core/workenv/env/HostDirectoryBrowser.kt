@@ -63,14 +63,14 @@ internal object HostDirectoryBrowser {
         )
         appendHostQuickRoots(list, engine, isAndroid, isWindows, defaultPath, allowDirect = native.kind == WorkEnvKind.HOST_DIRECT)
 
-        // 将已创建的宿主机工作区作为快捷入口一并展示，方便直接点选
-        engine.store.listAll().forEach { env ->
-            val targetDir = engine.roots(env.id)?.workspace ?: return@forEach
+        // 将已创建的工作区作为快捷入口一并展示，方便直接点选
+        engine.workspaceStore.listAll().forEach { ws ->
+            val targetDir = File(ws.path).takeIf { it.isDirectory } ?: return@forEach
             val display = HostDirectoryPathPolicy.normalizeDisplay(targetDir.canonicalFile)
             if (native.paths.directory(display) != null && list.none { it.path == display }) {
                 list += HostDirectoryRoot(
-                    id = "workenv_${env.id}",
-                    label = env.name,
+                    id = "workspace_${ws.id}",
+                    label = ws.name,
                     path = display,
                     isWorkspace = true,
                 )

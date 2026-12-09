@@ -107,11 +107,13 @@ class ShellExecutor(
         if (workspace == null || !workspace.isDirectory || !workspace.canRead()) {
             throw WorkEnvShellException("工作目录不存在或无访问权限，请检查工作区目录配置或系统文件权限")
         }
-        val containerDir = store.containerDir()
-        val imageId = when (val status = RootfsDoctor.check(containerDir)) {
+        val envDir = envId.takeIf { it.isNotBlank() }?.let { store.envDirFor(it) }
+            ?.takeIf { File(it, com.mine.mio.core.workenv.store.WorkEnvMetaIo.META_FILE_NAME).isFile }
+            ?: throw WorkEnvShellException("未绑定工作环境或工作环境已删除，请先在「绑定」页选择工作环境（容器）")
+        val imageId = when (val status = RootfsDoctor.check(envDir)) {
             is LinuxEnvStatus.Installed -> status.image.imageId
             LinuxEnvStatus.NotInstalled ->
-                throw WorkEnvShellException("容器未安装（请到设置 → 工作环境 → 安装 Linux 容器工具链）")
+                throw WorkEnvShellException("容器未安装（请到设置 → 工作环境 → 选择对应环境安装 Linux 容器）")
             is LinuxEnvStatus.Broken ->
                 throw WorkEnvShellException("容器已损坏，请重装（${status.reason}）")
             is LinuxEnvStatus.Downloading, is LinuxEnvStatus.Extracting ->
@@ -121,15 +123,15 @@ class ShellExecutor(
             ?: throw WorkEnvShellException("proot 不可用（本机限制）")
         val prootLoader = locator.locate(PROOT_LOADER_TOOL)
             ?: throw WorkEnvShellException("proot 不可用（本机限制）")
-        val rootDir = RootfsDoctor.envRootTree(containerDir)
-        // 容器内 /tmp 落在共享容器 tmp 下，跨工作区与日常模式统一可用
-        val envTmpDir = File(containerDir, ENV_TMP_NAME).apply { mkdirs() }
+        val rootDir = RootfsDoctor.envRootTree(envDir)
+        // 容器内 /tmp 落在本工作环境独立目录下，多容器互不干扰
+        val envTmpDir = File(envDir, ENV_TMP_NAME).apply { mkdirs() }
         val tmpDir = File(baseDir, TMP_DIR_NAME).apply { mkdirs() }
         farm.ensure()
         RootfsPatcher.patch(rootDir)
         val skills = skillsRoot()
         val hostBinds = collectHostBinds(rootDir, workspace, external, skills, cwdFile)
-        val effectiveCwd = resolveEffectiveCwd(rawCwd, cwdFile, hostBinds)
+        val effectiveCwd = resolveEffectiveCwd(rawCwd, workspace, cwdFile, hostBinds)
         return Prep(
             envId = envId,
             imageId = imageId,
@@ -173,6 +175,7 @@ class ShellExecutor(
 
     private fun resolveEffectiveCwd(
         rawCwd: String,
+        workspace: File,
         cwdFile: File?,
         hostBinds: List<File>,
     ): String {
@@ -180,7 +183,12 @@ class ShellExecutor(
         if (cwdCanon != null && cwdCanon.isDirectory && hostBinds.any { PathGuard.isInside(it, cwdCanon) }) {
             return cwdCanon.path.replace('\\', '/')
         }
-        return ProotCommand.containerCwd(rawCwd)
+        val trimmed = rawCwd.trim()
+        if (trimmed.isNotEmpty() && trimmed.startsWith("/")) {
+            return trimmed
+        }
+        val wsCanon = runCatching { workspace.canonicalFile }.getOrDefault(workspace)
+        return wsCanon.path.replace('\\', '/')
     }
 
     // 单发执行（保留供直接 executeAuthorized 调用）；阻塞叶子包 runInterruptible
@@ -214,14 +222,12 @@ class ShellExecutor(
         prootExec = prep.prootExec,
         rootDir = prep.rootDir,
         cwd = prep.cwd,
-        workspaceDir = prep.workspaceDir,
         envTmpDir = prep.envTmpDir,
         binFarmDir = farmDir,
         nativeLibraryDir = locator.nativeLibraryDir,
         tail = tail,
-        externalDir = prep.externalDir,
         skillsDir = prep.skillsDir,
-        extraHostBinds = prep.extraHostBinds,
+        hostBinds = prep.extraHostBinds,
     )
 
     private fun env(prep: Prep): Map<String, String> = ProotCommand.env(prep.prootLoader, prep.tmpDir)

@@ -3,6 +3,7 @@ package com.mine.mio.feature.globalconfig.component
 // 本页会打开的弹层枚举（同一时刻只有一个）：只描述开哪一层，不携带值。
 // 模型选择不走本枚举：三个模型行各自行内锚定 ModelSelectMenu（2026-11-11 统一换平铺菜单）。
 internal enum class GlobalConfigPicker {
+    Assistant,
     Preset,
     Regex,
     KnowledgeBase,
@@ -25,6 +26,7 @@ internal class GlobalConfigActions(
     val writeCompressRatio: (Int) -> Unit = {},
     val writeCompressModel: (String) -> Unit = {},
     val writeChatModel: (String) -> Unit = {},
+    val writeDefaultAssistant: (String) -> Unit = {},
     val writePreset: (String) -> Unit = {},
     val writeRegex: (String) -> Unit = {},
     val clearRegex: () -> Unit = {},

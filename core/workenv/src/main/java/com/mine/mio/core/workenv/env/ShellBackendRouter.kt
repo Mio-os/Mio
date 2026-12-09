@@ -75,6 +75,9 @@ class ShellBackendRouter(
         return when (effective) {
             ShellTarget.NATIVE, ShellTarget.AUTO -> nativeBackend
             ShellTarget.CONTAINER -> {
+                if (envId.isBlank()) {
+                    throw WorkEnvShellException("当前会话未绑定工作环境（容器），请先在「绑定」页选择工作环境（或使用 target=native 运行原生 Shell）。")
+                }
                 containerBackend
                     ?: throw WorkEnvShellException("当前平台未安装或未配置容器环境（可使用 target=native 运行原生 Shell）。")
             }
@@ -137,6 +140,7 @@ class ShellBackendRouter(
             add("native=${nativeBackend.shellDisplayName}（$nativeState）")
             if (container != null) {
                 val containerState = when {
+                    envId.isBlank() -> "未绑定工作环境"
                     containerReady && autoTarget == ShellTarget.CONTAINER -> "默认"
                     containerReady -> "可用，显式传 target=container 进入"
                     else -> "未安装"

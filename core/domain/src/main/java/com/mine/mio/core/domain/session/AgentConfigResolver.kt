@@ -26,6 +26,8 @@ object AgentConfigResolver {
         SessionConfig::compressModelId.name,
         SessionConfig::knowledgeBaseId.name,
         SessionConfig::workenvId.name,
+        SessionConfig::workspaceId.name,
+        SessionConfig::defaultAssistantId.name,
         SessionConfig::imageModelId.name,
         SessionConfig::advancedImageProfileId.name,
         SessionConfig::videoProfileId.name,

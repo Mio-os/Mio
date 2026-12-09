@@ -207,6 +207,7 @@ class SwitchableMioClientTest {
         ),
         assets = MioAssetPorts(
             workEnvs = stubPort(),
+            workspaces = stubPort(),
             workEnvFiles = stubPort(),
             knowledgeBases = stubPort(),
             knowledgeIndex = stubPort(),

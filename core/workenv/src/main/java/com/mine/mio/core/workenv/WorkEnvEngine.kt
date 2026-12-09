@@ -30,6 +30,7 @@ import com.mine.mio.core.workenv.probe.SearchEngines
 import com.mine.mio.core.workenv.process.ProcessSessionManager
 import com.mine.mio.core.workenv.process.PtyProcessProvider
 import com.mine.mio.core.workenv.store.WorkEnvStore
+import com.mine.mio.core.workenv.store.WorkspaceStore
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
@@ -69,6 +70,8 @@ class WorkEnvEngine(
 
     val store: WorkEnvStore = WorkEnvStore(baseDir)
 
+    val workspaceStore: WorkspaceStore = WorkspaceStore(baseDir) { defaultNativeDir }
+
     private fun specForAbi(): RootfsImageSpec? = RootfsRegistry.specFor(abiProvider())
 
     private val rootfsInstaller by lazy {
@@ -86,7 +89,7 @@ class WorkEnvEngine(
                 ""
             } else {
                 val spec = specForAbi()
-                if (spec == null) "未适配（本机 ABI 无可用容器）" else "${spec.displayName}（全局共享）"
+                if (spec == null) "未适配（本机 ABI 无可用容器）" else "${spec.displayName}（按工作环境安装）"
             }
         },
         osName = platformProfile.osName,
@@ -123,10 +126,11 @@ class WorkEnvEngine(
         val container = containerShellBackendOverride ?: if (platformProfile.supportsContainer) {
             ProotShellBackend(
                 executor = shell,
-                availability = {
-                    binaryLocator.locate(CapabilityProbe.PROOT_EXEC_TOOL)?.canExecute() == true &&
+                availability = { envId ->
+                    envId.isNotBlank() &&
+                        binaryLocator.locate(CapabilityProbe.PROOT_EXEC_TOOL)?.canExecute() == true &&
                         binaryLocator.locate(CapabilityProbe.PROOT_LOADER_TOOL)?.canExecute() == true &&
-                        RootfsDoctor.check(store.containerDir()) is LinuxEnvStatus.Installed
+                        store.envDirFor(envId)?.let { RootfsDoctor.check(it) is LinuxEnvStatus.Installed } == true
                 },
             )
         } else {
@@ -170,8 +174,28 @@ class WorkEnvEngine(
 
     internal fun defaultSharedStorageRoot(): File? = storageGateway?.defaultSharedRoot() ?: sharedRoot()
 
-    fun defaultNativeRoots(): Roots {
-        val dir = defaultNativeDir
+    fun defaultNativeRoots(): Roots = buildHostRoots(defaultNativeDir)
+
+    fun workspaceRoots(workspaceId: String): Roots? {
+        if (workspaceId.isBlank()) return defaultNativeRoots()
+        val ws = workspaceStore.getById(workspaceId) ?: return null
+        val target = File(ws.path)
+        if (ws.id == WorkspaceStore.DEFAULT_WORKSPACE_ID && !target.exists()) {
+            runCatching { target.mkdirs() }
+        }
+        val dir = runCatching { target.canonicalFile }.getOrDefault(target)
+        if (!dir.isDirectory || !dir.canRead()) return null
+        return buildHostRoots(dir)
+    }
+
+    // 统一会话目录根解析：优先走工作区（Workspace）；仅在无 workspaceId 时兼容仅设 workenvId 的单测路径。
+    fun resolveSessionRoots(workspaceId: String, workenvId: String): Roots? = when {
+        workspaceId.isNotBlank() -> workspaceRoots(workspaceId)
+        workenvId.isNotBlank() -> roots(workenvId)
+        else -> defaultNativeRoots()
+    }
+
+    private fun buildHostRoots(dir: File): Roots {
         val hostAccess = isHostStorageGranted()
         val shared = defaultSharedStorageRoot()?.takeIf { it.isDirectory && it.canRead() }
         val isAndroid = platformProfile.osName.equals("Android", ignoreCase = true)

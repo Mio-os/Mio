@@ -22,7 +22,12 @@ data class SessionConfig(
     val compressRatio: Int = DEFAULT_COMPRESS_RATIO,
     // ---- 其余软引用（死引用读时过滤：查不到 = 该功能按未绑定处理） ----
     val knowledgeBaseId: String = "",
+    // 工作环境（容器/运行工具链环境）ID；留空 = 使用原生宿主机环境
     val workenvId: String = "",
+    // 工作区（侧边栏项目真实目录 + 会话与工作区记忆归属）ID；创建会话时锁定
+    val workspaceId: String = "",
+    // 全局默认挂载的助手（角色卡 / 人设）ID；新建会话默认继承，单会话可在绑定页或配置盒切换
+    val defaultAssistantId: String = "",
     val imageModelId: String = "",
     val advancedImageProfileId: String = "",
     // 当前层配置生效后的聊天模型引用。

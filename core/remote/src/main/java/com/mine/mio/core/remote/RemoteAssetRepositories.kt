@@ -18,6 +18,7 @@ import com.mine.mio.core.domain.repository.StorageStatsRepository
 import com.mine.mio.core.domain.repository.UsageStatsRepository
 import com.mine.mio.core.domain.repository.WorkEnvFileRepository
 import com.mine.mio.core.domain.repository.WorkEnvRepository
+import com.mine.mio.core.domain.repository.WorkspaceRepository
 import com.mine.mio.core.model.AgentConfigBaseline
 import com.mine.mio.core.model.AgentConfigOverrides
 import com.mine.mio.core.model.AutomationRun
@@ -37,12 +38,14 @@ import com.mine.mio.core.model.WorkEnvExtension
 import com.mine.mio.core.model.WorkEnvFileEntry
 import com.mine.mio.core.model.WorkEnvFileText
 import com.mine.mio.core.model.WorkEnvStats
+import com.mine.mio.core.model.Workspace
 import com.mine.mio.core.model.text.FileWindowedTextSource
 import com.mine.mio.core.model.text.WindowedTextSource
 import com.mine.mio.core.server.api.AutomationManualRunDto
 import com.mine.mio.core.server.api.BoolResponseDto
 import com.mine.mio.core.server.api.BundledSkillDto
 import com.mine.mio.core.server.api.CreateHostWorkEnvDto
+import com.mine.mio.core.server.api.CreateWorkspaceDto
 import com.mine.mio.core.server.api.InvalidateScopes
 import com.mine.mio.core.server.api.NameDto
 import com.mine.mio.core.server.api.ServerEvent
@@ -98,6 +101,24 @@ internal class RemoteWorkEnvRepository(
             "/workenvs/fs/mkdir",
             HostDirectoryCreateDto(workenvId, parentPath, name),
         ).value
+}
+
+internal class RemoteWorkspaceRepository(
+    private val client: RemoteHttpClient,
+    private val stream: ServerEventStream,
+    diskSlot: SwrDiskSlot<List<Workspace>>? = null,
+) : WorkspaceRepository {
+    override val workspaces: Flow<List<Workspace>> =
+        remoteObservedFlow(stream, InvalidateScopes.WORKSPACE, diskSlot = diskSlot) { client.get("/workspaces") }
+    override suspend fun getById(id: String): Workspace? = client.getOrNull("/workspaces/${enc(id)}")
+    override suspend fun create(name: String, path: String): Workspace =
+        client.post("/workspaces", CreateWorkspaceDto(name, path))
+    override suspend fun rename(id: String, name: String) {
+        client.patch<NameDto, BoolResponseDto>("/workspaces/${enc(id)}/name", NameDto(name))
+    }
+    override suspend fun delete(id: String) {
+        client.delete<BoolResponseDto>("/workspaces/${enc(id)}")
+    }
 }
 
 internal class RemoteWorkEnvFileRepository(

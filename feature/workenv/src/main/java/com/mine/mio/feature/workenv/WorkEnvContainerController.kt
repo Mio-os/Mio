@@ -4,18 +4,18 @@ import com.mine.mio.core.domain.repository.LinuxEnvRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-// 全局共享 Linux 容器工具链动作控制器（归属工作环境列表页）：安装/重装/卸载弹窗与后台受理。
+// 单工作环境独立 Linux 容器动作控制器（归属工作环境详情「配置」页）：安装/重装/卸载弹窗与后台受理。
 internal class WorkEnvContainerController(
     private val linuxEnvRepo: LinuxEnvRepository?,
     private val scope: CoroutineScope,
-    private val state: () -> WorkEnvUiState,
-    private val update: ((WorkEnvUiState) -> WorkEnvUiState) -> Unit,
+    private val state: () -> WorkEnvDetailUiState,
+    private val update: ((WorkEnvDetailUiState) -> WorkEnvDetailUiState) -> Unit,
+    private val onContainerChanged: suspend () -> Unit = {},
 ) {
-    private val globalId = LinuxEnvRepository.GLOBAL_CONTAINER_ID
-
     fun onInstallClick() {
         val repo = linuxEnvRepo ?: return
-        if (state().containerBusy) return
+        val current = state()
+        if (current.containerBusy || current.envId.isBlank()) return
         update {
             it.copy(
                 showInstallDialog = true,
@@ -33,7 +33,7 @@ internal class WorkEnvContainerController(
     fun onInstallConfirm() {
         val repo = linuxEnvRepo ?: return
         val current = state()
-        if (current.containerBusy) return
+        if (current.containerBusy || current.envId.isBlank()) return
         val url = current.installUrl.trim()
         if (url.isEmpty()) {
             update { it.copy(containerError = "下载链接不能为空") }
@@ -43,22 +43,25 @@ internal class WorkEnvContainerController(
             update { it.copy(containerError = "下载链接需以 http:// 或 https:// 开头") }
             return
         }
+        val envId = current.envId
         val isReinstall = current.installIsReinstall
         update { it.copy(showInstallDialog = false, containerBusy = true, containerError = null) }
         scope.launch {
             val error = if (isReinstall) {
-                repo.reinstall(globalId, url)
+                repo.reinstall(envId, url)
             } else {
-                repo.startInstall(globalId, url)
+                repo.startInstall(envId, url)
                 null
             }
             update { it.copy(containerBusy = false, containerError = error) }
+            if (isReinstall && error == null) onContainerChanged()
         }
     }
 
     fun onReinstallClick() {
         val repo = linuxEnvRepo ?: return
-        if (state().containerBusy) return
+        val current = state()
+        if (current.containerBusy || current.envId.isBlank()) return
         update {
             it.copy(
                 showInstallDialog = true,
@@ -71,11 +74,14 @@ internal class WorkEnvContainerController(
 
     fun onUninstallContainer() {
         val repo = linuxEnvRepo ?: return
-        if (state().containerBusy) return
+        val current = state()
+        if (current.containerBusy || current.envId.isBlank()) return
+        val envId = current.envId
         update { it.copy(containerBusy = true) }
         scope.launch {
-            val error = repo.uninstall(globalId)
+            val error = repo.uninstall(envId)
             update { it.copy(containerBusy = false, containerError = error) }
+            if (error == null) onContainerChanged()
         }
     }
 }

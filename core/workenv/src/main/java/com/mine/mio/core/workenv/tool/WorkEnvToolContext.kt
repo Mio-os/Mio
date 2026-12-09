@@ -9,7 +9,7 @@ import com.mine.mio.core.domain.session.resolveSessionRuntime
 import com.mine.mio.core.domain.tool.BackgroundResultSink
 import com.mine.mio.core.model.ToolResultContent
 import com.mine.mio.core.workenv.WorkEnvEngine
-import com.mine.mio.core.workenv.permissionEnvironment
+import com.mine.mio.core.workenv.sessionPermissionEnvironment
 import com.mine.mio.core.domain.tool.ToolCallContext
 import com.mine.mio.core.model.WorkEnvKind
 import com.mine.mio.core.workenv.env.EnvironmentDescriptor
@@ -84,41 +84,45 @@ class WorkEnvToolContext(
             runtimeConfig,
         )
             ?: return Root.Err(err("当前未选中助手，无法操作工作环境。"))
+        val workspaceId = runtime.config.workspaceId
         val workenvId = runtime.config.workenvId
-        if (workenvId.isBlank()) {
-            val roots = engine.defaultNativeRoots()
-            val resolvedDir = roots.paths.directory(runtime.config.workspaceCwd)
-            val cwd = resolvedDir?.first ?: roots.paths.defaultCwd
-            val cwdFile = resolvedDir?.second ?: roots.workspace
-            return Root.Ok(
-                envId = "",
-                kind = roots.kind,
-                dir = roots.workspace,
-                envName = "默认原生环境",
-                external = roots.external,
-                externalError = roots.externalError,
-                environment = com.mine.mio.core.domain.tool.PermissionEnvironment(
-                    bindingId = runtime.config.workspaceBindingId,
-                ),
-                paths = roots.paths,
-                cwd = cwd,
-                cwdFile = cwdFile,
-                descriptor = roots.descriptor,
-            )
+        val roots = when {
+            workspaceId.isNotBlank() -> engine.workspaceRoots(workspaceId)
+                ?: return Root.Err(err("绑定的工作区已删除或目录不可访问，请在侧边栏重新选择工作区。"))
+            workenvId.isNotBlank() -> {
+                engine.store.getById(workenvId)
+                    ?: return Root.Err(err("绑定的工作环境已删除，请在「绑定」页重新绑定。"))
+                engine.roots(workenvId)
+                    ?: return Root.Err(err("绑定的工作环境已删除，请在「绑定」页重新选择。"))
+            }
+            else -> engine.defaultNativeRoots()
         }
-        val env = engine.store.getById(workenvId)
-            ?: return Root.Err(err("绑定的工作环境已删除，请在「绑定」页重新绑定。"))
-        val roots = engine.roots(workenvId)
-            ?: return Root.Err(err("绑定的工作环境已删除，请在「绑定」页重新选择。"))
+        val envName = when {
+            workspaceId.isNotBlank() -> engine.workspaceStore.getById(workspaceId)?.name ?: "工作区"
+            workenvId.isNotBlank() -> engine.store.getById(workenvId)?.name ?: "工作环境"
+            else -> "默认原生环境"
+        }
         val resolvedDir = roots.paths.directory(runtime.config.workspaceCwd)
-        val cwd = resolvedDir?.first ?: runtime.config.workspaceCwd
-        val cwdFile = resolvedDir?.second
-        val environment = roots.permissionEnvironment(workenvId).copy(bindingId = runtime.config.workspaceBindingId)
+        val cwd = resolvedDir?.first ?: if (workspaceId.isNotBlank() || workenvId.isBlank()) {
+            roots.paths.defaultCwd
+        } else {
+            runtime.config.workspaceCwd
+        }
+        val cwdFile = resolvedDir?.second ?: if (workspaceId.isNotBlank() || workenvId.isBlank()) {
+            roots.workspace
+        } else {
+            null
+        }
+        val environment = engine.sessionPermissionEnvironment(
+            workspaceId = workspaceId,
+            workenvId = workenvId,
+            bindingId = runtime.config.workspaceBindingId,
+        )
         return Root.Ok(
             envId = workenvId,
             kind = roots.kind,
             dir = roots.workspace,
-            envName = env.name,
+            envName = envName,
             external = roots.external,
             externalError = roots.externalError,
             environment = environment,

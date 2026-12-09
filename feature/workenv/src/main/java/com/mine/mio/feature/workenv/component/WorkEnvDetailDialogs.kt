@@ -34,13 +34,24 @@ internal fun WorkEnvFileActionSheet(
     )
 }
 
-// 详情页删除确认弹窗（删文件/目录递归）。
+// 详情页弹窗：容器安装/重装弹窗 + 删文件/目录确认弹窗。
 @Composable
 internal fun WorkEnvDetailDialogs(
     uiState: WorkEnvDetailUiState,
     onDialogDismiss: () -> Unit,
     onDeleteFileConfirm: () -> Unit,
+    onInstallUrlChange: (String) -> Unit = {},
+    onInstallConfirm: () -> Unit = {},
 ) {
+    if (uiState.showInstallDialog) {
+        WorkEnvContainerInstallDialog(
+            isReinstall = uiState.installIsReinstall,
+            url = uiState.installUrl,
+            onUrlChange = onInstallUrlChange,
+            onConfirm = onInstallConfirm,
+            onDismiss = onDialogDismiss,
+        )
+    }
     uiState.deleteFileTarget?.let { target ->
         ConfirmDeleteDialog(
             title = stringResource(R.string.workenv_delete_file_title),
@@ -58,11 +69,11 @@ private fun WorkEnvDetailDialogsPreview() {
         WorkEnvDetailDialogs(
             uiState = WorkEnvDetailUiState(
                 envId = "env1",
-                name = "测试区",
+                name = "Python 容器",
                 stats = WorkEnvStats(fileCount = 3, totalBytes = 45 * 1024),
                 deleteFileTarget = WorkEnvFileEntry(
-                    name = "大纲.md",
-                    relPath = "大纲.md",
+                    name = "script.py",
+                    relPath = "root/script.py",
                     isDirectory = false,
                     sizeBytes = 12 * 1024,
                 ),

@@ -50,6 +50,7 @@ fun embeddedMioClientFromKoin(
     ),
     assets = MioAssetPorts(
         workEnvs = koin.get(localQualifier),
+        workspaces = koin.get(localQualifier),
         workEnvFiles = koin.get(localQualifier),
         knowledgeBases = koin.get(localQualifier),
         knowledgeIndex = koin.get(localQualifier),

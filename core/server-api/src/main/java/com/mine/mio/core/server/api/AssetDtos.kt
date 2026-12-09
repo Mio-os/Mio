@@ -20,6 +20,12 @@ data class CreateHostWorkEnvDto(
 )
 
 @Serializable
+data class CreateWorkspaceDto(
+    val name: String,
+    val path: String,
+)
+
+@Serializable
 data class WorkEnvWriteTextDto(
     val relPath: String,
     val content: String,

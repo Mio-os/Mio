@@ -5,14 +5,17 @@ import androidx.lifecycle.viewModelScope
 import com.mine.mio.core.domain.ChatSelection
 import com.mine.mio.core.domain.repository.AssistantRepository
 import com.mine.mio.core.domain.repository.DaylightRepository
+import com.mine.mio.core.domain.repository.MemoryRepository
 import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.domain.repository.WorkEnvRepository
+import com.mine.mio.core.domain.repository.WorkspaceRepository
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatSession
 import com.mine.mio.core.model.DaylightSchedule
 import com.mine.mio.core.model.HostDirectoryListing
 import com.mine.mio.core.model.HostDirectoryRoots
-import com.mine.mio.core.model.WorkEnv
+import com.mine.mio.core.model.MemoryScope
+import com.mine.mio.core.model.Workspace
 import com.mine.mio.feature.chat.viewstate.ChatViewStateStore
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -28,7 +31,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-// 侧边栏新建工作区弹窗状态（含宿主机目录浏览器）。
+// 侧边栏新建工作区弹层状态（命名 + 宿主机真实目录浏览）。
 data class DrawerCreateWorkspaceState(
     val visible: Boolean = false,
     val name: String = "",
@@ -39,16 +42,18 @@ data class DrawerCreateWorkspaceState(
     val creating: Boolean = false,
     val error: String? = null,
 ) {
-    val canConfirm: Boolean get() = name.isNotBlank() && !creating
+    val canConfirm: Boolean get() = name.isNotBlank() && selectedPath.isNotBlank() && !creating
 }
 
 // 侧边栏状态（逻辑三层：全局 → 工作区 → 会话）：
-// 顶部双胶囊承载工作区切换与新建，主体列表只展示当前选中工作区的会话（置顶 + 日期分组）。
+// 顶部工作区切换器 + 新建工作区（纯真实工作区，无虚拟日常分组）；列表仅展示当前工作区的会话。
 class ChatDrawerViewModel internal constructor(
     private val selection: ChatSelection,
     private val sessionRepo: SessionRepository,
+    private val workspaceRepo: WorkspaceRepository,
     private val workEnvRepo: WorkEnvRepository,
     private val assistantRepo: AssistantRepository,
+    private val memoryRepo: MemoryRepository,
     private val viewState: ChatViewStateStore,
     private val sessionDeletion: SessionDeletion,
     private val daylightRepo: DaylightRepository,
@@ -59,36 +64,27 @@ class ChatDrawerViewModel internal constructor(
     private val _createWorkspace = MutableStateFlow(DrawerCreateWorkspaceState())
     val createWorkspace: StateFlow<DrawerCreateWorkspaceState> = _createWorkspace.asStateFlow()
 
-    // 工作区选项列表（日常 + 全部工作区，附带各自会话数与目录路径）。
     val workspaces: StateFlow<List<DrawerWorkspaceOption>> = combine(
         sessionRepo.observeMainSessions(),
-        workEnvRepo.workEnvs,
-    ) { sessions, workEnvs ->
-        buildWorkspaceOptions(sessions, workEnvs)
+        workspaceRepo.workspaces,
+    ) { sessions, list ->
+        buildWorkspaceOptions(sessions, list)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    // 当前选中的工作区（工作区被删时自动回退至「日常」）。
-    val activeWorkspace: StateFlow<DrawerWorkspaceOption> = combine(
+    val activeWorkspace: StateFlow<DrawerWorkspaceOption?> = combine(
         workspaces,
         selection.currentWorkspaceId,
     ) { options, activeId ->
-        options.firstOrNull { it.id == activeId }
-            ?: options.firstOrNull { it.isDaily }
-            ?: DrawerWorkspaceOption(id = "", name = "", hostPath = "", sessionCount = 0, isDaily = true)
-    }.stateIn(
-        viewModelScope,
-        SharingStarted.WhileSubscribed(5_000),
-        DrawerWorkspaceOption(id = "", name = "", hostPath = "", sessionCount = 0, isDaily = true),
-    )
+        options.firstOrNull { it.id == activeId } ?: options.firstOrNull()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    // 仅展示当前选中工作区下的主会话（置顶区 + 日期分区 + 角色卡小徽标）。
     val items: StateFlow<List<SessionListItem>> = combine(
         sessionRepo.observeMainSessions(),
-        workEnvRepo.workEnvs,
+        workspaceRepo.workspaces,
         assistantRepo.assistants,
         selection.currentWorkspaceId,
-    ) { sessions, workEnvs, assistants, workspaceId ->
-        filterSessionsForWorkspace(sessions, workEnvs, assistants, workspaceId)
+    ) { sessions, list, assistants, workspaceId ->
+        filterSessionsForWorkspace(sessions, list, assistants, workspaceId)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private var activeNodeId: String = selection.activeNodeId.value
@@ -111,13 +107,36 @@ class ChatDrawerViewModel internal constructor(
                 drawerScrollOffset = viewState.readDrawerOffset(nextNodeId)
             }
         }
+        // 确保当前选中的工作区始终指向有效真实工作区（首次启动或原工作区被删时自动切至首个工作区）。
+        viewModelScope.launch {
+            workspaceRepo.workspaces.collect { list ->
+                val current = selection.currentWorkspaceId.value
+                if (list.isNotEmpty() && list.none { it.id == current }) {
+                    selection.selectWorkspace(list.first().id)
+                }
+            }
+        }
     }
 
     fun selectWorkspace(workspaceId: String) {
         selection.selectWorkspace(workspaceId)
     }
 
-    // ---- 侧边栏「+」新建工作区（选目录 + 命名 → 创建并立即切换）----
+    fun renameWorkspace(workspaceId: String, name: String) {
+        val clean = name.trim()
+        if (workspaceId.isBlank() || clean.isEmpty()) return
+        viewModelScope.launch { workspaceRepo.rename(workspaceId, clean) }
+    }
+
+    fun deleteWorkspace(workspaceId: String) {
+        if (workspaceId.isBlank()) return
+        viewModelScope.launch {
+            workspaceRepo.delete(workspaceId)
+            runCatching { memoryRepo.deleteScopeFiles(MemoryScope.workspace(workspaceId)) }
+        }
+    }
+
+    // ---- 侧边栏「+」新建工作区（命名 + 真实目录浏览 → 创建并立即切换）----
 
     fun openCreateWorkspace() {
         _createWorkspace.value = DrawerCreateWorkspaceState(visible = true, loading = true)
@@ -125,11 +144,12 @@ class ChatDrawerViewModel internal constructor(
             val roots = runCatching { workEnvRepo.browseRoots("") }.getOrDefault(HostDirectoryRoots())
             val startPath = roots.defaultPath
             val listing = runCatching { workEnvRepo.listDirectories("", startPath) }.getOrNull()
+            val resolved = listing?.currentPath.orEmpty().ifBlank { startPath }
             _createWorkspace.update {
                 it.copy(
                     roots = roots,
                     listing = listing,
-                    selectedPath = listing?.currentPath.orEmpty().ifBlank { startPath },
+                    selectedPath = resolved,
                     loading = false,
                 )
             }
@@ -161,10 +181,6 @@ class ChatDrawerViewModel internal constructor(
         }
     }
 
-    fun onUsePrivateDirectory() {
-        _createWorkspace.update { it.copy(selectedPath = "", error = null) }
-    }
-
     fun onCreateSubdirectory(folderName: String) {
         val parent = _createWorkspace.value.listing?.currentPath
             ?.takeIf { it.isNotBlank() }
@@ -187,17 +203,11 @@ class ChatDrawerViewModel internal constructor(
     fun confirmCreateWorkspace() {
         val state = _createWorkspace.value
         val name = state.name.trim()
-        if (name.isEmpty() || state.creating) return
+        val path = state.selectedPath.trim()
+        if (name.isEmpty() || path.isEmpty() || state.creating) return
         _createWorkspace.update { it.copy(creating = true, error = null) }
         viewModelScope.launch {
-            val result = runCatching {
-                val path = state.selectedPath.trim()
-                if (path.isNotEmpty()) {
-                    workEnvRepo.createHost(name = name, hostPath = path, directAccess = true)
-                } else {
-                    workEnvRepo.create(name)
-                }
-            }
+            val result = runCatching { workspaceRepo.create(name = name, path = path) }
             val created = result.getOrNull()
             if (created != null) {
                 selection.selectWorkspace(created.id)
@@ -250,49 +260,39 @@ class ChatDrawerViewModel internal constructor(
 
 internal fun buildWorkspaceOptions(
     sessions: List<ChatSession>,
-    workEnvs: List<WorkEnv>,
+    workspaces: List<Workspace>,
 ): List<DrawerWorkspaceOption> {
-    val validIds = workEnvs.mapTo(HashSet()) { it.id }
-    val counts = HashMap<String, Int>()
     val latestAt = HashMap<String, Long>()
     for (session in sessions) {
-        val wsId = session.config?.workenvId?.takeIf { it in validIds }.orEmpty()
-        counts[wsId] = (counts[wsId] ?: 0) + 1
+        val wsId = session.config?.workspaceId.orEmpty()
+        if (wsId.isBlank()) continue
         val prev = latestAt[wsId] ?: 0L
         if (session.updatedAt > prev) latestAt[wsId] = session.updatedAt
     }
-    val daily = DrawerWorkspaceOption(
-        id = "",
-        name = "",
-        hostPath = "",
-        sessionCount = counts[""] ?: 0,
-        isDaily = true,
-    )
-    val ordered = workEnvs.sortedByDescending { env ->
-        latestAt[env.id] ?: env.createdAt
-    }.map { env ->
+    return workspaces.sortedByDescending { ws ->
+        latestAt[ws.id] ?: ws.createdAt
+    }.map { ws ->
         DrawerWorkspaceOption(
-            id = env.id,
-            name = env.name,
-            hostPath = env.hostPath,
-            sessionCount = counts[env.id] ?: 0,
-            isDaily = false,
+            id = ws.id,
+            name = ws.name,
+            path = ws.path,
         )
     }
-    return listOf(daily) + ordered
 }
 
 internal fun filterSessionsForWorkspace(
     sessions: List<ChatSession>,
-    workEnvs: List<WorkEnv>,
+    workspaces: List<Workspace>,
     assistants: List<Assistant>,
     workspaceId: String,
 ): List<SessionListItem> {
-    val validIds = workEnvs.mapTo(HashSet()) { it.id }
-    val effectiveWsId = workspaceId.takeIf { it in validIds }.orEmpty()
+    val validIds = workspaces.mapTo(HashSet()) { it.id }
+    val defaultId = workspaces.firstOrNull()?.id.orEmpty()
+    val effectiveWsId = workspaceId.takeIf { it in validIds } ?: defaultId
+    if (effectiveWsId.isBlank()) return emptyList()
     val assistantMap = assistants.associateBy { it.id }
     val filtered = sessions.filter { session ->
-        val ownerWs = session.config?.workenvId?.takeIf { it in validIds }.orEmpty()
+        val ownerWs = session.config?.workspaceId?.takeIf { it in validIds } ?: defaultId
         ownerWs == effectiveWsId
     }
     val (pinned, regular) = filtered.partition { it.pinned }

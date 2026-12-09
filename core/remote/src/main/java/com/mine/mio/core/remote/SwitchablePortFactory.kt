@@ -176,6 +176,7 @@ internal class SwitchableMioClient(
 
     override val assets: MioAssetPorts = MioAssetPorts(
         workEnvs = router.switchablePort { it.assets.workEnvs },
+        workspaces = router.switchablePort { it.assets.workspaces },
         workEnvFiles = router.switchablePort { it.assets.workEnvFiles },
         knowledgeBases = router.switchablePort { it.assets.knowledgeBases },
         knowledgeIndex = router.switchablePort { it.assets.knowledgeIndex },

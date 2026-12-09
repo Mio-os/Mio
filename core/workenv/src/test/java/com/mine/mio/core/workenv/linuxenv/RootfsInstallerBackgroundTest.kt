@@ -98,7 +98,7 @@ class RootfsInstallerBackgroundTest {
 
         assertTrue(installer.startInstall(envId))
         withTimeoutOrNull(5_000) { while (installer.failures.value.isEmpty()) delay(20) }
-        val error = installer.failures.value[com.mine.mio.core.domain.repository.LinuxEnvRepository.GLOBAL_CONTAINER_ID]
+        val error = installer.failures.value[envId]
         assertTrue(error != null && error.contains("失败"), "失败文本应可读: $error")
         installer.clearFailure(envId)
         assertTrue(installer.failures.value.isEmpty(), "UI 展示后清除，防重放")

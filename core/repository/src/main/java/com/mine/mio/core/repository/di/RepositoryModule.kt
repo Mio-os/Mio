@@ -265,9 +265,14 @@ fun repositoryCoreModule(
             agentConfigDao = get(),
             isOwnedGalleryImage = { media.ownsLocalImage(it) },
             liveWorkEnvIdsProvider = {
-                val repo = koin.getOrNull<WorkEnvRepository>(named("local_backend"))
+                val wsRepo = koin.getOrNull<com.mine.mio.core.domain.repository.WorkspaceRepository>(named("local_backend"))
+                    ?: koin.getOrNull<com.mine.mio.core.domain.repository.WorkspaceRepository>()
+                val envRepo = koin.getOrNull<WorkEnvRepository>(named("local_backend"))
                     ?: koin.getOrNull<WorkEnvRepository>()
-                repo?.workEnvs?.first().orEmpty().mapTo(hashSetOf()) { it.id }
+                buildSet {
+                    wsRepo?.workspaces?.first().orEmpty().forEach { add(it.id) }
+                    envRepo?.workEnvs?.first().orEmpty().forEach { add(it.id) }
+                }
             },
         )
     }

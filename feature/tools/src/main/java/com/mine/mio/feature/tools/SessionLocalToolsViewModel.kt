@@ -344,33 +344,16 @@ class SessionLocalToolsViewModel(
 
     internal fun onWorkEnvClear() = onWorkEnvSelect("", enabled = false)
 
+    // 绑定/换绑/解绑工作环境（容器工具链）：仅改 workenvId，绝不改变会话所属工作区目录（workspaceId / workspaceCwd）。
     fun onWorkEnvSelect(envId: String, enabled: Boolean = true) {
-        if (!_workspaceChanging.compareAndSet(expect = false, update = true)) return
         val sid = owner.sessionId
-        viewModelScope.launch {
-            try {
-                _workspaceError.value = null
-                if (sid == null) {
-                    if (!ownsActiveDraft()) return@launch
-                    val previous = config.value ?: return@launch
-                    val keepCwd = previous.workenvId == envId &&
-                        (previous.workspaceCwd.isBlank() || workEnvRepo.resolveWorkDirectory(envId, previous.workspaceCwd) != null)
-                    selection.draftWorkspace.value = previous.copy(
-                        workenvId = envId, workspaceContext = enabled && envId.isNotBlank(),
-                        workspaceCwd = if (keepCwd) previous.workspaceCwd else "",
-                        workspaceBindingId = UUID.randomUUID().toString(),
-                    )
-                } else if (workspaceRebinder != null) {
-                    workspaceRebinder.bind(sid, envId, enabled)
-                }
-                _showWorkEnvBindDialog.value = false
-            } catch (error: kotlinx.coroutines.CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                _workspaceError.value = error.message
-            } finally {
-                _workspaceChanging.value = false
-            }
+        _showWorkEnvBindDialog.value = false
+        if (sid == null) {
+            if (!ownsActiveDraft()) return
+            val previous = config.value ?: return
+            selection.draftWorkspace.value = previous.copy(workenvId = envId)
+        } else {
+            writeConfig { it.copy(workenvId = envId) }
         }
     }
 
