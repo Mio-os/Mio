@@ -111,7 +111,7 @@
 
     <!-- 配置区·记忆（两层：有工作区直达工作区记忆，日常直达全局记忆） -->
     <string name="chat_config_memory">记忆</string>
-    <string name="chat_config_memory_value">工作区 / 全局</string>
+    <string name="chat_config_memory_value">工作区</string>
 
     <!-- 子代理（工具异步 T4，配置面板「子代理」块 + 会话 sheet） -->
     <string name="chat_subagent_title">子代理</string>
@@ -313,7 +313,11 @@
     <string name="drawer_workspace_new_folder">新建文件夹</string>
     <string name="drawer_workspace_new_folder_hint">文件夹名称</string>
     <string name="drawer_workspace_rename">重命名</string>
-    <string name="drawer_workspace_memory">工作区记忆</string>
+    <string name="drawer_workspace_avatar_title">更改头像</string>
+    <string name="drawer_workspace_avatar_gallery">相册选择</string>
+    <string name="drawer_workspace_avatar_url">图片链接</string>
+    <string name="drawer_workspace_avatar_url_hint">输入图片链接（https://…）</string>
+    <string name="drawer_workspace_avatar_clear">清除头像</string>
     <string name="drawer_workspace_delete_title">删除工作区</string>
     <string name="drawer_workspace_delete_message">仅移除工作区「%1$s」的登记与工作区记忆，不会删除磁盘上的目录与文件。</string>
     <string name="drawer_empty">暂无</string>

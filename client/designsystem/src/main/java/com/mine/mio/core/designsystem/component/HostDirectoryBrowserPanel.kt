@@ -1,4 +1,4 @@
-package com.mine.mio.feature.tools.component
+package com.mine.mio.core.designsystem.component
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -18,12 +18,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,13 +37,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import com.mine.mio.core.designsystem.component.CenteredLoadingIndicator
-import com.mine.mio.core.designsystem.component.EmptyStateHint
-import com.mine.mio.core.designsystem.component.LoadableListContent
-import com.mine.mio.core.designsystem.component.rememberDelayedLoading
+import com.mine.mio.core.designsystem.R
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
@@ -54,14 +50,12 @@ import com.mine.mio.core.model.HostDirectoryEntry
 import com.mine.mio.core.model.HostDirectoryListing
 import com.mine.mio.core.model.HostDirectoryRoot
 import com.mine.mio.core.model.HostDirectoryRoots
-import com.mine.mio.feature.tools.R
-import com.mine.mio.feature.tools.SessionLocalToolsViewModel.DirectoryPickerState
 
-private val PanelWidth = 328.dp
+private val DefaultPanelWidth = 328.dp
 private val HeaderHeight = 46.dp
 private val HeaderButtonSize = 32.dp
 private val HeaderIconSize = 18.dp
-private val ListFixedHeight = 256.dp
+private val DefaultListHeight = 264.dp
 private val RowHorizontal = 14.dp
 private val RowVertical = 10.dp
 private val RowIconSize = 18.dp
@@ -69,136 +63,113 @@ private val RowChevronSize = 16.dp
 private val BadgeCorner = 999.dp
 private val BadgeHorizontal = 7.dp
 private val BadgeVertical = 2.dp
-private val FooterHorizontal = 12.dp
-private val FooterVertical = 8.dp
-private val FooterButtonHeight = 36.dp
 private val ProgressSize = 22.dp
 private val ProgressStroke = 2.dp
 private const val DividerAlpha = 0.45f
 private const val DisabledIconAlpha = 0.38f
 
+// 全应用统一的宿主机目录/文件浏览面板（供主聊天左上角「工作目录」文件浏览与侧边栏「新建工作区」选目录共用）。
 @Composable
-internal fun WorkspaceDirectoryPanel(
-    state: DirectoryPickerState,
-    changing: Boolean,
-    rejected: Boolean,
-    onBack: () -> Unit,
+fun HostDirectoryBrowserPanel(
+    title: String,
+    loaded: Boolean,
+    loading: Boolean,
+    creating: Boolean,
+    roots: HostDirectoryRoots,
+    listing: HostDirectoryListing,
+    errorText: String?,
     onBrowse: (String) -> Unit,
     onRefresh: () -> Unit,
     onCreateDirectory: (String, () -> Unit) -> Unit,
-    onSelect: (String) -> Unit,
-    onResetDefault: () -> Unit,
     modifier: Modifier = Modifier,
+    panelWidth: Dp? = DefaultPanelWidth,
+    listHeight: Dp = DefaultListHeight,
+    emptyText: String = stringResource(R.string.common_empty),
+    onBack: (() -> Unit)? = null,
+    onFileClick: ((HostDirectoryEntry) -> Unit)? = null,
+    topContent: (@Composable () -> Unit)? = null,
+    footer: (@Composable () -> Unit)? = null,
 ) {
     val context = LocalContext.current
     var showCreateDialog by rememberSaveable { mutableStateOf(false) }
 
     // Android 跳转系统全文件访问设置页返回时自动刷新根列表与当前目录
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (!state.roots.hostAccessGranted && state.roots.osName.equals("Android", ignoreCase = true)) {
+        if (!roots.hostAccessGranted && roots.osName.equals("Android", ignoreCase = true)) {
             onRefresh()
         }
     }
 
-    WorkspaceDirectoryPanelContent(
-        state = state,
-        changing = changing,
-        rejected = rejected,
-        onBack = onBack,
-        onBrowse = onBrowse,
-        onRefresh = onRefresh,
-        onNewFolderClick = { showCreateDialog = true },
-        onGrantStorage = { openAndroidStorageSettings(context) },
-        onSelect = onSelect,
-        onResetDefault = onResetDefault,
-        modifier = modifier,
-    )
-
-    if (showCreateDialog) {
-        CreateFolderDialog(
-            creating = state.creating,
-            onConfirm = { name -> onCreateDirectory(name) { showCreateDialog = false } },
-            onDismiss = { if (!state.creating) showCreateDialog = false },
-        )
-    }
-}
-
-@Composable
-private fun WorkspaceDirectoryPanelContent(
-    state: DirectoryPickerState,
-    changing: Boolean,
-    rejected: Boolean,
-    onBack: () -> Unit,
-    onBrowse: (String) -> Unit,
-    onRefresh: () -> Unit,
-    onNewFolderClick: () -> Unit,
-    onGrantStorage: () -> Unit,
-    onSelect: (String) -> Unit,
-    onResetDefault: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val currentPath = state.listing.currentPath
-    val switchableRoots = remember(state.roots.roots, currentPath) {
-        filterSwitchableRoots(state.roots.roots, currentPath)
+    val currentPath = listing.currentPath
+    val switchableRoots = remember(roots.roots, currentPath) {
+        filterSwitchableHostRoots(roots.roots, currentPath)
     }
     val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = DividerAlpha)
-    val slowLoading = rememberDelayedLoading(state.loading)
+    val slowLoading = rememberDelayedLoading(loading)
+    val panelModifier = if (panelWidth != null) modifier.width(panelWidth) else modifier.fillMaxWidth()
 
-    Column(modifier = modifier.width(PanelWidth)) {
-        DirectoryPanelHeader(
-            canCreate = state.listing.canCreate && !changing && !slowLoading,
-            changing = changing,
+    Column(modifier = panelModifier) {
+        DirectoryBrowserHeader(
+            title = title,
+            canCreate = listing.canCreate && !creating && !slowLoading,
             onBack = onBack,
-            onNewFolderClick = onNewFolderClick,
+            onNewFolderClick = { showCreateDialog = true },
             onRefresh = onRefresh,
         )
         HorizontalDivider(color = dividerColor)
-        DirectoryBreadcrumbBar(
+        if (topContent != null) {
+            topContent()
+            HorizontalDivider(color = dividerColor)
+        }
+        HostDirectoryBreadcrumbBar(
             currentPath = currentPath,
             onSelectPath = onBrowse,
         )
         if (switchableRoots.isNotEmpty()) {
-            DirectoryRootSwitcher(
+            HostDirectoryRootSwitcher(
                 roots = switchableRoots,
                 currentPath = currentPath,
                 onSelectRoot = { root ->
-                    if (root.accessible) onBrowse(root.path) else onGrantStorage()
+                    if (root.accessible) onBrowse(root.path) else openAndroidAllFilesSettings(context)
                 },
             )
         }
-        if (!state.roots.hostAccessGranted && !state.roots.permissionHint.isNullOrBlank()) {
-            StoragePermissionBanner(
-                hint = state.roots.permissionHint!!,
-                onGrant = onGrantStorage,
+        if (!roots.hostAccessGranted && !roots.permissionHint.isNullOrBlank()) {
+            HostStoragePermissionBanner(
+                hint = roots.permissionHint!!,
+                onGrant = { openAndroidAllFilesSettings(context) },
             )
         }
-        val errorText = when {
-            rejected -> stringResource(R.string.tools_workspace_directory_invalid)
-            !state.error.isNullOrBlank() -> state.error
-            else -> null
-        }
         HorizontalDivider(color = dividerColor)
-        DirectoryEntryList(
-            loaded = state.loaded,
-            entries = state.listing.entries,
+        DirectoryBrowserList(
+            loaded = loaded,
+            entries = listing.entries,
             errorText = errorText,
-            onOpen = onBrowse,
+            emptyText = emptyText,
+            listHeight = listHeight,
+            onOpenDir = onBrowse,
+            onOpenFile = onFileClick,
         )
-        HorizontalDivider(color = dividerColor)
-        DirectoryPanelFooter(
-            changing = changing,
-            canSelect = !changing && !slowLoading && currentPath.isNotBlank() && state.error == null,
-            onResetDefault = onResetDefault,
-            onSelectHere = { onSelect(currentPath) },
+        if (footer != null) {
+            HorizontalDivider(color = dividerColor)
+            footer()
+        }
+    }
+
+    if (showCreateDialog) {
+        HostCreateFolderDialog(
+            creating = creating,
+            onConfirm = { name -> onCreateDirectory(name) { showCreateDialog = false } },
+            onDismiss = { if (!creating) showCreateDialog = false },
         )
     }
 }
 
 @Composable
-private fun DirectoryPanelHeader(
+private fun DirectoryBrowserHeader(
+    title: String,
     canCreate: Boolean,
-    changing: Boolean,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     onNewFolderClick: () -> Unit,
     onRefresh: () -> Unit,
 ) {
@@ -209,15 +180,19 @@ private fun DirectoryPanelHeader(
             .padding(horizontal = Dimens.spacingS),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        HeaderIconAction(
-            icon = AppIcons.Back,
-            contentDescription = stringResource(R.string.settings_back),
-            enabled = !changing,
-            onClick = onBack,
-        )
-        Spacer(Modifier.width(Dimens.spacingXs))
+        if (onBack != null) {
+            HeaderIconAction(
+                icon = AppIcons.Back,
+                contentDescription = stringResource(R.string.dir_browser_back),
+                enabled = true,
+                onClick = onBack,
+            )
+            Spacer(Modifier.width(Dimens.spacingXs))
+        } else {
+            Spacer(Modifier.width(Dimens.spacingS))
+        }
         Text(
-            text = stringResource(R.string.tools_workspace_directory),
+            text = title,
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.textColors.primary,
@@ -227,14 +202,14 @@ private fun DirectoryPanelHeader(
         )
         HeaderIconAction(
             icon = AppIcons.Add,
-            contentDescription = stringResource(R.string.tools_workspace_directory_new_folder),
+            contentDescription = stringResource(R.string.dir_browser_new_folder),
             enabled = canCreate,
             onClick = onNewFolderClick,
         )
         HeaderIconAction(
             icon = AppIcons.Refresh,
-            contentDescription = stringResource(R.string.tools_workspace_directory_refresh),
-            enabled = !changing,
+            contentDescription = stringResource(R.string.dir_browser_refresh),
+            enabled = true,
             onClick = onRefresh,
         )
     }
@@ -263,19 +238,20 @@ private fun HeaderIconAction(
     }
 }
 
-// 固定高度内容区（ListFixedHeight）：报错文案直接收进固定盒内渲染，
-// 无论在有内容/空目录/无权限目录间怎么切换，底栏按钮 0px 跳动。
 @Composable
-private fun DirectoryEntryList(
+private fun DirectoryBrowserList(
     loaded: Boolean,
     entries: List<HostDirectoryEntry>,
     errorText: String?,
-    onOpen: (String) -> Unit,
+    emptyText: String,
+    listHeight: Dp,
+    onOpenDir: (String) -> Unit,
+    onOpenFile: ((HostDirectoryEntry) -> Unit)?,
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(ListFixedHeight),
+            .height(listHeight),
     ) {
         if (errorText != null && entries.isNotEmpty()) {
             Text(
@@ -294,7 +270,7 @@ private fun DirectoryEntryList(
             LoadableListContent(
                 loaded = loaded,
                 isEmpty = entries.isEmpty(),
-                emptyText = errorText ?: stringResource(R.string.tools_workspace_directory_empty),
+                emptyText = errorText ?: emptyText,
                 modifier = Modifier.fillMaxSize(),
                 skeleton = {
                     CenteredLoadingIndicator(
@@ -317,7 +293,7 @@ private fun DirectoryEntryList(
                             )
                         } else {
                             EmptyStateHint(
-                                text = stringResource(R.string.tools_workspace_directory_empty),
+                                text = emptyText,
                                 modifier = Modifier.fillMaxWidth().padding(Dimens.spacingL),
                             )
                         }
@@ -329,7 +305,13 @@ private fun DirectoryEntryList(
                     contentPadding = PaddingValues(vertical = Dimens.spacingXs),
                 ) {
                     items(entries, key = { it.path }) { entry ->
-                        DirectoryEntryRow(entry = entry, onOpen = { onOpen(entry.path) })
+                        DirectoryBrowserEntryRow(
+                            entry = entry,
+                            onClick = {
+                                if (entry.isDirectory) onOpenDir(entry.path)
+                                else onOpenFile?.invoke(entry)
+                            },
+                        )
                     }
                 }
             }
@@ -338,22 +320,22 @@ private fun DirectoryEntryList(
 }
 
 @Composable
-private fun DirectoryEntryRow(
+private fun DirectoryBrowserEntryRow(
     entry: HostDirectoryEntry,
-    onOpen: () -> Unit,
+    onClick: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onOpen)
+            .clickable(onClick = onClick)
             .padding(horizontal = RowHorizontal, vertical = RowVertical),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Dimens.spacingM),
     ) {
         Icon(
-            imageVector = AppIcons.Workenv_Folder,
+            imageVector = if (entry.isDirectory) AppIcons.Workenv_Folder else AppIcons.Workenv_File,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
+            tint = if (entry.isDirectory) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(RowIconSize),
         )
         Text(
@@ -364,61 +346,33 @@ private fun DirectoryEntryRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        if (entry.hasProjectInstructions) {
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(BadgeCorner))
-                    .background(MaterialTheme.colorScheme.primaryContainer)
-                    .padding(horizontal = BadgeHorizontal, vertical = BadgeVertical),
-            ) {
-                Text(
-                    text = stringResource(R.string.tools_workspace_directory_project_badge),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
+        if (entry.isDirectory) {
+            if (entry.hasProjectInstructions) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(BadgeCorner))
+                        .background(MaterialTheme.colorScheme.primaryContainer)
+                        .padding(horizontal = BadgeHorizontal, vertical = BadgeVertical),
+                ) {
+                    Text(
+                        text = stringResource(R.string.dir_browser_project_badge),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
             }
-        }
-        Icon(
-            imageVector = AppIcons.Chevron_Right,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(RowChevronSize),
-        )
-    }
-}
-
-@Composable
-private fun DirectoryPanelFooter(
-    changing: Boolean,
-    canSelect: Boolean,
-    onResetDefault: () -> Unit,
-    onSelectHere: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = FooterHorizontal, vertical = FooterVertical),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        TextButton(onClick = onResetDefault, enabled = !changing) {
-            Text(
-                text = stringResource(R.string.tools_workspace_directory_reset),
-                color = MaterialTheme.textColors.secondary,
+            Icon(
+                imageVector = AppIcons.Chevron_Right,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(RowChevronSize),
             )
-        }
-        Button(
-            onClick = onSelectHere,
-            enabled = canSelect,
-            modifier = Modifier.height(FooterButtonHeight),
-            contentPadding = PaddingValues(horizontal = Dimens.spacingL),
-        ) {
+        } else {
             Text(
-                text = stringResource(
-                    if (changing) R.string.tools_workspace_changing
-                    else R.string.tools_workspace_directory_select_here,
-                ),
-                style = MaterialTheme.typography.labelLarge,
+                text = formatFileSize(entry.sizeBytes),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.textColors.secondary,
+                maxLines = 1,
             )
         }
     }
@@ -426,37 +380,32 @@ private fun DirectoryPanelFooter(
 
 @Preview(showBackground = true)
 @Composable
-private fun WorkspaceDirectoryPanelPreview() {
+private fun HostDirectoryBrowserPanelPreview() {
     MioTheme {
-        WorkspaceDirectoryPanelContent(
-            state = DirectoryPickerState(
-                loaded = true,
-                roots = HostDirectoryRoots(
-                    osName = "Linux",
-                    defaultPath = "/home/ubuntu/workspace",
-                    roots = listOf(
-                        HostDirectoryRoot("default", "默认工作目录", "/home/ubuntu/workspace", isDefault = true),
-                    ),
-                    hostAccessGranted = true,
-                ),
-                listing = HostDirectoryListing(
-                    currentPath = "/home/ubuntu/workspace",
-                    parentPath = "/home/ubuntu",
-                    entries = listOf(
-                        HostDirectoryEntry("demo-app", "/home/ubuntu/workspace/demo-app", hasProjectInstructions = true),
-                        HostDirectoryEntry("notes", "/home/ubuntu/workspace/notes"),
-                    ),
+        HostDirectoryBrowserPanel(
+            title = "工作目录",
+            loaded = true,
+            loading = false,
+            creating = false,
+            roots = HostDirectoryRoots(
+                osName = "Android",
+                defaultPath = "/storage/emulated/0/Mio",
+                roots = listOf(HostDirectoryRoot("default", "默认工作目录", "/storage/emulated/0/Mio", isDefault = true)),
+                hostAccessGranted = true,
+            ),
+            listing = HostDirectoryListing(
+                currentPath = "/storage/emulated/0/Mio",
+                entries = listOf(
+                    HostDirectoryEntry("demo-app", "/storage/emulated/0/Mio/demo-app", isDirectory = true, hasProjectInstructions = true),
+                    HostDirectoryEntry("README.md", "/storage/emulated/0/Mio/README.md", isDirectory = false, sizeBytes = 4096),
                 ),
             ),
-            changing = false,
-            rejected = false,
-            onBack = {},
+            errorText = null,
             onBrowse = {},
             onRefresh = {},
-            onNewFolderClick = {},
-            onGrantStorage = {},
-            onSelect = {},
-            onResetDefault = {},
+            onCreateDirectory = { _, _ -> },
+            onBack = {},
+            onFileClick = {},
         )
     }
 }

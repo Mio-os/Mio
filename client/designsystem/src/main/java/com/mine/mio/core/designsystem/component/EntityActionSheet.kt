@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -16,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.tooling.preview.Preview
@@ -45,6 +47,7 @@ fun EntityActionSheet(
     onDismiss: () -> Unit,
     avatarText: String? = null,
     avatarImage: String? = null,
+    onAvatarClick: (() -> Unit)? = null,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -52,7 +55,12 @@ fun EntityActionSheet(
                 .fillMaxWidth()
                 .padding(bottom = Dimens.spacingXl),
         ) {
-            SheetHeader(title = title, avatarText = avatarText, avatarImage = avatarImage)
+            SheetHeader(
+                title = title,
+                avatarText = avatarText,
+                avatarImage = avatarImage,
+                onAvatarClick = onAvatarClick,
+            )
             HorizontalDivider(modifier = Modifier.padding(vertical = Dimens.spacingS))
             actions.forEach { action ->
                 ListItem(
@@ -80,9 +88,14 @@ fun EntityActionSheet(
     }
 }
 
-// 弹层头部：avatarText null = 单行标题；非空 = 40dp 首字头像 + 标题
+// 弹层头部：avatarText null = 单行标题；非空 = 40dp 首字头像/图片 + 标题（支持点击换头像）
 @Composable
-private fun SheetHeader(title: String, avatarText: String?, avatarImage: String?) {
+private fun SheetHeader(
+    title: String,
+    avatarText: String?,
+    avatarImage: String?,
+    onAvatarClick: (() -> Unit)? = null,
+) {
     if (avatarText == null) {
         Text(
             text = title,
@@ -98,10 +111,16 @@ private fun SheetHeader(title: String, avatarText: String?, avatarImage: String?
         horizontalArrangement = Arrangement.spacedBy(Dimens.spacingM),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val avatarModifier = if (onAvatarClick != null) {
+            Modifier.clip(CircleShape).clickable(onClick = onAvatarClick)
+        } else {
+            Modifier
+        }
         EntityIcon(
             name = avatarText,
             image = avatarImage,
             style = entityAvatarStyle(SheetAvatarSize),
+            modifier = avatarModifier,
         )
         Text(text = title, style = MaterialTheme.typography.titleMedium)
     }

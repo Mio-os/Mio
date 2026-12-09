@@ -10,6 +10,7 @@ import com.mine.mio.core.designsystem.component.BindingSection
 import com.mine.mio.core.designsystem.component.BindingSectionCard
 import com.mine.mio.core.designsystem.component.CardGroupScope
 import com.mine.mio.core.designsystem.component.ConfigurationBinding
+import com.mine.mio.core.designsystem.component.HostDirectoryBrowserPanel
 import com.mine.mio.core.designsystem.component.rememberConfigurationModelBinding
 import com.mine.mio.core.domain.tool.PermissionEnvironment
 import com.mine.mio.core.model.KnowledgeBase
@@ -17,7 +18,6 @@ import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.WorkEnv
 import com.mine.mio.feature.tools.component.KnowledgeBindDialog
 import com.mine.mio.feature.tools.component.WorkEnvBindDialog
-import com.mine.mio.feature.tools.component.WorkspaceDirectoryPanel
 import com.mine.mio.feature.tools.component.WorkspaceSourcesDialog
 
 @Composable
@@ -95,25 +95,28 @@ private fun SessionToolDialogs(
     }
 }
 
+// 主聊天左上角「工作目录」纯文件浏览器：只列目录与文件，不支持切换工作区目录；点击文件交由上层打开（文本进内置编辑器、二进制交外部应用）。
 @Composable
 fun SessionDirectoryEditor(
     viewModel: SessionLocalToolsViewModel,
     onBack: () -> Unit,
-    dismiss: () -> Unit,
+    onOpenFile: (path: String, displayName: String) -> Unit,
 ) {
     val pickerState by viewModel.directoryPicker.collectAsStateWithLifecycle()
-    val changing by viewModel.workspaceChanging.collectAsStateWithLifecycle()
-    val rejected by viewModel.workDirectoryRejected.collectAsStateWithLifecycle()
     androidx.compose.runtime.LaunchedEffect(viewModel) { viewModel.openWorkDirectory() }
-    WorkspaceDirectoryPanel(
-        state = pickerState,
-        changing = changing,
-        rejected = rejected,
-        onBack = onBack,
+    HostDirectoryBrowserPanel(
+        title = stringResource(R.string.tools_workspace_directory),
+        loaded = pickerState.loaded,
+        loading = pickerState.loading,
+        creating = pickerState.creating,
+        roots = pickerState.roots,
+        listing = pickerState.listing,
+        errorText = pickerState.error,
         onBrowse = viewModel::onBrowseDirectory,
         onRefresh = viewModel::onRefreshDirectoryPicker,
         onCreateDirectory = viewModel::onCreateDirectory,
-        onSelect = { viewModel.changeWorkDirectory(it, dismiss) },
-        onResetDefault = { viewModel.changeWorkDirectory("", dismiss) },
+        onBack = onBack,
+        onFileClick = { entry -> onOpenFile(entry.path, entry.name) },
+        footer = null,
     )
 }

@@ -15,6 +15,8 @@ interface WorkspaceRepository {
 
     suspend fun rename(id: String, name: String)
 
+    suspend fun updateAvatar(id: String, avatar: String) = Unit
+
     // 删除工作区登记（绝不删除磁盘上的真实目录）
     suspend fun delete(id: String)
 }

@@ -36,7 +36,7 @@ import com.mine.mio.core.domain.ChatSelection
 import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.model.DaylightSchedule
 import com.mine.mio.feature.chat.component.DayNightClock
-import com.mine.mio.feature.chat.component.DrawerCreateWorkspaceSheet
+import com.mine.mio.feature.chat.component.DrawerCreateWorkspaceDialog
 import com.mine.mio.feature.chat.component.DrawerWorkspaceHeaderBar
 import com.mine.mio.feature.chat.component.SessionDrawerList
 import kotlinx.coroutines.launch
@@ -50,7 +50,6 @@ fun ChatDrawer(
     active: Boolean,
     onSessionClick: (String) -> Unit,
     onNewChatInWorkspace: (String) -> Unit = {},
-    onOpenWorkspaceMemory: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val selection = koinInject<ChatSelection>()
@@ -84,7 +83,7 @@ fun ChatDrawer(
                     onSelectWorkspace = drawerViewModel::selectWorkspace,
                     onAddWorkspaceClick = drawerViewModel::openCreateWorkspace,
                     onRenameWorkspace = drawerViewModel::renameWorkspace,
-                    onOpenWorkspaceMemory = onOpenWorkspaceMemory,
+                    onUpdateWorkspaceAvatar = drawerViewModel::updateWorkspaceAvatar,
                     onDeleteWorkspace = drawerViewModel::deleteWorkspace,
                 )
             }
@@ -120,10 +119,11 @@ fun ChatDrawer(
     }
 
     if (createState.visible) {
-        DrawerCreateWorkspaceSheet(
+        DrawerCreateWorkspaceDialog(
             state = createState,
             onNameChange = drawerViewModel::onCreateWorkspaceNameChange,
             onBrowseDirectory = drawerViewModel::onBrowseCreateDirectory,
+            onRefreshDirectory = drawerViewModel::onRefreshCreateDirectory,
             onCreateSubdirectory = drawerViewModel::onCreateSubdirectory,
             onConfirm = drawerViewModel::confirmCreateWorkspace,
             onDismiss = drawerViewModel::dismissCreateWorkspace,

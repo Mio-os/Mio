@@ -72,6 +72,16 @@ class WorkspaceStore(
     }
 
     @Synchronized
+    fun updateAvatar(id: String, avatar: String) {
+        val clean = avatar.trim()
+        val current = loadAll()
+        if (current.none { it.id == id }) return
+        val now = System.currentTimeMillis()
+        writeAll(current.map { if (it.id == id) it.copy(avatar = clean, updatedAt = now) else it })
+        bump()
+    }
+
+    @Synchronized
     fun delete(id: String) {
         val current = loadAll()
         val next = current.filterNot { it.id == id }

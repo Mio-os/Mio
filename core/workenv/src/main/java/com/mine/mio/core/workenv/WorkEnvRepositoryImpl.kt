@@ -48,9 +48,13 @@ class WorkEnvRepositoryImpl(private val engineProvider: () -> WorkEnvEngine) : W
         HostDirectoryBrowser.browseRoots(engine, workenvId)
     }
 
-    override suspend fun listDirectories(workenvId: String, path: String): HostDirectoryListing =
+    override suspend fun listDirectories(
+        workenvId: String,
+        path: String,
+        includeFiles: Boolean,
+    ): HostDirectoryListing =
         withContext(Dispatchers.IO) {
-            HostDirectoryBrowser.listDirectories(engine, workenvId, path)
+            HostDirectoryBrowser.listDirectories(engine, workenvId, path, includeFiles)
         }
 
     override suspend fun createDirectory(workenvId: String, parentPath: String, name: String): String? =

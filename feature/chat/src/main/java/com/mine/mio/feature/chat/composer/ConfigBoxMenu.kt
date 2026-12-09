@@ -12,18 +12,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.AppPopoverState
 import com.mine.mio.core.designsystem.component.MorphPopup
 import com.mine.mio.core.designsystem.component.rememberAppPopoverState
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.domain.ChatSelection
+import com.mine.mio.core.domain.repository.WorkspaceRepository
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.ThinkingConfig
 import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.navigation.SessionConfigTarget
 import dev.chrisbanes.haze.HazeState
+import org.koin.compose.koinInject
 
 // 配置盒二级盒：角色卡 / 思考档位 / 权限模式（null = 主菜单）。
 internal enum class ConfigBoxPage { RoleCard, Thinking, Permission }
@@ -73,6 +77,15 @@ internal fun ChatSessionConfigAction(
     controller: ConfigBoxMenuController = rememberConfigBoxMenuController(),
     button: @Composable (onClick: () -> Unit) -> Unit,
 ) {
+    val selection: ChatSelection = koinInject()
+    val workspaceRepo: WorkspaceRepository = koinInject()
+    val workspaces by workspaceRepo.workspaces.collectAsStateWithLifecycle(emptyList())
+    val activeWsId by selection.currentWorkspaceId.collectAsStateWithLifecycle()
+    val targetWsId = effectiveConfig?.workspaceId?.takeIf { it.isNotBlank() } ?: activeWsId
+    val workspaceMemoryLabel = workspaces.firstOrNull { it.id == targetWsId }?.name
+        ?.takeIf { it.isNotBlank() }
+        ?: stringResource(R.string.chat_config_memory_value)
+
     ConfigBoxMenus(
         open = controller.popover.expanded,
         onDismiss = controller::dismiss,
@@ -81,6 +94,7 @@ internal fun ChatSessionConfigAction(
         onMountAssistant = bindings.onMountAssistant,
         thinking = bindings.thinking,
         config = effectiveConfig,
+        memoryValueLabel = workspaceMemoryLabel,
         onThinkingLevelSelect = bindings.onThinkingLevelSelect,
         permissions = bindings.permissions,
         onToolsClick = { bindings.onOpenSessionConfig(SessionConfigTarget.Tools, effectiveConfig) },
@@ -108,6 +122,7 @@ internal fun ConfigBoxMenus(
     onMountAssistant: (String?) -> Unit = {},
     thinking: ThinkingConfig,
     config: SessionConfig?,
+    memoryValueLabel: String = stringResource(R.string.chat_config_memory_value),
     onThinkingLevelSelect: (Int) -> Unit,
     onToolsClick: () -> Unit,
     onMemoryClick: () -> Unit,
@@ -150,6 +165,7 @@ internal fun ConfigBoxMenus(
                 onRoleCardClick = { setPage(ConfigBoxPage.RoleCard) },
                 thinking = thinking,
                 config = config,
+                memoryValueLabel = memoryValueLabel,
                 onThinkingClick = { setPage(ConfigBoxPage.Thinking) },
                 onToolsClick = { close(); onToolsClick() },
                 permissions = permissions,
@@ -190,6 +206,7 @@ private fun ConfigBoxMainRows(
     onRoleCardClick: () -> Unit,
     thinking: ThinkingConfig,
     config: SessionConfig?,
+    memoryValueLabel: String,
     onThinkingClick: () -> Unit,
     onToolsClick: () -> Unit,
     onMemoryClick: () -> Unit,
@@ -229,7 +246,7 @@ private fun ConfigBoxMainRows(
     ConfigBoxRow(
         leadingIcon = { ConfigBoxIcon(AppIcons.Settings_Memory) },
         title = stringResource(R.string.chat_config_memory),
-        value = stringResource(R.string.chat_config_memory_value),
+        value = memoryValueLabel,
         onClick = onMemoryClick,
     )
     if (onAutomationClick != null) {

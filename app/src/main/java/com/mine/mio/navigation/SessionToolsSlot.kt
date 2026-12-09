@@ -35,8 +35,14 @@ internal fun rememberSessionResourceBindingsSlot(
 }
 
 @Composable
-internal fun SessionDirectorySlot(owner: SessionConfigOwner, onBack: () -> Unit, dismiss: () -> Unit) {
-    val local: SessionLocalToolsViewModel = koinViewModel(key = "directory:${owner.sessionId}:${owner.assistantId}",
-        parameters = { parametersOf(owner) })
-    com.mine.mio.feature.tools.SessionDirectoryEditor(local, onBack, dismiss)
+internal fun SessionDirectorySlot(
+    owner: SessionConfigOwner,
+    onBack: () -> Unit,
+    onOpenFile: (path: String, displayName: String) -> Unit,
+) {
+    val local: SessionLocalToolsViewModel = koinViewModel(
+        key = "directory:${owner.sessionId}:${owner.assistantId}",
+        parameters = { parametersOf(owner) },
+    )
+    com.mine.mio.feature.tools.SessionDirectoryEditor(local, onBack, onOpenFile)
 }

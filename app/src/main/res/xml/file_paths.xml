@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
+    <files-path name="files_root" path="." />
+    <external-path name="external_storage" path="." />
     <!-- P9-2 附件单段式：相机 TakePicture 直接写真相目录（filesDir/upload）——FileProvider 需声明该根 -->
     <files-path name="upload" path="upload/" />
     <!-- 工作区文件根（#72 M4 交付卡打开）：present 宣告的成品多在工作区 -->

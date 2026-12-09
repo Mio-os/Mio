@@ -87,6 +87,7 @@ class NodeFileRepositoryImpl(
             val rootCanonical = runCatching { root.canonicalFile }.getOrNull() ?: return@any false
             val rootPath = rootCanonical.path
             targetPath == rootPath ||
+                (rootPath.endsWith(File.separator) && targetPath.startsWith(rootPath)) ||
                 targetPath.startsWith(rootPath + File.separator)
         }
     }

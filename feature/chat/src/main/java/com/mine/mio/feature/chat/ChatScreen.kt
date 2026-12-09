@@ -46,7 +46,6 @@ fun ChatScreen(
     onHomeClick: () -> Unit = {},
     onOpenSessionConfig: (SessionConfigRoute, SessionConfig?) -> Unit = { _, _ -> },
     onOpenSessionMemory: (String) -> Unit = {},
-    onOpenWorkspaceMemory: (String) -> Unit = {},
     onOpenSessionAutomation: ((String) -> Unit)? = null,
     onOpenSubagent: (String) -> Unit = {},
     onOpenTraceDetail: (String, com.mine.mio.core.domain.session.TraceRecord) -> Unit = { _, _ -> },
@@ -181,10 +180,6 @@ fun ChatScreen(
             onNewChatInWorkspace = { workspaceId ->
                 scope.launch { drawerState.close() }
                 viewModel.onNewChatInWorkspace(workspaceId)
-            },
-            onOpenWorkspaceMemory = { workspaceId ->
-                scope.launch { drawerState.close() }
-                onOpenWorkspaceMemory(workspaceId)
             },
         ) {
             CompositionLocalProvider(LocalStreamScrollPause provides viewModel::setStreamScrollPaused) {

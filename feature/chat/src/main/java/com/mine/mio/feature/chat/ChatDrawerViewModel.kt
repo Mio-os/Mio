@@ -37,8 +37,10 @@ data class DrawerCreateWorkspaceState(
     val name: String = "",
     val selectedPath: String = "",
     val roots: HostDirectoryRoots = HostDirectoryRoots(),
-    val listing: HostDirectoryListing? = null,
+    val listing: HostDirectoryListing = HostDirectoryListing(currentPath = ""),
+    val loaded: Boolean = false,
     val loading: Boolean = false,
+    val creatingDir: Boolean = false,
     val creating: Boolean = false,
     val error: String? = null,
 ) {
@@ -128,6 +130,11 @@ class ChatDrawerViewModel internal constructor(
         viewModelScope.launch { workspaceRepo.rename(workspaceId, clean) }
     }
 
+    fun updateWorkspaceAvatar(workspaceId: String, avatar: String) {
+        if (workspaceId.isBlank()) return
+        viewModelScope.launch { workspaceRepo.updateAvatar(workspaceId, avatar.trim()) }
+    }
+
     fun deleteWorkspace(workspaceId: String) {
         if (workspaceId.isBlank()) return
         viewModelScope.launch {
@@ -143,14 +150,17 @@ class ChatDrawerViewModel internal constructor(
         viewModelScope.launch {
             val roots = runCatching { workEnvRepo.browseRoots("") }.getOrDefault(HostDirectoryRoots())
             val startPath = roots.defaultPath
-            val listing = runCatching { workEnvRepo.listDirectories("", startPath) }.getOrNull()
-            val resolved = listing?.currentPath.orEmpty().ifBlank { startPath }
+            val listing = runCatching { workEnvRepo.listDirectories("", startPath) }
+                .getOrDefault(HostDirectoryListing(currentPath = startPath, error = "读取目录失败"))
+            val resolved = listing.currentPath.ifBlank { startPath }
             _createWorkspace.update {
                 it.copy(
                     roots = roots,
                     listing = listing,
                     selectedPath = resolved,
+                    loaded = true,
                     loading = false,
+                    error = listing.error,
                 )
             }
         }
@@ -163,8 +173,9 @@ class ChatDrawerViewModel internal constructor(
     fun onBrowseCreateDirectory(path: String) {
         _createWorkspace.update { it.copy(loading = true, error = null) }
         viewModelScope.launch {
-            val listing = runCatching { workEnvRepo.listDirectories("", path) }.getOrNull()
-            val resolved = listing?.currentPath.orEmpty().ifBlank { path }
+            val listing = runCatching { workEnvRepo.listDirectories("", path) }
+                .getOrDefault(HostDirectoryListing(currentPath = path, error = "读取目录失败"))
+            val resolved = listing.currentPath.ifBlank { path }
             _createWorkspace.update { current ->
                 val suggested = if (current.name.isBlank() && resolved.isNotBlank()) {
                     resolved.trimEnd('/', '\\').substringAfterLast('/').substringAfterLast('\\')
@@ -175,23 +186,48 @@ class ChatDrawerViewModel internal constructor(
                     name = suggested,
                     selectedPath = resolved,
                     listing = listing,
+                    loaded = true,
                     loading = false,
+                    error = listing.error,
                 )
             }
         }
     }
 
-    fun onCreateSubdirectory(folderName: String) {
-        val parent = _createWorkspace.value.listing?.currentPath
-            ?.takeIf { it.isNotBlank() }
-            ?: _createWorkspace.value.selectedPath
-        if (parent.isBlank() || folderName.isBlank()) return
+    fun onRefreshCreateDirectory() {
+        val activePath = _createWorkspace.value.listing.currentPath.ifBlank { _createWorkspace.value.selectedPath }
+        _createWorkspace.update { it.copy(loading = true, error = null) }
+        viewModelScope.launch {
+            val roots = runCatching { workEnvRepo.browseRoots("") }.getOrDefault(_createWorkspace.value.roots)
+            val targetPath = activePath.ifBlank { roots.defaultPath }
+            val listing = runCatching { workEnvRepo.listDirectories("", targetPath) }
+                .getOrDefault(HostDirectoryListing(currentPath = targetPath, error = "刷新目录失败"))
+            val resolved = listing.currentPath.ifBlank { targetPath }
+            _createWorkspace.update {
+                it.copy(
+                    roots = roots,
+                    listing = listing,
+                    selectedPath = resolved,
+                    loaded = true,
+                    loading = false,
+                    error = listing.error,
+                )
+            }
+        }
+    }
+
+    fun onCreateSubdirectory(folderName: String, onCreated: () -> Unit = {}) {
+        val parent = _createWorkspace.value.listing.currentPath.ifBlank { _createWorkspace.value.selectedPath }
+        if (parent.isBlank() || folderName.isBlank() || _createWorkspace.value.creatingDir) return
+        _createWorkspace.update { it.copy(creatingDir = true, error = null) }
         viewModelScope.launch {
             val created = runCatching { workEnvRepo.createDirectory("", parent, folderName.trim()) }.getOrNull()
             if (created != null) {
+                _createWorkspace.update { it.copy(creatingDir = false) }
                 onBrowseCreateDirectory(created)
+                onCreated()
             } else {
-                _createWorkspace.update { it.copy(error = "新建目录失败") }
+                _createWorkspace.update { it.copy(creatingDir = false, error = "新建文件夹失败") }
             }
         }
     }
@@ -276,6 +312,7 @@ internal fun buildWorkspaceOptions(
             id = ws.id,
             name = ws.name,
             path = ws.path,
+            avatar = ws.avatar,
         )
     }
 }
