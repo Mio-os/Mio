@@ -1,6 +1,6 @@
 # Mio Client-Server 协议与 API 契约
 
-> 最后核对：2026-12-03 · 相关决策：[ADR-001](adr/ADR-001-三领地架构与单总插座.md)、[ADR-003](adr/ADR-003-SSE增量Delta与断点续传协议.md)
+> 最后核对：2026-12-09 · 相关决策：[ADR-001](adr/ADR-001-三领地架构与单总插座.md)、[ADR-003](adr/ADR-003-SSE增量Delta与断点续传协议.md)
 
 ---
 
@@ -21,7 +21,7 @@
 | 路由域 | 源码文件 | 核心端点 |
 |---|---|---|
 | **健康与节点信息** | `MioServerApp.kt` | `GET /health`、`GET /info`、`GET /events`（唯一 SSE 事件流） |
-| **核心实体与消息树** | `routes/CoreRoutes.kt` | `/providers/*`、`/models/*`、`/assistants/*`（含 `/config` `/copy` `/session-ids`）、`/sessions/*`（CRUD / `batch-delete` / `batch-pin` / `title` / `pinned` / `config` / `touch` / `branch` / `messages` / `messages/window` / `messages/user`）、`/messages/*`（`versions` / `select` / `reset-after` / `unfold-summary`）、`/config`、`/selection` |
+| **核心实体与消息树** | `routes/CoreRoutes.kt` | `/providers/*`、`/models/*`、`/assistants/*`（仅角色卡 CRUD / `copy` / `session-ids`）、`/sessions/*`（CRUD / `batch-delete` / `batch-pin` / `title` / `assistant` / `pinned` / `config` / `config/reset` / `touch` / `branch` / `messages` / `messages/window` / `messages/user`）、`/messages/*`（`versions` / `select` / `reset-after` / `unfold-summary`）、`/config`、`/selection` |
 | **运行时调度与交互** | `routes/RuntimeRoutes.kt` | `/sessions/new`、`/sessions/send`、`/sessions/{id}/watch\|unwatch\|snapshot`、`permission/*`、`pending/*`（`promote` / `take` / `stop-and-send`）、`todos`、`submit`、`submit-card`、`stop`、`cancel`、`regenerate`、`edit`、`delete-message`、`select-version`、`compress`、`enqueue`、`/approvals/{requestId}`、`/questions/{questionId}`、`/runs/{runId}` |
 | **运行时同步与 MCP** | `routes/RuntimeSyncRoutes.kt` | `/background-jobs/*`、`/runs/active-automations`、`/user-profile/*`（含 `/avatar`）、`/tools/catalog/*`、`/sessions/{id}/permission-env`、`/workenvs/workspace-sources`、`/mcp-runtime/*`（`snapshot` / `list-tools` / `check` / `invalidate` / `read-resource` / `call-app-tool` / `oauth/*`） |
 | **资产、技能与统计** | `routes/AssetsRoutes.kt`、`AssistantAssetRoutes.kt` | `/presets/*`、`/regex/*`、`/regex-groups/*`、`/skills/*`（含 `bundled` 与文件树读写）、`/mcp-servers/*`、`/tools/settings\|descriptions`、`/stats/usage\|storage`、`/assistants/{id}/asset/{kind}` |
