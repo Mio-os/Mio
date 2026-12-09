@@ -6,10 +6,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 // - uiPerfOn：正文渲染耗时（RichPerf / BodyBuild）与 Android 硬件 FrameMetrics 帧率统计
 // - scrollTraceOn：聊天列表滚动逐帧坐标、卡帧心跳与 Markdown 缓存命中追踪（ChatScroll）
 // - agentDebugOn：后台 Agent 换模、上下文超限恢复、流式分片与工具循环压缩日志
-// - BACK_GESTURE_PROBE_ON：侧滑返回拦截取证（会改变返回手势行为，恒为编译期关闭，不暴露给运行期开关）
 object ProbeGate {
-
-    const val BACK_GESTURE_PROBE_ON: Boolean = false
 
     @Volatile
     var uiPerfOn: Boolean = false

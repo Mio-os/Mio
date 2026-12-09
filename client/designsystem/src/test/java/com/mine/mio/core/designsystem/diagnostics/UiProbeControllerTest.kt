@@ -21,14 +21,13 @@ class UiProbeControllerTest {
     }
 
     @Test
-    fun `independent probe gates toggle MineLog silencing without affecting back gesture probe`() {
+    fun `independent probe gates toggle MineLog silencing independently`() {
         val captured = mutableListOf<String>()
         MineLog.install { _, tag, message, _ -> captured += "$tag:$message" }
         UiProbeController.syncStateFromGate()
 
-        // 默认全关：RichPerf / ChatScroll 均被静默，且侧滑取证恒关
+        // 默认全关：RichPerf / ChatScroll 均被静默
         assertFalse(ProbeGate.ON)
-        assertFalse(ProbeGate.BACK_GESTURE_PROBE_ON)
         MineLog.w("RichPerf", "should-drop")
         MineLog.w("ChatScroll", "should-drop")
         assertTrue(captured.isEmpty())

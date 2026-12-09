@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
@@ -14,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -116,7 +118,10 @@ internal fun ChatZoomPane(
     content: @Composable () -> Unit,
 ) {
     val morphActive by remember(visible) { derivedStateOf { visible.value > 0f && visible.value < 1f } }
-    LaunchedEffect(morphActive) { onMorphActiveChanged(morphActive) }
+    val currentOnMorphActiveChanged by rememberUpdatedState(onMorphActiveChanged)
+    LaunchedEffect(morphActive) { currentOnMorphActiveChanged(morphActive) }
+    // 退场弹簧尾帧尚未精确落 0 时若整页已被 NavDisplay 卸载，必须同步归零，杜绝外层 morphActive 永久卡死 true
+    DisposableEffect(Unit) { onDispose { currentOnMorphActiveChanged(false) } }
     Box(
         modifier = Modifier
             .fillMaxSize()
