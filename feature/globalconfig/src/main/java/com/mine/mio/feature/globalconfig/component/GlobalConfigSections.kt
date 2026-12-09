@@ -90,6 +90,9 @@ internal fun GlobalBindingTab(state: GlobalConfigUiState, actions: GlobalConfigA
         remember(state.models) { state.chatModels }, actions.writeCompressModel)
 
     BindingSectionCard(BindingSection.Prompt) {
+        configurationBindingItem(ConfigurationBinding.Assistant, state.assistantName,
+            onClick = { actions.openPicker(GlobalConfigPicker.Assistant) },
+            onClear = if (config.defaultAssistantId.isNotBlank()) ({ actions.writeDefaultAssistant("") }) else null)
         configurationBindingItem(ConfigurationBinding.Preset, state.presetName,
             onClick = { actions.openPicker(GlobalConfigPicker.Preset) },
             onClear = if (config.presetId.isNotBlank()) ({ actions.writePreset("") }) else null)

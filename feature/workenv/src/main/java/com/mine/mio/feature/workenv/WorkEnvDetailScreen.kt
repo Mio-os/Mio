@@ -26,7 +26,6 @@ fun WorkEnvDetailScreen(
     onBack: () -> Unit = {},
     // 文本文件 → 高级文本编辑页（不再走底部预览弹层）；二进制仍导出交系统打开
     onOpenFile: (envId: String, relPath: String) -> Unit = { _, _ -> },
-    onMemoryClick: (envId: String) -> Unit = {},
     viewModel: WorkEnvDetailViewModel = koinViewModel(),
 ) {
     // 首帧兜底（先于 collect）：快照组合期一次种进 VM
@@ -108,6 +107,9 @@ fun WorkEnvDetailScreen(
         onDeleteFileConfirm = viewModel::onDeleteFileConfirm,
         onImportClick = saf.launchImport,
         onExportClick = saf.launchExport,
-        onMemoryClick = { onMemoryClick(uiState.envId.ifBlank { envId }) },
+        onInstallClick = viewModel::onInstallClick,
+        onReinstallClick = viewModel::onReinstallClick,
+        onInstallUrlChange = viewModel::onInstallUrlChange,
+        onInstallConfirm = viewModel::onInstallConfirm,
     )
 }

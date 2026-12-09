@@ -14,6 +14,7 @@ import com.mine.mio.core.model.StartupSnapshot
 import com.mine.mio.core.model.TavernPreset
 import com.mine.mio.core.model.VoiceProfile
 import com.mine.mio.core.model.WorkEnv
+import com.mine.mio.core.model.Workspace
 import com.mine.mio.core.model.generation.AdvancedImageProfile
 import com.mine.mio.core.model.generation.VideoProfile
 import com.mine.mio.core.server.api.ServerNodeProfile
@@ -56,6 +57,7 @@ internal object RemoteMioClientFactory {
             client.assets.presets.presets,
             client.assets.regexGroups.groupsWithCount,
             client.assets.workEnvs.workEnvs,
+            client.assets.workspaces.workspaces,
             client.assets.knowledgeBases.knowledgeBases,
             client.automation.automations.tasks,
             client.tools.mcpServers.servers,
@@ -133,6 +135,10 @@ internal object RemoteMioClientFactory {
         val workEnvs = RemoteWorkEnvRepository(
             http, stream,
             diskSlot = snapshotStore?.metadataSlot("workenvs", ListSerializer(WorkEnv.serializer())),
+        )
+        val workspaces = RemoteWorkspaceRepository(
+            http, stream,
+            diskSlot = snapshotStore?.metadataSlot("workspaces", ListSerializer(Workspace.serializer())),
         )
         val knowledgeBases = RemoteKnowledgeBaseRepository(
             http, stream,
@@ -212,6 +218,7 @@ internal object RemoteMioClientFactory {
             ),
             assets = MioAssetPorts(
                 workEnvs = workEnvs,
+                workspaces = workspaces,
                 workEnvFiles = RemoteWorkEnvFileRepository(http, workEnvFilesCache),
                 knowledgeBases = knowledgeBases,
                 knowledgeIndex = RemoteKnowledgeIndexRepository(http, stream, flowRegistry),

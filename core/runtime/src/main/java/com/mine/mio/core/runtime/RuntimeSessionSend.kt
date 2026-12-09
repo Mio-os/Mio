@@ -25,9 +25,15 @@ class RuntimeSessionSend(
 ) : SessionSendCommands {
     override suspend fun create(input: NewChat): ChatSession {
         runtime.awaitReady()
-        val assistantId = input.assistantId.trim()
-        val assistant = if (assistantId.isBlank()) null else requireNotNull(assistants.getById(assistantId)) { "当前助手已不存在，请重新选择" }
         val baseConfig = configs?.global() ?: SessionConfig()
+        val explicitAssistantId = input.assistantId.trim()
+        val assistant = when {
+            explicitAssistantId.isNotBlank() ->
+                requireNotNull(assistants.getById(explicitAssistantId)) { "当前助手已不存在，请重新选择" }
+            baseConfig.defaultAssistantId.isNotBlank() ->
+                assistants.getById(baseConfig.defaultAssistantId.trim())
+            else -> null
+        }
         val resolvedModelId = input.modelId.trim()
             .ifBlank { baseConfig.chatModelId.trim() }
             .ifBlank { null }
@@ -39,7 +45,8 @@ class RuntimeSessionSend(
         )) { config ->
             val draft = input.workspace ?: return@createSession config
             config.copy(
-                workenvId = draft.workenvId,
+                workspaceId = draft.workspaceId.ifBlank { config.workspaceId },
+                workenvId = draft.workenvId.ifBlank { config.workenvId },
                 workspaceContext = draft.workspaceContext,
                 workspaceBindingId = draft.workspaceBindingId,
                 workspaceCwd = draft.workspaceCwd,

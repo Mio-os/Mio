@@ -23,6 +23,13 @@ internal fun GlobalConfigPickerHosts(
     val untitled = stringResource(R.string.global_config_untitled)
     when (picker) {
         null -> Unit
+        GlobalConfigPicker.Assistant -> BindingPicker(
+            titleRes = R.string.global_config_pick_assistant,
+            options = state.assistants.map { OptionPickerItem(it.id, it.name.ifBlank { untitled }) },
+            selectedId = config.defaultAssistantId,
+            onSelect = actions.writeDefaultAssistant,
+            onDismiss = onDismiss,
+        )
         GlobalConfigPicker.Preset -> BindingPicker(
             titleRes = R.string.global_config_pick_preset,
             options = state.presets.map { OptionPickerItem(it.id, it.name.ifBlank { untitled }) },

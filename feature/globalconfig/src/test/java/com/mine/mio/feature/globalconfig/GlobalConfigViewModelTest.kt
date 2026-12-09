@@ -81,6 +81,16 @@ class GlobalConfigViewModelTest {
         override suspend fun delete(id: String) = Unit
     }
 
+    private val noAssistants = object : com.mine.mio.core.domain.repository.AssistantRepository {
+        override val assistants: Flow<List<com.mine.mio.core.model.Assistant>> = flowOf(emptyList())
+        override fun assistantsSnapshot(): List<com.mine.mio.core.model.Assistant> = emptyList()
+        override suspend fun assistantsNow(): List<com.mine.mio.core.model.Assistant> = emptyList()
+        override suspend fun getById(id: String): com.mine.mio.core.model.Assistant? = null
+        override suspend fun upsert(assistant: com.mine.mio.core.model.Assistant) = Unit
+        override suspend fun delete(id: String) = Unit
+        override suspend fun copy(id: String): com.mine.mio.core.model.Assistant? = null
+    }
+
     private lateinit var config: FakeConfigRepository
     private lateinit var viewModel: GlobalConfigViewModel
 
@@ -90,6 +100,7 @@ class GlobalConfigViewModelTest {
         config = FakeConfigRepository()
         viewModel = GlobalConfigViewModel(
             configRepository = config,
+            assistantRepository = noAssistants,
             presetRepository = noPresets,
             regexRepository = noRegex,
             knowledgeBaseRepository = noKnowledge,

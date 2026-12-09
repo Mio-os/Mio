@@ -16,6 +16,7 @@ import com.mine.mio.core.model.KnowledgeBase
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.WorkEnv
 import com.mine.mio.feature.tools.component.KnowledgeBindDialog
+import com.mine.mio.feature.tools.component.WorkEnvBindDialog
 import com.mine.mio.feature.tools.component.WorkspaceDirectoryPanel
 import com.mine.mio.feature.tools.component.WorkspaceSourcesDialog
 
@@ -49,21 +50,17 @@ fun SessionToolBindings(
         workspaceBindingItem(
             config = shown,
             workEnvs = workEnvs,
-            onClick = null,
-            onClear = null,
-        ) {
-            sessionWorkspaceBindingDescription(shown.workenvId, storage)
-        }
-        if (workEnvs.any { it.id == shown.workenvId }) {
-            if (shown.workspaceContext) {
-                item(
-                    headlineContent = { Text(stringResource(R.string.tools_workspace_sources)) },
-                    onClick = viewModel::openWorkspaceSources,
-                )
-            }
+            onClick = viewModel::onBindWorkEnvClick,
+            onClear = viewModel::onWorkEnvClear,
+        )
+        if (shown.workspaceContext) {
+            item(
+                headlineContent = { Text(stringResource(R.string.tools_workspace_sources)) },
+                onClick = viewModel::openWorkspaceSources,
+            )
         }
     }
-    SessionToolDialogs(viewModel, shown, knowledgeBases)
+    SessionToolDialogs(viewModel, shown, knowledgeBases, workEnvs)
 }
 
 @Composable
@@ -71,8 +68,10 @@ private fun SessionToolDialogs(
     viewModel: SessionLocalToolsViewModel,
     shown: SessionConfig,
     knowledgeBases: List<KnowledgeBase>,
+    workEnvs: List<WorkEnv>,
 ) {
     val showBindDialog by viewModel.showBindDialog.collectAsState()
+    val showWorkEnvDialog by viewModel.showWorkEnvBindDialog.collectAsState()
     val workspaceSources by viewModel.workspaceSources.collectAsState()
 
     if (showBindDialog) {
@@ -81,6 +80,14 @@ private fun SessionToolDialogs(
             currentId = shown.knowledgeBaseId,
             onSelect = viewModel::onKnowledgeBaseSelect,
             onDismiss = viewModel::onBindDialogDismiss,
+        )
+    }
+    if (showWorkEnvDialog) {
+        WorkEnvBindDialog(
+            workEnvs = workEnvs,
+            currentId = shown.workenvId,
+            onSelect = { viewModel.onWorkEnvSelect(it) },
+            onDismiss = viewModel::onWorkEnvBindDialogDismiss,
         )
     }
     workspaceSources?.let {

@@ -165,7 +165,6 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(
             onBack = { backStack.removeLastOrNull() },
             // 文件页点文本文件 → 高级文本编辑页（不再走底部预览弹层）
             onOpenFile = { envId, relPath -> backStack.add(WorkEnvFileEditRoute(envId = envId, relPath = relPath)) },
-            onMemoryClick = { id -> backStack.add(WorkspaceMemoryRoute(workspaceId = id)) },
         )
     }
     entry<WorkEnvFileEditRoute> { key ->

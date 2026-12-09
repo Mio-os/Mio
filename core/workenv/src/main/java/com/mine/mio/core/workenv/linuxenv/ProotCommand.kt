@@ -3,14 +3,9 @@ package com.mine.mio.core.workenv.linuxenv
 import java.io.File
 
 // proot argv 纯函数：宿主侧零 shell 字符串拼接，命令文本只进容器内 /bin/sh -c 的位置参数 $2；
-// 系统目录 /dev /proc /sys 在场才绑（判据可注入供 JVM 单测）。
+// 零虚拟路径映射（不再制造 /workspace 或 /ext 虚拟目录）：工作区与外部存储一律按真实宿主机路径 1:1 透传挂载，
+// 需要写入容器内部路径（如 /root/...）时由命令显式传参。系统目录 /dev /proc /sys 在场才绑（判据可注入供 JVM 单测）。
 object ProotCommand {
-
-    // 工作区私有 files/ 的固定挂载点
-    const val WORKSPACE_DIR = "/workspace"
-
-    // 容器内外部根挂载点（已授权的共享存储；关闭时不挂载）
-    const val EXT_DIR = "/ext"
 
     // 容器内全局技能根挂载点（宿主 filesDir/skills；AI 可读可写资产 + 脚本执行视野）
     const val SKILLS_DIR = "/skills"
@@ -33,50 +28,45 @@ object ProotCommand {
     private const val TMP_DIR = "/tmp"
     private val SYSTEM_BINDS = listOf("/dev", "/proc", "/sys")
 
-    // cwd 归一：空 → /workspace；绝对路径原样；其余按相对 /workspace 归一
+    // cwd 归一：空 → /；绝对路径原样；其余按根相对归一
     fun containerCwd(raw: String): String {
         val trimmed = raw.trim()
-        if (trimmed.isEmpty()) return WORKSPACE_DIR
+        if (trimmed.isEmpty()) return "/"
         if (trimmed.startsWith("/")) return trimmed
-        return "${WORKSPACE_DIR}/${trimmed.trim('/')}"
+        return "/${trimmed.trim('/')}"
     }
 
-    // 完整 argv：proot 旗标 + 四固定 bind + 系统目录在场才绑 + env -i 净环境五件 + tail（sh 两形态）
+    // 完整 argv：proot 旗标 + 容器技术挂载 + 1:1 真实路径宿主透传挂载 + 系统目录 + env -i 净环境 + tail
     fun argv(
         prootExec: File,
         rootDir: File,
         cwd: String,
-        workspaceDir: File,
         envTmpDir: File,
         binFarmDir: File,
         nativeLibraryDir: File,
         tail: List<String>,
         hostDirExists: (String) -> Boolean = { File(it).exists() },
-        // 外部根；非空时追加 -b external:/ext
-        externalDir: File? = null,
         // 全局技能根；非空时追加 -b skills:/skills（技能脚本原地执行）
         skillsDir: File? = null,
-        // 宿主机同路径挂载：让容器内直接用宿主机真实路径访问工作区/外部存储（Host-to-Sandbox Mount Parity）
-        extraHostBinds: List<File> = emptyList(),
+        // 宿主机真实目录 1:1 透传挂载（工作区真实路径、外部存储等），绝不做 /workspace 或 /ext 虚拟路径映射
+        hostBinds: List<File> = emptyList(),
     ): List<String> {
         val command = mutableListOf(
             prootExec.absolutePath,
             "--kill-on-exit", "--root-id", "--link2symlink",
             "-r", rootDir.absolutePath,
             "-w", cwd,
-            "-b", "${workspaceDir.absolutePath}:$WORKSPACE_DIR",
             "-b", "${envTmpDir.absolutePath}:$TMP_DIR",
             "-b", "${binFarmDir.absolutePath}:$FARM_DIR",
             "-b", "${nativeLibraryDir.absolutePath}:${nativeLibraryDir.absolutePath}",
         )
-        externalDir?.let { command += listOf("-b", "${it.absolutePath}:$EXT_DIR") }
         skillsDir?.let { command += listOf("-b", "${it.absolutePath}:$SKILLS_DIR") }
         val reservedTargets = setOf(
-            "/", WORKSPACE_DIR, TMP_DIR, FARM_DIR, EXT_DIR, SKILLS_DIR,
+            "/", TMP_DIR, FARM_DIR, SKILLS_DIR,
             nativeLibraryDir.absolutePath, rootDir.absolutePath,
         ) + SYSTEM_BINDS
         // 入口（ShellExecutor.collectHostBinds）已做 canonical/目录存在/去重；这里只守住容器自身挂载表不被覆盖
-        extraHostBinds
+        hostBinds
             .map { it.absolutePath }
             .distinct()
             .filter { it !in reservedTargets }
@@ -103,7 +93,7 @@ object ProotCommand {
     fun oneshotTail(cwd: String, command: String): List<String> =
         listOf(SHELL, "-c", ONESHOT_SCRIPT, ONESHOT_PROGRAM, cwd, command)
 
-    // 常驻会话尾部：裸 /bin/sh（stdin/stdout 管道，哨兵帧定界归 ShellSession）
+    // 常驻会话尾部：裸 /bin/sh（stdin/stdout 管道）
     fun sessionTail(): List<String> = listOf(SHELL)
 
     // ProcessBuilder environment 三件（非 argv）：PROOT_LOADER 与两个 tmp 目录——必设，缺则 loader 拷入失败

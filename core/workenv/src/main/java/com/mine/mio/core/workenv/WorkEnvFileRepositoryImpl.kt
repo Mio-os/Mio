@@ -1,19 +1,19 @@
 package com.mine.mio.core.workenv
 
 import com.mine.mio.core.domain.repository.WorkEnvFileRepository
+import com.mine.mio.core.model.LinuxEnvStatus
 import com.mine.mio.core.model.WorkEnvCapability
 import com.mine.mio.core.model.WorkEnvFileEntry
 import com.mine.mio.core.model.WorkEnvFileText
-import com.mine.mio.core.model.WorkEnvKind
 import com.mine.mio.core.model.WorkEnvStats
 import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.model.text.TextEncoding
 import com.mine.mio.core.model.text.WindowedTextSource
 import com.mine.mio.core.workenv.env.EnvironmentRootView
 import com.mine.mio.core.workenv.env.HostDirectoryRootView
-import com.mine.mio.core.workenv.filecore.ContainerRootView
 import com.mine.mio.core.workenv.filecore.FileOps
 import com.mine.mio.core.workenv.filecore.WorkEnvLimits
+import com.mine.mio.core.workenv.linuxenv.RootfsDoctor
 import com.mine.mio.core.workenv.store.ZipExporter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -67,21 +67,27 @@ class WorkEnvFileRepositoryImpl(private val engine: WorkEnvEngine) : WorkEnvFile
         io("openWindowed") { viewFor(envId)?.openWindowed(relPath) }
 
     override suspend fun exportZip(envId: String): ByteArray? = io("exportZip") {
-        // 导出只打真实数据区（files/）：系统文件不是用户资产且会爆 zip 上限
-        engine.rootFor(envId)?.let { ZipExporter.export(it) }
+        containerRootDir(envId)?.let { ZipExporter.export(it) }
     }
 
     override suspend fun stats(envId: String): WorkEnvStats =
-        io("stats") { engine.rootFor(envId)?.let { FileOps.stats(it) } } ?: WorkEnvStats(0, 0L)
+        io("stats") { containerRootDir(envId)?.let { FileOps.stats(it) } } ?: WorkEnvStats(0, 0L)
 
     // 首调真 exec 探测，必须 IO 调度不上主线程
     override suspend fun capabilities(): WorkEnvCapability =
         withContext(Dispatchers.IO) { engine.probe.get() }
 
-    // 统一工作区文件视图：所有平台直接浏览工作区对应的真实目录（宿主机目录或默认私有目录）。
-    private fun viewFor(envId: String): EnvironmentRootView? {
-        val roots = engine.roots(envId) ?: return null
-        return HostDirectoryRootView(roots.workspace)
+    // 工作环境文件视图仅展示该工作环境自身容器的内部文件系统（envs/<envId>/rootfs/），绝不展示工作区文件。
+    private fun viewFor(envId: String): EnvironmentRootView? =
+        containerRootDir(envId)?.let(::HostDirectoryRootView)
+
+    private fun containerRootDir(envId: String): File? {
+        if (engine.platformProfile.supportsContainer) {
+            val envDir = engine.envDirFor(envId) ?: return null
+            if (RootfsDoctor.check(envDir) !is LinuxEnvStatus.Installed) return null
+            return RootfsDoctor.envRootTree(envDir).takeIf { it.isDirectory }
+        }
+        return engine.roots(envId)?.workspace
     }
 
     // IO 调度 + 异常收敛（null/false 契约唯一落点）：取消先重抛，其余异常收敛 null

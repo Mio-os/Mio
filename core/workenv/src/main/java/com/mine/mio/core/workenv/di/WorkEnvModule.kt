@@ -3,6 +3,7 @@ package com.mine.mio.core.workenv.di
 import com.mine.mio.core.domain.repository.LinuxEnvRepository
 import com.mine.mio.core.domain.repository.WorkEnvFileRepository
 import com.mine.mio.core.domain.repository.WorkEnvRepository
+import com.mine.mio.core.domain.repository.WorkspaceRepository
 import com.mine.mio.core.domain.tool.PermissionEnvironmentSource
 import com.mine.mio.core.domain.workspace.WorkspaceSource
 import com.mine.mio.core.model.HostPlatform
@@ -11,6 +12,7 @@ import com.mine.mio.core.workenv.WorkEnvFileRepositoryImpl
 import com.mine.mio.core.workenv.WorkEnvPermissionEnvironment
 import com.mine.mio.core.workenv.WorkEnvRepositoryImpl
 import com.mine.mio.core.workenv.WorkEnvWorkspaceSource
+import com.mine.mio.core.workenv.WorkspaceRepositoryImpl
 import com.mine.mio.core.workenv.env.HostWorkEnvFactory
 import com.mine.mio.core.workenv.tool.WorkEnvJobProvider
 import org.koin.core.module.Module
@@ -26,6 +28,9 @@ val workenvCoreModule: Module
     single { WorkEnvRepositoryImpl { get() } }
     single<WorkEnvRepository>(named("local_backend")) { get<WorkEnvRepositoryImpl>() }
     single<WorkEnvRepository> { get<WorkEnvRepositoryImpl>() }
+    single { WorkspaceRepositoryImpl { get() } }
+    single<WorkspaceRepository>(named("local_backend")) { get<WorkspaceRepositoryImpl>() }
+    single<WorkspaceRepository> { get<WorkspaceRepositoryImpl>() }
     single<WorkspaceSource> { WorkEnvWorkspaceSource(get(), getOrNull(named("local_backend")) ?: get()) }
     single { WorkEnvFileRepositoryImpl(get()) }
     single<WorkEnvFileRepository>(named("local_backend")) { get<WorkEnvFileRepositoryImpl>() }

@@ -41,7 +41,10 @@ internal fun WorkEnvDetailContent(
     onDeleteFileConfirm: () -> Unit,
     onImportClick: () -> Unit,
     onExportClick: () -> Unit,
-    onMemoryClick: () -> Unit = {},
+    onInstallClick: () -> Unit = {},
+    onReinstallClick: () -> Unit = {},
+    onInstallUrlChange: (String) -> Unit = {},
+    onInstallConfirm: () -> Unit = {},
 ) {
     // 页面内局部态：三点弹层目标 / 详情弹层 / 新建弹窗
     var fileMenuFor by remember { mutableStateOf<WorkEnvFileEntry?>(null) }
@@ -103,7 +106,8 @@ internal fun WorkEnvDetailContent(
             onBreadcrumbClick = onBreadcrumbClick,
             onEntryMore = { fileMenuFor = it },
             onNameChange = onNameChange,
-            onMemoryClick = onMemoryClick,
+            onInstallClick = onInstallClick,
+            onReinstallClick = onReinstallClick,
         )
     }
     if (showInfoSheet) {
@@ -133,6 +137,8 @@ internal fun WorkEnvDetailContent(
         uiState = uiState,
         onDialogDismiss = onDialogDismiss,
         onDeleteFileConfirm = onDeleteFileConfirm,
+        onInstallUrlChange = onInstallUrlChange,
+        onInstallConfirm = onInstallConfirm,
     )
 }
 
@@ -161,13 +167,15 @@ private fun WorkEnvDetailTabBody(
     onBreadcrumbClick: (Int) -> Unit,
     onEntryMore: (WorkEnvFileEntry) -> Unit,
     onNameChange: (String) -> Unit,
-    onMemoryClick: () -> Unit = {},
+    onInstallClick: () -> Unit = {},
+    onReinstallClick: () -> Unit = {},
 ) {
     when (tab) {
         0 -> WorkEnvConfigTab(
             uiState = uiState,
             onNameChange = onNameChange,
-            onMemoryClick = onMemoryClick,
+            onInstallClick = onInstallClick,
+            onReinstallClick = onReinstallClick,
             modifier = tabModifier,
         )
         else -> com.mine.mio.core.designsystem.component.LoadableContent(
@@ -175,13 +183,18 @@ private fun WorkEnvDetailTabBody(
             modifier = tabModifier,
             placeholder = { com.mine.mio.core.designsystem.component.EntityCardSkeletonList(scrollable = true) },
         ) {
+            val emptyText = if (uiState.capability?.supportsContainer == true && !uiState.containerReady) {
+                stringResource(R.string.workenv_files_container_not_installed)
+            } else {
+                stringResource(R.string.workenv_files_empty)
+            }
             FileBrowser(
                 rootLabel = "/",
                 breadcrumb = uiState.breadcrumb,
                 entries = uiState.entries,
                 entryName = WorkEnvFileEntry::name,
                 entrySizeBytes = { if (it.isDirectory) null else it.sizeBytes },
-                emptyText = stringResource(R.string.workenv_files_empty),
+                emptyText = emptyText,
                 onEntryClick = onEntryClick,
                 onBreadcrumbClick = onBreadcrumbClick,
                 onEntryMore = onEntryMore,

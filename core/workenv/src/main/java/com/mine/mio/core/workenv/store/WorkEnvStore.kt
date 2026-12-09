@@ -25,10 +25,7 @@ class WorkEnvStore(private val baseDir: File) {
 
     fun envsDir(): File = File(baseDir, "envs")
 
-    // 全局共享 Linux 容器根目录（workenv/container/），供所有工作区与日常模式复用，删工作区不影响容器
-    fun containerDir(): File = File(baseDir, "container")
-
-    // 工作区根（envs/<id>/）；id 非法 = null
+    // 工作环境根（envs/<id>/，存放 meta.json 与独立容器 rootfs/）；id 非法 = null
     fun envDirFor(id: String): File? =
         if (validateId(id)) File(envsDir(), id) else null
 

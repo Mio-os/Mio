@@ -37,6 +37,7 @@ fun sharedServerServicesModule(
             sessionSend = get(),
             sessionLifecycle = get(),
             workEnvs = get(),
+            workspaces = get(),
             workEnvFiles = get(),
             knowledgeBases = get(),
             knowledgeIndex = get(),

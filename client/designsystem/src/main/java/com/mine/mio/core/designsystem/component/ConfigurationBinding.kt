@@ -27,6 +27,7 @@ enum class ConfigurationBinding(
     @StringRes val description: Int,
     val icon: ImageVector,
 ) {
+    Assistant(BindingSection.Prompt, R.string.binding_assistant, R.string.binding_assistant_description, AppIcons.Assistant_CharacterCard),
     Preset(BindingSection.Prompt, R.string.binding_preset, R.string.binding_preset_description, AppIcons.Settings_Preset),
     Regex(BindingSection.Prompt, R.string.binding_regex, R.string.binding_regex_description, AppIcons.Settings_Regex),
     ImageModel(BindingSection.Calls, R.string.binding_image_model, R.string.binding_image_model_description, AppIcons.Composer_Image),

@@ -49,6 +49,7 @@ import com.mine.mio.core.domain.repository.WebSearchRepository
 import com.mine.mio.core.domain.repository.WebSearchSettingsRepository
 import com.mine.mio.core.domain.repository.WorkEnvFileRepository
 import com.mine.mio.core.domain.repository.WorkEnvRepository
+import com.mine.mio.core.domain.repository.WorkspaceRepository
 import com.mine.mio.core.domain.session.AgentCommands
 import com.mine.mio.core.domain.session.AgentInteractions
 import com.mine.mio.core.domain.session.AgentPresentation
@@ -112,6 +113,7 @@ fun mioClientPortBindingsModule(
 
     // assets
     single<WorkEnvRepository> { get<BackendRouter>().socket.assets.workEnvs }
+    single<WorkspaceRepository> { get<BackendRouter>().socket.assets.workspaces }
     single<WorkEnvFileRepository> { get<BackendRouter>().socket.assets.workEnvFiles }
     single<WorkspaceRebinder> { SwitchableWorkspaceRebinder(get(), get(localQualifier)) }
     single<KnowledgeBaseRepository> { get<BackendRouter>().socket.assets.knowledgeBases }

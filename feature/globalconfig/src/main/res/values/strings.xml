@@ -29,6 +29,7 @@
     <string name="global_config_compress_ratio">压缩比</string>
 
     <!-- 选择弹层标题 -->
+    <string name="global_config_pick_assistant">选择默认助手</string>
     <string name="global_config_pick_preset">选择预设</string>
     <string name="global_config_pick_regex">选择正则组</string>
     <string name="global_config_pick_knowledge">选择知识库</string>

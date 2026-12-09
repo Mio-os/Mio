@@ -7,9 +7,9 @@ import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
 
-// 工作环境 feature 装配：列表页（含 Android 全局容器工具链卡）+ 详情页（配置/文件）+ 文件编辑页。
+// 工作环境 feature 装配：多容器列表页 + 单容器详情页（配置/容器内部文件）+ 文件编辑页。
 val workenvFeatureModule = module {
-    viewModel { WorkEnvViewModel(get(), get(), getOrNull(), getOrNull()) }
-    viewModelOf(::WorkEnvDetailViewModel)
+    viewModel { WorkEnvViewModel(get(), get(), getOrNull()) }
+    viewModel { WorkEnvDetailViewModel(get(), get(), getOrNull()) }
     viewModelOf(::WorkEnvFileEditViewModel)
 }

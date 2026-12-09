@@ -8,6 +8,7 @@ import com.mine.mio.core.server.ServerEventBus
 import com.mine.mio.core.server.api.ApiErrorCodes
 import com.mine.mio.core.server.api.BoolResponseDto
 import com.mine.mio.core.server.api.CreateHostWorkEnvDto
+import com.mine.mio.core.server.api.CreateWorkspaceDto
 import com.mine.mio.core.server.api.HostDirectoryCreateDto
 import com.mine.mio.core.server.api.InvalidateScopes
 import com.mine.mio.core.server.api.NameDto
@@ -212,6 +213,40 @@ internal fun Route.installWorkEnvRoutes(services: MioServerServices, eventBus: S
             val id = call.requirePathParam("id") ?: return@get
             val bytes = files.exportZip(id) ?: return@get call.respondNotFound("Export unavailable for WorkEnv '$id'")
             call.respondBytes(bytes, ContentType.Application.Zip)
+        }
+    }
+    route("/workspaces") {
+        get {
+            val repo = services.workspaces ?: return@get call.respondNotImplemented("workspaces")
+            call.respond(repo.workspaces.first())
+        }
+        post {
+            val repo = services.workspaces ?: return@post call.respondNotImplemented("workspaces")
+            val body = call.receive<CreateWorkspaceDto>()
+            val created = repo.create(body.name, body.path)
+            eventBus.invalidate(InvalidateScopes.WORKSPACE, created.id)
+            call.respond(HttpStatusCode.Created, created)
+        }
+        get("/{id}") {
+            val repo = services.workspaces ?: return@get call.respondNotImplemented("workspaces")
+            val id = call.requirePathParam("id") ?: return@get
+            val ws = repo.getById(id) ?: return@get call.respondNotFound("Workspace '$id' not found")
+            call.respond(ws)
+        }
+        patch("/{id}/name") {
+            val repo = services.workspaces ?: return@patch call.respondNotImplemented("workspaces")
+            val id = call.requirePathParam("id") ?: return@patch
+            val body = call.receive<NameDto>()
+            repo.rename(id, body.name)
+            eventBus.invalidate(InvalidateScopes.WORKSPACE, id)
+            call.respond(BoolResponseDto(true))
+        }
+        delete("/{id}") {
+            val repo = services.workspaces ?: return@delete call.respondNotImplemented("workspaces")
+            val id = call.requirePathParam("id") ?: return@delete
+            repo.delete(id)
+            eventBus.invalidate(InvalidateScopes.WORKSPACE, id)
+            call.respond(BoolResponseDto(true))
         }
     }
 }

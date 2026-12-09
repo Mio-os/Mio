@@ -187,6 +187,7 @@ class LocalBackendIsolationGateTest {
             )
             localAssistants.upsert(Assistant(id = "a1", name = "默认助手", avatar = "默"))
             com.mine.mio.core.domain.prompt.preset.BuiltinPresetSeeder.seed(koin.get(local))
+            koin.get<ConfigRepository>(local).updateGlobal { it.copy(chatModelId = "m-local") }
             localSelection.setModelId("m-local")
             localSelection.syncStartupMirror(StartupSnapshot(modelId = "m-local", assistantId = "a1"))
             koin.get<AgentRuntime>().awaitReady()
@@ -312,6 +313,7 @@ class LocalBackendIsolationGateTest {
         single<SessionPermissions> { poisoned() }
         single<SessionTodoSource> { poisoned() }
         single<WorkEnvRepository> { poisoned() }
+        single<WorkspaceRepository> { poisoned() }
         single<WorkEnvFileRepository> { poisoned() }
         single<KnowledgeBaseRepository> { poisoned() }
         single<KnowledgeIndexRepository> { poisoned() }

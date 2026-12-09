@@ -33,11 +33,11 @@ class WorkEnvWorkspaceHookLoader(
     ): WorkspaceHookMountResult = delegate.mountForRun(runId, sessionId, workspace, registry)
 
     private fun createExecutor(workspace: WorkspaceRun): WorkspaceCommandExecutor? {
+        val workspaceId = workspace.config.workspaceId
         val envId = workspace.config.workenvId
-        val roots = if (envId.isBlank()) engine.defaultNativeRoots() else engine.roots(envId)
-        roots ?: return null
+        val roots = engine.resolveSessionRoots(workspaceId, envId) ?: return null
         val resolvedDir = roots.paths.directory(workspace.cwd)
-        val cwdFile = resolvedDir?.second ?: if (envId.isBlank()) roots.workspace else return null
+        val cwdFile = resolvedDir?.second ?: if (workspaceId.isNotBlank() || envId.isBlank()) roots.workspace else return null
         val effectiveCwd = resolvedDir?.first ?: workspace.cwd
         return object : WorkspaceCommandExecutor {
             override suspend fun execute(

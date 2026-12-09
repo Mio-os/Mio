@@ -147,6 +147,7 @@ internal fun AppNavDisplay(
                                 // 配置盒整页路由（chat 家族）+ 会话记忆（memory）
                                 onOpenSessionConfig = openSessionConfig,
                                 onOpenSessionMemory = openSessionMemory,
+                                onOpenWorkspaceMemory = { wsId -> backStack.add(WorkspaceMemoryRoute(workspaceId = wsId)) },
                                 onOpenSessionAutomation = openSessionAutomation,
                                 onOpenSubagent = { id -> backStack.add(SubagentChatRoute(id)) },
                                 onOpenTraceDetail = { sid, record ->

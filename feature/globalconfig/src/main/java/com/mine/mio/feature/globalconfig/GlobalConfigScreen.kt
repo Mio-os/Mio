@@ -31,6 +31,7 @@ fun GlobalConfigScreen(
             writeCompressRatio = viewModel::onCompressRatioSelect,
             writeCompressModel = viewModel::onCompressModelSelect,
             writeChatModel = viewModel::onChatModelSelect,
+            writeDefaultAssistant = viewModel::onDefaultAssistantSelect,
             writePreset = viewModel::onPresetSelect,
             writeRegex = viewModel::onRegexSelect,
             clearRegex = viewModel::onRegexClear,

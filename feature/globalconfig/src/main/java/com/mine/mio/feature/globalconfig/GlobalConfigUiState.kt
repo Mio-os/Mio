@@ -1,5 +1,6 @@
 package com.mine.mio.feature.globalconfig
 
+import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.KnowledgeBase
 import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.ModelType
@@ -13,6 +14,7 @@ import com.mine.mio.core.model.chatSelectable
 // 种子只决定新建助手的出厂长相；名字一律读时求值，查不到即显示未绑定。
 data class GlobalConfigUiState(
     val config: SessionConfig = SessionConfig(),
+    val assistants: List<Assistant> = emptyList(),
     val presets: List<TavernPreset> = emptyList(),
     val regexScripts: List<RegexGroup> = emptyList(),
     val knowledgeBases: List<KnowledgeBase> = emptyList(),
@@ -32,6 +34,8 @@ data class GlobalConfigUiState(
 
     // 全局默认聊天模型名（查不到 = 未选择）。
     val chatModelName: String? get() = models.firstOrNull { it.id == config.chatModelId }?.displayName
+
+    val assistantName: String? get() = assistants.firstOrNull { it.id == config.defaultAssistantId }?.name
 
     val presetName: String? get() = presets.firstOrNull { it.id == config.presetId }?.name
 

@@ -49,6 +49,7 @@ import com.mine.mio.core.domain.repository.WebSearchRepository
 import com.mine.mio.core.domain.repository.WebSearchSettingsRepository
 import com.mine.mio.core.domain.repository.WorkEnvFileRepository
 import com.mine.mio.core.domain.repository.WorkEnvRepository
+import com.mine.mio.core.domain.repository.WorkspaceRepository
 import com.mine.mio.core.domain.session.AgentCommands
 import com.mine.mio.core.domain.session.AgentInteractions
 import com.mine.mio.core.domain.session.AgentPresentation
@@ -114,6 +115,7 @@ data class MioAgentPorts(
 
 data class MioAssetPorts(
     val workEnvs: WorkEnvRepository,
+    val workspaces: WorkspaceRepository,
     val workEnvFiles: WorkEnvFileRepository,
     val knowledgeBases: KnowledgeBaseRepository,
     val knowledgeIndex: KnowledgeIndexRepository,
