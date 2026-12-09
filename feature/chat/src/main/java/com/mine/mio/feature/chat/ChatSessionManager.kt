@@ -77,7 +77,7 @@ internal class ChatSessionManager(
     ): ChatSession {
         val draft = selection.draftWorkspace.value
         val activeWs = workspaceId.trim().ifBlank { "default" }
-        val workspace = draft?.copy(workspaceId = draft.workspaceId.ifBlank { activeWs })
+        val workspace = draft?.copy(workspaceId = activeWs)
             ?: SessionConfig(workspaceId = activeWs)
         val session = sendCommands.create(com.mine.mio.core.domain.session.NewChat(
             assistantId = assistantId.trim(),

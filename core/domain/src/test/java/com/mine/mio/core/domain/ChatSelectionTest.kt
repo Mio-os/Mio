@@ -280,4 +280,21 @@ class ChatSelectionTest {
         cs.restoreAssistant("x")
         assertEquals("d", cs.currentAssistantId.value)
     }
+
+    // 切工作区清空旧草稿，且在清空助手与当前会话（新建聊天）后仍保持新工作区不回退。
+    @Test
+    fun `切换工作区后清空旧草稿并保住新工作区`() {
+        val cs = selection()
+        cs.selectWorkspace("default")
+        cs.selectSession("s1")
+        cs.draftWorkspace.value = SessionConfig(workspaceId = "default", workspaceCwd = "/old")
+
+        cs.selectWorkspace("ws-empty")
+        assertEquals("ws-empty", cs.currentWorkspaceId.value)
+        assertEquals(null, cs.draftWorkspace.value)
+
+        cs.syncAssistantForSession("")
+        cs.clearSession()
+        assertEquals("ws-empty", cs.currentWorkspaceId.value)
+    }
 }

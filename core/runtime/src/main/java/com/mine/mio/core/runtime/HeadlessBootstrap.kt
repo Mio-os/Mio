@@ -78,7 +78,7 @@ class HeadlessBootstrap(
                 if (session.assistantId != selection.currentAssistantId.value) {
                     selection.restoreAssistant(session.assistantId)
                 }
-                selection.selectWorkspace(session.config?.workenvId.orEmpty())
+                session.config?.workspaceId?.takeIf { it.isNotBlank() }?.let(selection::selectWorkspace)
                 selection.restoreSession(sid)
             } else {
                 selection.revokePrimedSession()

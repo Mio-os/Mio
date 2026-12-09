@@ -32,8 +32,6 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
 import com.mine.mio.core.designsystem.component.AppPopover
-import com.mine.mio.core.designsystem.component.EntityIcon
-import com.mine.mio.core.designsystem.component.entityAvatarStyle
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.textColors
@@ -52,7 +50,6 @@ private val DrawerRowVerticalPadding = 6.dp
 private val DrawerHighlightElevation = 8.dp
 // 分区头左缩进：8（外边距）+ 12（内缩）= 20dp，与行内文字左对齐
 private val DrawerHeaderTextInset = 20.dp
-private val DrawerRoleBadgeSize = 20.dp
 
 // 抽屉单条会话行：圆角高亮 + 点击进入 / 长按弹菜单（右对齐）+ 多选勾选标识；menuOffsetX 由列表级一次测宽算出
 @OptIn(ExperimentalFoundationApi::class)
@@ -123,11 +120,11 @@ internal fun DrawerSessionRow(
     }
 }
 
-// 行内容：多选勾选（非多选态不占位）+ 已挂载角色卡小头像（可选）+ 标题（空白回退「新聊天」）
+// 行内容：多选勾选（非多选态不占位）+ 纯文字会话标题（空白回退「新聊天」）
 @Composable
 private fun DrawerSessionRowContent(
     session: ChatSession,
-    mountedAssistant: Assistant?,
+    @Suppress("UNUSED_PARAMETER") mountedAssistant: Assistant?,
     multiSelectMode: Boolean,
     inSelection: Boolean,
 ) {
@@ -137,13 +134,6 @@ private fun DrawerSessionRowContent(
             contentDescription = null,
             tint = if (inSelection) MaterialTheme.colorScheme.primary else Color.Transparent,
             modifier = Modifier.size(Dimens.iconMedium),
-        )
-        Spacer(modifier = Modifier.width(Dimens.spacingS))
-    } else if (mountedAssistant != null) {
-        EntityIcon(
-            name = mountedAssistant.name.trim().take(1).ifBlank { "A" },
-            image = mountedAssistant.avatar.takeIf { it.isNotBlank() },
-            style = entityAvatarStyle(DrawerRoleBadgeSize),
         )
         Spacer(modifier = Modifier.width(Dimens.spacingS))
     }
