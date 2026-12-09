@@ -25,10 +25,10 @@ fun GlobalConfigScreen(
     val actions = remember(viewModel) {
         GlobalConfigActions(
             openPicker = { picker = it },
-            writeCompressMode = viewModel::onCompressModeSelect,
+            writeCompressPrecompact = viewModel::onCompressPrecompactSelect,
             writeCompressTrigger = viewModel::onCompressTriggerSelect,
             writeCompressKeep = viewModel::onCompressKeepSelect,
-        writeCompressRatio = viewModel::onCompressRatioSelect,
+            writeCompressRatio = viewModel::onCompressRatioSelect,
             writeCompressModel = viewModel::onCompressModelSelect,
             writeChatModel = viewModel::onChatModelSelect,
             writePreset = viewModel::onPresetSelect,

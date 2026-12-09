@@ -60,10 +60,36 @@ object CompressionBudget {
         return estimateMessagesTokens(window) + estimateTokens(pendingInput)
     }
 
-    // 当前发送窗口的历史规模：锚点 = 窗口内最近一条带 usage 的消息（含其自身输出），其后与输入用字符估算补齐
-    fun historyTokens(chain: List<ChatMessage>, pendingInput: String = ""): Int {        val window = chain.subList(ChainWindow.foldStartIndex(chain), chain.size)
+    // 摘要行生效时间：优先取 Summary part 自身 createdAt，回落消息 createdAt；0 表示无有效时间戳
+    fun summaryTimestamp(message: ChatMessage): Long {
+        val partTime = message.parts.filterIsInstance<ChatMessagePart.Summary>()
+            .maxOfOrNull { it.createdAt } ?: 0L
+        return if (partTime > 0L) partTime else message.createdAt
+    }
+
+    // 消息完成时间：用于判断某条回复的真实 usage 是否晚于最新摘要行（早于摘要 = 压缩前过时账单）
+    fun messageTimestamp(message: ChatMessage): Long =
+        message.finishedAt ?: message.createdAt
+
+    // 当前发送窗口是否处于「刚刚压缩、尚未有更新的真实账单」态：
+    // 若最新摘要行生成时间晚于某条回复的完成时间，该回复身上的 lastUsage/contextBudget 已过时。
+    fun isUsageStaleAfterSummary(window: List<ChatMessage>, usageMessage: ChatMessage): Boolean {
+        val head = window.firstOrNull() ?: return false
+        if (head.parts.none { it is ChatMessagePart.Summary }) return false
+        val summaryTime = summaryTimestamp(head)
+        if (summaryTime <= 0L) return false
+        val msgTime = messageTimestamp(usageMessage)
+        // 旧测试夹具若消息未填时间戳（0L）且摘要也未填时间戳则不误伤；仅当摘要时间严格大于消息时间时判过时
+        return summaryTime > msgTime
+    }
+
+    // 当前发送窗口的历史规模：锚点 = 窗口内最近一条「晚于最新摘要行」且带 usage 的消息（含其自身输出），
+    // 其后与输入用字符估算补齐；若最新摘要之后尚无新请求账单，则退回整窗纯估算（避免沿用压缩前旧账单）。
+    fun historyTokens(chain: List<ChatMessage>, pendingInput: String = ""): Int {
+        val window = chain.subList(ChainWindow.foldStartIndex(chain), chain.size)
         val anchor = window.indexOfLast {
-            (it.stats?.contextBudget?.promptTokens ?: (it.lastUsage ?: it.usage)?.promptTokens ?: 0) > 0
+            val hasUsage = (it.stats?.contextBudget?.promptTokens ?: (it.lastUsage ?: it.usage)?.promptTokens ?: 0) > 0
+            hasUsage && !isUsageStaleAfterSummary(window, it)
         }
         val anchorTokens = if (anchor < 0) {
             0

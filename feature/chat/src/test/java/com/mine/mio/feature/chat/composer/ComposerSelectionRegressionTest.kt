@@ -21,17 +21,23 @@ class ComposerSelectionRegressionTest {
     }
 
     @Test
-    fun `compression wheel mode and legacy trigger round-trip cleanly`() {
-        val entries = com.mine.mio.core.designsystem.component.CompressWheels.modeEntries("触顶压缩", "预压缩")
-        assertEquals(listOf("触顶压缩", "预压缩"), entries)
-        assertEquals(0, com.mine.mio.core.designsystem.component.CompressWheels.modeIndex(false))
-        assertEquals(1, com.mine.mio.core.designsystem.component.CompressWheels.modeIndex(true))
-        assertFalse(com.mine.mio.core.designsystem.component.CompressWheels.modeIsPrecompact(0))
-        assertTrue(com.mine.mio.core.designsystem.component.CompressWheels.modeIsPrecompact(1))
-        val legacyIdx = com.mine.mio.core.designsystem.component.CompressWheels.triggerIndex(0)
-        assertEquals(
-            com.mine.mio.core.model.DEFAULT_COMPRESS_TRIGGER_PERCENT,
-            com.mine.mio.core.designsystem.component.CompressWheels.triggerValue(legacyIdx),
-        )
+    fun `compression wheel precompact and trigger round-trip with off option`() {
+        val preEntries = com.mine.mio.core.designsystem.component.CompressWheels.precompactEntries("关闭")
+        assertEquals("关闭", preEntries.first())
+        assertEquals("30%", preEntries[1])
+        assertEquals("90%", preEntries.last())
+        assertEquals(0, com.mine.mio.core.designsystem.component.CompressWheels.precompactIndex(0))
+        assertEquals(0, com.mine.mio.core.designsystem.component.CompressWheels.precompactValue(0))
+        val pre50 = com.mine.mio.core.designsystem.component.CompressWheels.precompactIndex(50)
+        assertEquals(50, com.mine.mio.core.designsystem.component.CompressWheels.precompactValue(pre50))
+
+        val trigEntries = com.mine.mio.core.designsystem.component.CompressWheels.triggerEntries("关闭")
+        assertEquals("关闭", trigEntries.first())
+        assertEquals("50%", trigEntries[1])
+        assertEquals("95%", trigEntries.last())
+        assertEquals(0, com.mine.mio.core.designsystem.component.CompressWheels.triggerIndex(0))
+        assertEquals(0, com.mine.mio.core.designsystem.component.CompressWheels.triggerValue(0))
+        val trig75 = com.mine.mio.core.designsystem.component.CompressWheels.triggerIndex(75)
+        assertEquals(75, com.mine.mio.core.designsystem.component.CompressWheels.triggerValue(trig75))
     }
 }

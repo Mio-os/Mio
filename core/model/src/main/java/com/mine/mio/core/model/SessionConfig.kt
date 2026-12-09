@@ -13,8 +13,9 @@ data class SessionConfig(
     val regexGroupIds: List<String> = emptyList(),
     // ---- 压缩配置（快照后互不相扰） ----
     val compressModelId: String = "",
-    // true = 预压缩（后台预热到线秒切），false = 触顶压缩（到线同步压缩）
-    val compressPrecompact: Boolean = true,
+    // 预压缩比例（后台静默压，0 = 关闭，默认 50%）
+    val compressPrecompactPercent: Int = DEFAULT_COMPRESS_PRECOMPACT_PERCENT,
+    // 触顶压缩比例（前台同步阻塞压，0 = 关闭，默认 75%）
     val compressTriggerPercent: Int = DEFAULT_COMPRESS_TRIGGER_PERCENT,
     val compressKeepPercent: Int = DEFAULT_COMPRESS_KEEP_PERCENT,
     // 压缩比：折叠区 ÷ 本值 = 摘要目标
@@ -50,7 +51,7 @@ data class SessionConfig(
             regexEnabled = config.regexEnabled,
             regexGroupIds = config.regexGroupIds,
             compressModelId = config.compressModelId,
-            compressPrecompact = config.compressPrecompact,
+            compressPrecompactPercent = config.compressPrecompactPercent,
             compressTriggerPercent = config.compressTriggerPercent,
             compressKeepPercent = config.compressKeepPercent,
             compressRatio = config.compressRatio,
@@ -70,7 +71,7 @@ data class SessionConfig(
             regexEnabled = a.regexEnabled,
             regexGroupIds = a.regexGroupIds,
             compressModelId = a.compressModelId,
-            compressPrecompact = a.compressPrecompact,
+            compressPrecompactPercent = a.compressPrecompactPercent,
             compressTriggerPercent = a.compressTriggerPercent,
             compressKeepPercent = a.compressKeepPercent,
             compressRatio = a.compressRatio,

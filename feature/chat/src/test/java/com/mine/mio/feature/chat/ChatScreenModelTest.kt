@@ -128,4 +128,43 @@ class ChatScreenModelTest {
         assertEquals(300, finished.contextRing?.inputTokens)
         assertEquals(95, finished.contextRing?.outputTokens)
     }
+
+    @Test
+    fun computeContextRingReflectsFreshSummaryImmediatelyWithoutNextTurn() {
+        val oldUser = ChatMessage("u0", ChatRole.User, listOf(ChatMessagePart.Text("老问题")), createdAt = 1_000L)
+        val freshSummary = ChatMessage(
+            id = "sum-1",
+            role = ChatRole.Assistant,
+            parts = listOf(ChatMessagePart.Summary("简短摘要", "u0", "u0", createdAt = 5_000L)),
+            createdAt = 5_000L,
+        )
+        val keptReplyWithOldUsage = ChatMessage(
+            id = "a1",
+            role = ChatRole.Assistant,
+            parts = listOf(ChatMessagePart.Text("保留下来的最近回复")),
+            lastUsage = TokenUsage(promptTokens = 110_000, completionTokens = 3_000),
+            createdAt = 2_000L,
+            finishedAt = 2_000L,
+        )
+        val ringAfterCompact = computeContextRing(listOf(oldUser, freshSummary, keptReplyWithOldUsage), ringWindow = 262_000)!!
+        // 摘要晚于保留回复的旧账单：立即显示压后实时估算（< 100），不再停留在 110_000
+        assertTrue("实际=${ringAfterCompact.inputTokens}", ringAfterCompact.inputTokens in 1..100)
+        assertEquals(0, ringAfterCompact.outputTokens)
+
+        // 下一轮新回复完成于摘要之后（6_000L > 5_000L），环切回服务商实测用量
+        val nextReply = ChatMessage(
+            id = "a2",
+            role = ChatRole.Assistant,
+            parts = listOf(ChatMessagePart.Text("新回复")),
+            lastUsage = TokenUsage(promptTokens = 42_000, completionTokens = 1_500),
+            createdAt = 6_000L,
+            finishedAt = 6_000L,
+        )
+        val ringAfterNext = computeContextRing(
+            listOf(oldUser, freshSummary, keptReplyWithOldUsage, nextReply),
+            ringWindow = 262_000,
+        )!!
+        assertEquals(42_000, ringAfterNext.inputTokens)
+        assertEquals(1_500, ringAfterNext.outputTokens)
+    }
 }

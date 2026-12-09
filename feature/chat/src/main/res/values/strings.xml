@@ -88,12 +88,11 @@
     <!-- 提示词注入模式 sheet（#47 快照制：本会话两选 + 本会话预设 + 出厂值入口） -->
     <string name="chat_prompt_mode_preset_untitled">未命名预设</string>
 
-    <!-- 配置区·上下文压缩（与全局配置同款四项：压缩方式 / 触发比例 / 保留比例 / 压缩比） -->
+    <!-- 配置区·上下文压缩（与全局配置同款四项：预压缩比例 / 触顶压缩比例 / 保留比例 / 压缩比） -->
     <string name="chat_config_compress">上下文压缩</string>
-    <string name="chat_config_compress_mode">压缩方式</string>
-    <string name="chat_config_compress_mode_threshold">触顶压缩</string>
-    <string name="chat_config_compress_mode_precompact">预压缩</string>
-    <string name="chat_config_compress_trigger_label">触发比例</string>
+    <string name="chat_config_compress_precompact_label">预压缩比例</string>
+    <string name="chat_config_compress_trigger_label">触顶压缩比例</string>
+    <string name="chat_config_compress_off">关闭</string>
     <string name="chat_config_compress_ratio_label">压缩比</string>
     <string name="chat_config_compress_keep_label">保留比例</string>
     <string name="chat_config_compress_now">立即压缩</string>

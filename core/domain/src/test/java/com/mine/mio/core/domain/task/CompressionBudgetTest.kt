@@ -180,4 +180,39 @@ class CompressionBudgetTest {
             f.delete()
         }
     }
+
+    @Test
+    fun `摘要行晚于保留段旧回复时间时旧锚点失效并立即改用压后实时估算`() {
+        val chain = listOf(
+            user("u0", "老消息").copy(createdAt = 1_000L),
+            ChatMessage(
+                id = "s1",
+                role = ChatRole.Assistant,
+                parts = listOf(ChatMessagePart.Summary("摘要", "u0", "u0", createdAt = 5_000L)),
+                createdAt = 5_000L,
+            ),
+            // 保留段里的旧回复完成于 2_000L（早于摘要生成时间 5_000L），其 110K 实测账单是压缩前的过时账单
+            ChatMessage(
+                id = "a1",
+                role = ChatRole.Assistant,
+                parts = listOf(ChatMessagePart.Text("保留正文")),
+                lastUsage = TokenUsage(promptTokens = 110_000, completionTokens = 2_000),
+                createdAt = 2_000L,
+                finishedAt = 2_000L,
+            ),
+        )
+        // 摘要(2+4) + 保留正文(4+4) = 14，绝不得沿用压缩前的 112_000
+        assertEquals(14, CompressionBudget.historyTokens(chain))
+
+        // 下一轮新回复完成于 6_000L（晚于摘要 5_000L），恢复使用最新实测锚点
+        val afterNextTurn = chain + ChatMessage(
+            id = "a2",
+            role = ChatRole.Assistant,
+            parts = listOf(ChatMessagePart.Text("新回复")),
+            lastUsage = TokenUsage(promptTokens = 1_200, completionTokens = 300),
+            createdAt = 6_000L,
+            finishedAt = 6_000L,
+        )
+        assertEquals(1_500, CompressionBudget.historyTokens(afterNextTurn))
+    }
 }

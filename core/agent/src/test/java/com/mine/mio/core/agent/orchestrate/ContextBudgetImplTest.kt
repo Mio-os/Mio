@@ -189,26 +189,55 @@ class ContextBudgetImplTest {
     }
 
     @Test
-    fun `自动档越线且清理即够：返回 Pruned 不触达引擎`() = runTest {
-        // 窗口 200000 × 触发 8% = 线 16000；12 次 2500 token 工具调用 ≈ 30000 > 线；
-        // 保留最近 5 次 + 清理 7 次 ⇒ 清理后 ≈ 12.9k ≤ 线 → Pruned（不摘摘要）
-        val sessions = FakeSessions().apply { rows["s1"] = session(config(trigger = 8)) }
-        val (impl, _) = budget(sessions, window = 200_000, compress = { _, _, _ -> TODO("不应触达引擎") })
+    fun `带大量旧工具输出且低于触顶线时：手动压缩仍执行摘要并预处理前段工具绝不截胡`() = runTest {
+        // 复现用户 11 万上下文痛点：窗口 262K / 触顶线 75% ≈ 196K；当前 12 条带工具输出的消息 < 196K。
+        // 手动压缩必须真正折叠前段并落摘要行，且只对送摘要模型的前段做工具裁剪，保留段原文一字不动。
+        val sessions = FakeSessions().apply { rows["s1"] = session(config(trigger = 75).copy(compressKeepPercent = 40)) }
+        var seenFoldedPlan: FoldPlan? = null
+        var compactedSid: String? = null
+        val models = FakeModels().apply {
+            rows["chat"] = ModelInfo(id = "chat", wireId = "w", name = "聊天", providerId = "p", contextTokens = 262_000)
+        }
+        val messages = FakeMessages()
+        val impl = ContextBudgetImpl(
+            sessionRepo = sessions,
+            modelRepo = models,
+            messageRepo = messages,
+            settingsRepo = FakeSettings(UserProfile(name = "测试用户")),
+            compress = { plan, _, _ ->
+                seenFoldedPlan = plan
+                CompressionOutcome.Success("工具历史摘要", plan.modelId, 1)
+            },
+            onCompacted = { compactedSid = it },
+        )
+        val bigToolContent = "啊".repeat(2_500)
         val chain = (0 until 12).map { i ->
             ChatMessage(
                 id = "t$i",
                 role = ChatRole.Assistant,
-                parts = listOf(ChatMessagePart.Tool("web_search", content = "啊".repeat(2_500), arguments = """{"q":"x"}""")),
+                parts = listOf(ChatMessagePart.Tool("web_search", content = bigToolContent, arguments = """{"q":"x"}""")),
             )
         }
 
-        val outcome = impl.fold(assistant(), "s1", chain, Trigger.Auto, "")
+        val outcome = impl.fold(assistant(), "s1", chain, Trigger.Manual, "")
 
-        assertTrue(outcome is BudgetOutcome.Pruned, "实际=$outcome")
-        outcome as BudgetOutcome.Pruned
-        assertEquals(7, outcome.prunedCalls)
-        assertTrue(outcome.freedTokens > 0)
-        assertTrue(CompressionBudget.historyTokens(outcome.chain) <= 16_000)
+        assertTrue(outcome is BudgetOutcome.Compressed, "实际=$outcome")
+        outcome as BudgetOutcome.Compressed
+        assertEquals("工具历史摘要", messages.summaryContent)
+        assertEquals("s1", compactedSid, "落库后应立即通知界面实时刷新")
+        val plan = requireNotNull(seenFoldedPlan)
+        assertTrue(
+            plan.foldedMessages.all { m ->
+                m.parts.filterIsInstance<ChatMessagePart.Tool>().all { it.content.length < bigToolContent.length }
+            },
+            "送进摘要模型的前段冗长工具输出应已被预处理精简",
+        )
+        assertTrue(
+            plan.keepMessages.all { m ->
+                m.parts.filterIsInstance<ChatMessagePart.Tool>().all { it.content == bigToolContent }
+            },
+            "后段保留区工具原文必须保持原样不动",
+        )
     }
 
     @Test
@@ -232,13 +261,11 @@ class ContextBudgetImplTest {
     }
 
     @Test
-    fun `锚点对清理失明回归：清理即够时不得因锚点预算虚高而 NothingToFold`() = runTest {
-        // 复现真机病理（2026-12-07 d08ae358 会话）：末条消息带真实 usage 锚点（150K 实测），
-        // 旧工具调用在锚点之前的消息里。旧口径 viewBudget 仍用锚点（对清理完全失明）：
-        // 保留预算 = 30% × 150K = 45K > 清理后窗口估算 ⇒ keepStartIndex 走到底 ⇒ NothingToFold
-        //（「链尾这些内容还不够保留比例」）。修复后清理改用视图口径重测 ⇒ Pruned。
+    fun `实测锚点虚高回归：系统提示抬高实测预算时仍按消息体积划界并正常折叠且上报前台状态`() = runTest {
         val sessions = FakeSessions().apply { rows["s1"] = session(config(trigger = 50)) }
-        val (impl, _) = budget(sessions, window = 200_000, compress = { _, _, _ -> TODO("不应触达引擎") })
+        val (impl, messages) = budget(sessions, window = 200_000, compress = { plan, _, _ ->
+            CompressionOutcome.Success("压缩成功摘要", plan.modelId, 1)
+        })
         val chain = listOf(
             ChatMessage(id = "u0", role = ChatRole.User, parts = listOf(ChatMessagePart.Text("啊".repeat(96)))),
             ChatMessage(
@@ -256,13 +283,13 @@ class ContextBudgetImplTest {
                 ),
             ),
         )
+        val statuses = mutableListOf<String?>()
 
-        val outcome = impl.fold(assistant(), "s1", chain, Trigger.Auto, "")
+        val outcome = impl.fold(assistant(), "s1", chain, Trigger.Auto, "", onStatus = { statuses += it })
 
-        assertTrue(outcome is BudgetOutcome.Pruned, "旧口径这里会是 NothingToFold；实际=$outcome")
-        outcome as BudgetOutcome.Pruned
-        assertEquals(3, outcome.prunedCalls)   // 8 − 保留最近 5 次
-        assertTrue(outcome.freedTokens > 0)
+        assertTrue(outcome is BudgetOutcome.Compressed, "实际=$outcome")
+        assertEquals("压缩成功摘要", messages.summaryContent)
+        assertEquals(listOf(ContextBudgetImpl.FOREGROUND_COMPACTING_LABEL, null), statuses)
     }
 
     @Test

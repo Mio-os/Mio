@@ -43,11 +43,11 @@ class SessionConfigWritesTest {
     }
 
     @Test
-    fun `压缩方式与各项比例写入守同值判据`() {
-        val initial = SessionConfig(compressPrecompact = true)
-        val switched = initial.withCompressPrecompact(false)
-        assertEquals(false, switched.compressPrecompact)
-        assertSame(switched, switched.withCompressPrecompact(false))
+    fun `预压缩与各项比例写入守同值判据`() {
+        val initial = SessionConfig(compressPrecompactPercent = 50)
+        val switched = initial.withCompressPrecompactPercent(0)
+        assertEquals(0, switched.compressPrecompactPercent)
+        assertSame(switched, switched.withCompressPrecompactPercent(0))
         assertEquals(85, switched.withCompressTrigger(85).compressTriggerPercent)
         assertEquals(35, switched.withCompressKeep(35).compressKeepPercent)
         assertEquals(20, switched.withCompressRatio(20).compressRatio)

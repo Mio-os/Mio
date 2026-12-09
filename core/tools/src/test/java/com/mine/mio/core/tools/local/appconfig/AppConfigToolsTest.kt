@@ -48,11 +48,11 @@ class AppConfigToolsTest {
         assertTrue("安全边界" in catalog.text, catalog.text)
 
         val assistantSchema = schema.invoke(buildJsonObject { put("domain", "assistant") }, toolCall())
-        assertTrue(!assistantSchema.isError && "workenv_id" in assistantSchema.text && "compress_precompact" in assistantSchema.text, assistantSchema.text)
+        assertTrue(!assistantSchema.isError && "workenv_id" in assistantSchema.text && "compress_precompact_percent" in assistantSchema.text, assistantSchema.text)
     }
 
     @Test
-    fun `assistant patch 只改给定键并补全 workenv_id 与 compress_precompact`() = runTest {
+    fun `assistant patch 只改给定键并补全 workenv_id 与 compress_precompact_percent`() = runTest {
         val assistants = FakeAssistantRepository()
         assistants.add(
             Assistant(
@@ -72,7 +72,7 @@ class AppConfigToolsTest {
                     buildJsonObject {
                         put("description", "新描述")
                         put("workenv_id", "w1")
-                        put("compress_precompact", false)
+                        put("compress_precompact_percent", 0)
                         put("regexEnabled", "驼峰不认")
                     },
                 )
@@ -83,7 +83,7 @@ class AppConfigToolsTest {
         val saved = assistants.assistantsNow().first { it.id == "a1" }
         assertEquals("新描述", saved.description)
         assertEquals("w1", saved.workenvId)
-        assertEquals(false, saved.compressPrecompact)
+        assertEquals(0, saved.compressPrecompactPercent)
         assertEquals("旧性格", saved.personality, "未给字段不得被冲掉")
         assertEquals("旧背景", saved.background)
         assertEquals(listOf("workenv"), saved.localTools)

@@ -53,8 +53,8 @@ class SessionConfigAccess(
     }
     suspend fun clearRegex(owner: SessionConfigOwner) = update(owner) { it.copy(regexGroupIds = emptyList()) }
     suspend fun setCompressModel(owner: SessionConfigOwner, id: String) = update(owner) { it.withCompressModel(id) }
-    suspend fun setCompressPrecompact(owner: SessionConfigOwner, precompact: Boolean) =
-        update(owner) { it.withCompressPrecompact(precompact) }
+    suspend fun setCompressPrecompactPercent(owner: SessionConfigOwner, percent: Int) =
+        update(owner) { it.withCompressPrecompactPercent(percent) }
     suspend fun setCompressTrigger(owner: SessionConfigOwner, percent: Int) =
         update(owner) { it.withCompressTrigger(percent) }
     suspend fun setCompressKeep(owner: SessionConfigOwner, percent: Int) =

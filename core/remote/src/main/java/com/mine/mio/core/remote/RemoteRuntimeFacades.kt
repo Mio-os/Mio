@@ -219,7 +219,6 @@ internal class RemoteAgentCommands(
         val dto = client.postEmpty<CompressResponseDto>("/sessions/${enc(sessionId)}/compress")
         return when (dto.outcome) {
             "COMPRESSED" -> BudgetOutcome.Compressed(dto.chain, dto.foldedCount)
-            "PRUNED" -> BudgetOutcome.Pruned(dto.chain, dto.prunedCalls, dto.freedTokens)
             "SKIPPED" -> BudgetOutcome.Skipped(dto.reason?.let { r -> SkipReason.entries.firstOrNull { it.name == r } })
             "FAILED" -> BudgetOutcome.Failed(dto.reason)
             else -> null

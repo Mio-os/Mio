@@ -8,10 +8,9 @@ import com.mine.mio.core.domain.repository.MessageRepository
 import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.model.SessionType
 
-// 后台预压缩钩子（P2-2A，BACKGROUND 托管执行）：
-// 在主会话每轮回复落库提交后、用户阅读/思考的空闲窗口检测水位；
-// 处于 [triggerPercent - 12%, triggerPercent] 预热区时后台异步算好候选摘要写入 PreCompactionCache，
-// 不改写 Room 消息树、不动当前 KV 缓存，真撞线时零等待秒切。
+// 后台预压缩钩子（BACKGROUND 托管执行）：
+// 在主会话每轮回复落库提交后检测水位；达到预压缩比例（默认 50%）时在后台静默压缩前 (100-keep)%
+// 并直接落库摘要行作为新锚点，零阻塞前台、立即刷新上下文环。
 class PreCompactionTurnHook(
     private val sessions: SessionRepository,
     private val assistants: AssistantRepository,

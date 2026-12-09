@@ -100,6 +100,40 @@ object CompactionPrune {
         }
     }
 
+    // 摘要前折叠区预处理（只动待压缩的前 60% 副本，绝不碰后 40% 保留段与数据库原文）：
+    // 把待折叠区里的冗长工具输出精简为简短事实占位（保留工具名与截断入参），避免大输出撑爆摘要模型上下文。
+    fun pruneFoldedForSummary(
+        folded: List<ChatMessage>,
+        resultMaxChars: Int = FOLDED_TOOL_RESULT_KEEP_CHARS,
+        argMaxChars: Int = FOLDED_TOOL_ARG_KEEP_CHARS,
+    ): List<ChatMessage> {
+        if (folded.isEmpty()) return folded
+        return folded.map { message ->
+            if (message.parts.none { it is ChatMessagePart.Tool }) return@map message
+            message.copy(
+                parts = message.parts.map { part ->
+                    if (part !is ChatMessagePart.Tool) return@map part
+                    val nextArgs = if (part.arguments.length > argMaxChars) {
+                        part.arguments.take(argMaxChars) + ARG_CUT_MARKER
+                    } else {
+                        part.arguments
+                    }
+                    val nextContent = if (part.content.length > resultMaxChars) {
+                        val stub = stubText(part.name, part.content.length, part.arguments.length)
+                        if (stub.length < part.content.length) stub else part.content
+                    } else {
+                        part.content
+                    }
+                    if (nextArgs == part.arguments && nextContent == part.content) part
+                    else part.copy(arguments = nextArgs, content = nextContent)
+                },
+            )
+        }
+    }
+
+    private const val FOLDED_TOOL_RESULT_KEEP_CHARS = 600
+    private const val FOLDED_TOOL_ARG_KEEP_CHARS = 300
+
     private fun truncatedArguments(arguments: String, policy: PrunePolicy): String =
         if (arguments.length > policy.argTruncateChars) {
             arguments.take(policy.argKeepChars) + ARG_CUT_MARKER

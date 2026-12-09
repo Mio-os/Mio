@@ -10,9 +10,9 @@ internal fun SessionConfig.withCompressParams(ratio: Int, keepPercent: Int): Ses
     if (ratio == compressRatio && keepPercent == compressKeepPercent) this
     else copy(compressRatio = ratio, compressKeepPercent = keepPercent)
 
-// 压缩方式直切（true = 预压缩，false = 触顶压缩）。
-internal fun SessionConfig.withCompressPrecompact(precompact: Boolean): SessionConfig =
-    if (precompact == compressPrecompact) this else copy(compressPrecompact = precompact)
+// 预压缩触发比例直切（0 = 关闭，默认 50%）。
+internal fun SessionConfig.withCompressPrecompactPercent(percent: Int): SessionConfig =
+    if (percent == compressPrecompactPercent) this else copy(compressPrecompactPercent = percent)
 
 internal fun SessionConfig.withCompressTrigger(percent: Int): SessionConfig =
     if (percent == compressTriggerPercent) this else copy(compressTriggerPercent = percent)

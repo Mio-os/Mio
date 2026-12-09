@@ -122,6 +122,7 @@ fun sharedAgentRuntimeModule(
                 }
             },
             contextViewStore = get(),
+            onCompacted = { sid -> koin.get<RuntimeTimeline>().changed(sid) },
         )
     }
     single<ContextBudget> { get<ContextBudgetImpl>() }

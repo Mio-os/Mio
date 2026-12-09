@@ -24,16 +24,13 @@
     <string name="assistant_chat_model_none">未选择</string>
     <string name="assistant_model_setting_section">模型设置</string>
 
-    <!-- 助手·上下文压缩（取值一律经 TaskModelResolver） -->
-    <string name="assistant_compress_threshold">触发比例</string>
+    <!-- 助手·上下文压缩分区（预压缩比例 / 触顶压缩比例 / 保留比例 / 压缩比） -->
+    <string name="assistant_compress_section">上下文压缩</string>
+    <string name="assistant_compress_precompact">预压缩比例</string>
+    <string name="assistant_compress_threshold">触顶压缩比例</string>
+    <string name="assistant_compress_off">关闭</string>
     <string name="assistant_compress_keep">保留比例</string>
     <string name="assistant_compress_ratio">压缩比</string>
-
-    <!-- 助手·上下文压缩分区（压缩方式二选一：触顶压缩 / 预压缩） -->
-    <string name="assistant_compress_section">上下文压缩</string>
-    <string name="assistant_compress_mode">压缩方式</string>
-    <string name="assistant_compress_mode_threshold">触顶压缩</string>
-    <string name="assistant_compress_mode_precompact">预压缩</string>
 
     <string name="assistant_feature_section">功能配置</string>
     <string name="assistant_local_tools">本地工具</string>

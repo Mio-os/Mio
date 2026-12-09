@@ -150,8 +150,6 @@ object BuiltinSlashCommands {
             when (val out = contextBudget.fold(assistant, ctx.sessionId, chain, Trigger.Manual, ctx.args)) {
                 is BudgetOutcome.Compressed ->
                     SlashCommandResult.Reply("上下文压缩完成：已折叠 ${out.foldedCount} 条历史消息。")
-                is BudgetOutcome.Pruned ->
-                    SlashCommandResult.Reply("已清理 ${out.prunedCalls} 个旧工具输出（约释放 ${out.freedTokens} token），无需摘要。")
                 is BudgetOutcome.Skipped ->
                     SlashCommandResult.Reply("本次未触发压缩：${skipReasonText(out.reason)}。")
                 is BudgetOutcome.Failed ->
@@ -280,7 +278,6 @@ object BuiltinSlashCommands {
         SkipReason.BelowThreshold -> "当前历史长度未达到压缩阈值"
         SkipReason.NothingToFold -> "折叠区间内暂无可压缩的历史消息"
         SkipReason.FoldNotWorthIt -> "预计压缩收益不足，已跳过"
-        SkipReason.AutoPaused -> "自动压缩已暂停（连续失败或压后仍越线），可手动压缩或开新会话"
         null -> "当前会话无需压缩"
     }
 

@@ -98,17 +98,17 @@ class CompressionPlannerTest {
         assertEquals(SkipReason.NothingToFold, plannerSkip(chain, plannerConfig(keepPercent = 50), Trigger.Manual, 400))
     }
 
-    // 自动档上限 = 触发线：极端保守配置（留 90% + 只压 2:1）下压后仍可能超线 ⇒ 拦下。
+    // 只要折叠能真正缩短上下文（摘要目标 < 折叠区），即便极端保守配置也放行，不再憋死整场会话。
     @Test
-    fun `自动档压后在极端保守配置下仍低于触发线`() {
+    fun `自动档只要折叠能缩短上下文即放行`() {
         val chain = chainOf(80)                                           // 8000 token（已越线 7500）
-        val config = plannerConfig(triggerPercent = 75, keepPercent = 90, ratio = 2) // 最保守：留 90%、只压 2:1
-        // 压后 = 7200 + (800−7200 不会发生)… 实际 keep=7200，folded=800，target=400 ⇒ post=7600
-        // 7600 > 7500 ⇒ 这一档真的拦下了（说明门禁在极端配置下仍然有效）
-        assertEquals(SkipReason.FoldNotWorthIt, plannerSkip(chain, config, Trigger.Auto, 8000))
+        val config = plannerConfig(triggerPercent = 75, keepPercent = 90, ratio = 2)
+        val plan = plannerPlan(chain, config, budget = 8000, trigger = Trigger.Auto)
+        assertEquals(8, plan.foldedMessages.size)
+        assertTrue(plan.targetTokens < CompressionBudget.estimateMessagesTokens(plan.foldedMessages))
     }
 
-    // 压后正好落在触发线上 ⇒ 压（判据是压后 > 上限，等于不算超）。
+    // 压后正好落在触发线上 ⇒ 压。
     @Test
     fun `自动档压后正好落在触发线上时压`() {
         val chain = chainOf(80)
@@ -116,17 +116,16 @@ class CompressionPlannerTest {
         assertEquals(28, plannerPlan(chain, config, budget = 8000, trigger = Trigger.Auto).foldedMessages.size)
     }
 
-    // 门禁 ④ 把摘要目标当加数 ⇒ 压缩比越小（摘要越厚）越容易判「不值得」。
+    // 压缩比越小摘要目标越大；只要折叠区严格大于摘要目标即可压。
     @Test
-    fun `门禁四把摘要目标算进去_压缩比越小越容易判不值得`() {
+    fun `压缩比控制摘要目标大小且折叠区缩得动即压`() {
         val chain = chainOf(80)
         val config = plannerConfig(triggerPercent = 75, keepPercent = 65)
-        assertEquals(28, plannerPlan(chain, config.copy(ratio = 30), budget = 8000, trigger = Trigger.Auto).foldedMessages.size)
-        assertEquals(28, plannerPlan(chain, config.copy(ratio = 2), budget = 8000, trigger = Trigger.Auto).foldedMessages.size)
-        assertEquals(
-            SkipReason.FoldNotWorthIt,
-            plannerSkip(chain, config.copy(keepPercent = 90, ratio = 2), Trigger.Auto, 8000),
-        )
+        val p30 = plannerPlan(chain, config.copy(ratio = 30), budget = 8000, trigger = Trigger.Auto)
+        val p2 = plannerPlan(chain, config.copy(ratio = 2), budget = 8000, trigger = Trigger.Auto)
+        assertEquals(28, p30.foldedMessages.size)
+        assertEquals(28, p2.foldedMessages.size)
+        assertTrue(p2.targetTokens > p30.targetTokens)
     }
 
     // 手动档上限 = 压前估算 ⇒ 折叠区 ≥ 摘要目标恒成立（压缩比 ≥ 2），折叠区非空即可压。

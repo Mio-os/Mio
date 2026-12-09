@@ -46,14 +46,13 @@ object CompressionPlanner {
         }
 
         val foldStart = ChainWindow.foldStartIndex(chain)
-        // 保留预算的分母是本次实际上下文，不是窗口
-        val keepBudget = rulerTokens(budgetTokens, config.keepPercent)
-        val keptStart = keepStartIndex(chain, keepBudget, foldStart)
-        var boundary = alignFoldStart(chain, keptStart, floor = foldStart)
-        if (pinnedMessageIds.isNotEmpty() && boundary > foldStart) {
-            val firstPinned = (foldStart until boundary).firstOrNull { chain[it].id in pinnedMessageIds }
-            if (firstPinned != null) {
-                boundary = alignFoldStart(chain, firstPinned, floor = foldStart)
+        var boundary = resolveBoundary(chain, foldStart, rulerTokens(budgetTokens, config.keepPercent), pinnedMessageIds)
+        // 若实测锚点含大体积系统提示/工具定义，导致按 budgetTokens 算出的保留预算吃光整个窗口，
+        // 则回退以当前窗口内消息实际估算为分母重新划界，避免明明有多轮对话却误判 NothingToFold。
+        if (chain.subList(foldStart, boundary).none { !isSummary(it) }) {
+            val windowMsgEstimate = CompressionBudget.estimateMessagesTokens(chain.subList(foldStart, chain.size))
+            if (windowMsgEstimate in 1 until budgetTokens) {
+                boundary = resolveBoundary(chain, foldStart, rulerTokens(windowMsgEstimate, config.keepPercent), pinnedMessageIds)
             }
         }
         val folded = chain.subList(foldStart, boundary)
@@ -61,13 +60,11 @@ object CompressionPlanner {
         // 门禁 ③：折叠区里必须有真消息（只折上一条摘要 = 摘要压摘要）
         if (folded.none { !isSummary(it) }) return Decision.Skip(SkipReason.NothingToFold)
 
-        // 门禁 ④：压后估算 ≤ 上限（自动档 = 触发线 / 手动档 = 压前估算）。
+        // 门禁 ④：折叠摘要目标必须严格小于折叠区本身（只要真能压短就允许压，不因链尾单条大消息而憋死整场会话）。
         // 摘要目标与引擎 `{{target_tokens}}` 必须是同一个数（见 FoldPlan.targetTokens）。
         val foldedTokens = CompressionBudget.estimateMessagesTokens(folded)
         val targetTokens = targetTokensFor(config.ratio, foldedTokens)
-        val postEstimate = budgetTokens - foldedTokens + targetTokens
-        val limit = if (trigger == Trigger.Auto) line else budgetTokens
-        if (postEstimate > limit) return Decision.Skip(SkipReason.FoldNotWorthIt)
+        if (foldedTokens <= targetTokens) return Decision.Skip(SkipReason.FoldNotWorthIt)
 
         return Decision.Compress(
             FoldPlan(
@@ -166,6 +163,23 @@ object CompressionPlanner {
 
     // 摘要行判定：含 Summary part 即摘要行
     fun isSummary(message: ChatMessage): Boolean = message.parts.any { it is ChatMessagePart.Summary }
+
+    private fun resolveBoundary(
+        chain: List<ChatMessage>,
+        foldStart: Int,
+        keepBudget: Int,
+        pinnedMessageIds: Set<String>,
+    ): Int {
+        val keptStart = keepStartIndex(chain, keepBudget, foldStart)
+        var boundary = alignFoldStart(chain, keptStart, floor = foldStart)
+        if (pinnedMessageIds.isNotEmpty() && boundary > foldStart) {
+            val firstPinned = (foldStart until boundary).firstOrNull { chain[it].id in pinnedMessageIds }
+            if (firstPinned != null) {
+                boundary = alignFoldStart(chain, firstPinned, floor = foldStart)
+            }
+        }
+        return boundary
+    }
 
     private fun toolsOf(message: ChatMessage): List<ChatMessagePart.Tool> =
         message.parts.filterIsInstance<ChatMessagePart.Tool>()

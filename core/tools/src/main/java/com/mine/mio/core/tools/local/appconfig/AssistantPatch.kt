@@ -35,7 +35,7 @@ internal object AssistantPatch {
         FieldSpec("regex_enabled", "boolean", "显示正则总开关", effect = "仅新会话"),
         FieldSpec("regex_group_ids", "string[]", "引用的显示正则组 id 数组（[] = 清空）", refDomain = "regex_group", effect = "仅新会话"),
         FieldSpec("compress_model_id", "string", "压缩模型 id（\"\" = 留空默认复用聊天模型）", refDomain = "model", effect = "仅新会话"),
-        FieldSpec("compress_precompact", "boolean", "压缩方式：true = 后台预压缩，false = 触顶同步压缩", effect = "仅新会话"),
+        FieldSpec("compress_precompact_percent", "integer", "预压缩触发比例（0 = 关闭，30..90，默认 50）", effect = "仅新会话"),
         FieldSpec("compress_trigger_percent", "integer", "自动压缩触发百分比 0..100（0 = 关）", effect = "仅新会话"),
         FieldSpec("compress_keep_percent", "integer", "压缩后保留原文百分比 1..100", effect = "仅新会话"),
         FieldSpec("compress_ratio", "integer", "压缩比（折叠区 ÷ 本值 = 摘要目标，≥1）", effect = "仅新会话"),
@@ -103,7 +103,7 @@ internal object AssistantPatch {
         list("regex_group_ids") { next.copy(regexGroupIds = it.distinct()) }
 
         str("compress_model_id") { next.copy(compressModelId = it) }
-        bool("compress_precompact") { next.copy(compressPrecompact = it) }
+        int("compress_precompact_percent") { next.copy(compressPrecompactPercent = it.coerceIn(0, 100)) }
         int("compress_trigger_percent") { next.copy(compressTriggerPercent = it.coerceIn(0, 100)) }
         int("compress_keep_percent") { next.copy(compressKeepPercent = it.coerceIn(1, 100)) }
         int("compress_ratio") { next.copy(compressRatio = it.coerceAtLeast(1)) }

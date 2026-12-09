@@ -116,31 +116,31 @@ class GlobalConfigViewModelTest {
     }
 
     @Test
-    fun `压缩方式枚举与触发保留三键`() {
+    fun `预压缩与触顶保留比例三键独立`() {
         runBlocking {
             viewModel.onCompressModelSelect("m1")
-            viewModel.onCompressModeSelect(precompact = true)
+            viewModel.onCompressPrecompactSelect(50)
         }
         var stored = config.stored.value
         assertEquals("m1", stored.compressModelId)
-        assertEquals(true, stored.compressPrecompact)
+        assertEquals(50, stored.compressPrecompactPercent)
         assertEquals(DEFAULT_COMPRESS_TRIGGER_PERCENT, stored.compressTriggerPercent)
-        // 触发/保留各自单键独立
+        // 触顶/保留各自单键独立
         runBlocking { viewModel.onCompressTriggerSelect(85) }
         runBlocking { viewModel.onCompressKeepSelect(40) }
         stored = config.stored.value
         assertEquals(85, stored.compressTriggerPercent)
         assertEquals(40, stored.compressKeepPercent)
-        // 切触顶压缩 = compressPrecompact=false，其余键不动
-        runBlocking { viewModel.onCompressModeSelect(precompact = false) }
+        // 关闭预压缩 = 0，其余键不动
+        runBlocking { viewModel.onCompressPrecompactSelect(0) }
         stored = config.stored.value
-        assertEquals(false, stored.compressPrecompact)
+        assertEquals(0, stored.compressPrecompactPercent)
         assertEquals(85, stored.compressTriggerPercent)
         assertEquals(40, stored.compressKeepPercent)
         assertEquals("m1", stored.compressModelId)
-        // 切回预压缩
-        runBlocking { viewModel.onCompressModeSelect(precompact = true) }
-        assertEquals(true, config.stored.value.compressPrecompact)
+        // 重新开启预压缩 55%
+        runBlocking { viewModel.onCompressPrecompactSelect(55) }
+        assertEquals(55, config.stored.value.compressPrecompactPercent)
     }
 
     @Test

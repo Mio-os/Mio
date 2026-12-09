@@ -78,6 +78,7 @@ class BuiltinSlashCommandsTest {
                 chain: List<ChatMessage>,
                 trigger: Trigger,
                 pendingInput: String,
+                onStatus: ((String?) -> Unit)?,
             ): BudgetOutcome {
                 capturedTrigger = trigger
                 capturedHint = pendingInput

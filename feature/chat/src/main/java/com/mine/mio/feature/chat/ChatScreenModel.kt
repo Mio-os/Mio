@@ -1,7 +1,9 @@
 package com.mine.mio.feature.chat
 
 import androidx.compose.runtime.Immutable
+import com.mine.mio.core.domain.chat.ChainWindow
 import com.mine.mio.core.domain.prompt.regex.DisplayMacroEvaluator
+import com.mine.mio.core.domain.task.CompressionBudget
 import com.mine.mio.core.domain.task.TaskModelResolver
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatMessage
@@ -92,9 +94,20 @@ internal fun computeContextRing(
     excludeMessageId: String? = null,
 ): ContextRingData? {
     if (ringWindow <= 0) return null
-    val ringUsage = messages.lastOrNull {
-        it.id != excludeMessageId && it.role == ChatRole.Assistant && it.lastUsage != null
-    }?.lastUsage
+    val visible = if (excludeMessageId == null) messages else messages.filter { it.id != excludeMessageId }
+    val window = ChainWindow.promptWindow(visible)
+    val lastUsageMsg = visible.lastOrNull {
+        it.role == ChatRole.Assistant && it.lastUsage != null
+    }
+    // 刚刚压缩落摘要行后（摘要生成时间晚于末条带账单的回复），旧回复上的 lastUsage 已过时：
+    // 立刻切到当前发送窗口（新摘要 + 保留段）的实时估算，等下轮发完拿到真实账单再切回实测值。
+    val hasFreshSummary = window.firstOrNull()?.parts?.any { it is ChatMessagePart.Summary } == true &&
+        (lastUsageMsg == null || CompressionBudget.isUsageStaleAfterSummary(window, lastUsageMsg))
+    if (hasFreshSummary) {
+        val est = CompressionBudget.windowEstimateTokens(visible)
+        return ContextRingData(inputTokens = est, outputTokens = 0, windowTokens = ringWindow)
+    }
+    val ringUsage = lastUsageMsg?.lastUsage
     return ContextRingData(ringUsage?.promptTokens ?: 0, ringUsage?.completionTokens ?: 0, ringWindow)
 }
 

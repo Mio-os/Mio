@@ -94,13 +94,11 @@ class AssistantEditViewModel(
     // 压缩比（折叠区 ÷ 本值 = 摘要目标）。
     fun onCompressRatioChange(value: Int) = update { it.copy(compressRatio = value) }
 
-    // 触发比例（仅「自动」方式下可改）。
+    // 触顶压缩比例（0 = 关闭，50..95）。
     fun onCompressTriggerPercentChange(value: Int) = update { it.copy(compressTriggerPercent = value) }
 
-    // 压缩方式二选一（true = 预压缩，false = 触顶压缩）。
-    fun onCompressModeChange(precompact: Boolean) = update {
-        it.copy(compressPrecompact = precompact)
-    }
+    // 预压缩比例（0 = 关闭，30..90）。
+    fun onCompressPrecompactPercentChange(value: Int) = update { it.copy(compressPrecompactPercent = value) }
     fun onGradientBackgroundToggle(enabled: Boolean) = update { it.copy(useGradientBackground = enabled) }
     fun onBackgroundChange(value: String) = update { it.copy(background = value) }
     fun onBackgroundOpacityChange(value: Float) = update { it.copy(backgroundOpacity = value) }

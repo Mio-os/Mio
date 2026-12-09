@@ -11,7 +11,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -23,6 +22,7 @@ import com.mine.mio.core.designsystem.component.WheelSheet
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.DEFAULT_COMPRESS_KEEP_PERCENT
+import com.mine.mio.core.model.DEFAULT_COMPRESS_PRECOMPACT_PERCENT
 import com.mine.mio.core.model.DEFAULT_COMPRESS_RATIO
 import com.mine.mio.core.model.DEFAULT_COMPRESS_TRIGGER_PERCENT
 import com.mine.mio.feature.chat.R
@@ -31,23 +31,24 @@ private val compressActionHorizontalStart = 12.dp
 private val compressActionHorizontalEnd = 2.dp
 private val compressActionVertical = 4.dp
 
-private enum class SessionCompressPicker { Mode, Trigger, Keep, Ratio }
+private enum class SessionCompressPicker { Precompact, Trigger, Keep, Ratio }
 
-// 会话压缩页：与全局配置统一使用 CardGroup + ValuePill + WheelSheet（压缩方式 / 触发比例 / 保留比例 / 压缩比），
+// 会话压缩页：与全局配置统一使用 CardGroup + ValuePill + WheelSheet（预压缩比例 / 触顶压缩比例 / 保留比例 / 压缩比），
 // 并在右侧提供立即压缩触发入口（留空压缩模型时默认复用当前聊天模型）。
 @Composable
 internal fun CompressDetailBody(
-    precompact: Boolean,
+    precompactPercent: Int,
     triggerPercent: Int,
     keepPercent: Int,
     ratio: Int,
-    onPrecompactChange: (Boolean) -> Unit,
+    onPrecompactChange: (Int) -> Unit,
     onTriggerChange: (Int) -> Unit,
     onKeepChange: (Int) -> Unit,
     onRatioChange: (Int) -> Unit,
     onCompressNow: () -> Unit,
 ) {
     var openPicker by remember { mutableStateOf<SessionCompressPicker?>(null) }
+    val offLabel = stringResource(R.string.chat_config_compress_off)
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -70,21 +71,14 @@ internal fun CompressDetailBody(
             },
         ) {
             item(
-                onClick = { openPicker = SessionCompressPicker.Mode },
-                headlineContent = { Text(stringResource(R.string.chat_config_compress_mode)) },
-                trailingContent = {
-                    ValuePill(
-                        text = stringResource(
-                            if (precompact) R.string.chat_config_compress_mode_precompact
-                            else R.string.chat_config_compress_mode_threshold,
-                        ),
-                    )
-                },
+                onClick = { openPicker = SessionCompressPicker.Precompact },
+                headlineContent = { Text(stringResource(R.string.chat_config_compress_precompact_label)) },
+                trailingContent = { ValuePill(text = CompressWheels.percentOrOff(precompactPercent, offLabel)) },
             )
             item(
                 onClick = { openPicker = SessionCompressPicker.Trigger },
                 headlineContent = { Text(stringResource(R.string.chat_config_compress_trigger_label)) },
-                trailingContent = { ValuePill(text = "$triggerPercent%") },
+                trailingContent = { ValuePill(text = CompressWheels.percentOrOff(triggerPercent, offLabel)) },
             )
             item(
                 onClick = { openPicker = SessionCompressPicker.Keep },
@@ -101,7 +95,8 @@ internal fun CompressDetailBody(
 
     SessionCompressPickerHost(
         open = openPicker,
-        precompact = precompact,
+        offLabel = offLabel,
+        precompactPercent = precompactPercent,
         triggerPercent = triggerPercent,
         keepPercent = keepPercent,
         ratio = ratio,
@@ -116,11 +111,12 @@ internal fun CompressDetailBody(
 @Composable
 private fun SessionCompressPickerHost(
     open: SessionCompressPicker?,
-    precompact: Boolean,
+    offLabel: String,
+    precompactPercent: Int,
     triggerPercent: Int,
     keepPercent: Int,
     ratio: Int,
-    onPrecompactChange: (Boolean) -> Unit,
+    onPrecompactChange: (Int) -> Unit,
     onTriggerChange: (Int) -> Unit,
     onKeepChange: (Int) -> Unit,
     onRatioChange: (Int) -> Unit,
@@ -128,19 +124,16 @@ private fun SessionCompressPickerHost(
 ) {
     when (open) {
         null -> Unit
-        SessionCompressPicker.Mode -> WheelSheet(
-            title = stringResource(R.string.chat_config_compress_mode),
-            entries = CompressWheels.modeEntries(
-                thresholdLabel = stringResource(R.string.chat_config_compress_mode_threshold),
-                precompactLabel = stringResource(R.string.chat_config_compress_mode_precompact),
-            ),
-            initialIndex = CompressWheels.modeIndex(precompact),
-            onConfirm = { index -> onPrecompactChange(CompressWheels.modeIsPrecompact(index)); onDismiss() },
+        SessionCompressPicker.Precompact -> WheelSheet(
+            title = stringResource(R.string.chat_config_compress_precompact_label),
+            entries = CompressWheels.precompactEntries(offLabel),
+            initialIndex = CompressWheels.precompactIndex(precompactPercent),
+            onConfirm = { index -> onPrecompactChange(CompressWheels.precompactValue(index)); onDismiss() },
             onDismiss = onDismiss,
         )
         SessionCompressPicker.Trigger -> WheelSheet(
             title = stringResource(R.string.chat_config_compress_trigger_label),
-            entries = CompressWheels.triggerEntries(),
+            entries = CompressWheels.triggerEntries(offLabel),
             initialIndex = CompressWheels.triggerIndex(triggerPercent),
             onConfirm = { index -> onTriggerChange(CompressWheels.triggerValue(index)); onDismiss() },
             onDismiss = onDismiss,
@@ -167,7 +160,7 @@ private fun SessionCompressPickerHost(
 private fun CompressDetailBodyPreview() {
     MioTheme {
         CompressDetailBody(
-            precompact = true,
+            precompactPercent = DEFAULT_COMPRESS_PRECOMPACT_PERCENT,
             triggerPercent = DEFAULT_COMPRESS_TRIGGER_PERCENT,
             keepPercent = DEFAULT_COMPRESS_KEEP_PERCENT,
             ratio = DEFAULT_COMPRESS_RATIO,

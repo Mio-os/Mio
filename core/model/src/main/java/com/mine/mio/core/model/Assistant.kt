@@ -5,12 +5,22 @@ import kotlinx.serialization.Serializable
 // 内置默认助手 id：只能复制、不可删除
 const val DEFAULT_ASSISTANT_ID = "a1"
 
-// 自动压缩·触发比例的可选范围与档位（各面共用口径，不得自写数字）
+// 预压缩·触发比例的可选范围与档位（后台静默压；0 = 关闭，各面共用口径，不得自写数字）
+const val COMPRESS_PRECOMPACT_PERCENT_OFF = 0
+const val COMPRESS_PRECOMPACT_PERCENT_MIN = 30
+const val COMPRESS_PRECOMPACT_PERCENT_MAX = 90
+const val COMPRESS_PRECOMPACT_PERCENT_STEP = 5
+
+// 预压缩默认档位（50%）
+const val DEFAULT_COMPRESS_PRECOMPACT_PERCENT = 50
+
+// 触顶压缩·触发比例的可选范围与档位（前台同步阻塞压；0 = 关闭，各面共用口径，不得自写数字）
+const val COMPRESS_TRIGGER_PERCENT_OFF = 0
 const val COMPRESS_TRIGGER_PERCENT_MIN = 50
 const val COMPRESS_TRIGGER_PERCENT_MAX = 95
 const val COMPRESS_TRIGGER_PERCENT_STEP = 5
 
-// 默认触发比例档位（75%）
+// 触顶压缩默认档位（75%）
 const val DEFAULT_COMPRESS_TRIGGER_PERCENT = 75
 
 // 自动压缩·保留比例的可选范围与默认档（各面共用口径，不得自写数字）
@@ -67,9 +77,9 @@ data class Assistant(
     // ---- 上下文压缩 ----
     // 压缩模型 id（软引用，"" = 留空默认复用当前聊天模型；指定后优先使用该模型）；运行期读会话快照
     val compressModelId: String = "",
-    // 压缩方式：true = 后台预压缩（预热区静默预热、到线秒切）；false = 触顶压缩（到线同步压缩）
-    val compressPrecompact: Boolean = true,
-    // 触发比例：越过「聊天模型窗口 × 本值%」动作一次（滞回）
+    // 预压缩比例：回复结束后越过「聊天模型窗口 × 本值%」即在后台静默压缩并直接落摘要行；0 = 关闭预压缩
+    val compressPrecompactPercent: Int = DEFAULT_COMPRESS_PRECOMPACT_PERCENT,
+    // 触顶压缩比例：发消息前越过「聊天模型窗口 × 本值%」时占用前台 UI 同步阻塞压缩；0 = 关闭触顶压缩
     val compressTriggerPercent: Int = DEFAULT_COMPRESS_TRIGGER_PERCENT,
     // 折叠策略：压完保留本次实际上下文的百分之几作为原文（手动/自动共用）
     val compressKeepPercent: Int = DEFAULT_COMPRESS_KEEP_PERCENT,
