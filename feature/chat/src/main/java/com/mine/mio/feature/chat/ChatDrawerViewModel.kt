@@ -10,6 +10,8 @@ import com.mine.mio.core.domain.repository.WorkEnvRepository
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatSession
 import com.mine.mio.core.model.DaylightSchedule
+import com.mine.mio.core.model.HostDirectoryListing
+import com.mine.mio.core.model.HostDirectoryRoots
 import com.mine.mio.core.model.WorkEnv
 import com.mine.mio.feature.chat.viewstate.ChatViewStateStore
 import kotlinx.coroutines.Job
@@ -17,6 +19,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -25,8 +28,22 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-// 侧边栏会话列表状态（逻辑三层：全局 → 工作区 → 会话）：
-// 订阅全部主会话 + 工作区 + 角色卡，按置顶区 + 各工作区折叠组 + 日常组投影，彻底解绑助手树。
+// 侧边栏新建工作区弹窗状态（含宿主机目录浏览器）。
+data class DrawerCreateWorkspaceState(
+    val visible: Boolean = false,
+    val name: String = "",
+    val selectedPath: String = "",
+    val roots: HostDirectoryRoots = HostDirectoryRoots(),
+    val listing: HostDirectoryListing? = null,
+    val loading: Boolean = false,
+    val creating: Boolean = false,
+    val error: String? = null,
+) {
+    val canConfirm: Boolean get() = name.isNotBlank() && !creating
+}
+
+// 侧边栏状态（逻辑三层：全局 → 工作区 → 会话）：
+// 顶部双胶囊承载工作区切换与新建，主体列表只展示当前选中工作区的会话（置顶 + 日期分组）。
 class ChatDrawerViewModel internal constructor(
     private val selection: ChatSelection,
     private val sessionRepo: SessionRepository,
@@ -39,22 +56,43 @@ class ChatDrawerViewModel internal constructor(
 
     val daylight: StateFlow<DaylightSchedule> = daylightRepo.schedule
 
-    // 折叠中的工作区 ID 集合（"" 代表「日常」分组）。
-    private val collapsedWorkspaces = MutableStateFlow<Set<String>>(emptySet())
+    private val _createWorkspace = MutableStateFlow(DrawerCreateWorkspaceState())
+    val createWorkspace: StateFlow<DrawerCreateWorkspaceState> = _createWorkspace.asStateFlow()
 
+    // 工作区选项列表（日常 + 全部工作区，附带各自会话数与目录路径）。
+    val workspaces: StateFlow<List<DrawerWorkspaceOption>> = combine(
+        sessionRepo.observeMainSessions(),
+        workEnvRepo.workEnvs,
+    ) { sessions, workEnvs ->
+        buildWorkspaceOptions(sessions, workEnvs)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    // 当前选中的工作区（工作区被删时自动回退至「日常」）。
+    val activeWorkspace: StateFlow<DrawerWorkspaceOption> = combine(
+        workspaces,
+        selection.currentWorkspaceId,
+    ) { options, activeId ->
+        options.firstOrNull { it.id == activeId }
+            ?: options.firstOrNull { it.isDaily }
+            ?: DrawerWorkspaceOption(id = "", name = "", hostPath = "", sessionCount = 0, isDaily = true)
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        DrawerWorkspaceOption(id = "", name = "", hostPath = "", sessionCount = 0, isDaily = true),
+    )
+
+    // 仅展示当前选中工作区下的主会话（置顶区 + 日期分区 + 角色卡小徽标）。
     val items: StateFlow<List<SessionListItem>> = combine(
         sessionRepo.observeMainSessions(),
         workEnvRepo.workEnvs,
         assistantRepo.assistants,
-        collapsedWorkspaces,
-    ) { sessions, workEnvs, assistants, collapsed ->
-        groupSessionsByWorkspace(sessions, workEnvs, assistants, collapsed)
+        selection.currentWorkspaceId,
+    ) { sessions, workEnvs, assistants, workspaceId ->
+        filterSessionsForWorkspace(sessions, workEnvs, assistants, workspaceId)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private var activeNodeId: String = selection.activeNodeId.value
 
-    // 抽屉列表滚动位置（index + 像素偏移）。刻意用普通字段而非 State：只在组合期读一次 + 滚动写入，
-    // 做成 State 会让每个滚动帧触发整棵重组。初值 = 构造期同步读当前节点 SP；切节点先刷旧桶再读新桶。
     var drawerScrollIndex: Int = viewState.readDrawerIndex(activeNodeId)
         private set
     var drawerScrollOffset: Int = viewState.readDrawerOffset(activeNodeId)
@@ -75,14 +113,106 @@ class ChatDrawerViewModel internal constructor(
         }
     }
 
-    fun toggleWorkspace(workspaceId: String) {
-        collapsedWorkspaces.update { current ->
-            if (workspaceId in current) current - workspaceId else current + workspaceId
+    fun selectWorkspace(workspaceId: String) {
+        selection.selectWorkspace(workspaceId)
+    }
+
+    // ---- 侧边栏「+」新建工作区（选目录 + 命名 → 创建并立即切换）----
+
+    fun openCreateWorkspace() {
+        _createWorkspace.value = DrawerCreateWorkspaceState(visible = true, loading = true)
+        viewModelScope.launch {
+            val roots = runCatching { workEnvRepo.browseRoots("") }.getOrDefault(HostDirectoryRoots())
+            val startPath = roots.defaultPath
+            val listing = runCatching { workEnvRepo.listDirectories("", startPath) }.getOrNull()
+            _createWorkspace.update {
+                it.copy(
+                    roots = roots,
+                    listing = listing,
+                    selectedPath = listing?.currentPath.orEmpty().ifBlank { startPath },
+                    loading = false,
+                )
+            }
         }
     }
 
-    // 抽屉滚动回写（snapshotFlow 驱动，每帧都可能来）：字段同步更新，落盘走 400ms 尾随去抖——
-    // 停手 400ms 落一笔且不丢末位。同值早退避免无谓的 job 重建。
+    fun onCreateWorkspaceNameChange(name: String) {
+        _createWorkspace.update { it.copy(name = name, error = null) }
+    }
+
+    fun onBrowseCreateDirectory(path: String) {
+        _createWorkspace.update { it.copy(loading = true, error = null) }
+        viewModelScope.launch {
+            val listing = runCatching { workEnvRepo.listDirectories("", path) }.getOrNull()
+            val resolved = listing?.currentPath.orEmpty().ifBlank { path }
+            _createWorkspace.update { current ->
+                val suggested = if (current.name.isBlank() && resolved.isNotBlank()) {
+                    resolved.trimEnd('/', '\\').substringAfterLast('/').substringAfterLast('\\')
+                } else {
+                    current.name
+                }
+                current.copy(
+                    name = suggested,
+                    selectedPath = resolved,
+                    listing = listing,
+                    loading = false,
+                )
+            }
+        }
+    }
+
+    fun onUsePrivateDirectory() {
+        _createWorkspace.update { it.copy(selectedPath = "", error = null) }
+    }
+
+    fun onCreateSubdirectory(folderName: String) {
+        val parent = _createWorkspace.value.listing?.currentPath
+            ?.takeIf { it.isNotBlank() }
+            ?: _createWorkspace.value.selectedPath
+        if (parent.isBlank() || folderName.isBlank()) return
+        viewModelScope.launch {
+            val created = runCatching { workEnvRepo.createDirectory("", parent, folderName.trim()) }.getOrNull()
+            if (created != null) {
+                onBrowseCreateDirectory(created)
+            } else {
+                _createWorkspace.update { it.copy(error = "新建目录失败") }
+            }
+        }
+    }
+
+    fun dismissCreateWorkspace() {
+        _createWorkspace.value = DrawerCreateWorkspaceState()
+    }
+
+    fun confirmCreateWorkspace() {
+        val state = _createWorkspace.value
+        val name = state.name.trim()
+        if (name.isEmpty() || state.creating) return
+        _createWorkspace.update { it.copy(creating = true, error = null) }
+        viewModelScope.launch {
+            val result = runCatching {
+                val path = state.selectedPath.trim()
+                if (path.isNotEmpty()) {
+                    workEnvRepo.createHost(name = name, hostPath = path, directAccess = true)
+                } else {
+                    workEnvRepo.create(name)
+                }
+            }
+            val created = result.getOrNull()
+            if (created != null) {
+                selection.selectWorkspace(created.id)
+                _createWorkspace.value = DrawerCreateWorkspaceState()
+            } else {
+                _createWorkspace.update {
+                    it.copy(
+                        creating = false,
+                        error = result.exceptionOrNull()?.message ?: "创建工作区失败",
+                    )
+                }
+            }
+        }
+    }
+
     fun onDrawerScrolled(index: Int, offset: Int) {
         if (index == drawerScrollIndex && offset == drawerScrollOffset) return
         drawerScrollIndex = index
@@ -97,48 +227,76 @@ class ChatDrawerViewModel internal constructor(
         }
     }
 
-    // 离场兜底：VM 销毁时把字段当前值直接落盘，保证「滚完立刻切走」不丢最后一笔。
     override fun onCleared() {
         flushJob?.cancel()
         viewState.writeDrawer(drawerScrollIndex, drawerScrollOffset, activeNodeId)
         super.onCleared()
     }
 
-    // 单删：交给唯一用例（取消生成 + 事务删库 + 附属清理 + 删中选中则回退/回新聊天）。
-    fun deleteSession(id: String) {
-        sessionDeletion.delete(listOf(id))
-    }
+    fun deleteSession(id: String) = sessionDeletion.delete(listOf(id))
 
-    // 多选删：同一用例，一次传整批。
-    fun deleteSessions(ids: List<String>) {
-        sessionDeletion.delete(ids)
-    }
+    fun deleteSessions(ids: List<String>) = sessionDeletion.delete(ids)
 
     fun hasLocationPermission(): Boolean = daylightRepo.hasLocationPermission()
 
-    // 抽屉展开按需刷新（force=false）或点击/授权后强制刷新（force=true）
     fun refreshDaylight(force: Boolean = false) {
         viewModelScope.launch { daylightRepo.refreshIfNeeded(force = force) }
     }
 
     private companion object {
-        // 尾随去抖窗口（与消息列表侧 SavedScrollRegistry 同值：停手 400ms 即落一笔）。
         const val DRAWER_WRITE_DEBOUNCE_MS = 400L
     }
 }
 
-internal fun groupSessionsByWorkspace(
+internal fun buildWorkspaceOptions(
+    sessions: List<ChatSession>,
+    workEnvs: List<WorkEnv>,
+): List<DrawerWorkspaceOption> {
+    val validIds = workEnvs.mapTo(HashSet()) { it.id }
+    val counts = HashMap<String, Int>()
+    val latestAt = HashMap<String, Long>()
+    for (session in sessions) {
+        val wsId = session.config?.workenvId?.takeIf { it in validIds }.orEmpty()
+        counts[wsId] = (counts[wsId] ?: 0) + 1
+        val prev = latestAt[wsId] ?: 0L
+        if (session.updatedAt > prev) latestAt[wsId] = session.updatedAt
+    }
+    val daily = DrawerWorkspaceOption(
+        id = "",
+        name = "",
+        hostPath = "",
+        sessionCount = counts[""] ?: 0,
+        isDaily = true,
+    )
+    val ordered = workEnvs.sortedByDescending { env ->
+        latestAt[env.id] ?: env.createdAt
+    }.map { env ->
+        DrawerWorkspaceOption(
+            id = env.id,
+            name = env.name,
+            hostPath = env.hostPath,
+            sessionCount = counts[env.id] ?: 0,
+            isDaily = false,
+        )
+    }
+    return listOf(daily) + ordered
+}
+
+internal fun filterSessionsForWorkspace(
     sessions: List<ChatSession>,
     workEnvs: List<WorkEnv>,
     assistants: List<Assistant>,
-    collapsed: Set<String>,
+    workspaceId: String,
 ): List<SessionListItem> {
+    val validIds = workEnvs.mapTo(HashSet()) { it.id }
+    val effectiveWsId = workspaceId.takeIf { it in validIds }.orEmpty()
     val assistantMap = assistants.associateBy { it.id }
-    val workEnvIds = workEnvs.mapTo(HashSet()) { it.id }
-    val (pinned, regular) = sessions.partition { it.pinned }
-    val result = ArrayList<SessionListItem>(sessions.size + workEnvs.size + 1)
-
-    // 置顶会话始终浮在最上方，跨工作区一键直达。
+    val filtered = sessions.filter { session ->
+        val ownerWs = session.config?.workenvId?.takeIf { it in validIds }.orEmpty()
+        ownerWs == effectiveWsId
+    }
+    val (pinned, regular) = filtered.partition { it.pinned }
+    val result = ArrayList<SessionListItem>(filtered.size)
     pinned.forEachIndexed { index, session ->
         result += SessionListItem.Item(
             session = session,
@@ -146,77 +304,17 @@ internal fun groupSessionsByWorkspace(
             mountedAssistant = assistantMap[session.assistantId],
         )
     }
-
-    // 未创建任何工作区时，沿用简洁日期分组（今天/昨天/月日），减少视觉噪音。
-    if (workEnvs.isEmpty()) {
-        appendDateGrouped(regular, assistantMap, result)
-        return result
-    }
-
-    val byWorkspace = regular.groupBy { session ->
-        session.config?.workenvId?.takeIf { it in workEnvIds }.orEmpty()
-    }
-
-    // 日常（无绑定工作区）分组放首位，方便随手聊天。
-    val dailySessions = byWorkspace[""].orEmpty()
-    val dailyCollapsed = "" in collapsed
-    result += SessionListItem.WorkspaceHeader(
-        workspaceId = "",
-        title = "",
-        count = dailySessions.size,
-        collapsed = dailyCollapsed,
-        isDaily = true,
-    )
-    if (!dailyCollapsed) {
-        dailySessions.forEach { session ->
-            result += SessionListItem.Item(
-                session = session,
-                mountedAssistant = assistantMap[session.assistantId],
-            )
-        }
-    }
-
-    // 各工作区按最近活跃会话时间倒序排列（无会话的工作区按创建时间倒序，仍保留 + 入口）。
-    val orderedEnvs = workEnvs.sortedByDescending { env ->
-        byWorkspace[env.id]?.maxOfOrNull { it.updatedAt } ?: env.createdAt
-    }
-    for (env in orderedEnvs) {
-        val envSessions = byWorkspace[env.id].orEmpty()
-        val isCollapsed = env.id in collapsed
-        result += SessionListItem.WorkspaceHeader(
-            workspaceId = env.id,
-            title = env.name,
-            count = envSessions.size,
-            collapsed = isCollapsed,
-            isDaily = false,
-        )
-        if (!isCollapsed) {
-            envSessions.forEach { session ->
-                result += SessionListItem.Item(
-                    session = session,
-                    mountedAssistant = assistantMap[session.assistantId],
-                )
-            }
-        }
-    }
-    return result
-}
-
-private fun appendDateGrouped(
-    sessions: List<ChatSession>,
-    assistantMap: Map<String, Assistant>,
-    out: MutableList<SessionListItem>,
-) {
     val zone = ZoneId.systemDefault()
     var previousDate: LocalDate? = null
-    for (session in sessions) {
+    for (session in regular) {
         val date = Instant.ofEpochMilli(session.updatedAt).atZone(zone).toLocalDate()
         val header = if (date != previousDate) SessionSectionHeader.Date(date) else null
         previousDate = date
-        out += SessionListItem.Item(
+        result += SessionListItem.Item(
             session = session,
             header = header,
             mountedAssistant = assistantMap[session.assistantId],
         )
     }
+    return result
 }

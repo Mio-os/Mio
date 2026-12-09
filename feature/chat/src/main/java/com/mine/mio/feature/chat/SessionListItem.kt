@@ -10,19 +10,9 @@ sealed interface SessionSectionHeader {
     data class Date(val date: LocalDate) : SessionSectionHeader
 }
 
-// 抽屉列表项模型：工作区折叠头（逻辑三层：全局 → 工作区 → 会话）+ 会话行（可选附着置顶/日期头及挂载角色卡徽标）。
+// 抽屉列表项模型：当前工作区内的会话行（可选附着置顶/日期头及挂载角色卡徽标）。
 sealed interface SessionListItem {
     val key: String
-
-    data class WorkspaceHeader(
-        val workspaceId: String,
-        val title: String,
-        val count: Int,
-        val collapsed: Boolean,
-        val isDaily: Boolean = false,
-    ) : SessionListItem {
-        override val key: String = "ws:$workspaceId"
-    }
 
     data class Item(
         val session: ChatSession,
@@ -32,3 +22,12 @@ sealed interface SessionListItem {
         override val key: String = session.id
     }
 }
+
+// 侧边栏工作区切换选项（"" 代表日常 / 无绑定工作区）。
+data class DrawerWorkspaceOption(
+    val id: String,
+    val name: String,
+    val hostPath: String,
+    val sessionCount: Int,
+    val isDaily: Boolean = false,
+)

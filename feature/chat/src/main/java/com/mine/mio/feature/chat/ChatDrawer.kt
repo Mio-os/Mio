@@ -29,20 +29,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.icon.AppIcons
-import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
 import com.mine.mio.core.designsystem.theme.style.solidColor
+import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.ChatSelection
 import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.model.DaylightSchedule
 import com.mine.mio.feature.chat.component.DayNightClock
+import com.mine.mio.feature.chat.component.DrawerCreateWorkspaceDialog
+import com.mine.mio.feature.chat.component.DrawerWorkspaceHeaderBar
+import com.mine.mio.feature.chat.component.DrawerWorkspaceSwitcherDialog
 import com.mine.mio.feature.chat.component.SessionDrawerList
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 
-// 聊天页侧边栏：顶部会话标题栏（多选态切多选操作头）→ 按工作区分组的会话列表（置顶 + 日常 + 各工作区折叠组）→
-// 底部多选操作栏（多选态）/ 昼夜时钟卡（常态）。
+// 聊天页侧边栏：顶部双胶囊（左工作区切换器 + 右「+」新建工作区；多选态切多选操作头）→
+// 当前工作区会话列表（置顶 + 日期分组 + 挂载角色卡徽标）→ 底部多选操作栏 / 昼夜时钟卡。
 @Composable
 fun ChatDrawer(
     active: Boolean,
@@ -53,13 +56,15 @@ fun ChatDrawer(
     val selection = koinInject<ChatSelection>()
     val drawerViewModel: ChatDrawerViewModel = koinViewModel()
     val selectedSessionId by selection.selectedSessionId.collectAsStateWithLifecycle()
-    val currentWorkspaceId by selection.currentWorkspaceId.collectAsStateWithLifecycle()
+    val workspaces by drawerViewModel.workspaces.collectAsStateWithLifecycle()
+    val activeWorkspace by drawerViewModel.activeWorkspace.collectAsStateWithLifecycle()
     val items by drawerViewModel.items.collectAsStateWithLifecycle(initialValue = emptyList())
+    val createState by drawerViewModel.createWorkspace.collectAsStateWithLifecycle()
 
     var multiSelectMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(emptySet<String>()) }
+    var showWorkspaceSwitcher by remember { mutableStateOf(false) }
 
-    // 带 shadowElevation 的 M3 宿主走 containerColor 适配器（§3.5：外层 surface 与内部投影节点分层错位）
     Surface(
         modifier = modifier
             .fillMaxWidth(0.8f)
@@ -68,12 +73,18 @@ fun ChatDrawer(
         shadowElevation = ChatDimens.drawerElevation,
     ) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            DrawerHeaderSlot(
-                multiSelectMode = multiSelectMode,
-                selectedCount = selectedIds.size,
-                onExitMultiSelect = { multiSelectMode = false; selectedIds = emptySet() },
-                onNewChatClick = { onNewChatInWorkspace(currentWorkspaceId) },
-            )
+            if (multiSelectMode) {
+                MultiSelectHeader(
+                    count = selectedIds.size,
+                    onExit = { multiSelectMode = false; selectedIds = emptySet() },
+                )
+            } else {
+                DrawerWorkspaceHeaderBar(
+                    activeWorkspace = activeWorkspace,
+                    onSwitcherClick = { showWorkspaceSwitcher = true },
+                    onAddWorkspaceClick = drawerViewModel::openCreateWorkspace,
+                )
+            }
             SessionDrawerList(
                 items = items,
                 selectedSessionId = selectedSessionId,
@@ -82,11 +93,7 @@ fun ChatDrawer(
                 onToggleSelect = { id -> selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id },
                 onEnterMultiSelect = { id -> multiSelectMode = true; selectedIds = setOf(id) },
                 onSessionClick = onSessionClick,
-                onWorkspaceToggle = drawerViewModel::toggleWorkspace,
-                onNewChatInWorkspace = onNewChatInWorkspace,
-                // 删除策略归 SessionDeletion 用例：UI 只触发，不直接调仓储
                 onDeleteRequest = drawerViewModel::deleteSession,
-                // 滚动位置寄存 + 落盘：组合期读一次字段作初值，滚动经 onDrawerScrolled 回写（400ms 去抖落盘）
                 scrollIndex = drawerViewModel.drawerScrollIndex,
                 scrollOffset = drawerViewModel.drawerScrollOffset,
                 onScrolled = drawerViewModel::onDrawerScrolled,
@@ -108,45 +115,36 @@ fun ChatDrawer(
             }
         }
     }
-}
 
-// 抽屉顶部槽：多选态 = 「已选择 N + 叉」，常态 = 「会话」标题 + 快捷新建按钮。
-@Composable
-private fun DrawerHeaderSlot(
-    multiSelectMode: Boolean,
-    selectedCount: Int,
-    onExitMultiSelect: () -> Unit,
-    onNewChatClick: () -> Unit,
-) {
-    if (multiSelectMode) {
-        MultiSelectHeader(
-            count = selectedCount,
-            onExit = onExitMultiSelect,
+    if (showWorkspaceSwitcher) {
+        DrawerWorkspaceSwitcherDialog(
+            workspaces = workspaces,
+            activeWorkspaceId = activeWorkspace.id,
+            onSelect = { id ->
+                drawerViewModel.selectWorkspace(id)
+                showWorkspaceSwitcher = false
+            },
+            onAddNew = {
+                showWorkspaceSwitcher = false
+                drawerViewModel.openCreateWorkspace()
+            },
+            onDismiss = { showWorkspaceSwitcher = false },
         )
-    } else {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(ChatDimens.drawerItemPadding),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(R.string.drawer_title),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.weight(1f),
-            )
-            IconButton(onClick = onNewChatClick) {
-                Icon(
-                    imageVector = AppIcons.Chat_New,
-                    contentDescription = stringResource(R.string.chat_new_chat),
-                )
-            }
-        }
+    }
+
+    if (createState.visible) {
+        DrawerCreateWorkspaceDialog(
+            state = createState,
+            onNameChange = drawerViewModel::onCreateWorkspaceNameChange,
+            onBrowseDirectory = drawerViewModel::onBrowseCreateDirectory,
+            onUsePrivateDirectory = drawerViewModel::onUsePrivateDirectory,
+            onCreateSubdirectory = drawerViewModel::onCreateSubdirectory,
+            onConfirm = drawerViewModel::confirmCreateWorkspace,
+            onDismiss = drawerViewModel::dismissCreateWorkspace,
+        )
     }
 }
 
-// 抽屉底部多选操作栏：置顶/取消置顶 + 删除（删除走 SessionDeletion 用例）。
-// 置顶动态语义：全选中都置顶 → 取消置顶；含任一未置顶 → 置顶。
 @Composable
 private fun DrawerMultiSelectFooter(
     items: List<SessionListItem>,
@@ -170,14 +168,12 @@ private fun DrawerMultiSelectFooter(
             onExit()
         },
         onDelete = {
-            // 必须先同步快照：onExit 会立刻清空 selectedIds
             onDeleteSessions(selectedIds.toList())
             onExit()
         },
     )
 }
 
-// 顶部多选标题栏：已选择 N 个会话 + 右侧叉号退出多选。
 @Composable
 private fun MultiSelectHeader(
     count: Int,
@@ -203,7 +199,6 @@ private fun MultiSelectHeader(
     }
 }
 
-// 底部多选操作栏：置顶 / 取消置顶 + 删除（删除走 error 色）。
 @Composable
 private fun MultiSelectActions(
     pinLabel: String,
@@ -226,7 +221,6 @@ private fun MultiSelectActions(
     }
 }
 
-// 抽屉底部昼夜时钟接线：打开抽屉按需刷新（跨天重算/24h 粗定位）；未授权点击时申请模糊定位权限，已授权点击即强制刷新。
 @Composable
 private fun DrawerDayNightFooter(
     active: Boolean,
