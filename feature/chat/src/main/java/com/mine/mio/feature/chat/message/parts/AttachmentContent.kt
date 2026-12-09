@@ -64,7 +64,7 @@ internal fun ImageAttachment(
     widthScale: Float = 1f,
     userAttachment: Boolean = false,
 ) {
-    val savedSize = if (userAttachment) LocalSentImageSizes.current[url] else null
+    val savedSize = LocalSentImageSizes.current[url]
     if (url.startsWith(MediaReferencePrefix)) {
         CloudImageAttachment(url, modifier, userAttachment = userAttachment, savedSize = savedSize)
         return

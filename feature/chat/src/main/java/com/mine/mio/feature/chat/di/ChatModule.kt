@@ -58,6 +58,7 @@ val chatModule = module {
             nodeFiles = getOrNull(),
             attachmentRepo = getOrNull(),
             slashRegistry = getOrNull(),
+            a2uiPreheater = com.mine.mio.feature.chat.message.parts.A2uiColdPreheater(get(), get(), get()),
         )
     }
     // 子代理页的会话作用域宿主工厂：主聊天宿主仍是进程单例，只在子代理入口按会话建一份；切节点时清场防泄漏。

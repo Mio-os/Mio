@@ -15,6 +15,7 @@ internal data class PreparedChatContent(
     val canLoadNewer: Boolean = true,
     val tailReady: Boolean = true,
     val sentImageSizes: Map<String, MediaImageSize> = emptyMap(),
+    val lookedUpImageRefs: Set<String> = emptySet(),
 )
 
 // 历史冷消息等待 FinalMarkdownCache 预热；当前在飞或刚原位升格的前台回复直接直通最新内容（零冻结、零截留）。
@@ -32,7 +33,7 @@ internal fun PreparedChatContent.withPresentedTail(
     val immediate = buildList {
         for (index in start until source.size) {
             val message = source[index]
-            if (waitForSentImages && message.hasUnpreparedSentImage(sentImageSizes)) break
+            if (waitForSentImages && message.hasUnpreparedSentImage(sentImageSizes, lookedUpImageRefs)) break
             if (message.role != ChatRole.Assistant || message.id == liveReplyId || message.id in livePresentedIds) {
                 add(message)
             } else {
@@ -44,8 +45,10 @@ internal fun PreparedChatContent.withPresentedTail(
     return copy(messages = messages + immediate, versions = content.versions)
 }
 
-internal fun ChatMessage.hasUnpreparedSentImage(sizes: Map<String, MediaImageSize>): Boolean =
-    role == ChatRole.User && parts.any { it is ChatMessagePart.Image && it.url !in sizes }
+internal fun ChatMessage.hasUnpreparedSentImage(
+    sizes: Map<String, MediaImageSize>,
+    lookedUp: Set<String> = emptySet(),
+): Boolean = parts.any { it is ChatMessagePart.Image && it.url !in sizes && it.url !in lookedUp }
 
 internal fun sentImageReferences(
     messages: List<ChatMessage>,
@@ -54,7 +57,6 @@ internal fun sentImageReferences(
 ): Set<String> = buildSet {
     for (index in indices) {
         val message = messages[index]
-        if (message.role != ChatRole.User) continue
         for (part in message.parts) {
             if (part is ChatMessagePart.Image && seen.add(part.url)) add(part.url)
         }
@@ -78,6 +80,7 @@ internal fun restoreFromMemory(
     newerCount: Int,
     liveOffset: Int,
     waitForSentImages: Boolean,
+    hasUnpreparedContent: ((ChatMessage) -> Boolean)? = null,
 ): PreparedChatContent? {
     if (settled.isEmpty()) return PreparedChatContent(emptyList(), versions, emptyMap(), hasOlder, newerCount)
     val range = firstPreparedRange(settled, saved)
@@ -86,6 +89,7 @@ internal fun restoreFromMemory(
     for (index in range) {
         val message = settled[index]
         if (waitForSentImages && message.hasUnpreparedSentImage(emptyMap())) return null
+        if (hasUnpreparedContent?.invoke(message) == true) return null
         val depth = settled.lastIndex - index + newerCount + liveOffset
         bodies[message.id] = cachedPreparedMessage(message, depth, inputs) ?: return null
     }
