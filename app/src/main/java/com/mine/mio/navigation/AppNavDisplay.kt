@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.collect
 import org.koin.compose.koinInject
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,7 +25,6 @@ import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.domain.session.resolveMemoryOwner
 import com.mine.mio.core.editor.source.EditorSessionRegistry
 import com.mine.mio.core.model.log.MineLog
-import com.mine.mio.core.model.log.ProbeGate
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.feature.chat.ChatScreen
 import com.mine.mio.feature.automation.navigation.AutomationRoute
@@ -284,29 +282,20 @@ internal fun AppNavDisplay(
         },
     )
     // 转场空窗手势拦截：必须放 NavDisplay 之后（OnBackPressedDispatcher LIFO，后注册先拿手势）；
-    // morph 窗口内抢到手势即消费，松手过线按 onBack 同款协议 pop，取消则 morph 继续播完
-    PredictiveBackHandler(enabled = morphActive) { progress ->
+    // 仅在 chat ↔ home 缩放对且 morph 播放中拦截，绝不波及设置/提供商等任何子页；
+    // 非预测式返回（如 vivo OriginOS / 三键导航）progress 为空流，collect 正常结束即代表确认返回，
+    // 唯有手势中途取消才会抛 CancellationException（绝不得用 receivedEvent 吞掉空流返回）。
+    val morphInterceptEnabled = morphActive && zoomNav.value &&
+        (backStack.lastOrNull() is HomeRoute || backStack.lastOrNull() is ChatRoute)
+    PredictiveBackHandler(enabled = morphInterceptEnabled) { progress ->
         try {
-            // 完整消费手势流，空流收口时保留当前页面。
-            var receivedEvent = false
-            progress.collect { receivedEvent = true }
-            if (receivedEvent && backStack.size > 1) {
+            progress.collect {}
+            if (backStack.size > 1) {
                 zoomNav.value = backStack.last() is HomeRoute
                 backStack.removeLastOrNull()
             }
         } catch (e: CancellationException) {
             throw e
-        }
-    }
-    // 取证探针（BackProbe / VIVO iQOO13 全页面侧滑返回失灵案 2026-11-13）：ProbeGate.ON 时
-    // 顶到 LIFO 栈顶接管系统返回——记到达日志 + 按 onBack 同款协议 pop。三态判读：
-    // ①健康机（OPPO）有日志且能返回 = 探针自身工作正常；②故障机有日志且能返回 = 派发链活着，
-    // 断点在 nav3 内部回调链；③故障机无日志无动作 = 返回派发根本没进 app 进程（桥接/OEM 层）。
-    BackHandler(enabled = ProbeGate.BACK_GESTURE_PROBE_ON) {
-        MineLog.w("BackProbe", "system back arrived: dispatch chain alive (probe consumed)")
-        if (backStack.size > 1) {
-            zoomNav.value = backStack.last() is HomeRoute
-            backStack.removeLastOrNull()
         }
     }
 }
