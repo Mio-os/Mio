@@ -99,9 +99,6 @@ class AssistantEditViewModel(
 
     // 预压缩比例（0 = 关闭，30..90）。
     fun onCompressPrecompactPercentChange(value: Int) = update { it.copy(compressPrecompactPercent = value) }
-    fun onGradientBackgroundToggle(enabled: Boolean) = update { it.copy(useGradientBackground = enabled) }
-    fun onBackgroundChange(value: String) = update { it.copy(background = value) }
-    fun onBackgroundOpacityChange(value: Float) = update { it.copy(backgroundOpacity = value) }
     fun onAvatarChange(value: String) = update { it.copy(avatar = value) }
 
 }

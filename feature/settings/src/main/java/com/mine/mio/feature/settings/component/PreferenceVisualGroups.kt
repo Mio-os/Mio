@@ -8,10 +8,11 @@ import androidx.compose.ui.res.stringResource
 import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.ValuePill
 import com.mine.mio.core.designsystem.theme.PresetFontGroups
+import com.mine.mio.core.model.ChatBackgroundSettings
 import com.mine.mio.core.model.CustomFontGroup
 import com.mine.mio.feature.settings.R
 
-// 偏好·外观子页的三个分区气泡（仅本模块消费）
+// 偏好·外观子页的四个分区气泡（仅本模块消费）
 
 // 主题气泡：动态颜色开关 + 自定义主题入口
 @Composable
@@ -19,7 +20,14 @@ internal fun VisualThemeGroup(
     dynamicColor: Boolean,
     onDynamicColorToggle: (Boolean) -> Unit,
     onThemeConfigClick: () -> Unit,
+    chatBackground: ChatBackgroundSettings = ChatBackgroundSettings(),
+    onBackgroundClick: () -> Unit = {},
 ) {
+    val bgLabel = when {
+        chatBackground.useGradientBackground -> stringResource(R.string.settings_background_mode_gradient)
+        chatBackground.activeBackground.isNotBlank() -> stringResource(R.string.settings_background_mode_image)
+        else -> stringResource(R.string.settings_background_mode_solid)
+    }
     CardGroup(title = { Text(stringResource(R.string.settings_sub_theme)) }) {
         item(
             headlineContent = { Text(stringResource(R.string.settings_dynamic_color)) },
@@ -30,6 +38,12 @@ internal fun VisualThemeGroup(
             onClick = onThemeConfigClick,
             headlineContent = { Text(stringResource(R.string.settings_custom_theme)) },
             supportingContent = { Text(stringResource(R.string.settings_custom_theme_desc)) },
+        )
+        item(
+            onClick = onBackgroundClick,
+            headlineContent = { Text(stringResource(R.string.settings_item_background)) },
+            supportingContent = { Text(stringResource(R.string.settings_item_background_desc)) },
+            trailingContent = { ValuePill(text = bgLabel) },
         )
     }
 }

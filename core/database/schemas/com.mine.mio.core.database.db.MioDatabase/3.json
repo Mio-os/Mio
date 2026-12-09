@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 3,
-    "identityHash": "5d37e0967dfa84b673cc67fac8600103",
+    "identityHash": "e0d2504348226ba8f54c6f35d1897ec7",
     "entities": [
       {
         "tableName": "assistant",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `avatar` TEXT NOT NULL, `description` TEXT NOT NULL, `personality` TEXT NOT NULL, `scenario` TEXT NOT NULL, `first_message` TEXT NOT NULL, `mes_examples` TEXT NOT NULL, `alternate_greetings` TEXT NOT NULL, `background` TEXT NOT NULL, `use_gradient_background` INTEGER NOT NULL, `background_opacity` REAL NOT NULL, `sort_order` INTEGER NOT NULL, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `avatar` TEXT NOT NULL, `description` TEXT NOT NULL, `personality` TEXT NOT NULL, `scenario` TEXT NOT NULL, `first_message` TEXT NOT NULL, `mes_examples` TEXT NOT NULL, `alternate_greetings` TEXT NOT NULL, `sort_order` INTEGER NOT NULL, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -60,24 +60,6 @@
             "fieldPath": "alternateGreetings",
             "columnName": "alternate_greetings",
             "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "background",
-            "columnName": "background",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "useGradientBackground",
-            "columnName": "use_gradient_background",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "backgroundOpacity",
-            "columnName": "background_opacity",
-            "affinity": "REAL",
             "notNull": true
           },
           {
@@ -1648,7 +1630,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '5d37e0967dfa84b673cc67fac8600103')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'e0d2504348226ba8f54c6f35d1897ec7')"
     ]
   }
 }

@@ -130,6 +130,7 @@ fun repositoryCoreModule(
     videoFileInspector: Scope.() -> VideoFileInspector = { DefaultVideoFileInspector },
     initialUserProfile: Scope.() -> UserProfile = { UserProfile() },
     onUserProfileChanged: Scope.() -> ((UserProfile) -> Unit) = { {} },
+    referencedBackgrounds: Scope.() -> (() -> Collection<String>) = { { emptyList() } },
 ): Module = module {
     single<ApiKeyCipher> { cipher(paths()) }
     single {
@@ -183,9 +184,14 @@ fun repositoryCoreModule(
     // 硬连接私密图片实时清理器（avatars/backgrounds）与服务端节点用户档案仓库（落盘 mio.db server_setting）
     single {
         val koin = getKoin()
-        PrivateImageCleaner(paths().filesDir, get()) {
-            koin.getOrNull<UserProfileRepository>(named("local_backend"))?.userProfileSnapshot()?.avatar.orEmpty()
-        }
+        PrivateImageCleaner(
+            filesDir = paths().filesDir,
+            assistantDao = get(),
+            userAvatarProvider = {
+                koin.getOrNull<UserProfileRepository>(named("local_backend"))?.userProfileSnapshot()?.avatar.orEmpty()
+            },
+            backgroundPathsProvider = referencedBackgrounds(),
+        )
     }
     single { ServerUserProfileRepositoryImpl(get(), get(), initialUserProfile(), onUserProfileChanged()) }
     single<UserProfileRepository>(named("local_backend")) { get<ServerUserProfileRepositoryImpl>() }

@@ -3,6 +3,7 @@ package com.mine.mio.core.repository
 import com.mine.mio.core.datastore.PreferenceSettingsDataStore
 import com.mine.mio.core.datastore.SettingsDataStore
 import com.mine.mio.core.model.AssistantHeaderDisplay
+import com.mine.mio.core.model.ChatBackgroundSettings
 import com.mine.mio.core.model.ColorMode
 import com.mine.mio.core.model.CustomFontGroup
 import com.mine.mio.core.model.CustomTheme
@@ -22,6 +23,7 @@ class SettingsRepositoryImpl(
     private val settingsDataStore: SettingsDataStore,
     private val preferenceDataStore: PreferenceSettingsDataStore,
     private val onAvatarReplaced: suspend (String) -> Unit = {},
+    private val onBackgroundRemoved: suspend (String) -> Unit = {},
 ) : SettingsRepository {
 
     override val themeSettings: Flow<ThemeSettings> = settingsDataStore.themeSettings
@@ -45,6 +47,11 @@ class SettingsRepositoryImpl(
     override fun fontSettingsSnapshot(): FontSettings = settingsDataStore.fontSettingsSnapshot()
 
     override val crashAutoLogEnabled: Flow<Boolean> = settingsDataStore.crashAutoLogEnabled
+
+    override val chatBackgroundSettings: Flow<ChatBackgroundSettings> = settingsDataStore.chatBackgroundSettings
+
+    override fun chatBackgroundSettingsSnapshot(): ChatBackgroundSettings =
+        settingsDataStore.chatBackgroundSettingsSnapshot()
 
 
     override suspend fun setColorMode(mode: ColorMode) {
@@ -156,6 +163,27 @@ class SettingsRepositoryImpl(
 
     override suspend fun setCrashAutoLogEnabled(enabled: Boolean) {
         settingsDataStore.setCrashAutoLogEnabled(enabled)
+    }
+
+    override suspend fun setActiveBackground(path: String) {
+        settingsDataStore.setActiveBackground(path)
+    }
+
+    override suspend fun addBackground(path: String) {
+        settingsDataStore.addBackground(path)
+    }
+
+    override suspend fun removeBackground(path: String) {
+        settingsDataStore.removeBackground(path)
+        if (path.isNotBlank()) onBackgroundRemoved(path)
+    }
+
+    override suspend fun setUseGradientBackground(enabled: Boolean) {
+        settingsDataStore.setUseGradientBackground(enabled)
+    }
+
+    override suspend fun setBackgroundOpacity(opacity: Float) {
+        settingsDataStore.setBackgroundOpacity(opacity)
     }
 
 }

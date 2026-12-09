@@ -156,7 +156,7 @@ fun ChatScreen(
         keepScreenOn = foreground && (chrome.generating || voiceState.isRecording),
     ) {
         ChatScreenFrame(
-            currentAssistant = shell.currentAssistant,
+            chatBackground = shell.chatBackground,
             hazeState = hazeState,
             drawerState = drawerState,
             browserActive = browserActive,

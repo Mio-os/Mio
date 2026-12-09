@@ -57,7 +57,7 @@ class AppConfigToolsTest {
         assistants.add(
             Assistant(
                 id = "a1", name = "旧名", avatar = "默", modelId = "m1",
-                description = "旧描述", personality = "旧性格", background = "旧背景",
+                description = "旧描述", personality = "旧性格",
                 localTools = listOf("workenv"), presetId = "p1", regexEnabled = false,
             ),
         )
@@ -85,7 +85,6 @@ class AppConfigToolsTest {
         assertEquals("w1", saved.workenvId)
         assertEquals(0, saved.compressPrecompactPercent)
         assertEquals("旧性格", saved.personality, "未给字段不得被冲掉")
-        assertEquals("旧背景", saved.background)
         assertEquals(listOf("workenv"), saved.localTools)
         assertTrue(result.text.startsWith("✅"), result.text)
         assertTrue("下一个请求" in result.text, result.text)
