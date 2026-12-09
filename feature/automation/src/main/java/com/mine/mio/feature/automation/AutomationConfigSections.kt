@@ -6,6 +6,7 @@ import androidx.compose.ui.res.stringResource
 import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.ConfigurationValue
 import com.mine.mio.core.designsystem.component.WideCapsule
+import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.component.rememberModelBinding
 import com.mine.mio.core.model.AutomationTask
 import com.mine.mio.core.model.ModelInfo
@@ -41,14 +42,18 @@ internal fun ConfigSection(
             onClick = onOpenBindings,
             headlineContent = { Text(stringResource(R.string.automation_bindings)) },
             supportingContent = {
-                ConfigurationValue(stringResource(R.string.automation_preset_label)) { WideCapsule(text = presetName, noneText = none) }
+                ConfigurationValue(stringResource(R.string.automation_preset_label)) {
+                    WideCapsule(text = presetName, noneText = none, leadingIcon = AppIcons.Settings_Preset)
+                }
             },
         )
         item(
             onClick = onOpenTools,
             headlineContent = { Text(stringResource(R.string.automation_tools_label)) },
             supportingContent = {
-                ConfigurationValue(stringResource(R.string.automation_tools_desc)) { WideCapsule(text = toolsValue, noneText = none) }
+                ConfigurationValue(stringResource(R.string.automation_tools_desc)) {
+                    WideCapsule(text = toolsValue, noneText = none, leadingIcon = AppIcons.Settings_Tools)
+                }
             },
         )
     }

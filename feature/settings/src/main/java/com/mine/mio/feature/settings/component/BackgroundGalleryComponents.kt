@@ -1,13 +1,20 @@
 package com.mine.mio.feature.settings.component
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -31,105 +38,44 @@ import coil3.compose.AsyncImage
 import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.TextInputDialog
 import com.mine.mio.core.designsystem.component.ValuePill
+import com.mine.mio.core.designsystem.component.bindingItem
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.model.ChatBackgroundSettings
 import com.mine.mio.feature.settings.R
 import kotlin.math.roundToInt
 
-private val BackgroundThumbSize = 40.dp
+private val BackgroundThumbSize = 36.dp
 private val BackgroundThumbCorner = 8.dp
+private val PickerListMaxHeight = 200.dp
 private val OpacitySliderWidth = 140.dp
 
+// 背景主设置组：动态渐变开关 + 全局配置同款「聊天背景」绑定胶囊（短按切换或更改，长按删除）。
 @Composable
-internal fun BackgroundGradientGroup(
-    checked: Boolean,
-    onToggle: (Boolean) -> Unit,
+internal fun BackgroundSettingsGroup(
+    settings: ChatBackgroundSettings,
+    onGradientToggle: (Boolean) -> Unit,
+    onBackgroundClick: () -> Unit,
+    onBackgroundLongClick: () -> Unit,
 ) {
+    val activeLabel = settings.activeBackground
+        .takeIf { !settings.useGradientBackground && it.isNotBlank() }
+        ?.let { path -> path.substringAfterLast('/').ifBlank { path } }
+
     CardGroup(title = { Text(stringResource(R.string.settings_sub_background)) }) {
         item(
             headlineContent = { Text(stringResource(R.string.settings_background_gradient)) },
             supportingContent = { Text(stringResource(R.string.settings_background_gradient_desc)) },
-            trailingContent = { Switch(checked = checked, onCheckedChange = onToggle) },
+            trailingContent = { Switch(checked = settings.useGradientBackground, onCheckedChange = onGradientToggle) },
         )
-    }
-}
-
-@Composable
-internal fun BackgroundGalleryGroup(
-    settings: ChatBackgroundSettings,
-    onSelectSolid: () -> Unit,
-    onSelectImage: (String) -> Unit,
-    onDeleteImage: (String) -> Unit,
-    onAddClick: () -> Unit,
-) {
-    val solidSelected = !settings.useGradientBackground && settings.activeBackground.isBlank()
-    CardGroup(title = { Text(stringResource(R.string.settings_background_gallery)) }) {
-        item(
-            onClick = onSelectSolid,
-            leadingContent = {
-                Icon(
-                    imageVector = AppIcons.Settings_Theme,
-                    contentDescription = null,
-                    modifier = Modifier.size(Dimens.iconMedium),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-            },
-            headlineContent = { Text(stringResource(R.string.settings_background_solid_option)) },
-            supportingContent = { Text(stringResource(R.string.settings_background_solid_desc)) },
-            trailingContent = {
-                if (solidSelected) ValuePill(text = stringResource(R.string.settings_background_active))
-            },
-        )
-        settings.savedBackgrounds.forEach { path ->
-            val selected = !settings.useGradientBackground && settings.activeBackground == path
-            item(
-                onClick = { onSelectImage(path) },
-                leadingContent = {
-                    AsyncImage(
-                        model = path,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(BackgroundThumbSize)
-                            .clip(RoundedCornerShape(BackgroundThumbCorner)),
-                    )
-                },
-                headlineContent = {
-                    Text(
-                        text = path.substringAfterLast('/').ifBlank { path },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                trailingContent = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
-                    ) {
-                        if (selected) ValuePill(text = stringResource(R.string.settings_background_active))
-                        IconButton(onClick = { onDeleteImage(path) }) {
-                            Icon(
-                                imageVector = AppIcons.Settings_Delete,
-                                contentDescription = stringResource(R.string.settings_background_remove_title),
-                                modifier = Modifier.size(Dimens.iconMedium),
-                            )
-                        }
-                    }
-                },
-            )
-        }
-        item(
-            onClick = onAddClick,
-            leadingContent = {
-                Icon(
-                    imageVector = AppIcons.Add,
-                    contentDescription = null,
-                    modifier = Modifier.size(Dimens.iconMedium),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-            },
-            headlineContent = { Text(stringResource(R.string.settings_background_add)) },
+        bindingItem(
+            title = { stringResource(R.string.settings_item_background) },
+            boundName = activeLabel,
+            noneText = { stringResource(R.string.settings_background_none) },
+            onClick = onBackgroundClick,
+            onLongClick = onBackgroundLongClick.takeIf { settings.activeBackground.isNotBlank() },
+            description = { stringResource(R.string.settings_background_binding_desc) },
+            leadingIcon = AppIcons.Composer_Image,
         )
     }
 }
@@ -167,8 +113,12 @@ internal fun BackgroundOpacityGroup(
     }
 }
 
+// 聊天背景选择/添加弹窗：已有图时支持一键切换/删除；底部对称两按钮「相册选择」|「图片链接」单行不换行。
 @Composable
-internal fun AddBackgroundDialog(
+internal fun BackgroundPickerDialog(
+    settings: ChatBackgroundSettings,
+    onSelectImage: (String) -> Unit,
+    onDeleteImage: (String) -> Unit,
     onPickPhoto: () -> Unit,
     onConfirmUrl: (String) -> Unit,
     onDismiss: () -> Unit,
@@ -178,14 +128,73 @@ internal fun AddBackgroundDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.settings_background_add)) },
+        title = { Text(stringResource(R.string.settings_item_background)) },
         text = {
-            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-                Button(onClick = onPickPhoto, modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.settings_background_photo))
+            Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingM)) {
+                if (settings.savedBackgrounds.isNotEmpty()) {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = PickerListMaxHeight),
+                        verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
+                    ) {
+                        items(settings.savedBackgrounds, key = { it }) { path ->
+                            val selected = !settings.useGradientBackground && settings.activeBackground == path
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(BackgroundThumbCorner))
+                                    .clickable { onSelectImage(path) }
+                                    .padding(vertical = Dimens.spacingXs, horizontal = Dimens.spacingXs),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+                            ) {
+                                AsyncImage(
+                                    model = path,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(BackgroundThumbSize)
+                                        .clip(RoundedCornerShape(BackgroundThumbCorner)),
+                                )
+                                Text(
+                                    text = path.substringAfterLast('/').ifBlank { path },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (selected) ValuePill(text = stringResource(R.string.settings_background_active))
+                                IconButton(onClick = { onDeleteImage(path) }) {
+                                    Icon(
+                                        imageVector = AppIcons.Settings_Delete,
+                                        contentDescription = stringResource(R.string.settings_background_remove_title),
+                                        modifier = Modifier.size(Dimens.iconMedium),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                 }
-                OutlinedButton(onClick = { showUrlDialog = true }, modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.settings_background_link))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+                ) {
+                    Button(onClick = onPickPhoto, modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.settings_background_photo),
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                    OutlinedButton(onClick = { showUrlDialog = true }, modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.settings_background_link),
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
                 }
             }
         },

@@ -17,6 +17,7 @@ import com.mine.mio.core.designsystem.component.SegmentedChoiceRow
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.SingleOptionPickerDialog
 import com.mine.mio.core.designsystem.component.WideCapsule
+import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
@@ -80,7 +81,11 @@ private fun PetTargetGroup(state: PetConfigUiState, onPick: (PetTargetMode) -> U
             headlineContent = { Text("绑定目标") },
             supportingContent = {
                 Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-                    WideCapsule(text = state.targetLabel, noneText = if (state.binding == null) "选择助手或会话" else "目标已不可用")
+                    WideCapsule(
+                        text = state.targetLabel,
+                        noneText = if (state.binding == null) "选择助手或会话" else "目标已不可用",
+                        leadingIcon = AppIcons.Settings_Assistant,
+                    )
                     Text(
                         when (state.mode) {
                             PetTargetMode.Assistant -> "每次完全重开 App 后，首次发送新建会话"

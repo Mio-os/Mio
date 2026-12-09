@@ -4,8 +4,6 @@ import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,21 +16,19 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.mio.core.designsystem.component.SettingsPage
-import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.ChatBackgroundSettings
-import com.mine.mio.feature.settings.component.AddBackgroundDialog
-import com.mine.mio.feature.settings.component.BackgroundGalleryGroup
-import com.mine.mio.feature.settings.component.BackgroundGradientGroup
 import com.mine.mio.feature.settings.component.BackgroundOpacityGroup
+import com.mine.mio.feature.settings.component.BackgroundPickerDialog
 import com.mine.mio.feature.settings.component.BackgroundPreviewCard
+import com.mine.mio.feature.settings.component.BackgroundSettingsGroup
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
 import java.io.File
 
-// 偏好·外观 → 聊天背景配置页：动态渐变开关 + 多图添加/切换/删除 + 不透明度调节。
+// 偏好·外观 → 聊天背景配置页：渐变背景开关 + 全局配置同款「聊天背景」绑定胶囊（短按切换/更改，长按删除回退纯色默认）+ 预览与透明度。
 @Composable
 fun SettingsBackgroundScreen(
     viewModel: SettingsViewModel = koinViewModel(),
@@ -41,7 +37,7 @@ fun SettingsBackgroundScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var showAddDialog by remember { mutableStateOf(false) }
+    var showPickerDialog by remember { mutableStateOf(false) }
     var pendingDeletePath by remember { mutableStateOf<String?>(null) }
 
     val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -55,24 +51,35 @@ fun SettingsBackgroundScreen(
     SettingsBackgroundScreenContent(
         settings = uiState.chatBackground,
         onBack = onBack,
-        onAddClick = { showAddDialog = true },
         onGradientToggle = viewModel::onGradientBackgroundToggle,
-        onSelectBackground = viewModel::onSelectBackground,
-        onRequestDelete = { pendingDeletePath = it },
+        onBackgroundClick = { showPickerDialog = true },
+        onBackgroundLongClick = {
+            val active = uiState.chatBackground.activeBackground
+            if (active.isNotBlank()) pendingDeletePath = active
+        },
         onOpacityChange = viewModel::onBackgroundOpacityChange,
     )
 
-    if (showAddDialog) {
-        AddBackgroundDialog(
+    if (showPickerDialog) {
+        BackgroundPickerDialog(
+            settings = uiState.chatBackground,
+            onSelectImage = { path ->
+                viewModel.onSelectBackground(path)
+                showPickerDialog = false
+            },
+            onDeleteImage = { path ->
+                showPickerDialog = false
+                pendingDeletePath = path
+            },
             onPickPhoto = {
-                showAddDialog = false
+                showPickerDialog = false
                 galleryLauncher.launch("image/*")
             },
             onConfirmUrl = { url ->
                 viewModel.onAddBackground(url)
-                showAddDialog = false
+                showPickerDialog = false
             },
-            onDismiss = { showAddDialog = false },
+            onDismiss = { showPickerDialog = false },
         )
     }
 
@@ -93,37 +100,20 @@ fun SettingsBackgroundScreen(
 private fun SettingsBackgroundScreenContent(
     settings: ChatBackgroundSettings,
     onBack: () -> Unit,
-    onAddClick: () -> Unit,
     onGradientToggle: (Boolean) -> Unit,
-    onSelectBackground: (String) -> Unit,
-    onRequestDelete: (String) -> Unit,
+    onBackgroundClick: () -> Unit,
+    onBackgroundLongClick: () -> Unit,
     onOpacityChange: (Float) -> Unit,
 ) {
     SettingsPage(
         title = stringResource(R.string.settings_item_background),
         onBack = onBack,
-        topBarActions = {
-            IconButton(onClick = onAddClick) {
-                Icon(
-                    imageVector = AppIcons.Add,
-                    contentDescription = stringResource(R.string.settings_background_add),
-                )
-            }
-        },
     ) {
-        BackgroundGradientGroup(
-            checked = settings.useGradientBackground,
-            onToggle = onGradientToggle,
-        )
-        BackgroundGalleryGroup(
+        BackgroundSettingsGroup(
             settings = settings,
-            onSelectSolid = {
-                onGradientToggle(false)
-                onSelectBackground("")
-            },
-            onSelectImage = onSelectBackground,
-            onDeleteImage = onRequestDelete,
-            onAddClick = onAddClick,
+            onGradientToggle = onGradientToggle,
+            onBackgroundClick = onBackgroundClick,
+            onBackgroundLongClick = onBackgroundLongClick,
         )
         if (!settings.useGradientBackground && settings.activeBackground.isNotBlank()) {
             BackgroundPreviewCard(background = settings.activeBackground)
@@ -160,10 +150,9 @@ private fun SettingsBackgroundScreenPreview() {
         SettingsBackgroundScreenContent(
             settings = ChatBackgroundSettings(useGradientBackground = false),
             onBack = {},
-            onAddClick = {},
             onGradientToggle = {},
-            onSelectBackground = {},
-            onRequestDelete = {},
+            onBackgroundClick = {},
+            onBackgroundLongClick = {},
             onOpacityChange = {},
         )
     }
