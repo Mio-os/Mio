@@ -442,10 +442,12 @@
     <string name="settings_background_mode_image">图片</string>
     <string name="settings_background_gradient">渐变背景</string>
     <string name="settings_background_gradient_desc">聊天页使用柔和动态渐变底色</string>
+    <string name="settings_background_binding_desc">短按切换或更改，长按删除</string>
+    <string name="settings_background_none">未选择</string>
     <string name="settings_background_gallery">背景图片</string>
     <string name="settings_background_add">添加背景图</string>
-    <string name="settings_background_photo">从相册选择</string>
-    <string name="settings_background_link">输入图片链接</string>
+    <string name="settings_background_photo">相册选择</string>
+    <string name="settings_background_link">图片链接</string>
     <string name="settings_background_url_title">图片链接</string>
     <string name="settings_background_url_hint">https://</string>
     <string name="settings_background_save">保存</string>
