@@ -43,7 +43,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -56,6 +55,7 @@ import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.component.EntityActionSheet
 import com.mine.mio.core.designsystem.component.EntityIcon
 import com.mine.mio.core.designsystem.component.HostDirectoryBrowserPanel
+import com.mine.mio.core.designsystem.component.ScrollableSingleLineText
 import com.mine.mio.core.designsystem.component.SheetAction
 import com.mine.mio.core.designsystem.component.TextInputDialog
 import com.mine.mio.core.designsystem.component.entityAvatarStyle
@@ -81,13 +81,14 @@ private val SwitcherRowCorner = 14.dp
 private val SwitcherAvatarSize = 44.dp
 private val SwitcherMoreButtonSize = 36.dp
 private val SwitcherMoreIconSize = 20.dp
+private val SwitcherActiveDotSize = 8.dp
+private val SwitcherActiveDotGap = 6.dp
 private const val SwitcherDividerAlpha = 0.45f
-private const val SwitcherSelectedBgAlpha = 0.42f
 private val CreateDialogMaxWidth = 344.dp
 private val CreateDialogListHeight = 256.dp
 
 // 侧边栏顶部工作区切换器：
-// 左侧 = 40dp 头像 + 工作区名称 + 紧贴名称的下拉箭头（点击打开居中精致浮窗）；右侧 = 独立「+」新建工作区。
+// 40dp 头像 + 工作区名称 + 紧贴名称的下拉箭头（点击打开居中精致浮窗，右上角自带「+」新建工作区）。
 @Composable
 internal fun DrawerWorkspaceHeaderBar(
     workspaces: List<DrawerWorkspaceOption>,
@@ -127,52 +128,38 @@ internal fun DrawerWorkspaceHeaderBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .noRippleClickable { showSwitcherDialog = true }
             .padding(
                 start = ChatDimens.drawerItemPadding,
                 top = Dimens.spacingM,
-                end = Dimens.spacingS,
+                end = ChatDimens.drawerItemPadding,
                 bottom = Dimens.spacingM,
             ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
+        EntityIcon(
+            name = activeWorkspace?.name?.trim()?.take(1)?.ifEmpty { "W" } ?: "W",
+            image = activeWorkspace?.avatar?.takeIf { it.isNotBlank() },
+            style = entityAvatarStyle(ChatDimens.drawerAssistantAvatarSize),
+        )
+        Spacer(modifier = Modifier.width(Dimens.spacingM))
+        Text(
+            text = activeWorkspace?.name.orEmpty().ifBlank { stringResource(R.string.drawer_workspace_switch_title) },
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.textColors.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        Spacer(modifier = Modifier.width(Dimens.spacingXs))
+        Icon(
+            imageVector = AppIcons.Chevron_Right,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier
-                .weight(1f)
-                .noRippleClickable { showSwitcherDialog = true },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            EntityIcon(
-                name = activeWorkspace?.name?.trim()?.take(1)?.ifEmpty { "W" } ?: "W",
-                image = activeWorkspace?.avatar?.takeIf { it.isNotBlank() },
-                style = entityAvatarStyle(ChatDimens.drawerAssistantAvatarSize),
-            )
-            Spacer(modifier = Modifier.width(Dimens.spacingM))
-            Text(
-                text = activeWorkspace?.name.orEmpty().ifBlank { stringResource(R.string.drawer_workspace_switch_title) },
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.textColors.primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            Spacer(modifier = Modifier.width(Dimens.spacingXs))
-            Icon(
-                imageVector = AppIcons.Chevron_Right,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .size(HeaderChevronSize)
-                    .rotate(90f),
-            )
-        }
-        Spacer(modifier = Modifier.width(Dimens.spacingS))
-        IconButton(onClick = onAddWorkspaceClick) {
-            Icon(
-                imageVector = AppIcons.Add,
-                contentDescription = stringResource(R.string.drawer_workspace_create),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+                .size(HeaderChevronSize)
+                .rotate(90f),
+        )
     }
 
     if (showSwitcherDialog) {
@@ -361,13 +348,6 @@ private fun DrawerWorkspaceSwitcherDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(SwitcherRowCorner))
-                                .background(
-                                    if (selected) {
-                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = SwitcherSelectedBgAlpha)
-                                    } else {
-                                        Color.Transparent
-                                    },
-                                )
                                 .clickable { onSelectWorkspace(ws.id) }
                                 .padding(horizontal = Dimens.spacingS, vertical = Dimens.spacingS),
                             verticalAlignment = Alignment.CenterVertically,
@@ -379,21 +359,32 @@ private fun DrawerWorkspaceSwitcherDialog(
                             )
                             Spacer(modifier = Modifier.width(Dimens.spacingM))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = ws.name,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                    color = MaterialTheme.textColors.primary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                if (ws.path.isNotBlank()) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
+                                        text = ws.name,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.textColors.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    if (selected) {
+                                        Spacer(modifier = Modifier.width(SwitcherActiveDotGap))
+                                        Box(
+                                            modifier = Modifier
+                                                .size(SwitcherActiveDotSize)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.textColors.success),
+                                        )
+                                    }
+                                }
+                                if (ws.path.isNotBlank()) {
+                                    ScrollableSingleLineText(
                                         text = ws.path,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.textColors.secondary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.fillMaxWidth(),
                                     )
                                 }
                             }
