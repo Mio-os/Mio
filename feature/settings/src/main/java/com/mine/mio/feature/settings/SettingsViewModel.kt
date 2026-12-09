@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.mine.mio.core.designsystem.diagnostics.UiProbeController
 import com.mine.mio.core.designsystem.diagnostics.UiProbeState
 import com.mine.mio.core.model.AssistantHeaderDisplay
+import com.mine.mio.core.model.ChatBackgroundSettings
 import com.mine.mio.core.model.ColorMode
 import com.mine.mio.core.model.CustomFontGroup
 import com.mine.mio.core.model.CustomTheme
@@ -33,13 +34,21 @@ class SettingsViewModel(
     private val nodeStateFlow: StateFlow<ActiveServerState> =
         serverNodes?.activeState ?: MutableStateFlow(ActiveServerState())
 
-    val uiState: StateFlow<SettingsUiState> = combine(
+    private val visualSlice = combine(
         settingsRepository.themeSettings,
         settingsRepository.effectSettings,
-        settingsRepository.preferenceSettings,
         settingsRepository.fontSettings,
+        settingsRepository.chatBackgroundSettings,
+    ) { theme, effect, font, bg -> VisualSlice(theme, effect, font, bg) }
+
+    val uiState: StateFlow<SettingsUiState> = combine(
+        visualSlice,
+        settingsRepository.preferenceSettings,
         nodeStateFlow,
-    ) { s, effect, preference, font, node ->
+    ) { visual, preference, node ->
+        val s = visual.theme
+        val effect = visual.effect
+        val font = visual.font
         SettingsUiState(
             colorMode = s.colorMode,
             themeId = s.themeId,
@@ -49,6 +58,7 @@ class SettingsViewModel(
             customFontGroups = font.customFontGroups,
             fontSize = font.fontSize,
             fontWeight = font.fontWeight,
+            chatBackground = visual.background,
             avatarSurge = effect.avatarSurge,
             messageAnimation = effect.messageAnimation,
             surfaceStyleMode = effect.surfaceStyleMode,
@@ -274,4 +284,31 @@ class SettingsViewModel(
             }
         }
     }
+
+    fun onSelectBackground(path: String) {
+        viewModelScope.launch { settingsRepository.setActiveBackground(path) }
+    }
+
+    fun onAddBackground(path: String) {
+        viewModelScope.launch { settingsRepository.addBackground(path) }
+    }
+
+    fun onRemoveBackground(path: String) {
+        viewModelScope.launch { settingsRepository.removeBackground(path) }
+    }
+
+    fun onGradientBackgroundToggle(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setUseGradientBackground(enabled) }
+    }
+
+    fun onBackgroundOpacityChange(opacity: Float) {
+        viewModelScope.launch { settingsRepository.setBackgroundOpacity(opacity) }
+    }
+
+    private data class VisualSlice(
+        val theme: com.mine.mio.core.model.ThemeSettings,
+        val effect: com.mine.mio.core.model.EffectSettings,
+        val font: FontSettings,
+        val background: ChatBackgroundSettings,
+    )
 }

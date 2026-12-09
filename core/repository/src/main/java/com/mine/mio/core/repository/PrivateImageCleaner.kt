@@ -7,12 +7,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
-// 硬连接私密图片实时清理器：仅删除归属 filesDir/avatars 与 filesDir/backgrounds 且已无任何助手/用户资料引用的旧文件。
+// 硬连接私密图片实时清理器：仅删除归属 filesDir/avatars 与 filesDir/backgrounds 且已无任何助手/用户资料/外观背景引用的旧文件。
 // 绝不触碰外部目录或软引用资产。
 class PrivateImageCleaner(
     private val filesDir: File,
     private val assistantDao: AssistantDao,
     private val userAvatarProvider: () -> String,
+    private val backgroundPathsProvider: () -> Collection<String> = { emptyList() },
 ) {
     suspend fun deleteIfUnreferenced(vararg candidatePaths: String) {
         if (MaintenanceGate.isActive()) return
@@ -35,7 +36,9 @@ class PrivateImageCleaner(
         val result = HashSet<String>()
         assistantDao.getAll().forEach { row ->
             resolveManagedFile(row.avatar)?.let { result.add(it.canonicalPath) }
-            resolveManagedFile(row.background)?.let { result.add(it.canonicalPath) }
+        }
+        backgroundPathsProvider().forEach { bg ->
+            resolveManagedFile(bg)?.let { result.add(it.canonicalPath) }
         }
         resolveManagedFile(userAvatarProvider())?.let { result.add(it.canonicalPath) }
         return result

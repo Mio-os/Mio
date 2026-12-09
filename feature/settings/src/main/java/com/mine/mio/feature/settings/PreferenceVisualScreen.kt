@@ -11,6 +11,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.WheelSheet
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.model.ChatBackgroundSettings
 import com.mine.mio.core.model.CustomFontGroup
 import com.mine.mio.core.model.FontSettings
 import com.mine.mio.feature.settings.component.VisualEffectGroup
@@ -26,12 +27,14 @@ fun PreferenceVisualScreen(
     onBack: () -> Unit = {},
     onThemeConfigClick: () -> Unit = {},
     onFontConfigClick: () -> Unit = {},
+    onBackgroundClick: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showFontSizeSheet by remember { mutableStateOf(false) }
     var showFontWeightSheet by remember { mutableStateOf(false) }
     PreferenceVisualScreenContent(
         dynamicColor = uiState.dynamicColor,
+        chatBackground = uiState.chatBackground,
         fontSize = uiState.fontSize,
         fontWeight = uiState.fontWeight,
         fontGroupId = uiState.fontGroupId,
@@ -45,6 +48,7 @@ fun PreferenceVisualScreen(
         onMessageAnimationToggle = viewModel::onMessageAnimationToggle,
         onScrollBounceToggle = viewModel::onScrollBounceToggle,
         onThemeConfigClick = onThemeConfigClick,
+        onBackgroundClick = onBackgroundClick,
         onFontConfigClick = onFontConfigClick,
         onFontSizeClick = { showFontSizeSheet = true },
         onFontWeightClick = { showFontWeightSheet = true },
@@ -80,6 +84,7 @@ fun PreferenceVisualScreen(
 @Composable
 private fun PreferenceVisualScreenContent(
     dynamicColor: Boolean,
+    chatBackground: ChatBackgroundSettings = ChatBackgroundSettings(),
     fontSize: Int,
     fontWeight: Int,
     fontGroupId: String,
@@ -93,6 +98,7 @@ private fun PreferenceVisualScreenContent(
     onMessageAnimationToggle: (Boolean) -> Unit,
     onScrollBounceToggle: (Boolean) -> Unit,
     onThemeConfigClick: () -> Unit,
+    onBackgroundClick: () -> Unit = {},
     onFontConfigClick: () -> Unit,
     onFontSizeClick: () -> Unit,
     onFontWeightClick: () -> Unit,
@@ -105,6 +111,8 @@ private fun PreferenceVisualScreenContent(
             dynamicColor = dynamicColor,
             onDynamicColorToggle = onDynamicColorToggle,
             onThemeConfigClick = onThemeConfigClick,
+            chatBackground = chatBackground,
+            onBackgroundClick = onBackgroundClick,
         )
         VisualFontGroup(
             fontSize = fontSize,

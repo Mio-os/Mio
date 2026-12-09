@@ -16,10 +16,11 @@ import org.koin.dsl.module
 // 客户端本机偏好仓储装配（仅 Android / 未来客户端宿主装配，无头 :server 绝不加载）。
 fun clientPrefsModule(
     onAvatarReplaced: Scope.() -> (suspend (String) -> Unit) = { {} },
+    onBackgroundRemoved: Scope.() -> (suspend (String) -> Unit) = { {} },
 ): Module = module {
     single<PetSettingsRepository> { PetSettingsRepositoryImpl(get()) }
     single<ClientActivityRepository> { ClientActivityRepositoryImpl(get()) }
-    single { SettingsRepositoryImpl(get(), get(), onAvatarReplaced()) }
+    single { SettingsRepositoryImpl(get(), get(), onAvatarReplaced(), onBackgroundRemoved()) }
     single<SettingsRepository>(named("local_backend")) { get<SettingsRepositoryImpl>() }
     single<SettingsRepository> { get<SettingsRepositoryImpl>() }
     single { SelectionStoreImpl(get()) }

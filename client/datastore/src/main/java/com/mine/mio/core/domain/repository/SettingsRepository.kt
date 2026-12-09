@@ -1,6 +1,7 @@
 package com.mine.mio.core.domain.repository
 
 import com.mine.mio.core.model.AssistantHeaderDisplay
+import com.mine.mio.core.model.ChatBackgroundSettings
 import com.mine.mio.core.model.ColorMode
 import com.mine.mio.core.model.CustomFontGroup
 import com.mine.mio.core.model.CustomTheme
@@ -48,6 +49,12 @@ interface SettingsRepository : UserProfileRepository {
 
     // 崩溃常开日志开关的持久化数据流（开启后启动即录 logcat，崩溃自动留档）
     val crashAutoLogEnabled: Flow<Boolean>
+
+    // 聊天背景外观偏好（多图切换 + 动态渐变 + 透明度）
+    val chatBackgroundSettings: Flow<ChatBackgroundSettings>
+        get() = kotlinx.coroutines.flow.flowOf(ChatBackgroundSettings())
+
+    fun chatBackgroundSettingsSnapshot(): ChatBackgroundSettings = ChatBackgroundSettings()
 
 
     // 设置颜色模式
@@ -153,6 +160,13 @@ interface SettingsRepository : UserProfileRepository {
 
     // 设置崩溃常开日志开关
     suspend fun setCrashAutoLogEnabled(enabled: Boolean)
+
+    // 聊天背景切换 / 添加 / 移除 / 渐变开关 / 不透明度
+    suspend fun setActiveBackground(path: String) = Unit
+    suspend fun addBackground(path: String) = Unit
+    suspend fun removeBackground(path: String) = Unit
+    suspend fun setUseGradientBackground(enabled: Boolean) = Unit
+    suspend fun setBackgroundOpacity(opacity: Float) = Unit
 
     // 整体替换材质配置（空串 = 清除回内置包现状）
 }

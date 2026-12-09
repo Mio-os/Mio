@@ -63,22 +63,16 @@ class AssistantRepositoryImpl(
 
     override suspend fun upsert(assistant: Assistant) {
         var oldAvatar = ""
-        var oldBackground = ""
         db.inWriteTransaction {
             val now = System.currentTimeMillis()
             val existing = assistantDao.getById(assistant.id)
             oldAvatar = existing?.avatar.orEmpty()
-            oldBackground = existing?.background.orEmpty()
             val current = if (existing == null) SessionConfig() else configDao.assistantBaseline(assistant.id).values
             assistantDao.upsert(assistant.toEntity(existing?.sortOrder ?: 0, existing?.createdAt ?: now, now))
             saveConfig(assistant.id, current, SessionConfig.of(assistant))
         }
-        val replaced = buildList {
-            if (oldAvatar.isNotBlank() && oldAvatar != assistant.avatar) add(oldAvatar)
-            if (oldBackground.isNotBlank() && oldBackground != assistant.background) add(oldBackground)
-        }
-        if (replaced.isNotEmpty()) {
-            imageCleaner?.deleteIfUnreferenced(*replaced.toTypedArray())
+        if (oldAvatar.isNotBlank() && oldAvatar != assistant.avatar) {
+            imageCleaner?.deleteIfUnreferenced(oldAvatar)
         }
     }
 
@@ -86,21 +80,19 @@ class AssistantRepositoryImpl(
         // 内置默认助手 = UI 不给删除入口（列表三点菜单不渲染）⇒ 逻辑层同口径挡死：
         // 会话按 id 可达（AI 工具/内部调用），关系闸不能只住在 UI 菜单里
         check(id != DEFAULT_ASSISTANT_ID) { "默认助手不可删除（要改请先复制一份）" }
-        // 删助手：FK 级联清掉私有世界书/正则、引用连接行与会话树；附件与头像/背景硬连接同步清扫
+        // 删助手：FK 级联清掉私有世界书/正则、引用连接行与会话树；附件与头像硬连接同步清扫
         attachments.retainExistingImages()
         var deletedAvatar = ""
-        var deletedBackground = ""
         db.inWriteTransaction {
             assistantDao.getById(id)?.let {
                 deletedAvatar = it.avatar
-                deletedBackground = it.background
                 assistantDao.delete(it)
             }
             configDao.delete(ConfigScope.ASSISTANT.name, id)
             configDao.deleteOrphanSessions()
         }
         attachments.sweepOrphans()
-        imageCleaner?.deleteIfUnreferenced(deletedAvatar, deletedBackground)
+        imageCleaner?.deleteIfUnreferenced(deletedAvatar)
     }
 
     override suspend fun assistantConfig(id: String): SessionConfig = configDao.assistantBaseline(id).values

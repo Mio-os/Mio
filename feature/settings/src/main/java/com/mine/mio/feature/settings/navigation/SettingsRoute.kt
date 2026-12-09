@@ -44,6 +44,10 @@ data object PreferenceDebugRoute : NavKey
 @Serializable
 data object SettingsThemeConfigRoute : NavKey
 
+/** 聊天背景配置（偏好·外观） */
+@Serializable
+data object SettingsBackgroundRoute : NavKey
+
 // 字体配置
 @Serializable
 data object SettingsFontConfigRoute : NavKey

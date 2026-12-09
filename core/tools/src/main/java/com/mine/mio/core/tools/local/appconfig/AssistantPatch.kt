@@ -21,9 +21,6 @@ internal object AssistantPatch {
         FieldSpec("mes_examples", "string", "角色卡·对话示例", effect = "下一请求"),
         FieldSpec("alternate_greetings", "string[]", "角色卡·备用开场白（[] = 清空）", effect = "下一请求"),
         FieldSpec("avatar", "string", "头像字/文本（展示用）", effect = "立即"),
-        FieldSpec("background", "string", "聊天背景路径（\"\" = 清空）", effect = "立即"),
-        FieldSpec("use_gradient_background", "boolean", "是否启用渐变背景", effect = "立即"),
-        FieldSpec("background_opacity", "number", "背景不透明度 0..1", effect = "立即"),
         FieldSpec("model_id", "string", "聊天模型 id（\"\" = 解绑）", refDomain = "model", effect = "仅新会话"),
         FieldSpec("local_tools", "string[]", "默认常驻本地工具组 id 数组（[] = 全关）", refDomain = "tool_group", effect = "仅新会话"),
         FieldSpec("knowledge_base_id", "string", "默认绑定知识库 id（\"\" = 解绑）", refDomain = "knowledge_base", effect = "仅新会话"),
@@ -48,7 +45,7 @@ internal object AssistantPatch {
         "name", "description", "personality", "scenario", "first_message", "mes_examples", "alternate_greetings",
     )
 
-    val DISPLAY_KEYS: Set<String> = setOf("avatar", "background", "use_gradient_background", "background_opacity")
+    val DISPLAY_KEYS: Set<String> = setOf("avatar")
 
     val SESSION_SNAPSHOT_KEYS: Set<String> = KEYS - PROMPT_KEYS - DISPLAY_KEYS
 
@@ -86,9 +83,6 @@ internal object AssistantPatch {
         list("alternate_greetings") { next.copy(alternateGreetings = it) }
 
         str("avatar") { next.copy(avatar = it) }
-        str("background") { next.copy(background = it) }
-        bool("use_gradient_background") { next.copy(useGradientBackground = it) }
-        dbl("background_opacity") { next.copy(backgroundOpacity = it.coerceIn(0f, 1f)) }
 
         str("model_id") { next.copy(modelId = it) }
         list("local_tools") { next.copy(localTools = it.distinct()) }

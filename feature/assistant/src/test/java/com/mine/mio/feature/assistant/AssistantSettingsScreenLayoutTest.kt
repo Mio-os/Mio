@@ -43,11 +43,11 @@ class AssistantSettingsScreenLayoutTest {
         compose.waitForIdle()
     }
 
-    // 满载：头像头部 + 渐变开关 + 背景胶囊（含副标题）。
+    // 满载：头像头部正常渲染（背景已迁移至偏好·外观）。
     @Test
     fun `助手设定页能完成布局`() {
         content(layoutAssistant())
-        compose.onNodeWithText("选择以覆盖，长按以删除").assertIsDisplayed()
+        compose.onNodeWithText("点击更换头像").assertIsDisplayed()
     }
 
     // 空态：助手未到 ⇒ 页面只剩骨架。

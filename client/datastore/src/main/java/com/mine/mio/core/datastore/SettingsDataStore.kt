@@ -4,8 +4,10 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.mine.mio.core.model.ChatBackgroundSettings
 import com.mine.mio.core.model.ColorMode
 import com.mine.mio.core.model.CustomFontGroup
 import com.mine.mio.core.model.CustomTheme
@@ -46,12 +48,17 @@ class SettingsDataStore(
     private val keyFontSize = intPreferencesKey("font_size")
     private val keyFontWeight = intPreferencesKey("font_weight")
     private val keyCrashAutoLog = booleanPreferencesKey("crash_auto_log")
+    private val keyChatBgActive = stringPreferencesKey("chat_bg_active")
+    private val keyChatBgSaved = stringPreferencesKey("chat_bg_saved")
+    private val keyChatBgGradient = booleanPreferencesKey("chat_bg_gradient")
+    private val keyChatBgOpacity = floatPreferencesKey("chat_bg_opacity")
 
     private val json = Json { ignoreUnknownKeys = true }
     private val themeMirror = ThemeMirror(mirrors)
     private val profileMirror = ProfileMirror(mirrors)
     private val effectMirror = EffectMirror(mirrors)
     private val fontMirror = FontMirror(mirrors)
+    private val backgroundMirror = BackgroundMirror(mirrors)
 
     val themeSettings: Flow<ThemeSettings> = store.data.map { prefs ->
         ThemeSettings(
@@ -181,5 +188,70 @@ class SettingsDataStore(
 
     suspend fun setCrashAutoLogEnabled(enabled: Boolean) {
         store.edit { prefs -> prefs[keyCrashAutoLog] = enabled }
+    }
+
+    val chatBackgroundSettings: Flow<ChatBackgroundSettings> = store.data.map { prefs ->
+        val saved = prefs[keyChatBgSaved]
+            ?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }
+            ?: emptyList()
+        ChatBackgroundSettings(
+            activeBackground = prefs[keyChatBgActive].orEmpty(),
+            savedBackgrounds = saved,
+            useGradientBackground = prefs[keyChatBgGradient] ?: false,
+            backgroundOpacity = (prefs[keyChatBgOpacity] ?: 1.0f).coerceIn(0f, 1f),
+        )
+    }.onEach { backgroundMirror.write(it) }
+
+    fun chatBackgroundSettingsSnapshot(): ChatBackgroundSettings = backgroundMirror.snapshot()
+
+    suspend fun setActiveBackground(path: String) {
+        val trimmed = path.trim()
+        store.edit { prefs ->
+            prefs[keyChatBgActive] = trimmed
+            if (trimmed.isNotBlank()) {
+                prefs[keyChatBgGradient] = false
+                val current = prefs[keyChatBgSaved]
+                    ?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }
+                    ?: emptyList()
+                if (trimmed !in current) {
+                    prefs[keyChatBgSaved] = json.encodeToString(listOf(trimmed) + current)
+                }
+            }
+        }
+    }
+
+    suspend fun addBackground(path: String) {
+        val trimmed = path.trim()
+        if (trimmed.isBlank()) return
+        store.edit { prefs ->
+            val current = prefs[keyChatBgSaved]
+                ?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }
+                ?: emptyList()
+            val next = if (trimmed in current) current else listOf(trimmed) + current
+            prefs[keyChatBgSaved] = json.encodeToString(next)
+            prefs[keyChatBgActive] = trimmed
+            prefs[keyChatBgGradient] = false
+        }
+    }
+
+    suspend fun removeBackground(path: String) {
+        store.edit { prefs ->
+            val current = prefs[keyChatBgSaved]
+                ?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }
+                ?: emptyList()
+            val next = current.filterNot { it == path }
+            prefs[keyChatBgSaved] = json.encodeToString(next)
+            if (prefs[keyChatBgActive] == path) {
+                prefs[keyChatBgActive] = ""
+            }
+        }
+    }
+
+    suspend fun setUseGradientBackground(enabled: Boolean) {
+        store.edit { prefs -> prefs[keyChatBgGradient] = enabled }
+    }
+
+    suspend fun setBackgroundOpacity(opacity: Float) {
+        store.edit { prefs -> prefs[keyChatBgOpacity] = opacity.coerceIn(0f, 1f) }
     }
 }

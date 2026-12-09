@@ -12,33 +12,33 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.component.PageBackdrop
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.StaticBlurredBackdropState
-import com.mine.mio.core.model.Assistant
+import com.mine.mio.core.model.ChatBackgroundSettings
 import dev.chrisbanes.haze.HazeState
 
-// 助理聊天背景：PageBackdrop 首个实例——MeshGradient 渐变或背景图 + 渐变遮罩由助手配置驱动；无背景退回纯色底
+// 聊天背景层（由「偏好设置 → 外观 → 聊天背景」全局驱动）：MeshGradient 渐变或图片/实况图 + 透明度，无背景退回纯色底。
 @Composable
-fun AssistantBackground(
-    assistant: Assistant?,
+fun ChatBackground(
+    settings: ChatBackgroundSettings,
     hazeState: HazeState,
     modifier: Modifier = Modifier,
     staticBackdrop: StaticBlurredBackdropState? = null,
 ) {
     val backgroundColor = MaterialTheme.colorScheme.background
-    val imagePath = assistant?.takeUnless { it.useGradientBackground }
-        ?.background?.takeIf { it.isNotBlank() }
+    val imagePath = settings.takeUnless { it.useGradientBackground }
+        ?.activeBackground?.takeIf { it.isNotBlank() }
     val motionPhotoPath = imagePath?.takeIf(::isLocalJpegBackground)
     var liveVideoActive by remember(motionPhotoPath) { mutableStateOf(false) }
     PageBackdrop(
         hazeState = hazeState,
         baseColor = backgroundColor,
         modifier = modifier,
-        gradientContent = if (assistant?.useGradientBackground == true) {
+        gradientContent = if (settings.useGradientBackground) {
             { MeshGradientBackground(Modifier.fillMaxSize()) }
         } else {
             null
         },
         imageModel = imagePath,
-        imageOpacity = assistant?.backgroundOpacity ?: 1f,
+        imageOpacity = settings.backgroundOpacity,
         imageContent = if (motionPhotoPath != null) {
             { cover ->
                 MotionPhotoBackground(
@@ -57,10 +57,10 @@ fun AssistantBackground(
 
 @Preview(showBackground = true, widthDp = 400, heightDp = 800)
 @Composable
-private fun AssistantBackgroundGradientPreview() {
+private fun ChatBackgroundGradientPreview() {
     MioTheme {
-        AssistantBackground(
-            assistant = Assistant(id = "a", name = "A", avatar = "A", modelId = "", useGradientBackground = true),
+        ChatBackground(
+            settings = ChatBackgroundSettings(useGradientBackground = true),
             hazeState = HazeState(),
         )
     }
@@ -68,8 +68,8 @@ private fun AssistantBackgroundGradientPreview() {
 
 @Preview(showBackground = true, widthDp = 400, heightDp = 800)
 @Composable
-private fun AssistantBackgroundNonePreview() {
+private fun ChatBackgroundNonePreview() {
     MioTheme {
-        AssistantBackground(assistant = null, hazeState = HazeState())
+        ChatBackground(settings = ChatBackgroundSettings(), hazeState = HazeState())
     }
 }

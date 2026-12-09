@@ -8,6 +8,7 @@ import com.mine.mio.feature.settings.PreferenceDebugScreen
 import com.mine.mio.feature.settings.PreferenceGeneralScreen
 import com.mine.mio.feature.settings.PreferenceLayoutScreen
 import com.mine.mio.feature.settings.PreferenceVisualScreen
+import com.mine.mio.feature.settings.SettingsBackgroundScreen
 import com.mine.mio.feature.settings.SettingsFontConfigScreen
 import com.mine.mio.feature.settings.SettingsFontCreateScreen
 import com.mine.mio.feature.settings.SettingsPreferencesScreen
@@ -19,6 +20,7 @@ import com.mine.mio.feature.settings.navigation.PreferenceDebugRoute
 import com.mine.mio.feature.settings.navigation.PreferenceGeneralRoute
 import com.mine.mio.feature.settings.navigation.PreferenceLayoutRoute
 import com.mine.mio.feature.settings.navigation.PreferenceVisualRoute
+import com.mine.mio.feature.settings.navigation.SettingsBackgroundRoute
 import com.mine.mio.feature.settings.navigation.SettingsFontConfigRoute
 import com.mine.mio.feature.settings.navigation.SettingsFontCreateRoute
 import com.mine.mio.feature.settings.navigation.SettingsPreferencesRoute
@@ -43,7 +45,11 @@ internal fun EntryProviderScope<NavKey>.preferenceEntries(backStack: NavBackStac
             onBack = { backStack.removeLastOrNull() },
             onThemeConfigClick = { backStack.add(SettingsThemeConfigRoute) },
             onFontConfigClick = { backStack.add(SettingsFontConfigRoute) },
+            onBackgroundClick = { backStack.add(SettingsBackgroundRoute) },
         )
+    }
+    entry<SettingsBackgroundRoute> {
+        SettingsBackgroundScreen(onBack = { backStack.removeLastOrNull() })
     }
     entry<PreferenceChatRoute> {
         PreferenceChatScreen(onBack = { backStack.removeLastOrNull() })

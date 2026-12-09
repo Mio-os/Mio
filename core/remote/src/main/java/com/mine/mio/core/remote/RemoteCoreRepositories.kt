@@ -163,12 +163,10 @@ internal class RemoteAssistantRepository(
         }
     }
 
-    // 上传本机新选的头像/背景图到 Server assistant_assets/，绝不把手机私有路径直接 PUT 进远端库。
+    // 上传本机新选的头像到 Server assistant_assets/，绝不把手机私有路径直接 PUT 进远端库。
     private suspend fun uploadLocalAssets(assistant: Assistant): Assistant {
         val avatar = syncOutgoingAsset(assistant.id, "avatar", assistant.avatar)
-        val background = syncOutgoingAsset(assistant.id, "background", assistant.background)
-        return if (avatar == assistant.avatar && background == assistant.background) assistant
-        else assistant.copy(avatar = avatar, background = background)
+        return if (avatar == assistant.avatar) assistant else assistant.copy(avatar = avatar)
     }
 
     private suspend fun syncOutgoingAsset(assistantId: String, kind: String, value: String): String {
@@ -188,13 +186,11 @@ internal class RemoteAssistantRepository(
         return uploaded
     }
 
-    // 拉取远端助手时将服务端资产路径同步缓存至 cacheDir/remote-assistant-assets/<nodeId>/ 供本地 Coil 直出。
+    // 拉取远端助手时将服务端头像路径同步缓存至 cacheDir/remote-assistant-assets/<nodeId>/ 供本地 Coil 直出。
     private suspend fun resolveAssetsForDisplay(assistant: Assistant): Assistant {
         if (assetCacheDir == null) return assistant
         val avatar = resolveIncomingAsset(assistant.id, "avatar", assistant.avatar)
-        val background = resolveIncomingAsset(assistant.id, "background", assistant.background)
-        return if (avatar == assistant.avatar && background == assistant.background) assistant
-        else assistant.copy(avatar = avatar, background = background)
+        return if (avatar == assistant.avatar) assistant else assistant.copy(avatar = avatar)
     }
 
     private suspend fun resolveIncomingAsset(assistantId: String, kind: String, serverPath: String): String {

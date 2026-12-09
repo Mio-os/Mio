@@ -9,15 +9,15 @@ import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
 import com.mine.mio.core.designsystem.theme.style.LocalStaticBlurredBackdrop
 import com.mine.mio.core.designsystem.theme.style.rememberStaticBlurredBackdropState
-import com.mine.mio.core.model.Assistant
-import com.mine.mio.feature.chat.background.AssistantBackground
+import com.mine.mio.core.model.ChatBackgroundSettings
+import com.mine.mio.feature.chat.background.ChatBackground
 import dev.chrisbanes.haze.HazeState
 
 // ChatScreen 的抽屉宿主框：挤压变换宿主 ChatDrawerHost + 背景层 + 内容插槽；
 // 背景层同步生产静态预模糊纹理（LocalStaticBlurredBackdrop）供同级聊天列表气泡零每帧模糊消费。
 @Composable
 internal fun ChatScreenFrame(
-    currentAssistant: Assistant?,
+    chatBackground: ChatBackgroundSettings,
     hazeState: HazeState,
     drawerState: DrawerState,
     browserActive: State<Boolean>,
@@ -35,8 +35,8 @@ internal fun ChatScreenFrame(
         ) {
             CompositionLocalProvider(LocalStaticBlurredBackdrop provides staticBackdrop) {
                 Box(Modifier.fillMaxSize()) {
-                    AssistantBackground(
-                        assistant = currentAssistant,
+                    ChatBackground(
+                        settings = chatBackground,
                         hazeState = hazeState,
                         staticBackdrop = staticBackdrop,
                         modifier = Modifier.fillMaxSize(),

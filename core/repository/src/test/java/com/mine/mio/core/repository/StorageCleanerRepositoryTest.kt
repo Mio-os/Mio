@@ -41,7 +41,7 @@ class StorageCleanerRepositoryTest {
         val assistants = FakeAssistantDao(
             listOf(assistant("a1", avatar = av2.absolutePath)),
         )
-        val cleaner = PrivateImageCleaner(filesDir, assistants) { "" }
+        val cleaner = PrivateImageCleaner(filesDir, assistants, userAvatarProvider = { "" })
 
         cleaner.deleteIfUnreferenced(av1.absolutePath, av2.absolutePath, external.absolutePath)
         assertFalse(av1.exists())
@@ -54,6 +54,7 @@ class StorageCleanerRepositoryTest {
         val filesDir = Files.createTempDirectory("orphan-clean-test").toFile()
         val liveAvatar = oldFile(filesDir, "avatars/live.jpg")
         val deadAvatar = oldFile(filesDir, "avatars/dead.jpg")
+        val liveBg = oldFile(filesDir, "backgrounds/live_bg.jpg")
         val deadBg = oldFile(filesDir, "backgrounds/dead_bg.jpg")
         val liveUpload = oldFile(filesDir, "upload/live.png")
         val deadUpload = oldFile(filesDir, "upload/dead.png")
@@ -89,7 +90,12 @@ class StorageCleanerRepositoryTest {
                 MemoryScope.assistant("a-dead") to mutableListOf(memFile("dead_ast_note")),
             ),
         )
-        val imageCleaner = PrivateImageCleaner(filesDir, assistants) { "" }
+        val imageCleaner = PrivateImageCleaner(
+            filesDir = filesDir,
+            assistantDao = assistants,
+            userAvatarProvider = { "" },
+            backgroundPathsProvider = { listOf(liveBg.absolutePath) },
+        )
         val repo = StorageCleanerRepositoryImpl(
             filesDir = filesDir,
             sessionDao = sessions,
@@ -127,6 +133,7 @@ class StorageCleanerRepositoryTest {
 
         // 现存引用与全部软引用资产 100% 完好
         assertTrue(liveAvatar.exists())
+        assertTrue(liveBg.exists())
         assertTrue(liveUpload.exists())
         assertTrue(liveLog.exists())
         assertTrue(liveBlob.exists())
@@ -140,8 +147,8 @@ class StorageCleanerRepositoryTest {
         assertTrue(repo.scanOrphans().isEmpty)
     }
 
-    private fun assistant(id: String, avatar: String = "", bg: String = "") = AssistantEntity(
-        id = id, name = id, avatar = avatar, background = bg, createdAt = 1L, updatedAt = 1L,
+    private fun assistant(id: String, avatar: String = "") = AssistantEntity(
+        id = id, name = id, avatar = avatar, createdAt = 1L, updatedAt = 1L,
     )
 
     private fun memFile(name: String) = MemoryFile(MemoryCategory.COMPREHENSIVE, name, "body-$name", updatedAt = 1L)

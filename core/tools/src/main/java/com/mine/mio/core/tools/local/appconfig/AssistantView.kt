@@ -62,7 +62,6 @@ internal fun renderAssistant(a: Assistant, b: BindingNames): String = buildStrin
     appendLine("· regex_group_ids: ${a.regexGroupIds.ifEmpty { listOf("（无）") }.joinToString(", ")}")
     appendLine("· compress: model=${a.compressModelId.ifBlank { "（复用聊天模型）" }} precompact=${a.compressPrecompactPercent}% trigger=${a.compressTriggerPercent}% keep=${a.compressKeepPercent}% ratio=${a.compressRatio}")
     appendLine("· enabled_hooks: ${if (a.enabledHooks.isEmpty()) "（无）" else a.enabledHooks.joinToString(", ")}")
-    appendLine("· background: ${a.background.ifBlank { "（空）" }} · gradient: ${a.useGradientBackground} · opacity: ${a.backgroundOpacity}")
     appendLine("【绑定解析】")
     appendLine("· 生效预设: ${b.presetName}（来源 ${b.presetSource}）")
     appendLine("· 引用显示正则: ${b.regexNames.ifEmpty { listOf("（无）") }.joinToString("、")}")

@@ -25,7 +25,7 @@ internal fun Route.installAssistantAssetRoutes(services: MioServerServices) {
         post {
             val id = call.requirePathParam("id") ?: return@post
             val kind = call.requirePathParam("kind") ?: return@post
-            if (kind != "avatar" && kind != "background") {
+            if (kind != "avatar") {
                 return@post call.respondError(HttpStatusCode.BadRequest, ApiErrorCodes.BAD_REQUEST, "Unsupported asset kind: $kind")
             }
             val bytes = call.receiveChannel().toByteArray()
@@ -50,12 +50,12 @@ internal fun Route.installAssistantAssetRoutes(services: MioServerServices) {
         get {
             val id = call.requirePathParam("id") ?: return@get
             val kind = call.requirePathParam("kind") ?: return@get
-            if (kind != "avatar" && kind != "background") {
+            if (kind != "avatar") {
                 return@get call.respondError(HttpStatusCode.BadRequest, ApiErrorCodes.BAD_REQUEST, "Unsupported asset kind: $kind")
             }
             val assistant = services.assistants.getById(id)
                 ?: return@get call.respondNotFound("Assistant '$id' not found")
-            val path = if (kind == "avatar") assistant.avatar else assistant.background
+            val path = assistant.avatar
             if (path.isBlank()) return@get call.respondNotFound("Assistant $kind not set")
             val file = File(path)
             if (!file.isFile) return@get call.respondNotFound("Assistant $kind file missing")

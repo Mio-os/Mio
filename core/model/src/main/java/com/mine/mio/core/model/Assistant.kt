@@ -63,9 +63,6 @@ data class Assistant(
     // ---- 角色卡：备用开场白 ----
     val alternateGreetings: List<String> = emptyList(),
     // ---- 其余 ----
-    val background: String = "",
-    val useGradientBackground: Boolean = false,
-    val backgroundOpacity: Float = 1.0f,
     val localTools: List<String> = emptyList(),
     // 绑定的知识库 id（软引用，"" = 未绑定；查不到即报未绑定）
     val knowledgeBaseId: String = "",
