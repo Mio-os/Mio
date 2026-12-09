@@ -13,7 +13,7 @@ import java.io.File
 // 为可视化目录选择面板提供快捷根清单、子目录列表与就地建目录能力。
 internal object HostDirectoryBrowser {
 
-    private const val MAX_DIR_ENTRIES = 300
+    private const val MAX_DIR_ENTRIES = 500
     private val PROJECT_INSTRUCTION_FILES = listOf("AGENTS.md", "CLAUDE.md", "GEMINI.md")
 
     fun browseRoots(engine: WorkEnvEngine, workenvId: String): HostDirectoryRoots {
@@ -67,7 +67,7 @@ internal object HostDirectoryBrowser {
         engine.workspaceStore.listAll().forEach { ws ->
             val targetDir = File(ws.path).takeIf { it.isDirectory } ?: return@forEach
             val display = HostDirectoryPathPolicy.normalizeDisplay(targetDir.canonicalFile)
-            if (native.paths.directory(display) != null && list.none { it.path == display }) {
+            if (list.none { it.path == display }) {
                 list += HostDirectoryRoot(
                     id = "workspace_${ws.id}",
                     label = ws.name,
@@ -86,16 +86,26 @@ internal object HostDirectoryBrowser {
         )
     }
 
-    fun listDirectories(engine: WorkEnvEngine, workenvId: String, path: String): HostDirectoryListing {
+    fun listDirectories(
+        engine: WorkEnvEngine,
+        workenvId: String,
+        path: String,
+        includeFiles: Boolean = false,
+    ): HostDirectoryListing {
         val roots = if (workenvId.isBlank()) engine.defaultNativeRoots() else engine.roots(workenvId)
-            ?: return HostDirectoryListing(currentPath = path, error = "绑定的工作区不存在")
+            ?: engine.defaultNativeRoots()
         val targetPath = path.trim().ifBlank { roots.paths.defaultCwd }
-        val resolved = roots.paths.directory(targetPath)
-            ?: return HostDirectoryListing(
-                currentPath = targetPath,
-                canCreate = false,
-                error = "目录不存在或无访问权限",
-            )
+        // 用户主动浏览本机/节点文件树时，只要操作系统允许读取就全部放行，不人为截拦。
+        val directCandidate = runCatching { File(targetPath).canonicalFile }.getOrNull()
+        val resolved = when {
+            directCandidate != null && directCandidate.isDirectory && directCandidate.canRead() ->
+                HostDirectoryPathPolicy.normalizeDisplay(directCandidate) to directCandidate
+            else -> roots.paths.directory(targetPath)
+        } ?: return HostDirectoryListing(
+            currentPath = targetPath,
+            canCreate = false,
+            error = "目录不存在或无访问权限",
+        )
         val (displayPath, dir) = resolved
         val parentDisplay = resolveParentDisplay(roots, displayPath, dir)
         val bridge = engine.privilegedFileBridge
@@ -104,14 +114,22 @@ internal object HostDirectoryBrowser {
             val entries = runCatching {
                 bridge.listDir(displayPath, MAX_DIR_ENTRIES)
                     .asSequence()
-                    .filter { it.isDirectory }
-                    .sortedWith(compareBy<com.mine.mio.core.model.WorkEnvFileEntry>({ it.name.startsWith(".") }, { it.name.lowercase() }))
+                    .filter { includeFiles || it.isDirectory }
+                    .sortedWith(
+                        compareBy<com.mine.mio.core.model.WorkEnvFileEntry>(
+                            { !it.isDirectory },
+                            { it.name.startsWith(".") },
+                            { it.name.lowercase() },
+                        ),
+                    )
                     .take(MAX_DIR_ENTRIES)
                     .map { child ->
                         val childPath = if (displayPath == "/") "/${child.name}" else "${displayPath.trimEnd('/')}/${child.name}"
                         HostDirectoryEntry(
                             name = child.name,
                             path = childPath,
+                            isDirectory = child.isDirectory,
+                            sizeBytes = child.sizeBytes,
                             hasProjectInstructions = false,
                             writable = st.writable,
                         )
@@ -134,15 +152,26 @@ internal object HostDirectoryBrowser {
         }
         val children = runCatching {
             dir.listFiles()?.asSequence()
-                ?.filter { it.isDirectory && it.canRead() }
-                ?.sortedWith(compareBy<File>({ it.name.startsWith(".") }, { it.name.lowercase() }))
+                ?.filter { child ->
+                    child.canRead() && (child.isDirectory || (includeFiles && child.isFile))
+                }
+                ?.sortedWith(
+                    compareBy<File>(
+                        { !it.isDirectory },
+                        { it.name.startsWith(".") },
+                        { it.name.lowercase() },
+                    ),
+                )
                 ?.take(MAX_DIR_ENTRIES)
                 ?.mapNotNull { child ->
                     val childDisplay = childDisplayPath(child) ?: return@mapNotNull null
+                    val isDir = child.isDirectory
                     HostDirectoryEntry(
                         name = child.name,
                         path = childDisplay,
-                        hasProjectInstructions = PROJECT_INSTRUCTION_FILES.any { File(child, it).isFile },
+                        isDirectory = isDir,
+                        sizeBytes = if (isDir) 0L else child.length(),
+                        hasProjectInstructions = isDir && PROJECT_INSTRUCTION_FILES.any { File(child, it).isFile },
                         writable = child.canWrite(),
                     )
                 }
@@ -169,20 +198,26 @@ internal object HostDirectoryBrowser {
         if (trimmedName.isEmpty() || trimmedName == "." || trimmedName == ".." ||
             '/' in trimmedName || '\\' in trimmedName || '\u0000' in trimmedName
         ) return null
-        val roots = if (workenvId.isBlank()) engine.defaultNativeRoots() else engine.roots(workenvId) ?: return null
+        val roots = if (workenvId.isBlank()) engine.defaultNativeRoots() else engine.roots(workenvId)
+            ?: engine.defaultNativeRoots()
         val targetParent = parentPath.trim().ifBlank { roots.paths.defaultCwd }
-        val (parentDisplay, parentDir) = roots.paths.directory(targetParent) ?: return null
+        val directParent = runCatching { File(targetParent).canonicalFile }.getOrNull()
+        val resolved = when {
+            directParent != null && directParent.isDirectory ->
+                HostDirectoryPathPolicy.normalizeDisplay(directParent) to directParent
+            else -> roots.paths.directory(targetParent)
+        } ?: return null
+        val (parentDisplay, parentDir) = resolved
         val newDir = File(parentDir, trimmedName)
         if (parentDir.isDirectory && parentDir.canWrite()) {
             if (!newDir.exists() && !newDir.mkdir()) return null
             if (!newDir.isDirectory) return null
-            val display = childDisplayPath(newDir) ?: return null
-            return roots.paths.directory(display)?.first
+            return childDisplayPath(newDir)
         }
         val bridge = engine.privilegedFileBridge?.takeIf { it.isActive() } ?: return null
         val targetPath = if (parentDisplay == "/") "/$trimmedName" else "${parentDisplay.trimEnd('/')}/$trimmedName"
         if (!bridge.mkdir(targetPath)) return null
-        return roots.paths.directory(targetPath)?.first
+        return targetPath
     }
 
     private fun appendHostQuickRoots(
@@ -270,7 +305,10 @@ internal object HostDirectoryBrowser {
 
     private fun resolveParentDisplay(roots: WorkEnvEngine.Roots, displayPath: String, dir: File): String? {
         val parent = dir.parentFile ?: return null
-        val candidate = HostDirectoryPathPolicy.normalizeDisplay(parent.canonicalFile)
+        val canon = runCatching { parent.canonicalFile }.getOrNull() ?: return null
+        val candidate = HostDirectoryPathPolicy.normalizeDisplay(canon)
+        if (candidate == displayPath) return null
+        if (canon.isDirectory && canon.canRead()) return candidate
         return roots.paths.directory(candidate)?.first?.takeIf { it != displayPath }
     }
 

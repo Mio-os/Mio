@@ -92,9 +92,9 @@ internal class RemoteWorkEnvRepository(
         }
     override suspend fun browseRoots(workenvId: String) =
         client.get<com.mine.mio.core.model.HostDirectoryRoots>("/workenvs/fs/roots?workenvId=${enc(workenvId)}")
-    override suspend fun listDirectories(workenvId: String, path: String) =
+    override suspend fun listDirectories(workenvId: String, path: String, includeFiles: Boolean) =
         client.get<com.mine.mio.core.model.HostDirectoryListing>(
-            "/workenvs/fs/dirs?workenvId=${enc(workenvId)}&path=${enc(path)}",
+            "/workenvs/fs/dirs?workenvId=${enc(workenvId)}&path=${enc(path)}&includeFiles=$includeFiles",
         )
     override suspend fun createDirectory(workenvId: String, parentPath: String, name: String): String? =
         client.post<HostDirectoryCreateDto, StringValueDto>(
@@ -115,6 +115,9 @@ internal class RemoteWorkspaceRepository(
         client.post("/workspaces", CreateWorkspaceDto(name, path))
     override suspend fun rename(id: String, name: String) {
         client.patch<NameDto, BoolResponseDto>("/workspaces/${enc(id)}/name", NameDto(name))
+    }
+    override suspend fun updateAvatar(id: String, avatar: String) {
+        client.patch<StringValueDto, BoolResponseDto>("/workspaces/${enc(id)}/avatar", StringValueDto(avatar))
     }
     override suspend fun delete(id: String) {
         client.delete<BoolResponseDto>("/workspaces/${enc(id)}")

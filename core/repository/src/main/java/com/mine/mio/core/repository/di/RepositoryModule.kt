@@ -166,10 +166,24 @@ fun repositoryCoreModule(
         NodeFileRepositoryImpl(
             filesDir = p.filesDir,
             allowedRootsProvider = {
-                val repo = koin.getOrNull<WorkEnvRepository>(named("local_backend"))
+                val wsRepo = koin.getOrNull<com.mine.mio.core.domain.repository.WorkspaceRepository>(named("local_backend"))
+                    ?: koin.getOrNull<com.mine.mio.core.domain.repository.WorkspaceRepository>()
+                val envRepo = koin.getOrNull<WorkEnvRepository>(named("local_backend"))
                     ?: koin.getOrNull<WorkEnvRepository>()
-                repo?.workEnvs?.first().orEmpty()
-                    .mapNotNull { env -> env.hostPath.takeIf { it.isNotBlank() }?.let(::File) }
+                buildList {
+                    add(p.filesDir)
+                    wsRepo?.workspaces?.first().orEmpty()
+                        .mapNotNull { ws -> ws.path.takeIf { it.isNotBlank() }?.let(::File) }
+                        .forEach(::add)
+                    envRepo?.workEnvs?.first().orEmpty()
+                        .mapNotNull { env -> env.hostPath.takeIf { it.isNotBlank() }?.let(::File) }
+                        .forEach(::add)
+                    runCatching { envRepo?.browseRoots("") }.getOrNull()?.let { roots ->
+                        roots.defaultPath.takeIf { it.isNotBlank() }?.let { add(File(it)) }
+                        roots.roots.filter { it.accessible && it.path.isNotBlank() }
+                            .forEach { add(File(it.path)) }
+                    }
+                }
             },
             registeredPathChecker = { canonical ->
                 partDao.loadAllAttachmentPaths(listOf(MessagePartType.DELIVERABLE, MessagePartType.DOCUMENT)).any { raw ->

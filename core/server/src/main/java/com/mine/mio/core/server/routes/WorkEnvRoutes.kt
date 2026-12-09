@@ -56,7 +56,8 @@ internal fun Route.installWorkEnvRoutes(services: MioServerServices, eventBus: S
             val repo = services.workEnvs ?: return@get call.respondNotImplemented("workEnvs")
             val workenvId = call.request.queryParameters["workenvId"].orEmpty()
             val path = call.request.queryParameters["path"].orEmpty()
-            call.respond(repo.listDirectories(workenvId, path))
+            val includeFiles = call.request.queryParameters["includeFiles"] == "true"
+            call.respond(repo.listDirectories(workenvId, path, includeFiles))
         }
         post("/fs/mkdir") {
             val repo = services.workEnvs ?: return@post call.respondNotImplemented("workEnvs")
@@ -238,6 +239,14 @@ internal fun Route.installWorkEnvRoutes(services: MioServerServices, eventBus: S
             val id = call.requirePathParam("id") ?: return@patch
             val body = call.receive<NameDto>()
             repo.rename(id, body.name)
+            eventBus.invalidate(InvalidateScopes.WORKSPACE, id)
+            call.respond(BoolResponseDto(true))
+        }
+        patch("/{id}/avatar") {
+            val repo = services.workspaces ?: return@patch call.respondNotImplemented("workspaces")
+            val id = call.requirePathParam("id") ?: return@patch
+            val body = call.receive<StringValueDto>()
+            repo.updateAvatar(id, body.value.orEmpty())
             eventBus.invalidate(InvalidateScopes.WORKSPACE, id)
             call.respond(BoolResponseDto(true))
         }

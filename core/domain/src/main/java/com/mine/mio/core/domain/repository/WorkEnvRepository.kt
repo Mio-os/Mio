@@ -40,9 +40,12 @@ interface WorkEnvRepository {
     // 列出当前节点（或已绑定工作区）的可达快捷根目录与默认目录。
     suspend fun browseRoots(workenvId: String = ""): HostDirectoryRoots = HostDirectoryRoots()
 
-    // 列出指定真实目录下的子目录（供可视化目录选择面板浏览）。
-    suspend fun listDirectories(workenvId: String = "", path: String): HostDirectoryListing =
-        HostDirectoryListing(currentPath = path)
+    // 列出指定真实目录下的子目录（includeFiles=true 时同时列出文件，供工作区文件浏览器使用）。
+    suspend fun listDirectories(
+        workenvId: String = "",
+        path: String,
+        includeFiles: Boolean = false,
+    ): HostDirectoryListing = HostDirectoryListing(currentPath = path)
 
     // 在目录选择面板中于指定父目录下新建子目录，返回新目录规范化路径（失败返回 null）。
     suspend fun createDirectory(workenvId: String = "", parentPath: String, name: String): String? = null

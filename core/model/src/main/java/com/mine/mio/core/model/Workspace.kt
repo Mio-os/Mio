@@ -9,6 +9,7 @@ data class Workspace(
     val id: String,
     val name: String,
     val path: String,
+    val avatar: String = "",
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
 )

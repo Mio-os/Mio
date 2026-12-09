@@ -2,6 +2,8 @@
 <resources>
     <!-- 记忆三级同构「记忆」（全局 = 设置页入口 / 助手 = 助手详情·功能配置第三项 / 会话 = 聊天配置面板；标题都叫「记忆」） -->
     <string name="memory_title">记忆</string>
+    <string name="memory_title_workspace">工作区记忆</string>
+    <string name="memory_title_workspace_named">工作区记忆 · %1$s</string>
     <string name="memory_tab_add_file">新建记忆文件</string>
     <string name="memory_create_file_title">新建记忆文件</string>
     <string name="memory_create_file_label_profile">文件名（记入用户画像）</string>

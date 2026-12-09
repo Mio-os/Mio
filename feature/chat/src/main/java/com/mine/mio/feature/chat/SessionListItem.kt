@@ -23,9 +23,10 @@ sealed interface SessionListItem {
     }
 }
 
-// 侧边栏工作区切换选项（纯真实工作区：id + 名称 + 真实目录路径）。
+// 侧边栏工作区切换选项（纯真实工作区：id + 名称 + 真实目录路径 + 可选头像）。
 data class DrawerWorkspaceOption(
     val id: String,
     val name: String,
     val path: String,
+    val avatar: String = "",
 )

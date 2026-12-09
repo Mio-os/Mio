@@ -29,7 +29,7 @@ val toolsModule = module {
     viewModelOf(::McpServersViewModel)
     viewModelOf(::McpServerDetailViewModel)
     viewModel { (owner: SessionConfigOwner) ->
-        SessionLocalToolsViewModel(owner, get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), getOrNull())
+        SessionLocalToolsViewModel(owner, get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), getOrNull(), getOrNull())
     }
     // ⚠ 带 CoroutineDispatcher 默认参的 VM 不走 viewModelOf 反射（Koin 看不见默认值，会把 io 参数当依赖去图里解析 → No definition 崩溃；
     // 手写 viewModel { } 时同样只显式传注册过的参数——io 调度器一律吃构造默认值（2026-11-10 插件详情页崩溃实证：

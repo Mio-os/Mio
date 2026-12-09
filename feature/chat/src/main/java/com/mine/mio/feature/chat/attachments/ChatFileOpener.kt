@@ -67,7 +67,15 @@ internal fun launchExternalFileViewer(
     file: File,
     mimeHint: String? = null,
 ): Boolean = runCatching {
-    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+    val authority = "${context.packageName}.fileprovider"
+    val uri = runCatching {
+        FileProvider.getUriForFile(context, authority, file)
+    }.getOrElse {
+        val exportDir = File(context.cacheDir, "workenv_open").apply { mkdirs() }
+        val exported = File(exportDir, file.name)
+        file.copyTo(exported, overwrite = true)
+        FileProvider.getUriForFile(context, authority, exported)
+    }
     val mime = mimeHint?.takeIf { it.isNotBlank() && it != "application/octet-stream" }
         ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase())
         ?: "*/*"

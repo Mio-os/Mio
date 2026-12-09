@@ -11,11 +11,13 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.domain.repository.WorkspaceRepository
 import com.mine.mio.core.model.MemoryCategory
 import com.mine.mio.core.model.MemoryFile
 import com.mine.mio.core.model.MemoryScope
 import com.mine.mio.feature.memory.component.CreateFileDialog
 import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
 
 // 按工作区作用域显示记忆文件。
 @Composable
@@ -25,6 +27,12 @@ fun WorkspaceMemoryScreen(
     onBack: () -> Unit = {},
     onFileClick: (MemoryFile) -> Unit,
 ) {
+    val workspaceRepo: WorkspaceRepository = koinInject()
+    val workspaces by workspaceRepo.workspaces.collectAsStateWithLifecycle(emptyList())
+    val workspaceName = workspaces.firstOrNull { it.id == workspaceId }?.name?.takeIf { it.isNotBlank() }
+    val pageTitle = workspaceName?.let { stringResource(R.string.memory_title_workspace_named, it) }
+        ?: stringResource(R.string.memory_title_workspace)
+
     LaunchedEffect(workspaceId) { viewModel.bind(MemoryScope.workspace(workspaceId)) }
     val shownByCategory by viewModel.shownByCategory.collectAsStateWithLifecycle()
     val loaded by viewModel.loaded.collectAsStateWithLifecycle()
@@ -53,7 +61,7 @@ fun WorkspaceMemoryScreen(
     }
 
     AssistantMemoryContent(
-        title = stringResource(R.string.memory_title),
+        title = pageTitle,
         shown = shownByCategory,
         tab = tab,
         onTabSelect = viewModel::onTabSelect,

@@ -95,6 +95,8 @@ data class HostDirectoryRoots(
 data class HostDirectoryEntry(
     val name: String,
     val path: String,
+    val isDirectory: Boolean = true,
+    val sizeBytes: Long = 0L,
     val hasProjectInstructions: Boolean = false,
     val writable: Boolean = true,
 )

@@ -9,6 +9,7 @@ import com.mine.mio.core.domain.session.SessionConfigOwner
 import com.mine.mio.core.domain.repository.KnowledgeBaseRepository
 import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.domain.repository.WorkEnvRepository
+import com.mine.mio.core.domain.repository.WorkspaceRepository
 import com.mine.mio.core.domain.repository.PresetRepository
 import com.mine.mio.core.domain.tool.PermissionEnvironment
 import com.mine.mio.core.domain.tool.PermissionEnvironmentSource
@@ -52,6 +53,7 @@ class SessionLocalToolsViewModel(
     private val workspaceSkills: WorkspaceSkillSource? = null,
     private val presets: PresetRepository? = null,
     private val workspaceSourcesInspector: WorkspaceSourcesInspector? = null,
+    private val workspaceRepo: WorkspaceRepository? = null,
 ) : ViewModel() {
 
     private val activeDraft = combine(
@@ -158,11 +160,13 @@ class SessionLocalToolsViewModel(
             _directoryPicker.value = _directoryPicker.value.copy(loading = true)
             try {
                 val current = config.value ?: configWithDraft.first()
-                val workenvId = current?.workenvId.orEmpty()
-                val initialPath = current?.workspaceCwd.orEmpty()
-                val roots = workEnvRepo.browseRoots(workenvId)
+                val wsId = current?.workspaceId?.takeIf { it.isNotBlank() }
+                    ?: selection.currentWorkspaceId.value.takeIf { it.isNotBlank() }
+                val workspacePath = wsId?.let { workspaceRepo?.getById(it)?.path }?.takeIf { it.isNotBlank() }
+                val initialPath = workspacePath ?: current?.workspaceCwd.orEmpty()
+                val roots = workEnvRepo.browseRoots("")
                 val targetPath = initialPath.ifBlank { roots.defaultPath }
-                val listing = workEnvRepo.listDirectories(workenvId, targetPath)
+                val listing = workEnvRepo.listDirectories("", targetPath, includeFiles = true)
                 _directoryPicker.value = DirectoryPickerState(
                     loaded = true,
                     loading = false,
@@ -183,12 +187,11 @@ class SessionLocalToolsViewModel(
     }
 
     fun onBrowseDirectory(path: String) {
-        val workenvId = config.value?.workenvId.orEmpty()
         directoryJob?.cancel()
         directoryJob = viewModelScope.launch {
             _directoryPicker.value = _directoryPicker.value.copy(loading = true)
             try {
-                val listing = workEnvRepo.listDirectories(workenvId, path)
+                val listing = workEnvRepo.listDirectories("", path, includeFiles = true)
                 _directoryPicker.value = _directoryPicker.value.copy(
                     loaded = true,
                     loading = false,
@@ -213,15 +216,14 @@ class SessionLocalToolsViewModel(
     }
 
     fun onRefreshDirectoryPicker() {
-        val workenvId = config.value?.workenvId.orEmpty()
         val activePath = _directoryPicker.value.listing.currentPath
         directoryJob?.cancel()
         directoryJob = viewModelScope.launch {
             _directoryPicker.value = _directoryPicker.value.copy(loading = true)
             try {
-                val roots = workEnvRepo.browseRoots(workenvId)
+                val roots = workEnvRepo.browseRoots("")
                 val targetPath = activePath.ifBlank { roots.defaultPath }
-                val listing = workEnvRepo.listDirectories(workenvId, targetPath)
+                val listing = workEnvRepo.listDirectories("", targetPath, includeFiles = true)
                 _directoryPicker.value = DirectoryPickerState(
                     loaded = true,
                     loading = false,
@@ -242,15 +244,14 @@ class SessionLocalToolsViewModel(
     }
 
     fun onCreateDirectory(name: String, onCreated: () -> Unit = {}) {
-        val workenvId = config.value?.workenvId.orEmpty()
         val parentPath = _directoryPicker.value.listing.currentPath
         if (name.isBlank() || _directoryPicker.value.creating) return
         viewModelScope.launch {
             _directoryPicker.value = _directoryPicker.value.copy(creating = true)
             try {
-                val created = workEnvRepo.createDirectory(workenvId, parentPath, name)
+                val created = workEnvRepo.createDirectory("", parentPath, name)
                 if (created != null) {
-                    val listing = workEnvRepo.listDirectories(workenvId, created)
+                    val listing = workEnvRepo.listDirectories("", created, includeFiles = true)
                     _directoryPicker.value = _directoryPicker.value.copy(
                         creating = false,
                         listing = listing,

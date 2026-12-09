@@ -18,8 +18,10 @@ import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.domain.ChatSelection
+import com.mine.mio.core.domain.repository.WorkspaceRepository
 import com.mine.mio.core.domain.session.SessionConfigOwner
 import com.mine.mio.core.model.SessionConfig
+import com.mine.mio.feature.chat.attachments.rememberChatFileOpener
 import com.mine.mio.feature.chat.navigation.LocalSessionDirectoryEditor
 import org.koin.compose.koinInject
 
@@ -42,6 +44,7 @@ internal fun SessionViewMenu(
 ) {
     val menu = rememberAppPopoverState()
     var page by rememberSaveable(configOwner) { mutableStateOf(SessionViewMenuPage.Main) }
+    val openFile = rememberChatFileOpener()
     val haze = bindings.hazeState
     MorphPopup(
         expanded = menu.expanded,
@@ -84,7 +87,10 @@ internal fun SessionViewMenu(
                     LocalSessionDirectoryEditor.current(
                         owner,
                         { page = SessionViewMenuPage.Main },
-                        menu::dismiss,
+                        { path, displayName ->
+                            menu.dismiss()
+                            openFile(path, displayName)
+                        },
                     )
                 }
             }
@@ -113,12 +119,13 @@ private fun SessionViewMainRows(
             }
         }
         HorizontalDivider()
-        val workspace = if (bindings.sessionId.isBlank()) {
-            val selection: ChatSelection = koinInject()
-            val draft by selection.draftWorkspace.collectAsStateWithLifecycle()
-            draft ?: config
-        } else config
-        val cwd = workspace?.workspaceCwd?.trim().orEmpty()
+        val selection: ChatSelection = koinInject()
+        val workspaceRepo: WorkspaceRepository = koinInject()
+        val workspaces by workspaceRepo.workspaces.collectAsStateWithLifecycle(emptyList())
+        val activeWsId by selection.currentWorkspaceId.collectAsStateWithLifecycle()
+        val targetWsId = config?.workspaceId?.takeIf { it.isNotBlank() } ?: activeWsId
+        val wsPath = workspaces.firstOrNull { it.id == targetWsId }?.path?.trim().orEmpty()
+        val cwd = wsPath.ifBlank { config?.workspaceCwd?.trim().orEmpty() }
         val subtitle = when {
             cwd.isBlank() -> "默认目录"
             cwd.length > pathPreviewChars -> compactWorkspacePath(cwd)

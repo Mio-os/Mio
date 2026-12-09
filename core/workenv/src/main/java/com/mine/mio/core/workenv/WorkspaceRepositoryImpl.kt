@@ -25,6 +25,10 @@ class WorkspaceRepositoryImpl(private val engineProvider: () -> WorkEnvEngine) :
         withContext(Dispatchers.IO) { engine.workspaceStore.rename(id, name) }
     }
 
+    override suspend fun updateAvatar(id: String, avatar: String) {
+        withContext(Dispatchers.IO) { engine.workspaceStore.updateAvatar(id, avatar) }
+    }
+
     override suspend fun delete(id: String) {
         withContext(Dispatchers.IO) { engine.workspaceStore.delete(id) }
     }

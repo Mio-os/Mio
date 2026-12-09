@@ -1,4 +1,4 @@
-package com.mine.mio.feature.tools.component
+package com.mine.mio.core.designsystem.component
 
 import android.content.Context
 import android.content.Intent
@@ -34,12 +34,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.designsystem.component.EditorTextField
+import com.mine.mio.core.designsystem.R
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.HostDirectoryRoot
-import com.mine.mio.feature.tools.R
 
 private val BreadcrumbChevronSize = 13.dp
 private val BreadcrumbHorizontal = 12.dp
@@ -55,45 +54,43 @@ private val RootPillVertical = 5.dp
 private val BannerCorner = 12.dp
 private const val SubtleBgAlpha = 0.6f
 
-internal data class DirectoryBreadcrumb(
+data class HostDirectoryBreadcrumb(
     val label: String,
     val path: String,
 )
 
 // 将规范化路径（POSIX `/a/b/c` 或 Windows `D:/a/b`）拆成逐级可点面包屑。
-internal fun parseDirectoryBreadcrumbs(path: String): List<DirectoryBreadcrumb> {
+fun parseHostDirectoryBreadcrumbs(path: String): List<HostDirectoryBreadcrumb> {
     val normalized = path.trim().replace('\\', '/')
     if (normalized.isEmpty()) return emptyList()
-    if (normalized == "/") return listOf(DirectoryBreadcrumb(label = "/", path = "/"))
-    val result = mutableListOf<DirectoryBreadcrumb>()
+    if (normalized == "/") return listOf(HostDirectoryBreadcrumb(label = "/", path = "/"))
+    val result = mutableListOf<HostDirectoryBreadcrumb>()
     val isDrivePath = normalized.length >= 2 && normalized[1] == ':'
     if (isDrivePath) {
         val drive = normalized.substring(0, 2)
-        val rootPath = "$drive/"
-        result += DirectoryBreadcrumb(label = drive, path = rootPath)
+        result += HostDirectoryBreadcrumb(label = drive, path = "$drive/")
         val rest = normalized.substring(2).trim('/')
         if (rest.isNotEmpty()) {
             var acc = drive
             rest.split('/').filter { it.isNotEmpty() }.forEach { part ->
                 acc = "$acc/$part"
-                result += DirectoryBreadcrumb(label = part, path = acc)
+                result += HostDirectoryBreadcrumb(label = part, path = acc)
             }
         }
         return result
     }
     if (normalized.startsWith("/")) {
-        result += DirectoryBreadcrumb(label = "/", path = "/")
+        result += HostDirectoryBreadcrumb(label = "/", path = "/")
     }
     var acc = if (normalized.startsWith("/")) "" else "."
     normalized.trim('/').split('/').filter { it.isNotEmpty() }.forEach { part ->
         acc = if (acc == ".") part else "$acc/$part"
-        result += DirectoryBreadcrumb(label = part, path = acc)
+        result += HostDirectoryBreadcrumb(label = part, path = acc)
     }
     return result
 }
 
-// 最长前缀匹配当前路径对应的唯一根入口，避免 `/` 与其他路径同时高亮。
-internal fun activeRootId(roots: List<HostDirectoryRoot>, currentPath: String): String? {
+fun activeHostRootId(roots: List<HostDirectoryRoot>, currentPath: String): String? {
     val normCurrent = currentPath.trim().replace('\\', '/').let {
         if (it.length > 1) it.trimEnd('/') else it
     }
@@ -113,23 +110,22 @@ internal fun activeRootId(roots: List<HostDirectoryRoot>, currentPath: String): 
         ?.id
 }
 
-// 仅当存在多个互相独立的入口（如多盘符、Android 手机存储/私有目录、已建工作区）或当前路径不在任何已知根下时展示切换条，便于一键脱困；单树正常浏览靠面包屑直达。
-internal fun filterSwitchableRoots(
+fun filterSwitchableHostRoots(
     roots: List<HostDirectoryRoot>,
     currentPath: String = "",
 ): List<HostDirectoryRoot> =
-    if (roots.size > 1 || (roots.isNotEmpty() && currentPath.isNotBlank() && activeRootId(roots, currentPath) == null)) {
+    if (roots.size > 1 || (roots.isNotEmpty() && currentPath.isNotBlank() && activeHostRootId(roots, currentPath) == null)) {
         roots
     } else {
         emptyList()
     }
 
 @Composable
-internal fun DirectoryBreadcrumbBar(
+internal fun HostDirectoryBreadcrumbBar(
     currentPath: String,
     onSelectPath: (String) -> Unit,
 ) {
-    val crumbs = remember(currentPath) { parseDirectoryBreadcrumbs(currentPath) }
+    val crumbs = remember(currentPath) { parseHostDirectoryBreadcrumbs(currentPath) }
     val scrollState = rememberScrollState()
     LaunchedEffect(currentPath) {
         scrollState.animateScrollTo(scrollState.maxValue)
@@ -184,12 +180,12 @@ internal fun DirectoryBreadcrumbBar(
 }
 
 @Composable
-internal fun DirectoryRootSwitcher(
+internal fun HostDirectoryRootSwitcher(
     roots: List<HostDirectoryRoot>,
     currentPath: String,
     onSelectRoot: (HostDirectoryRoot) -> Unit,
 ) {
-    val activeId = remember(roots, currentPath) { activeRootId(roots, currentPath) }
+    val activeId = remember(roots, currentPath) { activeHostRootId(roots, currentPath) }
     val scrollState = rememberScrollState()
     Row(
         modifier = Modifier
@@ -226,7 +222,7 @@ internal fun DirectoryRootSwitcher(
 }
 
 @Composable
-internal fun StoragePermissionBanner(
+internal fun HostStoragePermissionBanner(
     hint: String,
     onGrant: () -> Unit,
 ) {
@@ -248,7 +244,7 @@ internal fun StoragePermissionBanner(
             modifier = Modifier.weight(1f),
         )
         Text(
-            text = stringResource(R.string.tools_workspace_directory_grant_storage),
+            text = stringResource(R.string.dir_browser_grant_storage),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -261,7 +257,7 @@ internal fun StoragePermissionBanner(
 }
 
 @Composable
-internal fun CreateFolderDialog(
+internal fun HostCreateFolderDialog(
     creating: Boolean,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
@@ -269,12 +265,12 @@ internal fun CreateFolderDialog(
     var name by rememberSaveable { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.tools_workspace_directory_new_folder)) },
+        title = { Text(stringResource(R.string.dir_browser_new_folder)) },
         text = {
             EditorTextField(
                 value = name,
                 onValueChange = { name = it },
-                label = stringResource(R.string.tools_workspace_directory_new_folder_label),
+                label = stringResource(R.string.dir_browser_new_folder_label),
                 enabled = !creating,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -284,18 +280,18 @@ internal fun CreateFolderDialog(
                 onClick = { onConfirm(name) },
                 enabled = !creating && name.isNotBlank(),
             ) {
-                Text(stringResource(R.string.tools_workspace_apply))
+                Text(stringResource(R.string.dir_browser_confirm))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss, enabled = !creating) {
-                Text(stringResource(R.string.tools_assistant_workenv_bind_cancel))
+                Text(stringResource(R.string.dir_browser_cancel))
             }
         },
     )
 }
 
-internal fun openAndroidStorageSettings(context: Context) {
+fun openAndroidAllFilesSettings(context: Context) {
     val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
         Intent(
             Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,

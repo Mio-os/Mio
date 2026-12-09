@@ -21,8 +21,11 @@ import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.scene.SinglePaneSceneStrategy
 import androidx.navigation3.ui.NavDisplay
+import com.mine.mio.core.domain.ChatSelection
 import com.mine.mio.core.domain.repository.SessionRepository
+import com.mine.mio.core.domain.repository.WorkspaceRepository
 import com.mine.mio.core.domain.session.resolveMemoryOwner
+import kotlinx.coroutines.flow.first
 import com.mine.mio.core.editor.source.EditorSessionRegistry
 import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.model.SessionConfig
@@ -70,13 +73,18 @@ internal fun AppNavDisplay(
     val slots = remember(automationScope) { DetailSnapshotSlots(automationScope) }
     val navigator: ChatSessionNavigator = koinInject()
     val sessions: SessionRepository = koinInject()
+    val selection: ChatSelection = koinInject()
+    val workspaces: WorkspaceRepository = koinInject()
     val navigationScope = rememberCoroutineScope()
     val openSessionAutomation: (String) -> Unit = { sessionId -> backStack.add(AutomationRoute(sessionId)) }
     val openSessionMemory: (String) -> Unit = { sessionId ->
         navigationScope.launch {
             val owner = if (sessionId.isBlank()) null else sessions.resolveMemoryOwner(sessionId)
             val workspaceId = owner?.workspaceId?.takeIf { it.isNotBlank() }
-            backStack.add(workspaceId?.let(::WorkspaceMemoryRoute) ?: MemoryRoute)
+                ?: selection.currentWorkspaceId.value.takeIf { it.isNotBlank() }
+                ?: workspaces.workspaces.first().firstOrNull()?.id
+                ?: "default"
+            backStack.add(WorkspaceMemoryRoute(workspaceId))
         }
     }
     // morph 进行中信号：转场窗口内启用下方 PredictiveBackHandler 抢手势消费
@@ -147,7 +155,6 @@ internal fun AppNavDisplay(
                                 // 配置盒整页路由（chat 家族）+ 会话记忆（memory）
                                 onOpenSessionConfig = openSessionConfig,
                                 onOpenSessionMemory = openSessionMemory,
-                                onOpenWorkspaceMemory = { wsId -> backStack.add(WorkspaceMemoryRoute(workspaceId = wsId)) },
                                 onOpenSessionAutomation = openSessionAutomation,
                                 onOpenSubagent = { id -> backStack.add(SubagentChatRoute(id)) },
                                 onOpenTraceDetail = { sid, record ->
