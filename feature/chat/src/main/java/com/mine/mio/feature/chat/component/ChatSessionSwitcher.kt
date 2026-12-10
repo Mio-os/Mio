@@ -151,11 +151,20 @@ private fun ChatSessionSwitcherContent(
     val targetSlot = remember(chrome.sessionId, chrome.coldSessionRestore) {
         SessionContentSlot(chrome.sessionId, chrome.coldSessionRestore)
     }
+    // 识别「懒创建空聊天原地转正（null → realSessionId）」：同一对话落库收养，绝不当作跨会话切换播淡出/淡入或 Blank 闪烁。
+    var lastSessionId by remember { mutableStateOf(chrome.sessionId) }
+    var adoptedSessionId by remember { mutableStateOf<String?>(null) }
+    if (chrome.sessionId != lastSessionId) {
+        adoptedSessionId = if (lastSessionId == null && chrome.sessionId != null) chrome.sessionId else null
+        lastSessionId = chrome.sessionId
+    }
     val enterShiftPx = with(LocalDensity.current) { sessionEnterShift.roundToPx() }
     AnimatedContent(
         targetState = targetSlot,
+        contentKey = { it.sessionId },
         transitionSpec = {
-            if (targetState.coldRestore) {
+            val adoptedFromDraft = initialState.sessionId == null && targetState.sessionId != null
+            if (targetState.coldRestore || adoptedFromDraft) {
                 (EnterTransition.None togetherWith ExitTransition.None) using null
             } else {
                 val enter = fadeIn(
@@ -171,10 +180,11 @@ private fun ChatSessionSwitcherContent(
     ) { slot ->
         val sid = slot.sessionId
         val slotKey = sid.orEmpty()
+        val isAdopted = sid != null && sid == adoptedSessionId
         val cached = contentCache[slotKey]
         val active = sid == chrome.sessionId
         val loading = active && chrome.sessionLoading
-        val prepared = preparedPages[slotKey]
+        val prepared = preparedPages[slotKey] ?: preparedPages[""].takeIf { isAdopted }
         val hasCachedMessages = cached?.messages?.isNotEmpty() == true || (active && chrome.hasMessages)
         val waiting = prepared == null || (sid != null && loading && !hasCachedMessages)
         var showSkeleton by remember(sid) { mutableStateOf(false) }
@@ -270,7 +280,7 @@ private fun ChatSessionSwitcherContent(
                 }
             }
         }
-        if (slot.coldRestore) {
+        if (slot.coldRestore || isAdopted) {
             content(stage)
         } else {
             Crossfade(

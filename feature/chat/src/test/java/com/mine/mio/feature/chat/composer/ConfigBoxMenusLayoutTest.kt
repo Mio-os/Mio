@@ -32,6 +32,7 @@ class ConfigBoxMenusLayoutTest {
                         onDismiss = {},
                         thinking = ThinkingConfig(),
                         config = SessionConfig(workenvId = "env-1"),
+                        memoryValueLabel = "默认工作区",
                         onThinkingLevelSelect = {},
                         onToolsClick = {},
                         onMemoryClick = {},
@@ -46,6 +47,8 @@ class ConfigBoxMenusLayoutTest {
         listOf("思考", "工具", "记忆", "绑定", "上下文压缩").forEach { title ->
             compose.onNodeWithText(title).assertExists()
         }
+        compose.onNodeWithText("默认工作区").assertExists()
+        compose.onNodeWithText("角色卡").assertDoesNotExist()
         compose.onNodeWithText("工作区").assertDoesNotExist()
         compose.onNodeWithText("执行模式").assertDoesNotExist()
         // 点「思考」行 → 旧版档位弹窗（标题 = 思考档位）
