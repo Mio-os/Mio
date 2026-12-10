@@ -28,6 +28,8 @@ chrono = { version = "0.4", features = ["clock"] }
 eventsource-stream = "0.2"
 fancy-regex = "0.14"
 futures-util = "0.3"
+globset = "0.4"
+ignore = "0.4"
 rand = "0.9"
 regex = "1"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
@@ -49,5 +51,6 @@ mio-model = { path = "crates/mio-model" }
 mio-db = { path = "crates/mio-db" }
 mio-llm = { path = "crates/mio-llm" }
 mio-prompt = { path = "crates/mio-prompt" }
+mio-tools = { path = "crates/mio-tools" }
 mio-agent = { path = "crates/mio-agent" }
 mio-kernel = { path = "crates/mio-kernel" }

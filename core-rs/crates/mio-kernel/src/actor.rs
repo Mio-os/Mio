@@ -5,6 +5,7 @@ use mio_llm::{LlmClient, LlmRetryConfig};
 use mio_model::{
     ChatMessagePart, PendingMessageDto, RunViewDto, ServerEvent, SessionSnapshotDto,
 };
+use mio_tools::{InteractionHub, SkillStore, ToolRegistry, WorkspaceStore};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use tokio::sync::{broadcast, mpsc, oneshot};
@@ -85,6 +86,10 @@ pub struct SessionActor {
     retry_config: LlmRetryConfig,
     events_tx: broadcast::Sender<ServerEvent>,
     runs: Arc<Mutex<HashMap<String, RunViewDto>>>,
+    tools: Arc<ToolRegistry>,
+    interactions: Arc<InteractionHub>,
+    workspaces: Arc<WorkspaceStore>,
+    skills: Arc<SkillStore>,
     inbox: SessionInbox,
     live_state: Arc<Mutex<ActiveReplyState>>,
     active_run: Option<ActiveRun>,
@@ -100,6 +105,10 @@ impl SessionActor {
         retry_config: LlmRetryConfig,
         events_tx: broadcast::Sender<ServerEvent>,
         runs: Arc<Mutex<HashMap<String, RunViewDto>>>,
+        tools: Arc<ToolRegistry>,
+        interactions: Arc<InteractionHub>,
+        workspaces: Arc<WorkspaceStore>,
+        skills: Arc<SkillStore>,
     ) -> mpsc::Sender<SessionCommand> {
         let (tx, rx) = mpsc::channel(64);
         let actor = Self {
@@ -111,6 +120,10 @@ impl SessionActor {
             retry_config,
             events_tx,
             runs,
+            tools,
+            interactions,
+            workspaces,
+            skills,
             inbox: SessionInbox::new(),
             live_state: Arc::new(Mutex::new(ActiveReplyState::default())),
             active_run: None,
@@ -239,15 +252,20 @@ impl SessionActor {
                 }
                 SessionCommand::Snapshot { reply } => {
                     let live = self.live_state.lock().expect("live_state lock poisoned").clone();
+                    let (approvals, questions) =
+                        self.interactions.snapshot_interactions(&self.session_id);
+                    let permission = self.interactions.permission_state(&self.session_id);
+                    let todos = self.interactions.todos(&self.session_id);
                     let snap = SessionSnapshotDto {
                         session_id: self.session_id.clone(),
                         running: self.active_run.is_some() || live.running,
                         live: live.live,
                         goal: None,
-                        approvals: Vec::new(),
-                        questions: Vec::new(),
+                        approvals,
+                        questions,
+                        permission,
                         pending: self.inbox.snapshot_dtos(),
-                        todos: Vec::new(),
+                        todos,
                         live_reply_id: live.reply_id,
                         live_reply_parts: (!live.parts.is_empty()).then_some(live.parts),
                         live_reply_rev: live.rev,
@@ -331,6 +349,10 @@ impl SessionActor {
             events_tx: self.events_tx.clone(),
             live_state: self.live_state.clone(),
             inbox: self.inbox.clone(),
+            tools: self.tools.clone(),
+            interactions: self.interactions.clone(),
+            workspaces: self.workspaces.clone(),
+            skills: self.skills.clone(),
         };
         let self_tx = self.self_tx.clone();
         tokio::spawn(async move {

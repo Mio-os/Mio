@@ -21,7 +21,7 @@ async fn main() -> Result<()> {
     let identity = options.resolve_identity()?;
     let db_path = options.resolved_db_path();
     let db = MioDb::open(&db_path)?;
-    let kernel = AgentKernel::new(db);
+    let kernel = AgentKernel::with_data_dir(db, options.data_dir.clone());
 
     let state = Arc::new(AppState {
         node_id: identity.state.node_id.clone(),

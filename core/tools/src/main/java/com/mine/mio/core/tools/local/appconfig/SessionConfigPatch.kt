@@ -16,6 +16,8 @@ internal object SessionConfigPatch {
         FieldSpec("local_tools", "string[]", "常驻本地工具组 id 数组（[] = 全关）", refDomain = "tool_group"),
         FieldSpec("knowledge_base_id", "string", "绑定知识库 id（\"\" = 解绑）", refDomain = "knowledge_base"),
         FieldSpec("workenv_id", "string", "绑定工作环境 id（\"\" = 解绑）", refDomain = "workenv"),
+        FieldSpec("workspace_id", "string", "所属工作区 id（\"\" = 默认工作区）"),
+        FieldSpec("default_assistant_id", "string", "全局默认挂载助手 id（\"\" = 不默认挂载）", refDomain = "assistant"),
         FieldSpec("workspace_context", "boolean", "是否启用工作区项目上下文（指令/项目技能）"),
         FieldSpec("workspace_binding_id", "string", "工作区绑定代次标识（通常由系统维护，空串可清空）"),
         FieldSpec("workspace_cwd", "string", "工作区当前工作目录（\"\" = 跟随默认目录）"),
@@ -63,6 +65,8 @@ internal object SessionConfigPatch {
         list("local_tools") { next.copy(localTools = it.distinct()) }
         str("knowledge_base_id") { next.copy(knowledgeBaseId = it) }
         str("workenv_id") { next.copy(workenvId = it) }
+        str("workspace_id") { next.copy(workspaceId = it) }
+        str("default_assistant_id") { next.copy(defaultAssistantId = it) }
         bool("workspace_context") { next.copy(workspaceContext = it) }
         str("workspace_binding_id") { next.copy(workspaceBindingId = it) }
         str("workspace_cwd") { next.copy(workspaceCwd = it) }
@@ -92,7 +96,9 @@ internal object SessionConfigPatch {
         appendLine("· local_tools: ${cfg.localTools.ifEmpty { listOf("（全关）") }.joinToString(", ")}")
         appendLine(
             "· knowledge_base_id: ${cfg.knowledgeBaseId.ifBlank { "（未绑定）" }}" +
-                " · workenv_id: ${cfg.workenvId.ifBlank { "（未绑定）" }}",
+                " · workenv_id: ${cfg.workenvId.ifBlank { "（未绑定）" }}" +
+                " · workspace_id: ${cfg.workspaceId.ifBlank { "（默认工作区）" }}" +
+                " · default_assistant_id: ${cfg.defaultAssistantId.ifBlank { "（未绑定）" }}",
         )
         appendLine(
             "· workspace_context: ${cfg.workspaceContext}" +

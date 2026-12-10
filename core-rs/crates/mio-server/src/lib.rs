@@ -41,6 +41,8 @@ impl AppState {
     pub fn capabilities(&self) -> BTreeSet<String> {
         let mut set = BTreeSet::new();
         set.insert(capabilities::CORE_CHAT.to_string());
+        set.insert(capabilities::WORKENV.to_string());
+        set.insert(capabilities::SKILLS.to_string());
         set
     }
 }
@@ -54,6 +56,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/events", get(events_handler))
         .merge(routes::core::core_routes())
         .merge(routes::assets::asset_routes())
+        .merge(routes::workenv::workenv_routes())
         .merge(routes::runtime::runtime_routes())
         .layer(middleware::from_fn_with_state(
             state.clone(),

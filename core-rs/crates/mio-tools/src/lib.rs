@@ -1,3 +1,229 @@
-//! 本地文件/终端工作区（workenv）、MCP 客户端、技能加载与权限门控（M2 填充）。
+//! 工作区文件八件套、ripgrep 级检索、异步终端进程、三档权限审批与 MCP/技能加载（M2 核心）。
+
+pub mod interaction;
+pub mod mcp;
+pub mod process;
+pub mod registry;
+pub mod search;
+pub mod skills;
+pub mod workenv_files;
+pub mod workspace;
+
+pub use interaction::{AskUserTool, InteractionHub, TodoWriteTool};
+pub use mcp::{McpClient, McpRemoteTool, McpToolAdapter};
+pub use process::{ProcessManager, ProcessStatus, WorkEnvProcessTool, WorkEnvShellTool};
+pub use registry::{resolve_safe_path, Tool, ToolCallContext, ToolRegistry, ToolResult};
+pub use search::{WorkEnvGlobTool, WorkEnvGrepTool};
+pub use skills::{parse_skill_frontmatter, SkillStore};
+pub use workenv_files::{
+    WorkEnvDeleteFileTool, WorkEnvEditFileTool, WorkEnvListFilesTool, WorkEnvMoveFileTool,
+    WorkEnvReadFileTool, WorkEnvWriteFileTool,
+};
+pub use workspace::{WorkspaceStore, DEFAULT_WORKSPACE_ID};
+
+use std::sync::Arc;
 
 pub const CRATE_NAME: &str = "mio-tools";
+
+/// 构建内置全套核心工具注册表（文件八件套 + 高速检索 + 终端进程 + 待办 + 提问）。
+pub fn build_default_registry(
+    processes: Arc<ProcessManager>,
+    interactions: Arc<InteractionHub>,
+) -> ToolRegistry {
+    let mut reg = ToolRegistry::new();
+    reg.register(Arc::new(WorkEnvListFilesTool));
+    reg.register(Arc::new(WorkEnvReadFileTool));
+    reg.register(Arc::new(WorkEnvWriteFileTool));
+    reg.register(Arc::new(WorkEnvEditFileTool));
+    reg.register(Arc::new(WorkEnvDeleteFileTool));
+    reg.register(Arc::new(WorkEnvMoveFileTool));
+    reg.register(Arc::new(WorkEnvGlobTool));
+    reg.register(Arc::new(WorkEnvGrepTool));
+    reg.register(Arc::new(WorkEnvShellTool {
+        manager: processes.clone(),
+    }));
+    reg.register(Arc::new(WorkEnvProcessTool { manager: processes }));
+    reg.register(Arc::new(TodoWriteTool {
+        hub: interactions.clone(),
+    }));
+    reg.register(Arc::new(AskUserTool { hub: interactions }));
+    reg
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mio_model::{SessionPermission, ToolAccess};
+    use serde_json::{json, Map};
+    use tokio::sync::broadcast;
+    use tokio_util::sync::CancellationToken;
+
+    fn temp_dir(label: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("mio_tools_{label}_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn make_ctx(root: std::path::PathBuf) -> ToolCallContext {
+        ToolCallContext {
+            session_id: "s-test".into(),
+            call_id: "c-1".into(),
+            workspace_root: root,
+            cancel: CancellationToken::new(),
+        }
+    }
+
+    #[tokio::test]
+    async fn workenv_file_tools_and_ripgrep_search_roundtrip() {
+        let dir = temp_dir("files");
+        let ctx = make_ctx(dir.clone());
+
+        // 1. 路径逃逸拦截
+        assert!(resolve_safe_path(&dir, "../../etc/passwd").is_err());
+
+        // 2. write -> read -> edit -> glob -> grep
+        let mut w_args = Map::new();
+        w_args.insert("path".into(), json!("src/hello.txt"));
+        w_args.insert("content".into(), json!("line1\nhello world\nline3\n"));
+        let w = WorkEnvWriteFileTool.invoke(&w_args, &ctx).await;
+        assert!(!w.is_error, "{}", w.text);
+
+        let mut e_args = Map::new();
+        e_args.insert("path".into(), json!("src/hello.txt"));
+        e_args.insert("old_string".into(), json!("hello world"));
+        e_args.insert("new_string".into(), json!("hello mio-rs"));
+        let e = WorkEnvEditFileTool.invoke(&e_args, &ctx).await;
+        assert!(!e.is_error, "{}", e.text);
+
+        let mut r_args = Map::new();
+        r_args.insert("path".into(), json!("src/hello.txt"));
+        r_args.insert("offset".into(), json!(2));
+        r_args.insert("limit".into(), json!(1));
+        let r = WorkEnvReadFileTool.invoke(&r_args, &ctx).await;
+        assert!(!r.is_error);
+        assert!(r.text.contains("2: hello mio-rs"));
+
+        let mut g_args = Map::new();
+        g_args.insert("pattern".into(), json!("*.txt"));
+        let g = WorkEnvGlobTool.invoke(&g_args, &ctx).await;
+        assert!(!g.is_error);
+        assert!(g.text.contains("src/hello.txt"));
+
+        let mut grep_args = Map::new();
+        grep_args.insert("pattern".into(), json!("mio-rs"));
+        let gr = WorkEnvGrepTool.invoke(&grep_args, &ctx).await;
+        assert!(!gr.is_error);
+        assert!(gr.text.contains("src/hello.txt:2: hello mio-rs"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn shell_tool_executes_native_os_command() {
+        let dir = temp_dir("shell");
+        let ctx = make_ctx(dir.clone());
+        let pm = Arc::new(ProcessManager::new());
+        let tool = WorkEnvShellTool { manager: pm };
+
+        let mut args = Map::new();
+        args.insert("command".into(), json!("echo hello_from_rust_shell"));
+        let res = tool.invoke(&args, &ctx).await;
+        assert!(!res.is_error, "{}", res.text);
+        assert!(res.text.contains("hello_from_rust_shell"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn interaction_hub_enforces_three_tier_permissions_and_approval_flow() {
+        let (tx, _rx) = broadcast::channel(64);
+        let hub = Arc::new(InteractionHub::new(tx));
+
+        // 1. PLAN 模式拒绝写入
+        hub.set_permission_direct("s-plan", SessionPermission::Plan);
+        let denied = hub
+            .check_and_approve(
+                "s-plan",
+                "workenv_write_file",
+                ToolAccess::Write,
+                "write a.txt".into(),
+                None,
+                CancellationToken::new(),
+            )
+            .await;
+        assert!(denied.is_err());
+
+        // 2. GUARDED 模式等待人工放行，并支持记住模式
+        let hub_bg = hub.clone();
+        let wait_task = tokio::spawn(async move {
+            hub_bg
+                .check_and_approve(
+                    "s-guard",
+                    "workenv_shell",
+                    ToolAccess::Shell,
+                    "echo hi".into(),
+                    Some(("shell:echo".into(), "allow echo".into())),
+                    CancellationToken::new(),
+                )
+                .await
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        let (approvals, _) = hub.snapshot_interactions("s-guard");
+        assert_eq!(approvals.len(), 1);
+        assert!(hub.resolve_approval(
+            "s-guard",
+            &approvals[0].id,
+            true,
+            Some("shell:echo".into())
+        ));
+        assert!(wait_task.await.unwrap().is_ok());
+
+        // 第二次同模式自动放行
+        assert!(hub
+            .check_and_approve(
+                "s-guard",
+                "workenv_shell",
+                ToolAccess::Shell,
+                "echo hi again".into(),
+                Some(("shell:echo".into(), "allow echo".into())),
+                CancellationToken::new(),
+            )
+            .await
+            .is_ok());
+
+        // 3. 升至 FULL 必须走两步二次确认
+        let pending_full = hub.request_permission_change("s-guard", SessionPermission::Full);
+        assert_eq!(pending_full.mode, SessionPermission::Guarded);
+        let cid = pending_full.challenge_id.expect("expected challenge_id");
+        let confirmed = hub.confirm_permission_change("s-guard", &cid);
+        assert_eq!(confirmed.mode, SessionPermission::Full);
+    }
+
+    #[test]
+    fn skill_store_and_workspace_store_work_cleanly() {
+        let dir = temp_dir("skills_ws");
+        let skills = SkillStore::new(dir.join("skills"));
+        assert!(skills.create("rust-helper").unwrap());
+        skills
+            .write_text(
+                "rust-helper",
+                "SKILL.md",
+                "---\nname: rust-helper\ndescription: Helps with Rust\n---\nBody",
+            )
+            .unwrap();
+        let list = skills.list();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].description, "Helps with Rust");
+        assert!(skills.prompt_catalog().contains("rust-helper"));
+
+        let ws_store = WorkspaceStore::open(dir.join("workspaces.json"), dir.join("default_ws"));
+        assert_eq!(ws_store.list().len(), 1);
+        let created = ws_store.create("ProjectA", &dir.to_string_lossy()).unwrap();
+        assert_eq!(ws_store.list().len(), 2);
+        assert!(ws_store.delete(&created.id).unwrap());
+        // 删记录绝不删磁盘目录
+        assert!(dir.exists());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
