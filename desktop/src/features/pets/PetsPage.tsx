@@ -6,24 +6,19 @@ import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 
 interface PetsPageProps {
-  sidebarOpen: boolean;
-  onToggleSidebar: () => void;
+  onBack: () => void;
 }
 
 /**
- * 一级页：桌宠（形象包管理与桌面悬浮控制，对齐安卓 `HomeTab.Pets`）。
+ * 全屏覆盖页：桌宠（形象包管理与桌面悬浮控制，对齐安卓 `HomeTab.Pets`）。
  */
-export function PetsPage({ sidebarOpen, onToggleSidebar }: PetsPageProps) {
+export function PetsPage({ onBack }: PetsPageProps) {
   const [overlayEnabled, setOverlayEnabled] = useState(false);
   const [speechBubble, setSpeechBubble] = useState(true);
 
   return (
     <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-      <PageHeader
-        title="桌宠"
-        sidebarOpen={sidebarOpen}
-        onToggleSidebar={onToggleSidebar}
-      />
+      <PageHeader title="桌宠" onBack={onBack} />
 
       <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6">
         <div className="mx-auto grid w-full max-w-[var(--mio-page-column)] grid-cols-1 gap-4 lg:grid-cols-[1.2fr_1fr]">

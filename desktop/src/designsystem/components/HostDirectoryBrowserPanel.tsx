@@ -136,7 +136,7 @@ export function HostDirectoryBrowserPanel({
               <button
                 type="button"
                 onClick={() => onBrowse(c.path)}
-                className={`cursor-pointer rounded px-1 py-0.5 transition-colors hover:bg-[var(--mio-surface-hover)] hover:text-[var(--mio-text)] ${
+                className={`cursor-pointer rounded px-1 py-0.5 transition-colors hover:text-[var(--mio-text)] ${
                   idx === crumbs.length - 1 ? "font-semibold text-[var(--mio-text)]" : ""
                 }`}
               >
@@ -188,7 +188,7 @@ export function HostDirectoryBrowserPanel({
               <button
                 type="button"
                 onClick={() => onBrowse(listing.parentPath!)}
-                className="flex cursor-pointer items-center gap-2.5 rounded-[10px] px-3 py-2 text-left text-[13px] text-[var(--mio-text-muted)] transition-colors hover:bg-[var(--mio-surface-hover)] hover:text-[var(--mio-text)]"
+                className="flex cursor-pointer items-center gap-2.5 rounded-[10px] px-3 py-2 text-left text-[13px] text-[var(--mio-text-muted)] transition-colors hover:text-[var(--mio-text)]"
               >
                 <AppIcons.ChevronLeft className="h-4 w-4 shrink-0" />
                 <span>返回上级</span>
@@ -206,7 +206,7 @@ export function HostDirectoryBrowserPanel({
                     if (entry.isDirectory) onBrowse(entry.path);
                     else onOpenFile?.(entry);
                   }}
-                  className="flex cursor-pointer items-center justify-between gap-2 rounded-[10px] px-3 py-2 text-left text-[13px] text-[var(--mio-text)] transition-colors hover:bg-[var(--mio-surface-hover)]"
+                  className="flex cursor-pointer items-center justify-between gap-2 rounded-[10px] px-3 py-2 text-left text-[13px] text-[var(--mio-text)] transition-colors"
                 >
                   <span className="flex min-w-0 items-center gap-2.5">
                     {entry.isDirectory ? (

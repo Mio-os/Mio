@@ -89,7 +89,7 @@ export function ComposerBar({
               onClick={() => setModelPopoverOpen((v) => !v)}
               aria-label={activeModel ? `切换模型（${activeModel.name || activeModel.wireId}）` : "选择模型"}
               title={activeModel ? activeModel.name || activeModel.wireId : "选择模型"}
-              className="mio-tactile inline-flex h-[38px] w-[38px] cursor-pointer items-center justify-center rounded-full bg-[var(--mio-surface-elevated)]/90 text-[var(--mio-text)] transition-colors hover:bg-[var(--mio-surface-hover)]"
+              className="mio-tactile inline-flex h-[38px] w-[38px] cursor-pointer items-center justify-center rounded-full bg-[var(--mio-surface-elevated)]/90 text-[var(--mio-text)] transition-colors"
             >
               <ModelBrandIcon
                 wireId={activeModel?.wireId}
@@ -157,7 +157,7 @@ export function ComposerBar({
                           className={`mio-tactile flex w-full cursor-pointer items-center justify-between gap-2 rounded-[10px] px-2.5 py-2 text-left transition-colors ${
                             selected
                               ? "bg-[var(--mio-accent-soft)]/70 text-[var(--mio-accent-soft-fg)]"
-                              : "hover:bg-[var(--mio-surface-hover)]/75"
+                              : ""
                           }`}
                         >
                           <div className="flex min-w-0 items-center gap-2">

@@ -129,7 +129,7 @@ export function KnowledgeSection() {
                 className={`flex cursor-pointer items-center justify-between gap-1 rounded-[10px] px-2.5 py-2 text-[12.5px] ${
                   b.id === activeId
                     ? "bg-[var(--mio-accent-soft)]/70 font-medium text-[var(--mio-accent-soft-fg)]"
-                    : "text-[var(--mio-text)] hover:bg-[var(--mio-surface-hover)]"
+                    : "text-[var(--mio-text)]"
                 }`}
               >
                 <span className="truncate">{b.name}</span>

@@ -127,7 +127,7 @@ export function AssistantsSection() {
                   className={`cursor-pointer truncate rounded-[10px] px-2.5 py-2 text-left text-[12.5px] transition-colors ${
                     draft?.id === a.id
                       ? "bg-[var(--mio-accent-soft)]/70 font-medium text-[var(--mio-accent-soft-fg)]"
-                      : "text-[var(--mio-text)] hover:bg-[var(--mio-surface-hover)]"
+                      : "text-[var(--mio-text)]"
                   }`}
                 >
                   {a.name || a.id}

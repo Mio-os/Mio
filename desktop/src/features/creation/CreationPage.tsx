@@ -14,22 +14,20 @@ const FILTER_OPTIONS: readonly SegmentedOption<CreationFilter>[] = [
 ];
 
 interface CreationPageProps {
-  sidebarOpen: boolean;
-  onToggleSidebar: () => void;
+  onBack: () => void;
 }
 
 /**
- * 一级页：创作库（图片与视频作品集与生成队列，对齐安卓 `HomeTab.Creation`）。
+ * 全屏覆盖页：创作库（图片与视频作品集与生成队列，对齐安卓 `HomeTab.Creation`）。
  */
-export function CreationPage({ sidebarOpen, onToggleSidebar }: CreationPageProps) {
+export function CreationPage({ onBack }: CreationPageProps) {
   const [filter, setFilter] = useState<CreationFilter>("all");
 
   return (
     <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
       <PageHeader
         title="创作库"
-        sidebarOpen={sidebarOpen}
-        onToggleSidebar={onToggleSidebar}
+        onBack={onBack}
         actions={
           <SegmentedPill value={filter} options={FILTER_OPTIONS} onChange={setFilter} size="sm" />
         }

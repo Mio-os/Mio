@@ -10,7 +10,7 @@ export const PRIMARY_BTN_CLS =
   "mio-tactile inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[10px] bg-[var(--mio-accent)] px-3.5 text-[12.5px] font-medium text-[var(--mio-accent-fg)] disabled:opacity-45";
 
 export const GHOST_BTN_CLS =
-  "mio-tactile inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[10px] border border-[var(--mio-border)] bg-[var(--mio-surface)] px-3 text-[12.5px] font-medium text-[var(--mio-text)] hover:bg-[var(--mio-surface-hover)] disabled:opacity-45";
+  "mio-tactile inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[10px] border border-[var(--mio-border)] bg-[var(--mio-surface)] px-3 text-[12.5px] font-medium text-[var(--mio-text)] disabled:opacity-45";
 
 export function DisconnectedCard() {
   const setSection = useNavStore((s) => s.setSettingsSection);

@@ -119,7 +119,7 @@ export const A2uiCard = memo(function A2uiCard({
         <button
           type="button"
           onClick={() => setShowRaw((v) => !v)}
-          className="cursor-pointer rounded-md px-2 py-0.5 text-[11.5px] text-[var(--mio-text-muted)] transition-colors hover:bg-[var(--mio-surface-hover)] hover:text-[var(--mio-text)]"
+          className="cursor-pointer rounded-md px-2 py-0.5 text-[11.5px] text-[var(--mio-text-muted)] transition-colors hover:text-[var(--mio-text)]"
         >
           {showRaw ? "收起原文" : "查看原文"}
         </button>

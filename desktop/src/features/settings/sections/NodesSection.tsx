@@ -85,7 +85,7 @@ export function NodesSection({ onConnect, onEnablePreview }: NodesSectionProps) 
         <button
           type="button"
           onClick={onEnablePreview}
-          className="mio-tactile inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[10px] border border-[var(--mio-border)] bg-[var(--mio-surface-container)] px-3 text-[12px] font-medium text-[var(--mio-text)] hover:bg-[var(--mio-surface-hover)]"
+          className="mio-tactile inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[10px] border border-[var(--mio-border)] bg-[var(--mio-surface-container)] px-3 text-[12px] font-medium text-[var(--mio-text)]"
         >
           <AppIcons.Preview className="h-3.5 w-3.5 text-[var(--mio-accent)]" />
           <span>{node.previewMode ? "重载离线预览" : "切换离线预览"}</span>
@@ -115,7 +115,7 @@ export function NodesSection({ onConnect, onEnablePreview }: NodesSectionProps) 
                 className={`flex cursor-pointer items-center justify-between gap-2 rounded-[11px] border px-3 py-2 transition-colors ${
                   active
                     ? "border-[var(--mio-accent)]/60 bg-[var(--mio-accent-soft)]/50"
-                    : "border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/40 hover:bg-[var(--mio-surface-hover)]"
+                    : "border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/40"
                 }`}
               >
                 <div className="min-w-0">

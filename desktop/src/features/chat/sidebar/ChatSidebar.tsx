@@ -142,7 +142,7 @@ export function ChatSidebar({
             className={`mio-tactile relative flex cursor-pointer items-center justify-between gap-1.5 rounded-[12px] px-3 py-2 text-[13px] transition-colors ${
               active
                 ? "bg-[var(--mio-accent-soft)]/75 font-medium text-[var(--mio-accent-soft-fg)] shadow-[var(--mio-highlight-top)]"
-                : "text-[var(--mio-text)] hover:bg-[var(--mio-surface-hover)]/75"
+                : "text-[var(--mio-text)]"
             }`}
           >
             {active && (
@@ -207,9 +207,7 @@ export function ChatSidebar({
         onDeleteWorkspace={onDeleteWorkspace}
       />
 
-      <div className="mx-3 mb-2 h-px bg-[var(--mio-border)]/60" />
-
-      <div className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-3">
+      <div className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-3 pt-1">
         {groups.length > 0 && (
           <div className="flex flex-col gap-3">
             {groups.map((group) => (
@@ -231,7 +229,7 @@ export function ChatSidebar({
         <button
           type="button"
           onClick={onOpenNodePanel}
-          className="mio-tactile flex w-full cursor-pointer items-center justify-between gap-2 rounded-[11px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface)]/85 px-2.5 py-1.5 text-left shadow-[var(--mio-highlight-top)] hover:bg-[var(--mio-surface-hover)]"
+          className="mio-tactile flex w-full cursor-pointer items-center justify-between gap-2 rounded-[11px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface)]/85 px-2.5 py-1.5 text-left shadow-[var(--mio-highlight-top)]"
         >
           <span className="flex min-w-0 items-center gap-2">
             <span

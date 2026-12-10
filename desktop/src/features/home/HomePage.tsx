@@ -32,14 +32,13 @@ function pickMetrics(stats: UsageStats | null, range: UsageRange): UsageMetrics 
 }
 
 interface HomePageProps {
-  sidebarOpen: boolean;
-  onToggleSidebar: () => void;
+  onBack: () => void;
 }
 
 /**
- * 一级页：主页（用量与工作区总览，统一经总插座 `/api/v1/stats/usage` 拉取）。
+ * 全屏覆盖页：主页（用量与工作区总览，统一经总插座 `/api/v1/stats/usage` 拉取）。
  */
-export function HomePage({ sidebarOpen, onToggleSidebar }: HomePageProps) {
+export function HomePage({ onBack }: HomePageProps) {
   const [range, setRange] = useState<UsageRange>("7d");
   const [usage, setUsage] = useState<UsageStats | null>(null);
   const client = useNodeStore((s) => s.client);
@@ -74,8 +73,7 @@ export function HomePage({ sidebarOpen, onToggleSidebar }: HomePageProps) {
     <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
       <PageHeader
         title="主页"
-        sidebarOpen={sidebarOpen}
-        onToggleSidebar={onToggleSidebar}
+        onBack={onBack}
         actions={
           <SegmentedPill value={range} options={RANGE_OPTIONS} onChange={setRange} size="sm" />
         }
