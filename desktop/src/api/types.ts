@@ -24,18 +24,45 @@ export interface Workspace {
   updatedAt: number;
 }
 
-/** 可选挂载的角色卡/提示词模板（不再作为顶层工作区或会话过滤项）。 */
+/** 角色卡 / 助手（对齐 `core/model/Assistant.kt`）。 */
 export interface Assistant {
   id: string;
   name: string;
   avatar: string;
   description: string;
+  personality?: string;
+  scenario?: string;
   firstMessage?: string;
+  mesExamples?: string;
+  alternateGreetings?: string[];
 }
 
+/** 全局配置与会话配置快照（对齐 `core/model/SessionConfig.kt`）。 */
 export interface SessionConfig {
+  localTools?: string[];
+  presetId?: string;
+  regexEnabled?: boolean;
+  regexGroupIds?: string[];
+  compressModelId?: string;
+  compressPrecompactPercent?: number;
+  compressTriggerPercent?: number;
+  compressKeepPercent?: number;
+  compressRatio?: number;
+  knowledgeBaseId?: string;
+  workenvId?: string;
   workspaceId?: string;
-  workDir?: string;
+  defaultAssistantId?: string;
+  imageModelId?: string;
+  advancedImageProfileId?: string;
+  chatModelId?: string;
+  workspaceContext?: boolean;
+  workspaceBindingId?: string;
+  workspaceCwd?: string;
+  memoryAutoExtract?: boolean;
+  memoryExtractModelId?: string;
+  memoryExtractPresetId?: string;
+  videoProfileId?: string;
+  enabledHooks?: string[];
 }
 
 export interface ChatSession {
@@ -52,13 +79,21 @@ export interface ChatSession {
   depth: number;
 }
 
+export type ProviderType = "OpenAI" | "OpenAIResponses" | "Google" | "Claude";
+
 export interface Provider {
   id: string;
   name: string;
-  type: "OpenAI" | "OpenAIResponses" | "Google" | "Claude" | string;
+  type: ProviderType | string;
+  baseUrl?: string;
+  apiKey?: string;
+  path?: string;
   enabled: boolean;
   kind: "MODEL" | "VOICE";
+  thinkingPassback?: boolean;
 }
+
+export type ModelType = "CHAT" | "EMBEDDING" | "IMAGE" | "RERANK" | "TTS" | "ASR";
 
 export interface ModelInfo {
   id: string;
@@ -66,8 +101,11 @@ export interface ModelInfo {
   name: string;
   providerId: string;
   providerName: string;
-  type: "CHAT" | "EMBEDDING" | "IMAGE" | "RERANK" | "TTS" | "ASR" | string;
+  type: ModelType | string;
   contextTokens?: number;
+  temperature?: number | null;
+  topP?: number | null;
+  maxOutputTokens?: number | null;
 }
 
 export type ChatRole = "User" | "Assistant";

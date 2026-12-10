@@ -1,0 +1,201 @@
+import type {
+  AutomationTask,
+  BundledSkill,
+  DataBackupEstimate,
+  DataBackupResult,
+  GalleryImageStorage,
+  KnowledgeBase,
+  KnowledgeDocument,
+  KnowledgeSearchHit,
+  McpServer,
+  MediaImageEntry,
+  MemoryCategory,
+  MemoryFile,
+  MemoryScope,
+  NetworkLogEntry,
+  OrphanCleanResult,
+  OrphanScanReport,
+  PluginListResponse,
+  ProviderTestResponse,
+  RegexGroupWithCount,
+  RegexScript,
+  RemoteModelEntry,
+  SessionLogRecord,
+  SkillSummary,
+  StorageStats,
+  TavernPreset,
+  ToolCatalogItem,
+  ToolSettings,
+  UsageStats,
+  UserProfile,
+  WebSearchSettings,
+  WorkEnv,
+  WorkEnvCapability,
+} from "./configTypes";
+import type {
+  Assistant,
+  ChatSession,
+  HealthResponse,
+  ModelInfo,
+  Provider,
+  SendChatRequest,
+  SendChatResponse,
+  ServerEventEnvelope,
+  ServerInfoResponse,
+  SessionConfig,
+  SessionTimeline,
+  Workspace,
+} from "./types";
+
+/**
+ * 桌面端全局唯一总插座（Single Unified Socket）：
+ * UI 层所有数据读写一律从此处分发，底层可无感热插拔至 JVM `mio-server`、Rust `core-rs` 或离线预览插座。
+ */
+export interface MioBackendClient {
+  readonly isPreview: boolean;
+
+  // ── 1. 系统与事件流 ──
+  health(): Promise<HealthResponse>;
+  info(): Promise<ServerInfoResponse>;
+  subscribeEvents(
+    onEvent: (env: ServerEventEnvelope) => void,
+    onError: (err: Error) => void,
+  ): () => void;
+
+  // ── 2. 工作区与聊天核心 ──
+  listWorkspaces(): Promise<Workspace[]>;
+  createWorkspace(name: string, path: string): Promise<Workspace>;
+  renameWorkspace(workspaceId: string, name: string): Promise<void>;
+  deleteWorkspace(workspaceId: string): Promise<void>;
+  listSessions(): Promise<ChatSession[]>;
+  getTimeline(sessionId: string): Promise<SessionTimeline>;
+  createSession(workspaceId?: string, modelId?: string): Promise<ChatSession>;
+  renameSession(sessionId: string, title: string): Promise<void>;
+  setPinned(sessionId: string, pinned: boolean): Promise<void>;
+  deleteSession(sessionId: string): Promise<void>;
+  watchSession(sessionId: string): Promise<void>;
+  unwatchSession(sessionId: string): Promise<void>;
+  sendMessage(req: SendChatRequest): Promise<SendChatResponse>;
+  stopSession(sessionId: string): Promise<void>;
+  regenerateMessage(sessionId: string, messageId: string, replyId: string): Promise<void>;
+  deleteMessage(sessionId: string, messageId: string): Promise<void>;
+  selectVersion(sessionId: string, versionId: string): Promise<void>;
+
+  // ── 3. 用户资料与全局配置 ──
+  getUserProfile(): Promise<UserProfile>;
+  updateUserProfile(patch: { name?: string; persona?: string; clearAvatar?: boolean }): Promise<UserProfile>;
+  getGlobalConfig(): Promise<SessionConfig>;
+  updateGlobalConfig(next: SessionConfig): Promise<SessionConfig>;
+
+  // ── 4. 提供商与模型 ──
+  listProviders(): Promise<Provider[]>;
+  upsertProvider(provider: Provider): Promise<Provider>;
+  deleteProvider(providerId: string): Promise<void>;
+  fetchRemoteModels(provider: Provider, forceRefresh?: boolean): Promise<RemoteModelEntry[]>;
+  testProviderConnection(provider: Provider, modelId: string): Promise<ProviderTestResponse>;
+  listModels(providerId?: string): Promise<ModelInfo[]>;
+  upsertModel(model: ModelInfo): Promise<ModelInfo>;
+  deleteModel(modelId: string): Promise<void>;
+
+  // ── 5. 角色卡（助手） ──
+  listAssistants(): Promise<Assistant[]>;
+  upsertAssistant(assistant: Assistant): Promise<Assistant>;
+  copyAssistant(assistantId: string): Promise<Assistant>;
+  deleteAssistant(assistantId: string): Promise<void>;
+
+  // ── 6. 提示注入（预设与显示正则） ──
+  listPresets(): Promise<TavernPreset[]>;
+  upsertPreset(preset: TavernPreset): Promise<TavernPreset>;
+  deletePreset(presetId: string): Promise<void>;
+  listRegexScripts(): Promise<RegexScript[]>;
+  upsertRegexScript(script: RegexScript): Promise<RegexScript>;
+  deleteRegexScript(scriptId: string): Promise<void>;
+  listRegexGroups(): Promise<RegexGroupWithCount[]>;
+  createRegexGroup(name: string): Promise<string>;
+  deleteRegexGroup(groupId: string): Promise<void>;
+
+  // ── 7. 工具、MCP、联网搜索与插件 ──
+  listMcpServers(): Promise<McpServer[]>;
+  upsertMcpServer(server: McpServer): Promise<McpServer>;
+  deleteMcpServer(serverId: string): Promise<void>;
+  listToolCatalog(): Promise<ToolCatalogItem[]>;
+  getToolSettings(): Promise<ToolSettings>;
+  setVercelGatewayKey(value: string): Promise<void>;
+  getToolDescriptions(): Promise<Record<string, string>>;
+  setToolDescription(toolName: string, description: string): Promise<void>;
+  getWebSearchSettings(): Promise<WebSearchSettings>;
+  toggleWebSearchService(serviceId: string, enabled: boolean): Promise<void>;
+  listPlugins(): Promise<PluginListResponse>;
+  togglePlugin(pluginId: string, enabled: boolean): Promise<void>;
+
+  // ── 8. 知识库 ──
+  listKnowledgeBases(): Promise<KnowledgeBase[]>;
+  upsertKnowledgeBase(kb: KnowledgeBase): Promise<KnowledgeBase>;
+  deleteKnowledgeBase(id: string): Promise<void>;
+  listKnowledgeDocuments(baseId: string): Promise<KnowledgeDocument[]>;
+  uploadKnowledgeDocument(
+    baseId: string,
+    fileName: string,
+    mime: string,
+    base64: string,
+  ): Promise<void>;
+  searchKnowledgeBase(baseId: string, query: string): Promise<KnowledgeSearchHit[]>;
+  rebuildKnowledgeBase(baseId: string): Promise<void>;
+  deleteKnowledgeDocument(docId: string): Promise<void>;
+
+  // ── 9. 技能 ──
+  listSkills(): Promise<{ summaries: SkillSummary[]; errorMessage?: string | null }>;
+  listBundledSkills(): Promise<BundledSkill[]>;
+  readBundledSkill(id: string): Promise<string>;
+  createSkill(name: string): Promise<boolean>;
+  deleteSkill(name: string): Promise<boolean>;
+  readSkillText(name: string, relPath: string): Promise<string>;
+  writeSkillText(name: string, relPath: string, content: string): Promise<boolean>;
+
+  // ── 10. 记忆 ──
+  listMemoryFiles(scope: MemoryScope): Promise<MemoryFile[]>;
+  writeMemoryFile(
+    scope: MemoryScope,
+    category: MemoryCategory,
+    name: string,
+    content: string,
+  ): Promise<void>;
+  setMemoryPinned(
+    scope: MemoryScope,
+    category: MemoryCategory,
+    name: string,
+    pinned: boolean,
+  ): Promise<void>;
+  deleteMemoryFile(scope: MemoryScope, category: MemoryCategory, name: string): Promise<void>;
+
+  // ── 11. 工作环境（WorkEnv） ──
+  listWorkEnvs(): Promise<WorkEnv[]>;
+  getWorkEnvCapabilities(): Promise<WorkEnvCapability | null>;
+  createWorkEnv(name: string): Promise<WorkEnv>;
+  createHostWorkEnv(name: string, hostPath: string, directAccess: boolean): Promise<WorkEnv>;
+  renameWorkEnv(id: string, name: string): Promise<void>;
+  deleteWorkEnv(id: string): Promise<void>;
+
+  // ── 12. 自动化 ──
+  listAutomations(): Promise<AutomationTask[]>;
+  upsertAutomation(task: AutomationTask): Promise<AutomationTask>;
+  deleteAutomation(id: string): Promise<void>;
+  runAutomation(id: string, sessionId?: string): Promise<string>;
+
+  // ── 13. 用量、数据备份、存储清理与媒体中转 ──
+  getUsageStats(): Promise<UsageStats | null>;
+  getStorageStats(): Promise<StorageStats | null>;
+  estimateBackup(): Promise<DataBackupEstimate | null>;
+  exportBackupZip(): Promise<Blob>;
+  importBackupZip(file: Blob): Promise<DataBackupResult>;
+  scanStorageOrphans(): Promise<OrphanScanReport | null>;
+  cleanStorageOrphans(categories?: string[]): Promise<OrphanCleanResult>;
+  listMediaImages(): Promise<MediaImageEntry[]>;
+  getMediaImageStorage(): Promise<GalleryImageStorage | null>;
+  deleteMediaImages(ids: string[]): Promise<number>;
+
+  // ── 14. 调试（网络抓包与会话运行日志） ──
+  listNetworkLogs(): Promise<NetworkLogEntry[]>;
+  clearNetworkLogs(): Promise<void>;
+  readSessionLogs(sessionId: string): Promise<SessionLogRecord[]>;
+}
