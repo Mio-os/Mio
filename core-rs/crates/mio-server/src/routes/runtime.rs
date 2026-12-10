@@ -7,10 +7,11 @@ use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use futures_util::stream::{self, Stream};
 use mio_model::{
-    invalidate_scopes, message_source, BoolResponseDto, ChatMessagePart, DeleteMessageDto,
-    EditMessageDto, NewChatDto, RegenerateDto, RegenerateResponseDto, RunIdResponseDto,
-    SelectVersionDto, SendChatDto, SendChatResponseDto, ServerEvent, ServerEventEnvelope,
-    SubmitExternalDto,
+    invalidate_scopes, message_source, ApprovalResolveDto, BoolResponseDto, ChatMessagePart,
+    DeleteMessageDto, EditMessageDto, NewChatDto, PermissionChallengeDto,
+    PermissionChangeRequestDto, QuestionAnswerDto, RegenerateDto, RegenerateResponseDto,
+    RunIdResponseDto, SelectVersionDto, SendChatDto, SendChatResponseDto, ServerEvent,
+    ServerEventEnvelope, SubmitExternalDto,
 };
 use serde_json::json;
 use std::convert::Infallible;
@@ -25,6 +26,19 @@ pub fn runtime_routes() -> Router<Arc<AppState>> {
         .route("/sessions/{id}/watch", post(watch_session))
         .route("/sessions/{id}/unwatch", post(unwatch_session))
         .route("/sessions/{id}/snapshot", get(session_snapshot))
+        .route(
+            "/sessions/{id}/permission",
+            get(get_session_permission).post(request_session_permission),
+        )
+        .route(
+            "/sessions/{id}/permission/confirm",
+            post(confirm_session_permission),
+        )
+        .route(
+            "/sessions/{id}/permission/cancel",
+            post(cancel_session_permission),
+        )
+        .route("/sessions/{id}/todos", get(list_todos))
         .route("/sessions/{id}/stop", post(stop_session))
         .route("/sessions/{id}/cancel", post(cancel_session))
         .route("/sessions/{id}/regenerate", post(regenerate))
@@ -38,6 +52,8 @@ pub fn runtime_routes() -> Router<Arc<AppState>> {
         .route("/sessions/{id}/pending/{pendingId}", delete(remove_pending))
         .route("/sessions/{id}/pending/{pendingId}/take", post(take_pending))
         .route("/sessions/{id}/stream", get(session_stream))
+        .route("/approvals/{requestId}", post(resolve_approval))
+        .route("/questions/{questionId}", post(answer_question))
         .route("/runs", get(list_runs))
         .route("/runs/{runId}", get(get_run))
         .route("/runs/{runId}/cancel", post(cancel_run))
@@ -357,5 +373,77 @@ async fn cancel_run(
     Path(run_id): Path<String>,
 ) -> Response {
     let ok = state.kernel.cancel_run(&run_id).await;
+    Json(BoolResponseDto { ok }).into_response()
+}
+
+async fn get_session_permission(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Response {
+    let perm = state.kernel.permission_state(&id).await;
+    Json(perm).into_response()
+}
+
+async fn request_session_permission(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Json(body): Json<PermissionChangeRequestDto>,
+) -> Response {
+    let perm = state.kernel.request_permission_change(&id, body.mode).await;
+    Json(perm).into_response()
+}
+
+async fn confirm_session_permission(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Json(body): Json<PermissionChallengeDto>,
+) -> Response {
+    let perm = state
+        .kernel
+        .confirm_permission_change(&id, &body.challenge_id)
+        .await;
+    Json(perm).into_response()
+}
+
+async fn cancel_session_permission(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Json(body): Json<PermissionChallengeDto>,
+) -> Response {
+    let perm = state
+        .kernel
+        .cancel_permission_change(&id, &body.challenge_id);
+    Json(perm).into_response()
+}
+
+async fn list_todos(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Response {
+    Json(state.kernel.todos(&id)).into_response()
+}
+
+async fn resolve_approval(
+    State(state): State<Arc<AppState>>,
+    Path(request_id): Path<String>,
+    Json(body): Json<ApprovalResolveDto>,
+) -> Response {
+    let ok = state.kernel.resolve_approval(
+        &body.session_id,
+        &request_id,
+        body.allow,
+        body.remember_pattern,
+    );
+    Json(BoolResponseDto { ok }).into_response()
+}
+
+async fn answer_question(
+    State(state): State<Arc<AppState>>,
+    Path(question_id): Path<String>,
+    Json(body): Json<QuestionAnswerDto>,
+) -> Response {
+    let ok = state
+        .kernel
+        .answer_question(&body.session_id, &question_id, body.answer);
     Json(BoolResponseDto { ok }).into_response()
 }

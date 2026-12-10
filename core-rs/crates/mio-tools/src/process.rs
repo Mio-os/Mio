@@ -1,0 +1,477 @@
+use crate::registry::{
+    arg_bool, arg_raw_str, arg_str, arg_usize, resolve_safe_path, Tool, ToolCallContext, ToolResult,
+};
+use async_trait::async_trait;
+use mio_llm::ToolDefinition;
+use mio_model::ToolAccess;
+use serde_json::{json, Map, Value};
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::process::Stdio;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::process::Command;
+use tokio::sync::Notify;
+use uuid::Uuid;
+
+const DEFAULT_WAIT_SECONDS: u64 = 15;
+const MAX_WAIT_SECONDS: u64 = 120;
+const MAX_LOG_BYTES: usize = 512 * 1024;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProcessStatus {
+    Running,
+    Exited(i32),
+    Killed,
+}
+
+struct ManagedProcess {
+    id: String,
+    session_id: String,
+    command: String,
+    status: Mutex<ProcessStatus>,
+    output: Mutex<String>,
+    stdin_tx: Mutex<Option<tokio::sync::mpsc::Sender<Vec<u8>>>>,
+    kill_tx: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
+    done_notify: Notify,
+}
+
+impl ManagedProcess {
+    fn append_output(&self, chunk: &str) {
+        let mut guard = self.output.lock().expect("proc output lock poisoned");
+        guard.push_str(chunk);
+        if guard.len() > MAX_LOG_BYTES {
+            let cut = guard.len() - MAX_LOG_BYTES;
+            let mut safe_cut = cut;
+            while !guard.is_char_boundary(safe_cut) && safe_cut < guard.len() {
+                safe_cut += 1;
+            }
+            guard.drain(..safe_cut);
+        }
+    }
+
+    fn snapshot_tail(&self, max_chars: usize) -> String {
+        let guard = self.output.lock().expect("proc output lock poisoned");
+        let total = guard.chars().count();
+        if total <= max_chars {
+            guard.clone()
+        } else {
+            guard.chars().skip(total - max_chars).collect()
+        }
+    }
+
+    fn read_slice(&self, offset: usize, limit: usize) -> (String, usize) {
+        let guard = self.output.lock().expect("proc output lock poisoned");
+        let bytes = guard.as_bytes();
+        let start = offset.min(bytes.len());
+        let mut end = (start + limit).min(bytes.len());
+        while end < bytes.len() && !guard.is_char_boundary(end) {
+            end += 1;
+        }
+        let mut safe_start = start;
+        while safe_start < end && !guard.is_char_boundary(safe_start) {
+            safe_start += 1;
+        }
+        (guard[safe_start..end].to_string(), end)
+    }
+}
+
+/// 跨平台异步终端进程管理器（Windows PowerShell / Unix `sh`，支持前台限时等待 + 自动后台晋升）。
+#[derive(Default)]
+pub struct ProcessManager {
+    processes: Mutex<HashMap<String, Arc<ManagedProcess>>>,
+}
+
+impl ProcessManager {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub async fn spawn_shell(
+        &self,
+        session_id: &str,
+        command: &str,
+        cwd: PathBuf,
+        wait_seconds: u64,
+        run_in_background: bool,
+    ) -> Result<(String, ProcessStatus, String), String> {
+        let mut cmd = build_os_shell(command);
+        cmd.current_dir(&cwd)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true);
+
+        let mut child = cmd
+            .spawn()
+            .map_err(|e| format!("启动命令失败：{e}"))?;
+
+        let proc_id = format!("proc_{}", &Uuid::new_v4().to_string()[..8]);
+        let (stdin_tx, mut stdin_rx) = tokio::sync::mpsc::channel::<Vec<u8>>(32);
+        let (kill_tx, mut kill_rx) = tokio::sync::oneshot::channel::<()>();
+
+        let managed = Arc::new(ManagedProcess {
+            id: proc_id.clone(),
+            session_id: session_id.to_string(),
+            command: command.to_string(),
+            status: Mutex::new(ProcessStatus::Running),
+            output: Mutex::new(String::new()),
+            stdin_tx: Mutex::new(Some(stdin_tx)),
+            kill_tx: Mutex::new(Some(kill_tx)),
+            done_notify: Notify::new(),
+        });
+
+        self.processes
+            .lock()
+            .expect("process map lock poisoned")
+            .insert(proc_id.clone(), managed.clone());
+
+        if let Some(mut stdin) = child.stdin.take() {
+            tokio::spawn(async move {
+                while let Some(bytes) = stdin_rx.recv().await {
+                    if stdin.write_all(&bytes).await.is_err() {
+                        break;
+                    }
+                    let _ = stdin.flush().await;
+                }
+            });
+        }
+
+        if let Some(mut stdout) = child.stdout.take() {
+            let m = managed.clone();
+            tokio::spawn(async move {
+                let mut buf = [0u8; 4096];
+                while let Ok(n) = stdout.read(&mut buf).await {
+                    if n == 0 {
+                        break;
+                    }
+                    m.append_output(&String::from_utf8_lossy(&buf[..n]));
+                }
+            });
+        }
+
+        if let Some(mut stderr) = child.stderr.take() {
+            let m = managed.clone();
+            tokio::spawn(async move {
+                let mut buf = [0u8; 4096];
+                while let Ok(n) = stderr.read(&mut buf).await {
+                    if n == 0 {
+                        break;
+                    }
+                    m.append_output(&String::from_utf8_lossy(&buf[..n]));
+                }
+            });
+        }
+
+        let m_wait = managed.clone();
+        tokio::spawn(async move {
+            let final_status = tokio::select! {
+                _ = &mut kill_rx => {
+                    let _ = child.kill().await;
+                    ProcessStatus::Killed
+                }
+                res = child.wait() => {
+                    match res {
+                        Ok(st) => ProcessStatus::Exited(st.code().unwrap_or(-1)),
+                        Err(_) => ProcessStatus::Exited(-1),
+                    }
+                }
+            };
+            *m_wait.status.lock().unwrap() = final_status;
+            *m_wait.stdin_tx.lock().unwrap() = None;
+            m_wait.done_notify.notify_waiters();
+        });
+
+        if !run_in_background && wait_seconds > 0 {
+            let _ = tokio::time::timeout(
+                Duration::from_secs(wait_seconds.min(MAX_WAIT_SECONDS)),
+                managed.done_notify.notified(),
+            )
+            .await;
+            // 给 stdout/stderr 收集协程一点收尾时间
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+
+        let status = managed.status.lock().unwrap().clone();
+        let tail = managed.snapshot_tail(8000);
+        Ok((proc_id, status, tail))
+    }
+
+    pub fn list_for_session(&self, session_id: &str) -> Vec<(String, String, ProcessStatus)> {
+        let guard = self.processes.lock().expect("process map lock poisoned");
+        guard
+            .values()
+            .filter(|p| p.session_id == session_id)
+            .map(|p| (p.id.clone(), p.command.clone(), p.status.lock().unwrap().clone()))
+            .collect()
+    }
+
+    pub fn read_log(
+        &self,
+        session_id: &str,
+        proc_id: &str,
+        offset: usize,
+        tail_chars: Option<usize>,
+        limit: usize,
+    ) -> Result<(ProcessStatus, String, usize), String> {
+        let proc = self.find(session_id, proc_id)?;
+        let status = proc.status.lock().unwrap().clone();
+        if let Some(tail) = tail_chars {
+            let text = proc.snapshot_tail(tail.min(20_000));
+            let next = proc.output.lock().unwrap().len();
+            return Ok((status, text, next));
+        }
+        let (chunk, next) = proc.read_slice(offset, limit.min(20_000));
+        Ok((status, chunk, next))
+    }
+
+    pub async fn send_input(
+        &self,
+        session_id: &str,
+        proc_id: &str,
+        bytes: Vec<u8>,
+        close_stdin: bool,
+    ) -> Result<(), String> {
+        let proc = self.find(session_id, proc_id)?;
+        if close_stdin {
+            *proc.stdin_tx.lock().unwrap() = None;
+            return Ok(());
+        }
+        let tx = proc
+            .stdin_tx
+            .lock()
+            .unwrap()
+            .clone()
+            .ok_or_else(|| "进程标准输入已关闭。".to_string())?;
+        tx.send(bytes)
+            .await
+            .map_err(|_| "写入标准输入失败：进程可能已退出。".to_string())
+    }
+
+    pub fn stop(&self, session_id: &str, proc_id: &str) -> Result<(), String> {
+        let proc = self.find(session_id, proc_id)?;
+        if let Some(tx) = proc.kill_tx.lock().unwrap().take() {
+            let _ = tx.send(());
+        }
+        Ok(())
+    }
+
+    fn find(&self, session_id: &str, proc_id: &str) -> Result<Arc<ManagedProcess>, String> {
+        let guard = self.processes.lock().expect("process map lock poisoned");
+        guard
+            .get(proc_id)
+            .filter(|p| p.session_id == session_id)
+            .cloned()
+            .ok_or_else(|| format!("未找到进程 {proc_id}"))
+    }
+}
+
+fn build_os_shell(command: &str) -> Command {
+    #[cfg(target_os = "windows")]
+    {
+        let mut cmd = Command::new("powershell.exe");
+        cmd.args(["-NoProfile", "-NonInteractive", "-Command", command]);
+        cmd
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", command]);
+        cmd
+    }
+}
+
+// ---- workenv_shell & workenv_process ----
+
+pub struct WorkEnvShellTool {
+    pub manager: Arc<ProcessManager>,
+}
+
+#[async_trait]
+impl Tool for WorkEnvShellTool {
+    fn name(&self) -> &str {
+        "workenv_shell"
+    }
+
+    fn access(&self) -> ToolAccess {
+        ToolAccess::Shell
+    }
+
+    fn definition(&self) -> ToolDefinition {
+        ToolDefinition {
+            name: self.name().into(),
+            description: "在工作区执行终端命令（支持前台限时等待与超时自动转后台；返回输出或 process_id）。".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "command": { "type": "string", "description": "要执行的命令文本" },
+                    "description": { "type": "string", "description": "简短说明（审批卡片展示用）" },
+                    "cwd": { "type": "string", "description": "工作目录（相对工作区，省略 = 根目录）" },
+                    "wait_seconds": { "type": "integer", "description": "前台等待秒数（默认 15，上限 120）" },
+                    "run_in_background": { "type": "boolean", "description": "true = 立即转后台返回 process_id" }
+                },
+                "required": ["command"]
+            }),
+        }
+    }
+
+    fn approval_display(&self, args: &Map<String, Value>) -> String {
+        let cmd = arg_str(args, "command").unwrap_or("");
+        if let Some(desc) = arg_str(args, "description") {
+            format!("{desc}\n$ {cmd}")
+        } else {
+            cmd.to_string()
+        }
+    }
+
+    fn remember_pattern(&self, args: &Map<String, Value>) -> Option<(String, String)> {
+        let cmd = arg_str(args, "command")?;
+        let first_word = cmd.split_whitespace().next()?;
+        Some((
+            format!("shell:{first_word}"),
+            format!("本会话允许执行 {first_word} 命令"),
+        ))
+    }
+
+    async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
+        let Some(command) = arg_str(args, "command") else {
+            return ToolResult::err("缺少命令参数 command。");
+        };
+        let cwd = match arg_str(args, "cwd") {
+            Some(rel) => match resolve_safe_path(&ctx.workspace_root, rel) {
+                Ok(p) => p,
+                Err(e) => return ToolResult::err(e),
+            },
+            None => ctx.workspace_root.clone(),
+        };
+        let wait_secs = arg_usize(args, "wait_seconds")
+            .map(|v| v as u64)
+            .unwrap_or(DEFAULT_WAIT_SECONDS);
+        let bg = arg_bool(args, "run_in_background");
+
+        match self
+            .manager
+            .spawn_shell(&ctx.session_id, command, cwd, wait_secs, bg)
+            .await
+        {
+            Ok((_id, ProcessStatus::Exited(code), out)) => {
+                let text = format!("exit_code={code}\n{out}");
+                ToolResult {
+                    text,
+                    is_error: code != 0,
+                }
+            }
+            Ok((id, ProcessStatus::Running, tail)) => ToolResult::ok(format!(
+                "命令已转后台运行：process_id={id}（可用 workenv_process read/input/stop 控制）\n当前输出：\n{tail}"
+            )),
+            Ok((id, ProcessStatus::Killed, tail)) => {
+                ToolResult::err(format!("进程 {id} 已终止。\n{tail}"))
+            }
+            Err(e) => ToolResult::err(e),
+        }
+    }
+}
+
+pub struct WorkEnvProcessTool {
+    pub manager: Arc<ProcessManager>,
+}
+
+#[async_trait]
+impl Tool for WorkEnvProcessTool {
+    fn name(&self) -> &str {
+        "workenv_process"
+    }
+
+    fn access(&self) -> ToolAccess {
+        ToolAccess::Read
+    }
+
+    fn definition(&self) -> ToolDefinition {
+        ToolDefinition {
+            name: self.name().into(),
+            description: "控制后台进程：list（列进程）/ read（读日志）/ input（发 stdin 或 ctrl_c/eof）/ stop（终止）。".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "action": { "type": "string", "enum": ["list", "read", "input", "stop"] },
+                    "process_id": { "type": "string" },
+                    "offset": { "type": "integer" },
+                    "tail_chars": { "type": "integer" },
+                    "limit": { "type": "integer" },
+                    "input": { "type": "string" },
+                    "signal": { "type": "string", "enum": ["ctrl_c", "eof"] }
+                },
+                "required": ["action"]
+            }),
+        }
+    }
+
+    async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
+        let Some(action) = arg_str(args, "action") else {
+            return ToolResult::err("缺少参数 action。");
+        };
+        match action {
+            "list" => {
+                let list = self.manager.list_for_session(&ctx.session_id);
+                if list.is_empty() {
+                    return ToolResult::ok("当前会话无托管进程。");
+                }
+                let lines: Vec<String> = list
+                    .into_iter()
+                    .map(|(id, cmd, st)| format!("{id} [{st:?}] $ {cmd}"))
+                    .collect();
+                ToolResult::ok(lines.join("\n"))
+            }
+            "read" => {
+                let Some(pid) = arg_str(args, "process_id") else {
+                    return ToolResult::err("缺少 process_id。");
+                };
+                let offset = arg_usize(args, "offset").unwrap_or(0);
+                let tail = arg_usize(args, "tail_chars");
+                let limit = arg_usize(args, "limit").unwrap_or(8000);
+                match self
+                    .manager
+                    .read_log(&ctx.session_id, pid, offset, tail, limit)
+                {
+                    Ok((st, chunk, next)) => {
+                        ToolResult::ok(format!("status={st:?} nextOffset={next}\n{chunk}"))
+                    }
+                    Err(e) => ToolResult::err(e),
+                }
+            }
+            "input" => {
+                let Some(pid) = arg_str(args, "process_id") else {
+                    return ToolResult::err("缺少 process_id。");
+                };
+                let sig = arg_str(args, "signal");
+                let (bytes, close) = match sig {
+                    Some("ctrl_c") => (vec![0x03], false),
+                    Some("eof") => (Vec::new(), true),
+                    _ => {
+                        let raw = arg_raw_str(args, "input").unwrap_or("");
+                        (format!("{raw}\n").into_bytes(), false)
+                    }
+                };
+                match self
+                    .manager
+                    .send_input(&ctx.session_id, pid, bytes, close)
+                    .await
+                {
+                    Ok(()) => ToolResult::ok("已向进程发送输入。"),
+                    Err(e) => ToolResult::err(e),
+                }
+            }
+            "stop" => {
+                let Some(pid) = arg_str(args, "process_id") else {
+                    return ToolResult::err("缺少 process_id。");
+                };
+                match self.manager.stop(&ctx.session_id, pid) {
+                    Ok(()) => ToolResult::ok(format!("已发送终止信号给进程 {pid}。")),
+                    Err(e) => ToolResult::err(e),
+                }
+            }
+            other => ToolResult::err(format!("不支持的 action：{other}")),
+        }
+    }
+}

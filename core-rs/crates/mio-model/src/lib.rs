@@ -3,12 +3,14 @@ pub mod part_patch;
 pub mod prompt;
 pub mod protocol;
 pub mod provider;
+pub mod tools;
 
 pub use chat::*;
 pub use part_patch::*;
 pub use prompt::*;
 pub use protocol::*;
 pub use provider::*;
+pub use tools::*;
 
 #[cfg(test)]
 mod tests {

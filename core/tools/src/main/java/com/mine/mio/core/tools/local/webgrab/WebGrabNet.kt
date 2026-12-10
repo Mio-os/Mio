@@ -1,0 +1,162 @@
+package com.mine.mio.core.tools.local.webgrab
+
+// 地址规范化：只放行 http/https，其余协议一律拒绝（进 WebView 前的唯一地址闸门）。
+object WebGrabUrl {
+
+    // 规范化：无协议补 https://；已有非 http 协议 / 空白 → null（调用方转可读错误）。
+    fun normalize(raw: String): String? {
+        val t = raw.trim()
+        if (t.isEmpty()) return null
+        val withScheme = when {
+            t.startsWith("http://", true) || t.startsWith("https://", true) -> t
+            t.contains("://") -> return null
+            // 形如 `javascript:…` / `data:…`：冒号前缀但不是 http(s)
+            t.substringBefore('/').contains(':') -> return null
+            else -> "https://$t"
+        }
+        val scheme = withScheme.substringBefore("://").lowercase()
+        val rest = withScheme.substringAfter("://")
+        if (rest.isBlank()) return null
+        // 协议统一小写，不让大小写变成两条缓存键
+        return "$scheme://$rest"
+    }
+}
+
+// evaluateJavascript 回执的 JSON 字符串字面量解包：把 `\n`/`\u4e2d` 还原成真实字符。
+object WebGrabJsUnescape {
+
+    // 解包：非字符串字面量原样返回（null / 数字 / 异常回执都能安全通过）。
+    fun decode(json: String): String {
+        if (json.length < 2 || json[0] != '"') return json
+        val sb = StringBuilder(json.length)
+        var i = 1
+        val end = json.length - 1
+        while (i < end) {
+            val c = json[i]
+            if (c == '\\' && i + 1 < end) {
+                when (val e = json[i + 1]) {
+                    'n' -> sb.append('\n')
+                    'r' -> sb.append('\r')
+                    't' -> sb.append('\t')
+                    'b' -> sb.append('\b')
+                    'f' -> sb.append('\u000C')
+                    'u' -> {
+                        val hex = if (i + 5 < end) json.substring(i + 2, i + 6) else null
+                        val code = hex?.toIntOrNull(16)
+                        if (code != null) {
+                            sb.append(code.toChar())
+                            i += 4
+                        } else {
+                            sb.append("\\u")
+                        }
+                    }
+                    '"' -> sb.append('"')
+                    '\\' -> sb.append('\\')
+                    '/' -> sb.append('/')
+                    else -> sb.append(e)
+                }
+                i += 2
+            } else {
+                sb.append(c)
+                i++
+            }
+        }
+        return sb.toString()
+    }
+}
+
+// 请求头与站点拒绝状态的纯逻辑：真实 UA（只剥 `; wv`）+ Referer/Accept-Language + 拒绝态识别。
+object WebGrabHeaders {
+
+    // 默认接受语言（中文站点 + 英文兜底）。
+    const val ACCEPT_LANGUAGE = "zh-CN,zh;q=0.9,en;q=0.8"
+
+    // 剥掉系统真实 UA 里的 `; wv` WebView 标记；版本号保留真实值（伪造会与 client hints 矛盾）。
+    fun normalizeUserAgent(defaultUa: String): String {
+        val ua = defaultUa.trim()
+        if (ua.isEmpty()) return ua
+        return ua.replace("; wv)", ")").replace("; wv ", " ").trim()
+    }
+
+    // 站点根（scheme://host[:port]/），用于预热与 Referer；解析不出返回 null。
+    fun originOf(url: String): String? {
+        val scheme = when {
+            url.startsWith("https://", true) -> "https"
+            url.startsWith("http://", true) -> "http"
+            else -> return null
+        }
+        val rest = url.substringAfter("://")
+        val hostPort = rest.substringBefore('/').substringBefore('?').substringBefore('#')
+        if (hostPort.isBlank()) return null
+        return "$scheme://$hostPort/"
+    }
+
+    // 目标页请求头：带 Referer（站点根）与 Accept-Language。
+    fun headersFor(targetUrl: String): Map<String, String> {
+        val headers = linkedMapOf("Accept-Language" to ACCEPT_LANGUAGE)
+        originOf(targetUrl)?.let { headers["Referer"] = it }
+        return headers
+    }
+
+    // 预热用头：只带语言，不带 Referer（模拟地址栏首次进入）。
+    fun warmUpHeaders(): Map<String, String> = linkedMapOf("Accept-Language" to ACCEPT_LANGUAGE)
+
+    // 是否属于「站点拒绝」而非正常页面：429/403/503 拿到的都是错误页。
+    fun isRejected(status: Int): Boolean = status == 429 || status == 403 || status == 503
+
+    // 是否值得「预热后重试」：只对拒绝态重试，404/500 重试无意义。
+    fun shouldWarmUpRetry(status: Int): Boolean = isRejected(status)
+
+    // 拒绝态的可读说明（给模型看，能转述成「不是正文」）。
+    fun rejectionHint(status: Int): String = when (status) {
+        429 -> "HTTP 429 请求过多：站点限流拦截了这次访问"
+        403 -> "HTTP 403 拒绝访问：站点的反爬策略拦住了这次访问"
+        503 -> "HTTP 503 服务不可用：站点前置防护（盾墙/人机校验）拦住了这次访问"
+        else -> "HTTP $status：站点没有返回正常页面"
+    }
+}
+
+// 反爬重试决策：被拒（429/403/503）时先访一次站点根拿 cookie 再取目标页；只重试一次、只对拒绝态重试。
+class WebGrabRetryPolicy(private val url: String) {
+
+    var mainFrameStatus: Int = 0
+        private set
+
+    var warmingUp: Boolean = false
+        private set
+
+    var warmUpRetried: Boolean = false
+        private set
+
+    fun onMainFrameStatus(status: Int) {
+        mainFrameStatus = status
+    }
+
+    fun decide(): Action = when {
+        mainFrameStatus == 0 || !WebGrabHeaders.isRejected(mainFrameStatus) -> Action.Proceed
+        warmUpRetried || !WebGrabHeaders.shouldWarmUpRetry(mainFrameStatus) ->
+            Action.Fail(WebGrabHeaders.rejectionHint(mainFrameStatus))
+        else -> {
+            val origin = WebGrabHeaders.originOf(url)
+            if (origin == null) {
+                Action.Fail(WebGrabHeaders.rejectionHint(mainFrameStatus))
+            } else {
+                warmUpRetried = true
+                warmingUp = true
+                mainFrameStatus = 0
+                Action.WarmUpRetry(origin)
+            }
+        }
+    }
+
+    fun onWarmUpFinished() {
+        warmingUp = false
+        mainFrameStatus = 0
+    }
+
+    sealed interface Action {
+        data object Proceed : Action
+        data class WarmUpRetry(val origin: String) : Action
+        data class Fail(val message: String) : Action
+    }
+}

@@ -10,9 +10,15 @@ use mio_db::MioDb;
 use mio_llm::{LlmClient, LlmRetryConfig};
 use mio_model::{
     message_source, ChatMessagePart, ChatRole, ChatSession, NewChatDto, PendingMessageDto,
-    RunViewDto, ServerEvent, SessionSnapshotDto, SessionType,
+    RunViewDto, ServerEvent, SessionPermission, SessionPermissionState, SessionSnapshotDto,
+    SessionType, TodoItem,
+};
+use mio_tools::{
+    build_default_registry, InteractionHub, McpClient, ProcessManager, SkillStore, ToolRegistry,
+    WorkspaceStore,
 };
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use tokio::sync::{broadcast, mpsc, oneshot, Mutex as AsyncMutex};
 use uuid::Uuid;
@@ -26,15 +32,49 @@ pub struct AgentKernel {
     events_tx: broadcast::Sender<ServerEvent>,
     runs: Arc<Mutex<HashMap<String, RunViewDto>>>,
     sessions: Arc<AsyncMutex<HashMap<String, mpsc::Sender<SessionCommand>>>>,
+    processes: Arc<ProcessManager>,
+    interactions: Arc<InteractionHub>,
+    tools: Arc<ToolRegistry>,
+    workspaces: Arc<WorkspaceStore>,
+    skills: Arc<SkillStore>,
+    mcp: Arc<McpClient>,
 }
 
 impl AgentKernel {
     pub fn new(db: MioDb) -> Self {
-        Self::with_client(db, LlmClient::default(), LlmRetryConfig::default())
+        let temp_root = std::env::temp_dir().join(format!("mio-kernel-{}", Uuid::new_v4()));
+        Self::with_client_and_data_dir(db, LlmClient::default(), LlmRetryConfig::default(), temp_root)
+    }
+
+    pub fn with_data_dir(db: MioDb, data_dir: PathBuf) -> Self {
+        Self::with_client_and_data_dir(db, LlmClient::default(), LlmRetryConfig::default(), data_dir)
     }
 
     pub fn with_client(db: MioDb, llm: LlmClient, retry_config: LlmRetryConfig) -> Self {
+        let temp_root = std::env::temp_dir().join(format!("mio-kernel-{}", Uuid::new_v4()));
+        Self::with_client_and_data_dir(db, llm, retry_config, temp_root)
+    }
+
+    pub fn with_client_and_data_dir(
+        db: MioDb,
+        llm: LlmClient,
+        retry_config: LlmRetryConfig,
+        data_dir: PathBuf,
+    ) -> Self {
         let (events_tx, _) = broadcast::channel(1024);
+        let processes = Arc::new(ProcessManager::new());
+        let interactions = Arc::new(InteractionHub::new(events_tx.clone()));
+        let tools = Arc::new(build_default_registry(
+            processes.clone(),
+            interactions.clone(),
+        ));
+        let workspaces = Arc::new(WorkspaceStore::open(
+            data_dir.join("workenv").join("workspaces").join("workspaces.json"),
+            data_dir.join("workenv").join("default"),
+        ));
+        let skills = Arc::new(SkillStore::new(data_dir.join("skills")));
+        let mcp = Arc::new(McpClient::new());
+
         Self {
             db,
             llm,
@@ -42,6 +82,12 @@ impl AgentKernel {
             events_tx,
             runs: Arc::new(Mutex::new(HashMap::new())),
             sessions: Arc::new(AsyncMutex::new(HashMap::new())),
+            processes,
+            interactions,
+            tools,
+            workspaces,
+            skills,
+            mcp,
         }
     }
 
@@ -49,12 +95,122 @@ impl AgentKernel {
         &self.db
     }
 
+    pub fn processes(&self) -> &Arc<ProcessManager> {
+        &self.processes
+    }
+
+    pub fn interactions(&self) -> &Arc<InteractionHub> {
+        &self.interactions
+    }
+
+    pub fn tools(&self) -> &Arc<ToolRegistry> {
+        &self.tools
+    }
+
+    pub fn workspaces(&self) -> &Arc<WorkspaceStore> {
+        &self.workspaces
+    }
+
+    pub fn skills(&self) -> &Arc<SkillStore> {
+        &self.skills
+    }
+
+    pub fn mcp(&self) -> &Arc<McpClient> {
+        &self.mcp
+    }
+
     pub fn subscribe_events(&self) -> broadcast::Receiver<ServerEvent> {
         self.events_tx.subscribe()
     }
 
+    /// 获取会话权限状态（若内存尚未加载则自动从 SQLite 恢复持久化档位）。
+    pub async fn permission_state(&self, session_id: &str) -> SessionPermissionState {
+        let current = self.interactions.permission_state(session_id);
+        if current.challenge_id.is_some() || current.mode != SessionPermission::Guarded {
+            return current;
+        }
+        let sid = session_id.to_string();
+        if let Ok(persisted) = self
+            .db
+            .run_blocking(move |d| d.get_session_permission(&sid))
+            .await
+        {
+            if persisted != current.mode {
+                self.interactions.set_permission_direct(session_id, persisted);
+                return self.interactions.permission_state(session_id);
+            }
+        }
+        current
+    }
+
+    pub async fn request_permission_change(
+        &self,
+        session_id: &str,
+        target: SessionPermission,
+    ) -> SessionPermissionState {
+        let state = self
+            .interactions
+            .request_permission_change(session_id, target);
+        if state.challenge_id.is_none() {
+            let sid = session_id.to_string();
+            let mode = state.mode;
+            let _ = self
+                .db
+                .run_blocking(move |d| d.set_session_permission(&sid, mode, None))
+                .await;
+        }
+        state
+    }
+
+    pub async fn confirm_permission_change(
+        &self,
+        session_id: &str,
+        challenge_id: &str,
+    ) -> SessionPermissionState {
+        let state = self
+            .interactions
+            .confirm_permission_change(session_id, challenge_id);
+        let sid = session_id.to_string();
+        let mode = state.mode;
+        let _ = self
+            .db
+            .run_blocking(move |d| d.set_session_permission(&sid, mode, None))
+            .await;
+        state
+    }
+
+    pub fn cancel_permission_change(
+        &self,
+        session_id: &str,
+        challenge_id: &str,
+    ) -> SessionPermissionState {
+        self.interactions
+            .cancel_permission_change(session_id, challenge_id)
+    }
+
+    pub fn resolve_approval(
+        &self,
+        session_id: &str,
+        request_id: &str,
+        allow: bool,
+        remember_pattern: Option<String>,
+    ) -> bool {
+        self.interactions
+            .resolve_approval(session_id, request_id, allow, remember_pattern)
+    }
+
+    pub fn answer_question(&self, session_id: &str, question_id: &str, answer: String) -> bool {
+        self.interactions
+            .answer_question(session_id, question_id, answer)
+    }
+
+    pub fn todos(&self, session_id: &str) -> Vec<TodoItem> {
+        self.interactions.todos(session_id)
+    }
+
     /// 为指定会话获取或懒创建独立 Actor 通道。
     pub async fn ensure_session_actor(&self, session_id: &str) -> mpsc::Sender<SessionCommand> {
+        let _ = self.permission_state(session_id).await;
         let mut map = self.sessions.lock().await;
         if let Some(tx) = map.get(session_id) {
             if !tx.is_closed() {
@@ -68,6 +224,10 @@ impl AgentKernel {
             self.retry_config.clone(),
             self.events_tx.clone(),
             self.runs.clone(),
+            self.tools.clone(),
+            self.interactions.clone(),
+            self.workspaces.clone(),
+            self.skills.clone(),
         );
         map.insert(session_id.to_string(), tx.clone());
         tx

@@ -1,0 +1,502 @@
+use crate::registry::{arg_bool, arg_raw_str, arg_str, arg_usize, resolve_safe_path, Tool, ToolCallContext, ToolResult};
+use async_trait::async_trait;
+use mio_llm::ToolDefinition;
+use mio_model::ToolAccess;
+use serde_json::{json, Map, Value};
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+use std::path::Path;
+
+const LIST_MAX_ENTRIES: usize = 500;
+const READ_MAX_BYTES: usize = 512 * 1024;
+const WRITE_MAX_BYTES: usize = 2 * 1024 * 1024;
+
+// ---- 1. workenv_list_files ----
+
+pub struct WorkEnvListFilesTool;
+
+#[async_trait]
+impl Tool for WorkEnvListFilesTool {
+    fn name(&self) -> &str {
+        "workenv_list_files"
+    }
+
+    fn access(&self) -> ToolAccess {
+        ToolAccess::Read
+    }
+
+    fn definition(&self) -> ToolDefinition {
+        ToolDefinition {
+            name: self.name().into(),
+            description: format!(
+                "列出工作区目录内容：返回 path 下的文件与子目录（目录以 / 后缀），path 省略表示当前工作区根目录，单次最多 {LIST_MAX_ENTRIES} 条。"
+            ),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "path": { "type": "string", "description": "相对工作区的目录路径，省略 = 工作区根目录" }
+                }
+            }),
+        }
+    }
+
+    async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
+        let rel = arg_str(args, "path").unwrap_or("").to_string();
+        let target = match resolve_safe_path(&ctx.workspace_root, &rel) {
+            Ok(p) => p,
+            Err(e) => return ToolResult::err(e),
+        };
+        let root = ctx.workspace_root.clone();
+        tokio::task::spawn_blocking(move || {
+            let rd = match fs::read_dir(&target) {
+                Ok(r) => r,
+                Err(e) => return ToolResult::err(format!("无法读取目录：{e}")),
+            };
+            let mut entries = Vec::new();
+            for item in rd.flatten() {
+                let meta = item.metadata().ok();
+                let is_dir = meta.as_ref().map(|m| m.is_dir()).unwrap_or(false);
+                let size = meta.as_ref().map(|m| m.len()).unwrap_or(0);
+                let rel_path = item
+                    .path()
+                    .strip_prefix(&root)
+                    .unwrap_or(&item.path())
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                entries.push((rel_path, is_dir, size));
+            }
+            entries.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+            let truncated = entries.len() > LIST_MAX_ENTRIES;
+            entries.truncate(LIST_MAX_ENTRIES);
+            if entries.is_empty() {
+                return ToolResult::ok(format!("（目录为空：{}）", if rel.is_empty() { "/" } else { &rel }));
+            }
+            let mut lines = Vec::with_capacity(entries.len() + 1);
+            lines.push(format!(
+                "目录 {} 共 {} 条{}",
+                if rel.is_empty() { "/" } else { &rel },
+                entries.len(),
+                if truncated { "（已截断）" } else { "" }
+            ));
+            for (p, is_dir, size) in entries {
+                if is_dir {
+                    lines.push(format!("{p}/"));
+                } else {
+                    lines.push(format!("{p} ({})", fmt_bytes(size)));
+                }
+            }
+            ToolResult::ok(lines.join("\n"))
+        })
+        .await
+        .unwrap_or_else(|e| ToolResult::err(e.to_string()))
+    }
+}
+
+// ---- 2. workenv_read_file ----
+
+pub struct WorkEnvReadFileTool;
+
+#[async_trait]
+impl Tool for WorkEnvReadFileTool {
+    fn name(&self) -> &str {
+        "workenv_read_file"
+    }
+
+    fn access(&self) -> ToolAccess {
+        ToolAccess::Read
+    }
+
+    fn definition(&self) -> ToolDefinition {
+        ToolDefinition {
+            name: self.name().into(),
+            description: "读取工作区文本文件（支持按行 offset/limit 分段读取并带行号；单次上限 512KB）。".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "path": { "type": "string", "description": "相对工作区的文件路径" },
+                    "offset": { "type": "integer", "description": "起始行号（从 1 开始）" },
+                    "limit": { "type": "integer", "description": "最多读取行数" }
+                },
+                "required": ["path"]
+            }),
+        }
+    }
+
+    async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
+        let Some(rel) = arg_str(args, "path") else {
+            return ToolResult::err("缺少路径参数 path。");
+        };
+        let target = match resolve_safe_path(&ctx.workspace_root, rel) {
+            Ok(p) => p,
+            Err(e) => return ToolResult::err(e),
+        };
+        let offset = arg_usize(args, "offset");
+        let limit = arg_usize(args, "limit");
+
+        tokio::task::spawn_blocking(move || {
+            let bytes = match fs::read(&target) {
+                Ok(b) => b,
+                Err(e) => return ToolResult::err(format!("读取文件失败：{e}")),
+            };
+            let total_bytes = bytes.len();
+            let slice = if total_bytes > READ_MAX_BYTES {
+                &bytes[..READ_MAX_BYTES]
+            } else {
+                &bytes[..]
+            };
+            let text = String::from_utf8_lossy(slice);
+            if offset.is_some() || limit.is_some() {
+                let all_lines: Vec<&str> = text.lines().collect();
+                let total_lines = all_lines.len();
+                let start = offset.unwrap_or(1).saturating_sub(1).min(total_lines);
+                let count = limit.unwrap_or(200).min(total_lines.saturating_sub(start));
+                let mut out = String::new();
+                for (i, line) in all_lines[start..start + count].iter().enumerate() {
+                    out.push_str(&format!("{}: {line}\n", start + i + 1));
+                }
+                out.push_str(&format!(
+                    "（显示第 {}-{} 行，共 {total_lines} 行）",
+                    start + 1,
+                    start + count
+                ));
+                return ToolResult::ok(out);
+            }
+            if total_bytes > READ_MAX_BYTES {
+                ToolResult::ok(format!(
+                    "{text}\n\n（文件过大，已截断至 512KB，剩余 {} 字节；请用 offset/limit 分段读取）",
+                    total_bytes - READ_MAX_BYTES
+                ))
+            } else {
+                ToolResult::ok(text.into_owned())
+            }
+        })
+        .await
+        .unwrap_or_else(|e| ToolResult::err(e.to_string()))
+    }
+}
+
+// ---- 3. workenv_write_file ----
+
+pub struct WorkEnvWriteFileTool;
+
+#[async_trait]
+impl Tool for WorkEnvWriteFileTool {
+    fn name(&self) -> &str {
+        "workenv_write_file"
+    }
+
+    fn access(&self) -> ToolAccess {
+        ToolAccess::Write
+    }
+
+    fn definition(&self) -> ToolDefinition {
+        ToolDefinition {
+            name: self.name().into(),
+            description: "新建、整文件覆盖或末尾追加（append=true）写入工作区文本文件（自动建父目录，上限 2MB）。".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "path": { "type": "string", "description": "相对工作区的文件路径" },
+                    "content": { "type": "string", "description": "写入内容" },
+                    "append": { "type": "boolean", "description": "true = 追加到末尾，缺省 false = 整文件覆盖" }
+                },
+                "required": ["path", "content"]
+            }),
+        }
+    }
+
+    fn approval_display(&self, args: &Map<String, Value>) -> String {
+        let p = arg_str(args, "path").unwrap_or("?");
+        let append = arg_bool(args, "append");
+        if append {
+            format!("追加写入文件：{p}")
+        } else {
+            format!("写入文件：{p}")
+        }
+    }
+
+    async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
+        let Some(rel) = arg_str(args, "path") else {
+            return ToolResult::err("缺少路径参数 path。");
+        };
+        let Some(content) = arg_raw_str(args, "content") else {
+            return ToolResult::err("缺少内容参数 content。");
+        };
+        if content.len() > WRITE_MAX_BYTES {
+            return ToolResult::err("写入内容超过 2MB 上限。");
+        }
+        let target = match resolve_safe_path(&ctx.workspace_root, rel) {
+            Ok(p) => p,
+            Err(e) => return ToolResult::err(e),
+        };
+        let append = arg_bool(args, "append");
+        let content_owned = content.to_string();
+        let rel_owned = rel.to_string();
+
+        tokio::task::spawn_blocking(move || {
+            if let Some(parent) = target.parent() {
+                if let Err(e) = fs::create_dir_all(parent) {
+                    return ToolResult::err(format!("创建父目录失败：{e}"));
+                }
+            }
+            let res = if append {
+                OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(&target)
+                    .and_then(|mut f| f.write_all(content_owned.as_bytes()))
+            } else {
+                fs::write(&target, content_owned.as_bytes())
+            };
+            match res {
+                Ok(()) => ToolResult::ok(format!(
+                    "已{} {rel_owned}（{}）",
+                    if append { "追加写入" } else { "写入" },
+                    fmt_bytes(content_owned.len() as u64)
+                )),
+                Err(e) => ToolResult::err(format!("写入失败：{e}")),
+            }
+        })
+        .await
+        .unwrap_or_else(|e| ToolResult::err(e.to_string()))
+    }
+}
+
+// ---- 4. workenv_edit_file ----
+
+pub struct WorkEnvEditFileTool;
+
+#[async_trait]
+impl Tool for WorkEnvEditFileTool {
+    fn name(&self) -> &str {
+        "workenv_edit_file"
+    }
+
+    fn access(&self) -> ToolAccess {
+        ToolAccess::Write
+    }
+
+    fn definition(&self) -> ToolDefinition {
+        ToolDefinition {
+            name: self.name().into(),
+            description: "局部精确替换文件内容（old_string -> new_string；命中多处时除非 replace_all=true 否则拒绝）。".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "path": { "type": "string", "description": "相对工作区的文件路径" },
+                    "old_string": { "type": "string", "description": "要替换的精确原文片段" },
+                    "new_string": { "type": "string", "description": "替换后的新内容" },
+                    "replace_all": { "type": "boolean", "description": "是否替换全部匹配项（默认 false）" }
+                },
+                "required": ["path", "old_string", "new_string"]
+            }),
+        }
+    }
+
+    fn approval_display(&self, args: &Map<String, Value>) -> String {
+        format!("编辑文件：{}", arg_str(args, "path").unwrap_or("?"))
+    }
+
+    async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
+        let Some(rel) = arg_str(args, "path") else {
+            return ToolResult::err("缺少路径参数 path。");
+        };
+        let Some(old_s) = arg_raw_str(args, "old_string") else {
+            return ToolResult::err("缺少参数 old_string。");
+        };
+        let Some(new_s) = arg_raw_str(args, "new_string") else {
+            return ToolResult::err("缺少参数 new_string。");
+        };
+        if old_s.is_empty() {
+            return ToolResult::err("old_string 不能为空。");
+        }
+        let target = match resolve_safe_path(&ctx.workspace_root, rel) {
+            Ok(p) => p,
+            Err(e) => return ToolResult::err(e),
+        };
+        let replace_all = arg_bool(args, "replace_all");
+        let old_owned = old_s.to_string();
+        let new_owned = new_s.to_string();
+        let rel_owned = rel.to_string();
+
+        tokio::task::spawn_blocking(move || {
+            let content = match fs::read_to_string(&target) {
+                Ok(s) => s,
+                Err(e) => return ToolResult::err(format!("读取文件失败：{e}")),
+            };
+            let matches = content.matches(&old_owned).count();
+            if matches == 0 {
+                return ToolResult::err(format!("在 {rel_owned} 中未找到匹配的 old_string。"));
+            }
+            if matches > 1 && !replace_all {
+                return ToolResult::err(format!(
+                    "在 {rel_owned} 中找到 {matches} 处匹配，请提供更长上下文或传 replace_all=true。"
+                ));
+            }
+            let updated = if replace_all {
+                content.replace(&old_owned, &new_owned)
+            } else {
+                content.replacen(&old_owned, &new_owned, 1)
+            };
+            match fs::write(&target, updated.as_bytes()) {
+                Ok(()) => ToolResult::ok(format!(
+                    "已更新 {rel_owned}（替换 {} 处）",
+                    if replace_all { matches } else { 1 }
+                )),
+                Err(e) => ToolResult::err(format!("写入更新失败：{e}")),
+            }
+        })
+        .await
+        .unwrap_or_else(|e| ToolResult::err(e.to_string()))
+    }
+}
+
+// ---- 5. workenv_delete_file & 6. workenv_move_file ----
+
+pub struct WorkEnvDeleteFileTool;
+
+#[async_trait]
+impl Tool for WorkEnvDeleteFileTool {
+    fn name(&self) -> &str {
+        "workenv_delete_file"
+    }
+
+    fn access(&self) -> ToolAccess {
+        ToolAccess::Change
+    }
+
+    fn definition(&self) -> ToolDefinition {
+        ToolDefinition {
+            name: self.name().into(),
+            description: "删除工作区中的文件或目录（目录递归删除，禁止删根）。".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "path": { "type": "string", "description": "相对工作区的文件或目录路径" }
+                },
+                "required": ["path"]
+            }),
+        }
+    }
+
+    fn approval_display(&self, args: &Map<String, Value>) -> String {
+        format!("删除：{}", arg_str(args, "path").unwrap_or("?"))
+    }
+
+    async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
+        let Some(rel) = arg_str(args, "path") else {
+            return ToolResult::err("缺少路径参数 path。");
+        };
+        let target = match resolve_safe_path(&ctx.workspace_root, rel) {
+            Ok(p) => p,
+            Err(e) => return ToolResult::err(e),
+        };
+        if target == ctx.workspace_root {
+            return ToolResult::err("禁止删除工作区根目录。");
+        }
+        let rel_owned = rel.to_string();
+        tokio::task::spawn_blocking(move || {
+            let res = if target.is_dir() {
+                fs::remove_dir_all(&target)
+            } else {
+                fs::remove_file(&target)
+            };
+            match res {
+                Ok(()) => ToolResult::ok(format!("已删除 {rel_owned}")),
+                Err(e) => ToolResult::err(format!("删除失败：{e}")),
+            }
+        })
+        .await
+        .unwrap_or_else(|e| ToolResult::err(e.to_string()))
+    }
+}
+
+pub struct WorkEnvMoveFileTool;
+
+#[async_trait]
+impl Tool for WorkEnvMoveFileTool {
+    fn name(&self) -> &str {
+        "workenv_move_file"
+    }
+
+    fn access(&self) -> ToolAccess {
+        ToolAccess::Change
+    }
+
+    fn definition(&self) -> ToolDefinition {
+        ToolDefinition {
+            name: self.name().into(),
+            description: "在工作区内移动或重命名文件/目录（目标已存在时拒绝，防误覆盖）。".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "source": { "type": "string", "description": "源路径" },
+                    "destination": { "type": "string", "description": "目标路径（不得已存在）" }
+                },
+                "required": ["source", "destination"]
+            }),
+        }
+    }
+
+    fn approval_display(&self, args: &Map<String, Value>) -> String {
+        format!(
+            "移动：{} -> {}",
+            arg_str(args, "source").unwrap_or("?"),
+            arg_str(args, "destination").unwrap_or("?")
+        )
+    }
+
+    async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
+        let Some(src_rel) = arg_str(args, "source") else {
+            return ToolResult::err("缺少源路径 source。");
+        };
+        let Some(dst_rel) = arg_str(args, "destination") else {
+            return ToolResult::err("缺少目标路径 destination。");
+        };
+        let src = match resolve_safe_path(&ctx.workspace_root, src_rel) {
+            Ok(p) => p,
+            Err(e) => return ToolResult::err(e),
+        };
+        let dst = match resolve_safe_path(&ctx.workspace_root, dst_rel) {
+            Ok(p) => p,
+            Err(e) => return ToolResult::err(e),
+        };
+        let msg_ok = format!("已移动 {src_rel} -> {dst_rel}");
+        tokio::task::spawn_blocking(move || {
+            if !src.exists() {
+                return ToolResult::err("源路径不存在。");
+            }
+            if dst.exists() {
+                return ToolResult::err("目标路径已存在，已拒绝覆盖。");
+            }
+            if let Some(parent) = dst.parent() {
+                let _ = fs::create_dir_all(parent);
+            }
+            match fs::rename(&src, &dst) {
+                Ok(()) => ToolResult::ok(msg_ok),
+                Err(e) => ToolResult::err(format!("移动失败：{e}")),
+            }
+        })
+        .await
+        .unwrap_or_else(|e| ToolResult::err(e.to_string()))
+    }
+}
+
+pub fn fmt_bytes(bytes: u64) -> String {
+    if bytes < 1024 {
+        format!("{bytes} B")
+    } else if bytes < 1024 * 1024 {
+        format!("{:.1} KB", bytes as f64 / 1024.0)
+    } else {
+        format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
+    }
+}
+
+pub fn is_likely_binary(path: &Path) -> bool {
+    let Ok(mut f) = fs::File::open(path) else {
+        return false;
+    };
+    let mut buf = [0u8; 512];
+    let n = std::io::Read::read(&mut f, &mut buf).unwrap_or(0);
+    buf[..n].contains(&0)
+}

@@ -190,7 +190,21 @@ pub fn ensure_core_schema(conn: &Connection) -> Result<(), DbError> {
             updated_at INTEGER NOT NULL DEFAULT 0,
             FOREIGN KEY(group_id) REFERENCES regex_groups(id) ON UPDATE NO ACTION ON DELETE CASCADE
         );
-        CREATE INDEX IF NOT EXISTS index_regex_scripts_group_id_sort_order ON regex_scripts(group_id, sort_order);",
+        CREATE INDEX IF NOT EXISTS index_regex_scripts_group_id_sort_order ON regex_scripts(group_id, sort_order);
+
+        CREATE TABLE IF NOT EXISTS mcp_server (
+            id TEXT NOT NULL PRIMARY KEY,
+            name TEXT NOT NULL,
+            transport TEXT NOT NULL,
+            url TEXT NOT NULL DEFAULT '',
+            command TEXT NOT NULL DEFAULT '',
+            args TEXT NOT NULL DEFAULT '',
+            headers_json TEXT NOT NULL DEFAULT '',
+            enabled INTEGER NOT NULL DEFAULT 1,
+            sort_order INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL DEFAULT 0,
+            updated_at INTEGER NOT NULL DEFAULT 0
+        );",
     )?;
     Ok(())
 }

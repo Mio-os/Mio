@@ -1,5 +1,6 @@
 use crate::chat::{ChatMessage, ChatMessagePart};
 use crate::part_patch::PartPatch;
+use crate::tools::{PendingQuestionDto, SessionPermissionState, TodoItem, ToolApprovalDto};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
@@ -31,6 +32,11 @@ pub mod invalidate_scopes {
     pub const SELECTION: &str = "selection";
     pub const PRESETS: &str = "presets";
     pub const REGEX: &str = "regex";
+    pub const WORKENV: &str = "workenv";
+    pub const WORKSPACE: &str = "workspace";
+    pub const SKILLS: &str = "skills";
+    pub const MCP: &str = "mcp";
+    pub const TOOLS: &str = "tools";
 }
 
 pub mod error_codes {
@@ -194,6 +200,25 @@ pub enum ServerEvent {
         #[serde(default)]
         items: Vec<PendingMessageDto>,
     },
+    #[serde(rename = "interactions", rename_all = "camelCase")]
+    InteractionsSnapshot {
+        session_id: String,
+        #[serde(default)]
+        approvals: Vec<ToolApprovalDto>,
+        #[serde(default)]
+        questions: Vec<PendingQuestionDto>,
+    },
+    #[serde(rename = "permission_state", rename_all = "camelCase")]
+    PermissionState {
+        session_id: String,
+        state: SessionPermissionState,
+    },
+    #[serde(rename = "todo_state", rename_all = "camelCase")]
+    TodoState {
+        session_id: String,
+        #[serde(default)]
+        items: Vec<TodoItem>,
+    },
     #[serde(rename = "session_snapshot", rename_all = "camelCase")]
     SessionSnapshot { snapshot: SessionSnapshotDto },
 }
@@ -210,7 +235,10 @@ impl ServerEvent {
             | Self::DisplayStats { session_id, .. }
             | Self::Terminal { session_id, .. }
             | Self::LiveState { session_id, .. }
-            | Self::PendingQueueState { session_id, .. } => Some(session_id.as_str()),
+            | Self::PendingQueueState { session_id, .. }
+            | Self::InteractionsSnapshot { session_id, .. }
+            | Self::PermissionState { session_id, .. }
+            | Self::TodoState { session_id, .. } => Some(session_id.as_str()),
             Self::SessionSnapshot { snapshot } => Some(snapshot.session_id.as_str()),
             Self::Heartbeat { .. } => None,
         }
@@ -513,13 +541,15 @@ pub struct SessionSnapshotDto {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub goal: Option<serde_json::Value>,
     #[serde(default)]
-    pub approvals: Vec<serde_json::Value>,
+    pub approvals: Vec<ToolApprovalDto>,
     #[serde(default)]
-    pub questions: Vec<serde_json::Value>,
+    pub questions: Vec<PendingQuestionDto>,
+    #[serde(default)]
+    pub permission: SessionPermissionState,
     #[serde(default)]
     pub pending: Vec<PendingMessageDto>,
     #[serde(default)]
-    pub todos: Vec<serde_json::Value>,
+    pub todos: Vec<TodoItem>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub live_reply_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

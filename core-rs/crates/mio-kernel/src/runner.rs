@@ -1,18 +1,20 @@
 use async_trait::async_trait;
 use mio_agent::{
     AgentLoop, AgentLoopError, AgentPorts, AgentRunResult, AgentSessionInfo, AgentStepResult,
-    PendingInput, RoundStreamApplier, SessionInbox,
+    PendingInput, RoundStreamApplier, SessionInbox, ToolBatchOutput, ToolOutcome,
 };
 use mio_db::MioDb;
-use mio_llm::{ChatStreamRequest, LlmClient, LlmRetryConfig, PromptMessage};
+use mio_llm::{ChatStreamRequest, LlmClient, LlmRetryConfig, PromptMessage, ToolCall};
 use mio_model::{
     invalidate_scopes, message_source, ChatMessagePart, GenerationStats, LiveViewDto, ModelInfo,
     ModelType, PartPatch, Provider, RetryDto, ServerEvent, TavernPreset, WireTokenUsage,
     BUILTIN_PRESET_ID,
 };
 use mio_prompt::{PipelineCard, PipelineConfig, PromptBuilder};
+use mio_tools::{InteractionHub, SkillStore, ToolCallContext, ToolRegistry, WorkspaceStore};
 use serde_json::json;
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::sync::{broadcast, mpsc};
@@ -60,6 +62,10 @@ pub struct ChatTurnRunner {
     pub events_tx: broadcast::Sender<ServerEvent>,
     pub live_state: Arc<Mutex<ActiveReplyState>>,
     pub inbox: SessionInbox,
+    pub tools: Arc<ToolRegistry>,
+    pub interactions: Arc<InteractionHub>,
+    pub workspaces: Arc<WorkspaceStore>,
+    pub skills: Arc<SkillStore>,
 }
 
 impl ChatTurnRunner {
@@ -142,6 +148,10 @@ impl ChatTurnRunner {
         let shared_applier = Arc::new(Mutex::new(RoundStreamApplier::new(Vec::new())));
         let committed_message_id = Arc::new(Mutex::new(None::<String>));
 
+        let workspace_root = self
+            .workspaces
+            .resolve_dir(resolved.workspace_id.as_deref());
+
         let ports = DbChatPorts {
             db: self.db.clone(),
             llm: self.llm.clone(),
@@ -153,6 +163,10 @@ impl ChatTurnRunner {
             provider: resolved.provider.clone(),
             card: resolved.card.clone(),
             preset: resolved.preset.clone(),
+            tools: self.tools.clone(),
+            interactions: self.interactions.clone(),
+            skills: self.skills.clone(),
+            workspace_root,
             applier: shared_applier.clone(),
             committed_message_id: committed_message_id.clone(),
         };
@@ -423,12 +437,21 @@ impl ChatTurnRunner {
                 .unwrap_or(BUILTIN_PRESET_ID);
             let preset = d.get_preset(preset_id).ok().flatten();
 
+            let workspace_id = session
+                .config
+                .as_ref()
+                .and_then(|c| c.get("workspaceId"))
+                .and_then(|v| v.as_str())
+                .filter(|s| !s.trim().is_empty())
+                .map(ToOwned::to_owned);
+
             Ok(Ok(ResolvedTurnTarget {
                 assistant_id: session.assistant_id,
                 model,
                 provider,
                 card,
                 preset,
+                workspace_id,
             }))
         })
         .await
@@ -442,6 +465,7 @@ struct ResolvedTurnTarget {
     provider: Provider,
     card: PipelineCard,
     preset: Option<TavernPreset>,
+    workspace_id: Option<String>,
 }
 
 struct DbChatPorts {
@@ -455,6 +479,10 @@ struct DbChatPorts {
     provider: Provider,
     card: PipelineCard,
     preset: Option<TavernPreset>,
+    tools: Arc<ToolRegistry>,
+    interactions: Arc<InteractionHub>,
+    skills: Arc<SkillStore>,
+    workspace_root: PathBuf,
     applier: Arc<Mutex<RoundStreamApplier>>,
     committed_message_id: Arc<Mutex<Option<String>>>,
 }
@@ -486,6 +514,21 @@ impl AgentPorts for DbChatPorts {
 
         let history_lines =
             PromptBuilder::history_from_timeline(&filtered, self.provider.thinking_passback);
+        let mut extra_macros = BTreeMap::new();
+        let skill_catalog = self.skills.prompt_catalog();
+        if !skill_catalog.is_empty() {
+            extra_macros.insert("skill".to_string(), skill_catalog);
+        }
+        extra_macros.insert(
+            "executionEnvironment".to_string(),
+            format!(
+                "Host OS: {} ({}) | Workspace: {}",
+                std::env::consts::OS,
+                std::env::consts::ARCH,
+                self.workspace_root.display()
+            ),
+        );
+
         let cfg = PipelineConfig {
             model: self.model.wire_id.clone(),
             chat_id: self.spec.session_id.clone(),
@@ -495,6 +538,8 @@ impl AgentPorts for DbChatPorts {
                 128_000
             },
             max_response: self.model.max_output_tokens.unwrap_or(4096),
+            tool_names: self.tools.names(),
+            extra_macros,
             ..PipelineConfig::default()
         };
         let built = PromptBuilder::build(&self.card, self.preset.as_ref(), &history_lines, &cfg);
@@ -516,12 +561,15 @@ impl AgentPorts for DbChatPorts {
             model_id: self.model.wire_id.clone(),
             provider: self.provider.clone(),
             max_tokens: self.model.max_output_tokens,
-            tools: Vec::new(),
+            tools: self.tools.definitions(),
             temperature: self.model.temperature,
             top_p: self.model.top_p,
             extra_body: None,
             extra_headers: BTreeMap::new(),
         };
+
+        let prev_tool_count = self.applier.lock().unwrap().tool_calls().len();
+        let prev_text_len = self.applier.lock().unwrap().text().len();
 
         let (tx, mut rx) = mpsc::channel(128);
         let llm = self.llm.clone();
@@ -605,14 +653,89 @@ impl AgentPorts for DbChatPorts {
         }
 
         let guard = self.applier.lock().expect("applier lock poisoned");
+        let full_text = guard.text();
+        let step_text = if prev_text_len <= full_text.len() {
+            full_text[prev_text_len..].to_string()
+        } else {
+            full_text
+        };
+        let step_calls = guard.tool_calls()[prev_tool_count..].to_vec();
         Ok(AgentStepResult {
-            text: guard.text(),
-            tool_calls: guard.tool_calls().to_vec(),
+            text: step_text,
+            tool_calls: step_calls,
             usage: guard.usage(),
             assistant_message: None,
             rewritten_messages: None,
             concludes_turn: false,
         })
+    }
+
+    async fn execute_tools(
+        &self,
+        _step: u32,
+        calls: &[ToolCall],
+        cancel: CancellationToken,
+    ) -> Result<ToolBatchOutput, AgentLoopError> {
+        let mut outcomes = Vec::with_capacity(calls.len());
+        let mut messages = Vec::with_capacity(calls.len());
+
+        for call in calls {
+            if cancel.is_cancelled() {
+                return Err(AgentLoopError::Cancelled);
+            }
+            let tool_result = match self.tools.get(&call.name) {
+                None => mio_tools::ToolResult::err(format!("未找到工具：{}", call.name)),
+                Some(tool) => {
+                    let display = tool.approval_display(&call.arguments);
+                    let remember = tool.remember_pattern(&call.arguments);
+                    match self
+                        .interactions
+                        .check_and_approve(
+                            &self.spec.session_id,
+                            &call.name,
+                            tool.access(),
+                            display,
+                            remember,
+                            cancel.clone(),
+                        )
+                        .await
+                    {
+                        Err(denied) => mio_tools::ToolResult::err(denied),
+                        Ok(()) => {
+                            let ctx = ToolCallContext {
+                                session_id: self.spec.session_id.clone(),
+                                call_id: call.id.clone(),
+                                workspace_root: self.workspace_root.clone(),
+                                cancel: cancel.clone(),
+                            };
+                            tool.invoke(&call.arguments, &ctx).await
+                        }
+                    }
+                }
+            };
+
+            let patch = {
+                let mut guard = self.applier.lock().expect("applier lock poisoned");
+                guard.apply_tool_result(&call.id, &call.name, &tool_result.text)
+            };
+            if let Some(p) = patch {
+                self.emit_patches(vec![p]);
+            }
+
+            outcomes.push(ToolOutcome {
+                call_id: call.id.clone(),
+                tool_name: call.name.clone(),
+                text: tool_result.text.clone(),
+                is_error: tool_result.is_error,
+            });
+            messages.push(PromptMessage::tool_result(
+                call.id.clone(),
+                call.name.clone(),
+                tool_result.text,
+            ));
+        }
+
+        Ok(ToolBatchOutput { outcomes, messages })
     }
 
     async fn on_step_inputs(&self, inputs: &[PendingInput]) -> Result<bool, AgentLoopError> {

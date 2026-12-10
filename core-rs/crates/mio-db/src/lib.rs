@@ -3,12 +3,13 @@ mod entities;
 mod messages;
 mod presets;
 mod schema;
+mod tools;
 
 use crate::blob_store::{MessagePartBlobStore, DIR_NAME};
 use mio_model::{
-    Assistant, ChatMessage, ChatMessagePart, ChatSession, ModelInfo, Provider, RegexGroup,
-    RegexScript, SelectionDto, SessionTimeline, SetSelectionDto, TavernPreset, TimelineWindow,
-    TimelineWindowRequest,
+    Assistant, ChatMessage, ChatMessagePart, ChatSession, McpServer, ModelInfo, Provider,
+    RegexGroup, RegexScript, SelectionDto, SessionPermission, SessionTimeline, SetSelectionDto,
+    TavernPreset, TimelineWindow, TimelineWindowRequest,
 };
 use rusqlite::{Connection, OpenFlags};
 use std::path::{Path, PathBuf};
@@ -343,6 +344,31 @@ impl MioDb {
     }
     pub fn delete_regex_script(&self, id: &str) -> Result<(), DbError> {
         self.with_conn(|c| presets::delete_regex_script(c, id))
+    }
+
+    // ---- MCP Servers & Session Permissions ----
+    pub fn list_mcp_servers(&self) -> Result<Vec<McpServer>, DbError> {
+        self.with_conn(tools::list_mcp_servers)
+    }
+    pub fn get_mcp_server(&self, id: &str) -> Result<Option<McpServer>, DbError> {
+        self.with_conn(|c| tools::get_mcp_server(c, id))
+    }
+    pub fn upsert_mcp_server(&self, server: &McpServer) -> Result<(), DbError> {
+        self.with_conn(|c| tools::upsert_mcp_server(c, server))
+    }
+    pub fn delete_mcp_server(&self, id: &str) -> Result<(), DbError> {
+        self.with_conn(|c| tools::delete_mcp_server(c, id))
+    }
+    pub fn get_session_permission(&self, session_id: &str) -> Result<SessionPermission, DbError> {
+        self.with_conn(|c| tools::get_session_permission(c, session_id))
+    }
+    pub fn set_session_permission(
+        &self,
+        session_id: &str,
+        mode: SessionPermission,
+        grant_id: Option<&str>,
+    ) -> Result<(), DbError> {
+        self.with_conn(|c| tools::set_session_permission(c, session_id, mode, grant_id))
     }
 }
 
