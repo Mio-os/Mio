@@ -21,7 +21,6 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.domain.ChatSelection
 import com.mine.mio.core.domain.repository.WorkspaceRepository
-import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.ThinkingConfig
 import com.mine.mio.feature.chat.R
@@ -29,8 +28,8 @@ import com.mine.mio.feature.chat.navigation.SessionConfigTarget
 import dev.chrisbanes.haze.HazeState
 import org.koin.compose.koinInject
 
-// 配置盒二级盒：角色卡 / 思考档位 / 权限模式（null = 主菜单）。
-internal enum class ConfigBoxPage { RoleCard, Thinking, Permission }
+// 配置盒二级盒：思考档位 / 权限模式（null = 主菜单；助手角色卡统一收口在「绑定」页内）。
+internal enum class ConfigBoxPage { Thinking, Permission }
 
 @Stable
 internal class ConfigBoxMenuController(
@@ -89,9 +88,6 @@ internal fun ChatSessionConfigAction(
     ConfigBoxMenus(
         open = controller.popover.expanded,
         onDismiss = controller::dismiss,
-        assistants = bindings.assistants,
-        currentAssistant = bindings.currentAssistant,
-        onMountAssistant = bindings.onMountAssistant,
         thinking = bindings.thinking,
         config = effectiveConfig,
         memoryValueLabel = workspaceMemoryLabel,
@@ -117,9 +113,6 @@ internal fun ChatSessionConfigAction(
 internal fun ConfigBoxMenus(
     open: Boolean,
     onDismiss: () -> Unit,
-    assistants: List<Assistant> = emptyList(),
-    currentAssistant: Assistant? = null,
-    onMountAssistant: (String?) -> Unit = {},
     thinking: ThinkingConfig,
     config: SessionConfig?,
     memoryValueLabel: String = stringResource(R.string.chat_config_memory_value),
@@ -161,8 +154,6 @@ internal fun ConfigBoxMenus(
         ) {
         when (page) {
             null -> ConfigBoxMainRows(
-                currentAssistant = currentAssistant,
-                onRoleCardClick = { setPage(ConfigBoxPage.RoleCard) },
                 thinking = thinking,
                 config = config,
                 memoryValueLabel = memoryValueLabel,
@@ -175,12 +166,6 @@ internal fun ConfigBoxMenus(
                 onBindingClick = { close(); onBindingClick() },
                 onCompressClick = { close(); onCompressClick() },
                 onCompressNow = { close(); onCompressNow() },
-            )
-            ConfigBoxPage.RoleCard -> ConfigBoxRoleCardRows(
-                assistants = assistants,
-                currentAssistant = currentAssistant,
-                onMountAssistant = onMountAssistant,
-                close = close,
             )
             ConfigBoxPage.Permission -> {
                 if (permissions != null) ConfigBoxPermissionRows(permissions, close)
@@ -202,8 +187,6 @@ internal fun ConfigBoxMenus(
 
 @Composable
 private fun ConfigBoxMainRows(
-    currentAssistant: Assistant?,
-    onRoleCardClick: () -> Unit,
     thinking: ThinkingConfig,
     config: SessionConfig?,
     memoryValueLabel: String,
@@ -217,12 +200,6 @@ private fun ConfigBoxMainRows(
     onPermissionClick: () -> Unit,
     onAutomationClick: (() -> Unit)?,
 ) {
-    ConfigBoxRow(
-        leadingIcon = { ConfigBoxIcon(AppIcons.Assistant_CharacterCard) },
-        title = stringResource(R.string.chat_config_role_card),
-        value = currentAssistant?.name ?: stringResource(R.string.chat_config_role_card_none),
-        onClick = onRoleCardClick,
-    )
     ConfigBoxRow(
         leadingIcon = { ConfigBoxIcon(AppIcons.Model_Thinking) },
         title = stringResource(R.string.chat_config_thinking),

@@ -321,7 +321,5 @@
     <string name="drawer_workspace_delete_title">删除工作区</string>
     <string name="drawer_workspace_delete_message">仅移除工作区「%1$s」的登记与工作区记忆，不会删除磁盘上的目录与文件。</string>
     <string name="drawer_empty">暂无</string>
-    <string name="chat_config_role_card">角色卡</string>
-    <string name="chat_config_role_card_none">未挂载</string>
-    <string name="chat_config_role_card_unmount">不挂载（通用对话）</string>
+    <string name="chat_inject_assistant_pick">选择助手</string>
 </resources>

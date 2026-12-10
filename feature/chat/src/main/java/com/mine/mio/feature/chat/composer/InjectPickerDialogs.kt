@@ -28,7 +28,7 @@ internal fun InjectPickerDialogHost(
     val untitled = stringResource(R.string.chat_prompt_mode_preset_untitled)
 
     val title = when (kind) {
-        InjectPickerKind.Assistant -> stringResource(R.string.chat_config_role_card)
+        InjectPickerKind.Assistant -> stringResource(R.string.chat_inject_assistant_pick)
         InjectPickerKind.Preset -> stringResource(R.string.chat_inject_preset_pick)
         InjectPickerKind.Regex -> stringResource(R.string.chat_inject_regex_pick)
     }
