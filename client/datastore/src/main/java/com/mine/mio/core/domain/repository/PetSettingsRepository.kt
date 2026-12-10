@@ -10,6 +10,7 @@ interface PetSettingsRepository {
     suspend fun bind(binding: PetBinding)
     suspend fun selectModel(path: String?)
     suspend fun setSize(size: PetSize)
+    suspend fun setSizePercent(percent: Int) = Unit
     suspend fun setAutoRoam(enabled: Boolean)
     suspend fun bindTts(profileId: String?)
     suspend fun setAutoSpeak(enabled: Boolean)

@@ -1,5 +1,8 @@
 package com.mine.mio.core.pets.engine
 
+import com.mine.mio.core.model.PET_BASE_HEIGHT_RATIO
+import com.mine.mio.core.model.PET_SIZE_PERCENT_MAX
+import com.mine.mio.core.model.PET_SIZE_PERCENT_MIN
 import com.mine.mio.core.model.PetSize
 import com.mine.mio.core.pets.pack.PetContentInsets
 import com.mine.mio.core.pets.pack.PetRect
@@ -32,9 +35,18 @@ fun solvePetWindowSize(
     screenWidth: Int,
     screenHeight: Int,
     size: PetSize,
+): PetWindowSize = solvePetWindowSize(frameWidth, frameHeight, screenWidth, screenHeight, size.percent)
+
+fun solvePetWindowSize(
+    frameWidth: Int,
+    frameHeight: Int,
+    screenWidth: Int,
+    screenHeight: Int,
+    sizePercent: Int,
 ): PetWindowSize {
     val shortEdge = min(screenWidth, screenHeight).coerceAtLeast(1)
-    val targetHeight = (shortEdge * size.ratio).roundToInt().coerceIn(MinPetPx, MaxPetPx)
+    val scale = sizePercent.coerceIn(PET_SIZE_PERCENT_MIN, PET_SIZE_PERCENT_MAX) / 100f
+    val targetHeight = (shortEdge * PET_BASE_HEIGHT_RATIO * scale).roundToInt().coerceIn(MinPetPx, MaxPetPx)
     val aspect = (frameWidth.toFloat() / frameHeight.coerceAtLeast(1).toFloat()).coerceIn(0.45f, 2.2f)
     val targetWidth = (targetHeight * aspect).roundToInt().coerceIn(MinPetPx, MaxPetPx)
     return PetWindowSize(targetWidth, targetHeight)
@@ -174,8 +186,8 @@ fun stepFlingPhysics(
     return FlingStep(nx, ny, if (settled) 0f else nvx, if (settled) 0f else nvy, settled, hitEdge)
 }
 
-private const val MinPetPx = 120
-private const val MaxPetPx = 560
+private const val MinPetPx = 48
+private const val MaxPetPx = 960
 private const val MaxContentInsetRatio = 0.42f
 private const val DefaultEdgeMarginPx = 24
 private const val PeekTriggerFraction = 0.22f

@@ -10,6 +10,7 @@ class PetSettingsRepositoryImpl(private val store: PetSettingsDataStore) : PetSe
     override suspend fun bind(binding: PetBinding) = store.bind(binding)
     override suspend fun selectModel(path: String?) = store.selectModel(path)
     override suspend fun setSize(size: PetSize) = store.setSize(size)
+    override suspend fun setSizePercent(percent: Int) = store.setSizePercent(percent)
     override suspend fun setAutoRoam(enabled: Boolean) = store.setAutoRoam(enabled)
     override suspend fun bindTts(profileId: String?) = store.bindTts(profileId)
     override suspend fun setAutoSpeak(enabled: Boolean) = store.setAutoSpeak(enabled)

@@ -43,7 +43,7 @@ fun PetConfigRoute(onBack: () -> Unit) {
         state = state,
         onBack = onBack,
         onBind = viewModel::bind,
-        onSize = viewModel::size,
+        onSizePercent = viewModel::sizePercent,
         onAutoRoam = viewModel::autoRoam,
         onShowInApp = viewModel::showInApp,
         onShowOutsideApp = { enabled ->

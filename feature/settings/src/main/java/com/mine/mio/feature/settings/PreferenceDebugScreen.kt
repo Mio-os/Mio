@@ -2,12 +2,19 @@ package com.mine.mio.feature.settings
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.AppSnackbarType
@@ -15,7 +22,9 @@ import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.diagnostics.UiProbeState
+import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.settings.component.preferenceSwitch
 import org.koin.androidx.compose.koinViewModel
 import java.util.Locale
@@ -105,41 +114,57 @@ private fun PreferenceDebugScreenContent(
         }
         CardGroup(title = { Text(stringResource(R.string.settings_sub_probe_file)) }) {
             item(
-                onClick = if (probeState.hasLogFile) onExportProbeLogs else null,
-                headlineContent = {
-                    Text(
-                        text = stringResource(R.string.settings_item_probe_export),
-                        color = if (probeState.hasLogFile) {
-                            MaterialTheme.colorScheme.onSurface
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
-                },
+                headlineContent = { Text(stringResource(R.string.settings_item_probe_log_title)) },
                 supportingContent = {
-                    val statusText = if (probeState.hasLogFile) {
-                        stringResource(
-                            R.string.settings_debug_probe_file_status,
-                            probeState.lineCount,
-                            formatProbeFileSize(probeState.fileBytes),
-                        )
-                    } else {
-                        stringResource(R.string.settings_debug_probe_file_empty)
-                    }
-                    Text(statusText)
-                },
-            )
-            item(
-                onClick = if (probeState.hasLogFile) onClearProbeLogs else null,
-                headlineContent = {
-                    Text(
-                        text = stringResource(R.string.settings_item_probe_clear),
-                        color = if (probeState.hasLogFile) {
-                            MaterialTheme.colorScheme.error
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
+                    ) {
+                        val statusText = if (probeState.hasLogFile) {
+                            stringResource(
+                                R.string.settings_debug_probe_file_status,
+                                probeState.lineCount,
+                                formatProbeFileSize(probeState.fileBytes),
+                            )
                         } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
+                            stringResource(R.string.settings_debug_probe_file_empty)
+                        }
+                        Text(statusText)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+                        ) {
+                            Button(
+                                onClick = onExportProbeLogs,
+                                enabled = probeState.hasLogFile,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.settings_item_probe_export),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = onClearProbeLogs,
+                                enabled = probeState.hasLogFile,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.settings_item_probe_clear),
+                                    color = if (probeState.hasLogFile) {
+                                        androidx.compose.material3.MaterialTheme.textColors.danger
+                                    } else {
+                                        androidx.compose.material3.MaterialTheme.textColors.secondary
+                                    },
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
                 },
             )
         }
