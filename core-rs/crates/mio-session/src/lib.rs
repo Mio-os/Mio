@@ -1,8 +1,12 @@
 //! 会话事件 append-only JSONL 账本与内容寻址 Prompt 快照存储。
 
+pub mod backup;
+pub mod checkpoint;
 pub mod jsonl_log;
 pub mod snapshot_store;
 
+pub use backup::BackupEngine;
+pub use checkpoint::CheckpointStore;
 pub use jsonl_log::JsonlSessionLog;
 pub use snapshot_store::PromptSnapshotStore;
 
@@ -12,11 +16,12 @@ use std::path::Path;
 
 pub const CRATE_NAME: &str = "mio-session";
 
-/// 统一的会话轨迹与 Prompt 快照门面。
+/// 统一的会话轨迹、Prompt 快照与步级检查点门面。
 #[derive(Clone)]
 pub struct SessionTraceStore {
     pub log: JsonlSessionLog,
     pub snapshots: PromptSnapshotStore,
+    pub checkpoints: CheckpointStore,
 }
 
 impl SessionTraceStore {
@@ -25,6 +30,7 @@ impl SessionTraceStore {
         Self {
             log: JsonlSessionLog::open(root_ref),
             snapshots: PromptSnapshotStore::open(root_ref),
+            checkpoints: CheckpointStore::open(root_ref),
         }
     }
 
@@ -123,5 +129,62 @@ mod tests {
         assert_eq!(store.get(&s2.hash).as_deref(), Some(large.as_str()));
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn encrypted_mcb_backup_and_checkpoint_roundtrip() {
+        let src = std::env::temp_dir().join(format!(
+            "mio_backup_src_{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let dst = std::env::temp_dir().join(format!(
+            "mio_backup_dst_{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(src.join("databases")).unwrap();
+        std::fs::write(src.join("databases").join("mio.db"), b"fake-sqlite-bytes").unwrap();
+
+        let (archive, manifest) = BackupEngine::export(&src, "node-1", Some("secret-pass")).unwrap();
+        assert!(manifest.encrypted);
+        assert_eq!(manifest.files.len(), 1);
+
+        // 错误密码必须拒绝
+        assert!(BackupEngine::restore(&archive, &dst, Some("wrong-pass")).is_err());
+
+        // 正确密码完整还原
+        let (count, restored_manifest) =
+            BackupEngine::restore(&archive, &dst, Some("secret-pass")).unwrap();
+        assert_eq!(count, 1);
+        assert_eq!(restored_manifest.node_id, "node-1");
+        assert_eq!(
+            std::fs::read(dst.join("databases").join("mio.db")).unwrap(),
+            b"fake-sqlite-bytes"
+        );
+
+        // 步级检查点存取与未完成扫描
+        let cps = CheckpointStore::open(&src);
+        cps.save(&mio_model::RunCheckpoint {
+            run_id: "run-99".into(),
+            session_id: "s-1".into(),
+            step: 3,
+            status: "RUNNING".into(),
+            updated_at: 1000,
+            pending_tool_calls: vec!["workenv_shell".into()],
+            partial_text: "doing work".into(),
+            metadata: Default::default(),
+        })
+        .unwrap();
+        assert_eq!(cps.list_incomplete().len(), 1);
+        cps.mark_terminal("run-99", "COMPLETED", 2000);
+        assert!(cps.list_incomplete().is_empty());
+
+        let _ = std::fs::remove_dir_all(&src);
+        let _ = std::fs::remove_dir_all(&dst);
     }
 }

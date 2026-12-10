@@ -45,6 +45,9 @@ impl AppState {
         set.insert(capabilities::SKILLS.to_string());
         set.insert(capabilities::KNOWLEDGE.to_string());
         set.insert(capabilities::MEMORY.to_string());
+        set.insert(capabilities::AUTOMATION.to_string());
+        set.insert(capabilities::PLUGINS.to_string());
+        set.insert(capabilities::MEDIA.to_string());
         set
     }
 }
@@ -60,6 +63,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .merge(routes::assets::asset_routes())
         .merge(routes::workenv::workenv_routes())
         .merge(routes::knowledge_memory::knowledge_memory_routes())
+        .merge(routes::ops::ops_routes())
         .merge(routes::runtime::runtime_routes())
         .layer(middleware::from_fn_with_state(
             state.clone(),
@@ -104,8 +108,11 @@ async fn bearer_auth_middleware(
 ) -> Response {
     let path = req.uri().path().to_string();
     let is_health = path == format!("{API_PREFIX}/health") || path == "/health";
+    let is_signed_media = (path == format!("{API_PREFIX}/media/content")
+        || path == "/media/content")
+        && verify_signed_media_query(state.auth.secret_token(), req.uri().query());
 
-    if !is_health {
+    if !is_health && !is_signed_media {
         let header_val = req
             .headers()
             .get(AUTHORIZATION)
@@ -134,6 +141,29 @@ fn attach_protocol_header(resp: &mut Response) {
     debug_assert_eq!(name.as_str(), HEADER_PROTOCOL.to_ascii_lowercase());
     if let Ok(val) = HeaderValue::from_str(&PROTOCOL_VERSION.to_string()) {
         resp.headers_mut().insert(name, val);
+    }
+}
+
+fn verify_signed_media_query(secret: &str, query: Option<&str>) -> bool {
+    let Some(q) = query else {
+        return false;
+    };
+    let mut reference = None;
+    let mut exp = None;
+    let mut sig = None;
+    for pair in q.split('&') {
+        if let Some((k, v)) = pair.split_once('=') {
+            match k {
+                "ref" => reference = Some(v),
+                "exp" => exp = v.parse::<i64>().ok(),
+                "sig" => sig = Some(v),
+                _ => {}
+            }
+        }
+    }
+    match (reference, exp, sig) {
+        (Some(r), Some(e), Some(s)) => mio_kernel::MediaStore::verify_token(secret, r, e, s),
+        _ => false,
     }
 }
 

@@ -39,6 +39,9 @@ pub mod invalidate_scopes {
     pub const TOOLS: &str = "tools";
     pub const KNOWLEDGE: &str = "knowledge";
     pub const MEMORY: &str = "memory";
+    pub const AUTOMATIONS: &str = "automations";
+    pub const PLUGINS: &str = "plugins";
+    pub const MEDIA: &str = "media";
 }
 
 pub mod error_codes {

@@ -1,0 +1,211 @@
+use mio_model::{SubagentSnapshot, SubagentStatus};
+use std::collections::HashMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
+use tokio_util::sync::CancellationToken;
+
+pub const MAX_SUBAGENT_DEPTH: i32 = 4;
+
+struct ActiveSubagent {
+    child_session_id: String,
+    cancel: CancellationToken,
+}
+
+type ActiveSubagentMap = HashMap<String, Vec<(String, ActiveSubagent)>>;
+
+/// 子代理生命周期监督器：
+/// 1. 维护父子会话取消树（父停止/取消时一键级联中断所有存活子代理）；
+/// 2. 持久化每条 `SubagentSnapshot`（冷启动自动对账未终态任务为 `LOST`）。
+#[derive(Clone)]
+pub struct SubagentManager {
+    dir: PathBuf,
+    snapshots: Arc<Mutex<HashMap<String, SubagentSnapshot>>>,
+    active_by_parent: Arc<Mutex<ActiveSubagentMap>>,
+}
+
+impl SubagentManager {
+    pub fn open(root: impl AsRef<Path>) -> Self {
+        let dir = root.as_ref().join("subagents");
+        let _ = fs::create_dir_all(&dir);
+        let loaded = load_all_snapshots(&dir);
+        Self {
+            dir,
+            snapshots: Arc::new(Mutex::new(loaded)),
+            active_by_parent: Arc::new(Mutex::new(HashMap::new())),
+        }
+    }
+
+    /// 冷启动对账：把进程异常退出遗留的 `RUNNING` 子代理标记为 `LOST` 并返回列表。
+    pub fn reconcile_lost_on_startup(&self) -> Vec<SubagentSnapshot> {
+        let now = now_epoch_ms();
+        let mut lost = Vec::new();
+        let mut guard = self.snapshots.lock().expect("subagent lock poisoned");
+        for snap in guard.values_mut() {
+            if snap.status == SubagentStatus::Running {
+                snap.status = SubagentStatus::Lost;
+                snap.finished_at = Some(now);
+                self.persist_snapshot(snap);
+                lost.push(snap.clone());
+            }
+        }
+        lost
+    }
+
+    pub fn register_running(
+        &self,
+        agent_id: String,
+        parent_session_id: String,
+        child_session_id: String,
+        title: String,
+        require_result: bool,
+        cancel: CancellationToken,
+    ) -> SubagentSnapshot {
+        let snap = SubagentSnapshot {
+            agent_id: agent_id.clone(),
+            parent_session_id: parent_session_id.clone(),
+            child_session_id: child_session_id.clone(),
+            title,
+            status: SubagentStatus::Running,
+            require_result,
+            started_at: now_epoch_ms(),
+            finished_at: None,
+            result_summary: None,
+        };
+        {
+            let mut guard = self.snapshots.lock().expect("subagent lock poisoned");
+            guard.insert(agent_id.clone(), snap.clone());
+            self.persist_snapshot(&snap);
+        }
+        {
+            let mut active = self
+                .active_by_parent
+                .lock()
+                .expect("subagent active lock poisoned");
+            active.entry(parent_session_id).or_default().push((
+                agent_id,
+                ActiveSubagent {
+                    child_session_id,
+                    cancel,
+                },
+            ));
+        }
+        snap
+    }
+
+    pub fn mark_terminal(
+        &self,
+        agent_id: &str,
+        status: SubagentStatus,
+        result_summary: Option<String>,
+    ) {
+        let parent_id = {
+            let mut guard = self.snapshots.lock().expect("subagent lock poisoned");
+            let Some(snap) = guard.get_mut(agent_id) else {
+                return;
+            };
+            snap.status = status;
+            snap.finished_at = Some(now_epoch_ms());
+            snap.result_summary = result_summary;
+            self.persist_snapshot(snap);
+            snap.parent_session_id.clone()
+        };
+        if let Ok(mut active) = self.active_by_parent.lock() {
+            if let Some(children) = active.get_mut(&parent_id) {
+                children.retain(|(id, _)| id != agent_id);
+            }
+        }
+    }
+
+    /// 父会话停止/取消时级联中断全部存活子代理，返回被通知取消的子会话 ID 列表。
+    pub fn cancel_children(&self, parent_session_id: &str) -> Vec<String> {
+        let entries = {
+            let mut active = self
+                .active_by_parent
+                .lock()
+                .expect("subagent active lock poisoned");
+            active.remove(parent_session_id).unwrap_or_default()
+        };
+        let mut child_sessions = Vec::with_capacity(entries.len());
+        for (agent_id, item) in entries {
+            item.cancel.cancel();
+            child_sessions.push(item.child_session_id);
+            self.mark_terminal(&agent_id, SubagentStatus::Aborted, Some("父会话已停止，级联取消子代理。".into()));
+        }
+        child_sessions
+    }
+
+    /// 按 `agent_id` 取消单个子代理，返回对应子会话 ID。
+    pub fn cancel_one(&self, agent_id: &str) -> Option<String> {
+        let mut found = None;
+        if let Ok(mut active) = self.active_by_parent.lock() {
+            for children in active.values_mut() {
+                if let Some(pos) = children.iter().position(|(id, _)| id == agent_id) {
+                    let (_, item) = children.remove(pos);
+                    item.cancel.cancel();
+                    found = Some(item.child_session_id);
+                    break;
+                }
+            }
+        }
+        if found.is_some() {
+            self.mark_terminal(agent_id, SubagentStatus::Aborted, Some("用户手动取消。".into()));
+        }
+        found
+    }
+
+    pub fn list(&self) -> Vec<SubagentSnapshot> {
+        let mut list: Vec<SubagentSnapshot> = self
+            .snapshots
+            .lock()
+            .expect("subagent lock poisoned")
+            .values()
+            .cloned()
+            .collect();
+        list.sort_by_key(|a| std::cmp::Reverse(a.started_at));
+        list
+    }
+
+    pub fn get(&self, agent_id: &str) -> Option<SubagentSnapshot> {
+        self.snapshots
+            .lock()
+            .expect("subagent lock poisoned")
+            .get(agent_id)
+            .cloned()
+    }
+
+    fn persist_snapshot(&self, snap: &SubagentSnapshot) {
+        let _ = fs::create_dir_all(&self.dir);
+        let path = self.dir.join(format!("{}.json", snap.agent_id));
+        if let Ok(text) = serde_json::to_string_pretty(snap) {
+            let _ = fs::write(path, text);
+        }
+    }
+}
+
+fn load_all_snapshots(dir: &Path) -> HashMap<String, SubagentSnapshot> {
+    let mut map = HashMap::new();
+    let Ok(rd) = fs::read_dir(dir) else {
+        return map;
+    };
+    for entry in rd.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|s| s.to_str()) != Some("json") {
+            continue;
+        }
+        if let Ok(raw) = fs::read_to_string(&path) {
+            if let Ok(snap) = serde_json::from_str::<SubagentSnapshot>(&raw) {
+                map.insert(snap.agent_id.clone(), snap);
+            }
+        }
+    }
+    map
+}
+
+fn now_epoch_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
