@@ -55,7 +55,10 @@ import {
   MioChatStopIcon,
   MioChatTaskIcon,
   MioCreationIcon,
+  MioGaugeIcon,
+  MioHistoryIcon,
   MioHomeIcon,
+  MioLayoutIcon,
   MioModelIcon,
   MioPetsIcon,
   MioServerIcon,
@@ -80,9 +83,13 @@ export const AppIcons = {
   Workspace: Folder,
   WorkspaceOpen: FolderOpen,
 
-  // 聊天顶栏与工作台（原版 Mio 矢量：Ic_Chat_Menu / Ic_Settings_Config / Ic_Chat_Task / Ic_Chat_New）
+  // 聊天顶栏与工作台（原版 Mio 矢量：Ic_Chat_Menu / Ic_Layout / Ic_History / Ic_Chat_Gauge / Ic_Settings_Config / Ic_Chat_Task / Ic_Chat_New）
   SidebarToggle: MioChatMenuIcon,
+  ViewChat: MioLayoutIcon,
+  ViewTrace: MioHistoryIcon,
+  ViewStats: MioGaugeIcon,
   ConfigBox: MioSettingsConfigIcon,
+  BackgroundCenter: MioChatTaskIcon,
   InspectorToggle: MioChatTaskIcon,
   NewChat: MioChatNewIcon,
   Add: Plus,
