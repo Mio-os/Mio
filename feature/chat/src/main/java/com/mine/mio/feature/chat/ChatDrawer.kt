@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -26,7 +27,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
@@ -43,13 +46,17 @@ import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 
-// 聊天页侧边栏：顶部工作区切换器（左大头像+名称下拉列表含三点管理，右「+」新建工作区；多选态切多选操作头）→
-// 当前工作区会话列表（置顶 + 日期分组 + 挂载角色卡徽标）→ 底部多选操作栏 / 昼夜时钟卡。
+private val DrawerOverlayCorner = 24.dp
+
+// 聊天页侧边栏：顶部工作区切换器（大头像 + 工作区名称 + 靠右下拉箭头，点击弹居中切换浮窗）→
+// 当前工作区会话列表（置顶 + 日期独立稳定分区头）→ 底部多选操作栏 / 昼夜时钟卡。
+// 覆盖模式下右侧带 24dp 圆角，挤压模式下保持直角贴合页面。
 @Composable
 fun ChatDrawer(
     active: Boolean,
     onSessionClick: (String) -> Unit,
     onNewChatInWorkspace: (String) -> Unit = {},
+    roundedEnd: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val selection = koinInject<ChatSelection>()
@@ -67,6 +74,11 @@ fun ChatDrawer(
         modifier = modifier
             .fillMaxWidth(0.8f)
             .fillMaxHeight(),
+        shape = if (roundedEnd) {
+            RoundedCornerShape(topEnd = DrawerOverlayCorner, bottomEnd = DrawerOverlayCorner)
+        } else {
+            RectangleShape
+        },
         color = solidColor(SchemeColorSlot.Surface),
         shadowElevation = ChatDimens.drawerElevation,
     ) {
