@@ -1,5 +1,5 @@
-import { ChatWorkbench } from "@/features/chat/ChatWorkbench";
+import { AppShell } from "@/shell/AppShell";
 
 export function App() {
-  return <ChatWorkbench />;
+  return <AppShell />;
 }

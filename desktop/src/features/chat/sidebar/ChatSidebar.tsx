@@ -1,65 +1,110 @@
 import { useMemo, useState } from "react";
-import type { Assistant, ChatSession } from "@/api/types";
+import type { ChatSession, Workspace } from "@/api/types";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { SidebarDock } from "@/shell/SidebarDock";
+import type { AppPage } from "@/store/navStore";
+import { WorkspaceSwitcherBar } from "./WorkspaceSwitcherBar";
 
 interface ChatSidebarProps {
-  assistants: Assistant[];
+  workspaces: Workspace[];
+  activeWorkspaceId: string | null;
   sessions: ChatSession[];
-  selectedAssistantId: string | null;
   activeSessionId: string | null;
+  activePage: AppPage;
   generatingSessions: Record<string, boolean>;
-  searchQuery: string;
   connected: boolean;
   nodeLabel: string;
   previewMode: boolean;
-  onSearchChange: (q: string) => void;
+  onSelectWorkspace: (workspaceId: string) => void;
+  onCreateWorkspace: (name: string, path: string) => void;
+  onRenameWorkspace: (workspaceId: string, name: string) => void;
+  onDeleteWorkspace: (workspaceId: string) => void;
   onNewChat: () => void;
-  onSelectAssistant: (id: string | null) => void;
   onSelectSession: (id: string) => void;
   onRenameSession: (id: string, title: string) => void;
   onTogglePin: (id: string, pinned: boolean) => void;
   onDeleteSession: (id: string) => void;
   onOpenNodePanel: () => void;
+  onSelectDockPage: (page: Exclude<AppPage, "chat">) => void;
 }
 
+interface SessionGroup {
+  label: string;
+  items: ChatSession[];
+}
+
+function getDateBucketLabel(ts: number): string {
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  if (ts >= startOfToday) return "今天";
+  if (ts >= startOfToday - 86_400_000) return "昨天";
+  if (ts >= startOfToday - 7 * 86_400_000) return "7 天内";
+  return "更早";
+}
+
+function groupSessionsByDate(sessions: ChatSession[]): SessionGroup[] {
+  const pinned: ChatSession[] = [];
+  const buckets = new Map<string, ChatSession[]>();
+  const order = ["今天", "昨天", "7 天内", "更早"];
+
+  for (const s of sessions) {
+    if (s.pinned) {
+      pinned.push(s);
+    } else {
+      const label = getDateBucketLabel(s.updatedAt || s.createdAt);
+      const list = buckets.get(label) ?? [];
+      list.push(s);
+      buckets.set(label, list);
+    }
+  }
+
+  const groups: SessionGroup[] = [];
+  if (pinned.length > 0) {
+    groups.push({ label: "置顶", items: pinned });
+  }
+  for (const label of order) {
+    const items = buckets.get(label);
+    if (items && items.length > 0) {
+      groups.push({ label, items });
+    }
+  }
+  return groups;
+}
+
+/**
+ * 桌面端全局统一左侧栏：
+ * 顶部 = 工作区切换头 + 新建对话；
+ * 中部 = 当前工作区下的会话列表（置顶 + 日期分组，无搜索框、无顶层助手切换）；
+ * 底部 = 节点状态胶囊 + 四格主导航 Dock（主页 / 桌宠 / 创作库 / 设置）。
+ */
 export function ChatSidebar({
-  assistants,
+  workspaces,
+  activeWorkspaceId,
   sessions,
-  selectedAssistantId,
   activeSessionId,
+  activePage,
   generatingSessions,
-  searchQuery,
   connected,
   nodeLabel,
   previewMode,
-  onSearchChange,
+  onSelectWorkspace,
+  onCreateWorkspace,
+  onRenameWorkspace,
+  onDeleteWorkspace,
   onNewChat,
-  onSelectAssistant,
   onSelectSession,
   onRenameSession,
   onTogglePin,
   onDeleteSession,
   onOpenNodePanel,
+  onSelectDockPage,
 }: ChatSidebarProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
 
-  const filteredSessions = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return sessions;
-    return sessions.filter((s) => (s.title || "").toLowerCase().includes(q));
-  }, [sessions, searchQuery]);
-
-  const pinnedList = useMemo(
-    () => filteredSessions.filter((s) => s.pinned),
-    [filteredSessions],
-  );
-  const regularList = useMemo(
-    () => filteredSessions.filter((s) => !s.pinned),
-    [filteredSessions],
-  );
+  const groups = useMemo(() => groupSessionsByDate(sessions), [sessions]);
 
   function startRename(s: ChatSession) {
     setEditingId(s.id);
@@ -73,7 +118,7 @@ export function ChatSidebar({
   }
 
   function renderSessionRow(s: ChatSession) {
-    const active = s.id === activeSessionId;
+    const active = activePage === "chat" && s.id === activeSessionId;
     const running = Boolean(generatingSessions[s.id]);
     return (
       <li key={s.id} className="group relative">
@@ -142,127 +187,44 @@ export function ChatSidebar({
 
   return (
     <aside className="relative z-10 flex h-full w-[274px] shrink-0 select-none flex-col border-r border-[var(--mio-border)]/75 bg-[var(--mio-surface-low)]/92 backdrop-blur-xl">
-      <div className="flex items-center justify-between px-4 pb-2 pt-3.5">
-        <div className="flex items-center gap-2">
-          <span
-            style={{
-              boxShadow:
-                "inset 0 1px 0 rgba(255,255,255,0.35), 0 3px 10px -2px color-mix(in srgb, var(--mio-accent) 45%, transparent)",
-            }}
-            className="inline-flex h-7 w-7 items-center justify-center rounded-[10px] bg-[var(--mio-accent)] text-[13px] font-bold text-[var(--mio-accent-fg)]"
-          >
-            M
-          </span>
-          <span className="text-[14.5px] font-semibold tracking-tight text-[var(--mio-text)]">
-            Mio
-          </span>
-        </div>
+      <WorkspaceSwitcherBar
+        workspaces={workspaces}
+        activeWorkspaceId={activeWorkspaceId}
+        connected={connected}
+        onSelectWorkspace={onSelectWorkspace}
+        onCreateWorkspace={onCreateWorkspace}
+        onRenameWorkspace={onRenameWorkspace}
+        onDeleteWorkspace={onDeleteWorkspace}
+        onNewChat={onNewChat}
+      />
 
-        <button
-          type="button"
-          disabled={!connected}
-          onClick={onNewChat}
-          title="新建对话"
-          className="mio-tactile inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border border-[var(--mio-border)] bg-[var(--mio-surface)] px-2.5 text-[12px] font-medium text-[var(--mio-text)] shadow-[var(--mio-highlight-top),0_1px_3px_rgba(0,0,0,0.05)] hover:bg-[var(--mio-surface-hover)] disabled:cursor-default disabled:opacity-40"
-        >
-          <AppIcons.NewChat className="h-3.5 w-3.5 text-[var(--mio-accent)]" />
-          <span>新建</span>
-        </button>
-      </div>
-
-      {/* 凹槽物理搜索栏 */}
-      <div className="px-3.5 py-2">
-        <div
-          style={{ boxShadow: "var(--mio-shadow-inset)" }}
-          className="flex items-center gap-2 rounded-[12px] bg-[var(--mio-surface-container)]/85 px-3 py-1.5"
-        >
-          <AppIcons.Search className="h-3.5 w-3.5 shrink-0 text-[var(--mio-text-muted)]" />
-          <input
-            value={searchQuery}
-            onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="搜索会话"
-            className="w-full border-0 bg-transparent text-[12.5px] text-[var(--mio-text)] outline-none placeholder:text-[var(--mio-text-muted)]/75"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => onSearchChange("")}
-              className="cursor-pointer text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
-              aria-label="清空搜索"
-            >
-              <AppIcons.Close className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
-      </div>
-
-      {assistants.length > 0 && (
-        <div className="flex items-center gap-1.5 overflow-x-auto px-3.5 pb-2.5">
-          <button
-            type="button"
-            onClick={() => onSelectAssistant(null)}
-            className={`mio-tactile shrink-0 cursor-pointer rounded-full px-2.5 py-1 text-[11.5px] transition-colors ${
-              selectedAssistantId === null
-                ? "bg-[var(--mio-accent)] font-medium text-[var(--mio-accent-fg)] shadow-[0_2px_6px_-1px_rgba(0,0,0,0.18)]"
-                : "bg-[var(--mio-surface-container)] text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
-            }`}
-          >
-            全部
-          </button>
-          {assistants.map((a) => (
-            <button
-              key={a.id}
-              type="button"
-              onClick={() => onSelectAssistant(a.id)}
-              className={`mio-tactile shrink-0 cursor-pointer rounded-full px-2.5 py-1 text-[11.5px] transition-colors ${
-                selectedAssistantId === a.id
-                  ? "bg-[var(--mio-accent)] font-medium text-[var(--mio-accent-fg)] shadow-[0_2px_6px_-1px_rgba(0,0,0,0.18)]"
-                  : "bg-[var(--mio-surface-container)] text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
-              }`}
-            >
-              {a.name || a.id}
-            </button>
-          ))}
-        </div>
-      )}
+      <div className="mx-3 mb-2 h-px bg-[var(--mio-border)]/60" />
 
       <div className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-3">
-        {filteredSessions.length === 0 ? (
-          <EmptyState className="px-2 py-4" />
+        {groups.length === 0 ? (
+          <EmptyState className="px-2 py-6" />
         ) : (
           <div className="flex flex-col gap-3">
-            {pinnedList.length > 0 && (
-              <div>
+            {groups.map((group) => (
+              <div key={group.label}>
                 <div className="px-2.5 pb-1 text-[11px] font-medium text-[var(--mio-text-muted)]/80">
-                  置顶
+                  {group.label}
                 </div>
                 <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
-                  {pinnedList.map(renderSessionRow)}
+                  {group.items.map(renderSessionRow)}
                 </ul>
               </div>
-            )}
-            {regularList.length > 0 && (
-              <div>
-                {pinnedList.length > 0 && (
-                  <div className="px-2.5 pb-1 text-[11px] font-medium text-[var(--mio-text-muted)]/80">
-                    最近
-                  </div>
-                )}
-                <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
-                  {regularList.map(renderSessionRow)}
-                </ul>
-              </div>
-            )}
+            ))}
           </div>
         )}
       </div>
 
-      {/* 底部节点状态底条（仿安卓抽屉底部工作区栏） */}
-      <div className="border-t border-[var(--mio-border)]/70 p-2.5">
+      {/* 底部区：紧凑节点连接状态条 + 四格主导航 Dock */}
+      <div className="flex flex-col gap-2 border-t border-[var(--mio-border)]/70 p-2.5">
         <button
           type="button"
           onClick={onOpenNodePanel}
-          className="mio-tactile flex w-full cursor-pointer items-center justify-between gap-2 rounded-[12px] border border-[var(--mio-border)]/75 bg-[var(--mio-surface)] px-3 py-2 text-left shadow-[var(--mio-highlight-top),0_1px_3px_rgba(0,0,0,0.04)] hover:bg-[var(--mio-surface-hover)]"
+          className="mio-tactile flex w-full cursor-pointer items-center justify-between gap-2 rounded-[11px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface)]/85 px-2.5 py-1.5 text-left shadow-[var(--mio-highlight-top)] hover:bg-[var(--mio-surface-hover)]"
         >
           <span className="flex min-w-0 items-center gap-2">
             <span
@@ -274,12 +236,14 @@ export function ChatSidebar({
                     : "bg-[var(--mio-outline)]"
               }`}
             />
-            <span className="truncate text-[12.5px] font-medium text-[var(--mio-text)]">
+            <span className="truncate text-[12px] font-medium text-[var(--mio-text)]">
               {nodeLabel}
             </span>
           </span>
           <AppIcons.Server className="h-3.5 w-3.5 shrink-0 text-[var(--mio-text-muted)]" />
         </button>
+
+        <SidebarDock activePage={activePage} onSelectPage={onSelectDockPage} />
       </div>
     </aside>
   );
