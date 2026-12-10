@@ -11,6 +11,8 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@a2ui/react": "^0.17.0",
+    "@a2ui/web_core": "^0.17.0",
     "@streamdown/code": "^2.0.1",
     "@streamdown/math": "^1.1.0",
     "@tanstack/react-virtual": "^3.14.32",
