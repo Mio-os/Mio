@@ -3,6 +3,8 @@ import { IconButton } from "@/designsystem/components/IconButton";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
+import { GRADIENT_PRESETS, usePreferencesStore } from "@/store/preferencesStore";
+import { useThemeStore } from "@/store/themeStore";
 import { BackgroundCenterPopover } from "./background/BackgroundCenterPopover";
 import { ComposerBar, type ThinkingLevel } from "./composer/ComposerBar";
 import { ConfigBoxPopover, type PermissionMode } from "./composer/ConfigBoxPopover";
@@ -23,6 +25,8 @@ interface ChatPageProps {
 export function ChatPage({ connected }: ChatPageProps) {
   const node = useNodeStore();
   const chat = useChatStore();
+  const prefs = usePreferencesStore();
+  const colorMode = useThemeStore((s) => s.colorMode);
 
   const [viewMode, setViewMode] = useState<SessionViewMode>("chat");
   const [viewMenuOpen, setViewMenuOpen] = useState(false);
@@ -38,8 +42,31 @@ export function ChatPage({ connected }: ChatPageProps) {
     chat.activeSessionId && chat.generatingSessions[chat.activeSessionId],
   );
 
+  const isDark =
+    colorMode === "dark" ||
+    (colorMode === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  const activeGradient =
+    GRADIENT_PRESETS.find((g) => g.id === prefs.bgGradientId) ?? GRADIENT_PRESETS[0];
+
+  const customBgStyle =
+    prefs.bgMode === "solid"
+      ? { background: prefs.bgSolidColor }
+      : prefs.bgMode === "gradient"
+        ? { background: isDark ? activeGradient.darkCss : activeGradient.lightCss }
+        : undefined;
+
   return (
-    <div className="relative z-10 flex min-w-0 flex-1 flex-col">
+    <div style={customBgStyle} className="relative z-10 flex min-w-0 flex-1 flex-col overflow-hidden">
+      {prefs.bgMode === "image" && prefs.bgImageUrl.trim() && (
+        <div
+          aria-hidden="true"
+          style={{
+            backgroundImage: `url(${prefs.bgImageUrl.trim()})`,
+            opacity: prefs.bgOpacity,
+          }}
+          className="pointer-events-none absolute inset-0 -z-10 bg-cover bg-center"
+        />
+      )}
       <header
         data-tauri-drag-region
         className="pointer-events-none absolute inset-x-0 top-0 z-30 flex h-14 select-none items-center justify-between px-4"
@@ -48,7 +75,6 @@ export function ChatPage({ connected }: ChatPageProps) {
         <div className="mio-pill-surface pointer-events-auto relative flex items-center gap-0.5 rounded-full p-1">
           <IconButton
             label="切换侧栏 (Ctrl+B)"
-            active={chat.sidebarOpen}
             size="md"
             onClick={() => chat.setSidebarOpen(!chat.sidebarOpen)}
             className="rounded-full"
@@ -186,7 +212,7 @@ export function ChatPage({ connected }: ChatPageProps) {
             versions={chat.versions}
             liveReply={chat.liveReply}
             loading={chat.loadingTimeline}
-            autoFollow
+            autoFollow={prefs.autoScroll}
             onRegenerate={(id) => void chat.regenerateMessage(node.client, id)}
             onDelete={(id) => void chat.deleteMessage(node.client, id)}
             onSelectVersion={(vid) => void chat.selectVersion(node.client, vid)}

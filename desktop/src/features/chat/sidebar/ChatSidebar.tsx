@@ -1,11 +1,19 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ChatSession, Workspace } from "@/api/types";
+import { EntityIcon } from "@/designsystem/components/EntityIcon";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { ResizeHandle } from "@/designsystem/components/ResizeHandle";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { SidebarDock } from "@/shell/SidebarDock";
 import { useLayoutStore } from "@/store/layoutStore";
 import type { AppPage } from "@/store/navStore";
+import { useNodeStore } from "@/store/nodeStore";
+import {
+  readCachedUserProfile,
+  UserProfileModal,
+  writeCachedUserProfile,
+  type LocalUserProfile,
+} from "./UserProfileModal";
 import { WorkspaceSwitcherBar } from "./WorkspaceSwitcherBar";
 
 interface ChatSidebarProps {
@@ -16,8 +24,6 @@ interface ChatSidebarProps {
   activePage: AppPage;
   generatingSessions: Record<string, boolean>;
   connected: boolean;
-  nodeLabel: string;
-  previewMode: boolean;
   onSelectWorkspace: (workspaceId: string) => void;
   onCreateWorkspace: (name: string, path: string) => void;
   onRenameWorkspace: (workspaceId: string, name: string) => void;
@@ -26,7 +32,6 @@ interface ChatSidebarProps {
   onRenameSession: (id: string, title: string) => void;
   onTogglePin: (id: string, pinned: boolean) => void;
   onDeleteSession: (id: string) => void;
-  onOpenNodePanel: () => void;
   onSelectDockPage: (page: Exclude<AppPage, "chat">) => void;
 }
 
@@ -74,10 +79,11 @@ function groupSessionsByDate(sessions: ChatSession[]): SessionGroup[] {
 }
 
 /**
- * 桌面端全局统一左侧栏：
- * 顶部 = 工作区切换头 + 新建对话；
- * 中部 = 当前工作区下的会话列表（置顶 + 日期分组，无搜索框、无顶层助手切换）；
- * 底部 = 节点状态胶囊 + 四格主导航 Dock（主页 / 桌宠 / 创作库 / 设置）。
+ * 桌面端主聊天左侧边栏（四层极简结构）：
+ * 1. 顶部 = 工作区切换头（无分割线）；
+ * 2. 上中 = 当前工作区聊天目录；
+ * 3. 下中 = 通透横排四入口（主页 / 桌宠 / 创作库 / 设置）；
+ * 4. 底部 = 用户头像与名称（点击弹窗配置名称与个人介绍）。
  */
 export function ChatSidebar({
   workspaces,
@@ -87,8 +93,6 @@ export function ChatSidebar({
   activePage,
   generatingSessions,
   connected,
-  nodeLabel,
-  previewMode,
   onSelectWorkspace,
   onCreateWorkspace,
   onRenameWorkspace,
@@ -97,14 +101,37 @@ export function ChatSidebar({
   onRenameSession,
   onTogglePin,
   onDeleteSession,
-  onOpenNodePanel,
   onSelectDockPage,
 }: ChatSidebarProps) {
+  const client = useNodeStore((s) => s.client);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
+  const [profile, setProfile] = useState<LocalUserProfile>(() => readCachedUserProfile());
+  const [profileModalOpen, setProfileModalOpen] = useState(false);
+
   const sidebarWidth = useLayoutStore((s) => s.sidebarWidth);
   const setSidebarWidth = useLayoutStore((s) => s.setSidebarWidth);
   const resetSidebarWidth = useLayoutStore((s) => s.resetSidebarWidth);
+
+  useEffect(() => {
+    if (!client) return;
+    let cancelled = false;
+    client
+      .getUserProfile()
+      .then((p) => {
+        if (cancelled) return;
+        const next: LocalUserProfile = {
+          name: p.name?.trim() || "Mio 用户",
+          persona: p.persona ?? "",
+        };
+        setProfile(next);
+        writeCachedUserProfile(next);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [client]);
 
   const groups = useMemo(() => groupSessionsByDate(sessions), [sessions]);
 
@@ -188,68 +215,77 @@ export function ChatSidebar({
   }
 
   return (
-    <aside
-      style={{ width: `${sidebarWidth}px` }}
-      className="relative z-10 flex h-full shrink-0 select-none flex-col border-r border-[var(--mio-border)]/75 bg-[var(--mio-surface-low)]/92 backdrop-blur-xl"
-    >
-      <ResizeHandle
-        side="right"
-        onResize={(dx) => setSidebarWidth(useLayoutStore.getState().sidebarWidth + dx)}
-        onReset={resetSidebarWidth}
-      />
-      <WorkspaceSwitcherBar
-        workspaces={workspaces}
-        activeWorkspaceId={activeWorkspaceId}
-        connected={connected}
-        onSelectWorkspace={onSelectWorkspace}
-        onCreateWorkspace={onCreateWorkspace}
-        onRenameWorkspace={onRenameWorkspace}
-        onDeleteWorkspace={onDeleteWorkspace}
-      />
+    <>
+      <aside
+        style={{ width: `${sidebarWidth}px` }}
+        className="relative z-10 flex h-full shrink-0 select-none flex-col border-r border-[var(--mio-border)]/75 bg-[var(--mio-surface-low)]/92 backdrop-blur-xl"
+      >
+        <ResizeHandle
+          side="right"
+          onResize={(dx) => setSidebarWidth(useLayoutStore.getState().sidebarWidth + dx)}
+          onReset={resetSidebarWidth}
+        />
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-3 pt-1">
-        {groups.length > 0 && (
-          <div className="flex flex-col gap-3">
-            {groups.map((group) => (
-              <div key={group.label}>
-                <div className="px-2.5 pb-1 text-[11px] font-medium text-[var(--mio-text-muted)]/80">
-                  {group.label}
+        {/* 1. 顶部：工作区切换头 */}
+        <WorkspaceSwitcherBar
+          workspaces={workspaces}
+          activeWorkspaceId={activeWorkspaceId}
+          connected={connected}
+          onSelectWorkspace={onSelectWorkspace}
+          onCreateWorkspace={onCreateWorkspace}
+          onRenameWorkspace={onRenameWorkspace}
+          onDeleteWorkspace={onDeleteWorkspace}
+        />
+
+        {/* 2. 上中：当前工作区聊天目录 */}
+        <div className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-3 pt-1">
+          {groups.length > 0 && (
+            <div className="flex flex-col gap-3">
+              {groups.map((group) => (
+                <div key={group.label}>
+                  <div className="px-2.5 pb-1 text-[11px] font-medium text-[var(--mio-text-muted)]/80">
+                    {group.label}
+                  </div>
+                  <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
+                    {group.items.map(renderSessionRow)}
+                  </ul>
                 </div>
-                <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
-                  {group.items.map(renderSessionRow)}
-                </ul>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+              ))}
+            </div>
+          )}
+        </div>
 
-      {/* 底部区：紧凑节点连接状态条 + 四格主导航 Dock */}
-      <div className="flex flex-col gap-2 border-t border-[var(--mio-border)]/70 p-2.5">
+        {/* 3. 下中：通透横排四入口（主页 / 桌宠 / 创作库 / 设置） */}
+        <div className="border-t border-[var(--mio-border)]/50 pt-1">
+          <SidebarDock activePage={activePage} onSelectPage={onSelectDockPage} />
+        </div>
+
+        {/* 4. 底部：用户头像与名称（点击弹窗编辑资料） */}
         <button
           type="button"
-          onClick={onOpenNodePanel}
-          className="mio-tactile flex w-full cursor-pointer items-center justify-between gap-2 rounded-[11px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface)]/85 px-2.5 py-1.5 text-left shadow-[var(--mio-highlight-top)]"
+          onClick={() => setProfileModalOpen(true)}
+          className="mio-tactile flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left"
         >
-          <span className="flex min-w-0 items-center gap-2">
-            <span
-              className={`h-2 w-2 shrink-0 rounded-full ${
-                previewMode
-                  ? "bg-[var(--mio-accent)]"
-                  : connected
-                    ? "bg-[var(--mio-success)]"
-                    : "bg-[var(--mio-outline)]"
-              }`}
-            />
-            <span className="truncate text-[12px] font-medium text-[var(--mio-text)]">
-              {nodeLabel}
-            </span>
-          </span>
-          <AppIcons.Server className="h-[18px] w-[18px] shrink-0 text-[var(--mio-text-muted)]" />
+          <EntityIcon name={profile.name} size={34} shape="circle" accent />
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-[13.5px] font-semibold text-[var(--mio-text)]">
+              {profile.name}
+            </div>
+            {profile.persona && (
+              <div className="truncate text-[11.5px] text-[var(--mio-text-muted)]">
+                {profile.persona}
+              </div>
+            )}
+          </div>
         </button>
+      </aside>
 
-        <SidebarDock activePage={activePage} onSelectPage={onSelectDockPage} />
-      </div>
-    </aside>
+      <UserProfileModal
+        open={profileModalOpen}
+        onClose={() => setProfileModalOpen(false)}
+        profile={profile}
+        onSaved={setProfile}
+      />
+    </>
   );
 }

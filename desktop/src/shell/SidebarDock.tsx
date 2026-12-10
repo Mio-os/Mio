@@ -22,34 +22,23 @@ interface SidebarDockProps {
 }
 
 /**
- * 左侧边栏底部四格触感玻璃 Dock（图标采用标准桌面 20px `--mio-icon-md`）。
+ * 侧边栏下中区通透横排四入口（主页 / 桌宠 / 创作库 / 设置），无灰底框、无悬停闪灰。
  */
 export function SidebarDock({ activePage, onSelectPage }: SidebarDockProps) {
   return (
-    <nav
-      aria-label="主导航"
-      style={{ boxShadow: "var(--mio-shadow-inset)" }}
-      className="grid grid-cols-4 gap-1 rounded-[14px] bg-[var(--mio-surface-container)]/90 p-1"
-    >
+    <nav aria-label="主导航" className="grid grid-cols-4 gap-1 px-2 py-1">
       {DOCK_ITEMS.map(({ id, label, Icon }) => {
         const active = activePage === id;
         return (
           <button
             key={id}
             type="button"
-            title={active ? `返回聊天（当前：${label}）` : label}
+            title={label}
             onClick={() => onSelectPage(id)}
-            style={
+            className={`mio-tactile flex cursor-pointer flex-col items-center justify-center gap-1 rounded-[10px] py-2 ${
               active
-                ? {
-                    boxShadow: "var(--mio-highlight-top), 0 3px 10px -3px rgba(0,0,0,0.14)",
-                  }
-                : undefined
-            }
-            className={`mio-tactile flex cursor-pointer flex-col items-center justify-center gap-1 rounded-[10px] py-2 transition-colors ${
-              active
-                ? "bg-[var(--mio-surface)] text-[var(--mio-accent)]"
-                : "text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
+                ? "bg-[var(--mio-accent-soft)]/70 text-[var(--mio-accent-soft-fg)]"
+                : "text-[var(--mio-text-muted)]"
             }`}
           >
             <Icon className="h-5 w-5" />

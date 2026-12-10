@@ -1,7 +1,10 @@
 import { memo, useMemo, useState } from "react";
 import type { ChatMessage, ChatMessagePart } from "@/api/types";
+import { EntityIcon } from "@/designsystem/components/EntityIcon";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { ModelBrandIcon } from "@/designsystem/icons/ModelBrandIcon";
+import { usePreferencesStore } from "@/store/preferencesStore";
 import { A2uiCard } from "./A2uiCard";
 import { MarkdownRenderer } from "./MarkdownRenderer";
 import { ProcessFoldRow, type ProcessPart } from "./ProcessFoldRow";
@@ -9,6 +12,7 @@ import { ProcessFoldRow, type ProcessPart } from "./ProcessFoldRow";
 interface MessageBubbleProps {
   message: ChatMessage;
   modelLabel?: string;
+  modelWireId?: string;
   versions?: string[];
   streaming?: boolean;
   onRegenerate?: (messageId: string) => void;
@@ -45,9 +49,20 @@ function extractPlainText(parts: ChatMessagePart[]): string {
     .join("\n\n");
 }
 
+function formatDateTime(ts?: number): string | null {
+  if (!ts) return null;
+  const d = new Date(ts);
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mi = String(d.getMinutes()).padStart(2, "0");
+  return `${mm}/${dd} ${hh}:${mi}`;
+}
+
 export const MessageBubble = memo(function MessageBubble({
   message,
   modelLabel,
+  modelWireId,
   versions,
   streaming = false,
   onRegenerate,
@@ -56,11 +71,18 @@ export const MessageBubble = memo(function MessageBubble({
   onA2uiAction,
 }: MessageBubbleProps) {
   const [copied, setCopied] = useState(false);
+  const showUserAvatar = usePreferencesStore((s) => s.showUserAvatar);
+  const assistantHeaderMode = usePreferencesStore((s) => s.assistantHeaderMode);
+  const showMessageBubble = usePreferencesStore((s) => s.showMessageBubble);
+  const showDateTime = usePreferencesStore((s) => s.showDateTime);
+  const showTokenStats = usePreferencesStore((s) => s.showTokenStats);
+  const avatarSurge = usePreferencesStore((s) => s.avatarSurge);
+
   const isUser = message.role === "User";
   const segments = useMemo(() => groupParts(message.parts), [message.parts]);
-
   const versionList = versions && versions.length > 1 ? versions : null;
   const versionIdx = versionList ? versionList.indexOf(message.id) : -1;
+  const timeLabel = showDateTime ? formatDateTime(message.createdAt) : null;
 
   async function handleCopy() {
     const text = extractPlainText(message.parts);
@@ -74,57 +96,96 @@ export const MessageBubble = memo(function MessageBubble({
     const plain = extractPlainText(message.parts);
     return (
       <div className="group flex flex-col items-end gap-1 py-2.5">
-        <div
-          style={{
-            boxShadow:
-              "var(--mio-highlight-top), 0 2px 8px -2px rgba(20, 18, 15, 0.08)",
-          }}
-          className="max-w-[76%] rounded-[20px] rounded-tr-[6px] border border-[var(--mio-accent)]/15 bg-[var(--mio-user-bubble)] px-4 py-2.5 text-[14.5px] leading-relaxed text-[var(--mio-user-bubble-fg)]"
-        >
-          <div className="whitespace-pre-wrap break-words">{plain}</div>
+        <div className="flex max-w-[80%] items-start gap-2.5">
+          <div
+            style={{
+              fontFamily: "var(--mio-chat-font-family)",
+              fontSize: "var(--mio-chat-font-size)",
+              fontWeight: "var(--mio-chat-font-weight)" as never,
+              boxShadow: showMessageBubble
+                ? "var(--mio-highlight-top), 0 2px 8px -2px rgba(20, 18, 15, 0.08)"
+                : undefined,
+            }}
+            className={
+              showMessageBubble
+                ? "rounded-[20px] rounded-tr-[6px] border border-[var(--mio-accent)]/15 bg-[var(--mio-user-bubble)] px-4 py-2.5 leading-relaxed text-[var(--mio-user-bubble-fg)]"
+                : "px-1 py-1 leading-relaxed text-[var(--mio-text)]"
+            }
+          >
+            <div className="whitespace-pre-wrap break-words">{plain}</div>
+          </div>
+          {showUserAvatar && <EntityIcon name="U" size={30} shape="circle" accent />}
         </div>
-        <div className="flex select-none items-center gap-0.5 px-1 opacity-0 transition-opacity duration-150 group-hover:opacity-100">
-          <IconButton label="复制" size="sm" onClick={handleCopy}>
-            {copied ? (
-              <AppIcons.Copied className="h-3.5 w-3.5 text-[var(--mio-success)]" />
-            ) : (
-              <AppIcons.Copy className="h-3.5 w-3.5" />
-            )}
-          </IconButton>
-          {onDelete && !message.id.startsWith("optimistic-") && (
-            <IconButton label="删除" size="sm" danger onClick={() => onDelete(message.id)}>
-              <AppIcons.Delete className="h-3.5 w-3.5" />
-            </IconButton>
+
+        <div className="flex select-none items-center gap-1 px-1">
+          {timeLabel && (
+            <span className="font-mono text-[11px] text-[var(--mio-text-muted)]/75">
+              {timeLabel}
+            </span>
           )}
+          <div className="flex items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100">
+            <IconButton label="复制" size="sm" onClick={handleCopy}>
+              {copied ? (
+                <AppIcons.Copied className="h-3.5 w-3.5 text-[var(--mio-success)]" />
+              ) : (
+                <AppIcons.Copy className="h-3.5 w-3.5" />
+              )}
+            </IconButton>
+            {onDelete && !message.id.startsWith("optimistic-") && (
+              <IconButton label="删除" size="sm" danger onClick={() => onDelete(message.id)}>
+                <AppIcons.Delete className="h-3.5 w-3.5" />
+              </IconButton>
+            )}
+          </div>
         </div>
       </div>
     );
   }
 
   const durationSec =
-    message.finishedAt && message.createdAt && message.finishedAt > message.createdAt
+    showTokenStats &&
+    message.finishedAt &&
+    message.createdAt &&
+    message.finishedAt > message.createdAt
       ? ((message.finishedAt - message.createdAt) / 1000).toFixed(1)
       : null;
 
   return (
     <div className="group flex flex-col items-start gap-1.5 py-3">
-      {/* 助手消息头：柔和圆形徽标 + 模型名胶囊 + 耗时 */}
-      <div className="flex select-none items-center gap-2 px-1 text-[12px] text-[var(--mio-text-muted)]">
-        <span className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-[var(--mio-border)] bg-[var(--mio-surface)] text-[var(--mio-accent)] shadow-[var(--mio-highlight-top),0_1px_3px_rgba(0,0,0,0.06)]">
-          {streaming ? (
-            <AppIcons.Loading className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <AppIcons.Assistant className="h-3.5 w-3.5" />
-          )}
-        </span>
-        <span className="font-medium text-[var(--mio-text)]">
-          {modelLabel || "Mio"}
-        </span>
-        {durationSec && <span className="font-mono text-[11px] opacity-75">{durationSec}s</span>}
-      </div>
+      {/* 助手消息头（支持模型图标 / 助手图标 / 隐藏 + 生成时头像涌动） */}
+      {assistantHeaderMode !== "hidden" && (
+        <div className="flex select-none items-center gap-2 px-1 text-[12px] text-[var(--mio-text-muted)]">
+          <span
+            className={`inline-flex h-6 w-6 items-center justify-center rounded-full border border-[var(--mio-border)] bg-[var(--mio-surface)] text-[var(--mio-accent)] shadow-[var(--mio-highlight-top),0_1px_3px_rgba(0,0,0,0.06)] ${
+              streaming && avatarSurge ? "mio-avatar-surge" : ""
+            }`}
+          >
+            {assistantHeaderMode === "model" ? (
+              <ModelBrandIcon
+                wireId={modelWireId}
+                name={modelLabel}
+                className="h-3.5 w-3.5"
+              />
+            ) : (
+              <AppIcons.Assistant className="h-3.5 w-3.5" />
+            )}
+          </span>
+          <span className="font-medium text-[var(--mio-text)]">
+            {modelLabel || "Mio"}
+          </span>
+          {durationSec && <span className="font-mono text-[11px] opacity-75">{durationSec}s</span>}
+          {timeLabel && <span className="font-mono text-[11px] opacity-70">{timeLabel}</span>}
+        </div>
+      )}
 
-      {/* 完整助手气泡卡片 */}
-      <div className="mio-card w-full rounded-[20px] rounded-tl-[6px] px-5 py-4">
+      {/* 完整助手气泡卡片（支持气泡 / 无气泡纯排切换） */}
+      <div
+        className={
+          showMessageBubble
+            ? "mio-card w-full rounded-[20px] rounded-tl-[6px] px-5 py-4"
+            : "w-full px-1 py-1"
+        }
+      >
         {segments.length === 0 && streaming ? (
           <div className="flex select-none items-center gap-2 text-[13px] text-[var(--mio-text-muted)]">
             <AppIcons.Loading className="h-4 w-4 animate-spin text-[var(--mio-accent)]" />
@@ -216,7 +277,7 @@ export const MessageBubble = memo(function MessageBubble({
                 type="button"
                 disabled={versionIdx <= 0}
                 onClick={() => onSelectVersion(versionList[versionIdx - 1])}
-                className="cursor-pointer p-0.5 hover:text-[var(--mio-text)] disabled:opacity-35"
+                className="cursor-pointer p-0.5 disabled:opacity-35"
                 aria-label="上一版本"
               >
                 <AppIcons.ChevronLeft className="h-3.5 w-3.5" />
@@ -228,7 +289,7 @@ export const MessageBubble = memo(function MessageBubble({
                 type="button"
                 disabled={versionIdx >= versionList.length - 1}
                 onClick={() => onSelectVersion(versionList[versionIdx + 1])}
-                className="cursor-pointer p-0.5 hover:text-[var(--mio-text)] disabled:opacity-35"
+                className="cursor-pointer p-0.5 disabled:opacity-35"
                 aria-label="下一版本"
               >
                 <AppIcons.ChevronRight className="h-3.5 w-3.5" />

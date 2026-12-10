@@ -3,8 +3,8 @@ import { create } from "zustand";
 export type AppPage = "chat" | "home" | "pets" | "creation" | "settings";
 
 export type SettingsSectionId =
-  | "profile"
   | "appearance"
+  | "chat_prefs"
   | "global_config"
   | "nodes"
   | "providers"
@@ -16,7 +16,6 @@ export type SettingsSectionId =
   | "memory"
   | "workenv"
   | "automation"
-  | "permissions"
   | "data_backup"
   | "media"
   | "netcapture"
