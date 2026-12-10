@@ -37,6 +37,8 @@ pub mod invalidate_scopes {
     pub const SKILLS: &str = "skills";
     pub const MCP: &str = "mcp";
     pub const TOOLS: &str = "tools";
+    pub const KNOWLEDGE: &str = "knowledge";
+    pub const MEMORY: &str = "memory";
 }
 
 pub mod error_codes {

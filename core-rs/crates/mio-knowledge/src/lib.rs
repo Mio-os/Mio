@@ -1,3 +1,145 @@
-//! 知识库切块/FTS/向量检索与三层记忆整理（M3 填充）。
+//! 独立知识库引擎（`knowledge.db` FTS5 + 余弦向量 RRF 混合检索）与两层记忆库（`memory.db` GLOBAL/WORKSPACE）。
+
+pub mod chunker;
+pub mod knowledge_db;
+pub mod memory_db;
+pub mod tools;
+
+pub use chunker::{chunk_text, cosine_similarity, decode_embedding, encode_embedding};
+pub use knowledge_db::{KnowledgeError, KnowledgeStore};
+pub use memory_db::{compose_memory_content, parse_memory_frontmatter, MemoryStore};
+pub use tools::{
+    register_knowledge_and_memory_tools, MemoryListTool, MemoryReadTool, MemoryWriteTool,
+    SearchKnowledgeTool,
+};
 
 pub const CRATE_NAME: &str = "mio-knowledge";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mio_model::{KnowledgeBase, MemoryCategory, MemoryScope, MemoryWriteResult};
+
+    #[test]
+    fn knowledge_chunking_fts5_and_vector_rrf_hybrid_search() {
+        let store = KnowledgeStore::open_in_memory().unwrap();
+        let kb = KnowledgeBase {
+            id: "kb-1".into(),
+            name: "Rust Guide".into(),
+            embedding_model_id: "text-embed-3".into(),
+            rerank_model_id: String::new(),
+            top_k: 3,
+            threshold: 0.2,
+            dimensions: Some(3),
+            created_at: 1000,
+        };
+        store.upsert_base(&kb).unwrap();
+
+        // 导入文档并附带 3 维测试向量
+        let content = "Rust 异步运行时采用 Tokio Actor 模型实现零锁并发。\n\nSQLite FTS5 搭配余弦向量可以实现本地极速混合检索。";
+        let embedder = |chunks: &[String]| -> Vec<Vec<f32>> {
+            chunks
+                .iter()
+                .map(|c| {
+                    if c.contains("SQLite") {
+                        vec![0.1, 0.9, 0.2]
+                    } else {
+                        vec![0.9, 0.1, 0.0]
+                    }
+                })
+                .collect()
+        };
+        let doc = store
+            .import_document_with_embeddings(
+                "kb-1",
+                "arch.md",
+                "text/markdown",
+                content.as_bytes(),
+                Some(("text-embed-3", &embedder)),
+            )
+            .unwrap();
+        assert_eq!(doc.chunk_count, 1);
+        assert_eq!(store.stale_count("kb-1").unwrap(), 0);
+
+        // 原文无损读回
+        let src = store.read_document_source(&doc.id).unwrap().unwrap();
+        assert_eq!(src.name, "arch.md");
+        assert_eq!(src.text, content);
+
+        // 纯 FTS5 CJK 检索
+        let fts_res = store.search("kb-1", "混合检索", None).unwrap();
+        assert_eq!(fts_res.hits.len(), 1);
+        assert!(fts_res.hits[0].text.contains("FTS5"));
+
+        // 混合 RRF 检索（FTS5 + 余弦向量）
+        let hybrid = store
+            .search("kb-1", "Tokio", Some(&[0.15, 0.95, 0.2]))
+            .unwrap();
+        assert_eq!(hybrid.hits.len(), 1);
+        assert_eq!(hybrid.embedded_count, 1);
+        assert_eq!(hybrid.candidate_count, 1);
+
+        // 换模型后 stale_count 应准确检测陈旧块
+        let mut kb2 = kb.clone();
+        kb2.embedding_model_id = "new-embed-model".into();
+        store.upsert_base(&kb2).unwrap();
+        assert_eq!(store.stale_count("kb-1").unwrap(), 1);
+    }
+
+    #[test]
+    fn memory_store_optimistic_lock_two_tier_isolation_and_macro_pools() {
+        let store = MemoryStore::open_in_memory().unwrap();
+        let g = MemoryScope::global();
+        let w = MemoryScope::workspace("ws-alpha");
+
+        // 1. 写入全局画像与工作区记忆并置顶常驻
+        let r1 = store
+            .write_file(
+                &g,
+                MemoryCategory::Profile,
+                "user",
+                "---\ndescription: 用户偏好\naliases: [偏好]\n---\n\n喜欢大白话沟通。",
+                None,
+            )
+            .unwrap();
+        let ver1 = match r1 {
+            MemoryWriteResult::Success { file: Some(f) } => {
+                assert_eq!(f.description, "用户偏好");
+                assert_eq!(f.aliases, vec!["偏好"]);
+                assert_eq!(f.body, "喜欢大白话沟通。");
+                f.version
+            }
+            other => panic!("unexpected write result: {other:?}"),
+        };
+        store.set_pinned(&g, MemoryCategory::Profile, "user", true).unwrap();
+
+        // 2. 乐观锁冲突检测
+        let conflict = store
+            .write_file(&g, MemoryCategory::Profile, "user", "覆盖", Some("badversion00"))
+            .unwrap();
+        assert!(matches!(conflict, MemoryWriteResult::Conflict { .. }));
+
+        // 3. 正确版本 append 成功
+        let ok = store
+            .append_to_file(&g, MemoryCategory::Profile, "user", "偏好 Rust 后端。", Some(&ver1))
+            .unwrap();
+        assert!(matches!(ok, MemoryWriteResult::Success { .. }));
+
+        // 4. 工作区记忆与全局隔离
+        store
+            .write_file(&w, MemoryCategory::Comprehensive, "notes", "当前项目是 Mio。", None)
+            .unwrap();
+        store
+            .set_pinned(&w, MemoryCategory::Comprehensive, "notes", true)
+            .unwrap();
+
+        let macros = store.build_prompt_macros(Some("ws-alpha"));
+        assert!(macros["profile_global"].contains("喜欢大白话沟通"));
+        assert!(macros["profile_global"].contains("偏好 Rust 后端"));
+        assert!(macros["memory_workspace"].contains("当前项目是 Mio"));
+        assert!(macros["memory_global"].is_empty());
+
+        let non_global = store.list_non_global_scopes().unwrap();
+        assert_eq!(non_global, vec![w]);
+    }
+}

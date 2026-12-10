@@ -27,6 +27,7 @@ base64 = "0.22"
 chrono = { version = "0.4", features = ["clock"] }
 eventsource-stream = "0.2"
 fancy-regex = "0.14"
+flate2 = "1"
 futures-util = "0.3"
 globset = "0.4"
 ignore = "0.4"
@@ -49,8 +50,10 @@ uuid = { version = "1", features = ["v4"] }
 
 mio-model = { path = "crates/mio-model" }
 mio-db = { path = "crates/mio-db" }
+mio-session = { path = "crates/mio-session" }
 mio-llm = { path = "crates/mio-llm" }
 mio-prompt = { path = "crates/mio-prompt" }
 mio-tools = { path = "crates/mio-tools" }
+mio-knowledge = { path = "crates/mio-knowledge" }
 mio-agent = { path = "crates/mio-agent" }
 mio-kernel = { path = "crates/mio-kernel" }
