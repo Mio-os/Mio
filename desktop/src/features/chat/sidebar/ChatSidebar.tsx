@@ -20,7 +20,6 @@ interface ChatSidebarProps {
   onCreateWorkspace: (name: string, path: string) => void;
   onRenameWorkspace: (workspaceId: string, name: string) => void;
   onDeleteWorkspace: (workspaceId: string) => void;
-  onNewChat: () => void;
   onSelectSession: (id: string) => void;
   onRenameSession: (id: string, title: string) => void;
   onTogglePin: (id: string, pinned: boolean) => void;
@@ -92,7 +91,6 @@ export function ChatSidebar({
   onCreateWorkspace,
   onRenameWorkspace,
   onDeleteWorkspace,
-  onNewChat,
   onSelectSession,
   onRenameSession,
   onTogglePin,
@@ -194,7 +192,6 @@ export function ChatSidebar({
         onCreateWorkspace={onCreateWorkspace}
         onRenameWorkspace={onRenameWorkspace}
         onDeleteWorkspace={onDeleteWorkspace}
-        onNewChat={onNewChat}
       />
 
       <div className="mx-3 mb-2 h-px bg-[var(--mio-border)]/60" />

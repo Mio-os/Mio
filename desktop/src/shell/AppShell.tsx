@@ -116,10 +116,6 @@ export function AppShell() {
           }}
           onRenameWorkspace={(id, name) => void chat.renameWorkspace(node.client, id, name)}
           onDeleteWorkspace={(id) => void chat.deleteWorkspace(node.client, id)}
-          onNewChat={() => {
-            chat.startNewChat();
-            nav.setActivePage("chat");
-          }}
           onSelectSession={(id) => {
             void chat.selectSession(node.client, id);
             nav.setActivePage("chat");

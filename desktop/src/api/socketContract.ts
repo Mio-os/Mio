@@ -4,6 +4,8 @@ import type {
   DataBackupEstimate,
   DataBackupResult,
   GalleryImageStorage,
+  HostDirectoryListing,
+  HostDirectoryRoots,
   KnowledgeBase,
   KnowledgeDocument,
   KnowledgeSearchHit,
@@ -168,9 +170,16 @@ export interface MioBackendClient {
   ): Promise<void>;
   deleteMemoryFile(scope: MemoryScope, category: MemoryCategory, name: string): Promise<void>;
 
-  // ── 11. 工作环境（WorkEnv） ──
+  // ── 11. 工作环境（WorkEnv）与宿主机目录浏览 ──
   listWorkEnvs(): Promise<WorkEnv[]>;
   getWorkEnvCapabilities(): Promise<WorkEnvCapability | null>;
+  browseHostRoots(workenvId?: string): Promise<HostDirectoryRoots>;
+  listHostDirectories(
+    path: string,
+    workenvId?: string,
+    includeFiles?: boolean,
+  ): Promise<HostDirectoryListing>;
+  createHostDirectory(parentPath: string, name: string, workenvId?: string): Promise<string | null>;
   createWorkEnv(name: string): Promise<WorkEnv>;
   createHostWorkEnv(name: string, hostPath: string, directAccess: boolean): Promise<WorkEnv>;
   renameWorkEnv(id: string, name: string): Promise<void>;

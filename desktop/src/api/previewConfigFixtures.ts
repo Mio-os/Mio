@@ -2,6 +2,8 @@ import type {
   AutomationTask,
   BundledSkill,
   DataBackupEstimate,
+  HostDirectoryListing,
+  HostDirectoryRoots,
   KnowledgeBase,
   McpServer,
   MemoryFile,
@@ -347,6 +349,31 @@ export function createInitialPreviewConfig(): PreviewConfigStore {
         responseBodyStatus: "EOF",
         durationMs: 1420,
       },
+    ],
+  };
+}
+
+export function getPreviewHostRoots(): HostDirectoryRoots {
+  return {
+    osName: "Windows",
+    defaultPath: "D:\\Mine",
+    hostAccessGranted: true,
+    roots: [
+      { id: "ws", label: "工作区目录", path: "D:\\Mine", isDefault: true, isWorkspace: true, accessible: true },
+      { id: "home", label: "用户目录", path: "C:\\Users\\Demo", isDefault: false, isWorkspace: false, accessible: true },
+    ],
+  };
+}
+
+export function getPreviewHostListing(path: string): HostDirectoryListing {
+  const cur = path || "D:\\Mine";
+  return {
+    currentPath: cur,
+    parentPath: cur.includes("\\") ? cur.slice(0, cur.lastIndexOf("\\")) || null : null,
+    canCreate: true,
+    entries: [
+      { name: "MineChat", path: `${cur}\\MineChat`, isDirectory: true, hasProjectInstructions: true, writable: true },
+      { name: "Workspaces", path: `${cur}\\Workspaces`, isDirectory: true, writable: true },
     ],
   };
 }

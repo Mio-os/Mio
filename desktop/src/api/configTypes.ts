@@ -212,6 +212,40 @@ export interface WorkEnvCapability {
   supportsContainer: boolean;
 }
 
+export interface HostDirectoryRoot {
+  id: string;
+  label: string;
+  path: string;
+  isDefault: boolean;
+  isWorkspace: boolean;
+  accessible: boolean;
+}
+
+export interface HostDirectoryRoots {
+  osName: string;
+  defaultPath: string;
+  roots: HostDirectoryRoot[];
+  hostAccessGranted: boolean;
+  permissionHint?: string | null;
+}
+
+export interface HostDirectoryEntry {
+  name: string;
+  path: string;
+  isDirectory: boolean;
+  sizeBytes?: number;
+  hasProjectInstructions?: boolean;
+  writable?: boolean;
+}
+
+export interface HostDirectoryListing {
+  currentPath: string;
+  parentPath?: string | null;
+  entries: HostDirectoryEntry[];
+  canCreate: boolean;
+  error?: string | null;
+}
+
 export type AutomationTrigger =
   | { type: "at"; instant: number }
   | { type: "after"; delaySeconds: number }
