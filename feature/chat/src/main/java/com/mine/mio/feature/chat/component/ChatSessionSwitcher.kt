@@ -220,6 +220,7 @@ private fun ChatSessionSwitcherContent(
                             chrome.flowNode,
                             chrome.activityLabel,
                             chrome.retrying,
+                            isAdopted,
                         ) {
                             if (active) {
                                 MessageGenerationState(
@@ -228,6 +229,7 @@ private fun ChatSessionSwitcherContent(
                                     flowNode = chrome.flowNode,
                                     activityLabel = chrome.activityLabel,
                                     retrying = chrome.retrying,
+                                    skipInitialIndicatorEnter = isAdopted,
                                 )
                             } else {
                                 MessageGenerationState()

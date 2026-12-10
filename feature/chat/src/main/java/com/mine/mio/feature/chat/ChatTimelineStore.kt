@@ -546,8 +546,13 @@ internal class ChatTimelineStore(
     private fun applyProjection(base: ChatUiState, st: SessionTimeline): ChatUiState {
         val visibleReply = st.activeReply?.takeIf { st.newerCount == 0 && it.hasBubble }
         val hasRunningHook = visibleReply?.parts?.any { it is ChatMessagePart.Hook && it.running } == true
+        val turnTerminal = st.turn.phase == AgentLiveView.Phase.COMPLETED ||
+            st.turn.phase == AgentLiveView.Phase.FAILED
+        val awaitingBeforeBubble = st.activeReply != null && !st.activeReply!!.hasBubble && !turnTerminal
         val awaitingModel = st.pendingSend != null ||
             st.pendingRegenerate != null ||
+            awaitingBeforeBubble ||
+            st.turn.phase == AgentLiveView.Phase.ASSEMBLING ||
             st.turn.phase == AgentLiveView.Phase.AWAITING_FIRST
         return base.copy(
             messages = st.messages,

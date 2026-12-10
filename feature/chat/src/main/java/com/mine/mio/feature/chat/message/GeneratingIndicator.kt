@@ -40,8 +40,10 @@ internal fun TailGeneratingIndicator(
     visible: Boolean,
     retryLabel: String?,
     statusLabel: String? = null,
+    skipInitialEnter: Boolean = false,
 ) {
-    val visibility = remember { MutableTransitionState(false) }
+    // 懒创建转正（null → realSessionId）时指示器已在上一槽位显现，新槽位首帧直接落位可见，避免再次淡入闪烁。
+    val visibility = remember { MutableTransitionState(visible && skipInitialEnter) }
     visibility.targetState = visible
     AnimatedVisibility(
         visibleState = visibility,
