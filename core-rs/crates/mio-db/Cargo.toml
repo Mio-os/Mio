@@ -1,0 +1,10 @@
+[package]
+name = "mio-db"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+mio-model.workspace = true
+rusqlite.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
