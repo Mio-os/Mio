@@ -1,0 +1,124 @@
+@import "tailwindcss";
+@import "katex/dist/katex.min.css";
+
+@source "../../../node_modules/streamdown/dist/*.js";
+@source "../../../node_modules/@streamdown/code/dist/*.js";
+@source "../../../node_modules/@streamdown/math/dist/*.js";
+
+:root {
+  color-scheme: light dark;
+  --mio-bg: oklch(0.975 0.004 255);
+  --mio-surface: oklch(0.995 0.002 255);
+  --mio-surface-elevated: oklch(0.96 0.007 255);
+  --mio-surface-hover: oklch(0.94 0.01 255);
+  --mio-border: oklch(0.9 0.008 255);
+  --mio-text: oklch(0.22 0.015 255);
+  --mio-text-muted: oklch(0.5 0.018 255);
+  --mio-accent: oklch(0.54 0.16 258);
+  --mio-accent-fg: oklch(0.99 0 0);
+  --mio-accent-soft: oklch(0.93 0.035 258);
+  --mio-user-bubble: oklch(0.93 0.04 258);
+  --mio-user-bubble-fg: oklch(0.23 0.03 258);
+  --mio-assistant-bubble: oklch(0.995 0.002 255);
+  --mio-danger: oklch(0.58 0.2 25);
+  --mio-danger-soft: oklch(0.95 0.04 25);
+  --mio-success: oklch(0.58 0.14 152);
+  --mio-warning: oklch(0.66 0.15 72);
+  --mio-radius-sm: 8px;
+  --mio-radius-md: 12px;
+  --mio-radius-lg: 16px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --mio-bg: oklch(0.165 0.01 260);
+    --mio-surface: oklch(0.2 0.012 260);
+    --mio-surface-elevated: oklch(0.24 0.014 260);
+    --mio-surface-hover: oklch(0.275 0.016 260);
+    --mio-border: oklch(0.3 0.014 260);
+    --mio-text: oklch(0.94 0.006 260);
+    --mio-text-muted: oklch(0.68 0.015 260);
+    --mio-accent: oklch(0.68 0.14 255);
+    --mio-accent-fg: oklch(0.14 0.02 260);
+    --mio-accent-soft: oklch(0.28 0.045 258);
+    --mio-user-bubble: oklch(0.29 0.05 258);
+    --mio-user-bubble-fg: oklch(0.95 0.01 258);
+    --mio-assistant-bubble: oklch(0.215 0.012 260);
+    --mio-danger: oklch(0.68 0.18 25);
+    --mio-danger-soft: oklch(0.28 0.06 25);
+    --mio-success: oklch(0.68 0.15 152);
+    --mio-warning: oklch(0.76 0.14 75);
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--mio-bg);
+  color: var(--mio-text);
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: color-mix(in oklab, var(--mio-text-muted) 28%, transparent);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in oklab, var(--mio-text-muted) 48%, transparent);
+}
+
+/* Markdown & KaTeX 布局隔离，防止流式公式撑跳整页 */
+.mio-markdown {
+  font-size: 14px;
+  line-height: 1.65;
+  word-break: break-word;
+}
+
+.mio-markdown .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 6px 0;
+  contain: layout style;
+}
+
+.mio-markdown pre {
+  border-radius: var(--mio-radius-sm);
+  overflow-x: auto;
+}
+
+.mio-markdown table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 8px 0;
+  font-size: 13px;
+}
+
+.mio-markdown th,
+.mio-markdown td {
+  border: 1px solid var(--mio-border);
+  padding: 6px 10px;
+  text-align: left;
+}
+
+.mio-markdown th {
+  background: var(--mio-surface-elevated);
+  font-weight: 600;
+}
