@@ -304,7 +304,7 @@ class ChatPromptAssembler(
         toolNames: Set<String> = emptySet(),
         extraMacros: Map<String, String> = emptyMap(),
     ) = PipelineConfig(
-        cardRequire = listOf("name"),
+        cardRequire = emptyList(),
         model = modelWireId,
         userName = profile.name,
         persona = profile.persona,

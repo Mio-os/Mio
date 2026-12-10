@@ -80,9 +80,9 @@ data class PipelineMessage(
     val videos: List<PromptVideo> = emptyList(),
 )
 
-// 单轨上下文编译器配置（已彻底移除世界书、发包侧正则与旧扩展键）。
+// 单轨上下文编译器配置（已彻底移除世界书、发包侧正则与角色卡非空强制校验）。
 data class PipelineConfig(
-    val cardRequire: List<String> = listOf("name", "first_mes"),
+    val cardRequire: List<String> = emptyList(),
     val cardOverride: Map<String, String> = emptyMap(),
     val presetEnabled: Boolean = true,
     val presetOnlyEnabled: Boolean = true,

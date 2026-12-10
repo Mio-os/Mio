@@ -85,9 +85,6 @@ class TurnPipelines(
             userMessageId = request.persistedUserId,
         )
         val config = resolution.config
-        if (request.workspaceBindingId != null && request.workspaceBindingId != config.workspaceBindingId) {
-            return listener.onRunSkipped("WORKSPACE_CHANGED", "会话已改绑工作区")
-        }
         val receipts = sendPipeline.prepareReceipts(request, listener)
         val userId = request.persistedUserId
         val replyId = request.replyId

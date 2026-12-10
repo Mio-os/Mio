@@ -20,12 +20,8 @@ object PromptBuilder {
         history: List<PipelineHistoryMessage> = emptyList(),
         config: PipelineConfig = PipelineConfig(),
     ): PipelineResult {
-        // 1. 卡校验 + 字段覆盖
+        // 1. 字段覆盖（角色卡为可选挂载，裸会话允许全部字段为空，不再做非空拦阻）
         var d = card
-        val bad = config.cardRequire.filter { (d.field(it) ?: "").isBlank() }
-        if (bad.isNotEmpty()) {
-            throw IllegalArgumentException(ERR_CARD_INVALID + bad.joinToString(", "))
-        }
         for ((k, v) in config.cardOverride) if (v.isNotEmpty()) d = d.withField(k, v)
 
         // 2. 宏上下文 + 卡字段过宏

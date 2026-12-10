@@ -29,7 +29,7 @@ class RuntimeSessionSend(
         val explicitAssistantId = input.assistantId.trim()
         val assistant = when {
             explicitAssistantId.isNotBlank() ->
-                requireNotNull(assistants.getById(explicitAssistantId)) { "当前助手已不存在，请重新选择" }
+                assistants.getById(explicitAssistantId)
             baseConfig.defaultAssistantId.isNotBlank() ->
                 assistants.getById(baseConfig.defaultAssistantId.trim())
             else -> null
