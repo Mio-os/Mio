@@ -1,0 +1,6 @@
+[package]
+name = "mio-prompt"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]

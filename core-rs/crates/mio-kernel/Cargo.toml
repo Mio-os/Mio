@@ -1,0 +1,9 @@
+[package]
+name = "mio-kernel"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+mio-db.workspace = true
+tokio.workspace = true
+uuid.workspace = true

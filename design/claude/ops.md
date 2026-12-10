@@ -76,7 +76,7 @@ client/designsystem/src/main/res/   # 模块自有资源（designsystem 内聚�
 - **本地开发，git = 纯本地仓库**（2026-10-05 用户拍板，取代旧「不使用 git」）：
   - **不建远端、不推远端**；回滚能力 = `git restore`（单文件工作区级）/ `git checkout <提交>`（整树穿越）/ `git bisect`（回归二分定位）。
   - **每任务收尾同任务一提交**（改码/改文档/改树与 commit 同任务闭环）；提交信息中文要点式，与 ChangeLogs 条目同任务呼应。
-  - **忽略清单**：仓库根 `.gitignore` 唯一一份——构建产物（`.gradle` / `.kotlin` / `.cxx` / `build`）、本机配置（`local.properties`）、运行产物（`out/`）、研究草稿依赖（`node_modules/`）、**取证草稿（`mining/` / `.tmp_probe/` / `.dsh-tmp/`——现场日志、探针输出、外部源码解包只留本机，结论与素材抄进方案/测试）**、**密钥（`keystore/` 绝不入库**——本地 git 与工作区同盘不增备份价值，入库反而埋「将来推远端即泄露」雷；密钥备份另走途）。
+  - **忽略清单**：仓库根 `.gitignore` 唯一一份——构建产物（`.gradle` / `.kotlin` / `.cxx` / `build` / `target` / `desktop/dist` / `desktop/src-tauri/gen`）、本机配置（`local.properties`）、运行产物（`out/`）、研究草稿依赖（`node_modules/`）、**取证草稿（`mining/` / `.tmp_probe/` / `.dsh-tmp/`——现场日志、探针输出、外部源码解包只留本机，结论与素材抄进方案/测试）**、**密钥（`keystore/` 绝不入库**——本地 git 与工作区同盘不增备份价值，入库反而埋「将来推远端即泄露」雷；密钥备份另走途）。
   - **字节保真**：仓库本地 `core.autocrlf = false`（工作区不被改写；golden 对拍/哈希校验类工具零扰动）。
   - `.git` 目录不进 FILETREE 镜像（工具基建，同 `.gradle` 口径）；`.gitignore` = 仓库根文件，进树。
 - 签名密钥：`keystore/minechat-release.jks`，配置在同目录 `keystore/keystore.properties`。

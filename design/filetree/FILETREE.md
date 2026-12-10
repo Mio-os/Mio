@@ -1,6 +1,6 @@
 # Mio 模块与核心入口地图
 
-> 最后核对：2026-12-03 · 模块清单权威源：`settings.gradle.kts` · 依赖红线：`./gradlew architectureBoundaryGate`
+> 最后核对：2026-12-10 · 模块清单权威源：`settings.gradle.kts` / `core-rs/Cargo.toml` · 依赖红线：`./gradlew architectureBoundaryGate`
 >
 > 按 [docs-rules.md](../claude/docs-rules.md) §6 规范，本文件仅维护**仓库顶层结构、全部 Gradle 模块职责与核心入口路径**，不再手工维护数千行逐文件细账；具体文件以源码树为准。
 
@@ -14,8 +14,10 @@ MineChat/
 ├── settings.gradle.kts       # 全部 Gradle 模块唯一清单
 ├── build.gradle.kts          # 根构建、lineGate 与 architectureBoundaryGate 机械门禁
 ├── app/                      # Android 可执行宿主薄壳（含 :app:baselineprofile）
-├── server/                   # 独立无头服务端发行壳（mio-server）
+├── server/                   # 独立无头服务端发行壳（mio-server，现役 JVM 版）
 ├── core/                     # 领地 1：25 个纯 JVM / KMP 无头共享真核（零 Android/UI/DataStore）
+├── core-rs/                  # 下一代全平台 Rust 真核 Workspace（12 Crate，与 core/ 协议对齐、逐步接力）
+├── desktop/                  # Windows/macOS 桌面端（Tauri 2 + TypeScript + React）
 ├── client/                   # 领地 2：10 个跨端表现层与本机偏好模块（:server 禁依赖）
 ├── platform/android/         # 领地 3：8 个 Android 宿主机适配插头
 ├── feature/                  # 25 个 Android 业务页面模块（禁止 feature 间互依赖）
