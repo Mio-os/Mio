@@ -1,0 +1,404 @@
+import type {
+  AutomationTask,
+  BundledSkill,
+  DataBackupEstimate,
+  DataBackupResult,
+  GalleryImageStorage,
+  KnowledgeBase,
+  KnowledgeDocument,
+  KnowledgeSearchHit,
+  McpServer,
+  MediaImageEntry,
+  MemoryCategory,
+  MemoryFile,
+  MemoryScope,
+  NetworkLogEntry,
+  OrphanCleanResult,
+  OrphanScanReport,
+  PluginListResponse,
+  ProviderTestResponse,
+  RegexGroupWithCount,
+  RegexScript,
+  RemoteModelEntry,
+  SessionLogRecord,
+  SkillSummary,
+  StorageStats,
+  TavernPreset,
+  ToolCatalogItem,
+  ToolSettings,
+  UsageStats,
+  UserProfile,
+  WebSearchSettings,
+  WorkEnv,
+  WorkEnvCapability,
+} from "./configTypes";
+import { HttpTransport } from "./httpTransport";
+import type { MioBackendClient } from "./socketContract";
+import type {
+  Assistant,
+  ChatSession,
+  HealthResponse,
+  ModelInfo,
+  Provider,
+  SendChatRequest,
+  SendChatResponse,
+  ServerEventEnvelope,
+  ServerInfoResponse,
+  SessionConfig,
+  SessionTimeline,
+  Workspace,
+} from "./types";
+
+const enc = encodeURIComponent;
+
+/**
+ * 桌面端真实 HTTP/SSE 总插座实现：
+ * 全部路由 1:1 映射 `core/server` 与 `core-rs` 的 `/api/v1/*` 契约，底层收口至唯一 `HttpTransport`。
+ */
+export class HttpMioClient implements MioBackendClient {
+  readonly isPreview = false;
+  private readonly http: HttpTransport;
+
+  constructor(baseUrl: string, token: string) {
+    this.http = new HttpTransport(baseUrl, token);
+  }
+
+  // ── 1. 系统与事件流 ──
+  health = (): Promise<HealthResponse> => this.http.requestJson("GET", "/health", undefined, false);
+  info = (): Promise<ServerInfoResponse> => this.http.requestJson("GET", "/info");
+  subscribeEvents = (
+    onEvent: (env: ServerEventEnvelope) => void,
+    onError: (err: Error) => void,
+  ): (() => void) => this.http.subscribeSse("/events", onEvent, onError);
+
+  // ── 2. 工作区与聊天核心 ──
+  listWorkspaces = (): Promise<Workspace[]> => this.http.getOptionalJson("/workspaces", []);
+  createWorkspace = (name: string, path: string): Promise<Workspace> =>
+    this.http.requestJson("POST", "/workspaces", { name, path });
+  renameWorkspace = async (id: string, name: string): Promise<void> => {
+    await this.http.requestJson("PATCH", `/workspaces/${enc(id)}/name`, { name });
+  };
+  deleteWorkspace = async (id: string): Promise<void> => {
+    await this.http.requestJson("DELETE", `/workspaces/${enc(id)}`);
+  };
+
+  listSessions = (): Promise<ChatSession[]> => this.http.requestJson("GET", "/sessions");
+  getTimeline = (sid: string): Promise<SessionTimeline> =>
+    this.http.requestJson("GET", `/sessions/${enc(sid)}/messages`);
+  createSession = (workspaceId?: string, modelId = ""): Promise<ChatSession> =>
+    this.http.requestJson("POST", "/sessions/new", {
+      assistantId: "",
+      modelId,
+      ...(workspaceId ? { workspaceId } : {}),
+    });
+  renameSession = async (sid: string, title: string): Promise<void> => {
+    await this.http.requestJson("PATCH", `/sessions/${enc(sid)}/title`, { title });
+  };
+  setPinned = async (sid: string, pinned: boolean): Promise<void> => {
+    await this.http.requestJson("PATCH", `/sessions/${enc(sid)}/pinned`, { pinned });
+  };
+  deleteSession = async (sid: string): Promise<void> => {
+    await this.http.requestJson("DELETE", `/sessions/${enc(sid)}`);
+  };
+  watchSession = async (sid: string): Promise<void> => {
+    await this.http.requestJson("POST", `/sessions/${enc(sid)}/watch`, {});
+  };
+  unwatchSession = async (sid: string): Promise<void> => {
+    await this.http.requestJson("POST", `/sessions/${enc(sid)}/unwatch`, {});
+  };
+  sendMessage = (req: SendChatRequest): Promise<SendChatResponse> =>
+    this.http.requestJson("POST", "/sessions/send", {
+      sessionId: req.sessionId,
+      newChat: {
+        assistantId: req.assistantId ?? "",
+        modelId: req.modelId,
+        ...(req.workspaceId ? { workspaceId: req.workspaceId } : {}),
+      },
+      parts: [{ type: "text", content: req.text }],
+      requestId: req.requestId,
+    });
+  stopSession = async (sid: string): Promise<void> => {
+    await this.http.requestJson("POST", `/sessions/${enc(sid)}/stop`, {});
+  };
+  regenerateMessage = async (sid: string, messageId: string, replyId: string): Promise<void> => {
+    await this.http.requestJson("POST", `/sessions/${enc(sid)}/regenerate`, {
+      messageId,
+      replyId,
+    });
+  };
+  deleteMessage = async (sid: string, messageId: string): Promise<void> => {
+    await this.http.requestJson("POST", `/sessions/${enc(sid)}/delete-message`, { messageId });
+  };
+  selectVersion = async (sid: string, versionId: string): Promise<void> => {
+    await this.http.requestJson("POST", `/sessions/${enc(sid)}/select-version`, { versionId });
+  };
+
+  // ── 3. 用户资料与全局配置 ──
+  getUserProfile = (): Promise<UserProfile> =>
+    this.http.getOptionalJson("/user-profile", { name: "Mio 用户", persona: "", avatar: "" });
+  updateUserProfile = (patch: {
+    name?: string;
+    persona?: string;
+    clearAvatar?: boolean;
+  }): Promise<UserProfile> => this.http.requestJson("PUT", "/user-profile", patch);
+  getGlobalConfig = (): Promise<SessionConfig> => this.http.getOptionalJson("/config", {});
+  updateGlobalConfig = (next: SessionConfig): Promise<SessionConfig> =>
+    this.http.requestJson("PUT", "/config", next);
+
+  // ── 4. 提供商与模型 ──
+  listProviders = (): Promise<Provider[]> => this.http.requestJson("GET", "/providers");
+  upsertProvider = (p: Provider): Promise<Provider> =>
+    this.http.requestJson("PUT", `/providers/${enc(p.id)}`, p);
+  deleteProvider = async (id: string): Promise<void> => {
+    await this.http.requestJson("DELETE", `/providers/${enc(id)}`);
+  };
+  fetchRemoteModels = (provider: Provider, forceRefresh = true): Promise<RemoteModelEntry[]> =>
+    this.http.requestJson("POST", "/providers/remote-models", { provider, forceRefresh });
+  testProviderConnection = (provider: Provider, modelId: string): Promise<ProviderTestResponse> =>
+    this.http.requestJson("POST", "/providers/test-connection", {
+      provider,
+      modelId,
+      prompt: "ping",
+      maxTokens: 16,
+    });
+  listModels = (providerId?: string): Promise<ModelInfo[]> =>
+    this.http.requestJson("GET", providerId ? `/models?providerId=${enc(providerId)}` : "/models");
+  upsertModel = (m: ModelInfo): Promise<ModelInfo> =>
+    this.http.requestJson("PUT", `/models/${enc(m.id)}`, m);
+  deleteModel = async (id: string): Promise<void> => {
+    await this.http.requestJson("DELETE", `/models/${enc(id)}`);
+  };
+
+  // ── 5. 角色卡（助手） ──
+  listAssistants = (): Promise<Assistant[]> => this.http.requestJson("GET", "/assistants");
+  upsertAssistant = (a: Assistant): Promise<Assistant> =>
+    this.http.requestJson("PUT", `/assistants/${enc(a.id)}`, a);
+  copyAssistant = (id: string): Promise<Assistant> =>
+    this.http.requestJson("POST", `/assistants/${enc(id)}/copy`, {});
+  deleteAssistant = async (id: string): Promise<void> => {
+    await this.http.requestJson("DELETE", `/assistants/${enc(id)}`);
+  };
+
+  // ── 6. 提示注入（预设与显示正则） ──
+  listPresets = (): Promise<TavernPreset[]> => this.http.getOptionalJson("/presets", []);
+  upsertPreset = (p: TavernPreset): Promise<TavernPreset> =>
+    this.http.requestJson("PUT", `/presets/${enc(p.id)}`, p);
+  deletePreset = async (id: string): Promise<void> => {
+    await this.http.requestJson("DELETE", `/presets/${enc(id)}`);
+  };
+  listRegexScripts = (): Promise<RegexScript[]> => this.http.getOptionalJson("/regex", []);
+  upsertRegexScript = (s: RegexScript): Promise<RegexScript> =>
+    this.http.requestJson("PUT", `/regex/${enc(s.id)}`, s);
+  deleteRegexScript = async (id: string): Promise<void> => {
+    await this.http.requestJson("DELETE", `/regex/${enc(id)}`);
+  };
+  listRegexGroups = (): Promise<RegexGroupWithCount[]> =>
+    this.http.getOptionalJson("/regex-groups", []);
+  createRegexGroup = async (name: string): Promise<string> => {
+    const res = await this.http.requestJson<{ value?: string }>("POST", "/regex-groups", { name });
+    return res.value ?? "";
+  };
+  deleteRegexGroup = async (id: string): Promise<void> => {
+    await this.http.requestJson("DELETE", `/regex-groups/${enc(id)}`);
+  };
+
+  // ── 7. 工具、MCP、联网搜索与插件 ──
+  listMcpServers = (): Promise<McpServer[]> => this.http.getOptionalJson("/mcp-servers", []);
+  upsertMcpServer = (s: McpServer): Promise<McpServer> =>
+    this.http.requestJson("PUT", `/mcp-servers/${enc(s.id)}`, s);
+  deleteMcpServer = async (id: string): Promise<void> => {
+    await this.http.requestJson("DELETE", `/mcp-servers/${enc(id)}`);
+  };
+  listToolCatalog = (): Promise<ToolCatalogItem[]> =>
+    this.http.getOptionalJson("/tools/catalog", []);
+  getToolSettings = (): Promise<ToolSettings> =>
+    this.http.getOptionalJson("/tools/settings", {
+      vercelGatewayApiKey: "",
+      hanimeCookie: "",
+      mcpLongTaskServerIds: [],
+      mcpOAuthTokens: {},
+    });
+  setVercelGatewayKey = async (value: string): Promise<void> => {
+    await this.http.requestJson("PUT", "/tools/settings/vercel-key", { value });
+  };
+  getToolDescriptions = (): Promise<Record<string, string>> =>
+    this.http.getOptionalJson("/tools/descriptions", {});
+  setToolDescription = async (toolName: string, description: string): Promise<void> => {
+    await this.http.requestJson("PUT", "/tools/descriptions", { toolName, description });
+  };
+  getWebSearchSettings = (): Promise<WebSearchSettings> =>
+    this.http.getOptionalJson("/web-search/settings", { services: [] });
+  toggleWebSearchService = async (serviceId: string, enabled: boolean): Promise<void> => {
+    await this.http.requestJson("PATCH", `/web-search/services/${enc(serviceId)}/enabled`, {
+      enabled,
+    });
+  };
+  listPlugins = (): Promise<PluginListResponse> =>
+    this.http.getOptionalJson("/plugins", { plugins: [], broken: [] });
+  togglePlugin = async (pluginId: string, enabled: boolean): Promise<void> => {
+    await this.http.requestJson("PATCH", `/plugins/${enc(pluginId)}/enabled`, { enabled });
+  };
+
+  // ── 8. 知识库 ──
+  listKnowledgeBases = (): Promise<KnowledgeBase[]> =>
+    this.http.getOptionalJson("/knowledge/bases", []);
+  upsertKnowledgeBase = (kb: KnowledgeBase): Promise<KnowledgeBase> =>
+    this.http.requestJson("PUT", `/knowledge/bases/${enc(kb.id)}`, kb);
+  deleteKnowledgeBase = async (id: string): Promise<void> => {
+    await this.http.requestJson("DELETE", `/knowledge/bases/${enc(id)}`);
+  };
+  listKnowledgeDocuments = (baseId: string): Promise<KnowledgeDocument[]> =>
+    this.http.getOptionalJson(`/knowledge/bases/${enc(baseId)}/documents`, []);
+  uploadKnowledgeDocument = async (
+    baseId: string,
+    fileName: string,
+    mime: string,
+    base64: string,
+  ): Promise<void> => {
+    await this.http.requestJson("POST", `/knowledge/bases/${enc(baseId)}/documents`, {
+      fileName,
+      mime,
+      base64,
+    });
+  };
+  searchKnowledgeBase = (baseId: string, query: string): Promise<KnowledgeSearchHit[]> =>
+    this.http.requestJson("POST", `/knowledge/bases/${enc(baseId)}/search`, { query });
+  rebuildKnowledgeBase = async (baseId: string): Promise<void> => {
+    await this.http.requestJson("POST", `/knowledge/bases/${enc(baseId)}/rebuild`, {});
+  };
+  deleteKnowledgeDocument = async (docId: string): Promise<void> => {
+    await this.http.requestJson("DELETE", `/knowledge/documents/${enc(docId)}`);
+  };
+
+  // ── 9. 技能 ──
+  listSkills = (): Promise<{ summaries: SkillSummary[]; errorMessage?: string | null }> =>
+    this.http.getOptionalJson("/skills", { summaries: [], errorMessage: null });
+  listBundledSkills = (): Promise<BundledSkill[]> =>
+    this.http.getOptionalJson("/skills/bundled", []);
+  readBundledSkill = async (id: string): Promise<string> => {
+    const res = await this.http.requestJson<{ value?: string }>("GET", `/skills/bundled/${enc(id)}`);
+    return res.value ?? "";
+  };
+  createSkill = async (name: string): Promise<boolean> => {
+    const res = await this.http.requestJson<{ value?: boolean }>("POST", "/skills", { name });
+    return Boolean(res.value);
+  };
+  deleteSkill = async (name: string): Promise<boolean> => {
+    const res = await this.http.requestJson<{ value?: boolean }>("DELETE", `/skills/${enc(name)}`);
+    return Boolean(res.value);
+  };
+  readSkillText = async (name: string, relPath: string): Promise<string> => {
+    const res = await this.http.requestJson<{ value?: string }>(
+      "GET",
+      `/skills/${enc(name)}/text?path=${enc(relPath)}`,
+    );
+    return res.value ?? "";
+  };
+  writeSkillText = async (name: string, relPath: string, content: string): Promise<boolean> => {
+    const res = await this.http.requestJson<{ value?: boolean }>(
+      "PUT",
+      `/skills/${enc(name)}/text`,
+      { relPath, content },
+    );
+    return Boolean(res.value);
+  };
+
+  // ── 10. 记忆 ──
+  listMemoryFiles = (scope: MemoryScope): Promise<MemoryFile[]> =>
+    this.http.getOptionalJson(
+      `/memory/files?scopeType=${enc(scope.type)}&scopeId=${enc(scope.id)}`,
+      [],
+    );
+  writeMemoryFile = async (
+    scope: MemoryScope,
+    category: MemoryCategory,
+    name: string,
+    content: string,
+  ): Promise<void> => {
+    await this.http.requestJson("POST", "/memory/write", { scope, category, name, content });
+  };
+  setMemoryPinned = async (
+    scope: MemoryScope,
+    category: MemoryCategory,
+    name: string,
+    pinned: boolean,
+  ): Promise<void> => {
+    await this.http.requestJson("POST", "/memory/pin", { scope, category, name, pinned });
+  };
+  deleteMemoryFile = async (
+    scope: MemoryScope,
+    category: MemoryCategory,
+    name: string,
+  ): Promise<void> => {
+    await this.http.requestJson("POST", "/memory/delete", { scope, category, name });
+  };
+
+  // ── 11. 工作环境（WorkEnv） ──
+  listWorkEnvs = (): Promise<WorkEnv[]> => this.http.getOptionalJson("/workenvs", []);
+  getWorkEnvCapabilities = (): Promise<WorkEnvCapability | null> =>
+    this.http.getOptionalJson<WorkEnvCapability | null>("/workenvs/capabilities", null);
+  createWorkEnv = (name: string): Promise<WorkEnv> =>
+    this.http.requestJson("POST", "/workenvs", { name });
+  createHostWorkEnv = (
+    name: string,
+    hostPath: string,
+    directAccess: boolean,
+  ): Promise<WorkEnv> =>
+    this.http.requestJson("POST", "/workenvs/host", { name, hostPath, directAccess });
+  renameWorkEnv = async (id: string, name: string): Promise<void> => {
+    await this.http.requestJson("PATCH", `/workenvs/${enc(id)}/name`, { name });
+  };
+  deleteWorkEnv = async (id: string): Promise<void> => {
+    await this.http.requestJson("DELETE", `/workenvs/${enc(id)}`);
+  };
+
+  // ── 12. 自动化 ──
+  listAutomations = (): Promise<AutomationTask[]> => this.http.getOptionalJson("/automations", []);
+  upsertAutomation = (task: AutomationTask): Promise<AutomationTask> =>
+    this.http.requestJson("PUT", `/automations/${enc(task.id)}`, task);
+  deleteAutomation = async (id: string): Promise<void> => {
+    await this.http.requestJson("DELETE", `/automations/${enc(id)}`);
+  };
+  runAutomation = async (id: string, sessionId = ""): Promise<string> => {
+    const res = await this.http.requestJson<{ value?: string }>(
+      "POST",
+      `/automations/${enc(id)}/run`,
+      { sessionId },
+    );
+    return res.value ?? "";
+  };
+
+  // ── 13. 用量、数据备份、存储清理与媒体中转 ──
+  getUsageStats = (): Promise<UsageStats | null> =>
+    this.http.getOptionalJson<UsageStats | null>("/stats/usage", null);
+  getStorageStats = (): Promise<StorageStats | null> =>
+    this.http.getOptionalJson<StorageStats | null>("/stats/storage", null);
+  estimateBackup = (): Promise<DataBackupEstimate | null> =>
+    this.http.getOptionalJson<DataBackupEstimate | null>("/backup/estimate", null);
+  exportBackupZip = (): Promise<Blob> => this.http.postDownloadBlob("/backup/export");
+  importBackupZip = (file: Blob): Promise<DataBackupResult> =>
+    this.http.postBinaryJson("/backup/import", file);
+  scanStorageOrphans = (): Promise<OrphanScanReport | null> =>
+    this.http.getOptionalJson<OrphanScanReport | null>("/storage/cleaner/scan", null);
+  cleanStorageOrphans = (categories: string[] = []): Promise<OrphanCleanResult> =>
+    this.http.requestJson("POST", "/storage/cleaner/clean", { categories });
+  listMediaImages = (): Promise<MediaImageEntry[]> =>
+    this.http.getOptionalJson("/media/images", []);
+  getMediaImageStorage = (): Promise<GalleryImageStorage | null> =>
+    this.http.getOptionalJson<GalleryImageStorage | null>("/media/images/storage", null);
+  deleteMediaImages = async (ids: string[]): Promise<number> => {
+    const res = await this.http.requestJson<{ value?: number }>("POST", "/media/images/delete", {
+      ids,
+    });
+    return res.value ?? 0;
+  };
+
+  // ── 14. 调试（网络抓包与会话运行日志） ──
+  listNetworkLogs = (): Promise<NetworkLogEntry[]> =>
+    this.http.getOptionalJson("/network-logs", []);
+  clearNetworkLogs = async (): Promise<void> => {
+    await this.http.requestJson("DELETE", "/network-logs");
+  };
+  readSessionLogs = (sessionId: string): Promise<SessionLogRecord[]> =>
+    this.http.getOptionalJson(`/session-logs/${enc(sessionId)}`, []);
+}
