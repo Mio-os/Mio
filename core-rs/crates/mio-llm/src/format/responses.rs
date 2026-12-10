@@ -1,0 +1,331 @@
+use crate::format::{ChatStreamFormat, HttpRequestSpec};
+use crate::types::{
+    ChatStreamEvent, ChatStreamRequest, NativeBlock, PromptMessage, ReportedTokens, TokenUsage,
+};
+use crate::util::{
+    auth_headers, deep_merge_json, image_url_for_openai, incomplete_stream, json_i32, json_i64,
+    json_str, without_reserved_keys, NativeBlockAcc, ToolCallAcc,
+};
+use mio_model::ProviderType;
+use serde_json::{json, Map, Value};
+use std::collections::BTreeMap;
+
+/// OpenAI Responses API（`POST {base}/responses`，无状态 `store: false`，加密推理块原样回传）。
+pub struct OpenAiResponsesFormat;
+
+impl ChatStreamFormat for OpenAiResponsesFormat {
+    fn build_request(&self, request: &ChatStreamRequest) -> HttpRequestSpec {
+        let mut headers = auth_headers(&request.provider);
+        for (k, v) in &request.extra_headers {
+            if !k.trim().is_empty() {
+                headers.push((k.clone(), v.clone()));
+            }
+        }
+        headers.push(("Content-Type".to_string(), "application/json".to_string()));
+
+        let mut body = Map::new();
+        body.insert("model".into(), Value::String(request.model_id.clone()));
+        body.insert("stream".into(), Value::Bool(true));
+        body.insert("store".into(), Value::Bool(false));
+        body.insert(
+            "include".into(),
+            json!(["reasoning.encrypted_content"]),
+        );
+        if let Some(max_tokens) = request.max_tokens {
+            body.insert("max_output_tokens".into(), json!(max_tokens));
+        }
+        if let Some(temperature) = request.temperature {
+            body.insert("temperature".into(), json!(temperature));
+        }
+        if let Some(top_p) = request.top_p {
+            body.insert("top_p".into(), json!(top_p));
+        }
+        if !request.tools.is_empty() {
+            let tools = request
+                .tools
+                .iter()
+                .map(|tool| {
+                    json!({
+                        "type": "function",
+                        "name": tool.name,
+                        "description": tool.description,
+                        "parameters": tool.input_schema,
+                    })
+                })
+                .collect();
+            body.insert("tools".into(), Value::Array(tools));
+        }
+
+        let mut input = Vec::new();
+        for msg in &request.messages {
+            push_input_items(&mut input, msg);
+        }
+        body.insert("input".into(), Value::Array(input));
+
+        let filtered = request.extra_body.as_ref().map(without_reserved_keys);
+        let merged = deep_merge_json(body, filtered.as_ref());
+
+        HttpRequestSpec {
+            url: request.provider.request_endpoint(),
+            headers,
+            body: Value::Object(merged),
+        }
+    }
+
+    fn accumulate_tool_calls(
+        &self,
+        frame: &Map<String, Value>,
+        acc: &mut BTreeMap<i32, ToolCallAcc>,
+    ) {
+        let Some(event_type) = json_str(frame, "type") else {
+            return;
+        };
+        let Some(index) = json_i32(frame, "output_index") else {
+            return;
+        };
+        match event_type {
+            "response.output_item.added" => {
+                let Some(item) = frame.get("item").and_then(Value::as_object) else {
+                    return;
+                };
+                if json_str(item, "type") != Some("function_call") {
+                    return;
+                }
+                let slot = acc.entry(index).or_default();
+                if let Some(id) = json_str(item, "call_id") {
+                    slot.id = Some(id.to_string());
+                }
+                if let Some(name) = json_str(item, "name") {
+                    slot.name = Some(name.to_string());
+                }
+                if let Some(args) = json_str(item, "arguments").filter(|s| !s.is_empty()) {
+                    slot.arguments.push_str(args);
+                }
+            }
+            "response.output_item.done" => {
+                let Some(item) = frame.get("item").and_then(Value::as_object) else {
+                    return;
+                };
+                if json_str(item, "type") != Some("function_call") {
+                    return;
+                }
+                let slot = acc.entry(index).or_default();
+                if let Some(id) = json_str(item, "call_id") {
+                    slot.id = Some(id.to_string());
+                }
+                if let Some(name) = json_str(item, "name") {
+                    slot.name = Some(name.to_string());
+                }
+                if let Some(args) = json_str(item, "arguments").filter(|s| !s.is_empty()) {
+                    slot.arguments.clear();
+                    slot.arguments.push_str(args);
+                }
+            }
+            "response.function_call_arguments.delta" => {
+                let slot = acc.entry(index).or_default();
+                if let Some(delta) = json_str(frame, "delta") {
+                    slot.arguments.push_str(delta);
+                }
+            }
+            "response.function_call_arguments.done" => {
+                let slot = acc.entry(index).or_default();
+                if let Some(args) = json_str(frame, "arguments").filter(|s| !s.is_empty()) {
+                    slot.arguments.clear();
+                    slot.arguments.push_str(args);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn accumulate_native_blocks(
+        &self,
+        frame: &Map<String, Value>,
+        acc: &mut BTreeMap<i32, NativeBlockAcc>,
+    ) {
+        if json_str(frame, "type") != Some("response.output_item.done") {
+            return;
+        }
+        let Some(index) = json_i32(frame, "output_index") else {
+            return;
+        };
+        let Some(item) = frame.get("item").and_then(Value::as_object) else {
+            return;
+        };
+        if json_str(item, "type") != Some("reasoning") {
+            return;
+        }
+        let Some(encrypted) = json_str(item, "encrypted_content").filter(|s| !s.trim().is_empty())
+        else {
+            return;
+        };
+
+        let mut payload = Map::new();
+        payload.insert("type".into(), Value::String("reasoning".to_string()));
+        if let Some(id) = json_str(item, "id") {
+            payload.insert("id".into(), Value::String(id.to_string()));
+        }
+        let summary = item
+            .get("summary")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        payload.insert("summary".into(), Value::Array(summary));
+        payload.insert(
+            "encrypted_content".into(),
+            Value::String(encrypted.to_string()),
+        );
+
+        let slot = acc.entry(index).or_default();
+        slot.block_type = Some("reasoning".to_string());
+        slot.signature = serde_json::to_string(&Value::Object(payload)).ok();
+    }
+
+    fn build_native_block(&self, acc: &NativeBlockAcc) -> Option<NativeBlock> {
+        if acc.block_type.as_deref() != Some("reasoning") {
+            return None;
+        }
+        let raw = acc.signature.as_deref().filter(|s| !s.trim().is_empty())?;
+        let Value::Object(payload) = serde_json::from_str::<Value>(raw).ok()? else {
+            return None;
+        };
+        Some(NativeBlock {
+            protocol: ProviderType::OpenAIResponses,
+            payload,
+        })
+    }
+
+    fn parse_delta(&self, frame: &Map<String, Value>) -> Vec<ChatStreamEvent> {
+        match json_str(frame, "type") {
+            Some("response.reasoning_summary_text.delta" | "response.reasoning_text.delta") => {
+                match json_str(frame, "delta").filter(|s| !s.trim().is_empty()) {
+                    Some(d) => vec![ChatStreamEvent::ThinkingDelta(d.to_string())],
+                    None => Vec::new(),
+                }
+            }
+            Some("response.output_text.delta") => {
+                match json_str(frame, "delta").filter(|s| !s.is_empty()) {
+                    Some(d) => vec![ChatStreamEvent::TextDelta(d.to_string())],
+                    None => Vec::new(),
+                }
+            }
+            Some("response.completed") => vec![ChatStreamEvent::done()],
+            Some("response.incomplete") => {
+                let reason = frame
+                    .get("response")
+                    .and_then(Value::as_object)
+                    .and_then(|r| r.get("incomplete_details"))
+                    .and_then(Value::as_object)
+                    .and_then(|d| json_str(d, "reason"))
+                    .unwrap_or("response.incomplete");
+                vec![incomplete_stream(reason)]
+            }
+            Some("response.failed" | "error") => {
+                let msg = failure_message(frame).unwrap_or("生成失败");
+                vec![ChatStreamEvent::failed(msg)]
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    fn parse_usage(&self, frame: &Map<String, Value>) -> Option<TokenUsage> {
+        let usage = frame
+            .get("response")
+            .and_then(Value::as_object)
+            .and_then(|r| r.get("usage"))
+            .and_then(Value::as_object)
+            .or_else(|| frame.get("usage").and_then(Value::as_object))?;
+        let cached = usage
+            .get("input_tokens_details")
+            .and_then(Value::as_object)
+            .and_then(|d| json_i64(d, "cached_tokens"));
+        Some(
+            ReportedTokens {
+                input: json_i64(usage, "input_tokens"),
+                output: json_i64(usage, "output_tokens"),
+                read: cached,
+                write: None,
+                exclusive_input: false,
+            }
+            .to_usage(),
+        )
+    }
+}
+
+fn push_input_items(out: &mut Vec<Value>, msg: &PromptMessage) {
+    match msg.role.as_str() {
+        "tool" => {
+            out.push(json!({
+                "type": "function_call_output",
+                "call_id": msg.tool_call_id.as_deref().unwrap_or(""),
+                "output": msg.texts.join("\n"),
+            }));
+        }
+        "assistant" => {
+            for nb in &msg.native_blocks {
+                if nb.protocol == ProviderType::OpenAIResponses {
+                    out.push(Value::Object(nb.payload.clone()));
+                }
+            }
+            if !msg.texts.is_empty() {
+                out.push(json!({
+                    "role": "assistant",
+                    "content": msg.texts.join("\n"),
+                }));
+            }
+            for call in &msg.tool_calls {
+                let args = serde_json::to_string(&Value::Object(call.arguments.clone()))
+                    .unwrap_or_else(|_| "{}".to_string());
+                out.push(json!({
+                    "type": "function_call",
+                    "call_id": call.id,
+                    "name": call.name,
+                    "arguments": args,
+                }));
+            }
+        }
+        _ => {
+            let images: Vec<String> = msg
+                .images
+                .iter()
+                .filter_map(image_url_for_openai)
+                .collect();
+            if images.is_empty() && msg.texts.len() <= 1 {
+                out.push(json!({
+                    "role": msg.role,
+                    "content": msg.texts.first().map(String::as_str).unwrap_or(""),
+                }));
+            } else {
+                let mut content = Vec::new();
+                for text in &msg.texts {
+                    content.push(json!({ "type": "input_text", "text": text }));
+                }
+                for img in images {
+                    content.push(json!({ "type": "input_image", "image_url": img }));
+                }
+                out.push(json!({
+                    "role": msg.role,
+                    "content": content,
+                }));
+            }
+        }
+    }
+}
+
+fn failure_message(frame: &Map<String, Value>) -> Option<&str> {
+    json_str(frame, "message")
+        .or_else(|| {
+            frame
+                .get("response")
+                .and_then(Value::as_object)
+                .and_then(|r| r.get("error"))
+                .and_then(Value::as_object)
+                .and_then(|e| json_str(e, "message"))
+        })
+        .or_else(|| {
+            frame
+                .get("error")
+                .and_then(Value::as_object)
+                .and_then(|e| json_str(e, "message"))
+        })
+}

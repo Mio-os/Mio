@@ -1,0 +1,360 @@
+use crate::format::{ChatStreamFormat, HttpRequestSpec};
+use crate::types::{ChatStreamEvent, ChatStreamRequest, PromptMessage, ReportedTokens, TokenUsage};
+use crate::util::{
+    auth_headers, deep_merge_json, encode_image_inline, json_i64, json_str,
+    partition_leading_system, stream_end, without_reserved_keys, ToolCallAcc,
+};
+use serde_json::{json, Map, Value};
+use std::collections::BTreeMap;
+
+const SUCCESSFUL_FINISH_REASONS: &[&str] = &["STOP"];
+const SKIP_SIGNATURE_VALIDATOR: &str = "skip_thought_signature_validator";
+
+/// Google Gemini 原生流式格式（`POST {base}{path}/{model}:streamGenerateContent?alt=sse`）。
+pub struct GeminiFormat;
+
+impl ChatStreamFormat for GeminiFormat {
+    fn reads_past_completion(&self) -> bool {
+        true
+    }
+
+    fn build_request(&self, request: &ChatStreamRequest) -> HttpRequestSpec {
+        let mut headers = auth_headers(&request.provider);
+        for (k, v) in &request.extra_headers {
+            if !k.trim().is_empty() {
+                headers.push((k.clone(), v.clone()));
+            }
+        }
+        headers.push(("Content-Type".to_string(), "application/json".to_string()));
+
+        let model_seg = request
+            .model_id
+            .strip_prefix("models/")
+            .unwrap_or(&request.model_id);
+        let url = format!(
+            "{}{}/{model_seg}:streamGenerateContent?alt=sse",
+            request.provider.request_base_url(),
+            request.provider.request_path(),
+        );
+
+        let partitioned = partition_leading_system(&request.messages);
+        let mut body = Map::new();
+        if !partitioned.leading_system.is_empty() {
+            body.insert(
+                "systemInstruction".into(),
+                json!({
+                    "parts": [{ "text": partitioned.leading_system }]
+                }),
+            );
+        }
+        if !request.tools.is_empty() {
+            let decls: Vec<Value> = request
+                .tools
+                .iter()
+                .map(|tool| {
+                    json!({
+                        "name": tool.name,
+                        "description": tool.description,
+                        "parameters": tool.input_schema,
+                    })
+                })
+                .collect();
+            body.insert(
+                "tools".into(),
+                json!([{ "functionDeclarations": decls }]),
+            );
+        }
+
+        let is_gemini3_plus = is_gemini_3_or_newer(&request.model_id);
+        body.insert(
+            "contents".into(),
+            Value::Array(build_gemini_contents(
+                &partitioned.conversation,
+                is_gemini3_plus,
+            )),
+        );
+
+        let mut gen_cfg = Map::new();
+        if let Some(max_tokens) = request.max_tokens {
+            gen_cfg.insert("maxOutputTokens".into(), json!(max_tokens));
+        }
+        if let Some(temperature) = request.temperature {
+            gen_cfg.insert("temperature".into(), json!(temperature));
+        }
+        if let Some(top_p) = request.top_p {
+            gen_cfg.insert("topP".into(), json!(top_p));
+        }
+        body.insert("generationConfig".into(), Value::Object(gen_cfg));
+
+        let filtered = request.extra_body.as_ref().map(without_reserved_keys);
+        let merged = deep_merge_json(body, filtered.as_ref());
+
+        HttpRequestSpec {
+            url,
+            headers,
+            body: Value::Object(merged),
+        }
+    }
+
+    fn accumulate_tool_calls(
+        &self,
+        frame: &Map<String, Value>,
+        acc: &mut BTreeMap<i32, ToolCallAcc>,
+    ) {
+        let Some(parts) = frame
+            .get("candidates")
+            .and_then(Value::as_array)
+            .and_then(|c| c.first())
+            .and_then(Value::as_object)
+            .and_then(|c| c.get("content"))
+            .and_then(Value::as_object)
+            .and_then(|c| c.get("parts"))
+            .and_then(Value::as_array)
+        else {
+            return;
+        };
+
+        // 两遍扫描：先收集落在非函数调用 part 上的孤立 thoughtSignature，再绑定到 functionCall。
+        let mut orphan_signature: Option<String> = None;
+        for part in parts {
+            let Some(p) = part.as_object() else {
+                continue;
+            };
+            if p.get("functionCall").and_then(Value::as_object).is_some()
+                || p.get("toolCall").and_then(Value::as_object).is_some()
+                || p.get("toolResponse").and_then(Value::as_object).is_some()
+            {
+                continue;
+            }
+            if let Some(sig) = json_str(p, "thoughtSignature") {
+                orphan_signature = Some(sig.to_string());
+            }
+        }
+
+        let mut inline_sig_seen = false;
+        for part in parts {
+            let Some(p) = part.as_object() else {
+                continue;
+            };
+            let Some(fc) = p.get("functionCall").and_then(Value::as_object) else {
+                continue;
+            };
+            let Some(name) = json_str(fc, "name") else {
+                continue;
+            };
+            let next_idx = acc.len() as i32;
+            let slot = acc.entry(next_idx).or_default();
+            let call_id = json_str(fc, "id")
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or(name);
+            slot.id = Some(call_id.to_string());
+            slot.name = Some(name.to_string());
+            let args = fc
+                .get("args")
+                .and_then(Value::as_object)
+                .and_then(|m| serde_json::to_string(&Value::Object(m.clone())).ok())
+                .unwrap_or_else(|| "{}".to_string());
+            slot.arguments.push_str(&args);
+            if let Some(sig) = json_str(p, "thoughtSignature") {
+                slot.thought_signature = Some(sig.to_string());
+                inline_sig_seen = true;
+            }
+        }
+
+        if let (Some(sig), false) = (orphan_signature, inline_sig_seen) {
+            if let Some(slot) = acc
+                .values_mut()
+                .find(|s| s.name.is_some() && s.thought_signature.is_none())
+            {
+                slot.thought_signature = Some(sig);
+            }
+        }
+    }
+
+    fn parse_delta(&self, frame: &Map<String, Value>) -> Vec<ChatStreamEvent> {
+        if let Some(reason) = frame
+            .get("promptFeedback")
+            .and_then(Value::as_object)
+            .and_then(|pf| json_str(pf, "blockReason"))
+        {
+            return vec![ChatStreamEvent::failed(format!("内容被拦截：{reason}"))];
+        }
+        if let Some(err) = frame.get("error").and_then(Value::as_object) {
+            let msg = json_str(err, "message").unwrap_or("生成失败");
+            return vec![ChatStreamEvent::failed(msg)];
+        }
+        let Some(candidate) = frame
+            .get("candidates")
+            .and_then(Value::as_array)
+            .and_then(|c| c.first())
+            .and_then(Value::as_object)
+        else {
+            return Vec::new();
+        };
+
+        let mut events = Vec::new();
+        if let Some(parts) = candidate
+            .get("content")
+            .and_then(Value::as_object)
+            .and_then(|c| c.get("parts"))
+            .and_then(Value::as_array)
+        {
+            for part in parts {
+                if let Some(p) = part.as_object() {
+                    events.extend(parse_gemini_part(p));
+                }
+            }
+        }
+
+        if let Some(end) = stream_end(json_str(candidate, "finishReason"), SUCCESSFUL_FINISH_REASONS)
+        {
+            events.push(end);
+        }
+        events
+    }
+
+    fn parse_usage(&self, frame: &Map<String, Value>) -> Option<TokenUsage> {
+        let u = frame.get("usageMetadata")?.as_object()?;
+        Some(
+            ReportedTokens {
+                input: json_i64(u, "promptTokenCount"),
+                output: json_i64(u, "candidatesTokenCount"),
+                read: json_i64(u, "cachedContentTokenCount"),
+                write: None,
+                exclusive_input: false,
+            }
+            .to_usage(),
+        )
+    }
+}
+
+/// Gemini part 路由：`thought` 为字符串（3 系）直接作思考；`thought: true`（2.5 系）时 `text` 作思考。
+fn parse_gemini_part(part: &Map<String, Value>) -> Vec<ChatStreamEvent> {
+    let text = json_str(part, "text");
+    let thought = part.get("thought");
+    if let Some(Value::String(thought_text)) = thought {
+        if !thought_text.trim().is_empty() {
+            return vec![ChatStreamEvent::ThinkingDelta(thought_text.clone())];
+        }
+    }
+    let Some(text) = text else {
+        return Vec::new();
+    };
+    let thought_flag = matches!(thought, Some(Value::Bool(true)));
+    if thought_flag {
+        if text.trim().is_empty() {
+            Vec::new()
+        } else {
+            vec![ChatStreamEvent::ThinkingDelta(text.to_string())]
+        }
+    } else {
+        vec![ChatStreamEvent::TextDelta(text.to_string())]
+    }
+}
+
+fn is_gemini_3_or_newer(model_id: &str) -> bool {
+    let lower = model_id.to_ascii_lowercase();
+    lower.contains("gemini-3") || lower.contains("gemini-4")
+}
+
+fn build_gemini_contents(messages: &[PromptMessage], is_gemini3_plus: bool) -> Vec<Value> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < messages.len() {
+        let msg = &messages[i];
+        if !msg.tool_calls.is_empty() {
+            let needs_fallback = is_gemini3_plus
+                && msg
+                    .tool_calls
+                    .first()
+                    .and_then(|tc| tc.thought_signature.as_ref())
+                    .is_none();
+            let mut parts = Vec::new();
+            for text in &msg.texts {
+                parts.push(json!({ "text": text }));
+            }
+            for (call_idx, tc) in msg.tool_calls.iter().enumerate() {
+                let mut fc = Map::new();
+                if is_gemini3_plus && !tc.id.trim().is_empty() && tc.id != tc.name {
+                    fc.insert("id".into(), Value::String(tc.id.clone()));
+                }
+                fc.insert("name".into(), Value::String(tc.name.clone()));
+                fc.insert("args".into(), Value::Object(tc.arguments.clone()));
+
+                let mut part = Map::new();
+                part.insert("functionCall".into(), Value::Object(fc));
+                if let Some(sig) = &tc.thought_signature {
+                    part.insert("thoughtSignature".into(), Value::String(sig.clone()));
+                } else if needs_fallback && call_idx == 0 {
+                    part.insert(
+                        "thoughtSignature".into(),
+                        Value::String(SKIP_SIGNATURE_VALIDATOR.to_string()),
+                    );
+                }
+                parts.push(Value::Object(part));
+            }
+            out.push(json!({ "role": "model", "parts": parts }));
+            i += 1;
+        } else if msg.role == "tool" {
+            let mut parts = Vec::new();
+            while i < messages.len() && messages[i].role == "tool" {
+                let t = &messages[i];
+                let name = t.tool_name.as_deref().unwrap_or("");
+                let mut fr = Map::new();
+                if is_gemini3_plus {
+                    if let Some(call_id) = t
+                        .tool_call_id
+                        .as_deref()
+                        .filter(|id| !id.trim().is_empty() && *id != name)
+                    {
+                        fr.insert("id".into(), Value::String(call_id.to_string()));
+                    }
+                }
+                fr.insert("name".into(), Value::String(name.to_string()));
+                fr.insert("response".into(), json!({ "result": t.texts.join("\n") }));
+                parts.push(json!({ "functionResponse": Value::Object(fr) }));
+                i += 1;
+            }
+            while i < messages.len()
+                && messages[i].role == "user"
+                && messages[i].tool_calls.is_empty()
+            {
+                push_gemini_user_parts(&mut parts, &messages[i]);
+                i += 1;
+            }
+            out.push(json!({ "role": "user", "parts": parts }));
+        } else if msg.role == "user" {
+            let mut parts = Vec::new();
+            while i < messages.len()
+                && messages[i].role == "user"
+                && messages[i].tool_calls.is_empty()
+            {
+                push_gemini_user_parts(&mut parts, &messages[i]);
+                i += 1;
+            }
+            out.push(json!({ "role": "user", "parts": parts }));
+        } else {
+            let mut parts = Vec::new();
+            push_gemini_user_parts(&mut parts, msg);
+            out.push(json!({ "role": "model", "parts": parts }));
+            i += 1;
+        }
+    }
+    out
+}
+
+fn push_gemini_user_parts(parts: &mut Vec<Value>, msg: &PromptMessage) {
+    for text in &msg.texts {
+        parts.push(json!({ "text": text }));
+    }
+    for img in &msg.images {
+        if let Some((mime, b64)) = encode_image_inline(img) {
+            parts.push(json!({
+                "inlineData": {
+                    "mimeType": mime,
+                    "data": b64,
+                }
+            }));
+        }
+    }
+}

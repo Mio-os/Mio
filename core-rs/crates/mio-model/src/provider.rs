@@ -27,6 +27,23 @@ impl ProviderType {
             Self::Claude => "Claude",
         }
     }
+
+    pub fn default_base_url(self) -> &'static str {
+        match self {
+            Self::OpenAI | Self::OpenAIResponses => "https://api.openai.com/v1",
+            Self::Google => "https://generativelanguage.googleapis.com/v1beta",
+            Self::Claude => "https://api.anthropic.com/v1",
+        }
+    }
+
+    pub fn default_path(self) -> &'static str {
+        match self {
+            Self::OpenAI => "/chat/completions",
+            Self::OpenAIResponses => "/responses",
+            Self::Google => "/models",
+            Self::Claude => "/messages",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
@@ -72,6 +89,38 @@ pub struct Provider {
     pub kind: ProviderKind,
     #[serde(default = "default_true")]
     pub thinking_passback: bool,
+}
+
+impl Provider {
+    /// 基址：配置优先、协议默认兜底，去尾斜杠。
+    pub fn request_base_url(&self) -> String {
+        let base = if self.base_url.trim().is_empty() {
+            self.provider_type.default_base_url()
+        } else {
+            self.base_url.trim()
+        };
+        base.trim_end_matches('/').to_string()
+    }
+
+    /// 端点路径：配置优先、协议默认兜底，规范前导斜杠（空路径返回空串）。
+    pub fn request_path(&self) -> String {
+        let raw = if self.path.trim().is_empty() {
+            self.provider_type.default_path()
+        } else {
+            self.path.trim()
+        };
+        let route = raw.trim_start_matches('/');
+        if route.is_empty() {
+            String::new()
+        } else {
+            format!("/{route}")
+        }
+    }
+
+    /// 完整请求地址：`{baseUrl}{path}`。
+    pub fn request_endpoint(&self) -> String {
+        format!("{}{}", self.request_base_url(), self.request_path())
+    }
 }
 
 fn default_true() -> bool {
