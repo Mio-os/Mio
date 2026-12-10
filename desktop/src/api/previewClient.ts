@@ -1,5 +1,6 @@
 import type {
   AutomationTask,
+  BackgroundJobSnapshot,
   BundledSkill,
   DataBackupEstimate,
   DataBackupResult,
@@ -569,14 +570,15 @@ export class PreviewMioClient implements MioBackendClient {
     return before - this.mediaImages.length;
   }
 
-  // ── 14. 调试 ──
+  // ── 14. 调试与后台中心 ──
   listNetworkLogs = async (): Promise<NetworkLogEntry[]> => [...this.cfg.networkLogs];
-  clearNetworkLogs = async (): Promise<void> => {
-    this.cfg.networkLogs = [];
-  };
+  clearNetworkLogs = async (): Promise<void> => { this.cfg.networkLogs = []; };
   readSessionLogs = async (sessionId: string): Promise<SessionLogRecord[]> => [
     { seq: 1, timestamp: Date.now(), kind: "SESSION_READY", summary: `会话 ${sessionId} 就绪` },
   ];
+  listSubagentSessions = async (): Promise<ChatSession[]> => [];
+  listBackgroundJobs = async (): Promise<BackgroundJobSnapshot[]> => [];
+  cancelBackgroundJob = async (): Promise<void> => {};
 
   private startMockStream(sessionId: string, replyId: string, prompt: string, modelId: string) {
     void this.stopSession(sessionId);

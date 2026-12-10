@@ -395,3 +395,13 @@ export interface SessionLogRecord {
   detail?: string;
   [key: string]: unknown;
 }
+
+export interface BackgroundJobSnapshot {
+  id: string;
+  sessionId?: string;
+  title?: string;
+  command?: string;
+  state: string;
+  startedAt?: number;
+  finishedAt?: number | null;
+}

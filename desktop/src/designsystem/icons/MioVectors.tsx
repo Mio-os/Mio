@@ -172,3 +172,44 @@ export function MioServerIcon(props: IconProps) {
     </svg>
   );
 }
+
+/** Ic_Layout：原版会话视图图标（对话） */
+export function MioLayoutIcon(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" {...props}>
+      <path d="M5 21q-.825 0-1.4125-.5875Q3 19.825 3 19V5q0-.825.5875-1.4125Q4.175 3 5 3h14q.825 0 1.4125.5875Q21 4.175 21 5v14q0 .825-.5875 1.4125Q19.825 21 19 21H5Zm0-2h6V5H5v14Zm8 0h6v-7h-6v7Zm0-9h6V5h-6v5Z" />
+    </svg>
+  );
+}
+
+/** Ic_History：原版会话轨迹图标 */
+export function MioHistoryIcon(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" {...props}>
+      <path d="M12 22q-3.875 0-6.725-2.575T2.05 13h2.025q.375 3.025 2.6375 5.0125T12 20q3.35 0 5.675-2.325T20 12q0-3.35-2.325-5.675T12 4q-2.15 0-3.9875 1.0625T5.1 8H8v2H2.2q.725-3.5 3.475-5.75T12 2q2.075 0 3.9.7875t3.175 2.1375q1.35 1.35 2.1375 3.175T22 12q0 2.075-.7875 3.9t-2.1375 3.175q-1.35 1.35-3.175 2.1375T12 22Zm2.8-5.8L11 12.4V7h2v4.6l3.2 3.2-1.4 1.4Z" />
+    </svg>
+  );
+}
+
+/** Ic_Chat_Gauge：原版会话统计表盘图标 */
+export function MioGaugeIcon(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" {...props}>
+      <path
+        d="M5.106 19.644C3.743 18.281 2.814 16.543 2.438 14.652C2.062 12.761 2.255 10.8 2.993 9.019C3.731 7.237 4.98 5.715 6.584 4.643C8.187 3.572 10.072 3 12 3C13.928 3 15.813 3.572 17.417 4.643C19.02 5.715 20.27 7.237 21.008 9.019C21.745 10.8 21.938 12.761 21.562 14.652C21.186 16.543 20.258 18.281 18.894 19.644"
+        stroke="currentColor"
+        strokeWidth={1.6}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M12 12.75L17.417 7.333"
+        stroke="currentColor"
+        strokeWidth={1.6}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle cx="12" cy="12.75" r="1.875" fill="currentColor" />
+    </svg>
+  );
+}

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { ChatPage } from "@/features/chat/ChatPage";
-import { InspectorDrawer } from "@/features/chat/inspector/InspectorDrawer";
 import { ChatSidebar } from "@/features/chat/sidebar/ChatSidebar";
 import { CreationPage } from "@/features/creation/CreationPage";
 import { HomePage } from "@/features/home/HomePage";
@@ -66,9 +65,6 @@ export function AppShell() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") {
         e.preventDefault();
         useChatStore.getState().setSidebarOpen(!useChatStore.getState().sidebarOpen);
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "i") {
-        e.preventDefault();
-        useChatStore.getState().setInspectorOpen(!useChatStore.getState().inspectorOpen);
       } else if (e.key === "Escape") {
         const s = useChatStore.getState();
         if (s.activeSessionId && s.generatingSessions[s.activeSessionId]) {
@@ -128,9 +124,7 @@ export function AppShell() {
         />
       )}
 
-      {nav.activePage === "chat" && (
-        <ChatPage connected={connected} onEnablePreview={() => void handleEnablePreview()} />
-      )}
+      {nav.activePage === "chat" && <ChatPage connected={connected} />}
       {nav.activePage === "home" && (
         <HomePage sidebarOpen={chat.sidebarOpen} onToggleSidebar={toggleSidebar} />
       )}
@@ -146,27 +140,6 @@ export function AppShell() {
           onToggleSidebar={toggleSidebar}
           onConnect={() => void handleConnect()}
           onEnablePreview={() => void handleEnablePreview()}
-        />
-      )}
-
-      {chat.inspectorOpen && (
-        <InspectorDrawer
-          nodes={node.nodes}
-          activeNodeId={node.activeNodeId}
-          previewMode={node.previewMode}
-          status={node.status}
-          error={node.error}
-          serverInfo={node.serverInfo}
-          lastHeartbeatMs={node.lastHeartbeatMs}
-          providerCount={chat.providers.length}
-          modelCount={chat.models.length}
-          sessionCount={chat.sessions.length}
-          onSelectNode={node.selectNode}
-          onUpsertNode={node.upsertNode}
-          onRemoveNode={node.removeNode}
-          onConnect={() => void handleConnect()}
-          onEnablePreview={() => void handleEnablePreview()}
-          onClose={() => chat.setInspectorOpen(false)}
         />
       )}
     </div>

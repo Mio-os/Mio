@@ -1,5 +1,6 @@
 import type {
   AutomationTask,
+  BackgroundJobSnapshot,
   BundledSkill,
   DataBackupEstimate,
   DataBackupResult,
@@ -421,7 +422,7 @@ export class HttpMioClient implements MioBackendClient {
     return res.value ?? 0;
   };
 
-  // ── 14. 调试（网络抓包与会话运行日志） ──
+  // ── 14. 调试与后台中心 ──
   listNetworkLogs = (): Promise<NetworkLogEntry[]> =>
     this.http.getOptionalJson("/network-logs", []);
   clearNetworkLogs = async (): Promise<void> => {
@@ -429,4 +430,11 @@ export class HttpMioClient implements MioBackendClient {
   };
   readSessionLogs = (sessionId: string): Promise<SessionLogRecord[]> =>
     this.http.getOptionalJson(`/session-logs/${enc(sessionId)}`, []);
+  listSubagentSessions = (parentSessionId: string): Promise<ChatSession[]> =>
+    this.http.getOptionalJson(`/sessions?parentSessionId=${enc(parentSessionId)}`, []);
+  listBackgroundJobs = (): Promise<BackgroundJobSnapshot[]> =>
+    this.http.getOptionalJson("/background-jobs", []);
+  cancelBackgroundJob = async (jobId: string): Promise<void> => {
+    await this.http.requestJson("POST", `/background-jobs/${enc(jobId)}/cancel`, {});
+  };
 }

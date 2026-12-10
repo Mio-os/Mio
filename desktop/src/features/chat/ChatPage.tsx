@@ -3,34 +3,47 @@ import { IconButton } from "@/designsystem/components/IconButton";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
+import { BackgroundCenterPopover } from "./background/BackgroundCenterPopover";
 import { ComposerBar, type ThinkingLevel } from "./composer/ComposerBar";
 import { ConfigBoxPopover, type PermissionMode } from "./composer/ConfigBoxPopover";
+import { SessionViewPopover, type SessionViewMode } from "./composer/SessionViewPopover";
 import { MessageTimeline } from "./timeline/MessageTimeline";
+import { SessionStatsView, SessionTraceView } from "./views/SessionTraceAndStatsView";
 
 interface ChatPageProps {
   connected: boolean;
-  onEnablePreview: () => void;
 }
 
 /**
- * 主聊天舞台（悬浮毛玻璃顶栏 + 单轨时间线 + 悬浮输入舱）。
- * 侧边栏与节点抽屉统一归属 `AppShell`，切换四大一级页时本页状态留在 Zustand 中不丢失。
+ * 主聊天舞台（1:1 还原安卓 `ChatTopBar` 极简留白构图）：
+ * - 左上双图标胶囊：侧栏菜单 + 会话视图切换（对话 / 轨迹 / 统计 / 工作目录）；
+ * - 中间整段留空，绝不堆标题或状态噪音；
+ * - 右上三图标胶囊：会话配置盒 + 后台中心（子代理/后台任务/浏览器） + 新建会话。
  */
-export function ChatPage({ connected, onEnablePreview }: ChatPageProps) {
+export function ChatPage({ connected }: ChatPageProps) {
   const node = useNodeStore();
   const chat = useChatStore();
 
+  const [viewMode, setViewMode] = useState<SessionViewMode>("chat");
+  const [viewMenuOpen, setViewMenuOpen] = useState(false);
   const [configOpen, setConfigOpen] = useState(false);
+  const [bgOpen, setBgOpen] = useState(false);
+  const [bgActiveCount, setBgActiveCount] = useState(0);
   const [thinkingLevel, setThinkingLevel] = useState<ThinkingLevel>("medium");
   const [permissionMode, setPermissionMode] = useState<PermissionMode>("auto");
-  const [autoFollow, setAutoFollow] = useState(true);
 
-  const activeSession = chat.sessions.find((s) => s.id === chat.activeSessionId) ?? null;
   const activeWorkspace =
     chat.workspaces.find((w) => w.id === chat.activeWorkspaceId) ?? chat.workspaces[0] ?? null;
   const isGeneratingCurrent = Boolean(
     chat.activeSessionId && chat.generatingSessions[chat.activeSessionId],
   );
+
+  const ViewIcon =
+    viewMode === "trace"
+      ? AppIcons.ViewTrace
+      : viewMode === "stats"
+        ? AppIcons.ViewStats
+        : AppIcons.ViewChat;
 
   return (
     <div className="relative z-10 flex min-w-0 flex-1 flex-col">
@@ -38,8 +51,8 @@ export function ChatPage({ connected, onEnablePreview }: ChatPageProps) {
         data-tauri-drag-region
         className="pointer-events-none absolute inset-x-0 top-0 z-30 flex h-14 select-none items-center justify-between px-4"
       >
-        {/* 左侧悬浮毛玻璃胶囊（侧栏开关 + 当前工作区 / 会话标题） */}
-        <div className="mio-pill-surface pointer-events-auto flex max-w-[56%] items-center gap-1 rounded-full px-1.5 py-1">
+        {/* 左上双图标悬浮胶囊：侧栏开关 + 会话视图（对话 / 轨迹 / 统计 / 工作目录） */}
+        <div className="mio-pill-surface pointer-events-auto relative flex items-center gap-0.5 rounded-full p-1">
           <IconButton
             label="切换侧栏 (Ctrl+B)"
             active={chat.sidebarOpen}
@@ -49,79 +62,101 @@ export function ChatPage({ connected, onEnablePreview }: ChatPageProps) {
           >
             <AppIcons.SidebarToggle className="h-5 w-5" />
           </IconButton>
-          {activeWorkspace && (
-            <>
-              <span className="hidden shrink-0 text-[12px] font-medium text-[var(--mio-text-muted)] sm:inline">
-                {activeWorkspace.name}
-              </span>
-              <span className="hidden shrink-0 text-[11px] text-[var(--mio-outline)] sm:inline">
-                /
-              </span>
-            </>
-          )}
-          <span className="truncate pr-2.5 text-[13px] font-semibold text-[var(--mio-text)]">
-            {activeSession?.title || "新对话"}
-          </span>
+
+          <div className="relative">
+            <IconButton
+              label="会话视图（对话 / 轨迹 / 统计 / 工作目录）"
+              active={viewMenuOpen || viewMode !== "chat"}
+              size="md"
+              onClick={() => {
+                setConfigOpen(false);
+                setBgOpen(false);
+                setViewMenuOpen((v) => !v);
+              }}
+              className="rounded-full"
+            >
+              <ViewIcon className="h-5 w-5" />
+            </IconButton>
+            <SessionViewPopover
+              open={viewMenuOpen}
+              onClose={() => setViewMenuOpen(false)}
+              view={viewMode}
+              onSelectView={setViewMode}
+              workspacePath={activeWorkspace?.path ?? ""}
+            />
+          </div>
         </div>
 
-        {/* 右侧悬浮毛玻璃胶囊（离线预览 · 会话配置与外观盒 · 节点面板 · 新建对话） */}
-        <div className="pointer-events-auto flex items-center gap-2">
-          {!connected && (
-            <button
-              type="button"
-              onClick={onEnablePreview}
-              style={{
-                boxShadow:
-                  "inset 0 1px 0 rgba(255,255,255,0.3), 0 4px 12px -3px color-mix(in srgb, var(--mio-accent) 50%, transparent)",
+        {/* 右上三图标悬浮胶囊：会话逻辑配置盒 + 后台中心（子代理/任务/浏览器） + 新建会话 */}
+        <div className="mio-pill-surface pointer-events-auto relative flex items-center gap-0.5 rounded-full p-1">
+          <div className="relative">
+            <IconButton
+              label="会话配置"
+              active={configOpen}
+              size="md"
+              onClick={() => {
+                setViewMenuOpen(false);
+                setBgOpen(false);
+                setConfigOpen((v) => !v);
               }}
-              className="mio-tactile inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-[var(--mio-accent)] px-3.5 text-[12.5px] font-medium text-[var(--mio-accent-fg)]"
-            >
-              <AppIcons.Preview className="h-3.5 w-3.5" />
-              <span>离线预览</span>
-            </button>
-          )}
-
-          <div className="mio-pill-surface relative flex items-center gap-0.5 rounded-full px-1.5 py-1">
-            <div className="relative">
-              <IconButton
-                label="会话配置与主题外观"
-                active={configOpen}
-                size="md"
-                onClick={() => setConfigOpen((v) => !v)}
-                className="rounded-full"
-              >
-                <AppIcons.ConfigBox className="h-5 w-5" />
-              </IconButton>
-              <ConfigBoxPopover
-                open={configOpen}
-                onClose={() => setConfigOpen(false)}
-                permissionMode={permissionMode}
-                onChangePermission={setPermissionMode}
-                autoFollow={autoFollow}
-                onChangeAutoFollow={setAutoFollow}
-              />
-            </div>
-
-            <IconButton
-              label="节点与连接状态 (Ctrl+I)"
-              active={chat.inspectorOpen}
-              size="md"
-              onClick={() => chat.setInspectorOpen(!chat.inspectorOpen)}
               className="rounded-full"
             >
-              <AppIcons.InspectorToggle className="h-5 w-5" />
+              <AppIcons.ConfigBox className="h-5 w-5" />
             </IconButton>
-
-            <IconButton
-              label="新建对话"
-              size="md"
-              disabled={!connected}
-              onClick={chat.startNewChat}
-              className="rounded-full"
-            >
-              <AppIcons.NewChat className="h-5 w-5" />
-            </IconButton>
+            <ConfigBoxPopover
+              open={configOpen}
+              onClose={() => setConfigOpen(false)}
+              thinkingLevel={thinkingLevel}
+              onChangeThinking={setThinkingLevel}
+              permissionMode={permissionMode}
+              onChangePermission={setPermissionMode}
+              workspaceName={activeWorkspace?.name ?? ""}
+            />
           </div>
+
+          <div className="relative">
+            <IconButton
+              label="后台中心（子代理 / 任务 / 浏览器）"
+              active={bgOpen}
+              size="md"
+              onClick={() => {
+                setViewMenuOpen(false);
+                setConfigOpen(false);
+                setBgOpen((v) => !v);
+              }}
+              className="relative rounded-full"
+            >
+              <AppIcons.BackgroundCenter className="h-5 w-5" />
+              {bgActiveCount > 0 && (
+                <span className="absolute right-1 top-0.5 text-[10px] font-bold leading-none text-[var(--mio-accent)]">
+                  {bgActiveCount}
+                </span>
+              )}
+            </IconButton>
+            <BackgroundCenterPopover
+              open={bgOpen}
+              onClose={() => setBgOpen(false)}
+              sessionId={chat.activeSessionId}
+              onOpenSubagent={(sid) => {
+                setViewMode("chat");
+                void chat.selectSession(node.client, sid);
+              }}
+              onActiveCountChange={setBgActiveCount}
+            />
+          </div>
+
+          <IconButton
+            label="新建对话"
+            size="md"
+            disabled={!connected}
+            onClick={() => {
+              setViewMode("chat");
+              chat.startNewChat();
+            }}
+            className="rounded-full"
+          >
+            <AppIcons.NewChat className="h-5 w-5" />
+          </IconButton>
         </div>
       </header>
 
@@ -134,30 +169,37 @@ export function ChatPage({ connected, onEnablePreview }: ChatPageProps) {
         </div>
       )}
 
-      <MessageTimeline
-        messages={chat.messages}
-        models={chat.models}
-        versions={chat.versions}
-        liveReply={chat.liveReply}
-        loading={chat.loadingTimeline}
-        autoFollow={autoFollow}
-        onRegenerate={(id) => void chat.regenerateMessage(node.client, id)}
-        onDelete={(id) => void chat.deleteMessage(node.client, id)}
-        onSelectVersion={(vid) => void chat.selectVersion(node.client, vid)}
-        onA2uiAction={(actionText) => void chat.sendMessage(node.client, actionText)}
-      />
+      {viewMode === "chat" && (
+        <>
+          <MessageTimeline
+            messages={chat.messages}
+            models={chat.models}
+            versions={chat.versions}
+            liveReply={chat.liveReply}
+            loading={chat.loadingTimeline}
+            autoFollow
+            onRegenerate={(id) => void chat.regenerateMessage(node.client, id)}
+            onDelete={(id) => void chat.deleteMessage(node.client, id)}
+            onSelectVersion={(vid) => void chat.selectVersion(node.client, vid)}
+            onA2uiAction={(actionText) => void chat.sendMessage(node.client, actionText)}
+          />
 
-      <ComposerBar
-        models={chat.models}
-        selectedModelId={chat.selectedModelId}
-        thinkingLevel={thinkingLevel}
-        generating={isGeneratingCurrent}
-        disabled={!connected}
-        onSelectModel={chat.setSelectedModelId}
-        onSelectThinking={setThinkingLevel}
-        onSend={(text) => chat.sendMessage(node.client, text)}
-        onStop={() => chat.stopCurrent(node.client)}
-      />
+          <ComposerBar
+            models={chat.models}
+            selectedModelId={chat.selectedModelId}
+            thinkingLevel={thinkingLevel}
+            generating={isGeneratingCurrent}
+            disabled={!connected}
+            onSelectModel={chat.setSelectedModelId}
+            onSelectThinking={setThinkingLevel}
+            onSend={(text) => chat.sendMessage(node.client, text)}
+            onStop={() => chat.stopCurrent(node.client)}
+          />
+        </>
+      )}
+
+      {viewMode === "trace" && <SessionTraceView sessionId={chat.activeSessionId} />}
+      {viewMode === "stats" && <SessionStatsView messages={chat.messages} />}
     </div>
   );
 }

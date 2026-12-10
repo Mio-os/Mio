@@ -1,5 +1,6 @@
 import type {
   AutomationTask,
+  BackgroundJobSnapshot,
   BundledSkill,
   DataBackupEstimate,
   DataBackupResult,
@@ -203,8 +204,11 @@ export interface MioBackendClient {
   getMediaImageStorage(): Promise<GalleryImageStorage | null>;
   deleteMediaImages(ids: string[]): Promise<number>;
 
-  // ── 14. 调试（网络抓包与会话运行日志） ──
+  // ── 14. 调试与后台中心（网络抓包、会话运行日志、子代理与后台作业） ──
   listNetworkLogs(): Promise<NetworkLogEntry[]>;
   clearNetworkLogs(): Promise<void>;
   readSessionLogs(sessionId: string): Promise<SessionLogRecord[]>;
+  listSubagentSessions(parentSessionId: string): Promise<ChatSession[]>;
+  listBackgroundJobs(): Promise<BackgroundJobSnapshot[]>;
+  cancelBackgroundJob(jobId: string): Promise<void>;
 }
