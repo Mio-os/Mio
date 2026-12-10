@@ -2,8 +2,10 @@ import { useEffect, useState } from "react";
 import type { KnowledgeBase, TavernPreset, WorkEnv } from "@/api/configTypes";
 import type { Assistant, ModelInfo, SessionConfig } from "@/api/types";
 import { EntityCard } from "@/designsystem/components/EntityCard";
+import { SegmentedPill, type SegmentedOption } from "@/designsystem/components/SegmentedPill";
 import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
 import { useNodeStore } from "@/store/nodeStore";
+import { usePreferencesStore, type StartupPage } from "@/store/preferencesStore";
 import {
   DisconnectedCard,
   FIELD_CLS,
@@ -12,11 +14,17 @@ import {
   StatusBanner,
 } from "./SocketGuard";
 
+const STARTUP_PAGE_OPTIONS: readonly SegmentedOption<StartupPage>[] = [
+  { value: "chat", label: "主聊天" },
+  { value: "home", label: "主页" },
+];
+
 /**
  * 设置分区：全局配置（直连总插座 `/api/v1/config`，对齐安卓二层配置 GLOBAL 基线）。
  */
 export function GlobalConfigSection() {
   const client = useNodeStore((s) => s.client);
+  const prefs = usePreferencesStore();
   const [cfg, setCfg] = useState<SessionConfig>({});
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [assistants, setAssistants] = useState<Assistant[]>([]);
@@ -53,7 +61,37 @@ export function GlobalConfigSection() {
     };
   }, [client]);
 
-  if (!client) return <DisconnectedCard />;
+  const startupCard = (
+    <EntityCard className="flex flex-col gap-3.5">
+      <div className="text-[13.5px] font-semibold text-[var(--mio-text)]">桌面启动逻辑</div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <span className="text-[13px] text-[var(--mio-text)]">启动默认打开页面</span>
+        <SegmentedPill
+          value={prefs.startupPage}
+          options={STARTUP_PAGE_OPTIONS}
+          onChange={(v) => prefs.update("startupPage", v)}
+          size="sm"
+        />
+      </div>
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-[13px] text-[var(--mio-text)]">启动时自动连接上次节点</span>
+        <TactileSwitch
+          checked={prefs.autoReconnectLastNode}
+          onChange={(v) => prefs.update("autoReconnectLastNode", v)}
+          label="启动时自动连接上次节点"
+        />
+      </div>
+    </EntityCard>
+  );
+
+  if (!client) {
+    return (
+      <div className="flex flex-col gap-4">
+        {startupCard}
+        <DisconnectedCard />
+      </div>
+    );
+  }
 
   const chatModels = models.filter((m) => m.type === "CHAT");
   const imageModels = models.filter((m) => m.type === "IMAGE");
@@ -76,6 +114,7 @@ export function GlobalConfigSection() {
 
   return (
     <div className="flex flex-col gap-4">
+      {startupCard}
       <StatusBanner error={error} notice={notice} />
 
       <EntityCard className="flex flex-col gap-3.5">

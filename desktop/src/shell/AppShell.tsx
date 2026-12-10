@@ -8,6 +8,8 @@ import { SettingsPage } from "@/features/settings/SettingsPage";
 import { filterSessionsByWorkspace, useChatStore } from "@/store/chatStore";
 import { useNavStore } from "@/store/navStore";
 import { readLastConnectionMode, useNodeStore } from "@/store/nodeStore";
+import { usePreferencesStore } from "@/store/preferencesStore";
+import { useThemeStore } from "@/store/themeStore";
 
 /**
  * 桌面端顶层外壳（统一左栏 + 五大一级页舞台 + 右侧节点抽屉）：
@@ -52,13 +54,21 @@ export function AppShell() {
   useEffect(() => {
     if (bootedRef.current) return;
     bootedRef.current = true;
-    const mode = readLastConnectionMode();
-    if (mode === "node") {
-      void handleConnect();
-    } else if (mode === "preview") {
-      void handleEnablePreview();
+    useThemeStore.getState().syncDocument();
+    usePreferencesStore.getState().syncDocument();
+    const prefs = usePreferencesStore.getState();
+    if (prefs.startupPage === "home") {
+      nav.setActivePage("home");
     }
-  }, [handleConnect, handleEnablePreview]);
+    if (prefs.autoReconnectLastNode) {
+      const mode = readLastConnectionMode();
+      if (mode === "node") {
+        void handleConnect();
+      } else if (mode === "preview") {
+        void handleEnablePreview();
+      }
+    }
+  }, [handleConnect, handleEnablePreview, nav]);
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -82,8 +92,6 @@ export function AppShell() {
   );
 
   const connected = node.status === "connected" && node.client !== null;
-  const nodeLabel =
-    node.serverInfo?.name || (node.status === "connecting" ? "连接中…" : "未连接节点");
 
   const backToChat = useCallback(() => {
     nav.setActivePage("chat");
@@ -100,8 +108,6 @@ export function AppShell() {
           activePage={nav.activePage}
           generatingSessions={chat.generatingSessions}
           connected={connected}
-          nodeLabel={nodeLabel}
-          previewMode={node.previewMode}
           onSelectWorkspace={(id) => {
             void chat.selectWorkspace(node.client, id);
             nav.setActivePage("chat");
@@ -119,7 +125,6 @@ export function AppShell() {
           onRenameSession={(id, title) => void chat.renameSession(node.client, id, title)}
           onTogglePin={(id, pinned) => void chat.togglePinSession(node.client, id, pinned)}
           onDeleteSession={(id) => void chat.deleteSession(node.client, id)}
-          onOpenNodePanel={() => nav.openSettingsSection("nodes")}
           onSelectDockPage={nav.toggleDockPage}
         />
       )}

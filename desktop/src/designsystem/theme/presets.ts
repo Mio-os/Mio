@@ -1,3 +1,5 @@
+import { generateM3Palette, type M3SchemeVariant } from "./m3Generator";
+
 export type ThemePresetId = "claude" | "macaron" | "pine_ink" | "inkstone";
 export type ColorMode = "system" | "light" | "dark";
 export type SurfaceStyle = "glass" | "grain" | "clean";
@@ -237,14 +239,20 @@ export function applyMioThemeToDocument(
   presetId: ThemePresetId,
   colorMode: ColorMode,
   surfaceStyle: SurfaceStyle,
+  customSeedHex: string | null = null,
+  m3Variant: M3SchemeVariant = "tonal_spot",
 ) {
   const root = document.documentElement;
   const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
   const isDark = colorMode === "dark" || (colorMode === "system" && prefersDark);
   const preset = THEME_PRESETS[presetId] ?? THEME_PRESETS.claude;
-  const p = isDark ? preset.dark : preset.light;
+  const p = customSeedHex
+    ? generateM3Palette(customSeedHex, isDark, m3Variant)
+    : isDark
+      ? preset.dark
+      : preset.light;
 
-  root.dataset.theme = presetId;
+  root.dataset.theme = customSeedHex ? "custom_m3" : presetId;
   root.dataset.mode = isDark ? "dark" : "light";
   root.dataset.surface = surfaceStyle;
   root.style.colorScheme = isDark ? "dark" : "light";

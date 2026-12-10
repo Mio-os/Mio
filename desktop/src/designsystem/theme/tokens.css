@@ -46,6 +46,11 @@
   --mio-chat-column: clamp(680px, 74%, 1080px);
   --mio-page-column: clamp(760px, 88%, 1240px);
 
+  /* 聊天正文排版变量（由 preferencesStore 实时同步） */
+  --mio-chat-font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --mio-chat-font-size: 14.5px;
+  --mio-chat-font-weight: 400;
+
   /* 物理光影层次：顶部微高光 + 双层接触/漫反射阴影 */
   --mio-highlight-top: inset 0 1px 0 rgba(255, 255, 255, 0.72);
   --mio-shadow-card:
@@ -217,6 +222,23 @@ body,
   animation: mio-pop-in 160ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* 消息生成时的助手头像涌动光环（对齐安卓 avatarSurge） */
+@keyframes mio-avatar-surge {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--mio-accent) 42%, transparent);
+    transform: scale(1);
+  }
+  50% {
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--mio-accent) 0%, transparent);
+    transform: scale(1.06);
+  }
+}
+
+.mio-avatar-surge {
+  animation: mio-avatar-surge 1.6s ease-in-out infinite;
+}
+
 /* 细腻滚动条 */
 ::-webkit-scrollbar {
   width: 6px;
@@ -235,7 +257,9 @@ body,
 
 /* Markdown & KaTeX 精排 */
 .mio-markdown {
-  font-size: 14.5px;
+  font-family: var(--mio-chat-font-family);
+  font-size: var(--mio-chat-font-size);
+  font-weight: var(--mio-chat-font-weight);
   line-height: 1.72;
   color: var(--mio-text);
   word-break: break-word;

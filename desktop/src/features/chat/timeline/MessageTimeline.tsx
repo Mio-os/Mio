@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { ChatMessage, ModelInfo } from "@/api/types";
 import type { LiveReplyOverlay } from "@/store/chatStore";
+import { usePreferencesStore } from "@/store/preferencesStore";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { MessageBubble } from "./MessageBubble";
 
@@ -26,6 +27,16 @@ interface RenderItem {
 
 const BOTTOM_THRESHOLD_PX = 84;
 
+function extractSnippet(msg: ChatMessage): string {
+  const txt = msg.parts
+    .filter((p): p is Extract<ChatMessage["parts"][number], { type: "text" }> => p.type === "text")
+    .map((p) => p.content)
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return txt || "(消息)";
+}
+
 export function MessageTimeline({
   messages,
   models,
@@ -41,11 +52,15 @@ export function MessageTimeline({
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickRef = useRef(true);
   const [showJumpBottom, setShowJumpBottom] = useState(false);
+  const [topIndex, setTopIndex] = useState(0);
 
-  const modelNameMap = useMemo(() => {
-    const map = new Map<string, string>();
+  const pinUserMessage = usePreferencesStore((s) => s.pinUserMessage);
+  const showMessageNav = usePreferencesStore((s) => s.showMessageNav);
+
+  const modelMap = useMemo(() => {
+    const map = new Map<string, ModelInfo>();
     for (const m of models) {
-      map.set(m.id, m.name || m.wireId);
+      map.set(m.id, m);
     }
     return map;
   }, [models]);
@@ -73,6 +88,14 @@ export function MessageTimeline({
     return out;
   }, [messages, liveReply]);
 
+  const userIndices = useMemo(
+    () =>
+      items
+        .map((it, idx) => (it.message.role === "User" ? idx : -1))
+        .filter((idx) => idx >= 0),
+    [items],
+  );
+
   const virtualizer = useVirtualizer({
     count: items.length,
     getScrollElement: () => scrollRef.current,
@@ -96,7 +119,13 @@ export function MessageTimeline({
     const nearBottom = distance <= BOTTOM_THRESHOLD_PX;
     stickRef.current = nearBottom;
     setShowJumpBottom(!nearBottom && items.length > 0);
-  }, [items.length]);
+
+    const vItems = virtualizer.getVirtualItems();
+    const firstVisible = vItems.find((v) => v.end > el.scrollTop + 60);
+    if (firstVisible) {
+      setTopIndex(firstVisible.index);
+    }
+  }, [items.length, virtualizer]);
 
   useEffect(() => {
     if (!autoFollow || !stickRef.current) return;
@@ -108,6 +137,32 @@ export function MessageTimeline({
     });
     return () => window.cancelAnimationFrame(id);
   }, [autoFollow, items.length, liveReply?.rev]);
+
+  const pinnedUser = useMemo(() => {
+    if (!pinUserMessage || items.length === 0) return null;
+    for (let i = Math.min(topIndex, items.length - 1); i >= 0; i--) {
+      if (items[i].message.role === "User") {
+        // 仅当该用户消息已滚出顶部时才展示置顶条
+        if (i < topIndex) return { index: i, text: extractSnippet(items[i].message) };
+        return null;
+      }
+    }
+    return null;
+  }, [pinUserMessage, items, topIndex]);
+
+  function jumpRelativeUser(delta: -1 | 1) {
+    if (userIndices.length === 0) return;
+    if (delta < 0) {
+      const prev = [...userIndices].reverse().find((idx) => idx < topIndex);
+      virtualizer.scrollToIndex(prev ?? userIndices[0], { align: "start", behavior: "smooth" });
+    } else {
+      const next = userIndices.find((idx) => idx > topIndex);
+      virtualizer.scrollToIndex(next ?? userIndices[userIndices.length - 1], {
+        align: "start",
+        behavior: "smooth",
+      });
+    }
+  }
 
   if (loading) {
     return (
@@ -123,6 +178,19 @@ export function MessageTimeline({
 
   return (
     <div className="relative min-h-0 flex-1">
+      {pinnedUser && (
+        <button
+          type="button"
+          onClick={() =>
+            virtualizer.scrollToIndex(pinnedUser.index, { align: "start", behavior: "smooth" })
+          }
+          className="mio-pill-surface mio-tactile absolute left-1/2 top-15 z-20 flex max-w-[min(560px,calc(100%-96px))] -translate-x-1/2 cursor-pointer items-center gap-2 rounded-full px-3.5 py-1.5 text-[12px] text-[var(--mio-text)]"
+        >
+          <AppIcons.Pin className="h-3.5 w-3.5 shrink-0 text-[var(--mio-accent)]" />
+          <span className="truncate">{pinnedUser.text}</span>
+        </button>
+      )}
+
       <div
         ref={scrollRef}
         onScroll={handleScroll}
@@ -135,9 +203,7 @@ export function MessageTimeline({
           {virtualizer.getVirtualItems().map((row) => {
             const item = items[row.index];
             if (!item) return null;
-            const modelLabel = item.message.modelId
-              ? modelNameMap.get(item.message.modelId)
-              : undefined;
+            const modelInfo = item.message.modelId ? modelMap.get(item.message.modelId) : undefined;
             return (
               <div
                 key={row.key}
@@ -148,7 +214,8 @@ export function MessageTimeline({
               >
                 <MessageBubble
                   message={item.message}
-                  modelLabel={modelLabel}
+                  modelLabel={modelInfo ? modelInfo.name || modelInfo.wireId : undefined}
+                  modelWireId={modelInfo?.wireId}
                   versions={versions[item.message.id]}
                   streaming={item.streaming}
                   onRegenerate={onRegenerate}
@@ -162,16 +229,41 @@ export function MessageTimeline({
         </div>
       </div>
 
-      {showJumpBottom && (
-        <button
-          type="button"
-          onClick={scrollToBottom}
-          aria-label="回到底部"
-          className="mio-pill-surface mio-tactile absolute bottom-4 right-7 inline-flex h-10 w-10 cursor-pointer select-none items-center justify-center rounded-full text-[var(--mio-text)]"
-        >
-          <AppIcons.JumpToBottom className="h-5 w-5" />
-        </button>
-      )}
+      <div className="absolute bottom-4 right-7 flex flex-col items-center gap-2">
+        {showMessageNav && userIndices.length > 0 && (
+          <div className="mio-pill-surface flex flex-col items-center gap-0.5 rounded-full p-1">
+            <button
+              type="button"
+              onClick={() => jumpRelativeUser(-1)}
+              aria-label="上一条提问"
+              title="上一条提问"
+              className="mio-tactile inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-[var(--mio-text)]"
+            >
+              <AppIcons.ChevronLeft className="h-4 w-4 rotate-90" />
+            </button>
+            <button
+              type="button"
+              onClick={() => jumpRelativeUser(1)}
+              aria-label="下一条提问"
+              title="下一条提问"
+              className="mio-tactile inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-[var(--mio-text)]"
+            >
+              <AppIcons.ChevronRight className="h-4 w-4 rotate-90" />
+            </button>
+          </div>
+        )}
+
+        {showJumpBottom && (
+          <button
+            type="button"
+            onClick={scrollToBottom}
+            aria-label="回到底部"
+            className="mio-pill-surface mio-tactile inline-flex h-10 w-10 cursor-pointer select-none items-center justify-center rounded-full text-[var(--mio-text)]"
+          >
+            <AppIcons.JumpToBottom className="h-5 w-5" />
+          </button>
+        )}
+      </div>
     </div>
   );
 }

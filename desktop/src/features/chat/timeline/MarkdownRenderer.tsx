@@ -2,9 +2,11 @@ import { memo } from "react";
 import { Streamdown } from "streamdown";
 import { code } from "@streamdown/code";
 import { createMathPlugin } from "@streamdown/math";
+import { usePreferencesStore } from "@/store/preferencesStore";
 
 const mathPlugin = createMathPlugin({ singleDollarTextMath: true });
-const plugins = { code, math: mathPlugin };
+const pluginsFull = { code, math: mathPlugin };
+const pluginsCodeOnly = { code };
 
 interface MarkdownRendererProps {
   content: string;
@@ -12,17 +14,26 @@ interface MarkdownRendererProps {
 }
 
 /**
- * 流式块级记忆化 Markdown 渲染器：
- * - 基于 Streamdown（自动闭合半截语法 + 仅增量更新末尾活动块）；
- * - 集成 Shiki（VS Code 级双主题代码高亮）与 KaTeX（含 `$...$` 行内公式）。
+ * 流式块级记忆化 Markdown 渲染器（响应设置页 Markdown / 公式开关与全局字体变量）。
  */
 export const MarkdownRenderer = memo(function MarkdownRenderer({
   content,
   streaming = false,
 }: MarkdownRendererProps) {
+  const renderMarkdown = usePreferencesStore((s) => s.renderMarkdown);
+  const renderLatex = usePreferencesStore((s) => s.renderLatex);
+
+  if (!renderMarkdown) {
+    return (
+      <div className="mio-markdown whitespace-pre-wrap break-words">
+        {content}
+      </div>
+    );
+  }
+
   return (
     <div className="mio-markdown">
-      <Streamdown isAnimating={streaming} plugins={plugins}>
+      <Streamdown isAnimating={streaming} plugins={renderLatex ? pluginsFull : pluginsCodeOnly}>
         {content}
       </Streamdown>
     </div>

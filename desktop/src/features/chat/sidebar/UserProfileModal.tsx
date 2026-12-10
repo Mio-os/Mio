@@ -1,0 +1,158 @@
+import { useEffect, useState } from "react";
+import { EntityIcon } from "@/designsystem/components/EntityIcon";
+import { ModalDialog } from "@/designsystem/components/ModalDialog";
+import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { useNodeStore } from "@/store/nodeStore";
+
+const LOCAL_PROFILE_KEY = "mio.desktop.user.profile";
+
+export interface LocalUserProfile {
+  name: string;
+  persona: string;
+}
+
+export function readCachedUserProfile(): LocalUserProfile {
+  try {
+    const raw = localStorage.getItem(LOCAL_PROFILE_KEY);
+    if (!raw) return { name: "Mio 用户", persona: "" };
+    const parsed = JSON.parse(raw) as Partial<LocalUserProfile>;
+    return {
+      name: parsed.name?.trim() || "Mio 用户",
+      persona: parsed.persona ?? "",
+    };
+  } catch {
+    return { name: "Mio 用户", persona: "" };
+  }
+}
+
+export function writeCachedUserProfile(profile: LocalUserProfile) {
+  localStorage.setItem(LOCAL_PROFILE_KEY, JSON.stringify(profile));
+}
+
+interface UserProfileModalProps {
+  open: boolean;
+  onClose: () => void;
+  profile: LocalUserProfile;
+  onSaved: (profile: LocalUserProfile) => void;
+}
+
+/**
+ * 侧边栏底部点击呼出的「用户资料」居中弹窗：配置用户名称与个人介绍。
+ */
+export function UserProfileModal({ open, onClose, profile, onSaved }: UserProfileModalProps) {
+  const client = useNodeStore((s) => s.client);
+  const [name, setName] = useState(profile.name);
+  const [persona, setPersona] = useState(profile.persona);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setName(profile.name);
+    setPersona(profile.persona);
+    setError(null);
+  }, [open, profile.name, profile.persona]);
+
+  async function handleSave() {
+    const next: LocalUserProfile = {
+      name: name.trim() || "Mio 用户",
+      persona: persona.trim(),
+    };
+    setSaving(true);
+    setError(null);
+    try {
+      if (client) {
+        const synced = await client.updateUserProfile(next);
+        const finalProfile = {
+          name: synced.name?.trim() || next.name,
+          persona: synced.persona ?? next.persona,
+        };
+        writeCachedUserProfile(finalProfile);
+        onSaved(finalProfile);
+      } else {
+        writeCachedUserProfile(next);
+        onSaved(next);
+      }
+      onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <ModalDialog open={open} onClose={onClose} maxWidthClass="max-w-[420px]">
+      <div className="flex h-[52px] items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
+        <span className="text-[15px] font-semibold text-[var(--mio-text)]">用户资料</span>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="关闭"
+          className="mio-tactile inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-[var(--mio-text-muted)]"
+        >
+          <AppIcons.Close className="h-[18px] w-[18px]" />
+        </button>
+      </div>
+
+      <div className="flex flex-col gap-4 p-5">
+        <div className="flex items-center gap-3.5">
+          <EntityIcon name={name || "M"} size={48} shape="circle" accent />
+          <div className="min-w-0">
+            <div className="truncate text-[14.5px] font-semibold text-[var(--mio-text)]">
+              {name.trim() || "Mio 用户"}
+            </div>
+            <div className="text-[12px] text-[var(--mio-text-muted)]">
+              {client ? "保存后将同步到当前节点" : "本地保存（连接节点后可同步）"}
+            </div>
+          </div>
+        </div>
+
+        {error && (
+          <div className="rounded-[10px] border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)] px-3 py-2 text-[12px] text-[var(--mio-danger)]">
+            {error}
+          </div>
+        )}
+
+        <label className="flex flex-col gap-1.5 text-[12px] text-[var(--mio-text-muted)]">
+          <span>用户名称</span>
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Mio 用户"
+            className="w-full rounded-[10px] border border-[var(--mio-border)] bg-[var(--mio-surface-container)]/55 px-3 py-2 text-[13px] text-[var(--mio-text)] outline-none focus:border-[var(--mio-accent)]"
+          />
+        </label>
+
+        <label className="flex flex-col gap-1.5 text-[12px] text-[var(--mio-text-muted)]">
+          <span>个人介绍</span>
+          <textarea
+            rows={4}
+            value={persona}
+            onChange={(e) => setPersona(e.target.value)}
+            placeholder="填写个人简介、常用习惯或背景信息（供对话与记忆引用）"
+            className="w-full resize-y rounded-[10px] border border-[var(--mio-border)] bg-[var(--mio-surface-container)]/55 px-3 py-2 text-[13px] text-[var(--mio-text)] outline-none focus:border-[var(--mio-accent)]"
+          />
+        </label>
+
+        <div className="flex items-center justify-end gap-2 pt-1">
+          <button
+            type="button"
+            onClick={onClose}
+            className="mio-tactile cursor-pointer rounded-[10px] px-3.5 py-1.5 text-[12.5px] text-[var(--mio-text-muted)]"
+          >
+            取消
+          </button>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => void handleSave()}
+            className="mio-tactile cursor-pointer rounded-[10px] bg-[var(--mio-accent)] px-4 py-1.5 text-[12.5px] font-medium text-[var(--mio-accent-fg)] disabled:opacity-45"
+          >
+            {saving ? "保存中…" : "保存"}
+          </button>
+        </div>
+      </div>
+    </ModalDialog>
+  );
+}

@@ -1,37 +1,38 @@
 import { useEffect, useState } from "react";
-import type { WorkEnv, WorkEnvCapability } from "@/api/configTypes";
+import type { WorkEnv } from "@/api/configTypes";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { EntityCard } from "@/designsystem/components/EntityCard";
 import { IconButton } from "@/designsystem/components/IconButton";
-import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useNodeStore } from "@/store/nodeStore";
 import {
   DisconnectedCard,
   FIELD_CLS,
-  FieldLabel,
   PRIMARY_BTN_CLS,
   StatusBanner,
 } from "./SocketGuard";
 
 /**
- * 设置分区：工作环境（直连总插座 `/api/v1/workenvs/*`）。
+ * 设置分区：工作环境（纯隔离脚本运行容器管理，直连 `/api/v1/workenvs/*`）。
+ * 宿主机项目目录由工作区管理，本页仅负责创建与维护独立脚本运行容器环境。
  */
 export function WorkEnvSection() {
   const client = useNodeStore((s) => s.client);
   const [list, setList] = useState<WorkEnv[]>([]);
-  const [cap, setCap] = useState<WorkEnvCapability | null>(null);
+  const [supportsContainer, setSupportsContainer] = useState<boolean | null>(null);
   const [name, setName] = useState("");
-  const [hostPath, setHostPath] = useState("");
-  const [directAccess, setDirectAccess] = useState(true);
+  const [creating, setCreating] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function reload() {
     if (!client) return;
-    const [w, c] = await Promise.all([client.listWorkEnvs(), client.getWorkEnvCapabilities()]);
-    setList(w);
-    setCap(c);
+    const [envs, cap] = await Promise.all([
+      client.listWorkEnvs(),
+      client.getWorkEnvCapabilities().catch(() => null),
+    ]);
+    setList(envs.filter((e) => e.kind !== "HOST_DIRECT"));
+    setSupportsContainer(cap ? cap.supportsContainer : null);
   }
 
   useEffect(() => {
@@ -43,18 +44,18 @@ export function WorkEnvSection() {
 
   async function handleCreate() {
     if (!client || !name.trim()) return;
+    setCreating(true);
+    setError(null);
+    setNotice(null);
     try {
-      if (hostPath.trim()) {
-        await client.createHostWorkEnv(name.trim(), hostPath.trim(), directAccess);
-      } else {
-        await client.createWorkEnv(name.trim());
-      }
+      await client.createWorkEnv(name.trim());
       setName("");
-      setHostPath("");
       await reload();
-      setNotice("已创建工作环境");
+      setNotice("已新建脚本容器环境");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setCreating(false);
     }
   }
 
@@ -62,54 +63,46 @@ export function WorkEnvSection() {
     <div className="flex flex-col gap-4">
       <StatusBanner error={error} notice={notice} />
 
-      {cap && (
-        <EntityCard className="flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
+      <EntityCard className="flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <AppIcons.Terminal className="h-4 w-4 text-[var(--mio-accent)]" />
-            <span className="font-semibold text-[var(--mio-text)]">宿主机能力探测</span>
-            <span className="text-[var(--mio-text-muted)]">
-              {cap.osName || cap.abi} · {cap.shellName || "shell"}
+            <AppIcons.WorkEnv className="h-4 w-4 text-[var(--mio-accent)]" />
+            <span className="text-[13.5px] font-semibold text-[var(--mio-text)]">
+              新建脚本运行容器
             </span>
           </div>
-          <div className="flex items-center gap-2 text-[11.5px] text-[var(--mio-text-muted)]">
-            <span>ripgrep: {cap.ripgrep ? "可用" : "无"}</span>
-            <span>容器: {cap.supportsContainer ? "支持" : "宿主机模式"}</span>
-          </div>
-        </EntityCard>
-      )}
-
-      <EntityCard className="flex flex-col gap-3">
-        <div className="text-[13.5px] font-semibold text-[var(--mio-text)]">新建工作环境</div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <FieldLabel label="名称">
-            <input value={name} onChange={(e) => setName(e.target.value)} className={FIELD_CLS} />
-          </FieldLabel>
-          <FieldLabel label="宿主机路径（留空则建隔离环境）">
-            <input
-              value={hostPath}
-              onChange={(e) => setHostPath(e.target.value)}
-              placeholder="D:\Mine\Project"
-              className={`${FIELD_CLS} font-mono`}
-            />
-          </FieldLabel>
+          {supportsContainer !== null && (
+            <span className="rounded-full bg-[var(--mio-surface-container)] px-2.5 py-0.5 text-[11px] text-[var(--mio-text-muted)]">
+              {supportsContainer ? "容器运行时就绪" : "独立隔离目录"}
+            </span>
+          )}
         </div>
-        <div className="flex items-center justify-between">
-          <span className="text-[12.5px] text-[var(--mio-text)]">宿主机直通读写</span>
-          <div className="flex items-center gap-3">
-            <TactileSwitch checked={directAccess} onChange={setDirectAccess} label="宿主机直通" />
-            <button
-              type="button"
-              disabled={!name.trim()}
-              onClick={() => void handleCreate()}
-              className={PRIMARY_BTN_CLS}
-            >
-              创建
-            </button>
-          </div>
+
+        <div className="flex items-center gap-2.5">
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") void handleCreate();
+            }}
+            placeholder="输入容器名称（如 python-sandbox）"
+            className={`${FIELD_CLS} flex-1`}
+          />
+          <button
+            type="button"
+            disabled={!name.trim() || creating}
+            onClick={() => void handleCreate()}
+            className={PRIMARY_BTN_CLS}
+          >
+            {creating ? "创建中…" : "新建"}
+          </button>
         </div>
       </EntityCard>
 
       <EntityCard className="flex flex-col gap-2">
+        <div className="text-[13px] font-semibold text-[var(--mio-text)]">
+          容器列表（{list.length}）
+        </div>
         {list.length === 0 ? (
           <EmptyState className="py-6" />
         ) : (
@@ -118,23 +111,19 @@ export function WorkEnvSection() {
               key={w.id}
               className="flex items-center justify-between gap-2 rounded-[10px] border border-[var(--mio-border)]/70 px-3 py-2.5"
             >
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="truncate text-[13px] font-medium text-[var(--mio-text)]">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <AppIcons.WorkEnv className="h-4 w-4 shrink-0 text-[var(--mio-text-muted)]" />
+                <div className="min-w-0">
+                  <div className="truncate text-[13px] font-medium text-[var(--mio-text)]">
                     {w.name}
-                  </span>
-                  <span className="rounded-full bg-[var(--mio-surface-container)] px-2 py-0.5 text-[10.5px] text-[var(--mio-text-muted)]">
-                    {w.kind}
-                  </span>
-                </div>
-                {w.hostPath && (
-                  <div className="truncate font-mono text-[11px] text-[var(--mio-text-muted)]">
-                    {w.hostPath}
                   </div>
-                )}
+                  <div className="truncate font-mono text-[11px] text-[var(--mio-text-muted)]">
+                    {w.id}
+                  </div>
+                </div>
               </div>
               <IconButton
-                label="删除工作环境"
+                label="删除容器"
                 size="sm"
                 danger
                 onClick={() => void client.deleteWorkEnv(w.id).then(() => reload())}
