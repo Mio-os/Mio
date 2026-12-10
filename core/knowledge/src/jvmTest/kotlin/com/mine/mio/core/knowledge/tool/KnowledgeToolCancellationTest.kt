@@ -30,7 +30,7 @@ class KnowledgeToolCancellationTest {
     fun `search_knowledge 遇到 CancellationException 时重抛而非吞成错误文本`() {
         val kb = KnowledgeBase(id = "kb1", name = "测试库", embeddingModelId = "emb-1")
         val session = ChatSession(id = "s1", assistantId = "a1", title = "会话", config = SessionConfig(knowledgeBaseId = "kb1"))
-        val assistant = Assistant(id = "a1", name = "助手", avatar = "", modelId = "")
+        val assistant = Assistant(id = "a1", name = "助手", avatar = "")
 
         val sessions = proxyOf<SessionRepository> { method, _ ->
             when (method.name) {

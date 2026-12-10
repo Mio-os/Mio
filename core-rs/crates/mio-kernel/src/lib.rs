@@ -7,12 +7,14 @@ pub use actor::{SessionActor, SessionCommand, SubmitReply};
 pub use runner::{now_epoch_ms, ActiveReplyState, ChatTurnRunner, TurnOutcome, TurnSpec};
 
 use mio_db::MioDb;
+use mio_knowledge::{register_knowledge_and_memory_tools, KnowledgeStore, MemoryStore};
 use mio_llm::{LlmClient, LlmRetryConfig};
 use mio_model::{
     message_source, ChatMessagePart, ChatRole, ChatSession, NewChatDto, PendingMessageDto,
     RunViewDto, ServerEvent, SessionPermission, SessionPermissionState, SessionSnapshotDto,
     SessionType, TodoItem,
 };
+use mio_session::SessionTraceStore;
 use mio_tools::{
     build_default_registry, InteractionHub, McpClient, ProcessManager, SkillStore, ToolRegistry,
     WorkspaceStore,
@@ -38,6 +40,9 @@ pub struct AgentKernel {
     workspaces: Arc<WorkspaceStore>,
     skills: Arc<SkillStore>,
     mcp: Arc<McpClient>,
+    knowledge: KnowledgeStore,
+    memory: MemoryStore,
+    trace: SessionTraceStore,
 }
 
 impl AgentKernel {
@@ -64,10 +69,17 @@ impl AgentKernel {
         let (events_tx, _) = broadcast::channel(1024);
         let processes = Arc::new(ProcessManager::new());
         let interactions = Arc::new(InteractionHub::new(events_tx.clone()));
-        let tools = Arc::new(build_default_registry(
-            processes.clone(),
-            interactions.clone(),
-        ));
+        let knowledge = KnowledgeStore::open(data_dir.join("databases").join("knowledge.db"))
+            .unwrap_or_else(|_| {
+                KnowledgeStore::open_in_memory().expect("in-memory knowledge db failed")
+            });
+        let memory = MemoryStore::open(data_dir.join("databases").join("memory.db"))
+            .unwrap_or_else(|_| MemoryStore::open_in_memory().expect("in-memory memory db failed"));
+        let trace = SessionTraceStore::open(data_dir.join("session_logs"));
+
+        let mut registry = build_default_registry(processes.clone(), interactions.clone());
+        register_knowledge_and_memory_tools(&mut registry, knowledge.clone(), memory.clone());
+        let tools = Arc::new(registry);
         let workspaces = Arc::new(WorkspaceStore::open(
             data_dir.join("workenv").join("workspaces").join("workspaces.json"),
             data_dir.join("workenv").join("default"),
@@ -88,6 +100,9 @@ impl AgentKernel {
             workspaces,
             skills,
             mcp,
+            knowledge,
+            memory,
+            trace,
         }
     }
 
@@ -117,6 +132,18 @@ impl AgentKernel {
 
     pub fn mcp(&self) -> &Arc<McpClient> {
         &self.mcp
+    }
+
+    pub fn knowledge(&self) -> &KnowledgeStore {
+        &self.knowledge
+    }
+
+    pub fn memory(&self) -> &MemoryStore {
+        &self.memory
+    }
+
+    pub fn trace(&self) -> &SessionTraceStore {
+        &self.trace
     }
 
     pub fn subscribe_events(&self) -> broadcast::Receiver<ServerEvent> {
@@ -228,6 +255,8 @@ impl AgentKernel {
             self.interactions.clone(),
             self.workspaces.clone(),
             self.skills.clone(),
+            self.memory.clone(),
+            self.trace.clone(),
         );
         map.insert(session_id.to_string(), tx.clone());
         tx

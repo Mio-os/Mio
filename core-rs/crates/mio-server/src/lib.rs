@@ -43,6 +43,8 @@ impl AppState {
         set.insert(capabilities::CORE_CHAT.to_string());
         set.insert(capabilities::WORKENV.to_string());
         set.insert(capabilities::SKILLS.to_string());
+        set.insert(capabilities::KNOWLEDGE.to_string());
+        set.insert(capabilities::MEMORY.to_string());
         set
     }
 }
@@ -57,6 +59,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .merge(routes::core::core_routes())
         .merge(routes::assets::asset_routes())
         .merge(routes::workenv::workenv_routes())
+        .merge(routes::knowledge_memory::knowledge_memory_routes())
         .merge(routes::runtime::runtime_routes())
         .layer(middleware::from_fn_with_state(
             state.clone(),

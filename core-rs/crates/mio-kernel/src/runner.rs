@@ -4,6 +4,7 @@ use mio_agent::{
     PendingInput, RoundStreamApplier, SessionInbox, ToolBatchOutput, ToolOutcome,
 };
 use mio_db::MioDb;
+use mio_knowledge::MemoryStore;
 use mio_llm::{ChatStreamRequest, LlmClient, LlmRetryConfig, PromptMessage, ToolCall};
 use mio_model::{
     invalidate_scopes, message_source, ChatMessagePart, GenerationStats, LiveViewDto, ModelInfo,
@@ -11,6 +12,7 @@ use mio_model::{
     BUILTIN_PRESET_ID,
 };
 use mio_prompt::{PipelineCard, PipelineConfig, PromptBuilder};
+use mio_session::SessionTraceStore;
 use mio_tools::{InteractionHub, SkillStore, ToolCallContext, ToolRegistry, WorkspaceStore};
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -66,6 +68,8 @@ pub struct ChatTurnRunner {
     pub interactions: Arc<InteractionHub>,
     pub workspaces: Arc<WorkspaceStore>,
     pub skills: Arc<SkillStore>,
+    pub memory: MemoryStore,
+    pub trace: SessionTraceStore,
 }
 
 impl ChatTurnRunner {
@@ -166,6 +170,9 @@ impl ChatTurnRunner {
             tools: self.tools.clone(),
             interactions: self.interactions.clone(),
             skills: self.skills.clone(),
+            memory: self.memory.clone(),
+            trace: self.trace.clone(),
+            workspace_id: resolved.workspace_id.clone(),
             workspace_root,
             applier: shared_applier.clone(),
             committed_message_id: committed_message_id.clone(),
@@ -482,6 +489,9 @@ struct DbChatPorts {
     tools: Arc<ToolRegistry>,
     interactions: Arc<InteractionHub>,
     skills: Arc<SkillStore>,
+    memory: MemoryStore,
+    trace: SessionTraceStore,
+    workspace_id: Option<String>,
     workspace_root: PathBuf,
     applier: Arc<Mutex<RoundStreamApplier>>,
     committed_message_id: Arc<Mutex<Option<String>>>,
@@ -515,6 +525,18 @@ impl AgentPorts for DbChatPorts {
         let history_lines =
             PromptBuilder::history_from_timeline(&filtered, self.provider.thinking_passback);
         let mut extra_macros = BTreeMap::new();
+        let mem_ws = self.workspace_id.clone();
+        if let Ok(mem_macros) = self
+            .memory
+            .run_blocking(move |m| Ok(m.build_prompt_macros(mem_ws.as_deref())))
+            .await
+        {
+            for (k, v) in mem_macros {
+                if !v.is_empty() {
+                    extra_macros.insert(k, v);
+                }
+            }
+        }
         let skill_catalog = self.skills.prompt_catalog();
         if !skill_catalog.is_empty() {
             extra_macros.insert("skill".to_string(), skill_catalog);
@@ -552,10 +574,20 @@ impl AgentPorts for DbChatPorts {
 
     async fn request(
         &self,
-        _step: u32,
+        step: u32,
         messages: &[PromptMessage],
         cancel: CancellationToken,
     ) -> Result<AgentStepResult, AgentLoopError> {
+        if step == 1 {
+            if let Ok(prompt_json) = serde_json::to_string(messages) {
+                self.trace.record_prompt_snapshot_async(
+                    self.spec.session_id.clone(),
+                    self.spec.run_id.clone(),
+                    self.model.wire_id.clone(),
+                    prompt_json,
+                );
+            }
+        }
         let req = ChatStreamRequest {
             messages: messages.to_vec(),
             model_id: self.model.wire_id.clone(),

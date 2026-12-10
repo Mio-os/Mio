@@ -1,10 +1,12 @@
 use crate::runner::{now_epoch_ms, ActiveReplyState, ChatTurnRunner, TurnOutcome, TurnSpec};
 use mio_agent::SessionInbox;
 use mio_db::MioDb;
+use mio_knowledge::MemoryStore;
 use mio_llm::{LlmClient, LlmRetryConfig};
 use mio_model::{
     ChatMessagePart, PendingMessageDto, RunViewDto, ServerEvent, SessionSnapshotDto,
 };
+use mio_session::SessionTraceStore;
 use mio_tools::{InteractionHub, SkillStore, ToolRegistry, WorkspaceStore};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -90,6 +92,8 @@ pub struct SessionActor {
     interactions: Arc<InteractionHub>,
     workspaces: Arc<WorkspaceStore>,
     skills: Arc<SkillStore>,
+    memory: MemoryStore,
+    trace: SessionTraceStore,
     inbox: SessionInbox,
     live_state: Arc<Mutex<ActiveReplyState>>,
     active_run: Option<ActiveRun>,
@@ -109,6 +113,8 @@ impl SessionActor {
         interactions: Arc<InteractionHub>,
         workspaces: Arc<WorkspaceStore>,
         skills: Arc<SkillStore>,
+        memory: MemoryStore,
+        trace: SessionTraceStore,
     ) -> mpsc::Sender<SessionCommand> {
         let (tx, rx) = mpsc::channel(64);
         let actor = Self {
@@ -124,6 +130,8 @@ impl SessionActor {
             interactions,
             workspaces,
             skills,
+            memory,
+            trace,
             inbox: SessionInbox::new(),
             live_state: Arc::new(Mutex::new(ActiveReplyState::default())),
             active_run: None,
@@ -353,6 +361,8 @@ impl SessionActor {
             interactions: self.interactions.clone(),
             workspaces: self.workspaces.clone(),
             skills: self.skills.clone(),
+            memory: self.memory.clone(),
+            trace: self.trace.clone(),
         };
         let self_tx = self.self_tx.clone();
         tokio::spawn(async move {
