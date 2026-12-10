@@ -81,9 +81,9 @@ fun SingleOptionPickerDialog(
 private fun SingleOptionPickerDialogPreview() {
     MioTheme {
         SingleOptionPickerDialog(
-            title = "选择世界书",
+            title = "选择预设",
             options = listOf(
-                OptionPickerItem(id = "w1", label = "世界观"),
+                OptionPickerItem(id = "p1", label = "默认预设"),
                 OptionPickerItem(id = "w2", label = "角色设定集"),
             ),
             selectedId = "w1",

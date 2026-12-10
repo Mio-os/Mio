@@ -56,7 +56,6 @@
     <string name="chat_config_thinking">思考</string>
     <string name="chat_config_thinking_dialog_title">思考档位</string>
     <string name="chat_inject_preset_pick">选择预设</string>
-    <string name="chat_inject_worldbook_pick">选择世界书</string>
     <string name="chat_inject_regex_pick">选择正则组</string>
     <string name="chat_config_binding">绑定</string>
     <string name="chat_config_tools">工具</string>

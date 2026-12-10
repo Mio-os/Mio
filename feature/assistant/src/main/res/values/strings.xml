@@ -15,7 +15,6 @@
     <string name="assistant_tavern_binding">绑定</string>
     <string name="assistant_tavern_binding_desc">预设、知识库、工作区等</string>
     <string name="assistant_binding_preset">预设</string>
-    <string name="assistant_binding_worldbook">世界书</string>
     <string name="assistant_binding_regex">正则表达式</string>
     <string name="assistant_binding_untitled">未命名</string>
     <!-- 注入模式（B5，路线唯一权威 → st-boundary.md §1 第 5 条）：助手级默认，会话级覆盖在聊天页 -->
@@ -40,8 +39,6 @@
     <string name="assistant_prompt_section">提示工程</string>
     <string name="assistant_card_entry">角色卡</string>
     <string name="assistant_card_desc">助手级角色卡字段</string>
-    <string name="assistant_worldbook">助手级世界书</string>
-    <string name="assistant_worldbook_desc">该助手私有的世界书</string>
     <string name="assistant_regex">助手级正则表达式</string>
     <string name="assistant_regex_desc">该助手私有的正则脚本</string>
     <string name="assistant_create_confirm">创建</string>

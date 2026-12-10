@@ -263,7 +263,7 @@
     <string name="provider_add_asr">新建 ASR 配置</string>
     <string name="provider_add_tts">新建 TTS 配置</string>
     <string name="settings_prompt_injection">提示注入</string>
-    <string name="settings_prompt_injection_desc">预设 / 世界书 / 正则表达式</string>
+    <string name="settings_prompt_injection_desc">预设 / 显示正则</string>
 
     <!-- 功能配置 -->
     <string name="settings_section_feature">功能配置</string>
