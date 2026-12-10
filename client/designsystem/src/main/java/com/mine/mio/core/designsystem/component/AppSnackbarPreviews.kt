@@ -11,33 +11,28 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 
-@Preview(showBackground = true)
+@Preview(showBackground = true, widthDp = 360)
 @Composable
-private fun AppSnackbarHostPreview() {
+private fun AppSnackbarSuccessPillPreview() {
     MioTheme {
-        // 预填一条（show 非挂起，可在 remember 初始化时调用），静态预览即可见
-        val state = remember { AppSnackbarState().apply { show("导入成功", AppSnackbarType.Success) } }
+        val state = remember { AppSnackbarState().apply { show("已复制", AppSnackbarType.Success) } }
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(Dimens.spacingL),
-            contentAlignment = Alignment.BottomCenter,
+            contentAlignment = Alignment.TopCenter,
         ) {
-            AppSnackbarHost(state)
+            AppSnackbarHost(state, placement = AppSnackbarPlacement.Top)
         }
     }
 }
 
-@Preview(showBackground = true)
+@Preview(showBackground = true, widthDp = 360)
 @Composable
-private fun AppSnackbarStackPreview() {
+private fun AppSnackbarErrorPillPreview() {
     MioTheme {
         val state = remember {
-            AppSnackbarState().apply {
-                show("网络连接超时，请检查后重试", AppSnackbarType.Error)
-                show("已保存", AppSnackbarType.Success)
-                show("打开失败", AppSnackbarType.Error)
-            }
+            AppSnackbarState().apply { show("网络连接超时，请检查后重试", AppSnackbarType.Error) }
         }
         Box(
             modifier = Modifier
@@ -50,7 +45,7 @@ private fun AppSnackbarStackPreview() {
     }
 }
 
-// 长报错：收起态 3 行 + 「详情」（超行数才出）
+// 超长报错：胶囊内最多 2 行 + 右侧「查看」胶囊，点击弹出可复制详情窗
 @Preview(showBackground = true, widthDp = 360)
 @Composable
 private fun AppSnackbarLongErrorPreview() {
@@ -63,28 +58,6 @@ private fun AppSnackbarLongErrorPreview() {
                         "请检查服务商地址与密钥后重试。",
                     AppSnackbarType.Error,
                 )
-            }
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(Dimens.spacingL),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            AppSnackbarHost(state, placement = AppSnackbarPlacement.Top)
-        }
-    }
-}
-
-// 展开态模拟用户已经点开详情。
-@Preview(showBackground = true, widthDp = 360)
-@Composable
-private fun AppSnackbarExpandedPreview() {
-    MioTheme {
-        val state = remember {
-            AppSnackbarState().apply {
-                show("请求失败：HTTP 500。服务端返回 upstream connect error。", AppSnackbarType.Error)
-                current?.let(::toggleExpanded)
             }
         }
         Box(
