@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { ChatMessage, ModelInfo } from "@/api/types";
 import type { LiveReplyOverlay } from "@/store/chatStore";
-import { EmptyState } from "@/designsystem/components/EmptyState";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { MessageBubble } from "./MessageBubble";
 
@@ -119,20 +118,7 @@ export function MessageTimeline({
   }
 
   if (items.length === 0) {
-    return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-3 pb-16">
-        <div
-          style={{
-            boxShadow:
-              "var(--mio-highlight-top), 0 10px 28px -8px color-mix(in srgb, var(--mio-accent) 30%, transparent)",
-          }}
-          className="flex h-14 w-14 select-none items-center justify-center rounded-[20px] border border-[var(--mio-border)] bg-[var(--mio-surface)] text-[22px] font-bold text-[var(--mio-accent)]"
-        >
-          M
-        </div>
-        <EmptyState />
-      </div>
-    );
+    return <div className="min-h-0 flex-1" />;
   }
 
   return (

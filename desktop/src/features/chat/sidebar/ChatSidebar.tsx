@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
 import type { ChatSession, Workspace } from "@/api/types";
-import { EmptyState } from "@/designsystem/components/EmptyState";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { SidebarDock } from "@/shell/SidebarDock";
@@ -201,9 +200,7 @@ export function ChatSidebar({
       <div className="mx-3 mb-2 h-px bg-[var(--mio-border)]/60" />
 
       <div className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-3">
-        {groups.length === 0 ? (
-          <EmptyState className="px-2 py-6" />
-        ) : (
+        {groups.length > 0 && (
           <div className="flex flex-col gap-3">
             {groups.map((group) => (
               <div key={group.label}>

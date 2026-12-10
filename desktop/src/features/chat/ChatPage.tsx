@@ -47,7 +47,7 @@ export function ChatPage({ connected, onEnablePreview }: ChatPageProps) {
             onClick={() => chat.setSidebarOpen(!chat.sidebarOpen)}
             className="rounded-full"
           >
-            <AppIcons.SidebarToggle className="h-4 w-4" />
+            <AppIcons.SidebarToggle className="h-[18px] w-[18px]" />
           </IconButton>
           {activeWorkspace && (
             <>
@@ -90,7 +90,7 @@ export function ChatPage({ connected, onEnablePreview }: ChatPageProps) {
                 onClick={() => setConfigOpen((v) => !v)}
                 className="rounded-full"
               >
-                <AppIcons.ConfigBox className="h-4 w-4" />
+                <AppIcons.ConfigBox className="h-[18px] w-[18px]" />
               </IconButton>
               <ConfigBoxPopover
                 open={configOpen}
@@ -109,7 +109,7 @@ export function ChatPage({ connected, onEnablePreview }: ChatPageProps) {
               onClick={() => chat.setInspectorOpen(!chat.inspectorOpen)}
               className="rounded-full"
             >
-              <AppIcons.InspectorToggle className="h-4 w-4" />
+              <AppIcons.InspectorToggle className="h-[18px] w-[18px]" />
             </IconButton>
 
             <IconButton
@@ -119,7 +119,7 @@ export function ChatPage({ connected, onEnablePreview }: ChatPageProps) {
               onClick={chat.startNewChat}
               className="rounded-full"
             >
-              <AppIcons.NewChat className="h-4 w-4" />
+              <AppIcons.NewChat className="h-[18px] w-[18px]" />
             </IconButton>
           </div>
         </div>

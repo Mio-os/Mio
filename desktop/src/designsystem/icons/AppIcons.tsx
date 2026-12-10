@@ -1,7 +1,6 @@
 import {
   Activity,
   ArrowDown,
-  ArrowUp,
   BarChart3,
   BookOpen,
   Bot,
@@ -13,7 +12,6 @@ import {
   ChevronRight,
   Clock,
   Copy,
-  Cpu,
   Database,
   Edit3,
   Eye,
@@ -21,8 +19,6 @@ import {
   Folder,
   FolderOpen,
   HardDrive,
-  Home,
-  Image,
   KeyRound,
   Layers,
   Loader2,
@@ -30,25 +26,16 @@ import {
   Monitor,
   Moon,
   Palette,
-  PanelLeft,
-  PanelRight,
   Paperclip,
   Pin,
   PinOff,
   Plug,
-  Plus,
   RefreshCw,
   RotateCcw,
   Search,
-  Server,
-  Settings,
   Shield,
   ShieldAlert,
   ShieldCheck,
-  SlidersHorizontal,
-  Smile,
-  Sparkles,
-  Square,
   Sun,
   Terminal,
   Trash2,
@@ -59,30 +46,45 @@ import {
   Wrench,
   X,
 } from "lucide-react";
+import {
+  MioChatMenuIcon,
+  MioChatNewIcon,
+  MioChatSendIcon,
+  MioChatStopIcon,
+  MioChatTaskIcon,
+  MioCreationIcon,
+  MioHomeIcon,
+  MioModelIcon,
+  MioPetsIcon,
+  MioServerIcon,
+  MioSettingsConfigIcon,
+  MioSettingsIcon,
+  MioThinkingIcon,
+} from "./MioVectors";
 
 /**
  * 全站唯一图标收口出口（对齐安卓端 `client:designsystem/.../AppIcons.kt`）。
- * 规则：业务组件严禁散落 import `lucide-react`，统一按语义从此处取用。
+ * 主导航、顶栏、输入栏全部采用原版 Mio 手工矢量；业务组件严禁直接 import `lucide-react`。
  */
 export const AppIcons = {
-  // 顶层页面导航（与安卓 HomeTab 1:1 对齐）
-  Home,
-  Pets: Smile,
-  Creation: Image,
-  Settings,
+  // 顶层页面导航（原版 Mio 矢量）
+  Home: MioHomeIcon,
+  Pets: MioPetsIcon,
+  Creation: MioCreationIcon,
+  Settings: MioSettingsIcon,
   Video,
 
   // 工作区与目录
   Workspace: Folder,
   WorkspaceOpen: FolderOpen,
 
-  // 工作台与通用控制
-  SidebarToggle: PanelLeft,
-  InspectorToggle: PanelRight,
-  NewChat: Plus,
+  // 聊天顶栏与工作台（原版 Mio 矢量：Ic_Chat_Menu / Ic_Settings_Config / Ic_Chat_Task / Ic_Chat_New）
+  SidebarToggle: MioChatMenuIcon,
+  ConfigBox: MioSettingsConfigIcon,
+  InspectorToggle: MioChatTaskIcon,
+  NewChat: MioChatNewIcon,
   Search,
   Close: X,
-  ConfigBox: SlidersHorizontal,
   Layers,
 
   // 外观与主题
@@ -92,7 +94,7 @@ export const AppIcons = {
   System: Monitor,
 
   // 节点与连接
-  Server,
+  Server: MioServerIcon,
   Online: Wifi,
   Offline: WifiOff,
   Preview: Eye,
@@ -116,13 +118,13 @@ export const AppIcons = {
   Usage: BarChart3,
   Debug: Bug,
 
-  // 聊天与输入区
+  // 聊天与输入区（原版 Mio 模型/发送/停止图标）
   Chat: MessageSquare,
   Assistant: Bot,
-  Model: Cpu,
+  Model: MioModelIcon,
   Attach: Paperclip,
-  Send: ArrowUp,
-  Stop: Square,
+  Send: MioChatSendIcon,
+  Stop: MioChatStopIcon,
   Copy,
   Copied: Check,
   Regenerate: RotateCcw,
@@ -132,8 +134,8 @@ export const AppIcons = {
   Unpin: PinOff,
   JumpToBottom: ArrowDown,
 
-  // 过程时间线（思考 / 工具 / 钩子 / A2UI）
-  Thinking: Sparkles,
+  // 过程时间线（原版深度思考图标）
+  Thinking: MioThinkingIcon,
   Tool: Wrench,
   Terminal,
   Code: FileCode2,
