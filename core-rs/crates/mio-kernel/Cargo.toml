@@ -5,16 +5,22 @@ edition.workspace = true
 
 [dependencies]
 async-trait.workspace = true
+base64.workspace = true
+chrono.workspace = true
+hmac.workspace = true
 mio-agent.workspace = true
 mio-db.workspace = true
 mio-knowledge.workspace = true
 mio-llm.workspace = true
 mio-model.workspace = true
+mio-plugin.workspace = true
 mio-prompt.workspace = true
 mio-session.workspace = true
 mio-tools.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
+subtle.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true
 tracing.workspace = true

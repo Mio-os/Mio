@@ -1,5 +1,6 @@
 pub mod assets;
 pub mod core;
 pub mod knowledge_memory;
+pub mod ops;
 pub mod runtime;
 pub mod workenv;

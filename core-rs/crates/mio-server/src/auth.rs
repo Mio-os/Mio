@@ -12,6 +12,10 @@ impl ServerAuth {
         }
     }
 
+    pub fn secret_token(&self) -> &str {
+        &self.expected_token
+    }
+
     pub fn is_token_required(&self) -> bool {
         !self.expected_token.trim().is_empty()
     }

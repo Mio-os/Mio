@@ -190,6 +190,9 @@ impl ChatTurnRunner {
         match result {
             Ok(_run_result) => {
                 let msg_id = committed_message_id.lock().unwrap().clone();
+                self.trace
+                    .checkpoints
+                    .mark_terminal(&run_id, "COMPLETED", now_epoch_ms());
                 self.clear_live_reply(&session_id);
                 let _ = self.events_tx.send(ServerEvent::DisplayEnded {
                     session_id: session_id.clone(),
@@ -213,6 +216,9 @@ impl ChatTurnRunner {
                 let msg_id = self
                     .persist_partial_if_any(&spec, &resolved.model.id, &shared_applier)
                     .await;
+                self.trace
+                    .checkpoints
+                    .mark_terminal(&run_id, "CANCELLED", now_epoch_ms());
                 self.clear_live_reply(&session_id);
                 let _ = self.events_tx.send(ServerEvent::DisplayEnded {
                     session_id: session_id.clone(),
@@ -236,6 +242,9 @@ impl ChatTurnRunner {
                 let msg_id = self
                     .persist_partial_if_any(&spec, &resolved.model.id, &shared_applier)
                     .await;
+                self.trace
+                    .checkpoints
+                    .mark_terminal(&run_id, "FAILED", now_epoch_ms());
                 self.clear_live_reply(&session_id);
                 let _ = self.events_tx.send(ServerEvent::DisplayFailed {
                     session_id: session_id.clone(),
@@ -578,6 +587,21 @@ impl AgentPorts for DbChatPorts {
         messages: &[PromptMessage],
         cancel: CancellationToken,
     ) -> Result<AgentStepResult, AgentLoopError> {
+        // 每步持久落盘步级检查点（支持长程任务崩溃识别与续跑）
+        let _ = self.trace.checkpoints.save(&mio_model::RunCheckpoint {
+            run_id: self.spec.run_id.clone(),
+            session_id: self.spec.session_id.clone(),
+            step,
+            status: "RUNNING".to_string(),
+            updated_at: now_epoch_ms(),
+            pending_tool_calls: Vec::new(),
+            partial_text: self
+                .applier
+                .lock()
+                .map(|a| a.text().to_string())
+                .unwrap_or_default(),
+            metadata: BTreeMap::new(),
+        });
         if step == 1 {
             if let Ok(prompt_json) = serde_json::to_string(messages) {
                 self.trace.record_prompt_snapshot_async(

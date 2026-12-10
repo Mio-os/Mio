@@ -1,5 +1,6 @@
 pub mod chat;
 pub mod knowledge;
+pub mod ops;
 pub mod part_patch;
 pub mod prompt;
 pub mod protocol;
@@ -8,6 +9,7 @@ pub mod tools;
 
 pub use chat::*;
 pub use knowledge::*;
+pub use ops::*;
 pub use part_patch::*;
 pub use prompt::*;
 pub use protocol::*;

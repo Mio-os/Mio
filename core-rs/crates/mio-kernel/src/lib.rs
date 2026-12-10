@@ -1,10 +1,16 @@
 //! 无头运行内核门面：每会话独立 Tokio Actor 调度、`CancellationToken` 协作取消与非中断半成品落盘。
 
 pub mod actor;
+pub mod automation;
+pub mod media;
 pub mod runner;
+pub mod subagent;
 
 pub use actor::{SessionActor, SessionCommand, SubmitReply};
+pub use automation::{AutomationStore, CronExpr};
+pub use media::{parse_single_byte_range, MediaStore};
 pub use runner::{now_epoch_ms, ActiveReplyState, ChatTurnRunner, TurnOutcome, TurnSpec};
+pub use subagent::{SubagentManager, MAX_SUBAGENT_DEPTH};
 
 use mio_db::MioDb;
 use mio_knowledge::{register_knowledge_and_memory_tools, KnowledgeStore, MemoryStore};
@@ -12,22 +18,25 @@ use mio_llm::{LlmClient, LlmRetryConfig};
 use mio_model::{
     message_source, ChatMessagePart, ChatRole, ChatSession, NewChatDto, PendingMessageDto,
     RunViewDto, ServerEvent, SessionPermission, SessionPermissionState, SessionSnapshotDto,
-    SessionType, TodoItem,
+    SessionType, SubagentDispatchDto, SubagentSnapshot, SubagentStatus, TodoItem,
 };
+use mio_plugin::{NodeJsSandbox, PluginStore};
 use mio_session::SessionTraceStore;
 use mio_tools::{
     build_default_registry, InteractionHub, McpClient, ProcessManager, SkillStore, ToolRegistry,
     WorkspaceStore,
 };
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use tokio::sync::{broadcast, mpsc, oneshot, Mutex as AsyncMutex};
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 /// 无头运行内核总控门面（零全局运行锁，所有会话各自在独立 Tokio Actor 中运行）。
 #[derive(Clone)]
 pub struct AgentKernel {
+    data_dir: PathBuf,
     db: MioDb,
     llm: LlmClient,
     retry_config: LlmRetryConfig,
@@ -43,6 +52,11 @@ pub struct AgentKernel {
     knowledge: KnowledgeStore,
     memory: MemoryStore,
     trace: SessionTraceStore,
+    subagents: SubagentManager,
+    automations: AutomationStore,
+    media: MediaStore,
+    plugins: Arc<PluginStore>,
+    sandbox: NodeJsSandbox,
 }
 
 impl AgentKernel {
@@ -86,8 +100,15 @@ impl AgentKernel {
         ));
         let skills = Arc::new(SkillStore::new(data_dir.join("skills")));
         let mcp = Arc::new(McpClient::new());
+        let subagents = SubagentManager::open(&data_dir);
+        let _ = subagents.reconcile_lost_on_startup();
+        let automations = AutomationStore::open(data_dir.join("automations.json"));
+        let media = MediaStore::open(data_dir.join("media"));
+        let plugins = Arc::new(PluginStore::open(data_dir.join("plugins")));
+        let sandbox = NodeJsSandbox::default();
 
         Self {
+            data_dir,
             db,
             llm,
             retry_config,
@@ -103,7 +124,16 @@ impl AgentKernel {
             knowledge,
             memory,
             trace,
+            subagents,
+            automations,
+            media,
+            plugins,
+            sandbox,
         }
+    }
+
+    pub fn data_dir(&self) -> &Path {
+        &self.data_dir
     }
 
     pub fn db(&self) -> &MioDb {
@@ -144,6 +174,257 @@ impl AgentKernel {
 
     pub fn trace(&self) -> &SessionTraceStore {
         &self.trace
+    }
+
+    pub fn subagents(&self) -> &SubagentManager {
+        &self.subagents
+    }
+
+    pub fn automations(&self) -> &AutomationStore {
+        &self.automations
+    }
+
+    pub fn media(&self) -> &MediaStore {
+        &self.media
+    }
+
+    pub fn plugins(&self) -> &Arc<PluginStore> {
+        &self.plugins
+    }
+
+    pub fn sandbox(&self) -> &NodeJsSandbox {
+        &self.sandbox
+    }
+
+    /// 派发隔离子代理会话：支持 `require_result` 同步等待回执与父会话停止级联取消。
+    pub async fn dispatch_subagent(
+        &self,
+        req: SubagentDispatchDto,
+    ) -> Result<SubagentSnapshot, String> {
+        let parent_id = req.parent_session_id.clone();
+        let parent_opt = self
+            .db
+            .run_blocking(move |d| d.get_session(&parent_id))
+            .await
+            .map_err(|e| e.to_string())?;
+        let parent_depth = parent_opt.as_ref().map(|s| s.depth).unwrap_or(0);
+        if parent_depth >= MAX_SUBAGENT_DEPTH {
+            return Err(format!("子代理嵌套深度超过上限（{MAX_SUBAGENT_DEPTH}）。"));
+        }
+
+        let model_id = req
+            .model_id
+            .clone()
+            .filter(|s| !s.trim().is_empty())
+            .or_else(|| parent_opt.as_ref().and_then(|s| s.model_id.clone()));
+        let assistant_id = parent_opt
+            .as_ref()
+            .map(|s| s.assistant_id.clone())
+            .unwrap_or_default();
+        let config = parent_opt.as_ref().and_then(|s| s.config.clone());
+
+        let now = now_epoch_ms();
+        let child_id = Uuid::new_v4().to_string();
+        let agent_id = Uuid::new_v4().to_string();
+        let child_session = ChatSession {
+            id: child_id.clone(),
+            title: if req.title.trim().is_empty() {
+                "子代理任务".to_string()
+            } else {
+                req.title.trim().to_string()
+            },
+            assistant_id,
+            model_id,
+            created_at: now,
+            updated_at: now,
+            pinned: false,
+            parent_session_id: Some(req.parent_session_id.clone()),
+            origin_message_id: None,
+            config,
+            session_type: SessionType::Subagent,
+            depth: parent_depth + 1,
+            dispatched_by_automation: false,
+        };
+        let to_save = child_session.clone();
+        self.db
+            .run_blocking(move |d| d.upsert_session(&to_save))
+            .await
+            .map_err(|e| e.to_string())?;
+
+        let cancel = CancellationToken::new();
+        let snap = self.subagents.register_running(
+            agent_id.clone(),
+            req.parent_session_id.clone(),
+            child_id.clone(),
+            child_session.title.clone(),
+            req.require_result,
+            cancel.clone(),
+        );
+
+        let mut events_rx = self.events_tx.subscribe();
+        let _ = self
+            .send_chat(
+                Some(child_id.clone()),
+                &NewChatDto::default(),
+                vec![ChatMessagePart::Text {
+                    content: req.prompt,
+                }],
+                "subagent",
+            )
+            .await?;
+
+        let kernel_bg = self.clone();
+        let agent_bg = agent_id.clone();
+        let child_bg = child_id.clone();
+        let cancel_bg = cancel.clone();
+
+        let monitor = async move {
+            let terminal_kind = tokio::select! {
+                biased;
+                _ = cancel_bg.cancelled() => {
+                    let _ = kernel_bg.stop_session(&child_bg).await;
+                    "cancelled".to_string()
+                }
+                kind = async {
+                    loop {
+                        match events_rx.recv().await {
+                            Ok(ServerEvent::Terminal { session_id, kind, .. }) if session_id == child_bg => {
+                                break kind;
+                            }
+                            Ok(_) => {}
+                            Err(broadcast::error::RecvError::Lagged(_)) => {}
+                            Err(broadcast::error::RecvError::Closed) => break "failed".to_string(),
+                        }
+                    }
+                } => kind,
+            };
+
+            let summary = {
+                let cid = child_bg.clone();
+                kernel_bg
+                    .db
+                    .run_blocking(move |d| d.get_timeline(&cid))
+                    .await
+                    .ok()
+                    .and_then(|tl| {
+                        tl.messages
+                            .into_iter()
+                            .rev()
+                            .find(|m| m.role == ChatRole::Assistant)
+                            .map(|m| {
+                                m.parts
+                                    .into_iter()
+                                    .filter_map(|p| match p {
+                                        ChatMessagePart::Text { content } => Some(content),
+                                        _ => None,
+                                    })
+                                    .collect::<Vec<_>>()
+                                    .join("\n")
+                            })
+                    })
+            };
+
+            let status = match terminal_kind.as_str() {
+                "completed" => SubagentStatus::Completed,
+                "cancelled" => SubagentStatus::Aborted,
+                _ => SubagentStatus::Failed,
+            };
+            kernel_bg.subagents.mark_terminal(&agent_bg, status, summary);
+        };
+
+        if req.require_result {
+            monitor.await;
+            Ok(self.subagents.get(&agent_id).unwrap_or(snap))
+        } else {
+            tokio::spawn(monitor);
+            Ok(snap)
+        }
+    }
+
+    /// 触发指定自动化任务，创建独立自动化执行会话并返回其 `session_id`。
+    pub async fn trigger_automation(
+        &self,
+        task_id: &str,
+        override_session_id: Option<String>,
+    ) -> Result<String, String> {
+        let task = self
+            .automations
+            .get(task_id)
+            .ok_or_else(|| format!("自动化任务 '{task_id}' 不存在。"))?;
+        if task.prompt.trim().is_empty() {
+            return Err("自动化任务提示词不能为空。".to_string());
+        }
+
+        let target_sid = override_session_id
+            .filter(|s| !s.trim().is_empty())
+            .or_else(|| (!task.target_session_id.trim().is_empty()).then_some(task.target_session_id.clone()));
+
+        let session_id = match target_sid {
+            Some(sid) => sid,
+            None => {
+                let now = now_epoch_ms();
+                let s = ChatSession {
+                    id: Uuid::new_v4().to_string(),
+                    title: format!("自动任务 · {}", task.name),
+                    assistant_id: String::new(),
+                    model_id: (!task.model_id.trim().is_empty()).then_some(task.model_id.clone()),
+                    created_at: now,
+                    updated_at: now,
+                    pinned: false,
+                    parent_session_id: None,
+                    origin_message_id: None,
+                    config: None,
+                    session_type: SessionType::Subagent,
+                    depth: 0,
+                    dispatched_by_automation: true,
+                };
+                let to_save = s.clone();
+                self.db
+                    .run_blocking(move |d| d.upsert_session(&to_save))
+                    .await
+                    .map_err(|e| e.to_string())?;
+                s.id
+            }
+        };
+
+        match self
+            .send_chat(
+                Some(session_id.clone()),
+                &NewChatDto::default(),
+                vec![ChatMessagePart::Text {
+                    content: task.prompt,
+                }],
+                "automation",
+            )
+            .await
+        {
+            Ok((sid, _)) => {
+                self.automations.record_outcome(task_id, None);
+                Ok(sid)
+            }
+            Err(e) => {
+                self.automations.record_outcome(task_id, Some(e.clone()));
+                Err(e)
+            }
+        }
+    }
+
+    /// 启动后台 Cron / 定时自动化调度协程（每 5 秒检查一次到期任务）。
+    pub fn spawn_automation_scheduler(&self) {
+        let kernel = self.clone();
+        tokio::spawn(async move {
+            let mut ticker = tokio::time::interval(std::time::Duration::from_secs(5));
+            loop {
+                ticker.tick().await;
+                let due = kernel.automations.claim_due(now_epoch_ms());
+                for task in due {
+                    let k = kernel.clone();
+                    tokio::spawn(async move {
+                        let _ = k.trigger_automation(&task.id, None).await;
+                    });
+                }
+            }
+        });
     }
 
     pub fn subscribe_events(&self) -> broadcast::Receiver<ServerEvent> {
@@ -358,6 +639,12 @@ impl AgentKernel {
     }
 
     pub async fn stop_session(&self, session_id: &str) -> Option<String> {
+        // 父停级联取消所有存活子代理
+        for child_sid in self.subagents.cancel_children(session_id) {
+            let actor = self.ensure_session_actor(&child_sid).await;
+            let (tx, _rx) = oneshot::channel();
+            let _ = actor.send(SessionCommand::Stop { reply: tx }).await;
+        }
         let actor = self.ensure_session_actor(session_id).await;
         let (tx, rx) = oneshot::channel();
         let _ = actor.send(SessionCommand::Stop { reply: tx }).await;
@@ -365,6 +652,11 @@ impl AgentKernel {
     }
 
     pub async fn cancel_session(&self, session_id: &str) -> bool {
+        for child_sid in self.subagents.cancel_children(session_id) {
+            let actor = self.ensure_session_actor(&child_sid).await;
+            let (tx, _rx) = oneshot::channel();
+            let _ = actor.send(SessionCommand::Cancel { reply: tx }).await;
+        }
         let actor = self.ensure_session_actor(session_id).await;
         let (tx, rx) = oneshot::channel();
         let _ = actor.send(SessionCommand::Cancel { reply: tx }).await;
