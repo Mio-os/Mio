@@ -2,14 +2,22 @@ package com.mine.mio.feature.pets.config
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.OptionPickerItem
@@ -21,19 +29,26 @@ import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
-import com.mine.mio.core.model.PetSize
+import com.mine.mio.core.model.PET_SIZE_PERCENT_DEFAULT
+import com.mine.mio.core.model.PET_SIZE_PERCENT_MAX
+import com.mine.mio.core.model.PET_SIZE_PERCENT_MIN
+import com.mine.mio.core.model.PET_SIZE_PERCENT_STEP
+import kotlin.math.roundToInt
 
 private sealed interface TargetPicker {
     data class Assistant(val mode: PetTargetMode) : TargetPicker
     data class Session(val assistantId: String) : TargetPicker
 }
 
+private const val PetSizeSliderSteps =
+    (PET_SIZE_PERCENT_MAX - PET_SIZE_PERCENT_MIN) / PET_SIZE_PERCENT_STEP - 1
+
 @Composable
 internal fun PetConfigScreen(
     state: PetConfigUiState,
     onBack: () -> Unit,
     onBind: (String, String?) -> Unit,
-    onSize: (PetSize) -> Unit,
+    onSizePercent: (Int) -> Unit,
     onAutoRoam: (Boolean) -> Unit,
     onShowInApp: (Boolean) -> Unit,
     onShowOutsideApp: (Boolean) -> Unit,
@@ -41,26 +56,16 @@ internal fun PetConfigScreen(
     onAutoSpeak: (Boolean) -> Unit,
 ) {
     var picker by remember { mutableStateOf<TargetPicker?>(null) }
-    var chooseSize by remember { mutableStateOf(false) }
     SettingsPage(title = "桌宠配置", onBack = onBack) {
         PetTargetGroup(state) { picker = TargetPicker.Assistant(it) }
         PetSpeechSection(state, onBindTts, onAutoSpeak)
-        PetOptionsGroup(state, onShowInApp, onShowOutsideApp, onAutoRoam) { chooseSize = true }
+        PetOptionsGroup(state, onShowInApp, onShowOutsideApp, onAutoRoam, onSizePercent)
         state.error?.let { Text(it, color = MaterialTheme.textColors.danger) }
     }
     picker?.let { active ->
         PetTargetDialog(active, state, onBind, { picker = TargetPicker.Session(it) }) {
             if (picker == active) picker = null
         }
-    }
-    if (chooseSize) {
-        SingleOptionPickerDialog(
-            title = "桌宠尺寸",
-            options = PetSize.entries.map { OptionPickerItem(it.name, it.label()) },
-            selectedId = state.catalog.settings.size.name,
-            onSelect = { onSize(PetSize.valueOf(it)) },
-            onDismiss = { chooseSize = false },
-        )
     }
 }
 
@@ -81,17 +86,17 @@ private fun PetTargetGroup(state: PetConfigUiState, onPick: (PetTargetMode) -> U
             headlineContent = { Text("绑定目标") },
             supportingContent = {
                 Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+                    Text(
+                        when (state.mode) {
+                            PetTargetMode.Assistant -> "重开应用后首次发送新建会话"
+                            PetTargetMode.Session -> "任务始终发送到指定会话"
+                            null -> "选择桌宠任务的去向"
+                        },
+                    )
                     WideCapsule(
                         text = state.targetLabel,
                         noneText = if (state.binding == null) "选择助手或会话" else "目标已不可用",
                         leadingIcon = AppIcons.Settings_Assistant,
-                    )
-                    Text(
-                        when (state.mode) {
-                            PetTargetMode.Assistant -> "每次完全重开 App 后，首次发送新建会话"
-                            PetTargetMode.Session -> "任务始终发送到指定会话"
-                            null -> "选择桌宠任务的去向"
-                        },
                     )
                 }
             },
@@ -105,10 +110,14 @@ private fun PetOptionsGroup(
     onShowInApp: (Boolean) -> Unit,
     onShowOutsideApp: (Boolean) -> Unit,
     onAutoRoam: (Boolean) -> Unit,
-    onChooseSize: () -> Unit,
+    onSizePercent: (Int) -> Unit,
 ) {
     val settings = state.catalog.settings
     val loaded = state.catalog.loaded
+    var sliderPercent by remember { mutableIntStateOf(settings.effectiveSizePercent) }
+    LaunchedEffect(settings.effectiveSizePercent) {
+        sliderPercent = settings.effectiveSizePercent
+    }
     CardGroup(title = { Text("运行配置") }) {
         item(
             headlineContent = { Text("应用内显示") },
@@ -132,9 +141,58 @@ private fun PetOptionsGroup(
             },
         )
         item(
-            onClick = onChooseSize,
-            headlineContent = { Text("桌宠尺寸") },
-            supportingContent = { Text(settings.size.label()) },
+            headlineContent = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("桌宠尺寸")
+                    Text(
+                        text = "$sliderPercent%",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            },
+            supportingContent = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Slider(
+                        value = sliderPercent.toFloat(),
+                        onValueChange = { raw ->
+                            val snapped = ((raw / PET_SIZE_PERCENT_STEP).roundToInt() * PET_SIZE_PERCENT_STEP)
+                                .coerceIn(PET_SIZE_PERCENT_MIN, PET_SIZE_PERCENT_MAX)
+                            sliderPercent = snapped
+                        },
+                        onValueChangeFinished = { onSizePercent(sliderPercent) },
+                        valueRange = PET_SIZE_PERCENT_MIN.toFloat()..PET_SIZE_PERCENT_MAX.toFloat(),
+                        steps = PetSizeSliderSteps,
+                        enabled = loaded,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "$PET_SIZE_PERCENT_MIN%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.textColors.secondary,
+                        )
+                        Text(
+                            text = "默认 $PET_SIZE_PERCENT_DEFAULT%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.textColors.secondary,
+                        )
+                        Text(
+                            text = "$PET_SIZE_PERCENT_MAX%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.textColors.secondary,
+                        )
+                    }
+                }
+            },
         )
     }
 }
@@ -165,12 +223,6 @@ private fun PetTargetDialog(
             onDismiss = onDismiss,
         )
     }
-}
-
-private fun PetSize.label(): String = when (this) {
-    PetSize.Small -> "小"
-    PetSize.Medium -> "中"
-    PetSize.Large -> "大"
 }
 
 @Preview

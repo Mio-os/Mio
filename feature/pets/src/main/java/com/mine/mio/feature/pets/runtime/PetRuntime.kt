@@ -177,7 +177,7 @@ internal class PetRuntime(
             loaded.frameHeight,
             currentMetrics.screenWidth,
             currentMetrics.screenHeight,
-            configuration.catalog.value.settings.size,
+            configuration.catalog.value.settings.effectiveSizePercent,
         )
         engine.configure(currentMetrics, size, keepPosition = true, nowMs = SystemClock.uptimeMillis())
         val snap = engine.snapshot()
@@ -192,7 +192,7 @@ internal class PetRuntime(
         packObserveJob?.cancel()
         packObserveJob = scope.launch {
             configuration.catalog.filter { it.loaded }
-                .map { c -> c.model?.path?.takeIf { c.binding != null }?.let { it to c.settings.size } }
+                .map { c -> c.model?.path?.takeIf { c.binding != null }?.let { it to c.settings.effectiveSizePercent } }
                 .distinctUntilChanged()
                 .collectLatest { selected -> loadSelectedPack(selected?.first, selected?.second) }
         }
@@ -237,9 +237,9 @@ internal class PetRuntime(
         }
     }
 
-    private suspend fun loadSelectedPack(path: String?, petSize: PetSize?) {
+    private suspend fun loadSelectedPack(path: String?, sizePercent: Int?) {
         try {
-            if (path == null || petSize == null) {
+            if (path == null || sizePercent == null) {
                 fail("请检查桌宠动画包和绑定目标")
                 return
             }
@@ -247,13 +247,13 @@ internal class PetRuntime(
             controller.loading()
             controller.renderedPath = path
             currentMetrics = positionStore.displayMetrics()
-            val nominalSize = solvePetWindowSize(256, 256, currentMetrics.screenWidth, currentMetrics.screenHeight, petSize)
+            val nominalSize = solvePetWindowSize(256, 256, currentMetrics.screenWidth, currentMetrics.screenHeight, sizePercent)
             val loaded = store.load(path, nominalSize.height)
             if (!controller.state.value.active) {
                 loaded.recycle()
                 return
             }
-            val size = solvePetWindowSize(loaded.frameWidth, loaded.frameHeight, currentMetrics.screenWidth, currentMetrics.screenHeight, petSize)
+            val size = solvePetWindowSize(loaded.frameWidth, loaded.frameHeight, currentMetrics.screenWidth, currentMetrics.screenHeight, sizePercent)
             val now = SystemClock.uptimeMillis()
             val hadWindow = _renderState.value.windowSize != null
             engine.configure(currentMetrics, size, keepPosition = hadWindow, nowMs = now)

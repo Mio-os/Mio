@@ -11,8 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -20,7 +20,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,14 +33,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.designsystem.component.MorphPopup
 import com.mine.mio.core.designsystem.component.TopLevelPage
-import com.mine.mio.core.designsystem.component.rememberAppPopoverState
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import android.graphics.Bitmap
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.pets.engine.PetSpriteFrameState
@@ -45,12 +44,9 @@ import com.mine.mio.feature.pets.engine.PetSpriteCanvas
 import com.mine.mio.feature.pets.overlay.PetOverlayPhase
 import com.mine.mio.feature.pets.overlay.PetOverlayStatus
 
-private val petSettingsMenuCorner = 20.dp
-private val petSettingsMenuWidth = 216.dp
 private val petSettingsTileCorner = 14.dp
-private val petSettingsTileIconSize = 20.dp
-private val petSettingsTilePaddingV = 14.dp
-private val petSettingsMenuPadding = 10.dp
+private val petSettingsTileIconSize = 22.dp
+private val petSettingsTilePaddingV = 16.dp
 private val petStageSize = 180.dp
 private val petStageCorner = 32.dp
 private val petBubbleSlotHeight = 36.dp
@@ -89,42 +85,39 @@ internal fun PetsScreen(
 
 @Composable
 private fun PetSettingsMenu(onModels: () -> Unit, onConfig: () -> Unit) {
-    val menu = rememberAppPopoverState()
-    val surfaceStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, null)
-    MorphPopup(
-        state = menu,
-        cornerRadius = petSettingsMenuCorner,
-        surfaceStyle = surfaceStyle,
-        hideAnchorWhileOpen = false,
-        anchor = {
-            TextButton(onClick = menu::toggle) { Text("设置") }
-        },
-    ) {
-        Row(
-            modifier = Modifier
-                .width(petSettingsMenuWidth)
-                .padding(petSettingsMenuPadding),
-            horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
-        ) {
-            PetSettingsTile(
-                icon = AppIcons.Home_Pets,
-                label = "模型",
-                onClick = {
-                    menu.dismiss()
-                    onModels()
-                },
-                modifier = Modifier.weight(1f),
-            )
-            PetSettingsTile(
-                icon = AppIcons.Settings_Config,
-                label = "绑定",
-                onClick = {
-                    menu.dismiss()
-                    onConfig()
-                },
-                modifier = Modifier.weight(1f),
-            )
-        }
+    var open by remember { mutableStateOf(false) }
+    TextButton(onClick = { open = true }) { Text("设置") }
+    if (open) {
+        AlertDialog(
+            onDismissRequest = { open = false },
+            title = { Text("桌宠设置") },
+            text = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.spacingM),
+                ) {
+                    PetSettingsTile(
+                        icon = AppIcons.Home_Pets,
+                        label = "模型",
+                        onClick = {
+                            open = false
+                            onModels()
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    PetSettingsTile(
+                        icon = AppIcons.Settings_Config,
+                        label = "绑定",
+                        onClick = {
+                            open = false
+                            onConfig()
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            },
+            confirmButton = {},
+        )
     }
 }
 

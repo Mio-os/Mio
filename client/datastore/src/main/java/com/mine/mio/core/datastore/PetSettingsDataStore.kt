@@ -4,7 +4,10 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.mine.mio.core.model.PET_SIZE_PERCENT_MAX
+import com.mine.mio.core.model.PET_SIZE_PERCENT_MIN
 import com.mine.mio.core.model.PetBinding
 import com.mine.mio.core.model.PetSettings
 import com.mine.mio.core.model.PetSize
@@ -17,6 +20,7 @@ class PetSettingsDataStore(private val store: DataStore<Preferences>) {
     private val session = stringPreferencesKey("session")
     private val model = stringPreferencesKey("model_path")
     private val size = stringPreferencesKey("pet_size")
+    private val sizePercent = intPreferencesKey("pet_size_percent")
     private val autoRoam = booleanPreferencesKey("auto_roam")
     private val ttsProfile = stringPreferencesKey("tts_profile")
     private val ttsAutoSpeak = booleanPreferencesKey("tts_auto_speak")
@@ -24,10 +28,14 @@ class PetSettingsDataStore(private val store: DataStore<Preferences>) {
     private val showOutsideApp = booleanPreferencesKey("show_outside_app")
 
     val settings = store.data.map { prefs ->
+        val legacySize = PetSize.entries.firstOrNull { it.name == prefs[size] } ?: PetSize.Medium
+        val percent = (prefs[sizePercent] ?: legacySize.percent)
+            .coerceIn(PET_SIZE_PERCENT_MIN, PET_SIZE_PERCENT_MAX)
         PetSettings(
             binding = prefs[assistant]?.let { PetBinding(it, prefs[session]) },
             modelPath = prefs[model],
-            size = PetSize.entries.firstOrNull { it.name == prefs[size] } ?: PetSize.Medium,
+            size = legacySize,
+            sizePercent = percent,
             autoRoam = prefs[autoRoam] ?: true,
             speech = PetSpeechSettings(prefs[ttsProfile], prefs[ttsAutoSpeak] == true),
             showInApp = prefs[showInApp] ?: true,
@@ -50,7 +58,15 @@ class PetSettingsDataStore(private val store: DataStore<Preferences>) {
     }
 
     suspend fun setSize(value: PetSize) {
-        store.edit { it[size] = value.name }
+        store.edit {
+            it[size] = value.name
+            it[sizePercent] = value.percent
+        }
+    }
+
+    suspend fun setSizePercent(percent: Int) {
+        val clamped = percent.coerceIn(PET_SIZE_PERCENT_MIN, PET_SIZE_PERCENT_MAX)
+        store.edit { it[sizePercent] = clamped }
     }
 
     suspend fun setAutoRoam(enabled: Boolean) {

@@ -56,6 +56,8 @@ internal class PetConfigViewModel(
 
     fun size(value: PetSize) = save { preferences.setSize(value) }
 
+    fun sizePercent(percent: Int) = save { preferences.setSizePercent(percent) }
+
     fun autoRoam(enabled: Boolean) = save { preferences.setAutoRoam(enabled) }
 
     fun showInApp(enabled: Boolean) = save { preferences.setShowInApp(enabled) }

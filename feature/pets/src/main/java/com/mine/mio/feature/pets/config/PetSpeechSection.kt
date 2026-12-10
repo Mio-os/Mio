@@ -1,5 +1,7 @@
 package com.mine.mio.feature.pets.config
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -11,6 +13,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.OptionPickerItem
 import com.mine.mio.core.designsystem.component.SingleOptionPickerDialog
+import com.mine.mio.core.designsystem.component.WideCapsule
+import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 
 @Composable
@@ -26,14 +31,27 @@ internal fun PetSpeechSection(
     CardGroup(title = { Text("桌宠播报") }) {
         item(
             onClick = if (state.catalog.loaded) ({ choosing = true }) else null,
+            onLongClick = if (state.catalog.loaded && selectedId != null) ({ bind(null) }) else null,
             headlineContent = { Text("绑定 TTS") },
-            supportingContent = { Text(profile?.displayName ?: if (selectedId == null) "未绑定" else "配置已不可用") },
+            supportingContent = {
+                Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+                    Text("选择桌宠语音播报配置")
+                    WideCapsule(
+                        text = profile?.displayName,
+                        noneText = if (selectedId == null) "未绑定" else "配置已不可用",
+                        leadingIcon = AppIcons.Settings_Voice,
+                    )
+                }
+            },
         )
         item(
             headlineContent = { Text("任务完成后自动播报") },
             trailingContent = {
-                Switch(checked = profile != null && settings.autoSpeak,
-                    onCheckedChange = setAutomatic, enabled = profile != null)
+                Switch(
+                    checked = profile != null && settings.autoSpeak,
+                    onCheckedChange = setAutomatic,
+                    enabled = profile != null,
+                )
             },
         )
     }
@@ -41,15 +59,13 @@ internal fun PetSpeechSection(
         val options = state.ttsProfiles.map { OptionPickerItem(it.id, it.displayName) }
         SingleOptionPickerDialog(
             title = "绑定 TTS",
-            options = if (selectedId == null) options else listOf(OptionPickerItem(Unbound, "取消绑定")) + options,
+            options = options,
             selectedId = selectedId,
-            onSelect = { bind(it.takeUnless { id -> id == Unbound }) },
+            onSelect = { bind(it) },
             onDismiss = { choosing = false },
         )
     }
 }
-
-private const val Unbound = ""
 
 @Preview
 @Composable
