@@ -20,7 +20,7 @@ internal object PluginSystemBridges {
     private val strList = ListSerializer(String.serializer())
 
     @Serializable
-    private data class BackupExportArgs(val fileName: String? = null, val passphrase: String? = null)
+    private data class BackupExportArgs(val fileName: String? = null)
 
     private fun groupsFor(api: PluginSystemApi?): List<PluginBridgeGroup> = listOf(
         PluginBridgeGroup(
@@ -40,7 +40,7 @@ internal object PluginSystemBridges {
                     argMode = PluginBridgeArgMode.JSON_OBJECT,
                     handler = PluginBridge { args ->
                         val req = PluginBridgeCodec.decodeOrDefault(args.getOrNull(0), BackupExportArgs())
-                        json.encodeToString(PluginBackupExportResultDto.serializer(), checkNotNull(api).exportBackup(req.fileName, req.passphrase))
+                        json.encodeToString(PluginBackupExportResultDto.serializer(), checkNotNull(api).exportBackup(req.fileName))
                     },
                 ),
             ),

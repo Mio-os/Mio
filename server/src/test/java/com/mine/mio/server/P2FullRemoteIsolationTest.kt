@@ -116,17 +116,16 @@ class P2FullRemoteIsolationTest {
             assertTrue(testConn is ProviderConnectionResult.Connected, "Expected Connected, got $testConn")
             assertNotNull(linuxEnv.status.first())
 
-            // P2.2: DataBackupRepository (estimate + encrypted export + peek + inspect) + StorageCleaner + Attachment
+            // P2.2: DataBackupRepository (estimate + pure ZIP export + inspect) + StorageCleaner + Attachment
             val backup = socket.system.dataBackup
             val estimate = backup.estimate()
             assertTrue(estimate.totalBytes > 0L, "Expected non-empty remote backup estimate")
             val exportedBytes = ByteArrayOutputStream()
-            val exportRes = backup.exportTo(exportedBytes, passphrase = "secret-pass") {}
+            val exportRes = backup.exportTo(exportedBytes) {}
             assertTrue(exportRes is DataBackupResult.Exported && exportRes.bytes > 0L, "Expected exported bytes, got $exportRes")
             val rawArchive = exportedBytes.toByteArray()
-            val peek = backup.peek(ByteArrayInputStream(rawArchive))
-            assertTrue(peek.encrypted)
-            val inspection = backup.inspect(ByteArrayInputStream(rawArchive), passphrase = "secret-pass")
+            assertTrue(rawArchive.size >= 2 && rawArchive[0] == 'P'.code.toByte() && rawArchive[1] == 'K'.code.toByte(), "Expected standard ZIP header")
+            val inspection = backup.inspect(ByteArrayInputStream(rawArchive))
             assertEquals("Remote", inspection.manifest.device)
             assertTrue(inspection.manifest.filesDir.contains("remote"), "Backup manifest must come from remote node")
 

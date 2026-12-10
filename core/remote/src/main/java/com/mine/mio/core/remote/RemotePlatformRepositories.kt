@@ -15,14 +15,12 @@ import com.mine.mio.core.model.ChatStreamEvent
 import com.mine.mio.core.model.ChatStreamRequest
 import com.mine.mio.core.model.DataBackupEstimate
 import com.mine.mio.core.model.DataBackupInspection
-import com.mine.mio.core.model.DataBackupPeek
 import com.mine.mio.core.model.DataBackupProgress
 import com.mine.mio.core.model.DataBackupResult
 import com.mine.mio.core.model.LinuxEnvStatus
 import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.Provider
 import com.mine.mio.core.model.RootfsImageInfo
-import com.mine.mio.core.server.api.BackupHeaders
 import com.mine.mio.core.server.api.BoolResponseDto
 import com.mine.mio.core.server.api.InvalidateScopes
 import com.mine.mio.core.server.api.LinuxEnvActionRequestDto
@@ -162,31 +160,20 @@ internal class RemoteDataBackupRepository(
     override suspend fun estimate(): DataBackupEstimate =
         client.get("/backup/estimate")
 
-    override suspend fun peek(input: InputStream): DataBackupPeek = try {
-        val headerBuf = ByteArray(1024)
-        val n = input.read(headerBuf)
-        val payload = if (n > 0) headerBuf.copyOf(n) else ByteArray(0)
-        client.postBytesForJson("/backup/peek", payload)
-    } catch (e: RemoteApiException) {
-        throw DataBackupException(e.message, e)
-    }
-
-    override suspend fun inspect(input: InputStream, passphrase: String?): DataBackupInspection = try {
-        client.postStreamForJson("/backup/inspect", input, passphraseHeaders(passphrase))
+    override suspend fun inspect(input: InputStream): DataBackupInspection = try {
+        client.postStreamForJson("/backup/inspect", input)
     } catch (e: RemoteApiException) {
         throw DataBackupException(e.message, e)
     }
 
     override suspend fun exportTo(
         output: OutputStream,
-        passphrase: String?,
         onProgress: (DataBackupProgress) -> Unit,
     ): DataBackupResult = try {
         onProgress(DataBackupProgress.Preparing)
         val bytes = client.postForStream(
             path = "/backup/export",
             output = output,
-            headers = passphraseHeaders(passphrase),
             onBytesRead = { done, total ->
                 onProgress(DataBackupProgress.Packing(done, if (total > 0L) total else done))
             },
@@ -200,14 +187,12 @@ internal class RemoteDataBackupRepository(
 
     override suspend fun importFrom(
         input: InputStream,
-        passphrase: String?,
         onProgress: (DataBackupProgress) -> Unit,
     ): DataBackupResult = try {
         onProgress(DataBackupProgress.Preparing)
         client.postStreamForJson(
             path = "/backup/import",
             input = input,
-            headers = passphraseHeaders(passphrase),
             onBytesWritten = { done -> onProgress(DataBackupProgress.Packing(done, done)) },
         )
     } catch (e: CancellationException) {
@@ -221,9 +206,6 @@ internal class RemoteDataBackupRepository(
             runCatching { client.postEmpty<BoolResponseDto>("/backup/cancel") }
         }
     }
-
-    private fun passphraseHeaders(passphrase: String?): Map<String, String> =
-        if (passphrase == null) emptyMap() else mapOf(BackupHeaders.PASSPHRASE to passphrase)
 }
 
 internal class RemoteStorageCleanerRepository(

@@ -5,6 +5,7 @@ import com.mine.mio.core.database.db.UsageDatabase
 import com.mine.mio.core.knowledge.db.KnowledgeDatabase
 import com.mine.mio.core.memory.db.MemoryDatabase
 import com.mine.mio.core.model.BackupSection
+import com.mine.mio.core.model.DATA_BACKUP_FORMAT_VERSION
 import com.mine.mio.core.model.DataBackupManifest
 import com.mine.mio.core.model.DataBackupProgress
 import java.io.File
@@ -26,7 +27,6 @@ class SnapshotTaker(
 
     suspend fun snapshot(
         stagingRoot: File,
-        encrypted: Boolean,
         onProgress: (DataBackupProgress) -> Unit,
     ): Result {
         if (stagingRoot.exists()) stagingRoot.deleteRecursively()
@@ -65,13 +65,12 @@ class SnapshotTaker(
         }
         val databases = dbResults.map { it.info }
         val manifest = DataBackupManifest(
-            formatVersion = 2,
+            formatVersion = DATA_BACKUP_FORMAT_VERSION,
             appVersionName = hostInfo.appVersionName,
             appVersionCode = hostInfo.appVersionCode,
             exportedAt = System.currentTimeMillis(),
             device = hostInfo.device,
             filesDir = paths.filesDir.absolutePath,
-            encrypted = encrypted,
             databases = databases,
             sections = sections,
         )

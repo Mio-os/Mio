@@ -40,21 +40,19 @@ class PluginSystemApiImpl(
         )
     }
 
-    override suspend fun exportBackup(fileName: String?, passphrase: String?): PluginBackupExportResultDto =
+    override suspend fun exportBackup(fileName: String?): PluginBackupExportResultDto =
         withContext(Dispatchers.IO) {
             val safeName = fileName?.trim()?.replace(Regex("[^a-zA-Z0-9._-]"), "_")?.takeIf { it.isNotBlank() }
-                ?: "mio-backup-${System.currentTimeMillis()}.mcb"
-            val finalName = if (safeName.endsWith(".mcb", ignoreCase = true)) safeName else "$safeName.mcb"
+                ?: "mio-backup-${System.currentTimeMillis()}.zip"
+            val finalName = if (safeName.endsWith(".zip", ignoreCase = true)) safeName else "$safeName.zip"
             backupDir.mkdirs()
             val outFile = File(backupDir, finalName)
-            val pass = passphrase?.takeIf { it.isNotBlank() }
-            val result = outFile.outputStream().use { os -> backup.exportTo(os, pass) {} }
+            val result = outFile.outputStream().use { os -> backup.exportTo(os) {} }
             when (result) {
                 is DataBackupResult.Exported -> PluginBackupExportResultDto(
                     ok = true,
                     path = outFile.absolutePath,
                     totalBytes = result.bytes,
-                    encrypted = pass != null,
                 )
                 is DataBackupResult.Failed -> {
                     outFile.delete()

@@ -6,7 +6,6 @@ import com.mine.mio.core.model.DataBackupProgress
 enum class DataManageMode {
     Idle,
     ExportConfirm,
-    ImportPassphrase,
     ImportPreview,
     Progress,
     Restart,

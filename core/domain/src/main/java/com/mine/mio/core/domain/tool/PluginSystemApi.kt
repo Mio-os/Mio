@@ -20,7 +20,6 @@ data class PluginBackupExportResultDto(
     val ok: Boolean,
     val path: String = "",
     val totalBytes: Long = 0L,
-    val encrypted: Boolean = false,
     val message: String = "",
 )
 
@@ -95,7 +94,7 @@ data class PluginPetSettingsDto(
 // Batch D 宿主端口（均为第三级强围栏权限）：备份、孤儿清理、调试抓包日志与设备/桌宠状态。
 interface PluginSystemApi {
     suspend fun estimateBackup(): PluginBackupEstimateDto
-    suspend fun exportBackup(fileName: String? = null, passphrase: String? = null): PluginBackupExportResultDto
+    suspend fun exportBackup(fileName: String? = null): PluginBackupExportResultDto
 
     suspend fun scanOrphans(): PluginOrphanReportDto
     suspend fun cleanOrphans(categories: List<String> = emptyList()): PluginOrphanCleanResultDto

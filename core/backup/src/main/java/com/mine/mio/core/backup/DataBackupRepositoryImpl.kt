@@ -10,10 +10,10 @@ import com.mine.mio.core.knowledge.db.KnowledgeDatabase
 import com.mine.mio.core.memory.db.MemoryDatabase
 import com.mine.mio.core.model.BackupDatabaseInfo
 import com.mine.mio.core.model.BackupSectionEstimate
+import com.mine.mio.core.model.DATA_BACKUP_FORMAT_VERSION
 import com.mine.mio.core.model.DataBackupEstimate
 import com.mine.mio.core.model.DataBackupInspection
 import com.mine.mio.core.model.DataBackupManifest
-import com.mine.mio.core.model.DataBackupPeek
 import com.mine.mio.core.model.DataBackupProgress
 import com.mine.mio.core.model.DataBackupResult
 import kotlinx.coroutines.CancellationException
@@ -21,13 +21,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.BufferedInputStream
 import java.io.File
-import java.io.FileOutputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.zip.ZipInputStream
 
-// 四核心业务库 + 设置 + 附件的整机备份/覆盖恢复（纯 JVM，Android 与无头服务端共用同一套 .mcb 协议；runtime.db 运行日志默认不备份）
+// 四核心业务库 + 设置 + 附件的整机备份/覆盖恢复（纯 JVM 标准 ZIP，Android 与无头服务端共用；runtime.db 运行日志默认不备份）
 class DataBackupRepositoryImpl(
     private val paths: BackupPaths,
     private val mainDb: MioDatabase,
@@ -62,35 +62,24 @@ class DataBackupRepositoryImpl(
         )
     }
 
-    override suspend fun peek(input: InputStream): DataBackupPeek = withContext(Dispatchers.IO) {
-        val header = BackupCrypto.peek(input)
-        DataBackupPeek(encrypted = header.encrypted, formatVersion = header.formatVersion)
-    }
-
-    override suspend fun inspect(input: InputStream, passphrase: String?): DataBackupInspection =
+    override suspend fun inspect(input: InputStream): DataBackupInspection =
         withContext(Dispatchers.IO) {
-            val opened = BackupCrypto.open(input, passphrase)
-            val zip = ZipInputStream(opened.payload)
+            val zip = ZipInputStream(BufferedInputStream(input, 64 * 1024))
             val manifest = try {
                 BackupZip.readManifest(zip)
             } finally {
-                // 预览只消费 manifest；不关闭 zip，避免把整包解密/排干，底层流由调用方 use 关闭。
+                // 预览只消费 manifest；不关闭底层流（由调用方 use 关闭）。
                 runCatching { zip.closeEntry() }
-            }
-            if (manifest.encrypted != opened.header.encrypted) {
-                throw DataBackupException("备份头与 manifest 的加密标识不一致")
             }
             validateManifest(manifest)
             DataBackupInspection(
                 manifest = manifest,
-                encrypted = opened.header.encrypted,
-                formatVersion = opened.header.formatVersion,
+                formatVersion = manifest.formatVersion,
             )
         }
 
     override suspend fun exportTo(
         output: OutputStream,
-        passphrase: String?,
         onProgress: (DataBackupProgress) -> Unit,
     ): DataBackupResult = withContext(Dispatchers.IO) {
         mutex.withLock {
@@ -98,32 +87,24 @@ class DataBackupRepositoryImpl(
             val work = paths.newWorkDir(paths.backupRoot)
             try {
                 val staging = File(work, "staging")
-                val payload = File(work, "payload.zip")
                 ensureBackupNotCancelled()
                 onProgress(DataBackupProgress.Preparing)
                 val snapshot = com.mine.mio.core.domain.generation.VideoMaintenance.lock.withLock {
                     snapshotTaker.snapshot(
                         stagingRoot = staging,
-                        encrypted = !passphrase.isNullOrBlank(),
                         onProgress = onProgress,
                     )
                 }
                 onProgress(DataBackupProgress.Freezing)
-                FileOutputStream(payload).use { fileOut ->
-                    BackupZip.write(staging, snapshot.manifest, fileOut)
-                }
                 val counting = CountingOutputStream(output)
-                payload.inputStream().use { input ->
-                    BackupCrypto.write(
-                        input = input,
-                        inputSize = payload.length(),
-                        output = counting,
-                        passphrase = passphrase ?: "",
-                        onProgress = { done ->
-                            onProgress(DataBackupProgress.Encrypting(done, payload.length()))
-                        },
-                    )
-                }
+                BackupZip.write(
+                    stagingDir = staging,
+                    manifest = snapshot.manifest,
+                    output = counting,
+                    onProgress = { done ->
+                        onProgress(DataBackupProgress.Packing(done, snapshot.totalBytes))
+                    },
+                )
                 counting.flush()
                 DataBackupResult.Exported(counting.count)
             } finally {
@@ -135,7 +116,6 @@ class DataBackupRepositoryImpl(
 
     override suspend fun importFrom(
         input: InputStream,
-        passphrase: String?,
         onProgress: (DataBackupProgress) -> Unit,
     ): DataBackupResult = withContext(Dispatchers.IO) {
         mutex.withLock {
@@ -145,19 +125,12 @@ class DataBackupRepositoryImpl(
             var dbsClosed = false
             try {
                 onProgress(DataBackupProgress.Preparing)
-                val opened = BackupCrypto.open(input, passphrase)
-                val zip = ZipInputStream(opened.payload)
+                val zip = ZipInputStream(BufferedInputStream(input, 64 * 1024))
                 val manifest = BackupZip.readManifest(zip)
-                if (manifest.encrypted != opened.header.encrypted) {
-                    throw DataBackupException("备份头与 manifest 的加密标识不一致")
-                }
                 validateManifest(manifest)
                 onProgress(DataBackupProgress.Freezing)
                 val extracted = try {
-                    val result = ZipGuard.extract(zip, staging, manifest)
-                    // 解包成功后必须验尾；失败（尾部截断/多余密文）在关库之前中止，绝不落库。
-                    opened.finish()
-                    result
+                    ZipGuard.extract(zip, staging, manifest)
                 } finally {
                     runCatching { zip.close() }
                 }
@@ -216,8 +189,8 @@ class DataBackupRepositoryImpl(
     }
 
     private suspend fun validateManifest(manifest: DataBackupManifest) {
-        if (manifest.formatVersion != 2) {
-            throw DataBackupException("不支持的备份格式版本：${manifest.formatVersion}")
+        if (manifest.formatVersion != DATA_BACKUP_FORMAT_VERSION) {
+            throw DataBackupException("不支持的备份格式版本：v${manifest.formatVersion}")
         }
         if (manifest.filesDir != paths.filesDir.absolutePath) {
             throw DataBackupException("备份来自不同的应用数据目录，不能直接恢复")

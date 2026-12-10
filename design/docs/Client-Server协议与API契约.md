@@ -29,7 +29,7 @@
 | **工作环境、工作区与文件** | `routes/WorkEnvRoutes.kt`、`FileRoutes.kt` | `/workspaces/*`（工作区真实目录 CRUD、改名、`PATCH /workspaces/{id}/avatar` 改头像）、`/workenvs/*`（多独立容器工作环境管理、无限制宿主机目录/文件浏览 `includeFiles=true`、容器内部文件树读写与导入导出 ZIP）、`/files/stat\|text\|raw`（支持 ETag 304） |
 | **知识库与记忆** | `routes/KnowledgeMemoryRoutes.kt` | `/knowledge/bases/*`（文档导入/搜索/重建/重试/源文）、`/memory/*`（`files` / `file` / `write` / `replace` / `append` / `fields` / `pin` / `reorder`） |
 | **媒体与创作** | `routes/MediaRoutes.kt`、`VoiceAndCreationRoutes.kt` | `/media/images/*`、`upload`、`sign`、`content`（支持 Range）；`/voice/*`（`profiles` / `asr/transcribe` / `tts/synthesize` / `tts/stream-pcm` / `gemini/*`）；`/creation/*`（生图/视频配置与任务队列） |
-| **平台、运维与插件** | `routes/PlatformRoutes.kt`、`OpsAndPluginRoutes.kt` | `/providers/remote-models\|test-connection`、`/linux-env/*`、`/backup/*`（`estimate`/`peek`/`inspect`/`export`/`import`）、`/storage/cleaner/*`、`/attachments/*`、`/web-search/*`、`/network-logs/*`、`/session-logs/*`、`/plugins/*`（安装/启停/配置/UI 资产与动作桥） |
+| **平台、运维与插件** | `routes/PlatformRoutes.kt`、`OpsAndPluginRoutes.kt` | `/providers/remote-models\|test-connection`、`/linux-env/*`、`/backup/*`（纯标准 ZIP：`estimate`/`inspect`/`export`/`import`/`cancel`）、`/storage/cleaner/*`、`/attachments/*`、`/web-search/*`、`/network-logs/*`、`/session-logs/*`、`/plugins/*`（安装/启停/配置/UI 资产与动作桥） |
 
 ---
 

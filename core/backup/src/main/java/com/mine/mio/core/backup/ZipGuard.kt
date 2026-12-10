@@ -15,18 +15,8 @@ object ZipGuard {
     const val MAX_ENTRY_BYTES = 20L * 1024 * 1024 * 1024
     const val MAX_COMPRESSION_RATIO = 200L
 
-    val SECTIONS = listOf(
-        "db",
-        "datastore",
-        "shared_prefs",
-        "files/upload",
-        "files/avatars",
-        "files/backgrounds",
-        "files/fonts",
-        "files/videos/works",
-        "files/comfy-workflows",
-        "files/comfy-image-jobs",
-    )
+    val SECTIONS: List<String> = listOf("db", "datastore", "shared_prefs") +
+        BackupPaths.MEDIA_DIR_NAMES.map { "files/$it" }
 
     fun extract(
         zip: ZipInputStream,
@@ -112,7 +102,7 @@ object ZipGuard {
     }
 
     private fun verifySections(actual: List<BackupSection>, expected: List<BackupSection>) {
-        val actualMap = actual.filter { it.name !in setOf("files/videos/works","files/comfy-workflows","files/comfy-image-jobs") || it.fileCount > 0 || expected.any { section -> section.name == it.name } }.associateBy { it.name }
+        val actualMap = actual.associateBy { it.name }
         val expectedMap = expected.associateBy { it.name }
         if (actualMap.keys != expectedMap.keys) {
             throw DataBackupException("备份段清单不一致")
