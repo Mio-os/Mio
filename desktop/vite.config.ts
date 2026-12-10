@@ -1,12 +1,91 @@
+import http from "node:http";
+import https from "node:https";
 import path from "node:path";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
 const host = process.env.TAURI_DEV_HOST;
+const PROXY_PREFIX = "/__mio_proxy";
+
+/**
+ * 本地浏览器开发态同源代理插件（仅 `vite dev` 生效，打包产物不包含）：
+ * 解决浏览器直连未开 CORS 的远端/本机 `mio-server` 被跨域拦截的问题，原样透传 REST、二进制流与 SSE。
+ */
+function mioDevProxyPlugin(): Plugin {
+  return {
+    name: "mio-dev-proxy",
+    configureServer(server) {
+      server.middlewares.use(PROXY_PREFIX, (req, res) => {
+        const rawTarget = req.headers["x-mio-target"];
+        const targetStr = Array.isArray(rawTarget) ? rawTarget[0] : rawTarget;
+        if (!targetStr || !/^https?:\/\//i.test(targetStr)) {
+          res.statusCode = 400;
+          res.setHeader("Content-Type", "application/json");
+          res.end(JSON.stringify({ error: "Missing or invalid X-Mio-Target header" }));
+          return;
+        }
+
+        const base = targetStr.replace(/\/+$/, "");
+        const suffix = req.url || "/";
+        let dest: URL;
+        try {
+          dest = new URL(base + suffix);
+        } catch {
+          res.statusCode = 400;
+          res.end("Invalid proxy target URL");
+          return;
+        }
+
+        const headers: Record<string, string | string[] | undefined> = { ...req.headers };
+        delete headers.host;
+        delete headers.origin;
+        delete headers.referer;
+        delete headers["x-mio-target"];
+        headers.host = dest.host;
+
+        const mod = dest.protocol === "https:" ? https : http;
+        const upstream = mod.request(
+          {
+            protocol: dest.protocol,
+            hostname: dest.hostname,
+            port: dest.port || (dest.protocol === "https:" ? 443 : 80),
+            path: `${dest.pathname}${dest.search}`,
+            method: req.method,
+            headers,
+          },
+          (upRes) => {
+            res.statusCode = upRes.statusCode ?? 502;
+            for (const [k, v] of Object.entries(upRes.headers)) {
+              if (v !== undefined) res.setHeader(k, v);
+            }
+            // SSE 帧立即冲刷，禁止 Node 缓冲
+            if (String(upRes.headers["content-type"] || "").includes("text/event-stream")) {
+              res.flushHeaders();
+            }
+            upRes.pipe(res);
+          },
+        );
+
+        upstream.on("error", (err) => {
+          if (!res.headersSent) {
+            res.statusCode = 502;
+            res.setHeader("Content-Type", "application/json");
+          }
+          res.end(JSON.stringify({ error: `Proxy upstream error: ${err.message}` }));
+        });
+
+        res.on("close", () => {
+          if (!res.writableEnded) upstream.destroy();
+        });
+        req.pipe(upstream);
+      });
+    },
+  };
+}
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), mioDevProxyPlugin()],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

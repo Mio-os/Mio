@@ -5,6 +5,14 @@ import type { SavedNodeProfile, ServerInfoResponse } from "@/api/types";
 
 const STORAGE_NODES_KEY = "mio.desktop.nodes.v1";
 const STORAGE_ACTIVE_KEY = "mio.desktop.activeNodeId.v1";
+const STORAGE_LAST_MODE_KEY = "mio.desktop.lastMode.v1";
+
+export type LastConnectionMode = "node" | "preview" | "";
+
+export function readLastConnectionMode(): LastConnectionMode {
+  const v = localStorage.getItem(STORAGE_LAST_MODE_KEY);
+  return v === "node" || v === "preview" ? v : "";
+}
 
 const DEFAULT_NODE: SavedNodeProfile = {
   id: "local-default",
@@ -105,6 +113,7 @@ export const useNodeStore = create<NodeState>((set, get) => {
 
     disconnect() {
       get().unsubscribeSse?.();
+      localStorage.setItem(STORAGE_LAST_MODE_KEY, "");
       set({
         status: "disconnected",
         error: null,
@@ -145,6 +154,7 @@ export const useNodeStore = create<NodeState>((set, get) => {
           error: null,
           unsubscribeSse: unsub,
         });
+        localStorage.setItem(STORAGE_LAST_MODE_KEY, "node");
         await onConnected(client);
       } catch (err) {
         set({
@@ -174,6 +184,7 @@ export const useNodeStore = create<NodeState>((set, get) => {
         error: null,
         unsubscribeSse: unsub,
       });
+      localStorage.setItem(STORAGE_LAST_MODE_KEY, "preview");
       await onConnected(client);
     },
   };
