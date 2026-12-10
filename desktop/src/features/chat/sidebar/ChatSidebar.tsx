@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ChatSession, Workspace } from "@/api/types";
-import { EntityIcon } from "@/designsystem/components/EntityIcon";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { ResizeHandle } from "@/designsystem/components/ResizeHandle";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { SidebarDock } from "@/shell/SidebarDock";
 import { useLayoutStore } from "@/store/layoutStore";
 import type { AppPage } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
+import { SidebarUserMenu } from "./SidebarUserMenu";
 import {
   readCachedUserProfile,
   UserProfileModal,
@@ -79,11 +78,10 @@ function groupSessionsByDate(sessions: ChatSession[]): SessionGroup[] {
 }
 
 /**
- * 桌面端主聊天左侧边栏（四层极简结构）：
+ * 桌面端主聊天左侧边栏（三层极简结构）：
  * 1. 顶部 = 工作区切换头（无分割线）；
- * 2. 上中 = 当前工作区聊天目录；
- * 3. 下中 = 通透横排四入口（主页 / 桌宠 / 创作库 / 设置）；
- * 4. 底部 = 用户头像与名称（点击弹窗配置名称与个人介绍）。
+ * 2. 中部 = 当前工作区聊天目录；
+ * 3. 左下角 = 用户头像、名称与上下双箭头（点击向上弹出用户信息与 主页/桌宠/创作库/设置 入口）。
  */
 export function ChatSidebar({
   workspaces,
@@ -255,29 +253,12 @@ export function ChatSidebar({
           )}
         </div>
 
-        {/* 3. 下中：通透横排四入口（主页 / 桌宠 / 创作库 / 设置） */}
-        <div className="border-t border-[var(--mio-border)]/50 pt-1">
-          <SidebarDock activePage={activePage} onSelectPage={onSelectDockPage} />
-        </div>
-
-        {/* 4. 底部：用户头像与名称（点击弹窗编辑资料） */}
-        <button
-          type="button"
-          onClick={() => setProfileModalOpen(true)}
-          className="mio-tactile flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left"
-        >
-          <EntityIcon name={profile.name} size={34} shape="circle" accent />
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-[13.5px] font-semibold text-[var(--mio-text)]">
-              {profile.name}
-            </div>
-            {profile.persona && (
-              <div className="truncate text-[11.5px] text-[var(--mio-text-muted)]">
-                {profile.persona}
-              </div>
-            )}
-          </div>
-        </button>
+        {/* 3. 左下角：用户头像名称 + 上下双箭头（点击向上弹出账户与功能菜单） */}
+        <SidebarUserMenu
+          profile={profile}
+          onSelectPage={onSelectDockPage}
+          onEditProfile={() => setProfileModalOpen(true)}
+        />
       </aside>
 
       <UserProfileModal

@@ -17,6 +17,7 @@ import {
   MioChatTextIcon,
   MioChevronLeftIcon,
   MioChevronRightIcon,
+  MioChevronsUpDownIcon,
   MioCloseIcon,
   MioCopyIcon,
   MioExportIcon,
@@ -181,6 +182,7 @@ export const AppIcons = {
   ChevronDown,
   ChevronLeft: MioChevronLeftIcon,
   ChevronRight: MioChevronRightIcon,
+  ChevronsUpDown: MioChevronsUpDownIcon,
 } as const;
 
 export type AppIconName = keyof typeof AppIcons;

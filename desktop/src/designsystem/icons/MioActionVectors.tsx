@@ -244,3 +244,18 @@ export function MioImportIcon(props: IconProps) {
     </svg>
   );
 }
+
+/** 上下双箭头（侧边栏底部用户菜单触发器） */
+export function MioChevronsUpDownIcon(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" {...props}>
+      <path
+        d="M8 9.5L12 5.5L16 9.5M8 14.5L12 18.5L16 14.5"
+        stroke="currentColor"
+        strokeWidth={1.85}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
