@@ -36,6 +36,16 @@
   --mio-radius-lg: 22px;
   --mio-radius-pill: 9999px;
 
+  /* 桌面端统一图标尺寸标准（对齐 Fluent 2 / Material 3 Desktop / Linear） */
+  --mio-icon-xs: 16px;
+  --mio-icon-sm: 18px;
+  --mio-icon-md: 20px;
+  --mio-icon-lg: 22px;
+
+  /* 流体内容列宽（窄窗 100% 自适应，宽屏优雅伸展不过度拉伸） */
+  --mio-chat-column: clamp(680px, 74%, 1080px);
+  --mio-page-column: clamp(760px, 88%, 1240px);
+
   /* 物理光影层次：顶部微高光 + 双层接触/漫反射阴影 */
   --mio-highlight-top: inset 0 1px 0 rgba(255, 255, 255, 0.72);
   --mio-shadow-card:

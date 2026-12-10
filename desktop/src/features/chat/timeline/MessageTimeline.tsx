@@ -129,7 +129,7 @@ export function MessageTimeline({
         className="h-full overflow-y-auto px-6 pb-8 pt-16"
       >
         <div
-          className="relative mx-auto w-full max-w-[820px]"
+          className="relative mx-auto w-full max-w-[var(--mio-chat-column)]"
           style={{ height: `${virtualizer.getTotalSize()}px` }}
         >
           {virtualizer.getVirtualItems().map((row) => {
@@ -167,9 +167,9 @@ export function MessageTimeline({
           type="button"
           onClick={scrollToBottom}
           aria-label="回到底部"
-          className="mio-pill-surface mio-tactile absolute bottom-4 right-7 inline-flex h-9 w-9 cursor-pointer select-none items-center justify-center rounded-full text-[var(--mio-text)]"
+          className="mio-pill-surface mio-tactile absolute bottom-4 right-7 inline-flex h-10 w-10 cursor-pointer select-none items-center justify-center rounded-full text-[var(--mio-text)]"
         >
-          <AppIcons.JumpToBottom className="h-4 w-4" />
+          <AppIcons.JumpToBottom className="h-5 w-5" />
         </button>
       )}
     </div>

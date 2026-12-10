@@ -1,8 +1,10 @@
 import { useMemo, useState } from "react";
 import type { ChatSession, Workspace } from "@/api/types";
 import { IconButton } from "@/designsystem/components/IconButton";
+import { ResizeHandle } from "@/designsystem/components/ResizeHandle";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { SidebarDock } from "@/shell/SidebarDock";
+import { useLayoutStore } from "@/store/layoutStore";
 import type { AppPage } from "@/store/navStore";
 import { WorkspaceSwitcherBar } from "./WorkspaceSwitcherBar";
 
@@ -100,6 +102,9 @@ export function ChatSidebar({
 }: ChatSidebarProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
+  const sidebarWidth = useLayoutStore((s) => s.sidebarWidth);
+  const setSidebarWidth = useLayoutStore((s) => s.setSidebarWidth);
+  const resetSidebarWidth = useLayoutStore((s) => s.resetSidebarWidth);
 
   const groups = useMemo(() => groupSessionsByDate(sessions), [sessions]);
 
@@ -145,11 +150,11 @@ export function ChatSidebar({
             )}
             <span className="flex min-w-0 items-center gap-2 pl-1">
               {running ? (
-                <AppIcons.Loading className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--mio-accent)]" />
+                <AppIcons.Loading className="h-[18px] w-[18px] shrink-0 animate-spin text-[var(--mio-accent)]" />
               ) : s.pinned ? (
-                <AppIcons.Pin className="h-3.5 w-3.5 shrink-0 text-[var(--mio-accent)]" />
+                <AppIcons.Pin className="h-[18px] w-[18px] shrink-0 text-[var(--mio-accent)]" />
               ) : (
-                <AppIcons.Chat className="h-3.5 w-3.5 shrink-0 text-[var(--mio-text-muted)]" />
+                <AppIcons.Chat className="h-[18px] w-[18px] shrink-0 text-[var(--mio-text-muted)]" />
               )}
               <span className="truncate">{s.title || "未命名会话"}</span>
             </span>
@@ -183,7 +188,15 @@ export function ChatSidebar({
   }
 
   return (
-    <aside className="relative z-10 flex h-full w-[274px] shrink-0 select-none flex-col border-r border-[var(--mio-border)]/75 bg-[var(--mio-surface-low)]/92 backdrop-blur-xl">
+    <aside
+      style={{ width: `${sidebarWidth}px` }}
+      className="relative z-10 flex h-full shrink-0 select-none flex-col border-r border-[var(--mio-border)]/75 bg-[var(--mio-surface-low)]/92 backdrop-blur-xl"
+    >
+      <ResizeHandle
+        side="right"
+        onResize={(dx) => setSidebarWidth(useLayoutStore.getState().sidebarWidth + dx)}
+        onReset={resetSidebarWidth}
+      />
       <WorkspaceSwitcherBar
         workspaces={workspaces}
         activeWorkspaceId={activeWorkspaceId}
@@ -234,7 +247,7 @@ export function ChatSidebar({
               {nodeLabel}
             </span>
           </span>
-          <AppIcons.Server className="h-3.5 w-3.5 shrink-0 text-[var(--mio-text-muted)]" />
+          <AppIcons.Server className="h-[18px] w-[18px] shrink-0 text-[var(--mio-text-muted)]" />
         </button>
 
         <SidebarDock activePage={activePage} onSelectPage={onSelectDockPage} />

@@ -115,7 +115,7 @@ export function SettingsPage({
       <PageHeader title="设置" sidebarOpen={sidebarOpen} onToggleSidebar={onToggleSidebar} />
 
       <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6">
-        <div className="mx-auto grid w-full max-w-[1060px] grid-cols-1 gap-5 md:grid-cols-[224px_1fr]">
+        <div className="mx-auto grid w-full max-w-[var(--mio-page-column)] grid-cols-1 gap-5 md:grid-cols-[224px_1fr]">
           {/* 左列：可点用户资料卡 + 5 大设置分组 */}
           <div className="flex flex-col gap-3">
             <EntityCard
@@ -155,7 +155,7 @@ export function SettingsPage({
                             : "text-[var(--mio-text-muted)] hover:bg-[var(--mio-surface-hover)]/80 hover:text-[var(--mio-text)]"
                         }`}
                       >
-                        <Icon className="h-3.5 w-3.5 shrink-0" />
+                        <Icon className="h-[18px] w-[18px] shrink-0" />
                         <span className="truncate">{item.label}</span>
                       </button>
                     );

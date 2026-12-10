@@ -64,7 +64,7 @@ export function ComposerBar({
 
   return (
     <div className="pointer-events-none relative z-20 shrink-0 px-6 pb-5 pt-2">
-      <div className="mio-glass pointer-events-auto mx-auto w-full max-w-[820px] rounded-[24px] p-3.5 transition-shadow focus-within:ring-2 focus-within:ring-[var(--mio-accent)]/25">
+      <div className="mio-glass pointer-events-auto mx-auto w-full max-w-[var(--mio-chat-column)] rounded-[24px] p-3.5 transition-shadow focus-within:ring-2 focus-within:ring-[var(--mio-accent)]/25">
         <textarea
           ref={textareaRef}
           rows={1}
@@ -89,12 +89,12 @@ export function ComposerBar({
               onClick={() => setModelPopoverOpen((v) => !v)}
               aria-label={activeModel ? `切换模型（${activeModel.name || activeModel.wireId}）` : "选择模型"}
               title={activeModel ? activeModel.name || activeModel.wireId : "选择模型"}
-              className="mio-tactile inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-[var(--mio-surface-elevated)]/90 text-[var(--mio-text)] transition-colors hover:bg-[var(--mio-surface-hover)]"
+              className="mio-tactile inline-flex h-[38px] w-[38px] cursor-pointer items-center justify-center rounded-full bg-[var(--mio-surface-elevated)]/90 text-[var(--mio-text)] transition-colors hover:bg-[var(--mio-surface-hover)]"
             >
               <ModelBrandIcon
                 wireId={activeModel?.wireId}
                 name={activeModel?.name}
-                className="h-[18px] w-[18px]"
+                className="h-[22px] w-[22px]"
               />
             </button>
 
@@ -197,9 +197,9 @@ export function ComposerBar({
                 onClick={() => void onStop()}
                 aria-label="停止"
                 title="停止 (Esc)"
-                className="mio-tactile inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-[var(--mio-danger)] text-white"
+                className="mio-tactile inline-flex h-[38px] w-[38px] cursor-pointer items-center justify-center rounded-full bg-[var(--mio-danger)] text-white"
               >
-                <AppIcons.Stop className="h-4 w-4" />
+                <AppIcons.Stop className="h-[18px] w-[18px]" />
               </button>
             ) : (
               <button
@@ -212,11 +212,11 @@ export function ComposerBar({
                       ? "none"
                       : "inset 0 1px 0 rgba(255,255,255,0.32), 0 4px 12px -3px color-mix(in srgb, var(--mio-accent) 60%, transparent)",
                 }}
-                className="mio-tactile inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-[var(--mio-accent)] text-[var(--mio-accent-fg)] disabled:cursor-default disabled:opacity-35"
+                className="mio-tactile inline-flex h-[38px] w-[38px] cursor-pointer items-center justify-center rounded-full bg-[var(--mio-accent)] text-[var(--mio-accent-fg)] disabled:cursor-default disabled:opacity-35"
                 aria-label="发送"
                 title="发送 (Enter)"
               >
-                <AppIcons.Send className="h-[18px] w-[18px]" />
+                <AppIcons.Send className="h-5 w-5" />
               </button>
             )}
           </div>
