@@ -3,5 +3,20 @@ name = "mio-ffi"
 version.workspace = true
 edition.workspace = true
 
+[lib]
+crate-type = ["rlib", "cdylib"]
+
 [dependencies]
+anyhow.workspace = true
+axum.workspace = true
+mio-db.workspace = true
+mio-kernel.workspace = true
 mio-model.workspace = true
+mio-server.workspace = true
+serde.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+reqwest.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
