@@ -727,8 +727,15 @@ name = "mio-agent"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "mio-llm",
+ "mio-model",
  "serde",
+ "serde_json",
  "thiserror",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]
@@ -755,8 +762,16 @@ dependencies = [
 name = "mio-kernel"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
+ "mio-agent",
  "mio-db",
+ "mio-llm",
+ "mio-model",
+ "serde",
+ "serde_json",
  "tokio",
+ "tokio-util",
+ "tracing",
  "uuid",
 ]
 

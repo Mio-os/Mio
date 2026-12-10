@@ -46,11 +46,14 @@ impl AppState {
 }
 
 pub fn build_router(state: Arc<AppState>) -> Router {
+    spawn_kernel_event_bridge(&state.kernel, &state.event_bus);
+
     let api = Router::new()
         .route("/health", get(health_handler))
         .route("/info", get(info_handler))
         .route("/events", get(events_handler))
         .merge(routes::core::core_routes())
+        .merge(routes::runtime::runtime_routes())
         .layer(middleware::from_fn_with_state(
             state.clone(),
             bearer_auth_middleware,
@@ -66,6 +69,25 @@ pub fn build_router(state: Arc<AppState>) -> Router {
                 .allow_headers(Any),
         )
         .layer(TraceLayer::new_for_http())
+}
+
+/// 将 `AgentKernel` 发出的所有实时流式事件桥接到统一的 `ServerEventBus`（`/api/v1/events`）。
+fn spawn_kernel_event_bridge(kernel: &AgentKernel, event_bus: &ServerEventBus) {
+    let mut rx = kernel.subscribe_events();
+    let bus = event_bus.clone();
+    tokio::spawn(async move {
+        loop {
+            match rx.recv().await {
+                Ok(event) => {
+                    bus.publish(event);
+                }
+                Err(RecvError::Lagged(n)) => {
+                    tracing::warn!(skipped = n, "kernel event bridge lagged");
+                }
+                Err(RecvError::Closed) => break,
+            }
+        }
+    });
 }
 
 async fn bearer_auth_middleware(
@@ -113,12 +135,7 @@ async fn health_handler() -> Json<HealthResponse> {
 }
 
 async fn info_handler(State(state): State<Arc<AppState>>) -> Json<ServerInfoResponse> {
-    let platform = match std::env::consts::OS {
-        "windows" => "windows",
-        "linux" => "linux",
-        "macos" => "macos",
-        other => other,
-    };
+    let platform = std::env::consts::OS;
     Json(ServerInfoResponse {
         node_id: state.node_id.clone(),
         name: state.node_name.clone(),
@@ -351,5 +368,346 @@ mod tests {
         let ev2 = rx.try_recv().unwrap();
         assert_eq!(ev1.seq, 1);
         assert_eq!(ev2.seq, 2);
+    }
+
+    #[tokio::test]
+    async fn end_to_end_chat_send_streams_part_patches_and_persists_with_0ms_promotion() {
+        use axum::routing::post;
+        use mio_model::{ChatMessagePart, PartPatchCodec};
+        use tokio::net::TcpListener;
+
+        // 1. 本地 mock OpenAI SSE 服务
+        let mock_llm = Router::new().route(
+            "/chat/completions",
+            post(|| async {
+                let sse = concat!(
+                    "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"先思考一下\"},\"finish_reason\":null}]}\n\n",
+                    "data: {\"choices\":[{\"delta\":{\"content\":\"你好，\"},\"finish_reason\":null}]}\n\n",
+                    "data: {\"choices\":[{\"delta\":{\"content\":\"我是 Rust 版 Mio！\"},\"finish_reason\":\"stop\"}]}\n\n",
+                    "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":30,\"completion_tokens\":12}}\n\n",
+                    "data: [DONE]\n\n"
+                );
+                axum::response::Response::builder()
+                    .status(StatusCode::OK)
+                    .header(CONTENT_TYPE, "text/event-stream")
+                    .body(Body::from(sse))
+                    .unwrap()
+            }),
+        );
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let llm_addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            axum::serve(listener, mock_llm).await.unwrap();
+        });
+
+        let (app, bus) = test_app();
+        let mut rx = bus.subscribe(None).2;
+
+        // 2. 通过 REST 注册 Provider 和 Chat Model
+        let put_prov = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri("/api/v1/providers/p-mock")
+                    .header(AUTHORIZATION, "Bearer tok-123")
+                    .header(CONTENT_TYPE, "application/json")
+                    .body(Body::from(format!(
+                        r#"{{"id":"p-mock","name":"Mock","type":"OpenAI","baseUrl":"http://{llm_addr}","apiKey":"sk-mock"}}"#
+                    )))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(put_prov.status(), StatusCode::OK);
+
+        let add_model = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/models")
+                    .header(AUTHORIZATION, "Bearer tok-123")
+                    .header(CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        r#"{"id":"m-mock","wireId":"gpt-mock","name":"GPT Mock","providerId":"p-mock","type":"CHAT"}"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(add_model.status(), StatusCode::OK);
+
+        // 3. 懒创建发送首条消息
+        let send_resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/sessions/send")
+                    .header(AUTHORIZATION, "Bearer tok-123")
+                    .header(CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        r#"{"sessionId":null,"newChat":{"assistantId":"","modelId":"m-mock"},"parts":[{"type":"text","content":"你好 Mio"}],"requestId":"req-1"}"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(send_resp.status(), StatusCode::OK);
+        let send_bytes = send_resp.into_body().collect().await.unwrap().to_bytes();
+        let send_json: serde_json::Value = serde_json::from_slice(&send_bytes).unwrap();
+        assert_eq!(send_json["accepted"], true);
+        let session_id = send_json["sessionId"].as_str().unwrap().to_string();
+
+        // 4. 从统一 SSE 总线收集事件直到 Terminal(completed)
+        let mut saw_started = false;
+        let mut saw_stats = false;
+        let mut saw_0ms_invalidate = false;
+        let mut saw_ended = false;
+        let mut reconstructed: Vec<ChatMessagePart> = Vec::new();
+        let mut expected_rev: i64 = 0;
+
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                let env = rx.recv().await.unwrap();
+                match env.event {
+                    ServerEvent::DisplayStarted { session_id: s, .. } if s == session_id => {
+                        saw_started = true;
+                    }
+                    ServerEvent::DisplayPartsDelta {
+                        session_id: s,
+                        base_rev,
+                        rev,
+                        ops,
+                        ..
+                    } if s == session_id => {
+                        assert_eq!(base_rev, expected_rev);
+                        assert_eq!(rev, expected_rev + 1);
+                        expected_rev = rev;
+                        PartPatchCodec::apply(&mut reconstructed, &ops);
+                    }
+                    ServerEvent::DisplayStats { session_id: s, .. } if s == session_id => {
+                        saw_stats = true;
+                    }
+                    ServerEvent::Invalidate {
+                        scope,
+                        id: Some(s),
+                        reply_id: Some(_),
+                        message: Some(msg),
+                        versions: Some(vers),
+                    } if scope == "messages" && s == session_id => {
+                        assert!(!vers.is_empty());
+                        assert!(msg.parts.iter().any(|p| matches!(
+                            p,
+                            ChatMessagePart::Text { content } if content == "你好，我是 Rust 版 Mio！"
+                        )));
+                        saw_0ms_invalidate = true;
+                    }
+                    ServerEvent::DisplayEnded { session_id: s, .. } if s == session_id => {
+                        saw_ended = true;
+                    }
+                    ServerEvent::Terminal {
+                        session_id: s,
+                        kind,
+                        ..
+                    } if s == session_id => {
+                        assert_eq!(kind, "completed");
+                        break;
+                    }
+                    _ => {}
+                }
+            }
+        })
+        .await
+        .expect("timed out waiting for streaming completion");
+
+        assert!(saw_started);
+        assert!(saw_stats);
+        assert!(saw_0ms_invalidate);
+        assert!(saw_ended);
+        assert_eq!(reconstructed.len(), 2);
+        assert_eq!(
+            reconstructed[1],
+            ChatMessagePart::Text {
+                content: "你好，我是 Rust 版 Mio！".into()
+            }
+        );
+
+        // 5. 校验 SQLite 持久化的完整时间线（用户 + 助手共 2 条）
+        let timeline = app
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/v1/sessions/{session_id}/messages"))
+                    .header(AUTHORIZATION, "Bearer tok-123")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(timeline.status(), StatusCode::OK);
+        let tl_bytes = timeline.into_body().collect().await.unwrap().to_bytes();
+        let tl_json: serde_json::Value = serde_json::from_slice(&tl_bytes).unwrap();
+        assert_eq!(tl_json["messages"].as_array().unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn end_to_end_stop_mid_stream_persists_partial_reply() {
+        use axum::routing::post;
+        use tokio::net::TcpListener;
+
+        // 模拟流式吐出一句后卡住 5 秒
+        let mock_llm = Router::new().route(
+            "/chat/completions",
+            post(|| async {
+                let s = stream::unfold(0u8, |state| async move {
+                    match state {
+                        0 => Some((
+                            Ok::<_, Infallible>(axum::body::Bytes::from(
+                                "data: {\"choices\":[{\"delta\":{\"content\":\"半截回答\"},\"finish_reason\":null}]}\n\n",
+                            )),
+                            1,
+                        )),
+                        1 => {
+                            tokio::time::sleep(Duration::from_secs(5)).await;
+                            None
+                        }
+                        _ => None,
+                    }
+                });
+                axum::response::Response::builder()
+                    .status(StatusCode::OK)
+                    .header(CONTENT_TYPE, "text/event-stream")
+                    .body(Body::from_stream(s))
+                    .unwrap()
+            }),
+        );
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let llm_addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            axum::serve(listener, mock_llm).await.unwrap();
+        });
+
+        let (app, bus) = test_app();
+        let mut rx = bus.subscribe(None).2;
+
+        let _ = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri("/api/v1/providers/p-slow")
+                    .header(AUTHORIZATION, "Bearer tok-123")
+                    .header(CONTENT_TYPE, "application/json")
+                    .body(Body::from(format!(
+                        r#"{{"id":"p-slow","name":"Slow","type":"OpenAI","baseUrl":"http://{llm_addr}","apiKey":"sk-slow"}}"#
+                    )))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let _ = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/models")
+                    .header(AUTHORIZATION, "Bearer tok-123")
+                    .header(CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        r#"{"id":"m-slow","wireId":"gpt-slow","name":"GPT Slow","providerId":"p-slow","type":"CHAT"}"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        let send_resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/sessions/send")
+                    .header(AUTHORIZATION, "Bearer tok-123")
+                    .header(CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        r#"{"sessionId":null,"newChat":{"assistantId":"","modelId":"m-slow"},"parts":[{"type":"text","content":"长回答"}],"requestId":"req-2"}"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let send_bytes = send_resp.into_body().collect().await.unwrap().to_bytes();
+        let send_json: serde_json::Value = serde_json::from_slice(&send_bytes).unwrap();
+        let session_id = send_json["sessionId"].as_str().unwrap().to_string();
+
+        // 等到第一段 delta 到达后立即发出 /stop
+        tokio::time::timeout(Duration::from_secs(3), async {
+            loop {
+                let env = rx.recv().await.unwrap();
+                if matches!(
+                    env.event,
+                    ServerEvent::DisplayPartsDelta {
+                        session_id: ref s,
+                        ..
+                    } if *s == session_id
+                ) {
+                    break;
+                }
+            }
+        })
+        .await
+        .expect("expected first delta");
+
+        let stop_resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri(format!("/api/v1/sessions/{session_id}/stop"))
+                    .header(AUTHORIZATION, "Bearer tok-123")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(stop_resp.status(), StatusCode::OK);
+
+        // 等待 Terminal(cancelled)
+        tokio::time::timeout(Duration::from_secs(3), async {
+            loop {
+                let env = rx.recv().await.unwrap();
+                if let ServerEvent::Terminal {
+                    session_id: s,
+                    kind,
+                    ..
+                } = env.event
+                {
+                    if s == session_id {
+                        assert_eq!(kind, "cancelled");
+                        break;
+                    }
+                }
+            }
+        })
+        .await
+        .expect("expected cancelled terminal");
+
+        // 验证半成品“半截回答”已通过非取消落盘路径存入 SQLite
+        let timeline = app
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/v1/sessions/{session_id}/messages"))
+                    .header(AUTHORIZATION, "Bearer tok-123")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let tl_bytes = timeline.into_body().collect().await.unwrap().to_bytes();
+        let tl_json: serde_json::Value = serde_json::from_slice(&tl_bytes).unwrap();
+        let msgs = tl_json["messages"].as_array().unwrap();
+        assert_eq!(msgs.len(), 2);
+        assert_eq!(msgs[1]["parts"][0]["content"], "半截回答");
     }
 }

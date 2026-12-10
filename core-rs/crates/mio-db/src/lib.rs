@@ -236,6 +236,38 @@ impl MioDb {
             messages::append_assistant(c, session_id, id, parts, model_id, created_at, finished_at, bs)
         })
     }
+    pub fn get_message(&self, message_id: &str) -> Result<Option<ChatMessage>, DbError> {
+        let bs = self.blob_store.as_ref();
+        self.with_conn(|c| messages::get_message(c, message_id, bs))
+    }
+    #[allow(clippy::too_many_arguments)]
+    pub fn save_assistant_reply(
+        &self,
+        session_id: &str,
+        id: &str,
+        parts: &[ChatMessagePart],
+        model_id: Option<&str>,
+        created_at: i64,
+        finished_at: Option<i64>,
+        target_slot_id: Option<&str>,
+        stats_json: &str,
+    ) -> Result<(ChatMessage, Vec<String>), DbError> {
+        let bs = self.blob_store.as_ref();
+        self.with_conn(|c| {
+            messages::save_assistant_reply(
+                c,
+                session_id,
+                id,
+                parts,
+                model_id,
+                created_at,
+                finished_at,
+                target_slot_id,
+                stats_json,
+                bs,
+            )
+        })
+    }
     pub fn versions_of(&self, message_id: &str) -> Result<Vec<String>, DbError> {
         self.with_conn(|c| messages::versions_of(c, message_id))
     }

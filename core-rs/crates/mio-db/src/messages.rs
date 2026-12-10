@@ -227,6 +227,7 @@ pub fn append_user(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn append_assistant(
     conn: &Connection,
     session_id: &str,
@@ -296,6 +297,119 @@ pub fn append_assistant(
         stats: None,
         receipt_placement: None,
     })
+}
+
+pub fn get_message(
+    conn: &Connection,
+    message_id: &str,
+    blob_store: Option<&MessagePartBlobStore>,
+) -> Result<Option<ChatMessage>, DbError> {
+    let Some(row) = load_row_by_id(conn, message_id)? else {
+        return Ok(None);
+    };
+    let parts_map = load_parts_for_session(conn, &row.session_id, blob_store)?;
+    Ok(Some(row_to_domain(row, &parts_map)))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn save_assistant_reply(
+    conn: &Connection,
+    session_id: &str,
+    id: &str,
+    parts: &[ChatMessagePart],
+    model_id: Option<&str>,
+    created_at: i64,
+    finished_at: Option<i64>,
+    target_slot_id: Option<&str>,
+    stats_json: &str,
+    blob_store: Option<&MessagePartBlobStore>,
+) -> Result<(ChatMessage, Vec<String>), DbError> {
+    let tx = conn.unchecked_transaction()?;
+    let existing = load_row_by_id(&tx, id)?;
+
+    let (slot_id, slot_order, version_index) = if let Some(ref ex) = existing {
+        (ex.slot_id.clone(), ex.slot_order, ex.version_index)
+    } else if let Some(target_slot) = target_slot_id {
+        let slot_meta: Option<(i64, i32)> = tx
+            .query_row(
+                "SELECT MIN(slot_order), MAX(version_index) FROM message WHERE slot_id = ?1",
+                params![target_slot],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        match slot_meta {
+            Some((order, max_ver)) => {
+                tx.execute(
+                    "UPDATE message SET is_selected = 0 WHERE slot_id = ?1",
+                    params![target_slot],
+                )?;
+                (target_slot.to_string(), order, max_ver + 1)
+            }
+            None => (target_slot.to_string(), next_slot_order(&tx, session_id)?, 0),
+        }
+    } else {
+        (id.to_string(), next_slot_order(&tx, session_id)?, 0)
+    };
+
+    let preview = ChatMessagePart::preview_text(parts);
+
+    tx.execute(
+        "INSERT INTO message (id, session_id, role, slot_id, slot_order, version_index, is_selected,
+                              preview, source, receipt_placement, model_id, created_at, finished_at, stats_json)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1, ?7, 'user', NULL, ?8, ?9, ?10, ?11)
+         ON CONFLICT(id) DO UPDATE SET
+           preview=excluded.preview,
+           model_id=excluded.model_id,
+           finished_at=excluded.finished_at,
+           stats_json=excluded.stats_json,
+           is_selected=1",
+        params![
+            id,
+            session_id,
+            ChatRole::Assistant.as_db_str(),
+            slot_id,
+            slot_order,
+            version_index,
+            preview,
+            model_id,
+            created_at,
+            finished_at,
+            stats_json,
+        ],
+    )?;
+    persist_parts(&tx, id, parts, blob_store)?;
+    tx.execute(
+        "UPDATE session SET updated_at = ?1 WHERE id = ?2",
+        params![now_ms(), session_id],
+    )?;
+    let versions: Vec<String> = {
+        let mut stmt = tx.prepare(
+            "SELECT id FROM message WHERE slot_id = ?1 ORDER BY version_index ASC, created_at ASC",
+        )?;
+        let rows = stmt.query_map(params![slot_id], |r| r.get(0))?;
+        rows.collect::<Result<Vec<_>, _>>()?
+    };
+    tx.commit()?;
+
+    let mut parts_map = HashMap::new();
+    parts_map.insert(id.to_string(), parts.to_vec());
+    let row = MessageRow {
+        id: id.to_string(),
+        session_id: session_id.to_string(),
+        role: ChatRole::Assistant.as_db_str().to_string(),
+        slot_id,
+        slot_order,
+        version_index,
+        is_selected: true,
+        preview,
+        source: Some(message_source::USER.to_string()),
+        receipt_placement: None,
+        model_id: model_id.map(ToOwned::to_owned),
+        created_at,
+        finished_at,
+        stats_json: stats_json.to_string(),
+    };
+    Ok((row_to_domain(row, &parts_map), versions))
 }
 
 pub fn versions_of(conn: &Connection, message_id: &str) -> Result<Vec<String>, DbError> {
