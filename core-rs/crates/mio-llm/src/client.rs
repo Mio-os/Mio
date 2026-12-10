@@ -1,0 +1,274 @@
+use crate::format::{format_for, StreamDriver};
+use crate::retry::{
+    classify_retry, retry_reason, LlmRetryConfig, RetryDecision, DEFAULT_FIRST_BYTE_TIMEOUT,
+    DEFAULT_STREAM_IDLE_TIMEOUT,
+};
+use crate::types::{ChatStreamEvent, ChatStreamRequest, LlmError};
+use crate::util::{http_failure_message, parse_retry_after_ms};
+use eventsource_stream::Eventsource;
+use futures_util::StreamExt;
+use reqwest::header::{HeaderName, HeaderValue};
+use std::time::Duration;
+use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
+
+/// 通用异步 LLM 流式客户端：
+/// - 共享 `reqwest::Client`（rustls-tls + 连接池）
+/// - 双段停滞看门狗（首字节前默认 120s，进流后默认 60s）
+/// - `CancellationToken` 协作取消（取消立即中断 socket）
+/// - 内置 `LlmRetryPolicy` 瞬态退避重试（已发出内容后绝不重复重试）
+#[derive(Debug, Clone)]
+pub struct LlmClient {
+    http: reqwest::Client,
+    first_byte_timeout: Duration,
+    stream_idle_timeout: Duration,
+}
+
+impl Default for LlmClient {
+    fn default() -> Self {
+        Self::new().expect("failed to initialize default reqwest client")
+    }
+}
+
+impl LlmClient {
+    pub fn new() -> Result<Self, LlmError> {
+        let http = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(30))
+            .pool_idle_timeout(Duration::from_secs(90))
+            .build()
+            .map_err(|e| LlmError::Network(e.to_string()))?;
+        Ok(Self {
+            http,
+            first_byte_timeout: DEFAULT_FIRST_BYTE_TIMEOUT,
+            stream_idle_timeout: DEFAULT_STREAM_IDLE_TIMEOUT,
+        })
+    }
+
+    pub fn with_timeouts(
+        mut self,
+        first_byte_timeout: Duration,
+        stream_idle_timeout: Duration,
+    ) -> Self {
+        self.first_byte_timeout = first_byte_timeout;
+        self.stream_idle_timeout = stream_idle_timeout;
+        self
+    }
+
+    /// 启动带瞬态重试的异步流，通过 `mpsc::Receiver<ChatStreamEvent>` 持续吐出归一化事件。
+    pub fn stream(
+        &self,
+        request: ChatStreamRequest,
+        cancel: CancellationToken,
+        retry_config: LlmRetryConfig,
+    ) -> mpsc::Receiver<ChatStreamEvent> {
+        let client = self.clone();
+        let (tx, rx) = mpsc::channel(128);
+        tokio::spawn(async move {
+            let _ = client
+                .stream_with_retry(&request, cancel, &retry_config, &tx, |_, _, _| {})
+                .await;
+        });
+        rx
+    }
+
+    /// 执行带自动瞬态重试的流式补全，支持传入 `on_retry(attempt, reason, delay)` 回调用于 UI 展示。
+    pub async fn stream_with_retry<F>(
+        &self,
+        request: &ChatStreamRequest,
+        cancel: CancellationToken,
+        retry_config: &LlmRetryConfig,
+        tx: &mpsc::Sender<ChatStreamEvent>,
+        mut on_retry: F,
+    ) -> Result<(), LlmError>
+    where
+        F: FnMut(u32, String, Duration),
+    {
+        let mut retries_so_far: u32 = 0;
+        loop {
+            let mut emitted_content = false;
+            match self
+                .stream_once(request, cancel.clone(), tx, &mut emitted_content)
+                .await
+            {
+                Ok(()) => return Ok(()),
+                Err(LlmError::Cancelled) => return Err(LlmError::Cancelled),
+                Err(err) => match classify_retry(&err, emitted_content, retries_so_far, retry_config)
+                {
+                    RetryDecision::Retry(delay) => {
+                        retries_so_far += 1;
+                        let reason = retry_reason(&err);
+                        tracing::warn!(
+                            attempt = retries_so_far,
+                            delay_ms = delay.as_millis() as u64,
+                            reason = %reason,
+                            "LLM 请求瞬态失败，准备重试"
+                        );
+                        on_retry(retries_so_far, reason, delay);
+                        tokio::select! {
+                            _ = cancel.cancelled() => return Err(LlmError::Cancelled),
+                            _ = tokio::time::sleep(delay) => {}
+                        }
+                    }
+                    RetryDecision::Stop => {
+                        let fail_event = error_to_failed_event(&err);
+                        let _ = tx.send(fail_event).await;
+                        return Err(err);
+                    }
+                },
+            }
+        }
+    }
+
+    /// 单次 HTTP + SSE 流式拉取（不做重试），实时追踪 `emitted_content` 守卫。
+    pub async fn stream_once(
+        &self,
+        request: &ChatStreamRequest,
+        cancel: CancellationToken,
+        tx: &mpsc::Sender<ChatStreamEvent>,
+        emitted_content: &mut bool,
+    ) -> Result<(), LlmError> {
+        let format = format_for(request.provider.provider_type);
+        let spec = format.build_request(request);
+
+        let mut req_builder = self.http.post(&spec.url).json(&spec.body);
+        for (k, v) in &spec.headers {
+            if let (Ok(name), Ok(val)) = (
+                HeaderName::from_bytes(k.as_bytes()),
+                HeaderValue::from_str(v),
+            ) {
+                req_builder = req_builder.header(name, val);
+            }
+        }
+
+        let response = tokio::select! {
+            biased;
+            _ = cancel.cancelled() => return Err(LlmError::Cancelled),
+            res = tokio::time::timeout(self.first_byte_timeout, req_builder.send()) => {
+                match res {
+                    Ok(Ok(resp)) => resp,
+                    Ok(Err(err)) => return Err(classify_reqwest_error(err)),
+                    Err(_) => return Err(LlmError::Timeout("等待模型首字节超时".to_string())),
+                }
+            }
+        };
+
+        if !response.status().is_success() {
+            let code = response.status().as_u16();
+            let retry_after_ms = parse_retry_after_ms(
+                response
+                    .headers()
+                    .get("retry-after")
+                    .and_then(|v| v.to_str().ok()),
+            );
+            return Err(LlmError::HttpStatus {
+                status_code: code,
+                message: http_failure_message(code),
+                retry_after_ms,
+            });
+        }
+
+        let mut driver = StreamDriver::new(format);
+        let mut es_stream = response.bytes_stream().eventsource();
+        let mut saw_first_event = false;
+
+        loop {
+            let timeout = if saw_first_event {
+                self.stream_idle_timeout
+            } else {
+                self.first_byte_timeout
+            };
+
+            let next_item = tokio::select! {
+                biased;
+                _ = cancel.cancelled() => return Err(LlmError::Cancelled),
+                res = tokio::time::timeout(timeout, es_stream.next()) => {
+                    match res {
+                        Ok(item) => item,
+                        Err(_) => {
+                            let label = if saw_first_event {
+                                "流式响应长时间停滞"
+                            } else {
+                                "等待模型首字节超时"
+                            };
+                            return Err(LlmError::Timeout(label.to_string()));
+                        }
+                    }
+                }
+            };
+
+            let Some(item) = next_item else {
+                break;
+            };
+
+            let sse = item.map_err(|err| LlmError::Network(err.to_string()))?;
+            saw_first_event = true;
+
+            let (events, should_stop) = driver.feed_data(&sse.data);
+            for ev in events {
+                if ev.is_emitted_content() {
+                    *emitted_content = true;
+                }
+                if tx.send(ev).await.is_err() {
+                    return Err(LlmError::Cancelled);
+                }
+            }
+            if should_stop {
+                break;
+            }
+        }
+
+        for ev in driver.finish() {
+            match ev {
+                ChatStreamEvent::Failed {
+                    message,
+                    status_code: Some(code),
+                    retry_after_ms,
+                } => {
+                    return Err(LlmError::HttpStatus {
+                        status_code: code,
+                        message,
+                        retry_after_ms,
+                    });
+                }
+                ChatStreamEvent::Failed { message, .. } => {
+                    return Err(LlmError::Protocol(message));
+                }
+                other => {
+                    if other.is_emitted_content() {
+                        *emitted_content = true;
+                    }
+                    if tx.send(other).await.is_err() {
+                        return Err(LlmError::Cancelled);
+                    }
+                }
+            }
+        }
+
+        Ok(())
+    }
+}
+
+fn classify_reqwest_error(err: reqwest::Error) -> LlmError {
+    if err.is_timeout() {
+        LlmError::Timeout(err.to_string())
+    } else if err.is_connect() {
+        LlmError::Connect(err.to_string())
+    } else {
+        LlmError::Network(err.to_string())
+    }
+}
+
+fn error_to_failed_event(err: &LlmError) -> ChatStreamEvent {
+    match err {
+        LlmError::HttpStatus {
+            status_code,
+            message,
+            retry_after_ms,
+        } => ChatStreamEvent::Failed {
+            message: message.clone(),
+            status_code: Some(*status_code),
+            retry_after_ms: *retry_after_ms,
+        },
+        other => ChatStreamEvent::failed(other.to_string()),
+    }
+}

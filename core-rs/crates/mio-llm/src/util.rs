@@ -1,0 +1,310 @@
+use crate::types::{ChatStreamEvent, PromptImage, PromptMessage, ToolCall};
+use base64::Engine;
+use mio_model::{Provider, ProviderType};
+use serde_json::{Map, Value};
+use std::collections::BTreeMap;
+
+/// Anthropic API 版本号：唯一权威常量。
+pub const ANTHROPIC_VERSION: &str = "2023-06-01";
+
+/// extraBody 不得覆写的请求骨架键。
+const RESERVED_REQUEST_KEYS: &[&str] = &["model", "messages", "stream", "stream_options"];
+
+/// 按协议族生成鉴权 HTTP 头（密钥自动 trim）。
+pub fn auth_headers(provider: &Provider) -> Vec<(String, String)> {
+    let key = provider.api_key.trim();
+    match provider.provider_type {
+        ProviderType::OpenAI | ProviderType::OpenAIResponses => {
+            vec![("Authorization".to_string(), format!("Bearer {key}"))]
+        }
+        ProviderType::Claude => vec![
+            ("x-api-key".to_string(), key.to_string()),
+            ("anthropic-version".to_string(), ANTHROPIC_VERSION.to_string()),
+        ],
+        ProviderType::Google => vec![("x-goog-api-key".to_string(), key.to_string())],
+    }
+}
+
+/// HTTP 非 2xx 状态码 → 面向用户的中文可读提示。
+pub fn http_failure_message(code: u16) -> String {
+    match code {
+        400 => "请求被拒绝（400）：请求参数不符合服务端要求".to_string(),
+        401 => "认证失败（401）：API 密钥无效或已过期，请检查提供商设置".to_string(),
+        403 => "无访问权限（403）：密钥被拒绝或无权访问该模型".to_string(),
+        404 => "接口不存在（404）：请检查基础地址与模型 ID".to_string(),
+        429 => "触发限流（429）：请求过频或余额不足，请稍后重试".to_string(),
+        500..=599 => format!("服务端错误（{code}）：服务暂时不可用，请稍后重试"),
+        _ => format!("请求失败（{code}）"),
+    }
+}
+
+/// 解析 HTTP `Retry-After` 头（目前支持标准秒数形式，转为毫秒）。
+pub fn parse_retry_after_ms(raw: Option<&str>) -> Option<u64> {
+    raw?.trim().parse::<u64>().ok().map(|sec| sec.saturating_mul(1000))
+}
+
+/// 剥离请求骨架保留键，确保 `extra_body` 只能增改扩展参数。
+pub fn without_reserved_keys(overlay: &Map<String, Value>) -> Map<String, Value> {
+    overlay
+        .iter()
+        .filter(|(k, _)| !RESERVED_REQUEST_KEYS.contains(&k.as_str()))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect()
+}
+
+/// 附加请求体片段深度合并：对象递归合并，标量/数组覆盖，`Value::Null` 摘除该键并清理空对象。
+pub fn deep_merge_json(mut base: Map<String, Value>, overlay: Option<&Map<String, Value>>) -> Map<String, Value> {
+    let Some(overlay) = overlay else {
+        return base;
+    };
+    if overlay.is_empty() {
+        return base;
+    }
+    for (key, value) in overlay {
+        match value {
+            Value::Null => {
+                base.remove(key);
+            }
+            Value::Object(overlay_obj) => {
+                if let Some(Value::Object(existing_obj)) = base.remove(key) {
+                    let merged = deep_merge_json(existing_obj, Some(overlay_obj));
+                    base.insert(key.clone(), Value::Object(merged));
+                } else {
+                    let cleaned = deep_merge_json(Map::new(), Some(overlay_obj));
+                    if !cleaned.is_empty() {
+                        base.insert(key.clone(), Value::Object(cleaned));
+                    }
+                }
+            }
+            other => {
+                base.insert(key.clone(), other.clone());
+            }
+        }
+    }
+    base
+}
+
+/// 解析单条 SSE 文本行（与 JVM `SseFrameDecoder` 语义完全一致）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SseFrame {
+    Data(String),
+    Done,
+    Ignore,
+}
+
+pub fn decode_sse_line(line: &str) -> SseFrame {
+    let line = line.trim_end_matches('\r');
+    if line.starts_with("event:") || !line.starts_with("data:") {
+        return SseFrame::Ignore;
+    }
+    let payload = line["data:".len()..].trim();
+    if payload.is_empty() {
+        return SseFrame::Ignore;
+    }
+    if payload == "[DONE]" {
+        return SseFrame::Done;
+    }
+    SseFrame::Data(payload.to_string())
+}
+
+/// 仅抽提对话历史前的连续 system/developer 为顶层系统指令；
+/// 尾部/中间的 system/developer 就地转为 `<system-reminder>` user 块，保护 KV 缓存前缀并避免 Claude/Gemini 400。
+#[derive(Debug, Clone)]
+pub struct PartitionedSystemPrompt {
+    pub leading_system: String,
+    pub conversation: Vec<PromptMessage>,
+}
+
+pub fn is_system_role(role: &str) -> bool {
+    role == "system" || role == "developer"
+}
+
+pub fn partition_leading_system(messages: &[PromptMessage]) -> PartitionedSystemPrompt {
+    let Some(first_conv) = messages.iter().position(|m| !is_system_role(&m.role)) else {
+        let leading = messages
+            .iter()
+            .map(|m| m.texts.join("\n"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        return PartitionedSystemPrompt {
+            leading_system: leading,
+            conversation: Vec::new(),
+        };
+    };
+
+    let leading = messages[..first_conv]
+        .iter()
+        .map(|m| m.texts.join("\n"))
+        .collect::<Vec<_>>()
+        .join("\n");
+
+    let mut conversation = Vec::with_capacity(messages.len() - first_conv);
+    for msg in &messages[first_conv..] {
+        if is_system_role(&msg.role) {
+            if let Some(reminder) = wrap_inline_system_reminder(&msg.texts) {
+                conversation.push(PromptMessage::text("user", reminder));
+            }
+        } else {
+            conversation.push(msg.clone());
+        }
+    }
+
+    PartitionedSystemPrompt {
+        leading_system: leading,
+        conversation,
+    }
+}
+
+pub fn wrap_inline_system_reminder(texts: &[String]) -> Option<String> {
+    let joined = texts.join("\n");
+    let trimmed = joined.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if trimmed.starts_with("<system-reminder>") && trimmed.ends_with("</system-reminder>") {
+        Some(trimmed.to_string())
+    } else {
+        Some(format!("<system-reminder>\n{trimmed}\n</system-reminder>"))
+    }
+}
+
+/// 把 `PromptImage` 提取为 `(mime_type, base64_data)`，供 Claude / Gemini 内联图像使用。
+pub fn encode_image_inline(img: &PromptImage) -> Option<(String, String)> {
+    if let Some(data) = &img.base64_data {
+        if !data.is_empty() {
+            let mime = img
+                .mime_type
+                .clone()
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| "image/png".to_string());
+            return Some((mime, data.clone()));
+        }
+    }
+    if let Some(rest) = img.url.strip_prefix("data:") {
+        let (meta, data) = rest.split_once(";base64,")?;
+        if !data.is_empty() {
+            let mime = if meta.is_empty() { "image/png" } else { meta };
+            return Some((mime.to_string(), data.to_string()));
+        }
+    }
+    // 若为本地文件路径，尝试读取并 Base64 编码
+    let path = std::path::Path::new(&img.url);
+    if path.is_file() {
+        if let Ok(bytes) = std::fs::read(path) {
+            let mime = img.mime_type.clone().unwrap_or_else(|| guess_image_mime(path));
+            let b64 = base64::engine::general_purpose::STANDARD.encode(bytes);
+            return Some((mime, b64));
+        }
+    }
+    None
+}
+
+/// 把 `PromptImage` 规范化为 OpenAI `image_url`（远程 URL / `data:` URI 直接透传，其余转 `data:` URI）。
+pub fn image_url_for_openai(img: &PromptImage) -> Option<String> {
+    if img.url.starts_with("http://")
+        || img.url.starts_with("https://")
+        || img.url.starts_with("data:")
+    {
+        return Some(img.url.clone());
+    }
+    let (mime, b64) = encode_image_inline(img)?;
+    Some(format!("data:{mime};base64,{b64}"))
+}
+
+fn guess_image_mime(path: &std::path::Path) -> String {
+    match path
+        .extension()
+        .and_then(|s| s.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .as_deref()
+    {
+        Some("jpg") | Some("jpeg") => "image/jpeg".to_string(),
+        Some("webp") => "image/webp".to_string(),
+        Some("gif") => "image/gif".to_string(),
+        _ => "image/png".to_string(),
+    }
+}
+
+/// 流式 tool_calls 单槽位累积器。
+#[derive(Debug, Default)]
+pub struct ToolCallAcc {
+    pub id: Option<String>,
+    pub name: Option<String>,
+    pub arguments: String,
+    pub start_emitted: bool,
+    pub thought_signature: Option<String>,
+}
+
+/// 流式协议专有块单槽位累积器（Claude thinking / OpenAI Responses 加密推理块）。
+#[derive(Debug, Default)]
+pub struct NativeBlockAcc {
+    pub block_type: Option<String>,
+    pub text: String,
+    pub signature: Option<String>,
+}
+
+/// 协议给出终止原因时只放行成功原因；其余一律转 Failed（防止截断回复授权工具执行）。
+pub fn stream_end(reason: Option<&str>, successful_reasons: &[&str]) -> Option<ChatStreamEvent> {
+    let reason = reason.filter(|s| !s.is_empty())?;
+    if successful_reasons.contains(&reason) {
+        Some(ChatStreamEvent::done())
+    } else {
+        Some(incomplete_stream(reason))
+    }
+}
+
+pub fn incomplete_stream(reason: &str) -> ChatStreamEvent {
+    ChatStreamEvent::failed(format!("生成未完成（{reason}）"))
+}
+
+/// 仅在成功终态后调用：整批工具参数 JSON 校验通过才允许发出 `ToolCalls`。
+pub fn completed_tool_calls(
+    accumulated: &BTreeMap<i32, ToolCallAcc>,
+) -> Result<Vec<ToolCall>, String> {
+    let mut out = Vec::new();
+    for (&index, acc) in accumulated {
+        let name = acc.name.as_deref().unwrap_or("");
+        if name.trim().is_empty() {
+            continue;
+        }
+        let raw = acc.arguments.trim();
+        let arguments = if raw.is_empty() {
+            Map::new()
+        } else {
+            let parsed: Value = serde_json::from_str(raw)
+                .map_err(|_| format!("工具调用「{name}」参数 JSON 不完整或格式错误"))?;
+            match parsed {
+                Value::Object(map) => map,
+                _ => return Err(format!("工具调用「{name}」参数 JSON 不完整或格式错误")),
+            }
+        };
+        out.push(ToolCall {
+            id: acc
+                .id
+                .clone()
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| format!("call_{index}")),
+            name: name.to_string(),
+            arguments,
+            thought_signature: acc.thought_signature.clone(),
+        });
+    }
+    Ok(out)
+}
+
+/// JSON 对象便捷取字符串字段（非字符串或 null 返回 None）。
+pub fn json_str<'a>(obj: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
+    obj.get(key).and_then(Value::as_str)
+}
+
+/// JSON 对象便捷取 i64 字段。
+pub fn json_i64(obj: &Map<String, Value>, key: &str) -> Option<i64> {
+    obj.get(key).and_then(Value::as_i64)
+}
+
+/// JSON 对象便捷取 i32 字段。
+pub fn json_i32(obj: &Map<String, Value>, key: &str) -> Option<i32> {
+    obj.get(key)
+        .and_then(Value::as_i64)
+        .and_then(|v| i32::try_from(v).ok())
+}

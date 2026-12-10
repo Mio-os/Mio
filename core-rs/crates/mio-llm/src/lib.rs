@@ -1,3 +1,418 @@
-//! 四家大模型协议流式适配与瞬态重试（OpenAI Chat/Responses、Claude、Gemini，M1 填充）。
+//! 四家大模型协议流式适配与瞬态重试引擎（OpenAI Chat / OpenAI Responses / Claude / Gemini）。
+
+pub mod client;
+pub mod format;
+pub mod retry;
+pub mod types;
+pub mod util;
+
+pub use client::LlmClient;
+pub use format::{format_for, replay_sse_lines, ChatStreamFormat, HttpRequestSpec, StreamDriver};
+pub use retry::{
+    classify_retry, retry_reason, LlmRetryConfig, RetryDecision, DEFAULT_FIRST_BYTE_TIMEOUT,
+    DEFAULT_STREAM_IDLE_TIMEOUT,
+};
+pub use types::{
+    BlockKind, ChatStreamEvent, ChatStreamRequest, LlmError, NativeBlock, PromptImage,
+    PromptMessage, ReportedTokens, TokenUsage, ToolCall, ToolDefinition,
+};
 
 pub const CRATE_NAME: &str = "mio-llm";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::body::Body;
+    use axum::http::{header, StatusCode};
+    use axum::response::{IntoResponse, Response};
+    use axum::routing::post;
+    use axum::Router;
+    use mio_model::{Provider, ProviderKind, ProviderType};
+    use serde_json::{json, Map};
+    use std::collections::BTreeMap;
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::sync::Arc;
+    use std::time::Duration;
+    use tokio::net::TcpListener;
+    use tokio_util::sync::CancellationToken;
+
+    fn sample_provider(provider_type: ProviderType, base_url: &str) -> Provider {
+        Provider {
+            id: "prov-1".into(),
+            name: "Test".into(),
+            provider_type,
+            base_url: base_url.into(),
+            api_key: "  sk-test-key  ".into(),
+            path: String::new(),
+            enabled: true,
+            kind: ProviderKind::Model,
+            thinking_passback: true,
+        }
+    }
+
+    fn sample_request(provider_type: ProviderType, model_id: &str) -> ChatStreamRequest {
+        ChatStreamRequest {
+            messages: vec![
+                PromptMessage::text("system", "You are Mio."),
+                PromptMessage::text("user", "Hello"),
+            ],
+            model_id: model_id.into(),
+            provider: sample_provider(provider_type, ""),
+            max_tokens: Some(1024),
+            tools: vec![ToolDefinition {
+                name: "get_weather".into(),
+                description: "Get weather".into(),
+                input_schema: json!({
+                    "type": "object",
+                    "properties": { "city": { "type": "string" } },
+                    "required": ["city"]
+                }),
+            }],
+            temperature: Some(0.5),
+            top_p: None,
+            extra_body: None,
+            extra_headers: BTreeMap::new(),
+        }
+    }
+
+    #[test]
+    fn openai_request_and_sse_replay_with_thinking_and_tools() {
+        let mut req = sample_request(ProviderType::OpenAI, "deepseek-reasoner");
+        let mut extra = Map::new();
+        extra.insert("model".into(), json!("hacked-model"));
+        extra.insert("presence_penalty".into(), json!(0.2));
+        req.extra_body = Some(extra);
+
+        let spec = format_for(ProviderType::OpenAI).build_request(&req);
+        assert_eq!(spec.url, "https://api.openai.com/v1/chat/completions");
+        assert!(spec
+            .headers
+            .iter()
+            .any(|(k, v)| k == "Authorization" && v == "Bearer sk-test-key"));
+        assert_eq!(spec.body["model"], "deepseek-reasoner");
+        assert_eq!(spec.body["presence_penalty"], 0.2);
+
+        let sse = r#"
+data: {"choices":[{"delta":{"reasoning_content":"先分析问题"},"finish_reason":null}]}
+data: {"choices":[{"delta":{"content":"好的，我来查天气。","tool_calls":[{"index":0,"id":"call_1","function":{"name":"get_","arguments":"{\"ci"}}]},"finish_reason":null}]}
+data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"weather","arguments":"ty\":\"Beijing\"}"}}]},"finish_reason":"tool_calls"}]}
+data: {"choices":[],"usage":{"prompt_tokens":120,"completion_tokens":45,"prompt_tokens_details":{"cached_tokens":64}}}
+data: [DONE]
+"#;
+        let events = replay_sse_lines(ProviderType::OpenAI, sse);
+        assert_eq!(
+            events[0],
+            ChatStreamEvent::ThinkingDelta("先分析问题".into())
+        );
+        // 文本尾巴必须在 ToolCallStart 之前到达
+        assert_eq!(
+            events[1],
+            ChatStreamEvent::TextDelta("好的，我来查天气。".into())
+        );
+        assert_eq!(events[2], ChatStreamEvent::ToolCallStart("get_".into()));
+        let calls = events.iter().find_map(|e| match e {
+            ChatStreamEvent::ToolCalls(c) => Some(c.clone()),
+            _ => None,
+        });
+        let calls = calls.expect("expected ToolCalls");
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].id, "call_1");
+        assert_eq!(calls[0].name, "get_weather");
+        assert_eq!(calls[0].arguments["city"], "Beijing");
+
+        let done = events.last().unwrap();
+        match done {
+            ChatStreamEvent::Done { usage: Some(u), .. } => {
+                assert_eq!(u.prompt_tokens, 120);
+                assert_eq!(u.cached_tokens, 64);
+                assert_eq!(u.completion_tokens, 45);
+            }
+            other => panic!("expected Done with usage, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn openai_responses_sse_replay_encrypted_reasoning_and_tool_call() {
+        let req = sample_request(ProviderType::OpenAIResponses, "gpt-5");
+        let spec = format_for(ProviderType::OpenAIResponses).build_request(&req);
+        assert_eq!(spec.url, "https://api.openai.com/v1/responses");
+        assert_eq!(spec.body["store"], false);
+        assert_eq!(spec.body["max_output_tokens"], 1024);
+
+        let sse = r#"
+data: {"type":"response.reasoning_summary_text.delta","delta":"推理摘要"}
+data: {"type":"response.output_item.done","output_index":0,"item":{"type":"reasoning","id":"rs_1","summary":[],"encrypted_content":"enc_abc123"}}
+data: {"type":"response.output_text.delta","delta":"正在查询"}
+data: {"type":"response.output_item.added","output_index":1,"item":{"type":"function_call","call_id":"fc_9","name":"get_weather","arguments":""}}
+data: {"type":"response.function_call_arguments.delta","output_index":1,"delta":"{\"city\":\"Shanghai\"}"}
+data: {"type":"response.completed","response":{"usage":{"input_tokens":80,"output_tokens":30,"input_tokens_details":{"cached_tokens":20}}}}
+"#;
+        let events = replay_sse_lines(ProviderType::OpenAIResponses, sse);
+        assert!(events
+            .iter()
+            .any(|e| matches!(e, ChatStreamEvent::ThinkingDelta(t) if t == "推理摘要")));
+        assert!(events
+            .iter()
+            .any(|e| matches!(e, ChatStreamEvent::TextDelta(t) if t == "正在查询")));
+        assert!(events
+            .iter()
+            .any(|e| matches!(e, ChatStreamEvent::ToolCallStart(n) if n == "get_weather")));
+        let nb = events.iter().find_map(|e| match e {
+            ChatStreamEvent::NativeBlockReceived(b) => Some(b.clone()),
+            _ => None,
+        });
+        let nb = nb.expect("expected encrypted reasoning native block");
+        assert_eq!(nb.protocol, ProviderType::OpenAIResponses);
+        assert_eq!(nb.payload["encrypted_content"], "enc_abc123");
+    }
+
+    #[test]
+    fn claude_request_merges_trailing_system_and_preserves_thinking_signature_and_usage() {
+        let mut req = sample_request(ProviderType::Claude, "claude-sonnet-4-5");
+        req.messages.push(PromptMessage::text("assistant", "Hi!"));
+        req.messages
+            .push(PromptMessage::text("system", "Dynamic reminder"));
+        req.messages.push(PromptMessage::text("user", "Follow up"));
+        let mut extra = Map::new();
+        extra.insert(
+            "thinking".into(),
+            json!({ "type": "enabled", "budget_tokens": 2048, "display": "updates" }),
+        );
+        req.extra_body = Some(extra);
+
+        let spec = format_for(ProviderType::Claude).build_request(&req);
+        assert_eq!(spec.url, "https://api.anthropic.com/v1/messages");
+        assert!(spec
+            .headers
+            .iter()
+            .any(|(k, v)| k == "anthropic-beta" && v == "thinking-display-updates-2026-08-18"));
+        assert_eq!(spec.body["system"], "You are Mio.");
+        // 动态尾部 system + 后续 user 被合并为同一条 role=user，避免 Claude 400
+        let msgs = spec.body["messages"].as_array().unwrap();
+        assert_eq!(msgs.len(), 3);
+        assert_eq!(msgs[2]["role"], "user");
+        assert_eq!(msgs[2]["content"].as_array().unwrap().len(), 2);
+
+        let sse = r#"
+data: {"type":"message_start","message":{"usage":{"input_tokens":10,"cache_read_input_tokens":90,"cache_creation_input_tokens":50}}}
+data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}}
+data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"深度思考中"}}
+data: {"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"sig_xyz"}}
+data: {"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}}
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"最终答案"}}
+data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":25}}
+data: {"type":"message_stop"}
+"#;
+        let events = replay_sse_lines(ProviderType::Claude, sse);
+        assert!(events
+            .iter()
+            .any(|e| matches!(e, ChatStreamEvent::ThinkingDelta(t) if t == "深度思考中")));
+        assert!(events
+            .iter()
+            .any(|e| matches!(e, ChatStreamEvent::TextDelta(t) if t == "最终答案")));
+        assert!(events.iter().any(|e| matches!(
+            e,
+            ChatStreamEvent::ContentOrder(o) if o == &vec![BlockKind::Native, BlockKind::Text]
+        )));
+        let nb = events
+            .iter()
+            .find_map(|e| match e {
+                ChatStreamEvent::NativeBlockReceived(b) => Some(b),
+                _ => None,
+            })
+            .expect("expected Claude thinking block");
+        assert_eq!(nb.payload["signature"], "sig_xyz");
+        assert_eq!(nb.payload["thinking"], "深度思考中");
+
+        match events.last().unwrap() {
+            ChatStreamEvent::Done { usage: Some(u), .. } => {
+                // exclusive_input = true => 10 + 90 + 50 = 150
+                assert_eq!(u.prompt_tokens, 150);
+                assert_eq!(u.cached_tokens, 90);
+                assert_eq!(u.completion_tokens, 25);
+            }
+            other => panic!("expected Done with merged usage, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn gemini_request_and_sse_replay_with_thought_signature() {
+        let req = sample_request(ProviderType::Google, "gemini-3-pro");
+        let spec = format_for(ProviderType::Google).build_request(&req);
+        assert_eq!(
+            spec.url,
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-pro:streamGenerateContent?alt=sse"
+        );
+        assert!(spec
+            .headers
+            .iter()
+            .any(|(k, v)| k == "x-goog-api-key" && v == "sk-test-key"));
+
+        let sse = r#"
+data: {"candidates":[{"content":{"parts":[{"text":"思考步骤","thought":true}]}}]}
+data: {"candidates":[{"content":{"parts":[{"text":"准备查天气"},{"functionCall":{"id":"g_call_1","name":"get_weather","args":{"city":"Shenzhen"}},"thoughtSignature":"ts_999"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":40,"candidatesTokenCount":12,"cachedContentTokenCount":8}}
+"#;
+        let events = replay_sse_lines(ProviderType::Google, sse);
+        assert_eq!(events[0], ChatStreamEvent::ThinkingDelta("思考步骤".into()));
+        assert_eq!(events[1], ChatStreamEvent::TextDelta("准备查天气".into()));
+        assert_eq!(
+            events[2],
+            ChatStreamEvent::ToolCallStart("get_weather".into())
+        );
+        let calls = events
+            .iter()
+            .find_map(|e| match e {
+                ChatStreamEvent::ToolCalls(c) => Some(c),
+                _ => None,
+            })
+            .expect("expected ToolCalls");
+        assert_eq!(calls[0].id, "g_call_1");
+        assert_eq!(calls[0].thought_signature.as_deref(), Some("ts_999"));
+        assert_eq!(calls[0].arguments["city"], "Shenzhen");
+    }
+
+    #[test]
+    fn truncated_finish_reason_rejects_tool_calls() {
+        let sse = r#"
+data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"rm","arguments":"{\"a\":1}"}}]},"finish_reason":"length"}]}
+data: [DONE]
+"#;
+        let events = replay_sse_lines(ProviderType::OpenAI, sse);
+        assert!(!events
+            .iter()
+            .any(|e| matches!(e, ChatStreamEvent::ToolCalls(_))));
+        assert!(matches!(
+            events.last(),
+            Some(ChatStreamEvent::Failed { message, .. }) if message.contains("length")
+        ));
+    }
+
+    #[test]
+    fn retry_policy_rules_match_jvm() {
+        let cfg = LlmRetryConfig::default();
+        let err_401 = LlmError::HttpStatus {
+            status_code: 401,
+            message: "auth".into(),
+            retry_after_ms: None,
+        };
+        assert_eq!(classify_retry(&err_401, false, 0, &cfg), RetryDecision::Stop);
+
+        let err_429 = LlmError::HttpStatus {
+            status_code: 429,
+            message: "rate limit".into(),
+            retry_after_ms: Some(5000),
+        };
+        match classify_retry(&err_429, false, 0, &cfg) {
+            RetryDecision::Retry(d) => assert!(d >= Duration::from_millis(3500)),
+            RetryDecision::Stop => panic!("429 before content must retry"),
+        }
+        // 已发出内容后禁止重试
+        assert_eq!(classify_retry(&err_429, true, 0, &cfg), RetryDecision::Stop);
+        // 超过重试次数停止
+        assert_eq!(classify_retry(&err_429, false, 3, &cfg), RetryDecision::Stop);
+    }
+
+    #[tokio::test]
+    async fn live_mock_server_retries_429_and_streams_sse() {
+        let attempts = Arc::new(AtomicU32::new(0));
+        let counter = attempts.clone();
+
+        let app = Router::new().route(
+            "/chat/completions",
+            post(move || {
+                let counter = counter.clone();
+                async move {
+                    let n = counter.fetch_add(1, Ordering::SeqCst);
+                    if n == 0 {
+                        return Response::builder()
+                            .status(StatusCode::TOO_MANY_REQUESTS)
+                            .header("Retry-After", "0")
+                            .body(Body::from("rate limited"))
+                            .unwrap();
+                    }
+                    let sse = concat!(
+                        "data: {\"choices\":[{\"delta\":{\"content\":\"你好\"},\"finish_reason\":null}]}\n\n",
+                        "data: {\"choices\":[{\"delta\":{\"content\":\"，世界\"},\"finish_reason\":\"stop\"}]}\n\n",
+                        "data: [DONE]\n\n"
+                    );
+                    Response::builder()
+                        .status(StatusCode::OK)
+                        .header(header::CONTENT_TYPE, "text/event-stream")
+                        .body(Body::from(sse))
+                        .unwrap()
+                        .into_response()
+                }
+            }),
+        );
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+
+        let mut req = sample_request(ProviderType::OpenAI, "gpt-4o-mini");
+        req.provider.base_url = format!("http://{addr}");
+
+        let client = LlmClient::new()
+            .unwrap()
+            .with_timeouts(Duration::from_secs(5), Duration::from_secs(5));
+        let retry_cfg = LlmRetryConfig {
+            backoff_base_ms: 20,
+            backoff_cap_ms: 50,
+            ..LlmRetryConfig::default()
+        };
+
+        let mut rx = client.stream(req, CancellationToken::new(), retry_cfg);
+        let mut texts = String::new();
+        let mut saw_done = false;
+        while let Some(ev) = rx.recv().await {
+            match ev {
+                ChatStreamEvent::TextDelta(t) => texts.push_str(&t),
+                ChatStreamEvent::Done { .. } => saw_done = true,
+                ChatStreamEvent::Failed { message, .. } => panic!("unexpected failure: {message}"),
+                _ => {}
+            }
+        }
+        assert_eq!(attempts.load(Ordering::SeqCst), 2);
+        assert_eq!(texts, "你好，世界");
+        assert!(saw_done);
+    }
+
+    #[tokio::test]
+    async fn live_mock_server_cancellation_aborts_immediately() {
+        let app = Router::new().route(
+            "/chat/completions",
+            post(|| async {
+                tokio::time::sleep(Duration::from_secs(10)).await;
+                StatusCode::OK
+            }),
+        );
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+
+        let mut req = sample_request(ProviderType::OpenAI, "gpt-4o-mini");
+        req.provider.base_url = format!("http://{addr}");
+
+        let client = LlmClient::new()
+            .unwrap()
+            .with_timeouts(Duration::from_secs(10), Duration::from_secs(10));
+        let cancel = CancellationToken::new();
+        let cancel_clone = cancel.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            cancel_clone.cancel();
+        });
+
+        let (tx, _rx) = tokio::sync::mpsc::channel(8);
+        let mut emitted = false;
+        let res = client
+            .stream_once(&req, cancel, &tx, &mut emitted)
+            .await;
+        assert!(matches!(res, Err(LlmError::Cancelled)));
+    }
+}
