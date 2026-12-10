@@ -3,6 +3,7 @@ package com.mine.mio.core.repository
 import com.mine.mio.core.database.entity.AssistantEntity
 import com.mine.mio.core.database.entity.MessageEntity
 import com.mine.mio.core.database.entity.McpServerEntity
+import com.mine.mio.core.database.entity.ModelEntity
 import com.mine.mio.core.database.entity.ProviderEntity
 import com.mine.mio.core.database.entity.SessionEntity
 import com.mine.mio.core.model.Assistant
@@ -15,14 +16,21 @@ import com.mine.mio.core.model.GenerationStats
 import com.mine.mio.core.model.McpServer
 import com.mine.mio.core.model.McpTransport
 import com.mine.mio.core.model.MessageSource
+import com.mine.mio.core.model.Modality
+import com.mine.mio.core.model.ModelInfo
+import com.mine.mio.core.model.ModelType
 import com.mine.mio.core.model.ReceiptPlacement
 import com.mine.mio.core.model.Provider
 import com.mine.mio.core.model.ProviderKind
 import com.mine.mio.core.model.ProviderType
 import com.mine.mio.core.model.SessionType
+import com.mine.mio.core.model.ThinkingConfig
 import com.mine.mio.core.model.TokenUsage
 import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.repository.security.ApiKeyCipher
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
 
 // 实体 ↔ 领域模型映射：枚举存 .name 字符串（解析失败回退默认），可空引用用「空串 ↔ null」互转
 // 时间戳/排序由各 RepositoryImpl 在 upsert 时补齐，不由映射负责
@@ -54,7 +62,69 @@ internal fun Provider.toEntity(cipher: ApiKeyCipher) = ProviderEntity(
     thinkingPassback = thinkingPassback,
 )
 
-// ---- Model → 已拆出至 MappersModel.kt----
+// ---- Model ----
+
+private val thinkingJson = Json {
+    encodeDefaults = true
+    ignoreUnknownKeys = true
+}
+
+internal fun ModelInfo.toEntity() = ModelEntity(
+    id = id,
+    wireId = wireId,
+    displayName = name,
+    providerId = providerId,
+    type = type.name,
+    inputModalities = inputModalities.joinToString(",") { it.name },
+    outputModalities = outputModalities.joinToString(",") { it.name },
+    contextTokens = contextTokens,
+    temperature = temperature,
+    topP = topP,
+    maxOutputTokens = maxOutputTokens,
+    thinkingConfig = thinking?.let { thinkingJson.encodeToString(ThinkingConfig.serializer(), it) }.orEmpty(),
+    capabilityConfig = capabilityConfig,
+    enabled = true,
+)
+
+internal fun ModelEntity.toDomain(providerName: String) = ModelInfo(
+    id = id,
+    wireId = wireId.ifBlank { id },
+    name = displayName,
+    providerId = providerId,
+    providerName = providerName,
+    type = runCatching { ModelType.valueOf(type) }.getOrDefault(ModelType.CHAT),
+    inputModalities = inputModalities.toModalities(),
+    outputModalities = outputModalities.toModalities(),
+    contextTokens = contextTokens,
+    temperature = temperature,
+    topP = topP,
+    maxOutputTokens = maxOutputTokens,
+    thinking = thinkingConfig.toThinkingConfig(),
+    capabilityConfig = capabilityConfig,
+)
+
+private fun String.toThinkingConfig(): ThinkingConfig? =
+    takeIf { it.isNotBlank() }?.let { raw ->
+        runCatching { thinkingJson.decodeFromString(ThinkingConfig.serializer(), raw) }.getOrNull()
+    }
+
+private fun String.toModalities(): Set<Modality> =
+    if (isBlank()) setOf(Modality.TEXT)
+    else split(",").mapNotNull { runCatching { Modality.valueOf(it.trim()) }.getOrNull() }.toSet()
+
+// ---- JSON 列表列编解码 ----
+
+internal fun List<String>.toJsonArrayString(): String =
+    JsonArray(map { JsonPrimitive(it) }).toString()
+
+internal fun String.fromJsonArrayString(): List<String> =
+    runCatching {
+        val array = Json.parseToJsonElement(this) as? JsonArray ?: return emptyList()
+        array.mapNotNull { el ->
+            val p = el as? JsonPrimitive ?: return@mapNotNull null
+            if (p.isString) p.content else null
+        }
+    }.getOrDefault(emptyList())
 
 // ---- Assistant ----
 

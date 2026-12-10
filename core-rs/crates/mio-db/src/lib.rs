@@ -1,9 +1,14 @@
+pub mod blob_store;
+mod entities;
+mod messages;
+mod schema;
+
+use crate::blob_store::{MessagePartBlobStore, DIR_NAME};
 use mio_model::{
-    Assistant, ChatSession, Modality, ModelInfo, ModelType, Provider, ProviderKind, ProviderType,
-    SessionType,
+    Assistant, ChatMessage, ChatMessagePart, ChatSession, ModelInfo, Provider, SelectionDto,
+    SessionTimeline, SetSelectionDto, TimelineWindow, TimelineWindowRequest,
 };
-use rusqlite::{params, Connection, OpenFlags};
-use std::collections::HashMap;
+use rusqlite::{Connection, OpenFlags};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use thiserror::Error;
@@ -16,16 +21,19 @@ pub enum DbError {
     Io(#[from] std::io::Error),
     #[error("database lock poisoned")]
     Poisoned,
+    #[error("blocking db task cancelled: {0}")]
+    Join(String),
 }
 
 #[derive(Clone)]
 pub struct MioDb {
     path: PathBuf,
     conn: Arc<Mutex<Connection>>,
+    blob_store: Option<MessagePartBlobStore>,
 }
 
 impl MioDb {
-    /// 打开或初始化 `<db_path>`（兼容现役 Room `MioDatabase` v3 表结构）。
+    /// 打开或初始化 `<db_path>`，并自动挂接溢出分片目录 `<data_root>/part_blobs`。
     pub fn open(db_path: impl AsRef<Path>) -> Result<Self, DbError> {
         let path = db_path.as_ref().to_path_buf();
         if let Some(parent) = path.parent() {
@@ -35,21 +43,36 @@ impl MioDb {
             &path,
             OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE,
         )?;
-        Self::apply_pragmas(&conn)?;
-        Self::ensure_core_schema(&conn)?;
+        schema::apply_pragmas(&conn)?;
+        schema::ensure_core_schema(&conn)?;
+
+        let blob_root = path
+            .parent()
+            .and_then(|p| {
+                if p.file_name().and_then(|n| n.to_str()) == Some("databases") {
+                    p.parent()
+                } else {
+                    Some(p)
+                }
+            })
+            .unwrap_or_else(|| Path::new("."))
+            .join(DIR_NAME);
+
         Ok(Self {
             path,
             conn: Arc::new(Mutex::new(conn)),
+            blob_store: Some(MessagePartBlobStore::new(blob_root)),
         })
     }
 
     pub fn open_in_memory() -> Result<Self, DbError> {
         let conn = Connection::open_in_memory()?;
-        Self::apply_pragmas(&conn)?;
-        Self::ensure_core_schema(&conn)?;
+        schema::apply_pragmas(&conn)?;
+        schema::ensure_core_schema(&conn)?;
         Ok(Self {
             path: PathBuf::from(":memory:"),
             conn: Arc::new(Mutex::new(conn)),
+            blob_store: None,
         })
     }
 
@@ -57,317 +80,321 @@ impl MioDb {
         &self.path
     }
 
-    fn apply_pragmas(conn: &Connection) -> Result<(), DbError> {
-        conn.execute_batch(
-            "PRAGMA journal_mode = WAL;
-             PRAGMA synchronous = NORMAL;
-             PRAGMA foreign_keys = ON;
-             PRAGMA busy_timeout = 5000;",
-        )?;
-        Ok(())
+    /// 异步安全包装：所有数据库阻塞操作统一下放 `tokio::task::spawn_blocking`，绝不阻塞异步工作线程。
+    pub async fn run_blocking<F, T>(&self, f: F) -> Result<T, DbError>
+    where
+        F: FnOnce(&MioDb) -> Result<T, DbError> + Send + 'static,
+        T: Send + 'static,
+    {
+        let db = self.clone();
+        tokio::task::spawn_blocking(move || f(&db))
+            .await
+            .map_err(|e| DbError::Join(e.to_string()))?
     }
 
-    /// 仅当新库缺表时按 Room MioDatabase v3 对齐建表，绝不改动既有表结构或清数据。
-    fn ensure_core_schema(conn: &Connection) -> Result<(), DbError> {
-        conn.execute_batch(
-            "CREATE TABLE IF NOT EXISTS assistant (
-                id TEXT NOT NULL PRIMARY KEY,
-                name TEXT NOT NULL,
-                avatar TEXT NOT NULL DEFAULT '',
-                description TEXT NOT NULL DEFAULT '',
-                personality TEXT NOT NULL DEFAULT '',
-                scenario TEXT NOT NULL DEFAULT '',
-                first_message TEXT NOT NULL DEFAULT '',
-                mes_examples TEXT NOT NULL DEFAULT '',
-                alternate_greetings TEXT NOT NULL DEFAULT '[]',
-                sort_order INTEGER NOT NULL DEFAULT 0,
-                created_at INTEGER NOT NULL DEFAULT 0,
-                updated_at INTEGER NOT NULL DEFAULT 0
-            );
-            CREATE TABLE IF NOT EXISTS provider (
-                id TEXT NOT NULL PRIMARY KEY,
-                name TEXT NOT NULL,
-                provider_type TEXT NOT NULL,
-                base_url TEXT NOT NULL DEFAULT '',
-                api_key TEXT NOT NULL DEFAULT '',
-                path TEXT NOT NULL DEFAULT '',
-                enabled INTEGER NOT NULL DEFAULT 1,
-                sort_order INTEGER NOT NULL DEFAULT 0,
-                provider_kind TEXT NOT NULL DEFAULT 'MODEL',
-                thinking_passback INTEGER NOT NULL DEFAULT 1
-            );
-            CREATE TABLE IF NOT EXISTS model (
-                id TEXT NOT NULL PRIMARY KEY,
-                wire_id TEXT NOT NULL,
-                display_name TEXT NOT NULL,
-                provider_id TEXT NOT NULL,
-                model_type TEXT NOT NULL DEFAULT 'CHAT',
-                input_modalities TEXT NOT NULL DEFAULT 'TEXT',
-                output_modalities TEXT NOT NULL DEFAULT 'TEXT',
-                context_tokens INTEGER NOT NULL DEFAULT 0,
-                temperature REAL,
-                top_p REAL,
-                max_output_tokens INTEGER,
-                thinking_config TEXT,
-                capability_config TEXT NOT NULL DEFAULT '',
-                enabled INTEGER NOT NULL DEFAULT 1
-            );
-            CREATE TABLE IF NOT EXISTS session (
-                id TEXT NOT NULL PRIMARY KEY,
-                assistant_id TEXT NOT NULL DEFAULT '',
-                title TEXT NOT NULL,
-                created_at INTEGER NOT NULL DEFAULT 0,
-                updated_at INTEGER NOT NULL DEFAULT 0,
-                pinned INTEGER NOT NULL DEFAULT 0,
-                parent_session_id TEXT,
-                origin_message_id TEXT,
-                session_type TEXT NOT NULL DEFAULT 'MAIN',
-                depth INTEGER NOT NULL DEFAULT 0,
-                workspace_cwd TEXT,
-                workspace_binding_id TEXT
-            );",
-        )?;
-        Ok(())
-    }
-
-    pub fn list_assistants(&self) -> Result<Vec<Assistant>, DbError> {
+    fn with_conn<T>(&self, f: impl FnOnce(&Connection) -> Result<T, DbError>) -> Result<T, DbError> {
         let conn = self.conn.lock().map_err(|_| DbError::Poisoned)?;
-        let mut stmt = conn.prepare(
-            "SELECT id, name, avatar, description, personality, scenario,
-                    first_message, mes_examples, alternate_greetings
-             FROM assistant
-             ORDER BY sort_order ASC, created_at ASC, id ASC",
-        )?;
-        let rows = stmt.query_map([], |row| {
-            let alt_raw: String = row.get(8)?;
-            let alternate_greetings: Vec<String> =
-                serde_json::from_str(&alt_raw).unwrap_or_default();
-            Ok(Assistant {
-                id: row.get(0)?,
-                name: row.get(1)?,
-                avatar: row.get(2)?,
-                description: row.get(3)?,
-                personality: row.get(4)?,
-                scenario: row.get(5)?,
-                first_message: row.get(6)?,
-                mes_examples: row.get(7)?,
-                alternate_greetings,
-            })
-        })?;
-        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+        f(&conn)
     }
 
+    // ---- Providers ----
+    pub fn list_providers(&self) -> Result<Vec<Provider>, DbError> {
+        self.with_conn(entities::list_providers)
+    }
+    pub fn get_provider(&self, id: &str) -> Result<Option<Provider>, DbError> {
+        self.with_conn(|c| entities::get_provider(c, id))
+    }
+    pub fn upsert_provider(&self, provider: &Provider) -> Result<(), DbError> {
+        self.with_conn(|c| entities::upsert_provider(c, provider))
+    }
+    pub fn delete_provider(&self, id: &str) -> Result<(), DbError> {
+        self.with_conn(|c| entities::delete_provider(c, id))
+    }
+    pub fn reorder_providers(&self, ids: &[String]) -> Result<(), DbError> {
+        self.with_conn(|c| entities::reorder_providers(c, ids))
+    }
+
+    // ---- Models ----
+    pub fn list_models(&self, provider_id: Option<&str>) -> Result<Vec<ModelInfo>, DbError> {
+        self.with_conn(|c| entities::list_models(c, provider_id))
+    }
+    pub fn get_model(&self, id: &str) -> Result<Option<ModelInfo>, DbError> {
+        self.with_conn(|c| entities::get_model(c, id))
+    }
+    pub fn upsert_model(&self, model: &ModelInfo) -> Result<ModelInfo, DbError> {
+        self.with_conn(|c| entities::upsert_model(c, model))
+    }
+    pub fn delete_model(&self, id: &str) -> Result<(), DbError> {
+        self.with_conn(|c| entities::delete_model(c, id))
+    }
+
+    // ---- Assistants ----
+    pub fn list_assistants(&self) -> Result<Vec<Assistant>, DbError> {
+        self.with_conn(entities::list_assistants)
+    }
+    pub fn get_assistant(&self, id: &str) -> Result<Option<Assistant>, DbError> {
+        self.with_conn(|c| entities::get_assistant(c, id))
+    }
+    pub fn upsert_assistant(&self, assistant: &Assistant) -> Result<(), DbError> {
+        self.with_conn(|c| entities::upsert_assistant(c, assistant))
+    }
+    pub fn delete_assistant(&self, id: &str) -> Result<(), DbError> {
+        self.with_conn(|c| entities::delete_assistant(c, id))
+    }
+    pub fn copy_assistant(&self, id: &str) -> Result<Option<Assistant>, DbError> {
+        self.with_conn(|c| entities::copy_assistant(c, id))
+    }
+    pub fn session_ids_of_assistant(&self, id: &str) -> Result<Vec<String>, DbError> {
+        self.with_conn(|c| entities::session_ids_of_assistant(c, id))
+    }
+
+    // ---- Sessions / Config / Selection ----
     pub fn list_sessions(
         &self,
         assistant_id: Option<&str>,
         parent_session_id: Option<&str>,
     ) -> Result<Vec<ChatSession>, DbError> {
-        let conn = self.conn.lock().map_err(|_| DbError::Poisoned)?;
-        let (sql, param_val): (&str, Option<&str>) = if let Some(pid) = parent_session_id {
-            (
-                "SELECT id, assistant_id, title, created_at, updated_at, pinned,
-                        parent_session_id, origin_message_id, session_type, depth
-                 FROM session
-                 WHERE parent_session_id = ?1
-                 ORDER BY pinned DESC, updated_at DESC, created_at DESC",
-                Some(pid),
-            )
-        } else if let Some(aid) = assistant_id {
-            (
-                "SELECT id, assistant_id, title, created_at, updated_at, pinned,
-                        parent_session_id, origin_message_id, session_type, depth
-                 FROM session
-                 WHERE assistant_id = ?1 AND session_type = 'MAIN'
-                 ORDER BY pinned DESC, updated_at DESC, created_at DESC",
-                Some(aid),
-            )
-        } else {
-            (
-                "SELECT id, assistant_id, title, created_at, updated_at, pinned,
-                        parent_session_id, origin_message_id, session_type, depth
-                 FROM session
-                 WHERE session_type = 'MAIN'
-                 ORDER BY pinned DESC, updated_at DESC, created_at DESC",
-                None,
-            )
-        };
-
-        let mut stmt = conn.prepare(sql)?;
-        let map_row = |row: &rusqlite::Row<'_>| -> rusqlite::Result<ChatSession> {
-            let st_raw: String = row.get(8)?;
-            let session_type = if st_raw.eq_ignore_ascii_case("SUBAGENT") {
-                SessionType::Subagent
-            } else {
-                SessionType::Main
-            };
-            Ok(ChatSession {
-                id: row.get(0)?,
-                assistant_id: row.get(1)?,
-                title: row.get(2)?,
-                model_id: None,
-                created_at: row.get(3)?,
-                updated_at: row.get(4)?,
-                pinned: row.get::<_, i64>(5)? != 0,
-                parent_session_id: row.get(6)?,
-                origin_message_id: row.get(7)?,
-                config: None,
-                session_type,
-                depth: row.get(9)?,
-                dispatched_by_automation: false,
-            })
-        };
-
-        let rows = if let Some(val) = param_val {
-            stmt.query_map(params![val], map_row)?
-                .collect::<Result<Vec<_>, _>>()?
-        } else {
-            stmt.query_map([], map_row)?
-                .collect::<Result<Vec<_>, _>>()?
-        };
-        Ok(rows)
+        self.with_conn(|c| entities::list_sessions(c, assistant_id, parent_session_id))
+    }
+    pub fn get_session(&self, id: &str) -> Result<Option<ChatSession>, DbError> {
+        self.with_conn(|c| entities::get_session(c, id))
+    }
+    pub fn upsert_session(&self, session: &ChatSession) -> Result<(), DbError> {
+        self.with_conn(|c| entities::upsert_session(c, session))
+    }
+    pub fn delete_sessions(&self, ids: &[String]) -> Result<(), DbError> {
+        self.with_conn(|c| entities::delete_sessions(c, ids))
+    }
+    pub fn rename_session(&self, id: &str, title: &str) -> Result<(), DbError> {
+        self.with_conn(|c| entities::rename_session(c, id, title))
+    }
+    pub fn set_session_assistant(&self, id: &str, assistant_id: Option<&str>) -> Result<(), DbError> {
+        self.with_conn(|c| entities::set_session_assistant(c, id, assistant_id))
+    }
+    pub fn set_sessions_pinned(&self, ids: &[String], pinned: bool) -> Result<(), DbError> {
+        self.with_conn(|c| entities::set_sessions_pinned(c, ids, pinned))
+    }
+    pub fn touch_session(&self, id: &str) -> Result<(), DbError> {
+        self.with_conn(|c| entities::touch_session(c, id))
+    }
+    pub fn get_session_config(&self, session_id: &str) -> Result<Option<serde_json::Value>, DbError> {
+        self.with_conn(|c| entities::get_agent_config(c, "SESSION", session_id))
+    }
+    pub fn put_session_config(&self, session_id: &str, value: &serde_json::Value) -> Result<(), DbError> {
+        self.with_conn(|c| entities::put_agent_config(c, "SESSION", session_id, value))
+    }
+    pub fn get_global_config(&self) -> Result<serde_json::Value, DbError> {
+        self.with_conn(entities::get_global_config)
+    }
+    pub fn put_global_config(&self, value: &serde_json::Value) -> Result<(), DbError> {
+        self.with_conn(|c| entities::put_agent_config(c, "GLOBAL", "", value))
+    }
+    pub fn get_selection(&self) -> Result<SelectionDto, DbError> {
+        self.with_conn(entities::get_selection)
+    }
+    pub fn update_selection(&self, req: &SetSelectionDto) -> Result<(), DbError> {
+        self.with_conn(|c| entities::update_selection(c, req))
     }
 
-    pub fn list_providers(&self) -> Result<Vec<Provider>, DbError> {
-        let conn = self.conn.lock().map_err(|_| DbError::Poisoned)?;
-        let mut stmt = conn.prepare(
-            "SELECT id, name, provider_type, base_url, api_key, path,
-                    enabled, provider_kind, thinking_passback
-             FROM provider
-             ORDER BY sort_order ASC, id ASC",
-        )?;
-        let rows = stmt.query_map([], |row| {
-            let ptype: String = row.get(2)?;
-            let kind: String = row.get(7)?;
-            Ok(Provider {
-                id: row.get(0)?,
-                name: row.get(1)?,
-                provider_type: ProviderType::parse_db(&ptype),
-                base_url: row.get(3)?,
-                api_key: row.get(4)?,
-                path: row.get(5)?,
-                enabled: row.get::<_, i64>(6)? != 0,
-                kind: ProviderKind::parse_db(&kind),
-                thinking_passback: row.get::<_, i64>(8)? != 0,
-            })
-        })?;
-        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    // ---- Messages & Timeline ----
+    pub fn has_any_message(&self, session_id: &str) -> Result<bool, DbError> {
+        self.with_conn(|c| messages::has_any_message(c, session_id))
     }
-
-    pub fn list_models(&self, provider_id: Option<&str>) -> Result<Vec<ModelInfo>, DbError> {
-        let providers = self.list_providers()?;
-        let provider_names: HashMap<String, String> =
-            providers.into_iter().map(|p| (p.id, p.name)).collect();
-
-        let conn = self.conn.lock().map_err(|_| DbError::Poisoned)?;
-        let (sql, filter): (&str, Option<&str>) = if let Some(pid) = provider_id {
-            (
-                "SELECT id, wire_id, display_name, provider_id, model_type,
-                        input_modalities, output_modalities, context_tokens,
-                        temperature, top_p, thinking_config, capability_config, max_output_tokens
-                 FROM model
-                 WHERE provider_id = ?1
-                 ORDER BY display_name ASC, id ASC",
-                Some(pid),
-            )
-        } else {
-            (
-                "SELECT id, wire_id, display_name, provider_id, model_type,
-                        input_modalities, output_modalities, context_tokens,
-                        temperature, top_p, thinking_config, capability_config, max_output_tokens
-                 FROM model
-                 ORDER BY provider_id ASC, display_name ASC, id ASC",
-                None,
-            )
-        };
-
-        let mut stmt = conn.prepare(sql)?;
-        let map_row = |row: &rusqlite::Row<'_>| -> rusqlite::Result<ModelInfo> {
-            let pid: String = row.get(3)?;
-            let mtype: String = row.get(4)?;
-            let in_mod: String = row.get(5)?;
-            let out_mod: String = row.get(6)?;
-            let thinking_raw: Option<String> = row.get(10)?;
-            let thinking = thinking_raw
-                .as_deref()
-                .filter(|s| !s.trim().is_empty())
-                .and_then(|s| serde_json::from_str::<serde_json::Value>(s).ok());
-            Ok(ModelInfo {
-                id: row.get(0)?,
-                wire_id: row.get(1)?,
-                name: row.get(2)?,
-                provider_name: provider_names.get(&pid).cloned().unwrap_or_default(),
-                provider_id: pid,
-                model_type: ModelType::parse_db(&mtype),
-                input_modalities: Modality::parse_list(&in_mod),
-                output_modalities: Modality::parse_list(&out_mod),
-                context_tokens: row.get(7)?,
-                temperature: row.get::<_, Option<f64>>(8)?.map(|v| v as f32),
-                top_p: row.get::<_, Option<f64>>(9)?.map(|v| v as f32),
-                thinking,
-                capability_config: row.get(11)?,
-                max_output_tokens: row.get(12)?,
-            })
-        };
-
-        let rows = if let Some(pid) = filter {
-            stmt.query_map(params![pid], map_row)?
-                .collect::<Result<Vec<_>, _>>()?
-        } else {
-            stmt.query_map([], map_row)?
-                .collect::<Result<Vec<_>, _>>()?
-        };
-        Ok(rows)
+    pub fn get_timeline(&self, session_id: &str) -> Result<SessionTimeline, DbError> {
+        let bs = self.blob_store.as_ref();
+        self.with_conn(|c| messages::get_timeline(c, session_id, bs))
+    }
+    pub fn get_window(
+        &self,
+        session_id: &str,
+        req: &TimelineWindowRequest,
+    ) -> Result<TimelineWindow, DbError> {
+        let bs = self.blob_store.as_ref();
+        self.with_conn(|c| messages::get_window(c, session_id, req, bs))
+    }
+    pub fn append_user(
+        &self,
+        session_id: &str,
+        id: &str,
+        parts: &[ChatMessagePart],
+        source: &str,
+    ) -> Result<ChatMessage, DbError> {
+        let bs = self.blob_store.as_ref();
+        self.with_conn(|c| messages::append_user(c, session_id, id, parts, source, bs))
+    }
+    pub fn append_assistant(
+        &self,
+        session_id: &str,
+        id: &str,
+        parts: &[ChatMessagePart],
+        model_id: Option<&str>,
+        created_at: i64,
+        finished_at: Option<i64>,
+    ) -> Result<ChatMessage, DbError> {
+        let bs = self.blob_store.as_ref();
+        self.with_conn(|c| {
+            messages::append_assistant(c, session_id, id, parts, model_id, created_at, finished_at, bs)
+        })
+    }
+    pub fn versions_of(&self, message_id: &str) -> Result<Vec<String>, DbError> {
+        self.with_conn(|c| messages::versions_of(c, message_id))
+    }
+    pub fn select_version(&self, message_id: &str) -> Result<bool, DbError> {
+        self.with_conn(|c| messages::select_version(c, message_id))
+    }
+    pub fn edit_message(
+        &self,
+        message_id: &str,
+        parts: &[ChatMessagePart],
+    ) -> Result<Option<ChatMessage>, DbError> {
+        let bs = self.blob_store.as_ref();
+        self.with_conn(|c| messages::edit_message(c, message_id, parts, bs))
+    }
+    pub fn delete_message(&self, message_id: &str) -> Result<(), DbError> {
+        self.with_conn(|c| messages::delete_message(c, message_id))
+    }
+    pub fn reset_after(&self, message_id: &str) -> Result<(), DbError> {
+        self.with_conn(|c| messages::reset_after(c, message_id))
+    }
+    pub fn unfold_summary(&self, summary_id: &str) -> Result<(), DbError> {
+        self.with_conn(|c| messages::unfold_summary(c, summary_id))
+    }
+    pub fn is_attachment_referenced(&self, path: &str) -> Result<bool, DbError> {
+        self.with_conn(|c| messages::is_attachment_referenced(c, path))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use mio_model::{Modality, ModelType, ProviderKind, ProviderType, SessionType, TimelineWindowMode};
+    use std::collections::BTreeSet;
 
     #[test]
-    fn reads_room_compatible_rows_from_sqlite() {
+    fn full_crud_and_message_timeline_roundtrip() {
         let db = MioDb::open_in_memory().unwrap();
-        {
-            let conn = db.conn.lock().unwrap();
-            conn.execute(
-                "INSERT INTO assistant (id, name, avatar, alternate_greetings, sort_order)
-                 VALUES ('a1', 'Mio', '', '[\"Hi\"]', 0)",
-                [],
-            )
-            .unwrap();
-            conn.execute(
-                "INSERT INTO session (id, assistant_id, title, created_at, updated_at, pinned, session_type, depth)
-                 VALUES ('s1', 'a1', 'Hello Rust', 100, 200, 1, 'MAIN', 0)",
-                [],
-            )
-            .unwrap();
-            conn.execute(
-                "INSERT INTO provider (id, name, provider_type, base_url, enabled, provider_kind)
-                 VALUES ('p1', 'OpenAI', 'OpenAI', 'https://api.openai.com/v1', 1, 'MODEL')",
-                [],
-            )
-            .unwrap();
-            conn.execute(
-                "INSERT INTO model (id, wire_id, display_name, provider_id, model_type, input_modalities, output_modalities, context_tokens)
-                 VALUES ('m1', 'gpt-5', 'GPT-5', 'p1', 'CHAT', 'TEXT,IMAGE', 'TEXT', 200000)",
-                [],
-            )
-            .unwrap();
-        }
+        db.upsert_provider(&Provider {
+            id: "p1".into(),
+            name: "OpenAI".into(),
+            provider_type: ProviderType::OpenAI,
+            base_url: "https://api.openai.com/v1".into(),
+            api_key: "sk-test".into(),
+            path: String::new(),
+            enabled: true,
+            kind: ProviderKind::Model,
+            thinking_passback: true,
+        })
+        .unwrap();
 
-        let assistants = db.list_assistants().unwrap();
-        assert_eq!(assistants.len(), 1);
-        assert_eq!(assistants[0].id, "a1");
-        assert_eq!(assistants[0].alternate_greetings, vec!["Hi"]);
+        let mut mods = BTreeSet::new();
+        mods.insert(Modality::Text);
+        mods.insert(Modality::Image);
+        db.upsert_model(&ModelInfo {
+            id: "m1".into(),
+            wire_id: "gpt-5".into(),
+            name: "GPT-5".into(),
+            provider_id: "p1".into(),
+            provider_name: String::new(),
+            model_type: ModelType::Chat,
+            input_modalities: mods.clone(),
+            output_modalities: BTreeSet::from([Modality::Text]),
+            context_tokens: 200_000,
+            temperature: Some(0.7),
+            top_p: None,
+            thinking: None,
+            capability_config: String::new(),
+            max_output_tokens: Some(8192),
+        })
+        .unwrap();
 
-        let sessions = db.list_sessions(Some("a1"), None).unwrap();
-        assert_eq!(sessions.len(), 1);
-        assert_eq!(sessions[0].title, "Hello Rust");
-        assert!(sessions[0].pinned);
+        db.upsert_assistant(&Assistant {
+            id: "a1".into(),
+            name: "Mio".into(),
+            avatar: String::new(),
+            description: "Rust Test".into(),
+            personality: String::new(),
+            scenario: String::new(),
+            first_message: "Hello".into(),
+            mes_examples: String::new(),
+            alternate_greetings: vec!["Hi".into()],
+        })
+        .unwrap();
 
-        let models = db.list_models(Some("p1")).unwrap();
-        assert_eq!(models.len(), 1);
-        assert_eq!(models[0].provider_name, "OpenAI");
-        assert!(models[0].input_modalities.contains(&Modality::Image));
+        db.upsert_session(&ChatSession {
+            id: "s1".into(),
+            title: "Rust Chat".into(),
+            assistant_id: "a1".into(),
+            model_id: None,
+            created_at: 100,
+            updated_at: 200,
+            pinned: false,
+            parent_session_id: None,
+            origin_message_id: None,
+            config: Some(serde_json::json!({"chatModelId": "m1"})),
+            session_type: SessionType::Main,
+            depth: 0,
+            dispatched_by_automation: false,
+        })
+        .unwrap();
+
+        assert!(!db.has_any_message("s1").unwrap());
+        db.append_user(
+            "s1",
+            "u1",
+            &[ChatMessagePart::Text {
+                content: "你好 Rust".into(),
+            }],
+            "user",
+        )
+        .unwrap();
+        db.append_assistant(
+            "s1",
+            "r1",
+            &[
+                ChatMessagePart::Thinking {
+                    content: "思考中".into(),
+                    created_at: 1000,
+                    finished_at: Some(1200),
+                    signature: Some("sig-1".into()),
+                },
+                ChatMessagePart::Text {
+                    content: "你好，我是 Rust 真核！".into(),
+                },
+            ],
+            Some("m1"),
+            1000,
+            Some(1500),
+        )
+        .unwrap();
+
+        assert!(db.has_any_message("s1").unwrap());
+        let tl = db.get_timeline("s1").unwrap();
+        assert_eq!(tl.messages.len(), 2);
+        assert_eq!(tl.messages[0].id, "u1");
+        assert_eq!(tl.messages[1].parts.len(), 2);
+
+        let win = db
+            .get_window(
+                "s1",
+                &TimelineWindowRequest {
+                    anchor_id: Some("r1".into()),
+                    mode: TimelineWindowMode::Around,
+                    last_id: None,
+                    fallback_id: None,
+                },
+            )
+            .unwrap();
+        assert_eq!(win.timeline.messages.len(), 2);
+        assert!(!win.has_older);
+        assert_eq!(win.newer_count, 0);
+
+        db.update_selection(&SetSelectionDto {
+            model_id: Some("m1".into()),
+            assistant_id: Some("a1".into()),
+            session_id: Some("s1".into()),
+        })
+        .unwrap();
+        let sel = db.get_selection().unwrap();
+        assert_eq!(sel.session_id, "s1");
     }
 }

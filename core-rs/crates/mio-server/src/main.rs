@@ -3,6 +3,7 @@ use mio_db::MioDb;
 use mio_kernel::AgentKernel;
 use mio_server::auth::ServerAuth;
 use mio_server::config::LaunchOptions;
+use mio_server::event_bus::ServerEventBus;
 use mio_server::{build_router, AppState};
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -27,13 +28,14 @@ async fn main() -> Result<()> {
         node_name: identity.state.name.clone(),
         auth: ServerAuth::new(identity.state.token.clone()),
         kernel,
+        event_bus: ServerEventBus::new(),
     });
 
     let app = build_router(state);
     let addr: SocketAddr = format!("{}:{}", options.host, options.port).parse()?;
     let listener = tokio::net::TcpListener::bind(addr).await?;
 
-    println!("Mio Rust Server (M0) listening on http://{addr}");
+    println!("Mio Rust Server listening on http://{addr}");
     println!("  Node ID   : {}", identity.state.node_id);
     println!("  Node Name : {}", identity.state.name);
     println!("  Database  : {}", db_path.display());

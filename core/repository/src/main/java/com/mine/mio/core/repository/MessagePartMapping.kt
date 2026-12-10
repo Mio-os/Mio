@@ -3,10 +3,40 @@ package com.mine.mio.core.repository
 import com.mine.mio.core.database.dao.MessagePartDao
 import com.mine.mio.core.database.entity.MessageEntity
 import com.mine.mio.core.database.entity.MessagePartEntity
+import com.mine.mio.core.domain.session.ReplyCommitActions
+import com.mine.mio.core.domain.session.SessionTrace
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.log.MineLog
+import kotlin.coroutines.coroutineContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.put
+
+// message_part.type 列字面量的唯一权威，供写读两侧与契约测试共用
+internal object MessagePartType {
+    const val THINKING = "thinking"
+    const val TOOL = "tool"
+    const val TEXT = "text"
+    const val WEB_SEARCH = "web_search"
+    const val IMAGE = "image"
+    const val DOCUMENT = "document"
+    const val SUMMARY = "summary"
+    const val DELIVERABLE = "deliverable"
+    const val A2UI = "a2ui"
+    const val MCP_APP = "mcp_app"
+    const val HOOK = "hook"
+}
+
+internal suspend fun ChatMessage.recordCommitted(sessionId: String): ChatMessage = apply {
+    val trace = coroutineContext[SessionTrace]?.takeIf { it.sessionId == sessionId } ?: return@apply
+    val committed = {
+        trace.event("message/committed") {
+            put("messageId", id); put("role", role.name); put("slotId", slotId); put("slotOrder", slotOrder); put("source", source)
+        }
+    }
+    val actions = coroutineContext[ReplyCommitActions]
+    if (actions == null) committed() else actions.add(committed)
+}
 
 // 消息纯内容分片映射与存取（回执交付边界与上下文预算均住 message 表，message_part 不再混存元数据）。
 

@@ -7,4 +7,7 @@ edition.workspace = true
 mio-model.workspace = true
 rusqlite.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 thiserror.workspace = true
+tokio.workspace = true
+uuid.workspace = true
