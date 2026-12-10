@@ -16,36 +16,43 @@ import org.junit.jupiter.api.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppSnackbarStateTest {
     @Test
-    fun `前三条入栈 超出的等待并按顺序补位`() {
+    fun `相同提示去重并刷新代次 轻提示新来直接顶替`() {
         val state = AppSnackbarState()
-        for (message in listOf("第一条", "第二条", "第三条", "第四条")) {
-            state.show(message, AppSnackbarType.Success)
-        }
-        assertEquals(listOf("第一条", "第二条", "第三条"), (0..2).map { state.layerAt(it)?.notice?.message })
-        assertNull(state.layerAt(3))
+        state.show("已保存", AppSnackbarType.Success)
+        val first = requireNotNull(state.current)
+        assertEquals(0, first.revision)
 
-        state.dismiss(requireNotNull(state.current))
-        assertEquals(listOf("第二条", "第三条", "第四条"), (0..2).map { state.layerAt(it)?.notice?.message })
+        state.show("已保存", AppSnackbarType.Success)
+        assertSame(first, state.current)
+        assertEquals(1, first.revision)
+        assertEquals(1, state.queuedCount)
+
+        state.show("已复制", AppSnackbarType.Success)
+        assertEquals("已复制", state.current?.notice?.message)
+        assertEquals(1, state.queuedCount)
     }
 
     @Test
-    fun `过期的回调不能关闭或展开下一条`() {
+    fun `错误提示保留并按队列补位 过期回调不能误伤下一条`() {
         val state = AppSnackbarState()
         state.show("HTTP 404", AppSnackbarType.Error)
         val error = requireNotNull(state.current)
         state.show("已保存", AppSnackbarType.Success)
-        val success = requireNotNull(state.layerAt(1))
+        state.show("已保存", AppSnackbarType.Success)
+        assertEquals(2, state.queuedCount, "队尾相同提示自动去重")
 
-        state.toggleExpanded(error)
-        assertTrue(error.expanded)
+        state.openDetail(error)
+        assertTrue(error.detailOpen)
         assertSame(error, state.current)
 
+        state.closeDetail(error, dismissEntry = true)
         state.dismiss(error)
-        state.dismiss(error)
-        state.toggleExpanded(error)
-        assertSame(success, state.current)
-        assertFalse(success.expanded)
-        state.dismiss(success)
+        state.openDetail(error)
+        val next = requireNotNull(state.current)
+        assertEquals("已保存", next.notice.message)
+        assertFalse(next.detailOpen)
+
+        state.dismiss(next)
         assertNull(state.current)
     }
 
@@ -73,19 +80,19 @@ class AppSnackbarStateTest {
     }
 
     @Test
-    fun `详情暂停计时 收起后继续剩余时间`() = runTest {
-        val expanded = MutableStateFlow(false)
+    fun `打开详情或拖拽暂停计时 恢复后继续剩余时间`() = runTest {
+        val paused = MutableStateFlow(false)
         var expirations = 0
         backgroundScope.launch {
-            runSnackbarCountdown(5_000, expanded, { testScheduler.currentTime }) { expirations++ }
+            runSnackbarCountdown(5_000, paused, { testScheduler.currentTime }) { expirations++ }
         }
         advanceTimeBy(2_000)
-        expanded.value = true
+        paused.value = true
         runCurrent()
         advanceTimeBy(10_000)
         assertEquals(0, expirations)
 
-        expanded.value = false
+        paused.value = false
         runCurrent()
         advanceTimeBy(2_999)
         assertEquals(0, expirations)

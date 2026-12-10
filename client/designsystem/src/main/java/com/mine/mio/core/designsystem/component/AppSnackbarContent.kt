@@ -1,25 +1,28 @@
 package com.mine.mio.core.designsystem.component
 
-import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.border
+import android.content.ClipData
+import android.content.ClipboardManager
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,141 +32,189 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import com.mine.mio.core.designsystem.R
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.extendColors
-import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.surface
+
+internal const val SnackbarCollapsedMaxLines = 2
 
 @Composable
 internal fun AppSnackbarContent(
     message: String,
     type: AppSnackbarType,
-    expanded: Boolean,
-    onToggleExpanded: () -> Unit,
-    onDismiss: () -> Unit,
+    onOpenDetail: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val style = snackbarSurface(type)
-    // 字色：语义饱和档（明暗镜像自动取对值）
-    val contentColor = when (type) {
-        AppSnackbarType.Success -> MaterialTheme.extendColors.green7
-        AppSnackbarType.Error -> MaterialTheme.extendColors.red6
-    }
+    val accentColor = snackbarAccentColor(type)
     val shape = RoundedCornerShape(Dimens.snackbarCornerRadius)
-    // 换文案即重置折叠判定；展开态不复用收起态的溢出结论
     var overflowed by remember(message) { mutableStateOf(false) }
+    val tapModifier = if (overflowed) {
+        Modifier.clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+            role = Role.Button,
+            onClick = onOpenDetail,
+        )
+    } else {
+        Modifier
+    }
+
     Surface(
-        modifier = modifier.surface(style, shape),
+        modifier = modifier
+            .widthIn(max = Dimens.snackbarMaxWidth)
+            .surface(style, shape)
+            .clip(shape)
+            .then(tapModifier),
         shape = shape,
-        // Surface 只做壳；填充/描边/投影全由 Modifier.surface 装配
+        // Surface 只做壳；柔和浅绿/浅红毛玻璃底、描边与投影全由 Modifier.surface 装配
         color = Color.Transparent,
-        contentColor = contentColor,
+        contentColor = accentColor,
     ) {
-        // 高度动画挂在内侧：圆角/描边由 Surface 拥有
-        Column(modifier = Modifier.animateContentSize()) {
-            Row(verticalAlignment = Alignment.Top) {
-                SnackbarMessage(
-                    message = message,
-                    expanded = expanded,
-                    onOverflowChange = { overflowed = it },
-                    modifier = Modifier.weight(1f),
-                )
-                SnackbarCloseButton(
-                    onClick = onDismiss,
-                    tint = contentColor,
-                    borderColor = style.stroke?.color ?: contentColor,
-                    modifier = Modifier.padding(
-                        top = Dimens.snackbarCloseTopPadding,
-                        end = Dimens.snackbarCloseEndPadding,
-                    ),
-                )
-            }
-            if (expanded || overflowed) {
-                SnackbarFooter(
-                    expanded = expanded,
-                    onToggleExpanded = onToggleExpanded,
+        Row(
+            modifier = Modifier.padding(
+                horizontal = Dimens.snackbarHPadding,
+                vertical = Dimens.snackbarVPadding,
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Dimens.snackbarContentGap),
+        ) {
+            SnackbarStatusBadge(type = type, accentColor = accentColor)
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = SnackbarCollapsedMaxLines,
+                overflow = TextOverflow.Ellipsis,
+                onTextLayout = { overflowed = it.hasVisualOverflow },
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (overflowed) {
+                SnackbarDetailChip(
+                    accentColor = accentColor,
+                    onClick = onOpenDetail,
                 )
             }
         }
     }
 }
 
-// 正文收起时限行，展开时限高滚动。
-// 溢出判定走 onTextLayout.hasVisualOverflow（真截断才出「详情」）
 @Composable
-private fun SnackbarMessage(
+internal fun SnackbarDetailDialog(
     message: String,
-    expanded: Boolean,
-    onOverflowChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
+    type: AppSnackbarType,
+    onDismiss: () -> Unit,
 ) {
-    val scrollState = rememberScrollState()
-    Text(
-        text = message,
-        style = MaterialTheme.typography.bodyLarge,
-        maxLines = if (expanded) Int.MAX_VALUE else SnackbarCollapsedMaxLines,
-        overflow = TextOverflow.Ellipsis,
-        onTextLayout = { onOverflowChange(it.hasVisualOverflow) },
-        modifier = modifier
-            .padding(
-                start = Dimens.snackbarTextHPadding,
-                end = Dimens.snackbarTextEndReserve,
-                top = Dimens.snackbarTextVPadding,
-                bottom = Dimens.snackbarTextVPadding,
-            )
-            .then(
-                if (expanded) {
-                    Modifier
-                        .heightIn(max = Dimens.snackbarExpandedMaxHeight)
-                        .verticalScroll(scrollState)
-                } else {
-                    Modifier
+    val context = LocalContext.current
+    val accentColor = snackbarAccentColor(type)
+    val titleRes = when (type) {
+        AppSnackbarType.Success -> R.string.snackbar_detail_title_success
+        AppSnackbarType.Error -> R.string.snackbar_detail_title_error
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Dimens.snackbarContentGap),
+            ) {
+                SnackbarStatusBadge(type = type, accentColor = accentColor)
+                Text(text = stringResource(titleRes))
+            }
+        },
+        text = {
+            Box(
+                modifier = Modifier
+                    .heightIn(max = Dimens.snackbarDetailMaxHeight)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                SelectionContainer {
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = {
+                    val clipboard = context.getSystemService(ClipboardManager::class.java)
+                    clipboard?.setPrimaryClip(ClipData.newPlainText("mio-notice", message))
+                    onDismiss()
                 },
+            ) {
+                Text(stringResource(R.string.snackbar_copy))
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.common_close))
+            }
+        },
+    )
+}
+
+@Composable
+private fun SnackbarStatusBadge(
+    type: AppSnackbarType,
+    accentColor: Color,
+) {
+    Box(
+        modifier = Modifier
+            .size(Dimens.snackbarBadgeSize)
+            .clip(CircleShape)
+            .background(accentColor.copy(alpha = 0.14f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = when (type) {
+                AppSnackbarType.Success -> AppIcons.Settings_Check
+                AppSnackbarType.Error -> AppIcons.Close
+            },
+            contentDescription = null,
+            tint = accentColor,
+            modifier = Modifier.size(Dimens.snackbarBadgeIconSize),
+        )
+    }
+}
+
+@Composable
+private fun SnackbarDetailChip(
+    accentColor: Color,
+    onClick: () -> Unit,
+) {
+    Text(
+        text = stringResource(R.string.snackbar_view),
+        style = MaterialTheme.typography.labelMedium,
+        color = accentColor,
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(accentColor.copy(alpha = 0.12f))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .padding(
+                horizontal = Dimens.snackbarActionHPadding,
+                vertical = Dimens.snackbarActionVPadding,
             ),
     )
 }
 
 @Composable
-private fun SnackbarFooter(
-    expanded: Boolean,
-    onToggleExpanded: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(
-                start = Dimens.snackbarTextHPadding,
-                end = Dimens.snackbarTextEndReserve,
-                bottom = Dimens.snackbarFooterBottomPadding,
-            ),
-        horizontalArrangement = Arrangement.End,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = stringResource(if (expanded) R.string.snackbar_collapse else R.string.snackbar_detail),
-            style = MaterialTheme.typography.labelLarge,
-            modifier = Modifier
-                .clip(RoundedCornerShape(Dimens.snackbarCornerRadius))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    role = Role.Button,
-                    onClick = onToggleExpanded,
-                )
-                .padding(
-                    horizontal = Dimens.snackbarFooterActionHPadding,
-                    vertical = Dimens.snackbarFooterActionVPadding,
-                ),
-        )
-    }
+internal fun snackbarAccentColor(type: AppSnackbarType): Color = when (type) {
+    AppSnackbarType.Success -> MaterialTheme.extendColors.green7
+    AppSnackbarType.Error -> MaterialTheme.extendColors.red6
 }
 
 @Composable
@@ -174,34 +225,3 @@ internal fun snackbarSurface(type: AppSnackbarType) = LocalSurfaceEngine.current
     },
     null,
 )
-
-// 提示条右上角关闭钮：圆 + 同系描边 + tint 图标；无涟漪，点按即收条
-@Composable
-private fun SnackbarCloseButton(
-    onClick: () -> Unit,
-    tint: Color,
-    borderColor: Color,
-    modifier: Modifier = Modifier,
-) {
-    val description = stringResource(R.string.common_close)
-    Box(
-        modifier = modifier
-            .size(Dimens.snackbarCloseSize)
-            .clip(CircleShape)
-            .border(Dimens.snackbarGlassBorderWidth, borderColor, CircleShape)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick,
-            )
-            .semantics { contentDescription = description },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = AppIcons.Close,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(Dimens.snackbarCloseIconSize),
-        )
-    }
-}
