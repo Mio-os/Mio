@@ -1,5 +1,268 @@
-//! 预留给 Tauri 2 直嵌与未来 Android/iOS UniFFI 绑定的原生薄壳（M3 填充）。
+//! 面向 Tauri 2 同进程直嵌与跨语言（Android JNI / iOS Swift / C-ABI）的原生薄壳。
+//!
+//! 宿主机（如 `desktop/src-tauri`）只需调用 `EmbeddedMioServer::start(...)`，即可在同进程内
+//! 拉起完整 Mio Rust 内核并绑定 `127.0.0.1:<port>`，免去外挂独立进程管理开销；同时导出标准 C-ABI
+//! 符号供非 Rust 宿主通过 FFI/JNA/Swift 直接内嵌。
+
+use anyhow::Result;
+use mio_db::MioDb;
+use mio_kernel::AgentKernel;
+use mio_server::auth::ServerAuth;
+use mio_server::config::LaunchOptions;
+use mio_server::event_bus::ServerEventBus;
+use mio_server::{build_router, AppState};
+use serde::{Deserialize, Serialize};
+use std::ffi::{CStr, CString};
+use std::net::SocketAddr;
+use std::os::raw::c_char;
+use std::path::PathBuf;
+use std::sync::Arc;
+use tokio::sync::oneshot;
 
 pub fn core_protocol_version() -> u32 {
     mio_model::PROTOCOL_VERSION
+}
+
+/// 同进程内嵌启动配置。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EmbeddedConfig {
+    pub data_dir: PathBuf,
+    #[serde(default)]
+    pub node_name: Option<String>,
+    #[serde(default)]
+    pub explicit_token: Option<String>,
+    /// `0` 表示自动分配本机空闲端口（推荐 Tauri 2 桌面端同进程直嵌使用）。
+    #[serde(default)]
+    pub port: u16,
+}
+
+/// 同进程运行的 Mio 内核句柄（Drop 时自动优雅停机，零僵尸线程）。
+pub struct EmbeddedMioServer {
+    pub base_url: String,
+    pub token: String,
+    pub node_id: String,
+    pub node_name: String,
+    pub port: u16,
+    shutdown_tx: Option<oneshot::Sender<()>>,
+    runtime: Option<tokio::runtime::Runtime>,
+}
+
+impl EmbeddedMioServer {
+    /// 启动独立 Tokio 运行时并在 `127.0.0.1:<port>` 拉起完整 Mio 服务端。
+    pub fn start(cfg: EmbeddedConfig) -> Result<Self> {
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()?;
+
+        let options = LaunchOptions {
+            data_dir: cfg.data_dir,
+            db_path: None,
+            host: "127.0.0.1".to_string(),
+            port: cfg.port,
+            explicit_token: cfg.explicit_token,
+            explicit_name: cfg.node_name,
+        };
+        let identity = options.resolve_identity()?;
+        let db_path = options.resolved_db_path();
+        let db = MioDb::open(&db_path)?;
+        let kernel = AgentKernel::with_data_dir(db, options.data_dir.clone());
+
+        let state = Arc::new(AppState {
+            node_id: identity.state.node_id.clone(),
+            node_name: identity.state.name.clone(),
+            auth: ServerAuth::new(identity.state.token.clone()),
+            kernel: kernel.clone(),
+            event_bus: ServerEventBus::new(),
+        });
+
+        let (shutdown_tx, shutdown_rx) = oneshot::channel::<()>();
+        let addr: SocketAddr = format!("127.0.0.1:{}", cfg.port).parse()?;
+
+        let actual_port = rt.block_on(async move {
+            kernel.spawn_automation_scheduler();
+            let app = build_router(state);
+            let listener = tokio::net::TcpListener::bind(addr).await?;
+            let bound_port = listener.local_addr()?.port();
+            tokio::spawn(async move {
+                let _ = axum::serve(listener, app)
+                    .with_graceful_shutdown(async move {
+                        let _ = shutdown_rx.await;
+                    })
+                    .await;
+            });
+            Ok::<u16, anyhow::Error>(bound_port)
+        })?;
+
+        Ok(Self {
+            base_url: format!("http://127.0.0.1:{actual_port}"),
+            token: identity.state.token,
+            node_id: identity.state.node_id,
+            node_name: identity.state.name,
+            port: actual_port,
+            shutdown_tx: Some(shutdown_tx),
+            runtime: Some(rt),
+        })
+    }
+
+    /// 优雅关闭内嵌服务并释放运行时线程。
+    pub fn shutdown(mut self) {
+        self.stop_inner();
+    }
+
+    fn stop_inner(&mut self) {
+        if let Some(tx) = self.shutdown_tx.take() {
+            let _ = tx.send(());
+        }
+        if let Some(rt) = self.runtime.take() {
+            rt.shutdown_timeout(std::time::Duration::from_secs(2));
+        }
+    }
+}
+
+impl Drop for EmbeddedMioServer {
+    fn drop(&mut self) {
+        self.stop_inner();
+    }
+}
+
+// ── C-ABI 跨语言 FFI 薄壳（供 Android JNI / iOS Swift / Python / C 直接调用）─────────
+
+/// 启动内嵌 Mio 内核并返回不透明句柄（失败返回空指针）。
+///
+/// # Safety
+/// `data_dir_utf8` 必须为有效的以 `\0` 结尾的 UTF-8 C 字符串；`node_name_utf8` 可为空指针。
+#[no_mangle]
+pub unsafe extern "C" fn mio_embedded_start(
+    data_dir_utf8: *const c_char,
+    node_name_utf8: *const c_char,
+    port: u16,
+) -> *mut EmbeddedMioServer {
+    if data_dir_utf8.is_null() {
+        return std::ptr::null_mut();
+    }
+    let Ok(dir_str) = CStr::from_ptr(data_dir_utf8).to_str() else {
+        return std::ptr::null_mut();
+    };
+    let node_name = if node_name_utf8.is_null() {
+        None
+    } else {
+        CStr::from_ptr(node_name_utf8)
+            .to_str()
+            .ok()
+            .filter(|s| !s.trim().is_empty())
+            .map(str::to_string)
+    };
+    let cfg = EmbeddedConfig {
+        data_dir: PathBuf::from(dir_str),
+        node_name,
+        explicit_token: None,
+        port,
+    };
+    match EmbeddedMioServer::start(cfg) {
+        Ok(server) => Box::into_raw(Box::new(server)),
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
+/// 获取内嵌服务的本机 `baseUrl`（调用方使用后必须传给 `mio_string_free` 释放）。
+///
+/// # Safety
+/// `handle` 必须由 `mio_embedded_start` 返回且尚未释放。
+#[no_mangle]
+pub unsafe extern "C" fn mio_embedded_base_url(handle: *const EmbeddedMioServer) -> *mut c_char {
+    let Some(srv) = handle.as_ref() else {
+        return std::ptr::null_mut();
+    };
+    CString::new(srv.base_url.as_str())
+        .map(CString::into_raw)
+        .unwrap_or(std::ptr::null_mut())
+}
+
+/// 获取内嵌服务的 Bearer `token`（调用方使用后必须传给 `mio_string_free` 释放）。
+///
+/// # Safety
+/// `handle` 必须由 `mio_embedded_start` 返回且尚未释放。
+#[no_mangle]
+pub unsafe extern "C" fn mio_embedded_token(handle: *const EmbeddedMioServer) -> *mut c_char {
+    let Some(srv) = handle.as_ref() else {
+        return std::ptr::null_mut();
+    };
+    CString::new(srv.token.as_str())
+        .map(CString::into_raw)
+        .unwrap_or(std::ptr::null_mut())
+}
+
+/// 停止并销毁内嵌 Mio 内核句柄。
+///
+/// # Safety
+/// `handle` 必须由 `mio_embedded_start` 返回且仅可释放一次。
+#[no_mangle]
+pub unsafe extern "C" fn mio_embedded_stop(handle: *mut EmbeddedMioServer) {
+    if !handle.is_null() {
+        drop(Box::from_raw(handle));
+    }
+}
+
+/// 释放由 `mio_embedded_*` 返回的 C 字符串。
+///
+/// # Safety
+/// `ptr` 必须由本库返回且仅可释放一次。
+#[no_mangle]
+pub unsafe extern "C" fn mio_string_free(ptr: *mut c_char) {
+    if !ptr.is_null() {
+        drop(CString::from_raw(ptr));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn embedded_server_starts_serves_http_and_shuts_down_cleanly() {
+        let dir = std::env::temp_dir().join(format!("mio_ffi_embed_{}", uuid::Uuid::new_v4()));
+        let t0 = std::time::Instant::now();
+        let server = EmbeddedMioServer::start(EmbeddedConfig {
+            data_dir: dir.clone(),
+            node_name: Some("Embedded Desktop".into()),
+            explicit_token: Some("embed-tok-1".into()),
+            port: 0,
+        })
+        .expect("embedded server should start");
+        let startup_ms = t0.elapsed().as_millis();
+        assert!(server.port > 0);
+        assert!(startup_ms < 2000, "unexpectedly slow embedded start: {startup_ms}ms");
+
+        let client = reqwest::Client::new();
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        rt.block_on(async {
+            let health: serde_json::Value = client
+                .get(format!("{}/api/v1/health", server.base_url))
+                .send()
+                .await
+                .unwrap()
+                .json()
+                .await
+                .unwrap();
+            assert_eq!(health["ok"], true);
+            assert_eq!(health["protocolVersion"], 1);
+
+            let info: serde_json::Value = client
+                .get(format!("{}/api/v1/info", server.base_url))
+                .header("Authorization", format!("Bearer {}", server.token))
+                .send()
+                .await
+                .unwrap()
+                .json()
+                .await
+                .unwrap();
+            assert_eq!(info["name"], "Embedded Desktop");
+            assert_eq!(info["runtimeMode"], "server-rs");
+        });
+
+        server.shutdown();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

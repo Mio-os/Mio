@@ -61,3 +61,11 @@ mio-knowledge = { path = "crates/mio-knowledge" }
 mio-plugin = { path = "crates/mio-plugin" }
 mio-agent = { path = "crates/mio-agent" }
 mio-kernel = { path = "crates/mio-kernel" }
+mio-server = { path = "crates/mio-server" }
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = true

@@ -1065,7 +1065,17 @@ dependencies = [
 name = "mio-ffi"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
+ "axum",
+ "mio-db",
+ "mio-kernel",
  "mio-model",
+ "mio-server",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
+ "uuid",
 ]
 
 [[package]]
