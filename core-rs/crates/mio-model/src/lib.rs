@@ -1,8 +1,10 @@
 pub mod chat;
+pub mod part_patch;
 pub mod protocol;
 pub mod provider;
 
 pub use chat::*;
+pub use part_patch::*;
 pub use protocol::*;
 pub use provider::*;
 

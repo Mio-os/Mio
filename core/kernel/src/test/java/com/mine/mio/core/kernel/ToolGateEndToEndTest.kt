@@ -104,11 +104,13 @@ class ToolGateEndToEndTest {
                 ),
             ),
         )
-        // 助手绑门禁预设 + 只勾 todo 组 ⇒ workenv_glob 不该进请求体，todo_write 该进
-        stack.assistants.rows["a1"] = stack.assistants.rows.getValue("a1")
+        // 会话绑门禁预设 + 只勾 todo 组 ⇒ workenv_glob 不该进请求体，todo_write 该进
+        stack.sessions.rows["s1"] = stack.sessions.rows.getValue("s1")
             .copy(
-                presetId = "p1",
-                localTools = listOf(com.mine.mio.core.domain.tool.TODO_TOOL_ID),
+                config = com.mine.mio.core.model.SessionConfig(
+                    presetId = "p1",
+                    localTools = listOf(com.mine.mio.core.domain.tool.TODO_TOOL_ID),
+                ),
             )
 
         val runId = stack.kernel.submit(
@@ -148,9 +150,9 @@ class ToolGateEndToEndTest {
             listOf(listOf(ChatStreamEvent.TextDelta("答"), done())),
             preset = gatedPreset(),
         )
-        // 助手必须绑定门禁预设，否则落回内置地板（main 空），测不到门禁条目
-        stack.assistants.rows["a1"] = stack.assistants.rows.getValue("a1")
-            .copy(presetId = "p1")
+        // 会话必须绑定门禁预设，否则落回内置地板（main 空），测不到门禁条目
+        stack.sessions.rows["s1"] = stack.sessions.rows.getValue("s1")
+            .copy(config = com.mine.mio.core.model.SessionConfig(presetId = "p1"))
 
         val runId = stack.kernel.submit(
             TurnRequest.Send("s1", listOf(ChatMessagePart.Text("hi")), source = RunSource.USER),
@@ -180,10 +182,12 @@ class ToolGateEndToEndTest {
                 ),
             ),
         )
-        stack.assistants.rows["a1"] = stack.assistants.rows.getValue("a1")
+        stack.sessions.rows["s1"] = stack.sessions.rows.getValue("s1")
             .copy(
-                presetId = "p1",
-                localTools = listOf(com.mine.mio.core.domain.tool.WORKENV_TOOL_ID),
+                config = com.mine.mio.core.model.SessionConfig(
+                    presetId = "p1",
+                    localTools = listOf(com.mine.mio.core.domain.tool.WORKENV_TOOL_ID),
+                ),
             )
 
         val runId = stack.kernel.submit(

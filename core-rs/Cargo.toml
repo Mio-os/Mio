@@ -44,4 +44,6 @@ uuid = { version = "1", features = ["v4"] }
 
 mio-model = { path = "crates/mio-model" }
 mio-db = { path = "crates/mio-db" }
+mio-llm = { path = "crates/mio-llm" }
+mio-agent = { path = "crates/mio-agent" }
 mio-kernel = { path = "crates/mio-kernel" }
