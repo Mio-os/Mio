@@ -49,6 +49,7 @@ internal fun ChatDrawerHost(
                 active = drawerState.isOpen,
                 onSessionClick = onSessionClick,
                 onNewChatInWorkspace = onNewChatInWorkspace,
+                roundedEnd = !pushSidebar,
                 modifier = Modifier.onSizeChanged { drawerWidthPx = it.width.toFloat() },
             )
         },
