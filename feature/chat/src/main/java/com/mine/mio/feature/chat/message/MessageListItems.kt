@@ -40,6 +40,7 @@ internal fun LazyListScope.messageItems(
     awaiting: Boolean = false,
     awaitingRetry: String? = null,
     awaitingStatus: String? = null,
+    skipInitialIndicatorEnter: Boolean = false,
     // 取证槽位号（逐气泡坐标探针的来源标）
     probeSlot: Int = 0,
     readOnly: Boolean = false,
@@ -89,7 +90,7 @@ internal fun LazyListScope.messageItems(
                             .traceBubbleBounds(probeSlot, message.id)
                             .topStageAnchorMeasure(topStage, message.id),
                     )
-                    if (isLast) TailGeneratingIndicator(awaiting, awaitingRetry, awaitingStatus)
+                    if (isLast) TailGeneratingIndicator(awaiting, awaitingRetry, awaitingStatus, skipInitialIndicatorEnter)
                 }
             }
             return@itemsIndexed
@@ -143,13 +144,17 @@ internal fun LazyListScope.messageItems(
                     },
                 )
             }
-            if (isLast) InlineNonBodyContent { TailGeneratingIndicator(awaiting, awaitingRetry, awaitingStatus) }
+            if (isLast) InlineNonBodyContent {
+                TailGeneratingIndicator(awaiting, awaitingRetry, awaitingStatus, skipInitialIndicatorEnter)
+            }
         }
     }
     // 空列表没有宿主，仍可在正文区显示零高度等待提示。
     if (messages.isEmpty() && awaiting) {
         item(key = GeneratingIndicatorItemKey) {
-            InlineNonBodyContent { TailGeneratingIndicator(true, awaitingRetry, awaitingStatus) }
+            InlineNonBodyContent {
+                TailGeneratingIndicator(true, awaitingRetry, awaitingStatus, skipInitialIndicatorEnter)
+            }
         }
     }
 }

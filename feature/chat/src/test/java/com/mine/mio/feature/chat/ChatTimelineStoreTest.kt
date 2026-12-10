@@ -208,4 +208,32 @@ class ChatTimelineStoreTest {
         assertTrue(store.uiState.value.awaitingFirstToken)
         assertEquals("429 请求过频", store.uiState.value.retrying?.reason)
     }
+
+    @Test
+    fun awaitingFirstTokenNeverDipsBetweenBeginSendReplyStartedAssemblingAndAwaitingFirst() {
+        val (store, _) = storeFor(null)
+        val userMsg = ChatMessage("user_r1", ChatRole.User, listOf(ChatMessagePart.Text("hi")), createdAt = 1L)
+        store.beginSend(null, PendingSend("r1", userMsg, assistantId = "asst", modelId = "m1", createdAt = 1L))
+        assertTrue(store.uiState.value.awaitingFirstToken, "发送瞬间应显示加载指示器")
+
+        store.adoptNullSession("s-real", listOf(userMsg))
+        assertTrue(store.uiState.value.awaitingFirstToken, "懒创建会话转正瞬间加载指示器不能闪断")
+
+        // onReplyStarted 清掉 pendingSend 且 turn 尚未进入 AWAITING_FIRST：绝不能掉回 false
+        store.onReplyStarted("s-real", "r1")
+        assertTrue(store.uiState.value.awaitingFirstToken, "onReplyStarted 后首字未到前加载指示器不能暗掉")
+
+        // 进入 ASSEMBLING（拼装提示词/上下文）：必须保持 true
+        store.applyObservedTurn("s-real", running = true, live = AgentLiveView("r1", AgentLiveView.Phase.ASSEMBLING, null, null, runId = "run-1"))
+        assertTrue(store.uiState.value.awaitingFirstToken, "ASSEMBLING 期间加载指示器不能暗掉")
+
+        // 进入 AWAITING_FIRST（模型请求在途）：继续保持 true
+        store.applyObservedTurn("s-real", running = true, live = AgentLiveView("r1", AgentLiveView.Phase.AWAITING_FIRST, null, null, runId = "run-1"))
+        assertTrue(store.uiState.value.awaitingFirstToken, "AWAITING_FIRST 期间加载指示器持续显示")
+
+        // 首字落地 + STREAMING：只在这里干净退场一次
+        store.submitParts("s-real", "r1", listOf(ChatMessagePart.Text("hello")))
+        store.applyObservedTurn("s-real", running = true, live = AgentLiveView("r1", AgentLiveView.Phase.STREAMING, null, null, runId = "run-1"))
+        assertFalse(store.uiState.value.awaitingFirstToken, "首字落地进入 STREAMING 后退场")
+    }
 }

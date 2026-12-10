@@ -55,6 +55,7 @@ internal data class MessageGenerationState(
     val flowNode: String? = null,
     val activityLabel: String? = null,
     val retrying: AgentRetry? = null,
+    val skipInitialIndicatorEnter: Boolean = false,
 )
 
 // 列表历史分页窗口态与加载回调（收口零散的 6 个分页参数）。
@@ -182,7 +183,7 @@ internal fun MessageList(
     val listContent: LazyListScope.() -> Unit = remember(
         messages, preparedMessages, versions, generating, newerCount, rows, saved?.anchorId, restoreBlock,
         config, ttsController, ttsState, actions,
-        awaiting, awaitingRetry, compactingStatus, probeSlot, readOnly,
+        awaiting, awaitingRetry, compactingStatus, generation.skipInitialIndicatorEnter, probeSlot, readOnly,
     ) {
         {
             messageItems(
@@ -196,6 +197,7 @@ internal fun MessageList(
                 awaiting = awaiting && newerCount == 0,
                 awaitingRetry = awaitingRetry,
                 awaitingStatus = compactingStatus,
+                skipInitialIndicatorEnter = generation.skipInitialIndicatorEnter,
                 probeSlot = probeSlot,
                 readOnly = readOnly,
             )
