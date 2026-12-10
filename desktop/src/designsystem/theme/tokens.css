@@ -112,21 +112,25 @@ body,
     var(--mio-bg);
 }
 
-/* 柔和颗粒微噪点叠层（仅在 grain 或 glass 材质时隐约显现，赋予特种纸/磨砂陶瓷触感） */
-:root[data-surface="grain"] .mio-bg-canvas::before,
-:root[data-surface="glass"] .mio-bg-canvas::before {
+:root[data-surface="clean"] .mio-bg-canvas {
+  background: var(--mio-bg);
+}
+
+/* 细颗粒纸纹叠层：仅在 grain 材质时启用，锁定 160x160 像素 1:1 平铺 + 纯灰度去杂色 */
+:root[data-surface="grain"] .mio-bg-canvas::before {
   content: "";
   position: fixed;
   inset: 0;
   pointer-events: none;
   z-index: 0;
-  opacity: 0.032;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  opacity: 0.022;
+  background-repeat: repeat;
+  background-size: 160px 160px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23g)'/%3E%3C/svg%3E");
 }
 
-:root[data-mode="dark"][data-surface="grain"] .mio-bg-canvas::before,
-:root[data-mode="dark"][data-surface="glass"] .mio-bg-canvas::before {
-  opacity: 0.048;
+:root[data-mode="dark"][data-surface="grain"] .mio-bg-canvas::before {
+  opacity: 0.03;
 }
 
 /* 悬浮毛玻璃胶囊与浮层（仿安卓 glassHazeStyle：60% 主题 tint + blur + 顶部高光线） */
