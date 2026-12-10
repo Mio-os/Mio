@@ -1,0 +1,159 @@
+use sha2::{Digest, Sha256};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+pub const DIR_NAME: &str = "part_blobs";
+pub const SENTINEL_PREFIX: &str = "mio-blob://v1/";
+pub const OVERFLOW_THRESHOLD_CHARS: usize = 131_072;
+pub const PREVIEW_MAX_CHARS: usize = 2_048;
+const BLOB_EXT: &str = ".utf8";
+const SHA256_HEX_LEN: usize = 64;
+
+/// 与现役 Kotlin `MessagePartBlobStore` 字节级兼容的溢出分片存储：
+/// 超过 `131,072` 字符的正文自动落 `<root_dir>/<sha256>.utf8`，SQLite 仅存哨兵 + 2048 字符预览。
+#[derive(Debug, Clone)]
+pub struct MessagePartBlobStore {
+    root_dir: PathBuf,
+    threshold_chars: usize,
+}
+
+impl MessagePartBlobStore {
+    pub fn new(root_dir: impl AsRef<Path>) -> Self {
+        Self {
+            root_dir: root_dir.as_ref().to_path_buf(),
+            threshold_chars: OVERFLOW_THRESHOLD_CHARS,
+        }
+    }
+
+    pub fn with_threshold(root_dir: impl AsRef<Path>, threshold_chars: usize) -> Self {
+        Self {
+            root_dir: root_dir.as_ref().to_path_buf(),
+            threshold_chars,
+        }
+    }
+
+    pub fn root_dir(&self) -> &Path {
+        &self.root_dir
+    }
+
+    pub fn encode_if_overflow(&self, content: &str) -> std::io::Result<String> {
+        let char_len = content.chars().count();
+        if char_len <= self.threshold_chars || content.starts_with(SENTINEL_PREFIX) {
+            return Ok(content.to_string());
+        }
+        let bytes = content.as_bytes();
+        let hash = sha256_hex(bytes);
+        let target = self.blob_file(&hash);
+        let already_valid = target
+            .metadata()
+            .map(|m| m.is_file() && m.len() == bytes.len() as u64)
+            .unwrap_or(false);
+        if !already_valid {
+            self.write_atomic(&target, bytes)?;
+        }
+        let preview = truncate_chars(content, PREVIEW_MAX_CHARS);
+        Ok(format!("{SENTINEL_PREFIX}{hash}?chars={char_len}\n{preview}"))
+    }
+
+    pub fn decode_if_sentinel(&self, stored: &str) -> String {
+        if !stored.starts_with(SENTINEL_PREFIX) {
+            return stored.to_string();
+        }
+        let Some(hash) = extract_blob_hash(stored) else {
+            return stored.to_string();
+        };
+        let file = self.blob_file(&hash);
+        if file.is_file() {
+            if let Ok(full) = fs::read_to_string(&file) {
+                return full;
+            }
+        }
+        extract_preview(stored).to_string()
+    }
+
+    fn blob_file(&self, hash: &str) -> PathBuf {
+        self.root_dir.join(format!("{hash}{BLOB_EXT}"))
+    }
+
+    fn write_atomic(&self, target: &Path, bytes: &[u8]) -> std::io::Result<()> {
+        fs::create_dir_all(&self.root_dir)?;
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let tmp_name = format!(
+            "{}.tmp.{}.{nanos}",
+            target.file_name().and_then(|s| s.to_str()).unwrap_or("blob"),
+            std::process::id()
+        );
+        let tmp = self.root_dir.join(tmp_name);
+        fs::write(&tmp, bytes)?;
+        if let Err(err) = fs::rename(&tmp, target) {
+            let _ = fs::remove_file(&tmp);
+            return Err(err);
+        }
+        Ok(())
+    }
+}
+
+pub fn extract_blob_hash(stored: &str) -> Option<String> {
+    let rest = stored.strip_prefix(SENTINEL_PREFIX)?;
+    if rest.len() < SHA256_HEX_LEN {
+        return None;
+    }
+    let (hash, tail) = rest.split_at(SHA256_HEX_LEN);
+    if !is_valid_sha256_hex(hash) {
+        return None;
+    }
+    if let Some(ch) = tail.chars().next() {
+        if ch != '?' && ch != '\n' {
+            return None;
+        }
+    }
+    Some(hash.to_string())
+}
+
+fn extract_preview(stored: &str) -> &str {
+    stored.split_once('\n').map(|(_, p)| p).unwrap_or("")
+}
+
+fn truncate_chars(s: &str, max_chars: usize) -> &str {
+    match s.char_indices().nth(max_chars) {
+        Some((idx, _)) => &s[..idx],
+        None => s,
+    }
+}
+
+fn is_valid_sha256_hex(s: &str) -> bool {
+    s.len() == SHA256_HEX_LEN
+        && s.bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    let mut out = String::with_capacity(SHA256_HEX_LEN);
+    for b in digest {
+        use std::fmt::Write;
+        let _ = write!(&mut out, "{b:02x}");
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn encodes_and_decodes_overflow_blob_with_kotlin_sentinel_format() {
+        let dir = std::env::temp_dir().join(format!("mio_blob_test_{}", uuid::Uuid::new_v4()));
+        let store = MessagePartBlobStore::with_threshold(&dir, 32);
+        let huge = "你好世界-".repeat(20);
+        let stored = store.encode_if_overflow(&huge).unwrap();
+        assert!(stored.starts_with(SENTINEL_PREFIX));
+        assert!(extract_blob_hash(&stored).is_some());
+        assert_eq!(store.decode_if_sentinel(&stored), huge);
+        let _ = fs::remove_dir_all(&dir);
+    }
+}
