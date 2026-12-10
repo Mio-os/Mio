@@ -427,13 +427,14 @@ private fun DrawerWorkspaceAvatarDialog(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
             ) {
-                OutlinedButton(
+                Button(
                     onClick = onPickGallery,
                     modifier = Modifier.weight(1f),
                 ) {
                     Text(
                         text = stringResource(R.string.drawer_workspace_avatar_gallery),
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -444,6 +445,7 @@ private fun DrawerWorkspaceAvatarDialog(
                     Text(
                         text = stringResource(R.string.drawer_workspace_avatar_url),
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }

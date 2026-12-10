@@ -1,49 +1,83 @@
 package com.mine.mio.feature.chat.component
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
-import com.mine.mio.core.domain.tool.ApprovalRememberOption
 import com.mine.mio.core.domain.tool.ToolApprovalRequest
 import com.mine.mio.feature.chat.R
 
-// 本文件私有尺寸（页面级不进 theme/Dimens）
-private val commandMaxHeight = 200.dp
-private val titleIconSize = 20.dp
+private val ApprovalCardCorner = 20.dp
+private val ApprovalCardMaxWidth = 340.dp
+private const val ApprovalCardWidthFraction = 0.88f
+private val ApprovalCodeCorner = 12.dp
+private val ApprovalCommandMaxHeight = 180.dp
+private val ApprovalTitleIconSize = 20.dp
 
-// 展示当前根会话的工具审批（支持单次放行、会话级命令前缀记住与高危风险警示）。
+// 命令授权居中浮窗（套无焦点遮罩壳 FocuslessScrimDialog）：
+// - 正在打字时弹出绝不抢焦点、不收软键盘，卡片自动居中于键盘上方可视区；
+// - 按钮统一精简为左右等宽单行两态：「拒绝」/「允许本次」，绝不动态拼命令前缀导致换行。
 @Composable
 internal fun ShellApprovalDialog(
     request: ToolApprovalRequest,
     onDecision: (allow: Boolean, rememberPattern: String?) -> Unit,
 ) {
-    val rememberOption = request.rememberOption
-    AlertDialog(
-        onDismissRequest = {},
-        properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
-        title = {
+    BackHandler(enabled = true) {}
+    FocuslessScrimDialog(
+        onDismiss = {},
+        dismissOnScrimClick = false,
+    ) {
+        ShellApprovalCard(request = request, onDecision = onDecision)
+    }
+}
+
+@Composable
+private fun ShellApprovalCard(
+    request: ToolApprovalRequest,
+    onDecision: (allow: Boolean, rememberPattern: String?) -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth(ApprovalCardWidthFraction)
+            .widthIn(max = ApprovalCardMaxWidth),
+        shape = RoundedCornerShape(ApprovalCardCorner),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 6.dp,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(Dimens.spacingL),
+            verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
+        ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
@@ -51,67 +85,90 @@ internal fun ShellApprovalDialog(
                 Icon(
                     imageVector = AppIcons.Workenv_Shell,
                     contentDescription = null,
-                    modifier = Modifier.size(titleIconSize),
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(ApprovalTitleIconSize),
                 )
-                Text(stringResource(R.string.chat_tool_approval_title))
+                Text(
+                    text = stringResource(R.string.chat_tool_approval_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.textColors.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-                Text(stringResource(R.string.chat_tool_approval_session, request.sessionId, request.toolName))
-                request.riskWarning?.takeIf { it.isNotBlank() }?.let { warning ->
-                    Text(
-                        text = warning,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.textColors.danger,
-                    )
-                }
+
+            request.riskWarning?.takeIf { it.isNotBlank() }?.let { warning ->
+                Text(
+                    text = warning,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.textColors.danger,
+                )
+            }
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(ApprovalCodeCorner),
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            ) {
                 SelectionContainer {
                     Text(
                         text = request.displayText,
                         style = MaterialTheme.typography.bodyMedium,
                         fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.textColors.primary,
                         modifier = Modifier
-                            .heightIn(max = commandMaxHeight)
-                            .verticalScroll(rememberScrollState()),
+                            .fillMaxWidth()
+                            .heightIn(max = ApprovalCommandMaxHeight)
+                            .verticalScroll(rememberScrollState())
+                            .padding(Dimens.spacingM),
                     )
                 }
             }
-        },
-        confirmButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
-                if (rememberOption != null) {
-                    TextButton(onClick = { onDecision(true, rememberOption.pattern) }) {
-                        Text(rememberOption.label)
-                    }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+            ) {
+                OutlinedButton(
+                    onClick = { onDecision(false, null) },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(
+                        text = stringResource(R.string.chat_shell_deny),
+                        color = MaterialTheme.textColors.danger,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                TextButton(onClick = { onDecision(true, null) }) {
-                    Text(stringResource(R.string.chat_shell_allow_once))
+                Button(
+                    onClick = { onDecision(true, null) },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(
+                        text = stringResource(R.string.chat_shell_allow_once),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
-        },
-        dismissButton = {
-            TextButton(onClick = { onDecision(false, null) }) {
-                Text(
-                    stringResource(R.string.chat_shell_deny),
-                    color = MaterialTheme.textColors.danger,
-                )
-            }
-        },
-    )
+        }
+    }
 }
 
 @Preview(showBackground = true)
 @Composable
 private fun ShellApprovalDialogPreview() {
     MioTheme {
-        ShellApprovalDialog(
+        ShellApprovalCard(
             request = ToolApprovalRequest(
                 id = "req-1",
                 sessionId = "session-1",
                 toolName = "workenv_shell",
                 displayText = "./gradlew :core:workenv:test",
-                rememberOption = ApprovalRememberOption("./gradlew:*", "本会话允许 ./gradlew"),
+                riskWarning = null,
             ),
             onDecision = { _, _ -> },
         )

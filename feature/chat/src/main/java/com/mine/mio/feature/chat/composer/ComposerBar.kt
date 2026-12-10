@@ -37,9 +37,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.feature.chat.R
@@ -158,8 +162,30 @@ private fun ComposerBubbleColumn(
 ) {
     // 键盘贴合形变跟 imeH 连续联动；仅当聊天输入区持焦点时跟随 IME，防止点浮窗浏览器输入框时把底层主聊天框误顶起。
     var composerFocused by remember { mutableStateOf(false) }
+    var imeWasShownWhileFocused by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val density = LocalDensity.current
-    val imeBottomPx = if (composerFocused) WindowInsets.ime.getBottom(density) else 0
+    val rawImeBottomPx = WindowInsets.ime.getBottom(density)
+    val imeBottomPx = if (composerFocused) rawImeBottomPx else 0
+    // 收起软键盘或退后台时主动清空 Compose 输入框焦点，根治切后台再返回时系统擅自把软键盘重新顶起。
+    LaunchedEffect(composerFocused, rawImeBottomPx > 0) {
+        val imeVisible = rawImeBottomPx > 0
+        if (!composerFocused) {
+            imeWasShownWhileFocused = false
+        } else if (imeVisible) {
+            imeWasShownWhileFocused = true
+        } else if (imeWasShownWhileFocused) {
+            imeWasShownWhileFocused = false
+            focusManager.clearFocus()
+        }
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        if (composerFocused) {
+            keyboardController?.hide()
+            focusManager.clearFocus()
+        }
+    }
     val barMarginPx = with(density) { ComposerDimens.barMargin.toPx() }
     val cornerPx = with(density) { composerBarCornerRadius.toPx() }
     val bottomMargin = with(density) {
