@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EntityCard } from "@/designsystem/components/EntityCard";
 import { EntityIcon } from "@/designsystem/components/EntityIcon";
 import { PageHeader } from "@/designsystem/components/PageHeader";
@@ -99,6 +99,11 @@ export function SettingsPage({
   const setSection = useNavStore((s) => s.setSettingsSection);
   const client = useNodeStore((s) => s.client);
   const [profileName, setProfileName] = useState("Mio 用户");
+  const detailScrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    detailScrollRef.current?.scrollTo({ top: 0 });
+  }, [section]);
 
   useEffect(() => {
     if (!client) return;
@@ -114,59 +119,59 @@ export function SettingsPage({
     <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
       <PageHeader title="设置" sidebarOpen={sidebarOpen} onToggleSidebar={onToggleSidebar} />
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6">
-        <div className="mx-auto grid w-full max-w-[var(--mio-page-column)] grid-cols-1 gap-5 md:grid-cols-[224px_1fr]">
-          {/* 左列：可点用户资料卡 + 5 大设置分组 */}
-          <div className="flex flex-col gap-3">
-            <EntityCard
-              padding="sm"
-              interactive
-              active={section === "profile"}
-              onClick={() => setSection("profile")}
-              className="flex items-center gap-3"
-            >
-              <EntityIcon name={profileName} size={38} shape="circle" accent />
-              <div className="min-w-0">
-                <div className="truncate text-[13.5px] font-semibold text-[var(--mio-text)]">
-                  {profileName}
-                </div>
-                <div className="truncate text-[11.5px] text-[var(--mio-text-muted)]">用户资料</div>
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        {/* 左列独立滚动区：用户资料卡 + 5 大设置分组 */}
+        <div className="flex w-[240px] shrink-0 flex-col gap-3 overflow-y-auto border-r border-[var(--mio-border)]/65 px-4 py-5">
+          <EntityCard
+            padding="sm"
+            interactive
+            active={section === "profile"}
+            onClick={() => setSection("profile")}
+            className="flex items-center gap-3"
+          >
+            <EntityIcon name={profileName} size={38} shape="circle" accent />
+            <div className="min-w-0">
+              <div className="truncate text-[13.5px] font-semibold text-[var(--mio-text)]">
+                {profileName}
               </div>
-            </EntityCard>
+              <div className="truncate text-[11.5px] text-[var(--mio-text-muted)]">用户资料</div>
+            </div>
+          </EntityCard>
 
-            <nav aria-label="设置分类" className="flex flex-col gap-3">
-              {SETTINGS_GROUPS.map((group) => (
-                <div key={group.title} className="flex flex-col gap-0.5">
-                  <div className="px-2.5 pb-1 text-[11px] font-semibold text-[var(--mio-text-muted)]/85">
-                    {group.title}
-                  </div>
-                  {group.items.map((item) => {
-                    const Icon = AppIcons[item.icon];
-                    const active = section === item.id;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => setSection(item.id)}
-                        style={active ? { boxShadow: "var(--mio-highlight-top)" } : undefined}
-                        className={`mio-tactile flex cursor-pointer items-center gap-2.5 rounded-[11px] px-2.5 py-1.5 text-left text-[12.5px] transition-colors ${
-                          active
-                            ? "bg-[var(--mio-accent-soft)]/75 font-medium text-[var(--mio-accent-soft-fg)]"
-                            : "text-[var(--mio-text-muted)] hover:bg-[var(--mio-surface-hover)]/80 hover:text-[var(--mio-text)]"
-                        }`}
-                      >
-                        <Icon className="h-[18px] w-[18px] shrink-0" />
-                        <span className="truncate">{item.label}</span>
-                      </button>
-                    );
-                  })}
+          <nav aria-label="设置分类" className="flex flex-col gap-3 pb-4">
+            {SETTINGS_GROUPS.map((group) => (
+              <div key={group.title} className="flex flex-col gap-0.5">
+                <div className="px-2.5 pb-1 text-[11px] font-semibold text-[var(--mio-text-muted)]/85">
+                  {group.title}
                 </div>
-              ))}
-            </nav>
-          </div>
+                {group.items.map((item) => {
+                  const Icon = AppIcons[item.icon];
+                  const active = section === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setSection(item.id)}
+                      style={active ? { boxShadow: "var(--mio-highlight-top)" } : undefined}
+                      className={`mio-tactile flex cursor-pointer items-center gap-2.5 rounded-[11px] px-2.5 py-1.5 text-left text-[12.5px] transition-colors ${
+                        active
+                          ? "bg-[var(--mio-accent-soft)]/75 font-medium text-[var(--mio-accent-soft-fg)]"
+                          : "text-[var(--mio-text-muted)] hover:bg-[var(--mio-surface-hover)]/80 hover:text-[var(--mio-text)]"
+                      }`}
+                    >
+                      <Icon className="h-[18px] w-[18px] shrink-0" />
+                      <span className="truncate">{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+          </nav>
+        </div>
 
-          {/* 右列：当前设置分区内容 */}
-          <div className="min-w-0">
+        {/* 右列独立滚动区：当前设置分区内容（切换分类自动回顶） */}
+        <div ref={detailScrollRef} className="min-w-0 flex-1 overflow-y-auto px-6 py-6">
+          <div className="mx-auto w-full max-w-[var(--mio-page-column)]">
             {section === "profile" && <UserProfileSection />}
             {section === "appearance" && <AppearanceSection />}
             {section === "global_config" && <GlobalConfigSection />}
