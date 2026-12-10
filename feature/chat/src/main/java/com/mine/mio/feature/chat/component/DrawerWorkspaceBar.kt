@@ -149,9 +149,9 @@ internal fun DrawerWorkspaceHeaderBar(
             color = MaterialTheme.textColors.primary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
+            modifier = Modifier.weight(1f),
         )
-        Spacer(modifier = Modifier.width(Dimens.spacingXs))
+        Spacer(modifier = Modifier.width(Dimens.spacingS))
         Icon(
             imageVector = AppIcons.Chevron_Right,
             contentDescription = null,
