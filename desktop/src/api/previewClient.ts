@@ -4,6 +4,8 @@ import type {
   DataBackupEstimate,
   DataBackupResult,
   GalleryImageStorage,
+  HostDirectoryListing,
+  HostDirectoryRoots,
   KnowledgeBase,
   KnowledgeDocument,
   KnowledgeSearchHit,
@@ -32,7 +34,11 @@ import type {
   WorkEnv,
   WorkEnvCapability,
 } from "./configTypes";
-import { createInitialPreviewConfig } from "./previewConfigFixtures";
+import {
+  createInitialPreviewConfig,
+  getPreviewHostListing,
+  getPreviewHostRoots,
+} from "./previewConfigFixtures";
 import {
   createInitialModels,
   createInitialProviders,
@@ -233,27 +239,21 @@ export class PreviewMioClient implements MioBackendClient {
   async selectVersion(): Promise<void> {}
 
   // ── 3. 用户资料与全局配置 ──
-  async getUserProfile(): Promise<UserProfile> {
-    return { ...this.cfg.userProfile };
-  }
+  getUserProfile = async (): Promise<UserProfile> => ({ ...this.cfg.userProfile });
   async updateUserProfile(patch: { name?: string; persona?: string; clearAvatar?: boolean }): Promise<UserProfile> {
     if (patch.name !== undefined) this.cfg.userProfile.name = patch.name;
     if (patch.persona !== undefined) this.cfg.userProfile.persona = patch.persona;
     if (patch.clearAvatar) this.cfg.userProfile.avatar = "";
     return { ...this.cfg.userProfile };
   }
-  async getGlobalConfig(): Promise<SessionConfig> {
-    return { ...this.cfg.globalConfig };
-  }
-  async updateGlobalConfig(next: SessionConfig): Promise<SessionConfig> {
+  getGlobalConfig = async (): Promise<SessionConfig> => ({ ...this.cfg.globalConfig });
+  updateGlobalConfig = async (next: SessionConfig): Promise<SessionConfig> => {
     this.cfg.globalConfig = { ...next };
     return { ...this.cfg.globalConfig };
-  }
+  };
 
   // ── 4. 提供商与模型 ──
-  async listProviders(): Promise<Provider[]> {
-    return [...this.providers];
-  }
+  listProviders = async (): Promise<Provider[]> => [...this.providers];
   async upsertProvider(p: Provider): Promise<Provider> {
     const idx = this.providers.findIndex((x) => x.id === p.id);
     if (idx >= 0) this.providers[idx] = p;
@@ -486,13 +486,13 @@ export class PreviewMioClient implements MioBackendClient {
     this.cfg.memoryFiles.set(key, list.filter((f) => !(f.category === category && f.name === name)));
   }
 
-  // ── 11. 工作环境 ──
-  async listWorkEnvs(): Promise<WorkEnv[]> {
-    return [...this.cfg.workEnvs];
-  }
-  async getWorkEnvCapabilities(): Promise<WorkEnvCapability | null> {
-    return { ...this.cfg.workEnvCap };
-  }
+  // ── 11. 工作环境与宿主机目录浏览 ──
+  listWorkEnvs = async (): Promise<WorkEnv[]> => [...this.cfg.workEnvs];
+  getWorkEnvCapabilities = async (): Promise<WorkEnvCapability | null> => ({ ...this.cfg.workEnvCap });
+  browseHostRoots = async (): Promise<HostDirectoryRoots> => getPreviewHostRoots();
+  listHostDirectories = async (path: string): Promise<HostDirectoryListing> => getPreviewHostListing(path);
+  createHostDirectory = async (parentPath: string, name: string): Promise<string | null> =>
+    `${parentPath.replace(/[\\/]+$/, "")}\\${name.trim()}`;
   async createWorkEnv(name: string): Promise<WorkEnv> {
     const now = Date.now();
     const env: WorkEnv = { id: `we-${now}`, name, createdAt: now, updatedAt: now, kind: "HOST_SANDBOX", hostPath: "" };

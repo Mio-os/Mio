@@ -4,6 +4,8 @@ import type {
   DataBackupEstimate,
   DataBackupResult,
   GalleryImageStorage,
+  HostDirectoryListing,
+  HostDirectoryRoots,
   KnowledgeBase,
   KnowledgeDocument,
   KnowledgeSearchHit,
@@ -333,10 +335,36 @@ export class HttpMioClient implements MioBackendClient {
     await this.http.requestJson("POST", "/memory/delete", { scope, category, name });
   };
 
-  // ── 11. 工作环境（WorkEnv） ──
+  // ── 11. 工作环境（WorkEnv）与宿主机目录浏览 ──
   listWorkEnvs = (): Promise<WorkEnv[]> => this.http.getOptionalJson("/workenvs", []);
   getWorkEnvCapabilities = (): Promise<WorkEnvCapability | null> =>
     this.http.getOptionalJson<WorkEnvCapability | null>("/workenvs/capabilities", null);
+  browseHostRoots = (workenvId = ""): Promise<HostDirectoryRoots> =>
+    this.http.getOptionalJson<HostDirectoryRoots>(
+      `/workenvs/fs/roots?workenvId=${enc(workenvId)}`,
+      { osName: "", defaultPath: "", roots: [], hostAccessGranted: true },
+    );
+  listHostDirectories = (
+    path: string,
+    workenvId = "",
+    includeFiles = false,
+  ): Promise<HostDirectoryListing> =>
+    this.http.getOptionalJson<HostDirectoryListing>(
+      `/workenvs/fs/dirs?workenvId=${enc(workenvId)}&path=${enc(path)}&includeFiles=${includeFiles ? "true" : "false"}`,
+      { currentPath: path, entries: [], canCreate: false, error: "读取目录失败" },
+    );
+  createHostDirectory = async (
+    parentPath: string,
+    name: string,
+    workenvId = "",
+  ): Promise<string | null> => {
+    const res = await this.http.requestJson<{ value?: string | null }>("POST", "/workenvs/fs/mkdir", {
+      workenvId,
+      parentPath,
+      name,
+    });
+    return res.value ?? null;
+  };
   createWorkEnv = (name: string): Promise<WorkEnv> =>
     this.http.requestJson("POST", "/workenvs", { name });
   createHostWorkEnv = (

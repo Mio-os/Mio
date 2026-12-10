@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { EntityCard } from "@/designsystem/components/EntityCard";
+import { EntityIcon } from "@/designsystem/components/EntityIcon";
 import { PageHeader } from "@/designsystem/components/PageHeader";
 import { AppIcons, type AppIconName } from "@/designsystem/icons/AppIcons";
 import { useNavStore, type SettingsSectionId } from "@/store/navStore";
@@ -124,15 +125,7 @@ export function SettingsPage({
               onClick={() => setSection("profile")}
               className="flex items-center gap-3"
             >
-              <span
-                style={{
-                  boxShadow:
-                    "inset 0 1px 0 rgba(255,255,255,0.32), 0 3px 10px -2px color-mix(in srgb, var(--mio-accent) 42%, transparent)",
-                }}
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--mio-accent)] text-[var(--mio-accent-fg)]"
-              >
-                <AppIcons.User className="h-4 w-4" />
-              </span>
+              <EntityIcon name={profileName} size={38} shape="circle" accent />
               <div className="min-w-0">
                 <div className="truncate text-[13.5px] font-semibold text-[var(--mio-text)]">
                   {profileName}
