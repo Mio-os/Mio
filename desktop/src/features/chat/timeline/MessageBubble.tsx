@@ -2,16 +2,19 @@ import { memo, useMemo, useState } from "react";
 import type { ChatMessage, ChatMessagePart } from "@/api/types";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { A2uiCard } from "./A2uiCard";
 import { MarkdownRenderer } from "./MarkdownRenderer";
 import { ProcessFoldRow, type ProcessPart } from "./ProcessFoldRow";
 
 interface MessageBubbleProps {
   message: ChatMessage;
+  modelLabel?: string;
   versions?: string[];
   streaming?: boolean;
   onRegenerate?: (messageId: string) => void;
   onDelete?: (messageId: string) => void;
   onSelectVersion?: (versionId: string) => void;
+  onA2uiAction?: (actionText: string) => void;
 }
 
 type RenderSegment =
@@ -42,16 +45,15 @@ function extractPlainText(parts: ChatMessagePart[]): string {
     .join("\n\n");
 }
 
-/**
- * 单条消息 = 单个完整气泡（对齐 Mio 主聊天一体气泡观感与跨段选字）。
- */
 export const MessageBubble = memo(function MessageBubble({
   message,
+  modelLabel,
   versions,
   streaming = false,
   onRegenerate,
   onDelete,
   onSelectVersion,
+  onA2uiAction,
 }: MessageBubbleProps) {
   const [copied, setCopied] = useState(false);
   const isUser = message.role === "User";
@@ -71,11 +73,17 @@ export const MessageBubble = memo(function MessageBubble({
   if (isUser) {
     const plain = extractPlainText(message.parts);
     return (
-      <div className="group flex flex-col items-end gap-1 py-2">
-        <div className="max-w-[78%] rounded-[var(--mio-radius-lg)] rounded-tr-[6px] bg-[var(--mio-user-bubble)] px-4 py-2.5 text-[14px] leading-relaxed text-[var(--mio-user-bubble-fg)]">
+      <div className="group flex flex-col items-end gap-1 py-2.5">
+        <div
+          style={{
+            boxShadow:
+              "var(--mio-highlight-top), 0 2px 8px -2px rgba(20, 18, 15, 0.08)",
+          }}
+          className="max-w-[76%] rounded-[20px] rounded-tr-[6px] border border-[var(--mio-accent)]/15 bg-[var(--mio-user-bubble)] px-4 py-2.5 text-[14.5px] leading-relaxed text-[var(--mio-user-bubble-fg)]"
+        >
           <div className="whitespace-pre-wrap break-words">{plain}</div>
         </div>
-        <div className="flex select-none items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+        <div className="flex select-none items-center gap-0.5 px-1 opacity-0 transition-opacity duration-150 group-hover:opacity-100">
           <IconButton label="复制" size="sm" onClick={handleCopy}>
             {copied ? (
               <AppIcons.Copied className="h-3.5 w-3.5 text-[var(--mio-success)]" />
@@ -93,13 +101,34 @@ export const MessageBubble = memo(function MessageBubble({
     );
   }
 
+  const durationSec =
+    message.finishedAt && message.createdAt && message.finishedAt > message.createdAt
+      ? ((message.finishedAt - message.createdAt) / 1000).toFixed(1)
+      : null;
+
   return (
-    <div className="group flex flex-col items-start gap-1.5 py-2.5">
-      <div className="w-full rounded-[var(--mio-radius-lg)] border border-[var(--mio-border)] bg-[var(--mio-assistant-bubble)] px-5 py-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+    <div className="group flex flex-col items-start gap-1.5 py-3">
+      {/* 助手消息头：柔和圆形徽标 + 模型名胶囊 + 耗时 */}
+      <div className="flex select-none items-center gap-2 px-1 text-[12px] text-[var(--mio-text-muted)]">
+        <span className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-[var(--mio-border)] bg-[var(--mio-surface)] text-[var(--mio-accent)] shadow-[var(--mio-highlight-top),0_1px_3px_rgba(0,0,0,0.06)]">
+          {streaming ? (
+            <AppIcons.Loading className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <AppIcons.Assistant className="h-3.5 w-3.5" />
+          )}
+        </span>
+        <span className="font-medium text-[var(--mio-text)]">
+          {modelLabel || "Mio"}
+        </span>
+        {durationSec && <span className="font-mono text-[11px] opacity-75">{durationSec}s</span>}
+      </div>
+
+      {/* 完整助手气泡卡片 */}
+      <div className="mio-card w-full rounded-[20px] rounded-tl-[6px] px-5 py-4">
         {segments.length === 0 && streaming ? (
           <div className="flex select-none items-center gap-2 text-[13px] text-[var(--mio-text-muted)]">
             <AppIcons.Loading className="h-4 w-4 animate-spin text-[var(--mio-accent)]" />
-            <span>等待首字…</span>
+            <span>正在生成…</span>
           </div>
         ) : (
           segments.map((seg, idx) => {
@@ -117,11 +146,21 @@ export const MessageBubble = memo(function MessageBubble({
                 />
               );
             }
+            if (part.type === "a2ui") {
+              return (
+                <A2uiCard
+                  key={`a2-${idx}`}
+                  raw={part.raw}
+                  streaming={streaming}
+                  onAction={onA2uiAction}
+                />
+              );
+            }
             if (part.type === "summary") {
               return (
                 <div
                   key={`s-${idx}`}
-                  className="my-2 rounded-[var(--mio-radius-sm)] border border-dashed border-[var(--mio-border)] bg-[var(--mio-surface-elevated)] px-3 py-2 text-[12.5px] text-[var(--mio-text-muted)]"
+                  className="my-2 rounded-[12px] border border-dashed border-[var(--mio-border)] bg-[var(--mio-surface-low)] px-3.5 py-2.5 text-[12.5px] text-[var(--mio-text-muted)]"
                 >
                   <div className="mb-1 select-none font-medium text-[var(--mio-text)]">
                     上下文压缩摘要
@@ -134,7 +173,7 @@ export const MessageBubble = memo(function MessageBubble({
               return (
                 <div
                   key={`d-${idx}`}
-                  className="my-2 flex items-center gap-2 rounded-[var(--mio-radius-sm)] border border-[var(--mio-border)] bg-[var(--mio-surface-elevated)] px-3 py-2 text-[12.5px]"
+                  className="my-2 flex items-center gap-2.5 rounded-[12px] border border-[var(--mio-border)] bg-[var(--mio-surface-low)] px-3.5 py-2.5 text-[12.5px]"
                 >
                   <AppIcons.Code className="h-4 w-4 shrink-0 text-[var(--mio-accent)]" />
                   <div className="min-w-0">
@@ -151,8 +190,9 @@ export const MessageBubble = memo(function MessageBubble({
         )}
       </div>
 
+      {/* 底部操作条 */}
       {!streaming && (
-        <div className="flex select-none items-center gap-1 px-1 text-[12px] text-[var(--mio-text-muted)] opacity-0 transition-opacity group-hover:opacity-100">
+        <div className="flex select-none items-center gap-1 px-1 text-[12px] text-[var(--mio-text-muted)] opacity-0 transition-opacity duration-150 group-hover:opacity-100">
           <IconButton label="复制正文" size="sm" onClick={handleCopy}>
             {copied ? (
               <AppIcons.Copied className="h-3.5 w-3.5 text-[var(--mio-success)]" />
@@ -171,7 +211,7 @@ export const MessageBubble = memo(function MessageBubble({
             </IconButton>
           )}
           {versionList && versionIdx >= 0 && onSelectVersion && (
-            <div className="ml-1 inline-flex items-center gap-0.5 rounded-[6px] border border-[var(--mio-border)] bg-[var(--mio-surface)] px-1 py-0.5">
+            <div className="ml-1 inline-flex items-center gap-0.5 rounded-full border border-[var(--mio-border)] bg-[var(--mio-surface)] px-1.5 py-0.5 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
               <button
                 type="button"
                 disabled={versionIdx <= 0}

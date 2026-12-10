@@ -1,0 +1,154 @@
+import { memo, useEffect, useMemo, useState } from "react";
+import { A2uiSurface, type ReactCatalogComponent } from "@a2ui/react";
+import {
+  MessageProcessor,
+  type ActionPayload,
+  type Catalog,
+  type SurfaceModel,
+} from "@a2ui/web_core";
+import { basicCatalog as basicCatalogV09 } from "@a2ui/web_core/v0_9/basic_catalog";
+import { basicCatalog as basicCatalogV1 } from "@a2ui/web_core/catalogs/basic/v1";
+import { AppIcons } from "@/designsystem/icons/AppIcons";
+
+const OPEN_TAG = "<a2ui-json>";
+const CLOSE_TAG = "</a2ui-json>";
+
+interface A2uiCardProps {
+  raw: string;
+  streaming?: boolean;
+  onAction?: (actionText: string) => void;
+}
+
+function parseA2uiEnvelopes(raw: string): { closed: boolean; envelopes: unknown[]; error?: string } {
+  const trimmed = raw.trim();
+  const closed = trimmed.endsWith(CLOSE_TAG);
+  let inner = trimmed;
+  if (inner.startsWith(OPEN_TAG)) inner = inner.slice(OPEN_TAG.length);
+  if (inner.endsWith(CLOSE_TAG)) inner = inner.slice(0, -CLOSE_TAG.length);
+  inner = inner.trim();
+  if (!inner) {
+    return { closed, envelopes: [] };
+  }
+  try {
+    const parsed = JSON.parse(inner);
+    const list = Array.isArray(parsed) ? parsed : [parsed];
+    return { closed, envelopes: list };
+  } catch (err) {
+    return {
+      closed,
+      envelopes: [],
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
+/**
+ * 基于 Google 官方 `@a2ui/react` + `@a2ui/web_core` 的 A2UI 卡片渲染槽：
+ * - 同时装载 v0.9 与 v1.0 Basic Catalog（对齐安卓端与另一会话 Rust `core:a2ui`）；
+ * - 按钮 action 统一回传 `[a2ui-action] {...}`；
+ * - 未闭合或解析异常时优雅降级并支持「查看原文」。
+ */
+export const A2uiCard = memo(function A2uiCard({
+  raw,
+  streaming = false,
+  onAction,
+}: A2uiCardProps) {
+  const [showRaw, setShowRaw] = useState(false);
+  const parsed = useMemo(() => parseA2uiEnvelopes(raw), [raw]);
+  const [surfaces, setSurfaces] = useState<SurfaceModel<ReactCatalogComponent>[]>([]);
+  const [renderError, setRenderError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (parsed.envelopes.length === 0) {
+      setSurfaces([]);
+      setRenderError(parsed.closed && parsed.error ? parsed.error : null);
+      return;
+    }
+
+    let cancelled = false;
+    try {
+      const processor = new MessageProcessor(
+        [
+          basicCatalogV09 as unknown as Catalog<ReactCatalogComponent>,
+          basicCatalogV1 as unknown as Catalog<ReactCatalogComponent>,
+        ],
+        (payload: ActionPayload) => {
+          if (!onAction) return;
+          const serialized = JSON.stringify({
+            name: payload.name,
+            context: payload.context ?? {},
+          });
+          onAction(`[a2ui-action] ${serialized}`);
+        },
+      );
+
+      const sync = () => {
+        if (!cancelled) {
+          setSurfaces(Array.from(processor.model.surfacesMap.values()));
+        }
+      };
+
+      const sub1 = processor.onSurfaceCreated(sync);
+      const sub2 = processor.onSurfaceDeleted(sync);
+
+      processor.processMessages(parsed.envelopes as never);
+      sync();
+      setRenderError(null);
+
+      return () => {
+        cancelled = true;
+        sub1.unsubscribe();
+        sub2.unsubscribe();
+      };
+    } catch (err) {
+      setSurfaces([]);
+      setRenderError(err instanceof Error ? err.message : String(err));
+      return () => {
+        cancelled = true;
+      };
+    }
+  }, [parsed, onAction]);
+
+  return (
+    <div className="my-2.5 overflow-hidden rounded-[var(--mio-radius-md)] border border-[var(--mio-border)] bg-[var(--mio-surface-container)]/70 shadow-[var(--mio-highlight-top)]">
+      <div className="flex select-none items-center justify-between border-b border-[var(--mio-border)]/70 px-3.5 py-2 text-[12px] text-[var(--mio-text-muted)]">
+        <span className="flex items-center gap-1.5 font-medium text-[var(--mio-text)]">
+          <AppIcons.Layers className="h-3.5 w-3.5 text-[var(--mio-accent)]" />
+          <span>A2UI 交互卡</span>
+        </span>
+        <button
+          type="button"
+          onClick={() => setShowRaw((v) => !v)}
+          className="cursor-pointer rounded-md px-2 py-0.5 text-[11.5px] text-[var(--mio-text-muted)] transition-colors hover:bg-[var(--mio-surface-hover)] hover:text-[var(--mio-text)]"
+        >
+          {showRaw ? "收起原文" : "查看原文"}
+        </button>
+      </div>
+
+      <div className="p-3.5">
+        {surfaces.length > 0 ? (
+          <div className="flex flex-col gap-3">
+            {surfaces.map((surface) => (
+              <A2uiSurface key={surface.id} surface={surface} />
+            ))}
+          </div>
+        ) : streaming && !parsed.closed ? (
+          <div className="flex select-none items-center gap-2 text-[12.5px] text-[var(--mio-text-muted)]">
+            <AppIcons.Loading className="h-3.5 w-3.5 animate-spin text-[var(--mio-accent)]" />
+            <span>正在生成交互卡片…</span>
+          </div>
+        ) : (
+          <div className="text-[12.5px] text-[var(--mio-text-muted)]">
+            {renderError ? `卡片解析降级：${renderError}` : "卡片内容尚未闭合，可展开原文查看。"}
+          </div>
+        )}
+
+        {showRaw && (
+          <pre className="mt-3 max-h-60 overflow-auto rounded-[var(--mio-radius-sm)] border border-[var(--mio-border)] bg-[var(--mio-surface)] p-2.5 font-mono text-[11.5px] text-[var(--mio-text-muted)]">
+            {raw}
+          </pre>
+        )}
+      </div>
+    </div>
+  );
+});

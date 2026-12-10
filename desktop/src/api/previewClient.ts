@@ -134,6 +134,57 @@ export class PreviewMioClient implements MioBackendClient {
                   "试着在下方输入框发送任意消息，观察 **SSE `PartPatch` 逐字流式推送** 与「停止」按钮效果。",
                 ].join("\n"),
               },
+              {
+                type: "a2ui",
+                raw: `<a2ui-json>${JSON.stringify([
+                  {
+                    version: "v0.9",
+                    createSurface: {
+                      surfaceId: "preview-card-1",
+                      catalogId: "https://a2ui.org/specification/v0_9/basic_catalog.json",
+                    },
+                  },
+                  {
+                    version: "v0.9",
+                    updateComponents: {
+                      surfaceId: "preview-card-1",
+                      components: [
+                        {
+                          id: "root",
+                          component: "Column",
+                          children: ["title", "desc", "btn"],
+                        },
+                        {
+                          id: "title",
+                          component: "Text",
+                          text: "官方 @a2ui/react 卡片渲染已接通",
+                          usageHint: "h3",
+                        },
+                        {
+                          id: "desc",
+                          component: "Text",
+                          text: "点击下方按钮将触发真实 [a2ui-action] 回传链路，模拟模型收到卡片交互后的续轮回复。",
+                        },
+                        {
+                          id: "btn",
+                          component: "Button",
+                          child: "btn-label",
+                          primary: true,
+                          action: {
+                            name: "confirm_preview_action",
+                            context: [{ key: "source", value: { literalString: "desktop-m1" } }],
+                          },
+                        },
+                        {
+                          id: "btn-label",
+                          component: "Text",
+                          text: "测试触发 A2UI Action",
+                        },
+                      ],
+                    },
+                  },
+                ])}</a2ui-json>`,
+              },
             ],
           },
         ],
