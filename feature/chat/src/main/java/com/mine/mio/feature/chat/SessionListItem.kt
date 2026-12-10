@@ -4,19 +4,27 @@ import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatSession
 import java.time.LocalDate
 
-// 会话分组头（附着在各分区首条会话上随整行共进退，避免独立 header item 与末条会话同帧删除时 LazyColumn 重锚卡顿）。
+// 会话分组头（独立稳定 key 列表项，删除首条会话时分区头保持原地不动、零闪烁）。
 sealed interface SessionSectionHeader {
     data object Pinned : SessionSectionHeader
     data class Date(val date: LocalDate) : SessionSectionHeader
 }
 
-// 抽屉列表项模型：当前工作区内的会话行（可选附着置顶/日期头及挂载角色卡徽标）。
+// 抽屉列表项模型：独立分区头 + 当前工作区内的会话行。
 sealed interface SessionListItem {
     val key: String
 
+    data class Header(
+        val header: SessionSectionHeader,
+    ) : SessionListItem {
+        override val key: String = when (header) {
+            SessionSectionHeader.Pinned -> "header:pinned"
+            is SessionSectionHeader.Date -> "header:date:${header.date}"
+        }
+    }
+
     data class Item(
         val session: ChatSession,
-        val header: SessionSectionHeader? = null,
         val mountedAssistant: Assistant? = null,
     ) : SessionListItem {
         override val key: String = session.id

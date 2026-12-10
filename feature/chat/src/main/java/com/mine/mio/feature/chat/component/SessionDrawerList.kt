@@ -7,8 +7,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -97,11 +95,8 @@ internal fun SessionDrawerList(
                 key = { it.key },
                 contentType = { item ->
                     when (item) {
-                        is SessionListItem.Item -> when (item.header) {
-                            SessionSectionHeader.Pinned -> "pinned-header-row"
-                            is SessionSectionHeader.Date -> "date-header-row"
-                            null -> "session-row"
-                        }
+                        is SessionListItem.Header -> "section-header"
+                        is SessionListItem.Item -> "session-row"
                     }
                 },
             ) { item ->
@@ -117,34 +112,27 @@ internal fun SessionDrawerList(
                         fadeOutSpec = tween(drawerItemFadeMillis, easing = FastOutSlowInEasing),
                     )
                 when (item) {
-                    is SessionListItem.Item -> {
-                        Column(
-                            modifier = itemModifier,
-                            verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
-                        ) {
-                            when (val header = item.header) {
-                                SessionSectionHeader.Pinned -> PinnedSectionHeader()
-                                is SessionSectionHeader.Date -> DateSectionHeader(header.date)
-                                null -> Unit
-                            }
-                            DrawerSessionItemRow(
-                                session = item.session,
-                                mountedAssistant = item.mountedAssistant,
-                                selectedSessionId = selectedSessionId,
-                                multiSelectMode = multiSelectMode,
-                                inSelection = item.session.id in selectedIds,
-                                menuOpen = menuSessionId == item.session.id,
-                                menuOffsetX = menuOffsetX,
-                                onToggleSelect = onToggleSelect,
-                                onSessionClick = onSessionClick,
-                                onLongClick = { menuSessionId = it },
-                                onMenuDismiss = { menuSessionId = null },
-                                onEnterMultiSelect = onEnterMultiSelect,
-                                onRenameRequest = { id -> renameTargetId = id; menuSessionId = null },
-                                onDeleteRequest = onDeleteRequest,
-                            )
-                        }
+                    is SessionListItem.Header -> when (val header = item.header) {
+                        SessionSectionHeader.Pinned -> PinnedSectionHeader(modifier = itemModifier)
+                        is SessionSectionHeader.Date -> DateSectionHeader(header.date, modifier = itemModifier)
                     }
+                    is SessionListItem.Item -> DrawerSessionItemRow(
+                        session = item.session,
+                        mountedAssistant = item.mountedAssistant,
+                        selectedSessionId = selectedSessionId,
+                        multiSelectMode = multiSelectMode,
+                        inSelection = item.session.id in selectedIds,
+                        menuOpen = menuSessionId == item.session.id,
+                        menuOffsetX = menuOffsetX,
+                        onToggleSelect = onToggleSelect,
+                        onSessionClick = onSessionClick,
+                        onLongClick = { menuSessionId = it },
+                        onMenuDismiss = { menuSessionId = null },
+                        onEnterMultiSelect = onEnterMultiSelect,
+                        onRenameRequest = { id -> renameTargetId = id; menuSessionId = null },
+                        onDeleteRequest = onDeleteRequest,
+                        modifier = itemModifier,
+                    )
                 }
             }
         }

@@ -71,51 +71,28 @@ internal class ChatSessionManager(
 
     // 新行 id = 纯 UUID v4。
     fun nextId() = UUID.randomUUID().toString()
-    suspend fun createNewSession(
-        assistantId: String = "",
-        workspaceId: String = selection.currentWorkspaceId.value,
-    ): ChatSession {
-        val draft = selection.draftWorkspace.value
-        val activeWs = workspaceId.trim().ifBlank { "default" }
-        val workspace = draft?.copy(workspaceId = activeWs)
-            ?: SessionConfig(workspaceId = activeWs)
-        val session = sendCommands.create(com.mine.mio.core.domain.session.NewChat(
-            assistantId = assistantId.trim(),
-            modelId = selection.currentModelId.value,
-            workspace = workspace,
-        ))
-        if (draft != null) selection.draftWorkspace.compareAndSet(draft, null)
-        return session
-    }
+
     // 切换会话：立即切壳（sessionId + 用缓存占位），转场不等 DB 读；再异步读最新消息/版本覆盖。
+    // null 态 = 真·懒创建空聊天页（对齐 ChatGPT / Claude / Gemini）：不提前写库、侧边栏不占空行，
+    // 支持在空态预览角色卡开场白，仅在真正发出第一条消息时才落地真实会话。
     suspend fun switchSession(sid: String?, mainChat: Boolean) {
         cancelPage()
-        // null 态 = 直接建行选中（无须选择助手，继承当前工作区 + 上次使用模型 + 实时全局配置）。
-        if (sid.isNullOrBlank()) {
-            val created = runCatching {
-                createNewSession(
-                    assistantId = selection.currentAssistantId.value,
-                    workspaceId = selection.currentWorkspaceId.value,
-                )
-            }.getOrNull()
-            if (created != null) {
-                selection.selectSession(created.id)
-            } else {
-                store.applySessionSwitchPlaceholder(
-                    sessionId = null,
-                    placeholder = null,
-                    draft = _uiState.value.draft,
-                    coldRestore = false,
-                    keepSentId = false,
-                )
-            }
-            return
-        }
         // 切走前保存并立刻落盘旧会话草稿；再恢复新会话草稿（「新聊天」sid 为 null → 草稿回空）
         val oldSid = _uiState.value.sessionId
         if (!oldSid.isNullOrBlank() && oldSid !in deletedSessions) {
             sessionDrafts.set(oldSid, _uiState.value.draft)
             sessionDrafts.flush(oldSid)
+        }
+        if (sid.isNullOrBlank()) {
+            store.applySessionSwitchPlaceholder(
+                sessionId = null,
+                placeholder = null,
+                draft = if (oldSid == null) _uiState.value.draft else "",
+                coldRestore = false,
+                keepSentId = false,
+            )
+            greetings.onSessionChanged(null, empty = true)
+            return
         }
         val draft = sessionDrafts[sid].orEmpty()
         // 当前显示会话已变 → 通知滚动寄存体（落盘判据「最后所在会话」随之切换；在飞写被取消，见其 KDoc）
