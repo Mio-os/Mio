@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { ChatPage } from "@/features/chat/ChatPage";
 import { InspectorDrawer } from "@/features/chat/inspector/InspectorDrawer";
 import { ChatSidebar } from "@/features/chat/sidebar/ChatSidebar";
@@ -8,7 +8,7 @@ import { PetsPage } from "@/features/pets/PetsPage";
 import { SettingsPage } from "@/features/settings/SettingsPage";
 import { filterSessionsByWorkspace, useChatStore } from "@/store/chatStore";
 import { useNavStore } from "@/store/navStore";
-import { useNodeStore } from "@/store/nodeStore";
+import { readLastConnectionMode, useNodeStore } from "@/store/nodeStore";
 
 /**
  * 桌面端顶层外壳（统一左栏 + 五大一级页舞台 + 右侧节点抽屉）：
@@ -48,6 +48,18 @@ export function AppShell() {
       },
     );
   }, [chat, node]);
+
+  const bootedRef = useRef(false);
+  useEffect(() => {
+    if (bootedRef.current) return;
+    bootedRef.current = true;
+    const mode = readLastConnectionMode();
+    if (mode === "node") {
+      void handleConnect();
+    } else if (mode === "preview") {
+      void handleEnablePreview();
+    }
+  }, [handleConnect, handleEnablePreview]);
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {

@@ -1,5 +1,11 @@
 import type { ServerEventEnvelope } from "./types";
 
+const DEV_PROXY_PREFIX = "/__mio_proxy";
+
+function isTauriRuntime(): boolean {
+  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
 /**
  * 桌面端唯一底层网络收发传输层（Single Transport）。
  * 铁律：全站除本文件外，严禁任何页面、Store 或组件直接调用 `fetch()`。
@@ -13,10 +19,26 @@ export class HttpTransport {
     this.token = token.trim();
   }
 
-  private headers(withAuth = true, contentType?: string): Record<string, string> {
-    const out: Record<string, string> = { Accept: "application/json" };
+  private shouldUseDevProxy(): boolean {
+    if (!import.meta.env.DEV || isTauriRuntime() || typeof window === "undefined") return false;
+    try {
+      return new URL(this.baseUrl).origin !== window.location.origin;
+    } catch {
+      return false;
+    }
+  }
+
+  private resolveUrl(path: string): string {
+    return this.shouldUseDevProxy()
+      ? `${DEV_PROXY_PREFIX}/api/v1${path}`
+      : `${this.baseUrl}/api/v1${path}`;
+  }
+
+  private headers(withAuth = true, contentType?: string, accept = "application/json"): Record<string, string> {
+    const out: Record<string, string> = { Accept: accept };
     if (contentType) out["Content-Type"] = contentType;
     if (withAuth && this.token) out.Authorization = `Bearer ${this.token}`;
+    if (this.shouldUseDevProxy()) out["X-Mio-Target"] = this.baseUrl;
     return out;
   }
 
@@ -26,7 +48,7 @@ export class HttpTransport {
     body?: unknown,
     withAuth = true,
   ): Promise<T> {
-    const resp = await fetch(`${this.baseUrl}/api/v1${path}`, {
+    const resp = await fetch(this.resolveUrl(path), {
       method,
       headers: this.headers(withAuth, body !== undefined ? "application/json" : undefined),
       body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -48,7 +70,7 @@ export class HttpTransport {
   }
 
   async postBinaryJson<T>(path: string, data: Blob | ArrayBuffer): Promise<T> {
-    const resp = await fetch(`${this.baseUrl}/api/v1${path}`, {
+    const resp = await fetch(this.resolveUrl(path), {
       method: "POST",
       headers: this.headers(true, "application/octet-stream"),
       body: data,
@@ -61,9 +83,9 @@ export class HttpTransport {
   }
 
   async postDownloadBlob(path: string): Promise<Blob> {
-    const resp = await fetch(`${this.baseUrl}/api/v1${path}`, {
+    const resp = await fetch(this.resolveUrl(path), {
       method: "POST",
-      headers: this.headers(true),
+      headers: this.headers(true, undefined, "*/*"),
     });
     if (!resp.ok) {
       const text = await resp.text().catch(() => "");
@@ -83,11 +105,10 @@ export class HttpTransport {
     (async () => {
       while (!controller.signal.aborted) {
         try {
-          const headers: Record<string, string> = { Accept: "text/event-stream" };
-          if (this.token) headers.Authorization = `Bearer ${this.token}`;
+          const headers = this.headers(true, undefined, "text/event-stream");
           if (lastSeq > 0) headers["Last-Event-ID"] = String(lastSeq);
 
-          const resp = await fetch(`${this.baseUrl}/api/v1${path}`, {
+          const resp = await fetch(this.resolveUrl(path), {
             method: "GET",
             headers,
             signal: controller.signal,
