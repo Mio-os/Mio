@@ -276,7 +276,6 @@ class ChatAgentPorts(
             onContent = { sawRoundContent = true; markStreamStarted() },
             geminiGrounding = request.nativeWebSearch == NativeWebSearch.GEMINI,
         )
-        check(identity.workspace?.files?.isCurrent() != false) { "工作目录或授权已变更，请重新发起运行。" }
         stats.onRoundStart(System.currentTimeMillis())
         emitLiveStats(stats, streamListener)
         try {

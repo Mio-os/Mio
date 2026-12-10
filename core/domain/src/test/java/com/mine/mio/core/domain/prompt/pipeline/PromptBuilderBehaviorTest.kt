@@ -7,7 +7,6 @@ import com.mine.mio.core.model.PresetEntry
 import com.mine.mio.core.model.PromptImage
 import com.mine.mio.core.model.TavernPreset
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -23,21 +22,24 @@ class PromptBuilderBehaviorTest {
         description: String = "",
     ) = PipelineCard(name = name, firstMes = firstMes, description = description)
 
-    // ── 卡校验（偏差 1：单源，坏项不带 data./顶层. 前缀） ──
+    // ── 裸会话容错（未挂载角色卡时所有卡字段均可为空，绝不拦截发送） ──
 
     @Test
-    fun `card validation reports bare field names`() {
-        val ex = assertThrows(IllegalArgumentException::class.java) {
-            PromptBuilder.build(card(firstMes = ""), preset = null)
-        }
-        assertEquals(PromptBuilder.ERR_CARD_INVALID + "first_mes", ex.message)
+    fun `blank card without mounted assistant builds without validation error`() {
+        val r = PromptBuilder.build(
+            card = PipelineCard(),
+            preset = null,
+            history = listOf(PipelineHistoryMessage(role = "user", content = "你好")),
+        )
+        assertTrue(r.messages.any { it.role == "user" && it.content == "你好" })
     }
 
     @Test
-    fun `cardRequire name-only tolerates blank greeting`() {
+    fun `blank greeting preserves description without error`() {
         val r = PromptBuilder.build(
-            card(firstMes = "  ", description = "描述"), preset = null,
-            config = PipelineConfig(cardRequire = listOf("name")))
+            card(firstMes = "  ", description = "描述"),
+            preset = null,
+        )
         assertEquals("描述", r.messages.first { it.slot == "charDescription" }.content)
     }
 
