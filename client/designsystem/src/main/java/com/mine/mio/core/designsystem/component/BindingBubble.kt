@@ -72,7 +72,7 @@ private fun BindingBubblePreview() {
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
         ) {
             BindingBubble(title = "预设", boundName = "角色扮演增强", noneText = "未绑定", onClick = {})
-            BindingBubble(title = "世界书", boundName = null, noneText = "未绑定", onClick = {})
+            BindingBubble(title = "显示正则", boundName = null, noneText = "未绑定", onClick = {})
         }
     }
 }

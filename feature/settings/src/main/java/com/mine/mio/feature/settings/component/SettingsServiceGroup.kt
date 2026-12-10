@@ -16,7 +16,7 @@ import com.mine.mio.feature.settings.R
 internal fun SettingsServiceGroup(
     onAssistantClick: () -> Unit,
     onProviderClick: () -> Unit,
-    // 「提示注入」聚合页（预设 / 世界书 / 正则 三合一）
+    // 「提示注入」聚合页（预设 / 显示正则 二合一）
     onPresetClick: () -> Unit,
     onServerNodesClick: () -> Unit = {},
     modifier: Modifier = Modifier,
