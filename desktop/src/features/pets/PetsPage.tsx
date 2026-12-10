@@ -26,7 +26,7 @@ export function PetsPage({ sidebarOpen, onToggleSidebar }: PetsPageProps) {
       />
 
       <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6">
-        <div className="mx-auto grid w-full max-w-[920px] grid-cols-1 gap-4 lg:grid-cols-[1.2fr_1fr]">
+        <div className="mx-auto grid w-full max-w-[var(--mio-page-column)] grid-cols-1 gap-4 lg:grid-cols-[1.2fr_1fr]">
           {/* 形象预览舞台 */}
           <EntityCard className="flex min-h-[300px] flex-col">
             <div className="flex items-center justify-between">

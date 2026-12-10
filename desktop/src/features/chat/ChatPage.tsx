@@ -43,11 +43,11 @@ export function ChatPage({ connected, onEnablePreview }: ChatPageProps) {
           <IconButton
             label="切换侧栏 (Ctrl+B)"
             active={chat.sidebarOpen}
-            size="sm"
+            size="md"
             onClick={() => chat.setSidebarOpen(!chat.sidebarOpen)}
             className="rounded-full"
           >
-            <AppIcons.SidebarToggle className="h-[18px] w-[18px]" />
+            <AppIcons.SidebarToggle className="h-5 w-5" />
           </IconButton>
           {activeWorkspace && (
             <>
@@ -86,11 +86,11 @@ export function ChatPage({ connected, onEnablePreview }: ChatPageProps) {
               <IconButton
                 label="会话配置与主题外观"
                 active={configOpen}
-                size="sm"
+                size="md"
                 onClick={() => setConfigOpen((v) => !v)}
                 className="rounded-full"
               >
-                <AppIcons.ConfigBox className="h-[18px] w-[18px]" />
+                <AppIcons.ConfigBox className="h-5 w-5" />
               </IconButton>
               <ConfigBoxPopover
                 open={configOpen}
@@ -105,28 +105,28 @@ export function ChatPage({ connected, onEnablePreview }: ChatPageProps) {
             <IconButton
               label="节点与连接状态 (Ctrl+I)"
               active={chat.inspectorOpen}
-              size="sm"
+              size="md"
               onClick={() => chat.setInspectorOpen(!chat.inspectorOpen)}
               className="rounded-full"
             >
-              <AppIcons.InspectorToggle className="h-[18px] w-[18px]" />
+              <AppIcons.InspectorToggle className="h-5 w-5" />
             </IconButton>
 
             <IconButton
               label="新建对话"
-              size="sm"
+              size="md"
               disabled={!connected}
               onClick={chat.startNewChat}
               className="rounded-full"
             >
-              <AppIcons.NewChat className="h-[18px] w-[18px]" />
+              <AppIcons.NewChat className="h-5 w-5" />
             </IconButton>
           </div>
         </div>
       </header>
 
       {chat.bannerError && (
-        <div className="mx-auto mt-16 flex w-[calc(100%-48px)] max-w-[820px] shrink-0 items-center justify-between gap-2 rounded-[12px] border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)] px-3.5 py-2 text-[12.5px] text-[var(--mio-danger)]">
+        <div className="mx-auto mt-16 flex w-[calc(100%-48px)] max-w-[var(--mio-chat-column)] shrink-0 items-center justify-between gap-2 rounded-[12px] border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)] px-3.5 py-2 text-[12.5px] text-[var(--mio-danger)]">
           <span className="truncate">{chat.bannerError}</span>
           <IconButton label="关闭提示" size="sm" onClick={chat.clearError}>
             <AppIcons.Close className="h-3.5 w-3.5" />

@@ -22,8 +22,7 @@ interface SidebarDockProps {
 }
 
 /**
- * 左侧边栏底部四格触感玻璃 Dock（1:1 映射安卓 4 个 HomeTab：主页 / 桌宠 / 创作库 / 设置）。
- * 再次点击已激活项或点击任意会话即切回主聊天页。
+ * 左侧边栏底部四格触感玻璃 Dock（图标采用标准桌面 20px `--mio-icon-md`）。
  */
 export function SidebarDock({ activePage, onSelectPage }: SidebarDockProps) {
   return (
@@ -47,14 +46,14 @@ export function SidebarDock({ activePage, onSelectPage }: SidebarDockProps) {
                   }
                 : undefined
             }
-            className={`mio-tactile flex cursor-pointer flex-col items-center justify-center gap-0.5 rounded-[10px] py-1.5 transition-colors ${
+            className={`mio-tactile flex cursor-pointer flex-col items-center justify-center gap-1 rounded-[10px] py-2 transition-colors ${
               active
                 ? "bg-[var(--mio-surface)] text-[var(--mio-accent)]"
                 : "text-[var(--mio-text-muted)] hover:bg-[var(--mio-surface-hover)]/65 hover:text-[var(--mio-text)]"
             }`}
           >
-            <Icon className="h-[15px] w-[15px]" />
-            <span className="text-[10.5px] font-medium leading-tight">{label}</span>
+            <Icon className="h-5 w-5" />
+            <span className="text-[11px] font-medium leading-none">{label}</span>
           </button>
         );
       })}

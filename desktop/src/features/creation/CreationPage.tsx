@@ -36,7 +36,7 @@ export function CreationPage({ sidebarOpen, onToggleSidebar }: CreationPageProps
       />
 
       <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6">
-        <div className="mx-auto flex w-full max-w-[920px] flex-col gap-4">
+        <div className="mx-auto flex w-full max-w-[var(--mio-page-column)] flex-col gap-4">
           <EntityCard className="flex min-h-[360px] flex-col">
             <div className="flex items-center justify-between">
               <span className="text-[13.5px] font-semibold text-[var(--mio-text)]">

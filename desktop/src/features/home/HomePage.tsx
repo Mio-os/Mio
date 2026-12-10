@@ -82,7 +82,7 @@ export function HomePage({ sidebarOpen, onToggleSidebar }: HomePageProps) {
       />
 
       <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6">
-        <div className="mx-auto flex w-full max-w-[920px] flex-col gap-5">
+        <div className="mx-auto flex w-full max-w-[var(--mio-page-column)] flex-col gap-5">
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
             <EntityCard>
               <div className="flex items-center justify-between text-[12px] text-[var(--mio-text-muted)]">

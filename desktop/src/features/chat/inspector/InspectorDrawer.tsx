@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 import type { SavedNodeProfile, ServerInfoResponse } from "@/api/types";
 import type { ConnectionStatus } from "@/store/nodeStore";
 import { IconButton } from "@/designsystem/components/IconButton";
+import { ResizeHandle } from "@/designsystem/components/ResizeHandle";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { useLayoutStore } from "@/store/layoutStore";
 
 interface InspectorDrawerProps {
   nodes: SavedNodeProfile[];
@@ -42,6 +44,9 @@ export function InspectorDrawer({
   onClose,
 }: InspectorDrawerProps) {
   const current = nodes.find((n) => n.id === activeNodeId) ?? nodes[0];
+  const inspectorWidth = useLayoutStore((s) => s.inspectorWidth);
+  const setInspectorWidth = useLayoutStore((s) => s.setInspectorWidth);
+  const resetInspectorWidth = useLayoutStore((s) => s.resetInspectorWidth);
   const [name, setName] = useState(current?.name ?? "本机服务");
   const [baseUrl, setBaseUrl] = useState(current?.baseUrl ?? "http://127.0.0.1:8765");
   const [token, setToken] = useState(current?.token ?? "");
@@ -77,14 +82,22 @@ export function InspectorDrawer({
   }
 
   return (
-    <aside className="flex h-full w-[312px] shrink-0 select-none flex-col border-l border-[var(--mio-border)] bg-[var(--mio-surface)]">
+    <aside
+      style={{ width: `${inspectorWidth}px` }}
+      className="relative flex h-full shrink-0 select-none flex-col border-l border-[var(--mio-border)] bg-[var(--mio-surface)]"
+    >
+      <ResizeHandle
+        side="left"
+        onResize={(dx) => setInspectorWidth(useLayoutStore.getState().inspectorWidth - dx)}
+        onReset={resetInspectorWidth}
+      />
       <div className="flex h-12 items-center justify-between border-b border-[var(--mio-border)] px-4">
-        <span className="flex items-center gap-2 text-[13px] font-semibold">
-          <AppIcons.Server className="h-4 w-4 text-[var(--mio-accent)]" />
+        <span className="flex items-center gap-2 text-[13.5px] font-semibold">
+          <AppIcons.Server className="h-[18px] w-[18px] text-[var(--mio-accent)]" />
           <span>节点与状态</span>
         </span>
         <IconButton label="收起右侧栏" size="sm" onClick={onClose}>
-          <AppIcons.Close className="h-4 w-4" />
+          <AppIcons.Close className="h-[18px] w-[18px]" />
         </IconButton>
       </div>
 
@@ -97,7 +110,7 @@ export function InspectorDrawer({
               onClick={handleAddNode}
               className="inline-flex cursor-pointer items-center gap-1 text-[12px] text-[var(--mio-accent)] hover:underline"
             >
-              <AppIcons.NewChat className="h-3.5 w-3.5" />
+              <AppIcons.Add className="h-4 w-4" />
               <span>新增</span>
             </button>
           </div>
