@@ -135,7 +135,62 @@ pub fn ensure_core_schema(conn: &Connection) -> Result<(), DbError> {
             value TEXT NOT NULL,
             updated_at INTEGER NOT NULL DEFAULT 0,
             PRIMARY KEY(namespace, key)
-        );",
+        );
+
+        CREATE TABLE IF NOT EXISTS presets (
+            id TEXT NOT NULL PRIMARY KEY,
+            name TEXT NOT NULL,
+            squash_system_messages INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL DEFAULT 0,
+            updated_at INTEGER NOT NULL DEFAULT 0
+        );
+
+        CREATE TABLE IF NOT EXISTS preset_entries (
+            preset_id TEXT NOT NULL,
+            entry_index INTEGER NOT NULL,
+            identifier TEXT NOT NULL,
+            name TEXT NOT NULL DEFAULT '',
+            enabled INTEGER NOT NULL DEFAULT 1,
+            role TEXT NOT NULL DEFAULT 'system',
+            content TEXT NOT NULL DEFAULT '',
+            injection_position INTEGER,
+            injection_depth INTEGER,
+            injection_order INTEGER,
+            system_prompt INTEGER NOT NULL DEFAULT 0,
+            marker INTEGER NOT NULL DEFAULT 0,
+            forbid_overrides INTEGER NOT NULL DEFAULT 0,
+            mounted INTEGER NOT NULL DEFAULT 1,
+            PRIMARY KEY(preset_id, entry_index),
+            FOREIGN KEY(preset_id) REFERENCES presets(id) ON UPDATE NO ACTION ON DELETE CASCADE
+        );
+
+        CREATE TABLE IF NOT EXISTS regex_groups (
+            id TEXT NOT NULL PRIMARY KEY,
+            name TEXT NOT NULL,
+            owner_assistant_id TEXT,
+            created_at INTEGER NOT NULL DEFAULT 0,
+            updated_at INTEGER NOT NULL DEFAULT 0,
+            FOREIGN KEY(owner_assistant_id) REFERENCES assistant(id) ON UPDATE NO ACTION ON DELETE CASCADE
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS index_regex_groups_owner_assistant_id ON regex_groups(owner_assistant_id);
+
+        CREATE TABLE IF NOT EXISTS regex_scripts (
+            id TEXT NOT NULL PRIMARY KEY,
+            name TEXT NOT NULL,
+            group_id TEXT,
+            sort_order INTEGER NOT NULL DEFAULT 0,
+            find_regex TEXT NOT NULL,
+            replace_string TEXT NOT NULL DEFAULT '',
+            trim_strings_json TEXT NOT NULL DEFAULT '[]',
+            placement_json TEXT NOT NULL DEFAULT '[]',
+            disabled INTEGER NOT NULL DEFAULT 0,
+            min_depth INTEGER,
+            max_depth INTEGER,
+            created_at INTEGER NOT NULL DEFAULT 0,
+            updated_at INTEGER NOT NULL DEFAULT 0,
+            FOREIGN KEY(group_id) REFERENCES regex_groups(id) ON UPDATE NO ACTION ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS index_regex_scripts_group_id_sort_order ON regex_scripts(group_id, sort_order);",
     )?;
     Ok(())
 }

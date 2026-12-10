@@ -53,6 +53,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/info", get(info_handler))
         .route("/events", get(events_handler))
         .merge(routes::core::core_routes())
+        .merge(routes::assets::asset_routes())
         .merge(routes::runtime::runtime_routes())
         .layer(middleware::from_fn_with_state(
             state.clone(),
@@ -709,5 +710,170 @@ mod tests {
         let msgs = tl_json["messages"].as_array().unwrap();
         assert_eq!(msgs.len(), 2);
         assert_eq!(msgs[1]["parts"][0]["content"], "半截回答");
+    }
+
+    #[tokio::test]
+    async fn custom_preset_and_macros_flow_into_outgoing_llm_request() {
+        use axum::routing::post;
+        use tokio::net::TcpListener;
+
+        let captured_body = Arc::new(std::sync::Mutex::new(Option::<serde_json::Value>::None));
+        let cap_clone = captured_body.clone();
+
+        let mock_llm = Router::new().route(
+            "/chat/completions",
+            post(move |Json(payload): Json<serde_json::Value>| {
+                let cap = cap_clone.clone();
+                async move {
+                    *cap.lock().unwrap() = Some(payload);
+                    let sse = concat!(
+                        "data: {\"choices\":[{\"delta\":{\"content\":\"OK\"},\"finish_reason\":\"stop\"}]}\n\n",
+                        "data: [DONE]\n\n"
+                    );
+                    axum::response::Response::builder()
+                        .status(StatusCode::OK)
+                        .header(CONTENT_TYPE, "text/event-stream")
+                        .body(Body::from(sse))
+                        .unwrap()
+                }
+            }),
+        );
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let llm_addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            axum::serve(listener, mock_llm).await.unwrap();
+        });
+
+        let (app, bus) = test_app();
+        let mut rx = bus.subscribe(None).2;
+
+        // 注册 Provider、Model、Assistant、Preset 与全局 Config
+        let _ = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri("/api/v1/providers/p-pre")
+                    .header(AUTHORIZATION, "Bearer tok-123")
+                    .header(CONTENT_TYPE, "application/json")
+                    .body(Body::from(format!(
+                        r#"{{"id":"p-pre","name":"Pre","type":"OpenAI","baseUrl":"http://{llm_addr}","apiKey":"sk-1"}}"#
+                    )))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let _ = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/models")
+                    .header(AUTHORIZATION, "Bearer tok-123")
+                    .header(CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        r#"{"id":"m-pre","wireId":"gpt-pre","name":"GPT Pre","providerId":"p-pre","type":"CHAT"}"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let _ = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri("/api/v1/assistants/a-mio")
+                    .header(AUTHORIZATION, "Bearer tok-123")
+                    .header(CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        r#"{"id":"a-mio","name":"Mio","description":"Rust native assistant"}"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let put_preset = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri("/api/v1/presets/preset-1")
+                    .header(AUTHORIZATION, "Bearer tok-123")
+                    .header(CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        r#"{"id":"preset-1","name":"My Preset","squashSystemMessages":true,"entries":[{"entryIndex":0,"identifier":"main","name":"Main","enabled":true,"role":"system","content":"Identity={{char}}|Desc={{description}}","systemPrompt":true,"marker":false,"mounted":true},{"entryIndex":1,"identifier":"chatHistory","name":"History","enabled":true,"role":"system","content":"","systemPrompt":true,"marker":true,"mounted":true}]}"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(put_preset.status(), StatusCode::OK);
+
+        let _ = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri("/api/v1/config")
+                    .header(AUTHORIZATION, "Bearer tok-123")
+                    .header(CONTENT_TYPE, "application/json")
+                    .body(Body::from(r#"{"presetId":"preset-1"}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        let send_resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/sessions/send")
+                    .header(AUTHORIZATION, "Bearer tok-123")
+                    .header(CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        r#"{"sessionId":null,"newChat":{"assistantId":"a-mio","modelId":"m-pre"},"parts":[{"type":"text","content":"测试预设"}],"requestId":"req-pre"}"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let send_bytes = send_resp.into_body().collect().await.unwrap().to_bytes();
+        let send_json: serde_json::Value = serde_json::from_slice(&send_bytes).unwrap();
+        let session_id = send_json["sessionId"].as_str().unwrap().to_string();
+
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                let env = rx.recv().await.unwrap();
+                if let ServerEvent::Terminal {
+                    session_id: s,
+                    kind,
+                    ..
+                } = env.event
+                {
+                    if s == session_id {
+                        assert_eq!(kind, "completed");
+                        break;
+                    }
+                }
+            }
+        })
+        .await
+        .expect("expected completion");
+
+        let body = captured_body
+            .lock()
+            .unwrap()
+            .clone()
+            .expect("expected outgoing LLM payload");
+        let msgs = body["messages"].as_array().unwrap();
+        assert_eq!(msgs[0]["role"], "system");
+        assert_eq!(
+            msgs[0]["content"],
+            "Identity=Mio|Desc=Rust native assistant"
+        );
+        assert_eq!(msgs[1]["role"], "user");
+        assert_eq!(msgs[1]["content"], "测试预设");
     }
 }

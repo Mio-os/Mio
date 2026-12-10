@@ -29,6 +29,8 @@ pub mod invalidate_scopes {
     pub const MESSAGES: &str = "messages";
     pub const CONFIG: &str = "config";
     pub const SELECTION: &str = "selection";
+    pub const PRESETS: &str = "presets";
+    pub const REGEX: &str = "regex";
 }
 
 pub mod error_codes {
@@ -261,6 +263,12 @@ pub struct RenameDto {
 #[serde(rename_all = "camelCase")]
 pub struct NameDto {
     pub name: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StringValueDto {
+    pub value: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

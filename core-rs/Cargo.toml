@@ -24,9 +24,12 @@ anyhow = "1"
 async-trait = "0.1"
 axum = "0.8"
 base64 = "0.22"
+chrono = { version = "0.4", features = ["clock"] }
 eventsource-stream = "0.2"
+fancy-regex = "0.14"
 futures-util = "0.3"
 rand = "0.9"
+regex = "1"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
 rusqlite = { version = "0.32", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
@@ -45,5 +48,6 @@ uuid = { version = "1", features = ["v4"] }
 mio-model = { path = "crates/mio-model" }
 mio-db = { path = "crates/mio-db" }
 mio-llm = { path = "crates/mio-llm" }
+mio-prompt = { path = "crates/mio-prompt" }
 mio-agent = { path = "crates/mio-agent" }
 mio-kernel = { path = "crates/mio-kernel" }
