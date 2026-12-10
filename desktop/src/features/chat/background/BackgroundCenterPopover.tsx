@@ -69,10 +69,10 @@ export function BackgroundCenterPopover({
               onClose();
               setDialog("subagents");
             }}
-            className="mio-tactile flex w-full cursor-pointer items-center justify-between gap-2 rounded-[11px] px-3 py-2 text-left text-[13px] text-[var(--mio-text)] hover:bg-[var(--mio-surface-hover)]"
+            className="mio-tactile flex w-full cursor-pointer items-center justify-between gap-2 rounded-[11px] px-3 py-2 text-left text-[13px] text-[var(--mio-text)]"
           >
             <span className="flex items-center gap-2.5">
-              <AppIcons.Assistant className="h-[18px] w-[18px] text-[var(--mio-text-muted)]" />
+              <AppIcons.Agent className="h-[18px] w-[18px] text-[var(--mio-text-muted)]" />
               <span className="font-medium">子代理</span>
             </span>
             <span className="text-[12px] text-[var(--mio-text-muted)]">
@@ -86,7 +86,7 @@ export function BackgroundCenterPopover({
               onClose();
               setDialog("jobs");
             }}
-            className="mio-tactile flex w-full cursor-pointer items-center justify-between gap-2 rounded-[11px] px-3 py-2 text-left text-[13px] text-[var(--mio-text)] hover:bg-[var(--mio-surface-hover)]"
+            className="mio-tactile flex w-full cursor-pointer items-center justify-between gap-2 rounded-[11px] px-3 py-2 text-left text-[13px] text-[var(--mio-text)]"
           >
             <span className="flex items-center gap-2.5">
               <AppIcons.BackgroundCenter className="h-[18px] w-[18px] text-[var(--mio-text-muted)]" />
@@ -105,7 +105,7 @@ export function BackgroundCenterPopover({
 
           <div className="flex items-center justify-between gap-2 rounded-[11px] px-3 py-2 text-[13px] text-[var(--mio-text-muted)]">
             <span className="flex items-center gap-2.5">
-              <AppIcons.System className="h-[18px] w-[18px]" />
+              <AppIcons.OpenExternal className="h-[18px] w-[18px]" />
               <span>共享浏览器</span>
             </span>
             <span className="text-[12px]">空闲</span>
@@ -141,7 +141,7 @@ export function BackgroundCenterPopover({
                     setDialog(null);
                     onOpenSubagent?.(sub.id);
                   }}
-                  className="flex cursor-pointer items-center justify-between rounded-[12px] border border-[var(--mio-border)]/70 px-3 py-2.5 text-left hover:bg-[var(--mio-surface-hover)]"
+                  className="flex cursor-pointer items-center justify-between rounded-[12px] border border-[var(--mio-border)]/70 px-3 py-2.5 text-left"
                 >
                   <span className="truncate text-[13px] font-medium text-[var(--mio-text)]">
                     {sub.title || sub.id}

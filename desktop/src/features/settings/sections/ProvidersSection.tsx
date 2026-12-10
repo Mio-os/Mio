@@ -203,7 +203,7 @@ export function ProvidersSection() {
                     className={`flex cursor-pointer items-center justify-between gap-2 rounded-[10px] px-2.5 py-2 text-left text-[12.5px] transition-colors ${
                       active
                         ? "bg-[var(--mio-accent-soft)]/70 font-medium text-[var(--mio-accent-soft-fg)]"
-                        : "text-[var(--mio-text)] hover:bg-[var(--mio-surface-hover)]"
+                        : "text-[var(--mio-text)]"
                     }`}
                   >
                     <span className="truncate">{p.name || p.id}</span>
@@ -348,7 +348,7 @@ export function ProvidersSection() {
                       key={rm.id}
                       type="button"
                       onClick={() => void handleAddModel(rm.id, rm.name || rm.id, "CHAT")}
-                      className="mio-tactile cursor-pointer rounded-full border border-[var(--mio-border)] bg-[var(--mio-surface)] px-2.5 py-1 font-mono text-[11px] text-[var(--mio-text)] hover:border-[var(--mio-accent)]"
+                      className="mio-tactile cursor-pointer rounded-full border border-[var(--mio-border)] bg-[var(--mio-surface)] px-2.5 py-1 font-mono text-[11px] text-[var(--mio-text)]"
                     >
                       + {rm.id}
                     </button>

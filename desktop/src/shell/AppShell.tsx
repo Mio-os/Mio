@@ -85,13 +85,13 @@ export function AppShell() {
   const nodeLabel =
     node.serverInfo?.name || (node.status === "connecting" ? "连接中…" : "未连接节点");
 
-  const toggleSidebar = useCallback(() => {
-    chat.setSidebarOpen(!chat.sidebarOpen);
-  }, [chat]);
+  const backToChat = useCallback(() => {
+    nav.setActivePage("chat");
+  }, [nav]);
 
   return (
     <div className="mio-bg-canvas flex h-full w-full overflow-hidden text-[var(--mio-text)]">
-      {chat.sidebarOpen && (
+      {nav.activePage === "chat" && chat.sidebarOpen && (
         <ChatSidebar
           workspaces={chat.workspaces}
           activeWorkspaceId={chat.activeWorkspaceId}
@@ -125,19 +125,12 @@ export function AppShell() {
       )}
 
       {nav.activePage === "chat" && <ChatPage connected={connected} />}
-      {nav.activePage === "home" && (
-        <HomePage sidebarOpen={chat.sidebarOpen} onToggleSidebar={toggleSidebar} />
-      )}
-      {nav.activePage === "pets" && (
-        <PetsPage sidebarOpen={chat.sidebarOpen} onToggleSidebar={toggleSidebar} />
-      )}
-      {nav.activePage === "creation" && (
-        <CreationPage sidebarOpen={chat.sidebarOpen} onToggleSidebar={toggleSidebar} />
-      )}
+      {nav.activePage === "home" && <HomePage onBack={backToChat} />}
+      {nav.activePage === "pets" && <PetsPage onBack={backToChat} />}
+      {nav.activePage === "creation" && <CreationPage onBack={backToChat} />}
       {nav.activePage === "settings" && (
         <SettingsPage
-          sidebarOpen={chat.sidebarOpen}
-          onToggleSidebar={toggleSidebar}
+          onBack={backToChat}
           onConnect={() => void handleConnect()}
           onEnablePreview={() => void handleEnablePreview()}
         />

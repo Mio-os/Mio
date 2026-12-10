@@ -122,7 +122,7 @@ export function InspectorDrawer({
                 className={`flex cursor-pointer items-center justify-between rounded-[var(--mio-radius-sm)] border px-2.5 py-2 text-[12.5px] transition-colors ${
                   !previewMode && n.id === activeNodeId
                     ? "border-[var(--mio-accent)] bg-[var(--mio-accent-soft)] text-[var(--mio-accent)]"
-                    : "border-[var(--mio-border)] bg-[var(--mio-bg)] text-[var(--mio-text)] hover:bg-[var(--mio-surface-hover)]"
+                    : "border-[var(--mio-border)] bg-[var(--mio-bg)] text-[var(--mio-text)]"
                 }`}
               >
                 <span className="truncate font-medium">{n.name}</span>
@@ -186,7 +186,7 @@ export function InspectorDrawer({
             <button
               type="button"
               onClick={onEnablePreview}
-              className="inline-flex h-8 cursor-pointer items-center justify-center gap-1 rounded-[var(--mio-radius-sm)] border border-[var(--mio-border)] bg-[var(--mio-surface)] px-2.5 text-[12px] text-[var(--mio-text)] hover:bg-[var(--mio-surface-hover)]"
+              className="inline-flex h-8 cursor-pointer items-center justify-center gap-1 rounded-[var(--mio-radius-sm)] border border-[var(--mio-border)] bg-[var(--mio-surface)] px-2.5 text-[12px] text-[var(--mio-text)]"
               title="不连后端，使用本地离线预览验证 UI 与流式渲染"
             >
               <AppIcons.Preview className="h-3.5 w-3.5" />

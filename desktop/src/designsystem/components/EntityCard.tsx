@@ -36,7 +36,7 @@ export function EntityCard({
           : "border-[var(--mio-border)]/80 bg-[var(--mio-surface)]/92"
       } ${
         interactive
-          ? "mio-tactile cursor-pointer hover:border-[var(--mio-outline)]/65 hover:bg-[var(--mio-surface-hover)]/75"
+          ? "mio-tactile cursor-pointer"
           : ""
       } ${className}`}
       {...rest}

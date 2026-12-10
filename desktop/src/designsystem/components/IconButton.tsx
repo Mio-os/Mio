@@ -24,10 +24,10 @@ export function IconButton({
         ? "h-[38px] w-[38px]"
         : "h-[34px] w-[34px]";
   const color = danger
-    ? "text-[var(--mio-text-muted)] hover:bg-[var(--mio-danger-soft)] hover:text-[var(--mio-danger)]"
+    ? "text-[var(--mio-text-muted)] hover:text-[var(--mio-danger)]"
     : active
       ? "bg-[var(--mio-accent-soft)] text-[var(--mio-accent-soft-fg)]"
-      : "text-[var(--mio-text-muted)] hover:bg-[var(--mio-surface-hover)] hover:text-[var(--mio-text)]";
+      : "text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]";
 
   return (
     <button

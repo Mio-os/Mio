@@ -38,7 +38,7 @@ const SETTINGS_GROUPS: readonly SettingsNavGroup[] = [
   {
     title: "通用",
     items: [
-      { id: "appearance", label: "外观与主题", icon: "Theme" },
+      { id: "appearance", label: "外观与主题", icon: "Preference" },
       { id: "global_config", label: "全局配置", icon: "ConfigBox" },
     ],
   },
@@ -46,9 +46,9 @@ const SETTINGS_GROUPS: readonly SettingsNavGroup[] = [
     title: "服务与连接",
     items: [
       { id: "nodes", label: "服务器节点", icon: "Server" },
-      { id: "providers", label: "提供商与模型", icon: "Key" },
+      { id: "providers", label: "提供商与模型", icon: "Model" },
       { id: "assistants", label: "角色卡", icon: "Assistant" },
-      { id: "prompts", label: "提示注入", icon: "Layers" },
+      { id: "prompts", label: "提示注入", icon: "Preset" },
     ],
   },
   {
@@ -56,11 +56,11 @@ const SETTINGS_GROUPS: readonly SettingsNavGroup[] = [
     items: [
       { id: "tools", label: "工具与 MCP", icon: "Plugin" },
       { id: "knowledge", label: "知识库", icon: "Knowledge" },
-      { id: "skills", label: "技能", icon: "Thinking" },
+      { id: "skills", label: "技能", icon: "Skill" },
       { id: "memory", label: "记忆", icon: "Memory" },
-      { id: "workenv", label: "工作环境", icon: "Terminal" },
+      { id: "workenv", label: "工作环境", icon: "WorkEnv" },
       { id: "automation", label: "自动化", icon: "Automation" },
-      { id: "permissions", label: "权限围栏", icon: "ShieldAuto" },
+      { id: "permissions", label: "权限围栏", icon: "Permission" },
     ],
   },
   {
@@ -80,18 +80,16 @@ const SETTINGS_GROUPS: readonly SettingsNavGroup[] = [
 ];
 
 interface SettingsPageProps {
-  sidebarOpen: boolean;
-  onToggleSidebar: () => void;
+  onBack: () => void;
   onConnect: () => void;
   onEnablePreview: () => void;
 }
 
 /**
- * 一级页：设置（桌面双栏全后台工作台，全部页面统一经 `nodeStore.client` 单总插座收发）。
+ * 全屏覆盖页：设置（桌面双栏全后台工作台，全部页面统一经 `nodeStore.client` 单总插座收发）。
  */
 export function SettingsPage({
-  sidebarOpen,
-  onToggleSidebar,
+  onBack,
   onConnect,
   onEnablePreview,
 }: SettingsPageProps) {
@@ -117,7 +115,7 @@ export function SettingsPage({
 
   return (
     <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-      <PageHeader title="设置" sidebarOpen={sidebarOpen} onToggleSidebar={onToggleSidebar} />
+      <PageHeader title="设置" onBack={onBack} />
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {/* 左列独立滚动区：用户资料卡 + 5 大设置分组 */}
@@ -156,7 +154,7 @@ export function SettingsPage({
                       className={`mio-tactile flex cursor-pointer items-center gap-2.5 rounded-[11px] px-2.5 py-1.5 text-left text-[12.5px] transition-colors ${
                         active
                           ? "bg-[var(--mio-accent-soft)]/75 font-medium text-[var(--mio-accent-soft-fg)]"
-                          : "text-[var(--mio-text-muted)] hover:bg-[var(--mio-surface-hover)]/80 hover:text-[var(--mio-text)]"
+                          : "text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
                       }`}
                     >
                       <Icon className="h-[18px] w-[18px] shrink-0" />

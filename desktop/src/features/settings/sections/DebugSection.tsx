@@ -67,7 +67,7 @@ export function NetcaptureSection() {
                 className={`flex cursor-pointer flex-col gap-0.5 rounded-[10px] px-2.5 py-2 text-left text-[12px] ${
                   item.id === selectedId
                     ? "bg-[var(--mio-accent-soft)]/70 text-[var(--mio-accent-soft-fg)]"
-                    : "text-[var(--mio-text)] hover:bg-[var(--mio-surface-hover)]"
+                    : "text-[var(--mio-text)]"
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">

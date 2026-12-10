@@ -161,7 +161,7 @@ export function WorkspaceSwitcherBar({
         type="button"
         onClick={() => setSwitcherOpen(true)}
         title={activeWs ? `${activeWs.name} · ${activeWs.path}` : "切换工作区"}
-        className="mio-tactile flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-[var(--mio-surface-hover)]/65"
+        className="mio-tactile flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left transition-colors"
       >
         <EntityIcon
           name={activeWs?.name || "W"}
@@ -204,7 +204,7 @@ export function WorkspaceSwitcherBar({
                 return (
                   <li
                     key={ws.id}
-                    className="group flex items-center gap-3 rounded-[14px] px-2.5 py-2 transition-colors hover:bg-[var(--mio-surface-hover)]/80"
+                    className="group flex items-center gap-3 rounded-[14px] px-2.5 py-2 transition-colors"
                   >
                     <button
                       type="button"
@@ -323,7 +323,7 @@ export function WorkspaceSwitcherBar({
                 <button
                   type="button"
                   onClick={() => setCreateOpen(false)}
-                  className="mio-tactile cursor-pointer rounded-[10px] px-3 py-1.5 text-[12.5px] text-[var(--mio-text-muted)] hover:bg-[var(--mio-surface-hover)]"
+                  className="mio-tactile cursor-pointer rounded-[10px] px-3 py-1.5 text-[12.5px] text-[var(--mio-text-muted)]"
                 >
                   取消
                 </button>

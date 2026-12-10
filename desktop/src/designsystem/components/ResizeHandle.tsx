@@ -64,7 +64,7 @@ export function ResizeHandle({
         className={`mx-auto block h-full w-[2px] transition-colors duration-150 ${
           dragging
             ? "bg-[var(--mio-accent)]"
-            : "bg-transparent group-hover:bg-[var(--mio-accent)]/55"
+            : "bg-transparent"
         }`}
       />
     </div>

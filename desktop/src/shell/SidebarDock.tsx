@@ -49,7 +49,7 @@ export function SidebarDock({ activePage, onSelectPage }: SidebarDockProps) {
             className={`mio-tactile flex cursor-pointer flex-col items-center justify-center gap-1 rounded-[10px] py-2 transition-colors ${
               active
                 ? "bg-[var(--mio-surface)] text-[var(--mio-accent)]"
-                : "text-[var(--mio-text-muted)] hover:bg-[var(--mio-surface-hover)]/65 hover:text-[var(--mio-text)]"
+                : "text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
             }`}
           >
             <Icon className="h-5 w-5" />

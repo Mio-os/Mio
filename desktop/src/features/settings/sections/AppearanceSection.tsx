@@ -44,7 +44,7 @@ export function AppearanceSection() {
                 className={`mio-tactile flex cursor-pointer flex-col gap-2 rounded-[13px] border px-3 py-2.5 text-left transition-colors ${
                   active
                     ? "border-[var(--mio-accent)] bg-[var(--mio-accent-soft)]/55"
-                    : "border-[var(--mio-border)] bg-[var(--mio-surface-container)]/50 hover:bg-[var(--mio-surface-hover)]"
+                    : "border-[var(--mio-border)] bg-[var(--mio-surface-container)]/50"
                 }`}
               >
                 <div className="flex items-center gap-1">
