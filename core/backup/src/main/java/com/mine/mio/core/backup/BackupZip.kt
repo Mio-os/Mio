@@ -1,6 +1,7 @@
 package com.mine.mio.core.backup
 
 import com.mine.mio.core.domain.repository.DataBackupException
+import com.mine.mio.core.model.DATA_BACKUP_FORMAT_VERSION
 import com.mine.mio.core.model.DataBackupManifest
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -10,38 +11,63 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.security.MessageDigest
 import java.util.zip.ZipEntry
+import java.util.zip.ZipException
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
-// 备份 zip 读写：manifest 必须是第一个 entry，导入侧先校验再消费
+// 标准 ZIP 备份读写：manifest.json 必须是第一个条目，导入侧先校验再解包
 object BackupZip {
     const val MANIFEST = "manifest.json"
     private const val MAX_MANIFEST_BYTES = 2 * 1024 * 1024
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val mediaSectionPrefixes: List<Pair<String, String>> = BackupPaths.MEDIA_DIR_NAMES
+        .map { "files/$it/" to "files/$it" }
+        .sortedByDescending { it.first.length }
 
-    fun write(stagingDir: File, manifest: DataBackupManifest, output: OutputStream) {
+    fun write(
+        stagingDir: File,
+        manifest: DataBackupManifest,
+        output: OutputStream,
+        onProgress: (Long) -> Unit = {},
+    ) {
         val zip = ZipOutputStream(BufferedOutputStream(output, 64 * 1024))
-        zip.use { out ->
-            out.putNextEntry(ZipEntry(MANIFEST))
-            out.write(json.encodeToString(DataBackupManifest.serializer(), manifest).toByteArray())
-            out.closeEntry()
+        var doneBytes = 0L
+        val buffer = ByteArray(64 * 1024)
+        zip.putNextEntry(ZipEntry(MANIFEST))
+        zip.write(json.encodeToString(DataBackupManifest.serializer(), manifest).toByteArray())
+        zip.closeEntry()
 
-            val files = stagingDir.walkTopDown()
-                .filter { it.isFile && it.name != MANIFEST }
-                .sortedBy { relativeName(stagingDir, it) }
-            for (file in files) {
-                ensureBackupNotCancelled()
-                val name = relativeName(stagingDir, file)
-                if (name.isEmpty()) continue
-                out.putNextEntry(ZipEntry(name))
-                file.inputStream().use { it.copyTo(out, 64 * 1024) }
-                out.closeEntry()
+        val files = stagingDir.walkTopDown()
+            .filter { it.isFile && it.name != MANIFEST }
+            .sortedBy { relativeName(stagingDir, it) }
+        for (file in files) {
+            ensureBackupNotCancelled()
+            val name = relativeName(stagingDir, file)
+            if (name.isEmpty()) continue
+            zip.putNextEntry(ZipEntry(name))
+            file.inputStream().use { input ->
+                while (true) {
+                    ensureBackupNotCancelled()
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    zip.write(buffer, 0, read)
+                    doneBytes += read
+                    onProgress(doneBytes)
+                }
             }
+            zip.closeEntry()
         }
+        // 只写 ZIP 结束尾并刷出缓冲，不关闭调用方持有的底层输出流（SAF / Ktor 响应流等）。
+        zip.finish()
+        zip.flush()
     }
 
     fun readManifest(zip: ZipInputStream): DataBackupManifest {
-        val entry = zip.nextEntry ?: throw DataBackupException("备份为空")
+        val entry = try {
+            zip.nextEntry
+        } catch (e: ZipException) {
+            throw DataBackupException("不是有效的 Mio ZIP 备份文件", e)
+        } ?: throw DataBackupException("不是有效的 Mio ZIP 备份文件（或备份为空）")
         if (entry.name != MANIFEST) {
             throw DataBackupException("备份格式错误：manifest.json 不是第一个条目")
         }
@@ -50,8 +76,8 @@ object BackupZip {
         val manifest = runCatching {
             json.decodeFromString(DataBackupManifest.serializer(), bytes.toString(Charsets.UTF_8))
         }.getOrElse { throw DataBackupException("manifest.json 无法解析", it) }
-        if (manifest.formatVersion != 2) {
-            throw DataBackupException("不支持的备份格式版本：${manifest.formatVersion}")
+        if (manifest.formatVersion != DATA_BACKUP_FORMAT_VERSION) {
+            throw DataBackupException("不支持的备份格式版本：v${manifest.formatVersion}（当前仅支持 v$DATA_BACKUP_FORMAT_VERSION）")
         }
         return manifest
     }
@@ -64,12 +90,7 @@ object BackupZip {
         name.startsWith("db/") -> "db"
         name.startsWith("datastore/") -> "datastore"
         name.startsWith("shared_prefs/") -> "shared_prefs"
-        name.startsWith("files/upload/") -> "files/upload"
-        name.startsWith("files/avatars/") -> "files/avatars"
-        name.startsWith("files/backgrounds/") -> "files/backgrounds"
-        name.startsWith("files/videos/works/") -> "files/videos/works"
-        name.startsWith("files/fonts/") -> "files/fonts"
-        else -> null
+        else -> mediaSectionPrefixes.firstOrNull { (prefix, _) -> name.startsWith(prefix) }?.second
     }
 
     fun sha256(file: File): String {

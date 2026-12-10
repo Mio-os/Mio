@@ -9,7 +9,6 @@ import com.mine.mio.core.model.PromptMessage
 import com.mine.mio.core.server.MioServerServices
 import com.mine.mio.core.server.ServerEventBus
 import com.mine.mio.core.server.api.ApiError
-import com.mine.mio.core.server.api.BackupHeaders
 import com.mine.mio.core.server.api.BoolResponseDto
 import com.mine.mio.core.server.api.InvalidateScopes
 import com.mine.mio.core.server.api.LinuxEnvActionRequestDto
@@ -26,7 +25,6 @@ import com.mine.mio.core.server.api.SweepOrphansRequestDto
 import com.mine.mio.core.server.api.SweepOrphansResponseDto
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
-import io.ktor.server.request.header
 import io.ktor.server.request.receive
 import io.ktor.server.request.receiveStream
 import io.ktor.server.response.respond
@@ -158,23 +156,11 @@ private fun Route.installBackupAndStorageRoutes(services: MioServerServices, eve
             val repo = services.dataBackup ?: return@get call.respondNotImplemented("dataBackup")
             call.respond(repo.estimate())
         }
-        post("/peek") {
-            val repo = services.dataBackup ?: return@post call.respondNotImplemented("dataBackup")
-            try {
-                val peek = withContext(Dispatchers.IO) {
-                    call.receiveStream().use { input -> repo.peek(input) }
-                }
-                call.respond(peek)
-            } catch (e: DataBackupException) {
-                call.respond(HttpStatusCode.BadRequest, ApiError(code = "BACKUP_ERROR", message = e.message ?: "读取备份头失败"))
-            }
-        }
         post("/inspect") {
             val repo = services.dataBackup ?: return@post call.respondNotImplemented("dataBackup")
-            val passphrase = call.request.header(BackupHeaders.PASSPHRASE)
             try {
                 val inspection = withContext(Dispatchers.IO) {
-                    call.receiveStream().use { input -> repo.inspect(input, passphrase) }
+                    call.receiveStream().use { input -> repo.inspect(input) }
                 }
                 call.respond(inspection)
             } catch (e: DataBackupException) {
@@ -183,17 +169,15 @@ private fun Route.installBackupAndStorageRoutes(services: MioServerServices, eve
         }
         post("/export") {
             val repo = services.dataBackup ?: return@post call.respondNotImplemented("dataBackup")
-            val passphrase = call.request.header(BackupHeaders.PASSPHRASE)
-            call.respondOutputStream(ContentType.Application.OctetStream) {
-                repo.exportTo(this, passphrase) {}
+            call.respondOutputStream(ContentType.Application.Zip) {
+                repo.exportTo(this) {}
             }
         }
         post("/import") {
             val repo = services.dataBackup ?: return@post call.respondNotImplemented("dataBackup")
-            val passphrase = call.request.header(BackupHeaders.PASSPHRASE)
             try {
                 val result = withContext(Dispatchers.IO) {
-                    call.receiveStream().use { input -> repo.importFrom(input, passphrase) {} }
+                    call.receiveStream().use { input -> repo.importFrom(input) {} }
                 }
                 val normalized = when (result) {
                     is DataBackupResult.NeedsRestart -> DataBackupResult.NeedsRestart(

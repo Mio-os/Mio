@@ -2,8 +2,8 @@ package com.mine.mio.core.model
 
 import kotlinx.serialization.Serializable
 
-// 备份容器格式版本；1 = 已作废的行级 JSON 设计，编号不复用
-const val DATA_BACKUP_FORMAT_VERSION = 2
+// 备份包格式版本：1 = 已作废的行级 JSON，2 = 已作废的 .mcb 自定义容器，3 = 纯标准 ZIP
+const val DATA_BACKUP_FORMAT_VERSION = 3
 
 // 单个 Room 库在备份里的身份信息；恢复前逐库比对
 @Serializable
@@ -33,7 +33,6 @@ data class DataBackupManifest(
     val exportedAt: Long = 0,
     val device: String = "",
     val filesDir: String = "",
-    val encrypted: Boolean = false,
     val databases: List<BackupDatabaseInfo> = emptyList(),
     val sections: List<BackupSection> = emptyList(),
     val refs: Map<String, Int> = emptyMap(),
@@ -53,18 +52,10 @@ data class BackupSectionEstimate(
     val fileCount: Int,
 )
 
-// 只读公开头的结果：用于在不知道口令时判断是否需要口令弹窗
-@Serializable
-data class DataBackupPeek(
-    val encrypted: Boolean,
-    val formatVersion: Int,
-)
-
-// 只读备份头 + manifest 的结果；manifest 已认证
+// 只读 manifest 的预览结果
 @Serializable
 data class DataBackupInspection(
     val manifest: DataBackupManifest,
-    val encrypted: Boolean,
     val formatVersion: Int,
 )
 
@@ -79,11 +70,6 @@ sealed interface DataBackupProgress {
     ) : DataBackupProgress
 
     data class Packing(
-        val doneBytes: Long,
-        val totalBytes: Long,
-    ) : DataBackupProgress
-
-    data class Encrypting(
         val doneBytes: Long,
         val totalBytes: Long,
     ) : DataBackupProgress

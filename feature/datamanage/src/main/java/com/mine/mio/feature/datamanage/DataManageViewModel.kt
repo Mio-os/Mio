@@ -30,7 +30,6 @@ class DataManageViewModel(
     }
 
     private var operationJob: Job? = null
-    private var pendingPassphrase: String? = null
 
     init {
         refresh()
@@ -62,13 +61,7 @@ class DataManageViewModel(
         _uiState.update { it.copy(mode = DataManageMode.Idle, inspection = null, error = null) }
     }
 
-    fun export(uri: Uri, resolver: ContentResolver, passphrase: String?, encryptRequested: Boolean = false) {
-        if (encryptRequested && passphrase.isNullOrBlank()) {
-            runCatching { resolver.delete(uri, null, null) }
-            failMessage("导出已取消：口令状态丢失，请重新导出", mode = DataManageMode.Idle)
-            return
-        }
-        pendingPassphrase = passphrase
+    fun export(uri: Uri, resolver: ContentResolver) {
         _uiState.update {
             it.copy(
                 mode = DataManageMode.Progress,
@@ -82,7 +75,7 @@ class DataManageViewModel(
             val result = runCatching {
                 withContext(Dispatchers.IO) {
                     resolver.openOutputStream(uri)?.use { output ->
-                        repository.exportTo(output, passphrase, ::onProgress)
+                        repository.exportTo(output, ::onProgress)
                     } ?: DataBackupResult.Failed("无法创建备份文件")
                 }
             }.getOrElse {
@@ -114,7 +107,6 @@ class DataManageViewModel(
     }
 
     fun onImportPicked(uri: Uri, resolver: ContentResolver) {
-        pendingPassphrase = null
         _uiState.update {
             it.copy(
                 mode = DataManageMode.Progress,
@@ -124,41 +116,31 @@ class DataManageViewModel(
             )
         }
         operationJob = viewModelScope.launch {
-            val peek = runCatching {
+            val result = runCatching {
                 withContext(Dispatchers.IO) {
-                    resolver.openInputStream(uri)?.use { repository.peek(it) }
+                    resolver.openInputStream(uri)?.use { repository.inspect(it) }
                         ?: error("无法打开备份文件")
                 }
             }
-            peek.fold(
-                onSuccess = { info ->
-                    if (info.encrypted) {
-                        _uiState.update {
-                            it.copy(mode = DataManageMode.ImportPassphrase, operation = DataManageOperation.None)
-                        }
-                    } else {
-                        inspect(uri, resolver, null)
+            result.fold(
+                onSuccess = { inspection ->
+                    _uiState.update {
+                        it.copy(
+                            mode = DataManageMode.ImportPreview,
+                            operation = DataManageOperation.None,
+                            inspection = inspection,
+                        )
                     }
                 },
-                onFailure = {
-                    if (it is CancellationException) throw it
-                    fail(it, mode = DataManageMode.Idle)
+                onFailure = { error ->
+                    if (error is CancellationException) throw error
+                    failMessage(error.message ?: "无法读取备份", mode = DataManageMode.Idle)
                 },
             )
         }
     }
 
-    fun submitImportPassphrase(uri: Uri, resolver: ContentResolver, passphrase: String) {
-        if (passphrase.isBlank()) {
-            _uiState.update { it.copy(error = "口令不能为空") }
-            return
-        }
-        pendingPassphrase = passphrase
-        inspect(uri, resolver, passphrase)
-    }
-
     fun confirmImport(uri: Uri, resolver: ContentResolver) {
-        val passphrase = pendingPassphrase
         _uiState.update {
             it.copy(
                 mode = DataManageMode.Progress,
@@ -171,7 +153,7 @@ class DataManageViewModel(
             val result = runCatching {
                 withContext(Dispatchers.IO) {
                     resolver.openInputStream(uri)?.use { input ->
-                        repository.importFrom(input, passphrase, ::onProgress)
+                        repository.importFrom(input, ::onProgress)
                     } ?: error("无法打开备份文件")
                 }
             }.getOrElse {
@@ -215,57 +197,6 @@ class DataManageViewModel(
 
     fun consumeError() {
         _uiState.update { it.copy(error = null) }
-    }
-
-    private fun inspect(uri: Uri, resolver: ContentResolver, passphrase: String?) {
-        _uiState.update {
-            it.copy(
-                mode = DataManageMode.Progress,
-                operation = DataManageOperation.Import,
-                progress = null,
-                error = null,
-            )
-        }
-        operationJob = viewModelScope.launch {
-            val result = runCatching {
-                withContext(Dispatchers.IO) {
-                    resolver.openInputStream(uri)?.use { repository.inspect(it, passphrase) }
-                        ?: error("无法打开备份文件")
-                }
-            }
-            result.fold(
-                onSuccess = { inspection ->
-                    pendingPassphrase = passphrase
-                    _uiState.update {
-                        it.copy(
-                            mode = DataManageMode.ImportPreview,
-                            operation = DataManageOperation.None,
-                            inspection = inspection,
-                        )
-                    }
-                },
-                onFailure = { error ->
-                    if (error is CancellationException) throw error
-                    val message = error.message ?: "无法读取备份"
-                    _uiState.update {
-                        it.copy(
-                            mode = if (passphrase != null && message.contains("口令")) {
-                                DataManageMode.ImportPassphrase
-                            } else {
-                                DataManageMode.Idle
-                            },
-                            operation = DataManageOperation.None,
-                            progress = null,
-                            error = message,
-                        )
-                    }
-                },
-            )
-        }
-    }
-
-    private fun fail(error: Throwable, mode: DataManageMode) {
-        failMessage(error.message ?: "操作失败", mode)
     }
 
     private fun failMessage(message: String, mode: DataManageMode) {

@@ -70,7 +70,7 @@ class PluginSystemBridgesTest {
             """
             async function run_d() {
               const est = await mio.backup.summary();
-              const exp = await mio.backup.exportBackup({ fileName: "snap.mcb" });
+              const exp = await mio.backup.exportBackup({ fileName: "snap.zip" });
               const rep = await mio.storage.scanOrphans();
               const cln = await mio.storage.cleanOrphans(["session_logs"]);
               const logs = await mio.debug.networkLogs(10);
@@ -99,7 +99,7 @@ class PluginSystemBridgesTest {
     private class FakeHost : PluginHostApi {
         override val system: PluginSystemApi = object : PluginSystemApi {
             override suspend fun estimateBackup() = PluginBackupEstimateDto(8192)
-            override suspend fun exportBackup(fileName: String?, passphrase: String?) = PluginBackupExportResultDto(true, "/tmp/snap.mcb", 8192, false)
+            override suspend fun exportBackup(fileName: String?) = PluginBackupExportResultDto(true, "/tmp/snap.zip", 8192)
             override suspend fun scanOrphans() = PluginOrphanReportDto(3, 1024, 1L)
             override suspend fun cleanOrphans(categories: List<String>) = PluginOrphanCleanResultDto(3, 1024)
             override suspend fun listNetworkLogs(limit: Int) = listOf(PluginNetworkLogDto("n1", 1L, "GET", "https://a.test", 200))

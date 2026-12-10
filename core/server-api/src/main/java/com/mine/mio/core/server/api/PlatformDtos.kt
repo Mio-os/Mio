@@ -50,10 +50,7 @@ data class LinuxEnvActionResponseDto(
     val imageInfo: RootfsImageInfo? = null,
 )
 
-// P2.2: 备份头部常量、孤儿存储清理与附件清扫
-object BackupHeaders {
-    const val PASSPHRASE = "X-Mio-Backup-Passphrase"
-}
+// P2.2: 孤儿存储清理与附件清扫
 
 @Serializable
 data class OrphanCategoryReportDto(

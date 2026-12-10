@@ -142,8 +142,6 @@ class HeadlessServerE2eTest {
                     id = DEFAULT_ASSISTANT_ID,
                     name = "Headless Assistant",
                     avatar = "",
-                    modelId = "m-mock",
-                    localTools = listOf(WORKENV_TOOL_ID),
                 )
                 http.newCall(
                     req("/assistants/$DEFAULT_ASSISTANT_ID").put(

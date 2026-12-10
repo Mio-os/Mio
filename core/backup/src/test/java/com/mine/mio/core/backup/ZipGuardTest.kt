@@ -3,6 +3,7 @@ package com.mine.mio.core.backup
 import com.mine.mio.core.domain.repository.DataBackupException
 import com.mine.mio.core.model.BackupDatabaseInfo
 import com.mine.mio.core.model.BackupSection
+import com.mine.mio.core.model.DATA_BACKUP_FORMAT_VERSION
 import com.mine.mio.core.model.DataBackupManifest
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -58,24 +59,41 @@ class ZipGuardTest {
         assertEquals("attachment", File(out, "files/upload/a.bin").readText())
     }
 
-    @Test fun videoWorkAndIndexRoundTripAndOldBackupIsAccepted() {
-        val legacy = manifest().let { it.copy(sections = it.sections.filterNot { s -> s.name == "files/videos/works" }) }
-        fun extract(snapshot: DataBackupManifest, dest: File) = ZipInputStream(ByteArrayInputStream(writeZip(snapshot))).use {
-            val header = BackupZip.readManifest(it)
-            ZipGuard.extract(it, dest, header)
-        }
-        extract(legacy, root.resolve("old"))
+    @Test fun videoWorkAndExtraMediaSectionsRoundTrip() {
         val id = java.util.UUID.randomUUID().toString()
-        val name = "files/videos/works/$id.mp4"
-        staging.resolve(name).apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1, 2, 3)) }
+        val videoName = "files/videos/works/$id.mp4"
+        staging.resolve(videoName).apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1, 2, 3)) }
+        staging.resolve("files/part_blobs/p1.txt").apply { parentFile!!.mkdirs(); writeText("blob") }
+        staging.resolve("files/comfy-workflows/wf.json").apply { parentFile!!.mkdirs(); writeText("{}") }
+        staging.resolve("files/comfy-image-jobs/j1.json").apply { parentFile!!.mkdirs(); writeText("{}") }
+        staging.resolve("files/workspace-avatars/ws.png").apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(9, 8)) }
+        staging.resolve("files/pet_packs/pet1/meta.json").apply { parentFile!!.mkdirs(); writeText("{}") }
         val usageDb = staging.resolve("db/usage.db").apply { writeText("fixture") }
         val current = manifest().let {
             it.copy(databases = it.databases + BackupDatabaseInfo("usage.db", 1, "usage", usageDb.length(), BackupZip.sha256(usageDb)))
         }
         val dest = root.resolve("current")
-        extract(current, dest)
-        assertTrue(dest.resolve(name).readBytes().contentEquals(byteArrayOf(1, 2, 3)))
+        ZipInputStream(ByteArrayInputStream(writeZip(current))).use {
+            val header = BackupZip.readManifest(it)
+            ZipGuard.extract(it, dest, header)
+        }
+        assertTrue(dest.resolve(videoName).readBytes().contentEquals(byteArrayOf(1, 2, 3)))
+        assertEquals("blob", dest.resolve("files/part_blobs/p1.txt").readText())
+        assertEquals("{}", dest.resolve("files/comfy-workflows/wf.json").readText())
+        assertEquals("{}", dest.resolve("files/comfy-image-jobs/j1.json").readText())
+        assertTrue(dest.resolve("files/workspace-avatars/ws.png").readBytes().contentEquals(byteArrayOf(9, 8)))
+        assertEquals("{}", dest.resolve("files/pet_packs/pet1/meta.json").readText())
         assertEquals("fixture", dest.resolve("db/usage.db").readText())
+    }
+
+    @Test
+    fun nonZipInputRejectedClearly() {
+        val error = assertFails {
+            ZipInputStream(ByteArrayInputStream("not-a-zip".toByteArray())).use {
+                BackupZip.readManifest(it)
+            }
+        }
+        assertTrue(error.message!!.contains("ZIP"))
     }
 
     @Test
@@ -142,8 +160,7 @@ class ZipGuardTest {
         }
         val db = File(staging, "db/mio.db")
         return DataBackupManifest(
-            formatVersion = 2,
-            encrypted = false,
+            formatVersion = DATA_BACKUP_FORMAT_VERSION,
             filesDir = "/data/user/0/com.mine.mio/files",
             databases = listOf(
                 BackupDatabaseInfo(

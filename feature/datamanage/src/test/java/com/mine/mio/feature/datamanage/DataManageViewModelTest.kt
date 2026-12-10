@@ -3,7 +3,6 @@ package com.mine.mio.feature.datamanage
 import com.mine.mio.core.domain.repository.DataBackupRepository
 import com.mine.mio.core.model.DataBackupEstimate
 import com.mine.mio.core.model.DataBackupInspection
-import com.mine.mio.core.model.DataBackupPeek
 import com.mine.mio.core.model.DataBackupProgress
 import com.mine.mio.core.model.DataBackupResult
 import kotlinx.coroutines.Dispatchers
@@ -44,10 +43,9 @@ class DataManageViewModelTest {
             estimateError?.let { throw it }
             return DataBackupEstimate(totalBytes = estimateBytes, sections = emptyList())
         }
-        override suspend fun peek(input: InputStream): DataBackupPeek = TODO()
-        override suspend fun inspect(input: InputStream, passphrase: String?): DataBackupInspection = TODO()
-        override suspend fun exportTo(output: OutputStream, passphrase: String?, onProgress: (DataBackupProgress) -> Unit): DataBackupResult = TODO()
-        override suspend fun importFrom(input: InputStream, passphrase: String?, onProgress: (DataBackupProgress) -> Unit): DataBackupResult = TODO()
+        override suspend fun inspect(input: InputStream): DataBackupInspection = TODO()
+        override suspend fun exportTo(output: OutputStream, onProgress: (DataBackupProgress) -> Unit): DataBackupResult = TODO()
+        override suspend fun importFrom(input: InputStream, onProgress: (DataBackupProgress) -> Unit): DataBackupResult = TODO()
         override fun cancel() { cancels += 1 }
     }
 
