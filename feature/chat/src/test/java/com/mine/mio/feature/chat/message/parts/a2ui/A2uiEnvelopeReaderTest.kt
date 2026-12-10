@@ -1,11 +1,10 @@
-package com.mine.mio.core.a2ui
+package com.mine.mio.feature.chat.message.parts.a2ui
 
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
 
-// 信封读取器单测：半截元素丢弃 / 渐进闭合数 / 愈合规则（尾逗号·裸换行·弯引号）/ 元素级隔离 / blockBodyOf
 class A2uiEnvelopeReaderTest {
 
     @Test
@@ -16,7 +15,6 @@ class A2uiEnvelopeReaderTest {
 
     @Test
     fun `半截元素丢弃已闭合照收`() {
-        // 第二个元素字符串没闭合：第一个照收，第二个丢弃（数字经 canonical 发射为 1.0）
         val body = """[{"a":1},{"b":"没闭合"""
         val out = A2uiEnvelopeReader.readClosed(body)
         assertEquals(1, out.size)
@@ -28,7 +26,7 @@ class A2uiEnvelopeReaderTest {
         val full = """[{"a":1},{"b":2},{"c":3}]"""
         assertEquals(0, A2uiEnvelopeReader.readClosed("").size)
         assertEquals(0, A2uiEnvelopeReader.readClosed("""[{"a":1""").size)
-        assertEquals(1, A2uiEnvelopeReader.readClosed("""[{"a":1},""" ).size)
+        assertEquals(1, A2uiEnvelopeReader.readClosed("""[{"a":1},""").size)
         assertEquals(2, A2uiEnvelopeReader.readClosed("""[{"a":1},{"b":2},""").size)
         assertEquals(3, A2uiEnvelopeReader.readClosed(full).size)
     }
@@ -56,20 +54,18 @@ class A2uiEnvelopeReaderTest {
         val out = A2uiEnvelopeReader.readClosed("""[{"text":"第一行
 第二行"}]""")
         assertEquals(1, out.size)
-        assertTrue(out[0].contains("\\n"), "裸换行应转义为 \\n 发射：${out[0]}")
+        assertTrue(out[0].contains("\\n")) { "裸换行应转义为 \\n 发射：${out[0]}" }
     }
 
     @Test
     fun `弯引号拉直重读`() {
-        // 键的引号是中文弯引号：严格段 Malformed → 拉直重读成功
         val out = A2uiEnvelopeReader.readClosed("[{“a”:1}]")
         assertEquals(1, out.size)
-        assertTrue(out[0].contains("\"a\""), "弯引号应拉直为键：${out[0]}")
+        assertTrue(out[0].contains("\"a\"")) { "弯引号应拉直为键：${out[0]}" }
     }
 
     @Test
     fun `元素级隔离烂元素截停前面的照收`() {
-        // 第二个元素键没引号（烂）：第一个照收，之后截停
         val out = A2uiEnvelopeReader.readClosed("""[{"a":1},{b:2}]""")
         assertEquals(1, out.size)
     }
@@ -130,5 +126,26 @@ class A2uiEnvelopeReaderTest {
         assertEquals("[1", A2uiEnvelopeReader.blockBodyOf("<a2ui-json>[1"))
         assertEquals("[1]", A2uiEnvelopeReader.blockBodyOf("<a2ui-json>[1]</a2ui-json>尾部"))
         assertEquals("", A2uiEnvelopeReader.blockBodyOf(""))
+    }
+
+    @Test
+    fun fragmentedEnvelopesMatchCanonicalReaderWithoutRescanningClosedObjects() {
+        val source = (1..200).joinToString(",", "[", "]") { "{\"id\":$it,\"text\":\"brace } [ \\\" $it\",\"nested\":[1,2]}" }
+        val cursor = A2uiEnvelopeCursor()
+        for (end in 7 until source.length step 7) {
+            val text = source.substring(0, end)
+            assertEquals(A2uiEnvelopeReader.read(text), cursor.read(text), "offset=$end")
+        }
+        assertEquals(A2uiEnvelopeReader.read(source), cursor.read(source))
+        assertEquals(source.length.toLong(), cursor.scannedChars)
+        assertEquals(A2uiEnvelopeReader.read("[{\"new\":1}]"), cursor.read("[{\"new\":1}]"))
+    }
+
+    @Test
+    fun healingAndMalformedTailKeepTheirExistingSemantics() {
+        for (source in listOf("[{“id”:1},{“id”:2}]", "[{\"id\":1},,]", "[{\"id\":1},{bad]", "{\"id\":1}")) {
+            val cursor = A2uiEnvelopeCursor()
+            for (end in 1..source.length) assertEquals(A2uiEnvelopeReader.read(source.take(end)), cursor.read(source.take(end)))
+        }
     }
 }

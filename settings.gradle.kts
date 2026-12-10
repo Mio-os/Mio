@@ -27,7 +27,6 @@ include(":core:model")
 include(":core:comfy")
 include(":core:domain")
 include(":core:server-api")
-include(":core:a2ui") // A2UI 愈合器（自研、独立可删位）
 include(":core:database")
 include(":core:knowledge")
 include(":core:memory")

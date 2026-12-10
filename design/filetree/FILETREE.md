@@ -15,7 +15,7 @@ MineChat/
 ├── build.gradle.kts          # 根构建、lineGate 与 architectureBoundaryGate 机械门禁
 ├── app/                      # Android 可执行宿主薄壳（含 :app:baselineprofile）
 ├── server/                   # 独立无头服务端发行壳（mio-server，现役 JVM 版）
-├── core/                     # 领地 1：25 个纯 JVM / KMP 无头共享真核（零 Android/UI/DataStore）
+├── core/                     # 领地 1：24 个纯 JVM / KMP 无头共享真核（零 Android/UI/DataStore）
 ├── core-rs/                  # 下一代全平台 Rust 真核 Workspace（12 Crate，与 core/ 协议对齐、逐步接力）
 ├── desktop/                  # Windows/macOS 桌面端（Tauri 2 + TypeScript + React）
 ├── client/                   # 领地 2：10 个跨端表现层与本机偏好模块（:server 禁依赖）
@@ -43,7 +43,7 @@ MineChat/
 
 ---
 
-## 3. 领地 1：`core/*`（25 模块，纯 JVM / KMP 无头共享真核）
+## 3. 领地 1：`core/*`（24 模块，纯 JVM / KMP 无头共享真核）
 
 ### 3.1 契约与跨端协议
 | 模块 | 职责 | 关键入口 |
@@ -52,7 +52,6 @@ MineChat/
 | `:core:comfy` | ComfyUI 工作流图纯模型与解析协议 | `core/comfy/` |
 | `:core:domain` | 仓库接口、单轨显式提示词管线（`prompt/` + `BuiltinMacroProviders.kt`）、`ChatSelection`、节点隔离契约与运行端口 | `repository/`、`prompt/pipeline/PromptBuilder.kt`、`prompt/macro/BuiltinMacroProviders.kt`、`remote/NodeStorageLayout.kt` |
 | `:core:server-api` | Client-Server 共享 DTO、`ServerEvent` SSE 信封与 `PartPatchCodec` | `ServerProtocol.kt`、`ServerEvents.kt`、`PartPatchCodec.kt` |
-| `:core:a2ui` | A2UI 协议流分裂与信封愈合器（独立可删位） | `A2uiStreamSplitter.kt`、`A2uiEnvelopeReader.kt` |
 
 ### 3.2 持久化、网络与业务仓储
 | 模块 | 职责 | 关键入口 |

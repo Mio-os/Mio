@@ -5,6 +5,7 @@ import com.mine.mio.core.contentui.ContentPreparationDispatcher
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.feature.chat.A2uiActionBus
+import com.mine.mio.feature.chat.message.parts.a2ui.expandA2uiBlocks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -62,7 +63,7 @@ internal class A2uiColdPreheater(
     private fun closedA2uiParts(message: ChatMessage): List<Pair<Int, ChatMessagePart.A2ui>> {
         var ordinal = 0
         val out = ArrayList<Pair<Int, ChatMessagePart.A2ui>>()
-        for (part in message.parts) {
+        for (part in message.parts.expandA2uiBlocks()) {
             if (part is ChatMessagePart.A2ui) {
                 if (part.closed && part.raw.isNotBlank()) out += ordinal to part
                 ordinal++

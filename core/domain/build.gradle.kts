@@ -17,8 +17,6 @@ kotlin {
 
 dependencies {
     api(project(":core:model"))
-    // A2UI 流分裂器（M2.3 编辑重切：编辑文本含 <a2ui-json> 块 → 重切成 Text + A2ui parts，卡不退化纯文本）
-    implementation(project(":core:a2ui"))
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
     // 纯 JVM 单测（golden test 对照 st_pipeline/ Python 复刻语义，见方案 §8）

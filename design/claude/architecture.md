@@ -43,10 +43,10 @@
 
 ```
 Mio/
-├── core/               # ① 无头共享内核 = Server 真核（25 模块，100% 纯 JVM / KMP，零 Android、零 UI、零 DataStore）
+├── core/               # ① 无头共享内核 = Server 真核（24 模块，100% 纯 JVM / KMP，零 Android、零 UI、零 DataStore）
 │   ├── model / comfy / domain / server-api           # 契约插座层（领域模型、端口接口、跨端 HTTP/SSE 协议）
 │   ├── database / knowledge / memory / session / backup / network / repository  # 持久化与纯业务仓储
-│   ├── a2ui / agent / kernel / runtime / automation                             # Agent 执行内核（单主循环 + 全生命周期钩子）
+│   ├── agent / kernel / runtime / automation                                    # Agent 执行内核（单主循环 + 全生命周期钩子）
 │   ├── tools / workenv / device / plugin / skill / browser-core                 # 跨平台能力引擎
 │   └── server / remote / assembly                                               # 传输插头与内核总装配
 ├── client/             # ② 跨 feature 共享 UI 与端侧表现层（10 模块，Server 绝对禁止依赖）
@@ -110,7 +110,6 @@ Mio/
 | `client:mediaview` | 聊天、数据详情与创作库共用的媒体呈现层，提供缩略图、全屏图片预览、元数据面板与文件导出，经 `core:domain` 媒体端口读写 | 依赖 app、功能模块或仓库实现 |
 | `client:websandbox` | 聊天富内容、插件独立页与 MCP Apps 共用的受控 WebView 沙箱底座（`MioSandbox` 独立 Profile、视口契约、虚拟域与外网策略、主题 CSS 变量、`WebMessageListener` 双向桥协议/分发/挂载与 Compose 容器壳） | 依赖 app/feature 或业务仓库实现、触碰 `MioBrowser` Profile 或清理全局 Cookie |
 | `client:comfyeditor` | ComfyUI 可视化工作流编辑器共享表现层组件 | 依赖 app/feature 或仓储实现 |
-| `core:a2ui` | A2UI 协议愈合器（自研独立可删位）：A2uiStreamSplitter 流分裂 + A2uiEnvelopeReader 信封读取（哨兵常量住 core:model）；官方出 Kotlin Agent SDK 时整删换 adapter | 依赖 core:model 以外的内部模块、碰 Android、放 UI |
 
 ### 2.2 依赖方向（禁止反向 / 循环）
 
@@ -135,14 +134,14 @@ feature/chat、feature/datadetails、feature/creation ──→ client:mediaview
 feature/chat（及插件独立页 / MCP Apps）──→ client:websandbox ──→ core:model + client:designsystem
 app / feature:chat / feature:workenv ──→ client:editor （公共文本编辑器）
 client:editor ──→ core:model + client:highlight + client:designsystem
-feature/chat ──→ core:a2ui         （A2UI 愈合器）；执行、投影、交互与流程进度走 core:domain 端口
+feature/chat ──→ 自持 Android 专属 A2UI 解析（message/parts/a2ui/）；执行、投影、交互与流程进度走 core:domain 端口
 feature/* ✗──→ app / 其它 feature（禁止反向 / 禁止 feature 间互依赖）
 core:repository ──→ core:domain            （纯 JVM：实现全部仓储接口 + repositoryCoreModule）
                ──→ core:database/network/session （跨平台数据叶子，零 DataStore）
 platform:android:repository-android ──→ core:repository + core:database + client:datastore + core:network （Android 适配壳：Keystore/SP 镜像/媒体·定位适配/repositoryModule）
 core:network ──→ core:model + core:domain  （纯 JVM：实现接口 + 用模型 + 消费 PlatformMediaCodec）
 core:session ──→ core:model + core:domain  （实现会话日志：写口/读口；Kotlin JVM 零 Android，见 §12）
-core:agent ──→ core:model + core:domain + core:session + core:a2ui （主循环状态机 + 端口；纯 JVM，见 §13）
+core:agent ──→ core:model + core:domain + core:session （主循环状态机 + 端口；纯 JVM，见 §13）
 core:kernel ──→ core:model + core:domain + core:session + core:agent （run 级调度壳：会话串行/跨会话并行/取消/observe；纯 JVM，见 §14）
 core:runtime ──→ core:model + core:domain + core:session + core:agent + core:kernel （纯 JVM，无 Android 依赖）
 feature:pets ──→ platform:android:audio + client:pets-core （语音、纯 JVM 桌宠动画包协议与行为引擎；会话和绑定通过 domain 端口）
@@ -168,8 +167,7 @@ client:contentui ──→ 无内部模块       （Compose、Coroutines、JSON�
 client:highlight ──→ 无内部模块    （自研轻量引擎：纯 Kotlin JVM · java-library，零依赖）
 client:datastore ──→ core:model + core:domain
 core:database ──→ 无            （纯 Room + String，独立，不依赖 core:model）
-core:domain ──→ core:model + core:a2ui （api 暴露领域模型 + A2UI 愈合器，经其传递可见）
-core:a2ui ──→ core:model       （A2UI 愈合器：自研独立可删位，纯 JVM 零 Android）
+core:domain ──→ core:model （api 暴露领域模型）
 client:designsystem ──→ core:model
 core:model ──→ 无               （纯 Kotlin · java-library，零依赖）
 ```

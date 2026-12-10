@@ -1,38 +1,28 @@
-package com.mine.mio.core.a2ui
+package com.mine.mio.feature.chat.message.parts.a2ui
 
 import com.mine.mio.core.model.A2uiProtocol.CLOSE_TAG
 import com.mine.mio.core.model.A2uiProtocol.OPEN_TAG
+import com.mine.mio.core.model.ChatMessagePart
 
-// A2UI 流分裂器：把模型文本流（逐 chunk 喂入）切成「块外正文」与「A2UI 块生命周期」两类事实。
-// 移植自官方 TS Agent SDK 的流式语义（blocks.js），按 Mio 形态裁剪：
+// Android 端专属 A2UI 流分裂器（原 core:a2ui，因桌面端直接使用官方 A2UI 1.0 TS SDK，
+// 公共无头内核不再承担 A2UI 解析，已整体迁回 Android 聊天展示层）：
 // - 哨兵标签可跨 chunk 劈半——「可能是标签前缀」的尾巴扣住不放行，下个 chunk 续扫；
 // - 块外正文原样透传（Prose），紧邻标签的 markdown 代码栅栏剥掉（模型爱把块包进 ```json）；
 // - 块内全文累计进 raw（含标签本身——BlockClosed 前最后一次 BlockAppended 即闭标签）。
-// 状态机只有 outside/inside 两态，无嵌套（协议不嵌套块）。
 
-/** 分裂事件：按到达序消费，Prose 与块事件交错即原始输出顺序 */
 sealed interface A2uiSplitEvent {
-    /** 块外正文（已剥紧邻栅栏） */
     data class Prose(val text: String) : A2uiSplitEvent
-
-    /** 块开：消费方应落 A2ui part，raw 以开标签起步 */
     data object BlockOpened : A2uiSplitEvent
-
-    /** 块内追加（含闭标签——BlockClosed 紧随其后的最后一次追加） */
     data class BlockAppended(val text: String) : A2uiSplitEvent
-
-    /** 块闭：raw 已完整（含闭标签），closed 由消费方从 raw 尾推导 */
     data object BlockClosed : A2uiSplitEvent
 }
 
-class A2uiStreamSplitter {
+internal class A2uiStreamSplitter {
 
     private val pending = StringBuilder()
     private var inside = false
-    // 块闭后紧邻的 ``` 收尾栅栏吞掉（开侧栅栏在 Prose 尾剥；两侧对称）
     private var fenceSkip = false
 
-    /** 喂入一个流式 chunk，返回本 chunk 激起的全部事件（可能为空——尾巴扣住不放行时） */
     fun feed(chunk: String): List<A2uiSplitEvent> {
         pending.append(chunk)
         val events = mutableListOf<A2uiSplitEvent>()
@@ -53,9 +43,7 @@ class A2uiStreamSplitter {
             }
             pending.delete(0, idx + tag.length)
         }
-        // 收尾栅栏定界（块闭后）：全空白/栅栏没到齐先扣住，栅栏齐了吞掉，不是栅栏放行
         if (fenceSkip && !inside && !consumeClosingFence()) return events
-        // 没有完整标签：放行到「可能是标签前缀」的尾巴为止
         val tag = if (inside) CLOSE_TAG else OPEN_TAG
         val release = pending.length - tagPrefixHold(pending, tag)
         if (release > 0) {
@@ -69,7 +57,6 @@ class A2uiStreamSplitter {
         return events
     }
 
-    /** 流结束收口：扣住的尾巴全部放行（块内 → 追加进 raw 但不闭块 = 半截降级语义由消费方处理） */
     fun close(): List<A2uiSplitEvent> {
         val events = mutableListOf<A2uiSplitEvent>()
         val rest = pending.toString()
@@ -78,7 +65,6 @@ class A2uiStreamSplitter {
         if (inside) {
             events += A2uiSplitEvent.BlockAppended(rest)
         } else if (fenceSkip) {
-            // 收尾栅栏未到齐就断流：是栅栏（前缀）就吞掉，不是栅栏原样放行（含前导空白）
             val afterWs = rest.dropWhile { it in " \t\r\n" }
             val stripped = when {
                 afterWs.startsWith(FENCE) -> afterWs.removePrefix(FENCE)
@@ -92,17 +78,12 @@ class A2uiStreamSplitter {
         return events
     }
 
-    /** 开标签前的正文（剥尾栅栏：```json⏎ / ```⏎ / ```，紧邻才剥） */
     private fun emitProseBefore(events: MutableList<A2uiSplitEvent>, openIdx: Int) {
         var prose = pending.substring(0, openIdx)
         fenceTailRegex.find(prose)?.let { prose = prose.substring(0, it.range.first) }
         if (prose.isNotEmpty()) events += A2uiSplitEvent.Prose(prose)
     }
 
-    /**
-     * 块闭后的收尾栅栏：pending = [空白]* + 后续。全空白或栅栏前缀没到齐 → 扣住（false）；
-     * 栅栏齐 → 连同前导空白吞掉（true）；不是栅栏 → 放弃吞栅栏（true，照常放行）。
-     */
     private fun consumeClosingFence(): Boolean {
         val ws = pending.indexOfFirst { it !in " \t\r\n" }
         if (ws < 0) return false
@@ -117,7 +98,6 @@ class A2uiStreamSplitter {
         return true
     }
 
-    /** text 尾部「是 tag 的真前缀」的最长长度（劈半标签续扫窗口） */
     private fun tagPrefixHold(text: CharSequence, tag: String): Int {
         val max = minOf(tag.length - 1, text.length)
         for (k in max downTo 1) {
@@ -132,7 +112,58 @@ class A2uiStreamSplitter {
 
     private companion object {
         const val FENCE = "```"
-        // 尾部紧邻开标签的栅栏行：```json⏎ / ```json ⏎ / ```⏎ / ```（允许行尾空白）
         val fenceTailRegex = Regex("```[a-zA-Z]*[ \\t]*\\n?\\z")
     }
+}
+
+/**
+ * Android 展示层统一 A2UI 展开入口：
+ * - 不含 `<a2ui-json>` 开标签时零分配直返原列表；
+ * - 含开标签的 `Text` 分片按流式语义切为 `Text` + `A2ui` 块（无论来源是 JVM 内核、Rust 内核还是编辑后原文）；
+ * - 老库已存的 `ChatMessagePart.A2ui` 原样透传兼容。
+ */
+internal fun List<ChatMessagePart>.expandA2uiBlocks(): List<ChatMessagePart> {
+    if (none { it is ChatMessagePart.Text && it.content.contains(OPEN_TAG) }) return this
+    val out = ArrayList<ChatMessagePart>(size + 2)
+    for (part in this) {
+        if (part !is ChatMessagePart.Text || !part.content.contains(OPEN_TAG)) {
+            out += part
+            continue
+        }
+        val splitter = A2uiStreamSplitter()
+        val prose = StringBuilder()
+        val blockRaw = StringBuilder()
+        var inBlock = false
+        fun flushProse() {
+            if (prose.isNotEmpty()) {
+                out += ChatMessagePart.Text(prose.toString())
+                prose.setLength(0)
+            }
+        }
+        fun flushBlock() {
+            if (inBlock) {
+                out += ChatMessagePart.A2ui(blockRaw.toString())
+                blockRaw.setLength(0)
+                inBlock = false
+            }
+        }
+        val events = splitter.feed(part.content) + splitter.close()
+        for (event in events) when (event) {
+            is A2uiSplitEvent.Prose -> {
+                flushBlock()
+                prose.append(event.text)
+            }
+            A2uiSplitEvent.BlockOpened -> {
+                flushProse()
+                flushBlock()
+                inBlock = true
+                blockRaw.append(OPEN_TAG)
+            }
+            is A2uiSplitEvent.BlockAppended -> if (inBlock) blockRaw.append(event.text)
+            A2uiSplitEvent.BlockClosed -> flushBlock()
+        }
+        flushBlock()
+        flushProse()
+    }
+    return out
 }

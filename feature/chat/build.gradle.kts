@@ -59,8 +59,7 @@ dependencies {
     implementation(project(":client:renderengine"))
     implementation(project(":client:contentui"))
     implementation(project(":client:highlight"))
-    // A2UI（方案档案 D3/D8）：愈合器（信封派生）+ 渲染五工件（alpha02）
-    implementation(project(":core:a2ui"))
+    // A2UI（已迁入本模块 message/parts/a2ui，仅 Android 消费渲染五工件 alpha02）
     implementation(libs.a2ui.compose.runtime)
     implementation(libs.a2ui.compose.ui)
     implementation(libs.a2ui.model)

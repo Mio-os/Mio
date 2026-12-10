@@ -10,7 +10,9 @@ import com.mine.mio.core.contentui.render.loadMarkdownArtifact
 import com.mine.mio.core.contentui.render.prepareTerminalMarkdownIfCurrent
 import androidx.compose.runtime.Immutable
 import com.mine.mio.core.domain.prompt.regex.DisplayMacroEvaluator
+import com.mine.mio.feature.chat.message.parts.a2ui.expandA2uiBlocks
 import com.mine.mio.core.model.ChatMessage
+import com.mine.mio.feature.chat.message.parts.a2ui.expandA2uiBlocks
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
 import com.mine.mio.core.model.log.MineLog
@@ -102,8 +104,11 @@ internal fun displayedMessageParts(
     role: ChatRole,
     skinnedParts: List<ChatMessagePart>,
     markdownEnabled: Boolean,
-): List<ChatMessagePart> =
-    if (markdownEnabled && role == ChatRole.Assistant) skinnedParts.withInlineSearchCitations() else skinnedParts
+): List<ChatMessagePart> {
+    if (role != ChatRole.Assistant) return skinnedParts
+    val expanded = skinnedParts.expandA2uiBlocks()
+    return if (markdownEnabled) expanded.withInlineSearchCitations() else expanded
+}
 
 internal class FinalMarkdownCache(private val disk: FinalMarkdownDiskStore) {
     private data class Write(val key: FinalMarkdownKey, val artifact: MarkdownArtifact, val session: String)
