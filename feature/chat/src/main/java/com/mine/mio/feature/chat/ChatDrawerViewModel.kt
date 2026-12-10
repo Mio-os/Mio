@@ -333,23 +333,26 @@ internal fun filterSessionsForWorkspace(
         ownerWs == effectiveWsId
     }
     val (pinned, regular) = filtered.partition { it.pinned }
-    val result = ArrayList<SessionListItem>(filtered.size)
-    pinned.forEachIndexed { index, session ->
-        result += SessionListItem.Item(
-            session = session,
-            header = if (index == 0) SessionSectionHeader.Pinned else null,
-            mountedAssistant = assistantMap[session.assistantId],
-        )
+    val result = ArrayList<SessionListItem>(filtered.size + 4)
+    if (pinned.isNotEmpty()) {
+        result += SessionListItem.Header(SessionSectionHeader.Pinned)
+        for (session in pinned) {
+            result += SessionListItem.Item(
+                session = session,
+                mountedAssistant = assistantMap[session.assistantId],
+            )
+        }
     }
     val zone = ZoneId.systemDefault()
     var previousDate: LocalDate? = null
     for (session in regular) {
         val date = Instant.ofEpochMilli(session.updatedAt).atZone(zone).toLocalDate()
-        val header = if (date != previousDate) SessionSectionHeader.Date(date) else null
-        previousDate = date
+        if (date != previousDate) {
+            previousDate = date
+            result += SessionListItem.Header(SessionSectionHeader.Date(date))
+        }
         result += SessionListItem.Item(
             session = session,
-            header = header,
             mountedAssistant = assistantMap[session.assistantId],
         )
     }

@@ -5,11 +5,11 @@ import com.mine.mio.core.model.ChatSession
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.Workspace
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-// 抽屉工作区切换与会话过滤契约单测：
-// 纯真实工作区列表（无虚拟日常分组）、按当前工作区严格过滤会话、置顶+日期分组、挂载角色卡徽标透传。
+// 抽屉工作区切换、独立稳定分区头与按工作区隔离删除回落契约单测。
 class ChatDrawerWorkspaceGroupingTest {
 
     @Test
@@ -28,7 +28,7 @@ class ChatDrawerWorkspaceGroupingTest {
     }
 
     @Test
-    fun `列表只展示当前选中工作区的会话并按置顶和日期分组`() {
+    fun `列表只展示当前选中工作区的会话并产出独立稳定分区头`() {
         val wDefault = Workspace(id = "default", name = "默认工作区", path = "/storage/emulated/0/Mio", createdAt = 10L)
         val w1 = Workspace(id = "w1", name = "MineChat", path = "/work/mio", createdAt = 20L)
         val role = Assistant(id = "a1", name = "阿澄", avatar = "")
@@ -41,8 +41,14 @@ class ChatDrawerWorkspaceGroupingTest {
                 config = SessionConfig(workspaceId = "default"),
             ),
             ChatSession(
-                id = "s-def",
-                title = "普通会话",
+                id = "s-def-1",
+                title = "普通会话一",
+                updatedAt = 1_700_000_000_000L,
+                config = SessionConfig(workspaceId = "default"),
+            ),
+            ChatSession(
+                id = "s-def-2",
+                title = "普通会话二",
                 updatedAt = 1_700_000_000_000L,
                 config = SessionConfig(workspaceId = "default"),
             ),
@@ -56,14 +62,45 @@ class ChatDrawerWorkspaceGroupingTest {
         )
 
         val defaultItems = filterSessionsForWorkspace(sessions, listOf(wDefault, w1), listOf(role), workspaceId = "default")
-        assertEquals(listOf("s-pin", "s-def"), defaultItems.map { it.key })
-        assertEquals(SessionSectionHeader.Pinned, (defaultItems[0] as SessionListItem.Item).header)
-        assertTrue((defaultItems[1] as SessionListItem.Item).header is SessionSectionHeader.Date)
+        assertEquals(SessionSectionHeader.Pinned, (defaultItems[0] as SessionListItem.Header).header)
+        assertEquals("s-pin", (defaultItems[1] as SessionListItem.Item).session.id)
+        val dateHeaderBefore = defaultItems[2] as SessionListItem.Header
+        assertTrue(dateHeaderBefore.header is SessionSectionHeader.Date)
+        assertEquals("s-def-1", (defaultItems[3] as SessionListItem.Item).session.id)
+        assertEquals("s-def-2", (defaultItems[4] as SessionListItem.Item).session.id)
+
+        // 删除该日期分组首条会话后，日期头 key 与位置保持完全一致，不重建不闪烁
+        val afterDeleteFirst = filterSessionsForWorkspace(
+            sessions.filterNot { it.id == "s-def-1" },
+            listOf(wDefault, w1),
+            listOf(role),
+            workspaceId = "default",
+        )
+        assertEquals(dateHeaderBefore.key, afterDeleteFirst[2].key)
+        assertEquals("s-def-2", (afterDeleteFirst[3] as SessionListItem.Item).session.id)
 
         val w1Items = filterSessionsForWorkspace(sessions, listOf(wDefault, w1), listOf(role), workspaceId = "w1")
-        assertEquals(listOf("s-w1"), w1Items.map { it.key })
-        val item = w1Items.single() as SessionListItem.Item
+        assertEquals(2, w1Items.size)
+        assertTrue((w1Items[0] as SessionListItem.Header).header is SessionSectionHeader.Date)
+        val item = w1Items[1] as SessionListItem.Item
+        assertEquals("s-w1", item.session.id)
         assertEquals("a1", item.mountedAssistant?.id)
-        assertTrue(item.header is SessionSectionHeader.Date)
+    }
+
+    @Test
+    fun `删除会话只在当前工作区内回落，删空绝不跨区跳回默认工作区`() {
+        val sessions = listOf(
+            ChatSession(id = "d1", title = "默认1", config = SessionConfig(workspaceId = "default")),
+            ChatSession(id = "d2", title = "默认2", config = SessionConfig(workspaceId = "default")),
+            ChatSession(id = "w1", title = "自定义1", config = SessionConfig(workspaceId = "ws-custom")),
+            ChatSession(id = "w2", title = "自定义2", config = SessionConfig(workspaceId = "ws-custom")),
+        )
+
+        // 自定义工作区删掉一条 → 回落同工作区另一条
+        assertEquals("w2", selectDeletionFallback(sessions, listOf("w1"), activeWorkspaceId = "ws-custom"))
+        // 自定义工作区全部删完 → 返回 null（进入懒创建空态，绝不跳去默认工作区 d1/d2）
+        assertNull(selectDeletionFallback(sessions, listOf("w1", "w2"), activeWorkspaceId = "ws-custom"))
+        // 默认工作区全部删完 → 同样返回 null（绝不跨去自定义工作区）
+        assertNull(selectDeletionFallback(sessions, listOf("d1", "d2"), activeWorkspaceId = "default"))
     }
 }
