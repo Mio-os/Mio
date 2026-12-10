@@ -9,6 +9,7 @@ import type {
   ServerEventEnvelope,
   ServerInfoResponse,
   SessionTimeline,
+  Workspace,
 } from "./types";
 
 /** 桌面端单总插座接口（真实 HTTP/SSE 与离线预览插座共用同一契约）。 */
@@ -16,12 +17,16 @@ export interface MioBackendClient {
   readonly isPreview: boolean;
   health(): Promise<HealthResponse>;
   info(): Promise<ServerInfoResponse>;
+  listWorkspaces(): Promise<Workspace[]>;
+  createWorkspace(name: string, path: string): Promise<Workspace>;
+  renameWorkspace(workspaceId: string, name: string): Promise<void>;
+  deleteWorkspace(workspaceId: string): Promise<void>;
   listAssistants(): Promise<Assistant[]>;
-  listSessions(assistantId?: string): Promise<ChatSession[]>;
+  listSessions(): Promise<ChatSession[]>;
   listProviders(): Promise<Provider[]>;
   listModels(): Promise<ModelInfo[]>;
   getTimeline(sessionId: string): Promise<SessionTimeline>;
-  createSession(assistantId: string, modelId?: string): Promise<ChatSession>;
+  createSession(workspaceId?: string, modelId?: string): Promise<ChatSession>;
   renameSession(sessionId: string, title: string): Promise<void>;
   setPinned(sessionId: string, pinned: boolean): Promise<void>;
   deleteSession(sessionId: string): Promise<void>;
@@ -87,13 +92,34 @@ export class HttpMioClient implements MioBackendClient {
     return this.requestJson("GET", "/info");
   }
 
+  async listWorkspaces(): Promise<Workspace[]> {
+    try {
+      return await this.requestJson<Workspace[]>("GET", "/workspaces");
+    } catch {
+      return [];
+    }
+  }
+
+  createWorkspace(name: string, path: string): Promise<Workspace> {
+    return this.requestJson("POST", "/workspaces", { name, path });
+  }
+
+  async renameWorkspace(workspaceId: string, name: string): Promise<void> {
+    await this.requestJson("PATCH", `/workspaces/${encodeURIComponent(workspaceId)}/name`, {
+      name,
+    });
+  }
+
+  async deleteWorkspace(workspaceId: string): Promise<void> {
+    await this.requestJson("DELETE", `/workspaces/${encodeURIComponent(workspaceId)}`);
+  }
+
   listAssistants(): Promise<Assistant[]> {
     return this.requestJson("GET", "/assistants");
   }
 
-  listSessions(assistantId?: string): Promise<ChatSession[]> {
-    const q = assistantId ? `?assistantId=${encodeURIComponent(assistantId)}` : "";
-    return this.requestJson("GET", `/sessions${q}`);
+  listSessions(): Promise<ChatSession[]> {
+    return this.requestJson("GET", "/sessions");
   }
 
   listProviders(): Promise<Provider[]> {
@@ -108,8 +134,12 @@ export class HttpMioClient implements MioBackendClient {
     return this.requestJson("GET", `/sessions/${encodeURIComponent(sessionId)}/messages`);
   }
 
-  createSession(assistantId: string, modelId = ""): Promise<ChatSession> {
-    return this.requestJson("POST", "/sessions/new", { assistantId, modelId });
+  createSession(workspaceId?: string, modelId = ""): Promise<ChatSession> {
+    return this.requestJson("POST", "/sessions/new", {
+      assistantId: "",
+      modelId,
+      ...(workspaceId ? { workspaceId } : {}),
+    });
   }
 
   async renameSession(sessionId: string, title: string): Promise<void> {
@@ -140,8 +170,9 @@ export class HttpMioClient implements MioBackendClient {
     return this.requestJson("POST", "/sessions/send", {
       sessionId: req.sessionId,
       newChat: {
-        assistantId: req.assistantId,
+        assistantId: req.assistantId ?? "",
         modelId: req.modelId,
+        ...(req.workspaceId ? { workspaceId: req.workspaceId } : {}),
       },
       parts: [{ type: "text", content: req.text }],
       requestId: req.requestId,

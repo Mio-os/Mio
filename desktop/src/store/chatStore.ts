@@ -9,6 +9,7 @@ import type {
   ModelInfo,
   Provider,
   ServerEventEnvelope,
+  Workspace,
 } from "@/api/types";
 
 export interface LiveReplyOverlay {
@@ -19,13 +20,35 @@ export interface LiveReplyOverlay {
   startedAt: number;
 }
 
+/**
+ * 与安卓 `ChatDrawerViewModel.filterSessionsForWorkspace` 保持一致的归属判定：
+ * 会话有有效 workspaceId 时归属对应工作区；否则归属首个工作区。
+ */
+export function filterSessionsByWorkspace(
+  sessions: ChatSession[],
+  workspaces: Workspace[],
+  activeWorkspaceId: string | null,
+): ChatSession[] {
+  if (workspaces.length === 0) return sessions;
+  const validIds = new Set(workspaces.map((w) => w.id));
+  const defaultId = workspaces[0].id;
+  const effectiveId =
+    activeWorkspaceId && validIds.has(activeWorkspaceId) ? activeWorkspaceId : defaultId;
+  return sessions.filter((s) => {
+    const wsId = s.config?.workspaceId;
+    const owner = wsId && validIds.has(wsId) ? wsId : defaultId;
+    return owner === effectiveId;
+  });
+}
+
 interface ChatState {
+  workspaces: Workspace[];
+  activeWorkspaceId: string | null;
   assistants: Assistant[];
   providers: Provider[];
   models: ModelInfo[];
   sessions: ChatSession[];
 
-  selectedAssistantId: string | null;
   activeSessionId: string | null;
   selectedModelId: string;
 
@@ -38,17 +61,22 @@ interface ChatState {
 
   sidebarOpen: boolean;
   inspectorOpen: boolean;
-  searchQuery: string;
 
   resetForNodeSwitch: () => void;
   setSidebarOpen: (open: boolean) => void;
   setInspectorOpen: (open: boolean) => void;
-  setSearchQuery: (q: string) => void;
   setSelectedModelId: (modelId: string) => void;
   clearError: () => void;
 
   hydrateFromClient: (client: MioBackendClient) => Promise<void>;
-  selectAssistant: (client: MioBackendClient | null, assistantId: string | null) => Promise<void>;
+  selectWorkspace: (client: MioBackendClient | null, workspaceId: string) => Promise<void>;
+  createWorkspace: (client: MioBackendClient | null, name: string, path: string) => Promise<void>;
+  renameWorkspace: (
+    client: MioBackendClient | null,
+    workspaceId: string,
+    name: string,
+  ) => Promise<void>;
+  deleteWorkspace: (client: MioBackendClient | null, workspaceId: string) => Promise<void>;
   selectSession: (client: MioBackendClient | null, sessionId: string | null) => Promise<void>;
   startNewChat: () => void;
   sendMessage: (client: MioBackendClient | null, text: string) => Promise<void>;
@@ -74,12 +102,13 @@ function makeClientId(prefix: string): string {
 }
 
 export const useChatStore = create<ChatState>((set, get) => ({
+  workspaces: [],
+  activeWorkspaceId: null,
   assistants: [],
   providers: [],
   models: [],
   sessions: [],
 
-  selectedAssistantId: null,
   activeSessionId: null,
   selectedModelId: "",
 
@@ -92,15 +121,15 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   sidebarOpen: true,
   inspectorOpen: false,
-  searchQuery: "",
 
   resetForNodeSwitch() {
     set({
+      workspaces: [],
+      activeWorkspaceId: null,
       assistants: [],
       providers: [],
       models: [],
       sessions: [],
-      selectedAssistantId: null,
       activeSessionId: null,
       selectedModelId: "",
       messages: [],
@@ -114,12 +143,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   setSidebarOpen: (open) => set({ sidebarOpen: open }),
   setInspectorOpen: (open) => set({ inspectorOpen: open }),
-  setSearchQuery: (q) => set({ searchQuery: q }),
   setSelectedModelId: (modelId) => set({ selectedModelId: modelId }),
   clearError: () => set({ bannerError: null }),
 
   async hydrateFromClient(client) {
-    const [assistants, sessions, providers, models] = await Promise.all([
+    const [workspaces, assistants, sessions, providers, models] = await Promise.all([
+      client.listWorkspaces(),
       client.listAssistants(),
       client.listSessions(),
       client.listProviders(),
@@ -127,14 +156,17 @@ export const useChatStore = create<ChatState>((set, get) => ({
     ]);
     const chatModels = models.filter((m) => m.type === "CHAT");
     const defaultModel = chatModels[0]?.id ?? models[0]?.id ?? "";
-    const firstSession = sessions[0] ?? null;
+    const activeWorkspaceId = workspaces[0]?.id ?? null;
+    const scopedSessions = filterSessionsByWorkspace(sessions, workspaces, activeWorkspaceId);
+    const firstSession = scopedSessions[0] ?? null;
 
     set({
+      workspaces,
+      activeWorkspaceId,
       assistants,
       sessions,
       providers,
       models,
-      selectedAssistantId: null,
       selectedModelId: defaultModel,
       activeSessionId: firstSession?.id ?? null,
       messages: [],
@@ -148,12 +180,61 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
   },
 
-  async selectAssistant(client, assistantId) {
-    set({ selectedAssistantId: assistantId });
+  async selectWorkspace(client, workspaceId) {
+    const state = get();
+    if (state.activeWorkspaceId === workspaceId) return;
+    const scoped = filterSessionsByWorkspace(state.sessions, state.workspaces, workspaceId);
+    const first = scoped[0] ?? null;
+    set({ activeWorkspaceId: workspaceId });
+    await get().selectSession(client, first?.id ?? null);
+  },
+
+  async createWorkspace(client, name, path) {
+    const cleanName = name.trim();
+    const cleanPath = path.trim();
+    if (!client || !cleanName || !cleanPath) return;
+    try {
+      const created = await client.createWorkspace(cleanName, cleanPath);
+      const workspaces = await client.listWorkspaces();
+      set({
+        workspaces: workspaces.length > 0 ? workspaces : [created, ...get().workspaces],
+        activeWorkspaceId: created.id,
+        activeSessionId: null,
+        messages: [],
+        versions: {},
+        liveReply: null,
+      });
+    } catch (err) {
+      set({ bannerError: err instanceof Error ? err.message : String(err) });
+    }
+  },
+
+  async renameWorkspace(client, workspaceId, name) {
+    const clean = name.trim();
+    if (!client || !clean) return;
+    try {
+      await client.renameWorkspace(workspaceId, clean);
+      set((s) => ({
+        workspaces: s.workspaces.map((w) => (w.id === workspaceId ? { ...w, name: clean } : w)),
+      }));
+    } catch (err) {
+      set({ bannerError: err instanceof Error ? err.message : String(err) });
+    }
+  },
+
+  async deleteWorkspace(client, workspaceId) {
     if (!client) return;
     try {
-      const sessions = await client.listSessions(assistantId ?? undefined);
-      set({ sessions });
+      await client.deleteWorkspace(workspaceId);
+      const remaining = get().workspaces.filter((w) => w.id !== workspaceId);
+      const nextWsId =
+        get().activeWorkspaceId === workspaceId
+          ? (remaining[0]?.id ?? null)
+          : get().activeWorkspaceId;
+      set({ workspaces: remaining, activeWorkspaceId: nextWsId });
+      if (get().activeWorkspaceId !== workspaceId) return;
+      const scoped = filterSessionsByWorkspace(get().sessions, remaining, nextWsId);
+      await get().selectSession(client, scoped[0]?.id ?? null);
     } catch (err) {
       set({ bannerError: err instanceof Error ? err.message : String(err) });
     }
@@ -204,13 +285,11 @@ export const useChatStore = create<ChatState>((set, get) => ({
     const text = rawText.trim();
     if (!text) return;
     if (!client) {
-      set({ bannerError: "请先在右侧节点面板连接服务器，或切换「离线预览」体验界面。" });
+      set({ bannerError: "请先在节点设置中连接服务器，或开启「离线预览」体验界面。" });
       return;
     }
 
     const state = get();
-    const assistantId =
-      state.selectedAssistantId ?? state.assistants[0]?.id ?? "a1";
     const requestId = makeClientId("req");
     const optimisticUser: ChatMessage = {
       id: makeClientId("optimistic"),
@@ -227,7 +306,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     try {
       const resp = await client.sendMessage({
         sessionId: state.activeSessionId,
-        assistantId,
+        workspaceId: state.activeWorkspaceId ?? undefined,
         modelId: state.selectedModelId,
         text,
         requestId,
@@ -247,7 +326,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
           generatingSessions: { ...s.generatingSessions, [targetSid]: true },
         }));
         client.watchSession(targetSid).catch(() => {});
-        const sessions = await client.listSessions(get().selectedAssistantId ?? undefined);
+        const sessions = await client.listSessions();
         set({ sessions });
       }
     } catch (err) {
@@ -328,7 +407,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     if (!client) return;
     try {
       await client.setPinned(sessionId, pinned);
-      const sessions = await client.listSessions(get().selectedAssistantId ?? undefined);
+      const sessions = await client.listSessions();
       set({ sessions });
     } catch (err) {
       set({ bannerError: err instanceof Error ? err.message : String(err) });
@@ -375,7 +454,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
       case "display_parts": {
         const sid = String(ev.sessionId);
         if (get().activeSessionId !== sid) break;
-        const replyId = ev.replyId ? String(ev.replyId) : get().liveReply?.replyId ?? makeClientId("live");
+        const replyId =
+          ev.replyId ? String(ev.replyId) : get().liveReply?.replyId ?? makeClientId("live");
         const parts = (ev.parts as ChatMessagePart[]) ?? [];
         set((s) => ({
           generatingSessions: { ...s.generatingSessions, [sid]: true },
@@ -392,7 +472,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
       case "display_parts_delta": {
         const sid = String(ev.sessionId);
         if (get().activeSessionId !== sid) break;
-        const replyId = ev.replyId ? String(ev.replyId) : get().liveReply?.replyId ?? makeClientId("live");
+        const replyId =
+          ev.replyId ? String(ev.replyId) : get().liveReply?.replyId ?? makeClientId("live");
         const ops = (ev.ops as Parameters<typeof applyPartPatches>[1]) ?? [];
         const rev = typeof ev.rev === "number" ? ev.rev : 0;
         set((s) => {
@@ -450,7 +531,6 @@ export const useChatStore = create<ChatState>((set, get) => ({
         const scope = String(ev.scope || "");
         const targetId = ev.id ? String(ev.id) : null;
 
-        // 0ms 原位升格：终态回复直接原位替换，免 HTTP 重拉
         if (scope === "messages" && targetId && get().activeSessionId === targetId) {
           const committed = ev.message as ChatMessage | null | undefined;
           if (committed && committed.id) {
@@ -486,8 +566,18 @@ export const useChatStore = create<ChatState>((set, get) => ({
           }
         } else if (scope === "sessions" && client) {
           client
-            .listSessions(get().selectedAssistantId ?? undefined)
+            .listSessions()
             .then((sessions) => set({ sessions }))
+            .catch(() => {});
+        } else if (scope === "workspace" && client) {
+          client
+            .listWorkspaces()
+            .then((workspaces) => {
+              const cur = get().activeWorkspaceId;
+              const nextActive =
+                workspaces.some((w) => w.id === cur) ? cur : (workspaces[0]?.id ?? null);
+              set({ workspaces, activeWorkspaceId: nextActive });
+            })
             .catch(() => {});
         }
         break;

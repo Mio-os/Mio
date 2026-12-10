@@ -1,4 +1,11 @@
 import type { MioBackendClient } from "./mioClient";
+import {
+  createInitialModels,
+  createInitialProviders,
+  createInitialSessions,
+  createInitialTimelines,
+  createInitialWorkspaces,
+} from "./previewFixtures";
 import type {
   Assistant,
   ChatMessage,
@@ -13,11 +20,12 @@ import type {
   ServerEventEnvelope,
   ServerInfoResponse,
   SessionTimeline,
+  Workspace,
 } from "./types";
 
 /**
  * 纯 UI 离线预览插座（仅在用户主动切换至「离线预览」模式时启用）。
- * 不依赖任何后端进程，模拟完整的 PartPatch 流式吐字、思考折叠、工具调用、表格、代码高亮与公式。
+ * 不依赖任何后端进程，模拟多工作区隔离、PartPatch 流式吐字、思考折叠、工具调用与 A2UI 卡片。
  */
 export class PreviewMioClient implements MioBackendClient {
   readonly isPreview = true;
@@ -25,173 +33,12 @@ export class PreviewMioClient implements MioBackendClient {
   private seq = 1;
   private activeTimers = new Map<string, number>();
 
-  private assistants: Assistant[] = [
-    { id: "a1", name: "Mio 助手", avatar: "", description: "通用桌面工作台预览" },
-    { id: "a2", name: "架构评审", avatar: "", description: "Rust 与跨端架构讨论" },
-  ];
-
-  private providers: Provider[] = [
-    { id: "p1", name: "Preview Provider", type: "OpenAI", enabled: true, kind: "MODEL" },
-  ];
-
-  private models: ModelInfo[] = [
-    {
-      id: "m1",
-      wireId: "gpt-5-preview",
-      name: "GPT-5 Preview",
-      providerId: "p1",
-      providerName: "Preview Provider",
-      type: "CHAT",
-      contextTokens: 256000,
-    },
-    {
-      id: "m2",
-      wireId: "claude-sonnet-preview",
-      name: "Claude Sonnet Preview",
-      providerId: "p1",
-      providerName: "Preview Provider",
-      type: "CHAT",
-      contextTokens: 200000,
-    },
-  ];
-
-  private sessions: ChatSession[] = [
-    {
-      id: "preview-s1",
-      title: "桌面端流式渲染与工具过程验收",
-      assistantId: "a1",
-      modelId: "m1",
-      createdAt: Date.now() - 600_000,
-      updatedAt: Date.now() - 60_000,
-      pinned: true,
-      sessionType: "MAIN",
-      depth: 0,
-    },
-  ];
-
-  private timelines = new Map<string, SessionTimeline>([
-    [
-      "preview-s1",
-      {
-        messages: [
-          {
-            id: "u-1",
-            role: "User",
-            parts: [{ type: "text", content: "演示一下思考折叠、工具调用、代码高亮、表格和数学公式。" }],
-            createdAt: Date.now() - 500_000,
-          },
-          {
-            id: "r-1",
-            role: "Assistant",
-            modelId: "m1",
-            createdAt: Date.now() - 480_000,
-            finishedAt: Date.now() - 475_000,
-            parts: [
-              {
-                type: "thinking",
-                content:
-                  "先整理桌面端 M1 验收入口：\n1. 过程折叠条需要合并思考和工具调用；\n2. 正文需验证 GFM 表格、Shiki 代码块与 KaTeX 块级/行内公式。",
-                createdAt: Date.now() - 480_000,
-                finishedAt: Date.now() - 478_000,
-              },
-              {
-                type: "tool",
-                name: "workenv_read_file",
-                arguments: '{"path":"core-rs/Cargo.toml"}',
-                content: "[workspace]\nmembers = [\"crates/mio-model\", \"crates/mio-server\"]",
-                running: false,
-                toolCallId: "call-1",
-              },
-              {
-                type: "text",
-                content: [
-                  "### 离线预览已就绪",
-                  "",
-                  "你可以在**不启动任何后端**的情况下，直接检验以下桌面渲染能力：",
-                  "",
-                  "| 模块 | 底座 | 作用 |",
-                  "|---|---|---|",
-                  "| 流式 Markdown | `streamdown` | 块级记忆化，前序段落零重绘 |",
-                  "| 长列表 | `TanStack Virtual` | 正向虚拟化与智能追底 |",
-                  "| 状态仓 | `Zustand` | 精确局部订阅，无陪跑重绘 |",
-                  "",
-                  "#### Rust 增量归约示例",
-                  "",
-                  "```rust",
-                  "pub fn apply_delta(buf: &mut String, delta: &str) {",
-                  "    buf.push_str(delta);",
-                  "}",
-                  "```",
-                  "",
-                  "#### 数学公式测试",
-                  "",
-                  "行内公式 $E = mc^2$ 与块级过阻尼弹簧方程：",
-                  "",
-                  "$$",
-                  "m \\ddot{x} + c \\dot{x} + k x = 0, \\quad \\zeta = \\frac{c}{2\\sqrt{mk}}",
-                  "$$",
-                  "",
-                  "试着在下方输入框发送任意消息，观察 **SSE `PartPatch` 逐字流式推送** 与「停止」按钮效果。",
-                ].join("\n"),
-              },
-              {
-                type: "a2ui",
-                raw: `<a2ui-json>${JSON.stringify([
-                  {
-                    version: "v0.9",
-                    createSurface: {
-                      surfaceId: "preview-card-1",
-                      catalogId: "https://a2ui.org/specification/v0_9/basic_catalog.json",
-                    },
-                  },
-                  {
-                    version: "v0.9",
-                    updateComponents: {
-                      surfaceId: "preview-card-1",
-                      components: [
-                        {
-                          id: "root",
-                          component: "Column",
-                          children: ["title", "desc", "btn"],
-                        },
-                        {
-                          id: "title",
-                          component: "Text",
-                          text: "官方 @a2ui/react 卡片渲染已接通",
-                          usageHint: "h3",
-                        },
-                        {
-                          id: "desc",
-                          component: "Text",
-                          text: "点击下方按钮将触发真实 [a2ui-action] 回传链路，模拟模型收到卡片交互后的续轮回复。",
-                        },
-                        {
-                          id: "btn",
-                          component: "Button",
-                          child: "btn-label",
-                          primary: true,
-                          action: {
-                            name: "confirm_preview_action",
-                            context: [{ key: "source", value: { literalString: "desktop-m1" } }],
-                          },
-                        },
-                        {
-                          id: "btn-label",
-                          component: "Text",
-                          text: "测试触发 A2UI Action",
-                        },
-                      ],
-                    },
-                  },
-                ])}</a2ui-json>`,
-              },
-            ],
-          },
-        ],
-        versions: { "r-1": ["r-1"] },
-      },
-    ],
-  ]);
+  private workspaces: Workspace[] = createInitialWorkspaces();
+  private assistants: Assistant[] = [];
+  private providers: Provider[] = createInitialProviders();
+  private models: ModelInfo[] = createInitialModels();
+  private sessions: ChatSession[] = createInitialSessions();
+  private timelines = createInitialTimelines();
 
   private emit(event: ServerEvent) {
     const env: ServerEventEnvelope = {
@@ -215,20 +62,51 @@ export class PreviewMioClient implements MioBackendClient {
       osName: "windows",
       arch: "x86_64",
       protocolVersion: 1,
-      capabilities: ["core.chat"],
+      capabilities: ["core.chat", "core.workspaces"],
       platform: "windows",
       runtimeMode: "preview",
     };
+  }
+
+  async listWorkspaces(): Promise<Workspace[]> {
+    return [...this.workspaces];
+  }
+
+  async createWorkspace(name: string, path: string): Promise<Workspace> {
+    const now = Date.now();
+    const ws: Workspace = {
+      id: `ws-${now}`,
+      name: name.trim(),
+      path: path.trim(),
+      avatar: "",
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.workspaces = [ws, ...this.workspaces];
+    this.emit({ type: "invalidate", scope: "workspace", id: ws.id });
+    return ws;
+  }
+
+  async renameWorkspace(workspaceId: string, name: string): Promise<void> {
+    const ws = this.workspaces.find((w) => w.id === workspaceId);
+    if (ws) {
+      ws.name = name.trim();
+      ws.updatedAt = Date.now();
+    }
+  }
+
+  async deleteWorkspace(workspaceId: string): Promise<void> {
+    this.workspaces = this.workspaces.filter((w) => w.id !== workspaceId);
   }
 
   async listAssistants(): Promise<Assistant[]> {
     return [...this.assistants];
   }
 
-  async listSessions(assistantId?: string): Promise<ChatSession[]> {
-    return this.sessions
-      .filter((s) => !assistantId || s.assistantId === assistantId)
-      .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt);
+  async listSessions(): Promise<ChatSession[]> {
+    return [...this.sessions].sort(
+      (a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt,
+    );
   }
 
   async listProviders(): Promise<Provider[]> {
@@ -248,16 +126,19 @@ export class PreviewMioClient implements MioBackendClient {
     };
   }
 
-  async createSession(assistantId: string, modelId = "m1"): Promise<ChatSession> {
+  async createSession(workspaceId?: string, modelId = "m1"): Promise<ChatSession> {
     const now = Date.now();
+    const ws =
+      this.workspaces.find((w) => w.id === workspaceId) ?? this.workspaces[0] ?? null;
     const s: ChatSession = {
       id: `preview-${now}`,
       title: "新对话",
-      assistantId: assistantId || "a1",
+      assistantId: "",
       modelId: modelId || "m1",
       createdAt: now,
       updatedAt: now,
       pinned: false,
+      config: ws ? { workspaceId: ws.id, workDir: ws.path } : null,
       sessionType: "MAIN",
       depth: 0,
     };
@@ -287,7 +168,7 @@ export class PreviewMioClient implements MioBackendClient {
   async sendMessage(req: SendChatRequest): Promise<SendChatResponse> {
     let sid = req.sessionId;
     if (!sid || !this.timelines.has(sid)) {
-      const created = await this.createSession(req.assistantId, req.modelId);
+      const created = await this.createSession(req.workspaceId, req.modelId);
       created.title = req.text.slice(0, 18) || "新对话";
       sid = created.id;
     }

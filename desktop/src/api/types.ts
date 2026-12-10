@@ -14,12 +14,28 @@ export interface ServerInfoResponse {
   runtimeMode: string;
 }
 
+/** 侧边栏主角：真实宿主机工作区（对齐 `core/model/Workspace.kt`）。 */
+export interface Workspace {
+  id: string;
+  name: string;
+  path: string;
+  avatar: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** 可选挂载的角色卡/提示词模板（不再作为顶层工作区或会话过滤项）。 */
 export interface Assistant {
   id: string;
   name: string;
   avatar: string;
   description: string;
   firstMessage?: string;
+}
+
+export interface SessionConfig {
+  workspaceId?: string;
+  workDir?: string;
 }
 
 export interface ChatSession {
@@ -31,6 +47,7 @@ export interface ChatSession {
   updatedAt: number;
   pinned: boolean;
   parentSessionId?: string | null;
+  config?: SessionConfig | null;
   sessionType: "MAIN" | "SUBAGENT";
   depth: number;
 }
@@ -216,7 +233,8 @@ export interface ServerEventEnvelope {
 
 export interface SendChatRequest {
   sessionId: string | null;
-  assistantId: string;
+  workspaceId?: string;
+  assistantId?: string;
   modelId: string;
   text: string;
   requestId: string;
