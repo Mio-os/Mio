@@ -1,6 +1,7 @@
 # A2UI 实现（Gen-UI 卡片通道）
 
-> 成品实现文档（截至 2026-11-16）。方案与拍板 → `design/功能/A2UI/方案.md`（D1–D9）；任务台账 → 同目录 `待办清单.md`（全局 #86）。
+> 成品实现文档（截至 2026-12-10）。方案与拍板 → `design/功能/A2UI/方案.md`（D1–D9）；任务台账 → 同目录 `待办清单.md`（全局 #86）。
+> **架构归属（2026-12-10 迁移）**：原 `core:a2ui` 已彻底从公共无头内核剥离并退役，自研 Kotlin 流分裂器与信封读取器迁入 Android 端 [feature/chat/.../message/parts/a2ui/](../../feature/chat/src/main/java/com/mine/mio/feature/chat/message/parts/a2ui/)。公共内核（JVM / Rust）仅透传原始正文文本，Windows/macOS 桌面端直接使用官方 A2UI 1.0 TypeScript SDK；Android 端在聊天展示预处理层按需劈分 `<a2ui-json>` 块，并兼容老库已落盘的 `ChatMessagePart.A2ui`。
 > 全局回滚点 = tag `pre-a2ui-migration-20261112`（回退 `git reset --hard pre-a2ui-migration-20261112`）。
 
 ## 1. 一句话与链路
@@ -9,13 +10,10 @@
 
 ```
 模型 SSE TextDelta
-  → RoundStreamApplier（core:agent）：texts 原样累积（轮内历史含块原文）
-  → A2uiStreamSplitter（core:a2ui）feed(chunk)
-      Prose(t)      → appendPart(Text)            ← 块外正文照旧
-      BlockOpened   → 落 A2ui part（raw = 开标签起步）
-      BlockAppended → raw += t（含闭标签）
-      BlockClosed   → closed 由 raw 尾标签推导
-  → 消息树 ChatMessagePart.A2ui(raw) ── message_part(type="a2ui", content=raw)
+  → 公共无头内核（JVM RoundStreamApplier / Rust mio-agent）：原样保留并落盘 Text（不掺和 A2UI 解析）
+  → Android 端 feature:chat 展示预处理层（displayedMessageParts / A2uiColdPreheater）：
+      expandA2uiBlocks() → A2uiStreamSplitter（feature:chat/.../a2ui）实时切出 Text + ChatMessagePart.A2ui(raw)
+      （老库历史 message_part(type="a2ui") 行原样透传兼容）
   → feature:chat A2uiCard：
       raw → 宿主 A2uiEnvelopeCursor / A2uiPreparation 后台准备 → 已闭合信封、协议对象与完成状态
       → A2uiEnvelopeMapper.parse → A2uiServerToClientMessage
@@ -25,7 +23,7 @@
 ## 2. 关键设计（对应方案 D1–D9）
 
 - **raw 单一真相（D2）**：`ChatMessagePart.A2ui(raw)` 只存标签全文；`closed = raw.endsWith("</a2ui-json>")` 推导，不落库。渲染派生（信封）、历史回传（prompt）、降级显示（源码块）全从 raw 取——零冗余。
-- **愈合器独立成位（D3）**：`core:a2ui` 纯 JVM 模块，对外提供 `A2uiStreamSplitter`（流分裂）、`A2uiEnvelopeReader`（规范读取）与 `A2uiEnvelopeCursor`（活动增量读取）；**谷歌出 Kotlin Agent SDK 时整删换同接口 adapter**。
+- **愈合器归属 Android 表现层（2026-12-10 迁移）**：`A2uiStreamSplitter`（流分裂 + `expandA2uiBlocks`）、`A2uiEnvelopeReader`（规范读取）与 `A2uiEnvelopeCursor`（活动增量读取）位于 `feature/chat/.../message/parts/a2ui/`，仅服务 Android Compose 端；**谷歌出 Kotlin Agent SDK 时整删换同接口 adapter**。
   - 分裂器语义：哨签跨 chunk 劈半续扫（真前缀尾巴扣住不放行）、紧邻 markdown 栅栏双侧剥除（含栅栏自身劈半）、块内只认闭标签。
   - 读取器语义：半截元素丢弃已闭合照收（信封级渐进派生源）；愈合 = 尾逗号 / 字符串裸换行·Tab 按内容收下 / 弯引号拉直两段取优；错误处截停，流式仍可使用已解析的信封，闭标签到达时检查整个 JSON 是否读完；产物 = kotlinx canonical strict JSON（可直接喂渲染器）。
 - **流式姿态（D4）**：块开 → 占位行（无已闭合信封时）；信封逐个闭合逐个投喂（fed 游标只喂新到者——createSurface 重复投喂会被拒）；卡片原地长出（animateContentSize 同正文刀路）。流断未闭合、闭合块为空或无法完整解析、信封被拒时，同一卡壳显示简短提示和「查看原文」。展开与收起沿用圆角内的高度动画，展开进入聊天读位。

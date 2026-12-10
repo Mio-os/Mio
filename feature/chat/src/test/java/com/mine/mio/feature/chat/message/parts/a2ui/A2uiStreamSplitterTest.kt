@@ -1,9 +1,12 @@
-package com.mine.mio.core.a2ui
+package com.mine.mio.feature.chat.message.parts.a2ui
 
-import kotlin.test.Test
-import kotlin.test.assertEquals
+import com.mine.mio.core.model.ChatMessagePart
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertSame
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
 
-// 流分裂器单测：标签跨 chunk 劈半 / 块外正文透传 / 栅栏剥除 / 多块序列 / 收口语义
 class A2uiStreamSplitterTest {
 
     private fun feedAll(vararg chunks: String): List<A2uiSplitEvent> {
@@ -52,7 +55,6 @@ class A2uiStreamSplitterTest {
 
     @Test
     fun `标签前缀尾巴扣住不放行直到定界`() {
-        // "<a2ui-" 是开标签前缀：扣住不放行；下个 chunk 证伪（x）后原样放行——不丢不猜
         val s = A2uiStreamSplitter()
         assertEquals(listOf(A2uiSplitEvent.Prose("正文")), s.feed("正文<a2ui-"))
         assertEquals(listOf(A2uiSplitEvent.Prose("<a2ui-x")), s.feed("x"))
@@ -111,7 +113,6 @@ class A2uiStreamSplitterTest {
 
     @Test
     fun `块内正文含假标签字样不误伤`() {
-        // 块内出现 "<a2ui-json>" 字样（如模型在 JSON 字符串里举例）——块内只认闭标签
         val events = feedAll("<a2ui-json>[\"x<a2ui-json>y\"]</a2ui-json>")
         assertEquals(
             listOf(
@@ -144,7 +145,27 @@ class A2uiStreamSplitterTest {
         val s = A2uiStreamSplitter()
         val fed = s.feed("abc<a2ui")
         val events = fed + s.close()
-        // "<a2ui" 断流时不是完整标签：按正文原样放行（不吞不猜）
         assertEquals(listOf(A2uiSplitEvent.Prose("abc"), A2uiSplitEvent.Prose("<a2ui")), events)
+    }
+
+    @Test
+    fun `expandA2uiBlocks 展示层按需劈分且无标签零分配`() {
+        val plain = listOf(ChatMessagePart.Text("普通正文"))
+        assertSame(plain, plain.expandA2uiBlocks())
+
+        val mixed = listOf(
+            ChatMessagePart.Text("前文<a2ui-json>[{\"a\":1}]</a2ui-json>后文"),
+            ChatMessagePart.A2ui("<a2ui-json>[{\"legacy\":true}]</a2ui-json>"),
+        ).expandA2uiBlocks()
+        assertEquals(4, mixed.size)
+        assertEquals(ChatMessagePart.Text("前文"), mixed[0])
+        val firstCard = mixed[1] as ChatMessagePart.A2ui
+        assertTrue(firstCard.closed)
+        assertEquals(ChatMessagePart.Text("后文"), mixed[2])
+        assertTrue((mixed[3] as ChatMessagePart.A2ui).closed)
+
+        val streaming = listOf(ChatMessagePart.Text("开始<a2ui-json>[{\"a\":1}")).expandA2uiBlocks()
+        assertEquals(2, streaming.size)
+        assertFalse((streaming[1] as ChatMessagePart.A2ui).closed)
     }
 }

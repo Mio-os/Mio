@@ -1,7 +1,5 @@
 package com.mine.mio.core.domain.prompt.pipeline
 
-import com.mine.mio.core.a2ui.A2uiSplitEvent
-import com.mine.mio.core.a2ui.A2uiStreamSplitter
 import com.mine.mio.core.domain.automation.actionFor
 import com.mine.mio.core.domain.chat.ChainWindow
 import com.mine.mio.core.domain.context.ContextViewProjector
@@ -31,7 +29,6 @@ import com.mine.mio.core.domain.workspace.WorkspacePromptConfig
 import com.mine.mio.core.domain.workspace.WorkspaceRun
 import com.mine.mio.core.domain.workspace.WorkspaceSkillSource
 import com.mine.mio.core.domain.workspace.WorkspaceSource
-import com.mine.mio.core.model.A2uiProtocol
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.AutomationAction
 import com.mine.mio.core.model.AutomationTask
@@ -335,7 +332,7 @@ class ChatPromptAssembler(
             messages = history,
         )
         val baked = evaluator.eval(newText)
-        val textLayer = splitTextLayer(baked)
+        val textLayer = listOf(ChatMessagePart.Text(baked))
         val result = mutableListOf<ChatMessagePart>()
         var spliced = false
         for (part in parts) {
@@ -351,35 +348,6 @@ class ChatPromptAssembler(
         }
         if (!spliced) result.addAll(textLayer)
         return result.ifEmpty { listOf(ChatMessagePart.Text(baked)) }
-    }
-
-    private fun splitTextLayer(text: String): List<ChatMessagePart> {
-        val splitter = A2uiStreamSplitter()
-        val out = mutableListOf<ChatMessagePart>()
-        val prose = StringBuilder()
-        fun flushProse() {
-            if (prose.isNotEmpty()) {
-                out.add(ChatMessagePart.Text(prose.toString()))
-                prose.clear()
-            }
-        }
-        val events = splitter.feed(text) + splitter.close()
-        for (event in events) {
-            when (event) {
-                is A2uiSplitEvent.Prose -> prose.append(event.text)
-                A2uiSplitEvent.BlockOpened -> {
-                    flushProse()
-                    out.add(ChatMessagePart.A2ui(A2uiProtocol.OPEN_TAG))
-                }
-                is A2uiSplitEvent.BlockAppended -> {
-                    val last = out.lastOrNull() as? ChatMessagePart.A2ui ?: continue
-                    out[out.lastIndex] = last.copy(raw = last.raw + event.text)
-                }
-                A2uiSplitEvent.BlockClosed -> Unit
-            }
-        }
-        flushProse()
-        return out
     }
 
     private fun cardOf(a: Assistant) = AssistantCardMapper.pipelineCardOf(a)

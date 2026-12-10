@@ -1,4 +1,4 @@
-package com.mine.mio.core.a2ui
+package com.mine.mio.feature.chat.message.parts.a2ui
 
 import com.mine.mio.core.model.A2uiProtocol.CLOSE_TAG
 import com.mine.mio.core.model.A2uiProtocol.OPEN_TAG
@@ -8,25 +8,17 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-// A2UI 信封读取器：块体（标签之间的 JSON 数组，可能仍在增长/被截断）→ 已闭合信封的规范 JSON 串。
-// 移植自官方 TS Agent SDK json-reader.js 的语义，按「整块重读」形态裁剪（渲染端每次 raw 变化重派生，
-// 无跨 chunk 缓存必要——块体 KB 级，重读成本 µs 级）：
-// - 半截元素（字符串/数字/字面量没吐完）丢弃，已闭合元素照收——信封级渐进的派生源；
-// - 愈合规则（对齐 TS）：尾逗号、字符串内裸换行/Tab（按内容收下，重发射时转义）、弯引号拉直重读；
-// - 元素级隔离：烂元素截停，前面照收；拉直重读比严格段收得多才采用（两段取优）；
-// - 单对象形态（数组省略）兼容。
-// 产物 = 规范 strict JSON 串（kotlinx JsonElement.toString），可直接喂渲染器。
-object A2uiEnvelopeReader {
+// Android 端专属 A2UI 信封读取器与增量游标（原 core:a2ui，归并 A2uiEnvelopeReader + A2uiEnvelopeCursor）：
+// 块体（标签之间的 JSON 数组，可能仍在增长/被截断）→ 已闭合信封的规范 JSON 串。
+internal object A2uiEnvelopeReader {
 
     data class Result(val envelopes: List<String>, val complete: Boolean)
 
-    /** 流式可使用已闭合的信封；complete 表示整个 JSON 块已读完。 */
     fun read(body: String): Result {
         val trimmed = body.trimStart()
         val strict = Reader(trimmed)
         val result = strict.read()
         if (!strict.stoppedAtMalformed) return result
-        // 弯引号愈合：严格段读了烂元素 → 拉直重读一次，两段取优（TS 同款两段式）
         val straightened = straightenQuotes(trimmed)
         if (straightened == trimmed) return result
         val healed = Reader(straightened).read()
@@ -35,7 +27,6 @@ object A2uiEnvelopeReader {
 
     fun readClosed(body: String): List<String> = read(body).envelopes
 
-    /** part.raw → 块体（标签之间；开标签残缺时从 0 起，闭标签在场时截到其前） */
     fun blockBodyOf(raw: String): String {
         val start = raw.indexOf(OPEN_TAG)
         val from = if (start >= 0) start + OPEN_TAG.length else 0
@@ -52,13 +43,11 @@ object A2uiEnvelopeReader {
     internal class Malformed : RuntimeException()
     private class Unfinished : RuntimeException()
 
-    /** 递归下降读「近乎 JSON」的块体；未完成/烂元素都在元素边界截停（前面照收） */
     private class Reader(private val text: String) {
         private var i = 0
         var stoppedAtMalformed = false
             private set
 
-        /** 截停时返回已闭合前缀，并保留整个块的结束状态。 */
         fun read(): Result {
             skipSpace()
             if (atEnd()) return Result(emptyList(), complete = false)
@@ -74,7 +63,7 @@ object A2uiEnvelopeReader {
                             skipSpace()
                             return Result(out, complete = atEnd())
                         }
-                        peek() == ',' -> i++ // 愈合：元素间/尾逗号
+                        peek() == ',' -> i++
                         else -> {
                             val elem = readElement() ?: return Result(out, complete = false)
                             out += elem
@@ -82,18 +71,16 @@ object A2uiEnvelopeReader {
                     }
                 }
             }
-            // 单对象形态
             val elem = readElement() ?: return Result(emptyList(), complete = false)
             skipSpace()
             return if (atEnd()) Result(listOf(elem), complete = true) else Result(emptyList(), complete = false)
         }
 
-        /** 读一个完整信封元素；未完成/烂 → null（截停，前面已收的由调用方保留） */
         private fun readElement(): String? = try {
             value().toString()
-        } catch (e: Unfinished) {
+        } catch (_: Unfinished) {
             null
-        } catch (e: Malformed) {
+        } catch (_: Malformed) {
             stoppedAtMalformed = true
             null
         }
@@ -106,7 +93,7 @@ object A2uiEnvelopeReader {
 
         private fun value(): JsonElement {
             if (atEnd()) throw Unfinished()
-            return when (val c = text[i]) {
+            return when (text[i]) {
                 '{' -> obj()
                 '[' -> arr()
                 '"' -> JsonPrimitive(string())
@@ -127,7 +114,7 @@ object A2uiEnvelopeReader {
                         return JsonObject(map)
                     }
                     ',' -> {
-                        i++ // 愈合：尾逗号——吞掉后回到循环顶重查键
+                        i++
                         continue
                     }
                 }
@@ -153,15 +140,14 @@ object A2uiEnvelopeReader {
                         i++
                         return JsonArray(list)
                     }
-                    peek() == ',' -> i++ // 愈合：尾逗号
+                    peek() == ',' -> i++
                     else -> list += value()
                 }
             }
         }
 
-        /** 字符串（裸换行/Tab 按内容收下；转义处理对齐 JSON） */
         private fun string(): String {
-            i++ // 开引号
+            i++
             val sb = StringBuilder()
             while (!atEnd()) {
                 val c = text[i]
@@ -171,7 +157,7 @@ object A2uiEnvelopeReader {
                         return sb.toString()
                     }
                     c == '\\' -> {
-                        if (i + 1 >= text.length) throw Unfinished() // 转义符被截
+                        if (i + 1 >= text.length) throw Unfinished()
                         when (val esc = text[i + 1]) {
                             '"', '\\', '/' -> sb.append(esc)
                             'b' -> sb.append('\b')
@@ -188,27 +174,25 @@ object A2uiEnvelopeReader {
                         }
                         i += 2
                     }
-                    // 裸换行/Tab：模型常吐，按内容收下（canonical 发射时自动转义回 \n/\t）
                     else -> {
                         sb.append(c)
                         i++
                     }
                 }
             }
-            throw Unfinished() // 字符串没闭合
+            throw Unfinished()
         }
 
         private fun number(): JsonPrimitive {
             val start = i
             if (peek() == '-') i++
             while (!atEnd() && text[i] in "0123456789+-.eE") i++
-            if (atEnd()) throw Unfinished() // 数字被截
+            if (atEnd()) throw Unfinished()
             val literal = text.substring(start, i)
             if (!numberRegex.matches(literal)) throw Malformed()
             return JsonPrimitive(literal.toDouble())
         }
 
-        /** true/false/null（部分前缀 = 未完成；都不像 = 烂） */
         private fun literal(): JsonElement {
             for ((word, value) in literals) {
                 if (i + word.length <= text.length && text.startsWith(word, i)) {
@@ -235,5 +219,71 @@ object A2uiEnvelopeReader {
                 "null" to JsonNull,
             )
         }
+    }
+}
+
+/** Retains closed envelopes; each appended character is scanned once, even inside an unfinished object. */
+internal class A2uiEnvelopeCursor {
+    private var source = ""
+    private var scanned = 0
+    private var start = -1
+    private var depth = 0
+    private var quoted = false
+    private var escaped = false
+    private var array = false
+    private var ended = false
+    private var fallback = false
+    private val envelopes = ArrayList<String>()
+    var scannedChars = 0L
+        private set
+
+    @Synchronized fun read(body: String): A2uiEnvelopeReader.Result {
+        if (!body.startsWith(source)) reset()
+        source = body
+        if (fallback) return A2uiEnvelopeReader.read(body)
+        while (scanned < body.length) {
+            val at = scanned++
+            val ch = body[at]
+            scannedChars++
+            if (quoted) {
+                when { escaped -> escaped = false; ch == '\\' -> escaped = true; ch == '"' -> quoted = false }
+                continue
+            }
+            if (ch in "“”‘’") return canonical(body)
+            if (ended) { if (!ch.isWhitespace()) return canonical(body); continue }
+            if (start < 0) {
+                when {
+                    ch.isWhitespace() || (array && ch == ',') -> Unit
+                    ch == '[' && !array && envelopes.isEmpty() -> array = true
+                    ch == ']' && array -> ended = true
+                    ch == '{' -> { start = at; depth = 1 }
+                    else -> return canonical(body)
+                }
+            } else when (ch) {
+                '"' -> quoted = true
+                '{', '[' -> depth++
+                '}', ']' -> {
+                    depth--
+                    if (depth == 0) {
+                        val element = A2uiEnvelopeReader.read(body.substring(start, scanned))
+                        if (!element.complete || element.envelopes.size != 1) return canonical(body)
+                        envelopes += element.envelopes.single()
+                        start = -1
+                        if (!array) ended = true
+                    }
+                }
+            }
+        }
+        return A2uiEnvelopeReader.Result(envelopes.toList(), complete = ended)
+    }
+
+    private fun canonical(body: String): A2uiEnvelopeReader.Result {
+        fallback = true
+        return A2uiEnvelopeReader.read(body)
+    }
+
+    private fun reset() {
+        source = ""; scanned = 0; start = -1; depth = 0; quoted = false; escaped = false
+        array = false; ended = false; fallback = false; envelopes.clear()
     }
 }

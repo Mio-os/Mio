@@ -1,9 +1,6 @@
 package com.mine.mio.core.agent.runtime
 
-import com.mine.mio.core.a2ui.A2uiSplitEvent
-import com.mine.mio.core.a2ui.A2uiStreamSplitter
 import com.mine.mio.core.agent.AgentLoopListener
-import com.mine.mio.core.model.A2uiProtocol
 import com.mine.mio.core.model.BlockKind
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatStreamEvent
@@ -36,9 +33,6 @@ internal class RoundStreamApplier(
         private set
 
     private val buffer = LivePartBuffer(parts)
-    private val a2ui = A2uiStreamSplitter()
-    private var activeA2uiIndex: Int = -1
-    private val activeA2uiRaw = StringBuilder()
     private var searchPlaceholder: Int? = null
     private val groundedText = StringBuilder()
     private var lastGroundingEmitMs: Long = 0L
@@ -70,7 +64,7 @@ internal class RoundStreamApplier(
                     }
                 } else {
                     texts.add(event.text)
-                    val ops = applyA2ui(a2ui.feed(event.text))
+                    val ops = buffer.appendText(event.text, now)
                     streamListener.onTextDelta(event.text)
                     emitIncremental(ops)
                 }
@@ -125,8 +119,6 @@ internal class RoundStreamApplier(
             }
             is ChatStreamEvent.ContentOrder -> blockOrder = event.kinds
             is ChatStreamEvent.Done -> {
-                val closeOps = applyA2ui(a2ui.close())
-                if (closeOps.isNotEmpty()) emitIncremental(closeOps)
                 flushToParts()
                 usage = event.usage
                 event.usage?.let { stats.onUsage(it) }
@@ -194,12 +186,10 @@ internal class RoundStreamApplier(
             val text = groundedText.toString()
             if (text.isNotBlank()) {
                 texts.add(text)
-                if (idx != null && idx < parts.size && !text.contains(A2uiProtocol.OPEN_TAG)) {
+                if (idx != null && idx < parts.size) {
                     parts.add(idx, ChatMessagePart.Text(text))
                 } else {
-                    buffer.reset(parts)
-                    applyA2ui(a2ui.feed(text))
-                    flushToParts()
+                    parts.add(ChatMessagePart.Text(text))
                 }
                 streamListener.onTextDelta(text)
             }
@@ -216,36 +206,6 @@ internal class RoundStreamApplier(
         } else {
             parts[index] = part
         }
-    }
-
-    private fun applyA2ui(events: List<A2uiSplitEvent>): List<PartDelta> {
-        if (events.isEmpty()) return emptyList()
-        val ops = ArrayList<PartDelta>(events.size * 2)
-        val now = System.currentTimeMillis()
-        for (event in events) when (event) {
-            is A2uiSplitEvent.Prose -> {
-                activeA2uiIndex = -1
-                activeA2uiRaw.setLength(0)
-                ops.addAll(buffer.appendText(event.text, now))
-            }
-            A2uiSplitEvent.BlockOpened -> {
-                buffer.closeOpenThinking(now)?.let(ops::add)
-                activeA2uiIndex = buffer.size
-                activeA2uiRaw.setLength(0)
-                activeA2uiRaw.append(A2uiProtocol.OPEN_TAG)
-                ops.add(buffer.appendPart(ChatMessagePart.A2ui(A2uiProtocol.OPEN_TAG)))
-            }
-            is A2uiSplitEvent.BlockAppended -> {
-                if (activeA2uiIndex < 0) continue
-                activeA2uiRaw.append(event.text)
-                buffer.replacePart(activeA2uiIndex, ChatMessagePart.A2ui(activeA2uiRaw.toString()))?.let(ops::add)
-            }
-            A2uiSplitEvent.BlockClosed -> {
-                activeA2uiIndex = -1
-                activeA2uiRaw.setLength(0)
-            }
-        }
-        return ops
     }
 }
 

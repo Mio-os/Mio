@@ -1,8 +1,8 @@
 package com.mine.mio.feature.chat.message.parts
 
 import androidx.a2ui.model.protocol.A2uiServerToClientMessage
-import com.mine.mio.core.a2ui.A2uiEnvelopeCursor
-import com.mine.mio.core.a2ui.A2uiEnvelopeReader
+import com.mine.mio.feature.chat.message.parts.a2ui.A2uiEnvelopeCursor
+import com.mine.mio.feature.chat.message.parts.a2ui.A2uiEnvelopeReader
 
 internal class PreparedA2ui(val result: A2uiEnvelopeReader.Result, val messages: List<A2uiServerToClientMessage?>)
 

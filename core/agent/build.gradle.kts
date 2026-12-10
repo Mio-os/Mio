@@ -18,8 +18,6 @@ dependencies {
     api(project(":core:model"))
     api(project(":core:domain"))
     api(project(":core:session"))
-    // A2UI 流分裂器（自研愈合位，方案档案 D3）：TextDelta 管线截哨兵标签块
-    implementation(project(":core:a2ui"))
     implementation(libs.kotlinx.coroutines.core)
     // ToolCall.arguments 是 JsonObject（编进事件载荷需要它可见）
     implementation(libs.kotlinx.serialization.json)
