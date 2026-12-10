@@ -38,13 +38,6 @@ export function ChatPage({ connected }: ChatPageProps) {
     chat.activeSessionId && chat.generatingSessions[chat.activeSessionId],
   );
 
-  const ViewIcon =
-    viewMode === "trace"
-      ? AppIcons.ViewTrace
-      : viewMode === "stats"
-        ? AppIcons.ViewStats
-        : AppIcons.ViewChat;
-
   return (
     <div className="relative z-10 flex min-w-0 flex-1 flex-col">
       <header
@@ -75,7 +68,23 @@ export function ChatPage({ connected }: ChatPageProps) {
               }}
               className="rounded-full"
             >
-              <ViewIcon className="h-5 w-5" />
+              <span className="relative inline-flex h-5 w-5 items-center justify-center">
+                <AppIcons.ViewChat
+                  className={`absolute inset-0 h-5 w-5 transition-all duration-150 ${
+                    viewMode === "chat" ? "scale-100 opacity-100" : "scale-75 opacity-0"
+                  }`}
+                />
+                <AppIcons.ViewTrace
+                  className={`absolute inset-0 h-5 w-5 transition-all duration-150 ${
+                    viewMode === "trace" ? "scale-100 opacity-100" : "scale-75 opacity-0"
+                  }`}
+                />
+                <AppIcons.ViewStats
+                  className={`absolute inset-0 h-5 w-5 transition-all duration-150 ${
+                    viewMode === "stats" ? "scale-100 opacity-100" : "scale-75 opacity-0"
+                  }`}
+                />
+              </span>
             </IconButton>
             <SessionViewPopover
               open={viewMenuOpen}

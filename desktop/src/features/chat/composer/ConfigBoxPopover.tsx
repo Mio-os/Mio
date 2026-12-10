@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Popover } from "@/designsystem/components/Popover";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useNavStore, type SettingsSectionId } from "@/store/navStore";
@@ -69,8 +69,12 @@ export function ConfigBoxPopover({
   const [subPage, setSubPage] = useState<SubPage>(null);
   const openSettingsSection = useNavStore((s) => s.openSettingsSection);
 
+  // 每次重新打开时回到主菜单，收起动画期间保持当前子页不闪跳
+  useEffect(() => {
+    if (open) setSubPage(null);
+  }, [open]);
+
   function closeAll() {
-    setSubPage(null);
     onClose();
   }
 
