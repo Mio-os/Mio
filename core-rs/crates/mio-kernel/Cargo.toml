@@ -9,6 +9,7 @@ mio-agent.workspace = true
 mio-db.workspace = true
 mio-llm.workspace = true
 mio-model.workspace = true
+mio-prompt.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true

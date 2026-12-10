@@ -4,13 +4,13 @@ use mio_agent::{
     PendingInput, RoundStreamApplier, SessionInbox,
 };
 use mio_db::MioDb;
-use mio_llm::{
-    ChatStreamRequest, LlmClient, LlmRetryConfig, PromptImage, PromptMessage,
-};
+use mio_llm::{ChatStreamRequest, LlmClient, LlmRetryConfig, PromptMessage};
 use mio_model::{
-    invalidate_scopes, message_source, ChatMessage, ChatMessagePart, ChatRole, GenerationStats,
-    LiveViewDto, ModelInfo, ModelType, PartPatch, Provider, RetryDto, ServerEvent, WireTokenUsage,
+    invalidate_scopes, message_source, ChatMessagePart, GenerationStats, LiveViewDto, ModelInfo,
+    ModelType, PartPatch, Provider, RetryDto, ServerEvent, TavernPreset, WireTokenUsage,
+    BUILTIN_PRESET_ID,
 };
+use mio_prompt::{PipelineCard, PipelineConfig, PromptBuilder};
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -151,7 +151,8 @@ impl ChatTurnRunner {
             spec: spec.clone(),
             model: resolved.model.clone(),
             provider: resolved.provider.clone(),
-            system_prompt: resolved.system_prompt.clone(),
+            card: resolved.card.clone(),
+            preset: resolved.preset.clone(),
             applier: shared_applier.clone(),
             committed_message_id: committed_message_id.clone(),
         };
@@ -395,33 +396,39 @@ impl ChatTurnRunner {
                 return Ok(Err(format!("模型 '{}' 关联的提供商不存在", model.name)));
             };
 
-            let system_prompt = if !session.assistant_id.trim().is_empty() {
+            let card = if !session.assistant_id.trim().is_empty() {
                 d.get_assistant(&session.assistant_id)
                     .ok()
                     .flatten()
-                    .map(|a| {
-                        let mut sections = Vec::new();
-                        if !a.description.trim().is_empty() {
-                            sections.push(a.description.trim().to_string());
-                        }
-                        if !a.personality.trim().is_empty() {
-                            sections.push(a.personality.trim().to_string());
-                        }
-                        if !a.scenario.trim().is_empty() {
-                            sections.push(a.scenario.trim().to_string());
-                        }
-                        sections.join("\n\n")
-                    })
-                    .filter(|s| !s.is_empty())
+                    .map(|a| PipelineCard::from(&a))
+                    .unwrap_or_default()
             } else {
-                None
+                PipelineCard::default()
             };
+
+            let global_cfg = d.get_global_config().ok();
+            let preset_id = session
+                .config
+                .as_ref()
+                .and_then(|c| c.get("presetId"))
+                .and_then(|v| v.as_str())
+                .filter(|s| !s.trim().is_empty())
+                .or_else(|| {
+                    global_cfg
+                        .as_ref()
+                        .and_then(|c| c.get("presetId"))
+                        .and_then(|v| v.as_str())
+                        .filter(|s| !s.trim().is_empty())
+                })
+                .unwrap_or(BUILTIN_PRESET_ID);
+            let preset = d.get_preset(preset_id).ok().flatten();
 
             Ok(Ok(ResolvedTurnTarget {
                 assistant_id: session.assistant_id,
                 model,
                 provider,
-                system_prompt,
+                card,
+                preset,
             }))
         })
         .await
@@ -433,7 +440,8 @@ struct ResolvedTurnTarget {
     assistant_id: String,
     model: ModelInfo,
     provider: Provider,
-    system_prompt: Option<String>,
+    card: PipelineCard,
+    preset: Option<TavernPreset>,
 }
 
 struct DbChatPorts {
@@ -445,7 +453,8 @@ struct DbChatPorts {
     spec: TurnSpec,
     model: ModelInfo,
     provider: Provider,
-    system_prompt: Option<String>,
+    card: PipelineCard,
+    preset: Option<TavernPreset>,
     applier: Arc<Mutex<RoundStreamApplier>>,
     committed_message_id: Arc<Mutex<Option<String>>>,
 }
@@ -460,26 +469,36 @@ impl AgentPorts for DbChatPorts {
             .await
             .map_err(|e| AgentLoopError::Failed(format!("读取历史消息失败：{e}")))?;
 
-        let mut messages = Vec::new();
-        if let Some(sys) = &self.system_prompt {
-            messages.push(PromptMessage::text("system", sys.clone()));
-        }
-
+        let mut filtered = Vec::with_capacity(timeline.messages.len());
         for msg in &timeline.messages {
-            // 若重新生成指定了目标槽位，不把目标槽位自身的旧回复喂回模型
             if let Some(target_slot) = &self.spec.target_slot_id {
                 if msg.slot_id.as_deref() == Some(target_slot.as_str()) {
                     continue;
                 }
             }
-            messages.push(chat_message_to_prompt(msg, self.provider.thinking_passback));
+            filtered.push(msg.clone());
             if let Some(cutoff) = &self.spec.truncate_after_message_id {
                 if msg.id == *cutoff {
                     break;
                 }
             }
         }
-        Ok(messages)
+
+        let history_lines =
+            PromptBuilder::history_from_timeline(&filtered, self.provider.thinking_passback);
+        let cfg = PipelineConfig {
+            model: self.model.wire_id.clone(),
+            chat_id: self.spec.session_id.clone(),
+            max_context: if self.model.context_tokens > 0 {
+                self.model.context_tokens
+            } else {
+                128_000
+            },
+            max_response: self.model.max_output_tokens.unwrap_or(4096),
+            ..PipelineConfig::default()
+        };
+        let built = PromptBuilder::build(&self.card, self.preset.as_ref(), &history_lines, &cfg);
+        Ok(built.to_prompt_messages())
     }
 
     fn prefix_revision(&self) -> Option<u64> {
@@ -682,46 +701,6 @@ impl DbChatPorts {
             rev,
             ops: patches,
         });
-    }
-}
-
-fn chat_message_to_prompt(msg: &ChatMessage, thinking_passback: bool) -> PromptMessage {
-    let role = match msg.role {
-        ChatRole::User => "user",
-        ChatRole::Assistant => "assistant",
-    };
-    let mut texts = Vec::new();
-    let mut images = Vec::new();
-    let mut reasoning = String::new();
-    for part in &msg.parts {
-        match part {
-            ChatMessagePart::Text { content } => texts.push(content.clone()),
-            ChatMessagePart::Summary { content, .. } => texts.push(content.clone()),
-            ChatMessagePart::Thinking { content, .. } if thinking_passback => {
-                if !reasoning.is_empty() {
-                    reasoning.push('\n');
-                }
-                reasoning.push_str(content);
-            }
-            ChatMessagePart::Image { url } => {
-                images.push(PromptImage {
-                    url: url.clone(),
-                    mime_type: None,
-                    base64_data: None,
-                });
-            }
-            _ => {}
-        }
-    }
-    if texts.is_empty() && images.is_empty() {
-        texts.push(String::new());
-    }
-    PromptMessage {
-        role: role.to_string(),
-        texts,
-        images,
-        reasoning,
-        ..PromptMessage::default()
     }
 }
 

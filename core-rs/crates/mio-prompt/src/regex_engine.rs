@@ -1,0 +1,337 @@
+use fancy_regex::Regex as FancyRegex;
+use mio_model::{RegexPlacement, RegexScope, RegexScript};
+use regex::Regex;
+use std::collections::HashSet;
+use std::sync::LazyLock;
+
+static GROUP_REF_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\$(\d+)|\$<([^>]+)>").unwrap());
+static MATCH_PH_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\{\{match\}\}").unwrap());
+
+const JS_MISSING_FLAGS: &str = "xXUAJ";
+const VALID_FLAGS: &str = "gmixXsuUAJ";
+
+pub const WHY_COMPILE_FAIL: &str = "正则编译失败";
+pub const WHY_NO_MATCH: &str = "无匹配";
+pub const WHY_BUDGET_OUTPUT: &str = "输出超限";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RegexApplied {
+    pub name: String,
+    pub ok: bool,
+    pub why: Option<String>,
+    pub scope: Option<RegexScope>,
+    pub placements: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RegexRunResult {
+    pub text: String,
+    pub applied: Vec<RegexApplied>,
+    pub degraded: bool,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct RegexRunBudget {
+    pub max_input_chars: usize,
+    pub max_output_chars: usize,
+}
+
+impl Default for RegexRunBudget {
+    fn default() -> Self {
+        Self {
+            max_input_chars: 256_000,
+            max_output_chars: 512_000,
+        }
+    }
+}
+
+struct CompiledRegex {
+    rx: FancyRegex,
+    global: bool,
+}
+
+/// 纯显示正则引擎（基于 `fancy-regex`：普通模式自动走线性时间 DFA，含前瞻/后顾/回引用自动走回溯）。
+pub struct RegexEngine;
+
+impl RegexEngine {
+    pub fn run<F>(
+        text: &str,
+        scripts: &[RegexScript],
+        placements: Option<&[RegexPlacement]>,
+        depth: Option<i32>,
+        budget: Option<RegexRunBudget>,
+        mut macro_eval: Option<F>,
+    ) -> RegexRunResult
+    where
+        F: FnMut(&str) -> String,
+    {
+        let mut applied = Vec::new();
+        let mut current = text.to_string();
+        let mut degraded = false;
+
+        for s in scripts {
+            if s.disabled {
+                continue;
+            }
+            if let Some(wanted) = placements {
+                if !wanted.is_empty() && !s.placement.iter().any(|p| wanted.contains(p)) {
+                    continue;
+                }
+            }
+            if let Some(d) = depth {
+                if let Some(min_d) = s.min_depth {
+                    if d < min_d {
+                        continue;
+                    }
+                }
+                if let Some(max_d) = s.max_depth {
+                    if d > max_d {
+                        continue;
+                    }
+                }
+            }
+            if let Some(b) = budget {
+                if current.chars().count() > b.max_input_chars {
+                    degraded = true;
+                    applied.push(RegexApplied {
+                        name: s.name.clone(),
+                        ok: false,
+                        why: Some("输入超长".to_string()),
+                        scope: None,
+                        placements: Vec::new(),
+                    });
+                    break;
+                }
+            }
+
+            if current.is_empty() {
+                applied.push(RegexApplied {
+                    name: s.name.clone(),
+                    ok: false,
+                    why: Some(WHY_NO_MATCH.to_string()),
+                    scope: None,
+                    placements: Vec::new(),
+                });
+                continue;
+            }
+
+            let Some(compiled) = parse_pattern(&s.find_regex) else {
+                applied.push(RegexApplied {
+                    name: s.name.clone(),
+                    ok: false,
+                    why: Some(WHY_COMPILE_FAIL.to_string()),
+                    scope: None,
+                    placements: Vec::new(),
+                });
+                continue;
+            };
+
+            let after = match apply_matches(&current, &compiled, s, &mut macro_eval) {
+                Ok(v) => v,
+                Err(err) => {
+                    applied.push(RegexApplied {
+                        name: s.name.clone(),
+                        ok: false,
+                        why: Some(err),
+                        scope: None,
+                        placements: Vec::new(),
+                    });
+                    continue;
+                }
+            };
+
+            if let Some(b) = budget {
+                if after.chars().count() > b.max_output_chars {
+                    degraded = true;
+                    applied.push(RegexApplied {
+                        name: s.name.clone(),
+                        ok: false,
+                        why: Some(WHY_BUDGET_OUTPUT.to_string()),
+                        scope: None,
+                        placements: Vec::new(),
+                    });
+                    continue;
+                }
+            }
+
+            if after != current {
+                current = after;
+                applied.push(RegexApplied {
+                    name: s.name.clone(),
+                    ok: true,
+                    why: None,
+                    scope: Some(s.scope),
+                    placements: s
+                        .placement
+                        .iter()
+                        .map(|p| p.display_name().to_string())
+                        .collect(),
+                });
+            } else {
+                applied.push(RegexApplied {
+                    name: s.name.clone(),
+                    ok: false,
+                    why: Some(WHY_NO_MATCH.to_string()),
+                    scope: None,
+                    placements: Vec::new(),
+                });
+            }
+        }
+
+        RegexRunResult {
+            text: current,
+            applied,
+            degraded,
+        }
+    }
+}
+
+/// 复刻 ST `regexFromString`：支持 `/pattern/flags` 与裸模式。
+fn parse_pattern(pat: &str) -> Option<CompiledRegex> {
+    if pat.is_empty() {
+        return None;
+    }
+
+    if let Some(rest) = pat.strip_prefix('/') {
+        if let Some(last_slash) = rest.rfind('/') {
+            let body = &rest[..last_slash];
+            let flags = &rest[last_slash + 1..];
+            if !body.is_empty() && flags.chars().all(|c| c.is_ascii_alphabetic()) {
+                if !flags.is_empty() && !is_valid_flags(flags) {
+                    let rx = FancyRegex::new(pat).ok()?;
+                    return Some(CompiledRegex { rx, global: false });
+                }
+                if flags.chars().any(|c| JS_MISSING_FLAGS.contains(c)) {
+                    return None;
+                }
+                let mut inline = String::new();
+                if flags.contains('i') {
+                    inline.push('i');
+                }
+                if flags.contains('s') {
+                    inline.push('s');
+                }
+                if flags.contains('m') {
+                    inline.push('m');
+                }
+                let final_pat = if inline.is_empty() {
+                    body.to_string()
+                } else {
+                    format!("(?{inline}){body}")
+                };
+                let rx = FancyRegex::new(&final_pat).ok()?;
+                return Some(CompiledRegex {
+                    rx,
+                    global: flags.contains('g'),
+                });
+            }
+        }
+    }
+
+    let rx = FancyRegex::new(pat).ok()?;
+    Some(CompiledRegex { rx, global: false })
+}
+
+fn is_valid_flags(flags: &str) -> bool {
+    let mut seen = HashSet::new();
+    for ch in flags.chars() {
+        if !VALID_FLAGS.contains(ch) || !seen.insert(ch) {
+            return false;
+        }
+    }
+    true
+}
+
+fn apply_matches<F>(
+    text: &str,
+    compiled: &CompiledRegex,
+    script: &RegexScript,
+    macro_eval: &mut Option<F>,
+) -> Result<String, String>
+where
+    F: FnMut(&str) -> String,
+{
+    if !compiled.global {
+        let Some(caps) = compiled.rx.captures(text).map_err(|e| e.to_string())? else {
+            return Ok(text.to_string());
+        };
+        let m = caps.get(0).unwrap();
+        let rep = build_replacement(script, &caps, macro_eval);
+        let mut out = String::with_capacity(text.len());
+        out.push_str(&text[..m.start()]);
+        out.push_str(&rep);
+        out.push_str(&text[m.end()..]);
+        return Ok(out);
+    }
+
+    let mut out = String::with_capacity(text.len());
+    let mut last = 0usize;
+    for cap_res in compiled.rx.captures_iter(text) {
+        let caps = cap_res.map_err(|e| e.to_string())?;
+        let m = caps.get(0).unwrap();
+        out.push_str(&text[last..m.start()]);
+        out.push_str(&build_replacement(script, &caps, macro_eval));
+        last = m.end();
+    }
+    out.push_str(&text[last..]);
+    Ok(out)
+}
+
+fn build_replacement<F>(
+    script: &RegexScript,
+    caps: &fancy_regex::Captures<'_>,
+    macro_eval: &mut Option<F>,
+) -> String
+where
+    F: FnMut(&str) -> String,
+{
+    let template = MATCH_PH_RE.replace_all(&script.replace_string, "$0");
+    let mut out = String::with_capacity(template.len());
+    let mut last = 0usize;
+
+    for m in GROUP_REF_RE.captures_iter(&template) {
+        let full = m.get(0).unwrap();
+        out.push_str(&template[last..full.start()]);
+        let raw_val = if let Some(num_match) = m.get(1) {
+            num_match
+                .as_str()
+                .parse::<usize>()
+                .ok()
+                .and_then(|idx| caps.get(idx))
+                .map(|g| g.as_str())
+        } else if let Some(name_match) = m.get(2) {
+            caps.name(name_match.as_str()).map(|g| g.as_str())
+        } else {
+            None
+        };
+        if let Some(val) = raw_val {
+            out.push_str(&filter_string(val, &script.trim_strings, macro_eval));
+        }
+        last = full.end();
+    }
+    out.push_str(&template[last..]);
+
+    if let Some(eval) = macro_eval.as_mut() {
+        eval(&out)
+    } else {
+        out
+    }
+}
+
+fn filter_string<F>(raw: &str, trims: &[String], macro_eval: &mut Option<F>) -> String
+where
+    F: FnMut(&str) -> String,
+{
+    let mut out = raw.to_string();
+    for t in trims {
+        let needle = match macro_eval.as_mut() {
+            Some(eval) => eval(t),
+            None => t.clone(),
+        };
+        if !needle.is_empty() {
+            out = out.replace(&needle, "");
+        }
+    }
+    out
+}

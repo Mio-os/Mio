@@ -1,12 +1,14 @@
 pub mod blob_store;
 mod entities;
 mod messages;
+mod presets;
 mod schema;
 
 use crate::blob_store::{MessagePartBlobStore, DIR_NAME};
 use mio_model::{
-    Assistant, ChatMessage, ChatMessagePart, ChatSession, ModelInfo, Provider, SelectionDto,
-    SessionTimeline, SetSelectionDto, TimelineWindow, TimelineWindowRequest,
+    Assistant, ChatMessage, ChatMessagePart, ChatSession, ModelInfo, Provider, RegexGroup,
+    RegexScript, SelectionDto, SessionTimeline, SetSelectionDto, TavernPreset, TimelineWindow,
+    TimelineWindowRequest,
 };
 use rusqlite::{Connection, OpenFlags};
 use std::path::{Path, PathBuf};
@@ -293,6 +295,54 @@ impl MioDb {
     }
     pub fn is_attachment_referenced(&self, path: &str) -> Result<bool, DbError> {
         self.with_conn(|c| messages::is_attachment_referenced(c, path))
+    }
+
+    // ---- Presets & Regex ----
+    pub fn list_presets(&self) -> Result<Vec<TavernPreset>, DbError> {
+        self.with_conn(presets::list_presets)
+    }
+    pub fn get_preset(&self, id: &str) -> Result<Option<TavernPreset>, DbError> {
+        self.with_conn(|c| presets::get_preset(c, id))
+    }
+    pub fn upsert_preset(&self, preset: &TavernPreset) -> Result<(), DbError> {
+        self.with_conn(|c| presets::upsert_preset(c, preset))
+    }
+    pub fn delete_preset(&self, id: &str) -> Result<(), DbError> {
+        self.with_conn(|c| presets::delete_preset(c, id))
+    }
+    pub fn list_regex_groups(&self) -> Result<Vec<RegexGroup>, DbError> {
+        self.with_conn(presets::list_regex_groups)
+    }
+    pub fn create_regex_group(
+        &self,
+        name: &str,
+        owner_assistant_id: Option<&str>,
+    ) -> Result<String, DbError> {
+        self.with_conn(|c| presets::create_regex_group(c, name, owner_assistant_id))
+    }
+    pub fn rename_regex_group(&self, id: &str, name: &str) -> Result<(), DbError> {
+        self.with_conn(|c| presets::rename_regex_group(c, id, name))
+    }
+    pub fn delete_regex_group(&self, id: &str) -> Result<(), DbError> {
+        self.with_conn(|c| presets::delete_regex_group(c, id))
+    }
+    pub fn list_global_regex_scripts(&self) -> Result<Vec<RegexScript>, DbError> {
+        self.with_conn(presets::list_global_regex_scripts)
+    }
+    pub fn list_regex_scripts_by_group(&self, group_id: &str) -> Result<Vec<RegexScript>, DbError> {
+        self.with_conn(|c| presets::list_regex_scripts_by_group(c, group_id))
+    }
+    pub fn list_private_regex_scripts(&self, assistant_id: &str) -> Result<Vec<RegexScript>, DbError> {
+        self.with_conn(|c| presets::list_private_regex_scripts(c, assistant_id))
+    }
+    pub fn get_regex_script(&self, id: &str) -> Result<Option<RegexScript>, DbError> {
+        self.with_conn(|c| presets::get_regex_script(c, id))
+    }
+    pub fn upsert_regex_script(&self, script: &RegexScript) -> Result<(), DbError> {
+        self.with_conn(|c| presets::upsert_regex_script(c, script))
+    }
+    pub fn delete_regex_script(&self, id: &str) -> Result<(), DbError> {
+        self.with_conn(|c| presets::delete_regex_script(c, id))
     }
 }
 
