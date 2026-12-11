@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { useChatStore } from "@/store/chatStore";
+import { resolveThinkingConfig, useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { GRADIENT_PRESETS, usePreferencesStore } from "@/store/preferencesStore";
 import { useThemeStore } from "@/store/themeStore";
 import { BackgroundCenterPopover } from "./background/BackgroundCenterPopover";
-import { ComposerBar, type ThinkingLevel } from "./composer/ComposerBar";
-import { ConfigBoxPopover, type PermissionMode } from "./composer/ConfigBoxPopover";
+import { ComposerBar } from "./composer/ComposerBar";
+import { ConfigBoxPopover } from "./composer/ConfigBoxPopover";
 import { SessionViewPopover, type SessionViewMode } from "./composer/SessionViewPopover";
 import { MessageTimeline } from "./timeline/MessageTimeline";
 import { SessionStatsView, SessionTraceView } from "./views/SessionTraceAndStatsView";
@@ -33,11 +33,11 @@ export function ChatPage({ connected }: ChatPageProps) {
   const [configOpen, setConfigOpen] = useState(false);
   const [bgOpen, setBgOpen] = useState(false);
   const [bgActiveCount, setBgActiveCount] = useState(0);
-  const [thinkingLevel, setThinkingLevel] = useState<ThinkingLevel>("medium");
-  const [permissionMode, setPermissionMode] = useState<PermissionMode>("auto");
 
   const activeWorkspace =
     chat.workspaces.find((w) => w.id === chat.activeWorkspaceId) ?? chat.workspaces[0] ?? null;
+  const activeModel = chat.models.find((m) => m.id === chat.selectedModelId) ?? null;
+  const thinkingCfg = resolveThinkingConfig(activeModel, chat.providers);
   const isGeneratingCurrent = Boolean(
     chat.activeSessionId && chat.generatingSessions[chat.activeSessionId],
   );
@@ -141,10 +141,13 @@ export function ChatPage({ connected }: ChatPageProps) {
             <ConfigBoxPopover
               open={configOpen}
               onClose={() => setConfigOpen(false)}
-              thinkingLevel={thinkingLevel}
-              onChangeThinking={setThinkingLevel}
-              permissionMode={permissionMode}
-              onChangePermission={setPermissionMode}
+              thinkingLevels={thinkingCfg.levels}
+              thinkingIndex={thinkingCfg.selectedIndex}
+              onChangeThinking={(idx) => void chat.selectThinkingLevel(node.client, idx)}
+              permissionMode={chat.sessionPermission}
+              permissionChallengeId={chat.permissionChallengeId}
+              onChangePermission={(mode) => void chat.selectPermission(node.client, mode)}
+              onConfirmPermission={() => void chat.confirmPermission(node.client)}
               workspaceName={activeWorkspace?.name ?? ""}
             />
           </div>
@@ -222,11 +225,12 @@ export function ChatPage({ connected }: ChatPageProps) {
           <ComposerBar
             models={chat.models}
             selectedModelId={chat.selectedModelId}
-            thinkingLevel={thinkingLevel}
+            thinkingLevels={thinkingCfg.levels}
+            thinkingIndex={thinkingCfg.selectedIndex}
             generating={isGeneratingCurrent}
             disabled={!connected}
-            onSelectModel={chat.setSelectedModelId}
-            onSelectThinking={setThinkingLevel}
+            onSelectModel={(id) => void chat.selectModel(node.client, id)}
+            onSelectThinking={(idx) => void chat.selectThinkingLevel(node.client, idx)}
             onSend={(text) => chat.sendMessage(node.client, text)}
             onStop={() => chat.stopCurrent(node.client)}
           />

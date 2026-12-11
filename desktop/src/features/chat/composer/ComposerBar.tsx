@@ -1,30 +1,22 @@
 import { useEffect, useRef, useState } from "react";
-import type { ModelInfo } from "@/api/types";
+import type { ModelInfo, ThinkingLevelItem } from "@/api/types";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { Popover } from "@/designsystem/components/Popover";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { ModelBrandIcon } from "@/designsystem/icons/ModelBrandIcon";
 
-export type ThinkingLevel = "off" | "low" | "medium" | "high";
-
 interface ComposerBarProps {
   models: ModelInfo[];
   selectedModelId: string;
-  thinkingLevel: ThinkingLevel;
+  thinkingLevels: ThinkingLevelItem[];
+  thinkingIndex: number;
   generating: boolean;
   disabled: boolean;
   onSelectModel: (modelId: string) => void;
-  onSelectThinking: (level: ThinkingLevel) => void;
+  onSelectThinking: (index: number) => void;
   onSend: (text: string) => Promise<void>;
   onStop: () => Promise<void>;
 }
-
-const THINKING_LEVELS: { id: ThinkingLevel; label: string }[] = [
-  { id: "off", label: "关闭" },
-  { id: "low", label: "低" },
-  { id: "medium", label: "中" },
-  { id: "high", label: "高" },
-];
 
 /**
  * 悬浮大圆角输入舱（对齐安卓 Mio：左下仅保留一枚干净模型图标按钮，右下发送/停止）。
@@ -32,7 +24,8 @@ const THINKING_LEVELS: { id: ThinkingLevel; label: string }[] = [
 export function ComposerBar({
   models,
   selectedModelId,
-  thinkingLevel,
+  thinkingLevels,
+  thinkingIndex,
   generating,
   disabled,
   onSelectModel,
@@ -46,7 +39,8 @@ export function ComposerBar({
 
   const chatModels = models.filter((m) => m.type === "CHAT");
   const modelList = chatModels.length > 0 ? chatModels : models;
-  const activeModel = modelList.find((m) => m.id === selectedModelId) ?? modelList[0] ?? null;
+  // 严格真实反映 selectedModelId，未选时不伪装选中第一项
+  const activeModel = modelList.find((m) => m.id === selectedModelId) ?? null;
 
   useEffect(() => {
     const el = textareaRef.current;
@@ -112,20 +106,23 @@ export function ComposerBar({
                     <span>思考档位</span>
                   </div>
                   <div
-                    style={{ boxShadow: "var(--mio-shadow-inset)" }}
-                    className="grid grid-cols-4 rounded-[10px] bg-[var(--mio-surface-container)] p-0.5"
+                    style={{
+                      boxShadow: "var(--mio-shadow-inset)",
+                      gridTemplateColumns: `repeat(${Math.max(1, thinkingLevels.length)}, minmax(0, 1fr))`,
+                    }}
+                    className="grid rounded-[10px] bg-[var(--mio-surface-container)] p-0.5"
                   >
-                    {THINKING_LEVELS.map((lvl) => {
-                      const active = thinkingLevel === lvl.id;
+                    {thinkingLevels.map((lvl, idx) => {
+                      const active = thinkingIndex === idx;
                       return (
                         <button
-                          key={lvl.id}
+                          key={`${lvl.label}-${idx}`}
                           type="button"
-                          onClick={() => onSelectThinking(lvl.id)}
-                          className={`mio-tactile h-7 cursor-pointer rounded-[8px] text-[12px] transition-all ${
+                          onClick={() => onSelectThinking(idx)}
+                          className={`mio-tactile h-7 cursor-pointer rounded-[8px] text-[11.5px] transition-all ${
                             active
                               ? "bg-[var(--mio-surface)] font-medium text-[var(--mio-accent)] shadow-[0_1px_3px_rgba(0,0,0,0.12)]"
-                              : "text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
+                              : "text-[var(--mio-text-muted)]"
                           }`}
                         >
                           {lvl.label}

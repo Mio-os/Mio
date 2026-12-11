@@ -95,6 +95,41 @@ export interface Provider {
 
 export type ModelType = "CHAT" | "EMBEDDING" | "IMAGE" | "RERANK" | "TTS" | "ASR";
 
+export interface ThinkingLevelItem {
+  label: string;
+  value: string;
+}
+
+export interface ThinkingConfig {
+  template: string;
+  levels: ThinkingLevelItem[];
+  selectedIndex: number;
+}
+
+export type SessionPermission = "PLAN" | "GUARDED" | "FULL";
+
+export interface SessionPermissionState {
+  mode: SessionPermission;
+  challengeId?: string | null;
+  stopping?: boolean;
+}
+
+export interface SelectionState {
+  modelId: string;
+  assistantId: string;
+  sessionId: string;
+  restoreLastSession?: boolean;
+}
+
+export interface SessionSnapshot {
+  sessionId: string;
+  running: boolean;
+  permission?: SessionPermissionState;
+  liveReplyId?: string | null;
+  liveReplyParts?: ChatMessagePart[] | null;
+  liveReplyRev?: number;
+}
+
 export interface ModelInfo {
   id: string;
   wireId: string;
@@ -105,6 +140,7 @@ export interface ModelInfo {
   contextTokens?: number;
   temperature?: number | null;
   topP?: number | null;
+  thinking?: ThinkingConfig | null;
   maxOutputTokens?: number | null;
 }
 

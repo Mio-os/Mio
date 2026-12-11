@@ -61,6 +61,14 @@ export function ProvidersSection({ createSignal }: ProvidersSectionProps) {
     setProviders(generalOnly);
     setModels(mList);
     useChatStore.setState({ providers: pList, models: mList });
+    const chatState = useChatStore.getState();
+    const curValid = chatState.selectedModelId && mList.some((m) => m.id === chatState.selectedModelId);
+    if (!curValid) {
+      const firstChat = mList.find((m) => m.type === "CHAT") ?? mList[0];
+      if (firstChat) {
+        void chatState.selectModel(client, firstChat.id);
+      }
+    }
   }
 
   useEffect(() => {

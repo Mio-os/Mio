@@ -47,11 +47,15 @@ import type {
   HealthResponse,
   ModelInfo,
   Provider,
+  SelectionState,
   SendChatRequest,
   SendChatResponse,
   ServerEventEnvelope,
   ServerInfoResponse,
   SessionConfig,
+  SessionPermission,
+  SessionPermissionState,
+  SessionSnapshot,
   SessionTimeline,
   Workspace,
 } from "./types";
@@ -95,7 +99,7 @@ export class HttpMioClient implements MioBackendClient {
     this.http.requestJson("POST", "/sessions/new", {
       assistantId: "",
       modelId,
-      ...(workspaceId ? { workspaceId } : {}),
+      ...(workspaceId ? { workspace: { workspaceId } } : {}),
     });
   renameSession = async (sid: string, title: string): Promise<void> => {
     await this.http.requestJson("PATCH", `/sessions/${enc(sid)}/title`, { title });
@@ -106,19 +110,51 @@ export class HttpMioClient implements MioBackendClient {
   deleteSession = async (sid: string): Promise<void> => {
     await this.http.requestJson("DELETE", `/sessions/${enc(sid)}`);
   };
-  watchSession = async (sid: string): Promise<void> => {
-    await this.http.requestJson("POST", `/sessions/${enc(sid)}/watch`, {});
-  };
+  watchSession = (sid: string): Promise<SessionSnapshot> =>
+    this.http.requestJson("POST", `/sessions/${enc(sid)}/watch`, {});
   unwatchSession = async (sid: string): Promise<void> => {
     await this.http.requestJson("POST", `/sessions/${enc(sid)}/unwatch`, {});
   };
+  getSelection = (): Promise<SelectionState> =>
+    this.http.getOptionalJson("/selection", {
+      modelId: "",
+      assistantId: "",
+      sessionId: "",
+      restoreLastSession: true,
+    });
+  updateSelection = async (patch: {
+    modelId?: string;
+    assistantId?: string;
+    sessionId?: string;
+  }): Promise<void> => {
+    await this.http.requestJson("PUT", "/selection", patch);
+  };
+  chooseModel = async (
+    sessionId: string | null,
+    assistantId: string,
+    modelId: string,
+  ): Promise<void> => {
+    await this.http.requestJson("POST", "/models/choose", { sessionId, assistantId, modelId });
+  };
+  getSessionPermission = (sid: string): Promise<SessionPermissionState> =>
+    this.http.getOptionalJson(`/sessions/${enc(sid)}/permission`, { mode: "GUARDED" });
+  requestSessionPermission = (
+    sid: string,
+    mode: SessionPermission,
+  ): Promise<SessionPermissionState> =>
+    this.http.requestJson("POST", `/sessions/${enc(sid)}/permission`, { mode });
+  confirmSessionPermission = (
+    sid: string,
+    challengeId: string,
+  ): Promise<SessionPermissionState> =>
+    this.http.requestJson("POST", `/sessions/${enc(sid)}/permission/confirm`, { challengeId });
   sendMessage = (req: SendChatRequest): Promise<SendChatResponse> =>
     this.http.requestJson("POST", "/sessions/send", {
       sessionId: req.sessionId,
       newChat: {
         assistantId: req.assistantId ?? "",
         modelId: req.modelId,
-        ...(req.workspaceId ? { workspaceId: req.workspaceId } : {}),
+        ...(req.workspaceId ? { workspace: { workspaceId: req.workspaceId } } : {}),
       },
       parts: [{ type: "text", content: req.text }],
       requestId: req.requestId,
