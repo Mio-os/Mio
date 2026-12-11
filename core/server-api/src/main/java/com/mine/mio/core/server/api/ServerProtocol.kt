@@ -16,7 +16,12 @@ object ServerProtocol {
     }
 }
 
+/**
+ * `/api/v1/info` 下发的标准节点能力词典（与 Rust `mio_model::capabilities` 100% 对齐）。
+ * 仅描述「当前所连节点」的后端业务与宿主机工具能力；UI 壳自身能力（托盘/桌宠/流体云等）由各端客户端本地维护。
+ */
 object ServerCapabilities {
+    // ── 通用核心能力（JVM 与 Rust 双核常态宣告）──
     const val CORE_CHAT = "core.chat"
     const val WORKENV = "workenv"
     const val KNOWLEDGE = "knowledge"
@@ -24,13 +29,21 @@ object ServerCapabilities {
     const val SKILLS = "skills"
     const val PLUGINS = "plugins"
     const val AUTOMATION = "automation"
-    const val FLOWS = "flows"
     const val MEDIA = "media"
     const val STATS = "stats"
+    const val WEB_SEARCH = "web_search"
+    const val VOICE = "voice"
+    const val CREATION = "creation"
+
+    // ── 平台插头专属能力（按注入插头与宿主机探测动态宣告）──
+    const val BROWSER = "browser"
     const val MOBILE = "mobile"
     const val DEVICE = "device"
-    const val BROWSER = "browser"
+    const val WORKENV_PROOT = "workenv.proot"
     const val LOCAL_AUDIO = "local_audio"
+
+    @Deprecated("历史别名，已由 AUTOMATION 取代，仅保留兼容旧服务端判断")
+    const val FLOWS = "flows"
 }
 
 object ApiErrorCodes {

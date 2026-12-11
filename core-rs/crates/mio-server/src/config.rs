@@ -1,10 +1,15 @@
 use anyhow::{anyhow, Context, Result};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
+use mio_model::PROTOCOL_VERSION;
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
+
+/// Tauri Sidecar 握手行前缀：端口就绪后单行刷新到 stdout，供宿主毫秒级解析真实端口。
+pub const READY_LINE_PREFIX: &str = "MIO_READY ";
 
 #[derive(Debug, Clone)]
 pub struct LaunchOptions {
@@ -14,6 +19,39 @@ pub struct LaunchOptions {
     pub port: u16,
     pub explicit_token: Option<String>,
     pub explicit_name: Option<String>,
+    pub ready_json: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ReadyAnnouncement {
+    pub base_url: String,
+    pub host: String,
+    pub port: u16,
+    pub node_id: String,
+    pub name: String,
+    pub protocol_version: u32,
+    pub state_file: String,
+}
+
+impl ReadyAnnouncement {
+    pub fn from_bound(bound: SocketAddr, identity: &ResolvedIdentity) -> Self {
+        let host = bound.ip().to_string();
+        let port = bound.port();
+        Self {
+            base_url: format!("http://{bound}"),
+            host,
+            port,
+            node_id: identity.state.node_id.clone(),
+            name: identity.state.name.clone(),
+            protocol_version: PROTOCOL_VERSION,
+            state_file: identity.state_file.display().to_string(),
+        }
+    }
+
+    pub fn format_ready_line(&self) -> Result<String> {
+        Ok(format!("{READY_LINE_PREFIX}{}", serde_json::to_string(self)?))
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -53,6 +91,7 @@ impl LaunchOptions {
         let mut explicit_name = std::env::var("MIO_NODE_NAME")
             .ok()
             .filter(|s| !s.trim().is_empty());
+        let mut ready_json = false;
 
         let mut iter = args.into_iter();
         while let Some(arg) = iter.next() {
@@ -81,6 +120,9 @@ impl LaunchOptions {
                 "--name" => {
                     explicit_name = Some(require_value(&mut iter, "--name")?);
                 }
+                "--ready-json" => {
+                    ready_json = true;
+                }
                 "--help" | "-h" => {
                     println!("{USAGE}");
                     std::process::exit(0);
@@ -98,6 +140,7 @@ impl LaunchOptions {
             port,
             explicit_token,
             explicit_name,
+            ready_json,
         })
     }
 
@@ -193,6 +236,52 @@ pub const USAGE: &str = "Usage: mio-server-rs [options]
   --db <path>            Explicit path to mio.db (default: <data-dir>/databases/mio.db)
   --host <host>          Bind address (default: 127.0.0.1 or MIO_HOST)
   --expose-lan           Bind 0.0.0.0 to accept LAN peer connections
-  --port <port>          Bind port (default: 8765 or MIO_PORT)
+  --port <port>          Bind port (0 = ephemeral OS port; default: 8765 or MIO_PORT)
   --token <token>        Bearer token (default: MIO_SERVER_TOKEN or auto-generated in server.json)
-  --name <name>          Display name for this node (or MIO_NODE_NAME)";
+  --name <name>          Display name for this node (or MIO_NODE_NAME)
+  --ready-json           Sidecar mode: route logs to stderr and flush one `MIO_READY <json>` line to stdout";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_sidecar_flags_and_format_ready_line() {
+        let opts = LaunchOptions::parse_from_args(vec![
+            "--host".to_string(),
+            "127.0.0.1".to_string(),
+            "--port".to_string(),
+            "0".to_string(),
+            "--token".to_string(),
+            "secret-tok".to_string(),
+            "--ready-json".to_string(),
+        ])
+        .unwrap();
+        assert_eq!(opts.host, "127.0.0.1");
+        assert_eq!(opts.port, 0);
+        assert_eq!(opts.explicit_token.as_deref(), Some("secret-tok"));
+        assert!(opts.ready_json);
+
+        let identity = ResolvedIdentity {
+            state: PersistedServerState {
+                node_id: "node-1".to_string(),
+                token: "secret-tok".to_string(),
+                name: "Win Desktop".to_string(),
+            },
+            state_file: PathBuf::from("server.json"),
+            generated_now: false,
+        };
+        let bound: SocketAddr = "127.0.0.1:54321".parse().unwrap();
+        let line = ReadyAnnouncement::from_bound(bound, &identity)
+            .format_ready_line()
+            .unwrap();
+        assert!(line.starts_with(READY_LINE_PREFIX));
+        assert!(!line.contains("secret-tok"), "token must not leak to stdout");
+        let parsed: ReadyAnnouncement =
+            serde_json::from_str(line.strip_prefix(READY_LINE_PREFIX).unwrap()).unwrap();
+        assert_eq!(parsed.base_url, "http://127.0.0.1:54321");
+        assert_eq!(parsed.port, 54321);
+        assert_eq!(parsed.node_id, "node-1");
+        assert_eq!(parsed.protocol_version, PROTOCOL_VERSION);
+    }
+}

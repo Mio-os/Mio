@@ -91,6 +91,10 @@ async fn full_api_v1_protocol_conformance_matches_jvm_contract() {
         capabilities::AUTOMATION,
         capabilities::PLUGINS,
         capabilities::MEDIA,
+        capabilities::STATS,
+        capabilities::WEB_SEARCH,
+        capabilities::VOICE,
+        capabilities::CREATION,
     ] {
         assert!(caps.contains(expected), "missing capability: {expected}");
     }

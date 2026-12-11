@@ -1,18 +1,62 @@
 # Mio Client-Server 协议与 API 契约
 
-> 最后核对：2026-12-10 · 相关决策：[ADR-001](adr/ADR-001-三领地架构与单总插座.md)、[ADR-003](adr/ADR-003-SSE增量Delta与断点续传协议.md)
+> 最后核对：2026-12-11 · 相关决策：[ADR-001](adr/ADR-001-三领地架构与单总插座.md)、[ADR-003](adr/ADR-003-SSE增量Delta与断点续传协议.md)
 
 ---
 
 ## 1. 传输总览与鉴权
 
-- **协议版本**：`ServerProtocol.PROTOCOL_VERSION = 1`，统一路由前缀 `/api/v1`。
-- **服务端实现**：`core:server`（Ktor Server CIO，纯 JVM），由 `:server`（独立 `mio-server`）或 Android 独立进程 `:mio_server` 托管。
-- **客户端实现**：`core:remote`（OkHttp + 单连接 SSE + `BackendRouter` 单总插座 `MioClient`）。
+- **协议版本**：`ServerProtocol.PROTOCOL_VERSION = 1`（Rust `mio_model::PROTOCOL_VERSION = 1`），统一路由前缀 `/api/v1`。
+- **双核服务端实现（100% 同协议互通）**：
+  - **JVM 版**：`core:server`（Ktor Server CIO），由 `:server`（独立 `mio-server`）或 Android 独立进程 `:mio_server` 托管；
+  - **Rust 版**：`core-rs/crates/mio-server`（Axum + Tokio，单文件 `mio-server-rs`），支持独立部署为无头服务器或由桌面端 Tauri 2 Sidecar 托管（移动端走 `mio-ffi` 同进程直嵌）。
+- **客户端实现**：
+  - Android / JVM：`core:remote`（OkHttp + 单连接 SSE + `BackendRouter` 单总插座 `MioClient : MioApi`）；
+  - 桌面端（Windows / macOS / Linux）：`desktop/src/` 统一单总插座 `MioBackendClient`（同走 `/api/v1/*` + SSE）。
 - **鉴权机制**：
   - 常规 API / SSE：`Authorization: Bearer <token>`，服务端 `ServerAuth` 常量时间比对。
   - 媒体直链（图片 / 视频 Range 流 / 头像）：`GET /api/v1/media/sign` 签发短时 HMAC-SHA256 签名参数，免在 `<img/video>` URL 暴露长期 Token。
-  - 健康探测：`GET /api/v1/health` 免鉴权，返回 `{ "ok": true, "protocolVersion": 1 }`；节点元信息：`GET /api/v1/info`（鉴权后返回 `nodeId` / `osName` / `arch` / `capabilities`）。
+  - 健康探测：`GET /api/v1/health` 免鉴权，返回 `{ "ok": true, "protocolVersion": 1 }`；节点元信息：`GET /api/v1/info`（鉴权后返回 `nodeId` / `name` / `osName` / `arch` / `protocolVersion` / `capabilities` / `platform` / `runtimeMode`）。
+
+### 1.1 节点能力标准词典（`GET /api/v1/info` `capabilities`）
+
+> **双能力表分离铁律**：`/api/v1/info` 下发的 `capabilities` **仅描述当前所连 Agent 节点的后端与宿主机工具能力（`nodeCapabilities`）**；客户端窗口壳自身能力（桌面悬浮伙伴、系统托盘、开机自启、窗口标题栏风格、Android 流体云通知等）归属**本机壳子能力表（`shellCapabilities`）**，由各端客户端本地维护，绝不混入 `/api/v1/info`。
+
+JVM（[ServerProtocol.kt](../../core/server-api/src/main/java/com/mine/mio/core/server/api/ServerProtocol.kt)）与 Rust（[protocol.rs](../../core-rs/crates/mio-model/src/protocol.rs)）严格共用下列精确字符串常量：
+
+| 分组 | 标准常量字符串 | 含义与 UI 显隐归属 |
+|---|---|---|
+| **通用核心（12 项，双核常态宣告）** | `core.chat` | 基础对话、服务商、模型、角色卡、预设、正则、全局/会话配置 |
+| | `workenv` | 宿主机真实工作区目录、文件读写、搜索、Shell 终端与审批 |
+| | `knowledge` | 知识库（向量检索 + FTS 混合 RAG） |
+| | `memory` | 全局 + 工作区两层记忆 |
+| | `skills` | `SKILL.md` 技能目录与按需加载 |
+| | `plugins` | 插件管理、三档安装围栏、插件配置与沙箱运行 |
+| | `automation` | 定时 Cron / 轮次自动化任务（旧别名 `flows` 已废弃，不再新发） |
+| | `media` | 图库、媒体上传、签名直链与 Range 播放 |
+| | `stats` | 用量统计、存储占用与清理 |
+| | `web_search` | 网页搜索引擎配置与 `web_search` 工具 |
+| | `voice` | 语音配置、ASR 语音转写与 TTS 语音合成 |
+| | `creation` | 简单生图、ComfyUI 高级生图与视频生成任务 |
+| **平台插头（5 项，按插头与探测动态宣告）** | `browser` | 无头/嵌入式浏览器控制（安卓 WebView / 桌面 CDP，按本机探测动态宣告） |
+| | `mobile` | Android 手机自动化操控（无障碍 / 截屏 / Shizuku ADB，20 件 `mobile_*` 工具） |
+| | `device` | 宿主机设备级桥接能力（Android / Windows 专属设备桥） |
+| | `workenv.proot` | Android 专属 PRoot Linux 容器工具链（桌面与无头 Linux 原生 Shell 节点**不宣告**） |
+| | `local_audio` | 节点本机音频录音/直出能力 |
+
+### 1.2 桌面端 Sidecar 启动与握手契约（`mio-server-rs --ready-json`）
+
+桌面端（`desktop/src-tauri`）托管本地 Rust 内核时，推荐以 Tauri 2 Sidecar 方式拉起 `mio-server-rs`，避免把 13 Crate 编入窗口壳：
+
+- **推荐启动参数**：
+  ```text
+  mio-server-rs --host 127.0.0.1 --port 0 --token <宿主生成的32字节随机Token> --data-dir <应用数据目录> --ready-json
+  ```
+- **日志与握手隔离**：携带 `--ready-json` 后，服务端将全部 `tracing` 运行日志导向 `stderr`，`stdout` 保持绝对纯净；在 TCP 端口绑定就绪后立即向 `stdout` 刷出**单行**握手记录（不含 `token`，避免凭据落入日志）：
+  ```text
+  MIO_READY {"baseUrl":"http://127.0.0.1:54321","host":"127.0.0.1","port":54321,"nodeId":"...","name":"...","protocolVersion":1,"stateFile":"..."}
+  ```
+- **宿主接管流程**：`src-tauri` 读取到以 `MIO_READY ` 开头的首行 → 解析 `baseUrl`（配合宿主自持的 `token`）→ 注入前端唯一插座 `MioBackendClient` → 后续全链路与连接远端服务器 100% 一致；窗口退出时向子进程发送终止信号优雅停机。
 
 ---
 

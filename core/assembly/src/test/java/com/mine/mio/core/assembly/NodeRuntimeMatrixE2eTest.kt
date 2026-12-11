@@ -172,14 +172,25 @@ class NodeRuntimeMatrixE2eTest {
         assertTrue(ServerCapabilities.MOBILE in androidCaps)
         assertTrue(ServerCapabilities.DEVICE in androidCaps)
         assertTrue(ServerCapabilities.BROWSER in androidCaps)
+        assertTrue(ServerCapabilities.WORKENV_PROOT in androidCaps)
+        assertTrue(ServerCapabilities.LOCAL_AUDIO in androidCaps)
+        assertTrue(ServerCapabilities.WEB_SEARCH in androidCaps)
+        assertTrue(ServerCapabilities.VOICE in androidCaps)
+        assertTrue(ServerCapabilities.CREATION in androidCaps)
 
         assertFalse(ServerCapabilities.MOBILE in winCaps)
+        assertFalse(ServerCapabilities.WORKENV_PROOT in winCaps)
         assertTrue(ServerCapabilities.DEVICE in winCaps)
         assertTrue(ServerCapabilities.BROWSER in winCaps)
+        assertTrue(ServerCapabilities.WEB_SEARCH in winCaps)
+        assertTrue(ServerCapabilities.VOICE in winCaps)
+        assertTrue(ServerCapabilities.CREATION in winCaps)
 
         assertFalse(ServerCapabilities.MOBILE in linuxCaps)
         assertFalse(ServerCapabilities.DEVICE in linuxCaps)
+        assertFalse(ServerCapabilities.WORKENV_PROOT in linuxCaps)
         assertTrue(ServerCapabilities.BROWSER in linuxCaps)
+        assertTrue(ServerCapabilities.STATS in linuxCaps)
     }
 
     private class RunningNodeServer(

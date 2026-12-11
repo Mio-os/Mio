@@ -63,6 +63,7 @@ impl EmbeddedMioServer {
             port: cfg.port,
             explicit_token: cfg.explicit_token,
             explicit_name: cfg.node_name,
+            ready_json: false,
         };
         let identity = options.resolve_identity()?;
         let db_path = options.resolved_db_path();
