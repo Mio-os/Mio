@@ -1,6 +1,7 @@
 pub mod assets;
 pub mod core;
 pub mod creation;
+pub mod host_fs;
 pub mod knowledge_memory;
 pub mod observability;
 pub mod ops;

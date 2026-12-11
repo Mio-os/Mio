@@ -293,6 +293,76 @@ pub struct BackupRestoreResultDto {
     pub manifest: BackupManifest,
 }
 
+// ── Host Directory Browser（1:1 对齐 JVM WorkEnv.kt / AssetDtos.kt）────────────
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct HostDirectoryRoot {
+    pub id: String,
+    pub label: String,
+    pub path: String,
+    #[serde(default)]
+    pub is_default: bool,
+    #[serde(default)]
+    pub is_workspace: bool,
+    #[serde(default = "default_true")]
+    pub accessible: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct HostDirectoryRoots {
+    #[serde(default)]
+    pub os_name: String,
+    #[serde(default)]
+    pub default_path: String,
+    #[serde(default)]
+    pub roots: Vec<HostDirectoryRoot>,
+    #[serde(default = "default_true")]
+    pub host_access_granted: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub permission_hint: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct HostDirectoryEntry {
+    pub name: String,
+    pub path: String,
+    #[serde(default = "default_true")]
+    pub is_directory: bool,
+    #[serde(default)]
+    pub size_bytes: i64,
+    #[serde(default)]
+    pub has_project_instructions: bool,
+    #[serde(default = "default_true")]
+    pub writable: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct HostDirectoryListing {
+    pub current_path: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parent_path: Option<String>,
+    #[serde(default)]
+    pub entries: Vec<HostDirectoryEntry>,
+    #[serde(default = "default_true")]
+    pub can_create: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct HostDirectoryCreateDto {
+    #[serde(default)]
+    pub workenv_id: String,
+    #[serde(default)]
+    pub parent_path: String,
+    pub name: String,
+}
+
 fn default_true() -> bool {
     true
 }
