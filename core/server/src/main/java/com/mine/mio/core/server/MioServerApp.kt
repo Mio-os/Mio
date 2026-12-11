@@ -12,6 +12,7 @@ import com.mine.mio.core.server.routes.installCoreRoutes
 import com.mine.mio.core.server.routes.installFileRoutes
 import com.mine.mio.core.server.routes.installKnowledgeAndMemoryRoutes
 import com.mine.mio.core.server.routes.installMediaRoutes
+import com.mine.mio.core.server.routes.installFlowRoutes
 import com.mine.mio.core.server.routes.installOpsAndPluginRoutes
 import com.mine.mio.core.server.routes.installPlatformRoutes
 import com.mine.mio.core.server.routes.installRuntimeRoutes
@@ -173,6 +174,7 @@ fun Application.installMioServer(
             installFileRoutes(services)
             installPlatformRoutes(services, eventBus)
             installOpsAndPluginRoutes(services, eventBus)
+            installFlowRoutes(services)
             installVoiceAndCreationRoutes(services, eventBus)
             contributors.forEach { contributor ->
                 with(contributor) { install() }

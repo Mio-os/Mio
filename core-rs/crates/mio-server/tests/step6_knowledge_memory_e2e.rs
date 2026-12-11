@@ -284,8 +284,11 @@ async fn end_to_end_rag_memory_macros_and_jsonl_prompt_snapshot() {
         serde_json::from_slice(&trace_resp.into_body().collect().await.unwrap().to_bytes())
             .unwrap();
     let events = trace_json.as_array().unwrap();
-    assert!(!events.is_empty(), "expected prompt_sent trace event");
-    let snap_hash = events[0]["payload"]["snapshotHash"].as_str().unwrap();
+    let assembled = events
+        .iter()
+        .find(|e| e["type"] == "prompt/assembled")
+        .expect("expected prompt/assembled trace event");
+    let snap_hash = assembled["payload"]["snapshotHash"].as_str().unwrap();
 
     let snap_resp = app
         .oneshot(

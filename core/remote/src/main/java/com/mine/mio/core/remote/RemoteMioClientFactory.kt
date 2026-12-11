@@ -275,6 +275,7 @@ internal object RemoteMioClientFactory {
                 dataBackup = RemoteDataBackupRepository(http, scope),
                 storageCleaner = RemoteStorageCleanerRepository(http),
                 networkLogs = RemoteNetworkLogRepository(http, stream, scope),
+                flowTelemetry = RemoteFlowTelemetrySource(http),
             ),
             onClose = {
                 flowRegistry.clear()

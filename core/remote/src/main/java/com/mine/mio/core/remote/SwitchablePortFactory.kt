@@ -237,5 +237,6 @@ internal class SwitchableMioClient(
         dataBackup = router.switchablePort { it.system.dataBackup },
         storageCleaner = router.switchablePort { it.system.storageCleaner },
         networkLogs = router.switchablePort { it.system.networkLogs },
+        flowTelemetry = router.switchablePort { it.system.flowTelemetry },
     )
 }

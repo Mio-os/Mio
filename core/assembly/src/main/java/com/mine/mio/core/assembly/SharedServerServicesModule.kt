@@ -1,5 +1,7 @@
 package com.mine.mio.core.assembly
 
+import com.mine.mio.core.domain.observability.FlowTelemetryHub
+import com.mine.mio.core.domain.observability.FlowTelemetrySource
 import com.mine.mio.core.domain.tool.ToolCatalog
 import com.mine.mio.core.domain.workspace.LocalWorkspaceSourcesInspector
 import com.mine.mio.core.server.MioServerServices
@@ -90,6 +92,7 @@ fun sharedServerServicesModule(
             mcpOAuth = get(),
             permissionEnvironments = get(),
             workspaceSources = getOrNull() ?: LocalWorkspaceSourcesInspector(get(), getOrNull(), getOrNull()),
+            flowTelemetry = getOrNull<FlowTelemetrySource>() ?: FlowTelemetryHub.shared,
         )
     }
 }

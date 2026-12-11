@@ -145,13 +145,14 @@ impl AgentKernel {
             data_dir.join("creation_tasks.json"),
         );
         let knowledge_pipeline =
-            KnowledgePipeline::new(db.clone(), llm.clone(), knowledge.clone());
+            KnowledgePipeline::new(db.clone(), llm.clone(), knowledge.clone(), trace.flow.clone());
         let memory_extractor = MemoryAutoExtractor::new(
             db.clone(),
             llm.clone(),
             retry_config.clone(),
             memory.clone(),
             events_tx.clone(),
+            trace.flow.clone(),
         );
         let mut registry = build_default_registry(processes.clone(), interactions.clone());
         register_knowledge_and_memory_tools_with_searcher(
@@ -204,6 +205,68 @@ impl AgentKernel {
         let plugins = Arc::new(PluginStore::open(data_dir.join("plugins")));
         let sandbox = NodeJsSandbox::default();
 
+        let hooks = AgentHookBus::new();
+        {
+            let hook_events_tx = events_tx.clone();
+            let hook_trace = trace.clone();
+            hooks.set_observer(Arc::new(move |hook_id, event, verdict, duration_ms| {
+                let (outcome, detail) = match verdict {
+                    mio_agent::HookVerdict::Allow => ("ALLOW".to_string(), None),
+                    mio_agent::HookVerdict::Modify(_) => ("MODIFY".to_string(), None),
+                    mio_agent::HookVerdict::Block(reason) => {
+                        ("BLOCK".to_string(), Some(reason.clone()))
+                    }
+                };
+                let sid = event.session_id().to_string();
+                let rid = event.run_id().map(ToString::to_string);
+                let ev_name = event.event_name().to_string();
+                let _ = hook_events_tx.send(ServerEvent::HookExecuted {
+                    session_id: sid.clone(),
+                    hook_id: hook_id.to_string(),
+                    event: ev_name.clone(),
+                    outcome: outcome.clone(),
+                    duration_ms,
+                    detail: detail.clone(),
+                    run_id: rid.clone(),
+                });
+                hook_trace.record_event_async(
+                    sid.clone(),
+                    "hook/run",
+                    serde_json::json!({
+                        "hookId": hook_id,
+                        "event": ev_name,
+                        "outcome": outcome,
+                        "durationMs": duration_ms,
+                        "detail": detail,
+                        "runId": rid,
+                    }),
+                );
+                let from_mod = if ev_name.starts_with("tool_") {
+                    mio_model::flow_modules::TOOLS
+                } else {
+                    mio_model::flow_modules::PROMPT
+                };
+                let flow_phase = if outcome == "BLOCK" {
+                    mio_model::flow_phase::DENY
+                } else {
+                    mio_model::flow_phase::OK
+                };
+                hook_trace.flow.emit_instant(
+                    from_mod,
+                    mio_model::flow_modules::GUARD,
+                    format!("钩子 {hook_id} · {outcome}"),
+                    flow_phase,
+                    Some(&sid),
+                    rid.as_deref(),
+                    Some("hook"),
+                    None,
+                    None,
+                    Some(duration_ms),
+                    detail.as_deref(),
+                );
+            }));
+        }
+
         Self {
             data_dir,
             db,
@@ -232,7 +295,7 @@ impl AgentKernel {
             tool_descriptions,
             web_search,
             platform,
-            hooks: AgentHookBus::new(),
+            hooks,
         }
     }
 
@@ -412,6 +475,19 @@ impl AgentKernel {
             req.require_result,
             cancel.clone(),
         );
+        self.trace.flow.emit_instant(
+            mio_model::flow_modules::TOOLS,
+            mio_model::flow_modules::SUBAGENT,
+            format!("委派子代理 · {}", child_session.title),
+            mio_model::flow_phase::OK,
+            Some(&req.parent_session_id),
+            Some(&agent_id),
+            Some("subagent"),
+            None,
+            None,
+            Some(0),
+            None,
+        );
 
         let mut events_rx = self.events_tx.subscribe();
         let _ = self
@@ -556,6 +632,20 @@ impl AgentKernel {
                 s.id
             }
         };
+
+        self.trace.flow.emit_instant(
+            mio_model::flow_modules::SUBAGENT,
+            mio_model::flow_modules::INBOX,
+            format!("自动化唤醒 · {}", task.name),
+            mio_model::flow_phase::OK,
+            Some(&session_id),
+            None,
+            Some("automation"),
+            None,
+            None,
+            Some(0),
+            None,
+        );
 
         match self
             .send_chat(

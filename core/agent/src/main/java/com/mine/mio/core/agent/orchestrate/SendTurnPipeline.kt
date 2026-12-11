@@ -8,6 +8,7 @@ import com.mine.mio.core.agent.PartialStepInputWrite
 import com.mine.mio.core.agent.TurnRequest
 import com.mine.mio.core.agent.inboxRowId
 import com.mine.mio.core.agent.runtime.GenerationScope
+import com.mine.mio.core.domain.observability.FlowTelemetryHub
 import com.mine.mio.core.domain.repository.MessageRepository
 import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.domain.repository.SessionRepository
@@ -24,6 +25,8 @@ import com.mine.mio.core.model.ReceiptPlacement
 import com.mine.mio.core.model.inheritsSessionWakeConfig
 import com.mine.mio.core.model.isSupportedSetup
 import com.mine.mio.core.model.log.MineLog
+import com.mine.mio.core.model.observability.FlowModules
+import com.mine.mio.core.model.observability.FlowPhase
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -52,6 +55,7 @@ class SendTurnPipeline(
     private val errorText: (Throwable) -> String,
     private val automationTasks: com.mine.mio.core.domain.repository.AutomationRepository? = null,
     private val automationPresets: com.mine.mio.core.domain.repository.PresetRepository? = null,
+    private val flowHub: FlowTelemetryHub = FlowTelemetryHub.shared,
 ) {
 
     internal suspend fun prepareReceipts(request: TurnRequest.Send, listener: AgentLoopListener): ReceiptDelivery? {
@@ -101,6 +105,21 @@ class SendTurnPipeline(
         // 驱动器续跑的待发项带确定性行 id（q_ + inbox id）：崩溃后重投走 upsert 幂等复用原槽位。
         val userId = receipts?.tailId ?: request.inboxUserId ?: nextId()
         val replyId = request.replyId ?: nextId()
+        val entryFrom = when (request.source) {
+            com.mine.mio.core.model.RunSource.SCHEDULE,
+            com.mine.mio.core.model.RunSource.GOAL,
+            com.mine.mio.core.model.RunSource.SUBAGENT,
+            -> FlowModules.SUBAGENT
+            else -> FlowModules.CLIENT
+        }
+        flowHub.emitInstant(
+            from = entryFrom,
+            to = FlowModules.INBOX,
+            label = if (entryFrom == FlowModules.SUBAGENT) "后台唤醒入队" else "收到用户消息",
+            sessionId = sessionId,
+            runId = replyId,
+            subTarget = request.source.name.lowercase(),
+        )
         listener.onReplyAnchor(replyId)
         // 永远走 live 叠加，withLive 按会话过滤渲染——无论谁发起（UI/ADB/定时/子代理），UI 都实时看到流式输出。
         presenter.register(replyId, sessionId, assistant.id)
@@ -108,12 +127,21 @@ class SendTurnPipeline(
             // 先落库再压缩（对齐 ZCode persist-then-history）：排队消息的丢失窗口从
             // 「fold 可能跑整轮压缩的秒级」缩到读链的毫秒级；fold 与生成用预读链，输入分离传入，语义不变。
             if (receipts == null) withContext(NonCancellable) {
-                // 落库口径：role 恒 User（模型历史锚），source 记「谁叫醒的」（RunSource 枚举名小写即 MessageSource 字面量）
-                parts = messageRepo.appendUser(
-                    sessionId, userId, parts,
-                    request.source.name.lowercase(),
-                ).parts
-                sessionRepo.touch(sessionId)
+                flowHub.withFlow(
+                    from = FlowModules.INBOX,
+                    to = FlowModules.STORAGE,
+                    label = "用户消息落库",
+                    sessionId = sessionId,
+                    runId = replyId,
+                    subTarget = "mio.db",
+                ) {
+                    // 落库口径：role 恒 User（模型历史锚），source 记「谁叫醒的」（RunSource 枚举名小写即 MessageSource 字面量）
+                    parts = messageRepo.appendUser(
+                        sessionId, userId, parts,
+                        request.source.name.lowercase(),
+                    ).parts
+                    sessionRepo.touch(sessionId)
+                }
             }
             reload(sessionId)
             // 模型解析与 UI 路径对齐：不提前兜底 assistant，让 resolveModelId 的完整回退链自己处理
@@ -130,18 +158,46 @@ class SendTurnPipeline(
             }
             // 触顶同步压缩：越过触顶线时占用前台阻塞状态；失败直接报错停下，绝不强发超限上下文。
             val newText = parts.filterIsInstance<ChatMessagePart.Text>().joinToString("") { it.content }
-            val sent = if (override == null) {
-                budget?.fold(
-                    assistant = assistant,
+            val sent = if (override == null && budget != null) {
+                val compactHandle = flowHub.begin(
+                    from = FlowModules.PROMPT,
+                    to = FlowModules.COMPACTION,
+                    label = "预算检查与前置压缩",
                     sessionId = sessionId,
-                    chain = history,
-                    trigger = Trigger.Auto,
-                    pendingInput = newText,
-                    onStatus = { label ->
-                        if (label != null) listener.onActivityStarted(UserTurnPreparation.COMPACT_ACTIVITY_ID, UserTurnPreparation.COMPACT_STAGE, label)
-                        else listener.onActivityEnded(UserTurnPreparation.COMPACT_ACTIVITY_ID, UserTurnPreparation.COMPACT_STAGE)
-                    },
+                    runId = replyId,
+                    subTarget = "pre_compaction",
                 )
+                try {
+                    val outcome = budget.fold(
+                        assistant = assistant,
+                        sessionId = sessionId,
+                        chain = history,
+                        trigger = Trigger.Auto,
+                        pendingInput = newText,
+                        onStatus = { label ->
+                            if (label != null) {
+                                compactHandle.pulse(label = label)
+                                listener.onActivityStarted(UserTurnPreparation.COMPACT_ACTIVITY_ID, UserTurnPreparation.COMPACT_STAGE, label)
+                            } else {
+                                listener.onActivityEnded(UserTurnPreparation.COMPACT_ACTIVITY_ID, UserTurnPreparation.COMPACT_STAGE)
+                            }
+                        },
+                    )
+                    when (outcome) {
+                        is BudgetOutcome.Compressed -> compactHandle.finish(FlowPhase.OK, label = "上下文已压缩", count = outcome.chain.size.toLong())
+                        is BudgetOutcome.Failed -> compactHandle.finish(FlowPhase.ERROR, label = "压缩失败", detail = { outcome.reason })
+                        else -> compactHandle.finish(FlowPhase.OK, label = "无需压缩")
+                    }
+                    outcome
+                } catch (e: CancellationException) {
+                    compactHandle.finish(FlowPhase.CANCELLED)
+                    throw e
+                } catch (e: Throwable) {
+                    compactHandle.finish(FlowPhase.ERROR, detail = { e.message })
+                    throw e
+                } finally {
+                    compactHandle.close()
+                }
             } else null
             if (sent is BudgetOutcome.Failed) {
                 val reason = sent.reason?.takeIf(String::isNotBlank) ?: "压缩失败"

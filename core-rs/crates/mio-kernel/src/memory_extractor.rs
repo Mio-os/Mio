@@ -6,9 +6,10 @@ use mio_db::MioDb;
 use mio_knowledge::MemoryStore;
 use mio_llm::{ChatStreamRequest, LlmClient, LlmRetryConfig, PromptMessage};
 use mio_model::{
-    invalidate_scopes, ChatMessagePart, ChatRole, MemoryCategory, MemoryScope, ModelInfo,
-    Provider, ServerEvent,
+    flow_modules, invalidate_scopes, ChatMessagePart, ChatRole, MemoryCategory, MemoryScope,
+    ModelInfo, Provider, ServerEvent,
 };
+use mio_session::FlowTelemetryHub;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use tokio::sync::broadcast;
@@ -22,6 +23,7 @@ pub struct MemoryAutoExtractor {
     retry: LlmRetryConfig,
     memory: MemoryStore,
     events_tx: broadcast::Sender<ServerEvent>,
+    flow: FlowTelemetryHub,
 }
 
 #[derive(Debug, Deserialize)]
@@ -55,6 +57,7 @@ impl MemoryAutoExtractor {
         retry: LlmRetryConfig,
         memory: MemoryStore,
         events_tx: broadcast::Sender<ServerEvent>,
+        flow: FlowTelemetryHub,
     ) -> Self {
         Self {
             db,
@@ -62,6 +65,7 @@ impl MemoryAutoExtractor {
             retry,
             memory,
             events_tx,
+            flow,
         }
     }
 
@@ -76,7 +80,15 @@ impl MemoryAutoExtractor {
     ) {
         let this = self.clone();
         tokio::spawn(async move {
-            if let Err(e) = this
+            let flow_guard = this.flow.begin(
+                flow_modules::MEMORY,
+                flow_modules::STORAGE,
+                "后台提炼长期记忆",
+                Some(&session_id),
+                None,
+                Some("memory.extract"),
+            );
+            match this
                 .run_once(
                     &session_id,
                     &message_id,
@@ -86,7 +98,11 @@ impl MemoryAutoExtractor {
                 )
                 .await
             {
-                tracing::warn!(session_id = %session_id, error = %e, "后台自动记忆整理跳过/失败");
+                Ok(()) => flow_guard.finish_ok(Some("记忆提炼完成"), None, None),
+                Err(e) => {
+                    flow_guard.finish_err(Some("记忆提炼跳过/失败"), &e);
+                    tracing::warn!(session_id = %session_id, error = %e, "后台自动记忆整理跳过/失败");
+                }
             }
         });
     }

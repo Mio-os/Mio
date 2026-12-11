@@ -34,6 +34,7 @@ object ServerCapabilities {
     const val WEB_SEARCH = "web_search"
     const val VOICE = "voice"
     const val CREATION = "creation"
+    const val OBSERVABILITY_FLOW = "observability.flow"
 
     // ── 平台插头专属能力（按注入插头与宿主机探测动态宣告）──
     const val BROWSER = "browser"

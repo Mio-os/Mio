@@ -205,6 +205,7 @@ fun buildBuiltinHarnessCatalog(
                         reveals = koin.get(),
                         memoryPort = koin.get(),
                         hooksProvider = ctx.pipelineRegistry::stepHookBusFor,
+                        flowHub = koin.getOrNull() ?: com.mine.mio.core.domain.observability.FlowTelemetryHub.shared,
                     ),
                 )
             }

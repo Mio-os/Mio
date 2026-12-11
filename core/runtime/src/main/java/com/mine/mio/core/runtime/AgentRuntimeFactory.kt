@@ -16,6 +16,7 @@ import com.mine.mio.core.domain.lifecycle.SessionLifecycleSource
 import com.mine.mio.core.domain.lifecycle.TurnCommittedContext
 import com.mine.mio.core.domain.lifecycle.TurnLifecycleHook
 import com.mine.mio.core.domain.lifecycle.TurnPipelineRegistry
+import com.mine.mio.core.domain.observability.FlowTelemetryHub
 import com.mine.mio.core.domain.repository.AssistantRepository
 import com.mine.mio.core.domain.repository.AutomationRepository
 import com.mine.mio.core.domain.repository.MessageRepository
@@ -58,6 +59,7 @@ class AgentRuntimeFactory(
     private val pipelineRegistry: TurnPipelineRegistry? = null,
     private val harnessContext: com.mine.mio.core.domain.harness.HarnessContext? = null,
     private val configs: com.mine.mio.core.domain.repository.ConfigRepository? = null,
+    private val flowHub: FlowTelemetryHub = FlowTelemetryHub.shared,
 ) {
     fun create(
         scope: CoroutineScope,
@@ -116,6 +118,7 @@ class AgentRuntimeFactory(
             budget = budget, presenter = committer, runner = { generation },
             nextId = ::nextId, reload = { timeline.changed(it) }, errorText = ::generationErrorText,
             automationTasks = automationTasks, automationPresets = presets,
+            flowHub = flowHub,
         )
         kernel.attachHost(
             config = KernelHostConfig(

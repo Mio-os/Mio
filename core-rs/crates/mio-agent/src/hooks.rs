@@ -4,6 +4,7 @@ use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::{Arc, RwLock};
+use std::time::Instant;
 
 /// Agent 生命周期 10 处标准钩子事件。
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -67,6 +68,59 @@ pub enum HookEvent {
     },
 }
 
+impl HookEvent {
+    pub fn event_name(&self) -> &'static str {
+        match self {
+            Self::TurnBefore { .. } => "turn_before",
+            Self::TurnAfter { .. } => "turn_after",
+            Self::TurnCommitted { .. } => "turn_committed",
+            Self::StepBefore { .. } => "step_before",
+            Self::RequestBefore { .. } => "request_before",
+            Self::ToolBefore { .. } => "tool_before",
+            Self::ToolAfter { .. } => "tool_after",
+            Self::CompactBefore { .. } => "compact_before",
+            Self::SubagentStart { .. } => "subagent_start",
+            Self::SubagentEnd { .. } => "subagent_end",
+        }
+    }
+
+    pub fn session_id(&self) -> &str {
+        match self {
+            Self::TurnBefore { session_id, .. }
+            | Self::TurnAfter { session_id, .. }
+            | Self::TurnCommitted { session_id, .. }
+            | Self::StepBefore { session_id, .. }
+            | Self::RequestBefore { session_id, .. }
+            | Self::ToolBefore { session_id, .. }
+            | Self::ToolAfter { session_id, .. }
+            | Self::CompactBefore { session_id, .. } => session_id.as_str(),
+            Self::SubagentStart {
+                parent_session_id, ..
+            }
+            | Self::SubagentEnd {
+                parent_session_id, ..
+            } => parent_session_id.as_str(),
+        }
+    }
+
+    pub fn run_id(&self) -> Option<&str> {
+        match self {
+            Self::TurnBefore { run_id, .. }
+            | Self::TurnAfter { run_id, .. }
+            | Self::TurnCommitted { run_id, .. }
+            | Self::StepBefore { run_id, .. }
+            | Self::RequestBefore { run_id, .. }
+            | Self::ToolBefore { run_id, .. }
+            | Self::ToolAfter { run_id, .. } => Some(run_id.as_str()),
+            Self::CompactBefore { .. }
+            | Self::SubagentStart { .. }
+            | Self::SubagentEnd { .. } => None,
+        }
+    }
+}
+
+pub type HookObserver = Arc<dyn Fn(&str, &HookEvent, &HookVerdict, i64) + Send + Sync>;
+
 /// 钩子裁决：放行、改写载荷或阻断（仅拦截点如 `ToolBefore` 生效）。
 #[derive(Debug, Clone, PartialEq)]
 pub enum HookVerdict {
@@ -81,15 +135,29 @@ pub trait AgentHook: Send + Sync {
     async fn on_event(&self, event: &HookEvent) -> HookVerdict;
 }
 
-/// 进程级异步钩子总线（无锁读优先，支持运行期热插拔插件钩子）。
+/// 进程级异步钩子总线（无锁读优先，支持运行期热插拔插件钩子与零侵入审计观察回调）。
 #[derive(Clone, Default)]
 pub struct AgentHookBus {
     hooks: Arc<RwLock<Vec<Arc<dyn AgentHook>>>>,
+    observer: Arc<RwLock<Option<HookObserver>>>,
 }
 
 impl AgentHookBus {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn set_observer(&self, observer: HookObserver) {
+        if let Ok(mut guard) = self.observer.write() {
+            *guard = Some(observer);
+        }
+    }
+
+    fn notify_observer(&self, hook_id: &str, event: &HookEvent, verdict: &HookVerdict, dur_ms: i64) {
+        let obs = self.observer.read().ok().and_then(|g| g.clone());
+        if let Some(cb) = obs {
+            cb(hook_id, event, verdict, dur_ms);
+        }
     }
 
     pub fn register(&self, hook: Arc<dyn AgentHook>) {
@@ -115,7 +183,10 @@ impl AgentHookBus {
     pub async fn emit(&self, event: HookEvent) {
         let snapshot = self.hooks.read().expect("hook bus poisoned").clone();
         for hook in snapshot {
-            let _ = hook.on_event(&event).await;
+            let started = Instant::now();
+            let verdict = hook.on_event(&event).await;
+            let dur_ms = started.elapsed().as_millis() as i64;
+            self.notify_observer(hook.id(), &event, &verdict, dur_ms);
         }
     }
 
@@ -124,7 +195,11 @@ impl AgentHookBus {
         let snapshot = self.hooks.read().expect("hook bus poisoned").clone();
         let mut modified: Option<Value> = None;
         for hook in snapshot {
-            match hook.on_event(&event).await {
+            let started = Instant::now();
+            let verdict = hook.on_event(&event).await;
+            let dur_ms = started.elapsed().as_millis() as i64;
+            self.notify_observer(hook.id(), &event, &verdict, dur_ms);
+            match verdict {
                 HookVerdict::Allow => {}
                 HookVerdict::Modify(v) => modified = Some(v),
                 HookVerdict::Block(reason) => return HookVerdict::Block(reason),

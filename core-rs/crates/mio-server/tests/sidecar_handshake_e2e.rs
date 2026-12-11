@@ -158,6 +158,7 @@ async fn live_sidecar_process_handshakes_and_serves_http_and_sse() {
         capabilities::WEB_SEARCH,
         capabilities::VOICE,
         capabilities::CREATION,
+        capabilities::OBSERVABILITY_FLOW,
     ] {
         assert!(caps.contains(required), "missing capability: {required}");
     }

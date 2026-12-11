@@ -1,6 +1,6 @@
 # Mio Client-Server 协议与 API 契约
 
-> 最后核对：2026-12-11 · 相关决策：[ADR-001](adr/ADR-001-三领地架构与单总插座.md)、[ADR-003](adr/ADR-003-SSE增量Delta与断点续传协议.md)
+> 最后核对：2026-12-12 · 相关决策：[ADR-001](adr/ADR-001-三领地架构与单总插座.md)、[ADR-003](adr/ADR-003-SSE增量Delta与断点续传协议.md)
 
 ---
 
@@ -26,7 +26,7 @@ JVM（[ServerProtocol.kt](../../core/server-api/src/main/java/com/mine/mio/core/
 
 | 分组 | 标准常量字符串 | 含义与 UI 显隐归属 |
 |---|---|---|
-| **通用核心（12 项，双核常态宣告）** | `core.chat` | 基础对话、服务商、模型、角色卡、预设、正则、全局/会话配置 |
+| **通用核心（13 项，双核常态宣告）** | `core.chat` | 基础对话、服务商、模型、角色卡、预设、正则、全局/会话配置 |
 | | `workenv` | 宿主机真实工作区目录、文件读写、搜索、Shell 终端与审批 |
 | | `knowledge` | 知识库（向量检索 + FTS 混合 RAG） |
 | | `memory` | 全局 + 工作区两层记忆 |
@@ -38,6 +38,7 @@ JVM（[ServerProtocol.kt](../../core/server-api/src/main/java/com/mine/mio/core/
 | | `web_search` | 网页搜索引擎配置与 `web_search` 工具 |
 | | `voice` | 语音配置、ASR 语音转写与 TTS 语音合成 |
 | | `creation` | 简单生图、ComfyUI 高级生图与视频生成任务 |
+| | `observability.flow` | 活体数据流可观测性外挂通道（`/api/v1/flow/stream` + `/api/v1/flow/snapshot`，12 模块真实数据流向与零开销订阅） |
 | **平台插头（5 项，按插头与探测动态宣告）** | `browser` | 无头/嵌入式浏览器控制（安卓 WebView / 桌面 CDP，按本机探测动态宣告） |
 | | `mobile` | Android 手机自动化操控（无障碍 / 截屏 / Shizuku ADB，20 件 `mobile_*` 工具） |
 | | `device` | 宿主机设备级桥接能力（Android / Windows 专属设备桥） |
@@ -74,7 +75,7 @@ JVM（[ServerProtocol.kt](../../core/server-api/src/main/java/com/mine/mio/core/
 | **工作环境、工作区与文件** | `routes/WorkEnvRoutes.kt`、`FileRoutes.kt` | `/workspaces/*`（工作区真实目录 CRUD、改名、`PATCH /workspaces/{id}/avatar` 改头像）、`/workenvs/*`（多独立容器工作环境管理、无限制宿主机目录/文件浏览 `includeFiles=true`、容器内部文件树读写与导入导出 ZIP）、`/files/stat\|text\|raw`（支持 ETag 304） |
 | **知识库与记忆** | `routes/KnowledgeMemoryRoutes.kt` | `/knowledge/bases/*`（文档导入/搜索/重建/重试/源文）、`/memory/*`（`files` / `file` / `write` / `replace` / `append` / `fields` / `pin` / `reorder`） |
 | **媒体与创作** | `routes/MediaRoutes.kt`、`VoiceAndCreationRoutes.kt` | `/media/images/*`、`upload`、`sign`、`content`（支持 Range）；`/voice/*`（`profiles` / `asr/transcribe` / `tts/synthesize` / `tts/stream-pcm` / `gemini/*`）；`/creation/*`（生图/视频配置与任务队列） |
-| **平台、运维与插件** | `routes/PlatformRoutes.kt`、`OpsAndPluginRoutes.kt` | `/providers/remote-models\|test-connection`、`/linux-env/*`、`/backup/*`（纯标准 ZIP：`estimate`/`inspect`/`export`/`import`/`cancel`）、`/storage/cleaner/*`、`/attachments/*`、`/web-search/*`、`/network-logs/*`、`/session-logs/*`、`/plugins/*`（安装/启停/配置/UI 资产与动作桥） |
+| **平台、运维与插件** | `routes/PlatformRoutes.kt`、`OpsAndPluginRoutes.kt`、`FlowRoutes.kt`（Rust `routes/observability.rs`） | `/providers/remote-models\|test-connection`、`/linux-env/*`、`/backup/*`（纯标准 ZIP：`estimate`/`inspect`/`export`/`import`/`cancel`）、`/storage/cleaner/*`、`/attachments/*`、`/web-search/*`、`/network-logs/*`、`/session-logs/*`、`/flow/snapshot`、`/flow/stream`（独立外挂 SSE）、`/plugins/*`（安装/启停/配置/UI 资产与动作桥） |
 
 ---
 
@@ -99,12 +100,29 @@ JVM（[ServerProtocol.kt](../../core/server-api/src/main/java/com/mine/mio/core/
 | `display_stats` | Token 与速度统计更新 | `usage`、`stats` |
 | `invalidate` | 数据域失效与终态升格 | `scope`（见 `InvalidateScopes` 32 个域）、`id`；终态回复落库时携带 `replyId` + `message` + `versions` 供客户端 0ms 原位升格，**仅 `replyId != null` 才清理服务端 `ServerPartsDeltaTracker`**。 |
 | `session_snapshot` | 会话运行态全量注水 | 包含运行态、审批、待回答、权限、排队、Todo 及 `liveReply*` 在飞回复快照。 |
-| `live_state` / `interactions` / `permission_state` / `pending_queue` / `todo_state` / `hook_executed` / `terminal` | 会话运行态与钩子轨迹实时投影 | 全部由 `RemoteSessionHub` 统一收口并维护按会话 `StateFlow` 盒。 |
+| `live_state` / `interactions` / `permission_state` / `pending_queue` / `todo_state` / `hook_executed` / `terminal` | 会话运行态与钩子轨迹实时投影 | 全部由 `RemoteSessionHub` 统一收口并维护按会话 `StateFlow` 盒；JVM 与 Rust 统一使用大写 `live.phase`（`ASSEMBLING` / `AWAITING_FIRST` / `STREAMING` / `TOOL_EXECUTING` / `AWAITING_ROUND` / `COMPLETED` / `FAILED`）。 |
+
+### 3.3 活体数据流可观测性（Flow Tap）外挂通道契约
+
+为避免高频模块遥测污染 `/api/v1/events` 的 1024 槽业务续传缓冲，活体拓扑观测走**按需订阅的独立示波器通道**（由 `/api/v1/info` 的 `observability.flow` 宣告支持；Android 同进程直连经 `MioApi.system.flowTelemetry.observe(sessionId)` 零 HTTP 消费）：
+
+- **端点**：
+  - `GET /api/v1/flow/snapshot?sessionId=<可选>`：拉取当前 `FlowSnapshot`；
+  - `GET /api/v1/flow/stream?sessionId=<可选>`：独立 SSE 长连接（鉴权同 `/api/v1/events`）；省略 `sessionId` 观察**全节点全局活体流**（含后台记忆提炼、知识库索引、定时任务、多会话并发），传入 `sessionId` 仅观察该会话数据流。
+- **首帧与实时帧**：
+  - 建连首帧立即推送 `event: flow_snapshot`（`{ topologyVersion: 1, serverTimeMs, activeFlows, recentFlows }`，近期环形保留 64 条），保证中途点开实况页立即可见当下在飞连线；
+  - 后续实时推送 `event: flow_signal`（`id: <seq>`），每 15 秒推送 `event: heartbeat`；断开连接自动递减服务端订阅计数，无订阅者时高频 `stream` 脉冲与 `detail` 生成零分配跳过。
+- **12 个标准模块 ID（`from` / `to`）**：
+  `client`、`inbox`、`prompt`、`memory`、`knowledge`、`compaction`、`guard`、`llm`、`tools`、`runtime`、`subagent`、`storage`（其中 `runtime` 通过 `subTarget` 细分为 `workenv.shell` / `workenv.file` / `browser.cdp` / `device.desktop` / `device.mobile` / `mcp.<server>` / `plugin.<id>` / `web_search` / `creation`）。
+- **7 态生命周期（`phase`）**：
+  - 活跃态：`start`（通道开启）、`stream`（150ms 窗口节流持续流脉冲，如 `llm -> client` 实时推字）、`wait`（人工审批 / 退避重试挂起）；
+  - 终态：`ok`、`deny`、`error`、`cancelled`（携带自 `start` 起的真实 `durationMs`；双内核由 RAII / `try-finally` 保证 100% 闭合，杜绝僵尸连线）。
 
 ---
 
 ## 4. 权威源码入口
 
-- 协议与 DTO：`core/server-api/src/main/java/com/mine/mio/core/server/api/`（[ServerEvents.kt](../../core/server-api/src/main/java/com/mine/mio/core/server/api/ServerEvents.kt)、[PartPatchCodec.kt](../../core/server-api/src/main/java/com/mine/mio/core/server/api/PartPatchCodec.kt)）
-- 服务端事件总线与路由：`core/server/src/main/java/com/mine/mio/core/server/`（[ServerEventBus.kt](../../core/server/src/main/java/com/mine/mio/core/server/ServerEventBus.kt)、[MioServerApp.kt](../../core/server/src/main/java/com/mine/mio/core/server/MioServerApp.kt)）
-- 客户端远端核心：`core/remote/src/main/java/com/mine/mio/core/remote/`（[BackendRouter.kt](../../core/remote/src/main/java/com/mine/mio/core/remote/BackendRouter.kt)、[RemoteSessionHub.kt](../../core/remote/src/main/java/com/mine/mio/core/remote/RemoteSessionHub.kt)）
+- 协议与 DTO：`core/server-api/src/main/java/com/mine/mio/core/server/api/`（[ServerEvents.kt](../../core/server-api/src/main/java/com/mine/mio/core/server/api/ServerEvents.kt)、[PartPatchCodec.kt](../../core/server-api/src/main/java/com/mine/mio/core/server/api/PartPatchCodec.kt)）、[FlowTelemetry.kt](../../core/model/src/main/java/com/mine/mio/core/model/observability/FlowTelemetry.kt) 与 Rust [flow.rs](../../core-rs/crates/mio-model/src/flow.rs)
+- 服务端事件总线与路由：`core/server/src/main/java/com/mine/mio/core/server/`（[ServerEventBus.kt](../../core/server/src/main/java/com/mine/mio/core/server/ServerEventBus.kt)、[MioServerApp.kt](../../core/server/src/main/java/com/mine/mio/core/server/MioServerApp.kt)、[FlowRoutes.kt](../../core/server/src/main/java/com/mine/mio/core/server/routes/FlowRoutes.kt)）与 Rust [observability.rs](../../core-rs/crates/mio-server/src/routes/observability.rs)
+- 活体探针中心：JVM [FlowTelemetryHub.kt](../../core/domain/src/main/java/com/mine/mio/core/domain/observability/FlowTelemetryHub.kt) 与 Rust [flow_hub.rs](../../core-rs/crates/mio-session/src/flow_hub.rs)
+- 客户端远端核心：`core/remote/src/main/java/com/mine/mio/core/remote/`（[BackendRouter.kt](../../core/remote/src/main/java/com/mine/mio/core/remote/BackendRouter.kt)、[RemoteSessionHub.kt](../../core/remote/src/main/java/com/mine/mio/core/remote/RemoteSessionHub.kt)、[RemoteFlowTelemetrySource.kt](../../core/remote/src/main/java/com/mine/mio/core/remote/RemoteFlowTelemetrySource.kt)）

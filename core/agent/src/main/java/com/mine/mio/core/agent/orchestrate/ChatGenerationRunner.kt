@@ -21,6 +21,7 @@ import com.mine.mio.core.domain.lifecycle.TurnLifecycleContext
 import com.mine.mio.core.domain.lifecycle.TurnPipelineRegistry
 import com.mine.mio.core.domain.lifecycle.TurnStoppingInput
 import com.mine.mio.core.domain.lifecycle.TurnStoppingResult
+import com.mine.mio.core.domain.observability.FlowTelemetryHub
 import com.mine.mio.core.domain.prompt.memory.StorySceneMemory
 import com.mine.mio.core.domain.prompt.pipeline.ChatPromptAssembler
 import com.mine.mio.core.domain.repository.ChatStreamRepository
@@ -71,6 +72,7 @@ class ChatGenerationRunner(
     pipelineRegistry: TurnPipelineRegistry? = null,
     private val compactionPolicyProvider: () -> StepCompactionPolicy? = { null },
     private val workspaceHookLoader: com.mine.mio.core.domain.workspace.WorkspaceHookLoader? = null,
+    private val flowHub: FlowTelemetryHub = FlowTelemetryHub.shared,
 ) {
     private val declarations = ToolDeclarations(toolCatalog, toolDispatcher, toolDescriptionRepo, mcpServerRepo, revealRegistry)
 
@@ -321,6 +323,7 @@ class ChatGenerationRunner(
             toolDispatcher = toolDispatcher,
             compactor = compactor,
             compactionPolicy = compactionPolicyProvider() ?: ToolLoopCompactionPolicy(compactor),
+            flowHub = flowHub,
             parts = parts,
             stats = stats,
             onDelta = onDelta,

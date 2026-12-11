@@ -56,6 +56,7 @@ fun toolCoreModule(
             questions = get(),
             hooks = effectiveHooks,
             policyRegistry = get(),
+            flowHub = getOrNull() ?: com.mine.mio.core.domain.observability.FlowTelemetryHub.shared,
         )
     }
     single<com.mine.mio.core.domain.tool.ToolOfferPolicy> { get<SessionPermissionController>() }
@@ -78,6 +79,7 @@ fun toolCoreModule(
             revealRegistry = get(),
             includeDefaultSpillHook = registry?.hasStepHook(com.mine.mio.core.tools.ToolOutputSpillHook.HOOK_ID) != true,
             harnessEvents = getOrNull(),
+            flowHub = getOrNull() ?: com.mine.mio.core.domain.observability.FlowTelemetryHub.shared,
         )
     }
 }
