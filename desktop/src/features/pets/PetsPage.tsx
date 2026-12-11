@@ -11,8 +11,9 @@ import {
   PRIMARY_BTN_CLS,
   StatusBanner,
 } from "@/features/settings/sections/SocketGuard";
+import { getShellCapabilities } from "@/api/capabilities";
 import { useChatStore } from "@/store/chatStore";
-import { isTauriDesktop, usePetStore, type PetBindKind } from "@/store/petStore";
+import { usePetStore, type PetBindKind } from "@/store/petStore";
 import { loadPetPack } from "./core/petPackStorage";
 import type { LoadedPetPack, PetPackEntry } from "./core/petPackSpec";
 import { PetCanvasStage } from "./PetCanvasStage";
@@ -32,6 +33,7 @@ export function PetsPage(_props: PetsPageProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const pet = usePetStore();
+  const shellCaps = getShellCapabilities();
   const sessions = useChatStore((s) => s.sessions);
   const assistants = useChatStore((s) => s.assistants);
 
@@ -188,7 +190,7 @@ export function PetsPage(_props: PetsPageProps) {
                     <div>
                       <div className="text-[13px] text-[var(--mio-text)]">Windows 系统桌面悬浮窗</div>
                       <div className="text-[11px] text-[var(--mio-text-muted)]">
-                        {isTauriDesktop()
+                        {shellCaps.desktopPetOverlay
                           ? "无边框透明置顶小窗，支持拖出应用外"
                           : "仅在 Tauri 桌面客户端中启用"}
                       </div>

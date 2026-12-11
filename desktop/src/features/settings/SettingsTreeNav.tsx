@@ -1,12 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { hasNodeCapability, type NodeCapability } from "@/api/capabilities";
 import { AppIcons, type AppIconName } from "@/designsystem/icons/AppIcons";
 import type { SettingsSectionId } from "@/store/navStore";
+import { useNodeStore } from "@/store/nodeStore";
 
 export interface SettingsTreeNode {
   id: string;
   label: string;
   icon: AppIconName;
   section?: SettingsSectionId;
+  requiredCapability?: NodeCapability;
   children?: readonly SettingsTreeNode[];
 }
 
@@ -50,10 +53,10 @@ export const SETTINGS_TREE: readonly SettingsTreeNode[] = [
         icon: "Model",
         children: [
           { id: "providers_general", label: "通用模型", icon: "Model", section: "providers_general" },
-          { id: "providers_image", label: "图像生成", icon: "Image", section: "providers_image" },
-          { id: "providers_asr", label: "语音识别", icon: "Heartbeat", section: "providers_asr" },
-          { id: "providers_tts", label: "语音合成", icon: "Chat", section: "providers_tts" },
-          { id: "providers_video", label: "视频生成", icon: "Video", section: "providers_video" },
+          { id: "providers_image", label: "图像生成", icon: "Image", section: "providers_image", requiredCapability: "creation" },
+          { id: "providers_asr", label: "语音识别", icon: "Heartbeat", section: "providers_asr", requiredCapability: "voice" },
+          { id: "providers_tts", label: "语音合成", icon: "Chat", section: "providers_tts", requiredCapability: "voice" },
+          { id: "providers_video", label: "视频生成", icon: "Video", section: "providers_video", requiredCapability: "creation" },
         ],
       },
       { id: "assistants", label: "角色卡", icon: "Assistant", section: "assistants" },
@@ -80,15 +83,15 @@ export const SETTINGS_TREE: readonly SettingsTreeNode[] = [
         children: [
           { id: "tools_mcp", label: "MCP 服务", icon: "Plugin", section: "tools_mcp" },
           { id: "tools_catalog", label: "工具目录", icon: "Tool", section: "tools_catalog" },
-          { id: "tools_search", label: "联网搜索", icon: "Browser", section: "tools_search" },
-          { id: "tools_plugins", label: "插件管理", icon: "Layers", section: "tools_plugins" },
+          { id: "tools_search", label: "联网搜索", icon: "Browser", section: "tools_search", requiredCapability: "web_search" },
+          { id: "tools_plugins", label: "插件管理", icon: "Layers", section: "tools_plugins", requiredCapability: "plugins" },
         ],
       },
-      { id: "skills", label: "技能", icon: "Skill", section: "skills" },
-      { id: "knowledge", label: "知识库", icon: "Knowledge", section: "knowledge" },
-      { id: "memory", label: "记忆", icon: "Memory", section: "memory" },
-      { id: "workenv", label: "工作环境", icon: "WorkEnv", section: "workenv" },
-      { id: "automation", label: "自动化", icon: "Automation", section: "automation" },
+      { id: "skills", label: "技能", icon: "Skill", section: "skills", requiredCapability: "skills" },
+      { id: "knowledge", label: "知识库", icon: "Knowledge", section: "knowledge", requiredCapability: "knowledge" },
+      { id: "memory", label: "记忆", icon: "Memory", section: "memory", requiredCapability: "memory" },
+      { id: "workenv", label: "工作环境", icon: "WorkEnv", section: "workenv", requiredCapability: "workenv" },
+      { id: "automation", label: "自动化", icon: "Automation", section: "automation", requiredCapability: "automation" },
     ],
   },
   {
@@ -97,7 +100,7 @@ export const SETTINGS_TREE: readonly SettingsTreeNode[] = [
     icon: "Database",
     children: [
       { id: "data_backup", label: "数据与备份", icon: "Database", section: "data_backup" },
-      { id: "media", label: "媒体管理", icon: "Storage", section: "media" },
+      { id: "media", label: "媒体管理", icon: "Storage", section: "media", requiredCapability: "media" },
     ],
   },
   {
@@ -168,6 +171,26 @@ interface SettingsTreeNavProps {
  * - 原生递归支持二级与三级内嵌展开。
  */
 export function SettingsTreeNav({ activeSection, onSelectSection }: SettingsTreeNavProps) {
+  const serverInfo = useNodeStore((s) => s.serverInfo);
+
+  const visibleTree = useMemo(() => {
+    function filterNodes(nodes: readonly SettingsTreeNode[]): SettingsTreeNode[] {
+      const out: SettingsTreeNode[] = [];
+      for (const n of nodes) {
+        if (!hasNodeCapability(serverInfo, n.requiredCapability)) continue;
+        if (n.children) {
+          const kids = filterNodes(n.children);
+          if (kids.length === 0) continue;
+          out.push({ ...n, children: kids });
+        } else {
+          out.push(n);
+        }
+      }
+      return out;
+    }
+    return filterNodes(SETTINGS_TREE);
+  }, [serverInfo]);
+
   const [expanded, setExpanded] = useState<Record<string, boolean>>(() => {
     const init: Record<string, boolean> = {};
     for (const id of collectAncestorIds(SETTINGS_TREE, activeSection)) {
@@ -280,7 +303,7 @@ export function SettingsTreeNav({ activeSection, onSelectSection }: SettingsTree
 
   return (
     <nav aria-label="设置导航" className="pb-6">
-      {renderNodes(SETTINGS_TREE, 0)}
+      {renderNodes(visibleTree, 0)}
     </nav>
   );
 }

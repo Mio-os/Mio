@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { getShellCapabilities, splitDeclaredCapabilities } from "@/api/capabilities";
 import type { SavedNodeProfile } from "@/api/types";
 import { EntityCard } from "@/designsystem/components/EntityCard";
 import { IconButton } from "@/designsystem/components/IconButton";
@@ -22,6 +23,8 @@ export function NodesSection({ onConnect, createSignal }: NodesSectionProps) {
 
   const [editing, setEditing] = useState<SavedNodeProfile | null>(null);
   const lastSignalRef = useRef(createSignal);
+  const shellCaps = useMemo(() => getShellCapabilities(), []);
+  const nodeCaps = useMemo(() => splitDeclaredCapabilities(node.serverInfo), [node.serverInfo]);
 
   useEffect(() => {
     if (createSignal > lastSignalRef.current) {
@@ -51,41 +54,86 @@ export function NodesSection({ onConnect, createSignal }: NodesSectionProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      <EntityCard className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <span
-            className={`h-2.5 w-2.5 rounded-full ${
-              node.status === "connected"
-                ? "bg-[var(--mio-success)]"
-                : node.status === "error"
-                  ? "bg-[var(--mio-danger)]"
-                  : "bg-[var(--mio-outline)]"
-            }`}
-          />
-          <div>
-            <div className="text-[13.5px] font-semibold text-[var(--mio-text)]">
-              {node.serverInfo?.name ||
-                (node.status === "connecting"
-                  ? "连接中…"
-                  : node.status === "connected"
-                    ? "已连接"
-                    : "未连接节点")}
-            </div>
-            {node.serverInfo && (
-              <div className="text-[11.5px] text-[var(--mio-text-muted)]">
-                {node.serverInfo.platform} · {node.serverInfo.runtimeMode} · v
-                {node.serverInfo.protocolVersion} · {chat.workspaces.length} 工作区 /{" "}
-                {chat.sessions.length} 会话
+      <EntityCard className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <span
+              className={`h-2.5 w-2.5 rounded-full ${
+                node.status === "connected"
+                  ? "bg-[var(--mio-success)]"
+                  : node.status === "error"
+                    ? "bg-[var(--mio-danger)]"
+                    : "bg-[var(--mio-outline)]"
+              }`}
+            />
+            <div>
+              <div className="text-[13.5px] font-semibold text-[var(--mio-text)]">
+                {node.serverInfo?.name ||
+                  (node.status === "connecting"
+                    ? "连接中…"
+                    : node.status === "connected"
+                      ? "已连接"
+                      : "未连接节点")}
               </div>
-            )}
+              {node.serverInfo && (
+                <div className="text-[11.5px] text-[var(--mio-text-muted)]">
+                  {node.serverInfo.platform} · {node.serverInfo.runtimeMode} · v
+                  {node.serverInfo.protocolVersion} · {chat.workspaces.length} 工作区 /{" "}
+                  {chat.sessions.length} 会话
+                </div>
+              )}
+            </div>
           </div>
+
+          {node.status === "connected" && (
+            <button type="button" onClick={() => node.disconnect()} className={GHOST_BTN_CLS}>
+              断开连接
+            </button>
+          )}
         </div>
 
-        {node.status === "connected" && (
-          <button type="button" onClick={() => node.disconnect()} className={GHOST_BTN_CLS}>
-            断开连接
-          </button>
+        {/* 双能力表直观呈现：远端节点能力（/api/v1/info）与本机桌面壳能力严格分表 */}
+        {node.status === "connected" && (nodeCaps.core.length > 0 || nodeCaps.platform.length > 0) && (
+          <div className="flex flex-col gap-2 border-t border-[var(--mio-border)]/60 pt-2.5">
+            <div className="text-[11px] font-medium text-[var(--mio-text-muted)]">
+              当前节点能力（{nodeCaps.core.length + nodeCaps.platform.length}）
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {nodeCaps.platform.map((cap) => (
+                <span
+                  key={cap.id}
+                  title={cap.id}
+                  className="rounded-full bg-[var(--mio-accent-soft)]/70 px-2.5 py-0.5 text-[11px] font-medium text-[var(--mio-accent-soft-fg)]"
+                >
+                  {cap.label}
+                </span>
+              ))}
+              {nodeCaps.core.map((cap) => (
+                <span
+                  key={cap.id}
+                  title={cap.id}
+                  className="rounded-full bg-[var(--mio-surface-container)] px-2.5 py-0.5 text-[11px] text-[var(--mio-text-muted)]"
+                >
+                  {cap.label}
+                </span>
+              ))}
+            </div>
+          </div>
         )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--mio-border)]/60 pt-2.5 text-[11.5px] text-[var(--mio-text-muted)]">
+          <span>
+            本机壳子：{shellCaps.isTauri ? `Tauri 2 (${shellCaps.os})` : "浏览器调试壳"}
+          </span>
+          <div className="flex flex-wrap gap-1.5">
+            <span className="rounded-full bg-[var(--mio-surface-container)] px-2 py-0.5 text-[10.5px]">
+              悬浮伙伴：{shellCaps.desktopPetOverlay ? "原生置顶" : "应用内"}
+            </span>
+            <span className="rounded-full bg-[var(--mio-surface-container)] px-2 py-0.5 text-[10.5px]">
+              本地 Sidecar：{shellCaps.sidecarSupported ? "就绪" : "仅桌面壳"}
+            </span>
+          </div>
+        </div>
       </EntityCard>
 
       {node.error && (
