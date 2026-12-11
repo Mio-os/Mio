@@ -46,6 +46,8 @@ pub fn ops_routes() -> Router<Arc<AppState>> {
         .route("/plugins/{id}/config", get(get_plugin_config))
         .route("/plugins/{id}/config/{key}", put(set_plugin_config))
         .route("/plugins/{id}/invoke/{handler}", post(invoke_plugin_handler))
+        .route("/plugins/{id}/ui-asset", get(get_plugin_ui_asset))
+        .route("/plugins/{id}/ui-action/{handler}", post(invoke_plugin_handler))
         // Media (signed URL + HTTP byte-Range streaming)
         .route("/media/images", get(list_media))
         .route("/media/upload", post(upload_media))
@@ -289,6 +291,28 @@ async fn set_plugin_config(
             Json(BoolResponseDto { ok: true }).into_response()
         }
         Err(e) => internal_error(e),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct PluginUiAssetQuery {
+    #[serde(default)]
+    path: String,
+}
+
+async fn get_plugin_ui_asset(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Query(q): Query<PluginUiAssetQuery>,
+) -> Response {
+    match state.kernel.plugins().read_ui_asset(&id, &q.path) {
+        Ok((bytes, mime)) => axum::response::Response::builder()
+            .status(StatusCode::OK)
+            .header(CONTENT_TYPE, mime)
+            .body(axum::body::Body::from(bytes))
+            .unwrap()
+            .into_response(),
+        Err(msg) => not_found(msg),
     }
 }
 

@@ -1,5 +1,6 @@
 //! 工作区文件八件套、ripgrep 级检索、异步终端进程、三档权限审批与 MCP/技能加载（M2 核心）。
 
+pub mod browser_tools;
 pub mod interaction;
 pub mod mcp;
 pub mod patch_git;
@@ -14,6 +15,7 @@ pub mod web_search;
 pub mod workenv_files;
 pub mod workspace;
 
+pub use browser_tools::register_browser_tools;
 pub use interaction::{AskUserTool, InteractionHub, TodoWriteTool};
 pub use mcp::{McpClient, McpRemoteTool, McpToolAdapter};
 pub use patch_git::{

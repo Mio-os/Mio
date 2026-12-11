@@ -1,6 +1,6 @@
 # Mio 模块与核心入口地图
 
-> 最后核对：2026-12-10 · 模块清单权威源：`settings.gradle.kts` / `core-rs/Cargo.toml` · 依赖红线：`./gradlew architectureBoundaryGate`
+> 最后核对：2026-12-11 · 模块清单权威源：`settings.gradle.kts` / `core-rs/Cargo.toml` · 依赖红线：`./gradlew architectureBoundaryGate`
 >
 > 按 [docs-rules.md](../claude/docs-rules.md) §6 规范，本文件仅维护**仓库顶层结构、全部 Gradle 模块职责与核心入口路径**，不再手工维护数千行逐文件细账；具体文件以源码树为准。
 
@@ -134,14 +134,14 @@ MineChat/
 |---|---|---|
 | `mio-model` | 领域模型、`PartPatch` 增量补丁、`ServerEvent` SSE 信封与 `/api/v1/*` 线协议 DTO | `chat.rs`、`part_patch.rs`、`prompt.rs`、`tools.rs`、`knowledge.rs`、`ops.rs` |
 | `mio-db` | Bundled SQLite 兼容 Room `MioDatabase` v3 全表读写、SHA-256 溢出分片与异步阻塞隔离 | `schema.rs`、`blob_store.rs`、`entities.rs`、`messages.rs`、`presets.rs`、`tools.rs` |
-| `mio-llm` | 四协议全异步流式引擎（OpenAI / Responses / Claude / Gemini）、看门狗与指数退避重试 | `client.rs`、`retry.rs`、`format/{openai,responses,claude,gemini}.rs` |
+| `mio-llm` | 四协议全异步流式引擎（OpenAI / Responses / Claude / Gemini）、远端 `/embeddings` & `/rerank`、生图/ComfyUI/视频/ASR+TTS 多模态 HTTP 管线 | `client.rs`、`embeddings.rs`、`multimodal.rs`、`retry.rs`、`format/{openai,responses,claude,gemini}.rs` |
 | `mio-prompt` | 单轨显式预设编译管线、递归宏引擎、`fancy-regex` 显示正则与四门禁压缩规划 | `preset.rs`、`macro_engine.rs`、`builder.rs`、`regex_engine.rs`、`compression.rs` |
-| `mio-tools` | 通用工具注册/目录/描述覆写、平台插槽（`BrowserBackend`/`JsSandboxBackend`/`PlatformAdapters`）、工作区文件/搜索/终端/审批、MCP/技能与全平台 `web_search`/`web_grab` | `registry.rs`、`platform.rs`、`workenv_files.rs`、`search.rs`、`process.rs`、`interaction.rs`、`mcp.rs`、`skills.rs`、`workspace.rs`、`web_search.rs`、`web_grab.rs` |
+| `mio-tools` | 通用工具注册/目录/描述覆写、平台插槽（`BrowserBackend`/`JsSandboxBackend`/`PlatformAdapters`）、12 件公共 `browser_*` 壳、`apply_patch`/`git`/ZIP 导出、`search_tools`、文件/搜索/终端/审批、MCP/技能与 `web_search`/`web_grab` | `registry.rs`、`platform.rs`、`browser_tools.rs`、`patch_git.rs`、`search_tools.rs`、`workenv_files.rs`、`search.rs`、`process.rs`、`interaction.rs`、`mcp.rs`、`skills.rs`、`workspace.rs`、`web_search.rs`、`web_grab.rs` |
 | `mio-knowledge` | 独立 `knowledge.db`（FTS5 BM25 + 余弦向量 RRF 混合检索）与 `memory.db` 两层记忆（乐观锁 + 四宏池） | `chunker.rs`、`knowledge_db.rs`、`memory_db.rs`、`tools.rs` |
 | `mio-session` | Append-only JSONL 轨迹账本、SHA-256 gzip Prompt 快照、步级检查点与 AES-256-GCM `.mcb` 备份 | `jsonl_log.rs`、`snapshot_store.rs`、`checkpoint.rs`、`backup.rs` |
-| `mio-plugin` | 插件清单校验、三档安装期风险围栏与跨进程 Node `--permission` JS 沙箱 | `manifest.rs`、`store.rs`、`sandbox.rs` |
-| `mio-platform-desktop` | 桌面端（Windows / macOS / Linux）专属平台插头：Node `--permission` 沙箱与无头 CDP 浏览器适配 | `core-rs/crates/mio-platform-desktop/src/lib.rs` |
-| `mio-agent` | 纯异步 `AgentLoop`（KV 前缀锁定 + 步边界 Steer 插话）、三档 `SessionInbox` 与 `RoundStreamApplier` | `loop_runner.rs`、`inbox.rs`、`stream_applier.rs`、`ports.rs` |
-| `mio-kernel` | 每会话独立 Tokio Actor 调度、平台插槽装配、子代理级联取消、Cron 自动化调度器与 HMAC 签名媒体仓库 | `lib.rs`、`actor.rs`、`runner.rs`、`subagent.rs`、`automation.rs`、`media.rs` |
-| `mio-server` | Axum HTTP/SSE 服务端（`mio-server-rs`）、1024 槽 `ServerEventBus` 与全量 `/api/v1/*` 路由 | `main.rs`、`lib.rs`、`event_bus.rs`、`routes/{core,assets,workenv,knowledge_memory,ops,runtime}.rs` |
+| `mio-plugin` | 插件清单校验、三档安装期风险围栏、UI 静态资源服务、WebSocket 桥接与跨进程 Node `--permission` JS 沙箱 | `manifest.rs`、`store.rs`、`sandbox.rs`、`ws_bridge.rs` |
+| `mio-platform-desktop` | 桌面端（Windows / macOS / Linux）专属平台插头：Node `--permission` 沙箱与 `tokio-tungstenite` 异步 CDP 无头浏览器（自动探测 Chrome/Edge） | `lib.rs`、`cdp_browser.rs` |
+| `mio-agent` | 纯异步 `AgentLoop`（KV 前缀锁定 + 步边界 Steer 插话）、10 钩子 `AgentHookBus`、三档 `SessionInbox` 与 `RoundStreamApplier` | `loop_runner.rs`、`hooks.rs`、`inbox.rs`、`stream_applier.rs`、`ports.rs` |
+| `mio-kernel` | 每会话独立 Tokio Actor 调度、平台插槽装配、`KnowledgePipeline`、`MemoryAutoExtractor`、`appconfig` 五件套、多模态创作与语音、子代理/自动化/媒体 | `lib.rs`、`actor.rs`、`runner.rs`、`knowledge_ops.rs`、`memory_extractor.rs`、`appconfig_tools.rs`、`creation.rs`、`subagent.rs`、`automation.rs`、`media.rs` |
+| `mio-server` | Axum HTTP/SSE 服务端（`mio-server-rs`）、1024 槽 `ServerEventBus` 与全量 `/api/v1/*` 路由（12 项能力全宣告） | `main.rs`、`lib.rs`、`event_bus.rs`、`routes/{core,assets,workenv,knowledge_memory,ops,creation,runtime}.rs` |
 | `mio-ffi` | Tauri 2 同进程直嵌（`EmbeddedMioServer`）与跨语言 C-ABI 符号导出薄壳 | `core-rs/crates/mio-ffi/src/lib.rs` |

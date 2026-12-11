@@ -3,10 +3,12 @@
 pub mod manifest;
 pub mod sandbox;
 pub mod store;
+pub mod ws_bridge;
 
 pub use manifest::{classify_risk, validate_manifest};
 pub use sandbox::{NodeJsSandbox, PluginToolAdapter};
 pub use store::PluginStore;
+pub use ws_bridge::ws_exchange;
 
 pub const CRATE_NAME: &str = "mio-plugin";
 
