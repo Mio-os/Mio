@@ -1,75 +1,26 @@
 import type {
-  AdvancedImageGenRequest,
-  ComfyImageJob,
-  ComfyImageJobSubmitRequest,
-  ComfyWorkflow,
-  MediaUploadResult,
-  SimpleImageGenRequest,
-  VideoSubmitRequest,
-  VideoTask,
+  AdvancedImageGenRequest, ComfyImageJob, ComfyImageJobSubmitRequest, ComfyWorkflow,
+  MediaUploadResult, SimpleImageGenRequest, VideoSubmitRequest, VideoTask,
 } from "./creationTypes";
 import type {
-  AdvancedImageAccess,
-  AdvancedImageProfile,
-  AutomationTask,
-  BackgroundJobSnapshot,
-  BundledSkill,
-  DataBackupEstimate,
-  DataBackupResult,
-  GalleryImageStorage,
-  HostDirectoryListing,
-  HostDirectoryRoots,
-  InstalledPlugin,
-  KnowledgeBase,
-  KnowledgeDocument,
-  KnowledgeSearchHit,
-  McpServer,
-  MediaImageEntry,
-  MemoryCategory,
-  MemoryFile,
-  MemoryScope,
-  NetworkLogEntry,
-  OrphanCleanResult,
-  OrphanScanReport,
-  PluginInstallRequest,
-  ProviderTestResponse,
-  RegexGroupWithCount,
-  RegexScript,
-  SessionLogRecord,
-  SkillSummary,
-  StagedPlugin,
-  StorageStats,
-  TavernPreset,
-  ToolCatalogItem,
-  ToolSettings,
-  UsageStats,
-  UserProfile,
-  VideoAccess,
-  VideoProfile,
-  VoiceProfile,
-  WebSearchSettings,
-  WorkEnv,
-  WorkEnvCapability,
+  AdvancedImageAccess, AdvancedImageProfile, AutomationTask, BackgroundJobSnapshot,
+  BundledSkill, DataBackupEstimate, DataBackupResult, GalleryImageStorage,
+  HostDirectoryListing, HostDirectoryRoots, InstalledPlugin, KnowledgeBase,
+  KnowledgeDocument, KnowledgeSearchHit, McpServer, MediaImageEntry, MemoryCategory,
+  MemoryFile, MemoryScope, NetworkLogEntry, OrphanCleanResult, OrphanScanReport,
+  PluginInstallRequest, ProviderTestResponse, RegexGroupWithCount, RegexScript,
+  SessionLogRecord, SkillSummary, StagedPlugin, StorageStats, TavernPreset,
+  ToolCatalogItem, ToolSettings, UsageStats, UserProfile, VideoAccess, VideoProfile,
+  VoiceProfile, WebSearchSettings, WorkEnv, WorkEnvCapability,
 } from "./configTypes";
+import { dispatchFlowSseFrame, type FlowSnapshot, type FlowStreamHandlers } from "./flowTypes";
 import { HttpTransport } from "./httpTransport";
 import type { MioBackendClient } from "./socketContract";
 import type {
-  Assistant,
-  ChatSession,
-  HealthResponse,
-  ModelInfo,
-  Provider,
-  SelectionState,
-  SendChatRequest,
-  SendChatResponse,
-  ServerEventEnvelope,
-  ServerInfoResponse,
-  SessionConfig,
-  SessionPermission,
-  SessionPermissionState,
-  SessionSnapshot,
-  SessionTimeline,
-  Workspace,
+  Assistant, ChatSession, HealthResponse, ModelInfo, Provider, SelectionState,
+  SendChatRequest, SendChatResponse, ServerEventEnvelope, ServerInfoResponse,
+  SessionConfig, SessionPermission, SessionPermissionState, SessionSnapshot,
+  SessionTimeline, Workspace,
 } from "./types";
 
 const enc = encodeURIComponent;
@@ -572,14 +523,33 @@ export class HttpMioClient implements MioBackendClient {
   fetchVideoBlob = (id: string): Promise<Blob> =>
     this.http.getBlob(`/creation/videos/${enc(id)}/file`);
 
-  // ── 14. 调试与后台中心 ──
+  // ── 14. 调试、活体流探针与后台中心 ──
   listNetworkLogs = (): Promise<NetworkLogEntry[]> =>
     this.http.getOptionalJson("/network-logs", []);
   clearNetworkLogs = async (): Promise<void> => {
     await this.http.requestJson("DELETE", "/network-logs");
   };
   readSessionLogs = (sessionId: string): Promise<SessionLogRecord[]> =>
-    this.http.getOptionalJson(`/sessions/${enc(sessionId)}/trace?limit=200`, []);
+    this.http.getOptionalJson(`/session-logs/${enc(sessionId)}?limit=1000`, []);
+  getPromptSnapshot = async (hash: string): Promise<string | null> => {
+    const res = await this.http.getOptionalJson<{ value?: string } | null>(
+      `/session-logs/snapshots/${enc(hash)}`,
+      null,
+    );
+    return res?.value ?? null;
+  };
+  getFlowSnapshot = (sessionId?: string | null): Promise<FlowSnapshot | null> => {
+    const q = sessionId ? `?sessionId=${enc(sessionId)}` : "";
+    return this.http.getOptionalJson<FlowSnapshot | null>(`/flow/snapshot${q}`, null);
+  };
+  subscribeFlowStream = (sessionId: string | null, handlers: FlowStreamHandlers): (() => void) => {
+    const q = sessionId ? `?sessionId=${enc(sessionId)}` : "";
+    return this.http.subscribeNamedSse(
+      `/flow/stream${q}`,
+      (eventName, data) => dispatchFlowSseFrame(eventName, data, handlers),
+      (err) => handlers.onError?.(err),
+    );
+  };
   listSubagentSessions = (parentSessionId: string): Promise<ChatSession[]> =>
     this.http.getOptionalJson(`/sessions?parentSessionId=${enc(parentSessionId)}`, []);
   listBackgroundJobs = (): Promise<BackgroundJobSnapshot[]> =>

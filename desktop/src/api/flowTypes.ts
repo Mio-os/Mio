@@ -1,0 +1,103 @@
+/**
+ * 活体数据流可观测性（Flow Tap）标准协议模型：
+ * 1:1 逐字对齐 `design/docs/Client-Server协议与API契约.md` §3.3、
+ * JVM `FlowModules`/`FlowPhase` 与 Rust `core-rs/crates/mio-model/src/flow.rs`。
+ */
+
+export const FLOW_MODULE_IDS = [
+  "client",
+  "inbox",
+  "prompt",
+  "memory",
+  "knowledge",
+  "compaction",
+  "guard",
+  "llm",
+  "tools",
+  "runtime",
+  "subagent",
+  "storage",
+] as const;
+
+export type FlowModuleId = (typeof FLOW_MODULE_IDS)[number];
+
+export type FlowPhase =
+  | "start"
+  | "stream"
+  | "wait"
+  | "ok"
+  | "deny"
+  | "error"
+  | "cancelled";
+
+export function isFlowModuleId(raw: string): raw is FlowModuleId {
+  return (FLOW_MODULE_IDS as readonly string[]).includes(raw);
+}
+
+export function isTerminalFlowPhase(phase: string): boolean {
+  return phase === "ok" || phase === "deny" || phase === "error" || phase === "cancelled";
+}
+
+export interface FlowSignal {
+  flowId: string;
+  seq: number;
+  ts: number;
+  sessionId?: string | null;
+  runId?: string | null;
+  from: string;
+  to: string;
+  subTarget?: string | null;
+  phase: FlowPhase | string;
+  label: string;
+  bytes?: number | null;
+  count?: number | null;
+  durationMs?: number | null;
+  detail?: string | null;
+}
+
+export interface FlowSnapshot {
+  topologyVersion: number;
+  serverTimeMs: number;
+  activeFlows: FlowSignal[];
+  recentFlows: FlowSignal[];
+}
+
+export type FlowStreamScope = "session" | "global";
+
+export interface FlowStreamHandlers {
+  onSnapshot: (snapshot: FlowSnapshot) => void;
+  onSignal: (signal: FlowSignal) => void;
+  onHeartbeat?: (serverTimeMs: number) => void;
+  onError?: (err: Error) => void;
+}
+
+/** 统一解析 `/api/v1/flow/stream` 的命名 SSE 帧并派发给调用方。 */
+export function dispatchFlowSseFrame(
+  eventName: string,
+  data: string,
+  handlers: FlowStreamHandlers,
+) {
+  if (!data) return;
+  try {
+    const parsed = JSON.parse(data) as Record<string, unknown>;
+    if (eventName === "flow_snapshot") {
+      handlers.onSnapshot({
+        topologyVersion: Number(parsed.topologyVersion ?? 1),
+        serverTimeMs: Number(parsed.serverTimeMs ?? Date.now()),
+        activeFlows: Array.isArray(parsed.activeFlows) ? (parsed.activeFlows as FlowSignal[]) : [],
+        recentFlows: Array.isArray(parsed.recentFlows) ? (parsed.recentFlows as FlowSignal[]) : [],
+      });
+    } else if (eventName === "flow_signal" || (!eventName && typeof parsed.flowId === "string")) {
+      handlers.onSignal(parsed as unknown as FlowSignal);
+    } else if (eventName === "heartbeat") {
+      const ts = Number(
+        parsed.timestampMs ??
+          (parsed.event as Record<string, unknown> | undefined)?.serverTimeMs ??
+          Date.now(),
+      );
+      handlers.onHeartbeat?.(ts);
+    }
+  } catch {
+    // 忽略非 JSON 保活注释帧
+  }
+}
