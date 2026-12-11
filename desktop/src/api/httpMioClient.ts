@@ -15,11 +15,6 @@ import type {
 } from "./configTypes";
 import { dispatchFlowSseFrame, type FlowSnapshot, type FlowStreamHandlers } from "./flowTypes";
 import { HttpTransport } from "./httpTransport";
-import {
-  invokeLocalHostDirs,
-  invokeLocalHostMkdir,
-  invokeLocalHostRoots,
-} from "./localHostFs";
 import type { MioBackendClient } from "./socketContract";
 import type {
   Assistant, ChatSession, HealthResponse, ModelInfo, Provider, SelectionState,
@@ -398,62 +393,31 @@ export class HttpMioClient implements MioBackendClient {
   listWorkEnvs = (): Promise<WorkEnv[]> => this.http.getOptionalJson("/workenvs", []);
   getWorkEnvCapabilities = (): Promise<WorkEnvCapability | null> =>
     this.http.getOptionalJson<WorkEnvCapability | null>("/workenvs/capabilities", null);
-  browseHostRoots = async (workenvId = ""): Promise<HostDirectoryRoots> => {
-    try {
-      return await this.http.requestJson<HostDirectoryRoots>(
-        "GET",
-        `/workenvs/fs/roots?workenvId=${enc(workenvId)}`,
-      );
-    } catch {
-      if (this.http.isLoopback()) {
-        const local = await invokeLocalHostRoots();
-        if (local) return local;
-      }
-      return { osName: "", defaultPath: "", roots: [], hostAccessGranted: true };
-    }
-  };
-  listHostDirectories = async (
+  browseHostRoots = (workenvId = ""): Promise<HostDirectoryRoots> =>
+    this.http.getOptionalJson<HostDirectoryRoots>(
+      `/workenvs/fs/roots?workenvId=${enc(workenvId)}`,
+      { osName: "", defaultPath: "", roots: [], hostAccessGranted: true },
+    );
+  listHostDirectories = (
     path: string,
     workenvId = "",
     includeFiles = false,
-  ): Promise<HostDirectoryListing> => {
-    try {
-      return await this.http.requestJson<HostDirectoryListing>(
-        "GET",
-        `/workenvs/fs/dirs?workenvId=${enc(workenvId)}&path=${enc(path)}&includeFiles=${includeFiles ? "true" : "false"}`,
-      );
-    } catch {
-      if (this.http.isLoopback()) {
-        const local = await invokeLocalHostDirs(path, includeFiles);
-        if (local) return local;
-      }
-      return {
-        currentPath: path,
-        entries: [],
-        canCreate: false,
-        error: "当前节点内核暂未开放宿主机目录浏览接口",
-      };
-    }
-  };
+  ): Promise<HostDirectoryListing> =>
+    this.http.getOptionalJson<HostDirectoryListing>(
+      `/workenvs/fs/dirs?workenvId=${enc(workenvId)}&path=${enc(path)}&includeFiles=${includeFiles ? "true" : "false"}`,
+      { currentPath: path, entries: [], canCreate: false, error: "读取目录失败" },
+    );
   createHostDirectory = async (
     parentPath: string,
     name: string,
     workenvId = "",
   ): Promise<string | null> => {
-    try {
-      const res = await this.http.requestJson<{ value?: string | null }>("POST", "/workenvs/fs/mkdir", {
-        workenvId,
-        parentPath,
-        name,
-      });
-      return res.value ?? null;
-    } catch (err) {
-      if (this.http.isLoopback()) {
-        const created = await invokeLocalHostMkdir(parentPath, name);
-        if (created) return created;
-      }
-      throw err;
-    }
+    const res = await this.http.requestJson<{ value?: string | null }>("POST", "/workenvs/fs/mkdir", {
+      workenvId,
+      parentPath,
+      name,
+    });
+    return res.value ?? null;
   };
   createWorkEnv = (name: string): Promise<WorkEnv> =>
     this.http.requestJson("POST", "/workenvs", { name });
