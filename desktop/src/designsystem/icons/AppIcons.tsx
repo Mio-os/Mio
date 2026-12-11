@@ -1,4 +1,4 @@
-import { ChevronDown, Loader2, Pin, PinOff, User, Wifi, WifiOff } from "lucide-react";
+import { ChevronDown, Copy, Loader2, Pin, PinOff, Square, User, Wifi, WifiOff } from "lucide-react";
 import {
   MioAddIcon,
   MioAgentIcon,
@@ -175,6 +175,8 @@ export const AppIcons = {
   ChevronLeft: MioChevronLeftIcon,
   ChevronRight: MioChevronRightIcon,
   ChevronsUpDown: MioChevronsUpDownIcon,
+  WindowMaximize: Square,
+  WindowRestore: Copy,
 } as const;
 
 export type AppIconName = keyof typeof AppIcons;

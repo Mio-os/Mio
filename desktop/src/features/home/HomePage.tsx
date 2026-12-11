@@ -1,10 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { AssistantUsageSummary, ModelUsageSummary, UsageMetrics, UsageStats } from "@/api/configTypes";
-import {
-  FolderTroughTabs,
-  OverlayFolderShell,
-  type FolderTroughTab,
-} from "@/designsystem/components/OverlayFolderShell";
+import { SegmentedPill, type SegmentedOption } from "@/designsystem/components/SegmentedPill";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
@@ -14,11 +10,11 @@ import { HomeTrendChart, type HomeTrendMetric, type HomeTrendWindow } from "./Ho
 
 type UsageRange = "today" | "7d" | "30d" | "all";
 
-const RANGE_TABS: readonly FolderTroughTab<UsageRange>[] = [
-  { value: "today", label: "今日", icon: <AppIcons.Heartbeat className="h-4 w-4" /> },
-  { value: "7d", label: "7 天", icon: <AppIcons.Usage className="h-4 w-4" /> },
-  { value: "30d", label: "30 天", icon: <AppIcons.Layers className="h-4 w-4" /> },
-  { value: "all", label: "全部", icon: <AppIcons.Database className="h-4 w-4" /> },
+const RANGE_TABS: readonly SegmentedOption<UsageRange>[] = [
+  { value: "today", label: "今日" },
+  { value: "7d", label: "7 天" },
+  { value: "30d", label: "30 天" },
+  { value: "all", label: "全部" },
 ];
 
 function pickMetrics(stats: UsageStats | null, range: UsageRange): UsageMetrics | null {
@@ -82,7 +78,7 @@ interface HomePageProps {
 /**
  * 全屏覆盖页：主页（采用文件夹凸耳卡纸外壳 + 顶部凹槽时间胶囊 + 无框轻量化指标行 + 趋势图与双维分布）。
  */
-export function HomePage({ onBack }: HomePageProps) {
+export function HomePage(_props: HomePageProps) {
   const [range, setRange] = useState<UsageRange>("7d");
   const [trendMetric, setTrendMetric] = useState<HomeTrendMetric>("tokens");
   const [trendWindow, setTrendWindow] = useState<HomeTrendWindow>(7);
@@ -128,13 +124,13 @@ export function HomePage({ onBack }: HomePageProps) {
   const nodeProfile = usage?.nodeProfile ?? null;
 
   return (
-    <OverlayFolderShell
-      title="主页"
-      onBack={onBack}
-      troughRight={<FolderTroughTabs value={range} options={RANGE_TABS} onChange={setRange} />}
-    >
-      <div className="min-h-0 flex-1 overflow-y-auto px-7 pb-8 pt-6">
-        <div className="mx-auto flex w-full max-w-[var(--mio-page-column)] flex-col gap-6">
+    <div className="min-h-0 flex-1 overflow-y-auto px-7 pb-8 pt-6">
+      <div className="mx-auto flex w-full max-w-[var(--mio-page-column)] flex-col gap-6">
+        {/* 页内轻量顶条：右侧时间范围切换 */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="text-[13px] font-medium text-[var(--mio-text-muted)]">用量与节点总览</div>
+          <SegmentedPill value={range} options={RANGE_TABS} onChange={setRange} size="sm" />
+        </div>
           {/* 第一层：左侧主角节点活跃卡 + 右侧无框大字指标行与轻过滤胶囊（对齐灵感图层次） */}
           <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:gap-8">
             {/* 左侧紧凑圆角节点状态卡 */}
@@ -267,9 +263,8 @@ export function HomePage({ onBack }: HomePageProps) {
               启用日期 {formatFirstDate(nodeProfile?.firstUsedAt)} · 累计启动 {activity.launchCount} 次
             </div>
           </div>
-        </div>
       </div>
-    </OverlayFolderShell>
+    </div>
   );
 }
 

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
+import { DesktopFolderFrame } from "@/designsystem/components/DesktopFolderFrame";
 import { ChatPage } from "@/features/chat/ChatPage";
 import { ChatSidebar } from "@/features/chat/sidebar/ChatSidebar";
 import { CreationPage } from "@/features/creation/CreationPage";
@@ -97,51 +98,59 @@ export function AppShell() {
   );
 
   const connected = node.status === "connected" && node.client !== null;
+  const activeWorkspace =
+    chat.workspaces.find((w) => w.id === chat.activeWorkspaceId) ?? chat.workspaces[0] ?? null;
 
   const backToChat = useCallback(() => {
     nav.setActivePage("chat");
   }, [nav]);
 
   return (
-    <div className="mio-bg-canvas flex h-full w-full overflow-hidden text-[var(--mio-text)]">
-      {nav.activePage === "chat" && chat.sidebarOpen && (
-        <ChatSidebar
-          workspaces={chat.workspaces}
-          activeWorkspaceId={chat.activeWorkspaceId}
-          sessions={scopedSessions}
-          activeSessionId={chat.activeSessionId}
-          activePage={nav.activePage}
-          generatingSessions={chat.generatingSessions}
-          connected={connected}
-          onSelectWorkspace={(id) => {
-            void chat.selectWorkspace(node.client, id);
-            nav.setActivePage("chat");
-          }}
-          onCreateWorkspace={(name, path) => {
-            void chat.createWorkspace(node.client, name, path);
-            nav.setActivePage("chat");
-          }}
-          onRenameWorkspace={(id, name) => void chat.renameWorkspace(node.client, id, name)}
-          onDeleteWorkspace={(id) => void chat.deleteWorkspace(node.client, id)}
-          onSelectSession={(id) => {
-            void chat.selectSession(node.client, id);
-            nav.setActivePage("chat");
-          }}
-          onRenameSession={(id, title) => void chat.renameSession(node.client, id, title)}
-          onTogglePin={(id, pinned) => void chat.togglePinSession(node.client, id, pinned)}
-          onDeleteSession={(id) => void chat.deleteSession(node.client, id)}
-          onSelectDockPage={nav.toggleDockPage}
-        />
-      )}
+    <DesktopFolderFrame
+      activePage={nav.activePage}
+      onSelectPage={nav.setActivePage}
+      leftSubtitle={activeWorkspace?.name}
+    >
+      <div className="mio-bg-canvas flex min-h-0 min-w-0 flex-1 overflow-hidden text-[var(--mio-text)]">
+        {nav.activePage === "chat" && chat.sidebarOpen && (
+          <ChatSidebar
+            workspaces={chat.workspaces}
+            activeWorkspaceId={chat.activeWorkspaceId}
+            sessions={scopedSessions}
+            activeSessionId={chat.activeSessionId}
+            activePage={nav.activePage}
+            generatingSessions={chat.generatingSessions}
+            connected={connected}
+            onSelectWorkspace={(id) => {
+              void chat.selectWorkspace(node.client, id);
+              nav.setActivePage("chat");
+            }}
+            onCreateWorkspace={(name, path) => {
+              void chat.createWorkspace(node.client, name, path);
+              nav.setActivePage("chat");
+            }}
+            onRenameWorkspace={(id, name) => void chat.renameWorkspace(node.client, id, name)}
+            onDeleteWorkspace={(id) => void chat.deleteWorkspace(node.client, id)}
+            onSelectSession={(id) => {
+              void chat.selectSession(node.client, id);
+              nav.setActivePage("chat");
+            }}
+            onRenameSession={(id, title) => void chat.renameSession(node.client, id, title)}
+            onTogglePin={(id, pinned) => void chat.togglePinSession(node.client, id, pinned)}
+            onDeleteSession={(id) => void chat.deleteSession(node.client, id)}
+            onSelectDockPage={nav.toggleDockPage}
+          />
+        )}
 
-      {nav.activePage === "chat" && <ChatPage connected={connected} />}
-      {nav.activePage === "home" && <HomePage onBack={backToChat} />}
-      {nav.activePage === "pets" && <PetsPage onBack={backToChat} />}
-      {nav.activePage === "creation" && <CreationPage onBack={backToChat} />}
-      {nav.activePage === "settings" && (
-        <SettingsPage onBack={backToChat} onConnect={() => void handleConnect()} />
-      )}
-      <InAppPetHost />
-    </div>
+        {nav.activePage === "chat" && <ChatPage connected={connected} />}
+        {nav.activePage === "home" && <HomePage onBack={backToChat} />}
+        {nav.activePage === "pets" && <PetsPage onBack={backToChat} />}
+        {nav.activePage === "creation" && <CreationPage onBack={backToChat} />}
+        {nav.activePage === "settings" && (
+          <SettingsPage onBack={backToChat} onConnect={() => void handleConnect()} />
+        )}
+        <InAppPetHost />
+      </div>
+    </DesktopFolderFrame>
   );
 }

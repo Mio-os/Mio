@@ -1,9 +1,5 @@
 import { useEffect, useState } from "react";
-import {
-  FolderTroughTabs,
-  OverlayFolderShell,
-  type FolderTroughTab,
-} from "@/designsystem/components/OverlayFolderShell";
+import { SegmentedPill, type SegmentedOption } from "@/designsystem/components/SegmentedPill";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { DisconnectedCard, StatusBanner } from "@/features/settings/sections/SocketGuard";
 import { useNodeStore } from "@/store/nodeStore";
@@ -21,7 +17,7 @@ interface CreationPageProps {
 /**
  * 全屏覆盖页：创作库（文件夹凸耳外壳 + 图片/视频创作工作台 + 实时任务队列 + 瀑布流作品画廊）。
  */
-export function CreationPage({ onBack }: CreationPageProps) {
+export function CreationPage(_props: CreationPageProps) {
   const [mode, setMode] = useState<CreationMode>("image");
   const client = useNodeStore((s) => s.client);
   const store = useCreationStore();
@@ -48,29 +44,26 @@ export function CreationPage({ onBack }: CreationPageProps) {
 
   const completedVideos = store.videoTasks.filter((t) => t.phase === "DONE");
 
-  const tabs: readonly FolderTroughTab<CreationMode>[] = [
+  const tabs: readonly SegmentedOption<CreationMode>[] = [
     {
       value: "image",
-      label: "图片创作",
-      icon: <AppIcons.Creation className="h-4 w-4" />,
-      badge: activeComfyCount,
+      label: activeComfyCount > 0 ? `图片创作 (${activeComfyCount})` : "图片创作",
+      icon: <AppIcons.Creation className="h-3.5 w-3.5" />,
     },
     {
       value: "video",
-      label: "视频创作",
-      icon: <AppIcons.Video className="h-4 w-4" />,
-      badge: activeVideoCount,
+      label: activeVideoCount > 0 ? `视频创作 (${activeVideoCount})` : "视频创作",
+      icon: <AppIcons.Video className="h-3.5 w-3.5" />,
     },
   ];
 
   return (
-    <OverlayFolderShell
-      title="创作库"
-      onBack={onBack}
-      troughRight={<FolderTroughTabs value={mode} options={tabs} onChange={setMode} />}
-    >
-      <div className="min-h-0 flex-1 overflow-y-auto px-7 pb-8 pt-6">
-        <div className="mx-auto flex w-full max-w-[var(--mio-page-column)] flex-col gap-5">
+    <div className="min-h-0 flex-1 overflow-y-auto px-7 pb-8 pt-6">
+      <div className="mx-auto flex w-full max-w-[var(--mio-page-column)] flex-col gap-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="text-[13px] font-medium text-[var(--mio-text-muted)]">图片与视频创作工作台</div>
+          <SegmentedPill value={mode} options={tabs} onChange={setMode} size="sm" />
+        </div>
           {!client ? (
             <DisconnectedCard />
           ) : (
@@ -111,8 +104,7 @@ export function CreationPage({ onBack }: CreationPageProps) {
               />
             </>
           )}
-        </div>
       </div>
-    </OverlayFolderShell>
+    </div>
   );
 }
