@@ -13,7 +13,9 @@ use mio_model::{
 };
 use mio_prompt::{PipelineCard, PipelineConfig, PromptBuilder};
 use mio_session::SessionTraceStore;
-use mio_tools::{InteractionHub, SkillStore, ToolCallContext, ToolRegistry, WorkspaceStore};
+use mio_tools::{
+    InteractionHub, SkillStore, ToolCallContext, ToolDescriptionStore, ToolRegistry, WorkspaceStore,
+};
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -65,6 +67,7 @@ pub struct ChatTurnRunner {
     pub live_state: Arc<Mutex<ActiveReplyState>>,
     pub inbox: SessionInbox,
     pub tools: Arc<ToolRegistry>,
+    pub tool_descriptions: ToolDescriptionStore,
     pub interactions: Arc<InteractionHub>,
     pub workspaces: Arc<WorkspaceStore>,
     pub skills: Arc<SkillStore>,
@@ -168,6 +171,7 @@ impl ChatTurnRunner {
             card: resolved.card.clone(),
             preset: resolved.preset.clone(),
             tools: self.tools.clone(),
+            tool_descriptions: self.tool_descriptions.clone(),
             interactions: self.interactions.clone(),
             skills: self.skills.clone(),
             memory: self.memory.clone(),
@@ -496,6 +500,7 @@ struct DbChatPorts {
     card: PipelineCard,
     preset: Option<TavernPreset>,
     tools: Arc<ToolRegistry>,
+    tool_descriptions: ToolDescriptionStore,
     interactions: Arc<InteractionHub>,
     skills: Arc<SkillStore>,
     memory: MemoryStore,
@@ -617,7 +622,9 @@ impl AgentPorts for DbChatPorts {
             model_id: self.model.wire_id.clone(),
             provider: self.provider.clone(),
             max_tokens: self.model.max_output_tokens,
-            tools: self.tools.definitions(),
+            tools: self
+                .tools
+                .definitions_filtered(None, &self.tool_descriptions.all()),
             temperature: self.model.temperature,
             top_p: self.model.top_p,
             extra_body: None,

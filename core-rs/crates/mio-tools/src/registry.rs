@@ -1,11 +1,22 @@
 use async_trait::async_trait;
 use mio_llm::ToolDefinition;
-use mio_model::ToolAccess;
+use mio_model::{ToolAccess, ToolCatalogEntryDto};
 use serde_json::{Map, Value};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::fs;
 use std::path::{Component, Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use tokio_util::sync::CancellationToken;
+
+/// 工具目录自报家门元数据（供 `/api/v1/tools/catalog` 统一向各端 UI 渲染）。
+#[derive(Debug, Clone)]
+pub struct ToolCatalogMeta {
+    pub group_id: String,
+    pub group_title: String,
+    pub display_name: String,
+    pub always_on: bool,
+    pub source: String,
+}
 
 /// 工具调用上下文（按会话和当前工作区真实根目录隔离）。
 #[derive(Debug, Clone)]
@@ -46,6 +57,11 @@ pub trait Tool: Send + Sync {
     fn access(&self) -> ToolAccess;
     fn definition(&self) -> ToolDefinition;
 
+    /// 工具目录元数据：默认按工具名前缀自动归类，各平台/MCP/插件工具可按需覆写。
+    fn catalog_meta(&self) -> ToolCatalogMeta {
+        infer_default_catalog_meta(self.name())
+    }
+
     /// 审批卡片展示文案（如 shell 命令或待写入路径）。
     fn approval_display(&self, args: &Map<String, Value>) -> String {
         format!(
@@ -63,7 +79,7 @@ pub trait Tool: Send + Sync {
     async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult;
 }
 
-/// 进程级工具注册表。
+/// 进程级工具注册表（聚合公共核心工具、平台插头工具、MCP 与插件工具）。
 #[derive(Default)]
 pub struct ToolRegistry {
     tools: BTreeMap<String, Arc<dyn Tool>>,
@@ -78,6 +94,12 @@ impl ToolRegistry {
         self.tools.insert(tool.name().to_string(), tool);
     }
 
+    pub fn register_all(&mut self, tools: impl IntoIterator<Item = Arc<dyn Tool>>) {
+        for tool in tools {
+            self.register(tool);
+        }
+    }
+
     pub fn get(&self, name: &str) -> Option<Arc<dyn Tool>> {
         self.tools.get(name).cloned()
     }
@@ -86,8 +108,148 @@ impl ToolRegistry {
         self.tools.values().map(|t| t.definition()).collect()
     }
 
+    /// 按自定义描述覆写与可选工具组白名单生成发往模型的 `ToolDefinition` 列表。
+    pub fn definitions_filtered(
+        &self,
+        enabled_groups: Option<&[String]>,
+        desc_overrides: &HashMap<String, String>,
+    ) -> Vec<ToolDefinition> {
+        let mut out = Vec::with_capacity(self.tools.len());
+        for tool in self.tools.values() {
+            let meta = tool.catalog_meta();
+            if let Some(groups) = enabled_groups {
+                if !groups.is_empty()
+                    && !meta.always_on
+                    && !groups.iter().any(|g| g == &meta.group_id || g == tool.name())
+                {
+                    continue;
+                }
+            }
+            let mut def = tool.definition();
+            if let Some(custom) = desc_overrides
+                .get(&def.name)
+                .filter(|s| !s.trim().is_empty())
+            {
+                def.description = custom.clone();
+            }
+            out.push(def);
+        }
+        out
+    }
+
+    /// 导出动态工具目录（供 `/api/v1/tools/catalog` 供跨端 UI 统一渲染分组与开关）。
+    pub fn catalog(&self, desc_overrides: &HashMap<String, String>) -> Vec<ToolCatalogEntryDto> {
+        let mut out = Vec::with_capacity(self.tools.len());
+        for tool in self.tools.values() {
+            let meta = tool.catalog_meta();
+            let def = tool.definition();
+            let description = desc_overrides
+                .get(&def.name)
+                .filter(|s| !s.trim().is_empty())
+                .cloned()
+                .unwrap_or(def.description);
+            out.push(ToolCatalogEntryDto {
+                name: def.name,
+                display_name: meta.display_name,
+                description,
+                group_id: meta.group_id,
+                group_title: meta.group_title,
+                access: tool.access(),
+                always_on: meta.always_on,
+                source: meta.source,
+            });
+        }
+        out
+    }
+
     pub fn names(&self) -> BTreeSet<String> {
         self.tools.keys().cloned().collect()
+    }
+}
+
+/// 持久化工具描述自定义覆写仓库（`<data_dir>/tool_descriptions.json`）。
+#[derive(Clone)]
+pub struct ToolDescriptionStore {
+    file_path: PathBuf,
+    overrides: Arc<Mutex<HashMap<String, String>>>,
+}
+
+impl ToolDescriptionStore {
+    pub fn open(file_path: impl Into<PathBuf>) -> Self {
+        let file_path = file_path.into();
+        let map: HashMap<String, String> = fs::read_to_string(&file_path)
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default();
+        Self {
+            file_path,
+            overrides: Arc::new(Mutex::new(map)),
+        }
+    }
+
+    pub fn all(&self) -> HashMap<String, String> {
+        self.overrides
+            .lock()
+            .expect("tool desc lock poisoned")
+            .clone()
+    }
+
+    pub fn set(&self, tool_name: &str, description: &str) -> Result<(), String> {
+        let key = tool_name.trim().to_string();
+        if key.is_empty() {
+            return Err("工具名不能为空。".to_string());
+        }
+        let mut guard = self.overrides.lock().expect("tool desc lock poisoned");
+        if description.trim().is_empty() {
+            guard.remove(&key);
+        } else {
+            guard.insert(key, description.to_string());
+        }
+        if let Some(parent) = self.file_path.parent() {
+            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        let json = serde_json::to_string_pretty(&*guard).map_err(|e| e.to_string())?;
+        fs::write(&self.file_path, json).map_err(|e| e.to_string())
+    }
+}
+
+fn infer_default_catalog_meta(name: &str) -> ToolCatalogMeta {
+    let (group_id, group_title, display_name, always_on) = match name {
+        "workenv_list_files" => ("workenv", "工作区文件", "列出目录", true),
+        "workenv_read_file" => ("workenv", "工作区文件", "读取文件", true),
+        "workenv_write_file" => ("workenv", "工作区文件", "写入文件", true),
+        "workenv_edit_file" => ("workenv", "工作区文件", "编辑文件", true),
+        "workenv_delete_file" => ("workenv", "工作区文件", "删除文件", true),
+        "workenv_move_file" => ("workenv", "工作区文件", "移动文件", true),
+        "workenv_glob" => ("workenv", "工作区文件", "通配符找文件", true),
+        "workenv_grep" => ("workenv", "工作区文件", "全文搜代码", true),
+        "workenv_apply_patch" => ("workenv", "工作区文件", "应用 Diff 补丁", true),
+        "workenv_git" => ("workenv", "工作区文件", "Git 版本操作", false),
+        "workenv_shell" => ("terminal", "终端命令", "执行终端命令", true),
+        "workenv_process" => ("terminal", "终端命令", "管理后台进程", true),
+        "todo_write" => ("session", "会话协作", "更新待办清单", true),
+        "ask_user" => ("session", "会话协作", "向用户提问", true),
+        "search_knowledge" => ("knowledge", "知识库", "检索知识库", false),
+        "memory_list" => ("memory", "记忆管理", "列出记忆", false),
+        "memory_read" => ("memory", "记忆管理", "读取记忆", false),
+        "memory_write" => ("memory", "记忆管理", "写入记忆", false),
+        "memory_replace" => ("memory", "记忆管理", "局部改写记忆", false),
+        "memory_append" => ("memory", "记忆管理", "追加记忆", false),
+        "memory_delete" => ("memory", "记忆管理", "删除记忆", false),
+        "web_search" => ("web", "联网与网页", "联网搜索", false),
+        "web_grab" => ("web", "联网与网页", "抓取网页正文", false),
+        "search_tools" => ("core", "工具发现", "按需搜索工具", true),
+        n if n.starts_with("browser_") => ("browser", "浏览器操控", n, false),
+        n if n.starts_with("mobile_") => ("mobile", "手机操控", n, false),
+        n if n.starts_with("mcp_") => ("mcp", "MCP 扩展", n, false),
+        n => ("other", "扩展工具", n, false),
+    };
+    ToolCatalogMeta {
+        group_id: group_id.to_string(),
+        group_title: group_title.to_string(),
+        display_name: display_name.to_string(),
+        always_on,
+        source: "builtin".to_string(),
     }
 }
 

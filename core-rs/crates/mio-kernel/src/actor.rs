@@ -7,7 +7,7 @@ use mio_model::{
     ChatMessagePart, PendingMessageDto, RunViewDto, ServerEvent, SessionSnapshotDto,
 };
 use mio_session::SessionTraceStore;
-use mio_tools::{InteractionHub, SkillStore, ToolRegistry, WorkspaceStore};
+use mio_tools::{InteractionHub, SkillStore, ToolDescriptionStore, ToolRegistry, WorkspaceStore};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use tokio::sync::{broadcast, mpsc, oneshot};
@@ -89,6 +89,7 @@ pub struct SessionActor {
     events_tx: broadcast::Sender<ServerEvent>,
     runs: Arc<Mutex<HashMap<String, RunViewDto>>>,
     tools: Arc<ToolRegistry>,
+    tool_descriptions: ToolDescriptionStore,
     interactions: Arc<InteractionHub>,
     workspaces: Arc<WorkspaceStore>,
     skills: Arc<SkillStore>,
@@ -110,6 +111,7 @@ impl SessionActor {
         events_tx: broadcast::Sender<ServerEvent>,
         runs: Arc<Mutex<HashMap<String, RunViewDto>>>,
         tools: Arc<ToolRegistry>,
+        tool_descriptions: ToolDescriptionStore,
         interactions: Arc<InteractionHub>,
         workspaces: Arc<WorkspaceStore>,
         skills: Arc<SkillStore>,
@@ -127,6 +129,7 @@ impl SessionActor {
             events_tx,
             runs,
             tools,
+            tool_descriptions,
             interactions,
             workspaces,
             skills,
@@ -358,6 +361,7 @@ impl SessionActor {
             live_state: self.live_state.clone(),
             inbox: self.inbox.clone(),
             tools: self.tools.clone(),
+            tool_descriptions: self.tool_descriptions.clone(),
             interactions: self.interactions.clone(),
             workspaces: self.workspaces.clone(),
             skills: self.skills.clone(),

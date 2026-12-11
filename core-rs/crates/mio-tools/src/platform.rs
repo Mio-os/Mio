@@ -1,0 +1,95 @@
+//! 平台私有适配插座（核心铁律：公共核只定插座，具体实现由各平台启动时注入）。
+//!
+//! - Windows / macOS / Linux：`mio-platform-desktop` 注入 Chrome/Edge CDP 浏览器与 Node `--permission` JS 沙箱；
+//! - Android（后续切核）：`mio-platform-android` 通过 `mio-ffi` 反向回调 WebView / V8 / 无障碍 / proot；
+//! - 无头小鸡服务器：按探测结果决定是否宣告 `browser` 能力，绝不在公共核写 `if windows / if android`。
+
+use crate::registry::Tool;
+use async_trait::async_trait;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use std::path::Path;
+use std::sync::Arc;
+
+/// 浏览器标签页摘要（桌面 CDP 与安卓 WebView 共用同一返回结构）。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct BrowserTabInfo {
+    pub tab_id: String,
+    pub title: String,
+    pub url: String,
+    pub active: bool,
+}
+
+/// 统一无头/嵌入式浏览器后端插座（供 `browser_*` 12 件公共工具壳转发）。
+#[async_trait]
+pub trait BrowserBackend: Send + Sync {
+    /// 检测当前宿主机是否可用（如桌面端是否找到 Chrome/Edge）。
+    fn is_available(&self) -> bool;
+
+    /// 返回当前实现名称（如 `cdp-desktop` / `android-webview`）。
+    fn backend_name(&self) -> &str;
+
+    async fn open(&self, url: &str) -> Result<BrowserTabInfo, String>;
+    async fn navigate(&self, tab_id: Option<&str>, url: &str) -> Result<BrowserTabInfo, String>;
+    async fn snapshot(&self, tab_id: Option<&str>) -> Result<String, String>;
+    async fn click(&self, tab_id: Option<&str>, selector: &str) -> Result<String, String>;
+    async fn type_text(
+        &self,
+        tab_id: Option<&str>,
+        selector: &str,
+        text: &str,
+    ) -> Result<String, String>;
+    async fn scroll(&self, tab_id: Option<&str>, delta_y: i32) -> Result<String, String>;
+    async fn eval_js(&self, tab_id: Option<&str>, script: &str) -> Result<String, String>;
+    async fn screenshot(&self, tab_id: Option<&str>) -> Result<Vec<u8>, String>;
+    async fn list_tabs(&self) -> Result<Vec<BrowserTabInfo>, String>;
+    async fn back(&self, tab_id: Option<&str>) -> Result<String, String>;
+    async fn close(&self, tab_id: Option<&str>) -> Result<String, String>;
+    async fn wait(&self, ms: u64) -> Result<String, String>;
+}
+
+/// 统一插件 JS 沙箱执行插座（桌面端 = Node `--permission`；安卓端 = Jetpack V8）。
+#[async_trait]
+pub trait JsSandboxBackend: Send + Sync {
+    fn engine_name(&self) -> &str;
+
+    async fn invoke_handler(
+        &self,
+        plugin_dir: &Path,
+        entry_rel: &str,
+        handler: &str,
+        args: &Map<String, Value>,
+        config: &Value,
+    ) -> Result<String, String>;
+}
+
+/// 启动时由发行壳一次性注入的平台适配插头包。
+#[derive(Clone, Default)]
+pub struct PlatformAdapters {
+    pub platform_name: String,
+    pub browser: Option<Arc<dyn BrowserBackend>>,
+    pub js_sandbox: Option<Arc<dyn JsSandboxBackend>>,
+    pub extra_tools: Vec<Arc<dyn Tool>>,
+    pub extra_capabilities: Vec<String>,
+}
+
+impl PlatformAdapters {
+    pub fn minimal(platform_name: impl Into<String>) -> Self {
+        Self {
+            platform_name: platform_name.into(),
+            ..Self::default()
+        }
+    }
+
+    pub fn resolved_capabilities(&self) -> Vec<String> {
+        let mut caps = self.extra_capabilities.clone();
+        if let Some(browser) = &self.browser {
+            if browser.is_available() && !caps.iter().any(|c| c == mio_model::capabilities::BROWSER)
+            {
+                caps.push(mio_model::capabilities::BROWSER.to_string());
+            }
+        }
+        caps
+    }
+}

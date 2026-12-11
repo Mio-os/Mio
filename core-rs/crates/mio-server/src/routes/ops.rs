@@ -13,7 +13,8 @@ use mio_model::{
     BackupExportDto, BackupRestoreDto, BackupRestoreResultDto, BoolResponseDto, IdListDto,
     IntValueDto, MediaUploadDto, MediaUploadResponseDto, PluginConfigValueDto,
     PluginInstallRequestDto, PluginToggleDto, SignedMediaUrlDto, StringValueDto,
-    SubagentDispatchDto, API_PREFIX,
+    SubagentDispatchDto, ToolDescriptionOverrideDto, WebSearchExecuteDto, WebSearchSaveDto,
+    WebSearchToggleDto, API_PREFIX,
 };
 use mio_session::BackupEngine;
 use serde::Deserialize;
@@ -59,6 +60,21 @@ pub fn ops_routes() -> Router<Arc<AppState>> {
         .route("/subagents/dispatch", post(dispatch_subagent))
         .route("/subagents/{id}/cancel", post(cancel_subagent))
         .route("/checkpoints", get(list_checkpoints))
+        // Dynamic Tool Catalog & Description Overrides
+        .route("/tools/catalog", get(get_tool_catalog))
+        .route(
+            "/tools/descriptions",
+            get(get_tool_descriptions).put(set_tool_description),
+        )
+        // Web Search Settings & Query
+        .route("/web-search/settings", get(get_web_search_settings))
+        .route("/web-search/services", put(save_web_search_service))
+        .route(
+            "/web-search/services/{id}/enabled",
+            patch(toggle_web_search_service),
+        )
+        .route("/web-search/services/{id}", delete(delete_web_search_service))
+        .route("/web-search/query", post(query_web_search))
 }
 
 // ── Automations ───────────────────────────────────────────────────────────────
@@ -294,8 +310,7 @@ async fn invoke_plugin_handler(
         .unwrap_or(Value::Object(Map::new()));
     match state
         .kernel
-        .sandbox()
-        .invoke_handler(
+        .invoke_plugin_handler(
             std::path::Path::new(&plugin.dir_path),
             &plugin.manifest.entry,
             &handler,
@@ -551,4 +566,112 @@ async fn cancel_subagent(
 
 async fn list_checkpoints(State(state): State<Arc<AppState>>) -> Response {
     Json(state.kernel.trace().checkpoints.list_all()).into_response()
+}
+
+// ── Dynamic Tool Catalog & Descriptions ───────────────────────────────────────
+
+async fn get_tool_catalog(State(state): State<Arc<AppState>>) -> Response {
+    Json(state.kernel.tool_catalog()).into_response()
+}
+
+async fn get_tool_descriptions(State(state): State<Arc<AppState>>) -> Response {
+    Json(state.kernel.tool_descriptions().all()).into_response()
+}
+
+async fn set_tool_description(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<ToolDescriptionOverrideDto>,
+) -> Response {
+    match state
+        .kernel
+        .tool_descriptions()
+        .set(&body.tool_name, &body.description)
+    {
+        Ok(()) => {
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::TOOLS, Some(body.tool_name));
+            Json(BoolResponseDto { ok: true }).into_response()
+        }
+        Err(e) => (
+            StatusCode::BAD_REQUEST,
+            Json(ApiError::new(error_codes::BAD_REQUEST, e)),
+        )
+            .into_response(),
+    }
+}
+
+// ── Web Search ────────────────────────────────────────────────────────────────
+
+async fn get_web_search_settings(State(state): State<Arc<AppState>>) -> Response {
+    Json(state.kernel.web_search().settings()).into_response()
+}
+
+async fn save_web_search_service(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<WebSearchSaveDto>,
+) -> Response {
+    match state.kernel.web_search().save(body.service) {
+        Ok(saved) => {
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::WEB_SEARCH, Some(saved.id));
+            Json(BoolResponseDto { ok: true }).into_response()
+        }
+        Err(e) => internal_error(e),
+    }
+}
+
+async fn toggle_web_search_service(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Json(body): Json<WebSearchToggleDto>,
+) -> Response {
+    match state.kernel.web_search().set_enabled(&id, body.enabled) {
+        Ok(ok) => {
+            if ok {
+                state
+                    .event_bus
+                    .invalidate(invalidate_scopes::WEB_SEARCH, Some(id));
+            }
+            Json(BoolResponseDto { ok }).into_response()
+        }
+        Err(e) => internal_error(e),
+    }
+}
+
+async fn delete_web_search_service(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Response {
+    match state.kernel.web_search().remove(&id) {
+        Ok(ok) => {
+            if ok {
+                state
+                    .event_bus
+                    .invalidate(invalidate_scopes::WEB_SEARCH, Some(id));
+            }
+            Json(BoolResponseDto { ok }).into_response()
+        }
+        Err(e) => internal_error(e),
+    }
+}
+
+async fn query_web_search(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<WebSearchExecuteDto>,
+) -> Response {
+    match state
+        .kernel
+        .web_search()
+        .search(body.service_id.as_deref(), &body.query, body.limit)
+        .await
+    {
+        Ok(res) => Json(res).into_response(),
+        Err(e) => (
+            StatusCode::BAD_REQUEST,
+            Json(ApiError::new(error_codes::BAD_REQUEST, e)),
+        )
+            .into_response(),
+    }
 }

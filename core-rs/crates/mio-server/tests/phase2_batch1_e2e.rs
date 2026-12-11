@@ -1,0 +1,289 @@
+//! Phase 2 Batch 1 E2E:
+//! 验证平台插头注入、`/api/v1/tools/catalog` 动态工具名片与描述覆写、
+//! 多搜索引擎（Tavily/SearXNG）联网搜索、以及 `web_grab` 遇 403 自动预热拿 Cookie 重试并转 Markdown 正文。
+
+use axum::body::Body;
+use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, COOKIE, SET_COOKIE};
+use axum::http::{HeaderMap, Request, StatusCode};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use http_body_util::BodyExt;
+use mio_db::MioDb;
+use mio_kernel::AgentKernel;
+use mio_model::ServerEvent;
+use mio_server::auth::ServerAuth;
+use mio_server::event_bus::ServerEventBus;
+use mio_server::{build_router, AppState};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::net::TcpListener;
+use tower::ServiceExt;
+
+#[tokio::test]
+async fn batch1_tool_catalog_web_search_and_antibot_web_grab_e2e() {
+    // 1. Mock 联网搜索引擎（Tavily）+ Mock 反爬网页（首次 403 → 站点根发 Cookie → 重试 200 返回 HTML）
+    let mock_web = Router::new()
+        .route(
+            "/search",
+            post(|Json(req): Json<serde_json::Value>| async move {
+                let q = req["query"].as_str().unwrap_or("");
+                Json(serde_json::json!({
+                    "results": [
+                        {
+                            "title": format!("Rust Result for {q}"),
+                            "url": "https://example.org/rust-2026",
+                            "content": "Rust 2026 async runtime hits 10MB RAM."
+                        }
+                    ]
+                }))
+            }),
+        )
+        .route(
+            "/",
+            get(|| async {
+                axum::response::Response::builder()
+                    .status(StatusCode::OK)
+                    .header(SET_COOKIE, "mio_guard=pass123; Path=/")
+                    .body(Body::from("<html><body>Welcome</body></html>"))
+                    .unwrap()
+            }),
+        )
+        .route(
+            "/article",
+            get(|headers: HeaderMap| async move {
+                let has_cookie = headers
+                    .get(COOKIE)
+                    .and_then(|v| v.to_str().ok())
+                    .map(|c| c.contains("mio_guard=pass123"))
+                    .unwrap_or(false);
+                if !has_cookie {
+                    return axum::response::Response::builder()
+                        .status(StatusCode::FORBIDDEN)
+                        .body(Body::from("Blocked by WAF"))
+                        .unwrap();
+                }
+                let html = r#"<html><head><title>Mio News</title><script>alert(1)</script></head>
+                    <body><nav>Menu</nav><h1>Rust Core Live</h1><p>Hello <a href="https://mio.dev">Mio</a>!</p>
+                    <ul><li>Fast</li><li>Tiny</li></ul></body></html>"#;
+                axum::response::Response::builder()
+                    .status(StatusCode::OK)
+                    .header(CONTENT_TYPE, "text/html; charset=utf-8")
+                    .body(Body::from(html))
+                    .unwrap()
+            }),
+        );
+
+    let web_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let web_addr = web_listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(web_listener, mock_web).await.unwrap();
+    });
+
+    // 2. Mock OpenAI 驱动 AI 调用 web_search 和 web_grab
+    let step_counter = Arc::new(AtomicUsize::new(0));
+    let step_clone = step_counter.clone();
+    let captured_tools = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let cap_clone = captured_tools.clone();
+    let article_url = format!("http://{web_addr}/article");
+
+    let mock_llm = Router::new().route(
+        "/chat/completions",
+        post(move |Json(payload): Json<serde_json::Value>| {
+            let counter = step_clone.clone();
+            let cap = cap_clone.clone();
+            let art_url = article_url.clone();
+            async move {
+                let step = counter.fetch_add(1, Ordering::SeqCst);
+                let sse = if step == 0 {
+                    let arg_grab = serde_json::json!({"url": art_url}).to_string();
+                    let arg_grab_esc = serde_json::to_string(&arg_grab).unwrap();
+                    format!(
+                        concat!(
+                            "data: {{\"choices\":[{{\"delta\":{{\"tool_calls\":[{{\"index\":0,\"id\":\"c_ws\",\"type\":\"function\",\"function\":{{\"name\":\"web_search\",\"arguments\":\"{{\\\"query\\\":\\\"Mio Rust\\\"}}\"}}}}]}},\"finish_reason\":null}}]}}\n\n",
+                            "data: {{\"choices\":[{{\"delta\":{{\"tool_calls\":[{{\"index\":1,\"id\":\"c_wg\",\"type\":\"function\",\"function\":{{\"name\":\"web_grab\",\"arguments\":{arg}}}}}]}}}},\"finish_reason\":\"tool_calls\"}}]}}\n\n",
+                            "data: [DONE]\n\n"
+                        ),
+                        arg = arg_grab_esc
+                    )
+                } else {
+                    if let Some(msgs) = payload["messages"].as_array() {
+                        let mut guard = cap.lock().unwrap();
+                        for m in msgs {
+                            if m["role"] == "tool" {
+                                if let Some(c) = m["content"].as_str() {
+                                    guard.push(c.to_string());
+                                }
+                            }
+                        }
+                    }
+                    concat!(
+                        "data: {\"choices\":[{\"delta\":{\"content\":\"联网搜索与抓页全部完成！\"},\"finish_reason\":\"stop\"}]}\n\n",
+                        "data: [DONE]\n\n"
+                    )
+                    .to_string()
+                };
+                axum::response::Response::builder()
+                    .status(StatusCode::OK)
+                    .header(CONTENT_TYPE, "text/event-stream")
+                    .body(Body::from(sse))
+                    .unwrap()
+            }
+        }),
+    );
+
+    let llm_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let llm_addr = llm_listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(llm_listener, mock_llm).await.unwrap();
+    });
+
+    // 3. 启动带桌面插头的 Rust 服务端
+    let tmp_dir = std::env::temp_dir().join(format!("mio_p2_b1_{}", uuid::Uuid::new_v4()));
+    let bus = ServerEventBus::new();
+    let adapters = mio_platform_desktop::desktop_adapters();
+    let kernel = AgentKernel::with_adapters(MioDb::open_in_memory().unwrap(), tmp_dir.clone(), adapters);
+    let state = Arc::new(AppState {
+        node_id: "node-p2-b1".to_string(),
+        node_name: "Batch1 Node".to_string(),
+        auth: ServerAuth::new("tok-b1"),
+        kernel,
+        event_bus: bus.clone(),
+    });
+    let app = build_router(state);
+
+    // 4. 校验动态工具目录与自定义描述覆写
+    let set_desc = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri("/api/v1/tools/descriptions")
+                .header(AUTHORIZATION, "Bearer tok-b1")
+                .header(CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    r#"{"toolName":"web_search","description":"自定义联网搜索说明"}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(set_desc.status(), StatusCode::OK);
+
+    let cat_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/tools/catalog")
+                .header(AUTHORIZATION, "Bearer tok-b1")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(cat_resp.status(), StatusCode::OK);
+    let catalog: serde_json::Value =
+        serde_json::from_slice(&cat_resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let arr = catalog.as_array().unwrap();
+    assert!(arr.len() >= 18);
+    let ws_entry = arr.iter().find(|e| e["name"] == "web_search").unwrap();
+    assert_eq!(ws_entry["groupId"], "web");
+    assert_eq!(ws_entry["description"], "自定义联网搜索说明");
+
+    // 5. 配置 Tavily 联网搜索引擎并注册 Mock LLM
+    let save_ws = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri("/api/v1/web-search/services")
+                .header(AUTHORIZATION, "Bearer tok-b1")
+                .header(CONTENT_TYPE, "application/json")
+                .body(Body::from(format!(
+                    r#"{{"service":{{"id":"tav-1","name":"MockTavily","engine":"TAVILY","baseUrl":"http://{web_addr}","apiKey":"tvly-test","enabled":true}},"creating":true}}"#
+                )))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(save_ws.status(), StatusCode::OK);
+
+    let _ = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri("/api/v1/providers/p-b1")
+                .header(AUTHORIZATION, "Bearer tok-b1")
+                .header(CONTENT_TYPE, "application/json")
+                .body(Body::from(format!(
+                    r#"{{"id":"p-b1","name":"MockB1","type":"OpenAI","baseUrl":"http://{llm_addr}","apiKey":"sk-b1"}}"#
+                )))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let _ = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/models")
+                .header(AUTHORIZATION, "Bearer tok-b1")
+                .header(CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    r#"{"id":"m-b1","wireId":"gpt-b1","name":"GPT B1","providerId":"p-b1","type":"CHAT"}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    // 6. 发聊天请求触发 AI 连续调 web_search + 反爬 web_grab
+    let mut rx = bus.subscribe(None).2;
+    let send = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/sessions/send")
+                .header(AUTHORIZATION, "Bearer tok-b1")
+                .header(CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    r#"{"sessionId":null,"newChat":{"assistantId":"","modelId":"m-b1"},"parts":[{"type":"text","content":"搜一下并抓正文"}],"requestId":"req-b1"}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let sj: serde_json::Value =
+        serde_json::from_slice(&send.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let sid = sj["sessionId"].as_str().unwrap().to_string();
+
+    tokio::time::timeout(Duration::from_secs(6), async {
+        loop {
+            let env = rx.recv().await.unwrap();
+            if let ServerEvent::Terminal {
+                session_id: s,
+                kind,
+                ..
+            } = env.event
+            {
+                if s == sid {
+                    assert_eq!(kind, "completed");
+                    break;
+                }
+            }
+        }
+    })
+    .await
+    .expect("timed out waiting for Batch 1 tool turn");
+
+    let outputs = captured_tools.lock().unwrap().clone();
+    assert_eq!(outputs.len(), 2);
+    assert!(outputs[0].contains("Rust Result for Mio Rust"));
+    assert!(outputs[1].contains("# Mio News"));
+    assert!(outputs[1].contains("[Mio](https://mio.dev)"));
+    assert!(!outputs[1].contains("alert(1)"));
+
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+}

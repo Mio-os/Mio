@@ -19,6 +19,9 @@ pub mod capabilities {
     pub const MEDIA: &str = "media";
     pub const STATS: &str = "stats";
     pub const BROWSER: &str = "browser";
+    pub const WEB_SEARCH: &str = "web_search";
+    pub const VOICE: &str = "voice";
+    pub const CREATION: &str = "creation";
 }
 
 pub mod invalidate_scopes {
@@ -42,6 +45,7 @@ pub mod invalidate_scopes {
     pub const AUTOMATIONS: &str = "automations";
     pub const PLUGINS: &str = "plugins";
     pub const MEDIA: &str = "media";
+    pub const WEB_SEARCH: &str = "web_search";
 }
 
 pub mod error_codes {

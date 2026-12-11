@@ -255,3 +255,116 @@ pub struct SkillTextWriteDto {
     pub rel_path: String,
     pub content: String,
 }
+
+// ── Dynamic Tool Catalog & Platform Capabilities ──────────────────────────────
+
+/// 工具目录条目（供 `/api/v1/tools/catalog` 动态向各端 UI 自报家门）。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolCatalogEntryDto {
+    pub name: String,
+    pub display_name: String,
+    pub description: String,
+    pub group_id: String,
+    pub group_title: String,
+    pub access: ToolAccess,
+    #[serde(default)]
+    pub always_on: bool,
+    #[serde(default = "default_builtin_source")]
+    pub source: String,
+}
+
+fn default_builtin_source() -> String {
+    "builtin".to_string()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolDescriptionOverrideDto {
+    pub tool_name: String,
+    pub description: String,
+}
+
+// ── Web Search & Web Grab ─────────────────────────────────────────────────────
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum WebSearchEngine {
+    #[default]
+    Tavily,
+    Brave,
+    Google,
+    Searxng,
+    Exa,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct WebSearchServiceConfig {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub engine: WebSearchEngine,
+    #[serde(default)]
+    pub base_url: String,
+    #[serde(default)]
+    pub api_key: String,
+    /// Google Custom Search 所需的 `cx` 搜索引擎 ID（其余引擎留空）。
+    #[serde(default)]
+    pub search_engine_id: String,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct WebSearchSettingsDto {
+    #[serde(default)]
+    pub services: Vec<WebSearchServiceConfig>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebSearchSaveDto {
+    pub service: WebSearchServiceConfig,
+    #[serde(default)]
+    pub creating: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebSearchToggleDto {
+    pub enabled: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebSearchExecuteDto {
+    #[serde(default)]
+    pub service_id: Option<String>,
+    pub query: String,
+    #[serde(default = "default_search_limit")]
+    pub limit: usize,
+}
+
+fn default_search_limit() -> usize {
+    5
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct WebSearchHitDto {
+    pub title: String,
+    pub url: String,
+    #[serde(default)]
+    pub snippet: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct WebSearchResultDto {
+    pub engine: String,
+    pub query: String,
+    #[serde(default)]
+    pub hits: Vec<WebSearchHitDto>,
+}

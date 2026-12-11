@@ -1,0 +1,10 @@
+[package]
+name = "mio-platform-desktop"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+mio-plugin.workspace = true
+mio-tools.workspace = true
+serde_json.workspace = true

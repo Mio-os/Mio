@@ -2,19 +2,28 @@
 
 pub mod interaction;
 pub mod mcp;
+pub mod platform;
 pub mod process;
 pub mod registry;
 pub mod search;
 pub mod skills;
+pub mod web_grab;
+pub mod web_search;
 pub mod workenv_files;
 pub mod workspace;
 
 pub use interaction::{AskUserTool, InteractionHub, TodoWriteTool};
 pub use mcp::{McpClient, McpRemoteTool, McpToolAdapter};
+pub use platform::{BrowserBackend, BrowserTabInfo, JsSandboxBackend, PlatformAdapters};
 pub use process::{ProcessManager, ProcessStatus, WorkEnvProcessTool, WorkEnvShellTool};
-pub use registry::{resolve_safe_path, Tool, ToolCallContext, ToolRegistry, ToolResult};
+pub use registry::{
+    resolve_safe_path, Tool, ToolCallContext, ToolCatalogMeta, ToolDescriptionStore, ToolRegistry,
+    ToolResult,
+};
 pub use search::{WorkEnvGlobTool, WorkEnvGrepTool};
 pub use skills::{parse_skill_frontmatter, SkillStore};
+pub use web_grab::{html_to_markdown, normalize_web_url, WebGrabClient, WebGrabTool};
+pub use web_search::{WebSearchStore, WebSearchTool};
 pub use workenv_files::{
     WorkEnvDeleteFileTool, WorkEnvEditFileTool, WorkEnvListFilesTool, WorkEnvMoveFileTool,
     WorkEnvReadFileTool, WorkEnvWriteFileTool,
@@ -47,6 +56,9 @@ pub fn build_default_registry(
         hub: interactions.clone(),
     }));
     reg.register(Arc::new(AskUserTool { hub: interactions }));
+    reg.register(Arc::new(WebGrabTool {
+        client: WebGrabClient::new(),
+    }));
     reg
 }
 
