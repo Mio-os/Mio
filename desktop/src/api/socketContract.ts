@@ -45,11 +45,15 @@ import type {
   HealthResponse,
   ModelInfo,
   Provider,
+  SelectionState,
   SendChatRequest,
   SendChatResponse,
   ServerEventEnvelope,
   ServerInfoResponse,
   SessionConfig,
+  SessionPermission,
+  SessionPermissionState,
+  SessionSnapshot,
   SessionTimeline,
   Workspace,
 } from "./types";
@@ -78,8 +82,14 @@ export interface MioBackendClient {
   renameSession(sessionId: string, title: string): Promise<void>;
   setPinned(sessionId: string, pinned: boolean): Promise<void>;
   deleteSession(sessionId: string): Promise<void>;
-  watchSession(sessionId: string): Promise<void>;
+  watchSession(sessionId: string): Promise<SessionSnapshot>;
   unwatchSession(sessionId: string): Promise<void>;
+  getSelection(): Promise<SelectionState>;
+  updateSelection(patch: { modelId?: string; assistantId?: string; sessionId?: string }): Promise<void>;
+  chooseModel(sessionId: string | null, assistantId: string, modelId: string): Promise<void>;
+  getSessionPermission(sessionId: string): Promise<SessionPermissionState>;
+  requestSessionPermission(sessionId: string, mode: SessionPermission): Promise<SessionPermissionState>;
+  confirmSessionPermission(sessionId: string, challengeId: string): Promise<SessionPermissionState>;
   sendMessage(req: SendChatRequest): Promise<SendChatResponse>;
   stopSession(sessionId: string): Promise<void>;
   regenerateMessage(sessionId: string, messageId: string, replyId: string): Promise<void>;

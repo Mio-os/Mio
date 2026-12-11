@@ -1,48 +1,42 @@
 import { useEffect, useState } from "react";
+import type { SessionPermission, ThinkingLevelItem } from "@/api/types";
 import { Popover } from "@/designsystem/components/Popover";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useNavStore, type SettingsJumpTarget } from "@/store/navStore";
-import type { ThinkingLevel } from "./ComposerBar";
-
-export type PermissionMode = "readonly" | "auto" | "full";
 
 interface ConfigBoxPopoverProps {
   open: boolean;
   onClose: () => void;
-  thinkingLevel: ThinkingLevel;
-  onChangeThinking: (level: ThinkingLevel) => void;
-  permissionMode: PermissionMode;
-  onChangePermission: (mode: PermissionMode) => void;
+  thinkingLevels: ThinkingLevelItem[];
+  thinkingIndex: number;
+  onChangeThinking: (index: number) => void;
+  permissionMode: SessionPermission;
+  permissionChallengeId: string | null;
+  onChangePermission: (mode: SessionPermission) => void;
+  onConfirmPermission: () => void;
   workspaceName: string;
 }
 
 type SubPage = null | "thinking" | "permission";
 
-const THINKING_ITEMS: { id: ThinkingLevel; label: string }[] = [
-  { id: "off", label: "关闭" },
-  { id: "low", label: "低" },
-  { id: "medium", label: "中" },
-  { id: "high", label: "高" },
-];
-
 const PERMISSION_ITEMS: {
-  id: PermissionMode;
+  id: SessionPermission;
   label: string;
   desc: string;
 }[] = [
-  { id: "readonly", label: "只读", desc: "仅允许查询与读取" },
-  { id: "auto", label: "自动审批", desc: "常规自动放行、高敏确认" },
-  { id: "full", label: "完全放行", desc: "直接执行无需审批" },
+  { id: "PLAN", label: "只读", desc: "仅允许查询与读取" },
+  { id: "GUARDED", label: "自动审批", desc: "常规自动放行、高敏确认" },
+  { id: "FULL", label: "完全放行", desc: "直接执行无需审批" },
 ];
 
 /**
  * 1:1 还原安卓 `PermissionModeIcon`：原版 `Ic_Chat_Permission` 盾牌 + 中心绿/白/红状态点。
  */
-function PermissionModeIcon({ mode }: { mode: PermissionMode }) {
+function PermissionModeIcon({ mode }: { mode: SessionPermission }) {
   const dotColor =
-    mode === "readonly"
+    mode === "PLAN"
       ? "bg-[var(--mio-success)]"
-      : mode === "full"
+      : mode === "FULL"
         ? "bg-[var(--mio-danger)]"
         : "bg-[var(--mio-surface)]";
   return (
@@ -60,10 +54,13 @@ function PermissionModeIcon({ mode }: { mode: PermissionMode }) {
 export function ConfigBoxPopover({
   open,
   onClose,
-  thinkingLevel,
+  thinkingLevels,
+  thinkingIndex,
   onChangeThinking,
   permissionMode,
+  permissionChallengeId,
   onChangePermission,
+  onConfirmPermission,
   workspaceName,
 }: ConfigBoxPopoverProps) {
   const [subPage, setSubPage] = useState<SubPage>(null);
@@ -83,7 +80,7 @@ export function ConfigBoxPopover({
     openSettingsSection(section);
   }
 
-  const thinkingLabel = THINKING_ITEMS.find((t) => t.id === thinkingLevel)?.label ?? "中";
+  const thinkingLabel = thinkingLevels[thinkingIndex]?.label ?? thinkingLevels[0]?.label ?? "关闭";
   const permItem = PERMISSION_ITEMS.find((p) => p.id === permissionMode) ?? PERMISSION_ITEMS[1];
 
   return (
@@ -136,14 +133,14 @@ export function ConfigBoxPopover({
       {subPage === "thinking" && (
         <div className="flex flex-col gap-1 p-1">
           <SubHeader title="思考档位" onBack={() => setSubPage(null)} />
-          {THINKING_ITEMS.map((item) => {
-            const active = item.id === thinkingLevel;
+          {thinkingLevels.map((item, idx) => {
+            const active = idx === thinkingIndex;
             return (
               <button
-                key={item.id}
+                key={`${item.label}-${idx}`}
                 type="button"
                 onClick={() => {
-                  onChangeThinking(item.id);
+                  onChangeThinking(idx);
                   closeAll();
                 }}
                 className={`mio-tactile flex w-full cursor-pointer items-center justify-between rounded-[11px] px-3 py-2 text-[13px] ${
@@ -171,7 +168,7 @@ export function ConfigBoxPopover({
                 type="button"
                 onClick={() => {
                   onChangePermission(id);
-                  closeAll();
+                  if (id !== "FULL") closeAll();
                 }}
                 className={`mio-tactile flex w-full cursor-pointer items-center justify-between gap-2 rounded-[11px] px-3 py-2 text-left ${
                   active
@@ -190,6 +187,21 @@ export function ConfigBoxPopover({
               </button>
             );
           })}
+          {permissionChallengeId && (
+            <div className="mt-1 flex items-center justify-between gap-2 rounded-[10px] border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-2.5 py-2 text-[11.5px] text-[var(--mio-danger)]">
+              <span>切换完全放行需确认</span>
+              <button
+                type="button"
+                onClick={() => {
+                  onConfirmPermission();
+                  closeAll();
+                }}
+                className="mio-tactile cursor-pointer rounded-[8px] bg-[var(--mio-danger)] px-2.5 py-1 text-[11.5px] font-medium text-white"
+              >
+                确认
+              </button>
+            </div>
+          )}
         </div>
       )}
     </Popover>
