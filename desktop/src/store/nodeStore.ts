@@ -1,17 +1,13 @@
 import { create } from "zustand";
 import { HttpMioClient, type MioBackendClient } from "@/api/mioClient";
-import { PreviewMioClient } from "@/api/previewClient";
 import type { SavedNodeProfile, ServerInfoResponse } from "@/api/types";
 
 const STORAGE_NODES_KEY = "mio.desktop.nodes.v1";
 const STORAGE_ACTIVE_KEY = "mio.desktop.activeNodeId.v1";
-const STORAGE_LAST_MODE_KEY = "mio.desktop.lastMode.v1";
+const STORAGE_AUTO_CONNECT_KEY = "mio.desktop.connectedBefore.v1";
 
-export type LastConnectionMode = "node" | "preview" | "";
-
-export function readLastConnectionMode(): LastConnectionMode {
-  const v = localStorage.getItem(STORAGE_LAST_MODE_KEY);
-  return v === "node" || v === "preview" ? v : "";
+export function hadPreviousNodeConnection(): boolean {
+  return localStorage.getItem(STORAGE_AUTO_CONNECT_KEY) === "1";
 }
 
 const DEFAULT_NODE: SavedNodeProfile = {
@@ -41,7 +37,6 @@ export type ConnectionStatus = "disconnected" | "connecting" | "connected" | "er
 interface NodeState {
   nodes: SavedNodeProfile[];
   activeNodeId: string;
-  previewMode: boolean;
   status: ConnectionStatus;
   error: string | null;
   serverInfo: ServerInfoResponse | null;
@@ -55,8 +50,10 @@ interface NodeState {
   setHeartbeat: (ms: number) => void;
   setError: (msg: string | null) => void;
   disconnect: () => void;
-  connectActiveNode: (onConnected: (client: MioBackendClient) => Promise<void>, onEvent: Parameters<MioBackendClient["subscribeEvents"]>[0]) => Promise<void>;
-  enablePreviewMode: (onConnected: (client: MioBackendClient) => Promise<void>, onEvent: Parameters<MioBackendClient["subscribeEvents"]>[0]) => Promise<void>;
+  connectActiveNode: (
+    onConnected: (client: MioBackendClient) => Promise<void>,
+    onEvent: Parameters<MioBackendClient["subscribeEvents"]>[0],
+  ) => Promise<void>;
 }
 
 export const useNodeStore = create<NodeState>((set, get) => {
@@ -69,7 +66,6 @@ export const useNodeStore = create<NodeState>((set, get) => {
   return {
     nodes: initialNodes,
     activeNodeId: initialActive,
-    previewMode: false,
     status: "disconnected",
     error: null,
     serverInfo: null,
@@ -100,7 +96,7 @@ export const useNodeStore = create<NodeState>((set, get) => {
 
     selectNode(id) {
       localStorage.setItem(STORAGE_ACTIVE_KEY, id);
-      set({ activeNodeId: id, previewMode: false });
+      set({ activeNodeId: id });
     },
 
     setHeartbeat(ms) {
@@ -113,7 +109,7 @@ export const useNodeStore = create<NodeState>((set, get) => {
 
     disconnect() {
       get().unsubscribeSse?.();
-      localStorage.setItem(STORAGE_LAST_MODE_KEY, "");
+      localStorage.removeItem(STORAGE_AUTO_CONNECT_KEY);
       set({
         status: "disconnected",
         error: null,
@@ -121,7 +117,6 @@ export const useNodeStore = create<NodeState>((set, get) => {
         lastHeartbeatMs: null,
         client: null,
         unsubscribeSse: null,
-        previewMode: false,
       });
     },
 
@@ -132,7 +127,6 @@ export const useNodeStore = create<NodeState>((set, get) => {
       if (!profile) return;
 
       set({
-        previewMode: false,
         status: "connecting",
         error: null,
         serverInfo: null,
@@ -154,7 +148,7 @@ export const useNodeStore = create<NodeState>((set, get) => {
           error: null,
           unsubscribeSse: unsub,
         });
-        localStorage.setItem(STORAGE_LAST_MODE_KEY, "node");
+        localStorage.setItem(STORAGE_AUTO_CONNECT_KEY, "1");
         await onConnected(client);
       } catch (err) {
         set({
@@ -164,28 +158,6 @@ export const useNodeStore = create<NodeState>((set, get) => {
           error: err instanceof Error ? err.message : String(err),
         });
       }
-    },
-
-    async enablePreviewMode(onConnected, onEvent) {
-      get().unsubscribeSse?.();
-      const client = new PreviewMioClient();
-      set({
-        previewMode: true,
-        status: "connecting",
-        error: null,
-        lastHeartbeatMs: null,
-      });
-      const serverInfo = await client.info();
-      const unsub = client.subscribeEvents(onEvent, () => {});
-      set({
-        client,
-        serverInfo,
-        status: "connected",
-        error: null,
-        unsubscribeSse: unsub,
-      });
-      localStorage.setItem(STORAGE_LAST_MODE_KEY, "preview");
-      await onConnected(client);
     },
   };
 });

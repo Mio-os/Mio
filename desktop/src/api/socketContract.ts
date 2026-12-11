@@ -1,4 +1,6 @@
 import type {
+  AdvancedImageAccess,
+  AdvancedImageProfile,
   AutomationTask,
   BackgroundJobSnapshot,
   BundledSkill,
@@ -22,7 +24,6 @@ import type {
   ProviderTestResponse,
   RegexGroupWithCount,
   RegexScript,
-  RemoteModelEntry,
   SessionLogRecord,
   SkillSummary,
   StorageStats,
@@ -31,6 +32,9 @@ import type {
   ToolSettings,
   UsageStats,
   UserProfile,
+  VideoAccess,
+  VideoProfile,
+  VoiceProfile,
   WebSearchSettings,
   WorkEnv,
   WorkEnvCapability,
@@ -52,11 +56,9 @@ import type {
 
 /**
  * 桌面端全局唯一总插座（Single Unified Socket）：
- * UI 层所有数据读写一律从此处分发，底层可无感热插拔至 JVM `mio-server`、Rust `core-rs` 或离线预览插座。
+ * UI 层所有数据读写一律从此处分发至真实后端节点（JVM `mio-server` 或 Rust `core-rs`）。
  */
 export interface MioBackendClient {
-  readonly isPreview: boolean;
-
   // ── 1. 系统与事件流 ──
   health(): Promise<HealthResponse>;
   info(): Promise<ServerInfoResponse>;
@@ -90,15 +92,25 @@ export interface MioBackendClient {
   getGlobalConfig(): Promise<SessionConfig>;
   updateGlobalConfig(next: SessionConfig): Promise<SessionConfig>;
 
-  // ── 4. 提供商与模型 ──
+  // ── 4. 五类提供商与模型（通用模型 / 图像 / ASR / TTS / 视频严格配置隔离）──
   listProviders(): Promise<Provider[]>;
   upsertProvider(provider: Provider): Promise<Provider>;
   deleteProvider(providerId: string): Promise<void>;
-  fetchRemoteModels(provider: Provider, forceRefresh?: boolean): Promise<RemoteModelEntry[]>;
+  fetchRemoteModels(provider: Provider, forceRefresh?: boolean): Promise<ModelInfo[]>;
   testProviderConnection(provider: Provider, modelId: string): Promise<ProviderTestResponse>;
   listModels(providerId?: string): Promise<ModelInfo[]>;
   upsertModel(model: ModelInfo): Promise<ModelInfo>;
   deleteModel(modelId: string): Promise<void>;
+  listVoiceProfiles(): Promise<VoiceProfile[]>;
+  saveVoiceProfiles(profiles: VoiceProfile[]): Promise<void>;
+  listImageProfiles(): Promise<AdvancedImageProfile[]>;
+  getImageProfileAccess(id: string): Promise<AdvancedImageAccess | null>;
+  saveImageProfile(profile: AdvancedImageProfile, apiKey: string): Promise<void>;
+  deleteImageProfile(id: string): Promise<void>;
+  listVideoProfiles(): Promise<VideoProfile[]>;
+  getVideoProfileAccess(id: string): Promise<VideoAccess | null>;
+  saveVideoProfile(profile: VideoProfile, apiKey: string): Promise<void>;
+  deleteVideoProfile(id: string): Promise<void>;
 
   // ── 5. 角色卡（助手） ──
   listAssistants(): Promise<Assistant[]>;

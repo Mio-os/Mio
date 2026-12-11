@@ -12,7 +12,11 @@ export type SettingsSectionId =
   | "chat_behavior"
   | "global_config"
   | "nodes"
-  | "providers"
+  | "providers_general"
+  | "providers_image"
+  | "providers_asr"
+  | "providers_tts"
+  | "providers_video"
   | "assistants"
   | "prompts_presets"
   | "prompts_regex"
@@ -34,6 +38,7 @@ export type SettingsJumpTarget =
   | SettingsSectionId
   | "appearance"
   | "chat_prefs"
+  | "providers"
   | "prompts"
   | "tools";
 
@@ -43,6 +48,8 @@ function resolveSectionTarget(target: SettingsJumpTarget): SettingsSectionId {
       return "appearance_theme";
     case "chat_prefs":
       return "chat_render";
+    case "providers":
+      return "providers_general";
     case "prompts":
       return "prompts_presets";
     case "tools":

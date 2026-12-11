@@ -44,7 +44,18 @@ export const SETTINGS_TREE: readonly SettingsTreeNode[] = [
     icon: "Server",
     children: [
       { id: "nodes", label: "服务器节点", icon: "Server", section: "nodes" },
-      { id: "providers", label: "提供商与模型", icon: "Model", section: "providers" },
+      {
+        id: "group_providers",
+        label: "提供商",
+        icon: "Model",
+        children: [
+          { id: "providers_general", label: "通用模型", icon: "Model", section: "providers_general" },
+          { id: "providers_image", label: "图像生成", icon: "Image", section: "providers_image" },
+          { id: "providers_asr", label: "语音识别", icon: "Heartbeat", section: "providers_asr" },
+          { id: "providers_tts", label: "语音合成", icon: "Chat", section: "providers_tts" },
+          { id: "providers_video", label: "视频生成", icon: "Video", section: "providers_video" },
+        ],
+      },
       { id: "assistants", label: "角色卡", icon: "Assistant", section: "assistants" },
       {
         id: "group_prompts",
@@ -207,21 +218,21 @@ export function SettingsTreeNav({ activeSection, onSelectSection }: SettingsTree
           const pillClass =
             depth === 0
               ? isLeafActive || (isBranchActive && isOpen)
-                ? "bg-[var(--mio-text)] text-[var(--mio-surface)] font-medium shadow-[0_6px_18px_-8px_rgba(0,0,0,0.32)]"
+                ? "bg-[var(--mio-accent)] text-[var(--mio-accent-fg)] font-medium shadow-[0_6px_18px_-8px_color-mix(in_srgb,var(--mio-accent)_50%,transparent)]"
                 : "text-[var(--mio-text)]"
               : isLeafActive
-                ? "bg-[var(--mio-surface)] text-[var(--mio-text)] font-medium shadow-[var(--mio-shadow-card)]"
+                ? "bg-[var(--mio-accent-soft)]/80 text-[var(--mio-accent-soft-fg)] font-medium shadow-[var(--mio-highlight-top)]"
                 : isBranchActive
-                  ? "text-[var(--mio-text)] font-medium"
+                  ? "text-[var(--mio-accent)] font-medium"
                   : "text-[var(--mio-text-muted)]";
 
           return (
             <div key={node.id} className="relative">
-              {/* 子节点处于激活态时，在左侧垂直引导线上点亮小圆点 */}
+              {/* 子节点处于激活态时，在左侧垂直引导线上点亮主题色小圆点 */}
               {depth > 0 && (isLeafActive || (isBranchActive && !isOpen)) && (
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute -left-[14.5px] top-1/2 h-[5px] w-[5px] -translate-y-1/2 rounded-full bg-[var(--mio-text)]"
+                  className="pointer-events-none absolute -left-[14.5px] top-1/2 h-[5px] w-[5px] -translate-y-1/2 rounded-full bg-[var(--mio-accent)]"
                 />
               )}
 

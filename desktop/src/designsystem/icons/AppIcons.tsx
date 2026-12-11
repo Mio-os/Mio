@@ -1,13 +1,4 @@
-import {
-  ChevronDown,
-  Eye,
-  Loader2,
-  Pin,
-  PinOff,
-  User,
-  Wifi,
-  WifiOff,
-} from "lucide-react";
+import { ChevronDown, Loader2, Pin, PinOff, User, Wifi, WifiOff } from "lucide-react";
 import {
   MioAddIcon,
   MioAgentIcon,
@@ -126,7 +117,6 @@ export const AppIcons = {
   Server: MioServerIcon,
   Online: Wifi,
   Offline: WifiOff,
-  Preview: Eye,
   Heartbeat: MioSettingsNetcaptureIcon,
   Refresh: MioRefreshIcon,
   Save: MioSaveIcon,

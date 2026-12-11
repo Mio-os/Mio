@@ -11,6 +11,7 @@ import { ChatPreferencesSection } from "./sections/ChatPreferencesSection";
 import { DataBackupSection } from "./sections/DataBackupSection";
 import { LogsSection, NetcaptureSection } from "./sections/DebugSection";
 import { GlobalConfigSection } from "./sections/GlobalConfigSection";
+import { ImageProvidersSection } from "./sections/ImageProvidersSection";
 import { KnowledgeSection } from "./sections/KnowledgeSection";
 import { MediaSection } from "./sections/MediaSection";
 import { MemorySection } from "./sections/MemorySection";
@@ -19,12 +20,18 @@ import { PromptsSection } from "./sections/PromptsSection";
 import { ProvidersSection } from "./sections/ProvidersSection";
 import { SkillsSection } from "./sections/SkillsSection";
 import { ToolsMcpSection } from "./sections/ToolsMcpSection";
+import { VideoProvidersSection } from "./sections/VideoProvidersSection";
+import { VoiceProvidersSection } from "./sections/VoiceProvidersSection";
 import { WorkEnvSection } from "./sections/WorkEnvSection";
 
 const CREATABLE_SECTIONS: Readonly<Partial<Record<SettingsSectionId, string>>> = {
   appearance_theme: "新建自定义主题",
   nodes: "新建服务器节点",
-  providers: "新建提供商",
+  providers_general: "新建通用模型提供商",
+  providers_image: "新建图像生成渠道",
+  providers_asr: "新建语音识别渠道",
+  providers_tts: "新建语音合成渠道",
+  providers_video: "新建视频生成渠道",
   assistants: "新建角色卡",
   prompts_presets: "新建提示预设",
   prompts_regex: "新建显示正则",
@@ -39,17 +46,12 @@ const CREATABLE_SECTIONS: Readonly<Partial<Record<SettingsSectionId, string>>> =
 interface SettingsPageProps {
   onBack: () => void;
   onConnect: () => void;
-  onEnablePreview: () => void;
 }
 
 /**
- * 全屏覆盖页：设置（现代嵌套树形左栏 + 独立滚动右栏 + 全站统一右上角 `+` 新建入口）。
+ * 全屏覆盖页：设置（主题色嵌套树形左栏 + 独立滚动右栏 + 全站统一右上角 `+` 新建入口）。
  */
-export function SettingsPage({
-  onBack,
-  onConnect,
-  onEnablePreview,
-}: SettingsPageProps) {
+export function SettingsPage({ onBack, onConnect }: SettingsPageProps) {
   const section = useNavStore((s) => s.settingsSection);
   const setSection = useNavStore((s) => s.setSettingsSection);
   const detailScrollRef = useRef<HTMLDivElement>(null);
@@ -74,7 +76,7 @@ export function SettingsPage({
               label={createLabel}
               size="md"
               onClick={() => setCreateSignal((n) => n + 1)}
-              className="rounded-full bg-[var(--mio-surface)] text-[var(--mio-text)] shadow-[var(--mio-shadow-card)]"
+              className="rounded-full bg-[var(--mio-accent-soft)]/80 text-[var(--mio-accent-soft-fg)]"
             >
               <AppIcons.Add className="h-5 w-5" />
             </IconButton>
@@ -83,7 +85,7 @@ export function SettingsPage({
       />
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        {/* 左列独立滚动区：现代树形可展开导航 */}
+        {/* 左列独立滚动区：主题色树形可展开导航 */}
         <div className="w-[252px] shrink-0 overflow-y-auto border-r border-[var(--mio-border)]/65 bg-[var(--mio-surface-low)]/50 px-3.5 py-5">
           <SettingsTreeNav activeSection={section} onSelectSection={setSection} />
         </div>
@@ -110,13 +112,23 @@ export function SettingsPage({
 
             {section === "global_config" && <GlobalConfigSection />}
             {section === "nodes" && (
-              <NodesSection
-                onConnect={onConnect}
-                onEnablePreview={onEnablePreview}
-                createSignal={createSignal}
-              />
+              <NodesSection onConnect={onConnect} createSignal={createSignal} />
             )}
-            {section === "providers" && <ProvidersSection createSignal={createSignal} />}
+            {section === "providers_general" && (
+              <ProvidersSection createSignal={createSignal} />
+            )}
+            {section === "providers_image" && (
+              <ImageProvidersSection createSignal={createSignal} />
+            )}
+            {section === "providers_asr" && (
+              <VoiceProvidersSection kind="asr" createSignal={createSignal} />
+            )}
+            {section === "providers_tts" && (
+              <VoiceProvidersSection kind="tts" createSignal={createSignal} />
+            )}
+            {section === "providers_video" && (
+              <VideoProvidersSection createSignal={createSignal} />
+            )}
             {section === "assistants" && <AssistantsSection createSignal={createSignal} />}
             {section === "prompts_presets" && (
               <PromptsSection mode="presets" createSignal={createSignal} />
