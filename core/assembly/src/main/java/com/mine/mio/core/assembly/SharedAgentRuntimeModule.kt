@@ -15,6 +15,7 @@ import com.mine.mio.core.domain.automation.AutomationEventPort
 import com.mine.mio.core.domain.automation.AutomationTurnPort
 import com.mine.mio.core.domain.greeting.GreetingSeeder
 import com.mine.mio.core.domain.lifecycle.TurnPipelineRegistry
+import com.mine.mio.core.domain.observability.FlowTelemetryHub
 import com.mine.mio.core.domain.prompt.pipeline.ChatPromptAssembler
 import com.mine.mio.core.domain.session.AgentCommands
 import com.mine.mio.core.domain.session.AgentInteractions
@@ -140,6 +141,7 @@ fun sharedAgentRuntimeModule(
             pipelineRegistryProvider = { koin.getOrNull() },
             harnessEventsProvider = { koin.getOrNull() },
             macroProvidersProvider = { koin.getOrNull() },
+            flowHub = koin.getOrNull() ?: FlowTelemetryHub.shared,
         )
     }
     single<SessionRecorder> {
@@ -201,6 +203,7 @@ fun sharedAgentRuntimeModule(
                 koin.getOrNull<com.mine.mio.core.domain.harness.HarnessContext>()
                     ?.serviceOrNull(com.mine.mio.core.agent.orchestrate.SubagentExecutionConfig.SERVICE_KEY)
             },
+            flowHub = koin.getOrNull() ?: FlowTelemetryHub.shared,
         )
     }
     single { buildDefaultSlashCommandRegistry(getKoin(), localQualifier) }
@@ -218,6 +221,7 @@ fun sharedAgentRuntimeModule(
             recorder = get(), automationTasks = get(localQualifier), presets = get(localQualifier),
             automationEvents = get(), timeline = get(), greetings = get(localQualifier),
             pipelineRegistry = get(), harnessContext = get(), configs = get(localQualifier),
+            flowHub = getOrNull() ?: FlowTelemetryHub.shared,
         )
     }
     single<com.mine.mio.core.domain.workspace.WorkspaceHookLoader> {
@@ -246,6 +250,7 @@ fun sharedAgentRuntimeModule(
                             ?.serviceOrNull(com.mine.mio.core.agent.runtime.StepCompactionPolicy.SERVICE_KEY)
                     },
                     workspaceHookLoader = koin.getOrNull(),
+                    flowHub = koin.getOrNull() ?: FlowTelemetryHub.shared,
                 )
             },
             subagent = { koin.get() },

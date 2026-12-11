@@ -5,6 +5,7 @@ import com.mine.mio.core.domain.lifecycle.HookExecutionMode
 import com.mine.mio.core.domain.lifecycle.TurnCommittedContext
 import com.mine.mio.core.domain.lifecycle.TurnLifecycleHook
 import com.mine.mio.core.domain.memory.MemoryExtractionPort
+import com.mine.mio.core.domain.observability.FlowTelemetryHub
 import com.mine.mio.core.domain.prompt.pipeline.ChatPromptAssembler
 import com.mine.mio.core.domain.repository.AssistantRepository
 import com.mine.mio.core.domain.repository.ChatStreamRepository
@@ -34,6 +35,8 @@ import com.mine.mio.core.model.RunContext
 import com.mine.mio.core.model.RunSource
 import com.mine.mio.core.model.SessionType
 import com.mine.mio.core.model.log.MineLog
+import com.mine.mio.core.model.observability.FlowModules
+import com.mine.mio.core.model.observability.FlowPhase
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
@@ -62,6 +65,7 @@ class MemoryExtractionTurnHook(
     private val hooksProvider: (sessionId: String?, assistantId: String?, runId: String?) -> com.mine.mio.core.domain.tool.AgentHookBus = { _, _, _ ->
         com.mine.mio.core.domain.tool.AgentHookBus.EMPTY
     },
+    private val flowHub: FlowTelemetryHub = FlowTelemetryHub.shared,
 ) : TurnLifecycleHook {
 
     override val id: String = HOOK_ID
@@ -188,24 +192,38 @@ class MemoryExtractionTurnHook(
             )
             if (prompt.messages.isEmpty()) return
 
-            val outcome = memoryPort.runBatch(
-                batchId = batchId,
+            val outcome = flowHub.withFlow(
+                from = FlowModules.MEMORY,
+                to = FlowModules.STORAGE,
+                label = "后台提炼长期记忆",
                 sessionId = sessionId,
-                assistantId = assistant.id,
-                messages = window,
-                shouldCommit = { it is TaskAgentOutcome.Success },
-            ) {
-                TaskAgentRunner(streams).run(
-                    TaskAgentSpec(
-                        seed = prompt.messages,
-                        model = model,
-                        provider = provider,
-                        maxSteps = MAX_EXTRACTION_STEPS,
-                        toolIdentity = dispatchScope,
-                        toolsForStep = { tools },
-                        hooks = hooksProvider(sessionId, assistant.id, null),
-                    ),
+                runId = replyId,
+                subTarget = "memory.extract",
+            ) { handle ->
+                val res = memoryPort.runBatch(
+                    batchId = batchId,
+                    sessionId = sessionId,
+                    assistantId = assistant.id,
+                    messages = window,
+                    shouldCommit = { it is TaskAgentOutcome.Success },
+                ) {
+                    TaskAgentRunner(streams).run(
+                        TaskAgentSpec(
+                            seed = prompt.messages,
+                            model = model,
+                            provider = provider,
+                            maxSteps = MAX_EXTRACTION_STEPS,
+                            toolIdentity = dispatchScope,
+                            toolsForStep = { tools },
+                            hooks = hooksProvider(sessionId, assistant.id, null),
+                        ),
+                    )
+                }
+                handle.finish(
+                    phase = if (res is TaskAgentOutcome.Success) FlowPhase.OK else FlowPhase.ERROR,
+                    label = if (res is TaskAgentOutcome.Success) "记忆提炼完成" else "记忆提炼未落盘",
                 )
+                res
             }
             if (outcome is TaskAgentOutcome.Success) {
                 memoryPort.setCursor(sessionId, latestBoundaryId)

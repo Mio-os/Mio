@@ -2,12 +2,16 @@
 
 pub mod backup;
 pub mod checkpoint;
+pub mod flow_hub;
 pub mod jsonl_log;
+pub mod network_log;
 pub mod snapshot_store;
 
 pub use backup::BackupEngine;
 pub use checkpoint::CheckpointStore;
+pub use flow_hub::{FlowGuard, FlowSubscription, FlowTelemetryHub};
 pub use jsonl_log::JsonlSessionLog;
+pub use network_log::NetworkLogRing;
 pub use snapshot_store::PromptSnapshotStore;
 
 use mio_model::{PromptSnapshot, SessionEvent};
@@ -16,12 +20,14 @@ use std::path::Path;
 
 pub const CRATE_NAME: &str = "mio-session";
 
-/// 统一的会话轨迹、Prompt 快照与步级检查点门面。
+/// 统一的会话轨迹、Prompt 快照、步级检查点、网络抓包与活体数据流探针门面。
 #[derive(Clone)]
 pub struct SessionTraceStore {
     pub log: JsonlSessionLog,
     pub snapshots: PromptSnapshotStore,
     pub checkpoints: CheckpointStore,
+    pub flow: FlowTelemetryHub,
+    pub network_logs: NetworkLogRing,
 }
 
 impl SessionTraceStore {
@@ -31,25 +37,33 @@ impl SessionTraceStore {
             log: JsonlSessionLog::open(root_ref),
             snapshots: PromptSnapshotStore::open(root_ref),
             checkpoints: CheckpointStore::open(root_ref),
+            flow: FlowTelemetryHub::new(),
+            network_logs: NetworkLogRing::new(),
         }
     }
 
-    /// 一步记录本轮发包 Prompt 快照（异步落盘 + 异步记事件，零阻塞）。
+    /// 一步记录本轮发包 Prompt 快照（异步落盘 + 异步记 `prompt/assembled` 轨迹，对齐 JVM 契约）。
     pub fn record_prompt_snapshot_async(
         &self,
         session_id: String,
         run_id: String,
+        step: u32,
         model_id: String,
+        message_count: usize,
         prompt_json: String,
     ) -> PromptSnapshot {
+        let bytes = prompt_json.len();
         let snap = self.snapshots.prepare(&prompt_json);
         self.snapshots.write_async(prompt_json, snap.clone());
         self.log.append_async(
             session_id,
-            "prompt_sent".to_string(),
+            "prompt/assembled".to_string(),
             json!({
                 "runId": run_id,
+                "step": step,
                 "modelId": model_id,
+                "messageCount": message_count,
+                "bytes": bytes,
                 "snapshotHash": snap.hash,
                 "snapshotBytes": snap.bytes,
                 "snapshotGzip": snap.gzip,

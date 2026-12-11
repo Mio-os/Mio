@@ -10,6 +10,7 @@ import com.mine.mio.core.domain.harness.HarnessEvents
 import com.mine.mio.core.domain.harness.HarnessScopeMatch
 import com.mine.mio.core.domain.harness.PromptAssembleInvocation
 import com.mine.mio.core.domain.lifecycle.TurnPipelineRegistry
+import com.mine.mio.core.domain.observability.FlowTelemetryHub
 import com.mine.mio.core.domain.prompt.card.AssistantCardMapper
 import com.mine.mio.core.domain.prompt.macro.MacroProviderRegistry
 import com.mine.mio.core.domain.prompt.macro.MemoryMacroProvider
@@ -39,6 +40,8 @@ import com.mine.mio.core.model.PromptMessage
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.TavernPreset
 import com.mine.mio.core.model.UserProfile
+import com.mine.mio.core.model.observability.FlowModules
+import com.mine.mio.core.model.observability.FlowPhase
 import kotlinx.coroutines.flow.first
 
 // 组装产物：注入后的消息与工作区延迟渲染句柄。
@@ -68,6 +71,7 @@ class ChatPromptAssembler(
     private val harnessEventsProvider: () -> HarnessEventBus? = { null },
     private val macroProvidersProvider: () -> MacroProviderRegistry? = { null },
     private val workspacePromptConfig: WorkspacePromptConfig = WorkspacePromptConfig(),
+    private val flowHub: FlowTelemetryHub = FlowTelemetryHub.shared,
 ) {
     private val fallbackSanitizer = ProjectSkillHistoryContributor()
     private val fallbackMemoryProvider = memoryRepo?.let { MemoryMacroProvider(it, sessionRepo) }
@@ -174,7 +178,18 @@ class ChatPromptAssembler(
                 config = config,
             )
             val withKnowledge = if (knowledgeMacro != null && beforeRunKnowledge != null) {
-                knowledgeMacro.expand(result.messages) { beforeRunKnowledge(cfg.knowledgeBaseId, knowledgeQuery) }
+                flowHub.withFlow(
+                    from = FlowModules.KNOWLEDGE,
+                    to = FlowModules.PROMPT,
+                    label = "知识库检索注入",
+                    sessionId = sessionId,
+                    runId = runId,
+                    subTarget = "search",
+                ) { handle ->
+                    val expanded = knowledgeMacro.expand(result.messages) { beforeRunKnowledge(cfg.knowledgeBaseId, knowledgeQuery) }
+                    handle.finish(FlowPhase.OK, label = "知识库检索完成", count = expanded.size.toLong())
+                    expanded
+                }
             } else result.messages
             val withStory = storyMacro?.expand(withKnowledge) {
                 if (storyAction == null) "" else StorySceneMemory.context(history, knowledgeQuery)
@@ -234,6 +249,19 @@ class ChatPromptAssembler(
         }
         if (registry != null) {
             out.putAll(registry.resolveAll(context, sessionId, assistantId, runId, referencedMacros))
+        }
+        val memChars = out.entries.filter { it.key.contains("memory", ignoreCase = true) && it.value.isNotBlank() }
+            .sumOf { it.value.length.toLong() }
+        if (memChars > 0L) {
+            flowHub.emitInstant(
+                from = FlowModules.MEMORY,
+                to = FlowModules.PROMPT,
+                label = "长期记忆召回注入",
+                sessionId = sessionId,
+                runId = runId,
+                subTarget = "recall",
+                bytes = memChars,
+            )
         }
         return out
     }

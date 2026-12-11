@@ -9,6 +9,7 @@ import com.mine.mio.core.agent.AgentToolsResult
 import com.mine.mio.core.agent.PendingInput
 import com.mine.mio.core.agent.PendingKind
 import com.mine.mio.core.agent.steerContext
+import com.mine.mio.core.domain.observability.FlowTelemetryHub
 import com.mine.mio.core.domain.prompt.pipeline.ChatPromptAssembler
 import com.mine.mio.core.domain.repository.ChatStreamRepository
 import com.mine.mio.core.domain.tool.ToolDispatcher
@@ -30,6 +31,8 @@ import com.mine.mio.core.model.TokenUsage
 import com.mine.mio.core.model.ToolCall
 import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.model.log.ProbeGate
+import com.mine.mio.core.model.observability.FlowModules
+import com.mine.mio.core.model.observability.FlowPhase
 import kotlinx.coroutines.CancellationException
 import com.mine.mio.core.domain.session.withTraceFields
 import com.mine.mio.core.domain.session.traceInterval
@@ -71,6 +74,7 @@ class ChatAgentPorts(
     private val onSegmentReset: () -> Unit = {},
     private val preparePartsForPersistence: (List<ChatMessagePart>, Boolean) -> List<ChatMessagePart> = { parts, _ -> parts },
     private val compactionPolicy: StepCompactionPolicy = compactor?.let(::ToolLoopCompactionPolicy) ?: StepCompactionPolicy.Noop,
+    private val flowHub: FlowTelemetryHub = FlowTelemetryHub.shared,
 ) : AgentPorts<List<ChatMessagePart>> {
 
     // 组装产物：扁平消息与工作区注入。
@@ -112,10 +116,21 @@ class ChatAgentPorts(
     private var assembledTurn: ResolvedTurn? = null
 
     override suspend fun assemble(step: Int, input: List<ChatMessagePart>): List<PromptMessage> {
-        val assembled = assembler(input)
-        workspacePrompt = assembled.workspace
-        assembledTurn = assembled.resolved
-        return assembled.messages
+        val curId = currentIdentity()
+        return flowHub.withFlow(
+            from = FlowModules.INBOX,
+            to = FlowModules.PROMPT,
+            label = if (step == 0) "组装提示词与上下文" else "刷新第 $step 步上下文",
+            sessionId = curId.sessionId,
+            runId = curId.runId ?: curId.replyId,
+            subTarget = "assemble",
+        ) { handle ->
+            val assembled = assembler(input)
+            workspacePrompt = assembled.workspace
+            assembledTurn = assembled.resolved
+            handle.finish(FlowPhase.OK, label = "上下文组装完成", count = assembled.messages.size.toLong())
+            assembled.messages
+        }
     }
 
     override suspend fun prefixRevision(): Any? = prefixRevisionProvider?.invoke()
@@ -181,8 +196,22 @@ class ChatAgentPorts(
                         streamListener.onRetry(retries.coerceAtLeast(1), LlmRetryPolicy.MAX_RETRIES.coerceAtLeast(retries), reason, hookRetry.delayMs)
                     }
                     if (hookRetry.delayMs > 0L) {
-                        withTraceFields({ put("step", step); put("attempt", retries); put("reason", reason) }) {
-                            traceInterval("retry") { kotlinx.coroutines.delay(hookRetry.delayMs) }
+                        val retryFlow = flowHub.begin(
+                            from = FlowModules.PROMPT,
+                            to = FlowModules.LLM,
+                            label = "等待重试 (${hookRetry.delayMs}ms)",
+                            sessionId = curId.sessionId,
+                            runId = curId.runId ?: curId.replyId,
+                            subTarget = "retry",
+                        )
+                        retryFlow.markWaiting("第 ${retries.coerceAtLeast(1)} 次退避重试 · $reason")
+                        try {
+                            withTraceFields({ put("step", step); put("attempt", retries); put("reason", reason) }) {
+                                traceInterval("retry") { kotlinx.coroutines.delay(hookRetry.delayMs) }
+                            }
+                            retryFlow.finish(FlowPhase.OK, label = "开始重试")
+                        } finally {
+                            retryFlow.close()
                         }
                     }
                     continue
@@ -208,7 +237,19 @@ class ChatAgentPorts(
             curId.assistantId,
             curId.runId,
         )
-        gate.blockedReason?.let { error("request 被阻断：$it") }
+        gate.blockedReason?.let { blocked ->
+            flowHub.emitInstant(
+                from = FlowModules.PROMPT,
+                to = FlowModules.GUARD,
+                label = "请求被钩子阻断",
+                phase = FlowPhase.DENY,
+                sessionId = curId.sessionId,
+                runId = curId.runId ?: curId.replyId,
+                subTarget = "hook_block",
+                detail = { blocked },
+            )
+            error("request 被阻断：$blocked")
+        }
         // 步边界换模标记：与上一步模型不同 → 上报；若切到更小窗口模型且上下文已越线，先预压缩再发请求。
         val prevModel = lastModelId
         var activeMessages = messages
@@ -268,6 +309,16 @@ class ChatAgentPorts(
             modelDisplayName = effectiveTurn.model.displayName,
         )
         val replyBeforeRequest = CompressionBudget.replayTokens(parts)
+        val roundStartMs = System.currentTimeMillis()
+        val tracker = LlmStreamFlowTracker(
+            flowHub = flowHub,
+            sessionId = curId.sessionId,
+            runId = curId.runId ?: curId.replyId,
+            modelLabel = effectiveTurn.model.displayName.ifBlank { effectiveTurn.model.wireId },
+            providerType = effectiveTurn.provider.type.name.lowercase(),
+            messageCount = outgoing.size,
+            roundStartMs = roundStartMs,
+        )
         val applier = RoundStreamApplier(
             parts = parts,
             stats = stats,
@@ -276,17 +327,26 @@ class ChatAgentPorts(
             onContent = { sawRoundContent = true; markStreamStarted() },
             geminiGrounding = request.nativeWebSearch == NativeWebSearch.GEMINI,
         )
-        stats.onRoundStart(System.currentTimeMillis())
+        stats.onRoundStart(roundStartMs)
         emitLiveStats(stats, streamListener)
         try {
             chatStreamRepo.stream(request).collect { event ->
                 applier.apply(event)
+                tracker.onEvent(event, stats)
                 if (event is com.mine.mio.core.model.ChatStreamEvent.Done) {
                     lastRoundUsage = event.usage
                     replyBudget.record(replyBeforeRequest, parts, event.usage)
                 }
             }
+            tracker.finishOk(applier.usage)
+        } catch (e: CancellationException) {
+            tracker.finishCancelled()
+            throw e
+        } catch (e: Throwable) {
+            tracker.finishError(e)
+            throw e
         } finally {
+            tracker.close()
             // 取消/异常/正常收尾均先将 StringBuilder 热缓冲回填共享 parts 表，确保 persistPartial 零丢字。
             applier.flushToParts()
         }
@@ -309,22 +369,44 @@ class ChatAgentPorts(
     }
 
     override suspend fun executeTools(step: Int, calls: List<ToolCall>): AgentToolsResult {
-        val output = runToolRound(
-            toolDispatcher = toolDispatcher,
-            toolCalls = calls,
-            identity = currentIdentity().copy(
-                comfyOffers = comfyOffers,
-                offeredToolNames = offeredTools,
-                workspaceConfig = offeredConfig ?: currentIdentity().workspaceConfig,
-                mediaCapabilities = offeredMediaCapabilities,
-            ),
-            parallelTools = offeredParallelTools,
-            parts = parts,
-            stats = stats,
-            round = step,
-            // 每个工具回填同时走消费方回调（子代理契约）与内核快照（UI 投影）
-            onDelta = { p -> onDelta(p); streamListener.onPartsSnapshot(p) },
-            onOutputReady = { streamListener.onOutputReady(artifacts = it) },
+        val curId = currentIdentity()
+        val rid = curId.runId ?: curId.replyId
+        val output = flowHub.withFlow(
+            from = FlowModules.LLM,
+            to = FlowModules.TOOLS,
+            label = if (calls.size == 1) "调度工具 · ${calls[0].name}" else "并发调度 ${calls.size} 个工具",
+            sessionId = curId.sessionId,
+            runId = rid,
+            subTarget = calls.firstOrNull()?.name,
+        ) { handle ->
+            val res = runToolRound(
+                toolDispatcher = toolDispatcher,
+                toolCalls = calls,
+                identity = curId.copy(
+                    comfyOffers = comfyOffers,
+                    offeredToolNames = offeredTools,
+                    workspaceConfig = offeredConfig ?: curId.workspaceConfig,
+                    mediaCapabilities = offeredMediaCapabilities,
+                ),
+                parallelTools = offeredParallelTools,
+                parts = parts,
+                stats = stats,
+                round = step,
+                // 每个工具回填同时走消费方回调（子代理契约）与内核快照（UI 投影）
+                onDelta = { p -> onDelta(p); streamListener.onPartsSnapshot(p) },
+                onOutputReady = { streamListener.onOutputReady(artifacts = it) },
+            )
+            handle.finish(FlowPhase.OK, label = "工具批执行完成", bytes = res.resultChars.toLong(), count = calls.size.toLong())
+            res
+        }
+        flowHub.emitInstant(
+            from = FlowModules.TOOLS,
+            to = FlowModules.PROMPT,
+            label = "回灌 ${calls.size} 项工具结果",
+            sessionId = curId.sessionId,
+            runId = rid,
+            bytes = output.resultChars.toLong(),
+            count = calls.size.toLong(),
         )
         lastResultChars = output.resultChars
         emitLiveStats(stats, streamListener) // 工具用时已累计：表盘活体段跟上
@@ -402,6 +484,15 @@ class ChatAgentPorts(
             messages
         }
         if (shrunk != messages) {
+            flowHub.emitInstant(
+                from = FlowModules.PROMPT,
+                to = FlowModules.COMPACTION,
+                label = "轮间压缩 ${messages.size} → ${shrunk.size} 条",
+                sessionId = curId.sessionId,
+                runId = curId.runId ?: curId.replyId,
+                subTarget = "tool_loop_compact",
+                count = shrunk.size.toLong(),
+            )
             replyBudget.onHistoryRewritten()
             val reinjected = onCompacted?.invoke(step)
             if (reinjected != null) return shrunk + reinjected
@@ -413,8 +504,18 @@ class ChatAgentPorts(
         val final = preparePartsForPersistence(finalParts(parts.toList()), true)
         if (final.none { it !is ChatMessagePart.Hook }) error("模型返回了空响应")
         val cur = resolveTurn() // 终局上报用实际收尾时的模型
-        kotlinx.coroutines.withContext(com.mine.mio.core.domain.automation.CompletedReplySource(currentIdentity().runSource, currentIdentity().context)) {
-            persist(final, cur.model.id, stats.usage(), lastRoundUsage, persistenceStats(), segmentStartedAt, System.currentTimeMillis())
+        val curId = currentIdentity()
+        flowHub.withFlow(
+            from = FlowModules.LLM,
+            to = FlowModules.STORAGE,
+            label = "回复定稿落库",
+            sessionId = curId.sessionId,
+            runId = curId.runId ?: curId.replyId,
+            subTarget = "mio.db",
+        ) {
+            kotlinx.coroutines.withContext(com.mine.mio.core.domain.automation.CompletedReplySource(curId.runSource, curId.context)) {
+                persist(final, cur.model.id, stats.usage(), lastRoundUsage, persistenceStats(), segmentStartedAt, System.currentTimeMillis())
+            }
         }
     }
 

@@ -9,12 +9,12 @@ use mio_db::MioDb;
 use mio_knowledge::MemoryStore;
 use mio_llm::{ChatStreamRequest, LlmClient, LlmRetryConfig, PromptMessage, ToolCall};
 use mio_model::{
-    invalidate_scopes, message_source, ChatMessagePart, GenerationStats, LiveViewDto, ModelInfo,
-    ModelType, PartPatch, Provider, RetryDto, ServerEvent, TavernPreset, WireTokenUsage,
-    BUILTIN_PRESET_ID,
+    classify_tool_sub_target, flow_modules, flow_phase, invalidate_scopes, message_source,
+    ChatMessagePart, GenerationStats, LiveViewDto, ModelInfo, ModelType, NetworkLogEntry,
+    PartPatch, Provider, RetryDto, ServerEvent, TavernPreset, WireTokenUsage, BUILTIN_PRESET_ID,
 };
 use mio_prompt::{PipelineCard, PipelineConfig, PromptBuilder};
-use mio_session::SessionTraceStore;
+use mio_session::{FlowGuard, SessionTraceStore};
 use mio_tools::{
     InteractionHub, SkillStore, ToolCallContext, ToolDescriptionStore, ToolRegistry, WorkspaceStore,
 };
@@ -84,6 +84,34 @@ impl ChatTurnRunner {
         let session_id = spec.session_id.clone();
         let run_id = spec.run_id.clone();
         let reply_id = spec.reply_id.clone();
+        let turn_started_ms = now_epoch_ms();
+
+        let entry_from = if spec.user_source == message_source::EXTERNAL {
+            flow_modules::SUBAGENT
+        } else {
+            flow_modules::CLIENT
+        };
+        self.trace.flow.emit_instant(
+            entry_from,
+            flow_modules::INBOX,
+            if entry_from == flow_modules::SUBAGENT {
+                "后台唤醒入队"
+            } else {
+                "收到用户消息"
+            },
+            flow_phase::OK,
+            Some(&session_id),
+            Some(&run_id),
+            Some(if spec.user_source.is_empty() {
+                message_source::USER
+            } else {
+                spec.user_source.as_str()
+            }),
+            None,
+            None,
+            Some(0),
+            None,
+        );
 
         self.hooks
             .emit(HookEvent::TurnBefore {
@@ -97,7 +125,7 @@ impl ChatTurnRunner {
             true,
             Some(LiveViewDto {
                 reply_id: Some(reply_id.clone()),
-                phase: "preparing".to_string(),
+                phase: "ASSEMBLING".to_string(),
                 flow_node: None,
                 retry: None,
                 run_id: Some(run_id.clone()),
@@ -109,6 +137,14 @@ impl ChatTurnRunner {
 
         // 1. 若带新用户输入，先落盘用户消息并广播 messages invalidate
         if let Some(parts) = &spec.user_parts {
+            let store_flow = self.trace.flow.begin(
+                flow_modules::INBOX,
+                flow_modules::STORAGE,
+                "用户消息落库",
+                Some(&session_id),
+                Some(&run_id),
+                Some("mio.db"),
+            );
             let db = self.db.clone();
             let sid = session_id.clone();
             let msg_id = Uuid::new_v4().to_string();
@@ -123,6 +159,7 @@ impl ChatTurnRunner {
                 .await
             {
                 Ok(saved_user) => {
+                    store_flow.finish_ok(Some("用户消息已落库"), None, None);
                     let _ = self.events_tx.send(ServerEvent::Invalidate {
                         scope: invalidate_scopes::MESSAGES.to_string(),
                         id: Some(session_id.clone()),
@@ -132,7 +169,9 @@ impl ChatTurnRunner {
                     });
                 }
                 Err(e) => {
-                    return self.finish_with_error(&spec, format!("保存用户消息失败：{e}"));
+                    let err_msg = format!("保存用户消息失败：{e}");
+                    store_flow.finish_err(Some("落库失败"), &err_msg);
+                    return self.finish_with_error(&spec, err_msg);
                 }
             }
         }
@@ -143,7 +182,19 @@ impl ChatTurnRunner {
             Err(msg) => return self.finish_with_error(&spec, msg),
         };
 
-        // 3. 启动流式展示：发 DisplayStarted + LiveState(streaming)
+        self.trace.record_event_async(
+            session_id.clone(),
+            "turn/start",
+            json!({
+                "runId": run_id,
+                "replyId": reply_id,
+                "model": resolved.model.name,
+                "modelWireId": resolved.model.wire_id,
+                "provider": resolved.provider.name,
+            }),
+        );
+
+        // 3. 启动流式展示：发 DisplayStarted + LiveState(ASSEMBLING)
         let _ = self.events_tx.send(ServerEvent::DisplayStarted {
             session_id: session_id.clone(),
             reply_id: Some(reply_id.clone()),
@@ -153,7 +204,7 @@ impl ChatTurnRunner {
             true,
             Some(LiveViewDto {
                 reply_id: Some(reply_id.clone()),
-                phase: "streaming".to_string(),
+                phase: "ASSEMBLING".to_string(),
                 flow_node: None,
                 retry: None,
                 run_id: Some(run_id.clone()),
@@ -204,8 +255,20 @@ impl ChatTurnRunner {
         let result = agent_loop.run(cancel).await;
 
         match result {
-            Ok(_run_result) => {
+            Ok(run_result) => {
                 let msg_id = committed_message_id.lock().unwrap().clone();
+                let dur_ms = (now_epoch_ms() - turn_started_ms).max(0);
+                self.trace.record_event_async(
+                    session_id.clone(),
+                    "turn/end",
+                    json!({
+                        "runId": run_id,
+                        "reason": "completed",
+                        "steps": run_result.steps,
+                        "durationMs": dur_ms,
+                        "messageId": msg_id,
+                    }),
+                );
                 self.trace
                     .checkpoints
                     .mark_terminal(&run_id, "COMPLETED", now_epoch_ms());
@@ -255,6 +318,17 @@ impl ChatTurnRunner {
                 let msg_id = self
                     .persist_partial_if_any(&spec, &resolved.model.id, &shared_applier)
                     .await;
+                let dur_ms = (now_epoch_ms() - turn_started_ms).max(0);
+                self.trace.record_event_async(
+                    session_id.clone(),
+                    "turn/end",
+                    json!({
+                        "runId": run_id,
+                        "reason": "aborted",
+                        "durationMs": dur_ms,
+                        "messageId": msg_id,
+                    }),
+                );
                 self.trace
                     .checkpoints
                     .mark_terminal(&run_id, "CANCELLED", now_epoch_ms());
@@ -281,6 +355,18 @@ impl ChatTurnRunner {
                 let msg_id = self
                     .persist_partial_if_any(&spec, &resolved.model.id, &shared_applier)
                     .await;
+                let dur_ms = (now_epoch_ms() - turn_started_ms).max(0);
+                self.trace.record_event_async(
+                    session_id.clone(),
+                    "turn/end",
+                    json!({
+                        "runId": run_id,
+                        "reason": "failed",
+                        "durationMs": dur_ms,
+                        "error": msg,
+                        "messageId": msg_id,
+                    }),
+                );
                 self.trace
                     .checkpoints
                     .mark_terminal(&run_id, "FAILED", now_epoch_ms());
@@ -549,7 +635,19 @@ struct DbChatPorts {
 
 #[async_trait]
 impl AgentPorts for DbChatPorts {
-    async fn assemble(&self, _step: u32) -> Result<Vec<PromptMessage>, AgentLoopError> {
+    async fn assemble(&self, step: u32) -> Result<Vec<PromptMessage>, AgentLoopError> {
+        let assemble_flow = self.trace.flow.begin(
+            flow_modules::INBOX,
+            flow_modules::PROMPT,
+            if step == 0 {
+                "组装提示词与上下文".to_string()
+            } else {
+                format!("刷新第 {step} 步上下文")
+            },
+            Some(&self.spec.session_id),
+            Some(&self.spec.run_id),
+            Some("assemble"),
+        );
         let db = self.db.clone();
         let sid = self.spec.session_id.clone();
         let timeline = db
@@ -581,10 +679,27 @@ impl AgentPorts for DbChatPorts {
             .run_blocking(move |m| Ok(m.build_prompt_macros(mem_ws.as_deref())))
             .await
         {
+            let mut mem_bytes = 0i64;
             for (k, v) in mem_macros {
                 if !v.is_empty() {
+                    mem_bytes += v.len() as i64;
                     extra_macros.insert(k, v);
                 }
+            }
+            if mem_bytes > 0 {
+                self.trace.flow.emit_instant(
+                    flow_modules::MEMORY,
+                    flow_modules::PROMPT,
+                    "长期记忆召回注入",
+                    flow_phase::OK,
+                    Some(&self.spec.session_id),
+                    Some(&self.spec.run_id),
+                    Some("recall"),
+                    Some(mem_bytes),
+                    None,
+                    Some(0),
+                    None,
+                );
             }
         }
         let skill_catalog = self.skills.prompt_catalog();
@@ -615,7 +730,13 @@ impl AgentPorts for DbChatPorts {
             ..PipelineConfig::default()
         };
         let built = PromptBuilder::build(&self.card, self.preset.as_ref(), &history_lines, &cfg);
-        Ok(built.to_prompt_messages())
+        let prompt_msgs = built.to_prompt_messages();
+        assemble_flow.finish_ok(
+            Some("上下文组装完成"),
+            None,
+            Some(prompt_msgs.len() as i64),
+        );
+        Ok(prompt_msgs)
     }
 
     fn prefix_revision(&self) -> Option<u64> {
@@ -659,16 +780,57 @@ impl AgentPorts for DbChatPorts {
                 .unwrap_or_default(),
             metadata: BTreeMap::new(),
         });
-        if step == 1 {
-            if let Ok(prompt_json) = serde_json::to_string(messages) {
-                self.trace.record_prompt_snapshot_async(
-                    self.spec.session_id.clone(),
-                    self.spec.run_id.clone(),
-                    self.model.wire_id.clone(),
-                    prompt_json,
-                );
-            }
+        let req_id = Uuid::new_v4().to_string();
+        let req_started_ms = now_epoch_ms();
+        self.trace.record_event_async(
+            self.spec.session_id.clone(),
+            "step/start",
+            json!({
+                "runId": self.spec.run_id,
+                "step": step,
+            }),
+        );
+        self.trace.record_event_async(
+            self.spec.session_id.clone(),
+            "request/start",
+            json!({
+                "runId": self.spec.run_id,
+                "step": step,
+                "requestId": req_id,
+                "model": self.model.wire_id,
+                "provider": self.provider.name,
+            }),
+        );
+        self.push_live_phase("AWAITING_FIRST", None);
+
+        let prompt_json_opt = serde_json::to_string(messages).ok();
+        let request_body_bytes = prompt_json_opt.as_ref().map(|s| s.len() as i64);
+        if let Some(prompt_json) = prompt_json_opt.clone() {
+            self.trace.record_prompt_snapshot_async(
+                self.spec.session_id.clone(),
+                self.spec.run_id.clone(),
+                step,
+                self.model.wire_id.clone(),
+                messages.len(),
+                prompt_json,
+            );
         }
+
+        let llm_flow = self.trace.flow.begin(
+            flow_modules::PROMPT,
+            flow_modules::LLM,
+            format!(
+                "请求 {}",
+                if self.model.name.is_empty() {
+                    &self.model.wire_id
+                } else {
+                    &self.model.name
+                }
+            ),
+            Some(&self.spec.session_id),
+            Some(&self.spec.run_id),
+            Some(self.provider.provider_type.as_db_str()),
+        );
         let req = ChatStreamRequest {
             messages: messages.to_vec(),
             model_id: self.model.wire_id.clone(),
@@ -696,6 +858,7 @@ impl AgentPorts for DbChatPorts {
         let session_id = self.spec.session_id.clone();
         let reply_id = self.spec.reply_id.clone();
         let run_id = self.spec.run_id.clone();
+        let retry_flow_hub = self.trace.flow.clone();
 
         let stream_task = tokio::spawn(async move {
             llm.stream_with_retry(
@@ -704,9 +867,22 @@ impl AgentPorts for DbChatPorts {
                 &retry_cfg,
                 &tx,
                 |attempt, reason, delay| {
+                    retry_flow_hub.emit_instant(
+                        flow_modules::PROMPT,
+                        flow_modules::LLM,
+                        format!("第 {attempt}/{max_attempts} 次退避重试 · {reason}"),
+                        flow_phase::WAIT,
+                        Some(&session_id),
+                        Some(&run_id),
+                        Some("retry"),
+                        None,
+                        None,
+                        Some(delay.as_millis() as i64),
+                        Some(&reason),
+                    );
                     let live = LiveViewDto {
                         reply_id: Some(reply_id.clone()),
-                        phase: "retrying".to_string(),
+                        phase: "AWAITING_FIRST".to_string(),
                         flow_node: None,
                         retry: Some(RetryDto {
                             attempt,
@@ -732,9 +908,89 @@ impl AgentPorts for DbChatPorts {
             .await
         });
 
+        let mut first_token_ms: Option<i64> = None;
+        let mut streamed_bytes: i64 = 0;
+        let mut client_stream_flow: Option<FlowGuard> = None;
+        let mut last_output_kind: Option<&'static str> = None;
+
         while let Some(ev) = rx.recv().await {
             if cancel.is_cancelled() {
+                drop(client_stream_flow);
+                drop(llm_flow);
+                self.record_request_end(
+                    &req_id,
+                    step,
+                    req_started_ms,
+                    first_token_ms,
+                    request_body_bytes,
+                    streamed_bytes,
+                    prompt_json_opt.clone(),
+                    "CANCELLED",
+                    Some("cancelled"),
+                );
                 return Err(AgentLoopError::Cancelled);
+            }
+            let out_kind = match &ev {
+                mio_llm::ChatStreamEvent::ThinkingDelta(s) => {
+                    streamed_bytes += s.len() as i64;
+                    Some("THINKING")
+                }
+                mio_llm::ChatStreamEvent::TextDelta(s) => {
+                    streamed_bytes += s.len() as i64;
+                    Some("TEXT")
+                }
+                mio_llm::ChatStreamEvent::ToolCallStart(_)
+                | mio_llm::ChatStreamEvent::ToolCalls(_) => Some("TOOL"),
+                _ => None,
+            };
+            if let Some(kind) = out_kind {
+                if first_token_ms.is_none() {
+                    let fms = (now_epoch_ms() - req_started_ms).max(0);
+                    first_token_ms = Some(fms);
+                    self.trace.record_event_async(
+                        self.spec.session_id.clone(),
+                        "request/first",
+                        json!({
+                            "runId": self.spec.run_id,
+                            "step": step,
+                            "requestId": req_id,
+                            "firstMs": fms,
+                        }),
+                    );
+                }
+                if last_output_kind != Some(kind) {
+                    last_output_kind = Some(kind);
+                    self.push_live_phase("STREAMING", Some(kind));
+                }
+                if kind == "TEXT" || kind == "THINKING" {
+                    let guard = client_stream_flow.get_or_insert_with(|| {
+                        self.trace.flow.begin(
+                            flow_modules::LLM,
+                            flow_modules::CLIENT,
+                            if kind == "THINKING" {
+                                "正在推送思考流"
+                            } else {
+                                "正在推送回复"
+                            },
+                            Some(&self.spec.session_id),
+                            Some(&self.spec.run_id),
+                            Some(if kind == "THINKING" {
+                                "thinking_stream"
+                            } else {
+                                "text_stream"
+                            }),
+                        )
+                    });
+                    let elapsed_sec = ((now_epoch_ms() - req_started_ms).max(1) as f64) / 1000.0;
+                    let approx_tok = (streamed_bytes / 3).max(1);
+                    let tps = (approx_tok as f64) / elapsed_sec;
+                    let pulse_label = if tps > 0.1 {
+                        format!("推送回复 · {tps:.1} tok/s")
+                    } else {
+                        "正在推送回复".to_string()
+                    };
+                    guard.pulse(Some(&pulse_label), Some(streamed_bytes), Some(approx_tok));
+                }
             }
             let applied = {
                 let mut guard = self.applier.lock().expect("applier lock poisoned");
@@ -755,6 +1011,21 @@ impl AgentPorts for DbChatPorts {
                     }
                 }
                 Err(msg) => {
+                    if let Some(cf) = client_stream_flow.take() {
+                        cf.finish_err(Some("推流中断"), &msg);
+                    }
+                    llm_flow.finish_err(Some("推理失败"), &msg);
+                    self.record_request_end(
+                        &req_id,
+                        step,
+                        req_started_ms,
+                        first_token_ms,
+                        request_body_bytes,
+                        streamed_bytes,
+                        prompt_json_opt.clone(),
+                        "FAILED",
+                        Some(&msg),
+                    );
                     return Err(AgentLoopError::Failed(msg));
                 }
             }
@@ -762,23 +1033,98 @@ impl AgentPorts for DbChatPorts {
 
         match stream_task.await {
             Ok(Ok(())) => {}
-            Ok(Err(mio_llm::LlmError::Cancelled)) => return Err(AgentLoopError::Cancelled),
-            Ok(Err(e)) => return Err(AgentLoopError::Failed(e.to_string())),
-            Err(join_err) => return Err(AgentLoopError::Failed(join_err.to_string())),
+            Ok(Err(mio_llm::LlmError::Cancelled)) => {
+                drop(client_stream_flow);
+                drop(llm_flow);
+                self.record_request_end(
+                    &req_id,
+                    step,
+                    req_started_ms,
+                    first_token_ms,
+                    request_body_bytes,
+                    streamed_bytes,
+                    prompt_json_opt,
+                    "CANCELLED",
+                    Some("cancelled"),
+                );
+                return Err(AgentLoopError::Cancelled);
+            }
+            Ok(Err(e)) => {
+                let err_str = e.to_string();
+                if let Some(cf) = client_stream_flow.take() {
+                    cf.finish_err(Some("推流中断"), &err_str);
+                }
+                llm_flow.finish_err(Some("推理失败"), &err_str);
+                self.record_request_end(
+                    &req_id,
+                    step,
+                    req_started_ms,
+                    first_token_ms,
+                    request_body_bytes,
+                    streamed_bytes,
+                    prompt_json_opt,
+                    "FAILED",
+                    Some(&err_str),
+                );
+                return Err(AgentLoopError::Failed(err_str));
+            }
+            Err(join_err) => {
+                let err_str = join_err.to_string();
+                if let Some(cf) = client_stream_flow.take() {
+                    cf.finish_err(Some("推流异常"), &err_str);
+                }
+                llm_flow.finish_err(Some("推理异常"), &err_str);
+                self.record_request_end(
+                    &req_id,
+                    step,
+                    req_started_ms,
+                    first_token_ms,
+                    request_body_bytes,
+                    streamed_bytes,
+                    prompt_json_opt,
+                    "FAILED",
+                    Some(&err_str),
+                );
+                return Err(AgentLoopError::Failed(err_str));
+            }
         }
 
-        let guard = self.applier.lock().expect("applier lock poisoned");
-        let full_text = guard.text();
-        let step_text = if prev_text_len <= full_text.len() {
-            full_text[prev_text_len..].to_string()
-        } else {
-            full_text
+        let (step_text, step_calls, usage_opt) = {
+            let guard = self.applier.lock().expect("applier lock poisoned");
+            let full_text = guard.text();
+            let step_text = if prev_text_len <= full_text.len() {
+                full_text[prev_text_len..].to_string()
+            } else {
+                full_text
+            };
+            let step_calls = guard.tool_calls()[prev_tool_count..].to_vec();
+            (step_text, step_calls, guard.usage())
         };
-        let step_calls = guard.tool_calls()[prev_tool_count..].to_vec();
+
+        if let Some(cf) = client_stream_flow.take() {
+            cf.finish_ok(Some("本步流式推送完成"), Some(streamed_bytes), None);
+        }
+        let total_tokens = usage_opt
+            .as_ref()
+            .map(|u| u.prompt_tokens + u.completion_tokens)
+            .filter(|&v| v > 0);
+        llm_flow.finish_ok(Some("模型推理完成"), Some(streamed_bytes), total_tokens);
+        self.record_request_end(
+            &req_id,
+            step,
+            req_started_ms,
+            first_token_ms,
+            request_body_bytes,
+            streamed_bytes,
+            prompt_json_opt,
+            "EOF",
+            None,
+        );
+
         Ok(AgentStepResult {
             text: step_text,
             tool_calls: step_calls,
-            usage: guard.usage(),
+            usage: usage_opt,
             assistant_message: None,
             rewritten_messages: None,
             concludes_turn: false,
@@ -787,17 +1133,42 @@ impl AgentPorts for DbChatPorts {
 
     async fn execute_tools(
         &self,
-        _step: u32,
+        step: u32,
         calls: &[ToolCall],
         cancel: CancellationToken,
     ) -> Result<ToolBatchOutput, AgentLoopError> {
+        self.push_live_phase("TOOL_EXECUTING", None);
+        let batch_flow = self.trace.flow.begin(
+            flow_modules::LLM,
+            flow_modules::TOOLS,
+            if calls.len() == 1 {
+                format!("调度工具 · {}", calls[0].name)
+            } else {
+                format!("调度 {} 个工具", calls.len())
+            },
+            Some(&self.spec.session_id),
+            Some(&self.spec.run_id),
+            calls.first().map(|c| c.name.as_str()),
+        );
         let mut outcomes = Vec::with_capacity(calls.len());
         let mut messages = Vec::with_capacity(calls.len());
+        let mut total_result_bytes: i64 = 0;
 
         for call in calls {
             if cancel.is_cancelled() {
                 return Err(AgentLoopError::Cancelled);
             }
+            let tool_started_ms = now_epoch_ms();
+            self.trace.record_event_async(
+                self.spec.session_id.clone(),
+                "tool/call",
+                json!({
+                    "runId": self.spec.run_id,
+                    "step": step,
+                    "callId": call.id,
+                    "name": call.name,
+                }),
+            );
             let verdict = self
                 .hooks
                 .dispatch_intercept(HookEvent::ToolBefore {
@@ -821,6 +1192,17 @@ impl AgentPorts for DbChatPorts {
                     Some(tool) => {
                         let display = tool.approval_display(&effective_args);
                         let remember = tool.remember_pattern(&effective_args);
+                        let mut guard_flow = self.trace.flow.begin(
+                            flow_modules::TOOLS,
+                            flow_modules::GUARD,
+                            format!("权限校验 · {}", call.name),
+                            Some(&self.spec.session_id),
+                            Some(&self.spec.run_id),
+                            Some("approval"),
+                        );
+                        if !matches!(tool.access(), mio_model::ToolAccess::Read) {
+                            guard_flow.mark_waiting(&format!("等待权限裁决 · {}", call.name), None);
+                        }
                         match self
                             .interactions
                             .check_and_approve(
@@ -833,20 +1215,68 @@ impl AgentPorts for DbChatPorts {
                             )
                             .await
                         {
-                            Err(denied) => mio_tools::ToolResult::err(denied),
+                            Err(denied) => {
+                                guard_flow.finish_deny(Some(&format!("拒绝 · {}", call.name)), &denied);
+                                mio_tools::ToolResult::err(denied)
+                            }
                             Ok(()) => {
+                                guard_flow.finish_ok(Some(&format!("放行 · {}", call.name)), None, None);
+                                let sub_target = classify_tool_sub_target(&call.name);
+                                let target_mod = match sub_target.as_str() {
+                                    "memory" => flow_modules::MEMORY,
+                                    "knowledge" => flow_modules::KNOWLEDGE,
+                                    "subagent" => flow_modules::SUBAGENT,
+                                    _ => flow_modules::RUNTIME,
+                                };
+                                let exec_flow = self.trace.flow.begin(
+                                    flow_modules::TOOLS,
+                                    target_mod,
+                                    format!("执行 {}", call.name),
+                                    Some(&self.spec.session_id),
+                                    Some(&self.spec.run_id),
+                                    Some(&sub_target),
+                                );
                                 let ctx = ToolCallContext {
                                     session_id: self.spec.session_id.clone(),
                                     call_id: call.id.clone(),
                                     workspace_root: self.workspace_root.clone(),
                                     cancel: cancel.clone(),
                                 };
-                                tool.invoke(&effective_args, &ctx).await
+                                let res = tool.invoke(&effective_args, &ctx).await;
+                                if res.is_error {
+                                    exec_flow.finish_err(
+                                        Some(&format!("{} 异常", call.name)),
+                                        &res.text,
+                                    );
+                                } else {
+                                    exec_flow.finish_ok(
+                                        Some(&format!("{} 完成", call.name)),
+                                        Some(res.text.len() as i64),
+                                        None,
+                                    );
+                                }
+                                res
                             }
                         }
                     }
                 }
             };
+
+            let tool_dur_ms = (now_epoch_ms() - tool_started_ms).max(0);
+            total_result_bytes += tool_result.text.len() as i64;
+            self.trace.record_event_async(
+                self.spec.session_id.clone(),
+                "tool/result",
+                json!({
+                    "runId": self.spec.run_id,
+                    "step": step,
+                    "callId": call.id,
+                    "name": call.name,
+                    "isError": tool_result.is_error,
+                    "durationMs": tool_dur_ms,
+                    "resultChars": tool_result.text.len(),
+                }),
+            );
 
             self.hooks
                 .emit(HookEvent::ToolAfter {
@@ -879,6 +1309,26 @@ impl AgentPorts for DbChatPorts {
                 tool_result.text,
             ));
         }
+
+        batch_flow.finish_ok(
+            Some("工具批执行完成"),
+            Some(total_result_bytes),
+            Some(calls.len() as i64),
+        );
+        self.trace.flow.emit_instant(
+            flow_modules::TOOLS,
+            flow_modules::PROMPT,
+            format!("回灌 {} 项工具结果", calls.len()),
+            flow_phase::OK,
+            Some(&self.spec.session_id),
+            Some(&self.spec.run_id),
+            None,
+            Some(total_result_bytes),
+            Some(calls.len() as i64),
+            Some(0),
+            None,
+        );
+        self.push_live_phase("AWAITING_ROUND", None);
 
         Ok(ToolBatchOutput { outcomes, messages })
     }
@@ -923,7 +1373,15 @@ impl AgentPorts for DbChatPorts {
         let mid = self.model.id.clone();
         let slot = self.spec.target_slot_id.clone();
 
-        let (saved, versions) = db
+        let store_flow = self.trace.flow.begin(
+            flow_modules::LLM,
+            flow_modules::STORAGE,
+            "回复定稿落库",
+            Some(&self.spec.session_id),
+            Some(&self.spec.run_id),
+            Some("mio.db"),
+        );
+        let (saved, versions) = match db
             .run_blocking(move |d| {
                 d.save_assistant_reply(
                     &sid,
@@ -937,7 +1395,17 @@ impl AgentPorts for DbChatPorts {
                 )
             })
             .await
-            .map_err(|e| AgentLoopError::Failed(format!("保存回复失败：{e}")))?;
+        {
+            Ok(v) => {
+                store_flow.finish_ok(Some("回复已落库"), None, None);
+                v
+            }
+            Err(e) => {
+                let msg = format!("保存回复失败：{e}");
+                store_flow.finish_err(Some("落库失败"), &msg);
+                return Err(AgentLoopError::Failed(msg));
+            }
+        };
 
         *self.committed_message_id.lock().unwrap() = Some(saved.id.clone());
 
@@ -954,6 +1422,108 @@ impl AgentPorts for DbChatPorts {
 }
 
 impl DbChatPorts {
+    fn push_live_phase(&self, phase: &str, output: Option<&str>) {
+        let live = LiveViewDto {
+            reply_id: Some(self.spec.reply_id.clone()),
+            phase: phase.to_string(),
+            flow_node: None,
+            retry: None,
+            run_id: Some(self.spec.run_id.clone()),
+            output: output.map(ToString::to_string),
+            awaiting_confirmation: false,
+        };
+        if let Ok(mut guard) = self.live_state.lock() {
+            guard.live = Some(live.clone());
+        }
+        let _ = self.events_tx.send(ServerEvent::LiveState {
+            session_id: self.spec.session_id.clone(),
+            running: true,
+            live: Some(live),
+            goal: None,
+        });
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn record_request_end(
+        &self,
+        req_id: &str,
+        step: u32,
+        started_ms: i64,
+        first_ms: Option<i64>,
+        request_body_bytes: Option<i64>,
+        response_body_bytes: i64,
+        request_body: Option<String>,
+        body_status: &str,
+        error: Option<&str>,
+    ) {
+        let now = now_epoch_ms();
+        let dur_ms = (now - started_ms).max(0);
+        let decode_ms = first_ms.map(|f| (dur_ms - f).max(0)).unwrap_or(0);
+        let usage = self
+            .applier
+            .lock()
+            .ok()
+            .and_then(|g| g.usage());
+        let input_tok = usage.as_ref().map(|u| u.prompt_tokens).unwrap_or(0);
+        let output_tok = usage.as_ref().map(|u| u.completion_tokens).unwrap_or(0);
+
+        self.trace.record_event_async(
+            self.spec.session_id.clone(),
+            "request/end",
+            json!({
+                "runId": self.spec.run_id,
+                "step": step,
+                "requestId": req_id,
+                "model": self.model.wire_id,
+                "input": input_tok,
+                "output": output_tok,
+                "firstMs": first_ms.unwrap_or(0),
+                "decodeMs": decode_ms,
+                "durationMs": dur_ms,
+                "error": error,
+            }),
+        );
+        self.trace.record_event_async(
+            self.spec.session_id.clone(),
+            "step/end",
+            json!({
+                "runId": self.spec.run_id,
+                "step": step,
+                "durationMs": dur_ms,
+                "status": if error.is_some() { "failed" } else { "completed" },
+            }),
+        );
+        self.trace.network_logs.record(
+            NetworkLogEntry {
+                id: req_id.to_string(),
+                timestamp: started_ms,
+                method: "POST".to_string(),
+                url: self.provider.base_url.clone(),
+                request_headers: BTreeMap::new(),
+                request_body_bytes,
+                request_body_capture_failed: false,
+                response_code: if error.is_none() { Some(200) } else { None },
+                response_headers: BTreeMap::new(),
+                response_body: None,
+                response_body_truncated: false,
+                response_body_bytes,
+                response_body_done: true,
+                response_body_status: body_status.to_string(),
+                response_body_error: error.map(ToString::to_string),
+                last_byte_at: if response_body_bytes > 0 { Some(now) } else { None },
+                cancel_source: if body_status == "CANCELLED" {
+                    Some("cancel_token".to_string())
+                } else {
+                    None
+                },
+                run_id: Some(self.spec.run_id.clone()),
+                duration_ms: Some(dur_ms),
+                error: error.map(ToString::to_string),
+            },
+            request_body,
+        );
+    }
+
     fn emit_patches(&self, patches: Vec<PartPatch>) {
         let (base_rev, rev) = {
             let mut guard = self.live_state.lock().expect("live_state lock poisoned");

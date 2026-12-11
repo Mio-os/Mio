@@ -69,6 +69,7 @@ class HeadlessMioServer private constructor(
             ServerCapabilities.WEB_SEARCH,
             ServerCapabilities.VOICE,
             ServerCapabilities.CREATION,
+            ServerCapabilities.OBSERVABILITY_FLOW,
         )
 
         suspend fun start(

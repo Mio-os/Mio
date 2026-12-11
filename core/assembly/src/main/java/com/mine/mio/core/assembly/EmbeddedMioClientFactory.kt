@@ -1,5 +1,7 @@
 package com.mine.mio.core.assembly
 
+import com.mine.mio.core.domain.observability.FlowTelemetryHub
+import com.mine.mio.core.domain.observability.FlowTelemetrySource
 import com.mine.mio.core.remote.DirectMioClient
 import com.mine.mio.core.remote.MioAgentPorts
 import com.mine.mio.core.remote.MioAssetPorts
@@ -107,5 +109,6 @@ fun embeddedMioClientFromKoin(
         dataBackup = koin.get(localQualifier),
         storageCleaner = koin.get(localQualifier),
         networkLogs = koin.get(localQualifier),
+        flowTelemetry = koin.getOrNull<FlowTelemetrySource>(localQualifier) ?: FlowTelemetryHub.shared,
     ),
 )

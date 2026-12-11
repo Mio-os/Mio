@@ -4,6 +4,7 @@ import com.mine.mio.core.domain.harness.HarnessEventBus
 import com.mine.mio.core.domain.harness.HarnessEvents
 import com.mine.mio.core.domain.harness.HarnessScopeMatch
 import com.mine.mio.core.domain.harness.ToolExecuteInvocation
+import com.mine.mio.core.domain.observability.FlowTelemetryHub
 import com.mine.mio.core.domain.tool.AgentHookBus
 import com.mine.mio.core.domain.tool.ToolCallContext
 import com.mine.mio.core.domain.tool.ToolCatalog
@@ -12,6 +13,9 @@ import com.mine.mio.core.domain.tool.ToolExecutor
 import com.mine.mio.core.domain.tool.TurnIdentity
 import com.mine.mio.core.model.ToolApprovalPolicy
 import com.mine.mio.core.model.ToolResultContent
+import com.mine.mio.core.model.observability.FlowModules
+import com.mine.mio.core.model.observability.FlowPhase
+import com.mine.mio.core.model.observability.classifyToolSubTarget
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.ensureActive
@@ -32,6 +36,7 @@ class ToolDispatcherImpl(
     private val includeDefaultSpillHook: Boolean = true,
     private val harnessEvents: HarnessEventBus? = null,
     private val executor: ToolExecutor? = null,
+    private val flowHub: FlowTelemetryHub = FlowTelemetryHub.shared,
 ) : ToolDispatcher {
 
     private val postHooks: AgentHookBus = if (includeDefaultSpillHook) {
@@ -86,6 +91,16 @@ class ToolDispatcherImpl(
         val pre = hooks.evaluateToolPreExecute(context)
         val deniedReason = pre.deniedReason
         if (deniedReason != null) {
+            flowHub.emitInstant(
+                from = FlowModules.TOOLS,
+                to = FlowModules.GUARD,
+                label = "前置钩子拦截 · $name",
+                phase = FlowPhase.DENY,
+                sessionId = identity.sessionId,
+                runId = identity.runId ?: identity.replyId,
+                subTarget = "hook_block",
+                detail = { deniedReason },
+            )
             return denied(deniedReason, additionalContexts = pre.additionalContexts)
         }
         // ASK 而管道无人裁决 ⇒ 闸缺失/监听器缺失：一律拒绝，绝不静默放行
@@ -135,25 +150,52 @@ class ToolDispatcherImpl(
     private suspend fun executeRaw(context: ToolCallContext): ToolResultContent {
         val timeoutMs = effectiveTimeoutMs(context)
         val customExecutor = executor
+        val subTarget = classifyToolSubTarget(context.name)
+        val targetModule = when (subTarget) {
+            "memory" -> FlowModules.MEMORY
+            "knowledge" -> FlowModules.KNOWLEDGE
+            "subagent" -> FlowModules.SUBAGENT
+            else -> FlowModules.RUNTIME
+        }
+        val flowHandle = flowHub.begin(
+            from = FlowModules.TOOLS,
+            to = targetModule,
+            label = "执行 ${context.name}",
+            sessionId = context.sessionId,
+            runId = context.runId ?: context.replyId,
+            subTarget = subTarget,
+        )
         // ⚠ 不能用 runCatching：会连 CancellationException 一起吞，把用户取消改写成工具错误。
         return try {
-            if (timeoutMs > 0L) {
+            val res = if (timeoutMs > 0L) {
                 withTimeout(timeoutMs) {
                     customExecutor?.execute(context) ?: context.tool.invoke(context.arguments, context)
                 }
             } else {
                 customExecutor?.execute(context) ?: context.tool.invoke(context.arguments, context)
             }
+            flowHandle.finish(
+                phase = if (res.isError) FlowPhase.ERROR else FlowPhase.OK,
+                label = if (res.isError) "${context.name} 返回异常" else "${context.name} 完成",
+                bytes = res.text.length.toLong(),
+                detail = { res.text.take(180) },
+            )
+            res
         } catch (e: TimeoutCancellationException) {
             coroutineContext.ensureActive()
+            flowHandle.finish(FlowPhase.ERROR, label = "${context.name} 超时")
             ToolResultContent(
                 "TOOL_TIMEOUT: 工具 '${context.name}' 执行超过 ${timeoutMs}ms 已终止，请缩小范围或换用其他方式。",
                 isError = true,
             )
         } catch (e: CancellationException) {
+            flowHandle.finish(FlowPhase.CANCELLED)
             throw e
         } catch (e: Throwable) {
+            flowHandle.finish(FlowPhase.ERROR, detail = { e.message })
             ToolResultContent("工具执行失败：${e.message}", isError = true)
+        } finally {
+            flowHandle.close()
         }
     }
 

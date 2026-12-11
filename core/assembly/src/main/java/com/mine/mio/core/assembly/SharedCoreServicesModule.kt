@@ -4,6 +4,8 @@ import com.mine.mio.core.domain.ChatSelection
 import com.mine.mio.core.domain.assistant.AssistantCardImport
 import com.mine.mio.core.domain.generation.AdvancedImageGenerationService
 import com.mine.mio.core.domain.generation.SimpleImageGenerationService
+import com.mine.mio.core.domain.observability.FlowTelemetryHub
+import com.mine.mio.core.domain.observability.FlowTelemetrySource
 import com.mine.mio.core.domain.repository.AttachmentRepository
 import com.mine.mio.core.domain.tool.QuestionBus
 import com.mine.mio.core.domain.tool.QuestionBusImpl
@@ -65,6 +67,8 @@ fun sharedCoreServicesAndToolsModule(
     single { TodoListStore(File(filesDir(), "todo"), get<MioCoreScopes>().ioScope) }
     bindDual<SessionTodoSource, TodoListStore>()
     single { SubagentLiveBus() }
+    single { FlowTelemetryHub() }
+    bindDual<FlowTelemetrySource, FlowTelemetryHub>()
     single<QuestionBus> {
         QuestionBusImpl { root -> get<SessionPermissions>(localQualifier).hasInteractionHost(root) }
     }

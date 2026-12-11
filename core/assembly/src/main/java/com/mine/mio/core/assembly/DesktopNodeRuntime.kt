@@ -51,6 +51,7 @@ fun defaultServerCapabilitiesFor(platform: HostPlatform): Set<String> = buildSet
     add(ServerCapabilities.WEB_SEARCH)
     add(ServerCapabilities.VOICE)
     add(ServerCapabilities.CREATION)
+    add(ServerCapabilities.OBSERVABILITY_FLOW)
     add(ServerCapabilities.BROWSER)
     when (platform) {
         HostPlatform.ANDROID -> {

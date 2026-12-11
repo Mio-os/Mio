@@ -24,6 +24,7 @@ pub mod capabilities {
     pub const WEB_SEARCH: &str = "web_search";
     pub const VOICE: &str = "voice";
     pub const CREATION: &str = "creation";
+    pub const OBSERVABILITY_FLOW: &str = "observability.flow";
 
     // ── 平台插头专属能力（按注入插头与本机探测动态宣告）──
     pub const BROWSER: &str = "browser";
@@ -55,6 +56,7 @@ pub mod invalidate_scopes {
     pub const PLUGINS: &str = "plugins";
     pub const MEDIA: &str = "media";
     pub const WEB_SEARCH: &str = "web_search";
+    pub const NET_LOG: &str = "net_log";
 }
 
 pub mod error_codes {
@@ -239,6 +241,18 @@ pub enum ServerEvent {
     },
     #[serde(rename = "session_snapshot", rename_all = "camelCase")]
     SessionSnapshot { snapshot: SessionSnapshotDto },
+    #[serde(rename = "hook_executed", rename_all = "camelCase")]
+    HookExecuted {
+        session_id: String,
+        hook_id: String,
+        event: String,
+        outcome: String,
+        duration_ms: i64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        detail: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        run_id: Option<String>,
+    },
 }
 
 impl ServerEvent {
@@ -256,7 +270,8 @@ impl ServerEvent {
             | Self::PendingQueueState { session_id, .. }
             | Self::InteractionsSnapshot { session_id, .. }
             | Self::PermissionState { session_id, .. }
-            | Self::TodoState { session_id, .. } => Some(session_id.as_str()),
+            | Self::TodoState { session_id, .. }
+            | Self::HookExecuted { session_id, .. } => Some(session_id.as_str()),
             Self::SessionSnapshot { snapshot } => Some(snapshot.session_id.as_str()),
             Self::Heartbeat { .. } => None,
         }

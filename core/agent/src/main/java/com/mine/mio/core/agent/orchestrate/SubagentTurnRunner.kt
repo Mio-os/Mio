@@ -8,6 +8,7 @@ import com.mine.mio.core.agent.AgentStatus
 import com.mine.mio.core.agent.PendingInput
 import com.mine.mio.core.agent.inboxRowId
 import com.mine.mio.core.domain.automation.CompletedReplySource
+import com.mine.mio.core.domain.observability.FlowTelemetryHub
 import kotlin.coroutines.coroutineContext
 import com.mine.mio.core.domain.prompt.pipeline.ChatPromptAssembler
 import com.mine.mio.core.domain.repository.ChatStreamRepository
@@ -34,6 +35,8 @@ import com.mine.mio.core.domain.toolloop.ToolLoopCompactor
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.RunSource
 import com.mine.mio.core.model.TokenUsage
+import com.mine.mio.core.model.observability.FlowModules
+import com.mine.mio.core.model.observability.FlowPhase
 import com.mine.mio.core.session.SessionRecorder
 import java.util.UUID
 import kotlinx.coroutines.NonCancellable
@@ -86,6 +89,7 @@ class SubagentTurnRunner(
     private val pipelineRegistry: com.mine.mio.core.domain.lifecycle.TurnPipelineRegistry? = null,
     private val compactionPolicyProvider: () -> com.mine.mio.core.agent.runtime.StepCompactionPolicy? = { null },
     private val executionConfigProvider: () -> SubagentExecutionConfig? = { null },
+    private val flowHub: FlowTelemetryHub = FlowTelemetryHub.shared,
 ) {
 
     // 首次真正派发才建 runner（ToolCatalog 在单例装配完成前不可取，破构造环）。
@@ -109,12 +113,31 @@ class SubagentTurnRunner(
             hooks = hooks,
             pipelineRegistry = pipelineRegistry,
             compactionPolicyProvider = compactionPolicyProvider,
+            flowHub = flowHub,
         )
     }
 
     // Subagent 执行体（执行体分派层直调）：跑一轮 + 终局 messageId 报内核 + 回调收尾。
     suspend fun execute(spec: SessionTurnRequest, replyId: String, listener: AgentLoopListener) {
-        val result = runTurn(spec, replyId, listener)
+        val result = flowHub.withFlow(
+            from = FlowModules.SUBAGENT,
+            to = FlowModules.INBOX,
+            label = "执行子代理回合",
+            sessionId = spec.sessionId,
+            runId = replyId,
+            subTarget = "subagent",
+        ) { handle ->
+            val res = runTurn(spec, replyId, listener)
+            handle.finish(
+                phase = when (res.status) {
+                    SessionTurnResult.Status.COMPLETED -> FlowPhase.OK
+                    SessionTurnResult.Status.ABORTED -> FlowPhase.CANCELLED
+                    SessionTurnResult.Status.FAILED -> FlowPhase.ERROR
+                },
+                label = "子代理回合结束 (${res.status.name.lowercase()})",
+            )
+            res
+        }
         when (result.status) {
             SessionTurnResult.Status.COMPLETED -> Unit
             SessionTurnResult.Status.ABORTED -> listener.onTurnAborted()

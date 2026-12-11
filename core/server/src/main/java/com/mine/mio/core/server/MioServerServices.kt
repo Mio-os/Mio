@@ -6,6 +6,8 @@ import com.mine.mio.core.domain.generation.ComfyDefinitions
 import com.mine.mio.core.domain.generation.ComfyImageJobs
 import com.mine.mio.core.domain.generation.ComfyProfileTest
 import com.mine.mio.core.domain.generation.VideoGenerationService
+import com.mine.mio.core.domain.observability.FlowTelemetryHub
+import com.mine.mio.core.domain.observability.FlowTelemetrySource
 import com.mine.mio.core.domain.repository.AdvancedImageGenerationRepository
 import com.mine.mio.core.domain.repository.AdvancedImageProfileRepository
 import com.mine.mio.core.domain.repository.AsrRepository
@@ -146,4 +148,5 @@ data class MioServerServices(
     val mcpOAuth: McpOAuthCoordinator? = null,
     val permissionEnvironments: PermissionEnvironmentSource? = null,
     val workspaceSources: WorkspaceSourcesInspector? = null,
+    val flowTelemetry: FlowTelemetrySource = FlowTelemetryHub.shared,
 )

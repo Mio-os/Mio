@@ -4,7 +4,8 @@ use async_trait::async_trait;
 use mio_db::MioDb;
 use mio_knowledge::{chunk_text, KnowledgeSearcher, KnowledgeStore};
 use mio_llm::LlmClient;
-use mio_model::{KnowledgeDocument, KnowledgeSearchResult, ModelInfo, Provider};
+use mio_model::{flow_modules, KnowledgeDocument, KnowledgeSearchResult, ModelInfo, Provider};
+use mio_session::FlowTelemetryHub;
 
 const DEFAULT_CHUNK_CHARS: usize = 600;
 const DEFAULT_CHUNK_OVERLAP: usize = 80;
@@ -14,11 +15,17 @@ pub struct KnowledgePipeline {
     db: MioDb,
     llm: LlmClient,
     store: KnowledgeStore,
+    flow: FlowTelemetryHub,
 }
 
 impl KnowledgePipeline {
-    pub fn new(db: MioDb, llm: LlmClient, store: KnowledgeStore) -> Self {
-        Self { db, llm, store }
+    pub fn new(db: MioDb, llm: LlmClient, store: KnowledgeStore, flow: FlowTelemetryHub) -> Self {
+        Self {
+            db,
+            llm,
+            store,
+            flow,
+        }
     }
 
     async fn resolve_model(&self, model_id_or_wire: &str) -> Option<(Provider, ModelInfo)> {
@@ -93,7 +100,17 @@ impl KnowledgePipeline {
         let kb_owned = kb_id.to_string();
         let name_owned = file_name.to_string();
         let mime_owned = mime.to_string();
-        self.store
+        let byte_len = bytes.len() as i64;
+        let flow_guard = self.flow.begin(
+            flow_modules::KNOWLEDGE,
+            flow_modules::STORAGE,
+            format!("导入知识文档 · {file_name}"),
+            None,
+            None,
+            Some("ingest"),
+        );
+        let res = self
+            .store
             .run_blocking(move |k| {
                 k.import_document_with_precomputed_vectors(
                     &kb_owned,
@@ -105,7 +122,12 @@ impl KnowledgePipeline {
                 )
             })
             .await
-            .map_err(|e| e.to_string())
+            .map_err(|e| e.to_string());
+        match &res {
+            Ok(_) => flow_guard.finish_ok(Some("文档索引已落库"), Some(byte_len), Some(chunks.len() as i64)),
+            Err(e) => flow_guard.finish_err(Some("文档索引失败"), e),
+        }
+        res
     }
 
     /// 重建整库索引：刷新 FTS5 并对所有切块异步补算/刷新向量。
@@ -221,7 +243,15 @@ impl KnowledgePipeline {
 
         let kb_owned = kb_id.to_string();
         let q_owned = query.to_string();
-        let mut result = self
+        let search_flow = self.flow.begin(
+            flow_modules::KNOWLEDGE,
+            flow_modules::PROMPT,
+            "知识库混合检索",
+            None,
+            None,
+            Some("search"),
+        );
+        let mut result = match self
             .store
             .run_blocking(move |k| {
                 k.search_with_limit(
@@ -232,7 +262,21 @@ impl KnowledgePipeline {
                 )
             })
             .await
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| e.to_string())
+        {
+            Ok(r) => {
+                search_flow.finish_ok(
+                    Some("知识库检索完成"),
+                    None,
+                    Some(r.hits.len() as i64),
+                );
+                r
+            }
+            Err(e) => {
+                search_flow.finish_err(Some("知识库检索失败"), &e);
+                return Err(e);
+            }
+        };
 
         if has_rerank && result.hits.len() > 1 {
             if let Some((provider, model)) = self.resolve_model(&kb.rerank_model_id).await {

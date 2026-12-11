@@ -1,5 +1,6 @@
 package com.mine.mio.core.tools
 
+import com.mine.mio.core.domain.observability.FlowTelemetryHub
 import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.domain.tool.PermissionEnvironmentSource
 import com.mine.mio.core.domain.tool.SessionPermissionStore
@@ -15,6 +16,8 @@ import com.mine.mio.core.model.SessionPermission
 import com.mine.mio.core.model.SessionPermissionRecords
 import com.mine.mio.core.model.SessionPermissionState
 import com.mine.mio.core.model.ToolResultContent
+import com.mine.mio.core.model.observability.FlowModules
+import com.mine.mio.core.model.observability.FlowPhase
 import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -46,6 +49,7 @@ class SessionPermissionController(
     private val questions: com.mine.mio.core.domain.tool.QuestionBus? = null,
     private val hooks: com.mine.mio.core.domain.tool.AgentHookBus = com.mine.mio.core.domain.tool.AgentHookBus.EMPTY,
     private val policyRegistry: ToolPolicyRegistry = SessionToolPolicy.defaultRegistry,
+    private val flowHub: FlowTelemetryHub = FlowTelemetryHub.shared,
 ) : SessionPermissions, com.mine.mio.core.domain.tool.ToolOfferPolicy {
     private data class Challenge(val id: String, val host: String)
     private data class Session(
@@ -201,6 +205,15 @@ class SessionPermissionController(
                     eval.admission, SessionToolPolicy.decide(targetMode, call.tool.definition, policyRegistry),
                 )
                 if (admission == ToolAdmission.DENY) {
+                    flowHub.emitInstant(
+                        from = FlowModules.TOOLS,
+                        to = FlowModules.GUARD,
+                        label = "权限策略拒绝 · ${call.name}",
+                        phase = FlowPhase.DENY,
+                        sessionId = call.sessionId,
+                        runId = call.runId ?: call.replyId,
+                        subTarget = "permission",
+                    )
                     return@supervisorScope denied("PERMISSION_DENIED: 当前会话权限禁止此操作。")
                 }
                 val grantId = records.fullGrants[root].takeIf { mode == SessionPermission.FULL }
@@ -226,9 +239,27 @@ class SessionPermissionController(
                                 if (call.context.authority?.interactive != true) {
                                     return@async denied("INTERACTION_UNAVAILABLE: 此操作需要前台会话审批。")
                                 }
-                                val answer = com.mine.mio.core.domain.session.traceInterval(
-                                    "approval", { if (it.allow) "allowed" else "denied" },
-                                ) { approvals.ask(root, authorized, eval.rememberOption, eval.riskWarning) }
+                                val approvalFlow = flowHub.begin(
+                                    from = FlowModules.TOOLS,
+                                    to = FlowModules.GUARD,
+                                    label = "审批 ${call.name}",
+                                    sessionId = call.sessionId,
+                                    runId = call.runId ?: call.replyId,
+                                    subTarget = "approval",
+                                )
+                                approvalFlow.markWaiting("等待用户审批 · ${call.name}")
+                                val answer = try {
+                                    com.mine.mio.core.domain.session.traceInterval(
+                                        "approval", { if (it.allow) "allowed" else "denied" },
+                                    ) { approvals.ask(root, authorized, eval.rememberOption, eval.riskWarning) }.also { res ->
+                                        approvalFlow.finish(
+                                            phase = if (res.allow) FlowPhase.OK else FlowPhase.DENY,
+                                            label = if (res.allow) "已批准 · ${call.name}" else "用户拒绝 · ${call.name}",
+                                        )
+                                    }
+                                } finally {
+                                    approvalFlow.close()
+                                }
                                 if (!answer.allow) {
                                     return@async denied("操作未获当前会话批准。")
                                 }
