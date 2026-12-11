@@ -12,6 +12,7 @@ interface ComposerBarProps {
   thinkingIndex: number;
   generating: boolean;
   disabled: boolean;
+  onHeightChange?: (height: number) => void;
   onSelectModel: (modelId: string) => void;
   onSelectThinking: (index: number) => void;
   onSend: (text: string) => Promise<void>;
@@ -28,6 +29,7 @@ export function ComposerBar({
   thinkingIndex,
   generating,
   disabled,
+  onHeightChange,
   onSelectModel,
   onSelectThinking,
   onSend,
@@ -36,6 +38,18 @@ export function ComposerBar({
   const [draft, setDraft] = useState("");
   const [modelPopoverOpen, setModelPopoverOpen] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const wrapperRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = wrapperRef.current;
+    if (!el || !onHeightChange) return;
+    const notify = () => onHeightChange(Math.ceil(el.getBoundingClientRect().height));
+    notify();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(notify);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [onHeightChange]);
 
   const chatModels = models.filter((m) => m.type === "CHAT");
   const modelList = chatModels.length > 0 ? chatModels : models;
@@ -57,7 +71,10 @@ export function ComposerBar({
   }
 
   return (
-    <div className="pointer-events-none relative z-20 shrink-0 px-6 pb-5 pt-2">
+    <div
+      ref={wrapperRef}
+      className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-3.5 pb-4 pt-2 sm:px-6 sm:pb-5"
+    >
       <div className="mio-glass pointer-events-auto mx-auto w-full max-w-[var(--mio-chat-column)] rounded-[24px] p-3.5 transition-shadow focus-within:ring-2 focus-within:ring-[var(--mio-accent)]/25">
         <textarea
           ref={textareaRef}
@@ -97,7 +114,7 @@ export function ComposerBar({
               onClose={() => setModelPopoverOpen(false)}
               align="left"
               side="top"
-              widthClass="w-[300px]"
+              widthClass="w-[min(300px,calc(100vw-48px))]"
             >
               <div className="flex flex-col gap-2.5 p-1">
                 <div className="flex flex-col gap-1">

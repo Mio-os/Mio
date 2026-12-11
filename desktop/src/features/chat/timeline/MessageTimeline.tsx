@@ -13,6 +13,7 @@ interface MessageTimelineProps {
   liveReply: LiveReplyOverlay | null;
   loading: boolean;
   autoFollow: boolean;
+  bottomInset?: number;
   onRegenerate: (messageId: string) => void;
   onDelete: (messageId: string) => void;
   onSelectVersion: (versionId: string) => void;
@@ -44,6 +45,7 @@ export function MessageTimeline({
   liveReply,
   loading,
   autoFollow,
+  bottomInset = 152,
   onRegenerate,
   onDelete,
   onSelectVersion,
@@ -166,25 +168,25 @@ export function MessageTimeline({
 
   if (loading) {
     return (
-      <div className="flex flex-1 items-center justify-center">
+      <div className="flex h-full w-full items-center justify-center">
         <AppIcons.Loading className="h-5 w-5 animate-spin text-[var(--mio-accent)]" />
       </div>
     );
   }
 
   if (items.length === 0) {
-    return <div className="min-h-0 flex-1" />;
+    return <div className="h-full w-full" />;
   }
 
   return (
-    <div className="relative min-h-0 flex-1">
+    <div className="relative h-full w-full">
       {pinnedUser && (
         <button
           type="button"
           onClick={() =>
             virtualizer.scrollToIndex(pinnedUser.index, { align: "start", behavior: "smooth" })
           }
-          className="mio-pill-surface mio-tactile absolute left-1/2 top-3 z-20 flex max-w-[min(560px,calc(100%-96px))] -translate-x-1/2 cursor-pointer items-center gap-2 rounded-full px-3.5 py-1.5 text-[12px] text-[var(--mio-text)]"
+          className="mio-pill-surface mio-tactile absolute left-1/2 top-3 z-20 flex max-w-[min(560px,calc(100%-64px))] -translate-x-1/2 cursor-pointer items-center gap-2 rounded-full px-3.5 py-1.5 text-[12px] text-[var(--mio-text)]"
         >
           <AppIcons.Pin className="h-3.5 w-3.5 shrink-0 text-[var(--mio-accent)]" />
           <span className="truncate">{pinnedUser.text}</span>
@@ -194,7 +196,8 @@ export function MessageTimeline({
       <div
         ref={scrollRef}
         onScroll={handleScroll}
-        className="h-full overflow-y-auto px-6 pb-8 pt-5"
+        style={{ paddingBottom: `${bottomInset}px` }}
+        className="h-full overflow-y-auto px-4 pt-5 sm:px-6"
       >
         <div
           className="relative mx-auto w-full max-w-[var(--mio-chat-column)]"
@@ -229,7 +232,10 @@ export function MessageTimeline({
         </div>
       </div>
 
-      <div className="absolute bottom-4 right-7 flex flex-col items-center gap-2">
+      <div
+        style={{ bottom: `${bottomInset}px` }}
+        className="pointer-events-auto absolute right-4 z-20 flex flex-col items-center gap-2 sm:right-7"
+      >
         {showMessageNav && userIndices.length > 0 && (
           <div className="mio-pill-surface flex flex-col items-center gap-0.5 rounded-full p-1">
             <button
