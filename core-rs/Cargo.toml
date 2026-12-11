@@ -70,6 +70,20 @@ mio-agent = { path = "crates/mio-agent" }
 mio-kernel = { path = "crates/mio-kernel" }
 mio-server = { path = "crates/mio-server" }
 
+# 开发/测试瘦身配置：自研代码仅保留行号表（栈追踪精准到行），第三方依赖关闭调试符号，
+# 消除 Windows MSVC 下 .pdb 符号膨胀几十 GB 的问题，并显著加快链接速度。
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = 0
+
+[profile.test]
+debug = "line-tables-only"
+
+[profile.test.package."*"]
+debug = 0
+
 [profile.release]
 opt-level = "s"
 lto = "thin"
