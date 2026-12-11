@@ -19,6 +19,16 @@ export class HttpTransport {
     this.token = token.trim();
   }
 
+  /** 判断当前连接的节点是否位于本机回环地址（127.0.0.1 / localhost / ::1）。 */
+  isLoopback(): boolean {
+    try {
+      const host = new URL(this.baseUrl).hostname.toLowerCase();
+      return host === "127.0.0.1" || host === "localhost" || host === "::1";
+    } catch {
+      return false;
+    }
+  }
+
   private shouldUseDevProxy(): boolean {
     if (!import.meta.env?.DEV || isTauriRuntime() || typeof window === "undefined") return false;
     try {

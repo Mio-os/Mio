@@ -258,6 +258,8 @@ export function DesktopFolderFrame({
 
   async function handleDragStart(e: React.MouseEvent) {
     if (e.button !== 0 || !isTauriDesktop()) return;
+    // React Portal 弹窗/浮层的合成事件会沿组件树冒泡至顶栏，必须排除不在顶栏真实 DOM 内的点击
+    if (!e.currentTarget.contains(e.target as Node)) return;
     if ((e.target as HTMLElement).closest("button, input, select, a, [data-no-drag]")) return;
     const { getCurrentWindow } = await import("@tauri-apps/api/window");
     await getCurrentWindow().startDragging().catch(() => {});
