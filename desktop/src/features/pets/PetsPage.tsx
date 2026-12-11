@@ -1,69 +1,414 @@
-import { useState } from "react";
-import { EmptyState } from "@/designsystem/components/EmptyState";
+import { useEffect, useRef, useState } from "react";
 import { EntityCard } from "@/designsystem/components/EntityCard";
-import { PageHeader } from "@/designsystem/components/PageHeader";
+import { IconButton } from "@/designsystem/components/IconButton";
+import { ModalDialog } from "@/designsystem/components/ModalDialog";
+import {
+  FolderTroughTabs,
+  OverlayFolderShell,
+  type FolderTroughTab,
+} from "@/designsystem/components/OverlayFolderShell";
 import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
+import {
+  FIELD_CLS,
+  FieldLabel,
+  PRIMARY_BTN_CLS,
+  StatusBanner,
+} from "@/features/settings/sections/SocketGuard";
+import { useChatStore } from "@/store/chatStore";
+import { isTauriDesktop, usePetStore, type PetBindKind } from "@/store/petStore";
+import { loadPetPack } from "./core/petPackStorage";
+import type { LoadedPetPack, PetPackEntry } from "./core/petPackSpec";
+import { PetCanvasStage } from "./PetCanvasStage";
+
+type PetsTab = "stage" | "packs" | "config";
 
 interface PetsPageProps {
   onBack: () => void;
 }
 
 /**
- * 全屏覆盖页：桌宠（形象包管理与桌面悬浮控制，对齐安卓 `HomeTab.Pets`）。
+ * 全屏覆盖页：桌宠（文件夹凸耳外壳 + 交互预览舞台 + 动画包导入管理 + 双宿主与 Agent 绑定配置）。
  */
 export function PetsPage({ onBack }: PetsPageProps) {
-  const [overlayEnabled, setOverlayEnabled] = useState(false);
-  const [speechBubble, setSpeechBubble] = useState(true);
+  const [tab, setTab] = useState<PetsTab>("stage");
+  const [auditionPack, setAuditionPack] = useState<LoadedPetPack | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const pet = usePetStore();
+  const sessions = useChatStore((s) => s.sessions);
+  const assistants = useChatStore((s) => s.assistants);
+
+  useEffect(() => {
+    if (pet.packs.length === 0 || !pet.loadedPack) {
+      void pet.initPacks();
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      auditionPack?.dispose();
+    };
+  }, [auditionPack]);
+
+  async function openPackAudition(entry: PetPackEntry) {
+    auditionPack?.dispose();
+    const loaded = await loadPetPack(entry.id).catch(() => null);
+    if (loaded) setAuditionPack(loaded);
+  }
+
+  const tabs: readonly FolderTroughTab<PetsTab>[] = [
+    { value: "stage", label: "舞台与运行", icon: <AppIcons.Pets className="h-4 w-4" /> },
+    { value: "packs", label: "动画包", icon: <AppIcons.Layers className="h-4 w-4" />, badge: pet.packs.length },
+    { value: "config", label: "绑定与宿主机", icon: <AppIcons.ConfigBox className="h-4 w-4" /> },
+  ];
+
+  const bindSummary =
+    pet.bindKind === "session" && pet.bindId
+      ? sessions.find((s) => s.id === pet.bindId)?.title || "指定会话"
+      : pet.bindKind === "assistant" && pet.bindId
+        ? assistants.find((a) => a.id === pet.bindId)?.name || "指定角色卡"
+        : "跟随当前对话";
+
+  const hostSummary =
+    pet.inAppEnabled && pet.desktopOverlayEnabled
+      ? "应用内 + 桌面悬浮"
+      : pet.desktopOverlayEnabled
+        ? "仅桌面悬浮"
+        : pet.inAppEnabled
+          ? "应用内悬浮"
+          : "已关闭";
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-      <PageHeader title="桌宠" onBack={onBack} />
+    <OverlayFolderShell
+      title="桌宠"
+      onBack={onBack}
+      troughRight={
+        <div className="flex items-center gap-2">
+          <FolderTroughTabs value={tab} options={tabs} onChange={setTab} />
+          {tab === "packs" && (
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="mio-tactile inline-flex h-[38px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-[var(--mio-accent-soft)] px-3.5 text-[12.5px] font-medium text-[var(--mio-accent-soft-fg)]"
+            >
+              <AppIcons.Add className="h-4 w-4" />
+              <span>导入 ZIP</span>
+            </button>
+          )}
+        </div>
+      }
+    >
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".zip"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          if (f) void pet.importZip(f);
+        }}
+      />
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6">
-        <div className="mx-auto grid w-full max-w-[var(--mio-page-column)] grid-cols-1 gap-4 lg:grid-cols-[1.2fr_1fr]">
-          {/* 形象预览舞台 */}
-          <EntityCard className="flex min-h-[300px] flex-col">
-            <div className="flex items-center justify-between">
-              <span className="text-[13.5px] font-semibold text-[var(--mio-text)]">预览舞台</span>
-              <AppIcons.Pets className="h-4 w-4 text-[var(--mio-accent)]" />
-            </div>
-            <div className="mt-3 flex flex-1 items-center justify-center rounded-[12px] bg-[var(--mio-surface-container)]/60">
-              <EmptyState />
-            </div>
-          </EntityCard>
+      <div className="min-h-0 flex-1 overflow-y-auto px-7 pb-8 pt-6">
+        <div className="mx-auto flex w-full max-w-[var(--mio-page-column)] flex-col gap-5">
+          <StatusBanner error={pet.error} notice={pet.notice} />
 
-          {/* 右侧控制与形象包列表 */}
-          <div className="flex flex-col gap-4">
-            <EntityCard className="flex flex-col gap-3">
-              <div className="text-[13.5px] font-semibold text-[var(--mio-text)]">悬浮控制</div>
-              <div className="flex items-center justify-between">
-                <span className="text-[13px] text-[var(--mio-text)]">启用桌面悬浮宠</span>
-                <TactileSwitch
-                  checked={overlayEnabled}
-                  onChange={setOverlayEnabled}
-                  label="启用桌面悬浮宠"
-                />
+          {tab === "stage" && (
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.15fr_1fr]">
+              {/* 左侧：实时交互舞台卡 */}
+              <div
+                style={{ boxShadow: "var(--mio-shadow-card)" }}
+                className="flex flex-col gap-4 rounded-[22px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface)] p-5"
+              >
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="text-[11.5px] text-[var(--mio-text-muted)]">当前动画包</div>
+                    <div className="text-[16px] font-semibold text-[var(--mio-text)]">
+                      {pet.loadedPack?.entry.name ?? "Mio 小团子"}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => pet.toggleRunning()}
+                    className={
+                      pet.running
+                        ? "mio-tactile inline-flex h-10 cursor-pointer items-center gap-2 rounded-full bg-[var(--mio-danger-soft)] px-5 text-[13px] font-medium text-[var(--mio-danger)]"
+                        : `${PRIMARY_BTN_CLS} h-10 rounded-full px-5`
+                    }
+                  >
+                    {pet.running ? (
+                      <>
+                        <AppIcons.Stop className="h-4 w-4" />
+                        <span>停止桌宠</span>
+                      </>
+                    ) : (
+                      <>
+                        <AppIcons.Pets className="h-4 w-4" />
+                        <span>启动桌宠</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                <PetCanvasStage pack={pet.loadedPack} />
               </div>
+
+              {/* 右侧：无框指标摘要 + 快捷开关卡 */}
+              <div className="flex flex-col gap-5">
+                <div className="grid grid-cols-2 gap-x-6 gap-y-4 px-1 pt-1">
+                  <div>
+                    <div className="text-[11.5px] text-[var(--mio-text-muted)]">运行状态</div>
+                    <div className="mt-0.5 text-[22px] font-semibold text-[var(--mio-text)]">
+                      {pet.running ? "运行中" : "已休眠"}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[11.5px] text-[var(--mio-text-muted)]">可用动作</div>
+                    <div className="mt-0.5 font-mono text-[22px] font-semibold text-[var(--mio-text)]">
+                      {pet.loadedPack?.entry.clipCount ?? 12}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[11.5px] text-[var(--mio-text-muted)]">绑定目标</div>
+                    <div className="mt-0.5 truncate text-[15px] font-medium text-[var(--mio-text)]">
+                      {bindSummary}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[11.5px] text-[var(--mio-text-muted)]">显示宿主</div>
+                    <div className="mt-0.5 truncate text-[15px] font-medium text-[var(--mio-text)]">
+                      {hostSummary}
+                    </div>
+                  </div>
+                </div>
+
+                <EntityCard className="flex flex-col gap-3.5">
+                  <div className="text-[13.5px] font-semibold text-[var(--mio-text)]">快捷控制</div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[13px] text-[var(--mio-text)]">应用内悬浮显示</span>
+                    <TactileSwitch
+                      checked={pet.inAppEnabled}
+                      onChange={(v) => pet.updateSettings({ inAppEnabled: v })}
+                      label="应用内悬浮显示"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <div className="text-[13px] text-[var(--mio-text)]">Windows 系统桌面悬浮窗</div>
+                      <div className="text-[11px] text-[var(--mio-text-muted)]">
+                        {isTauriDesktop()
+                          ? "无边框透明置顶小窗，支持拖出应用外"
+                          : "仅在 Tauri 桌面客户端中启用"}
+                      </div>
+                    </div>
+                    <TactileSwitch
+                      checked={pet.desktopOverlayEnabled}
+                      onChange={(v) => pet.updateSettings({ desktopOverlayEnabled: v })}
+                      label="系统桌面悬浮窗"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[13px] text-[var(--mio-text)]">自主漫游与爬墙</span>
+                    <TactileSwitch
+                      checked={pet.autoRoam}
+                      onChange={(v) => pet.updateSettings({ autoRoam: v })}
+                      label="自主漫游"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[13px] text-[var(--mio-text)]">状态与台词气泡</span>
+                    <TactileSwitch
+                      checked={pet.speechBubble}
+                      onChange={(v) => pet.updateSettings({ speechBubble: v })}
+                      label="状态气泡"
+                    />
+                  </div>
+                </EntityCard>
+              </div>
+            </div>
+          )}
+
+          {tab === "packs" && (
+            <EntityCard className="flex flex-col gap-2.5">
               <div className="flex items-center justify-between">
-                <span className="text-[13px] text-[var(--mio-text)]">状态气泡</span>
-                <TactileSwitch
-                  checked={speechBubble}
-                  onChange={setSpeechBubble}
-                  label="状态气泡"
-                />
+                <span className="text-[13.5px] font-semibold text-[var(--mio-text)]">
+                  动画包（{pet.packs.length}）
+                </span>
+                <span className="text-[11.5px] text-[var(--mio-text-muted)]">
+                  兼容安卓 mio-pet-v1 与 Codex / DSH 精灵图 ZIP 包
+                </span>
+              </div>
+
+              <div className="flex flex-col gap-2">
+                {pet.packs.map((entry) => {
+                  const selected = entry.id === pet.selectedPackId;
+                  return (
+                    <div
+                      key={entry.id}
+                      onClick={() => void openPackAudition(entry)}
+                      className={`mio-tactile flex cursor-pointer items-center justify-between gap-3 rounded-[14px] border px-4 py-3 ${
+                        selected
+                          ? "border-[var(--mio-accent)]/65 bg-[var(--mio-accent-soft)]/40"
+                          : "border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35"
+                      }`}
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void pet.selectPack(entry.id);
+                          }}
+                          aria-label={`选用 ${entry.name}`}
+                          className={`flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-full border-2 ${
+                            selected
+                              ? "border-[var(--mio-accent)] bg-[var(--mio-accent)] text-[var(--mio-accent-fg)]"
+                              : "border-[var(--mio-outline)]"
+                          }`}
+                        >
+                          {selected && <span className="h-2 w-2 rounded-full bg-current" />}
+                        </button>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="truncate text-[13.5px] font-medium text-[var(--mio-text)]">
+                              {entry.name}
+                            </span>
+                            <span className="rounded-full bg-[var(--mio-surface-container)] px-2 py-0.5 font-mono text-[10.5px] text-[var(--mio-text-muted)]">
+                              {entry.format}
+                            </span>
+                          </div>
+                          <div className="text-[11.5px] text-[var(--mio-text-muted)]">
+                            {entry.clipCount} 个动作 · 点击预览全部动作
+                          </div>
+                        </div>
+                      </div>
+
+                      {!entry.builtIn && (
+                        <IconButton
+                          label="删除动画包"
+                          size="sm"
+                          danger
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void pet.removePack(entry.id);
+                          }}
+                        >
+                          <AppIcons.Delete className="h-3.5 w-3.5" />
+                        </IconButton>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </EntityCard>
+          )}
 
-            <EntityCard className="flex min-h-[168px] flex-1 flex-col">
-              <div className="text-[13.5px] font-semibold text-[var(--mio-text)]">形象包</div>
-              <div className="flex flex-1 items-center justify-center">
-                <EmptyState />
+          {tab === "config" && (
+            <EntityCard className="flex flex-col gap-4">
+              <div className="text-[13.5px] font-semibold text-[var(--mio-text)]">
+                绑定会话与外观尺寸
               </div>
+
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                <FieldLabel label="Agent 联动目标">
+                  <select
+                    value={pet.bindKind}
+                    onChange={(e) =>
+                      pet.updateSettings({ bindKind: e.target.value as PetBindKind, bindId: "" })
+                    }
+                    className={FIELD_CLS}
+                  >
+                    <option value="active">跟随当前打开的对话</option>
+                    <option value="session">固定绑定某个会话</option>
+                    <option value="assistant">固定绑定某个角色卡</option>
+                  </select>
+                </FieldLabel>
+
+                {pet.bindKind === "session" && (
+                  <FieldLabel label="选择会话">
+                    <select
+                      value={pet.bindId}
+                      onChange={(e) => pet.updateSettings({ bindId: e.target.value })}
+                      className={FIELD_CLS}
+                    >
+                      <option value="">请选择会话…</option>
+                      {sessions.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.title || s.id.slice(0, 8)}
+                        </option>
+                      ))}
+                    </select>
+                  </FieldLabel>
+                )}
+
+                {pet.bindKind === "assistant" && (
+                  <FieldLabel label="选择角色卡">
+                    <select
+                      value={pet.bindId}
+                      onChange={(e) => pet.updateSettings({ bindId: e.target.value })}
+                      className={FIELD_CLS}
+                    >
+                      <option value="">请选择角色卡…</option>
+                      {assistants.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.name}
+                        </option>
+                      ))}
+                    </select>
+                  </FieldLabel>
+                )}
+              </div>
+
+              <FieldLabel label={`桌宠显示尺寸（${pet.sizePx} px）`}>
+                <input
+                  type="range"
+                  min={96}
+                  max={220}
+                  step={4}
+                  value={pet.sizePx}
+                  onChange={(e) => pet.updateSettings({ sizePx: Number(e.target.value) })}
+                  className="w-full accent-[var(--mio-accent)]"
+                />
+              </FieldLabel>
             </EntityCard>
-          </div>
+          )}
         </div>
       </div>
-    </div>
+
+      {/* 动画包全动作实时预览弹窗 */}
+      <ModalDialog
+        open={auditionPack !== null}
+        onClose={() => {
+          auditionPack?.dispose();
+          setAuditionPack(null);
+        }}
+        maxWidthClass="max-w-[440px]"
+      >
+        {auditionPack && (
+          <>
+            <div className="flex h-[52px] items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
+              <span className="truncate text-[15px] font-semibold text-[var(--mio-text)]">
+                {auditionPack.entry.name}
+              </span>
+              <IconButton
+                label="关闭"
+                size="sm"
+                onClick={() => {
+                  auditionPack.dispose();
+                  setAuditionPack(null);
+                }}
+              >
+                <AppIcons.Close className="h-4 w-4" />
+              </IconButton>
+            </div>
+            <div className="p-5">
+              <PetCanvasStage pack={auditionPack} size={180} showActionChips />
+            </div>
+          </>
+        )}
+      </ModalDialog>
+    </OverlayFolderShell>
   );
 }

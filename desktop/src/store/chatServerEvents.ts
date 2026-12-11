@@ -1,5 +1,6 @@
 import type { MioBackendClient } from "@/api/mioClient";
 import { applyPartPatches } from "@/api/partPatch";
+import { useCreationStore } from "@/features/creation/creationStore";
 import type {
   Assistant,
   ChatMessage,
@@ -305,6 +306,11 @@ export function dispatchServerEvent(
           .getGlobalConfig()
           .then((globalConfig) => set({ globalConfig }))
           .catch(() => {});
+      } else if (
+        (scope === "image_gen" || scope === "video_gen" || scope === "media") &&
+        client
+      ) {
+        void useCreationStore.getState().refreshWorks(client);
       } else if (scope === "workspace" && client) {
         client
           .listWorkspaces()

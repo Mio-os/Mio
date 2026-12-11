@@ -1,4 +1,14 @@
 import type {
+  AdvancedImageGenRequest,
+  ComfyImageJob,
+  ComfyImageJobSubmitRequest,
+  ComfyWorkflow,
+  MediaUploadResult,
+  SimpleImageGenRequest,
+  VideoSubmitRequest,
+  VideoTask,
+} from "./creationTypes";
+import type {
   AdvancedImageAccess,
   AdvancedImageProfile,
   AutomationTask,
@@ -479,12 +489,46 @@ export class HttpMioClient implements MioBackendClient {
     this.http.getOptionalJson("/media/images", []);
   getMediaImageStorage = (): Promise<GalleryImageStorage | null> =>
     this.http.getOptionalJson<GalleryImageStorage | null>("/media/images/storage", null);
+  fetchMediaBlob = (reference: string): Promise<Blob> =>
+    this.http.getBlob(`/media/content?ref=${enc(reference)}`);
+  uploadMediaImage = (base64: string, name = "creation.png"): Promise<MediaUploadResult> =>
+    this.http.requestJson("POST", "/media/upload", { base64, name });
   deleteMediaImages = async (ids: string[]): Promise<number> => {
     const res = await this.http.requestJson<{ value?: number }>("POST", "/media/images/delete", {
       ids,
     });
     return res.value ?? 0;
   };
+
+  // ── 13.5 创作库（生图 / ComfyUI / 视频） ──
+  generateSimpleImage = (req: SimpleImageGenRequest): Promise<Blob> =>
+    this.http.postJsonBlob("/creation/image/simple", req);
+  generateAdvancedImage = (req: AdvancedImageGenRequest): Promise<Blob> =>
+    this.http.postJsonBlob("/creation/image/advanced", req);
+  listComfyImageJobs = (): Promise<ComfyImageJob[]> =>
+    this.http.getOptionalJson("/creation/comfy/jobs", []);
+  submitComfyImageJob = (req: ComfyImageJobSubmitRequest): Promise<ComfyImageJob> =>
+    this.http.requestJson("POST", "/creation/comfy/jobs/submit", req);
+  resumeComfyImageJob = async (id: string, owner = "library"): Promise<void> => {
+    await this.http.requestJson("POST", `/creation/comfy/jobs/${enc(id)}/resume?owner=${enc(owner)}`, {});
+  };
+  listVideoTasks = (): Promise<VideoTask[]> =>
+    this.http.getOptionalJson("/creation/videos", []);
+  getVideoWorkflow = (profileId: string): Promise<ComfyWorkflow | null> =>
+    this.http.getOptionalJson<ComfyWorkflow | null>(`/creation/videos/profiles/${enc(profileId)}/workflow`, null);
+  submitVideoTask = (req: VideoSubmitRequest): Promise<VideoTask> =>
+    this.http.requestJson("POST", "/creation/videos/submit", req);
+  stopVideoTask = async (id: string): Promise<void> => {
+    await this.http.requestJson("POST", `/creation/videos/${enc(id)}/stop`, {});
+  };
+  resumeVideoTask = async (id: string): Promise<void> => {
+    await this.http.requestJson("POST", `/creation/videos/${enc(id)}/resume`, {});
+  };
+  deleteVideoTask = async (id: string): Promise<void> => {
+    await this.http.requestJson("DELETE", `/creation/videos/${enc(id)}`);
+  };
+  fetchVideoBlob = (id: string): Promise<Blob> =>
+    this.http.getBlob(`/creation/videos/${enc(id)}/file`);
 
   // ── 14. 调试与后台中心 ──
   listNetworkLogs = (): Promise<NetworkLogEntry[]> =>
