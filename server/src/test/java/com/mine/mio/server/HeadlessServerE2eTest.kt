@@ -149,6 +149,16 @@ class HeadlessServerE2eTest {
                     ).build(),
                 ).execute().use { assertEquals(200, it.code) }
 
+                // 二层配置直通（GLOBAL -> SESSION）：在全局配置启用 workenv 工具组，供新建会话自动继承。
+                val globalConfig = com.mine.mio.core.model.SessionConfig(
+                    localTools = listOf(com.mine.mio.core.domain.tool.WORKENV_TOOL_ID),
+                )
+                http.newCall(
+                    req("/config").put(
+                        ServerProtocol.json.encodeToString(globalConfig).toRequestBody(jsonMedia),
+                    ).build(),
+                ).execute().use { assertEquals(200, it.code) }
+
                 val sendResp = http.newCall(
                     req("/sessions/send").post(
                         ServerProtocol.json.encodeToString(
