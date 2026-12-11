@@ -1,20 +1,24 @@
-import { useEffect, useState } from "react";
-import type { UsageMetrics, UsageStats } from "@/api/configTypes";
-import { EmptyState } from "@/designsystem/components/EmptyState";
-import { EntityCard } from "@/designsystem/components/EntityCard";
-import { PageHeader } from "@/designsystem/components/PageHeader";
-import { SegmentedPill, type SegmentedOption } from "@/designsystem/components/SegmentedPill";
+import { useEffect, useMemo, useState } from "react";
+import type { AssistantUsageSummary, ModelUsageSummary, UsageMetrics, UsageStats } from "@/api/configTypes";
+import {
+  FolderTroughTabs,
+  OverlayFolderShell,
+  type FolderTroughTab,
+} from "@/designsystem/components/OverlayFolderShell";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
+import { recordAndReadClientActivity } from "./clientActivity";
+import { HomeBreakdownCard } from "./HomeBreakdownCard";
+import { HomeTrendChart, type HomeTrendMetric, type HomeTrendWindow } from "./HomeTrendChart";
 
 type UsageRange = "today" | "7d" | "30d" | "all";
 
-const RANGE_OPTIONS: readonly SegmentedOption<UsageRange>[] = [
-  { value: "today", label: "今日" },
-  { value: "7d", label: "7 天" },
-  { value: "30d", label: "30 天" },
-  { value: "all", label: "全部" },
+const RANGE_TABS: readonly FolderTroughTab<UsageRange>[] = [
+  { value: "today", label: "今日", icon: <AppIcons.Heartbeat className="h-4 w-4" /> },
+  { value: "7d", label: "7 天", icon: <AppIcons.Usage className="h-4 w-4" /> },
+  { value: "30d", label: "30 天", icon: <AppIcons.Layers className="h-4 w-4" /> },
+  { value: "all", label: "全部", icon: <AppIcons.Database className="h-4 w-4" /> },
 ];
 
 function pickMetrics(stats: UsageStats | null, range: UsageRange): UsageMetrics | null {
@@ -31,20 +35,67 @@ function pickMetrics(stats: UsageStats | null, range: UsageRange): UsageMetrics 
   }
 }
 
+function pickModels(stats: UsageStats | null, range: UsageRange): ModelUsageSummary[] {
+  if (!stats) return [];
+  switch (range) {
+    case "today":
+      return stats.byModelToday ?? [];
+    case "7d":
+      return stats.byModel7d ?? [];
+    case "30d":
+      return stats.byModel30d ?? [];
+    case "all":
+      return stats.byModel ?? [];
+  }
+}
+
+function pickAssistants(stats: UsageStats | null, range: UsageRange): AssistantUsageSummary[] {
+  if (!stats) return [];
+  switch (range) {
+    case "today":
+      return stats.byAssistantToday ?? [];
+    case "7d":
+      return stats.byAssistant7d ?? [];
+    case "30d":
+      return stats.byAssistant30d ?? [];
+    case "all":
+      return stats.byAssistant ?? [];
+  }
+}
+
+function formatCompact(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
+  if (n >= 10_000) return `${(n / 1_000).toFixed(1)}K`;
+  return n.toLocaleString();
+}
+
+function formatFirstDate(ts?: number): string {
+  if (!ts) return "—";
+  const d = new Date(ts);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 interface HomePageProps {
   onBack: () => void;
 }
 
 /**
- * 全屏覆盖页：主页（用量与工作区总览，统一经总插座 `/api/v1/stats/usage` 拉取）。
+ * 全屏覆盖页：主页（采用文件夹凸耳卡纸外壳 + 顶部凹槽时间胶囊 + 无框轻量化指标行 + 趋势图与双维分布）。
  */
 export function HomePage({ onBack }: HomePageProps) {
   const [range, setRange] = useState<UsageRange>("7d");
+  const [trendMetric, setTrendMetric] = useState<HomeTrendMetric>("tokens");
+  const [trendWindow, setTrendWindow] = useState<HomeTrendWindow>(7);
   const [usage, setUsage] = useState<UsageStats | null>(null);
+
   const client = useNodeStore((s) => s.client);
+  const serverInfo = useNodeStore((s) => s.serverInfo);
+  const nodeStatus = useNodeStore((s) => s.status);
   const workspaces = useChatStore((s) => s.workspaces);
   const sessions = useChatStore((s) => s.sessions);
   const models = useChatStore((s) => s.models);
+
+  const activity = useMemo(() => recordAndReadClientActivity(), []);
 
   useEffect(() => {
     if (!client) {
@@ -66,118 +117,207 @@ export function HomePage({ onBack }: HomePageProps) {
   }, [client]);
 
   const metrics = pickMetrics(usage, range);
+  const scopedModels = pickModels(usage, range);
+  const scopedAssistants = pickAssistants(usage, range);
   const totalTokens = metrics ? metrics.promptTokens + metrics.completionTokens : 0;
-  const byModel = usage?.byModel ?? [];
+  const totalMessages = metrics ? metrics.userMessages + metrics.assistantMessages : 0;
+  const avgTtftSec =
+    metrics && metrics.ttftCount > 0 ? (metrics.ttftSumMs / metrics.ttftCount / 1000).toFixed(2) : null;
+  const cacheBase = metrics ? metrics.promptTokens + metrics.cachedTokens : 0;
+  const cacheHitPct = cacheBase > 0 && metrics ? Math.round((metrics.cachedTokens / cacheBase) * 100) : 0;
+  const nodeProfile = usage?.nodeProfile ?? null;
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-      <PageHeader
-        title="主页"
-        onBack={onBack}
-        actions={
-          <SegmentedPill value={range} options={RANGE_OPTIONS} onChange={setRange} size="sm" />
-        }
-      />
+    <OverlayFolderShell
+      title="主页"
+      onBack={onBack}
+      troughRight={<FolderTroughTabs value={range} options={RANGE_TABS} onChange={setRange} />}
+    >
+      <div className="min-h-0 flex-1 overflow-y-auto px-7 pb-8 pt-6">
+        <div className="mx-auto flex w-full max-w-[var(--mio-page-column)] flex-col gap-6">
+          {/* 第一层：左侧主角节点活跃卡 + 右侧无框大字指标行与轻过滤胶囊（对齐灵感图层次） */}
+          <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:gap-8">
+            {/* 左侧紧凑圆角节点状态卡 */}
+            <div
+              style={{ boxShadow: "var(--mio-shadow-card)" }}
+              className="flex shrink-0 items-center gap-4 rounded-[20px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface)] px-5 py-4 lg:w-[272px]"
+            >
+              <div className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[var(--mio-accent-soft)] text-[var(--mio-accent-soft-fg)]">
+                <AppIcons.Server className="h-6 w-6" />
+                <span
+                  className={`absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-[var(--mio-surface)] ${
+                    nodeStatus === "connected"
+                      ? "bg-[var(--mio-success)]"
+                      : nodeStatus === "error"
+                        ? "bg-[var(--mio-danger)]"
+                        : "bg-[var(--mio-outline)]"
+                  }`}
+                />
+              </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6">
-        <div className="mx-auto flex w-full max-w-[var(--mio-page-column)] flex-col gap-5">
-          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
-            <EntityCard>
-              <div className="flex items-center justify-between text-[12px] text-[var(--mio-text-muted)]">
-                <span>工作区 / 会话</span>
-                <AppIcons.Workspace className="h-4 w-4 text-[var(--mio-accent)]" />
+              <div className="min-w-0 flex-1">
+                <div className="text-[11.5px] text-[var(--mio-text-muted)]">
+                  {serverInfo ? `${serverInfo.platform} · ${serverInfo.runtimeMode}` : "未连接节点"}
+                </div>
+                <div className="truncate text-[16px] font-semibold tracking-tight text-[var(--mio-text)]">
+                  {serverInfo?.name || "等待连接"}
+                </div>
+                <div className="mt-1 flex items-center gap-2 text-[11.5px] text-[var(--mio-text-muted)]">
+                  <span>本机连登 {activity.streakDays} 天</span>
+                  <span>·</span>
+                  <span>活跃 {nodeProfile?.activeDays ?? activity.totalActiveDays} 天</span>
+                </div>
               </div>
-              <div className="mt-2 text-[22px] font-semibold tracking-tight text-[var(--mio-text)]">
-                {workspaces.length} / {sessions.length}
-              </div>
-            </EntityCard>
+            </div>
 
-            <EntityCard>
-              <div className="flex items-center justify-between text-[12px] text-[var(--mio-text-muted)]">
-                <span>消耗 Token</span>
-                <AppIcons.Usage className="h-4 w-4 text-[var(--mio-accent)]" />
+            {/* 右侧无框清爽大数字指标行 + 下方轻量控制胶囊 */}
+            <div className="flex min-w-0 flex-1 flex-col gap-4">
+              <div className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3 xl:grid-cols-5">
+                <HeroMetric label="总消耗 Token" value={formatCompact(totalTokens)} />
+                <HeroMetric label="请求次数" value={String(metrics?.requestCount ?? 0)} unit="次" />
+                <HeroMetric
+                  label="平均首字耗时"
+                  value={avgTtftSec ?? "—"}
+                  unit={avgTtftSec ? "s" : undefined}
+                />
+                <HeroMetric
+                  label="对话消息"
+                  value={formatCompact(totalMessages)}
+                  unit="条"
+                />
+                <HeroMetric label="缓存命中" value={String(cacheHitPct)} unit="%" />
               </div>
-              <div className="mt-2 text-[22px] font-semibold tracking-tight text-[var(--mio-text)]">
-                {totalTokens.toLocaleString()}
-              </div>
-            </EntityCard>
 
-            <EntityCard>
-              <div className="flex items-center justify-between text-[12px] text-[var(--mio-text-muted)]">
-                <span>请求次数 / 模型数</span>
-                <AppIcons.Model className="h-4 w-4 text-[var(--mio-accent)]" />
+              {/* 轻量胶囊控制条：切换下方趋势图的指标与周期 */}
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[var(--mio-surface)] text-[var(--mio-text-muted)] shadow-[var(--mio-shadow-card)]">
+                  <AppIcons.ConfigBox className="h-4 w-4" />
+                </span>
+
+                <FilterPill
+                  active={trendMetric === "tokens"}
+                  onClick={() => setTrendMetric("tokens")}
+                  label="Token 趋势"
+                />
+                <FilterPill
+                  active={trendMetric === "messages"}
+                  onClick={() => setTrendMetric("messages")}
+                  label="消息数趋势"
+                />
+
+                <span className="mx-1 h-4 w-px bg-[var(--mio-border)]" />
+
+                <FilterPill
+                  active={trendWindow === 7}
+                  onClick={() => setTrendWindow(7)}
+                  label="近 7 天"
+                />
+                <FilterPill
+                  active={trendWindow === 30}
+                  onClick={() => setTrendWindow(30)}
+                  label="近 30 天"
+                />
               </div>
-              <div className="mt-2 text-[22px] font-semibold tracking-tight text-[var(--mio-text)]">
-                {(metrics?.requestCount ?? 0).toLocaleString()} / {models.length}
-              </div>
-            </EntityCard>
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <EntityCard className="flex min-h-[220px] flex-col gap-3">
-              <div className="flex items-center justify-between">
-                <span className="text-[13.5px] font-semibold text-[var(--mio-text)]">
-                  Token 明细
-                </span>
-                <AppIcons.Usage className="h-4 w-4 text-[var(--mio-text-muted)]" />
-              </div>
-              {metrics && totalTokens > 0 ? (
-                <div className="flex flex-col gap-2 text-[13px]">
-                  <div className="flex justify-between">
-                    <span className="text-[var(--mio-text-muted)]">输入（Prompt）</span>
-                    <span className="font-mono">{metrics.promptTokens.toLocaleString()}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-[var(--mio-text-muted)]">输出（Completion）</span>
-                    <span className="font-mono">{metrics.completionTokens.toLocaleString()}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-[var(--mio-text-muted)]">缓存命中（Cached）</span>
-                    <span className="font-mono">{metrics.cachedTokens.toLocaleString()}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-[var(--mio-text-muted)]">对话消息数</span>
-                    <span className="font-mono">
-                      {(metrics.userMessages + metrics.assistantMessages).toLocaleString()}
-                    </span>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex flex-1 items-center justify-center">
-                  <EmptyState />
-                </div>
-              )}
-            </EntityCard>
+          {/* 第二层：左趋势图 + 右模型/角色卡双维分布 */}
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.35fr_1fr]">
+            <HomeTrendChart
+              dailySeries={usage?.dailySeries ?? []}
+              metrics={metrics}
+              trendMetric={trendMetric}
+              trendWindow={trendWindow}
+            />
+            <HomeBreakdownCard models={scopedModels} assistants={scopedAssistants} />
+          </div>
 
-            <EntityCard className="flex min-h-[220px] flex-col gap-3">
-              <div className="flex items-center justify-between">
-                <span className="text-[13.5px] font-semibold text-[var(--mio-text)]">
-                  模型用量分布
-                </span>
-                <AppIcons.Layers className="h-4 w-4 text-[var(--mio-text-muted)]" />
-              </div>
-              {byModel.length > 0 ? (
-                <div className="divide-y divide-[var(--mio-border)]/60 text-[12.5px]">
-                  {byModel.map((m) => (
-                    <div key={m.modelWireId} className="flex items-center justify-between gap-2 py-2">
-                      <span className="truncate font-medium text-[var(--mio-text)]">
-                        {m.displayName || m.modelWireId}
-                      </span>
-                      <span className="shrink-0 font-mono text-[var(--mio-text-muted)]">
-                        {(m.promptTokens + m.completionTokens).toLocaleString()} tok · {m.requestCount} 次
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="flex flex-1 items-center justify-center">
-                  <EmptyState />
-                </div>
-              )}
-            </EntityCard>
+          {/* 第三层：极简节点资产底条（无杂乱小方块） */}
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-[16px] border border-[var(--mio-border)]/65 bg-[var(--mio-surface)]/75 px-5 py-3 text-[12px] text-[var(--mio-text-muted)]">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+              <span>
+                工作区 <strong className="font-mono text-[var(--mio-text)]">{workspaces.length}</strong>
+              </span>
+              <span>
+                主会话{" "}
+                <strong className="font-mono text-[var(--mio-text)]">
+                  {nodeProfile?.currentMainSessions ?? sessions.length}
+                </strong>
+              </span>
+              <span>
+                提供商{" "}
+                <strong className="font-mono text-[var(--mio-text)]">
+                  {nodeProfile?.providerCount ?? 0}
+                </strong>
+              </span>
+              <span>
+                模型{" "}
+                <strong className="font-mono text-[var(--mio-text)]">
+                  {nodeProfile?.modelCount ?? models.length}
+                </strong>
+              </span>
+              <span>
+                角色卡{" "}
+                <strong className="font-mono text-[var(--mio-text)]">
+                  {nodeProfile?.assistantCount ?? 0}
+                </strong>
+              </span>
+            </div>
+            <div className="font-mono text-[11.5px]">
+              启用日期 {formatFirstDate(nodeProfile?.firstUsedAt)} · 累计启动 {activity.launchCount} 次
+            </div>
           </div>
         </div>
       </div>
+    </OverlayFolderShell>
+  );
+}
+
+function HeroMetric({
+  label,
+  value,
+  unit,
+}: {
+  label: string;
+  value: string;
+  unit?: string;
+}) {
+  return (
+    <div className="min-w-0">
+      <div className="truncate text-[11.5px] text-[var(--mio-text-muted)]">{label}</div>
+      <div className="mt-0.5 flex items-baseline gap-1 font-mono text-[26px] font-semibold leading-tight tracking-tight text-[var(--mio-text)] tabular-nums">
+        <span>{value}</span>
+        {unit && (
+          <span className="font-sans text-[13px] font-normal text-[var(--mio-text-muted)]">
+            {unit}
+          </span>
+        )}
+      </div>
     </div>
+  );
+}
+
+function FilterPill({
+  active,
+  label,
+  onClick,
+}: {
+  active: boolean;
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      style={active ? { boxShadow: "var(--mio-shadow-card)" } : undefined}
+      className={`mio-tactile h-8 cursor-pointer select-none rounded-full px-3.5 text-[12.5px] transition-colors ${
+        active
+          ? "bg-[var(--mio-surface)] font-medium text-[var(--mio-accent)]"
+          : "bg-[var(--mio-surface-container)]/75 text-[var(--mio-text-muted)]"
+      }`}
+    >
+      {label}
+    </button>
   );
 }

@@ -31,6 +31,10 @@
   --mio-danger-soft: #f8e1dc;
   --mio-success: #2e7d5b;
 
+  /* 覆盖页「文件夹卡纸」双层材质变量（亮暗模式与 M3 自定义色均自动联动） */
+  --mio-folder-trough: color-mix(in srgb, var(--mio-text) 13%, var(--mio-surface-container));
+  --mio-folder-sheet: var(--mio-surface-low);
+
   --mio-radius-sm: 10px;
   --mio-radius-md: 16px;
   --mio-radius-lg: 22px;
@@ -65,6 +69,8 @@
 }
 
 :root[data-mode="dark"] {
+  --mio-folder-trough: color-mix(in srgb, #000000 44%, var(--mio-bg));
+  --mio-folder-sheet: var(--mio-surface);
   --mio-highlight-top: inset 0 1px 0 rgba(255, 255, 255, 0.09);
   --mio-shadow-card:
     0 1px 2px rgba(0, 0, 0, 0.28),
