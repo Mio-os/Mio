@@ -371,15 +371,55 @@ export interface ModelUsageSummary {
   modelTimeMs: number;
 }
 
+export interface DailyUsagePoint {
+  day: string;
+  promptTokens: number;
+  completionTokens: number;
+  cachedTokens: number;
+  userMessages: number;
+  assistantMessages: number;
+  requestCount: number;
+}
+
+export interface AssistantUsageSummary {
+  assistantId: string;
+  name: string;
+  avatar?: string;
+  promptTokens: number;
+  completionTokens: number;
+  cachedTokens: number;
+  userMessages: number;
+  assistantMessages: number;
+  requestCount: number;
+  sessionCount: number;
+}
+
+export interface NodeUsageProfile {
+  firstUsedAt: number;
+  activeDays: number;
+  totalSessionsCreated: number;
+  currentMainSessions: number;
+  currentSubagentSessions: number;
+  assistantCount: number;
+  modelCount: number;
+  providerCount: number;
+}
+
 export interface UsageStats {
   today: UsageMetrics;
   last7Days: UsageMetrics;
   last30Days: UsageMetrics;
   total: UsageMetrics;
+  dailySeries?: DailyUsagePoint[];
+  byAssistant?: AssistantUsageSummary[];
+  byAssistantToday?: AssistantUsageSummary[];
+  byAssistant7d?: AssistantUsageSummary[];
+  byAssistant30d?: AssistantUsageSummary[];
   byModel: ModelUsageSummary[];
   byModelToday: ModelUsageSummary[];
   byModel7d: ModelUsageSummary[];
   byModel30d: ModelUsageSummary[];
+  nodeProfile?: NodeUsageProfile | null;
 }
 
 export interface StorageStats {
