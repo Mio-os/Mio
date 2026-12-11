@@ -37,7 +37,6 @@ import java.io.File
 import kotlinx.coroutines.flow.first
 import org.koin.core.module.Module
 import org.koin.core.qualifier.Qualifier
-import org.koin.core.qualifier.named
 import org.koin.core.scope.Scope
 import org.koin.dsl.module
 
@@ -68,8 +67,7 @@ fun sharedPluginAndSkillModule(
             harnessEventsProvider = { koin.getOrNull() },
         )
     }
-    single<PluginStore>(named("local_backend")) { get<PluginManager>() }
-    single<PluginStore> { get<PluginManager>() }
+    bindDual<PluginStore, PluginManager>()
     single {
         SkillRepositoryImpl(
             skillsDir = File(filesDir(), "skills"),
@@ -84,8 +82,7 @@ fun sharedPluginAndSkillModule(
             },
         )
     }
-    single<SkillRepository>(named("local_backend")) { get<SkillRepositoryImpl>() }
-    single<SkillRepository> { get<SkillRepositoryImpl>() }
+    bindDual<SkillRepository, SkillRepositoryImpl>()
     single<com.mine.mio.core.domain.workspace.WorkspaceTrustStore> {
         com.mine.mio.core.skill.FileWorkspaceTrustStore(File(filesDir(), "workspace-trust.json"))
     }
@@ -116,8 +113,7 @@ fun sharedPluginAndSkillModule(
             harnessEvents = getOrNull(),
         )
     }
-    single<PluginRuntimeStatusProvider>(named("local_backend")) { get<PluginDaemonRunner>() }
-    single<PluginRuntimeStatusProvider> { get<PluginDaemonRunner>() }
+    bindDual<PluginRuntimeStatusProvider, PluginDaemonRunner>()
     single<PluginHostExtendedApi> {
         val koin = getKoin()
         PluginHostExtendedApiImpl(

@@ -50,7 +50,7 @@ MineChat/
 |---|---|---|
 | `:core:model` | 纯领域模型与轻量数据结构（零内部模块依赖） | `ChatMessage.kt`、`ChatMessagePart.kt`、`cache/WeightedLruCache.kt` |
 | `:core:comfy` | ComfyUI 工作流图纯模型与解析协议 | `core/comfy/` |
-| `:core:domain` | 仓库接口、单轨显式提示词管线（`prompt/` + `BuiltinMacroProviders.kt`）、`ChatSelection`、节点隔离契约与运行端口 | `repository/`、`prompt/pipeline/PromptBuilder.kt`、`prompt/macro/BuiltinMacroProviders.kt`、`remote/NodeStorageLayout.kt` |
+| `:core:domain` | 全平台统一总出口门面 `MioApi`（7 领域子门面）、仓库接口、单轨显式提示词管线（`prompt/` + `BuiltinMacroProviders.kt`）、`ChatSelection`、节点隔离契约与运行端口 | `api/MioApi.kt`、`repository/`、`prompt/pipeline/PromptBuilder.kt`、`prompt/macro/BuiltinMacroProviders.kt`、`remote/NodeStorageLayout.kt` |
 | `:core:server-api` | Client-Server 共享 DTO、`ServerEvent` SSE 信封与 `PartPatchCodec` | `ServerProtocol.kt`、`ServerEvents.kt`、`PartPatchCodec.kt` |
 
 ### 3.2 持久化、网络与业务仓储
@@ -82,8 +82,8 @@ MineChat/
 | 模块 | 职责 | 关键入口 |
 |---|---|---|
 | `:core:server` | Ktor CIO HTTP/SSE 服务端、`ServerAuth`、`ServerEventBus`（1024 槽续传）与全路由 | `MioServerApp.kt`、`ServerEventBus.kt`、`routes/` |
-| `:core:remote` | `MioClient` 单总插座、`BackendRouter` 热切、远端流注册表、L2 SWR 仓与 `RemoteSessionHub` | `BackendRouter.kt`、`RemoteFlowRegistry.kt`、`RemoteNodeSnapshotStore.kt`、`RemoteSessionHub.kt` |
-| `:core:assembly` | 跨平台内核总装配单源（供 `:app`、`:mio_server`、`:server` 共用） | `DesktopNodeRuntime.kt`、`embeddedMioClientFromKoin` |
+| `:core:remote` | `MioClient`（继承 `MioApi`）单总插座、`BackendRouter` 热切、远端流注册表、L2 SWR 仓与 `RemoteSessionHub` | `MioClient.kt`、`BackendRouter.kt`、`RemoteFlowRegistry.kt`、`RemoteNodeSnapshotStore.kt`、`RemoteSessionHub.kt` |
+| `:core:assembly` | 跨平台内核总装配单源与本机/默认双绑定助手（供 `:app`、`:mio_server`、`:server` 共用） | `DesktopNodeRuntime.kt`、`KoinLocalBindingHelpers.kt`、`MioClientKoinBindings.kt`、`embeddedMioClientFromKoin` |
 
 ---
 

@@ -70,7 +70,6 @@ import com.mine.mio.core.workenv.tool.WorkEnvJobProvider
 import java.io.File
 import org.koin.core.module.Module
 import org.koin.core.qualifier.Qualifier
-import org.koin.core.qualifier.named
 import org.koin.core.scope.Scope
 import org.koin.dsl.module
 
@@ -89,13 +88,12 @@ fun sharedAgentRuntimeModule(
         FileKernelStore(File(filesDir(), "session-log"), get<MioCoreScopes>().runtimeScope, terminals = get())
     }
     single { RuntimeTimeline() }
-    single<RuntimeTimelineUpdates>(named("local_backend")) { get<RuntimeTimeline>() }
-    single<RuntimeTimelineUpdates> { get<RuntimeTimeline>() }
+    bindDual<RuntimeTimelineUpdates, RuntimeTimeline>()
     single { GreetingSeeder(get(), get()) }
     if (localQualifier != null) {
-        single(localQualifier) { GreetingSeeder(get(localQualifier), get(localQualifier)) }
+        single(localQualifier) { GreetingSeeder(local(localQualifier), local(localQualifier)) }
     }
-    single<SessionTaskResolver> { SessionTaskResolverImpl(get(localQualifier), get(localQualifier)) }
+    single<SessionTaskResolver> { SessionTaskResolverImpl(local(localQualifier), local(localQualifier)) }
     single<com.mine.mio.core.domain.context.ContextViewStore> {
         com.mine.mio.core.session.FileContextViewStore(File(filesDir(), "context-views"))
     }
@@ -259,59 +257,53 @@ fun sharedAgentRuntimeModule(
     single {
         RuntimeSessionSend(
             runtime = get(),
-            sessions = get(localQualifier),
-            assistants = get(localQualifier),
-            configs = get(localQualifier),
+            sessions = local(localQualifier),
+            assistants = local(localQualifier),
+            configs = local(localQualifier),
         )
     }
-    single<SessionSendCommands>(named("local_backend")) { get<RuntimeSessionSend>() }
-    single<SessionSendCommands> { get<RuntimeSessionSend>() }
+    bindDual<SessionSendCommands, RuntimeSessionSend>()
     single {
         RuntimeInteractions(
-            sessions = get(localQualifier),
+            sessions = local(localQualifier),
             questions = get(),
-            permissions = get(localQualifier),
+            permissions = local(localQualifier),
         )
     }
-    single<AgentInteractions>(named("local_backend")) { get<RuntimeInteractions>() }
-    single<AgentInteractions> { get<RuntimeInteractions>() }
+    bindDual<AgentInteractions, RuntimeInteractions>()
     single {
         RuntimePresentation(get(), get<RuntimeInteractions>()::awaitingConfirmation, get<RuntimeAutomationTurns>().activeRuns)
     }
-    single<AgentPresentation>(named("local_backend")) { get<RuntimePresentation>() }
-    single<AgentPresentation> { get<RuntimePresentation>() }
+    bindDual<AgentPresentation, RuntimePresentation>()
     single {
         RuntimeAgentCommands(
             runtime = get(),
-            sessions = get(localQualifier),
-            messages = get(localQualifier),
-            assistants = get(localQualifier),
+            sessions = local(localQualifier),
+            messages = local(localQualifier),
+            assistants = local(localQualifier),
             resolver = get(),
             budget = get(),
             assembler = get(),
             timeline = get(),
-            configs = get(localQualifier),
+            configs = local(localQualifier),
         )
     }
-    single<AgentCommands>(named("local_backend")) { get<RuntimeAgentCommands>() }
-    single<AgentCommands> { get<RuntimeAgentCommands>() }
+    bindDual<AgentCommands, RuntimeAgentCommands>()
     single { RuntimeAgentQueries(get()) }
-    single<AgentQueries>(named("local_backend")) { get<RuntimeAgentQueries>() }
-    single<AgentQueries> { get<RuntimeAgentQueries>() }
+    bindDual<AgentQueries, RuntimeAgentQueries>()
     single {
         SessionLifecycle(
             runtime = get(),
-            sessions = get(localQualifier),
-            memory = get(localQualifier),
-            automation = get(localQualifier),
+            sessions = local(localQualifier),
+            memory = local(localQualifier),
+            automation = local(localQualifier),
             todos = get(),
             timeline = get(),
             sessionRecorder = get(),
             pipelineRegistry = get(),
         )
     }
-    single<SessionLifecycleCommands>(named("local_backend")) { get<SessionLifecycle>() }
-    single<SessionLifecycleCommands> { get<SessionLifecycle>() }
+    bindDual<SessionLifecycleCommands, SessionLifecycle>()
     single {
         AssistantDeletion(
             assistantRepo = get(localQualifier),
@@ -363,8 +355,7 @@ fun sharedAgentRuntimeModule(
         }
     }
     single<com.mine.mio.core.domain.tool.MutableBackgroundJobCenter> { get<CompositeBackgroundJobCenter>() }
-    single<BackgroundJobCenter>(named("local_backend")) { get<CompositeBackgroundJobCenter>() }
-    single<BackgroundJobCenter> { get<CompositeBackgroundJobCenter>() }
+    bindDual<BackgroundJobCenter, CompositeBackgroundJobCenter>()
     single<SessionTurnService> {
         val runtime = get<AgentRuntime>()
         object : SessionTurnService {

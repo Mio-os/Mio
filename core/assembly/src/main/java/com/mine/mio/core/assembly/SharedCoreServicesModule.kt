@@ -29,7 +29,6 @@ import com.mine.mio.core.workenv.tool.workenvTools
 import java.io.File
 import org.koin.core.module.Module
 import org.koin.core.qualifier.Qualifier
-import org.koin.core.qualifier.named
 import org.koin.core.scope.Scope
 import org.koin.dsl.module
 
@@ -64,8 +63,7 @@ fun sharedCoreServicesAndToolsModule(
         single(localQualifier) { ChatSelection(get(localQualifier), get(localQualifier)) }
     }
     single { TodoListStore(File(filesDir(), "todo"), get<MioCoreScopes>().ioScope) }
-    single<SessionTodoSource>(named("local_backend")) { get<TodoListStore>() }
-    single<SessionTodoSource> { get<TodoListStore>() }
+    bindDual<SessionTodoSource, TodoListStore>()
     single { SubagentLiveBus() }
     single<QuestionBus> {
         QuestionBusImpl { root -> get<SessionPermissions>(localQualifier).hasInteractionHost(root) }
@@ -77,11 +75,11 @@ fun sharedCoreServicesAndToolsModule(
             cache = SpeechSoundCacheImpl(cacheDir()),
         )
     }
-    single<WorkspaceSourcesInspector>(named("local_backend")) {
+    single<WorkspaceSourcesInspector>(LOCAL_BACKEND_QUALIFIER) {
         LocalWorkspaceSourcesInspector(get(), getOrNull(), getOrNull(localQualifier))
     }
-    single<WorkspaceSourcesInspector> { get<WorkspaceSourcesInspector>(named("local_backend")) }
-    single<ToolCatalog>(named("local_backend")) {
+    single<WorkspaceSourcesInspector> { get<WorkspaceSourcesInspector>(LOCAL_BACKEND_QUALIFIER) }
+    single<ToolCatalog>(LOCAL_BACKEND_QUALIFIER) {
         val fDir = filesDir()
         val cDir = cacheDir()
         val uploadDir = File(fDir, AttachmentRepository.UploadDirName)
@@ -132,5 +130,5 @@ fun sharedCoreServicesAndToolsModule(
             localQualifier = localQualifier,
         )
     }
-    single<ToolCatalog> { get<ToolCatalog>(named("local_backend")) }
+    single<ToolCatalog> { get<ToolCatalog>(LOCAL_BACKEND_QUALIFIER) }
 }
