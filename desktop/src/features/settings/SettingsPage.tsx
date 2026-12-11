@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { OverlayFolderShell } from "@/designsystem/components/OverlayFolderShell";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useNavStore, type SettingsSectionId } from "@/store/navStore";
 import { findSectionLabel, SettingsTreeNav } from "./SettingsTreeNav";
@@ -50,7 +49,7 @@ interface SettingsPageProps {
 /**
  * 全屏覆盖页：设置（主题色嵌套树形左栏 + 独立滚动右栏 + 全站统一右上角 `+` 新建入口）。
  */
-export function SettingsPage({ onBack, onConnect }: SettingsPageProps) {
+export function SettingsPage({ onConnect }: SettingsPageProps) {
   const section = useNavStore((s) => s.settingsSection);
   const setSection = useNavStore((s) => s.setSettingsSection);
   const detailScrollRef = useRef<HTMLDivElement>(null);
@@ -64,36 +63,34 @@ export function SettingsPage({ onBack, onConnect }: SettingsPageProps) {
   const createLabel = CREATABLE_SECTIONS[section];
 
   return (
-    <OverlayFolderShell
-      title="设置"
-      subtitle={activeLabel}
-      onBack={onBack}
-      troughRight={
-        createLabel ? (
-          <button
-            type="button"
-            onClick={() => setCreateSignal((n) => n + 1)}
-            style={{
-              boxShadow:
-                "0 6px 18px -8px color-mix(in srgb, var(--mio-accent) 60%, transparent)",
-            }}
-            className="mio-tactile inline-flex h-[38px] cursor-pointer items-center gap-1.5 rounded-full bg-[var(--mio-accent)] px-4 text-[13px] font-medium text-[var(--mio-accent-fg)]"
-          >
-            <AppIcons.Add className="h-4 w-4" />
-            <span>{createLabel}</span>
-          </button>
-        ) : undefined
-      }
-    >
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        {/* 左列独立滚动区：主题色树形可展开导航 */}
-        <div className="w-[252px] shrink-0 overflow-y-auto border-r border-[var(--mio-border)]/65 bg-[var(--mio-surface)]/45 px-3.5 py-5">
-          <SettingsTreeNav activeSection={section} onSelectSection={setSection} />
-        </div>
+    <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
+      {/* 左列独立滚动区：主题色树形可展开导航 */}
+      <div className="w-[252px] shrink-0 overflow-y-auto border-r border-[var(--mio-border)]/65 bg-[var(--mio-surface)]/45 px-3.5 py-5">
+        <SettingsTreeNav activeSection={section} onSelectSection={setSection} />
+      </div>
 
-        {/* 右列独立滚动区：当前子页内容（切换分类自动回顶） */}
-        <div ref={detailScrollRef} className="min-w-0 flex-1 overflow-y-auto px-6 py-6">
-          <div className="mx-auto w-full max-w-[var(--mio-page-column)]">
+      {/* 右列独立滚动区：子页标题 + 右上新建胶囊 + 当前子页内容（切换分类自动回顶） */}
+      <div ref={detailScrollRef} className="min-w-0 flex-1 overflow-y-auto px-6 py-6">
+        <div className="mx-auto flex w-full max-w-[var(--mio-page-column)] flex-col gap-4">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="m-0 text-[16px] font-semibold tracking-tight text-[var(--mio-text)]">
+              {activeLabel}
+            </h2>
+            {createLabel && (
+              <button
+                type="button"
+                onClick={() => setCreateSignal((n) => n + 1)}
+                style={{
+                  boxShadow:
+                    "0 6px 18px -8px color-mix(in srgb, var(--mio-accent) 60%, transparent)",
+                }}
+                className="mio-tactile inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-[var(--mio-accent)] px-3.5 text-[12.5px] font-medium text-[var(--mio-accent-fg)]"
+              >
+                <AppIcons.Add className="h-4 w-4" />
+                <span>{createLabel}</span>
+              </button>
+            )}
+          </div>
             {section === "appearance_theme" && (
               <AppearanceSection subPage="theme" createSignal={createSignal} />
             )}
@@ -152,9 +149,8 @@ export function SettingsPage({ onBack, onConnect }: SettingsPageProps) {
             {section === "media" && <MediaSection />}
             {section === "netcapture" && <NetcaptureSection />}
             {section === "logs" && <LogsSection />}
-          </div>
         </div>
       </div>
-    </OverlayFolderShell>
+    </div>
   );
 }

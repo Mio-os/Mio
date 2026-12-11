@@ -2,11 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { EntityCard } from "@/designsystem/components/EntityCard";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
-import {
-  FolderTroughTabs,
-  OverlayFolderShell,
-  type FolderTroughTab,
-} from "@/designsystem/components/OverlayFolderShell";
+import { SegmentedPill, type SegmentedOption } from "@/designsystem/components/SegmentedPill";
 import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import {
@@ -30,7 +26,7 @@ interface PetsPageProps {
 /**
  * 全屏覆盖页：桌宠（文件夹凸耳外壳 + 交互预览舞台 + 动画包导入管理 + 双宿主与 Agent 绑定配置）。
  */
-export function PetsPage({ onBack }: PetsPageProps) {
+export function PetsPage(_props: PetsPageProps) {
   const [tab, setTab] = useState<PetsTab>("stage");
   const [auditionPack, setAuditionPack] = useState<LoadedPetPack | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -57,10 +53,10 @@ export function PetsPage({ onBack }: PetsPageProps) {
     if (loaded) setAuditionPack(loaded);
   }
 
-  const tabs: readonly FolderTroughTab<PetsTab>[] = [
-    { value: "stage", label: "舞台与运行", icon: <AppIcons.Pets className="h-4 w-4" /> },
-    { value: "packs", label: "动画包", icon: <AppIcons.Layers className="h-4 w-4" />, badge: pet.packs.length },
-    { value: "config", label: "绑定与宿主机", icon: <AppIcons.ConfigBox className="h-4 w-4" /> },
+  const tabs: readonly SegmentedOption<PetsTab>[] = [
+    { value: "stage", label: "舞台与运行", icon: <AppIcons.Pets className="h-3.5 w-3.5" /> },
+    { value: "packs", label: `动画包 (${pet.packs.length})`, icon: <AppIcons.Layers className="h-3.5 w-3.5" /> },
+    { value: "config", label: "绑定与宿主机", icon: <AppIcons.ConfigBox className="h-3.5 w-3.5" /> },
   ];
 
   const bindSummary =
@@ -80,25 +76,7 @@ export function PetsPage({ onBack }: PetsPageProps) {
           : "已关闭";
 
   return (
-    <OverlayFolderShell
-      title="桌宠"
-      onBack={onBack}
-      troughRight={
-        <div className="flex items-center gap-2">
-          <FolderTroughTabs value={tab} options={tabs} onChange={setTab} />
-          {tab === "packs" && (
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="mio-tactile inline-flex h-[38px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-[var(--mio-accent-soft)] px-3.5 text-[12.5px] font-medium text-[var(--mio-accent-soft-fg)]"
-            >
-              <AppIcons.Add className="h-4 w-4" />
-              <span>导入 ZIP</span>
-            </button>
-          )}
-        </div>
-      }
-    >
+    <div className="min-h-0 flex-1 overflow-y-auto px-7 pb-8 pt-6">
       <input
         ref={fileInputRef}
         type="file"
@@ -111,9 +89,21 @@ export function PetsPage({ onBack }: PetsPageProps) {
         }}
       />
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-7 pb-8 pt-6">
-        <div className="mx-auto flex w-full max-w-[var(--mio-page-column)] flex-col gap-5">
-          <StatusBanner error={pet.error} notice={pet.notice} />
+      <div className="mx-auto flex w-full max-w-[var(--mio-page-column)] flex-col gap-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <SegmentedPill value={tab} options={tabs} onChange={setTab} size="sm" />
+          {tab === "packs" && (
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="mio-tactile inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-[var(--mio-accent)] px-3.5 text-[12.5px] font-medium text-[var(--mio-accent-fg)]"
+            >
+              <AppIcons.Add className="h-4 w-4" />
+              <span>导入 ZIP</span>
+            </button>
+          )}
+        </div>
+        <StatusBanner error={pet.error} notice={pet.notice} />
 
           {tab === "stage" && (
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.15fr_1fr]">
@@ -374,7 +364,6 @@ export function PetsPage({ onBack }: PetsPageProps) {
               </FieldLabel>
             </EntityCard>
           )}
-        </div>
       </div>
 
       {/* 动画包全动作实时预览弹窗 */}
@@ -409,6 +398,6 @@ export function PetsPage({ onBack }: PetsPageProps) {
           </>
         )}
       </ModalDialog>
-    </OverlayFolderShell>
+    </div>
   );
 }
