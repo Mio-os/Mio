@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { hasNodeCapability } from "@/api/capabilities";
 import type { BackgroundJobSnapshot } from "@/api/configTypes";
 import type { ChatSession } from "@/api/types";
 import { EmptyState } from "@/designsystem/components/EmptyState";
@@ -28,6 +29,8 @@ export function BackgroundCenterPopover({
   onActiveCountChange,
 }: BackgroundCenterPopoverProps) {
   const client = useNodeStore((s) => s.client);
+  const serverInfo = useNodeStore((s) => s.serverInfo);
+  const hasBrowser = hasNodeCapability(serverInfo, "browser");
   const [subagents, setSubagents] = useState<ChatSession[]>([]);
   const [jobs, setJobs] = useState<BackgroundJobSnapshot[]>([]);
   const [dialog, setDialog] = useState<DetailDialog>(null);
@@ -101,15 +104,19 @@ export function BackgroundCenterPopover({
             </span>
           </button>
 
-          <div className="my-1 h-px bg-[var(--mio-border)]/70" />
+          {hasBrowser && (
+            <>
+              <div className="my-1 h-px bg-[var(--mio-border)]/70" />
 
-          <div className="flex items-center justify-between gap-2 rounded-[11px] px-3 py-2 text-[13px] text-[var(--mio-text-muted)]">
-            <span className="flex items-center gap-2.5">
-              <AppIcons.OpenExternal className="h-[18px] w-[18px]" />
-              <span>共享浏览器</span>
-            </span>
-            <span className="text-[12px]">空闲</span>
-          </div>
+              <div className="flex items-center justify-between gap-2 rounded-[11px] px-3 py-2 text-[13px] text-[var(--mio-text-muted)]">
+                <span className="flex items-center gap-2.5">
+                  <AppIcons.OpenExternal className="h-[18px] w-[18px]" />
+                  <span>共享浏览器</span>
+                </span>
+                <span className="text-[12px]">空闲</span>
+              </div>
+            </>
+          )}
         </div>
       </Popover>
 

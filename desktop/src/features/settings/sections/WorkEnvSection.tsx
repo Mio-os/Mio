@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { hasNodeCapability } from "@/api/capabilities";
 import type { WorkEnv } from "@/api/configTypes";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { EntityCard } from "@/designsystem/components/EntityCard";
@@ -24,6 +25,8 @@ interface WorkEnvSectionProps {
  */
 export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
   const client = useNodeStore((s) => s.client);
+  const serverInfo = useNodeStore((s) => s.serverInfo);
+  const hasProot = hasNodeCapability(serverInfo, "workenv.proot");
   const [list, setList] = useState<WorkEnv[]>([]);
   const [supportsContainer, setSupportsContainer] = useState<boolean | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
@@ -87,7 +90,11 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
           </span>
           {supportsContainer !== null && (
             <span className="rounded-full bg-[var(--mio-surface-container)] px-2.5 py-0.5 text-[11px] text-[var(--mio-text-muted)]">
-              {supportsContainer ? "容器运行时就绪" : "独立隔离目录"}
+              {hasProot
+                ? "PRoot 容器运行时"
+                : supportsContainer
+                  ? "宿主机容器就绪"
+                  : "独立隔离目录"}
             </span>
           )}
         </div>
