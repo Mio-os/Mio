@@ -3,7 +3,13 @@ import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { computeWindowFluid, type WindowFluidMetrics } from "@/shell/useWindowTier";
 import type { AppPage } from "@/store/navStore";
 import { isTauriDesktop, usePetStore } from "@/store/petStore";
-import { ClippedCanvasBackdrop, type CanvasClipGeometry } from "./ClippedCanvasBackdrop";
+import { resolveEffectiveBgImage, usePreferencesStore } from "@/store/preferencesStore";
+import {
+  ClippedCanvasBackdrop,
+  TroughAmbientBackdrop,
+  type CanvasClipGeometry,
+  type ClipPillRect,
+} from "./ClippedCanvasBackdrop";
 
 interface TopNavItem {
   id: AppPage;
@@ -44,10 +50,26 @@ interface DesktopFolderFrameProps {
 
 const DEFAULT_FLUID = computeWindowFluid(1200);
 
+function pillRectsEqual(a: readonly ClipPillRect[], b: readonly ClipPillRect[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (
+      a[i].x !== b[i].x ||
+      a[i].y !== b[i].y ||
+      a[i].width !== b[i].width ||
+      a[i].height !== b[i].height
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
 /**
  * 全应用统一的「整幅剪裁画布 + 万物悬浮」桌面窗口外壳：
- * - Layer 0（ClippedCanvasBackdrop）：整张完整背景（默认/纯色/渐变/本地高清壁纸）一次性按动态 S 曲线剪裁出顶部双凸耳与凹槽；
- * - Layer 1（Header，z-40）：透明悬浮在双凸耳与凹槽上的标题、流体 5 导航胶囊、操作组与窗口三键（弹窗绝不被剪裁）；
+ * - Layer -1（TroughAmbientBackdrop）：纯色/默认走主题色板，渐变/壁纸自动切换为重度柔光氛围槽底；
+ * - Layer 0（ClippedCanvasBackdrop）：整张完整背景一次性按动态 S 曲线剪裁出「主体双凸耳 + 顶部 5 枚导航胶囊」；
+ * - Layer 1（Header，z-40）：透明悬浮在双凸耳与 5 胶囊上的标题、流体导航交互、操作组与窗口三键（弹窗绝不被剪裁）；
  * - Layer 2（Main，z-10）：透明内容舞台，悬浮侧边栏、聊天流、悬浮输入框与各子页全部浮于整幅画布之上。
  */
 export function DesktopFolderFrame({
@@ -62,16 +84,26 @@ export function DesktopFolderFrame({
   const [maximized, setMaximized] = useState(false);
   const petRunning = usePetStore((s) => s.running);
   const togglePetRunning = usePetStore((s) => s.toggleRunning);
+  const bgMode = usePreferencesStore((s) => s.bgMode);
+  const bgImageSource = usePreferencesStore((s) => s.bgImageSource);
+  const bgLocalObjectUrl = usePreferencesStore((s) => s.bgLocalObjectUrl);
+  const bgImageUrl = usePreferencesStore((s) => s.bgImageUrl);
+  const hasActiveWallpaper =
+    bgMode === "image" &&
+    Boolean(resolveEffectiveBgImage({ bgImageSource, bgLocalObjectUrl, bgImageUrl }));
 
   const stageRef = useRef<HTMLDivElement>(null);
   const leftEarRef = useRef<HTMLDivElement>(null);
   const rightEarRef = useRef<HTMLDivElement>(null);
+  const navGroupRef = useRef<HTMLDivElement>(null);
+  const navPillRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const [clipGeo, setClipGeo] = useState<CanvasClipGeometry>({
     width: 0,
     height: 0,
     leftEarRight: 240,
     rightEarLeft: 960,
     curveWidth: fluid.curveWidth,
+    navPills: [],
   });
 
   const cw = fluid.curveWidth;
@@ -90,29 +122,47 @@ export function DesktopFolderFrame({
     const sr = stage.getBoundingClientRect();
     const lr = leftEar.getBoundingClientRect();
     const rr = rightEar.getBoundingClientRect();
+    const navPills: ClipPillRect[] = [];
+    for (let i = 0; i < CENTER_NAV_ITEMS.length; i++) {
+      const el = navPillRefs.current[i];
+      if (!el) continue;
+      const pr = el.getBoundingClientRect();
+      if (pr.width > 0 && pr.height > 0) {
+        navPills.push({
+          x: Math.round((pr.left - sr.left) * 10) / 10,
+          y: Math.round((pr.top - sr.top) * 10) / 10,
+          width: Math.round(pr.width * 10) / 10,
+          height: Math.round(pr.height * 10) / 10,
+          rx: Math.round((pr.height / 2) * 10) / 10,
+        });
+      }
+    }
     const next: CanvasClipGeometry = {
       width: Math.round(sr.width * 10) / 10,
       height: Math.round(sr.height * 10) / 10,
       leftEarRight: Math.round((lr.right - sr.left) * 10) / 10,
       rightEarLeft: Math.round((rr.left - sr.left) * 10) / 10,
       curveWidth: cwRef.current,
+      navPills,
     };
     setClipGeo((prev) =>
       prev.width === next.width &&
       prev.height === next.height &&
       prev.leftEarRight === next.leftEarRight &&
       prev.rightEarLeft === next.rightEarLeft &&
-      prev.curveWidth === next.curveWidth
+      prev.curveWidth === next.curveWidth &&
+      pillRectsEqual(prev.navPills, next.navPills)
         ? prev
         : next,
     );
   });
 
-  // 持久监听容器与双凸耳尺寸变动（零重复创建 ResizeObserver 开销）
+  // 持久监听容器、双凸耳与 5 导航胶囊组尺寸变动（零重复创建 ResizeObserver 开销）
   useLayoutEffect(() => {
     const stage = stageRef.current;
     const leftEar = leftEarRef.current;
     const rightEar = rightEarRef.current;
+    const navGroup = navGroupRef.current;
     if (!stage || !leftEar || !rightEar) return;
     measureClipGeo.current();
     if (typeof ResizeObserver === "undefined") return;
@@ -120,13 +170,14 @@ export function DesktopFolderFrame({
     ro.observe(stage);
     ro.observe(leftEar);
     ro.observe(rightEar);
+    if (navGroup) ro.observe(navGroup);
     return () => ro.disconnect();
   }, []);
 
-  // 流体参数、页面或侧栏按钮变化时同帧同步裁剪路径，杜绝一帧拖影
+  // 流体参数、页面、胶囊形态或侧栏按钮变化时同帧同步裁剪路径，杜绝一帧拖影
   useLayoutEffect(() => {
     measureClipGeo.current();
-  }, [cw, activePage, fluid.width, fluid.sidebarAllowed]);
+  }, [cw, activePage, fluid.width, fluid.sidebarAllowed, fluid.navHeight, fluid.labelT]);
 
   useEffect(() => {
     if (!isTauriDesktop()) {
@@ -191,10 +242,13 @@ export function DesktopFolderFrame({
         paddingBottom: `${fluid.framePadX}px`,
         paddingTop: `${fluid.framePadTop}px`,
       }}
-      className="flex h-full w-full flex-col overflow-hidden bg-[var(--mio-folder-trough)]"
+      className="relative flex h-full w-full flex-col overflow-hidden bg-[var(--mio-folder-trough)]"
     >
-      {/* 整幅剪裁画布舞台：Layer 0 整幅背景被统一剪裁，Layer 1 顶栏与 Layer 2 主内容全部悬浮于上 */}
-      <div ref={stageRef} className="relative flex min-h-0 flex-1 flex-col">
+      {/* Layer -1：外框与顶部凹槽槽底（纯色走色板，渐变/壁纸自动切换氛围柔光底） */}
+      <TroughAmbientBackdrop />
+
+      {/* 整幅剪裁画布舞台：Layer 0 同时剪裁主体双凸耳与顶部 5 胶囊，Layer 1 顶栏与 Layer 2 主内容全部悬浮于上 */}
+      <div ref={stageRef} className="relative z-10 flex min-h-0 flex-1 flex-col">
         <ClippedCanvasBackdrop geometry={clipGeo} />
 
         {/* Layer 1：透明悬浮顶栏（左右凸耳直接透出底层整幅画布，中间凹槽悬停 5 枚流体导航胶囊） */}
@@ -266,18 +320,19 @@ export function DesktopFolderFrame({
             className="block h-full shrink-0"
           />
 
-          {/* 中间凹槽：5 枚流体导航胶囊安静停在被剪裁出的深色槽口内 */}
+          {/* 中间凹槽：5 枚流体导航胶囊（与底层画布同源镂空剪裁，仅胶囊周围空余处露槽底） */}
           <nav
             data-tauri-drag-region
             aria-label="主功能导航"
             className="flex min-w-0 flex-1 items-center justify-center px-1 pb-[8px]"
           >
             <div
+              ref={navGroupRef}
               data-no-drag
               style={{ gap: `${fluid.navGap}px` }}
               className="flex items-center justify-center"
             >
-              {CENTER_NAV_ITEMS.map(({ id, label, labelWidthPx, Icon }) => {
+              {CENTER_NAV_ITEMS.map(({ id, label, labelWidthPx, Icon }, idx) => {
                 const active = activePage === id;
                 const isCenterHome = id === "home";
                 const titleText =
@@ -289,6 +344,9 @@ export function DesktopFolderFrame({
                 return (
                   <button
                     key={id}
+                    ref={(el) => {
+                      navPillRefs.current[idx] = el;
+                    }}
                     type="button"
                     onClick={() => onSelectPage(id)}
                     onContextMenu={
@@ -313,7 +371,9 @@ export function DesktopFolderFrame({
                     className={`mio-tactile relative inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full text-[13px] transition-colors ${
                       active
                         ? "bg-[var(--mio-accent)] font-medium text-[var(--mio-accent-fg)]"
-                        : "bg-[color-mix(in_srgb,var(--mio-folder-sheet)_82%,transparent)] text-[var(--mio-text-muted)]"
+                        : hasActiveWallpaper
+                          ? "bg-[color-mix(in_srgb,var(--mio-bg)_26%,transparent)] text-[var(--mio-text)]/88"
+                          : "bg-transparent text-[var(--mio-text-muted)]"
                     }`}
                   >
                     <Icon

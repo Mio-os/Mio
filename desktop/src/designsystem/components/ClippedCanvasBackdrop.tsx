@@ -6,16 +6,35 @@ import {
 } from "@/store/preferencesStore";
 import { useThemeStore } from "@/store/themeStore";
 
+export interface ClipPillRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rx: number;
+}
+
 export interface CanvasClipGeometry {
   width: number;
   height: number;
   leftEarRight: number;
   rightEarLeft: number;
   curveWidth: number;
+  navPills: readonly ClipPillRect[];
 }
 
 const OUTER_RADIUS = 20;
 const NOTCH_DEPTH = 54;
+
+function useIsDarkMode(): boolean {
+  const colorMode = useThemeStore((s) => s.colorMode);
+  return (
+    colorMode === "dark" ||
+    (colorMode === "system" &&
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches)
+  );
+}
 
 /**
  * 计算整幅剪裁画布的唯一闭合 SVG 轮廓路径（含左右双凸耳、动态连续 S 曲线凹槽与四角 20px 圆角）。
@@ -49,6 +68,67 @@ export function buildClippedCanvasPath(g: CanvasClipGeometry): string {
   ].join(" ");
 }
 
+/**
+ * 外框与顶部凹槽槽底（Layer -1）：
+ * - 主题默认 / 纯色模式：严格走当前主题色板 `--mio-folder-trough`；
+ * - 渐变 / 本地或网络壁纸模式：拿同一份渐变或壁纸做重度柔光模糊 + 柔和压暗，作为沉浸氛围槽底。
+ */
+export function TroughAmbientBackdrop() {
+  const prefs = usePreferencesStore();
+  const isDark = useIsDarkMode();
+  const activeGradient =
+    GRADIENT_PRESETS.find((g) => g.id === prefs.bgGradientId) ?? GRADIENT_PRESETS[0];
+  const activeImageUrl = prefs.bgMode === "image" ? resolveEffectiveBgImage(prefs) : "";
+
+  const isAmbientGradient = prefs.bgMode === "gradient";
+  const isAmbientImage = prefs.bgMode === "image" && Boolean(activeImageUrl);
+
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 z-0 overflow-hidden bg-[var(--mio-folder-trough)]"
+    >
+      {isAmbientGradient && (
+        <>
+          <div
+            style={{
+              background: isDark ? activeGradient.darkCss : activeGradient.lightCss,
+              filter: "blur(24px) saturate(130%)",
+            }}
+            className="absolute inset-0 scale-[1.12]"
+          />
+          <div
+            style={{
+              background: isDark ? "rgba(0, 0, 0, 0.34)" : "rgba(24, 20, 16, 0.14)",
+            }}
+            className="absolute inset-0"
+          />
+        </>
+      )}
+
+      {isAmbientImage && (
+        <>
+          <img
+            src={activeImageUrl}
+            alt=""
+            style={{
+              opacity: Math.min(1, Math.max(0.28, prefs.bgOpacity * 0.92)),
+              filter: "blur(28px) saturate(138%)",
+            }}
+            className="h-full w-full scale-[1.15] object-cover"
+          />
+          <div
+            style={{
+              background: isDark ? "rgba(0, 0, 0, 0.42)" : "rgba(24, 20, 16, 0.18)",
+            }}
+            className="absolute inset-0"
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
 interface ClippedCanvasBackdropProps {
   geometry: CanvasClipGeometry;
 }
@@ -56,18 +136,13 @@ interface ClippedCanvasBackdropProps {
 /**
  * 全应用唯一底层整幅背景画布（Layer 0）：
  * 无论默认主题、纯色、渐变或本地高清壁纸，均作为一整张完整画面铺满整个窗口，
- * 再由单一 SVG clipPath 剪裁出顶部双凸耳与凹槽轮廓，彻底消除双凸耳与正文区的拼接色差。
+ * 再由单一 SVG clipPath 同时剪裁出「主体双凸耳画布 + 顶部 5 枚导航胶囊」：
+ * 只有 5 枚胶囊外围与凹槽空余处才会露出外框槽底，实现同源无痕穿透。
  */
 export function ClippedCanvasBackdrop({ geometry }: ClippedCanvasBackdropProps) {
   const clipId = useId().replace(/:/g, "");
   const prefs = usePreferencesStore();
-  const colorMode = useThemeStore((s) => s.colorMode);
-
-  const isDark =
-    colorMode === "dark" ||
-    (colorMode === "system" &&
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-color-scheme: dark)").matches);
+  const isDark = useIsDarkMode();
 
   const activeGradient =
     GRADIENT_PRESETS.find((g) => g.id === prefs.bgGradientId) ?? GRADIENT_PRESETS[0];
@@ -83,9 +158,13 @@ export function ClippedCanvasBackdrop({ geometry }: ClippedCanvasBackdropProps) 
         ? { background: isDark ? activeGradient.darkCss : activeGradient.lightCss }
         : undefined;
 
+  const hairlineStroke = isDark
+    ? "color-mix(in srgb, var(--mio-border) 88%, rgba(255, 255, 255, 0.12))"
+    : "color-mix(in srgb, var(--mio-border) 92%, rgba(20, 18, 15, 0.08))";
+
   return (
     <>
-      {/* Layer 0：被统一剪裁的整幅底层背景（双凸耳 + 主内容区同源一体） */}
+      {/* Layer 0：被统一剪裁的整幅底层背景（双凸耳 + 顶部 5 胶囊 + 主内容区同源一体） */}
       <div
         aria-hidden="true"
         data-bg-mode={prefs.bgMode}
@@ -107,7 +186,7 @@ export function ClippedCanvasBackdrop({ geometry }: ClippedCanvasBackdropProps) 
         )}
       </div>
 
-      {/* 单一非零尺寸 SVG 同时承载 clipPath 定义与 1px 雕刻边缘描边，规避 0x0 SVG 裁剪隐患 */}
+      {/* 单一非零尺寸 SVG 同时承载整幅 clipPath 定义（主体 + 5 胶囊）与走色板的 1px 雕刻描边 */}
       {hasClip && (
         <svg
           aria-hidden="true"
@@ -119,14 +198,39 @@ export function ClippedCanvasBackdrop({ geometry }: ClippedCanvasBackdropProps) 
           <defs>
             <clipPath id={clipId} clipPathUnits="userSpaceOnUse">
               <path d={clipPathD} />
+              {geometry.navPills.map((p, idx) => (
+                <rect
+                  key={idx}
+                  x={p.x}
+                  y={p.y}
+                  width={p.width}
+                  height={p.height}
+                  rx={p.rx}
+                  ry={p.rx}
+                />
+              ))}
             </clipPath>
           </defs>
           <path
             d={clipPathD}
             fill="none"
-            stroke={isDark ? "rgba(255, 255, 255, 0.085)" : "rgba(38, 34, 28, 0.08)"}
+            style={{ stroke: hairlineStroke }}
             strokeWidth="1"
           />
+          {geometry.navPills.map((p, idx) => (
+            <rect
+              key={idx}
+              x={p.x + 0.5}
+              y={p.y + 0.5}
+              width={Math.max(0, p.width - 1)}
+              height={Math.max(0, p.height - 1)}
+              rx={Math.max(0, p.rx - 0.5)}
+              ry={Math.max(0, p.rx - 0.5)}
+              fill="none"
+              style={{ stroke: hairlineStroke }}
+              strokeWidth="1"
+            />
+          ))}
         </svg>
       )}
     </>
