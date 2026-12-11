@@ -65,14 +65,10 @@ const PLATFORM_ONLY_CAPS = new Set<string>([
   "local_audio",
 ]);
 
-/** 新增核心能力词：兼容尚未升级的旧版 JVM 服务端（旧版仍上报 `flows` 且未拆分此三项） */
-const NEW_CORE_CAPS = new Set<string>(["web_search", "voice", "creation"]);
-
 /**
- * 判断当前已连接节点是否具备指定能力：
- * - 未连接节点时：通用核心项返回 `true`（页面内仍走 `DisconnectedCard` 提示），平台插头返回 `false`；
- * - 已连接节点时：平台插头严格按 `/api/v1/info` 显式宣告生效，绝不猜；
- * - 核心能力直查 `capabilities`，并对仍上报旧字段 `flows` 的老云端节点平滑兼容 `web_search/voice/creation`。
+ * 判断当前已连接节点是否具备指定能力（纯契约严格匹配，零旧版兜底）：
+ * - 未连接节点时：通用核心项保持可见（进入后展示未连接引导），平台插头默认隐藏；
+ * - 已连接节点时：严格按 `/api/v1/info` 下发的 `capabilities` 精确匹配。
  */
 export function hasNodeCapability(
   serverInfo: ServerInfoResponse | null | undefined,
@@ -80,23 +76,7 @@ export function hasNodeCapability(
 ): boolean {
   if (!capability) return true;
   if (!serverInfo) return !PLATFORM_ONLY_CAPS.has(capability);
-
-  const declared = serverInfo.capabilities ?? [];
-  if (declared.includes(capability)) return true;
-
-  if (PLATFORM_ONLY_CAPS.has(capability)) return false;
-
-  if (NEW_CORE_CAPS.has(capability)) {
-    const isLegacyJvmBuild =
-      declared.includes("flows") ||
-      (declared.includes("core.chat") &&
-        !declared.includes("web_search") &&
-        !declared.includes("voice") &&
-        !declared.includes("creation"));
-    if (isLegacyJvmBuild) return true;
-  }
-
-  return false;
+  return Boolean(serverInfo.capabilities?.includes(capability));
 }
 
 /** 将节点上报的 capabilities 按「通用核心 / 平台插头」分组，供节点管理页直观展示。 */
@@ -110,7 +90,7 @@ export function splitDeclaredCapabilities(serverInfo: ServerInfoResponse | null)
   const seen = new Set<string>();
 
   for (const raw of serverInfo.capabilities) {
-    if (raw === "flows" || seen.has(raw)) continue;
+    if (seen.has(raw)) continue;
     seen.add(raw);
     const meta = CAPABILITY_MAP.get(raw);
     if (meta) {

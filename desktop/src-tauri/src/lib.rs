@@ -1,4 +1,7 @@
-use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+mod sidecar;
+
+use sidecar::{SidecarManager, SidecarSessionInfo, SidecarStatus};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder};
 
 const PET_OVERLAY_LABEL: &str = "pet_overlay";
 
@@ -9,6 +12,28 @@ fn desktop_runtime_info() -> serde_json::Value {
         "os": std::env::consts::OS,
         "arch": std::env::consts::ARCH,
     })
+}
+
+/// 启动或复用本机 Rust 内核 Sidecar（`mio-server-rs --port 0 --ready-json`）。
+#[tauri::command]
+fn sidecar_start(
+    app: AppHandle,
+    manager: State<'_, SidecarManager>,
+) -> Result<SidecarSessionInfo, String> {
+    manager.start(&app)
+}
+
+/// 优雅关闭本机 Rust 内核 Sidecar 进程。
+#[tauri::command]
+fn sidecar_stop(manager: State<'_, SidecarManager>) -> Result<(), String> {
+    manager.stop();
+    Ok(())
+}
+
+/// 查询本机 Sidecar 运行态与可执行文件探测结果。
+#[tauri::command]
+fn sidecar_status(app: AppHandle, manager: State<'_, SidecarManager>) -> SidecarStatus {
+    manager.status(&app)
 }
 
 /// 打开或复用无边框透明置顶 Windows 桌宠小窗（紧贴小宠+气泡尺寸，不遮挡其余 95% 桌面）。
@@ -67,13 +92,23 @@ fn pet_sync_state(app: AppHandle, payload: serde_json::Value) -> Result<(), Stri
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
+        .manage(SidecarManager::default())
         .invoke_handler(tauri::generate_handler![
             desktop_runtime_info,
+            sidecar_start,
+            sidecar_stop,
+            sidecar_status,
             pet_open_overlay,
             pet_close_overlay,
             pet_sync_state,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Mio Desktop");
+        .build(tauri::generate_context!())
+        .expect("error while building Mio Desktop");
+
+    app.run(|app_handle, event| {
+        if matches!(event, RunEvent::Exit) {
+            app_handle.state::<SidecarManager>().stop();
+        }
+    });
 }
