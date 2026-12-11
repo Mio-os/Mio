@@ -65,17 +65,6 @@ fn pet_sync_state(app: AppHandle, payload: serde_json::Value) -> Result<(), Stri
     app.emit("mio-pet-state", payload).map_err(|e| e.to_string())
 }
 
-/// 桌宠悬浮窗 → 主窗快捷发送指令（仍由主窗唯一总插座发往后端）。
-#[tauri::command]
-fn pet_send_quick_message(app: AppHandle, text: String) -> Result<(), String> {
-    let trimmed = text.trim();
-    if trimmed.is_empty() {
-        return Ok(());
-    }
-    app.emit("mio-pet-quick-send", trimmed)
-        .map_err(|e| e.to_string())
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -84,7 +73,6 @@ pub fn run() {
             pet_open_overlay,
             pet_close_overlay,
             pet_sync_state,
-            pet_send_quick_message,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Mio Desktop");

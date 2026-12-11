@@ -64,11 +64,13 @@ import {
   MioHomeIcon,
   MioLayoutIcon,
   MioModelIcon,
+  MioObserverIcon,
   MioPetsIcon,
   MioServerIcon,
   MioSettingsConfigIcon,
   MioSettingsIcon,
   MioThinkingIcon,
+  MioWorkIcon,
 } from "./MioVectors";
 
 /**
@@ -78,6 +80,7 @@ import {
 export const AppIcons = {
   // 顶层页面导航 & 返回（原版 Mio 矢量）
   Back: MioBackIcon,
+  Work: MioWorkIcon,
   Home: MioHomeIcon,
   Pets: MioPetsIcon,
   Creation: MioCreationIcon,
@@ -91,6 +94,7 @@ export const AppIcons = {
   // 聊天顶栏与工作台（原版 Ic_Chat_* / Ic_Layout / Ic_History / Ic_Settings_Config）
   SidebarToggle: MioChatMenuIcon,
   ViewChat: MioLayoutIcon,
+  ViewObserver: MioObserverIcon,
   ViewTrace: MioHistoryIcon,
   ViewStats: MioGaugeIcon,
   ConfigBox: MioSettingsConfigIcon,

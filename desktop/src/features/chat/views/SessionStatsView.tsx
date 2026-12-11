@@ -1,0 +1,348 @@
+import { useEffect, useMemo, useState } from "react";
+import type { SessionLogRecord } from "@/api/configTypes";
+import type { ChatMessage, ModelInfo } from "@/api/types";
+import { EmptyState } from "@/designsystem/components/EmptyState";
+import { EntityCard } from "@/designsystem/components/EntityCard";
+import { useNodeStore } from "@/store/nodeStore";
+
+interface ToolStatRow {
+  name: string;
+  calls: number;
+  errors: number;
+  totalDurationMs: number;
+  timedCalls: number;
+}
+
+interface SessionStatsViewProps {
+  sessionId: string | null;
+  messages: ChatMessage[];
+  activeModel: ModelInfo | null;
+}
+
+function fmtDur(ms: number): string {
+  if (ms <= 0) return "—";
+  if (ms < 1000) return `${Math.round(ms)}ms`;
+  return `${(ms / 1000).toFixed(2)}s`;
+}
+
+/**
+ * 升级版会话统计视图：消息/Token 占比、上下文窗口占用条、分工具耗时与成功率统计、分轮性能明细。
+ */
+export function SessionStatsView({ sessionId, messages, activeModel }: SessionStatsViewProps) {
+  const client = useNodeStore((s) => s.client);
+  const [logs, setLogs] = useState<SessionLogRecord[]>([]);
+
+  useEffect(() => {
+    if (!client || !sessionId) {
+      setLogs([]);
+      return;
+    }
+    let cancelled = false;
+    client
+      .readSessionLogs(sessionId)
+      .then((list) => {
+        if (!cancelled) setLogs(list);
+      })
+      .catch(() => {
+        if (!cancelled) setLogs([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [client, sessionId]);
+
+  const summary = useMemo(() => {
+    const userCount = messages.filter((m) => m.role === "User").length;
+    const assistantList = messages.filter((m) => m.role === "Assistant");
+
+    let promptTokens = 0;
+    let completionTokens = 0;
+    let totalDurationMs = 0;
+    let ttftSum = 0;
+    let ttftCount = 0;
+    let tpsSum = 0;
+    let tpsCount = 0;
+    let latestPromptTokens = 0;
+
+    const toolMap = new Map<string, ToolStatRow>();
+
+    for (const m of assistantList) {
+      const pTok = m.usage?.promptTokens ?? 0;
+      const cTok = m.usage?.completionTokens ?? 0;
+      promptTokens += pTok;
+      completionTokens += cTok;
+      if (pTok > 0) latestPromptTokens = pTok;
+
+      const dur =
+        m.stats?.durationMs ??
+        (m.finishedAt && m.createdAt && m.finishedAt > m.createdAt
+          ? m.finishedAt - m.createdAt
+          : 0);
+      totalDurationMs += dur;
+
+      if (m.stats?.firstTokenMs && m.stats.firstTokenMs > 0) {
+        ttftSum += m.stats.firstTokenMs;
+        ttftCount += 1;
+      }
+      if (m.stats?.tokensPerSecond && m.stats.tokensPerSecond > 0) {
+        tpsSum += m.stats.tokensPerSecond;
+        tpsCount += 1;
+      }
+
+      for (const part of m.parts) {
+        if (part.type === "tool") {
+          const cur = toolMap.get(part.name) ?? {
+            name: part.name,
+            calls: 0,
+            errors: 0,
+            totalDurationMs: 0,
+            timedCalls: 0,
+          };
+          cur.calls += 1;
+          toolMap.set(part.name, cur);
+        }
+      }
+    }
+
+    // 用真实 session-logs 的 tool/call ↔ tool/result 配对补充工具耗时与错误率
+    const pendingCalls = new Map<string, { name: string; ts: number }>();
+    const logToolCounts = new Map<string, number>();
+    for (const rec of logs) {
+      const type = String(rec.type || "");
+      const ts = typeof rec.ts === "number" ? rec.ts : 0;
+      const payload = (rec.payload ?? {}) as Record<string, unknown>;
+      if (type === "tool/call") {
+        const callId = String(payload.callId || "");
+        const name = String(payload.name || "tool");
+        if (callId) pendingCalls.set(callId, { name, ts });
+        logToolCounts.set(name, (logToolCounts.get(name) ?? 0) + 1);
+      } else if (type === "tool/result") {
+        const callId = String(payload.callId || "");
+        const opened = pendingCalls.get(callId);
+        if (opened) {
+          pendingCalls.delete(callId);
+          const cur = toolMap.get(opened.name) ?? {
+            name: opened.name,
+            calls: 0,
+            errors: 0,
+            totalDurationMs: 0,
+            timedCalls: 0,
+          };
+          if (Boolean(payload.isError)) cur.errors += 1;
+          if (ts >= opened.ts && opened.ts > 0) {
+            cur.totalDurationMs += ts - opened.ts;
+            cur.timedCalls += 1;
+          }
+          toolMap.set(opened.name, cur);
+        }
+      }
+    }
+    for (const [name, cnt] of logToolCounts.entries()) {
+      const cur = toolMap.get(name);
+      if (cur && cnt > cur.calls) cur.calls = cnt;
+    }
+
+    const toolRows = [...toolMap.values()].sort((a, b) => b.calls - a.calls);
+    const totalToolCalls = toolRows.reduce((acc, r) => acc + r.calls, 0);
+
+    return {
+      userCount,
+      assistantList,
+      promptTokens,
+      completionTokens,
+      totalTokens: promptTokens + completionTokens,
+      latestPromptTokens,
+      avgDurationMs: assistantList.length > 0 ? totalDurationMs / assistantList.length : 0,
+      avgTtftMs: ttftCount > 0 ? ttftSum / ttftCount : 0,
+      avgTps: tpsCount > 0 ? tpsSum / tpsCount : 0,
+      toolRows,
+      totalToolCalls,
+    };
+  }, [messages, logs]);
+
+  const contextLimit = activeModel?.contextTokens ?? 0;
+  const contextPct =
+    contextLimit > 0 ? Math.min(100, (summary.latestPromptTokens / contextLimit) * 100) : 0;
+
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-8 pt-16">
+      <div className="mx-auto flex w-full max-w-[1060px] flex-col gap-4">
+        <div className="text-[15px] font-semibold text-[var(--mio-text)]">会话统计</div>
+
+        {/* 1. 核心 4 指标卡 */}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <EntityCard>
+            <div className="text-[12px] text-[var(--mio-text-muted)]">消息 / 轮次</div>
+            <div className="mt-1.5 font-mono text-[22px] font-semibold text-[var(--mio-text)]">
+              {messages.length}
+            </div>
+            <div className="text-[11px] text-[var(--mio-text-muted)]">
+              用户 {summary.userCount} · 助手 {summary.assistantList.length}
+            </div>
+          </EntityCard>
+
+          <EntityCard>
+            <div className="text-[12px] text-[var(--mio-text-muted)]">累计 Token</div>
+            <div className="mt-1.5 font-mono text-[22px] font-semibold text-[var(--mio-text)]">
+              {summary.totalTokens.toLocaleString()}
+            </div>
+            <div className="text-[11px] text-[var(--mio-text-muted)]">
+              入 {summary.promptTokens.toLocaleString()} · 出{" "}
+              {summary.completionTokens.toLocaleString()}
+            </div>
+          </EntityCard>
+
+          <EntityCard>
+            <div className="text-[12px] text-[var(--mio-text-muted)]">平均耗时 / 首字</div>
+            <div className="mt-1.5 font-mono text-[22px] font-semibold text-[var(--mio-text)]">
+              {fmtDur(summary.avgDurationMs)}
+            </div>
+            <div className="text-[11px] text-[var(--mio-text-muted)]">
+              平均首字 {fmtDur(summary.avgTtftMs)}
+            </div>
+          </EntityCard>
+
+          <EntityCard>
+            <div className="text-[12px] text-[var(--mio-text-muted)]">平均速率 / 工具调用</div>
+            <div className="mt-1.5 font-mono text-[22px] font-semibold text-[var(--mio-text)]">
+              {summary.avgTps > 0 ? `${summary.avgTps.toFixed(1)}` : "—"}
+              {summary.avgTps > 0 && (
+                <span className="ml-1 text-[12px] font-normal text-[var(--mio-text-muted)]">
+                  tok/s
+                </span>
+              )}
+            </div>
+            <div className="text-[11px] text-[var(--mio-text-muted)]">
+              工具调用 {summary.totalToolCalls} 次
+            </div>
+          </EntityCard>
+        </div>
+
+        {/* 2. 上下文窗口占用仪表 */}
+        {contextLimit > 0 && (
+          <EntityCard className="flex flex-col gap-2">
+            <div className="flex items-center justify-between text-[12.5px]">
+              <span className="font-medium text-[var(--mio-text)]">
+                上下文窗口占用（{activeModel?.name}）
+              </span>
+              <span className="font-mono text-[12px] text-[var(--mio-text-muted)]">
+                {summary.latestPromptTokens.toLocaleString()} / {contextLimit.toLocaleString()} (
+                {contextPct.toFixed(1)}%)
+              </span>
+            </div>
+            <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--mio-surface-container)]">
+              <div
+                style={{ width: `${Math.max(contextPct > 0 ? 1.5 : 0, contextPct)}%` }}
+                className={`h-full rounded-full transition-all ${
+                  contextPct >= 80 ? "bg-[var(--mio-danger)]" : "bg-[var(--mio-accent)]"
+                }`}
+              />
+            </div>
+          </EntityCard>
+        )}
+
+        {/* 3. 分工具调用明细与成功率 */}
+        <EntityCard className="flex flex-col gap-3">
+          <div className="flex items-center justify-between">
+            <span className="text-[13.5px] font-semibold text-[var(--mio-text)]">
+              工具执行统计（{summary.toolRows.length} 个工具）
+            </span>
+            <span className="font-mono text-[11.5px] text-[var(--mio-text-muted)]">
+              总调用 {summary.totalToolCalls} 次
+            </span>
+          </div>
+
+          {summary.toolRows.length === 0 ? (
+            <EmptyState label="当前会话尚未触发工具调用" />
+          ) : (
+            <div className="flex flex-col gap-2">
+              {summary.toolRows.map((row) => {
+                const ratio =
+                  summary.totalToolCalls > 0 ? (row.calls / summary.totalToolCalls) * 100 : 0;
+                const avgMs = row.timedCalls > 0 ? row.totalDurationMs / row.timedCalls : 0;
+                const okRate =
+                  row.calls > 0 ? Math.round(((row.calls - row.errors) / row.calls) * 100) : 100;
+                return (
+                  <div
+                    key={row.name}
+                    className="grid grid-cols-[minmax(140px,1.2fr)_minmax(120px,1.5fr)_76px_76px_68px] items-center gap-3 rounded-[10px] border border-[var(--mio-border)]/60 px-3 py-2 text-[12.5px]"
+                  >
+                    <span className="truncate font-mono font-medium text-[var(--mio-text)]">
+                      {row.name}
+                    </span>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--mio-surface-container)]">
+                      <div
+                        style={{ width: `${Math.max(4, ratio)}%` }}
+                        className={`h-full rounded-full ${
+                          row.errors > 0 ? "bg-[var(--mio-danger)]" : "bg-[var(--mio-accent)]"
+                        }`}
+                      />
+                    </div>
+                    <span className="text-right font-mono text-[11.5px] text-[var(--mio-text)]">
+                      {row.calls} 次
+                    </span>
+                    <span className="text-right font-mono text-[11.5px] text-[var(--mio-text-muted)]">
+                      {fmtDur(avgMs)}
+                    </span>
+                    <span
+                      className={`text-right font-mono text-[11.5px] ${
+                        row.errors > 0 ? "text-[var(--mio-danger)]" : "text-[var(--mio-success)]"
+                      }`}
+                    >
+                      {okRate}%
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </EntityCard>
+
+        {/* 4. 最近回复分轮指标 */}
+        {summary.assistantList.length > 0 && (
+          <EntityCard className="flex flex-col gap-2.5">
+            <div className="text-[13.5px] font-semibold text-[var(--mio-text)]">分轮生成明细</div>
+            <div className="flex flex-col gap-1.5">
+              {[...summary.assistantList]
+                .reverse()
+                .slice(0, 12)
+                .map((m, i) => {
+                  const turnNo = summary.assistantList.length - i;
+                  const toolCount = m.parts.filter((p) => p.type === "tool").length;
+                  const dur =
+                    m.stats?.durationMs ??
+                    (m.finishedAt && m.createdAt && m.finishedAt > m.createdAt
+                      ? m.finishedAt - m.createdAt
+                      : 0);
+                  return (
+                    <div
+                      key={m.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[var(--mio-border)]/55 px-3 py-1.5 font-mono text-[11.5px]"
+                    >
+                      <span className="font-sans font-medium text-[var(--mio-text)]">
+                        回复 #{turnNo}
+                      </span>
+                      <div className="flex flex-wrap items-center gap-3 text-[var(--mio-text-muted)]">
+                        <span>
+                          入 {(m.usage?.promptTokens ?? 0).toLocaleString()} / 出{" "}
+                          {(m.usage?.completionTokens ?? 0).toLocaleString()}
+                        </span>
+                        <span>首字 {fmtDur(m.stats?.firstTokenMs ?? 0)}</span>
+                        <span>耗时 {fmtDur(dur)}</span>
+                        {m.stats?.tokensPerSecond ? (
+                          <span className="text-[var(--mio-accent)]">
+                            {m.stats.tokensPerSecond.toFixed(1)} tok/s
+                          </span>
+                        ) : null}
+                        {toolCount > 0 && <span>{toolCount} 工具</span>}
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
+          </EntityCard>
+        )}
+      </div>
+    </div>
+  );
+}

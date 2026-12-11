@@ -48,8 +48,6 @@ export function InAppPetHost() {
   const [snap, setSnap] = useState<PetBehaviorSnapshot>(() => engineRef.current!.snapshot());
   const [menuOpen, setMenuOpen] = useState(false);
   const [actionsOpen, setActionsOpen] = useState(false);
-  const [inputOpen, setInputOpen] = useState(false);
-  const [quickDraft, setQuickDraft] = useState("");
 
   const dragRef = useRef<{
     pointerId: number;
@@ -307,18 +305,6 @@ export function InAppPetHost() {
     }
   }
 
-  async function submitQuickMessage() {
-    const txt = quickDraft.trim();
-    if (!txt || !client) return;
-    setQuickDraft("");
-    setInputOpen(false);
-    setMenuOpen(false);
-    if (targetSid && chat.activeSessionId !== targetSid) {
-      await chat.selectSession(client, targetSid);
-    }
-    await chat.sendMessage(client, txt);
-  }
-
   const availableClips = PET_CLIP_ORDER.filter((id) => Boolean(pack.clips[id]?.frames.length));
 
   return (
@@ -366,36 +352,22 @@ export function InAppPetHost() {
           className="pointer-events-auto cursor-grab select-none active:cursor-grabbing"
         />
 
-        {/* 角色正下方：单行紧凑快捷胶囊（长按或右键呼出） */}
+        {/* 角色正下方：单行紧凑快捷胶囊（长按或右键呼出，专注互动与跳转工作区） */}
         {menuOpen && (
           <div
             style={{ boxShadow: "var(--mio-shadow-float)" }}
             className="mio-glass pointer-events-auto absolute left-1/2 top-full mt-1 flex -translate-x-1/2 items-center gap-0.5 rounded-full p-1"
           >
             <IconButton
-              label="快捷发消息"
-              size="sm"
-              onClick={() => {
-                setInputOpen((v) => !v);
-                setActionsOpen(false);
-              }}
-              className="rounded-full"
-            >
-              <AppIcons.Chat className="h-4 w-4" />
-            </IconButton>
-            <IconButton
               label="点播动作"
               size="sm"
-              onClick={() => {
-                setActionsOpen((v) => !v);
-                setInputOpen(false);
-              }}
+              onClick={() => setActionsOpen((v) => !v)}
               className="rounded-full"
             >
               <AppIcons.Pets className="h-4 w-4" />
             </IconButton>
             <IconButton
-              label="打开绑定会话"
+              label="前往绑定工作"
               size="sm"
               onClick={() => {
                 setMenuOpen(false);
@@ -404,10 +376,10 @@ export function InAppPetHost() {
               }}
               className="rounded-full"
             >
-              <AppIcons.ViewChat className="h-4 w-4" />
+              <AppIcons.Work className="h-4 w-4" />
             </IconButton>
             <IconButton
-              label="关闭桌宠"
+              label="休眠伙伴"
               size="sm"
               danger
               onClick={() => {
@@ -442,40 +414,6 @@ export function InAppPetHost() {
                 {PET_CLIP_LABELS[cid]}
               </button>
             ))}
-          </div>
-        )}
-
-        {/* 快捷单层悬浮输入胶囊 */}
-        {inputOpen && (
-          <div
-            style={{ boxShadow: "var(--mio-shadow-float)" }}
-            className="mio-glass pointer-events-auto absolute left-1/2 top-full mt-12 flex w-[260px] -translate-x-1/2 items-center gap-1.5 rounded-full py-1 pl-3.5 pr-1.5"
-          >
-            <input
-              autoFocus
-              value={quickDraft}
-              onChange={(e) => setQuickDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  void submitQuickMessage();
-                } else if (e.key === "Escape") {
-                  setInputOpen(false);
-                }
-              }}
-              placeholder={client ? "吩咐小宠…" : "请先连接节点"}
-              disabled={!client}
-              className="min-w-0 flex-1 border-0 bg-transparent text-[12.5px] text-[var(--mio-text)] outline-none placeholder:text-[var(--mio-text-muted)]"
-            />
-            <button
-              type="button"
-              disabled={!client || !quickDraft.trim()}
-              onClick={() => void submitQuickMessage()}
-              className="mio-tactile inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--mio-accent)] text-[var(--mio-accent-fg)] disabled:opacity-35"
-              aria-label="发送"
-            >
-              <AppIcons.Send className="h-3.5 w-3.5" />
-            </button>
           </div>
         )}
       </div>

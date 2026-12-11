@@ -103,8 +103,49 @@ export function MioHomeIcon(props: IconProps) {
   );
 }
 
-/** Ic_Home_Pets：原版桌宠爪印线稿 */
+/** Ic_Home_Work（W4）：桌面工作区布局（左目录 + 右主区几何窗格） */
+export function MioWorkIcon(props: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.95}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <rect x="3" y="3.5" width="18" height="17" rx="3.5" />
+      <path d="M9 3.5v17" />
+      <path d="M13 9h4.5" />
+      <path d="M13 13.5h3" />
+    </svg>
+  );
+}
+
+/** Ic_Home_Pets（P1）：圆润小幽灵伙伴图标 */
 export function MioPetsIcon(props: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.95}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <path d="M12 3a7 7 0 0 0-7 7v9.2c0 .6.7.9 1.2.5l2-1.5a1 1 0 0 1 1.2 0l1.9 1.4a1 1 0 0 0 1.4 0l1.9-1.4a1 1 0 0 1 1.2 0l2 1.5c.5.4 1.2.1 1.2-.5V10a7 7 0 0 0-7-7Z" />
+      <circle cx="9.5" cy="10.2" r="1" fill="currentColor" stroke="none" />
+      <circle cx="14.5" cy="10.2" r="1" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+/** Ic_View_Observer：工作台实况拓扑节点图标 */
+export function MioObserverIcon(props: IconProps) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -116,11 +157,12 @@ export function MioPetsIcon(props: IconProps) {
       aria-hidden="true"
       {...props}
     >
-      <circle cx="4.8" cy="10.6" r="2" />
-      <circle cx="9.2" cy="6.2" r="2.1" />
-      <circle cx="14.8" cy="6.2" r="2.1" />
-      <circle cx="19.2" cy="10.6" r="2" />
-      <path d="M12 11.8c2.6 0 5.3 2.5 5.9 5 .5 1.8-.6 3.4-2.6 3.4-1.1 0-2-.55-3.3-.55s-2.2.55-3.3.55c-2 0-3.1-1.6-2.6-3.4.6-2.5 3.3-5 5.9-5Z" />
+      <circle cx="5.5" cy="12" r="2.5" />
+      <circle cx="18.5" cy="6.5" r="2.5" />
+      <circle cx="18.5" cy="17.5" r="2.5" />
+      <path d="M7.8 11l8.4-3.5" />
+      <path d="M7.8 13l8.4 3.5" />
+      <circle cx="12.5" cy="12" r="1.4" fill="currentColor" stroke="none" />
     </svg>
   );
 }

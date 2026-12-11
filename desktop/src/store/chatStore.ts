@@ -12,6 +12,7 @@ import {
   type ChatState,
   type LiveReplyOverlay,
 } from "./chatServerEvents";
+import { useObserverStore } from "./observerStore";
 
 export { filterSessionsByWorkspace, resolveEffectiveModelId, resolveThinkingConfig } from "./chatModelHelpers";
 export type { ChatState, LiveReplyOverlay };
@@ -41,6 +42,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   inspectorOpen: false,
 
   resetForNodeSwitch() {
+    useObserverStore.getState().resetAll();
     set({
       workspaces: [],
       activeWorkspaceId: null,

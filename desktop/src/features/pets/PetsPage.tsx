@@ -24,7 +24,7 @@ interface PetsPageProps {
 }
 
 /**
- * 全屏覆盖页：桌宠（文件夹凸耳外壳 + 交互预览舞台 + 动画包导入管理 + 双宿主与 Agent 绑定配置）。
+ * 全屏覆盖页：伙伴（交互预览舞台 + 动画包导入管理 + 双宿主与 Agent 状态联动配置）。
  */
 export function PetsPage(_props: PetsPageProps) {
   const [tab, setTab] = useState<PetsTab>("stage");
@@ -131,12 +131,12 @@ export function PetsPage(_props: PetsPageProps) {
                     {pet.running ? (
                       <>
                         <AppIcons.Stop className="h-4 w-4" />
-                        <span>停止桌宠</span>
+                        <span>停止伙伴</span>
                       </>
                     ) : (
                       <>
                         <AppIcons.Pets className="h-4 w-4" />
-                        <span>启动桌宠</span>
+                        <span>启动伙伴</span>
                       </>
                     )}
                   </button>
@@ -351,7 +351,7 @@ export function PetsPage(_props: PetsPageProps) {
                 )}
               </div>
 
-              <FieldLabel label={`桌宠显示尺寸（${pet.sizePx} px）`}>
+              <FieldLabel label={`伙伴显示尺寸（${pet.sizePx} px）`}>
                 <input
                   type="range"
                   min={96}

@@ -253,6 +253,48 @@ export type PartPatch =
   | { type: "replace_part"; index: number; part: ChatMessagePart }
   | { type: "reset"; parts: ChatMessagePart[] };
 
+export interface LiveActivityInfo {
+  hookId: string;
+  stage: string;
+  label: string;
+}
+
+export interface LiveViewInfo {
+  replyId?: string | null;
+  phase?: string;
+  flowNode?: string | null;
+  runId?: string | null;
+  output?: "THINKING" | "TOOL" | "REPLY" | string | null;
+  awaitingConfirmation?: boolean;
+  activity?: LiveActivityInfo | null;
+  retry?: { attempt: number; maxAttempts: number; reason: string; delayMs: number } | null;
+}
+
+export interface ToolApprovalInfo {
+  id: string;
+  sessionId: string;
+  toolName: string;
+  displayText: string;
+  riskWarning?: string | null;
+}
+
+export interface PendingQuestionInfo {
+  id: string;
+  question: string;
+  header?: string | null;
+  multiSelect?: boolean;
+  createdAt?: number;
+}
+
+export interface TodoItemInfo {
+  id?: string;
+  content?: string;
+  text?: string;
+  title?: string;
+  status?: string;
+  completed?: boolean;
+}
+
 export type ServerEvent =
   | { type: "heartbeat"; serverTimeMs: number; resumed?: boolean }
   | {
@@ -288,14 +330,50 @@ export type ServerEvent =
       stats: GenerationStats;
     }
   | {
+      type: "terminal";
+      sessionId: string;
+      runId: string;
+      kind: string;
+      replyId?: string | null;
+      message?: string | null;
+    }
+  | {
       type: "live_state";
       sessionId: string;
       running: boolean;
-      live?: {
-        replyId?: string | null;
-        phase?: string;
-        retry?: { attempt: number; maxAttempts: number; reason: string; delayMs: number } | null;
-      } | null;
+      live?: LiveViewInfo | null;
+      goal?: { id?: string; title?: string; status?: string; [key: string]: unknown } | null;
+    }
+  | {
+      type: "interactions";
+      sessionId: string;
+      approvals?: ToolApprovalInfo[];
+      questions?: PendingQuestionInfo[];
+    }
+  | {
+      type: "permission_state";
+      sessionId: string;
+      state: SessionPermissionState;
+    }
+  | {
+      type: "pending_queue";
+      sessionId: string;
+      items?: { id?: string; text?: string; kind?: string }[];
+    }
+  | {
+      type: "todo_state";
+      sessionId: string;
+      items?: TodoItemInfo[];
+    }
+  | {
+      type: "hook_executed";
+      sessionId: string;
+      hookId: string;
+      event: string;
+      outcome: string;
+      durationMs: number;
+      detail?: string | null;
+      runId?: string | null;
     }
   | { type: string; [key: string]: unknown };
 
