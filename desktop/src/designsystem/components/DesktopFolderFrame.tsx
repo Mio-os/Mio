@@ -112,7 +112,7 @@ export function DesktopFolderFrame({
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-[var(--mio-folder-trough)] px-2.5 pb-2.5 pt-2">
-      {/* 顶部 25% / 50% / 25% 黄金比例双凸耳 + 圆滑 S 曲线凹槽栏 */}
+      {/* 顶部 20% / 60% / 20% 视觉平衡双凸耳 + 圆滑 S 曲线凹槽栏（曲线自 20%/80% 起坡，平底凹槽正好落在约 25%~75%） */}
       <header
         data-tauri-drag-region
         onMouseDown={(e) => void handleDragStart(e)}
@@ -122,10 +122,10 @@ export function DesktopFolderFrame({
         }}
         className="relative z-40 flex h-[54px] w-full shrink-0 select-none items-end"
       >
-        {/* 左侧凸耳（精确占宽 25%，曲线自 25% 处圆滑下探） */}
+        {/* 左侧凸耳（占宽 20%，紧贴侧栏边界并限制极宽屏不过度留空） */}
         <div
           data-tauri-drag-region
-          className="-mb-[1px] flex h-[55px] w-[25%] min-w-[264px] shrink-0 items-center gap-3 rounded-tl-[20px] bg-[var(--mio-folder-sheet)] pl-5 pr-2"
+          className="-mb-[1px] flex h-[55px] w-[20%] min-w-[268px] max-w-[320px] shrink-0 items-center gap-3 rounded-tl-[20px] bg-[var(--mio-folder-sheet)] pl-5 pr-2"
         >
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--mio-accent)]" />
@@ -234,10 +234,10 @@ export function DesktopFolderFrame({
           />
         </svg>
 
-        {/* 右侧凸耳（精确占宽 25%，与左侧 1:1 镜像对称：工作右操作组 | 散开窗口三键） */}
+        {/* 右侧凸耳（占宽 20%，与左侧严格镜像对称并紧凑承接 6 枚右侧按钮） */}
         <div
           data-tauri-drag-region
-          className="-mb-[1px] flex h-[55px] w-[25%] min-w-[264px] shrink-0 items-center justify-end gap-2 rounded-tr-[20px] bg-[var(--mio-folder-sheet)] pl-2 pr-4"
+          className="-mb-[1px] flex h-[55px] w-[20%] min-w-[268px] max-w-[320px] shrink-0 items-center justify-end gap-2 rounded-tr-[20px] bg-[var(--mio-folder-sheet)] pl-2 pr-4"
         >
           {rightSlot && (
             <>
