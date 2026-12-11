@@ -185,24 +185,25 @@ pub fn find_sidecar_binary(app: &AppHandle) -> Option<PathBuf> {
     None
 }
 
-/// 解析内核数据目录：
-/// - 便携模式：若可执行文件同级存在 `portable.flag` 或 `data/` 目录，数据全部落盘到 `<exe_dir>/data/mio-core`；
-/// - 安装模式：默认落盘到系统标准应用数据目录 `<app_data_dir>/mio-core`。
-fn resolve_portable_data_dir(exe_dir: &Path) -> Option<PathBuf> {
+/// 若可执行文件同级存在 `portable.flag` 或 `data/` 目录，返回便携根目录 `<exe_dir>/data`。
+pub fn resolve_portable_root_for_exe(exe_dir: &Path) -> Option<PathBuf> {
     if exe_dir.join("portable.flag").is_file() || exe_dir.join("data").is_dir() {
-        Some(exe_dir.join("data").join("mio-core"))
+        Some(exe_dir.join("data"))
     } else {
         None
     }
 }
 
+/// 若当前进程处于便携模式，返回 `<exe_dir>/data`。
+pub fn current_portable_root() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let dir = exe.parent()?;
+    resolve_portable_root_for_exe(dir)
+}
+
 fn resolve_data_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(dir) = exe.parent() {
-            if let Some(portable) = resolve_portable_data_dir(dir) {
-                return Ok(portable);
-            }
-        }
+    if let Some(root) = current_portable_root() {
+        return Ok(root.join("mio-core"));
     }
     Ok(app
         .path()
@@ -442,11 +443,11 @@ mod tests {
             generate_random_token().expect("rand")
         ));
         std::fs::create_dir_all(&base).expect("mkdir");
-        assert!(resolve_portable_data_dir(&base).is_none());
+        assert!(resolve_portable_root_for_exe(&base).is_none());
 
         std::fs::write(base.join("portable.flag"), b"portable").expect("write flag");
-        let resolved = resolve_portable_data_dir(&base).expect("portable path");
-        assert_eq!(resolved, base.join("data").join("mio-core"));
+        let resolved = resolve_portable_root_for_exe(&base).expect("portable root");
+        assert_eq!(resolved, base.join("data"));
 
         let _ = std::fs::remove_dir_all(&base);
     }

@@ -1,9 +1,67 @@
 mod sidecar;
 
-use sidecar::{SidecarManager, SidecarSessionInfo, SidecarStatus};
+use sidecar::{current_portable_root, SidecarManager, SidecarSessionInfo, SidecarStatus};
+use std::fs::OpenOptions;
+use std::io::Write;
+use std::path::PathBuf;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder};
 
 const PET_OVERLAY_LABEL: &str = "pet_overlay";
+
+fn diag_log_path(file_name: &str) -> PathBuf {
+    if let Some(root) = current_portable_root() {
+        let _ = std::fs::create_dir_all(&root);
+        return root.join(file_name);
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            return dir.join(file_name);
+        }
+    }
+    std::env::temp_dir().join(file_name)
+}
+
+fn append_diag_line(file_name: &str, message: &str) {
+    let path = diag_log_path(file_name);
+    if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(file, "{message}");
+    }
+}
+
+#[cfg(windows)]
+fn show_native_error_box(title: &str, message: &str) {
+    #[link(name = "user32")]
+    extern "system" {
+        fn MessageBoxW(hwnd: *mut core::ffi::c_void, text: *const u16, caption: *const u16, kind: u32) -> i32;
+    }
+    const MB_OK_ERROR: u32 = 0x0000_0010;
+    let text_w: Vec<u16> = message.encode_utf16().chain(std::iter::once(0)).collect();
+    let title_w: Vec<u16> = title.encode_utf16().chain(std::iter::once(0)).collect();
+    unsafe {
+        MessageBoxW(core::ptr::null_mut(), text_w.as_ptr(), title_w.as_ptr(), MB_OK_ERROR);
+    }
+}
+
+#[cfg(not(windows))]
+fn show_native_error_box(_title: &str, message: &str) {
+    eprintln!("{message}");
+}
+
+fn report_fatal(context: &str) {
+    let crash_path = diag_log_path("mio-crash.log");
+    append_diag_line("mio-crash.log", context);
+    append_diag_line("mio-startup.log", &format!("[FATAL] {context}"));
+    show_native_error_box(
+        "Mio Desktop 启动失败",
+        &format!("{context}\n\n详细日志已写入：\n{}", crash_path.display()),
+    );
+}
+
+fn portable_webview_data_dir() -> Option<PathBuf> {
+    let dir = current_portable_root()?.join("webview2");
+    let _ = std::fs::create_dir_all(&dir);
+    Some(dir)
+}
 
 #[tauri::command]
 fn desktop_runtime_info() -> serde_json::Value {
@@ -64,6 +122,10 @@ fn pet_open_overlay(app: AppHandle, size_px: Option<f64>) -> Result<(), String> 
     .resizable(false)
     .shadow(false);
 
+    if let Some(wv2_dir) = portable_webview_data_dir() {
+        builder = builder.data_directory(wv2_dir);
+    }
+
     if let Ok(Some(monitor)) = app.primary_monitor() {
         let scale = monitor.scale_factor();
         let sw = monitor.size().width as f64 / scale;
@@ -92,8 +154,39 @@ fn pet_sync_state(app: AppHandle, payload: serde_json::Value) -> Result<(), Stri
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let app = tauri::Builder::default()
+    let _ = std::fs::remove_file(diag_log_path("mio-startup.log"));
+    append_diag_line("mio-startup.log", "[1] run() entered");
+
+    std::panic::set_hook(Box::new(|info| {
+        report_fatal(&format!("程序发生未捕获异常（panic）：{info}"));
+    }));
+
+    let builder_result = tauri::Builder::default()
         .manage(SidecarManager::default())
+        .setup(|app| {
+            append_diag_line("mio-startup.log", "[3] setup() entered");
+            let win_cfg = app
+                .config()
+                .app
+                .windows
+                .first()
+                .cloned()
+                .ok_or_else(|| "tauri.conf.json 缺少主窗口配置".to_string())?;
+
+            let mut win_builder = WebviewWindowBuilder::from_config(app.handle(), &win_cfg)?;
+            if let Some(wv2_dir) = portable_webview_data_dir() {
+                append_diag_line(
+                    "mio-startup.log",
+                    &format!("[4] portable webview2 dir = {}", wv2_dir.display()),
+                );
+                win_builder = win_builder.data_directory(wv2_dir);
+            }
+            let win = win_builder.build()?;
+            let _ = win.show();
+            let _ = win.set_focus();
+            append_diag_line("mio-startup.log", "[5] main window built & shown");
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             desktop_runtime_info,
             sidecar_start,
@@ -103,8 +196,18 @@ pub fn run() {
             pet_close_overlay,
             pet_sync_state,
         ])
-        .build(tauri::generate_context!())
-        .expect("error while building Mio Desktop");
+        .build(tauri::generate_context!());
+
+    let app = match builder_result {
+        Ok(app) => {
+            append_diag_line("mio-startup.log", "[2] tauri Builder::build() ok");
+            app
+        }
+        Err(err) => {
+            report_fatal(&format!("Tauri 运行时初始化失败：{err:#?}"));
+            return;
+        }
+    };
 
     app.run(|app_handle, event| {
         if matches!(event, RunEvent::Exit) {
