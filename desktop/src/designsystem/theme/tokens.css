@@ -69,7 +69,7 @@
 }
 
 :root[data-mode="dark"] {
-  --mio-folder-trough: color-mix(in srgb, #000000 44%, var(--mio-bg));
+  --mio-folder-trough: color-mix(in srgb, #000000 26%, var(--mio-bg));
   --mio-folder-sheet: var(--mio-bg);
   --mio-highlight-top: inset 0 1px 0 rgba(255, 255, 255, 0.09);
   --mio-shadow-card:
