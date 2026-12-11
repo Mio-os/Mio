@@ -259,3 +259,12 @@ export function MioChevronsUpDownIcon(props: IconProps) {
     </svg>
   );
 }
+
+/** 极简减号（树形设置导航收起态指示） */
+export function MioMinusIcon(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" {...props}>
+      <path d="M5 12H19" stroke="currentColor" strokeWidth={2} strokeLinecap="round" />
+    </svg>
+  );
+}

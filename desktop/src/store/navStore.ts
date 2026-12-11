@@ -3,16 +3,25 @@ import { create } from "zustand";
 export type AppPage = "chat" | "home" | "pets" | "creation" | "settings";
 
 export type SettingsSectionId =
-  | "appearance"
-  | "chat_prefs"
+  | "appearance_theme"
+  | "appearance_surface"
+  | "appearance_bg"
+  | "appearance_font"
+  | "chat_render"
+  | "chat_display"
+  | "chat_behavior"
   | "global_config"
   | "nodes"
   | "providers"
   | "assistants"
-  | "prompts"
-  | "tools"
-  | "knowledge"
+  | "prompts_presets"
+  | "prompts_regex"
+  | "tools_mcp"
+  | "tools_catalog"
+  | "tools_search"
+  | "tools_plugins"
   | "skills"
+  | "knowledge"
   | "memory"
   | "workenv"
   | "automation"
@@ -21,18 +30,40 @@ export type SettingsSectionId =
   | "netcapture"
   | "logs";
 
+export type SettingsJumpTarget =
+  | SettingsSectionId
+  | "appearance"
+  | "chat_prefs"
+  | "prompts"
+  | "tools";
+
+function resolveSectionTarget(target: SettingsJumpTarget): SettingsSectionId {
+  switch (target) {
+    case "appearance":
+      return "appearance_theme";
+    case "chat_prefs":
+      return "chat_render";
+    case "prompts":
+      return "prompts_presets";
+    case "tools":
+      return "tools_mcp";
+    default:
+      return target;
+  }
+}
+
 interface NavState {
   activePage: AppPage;
   settingsSection: SettingsSectionId;
   setActivePage: (page: AppPage) => void;
   toggleDockPage: (page: Exclude<AppPage, "chat">) => void;
   setSettingsSection: (section: SettingsSectionId) => void;
-  openSettingsSection: (section: SettingsSectionId) => void;
+  openSettingsSection: (section: SettingsJumpTarget) => void;
 }
 
 export const useNavStore = create<NavState>((set) => ({
   activePage: "chat",
-  settingsSection: "appearance",
+  settingsSection: "appearance_theme",
 
   setActivePage: (activePage) => set({ activePage }),
 
@@ -43,6 +74,6 @@ export const useNavStore = create<NavState>((set) => ({
 
   setSettingsSection: (settingsSection) => set({ settingsSection }),
 
-  openSettingsSection: (settingsSection) =>
-    set({ activePage: "settings", settingsSection }),
+  openSettingsSection: (section) =>
+    set({ activePage: "settings", settingsSection: resolveSectionTarget(section) }),
 }));

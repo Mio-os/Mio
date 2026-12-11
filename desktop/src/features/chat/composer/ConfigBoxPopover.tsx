@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Popover } from "@/designsystem/components/Popover";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { useNavStore, type SettingsSectionId } from "@/store/navStore";
+import { useNavStore, type SettingsJumpTarget } from "@/store/navStore";
 import type { ThinkingLevel } from "./ComposerBar";
 
 export type PermissionMode = "readonly" | "auto" | "full";
@@ -78,7 +78,7 @@ export function ConfigBoxPopover({
     onClose();
   }
 
-  function jumpTo(section: SettingsSectionId) {
+  function jumpTo(section: SettingsJumpTarget) {
     closeAll();
     openSettingsSection(section);
   }
