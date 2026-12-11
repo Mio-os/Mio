@@ -3,6 +3,7 @@ import { ChatPage } from "@/features/chat/ChatPage";
 import { ChatSidebar } from "@/features/chat/sidebar/ChatSidebar";
 import { CreationPage } from "@/features/creation/CreationPage";
 import { HomePage } from "@/features/home/HomePage";
+import { InAppPetHost } from "@/features/pets/InAppPetHost";
 import { PetsPage } from "@/features/pets/PetsPage";
 import { SettingsPage } from "@/features/settings/SettingsPage";
 import { filterSessionsByWorkspace, useChatStore } from "@/store/chatStore";
@@ -67,6 +68,29 @@ export function AppShell() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
+  // 监听 Tauri 系统桌面悬浮桌宠发回的快捷指令（走主窗唯一总插座）
+  useEffect(() => {
+    if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) return;
+    let unlisten: (() => void) | null = null;
+    void import("@tauri-apps/api/event")
+      .then(({ listen }) =>
+        listen<string>("mio-pet-quick-send", (ev) => {
+          const text = String(ev.payload || "").trim();
+          const c = useNodeStore.getState().client;
+          if (text && c) {
+            void useChatStore.getState().sendMessage(c, text);
+          }
+        }),
+      )
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch(() => {});
+    return () => {
+      unlisten?.();
+    };
+  }, []);
+
   const scopedSessions = useMemo(
     () => filterSessionsByWorkspace(chat.sessions, chat.workspaces, chat.activeWorkspaceId),
     [chat.sessions, chat.workspaces, chat.activeWorkspaceId],
@@ -117,6 +141,7 @@ export function AppShell() {
       {nav.activePage === "settings" && (
         <SettingsPage onBack={backToChat} onConnect={() => void handleConnect()} />
       )}
+      <InAppPetHost />
     </div>
   );
 }

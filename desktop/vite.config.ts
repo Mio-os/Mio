@@ -53,11 +53,17 @@ function mioDevProxyPlugin(): Plugin {
             path: `${dest.pathname}${dest.search}`,
             method: req.method,
             headers,
+            // 兼容旧版 Ktor /media/content 同时携带 Content-Length 与 Transfer-Encoding: chunked
+            insecureHTTPParser: true,
           },
           (upRes) => {
             res.statusCode = upRes.statusCode ?? 502;
+            // RFC 9112 §6.3：若上游同时返回 Transfer-Encoding 与 Content-Length，代理必须移除 Content-Length 防止浏览器拒收
+            const hasTransferEncoding = Boolean(upRes.headers["transfer-encoding"]);
             for (const [k, v] of Object.entries(upRes.headers)) {
-              if (v !== undefined) res.setHeader(k, v);
+              if (v === undefined) continue;
+              if (hasTransferEncoding && k.toLowerCase() === "content-length") continue;
+              res.setHeader(k, v);
             }
             // SSE 帧立即冲刷，禁止 Node 缓冲
             if (String(upRes.headers["content-type"] || "").includes("text/event-stream")) {

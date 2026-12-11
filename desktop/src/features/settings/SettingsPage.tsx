@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { IconButton } from "@/designsystem/components/IconButton";
-import { PageHeader } from "@/designsystem/components/PageHeader";
+import { OverlayFolderShell } from "@/designsystem/components/OverlayFolderShell";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useNavStore, type SettingsSectionId } from "@/store/navStore";
 import { findSectionLabel, SettingsTreeNav } from "./SettingsTreeNav";
@@ -65,28 +64,30 @@ export function SettingsPage({ onBack, onConnect }: SettingsPageProps) {
   const createLabel = CREATABLE_SECTIONS[section];
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-      <PageHeader
-        title="设置"
-        subtitle={activeLabel}
-        onBack={onBack}
-        actions={
-          createLabel ? (
-            <IconButton
-              label={createLabel}
-              size="md"
-              onClick={() => setCreateSignal((n) => n + 1)}
-              className="rounded-full bg-[var(--mio-accent-soft)]/80 text-[var(--mio-accent-soft-fg)]"
-            >
-              <AppIcons.Add className="h-5 w-5" />
-            </IconButton>
-          ) : undefined
-        }
-      />
-
+    <OverlayFolderShell
+      title="设置"
+      subtitle={activeLabel}
+      onBack={onBack}
+      troughRight={
+        createLabel ? (
+          <button
+            type="button"
+            onClick={() => setCreateSignal((n) => n + 1)}
+            style={{
+              boxShadow:
+                "0 6px 18px -8px color-mix(in srgb, var(--mio-accent) 60%, transparent)",
+            }}
+            className="mio-tactile inline-flex h-[38px] cursor-pointer items-center gap-1.5 rounded-full bg-[var(--mio-accent)] px-4 text-[13px] font-medium text-[var(--mio-accent-fg)]"
+          >
+            <AppIcons.Add className="h-4 w-4" />
+            <span>{createLabel}</span>
+          </button>
+        ) : undefined
+      }
+    >
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {/* 左列独立滚动区：主题色树形可展开导航 */}
-        <div className="w-[252px] shrink-0 overflow-y-auto border-r border-[var(--mio-border)]/65 bg-[var(--mio-surface-low)]/50 px-3.5 py-5">
+        <div className="w-[252px] shrink-0 overflow-y-auto border-r border-[var(--mio-border)]/65 bg-[var(--mio-surface)]/45 px-3.5 py-5">
           <SettingsTreeNav activeSection={section} onSelectSection={setSection} />
         </div>
 
@@ -154,6 +155,6 @@ export function SettingsPage({ onBack, onConnect }: SettingsPageProps) {
           </div>
         </div>
       </div>
-    </div>
+    </OverlayFolderShell>
   );
 }

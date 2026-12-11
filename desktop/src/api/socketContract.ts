@@ -1,4 +1,14 @@
 import type {
+  AdvancedImageGenRequest,
+  ComfyImageJob,
+  ComfyImageJobSubmitRequest,
+  ComfyWorkflow,
+  MediaUploadResult,
+  SimpleImageGenRequest,
+  VideoSubmitRequest,
+  VideoTask,
+} from "./creationTypes";
+import type {
   AdvancedImageAccess,
   AdvancedImageProfile,
   AutomationTask,
@@ -224,7 +234,23 @@ export interface MioBackendClient {
   cleanStorageOrphans(categories?: string[]): Promise<OrphanCleanResult>;
   listMediaImages(): Promise<MediaImageEntry[]>;
   getMediaImageStorage(): Promise<GalleryImageStorage | null>;
+  fetchMediaBlob(reference: string): Promise<Blob>;
+  uploadMediaImage(base64: string, name?: string): Promise<MediaUploadResult>;
   deleteMediaImages(ids: string[]): Promise<number>;
+
+  // ── 13.5 创作库（生图 / ComfyUI 作业 / 视频生成与拉取） ──
+  generateSimpleImage(req: SimpleImageGenRequest): Promise<Blob>;
+  generateAdvancedImage(req: AdvancedImageGenRequest): Promise<Blob>;
+  listComfyImageJobs(): Promise<ComfyImageJob[]>;
+  submitComfyImageJob(req: ComfyImageJobSubmitRequest): Promise<ComfyImageJob>;
+  resumeComfyImageJob(id: string, owner?: string): Promise<void>;
+  listVideoTasks(): Promise<VideoTask[]>;
+  getVideoWorkflow(profileId: string): Promise<ComfyWorkflow | null>;
+  submitVideoTask(req: VideoSubmitRequest): Promise<VideoTask>;
+  stopVideoTask(id: string): Promise<void>;
+  resumeVideoTask(id: string): Promise<void>;
+  deleteVideoTask(id: string): Promise<void>;
+  fetchVideoBlob(id: string): Promise<Blob>;
 
   // ── 14. 调试与后台中心（网络抓包、会话运行日志、子代理与后台作业） ──
   listNetworkLogs(): Promise<NetworkLogEntry[]>;

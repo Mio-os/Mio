@@ -94,6 +94,31 @@ export class HttpTransport {
     return await resp.blob();
   }
 
+  async getBlob(path: string): Promise<Blob> {
+    const resp = await fetch(this.resolveUrl(path), {
+      method: "GET",
+      headers: this.headers(true, undefined, "*/*"),
+    });
+    if (!resp.ok) {
+      const text = await resp.text().catch(() => "");
+      throw new Error(`HTTP ${resp.status}: ${text || resp.statusText}`);
+    }
+    return await resp.blob();
+  }
+
+  async postJsonBlob(path: string, body: unknown): Promise<Blob> {
+    const resp = await fetch(this.resolveUrl(path), {
+      method: "POST",
+      headers: this.headers(true, "application/json", "*/*"),
+      body: JSON.stringify(body),
+    });
+    if (!resp.ok) {
+      const text = await resp.text().catch(() => "");
+      throw new Error(`HTTP ${resp.status}: ${text || resp.statusText}`);
+    }
+    return await resp.blob();
+  }
+
   subscribeSse(
     path: string,
     onEvent: (env: ServerEventEnvelope) => void,
