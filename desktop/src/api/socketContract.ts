@@ -8,6 +8,7 @@ import type {
   VideoSubmitRequest,
   VideoTask,
 } from "./creationTypes";
+import type { FlowSnapshot, FlowStreamHandlers } from "./flowTypes";
 import type {
   AdvancedImageAccess,
   AdvancedImageProfile,
@@ -259,10 +260,13 @@ export interface MioBackendClient {
   deleteVideoTask(id: string): Promise<void>;
   fetchVideoBlob(id: string): Promise<Blob>;
 
-  // ── 14. 调试与后台中心（网络抓包、会话运行日志、子代理与后台作业） ──
+  // ── 14. 调试与后台中心（网络抓包、会话运行日志、活体流探针、子代理与后台作业） ──
   listNetworkLogs(): Promise<NetworkLogEntry[]>;
   clearNetworkLogs(): Promise<void>;
   readSessionLogs(sessionId: string): Promise<SessionLogRecord[]>;
+  getPromptSnapshot(hash: string): Promise<string | null>;
+  getFlowSnapshot(sessionId?: string | null): Promise<FlowSnapshot | null>;
+  subscribeFlowStream(sessionId: string | null, handlers: FlowStreamHandlers): () => void;
   listSubagentSessions(parentSessionId: string): Promise<ChatSession[]>;
   listBackgroundJobs(): Promise<BackgroundJobSnapshot[]>;
   cancelBackgroundJob(jobId: string): Promise<void>;

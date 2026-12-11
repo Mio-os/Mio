@@ -16,7 +16,8 @@ export type CoreNodeCapability =
   | "stats"
   | "web_search"
   | "voice"
-  | "creation";
+  | "creation"
+  | "observability.flow";
 
 export type PlatformNodeCapability =
   | "browser"
@@ -46,6 +47,7 @@ export const NODE_CAPABILITY_LIST: readonly NodeCapabilityDescriptor[] = [
   { id: "web_search", group: "core", label: "联网搜索" },
   { id: "voice", group: "core", label: "语音服务" },
   { id: "creation", group: "core", label: "创作生图" },
+  { id: "observability.flow", group: "core", label: "活体流探针" },
   { id: "browser", group: "platform", label: "浏览器控制" },
   { id: "mobile", group: "platform", label: "手机操控" },
   { id: "device", group: "platform", label: "设备桥接" },

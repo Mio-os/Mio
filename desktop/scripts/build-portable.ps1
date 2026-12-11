@@ -35,6 +35,7 @@ if ($env:CARGO_HOME -and (Test-Path (Join-Path $env:CARGO_HOME "bin"))) {
 # 2. 定位最新 Release 版 mio-server-rs.exe
 $serverCandidates = @()
 if ($ServerExe) { $serverCandidates += $ServerExe }
+$serverCandidates += (Join-Path $repoRoot "out\sidecar\mio-server-rs-x86_64-pc-windows-msvc.exe")
 if ($env:CARGO_TARGET_DIR) {
   $serverCandidates += (Join-Path $env:CARGO_TARGET_DIR "release\mio-server-rs.exe")
   $serverCandidates += (Join-Path $env:CARGO_TARGET_DIR "core-rs\release\mio-server-rs.exe")

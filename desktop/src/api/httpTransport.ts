@@ -182,4 +182,69 @@ export class HttpTransport {
 
     return () => controller.abort();
   }
+
+  /**
+   * 命名事件 SSE 订阅（用于 `/api/v1/flow/stream` 等按 `event:` 区分帧类型的外挂示波器通道）：
+   * 完整解析 `event:`、`id:` 与多行 `data:`，断开时立即中止底层连接，确保服务端订阅计数归零。
+   */
+  subscribeNamedSse(
+    path: string,
+    onFrame: (eventName: string, data: string, id?: string) => void,
+    onError: (err: Error) => void,
+  ): () => void {
+    const controller = new AbortController();
+
+    (async () => {
+      while (!controller.signal.aborted) {
+        try {
+          const resp = await fetch(this.resolveUrl(path), {
+            method: "GET",
+            headers: this.headers(true, undefined, "text/event-stream"),
+            signal: controller.signal,
+          });
+          if (!resp.ok || !resp.body) {
+            throw new Error(`Flow SSE HTTP ${resp.status}`);
+          }
+
+          const reader = resp.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = "";
+
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const frames = buffer.split(/\r?\n\r?\n/);
+            buffer = frames.pop() ?? "";
+            for (const frame of frames) {
+              let eventName = "";
+              let eventId: string | undefined;
+              const dataLines: string[] = [];
+              for (const rawLine of frame.split(/\r?\n/)) {
+                if (rawLine.startsWith("event:")) {
+                  eventName = rawLine.slice(6).trim();
+                } else if (rawLine.startsWith("id:")) {
+                  eventId = rawLine.slice(3).trim();
+                } else if (rawLine.startsWith("data:")) {
+                  dataLines.push(rawLine.slice(5).trimStart());
+                }
+              }
+              if (dataLines.length > 0) {
+                onFrame(eventName, dataLines.join("\n"), eventId);
+              }
+            }
+          }
+        } catch (err) {
+          if (controller.signal.aborted) return;
+          onError(err instanceof Error ? err : new Error(String(err)));
+        }
+
+        if (!controller.signal.aborted) {
+          await new Promise((r) => setTimeout(r, 2000));
+        }
+      }
+    })();
+
+    return () => controller.abort();
+  }
 }
