@@ -1,10 +1,12 @@
 //! Agent 异步主循环、收件箱与 O(delta) 流式分片应用器（对齐 JVM `core:agent`）。
 
+pub mod hooks;
 pub mod inbox;
 pub mod loop_runner;
 pub mod ports;
 pub mod stream_applier;
 
+pub use hooks::{AgentHook, AgentHookBus, HookEvent, HookVerdict};
 pub use inbox::{PendingInput, PendingKind, SessionInbox};
 pub use loop_runner::{AgentLoop, DEFAULT_MAX_STEPS};
 pub use ports::{

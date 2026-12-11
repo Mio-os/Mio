@@ -19,6 +19,7 @@ pub use memory_extractor::MemoryAutoExtractor;
 pub use runner::{now_epoch_ms, ActiveReplyState, ChatTurnRunner, TurnOutcome, TurnSpec};
 pub use subagent::{SubagentManager, MAX_SUBAGENT_DEPTH};
 
+use mio_agent::{AgentHookBus, HookEvent};
 use mio_db::MioDb;
 use mio_knowledge::{
     register_knowledge_and_memory_tools_with_searcher, KnowledgeStore, MemoryStore,
@@ -32,9 +33,9 @@ use mio_model::{
 use mio_plugin::{NodeJsSandbox, PluginStore};
 use mio_session::SessionTraceStore;
 use mio_tools::{
-    build_default_registry, InteractionHub, McpClient, PlatformAdapters, ProcessManager,
-    SearchToolsTool, SkillStore, ToolDescriptionStore, ToolRegistry, WebSearchStore, WebSearchTool,
-    WorkspaceStore,
+    build_default_registry, register_browser_tools, InteractionHub, McpClient, PlatformAdapters,
+    ProcessManager, SearchToolsTool, SkillStore, ToolDescriptionStore, ToolRegistry,
+    WebSearchStore, WebSearchTool, WorkspaceStore,
 };
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -73,6 +74,7 @@ pub struct AgentKernel {
     tool_descriptions: ToolDescriptionStore,
     web_search: WebSearchStore,
     platform: PlatformAdapters,
+    hooks: AgentHookBus,
 }
 
 impl AgentKernel {
@@ -163,6 +165,11 @@ impl AgentKernel {
         }));
         appconfig_tools::register_appconfig_tools(&mut registry, db.clone(), events_tx.clone());
         creation::register_creation_tools(&mut registry, creation.clone(), media.clone());
+        if let Some(ref browser) = platform.browser {
+            if browser.is_available() {
+                register_browser_tools(&mut registry, browser.clone());
+            }
+        }
         registry.register_all(platform.extra_tools.clone());
 
         let reg_weak: Arc<OnceLock<Weak<ToolRegistry>>> = Arc::new(OnceLock::new());
@@ -220,6 +227,7 @@ impl AgentKernel {
             tool_descriptions,
             web_search,
             platform,
+            hooks: AgentHookBus::new(),
         }
     }
 
@@ -305,6 +313,10 @@ impl AgentKernel {
 
     pub fn platform(&self) -> &PlatformAdapters {
         &self.platform
+    }
+
+    pub fn hooks(&self) -> &AgentHookBus {
+        &self.hooks
     }
 
     pub fn tool_catalog(&self) -> Vec<mio_model::ToolCatalogEntryDto> {
@@ -408,7 +420,16 @@ impl AgentKernel {
             )
             .await?;
 
+        self.hooks
+            .emit(HookEvent::SubagentStart {
+                parent_session_id: req.parent_session_id.clone(),
+                child_session_id: child_id.clone(),
+                agent_id: agent_id.clone(),
+            })
+            .await;
+
         let kernel_bg = self.clone();
+        let parent_bg = req.parent_session_id.clone();
         let agent_bg = agent_id.clone();
         let child_bg = child_id.clone();
         let cancel_bg = cancel.clone();
@@ -434,6 +455,15 @@ impl AgentKernel {
                 } => kind,
             };
 
+            kernel_bg
+                .hooks
+                .emit(HookEvent::SubagentEnd {
+                    parent_session_id: parent_bg,
+                    child_session_id: child_bg.clone(),
+                    agent_id: agent_bg.clone(),
+                    status: terminal_kind.clone(),
+                })
+                .await;
             let summary = {
                 let cid = child_bg.clone();
                 kernel_bg
@@ -675,6 +705,7 @@ impl AgentKernel {
             self.memory.clone(),
             self.memory_extractor.clone(),
             self.trace.clone(),
+            self.hooks.clone(),
         );
         map.insert(session_id.to_string(), tx.clone());
         tx

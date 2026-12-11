@@ -1,6 +1,6 @@
 use crate::memory_extractor::MemoryAutoExtractor;
 use crate::runner::{now_epoch_ms, ActiveReplyState, ChatTurnRunner, TurnOutcome, TurnSpec};
-use mio_agent::SessionInbox;
+use mio_agent::{AgentHookBus, SessionInbox};
 use mio_db::MioDb;
 use mio_knowledge::MemoryStore;
 use mio_llm::{LlmClient, LlmRetryConfig};
@@ -97,6 +97,7 @@ pub struct SessionActor {
     memory: MemoryStore,
     memory_extractor: MemoryAutoExtractor,
     trace: SessionTraceStore,
+    hooks: AgentHookBus,
     inbox: SessionInbox,
     live_state: Arc<Mutex<ActiveReplyState>>,
     active_run: Option<ActiveRun>,
@@ -120,6 +121,7 @@ impl SessionActor {
         memory: MemoryStore,
         memory_extractor: MemoryAutoExtractor,
         trace: SessionTraceStore,
+        hooks: AgentHookBus,
     ) -> mpsc::Sender<SessionCommand> {
         let (tx, rx) = mpsc::channel(64);
         let actor = Self {
@@ -139,6 +141,7 @@ impl SessionActor {
             memory,
             memory_extractor,
             trace,
+            hooks,
             inbox: SessionInbox::new(),
             live_state: Arc::new(Mutex::new(ActiveReplyState::default())),
             active_run: None,
@@ -372,6 +375,7 @@ impl SessionActor {
             memory: self.memory.clone(),
             memory_extractor: self.memory_extractor.clone(),
             trace: self.trace.clone(),
+            hooks: self.hooks.clone(),
         };
         let self_tx = self.self_tx.clone();
         tokio::spawn(async move {

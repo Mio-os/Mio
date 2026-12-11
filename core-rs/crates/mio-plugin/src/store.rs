@@ -202,6 +202,46 @@ impl PluginStore {
         let json = serde_json::to_string_pretty(&map).map_err(|e| e.to_string())?;
         fs::write(dir.join("config.json"), json).map_err(|e| e.to_string())
     }
+
+    /// 安全读取插件独立 UI 静态资源（禁止目录穿越，自动识别 HTML/JS/CSS/SVG/PNG/JSON MIME）。
+    pub fn read_ui_asset(&self, id: &str, rel_path: &str) -> Result<(Vec<u8>, &'static str), String> {
+        let plugin_dir = self.root.join(id);
+        if !plugin_dir.is_dir() {
+            return Err(format!("插件 '{id}' 不存在。"));
+        }
+        let clean = rel_path.trim().trim_start_matches('/');
+        let rel = if clean.is_empty() { "ui/index.html" } else { clean };
+        let candidate = safe_join(&plugin_dir, rel)?;
+        let target = if candidate.is_file() {
+            candidate
+        } else {
+            let under_ui = safe_join(&plugin_dir.join("ui"), rel)?;
+            if under_ui.is_file() {
+                under_ui
+            } else {
+                return Err(format!("插件静态资源不存在：{rel}"));
+            }
+        };
+        let bytes = fs::read(&target).map_err(|e| e.to_string())?;
+        let mime = match target
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase()
+            .as_str()
+        {
+            "html" | "htm" => "text/html; charset=utf-8",
+            "js" | "mjs" => "application/javascript; charset=utf-8",
+            "css" => "text/css; charset=utf-8",
+            "json" => "application/json; charset=utf-8",
+            "svg" => "image/svg+xml",
+            "png" => "image/png",
+            "jpg" | "jpeg" => "image/jpeg",
+            "webp" => "image/webp",
+            _ => "application/octet-stream",
+        };
+        Ok((bytes, mime))
+    }
 }
 
 fn read_manifest_from_dir(dir: &Path) -> Result<PluginManifest, String> {

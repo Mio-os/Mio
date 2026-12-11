@@ -1,8 +1,9 @@
 use crate::memory_extractor::MemoryAutoExtractor;
 use async_trait::async_trait;
 use mio_agent::{
-    AgentLoop, AgentLoopError, AgentPorts, AgentRunResult, AgentSessionInfo, AgentStepResult,
-    PendingInput, RoundStreamApplier, SessionInbox, ToolBatchOutput, ToolOutcome,
+    AgentHookBus, AgentLoop, AgentLoopError, AgentPorts, AgentRunResult, AgentSessionInfo,
+    AgentStepResult, HookEvent, HookVerdict, PendingInput, RoundStreamApplier, SessionInbox,
+    ToolBatchOutput, ToolOutcome,
 };
 use mio_db::MioDb;
 use mio_knowledge::MemoryStore;
@@ -75,6 +76,7 @@ pub struct ChatTurnRunner {
     pub memory: MemoryStore,
     pub memory_extractor: MemoryAutoExtractor,
     pub trace: SessionTraceStore,
+    pub hooks: AgentHookBus,
 }
 
 impl ChatTurnRunner {
@@ -82,6 +84,13 @@ impl ChatTurnRunner {
         let session_id = spec.session_id.clone();
         let run_id = spec.run_id.clone();
         let reply_id = spec.reply_id.clone();
+
+        self.hooks
+            .emit(HookEvent::TurnBefore {
+                session_id: session_id.clone(),
+                run_id: run_id.clone(),
+            })
+            .await;
 
         self.set_live_phase(
             &session_id,
@@ -178,6 +187,7 @@ impl ChatTurnRunner {
             skills: self.skills.clone(),
             memory: self.memory.clone(),
             trace: self.trace.clone(),
+            hooks: self.hooks.clone(),
             workspace_id: resolved.workspace_id.clone(),
             workspace_root,
             applier: shared_applier.clone(),
@@ -206,20 +216,34 @@ impl ChatTurnRunner {
                 });
                 let _ = self.events_tx.send(ServerEvent::Terminal {
                     session_id: session_id.clone(),
-                    run_id,
+                    run_id: run_id.clone(),
                     kind: "completed".to_string(),
                     reply_id: Some(reply_id),
                     message: None,
                 });
                 if let Some(ref mid) = msg_id {
+                    self.hooks
+                        .emit(HookEvent::TurnCommitted {
+                            session_id: session_id.clone(),
+                            run_id: run_id.clone(),
+                            message_id: mid.clone(),
+                        })
+                        .await;
                     self.memory_extractor.spawn_after_turn(
-                        session_id,
+                        session_id.clone(),
                         mid.clone(),
                         resolved.workspace_id.clone(),
                         resolved.provider.clone(),
                         resolved.model.clone(),
                     );
                 }
+                self.hooks
+                    .emit(HookEvent::TurnAfter {
+                        session_id,
+                        run_id,
+                        state: "COMPLETED".to_string(),
+                    })
+                    .await;
                 TurnOutcome {
                     state: "COMPLETED",
                     result_message_id: msg_id,
@@ -516,6 +540,7 @@ struct DbChatPorts {
     skills: Arc<SkillStore>,
     memory: MemoryStore,
     trace: SessionTraceStore,
+    hooks: AgentHookBus,
     workspace_id: Option<String>,
     workspace_root: PathBuf,
     applier: Arc<Mutex<RoundStreamApplier>>,
@@ -603,6 +628,22 @@ impl AgentPorts for DbChatPorts {
         messages: &[PromptMessage],
         cancel: CancellationToken,
     ) -> Result<AgentStepResult, AgentLoopError> {
+        self.hooks
+            .emit(HookEvent::StepBefore {
+                session_id: self.spec.session_id.clone(),
+                run_id: self.spec.run_id.clone(),
+                step,
+            })
+            .await;
+        self.hooks
+            .emit(HookEvent::RequestBefore {
+                session_id: self.spec.session_id.clone(),
+                run_id: self.spec.run_id.clone(),
+                step,
+                model_id: self.model.wire_id.clone(),
+                message_count: messages.len(),
+            })
+            .await;
         // 每步持久落盘步级检查点（支持长程任务崩溃识别与续跑）
         let _ = self.trace.checkpoints.save(&mio_model::RunCheckpoint {
             run_id: self.spec.run_id.clone(),
@@ -757,36 +798,66 @@ impl AgentPorts for DbChatPorts {
             if cancel.is_cancelled() {
                 return Err(AgentLoopError::Cancelled);
             }
-            let tool_result = match self.tools.get(&call.name) {
-                None => mio_tools::ToolResult::err(format!("未找到工具：{}", call.name)),
-                Some(tool) => {
-                    let display = tool.approval_display(&call.arguments);
-                    let remember = tool.remember_pattern(&call.arguments);
-                    match self
-                        .interactions
-                        .check_and_approve(
-                            &self.spec.session_id,
-                            &call.name,
-                            tool.access(),
-                            display,
-                            remember,
-                            cancel.clone(),
-                        )
-                        .await
-                    {
-                        Err(denied) => mio_tools::ToolResult::err(denied),
-                        Ok(()) => {
-                            let ctx = ToolCallContext {
-                                session_id: self.spec.session_id.clone(),
-                                call_id: call.id.clone(),
-                                workspace_root: self.workspace_root.clone(),
-                                cancel: cancel.clone(),
-                            };
-                            tool.invoke(&call.arguments, &ctx).await
+            let verdict = self
+                .hooks
+                .dispatch_intercept(HookEvent::ToolBefore {
+                    session_id: self.spec.session_id.clone(),
+                    run_id: self.spec.run_id.clone(),
+                    call_id: call.id.clone(),
+                    tool_name: call.name.clone(),
+                    arguments: serde_json::Value::Object(call.arguments.clone()),
+                })
+                .await;
+
+            let tool_result = if let HookVerdict::Block(reason) = verdict {
+                mio_tools::ToolResult::err(format!("插件钩子已拦截工具调用：{reason}"))
+            } else {
+                let effective_args = match verdict {
+                    HookVerdict::Modify(serde_json::Value::Object(m)) => m,
+                    _ => call.arguments.clone(),
+                };
+                match self.tools.get(&call.name) {
+                    None => mio_tools::ToolResult::err(format!("未找到工具：{}", call.name)),
+                    Some(tool) => {
+                        let display = tool.approval_display(&effective_args);
+                        let remember = tool.remember_pattern(&effective_args);
+                        match self
+                            .interactions
+                            .check_and_approve(
+                                &self.spec.session_id,
+                                &call.name,
+                                tool.access(),
+                                display,
+                                remember,
+                                cancel.clone(),
+                            )
+                            .await
+                        {
+                            Err(denied) => mio_tools::ToolResult::err(denied),
+                            Ok(()) => {
+                                let ctx = ToolCallContext {
+                                    session_id: self.spec.session_id.clone(),
+                                    call_id: call.id.clone(),
+                                    workspace_root: self.workspace_root.clone(),
+                                    cancel: cancel.clone(),
+                                };
+                                tool.invoke(&effective_args, &ctx).await
+                            }
                         }
                     }
                 }
             };
+
+            self.hooks
+                .emit(HookEvent::ToolAfter {
+                    session_id: self.spec.session_id.clone(),
+                    run_id: self.spec.run_id.clone(),
+                    call_id: call.id.clone(),
+                    tool_name: call.name.clone(),
+                    is_error: tool_result.is_error,
+                    output_preview: tool_result.text.chars().take(240).collect(),
+                })
+                .await;
 
             let patch = {
                 let mut guard = self.applier.lock().expect("applier lock poisoned");

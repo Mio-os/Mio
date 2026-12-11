@@ -319,12 +319,12 @@ async fn batch2_remote_embeddings_rerank_and_auto_memory_e2e() {
     assert!((sr["hits"][0]["score"].as_f64().unwrap() - 0.99).abs() < 0.01);
 
     // 4. 开启全局 memoryAutoExtract，发一轮对话验证后台自动记忆提取
-    let _ = app
+    let cfg_resp = app
         .clone()
         .oneshot(
             Request::builder()
                 .method("PUT")
-                .uri("/api/v1/config/global")
+                .uri("/api/v1/config")
                 .header(AUTHORIZATION, "Bearer tok-b2")
                 .header(CONTENT_TYPE, "application/json")
                 .body(Body::from(r#"{"memoryAutoExtract":true}"#))
@@ -332,6 +332,7 @@ async fn batch2_remote_embeddings_rerank_and_auto_memory_e2e() {
         )
         .await
         .unwrap();
+    assert_eq!(cfg_resp.status(), StatusCode::OK);
 
     let mut rx = bus.subscribe(None).2;
     let send = app
