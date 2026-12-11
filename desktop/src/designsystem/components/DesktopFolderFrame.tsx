@@ -112,7 +112,7 @@ export function DesktopFolderFrame({
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-[var(--mio-folder-trough)] px-2.5 pb-2.5 pt-2">
-      {/* 顶部对称宽双凸耳 + 紧凑中间凹槽栏（全程支持 Windows 原生拖窗与双击缩放） */}
+      {/* 顶部 25% / 50% / 25% 黄金比例双凸耳 + 圆滑 S 曲线凹槽栏 */}
       <header
         data-tauri-drag-region
         onMouseDown={(e) => void handleDragStart(e)}
@@ -120,57 +120,57 @@ export function DesktopFolderFrame({
           if ((e.target as HTMLElement).closest("button, input, select, a, [data-no-drag]")) return;
           void handleToggleMaximize();
         }}
-        className="relative z-40 flex h-[54px] shrink-0 select-none items-end"
+        className="relative z-40 flex h-[54px] w-full shrink-0 select-none items-end"
       >
-        {/* 左侧宽凸耳（与右侧严格 flex-1 对称）+ 顺滑 S 曲线 */}
-        <div className="flex h-[54px] min-w-[200px] flex-1 items-stretch">
-          <div
-            data-tauri-drag-region
-            className="-mb-[1px] flex h-[55px] min-w-0 flex-1 items-center gap-3 rounded-tl-[20px] bg-[var(--mio-folder-sheet)] pl-5 pr-2"
-          >
-            <div className="flex min-w-0 items-center gap-2.5">
-              <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--mio-accent)]" />
-              <span className="whitespace-nowrap text-[17px] font-semibold tracking-tight text-[var(--mio-text)]">
-                {PAGE_TITLES[activePage]}
+        {/* 左侧凸耳（精确占宽 25%，曲线自 25% 处圆滑下探） */}
+        <div
+          data-tauri-drag-region
+          className="-mb-[1px] flex h-[55px] w-[25%] min-w-[264px] shrink-0 items-center gap-3 rounded-tl-[20px] bg-[var(--mio-folder-sheet)] pl-5 pr-2"
+        >
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--mio-accent)]" />
+            <span className="whitespace-nowrap text-[17px] font-semibold tracking-tight text-[var(--mio-text)]">
+              {PAGE_TITLES[activePage]}
+            </span>
+            {leftSubtitle && !leftSlot && activePage === "chat" && (
+              <span className="hidden max-w-[116px] truncate text-[12px] text-[var(--mio-text-muted)] 2xl:inline">
+                {leftSubtitle}
               </span>
-              {leftSubtitle && !leftSlot && activePage === "chat" && (
-                <span className="hidden max-w-[116px] truncate text-[12px] text-[var(--mio-text-muted)] 2xl:inline">
-                  {leftSubtitle}
-                </span>
-              )}
-            </div>
-
-            {leftSlot && (
-              <>
-                <span
-                  aria-hidden="true"
-                  className="mx-0.5 h-4 w-px shrink-0 bg-[var(--mio-border)]/75"
-                />
-                <div data-no-drag className="flex shrink-0 items-center gap-1">
-                  {leftSlot}
-                </div>
-              </>
             )}
           </div>
-          <svg
-            aria-hidden="true"
-            width="50"
-            height="55"
-            viewBox="0 0 50 55"
-            className="-mb-[1px] -ml-[1px] shrink-0"
-          >
-            <path
-              d="M 0 0 C 22 0, 22 54, 50 54 L 50 55 L 0 55 Z"
-              fill="var(--mio-folder-sheet)"
-            />
-          </svg>
+
+          {leftSlot && (
+            <>
+              <span
+                aria-hidden="true"
+                className="mx-0.5 h-4 w-px shrink-0 bg-[var(--mio-border)]/75"
+              />
+              <div data-no-drag className="flex shrink-0 items-center gap-1">
+                {leftSlot}
+              </div>
+            </>
+          )}
         </div>
 
-        {/* 中间紧凑凹槽：贴合 5 大一级页面胶囊（工作 / 伙伴 / 主页居中 / 创作库 / 设置） */}
+        {/* 左侧舒展圆滑 S 曲线（68×55 缓坡贝塞尔，从 25% 处自然过渡至凹槽） */}
+        <svg
+          aria-hidden="true"
+          width="68"
+          height="55"
+          viewBox="0 0 68 55"
+          className="-mb-[1px] -ml-[1px] shrink-0"
+        >
+          <path
+            d="M 0 0 C 32 0, 32 54, 68 54 L 68 55 L 0 55 Z"
+            fill="var(--mio-folder-sheet)"
+          />
+        </svg>
+
+        {/* 中间凹槽（25%~75% 区域居中排布 5 枚一级页面胶囊，左右留出舒适呼吸感） */}
         <nav
           data-tauri-drag-region
           aria-label="主功能导航"
-          className="flex shrink-0 items-center justify-center gap-2 px-3 pb-[8px]"
+          className="flex min-w-0 flex-1 items-center justify-center gap-2 overflow-x-auto px-2 pb-[8px]"
         >
           {CENTER_NAV_ITEMS.map(({ id, label, Icon }) => {
             const active = activePage === id;
@@ -220,70 +220,69 @@ export function DesktopFolderFrame({
           })}
         </nav>
 
-        {/* 右侧镜像 S 曲线 + 右侧宽凸耳（与左侧严格 flex-1 对称：工作右操作组 | 散开窗口三键） */}
-        <div className="flex h-[54px] min-w-[200px] flex-1 items-stretch">
-          <svg
-            aria-hidden="true"
-            width="50"
-            height="55"
-            viewBox="0 0 50 55"
-            className="-mb-[1px] -mr-[1px] shrink-0"
-          >
-            <path
-              d="M 50 0 C 28 0, 28 54, 0 54 L 0 55 L 50 55 Z"
-              fill="var(--mio-folder-sheet)"
-            />
-          </svg>
+        {/* 右侧镜像舒展 S 曲线（68×55 缓坡贝塞尔，至 75% 处自然上扬接回右凸耳） */}
+        <svg
+          aria-hidden="true"
+          width="68"
+          height="55"
+          viewBox="0 0 68 55"
+          className="-mb-[1px] -mr-[1px] shrink-0"
+        >
+          <path
+            d="M 68 0 C 36 0, 36 54, 0 54 L 0 55 L 68 55 Z"
+            fill="var(--mio-folder-sheet)"
+          />
+        </svg>
 
-          <div
-            data-tauri-drag-region
-            className="-mb-[1px] flex h-[55px] min-w-0 flex-1 items-center justify-end gap-2 rounded-tr-[20px] bg-[var(--mio-folder-sheet)] pl-2 pr-4"
-          >
-            {rightSlot && (
-              <>
-                <div data-no-drag className="flex shrink-0 items-center gap-1">
-                  {rightSlot}
-                </div>
-                <span
-                  aria-hidden="true"
-                  className="mx-0.5 h-4 w-px shrink-0 bg-[var(--mio-border)]/75"
-                />
-              </>
-            )}
+        {/* 右侧凸耳（精确占宽 25%，与左侧 1:1 镜像对称：工作右操作组 | 散开窗口三键） */}
+        <div
+          data-tauri-drag-region
+          className="-mb-[1px] flex h-[55px] w-[25%] min-w-[264px] shrink-0 items-center justify-end gap-2 rounded-tr-[20px] bg-[var(--mio-folder-sheet)] pl-2 pr-4"
+        >
+          {rightSlot && (
+            <>
+              <div data-no-drag className="flex shrink-0 items-center gap-1">
+                {rightSlot}
+              </div>
+              <span
+                aria-hidden="true"
+                className="mx-0.5 h-4 w-px shrink-0 bg-[var(--mio-border)]/75"
+              />
+            </>
+          )}
 
-            <div className="flex shrink-0 items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => void handleMinimize()}
-                aria-label="最小化"
-                title={isTauriDesktop() ? "最小化" : "最小化（桌面客户端生效）"}
-                className="mio-tactile inline-flex h-[34px] w-[34px] cursor-pointer items-center justify-center rounded-full bg-[var(--mio-surface-container)]/75 text-[var(--mio-text-muted)]"
-              >
-                <AppIcons.Minus className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleToggleMaximize()}
-                aria-label={maximized ? "还原窗口" : "最大化窗口"}
-                title={maximized ? "还原" : "最大化 / 全屏"}
-                className="mio-tactile inline-flex h-[34px] w-[34px] cursor-pointer items-center justify-center rounded-full bg-[var(--mio-surface-container)]/75 text-[var(--mio-text-muted)]"
-              >
-                {maximized ? (
-                  <AppIcons.WindowRestore className="h-3.5 w-3.5" />
-                ) : (
-                  <AppIcons.WindowMaximize className="h-3.5 w-3.5" />
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleClose()}
-                aria-label="关闭窗口"
-                title={isTauriDesktop() ? "关闭" : "关闭（桌面客户端生效）"}
-                className="mio-tactile inline-flex h-[34px] w-[34px] cursor-pointer items-center justify-center rounded-full bg-[var(--mio-danger-soft)]/82 text-[var(--mio-danger)]"
-              >
-                <AppIcons.Close className="h-4 w-4" />
-              </button>
-            </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => void handleMinimize()}
+              aria-label="最小化"
+              title={isTauriDesktop() ? "最小化" : "最小化（桌面客户端生效）"}
+              className="mio-tactile inline-flex h-[34px] w-[34px] cursor-pointer items-center justify-center rounded-full bg-[var(--mio-surface-container)]/75 text-[var(--mio-text-muted)]"
+            >
+              <AppIcons.Minus className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleToggleMaximize()}
+              aria-label={maximized ? "还原窗口" : "最大化窗口"}
+              title={maximized ? "还原" : "最大化 / 全屏"}
+              className="mio-tactile inline-flex h-[34px] w-[34px] cursor-pointer items-center justify-center rounded-full bg-[var(--mio-surface-container)]/75 text-[var(--mio-text-muted)]"
+            >
+              {maximized ? (
+                <AppIcons.WindowRestore className="h-3.5 w-3.5" />
+              ) : (
+                <AppIcons.WindowMaximize className="h-3.5 w-3.5" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleClose()}
+              aria-label="关闭窗口"
+              title={isTauriDesktop() ? "关闭" : "关闭（桌面客户端生效）"}
+              className="mio-tactile inline-flex h-[34px] w-[34px] cursor-pointer items-center justify-center rounded-full bg-[var(--mio-danger-soft)]/82 text-[var(--mio-danger)]"
+            >
+              <AppIcons.Close className="h-4 w-4" />
+            </button>
           </div>
         </div>
       </header>
