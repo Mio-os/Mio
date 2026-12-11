@@ -19,6 +19,7 @@ import type {
   GalleryImageStorage,
   HostDirectoryListing,
   HostDirectoryRoots,
+  InstalledPlugin,
   KnowledgeBase,
   KnowledgeDocument,
   KnowledgeSearchHit,
@@ -30,12 +31,13 @@ import type {
   NetworkLogEntry,
   OrphanCleanResult,
   OrphanScanReport,
-  PluginListResponse,
+  PluginInstallRequest,
   ProviderTestResponse,
   RegexGroupWithCount,
   RegexScript,
   SessionLogRecord,
   SkillSummary,
+  StagedPlugin,
   StorageStats,
   TavernPreset,
   ToolCatalogItem,
@@ -310,10 +312,31 @@ export class HttpMioClient implements MioBackendClient {
       enabled,
     });
   };
-  listPlugins = (): Promise<PluginListResponse> =>
-    this.http.getOptionalJson("/plugins", { plugins: [], broken: [] });
+  listPlugins = async (): Promise<InstalledPlugin[]> => {
+    const raw = await this.http.getOptionalJson<InstalledPlugin[] | { plugins?: InstalledPlugin[] }>(
+      "/plugins",
+      [],
+    );
+    return Array.isArray(raw) ? raw : Array.isArray(raw?.plugins) ? raw.plugins : [];
+  };
+  stagePluginZip = (zipFile: Blob | ArrayBuffer): Promise<StagedPlugin> =>
+    this.http.postBinaryJson("/plugins/stage-zip", zipFile);
+  installPlugin = (req: PluginInstallRequest): Promise<InstalledPlugin> =>
+    this.http.requestJson("POST", "/plugins/install", {
+      stagingPath: req.stagingPath,
+      confirmHighRisk: req.confirmHighRisk,
+      removeSource: req.removeSource ?? true,
+    });
   togglePlugin = async (pluginId: string, enabled: boolean): Promise<void> => {
     await this.http.requestJson("PATCH", `/plugins/${enc(pluginId)}/enabled`, { enabled });
+  };
+  uninstallPlugin = async (pluginId: string): Promise<void> => {
+    await this.http.requestJson("DELETE", `/plugins/${enc(pluginId)}`);
+  };
+  getPluginConfig = (pluginId: string): Promise<Record<string, string>> =>
+    this.http.getOptionalJson(`/plugins/${enc(pluginId)}/config`, {});
+  setPluginConfig = async (pluginId: string, key: string, value: string): Promise<void> => {
+    await this.http.requestJson("PUT", `/plugins/${enc(pluginId)}/config/${enc(key)}`, { value });
   };
 
   // ── 8. 知识库 ──
@@ -357,12 +380,17 @@ export class HttpMioClient implements MioBackendClient {
     return res.value ?? "";
   };
   createSkill = async (name: string): Promise<boolean> => {
-    const res = await this.http.requestJson<{ value?: boolean }>("POST", "/skills", { name });
-    return Boolean(res.value);
+    const res = await this.http.requestJson<{ ok?: boolean; value?: boolean }>("POST", "/skills", {
+      name,
+    });
+    return Boolean(res.ok ?? res.value);
   };
   deleteSkill = async (name: string): Promise<boolean> => {
-    const res = await this.http.requestJson<{ value?: boolean }>("DELETE", `/skills/${enc(name)}`);
-    return Boolean(res.value);
+    const res = await this.http.requestJson<{ ok?: boolean; value?: boolean }>(
+      "DELETE",
+      `/skills/${enc(name)}`,
+    );
+    return Boolean(res.ok ?? res.value);
   };
   readSkillText = async (name: string, relPath: string): Promise<string> => {
     const res = await this.http.requestJson<{ value?: string }>(
@@ -372,12 +400,12 @@ export class HttpMioClient implements MioBackendClient {
     return res.value ?? "";
   };
   writeSkillText = async (name: string, relPath: string, content: string): Promise<boolean> => {
-    const res = await this.http.requestJson<{ value?: boolean }>(
+    const res = await this.http.requestJson<{ ok?: boolean; value?: boolean }>(
       "PUT",
       `/skills/${enc(name)}/text`,
       { relPath, content },
     );
-    return Boolean(res.value);
+    return Boolean(res.ok ?? res.value);
   };
 
   // ── 10. 记忆 ──
@@ -478,9 +506,23 @@ export class HttpMioClient implements MioBackendClient {
     this.http.getOptionalJson<StorageStats | null>("/stats/storage", null);
   estimateBackup = (): Promise<DataBackupEstimate | null> =>
     this.http.getOptionalJson<DataBackupEstimate | null>("/backup/estimate", null);
-  exportBackupZip = (): Promise<Blob> => this.http.postDownloadBlob("/backup/export");
-  importBackupZip = (file: Blob): Promise<DataBackupResult> =>
-    this.http.postBinaryJson("/backup/import", file);
+  exportBackupZip = (): Promise<Blob> => this.http.postJsonBlob("/backup/export", {});
+  importBackupZip = async (file: Blob): Promise<DataBackupResult> => {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let bin = "";
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    const res = await this.http.requestJson<{ ok?: boolean; restoredFiles?: number; message?: string }>(
+      "POST",
+      "/backup/restore",
+      { base64: btoa(bin) },
+    );
+    return {
+      type: res.ok === false ? "failed" : "success",
+      message:
+        res.message ??
+        (typeof res.restoredFiles === "number" ? `已恢复 ${res.restoredFiles} 个数据文件` : "恢复完成"),
+    };
+  };
   scanStorageOrphans = (): Promise<OrphanScanReport | null> =>
     this.http.getOptionalJson<OrphanScanReport | null>("/storage/cleaner/scan", null);
   cleanStorageOrphans = (categories: string[] = []): Promise<OrphanCleanResult> =>
@@ -537,7 +579,7 @@ export class HttpMioClient implements MioBackendClient {
     await this.http.requestJson("DELETE", "/network-logs");
   };
   readSessionLogs = (sessionId: string): Promise<SessionLogRecord[]> =>
-    this.http.getOptionalJson(`/session-logs/${enc(sessionId)}`, []);
+    this.http.getOptionalJson(`/sessions/${enc(sessionId)}/trace?limit=200`, []);
   listSubagentSessions = (parentSessionId: string): Promise<ChatSession[]> =>
     this.http.getOptionalJson(`/sessions?parentSessionId=${enc(parentSessionId)}`, []);
   listBackgroundJobs = (): Promise<BackgroundJobSnapshot[]> =>

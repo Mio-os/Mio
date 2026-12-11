@@ -174,24 +174,49 @@ export interface WebSearchSettings {
   services: WebSearchServiceConfig[];
 }
 
+export type PluginPermissionTier = "TIER1_ROUTINE" | "TIER2_PRIVACY" | "TIER3_HIGH_RISK";
+
+export interface PluginToolSpec {
+  name: string;
+  description: string;
+  inputSchema?: Record<string, unknown>;
+  handler: string;
+}
+
+export interface PluginManifest {
+  id: string;
+  name: string;
+  version: string;
+  description: string;
+  entry: string;
+  permissions: string[];
+  tools: PluginToolSpec[];
+  hooks: string[];
+}
+
+export interface PluginRiskReport {
+  tier: PluginPermissionTier;
+  requiresSecondConfirm: boolean;
+  warnings: string[];
+}
+
 export interface InstalledPlugin {
-  manifestJson: string;
-  script: string;
+  manifest: PluginManifest;
   enabled: boolean;
   dirPath: string;
-  skillNames: string[];
-  uiEnabled: boolean;
+  risk: PluginRiskReport;
 }
 
-export interface BrokenPlugin {
-  id: string;
-  dirPath: string;
-  reason: string;
+export interface StagedPlugin {
+  manifest: PluginManifest;
+  stagingPath: string;
+  risk: PluginRiskReport;
 }
 
-export interface PluginListResponse {
-  plugins: InstalledPlugin[];
-  broken: BrokenPlugin[];
+export interface PluginInstallRequest {
+  stagingPath: string;
+  confirmHighRisk: boolean;
+  removeSource?: boolean;
 }
 
 export interface KnowledgeBase {

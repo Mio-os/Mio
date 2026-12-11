@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import type {
   McpServer,
   McpTransport,
-  PluginListResponse,
   ToolCatalogItem,
   WebSearchSettings,
 } from "@/api/configTypes";
@@ -23,19 +22,18 @@ import {
 } from "./SocketGuard";
 
 interface ToolsMcpSectionProps {
-  mode: "mcp" | "catalog" | "search" | "plugins";
+  mode: "mcp" | "catalog" | "search";
   createSignal: number;
 }
 
 /**
- * 工具与 MCP 子页簇：由左侧树形二级展开拆为 MCP 服务 / 工具目录 / 联网搜索 / 插件管理。
+ * 工具与 MCP 子页簇：由左侧树形二级展开拆为 MCP 服务 / 工具目录 / 联网搜索。
  */
 export function ToolsMcpSection({ mode, createSignal }: ToolsMcpSectionProps) {
   const client = useNodeStore((s) => s.client);
   const [servers, setServers] = useState<McpServer[]>([]);
   const [catalog, setCatalog] = useState<ToolCatalogItem[]>([]);
   const [webSearch, setWebSearch] = useState<WebSearchSettings>({ services: [] });
-  const [plugins, setPlugins] = useState<PluginListResponse>({ plugins: [], broken: [] });
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [newTransport, setNewTransport] = useState<McpTransport>("HTTP");
@@ -46,16 +44,14 @@ export function ToolsMcpSection({ mode, createSignal }: ToolsMcpSectionProps) {
 
   async function reload() {
     if (!client) return;
-    const [m, c, w, p] = await Promise.all([
+    const [m, c, w] = await Promise.all([
       client.listMcpServers(),
       client.listToolCatalog(),
       client.getWebSearchSettings(),
-      client.listPlugins(),
     ]);
     setServers(m);
     setCatalog(c);
     setWebSearch(w);
-    setPlugins(p);
   }
 
   useEffect(() => {
@@ -225,76 +221,31 @@ export function ToolsMcpSection({ mode, createSignal }: ToolsMcpSectionProps) {
     );
   }
 
-  if (mode === "search") {
-    return (
-      <EntityCard className="flex flex-col gap-2.5">
-        <div className="text-[13.5px] font-semibold text-[var(--mio-text)]">联网搜索</div>
-        {webSearch.services.length === 0 ? (
-          <EmptyState className="py-8" />
-        ) : (
-          <div className="flex flex-col gap-2">
-            {webSearch.services.map((svc) => (
-              <div
-                key={svc.id}
-                className="flex items-center justify-between rounded-[13px] border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 px-3.5 py-3"
-              >
-                <div>
-                  <div className="text-[13px] font-medium text-[var(--mio-text)]">{svc.name}</div>
-                  <div className="text-[11px] text-[var(--mio-text-muted)]">{svc.type}</div>
-                </div>
-                <TactileSwitch
-                  checked={svc.enabled}
-                  onChange={(enabled) =>
-                    void client.toggleWebSearchService(svc.id, enabled).then(() => reload())
-                  }
-                  label={svc.name}
-                />
-              </div>
-            ))}
-          </div>
-        )}
-      </EntityCard>
-    );
-  }
-
   return (
     <EntityCard className="flex flex-col gap-2.5">
-      <div className="text-[13.5px] font-semibold text-[var(--mio-text)]">
-        已安装插件（{plugins.plugins.length}）
-      </div>
-      {plugins.plugins.length === 0 ? (
+      <div className="text-[13.5px] font-semibold text-[var(--mio-text)]">联网搜索</div>
+      {webSearch.services.length === 0 ? (
         <EmptyState className="py-8" />
       ) : (
         <div className="flex flex-col gap-2">
-          {plugins.plugins.map((p) => {
-            let id = p.dirPath;
-            try {
-              const parsed = JSON.parse(p.manifestJson) as { id?: string; name?: string };
-              id = parsed.name || parsed.id || p.dirPath;
-            } catch {
-              // fallback to dirPath
-            }
-            return (
-              <div
-                key={p.dirPath}
-                className="flex items-center justify-between rounded-[13px] border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 px-3.5 py-3"
-              >
-                <div className="min-w-0">
-                  <div className="truncate text-[13px] font-medium text-[var(--mio-text)]">{id}</div>
-                  <div className="truncate font-mono text-[11px] text-[var(--mio-text-muted)]">
-                    {p.dirPath}
-                  </div>
-                </div>
-                <TactileSwitch
-                  checked={p.enabled}
-                  onChange={(enabled) =>
-                    void client.togglePlugin(id, enabled).then(() => reload())
-                  }
-                  label={id}
-                />
+          {webSearch.services.map((svc) => (
+            <div
+              key={svc.id}
+              className="flex items-center justify-between rounded-[13px] border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 px-3.5 py-3"
+            >
+              <div>
+                <div className="text-[13px] font-medium text-[var(--mio-text)]">{svc.name}</div>
+                <div className="text-[11px] text-[var(--mio-text-muted)]">{svc.type}</div>
               </div>
-            );
-          })}
+              <TactileSwitch
+                checked={svc.enabled}
+                onChange={(enabled) =>
+                  void client.toggleWebSearchService(svc.id, enabled).then(() => reload())
+                }
+                label={svc.name}
+              />
+            </div>
+          ))}
         </div>
       )}
     </EntityCard>
