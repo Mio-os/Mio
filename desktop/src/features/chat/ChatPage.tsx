@@ -10,7 +10,9 @@ import { ComposerBar } from "./composer/ComposerBar";
 import { ConfigBoxPopover } from "./composer/ConfigBoxPopover";
 import { SessionViewPopover, type SessionViewMode } from "./composer/SessionViewPopover";
 import { MessageTimeline } from "./timeline/MessageTimeline";
-import { SessionStatsView, SessionTraceView } from "./views/SessionTraceAndStatsView";
+import { SessionObserverView } from "./views/SessionObserverView";
+import { SessionStatsView } from "./views/SessionStatsView";
+import { SessionTraceView } from "./views/SessionTraceView";
 
 interface ChatPageProps {
   connected: boolean;
@@ -84,7 +86,7 @@ export function ChatPage({ connected }: ChatPageProps) {
 
           <div className="relative">
             <IconButton
-              label="会话视图（对话 / 轨迹 / 统计 / 工作目录）"
+              label="工作视图（对话 / 实况 / 轨迹 / 统计 / 工作目录）"
               active={viewMenuOpen || viewMode !== "chat"}
               size="md"
               onClick={() => {
@@ -92,12 +94,17 @@ export function ChatPage({ connected }: ChatPageProps) {
                 setBgOpen(false);
                 setViewMenuOpen((v) => !v);
               }}
-              className="rounded-full"
+              className="relative rounded-full"
             >
               <span className="relative inline-flex h-5 w-5 items-center justify-center">
                 <AppIcons.ViewChat
                   className={`absolute inset-0 h-5 w-5 transition-all duration-150 ${
                     viewMode === "chat" ? "scale-100 opacity-100" : "scale-75 opacity-0"
+                  }`}
+                />
+                <AppIcons.ViewObserver
+                  className={`absolute inset-0 h-5 w-5 transition-all duration-150 ${
+                    viewMode === "observer" ? "scale-100 opacity-100" : "scale-75 opacity-0"
                   }`}
                 />
                 <AppIcons.ViewTrace
@@ -111,6 +118,9 @@ export function ChatPage({ connected }: ChatPageProps) {
                   }`}
                 />
               </span>
+              {isGeneratingCurrent && (
+                <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--mio-accent)]" />
+              )}
             </IconButton>
             <SessionViewPopover
               open={viewMenuOpen}
@@ -237,8 +247,27 @@ export function ChatPage({ connected }: ChatPageProps) {
         </>
       )}
 
+      {viewMode === "observer" && (
+        <SessionObserverView
+          sessionId={chat.activeSessionId}
+          messages={chat.messages}
+          liveReply={chat.liveReply}
+          activeModel={activeModel}
+          permissionMode={chat.sessionPermission}
+          onOpenSubagent={(sid) => {
+            setViewMode("chat");
+            void chat.selectSession(node.client, sid);
+          }}
+        />
+      )}
       {viewMode === "trace" && <SessionTraceView sessionId={chat.activeSessionId} />}
-      {viewMode === "stats" && <SessionStatsView messages={chat.messages} />}
+      {viewMode === "stats" && (
+        <SessionStatsView
+          sessionId={chat.activeSessionId}
+          messages={chat.messages}
+          activeModel={activeModel}
+        />
+      )}
     </div>
   );
 }

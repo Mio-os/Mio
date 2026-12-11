@@ -31,9 +31,9 @@
   --mio-danger-soft: #f8e1dc;
   --mio-success: #2e7d5b;
 
-  /* 覆盖页「文件夹卡纸」双层材质变量（亮暗模式与 M3 自定义色均自动联动） */
+  /* 覆盖页「文件夹卡纸」双层材质变量：卡纸与主画布严格同源，消除右上角凸起与内容区色差 */
   --mio-folder-trough: color-mix(in srgb, var(--mio-text) 13%, var(--mio-surface-container));
-  --mio-folder-sheet: var(--mio-surface-low);
+  --mio-folder-sheet: var(--mio-bg);
 
   --mio-radius-sm: 10px;
   --mio-radius-md: 16px;
@@ -70,7 +70,7 @@
 
 :root[data-mode="dark"] {
   --mio-folder-trough: color-mix(in srgb, #000000 44%, var(--mio-bg));
-  --mio-folder-sheet: var(--mio-surface);
+  --mio-folder-sheet: var(--mio-bg);
   --mio-highlight-top: inset 0 1px 0 rgba(255, 255, 255, 0.09);
   --mio-shadow-card:
     0 1px 2px rgba(0, 0, 0, 0.28),
@@ -106,14 +106,14 @@ body,
   position: relative;
   background:
     radial-gradient(
-      900px 520px at 82% -10%,
-      color-mix(in srgb, var(--mio-accent) 9%, transparent),
-      transparent 65%
+      760px 440px at 80% 42%,
+      color-mix(in srgb, var(--mio-accent) 6%, transparent),
+      transparent 66%
     ),
     radial-gradient(
-      760px 460px at 14% 108%,
-      color-mix(in srgb, var(--mio-accent-soft) 36%, transparent),
-      transparent 68%
+      720px 440px at 18% 108%,
+      color-mix(in srgb, var(--mio-accent-soft) 28%, transparent),
+      transparent 66%
     ),
     var(--mio-bg);
 }
@@ -121,14 +121,14 @@ body,
 :root[data-mode="dark"] .mio-bg-canvas {
   background:
     radial-gradient(
-      880px 520px at 82% -12%,
-      color-mix(in srgb, var(--mio-accent) 11%, transparent),
-      transparent 65%
+      760px 440px at 80% 42%,
+      color-mix(in srgb, var(--mio-accent) 7%, transparent),
+      transparent 66%
     ),
     radial-gradient(
-      700px 420px at 12% 110%,
-      color-mix(in srgb, var(--mio-accent-soft) 18%, transparent),
-      transparent 65%
+      680px 420px at 16% 108%,
+      color-mix(in srgb, var(--mio-accent-soft) 14%, transparent),
+      transparent 64%
     ),
     var(--mio-bg);
 }
@@ -243,6 +243,35 @@ body,
 
 .mio-avatar-surge {
   animation: mio-avatar-surge 1.6s ease-in-out infinite;
+}
+
+/* 可观测性实况拓扑：数据流动脉冲虚线与活跃节点光晕 */
+@keyframes mio-flow-dash {
+  from {
+    stroke-dashoffset: 36;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.mio-flow-dash {
+  stroke-dasharray: 7 5;
+  animation: mio-flow-dash 0.9s linear infinite;
+}
+
+@keyframes mio-observer-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--mio-accent) 36%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 7px color-mix(in srgb, var(--mio-accent) 0%, transparent);
+  }
+}
+
+.mio-observer-pulse {
+  animation: mio-observer-pulse 1.8s ease-in-out infinite;
 }
 
 /* 细腻滚动条 */

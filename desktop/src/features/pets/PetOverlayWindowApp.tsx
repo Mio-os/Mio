@@ -18,8 +18,8 @@ interface OverlaySyncPayload {
 }
 
 /**
- * Tauri 2 独立透明置顶桌面悬浮窗入口（`?window=pet_overlay`）：
- * 仅占据小宠本体与气泡/快捷输入紧贴区域，原生 `startDragging` 丝滑跨屏拖动，不遮挡系统桌面。
+ * Tauri 2 独立透明置顶桌面伙伴悬浮窗入口（`?window=pet_overlay`）：
+ * 仅保留伙伴本体、实时状态气泡与轻量互动控制，原生 `startDragging` 丝滑跨屏拖动，不遮挡系统桌面。
  */
 export function PetOverlayWindowApp() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -30,8 +30,7 @@ export function PetOverlayWindowApp() {
   const [speechBubble, setSpeechBubble] = useState(true);
   const [clipId, setClipId] = useState<PetClipId>("idle");
   const [bubble, setBubble] = useState<string | null>(null);
-  const [inputOpen, setInputOpen] = useState(false);
-  const [draft, setDraft] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
 
   // 强制文档背景全透明
   useEffect(() => {
@@ -157,20 +156,6 @@ export function PetOverlayWindowApp() {
     }
   }
 
-  async function handleQuickSend() {
-    const txt = draft.trim();
-    if (!txt) return;
-    setDraft("");
-    setInputOpen(false);
-    try {
-      const { invoke } = await import("@tauri-apps/api/core");
-      await invoke("pet_send_quick_message", { text: txt });
-      setBubble("已发给 Mio~");
-    } catch {
-      setBubble("发送失败");
-    }
-  }
-
   async function handleCloseOverlay() {
     try {
       const { invoke } = await import("@tauri-apps/api/core");
@@ -202,37 +187,36 @@ export function PetOverlayWindowApp() {
           }}
           onContextMenu={(e) => {
             e.preventDefault();
-            setInputOpen((v) => !v);
+            setMenuOpen((v) => !v);
           }}
           style={{ width: sizePx, height: sizePx }}
           className="cursor-grab active:cursor-grabbing"
-          title="左键拖动/戳一戳 · 右键快捷输入"
+          title="左键拖动/互动 · 右键开关控制"
         />
 
-        {inputOpen && (
+        {menuOpen && (
           <div
             style={{ boxShadow: "var(--mio-shadow-float)" }}
-            className="mio-glass mt-1 flex w-[236px] items-center gap-1 rounded-full py-1 pl-3 pr-1"
+            className="mio-glass mt-1 flex items-center gap-1 rounded-full p-1"
           >
-            <input
-              autoFocus
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  void handleQuickSend();
-                } else if (e.key === "Escape") {
-                  setInputOpen(false);
-                }
+            <IconButton
+              label="互动一下"
+              size="sm"
+              onClick={() => {
+                handlePoke();
+                setMenuOpen(false);
               }}
-              placeholder="吩咐 Mio…"
-              className="min-w-0 flex-1 border-0 bg-transparent text-[12px] text-[var(--mio-text)] outline-none placeholder:text-[var(--mio-text-muted)]"
-            />
-            <IconButton label="发送" size="sm" onClick={() => void handleQuickSend()}>
-              <AppIcons.Send className="h-3.5 w-3.5 text-[var(--mio-accent)]" />
+              className="rounded-full"
+            >
+              <AppIcons.Pets className="h-3.5 w-3.5 text-[var(--mio-accent)]" />
             </IconButton>
-            <IconButton label="关闭桌宠" size="sm" danger onClick={() => void handleCloseOverlay()}>
+            <IconButton
+              label="关闭桌面伙伴"
+              size="sm"
+              danger
+              onClick={() => void handleCloseOverlay()}
+              className="rounded-full"
+            >
               <AppIcons.Close className="h-3.5 w-3.5" />
             </IconButton>
           </div>

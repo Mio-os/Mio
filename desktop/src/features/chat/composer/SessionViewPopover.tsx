@@ -6,7 +6,7 @@ import { Popover } from "@/designsystem/components/Popover";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useNodeStore } from "@/store/nodeStore";
 
-export type SessionViewMode = "chat" | "trace" | "stats";
+export type SessionViewMode = "chat" | "observer" | "trace" | "stats";
 
 interface SessionViewPopoverProps {
   open: boolean;
@@ -18,6 +18,7 @@ interface SessionViewPopoverProps {
 
 const VIEW_ROWS: { id: SessionViewMode; label: string; Icon: typeof AppIcons.ViewChat }[] = [
   { id: "chat", label: "对话", Icon: AppIcons.ViewChat },
+  { id: "observer", label: "实况", Icon: AppIcons.ViewObserver },
   { id: "trace", label: "轨迹", Icon: AppIcons.ViewTrace },
   { id: "stats", label: "统计", Icon: AppIcons.ViewStats },
 ];

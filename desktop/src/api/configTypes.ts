@@ -497,11 +497,14 @@ export interface NetworkLogEntry {
 
 export interface SessionLogRecord {
   seq?: number;
+  ts?: number;
   timestamp?: number;
+  sessionId?: string;
   kind?: string;
   type?: string;
   summary?: string;
   detail?: string;
+  payload?: Record<string, unknown>;
   [key: string]: unknown;
 }
 

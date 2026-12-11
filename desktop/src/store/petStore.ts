@@ -241,7 +241,7 @@ export const usePetStore = create<PetStoreState>((set, get) => {
       const cur = get();
       if (!cur.running && !cur.inAppEnabled && !cur.desktopOverlayEnabled) {
         const next = persist({ inAppEnabled: true, running: true });
-        set({ ...next, notice: "已自动开启应用内显示并启动桌宠" });
+        set({ ...next, notice: "已自动开启应用内显示并启动伙伴" });
         void syncNativeOverlay(next);
         return;
       }

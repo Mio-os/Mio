@@ -1,6 +1,7 @@
 import type { MioBackendClient } from "@/api/mioClient";
 import { applyPartPatches } from "@/api/partPatch";
 import { useCreationStore } from "@/features/creation/creationStore";
+import { useObserverStore } from "./observerStore";
 import type {
   Assistant,
   ChatMessage,
@@ -139,6 +140,7 @@ export function dispatchServerEvent(
   env: ServerEventEnvelope,
   onHeartbeat: (ms: number) => void,
 ) {
+  useObserverStore.getState().ingestServerEvent(env);
   const ev = env.event;
   switch (ev.type) {
     case "heartbeat": {
