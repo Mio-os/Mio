@@ -253,7 +253,11 @@ function drawMioBlobFrame(
   ctx.restore();
 }
 
-/** 离屏生成内置默认宠「Mio 小团子」12 套状态帧，零图片包体积、开箱即用。 */
+/**
+ * 离屏渐进生成内置默认宠「Mio 小团子」12 套状态帧：
+ * - 首帧仅同步绘制 `idle` 6 帧（约 3–5ms），彻底消除首次打开伙伴页一次性绘制 59 张 Canvas 的主线程卡顿；
+ * - 其余 11 套动作在浏览器空闲时间分帧预热（每片 1 组），未预热到就被点播时自动按需瞬时补绘。
+ */
 export function buildBuiltInMioPack(edgePx = 224): LoadedPetPack {
   const size = Math.max(160, Math.min(280, edgePx));
   const specs: [PetClipId, number, number, boolean][] = [
@@ -270,11 +274,18 @@ export function buildBuiltInMioPack(edgePx = 224): LoadedPetPack {
     ["done", 6, 10, false],
     ["error", 4, 8, false],
   ];
-
+  const specMap = new Map(specs.map((sp) => [sp[0], sp] as const));
   const clips: Partial<Record<PetClipId, LoadedPetClip>> = {};
   let firstIdleCanvas: HTMLCanvasElement | null = null;
+  let disposed = false;
+  let idleHandle: number | null = null;
+  let timerHandle: number | null = null;
 
-  for (const [id, count, fps, loop] of specs) {
+  const ensureClip = (clipId: PetClipId) => {
+    if (clips[clipId]) return;
+    const sp = specMap.get(clipId);
+    if (!sp) return;
+    const [id, count, fps, loop] = sp;
     const frames = [];
     for (let i = 0; i < count; i++) {
       const canvas = document.createElement("canvas");
@@ -286,7 +297,36 @@ export function buildBuiltInMioPack(edgePx = 224): LoadedPetPack {
       frames.push({ source: canvas, rect: { x: 0, y: 0, w: size, h: size } });
     }
     clips[id] = { id, frames, fps, loop };
-  }
+  };
+
+  // 首帧仅同步准备 idle，零阻塞立即可绘
+  ensureClip("idle");
+
+  // 其余 11 套动作逐组在空闲帧渐进生成，不抢占首屏与交互帧预算
+  const remaining = specs.slice(1).map((sp) => sp[0]);
+  let cursor = 0;
+  const scheduleNext = () => {
+    if (disposed || cursor >= remaining.length) return;
+    const step = () => {
+      idleHandle = null;
+      timerHandle = null;
+      if (disposed) return;
+      while (cursor < remaining.length && clips[remaining[cursor]]) {
+        cursor += 1;
+      }
+      if (cursor < remaining.length) {
+        ensureClip(remaining[cursor]);
+        cursor += 1;
+        scheduleNext();
+      }
+    };
+    if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
+      idleHandle = window.requestIdleCallback(step, { timeout: 1200 });
+    } else if (typeof window !== "undefined") {
+      timerHandle = window.setTimeout(step, 24);
+    }
+  };
+  scheduleNext();
 
   return {
     entry: {
@@ -301,10 +341,20 @@ export function buildBuiltInMioPack(edgePx = 224): LoadedPetPack {
     anchor: { x: 0.5, y: 0.9 },
     defaultFacing: "right",
     clips,
+    declaredClips: specs.map((sp) => sp[0]),
+    ensureClip,
     lines: DEFAULT_LINES,
     contentInsets: firstIdleCanvas
       ? measureCanvasContentInsets(firstIdleCanvas)
       : { left: 0.14, top: 0.14, right: 0.14, bottom: 0.08 },
-    dispose: () => {},
+    dispose: () => {
+      disposed = true;
+      if (idleHandle !== null && typeof window !== "undefined" && "cancelIdleCallback" in window) {
+        window.cancelIdleCallback(idleHandle);
+      }
+      if (timerHandle !== null && typeof window !== "undefined") {
+        window.clearTimeout(timerHandle);
+      }
+    },
   };
 }

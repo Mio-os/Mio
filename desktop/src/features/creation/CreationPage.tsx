@@ -12,22 +12,23 @@ type CreationMode = "image" | "video";
 
 interface CreationPageProps {
   onBack: () => void;
+  visible?: boolean;
 }
 
 /**
- * 全屏覆盖页：创作库（文件夹凸耳外壳 + 图片/视频创作工作台 + 实时任务队列 + 瀑布流作品画廊）。
+ * 全屏覆盖页：创作库（文件夹凸耳外壳 + 图片/视频创作工作台 + 实时任务队列 + 瀑布流作品画廊；隐藏时暂停轮询零耗电）。
  */
-export function CreationPage(_props: CreationPageProps) {
+export function CreationPage({ visible = true }: CreationPageProps) {
   const [mode, setMode] = useState<CreationMode>("image");
   const client = useNodeStore((s) => s.client);
   const store = useCreationStore();
 
   useEffect(() => {
-    if (!client) return;
+    if (!visible || !client) return;
     void store.hydrate(client);
-  }, [client]);
+  }, [visible, client]);
 
-  // 有活跃 ComfyUI / 视频任务时每 4 秒轻量轮询兜底（与 SSE 失效刷新互补）
+  // 有活跃 ComfyUI / 视频任务且当前页可见时每 4 秒轻量轮询兜底（与 SSE 失效刷新互补）
   const activeVideoCount = store.videoTasks.filter(isVideoTaskActive).length;
   const activeComfyCount = store.comfyJobs.filter(
     (j) => j.owner === "library" && j.state !== "已保存" && j.state !== "失败" && j.state !== "已暂停",
@@ -35,12 +36,12 @@ export function CreationPage(_props: CreationPageProps) {
   const hasRunning = activeVideoCount > 0 || activeComfyCount > 0;
 
   useEffect(() => {
-    if (!client || !hasRunning) return;
+    if (!visible || !client || !hasRunning) return;
     const timer = window.setInterval(() => {
       void store.refreshWorks(client);
     }, 4000);
     return () => window.clearInterval(timer);
-  }, [client, hasRunning]);
+  }, [visible, client, hasRunning]);
 
   const completedVideos = store.videoTasks.filter((t) => t.phase === "DONE");
 

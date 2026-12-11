@@ -7,6 +7,7 @@ import {
 } from "@/api/localSidecar";
 import { HttpMioClient, type MioBackendClient } from "@/api/mioClient";
 import type { SavedNodeProfile, ServerInfoResponse } from "@/api/types";
+import { purgeNodeSwrSnapshots } from "./pageCacheStore";
 
 export { LOCAL_SIDECAR_NODE_ID };
 
@@ -136,6 +137,7 @@ export const useNodeStore = create<NodeState>((set, get) => {
     },
 
     removeNode(id) {
+      purgeNodeSwrSnapshots(id);
       const prev = get().nodes.filter((n) => n.id !== id);
       const next = prev.length > 0 ? prev : [DEFAULT_NODE];
       persistNodes(next);

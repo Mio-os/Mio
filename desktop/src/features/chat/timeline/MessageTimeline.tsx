@@ -14,6 +14,7 @@ interface MessageTimelineProps {
   loading: boolean;
   autoFollow: boolean;
   bottomInset?: number;
+  visible?: boolean;
   onRegenerate: (messageId: string) => void;
   onDelete: (messageId: string) => void;
   onSelectVersion: (versionId: string) => void;
@@ -46,6 +47,7 @@ export function MessageTimeline({
   loading,
   autoFollow,
   bottomInset = 152,
+  visible = true,
   onRegenerate,
   onDelete,
   onSelectVersion,
@@ -116,7 +118,7 @@ export function MessageTimeline({
 
   const handleScroll = useCallback(() => {
     const el = scrollRef.current;
-    if (!el) return;
+    if (!el || el.clientHeight === 0) return;
     const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
     const nearBottom = distance <= BOTTOM_THRESHOLD_PX;
     stickRef.current = nearBottom;
@@ -130,7 +132,19 @@ export function MessageTimeline({
   }, [items.length, virtualizer]);
 
   useEffect(() => {
-    if (!autoFollow || !stickRef.current) return;
+    if (!visible) return;
+    const id = window.requestAnimationFrame(() => {
+      virtualizer.measure();
+      const el = scrollRef.current;
+      if (el && stickRef.current) {
+        el.scrollTop = el.scrollHeight;
+      }
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [visible, virtualizer]);
+
+  useEffect(() => {
+    if (!visible || !autoFollow || !stickRef.current) return;
     const id = window.requestAnimationFrame(() => {
       const el = scrollRef.current;
       if (el && stickRef.current) {
@@ -138,7 +152,7 @@ export function MessageTimeline({
       }
     });
     return () => window.cancelAnimationFrame(id);
-  }, [autoFollow, items.length, liveReply?.rev]);
+  }, [visible, autoFollow, items.length, liveReply?.rev]);
 
   const pinnedUser = useMemo(() => {
     if (!pinUserMessage || items.length === 0) return null;

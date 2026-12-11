@@ -97,6 +97,41 @@ export default defineConfig({
       "@": path.resolve(__dirname, "./src"),
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        // 将高稳定第三方依赖与业务代码拆离：每次更新 UI 时核心 vendor 哈希不变，保活 WebView2 V8 字节码编译缓存
+        manualChunks(id) {
+          if (!id.includes("node_modules")) return undefined;
+          const norm = id.replace(/\\/g, "/");
+          if (/\/node_modules\/(react|react-dom|scheduler|zustand)\//.test(norm)) {
+            return "vendor-react";
+          }
+          if (/\/node_modules\/lucide-react\//.test(norm)) {
+            return "vendor-icons";
+          }
+          if (/\/node_modules\/katex\//.test(norm)) {
+            return "vendor-katex";
+          }
+          if (
+            /\/node_modules\/(@tanstack|fflate|@material\/material-color-utilities|@tauri-apps)\//.test(
+              norm,
+            )
+          ) {
+            return "vendor-core";
+          }
+          if (
+            /\/node_modules\/(streamdown|@streamdown\/(code|math|mermaid)|remark-|rehype-|unified|mdast-|hast-|micromark)/.test(
+              norm,
+            )
+          ) {
+            return "vendor-markdown";
+          }
+          return undefined;
+        },
+      },
+    },
+  },
   clearScreen: false,
   server: {
     port: 1420,

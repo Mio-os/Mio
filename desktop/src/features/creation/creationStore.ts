@@ -48,12 +48,14 @@ interface CreationState {
   blobUrls: Record<string, string>;
 
   loading: boolean;
+  hydratedAt: number;
   generatingImage: boolean;
   submittingVideo: boolean;
   notice: string | null;
   error: string | null;
 
-  hydrate: (client: MioBackendClient) => Promise<void>;
+  hydrate: (client: MioBackendClient, force?: boolean) => Promise<void>;
+  resetForNodeSwitch: () => void;
   refreshWorks: (client: MioBackendClient) => Promise<void>;
   ensureImageBlobUrl: (client: MioBackendClient, reference: string) => Promise<string | null>;
   ensureVideoBlobUrl: (client: MioBackendClient, taskId: string) => Promise<string | null>;
@@ -83,6 +85,9 @@ export function isVideoTaskActive(task: VideoTask): boolean {
   return ACTIVE_VIDEO_PHASES.has(task.phase);
 }
 
+const CREATION_STALE_MS = 15_000;
+let inflightCreationHydrate: Promise<void> | null = null;
+
 export const useCreationStore = create<CreationState>((set, get) => ({
   imageModels: [],
   providers: [],
@@ -95,6 +100,7 @@ export const useCreationStore = create<CreationState>((set, get) => ({
   blobUrls: {},
 
   loading: false,
+  hydratedAt: 0,
   generatingImage: false,
   submittingVideo: false,
   notice: null,
@@ -102,35 +108,75 @@ export const useCreationStore = create<CreationState>((set, get) => ({
 
   clearFeedback: () => set({ notice: null, error: null }),
 
-  async hydrate(client) {
-    set({ loading: true, error: null });
-    try {
-      const [models, providers, imageProfiles, videoProfiles, images, comfyJobs, videoTasks] =
-        await Promise.all([
-          client.listModels(),
-          client.listProviders(),
-          client.listImageProfiles(),
-          client.listVideoProfiles(),
-          client.listMediaImages(),
-          client.listComfyImageJobs(),
-          client.listVideoTasks(),
-        ]);
-      set({
-        imageModels: models.filter((m) => m.type === "IMAGE"),
-        providers,
-        imageProfiles,
-        videoProfiles,
-        images: [...images].sort((a, b) => (b.time || 0) - (a.time || 0)),
-        comfyJobs,
-        videoTasks: [...videoTasks].sort((a, b) => (b.updated || 0) - (a.updated || 0)),
-        loading: false,
-      });
-    } catch (err) {
-      set({
-        loading: false,
-        error: err instanceof Error ? err.message : String(err),
-      });
+  resetForNodeSwitch() {
+    inflightCreationHydrate = null;
+    for (const url of Object.values(get().blobUrls)) {
+      if (url.startsWith("blob:")) URL.revokeObjectURL(url);
     }
+    set({
+      imageModels: [],
+      providers: [],
+      imageProfiles: [],
+      videoProfiles: [],
+      images: [],
+      comfyJobs: [],
+      videoTasks: [],
+      videoWorkflows: {},
+      blobUrls: {},
+      loading: false,
+      hydratedAt: 0,
+      error: null,
+      notice: null,
+    });
+  },
+
+  async hydrate(client, force = false) {
+    const now = Date.now();
+    if (!force && get().hydratedAt > 0 && now - get().hydratedAt < CREATION_STALE_MS) {
+      return;
+    }
+    if (inflightCreationHydrate) {
+      return inflightCreationHydrate;
+    }
+    const showLoading = get().hydratedAt === 0;
+    if (showLoading) set({ loading: true, error: null });
+    const run = (async () => {
+      try {
+        const [models, providers, imageProfiles, videoProfiles, images, comfyJobs, videoTasks] =
+          await Promise.all([
+            client.listModels(),
+            client.listProviders(),
+            client.listImageProfiles(),
+            client.listVideoProfiles(),
+            client.listMediaImages(),
+            client.listComfyImageJobs(),
+            client.listVideoTasks(),
+          ]);
+        set({
+          imageModels: models.filter((m) => m.type === "IMAGE"),
+          providers,
+          imageProfiles,
+          videoProfiles,
+          images: [...images].sort((a, b) => (b.time || 0) - (a.time || 0)),
+          comfyJobs,
+          videoTasks: [...videoTasks].sort((a, b) => (b.updated || 0) - (a.updated || 0)),
+          loading: false,
+          hydratedAt: Date.now(),
+        });
+      } catch (err) {
+        set({
+          loading: false,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    })();
+    inflightCreationHydrate = run;
+    void run.finally(() => {
+      if (inflightCreationHydrate === run) {
+        inflightCreationHydrate = null;
+      }
+    });
+    return run;
   },
 
   async refreshWorks(client) {

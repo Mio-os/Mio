@@ -12,15 +12,17 @@ interface PetCanvasStageProps {
   pack: LoadedPetPack | null;
   size?: number;
   showActionChips?: boolean;
+  visible?: boolean;
 }
 
 /**
- * 桌宠实时交互预览舞台（点击戳一戳触发互动与气泡，下方芯片条可点播当前包全部可用动作）。
+ * 桌宠实时交互预览舞台（点击戳一戳触发互动与气泡，下方芯片条可点播当前包全部可用动作；隐藏时自动暂停 rAF 零耗电）。
  */
 export function PetCanvasStage({
   pack,
   size = 188,
   showActionChips = true,
+  visible = true,
 }: PetCanvasStageProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [activeClip, setActiveClip] = useState<PetClipId>("idle");
@@ -43,7 +45,7 @@ export function PetCanvasStage({
   }, []);
 
   useEffect(() => {
-    if (!pack) return;
+    if (!pack || !visible) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
@@ -78,7 +80,7 @@ export function PetCanvasStage({
     };
     rafId = window.requestAnimationFrame(render);
     return () => window.cancelAnimationFrame(rafId);
-  }, [pack, activeClip, size]);
+  }, [pack, activeClip, size, visible]);
 
   function playClip(clipId: PetClipId, withLine = true) {
     if (!pack) return;
@@ -104,7 +106,9 @@ export function PetCanvasStage({
   }
 
   const availableClips = pack
-    ? PET_CLIP_ORDER.filter((id) => Boolean(pack.clips[id]?.frames.length))
+    ? pack.declaredClips
+      ? PET_CLIP_ORDER.filter((id) => pack.declaredClips!.includes(id))
+      : PET_CLIP_ORDER.filter((id) => Boolean(pack.clips[id]?.frames.length))
     : [];
 
   return (

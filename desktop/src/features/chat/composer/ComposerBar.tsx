@@ -43,7 +43,10 @@ export function ComposerBar({
   useEffect(() => {
     const el = wrapperRef.current;
     if (!el || !onHeightChange) return;
-    const notify = () => onHeightChange(Math.ceil(el.getBoundingClientRect().height));
+    const notify = () => {
+      const h = Math.ceil(el.getBoundingClientRect().height);
+      if (h > 0) onHeightChange(h);
+    };
     notify();
     if (typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(notify);

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { NetworkLogEntry, SessionLogRecord } from "@/api/configTypes";
+import type { SessionLogRecord } from "@/api/configTypes";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { EntityCard } from "@/designsystem/components/EntityCard";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { SegmentedPill } from "@/designsystem/components/SegmentedPill";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useNodeStore } from "@/store/nodeStore";
+import { usePageCacheStore } from "@/store/pageCacheStore";
 
 type TraceFilter = "all" | "tool" | "llm" | "error";
 type TraceSource = "waterfall" | "network";
@@ -352,39 +353,48 @@ function spanBarColor(span: TraceSpan): string {
 }
 
 /**
- * 升级版会话轨迹瀑布流（支持 Turn/Step/Prompt/Tool 配对耗时条 + 展开完整参数与网络抓包对照）。
+ * 升级版会话轨迹瀑布流（接入共享会话 SWR 缓存：0ms 复用实况/预取日志，后台静默校准不闪转圈）。
  */
-export function SessionTraceView({ sessionId }: { sessionId: string | null }) {
+export function SessionTraceView({
+  sessionId,
+  visible = true,
+}: {
+  sessionId: string | null;
+  visible?: boolean;
+}) {
   const client = useNodeStore((s) => s.client);
+  const activeNodeId = useNodeStore((s) => s.activeNodeId);
+  const cachedLogs = usePageCacheStore((s) => (sessionId ? s.sessionLogs[sessionId] : undefined));
+  const netLogs = usePageCacheStore((s) => s.networkLogs);
+  const ensureSessionInsights = usePageCacheStore((s) => s.ensureSessionInsights);
+
+  const records = cachedLogs?.records ?? [];
   const [source, setSource] = useState<TraceSource>("waterfall");
   const [filter, setFilter] = useState<TraceFilter>("all");
-  const [records, setRecords] = useState<SessionLogRecord[]>([]);
-  const [netLogs, setNetLogs] = useState<NetworkLogEntry[]>([]);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const load = useCallback(async () => {
-    if (!client) {
-      setRecords([]);
-      setNetLogs([]);
-      return;
-    }
-    setLoading(true);
-    try {
-      const [logs, net] = await Promise.all([
-        sessionId ? client.readSessionLogs(sessionId).catch(() => []) : Promise.resolve([]),
-        client.listNetworkLogs().catch(() => []),
-      ]);
-      setRecords(logs);
-      setNetLogs(net);
-    } finally {
-      setLoading(false);
-    }
-  }, [client, sessionId]);
+  const load = useCallback(
+    async (force = false) => {
+      if (!client) return;
+      const hasWarmData = Boolean(cachedLogs) || netLogs.length > 0;
+      if (force || !hasWarmData) setLoading(true);
+      try {
+        await ensureSessionInsights(client, activeNodeId, sessionId, {
+          includeNet: true,
+          force,
+        });
+      } finally {
+        setLoading(false);
+      }
+    },
+    [client, activeNodeId, sessionId, cachedLogs, netLogs.length, ensureSessionInsights],
+  );
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (!visible) return;
+    void load(false);
+  }, [visible, load]);
 
   const turns = useMemo(() => buildTurns(records), [records]);
 
@@ -434,13 +444,13 @@ export function SessionTraceView({ sessionId }: { sessionId: string | null }) {
                 ]}
               />
             )}
-            <IconButton label="刷新轨迹" size="sm" onClick={() => void load()} disabled={loading}>
+            <IconButton label="刷新轨迹" size="sm" onClick={() => void load(true)} disabled={loading}>
               <AppIcons.Refresh className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
             </IconButton>
           </div>
         </div>
 
-        {loading ? (
+        {loading && records.length === 0 && netLogs.length === 0 ? (
           <div className="flex justify-center py-12">
             <AppIcons.Loading className="h-5 w-5 animate-spin text-[var(--mio-accent)]" />
           </div>

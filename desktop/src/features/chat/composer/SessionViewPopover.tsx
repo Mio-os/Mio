@@ -4,8 +4,10 @@ import { HostDirectoryBrowserPanel } from "@/designsystem/components/HostDirecto
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
 import { Popover } from "@/designsystem/components/Popover";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { useChatStore } from "@/store/chatStore";
 import type { SessionViewMode } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
+import { usePageCacheStore } from "@/store/pageCacheStore";
 
 export type { SessionViewMode };
 
@@ -122,6 +124,17 @@ export function SessionViewPopover({
               <button
                 key={id}
                 type="button"
+                onMouseEnter={() => {
+                  if (id === "chat") return;
+                  const { client: c, activeNodeId } = useNodeStore.getState();
+                  const sid = useChatStore.getState().activeSessionId;
+                  if (c && sid) {
+                    void usePageCacheStore.getState().ensureSessionInsights(c, activeNodeId, sid, {
+                      includeSubagents: id === "observer",
+                      includeNet: id === "trace",
+                    });
+                  }
+                }}
                 onClick={() => {
                   onSelectView(id);
                   onClose();

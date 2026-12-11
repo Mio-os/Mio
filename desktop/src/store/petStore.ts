@@ -103,6 +103,8 @@ interface PetStoreState extends PetSettings {
   clearBanner: () => void;
 }
 
+let inflightInitPacks: Promise<void> | null = null;
+
 export const usePetStore = create<PetStoreState>((set, get) => {
   const initial = loadSavedSettings();
 
@@ -139,23 +141,34 @@ export const usePetStore = create<PetStoreState>((set, get) => {
     clearBanner: () => set({ notice: null, error: null }),
 
     async initPacks() {
+      if (get().packs.length > 0 && get().loadedPack) return;
+      if (inflightInitPacks) return inflightInitPacks;
       set({ loadingPack: true, error: null });
-      try {
-        const packs = await listPetPacks();
-        const curId = get().selectedPackId;
-        const validId = packs.some((p) => p.id === curId) ? curId : BUILTIN_PACK_ID;
-        const prev = get().loadedPack;
-        const loaded = await loadPetPack(validId);
-        prev?.dispose();
-        const next = persist({ selectedPackId: validId });
-        set({ ...next, packs, loadedPack: loaded, loadingPack: false });
-        void syncNativeOverlay(next);
-      } catch (err) {
-        set({
-          loadingPack: false,
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
+      const run = (async () => {
+        try {
+          const packs = await listPetPacks();
+          const curId = get().selectedPackId;
+          const validId = packs.some((p) => p.id === curId) ? curId : BUILTIN_PACK_ID;
+          const prev = get().loadedPack;
+          const loaded = await loadPetPack(validId);
+          prev?.dispose();
+          const next = persist({ selectedPackId: validId });
+          set({ ...next, packs, loadedPack: loaded, loadingPack: false });
+          void syncNativeOverlay(next);
+        } catch (err) {
+          set({
+            loadingPack: false,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+      })();
+      inflightInitPacks = run;
+      void run.finally(() => {
+        if (inflightInitPacks === run) {
+          inflightInitPacks = null;
+        }
+      });
+      return run;
     },
 
     async selectPack(packId) {

@@ -142,6 +142,10 @@ export interface LoadedPetPack {
   anchor: PetAnchorRatio;
   defaultFacing: PetFacing;
   clips: Partial<Record<PetClipId, LoadedPetClip>>;
+  /** 该动画包声明的全部动作 ID（含尚未完成空闲分帧预热的内置动作）。 */
+  declaredClips?: readonly PetClipId[];
+  /** 按需即时生成指定动作帧（避免首次进入页面一次性绘制几十张 Canvas 卡死主线程）。 */
+  ensureClip?: (clipId: PetClipId) => void;
   lines: Partial<Record<PetClipId, string[]>>;
   contentInsets: PetContentInsets;
   dispose: () => void;
@@ -293,6 +297,9 @@ export function resolveClipWithFallback(
   clipId: PetClipId,
 ): LoadedPetClip | null {
   for (const cand of PET_CLIP_FALLBACK[clipId]) {
+    if (!pack.clips[cand] && pack.ensureClip) {
+      pack.ensureClip(cand);
+    }
     const found = pack.clips[cand];
     if (found && found.frames.length > 0) return found;
   }

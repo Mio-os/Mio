@@ -6,27 +6,39 @@ import { ChatPage } from "@/features/chat/ChatPage";
 import { ChatTopBarLeftActions, ChatTopBarRightActions } from "@/features/chat/ChatTopBarActions";
 import { ChatSidebar } from "@/features/chat/sidebar/ChatSidebar";
 import { CreationPage } from "@/features/creation/CreationPage";
+import { useCreationStore } from "@/features/creation/creationStore";
 import { HomePage } from "@/features/home/HomePage";
 import { InAppPetHost } from "@/features/pets/InAppPetHost";
 import { PetsPage } from "@/features/pets/PetsPage";
 import { SettingsPage } from "@/features/settings/SettingsPage";
 import { filterSessionsByWorkspace, useChatStore } from "@/store/chatStore";
 import { SIDEBAR_MIN_W, useLayoutStore } from "@/store/layoutStore";
-import { useNavStore } from "@/store/navStore";
+import { useNavStore, type AppPage } from "@/store/navStore";
 import {
   hadPreviousNodeConnection,
   LOCAL_SIDECAR_NODE_ID,
   useNodeStore,
 } from "@/store/nodeStore";
+import { usePageCacheStore } from "@/store/pageCacheStore";
+import { usePetStore } from "@/store/petStore";
 import { usePreferencesStore } from "@/store/preferencesStore";
 import { useThemeStore } from "@/store/themeStore";
 import { useWindowFluid } from "./useWindowTier";
 
+function scheduleIdleWork(fn: () => void, timeout = 1800): () => void {
+  if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
+    const id = window.requestIdleCallback(fn, { timeout });
+    return () => window.cancelIdleCallback(id);
+  }
+  const id = window.setTimeout(fn, 260);
+  return () => window.clearTimeout(id);
+}
+
 /**
- * 桌面端顶层外壳（统一左栏 + 五大一级页舞台 + 右侧节点抽屉）：
- * - 左侧栏常驻：顶部工作区切换 + 中部工作区隔离会话列表 + 底部四格主导航 Dock；
- * - 点击任意会话或新建对话自动切回 `ChatPage`；
- * - 主舞台按 `navStore.activePage` 在 `chat / home / pets / creation / settings` 间切换。
+ * 桌面端顶层外壳（整幅剪裁画布 + 轻量热保活五大主舞台 + 启动空闲预热与悬停预取）：
+ * - 已访问主页面切换时不卸载组件树，隐藏时自动暂停动画/轮询，二次切回 0ms 瞬切；
+ * - 启动首屏稳定后自动空闲预热主页统计、桌宠动画包与当前会话日志，消除首次进入顿挫；
+ * - 鼠标悬停顶部导航胶囊 55ms 提前预取目标页数据，点击瞬间即刻出图。
  */
 export function AppShell() {
   const node = useNodeStore();
@@ -34,12 +46,33 @@ export function AppShell() {
   const nav = useNavStore();
   const sidebarWidth = useLayoutStore((s) => s.sidebarWidth);
   const [sidebarResizing, setSidebarResizing] = useState(false);
+  const [visitedPages, setVisitedPages] = useState<ReadonlySet<AppPage>>(
+    () => new Set<AppPage>(["chat", nav.activePage]),
+  );
   const fluid = useWindowFluid();
   const sidebarAllowedRef = useRef(fluid.sidebarAllowed);
   sidebarAllowedRef.current = fluid.sidebarAllowed;
 
+  useEffect(() => {
+    setVisitedPages((prev) => {
+      if (prev.has(nav.activePage)) return prev;
+      const next = new Set(prev);
+      next.add(nav.activePage);
+      return next;
+    });
+  }, [nav.activePage]);
+
+  // 同步当前节点 SWR 磁盘底稿，确保冷启/切节点首帧 0ms 即有历史数据
+  useEffect(() => {
+    usePageCacheStore.getState().switchNode(node.activeNodeId);
+  }, [node.activeNodeId]);
+
   const handleConnect = useCallback(async () => {
+    const targetNodeId = useNodeStore.getState().activeNodeId;
     chat.resetForNodeSwitch();
+    useCreationStore.getState().resetForNodeSwitch();
+    usePageCacheStore.getState().switchNode(targetNodeId);
+
     await node.connectActiveNode(
       async (client) => {
         await chat.hydrateFromClient(client);
@@ -48,6 +81,20 @@ export function AppShell() {
         chat.handleServerEvent(useNodeStore.getState().client, env, (ms) =>
           useNodeStore.getState().setHeartbeat(ms),
         );
+        const ev = env.event;
+        if (
+          ev.type === "terminal" ||
+          ev.type === "invalidate" ||
+          ev.type === "display_stats" ||
+          ev.type === "hook_executed"
+        ) {
+          usePageCacheStore.getState().markUsageStale();
+          const targetSid =
+            "sessionId" in ev && typeof ev.sessionId === "string"
+              ? ev.sessionId
+              : useChatStore.getState().activeSessionId;
+          usePageCacheStore.getState().markSessionLogsStale(targetSid);
+        }
       },
     );
   }, [chat, node]);
@@ -58,6 +105,7 @@ export function AppShell() {
     bootedRef.current = true;
     useThemeStore.getState().syncDocument();
     usePreferencesStore.getState().syncDocument();
+    usePageCacheStore.getState().switchNode(useNodeStore.getState().activeNodeId);
     const prefs = usePreferencesStore.getState();
     if (prefs.startupPage === "home") {
       nav.setActivePage("home");
@@ -75,6 +123,38 @@ export function AppShell() {
         .catch(() => {});
     }
   }, [handleConnect, nav]);
+
+  // 启动空闲期后台预热：桌宠内置包渐进绘制（零主线程卡顿）
+  useEffect(() => {
+    return scheduleIdleWork(() => {
+      void usePetStore.getState().initPacks();
+    }, 1500);
+  }, []);
+
+  // 节点连上且首屏稳定后，空闲期静默预热主页用量统计与当前会话洞察日志
+  useEffect(() => {
+    if (node.status !== "connected" || !node.client) return;
+    const client = node.client;
+    const activeNodeId = node.activeNodeId;
+    return scheduleIdleWork(() => {
+      void usePageCacheStore.getState().ensureUsageStats(client, activeNodeId);
+      const sid = useChatStore.getState().activeSessionId;
+      if (sid) {
+        void usePageCacheStore.getState().ensureSessionInsights(client, activeNodeId, sid);
+      }
+    }, 1800);
+  }, [node.status, node.client, node.activeNodeId]);
+
+  const handlePrefetchPage = useCallback((page: AppPage) => {
+    const { client, activeNodeId } = useNodeStore.getState();
+    if (page === "home") {
+      void usePageCacheStore.getState().ensureUsageStats(client, activeNodeId);
+    } else if (page === "pets") {
+      void usePetStore.getState().initPacks();
+    } else if (page === "creation" && client) {
+      void useCreationStore.getState().hydrate(client);
+    }
+  }, []);
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -114,14 +194,21 @@ export function AppShell() {
   );
   const sidebarVisible = fluid.sidebarAllowed && chat.sidebarOpen;
 
+  const isChat = nav.activePage === "chat";
+  const isHome = nav.activePage === "home";
+  const isPets = nav.activePage === "pets";
+  const isCreation = nav.activePage === "creation";
+  const isSettings = nav.activePage === "settings";
+
   return (
     <DesktopFolderFrame
       activePage={nav.activePage}
       onSelectPage={nav.setActivePage}
+      onPrefetchPage={handlePrefetchPage}
       fluid={fluid}
       leftSubtitle={activeWorkspace?.name}
       leftSlot={
-        nav.activePage === "chat" ? (
+        isChat ? (
           <ChatTopBarLeftActions
             sidebarAllowed={fluid.sidebarAllowed}
             buttonSize={fluid.buttonSize}
@@ -130,7 +217,7 @@ export function AppShell() {
         ) : undefined
       }
       rightSlot={
-        nav.activePage === "chat" ? (
+        isChat ? (
           <ChatTopBarRightActions
             connected={connected}
             buttonSize={fluid.buttonSize}
@@ -140,7 +227,11 @@ export function AppShell() {
       }
     >
       <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden text-[var(--mio-text)]">
-        {nav.activePage === "chat" && (
+        {/* 1. 工作主舞台（含悬浮侧栏 + 对话/实况/轨迹/统计） */}
+        <div
+          aria-hidden={!isChat}
+          className={isChat ? "flex min-h-0 min-w-0 flex-1 overflow-hidden" : "hidden"}
+        >
           <div
             aria-hidden={!sidebarVisible}
             style={{
@@ -186,15 +277,49 @@ export function AppShell() {
               />
             </div>
           </div>
+          <ChatPage connected={connected} visible={isChat} />
+        </div>
+
+        {/* 2. 主页（首次访问后热保活） */}
+        {visitedPages.has("home") && (
+          <div
+            aria-hidden={!isHome}
+            className={isHome ? "flex min-h-0 min-w-0 flex-1 overflow-hidden" : "hidden"}
+          >
+            <HomePage onBack={backToChat} visible={isHome} />
+          </div>
         )}
 
-        {nav.activePage === "chat" && <ChatPage connected={connected} />}
-        {nav.activePage === "home" && <HomePage onBack={backToChat} />}
-        {nav.activePage === "pets" && <PetsPage onBack={backToChat} />}
-        {nav.activePage === "creation" && <CreationPage onBack={backToChat} />}
-        {nav.activePage === "settings" && (
-          <SettingsPage onBack={backToChat} onConnect={() => void handleConnect()} />
+        {/* 3. 伙伴（首次访问后热保活，隐藏时自动暂停 Canvas rAF） */}
+        {visitedPages.has("pets") && (
+          <div
+            aria-hidden={!isPets}
+            className={isPets ? "flex min-h-0 min-w-0 flex-1 overflow-hidden" : "hidden"}
+          >
+            <PetsPage onBack={backToChat} visible={isPets} />
+          </div>
         )}
+
+        {/* 4. 创作库（首次访问后热保活，隐藏时自动暂停任务轮询） */}
+        {visitedPages.has("creation") && (
+          <div
+            aria-hidden={!isCreation}
+            className={isCreation ? "flex min-h-0 min-w-0 flex-1 overflow-hidden" : "hidden"}
+          >
+            <CreationPage onBack={backToChat} visible={isCreation} />
+          </div>
+        )}
+
+        {/* 5. 设置（首次访问后热保活，切回原地保留左侧目录与滚动位置） */}
+        {visitedPages.has("settings") && (
+          <div
+            aria-hidden={!isSettings}
+            className={isSettings ? "flex min-h-0 min-w-0 flex-1 overflow-hidden" : "hidden"}
+          >
+            <SettingsPage onBack={backToChat} onConnect={() => void handleConnect()} />
+          </div>
+        )}
+
         <InAppPetHost />
       </div>
     </DesktopFolderFrame>
