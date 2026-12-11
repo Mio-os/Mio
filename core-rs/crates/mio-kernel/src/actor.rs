@@ -1,3 +1,4 @@
+use crate::memory_extractor::MemoryAutoExtractor;
 use crate::runner::{now_epoch_ms, ActiveReplyState, ChatTurnRunner, TurnOutcome, TurnSpec};
 use mio_agent::SessionInbox;
 use mio_db::MioDb;
@@ -94,6 +95,7 @@ pub struct SessionActor {
     workspaces: Arc<WorkspaceStore>,
     skills: Arc<SkillStore>,
     memory: MemoryStore,
+    memory_extractor: MemoryAutoExtractor,
     trace: SessionTraceStore,
     inbox: SessionInbox,
     live_state: Arc<Mutex<ActiveReplyState>>,
@@ -116,6 +118,7 @@ impl SessionActor {
         workspaces: Arc<WorkspaceStore>,
         skills: Arc<SkillStore>,
         memory: MemoryStore,
+        memory_extractor: MemoryAutoExtractor,
         trace: SessionTraceStore,
     ) -> mpsc::Sender<SessionCommand> {
         let (tx, rx) = mpsc::channel(64);
@@ -134,6 +137,7 @@ impl SessionActor {
             workspaces,
             skills,
             memory,
+            memory_extractor,
             trace,
             inbox: SessionInbox::new(),
             live_state: Arc::new(Mutex::new(ActiveReplyState::default())),
@@ -366,6 +370,7 @@ impl SessionActor {
             workspaces: self.workspaces.clone(),
             skills: self.skills.clone(),
             memory: self.memory.clone(),
+            memory_extractor: self.memory_extractor.clone(),
             trace: self.trace.clone(),
         };
         let self_tx = self.self_tx.clone();

@@ -350,6 +350,75 @@ impl MemoryStore {
         Ok(())
     }
 
+    pub fn is_message_consolidated(
+        &self,
+        scope: &MemoryScope,
+        message_id: &str,
+    ) -> Result<bool, KnowledgeError> {
+        let norm = scope.normalized();
+        let conn = self.conn.lock().expect("memory db lock poisoned");
+        let found: Option<i64> = conn
+            .query_row(
+                "SELECT consolidated_at FROM memory_progress
+                 WHERE scope_type = ?1 AND scope_id = ?2 AND message_id = ?3",
+                params![norm.scope_type.as_db_str(), norm.id, message_id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Ok(found.is_some())
+    }
+
+    pub fn mark_message_consolidated(
+        &self,
+        scope: &MemoryScope,
+        message_id: &str,
+    ) -> Result<(), KnowledgeError> {
+        let norm = scope.normalized();
+        let conn = self.conn.lock().expect("memory db lock poisoned");
+        conn.execute(
+            "INSERT OR REPLACE INTO memory_progress
+             (scope_type, scope_id, message_id, consolidated_at)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![norm.scope_type.as_db_str(), norm.id, message_id, now_epoch_ms()],
+        )?;
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn record_change(
+        &self,
+        run_id: &str,
+        scope: &MemoryScope,
+        category: MemoryCategory,
+        file_name: &str,
+        operation: &str,
+        summary: &str,
+        source_session: &str,
+        source_message: &str,
+    ) -> Result<(), KnowledgeError> {
+        let norm = scope.normalized();
+        let now = now_epoch_ms();
+        let conn = self.conn.lock().expect("memory db lock poisoned");
+        conn.execute(
+            "INSERT INTO memory_changes
+             (run_id, at, scope_type, scope_id, category, file_name, operation, summary, fact_key, source_session, source_message, source_file, lineage, source_at, forgotten)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, '', ?9, ?10, '', '', ?2, 0)",
+            params![
+                run_id,
+                now,
+                norm.scope_type.as_db_str(),
+                norm.id,
+                category.as_db_str(),
+                file_name,
+                operation,
+                summary,
+                source_session,
+                source_message,
+            ],
+        )?;
+        Ok(())
+    }
+
     /// 拼装 4 个标准记忆宏（`memory_global`、`profile_global`、`memory_workspace`、`profile_workspace` 及驼峰别名）。
     pub fn build_prompt_macros(&self, workspace_id: Option<&str>) -> HashMap<String, String> {
         let mut map = HashMap::new();

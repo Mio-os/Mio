@@ -18,6 +18,7 @@ const SOURCE_PART_BYTES: usize = 512 * 1024;
 const RRF_K: f32 = 60.0;
 
 pub type ChunkEmbedder<'a> = (&'a str, &'a dyn Fn(&[String]) -> Vec<Vec<f32>>);
+pub type DocChunks = (String, Vec<(String, String)>);
 
 #[derive(Debug, Error)]
 pub enum KnowledgeError {
@@ -304,6 +305,83 @@ impl KnowledgeStore {
         Ok(())
     }
 
+    pub fn import_document_with_precomputed_vectors(
+        &self,
+        kb_id: &str,
+        file_name: &str,
+        mime: &str,
+        bytes: &[u8],
+        model_id: Option<&str>,
+        vectors: Option<&[Vec<f32>]>,
+    ) -> Result<KnowledgeDocument, KnowledgeError> {
+        let embedder_closure = |chunks: &[String]| -> Vec<Vec<f32>> {
+            match vectors {
+                Some(v) => v.iter().take(chunks.len()).cloned().collect(),
+                None => Vec::new(),
+            }
+        };
+        let emb_opt: Option<ChunkEmbedder<'_>> = match (model_id, vectors) {
+            (Some(mid), Some(_)) if !mid.trim().is_empty() => Some((mid, &embedder_closure)),
+            _ => None,
+        };
+        self.import_document_with_embeddings(kb_id, file_name, mime, bytes, emb_opt)
+    }
+
+    pub fn list_chunks_for_kb(&self, kb_id: &str) -> Result<Vec<(String, String)>, KnowledgeError> {
+        let conn = self.conn.lock().expect("knowledge db lock poisoned");
+        let mut stmt = conn.prepare("SELECT id, text FROM knowledge_chunk WHERE kb_id = ?1")?;
+        let rows = stmt
+            .query_map(params![kb_id], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    pub fn list_chunks_for_doc(&self, doc_id: &str) -> Result<Option<DocChunks>, KnowledgeError> {
+        let conn = self.conn.lock().expect("knowledge db lock poisoned");
+        let kb_id: Option<String> = conn
+            .query_row(
+                "SELECT kb_id FROM knowledge_document WHERE id = ?1",
+                params![doc_id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let Some(kb_id) = kb_id else {
+            return Ok(None);
+        };
+        let mut stmt = conn.prepare("SELECT id, text FROM knowledge_chunk WHERE doc_id = ?1")?;
+        let rows = stmt
+            .query_map(params![doc_id], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(Some((kb_id, rows)))
+    }
+
+    pub fn update_chunk_embeddings(
+        &self,
+        model_id: &str,
+        updates: &[(String, Vec<f32>)],
+    ) -> Result<usize, KnowledgeError> {
+        if updates.is_empty() {
+            return Ok(0);
+        }
+        let mut conn = self.conn.lock().expect("knowledge db lock poisoned");
+        let tx = conn.transaction()?;
+        let mut updated = 0usize;
+        for (chunk_id, vec) in updates {
+            if vec.is_empty() {
+                continue;
+            }
+            let blob = encode_embedding(vec);
+            let dim = vec.len() as i32;
+            tx.execute(
+                "UPDATE knowledge_chunk SET embedding = ?1, model = ?2, dim = ?3 WHERE id = ?4",
+                params![blob, model_id, dim, chunk_id],
+            )?;
+            updated += 1;
+        }
+        tx.commit()?;
+        Ok(updated)
+    }
+
     /// 重建单个文档或整库的 FTS5 索引（供旧 Room `knowledge.db` 首次在 Rust 打开或 `/rebuild` 时使用）。
     pub fn rebuild_base(&self, kb_id: &str) -> Result<usize, KnowledgeError> {
         let mut conn = self.conn.lock().expect("knowledge db lock poisoned");
@@ -382,10 +460,20 @@ impl KnowledgeStore {
         query: &str,
         query_embedding: Option<&[f32]>,
     ) -> Result<KnowledgeSearchResult, KnowledgeError> {
+        self.search_with_limit(kb_id, query, query_embedding, None)
+    }
+
+    pub fn search_with_limit(
+        &self,
+        kb_id: &str,
+        query: &str,
+        query_embedding: Option<&[f32]>,
+        override_top_k: Option<usize>,
+    ) -> Result<KnowledgeSearchResult, KnowledgeError> {
         let Some(kb) = self.get_base(kb_id)? else {
             return Ok(KnowledgeSearchResult::default());
         };
-        let top_k = kb.top_k.max(1) as usize;
+        let top_k = override_top_k.unwrap_or_else(|| kb.top_k.max(1) as usize).max(1);
 
         // 若该库是从旧 Room 导入且 FTS 表为空，首次查询自动惰性补建 FTS 索引
         let need_fts_backfill = {

@@ -9,8 +9,9 @@ pub use chunker::{chunk_text, cosine_similarity, decode_embedding, encode_embedd
 pub use knowledge_db::{KnowledgeError, KnowledgeStore};
 pub use memory_db::{compose_memory_content, parse_memory_frontmatter, MemoryStore};
 pub use tools::{
-    register_knowledge_and_memory_tools, MemoryListTool, MemoryReadTool, MemoryWriteTool,
-    SearchKnowledgeTool,
+    register_knowledge_and_memory_tools, register_knowledge_and_memory_tools_with_searcher,
+    KnowledgeSearcher, MemoryAppendTool, MemoryDeleteTool, MemoryListTool, MemoryReadTool,
+    MemoryReplaceTool, MemoryWriteTool, SearchKnowledgeTool,
 };
 
 pub const CRATE_NAME: &str = "mio-knowledge";

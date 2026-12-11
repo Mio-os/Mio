@@ -150,11 +150,10 @@ async fn upload_document(
     let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(body.base64.trim()) else {
         return (StatusCode::BAD_REQUEST, "Invalid base64 payload").into_response();
     };
-    let kb_id = id.clone();
     match state
         .kernel
-        .knowledge()
-        .run_blocking(move |k| k.import_document(&kb_id, &body.file_name, &body.mime, &bytes))
+        .knowledge_pipeline()
+        .import_document(&id, &body.file_name, &body.mime, bytes)
         .await
     {
         Ok(_) => {
@@ -163,7 +162,7 @@ async fn upload_document(
                 .invalidate(invalidate_scopes::KNOWLEDGE, Some(id));
             (StatusCode::CREATED, Json(BoolResponseDto { ok: true })).into_response()
         }
-        Err(e) => internal_error(e.to_string()),
+        Err(e) => internal_error(e),
     }
 }
 
@@ -174,12 +173,12 @@ async fn search_knowledge_base(
 ) -> Response {
     match state
         .kernel
-        .knowledge()
-        .run_blocking(move |k| k.search(&id, &body.query, None))
+        .knowledge_pipeline()
+        .search_base(&id, &body.query)
         .await
     {
         Ok(result) => Json(result).into_response(),
-        Err(e) => internal_error(e.to_string()),
+        Err(e) => internal_error(e),
     }
 }
 
@@ -187,20 +186,14 @@ async fn rebuild_knowledge_base(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
 ) -> Response {
-    let key = id.clone();
-    match state
-        .kernel
-        .knowledge()
-        .run_blocking(move |k| k.rebuild_base(&key))
-        .await
-    {
+    match state.kernel.knowledge_pipeline().rebuild_base(&id).await {
         Ok(_) => {
             state
                 .event_bus
                 .invalidate(invalidate_scopes::KNOWLEDGE, Some(id));
             Json(BoolResponseDto { ok: true }).into_response()
         }
-        Err(e) => internal_error(e.to_string()),
+        Err(e) => internal_error(e),
     }
 }
 
@@ -263,8 +256,8 @@ async fn retry_document(
 ) -> Response {
     match state
         .kernel
-        .knowledge()
-        .run_blocking(move |k| k.retry_document(&doc_id))
+        .knowledge_pipeline()
+        .retry_document(&doc_id)
         .await
     {
         Ok(()) => {
@@ -273,7 +266,7 @@ async fn retry_document(
                 .invalidate(invalidate_scopes::KNOWLEDGE, None);
             Json(BoolResponseDto { ok: true }).into_response()
         }
-        Err(e) => internal_error(e.to_string()),
+        Err(e) => internal_error(e),
     }
 }
 

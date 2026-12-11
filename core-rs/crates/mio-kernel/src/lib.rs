@@ -2,18 +2,24 @@
 
 pub mod actor;
 pub mod automation;
+pub mod knowledge_ops;
 pub mod media;
+pub mod memory_extractor;
 pub mod runner;
 pub mod subagent;
 
 pub use actor::{SessionActor, SessionCommand, SubmitReply};
 pub use automation::{AutomationStore, CronExpr};
+pub use knowledge_ops::KnowledgePipeline;
 pub use media::{parse_single_byte_range, MediaStore};
+pub use memory_extractor::MemoryAutoExtractor;
 pub use runner::{now_epoch_ms, ActiveReplyState, ChatTurnRunner, TurnOutcome, TurnSpec};
 pub use subagent::{SubagentManager, MAX_SUBAGENT_DEPTH};
 
 use mio_db::MioDb;
-use mio_knowledge::{register_knowledge_and_memory_tools, KnowledgeStore, MemoryStore};
+use mio_knowledge::{
+    register_knowledge_and_memory_tools_with_searcher, KnowledgeStore, MemoryStore,
+};
 use mio_llm::{LlmClient, LlmRetryConfig};
 use mio_model::{
     message_source, ChatMessagePart, ChatRole, ChatSession, NewChatDto, PendingMessageDto,
@@ -50,7 +56,9 @@ pub struct AgentKernel {
     skills: Arc<SkillStore>,
     mcp: Arc<McpClient>,
     knowledge: KnowledgeStore,
+    knowledge_pipeline: KnowledgePipeline,
     memory: MemoryStore,
+    memory_extractor: MemoryAutoExtractor,
     trace: SessionTraceStore,
     subagents: SubagentManager,
     automations: AutomationStore,
@@ -122,8 +130,22 @@ impl AgentKernel {
         let tool_descriptions = ToolDescriptionStore::open(data_dir.join("tool_descriptions.json"));
         let web_search = WebSearchStore::open(data_dir.join("web_search.json"));
 
+        let knowledge_pipeline =
+            KnowledgePipeline::new(db.clone(), llm.clone(), knowledge.clone());
+        let memory_extractor = MemoryAutoExtractor::new(
+            db.clone(),
+            llm.clone(),
+            retry_config.clone(),
+            memory.clone(),
+            events_tx.clone(),
+        );
         let mut registry = build_default_registry(processes.clone(), interactions.clone());
-        register_knowledge_and_memory_tools(&mut registry, knowledge.clone(), memory.clone());
+        register_knowledge_and_memory_tools_with_searcher(
+            &mut registry,
+            knowledge.clone(),
+            memory.clone(),
+            Some(Arc::new(knowledge_pipeline.clone())),
+        );
         registry.register(Arc::new(WebSearchTool {
             store: web_search.clone(),
         }));
@@ -157,7 +179,9 @@ impl AgentKernel {
             skills,
             mcp,
             knowledge,
+            knowledge_pipeline,
             memory,
+            memory_extractor,
             trace,
             subagents,
             automations,
@@ -204,6 +228,10 @@ impl AgentKernel {
 
     pub fn knowledge(&self) -> &KnowledgeStore {
         &self.knowledge
+    }
+
+    pub fn knowledge_pipeline(&self) -> &KnowledgePipeline {
+        &self.knowledge_pipeline
     }
 
     pub fn memory(&self) -> &MemoryStore {
@@ -612,6 +640,7 @@ impl AgentKernel {
             self.workspaces.clone(),
             self.skills.clone(),
             self.memory.clone(),
+            self.memory_extractor.clone(),
             self.trace.clone(),
         );
         map.insert(session_id.to_string(), tx.clone());

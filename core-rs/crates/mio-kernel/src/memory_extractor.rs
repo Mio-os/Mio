@@ -1,0 +1,361 @@
+//! 对话后自动记忆抽取调度器（`MemoryAutoExtractor`）：
+//! 聊天回复落盘后在后台异步检查 `memoryAutoExtract` 配置与 `memory_progress` 游标，
+//! 静默调用模型提炼用户长期事实并写回两层记忆库，绝不阻塞主聊天流。
+
+use mio_db::MioDb;
+use mio_knowledge::MemoryStore;
+use mio_llm::{ChatStreamRequest, LlmClient, LlmRetryConfig, PromptMessage};
+use mio_model::{
+    invalidate_scopes, ChatMessagePart, ChatRole, MemoryCategory, MemoryScope, ModelInfo,
+    Provider, ServerEvent,
+};
+use serde::Deserialize;
+use std::collections::BTreeMap;
+use tokio::sync::broadcast;
+use tokio_util::sync::CancellationToken;
+use uuid::Uuid;
+
+#[derive(Clone)]
+pub struct MemoryAutoExtractor {
+    db: MioDb,
+    llm: LlmClient,
+    retry: LlmRetryConfig,
+    memory: MemoryStore,
+    events_tx: broadcast::Sender<ServerEvent>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ExtractionEnvelope {
+    #[serde(default)]
+    ops: Vec<MemoryExtractionOp>,
+}
+
+#[derive(Debug, Deserialize)]
+struct MemoryExtractionOp {
+    action: String,
+    #[serde(default)]
+    category: String,
+    name: String,
+    #[serde(default)]
+    content: String,
+    #[serde(default)]
+    line: String,
+    #[serde(default)]
+    old_str: String,
+    #[serde(default)]
+    new_str: String,
+    #[serde(default)]
+    summary: String,
+}
+
+impl MemoryAutoExtractor {
+    pub fn new(
+        db: MioDb,
+        llm: LlmClient,
+        retry: LlmRetryConfig,
+        memory: MemoryStore,
+        events_tx: broadcast::Sender<ServerEvent>,
+    ) -> Self {
+        Self {
+            db,
+            llm,
+            retry,
+            memory,
+            events_tx,
+        }
+    }
+
+    /// 异步触发单次记忆整理（立即 `tokio::spawn` 返回，绝不拖慢聊天完成态）。
+    pub fn spawn_after_turn(
+        &self,
+        session_id: String,
+        message_id: String,
+        workspace_id: Option<String>,
+        fallback_provider: Provider,
+        fallback_model: ModelInfo,
+    ) {
+        let this = self.clone();
+        tokio::spawn(async move {
+            if let Err(e) = this
+                .run_once(
+                    &session_id,
+                    &message_id,
+                    workspace_id.as_deref(),
+                    fallback_provider,
+                    fallback_model,
+                )
+                .await
+            {
+                tracing::warn!(session_id = %session_id, error = %e, "后台自动记忆整理跳过/失败");
+            }
+        });
+    }
+
+    async fn run_once(
+        &self,
+        session_id: &str,
+        message_id: &str,
+        workspace_id: Option<&str>,
+        fallback_provider: Provider,
+        fallback_model: ModelInfo,
+    ) -> Result<(), String> {
+        // 1. 检查会话或全局配置是否开启 memoryAutoExtract
+        let db = self.db.clone();
+        let sid = session_id.to_string();
+        let (enabled, extract_model_id, recent_transcript) = db
+            .run_blocking(move |d| {
+                let session = d.get_session(&sid)?;
+                let global = d.get_global_config().ok();
+                let enabled = read_bool_cfg(
+                    session.as_ref().and_then(|s| s.config.as_ref()),
+                    global.as_ref(),
+                    "memoryAutoExtract",
+                );
+                let model_id = read_str_cfg(
+                    session.as_ref().and_then(|s| s.config.as_ref()),
+                    global.as_ref(),
+                    "memoryExtractModelId",
+                );
+                if !enabled {
+                    return Ok((false, model_id, String::new()));
+                }
+                let timeline = d.get_timeline(&sid)?;
+                let mut lines = Vec::new();
+                for msg in timeline.messages.iter().rev().take(6).rev() {
+                    let role = match msg.role {
+                        ChatRole::User => "User",
+                        ChatRole::Assistant => "Assistant",
+                    };
+                    let text: String = msg
+                        .parts
+                        .iter()
+                        .filter_map(|p| match p {
+                            ChatMessagePart::Text { content } => Some(content.as_str()),
+                            _ => None,
+                        })
+                        .collect::<Vec<_>>()
+                        .join("\n");
+                    if !text.trim().is_empty() {
+                        lines.push(format!("{role}: {}", text.trim()));
+                    }
+                }
+                Ok((true, model_id, lines.join("\n")))
+            })
+            .await
+            .map_err(|e| e.to_string())?;
+
+        if !enabled || recent_transcript.trim().is_empty() {
+            return Ok(());
+        }
+
+        let scope = match workspace_id.filter(|s| !s.trim().is_empty()) {
+            Some(wid) => MemoryScope::workspace(wid),
+            None => MemoryScope::global(),
+        };
+
+        // 2. 游标幂等检查（防重复整理同一条消息）
+        let scope_c = scope.clone();
+        let msg_id_c = message_id.to_string();
+        let already = self
+            .memory
+            .run_blocking(move |m| m.is_message_consolidated(&scope_c, &msg_id_c))
+            .await
+            .map_err(|e| e.to_string())?;
+        if already {
+            return Ok(());
+        }
+
+        // 3. 解析提取模型（未单配时沿用当前对话模型）
+        let (provider, model) = if let Some(mid) = extract_model_id {
+            let db2 = self.db.clone();
+            db2.run_blocking(move |d| {
+                let models = d.list_models(None)?;
+                let Some(m) = models.into_iter().find(|m| m.id == mid || m.wire_id == mid) else {
+                    return Ok(None);
+                };
+                let providers = d.list_providers()?;
+                Ok(providers
+                    .into_iter()
+                    .find(|p| p.id == m.provider_id)
+                    .map(|p| (p, m)))
+            })
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or((fallback_provider, fallback_model))
+        } else {
+            (fallback_provider, fallback_model)
+        };
+
+        // 4. 读取现有记忆摘要，发一次轻量提取请求
+        let scope_list = scope.clone();
+        let existing_summary = self
+            .memory
+            .run_blocking(move |m| {
+                let files = m.get_files(&scope_list)?;
+                let lines: Vec<String> = files
+                    .into_iter()
+                    .map(|f| format!("- [{}] {}: {}", f.category.as_db_str(), f.name, f.body.chars().take(120).collect::<String>()))
+                    .collect();
+                Ok(lines.join("\n"))
+            })
+            .await
+            .unwrap_or_default();
+
+        let system_prompt = "你是 Mio 后台长期记忆整理器。仅从最近对话中提取值得长期保留的用户偏好、项目约定或关键事实，严禁记录闲聊。只输出严格 JSON：{\"ops\":[{\"action\":\"write|append|replace|delete\",\"category\":\"PROFILE|COMPREHENSIVE\",\"name\":\"文件名\",\"content\":\"...\",\"line\":\"...\",\"old_str\":\"...\",\"new_str\":\"...\",\"summary\":\"简述\"}]}。若无值得记住的新信息，输出 {\"ops\":[]}。";
+        let user_prompt = format!(
+            "现有记忆目录：\n{}\n\n最近对话：\n{}",
+            if existing_summary.is_empty() {
+                "（暂无）"
+            } else {
+                &existing_summary
+            },
+            recent_transcript
+        );
+
+        let req = ChatStreamRequest {
+            messages: vec![
+                PromptMessage::text("system", system_prompt),
+                PromptMessage::text("user", user_prompt),
+            ],
+            model_id: model.wire_id.clone(),
+            provider,
+            max_tokens: Some(1024),
+            tools: Vec::new(),
+            temperature: Some(0.1),
+            top_p: None,
+            extra_body: None,
+            extra_headers: BTreeMap::new(),
+        };
+
+        let raw = self
+            .llm
+            .collect_text(&req, CancellationToken::new(), &self.retry)
+            .await
+            .map_err(|e| e.to_string())?;
+
+        let envelope = parse_extraction_json(&raw);
+        let run_id = Uuid::new_v4().to_string();
+        let mut changed = false;
+
+        if let Some(env) = envelope {
+            for op in env.ops {
+                let name = op.name.trim().to_string();
+                if name.is_empty() {
+                    continue;
+                }
+                let cat = if op.category.eq_ignore_ascii_case("PROFILE") {
+                    MemoryCategory::Profile
+                } else {
+                    MemoryCategory::Comprehensive
+                };
+                let sc = scope.clone();
+                let rid = run_id.clone();
+                let sid_c = session_id.to_string();
+                let mid_c = message_id.to_string();
+                let act = op.action.to_ascii_lowercase();
+                let applied = self
+                    .memory
+                    .run_blocking(move |m| {
+                        let ok = match act.as_str() {
+                            "write" if !op.content.trim().is_empty() => {
+                                m.write_file(&sc, cat, &name, &op.content, None).is_ok()
+                            }
+                            "append" if !op.line.trim().is_empty() => {
+                                m.append_to_file(&sc, cat, &name, &op.line, None).is_ok()
+                            }
+                            "replace" if !op.old_str.is_empty() => m
+                                .replace_in_file(&sc, cat, &name, &op.old_str, &op.new_str, None)
+                                .is_ok(),
+                            "delete" => m.delete_file(&sc, cat, &name, None).is_ok(),
+                            _ => false,
+                        };
+                        if ok {
+                            let _ = m.record_change(
+                                &rid,
+                                &sc,
+                                cat,
+                                &name,
+                                &act,
+                                &op.summary,
+                                &sid_c,
+                                &mid_c,
+                            );
+                        }
+                        Ok(ok)
+                    })
+                    .await
+                    .unwrap_or(false);
+                if applied {
+                    changed = true;
+                }
+            }
+        }
+
+        // 5. 落盘进度游标并通知端上刷新记忆缓存
+        let scope_done = scope.clone();
+        let msg_done = message_id.to_string();
+        let _ = self
+            .memory
+            .run_blocking(move |m| m.mark_message_consolidated(&scope_done, &msg_done))
+            .await;
+
+        if changed {
+            let _ = self.events_tx.send(ServerEvent::Invalidate {
+                scope: invalidate_scopes::MEMORY.to_string(),
+                id: Some(scope.id),
+                reply_id: None,
+                message: None,
+                versions: None,
+            });
+        }
+        Ok(())
+    }
+}
+
+fn read_bool_cfg(
+    session: Option<&serde_json::Value>,
+    global: Option<&serde_json::Value>,
+    key: &str,
+) -> bool {
+    session
+        .and_then(|c| c.get(key))
+        .and_then(serde_json::Value::as_bool)
+        .or_else(|| {
+            global
+                .and_then(|c| c.get(key))
+                .and_then(serde_json::Value::as_bool)
+        })
+        .unwrap_or(false)
+}
+
+fn read_str_cfg(
+    session: Option<&serde_json::Value>,
+    global: Option<&serde_json::Value>,
+    key: &str,
+) -> Option<String> {
+    session
+        .and_then(|c| c.get(key))
+        .and_then(serde_json::Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| {
+            global
+                .and_then(|c| c.get(key))
+                .and_then(serde_json::Value::as_str)
+                .filter(|s| !s.trim().is_empty())
+        })
+        .map(ToOwned::to_owned)
+}
+
+fn parse_extraction_json(raw: &str) -> Option<ExtractionEnvelope> {
+    let trimmed = raw.trim();
+    if let Ok(env) = serde_json::from_str::<ExtractionEnvelope>(trimmed) {
+        return Some(env);
+    }
+    let start = trimmed.find('{')?;
+    let end = trimmed.rfind('}')?;
+    if end <= start {
+        return None;
+    }
+    serde_json::from_str::<ExtractionEnvelope>(&trimmed[start..=end]).ok()
+}
