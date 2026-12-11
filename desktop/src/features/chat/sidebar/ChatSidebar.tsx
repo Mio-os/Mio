@@ -35,44 +35,82 @@ interface ChatSidebarProps {
 }
 
 interface SessionGroup {
+  key: string;
   label: string;
   items: ChatSession[];
 }
 
-function getDateBucketLabel(ts: number): string {
-  const now = new Date();
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  if (ts >= startOfToday) return "今天";
-  if (ts >= startOfToday - 86_400_000) return "昨天";
-  if (ts >= startOfToday - 7 * 86_400_000) return "7 天内";
-  return "更早";
+function toLocalDayKey(ts: number): { key: string; year: number; month: number; day: number } {
+  const d = new Date(ts || Date.now());
+  const year = d.getFullYear();
+  const month = d.getMonth() + 1;
+  const day = d.getDate();
+  return {
+    key: `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`,
+    year,
+    month,
+    day,
+  };
 }
 
-function groupSessionsByDate(sessions: ChatSession[]): SessionGroup[] {
-  const pinned: ChatSession[] = [];
-  const buckets = new Map<string, ChatSession[]>();
-  const order = ["今天", "昨天", "7 天内", "更早"];
+function formatDateHeaderLabel(
+  dayInfo: { year: number; month: number; day: number },
+  today: Date,
+): string {
+  const tYear = today.getFullYear();
+  const tMonth = today.getMonth() + 1;
+  const tDay = today.getDate();
+  if (dayInfo.year === tYear && dayInfo.month === tMonth && dayInfo.day === tDay) {
+    return "今天";
+  }
+  const yesterday = new Date(tYear, today.getMonth(), tDay - 1);
+  if (
+    dayInfo.year === yesterday.getFullYear() &&
+    dayInfo.month === yesterday.getMonth() + 1 &&
+    dayInfo.day === yesterday.getDate()
+  ) {
+    return "昨天";
+  }
+  if (dayInfo.year === tYear) {
+    return `${dayInfo.month}月${dayInfo.day}日`;
+  }
+  return `${dayInfo.year}年${dayInfo.month}月${dayInfo.day}日`;
+}
 
-  for (const s of sessions) {
+/**
+ * 1:1 对齐安卓 `ChatDrawerViewModel` 会话时间线分组：
+ * - 置顶分区固定置首；
+ * - 其余按真实自然日（今天 / 昨天 / M月d日 / yyyy年M月d日）倒序排列，最新在最上。
+ */
+function groupSessionsByTimeline(sessions: ChatSession[]): SessionGroup[] {
+  const sorted = [...sessions].sort(
+    (a, b) => (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt),
+  );
+  const pinned: ChatSession[] = [];
+  const dayBuckets = new Map<string, { label: string; items: ChatSession[] }>();
+  const today = new Date();
+
+  for (const s of sorted) {
     if (s.pinned) {
       pinned.push(s);
     } else {
-      const label = getDateBucketLabel(s.updatedAt || s.createdAt);
-      const list = buckets.get(label) ?? [];
-      list.push(s);
-      buckets.set(label, list);
+      const info = toLocalDayKey(s.updatedAt || s.createdAt);
+      let bucket = dayBuckets.get(info.key);
+      if (!bucket) {
+        bucket = { label: formatDateHeaderLabel(info, today), items: [] };
+        dayBuckets.set(info.key, bucket);
+      }
+      bucket.items.push(s);
     }
   }
 
   const groups: SessionGroup[] = [];
   if (pinned.length > 0) {
-    groups.push({ label: "置顶", items: pinned });
+    groups.push({ key: "pinned", label: "置顶", items: pinned });
   }
-  for (const label of order) {
-    const items = buckets.get(label);
-    if (items && items.length > 0) {
-      groups.push({ label, items });
-    }
+  const orderedDays = [...dayBuckets.entries()].sort((a, b) => b[0].localeCompare(a[0]));
+  for (const [key, bucket] of orderedDays) {
+    groups.push({ key, label: bucket.label, items: bucket.items });
   }
   return groups;
 }
@@ -131,7 +169,7 @@ export function ChatSidebar({
     };
   }, [client]);
 
-  const groups = useMemo(() => groupSessionsByDate(sessions), [sessions]);
+  const groups = useMemo(() => groupSessionsByTimeline(sessions), [sessions]);
 
   function startRename(s: ChatSession) {
     setEditingId(s.id);
@@ -159,52 +197,66 @@ export function ChatSidebar({
               if (e.key === "Enter") commitRename(s.id);
               if (e.key === "Escape") setEditingId(null);
             }}
-            className="w-full rounded-[12px] border border-[var(--mio-accent)] bg-[var(--mio-surface)] px-3 py-2 text-[13px] text-[var(--mio-text)] outline-none"
+            className="w-full rounded-full border border-[var(--mio-accent)]/75 bg-[var(--mio-surface)] px-3 py-[5px] text-[13px] leading-[20px] text-[var(--mio-text)] outline-none"
           />
         ) : (
           <div
             onClick={() => onSelectSession(s.id)}
-            className={`mio-tactile relative flex cursor-pointer items-center justify-between gap-1.5 rounded-[12px] px-3 py-2 text-[13px] transition-colors ${
+            style={
               active
-                ? "bg-[var(--mio-accent-soft)]/75 font-medium text-[var(--mio-accent-soft-fg)] shadow-[var(--mio-highlight-top)]"
-                : "text-[var(--mio-text)]"
+                ? {
+                    backgroundColor:
+                      "color-mix(in srgb, var(--mio-accent) 7%, var(--mio-surface-elevated))",
+                  }
+                : undefined
+            }
+            className={`mio-tactile relative flex cursor-pointer items-center justify-between gap-1.5 rounded-full px-3 py-[5.5px] text-[13px] leading-[20px] transition-colors ${
+              active ? "font-medium text-[var(--mio-text)]" : "text-[var(--mio-text)]/88"
             }`}
           >
-            {active && (
-              <span className="absolute left-1 top-2.5 bottom-2.5 w-[3px] rounded-full bg-[var(--mio-accent)]" />
-            )}
-            <span className="flex min-w-0 items-center gap-2 pl-1">
-              {running ? (
-                <AppIcons.Loading className="h-[18px] w-[18px] shrink-0 animate-spin text-[var(--mio-accent)]" />
-              ) : s.pinned ? (
-                <AppIcons.Pin className="h-[18px] w-[18px] shrink-0 text-[var(--mio-accent)]" />
-              ) : (
-                <AppIcons.Chat className="h-[18px] w-[18px] shrink-0 text-[var(--mio-text-muted)]" />
-              )}
-              <span className="truncate">{s.title || "未命名会话"}</span>
-            </span>
+            <span className="min-w-0 flex-1 truncate">{s.title || "新聊天"}</span>
 
-            <div
-              className="flex shrink-0 items-center opacity-0 transition-opacity duration-150 group-hover:opacity-100"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <IconButton
-                label={s.pinned ? "取消置顶" : "置顶"}
-                size="sm"
-                onClick={() => onTogglePin(s.id, !s.pinned)}
+            <div className="flex shrink-0 items-center gap-0.5">
+              {running && (
+                <span
+                  aria-label="运行中"
+                  className="mr-0.5 h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-[var(--mio-accent)]"
+                />
+              )}
+              <div
+                className="hidden shrink-0 items-center gap-0.5 group-hover:flex"
+                onClick={(e) => e.stopPropagation()}
               >
-                {s.pinned ? (
-                  <AppIcons.Unpin className="h-3 w-3" />
-                ) : (
-                  <AppIcons.Pin className="h-3 w-3" />
-                )}
-              </IconButton>
-              <IconButton label="重命名" size="sm" onClick={() => startRename(s)}>
-                <AppIcons.Edit className="h-3 w-3" />
-              </IconButton>
-              <IconButton label="删除会话" size="sm" danger onClick={() => onDeleteSession(s.id)}>
-                <AppIcons.Delete className="h-3 w-3" />
-              </IconButton>
+                <IconButton
+                  label={s.pinned ? "取消置顶" : "置顶"}
+                  size="sm"
+                  onClick={() => onTogglePin(s.id, !s.pinned)}
+                  className="!h-5 !w-5 rounded-full"
+                >
+                  {s.pinned ? (
+                    <AppIcons.Unpin className="h-3 w-3" />
+                  ) : (
+                    <AppIcons.Pin className="h-3 w-3" />
+                  )}
+                </IconButton>
+                <IconButton
+                  label="重命名"
+                  size="sm"
+                  onClick={() => startRename(s)}
+                  className="!h-5 !w-5 rounded-full"
+                >
+                  <AppIcons.Edit className="h-3 w-3" />
+                </IconButton>
+                <IconButton
+                  label="删除会话"
+                  size="sm"
+                  danger
+                  onClick={() => onDeleteSession(s.id)}
+                  className="!h-5 !w-5 rounded-full"
+                >
+                  <AppIcons.Delete className="h-3 w-3" />
+                </IconButton>
+              </div>
             </div>
           </div>
         )}
@@ -235,16 +287,16 @@ export function ChatSidebar({
           onDeleteWorkspace={onDeleteWorkspace}
         />
 
-        {/* 2. 上中：当前工作区聊天目录 */}
-        <div className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-3 pt-1">
+        {/* 2. 上中：当前工作区时间线会话目录（1:1 对齐安卓：置顶 + 自然日统一主题色分区头 + 无左图标扁胶囊行） */}
+        <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3 pt-0.5">
           {groups.length > 0 && (
-            <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-1">
               {groups.map((group) => (
-                <div key={group.label}>
-                  <div className="px-2.5 pb-1 text-[11px] font-medium text-[var(--mio-text-muted)]/80">
+                <div key={group.key}>
+                  <div className="px-3 pb-1 pt-2.5 text-[12px] font-medium text-[var(--mio-accent)]">
                     {group.label}
                   </div>
-                  <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
+                  <ul className="m-0 flex list-none flex-col gap-1 p-0">
                     {group.items.map(renderSessionRow)}
                   </ul>
                 </div>
