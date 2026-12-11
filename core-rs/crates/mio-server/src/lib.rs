@@ -70,6 +70,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .merge(routes::core::core_routes())
         .merge(routes::assets::asset_routes())
         .merge(routes::workenv::workenv_routes())
+        .merge(routes::host_fs::host_fs_routes())
         .merge(routes::knowledge_memory::knowledge_memory_routes())
         .merge(routes::ops::ops_routes())
         .merge(routes::observability::observability_routes())
