@@ -46,9 +46,9 @@
   --mio-icon-md: 20px;
   --mio-icon-lg: 22px;
 
-  /* 流体内容列宽（窄窗 100% 自适应，宽屏优雅伸展不过度拉伸） */
-  --mio-chat-column: clamp(680px, 74%, 1080px);
-  --mio-page-column: clamp(760px, 88%, 1240px);
+  /* 流体内容列宽（窄窗 100% 自适应不硬切，宽屏优雅伸展不过度拉伸） */
+  --mio-chat-column: min(100%, clamp(560px, 76%, 1040px));
+  --mio-page-column: min(100%, clamp(520px, 90%, 1240px));
 
   /* 聊天正文排版变量（由 preferencesStore 实时同步） */
   --mio-chat-font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
@@ -154,18 +154,18 @@ body,
   opacity: 0.03;
 }
 
-/* 悬浮毛玻璃胶囊与浮层（仿安卓 glassHazeStyle：60% 主题 tint + blur + 顶部高光线） */
+/* 悬浮毛玻璃胶囊与浮层（仿安卓 glassHazeStyle：半透主题 tint + 强模糊 + 顶部高光线，消息可从下方通透滑过） */
 .mio-glass {
-  background: color-mix(in srgb, var(--mio-surface) 74%, transparent);
-  backdrop-filter: blur(22px) saturate(155%);
-  -webkit-backdrop-filter: blur(22px) saturate(155%);
-  border: 1px solid color-mix(in srgb, var(--mio-border) 82%, transparent);
+  background: color-mix(in srgb, var(--mio-surface) 66%, transparent);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  border: 1px solid color-mix(in srgb, var(--mio-border) 78%, transparent);
   box-shadow: var(--mio-highlight-top), var(--mio-shadow-float);
 }
 
 :root[data-mode="dark"] .mio-glass {
-  background: color-mix(in srgb, var(--mio-surface-container) 74%, transparent);
-  border-color: rgba(255, 255, 255, 0.11);
+  background: color-mix(in srgb, var(--mio-surface-container) 62%, transparent);
+  border-color: rgba(255, 255, 255, 0.12);
 }
 
 :root[data-surface="clean"] .mio-glass {

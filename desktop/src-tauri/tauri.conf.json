@@ -15,10 +15,10 @@
         "label": "main",
         "create": false,
         "title": "Mio Desktop",
-        "width": 1120,
-        "height": 740,
-        "minWidth": 840,
-        "minHeight": 560,
+        "width": 1200,
+        "height": 760,
+        "minWidth": 560,
+        "minHeight": 520,
         "resizable": true,
         "decorations": false
       }

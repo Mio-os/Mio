@@ -19,6 +19,7 @@ import {
 } from "@/store/nodeStore";
 import { usePreferencesStore } from "@/store/preferencesStore";
 import { useThemeStore } from "@/store/themeStore";
+import { useWindowTier } from "./useWindowTier";
 
 /**
  * 桌面端顶层外壳（统一左栏 + 五大一级页舞台 + 右侧节点抽屉）：
@@ -30,6 +31,9 @@ export function AppShell() {
   const node = useNodeStore();
   const chat = useChatStore();
   const nav = useNavStore();
+  const windowMetrics = useWindowTier();
+  const isNarrowRef = useRef(windowMetrics.isNarrow);
+  isNarrowRef.current = windowMetrics.isNarrow;
 
   const handleConnect = useCallback(async () => {
     chat.resetForNodeSwitch();
@@ -73,6 +77,8 @@ export function AppShell() {
     function onKeyDown(e: KeyboardEvent) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") {
         e.preventDefault();
+        // 窄窗下锁定侧栏，必须放大窗口后才可展开
+        if (isNarrowRef.current) return;
         useChatStore.getState().setSidebarOpen(!useChatStore.getState().sidebarOpen);
       } else if (e.key === "Escape") {
         const s = useChatStore.getState();
@@ -102,14 +108,22 @@ export function AppShell() {
     <DesktopFolderFrame
       activePage={nav.activePage}
       onSelectPage={nav.setActivePage}
+      tier={windowMetrics.tier}
+      isUltraNarrow={windowMetrics.isUltraNarrow}
       leftSubtitle={activeWorkspace?.name}
-      leftSlot={nav.activePage === "chat" ? <ChatTopBarLeftActions /> : undefined}
+      leftSlot={
+        nav.activePage === "chat" ? (
+          <ChatTopBarLeftActions narrow={windowMetrics.isNarrow} />
+        ) : undefined
+      }
       rightSlot={
-        nav.activePage === "chat" ? <ChatTopBarRightActions connected={connected} /> : undefined
+        nav.activePage === "chat" ? (
+          <ChatTopBarRightActions connected={connected} narrow={windowMetrics.isNarrow} />
+        ) : undefined
       }
     >
       <div className="mio-bg-canvas flex min-h-0 min-w-0 flex-1 overflow-hidden text-[var(--mio-text)]">
-        {nav.activePage === "chat" && chat.sidebarOpen && (
+        {nav.activePage === "chat" && !windowMetrics.isNarrow && chat.sidebarOpen && (
           <ChatSidebar
             workspaces={chat.workspaces}
             activeWorkspaceId={chat.activeWorkspaceId}
