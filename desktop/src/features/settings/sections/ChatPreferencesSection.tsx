@@ -6,21 +6,25 @@ import {
   type AssistantHeaderMode,
 } from "@/store/preferencesStore";
 
+export type ChatPrefSubPage = "render" | "display" | "behavior";
+
 const HEADER_MODE_OPTIONS: readonly SegmentedOption<AssistantHeaderMode>[] = [
   { value: "model", label: "模型" },
   { value: "assistant", label: "助手" },
   { value: "hidden", label: "隐藏" },
 ];
 
-interface SwitchRowProps {
+function SwitchRow({
+  label,
+  checked,
+  onChange,
+}: {
   label: string;
   checked: boolean;
   onChange: (next: boolean) => void;
-}
-
-function SwitchRow({ label, checked, onChange }: SwitchRowProps) {
+}) {
   return (
-    <div className="flex items-center justify-between gap-3 py-0.5">
+    <div className="flex items-center justify-between gap-3 py-1">
       <span className="text-[13px] text-[var(--mio-text)]">{label}</span>
       <TactileSwitch checked={checked} onChange={onChange} label={label} />
     </div>
@@ -28,15 +32,14 @@ function SwitchRow({ label, checked, onChange }: SwitchRowProps) {
 }
 
 /**
- * 设置分区：聊天与展示（内容渲染 / 消息展示 / 桌面端交互与动效；不含安卓回弹与触觉反馈）。
+ * 聊天偏好子页簇：按左侧树形菜单拆为 内容渲染 / 消息展示 / 交互与动效。
  */
-export function ChatPreferencesSection() {
+export function ChatPreferencesSection({ subPage }: { subPage: ChatPrefSubPage }) {
   const prefs = usePreferencesStore();
 
-  return (
-    <div className="flex flex-col gap-4">
+  if (subPage === "render") {
+    return (
       <EntityCard className="flex flex-col gap-3">
-        <div className="text-[13.5px] font-semibold text-[var(--mio-text)]">消息内容渲染</div>
         <SwitchRow
           label="Markdown 富文本排版"
           checked={prefs.renderMarkdown}
@@ -58,15 +61,18 @@ export function ChatPreferencesSection() {
           onChange={(v) => prefs.update("renderHtml", v)}
         />
       </EntityCard>
+    );
+  }
 
+  if (subPage === "display") {
+    return (
       <EntityCard className="flex flex-col gap-3">
-        <div className="text-[13.5px] font-semibold text-[var(--mio-text)]">消息基础展示</div>
         <SwitchRow
           label="显示用户头像"
           checked={prefs.showUserAvatar}
           onChange={(v) => prefs.update("showUserAvatar", v)}
         />
-        <div className="flex flex-wrap items-center justify-between gap-3 py-0.5">
+        <div className="flex flex-wrap items-center justify-between gap-3 py-1">
           <span className="text-[13px] text-[var(--mio-text)]">助手头标样式</span>
           <SegmentedPill
             value={prefs.assistantHeaderMode}
@@ -91,30 +97,31 @@ export function ChatPreferencesSection() {
           onChange={(v) => prefs.update("showTokenStats", v)}
         />
       </EntityCard>
+    );
+  }
 
-      <EntityCard className="flex flex-col gap-3">
-        <div className="text-[13.5px] font-semibold text-[var(--mio-text)]">交互与动效</div>
-        <SwitchRow
-          label="消息生成时的头像涌动"
-          checked={prefs.avatarSurge}
-          onChange={(v) => prefs.update("avatarSurge", v)}
-        />
-        <SwitchRow
-          label="流式回复自动滚动到底部"
-          checked={prefs.autoScroll}
-          onChange={(v) => prefs.update("autoScroll", v)}
-        />
-        <SwitchRow
-          label="用户消息置顶显示"
-          checked={prefs.pinUserMessage}
-          onChange={(v) => prefs.update("pinUserMessage", v)}
-        />
-        <SwitchRow
-          label="消息上下跳转导航按钮"
-          checked={prefs.showMessageNav}
-          onChange={(v) => prefs.update("showMessageNav", v)}
-        />
-      </EntityCard>
-    </div>
+  return (
+    <EntityCard className="flex flex-col gap-3">
+      <SwitchRow
+        label="消息生成时的头像涌动"
+        checked={prefs.avatarSurge}
+        onChange={(v) => prefs.update("avatarSurge", v)}
+      />
+      <SwitchRow
+        label="流式回复自动滚动到底部"
+        checked={prefs.autoScroll}
+        onChange={(v) => prefs.update("autoScroll", v)}
+      />
+      <SwitchRow
+        label="用户消息置顶显示"
+        checked={prefs.pinUserMessage}
+        onChange={(v) => prefs.update("pinUserMessage", v)}
+      />
+      <SwitchRow
+        label="消息上下跳转导航按钮"
+        checked={prefs.showMessageNav}
+        onChange={(v) => prefs.update("showMessageNav", v)}
+      />
+    </EntityCard>
   );
 }

@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { KnowledgeBase, KnowledgeDocument, KnowledgeSearchHit } from "@/api/configTypes";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { EntityCard } from "@/designsystem/components/EntityCard";
 import { IconButton } from "@/designsystem/components/IconButton";
+import { ModalDialog } from "@/designsystem/components/ModalDialog";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useNodeStore } from "@/store/nodeStore";
 import {
@@ -14,31 +15,29 @@ import {
   StatusBanner,
 } from "./SocketGuard";
 
+interface KnowledgeSectionProps {
+  createSignal: number;
+}
+
 /**
- * 设置分区：知识库（直连总插座 `/api/v1/knowledge/bases/*`）。
+ * 设置分区：知识库（清爽列表 + 右上角 `+` 弹窗新建 + 点击项弹窗管理文档与检索）。
  */
-export function KnowledgeSection() {
+export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
   const client = useNodeStore((s) => s.client);
   const [bases, setBases] = useState<KnowledgeBase[]>([]);
-  const [activeId, setActiveId] = useState<string | null>(null);
-  const [docs, setDocs] = useState<KnowledgeDocument[]>([]);
+  const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState("");
+  const [activeBase, setActiveBase] = useState<KnowledgeBase | null>(null);
+  const [docs, setDocs] = useState<KnowledgeDocument[]>([]);
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<KnowledgeSearchHit[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const lastSignalRef = useRef(createSignal);
 
-  async function reload(keepId?: string | null) {
+  async function reload() {
     if (!client) return;
-    const list = await client.listKnowledgeBases();
-    setBases(list);
-    const target = list.find((b) => b.id === (keepId ?? activeId)) ?? list[0] ?? null;
-    setActiveId(target?.id ?? null);
-    if (target) {
-      setDocs(await client.listKnowledgeDocuments(target.id));
-    } else {
-      setDocs([]);
-    }
+    setBases(await client.listKnowledgeBases());
   }
 
   useEffect(() => {
@@ -46,13 +45,27 @@ export function KnowledgeSection() {
     reload().catch((e) => setError(String(e)));
   }, [client]);
 
+  useEffect(() => {
+    if (createSignal > lastSignalRef.current) {
+      setNewName("");
+      setCreateOpen(true);
+    }
+    lastSignalRef.current = createSignal;
+  }, [createSignal]);
+
   if (!client) return <DisconnectedCard />;
 
-  const activeBase = bases.find((b) => b.id === activeId) ?? null;
+  async function openDetail(kb: KnowledgeBase) {
+    if (!client) return;
+    setActiveBase(kb);
+    setQuery("");
+    setHits([]);
+    setDocs(await client.listKnowledgeDocuments(kb.id));
+  }
 
   async function handleCreate() {
     if (!client || !newName.trim()) return;
-    const kb: KnowledgeBase = {
+    await client.upsertKnowledgeBase({
       id: `kb-${Date.now()}`,
       name: newName.trim(),
       embeddingModelId: "",
@@ -60,10 +73,9 @@ export function KnowledgeSection() {
       topK: 5,
       threshold: 0.5,
       createdAt: Date.now(),
-    };
-    await client.upsertKnowledgeBase(kb);
-    setNewName("");
-    await reload(kb.id);
+    });
+    setCreateOpen(false);
+    await reload();
     setNotice("已新建知识库");
   }
 
@@ -79,7 +91,7 @@ export function KnowledgeSection() {
       file.type || "text/plain",
       btoa(binary),
     );
-    await reload(activeBase.id);
+    setDocs(await client.listKnowledgeDocuments(activeBase.id));
     setNotice(`已导入文档：${file.name}`);
   }
 
@@ -96,65 +108,101 @@ export function KnowledgeSection() {
     <div className="flex flex-col gap-4">
       <StatusBanner error={error} notice={notice} />
 
-      <EntityCard className="flex flex-wrap items-end gap-2.5">
-        <div className="min-w-[200px] flex-1">
-          <FieldLabel label="新建知识库">
-            <input
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              placeholder="知识库名称"
-              className={FIELD_CLS}
-            />
-          </FieldLabel>
+      <EntityCard className="flex flex-col gap-2.5">
+        <div className="text-[13.5px] font-semibold text-[var(--mio-text)]">
+          知识库（{bases.length}）
         </div>
-        <button
-          type="button"
-          disabled={!newName.trim()}
-          onClick={() => void handleCreate()}
-          className={PRIMARY_BTN_CLS}
-        >
-          创建
-        </button>
-      </EntityCard>
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[210px_1fr]">
-        <EntityCard padding="sm" className="flex flex-col gap-1">
-          {bases.length === 0 ? (
-            <EmptyState className="py-6" />
-          ) : (
-            bases.map((b) => (
+        {bases.length === 0 ? (
+          <EmptyState className="py-8" />
+        ) : (
+          <div className="flex flex-col gap-2">
+            {bases.map((b) => (
               <div
                 key={b.id}
-                onClick={() => void reload(b.id)}
-                className={`flex cursor-pointer items-center justify-between gap-1 rounded-[10px] px-2.5 py-2 text-[12.5px] ${
-                  b.id === activeId
-                    ? "bg-[var(--mio-accent-soft)]/70 font-medium text-[var(--mio-accent-soft-fg)]"
-                    : "text-[var(--mio-text)]"
-                }`}
+                onClick={() => void openDetail(b)}
+                className="mio-tactile flex cursor-pointer items-center justify-between gap-3 rounded-[13px] border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 px-3.5 py-3"
               >
-                <span className="truncate">{b.name}</span>
+                <div className="flex min-w-0 items-center gap-3">
+                  <AppIcons.Knowledge className="h-[18px] w-[18px] shrink-0 text-[var(--mio-accent)]" />
+                  <div className="min-w-0">
+                    <div className="truncate text-[13px] font-medium text-[var(--mio-text)]">
+                      {b.name}
+                    </div>
+                    <div className="text-[11px] text-[var(--mio-text-muted)]">
+                      TopK {b.topK} · 阈值 {b.threshold}
+                    </div>
+                  </div>
+                </div>
                 <IconButton
                   label="删除知识库"
                   size="sm"
                   danger
                   onClick={(e) => {
                     e.stopPropagation();
-                    void client.deleteKnowledgeBase(b.id).then(() => reload(null));
+                    void client.deleteKnowledgeBase(b.id).then(() => reload());
                   }}
                 >
-                  <AppIcons.Delete className="h-3 w-3" />
+                  <AppIcons.Delete className="h-3.5 w-3.5" />
                 </IconButton>
               </div>
-            ))
-          )}
-        </EntityCard>
+            ))}
+          </div>
+        )}
+      </EntityCard>
 
-        {activeBase ? (
-          <div className="flex flex-col gap-4">
-            <EntityCard className="flex flex-col gap-3">
+      <ModalDialog open={createOpen} onClose={() => setCreateOpen(false)} maxWidthClass="max-w-[400px]">
+        <div className="flex h-[52px] items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
+          <span className="text-[15px] font-semibold text-[var(--mio-text)]">新建知识库</span>
+          <IconButton label="关闭" size="sm" onClick={() => setCreateOpen(false)}>
+            <AppIcons.Close className="h-4 w-4" />
+          </IconButton>
+        </div>
+        <div className="flex flex-col gap-4 p-5">
+          <FieldLabel label="知识库名称">
+            <input
+              autoFocus
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && void handleCreate()}
+              placeholder="如：产品文档"
+              className={FIELD_CLS}
+            />
+          </FieldLabel>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setCreateOpen(false)} className={GHOST_BTN_CLS}>
+              取消
+            </button>
+            <button
+              type="button"
+              disabled={!newName.trim()}
+              onClick={() => void handleCreate()}
+              className={PRIMARY_BTN_CLS}
+            >
+              创建
+            </button>
+          </div>
+        </div>
+      </ModalDialog>
+
+      <ModalDialog
+        open={activeBase !== null}
+        onClose={() => setActiveBase(null)}
+        maxWidthClass="max-w-[600px]"
+      >
+        {activeBase && (
+          <>
+            <div className="flex h-[52px] items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
+              <span className="truncate text-[15px] font-semibold text-[var(--mio-text)]">
+                {activeBase.name}
+              </span>
+              <IconButton label="关闭" size="sm" onClick={() => setActiveBase(null)}>
+                <AppIcons.Close className="h-4 w-4" />
+              </IconButton>
+            </div>
+            <div className="flex max-h-[72vh] flex-col gap-4 overflow-y-auto p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[13.5px] font-semibold text-[var(--mio-text)]">
-                  {activeBase.name} · 文档（{docs.length}）
+                <span className="text-[13px] font-semibold text-[var(--mio-text)]">
+                  文档（{docs.length}）
                 </span>
                 <div className="flex items-center gap-2">
                   <label className={GHOST_BTN_CLS}>
@@ -197,7 +245,10 @@ export function KnowledgeSection() {
                           size="sm"
                           danger
                           onClick={() =>
-                            void client.deleteKnowledgeDocument(d.id).then(() => reload(activeBase.id))
+                            void client
+                              .deleteKnowledgeDocument(d.id)
+                              .then(() => client.listKnowledgeDocuments(activeBase.id))
+                              .then(setDocs)
                           }
                         >
                           <AppIcons.Delete className="h-3.5 w-3.5" />
@@ -207,43 +258,37 @@ export function KnowledgeSection() {
                   ))}
                 </div>
               )}
-            </EntityCard>
 
-            <EntityCard className="flex flex-col gap-3">
-              <div className="text-[13px] font-semibold text-[var(--mio-text)]">检索测试</div>
-              <div className="flex gap-2">
-                <input
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && void handleSearch()}
-                  placeholder="输入检索关键词"
-                  className={FIELD_CLS}
-                />
-                <button type="button" onClick={() => void handleSearch()} className={PRIMARY_BTN_CLS}>
-                  检索
-                </button>
-              </div>
-              {hits.length > 0 && (
-                <div className="flex flex-col gap-2">
-                  {hits.map((h, i) => (
-                    <div key={i} className="rounded-[10px] bg-[var(--mio-surface-container)]/60 p-2.5 text-[12px]">
-                      <div className="flex justify-between text-[11px] text-[var(--mio-text-muted)]">
-                        <span>{h.documentName || "命中片段"}</span>
-                        <span>{(h.score * 100).toFixed(1)}%</span>
-                      </div>
-                      <div className="mt-1 whitespace-pre-wrap text-[var(--mio-text)]">{h.content}</div>
-                    </div>
-                  ))}
+              <div className="h-px bg-[var(--mio-border)]/70" />
+
+              <div className="flex flex-col gap-2.5">
+                <span className="text-[13px] font-semibold text-[var(--mio-text)]">检索测试</span>
+                <div className="flex gap-2">
+                  <input
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && void handleSearch()}
+                    placeholder="输入检索关键词"
+                    className={FIELD_CLS}
+                  />
+                  <button type="button" onClick={() => void handleSearch()} className={PRIMARY_BTN_CLS}>
+                    检索
+                  </button>
                 </div>
-              )}
-            </EntityCard>
-          </div>
-        ) : (
-          <EntityCard className="flex items-center justify-center py-12">
-            <EmptyState />
-          </EntityCard>
+                {hits.map((h, i) => (
+                  <div key={i} className="rounded-[10px] bg-[var(--mio-surface-container)]/60 p-2.5 text-[12px]">
+                    <div className="flex justify-between text-[11px] text-[var(--mio-text-muted)]">
+                      <span>{h.documentName || "命中片段"}</span>
+                      <span>{(h.score * 100).toFixed(1)}%</span>
+                    </div>
+                    <div className="mt-1 whitespace-pre-wrap text-[var(--mio-text)]">{h.content}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </>
         )}
-      </div>
+      </ModalDialog>
     </div>
   );
 }
