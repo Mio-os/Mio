@@ -49,6 +49,8 @@ impl AppState {
         set.insert(capabilities::PLUGINS.to_string());
         set.insert(capabilities::MEDIA.to_string());
         set.insert(capabilities::WEB_SEARCH.to_string());
+        set.insert(capabilities::VOICE.to_string());
+        set.insert(capabilities::CREATION.to_string());
         for cap in self.kernel.platform().resolved_capabilities() {
             set.insert(cap);
         }
@@ -68,6 +70,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .merge(routes::workenv::workenv_routes())
         .merge(routes::knowledge_memory::knowledge_memory_routes())
         .merge(routes::ops::ops_routes())
+        .merge(routes::creation::creation_voice_routes())
         .merge(routes::runtime::runtime_routes())
         .layer(middleware::from_fn_with_state(
             state.clone(),

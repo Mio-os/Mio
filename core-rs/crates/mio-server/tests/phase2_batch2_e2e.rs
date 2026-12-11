@@ -349,7 +349,7 @@ async fn batch2_remote_embeddings_rerank_and_auto_memory_e2e() {
         )
         .await
         .unwrap();
-    assert_eq!(send.status(), StatusCode::ACCEPTED);
+    assert_eq!(send.status(), StatusCode::OK);
 
     // 等待后台自动记忆提取广播 memory invalidate
     tokio::time::timeout(Duration::from_secs(6), async {

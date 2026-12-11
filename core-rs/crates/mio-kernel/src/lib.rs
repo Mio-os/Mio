@@ -3,6 +3,7 @@
 pub mod actor;
 pub mod appconfig_tools;
 pub mod automation;
+pub mod creation;
 pub mod knowledge_ops;
 pub mod media;
 pub mod memory_extractor;
@@ -11,6 +12,7 @@ pub mod subagent;
 
 pub use actor::{SessionActor, SessionCommand, SubmitReply};
 pub use automation::{AutomationStore, CronExpr};
+pub use creation::{CreationService, CreationTaskDto};
 pub use knowledge_ops::KnowledgePipeline;
 pub use media::{parse_single_byte_range, MediaStore};
 pub use memory_extractor::MemoryAutoExtractor;
@@ -65,6 +67,7 @@ pub struct AgentKernel {
     subagents: SubagentManager,
     automations: AutomationStore,
     media: MediaStore,
+    creation: CreationService,
     plugins: Arc<PluginStore>,
     sandbox: NodeJsSandbox,
     tool_descriptions: ToolDescriptionStore,
@@ -132,6 +135,13 @@ impl AgentKernel {
         let tool_descriptions = ToolDescriptionStore::open(data_dir.join("tool_descriptions.json"));
         let web_search = WebSearchStore::open(data_dir.join("web_search.json"));
 
+        let media = MediaStore::open(data_dir.join("media"));
+        let creation = CreationService::open(
+            db.clone(),
+            llm.clone(),
+            media.clone(),
+            data_dir.join("creation_tasks.json"),
+        );
         let knowledge_pipeline =
             KnowledgePipeline::new(db.clone(), llm.clone(), knowledge.clone());
         let memory_extractor = MemoryAutoExtractor::new(
@@ -152,6 +162,7 @@ impl AgentKernel {
             store: web_search.clone(),
         }));
         appconfig_tools::register_appconfig_tools(&mut registry, db.clone(), events_tx.clone());
+        creation::register_creation_tools(&mut registry, creation.clone(), media.clone());
         registry.register_all(platform.extra_tools.clone());
 
         let reg_weak: Arc<OnceLock<Weak<ToolRegistry>>> = Arc::new(OnceLock::new());
@@ -178,7 +189,6 @@ impl AgentKernel {
         let subagents = SubagentManager::open(&data_dir);
         let _ = subagents.reconcile_lost_on_startup();
         let automations = AutomationStore::open(data_dir.join("automations.json"));
-        let media = MediaStore::open(data_dir.join("media"));
         let plugins = Arc::new(PluginStore::open(data_dir.join("plugins")));
         let sandbox = NodeJsSandbox::default();
 
@@ -204,6 +214,7 @@ impl AgentKernel {
             subagents,
             automations,
             media,
+            creation,
             plugins,
             sandbox,
             tool_descriptions,
@@ -270,6 +281,10 @@ impl AgentKernel {
 
     pub fn media(&self) -> &MediaStore {
         &self.media
+    }
+
+    pub fn creation(&self) -> &CreationService {
+        &self.creation
     }
 
     pub fn plugins(&self) -> &Arc<PluginStore> {

@@ -3,6 +3,7 @@
 pub mod client;
 pub mod embeddings;
 pub mod format;
+pub mod multimodal;
 pub mod retry;
 pub mod types;
 pub mod util;
