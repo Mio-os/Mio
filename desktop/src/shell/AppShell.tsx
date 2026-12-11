@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { DesktopFolderFrame } from "@/designsystem/components/DesktopFolderFrame";
 import { ChatPage } from "@/features/chat/ChatPage";
+import { ChatTopBarLeftActions, ChatTopBarRightActions } from "@/features/chat/ChatTopBarActions";
 import { ChatSidebar } from "@/features/chat/sidebar/ChatSidebar";
 import { CreationPage } from "@/features/creation/CreationPage";
 import { HomePage } from "@/features/home/HomePage";
@@ -87,6 +88,10 @@ export function AppShell() {
       activePage={nav.activePage}
       onSelectPage={nav.setActivePage}
       leftSubtitle={activeWorkspace?.name}
+      leftSlot={nav.activePage === "chat" ? <ChatTopBarLeftActions /> : undefined}
+      rightSlot={
+        nav.activePage === "chat" ? <ChatTopBarRightActions connected={connected} /> : undefined
+      }
     >
       <div className="mio-bg-canvas flex min-h-0 min-w-0 flex-1 overflow-hidden text-[var(--mio-text)]">
         {nav.activePage === "chat" && chat.sidebarOpen && (

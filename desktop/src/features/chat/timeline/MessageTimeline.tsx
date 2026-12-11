@@ -184,7 +184,7 @@ export function MessageTimeline({
           onClick={() =>
             virtualizer.scrollToIndex(pinnedUser.index, { align: "start", behavior: "smooth" })
           }
-          className="mio-pill-surface mio-tactile absolute left-1/2 top-15 z-20 flex max-w-[min(560px,calc(100%-96px))] -translate-x-1/2 cursor-pointer items-center gap-2 rounded-full px-3.5 py-1.5 text-[12px] text-[var(--mio-text)]"
+          className="mio-pill-surface mio-tactile absolute left-1/2 top-3 z-20 flex max-w-[min(560px,calc(100%-96px))] -translate-x-1/2 cursor-pointer items-center gap-2 rounded-full px-3.5 py-1.5 text-[12px] text-[var(--mio-text)]"
         >
           <AppIcons.Pin className="h-3.5 w-3.5 shrink-0 text-[var(--mio-accent)]" />
           <span className="truncate">{pinnedUser.text}</span>
@@ -194,7 +194,7 @@ export function MessageTimeline({
       <div
         ref={scrollRef}
         onScroll={handleScroll}
-        className="h-full overflow-y-auto px-6 pb-8 pt-16"
+        className="h-full overflow-y-auto px-6 pb-8 pt-5"
       >
         <div
           className="relative mx-auto w-full max-w-[var(--mio-chat-column)]"
