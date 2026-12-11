@@ -215,14 +215,25 @@ class BackendRouterHotSwitchTest {
             val liveJob = launch(Dispatchers.Default) {
                 presentation.live(created.id).collect { liveNonNullSeen += (it != null) }
             }
+            val liveBuffer = com.mine.mio.core.model.LivePartBuffer()
             val eventsJob = launch(Dispatchers.Default) {
                 presentation.events.collect { ev ->
-                    if (ev is com.mine.mio.core.domain.session.AgentDisplayEvent.Parts && ev.sessionId == created.id) {
-                        val txt = ev.parts.filterIsInstance<ChatMessagePart.Text>().joinToString("") { it.content }
-                        if (txt.isNotEmpty()) streamedTexts += txt
-                    }
-                    if (ev is com.mine.mio.core.domain.session.AgentDisplayEvent.Failed && ev.sessionId == created.id) {
-                        failedErrors += ev.message
+                    if (ev.sessionId != created.id) return@collect
+                    when (ev) {
+                        is com.mine.mio.core.domain.session.AgentDisplayEvent.Parts -> {
+                            liveBuffer.reset(ev.parts)
+                            val txt = ev.parts.filterIsInstance<ChatMessagePart.Text>().joinToString("") { it.content }
+                            if (txt.isNotEmpty()) streamedTexts += txt
+                        }
+                        is com.mine.mio.core.domain.session.AgentDisplayEvent.PartDeltas -> {
+                            liveBuffer.apply(ev.deltas)
+                            val txt = liveBuffer.snapshot().filterIsInstance<ChatMessagePart.Text>().joinToString("") { it.content }
+                            if (txt.isNotEmpty()) streamedTexts += txt
+                        }
+                        is com.mine.mio.core.domain.session.AgentDisplayEvent.Failed -> {
+                            failedErrors += ev.message
+                        }
+                        else -> Unit
                     }
                 }
             }

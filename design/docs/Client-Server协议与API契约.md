@@ -56,6 +56,7 @@ JVM（[ServerProtocol.kt](../../core/server-api/src/main/java/com/mine/mio/core/
   ```text
   MIO_READY {"baseUrl":"http://127.0.0.1:54321","host":"127.0.0.1","port":54321,"nodeId":"...","name":"...","protocolVersion":1,"stateFile":"..."}
   ```
+- **一键构建 Sidecar 二进制**：执行 `powershell -NoProfile -ExecutionPolicy Bypass -File .\core-rs\scripts\build-sidecar.ps1`（默认输出至 `out/sidecar/mio-server-rs-<target-triple>.exe`，加 `-OutDir` 可直接落入桌面端 `src-tauri/binaries/`）。
 - **宿主接管流程**：`src-tauri` 读取到以 `MIO_READY ` 开头的首行 → 解析 `baseUrl`（配合宿主自持的 `token`）→ 注入前端唯一插座 `MioBackendClient` → 后续全链路与连接远端服务器 100% 一致；窗口退出时向子进程发送终止信号优雅停机。
 
 ---

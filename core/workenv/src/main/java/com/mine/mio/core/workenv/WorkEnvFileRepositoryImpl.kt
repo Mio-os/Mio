@@ -77,12 +77,16 @@ class WorkEnvFileRepositoryImpl(private val engine: WorkEnvEngine) : WorkEnvFile
     override suspend fun capabilities(): WorkEnvCapability =
         withContext(Dispatchers.IO) { engine.probe.get() }
 
-    // 工作环境文件视图仅展示该工作环境自身容器的内部文件系统（envs/<envId>/rootfs/），绝不展示工作区文件。
+    // 工作环境文件视图：
+    // - Android PRoot 容器环境仅展示该容器自身的 rootfs 树（envs/<envId>/rootfs/）；
+    // - Windows / Linux 宿主机（即使启用了 WindowsSandbox / bubblewrap 沙箱）直接以宿主机工作目录为根。
     private fun viewFor(envId: String): EnvironmentRootView? =
         containerRootDir(envId)?.let(::HostDirectoryRootView)
 
     private fun containerRootDir(envId: String): File? {
-        if (engine.platformProfile.supportsContainer) {
+        val isAndroidProot = engine.platformProfile.osName.equals("Android", ignoreCase = true) &&
+            engine.platformProfile.supportsContainer
+        if (isAndroidProot) {
             val envDir = engine.envDirFor(envId) ?: return null
             if (RootfsDoctor.check(envDir) !is LinuxEnvStatus.Installed) return null
             return RootfsDoctor.envRootTree(envDir).takeIf { it.isDirectory }
