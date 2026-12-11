@@ -4,6 +4,7 @@ interface ResizeHandleProps {
   side: "left" | "right";
   onResize: (deltaX: number) => void;
   onReset?: () => void;
+  onDraggingChange?: (dragging: boolean) => void;
   label?: string;
 }
 
@@ -15,6 +16,7 @@ export function ResizeHandle({
   side,
   onResize,
   onReset,
+  onDraggingChange,
   label = "拖拽调整宽度（双击复位）",
 }: ResizeHandleProps) {
   const [dragging, setDragging] = useState(false);
@@ -24,6 +26,7 @@ export function ResizeHandle({
     const target = e.currentTarget;
     target.setPointerCapture(e.pointerId);
     setDragging(true);
+    onDraggingChange?.(true);
     let lastX = e.clientX;
     document.body.style.cursor = "col-resize";
     document.body.style.userSelect = "none";
@@ -36,6 +39,7 @@ export function ResizeHandle({
 
     function onUp() {
       setDragging(false);
+      onDraggingChange?.(false);
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
       target.removeEventListener("pointermove", onMove);

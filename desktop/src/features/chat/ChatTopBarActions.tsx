@@ -9,9 +9,17 @@ import { ConfigBoxPopover } from "./composer/ConfigBoxPopover";
 import { SessionViewPopover } from "./composer/SessionViewPopover";
 
 /**
- * 工作页顶部左侧凸耳操作组（宽/中窗提供侧栏折叠 + 会话视图；窄窗隐藏侧栏入口，仅保留会话视图）。
+ * 工作页顶部左侧凸耳操作组（侧栏折叠钮随窄窗阈值丝滑收缩淡出，绝不硬切跳变；会话视图全程跟随流体尺寸）。
  */
-export function ChatTopBarLeftActions({ narrow = false }: { narrow?: boolean }) {
+export function ChatTopBarLeftActions({
+  sidebarAllowed = true,
+  buttonSize = 34,
+  iconSize = 19,
+}: {
+  sidebarAllowed?: boolean;
+  buttonSize?: number;
+  iconSize?: number;
+}) {
   const chat = useChatStore();
   const viewMode = useNavStore((s) => s.sessionViewMode);
   const setViewMode = useNavStore((s) => s.setSessionViewMode);
@@ -24,21 +32,34 @@ export function ChatTopBarLeftActions({ narrow = false }: { narrow?: boolean }) 
     chat.activeSessionId && chat.generatingSessions[chat.activeSessionId],
   );
   const viewMenuOpen = openPopover === "view";
-  const btnSizeClass = narrow ? "h-[30px] w-[30px]" : "h-[34px] w-[34px]";
-  const iconSizeClass = narrow ? "h-[17px] w-[17px]" : "h-[19px] w-[19px]";
+  const btnStyle = { width: `${buttonSize}px`, height: `${buttonSize}px` };
+  const icoStyle = { width: `${iconSize}px`, height: `${iconSize}px` };
 
   return (
     <>
-      {!narrow && (
+      <div
+        aria-hidden={!sidebarAllowed}
+        style={{
+          width: sidebarAllowed ? `${buttonSize}px` : "0px",
+          opacity: sidebarAllowed ? 1 : 0,
+          transform: sidebarAllowed ? "scale(1)" : "scale(0.76)",
+          marginRight: sidebarAllowed ? "0px" : "-4px",
+        }}
+        className={`shrink-0 overflow-hidden transition-[width,opacity,transform,margin] duration-220 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          sidebarAllowed ? "pointer-events-auto" : "pointer-events-none"
+        }`}
+      >
         <IconButton
           label="切换侧栏 (Ctrl+B)"
           size="md"
+          disabled={!sidebarAllowed}
           onClick={() => chat.setSidebarOpen(!chat.sidebarOpen)}
-          className={`${btnSizeClass} rounded-full`}
+          style={btnStyle}
+          className="rounded-full"
         >
-          <AppIcons.SidebarToggle className={iconSizeClass} />
+          <AppIcons.SidebarToggle style={icoStyle} />
         </IconButton>
-      )}
+      </div>
 
       <div className="relative">
         <IconButton
@@ -46,26 +67,31 @@ export function ChatTopBarLeftActions({ narrow = false }: { narrow?: boolean }) 
           active={viewMenuOpen || viewMode !== "chat"}
           size="md"
           onClick={() => setOpenPopover(viewMenuOpen ? null : "view")}
-          className={`relative ${btnSizeClass} rounded-full`}
+          style={btnStyle}
+          className="relative rounded-full"
         >
-          <span className={`relative inline-flex ${iconSizeClass} items-center justify-center`}>
+          <span style={icoStyle} className="relative inline-flex items-center justify-center">
             <AppIcons.ViewChat
-              className={`absolute inset-0 ${iconSizeClass} transition-all duration-150 ${
+              style={icoStyle}
+              className={`absolute inset-0 transition-all duration-150 ${
                 viewMode === "chat" ? "scale-100 opacity-100" : "scale-75 opacity-0"
               }`}
             />
             <AppIcons.ViewObserver
-              className={`absolute inset-0 ${iconSizeClass} transition-all duration-150 ${
+              style={icoStyle}
+              className={`absolute inset-0 transition-all duration-150 ${
                 viewMode === "observer" ? "scale-100 opacity-100" : "scale-75 opacity-0"
               }`}
             />
             <AppIcons.ViewTrace
-              className={`absolute inset-0 ${iconSizeClass} transition-all duration-150 ${
+              style={icoStyle}
+              className={`absolute inset-0 transition-all duration-150 ${
                 viewMode === "trace" ? "scale-100 opacity-100" : "scale-75 opacity-0"
               }`}
             />
             <AppIcons.ViewStats
-              className={`absolute inset-0 ${iconSizeClass} transition-all duration-150 ${
+              style={icoStyle}
+              className={`absolute inset-0 transition-all duration-150 ${
                 viewMode === "stats" ? "scale-100 opacity-100" : "scale-75 opacity-0"
               }`}
             />
@@ -88,14 +114,16 @@ export function ChatTopBarLeftActions({ narrow = false }: { narrow?: boolean }) 
 }
 
 /**
- * 工作页顶部右侧凸耳操作组（会话配置 + 后台中心 + 新建对话，窄窗下亦完整保留并紧凑排布）。
+ * 工作页顶部右侧凸耳操作组（会话配置 + 后台中心 + 新建对话，全程随窗口宽度连续微调尺寸）。
  */
 export function ChatTopBarRightActions({
   connected,
-  narrow = false,
+  buttonSize = 34,
+  iconSize = 19,
 }: {
   connected: boolean;
-  narrow?: boolean;
+  buttonSize?: number;
+  iconSize?: number;
 }) {
   const node = useNodeStore();
   const chat = useChatStore();
@@ -111,8 +139,8 @@ export function ChatTopBarRightActions({
 
   const configOpen = openPopover === "config";
   const bgOpen = openPopover === "bg";
-  const btnSizeClass = narrow ? "h-[30px] w-[30px]" : "h-[34px] w-[34px]";
-  const iconSizeClass = narrow ? "h-[17px] w-[17px]" : "h-[19px] w-[19px]";
+  const btnStyle = { width: `${buttonSize}px`, height: `${buttonSize}px` };
+  const icoStyle = { width: `${iconSize}px`, height: `${iconSize}px` };
 
   return (
     <>
@@ -122,9 +150,10 @@ export function ChatTopBarRightActions({
           active={configOpen}
           size="md"
           onClick={() => setOpenPopover(configOpen ? null : "config")}
-          className={`${btnSizeClass} rounded-full`}
+          style={btnStyle}
+          className="rounded-full"
         >
-          <AppIcons.ConfigBox className={iconSizeClass} />
+          <AppIcons.ConfigBox style={icoStyle} />
         </IconButton>
         <ConfigBoxPopover
           open={configOpen}
@@ -146,9 +175,10 @@ export function ChatTopBarRightActions({
           active={bgOpen}
           size="md"
           onClick={() => setOpenPopover(bgOpen ? null : "bg")}
-          className={`relative ${btnSizeClass} rounded-full`}
+          style={btnStyle}
+          className="relative rounded-full"
         >
-          <AppIcons.BackgroundCenter className={iconSizeClass} />
+          <AppIcons.BackgroundCenter style={icoStyle} />
           {bgActiveCount > 0 && (
             <span className="absolute right-1 top-0.5 text-[10px] font-bold leading-none text-[var(--mio-accent)]">
               {bgActiveCount}
@@ -176,9 +206,10 @@ export function ChatTopBarRightActions({
           setViewMode("chat");
           chat.startNewChat();
         }}
-        className={`${btnSizeClass} rounded-full`}
+        style={btnStyle}
+        className="rounded-full"
       >
-        <AppIcons.NewChat className={iconSizeClass} />
+        <AppIcons.NewChat style={icoStyle} />
       </IconButton>
     </>
   );

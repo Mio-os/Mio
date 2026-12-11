@@ -1,12 +1,14 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
-import type { WindowTier } from "@/shell/useWindowTier";
+import { computeWindowFluid, type WindowFluidMetrics } from "@/shell/useWindowTier";
 import type { AppPage } from "@/store/navStore";
 import { isTauriDesktop, usePetStore } from "@/store/petStore";
 
 interface TopNavItem {
   id: AppPage;
   label: string;
+  /** 13px 字体下完整中文标签预估像素宽，用于连续无裁切宽度插值 */
+  labelWidthPx: number;
   Icon: typeof AppIcons.Home;
 }
 
@@ -14,11 +16,11 @@ interface TopNavItem {
  * 顶部中间凹槽 5 项对称导航（工作 / 伙伴 / 主页居中 / 创作库 / 设置）。
  */
 const CENTER_NAV_ITEMS: readonly TopNavItem[] = [
-  { id: "chat", label: "工作", Icon: AppIcons.Work },
-  { id: "pets", label: "伙伴", Icon: AppIcons.Pets },
-  { id: "home", label: "主页", Icon: AppIcons.Home },
-  { id: "creation", label: "创作库", Icon: AppIcons.Creation },
-  { id: "settings", label: "设置", Icon: AppIcons.Settings },
+  { id: "chat", label: "工作", labelWidthPx: 30, Icon: AppIcons.Work },
+  { id: "pets", label: "伙伴", labelWidthPx: 30, Icon: AppIcons.Pets },
+  { id: "home", label: "主页", labelWidthPx: 30, Icon: AppIcons.Home },
+  { id: "creation", label: "创作库", labelWidthPx: 44, Icon: AppIcons.Creation },
+  { id: "settings", label: "设置", labelWidthPx: 30, Icon: AppIcons.Settings },
 ];
 
 const PAGE_TITLES: Record<AppPage, string> = {
@@ -32,25 +34,24 @@ const PAGE_TITLES: Record<AppPage, string> = {
 interface DesktopFolderFrameProps {
   activePage: AppPage;
   onSelectPage: (page: AppPage) => void;
-  tier?: WindowTier;
-  isUltraNarrow?: boolean;
+  fluid?: WindowFluidMetrics;
   leftSubtitle?: string;
   leftSlot?: ReactNode;
   rightSlot?: ReactNode;
   children: ReactNode;
 }
 
+const DEFAULT_FLUID = computeWindowFluid(1200);
+
 /**
- * 全应用统一的「三档响应式双凸耳 + 零截断凹槽」桌面窗口外壳：
- * - `wide` (>=1180px)：双宽凸耳（20%/20%）+ 68px 舒展 S 曲线 + 完整图文 5 枚胶囊；
- * - `compact` (900~1179px)：内容自适应双凸耳 + 40px 优雅曲线 + 36px 全图标 5 枚胶囊（绝不硬切）；
- * - `narrow` (<900px，最小至 560px)：紧凑双凸耳 + 24px 曲线 + 32px 紧凑全图标 5 枚胶囊，全程零横向滚动条、零拖拽冲突。
+ * 全应用统一的「像素级连续流体双凸耳 + 零截断凹槽」桌面窗口外壳：
+ * - 拖拽窗口任意 1px，S 曲线坡度、双凸耳宽度、按钮与图标尺寸、5 枚胶囊文字宽/透明度均连续变形；
+ * - 绝不阶梯跳变、绝不硬切卸载、绝不出现横向滚动条。
  */
 export function DesktopFolderFrame({
   activePage,
   onSelectPage,
-  tier = "wide",
-  isUltraNarrow = false,
+  fluid = DEFAULT_FLUID,
   leftSubtitle,
   leftSlot,
   rightSlot,
@@ -60,21 +61,16 @@ export function DesktopFolderFrame({
   const petRunning = usePetStore((s) => s.running);
   const togglePetRunning = usePetStore((s) => s.toggleRunning);
 
-  const isWide = tier === "wide";
-  const isNarrow = tier === "narrow";
+  // 连续动态三次贝塞尔 S 曲线（24px ↔ 68px 任意像素实时平滑过渡）
+  const cw = fluid.curveWidth;
+  const cp = (cw * 0.47).toFixed(2);
+  const leftCurvePath = `M 0 0 C ${cp} 0, ${cp} 54, ${cw} 54 L ${cw} 55 L 0 55 Z`;
+  const rightCurvePath = `M ${cw} 0 C ${(cw - cw * 0.47).toFixed(2)} 0, ${(cw - cw * 0.47).toFixed(2)} 54, 0 54 L 0 55 L ${cw} 55 Z`;
 
-  // 三档 S 曲线几何参数：宽屏舒展 68px，中屏 40px，窄屏紧凑 24px
-  const curveWidth = isWide ? 68 : isNarrow ? 24 : 40;
-  const leftCurvePath = isWide
-    ? "M 0 0 C 32 0, 32 54, 68 54 L 68 55 L 0 55 Z"
-    : isNarrow
-      ? "M 0 0 C 11 0, 11 54, 24 54 L 24 55 L 0 55 Z"
-      : "M 0 0 C 19 0, 19 54, 40 54 L 40 55 L 0 55 Z";
-  const rightCurvePath = isWide
-    ? "M 68 0 C 36 0, 36 54, 0 54 L 0 55 L 68 55 Z"
-    : isNarrow
-      ? "M 24 0 C 13 0, 13 54, 0 54 L 0 55 L 24 55 Z"
-      : "M 40 0 C 21 0, 21 54, 0 54 L 0 55 L 40 55 Z";
+  const earOuterPad = Math.round(13 + fluid.fluidT * 7);
+  const earInnerPad = Math.round(4 + fluid.fluidT * 4);
+  const winGap = Math.round(4 + fluid.fluidT * 2);
+  const btnPx = `${fluid.buttonSize}px`;
 
   useEffect(() => {
     if (!isTauriDesktop()) {
@@ -131,19 +127,17 @@ export function DesktopFolderFrame({
     await getCurrentWindow().startDragging().catch(() => {});
   }
 
-  const winBtnClass = isNarrow
-    ? "h-[30px] w-[30px]"
-    : isWide
-      ? "h-[34px] w-[34px]"
-      : "h-[32px] w-[32px]";
-
   return (
     <div
-      className={`flex h-full w-full flex-col overflow-hidden bg-[var(--mio-folder-trough)] ${
-        isNarrow ? "px-2 pb-2 pt-1.5" : "px-2.5 pb-2.5 pt-2"
-      }`}
+      style={{
+        paddingLeft: `${fluid.framePadX}px`,
+        paddingRight: `${fluid.framePadX}px`,
+        paddingBottom: `${fluid.framePadX}px`,
+        paddingTop: `${fluid.framePadTop}px`,
+      }}
+      className="flex h-full w-full flex-col overflow-hidden bg-[var(--mio-folder-trough)]"
     >
-      {/* 顶部三档响应式双凸耳 + 无硬切圆滑凹槽栏 */}
+      {/* 顶部连续流体双凸耳 + 实时平滑 S 曲线凹槽栏 */}
       <header
         data-tauri-drag-region
         onMouseDown={(e) => void handleDragStart(e)}
@@ -153,26 +147,31 @@ export function DesktopFolderFrame({
         }}
         className="relative z-40 flex h-[54px] w-full shrink-0 select-none items-end"
       >
-        {/* 左侧凸耳（宽窗占 20% 与侧栏对齐，中/窄窗紧贴内容自适应，超窄隐去标题字腾给中槽） */}
+        {/* 左侧凸耳（品牌标题字连续淡入淡出 + 弹性延伸留白，全程零跳变） */}
         <div
           data-tauri-drag-region
-          className={`-mb-[1px] flex h-[55px] shrink-0 items-center rounded-tl-[20px] bg-[var(--mio-folder-sheet)] ${
-            isWide
-              ? "w-[20%] min-w-[260px] max-w-[320px] gap-3 pl-5 pr-2"
-              : isNarrow
-                ? "gap-2 pl-3.5 pr-1"
-                : "gap-2.5 pl-4 pr-1.5"
-          }`}
+          style={{
+            paddingLeft: `${earOuterPad}px`,
+            paddingRight: `${earInnerPad}px`,
+            gap: `${Math.round(6 + fluid.fluidT * 6)}px`,
+          }}
+          className="-mb-[1px] flex h-[55px] shrink-0 items-center rounded-tl-[20px] bg-[var(--mio-folder-sheet)]"
         >
-          <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex min-w-0 items-center">
             <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--mio-accent)]" />
-            {!isUltraNarrow && (
-              <span className="whitespace-nowrap text-[17px] font-semibold tracking-tight text-[var(--mio-text)]">
-                {PAGE_TITLES[activePage]}
-              </span>
-            )}
-            {isWide && leftSubtitle && !leftSlot && activePage === "chat" && (
-              <span className="hidden max-w-[116px] truncate text-[12px] text-[var(--mio-text-muted)] 2xl:inline">
+            <span
+              style={{
+                maxWidth: `${fluid.titleT * 58}px`,
+                marginLeft: `${fluid.titleT * 10}px`,
+                opacity: fluid.titleOpacity,
+                transform: `translateX(${(1 - fluid.titleT) * -4}px)`,
+              }}
+              className="overflow-hidden whitespace-nowrap text-[17px] font-semibold tracking-tight text-[var(--mio-text)]"
+            >
+              {PAGE_TITLES[activePage]}
+            </span>
+            {fluid.labelT > 0.85 && leftSubtitle && !leftSlot && activePage === "chat" && (
+              <span className="ml-2 hidden max-w-[116px] truncate text-[12px] text-[var(--mio-text-muted)] 2xl:inline">
                 {leftSubtitle}
               </span>
             )}
@@ -182,27 +181,35 @@ export function DesktopFolderFrame({
             <>
               <span
                 aria-hidden="true"
-                className="mx-0.5 h-4 w-px shrink-0 bg-[var(--mio-border)]/75"
+                className="h-4 w-px shrink-0 bg-[var(--mio-border)]/75"
               />
               <div data-no-drag className="flex shrink-0 items-center gap-1">
                 {leftSlot}
               </div>
             </>
           )}
+
+          {/* 对称延伸留白：宽屏平滑展开贴齐侧栏，窄屏线性归零 */}
+          <span
+            aria-hidden="true"
+            data-tauri-drag-region
+            style={{ width: `${fluid.earSpacerPx}px` }}
+            className="block h-full shrink-0"
+          />
         </div>
 
-        {/* 左侧 S 曲线 */}
+        {/* 左侧动态连续 S 曲线 */}
         <svg
           aria-hidden="true"
-          width={curveWidth}
+          width={cw}
           height="55"
-          viewBox={`0 0 ${curveWidth} 55`}
+          viewBox={`0 0 ${cw} 55`}
           className="-mb-[1px] -ml-[1px] shrink-0"
         >
           <path d={leftCurvePath} fill="var(--mio-folder-sheet)" />
         </svg>
 
-        {/* 中间凹槽：全程 5 枚入口 100% 完整展示，绝不硬切、绝不出现横向滚动条 */}
+        {/* 中间凹槽：5 枚胶囊文字与内边距随窗口宽度连续流动变形，永不硬切、永无滚动条 */}
         <nav
           data-tauri-drag-region
           aria-label="主功能导航"
@@ -210,15 +217,18 @@ export function DesktopFolderFrame({
         >
           <div
             data-no-drag
-            className={`flex items-center justify-center ${
-              isWide ? "gap-2" : isNarrow ? "gap-1" : "gap-2"
-            }`}
+            style={{ gap: `${fluid.navGap}px` }}
+            className="flex items-center justify-center"
           >
-            {CENTER_NAV_ITEMS.map(({ id, label, Icon }) => {
+            {CENTER_NAV_ITEMS.map(({ id, label, labelWidthPx, Icon }) => {
               const active = activePage === id;
               const isCenterHome = id === "home";
               const titleText =
                 id === "pets" ? "伙伴（左键打开 · 右键一键启停）" : label;
+              const padX = (isCenterHome ? 18 : 16) * fluid.labelT;
+              const textMargin = 7 * fluid.labelT;
+              const textMaxW = labelWidthPx * fluid.labelT;
+
               return (
                 <button
                   key={id}
@@ -234,40 +244,44 @@ export function DesktopFolderFrame({
                   }
                   aria-label={label}
                   title={titleText}
-                  style={
-                    active
-                      ? {
-                          boxShadow:
-                            "0 6px 18px -8px color-mix(in srgb, var(--mio-accent) 65%, transparent)",
-                        }
-                      : undefined
-                  }
-                  className={`mio-tactile relative inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors ${
-                    isWide
-                      ? `h-[38px] gap-2 ${isCenterHome ? "px-4.5" : "px-4"} text-[13px]`
-                      : isNarrow
-                        ? "h-[32px] w-[32px]"
-                        : "h-[36px] w-[36px]"
-                  } ${
+                  style={{
+                    height: `${fluid.navHeight}px`,
+                    minWidth: `${fluid.navHeight}px`,
+                    paddingLeft: `${padX}px`,
+                    paddingRight: `${padX}px`,
+                    boxShadow: active
+                      ? "0 6px 18px -8px color-mix(in srgb, var(--mio-accent) 65%, transparent)"
+                      : undefined,
+                  }}
+                  className={`mio-tactile relative inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full text-[13px] transition-colors ${
                     active
                       ? "bg-[var(--mio-accent)] font-medium text-[var(--mio-accent-fg)]"
                       : "bg-[color-mix(in_srgb,var(--mio-folder-sheet)_82%,transparent)] text-[var(--mio-text-muted)]"
                   }`}
                 >
                   <Icon
-                    className={`shrink-0 ${
-                      isNarrow ? "h-[17px] w-[17px]" : "h-[19px] w-[19px]"
-                    }`}
+                    style={{ width: `${fluid.iconSize}px`, height: `${fluid.iconSize}px` }}
+                    className="shrink-0"
                   />
-                  {isWide && <span className="whitespace-nowrap">{label}</span>}
+                  <span
+                    style={{
+                      maxWidth: `${textMaxW}px`,
+                      marginLeft: `${textMargin}px`,
+                      opacity: fluid.labelOpacity,
+                      transform: `translateX(${(1 - fluid.labelT) * -4}px)`,
+                    }}
+                    className="overflow-hidden whitespace-nowrap"
+                  >
+                    {label}
+                  </span>
                   {id === "pets" && petRunning && (
                     <span
                       aria-label="伙伴运行中"
-                      className={`${
-                        isWide
-                          ? "h-1.5 w-1.5"
-                          : "absolute right-1.5 top-1.5 h-1.5 w-1.5"
-                      } rounded-full ${
+                      style={{
+                        right: fluid.labelT < 0.35 ? "5px" : "8px",
+                        top: fluid.labelT < 0.35 ? "5px" : "8px",
+                      }}
+                      className={`pointer-events-none absolute h-1.5 w-1.5 rounded-full ${
                         active ? "bg-current" : "bg-[var(--mio-success)]"
                       }`}
                     />
@@ -278,47 +292,62 @@ export function DesktopFolderFrame({
           </div>
         </nav>
 
-        {/* 右侧镜像 S 曲线 */}
+        {/* 右侧镜像动态连续 S 曲线 */}
         <svg
           aria-hidden="true"
-          width={curveWidth}
+          width={cw}
           height="55"
-          viewBox={`0 0 ${curveWidth} 55`}
+          viewBox={`0 0 ${cw} 55`}
           className="-mb-[1px] -mr-[1px] shrink-0"
         >
           <path d={rightCurvePath} fill="var(--mio-folder-sheet)" />
         </svg>
 
-        {/* 右侧凸耳（保留右上角全部功能 + 窗口三键，中/窄窗自动收紧间距） */}
+        {/* 右侧凸耳（保留右上角全部功能 + 窗口三键，镜像同步伸缩） */}
         <div
           data-tauri-drag-region
-          className={`-mb-[1px] flex h-[55px] shrink-0 items-center justify-end rounded-tr-[20px] bg-[var(--mio-folder-sheet)] ${
-            isWide
-              ? "w-[20%] min-w-[260px] max-w-[320px] gap-2 pl-2 pr-4"
-              : isNarrow
-                ? "gap-1.5 pl-1 pr-2.5"
-                : "gap-2 pl-1.5 pr-3.5"
-          }`}
+          style={{
+            paddingLeft: `${earInnerPad}px`,
+            paddingRight: `${Math.max(10, earOuterPad - 4)}px`,
+            gap: `${Math.round(6 + fluid.fluidT * 4)}px`,
+          }}
+          className="-mb-[1px] flex h-[55px] shrink-0 items-center justify-end rounded-tr-[20px] bg-[var(--mio-folder-sheet)]"
         >
+          <span
+            aria-hidden="true"
+            data-tauri-drag-region
+            style={{ width: `${fluid.earSpacerPx}px` }}
+            className="block h-full shrink-0"
+          />
+
           {rightSlot && (
             <>
-              <div data-no-drag className={`flex shrink-0 items-center ${isNarrow ? "gap-0.5" : "gap-1"}`}>
+              <div
+                data-no-drag
+                style={{ gap: `${Math.round(2 + fluid.fluidT * 2)}px` }}
+                className="flex shrink-0 items-center"
+              >
                 {rightSlot}
               </div>
               <span
                 aria-hidden="true"
-                className="mx-0.5 h-4 w-px shrink-0 bg-[var(--mio-border)]/75"
+                className="h-4 w-px shrink-0 bg-[var(--mio-border)]/75"
               />
             </>
           )}
 
-          <div data-no-drag className={`flex shrink-0 items-center ${isNarrow ? "gap-1" : "gap-1.5"}`}>
+          <div
+            data-no-drag
+            style={{ gap: `${winGap}px` }}
+            className="flex shrink-0 items-center"
+          >
             <button
               type="button"
               onClick={() => void handleMinimize()}
               aria-label="最小化"
               title={isTauriDesktop() ? "最小化" : "最小化（桌面客户端生效）"}
-              className={`mio-tactile inline-flex ${winBtnClass} cursor-pointer items-center justify-center rounded-full bg-[var(--mio-surface-container)]/75 text-[var(--mio-text-muted)]`}
+              style={{ width: btnPx, height: btnPx }}
+              className="mio-tactile inline-flex cursor-pointer items-center justify-center rounded-full bg-[var(--mio-surface-container)]/75 text-[var(--mio-text-muted)]"
             >
               <AppIcons.Minus className="h-4 w-4" />
             </button>
@@ -327,7 +356,8 @@ export function DesktopFolderFrame({
               onClick={() => void handleToggleMaximize()}
               aria-label={maximized ? "还原窗口" : "最大化窗口"}
               title={maximized ? "还原" : "最大化 / 全屏"}
-              className={`mio-tactile inline-flex ${winBtnClass} cursor-pointer items-center justify-center rounded-full bg-[var(--mio-surface-container)]/75 text-[var(--mio-text-muted)]`}
+              style={{ width: btnPx, height: btnPx }}
+              className="mio-tactile inline-flex cursor-pointer items-center justify-center rounded-full bg-[var(--mio-surface-container)]/75 text-[var(--mio-text-muted)]"
             >
               {maximized ? (
                 <AppIcons.WindowRestore className="h-3.5 w-3.5" />
@@ -340,7 +370,8 @@ export function DesktopFolderFrame({
               onClick={() => void handleClose()}
               aria-label="关闭窗口"
               title={isTauriDesktop() ? "关闭" : "关闭（桌面客户端生效）"}
-              className={`mio-tactile inline-flex ${winBtnClass} cursor-pointer items-center justify-center rounded-full bg-[var(--mio-danger-soft)]/82 text-[var(--mio-danger)]`}
+              style={{ width: btnPx, height: btnPx }}
+              className="mio-tactile inline-flex cursor-pointer items-center justify-center rounded-full bg-[var(--mio-danger-soft)]/82 text-[var(--mio-danger)]"
             >
               <AppIcons.Close className="h-4 w-4" />
             </button>

@@ -32,6 +32,8 @@ interface ChatSidebarProps {
   onTogglePin: (id: string, pinned: boolean) => void;
   onDeleteSession: (id: string) => void;
   onSelectDockPage: (page: Exclude<AppPage, "chat">) => void;
+  widthOverride?: number;
+  onResizingChange?: (resizing: boolean) => void;
 }
 
 interface SessionGroup {
@@ -138,6 +140,8 @@ export function ChatSidebar({
   onTogglePin,
   onDeleteSession,
   onSelectDockPage,
+  widthOverride,
+  onResizingChange,
 }: ChatSidebarProps) {
   const client = useNodeStore((s) => s.client);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -264,16 +268,19 @@ export function ChatSidebar({
     );
   }
 
+  const appliedWidth = widthOverride ?? sidebarWidth;
+
   return (
     <>
       <aside
-        style={{ width: `${sidebarWidth}px` }}
+        style={{ width: `${appliedWidth}px` }}
         className="relative z-10 flex h-full shrink-0 select-none flex-col border-r border-[var(--mio-border)]/75 bg-[var(--mio-surface-low)]/92 backdrop-blur-xl"
       >
         <ResizeHandle
           side="right"
           onResize={(dx) => setSidebarWidth(useLayoutStore.getState().sidebarWidth + dx)}
           onReset={resetSidebarWidth}
+          onDraggingChange={onResizingChange}
         />
 
         {/* 1. 顶部：工作区切换头 */}
