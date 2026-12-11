@@ -4,6 +4,7 @@
 //! - Android（后续切核）：`mio-platform-android` 通过 `mio-ffi` 反向回调 WebView / V8 / 无障碍 / proot；
 //! - 无头小鸡服务器：按探测结果决定是否宣告 `browser` 能力，绝不在公共核写 `if windows / if android`。
 
+use crate::device::DeviceBackend;
 use crate::registry::Tool;
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
@@ -69,6 +70,7 @@ pub trait JsSandboxBackend: Send + Sync {
 pub struct PlatformAdapters {
     pub platform_name: String,
     pub browser: Option<Arc<dyn BrowserBackend>>,
+    pub device: Option<Arc<dyn DeviceBackend>>,
     pub js_sandbox: Option<Arc<dyn JsSandboxBackend>>,
     pub extra_tools: Vec<Arc<dyn Tool>>,
     pub extra_capabilities: Vec<String>,
@@ -88,6 +90,13 @@ impl PlatformAdapters {
             if browser.is_available() && !caps.iter().any(|c| c == mio_model::capabilities::BROWSER)
             {
                 caps.push(mio_model::capabilities::BROWSER.to_string());
+            }
+        }
+        if let Some(device) = &self.device {
+            if !device.capabilities().headless
+                && !caps.iter().any(|c| c == mio_model::capabilities::DEVICE)
+            {
+                caps.push(mio_model::capabilities::DEVICE.to_string());
             }
         }
         caps

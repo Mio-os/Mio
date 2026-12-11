@@ -3,6 +3,10 @@ package com.mine.mio.core.repository.security
 import com.mine.mio.core.model.log.MineLog
 import java.io.File
 import java.nio.file.Files
+import java.nio.file.attribute.AclEntry
+import java.nio.file.attribute.AclEntryPermission
+import java.nio.file.attribute.AclEntryType
+import java.nio.file.attribute.AclFileAttributeView
 import java.nio.file.attribute.PosixFilePermission
 import java.security.SecureRandom
 import java.util.Base64
@@ -39,13 +43,44 @@ class LocalSecretKeyVault(private val keyFile: File) {
         keyFile.parentFile?.mkdirs()
         val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
         keyFile.writeBytes(key.encoded)
-        runCatching {
+        restrictOwnerOnlyPermissions(keyFile)
+        key
+    }
+
+    // 跨平台主密钥文件权限收紧：POSIX 走 chmod 0600；Windows NTFS 走 AclFileAttributeView 仅授予当前文件所有者读写权。
+    private fun restrictOwnerOnlyPermissions(file: File) {
+        val path = file.toPath()
+        val posixApplied = runCatching {
             Files.setPosixFilePermissions(
-                keyFile.toPath(),
+                path,
                 setOf(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE),
             )
+            true
+        }.getOrDefault(false)
+        if (posixApplied) return
+
+        runCatching {
+            val aclView = Files.getFileAttributeView(path, AclFileAttributeView::class.java) ?: return@runCatching
+            val owner = aclView.owner ?: return@runCatching
+            val ownerEntry = AclEntry.newBuilder()
+                .setType(AclEntryType.ALLOW)
+                .setPrincipal(owner)
+                .setPermissions(
+                    AclEntryPermission.READ_DATA,
+                    AclEntryPermission.WRITE_DATA,
+                    AclEntryPermission.APPEND_DATA,
+                    AclEntryPermission.READ_ATTRIBUTES,
+                    AclEntryPermission.WRITE_ATTRIBUTES,
+                    AclEntryPermission.READ_NAMED_ATTRS,
+                    AclEntryPermission.WRITE_NAMED_ATTRS,
+                    AclEntryPermission.READ_ACL,
+                    AclEntryPermission.WRITE_ACL,
+                    AclEntryPermission.DELETE,
+                    AclEntryPermission.SYNCHRONIZE,
+                )
+                .build()
+            aclView.acl = listOf(ownerEntry)
         }
-        key
     }
 }
 

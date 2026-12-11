@@ -10,7 +10,7 @@ pub use cdp_browser::{detect_chrome_binary, CdpBrowserBackend};
 
 use async_trait::async_trait;
 use mio_plugin::NodeJsSandbox;
-use mio_tools::{BrowserBackend, JsSandboxBackend, PlatformAdapters};
+use mio_tools::{BrowserBackend, DeviceBackend, JsSandboxBackend, PlatformAdapters};
 use serde_json::{Map, Value};
 use std::path::Path;
 use std::sync::Arc;
@@ -41,6 +41,40 @@ impl JsSandboxBackend for DesktopNodeJsSandbox {
     }
 }
 
+fn default_device_backend() -> Option<Arc<dyn DeviceBackend>> {
+    #[cfg(target_os = "windows")]
+    {
+        Some(Arc::new(
+            mio_platform_windows::WindowsDeviceBackend::with_default_shot_dir(),
+        ))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        None
+    }
+}
+
+/// 返回本平台主密钥保护器：Windows 自动使用原生 DPAPI（`CryptProtectData`），其他平台返回 `None`（回退 0600 文件）。
+pub fn default_key_protector() -> Option<Arc<dyn mio_db::KeyProtector>> {
+    #[cfg(target_os = "windows")]
+    {
+        struct WindowsDpapiProtector;
+        impl mio_db::KeyProtector for WindowsDpapiProtector {
+            fn protect(&self, plain: &[u8]) -> Result<Vec<u8>, String> {
+                mio_platform_windows::protect_bytes(plain)
+            }
+            fn unprotect(&self, protected: &[u8]) -> Result<Vec<u8>, String> {
+                mio_platform_windows::unprotect_bytes(protected)
+            }
+        }
+        Some(Arc::new(WindowsDpapiProtector))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        None
+    }
+}
+
 /// 组装桌面/Linux 平台默认插头包（在 `mio-server` 与 `mio-ffi` 启动时注入 `AgentKernel`）。
 pub fn desktop_adapters() -> PlatformAdapters {
     let cdp = Arc::new(CdpBrowserBackend::auto_detect());
@@ -52,6 +86,7 @@ pub fn desktop_adapters() -> PlatformAdapters {
     PlatformAdapters {
         platform_name: format!("desktop-{}", std::env::consts::OS),
         browser,
+        device: default_device_backend(),
         js_sandbox: Some(Arc::new(DesktopNodeJsSandbox::default())),
         extra_tools: Vec::new(),
         extra_capabilities: Vec::new(),
@@ -63,6 +98,7 @@ pub fn desktop_adapters_with_cdp_url(debug_base_url: impl Into<String>) -> Platf
     PlatformAdapters {
         platform_name: format!("desktop-{}", std::env::consts::OS),
         browser: Some(Arc::new(CdpBrowserBackend::with_debug_url(debug_base_url))),
+        device: default_device_backend(),
         js_sandbox: Some(Arc::new(DesktopNodeJsSandbox::default())),
         extra_tools: Vec::new(),
         extra_capabilities: Vec::new(),

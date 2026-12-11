@@ -13,6 +13,7 @@ using System.Text;
 using System.Runtime.InteropServices;
 
 public static class MioWin32 {
+    [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr value);
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] public static extern int GetSystemMetrics(int nIndex);
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int X, int Y);
@@ -25,7 +26,14 @@ public static class MioWin32 {
     [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
 }
 '@
-[MioWin32]::SetProcessDPIAware() | Out-Null
+try {
+    # DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = (IntPtr)(-4)，多屏异缩放坐标对齐；旧版系统自动回退 SetProcessDPIAware。
+    if (-not [MioWin32]::SetProcessDpiAwarenessContext([IntPtr](-4))) {
+        [MioWin32]::SetProcessDPIAware() | Out-Null
+    }
+} catch {
+    [MioWin32]::SetProcessDPIAware() | Out-Null
+}
 """
 
     val SCREENSHOT = DPI_AND_WIN32_HEADER + """
@@ -288,13 +296,21 @@ try {
     }
 } catch {}
 if (-not ${'$'}done) {
-    Set-Clipboard -Value ${'$'}txt
-    Start-Sleep -Milliseconds 40
-    [MioWin32]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero)
-    [MioWin32]::keybd_event(0x56, 0, 0, [UIntPtr]::Zero)
-    Start-Sleep -Milliseconds 25
-    [MioWin32]::keybd_event(0x56, 0, 2, [UIntPtr]::Zero)
-    [MioWin32]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero)
+    ${'$'}prevClip = Get-Clipboard -Raw -ErrorAction SilentlyContinue
+    try {
+        Set-Clipboard -Value ${'$'}txt
+        Start-Sleep -Milliseconds 40
+        [MioWin32]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero)
+        [MioWin32]::keybd_event(0x56, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 25
+        [MioWin32]::keybd_event(0x56, 0, 2, [UIntPtr]::Zero)
+        [MioWin32]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 80
+    } finally {
+        if (${'$'}null -ne ${'$'}prevClip) {
+            try { Set-Clipboard -Value ([string]${'$'}prevClip) } catch {}
+        }
+    }
 }
 @{ ok = ${'$'}true; method = if (${'$'}done) { "uia_value" } else { "clipboard_paste" } } | ConvertTo-Json -Compress
 """

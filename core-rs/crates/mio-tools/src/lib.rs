@@ -1,6 +1,8 @@
 //! 工作区文件八件套、ripgrep 级检索、异步终端进程、三档权限审批与 MCP/技能加载（M2 核心）。
 
 pub mod browser_tools;
+pub mod device;
+pub mod device_tools;
 pub mod interaction;
 pub mod mcp;
 pub mod patch_git;
@@ -16,6 +18,12 @@ pub mod workenv_files;
 pub mod workspace;
 
 pub use browser_tools::register_browser_tools;
+pub use device::{
+    escape_xml_attr, format_device_hits, match_text, text_overlap_score, DeviceAppEntry,
+    DeviceBackend, DeviceCapabilities, DeviceElementHit, DeviceFindOutcome, DeviceForegroundApp,
+    DeviceScreenshot,
+};
+pub use device_tools::register_device_tools;
 pub use interaction::{AskUserTool, InteractionHub, TodoWriteTool};
 pub use mcp::{McpClient, McpRemoteTool, McpToolAdapter};
 pub use patch_git::{
@@ -152,6 +160,24 @@ mod tests {
         let res = tool.invoke(&args, &ctx).await;
         assert!(!res.is_error, "{}", res.text);
         assert!(res.text.contains("hello_from_rust_shell"));
+
+        // 验证 UTF-8 中文输出与 container 沙箱隔离（TEMP 重定向 + MIO_SANDBOX 注入）
+        let mut sb_args = Map::new();
+        #[cfg(target_os = "windows")]
+        sb_args.insert(
+            "command".into(),
+            json!("Write-Output \"UTF8:你好Mio|SB:$env:MIO_SANDBOX|TMP:$env:TEMP\""),
+        );
+        #[cfg(not(target_os = "windows"))]
+        sb_args.insert(
+            "command".into(),
+            json!("echo \"UTF8:你好Mio|SB:$MIO_SANDBOX|TMP:$TEMP\""),
+        );
+        sb_args.insert("target".into(), json!("container"));
+        let sb_res = tool.invoke(&sb_args, &ctx).await;
+        assert!(!sb_res.is_error, "{}", sb_res.text);
+        assert!(sb_res.text.contains("你好Mio"), "UTF-8 garbled: {}", sb_res.text);
+        assert!(sb_res.text.contains(".mio-sandbox-tmp"), "TEMP not isolated: {}", sb_res.text);
 
         let _ = std::fs::remove_dir_all(&dir);
     }

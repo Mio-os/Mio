@@ -96,12 +96,38 @@ impl ProcessManager {
         wait_seconds: u64,
         run_in_background: bool,
     ) -> Result<(String, ProcessStatus, String), String> {
+        self.spawn_shell_with_options(
+            session_id,
+            command,
+            cwd,
+            wait_seconds,
+            run_in_background,
+            false,
+            None,
+        )
+        .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub async fn spawn_shell_with_options(
+        &self,
+        session_id: &str,
+        command: &str,
+        cwd: PathBuf,
+        wait_seconds: u64,
+        run_in_background: bool,
+        sandboxed: bool,
+        workspace_root: Option<&std::path::Path>,
+    ) -> Result<(String, ProcessStatus, String), String> {
         let mut cmd = build_os_shell(command);
         cmd.current_dir(&cwd)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .kill_on_drop(true);
+        if sandboxed {
+            apply_sandbox_env(&mut cmd, workspace_root.unwrap_or(&cwd));
+        }
 
         let mut child = cmd
             .spawn()
@@ -267,11 +293,63 @@ impl ProcessManager {
     }
 }
 
+/// 沙箱模式下剥离的高敏凭据环境变量（与 JVM `SandboxSecurityDefaults.SENSITIVE_ENV_VARS` 12 项 100% 对齐）。
+pub const SENSITIVE_ENV_VARS: &[&str] = &[
+    "OPENAI_API_KEY",
+    "ANTHROPIC_API_KEY",
+    "GEMINI_API_KEY",
+    "GOOGLE_API_KEY",
+    "DEEPSEEK_API_KEY",
+    "AWS_ACCESS_KEY_ID",
+    "AWS_SECRET_ACCESS_KEY",
+    "AWS_SESSION_TOKEN",
+    "GITHUB_TOKEN",
+    "GH_TOKEN",
+    "NPM_TOKEN",
+    "MIO_SERVER_TOKEN",
+];
+
+fn apply_sandbox_env(cmd: &mut Command, workspace_root: &std::path::Path) {
+    for key in SENSITIVE_ENV_VARS {
+        cmd.env_remove(key);
+    }
+    let tmp_dir = workspace_root.join(".mio-sandbox-tmp");
+    let _ = std::fs::create_dir_all(&tmp_dir);
+    cmd.env("TEMP", &tmp_dir);
+    cmd.env("TMP", &tmp_dir);
+    cmd.env("MIO_SANDBOX_ROOT", workspace_root);
+    #[cfg(target_os = "windows")]
+    cmd.env("MIO_SANDBOX", "windows_restricted");
+    #[cfg(not(target_os = "windows"))]
+    cmd.env("MIO_SANDBOX", "posix_restricted");
+}
+
+#[cfg(target_os = "windows")]
+fn detect_windows_shell() -> &'static str {
+    use std::sync::OnceLock;
+    static SHELL: OnceLock<&'static str> = OnceLock::new();
+    SHELL.get_or_init(|| {
+        if let Ok(path_var) = std::env::var("PATH") {
+            for dir in std::env::split_paths(&path_var) {
+                if dir.join("pwsh.exe").is_file() {
+                    return "pwsh.exe";
+                }
+            }
+        }
+        "powershell.exe"
+    })
+}
+
 fn build_os_shell(command: &str) -> Command {
     #[cfg(target_os = "windows")]
     {
-        let mut cmd = Command::new("powershell.exe");
-        cmd.args(["-NoProfile", "-NonInteractive", "-Command", command]);
+        let shell = detect_windows_shell();
+        // 统一强制 UTF-8 控制台编码，杜绝简体中文 Windows 下回显 GBK 乱码。
+        let wrapped = format!(
+            "$ProgressPreference='SilentlyContinue'; [Console]::InputEncoding=[System.Text.Encoding]::UTF8; [Console]::OutputEncoding=[System.Text.Encoding]::UTF8; $OutputEncoding=[System.Text.Encoding]::UTF8; {command}"
+        );
+        let mut cmd = Command::new(shell);
+        cmd.args(["-NoProfile", "-NonInteractive", "-Command", &wrapped]);
         cmd
     }
     #[cfg(not(target_os = "windows"))]
@@ -309,7 +387,8 @@ impl Tool for WorkEnvShellTool {
                     "description": { "type": "string", "description": "简短说明（审批卡片展示用）" },
                     "cwd": { "type": "string", "description": "工作目录（相对工作区，省略 = 根目录）" },
                     "wait_seconds": { "type": "integer", "description": "前台等待秒数（默认 15，上限 120）" },
-                    "run_in_background": { "type": "boolean", "description": "true = 立即转后台返回 process_id" }
+                    "run_in_background": { "type": "boolean", "description": "true = 立即转后台返回 process_id" },
+                    "target": { "type": "string", "description": "执行环境：auto / native / container（沙箱隔离并剥离高敏凭据）" }
                 },
                 "required": ["command"]
             }),
@@ -349,10 +428,21 @@ impl Tool for WorkEnvShellTool {
             .map(|v| v as u64)
             .unwrap_or(DEFAULT_WAIT_SECONDS);
         let bg = arg_bool(args, "run_in_background");
+        let sandboxed = arg_str(args, "target")
+            .map(|t| t.eq_ignore_ascii_case("container") || t.eq_ignore_ascii_case("sandbox"))
+            .unwrap_or(false);
 
         match self
             .manager
-            .spawn_shell(&ctx.session_id, command, cwd, wait_secs, bg)
+            .spawn_shell_with_options(
+                &ctx.session_id,
+                command,
+                cwd,
+                wait_secs,
+                bg,
+                sandboxed,
+                Some(&ctx.workspace_root),
+            )
             .await
         {
             Ok((_id, ProcessStatus::Exited(code), out)) => {

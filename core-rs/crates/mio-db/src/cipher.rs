@@ -1,0 +1,225 @@
+//! 跨平台 `provider.api_key` AES-256-GCM 落盘编解码器：
+//! - 密文格式 `enc:v1:<standard-base64(iv12 || ciphertext || gcm_tag16)>`，与 JVM `LocalFileAesKeyCipher` 及 Android `KeystoreApiKeyCipher` 100% 字节级互通；
+//! - 明文历史库记录（不含 `enc:v1:` 前缀）自动透传兼容，零破坏迁移；
+//! - 主密钥持久化：Windows 通过注入的 `KeyProtector`（DPAPI）加密落盘为 `master.key.dpapi`，同时无缝兼容读取 JVM 既有的 `api_key.key`。
+
+use aes_gcm::aead::{Aead, KeyInit};
+use aes_gcm::{Aes256Gcm, Nonce};
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
+use rand::RngCore;
+use std::fs;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+const PREFIX: &str = "enc:v1:";
+const IV_LEN: usize = 12;
+const KEY_LEN: usize = 32;
+const RAW_KEY_FILE: &str = "api_key.key";
+const DPAPI_KEY_FILE: &str = "master.key.dpapi";
+
+/// 平台级主密钥保护插槽（Windows 由 `mio-platform-windows` 用 DPAPI 实现；Linux/macOS 可选接 Keyring 或回退 0600 文件）。
+pub trait KeyProtector: Send + Sync {
+    fn protect(&self, plain: &[u8]) -> Result<Vec<u8>, String>;
+    fn unprotect(&self, protected: &[u8]) -> Result<Vec<u8>, String>;
+}
+
+#[derive(Clone)]
+pub struct ApiKeyCipher {
+    inner: Arc<Mutex<CipherState>>,
+}
+
+struct CipherState {
+    key_dir: Option<PathBuf>,
+    protector: Option<Arc<dyn KeyProtector>>,
+    cached_key: Option<[u8; KEY_LEN]>,
+}
+
+impl ApiKeyCipher {
+    pub fn open(key_dir: PathBuf, protector: Option<Arc<dyn KeyProtector>>) -> Self {
+        Self {
+            inner: Arc::new(Mutex::new(CipherState {
+                key_dir: Some(key_dir),
+                protector,
+                cached_key: None,
+            })),
+        }
+    }
+
+    pub fn in_memory() -> Self {
+        let mut key = [0u8; KEY_LEN];
+        rand::rng().fill_bytes(&mut key);
+        Self::from_raw_key(key)
+    }
+
+    pub fn from_raw_key(key: [u8; KEY_LEN]) -> Self {
+        Self {
+            inner: Arc::new(Mutex::new(CipherState {
+                key_dir: None,
+                protector: None,
+                cached_key: Some(key),
+            })),
+        }
+    }
+
+    pub fn encrypt(&self, plain: &str) -> String {
+        if plain.is_empty() || plain.starts_with(PREFIX) {
+            return plain.to_string();
+        }
+        let Ok(key) = self.load_or_create_key() else {
+            return plain.to_string();
+        };
+        let Ok(cipher) = Aes256Gcm::new_from_slice(&key) else {
+            return plain.to_string();
+        };
+        let mut iv = [0u8; IV_LEN];
+        rand::rng().fill_bytes(&mut iv);
+        let Ok(ct) = cipher.encrypt(Nonce::from_slice(&iv), plain.as_bytes()) else {
+            return plain.to_string();
+        };
+        let mut combined = Vec::with_capacity(IV_LEN + ct.len());
+        combined.extend_from_slice(&iv);
+        combined.extend_from_slice(&ct);
+        format!("{PREFIX}{}", STANDARD.encode(combined))
+    }
+
+    pub fn decrypt(&self, stored: &str) -> String {
+        if stored.is_empty() || !stored.starts_with(PREFIX) {
+            return stored.to_string();
+        }
+        let Ok(raw) = STANDARD.decode(&stored[PREFIX.len()..]) else {
+            return String::new();
+        };
+        if raw.len() <= IV_LEN {
+            return String::new();
+        }
+        let Ok(Some(key)) = self.load_existing_key() else {
+            return String::new();
+        };
+        let Ok(cipher) = Aes256Gcm::new_from_slice(&key) else {
+            return String::new();
+        };
+        let (iv, ct) = raw.split_at(IV_LEN);
+        match cipher.decrypt(Nonce::from_slice(iv), ct) {
+            Ok(bytes) => String::from_utf8(bytes).unwrap_or_default(),
+            Err(_) => String::new(),
+        }
+    }
+
+    fn load_existing_key(&self) -> Result<Option<[u8; KEY_LEN]>, String> {
+        let mut st = self.inner.lock().map_err(|_| "cipher lock poisoned")?;
+        if let Some(k) = st.cached_key {
+            return Ok(Some(k));
+        }
+        let Some(dir) = st.key_dir.clone() else {
+            return Ok(None);
+        };
+        // 1. 优先兼容同目录既有 JVM `api_key.key`（保障 JVM <-> Rust 同库无损互切）
+        let raw_path = dir.join(RAW_KEY_FILE);
+        if let Ok(bytes) = fs::read(&raw_path) {
+            if bytes.len() == KEY_LEN {
+                let mut key = [0u8; KEY_LEN];
+                key.copy_from_slice(&bytes);
+                if let Some(ref prot) = st.protector {
+                    let dpapi_path = dir.join(DPAPI_KEY_FILE);
+                    if !dpapi_path.is_file() {
+                        if let Ok(blob) = prot.protect(&key) {
+                            let _ = fs::write(&dpapi_path, blob);
+                        }
+                    }
+                }
+                st.cached_key = Some(key);
+                return Ok(Some(key));
+            }
+        }
+        // 2. 其次读取 DPAPI 保护主密钥 `master.key.dpapi`
+        let dpapi_path = dir.join(DPAPI_KEY_FILE);
+        if let (Some(ref prot), Ok(blob)) = (&st.protector, fs::read(&dpapi_path)) {
+            if let Ok(plain) = prot.unprotect(&blob) {
+                if plain.len() == KEY_LEN {
+                    let mut key = [0u8; KEY_LEN];
+                    key.copy_from_slice(&plain);
+                    st.cached_key = Some(key);
+                    return Ok(Some(key));
+                }
+            }
+        }
+        Ok(None)
+    }
+
+    fn load_or_create_key(&self) -> Result<[u8; KEY_LEN], String> {
+        if let Some(existing) = self.load_existing_key()? {
+            return Ok(existing);
+        }
+        let mut st = self.inner.lock().map_err(|_| "cipher lock poisoned")?;
+        if let Some(k) = st.cached_key {
+            return Ok(k);
+        }
+        let mut key = [0u8; KEY_LEN];
+        rand::rng().fill_bytes(&mut key);
+        if let Some(ref dir) = st.key_dir {
+            let _ = fs::create_dir_all(dir);
+            let mut saved_protected = false;
+            if let Some(ref prot) = st.protector {
+                if let Ok(blob) = prot.protect(&key) {
+                    if fs::write(dir.join(DPAPI_KEY_FILE), blob).is_ok() {
+                        saved_protected = true;
+                    }
+                }
+            }
+            if !saved_protected {
+                let raw_path = dir.join(RAW_KEY_FILE);
+                let _ = fs::write(&raw_path, key);
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    let _ = fs::set_permissions(&raw_path, fs::Permissions::from_mode(0o600));
+                }
+            }
+        }
+        st.cached_key = Some(key);
+        Ok(key)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct XorTestProtector;
+    impl KeyProtector for XorTestProtector {
+        fn protect(&self, plain: &[u8]) -> Result<Vec<u8>, String> {
+            Ok(plain.iter().map(|b| b ^ 0xA5).collect())
+        }
+        fn unprotect(&self, protected: &[u8]) -> Result<Vec<u8>, String> {
+            Ok(protected.iter().map(|b| b ^ 0xA5).collect())
+        }
+    }
+
+    #[test]
+    fn enc_v1_roundtrip_and_plaintext_compat_and_protected_vault() {
+        let dir = std::env::temp_dir().join(format!("mio-cipher-{}", uuid::Uuid::new_v4()));
+        let cipher = ApiKeyCipher::open(dir.clone(), Some(Arc::new(XorTestProtector)));
+
+        // 明文旧记录透传
+        assert_eq!(cipher.decrypt("sk-legacy-plain"), "sk-legacy-plain");
+        assert_eq!(cipher.encrypt(""), "");
+
+        // 加密落盘并校验主密钥仅以保护形态存在
+        let enc = cipher.encrypt("sk-live-secret-999");
+        assert!(enc.starts_with("enc:v1:"));
+        assert_ne!(enc, "sk-live-secret-999");
+        assert!(dir.join(DPAPI_KEY_FILE).is_file());
+        assert!(!dir.join(RAW_KEY_FILE).exists());
+
+        // 重建实例验证可解回原文
+        let reopened = ApiKeyCipher::open(dir.clone(), Some(Arc::new(XorTestProtector)));
+        assert_eq!(reopened.decrypt(&enc), "sk-live-secret-999");
+
+        // 密文格式校验：base64(12B IV + len(plain) + 16B GCM tag)
+        let raw = STANDARD.decode(&enc[PREFIX.len()..]).unwrap();
+        assert_eq!(raw.len(), 12 + "sk-live-secret-999".len() + 16);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+}
