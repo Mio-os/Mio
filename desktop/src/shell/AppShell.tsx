@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
+import { getShellCapabilities } from "@/api/capabilities";
+import { getLocalSidecarStatus } from "@/api/localSidecar";
 import { DesktopFolderFrame } from "@/designsystem/components/DesktopFolderFrame";
 import { ChatPage } from "@/features/chat/ChatPage";
 import { ChatTopBarLeftActions, ChatTopBarRightActions } from "@/features/chat/ChatTopBarActions";
@@ -10,7 +12,11 @@ import { PetsPage } from "@/features/pets/PetsPage";
 import { SettingsPage } from "@/features/settings/SettingsPage";
 import { filterSessionsByWorkspace, useChatStore } from "@/store/chatStore";
 import { useNavStore } from "@/store/navStore";
-import { hadPreviousNodeConnection, useNodeStore } from "@/store/nodeStore";
+import {
+  hadPreviousNodeConnection,
+  LOCAL_SIDECAR_NODE_ID,
+  useNodeStore,
+} from "@/store/nodeStore";
 import { usePreferencesStore } from "@/store/preferencesStore";
 import { useThemeStore } from "@/store/themeStore";
 
@@ -51,6 +57,15 @@ export function AppShell() {
     }
     if (prefs.autoReconnectLastNode && hadPreviousNodeConnection()) {
       void handleConnect();
+    } else if (getShellCapabilities().sidecarSupported) {
+      void getLocalSidecarStatus()
+        .then((st) => {
+          if (st.available) {
+            useNodeStore.getState().selectNode(LOCAL_SIDECAR_NODE_ID);
+            void handleConnect();
+          }
+        })
+        .catch(() => {});
     }
   }, [handleConnect, nav]);
 

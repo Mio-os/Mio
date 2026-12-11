@@ -1,6 +1,14 @@
 import { create } from "zustand";
+import {
+  LOCAL_SIDECAR_NODE_ID,
+  startLocalSidecar,
+  stopLocalSidecar,
+  type SidecarSessionInfo,
+} from "@/api/localSidecar";
 import { HttpMioClient, type MioBackendClient } from "@/api/mioClient";
 import type { SavedNodeProfile, ServerInfoResponse } from "@/api/types";
+
+export { LOCAL_SIDECAR_NODE_ID };
 
 const STORAGE_NODES_KEY = "mio.desktop.nodes.v1";
 const STORAGE_ACTIVE_KEY = "mio.desktop.activeNodeId.v1";
@@ -43,6 +51,7 @@ interface NodeState {
   lastHeartbeatMs: number | null;
   client: MioBackendClient | null;
   unsubscribeSse: (() => void) | null;
+  sidecarInfo: SidecarSessionInfo | null;
 
   upsertNode: (profile: SavedNodeProfile) => void;
   removeNode: (id: string) => void;
@@ -54,14 +63,56 @@ interface NodeState {
     onConnected: (client: MioBackendClient) => Promise<void>,
     onEvent: Parameters<MioBackendClient["subscribeEvents"]>[0],
   ) => Promise<void>;
+  connectLocalSidecar: (
+    onConnected: (client: MioBackendClient) => Promise<void>,
+    onEvent: Parameters<MioBackendClient["subscribeEvents"]>[0],
+  ) => Promise<void>;
+  stopLocalSidecar: () => Promise<void>;
 }
 
 export const useNodeStore = create<NodeState>((set, get) => {
   const initialNodes = loadSavedNodes();
   const savedActive = localStorage.getItem(STORAGE_ACTIVE_KEY);
-  const initialActive = initialNodes.some((n) => n.id === savedActive)
-    ? savedActive!
-    : initialNodes[0].id;
+  const initialActive =
+    savedActive === LOCAL_SIDECAR_NODE_ID
+      ? LOCAL_SIDECAR_NODE_ID
+      : initialNodes.some((n) => n.id === savedActive)
+        ? savedActive!
+        : initialNodes[0].id;
+
+  async function connectWithEndpoint(
+    baseUrl: string,
+    token: string,
+    onConnected: (client: MioBackendClient) => Promise<void>,
+    onEvent: Parameters<MioBackendClient["subscribeEvents"]>[0],
+    extraPatch?: Partial<NodeState>,
+  ) {
+    const client = new HttpMioClient(baseUrl, token);
+    try {
+      await client.health();
+      const serverInfo = await client.info();
+      const unsub = client.subscribeEvents(onEvent, (err) => {
+        set({ error: `事件流异常：${err.message}` });
+      });
+      set({
+        client,
+        serverInfo,
+        status: "connected",
+        error: null,
+        unsubscribeSse: unsub,
+        ...extraPatch,
+      });
+      localStorage.setItem(STORAGE_AUTO_CONNECT_KEY, "1");
+      await onConnected(client);
+    } catch (err) {
+      set({
+        client: null,
+        serverInfo: null,
+        status: "error",
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
 
   return {
     nodes: initialNodes,
@@ -72,6 +123,7 @@ export const useNodeStore = create<NodeState>((set, get) => {
     lastHeartbeatMs: null,
     client: null,
     unsubscribeSse: null,
+    sidecarInfo: null,
 
     upsertNode(profile) {
       const prev = get().nodes;
@@ -122,6 +174,10 @@ export const useNodeStore = create<NodeState>((set, get) => {
 
     async connectActiveNode(onConnected, onEvent) {
       get().unsubscribeSse?.();
+      if (get().activeNodeId === LOCAL_SIDECAR_NODE_ID) {
+        await get().connectLocalSidecar(onConnected, onEvent);
+        return;
+      }
       const profile =
         get().nodes.find((n) => n.id === get().activeNodeId) ?? get().nodes[0];
       if (!profile) return;
@@ -134,30 +190,55 @@ export const useNodeStore = create<NodeState>((set, get) => {
         unsubscribeSse: null,
       });
 
-      const client = new HttpMioClient(profile.baseUrl, profile.token);
+      await connectWithEndpoint(profile.baseUrl, profile.token, onConnected, onEvent);
+    },
+
+    async connectLocalSidecar(onConnected, onEvent) {
+      get().unsubscribeSse?.();
+      localStorage.setItem(STORAGE_ACTIVE_KEY, LOCAL_SIDECAR_NODE_ID);
+      set({
+        activeNodeId: LOCAL_SIDECAR_NODE_ID,
+        status: "connecting",
+        error: null,
+        serverInfo: null,
+        lastHeartbeatMs: null,
+        unsubscribeSse: null,
+      });
+
       try {
-        await client.health();
-        const serverInfo = await client.info();
-        const unsub = client.subscribeEvents(onEvent, (err) => {
-          set({ error: `事件流异常：${err.message}` });
+        const info = await startLocalSidecar();
+        await connectWithEndpoint(info.baseUrl, info.token, onConnected, onEvent, {
+          sidecarInfo: info,
         });
-        set({
-          client,
-          serverInfo,
-          status: "connected",
-          error: null,
-          unsubscribeSse: unsub,
-        });
-        localStorage.setItem(STORAGE_AUTO_CONNECT_KEY, "1");
-        await onConnected(client);
       } catch (err) {
         set({
           client: null,
           serverInfo: null,
+          sidecarInfo: null,
           status: "error",
           error: err instanceof Error ? err.message : String(err),
         });
       }
+    },
+
+    async stopLocalSidecar() {
+      const wasSidecar = get().activeNodeId === LOCAL_SIDECAR_NODE_ID;
+      if (wasSidecar) {
+        get().unsubscribeSse?.();
+      }
+      await stopLocalSidecar();
+      set((s) => ({
+        sidecarInfo: null,
+        ...(wasSidecar
+          ? {
+              status: "disconnected" as const,
+              serverInfo: null,
+              client: null,
+              unsubscribeSse: null,
+              lastHeartbeatMs: null,
+            }
+          : { status: s.status }),
+      }));
     },
   };
 });

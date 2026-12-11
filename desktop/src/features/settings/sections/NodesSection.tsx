@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getShellCapabilities, splitDeclaredCapabilities } from "@/api/capabilities";
+import { getLocalSidecarStatus, type SidecarStatus } from "@/api/localSidecar";
 import type { SavedNodeProfile } from "@/api/types";
 import { EntityCard } from "@/designsystem/components/EntityCard";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useChatStore } from "@/store/chatStore";
-import { useNodeStore } from "@/store/nodeStore";
+import { LOCAL_SIDECAR_NODE_ID, useNodeStore } from "@/store/nodeStore";
 import { FIELD_CLS, FieldLabel, GHOST_BTN_CLS, PRIMARY_BTN_CLS } from "./SocketGuard";
 
 interface NodesSectionProps {
@@ -22,9 +23,17 @@ export function NodesSection({ onConnect, createSignal }: NodesSectionProps) {
   const chat = useChatStore();
 
   const [editing, setEditing] = useState<SavedNodeProfile | null>(null);
+  const [sidecarStatus, setSidecarStatus] = useState<SidecarStatus | null>(null);
   const lastSignalRef = useRef(createSignal);
   const shellCaps = useMemo(() => getShellCapabilities(), []);
   const nodeCaps = useMemo(() => splitDeclaredCapabilities(node.serverInfo), [node.serverInfo]);
+
+  useEffect(() => {
+    if (!shellCaps.sidecarSupported) return;
+    void getLocalSidecarStatus()
+      .then(setSidecarStatus)
+      .catch(() => {});
+  }, [shellCaps.sidecarSupported, node.status, node.sidecarInfo]);
 
   useEffect(() => {
     if (createSignal > lastSignalRef.current) {
@@ -140,6 +149,54 @@ export function NodesSection({ onConnect, createSignal }: NodesSectionProps) {
         <div className="rounded-[12px] border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)] px-3.5 py-2 text-[12px] text-[var(--mio-danger)]">
           {node.error}
         </div>
+      )}
+
+      {shellCaps.sidecarSupported && (
+        <EntityCard className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <span className="text-[13.5px] font-semibold text-[var(--mio-text)]">
+                本机内置 Rust 内核（Sidecar）
+              </span>
+              <span className="rounded-full bg-[var(--mio-surface-container)] px-2 py-0.5 text-[10.5px] text-[var(--mio-text-muted)]">
+                {sidecarStatus?.running
+                  ? `运行中 :${sidecarStatus.info?.port ?? ""}`
+                  : sidecarStatus?.available
+                    ? "已就绪"
+                    : "未检测到可执行文件"}
+              </span>
+            </div>
+            <div className="mt-0.5 truncate font-mono text-[11px] text-[var(--mio-text-muted)]">
+              {sidecarStatus?.binaryPath ||
+                "将 mio-server-rs.exe 置于 desktop/src-tauri/binaries/ 或 core-rs/target/release/ 即自动识别"}
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            {sidecarStatus?.running && (
+              <button
+                type="button"
+                onClick={() => void node.stopLocalSidecar().then(() => getLocalSidecarStatus().then(setSidecarStatus))}
+                className={GHOST_BTN_CLS}
+              >
+                停止内核
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={!sidecarStatus?.available || node.status === "connecting"}
+              onClick={() => {
+                node.selectNode(LOCAL_SIDECAR_NODE_ID);
+                onConnect();
+              }}
+              className={PRIMARY_BTN_CLS}
+            >
+              {node.activeNodeId === LOCAL_SIDECAR_NODE_ID && node.status === "connected"
+                ? "重新连接"
+                : "启动并连接"}
+            </button>
+          </div>
+        </EntityCard>
       )}
 
       <EntityCard className="flex flex-col gap-2.5">
