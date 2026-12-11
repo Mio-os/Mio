@@ -293,6 +293,8 @@ export function Popover({
         createPortal(
           <div
             ref={shellRef}
+            data-no-drag
+            onMouseDown={(e) => e.stopPropagation()}
             className="mio-glass fixed z-40 overflow-hidden"
             style={{
               left: 0,

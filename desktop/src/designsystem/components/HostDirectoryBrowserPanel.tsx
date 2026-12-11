@@ -16,6 +16,7 @@ interface HostDirectoryBrowserPanelProps {
   onRefresh: () => void;
   onCreateDirectory: (folderName: string) => Promise<void>;
   onOpenFile?: (entry: HostDirectoryEntry) => void;
+  onClose?: () => void;
   topContent?: ReactNode;
   footer?: ReactNode;
 }
@@ -62,6 +63,7 @@ export function HostDirectoryBrowserPanel({
   onRefresh,
   onCreateDirectory,
   onOpenFile,
+  onClose,
   topContent,
   footer,
 }: HostDirectoryBrowserPanelProps) {
@@ -95,6 +97,11 @@ export function HostDirectoryBrowserPanel({
           <IconButton label="刷新目录" size="sm" disabled={loading} onClick={onRefresh}>
             <AppIcons.Refresh className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
           </IconButton>
+          {onClose && (
+            <IconButton label="关闭" size="sm" onClick={onClose}>
+              <AppIcons.Close className="h-4 w-4" />
+            </IconButton>
+          )}
         </div>
       </div>
 
@@ -175,8 +182,15 @@ export function HostDirectoryBrowserPanel({
       {/* 目录列表主体 */}
       <div className="h-[280px] overflow-y-auto px-2 py-1.5">
         {errorText ? (
-          <div className="m-2 rounded-[10px] bg-[var(--mio-danger-soft)] px-3 py-2 text-[12px] text-[var(--mio-danger)]">
-            {errorText}
+          <div className="m-2 flex items-center justify-between gap-3 rounded-[10px] bg-[var(--mio-danger-soft)] px-3 py-2 text-[12px] text-[var(--mio-danger)]">
+            <span className="min-w-0 flex-1">{errorText}</span>
+            <button
+              type="button"
+              onClick={onRefresh}
+              className="mio-tactile shrink-0 cursor-pointer rounded-full border border-[var(--mio-danger)]/35 px-2.5 py-0.5 text-[11.5px] font-medium"
+            >
+              重试
+            </button>
           </div>
         ) : !loaded || loading ? (
           <div className="flex h-full items-center justify-center">

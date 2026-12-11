@@ -303,6 +303,7 @@ export function WorkspaceSwitcherBar({
           onBrowse={(p) => void browseDir(p)}
           onRefresh={() => void browseDir(listing.currentPath || selectedPath)}
           onCreateDirectory={handleCreateSubdir}
+          onClose={() => setCreateOpen(false)}
           topContent={
             <label className="flex flex-col gap-1 text-[12px] text-[var(--mio-text-muted)]">
               <span>工作区名称</span>

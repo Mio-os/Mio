@@ -189,8 +189,9 @@ export function SessionViewPopover({
           listing={listing}
           errorText={error}
           onBrowse={(p) => void browse(p)}
-          onRefresh={() => void browse(listing.currentPath || workspacePath)}
+          onRefresh={() => void browse(listing.currentPath || workspacePath || roots.defaultPath)}
           onCreateDirectory={createDir}
+          onClose={() => setDirModalOpen(false)}
         />
       </ModalDialog>
     </>

@@ -1,5 +1,7 @@
+mod host_fs;
 mod sidecar;
 
+use host_fs::{HostDirectoryListingDto, HostDirectoryRootsDto};
 use sidecar::{current_portable_root, SidecarManager, SidecarSessionInfo, SidecarStatus};
 use std::fs::OpenOptions;
 use std::io::Write;
@@ -92,6 +94,24 @@ fn sidecar_stop(manager: State<'_, SidecarManager>) -> Result<(), String> {
 #[tauri::command]
 fn sidecar_status(app: AppHandle, manager: State<'_, SidecarManager>) -> SidecarStatus {
     manager.status(&app)
+}
+
+/// 本机宿主机根目录探测（供本地 Sidecar 尚未提供 `/workenvs/fs/*` 时零延迟直读本机盘符与常用目录）。
+#[tauri::command]
+fn host_fs_roots(app: AppHandle) -> HostDirectoryRootsDto {
+    host_fs::browse_roots(&app)
+}
+
+/// 本机宿主机目录列举。
+#[tauri::command]
+fn host_fs_dirs(app: AppHandle, path: String, include_files: bool) -> HostDirectoryListingDto {
+    host_fs::list_dirs(&app, &path, include_files)
+}
+
+/// 本机宿主机新建子文件夹。
+#[tauri::command]
+fn host_fs_mkdir(parent_path: String, name: String) -> Result<String, String> {
+    host_fs::create_dir(&parent_path, &name)
 }
 
 /// 打开或复用无边框透明置顶 Windows 桌宠小窗（紧贴小宠+气泡尺寸，不遮挡其余 95% 桌面）。
@@ -192,6 +212,9 @@ pub fn run() {
             sidecar_start,
             sidecar_stop,
             sidecar_status,
+            host_fs_roots,
+            host_fs_dirs,
+            host_fs_mkdir,
             pet_open_overlay,
             pet_close_overlay,
             pet_sync_state,
