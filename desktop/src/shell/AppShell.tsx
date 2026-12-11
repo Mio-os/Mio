@@ -139,12 +139,12 @@ export function AppShell() {
         ) : undefined
       }
     >
-      <div className="mio-bg-canvas flex min-h-0 min-w-0 flex-1 overflow-hidden text-[var(--mio-text)]">
+      <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden text-[var(--mio-text)]">
         {nav.activePage === "chat" && (
           <div
             aria-hidden={!sidebarVisible}
             style={{
-              width: sidebarVisible ? `${effectiveSidebarWidth}px` : "0px",
+              width: sidebarVisible ? `${effectiveSidebarWidth + 14}px` : "0px",
               opacity: sidebarVisible ? 1 : 0,
               transform: sidebarVisible ? "translateX(0)" : "translateX(-14px)",
             }}
@@ -154,35 +154,37 @@ export function AppShell() {
                 : "transition-[width,opacity,transform] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]"
             } ${sidebarVisible ? "pointer-events-auto" : "pointer-events-none"}`}
           >
-            <ChatSidebar
-              workspaces={chat.workspaces}
-              activeWorkspaceId={chat.activeWorkspaceId}
-              sessions={scopedSessions}
-              activeSessionId={chat.activeSessionId}
-              activePage={nav.activePage}
-              generatingSessions={chat.generatingSessions}
-              connected={connected}
-              widthOverride={effectiveSidebarWidth}
-              onResizingChange={setSidebarResizing}
-              onSelectWorkspace={(id) => {
-                void chat.selectWorkspace(node.client, id);
-                nav.setActivePage("chat");
-              }}
-              onCreateWorkspace={(name, path) => {
-                void chat.createWorkspace(node.client, name, path);
-                nav.setActivePage("chat");
-              }}
-              onRenameWorkspace={(id, name) => void chat.renameWorkspace(node.client, id, name)}
-              onDeleteWorkspace={(id) => void chat.deleteWorkspace(node.client, id)}
-              onSelectSession={(id) => {
-                void chat.selectSession(node.client, id);
-                nav.setActivePage("chat");
-              }}
-              onRenameSession={(id, title) => void chat.renameSession(node.client, id, title)}
-              onTogglePin={(id, pinned) => void chat.togglePinSession(node.client, id, pinned)}
-              onDeleteSession={(id) => void chat.deleteSession(node.client, id)}
-              onSelectDockPage={nav.toggleDockPage}
-            />
+            <div className="h-full w-full py-2.5 pl-2.5 pr-1">
+              <ChatSidebar
+                workspaces={chat.workspaces}
+                activeWorkspaceId={chat.activeWorkspaceId}
+                sessions={scopedSessions}
+                activeSessionId={chat.activeSessionId}
+                activePage={nav.activePage}
+                generatingSessions={chat.generatingSessions}
+                connected={connected}
+                widthOverride={effectiveSidebarWidth}
+                onResizingChange={setSidebarResizing}
+                onSelectWorkspace={(id) => {
+                  void chat.selectWorkspace(node.client, id);
+                  nav.setActivePage("chat");
+                }}
+                onCreateWorkspace={(name, path) => {
+                  void chat.createWorkspace(node.client, name, path);
+                  nav.setActivePage("chat");
+                }}
+                onRenameWorkspace={(id, name) => void chat.renameWorkspace(node.client, id, name)}
+                onDeleteWorkspace={(id) => void chat.deleteWorkspace(node.client, id)}
+                onSelectSession={(id) => {
+                  void chat.selectSession(node.client, id);
+                  nav.setActivePage("chat");
+                }}
+                onRenameSession={(id, title) => void chat.renameSession(node.client, id, title)}
+                onTogglePin={(id, pinned) => void chat.togglePinSession(node.client, id, pinned)}
+                onDeleteSession={(id) => void chat.deleteSession(node.client, id)}
+                onSelectDockPage={nav.toggleDockPage}
+              />
+            </div>
           </div>
         )}
 

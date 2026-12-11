@@ -1,6 +1,12 @@
 import { create } from "zustand";
+import {
+  clearLocalWallpaperBlob,
+  loadLocalWallpaperBlob,
+  saveLocalWallpaperBlob,
+} from "./wallpaperStorage";
 
 export type ChatBgMode = "default" | "solid" | "gradient" | "image";
+export type BgImageSource = "local" | "url";
 export type AssistantHeaderMode = "model" | "assistant" | "hidden";
 export type StartupPage = "chat" | "home";
 
@@ -85,7 +91,9 @@ export interface DesktopPreferences {
   bgMode: ChatBgMode;
   bgSolidColor: string;
   bgGradientId: string;
+  bgImageSource: BgImageSource;
   bgImageUrl: string;
+  bgLocalName: string;
   bgOpacity: number;
   // 字体
   fontFamilyId: string;
@@ -116,8 +124,10 @@ const DEFAULT_PREFS: DesktopPreferences = {
   bgMode: "default",
   bgSolidColor: "#FAF9F5",
   bgGradientId: "warm_paper",
+  bgImageSource: "local",
   bgImageUrl: "",
-  bgOpacity: 0.28,
+  bgLocalName: "",
+  bgOpacity: 0.45,
   fontFamilyId: "system",
   fontSize: 14.5,
   fontWeight: 400,
@@ -159,13 +169,35 @@ export function applyPreferencesToDocument(prefs: DesktopPreferences) {
 }
 
 interface PreferencesState extends DesktopPreferences {
+  /** 运行期由 IndexedDB 水合的本地壁纸 ObjectURL（不落盘到 localStorage）。 */
+  bgLocalObjectUrl: string;
+  bgLocalSize: number;
   update: <K extends keyof DesktopPreferences>(key: K, value: DesktopPreferences[K]) => void;
+  setLocalWallpaper: (file: File) => Promise<void>;
+  clearLocalWallpaper: () => Promise<void>;
+  hydrateLocalWallpaper: () => Promise<void>;
   resetDefaults: () => void;
   syncDocument: () => void;
 }
 
+export function resolveEffectiveBgImage(state: {
+  bgImageSource: BgImageSource;
+  bgLocalObjectUrl: string;
+  bgImageUrl: string;
+}): string {
+  if (state.bgImageSource === "local" && state.bgLocalObjectUrl) {
+    return state.bgLocalObjectUrl;
+  }
+  if (state.bgImageSource === "url" && state.bgImageUrl.trim()) {
+    return state.bgImageUrl.trim();
+  }
+  return state.bgLocalObjectUrl || state.bgImageUrl.trim();
+}
+
 export const usePreferencesStore = create<PreferencesState>((set, get) => ({
   ...loadPreferences(),
+  bgLocalObjectUrl: "",
+  bgLocalSize: 0,
 
   update(key, value) {
     set({ [key]: value } as Partial<PreferencesState>);
@@ -174,14 +206,67 @@ export const usePreferencesStore = create<PreferencesState>((set, get) => ({
     applyPreferencesToDocument(next);
   },
 
+  async setLocalWallpaper(file: File) {
+    const prevUrl = get().bgLocalObjectUrl;
+    const loaded = await saveLocalWallpaperBlob(file);
+    if (prevUrl && prevUrl.startsWith("blob:")) {
+      URL.revokeObjectURL(prevUrl);
+    }
+    set({
+      bgMode: "image",
+      bgImageSource: "local",
+      bgLocalName: loaded.name,
+      bgLocalObjectUrl: loaded.objectUrl,
+      bgLocalSize: loaded.size,
+    });
+    const next = extractData(get());
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  },
+
+  async clearLocalWallpaper() {
+    const prevUrl = get().bgLocalObjectUrl;
+    if (prevUrl && prevUrl.startsWith("blob:")) {
+      URL.revokeObjectURL(prevUrl);
+    }
+    await clearLocalWallpaperBlob();
+    set({
+      bgLocalName: "",
+      bgLocalObjectUrl: "",
+      bgLocalSize: 0,
+      bgImageSource: get().bgImageUrl.trim() ? "url" : "local",
+    });
+    const next = extractData(get());
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  },
+
+  async hydrateLocalWallpaper() {
+    const loaded = await loadLocalWallpaperBlob();
+    if (!loaded) return;
+    const prevUrl = get().bgLocalObjectUrl;
+    if (prevUrl && prevUrl.startsWith("blob:")) {
+      URL.revokeObjectURL(prevUrl);
+    }
+    set({
+      bgLocalObjectUrl: loaded.objectUrl,
+      bgLocalName: loaded.name || get().bgLocalName,
+      bgLocalSize: loaded.size,
+    });
+  },
+
   resetDefaults() {
-    set({ ...DEFAULT_PREFS });
+    const prevUrl = get().bgLocalObjectUrl;
+    if (prevUrl && prevUrl.startsWith("blob:")) {
+      URL.revokeObjectURL(prevUrl);
+    }
+    void clearLocalWallpaperBlob();
+    set({ ...DEFAULT_PREFS, bgLocalObjectUrl: "", bgLocalSize: 0 });
     localStorage.setItem(STORAGE_KEY, JSON.stringify(DEFAULT_PREFS));
     applyPreferencesToDocument(DEFAULT_PREFS);
   },
 
   syncDocument() {
     applyPreferencesToDocument(extractData(get()));
+    void get().hydrateLocalWallpaper();
   },
 }));
 
@@ -190,7 +275,9 @@ function extractData(s: PreferencesState): DesktopPreferences {
     bgMode: s.bgMode,
     bgSolidColor: s.bgSolidColor,
     bgGradientId: s.bgGradientId,
+    bgImageSource: s.bgImageSource,
     bgImageUrl: s.bgImageUrl,
+    bgLocalName: s.bgLocalName,
     bgOpacity: s.bgOpacity,
     fontFamilyId: s.fontFamilyId,
     fontSize: s.fontSize,

@@ -67,8 +67,8 @@ export function SettingsPage({ onConnect }: SettingsPageProps) {
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
-      {/* 左列独立滚动区：主题色树形可展开导航 */}
-      <div className="w-[252px] shrink-0 overflow-y-auto border-r border-[var(--mio-border)]/65 bg-[var(--mio-surface)]/45 px-3.5 py-5">
+      {/* 左列独立滚动区：悬浮圆角毛玻璃树形导航（与主聊天悬浮侧栏统一视觉语言） */}
+      <div className="my-2.5 ml-2.5 w-[248px] shrink-0 overflow-y-auto rounded-[18px] mio-glass px-3.5 py-4">
         <SettingsTreeNav activeSection={section} onSelectSection={setSection} />
       </div>
 

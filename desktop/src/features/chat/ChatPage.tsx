@@ -4,8 +4,7 @@ import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { resolveThinkingConfig, useChatStore } from "@/store/chatStore";
 import { useNavStore } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
-import { GRADIENT_PRESETS, usePreferencesStore } from "@/store/preferencesStore";
-import { useThemeStore } from "@/store/themeStore";
+import { usePreferencesStore } from "@/store/preferencesStore";
 import { ComposerBar } from "./composer/ComposerBar";
 import { MessageTimeline } from "./timeline/MessageTimeline";
 import { SessionObserverView } from "./views/SessionObserverView";
@@ -17,13 +16,12 @@ interface ChatPageProps {
 }
 
 /**
- * 工作主舞台（顶部左右操作已统一收口至双宽凸耳，此处呈现纯净无遮挡的对话 / 实况 / 轨迹 / 统计内容区）。
+ * 工作主舞台（底层画布由外壳 Layer 0 统一剪裁承载，此处纯粹透明承接消息流与底部真悬浮毛玻璃输入舱）。
  */
 export function ChatPage({ connected }: ChatPageProps) {
   const node = useNodeStore();
   const chat = useChatStore();
   const prefs = usePreferencesStore();
-  const colorMode = useThemeStore((s) => s.colorMode);
   const viewMode = useNavStore((s) => s.sessionViewMode);
   const setViewMode = useNavStore((s) => s.setSessionViewMode);
   const [composerHeight, setComposerHeight] = useState(128);
@@ -34,31 +32,8 @@ export function ChatPage({ connected }: ChatPageProps) {
     chat.activeSessionId && chat.generatingSessions[chat.activeSessionId],
   );
 
-  const isDark =
-    colorMode === "dark" ||
-    (colorMode === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
-  const activeGradient =
-    GRADIENT_PRESETS.find((g) => g.id === prefs.bgGradientId) ?? GRADIENT_PRESETS[0];
-
-  const customBgStyle =
-    prefs.bgMode === "solid"
-      ? { background: prefs.bgSolidColor }
-      : prefs.bgMode === "gradient"
-        ? { background: isDark ? activeGradient.darkCss : activeGradient.lightCss }
-        : undefined;
-
   return (
-    <div style={customBgStyle} className="relative z-10 flex min-w-0 flex-1 flex-col overflow-hidden">
-      {prefs.bgMode === "image" && prefs.bgImageUrl.trim() && (
-        <div
-          aria-hidden="true"
-          style={{
-            backgroundImage: `url(${prefs.bgImageUrl.trim()})`,
-            opacity: prefs.bgOpacity,
-          }}
-          className="pointer-events-none absolute inset-0 -z-10 bg-cover bg-center"
-        />
-      )}
+    <div className="relative z-10 flex min-w-0 flex-1 flex-col overflow-hidden">
 
       {chat.bannerError && (
         <div className="mio-glass pointer-events-auto absolute left-1/2 top-3 z-30 flex w-[calc(100%-32px)] max-w-[var(--mio-chat-column)] -translate-x-1/2 items-center justify-between gap-2 rounded-[14px] border border-[var(--mio-danger)]/30 bg-[var(--mio-danger-soft)]/90 px-3.5 py-2 text-[12.5px] text-[var(--mio-danger)]">
