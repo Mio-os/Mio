@@ -48,6 +48,7 @@ impl AppState {
         set.insert(capabilities::AUTOMATION.to_string());
         set.insert(capabilities::PLUGINS.to_string());
         set.insert(capabilities::MEDIA.to_string());
+        set.insert(capabilities::STATS.to_string());
         set.insert(capabilities::WEB_SEARCH.to_string());
         set.insert(capabilities::VOICE.to_string());
         set.insert(capabilities::CREATION.to_string());

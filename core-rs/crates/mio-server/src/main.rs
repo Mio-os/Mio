@@ -2,22 +2,28 @@ use anyhow::Result;
 use mio_db::MioDb;
 use mio_kernel::AgentKernel;
 use mio_server::auth::ServerAuth;
-use mio_server::config::LaunchOptions;
+use mio_server::config::{LaunchOptions, ReadyAnnouncement};
 use mio_server::event_bus::ServerEventBus;
 use mio_server::{build_router, AppState};
+use std::io::Write;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
-        )
-        .init();
-
     let options = LaunchOptions::parse_from_args(std::env::args().skip(1))?;
+    let env_filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
+    if options.ready_json {
+        // Sidecar 模式：日志全走 stderr，stdout 保持绝对纯净仅输出单行 `MIO_READY <json>` 握手。
+        tracing_subscriber::fmt()
+            .with_env_filter(env_filter)
+            .with_writer(std::io::stderr)
+            .init();
+    } else {
+        tracing_subscriber::fmt().with_env_filter(env_filter).init();
+    }
+
     let identity = options.resolve_identity()?;
     let db_path = options.resolved_db_path();
     let db = MioDb::open(&db_path)?;
@@ -36,14 +42,22 @@ async fn main() -> Result<()> {
     let app = build_router(state);
     let addr: SocketAddr = format!("{}:{}", options.host, options.port).parse()?;
     let listener = tokio::net::TcpListener::bind(addr).await?;
+    let bound_addr = listener.local_addr()?;
 
-    println!("Mio Rust Server listening on http://{addr}");
-    println!("  Node ID   : {}", identity.state.node_id);
-    println!("  Node Name : {}", identity.state.name);
-    println!("  Database  : {}", db_path.display());
-    println!("  State File: {}", identity.state_file.display());
-    if identity.generated_now {
-        println!("  Token     : {} (auto-generated)", identity.state.token);
+    if options.ready_json {
+        let ready_line = ReadyAnnouncement::from_bound(bound_addr, &identity).format_ready_line()?;
+        let mut stdout = std::io::stdout().lock();
+        writeln!(stdout, "{ready_line}")?;
+        stdout.flush()?;
+    } else {
+        println!("Mio Rust Server listening on http://{bound_addr}");
+        println!("  Node ID   : {}", identity.state.node_id);
+        println!("  Node Name : {}", identity.state.name);
+        println!("  Database  : {}", db_path.display());
+        println!("  State File: {}", identity.state_file.display());
+        if identity.generated_now {
+            println!("  Token     : {} (auto-generated)", identity.state.token);
+        }
     }
 
     axum::serve(listener, app)

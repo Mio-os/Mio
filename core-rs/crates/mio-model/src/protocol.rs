@@ -8,7 +8,10 @@ pub const PROTOCOL_VERSION: u32 = 1;
 pub const HEADER_PROTOCOL: &str = "X-Mio-Protocol";
 pub const API_PREFIX: &str = "/api/v1";
 
+/// `/api/v1/info` 下发的标准节点能力词典（与 JVM `ServerCapabilities` 100% 对齐）。
+/// 仅描述「当前所连节点」的后端业务与宿主机工具能力；UI 壳自身能力（托盘/桌宠/流体云等）由客户端本地维护。
 pub mod capabilities {
+    // ── 通用核心能力（JVM 与 Rust 双核常态宣告）──
     pub const CORE_CHAT: &str = "core.chat";
     pub const WORKENV: &str = "workenv";
     pub const KNOWLEDGE: &str = "knowledge";
@@ -18,10 +21,16 @@ pub mod capabilities {
     pub const AUTOMATION: &str = "automation";
     pub const MEDIA: &str = "media";
     pub const STATS: &str = "stats";
-    pub const BROWSER: &str = "browser";
     pub const WEB_SEARCH: &str = "web_search";
     pub const VOICE: &str = "voice";
     pub const CREATION: &str = "creation";
+
+    // ── 平台插头专属能力（按注入插头与本机探测动态宣告）──
+    pub const BROWSER: &str = "browser";
+    pub const MOBILE: &str = "mobile";
+    pub const DEVICE: &str = "device";
+    pub const WORKENV_PROOT: &str = "workenv.proot";
+    pub const LOCAL_AUDIO: &str = "local_audio";
 }
 
 pub mod invalidate_scopes {

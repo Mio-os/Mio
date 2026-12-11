@@ -64,9 +64,11 @@ class HeadlessMioServer private constructor(
             ServerCapabilities.SKILLS,
             ServerCapabilities.PLUGINS,
             ServerCapabilities.AUTOMATION,
-            ServerCapabilities.FLOWS,
             ServerCapabilities.MEDIA,
             ServerCapabilities.STATS,
+            ServerCapabilities.WEB_SEARCH,
+            ServerCapabilities.VOICE,
+            ServerCapabilities.CREATION,
         )
 
         suspend fun start(

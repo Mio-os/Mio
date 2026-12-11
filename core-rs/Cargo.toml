@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
+    # 公共无头核心 Crate（零平台分支）
     "crates/mio-model",
     "crates/mio-db",
     "crates/mio-session",
@@ -9,11 +10,12 @@ members = [
     "crates/mio-tools",
     "crates/mio-knowledge",
     "crates/mio-plugin",
-    "crates/mio-platform-desktop",
     "crates/mio-agent",
     "crates/mio-kernel",
     "crates/mio-server",
     "crates/mio-ffi",
+    # 各平台私有适配插头（启动时经 PlatformAdapters 注入核心）
+    "platforms/desktop",
 ]
 
 [workspace.package]
@@ -61,7 +63,7 @@ mio-prompt = { path = "crates/mio-prompt" }
 mio-tools = { path = "crates/mio-tools" }
 mio-knowledge = { path = "crates/mio-knowledge" }
 mio-plugin = { path = "crates/mio-plugin" }
-mio-platform-desktop = { path = "crates/mio-platform-desktop" }
+mio-platform-desktop = { path = "platforms/desktop" }
 mio-agent = { path = "crates/mio-agent" }
 mio-kernel = { path = "crates/mio-kernel" }
 mio-server = { path = "crates/mio-server" }

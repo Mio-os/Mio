@@ -33,9 +33,9 @@ import org.koin.core.KoinApplication
 import org.koin.dsl.koinApplication
 
 /**
- * 全平台统一默认服务端能力集（唯一真相，按 `HostPlatform` 正交分流）：
- * - `ANDROID`：`MOBILE` + `DEVICE` + `BROWSER`
- * - `WINDOWS`：`DEVICE` + `BROWSER`
+ * 全平台统一默认服务端能力集（唯一真相，与 Rust `mio-server` 12 项通用能力 + 平台插头能力对齐）：
+ * - `ANDROID`：`BROWSER` + `MOBILE` + `DEVICE` + `WORKENV_PROOT` + `LOCAL_AUDIO`
+ * - `WINDOWS`：`BROWSER` + `DEVICE`
  * - `LINUX`：`BROWSER`（无头模式，零桌面设备操控）
  */
 fun defaultServerCapabilitiesFor(platform: HostPlatform): Set<String> = buildSet {
@@ -46,14 +46,18 @@ fun defaultServerCapabilitiesFor(platform: HostPlatform): Set<String> = buildSet
     add(ServerCapabilities.SKILLS)
     add(ServerCapabilities.PLUGINS)
     add(ServerCapabilities.AUTOMATION)
-    add(ServerCapabilities.FLOWS)
     add(ServerCapabilities.MEDIA)
     add(ServerCapabilities.STATS)
+    add(ServerCapabilities.WEB_SEARCH)
+    add(ServerCapabilities.VOICE)
+    add(ServerCapabilities.CREATION)
     add(ServerCapabilities.BROWSER)
     when (platform) {
         HostPlatform.ANDROID -> {
             add(ServerCapabilities.MOBILE)
             add(ServerCapabilities.DEVICE)
+            add(ServerCapabilities.WORKENV_PROOT)
+            add(ServerCapabilities.LOCAL_AUDIO)
         }
         HostPlatform.WINDOWS -> add(ServerCapabilities.DEVICE)
         HostPlatform.LINUX -> Unit

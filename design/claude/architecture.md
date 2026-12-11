@@ -8,11 +8,26 @@
 
 ## 1. 产品定位与边界
 
-**Mio 是从 Android 出发、以纯 JVM / KMP 共享无头内核为底座的多平台 Agent Harness。产品边界是「触吾之所触，及吾之所及」。**
+**Mio 是从 Android 出发、以「双核同协议无头真核 + 平台私有插头 + 各端原生/桌面 UI 壳」为底座的全平台 Agent Harness。产品边界是「触吾之所触，及吾之所及」。**
 
-当前已落地 **Android 客户端（`:app` + `platform/android/*` + `feature/*`）** 与 **Linux / Windows 无头服务端（`:server` / `mio-server` + `core:assembly` `DesktopNodeRuntime`）**，通过 `MioClient` 单总插座与跨端 HTTP/SSE 协议协同，后续 Windows / Linux / macOS 等多端客户端共享同一套 `core/*` 纯 JVM / KMP 内核与 `client/*` 表现层。
+当前已落地 **JVM 先锋无头真核（`core/*` 24 模块，快速迭代业务并承载 Android 同进程极速直连与 `:server`）**、**Rust 正式无头真核（`core-rs/crates/*` 12 公共 Crate + `core-rs/platforms/*` 平台插头，极致低占用、全异步对齐 JVM 协议与 SQLite 结构，同时反哺全仓工程工整度模板）**、**Android 客户端（`:app` + `platform/android/*` + `feature/*` + `client/*`）** 与 **桌面端（`desktop/`，Tauri 2 + TypeScript + React，一套 UI 通吃 Windows / macOS / Linux 桌面）**。
 
-- **跨平台共生铁律：将 Android 视为受限版 Linux，纯 JVM / KMP 真核 `core/*` 100% 逻辑共用**。所有编排原语、生命周期钩子、插件沙箱桥接、工具协议与持久化迁移全部沉淀在纯 JVM / KMP `core/*` 层（Android 与 Linux/Windows 共享同一份业务实现，仅宿主机进程/文件系统/V8 沙箱载体通过 `platform/<os>/*` 窄插头注入）；绝不为单平台另起私有流程或分叉逻辑。
+- **双核同协议 + 平台插槽解耦铁律**：
+  1. **开发节奏**：新能力先在 JVM 核（`core/*`）快速落地验证，规格定型后同步对齐到 Rust 核（`core-rs/*`），并按 Rust 工程模板反向收拾 JVM 碎屑与胶水；
+  2. **公共核零平台分支**：`core/*` 与 `core-rs/crates/*` 禁止写 `if (isAndroid)` / `if (isWindows)` 私有逻辑；所有宿主机专属能力（无障碍、WebView/CDP 浏览器、V8/Node 沙箱、PRoot 容器、系统密钥链等）一律作为平台插头放入 `platform/<os>/*`（JVM 侧）或 `core-rs/platforms/<os>/`（Rust 侧，Crate 统一命名 `mio-platform-<os>`），启动时注入统一插槽并自动汇入总接口（`MioApi` / `/api/v1/*`）；
+  3. **能力双表分离铁律**：客户端必须严格区分**「节点能力表（`nodeCapabilities`，来自后端 `/api/v1/info` 的 `capabilities`）」**与**「本机壳子能力表（`shellCapabilities`，来自 Tauri / Android / iOS / 鸿蒙客户端自身）」**——节点业务页签与工具显隐只听 `nodeCapabilities`，桌宠悬浮窗/系统托盘/开机自启/窗口标题栏/流体云通知只听 `shellCapabilities`，绝不混用；
+  4. **桌面 Sidecar vs 移动 FFI 分工**：桌面端（Windows / macOS / Linux）本地自带 Rust 内核优先走 **Tauri 2 Sidecar** 拉起独立 `mio-server-rs` 进程（`--host 127.0.0.1 --port 0 --token <rand> --ready-json`），前端统一走单一 `MioBackendClient` HTTP/SSE 总插座，保证 `src-tauri` 秒级重编与进程故障隔离；移动端（iOS / 鸿蒙 / 未来 Android 切 Rust 核）因 OS 后台子进程限制走 **`mio-ffi` 同进程静态/动态库直嵌**。
+
+- **全平台六端落座与命名规范（工程模板）**：
+
+| 平台 | 私有逻辑层（插头）位置与命名 | UI 壳 / 发行壳位置与技术栈 |
+|---|---|---|
+| **Android** | JVM：`platform/android/*`（8 模块）；Rust（远期）：`core-rs/platforms/android/`（`mio-platform-android`） | 现状 `app/` + `feature/*` + `client/*`（Kotlin + Jetpack Compose + M3） |
+| **Windows** | Rust：`core-rs/platforms/desktop/`（通用）+ 按需拆 `core-rs/platforms/windows/`（`mio-platform-windows`）；JVM（按需）：`platform/windows/` | `desktop/`（Tauri 2 + TypeScript + React，与 macOS / Linux 桌面共用一套前端） |
+| **Linux** | Rust：`core-rs/platforms/desktop/` 或 `core-rs/platforms/linux/`（`mio-platform-linux`）；JVM：`server/` +（按需）`platform/linux/` | 无头服务端：`mio-server-rs` / `server/`；桌面端（按需）：共用 `desktop/` |
+| **macOS** | Rust：`core-rs/platforms/desktop/` + 按需拆 `core-rs/platforms/macos/`（`mio-platform-macos`）；JVM（按需）：`platform/macos/` | 共用 `desktop/`（Tauri 2 + React，按 `#[cfg(target_os = "macos")]` 适配窗口与托盘） |
+| **iOS** | Rust：`core-rs/platforms/ios/`（`mio-platform-ios`，经 `mio-ffi` / UniFFI 暴露给 Swift） | 未来新增 `apps/ios/`（Swift + SwiftUI，同进程直嵌 `.xcframework`） |
+| **HarmonyOS** | Rust：`core-rs/platforms/harmony/`（`mio-platform-harmony`，经 `mio-ffi` C-ABI / NAPI 暴露给 ArkTS） | 未来新增 `apps/harmony/`（DevEco Studio + ArkTS + ArkUI，同进程直嵌 `.so`） |
 
 - **触吾之所触**。把用户可接触并愿意交给 Agent 的环境接入运行时，例如工作区、知识库、宿主机与设备能力。
 - **及吾之所及**。Agent 按用户目标组合工具，在交付的范围内持续执行，读取结果、决定下一步并交付成果。宿主机平台赋予的能力是技术前提，用户交付的资源和动作范围是执行依据。
@@ -43,22 +58,25 @@
 
 ```
 Mio/
-├── core/               # ① 无头共享内核 = Server 真核（24 模块，100% 纯 JVM / KMP，零 Android、零 UI、零 DataStore）
-│   ├── model / comfy / domain / server-api           # 契约插座层（领域模型、端口接口、跨端 HTTP/SSE 协议）
+├── core/                 # ① JVM 先锋无头共享内核（24 模块，100% 纯 JVM / KMP，零 Android/UI/DataStore）
+│   ├── model / comfy / domain / server-api           # 契约插座层（含纯领域唯一总门面 MioApi）
 │   ├── database / knowledge / memory / session / backup / network / repository  # 持久化与纯业务仓储
-│   ├── agent / kernel / runtime / automation                                    # Agent 执行内核（单主循环 + 全生命周期钩子）
+│   ├── agent / kernel / runtime / automation                                    # Agent 执行内核
 │   ├── tools / workenv / device / plugin / skill / browser-core                 # 跨平台能力引擎
 │   └── server / remote / assembly                                               # 传输插头与内核总装配
-├── client/             # ② 跨 feature 共享 UI 与端侧表现层（10 模块，Server 绝对禁止依赖）
+├── core-rs/              # ② Rust 正式无头共享内核（Workspace，与 JVM 同协议同表结构）
+│   ├── crates/           # 12 个纯公共 Crate（mio-model / db / llm / prompt / tools / knowledge / session / plugin / agent / kernel / server / ffi）
+│   └── platforms/        # Rust 侧各平台私有插头（mio-platform-desktop，未来可扩展 windows/macos/linux/android/ios/harmony）
+├── client/               # ③ Android 跨 feature 共享表现层与本机偏好（10 模块，:server 禁依赖）
 │   ├── designsystem / renderengine / contentui / editor / mediaview / websandbox / comfyeditor
-│   └── highlight / pets-core / datastore             # 纯端侧渲染辅助、桌宠状态机、本机 UI 偏好与镜像
-├── platform/
-│   └── android/        # ③ Android 宿主机平台适配插头（8 模块，Windows/Linux 各自另开兄弟目录）
-│       └── repository-android / tools-android / knowledge-android / plugin-android
-│           workenv-android / browser / mobile / audio
-├── feature/            # ④ Android 业务页面（26 模块，只插 core 契约 + client，禁止 feature 间互依赖）
-├── app/                # ⑤ Android 可执行宿主薄壳（装配单进程直通插头 或 :mio_server 双进程插头）
-└── server/             # ⑥ 独立无头服务端发行壳（mio-server，只依赖 core/，0 字节 UI/Android/DataStore）
+│   └── highlight / pets-core / datastore
+├── platform/             # ④ JVM 侧宿主机平台适配插头（按 <os>/ 分目录）
+│   └── android/          # Android 专属 8 模块（repository/tools/knowledge/plugin/workenv-android + browser/mobile/audio）
+├── feature/              # ⑤ Android 业务页面（25 模块，统一从 MioApi 取口，禁止 feature 间互依赖）
+├── app/                  # ⑥ Android 可执行宿主薄壳（保留同进程 EmbeddedMioClient 极速直连 + 远端热切）
+├── desktop/              # ⑦ 桌面三端共用壳（Windows / macOS / Linux，Tauri 2 + TS + React，优先 Sidecar 挂 mio-server-rs）
+├── server/               # ⑧ JVM 独立无头服务端发行壳（mio-server，0 字节 UI/Android/DataStore）
+└── apps/                 # ⑨（远期按需建）iOS / HarmonyOS 等新增独立原生客户端壳
 ```
 
 > 机械门禁：`./gradlew architectureBoundaryGate`（`agentBoundaryGate`）在构建期强制校验 `core/*` 与 `:server` 零 `client/*`/`platform/*`/`feature/*`/UI/Android 污染、`client/*` 与 `feature/*` 不越权直连内核/仓储实现，以及 `feature/*` 之间零互依赖。
