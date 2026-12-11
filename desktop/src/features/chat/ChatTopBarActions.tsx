@@ -4,6 +4,7 @@ import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { resolveThinkingConfig, useChatStore } from "@/store/chatStore";
 import { useNavStore } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
+import { usePageCacheStore } from "@/store/pageCacheStore";
 import { BackgroundCenterPopover } from "./background/BackgroundCenterPopover";
 import { ConfigBoxPopover } from "./composer/ConfigBoxPopover";
 import { SessionViewPopover } from "./composer/SessionViewPopover";
@@ -66,7 +67,29 @@ export function ChatTopBarLeftActions({
           label="工作视图（对话 / 实况 / 轨迹 / 统计 / 工作目录）"
           active={viewMenuOpen || viewMode !== "chat"}
           size="md"
-          onClick={() => setOpenPopover(viewMenuOpen ? null : "view")}
+          onMouseEnter={() => {
+            const { client, activeNodeId } = useNodeStore.getState();
+            const sid = useChatStore.getState().activeSessionId;
+            if (client && sid) {
+              void usePageCacheStore.getState().ensureSessionInsights(client, activeNodeId, sid);
+            }
+          }}
+          onClick={() => {
+            const nextOpen = !viewMenuOpen;
+            setOpenPopover(nextOpen ? "view" : null);
+            if (nextOpen) {
+              const { client, activeNodeId } = useNodeStore.getState();
+              const sid = useChatStore.getState().activeSessionId;
+              if (client && sid) {
+                void usePageCacheStore
+                  .getState()
+                  .ensureSessionInsights(client, activeNodeId, sid, {
+                    includeSubagents: true,
+                    includeNet: true,
+                  });
+              }
+            }
+          }}
           style={btnStyle}
           className="relative rounded-full"
         >

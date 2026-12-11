@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { BackgroundJobSnapshot, SessionLogRecord } from "@/api/configTypes";
-import type { ChatMessage, ChatSession, ModelInfo, SessionPermission } from "@/api/types";
+import type { ChatMessage, ModelInfo, SessionPermission } from "@/api/types";
 import { EntityCard } from "@/designsystem/components/EntityCard";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import type { LiveReplyOverlay } from "@/store/chatServerEvents";
 import { useNodeStore } from "@/store/nodeStore";
+import { usePageCacheStore } from "@/store/pageCacheStore";
 import {
   createEmptyObserverSession,
   useObserverStore,
@@ -22,6 +22,7 @@ interface SessionObserverViewProps {
   activeModel: ModelInfo | null;
   permissionMode: SessionPermission;
   onOpenSubagent: (sessionId: string) => void;
+  visible?: boolean;
 }
 
 const CANVAS_W = 840;
@@ -101,12 +102,23 @@ export function SessionObserverView({
   activeModel,
   permissionMode,
   onOpenSubagent,
+  visible = true,
 }: SessionObserverViewProps) {
   const client = useNodeStore((s) => s.client);
+  const activeNodeId = useNodeStore((s) => s.activeNodeId);
   const storedTelemetry = useObserverStore((s) =>
     sessionId ? s.bySession[sessionId] : undefined,
   );
   const hydrateHistorical = useObserverStore((s) => s.hydrateHistorical);
+  const cachedLogs = usePageCacheStore((s) => (sessionId ? s.sessionLogs[sessionId]?.records : undefined));
+  const cachedSubagents = usePageCacheStore((s) =>
+    sessionId ? s.subagents[sessionId]?.items : undefined,
+  );
+  const jobs = usePageCacheStore((s) => s.backgroundJobs);
+  const ensureSessionInsights = usePageCacheStore((s) => s.ensureSessionInsights);
+
+  const logs = cachedLogs ?? [];
+  const subagents = cachedSubagents ?? [];
 
   const telemetry = useMemo(
     () => storedTelemetry ?? createEmptyObserverSession(),
@@ -114,45 +126,38 @@ export function SessionObserverView({
   );
 
   const [selectedNode, setSelectedNode] = useState<ObserverNodeId>("llm");
-  const [logs, setLogs] = useState<SessionLogRecord[]>([]);
-  const [subagents, setSubagents] = useState<ChatSession[]>([]);
-  const [jobs, setJobs] = useState<BackgroundJobSnapshot[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
-  const refreshContext = useCallback(async () => {
-    if (!client || !sessionId) {
-      setLogs([]);
-      setSubagents([]);
-      setJobs([]);
-      return;
-    }
-    setRefreshing(true);
-    try {
-      const [logList, childList, jobList] = await Promise.all([
-        client.readSessionLogs(sessionId).catch(() => []),
-        client.listSubagentSessions(sessionId).catch(() => []),
-        client.listBackgroundJobs().catch(() => []),
-      ]);
-      setLogs(logList);
-      setSubagents(childList);
-      setJobs(jobList);
-      hydrateHistorical(sessionId, messages, logList, childList, jobList, permissionMode);
-    } finally {
-      setRefreshing(false);
-    }
-  }, [client, sessionId, messages, permissionMode, hydrateHistorical]);
+  const refreshContext = useCallback(
+    async (force = false) => {
+      if (!client || !sessionId) return;
+      if (force) setRefreshing(true);
+      try {
+        const res = await ensureSessionInsights(client, activeNodeId, sessionId, {
+          includeSubagents: true,
+          force,
+        });
+        hydrateHistorical(sessionId, messages, res.logs, res.subagents, res.jobs, permissionMode);
+      } finally {
+        if (force) setRefreshing(false);
+      }
+    },
+    [client, activeNodeId, sessionId, messages, permissionMode, hydrateHistorical, ensureSessionInsights],
+  );
 
   useEffect(() => {
-    void refreshContext();
-  }, [refreshContext]);
+    if (!visible) return;
+    void refreshContext(false);
+  }, [visible, refreshContext]);
 
-  // 仅在运行中或刚产生脉冲时以 1s 节奏刷新连线衰减，空闲零消耗
+  // 仅在可见且运行中/刚产生脉冲时以 1s 节奏刷新连线衰减，切走或空闲零消耗
   useEffect(() => {
+    if (!visible) return;
     if (!telemetry.running && Date.now() - telemetry.lastUpdatedAt > 6000) return;
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(id);
-  }, [telemetry.running, telemetry.lastUpdatedAt]);
+  }, [visible, telemetry.running, telemetry.lastUpdatedAt]);
 
   // 运行时若某节点刚变为 active/waiting，且用户未手动点别的节点时保持直观；这里默认尊重用户点击
   const phaseLabel = PHASE_LABELS[telemetry.phase] ?? telemetry.phase;
@@ -208,7 +213,7 @@ export function SessionObserverView({
             <IconButton
               label="刷新实况快照"
               size="sm"
-              onClick={() => void refreshContext()}
+              onClick={() => void refreshContext(true)}
               disabled={refreshing}
             >
               <AppIcons.Refresh className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />

@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
-import type { SessionLogRecord } from "@/api/configTypes";
+import { useEffect, useMemo } from "react";
 import type { ChatMessage, ModelInfo } from "@/api/types";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { EntityCard } from "@/designsystem/components/EntityCard";
 import { useNodeStore } from "@/store/nodeStore";
+import { usePageCacheStore } from "@/store/pageCacheStore";
 
 interface ToolStatRow {
   name: string;
@@ -17,6 +17,7 @@ interface SessionStatsViewProps {
   sessionId: string | null;
   messages: ChatMessage[];
   activeModel: ModelInfo | null;
+  visible?: boolean;
 }
 
 function fmtDur(ms: number): string {
@@ -28,28 +29,22 @@ function fmtDur(ms: number): string {
 /**
  * 升级版会话统计视图：消息/Token 占比、上下文窗口占用条、分工具耗时与成功率统计、分轮性能明细。
  */
-export function SessionStatsView({ sessionId, messages, activeModel }: SessionStatsViewProps) {
+export function SessionStatsView({
+  sessionId,
+  messages,
+  activeModel,
+  visible = true,
+}: SessionStatsViewProps) {
   const client = useNodeStore((s) => s.client);
-  const [logs, setLogs] = useState<SessionLogRecord[]>([]);
+  const activeNodeId = useNodeStore((s) => s.activeNodeId);
+  const cachedLogs = usePageCacheStore((s) => (sessionId ? s.sessionLogs[sessionId]?.records : undefined));
+  const ensureSessionInsights = usePageCacheStore((s) => s.ensureSessionInsights);
+  const logs = cachedLogs ?? [];
 
   useEffect(() => {
-    if (!client || !sessionId) {
-      setLogs([]);
-      return;
-    }
-    let cancelled = false;
-    client
-      .readSessionLogs(sessionId)
-      .then((list) => {
-        if (!cancelled) setLogs(list);
-      })
-      .catch(() => {
-        if (!cancelled) setLogs([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [client, sessionId]);
+    if (!visible || !client || !sessionId) return;
+    void ensureSessionInsights(client, activeNodeId, sessionId);
+  }, [visible, client, activeNodeId, sessionId, ensureSessionInsights]);
 
   const summary = useMemo(() => {
     const userCount = messages.filter((m) => m.role === "User").length;

@@ -22,12 +22,13 @@ type PetsTab = "stage" | "packs" | "config";
 
 interface PetsPageProps {
   onBack: () => void;
+  visible?: boolean;
 }
 
 /**
  * 全屏覆盖页：伙伴（交互预览舞台 + 动画包导入管理 + 双宿主与 Agent 状态联动配置）。
  */
-export function PetsPage(_props: PetsPageProps) {
+export function PetsPage({ visible = true }: PetsPageProps) {
   const [tab, setTab] = useState<PetsTab>("stage");
   const [auditionPack, setAuditionPack] = useState<LoadedPetPack | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -144,7 +145,7 @@ export function PetsPage(_props: PetsPageProps) {
                   </button>
                 </div>
 
-                <PetCanvasStage pack={pet.loadedPack} />
+                <PetCanvasStage pack={pet.loadedPack} visible={visible && tab === "stage"} />
               </div>
 
               {/* 右侧：无框指标摘要 + 快捷开关卡 */}

@@ -4,6 +4,7 @@ import { SegmentedPill, type SegmentedOption } from "@/designsystem/components/S
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
+import { usePageCacheStore } from "@/store/pageCacheStore";
 import { recordAndReadClientActivity } from "./clientActivity";
 import { HomeBreakdownCard } from "./HomeBreakdownCard";
 import { HomeTrendChart, type HomeTrendMetric, type HomeTrendWindow } from "./HomeTrendChart";
@@ -73,20 +74,24 @@ function formatFirstDate(ts?: number): string {
 
 interface HomePageProps {
   onBack: () => void;
+  visible?: boolean;
 }
 
 /**
- * 全屏覆盖页：主页（采用文件夹凸耳卡纸外壳 + 顶部凹槽时间胶囊 + 无框轻量化指标行 + 趋势图与双维分布）。
+ * 全屏覆盖页：主页（接入节点级 SWR 本地底稿：0ms 首帧直出历史统计，后台静默刷新最新值）。
  */
-export function HomePage(_props: HomePageProps) {
+export function HomePage({ visible = true }: HomePageProps) {
   const [range, setRange] = useState<UsageRange>("7d");
   const [trendMetric, setTrendMetric] = useState<HomeTrendMetric>("tokens");
   const [trendWindow, setTrendWindow] = useState<HomeTrendWindow>(7);
-  const [usage, setUsage] = useState<UsageStats | null>(null);
 
   const client = useNodeStore((s) => s.client);
+  const activeNodeId = useNodeStore((s) => s.activeNodeId);
   const serverInfo = useNodeStore((s) => s.serverInfo);
   const nodeStatus = useNodeStore((s) => s.status);
+  const usage = usePageCacheStore((s) => s.usageStats);
+  const switchCacheNode = usePageCacheStore((s) => s.switchNode);
+  const ensureUsageStats = usePageCacheStore((s) => s.ensureUsageStats);
   const workspaces = useChatStore((s) => s.workspaces);
   const sessions = useChatStore((s) => s.sessions);
   const models = useChatStore((s) => s.models);
@@ -94,23 +99,13 @@ export function HomePage(_props: HomePageProps) {
   const activity = useMemo(() => recordAndReadClientActivity(), []);
 
   useEffect(() => {
-    if (!client) {
-      setUsage(null);
-      return;
-    }
-    let cancelled = false;
-    client
-      .getUsageStats()
-      .then((res) => {
-        if (!cancelled) setUsage(res);
-      })
-      .catch(() => {
-        if (!cancelled) setUsage(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [client]);
+    switchCacheNode(activeNodeId);
+  }, [activeNodeId, switchCacheNode]);
+
+  useEffect(() => {
+    if (!visible || !client) return;
+    void ensureUsageStats(client, activeNodeId);
+  }, [visible, client, activeNodeId, ensureUsageStats]);
 
   const metrics = pickMetrics(usage, range);
   const scopedModels = pickModels(usage, range);

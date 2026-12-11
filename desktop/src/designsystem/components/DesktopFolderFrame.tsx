@@ -41,6 +41,7 @@ const PAGE_TITLES: Record<AppPage, string> = {
 interface DesktopFolderFrameProps {
   activePage: AppPage;
   onSelectPage: (page: AppPage) => void;
+  onPrefetchPage?: (page: AppPage) => void;
   fluid?: WindowFluidMetrics;
   leftSubtitle?: string;
   leftSlot?: ReactNode;
@@ -75,6 +76,7 @@ function pillRectsEqual(a: readonly ClipPillRect[], b: readonly ClipPillRect[]):
 export function DesktopFolderFrame({
   activePage,
   onSelectPage,
+  onPrefetchPage,
   fluid = DEFAULT_FLUID,
   leftSubtitle,
   leftSlot,
@@ -82,6 +84,7 @@ export function DesktopFolderFrame({
   children,
 }: DesktopFolderFrameProps) {
   const [maximized, setMaximized] = useState(false);
+  const hoverPrefetchTimerRef = useRef<number | null>(null);
   const petRunning = usePetStore((s) => s.running);
   const togglePetRunning = usePetStore((s) => s.toggleRunning);
   const bgMode = usePreferencesStore((s) => s.bgMode);
@@ -199,6 +202,32 @@ export function DesktopFolderFrame({
       unlisten?.();
     };
   }, []);
+
+  useEffect(() => {
+    return () => {
+      if (hoverPrefetchTimerRef.current !== null) {
+        window.clearTimeout(hoverPrefetchTimerRef.current);
+      }
+    };
+  }, []);
+
+  function schedulePrefetch(page: AppPage) {
+    if (!onPrefetchPage || page === activePage) return;
+    if (hoverPrefetchTimerRef.current !== null) {
+      window.clearTimeout(hoverPrefetchTimerRef.current);
+    }
+    hoverPrefetchTimerRef.current = window.setTimeout(() => {
+      hoverPrefetchTimerRef.current = null;
+      onPrefetchPage(page);
+    }, 55);
+  }
+
+  function cancelPrefetch() {
+    if (hoverPrefetchTimerRef.current !== null) {
+      window.clearTimeout(hoverPrefetchTimerRef.current);
+      hoverPrefetchTimerRef.current = null;
+    }
+  }
 
   async function handleMinimize() {
     if (!isTauriDesktop()) return;
@@ -349,6 +378,9 @@ export function DesktopFolderFrame({
                     }}
                     type="button"
                     onClick={() => onSelectPage(id)}
+                    onMouseEnter={() => schedulePrefetch(id)}
+                    onMouseLeave={cancelPrefetch}
+                    onFocus={() => onPrefetchPage?.(id)}
                     onContextMenu={
                       id === "pets"
                         ? (e) => {
