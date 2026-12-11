@@ -6,6 +6,7 @@
 #>
 param(
   [string]$ServerExe = "",
+  [switch]$SkipBuild,
   [switch]$SkipZip
 )
 
@@ -56,15 +57,19 @@ if (-not $resolvedServer) {
 Write-Host "[1/4] 命中 Rust 内核: $resolvedServer"
 
 # 3. 构建 Tauri 2 Release 可执行文件（内嵌 dist/ 前端静态资源，不打安装包）
-Write-Host "[2/4] 构建前端与 Tauri 2 Windows x64 Release 可执行文件..."
-Push-Location $desktopDir
-try {
-  & pnpm.cmd tauri build --no-bundle
-  if ($LASTEXITCODE -ne 0) {
-    throw "pnpm.cmd tauri build --no-bundle 失败（退出码 $LASTEXITCODE）"
+if (-not $SkipBuild) {
+  Write-Host "[2/4] 构建前端与 Tauri 2 Windows x64 Release 可执行文件..."
+  Push-Location $desktopDir
+  try {
+    & pnpm.cmd tauri build --no-bundle
+    if ($LASTEXITCODE -ne 0) {
+      throw "pnpm.cmd tauri build --no-bundle 失败（退出码 $LASTEXITCODE）"
+    }
+  } finally {
+    Pop-Location
   }
-} finally {
-  Pop-Location
+} else {
+  Write-Host "[2/4] 跳过重新编译，直接复用最新 Release 产物..."
 }
 
 # 4. 查找编译产出的 mio-desktop.exe
@@ -87,16 +92,9 @@ if (-not $resolvedAppExe) {
 }
 Write-Host "[3/4] 命中桌面主程序: $resolvedAppExe"
 
-# 5. 组装绿色便携版目录
-Write-Host "[4/4] 组装绿色便携版目录: $portableDir"
-if (Test-Path -LiteralPath $portableDir) {
-  Remove-Item -LiteralPath $portableDir -Recurse -Force
-}
+# 5. 安全原地更新绿色便携版目录（严禁清空已有 data\ 用户数据）
+Write-Host "[4/4] 安全更新绿色便携版目录（保留已有 data\ 数据）: $portableDir"
 New-Item -ItemType Directory -Path (Join-Path $portableDir "data") -Force | Out-Null
-
-Copy-Item -LiteralPath $resolvedAppExe -Destination (Join-Path $portableDir "Mio.exe") -Force
-Copy-Item -LiteralPath $resolvedServer -Destination (Join-Path $portableDir "mio-server-rs.exe") -Force
-Set-Content -LiteralPath (Join-Path $portableDir "portable.flag") -Value "portable=1" -Encoding UTF8
 
 $readme = @"
 Mio Desktop Windows x64 绿色便携版
@@ -106,21 +104,46 @@ Mio Desktop Windows x64 绿色便携版
 3. 需要彻底重置测试数据时，关闭 Mio.exe 后删除 data\ 文件夹即可。
 4. 如需连接云端或其它设备节点，进入「设置 → 服务器节点」随时切换。
 "@
-Set-Content -LiteralPath (Join-Path $portableDir "启动说明.txt") -Value $readme -Encoding UTF8
 
+$inPlaceSkipped = $false
+try {
+  Copy-Item -LiteralPath $resolvedAppExe -Destination (Join-Path $portableDir "Mio.exe") -Force
+  Copy-Item -LiteralPath $resolvedServer -Destination (Join-Path $portableDir "mio-server-rs.exe") -Force
+  Set-Content -LiteralPath (Join-Path $portableDir "portable.flag") -Value "portable=1" -Encoding UTF8
+  Set-Content -LiteralPath (Join-Path $portableDir "启动说明.txt") -Value $readme -Encoding UTF8
+} catch {
+  $inPlaceSkipped = $true
+  Write-Warning "检测到 Mio.exe 或 mio-server-rs.exe 正在运行，已跳过原地覆盖以避免中断当前窗口；请关闭旧窗口后重新执行 build-portable.ps1 -SkipBuild（1 秒原地无损更新）。"
+}
+
+# 6. 从干净临时目录打包可分发 ZIP（绝不夹带本机 data\ 个人数据）
 if (-not $SkipZip) {
+  $stageDir = Join-Path $outRoot "_stage_zip"
+  if (Test-Path -LiteralPath $stageDir) {
+    Remove-Item -LiteralPath $stageDir -Recurse -Force
+  }
+  New-Item -ItemType Directory -Path (Join-Path $stageDir "data") -Force | Out-Null
+  Copy-Item -LiteralPath $resolvedAppExe -Destination (Join-Path $stageDir "Mio.exe") -Force
+  Copy-Item -LiteralPath $resolvedServer -Destination (Join-Path $stageDir "mio-server-rs.exe") -Force
+  Set-Content -LiteralPath (Join-Path $stageDir "portable.flag") -Value "portable=1" -Encoding UTF8
+  Set-Content -LiteralPath (Join-Path $stageDir "启动说明.txt") -Value $readme -Encoding UTF8
   if (Test-Path -LiteralPath $zipPath) {
     Remove-Item -LiteralPath $zipPath -Force
   }
-  Compress-Archive -Path (Join-Path $portableDir "*") -DestinationPath $zipPath -CompressionLevel Optimal
+  Compress-Archive -Path (Join-Path $stageDir "*") -DestinationPath $zipPath -CompressionLevel Optimal
+  Remove-Item -LiteralPath $stageDir -Recurse -Force
 }
 
-$appSizeMb = [Math]::Round((Get-Item (Join-Path $portableDir "Mio.exe")).Length / 1MB, 2)
-$srvSizeMb = [Math]::Round((Get-Item (Join-Path $portableDir "mio-server-rs.exe")).Length / 1MB, 2)
+$appSizeMb = [Math]::Round((Get-Item $resolvedAppExe).Length / 1MB, 2)
+$srvSizeMb = [Math]::Round((Get-Item $resolvedServer).Length / 1MB, 2)
 $zipSizeMb = if (-not $SkipZip -and (Test-Path $zipPath)) { [Math]::Round((Get-Item $zipPath).Length / 1MB, 2) } else { 0 }
 
 Write-Host ""
-Write-Host "绿色便携版构建完成！"
+if ($inPlaceSkipped) {
+  Write-Host "新版可执行文件与干净 ZIP 已就绪（原地目录待关闭旧窗口后覆盖）！"
+} else {
+  Write-Host "绿色便携版构建完成（原有 data\ 数据已完整保留）！"
+}
 Write-Host "  目录: $portableDir"
 Write-Host "  Mio.exe          : $appSizeMb MB"
 Write-Host "  mio-server-rs.exe: $srvSizeMb MB"
