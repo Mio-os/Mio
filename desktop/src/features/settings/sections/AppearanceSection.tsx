@@ -19,6 +19,7 @@ import {
   FONT_FAMILY_PRESETS,
   FONT_WEIGHT_OPTIONS,
   GRADIENT_PRESETS,
+  resolveEffectiveBgImage,
   usePreferencesStore,
   type ChatBgMode,
 } from "@/store/preferencesStore";
@@ -66,6 +67,8 @@ export function AppearanceSection({ subPage, createSignal }: AppearanceSectionPr
   const [variant, setVariant] = useState<M3SchemeVariant>("tonal_spot");
   const [customName, setCustomName] = useState("");
   const lastSignalRef = useRef(createSignal);
+  const bgFileInputRef = useRef<HTMLInputElement>(null);
+  const [bgError, setBgError] = useState<string | null>(null);
 
   useEffect(() => {
     if (subPage === "theme" && createSignal > lastSignalRef.current) {
@@ -352,30 +355,103 @@ export function AppearanceSection({ subPage, createSignal }: AppearanceSectionPr
           </div>
         )}
 
-        {prefs.bgMode === "image" && (
-          <div className="flex flex-col gap-3">
-            <input
-              value={prefs.bgImageUrl}
-              onChange={(e) => prefs.update("bgImageUrl", e.target.value)}
-              placeholder="输入背景图片 URL（https://... 或 data:image/...）"
-              className={FIELD_CLS}
-            />
-            <div className="flex items-center justify-between gap-3 text-[12.5px]">
-              <span className="text-[var(--mio-text-muted)]">
-                背景不透明度：{Math.round(prefs.bgOpacity * 100)}%
-              </span>
+        {prefs.bgMode === "image" && (() => {
+          const activePreview = resolveEffectiveBgImage(prefs);
+          return (
+            <div className="flex flex-col gap-3.5">
               <input
-                type="range"
-                min={0.08}
-                max={0.85}
-                step={0.02}
-                value={prefs.bgOpacity}
-                onChange={(e) => prefs.update("bgOpacity", Number(e.target.value))}
-                className="w-44 accent-[var(--mio-accent)]"
+                ref={bgFileInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (!file) return;
+                  setBgError(null);
+                  void prefs.setLocalWallpaper(file).catch((err) => {
+                    setBgError(err instanceof Error ? err.message : String(err));
+                  });
+                }}
               />
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => bgFileInputRef.current?.click()}
+                  className={`${PRIMARY_BTN_CLS} inline-flex items-center gap-1.5`}
+                >
+                  <AppIcons.Image className="h-3.5 w-3.5" />
+                  <span>选择本地图片</span>
+                </button>
+                {(prefs.bgLocalObjectUrl || prefs.bgImageUrl.trim()) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBgError(null);
+                      void prefs.clearLocalWallpaper();
+                      prefs.update("bgImageUrl", "");
+                    }}
+                    className={GHOST_BTN_CLS}
+                  >
+                    清除图片
+                  </button>
+                )}
+                {prefs.bgImageSource === "local" && prefs.bgLocalName && (
+                  <span className="truncate text-[12px] text-[var(--mio-text-muted)]">
+                    已选：{prefs.bgLocalName}
+                  </span>
+                )}
+              </div>
+
+              {bgError && (
+                <div className="rounded-[10px] border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)] px-3 py-1.5 text-[12px] text-[var(--mio-danger)]">
+                  {bgError}
+                </div>
+              )}
+
+              {activePreview && (
+                <div className="relative h-28 w-full overflow-hidden rounded-[13px] border border-[var(--mio-border)] bg-[var(--mio-bg)]">
+                  <img
+                    src={activePreview}
+                    alt="当前背景预览"
+                    style={{ opacity: prefs.bgOpacity }}
+                    className="h-full w-full object-cover"
+                  />
+                  <span className="mio-pill-surface absolute bottom-2 right-2 rounded-full px-2.5 py-0.5 text-[11px] text-[var(--mio-text)]">
+                    {prefs.bgImageSource === "local" && prefs.bgLocalObjectUrl ? "本地壁纸" : "网络图片"}
+                  </span>
+                </div>
+              )}
+
+              <input
+                value={prefs.bgImageUrl}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  prefs.update("bgImageUrl", val);
+                  if (val.trim()) prefs.update("bgImageSource", "url");
+                }}
+                placeholder="或填入图片链接（https://...）"
+                className={FIELD_CLS}
+              />
+
+              <div className="flex items-center justify-between gap-3 text-[12.5px]">
+                <span className="text-[var(--mio-text-muted)]">
+                  背景不透明度：{Math.round(prefs.bgOpacity * 100)}%
+                </span>
+                <input
+                  type="range"
+                  min={0.1}
+                  max={1}
+                  step={0.02}
+                  value={prefs.bgOpacity}
+                  onChange={(e) => prefs.update("bgOpacity", Number(e.target.value))}
+                  className="w-44 accent-[var(--mio-accent)]"
+                />
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
       </EntityCard>
     );
   }

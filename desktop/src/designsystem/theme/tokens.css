@@ -103,7 +103,6 @@ body,
 /* ─── Mio 物理材质表面槽（对齐安卓 SurfaceSlot：毛玻璃 / 柔和颗粒 / 极简纯色）─── */
 
 .mio-bg-canvas {
-  position: relative;
   background:
     radial-gradient(
       760px 440px at 80% 42%,
@@ -137,10 +136,10 @@ body,
   background: var(--mio-bg);
 }
 
-/* 细颗粒纸纹叠层：仅在 grain 材质时启用，锁定 160x160 像素 1:1 平铺 + 纯灰度去杂色 */
+/* 细颗粒纸纹叠层：仅在 grain 材质时启用，锁定在被剪裁的 Layer 0 画布内部 */
 :root[data-surface="grain"] .mio-bg-canvas::before {
   content: "";
-  position: fixed;
+  position: absolute;
   inset: 0;
   pointer-events: none;
   z-index: 0;
