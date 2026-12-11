@@ -4,9 +4,10 @@ import { HostDirectoryBrowserPanel } from "@/designsystem/components/HostDirecto
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
 import { Popover } from "@/designsystem/components/Popover";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
+import type { SessionViewMode } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
 
-export type SessionViewMode = "chat" | "observer" | "trace" | "stats";
+export type { SessionViewMode };
 
 interface SessionViewPopoverProps {
   open: boolean;

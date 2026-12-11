@@ -165,7 +165,7 @@ export function SessionStatsView({ sessionId, messages, activeModel }: SessionSt
     contextLimit > 0 ? Math.min(100, (summary.latestPromptTokens / contextLimit) * 100) : 0;
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-8 pt-16">
+    <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-8 pt-5">
       <div className="mx-auto flex w-full max-w-[1060px] flex-col gap-4">
         <div className="text-[15px] font-semibold text-[var(--mio-text)]">会话统计</div>
 

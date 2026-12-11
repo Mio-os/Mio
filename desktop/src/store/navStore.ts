@@ -1,6 +1,8 @@
 import { create } from "zustand";
 
 export type AppPage = "chat" | "home" | "pets" | "creation" | "settings";
+export type SessionViewMode = "chat" | "observer" | "trace" | "stats";
+export type ChatTopPopover = "view" | "config" | "bg" | null;
 
 export type SettingsSectionId =
   | "appearance_theme"
@@ -61,8 +63,12 @@ function resolveSectionTarget(target: SettingsJumpTarget): SettingsSectionId {
 
 interface NavState {
   activePage: AppPage;
+  sessionViewMode: SessionViewMode;
+  chatTopPopover: ChatTopPopover;
   settingsSection: SettingsSectionId;
   setActivePage: (page: AppPage) => void;
+  setSessionViewMode: (mode: SessionViewMode) => void;
+  setChatTopPopover: (popover: ChatTopPopover) => void;
   toggleDockPage: (page: Exclude<AppPage, "chat">) => void;
   setSettingsSection: (section: SettingsSectionId) => void;
   openSettingsSection: (section: SettingsJumpTarget) => void;
@@ -70,17 +76,28 @@ interface NavState {
 
 export const useNavStore = create<NavState>((set) => ({
   activePage: "chat",
+  sessionViewMode: "chat",
+  chatTopPopover: null,
   settingsSection: "appearance_theme",
 
-  setActivePage: (activePage) => set({ activePage }),
+  setActivePage: (activePage) => set({ activePage, chatTopPopover: null }),
+
+  setSessionViewMode: (sessionViewMode) => set({ sessionViewMode }),
+
+  setChatTopPopover: (chatTopPopover) => set({ chatTopPopover }),
 
   toggleDockPage: (page) =>
     set((s) => ({
       activePage: s.activePage === page ? "chat" : page,
+      chatTopPopover: null,
     })),
 
   setSettingsSection: (settingsSection) => set({ settingsSection }),
 
   openSettingsSection: (section) =>
-    set({ activePage: "settings", settingsSection: resolveSectionTarget(section) }),
+    set({
+      activePage: "settings",
+      chatTopPopover: null,
+      settingsSection: resolveSectionTarget(section),
+    }),
 }));
