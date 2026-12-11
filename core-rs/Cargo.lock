@@ -1205,11 +1205,13 @@ dependencies = [
  "mio-model",
  "mio-platform-desktop",
  "mio-session",
+ "mio-tools",
  "rand 0.9.5",
  "serde",
  "serde_json",
  "subtle",
  "tokio",
+ "tokio-util",
  "tower",
  "tower-http",
  "tracing",
@@ -1252,6 +1254,7 @@ dependencies = [
  "tokio-util",
  "tracing",
  "uuid",
+ "zip",
 ]
 
 [[package]]

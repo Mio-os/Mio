@@ -2,10 +2,12 @@
 
 pub mod interaction;
 pub mod mcp;
+pub mod patch_git;
 pub mod platform;
 pub mod process;
 pub mod registry;
 pub mod search;
+pub mod search_tools;
 pub mod skills;
 pub mod web_grab;
 pub mod web_search;
@@ -14,6 +16,9 @@ pub mod workspace;
 
 pub use interaction::{AskUserTool, InteractionHub, TodoWriteTool};
 pub use mcp::{McpClient, McpRemoteTool, McpToolAdapter};
+pub use patch_git::{
+    apply_unified_patch_atomic, export_workspace_zip, WorkEnvApplyPatchTool, WorkEnvGitTool,
+};
 pub use platform::{BrowserBackend, BrowserTabInfo, JsSandboxBackend, PlatformAdapters};
 pub use process::{ProcessManager, ProcessStatus, WorkEnvProcessTool, WorkEnvShellTool};
 pub use registry::{
@@ -21,6 +26,7 @@ pub use registry::{
     ToolResult,
 };
 pub use search::{WorkEnvGlobTool, WorkEnvGrepTool};
+pub use search_tools::{CatalogLookup, SearchToolsTool};
 pub use skills::{parse_skill_frontmatter, SkillStore};
 pub use web_grab::{html_to_markdown, normalize_web_url, WebGrabClient, WebGrabTool};
 pub use web_search::{WebSearchStore, WebSearchTool};
@@ -48,6 +54,8 @@ pub fn build_default_registry(
     reg.register(Arc::new(WorkEnvMoveFileTool));
     reg.register(Arc::new(WorkEnvGlobTool));
     reg.register(Arc::new(WorkEnvGrepTool));
+    reg.register(Arc::new(WorkEnvApplyPatchTool));
+    reg.register(Arc::new(WorkEnvGitTool));
     reg.register(Arc::new(WorkEnvShellTool {
         manager: processes.clone(),
     }));

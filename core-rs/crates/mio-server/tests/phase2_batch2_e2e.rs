@@ -168,19 +168,19 @@ async fn batch2_remote_embeddings_rerank_and_auto_memory_e2e() {
     }
 
     // 2. 注册 Mock Provider 与 Chat/Embedding/Rerank 三类模型
-    let _ = app
+    let p_resp = app
         .clone()
         .oneshot(
             Request::builder()
-                .method("POST")
-                .uri("/api/v1/providers")
+                .method("PUT")
+                .uri("/api/v1/providers/p-b2")
                 .header(AUTHORIZATION, "Bearer tok-b2")
                 .header(CONTENT_TYPE, "application/json")
                 .body(Body::from(
                     serde_json::json!({
                         "id": "p-b2",
                         "name": "MockAI",
-                        "type": "OPENAI",
+                        "type": "OpenAI",
                         "baseUrl": format!("http://{addr}/v1"),
                         "apiKey": "sk-b2"
                     })
@@ -190,13 +190,14 @@ async fn batch2_remote_embeddings_rerank_and_auto_memory_e2e() {
         )
         .await
         .unwrap();
+    assert_eq!(p_resp.status(), StatusCode::OK);
 
     for (id, wire, mtype) in [
         ("m-chat", "gpt-b2", "CHAT"),
         ("m-emb", "text-embedding-3-small", "EMBEDDING"),
         ("m-rerank", "bge-reranker-v2", "RERANK"),
     ] {
-        let _ = app
+        let m_resp = app
             .clone()
             .oneshot(
                 Request::builder()
@@ -218,6 +219,7 @@ async fn batch2_remote_embeddings_rerank_and_auto_memory_e2e() {
             )
             .await
             .unwrap();
+        assert!(m_resp.status().is_success(), "model {id} failed: {}", m_resp.status());
     }
 
     // 3. 创建绑定了 embedding + rerank 模型的知识库，上传两份文档

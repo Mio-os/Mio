@@ -1,6 +1,7 @@
 //! 无头运行内核门面：每会话独立 Tokio Actor 调度、`CancellationToken` 协作取消与非中断半成品落盘。
 
 pub mod actor;
+pub mod appconfig_tools;
 pub mod automation;
 pub mod knowledge_ops;
 pub mod media;
@@ -30,11 +31,12 @@ use mio_plugin::{NodeJsSandbox, PluginStore};
 use mio_session::SessionTraceStore;
 use mio_tools::{
     build_default_registry, InteractionHub, McpClient, PlatformAdapters, ProcessManager,
-    SkillStore, ToolDescriptionStore, ToolRegistry, WebSearchStore, WebSearchTool, WorkspaceStore,
+    SearchToolsTool, SkillStore, ToolDescriptionStore, ToolRegistry, WebSearchStore, WebSearchTool,
+    WorkspaceStore,
 };
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 use tokio::sync::{broadcast, mpsc, oneshot, Mutex as AsyncMutex};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
@@ -149,8 +151,24 @@ impl AgentKernel {
         registry.register(Arc::new(WebSearchTool {
             store: web_search.clone(),
         }));
+        appconfig_tools::register_appconfig_tools(&mut registry, db.clone(), events_tx.clone());
         registry.register_all(platform.extra_tools.clone());
+
+        let reg_weak: Arc<OnceLock<Weak<ToolRegistry>>> = Arc::new(OnceLock::new());
+        let reg_weak_for_search = reg_weak.clone();
+        let desc_for_search = tool_descriptions.clone();
+        registry.register(Arc::new(SearchToolsTool::new(Arc::new(move || {
+            let Some(strong) = reg_weak_for_search.get().and_then(Weak::upgrade) else {
+                return Vec::new();
+            };
+            let overrides = desc_for_search.all();
+            let catalog = strong.catalog(&overrides);
+            let defs = strong.definitions_filtered(None, &overrides);
+            catalog.into_iter().zip(defs).collect()
+        }))));
+
         let tools = Arc::new(registry);
+        let _ = reg_weak.set(Arc::downgrade(&tools));
         let workspaces = Arc::new(WorkspaceStore::open(
             data_dir.join("workenv").join("workspaces").join("workspaces.json"),
             data_dir.join("workenv").join("default"),
