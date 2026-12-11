@@ -6,39 +6,22 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- 深邃黑曜石底面 -->
+    <!-- 暖黑曜石主底面 -->
     <path
         android:pathData="M0,0 H108 V108 H0 Z"
         android:fillColor="@color/ic_launcher_background" />
 
-    <!-- 中上偏右柔和石墨银漫反射微光 -->
+    <!-- 中央微弱陶土琥珀环境微光 -->
     <path android:pathData="M0,0 H108 V108 H0 Z">
         <aapt:attr name="android:fillColor">
             <gradient
                 android:type="radial"
                 android:centerX="58"
-                android:centerY="27"
-                android:gradientRadius="60">
-                <item android:offset="0.0" android:color="#4A4D55" />
-                <item android:offset="0.34" android:color="#282A30" />
-                <item android:offset="0.68" android:color="#121316" />
-                <item android:offset="1.0" android:color="#00070709" />
-            </gradient>
-        </aapt:attr>
-    </path>
-
-    <!-- 左上到右下极轻柔的玻璃倾角光泽 -->
-    <path android:pathData="M0,0 H108 V108 H0 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:type="linear"
-                android:startX="22"
-                android:startY="18"
-                android:endX="84"
-                android:endY="88">
-                <item android:offset="0.0" android:color="#14FFFFFF" />
-                <item android:offset="0.45" android:color="#04FFFFFF" />
-                <item android:offset="1.0" android:color="#00000000" />
+                android:centerY="46"
+                android:gradientRadius="56">
+                <item android:offset="0.0" android:color="#1CE48D66" />
+                <item android:offset="0.52" android:color="#0AE48D66" />
+                <item android:offset="1.0" android:color="#00161515" />
             </gradient>
         </aapt:attr>
     </path>
