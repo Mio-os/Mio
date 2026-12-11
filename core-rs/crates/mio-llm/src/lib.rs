@@ -1,12 +1,14 @@
 //! 四家大模型协议流式适配与瞬态重试引擎（OpenAI Chat / OpenAI Responses / Claude / Gemini）。
 
 pub mod client;
+pub mod embeddings;
 pub mod format;
 pub mod retry;
 pub mod types;
 pub mod util;
 
 pub use client::LlmClient;
+pub use embeddings::RerankItem;
 pub use format::{format_for, replay_sse_lines, ChatStreamFormat, HttpRequestSpec, StreamDriver};
 pub use retry::{
     classify_retry, retry_reason, LlmRetryConfig, RetryDecision, DEFAULT_FIRST_BYTE_TIMEOUT,

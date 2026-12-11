@@ -2,14 +2,24 @@ use crate::knowledge_db::KnowledgeStore;
 use crate::memory_db::MemoryStore;
 use async_trait::async_trait;
 use mio_llm::ToolDefinition;
-use mio_model::{MemoryCategory, MemoryScope, MemoryScopeType, MemoryWriteResult, ToolAccess};
+use mio_model::{
+    KnowledgeSearchResult, MemoryCategory, MemoryScope, MemoryScopeType, MemoryWriteResult,
+    ToolAccess,
+};
 use mio_tools::{Tool, ToolCallContext, ToolResult};
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
 
+/// 可插拔异步知识库检索器（允许 `mio-kernel` 注入带远端向量嵌入与 `/rerank` 精排的检索管线）。
+#[async_trait]
+pub trait KnowledgeSearcher: Send + Sync {
+    async fn search(&self, kb_id: &str, query: &str) -> Result<KnowledgeSearchResult, String>;
+}
+
 /// 显式知识库检索工具 `search_knowledge`（全失败态返回可读文本，绝不抛异常）。
 pub struct SearchKnowledgeTool {
     pub store: KnowledgeStore,
+    pub searcher: Option<Arc<dyn KnowledgeSearcher>>,
 }
 
 #[async_trait]
@@ -50,29 +60,34 @@ impl Tool for SearchKnowledgeTool {
             .map(str::to_string);
         let q = query.to_string();
 
-        let res = self
-            .store
-            .run_blocking(move |s| {
-                let kb_id = match requested_kb {
-                    Some(id) => id,
-                    None => {
-                        let bases = s.list_bases()?;
-                        match bases.first() {
-                            Some(first) => first.id.clone(),
-                            None => return Ok(None),
-                        }
-                    }
-                };
-                Ok(Some(s.search(&kb_id, &q, None)?))
-            })
-            .await;
+        let kb_id_opt = match requested_kb {
+            Some(id) => Some(id),
+            None => self
+                .store
+                .run_blocking(|s| Ok(s.list_bases()?.into_iter().next().map(|b| b.id)))
+                .await
+                .unwrap_or(None),
+        };
+        let Some(kb_id) = kb_id_opt else {
+            return ToolResult::ok("当前节点尚未创建任何知识库。");
+        };
+
+        let res: Result<KnowledgeSearchResult, String> = if let Some(searcher) = &self.searcher {
+            searcher.search(&kb_id, &q).await
+        } else {
+            let kb_clone = kb_id.clone();
+            let q_clone = q.clone();
+            self.store
+                .run_blocking(move |s| s.search(&kb_clone, &q_clone, None))
+                .await
+                .map_err(|e| e.to_string())
+        };
 
         match res {
-            Ok(None) => ToolResult::ok("当前节点尚未创建任何知识库。"),
-            Ok(Some(result)) if result.hits.is_empty() => {
+            Ok(result) if result.hits.is_empty() => {
                 ToolResult::ok(format!("知识库中未检索到与「{query}」相关的内容。"))
             }
-            Ok(Some(result)) => {
+            Ok(result) => {
                 let mut lines = Vec::with_capacity(result.hits.len());
                 for (i, hit) in result.hits.iter().enumerate() {
                     lines.push(format!(
@@ -268,20 +283,233 @@ impl Tool for MemoryWriteTool {
     }
 }
 
-/// 将知识库与记忆内置工具注册进 `mio_tools::ToolRegistry`。
+/// 局部替换记忆文件中的精确片段（支持 `if_version` 乐观锁）。
+pub struct MemoryReplaceTool {
+    pub store: MemoryStore,
+}
+
+#[async_trait]
+impl Tool for MemoryReplaceTool {
+    fn name(&self) -> &str {
+        "memory_replace"
+    }
+
+    fn access(&self) -> ToolAccess {
+        ToolAccess::Write
+    }
+
+    fn definition(&self) -> ToolDefinition {
+        ToolDefinition {
+            name: self.name().into(),
+            description: "精确替换记忆文件中的唯一片段（支持 if_version 乐观锁）。".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "scope_type": { "type": "string", "enum": ["GLOBAL", "WORKSPACE"], "default": "GLOBAL" },
+                    "scope_id": { "type": "string" },
+                    "category": { "type": "string", "enum": ["PROFILE", "COMPREHENSIVE"], "default": "COMPREHENSIVE" },
+                    "name": { "type": "string" },
+                    "old_str": { "type": "string" },
+                    "new_str": { "type": "string" },
+                    "if_version": { "type": "string" }
+                },
+                "required": ["name", "old_str", "new_str"]
+            }),
+        }
+    }
+
+    async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
+        let Some(name) = args.get("name").and_then(Value::as_str) else {
+            return ToolResult::err("缺少参数 name。");
+        };
+        let Some(old_str) = args.get("old_str").and_then(Value::as_str) else {
+            return ToolResult::err("缺少参数 old_str。");
+        };
+        let Some(new_str) = args.get("new_str").and_then(Value::as_str) else {
+            return ToolResult::err("缺少参数 new_str。");
+        };
+        let scope = parse_scope(args);
+        let cat = parse_category(args);
+        let if_ver = args
+            .get("if_version")
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        let n = name.to_string();
+        let o = old_str.to_string();
+        let nw = new_str.to_string();
+        format_memory_write_result(
+            self.store
+                .run_blocking(move |s| s.replace_in_file(&scope, cat, &n, &o, &nw, if_ver.as_deref()))
+                .await,
+            "替换记忆失败",
+        )
+    }
+}
+
+/// 向记忆文件末尾追加一行事实（不存在时自动新建，支持 `if_version` 乐观锁）。
+pub struct MemoryAppendTool {
+    pub store: MemoryStore,
+}
+
+#[async_trait]
+impl Tool for MemoryAppendTool {
+    fn name(&self) -> &str {
+        "memory_append"
+    }
+
+    fn access(&self) -> ToolAccess {
+        ToolAccess::Write
+    }
+
+    fn definition(&self) -> ToolDefinition {
+        ToolDefinition {
+            name: self.name().into(),
+            description: "向指定记忆文件末尾追加一条新事实（文件不存在时自动创建）。".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "scope_type": { "type": "string", "enum": ["GLOBAL", "WORKSPACE"], "default": "GLOBAL" },
+                    "scope_id": { "type": "string" },
+                    "category": { "type": "string", "enum": ["PROFILE", "COMPREHENSIVE"], "default": "COMPREHENSIVE" },
+                    "name": { "type": "string" },
+                    "line": { "type": "string" },
+                    "if_version": { "type": "string" }
+                },
+                "required": ["name", "line"]
+            }),
+        }
+    }
+
+    async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
+        let Some(name) = args.get("name").and_then(Value::as_str) else {
+            return ToolResult::err("缺少参数 name。");
+        };
+        let Some(line) = args.get("line").and_then(Value::as_str) else {
+            return ToolResult::err("缺少参数 line。");
+        };
+        let scope = parse_scope(args);
+        let cat = parse_category(args);
+        let if_ver = args
+            .get("if_version")
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        let n = name.to_string();
+        let l = line.to_string();
+        format_memory_write_result(
+            self.store
+                .run_blocking(move |s| s.append_to_file(&scope, cat, &n, &l, if_ver.as_deref()))
+                .await,
+            "追加记忆失败",
+        )
+    }
+}
+
+/// 删除指定记忆文件（支持 `if_version` 乐观锁）。
+pub struct MemoryDeleteTool {
+    pub store: MemoryStore,
+}
+
+#[async_trait]
+impl Tool for MemoryDeleteTool {
+    fn name(&self) -> &str {
+        "memory_delete"
+    }
+
+    fn access(&self) -> ToolAccess {
+        ToolAccess::Write
+    }
+
+    fn definition(&self) -> ToolDefinition {
+        ToolDefinition {
+            name: self.name().into(),
+            description: "删除不再需要的记忆文件（支持 if_version 乐观锁防误删）。".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "scope_type": { "type": "string", "enum": ["GLOBAL", "WORKSPACE"], "default": "GLOBAL" },
+                    "scope_id": { "type": "string" },
+                    "category": { "type": "string", "enum": ["PROFILE", "COMPREHENSIVE"], "default": "COMPREHENSIVE" },
+                    "name": { "type": "string" },
+                    "if_version": { "type": "string" }
+                },
+                "required": ["name"]
+            }),
+        }
+    }
+
+    async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
+        let Some(name) = args.get("name").and_then(Value::as_str) else {
+            return ToolResult::err("缺少参数 name。");
+        };
+        let scope = parse_scope(args);
+        let cat = parse_category(args);
+        let if_ver = args
+            .get("if_version")
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        let n = name.to_string();
+        format_memory_write_result(
+            self.store
+                .run_blocking(move |s| s.delete_file(&scope, cat, &n, if_ver.as_deref()))
+                .await,
+            "删除记忆失败",
+        )
+    }
+}
+
+fn format_memory_write_result(
+    res: Result<MemoryWriteResult, crate::knowledge_db::KnowledgeError>,
+    err_prefix: &str,
+) -> ToolResult {
+    match res {
+        Ok(MemoryWriteResult::Success { file: Some(f) }) => {
+            ToolResult::ok(format!("已保存记忆「{}」(ver={})。", f.name, f.version))
+        }
+        Ok(MemoryWriteResult::Success { file: None }) => ToolResult::ok("记忆已更新。"),
+        Ok(MemoryWriteResult::Conflict { current }) => ToolResult::err(format!(
+            "版本冲突：当前最新版本为 {}，请重新读取后合并重试。",
+            current.map(|c| c.version).unwrap_or_else(|| "不存在".into())
+        )),
+        Ok(MemoryWriteResult::Rejected { reason }) => ToolResult::err(reason),
+        Err(e) => ToolResult::err(format!("{err_prefix}：{e}")),
+    }
+}
+
+/// 将知识库与完整 6 件套记忆工具注册进 `mio_tools::ToolRegistry`。
 pub fn register_knowledge_and_memory_tools(
     registry: &mut mio_tools::ToolRegistry,
     knowledge: KnowledgeStore,
     memory: MemoryStore,
 ) {
-    registry.register(Arc::new(SearchKnowledgeTool { store: knowledge }));
+    register_knowledge_and_memory_tools_with_searcher(registry, knowledge, memory, None);
+}
+
+pub fn register_knowledge_and_memory_tools_with_searcher(
+    registry: &mut mio_tools::ToolRegistry,
+    knowledge: KnowledgeStore,
+    memory: MemoryStore,
+    searcher: Option<Arc<dyn KnowledgeSearcher>>,
+) {
+    registry.register(Arc::new(SearchKnowledgeTool {
+        store: knowledge,
+        searcher,
+    }));
     registry.register(Arc::new(MemoryListTool {
         store: memory.clone(),
     }));
     registry.register(Arc::new(MemoryReadTool {
         store: memory.clone(),
     }));
-    registry.register(Arc::new(MemoryWriteTool { store: memory }));
+    registry.register(Arc::new(MemoryWriteTool {
+        store: memory.clone(),
+    }));
+    registry.register(Arc::new(MemoryReplaceTool {
+        store: memory.clone(),
+    }));
+    registry.register(Arc::new(MemoryAppendTool {
+        store: memory.clone(),
+    }));
+    registry.register(Arc::new(MemoryDeleteTool { store: memory }));
 }
 
 fn parse_scope(args: &Map<String, Value>) -> MemoryScope {

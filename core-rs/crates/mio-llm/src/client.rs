@@ -54,6 +54,70 @@ impl LlmClient {
         self
     }
 
+    pub fn http_client(&self) -> &reqwest::Client {
+        &self.http
+    }
+
+    /// 远端批量文本向量嵌入（OpenAI `/embeddings` 与 Gemini `batchEmbedContents`）。
+    pub async fn embed_texts(
+        &self,
+        provider: &mio_model::Provider,
+        model_wire_id: &str,
+        inputs: &[String],
+        dimensions: Option<i32>,
+    ) -> Result<Vec<Vec<f32>>, LlmError> {
+        crate::embeddings::embed_texts(&self.http, provider, model_wire_id, inputs, dimensions)
+            .await
+    }
+
+    /// 远端文档精排打分（Cohere / Jina / SiliconFlow / BGE 兼容 `/rerank`）。
+    pub async fn rerank_documents(
+        &self,
+        provider: &mio_model::Provider,
+        model_wire_id: &str,
+        query: &str,
+        documents: &[String],
+        top_n: usize,
+    ) -> Result<Vec<crate::embeddings::RerankItem>, LlmError> {
+        crate::embeddings::rerank_documents(
+            &self.http,
+            provider,
+            model_wire_id,
+            query,
+            documents,
+            top_n,
+        )
+        .await
+    }
+
+    /// 便捷后台单次文本补全（复用全四家流式协议与重试，聚合最终输出正文）。
+    pub async fn collect_text(
+        &self,
+        request: &ChatStreamRequest,
+        cancel: CancellationToken,
+        retry_config: &LlmRetryConfig,
+    ) -> Result<String, LlmError> {
+        let (tx, mut rx) = mpsc::channel(128);
+        let req = request.clone();
+        let client = self.clone();
+        let retry = retry_config.clone();
+        let handle = tokio::spawn(async move {
+            client
+                .stream_with_retry(&req, cancel, &retry, &tx, |_, _, _| {})
+                .await
+        });
+        let mut out = String::new();
+        while let Some(ev) = rx.recv().await {
+            if let ChatStreamEvent::TextDelta(t) = ev {
+                out.push_str(&t);
+            }
+        }
+        handle
+            .await
+            .map_err(|e| LlmError::Network(e.to_string()))??;
+        Ok(out)
+    }
+
     /// 启动带瞬态重试的异步流，通过 `mpsc::Receiver<ChatStreamEvent>` 持续吐出归一化事件。
     pub fn stream(
         &self,

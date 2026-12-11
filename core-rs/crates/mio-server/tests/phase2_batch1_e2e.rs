@@ -96,16 +96,39 @@ async fn batch1_tool_catalog_web_search_and_antibot_web_grab_e2e() {
             async move {
                 let step = counter.fetch_add(1, Ordering::SeqCst);
                 let sse = if step == 0 {
-                    let arg_grab = serde_json::json!({"url": art_url}).to_string();
-                    let arg_grab_esc = serde_json::to_string(&arg_grab).unwrap();
-                    format!(
-                        concat!(
-                            "data: {{\"choices\":[{{\"delta\":{{\"tool_calls\":[{{\"index\":0,\"id\":\"c_ws\",\"type\":\"function\",\"function\":{{\"name\":\"web_search\",\"arguments\":\"{{\\\"query\\\":\\\"Mio Rust\\\"}}\"}}}}]}},\"finish_reason\":null}}]}}\n\n",
-                            "data: {{\"choices\":[{{\"delta\":{{\"tool_calls\":[{{\"index\":1,\"id\":\"c_wg\",\"type\":\"function\",\"function\":{{\"name\":\"web_grab\",\"arguments\":{arg}}}}}]}}}},\"finish_reason\":\"tool_calls\"}}]}}\n\n",
-                            "data: [DONE]\n\n"
-                        ),
-                        arg = arg_grab_esc
-                    )
+                    let frame1 = serde_json::json!({
+                        "choices": [{
+                            "delta": {
+                                "tool_calls": [{
+                                    "index": 0,
+                                    "id": "c_ws",
+                                    "type": "function",
+                                    "function": {
+                                        "name": "web_search",
+                                        "arguments": serde_json::json!({"query": "Mio Rust"}).to_string()
+                                    }
+                                }]
+                            },
+                            "finish_reason": null
+                        }]
+                    });
+                    let frame2 = serde_json::json!({
+                        "choices": [{
+                            "delta": {
+                                "tool_calls": [{
+                                    "index": 1,
+                                    "id": "c_wg",
+                                    "type": "function",
+                                    "function": {
+                                        "name": "web_grab",
+                                        "arguments": serde_json::json!({"url": art_url}).to_string()
+                                    }
+                                }]
+                            },
+                            "finish_reason": "tool_calls"
+                        }]
+                    });
+                    format!("data: {frame1}\n\ndata: {frame2}\n\ndata: [DONE]\n\n")
                 } else {
                     if let Some(msgs) = payload["messages"].as_array() {
                         let mut guard = cap.lock().unwrap();

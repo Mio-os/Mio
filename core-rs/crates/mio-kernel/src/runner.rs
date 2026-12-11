@@ -1,3 +1,4 @@
+use crate::memory_extractor::MemoryAutoExtractor;
 use async_trait::async_trait;
 use mio_agent::{
     AgentLoop, AgentLoopError, AgentPorts, AgentRunResult, AgentSessionInfo, AgentStepResult,
@@ -72,6 +73,7 @@ pub struct ChatTurnRunner {
     pub workspaces: Arc<WorkspaceStore>,
     pub skills: Arc<SkillStore>,
     pub memory: MemoryStore,
+    pub memory_extractor: MemoryAutoExtractor,
     pub trace: SessionTraceStore,
 }
 
@@ -203,12 +205,21 @@ impl ChatTurnRunner {
                     reply_id: Some(reply_id.clone()),
                 });
                 let _ = self.events_tx.send(ServerEvent::Terminal {
-                    session_id,
+                    session_id: session_id.clone(),
                     run_id,
                     kind: "completed".to_string(),
                     reply_id: Some(reply_id),
                     message: None,
                 });
+                if let Some(ref mid) = msg_id {
+                    self.memory_extractor.spawn_after_turn(
+                        session_id,
+                        mid.clone(),
+                        resolved.workspace_id.clone(),
+                        resolved.provider.clone(),
+                        resolved.model.clone(),
+                    );
+                }
                 TurnOutcome {
                     state: "COMPLETED",
                     result_message_id: msg_id,
