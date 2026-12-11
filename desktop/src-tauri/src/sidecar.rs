@@ -185,6 +185,32 @@ pub fn find_sidecar_binary(app: &AppHandle) -> Option<PathBuf> {
     None
 }
 
+/// 解析内核数据目录：
+/// - 便携模式：若可执行文件同级存在 `portable.flag` 或 `data/` 目录，数据全部落盘到 `<exe_dir>/data/mio-core`；
+/// - 安装模式：默认落盘到系统标准应用数据目录 `<app_data_dir>/mio-core`。
+fn resolve_portable_data_dir(exe_dir: &Path) -> Option<PathBuf> {
+    if exe_dir.join("portable.flag").is_file() || exe_dir.join("data").is_dir() {
+        Some(exe_dir.join("data").join("mio-core"))
+    } else {
+        None
+    }
+}
+
+fn resolve_data_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            if let Some(portable) = resolve_portable_data_dir(dir) {
+                return Ok(portable);
+            }
+        }
+    }
+    Ok(app
+        .path()
+        .app_data_dir()
+        .map_err(|e| format!("无法获取应用数据目录: {e}"))?
+        .join("mio-core"))
+}
+
 fn push_log_line(logs: &Arc<Mutex<VecDeque<String>>>, line: String) {
     if let Ok(mut guard) = logs.lock() {
         if guard.len() >= MAX_LOG_LINES {
@@ -254,11 +280,7 @@ impl SidecarManager {
             "未找到本机 Rust 内核可执行文件（mio-server-rs），请构建后放至 desktop/src-tauri/binaries/ 或 core-rs/target/release/".to_string()
         })?;
 
-        let data_dir = app
-            .path()
-            .app_data_dir()
-            .map_err(|e| format!("无法获取应用数据目录: {e}"))?
-            .join("mio-core");
+        let data_dir = resolve_data_dir(app)?;
         std::fs::create_dir_all(&data_dir)
             .map_err(|e| format!("创建内核数据目录失败: {e}"))?;
 
@@ -411,5 +433,21 @@ mod tests {
         assert_eq!(parsed.port, 54321);
         assert_eq!(parsed.node_id, "n-1");
         assert_eq!(parsed.protocol_version, 1);
+    }
+
+    #[test]
+    fn portable_data_dir_triggers_on_flag_or_data_folder() {
+        let base = std::env::temp_dir().join(format!(
+            "mio-portable-test-{}",
+            generate_random_token().expect("rand")
+        ));
+        std::fs::create_dir_all(&base).expect("mkdir");
+        assert!(resolve_portable_data_dir(&base).is_none());
+
+        std::fs::write(base.join("portable.flag"), b"portable").expect("write flag");
+        let resolved = resolve_portable_data_dir(&base).expect("portable path");
+        assert_eq!(resolved, base.join("data").join("mio-core"));
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }
