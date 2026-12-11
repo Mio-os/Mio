@@ -10,14 +10,13 @@ import { FIELD_CLS, FieldLabel, GHOST_BTN_CLS, PRIMARY_BTN_CLS } from "./SocketG
 
 interface NodesSectionProps {
   onConnect: () => void;
-  onEnablePreview: () => void;
   createSignal: number;
 }
 
 /**
  * 设置分区：服务器节点（顶部当前连接态 + 清爽节点列表 + 右上角 `+` 弹窗新建 + 点击卡片弹窗编辑连接）。
  */
-export function NodesSection({ onConnect, onEnablePreview, createSignal }: NodesSectionProps) {
+export function NodesSection({ onConnect, createSignal }: NodesSectionProps) {
   const node = useNodeStore();
   const chat = useChatStore();
 
@@ -56,20 +55,21 @@ export function NodesSection({ onConnect, onEnablePreview, createSignal }: Nodes
         <div className="flex items-center gap-2.5">
           <span
             className={`h-2.5 w-2.5 rounded-full ${
-              node.previewMode
-                ? "bg-[var(--mio-accent)]"
-                : node.status === "connected"
-                  ? "bg-[var(--mio-success)]"
-                  : node.status === "error"
-                    ? "bg-[var(--mio-danger)]"
-                    : "bg-[var(--mio-outline)]"
+              node.status === "connected"
+                ? "bg-[var(--mio-success)]"
+                : node.status === "error"
+                  ? "bg-[var(--mio-danger)]"
+                  : "bg-[var(--mio-outline)]"
             }`}
           />
           <div>
             <div className="text-[13.5px] font-semibold text-[var(--mio-text)]">
-              {node.previewMode
-                ? "离线预览模式"
-                : node.serverInfo?.name || (node.status === "connected" ? "已连接" : "未连接节点")}
+              {node.serverInfo?.name ||
+                (node.status === "connecting"
+                  ? "连接中…"
+                  : node.status === "connected"
+                    ? "已连接"
+                    : "未连接节点")}
             </div>
             {node.serverInfo && (
               <div className="text-[11.5px] text-[var(--mio-text-muted)]">
@@ -81,10 +81,11 @@ export function NodesSection({ onConnect, onEnablePreview, createSignal }: Nodes
           </div>
         </div>
 
-        <button type="button" onClick={onEnablePreview} className={GHOST_BTN_CLS}>
-          <AppIcons.Preview className="h-3.5 w-3.5 text-[var(--mio-accent)]" />
-          <span>{node.previewMode ? "重载离线预览" : "切换离线预览"}</span>
-        </button>
+        {node.status === "connected" && (
+          <button type="button" onClick={() => node.disconnect()} className={GHOST_BTN_CLS}>
+            断开连接
+          </button>
+        )}
       </EntityCard>
 
       {node.error && (

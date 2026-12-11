@@ -1,4 +1,6 @@
 import type {
+  AdvancedImageAccess,
+  AdvancedImageProfile,
   AutomationTask,
   BackgroundJobSnapshot,
   BundledSkill,
@@ -22,7 +24,6 @@ import type {
   ProviderTestResponse,
   RegexGroupWithCount,
   RegexScript,
-  RemoteModelEntry,
   SessionLogRecord,
   SkillSummary,
   StorageStats,
@@ -31,6 +32,9 @@ import type {
   ToolSettings,
   UsageStats,
   UserProfile,
+  VideoAccess,
+  VideoProfile,
+  VoiceProfile,
   WebSearchSettings,
   WorkEnv,
   WorkEnvCapability,
@@ -59,7 +63,6 @@ const enc = encodeURIComponent;
  * 全部路由 1:1 映射 `core/server` 与 `core-rs` 的 `/api/v1/*` 契约，底层收口至唯一 `HttpTransport`。
  */
 export class HttpMioClient implements MioBackendClient {
-  readonly isPreview = false;
   private readonly http: HttpTransport;
 
   constructor(baseUrl: string, token: string) {
@@ -155,7 +158,7 @@ export class HttpMioClient implements MioBackendClient {
   deleteProvider = async (id: string): Promise<void> => {
     await this.http.requestJson("DELETE", `/providers/${enc(id)}`);
   };
-  fetchRemoteModels = (provider: Provider, forceRefresh = true): Promise<RemoteModelEntry[]> =>
+  fetchRemoteModels = (provider: Provider, forceRefresh = true): Promise<ModelInfo[]> =>
     this.http.requestJson("POST", "/providers/remote-models", { provider, forceRefresh });
   testProviderConnection = (provider: Provider, modelId: string): Promise<ProviderTestResponse> =>
     this.http.requestJson("POST", "/providers/test-connection", {
@@ -170,6 +173,31 @@ export class HttpMioClient implements MioBackendClient {
     this.http.requestJson("PUT", `/models/${enc(m.id)}`, m);
   deleteModel = async (id: string): Promise<void> => {
     await this.http.requestJson("DELETE", `/models/${enc(id)}`);
+  };
+  listVoiceProfiles = (): Promise<VoiceProfile[]> =>
+    this.http.getOptionalJson("/voice/profiles", []);
+  saveVoiceProfiles = async (profiles: VoiceProfile[]): Promise<void> => {
+    await this.http.requestJson("PUT", "/voice/profiles", profiles);
+  };
+  listImageProfiles = (): Promise<AdvancedImageProfile[]> =>
+    this.http.getOptionalJson("/creation/image-profiles", []);
+  getImageProfileAccess = (id: string): Promise<AdvancedImageAccess | null> =>
+    this.http.getOptionalJson(`/creation/image-profiles/${enc(id)}/access`, null);
+  saveImageProfile = async (profile: AdvancedImageProfile, apiKey: string): Promise<void> => {
+    await this.http.requestJson("PUT", "/creation/image-profiles", { profile, apiKey });
+  };
+  deleteImageProfile = async (id: string): Promise<void> => {
+    await this.http.requestJson("DELETE", `/creation/image-profiles/${enc(id)}`);
+  };
+  listVideoProfiles = (): Promise<VideoProfile[]> =>
+    this.http.getOptionalJson("/creation/video-profiles", []);
+  getVideoProfileAccess = (id: string): Promise<VideoAccess | null> =>
+    this.http.getOptionalJson(`/creation/video-profiles/${enc(id)}/access`, null);
+  saveVideoProfile = async (profile: VideoProfile, apiKey: string): Promise<void> => {
+    await this.http.requestJson("PUT", "/creation/video-profiles", { profile, apiKey });
+  };
+  deleteVideoProfile = async (id: string): Promise<void> => {
+    await this.http.requestJson("DELETE", `/creation/video-profiles/${enc(id)}`);
   };
 
   // ── 5. 角色卡（助手） ──

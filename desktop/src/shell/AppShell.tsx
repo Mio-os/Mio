@@ -7,7 +7,7 @@ import { PetsPage } from "@/features/pets/PetsPage";
 import { SettingsPage } from "@/features/settings/SettingsPage";
 import { filterSessionsByWorkspace, useChatStore } from "@/store/chatStore";
 import { useNavStore } from "@/store/navStore";
-import { readLastConnectionMode, useNodeStore } from "@/store/nodeStore";
+import { hadPreviousNodeConnection, useNodeStore } from "@/store/nodeStore";
 import { usePreferencesStore } from "@/store/preferencesStore";
 import { useThemeStore } from "@/store/themeStore";
 
@@ -36,20 +36,6 @@ export function AppShell() {
     );
   }, [chat, node]);
 
-  const handleEnablePreview = useCallback(async () => {
-    chat.resetForNodeSwitch();
-    await node.enablePreviewMode(
-      async (client) => {
-        await chat.hydrateFromClient(client);
-      },
-      (env) => {
-        chat.handleServerEvent(useNodeStore.getState().client, env, (ms) =>
-          useNodeStore.getState().setHeartbeat(ms),
-        );
-      },
-    );
-  }, [chat, node]);
-
   const bootedRef = useRef(false);
   useEffect(() => {
     if (bootedRef.current) return;
@@ -60,15 +46,10 @@ export function AppShell() {
     if (prefs.startupPage === "home") {
       nav.setActivePage("home");
     }
-    if (prefs.autoReconnectLastNode) {
-      const mode = readLastConnectionMode();
-      if (mode === "node") {
-        void handleConnect();
-      } else if (mode === "preview") {
-        void handleEnablePreview();
-      }
+    if (prefs.autoReconnectLastNode && hadPreviousNodeConnection()) {
+      void handleConnect();
     }
-  }, [handleConnect, handleEnablePreview, nav]);
+  }, [handleConnect, nav]);
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -134,11 +115,7 @@ export function AppShell() {
       {nav.activePage === "pets" && <PetsPage onBack={backToChat} />}
       {nav.activePage === "creation" && <CreationPage onBack={backToChat} />}
       {nav.activePage === "settings" && (
-        <SettingsPage
-          onBack={backToChat}
-          onConnect={() => void handleConnect()}
-          onEnablePreview={() => void handleEnablePreview()}
-        />
+        <SettingsPage onBack={backToChat} onConnect={() => void handleConnect()} />
       )}
     </div>
   );

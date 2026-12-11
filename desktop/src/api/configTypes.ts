@@ -8,9 +8,78 @@ export interface UserProfile {
   avatar: string;
 }
 
-export interface RemoteModelEntry {
+export type VoiceKind = "TTS" | "ASR";
+export type TtsPlaybackMode = "Batch" | "Streaming";
+export type VoiceProtocol =
+  | "OpenAICompat"
+  | "MiMo"
+  | "Gemini"
+  | "DeepSeek"
+  | "MiniMax"
+  | "Qwen"
+  | "Grok"
+  | "ElevenLabs"
+  | "StepFun"
+  | "FishAudio"
+  | "Doubao";
+
+export interface VoiceProfile {
   id: string;
-  name?: string;
+  name: string;
+  kind: VoiceKind;
+  protocol: VoiceProtocol;
+  baseUrl: string;
+  apiKey: string;
+  path: string;
+  model: string;
+  voice: string;
+  instruction: string;
+  format: string;
+  maxCharsPerSegment: number;
+  enabled: boolean;
+  ttsPlaybackMode?: TtsPlaybackMode;
+  voiceDisplayName?: string;
+}
+
+export type AdvancedImageProtocol =
+  | "GEMINI"
+  | "OPENAI_IMAGES"
+  | "ARK_SEEDREAM"
+  | "DASHSCOPE_QWEN_IMAGE"
+  | "COMFYUI";
+
+export interface AdvancedImageProfile {
+  id: string;
+  name: string;
+  baseUrl: string;
+  wireId: string;
+  aspectRatio: string;
+  protocol: AdvancedImageProtocol;
+  path: string;
+}
+
+export interface AdvancedImageAccess {
+  profile: AdvancedImageProfile;
+  apiKey: string;
+}
+
+export type VideoProtocol = "SEEDANCE" | "HAPPYHORSE" | "COMFYUI";
+
+export interface VideoProfile {
+  id: string;
+  name: string;
+  baseUrl: string;
+  wireId: string;
+  aspectRatio: string;
+  protocol: VideoProtocol;
+  duration?: number | null;
+  resolution?: string | null;
+  path: string;
+}
+
+export interface VideoAccess {
+  profile: VideoProfile;
+  apiKey: string;
 }
 
 export interface ProviderTestResponse {
