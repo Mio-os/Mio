@@ -103,6 +103,18 @@ import org.koin.core.scope.Scope
 import org.koin.dsl.module
 import java.io.File
 
+private val LOCAL_BACKEND = named("local_backend")
+
+private inline fun <reified I : Any, reified Impl : I> Module.exposeLocal() {
+    single<I>(LOCAL_BACKEND) { get<Impl>() }
+    single<I> { get<Impl>() }
+}
+
+private inline fun <reified I : Any> Module.exposeLocalFactory(noinline factory: Scope.() -> I) {
+    single<I>(LOCAL_BACKEND) { factory() }
+    single<I> { get<I>(LOCAL_BACKEND) }
+}
+
 // 跨平台仓储目录根：Android 由 core:repository-android 映射到 Context.filesDir/cacheDir/noBackupFilesDir，
 // 桌面 / 服务器 JVM 直接传入用户数据目录。
 data class RepositoryPaths(
@@ -141,24 +153,21 @@ fun repositoryCoreModule(
             settingsDao = get(),
             cipher = get(),
             messageParts = get(),
-            providers = get(named("local_backend")),
-            models = get(named("local_backend")),
+            providers = get(LOCAL_BACKEND),
+            models = get(LOCAL_BACKEND),
             contentReader = mediaContentReader(),
             boundsDecoder = imageBoundsDecoder(),
         )
     }
-    single<MediaRepository>(named("local_backend")) { get<MediaRepositoryImpl>() }
-    single<MediaRepository> { get<MediaRepositoryImpl>() }
+    exposeLocal<MediaRepository, MediaRepositoryImpl>()
 
     // 服务端默认选中指针（落盘 mio.db server_setting；Android 客户端由 clientPrefsModule 覆盖为 DataStore+StartupMirror）
     single { ServerSelectionStoreImpl(get()) }
-    single<SelectionStore>(named("local_backend")) { get<ServerSelectionStoreImpl>() }
-    single<SelectionStore> { get<ServerSelectionStoreImpl>() }
+    exposeLocal<SelectionStore, ServerSelectionStoreImpl>()
 
     // 附件文件仓库
-    single { AttachmentRepositoryImpl(paths().filesDir, get(), get(named("local_backend"))) }
-    single<AttachmentRepository>(named("local_backend")) { get<AttachmentRepositoryImpl>() }
-    single<AttachmentRepository> { get<AttachmentRepositoryImpl>() }
+    single { AttachmentRepositoryImpl(paths().filesDir, get(), get(LOCAL_BACKEND)) }
+    exposeLocal<AttachmentRepository, AttachmentRepositoryImpl>()
     single {
         val p = paths()
         val koin = getKoin()
@@ -166,9 +175,9 @@ fun repositoryCoreModule(
         NodeFileRepositoryImpl(
             filesDir = p.filesDir,
             allowedRootsProvider = {
-                val wsRepo = koin.getOrNull<com.mine.mio.core.domain.repository.WorkspaceRepository>(named("local_backend"))
+                val wsRepo = koin.getOrNull<com.mine.mio.core.domain.repository.WorkspaceRepository>(LOCAL_BACKEND)
                     ?: koin.getOrNull<com.mine.mio.core.domain.repository.WorkspaceRepository>()
-                val envRepo = koin.getOrNull<WorkEnvRepository>(named("local_backend"))
+                val envRepo = koin.getOrNull<WorkEnvRepository>(LOCAL_BACKEND)
                     ?: koin.getOrNull<WorkEnvRepository>()
                 buildList {
                     add(p.filesDir)
@@ -193,8 +202,7 @@ fun repositoryCoreModule(
             },
         )
     }
-    single<NodeFileRepository>(named("local_backend")) { get<NodeFileRepositoryImpl>() }
-    single<NodeFileRepository> { get<NodeFileRepositoryImpl>() }
+    exposeLocal<NodeFileRepository, NodeFileRepositoryImpl>()
     // 硬连接私密图片实时清理器（avatars/backgrounds）与服务端节点用户档案仓库（落盘 mio.db server_setting）
     single {
         val koin = getKoin()
@@ -202,86 +210,77 @@ fun repositoryCoreModule(
             filesDir = paths().filesDir,
             assistantDao = get(),
             userAvatarProvider = {
-                koin.getOrNull<UserProfileRepository>(named("local_backend"))?.userProfileSnapshot()?.avatar.orEmpty()
+                koin.getOrNull<UserProfileRepository>(LOCAL_BACKEND)?.userProfileSnapshot()?.avatar.orEmpty()
             },
             backgroundPathsProvider = referencedBackgrounds(),
         )
     }
     single { ServerUserProfileRepositoryImpl(get(), get(), initialUserProfile(), onUserProfileChanged()) }
-    single<UserProfileRepository>(named("local_backend")) { get<ServerUserProfileRepositoryImpl>() }
-    single<UserProfileRepository> { get<ServerUserProfileRepositoryImpl>() }
+    exposeLocal<UserProfileRepository, ServerUserProfileRepositoryImpl>()
     single { ProviderRepositoryImpl(get(), get(), RoomTransactionRunner(get()), get()) }
-    single<ProviderRepository>(named("local_backend")) { get<ProviderRepositoryImpl>() }
-    single<ProviderRepository> { get<ProviderRepositoryImpl>() }
+    exposeLocal<ProviderRepository, ProviderRepositoryImpl>()
     single { ModelRepositoryImpl(get(), get(), get(), RoomTransactionRunner(get())) }
-    single<ModelRepository>(named("local_backend")) { get<ModelRepositoryImpl>() }
-    single<ModelRepository> { get<ModelRepositoryImpl>() }
+    exposeLocal<ModelRepository, ModelRepositoryImpl>()
     single {
         AssistantRepositoryImpl(
             assistantDao = get(),
             configDao = get(),
             db = get(),
-            attachments = get(named("local_backend")),
+            attachments = get(LOCAL_BACKEND),
             imageCleaner = get(),
         )
     }
-    single<AssistantRepository>(named("local_backend")) { get<AssistantRepositoryImpl>() }
-    single<AssistantRepository> { get<AssistantRepositoryImpl>() }
+    exposeLocal<AssistantRepository, AssistantRepositoryImpl>()
     single { ConfigRepositoryImpl(get(), RoomTransactionRunner(get())) }
-    single<ConfigRepository>(named("local_backend")) { get<ConfigRepositoryImpl>() }
-    single<ConfigRepository> { get<ConfigRepositoryImpl>() }
+    exposeLocal<ConfigRepository, ConfigRepositoryImpl>()
     single<SessionPermissionStore> { SessionPermissionStoreImpl(get()) }
     single { UsageLedgerRecorder(get(), get(), get(), get(), get()) }
     single {
         SessionRepositoryImpl(
             sessionDao = get(),
             configDao = get(),
-            attachments = get(named("local_backend")),
+            attachments = get(LOCAL_BACKEND),
             tx = RoomTransactionRunner(get()),
             usageRecorder = get(),
         )
     }
-    single<SessionRepository>(named("local_backend")) { get<SessionRepositoryImpl>() }
-    single<SessionRepository> { get<SessionRepositoryImpl>() }
+    exposeLocal<SessionRepository, SessionRepositoryImpl>()
     single { SessionConfigAccess(get(), get()) }
     single { SessionForker(get(), get(), get(), get(), RoomTransactionRunner(get())) }
-    single<SessionForkRepository>(named("local_backend")) { get<SessionForker>() }
-    single<SessionForkRepository> { get<SessionForker>() }
+    exposeLocal<SessionForkRepository, SessionForker>()
     single { MessagePartBlobStore(File(paths().filesDir, MessagePartBlobStore.DIR_NAME)) }
     single {
         MessageRepositoryImpl(
             messageDao = get(),
             messagePartDao = get(),
-            attachments = get(named("local_backend")),
-            sweepSubagentOrphans = { get<SessionRepository>(named("local_backend")).sweepOrphanChildren() },
+            attachments = get(LOCAL_BACKEND),
+            sweepSubagentOrphans = { get<SessionRepository>(LOCAL_BACKEND).sweepOrphanChildren() },
             tx = RoomTransactionRunner(get()),
-            media = get(named("local_backend")),
+            media = get(LOCAL_BACKEND),
             usageRecorder = get(),
             blobStore = get(),
         )
     }
-    single<MessageRepository>(named("local_backend")) { get<MessageRepositoryImpl>() }
-    single<MessageRepository> { get<MessageRepositoryImpl>() }
+    exposeLocal<MessageRepository, MessageRepositoryImpl>()
     single<RunTerminalRepository> { RunTerminalRepositoryImpl(get(), get(), get()) }
-    single { StorageStatsRepositoryImpl(get(), get(), get(named("local_backend"))) }
-    single<StorageStatsRepository>(named("local_backend")) { get<StorageStatsRepositoryImpl>() }
-    single<StorageStatsRepository> { get<StorageStatsRepositoryImpl>() }
+    single { StorageStatsRepositoryImpl(get(), get(), get(LOCAL_BACKEND)) }
+    exposeLocal<StorageStatsRepository, StorageStatsRepositoryImpl>()
     single {
         val koin = getKoin()
-        val media = get<MediaRepository>(named("local_backend"))
+        val media = get<MediaRepository>(LOCAL_BACKEND)
         StorageCleanerRepositoryImpl(
             filesDir = paths().filesDir,
             sessionDao = get(),
             assistantDao = get(),
             messagePartDao = get(),
-            memory = getOrNull(named("local_backend")) ?: get(),
+            memory = getOrNull(LOCAL_BACKEND) ?: get(),
             imageCleaner = get(),
             agentConfigDao = get(),
             isOwnedGalleryImage = { media.ownsLocalImage(it) },
             liveWorkEnvIdsProvider = {
-                val wsRepo = koin.getOrNull<com.mine.mio.core.domain.repository.WorkspaceRepository>(named("local_backend"))
+                val wsRepo = koin.getOrNull<com.mine.mio.core.domain.repository.WorkspaceRepository>(LOCAL_BACKEND)
                     ?: koin.getOrNull<com.mine.mio.core.domain.repository.WorkspaceRepository>()
-                val envRepo = koin.getOrNull<WorkEnvRepository>(named("local_backend"))
+                val envRepo = koin.getOrNull<WorkEnvRepository>(LOCAL_BACKEND)
                     ?: koin.getOrNull<WorkEnvRepository>()
                 buildSet {
                     wsRepo?.workspaces?.first().orEmpty().forEach { add(it.id) }
@@ -290,15 +289,12 @@ fun repositoryCoreModule(
             },
         )
     }
-    single<StorageCleanerRepository>(named("local_backend")) { get<StorageCleanerRepositoryImpl>() }
-    single<StorageCleanerRepository> { get<StorageCleanerRepositoryImpl>() }
+    exposeLocal<StorageCleanerRepository, StorageCleanerRepositoryImpl>()
     single { UsageStatsRepositoryImpl(get(), get(), get(), get(), get(), get()) }
-    single<UsageStatsRepository>(named("local_backend")) { get<UsageStatsRepositoryImpl>() }
-    single<UsageStatsRepository> { get<UsageStatsRepositoryImpl>() }
+    exposeLocal<UsageStatsRepository, UsageStatsRepositoryImpl>()
     single { McpServerRepositoryImpl(get()) }
-    single<McpServerRepository>(named("local_backend")) { get<McpServerRepositoryImpl>() }
-    single<McpServerRepository> { get<McpServerRepositoryImpl>() }
-    single<AdvancedImageProfileRepository>(named("local_backend")) {
+    exposeLocal<McpServerRepository, McpServerRepositoryImpl>()
+    exposeLocalFactory<AdvancedImageProfileRepository> {
         val p = paths()
         AdvancedImageProfiles(
             dao = get(),
@@ -306,16 +302,14 @@ fun repositoryCoreModule(
             graphs = ComfyWorkflowStore(p.filesDir.resolve("comfy-workflows/image")),
         )
     }
-    single<AdvancedImageProfileRepository> { get<AdvancedImageProfileRepository>(named("local_backend")) }
-    single<ComfyImageJobs>(named("local_backend")) {
+    exposeLocalFactory<ComfyImageJobs> {
         ComfyImageJobsImpl(
             root = paths().filesDir.resolve("comfy-image-jobs"),
-            profiles = get(named("local_backend")),
+            profiles = get(LOCAL_BACKEND),
             client = get(),
-            media = get(named("local_backend")),
+            media = get(LOCAL_BACKEND),
         )
     }
-    single<ComfyImageJobs> { get<ComfyImageJobs>(named("local_backend")) }
     single {
         val p = paths()
         val inspector = videoFileInspector()
@@ -327,13 +321,12 @@ fun repositoryCoreModule(
     }
     single {
         VideoTasks(
-            get(), get(named("local_backend")), get(), get(),
+            get(), get(LOCAL_BACKEND), get(), get(),
             graphs = ComfyWorkflowStore(paths().filesDir.resolve("comfy-workflows/video")),
         )
     }
-    single<VideoGenerationService>(named("local_backend")) { get<VideoTasks>() }
-    single<VideoGenerationService> { get<VideoTasks>() }
-    single<VideoProfileRepository>(named("local_backend")) {
+    exposeLocal<VideoGenerationService, VideoTasks>()
+    exposeLocalFactory<VideoProfileRepository> {
         val p = paths()
         VideoProfiles(
             dao = get(),
@@ -341,45 +334,35 @@ fun repositoryCoreModule(
             graphs = ComfyWorkflowStore(p.filesDir.resolve("comfy-workflows/video")),
         )
     }
-    single<VideoProfileRepository> { get<VideoProfileRepository>(named("local_backend")) }
     single { ToolDescriptionRepositoryImpl(get()) }
-    single<ToolDescriptionRepository>(named("local_backend")) { get<ToolDescriptionRepositoryImpl>() }
-    single<ToolDescriptionRepository> { get<ToolDescriptionRepositoryImpl>() }
+    exposeLocal<ToolDescriptionRepository, ToolDescriptionRepositoryImpl>()
     single { WebSearchSettingsRepositoryImpl(get()) }
-    single<WebSearchSettingsRepository>(named("local_backend")) { get<WebSearchSettingsRepositoryImpl>() }
-    single<WebSearchSettingsRepository> { get<WebSearchSettingsRepositoryImpl>() }
+    exposeLocal<WebSearchSettingsRepository, WebSearchSettingsRepositoryImpl>()
     single { ToolSettingsRepositoryImpl(get(), get()) }
-    single<ToolSettingsRepository>(named("local_backend")) { get<ToolSettingsRepositoryImpl>() }
-    single<ToolSettingsRepository> { get<ToolSettingsRepositoryImpl>() }
+    exposeLocal<ToolSettingsRepository, ToolSettingsRepositoryImpl>()
     single { PresetRepositoryImpl(get(), get()) }
-    single<PresetRepository>(named("local_backend")) { get<PresetRepositoryImpl>() }
-    single<PresetRepository> { get<PresetRepositoryImpl>() }
+    exposeLocal<PresetRepository, PresetRepositoryImpl>()
     single { RegexRepositoryImpl(get(), get()) }
-    single<RegexRepository>(named("local_backend")) { get<RegexRepositoryImpl>() }
-    single<RegexRepository> { get<RegexRepositoryImpl>() }
+    exposeLocal<RegexRepository, RegexRepositoryImpl>()
     single { RegexGroupRepositoryImpl(get()) }
-    single<RegexGroupRepository>(named("local_backend")) { get<RegexGroupRepositoryImpl>() }
-    single<RegexGroupRepository> { get<RegexGroupRepositoryImpl>() }
-    single<VoiceProfilesRepository>(named("local_backend")) {
+    exposeLocal<RegexGroupRepository, RegexGroupRepositoryImpl>()
+    exposeLocalFactory<VoiceProfilesRepository> {
         VoiceProfilesRepositoryImpl(get(), get(), get(), RoomTransactionRunner(get()))
     }
-    single<VoiceProfilesRepository> { get<VoiceProfilesRepository>(named("local_backend")) }
     single { FileSessionLogSource(File(paths().filesDir, "session-log")) }
-    single<SessionLogSource>(named("local_backend")) { get<FileSessionLogSource>() }
-    single<SessionLogSource> { get<FileSessionLogSource>() }
+    exposeLocal<SessionLogSource, FileSessionLogSource>()
     single<HistoryMessages> { RoomHistoryMessages(get()) }
     single { SessionHistoryQuery(get(), get(), get(), get(), get()) }
     single<SessionQuery> {
         SessionQueryImpl(
             partDao = get(),
-            sessionRepo = get(named("local_backend")),
-            logSource = get(named("local_backend")),
+            sessionRepo = get(LOCAL_BACKEND),
+            logSource = get(LOCAL_BACKEND),
         )
     }
     single<TransactionRunner> { RoomTransactionRunner(get()) }
     single { AutomationRepositoryImpl(get(), get(), get(), get(), get(), get(), get()) }
-    single<AutomationRepository>(named("local_backend")) { get<AutomationRepositoryImpl>() }
-    single<AutomationRepository> { get<AutomationRepositoryImpl>() }
+    exposeLocal<AutomationRepository, AutomationRepositoryImpl>()
     single<AutomationDeliveryLedger> { get<AutomationRepositoryImpl>() }
     single<DaylightRepository> {
         DaylightRepositoryImpl(

@@ -1,5 +1,13 @@
 package com.mine.mio.core.assembly
 
+import com.mine.mio.core.domain.api.MioAgentPorts
+import com.mine.mio.core.domain.api.MioApi
+import com.mine.mio.core.domain.api.MioAssetPorts
+import com.mine.mio.core.domain.api.MioAutomationPorts
+import com.mine.mio.core.domain.api.MioChatPorts
+import com.mine.mio.core.domain.api.MioDomainToolPorts
+import com.mine.mio.core.domain.api.MioMediaPorts
+import com.mine.mio.core.domain.api.MioSystemPorts
 import com.mine.mio.core.domain.automation.AutomationResultNotices
 import com.mine.mio.core.domain.automation.ManualAutomation
 import com.mine.mio.core.domain.generation.ComfyDefinitions
@@ -86,7 +94,16 @@ import org.koin.dsl.module
 fun mioClientPortBindingsModule(
     localQualifier: Qualifier = named("local_backend"),
 ): Module = module {
+    // 最高级对外总出口与 7 大领域子门面（所有 feature/* 新消费入口统一走 MioApi）
     single<MioClient> { get<BackendRouter>().socket }
+    single<MioApi> { get<BackendRouter>().socket }
+    single<MioChatPorts> { get<BackendRouter>().socket.chat }
+    single<MioAgentPorts> { get<BackendRouter>().socket.agent }
+    single<MioAssetPorts> { get<BackendRouter>().socket.assets }
+    single<MioAutomationPorts> { get<BackendRouter>().socket.automation }
+    single<MioDomainToolPorts> { get<BackendRouter>().socket.tools }
+    single<MioMediaPorts> { get<BackendRouter>().socket.media }
+    single<MioSystemPorts> { get<BackendRouter>().socket.system }
 
     // chat
     single<ProviderRepository> { get<BackendRouter>().socket.chat.providers }

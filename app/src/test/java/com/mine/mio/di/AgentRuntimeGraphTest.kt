@@ -39,6 +39,7 @@ class AgentRuntimeGraphTest {
             }
             single<AssistantRepository> { port { method, _ -> check(method == "getById"); null } }
             single<MessageRepository> { port() }
+            single<ConfigRepository> { port() }
             single<ModelRepository> { port() }
             single<AutomationRepository> { port() }
             single<PresetRepository> { port() }

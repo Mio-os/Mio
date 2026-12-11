@@ -2,11 +2,7 @@ package com.mine.mio.feature.chat
 
 import android.app.Application
 import com.mine.mio.core.domain.ChatSelection
-import com.mine.mio.core.domain.repository.AssistantRepository
-import com.mine.mio.core.domain.repository.MessageRepository
-import com.mine.mio.core.domain.repository.ModelRepository
-import com.mine.mio.core.domain.repository.ProviderRepository
-import com.mine.mio.core.domain.repository.SessionRepository
+import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.domain.repository.SettingsRepository
 import com.mine.mio.feature.chat.pipeline.DisplaySkinSnapshotStore
 import kotlinx.coroutines.cancel
@@ -50,24 +46,27 @@ internal class ChatScopedHostFactory(private val koin: Koin) {
     }
 
     private fun build(selection: ChatSelection, sessionId: String): ChatGenerationHost {
+        val api = koin.get<MioApi>()
         return ChatGenerationHost(
             application = koin.get<Application>(),
             foreground = koin.get(),
             viewState = koin.get(),
             selection = selection,
-            presentation = koin.get(),
-            modelRepo = koin.get<ModelRepository>(),
-            assistantRepo = koin.get<AssistantRepository>(),
-            sessionRepo = koin.get<SessionRepository>(),
-            messageRepo = koin.get<MessageRepository>(),
+            presentation = api.agent.presentation,
+            modelRepo = api.chat.models,
+            assistantRepo = api.chat.assistants,
+            sessionRepo = api.chat.sessions,
+            messageRepo = api.chat.messages,
             settingsRepo = koin.get<SettingsRepository>(),
             skinSnapshots = koin.get<DisplaySkinSnapshotStore>(),
             finalMarkdown = koin.get(),
-            providerRepo = lazy { koin.get<ProviderRepository>() },
-            commands = koin.get(), sendCommands = koin.get(), timelineUpdates = koin.get(),
-            mediaRepo = koin.get(),
-            nodeFiles = koin.getOrNull(),
-            attachmentRepo = koin.getOrNull(),
+            providerRepo = lazy { koin.get<MioApi>().chat.providers },
+            commands = api.agent.commands,
+            sendCommands = api.chat.sessionSend,
+            timelineUpdates = api.agent.timelineUpdates,
+            mediaRepo = api.media.library,
+            nodeFiles = api.assets.nodeFiles,
+            attachmentRepo = api.assets.attachments,
             slashRegistry = koin.getOrNull(),
             a2uiPreheater = com.mine.mio.feature.chat.message.parts.A2uiColdPreheater(
                 koin.get<Application>(),

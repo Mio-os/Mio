@@ -1,10 +1,12 @@
 package com.mine.mio.di
 
+import com.mine.mio.core.assembly.LOCAL_BACKEND_QUALIFIER
 import com.mine.mio.core.assembly.MioCoreScopes
 import com.mine.mio.core.assembly.sharedCoreServicesAndToolsModule
 import com.mine.mio.core.automation.di.automationModule
 import com.mine.mio.core.browser.BrowserSession
 import com.mine.mio.core.browser.browserTools
+import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.knowledge.di.knowledgeModule
 import com.mine.mio.core.memory.di.memoryModule
 import com.mine.mio.core.mobile.di.mobileModule
@@ -47,21 +49,44 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import java.io.File
 import org.koin.android.ext.koin.androidContext
-import org.koin.core.module.dsl.viewModelOf
-import org.koin.core.qualifier.named
+import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 
 val appModule = module {
-    val localBackend = named("local_backend")
+    val localBackend = LOCAL_BACKEND_QUALIFIER
     single<HostPlatform> { HostPlatform.ANDROID }
-    viewModelOf(::CreationLibraryViewModel)
-    viewModelOf(::AdvancedImageProfilesViewModel)
-    viewModelOf(::VideoCreationModel)
-    viewModelOf(::VideoProfilesViewModel)
+    viewModel {
+        val api = get<MioApi>()
+        CreationLibraryViewModel(
+            models = api.chat.models,
+            profiles = api.media.advancedImageProfiles,
+            simple = get(),
+            advanced = get(),
+            media = api.media.library,
+            saved = get(),
+            imageJobs = api.media.comfyImageJobs,
+        )
+    }
+    viewModel {
+        AdvancedImageProfilesViewModel(
+            repository = get<MioApi>().media.advancedImageProfiles,
+            service = get(),
+        )
+    }
+    viewModel {
+        val api = get<MioApi>()
+        VideoCreationModel(
+            service = api.media.videoGeneration,
+            profiles = api.media.videoProfiles,
+            saved = get(),
+        )
+    }
+    viewModel { VideoProfilesViewModel(repository = get<MioApi>().media.videoProfiles) }
     // Android WebView 浏览器会话（工具面经 platformTools 接入）
     single { BrowserSession() }
     // 后台流体云（Android 16 原生 Live Updates + 就地工具审批，聊天与桌宠统一覆盖）
     single {
+        val api = get<MioApi>()
         val notifyScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         var coordinatorRef: AgentLiveUpdateCoordinator? = null
         val renderer = AgentLiveUpdateRenderer(
@@ -73,11 +98,11 @@ val appModule = module {
             renderer.clearAvatarCache()
         }
         AgentLiveUpdateCoordinator(
-            presentation = get(),
-            interactions = get(),
-            commands = get(),
-            sessions = get(),
-            assistants = get(),
+            presentation = api.agent.presentation,
+            interactions = api.agent.interactions,
+            commands = api.agent.commands,
+            sessions = api.chat.sessions,
+            assistants = api.chat.assistants,
             settings = get(),
             isForeground = get<com.mine.mio.feature.chat.notify.AppForegroundTracker>().isForeground,
             sink = renderer,
