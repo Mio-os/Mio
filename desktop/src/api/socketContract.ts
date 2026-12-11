@@ -19,6 +19,7 @@ import type {
   GalleryImageStorage,
   HostDirectoryListing,
   HostDirectoryRoots,
+  InstalledPlugin,
   KnowledgeBase,
   KnowledgeDocument,
   KnowledgeSearchHit,
@@ -30,12 +31,13 @@ import type {
   NetworkLogEntry,
   OrphanCleanResult,
   OrphanScanReport,
-  PluginListResponse,
+  PluginInstallRequest,
   ProviderTestResponse,
   RegexGroupWithCount,
   RegexScript,
   SessionLogRecord,
   SkillSummary,
+  StagedPlugin,
   StorageStats,
   TavernPreset,
   ToolCatalogItem,
@@ -160,8 +162,13 @@ export interface MioBackendClient {
   setToolDescription(toolName: string, description: string): Promise<void>;
   getWebSearchSettings(): Promise<WebSearchSettings>;
   toggleWebSearchService(serviceId: string, enabled: boolean): Promise<void>;
-  listPlugins(): Promise<PluginListResponse>;
+  listPlugins(): Promise<InstalledPlugin[]>;
+  stagePluginZip(zipFile: Blob | ArrayBuffer): Promise<StagedPlugin>;
+  installPlugin(req: PluginInstallRequest): Promise<InstalledPlugin>;
   togglePlugin(pluginId: string, enabled: boolean): Promise<void>;
+  uninstallPlugin(pluginId: string): Promise<void>;
+  getPluginConfig(pluginId: string): Promise<Record<string, string>>;
+  setPluginConfig(pluginId: string, key: string, value: string): Promise<void>;
 
   // ── 8. 知识库 ──
   listKnowledgeBases(): Promise<KnowledgeBase[]>;

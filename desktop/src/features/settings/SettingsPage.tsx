@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ErrorBoundary } from "@/designsystem/components/ErrorBoundary";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useNavStore, type SettingsSectionId } from "@/store/navStore";
 import { findSectionLabel, SettingsTreeNav } from "./SettingsTreeNav";
@@ -14,6 +15,7 @@ import { KnowledgeSection } from "./sections/KnowledgeSection";
 import { MediaSection } from "./sections/MediaSection";
 import { MemorySection } from "./sections/MemorySection";
 import { NodesSection } from "./sections/NodesSection";
+import { PluginsSection } from "./sections/PluginsSection";
 import { PromptsSection } from "./sections/PromptsSection";
 import { ProvidersSection } from "./sections/ProvidersSection";
 import { SkillsSection } from "./sections/SkillsSection";
@@ -34,6 +36,7 @@ const CREATABLE_SECTIONS: Readonly<Partial<Record<SettingsSectionId, string>>> =
   prompts_presets: "新建提示预设",
   prompts_regex: "新建显示正则",
   tools_mcp: "新建 MCP 服务",
+  tools_plugins: "安装插件",
   skills: "新建技能",
   knowledge: "新建知识库",
   memory: "新建记忆",
@@ -91,6 +94,7 @@ export function SettingsPage({ onConnect }: SettingsPageProps) {
               </button>
             )}
           </div>
+          <ErrorBoundary resetKey={section} compact>
             {section === "appearance_theme" && (
               <AppearanceSection subPage="theme" createSignal={createSignal} />
             )}
@@ -139,7 +143,7 @@ export function SettingsPage({ onConnect }: SettingsPageProps) {
             )}
             {section === "tools_catalog" && <ToolsMcpSection mode="catalog" createSignal={0} />}
             {section === "tools_search" && <ToolsMcpSection mode="search" createSignal={0} />}
-            {section === "tools_plugins" && <ToolsMcpSection mode="plugins" createSignal={0} />}
+            {section === "tools_plugins" && <PluginsSection createSignal={createSignal} />}
             {section === "skills" && <SkillsSection createSignal={createSignal} />}
             {section === "knowledge" && <KnowledgeSection createSignal={createSignal} />}
             {section === "memory" && <MemorySection createSignal={createSignal} />}
@@ -149,6 +153,7 @@ export function SettingsPage({ onConnect }: SettingsPageProps) {
             {section === "media" && <MediaSection />}
             {section === "netcapture" && <NetcaptureSection />}
             {section === "logs" && <LogsSection />}
+          </ErrorBoundary>
         </div>
       </div>
     </div>

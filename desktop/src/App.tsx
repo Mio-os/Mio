@@ -1,3 +1,4 @@
+import { ErrorBoundary } from "@/designsystem/components/ErrorBoundary";
 import { PetOverlayWindowApp } from "@/features/pets/PetOverlayWindowApp";
 import { AppShell } from "@/shell/AppShell";
 
@@ -7,5 +8,9 @@ function isPetOverlayWindow(): boolean {
 }
 
 export function App() {
-  return isPetOverlayWindow() ? <PetOverlayWindowApp /> : <AppShell />;
+  return (
+    <ErrorBoundary>
+      {isPetOverlayWindow() ? <PetOverlayWindowApp /> : <AppShell />}
+    </ErrorBoundary>
+  );
 }
