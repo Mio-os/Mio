@@ -16,6 +16,7 @@ members = [
     "crates/mio-ffi",
     # 各平台私有适配插头（启动时经 PlatformAdapters 注入核心）
     "platforms/desktop",
+    "platforms/windows",
 ]
 
 [workspace.package]
@@ -64,6 +65,7 @@ mio-tools = { path = "crates/mio-tools" }
 mio-knowledge = { path = "crates/mio-knowledge" }
 mio-plugin = { path = "crates/mio-plugin" }
 mio-platform-desktop = { path = "platforms/desktop" }
+mio-platform-windows = { path = "platforms/windows" }
 mio-agent = { path = "crates/mio-agent" }
 mio-kernel = { path = "crates/mio-kernel" }
 mio-server = { path = "crates/mio-server" }

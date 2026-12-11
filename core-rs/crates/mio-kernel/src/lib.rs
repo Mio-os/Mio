@@ -33,9 +33,9 @@ use mio_model::{
 use mio_plugin::{NodeJsSandbox, PluginStore};
 use mio_session::SessionTraceStore;
 use mio_tools::{
-    build_default_registry, register_browser_tools, InteractionHub, McpClient, PlatformAdapters,
-    ProcessManager, SearchToolsTool, SkillStore, ToolDescriptionStore, ToolRegistry,
-    WebSearchStore, WebSearchTool, WorkspaceStore,
+    build_default_registry, register_browser_tools, register_device_tools, InteractionHub,
+    McpClient, PlatformAdapters, ProcessManager, SearchToolsTool, SkillStore, ToolDescriptionStore,
+    ToolRegistry, WebSearchStore, WebSearchTool, WorkspaceStore,
 };
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -168,6 +168,11 @@ impl AgentKernel {
         if let Some(ref browser) = platform.browser {
             if browser.is_available() {
                 register_browser_tools(&mut registry, browser.clone());
+            }
+        }
+        if let Some(ref device) = platform.device {
+            if !device.capabilities().headless {
+                register_device_tools(&mut registry, device.clone());
             }
         }
         registry.register_all(platform.extra_tools.clone());

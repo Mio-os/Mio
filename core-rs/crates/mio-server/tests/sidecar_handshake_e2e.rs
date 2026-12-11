@@ -169,6 +169,45 @@ async fn live_sidecar_process_handshakes_and_serves_http_and_sse() {
         !caps.contains(capabilities::MOBILE),
         "desktop sidecar must not claim Android mobile capability"
     );
+    #[cfg(target_os = "windows")]
+    assert!(
+        caps.contains(capabilities::DEVICE),
+        "Windows desktop sidecar must advertise `device` capability"
+    );
+
+    // 2.5 验证 Windows 下 DPAPI 主密钥 + `enc:v1:` 加密落库与透明回读
+    let put_prov = http
+        .put(format!("{}/api/v1/providers/p-dpapi", ready.base_url))
+        .bearer_auth(&token)
+        .json(&json!({
+            "id": "p-dpapi",
+            "name": "DPAPI Test",
+            "type": "OpenAI",
+            "baseUrl": "https://api.openai.com/v1",
+            "apiKey": "sk-win-dpapi-secret-42",
+            "path": "/chat/completions",
+            "enabled": true
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(put_prov.status(), 200);
+    let prov_list: Vec<serde_json::Value> = http
+        .get(format!("{}/api/v1/providers", ready.base_url))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let p_back = prov_list.iter().find(|p| p["id"] == "p-dpapi").unwrap();
+    assert_eq!(p_back["apiKey"], "sk-win-dpapi-secret-42");
+    #[cfg(target_os = "windows")]
+    assert!(
+        temp_dir.join("no-backup").join("master.key.dpapi").is_file(),
+        "Windows sidecar must persist master key via DPAPI"
+    );
 
     // 3. 创建会话并回读列表，验证真实数据库落盘与读写
     let create_resp = http

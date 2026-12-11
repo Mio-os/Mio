@@ -1,10 +1,12 @@
 pub mod blob_store;
+pub mod cipher;
 mod entities;
 mod messages;
 mod presets;
 mod schema;
 mod tools;
 
+pub use cipher::{ApiKeyCipher, KeyProtector};
 use crate::blob_store::{MessagePartBlobStore, DIR_NAME};
 use mio_model::{
     Assistant, ChatMessage, ChatMessagePart, ChatSession, McpServer, ModelInfo, Provider,
@@ -33,11 +35,20 @@ pub struct MioDb {
     path: PathBuf,
     conn: Arc<Mutex<Connection>>,
     blob_store: Option<MessagePartBlobStore>,
+    cipher: ApiKeyCipher,
 }
 
 impl MioDb {
-    /// 打开或初始化 `<db_path>`，并自动挂接溢出分片目录 `<data_root>/part_blobs`。
+    /// 打开或初始化 `<db_path>`，并自动挂接溢出分片目录 `<data_root>/part_blobs` 与密钥库。
     pub fn open(db_path: impl AsRef<Path>) -> Result<Self, DbError> {
+        Self::open_with_protector(db_path, None)
+    }
+
+    /// 带平台级主密钥保护器（Windows DPAPI）打开数据库。
+    pub fn open_with_protector(
+        db_path: impl AsRef<Path>,
+        protector: Option<Arc<dyn KeyProtector>>,
+    ) -> Result<Self, DbError> {
         let path = db_path.as_ref().to_path_buf();
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
@@ -49,7 +60,7 @@ impl MioDb {
         schema::apply_pragmas(&conn)?;
         schema::ensure_core_schema(&conn)?;
 
-        let blob_root = path
+        let data_root = path
             .parent()
             .and_then(|p| {
                 if p.file_name().and_then(|n| n.to_str()) == Some("databases") {
@@ -58,13 +69,15 @@ impl MioDb {
                     Some(p)
                 }
             })
-            .unwrap_or_else(|| Path::new("."))
-            .join(DIR_NAME);
+            .unwrap_or_else(|| Path::new("."));
+        let blob_root = data_root.join(DIR_NAME);
+        let key_dir = data_root.join("no-backup");
 
         Ok(Self {
             path,
             conn: Arc::new(Mutex::new(conn)),
             blob_store: Some(MessagePartBlobStore::new(blob_root)),
+            cipher: ApiKeyCipher::open(key_dir, protector),
         })
     }
 
@@ -76,6 +89,7 @@ impl MioDb {
             path: PathBuf::from(":memory:"),
             conn: Arc::new(Mutex::new(conn)),
             blob_store: None,
+            cipher: ApiKeyCipher::in_memory(),
         })
     }
 
@@ -102,13 +116,13 @@ impl MioDb {
 
     // ---- Providers ----
     pub fn list_providers(&self) -> Result<Vec<Provider>, DbError> {
-        self.with_conn(entities::list_providers)
+        self.with_conn(|c| entities::list_providers(c, &self.cipher))
     }
     pub fn get_provider(&self, id: &str) -> Result<Option<Provider>, DbError> {
-        self.with_conn(|c| entities::get_provider(c, id))
+        self.with_conn(|c| entities::get_provider(c, id, &self.cipher))
     }
     pub fn upsert_provider(&self, provider: &Provider) -> Result<(), DbError> {
-        self.with_conn(|c| entities::upsert_provider(c, provider))
+        self.with_conn(|c| entities::upsert_provider(c, provider, &self.cipher))
     }
     pub fn delete_provider(&self, id: &str) -> Result<(), DbError> {
         self.with_conn(|c| entities::delete_provider(c, id))

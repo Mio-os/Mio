@@ -135,10 +135,10 @@ MineChat/
 | Crate | 职责 | 关键入口 |
 |---|---|---|
 | `mio-model` | 领域模型、`PartPatch` 增量补丁、`ServerEvent` SSE 信封、17 项标准 `capabilities` 词典与 `/api/v1/*` 线协议 DTO | `chat.rs`、`part_patch.rs`、`protocol.rs`、`prompt.rs`、`tools.rs`、`knowledge.rs`、`ops.rs` |
-| `mio-db` | Bundled SQLite 兼容 Room `MioDatabase` v3 全表读写、SHA-256 溢出分片与异步阻塞隔离 | `schema.rs`、`blob_store.rs`、`entities.rs`、`messages.rs`、`presets.rs`、`tools.rs` |
+| `mio-db` | Bundled SQLite 兼容 Room `MioDatabase` v3 全表读写、SHA-256 溢出分片、`enc:v1:` AES-256-GCM 密钥编解码（支持 `KeyProtector`/DPAPI 且兼容 JVM 密钥库与历史明文）与异步阻塞隔离 | `schema.rs`、`blob_store.rs`、`cipher.rs`、`entities.rs`、`messages.rs`、`presets.rs`、`tools.rs` |
 | `mio-llm` | 四协议全异步流式引擎（OpenAI / Responses / Claude / Gemini）、远端 `/embeddings` & `/rerank`、生图/ComfyUI/视频/ASR+TTS 多模态 HTTP 管线 | `client.rs`、`embeddings.rs`、`multimodal.rs`、`retry.rs`、`format/{openai,responses,claude,gemini}.rs` |
 | `mio-prompt` | 单轨显式预设编译管线、递归宏引擎、`fancy-regex` 显示正则与四门禁压缩规划 | `preset.rs`、`macro_engine.rs`、`builder.rs`、`regex_engine.rs`、`compression.rs` |
-| `mio-tools` | 通用工具注册/目录/描述覆写、平台插槽（`BrowserBackend`/`JsSandboxBackend`/`PlatformAdapters`）、12 件公共 `browser_*` 壳、`apply_patch`/`git`/ZIP 导出、`search_tools`、文件/搜索/终端/审批、MCP/技能与 `web_search`/`web_grab` | `registry.rs`、`platform.rs`、`browser_tools.rs`、`patch_git.rs`、`search_tools.rs`、`workenv_files.rs`、`search.rs`、`process.rs`、`interaction.rs`、`mcp.rs`、`skills.rs`、`workspace.rs`、`web_search.rs`、`web_grab.rs` |
+| `mio-tools` | 通用工具注册/目录/描述覆写、平台插槽（`BrowserBackend`/`DeviceBackend`/`JsSandboxBackend`/`PlatformAdapters`）、12 件公共 `browser_*` 壳、18 件公共 `device_*` 壳、`apply_patch`/`git`/ZIP 导出、`search_tools`、文件/搜索/UTF-8 终端与沙箱/审批、MCP/技能与 `web_search`/`web_grab` | `registry.rs`、`platform.rs`、`browser_tools.rs`、`device.rs`、`device_tools.rs`、`patch_git.rs`、`search_tools.rs`、`workenv_files.rs`、`search.rs`、`process.rs`、`interaction.rs`、`mcp.rs`、`skills.rs`、`workspace.rs`、`web_search.rs`、`web_grab.rs` |
 | `mio-knowledge` | 独立 `knowledge.db`（FTS5 BM25 + 余弦向量 RRF 混合检索）与 `memory.db` 两层记忆（乐观锁 + 四宏池） | `chunker.rs`、`knowledge_db.rs`、`memory_db.rs`、`tools.rs` |
 | `mio-session` | Append-only JSONL 轨迹账本、SHA-256 gzip Prompt 快照、步级检查点与 AES-256-GCM `.mcb` 备份 | `jsonl_log.rs`、`snapshot_store.rs`、`checkpoint.rs`、`backup.rs` |
 | `mio-plugin` | 插件清单校验、三档安装期风险围栏、UI 静态资源服务、WebSocket 桥接与跨进程 Node `--permission` JS 沙箱 | `manifest.rs`、`store.rs`、`sandbox.rs`、`ws_bridge.rs` |
@@ -151,4 +151,5 @@ MineChat/
 
 | 目录 / Crate | 职责 | 关键入口 |
 |---|---|---|
-| `platforms/desktop`（`mio-platform-desktop`） | 桌面三端（Windows / macOS / Linux）通用平台插头：Node `--permission` 沙箱与 `tokio-tungstenite` 异步 CDP 无头浏览器（自动探测 Chrome/Edge）；后续可按需拆出 `platforms/{windows,macos,linux,android,ios,harmony}` | `lib.rs`、`cdp_browser.rs` |
+| `platforms/desktop`（`mio-platform-desktop`） | 桌面三端（Windows / macOS / Linux）通用平台插头：Node `--permission` 沙箱、`tokio-tungstenite` 异步 CDP 无头浏览器（自动探测 Chrome/Edge），并在 Windows 编译目标下自动挂载 `mio-platform-windows` 与 DPAPI 主密钥保护器 | `lib.rs`、`cdp_browser.rs` |
+| `platforms/windows`（`mio-platform-windows`） | Windows 专属纯原生 Win32/COM 平台插头（零 PowerShell 冷启）：Per-Monitor DPI V2 GDI 截屏、STA `IUIAutomation` 控件树、`SendInput` 键鼠与组合键、可见窗口/进程管理、无损剪贴板及 DPAPI `CryptProtectData` 主密钥封装（非 Windows 目标零开销空编） | `lib.rs`、`uia.rs`、`screenshot.rs`、`input.rs`、`apps.rs`、`clipboard.rs`、`dpapi.rs`、`dpi.rs` |

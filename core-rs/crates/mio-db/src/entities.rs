@@ -1,4 +1,4 @@
-use crate::DbError;
+use crate::{ApiKeyCipher, DbError};
 use mio_model::{
     Assistant, ChatSession, Modality, ModelInfo, ModelType, Provider, ProviderKind, ProviderType,
     SelectionDto, SessionType, SetSelectionDto,
@@ -22,30 +22,38 @@ pub fn now_ms() -> i64 {
 
 // ---- Providers ----
 
-pub fn list_providers(conn: &Connection) -> Result<Vec<Provider>, DbError> {
+pub fn list_providers(conn: &Connection, cipher: &ApiKeyCipher) -> Result<Vec<Provider>, DbError> {
     let mut stmt = conn.prepare(
         "SELECT id, name, provider_type, base_url, api_key, path,
                 enabled, provider_kind, thinking_passback
          FROM provider
          ORDER BY sort_order ASC, id ASC",
     )?;
-    let rows = stmt.query_map([], map_provider_row)?;
+    let rows = stmt.query_map([], |row| map_provider_row(row, cipher))?;
     rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
 }
 
-pub fn get_provider(conn: &Connection, id: &str) -> Result<Option<Provider>, DbError> {
+pub fn get_provider(
+    conn: &Connection,
+    id: &str,
+    cipher: &ApiKeyCipher,
+) -> Result<Option<Provider>, DbError> {
     conn.query_row(
         "SELECT id, name, provider_type, base_url, api_key, path,
                 enabled, provider_kind, thinking_passback
          FROM provider WHERE id = ?1",
         params![id],
-        map_provider_row,
+        |row| map_provider_row(row, cipher),
     )
     .optional()
     .map_err(Into::into)
 }
 
-pub fn upsert_provider(conn: &Connection, p: &Provider) -> Result<(), DbError> {
+pub fn upsert_provider(
+    conn: &Connection,
+    p: &Provider,
+    cipher: &ApiKeyCipher,
+) -> Result<(), DbError> {
     let sort_order: i64 = conn
         .query_row(
             "SELECT sort_order FROM provider WHERE id = ?1",
@@ -57,6 +65,7 @@ pub fn upsert_provider(conn: &Connection, p: &Provider) -> Result<(), DbError> {
             conn.query_row("SELECT COALESCE(MAX(sort_order) + 1, 0) FROM provider", [], |r| r.get(0))
                 .unwrap_or(0)
         });
+    let encrypted_key = cipher.encrypt(&p.api_key);
     conn.execute(
         "INSERT INTO provider (id, name, provider_type, base_url, api_key, path, enabled, sort_order, provider_kind, thinking_passback)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
@@ -74,7 +83,7 @@ pub fn upsert_provider(conn: &Connection, p: &Provider) -> Result<(), DbError> {
             p.name,
             p.provider_type.as_db_str(),
             p.base_url,
-            p.api_key,
+            encrypted_key,
             p.path,
             i64::from(p.enabled),
             sort_order,
@@ -103,15 +112,19 @@ pub fn reorder_providers(conn: &Connection, ids: &[String]) -> Result<(), DbErro
     Ok(())
 }
 
-fn map_provider_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Provider> {
+fn map_provider_row(
+    row: &rusqlite::Row<'_>,
+    cipher: &ApiKeyCipher,
+) -> rusqlite::Result<Provider> {
     let ptype: String = row.get(2)?;
     let kind: String = row.get(7)?;
+    let raw_key: String = row.get(4)?;
     Ok(Provider {
         id: row.get(0)?,
         name: row.get(1)?,
         provider_type: ProviderType::parse_db(&ptype),
         base_url: row.get(3)?,
-        api_key: row.get(4)?,
+        api_key: cipher.decrypt(&raw_key),
         path: row.get(5)?,
         enabled: row.get::<_, i64>(6)? != 0,
         kind: ProviderKind::parse_db(&kind),
@@ -121,11 +134,16 @@ fn map_provider_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Provider> {
 
 // ---- Models ----
 
+fn provider_name_map(conn: &Connection) -> Result<HashMap<String, String>, DbError> {
+    let mut stmt = conn.prepare("SELECT id, name FROM provider")?;
+    let map = stmt
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+        .collect::<Result<HashMap<_, _>, _>>()?;
+    Ok(map)
+}
+
 pub fn list_models(conn: &Connection, provider_id: Option<&str>) -> Result<Vec<ModelInfo>, DbError> {
-    let provider_names: HashMap<String, String> = list_providers(conn)?
-        .into_iter()
-        .map(|p| (p.id, p.name))
-        .collect();
+    let provider_names = provider_name_map(conn)?;
     let (sql, filter): (&str, Option<&str>) = if let Some(pid) = provider_id {
         (
             "SELECT id, wire_id, display_name, provider_id, model_type,
@@ -158,10 +176,7 @@ pub fn list_models(conn: &Connection, provider_id: Option<&str>) -> Result<Vec<M
 }
 
 pub fn get_model(conn: &Connection, id: &str) -> Result<Option<ModelInfo>, DbError> {
-    let provider_names: HashMap<String, String> = list_providers(conn)?
-        .into_iter()
-        .map(|p| (p.id, p.name))
-        .collect();
+    let provider_names = provider_name_map(conn)?;
     conn.query_row(
         "SELECT id, wire_id, display_name, provider_id, model_type,
                 input_modalities, output_modalities, context_tokens,
