@@ -48,6 +48,10 @@ impl AppState {
         set.insert(capabilities::AUTOMATION.to_string());
         set.insert(capabilities::PLUGINS.to_string());
         set.insert(capabilities::MEDIA.to_string());
+        set.insert(capabilities::WEB_SEARCH.to_string());
+        for cap in self.kernel.platform().resolved_capabilities() {
+            set.insert(cap);
+        }
         set
     }
 }

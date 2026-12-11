@@ -23,8 +23,8 @@ use mio_model::{
 use mio_plugin::{NodeJsSandbox, PluginStore};
 use mio_session::SessionTraceStore;
 use mio_tools::{
-    build_default_registry, InteractionHub, McpClient, ProcessManager, SkillStore, ToolRegistry,
-    WorkspaceStore,
+    build_default_registry, InteractionHub, McpClient, PlatformAdapters, ProcessManager,
+    SkillStore, ToolDescriptionStore, ToolRegistry, WebSearchStore, WebSearchTool, WorkspaceStore,
 };
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -57,6 +57,9 @@ pub struct AgentKernel {
     media: MediaStore,
     plugins: Arc<PluginStore>,
     sandbox: NodeJsSandbox,
+    tool_descriptions: ToolDescriptionStore,
+    web_search: WebSearchStore,
+    platform: PlatformAdapters,
 }
 
 impl AgentKernel {
@@ -67,6 +70,16 @@ impl AgentKernel {
 
     pub fn with_data_dir(db: MioDb, data_dir: PathBuf) -> Self {
         Self::with_client_and_data_dir(db, LlmClient::default(), LlmRetryConfig::default(), data_dir)
+    }
+
+    pub fn with_adapters(db: MioDb, data_dir: PathBuf, platform: PlatformAdapters) -> Self {
+        Self::with_full(
+            db,
+            LlmClient::default(),
+            LlmRetryConfig::default(),
+            data_dir,
+            platform,
+        )
     }
 
     pub fn with_client(db: MioDb, llm: LlmClient, retry_config: LlmRetryConfig) -> Self {
@@ -80,6 +93,22 @@ impl AgentKernel {
         retry_config: LlmRetryConfig,
         data_dir: PathBuf,
     ) -> Self {
+        Self::with_full(
+            db,
+            llm,
+            retry_config,
+            data_dir,
+            PlatformAdapters::minimal(std::env::consts::OS),
+        )
+    }
+
+    pub fn with_full(
+        db: MioDb,
+        llm: LlmClient,
+        retry_config: LlmRetryConfig,
+        data_dir: PathBuf,
+        platform: PlatformAdapters,
+    ) -> Self {
         let (events_tx, _) = broadcast::channel(1024);
         let processes = Arc::new(ProcessManager::new());
         let interactions = Arc::new(InteractionHub::new(events_tx.clone()));
@@ -90,9 +119,15 @@ impl AgentKernel {
         let memory = MemoryStore::open(data_dir.join("databases").join("memory.db"))
             .unwrap_or_else(|_| MemoryStore::open_in_memory().expect("in-memory memory db failed"));
         let trace = SessionTraceStore::open(data_dir.join("session_logs"));
+        let tool_descriptions = ToolDescriptionStore::open(data_dir.join("tool_descriptions.json"));
+        let web_search = WebSearchStore::open(data_dir.join("web_search.json"));
 
         let mut registry = build_default_registry(processes.clone(), interactions.clone());
         register_knowledge_and_memory_tools(&mut registry, knowledge.clone(), memory.clone());
+        registry.register(Arc::new(WebSearchTool {
+            store: web_search.clone(),
+        }));
+        registry.register_all(platform.extra_tools.clone());
         let tools = Arc::new(registry);
         let workspaces = Arc::new(WorkspaceStore::open(
             data_dir.join("workenv").join("workspaces").join("workspaces.json"),
@@ -129,6 +164,9 @@ impl AgentKernel {
             media,
             plugins,
             sandbox,
+            tool_descriptions,
+            web_search,
+            platform,
         }
     }
 
@@ -194,6 +232,42 @@ impl AgentKernel {
 
     pub fn sandbox(&self) -> &NodeJsSandbox {
         &self.sandbox
+    }
+
+    pub fn tool_descriptions(&self) -> &ToolDescriptionStore {
+        &self.tool_descriptions
+    }
+
+    pub fn web_search(&self) -> &WebSearchStore {
+        &self.web_search
+    }
+
+    pub fn platform(&self) -> &PlatformAdapters {
+        &self.platform
+    }
+
+    pub fn tool_catalog(&self) -> Vec<mio_model::ToolCatalogEntryDto> {
+        let overrides = self.tool_descriptions.all();
+        self.tools.catalog(&overrides)
+    }
+
+    pub async fn invoke_plugin_handler(
+        &self,
+        plugin_dir: &Path,
+        entry_rel: &str,
+        handler: &str,
+        args: &serde_json::Map<String, serde_json::Value>,
+        config: &serde_json::Value,
+    ) -> Result<String, String> {
+        if let Some(backend) = &self.platform.js_sandbox {
+            backend
+                .invoke_handler(plugin_dir, entry_rel, handler, args, config)
+                .await
+        } else {
+            self.sandbox
+                .invoke_handler(plugin_dir, entry_rel, handler, args, config)
+                .await
+        }
     }
 
     /// 派发隔离子代理会话：支持 `require_result` 同步等待回执与父会话停止级联取消。
@@ -533,6 +607,7 @@ impl AgentKernel {
             self.events_tx.clone(),
             self.runs.clone(),
             self.tools.clone(),
+            self.tool_descriptions.clone(),
             self.interactions.clone(),
             self.workspaces.clone(),
             self.skills.clone(),

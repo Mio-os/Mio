@@ -67,7 +67,8 @@ impl EmbeddedMioServer {
         let identity = options.resolve_identity()?;
         let db_path = options.resolved_db_path();
         let db = MioDb::open(&db_path)?;
-        let kernel = AgentKernel::with_data_dir(db, options.data_dir.clone());
+        let adapters = mio_platform_desktop::desktop_adapters();
+        let kernel = AgentKernel::with_adapters(db, options.data_dir.clone(), adapters);
 
         let state = Arc::new(AppState {
             node_id: identity.state.node_id.clone(),

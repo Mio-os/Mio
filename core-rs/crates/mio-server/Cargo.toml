@@ -15,6 +15,7 @@ futures-util.workspace = true
 mio-db.workspace = true
 mio-kernel.workspace = true
 mio-model.workspace = true
+mio-platform-desktop.workspace = true
 mio-session.workspace = true
 rand.workspace = true
 serde.workspace = true
