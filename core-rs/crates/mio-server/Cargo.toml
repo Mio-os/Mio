@@ -17,6 +17,7 @@ mio-kernel.workspace = true
 mio-model.workspace = true
 mio-platform-desktop.workspace = true
 mio-session.workspace = true
+mio-tools.workspace = true
 rand.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -30,4 +31,5 @@ uuid.workspace = true
 
 [dev-dependencies]
 http-body-util = "0.1"
+tokio-util.workspace = true
 zip.workspace = true

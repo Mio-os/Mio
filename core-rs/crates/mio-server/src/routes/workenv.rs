@@ -36,6 +36,7 @@ pub fn workenv_routes() -> Router<Arc<AppState>> {
         )
         .route("/workspaces/{id}/name", patch(rename_workspace))
         .route("/workspaces/{id}/avatar", patch(update_workspace_avatar))
+        .route("/workspaces/{id}/export-zip", get(export_workspace_zip))
         // Keep put import used cleanly
         .route("/_workenv_noop", put(|| async { StatusCode::NOT_FOUND }))
 }
@@ -278,5 +279,29 @@ async fn delete_workspace(
             Json(BoolResponseDto { ok }).into_response()
         }
         Err(e) => internal_error(e),
+    }
+}
+
+async fn export_workspace_zip(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Response {
+    let Some(ws) = state.kernel.workspaces().get(&id) else {
+        return not_found(format!("Workspace '{id}' not found"));
+    };
+    let root = std::path::PathBuf::from(&ws.path);
+    match tokio::task::spawn_blocking(move || mio_tools::export_workspace_zip(&root)).await {
+        Ok(Ok(bytes)) => axum::response::Response::builder()
+            .status(StatusCode::OK)
+            .header(axum::http::header::CONTENT_TYPE, "application/zip")
+            .header(
+                axum::http::header::CONTENT_DISPOSITION,
+                format!("attachment; filename=\"workspace-{id}.zip\""),
+            )
+            .body(axum::body::Body::from(bytes))
+            .unwrap()
+            .into_response(),
+        Ok(Err(msg)) => (StatusCode::BAD_REQUEST, msg).into_response(),
+        Err(e) => internal_error(e.to_string()),
     }
 }
