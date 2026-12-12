@@ -29,6 +29,8 @@ const PHASE_LABELS: Record<string, string> = {
   CANCELLED: "已取消",
   EXPIRED: "已过期",
   PAUSED: "已暂停",
+  DELETING: "删除中",
+  DELETED: "已删除",
 };
 
 /** 创作库：视频生成输入台 + ComfyUI 动态参数 + 进行中/失败任务队列控制。 */
@@ -72,7 +74,7 @@ export function VideoComposerCard({
     };
   }, [profileId, loadWorkflow]);
 
-  const wfFields = workflow?.fields ?? workflow?.parameters ?? [];
+  const wfFields = workflow?.parameters ?? [];
   const queueTasks = videoTasks.filter((t) => t.phase !== "DONE");
 
   async function submit() {
@@ -93,17 +95,20 @@ export function VideoComposerCard({
       {wfFields.length > 0 && (
         <div className="grid grid-cols-1 gap-2.5 rounded-[14px] bg-[var(--mio-surface-container)]/50 p-3 sm:grid-cols-2">
           {wfFields.map((f, idx) => {
-            const key = f.key || f.name || `field_${idx}`;
+            const key = f.key || `field_${idx}`;
+            const defaultStr =
+              f.default === undefined || f.default === null ? "" : String(f.default);
+            const choices = f.choices ?? [];
             return (
               <label key={key} className="flex flex-col gap-1 text-[11.5px] text-[var(--mio-text-muted)]">
-                <span>{f.label || key}</span>
-                {f.options && f.options.length > 0 ? (
+                <span>{f.label || f.description || key}</span>
+                {choices.length > 0 ? (
                   <select
-                    value={fields[key] ?? f.defaultValue ?? ""}
+                    value={fields[key] ?? defaultStr}
                     onChange={(e) => setFields((prev) => ({ ...prev, [key]: e.target.value }))}
                     className={FIELD_CLS}
                   >
-                    {f.options.map((opt) => (
+                    {choices.map((opt) => (
                       <option key={opt} value={opt}>
                         {opt}
                       </option>
@@ -111,8 +116,9 @@ export function VideoComposerCard({
                   </select>
                 ) : (
                   <input
-                    value={fields[key] ?? f.defaultValue ?? ""}
+                    value={fields[key] ?? defaultStr}
                     onChange={(e) => setFields((prev) => ({ ...prev, [key]: e.target.value }))}
+                    placeholder={f.type ? `${f.type}` : undefined}
                     className={FIELD_CLS}
                   />
                 )}

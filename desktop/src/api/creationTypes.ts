@@ -6,26 +6,33 @@ export type ImageCreationMode = "SIMPLE" | "ADVANCED";
 export interface ImageCreationSource {
   mode: ImageCreationMode;
   bindingId: string;
-  origin: "LIBRARY" | "CHAT";
+  origin: "LIBRARY" | "TOOLCALL";
   prompt: string;
 }
 
+export interface ComfyTargetField {
+  node: string;
+  field: string;
+}
+
+/** 严格对齐双核 `ComfyParameter`（`key / type / targets / required / default / description / choices`）。 */
 export interface ComfyWorkflowField {
-  key?: string;
-  name?: string;
-  label?: string;
-  kind?: string;
-  defaultValue?: string;
-  options?: string[];
+  key: string;
+  type: string;
+  targets?: ComfyTargetField[];
   required?: boolean;
+  default?: string | number | boolean | null;
+  description?: string;
+  choices?: string[];
+  label?: string;
 }
 
 export interface ComfyWorkflow {
-  id?: string;
-  name?: string;
-  promptKey?: string;
-  fields?: ComfyWorkflowField[];
+  output?: string;
+  resultIndex?: number;
   parameters?: ComfyWorkflowField[];
+  issues?: Record<string, string>;
+  randomSeeds?: string[];
   [key: string]: unknown;
 }
 
@@ -68,6 +75,8 @@ export type VideoPhase =
   | "CANCELLED"
   | "EXPIRED"
   | "PAUSED"
+  | "DELETING"
+  | "DELETED"
   | "UNKNOWN";
 
 export interface VideoTask {

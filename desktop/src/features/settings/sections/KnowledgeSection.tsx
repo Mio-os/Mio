@@ -276,12 +276,15 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
                   </button>
                 </div>
                 {hits.map((h, i) => (
-                  <div key={i} className="rounded-[10px] bg-[var(--mio-surface-container)]/60 p-2.5 text-[12px]">
+                  <div
+                    key={h.chunkId || i}
+                    className="mio-slot-inset rounded-[10px] p-2.5 text-[12px]"
+                  >
                     <div className="flex justify-between text-[11px] text-[var(--mio-text-muted)]">
-                      <span>{h.documentName || "命中片段"}</span>
+                      <span>{h.docName || "命中片段"}</span>
                       <span>{(h.score * 100).toFixed(1)}%</span>
                     </div>
-                    <div className="mt-1 whitespace-pre-wrap text-[var(--mio-text)]">{h.content}</div>
+                    <div className="mt-1 whitespace-pre-wrap text-[var(--mio-text)]">{h.text}</div>
                   </div>
                 ))}
               </div>

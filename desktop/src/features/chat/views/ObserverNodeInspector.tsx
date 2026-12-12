@@ -275,12 +275,24 @@ export function ObserverNodeInspector({
                   <div className="rounded-[10px] border border-[var(--mio-border)]/65 px-3 py-2">
                     <div className="text-[11px] text-[var(--mio-text-muted)]">实时速率 / 首字</div>
                     <div className="mt-0.5 font-mono text-[12px] text-[var(--mio-text)]">
-                      {telemetry.liveStats?.tokensPerSecond
-                        ? `${telemetry.liveStats.tokensPerSecond.toFixed(1)} tok/s`
-                        : "—"}
-                      {telemetry.liveStats?.firstTokenMs
-                        ? ` · ${(telemetry.liveStats.firstTokenMs / 1000).toFixed(2)}s`
-                        : ""}
+                      {(() => {
+                        const st = telemetry.liveStats;
+                        const cTok = telemetry.liveUsage?.completionTokens ?? 0;
+                        const tps =
+                          st?.modelTimeMs && st.modelTimeMs > 0 && cTok > 0
+                            ? cTok / (st.modelTimeMs / 1000)
+                            : 0;
+                        const ttftMs =
+                          st?.ttftSumMs && st.ttftCount && st.ttftCount > 0
+                            ? st.ttftSumMs / st.ttftCount
+                            : 0;
+                        return (
+                          <>
+                            {tps > 0 ? `${tps.toFixed(1)} tok/s` : "—"}
+                            {ttftMs > 0 ? ` · ${(ttftMs / 1000).toFixed(2)}s` : ""}
+                          </>
+                        );
+                      })()}
                     </div>
                   </div>
                 </div>
@@ -293,7 +305,7 @@ export function ObserverNodeInspector({
                 <div className="text-[11.5px] font-medium text-[var(--mio-text-muted)]">
                   {liveReply ? "实时输出流预览" : "最近一轮输出摘要"}
                 </div>
-                <div className="max-h-[160px] overflow-y-auto rounded-[12px] border border-[var(--mio-border)]/65 bg-[var(--mio-surface)] p-3 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap text-[var(--mio-text)]">
+                <div className="mio-slot-code-block max-h-[160px] overflow-y-auto rounded-[12px] p-3 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap text-[var(--mio-text)]">
                   {extractText(liveOrLastParts).slice(-480) || "暂无输出"}
                 </div>
               </div>

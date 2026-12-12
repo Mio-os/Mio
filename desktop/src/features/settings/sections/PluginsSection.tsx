@@ -113,15 +113,16 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
     setInstalling(true);
     setError(null);
     try {
-      const installed = await client.installPlugin({
+      const installedManifest = await client.installPlugin({
         stagingPath: staged.stagingPath,
         confirmHighRisk: staged.risk.requiresSecondConfirm ? confirmHighRisk : false,
         removeSource: true,
       });
+      const fallbackName = staged.manifest.name || staged.manifest.id;
       setStaged(null);
       setConfirmHighRisk(false);
       await reload();
-      setNotice(`已安装插件：${installed.manifest.name || installed.manifest.id}`);
+      setNotice(`已安装插件：${installedManifest.name || installedManifest.id || fallbackName}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {

@@ -53,10 +53,9 @@ export function SessionStatsView({
     let promptTokens = 0;
     let completionTokens = 0;
     let totalDurationMs = 0;
+    let totalModelTimeMs = 0;
     let ttftSum = 0;
     let ttftCount = 0;
-    let tpsSum = 0;
-    let tpsCount = 0;
     let latestPromptTokens = 0;
 
     const toolMap = new Map<string, ToolStatRow>();
@@ -68,20 +67,20 @@ export function SessionStatsView({
       completionTokens += cTok;
       if (pTok > 0) latestPromptTokens = pTok;
 
+      const modelMs = m.stats?.modelTimeMs ?? 0;
+      const toolMs = m.stats?.toolTimeMs ?? 0;
       const dur =
-        m.stats?.durationMs ??
-        (m.finishedAt && m.createdAt && m.finishedAt > m.createdAt
-          ? m.finishedAt - m.createdAt
-          : 0);
+        modelMs + toolMs > 0
+          ? modelMs + toolMs
+          : m.finishedAt && m.createdAt && m.finishedAt > m.createdAt
+            ? m.finishedAt - m.createdAt
+            : 0;
       totalDurationMs += dur;
+      totalModelTimeMs += modelMs > 0 ? modelMs : dur;
 
-      if (m.stats?.firstTokenMs && m.stats.firstTokenMs > 0) {
-        ttftSum += m.stats.firstTokenMs;
-        ttftCount += 1;
-      }
-      if (m.stats?.tokensPerSecond && m.stats.tokensPerSecond > 0) {
-        tpsSum += m.stats.tokensPerSecond;
-        tpsCount += 1;
+      if (m.stats?.ttftSumMs && m.stats.ttftCount && m.stats.ttftCount > 0) {
+        ttftSum += m.stats.ttftSumMs;
+        ttftCount += m.stats.ttftCount;
       }
 
       for (const part of m.parts) {
@@ -149,7 +148,10 @@ export function SessionStatsView({
       latestPromptTokens,
       avgDurationMs: assistantList.length > 0 ? totalDurationMs / assistantList.length : 0,
       avgTtftMs: ttftCount > 0 ? ttftSum / ttftCount : 0,
-      avgTps: tpsCount > 0 ? tpsSum / tpsCount : 0,
+      avgTps:
+        completionTokens > 0 && totalModelTimeMs > 0
+          ? completionTokens / (totalModelTimeMs / 1000)
+          : 0,
       toolRows,
       totalToolCalls,
     };
@@ -162,13 +164,13 @@ export function SessionStatsView({
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-8 pt-5">
       <div className="mx-auto flex w-full max-w-[1060px] flex-col gap-4">
-        <div className="text-[15px] font-semibold text-[var(--mio-text)]">会话统计</div>
+        <div className="mio-ink-heading text-[15px] font-semibold">会话统计</div>
 
         {/* 1. 核心 4 指标卡 */}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <EntityCard>
             <div className="text-[12px] text-[var(--mio-text-muted)]">消息 / 轮次</div>
-            <div className="mt-1.5 font-mono text-[22px] font-semibold text-[var(--mio-text)]">
+            <div className="mio-ink-metric mt-1.5 font-mono text-[22px] font-semibold">
               {messages.length}
             </div>
             <div className="text-[11px] text-[var(--mio-text-muted)]">
@@ -178,7 +180,7 @@ export function SessionStatsView({
 
           <EntityCard>
             <div className="text-[12px] text-[var(--mio-text-muted)]">累计 Token</div>
-            <div className="mt-1.5 font-mono text-[22px] font-semibold text-[var(--mio-text)]">
+            <div className="mio-ink-metric mt-1.5 font-mono text-[22px] font-semibold">
               {summary.totalTokens.toLocaleString()}
             </div>
             <div className="text-[11px] text-[var(--mio-text-muted)]">
@@ -189,7 +191,7 @@ export function SessionStatsView({
 
           <EntityCard>
             <div className="text-[12px] text-[var(--mio-text-muted)]">平均耗时 / 首字</div>
-            <div className="mt-1.5 font-mono text-[22px] font-semibold text-[var(--mio-text)]">
+            <div className="mio-ink-metric mt-1.5 font-mono text-[22px] font-semibold">
               {fmtDur(summary.avgDurationMs)}
             </div>
             <div className="text-[11px] text-[var(--mio-text-muted)]">
@@ -199,8 +201,10 @@ export function SessionStatsView({
 
           <EntityCard>
             <div className="text-[12px] text-[var(--mio-text-muted)]">平均速率 / 工具调用</div>
-            <div className="mt-1.5 font-mono text-[22px] font-semibold text-[var(--mio-text)]">
-              {summary.avgTps > 0 ? `${summary.avgTps.toFixed(1)}` : "—"}
+            <div className="mt-1.5 font-mono text-[22px] font-semibold">
+              <span className="mio-ink-metric">
+                {summary.avgTps > 0 ? `${summary.avgTps.toFixed(1)}` : "—"}
+              </span>
               {summary.avgTps > 0 && (
                 <span className="ml-1 text-[12px] font-normal text-[var(--mio-text-muted)]">
                   tok/s
@@ -304,11 +308,21 @@ export function SessionStatsView({
                 .map((m, i) => {
                   const turnNo = summary.assistantList.length - i;
                   const toolCount = m.parts.filter((p) => p.type === "tool").length;
+                  const modelMs = m.stats?.modelTimeMs ?? 0;
+                  const toolMs = m.stats?.toolTimeMs ?? 0;
                   const dur =
-                    m.stats?.durationMs ??
-                    (m.finishedAt && m.createdAt && m.finishedAt > m.createdAt
-                      ? m.finishedAt - m.createdAt
-                      : 0);
+                    modelMs + toolMs > 0
+                      ? modelMs + toolMs
+                      : m.finishedAt && m.createdAt && m.finishedAt > m.createdAt
+                        ? m.finishedAt - m.createdAt
+                        : 0;
+                  const turnTtft =
+                    m.stats?.ttftSumMs && m.stats.ttftCount && m.stats.ttftCount > 0
+                      ? m.stats.ttftSumMs / m.stats.ttftCount
+                      : 0;
+                  const cTok = m.usage?.completionTokens ?? 0;
+                  const tpsBaseMs = modelMs > 0 ? modelMs : dur;
+                  const turnTps = cTok > 0 && tpsBaseMs > 0 ? cTok / (tpsBaseMs / 1000) : 0;
                   return (
                     <div
                       key={m.id}
@@ -320,13 +334,13 @@ export function SessionStatsView({
                       <div className="flex flex-wrap items-center gap-3 text-[var(--mio-text-muted)]">
                         <span>
                           入 {(m.usage?.promptTokens ?? 0).toLocaleString()} / 出{" "}
-                          {(m.usage?.completionTokens ?? 0).toLocaleString()}
+                          {cTok.toLocaleString()}
                         </span>
-                        <span>首字 {fmtDur(m.stats?.firstTokenMs ?? 0)}</span>
+                        <span>首字 {fmtDur(turnTtft)}</span>
                         <span>耗时 {fmtDur(dur)}</span>
-                        {m.stats?.tokensPerSecond ? (
+                        {turnTps > 0 ? (
                           <span className="text-[var(--mio-accent)]">
-                            {m.stats.tokensPerSecond.toFixed(1)} tok/s
+                            {turnTps.toFixed(1)} tok/s
                           </span>
                         ) : null}
                         {toolCount > 0 && <span>{toolCount} 工具</span>}
