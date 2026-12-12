@@ -14,11 +14,9 @@ use mio_kernel::AgentKernel;
 use mio_server::auth::ServerAuth;
 use mio_server::event_bus::ServerEventBus;
 use mio_server::{build_router, AppState};
-use mio_tools::ToolCallContext;
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
 use tokio::net::TcpListener;
-use tokio_util::sync::CancellationToken;
 use tower::ServiceExt;
 
 /// 构造带有效 PNG 头（含 16x16 IHDR）的最小字节样本。
@@ -270,26 +268,10 @@ async fn batch4_image_comfy_video_and_voice_pipelines_e2e() {
         .upload("generated.png", "image/png", &generated_bytes)
         .unwrap();
     let media_ref = uploaded.reference;
-
-    let ctx = ToolCallContext {
-        session_id: "s-b4".into(),
-        call_id: "c-b4".into(),
-        workspace_root: tmp_dir.clone(),
-        cancel: CancellationToken::new(),
-        knowledge_base_id: None,
-    };
-    let mut ri_args = Map::new();
-    ri_args.insert("path".into(), json!(media_ref));
-    let ri_res = kernel
-        .tools()
-        .get("read_image")
-        .unwrap()
-        .invoke(&ri_args, &ctx)
-        .await;
-    assert!(!ri_res.is_error, "{}", ri_res.text);
-    let ri_json: Value = serde_json::from_str(&ri_res.text).unwrap();
-    assert_eq!(ri_json["width"], 16);
-    assert_eq!(ri_json["height"], 16);
+    assert!(kernel.tools().get("read_image").is_none(), "read_image must be removed to match JVM");
+    let (meta, saved_path) = kernel.media().get(&media_ref).expect("media stored");
+    assert_eq!(meta.mime, "image/png");
+    assert_eq!(std::fs::read(&saved_path).unwrap(), png_bytes);
 
     // 4. ComfyUI 提交（POST /api/v1/creation/comfy/jobs/submit 含 {{prompt}}/{{seed}} 注入）+ 查单任务
     let comfy_sub = app

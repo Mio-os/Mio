@@ -39,6 +39,9 @@ pub struct SubagentDispatchDto {
     pub require_result: bool,
     #[serde(default)]
     pub model_id: Option<String>,
+    /// 可选权限收窄档位（`"plan"` / `"guarded"` / `"full"`），只收不放、不得宽于父会话当前权限。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub permission_mode: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

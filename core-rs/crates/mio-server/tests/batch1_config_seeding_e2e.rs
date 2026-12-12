@@ -342,8 +342,8 @@ async fn batch1_seeding_global_config_thinking_modalities_and_tool_filter_e2e() 
             .collect();
         assert!(tool_names.contains(&"search_tools"), "checked search group must include search_tools");
         assert!(tool_names.contains(&"web_search"), "checked web_search_api group must include web_search");
-        assert!(tool_names.contains(&"web_grab"), "checked webgrab group must include web_grab");
-        assert!(!tool_names.contains(&"memory_list"), "unchecked memory group stays out");
+        assert!(tool_names.contains(&"url_content"), "checked webgrab group must include url_content");
+        assert!(!tool_names.contains(&"memory_read"), "unchecked memory group stays out");
     }
 
     // 6. 验证 ToolCallContext.knowledge_base_id 定向命中第二个知识库

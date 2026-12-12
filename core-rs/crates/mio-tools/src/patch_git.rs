@@ -1,5 +1,4 @@
-//! 工作区高级工具：`workenv_apply_patch`（多文件 Unified Diff 原子应用与零脏写回滚）、
-//! `workenv_git`（工作区 Git 常用读写命令）与工作区 ZIP 打包导出（20MB 护栏）。
+//! 工作区补丁与导出：`workenv_apply_patch`（多文件 Unified Diff 原子应用与零脏写回滚）与工作区 ZIP 打包导出（20MB 护栏）。
 
 use crate::registry::{resolve_safe_path, Tool, ToolCallContext, ToolResult};
 use async_trait::async_trait;
@@ -10,12 +9,10 @@ use serde_json::{json, Map, Value};
 use std::fs;
 use std::io::{Cursor, Write};
 use std::path::{Path, PathBuf};
-use tokio::process::Command;
 use zip::write::SimpleFileOptions;
 use zip::ZipWriter;
 
 const MAX_EXPORT_ZIP_BYTES: u64 = 20 * 1024 * 1024;
-const MAX_GIT_OUTPUT_CHARS: usize = 24_000;
 
 #[derive(Debug, Clone)]
 struct FilePatch {
@@ -357,134 +354,6 @@ fn find_nearby_match(
         }
     }
     None
-}
-
-/// 工作区 Git 轻量工具（`status` / `diff` / `log` / `branch` / `checkout`）。
-pub struct WorkEnvGitTool;
-
-#[async_trait]
-impl Tool for WorkEnvGitTool {
-    fn name(&self) -> &str {
-        "workenv_git"
-    }
-
-    fn access(&self) -> ToolAccess {
-        ToolAccess::Write
-    }
-
-    fn definition(&self) -> ToolDefinition {
-        ToolDefinition {
-            name: self.name().into(),
-            description: "在当前工作区执行常用 Git 操作（status / diff / log / branch / checkout）。".into(),
-            input_schema: json!({
-                "type": "object",
-                "properties": {
-                    "action": {
-                        "type": "string",
-                        "enum": ["status", "diff", "log", "branch", "checkout"],
-                        "description": "Git 子命令"
-                    },
-                    "target": {
-                        "type": "string",
-                        "description": "可选目标：diff 路径/分支名，checkout 分支或提交哈希"
-                    },
-                    "limit": {
-                        "type": "integer",
-                        "description": "log 条数上限（默认 15，最大 50）"
-                    },
-                    "staged": {
-                        "type": "boolean",
-                        "description": "diff 是否仅查看暂存区（--cached）"
-                    }
-                },
-                "required": ["action"]
-            }),
-        }
-    }
-
-    async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
-        let Some(action) = args.get("action").and_then(Value::as_str) else {
-            return ToolResult::err("缺少参数 action。");
-        };
-        let target = args
-            .get("target")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty());
-        let mut git_args: Vec<String> = Vec::new();
-        match action {
-            "status" => {
-                git_args.extend(["status".into(), "--short".into(), "--branch".into()]);
-            }
-            "diff" => {
-                git_args.push("diff".into());
-                if args.get("staged").and_then(Value::as_bool).unwrap_or(false) {
-                    git_args.push("--cached".into());
-                }
-                if let Some(t) = target {
-                    git_args.push("--".into());
-                    git_args.push(t.to_string());
-                }
-            }
-            "log" => {
-                let limit = args
-                    .get("limit")
-                    .and_then(Value::as_u64)
-                    .unwrap_or(15)
-                    .clamp(1, 50);
-                git_args.extend([
-                    "log".into(),
-                    format!("-n{limit}"),
-                    "--oneline".into(),
-                    "--decorate".into(),
-                ]);
-            }
-            "branch" => {
-                git_args.extend(["branch".into(), "-vv".into()]);
-            }
-            "checkout" => {
-                let Some(t) = target else {
-                    return ToolResult::err("checkout 需要提供 target 分支或提交名。");
-                };
-                if t.starts_with('-') {
-                    return ToolResult::err("非法分支或目标名称。");
-                }
-                git_args.extend(["checkout".into(), t.to_string()]);
-            }
-            other => return ToolResult::err(format!("不支持的 Git 操作：{other}")),
-        }
-
-        let output = Command::new("git")
-            .args(&git_args)
-            .current_dir(&ctx.workspace_root)
-            .output()
-            .await;
-
-        match output {
-            Ok(out) => {
-                let stdout = String::from_utf8_lossy(&out.stdout);
-                let stderr = String::from_utf8_lossy(&out.stderr);
-                let combined = if stderr.trim().is_empty() {
-                    stdout.to_string()
-                } else if stdout.trim().is_empty() {
-                    stderr.to_string()
-                } else {
-                    format!("{stdout}\n{stderr}")
-                };
-                let trimmed: String = combined.chars().take(MAX_GIT_OUTPUT_CHARS).collect();
-                if out.status.success() {
-                    if trimmed.trim().is_empty() {
-                        ToolResult::ok("（无输出）")
-                    } else {
-                        ToolResult::ok(trimmed)
-                    }
-                } else {
-                    ToolResult::err(format!("git {action} 失败：\n{trimmed}"))
-                }
-            }
-            Err(e) => ToolResult::err(format!("无法启动 git 进程：{e}")),
-        }
-    }
 }
 
 /// 打包工作区目录为 ZIP 字节流（内置 20MB 总大小上限，自动跳过 `.git` / `target` / `node_modules`）。

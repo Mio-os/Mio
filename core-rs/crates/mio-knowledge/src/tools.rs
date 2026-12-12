@@ -3,8 +3,8 @@ use crate::memory_db::MemoryStore;
 use async_trait::async_trait;
 use mio_llm::ToolDefinition;
 use mio_model::{
-    KnowledgeSearchResult, MemoryCategory, MemoryScope, MemoryScopeType, MemoryWriteResult,
-    ToolAccess,
+    KnowledgeSearchResult, MemoryCategory, MemoryFile, MemoryScope, MemoryScopeType,
+    MemoryWriteResult, ToolAccess,
 };
 use mio_tools::{Tool, ToolCallContext, ToolResult};
 use serde_json::{json, Map, Value};
@@ -48,7 +48,10 @@ impl Tool for SearchKnowledgeTool {
     }
 
     async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
-        let Some(query) = args.get("query").and_then(Value::as_str).filter(|s| !s.trim().is_empty())
+        let Some(query) = args
+            .get("query")
+            .and_then(Value::as_str)
+            .filter(|s| !s.trim().is_empty())
         else {
             return ToolResult::err("缺少检索参数 query。");
         };
@@ -112,62 +115,9 @@ impl Tool for SearchKnowledgeTool {
     }
 }
 
-/// 列出两层记忆文件（`GLOBAL` / `WORKSPACE`）。
-pub struct MemoryListTool {
-    pub store: MemoryStore,
-}
+// ── 长期记忆四件套（1:1 对齐 JVM `MemoryReadTool` & `MemoryWriteTools`）────────
 
-#[async_trait]
-impl Tool for MemoryListTool {
-    fn name(&self) -> &str {
-        "memory_list"
-    }
-
-    fn access(&self) -> ToolAccess {
-        ToolAccess::Read
-    }
-
-    fn definition(&self) -> ToolDefinition {
-        ToolDefinition {
-            name: self.name().into(),
-            description: "列出全局或指定工作区下的记忆文件摘要与版本号。".into(),
-            input_schema: json!({
-                "type": "object",
-                "properties": {
-                    "scope_type": { "type": "string", "enum": ["GLOBAL", "WORKSPACE"], "default": "GLOBAL" },
-                    "scope_id": { "type": "string", "description": "工作区 ID（GLOBAL 时留空）" }
-                }
-            }),
-        }
-    }
-
-    async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
-        let scope = parse_scope(args);
-        match self.store.run_blocking(move |s| s.get_files(&scope)).await {
-            Ok(files) if files.is_empty() => ToolResult::ok("暂无记忆文件。"),
-            Ok(files) => {
-                let lines: Vec<String> = files
-                    .into_iter()
-                    .map(|f| {
-                        let pin = if f.pinned { " [常驻]" } else { "" };
-                        format!(
-                            "- [{}] {}{} (ver={}) {}",
-                            f.category.as_db_str(),
-                            f.name,
-                            pin,
-                            f.version,
-                            f.description
-                        )
-                    })
-                    .collect();
-                ToolResult::ok(lines.join("\n"))
-            }
-            Err(e) => ToolResult::err(format!("读取记忆列表失败：{e}")),
-        }
-    }
-}
-
-/// 读取单个记忆文件正文与乐观锁版本号。
+/// `memory_read`：不传 `names` 返回清单（按用户画像/综合记忆分组）；传 `names` 读取全文与 version。
 pub struct MemoryReadTool {
     pub store: MemoryStore,
 }
@@ -185,41 +135,97 @@ impl Tool for MemoryReadTool {
     fn definition(&self) -> ToolDefinition {
         ToolDefinition {
             name: self.name().into(),
-            description: "读取指定记忆文件完整内容与乐观锁 version。".into(),
+            description: "读取记忆。不带 names 参数时返回记忆文件清单（按「用户画像 / 综合记忆」两栏分组）；带 names 时读取具体文件全文与乐观锁 version。".into(),
             input_schema: json!({
                 "type": "object",
                 "properties": {
-                    "scope_type": { "type": "string", "enum": ["GLOBAL", "WORKSPACE"], "default": "GLOBAL" },
-                    "scope_id": { "type": "string" },
-                    "category": { "type": "string", "enum": ["PROFILE", "COMPREHENSIVE"], "default": "COMPREHENSIVE" },
-                    "name": { "type": "string" }
-                },
-                "required": ["name"]
+                    "names": {
+                        "type": "array",
+                        "items": { "type": "string" },
+                        "maxItems": 20,
+                        "description": "要读取的文件名列表；缺省返回记忆清单"
+                    },
+                    "scope": {
+                        "type": "string",
+                        "enum": ["workspace", "global"],
+                        "description": "级：workspace = 工作区记忆 / global = 用户全局记忆"
+                    },
+                    "category": {
+                        "type": "string",
+                        "enum": ["comprehensive", "profile"],
+                        "description": "栏：comprehensive = 综合记忆（缺省）/ profile = 用户画像"
+                    }
+                }
             }),
         }
     }
 
     async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
-        let Some(name) = args.get("name").and_then(Value::as_str).filter(|s| !s.trim().is_empty())
-        else {
-            return ToolResult::err("缺少参数 name。");
-        };
+        let names = parse_names(args);
         let scope = parse_scope(args);
-        let cat = parse_category(args);
-        let name_owned = name.to_string();
-        match self
-            .store
-            .run_blocking(move |s| s.get_file(&scope, cat, &name_owned))
-            .await
-        {
-            Ok(Some(f)) => ToolResult::ok(format!("version: {}\n\n{}", f.version, f.content)),
-            Ok(None) => ToolResult::err(format!("记忆文件「{name}」不存在。")),
-            Err(e) => ToolResult::err(format!("读取记忆失败：{e}")),
+        if names.is_empty() {
+            let global_files = self
+                .store
+                .run_blocking(|s| s.get_files(&MemoryScope::global()))
+                .await
+                .unwrap_or_default();
+            let mut out = String::new();
+            if scope.scope_type == MemoryScopeType::Workspace && !scope.id.is_empty() {
+                let ws_scope = scope.clone();
+                let ws_files = self
+                    .store
+                    .run_blocking(move |s| s.get_files(&ws_scope))
+                    .await
+                    .unwrap_or_default();
+                out.push_str("<memory_workspace_listing>\n");
+                append_listing(&mut out, &ws_files);
+                out.push_str("</memory_workspace_listing>\n\n");
+            }
+            out.push_str("<memory_listing>\n");
+            append_listing(&mut out, &global_files);
+            out.push_str("</memory_listing>");
+            return ToolResult::ok(out);
         }
+
+        let cat = parse_category(args);
+        let mut out = String::new();
+        let mut not_found = Vec::new();
+        for raw in names {
+            let sc = scope.clone();
+            let name_owned = raw.clone();
+            match self
+                .store
+                .run_blocking(move |s| s.get_file(&sc, cat, &name_owned))
+                .await
+            {
+                Ok(Some(f)) => {
+                    let src = format!(
+                        "{}/{}/{}/{}@{}",
+                        scope.scope_type.as_db_str(),
+                        scope.id,
+                        f.category.as_db_str(),
+                        f.name,
+                        f.version
+                    );
+                    out.push_str(&format!(
+                        "<memory_file source=\"{src}\" name=\"{}\" version=\"{}\">\n{}\n</memory_file>\n\n",
+                        f.name,
+                        f.version,
+                        f.content.trim()
+                    ));
+                }
+                Ok(None) => not_found.push(raw),
+                Err(e) => return ToolResult::err(format!("读取记忆失败：{e}")),
+            }
+        }
+        if !not_found.is_empty() {
+            out.push_str(&format!("not_found: {}", not_found.join(", ")));
+        }
+        ToolResult::ok(out.trim().to_string())
     }
 }
 
-/// 写入记忆文件（支持 `if_version` 乐观锁防并发覆盖）。
+/// `memory_write`：新建或整体覆写一份长期记忆文件（支持 `if_version` 乐观锁）。
 pub struct MemoryWriteTool {
     pub store: MemoryStore,
 }
@@ -231,22 +237,23 @@ impl Tool for MemoryWriteTool {
     }
 
     fn access(&self) -> ToolAccess {
-        ToolAccess::Write
+        ToolAccess::Change
     }
 
     fn definition(&self) -> ToolDefinition {
         ToolDefinition {
             name: self.name().into(),
-            description: "创建或覆盖指定作用域的记忆文件（支持 if_version 乐观锁）。".into(),
+            description: "新建或整体覆写一份长期记忆文件（局部修改请用 memory_edit）；支持 scope / category / if_version 乐观锁。".into(),
             input_schema: json!({
                 "type": "object",
                 "properties": {
-                    "scope_type": { "type": "string", "enum": ["GLOBAL", "WORKSPACE"], "default": "GLOBAL" },
-                    "scope_id": { "type": "string" },
-                    "category": { "type": "string", "enum": ["PROFILE", "COMPREHENSIVE"], "default": "COMPREHENSIVE" },
-                    "name": { "type": "string" },
-                    "content": { "type": "string" },
-                    "if_version": { "type": "string" }
+                    "name": { "type": "string", "description": "文件名（简洁主题词，同主题合并进已有文件）" },
+                    "content": { "type": "string", "description": "完整新内容（markdown）" },
+                    "scope": { "type": "string", "enum": ["workspace", "global"] },
+                    "category": { "type": "string", "enum": ["comprehensive", "profile"] },
+                    "if_version": { "type": "string", "description": "最近读到的版本号，新建传 \"new\"" },
+                    "source": { "type": "string" },
+                    "forget": { "type": "boolean" }
                 },
                 "required": ["name", "content"]
             }),
@@ -254,51 +261,37 @@ impl Tool for MemoryWriteTool {
     }
 
     async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
-        let Some(name) = args.get("name").and_then(Value::as_str) else {
-            return ToolResult::err("缺少参数 name。");
+        let Some(name) = args.get("name").and_then(Value::as_str).filter(|s| !s.trim().is_empty())
+        else {
+            return ToolResult::err("❌ 缺少参数 name。");
         };
         let Some(content) = args.get("content").and_then(Value::as_str) else {
-            return ToolResult::err("缺少参数 content。");
+            return ToolResult::err("❌ 缺少参数 content。");
         };
         let scope = parse_scope(args);
         let cat = parse_category(args);
-        let if_ver = args
-            .get("if_version")
-            .and_then(Value::as_str)
-            .map(str::to_string);
-        let name_owned = name.to_string();
-        let content_owned = content.to_string();
-
-        match self
-            .store
-            .run_blocking(move |s| {
-                s.write_file(&scope, cat, &name_owned, &content_owned, if_ver.as_deref())
-            })
-            .await
-        {
-            Ok(MemoryWriteResult::Success { file: Some(f) }) => {
-                ToolResult::ok(format!("已保存记忆「{}」(ver={})。", f.name, f.version))
-            }
-            Ok(MemoryWriteResult::Success { file: None }) => ToolResult::ok("记忆已更新。"),
-            Ok(MemoryWriteResult::Conflict { current }) => ToolResult::err(format!(
-                "版本冲突：当前最新版本为 {}，请重新读取后合并重试。",
-                current.map(|c| c.version).unwrap_or_else(|| "不存在".into())
-            )),
-            Ok(MemoryWriteResult::Rejected { reason }) => ToolResult::err(reason),
-            Err(e) => ToolResult::err(format!("写入记忆失败：{e}")),
-        }
+        let if_ver = args.get("if_version").and_then(Value::as_str).map(str::to_string);
+        let n = name.to_string();
+        let c = content.to_string();
+        format_memory_write_result(
+            name,
+            self.store
+                .run_blocking(move |s| s.write_file(&scope, cat, &n, &c, if_ver.as_deref()))
+                .await,
+            "写入记忆失败",
+        )
     }
 }
 
-/// 局部替换记忆文件中的精确片段（支持 `if_version` 乐观锁）。
-pub struct MemoryReplaceTool {
+/// `memory_edit`：精确替换记忆文件中的唯一片段（`new_str` 留空时删除匹配片段）。
+pub struct MemoryEditTool {
     pub store: MemoryStore,
 }
 
 #[async_trait]
-impl Tool for MemoryReplaceTool {
+impl Tool for MemoryEditTool {
     fn name(&self) -> &str {
-        "memory_replace"
+        "memory_edit"
     }
 
     fn access(&self) -> ToolAccess {
@@ -308,110 +301,51 @@ impl Tool for MemoryReplaceTool {
     fn definition(&self) -> ToolDefinition {
         ToolDefinition {
             name: self.name().into(),
-            description: "精确替换记忆文件中的唯一片段（支持 if_version 乐观锁）。".into(),
+            description: "在记忆文件里做一处精确替换（old_str 必须在文件中唯一）。new_str 留空时删除匹配片段。".into(),
             input_schema: json!({
                 "type": "object",
                 "properties": {
-                    "scope_type": { "type": "string", "enum": ["GLOBAL", "WORKSPACE"], "default": "GLOBAL" },
-                    "scope_id": { "type": "string" },
-                    "category": { "type": "string", "enum": ["PROFILE", "COMPREHENSIVE"], "default": "COMPREHENSIVE" },
-                    "name": { "type": "string" },
-                    "old_str": { "type": "string" },
-                    "new_str": { "type": "string" },
-                    "if_version": { "type": "string" }
+                    "name": { "type": "string", "description": "文件名" },
+                    "old_str": { "type": "string", "description": "要替换的原文（须唯一）" },
+                    "new_str": { "type": "string", "description": "替换后的文本；留空时删除 old_str 匹配的片段" },
+                    "scope": { "type": "string", "enum": ["workspace", "global"] },
+                    "category": { "type": "string", "enum": ["comprehensive", "profile"] },
+                    "if_version": { "type": "string", "description": "最近一次读到的 version" },
+                    "source": { "type": "string" },
+                    "forget": { "type": "boolean" }
                 },
-                "required": ["name", "old_str", "new_str"]
+                "required": ["name", "old_str"]
             }),
         }
     }
 
     async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
-        let Some(name) = args.get("name").and_then(Value::as_str) else {
-            return ToolResult::err("缺少参数 name。");
+        let Some(name) = args.get("name").and_then(Value::as_str).filter(|s| !s.trim().is_empty())
+        else {
+            return ToolResult::err("❌ 缺少参数 name。");
         };
-        let Some(old_str) = args.get("old_str").and_then(Value::as_str) else {
-            return ToolResult::err("缺少参数 old_str。");
+        let Some(old_str) = args.get("old_str").and_then(Value::as_str).filter(|s| !s.is_empty())
+        else {
+            return ToolResult::err("❌ 缺少参数 old_str。");
         };
-        let Some(new_str) = args.get("new_str").and_then(Value::as_str) else {
-            return ToolResult::err("缺少参数 new_str。");
-        };
+        let new_str = args.get("new_str").and_then(Value::as_str).unwrap_or("");
         let scope = parse_scope(args);
         let cat = parse_category(args);
-        let if_ver = args
-            .get("if_version")
-            .and_then(Value::as_str)
-            .map(str::to_string);
+        let if_ver = args.get("if_version").and_then(Value::as_str).map(str::to_string);
         let n = name.to_string();
         let o = old_str.to_string();
         let nw = new_str.to_string();
         format_memory_write_result(
+            name,
             self.store
                 .run_blocking(move |s| s.replace_in_file(&scope, cat, &n, &o, &nw, if_ver.as_deref()))
                 .await,
-            "替换记忆失败",
+            "编辑记忆失败",
         )
     }
 }
 
-/// 向记忆文件末尾追加一行事实（不存在时自动新建，支持 `if_version` 乐观锁）。
-pub struct MemoryAppendTool {
-    pub store: MemoryStore,
-}
-
-#[async_trait]
-impl Tool for MemoryAppendTool {
-    fn name(&self) -> &str {
-        "memory_append"
-    }
-
-    fn access(&self) -> ToolAccess {
-        ToolAccess::Write
-    }
-
-    fn definition(&self) -> ToolDefinition {
-        ToolDefinition {
-            name: self.name().into(),
-            description: "向指定记忆文件末尾追加一条新事实（文件不存在时自动创建）。".into(),
-            input_schema: json!({
-                "type": "object",
-                "properties": {
-                    "scope_type": { "type": "string", "enum": ["GLOBAL", "WORKSPACE"], "default": "GLOBAL" },
-                    "scope_id": { "type": "string" },
-                    "category": { "type": "string", "enum": ["PROFILE", "COMPREHENSIVE"], "default": "COMPREHENSIVE" },
-                    "name": { "type": "string" },
-                    "line": { "type": "string" },
-                    "if_version": { "type": "string" }
-                },
-                "required": ["name", "line"]
-            }),
-        }
-    }
-
-    async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
-        let Some(name) = args.get("name").and_then(Value::as_str) else {
-            return ToolResult::err("缺少参数 name。");
-        };
-        let Some(line) = args.get("line").and_then(Value::as_str) else {
-            return ToolResult::err("缺少参数 line。");
-        };
-        let scope = parse_scope(args);
-        let cat = parse_category(args);
-        let if_ver = args
-            .get("if_version")
-            .and_then(Value::as_str)
-            .map(str::to_string);
-        let n = name.to_string();
-        let l = line.to_string();
-        format_memory_write_result(
-            self.store
-                .run_blocking(move |s| s.append_to_file(&scope, cat, &n, &l, if_ver.as_deref()))
-                .await,
-            "追加记忆失败",
-        )
-    }
-}
-
-/// 删除指定记忆文件（支持 `if_version` 乐观锁）。
+/// `memory_delete`：删除指定记忆文件（支持 `if_version` 乐观锁）。
 pub struct MemoryDeleteTool {
     pub store: MemoryStore,
 }
@@ -423,21 +357,21 @@ impl Tool for MemoryDeleteTool {
     }
 
     fn access(&self) -> ToolAccess {
-        ToolAccess::Write
+        ToolAccess::Change
     }
 
     fn definition(&self) -> ToolDefinition {
         ToolDefinition {
             name: self.name().into(),
-            description: "删除不再需要的记忆文件（支持 if_version 乐观锁防误删）。".into(),
+            description: "删除一份记忆文件（支持 if_version 乐观锁防误删）。".into(),
             input_schema: json!({
                 "type": "object",
                 "properties": {
-                    "scope_type": { "type": "string", "enum": ["GLOBAL", "WORKSPACE"], "default": "GLOBAL" },
-                    "scope_id": { "type": "string" },
-                    "category": { "type": "string", "enum": ["PROFILE", "COMPREHENSIVE"], "default": "COMPREHENSIVE" },
-                    "name": { "type": "string" },
-                    "if_version": { "type": "string" }
+                    "name": { "type": "string", "description": "文件名" },
+                    "scope": { "type": "string", "enum": ["workspace", "global"] },
+                    "category": { "type": "string", "enum": ["comprehensive", "profile"] },
+                    "if_version": { "type": "string" },
+                    "forget": { "type": "boolean" }
                 },
                 "required": ["name"]
             }),
@@ -445,17 +379,16 @@ impl Tool for MemoryDeleteTool {
     }
 
     async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
-        let Some(name) = args.get("name").and_then(Value::as_str) else {
-            return ToolResult::err("缺少参数 name。");
+        let Some(name) = args.get("name").and_then(Value::as_str).filter(|s| !s.trim().is_empty())
+        else {
+            return ToolResult::err("❌ 缺少参数 name。");
         };
         let scope = parse_scope(args);
         let cat = parse_category(args);
-        let if_ver = args
-            .get("if_version")
-            .and_then(Value::as_str)
-            .map(str::to_string);
+        let if_ver = args.get("if_version").and_then(Value::as_str).map(str::to_string);
         let n = name.to_string();
         format_memory_write_result(
+            name,
             self.store
                 .run_blocking(move |s| s.delete_file(&scope, cat, &n, if_ver.as_deref()))
                 .await,
@@ -464,25 +397,76 @@ impl Tool for MemoryDeleteTool {
     }
 }
 
+fn append_listing(out: &mut String, files: &[MemoryFile]) {
+    if files.is_empty() {
+        out.push_str("(no files yet)\n");
+        return;
+    }
+    for (cat, label) in [
+        (MemoryCategory::Profile, "用户画像"),
+        (MemoryCategory::Comprehensive, "综合记忆"),
+    ] {
+        let subset: Vec<&MemoryFile> = files.iter().filter(|f| f.category == cat).collect();
+        if subset.is_empty() {
+            continue;
+        }
+        out.push_str(&format!("[{label}]\n"));
+        for f in subset {
+            let desc = if f.description.trim().is_empty() {
+                String::new()
+            } else {
+                format!(" | {}", f.description.trim())
+            };
+            out.push_str(&format!("{}{desc} | version: {}\n", f.name, f.version));
+        }
+    }
+}
+
+fn parse_names(args: &Map<String, Value>) -> Vec<String> {
+    if let Some(v) = args.get("names") {
+        match v {
+            Value::Array(arr) => {
+                return arr
+                    .iter()
+                    .filter_map(|i| i.as_str().map(str::trim).filter(|s| !s.is_empty()).map(ToOwned::to_owned))
+                    .take(20)
+                    .collect();
+            }
+            Value::String(s) if !s.trim().is_empty() => return vec![s.trim().to_string()],
+            _ => {}
+        }
+    }
+    if let Some(single) = args.get("name").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) {
+        return vec![single.to_string()];
+    }
+    Vec::new()
+}
+
 fn format_memory_write_result(
+    name: &str,
     res: Result<MemoryWriteResult, crate::knowledge_db::KnowledgeError>,
     err_prefix: &str,
 ) -> ToolResult {
     match res {
         Ok(MemoryWriteResult::Success { file: Some(f) }) => {
-            ToolResult::ok(format!("已保存记忆「{}」(ver={})。", f.name, f.version))
+            ToolResult::ok(format!("已写入 {}（version={}）。", f.name, f.version))
         }
-        Ok(MemoryWriteResult::Success { file: None }) => ToolResult::ok("记忆已更新。"),
-        Ok(MemoryWriteResult::Conflict { current }) => ToolResult::err(format!(
-            "版本冲突：当前最新版本为 {}，请重新读取后合并重试。",
-            current.map(|c| c.version).unwrap_or_else(|| "不存在".into())
-        )),
-        Ok(MemoryWriteResult::Rejected { reason }) => ToolResult::err(reason),
+        Ok(MemoryWriteResult::Success { file: None }) => ToolResult::ok(format!("已删除 {name}。")),
+        Ok(MemoryWriteResult::Conflict { current }) => match current {
+            Some(c) => ToolResult::err(format!(
+                "❌ 版本冲突：{name} 已被修改。请把你的改动合并进最新内容后重试。\ncurrent_version: {}\ncurrent_content:\n{}",
+                c.version, c.content
+            )),
+            None => ToolResult::err(format!(
+                "❌ 版本冲突：{name} 不存在。请先用 memory_write 新建（if_version=\"new\"）。"
+            )),
+        },
+        Ok(MemoryWriteResult::Rejected { reason }) => ToolResult::err(format!("❌ {reason}")),
         Err(e) => ToolResult::err(format!("{err_prefix}：{e}")),
     }
 }
 
-/// 将知识库与完整 6 件套记忆工具注册进 `mio_tools::ToolRegistry`。
+/// 将知识库与标准 4 件套记忆工具注册进 `mio_tools::ToolRegistry`（1:1 对齐 JVM）。
 pub fn register_knowledge_and_memory_tools(
     registry: &mut mio_tools::ToolRegistry,
     knowledge: KnowledgeStore,
@@ -501,35 +485,35 @@ pub fn register_knowledge_and_memory_tools_with_searcher(
         store: knowledge,
         searcher,
     }));
-    registry.register(Arc::new(MemoryListTool {
-        store: memory.clone(),
-    }));
     registry.register(Arc::new(MemoryReadTool {
         store: memory.clone(),
     }));
     registry.register(Arc::new(MemoryWriteTool {
         store: memory.clone(),
     }));
-    registry.register(Arc::new(MemoryReplaceTool {
-        store: memory.clone(),
-    }));
-    registry.register(Arc::new(MemoryAppendTool {
+    registry.register(Arc::new(MemoryEditTool {
         store: memory.clone(),
     }));
     registry.register(Arc::new(MemoryDeleteTool { store: memory }));
 }
 
 fn parse_scope(args: &Map<String, Value>) -> MemoryScope {
-    let st = args
-        .get("scope_type")
+    let raw = args
+        .get("scope")
+        .or_else(|| args.get("scope_type"))
         .and_then(Value::as_str)
-        .map(MemoryScopeType::parse_db)
-        .unwrap_or(MemoryScopeType::Global);
+        .unwrap_or("global");
     let sid = args
         .get("scope_id")
         .and_then(Value::as_str)
         .unwrap_or("")
+        .trim()
         .to_string();
+    let st = if raw.eq_ignore_ascii_case("workspace") && !sid.is_empty() {
+        MemoryScopeType::Workspace
+    } else {
+        MemoryScopeType::Global
+    };
     MemoryScope {
         scope_type: st,
         id: sid,
@@ -538,8 +522,14 @@ fn parse_scope(args: &Map<String, Value>) -> MemoryScope {
 }
 
 fn parse_category(args: &Map<String, Value>) -> MemoryCategory {
-    args.get("category")
+    match args
+        .get("category")
         .and_then(Value::as_str)
-        .map(MemoryCategory::parse_db)
-        .unwrap_or(MemoryCategory::Comprehensive)
+        .map(str::trim)
+        .map(str::to_ascii_lowercase)
+        .as_deref()
+    {
+        Some("profile") => MemoryCategory::Profile,
+        _ => MemoryCategory::Comprehensive,
+    }
 }

@@ -32,9 +32,7 @@ pub use device_tools::register_device_tools;
 pub use google_tools::register_google_tools;
 pub use interaction::{AskUserTool, InteractionHub, PresentTool, TodoReadTool, TodoWriteTool};
 pub use mcp::{McpClient, McpRemoteTool, McpToolAdapter};
-pub use patch_git::{
-    apply_unified_patch_atomic, export_workspace_zip, WorkEnvApplyPatchTool, WorkEnvGitTool,
-};
+pub use patch_git::{apply_unified_patch_atomic, export_workspace_zip, WorkEnvApplyPatchTool};
 pub use platform::{BrowserBackend, BrowserTabInfo, JsSandboxBackend, PlatformAdapters};
 pub use process::{ProcessManager, ProcessStatus, WorkEnvProcessTool, WorkEnvShellTool};
 pub use registry::{
@@ -75,7 +73,6 @@ pub fn build_default_registry(
     reg.register(Arc::new(WorkEnvGlobTool));
     reg.register(Arc::new(WorkEnvGrepTool));
     reg.register(Arc::new(WorkEnvApplyPatchTool));
-    reg.register(Arc::new(WorkEnvGitTool));
     reg.register(Arc::new(WorkEnvShellTool {
         manager: processes.clone(),
     }));

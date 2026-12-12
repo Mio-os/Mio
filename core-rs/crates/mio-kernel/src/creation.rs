@@ -1,17 +1,16 @@
-//! 多模态创作与语音服务（生图 / ComfyUI / 视频任务 / ASR / TTS）及对应 4 个 AI 工具
-//! （`generate_image`、`generate_image_advanced`、`get_image_task`、`read_image`）。
+//! 多模态创作与语音服务（生图 / ComfyUI / 视频任务 / ASR / TTS）及对应 3 个 AI 工具
+//! （`generate_image`、`generate_image_advanced`、`get_image_task`）。
 
 use crate::media::MediaStore;
 use crate::runner::now_epoch_ms;
 use async_trait::async_trait;
 use mio_db::MioDb;
 use mio_llm::multimodal::{
-    comfy_poll_history, comfy_submit_prompt, detect_image_mime, generate_image,
-    inject_comfy_placeholders,
+    comfy_poll_history, comfy_submit_prompt, generate_image, inject_comfy_placeholders,
 };
 use mio_llm::{LlmClient, ToolDefinition};
 use mio_model::{ModelInfo, ModelType, Provider, ToolAccess};
-use mio_tools::{resolve_safe_path, Tool, ToolCallContext, ToolRegistry, ToolResult};
+use mio_tools::{Tool, ToolCallContext, ToolRegistry, ToolResult};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
@@ -273,13 +272,9 @@ impl CreationService {
     }
 }
 
-// ── 4 个多模态 AI 工具注册 ────────────────────────────────────────────────────
+// ── 3 个多模态生图 AI 工具注册（1:1 对齐 JVM）──────────────────────────────────
 
-pub fn register_creation_tools(
-    registry: &mut ToolRegistry,
-    creation: CreationService,
-    media: MediaStore,
-) {
+pub fn register_creation_tools(registry: &mut ToolRegistry, creation: CreationService) {
     registry.register(Arc::new(GenerateImageTool {
         creation: creation.clone(),
     }));
@@ -287,7 +282,6 @@ pub fn register_creation_tools(
         creation: creation.clone(),
     }));
     registry.register(Arc::new(GetImageTaskTool { creation }));
-    registry.register(Arc::new(ReadImageTool { media }));
 }
 
 pub struct GenerateImageTool {
@@ -455,80 +449,4 @@ impl Tool for GetImageTaskTool {
             Err(e) => ToolResult::err(format!("查询任务失败：{e}")),
         }
     }
-}
-
-pub struct ReadImageTool {
-    media: MediaStore,
-}
-
-#[async_trait]
-impl Tool for ReadImageTool {
-    fn name(&self) -> &str {
-        "read_image"
-    }
-
-    fn access(&self) -> ToolAccess {
-        ToolAccess::Read
-    }
-
-    fn definition(&self) -> ToolDefinition {
-        ToolDefinition {
-            name: self.name().into(),
-            description: "读取工作区图片文件或本地媒体库图片引用的元信息（MIME、大小与像素尺寸）。".into(),
-            input_schema: json!({
-                "type": "object",
-                "properties": {
-                    "path": { "type": "string", "description": "工作区相对路径或媒体引用 ID（如 media_xxx.png）" }
-                },
-                "required": ["path"]
-            }),
-        }
-    }
-
-    async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
-        let Some(raw) = args
-            .get("path")
-            .and_then(Value::as_str)
-            .filter(|s| !s.trim().is_empty())
-        else {
-            return ToolResult::err("缺少参数 path。");
-        };
-        let (bytes, mime, label) = if let Some((meta, file_path)) = self.media.get(raw.trim()) {
-            match fs::read(&file_path) {
-                Ok(b) => (b, meta.mime, meta.reference),
-                Err(e) => return ToolResult::err(format!("读取媒体失败：{e}")),
-            }
-        } else {
-            match resolve_safe_path(&ctx.workspace_root, raw) {
-                Ok(p) => match fs::read(&p) {
-                    Ok(b) => {
-                        let m = detect_image_mime(&b).to_string();
-                        (b, m, raw.to_string())
-                    }
-                    Err(e) => return ToolResult::err(format!("读取工作区图片失败：{e}")),
-                },
-                Err(e) => return ToolResult::err(e),
-            }
-        };
-        let dims = probe_png_dims(&bytes);
-        ToolResult::ok(
-            serde_json::to_string_pretty(&json!({
-                "source": label,
-                "mime": mime,
-                "sizeBytes": bytes.len(),
-                "width": dims.map(|(w, _)| w),
-                "height": dims.map(|(_, h)| h),
-            }))
-            .unwrap_or_default(),
-        )
-    }
-}
-
-fn probe_png_dims(bytes: &[u8]) -> Option<(u32, u32)> {
-    if bytes.len() >= 24 && bytes.starts_with(&[0x89, 0x50, 0x4E, 0x47]) {
-        let w = u32::from_be_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]);
-        let h = u32::from_be_bytes([bytes[20], bytes[21], bytes[22], bytes[23]]);
-        return Some((w, h));
-    }
-    None
 }

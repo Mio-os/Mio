@@ -450,7 +450,7 @@ pub struct AskUserTool {
 #[async_trait]
 impl Tool for AskUserTool {
     fn name(&self) -> &str {
-        "ask_user"
+        "ask_user_question"
     }
 
     fn access(&self) -> ToolAccess {
@@ -460,44 +460,107 @@ impl Tool for AskUserTool {
     fn definition(&self) -> ToolDefinition {
         ToolDefinition {
             name: self.name().into(),
-            description: "向用户发起结构化选择题或澄清问题并等待回答。".into(),
+            description: "向用户收集必要确认、选择或缺失信息，等待回答后继续；一次支持 1..4 题。".into(),
             input_schema: json!({
                 "type": "object",
                 "properties": {
-                    "question": { "type": "string" },
-                    "header": { "type": "string" },
-                    "multi_select": { "type": "boolean" },
-                    "options": {
+                    "questions": {
                         "type": "array",
+                        "description": "问题列表（1..4 题），逐题作答",
                         "items": {
                             "type": "object",
                             "properties": {
-                                "label": { "type": "string" },
-                                "description": { "type": "string" }
+                                "question": { "type": "string", "description": "要问的问题（一句话，自包含）" },
+                                "header": { "type": "string", "description": "短标题（≤12 字，区分多题；可省略）" },
+                                "options": {
+                                    "type": "array",
+                                    "description": "选项列表（1..8 项；用户也可自填选项外的答案）",
+                                    "items": {
+                                        "anyOf": [
+                                            { "type": "string" },
+                                            {
+                                                "type": "object",
+                                                "properties": {
+                                                    "label": { "type": "string" },
+                                                    "description": { "type": "string" }
+                                                },
+                                                "required": ["label"]
+                                            }
+                                        ]
+                                    }
+                                },
+                                "multi_select": { "type": "boolean", "description": "允许多选（缺省 false = 单选）" }
                             },
-                            "required": ["label"]
+                            "required": ["question", "options"]
                         }
                     }
                 },
-                "required": ["question"]
+                "required": ["questions"]
             }),
         }
     }
 
     async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
-        let Some(question) = arg_str(args, "question") else {
-            return ToolResult::err("缺少参数 question。");
-        };
-        let header = arg_str(args, "header").map(ToOwned::to_owned);
-        let multi = arg_bool(args, "multi_select");
-        let options = args
-            .get("options")
-            .and_then(Value::as_array)
+        let items = parse_ask_questions(args);
+        if items.is_empty() {
+            return ToolResult::err("❌ 缺少参数 questions（1..4 题，每题 {question, options}）。");
+        }
+        if items.len() > 4 {
+            return ToolResult::err(format!("❌ questions 最多 4 题（当前 {} 题）。", items.len()));
+        }
+        let mut answers = Vec::with_capacity(items.len());
+        for (idx, (question, header, options, multi)) in items.into_iter().enumerate() {
+            match self
+                .hub
+                .ask_question(
+                    &ctx.session_id,
+                    question,
+                    options,
+                    multi,
+                    header.clone(),
+                    ctx.cancel.clone(),
+                )
+                .await
+            {
+                Ok(ans) => {
+                    let label = header.unwrap_or_else(|| format!("第 {} 题", idx + 1));
+                    answers.push((label, ans));
+                }
+                Err(e) => return ToolResult::err(e),
+            }
+        }
+        if answers.len() == 1 {
+            ToolResult::ok(format!("用户回答：{}", answers[0].1))
+        } else {
+            let joined = answers
+                .into_iter()
+                .map(|(lbl, ans)| format!("「{lbl}」用户回答：{ans}"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            ToolResult::ok(joined)
+        }
+    }
+}
+
+type ParsedQuestion = (String, Option<String>, Vec<QuestionOptionDto>, bool);
+
+fn parse_ask_questions(args: &Map<String, Value>) -> Vec<ParsedQuestion> {
+    let parse_opts = |v: Option<&Value>| -> Vec<QuestionOptionDto> {
+        v.and_then(Value::as_array)
             .map(|arr| {
                 arr.iter()
-                    .filter_map(|v| {
-                        let o = v.as_object()?;
-                        let label = o.get("label")?.as_str()?.to_string();
+                    .filter_map(|item| {
+                        if let Some(s) = item.as_str().map(str::trim).filter(|s| !s.is_empty()) {
+                            return Some(QuestionOptionDto {
+                                label: s.to_string(),
+                                description: None,
+                            });
+                        }
+                        let o = item.as_object()?;
+                        let label = o.get("label")?.as_str()?.trim().to_string();
+                        if label.is_empty() {
+                            return None;
+                        }
                         let description = o
                             .get("description")
                             .and_then(Value::as_str)
@@ -506,24 +569,30 @@ impl Tool for AskUserTool {
                     })
                     .collect()
             })
-            .unwrap_or_default();
-
-        match self
-            .hub
-            .ask_question(
-                &ctx.session_id,
-                question.to_string(),
-                options,
-                multi,
-                header,
-                ctx.cancel.clone(),
-            )
-            .await
-        {
-            Ok(answer) => ToolResult::ok(answer),
-            Err(e) => ToolResult::err(e),
-        }
+            .unwrap_or_default()
+    };
+    if let Some(arr) = args.get("questions").and_then(Value::as_array) {
+        return arr
+            .iter()
+            .filter_map(|v| {
+                let o = v.as_object()?;
+                let q = arg_str(o, "question")?.to_string();
+                let header = arg_str(o, "header").map(ToOwned::to_owned);
+                let multi = arg_bool(o, "multi_select");
+                Some((q, header, parse_opts(o.get("options")), multi))
+            })
+            .collect();
     }
+    // 兼容单题扁平传参
+    if let Some(q) = arg_str(args, "question") {
+        return vec![(
+            q.to_string(),
+            arg_str(args, "header").map(ToOwned::to_owned),
+            parse_opts(args.get("options")),
+            arg_bool(args, "multi_select"),
+        )];
+    }
+    Vec::new()
 }
 
 pub struct TodoReadTool {

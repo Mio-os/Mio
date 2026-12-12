@@ -243,7 +243,7 @@ impl ToolRegistry {
                 _ => "ALLOW",
             }
             .to_string();
-            let requires_interaction_host = def.name == "ask_user" || def.name == "ask_user_question";
+            let requires_interaction_host = def.name == "ask_user_question";
             out.push(ToolDefinitionDto {
                 name: def.name,
                 description,
@@ -330,10 +330,10 @@ fn infer_default_catalog_meta(name: &str) -> ToolCatalogMeta {
         "google_lens" => (g::GOOGLE, "谷歌搜索", "Google 以图搜图"),
         "hanime_search" => (g::HANIME, "Hanime1", "Hanime 搜索"),
         "hanime_details" => (g::HANIME, "Hanime1", "Hanime 详情"),
-        "web_grab" => (g::WEBGRAB, "网页抓取", "抓取网页正文"),
+        "url_content" => (g::WEBGRAB, "网页抓取", "抓取网页正文"),
         // 2. 知识库（1 组）
         "search_knowledge" => (g::KNOWLEDGE, "知识库检索", "检索知识库"),
-        // 3. 工作环境（1 组，含文件 + Shell + 后台进程）
+        // 3. 工作环境（1 组，严格 11 件对齐 JVM）
         "workenv_list_files" => (g::WORKENV, "工作环境", "列出目录"),
         "workenv_read_file" => (g::WORKENV, "工作环境", "读取文件"),
         "workenv_write_file" => (g::WORKENV, "工作环境", "写入文件"),
@@ -343,23 +343,19 @@ fn infer_default_catalog_meta(name: &str) -> ToolCatalogMeta {
         "workenv_glob" => (g::WORKENV, "工作环境", "通配符找文件"),
         "workenv_grep" => (g::WORKENV, "工作环境", "全文搜代码"),
         "workenv_apply_patch" => (g::WORKENV, "工作环境", "应用 Diff 补丁"),
-        "workenv_git" => (g::WORKENV, "工作环境", "Git 版本操作"),
         "workenv_shell" => (g::WORKENV, "工作环境", "执行终端命令"),
         "workenv_process" => (g::WORKENV, "工作环境", "管理后台进程"),
         // 4. 图片创作（2 组）
         "generate_image" => (g::IMAGE, "简单生图", "生成图片"),
-        "read_image" => (g::IMAGE, "简单生图", "查看图片"),
         "generate_image_advanced" => (g::IMAGE_ADVANCED, "高级生图", "ComfyUI 高级生图"),
         "get_image_task" => (g::IMAGE_ADVANCED, "高级生图", "查询生图任务"),
         // 5. 视频生成（1 组）
         "generate_video" => (g::VIDEO_GENERATION, "视频生成", "生成视频"),
         "get_video_task" => (g::VIDEO_GENERATION, "视频生成", "查询视频任务"),
-        // 6. 长期记忆（1 组）
-        "memory_list" => (g::MEMORY, "长期记忆", "列出记忆"),
+        // 6. 长期记忆（1 组，严格 4 件对齐 JVM）
         "memory_read" => (g::MEMORY, "长期记忆", "读取记忆"),
         "memory_write" => (g::MEMORY, "长期记忆", "写入记忆"),
-        "memory_replace" => (g::MEMORY, "长期记忆", "局部改写记忆"),
-        "memory_append" => (g::MEMORY, "长期记忆", "追加记忆"),
+        "memory_edit" => (g::MEMORY, "长期记忆", "局部编辑记忆"),
         "memory_delete" => (g::MEMORY, "长期记忆", "删除记忆"),
         // 7. 技能（1 组）
         "skill_list" => (g::SKILL, "技能", "列出可用技能"),
@@ -376,7 +372,7 @@ fn infer_default_catalog_meta(name: &str) -> ToolCatalogMeta {
         "job_list" => (g::JOB, "后台作业", "列出后台作业"),
         "job_output" => (g::JOB, "后台作业", "读取后台作业输出"),
         "job_cancel" => (g::JOB, "后台作业", "取消后台作业"),
-        "ask_user" => (g::INTERACTION, "提问与交付", "向用户提问"),
+        "ask_user_question" => (g::INTERACTION, "提问与交付", "向用户提问"),
         "present" => (g::INTERACTION, "提问与交付", "展示文件交付卡"),
         "goal_set" => (g::GOAL, "长期目标", "设定自动续跑目标"),
         "goal_complete" => (g::GOAL, "长期目标", "完成当前目标"),
@@ -387,19 +383,19 @@ fn infer_default_catalog_meta(name: &str) -> ToolCatalogMeta {
         "schedule_update" => (g::SCHEDULE, "定时唤醒", "修改定时唤醒"),
         "schedule_delete" => (g::SCHEDULE, "定时唤醒", "删除定时唤醒"),
         "search_tools" => (g::SEARCH, "工具搜索", "按需搜索并激活工具"),
-        // 9. Auto Use（2 组）
+        // 9. Auto Use（2 组，严格 12 件浏览器 + 18 件设备对齐 JVM）
+        "browser_session" => (g::BROWSER, "浏览器操控", "管理浏览器实例"),
+        "browser_tabs" => (g::BROWSER, "浏览器操控", "管理标签页"),
         "browser_open" => (g::BROWSER, "浏览器操控", "打开网页标签"),
-        "browser_navigate" => (g::BROWSER, "浏览器操控", "页面跳转"),
-        "browser_snapshot" => (g::BROWSER, "浏览器操控", "提取页面快照"),
-        "browser_click" => (g::BROWSER, "浏览器操控", "点击页面元素"),
-        "browser_type" => (g::BROWSER, "浏览器操控", "输入表单文本"),
-        "browser_scroll" => (g::BROWSER, "浏览器操控", "滚动页面"),
-        "browser_eval" => (g::BROWSER, "浏览器操控", "执行页面脚本"),
+        "browser_handoff" => (g::BROWSER, "浏览器操控", "移交人工接管"),
+        "browser_observe" => (g::BROWSER, "浏览器操控", "观察页面控件"),
+        "browser_read" => (g::BROWSER, "浏览器操控", "读取页面正文"),
         "browser_screenshot" => (g::BROWSER, "浏览器操控", "截取页面截图"),
-        "browser_tabs" => (g::BROWSER, "浏览器操控", "查看所有标签页"),
-        "browser_back" => (g::BROWSER, "浏览器操控", "后退上一页"),
-        "browser_close" => (g::BROWSER, "浏览器操控", "关闭标签页"),
-        "browser_wait" => (g::BROWSER, "浏览器操控", "等待页面加载"),
+        "browser_wait" => (g::BROWSER, "浏览器操控", "等待页面条件"),
+        "browser_act" => (g::BROWSER, "浏览器操控", "语义操控元素"),
+        "browser_touch" => (g::BROWSER, "浏览器操控", "坐标触控点击"),
+        "browser_eval" => (g::BROWSER, "浏览器操控", "执行页面脚本"),
+        "browser_cookies" => (g::BROWSER, "浏览器操控", "读写页面 Cookie"),
         "device_screenshot" => (g::DEVICE, "设备操控", "截取当前屏幕"),
         "device_dump_ui" => (g::DEVICE, "设备操控", "读取窗口控件树"),
         "device_find_element" => (g::DEVICE, "设备操控", "查找界面控件"),
@@ -418,12 +414,12 @@ fn infer_default_catalog_meta(name: &str) -> ToolCatalogMeta {
         "device_open_url" => (g::DEVICE, "设备操控", "默认应用打开链接"),
         "device_clipboard_get" => (g::DEVICE, "设备操控", "读取剪贴板"),
         "device_clipboard_set" => (g::DEVICE, "设备操控", "写入剪贴板"),
-        // 10. 配置管理（1 组）
-        "appconfig_list" => (g::APPCONFIG, "应用配置", "列出应用配置"),
-        "appconfig_get" => (g::APPCONFIG, "应用配置", "读取配置详情"),
-        "appconfig_upsert" => (g::APPCONFIG, "应用配置", "写入应用配置"),
-        "appconfig_patch_config" => (g::APPCONFIG, "应用配置", "修改运行参数"),
-        "appconfig_delete" => (g::APPCONFIG, "应用配置", "删除配置项"),
+        // 10. 配置管理（1 组，严格 5 件对齐 JVM）
+        "config_schema" => (g::APPCONFIG, "应用配置", "查询配置说明书"),
+        "config_get" => (g::APPCONFIG, "应用配置", "读取配置详情"),
+        "config_create" => (g::APPCONFIG, "应用配置", "创建应用配置"),
+        "config_patch" => (g::APPCONFIG, "应用配置", "增量修改配置"),
+        "config_delete" => (g::APPCONFIG, "应用配置", "删除配置项"),
         // 兜底按前缀归类
         n if n.starts_with("browser_") => (g::BROWSER, "浏览器操控", n),
         n if n.starts_with("device_") => (g::DEVICE, "设备操控", n),

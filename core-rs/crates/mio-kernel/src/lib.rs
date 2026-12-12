@@ -290,7 +290,7 @@ impl AgentKernel {
             store: web_search.clone(),
         }));
         appconfig_tools::register_appconfig_tools(&mut registry, db.clone(), events_tx.clone());
-        creation::register_creation_tools(&mut registry, creation.clone(), media.clone());
+        creation::register_creation_tools(&mut registry, creation.clone());
         video_vercel_tools::register_video_and_vercel_tools(
             &mut registry,
             db.clone(),

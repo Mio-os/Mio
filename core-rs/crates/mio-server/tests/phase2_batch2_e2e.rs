@@ -154,11 +154,9 @@ async fn batch2_remote_embeddings_rerank_and_auto_memory_e2e() {
     )
     .unwrap();
     for expected in [
-        "memory_list",
         "memory_read",
         "memory_write",
-        "memory_replace",
-        "memory_append",
+        "memory_edit",
         "memory_delete",
     ] {
         assert!(

@@ -72,7 +72,12 @@ impl Tool for AgentRunTool {
                     "task": { "type": "string", "description": "任务目标与预期产出" },
                     "title": { "type": "string", "description": "简短任务标题；省略时取任务前 24 字" },
                     "model_id": { "type": "string", "description": "子代理模型 ID；默认继承当前会话模型" },
-                    "require_result": { "type": "boolean", "description": "本轮最终答复需要读取结算结果时设为 true，默认 false" }
+                    "require_result": { "type": "boolean", "description": "本轮最终答复需要读取结算结果时设为 true，默认 false" },
+                    "permission_mode": {
+                        "type": "string",
+                        "enum": ["plan", "guarded", "full"],
+                        "description": "可选权限收窄档位（只收不放，不得宽于父会话当前权限；默认直接继承父会话权限）"
+                    }
                 },
                 "required": ["task"]
             }),
@@ -108,6 +113,12 @@ impl Tool for AgentRunTool {
             .get("require_result")
             .and_then(Value::as_bool)
             .unwrap_or(false);
+        let permission_mode = args
+            .get("permission_mode")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned);
 
         let Some(kernel) = (self.upgrade_kernel)() else {
             return ToolResult::err("❌ 运行内核已停止，无法派遣子代理。");
@@ -119,6 +130,7 @@ impl Tool for AgentRunTool {
                 prompt: task.to_string(),
                 model_id,
                 require_result,
+                permission_mode,
             })
             .await
         {
