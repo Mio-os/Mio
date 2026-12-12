@@ -34,8 +34,13 @@ impl WebGrabClient {
         Self { http }
     }
 
-    /// 抓取指定 URL 并将 HTML 清洗为可读 Markdown 正文（若遇 403/429/503 自动先访站点根拿 Cookie 重试一次）。
-    pub async fn fetch_markdown(&self, raw_url: &str, max_chars: usize) -> Result<String, String> {
+    /// 抓取指定 URL 并按 format（`markdown`/`html`/`text`）返回正文（若遇 403/429/503 自动先访站点根拿 Cookie 重试一次）。
+    pub async fn fetch_formatted(
+        &self,
+        raw_url: &str,
+        format: &str,
+        max_chars: usize,
+    ) -> Result<String, String> {
         let url = normalize_web_url(raw_url)
             .ok_or_else(|| format!("非法或不支持的网页地址（仅允许 http/https）：{raw_url}"))?;
 
@@ -57,10 +62,22 @@ impl WebGrabClient {
 
         let is_html = final_ct.to_ascii_lowercase().contains("html")
             || final_body.trim_start().starts_with('<');
-        let cleaned = if is_html {
-            html_to_markdown(&final_body)
-        } else {
-            final_body
+        let cleaned = match format.trim().to_ascii_lowercase().as_str() {
+            "html" => final_body,
+            "text" => {
+                if is_html {
+                    strip_tags(&html_to_markdown(&final_body))
+                } else {
+                    final_body
+                }
+            }
+            _ => {
+                if is_html {
+                    html_to_markdown(&final_body)
+                } else {
+                    final_body
+                }
+            }
         };
 
         let limit = max_chars.clamp(500, 64_000);
@@ -73,6 +90,10 @@ impl WebGrabClient {
         } else {
             Ok(cleaned)
         }
+    }
+
+    pub async fn fetch_markdown(&self, raw_url: &str, max_chars: usize) -> Result<String, String> {
+        self.fetch_formatted(raw_url, "markdown", max_chars).await
     }
 
     async fn fetch_once(
@@ -279,7 +300,7 @@ fn decode_entities(s: &str) -> String {
         .replace("&apos;", "'")
 }
 
-/// 公共网页抓正文工具 `web_grab`。
+/// 公共网页抓正文工具 `url_content`（1:1 对齐 JVM `WebPageFetcher.kt`）。
 pub struct WebGrabTool {
     pub client: WebGrabClient,
 }
@@ -287,7 +308,7 @@ pub struct WebGrabTool {
 #[async_trait]
 impl Tool for WebGrabTool {
     fn name(&self) -> &str {
-        "web_grab"
+        "url_content"
     }
 
     fn access(&self) -> ToolAccess {
@@ -297,12 +318,24 @@ impl Tool for WebGrabTool {
     fn definition(&self) -> ToolDefinition {
         ToolDefinition {
             name: self.name().into(),
-            description: "抓取指定 http/https 网页并将主体内容清洗为易读 Markdown 正文（自带 403/429 站点预热重试）。".into(),
+            description: "读取已知具体 URL 的网页正文（返回 Markdown/HTML/纯文本，支持截取与筛选）。只做单页抓取；找网址或查资料请先用搜索工具。".into(),
             input_schema: json!({
                 "type": "object",
                 "properties": {
-                    "url": { "type": "string", "description": "要抓取的网页 URL" },
-                    "max_chars": { "type": "integer", "description": "最大返回字符数（默认 16000）" }
+                    "url": { "type": "string", "description": "要抓取的网址（可省略 https://）" },
+                    "format": {
+                        "type": "string",
+                        "enum": ["markdown", "html", "text"],
+                        "description": "返回格式，默认 markdown"
+                    },
+                    "slice": {
+                        "type": "string",
+                        "description": "截取范围：2000 = 从头取 2000 字符；1000-3000 = 区间。省略 = 全文"
+                    },
+                    "script": {
+                        "type": "string",
+                        "description": "对截取后的文本再做筛选：line:10-20 取行区间；/正则/ 或 regex:正则 取匹配"
+                    }
                 },
                 "required": ["url"]
             }),
@@ -313,11 +346,121 @@ impl Tool for WebGrabTool {
         let Some(url) = arg_str(args, "url") else {
             return ToolResult::err("缺少参数 url。");
         };
+        let format = arg_str(args, "format").unwrap_or("markdown");
+        if !matches!(format.to_ascii_lowercase().as_str(), "markdown" | "html" | "text") {
+            return ToolResult::err(format!("format 只支持 markdown / html / text，收到：{format}"));
+        }
         let max_chars = arg_usize(args, "max_chars").unwrap_or(DEFAULT_MAX_CHARS);
-        match self.client.fetch_markdown(url, max_chars).await {
-            Ok(md) if md.trim().is_empty() => ToolResult::ok("页面可访问但未提取到可读文本内容。"),
-            Ok(md) => ToolResult::ok(md),
-            Err(e) => ToolResult::err(e),
+        let raw = match self.client.fetch_formatted(url, format, max_chars).await {
+            Ok(t) => t,
+            Err(e) => return ToolResult::err(e),
+        };
+        let sliced = match arg_str(args, "slice") {
+            Some(spec) => match apply_slice(&raw, spec) {
+                Ok(v) => v,
+                Err(e) => return ToolResult::err(e),
+            },
+            None => raw,
+        };
+        let final_text = match arg_str(args, "script") {
+            Some(sc) => match apply_script_filter(&sliced, sc) {
+                Ok(v) => v,
+                Err(e) => return ToolResult::err(e),
+            },
+            None => sliced,
+        };
+        if final_text.trim().is_empty() {
+            ToolResult::ok("页面可访问但未提取到可读文本内容。")
+        } else {
+            ToolResult::ok(final_text)
         }
     }
+}
+
+pub fn apply_slice(text: &str, spec: &str) -> Result<String, String> {
+    let s = spec.trim();
+    if s.is_empty() {
+        return Ok(text.to_string());
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let total = chars.len();
+    if let Some((a, b)) = s.split_once('-') {
+        let start = if a.trim().is_empty() {
+            0
+        } else {
+            a.trim()
+                .parse::<usize>()
+                .map_err(|_| format!("slice 参数非法：{spec}"))?
+        };
+        let end = if b.trim().is_empty() {
+            total
+        } else {
+            b.trim()
+                .parse::<usize>()
+                .map_err(|_| format!("slice 参数非法：{spec}"))?
+        };
+        let lo = start.min(total);
+        let hi = end.min(total).max(lo);
+        Ok(chars[lo..hi].iter().collect())
+    } else {
+        let count = s
+            .parse::<usize>()
+            .map_err(|_| format!("slice 参数非法：{spec}"))?;
+        Ok(chars[..count.min(total)].iter().collect())
+    }
+}
+
+pub fn apply_script_filter(text: &str, script: &str) -> Result<String, String> {
+    let sc = script.trim();
+    if sc.is_empty() {
+        return Ok(text.to_string());
+    }
+    if let Some(rest) = sc.strip_prefix("line:") {
+        let (a, b) = rest
+            .split_once('-')
+            .ok_or_else(|| format!("line 筛选格式应为 line:起-止，收到：{sc}"))?;
+        let start = a
+            .trim()
+            .parse::<usize>()
+            .map_err(|_| format!("line 起始行非法：{sc}"))?
+            .max(1);
+        let end = if b.trim().is_empty() {
+            usize::MAX
+        } else {
+            b.trim()
+                .parse::<usize>()
+                .map_err(|_| format!("line 结束行非法：{sc}"))?
+        };
+        let lines: Vec<&str> = text
+            .lines()
+            .enumerate()
+            .filter_map(|(i, l)| {
+                let ln = i + 1;
+                (ln >= start && ln <= end).then_some(l)
+            })
+            .collect();
+        return Ok(lines.join("\n"));
+    }
+    let pattern = if let Some(rest) = sc.strip_prefix("regex:") {
+        rest.trim().to_string()
+    } else if sc.starts_with('/') && sc.len() > 2 {
+        if let Some(last) = sc.rfind('/') {
+            let body = &sc[1..last];
+            let flags = &sc[last + 1..];
+            if flags.contains('i') {
+                format!("(?i){body}")
+            } else {
+                body.to_string()
+            }
+        } else {
+            sc.to_string()
+        }
+    } else {
+        return Err(format!(
+            "script 仅支持 line:起-止、/正则/ 或 regex:正则，收到：{sc}"
+        ));
+    };
+    let re = Regex::new(&pattern).map_err(|e| format!("正则表达式无效：{e}"))?;
+    let matched: Vec<&str> = text.lines().filter(|l| re.is_match(l)).collect();
+    Ok(matched.join("\n"))
 }

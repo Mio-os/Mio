@@ -120,7 +120,7 @@ async fn batch1_tool_catalog_web_search_and_antibot_web_grab_e2e() {
                                     "id": "c_wg",
                                     "type": "function",
                                     "function": {
-                                        "name": "web_grab",
+                                        "name": "url_content",
                                         "arguments": serde_json::json!({"url": art_url}).to_string()
                                     }
                                 }]

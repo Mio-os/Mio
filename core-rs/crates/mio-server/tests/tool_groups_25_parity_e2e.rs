@@ -195,9 +195,36 @@ async fn all_25_standard_groups_catalog_and_tools_parity() {
         by_group.entry(g).or_default().insert(n);
     }
 
-    // 严禁出现历史废弃粗组名
+    // 严禁出现历史废弃粗组名与 Rust 早期自造/歪名工具
     for banned in ["web", "creation", "terminal", "core", "other"] {
         assert!(!by_group.contains_key(banned), "unexpected legacy group: {banned}");
+    }
+    let all_names: BTreeSet<String> = items
+        .iter()
+        .filter_map(|i| i["name"].as_str().map(ToOwned::to_owned))
+        .collect();
+    for removed in [
+        "workenv_git",
+        "read_image",
+        "web_grab",
+        "ask_user",
+        "memory_list",
+        "memory_replace",
+        "memory_append",
+        "appconfig_list",
+        "appconfig_get",
+        "appconfig_upsert",
+        "appconfig_patch_config",
+        "appconfig_delete",
+        "browser_navigate",
+        "browser_snapshot",
+        "browser_click",
+        "browser_type",
+        "browser_scroll",
+        "browser_back",
+        "browser_close",
+    ] {
+        assert!(!all_names.contains(removed), "legacy/divergent tool still present: {removed}");
     }
 
     // 25 组（Windows 上 device 与 browser 全部到齐；非 Windows 校验全部 24 组）
@@ -244,8 +271,23 @@ async fn all_25_standard_groups_catalog_and_tools_parity() {
     assert!(by_group[tool_groups::JOB].contains("job_cancel"));
     assert!(by_group[tool_groups::GOAL].contains("goal_set"));
     assert!(by_group[tool_groups::GOAL].contains("goal_complete"));
-    assert!(by_group[tool_groups::INTERACTION].contains("ask_user"));
+    assert!(by_group[tool_groups::INTERACTION].contains("ask_user_question"));
     assert!(by_group[tool_groups::INTERACTION].contains("present"));
+    assert!(by_group[tool_groups::WEBGRAB].contains("url_content"));
+    assert_eq!(by_group[tool_groups::WORKENV].len(), 11);
+    assert_eq!(by_group[tool_groups::MEMORY].len(), 4);
+    assert!(by_group[tool_groups::MEMORY].contains("memory_edit"));
+    assert_eq!(by_group[tool_groups::APPCONFIG].len(), 5);
+    assert!(by_group[tool_groups::APPCONFIG].contains("config_schema"));
+    assert!(by_group[tool_groups::APPCONFIG].contains("config_patch"));
+    assert_eq!(by_group[tool_groups::BROWSER].len(), 12);
+    for b in [
+        "browser_session", "browser_tabs", "browser_open", "browser_handoff",
+        "browser_observe", "browser_read", "browser_screenshot", "browser_wait",
+        "browser_act", "browser_touch", "browser_eval", "browser_cookies",
+    ] {
+        assert!(by_group[tool_groups::BROWSER].contains(b), "missing JVM browser tool {b}");
+    }
     assert!(by_group[tool_groups::TODO].contains("todo_write"));
     assert!(by_group[tool_groups::TODO].contains("todo_read"));
     assert!(by_group[tool_groups::MOEGIRL].contains("moegirl_search"));
@@ -545,6 +587,124 @@ async fn search_tools_reveal_spill_present_and_goal_auto_continuation_e2e() {
     assert!(has_deliverable, "present tool must persist Deliverable part");
     let has_goal_turn = tl.messages.iter().any(|m| m.source == "goal");
     assert!(has_goal_turn, "SessionActor must auto-continue with source=goal");
+
+    let _ = std::fs::remove_dir_all(&data_dir);
+}
+
+#[tokio::test]
+async fn subagent_inherits_parent_full_permission_emits_sessions_invalidate_and_avoids_deadlock() {
+    // 还原线上真实死锁场景：父会话在 FULL 权限下调 agent_run(require_result=true)，
+    // 子代理执行 workenv_write_file 写文件 → 必须直接继承 FULL 放行（零卡死），
+    // 同时广播 invalidate: sessions 且 GET /api/v1/sessions?parentSessionId=<parent> 可立即查到子会话。
+    let script = vec![
+        // Call 1 (父会话 Step 0): 调 agent_run(require_result=true)
+        sse_tool_call("p1", "agent_run", r#"{"task":"写测试文件","title":"子代理文件测试","require_result":true}"#),
+        // Call 2 (子会话 Step 0): 调 workenv_write_file（WRITE 级别，若未继承 FULL 会当场死锁）
+        sse_tool_call("c1", "workenv_write_file", r#"{"path":"_agent_test.txt","content":"inherited full ok"}"#),
+        // Call 3 (子会话 Step 1): 子代理收尾汇报
+        sse_text("已写入 _agent_test.txt"),
+        // Call 4 (父会话 Step 1): 父会话收到子代理报告后收尾
+        sse_text("子代理文件写入全部验收通过"),
+    ];
+    let (mock_base, _captured) = spawn_scripted_llm(script).await;
+
+    let data_dir = std::env::temp_dir().join(format!("mio_subperm_{}", uuid::Uuid::new_v4()));
+    let default_ws = data_dir.join("workenv").join("default");
+    std::fs::create_dir_all(&default_ws).unwrap();
+
+    let kernel = AgentKernel::with_data_dir(MioDb::open_in_memory().unwrap(), data_dir.clone());
+    let state = Arc::new(AppState {
+        node_id: "node-sub".into(),
+        node_name: "SubPerm".into(),
+        auth: ServerAuth::new("tok"),
+        kernel: kernel.clone(),
+        event_bus: ServerEventBus::new(),
+    });
+    let app = build_router(state);
+
+    let (st, _) = api_json(
+        &app,
+        Method::PUT,
+        "/api/v1/providers/ps",
+        Some(json!({"id":"ps","name":"Mock","type":"OpenAI","baseUrl":mock_base,"apiKey":"k","path":"/chat/completions","enabled":true})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let (st, _) = api_json(
+        &app,
+        Method::PUT,
+        "/api/v1/models/ms",
+        Some(json!({"id":"ms","providerId":"ps","wireId":"mock-sub","name":"Mock","type":"CHAT"})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    let (st, created) = api_json(
+        &app,
+        Method::POST,
+        "/api/v1/sessions/new",
+        Some(json!({"modelId":"ms","workspace":{"localTools":["agent","workenv"]}})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let parent_id = created["id"].as_str().unwrap().to_string();
+
+    // 父会话切到 FULL 并持久化到 SQLite（模拟真实用户操作）
+    let st1 = kernel
+        .request_permission_change(&parent_id, mio_model::SessionPermission::Full)
+        .await;
+    let cid = st1.challenge_id.expect("FULL requires challenge");
+    let st2 = kernel.confirm_permission_change(&parent_id, &cid).await;
+    assert_eq!(st2.mode, mio_model::SessionPermission::Full);
+
+    let mut ev_rx = kernel.subscribe_events();
+
+    let (st, _) = api_json(
+        &app,
+        Method::POST,
+        "/api/v1/sessions/send",
+        Some(json!({"sessionId":parent_id,"parts":[{"type":"text","content":"派子代理写文件"}]})),
+    )
+    .await;
+    assert!(st.is_success());
+
+    // 若发生死锁会在 wait_session_idle 超时报错；继承 FULL 则在 100ms 内完成
+    let _ = wait_session_idle(&app, &parent_id).await;
+
+    // 校验文件已由子代理真实写入
+    assert_eq!(
+        std::fs::read_to_string(default_ws.join("_agent_test.txt")).unwrap(),
+        "inherited full ok"
+    );
+
+    // 校验 GET /api/v1/sessions?parentSessionId=<parent> 查得出子会话且其持久权限为 FULL
+    let (st, subs) = api_json(
+        &app,
+        Method::GET,
+        &format!("/api/v1/sessions?parentSessionId={parent_id}"),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let sub_arr = subs.as_array().unwrap();
+    assert_eq!(sub_arr.len(), 1, "expected 1 child subagent session");
+    let child_id = sub_arr[0]["id"].as_str().unwrap().to_string();
+    assert_eq!(
+        kernel.db().get_session_permission(&child_id).unwrap(),
+        mio_model::SessionPermission::Full,
+        "child session must persist inherited FULL permission"
+    );
+
+    // 校验广播了 invalidate: sessions（指向 child_id）
+    let mut saw_sessions_invalidate = false;
+    while let Ok(ev) = ev_rx.try_recv() {
+        if let mio_model::ServerEvent::Invalidate { scope, id, .. } = ev {
+            if scope == mio_model::invalidate_scopes::SESSIONS && id.as_deref() == Some(child_id.as_str()) {
+                saw_sessions_invalidate = true;
+            }
+        }
+    }
+    assert!(saw_sessions_invalidate, "dispatch_subagent must emit invalidate: sessions");
 
     let _ = std::fs::remove_dir_all(&data_dir);
 }

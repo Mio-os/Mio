@@ -6,8 +6,9 @@ use crate::subagent::MAX_SUBAGENT_DEPTH;
 use crate::AgentKernel;
 use mio_agent::HookEvent;
 use mio_model::{
-    flow_modules, flow_phase, flow_ports, message_source, ChatMessagePart, ChatRole, ChatSession,
-    NewChatDto, ServerEvent, SessionType, SubagentDispatchDto, SubagentSnapshot, SubagentStatus,
+    flow_modules, flow_phase, flow_ports, invalidate_scopes, message_source, ChatMessagePart,
+    ChatRole, ChatSession, NewChatDto, ServerEvent, SessionPermission, SessionType,
+    SubagentDispatchDto, SubagentSnapshot, SubagentStatus,
 };
 use mio_session::FlowMeta;
 use std::path::Path;
@@ -218,6 +219,32 @@ impl AgentKernel {
             .await
             .map_err(|e| e.to_string())?;
 
+        // 严格继承父会话权限并支持 permission_mode 只收不放，避免父 FULL 派子代理落回 GUARDED 导致审批死锁
+        let parent_perm = self.permission_state(&req.parent_session_id).await.mode;
+        let child_perm = narrow_permission(parent_perm, req.permission_mode.as_deref());
+        self.interactions
+            .set_permission_direct(&child_id, child_perm);
+        let cid_perm = child_id.clone();
+        let _ = self
+            .db
+            .run_blocking(move |d| d.set_session_permission(&cid_perm, child_perm, None))
+            .await;
+
+        let _ = self.events_tx.send(ServerEvent::Invalidate {
+            scope: invalidate_scopes::SESSIONS.to_string(),
+            id: Some(child_id.clone()),
+            reply_id: None,
+            message: None,
+            versions: None,
+        });
+        let _ = self.events_tx.send(ServerEvent::Invalidate {
+            scope: invalidate_scopes::BACKGROUND_JOBS.to_string(),
+            id: Some(req.parent_session_id.clone()),
+            reply_id: None,
+            message: None,
+            versions: None,
+        });
+
         let cancel = CancellationToken::new();
         let snap = self.subagents.register_running(
             agent_id.clone(),
@@ -377,6 +404,20 @@ impl AgentKernel {
                 },
             );
             kernel_bg.subagents.mark_terminal(&agent_bg, status, summary);
+            let _ = kernel_bg.events_tx.send(ServerEvent::Invalidate {
+                scope: invalidate_scopes::SESSIONS.to_string(),
+                id: Some(child_bg.clone()),
+                reply_id: None,
+                message: None,
+                versions: None,
+            });
+            let _ = kernel_bg.events_tx.send(ServerEvent::Invalidate {
+                scope: invalidate_scopes::BACKGROUND_JOBS.to_string(),
+                id: Some(parent_bg.clone()),
+                reply_id: None,
+                message: None,
+                versions: None,
+            });
         };
 
         if req.require_result {
@@ -495,5 +536,32 @@ impl AgentKernel {
                 }
             }
         });
+    }
+}
+
+fn narrow_permission(
+    parent: SessionPermission,
+    requested: Option<&str>,
+) -> SessionPermission {
+    let rank = |p: SessionPermission| -> u8 {
+        match p {
+            SessionPermission::Plan => 0,
+            SessionPermission::Guarded => 1,
+            SessionPermission::Full => 2,
+        }
+    };
+    let req_perm = match requested
+        .map(str::trim)
+        .map(str::to_ascii_lowercase)
+        .as_deref()
+    {
+        Some("plan") => Some(SessionPermission::Plan),
+        Some("guarded") => Some(SessionPermission::Guarded),
+        Some("full") => Some(SessionPermission::Full),
+        _ => None,
+    };
+    match req_perm {
+        Some(r) if rank(r) < rank(parent) => r,
+        _ => parent,
     }
 }

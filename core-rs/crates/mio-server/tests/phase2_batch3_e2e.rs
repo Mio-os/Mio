@@ -124,25 +124,10 @@ async fn batch3_apply_patch_git_export_zip_appconfig_and_search_tools_e2e() {
         .unwrap()
         .contains("Atomic patch works!"));
 
-    // 2. workenv_git：初始化临时仓库并调用 status
-    let init_ok = std::process::Command::new("git")
-        .args(["init"])
-        .current_dir(&ws_dir)
-        .status()
-        .map(|s| s.success())
-        .unwrap_or(false);
-    if init_ok {
-        let mut g_args = Map::new();
-        g_args.insert("action".into(), json!("status"));
-        let g_res = kernel
-            .tools()
-            .get("workenv_git")
-            .unwrap()
-            .invoke(&g_args, &ctx)
-            .await;
-        assert!(!g_res.is_error, "{}", g_res.text);
-        assert!(g_res.text.contains("hello.txt"));
-    }
+    // 2. 初始化 .git 目录验证 export-zip 跳过 .git（且确认已彻底移除非标 workenv_git 工具）
+    assert!(kernel.tools().get("workenv_git").is_none(), "workenv_git must be removed to match JVM");
+    let _ = std::fs::create_dir_all(ws_dir.join(".git"));
+    let _ = std::fs::write(ws_dir.join(".git/HEAD"), "ref: refs/heads/main\n");
 
     // 3. GET /api/v1/workenvs/default/export-zip：校验包含补丁产物且跳过 .git
     let zip_resp = app
@@ -168,25 +153,25 @@ async fn batch3_apply_patch_git_export_zip_appconfig_and_search_tools_e2e() {
     assert!(names.iter().any(|n| n == "notes/added.md"));
     assert!(!names.iter().any(|n| n.starts_with(".git/")));
 
-    // 4. appconfig_* 五件套：读提供商自动脱敏 + 写全局配置 + 写角色卡并读回
+    // 4. config_* 五件套（对齐 JVM AppConfigTools）：读提供商自动脱敏 + 写全局配置
     let mut list_args = Map::new();
-    list_args.insert("resource".into(), json!("providers"));
+    list_args.insert("domain".into(), json!("provider"));
     let list_res = kernel
         .tools()
-        .get("appconfig_list")
+        .get("config_get")
         .unwrap()
         .invoke(&list_args, &ctx)
         .await;
-    assert!(!list_res.is_error);
+    assert!(!list_res.is_error, "{}", list_res.text);
     assert!(list_res.text.contains("sk-s***"));
     assert!(!list_res.text.contains("super-secret-token-999"));
 
     let mut patch_cfg = Map::new();
-    patch_cfg.insert("scope".into(), json!("GLOBAL"));
-    patch_cfg.insert("patch".into(), json!({"memoryAutoExtract": true, "temperature": 0.4}));
+    patch_cfg.insert("domain".into(), json!("global_config"));
+    patch_cfg.insert("fields".into(), json!({"memoryAutoExtract": true, "temperature": 0.4}));
     let cfg_res = kernel
         .tools()
-        .get("appconfig_patch_config")
+        .get("config_patch")
         .unwrap()
         .invoke(&patch_cfg, &ctx)
         .await;
@@ -194,9 +179,9 @@ async fn batch3_apply_patch_git_export_zip_appconfig_and_search_tools_e2e() {
     let saved_global = kernel.db().get_global_config().unwrap();
     assert_eq!(saved_global["memoryAutoExtract"], true);
 
-    // 5. search_tools 按关键词搜索到 appconfig 与 patch 工具
+    // 5. search_tools 按关键词搜索到 config_* 标准工具
     let mut st_args = Map::new();
-    st_args.insert("query".into(), json!("appconfig"));
+    st_args.insert("query".into(), json!("config_patch"));
     let st_res = kernel
         .tools()
         .get("search_tools")
@@ -204,8 +189,7 @@ async fn batch3_apply_patch_git_export_zip_appconfig_and_search_tools_e2e() {
         .invoke(&st_args, &ctx)
         .await;
     assert!(!st_res.is_error);
-    assert!(st_res.text.contains("appconfig_list"));
-    assert!(st_res.text.contains("appconfig_patch_config"));
+    assert!(st_res.text.contains("config_patch"));
 
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }

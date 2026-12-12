@@ -280,18 +280,18 @@ async fn batch5_desktop_cdp_browser_hooks_and_plugin_ui_ws_e2e() {
 
     let cat = kernel.tool_catalog();
     for tool_name in [
-        "browser_open",
-        "browser_navigate",
-        "browser_snapshot",
-        "browser_click",
-        "browser_type",
-        "browser_scroll",
-        "browser_eval",
-        "browser_screenshot",
+        "browser_session",
         "browser_tabs",
-        "browser_back",
-        "browser_close",
+        "browser_open",
+        "browser_handoff",
+        "browser_observe",
+        "browser_read",
+        "browser_screenshot",
         "browser_wait",
+        "browser_act",
+        "browser_touch",
+        "browser_eval",
+        "browser_cookies",
     ] {
         assert!(
             cat.iter().any(|e| e.name == tool_name),
@@ -299,7 +299,7 @@ async fn batch5_desktop_cdp_browser_hooks_and_plugin_ui_ws_e2e() {
         );
     }
 
-    // 4. 真实通过 WebSocket CDP 调 browser_open / browser_snapshot / browser_click / browser_screenshot / browser_close
+    // 4. 真实通过 WebSocket CDP 调 browser_open / browser_observe / browser_act(click) / browser_screenshot
     let ctx = ToolCallContext {
         session_id: "s-b5".into(),
         call_id: "c-b5".into(),
@@ -309,6 +309,7 @@ async fn batch5_desktop_cdp_browser_hooks_and_plugin_ui_ws_e2e() {
     };
     let mut open_args = Map::new();
     open_args.insert("url".into(), json!("https://mio.dev"));
+    open_args.insert("new_tab".into(), json!(true));
     let open_res = kernel
         .tools()
         .get("browser_open")
@@ -320,7 +321,7 @@ async fn batch5_desktop_cdp_browser_hooks_and_plugin_ui_ws_e2e() {
 
     let snap_res = kernel
         .tools()
-        .get("browser_snapshot")
+        .get("browser_observe")
         .unwrap()
         .invoke(&Map::new(), &ctx)
         .await;
@@ -328,10 +329,11 @@ async fn batch5_desktop_cdp_browser_hooks_and_plugin_ui_ws_e2e() {
     assert!(snap_res.text.contains("Welcome to Mio Rust!"));
 
     let mut click_args = Map::new();
-    click_args.insert("selector".into(), json!("#go"));
+    click_args.insert("action".into(), json!("click"));
+    click_args.insert("locator".into(), json!({"by": "css", "value": "#go"}));
     let click_res = kernel
         .tools()
-        .get("browser_click")
+        .get("browser_act")
         .unwrap()
         .invoke(&click_args, &ctx)
         .await;
