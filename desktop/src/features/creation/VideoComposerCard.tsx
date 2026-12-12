@@ -1,19 +1,32 @@
 import { useEffect, useState } from "react";
 import type { VideoProfile } from "@/api/configTypes";
 import type { ComfyWorkflow, VideoTask } from "@/api/creationTypes";
+import type { MioBackendClient } from "@/api/mioClient";
+import { EntityIcon, FIELD_CLS, GHOST_BTN_CLS, PRIMARY_BTN_CLS } from "@/designsystem";
 import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
 import { IconButton } from "@/designsystem/components/IconButton";
+import { ModalDialog } from "@/designsystem/components/ModalDialog";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { FIELD_CLS, PRIMARY_BTN_CLS } from "@/designsystem";
 import { useNavStore } from "@/store/navStore";
+import { ComfyArgsForm } from "./ComfyArgsForm";
+import {
+  hasComfyPromptParam,
+  serializeComfyArguments,
+  visibleComfyParams,
+} from "./comfyFormUtils";
 import { isVideoTaskActive } from "./creationStore";
 
 interface VideoComposerCardProps {
+  client: MioBackendClient;
   videoProfiles: VideoProfile[];
   videoTasks: VideoTask[];
   busy: boolean;
   loadWorkflow: (profileId: string) => Promise<ComfyWorkflow | null>;
-  onSubmit: (profileId: string, prompt: string, comfyFields: Record<string, string>) => Promise<void>;
+  onSubmit: (
+    profileId: string,
+    prompt: string,
+    comfyArgs: Record<string, unknown> | null,
+  ) => Promise<void>;
   onStop: (id: string) => Promise<void>;
   onResume: (id: string) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
@@ -34,8 +47,9 @@ const PHASE_LABELS: Record<string, string> = {
   DELETED: "已删除",
 };
 
-/** 创作库：视频生成输入台 + ComfyUI 动态参数 + 进行中/失败任务队列控制。 */
+/** 创作库：视频生成输入台（胶囊渠道弹窗 + 统一强类型 ComfyArgsForm + 参数摘要 + 队列严格状态机）。 */
 export function VideoComposerCard({
+  client,
   videoProfiles,
   videoTasks,
   busy,
@@ -50,6 +64,7 @@ export function VideoComposerCard({
   const [prompt, setPrompt] = useState("");
   const [workflow, setWorkflow] = useState<ComfyWorkflow | null>(null);
   const [fields, setFields] = useState<Record<string, string>>({});
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<VideoTask | null>(null);
 
   useEffect(() => {
@@ -57,95 +72,107 @@ export function VideoComposerCard({
     setProfileId(videoProfiles[0]?.id ?? "");
   }, [videoProfiles, profileId]);
 
+  const activeProfile = videoProfiles.find((p) => p.id === profileId) ?? null;
+
   useEffect(() => {
     setFields({});
-    if (!profileId) {
+    if (!profileId || activeProfile?.protocol !== "COMFYUI") {
       setWorkflow(null);
       return;
     }
+    if (activeProfile.workflow) {
+      setWorkflow(activeProfile.workflow);
+      return;
+    }
     let cancelled = false;
-    loadWorkflow(profileId)
-      .then((wf) => {
-        if (!cancelled) setWorkflow(wf);
-      })
-      .catch(() => {
-        if (!cancelled) setWorkflow(null);
-      });
+    void loadWorkflow(profileId).then((wf) => {
+      if (!cancelled) setWorkflow(wf);
+    });
     return () => {
       cancelled = true;
     };
-  }, [profileId, loadWorkflow]);
+  }, [profileId, activeProfile?.protocol, activeProfile?.workflow, loadWorkflow]);
 
-  const wfFields = workflow?.parameters ?? [];
-  const queueTasks = videoTasks.filter((t) => t.phase !== "DONE");
+  const isComfy = activeProfile?.protocol === "COMFYUI";
+  const needsMainPrompt = !isComfy || hasComfyPromptParam(workflow);
+  const comfyParamCount = visibleComfyParams(workflow).length;
+
+  const queueTasks = videoTasks.filter(
+    (t) => t.phase !== "DONE" && t.phase !== "DELETED" && (!t.owner || t.owner === "library"),
+  );
+  const canSubmit = !busy && Boolean(profileId) && (needsMainPrompt ? Boolean(prompt.trim()) : true);
 
   async function submit() {
-    if (!profileId || (!prompt.trim() && wfFields.length === 0) || busy) return;
-    await onSubmit(profileId, prompt, fields);
+    if (!canSubmit) return;
+    const args = isComfy ? serializeComfyArguments(workflow, fields, prompt) : null;
+    await onSubmit(profileId, prompt, args);
   }
 
   return (
     <div className="mio-slot-card flex flex-col gap-3.5 rounded-[20px] p-5">
-      <textarea
-        rows={3}
-        value={prompt}
-        onChange={(e) => setPrompt(e.target.value)}
-        placeholder="描述视频镜头、动作与氛围…"
-        className={`${FIELD_CLS} min-h-[82px] resize-y py-2.5 text-[13.5px] leading-relaxed`}
-      />
+      {needsMainPrompt && (
+        <textarea
+          rows={3}
+          value={prompt}
+          onChange={(e) => setPrompt(e.target.value)}
+          onKeyDown={(e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+              e.preventDefault();
+              void submit();
+            }
+          }}
+          placeholder="描述你想生成的视频镜头、动作与氛围…（Ctrl+Enter 快速生成）"
+          className={`${FIELD_CLS} min-h-[82px] resize-y py-2.5 text-[13.5px] leading-relaxed`}
+        />
+      )}
 
-      {wfFields.length > 0 && (
-        <div className="grid grid-cols-1 gap-2.5 rounded-[14px] bg-[var(--mio-surface-container)]/50 p-3 sm:grid-cols-2">
-          {wfFields.map((f, idx) => {
-            const key = f.key || `field_${idx}`;
-            const defaultStr =
-              f.default === undefined || f.default === null ? "" : String(f.default);
-            const choices = f.choices ?? [];
-            return (
-              <label key={key} className="flex flex-col gap-1 text-[11.5px] text-[var(--mio-text-muted)]">
-                <span>{f.label || f.description || key}</span>
-                {choices.length > 0 ? (
-                  <select
-                    value={fields[key] ?? defaultStr}
-                    onChange={(e) => setFields((prev) => ({ ...prev, [key]: e.target.value }))}
-                    className={FIELD_CLS}
-                  >
-                    {choices.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {opt}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <input
-                    value={fields[key] ?? defaultStr}
-                    onChange={(e) => setFields((prev) => ({ ...prev, [key]: e.target.value }))}
-                    placeholder={f.type ? `${f.type}` : undefined}
-                    className={FIELD_CLS}
-                  />
-                )}
-              </label>
-            );
-          })}
-        </div>
+      {isComfy && (
+        <ComfyArgsForm workflow={workflow} fields={fields} client={client} onChange={setFields} />
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          {videoProfiles.length > 0 ? (
-            <select
-              value={profileId}
-              onChange={(e) => setProfileId(e.target.value)}
-              aria-label="选择视频生成渠道"
-              className="h-9 rounded-full border border-[var(--mio-border)] bg-[var(--mio-surface-container)]/70 px-3.5 text-[12.5px] font-medium text-[var(--mio-text)] outline-none"
-            >
-              {videoProfiles.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} ({p.protocol})
-                </option>
-              ))}
-            </select>
-          ) : (
+          <button
+            type="button"
+            onClick={() =>
+              videoProfiles.length > 0
+                ? setPickerOpen(true)
+                : openSettingsSection("providers_video")
+            }
+            className="mio-tactile inline-flex h-9 cursor-pointer items-center gap-2 rounded-full border border-[var(--mio-border)] bg-[var(--mio-surface-container)]/70 px-3.5 text-[12.5px] font-medium text-[var(--mio-text)]"
+          >
+            <AppIcons.Video className="h-4 w-4 text-[var(--mio-accent)]" />
+            <span className="max-w-[240px] truncate">
+              {activeProfile ? `${activeProfile.name} (${activeProfile.protocol})` : "未配置视频渠道"}
+            </span>
+          </button>
+
+          {activeProfile && (
+            <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] text-[var(--mio-text-muted)]">
+              {activeProfile.aspectRatio && (
+                <span className="rounded-full bg-[var(--mio-surface-container)] px-2.5 py-1 font-mono">
+                  {activeProfile.aspectRatio}
+                </span>
+              )}
+              {activeProfile.duration && (
+                <span className="rounded-full bg-[var(--mio-surface-container)] px-2.5 py-1 font-mono">
+                  {activeProfile.duration}s
+                </span>
+              )}
+              {activeProfile.resolution && (
+                <span className="rounded-full bg-[var(--mio-surface-container)] px-2.5 py-1 font-mono">
+                  {activeProfile.resolution}
+                </span>
+              )}
+              {isComfy && comfyParamCount > 0 && (
+                <span className="rounded-full bg-[var(--mio-surface-container)] px-2.5 py-1">
+                  {comfyParamCount} 项参数
+                </span>
+              )}
+            </div>
+          )}
+
+          {videoProfiles.length === 0 && (
             <button
               type="button"
               onClick={() => openSettingsSection("providers_video")}
@@ -158,7 +185,7 @@ export function VideoComposerCard({
 
         <button
           type="button"
-          disabled={busy || !profileId || (!prompt.trim() && wfFields.length === 0)}
+          disabled={!canSubmit}
           onClick={() => void submit()}
           className={PRIMARY_BTN_CLS}
         >
@@ -178,6 +205,7 @@ export function VideoComposerCard({
           </div>
           {queueTasks.map((task) => {
             const active = isVideoTaskActive(task);
+            const canResume = task.phase === "PAUSED";
             return (
               <div
                 key={task.id}
@@ -206,11 +234,12 @@ export function VideoComposerCard({
                 </div>
 
                 <div className="flex shrink-0 items-center gap-1">
-                  {active ? (
-                    <IconButton label="停止跟踪" size="sm" onClick={() => void onStop(task.id)}>
+                  {active && (
+                    <IconButton label="暂停跟踪" size="sm" onClick={() => void onStop(task.id)}>
                       <AppIcons.Stop className="h-3.5 w-3.5" />
                     </IconButton>
-                  ) : (
+                  )}
+                  {canResume && (
                     <IconButton label="恢复任务" size="sm" onClick={() => void onResume(task.id)}>
                       <AppIcons.Refresh className="h-3.5 w-3.5" />
                     </IconButton>
@@ -224,6 +253,60 @@ export function VideoComposerCard({
           })}
         </div>
       )}
+
+      <ModalDialog open={pickerOpen} onClose={() => setPickerOpen(false)} maxWidthClass="max-w-[460px]">
+        <div className="flex h-[52px] items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
+          <span className="text-[15px] font-semibold text-[var(--mio-text)]">选择视频渠道</span>
+          <IconButton label="关闭" size="sm" onClick={() => setPickerOpen(false)}>
+            <AppIcons.Close className="h-4 w-4" />
+          </IconButton>
+        </div>
+        <div className="flex max-h-[68vh] flex-col gap-2 overflow-y-auto p-5">
+          {videoProfiles.map((p) => {
+            const active = p.id === profileId;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => {
+                  setProfileId(p.id);
+                  setPickerOpen(false);
+                }}
+                className={`mio-tactile flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-[12px] border px-3.5 py-2.5 text-left text-[13px] ${
+                  active
+                    ? "border-[var(--mio-accent)]/65 bg-[var(--mio-accent-soft)]/50 text-[var(--mio-accent-soft-fg)]"
+                    : "border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/40 text-[var(--mio-text)]"
+                }`}
+              >
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <EntityIcon name={p.name} brandType="provider" size={28} />
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium">{p.name}</span>
+                    <span className="block truncate font-mono text-[11px] opacity-70">
+                      {[p.wireId || p.protocol, p.aspectRatio, p.duration ? `${p.duration}s` : null, p.resolution]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  </span>
+                </span>
+                <span className="shrink-0 font-mono text-[11px] opacity-75">{p.protocol}</span>
+              </button>
+            );
+          })}
+          <div className="mt-2 flex justify-end border-t border-[var(--mio-border)]/65 pt-3">
+            <button
+              type="button"
+              onClick={() => {
+                setPickerOpen(false);
+                openSettingsSection("providers_video");
+              }}
+              className={GHOST_BTN_CLS}
+            >
+              管理视频渠道 →
+            </button>
+          </div>
+        </div>
+      </ModalDialog>
 
       <ConfirmDialog
         open={deleteTarget !== null}

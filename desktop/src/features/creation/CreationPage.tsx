@@ -12,12 +12,11 @@ import { VideoComposerCard } from "./VideoComposerCard";
 type CreationMode = "image" | "video";
 
 interface CreationPageProps {
-  onBack: () => void;
   visible?: boolean;
 }
 
 /**
- * 全屏覆盖页：创作库（文件夹凸耳外壳 + 图片/视频创作工作台 + 实时任务队列 + 瀑布流作品画廊；隐藏时暂停轮询零耗电）。
+ * 全屏覆盖页：创作库（图片/视频双输入台热保活切模式不丢草稿 + 实时队列 + 作品画廊；隐藏时暂停轮询零耗电）。
  */
 export function CreationPage({ visible = true }: CreationPageProps) {
   const [mode, setMode] = useState<CreationMode>("image");
@@ -29,7 +28,6 @@ export function CreationPage({ visible = true }: CreationPageProps) {
     void store.hydrate(client);
   }, [visible, client]);
 
-  // 有活跃 ComfyUI / 视频任务且当前页可见时每 4 秒轻量轮询兜底（与 SSE 失效刷新互补）
   const activeVideoCount = store.videoTasks.filter(isVideoTaskActive).length;
   const activeComfyCount = store.comfyJobs.filter(
     (j) => j.owner === "library" && j.state !== "已保存" && j.state !== "失败" && j.state !== "已暂停",
@@ -59,53 +57,63 @@ export function CreationPage({ visible = true }: CreationPageProps) {
     },
   ];
 
+  function handleModeChange(next: CreationMode) {
+    if (next !== mode) {
+      store.clearFeedback();
+      setMode(next);
+    }
+  }
+
   return (
     <div className="mio-scroll-reserved min-h-0 flex-1 pl-7 pr-[22px] pb-8 pt-[calc(var(--mio-top-bar-inset,54px)+20px)]">
       <div className="mx-auto flex w-full max-w-[var(--mio-page-column)] flex-col gap-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="text-[13px] font-medium text-[var(--mio-text-muted)]">图片与视频创作工作台</div>
-          <SegmentedPill value={mode} options={tabs} onChange={setMode} size="sm" />
+          <SegmentedPill value={mode} options={tabs} onChange={handleModeChange} size="sm" />
         </div>
-          {!client ? (
-            <DisconnectedCard />
-          ) : (
-            <>
-              <StatusBanner error={store.error} notice={store.notice} />
+        {!client ? (
+          <DisconnectedCard />
+        ) : (
+          <>
+            <StatusBanner error={store.error} notice={store.notice} />
 
-              {mode === "image" ? (
-                <ImageComposerCard
-                  imageModels={store.imageModels}
-                  imageProfiles={store.imageProfiles}
-                  comfyJobs={store.comfyJobs}
-                  busy={store.generatingImage}
-                  onGenerate={(src, p, ratio, fields) =>
-                    store.generateImage(client, src, p, ratio, fields)
-                  }
-                  onResumeComfy={(id) => store.resumeComfyJob(client, id)}
-                />
-              ) : (
-                <VideoComposerCard
-                  videoProfiles={store.videoProfiles}
-                  videoTasks={store.videoTasks}
-                  busy={store.submittingVideo}
-                  loadWorkflow={(pid) => store.loadVideoWorkflow(client, pid)}
-                  onSubmit={(pid, p, fields) => store.submitVideo(client, pid, p, fields)}
-                  onStop={(id) => store.stopVideo(client, id)}
-                  onResume={(id) => store.resumeVideo(client, id)}
-                  onDelete={(id) => store.deleteVideo(client, id)}
-                />
-              )}
-
-              <CreationGallery
-                mode={mode}
+            <div className={mode === "image" ? "block" : "hidden"}>
+              <ImageComposerCard
                 client={client}
-                images={store.images}
-                completedVideos={completedVideos}
-                onDeleteImage={(ref) => store.deleteImage(client, ref)}
-                onDeleteVideo={(id) => store.deleteVideo(client, id)}
+                imageModels={store.imageModels}
+                imageProfiles={store.imageProfiles}
+                comfyJobs={store.comfyJobs}
+                busy={store.generatingImage}
+                onGenerate={(src, p, ratio, args) =>
+                  store.generateImage(client, src, p, ratio, args)
+                }
+                onResumeComfy={(id) => store.resumeComfyJob(client, id)}
               />
-            </>
-          )}
+            </div>
+            <div className={mode === "video" ? "block" : "hidden"}>
+              <VideoComposerCard
+                client={client}
+                videoProfiles={store.videoProfiles}
+                videoTasks={store.videoTasks}
+                busy={store.submittingVideo}
+                loadWorkflow={(pid) => store.loadVideoWorkflow(client, pid)}
+                onSubmit={(pid, p, args) => store.submitVideo(client, pid, p, args)}
+                onStop={(id) => store.stopVideo(client, id)}
+                onResume={(id) => store.resumeVideo(client, id)}
+                onDelete={(id) => store.deleteVideo(client, id)}
+              />
+            </div>
+
+            <CreationGallery
+              mode={mode}
+              client={client}
+              images={store.images}
+              completedVideos={completedVideos}
+              onDeleteImage={(ref) => store.deleteImage(client, ref)}
+              onDeleteVideo={(id) => store.deleteVideo(client, id)}
+            />
+          </>
+        )}
       </div>
     </div>
   );

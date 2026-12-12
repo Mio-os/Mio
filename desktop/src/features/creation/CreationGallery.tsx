@@ -2,11 +2,15 @@ import { useEffect, useState } from "react";
 import type { MediaImageEntry } from "@/api/configTypes";
 import type { VideoTask } from "@/api/creationTypes";
 import type { MioBackendClient } from "@/api/mioClient";
+import type { MediaImageInfo } from "@/api/runtimeTypes";
+import { GHOST_BTN_CLS, showToast } from "@/designsystem";
 import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { formatBytes } from "@/shared/node/DisconnectedCard";
+import { extFromMime } from "./comfyFormUtils";
 import { useCreationStore } from "./creationStore";
 
 interface CreationGalleryProps {
@@ -33,6 +37,12 @@ function formatTime(ts?: number | null): string {
   return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
+function formatVideoDur(ms?: number): string {
+  if (!ms || ms <= 0) return "";
+  const sec = Math.max(1, Math.round(ms / 1000));
+  return `${sec}s`;
+}
+
 function AuthImageTile({
   entry,
   client,
@@ -42,14 +52,16 @@ function AuthImageTile({
   client: MioBackendClient;
   onOpen: (url: string) => void;
 }) {
-  const cachedUrl = useCreationStore((s) => s.blobUrls[`img:${entry.reference}`]);
+  const key = `img:${entry.reference}`;
+  const cachedUrl = useCreationStore((s) => s.blobUrls[key]);
+  const failed = useCreationStore((s) => Boolean(s.failedBlobs[key]));
   const ensureImageBlobUrl = useCreationStore((s) => s.ensureImageBlobUrl);
 
   useEffect(() => {
-    if (!cachedUrl) {
+    if (!cachedUrl && !failed) {
       void ensureImageBlobUrl(client, entry.reference);
     }
-  }, [cachedUrl, client, ensureImageBlobUrl, entry.reference]);
+  }, [cachedUrl, failed, client, ensureImageBlobUrl, entry.reference]);
 
   return (
     <button
@@ -61,21 +73,37 @@ function AuthImageTile({
         {cachedUrl ? (
           <img
             src={cachedUrl}
-            alt="创作作品"
-            loading="lazy"
-            className="h-full w-full object-cover"
+            alt={entry.creation?.prompt || "生成作品"}
+            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
           />
+        ) : failed ? (
+          <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 text-[11.5px] text-[var(--mio-text-muted)]">
+            <AppIcons.Image className="h-5 w-5 opacity-45" />
+            <span>加载失败</span>
+          </div>
         ) : (
-          <div className="flex h-full w-full items-center justify-center">
-            <AppIcons.Loading className="h-4 w-4 animate-spin text-[var(--mio-text-muted)]" />
+          <div className="flex h-full w-full items-center justify-center text-[var(--mio-text-muted)]">
+            <AppIcons.Loading className="h-5 w-5 animate-spin opacity-60" />
           </div>
         )}
+        {entry.creation?.mode && (
+          <span className="mio-slot-pill absolute left-2 top-2 rounded-full px-2 py-0.5 text-[10px] font-medium text-[var(--mio-text)]">
+            {entry.creation.mode === "ADVANCED" ? "高级" : "生图"}
+          </span>
+        )}
       </div>
-      <div className="flex items-center justify-between gap-2 px-3 py-2 text-[11px] text-[var(--mio-text-muted)]">
-        <span className="truncate font-mono">
-          {entry.width && entry.height ? `${entry.width}×${entry.height}` : "图片"}
-        </span>
-        <span className="shrink-0">{formatTime(entry.time)}</span>
+      <div className="flex flex-col gap-0.5 px-3 py-2 text-[11px] text-[var(--mio-text-muted)]">
+        {entry.creation?.prompt && (
+          <span className="line-clamp-2 text-[12px] text-[var(--mio-text)]">
+            {entry.creation.prompt}
+          </span>
+        )}
+        <div className="flex items-center justify-between gap-2">
+          <span className="truncate font-mono">
+            {entry.width && entry.height ? `${entry.width}×${entry.height}` : "图片"}
+          </span>
+          <span className="shrink-0">{formatTime(entry.time)}</span>
+        </div>
       </div>
     </button>
   );
@@ -83,50 +111,42 @@ function AuthImageTile({
 
 function AuthVideoTile({
   task,
-  client,
   onOpen,
 }: {
   task: VideoTask;
-  client: MioBackendClient;
-  onOpen: (url: string) => void;
+  onOpen: () => void;
 }) {
-  const cachedUrl = useCreationStore((s) => s.blobUrls[`vid:${task.id}`]);
-  const ensureVideoBlobUrl = useCreationStore((s) => s.ensureVideoBlobUrl);
-
-  useEffect(() => {
-    if (!cachedUrl) {
-      void ensureVideoBlobUrl(client, task.id);
-    }
-  }, [cachedUrl, client, ensureVideoBlobUrl, task.id]);
-
+  const dur = formatVideoDur(task.durationMs);
   return (
     <button
       type="button"
-      onClick={() => cachedUrl && onOpen(cachedUrl)}
-      className="mio-slot-card mio-tactile flex w-full cursor-pointer flex-col overflow-hidden rounded-[16px] text-left"
+      onClick={onOpen}
+      className="mio-slot-card mio-tactile group relative flex w-full cursor-pointer flex-col overflow-hidden rounded-[16px] text-left"
     >
-      <div className="relative aspect-video w-full overflow-hidden bg-[var(--mio-surface-container)]">
-        {cachedUrl ? (
-          <video
-            src={cachedUrl}
-            muted
-            playsInline
-            preload="metadata"
-            className="h-full w-full object-cover"
-          />
-        ) : (
-          <div className="flex h-full w-full items-center justify-center">
-            <AppIcons.Video className="h-6 w-6 text-[var(--mio-text-muted)]" />
-          </div>
+      <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden bg-[var(--mio-surface-container)]">
+        <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--mio-accent-soft)] text-[var(--mio-accent)] transition-transform duration-200 group-hover:scale-105">
+          <AppIcons.Video className="h-5 w-5" />
+        </div>
+        {task.profileName && (
+          <span className="mio-slot-pill absolute left-2.5 top-2.5 rounded-full px-2 py-0.5 text-[10.5px] text-[var(--mio-text)]">
+            {task.profileName}
+          </span>
+        )}
+        {dur && (
+          <span className="mio-slot-pill absolute right-2.5 top-2.5 rounded-full px-2 py-0.5 font-mono text-[10.5px] text-[var(--mio-text)]">
+            {dur}
+          </span>
         )}
       </div>
-      <div className="flex flex-col gap-0.5 px-3 py-2">
-        <div className="truncate text-[12px] font-medium text-[var(--mio-text)]">
+      <div className="flex flex-col gap-0.5 px-3 py-2.5">
+        <div className="line-clamp-2 text-[12.5px] font-medium text-[var(--mio-text)]">
           {task.prompt || task.profileName || "视频作品"}
         </div>
         <div className="flex items-center justify-between text-[11px] text-[var(--mio-text-muted)]">
-          <span>{task.profileName}</span>
-          <span>{formatTime(task.updated)}</span>
+          <span className="truncate font-mono">
+            {task.width && task.height ? `${task.width}×${task.height}` : task.profileName}
+          </span>
+          <span className="shrink-0">{formatTime(task.updated)}</span>
         </div>
       </div>
     </button>
@@ -134,10 +154,10 @@ function AuthVideoTile({
 }
 
 type PreviewTarget =
-  | { kind: "image"; ref: string; url: string; label: string }
-  | { kind: "video"; id: string; url: string; label: string };
+  | { kind: "image"; ref: string; url: string; label: string; prompt?: string }
+  | { kind: "video"; id: string; url: string | null; label: string; prompt?: string; loading?: boolean };
 
-/** 创作库作品画廊（响应式多列网格 + 居中灯箱预览 + 下载与删除）。 */
+/** 创作库作品画廊（防失败永转圈 + 视频按需加载 + 灯箱接入 `getMediaImageInfo` 元数据与提示词复制）。 */
 export function CreationGallery({
   mode,
   client,
@@ -146,9 +166,49 @@ export function CreationGallery({
   onDeleteImage,
   onDeleteVideo,
 }: CreationGalleryProps) {
+  const ensureVideoBlobUrl = useCreationStore((s) => s.ensureVideoBlobUrl);
   const [preview, setPreview] = useState<PreviewTarget | null>(null);
+  const [imageInfo, setImageInfo] = useState<MediaImageInfo | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<PreviewTarget | null>(null);
   const count = mode === "image" ? images.length : completedVideos.length;
+
+  useEffect(() => {
+    if (!preview || preview.kind !== "image") {
+      setImageInfo(null);
+      return;
+    }
+    let cancelled = false;
+    setImageInfo(null);
+    void client
+      .getMediaImageInfo(preview.ref)
+      .then((info) => {
+        if (!cancelled) setImageInfo(info);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [client, preview?.kind === "image" ? preview.ref : null]);
+
+  async function openVideoPreview(task: VideoTask) {
+    setPreview({
+      kind: "video",
+      id: task.id,
+      url: null,
+      label: task.prompt || task.profileName || "视频作品",
+      prompt: task.prompt,
+      loading: true,
+    });
+    const url = await ensureVideoBlobUrl(client, task.id);
+    setPreview((cur) =>
+      cur && cur.kind === "video" && cur.id === task.id
+        ? { ...cur, url, loading: false }
+        : cur,
+    );
+  }
+
+  const effectivePrompt =
+    (preview?.kind === "image" ? imageInfo?.description || preview.prompt : preview?.prompt) ?? "";
 
   return (
     <div className="flex flex-col gap-3">
@@ -171,7 +231,13 @@ export function CreationGallery({
               entry={entry}
               client={client}
               onOpen={(url) =>
-                setPreview({ kind: "image", ref: entry.reference, url, label: formatTime(entry.time) })
+                setPreview({
+                  kind: "image",
+                  ref: entry.reference,
+                  url,
+                  label: entry.creation?.prompt || formatTime(entry.time) || "图片作品",
+                  prompt: entry.creation?.prompt,
+                })
               }
             />
           ))}
@@ -182,21 +248,13 @@ export function CreationGallery({
             <AuthVideoTile
               key={task.id}
               task={task}
-              client={client}
-              onOpen={(url) =>
-                setPreview({
-                  kind: "video",
-                  id: task.id,
-                  url,
-                  label: task.prompt || task.profileName || "视频作品",
-                })
-              }
+              onOpen={() => void openVideoPreview(task)}
             />
           ))}
         </div>
       )}
 
-      {/* 居中作品灯箱 */}
+      {/* 居中作品灯箱 + 元数据详情 */}
       <ModalDialog
         open={preview !== null}
         onClose={() => setPreview(null)}
@@ -204,25 +262,39 @@ export function CreationGallery({
       >
         {preview && (
           <>
-            <div className="flex h-[52px] items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
+            <div className="flex h-[52px] items-center justify-between gap-2 border-b border-[var(--mio-border)]/70 pl-5 pr-3">
               <span className="truncate text-[14px] font-semibold text-[var(--mio-text)]">
                 {preview.label || "作品预览"}
               </span>
               <div className="flex shrink-0 items-center gap-1">
-                <IconButton
-                  label="下载作品"
-                  size="sm"
-                  onClick={() =>
-                    triggerBlobDownload(
-                      preview.url,
-                      preview.kind === "image"
-                        ? `mio-image-${Date.now()}.png`
-                        : `mio-video-${Date.now()}.mp4`,
-                    )
-                  }
-                >
-                  <AppIcons.Export className="h-4 w-4" />
-                </IconButton>
+                {effectivePrompt && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void navigator.clipboard.writeText(effectivePrompt).catch(() => {});
+                      showToast("已复制提示词", "success");
+                    }}
+                    className={GHOST_BTN_CLS}
+                  >
+                    复制提示词
+                  </button>
+                )}
+                {preview.url && (
+                  <IconButton
+                    label="下载作品"
+                    size="sm"
+                    onClick={() =>
+                      triggerBlobDownload(
+                        preview.url!,
+                        preview.kind === "image"
+                          ? `mio-image-${Date.now()}.${extFromMime(imageInfo?.mime, "png")}`
+                          : `mio-video-${Date.now()}.mp4`,
+                      )
+                    }
+                  >
+                    <AppIcons.Export className="h-4 w-4" />
+                  </IconButton>
+                )}
                 <IconButton
                   label="删除作品"
                   size="sm"
@@ -236,22 +308,50 @@ export function CreationGallery({
                 </IconButton>
               </div>
             </div>
-            <div className="flex max-h-[76vh] items-center justify-center overflow-auto bg-[var(--mio-preview-scrim)] p-4">
+            <div className="flex max-h-[68vh] items-center justify-center overflow-auto bg-[var(--mio-preview-scrim)] p-4">
               {preview.kind === "image" ? (
                 <img
                   src={preview.url}
                   alt="作品大图"
-                  className="max-h-[70vh] max-w-full rounded-[12px] object-contain"
+                  className="max-h-[62vh] max-w-full rounded-[12px] object-contain"
                 />
-              ) : (
+              ) : preview.loading ? (
+                <div className="flex items-center gap-2 py-16 text-[13px] text-[var(--mio-text-muted)]">
+                  <AppIcons.Loading className="h-5 w-5 animate-spin" />
+                  <span>正在加载视频流…</span>
+                </div>
+              ) : preview.url ? (
                 <video
                   src={preview.url}
                   controls
                   autoPlay
-                  className="max-h-[70vh] max-w-full rounded-[12px]"
+                  className="max-h-[62vh] max-w-full rounded-[12px]"
                 />
+              ) : (
+                <div className="py-16 text-[13px] text-[var(--mio-danger)]">视频加载失败</div>
               )}
             </div>
+            {(imageInfo || effectivePrompt) && (
+              <div className="flex flex-col gap-1.5 border-t border-[var(--mio-border)]/70 px-5 py-3 text-[12px] text-[var(--mio-text-muted)]">
+                {effectivePrompt && (
+                  <div className="select-text text-[12.5px] text-[var(--mio-text)]">
+                    {effectivePrompt}
+                  </div>
+                )}
+                {imageInfo && (
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px]">
+                    {imageInfo.width && imageInfo.height && (
+                      <span>
+                        {imageInfo.width}×{imageInfo.height}
+                      </span>
+                    )}
+                    {imageInfo.mime && <span>{imageInfo.mime}</span>}
+                    {imageInfo.sizeBytes != null && <span>{formatBytes(imageInfo.sizeBytes)}</span>}
+                    {imageInfo.sha256 && <span>SHA256 {imageInfo.sha256.slice(0, 12)}</span>}
+                  </div>
+                )}
+              </div>
+            )}
           </>
         )}
       </ModalDialog>

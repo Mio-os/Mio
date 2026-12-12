@@ -567,7 +567,12 @@ export function dispatchServerEvent(
         (scope === "image_gen" || scope === "video_gen" || scope === "media") &&
         client
       ) {
-        void useCreationStore.getState().refreshWorks(client);
+        if (scope === "image_gen" || scope === "video_gen") {
+          useCreationStore.getState().invalidateProfiles();
+          void useCreationStore.getState().hydrate(client, true);
+        } else {
+          void useCreationStore.getState().refreshWorks(client);
+        }
       } else if (scope === "workspace" && client) {
         client
           .listWorkspaces()
