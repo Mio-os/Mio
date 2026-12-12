@@ -69,7 +69,7 @@ impl EmbeddedMioServer {
         let db_path = options.resolved_db_path();
         let db =
             MioDb::open_with_protector(&db_path, mio_platform_desktop::default_key_protector())?;
-        let adapters = mio_platform_desktop::desktop_adapters();
+        let adapters = mio_platform_desktop::desktop_adapters_with_data_dir(&options.data_dir);
         let kernel = AgentKernel::with_adapters(db, options.data_dir.clone(), adapters);
 
         let state = Arc::new(AppState {
