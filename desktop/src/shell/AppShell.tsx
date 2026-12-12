@@ -64,10 +64,12 @@ export function AppShell() {
     });
   }, [nav.activePage]);
 
-  // 同步当前节点 SWR 磁盘底稿，确保冷启/切节点首帧 0ms 即有历史数据
+  // 同步当前节点 SWR 磁盘底稿：仅在连接中/已连接时水合当前节点快照，断开时立刻清零避免主页残留旧节点用量
   useEffect(() => {
-    usePageCacheStore.getState().switchNode(node.activeNodeId);
-  }, [node.activeNodeId]);
+    const hydratedNodeId =
+      node.status === "connected" || node.status === "connecting" ? node.activeNodeId : "";
+    usePageCacheStore.getState().switchNode(hydratedNodeId);
+  }, [node.activeNodeId, node.status]);
 
   const handleConnect = useCallback(async () => {
     const targetNodeId = useNodeStore.getState().activeNodeId;
@@ -109,12 +111,12 @@ export function AppShell() {
     usePreferencesStore.getState().syncDocument();
     useLayoutStore.getState().syncDocument();
     recordAndReadClientActivity();
-    usePageCacheStore.getState().switchNode(useNodeStore.getState().activeNodeId);
     const prefs = usePreferencesStore.getState();
     if (prefs.startupPage === "home") {
       nav.setActivePage("home");
     }
     if (prefs.autoReconnectLastNode && hadPreviousNodeConnection()) {
+      usePageCacheStore.getState().switchNode(useNodeStore.getState().activeNodeId);
       void handleConnect();
     } else if (getShellCapabilities().sidecarSupported) {
       void getLocalSidecarStatus()
@@ -186,7 +188,7 @@ export function AppShell() {
 
   const handlePrefetchPage = useCallback((page: AppPage) => {
     const { client, activeNodeId } = useNodeStore.getState();
-    if (page === "home") {
+    if (page === "home" && client) {
       void usePageCacheStore.getState().ensureUsageStats(client, activeNodeId);
     } else if (page === "pets") {
       void usePetStore.getState().initPacks();

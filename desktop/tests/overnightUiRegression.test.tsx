@@ -19,6 +19,7 @@ import { useChatStore } from "@/store/chatStore";
 import { mergeCommittedMessage, shouldClearLiveReplyOnCommit } from "@/store/chatTimelineMerge";
 import { useFlowTapStore } from "@/store/flowTapStore";
 import { useNodeStore } from "@/store/nodeStore";
+import { usePageCacheStore } from "@/store/pageCacheStore";
 
 describe("过夜全量 UI 缺陷根治回归测试（Sweep A/B/C）", () => {
   afterEach(() => {
@@ -205,7 +206,14 @@ describe("过夜全量 UI 缺陷根治回归测试（Sweep A/B/C）", () => {
   });
 
   it("多节点断开与 SSE 心跳恢复、display_parts_delta 重复 rev 帧去重严格生效", () => {
-    // 1) 断开节点自动重置 chatStore / flowTapStore，不遗留旧节点会话或流量轨迹
+    // 1) 断开节点自动重置 chatStore / flowTapStore / pageCacheStore，即使 localStorage 存有 SWR 快照也不残留旧用量
+    const activeId = useNodeStore.getState().activeNodeId || "node-a";
+    localStorage.setItem(
+      `mio.desktop.swr.usage.v1:${activeId}`,
+      JSON.stringify({ total: { promptTokens: 999, completionTokens: 111 } }),
+    );
+    usePageCacheStore.getState().switchNode(activeId);
+    expect(usePageCacheStore.getState().usageStats).not.toBeNull();
     useChatStore.setState({
       activeSessionId: "s-node-a",
       messages: [{ id: "m1", role: "User", parts: [{ type: "text", content: "old" }], createdAt: 1 }],
@@ -217,13 +225,16 @@ describe("过夜全量 UI 缺陷根治回归测试（Sweep A/B/C）", () => {
     useNodeStore.getState().setHeartbeat(1700000001000);
     expect(useNodeStore.getState().error).toBeNull();
 
-    // 手动断开即刻清零所有节点域 Store
+    // 手动断开即刻清零所有节点域 Store（含主页 SWR 用量缓存）
     useNodeStore.getState().disconnect();
     expect(useNodeStore.getState().client).toBeNull();
     expect(useChatStore.getState().activeSessionId).toBeNull();
     expect(useChatStore.getState().messages).toHaveLength(0);
     expect(useFlowTapStore.getState().recentFlows).toHaveLength(0);
     expect(useFlowTapStore.getState().error).toBeNull();
+    expect(usePageCacheStore.getState().usageStats).toBeNull();
+    expect(usePageCacheStore.getState().nodeId).toBe("");
+    localStorage.removeItem(`mio.desktop.swr.usage.v1:${activeId}`);
 
     // 2) display_parts_delta 重复 rev <= liveReply.rev 帧必须丢弃，不重复拼接正文
     useChatStore.setState({
