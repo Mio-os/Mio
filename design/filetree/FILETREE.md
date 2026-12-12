@@ -1,6 +1,6 @@
 # Mio 模块与核心入口地图
 
-> 最后核对：2026-12-11 · 模块清单权威源：`settings.gradle.kts` / `core-rs/Cargo.toml` · 依赖红线：`./gradlew architectureBoundaryGate`
+> 最后核对：2026-12-13 · 模块清单权威源：`settings.gradle.kts` / `core-rs/Cargo.toml` · 依赖红线：`./gradlew architectureBoundaryGate`
 >
 > 按 [docs-rules.md](../claude/docs-rules.md) §6 规范，本文件仅维护**仓库顶层结构、全部 Gradle 模块职责与核心入口路径**，不再手工维护数千行逐文件细账；具体文件以源码树为准。
 
@@ -19,7 +19,7 @@ MineChat/
 ├── core-rs/                  # 下一代全平台全异步 Rust 真核 Workspace（crates/ 12 公共 Crate + platforms/ 平台插头）
 ├── desktop/                  # 桌面三端共用壳（Windows/macOS/Linux，Tauri 2 + TypeScript + React，Sidecar 托管 mio-server-rs）
 ├── client/                   # 领地 2：10 个跨端表现层与本机偏好模块（:server 禁依赖）
-├── platform/android/         # 领地 3：8 个 Android 宿主机适配插头
+├── platform/android/         # 领地 3：9 个 Android 宿主机适配插头（含 rustcore JNI 嵌入桥）
 ├── feature/                  # 25 个 Android 业务页面模块（禁止 feature 间互依赖）
 ├── keystore/                 # 本地签名密钥（.gitignore 排除，绝不入库）
 └── design/
@@ -56,11 +56,11 @@ MineChat/
 ### 3.2 持久化、网络与业务仓储
 | 模块 | 职责 | 关键入口 |
 |---|---|---|
-| `:core:database` | KMP（Android + JVM）Room 2.8.5 五库定义与 `BundledSQLiteDriver`（`mio.db` v3 / `runtime.db` v2，正式迁移） | `MioDatabase.kt`、`UsageDatabase.kt`、`RuntimeDatabase.kt` |
+| `:core:database` | KMP（Android + JVM）Room 2.8.5 五库统一清洁 v1 基线与 `BundledSQLiteDriver`（`mio.db` 19 表 `identityHash = 27d37e75...` 与 Rust `mio-db` 100% 字节级互通） | `MioDatabase.kt`、`UsageDatabase.kt`、`RuntimeDatabase.kt` |
 | `:core:knowledge` | KMP 独立 `knowledge.db`、FTS4/CJK、切块嵌入与 `search_knowledge` | `core/knowledge/`（含模块 `CLAUDE.md`） |
 | `:core:memory` | KMP 独立 `memory.db`、三层记忆整理与显式记忆工具 | `core/memory/` |
 | `:core:session` | Append-only JSONL 会话事件日志与内容寻址 Prompt 快照 | `SessionRecorder.kt`、`FileSessionLogSource.kt` |
-| `:core:backup` | 纯 JVM `.mcb` 加密/明文全库备份与启动对账状态机 | `RestoreReconciler.kt` |
+| `:core:backup` | 纯 JVM 标准无加密 ZIP v3 全库备份（`wal_checkpoint(TRUNCATE)` 一致性快照）与启动对账状态机 | `RestoreReconciler.kt`、`DbSnapshot.kt` |
 | `:core:network` | 纯 JVM LLM 流式协议适配、模型目录、嵌入/精排、语音/图/视频生成与抓包 | `core/network/` |
 | `:core:repository` | 纯 JVM 全量领域仓库实现、Mapper 与文件 AES 密钥封装 | `repositoryCoreModule` |
 
@@ -104,7 +104,7 @@ MineChat/
 
 ---
 
-## 5. 领地 3：`platform/android/*`（8 模块，Android 宿主机适配插头）
+## 5. 领地 3：`platform/android/*`（9 模块，Android 宿主机适配插头）
 
 | 模块 | 职责 |
 |---|---|
@@ -114,8 +114,9 @@ MineChat/
 | `:platform:android:plugin-android` | Jetpack `JavaScriptEngine` 跨进程 V8 沙箱与常驻池 |
 | `:platform:android:workenv-android` | `arm64-v8a` `jniLibs`（proot / rg）、外部存储权限网关与容器装配 |
 | `:platform:android:browser` | Android 多标签 WebView `BrowserSession` 与浮窗浏览器 |
-| `:platform:android:mobile` | 无障碍树瘦身、MediaProjection 视觉截屏、Shizuku ADB 通道与 `mobile_*` 工具 |
+| `:platform:android:mobile` | 无障碍树瘦身、MediaProjection 视觉截屏、Root 分级后台虚拟副屏（`VirtualDisplayPolicy`/`VirtualDisplayBridgeMain`/`VirtualDisplayController`）、Shizuku ADB 通道与 `mobile_*` 工具 |
 | `:platform:android:audio` | Android 录音、WAV 封装与分段 TTS 播放 |
+| `:platform:android:rustcore` | Android `arm64-v8a` 16KB 对齐 `libmio_ffi.so` JNI 加载壳、5 项宿主机能力桥（Keystore / WebView / Device / V8 Sandbox / WorkEnv）与嵌入式 Rust 服务生命周期管理 |
 
 ---
 
@@ -135,21 +136,22 @@ MineChat/
 | Crate | 职责 | 关键入口 |
 |---|---|---|
 | `mio-model` | 领域模型、`PartPatch` 增量补丁、`ServerEvent` SSE 信封、17 项标准 `capabilities` 词典与 `/api/v1/*` 线协议 DTO | `chat.rs`、`part_patch.rs`、`protocol.rs`、`prompt.rs`、`tools.rs`、`knowledge.rs`、`ops.rs` |
-| `mio-db` | Bundled SQLite 兼容 Room `MioDatabase` v3 全表读写、SHA-256 溢出分片、`enc:v1:` AES-256-GCM 密钥编解码（支持 `KeyProtector`/DPAPI 且兼容 JVM 密钥库与历史明文）与异步阻塞隔离 | `schema.rs`、`blob_store.rs`、`cipher.rs`、`entities.rs`、`messages.rs`、`presets.rs`、`tools.rs` |
-| `mio-llm` | 四协议全异步流式引擎（OpenAI / Responses / Claude / Gemini）、远端 `/embeddings` & `/rerank`、生图/ComfyUI/视频/ASR+TTS 多模态 HTTP 管线 | `client.rs`、`embeddings.rs`、`multimodal.rs`、`retry.rs`、`format/{openai,responses,claude,gemini}.rs` |
+| `mio-db` | Bundled SQLite 与 Room `MioDatabase` v1 精确 19 表 + `room_master_table` 100% 互通（含 `automation_task`/`creation_profile`/`video_task`）、SHA-256 溢出分片、`enc:v1:` AES-256-GCM 密钥编解码与异步阻塞隔离 | `schema.rs`、`extras.rs`、`blob_store.rs`、`cipher.rs`、`entities.rs`、`messages.rs`、`presets.rs`、`tools.rs` |
+| `mio-llm` | 四协议全异步流式引擎（OpenAI / Responses / Claude / Gemini）、远端 `/embeddings`（支持 `EmbeddingInputType::Passage/Query` 适配 NVIDIA NIM/Gemini 非对称模型）& `/rerank`、生图/ComfyUI/视频/ASR+TTS 多模态 HTTP 管线 | `client.rs`、`embeddings.rs`、`multimodal.rs`、`retry.rs`、`format/{openai,responses,claude,gemini}.rs` |
 | `mio-prompt` | 单轨显式预设编译管线、3 套内置预设模板、递归宏引擎、`fancy-regex` 显示正则与四门禁压缩规划 | `preset.rs`、`builtin_presets.rs`、`macro_engine.rs`、`builder.rs`、`regex_engine.rs`、`compression.rs` |
 | `mio-tools` | 25 标准组与 JVM 一字不差工具注册/目录/描述覆写、会话按需工具揭示（`ToolRevealRegistry`）、平台插槽（`BrowserBackend`/`DeviceBackend`/`JsSandboxBackend`/`PlatformAdapters`）、12 件 `browser_*` 壳、18 件 `device_*` 壳、`workenv_apply_patch`/ZIP 导出、`search_tools`、`skill`/`skill_list`、`todo_write`/`todo_read`/`ask_user_question`/`present`、文件/搜索/UTF-8 终端与沙箱/审批、MCP/技能、`web_search`/`url_content` 及垂直搜索（`moegirl_*`/`hanime_*`/`google_*`） | `registry.rs`、`reveal.rs`、`platform.rs`、`browser_tools.rs`、`device.rs`、`device_tools.rs`、`patch_git.rs`、`search_tools.rs`、`skill_tools.rs`、`workenv_files.rs`、`search.rs`、`process.rs`、`interaction.rs`、`mcp.rs`、`skills.rs`、`workspace.rs`、`web_search.rs`、`web_grab.rs`、`vertical_search_tools.rs`、`google_tools.rs` |
 | `mio-knowledge` | 独立 `knowledge.db`（FTS5 BM25 + 余弦向量 RRF 混合检索）与 `memory.db` 两层记忆（乐观锁 + 四宏池） | `chunker.rs`、`knowledge_db.rs`、`memory_db.rs`、`tools.rs` |
-| `mio-session` | Append-only JSONL 轨迹账本、SHA-256 gzip Prompt 快照、步级检查点、标准无加密 ZIP v3 备份、网络日志与 Flow Tap 256 槽遥测中枢 | `jsonl_log.rs`、`snapshot_store.rs`、`checkpoint.rs`、`backup.rs`、`network_log.rs`、`flow_hub.rs` |
+| `mio-session` | Append-only JSONL 轨迹账本、SHA-256 gzip Prompt 快照、步级检查点、标准无加密 ZIP v3 备份（`VACUUM INTO` 原子 WAL 合并 + `quick_check` + Room `identityHash` 校验）、网络日志与 Flow Tap 256 槽遥测中枢 | `jsonl_log.rs`、`snapshot_store.rs`、`checkpoint.rs`、`backup.rs`、`network_log.rs`、`flow_hub.rs` |
 | `mio-plugin` | 插件清单校验、三档安装期风险围栏、UI 静态资源服务、WebSocket 桥接与跨进程 Node `--permission` JS 沙箱 | `manifest.rs`、`store.rs`、`sandbox.rs`、`ws_bridge.rs` |
 | `mio-agent` | 纯异步 `AgentLoop`（KV 前缀锁定 + 步边界 Steer 插话）、10 钩子 `AgentHookBus`、三档 `SessionInbox` 与 `RoundStreamApplier` | `loop_runner.rs`、`hooks.rs`、`inbox.rs`、`stream_applier.rs`、`ports.rs` |
 | `mio-kernel` | 每会话独立 Tokio Actor 调度与目标自动续跑、冷启动幂等播种、真 LLM 上下文压缩、平台插槽装配、无损上下文视图与 >16k 工具输出外置回查、统一后台作业与目标管理、媒体创作隔离与 Cloudflare R2 S3v4 图床、子代理/定时/视频/Vercel/应用配置公共工具全量注册 | `lib.rs`、`actor.rs`、`bootstrap.rs`、`compressor.rs`、`kernel_sessions.rs`、`kernel_ops.rs`、`runner/{mod,ports,stream,flow_probes}.rs`、`context_view_tools.rs`、`job_goal_tools.rs`、`agent_tools.rs`、`schedule_tools.rs`、`video_vercel_tools.rs`、`appconfig_tools.rs`、`knowledge_ops.rs`、`memory_extractor.rs`、`creation.rs`、`creation_profiles.rs`、`mcp_runtime.rs`、`node_stores.rs`、`node_helpers.rs`、`subagent.rs`、`automation.rs`、`media.rs`、`r2_media.rs` |
 | `mio-server` | Axum HTTP/SSE 服务端（`mio-server-rs`，支持 `--port 0 --ready-json` Sidecar 握手）、1024 槽 `ServerEventBus` 与 301/301 全量 `/api/v1/*` 路由（13 项核心能力 + 动态平台能力） | `main.rs`、`config.rs`、`lib.rs`、`event_bus.rs`、`routes/{core,sessions,assets,workenv,host_fs,knowledge_memory,ops,automations,plugins,creation,voice_creation,runtime,observability}.rs` |
-| `mio-ffi` | 移动端（iOS / 鸿蒙 / 未来 Android）同进程直嵌（`EmbeddedMioServer`）与跨语言 C-ABI 符号导出薄壳 | `core-rs/crates/mio-ffi/src/lib.rs` |
+| `mio-ffi` | 移动端同进程直嵌（`EmbeddedMioServer`）、Android JNI 符号导出（`android_jni.rs`，16KB 页对齐 `libmio_ffi.so`）与跨语言 C-ABI 薄壳 | `core-rs/crates/mio-ffi/src/{lib,android_jni}.rs` |
 
 ### 7.2 平台私有适配插头：`core-rs/platforms/*`（与根目录 `platform/<os>/*` 对称）
 
 | 目录 / Crate | 职责 | 关键入口 |
 |---|---|---|
-| `platforms/desktop`（`mio-platform-desktop`） | 桌面三端（Windows / macOS / Linux）通用平台插头：Node `--permission` 沙箱、`tokio-tungstenite` 持久长连接 CDP 浏览器（无头/`reveal` 可见窗、持久化 `<data_dir>/browser_profile`、`stderr`+`DevToolsActivePort` 秒级启动与进程树清理），并在 Windows 编译目标下自动挂载 `mio-platform-windows` 与 DPAPI 主密钥保护器 | `lib.rs`、`cdp_browser.rs`、`cdp_process.rs` |
-| `platforms/windows`（`mio-platform-windows`） | Windows 专属纯原生 Win32/COM 平台插头（零 PowerShell 冷启）：Per-Monitor DPI V2 GDI 截屏、STA `IUIAutomation` 控件树、`SendInput` 键鼠与组合键、可见窗口/进程管理、无损剪贴板及 DPAPI `CryptProtectData` 主密钥封装（非 Windows 目标零开销空编） | `lib.rs`、`uia.rs`、`screenshot.rs`、`input.rs`、`apps.rs`、`clipboard.rs`、`dpapi.rs`、`dpi.rs` |
+| `platforms/android`（`mio-platform-android`） | Android 专属 Rust 平台插头：单通道 `AndroidBridgeDispatcher` 对接 Kotlin Keystore、WebView 浏览器、18 件设备操控、Jetpack V8 JS 沙箱与 `workenv.proot` 动态能力 | `lib.rs`、`bridge.rs` |
+| `platforms/desktop`（`mio-platform-desktop`） | 桌面三端（Windows / macOS / Linux）通用平台插头：Node `--permission` 沙箱、`tokio-tungstenite` 持久长连接 CDP 浏览器（无头/`reveal` 可见窗、Shadow DOM 视觉光标与 `Input.dispatchMouseEvent` 真实可信点击、持久化 `<data_dir>/browser_profile`、`stderr`+`DevToolsActivePort` 秒级启动与进程树清理），并在 Windows 编译目标下自动挂载 `mio-platform-windows` 与 DPAPI 主密钥保护器 | `lib.rs`、`cdp_browser.rs`、`cdp_process.rs`、`cdp_cursor.rs` |
+| `platforms/windows`（`mio-platform-windows`） | Windows 专属纯原生 Win32/COM 平台插头（零 PowerShell 冷启）：`PrintWindow(PW_RENDERFULLCONTENT)` 后台遮挡窗截屏、`IUIAutomation` 不抢焦 `InvokePattern`/`ValuePattern`、`PostMessageW` 后台键鼠投递、Per-Monitor DPI V2 GDI 截屏、`SendInput` 键鼠、可见窗口/进程管理、无损剪贴板及 DPAPI `CryptProtectData` 主密钥封装（非 Windows 目标零开销空编） | `lib.rs`、`background.rs`、`uia.rs`、`screenshot.rs`、`input.rs`、`apps.rs`、`clipboard.rs`、`dpapi.rs`、`dpi.rs` |

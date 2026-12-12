@@ -130,6 +130,22 @@ pub fn locator_center_js(selector: &str) -> String {
     )
 }
 
+/// 页面正文快照提取脚本。
+pub const PAGE_SNAPSHOT_JS: &str = r#"(function(){
+  const title = document.title || '';
+  const url = location.href || '';
+  const text = (document.body ? document.body.innerText : '').slice(0, 16000);
+  return '# ' + title + '\nURL: ' + url + '\n\n' + text;
+})()"#;
+
+/// 当元素无几何矩形时使用的 DOM 回退点击脚本。
+pub fn fallback_dom_click_js(selector: &str) -> String {
+    let sel_json = serde_json::to_string(selector).unwrap_or_else(|_| "\"\"".into());
+    format!(
+        "(function(){{const el=document.querySelector({sel_json});if(!el)return 'NOT_FOUND';el.click();return 'CLICKED:'+(el.tagName||'');}})()"
+    )
+}
+
 /// 兼容 React / Vue 受控输入框的原生原型链值写入脚本。
 pub fn react_safe_type_js(selector: &str, text: &str) -> String {
     let sel_json = serde_json::to_string(selector).unwrap_or_else(|_| "\"\"".into());

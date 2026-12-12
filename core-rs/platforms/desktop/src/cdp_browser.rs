@@ -657,13 +657,8 @@ impl BrowserBackend for CdpBrowserBackend {
     }
 
     async fn snapshot(&self, tab_id: Option<&str>) -> Result<String, String> {
-        let script = r#"(function(){
-            const title = document.title || '';
-            const url = location.href || '';
-            const text = (document.body ? document.body.innerText : '').slice(0, 16000);
-            return '# ' + title + '\nURL: ' + url + '\n\n' + text;
-        })()"#;
-        self.eval_string(tab_id, script).await
+        self.eval_string(tab_id, crate::cdp_cursor::PAGE_SNAPSHOT_JS)
+            .await
     }
 
     async fn click(&self, tab_id: Option<&str>, selector: &str) -> Result<String, String> {
@@ -680,11 +675,19 @@ impl BrowserBackend for CdpBrowserBackend {
                     .as_ref()
                     .is_some_and(|p| p.visible);
                 if visible {
-                    let _ = self.eval_string(tab_id, crate::cdp_cursor::VISUAL_CURSOR_INSTALL_JS).await;
+                    let _ = self
+                        .eval_string(tab_id, crate::cdp_cursor::VISUAL_CURSOR_INSTALL_JS)
+                        .await;
                 }
                 let mut all_ok = true;
-                for (params, delay_ms) in crate::cdp_cursor::build_click_sequence(loc.x, loc.y, visible) {
-                    if self.send_cdp(tab_id, "Input.dispatchMouseEvent", params).await.is_err() {
+                for (params, delay_ms) in
+                    crate::cdp_cursor::build_click_sequence(loc.x, loc.y, visible)
+                {
+                    if self
+                        .send_cdp(tab_id, "Input.dispatchMouseEvent", params)
+                        .await
+                        .is_err()
+                    {
                         all_ok = false;
                         break;
                     }
@@ -697,12 +700,8 @@ impl BrowserBackend for CdpBrowserBackend {
                 }
             }
         }
-        let sel_json = serde_json::to_string(selector).unwrap_or_else(|_| "\"\"".into());
         let r = self
-            .eval_string(
-                tab_id,
-                &format!("(function(){{const el=document.querySelector({sel_json});if(!el)return 'NOT_FOUND';el.click();return 'CLICKED:'+(el.tagName||'');}})()"),
-            )
+            .eval_string(tab_id, &crate::cdp_cursor::fallback_dom_click_js(selector))
             .await?;
         if r == "NOT_FOUND" {
             Err(format!("未找到元素：{selector}"))

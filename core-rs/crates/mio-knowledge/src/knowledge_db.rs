@@ -594,33 +594,36 @@ impl KnowledgeStore {
             vec_ranks.insert(cid, (idx + 1, sim));
         }
 
-        // 4. RRF 融合排序
-        let mut merged: Vec<(String, f32)> = Vec::new();
+        // 4. 加权 RRF 融合排序（1:1 对齐 JVM HybridFusion.kt：按 RRF 排序，按校准相似度展示，消除双路命中得分反低于单路余弦的尺度倒挂）
+        const WEIGHT_VECTOR: f32 = 0.65;
+        const WEIGHT_LEXICAL: f32 = 0.35;
+        let max_fts = fts_ranks
+            .values()
+            .map(|(_, norm)| *norm)
+            .fold(0.0f32, f32::max)
+            .max(1e-4);
+        let mut merged: Vec<(String, f32, f32)> = Vec::new();
         for cid in chunk_cache.keys() {
             let fts_entry = fts_ranks.get(cid);
             let vec_entry = vec_ranks.get(cid);
-            let final_score = match (fts_entry, vec_entry) {
-                (Some((fr, _)), Some((vr, _))) => {
-                    1.0 / (RRF_K + *fr as f32) + 1.0 / (RRF_K + *vr as f32)
-                }
-                (None, Some((_, sim))) => *sim,
-                (Some((_, norm)), None) => {
-                    if vec_ranks.is_empty() {
-                        *norm
-                    } else {
-                        1.0 / (RRF_K + fts_entry.unwrap().0 as f32)
-                    }
-                }
-                (None, None) => continue,
-            };
-            merged.push((cid.clone(), final_score));
+            if fts_entry.is_none() && vec_entry.is_none() {
+                continue;
+            }
+            let rrf = vec_entry.map_or(0.0, |(vr, _)| WEIGHT_VECTOR / (RRF_K + *vr as f32))
+                + fts_entry.map_or(0.0, |(fr, _)| WEIGHT_LEXICAL / (RRF_K + *fr as f32));
+            let display = vec_entry.map(|(_, sim)| *sim).unwrap_or_else(|| {
+                let norm = fts_entry.map_or(0.0, |(_, n)| *n);
+                let calibrated = (0.55 + 0.35 * (norm / max_fts)).clamp(0.0, 0.95);
+                calibrated.max(kb.threshold)
+            });
+            merged.push((cid.clone(), rrf, display));
         }
-        merged.sort_by(|a, b| b.1.total_cmp(&a.1));
+        merged.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| b.2.total_cmp(&a.2)));
         merged.truncate(top_k);
 
         let hits: Vec<KnowledgeSearchHit> = merged
             .into_iter()
-            .filter_map(|(cid, score)| {
+            .filter_map(|(cid, _rrf, score)| {
                 let (doc_id, text) = chunk_cache.get(&cid)?;
                 let doc_name = doc_names
                     .get(doc_id)

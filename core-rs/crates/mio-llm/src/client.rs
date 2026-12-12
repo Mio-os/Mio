@@ -70,6 +70,26 @@ impl LlmClient {
             .await
     }
 
+    /// 远端批量文本向量嵌入（支持显式 `EmbeddingInputType` 区分文档入库与查询检索）。
+    pub async fn embed_texts_with_type(
+        &self,
+        provider: &mio_model::Provider,
+        model_wire_id: &str,
+        inputs: &[String],
+        dimensions: Option<i32>,
+        input_type: Option<crate::embeddings::EmbeddingInputType>,
+    ) -> Result<Vec<Vec<f32>>, LlmError> {
+        crate::embeddings::embed_texts_with_type(
+            &self.http,
+            provider,
+            model_wire_id,
+            inputs,
+            dimensions,
+            input_type,
+        )
+        .await
+    }
+
     /// 远端文档精排打分（Cohere / Jina / SiliconFlow / BGE 兼容 `/rerank`）。
     pub async fn rerank_documents(
         &self,

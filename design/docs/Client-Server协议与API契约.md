@@ -1,6 +1,6 @@
 # Mio Client-Server 协议与 API 契约
 
-> 最后核对：2026-12-12 · 相关决策：[ADR-001](adr/ADR-001-三领地架构与单总插座.md)、[ADR-003](adr/ADR-003-SSE增量Delta与断点续传协议.md)
+> 最后核对：2026-12-13 · 相关决策：[ADR-001](adr/ADR-001-三领地架构与单总插座.md)、[ADR-003](adr/ADR-003-SSE增量Delta与断点续传协议.md)
 
 ---
 
@@ -9,7 +9,8 @@
 - **协议版本**：`ServerProtocol.PROTOCOL_VERSION = 1`（Rust `mio_model::PROTOCOL_VERSION = 1`），统一路由前缀 `/api/v1`。
 - **双核服务端实现（100% 同协议互通）**：
   - **JVM 版**：`core:server`（Ktor Server CIO），由 `:server`（独立 `mio-server`）或 Android 独立进程 `:mio_server` 托管；
-  - **Rust 版**：`core-rs/crates/mio-server`（Axum + Tokio，单文件 `mio-server-rs`），支持独立部署为无头服务器或由桌面端 Tauri 2 Sidecar 托管（移动端走 `mio-ffi` 同进程直嵌）。
+  - **Rust 版**：`core-rs/crates/mio-server`（Axum + Tokio，单文件 `mio-server-rs`），支持独立部署为无头服务器（如云端 Ubuntu `systemd`）、桌面端 Tauri 2 Sidecar 托管，或通过 `mio-ffi`（Android `arm64-v8a` 16KB 对齐 `libmio_ffi.so` + 5 项 JNI 平台桥）同进程直嵌移动端。
+  - **统一 SQLite 清洁基线**：JVM Room `MioDatabase` v1 与 Rust `mio-db` 共享完全一致的 19 张表结构、`room_master_table`（`identityHash = 27d37e7596f1bcbfebbba75182f9e1e6`）与 `PRAGMA user_version = 1`；双核标准 ZIP v3 备份均执行 WAL 合并一致性快照（JVM `wal_checkpoint(TRUNCATE)` / Rust `VACUUM INTO`）与 `PRAGMA quick_check`，支持跨引擎无损互导。
 - **客户端实现**：
   - Android / JVM：`core:remote`（OkHttp + 单连接 SSE + `BackendRouter` 单总插座 `MioClient : MioApi`）；
   - 桌面端（Windows / macOS / Linux）：`desktop/src/` 统一单总插座 `MioBackendClient`（同走 `/api/v1/*` + SSE）。
@@ -88,7 +89,7 @@ JVM（[ServerProtocol.kt](../../core/server-api/src/main/java/com/mine/mio/core/
 
 ### 3.1 信封与断点续传（`Last-Event-ID`）
 
-- 每条事件包装为 `ServerEventEnvelope(seq: Long, timestampMs: Long, event: ServerEvent)`，SSE 行内同步输出 `id: <seq>`。
+- 每条事件包装为 `ServerEventEnvelope(seq: Long, timestampMs: Long, event: ServerEvent)`，SSE 行内同步输出 `id: <seq>`；双核 `ServerEventBus` 均在总线锁内完成原子增序与分发（JVM 合并队列在跨事件合并时移至队尾），保证多并发发布下线上 `seq` 100% 严格单调递增、永不倒退。
 - 服务端 `ServerEventBus` 维护 **1024 槽单调递增环形缓冲**；客户端断线重连携带 `Last-Event-ID: <lastSeq>`：
   - 若缺口仍在环形缓冲内，服务端按序补发遗漏事件，并发送 `Heartbeat(resumed = true)`；
   - 若服务端重启（`lastSeq > latestSeq`）或缓冲溢出（`lastSeq + 1 < oldestSeq`），双核均补发携带当前最新 `seq` 的全量 `Invalidate(scope = "all")` 推进客户端水位，避免重连循环；实时订阅通道发生 lag 溢出时同样发送全量失效或会话快照自愈。

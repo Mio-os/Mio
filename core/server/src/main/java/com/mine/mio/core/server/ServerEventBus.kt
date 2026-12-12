@@ -128,11 +128,9 @@ class ServerEventBus(
     }
 
     fun publish(event: ServerEvent): ServerEventEnvelope {
-        val targets: List<Subscriber>
-        val envelope: ServerEventEnvelope
         synchronized(busLock) {
             val nextSeq = ++seq
-            envelope = ServerEventEnvelope(
+            val envelope = ServerEventEnvelope(
                 seq = nextSeq,
                 timestampMs = clock(),
                 event = event,
@@ -144,12 +142,12 @@ class ServerEventBus(
                     replayBuffer.removeFirst()
                 }
             }
-            targets = ArrayList(subscribers)
+            // 严格保持 busLock -> sub.lock 锁序并在 busLock 内分发，杜绝并发发布者释放锁后乱序入队破坏单调 seq
+            for (sub in subscribers) {
+                sub.enqueue(envelope)
+            }
+            return envelope
         }
-        for (sub in targets) {
-            sub.enqueue(envelope)
-        }
-        return envelope
     }
 
     fun invalidate(

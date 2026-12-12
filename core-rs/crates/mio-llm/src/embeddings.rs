@@ -11,6 +11,29 @@ const EMBEDDING_BATCH_SIZE: usize = 32;
 const EMBEDDING_TIMEOUT: Duration = Duration::from_secs(60);
 const RERANK_TIMEOUT: Duration = Duration::from_secs(45);
 
+/// 嵌入语义角色（区分文档入库与检索查询，兼容 NVIDIA NIM / Cohere / Jina / Gemini 非对称模型）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EmbeddingInputType {
+    Passage,
+    Query,
+}
+
+impl EmbeddingInputType {
+    pub fn as_openai_str(self) -> &'static str {
+        match self {
+            Self::Passage => "passage",
+            Self::Query => "query",
+        }
+    }
+
+    pub fn as_gemini_task_type(self) -> &'static str {
+        match self {
+            Self::Passage => "RETRIEVAL_DOCUMENT",
+            Self::Query => "RETRIEVAL_QUERY",
+        }
+    }
+}
+
 /// 单条精排结果。
 #[derive(Debug, Clone)]
 pub struct RerankItem {
@@ -26,6 +49,18 @@ pub async fn embed_texts(
     inputs: &[String],
     dimensions: Option<i32>,
 ) -> Result<Vec<Vec<f32>>, LlmError> {
+    embed_texts_with_type(http, provider, model_wire_id, inputs, dimensions, None).await
+}
+
+/// 批量计算文本向量（支持显式 `EmbeddingInputType`，自动适配 NVIDIA NIM 等非对称嵌入模型）。
+pub async fn embed_texts_with_type(
+    http: &reqwest::Client,
+    provider: &Provider,
+    model_wire_id: &str,
+    inputs: &[String],
+    dimensions: Option<i32>,
+    input_type: Option<EmbeddingInputType>,
+) -> Result<Vec<Vec<f32>>, LlmError> {
     if inputs.is_empty() {
         return Ok(Vec::new());
     }
@@ -33,9 +68,13 @@ pub async fn embed_texts(
     for chunk in inputs.chunks(EMBEDDING_BATCH_SIZE) {
         let mut batch_vecs = match provider.provider_type {
             ProviderType::Google => {
-                embed_batch_gemini(http, provider, model_wire_id, chunk, dimensions).await?
+                embed_batch_gemini(http, provider, model_wire_id, chunk, dimensions, input_type)
+                    .await?
             }
-            _ => embed_batch_openai(http, provider, model_wire_id, chunk, dimensions).await?,
+            _ => {
+                embed_batch_openai(http, provider, model_wire_id, chunk, dimensions, input_type)
+                    .await?
+            }
         };
         all.append(&mut batch_vecs);
     }
@@ -96,6 +135,7 @@ async fn embed_batch_openai(
     model_wire_id: &str,
     inputs: &[String],
     dimensions: Option<i32>,
+    input_type: Option<EmbeddingInputType>,
 ) -> Result<Vec<Vec<f32>>, LlmError> {
     let url = resolve_endpoint_url(provider, "https://api.openai.com/v1", "embeddings");
     let mut body = json!({
@@ -106,7 +146,25 @@ async fn embed_batch_openai(
     if let Some(dim) = dimensions.filter(|d| *d > 0) {
         body["dimensions"] = json!(dim);
     }
-    let resp = send_json_post(http, provider, &url, &body, EMBEDDING_TIMEOUT).await?;
+    let proactive_asymmetric = needs_asymmetric_input_type(&provider.base_url, model_wire_id);
+    if proactive_asymmetric {
+        let role = input_type.unwrap_or(EmbeddingInputType::Passage);
+        body["input_type"] = json!(role.as_openai_str());
+        body["truncate"] = json!("END");
+    }
+    let resp = match send_json_post(http, provider, &url, &body, EMBEDDING_TIMEOUT).await {
+        Ok(r) => r,
+        Err(LlmError::HttpStatus {
+            status_code: 400,
+            ref message,
+            ..
+        }) if !proactive_asymmetric && message.to_ascii_lowercase().contains("input_type") => {
+            let role = input_type.unwrap_or(EmbeddingInputType::Passage);
+            body["input_type"] = json!(role.as_openai_str());
+            send_json_post(http, provider, &url, &body, EMBEDDING_TIMEOUT).await?
+        }
+        Err(err) => return Err(err),
+    };
     let data = resp
         .get("data")
         .and_then(Value::as_array)
@@ -126,12 +184,22 @@ async fn embed_batch_openai(
     Ok(indexed.into_iter().map(|(_, v)| v).collect())
 }
 
+fn needs_asymmetric_input_type(base_url: &str, model_wire_id: &str) -> bool {
+    let url_l = base_url.to_ascii_lowercase();
+    let model_l = model_wire_id.to_ascii_lowercase();
+    url_l.contains("nvidia.com")
+        || model_l.starts_with("nvidia/")
+        || model_l.contains("nv-embed")
+        || model_l.contains("nemotron")
+}
+
 async fn embed_batch_gemini(
     http: &reqwest::Client,
     provider: &Provider,
     model_wire_id: &str,
     inputs: &[String],
     dimensions: Option<i32>,
+    input_type: Option<EmbeddingInputType>,
 ) -> Result<Vec<Vec<f32>>, LlmError> {
     let base = provider.base_url.trim().trim_end_matches('/');
     let base = if base.is_empty() {
@@ -154,6 +222,9 @@ async fn embed_batch_gemini(
             });
             if let Some(dim) = dimensions.filter(|d| *d > 0) {
                 r["outputDimensionality"] = json!(dim);
+            }
+            if let Some(role) = input_type {
+                r["taskType"] = json!(role.as_gemini_task_type());
             }
             r
         })
