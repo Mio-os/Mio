@@ -185,7 +185,7 @@ export const useNodeStore = create<NodeState>((set, get) => {
           client: null,
           unsubscribeSse: null,
         });
-        notifyNodeScopeReset(activeNodeId);
+        notifyNodeScopeReset("");
       } else {
         set({ nodes: next, activeNodeId });
       }
@@ -217,7 +217,7 @@ export const useNodeStore = create<NodeState>((set, get) => {
         client: null,
         unsubscribeSse: null,
       });
-      notifyNodeScopeReset(get().activeNodeId);
+      notifyNodeScopeReset("");
     },
 
     async connectActiveNode(onConnected, onEvent) {
@@ -301,7 +301,7 @@ export const useNodeStore = create<NodeState>((set, get) => {
           : { status: s.status }),
       }));
       if (wasSidecar) {
-        notifyNodeScopeReset(get().activeNodeId);
+        notifyNodeScopeReset("");
       }
     },
   };

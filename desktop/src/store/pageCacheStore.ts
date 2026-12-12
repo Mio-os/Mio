@@ -126,7 +126,15 @@ export const usePageCacheStore = create<PageCacheState>((set, get) => ({
   networkLogsUpdatedAt: 0,
 
   switchNode(nodeId) {
-    if (get().nodeId === nodeId && (get().usageStats !== null || !nodeId)) {
+    const cur = get();
+    const alreadyClean = !nodeId
+      ? cur.nodeId === "" &&
+        cur.usageStats === null &&
+        cur.backgroundJobs.length === 0 &&
+        cur.networkLogs.length === 0 &&
+        Object.keys(cur.sessionLogs).length === 0
+      : cur.nodeId === nodeId && cur.usageStats !== null;
+    if (alreadyClean) {
       return;
     }
     inflight.clear();

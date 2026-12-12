@@ -95,11 +95,14 @@ export function HomePage({ visible = true }: HomePageProps) {
   const nodeStatus = useNodeStore((s) => s.status);
   const openSettingsSection = useNavStore((s) => s.openSettingsSection);
 
-  const usage = usePageCacheStore((s) => s.usageStats);
+  const cachedUsage = usePageCacheStore((s) => s.usageStats);
   const usageUpdatedAt = usePageCacheStore((s) => s.usageUpdatedAt);
   const usageLoading = usePageCacheStore((s) => s.usageLoading);
   const switchCacheNode = usePageCacheStore((s) => s.switchNode);
   const ensureUsageStats = usePageCacheStore((s) => s.ensureUsageStats);
+
+  const isActiveConnection = nodeStatus === "connected" || nodeStatus === "connecting";
+  const usage = isActiveConnection ? cachedUsage : null;
 
   const workspaces = useChatStore((s) => s.workspaces);
   const sessions = useChatStore((s) => s.sessions);
@@ -108,8 +111,8 @@ export function HomePage({ visible = true }: HomePageProps) {
   const activity = useClientActivity();
 
   useEffect(() => {
-    switchCacheNode(activeNodeId);
-  }, [activeNodeId, switchCacheNode]);
+    switchCacheNode(isActiveConnection ? activeNodeId : "");
+  }, [activeNodeId, isActiveConnection, switchCacheNode]);
 
   // 进页加载 + 停留主页收到 SSE markUsageStale()（usageUpdatedAt 归零）时自动轻量重拉
   useEffect(() => {
