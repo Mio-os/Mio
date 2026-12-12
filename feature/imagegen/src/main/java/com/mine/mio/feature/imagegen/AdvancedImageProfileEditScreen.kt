@@ -1,23 +1,28 @@
 package com.mine.mio.feature.imagegen
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import com.mine.mio.core.comfyeditor.ComfyProfileEditorScreen
+import com.mine.mio.core.designsystem.component.CenteredLoadingIndicator
 import com.mine.mio.core.designsystem.component.EditorTextField
+import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.ProfileChoiceRow
 import com.mine.mio.core.designsystem.component.ProfileConnectionSection
 import com.mine.mio.core.designsystem.component.ReadOnlyFieldRow
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.SheetDetailSection
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
+import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.domain.repository.AdvancedImageAccess
 import com.mine.mio.core.model.generation.AdvancedImageProfile
 import com.mine.mio.core.model.generation.AdvancedImageProtocol
@@ -65,9 +70,15 @@ fun AdvancedImageProfileEditScreen(route: ImageProfileEditRoute, onBack: () -> U
     }
     SettingsPage(title = "", onBack = onBack) {
         when {
-            entry == null -> Text("正在读取配置…")
-            entry?.isFailure == true -> Text("无法读取图片配置，请返回后重试")
-            else -> Text("该配置已删除")
+            entry == null -> CenteredLoadingIndicator(modifier = Modifier.padding(vertical = Dimens.spacingXl))
+            entry?.isFailure == true -> EmptyStateHint(
+                text = "无法读取图片配置，请返回后重试",
+                modifier = Modifier.padding(vertical = Dimens.spacingXl),
+            )
+            else -> EmptyStateHint(
+                text = "该配置已删除",
+                modifier = Modifier.padding(vertical = Dimens.spacingXl),
+            )
         }
     }
 }

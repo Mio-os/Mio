@@ -42,7 +42,6 @@ class CrashReportStore(private val context: Context) {
     // 仅 exportTo 用（SAF 拷贝走 IO 协程）
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val crashDir get() = File(context.filesDir, CrashDirName)
-    private val stampFormat = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US)
 
     // 崩溃标记是否存在（MainActivity onCreate 最先查，决定进兜底页还是正常导航）
     fun hasCrashMarker(): Boolean = File(crashDir, MarkerFileName).exists()
@@ -56,7 +55,8 @@ class CrashReportStore(private val context: Context) {
     fun recordCrash(threadName: String, error: Throwable) {
         runCatching {
             crashDir.mkdirs()
-            val id = stampFormat.format(Date())
+            // SimpleDateFormat 非线程安全，崩溃线程可能并发进入，每次本地创建避免竞态损坏时间戳
+            val id = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
             writeStack(id, threadName, error)
             rescueRecorderLog(id)
             dumpLogcatBuffer(id)

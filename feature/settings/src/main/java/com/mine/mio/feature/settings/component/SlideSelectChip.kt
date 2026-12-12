@@ -26,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.textColors
@@ -129,7 +130,9 @@ internal fun <T> SlideSelectChip(
                             // 与外部正文文字同色（onSurface），不写死白色
                             color = MaterialTheme.textColors.primary,
                             maxLines = 1,
-                            modifier = Modifier.padding(vertical = 6.dp),
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
                         )
                     }
                 }

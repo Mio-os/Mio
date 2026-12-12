@@ -23,7 +23,7 @@ fun ContentReveal(
     releaseWhenClosed: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val progress by animateFloatAsState(
+    val progressState = animateFloatAsState(
         targetValue = if (visible) 1f else 0f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
@@ -35,16 +35,17 @@ fun ContentReveal(
     )
     var everComposed by remember { mutableStateOf(false) }
     if (!releaseWhenClosed && visible) everComposed = true
-    val closing by remember { derivedStateOf { progress > 0f } }
+    val closing by remember { derivedStateOf { progressState.value > 0f } }
+    val settledOpen by remember(visible) { derivedStateOf { visible && progressState.value == 1f } }
     val holder = if (releaseWhenClosed) rememberSaveableStateHolder() else null
     if (visible || (if (releaseWhenClosed) closing else everComposed)) {
-        val settledOpen = visible && progress == 1f
         Box(
             Modifier
                 .then(if (settledOpen) Modifier else Modifier.clipToBounds())
                 .layout { measurable, constraints ->
                     val placeable = measurable.measure(constraints)
-                    val h = if (settledOpen) placeable.height else (placeable.height * progress).roundToInt()
+                    val p = progressState.value
+                    val h = if (visible && p == 1f) placeable.height else (placeable.height * p).roundToInt()
                     // 顶边钉死：展开从首行起揭示（阅读序）
                     layout(placeable.width, h) { placeable.place(0, 0) }
                 },

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="voice_empty">暂无 %1$s 配置，点击右上角 + 新建</string>
+    <string name="voice_empty">暂无</string>
     <string name="voice_delete">删除</string>
 
     <string name="voice_in_use">启用中</string>

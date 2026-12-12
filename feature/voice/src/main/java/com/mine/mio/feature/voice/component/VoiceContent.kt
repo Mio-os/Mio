@@ -34,7 +34,7 @@ internal fun VoiceContent(
     onDeleteRequest: (VoiceProfile) -> Unit,
 ) {
     var menuFor by remember { mutableStateOf<VoiceProfile?>(null) }
-    VoiceProfileList(kind, profiles, onProfileClick, onMoreClick = { menuFor = it })
+    VoiceProfileList(profiles, onProfileClick, onMoreClick = { menuFor = it })
 
     menuFor?.let { target ->
         EntityActionSheet(
@@ -57,14 +57,13 @@ internal fun VoiceContent(
 
 @Composable
 private fun VoiceProfileList(
-    kind: VoiceKind,
     profiles: List<VoiceProfile>,
     onProfileClick: (VoiceProfile) -> Unit,
     onMoreClick: (VoiceProfile) -> Unit,
 ) {
     if (profiles.isEmpty()) {
         EmptyStateHint(
-            text = stringResource(R.string.voice_empty, kind.name),
+            text = stringResource(R.string.voice_empty),
             modifier = Modifier.fillMaxSize(),
         )
         return

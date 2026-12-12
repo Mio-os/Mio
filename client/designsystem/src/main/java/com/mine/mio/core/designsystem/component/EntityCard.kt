@@ -237,6 +237,9 @@ private fun EntityCardBadge(text: String) {
             text = text,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onPrimaryContainer,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(
                 horizontal = Dimens.entityCardBadgePaddingH,
                 vertical = Dimens.entityCardBadgePaddingV,

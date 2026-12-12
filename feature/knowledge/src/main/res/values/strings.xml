@@ -2,7 +2,7 @@
 <resources>
     <!-- 知识库列表页 -->
     <string name="knowledge_title">知识库</string>
-    <string name="knowledge_empty">还没有知识库，点右上角 + 创建</string>
+    <string name="knowledge_empty">暂无</string>
     <string name="knowledge_summary_docs">%1$d 个文档</string>
     <string name="knowledge_summary_indexing">索引中 %1$d</string>
     <string name="knowledge_summary_failed">失败 %1$d</string>
@@ -21,7 +21,7 @@
     <string name="knowledge_add_file">添加文件</string>
 
     <!-- 文件 TAB -->
-    <string name="knowledge_files_empty">暂无文档，点击右上角 + 导入 txt / md 文档</string>
+    <string name="knowledge_files_empty">暂无</string>
     <string name="knowledge_stale_notice">%1$d 个切块与当前配置不一致，检索时会被跳过</string>
     <string name="knowledge_rebuild">重建索引</string>
     <string name="knowledge_doc_status_pending">待索引</string>

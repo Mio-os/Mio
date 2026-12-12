@@ -217,7 +217,7 @@
     <string name="settings_theme_spec_2021">Spec2021</string>
     <string name="settings_theme_spec_2025">Spec2025</string>
     <string name="settings_theme_spec_fusion">融合</string>
-    <string name="settings_theme_spec_2026">spec2026</string>
+    <string name="settings_theme_spec_2026">Spec2026</string>
     <string name="settings_theme_spec">规范</string>
     <string name="settings_theme_contrast">对比度</string>
     <string name="settings_theme_dialog_close">关闭</string>
@@ -253,7 +253,7 @@
     <string name="settings_section_assistant">助手</string>
     <string name="settings_assistant_desc">配置 AI 助手角色</string>
     <string name="settings_provider">提供商</string>
-    <string name="settings_provider_desc">通用模型、图片生成、ASR 与 TTS</string>
+    <string name="settings_provider_desc">通用模型、图片生成、ASR、TTS 与视频生成</string>
     <string name="provider_tab_general">通用模型</string>
     <string name="provider_tab_image">图片生成</string>
     <string name="provider_tab_asr">ASR</string>

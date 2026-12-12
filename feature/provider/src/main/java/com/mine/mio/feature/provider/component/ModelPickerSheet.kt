@@ -28,8 +28,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import com.mine.mio.core.designsystem.R as DesignR
 import com.mine.mio.core.designsystem.component.CenteredLoadingIndicator
 import com.mine.mio.core.designsystem.component.EditorTextField
+import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.LoadableContent
 import com.mine.mio.core.designsystem.component.ModelCard
 import com.mine.mio.core.designsystem.icon.AppIcons
@@ -163,30 +165,37 @@ private fun ModelPickerList(
         modifier = modifier,
         placeholder = { CenteredLoadingIndicator(modifier = modifier) },
     ) {
-        LazyColumn(
-            verticalArrangement = Arrangement.spacedBy(Dimens.cardGroupItemSpacing),
-            contentPadding = PaddingValues(bottom = Dimens.spacingL),
-            modifier = modifier,
-        ) {
-            itemsIndexed(keyedFiltered, key = { _, pair -> pair.first }, contentType = { _, _ -> "model" }) { index, (_, model) ->
-                val added = model.wireId in selectedIds
-                ModelCard(
-                    model = model,
-                    isFirst = index == 0,
-                    isLast = index == keyedFiltered.lastIndex,
-                    trailing = { ModelPickerActionIcon(added = added) },
-                    onClick = {
-                        val nowNanos = System.nanoTime()
-                        val last = lastAccepted
-                        val isRepeat = last != null && last.first == model.wireId &&
-                            nowNanos - last.second < ModelPickerRepeatGuardMs * NanosPerMilli
-                        if (!isRepeat) {
-                            lastAccepted = model.wireId to nowNanos
-                            // 目标态在点击时刻取定，重复意图收敛到同一末态
-                            onToggle(model, !added)
-                        }
-                    },
-                )
+        if (keyedFiltered.isEmpty()) {
+            EmptyStateHint(
+                text = stringResource(DesignR.string.common_empty),
+                modifier = modifier,
+            )
+        } else {
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(Dimens.cardGroupItemSpacing),
+                contentPadding = PaddingValues(bottom = Dimens.spacingL),
+                modifier = modifier,
+            ) {
+                itemsIndexed(keyedFiltered, key = { _, pair -> pair.first }, contentType = { _, _ -> "model" }) { index, (_, model) ->
+                    val added = model.wireId in selectedIds
+                    ModelCard(
+                        model = model,
+                        isFirst = index == 0,
+                        isLast = index == keyedFiltered.lastIndex,
+                        trailing = { ModelPickerActionIcon(added = added) },
+                        onClick = {
+                            val nowNanos = System.nanoTime()
+                            val last = lastAccepted
+                            val isRepeat = last != null && last.first == model.wireId &&
+                                nowNanos - last.second < ModelPickerRepeatGuardMs * NanosPerMilli
+                            if (!isRepeat) {
+                                lastAccepted = model.wireId to nowNanos
+                                // 目标态在点击时刻取定，重复意图收敛到同一末态
+                                onToggle(model, !added)
+                            }
+                        },
+                    )
+                }
             }
         }
     }

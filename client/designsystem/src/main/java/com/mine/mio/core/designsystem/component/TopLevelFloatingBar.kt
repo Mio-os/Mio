@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -89,29 +88,33 @@ internal fun TopLevelFloatingOverlayBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Dimens.segmentTabActionGap),
     ) {
-        if (title.isNotBlank() && pillAlpha > TopLevelTitlePillEpsilon) {
-            Box(
-                modifier = Modifier
-                    .height(TopLevelFloatingControlSize)
-                    .graphicsLayer {
-                        alpha = pillAlpha
-                        translationY = (1f - pillAlpha) * shiftPx
-                    }
-                    .topLevelFloatingCapsule(glassBackdrop)
-                    .padding(horizontal = Dimens.segmentTabTextPaddingH),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.textColors.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+        Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            if (title.isNotBlank() && pillAlpha > TopLevelTitlePillEpsilon) {
+                Box(
+                    modifier = Modifier
+                        .height(TopLevelFloatingControlSize)
+                        .graphicsLayer {
+                            alpha = pillAlpha
+                            translationY = (1f - pillAlpha) * shiftPx
+                        }
+                        .topLevelFloatingCapsule(glassBackdrop)
+                        .padding(horizontal = Dimens.segmentTabTextPaddingH),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.textColors.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
-        Spacer(modifier = Modifier.weight(1f))
         TopLevelFloatingActionsCapsule(
             glassBackdrop = glassBackdrop,
             topBarActions = topBarActions,

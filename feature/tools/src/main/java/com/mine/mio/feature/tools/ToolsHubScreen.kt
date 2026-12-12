@@ -61,11 +61,14 @@ fun ToolsHubScreen(
     var pluginMenuFor by remember { mutableStateOf<InstalledPlugin?>(null) }
     var pluginDeleteTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
 
-    LaunchedEffect(Unit) { mcpViewModel.refresh() }
+    LaunchedEffect(mcpLoaded) { if (mcpLoaded) mcpViewModel.refresh() }
     LaunchedEffect(showPluginsTab) { if (!showPluginsTab && tab >= 2) tab = 0 }
 
     // 顶栏「+」：MCP 段 = 添加服务；插件段 = 导入二选一（zip / 工作环境）；本地工具段无新建语义
-    LaunchedEffect(tab) { if (tab != 1 && tab != 2) showCreate = false }
+    LaunchedEffect(tab) {
+        if (tab != 1) showCreate = false
+        if (tab != 2) showPluginImport = false
+    }
 
     val tabs = if (showPluginsTab) {
         listOf(

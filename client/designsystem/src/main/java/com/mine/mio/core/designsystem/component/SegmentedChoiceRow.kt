@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
@@ -35,7 +36,14 @@ fun <T> SegmentedChoiceRow(
             SegmentedButton(
                 shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
                 icon = {},
-                label = { Text(label(option)) },
+                label = {
+                    Text(
+                        text = label(option),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
                 selected = option == selected,
                 enabled = selectable(option),
                 onClick = { onSelect(option) },
@@ -60,7 +68,14 @@ fun <T> SegmentedMultiChoiceRow(
                 onCheckedChange = { onToggle(option, it) },
                 shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
                 icon = {},
-                label = { Text(label(option)) },
+                label = {
+                    Text(
+                        text = label(option),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
             )
         }
     }
