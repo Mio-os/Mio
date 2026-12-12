@@ -33,8 +33,8 @@ import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.textColors
+import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.domain.attachment.ImageBytes
-import com.mine.mio.core.domain.repository.MediaRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -46,7 +46,7 @@ private val ImagePickerIconSize = 18.dp
 
 @Composable
 fun ComfyArguments(graph: ComfyWorkflow, values: Map<String, String>, update: (String, String) -> Unit) {
-    val media = koinInject<MediaRepository>()
+    val media = koinInject<MioApi>().media.library
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var error by remember { mutableStateOf("") }

@@ -185,7 +185,10 @@ class MioApp : Application() {
                 com.mine.mio.core.assembly.activatePluginBridges(koin)
             }
             launchAfterFirstFrame {
-                com.mine.mio.generation.VideoQueue.run(this@MioApp, GlobalContext.get().get())
+                com.mine.mio.generation.VideoQueue.run(
+                    this@MioApp,
+                    GlobalContext.get().get(org.koin.core.qualifier.named("local_backend")),
+                )
             }
             launchAfterFirstFrame {
                 GlobalContext.get()

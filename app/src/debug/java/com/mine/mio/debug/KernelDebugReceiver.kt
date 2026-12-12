@@ -5,9 +5,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.util.Log
+import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.kernel.AgentKernel
 import com.mine.mio.core.kernel.KernelEvent
-import com.mine.mio.core.domain.session.AgentCommands
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.Goal
 import kotlinx.coroutines.CoroutineScope
@@ -93,7 +93,7 @@ class KernelDebugReceiver : BroadcastReceiver() {
                 val sessionId = intent.getStringExtra("sessionId") ?: ""
                 val text = intent.getStringExtra("text") ?: ""
                 if (sessionId.isBlank() || text.isBlank()) { Log.e(TAG, "❌ 缺少 sessionId 或 text"); return }
-                val runId = GlobalContext.get().get<AgentCommands>()
+                val runId = GlobalContext.get().get<MioApi>().agent.commands
                     .submitExternal(sessionId, listOf(ChatMessagePart.Text(text)))
                 Log.i(TAG, "✅ SEND_MESSAGE runId=$runId")
             }

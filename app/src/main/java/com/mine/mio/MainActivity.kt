@@ -20,6 +20,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.domain.tool.McpOAuthCoordinator
 import com.mine.mio.core.model.ColorMode
 import kotlinx.coroutines.launch
@@ -221,7 +222,7 @@ class MainActivity : ComponentActivity() {
         if (data.scheme == McpOAuthCoordinator.CALLBACK_SCHEME && data.host == McpOAuthCoordinator.CALLBACK_HOST) {
             val uriString = data.toString()
             lifecycleScope.launch {
-                getKoin().get<McpOAuthCoordinator>().handleCallback(uriString)
+                getKoin().get<MioApi>().tools.mcpOAuth.handleCallback(uriString)
             }
             return
         }

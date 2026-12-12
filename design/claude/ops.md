@@ -159,7 +159,7 @@ client/designsystem/src/main/res/   # 模块自有资源（designsystem 内聚�
 - **只有失败才需要人工决策**：`INSTALL_FAILED_UPDATE_INCOMPATIBLE`（签名不一致）/ `INSTALL_FAILED_VERSION_DOWNGRADE`（降级）——这两种才要卸载，而**卸载必清数据 = 破坏性操作**，按 CLAUDE.md §0.1 **事前预告 + 事后回报**，绝不静默执行；签名不一致时先问「是否换用 debug/另一签名包」，不要擅自卸载。
 - **UTP 装包偶发失败不是代码问题**：`connectedDebugAndroidTest` 出 `Failed to commit install session … Error: -99`（设备忙 / 前一轮刚跑完）时，**同一 APK `adb install -r -t <test-apk>` 手动装或直接重跑即绿**——先排除这一条再怀疑代码。
 - **回报口径以设备为准**：装机后取 `adb shell dumpsys package com.mine.mio` 里的 `lastUpdateTime`（PowerShell：`… | Select-String lastUpdateTime`）作为「实际生效时间」，不凭构建时间推断。
-- **⚠ 装机必须点名设备序列号**（2026-10-31 用户明令）：同时连着多台机时，**禁止裸跑 `adb install -r`**（会报 more than one device，或更糟——选中错机）。**目标机 = Android 16 的 `RMX3823`（`ca772abf`）**；**Android 10 的 `PEFM00`（`ZSOVCETOU8RGSO69`）是专用调试机，别处任务在用，严禁往上面装**。每次装包前先 `adb devices -l` 核对，命令一律带 `-s <serial>`；装完回报里写明序列号与 Android 版本。
+- **⚠ 装机必须点名设备序列号**（2026-12-13 修订）：同时连着多台机时，**禁止裸跑 `adb install -r`**（会报 more than one device 或选中错机）。**主力验收机 = Android 16 的 `RMX3823`（`ca772abf`）**；**专用 Root 测试机 = Android 10 的 `PEFM00`（`ZSOVCETOU8RGSO69`，已 Root，可用于全量自动化/实机功能与底层虚拟屏/Rust `.so` 验证）**。每次装包前先 `adb devices -l` 核对，命令一律带 `-s <serial>`；装完回报里写明序列号与 Android 版本。
 - **测试包自清理**：`connectedAndroidTest` 跑完 UTP 会自行卸载 `<模块>.test` 包，别把「测试包不在了」当异常。
 
 ## 6. 开发纪律：设计前查行业通例与两道止损线

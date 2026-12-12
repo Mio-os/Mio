@@ -29,7 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.domain.repository.MediaRepository
+import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.mediaview.MediaImageThumbnail
 import com.mine.mio.core.mediaview.rememberMediaImage
 
@@ -162,7 +162,7 @@ private fun ImageCell(file: InAppFile, isSelected: Boolean, onToggle: () -> Unit
             .clickable(onClick = onToggle),
     ) {
         val part = file.part as ChatMessagePart.Image
-        val image = rememberMediaImage(koinInject<MediaRepository>(), part.url)
+        val image = rememberMediaImage(koinInject<MioApi>().media.library, part.url)
         MediaImageThumbnail(image.source, image.info?.title, Modifier.fillMaxSize(),
             isolated = image.info?.hasCloudObject == true, scale = ContentScale.Crop)
         if (isSelected) {

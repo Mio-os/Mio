@@ -23,6 +23,7 @@ import com.mine.mio.core.designsystem.component.SheetDetailSection
 import com.mine.mio.core.designsystem.component.SettingsTabsPage
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.domain.generation.*
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
@@ -78,7 +79,7 @@ private fun ComfySettingsBody(draft: ComfyProfileDraft, editor: ComfyEditorState
 @Composable
 private fun ComfyConnectionSettings(requestPath: String, url: String,editUrl: (String)->Unit,secret: String,editSecret: (String)->Unit,
     receive: (String,String,JsonObject)->Unit) {
-    val discovery=koinInject<ComfyDefinitions>()
+    val discovery=koinInject<MioApi>().media.comfyDefinitions
     val scope=rememberCoroutineScope()
     var message by remember(url,secret) { mutableStateOf("") }
     var request by remember { mutableStateOf<Job?>(null) }
@@ -135,7 +136,7 @@ private fun ComfyOutputSettings(editor: ComfyEditorState,video: Boolean) {
 
 @Composable
 private fun ComfyTestDialog(doc: ComfyWorkflow, url: String, secret: String, video: Boolean, onDismiss: () -> Unit) {
-    val tester = koinInject<ComfyProfileTest>()
+    val tester = koinInject<MioApi>().media.comfyProfileTest
     val scope = rememberCoroutineScope()
     var running by remember { mutableStateOf(false) }
     var prompt by remember(doc.parameters) { mutableStateOf("") }

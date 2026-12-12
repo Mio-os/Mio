@@ -32,8 +32,7 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.TextInputDialog
 import com.mine.mio.core.designsystem.theme.Dimens
-import com.mine.mio.core.domain.repository.SessionRepository
-import com.mine.mio.core.domain.repository.SessionForkRepository
+import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatSession
 import com.mine.mio.feature.chat.ChatDimens
@@ -184,8 +183,9 @@ private fun DrawerSessionItemRow(
     onDeleteRequest: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val sessionRepo = koinInject<SessionRepository>()
-    val forkRepo = koinInject<SessionForkRepository>()
+    val api = koinInject<MioApi>()
+    val sessionRepo = api.chat.sessions
+    val forkRepo = api.chat.sessionFork
     val scope = rememberCoroutineScope()
     DrawerSessionRow(
         session = session,
@@ -235,7 +235,7 @@ private fun SessionRenameDialogHost(
     onDismiss: () -> Unit,
 ) {
     if (targetId == null) return
-    val sessionRepo = koinInject<SessionRepository>()
+    val sessionRepo = koinInject<MioApi>().chat.sessions
     val scope = rememberCoroutineScope()
     var renameText by remember(targetId) {
         mutableStateOf(
