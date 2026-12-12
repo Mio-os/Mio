@@ -201,7 +201,8 @@ export function AppShell() {
   const isSettings = nav.activePage === "settings";
 
   return (
-    <DesktopFolderFrame
+    <>
+      <DesktopFolderFrame
       activePage={nav.activePage}
       onSelectPage={nav.setActivePage}
       onPrefetchPage={handlePrefetchPage}
@@ -245,7 +246,7 @@ export function AppShell() {
                 : "transition-[width,opacity,transform] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]"
             } ${sidebarVisible ? "pointer-events-auto" : "pointer-events-none"}`}
           >
-            <div className="h-full w-full py-2.5 pl-2.5 pr-1">
+            <div className="h-full w-full pb-2.5 pl-2.5 pr-1 pt-[calc(var(--mio-top-bar-inset,54px)+8px)]">
               <ChatSidebar
                 workspaces={chat.workspaces}
                 activeWorkspaceId={chat.activeWorkspaceId}
@@ -320,8 +321,9 @@ export function AppShell() {
           </div>
         )}
 
-        <InAppPetHost />
       </div>
     </DesktopFolderFrame>
+    <InAppPetHost />
+    </>
   );
 }

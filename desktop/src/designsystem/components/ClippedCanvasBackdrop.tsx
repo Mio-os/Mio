@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import {
   GRADIENT_PRESETS,
   resolveEffectiveBgImage,
@@ -129,18 +129,66 @@ export function TroughAmbientBackdrop() {
   );
 }
 
-interface ClippedCanvasBackdropProps {
+interface ClippedCanvasStageProps {
   geometry: CanvasClipGeometry;
+  children: ReactNode;
+}
+
+interface CanvasFillLayerProps {
+  bgMode: string;
+  bgOpacity: number;
+  customFillStyle?: { background: string };
+  activeImageUrl: string;
+  clipPath?: string;
+  roundedFallback?: boolean;
+  zClass?: string;
+}
+
+function CanvasFillLayer({
+  bgMode,
+  bgOpacity,
+  customFillStyle,
+  activeImageUrl,
+  clipPath,
+  roundedFallback = false,
+  zClass = "z-0",
+}: CanvasFillLayerProps) {
+  return (
+    <div
+      aria-hidden="true"
+      data-bg-mode={bgMode}
+      style={{
+        ...(customFillStyle ?? {}),
+        clipPath,
+      }}
+      className={`pointer-events-none absolute inset-0 ${zClass} overflow-hidden ${
+        roundedFallback ? "rounded-[20px]" : ""
+      } ${bgMode === "default" || bgMode === "image" ? "mio-bg-canvas" : ""}`}
+    >
+      {activeImageUrl && (
+        <img
+          src={activeImageUrl}
+          alt=""
+          style={{ opacity: bgOpacity }}
+          className="h-full w-full object-cover"
+        />
+      )}
+    </div>
+  );
 }
 
 /**
- * 全应用唯一底层整幅背景画布（Layer 0）：
- * 无论默认主题、纯色、渐变或本地高清壁纸，均作为一整张完整画面铺满整个窗口，
- * 再由单一 SVG clipPath 同时剪裁出「主体双凸耳画布 + 顶部 5 枚导航胶囊」：
- * 只有 5 枚胶囊外围与凹槽空余处才会露出外框槽底，实现同源无痕穿透。
+ * 全应用统一异形画布舞台（Layer 2 壁纸画布 + Layer 3 全画布内容显示区 + Layer 4 画框外轮廓描边）：
+ * - 壁纸与内容区共享同一把主体剪刀（`bodyClipId`，涵盖左上/右上双凸耳与 S 曲线主体）与同一个 CSS Backdrop Root：
+ *   1. 内容从 y=0 铺满全窗，向上滚动可自然进入双凸耳显示区并在中间凹槽贴着 S 曲线收口，彻底消灭 54px 水平断头线；
+ *   2. 所有毛玻璃卡片与侧边栏与壁纸同属同一 Backdrop Root，`backdrop-filter` 100% 原生采样零失效；
+ * - 顶部 5 枚导航胶囊使用独立 `pillsClipId` 透出同源壁纸，自身描边完全归还按钮组件自己控制；
+ * - 外框 1px S 曲线描边由 `SurfaceEngine` 经 `--mio-frame-border` 统一派发。
  */
-export function ClippedCanvasBackdrop({ geometry }: ClippedCanvasBackdropProps) {
-  const clipId = useId().replace(/:/g, "");
+export function ClippedCanvasStage({ geometry, children }: ClippedCanvasStageProps) {
+  const uid = useId().replace(/:/g, "");
+  const bodyClipId = `${uid}-body`;
+  const pillsClipId = `${uid}-pills`;
   const prefs = usePreferencesStore();
   const isDark = useIsDarkMode();
 
@@ -158,35 +206,38 @@ export function ClippedCanvasBackdrop({ geometry }: ClippedCanvasBackdropProps) 
         ? { background: isDark ? activeGradient.darkCss : activeGradient.lightCss }
         : undefined;
 
-  const hairlineStroke = isDark
-    ? "color-mix(in srgb, var(--mio-border) 88%, rgba(255, 255, 255, 0.12))"
-    : "color-mix(in srgb, var(--mio-border) 92%, rgba(20, 18, 15, 0.08))";
-
   return (
     <>
-      {/* Layer 0：被统一剪裁的整幅底层背景（双凸耳 + 顶部 5 胶囊 + 主内容区同源一体） */}
+      {/* Layer 2A：顶部 5 枚导航胶囊背后透出的同源壁纸剪裁层（纯底图、无描边） */}
+      {hasClip && geometry.navPills.length > 0 && (
+        <CanvasFillLayer
+          bgMode={prefs.bgMode}
+          bgOpacity={prefs.bgOpacity}
+          customFillStyle={customFillStyle}
+          activeImageUrl={activeImageUrl}
+          clipPath={`url(#${pillsClipId})`}
+          zClass="z-0"
+        />
+      )}
+
+      {/* Layer 2B + Layer 3：共享主体剪刀与 Backdrop Root 的全画布显示舞台 */}
       <div
-        aria-hidden="true"
-        data-bg-mode={prefs.bgMode}
         style={{
-          ...(customFillStyle ?? {}),
-          clipPath: hasClip ? `url(#${clipId})` : undefined,
+          clipPath: hasClip ? `url(#${bodyClipId})` : undefined,
         }}
-        className={`pointer-events-none absolute inset-0 z-0 overflow-hidden ${
-          hasClip ? "" : "rounded-[20px]"
-        } ${prefs.bgMode === "default" || prefs.bgMode === "image" ? "mio-bg-canvas" : ""}`}
+        className={`absolute inset-0 z-10 overflow-hidden ${hasClip ? "" : "rounded-[20px]"}`}
       >
-        {activeImageUrl && (
-          <img
-            src={activeImageUrl}
-            alt=""
-            style={{ opacity: prefs.bgOpacity }}
-            className="h-full w-full object-cover"
-          />
-        )}
+        <CanvasFillLayer
+          bgMode={prefs.bgMode}
+          bgOpacity={prefs.bgOpacity}
+          customFillStyle={customFillStyle}
+          activeImageUrl={activeImageUrl}
+          zClass="z-0"
+        />
+        <div className="relative z-10 flex h-full w-full min-h-0 min-w-0">{children}</div>
       </div>
 
-      {/* 单一非零尺寸 SVG 同时承载整幅 clipPath 定义（主体 + 5 胶囊）与走色板的 1px 雕刻描边 */}
+      {/* Layer 4：SVG 剪刀定义 + 画框外壳专属 1px 异形外框描边（由 SurfaceEngine 派发，绝不替导航按钮画线） */}
       {hasClip && (
         <svg
           aria-hidden="true"
@@ -196,17 +247,19 @@ export function ClippedCanvasBackdrop({ geometry }: ClippedCanvasBackdropProps) 
           className="pointer-events-none absolute inset-0 z-30"
         >
           <defs>
-            <clipPath id={clipId} clipPathUnits="userSpaceOnUse">
+            <clipPath id={bodyClipId} clipPathUnits="userSpaceOnUse">
               <path d={clipPathD} />
+            </clipPath>
+            <clipPath id={pillsClipId} clipPathUnits="userSpaceOnUse">
               {geometry.navPills.map((p, idx) => (
                 <rect
                   key={idx}
-                  x={p.x}
-                  y={p.y}
-                  width={p.width}
-                  height={p.height}
-                  rx={p.rx}
-                  ry={p.rx}
+                  x={p.x + 0.5}
+                  y={p.y + 0.5}
+                  width={Math.max(0, p.width - 1)}
+                  height={Math.max(0, p.height - 1)}
+                  rx={Math.max(0, p.rx - 0.5)}
+                  ry={Math.max(0, p.rx - 0.5)}
                 />
               ))}
             </clipPath>
@@ -214,23 +267,9 @@ export function ClippedCanvasBackdrop({ geometry }: ClippedCanvasBackdropProps) 
           <path
             d={clipPathD}
             fill="none"
-            style={{ stroke: hairlineStroke }}
+            style={{ stroke: "var(--mio-frame-border)" }}
             strokeWidth="1"
           />
-          {geometry.navPills.map((p, idx) => (
-            <rect
-              key={idx}
-              x={p.x + 0.5}
-              y={p.y + 0.5}
-              width={Math.max(0, p.width - 1)}
-              height={Math.max(0, p.height - 1)}
-              rx={Math.max(0, p.rx - 0.5)}
-              ry={Math.max(0, p.rx - 0.5)}
-              fill="none"
-              style={{ stroke: hairlineStroke }}
-              strokeWidth="1"
-            />
-          ))}
         </svg>
       )}
     </>

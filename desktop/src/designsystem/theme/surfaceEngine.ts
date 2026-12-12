@@ -37,10 +37,14 @@ export interface SurfaceSlotSpec {
 export interface SurfacePack {
   id: string;
   label: string;
+  /** 异形画框外壳外轮廓 1px 描边色（由材质引擎统一派发，外壳不再私写硬编码描边） */
+  frameBorder: string;
   slots: Record<SurfaceSlot, SurfaceSlotSpec>;
 }
 
 const SHADOW_NONE = "none";
+/** 常驻贴边侧栏专用：仅留顶部发丝高光，零外部黑灰重阴影（杜绝侧栏右侧/右下角外溢脏边） */
+const SHADOW_PANEL = "var(--mio-highlight-top)";
 const SHADOW_CARD = "var(--mio-highlight-top), var(--mio-shadow-card)";
 const SHADOW_FLOAT = "var(--mio-highlight-top), var(--mio-shadow-float)";
 const SHADOW_PILL = "var(--mio-highlight-top), 0 2px 10px -2px rgba(20, 18, 15, 0.08)";
@@ -62,8 +66,9 @@ export function resolveSurfacePack(mode: SurfaceStyle, isDark: boolean): Surface
     return {
       id: "clean",
       label: "极简纯色",
+      frameBorder: solidStroke,
       slots: {
-        panel: { bg: "var(--mio-surface-low)", blurPx: 0, border: solidStroke, shadow: SHADOW_CARD, grainOpacity: 0 },
+        panel: { bg: "var(--mio-surface-low)", blurPx: 0, border: solidStroke, shadow: SHADOW_PANEL, grainOpacity: 0 },
         card: { bg: cardBg, blurPx: 0, border: solidStroke, shadow: SHADOW_CARD, grainOpacity: 0 },
         float: { bg: "var(--mio-surface)", blurPx: 0, border: solidStroke, shadow: SHADOW_FLOAT, grainOpacity: 0 },
         inset: { bg: "var(--mio-surface-container)", blurPx: 0, border: solidStroke, shadow: SHADOW_NONE, grainOpacity: 0 },
@@ -82,8 +87,9 @@ export function resolveSurfacePack(mode: SurfaceStyle, isDark: boolean): Surface
     return {
       id: "grain",
       label: "细颗粒",
+      frameBorder: softStroke,
       slots: {
-        panel: { bg: `color-mix(in srgb, ${baseSurface} 92%, transparent)`, blurPx: 0, border: softStroke, shadow: SHADOW_CARD, grainOpacity: grain },
+        panel: { bg: `color-mix(in srgb, ${baseSurface} 92%, transparent)`, blurPx: 0, border: softStroke, shadow: SHADOW_PANEL, grainOpacity: grain },
         card: { bg: `color-mix(in srgb, ${baseSurface} 94%, transparent)`, blurPx: 0, border: softStroke, shadow: SHADOW_CARD, grainOpacity: grain },
         float: { bg: `color-mix(in srgb, var(--mio-surface) 96%, transparent)`, blurPx: 0, border: softStroke, shadow: SHADOW_FLOAT, grainOpacity: grain },
         inset: { bg: "color-mix(in srgb, var(--mio-surface-container) 78%, transparent)", blurPx: 0, border: softStroke, shadow: SHADOW_NONE, grainOpacity: 0 },
@@ -102,13 +108,14 @@ export function resolveSurfacePack(mode: SurfaceStyle, isDark: boolean): Surface
   return {
     id: "glass",
     label: "毛玻璃",
+    frameBorder: glassStroke,
     slots: {
       panel: {
         bg: `color-mix(in srgb, ${glassBase} ${isDark ? 56 : 62}%, transparent)`,
         blurPx: 24,
         saturatePct: 160,
         border: glassStroke,
-        shadow: SHADOW_FLOAT,
+        shadow: SHADOW_PANEL,
         grainOpacity: 0,
       },
       card: {
@@ -193,6 +200,7 @@ export function applySurfacePackToDocument(mode: SurfaceStyle, isDark: boolean) 
   const root = document.documentElement;
   const pack = resolveSurfacePack(mode, isDark);
   root.dataset.surfacePack = pack.id;
+  root.style.setProperty("--mio-frame-border", pack.frameBorder);
 
   for (const slot of SURFACE_SLOTS) {
     const spec = pack.slots[slot];

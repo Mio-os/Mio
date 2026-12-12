@@ -36,6 +36,8 @@
   /* 覆盖页「文件夹卡纸」双层材质变量：卡纸与主画布严格同源，消除右上角凸起与内容区色差 */
   --mio-folder-trough: color-mix(in srgb, var(--mio-text) 13%, var(--mio-surface-container));
   --mio-folder-sheet: var(--mio-bg);
+  --mio-frame-border: color-mix(in srgb, var(--mio-border) 82%, transparent);
+  --mio-top-bar-inset: 54px;
 
   --mio-radius-sm: 10px;
   --mio-radius-md: 16px;
@@ -166,7 +168,7 @@ body,
     backdrop-filter: var(--mio-slot-panel-backdrop, blur(24px) saturate(160%));
     -webkit-backdrop-filter: var(--mio-slot-panel-backdrop, blur(24px) saturate(160%));
     border: 1px solid var(--mio-slot-panel-border, color-mix(in srgb, var(--mio-border) 82%, transparent));
-    box-shadow: var(--mio-slot-panel-shadow, var(--mio-highlight-top), var(--mio-shadow-float));
+    box-shadow: var(--mio-slot-panel-shadow, var(--mio-highlight-top));
     transition: background-color 220ms ease, border-color 180ms ease, box-shadow 200ms ease;
   }
 
