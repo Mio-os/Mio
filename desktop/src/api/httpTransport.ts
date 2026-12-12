@@ -20,7 +20,14 @@ export class HttpTransport {
   }
 
   private shouldUseDevProxy(): boolean {
-    if (!import.meta.env?.DEV || isTauriRuntime() || typeof window === "undefined") return false;
+    if (
+      !import.meta.env?.DEV ||
+      import.meta.env?.MODE === "test" ||
+      isTauriRuntime() ||
+      typeof window === "undefined"
+    ) {
+      return false;
+    }
     try {
       return new URL(this.baseUrl).origin !== window.location.origin;
     } catch {
