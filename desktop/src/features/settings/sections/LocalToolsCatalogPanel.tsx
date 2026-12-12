@@ -39,6 +39,7 @@ export function LocalToolsCatalogPanel({ catalog }: LocalToolsCatalogPanelProps)
   const [editingTool, setEditingTool] = useState<{ name: string; value: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [savingSecret, setSavingSecret] = useState(false);
+  const [testingVercel, setTestingVercel] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -136,6 +137,32 @@ export function LocalToolsCatalogPanel({ catalog }: LocalToolsCatalogPanelProps)
     }
   }
 
+  async function handleTestVercel(kind: "search" | "fetch") {
+    if (!client || testingVercel) return;
+    setTestingVercel(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res =
+        kind === "search"
+          ? await client.testVercelSearch("Model Context Protocol")
+          : await client.testVercelFetch("https://example.com");
+      if (res.ok) {
+        setNotice(
+          kind === "search"
+            ? `Vercel 搜索测试成功（返回 ${res.sourceUrls.length} 个来源）`
+            : `Vercel 抓取测试成功（${res.text.slice(0, 80)}…）`,
+        );
+      } else {
+        setError(res.failure || "Vercel Gateway 连通测试失败");
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setTestingVercel(false);
+    }
+  }
+
   if (sections.length === 0) {
     return (
       <EntityCard>
@@ -196,18 +223,36 @@ export function LocalToolsCatalogPanel({ catalog }: LocalToolsCatalogPanelProps)
                   className={FIELD_CLS}
                 />
               </FieldLabel>
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[11.5px] text-[var(--mio-text-muted)]">
                   {toolSettings?.vercelGatewayApiKey ? "已配置密钥" : "尚未配置密钥"}
                 </span>
-                <button
-                  type="button"
-                  disabled={savingSecret}
-                  onClick={() => void handleSaveGroupSecret("vercel")}
-                  className={PRIMARY_BTN_CLS}
-                >
-                  {savingSecret ? "保存中…" : "保存密钥"}
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={testingVercel || !toolSettings?.vercelGatewayApiKey}
+                    onClick={() => void handleTestVercel("search")}
+                    className={GHOST_BTN_CLS}
+                  >
+                    {testingVercel ? "测试中…" : "测搜索"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={testingVercel || !toolSettings?.vercelGatewayApiKey}
+                    onClick={() => void handleTestVercel("fetch")}
+                    className={GHOST_BTN_CLS}
+                  >
+                    测抓取
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingSecret}
+                    onClick={() => void handleSaveGroupSecret("vercel")}
+                    className={PRIMARY_BTN_CLS}
+                  >
+                    {savingSecret ? "保存中…" : "保存密钥"}
+                  </button>
+                </div>
               </div>
             </div>
           )}

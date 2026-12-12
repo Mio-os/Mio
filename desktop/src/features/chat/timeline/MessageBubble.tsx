@@ -6,6 +6,8 @@ import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { ModelBrandIcon } from "@/designsystem/icons/ModelBrandIcon";
 import { usePreferencesStore } from "@/store/preferencesStore";
 import { A2uiCard, MarkdownRenderer } from "@/shared";
+import { NodeFilePreviewModal } from "@/shared/hostfs/NodeFilePreviewModal";
+import { McpAppCard } from "./McpAppCard";
 import {
   MessageDocumentAttachment,
   MessageImageAttachment,
@@ -86,6 +88,10 @@ export const MessageBubble = memo(function MessageBubble({
   const [editDraft, setEditDraft] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [previewDeliverable, setPreviewDeliverable] = useState<{
+    path: string;
+    description: string;
+  } | null>(null);
 
   const showUserAvatar = usePreferencesStore((s) => s.showUserAvatar);
   const assistantHeaderMode = usePreferencesStore((s) => s.assistantHeaderMode);
@@ -380,20 +386,43 @@ export const MessageBubble = memo(function MessageBubble({
                 </div>
               );
             }
+            if (part.type === "mcp_app") {
+              return (
+                <McpAppCard
+                  key={`mcp-${idx}`}
+                  serverId={part.serverId}
+                  toolName={part.toolName}
+                  resourceUri={part.resourceUri}
+                  title={part.title}
+                  resultJson={part.resultJson}
+                />
+              );
+            }
             if (part.type === "deliverable") {
               return (
-                <div
+                <button
                   key={`d-${idx}`}
-                  className="mio-slot-inset my-2 flex items-center gap-2.5 rounded-[12px] px-3.5 py-2.5 text-[12.5px]"
+                  type="button"
+                  onClick={() =>
+                    setPreviewDeliverable({ path: part.path, description: part.description })
+                  }
+                  className="mio-slot-inset mio-pressable my-2 flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-[12px] px-3.5 py-2.5 text-left text-[12.5px]"
                 >
-                  <AppIcons.Code className="h-4 w-4 shrink-0 text-[var(--mio-accent)]" />
-                  <div className="min-w-0 select-text">
-                    <div className="truncate font-medium">{part.description}</div>
-                    <div className="truncate font-mono text-[11px] text-[var(--mio-text-muted)]">
-                      {part.path}
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <AppIcons.Code className="h-4 w-4 shrink-0 text-[var(--mio-accent)]" />
+                    <div className="min-w-0">
+                      <div className="truncate font-medium text-[var(--mio-text)]">
+                        {part.description || "交付文件"}
+                      </div>
+                      <div className="truncate font-mono text-[11px] text-[var(--mio-text-muted)]">
+                        {part.path}
+                      </div>
                     </div>
                   </div>
-                </div>
+                  <span className="shrink-0 text-[11.5px] font-medium text-[var(--mio-accent)]">
+                    预览
+                  </span>
+                </button>
               );
             }
             return null;
@@ -466,6 +495,14 @@ export const MessageBubble = memo(function MessageBubble({
             </div>
           )}
         </div>
+      )}
+      {previewDeliverable && (
+        <NodeFilePreviewModal
+          open={true}
+          path={previewDeliverable.path}
+          title={previewDeliverable.description}
+          onClose={() => setPreviewDeliverable(null)}
+        />
       )}
     </div>
   );

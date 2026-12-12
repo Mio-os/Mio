@@ -10,6 +10,20 @@ import type {
 } from "./creationTypes";
 import type { FlowSnapshot, FlowStreamHandlers } from "./flowTypes";
 import type {
+  DataBackupInspection,
+  McpAppResource,
+  McpOAuthCallbackResponse,
+  McpOAuthState,
+  McpRuntimeSnapshot,
+  NodeFileStat,
+  NodeFileText,
+  VercelGatewayResponse,
+  WebSearchQueryResult,
+  WorkEnvFileEntry,
+  WorkEnvFileText,
+  WorkEnvStats,
+} from "./runtimeTypes";
+import type {
   ActiveBackgroundRun,
   AdvancedImageAccess,
   AdvancedImageProfile,
@@ -51,6 +65,8 @@ import type {
   VideoAccess,
   VideoProfile,
   VoiceProfile,
+  WebSearchConnection,
+  WebSearchServiceConfig,
   WebSearchSettings,
   WorkEnv,
   WorkEnvCapability,
@@ -96,6 +112,7 @@ export interface MioBackendClient {
   listWorkspaces(): Promise<Workspace[]>;
   createWorkspace(name: string, path: string): Promise<Workspace>;
   renameWorkspace(workspaceId: string, name: string): Promise<void>;
+  updateWorkspaceAvatar(workspaceId: string, avatar: string): Promise<void>;
   deleteWorkspace(workspaceId: string): Promise<void>;
   listSessions(): Promise<ChatSession[]>;
   getTimeline(sessionId: string): Promise<SessionTimeline>;
@@ -144,6 +161,8 @@ export interface MioBackendClient {
   // ── 3. 用户资料与全局配置 ──
   getUserProfile(): Promise<UserProfile>;
   updateUserProfile(patch: { name?: string; persona?: string; clearAvatar?: boolean }): Promise<UserProfile>;
+  fetchUserAvatarBlob(): Promise<Blob>;
+  uploadUserAvatar(file: Blob): Promise<UserProfile>;
   getGlobalConfig(): Promise<SessionConfig>;
   updateGlobalConfig(next: SessionConfig): Promise<SessionConfig>;
 
@@ -151,6 +170,7 @@ export interface MioBackendClient {
   listProviders(): Promise<Provider[]>;
   upsertProvider(provider: Provider): Promise<Provider>;
   deleteProvider(providerId: string): Promise<void>;
+  reorderProviders(ids: string[]): Promise<void>;
   fetchRemoteModels(provider: Provider, forceRefresh?: boolean): Promise<ModelInfo[]>;
   testProviderConnection(provider: Provider, modelId: string): Promise<ProviderTestResponse>;
   listModels(providerId?: string): Promise<ModelInfo[]>;
@@ -171,6 +191,8 @@ export interface MioBackendClient {
   listAssistants(): Promise<Assistant[]>;
   upsertAssistant(assistant: Assistant): Promise<Assistant>;
   copyAssistant(assistantId: string): Promise<Assistant>;
+  uploadAssistantAvatar(assistantId: string, ext: string, file: Blob): Promise<string>;
+  fetchAssistantAvatarBlob(assistantId: string): Promise<Blob>;
   deleteAssistant(assistantId: string): Promise<void>;
 
   // ── 6. 提示注入（预设与显示正则） ──
@@ -182,20 +204,39 @@ export interface MioBackendClient {
   deleteRegexScript(scriptId: string): Promise<void>;
   listRegexGroups(): Promise<RegexGroupWithCount[]>;
   createRegexGroup(name: string): Promise<string>;
+  renameRegexGroup(id: string, name: string): Promise<void>;
   deleteRegexGroup(groupId: string): Promise<void>;
 
   // ── 7. 工具、MCP、联网搜索与插件 ──
   listMcpServers(): Promise<McpServer[]>;
   upsertMcpServer(server: McpServer): Promise<McpServer>;
   deleteMcpServer(serverId: string): Promise<void>;
+  getMcpRuntimeSnapshot(): Promise<McpRuntimeSnapshot>;
+  checkMcpServer(server: McpServer): Promise<McpRuntimeSnapshot>;
+  listMcpServerTools(server: McpServer): Promise<ToolCatalogItem[]>;
+  refreshMcpCatalog(ids?: string[]): Promise<ToolCatalogItem[]>;
+  invalidateMcpServer(serverId: string): Promise<void>;
+  readMcpResource(server: McpServer, uri: string): Promise<McpAppResource>;
+  callMcpAppTool(server: McpServer, name: string, args?: Record<string, unknown>): Promise<unknown>;
+  getMcpOAuthState(): Promise<McpOAuthState>;
+  startMcpOAuth(server: McpServer, wwwAuthenticate?: string | null): Promise<string>;
+  submitMcpOAuthCallback(uri: string): Promise<McpOAuthCallbackResponse>;
+  clearMcpOAuth(serverId: string): Promise<void>;
+  setMcpLongTask(serverId: string, enabled: boolean): Promise<void>;
+  setMcpOAuthToken(serverId: string, tokenJson: string | null): Promise<void>;
   listToolCatalog(): Promise<ToolCatalogItem[]>;
   getToolSettings(): Promise<ToolSettings>;
   setVercelGatewayKey(value: string): Promise<void>;
   setHanimeCookie(value: string): Promise<void>;
+  testVercelSearch(query: string): Promise<VercelGatewayResponse>;
+  testVercelFetch(url: string): Promise<VercelGatewayResponse>;
   getToolDescriptions(): Promise<Record<string, string>>;
   setToolDescription(toolName: string, description: string): Promise<void>;
   getWebSearchSettings(): Promise<WebSearchSettings>;
+  saveWebSearchService(service: WebSearchServiceConfig, creating?: boolean): Promise<void>;
   toggleWebSearchService(serviceId: string, enabled: boolean): Promise<void>;
+  deleteWebSearchService(serviceId: string): Promise<void>;
+  queryWebSearch(connection: WebSearchConnection, query: string, limit?: number): Promise<WebSearchQueryResult>;
   listPlugins(): Promise<InstalledPlugin[]>;
   stagePluginZip(zipFile: Blob | ArrayBuffer): Promise<StagedPlugin>;
   installPlugin(req: PluginInstallRequest): Promise<PluginManifest>;
@@ -217,6 +258,9 @@ export interface MioBackendClient {
   ): Promise<void>;
   searchKnowledgeBase(baseId: string, query: string): Promise<KnowledgeSearchHit[]>;
   rebuildKnowledgeBase(baseId: string): Promise<void>;
+  getKnowledgeStaleCount(baseId: string): Promise<number>;
+  renameKnowledgeDocument(docId: string, name: string): Promise<void>;
+  retryKnowledgeDocument(docId: string): Promise<void>;
   deleteKnowledgeDocument(docId: string): Promise<void>;
 
   // ── 9. 技能 ──
@@ -230,6 +274,9 @@ export interface MioBackendClient {
 
   // ── 10. 记忆 ──
   listMemoryFiles(scope: MemoryScope): Promise<MemoryFile[]>;
+  listNonGlobalMemoryScopes(): Promise<MemoryScope[]>;
+  deleteMemoryScope(scope: MemoryScope): Promise<void>;
+  reorderMemoryFiles(scope: MemoryScope, category: MemoryCategory, orderedNames: string[]): Promise<void>;
   writeMemoryFile(
     scope: MemoryScope,
     category: MemoryCategory,
@@ -258,10 +305,25 @@ export interface MioBackendClient {
   createHostWorkEnv(name: string, hostPath: string, directAccess: boolean): Promise<WorkEnv>;
   renameWorkEnv(id: string, name: string): Promise<void>;
   deleteWorkEnv(id: string): Promise<void>;
+  statNodeFile(path: string): Promise<NodeFileStat>;
+  readNodeFileText(path: string, maxBytes?: number): Promise<NodeFileText>;
+  fetchNodeFileRaw(path: string): Promise<Blob>;
+  getWorkEnvStats(id: string): Promise<WorkEnvStats>;
+  listWorkEnvFiles(id: string, path?: string): Promise<WorkEnvFileEntry[]>;
+  readWorkEnvFileText(id: string, path: string, maxBytes?: number): Promise<WorkEnvFileText>;
+  writeWorkEnvFileText(id: string, relPath: string, content: string): Promise<boolean>;
+  fetchWorkEnvFileRaw(id: string, path: string): Promise<Blob>;
+  createWorkEnvEntry(id: string, relDir: string, name: string, isDirectory: boolean): Promise<boolean>;
+  importWorkEnvFile(id: string, relDir: string, name: string, base64: string): Promise<string | null>;
+  deleteWorkEnvFile(id: string, path: string): Promise<boolean>;
+  exportWorkEnvZip(id: string): Promise<Blob>;
 
   // ── 12. 自动化 ──
   listAutomations(): Promise<AutomationTask[]>;
   upsertAutomation(task: AutomationTask): Promise<AutomationTask>;
+  copyAutomation(id: string, name: string): Promise<void>;
+  setAutomationScope(id: string, anchorType: "GLOBAL" | "SESSION", anchorId: string): Promise<string>;
+  getAutomationExecutionError(sessionId: string): Promise<string | null>;
   deleteAutomation(id: string): Promise<void>;
   runAutomation(id: string, sessionId?: string): Promise<string>;
 
@@ -269,8 +331,10 @@ export interface MioBackendClient {
   getUsageStats(): Promise<UsageStats | null>;
   getStorageStats(): Promise<StorageStats | null>;
   estimateBackup(): Promise<DataBackupEstimate | null>;
+  inspectBackupZip(file: Blob): Promise<DataBackupInspection>;
   exportBackupZip(): Promise<Blob>;
   importBackupZip(file: Blob): Promise<DataBackupResult>;
+  cancelBackup(): Promise<void>;
   scanStorageOrphans(): Promise<OrphanScanReport | null>;
   cleanStorageOrphans(categories?: string[]): Promise<OrphanCleanResult>;
   listMediaImages(): Promise<MediaImageEntry[]>;

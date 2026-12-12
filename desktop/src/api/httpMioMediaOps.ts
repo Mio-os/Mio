@@ -24,7 +24,7 @@ import type {
   UsageStats,
 } from "./configTypes";
 import { dispatchFlowSseFrame, type FlowSnapshot, type FlowStreamHandlers } from "./flowTypes";
-import { HttpTransport } from "./httpTransport";
+import { HttpMioP1OpsClient } from "./httpMioP1Ops";
 import type {
   ChatMessagePart,
   ChatSession,
@@ -40,11 +40,9 @@ const enc = encodeURIComponent;
  * 桌面端 HTTP 总插座的运维/创作/观测分片（用量、备份、清理、媒体、生图/视频、日志与活体探针），
  * 供 `HttpMioClient` 继承聚合，保持单文件结构紧凑清晰。
  */
-export class HttpMioMediaOpsClient {
-  protected readonly http: HttpTransport;
-
+export class HttpMioMediaOpsClient extends HttpMioP1OpsClient {
   constructor(baseUrl: string, token: string) {
-    this.http = new HttpTransport(baseUrl, token);
+    super(baseUrl, token);
   }
 
   // ── 13. 用量、数据备份、存储清理与媒体中转 ──

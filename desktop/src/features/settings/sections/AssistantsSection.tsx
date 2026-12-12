@@ -23,6 +23,8 @@ export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
   const client = useNodeStore((s) => s.client);
   const [list, setList] = useState<Assistant[]>([]);
   const [draft, setDraft] = useState<Assistant | null>(null);
+  const [avatarPreviewUrl, setAvatarPreviewUrl] = useState<string | null>(null);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -56,7 +58,52 @@ export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
     lastSignalRef.current = createSignal;
   }, [createSignal]);
 
+  useEffect(() => {
+    if (!client || !draft || !draft.avatar) {
+      setAvatarPreviewUrl(null);
+      return;
+    }
+    if (draft.avatar.startsWith("http://") || draft.avatar.startsWith("https://") || draft.avatar.startsWith("data:")) {
+      setAvatarPreviewUrl(draft.avatar);
+      return;
+    }
+    let cancelled = false;
+    let objUrl: string | null = null;
+    client
+      .fetchAssistantAvatarBlob(draft.id)
+      .then((blob) => {
+        if (cancelled) return;
+        objUrl = URL.createObjectURL(blob);
+        setAvatarPreviewUrl(objUrl);
+      })
+      .catch(() => {
+        if (!cancelled) setAvatarPreviewUrl(null);
+      });
+    return () => {
+      cancelled = true;
+      if (objUrl) URL.revokeObjectURL(objUrl);
+    };
+  }, [client, draft?.id, draft?.avatar]);
+
   if (!client) return <DisconnectedCard />;
+
+  async function handleUploadAvatar(file: File) {
+    if (!client || !draft) return;
+    setUploadingAvatar(true);
+    setError(null);
+    try {
+      const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
+      const savedPath = await client.uploadAssistantAvatar(draft.id, ext, file);
+      const localPreview = URL.createObjectURL(file);
+      setAvatarPreviewUrl(localPreview);
+      setDraft({ ...draft, avatar: savedPath });
+      setNotice("角色头像已上传，点击「保存角色卡」生效");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setUploadingAvatar(false);
+    }
+  }
 
   async function handleSave() {
     if (!client || !draft) return;
@@ -138,6 +185,47 @@ export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
               </IconButton>
             </div>
             <div className="flex max-h-[72vh] flex-col gap-3 overflow-y-auto p-5">
+              <div className="flex items-center justify-between gap-3 rounded-[12px] border border-[var(--mio-border)]/65 p-3">
+                <div className="flex items-center gap-3">
+                  <EntityIcon
+                    name={draft.name || "A"}
+                    image={avatarPreviewUrl || undefined}
+                    size={44}
+                    shape="circle"
+                  />
+                  <div className="text-[12px] text-[var(--mio-text-muted)]">
+                    {draft.avatar ? "已配置角色头像" : "未配置头像（默认首字徽章）"}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <label className={GHOST_BTN_CLS}>
+                    <span>{uploadingAvatar ? "上传中…" : "上传头像"}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={uploadingAvatar}
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) void handleUploadAvatar(f);
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                  {draft.avatar && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDraft({ ...draft, avatar: "" });
+                        setAvatarPreviewUrl(null);
+                      }}
+                      className={GHOST_BTN_CLS}
+                    >
+                      清除
+                    </button>
+                  )}
+                </div>
+              </div>
               <FieldLabel label="角色名称">
                 <input
                   autoFocus

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { EntityIcon } from "@/designsystem/components/EntityIcon";
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { GHOST_BTN_CLS, showToast } from "@/designsystem";
 import { useNodeStore } from "@/store/nodeStore";
 
 const LOCAL_PROFILE_KEY = "mio.desktop.user.profile";
@@ -9,6 +10,8 @@ const LOCAL_PROFILE_KEY = "mio.desktop.user.profile";
 export interface LocalUserProfile {
   name: string;
   persona: string;
+  hasAvatar?: boolean;
+  avatarVersion?: string;
 }
 
 export function readCachedUserProfile(): LocalUserProfile {
@@ -19,6 +22,8 @@ export function readCachedUserProfile(): LocalUserProfile {
     return {
       name: parsed.name?.trim() || "Mio 用户",
       persona: parsed.persona ?? "",
+      hasAvatar: Boolean(parsed.hasAvatar),
+      avatarVersion: parsed.avatarVersion ?? "",
     };
   } catch {
     return { name: "Mio 用户", persona: "" };
@@ -33,17 +38,25 @@ interface UserProfileModalProps {
   open: boolean;
   onClose: () => void;
   profile: LocalUserProfile;
+  avatarUrl?: string | null;
   onSaved: (profile: LocalUserProfile) => void;
 }
 
 /**
- * 侧边栏底部点击呼出的「用户资料」居中弹窗：配置用户名称与个人介绍。
+ * 侧边栏底部点击呼出的「用户资料」居中弹窗：配置用户名称、头像图片与个人介绍。
  */
-export function UserProfileModal({ open, onClose, profile, onSaved }: UserProfileModalProps) {
+export function UserProfileModal({
+  open,
+  onClose,
+  profile,
+  avatarUrl,
+  onSaved,
+}: UserProfileModalProps) {
   const client = useNodeStore((s) => s.client);
   const [name, setName] = useState(profile.name);
   const [persona, setPersona] = useState(profile.persona);
   const [saving, setSaving] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -53,19 +66,67 @@ export function UserProfileModal({ open, onClose, profile, onSaved }: UserProfil
     setError(null);
   }, [open, profile.name, profile.persona]);
 
+  async function handleUploadAvatar(file: File) {
+    if (!client) return;
+    setUploadingAvatar(true);
+    setError(null);
+    try {
+      const synced = await client.uploadUserAvatar(file);
+      const next: LocalUserProfile = {
+        name: synced.name?.trim() || name.trim() || "Mio 用户",
+        persona: synced.persona ?? persona.trim(),
+        hasAvatar: Boolean(synced.hasAvatar),
+        avatarVersion: synced.avatarVersion ?? String(Date.now()),
+      };
+      writeCachedUserProfile(next);
+      onSaved(next);
+      showToast("用户头像已更新", "success");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setUploadingAvatar(false);
+    }
+  }
+
+  async function handleClearAvatar() {
+    if (!client) return;
+    setUploadingAvatar(true);
+    setError(null);
+    try {
+      const synced = await client.updateUserProfile({ clearAvatar: true });
+      const next: LocalUserProfile = {
+        name: synced.name?.trim() || name.trim() || "Mio 用户",
+        persona: synced.persona ?? persona.trim(),
+        hasAvatar: false,
+        avatarVersion: "",
+      };
+      writeCachedUserProfile(next);
+      onSaved(next);
+      showToast("已恢复默认头像", "info");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setUploadingAvatar(false);
+    }
+  }
+
   async function handleSave() {
     const next: LocalUserProfile = {
       name: name.trim() || "Mio 用户",
       persona: persona.trim(),
+      hasAvatar: profile.hasAvatar,
+      avatarVersion: profile.avatarVersion,
     };
     setSaving(true);
     setError(null);
     try {
       if (client) {
-        const synced = await client.updateUserProfile(next);
-        const finalProfile = {
+        const synced = await client.updateUserProfile({ name: next.name, persona: next.persona });
+        const finalProfile: LocalUserProfile = {
           name: synced.name?.trim() || next.name,
           persona: synced.persona ?? next.persona,
+          hasAvatar: Boolean(synced.hasAvatar),
+          avatarVersion: synced.avatarVersion ?? next.avatarVersion,
         };
         writeCachedUserProfile(finalProfile);
         onSaved(finalProfile);
@@ -96,16 +157,53 @@ export function UserProfileModal({ open, onClose, profile, onSaved }: UserProfil
       </div>
 
       <div className="flex flex-col gap-4 p-5">
-        <div className="flex items-center gap-3.5">
-          <EntityIcon name={name || "M"} size={48} shape="circle" accent />
-          <div className="min-w-0">
-            <div className="truncate text-[14.5px] font-semibold text-[var(--mio-text)]">
-              {name.trim() || "Mio 用户"}
-            </div>
-            <div className="text-[12px] text-[var(--mio-text-muted)]">
-              {client ? "保存后将同步到当前节点" : "本地保存（连接节点后可同步）"}
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3.5">
+            <EntityIcon
+              name={name || "M"}
+              image={avatarUrl || undefined}
+              size={48}
+              shape="circle"
+              accent
+            />
+            <div className="min-w-0">
+              <div className="truncate text-[14.5px] font-semibold text-[var(--mio-text)]">
+                {name.trim() || "Mio 用户"}
+              </div>
+              <div className="text-[12px] text-[var(--mio-text-muted)]">
+                {client ? "保存后将同步到当前节点" : "本地保存（连接节点后可同步）"}
+              </div>
             </div>
           </div>
+
+          {client && (
+            <div className="flex shrink-0 items-center gap-1.5">
+              <label className={GHOST_BTN_CLS}>
+                <span>{uploadingAvatar ? "上传中…" : "换头像"}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  disabled={uploadingAvatar}
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void handleUploadAvatar(f);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+              {profile.hasAvatar && (
+                <button
+                  type="button"
+                  disabled={uploadingAvatar}
+                  onClick={() => void handleClearAvatar()}
+                  className={GHOST_BTN_CLS}
+                >
+                  清除
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         {error && (

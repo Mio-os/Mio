@@ -259,6 +259,8 @@ export type ChatMessagePart =
       toolName: string;
       resourceUri: string;
       title?: string;
+      arguments?: string;
+      resultJson?: string;
     };
 
 export interface TokenUsage {

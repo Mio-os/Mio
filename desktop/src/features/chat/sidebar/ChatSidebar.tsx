@@ -149,6 +149,7 @@ export function ChatSidebar({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
   const [profile, setProfile] = useState<LocalUserProfile>(() => readCachedUserProfile());
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
 
   const sidebarWidth = useLayoutStore((s) => s.sidebarWidth);
@@ -165,6 +166,8 @@ export function ChatSidebar({
         const next: LocalUserProfile = {
           name: p.name?.trim() || "Mio 用户",
           persona: p.persona ?? "",
+          hasAvatar: Boolean(p.hasAvatar),
+          avatarVersion: p.avatarVersion ?? "",
         };
         setProfile(next);
         writeCachedUserProfile(next);
@@ -174,6 +177,29 @@ export function ChatSidebar({
       cancelled = true;
     };
   }, [client]);
+
+  useEffect(() => {
+    if (!client || !profile.hasAvatar) {
+      setAvatarUrl(null);
+      return;
+    }
+    let cancelled = false;
+    let objUrl: string | null = null;
+    client
+      .fetchUserAvatarBlob()
+      .then((blob) => {
+        if (cancelled) return;
+        objUrl = URL.createObjectURL(blob);
+        setAvatarUrl(objUrl);
+      })
+      .catch(() => {
+        if (!cancelled) setAvatarUrl(null);
+      });
+    return () => {
+      cancelled = true;
+      if (objUrl) URL.revokeObjectURL(objUrl);
+    };
+  }, [client, profile.hasAvatar, profile.avatarVersion]);
 
   const groups = useMemo(() => groupSessionsByTimeline(sessions), [sessions]);
 
@@ -327,6 +353,7 @@ export function ChatSidebar({
         {/* 3. 左下角：用户头像名称 + 上下双箭头（点击向上弹出账户与功能菜单） */}
         <SidebarUserMenu
           profile={profile}
+          avatarUrl={avatarUrl}
           onSelectPage={onSelectDockPage}
           onEditProfile={() => setProfileModalOpen(true)}
         />
@@ -336,6 +363,7 @@ export function ChatSidebar({
         open={profileModalOpen}
         onClose={() => setProfileModalOpen(false)}
         profile={profile}
+        avatarUrl={avatarUrl}
         onSaved={setProfile}
       />
     </>

@@ -10,6 +10,7 @@ import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useNodeStore } from "@/store/nodeStore";
 import { FIELD_CLS, FieldLabel, GHOST_BTN_CLS, PRIMARY_BTN_CLS, StatusBanner } from "@/designsystem";
 import { DisconnectedCard } from "@/shared/node/DisconnectedCard";
+import { WorkEnvFilesModal } from "./WorkEnvFilesModal";
 
 interface WorkEnvSectionProps {
   createSignal: number;
@@ -24,6 +25,7 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
   const hasProot = hasNodeCapability(serverInfo, "workenv.proot");
   const [list, setList] = useState<WorkEnv[]>([]);
   const [supportsContainer, setSupportsContainer] = useState<boolean | null>(null);
+  const [browsingEnv, setBrowsingEnv] = useState<WorkEnv | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [name, setName] = useState("");
   const [creating, setCreating] = useState(false);
@@ -101,18 +103,29 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
             <ListRow
               key={w.id}
               appearance="grouped"
+              stopTrailingPropagation
+              onClick={() => setBrowsingEnv(w)}
               leading={<AppIcons.WorkEnv className="h-[18px] w-[18px] text-[var(--mio-accent)]" />}
               title={w.name}
               subtitle={<span className="font-mono">{w.id}</span>}
               trailing={
-                <IconButton
-                  label="删除容器"
-                  size="sm"
-                  danger
-                  onClick={() => void client.deleteWorkEnv(w.id).then(() => reload())}
-                >
-                  <AppIcons.Delete className="h-3.5 w-3.5" />
-                </IconButton>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setBrowsingEnv(w)}
+                    className={GHOST_BTN_CLS}
+                  >
+                    文件
+                  </button>
+                  <IconButton
+                    label="删除容器"
+                    size="sm"
+                    danger
+                    onClick={() => void client.deleteWorkEnv(w.id).then(() => reload())}
+                  >
+                    <AppIcons.Delete className="h-3.5 w-3.5" />
+                  </IconButton>
+                </>
               }
             />
           ))
@@ -152,6 +165,7 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
           </div>
         </div>
       </ModalDialog>
+      <WorkEnvFilesModal workEnv={browsingEnv} onClose={() => setBrowsingEnv(null)} />
     </div>
   );
 }

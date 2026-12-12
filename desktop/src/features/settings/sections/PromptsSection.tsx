@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { RegexScript, TavernPreset } from "@/api/configTypes";
+import type { RegexGroupWithCount, RegexScript, TavernPreset } from "@/api/configTypes";
 import { CardGroup } from "@/designsystem/components/CardGroup";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { IconButton } from "@/designsystem/components/IconButton";
@@ -24,6 +24,9 @@ export function PromptsSection({ mode, createSignal }: PromptsSectionProps) {
   const [presets, setPresets] = useState<TavernPreset[]>([]);
   const [editingPreset, setEditingPreset] = useState<TavernPreset | null>(null);
   const [regexes, setRegexes] = useState<RegexScript[]>([]);
+  const [regexGroups, setRegexGroups] = useState<RegexGroupWithCount[]>([]);
+  const [newGroupName, setNewGroupName] = useState("");
+  const [renamingGroup, setRenamingGroup] = useState<{ id: string; name: string } | null>(null);
   const [regexCreateOpen, setRegexCreateOpen] = useState(false);
   const [newRegexName, setNewRegexName] = useState("");
   const [newFind, setNewFind] = useState("");
@@ -34,9 +37,14 @@ export function PromptsSection({ mode, createSignal }: PromptsSectionProps) {
 
   async function reload() {
     if (!client) return;
-    const [p, r] = await Promise.all([client.listPresets(), client.listRegexScripts()]);
+    const [p, r, g] = await Promise.all([
+      client.listPresets(),
+      client.listRegexScripts(),
+      client.listRegexGroups(),
+    ]);
     setPresets(p);
     setRegexes(r);
+    setRegexGroups(g);
   }
 
   useEffect(() => {
@@ -231,6 +239,99 @@ export function PromptsSection({ mode, createSignal }: PromptsSectionProps) {
   return (
     <div className="flex flex-col gap-4">
       <StatusBanner error={error} notice={notice} />
+      <CardGroup
+        title={`正则分组（${regexGroups.length}）`}
+        bodyClassName="flex flex-col gap-2.5"
+      >
+        <div className="flex items-center gap-2">
+          <input
+            value={newGroupName}
+            onChange={(e) => setNewGroupName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && newGroupName.trim()) {
+                void client
+                  .createRegexGroup(newGroupName.trim())
+                  .then(() => {
+                    setNewGroupName("");
+                    return reload();
+                  })
+                  .catch((err) => setError(String(err)));
+              }
+            }}
+            placeholder="新建分组名称…"
+            className={`${FIELD_CLS} flex-1`}
+          />
+          <button
+            type="button"
+            disabled={!newGroupName.trim()}
+            onClick={() =>
+              void client
+                .createRegexGroup(newGroupName.trim())
+                .then(() => {
+                  setNewGroupName("");
+                  return reload();
+                })
+                .catch((err) => setError(String(err)))
+            }
+            className={GHOST_BTN_CLS}
+          >
+            + 分组
+          </button>
+        </div>
+        {regexGroups.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {regexGroups.map((g) =>
+              renamingGroup?.id === g.id ? (
+                <input
+                  key={g.id}
+                  autoFocus
+                  value={renamingGroup.name}
+                  onChange={(e) => setRenamingGroup({ ...renamingGroup, name: e.target.value })}
+                  onBlur={() => {
+                    const nextName = renamingGroup.name.trim();
+                    setRenamingGroup(null);
+                    if (nextName && nextName !== g.name) {
+                      void client.renameRegexGroup(g.id, nextName).then(() => reload());
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                    if (e.key === "Escape") setRenamingGroup(null);
+                  }}
+                  className={`${FIELD_CLS} w-[160px] py-1 text-[12px]`}
+                />
+              ) : (
+                <div
+                  key={g.id}
+                  className="inline-flex items-center gap-1 rounded-full border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/60 py-1 pl-3 pr-1.5 text-[12px]"
+                >
+                  <span>
+                    {g.name} ({g.scriptCount})
+                  </span>
+                  <IconButton
+                    label="重命名分组"
+                    size="sm"
+                    onClick={() => setRenamingGroup({ id: g.id, name: g.name })}
+                    className="!h-5 !w-5 rounded-full"
+                  >
+                    <AppIcons.Edit className="h-3 w-3" />
+                  </IconButton>
+                  <IconButton
+                    label="删除分组"
+                    size="sm"
+                    danger
+                    onClick={() => void client.deleteRegexGroup(g.id).then(() => reload())}
+                    className="!h-5 !w-5 rounded-full"
+                  >
+                    <AppIcons.Close className="h-3 w-3" />
+                  </IconButton>
+                </div>
+              ),
+            )}
+          </div>
+        )}
+      </CardGroup>
+
       <CardGroup title={`显示正则（${regexes.length}）`} padding="list" divided>
         {regexes.length === 0 ? (
           <EmptyState className="py-8" />

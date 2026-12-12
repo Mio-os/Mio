@@ -1,7 +1,11 @@
 import { useEffect, useState } from "react";
 import type { DataBackupEstimate, OrphanScanReport, StorageStats } from "@/api/configTypes";
+import type { DataBackupInspection } from "@/api/runtimeTypes";
 import { CardGroup } from "@/designsystem/components/CardGroup";
 import { EmptyState } from "@/designsystem/components/EmptyState";
+import { IconButton } from "@/designsystem/components/IconButton";
+import { ModalDialog } from "@/designsystem/components/ModalDialog";
+import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useNodeStore } from "@/store/nodeStore";
 import { GHOST_BTN_CLS, PRIMARY_BTN_CLS, StatusBanner } from "@/designsystem";
 import { DisconnectedCard, formatBytes } from "@/shared/node/DisconnectedCard";
@@ -21,6 +25,10 @@ export function DataBackupSection() {
   const [storage, setStorage] = useState<StorageStats | null>(null);
   const [estimate, setEstimate] = useState<DataBackupEstimate | null>(null);
   const [orphans, setOrphans] = useState<OrphanScanReport | null>(null);
+  const [pendingImport, setPendingImport] = useState<{
+    file: File;
+    inspection: DataBackupInspection;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -60,13 +68,29 @@ export function DataBackupSection() {
     }
   }
 
-  async function handleImport(file: File) {
+  async function handleInspectImport(file: File) {
     if (!client) return;
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
-      const res = await client.importBackupZip(file);
+      const inspection = await client.inspectBackupZip(file);
+      setPendingImport({ file, inspection });
+    } catch (e) {
+      setError(`备份包校验失败：${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleConfirmImport() {
+    if (!client || !pendingImport) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await client.importBackupZip(pendingImport.file);
+      setPendingImport(null);
       if (res.type === "failed") {
         setError(res.message || "导入失败");
       } else {
@@ -76,6 +100,13 @@ export function DataBackupSection() {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function handleCancelImport() {
+    setPendingImport(null);
+    if (client) {
+      await client.cancelBackup().catch(() => {});
     }
   }
 
@@ -170,7 +201,7 @@ export function DataBackupSection() {
               className="hidden"
               onChange={(e) => {
                 const f = e.target.files?.[0];
-                if (f) void handleImport(f);
+                if (f) void handleInspectImport(f);
                 e.target.value = "";
               }}
             />
@@ -213,6 +244,75 @@ export function DataBackupSection() {
           <EmptyState className="py-3" />
         )}
       </CardGroup>
+
+      <ModalDialog
+        open={pendingImport !== null}
+        onClose={() => void handleCancelImport()}
+        maxWidthClass="max-w-[500px]"
+      >
+        {pendingImport && (
+          <>
+            <div className="flex h-[52px] items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
+              <span className="text-[15px] font-semibold text-[var(--mio-text)]">确认导入备份包</span>
+              <IconButton label="关闭" size="sm" onClick={() => void handleCancelImport()}>
+                <AppIcons.Close className="h-4 w-4" />
+              </IconButton>
+            </div>
+            <div className="flex flex-col gap-3 p-5 text-[12.5px]">
+              <div className="rounded-[10px] border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 py-2 text-[12px] text-[var(--mio-danger)]">
+                确认导入将覆盖当前节点的数据库与会话资产，操作不可撤销。
+              </div>
+              <div className="space-y-1 text-[var(--mio-text-muted)]">
+                <div>文件名：{pendingImport.file.name}（{formatBytes(pendingImport.file.size)}）</div>
+                <div>
+                  格式版本：v{pendingImport.inspection.formatVersion} · 来源设备：
+                  {pendingImport.inspection.manifest.device || "未知"}
+                </div>
+                {pendingImport.inspection.manifest.exportedAt > 0 && (
+                  <div>
+                    导出时间：
+                    {new Date(pendingImport.inspection.manifest.exportedAt).toLocaleString()}
+                  </div>
+                )}
+              </div>
+              <div className="divide-y divide-[var(--mio-border)]/60 rounded-[12px] border border-[var(--mio-border)]/70 px-3">
+                {pendingImport.inspection.manifest.databases.map((db) => (
+                  <div key={db.name} className="flex justify-between py-1.5 font-mono text-[11.5px]">
+                    <span>{db.name}</span>
+                    <span className="text-[var(--mio-text-muted)]">{formatBytes(db.bytes)}</span>
+                  </div>
+                ))}
+                {pendingImport.inspection.manifest.sections.map((sec) => (
+                  <div key={sec.name} className="flex justify-between py-1.5 text-[11.5px]">
+                    <span>{sec.name}</span>
+                    <span className="text-[var(--mio-text-muted)]">
+                      {sec.fileCount} 项 · {formatBytes(sec.bytes)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleCancelImport()}
+                  className={GHOST_BTN_CLS}
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleConfirmImport()}
+                  className={PRIMARY_BTN_CLS}
+                >
+                  {busy ? "导入中…" : "确认覆盖导入"}
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+      </ModalDialog>
     </div>
   );
 }

@@ -130,7 +130,9 @@ export function SettingsPage({ onConnect }: SettingsPageProps) {
               <ToolsMcpSection mode="mcp" createSignal={createSignal} />
             )}
             {section === "tools_catalog" && <ToolsMcpSection mode="catalog" createSignal={0} />}
-            {section === "tools_search" && <ToolsMcpSection mode="search" createSignal={0} />}
+            {section === "tools_search" && (
+              <ToolsMcpSection mode="search" createSignal={createSignal} />
+            )}
             {section === "tools_plugins" && <PluginsSection createSignal={createSignal} />}
             {section === "skills" && <SkillsSection createSignal={createSignal} />}
             {section === "knowledge" && <KnowledgeSection createSignal={createSignal} />}

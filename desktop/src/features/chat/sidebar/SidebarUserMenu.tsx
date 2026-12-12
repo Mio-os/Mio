@@ -5,6 +5,7 @@ import type { LocalUserProfile } from "./UserProfileModal";
 
 interface SidebarUserMenuProps {
   profile: LocalUserProfile;
+  avatarUrl?: string | null;
   onSelectPage: (page: Exclude<AppPage, "chat">) => void;
   onEditProfile: () => void;
 }
@@ -12,7 +13,7 @@ interface SidebarUserMenuProps {
 /**
  * 侧边栏左下角用户资料入口（五大一级页已上提至顶部中间凹槽，此处专注个人头像、名称与资料配置）。
  */
-export function SidebarUserMenu({ profile, onEditProfile }: SidebarUserMenuProps) {
+export function SidebarUserMenu({ profile, avatarUrl, onEditProfile }: SidebarUserMenuProps) {
   return (
     <div className="p-2.5">
       <button
@@ -21,7 +22,13 @@ export function SidebarUserMenu({ profile, onEditProfile }: SidebarUserMenuProps
         aria-label="编辑用户名称与介绍"
         className="mio-pressable flex w-full cursor-pointer items-center gap-2.5 rounded-[13px] px-2.5 py-2 text-left"
       >
-        <EntityIcon name={profile.name} size={34} shape="circle" accent />
+        <EntityIcon
+          name={profile.name}
+          image={avatarUrl || undefined}
+          size={34}
+          shape="circle"
+          accent
+        />
         <div className="min-w-0 flex-1">
           <div className="truncate text-[13.5px] font-semibold text-[var(--mio-text)]">
             {profile.name}

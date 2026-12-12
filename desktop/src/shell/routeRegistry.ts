@@ -191,6 +191,7 @@ export const SETTINGS_ROUTE_TREE: readonly SettingsRouteNode[] = [
             icon: "Browser",
             section: "tools_search",
             requiredCapability: "web_search",
+            createLabel: "新建搜索引擎",
           },
           {
             id: "tools_plugins",
