@@ -8,6 +8,7 @@ import com.mine.mio.core.mobile.AndroidDeviceBackend
 import com.mine.mio.core.mobile.MobileAdb
 import com.mine.mio.core.mobile.MobileBridge
 import com.mine.mio.core.mobile.MobileCapture
+import com.mine.mio.core.mobile.VirtualDisplayController
 import com.mine.mio.core.model.HostPlatform
 import java.io.File
 
@@ -20,11 +21,12 @@ fun mobileTools(
     adb: MobileAdb,
     shotDir: File,
     privilegedShell: PrivilegedShellExecutor? = null,
+    virtualDisplay: VirtualDisplayController? = null,
 ): List<Tool> {
     val backend = DeviceBackendRouter.resolve(
         platform = HostPlatform.ANDROID,
         shotDir = shotDir,
-        androidBackend = AndroidDeviceBackend(bridge, capture, adb, shotDir, privilegedShell),
+        androidBackend = AndroidDeviceBackend(bridge, capture, adb, shotDir, privilegedShell, virtualDisplay),
     )
     return deviceTools(backend)
 }

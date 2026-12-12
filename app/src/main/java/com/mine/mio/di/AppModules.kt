@@ -103,6 +103,7 @@ val appModule = module {
                     adb = koin.get(),
                     shotDir = File(ctx.cacheDir, "mobile_screenshot"),
                     privilegedShell = koin.getOrNull(),
+                    virtualDisplay = koin.getOrNull(),
                 )
             },
             sandboxProvider = { koin.getOrNull<PluginJsEngine>() },
@@ -173,7 +174,7 @@ val appModule = module {
                 ) +
                     webGrabTools(androidContext()) +
                     browserTools(get(), androidContext()) +
-                    mobileTools(get(), get(), get(), File(cDir, "mobile_screenshot"), getOrNull())
+                    mobileTools(get(), get(), get(), File(cDir, "mobile_screenshot"), getOrNull(), getOrNull())
             },
             localQualifier = localBackend,
         ),

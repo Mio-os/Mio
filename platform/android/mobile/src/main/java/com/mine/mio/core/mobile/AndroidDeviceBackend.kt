@@ -37,6 +37,7 @@ class AndroidDeviceBackend(
     private val adb: MobileAdb,
     private val shotDir: File,
     privilegedShell: PrivilegedShellExecutor? = null,
+    private val virtualDisplay: VirtualDisplayController? = null,
 ) : DeviceBackend {
 
     private val privilegeFallback = AndroidDevicePrivilegeFallback(adb, privilegedShell)
@@ -108,6 +109,12 @@ class AndroidDeviceBackend(
     }
 
     override suspend fun screenshot(): DeviceOpResult<DeviceScreenshot> {
+        // 后台虚拟副屏激活时优先零打扰直抓副屏画面
+        virtualDisplay?.takeIf { it.activeDisplayId != null }?.let { vd ->
+            if (!shotDir.exists()) shotDir.mkdirs()
+            val outFile = File(shotDir, "vd_shot_${System.currentTimeMillis()}.jpg")
+            return vd.captureFrame(outFile)
+        }
         // 特权优先：Root / ADB screencap -p 零弹窗且支持后台与安全页面；未开启或失败时平滑回退 MediaProjection
         privilegeFallback.captureScreenshot(::downscale, ::writeJpeg)?.let { return it }
         if (!capture.ready.value) {
@@ -134,6 +141,7 @@ class AndroidDeviceBackend(
     }
 
     override suspend fun tap(x: Int, y: Int, button: String, doubleClick: Boolean): DeviceOpResult<String> {
+        virtualDisplay?.takeIf { it.activeDisplayId != null }?.let { return it.tap(x, y, doubleClick) }
         if (!bridge.connected) {
             return if (privilegeFallback.hasPrivilegedShell()) privilegeFallback.tap(x, y, doubleClick)
             else DeviceOpResult.Err(MobileBridge.SERVICE_DISABLED_HINT)
@@ -154,6 +162,7 @@ class AndroidDeviceBackend(
     }
 
     override suspend fun longPress(x: Int, y: Int, durationMs: Long): DeviceOpResult<String> {
+        virtualDisplay?.takeIf { it.activeDisplayId != null }?.let { return it.longPress(x, y, durationMs) }
         if (!bridge.connected) {
             return if (privilegeFallback.hasPrivilegedShell()) privilegeFallback.longPress(x, y, durationMs)
             else DeviceOpResult.Err(MobileBridge.SERVICE_DISABLED_HINT)
@@ -168,6 +177,7 @@ class AndroidDeviceBackend(
     }
 
     override suspend fun swipe(direction: String, distance: Float): DeviceOpResult<String> {
+        virtualDisplay?.takeIf { it.activeDisplayId != null }?.let { return it.swipe(direction, distance) }
         if (!bridge.connected) {
             return if (privilegeFallback.hasPrivilegedShell()) {
                 privilegeFallback.swipe(direction, distance, bridge.screenSize())
@@ -189,6 +199,7 @@ class AndroidDeviceBackend(
     }
 
     override suspend fun systemAction(action: String, hotkey: String?): DeviceOpResult<String> {
+        virtualDisplay?.takeIf { it.activeDisplayId != null && action != "notifications" }?.let { return it.systemAction(action) }
         if (!bridge.connected) {
             return if (privilegeFallback.hasPrivilegedShell()) privilegeFallback.systemAction(action)
             else DeviceOpResult.Err(MobileBridge.SERVICE_DISABLED_HINT)
@@ -286,6 +297,7 @@ class AndroidDeviceBackend(
     }
 
     override suspend fun launchApp(appId: String): DeviceOpResult<String> {
+        virtualDisplay?.takeIf { it.activeDisplayId != null }?.let { return it.launchApp(appId) }
         bridge.launchApp(appId)?.let { return DeviceOpResult.Err(it) }
         return if (bridge.connected) {
             DeviceOpResult.Ok("已请求打开 $appId。用 device_wait_for 等它到前台，再用 device_get_current_app 核对")
