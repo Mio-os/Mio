@@ -89,6 +89,7 @@ class TextLayoutEvidenceTest {
                     Box(Modifier.height(500.dp))
                     Box(
                         Modifier
+                            .width(200.dp)
                             .height(40.dp)
                             .semantics { text = AnnotatedString("PHANTOM_END") },
                     )

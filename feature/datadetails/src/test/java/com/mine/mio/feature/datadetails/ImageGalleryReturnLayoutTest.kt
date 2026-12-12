@@ -22,7 +22,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import com.mine.mio.core.mediaview.MediaImagePreviewContent
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flowOf
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
@@ -114,7 +116,8 @@ class ImageGalleryReturnLayoutTest {
 
         compose.waitUntil(timeoutMillis = 5_000) {
             val portrait = rightTileBounds() ?: return@waitUntil false
-            portrait.height > portrait.width * 1.8f
+            // 90x160 竖图受 MinTileAspect=0.65f 限高，高宽比约 1.538（显著高于 1.0 正方形卡片）。
+            portrait.height > portrait.width * 1.45f
         }
         val original = requireNotNull(rightTileBounds())
         compose.onNodeWithText(SquareName).performClick()
@@ -151,8 +154,7 @@ class ImageGalleryReturnLayoutTest {
         val repository = GalleryMedia()
         showGallery(repository)
         compose.onNodeWithContentDescription("导入图片").assertIsDisplayed()
-        compose.onNodeWithText("选择").performClick()
-        compose.onNodeWithText(SquareName).performClick()
+        compose.onNodeWithText(SquareName).performTouchInput { longClick() }
         compose.onNodeWithContentDescription("删除 1 张图片").performClick()
         compose.onNodeWithText("删除 1 张图片").assertIsDisplayed()
         compose.onNode(hasText("取消") and hasAnyAncestor(isDialog())).performClick()
@@ -165,8 +167,7 @@ class ImageGalleryReturnLayoutTest {
         val countGate = CompletableDeferred<Unit>()
         val repository = GalleryMedia(countGate)
         showGallery(repository)
-        compose.onNodeWithText("选择").performClick()
-        compose.onNodeWithText(SquareName).performClick()
+        compose.onNodeWithText(SquareName).performTouchInput { longClick() }
         compose.onNodeWithText(PortraitName).performClick()
         val portrait = compose.onNodeWithText(PortraitName)
         val before = portrait.fetchSemanticsNode().boundsInRoot
@@ -188,7 +189,7 @@ class ImageGalleryReturnLayoutTest {
     fun batchCleanupSelectsOnlyUnusedPictureAndPreservesReferencedTile() {
         val repository = GalleryMedia()
         showGallery(repository)
-        compose.onNodeWithText("选择").performClick()
+        compose.onNodeWithText(SquareName).performTouchInput { longClick() }
         compose.onNodeWithText("选未引用").performClick()
         compose.onNodeWithContentDescription("删除 1 张图片").performClick()
         compose.onNodeWithText("删除").performClick()

@@ -71,7 +71,6 @@ internal class LayoutMemoryRepository : MemoryRepository {
         pinned: Boolean,
     ) = Unit
     override suspend fun reorder(scope: MemoryScope, category: MemoryCategory, orderedNames: List<String>) = Unit
-    override suspend fun deleteSessionMemory(sessionId: String) = Unit
 }
 
 // 会话仓库：布局期零调用。

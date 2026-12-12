@@ -163,7 +163,7 @@ class VoiceViewModelTest {
         advanceUntilIdle()
 
         val created = repo.state.value.single()
-        assertEquals(VoiceProfile.defaultBaseUrl(VoiceKind.ASR), created.baseUrl)
+        assertEquals(VoiceProtocol.OpenAICompat.defaultBaseUrl(VoiceKind.ASR), created.baseUrl)
         assertEquals("/audio/transcriptions", created.path, "路径不补的话会打到错误端点")
     }
 

@@ -243,8 +243,9 @@ class ImageGalleryRestartLayoutTest {
         } finally {
             compose.mainClock.autoAdvance = true
         }
-        assertEquals("First portrait placeholder must use original dimensions: $bounds",
-            160f / 90f, bounds.height / bounds.width, 0.01f)
+        // 90x160 竖图原始宽高比 0.5625，被瀑布流卡片 MinTileAspect=0.65f 限高（高宽比 1 / 0.65 ≈ 1.5385，而非正方形 1.0）。
+        assertEquals("First portrait placeholder must use clamped portrait dimensions: $bounds",
+            1f / 0.65f, bounds.height / bounds.width, 0.02f)
         return bounds
     }
 
