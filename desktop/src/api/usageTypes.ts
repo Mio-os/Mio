@@ -1,3 +1,5 @@
+import type { ImageCreationSource } from "./creationTypes";
+
 /**
  * 统计、存储、备份、媒体、日志与后台作业域 DTO（由 `configTypes.ts` 统一 re-export）。
  */
@@ -125,12 +127,7 @@ export interface MediaImageEntry {
   time?: number | null;
   width?: number | null;
   height?: number | null;
-  creation?: {
-    mode: "SIMPLE" | "ADVANCED";
-    bindingId: string;
-    origin: "LIBRARY" | "TOOLCALL";
-    prompt: string;
-  } | null;
+  creation?: ImageCreationSource | null;
 }
 
 export interface GalleryImageStorage {

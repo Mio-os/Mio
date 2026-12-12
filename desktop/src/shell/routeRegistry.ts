@@ -251,7 +251,7 @@ export const SETTINGS_ROUTE_TREE: readonly SettingsRouteNode[] = [
     icon: "Database",
     children: [
       { id: "data_backup", label: "数据与备份", icon: "Database", section: "data_backup" },
-      { id: "media", label: "媒体管理", icon: "Storage", section: "media", requiredCapability: "media" },
+      { id: "media", label: "媒体中转与管理", icon: "Storage", section: "media", requiredCapability: "media" },
     ],
   },
   {

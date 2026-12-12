@@ -3,7 +3,10 @@ import type {
   ComfyImageJob,
   ComfyImageJobSubmitRequest,
   ComfyWorkflow,
+  ConnectR2Request,
+  MediaSettingsDto,
   MediaUploadResult,
+  PublishCreationRequest,
   SimpleImageGenRequest,
   VideoSubmitRequest,
   VideoTask,
@@ -67,12 +70,33 @@ export class HttpMioMediaOpsClient extends HttpMioP1OpsClient {
     this.http.getBlob(`/media/content?ref=${enc(reference)}`);
   uploadMediaImage = (base64: string, name = "creation.png"): Promise<MediaUploadResult> =>
     this.http.requestJson("POST", "/media/upload", { base64, name });
+  publishCreation = (req: PublishCreationRequest): Promise<MediaUploadResult> =>
+    this.http.requestJson("POST", "/media/creations", {
+      base64: req.base64,
+      mime: req.mime || "image/png",
+      source: req.source,
+    });
   deleteMediaImages = async (ids: string[]): Promise<number> => {
     const res = await this.http.requestJson<{ value?: number }>("POST", "/media/images/delete", {
       ids,
     });
     return res.value ?? 0;
   };
+  getMediaSettings = (): Promise<MediaSettingsDto> =>
+    this.http.getOptionalJson<MediaSettingsDto>("/media/settings", {
+      cloudOutput: false,
+      r2Endpoint: "",
+      r2Bucket: "",
+      connected: false,
+    });
+  connectMediaR2 = (req: ConnectR2Request): Promise<MediaSettingsDto> =>
+    this.http.requestJson("PUT", "/media/settings/r2", req);
+  testMediaR2 = async (): Promise<boolean> => {
+    const res = await this.http.requestJson<{ ok?: boolean }>("POST", "/media/settings/test", {});
+    return Boolean(res?.ok);
+  };
+  setMediaCloudOutput = (enabled: boolean): Promise<MediaSettingsDto> =>
+    this.http.requestJson("PATCH", "/media/settings/cloud-output", { enabled });
 
   // ── 13.5 创作库（生图 / ComfyUI / 视频） ──
   generateSimpleImage = (req: SimpleImageGenRequest): Promise<Blob> =>

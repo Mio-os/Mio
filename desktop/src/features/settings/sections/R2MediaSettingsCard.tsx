@@ -1,0 +1,259 @@
+import { useEffect, useState } from "react";
+import type { MediaSettingsDto } from "@/api/creationTypes";
+import type { MioBackendClient } from "@/api/mioClient";
+import { FIELD_CLS, FieldLabel, GHOST_BTN_CLS, PRIMARY_BTN_CLS } from "@/designsystem";
+import { CardGroup } from "@/designsystem/components/CardGroup";
+import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
+
+interface R2Draft {
+  endpoint: string;
+  bucket: string;
+  accessKey: string;
+  secret: string;
+}
+
+const EMPTY_DRAFT: R2Draft = { endpoint: "", bucket: "", accessKey: "", secret: "" };
+const EMPTY_SETTINGS: MediaSettingsDto = {
+  cloudOutput: false,
+  r2Endpoint: "",
+  r2Bucket: "",
+  connected: false,
+};
+
+/** 进程内按 nodeId 隔离草稿（对齐安卓 R2MediaDraft：切页不丢未保存输入，连成功后自动清明文密钥）。 */
+const draftByNode = new Map<string, R2Draft>();
+
+export function resetR2MediaDraftsForTest() {
+  draftByNode.clear();
+}
+
+interface R2MediaSettingsCardProps {
+  client: MioBackendClient;
+  nodeId: string;
+  onNotice: (msg: string | null) => void;
+  onError: (msg: string | null) => void;
+}
+
+/**
+ * Cloudflare R2 媒体中转配置卡（1:1 对齐安卓 `R2MediaSettings.kt`，永不回显明文密钥）。
+ */
+export function R2MediaSettingsCard({
+  client,
+  nodeId,
+  onNotice,
+  onError,
+}: R2MediaSettingsCardProps) {
+  const [settings, setSettings] = useState<MediaSettingsDto>(EMPTY_SETTINGS);
+  const [draft, setDraft] = useState<R2Draft>(() => draftByNode.get(nodeId) ?? EMPTY_DRAFT);
+  const [busyAction, setBusyAction] = useState<"connect" | "test" | "cloud" | null>(null);
+
+  function updateDraft(patch: Partial<R2Draft>) {
+    setDraft((prev) => {
+      const next = { ...prev, ...patch };
+      draftByNode.set(nodeId, next);
+      return next;
+    });
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    const savedDraft = draftByNode.get(nodeId) ?? EMPTY_DRAFT;
+    setDraft(savedDraft);
+    setSettings(EMPTY_SETTINGS);
+
+    void client
+      .getMediaSettings()
+      .then((res) => {
+        if (cancelled) return;
+        setSettings(res);
+        setDraft((prev) => {
+          const seeded: R2Draft = {
+            endpoint: prev.endpoint || res.r2Endpoint || "",
+            bucket: prev.bucket || res.r2Bucket || "",
+            accessKey: prev.accessKey,
+            secret: prev.secret,
+          };
+          draftByNode.set(nodeId, seeded);
+          return seeded;
+        });
+      })
+      .catch((e) => {
+        if (!cancelled) onError(e instanceof Error ? e.message : String(e));
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [client, nodeId]);
+
+  const working = busyAction !== null;
+  const canConnect =
+    !working &&
+    draft.endpoint.trim().length > 0 &&
+    draft.bucket.trim().length > 0 &&
+    draft.accessKey.trim().length > 0 &&
+    draft.secret.trim().length > 0;
+  const replaceHint = settings.connected ? "已保存，如需更换请重新输入" : undefined;
+
+  async function handleConnect() {
+    if (!canConnect) return;
+    setBusyAction("connect");
+    onError(null);
+    onNotice(null);
+    try {
+      const next = await client.connectMediaR2({
+        endpoint: draft.endpoint.trim(),
+        bucket: draft.bucket.trim(),
+        accessKey: draft.accessKey.trim(),
+        secret: draft.secret.trim(),
+      });
+      setSettings(next);
+      const cleared: R2Draft = {
+        endpoint: next.r2Endpoint || draft.endpoint.trim(),
+        bucket: next.r2Bucket || draft.bucket.trim(),
+        accessKey: "",
+        secret: "",
+      };
+      draftByNode.set(nodeId, cleared);
+      setDraft(cleared);
+      onNotice(`已连接 R2 存储桶「${next.r2Bucket}」`);
+    } catch (e) {
+      onError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleTest() {
+    if (working || !settings.connected) return;
+    setBusyAction("test");
+    onError(null);
+    onNotice(null);
+    try {
+      const ok = await client.testMediaR2();
+      if (ok) onNotice(`R2 存储桶「${settings.r2Bucket}」连通正常`);
+      else onError("R2 连通性校验未通过");
+    } catch (e) {
+      onError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleToggleCloudOutput(enabled: boolean) {
+    if (working || !settings.connected) return;
+    setBusyAction("cloud");
+    onError(null);
+    onNotice(null);
+    try {
+      const next = await client.setMediaCloudOutput(enabled);
+      setSettings(next);
+      onNotice(next.cloudOutput ? "已开启云端中转输出" : "已关闭云端中转输出");
+    } catch (e) {
+      onError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  return (
+    <CardGroup
+      title="Cloudflare R2 媒体中转"
+      titleAction={
+        <span
+          className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+            settings.connected
+              ? "bg-[var(--mio-accent-soft)] text-[var(--mio-accent-soft-fg)]"
+              : "bg-[var(--mio-surface-container)] text-[var(--mio-text-muted)]"
+          }`}
+        >
+          {settings.connected ? `已连接 · ${settings.r2Bucket}` : "未连接"}
+        </span>
+      }
+      bodyClassName="flex flex-col gap-3.5"
+    >
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <FieldLabel label="Endpoint">
+          <input
+            type="text"
+            value={draft.endpoint}
+            disabled={working}
+            onChange={(e) => updateDraft({ endpoint: e.target.value })}
+            placeholder="https://<account-id>.r2.cloudflarestorage.com"
+            className={FIELD_CLS}
+          />
+        </FieldLabel>
+        <FieldLabel label="Bucket">
+          <input
+            type="text"
+            value={draft.bucket}
+            disabled={working}
+            onChange={(e) => updateDraft({ bucket: e.target.value })}
+            placeholder="存储桶名称"
+            className={FIELD_CLS}
+          />
+        </FieldLabel>
+        <FieldLabel label={settings.connected ? "Access Key ID（已保存）" : "Access Key ID"}>
+          <input
+            type="text"
+            value={draft.accessKey}
+            disabled={working}
+            onChange={(e) => updateDraft({ accessKey: e.target.value })}
+            placeholder={replaceHint ?? "R2 Access Key ID"}
+            autoComplete="off"
+            className={FIELD_CLS}
+          />
+        </FieldLabel>
+        <FieldLabel label={settings.connected ? "Secret Access Key（已保存）" : "Secret Access Key"}>
+          <input
+            type="password"
+            value={draft.secret}
+            disabled={working}
+            onChange={(e) => updateDraft({ secret: e.target.value })}
+            placeholder={replaceHint ?? "R2 Secret Access Key"}
+            autoComplete="new-password"
+            className={FIELD_CLS}
+          />
+        </FieldLabel>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          disabled={!canConnect}
+          onClick={() => void handleConnect()}
+          className={PRIMARY_BTN_CLS}
+        >
+          {busyAction === "connect" ? "连接验证中…" : "连接并保存"}
+        </button>
+        {settings.connected && (
+          <button
+            type="button"
+            disabled={working}
+            onClick={() => void handleTest()}
+            className={GHOST_BTN_CLS}
+          >
+            {busyAction === "test" ? "测试中…" : "测试连通性"}
+          </button>
+        )}
+      </div>
+
+      <div className="flex items-center justify-between gap-3 border-t border-[var(--mio-border)]/65 pt-3">
+        <div>
+          <div className="text-[13px] text-[var(--mio-text)]">云端中转输出</div>
+          <div className="text-[11.5px] text-[var(--mio-text-muted)]">
+            {settings.connected
+              ? "开启后生图作品将自动同步一份至 R2 存储桶"
+              : "请先连接并验证 R2 存储桶后再开启"}
+          </div>
+        </div>
+        <TactileSwitch
+          checked={settings.cloudOutput}
+          disabled={working || !settings.connected}
+          onChange={(next) => void handleToggleCloudOutput(next)}
+          label="云端中转输出"
+        />
+      </div>
+    </CardGroup>
+  );
+}
