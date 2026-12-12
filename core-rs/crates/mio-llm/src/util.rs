@@ -1,8 +1,11 @@
-use crate::types::{ChatStreamEvent, PromptImage, PromptMessage, ToolCall};
+use crate::types::{ChatStreamEvent, PromptImage, PromptMessage, PromptVideo, ToolCall};
 use base64::Engine;
-use mio_model::{Provider, ProviderType};
+use mio_model::{Provider, ProviderType, VideoInputFormat};
 use serde_json::{Map, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+
+/// 单次请求内联原始 MP4 体积预算（4 MB，最新用户轮优先，与 JVM `ChatRequestMedia.kt` 1:1 对齐）。
+const MAX_INLINE_VIDEO_BYTES: usize = 4 * 1024 * 1024;
 
 /// Anthropic API 版本号：唯一权威常量。
 pub const ANTHROPIC_VERSION: &str = "2023-06-01";
@@ -209,6 +212,53 @@ pub fn image_url_for_openai(img: &PromptImage) -> Option<String> {
     }
     let (mime, b64) = encode_image_inline(img)?;
     Some(format!("data:{mime};base64,{b64}"))
+}
+
+/// 按请求总预算（4 MB）编码用户消息中的本地 `video/mp4` 为 Base64（最新轮优先，保留同轮顺序）。
+pub fn encode_videos_for_format(
+    messages: &[PromptMessage],
+    expected: VideoInputFormat,
+    actual: Option<VideoInputFormat>,
+) -> HashMap<usize, Vec<String>> {
+    if actual != Some(expected) {
+        return HashMap::new();
+    }
+    let mut remaining = MAX_INLINE_VIDEO_BYTES;
+    let mut out = HashMap::new();
+    for (idx, msg) in messages.iter().enumerate().rev() {
+        if msg.role != "user" || msg.videos.is_empty() {
+            continue;
+        }
+        let mut clips = Vec::new();
+        for video in &msg.videos {
+            if let Some(bytes) = read_inline_video(video, remaining) {
+                remaining = remaining.saturating_sub(bytes.len());
+                clips.push(base64::engine::general_purpose::STANDARD.encode(bytes));
+            }
+        }
+        if !clips.is_empty() {
+            out.insert(idx, clips);
+        }
+    }
+    out
+}
+
+fn read_inline_video(video: &PromptVideo, remaining: usize) -> Option<Vec<u8>> {
+    if !video.mime.eq_ignore_ascii_case("video/mp4") || remaining == 0 {
+        return None;
+    }
+    let local_path = video
+        .url
+        .strip_prefix("file:///")
+        .or_else(|| video.url.strip_prefix("file://"))
+        .unwrap_or(&video.url);
+    let path = std::path::Path::new(local_path);
+    let meta = std::fs::metadata(path).ok()?;
+    let len = meta.len() as usize;
+    if !meta.is_file() || len == 0 || len > remaining {
+        return None;
+    }
+    std::fs::read(path).ok()
 }
 
 fn guess_image_mime(path: &std::path::Path) -> String {

@@ -338,6 +338,89 @@ pub fn unfold_summary(conn: &Connection, summary_id: &str) -> Result<(), DbError
     delete_message(conn, summary_id)
 }
 
+/// 在 `after_message_id` 与下一条保留消息之间精确插入摘要行，确保 `ChainWindow::prompt_window`
+/// 从摘要行起保留尾部未折叠消息，且展开删除摘要后历史顺序完全无损。
+#[allow(clippy::too_many_arguments)]
+pub fn insert_summary_after(
+    conn: &Connection,
+    session_id: &str,
+    id: &str,
+    part: &ChatMessagePart,
+    model_id: Option<&str>,
+    created_at: i64,
+    after_message_id: &str,
+    blob_store: Option<&MessagePartBlobStore>,
+) -> Result<ChatMessage, DbError> {
+    let tx = conn.unchecked_transaction()?;
+    let anchor = load_row_by_id(&tx, after_message_id)?;
+    let slot_order = match anchor {
+        Some(a) => {
+            let next_order: Option<i64> = tx
+                .query_row(
+                    "SELECT MIN(slot_order) FROM message WHERE session_id = ?1 AND slot_order > ?2",
+                    params![session_id, a.slot_order],
+                    |r| r.get(0),
+                )
+                .optional()?
+                .flatten();
+            match next_order {
+                Some(next) if next - a.slot_order > 1 => a.slot_order + (next - a.slot_order) / 2,
+                Some(next) => {
+                    tx.execute(
+                        "UPDATE message SET slot_order = slot_order + ?1 WHERE session_id = ?2 AND slot_order >= ?3",
+                        params![SLOT_STEP, session_id, next],
+                    )?;
+                    a.slot_order + SLOT_STEP / 2
+                }
+                None => next_slot_order(&tx, session_id)?,
+            }
+        }
+        None => next_slot_order(&tx, session_id)?,
+    };
+
+    let parts = [part.clone()];
+    let preview = ChatMessagePart::preview_text(&parts);
+    tx.execute(
+        "INSERT INTO message (id, session_id, role, slot_id, slot_order, version_index, is_selected,
+                              preview, source, receipt_placement, model_id, created_at, finished_at, stats_json)
+         VALUES (?1, ?2, ?3, ?4, ?5, 0, 1, ?6, 'user', NULL, ?7, ?8, ?8, '')",
+        params![
+            id,
+            session_id,
+            ChatRole::Assistant.as_db_str(),
+            id,
+            slot_order,
+            preview,
+            model_id,
+            created_at,
+        ],
+    )?;
+    persist_parts(&tx, id, &parts, blob_store)?;
+    tx.execute(
+        "UPDATE session SET updated_at = ?1 WHERE id = ?2",
+        params![now_ms(), session_id],
+    )?;
+    tx.commit()?;
+
+    Ok(ChatMessage {
+        id: id.to_string(),
+        role: ChatRole::Assistant,
+        parts: parts.to_vec(),
+        slot_id: Some(id.to_string()),
+        slot_order,
+        version_index: 0,
+        is_selected: true,
+        model_id: model_id.map(ToOwned::to_owned),
+        source: message_source::USER.to_string(),
+        created_at,
+        finished_at: Some(created_at),
+        usage: None,
+        last_usage: None,
+        stats: None,
+        receipt_placement: None,
+    })
+}
+
 fn next_slot_order(conn: &Connection, session_id: &str) -> Result<i64, DbError> {
     let max_order: Option<i64> = conn.query_row(
         "SELECT MAX(slot_order) FROM message WHERE session_id = ?1",

@@ -1,6 +1,20 @@
 use serde::{Deserialize, Serialize};
 
-pub const BUILTIN_PRESET_ID: &str = "builtin_default_preset";
+pub const DEFAULT_ASSISTANT_ID: &str = "a1";
+
+pub const BUILTIN_PRESET_ID: &str = "builtin_default";
+pub const ZCODE_PRESET_ID: &str = "builtin_zcode";
+pub const MEMORY_PRESET_ID: &str = "builtin_memory";
+
+pub const BUILTIN_PRESET_IDS: &[&str] = &[
+    BUILTIN_PRESET_ID,
+    ZCODE_PRESET_ID,
+    MEMORY_PRESET_ID,
+];
+
+pub fn is_builtin_preset_id(id: &str) -> bool {
+    BUILTIN_PRESET_IDS.contains(&id)
+}
 
 /// ST 预设（提示词组装管线的唯一显式配方）。
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

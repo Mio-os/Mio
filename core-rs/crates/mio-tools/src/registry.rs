@@ -18,13 +18,14 @@ pub struct ToolCatalogMeta {
     pub source: String,
 }
 
-/// 工具调用上下文（按会话和当前工作区真实根目录隔离）。
+/// 工具调用上下文（按会话、当前工作区根目录与会话绑定知识库隔离）。
 #[derive(Debug, Clone)]
 pub struct ToolCallContext {
     pub session_id: String,
     pub call_id: String,
     pub workspace_root: PathBuf,
     pub cancel: CancellationToken,
+    pub knowledge_base_id: Option<String>,
 }
 
 /// 单次工具执行产物。
@@ -109,6 +110,8 @@ impl ToolRegistry {
     }
 
     /// 按自定义描述覆写与可选工具组白名单生成发往模型的 `ToolDefinition` 列表。
+    /// `enabled_groups == None` 表示全量目录（供 `search_tools` 检索）；
+    /// `enabled_groups == Some(groups)` 表示按会话勾选过滤：仅常驻核心工具 + 命中 `groups` 的工具直入上下文（空切片 = 仅常驻工具）。
     pub fn definitions_filtered(
         &self,
         enabled_groups: Option<&[String]>,
@@ -118,9 +121,10 @@ impl ToolRegistry {
         for tool in self.tools.values() {
             let meta = tool.catalog_meta();
             if let Some(groups) = enabled_groups {
-                if !groups.is_empty()
-                    && !meta.always_on
-                    && !groups.iter().any(|g| g == &meta.group_id || g == tool.name())
+                if !meta.always_on
+                    && !groups
+                        .iter()
+                        .any(|g| g.eq_ignore_ascii_case(&meta.group_id) || g == tool.name())
                 {
                     continue;
                 }

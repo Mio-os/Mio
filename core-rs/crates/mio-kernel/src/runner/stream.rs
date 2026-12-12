@@ -3,13 +3,15 @@
 use super::now_epoch_ms;
 use super::ports::DbChatPorts;
 use mio_agent::{AgentLoopError, AgentStepResult, HookEvent};
-use mio_llm::{ChatStreamRequest, PromptMessage};
+use mio_llm::{ChatStreamRequest, PromptMessage, ToolDefinition};
 use mio_model::{
-    flow_modules, flow_phase, LiveViewDto, NetworkLogEntry, PartPatch, RetryDto, ServerEvent,
+    flow_modules, flow_phase, resolve_model_thinking_extra_body, resolve_native_web_search,
+    resolve_video_input, LiveViewDto, Modality, NetworkLogEntry, PartPatch, RetryDto, ServerEvent,
+    ToolAccess,
 };
 use mio_session::FlowGuard;
-use serde_json::json;
-use std::collections::BTreeMap;
+use serde_json::{json, Map, Value};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
@@ -103,18 +105,27 @@ impl DbChatPorts {
             Some(&self.spec.run_id),
             Some(self.provider.provider_type.as_db_str()),
         );
+        let outgoing_messages =
+            filter_images_for_modalities(messages, &self.model.input_modalities);
+        let has_videos = outgoing_messages.iter().any(|m| !m.videos.is_empty());
+        let video_input_format = if has_videos {
+            resolve_video_input(&self.provider, &self.model)
+        } else {
+            None
+        };
+        let native_web_search = resolve_native_web_search(&self.model, &self.provider);
         let req = ChatStreamRequest {
-            messages: messages.to_vec(),
+            messages: outgoing_messages,
             model_id: self.model.wire_id.clone(),
             provider: self.provider.clone(),
             max_tokens: self.model.max_output_tokens,
-            tools: self
-                .tools
-                .definitions_filtered(None, &self.tool_descriptions.all()),
+            tools: self.active_tool_definitions(),
             temperature: self.model.temperature,
             top_p: self.model.top_p,
-            extra_body: None,
+            extra_body: resolve_model_thinking_extra_body(&self.model, &self.provider),
             extra_headers: BTreeMap::new(),
+            video_input_format,
+            native_web_search,
         };
 
         let prev_tool_count = self.applier.lock().unwrap().tool_calls().len();
@@ -507,6 +518,93 @@ impl DbChatPorts {
         );
     }
 
+    pub(super) fn active_tool_definitions(&self) -> Vec<ToolDefinition> {
+        let overrides = self.tool_descriptions.all();
+        let mut defs = self
+            .tools
+            .definitions_filtered(Some(&self.local_tools), &overrides);
+        let mut seen: HashSet<String> = defs.iter().map(|d| d.name.clone()).collect();
+        for dto in self.mcp_runtime.snapshot().cached_tools {
+            if !self
+                .local_tools
+                .iter()
+                .any(|g| g == &dto.group || g == &dto.name)
+            {
+                continue;
+            }
+            if !seen.insert(dto.name.clone()) {
+                continue;
+            }
+            let description = overrides
+                .get(&dto.name)
+                .filter(|s| !s.trim().is_empty())
+                .cloned()
+                .unwrap_or(dto.description);
+            defs.push(ToolDefinition {
+                name: dto.name,
+                description,
+                input_schema: Value::Object(dto.input_schema),
+            });
+        }
+        defs
+    }
+
+    pub(super) async fn invoke_mcp_tool_if_present(
+        &self,
+        tool_name: &str,
+        args: &Map<String, Value>,
+        cancel: CancellationToken,
+    ) -> mio_tools::ToolResult {
+        let Some(dto) = self
+            .mcp_runtime
+            .snapshot()
+            .cached_tools
+            .into_iter()
+            .find(|t| t.name == tool_name)
+        else {
+            return mio_tools::ToolResult::err(format!("未找到工具：{tool_name}"));
+        };
+        let server_id = dto.group.clone();
+        let display = format!(
+            "MCP({server_id}) {tool_name} {}",
+            serde_json::to_string(args).unwrap_or_default()
+        );
+        if let Err(denied) = self
+            .interactions
+            .check_and_approve(
+                &self.spec.session_id,
+                tool_name,
+                ToolAccess::Unknown,
+                display,
+                None,
+                cancel,
+            )
+            .await
+        {
+            return mio_tools::ToolResult::err(denied);
+        }
+        let sid_lookup = server_id.clone();
+        let server_opt = self
+            .db
+            .run_blocking(move |d| d.get_mcp_server(&sid_lookup))
+            .await
+            .ok()
+            .flatten();
+        let Some(server) = server_opt else {
+            return mio_tools::ToolResult::err(format!("MCP 服务 '{server_id}' 不存在。"));
+        };
+        match self.mcp_runtime.call_app_tool(&server, tool_name, args).await {
+            Ok(val) => {
+                let text = match val {
+                    Value::String(s) => s,
+                    other => serde_json::to_string(&other).unwrap_or_default(),
+                };
+                mio_tools::ToolResult::ok(text)
+            }
+            Err(err) => mio_tools::ToolResult::err(format!("MCP 工具调用失败：{err}")),
+        }
+    }
+
     pub(super) fn emit_patches(&self, patches: Vec<PartPatch>) {
         let (base_rev, rev) = {
             let mut guard = self.live_state.lock().expect("live_state lock poisoned");
@@ -523,4 +621,31 @@ impl DbChatPorts {
             ops: patches,
         });
     }
+}
+
+/// 当模型未开启 `IMAGE` 输入模态时，剥离原始图片载荷并替换为中文文本占位，防止纯文本模型 400 报错。
+fn filter_images_for_modalities(
+    messages: &[PromptMessage],
+    input_modalities: &BTreeSet<Modality>,
+) -> Vec<PromptMessage> {
+    if input_modalities.is_empty() || input_modalities.contains(&Modality::Image) {
+        return messages.to_vec();
+    }
+    messages
+        .iter()
+        .map(|msg| {
+            if msg.images.is_empty() {
+                msg.clone()
+            } else {
+                let mut next = msg.clone();
+                let count = next.images.len();
+                next.images.clear();
+                for _ in 0..count {
+                    next.texts
+                        .push("[图片附件: 当前模型未启用图片输入]".to_string());
+                }
+                next
+            }
+        })
+        .collect()
 }

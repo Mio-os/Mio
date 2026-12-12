@@ -921,6 +921,7 @@ mod tests {
             call_id: "c1".into(),
             workspace_root: std::env::temp_dir(),
             cancel: CancellationToken::new(),
+            knowledge_base_id: None,
         };
 
         let shot = reg

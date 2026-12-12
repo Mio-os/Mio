@@ -488,7 +488,8 @@ async fn full_api_v1_protocol_conformance_matches_jvm_contract() {
         .unwrap();
     let comp_json: serde_json::Value =
         serde_json::from_slice(&comp.into_body().collect().await.unwrap().to_bytes()).unwrap();
-    assert_eq!(comp_json["reason"], "BelowThreshold");
+    assert_eq!(comp_json["outcome"], "SKIPPED");
+    assert_eq!(comp_json["reason"], "ModelNotConfigured");
 
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -1,4 +1,4 @@
-use mio_model::{Provider, ProviderType};
+use mio_model::{NativeWebSearch, Provider, ProviderType, VideoInputFormat};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
@@ -52,6 +52,14 @@ pub struct PromptImage {
     pub base64_data: Option<String>,
 }
 
+/// 提示词消息中携带的视频附件（MP4 本地路径或 file:// URI）。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PromptVideo {
+    pub url: String,
+    pub mime: String,
+}
+
 /// 送往大模型的扁平化单条提示词消息。
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
@@ -61,6 +69,8 @@ pub struct PromptMessage {
     pub texts: Vec<String>,
     #[serde(default)]
     pub images: Vec<PromptImage>,
+    #[serde(default)]
+    pub videos: Vec<PromptVideo>,
     #[serde(default)]
     pub tool_calls: Vec<ToolCall>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -174,6 +184,12 @@ pub struct ChatStreamRequest {
     /// 请求级额外 HTTP 头。
     #[serde(default)]
     pub extra_headers: BTreeMap<String, String>,
+    /// 视频内联输入格式（按模型 `capabilityConfig` 与渠道能力解析）。
+    #[serde(default)]
+    pub video_input_format: Option<VideoInputFormat>,
+    /// 原生联网搜索通道（OpenAI Responses / Gemini / Claude）。
+    #[serde(default)]
+    pub native_web_search: Option<NativeWebSearch>,
 }
 
 /// 通用流式补全事件（四协议归一化输出）。

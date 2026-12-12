@@ -7,7 +7,7 @@ use crate::util::{
     auth_headers, deep_merge_json, encode_image_inline, json_i32, json_i64, json_str,
     partition_leading_system, stream_end, without_reserved_keys, NativeBlockAcc, ToolCallAcc,
 };
-use mio_model::ProviderType;
+use mio_model::{NativeWebSearch, ProviderType};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 
@@ -55,18 +55,23 @@ impl ChatStreamFormat for ClaudeFormat {
             body.insert("system".into(), Value::String(partitioned.leading_system));
         }
 
-        if !request.tools.is_empty() {
-            let tools = request
-                .tools
-                .iter()
-                .map(|tool| {
-                    json!({
-                        "name": tool.name,
-                        "description": tool.description,
-                        "input_schema": tool.input_schema,
-                    })
+        let use_search = request.native_web_search == Some(NativeWebSearch::Claude);
+        if !request.tools.is_empty() || use_search {
+            let mut tools = Vec::new();
+            if use_search {
+                tools.push(json!({
+                    "type": "web_search_20250305",
+                    "name": "web_search",
+                    "max_uses": 3,
+                }));
+            }
+            tools.extend(request.tools.iter().map(|tool| {
+                json!({
+                    "name": tool.name,
+                    "description": tool.description,
+                    "input_schema": tool.input_schema,
                 })
-                .collect();
+            }));
             body.insert("tools".into(), Value::Array(tools));
         }
 

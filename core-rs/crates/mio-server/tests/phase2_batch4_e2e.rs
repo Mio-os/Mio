@@ -276,6 +276,7 @@ async fn batch4_image_comfy_video_and_voice_pipelines_e2e() {
         call_id: "c-b4".into(),
         workspace_root: tmp_dir.clone(),
         cancel: CancellationToken::new(),
+        knowledge_base_id: None,
     };
     let mut ri_args = Map::new();
     ri_args.insert("path".into(), json!(media_ref));

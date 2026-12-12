@@ -106,6 +106,9 @@ pub fn upsert_preset(conn: &Connection, preset: &TavernPreset) -> Result<(), DbE
 }
 
 pub fn delete_preset(conn: &Connection, id: &str) -> Result<(), DbError> {
+    if mio_model::is_builtin_preset_id(id) {
+        return Ok(());
+    }
     conn.execute("DELETE FROM presets WHERE id = ?1", params![id])?;
     Ok(())
 }

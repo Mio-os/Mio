@@ -335,6 +335,30 @@ impl MioDb {
     pub fn unfold_summary(&self, summary_id: &str) -> Result<(), DbError> {
         self.with_conn(|c| messages_write::unfold_summary(c, summary_id))
     }
+    #[allow(clippy::too_many_arguments)]
+    pub fn insert_summary_after(
+        &self,
+        session_id: &str,
+        id: &str,
+        part: &ChatMessagePart,
+        model_id: Option<&str>,
+        created_at: i64,
+        after_message_id: &str,
+    ) -> Result<ChatMessage, DbError> {
+        let bs = self.blob_store.as_ref();
+        self.with_conn(|c| {
+            messages_write::insert_summary_after(
+                c,
+                session_id,
+                id,
+                part,
+                model_id,
+                created_at,
+                after_message_id,
+                bs,
+            )
+        })
+    }
     pub fn is_attachment_referenced(&self, path: &str) -> Result<bool, DbError> {
         self.with_conn(|c| messages::is_attachment_referenced(c, path))
     }

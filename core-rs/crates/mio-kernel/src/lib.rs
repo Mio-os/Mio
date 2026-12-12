@@ -3,6 +3,8 @@
 pub mod actor;
 pub mod appconfig_tools;
 pub mod automation;
+pub mod bootstrap;
+pub mod compressor;
 pub mod creation;
 pub mod creation_profiles;
 mod kernel_ops;
@@ -137,6 +139,7 @@ impl AgentKernel {
         data_dir: PathBuf,
         platform: PlatformAdapters,
     ) -> Self {
+        bootstrap::seed_builtin_defaults(&db);
         let (events_tx, _) = broadcast::channel(1024);
         let processes = Arc::new(ProcessManager::new());
         let interactions = Arc::new(InteractionHub::new(events_tx.clone()));

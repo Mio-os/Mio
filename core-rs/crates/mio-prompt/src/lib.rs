@@ -1,12 +1,16 @@
 //! 提示词单轨编译管线：显式预设展开、宏引擎、`fancy-regex` 显示正则与上下文四门禁压缩。
 
 pub mod builder;
+pub mod builtin_presets;
 pub mod compression;
 pub mod macro_engine;
 pub mod preset;
 pub mod regex_engine;
 
 pub use builder::{PipelineCard, PipelineConfig, PipelineMessage, PipelineResult, PromptBuilder};
+pub use builtin_presets::{
+    builtin_seed_presets, create_default_builtin_preset, create_memory_preset, create_zcode_preset,
+};
 pub use compression::{
     ChainWindow, CompressConfig, CompressDecision, CompressTrigger, CompressionBudget,
     CompressionPlanner, FoldPlan, SkipReason,
@@ -130,20 +134,17 @@ mod tests {
             ChatHistoryLine {
                 role: "user".into(),
                 content: "First question".into(),
-                reasoning: String::new(),
-                images: Vec::new(),
+                ..ChatHistoryLine::default()
             },
             ChatHistoryLine {
                 role: "assistant".into(),
                 content: "First answer".into(),
-                reasoning: String::new(),
-                images: Vec::new(),
+                ..ChatHistoryLine::default()
             },
             ChatHistoryLine {
                 role: "user".into(),
                 content: "Second question".into(),
-                reasoning: String::new(),
-                images: Vec::new(),
+                ..ChatHistoryLine::default()
             },
         ];
         let mut tool_names = BTreeSet::new();

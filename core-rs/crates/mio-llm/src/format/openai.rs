@@ -1,9 +1,10 @@
 use crate::format::{ChatStreamFormat, HttpRequestSpec};
 use crate::types::{ChatStreamEvent, ChatStreamRequest, ReportedTokens, TokenUsage};
 use crate::util::{
-    auth_headers, deep_merge_json, image_url_for_openai, json_i32, json_i64, json_str, stream_end,
-    without_reserved_keys, ToolCallAcc,
+    auth_headers, deep_merge_json, encode_videos_for_format, image_url_for_openai, json_i32,
+    json_i64, json_str, stream_end, without_reserved_keys, ToolCallAcc,
 };
+use mio_model::VideoInputFormat;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 
@@ -61,10 +62,16 @@ impl ChatStreamFormat for OpenAiFormat {
             body.insert("tools".into(), Value::Array(tools));
         }
 
+        let videos = encode_videos_for_format(
+            &request.messages,
+            VideoInputFormat::ChatVideoUrl,
+            request.video_input_format,
+        );
         let messages = request
             .messages
             .iter()
-            .map(|msg| {
+            .enumerate()
+            .map(|(idx, msg)| {
                 let mut m = Map::new();
                 m.insert("role".into(), Value::String(msg.role.clone()));
                 if msg.role == "tool" {
@@ -105,12 +112,19 @@ impl ChatStreamFormat for OpenAiFormat {
                         .iter()
                         .filter_map(image_url_for_openai)
                         .collect();
-                    if images.is_empty() && msg.texts.len() == 1 {
+                    let clips = videos.get(&idx).map(Vec::as_slice).unwrap_or(&[]);
+                    if images.is_empty() && clips.is_empty() && msg.texts.len() == 1 {
                         m.insert("content".into(), Value::String(msg.texts[0].clone()));
                     } else {
                         let mut parts = Vec::new();
                         for text in &msg.texts {
                             parts.push(json!({ "type": "text", "text": text }));
+                        }
+                        for data in clips {
+                            parts.push(json!({
+                                "type": "video_url",
+                                "video_url": { "url": format!("data:video/mp4;base64,{data}") }
+                            }));
                         }
                         for img in images {
                             parts.push(json!({
