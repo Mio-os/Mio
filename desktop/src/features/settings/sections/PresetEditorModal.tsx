@@ -60,13 +60,13 @@ export function PresetEditorModal({ preset, onChange, onSave }: PresetEditorModa
     <ModalDialog open={preset !== null} onClose={() => onChange(null)} maxWidthClass="max-w-[660px]">
       {preset && (
         <>
-          <div className="flex h-[52px] items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
+          <div className="flex h-[52px] shrink-0 items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
             <span className="text-[15px] font-semibold text-[var(--mio-text)]">编辑提示预设</span>
             <IconButton label="关闭" size="sm" onClick={() => onChange(null)}>
               <AppIcons.Close className="h-4 w-4" />
             </IconButton>
           </div>
-          <div className="mio-scroll-reserved flex max-h-[72vh] flex-col gap-3.5 py-4 pl-5 pr-[14px]">
+          <div className="mio-scroll-reserved flex min-h-0 flex-1 flex-col gap-3.5 py-4 pl-5 pr-[14px]">
             <FieldLabel label="预设名称">
               <input
                 value={preset.name}
@@ -184,20 +184,19 @@ export function PresetEditorModal({ preset, onChange, onSave }: PresetEditorModa
                 </div>
               ))}
             </div>
-
-            <div className="flex justify-end gap-2 pt-1">
-              <button type="button" onClick={() => onChange(null)} className={GHOST_BTN_CLS}>
-                取消
-              </button>
-              <button
-                type="button"
-                disabled={!preset.name.trim()}
-                onClick={onSave}
-                className={PRIMARY_BTN_CLS}
-              >
-                保存预设
-              </button>
-            </div>
+          </div>
+          <div className="flex shrink-0 justify-end gap-2 border-t border-[var(--mio-border)]/70 px-5 py-3">
+            <button type="button" onClick={() => onChange(null)} className={GHOST_BTN_CLS}>
+              取消
+            </button>
+            <button
+              type="button"
+              disabled={!preset.name.trim()}
+              onClick={onSave}
+              className={PRIMARY_BTN_CLS}
+            >
+              保存预设
+            </button>
           </div>
         </>
       )}

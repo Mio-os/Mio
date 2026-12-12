@@ -73,7 +73,7 @@ export function RegexEditorModal({
     <ModalDialog open={draft !== null} onClose={onClose} maxWidthClass="max-w-[520px]">
       {draft && (
         <>
-          <div className="flex h-[52px] items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
+          <div className="flex h-[52px] shrink-0 items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
             <span className="text-[15px] font-semibold text-[var(--mio-text)]">
               {isNew ? "新建显示正则" : "编辑显示正则"}
             </span>
@@ -81,7 +81,7 @@ export function RegexEditorModal({
               <AppIcons.Close className="h-4 w-4" />
             </IconButton>
           </div>
-          <div className="mio-scroll-reserved flex max-h-[74vh] flex-col gap-3.5 py-4 pl-5 pr-[14px]">
+          <div className="mio-scroll-reserved flex min-h-0 flex-1 flex-col gap-3.5 py-4 pl-5 pr-[14px]">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <FieldLabel label="名称">
                 <input
@@ -199,20 +199,19 @@ export function RegexEditorModal({
                 label="启用此正则脚本"
               />
             </div>
-
-            <div className="flex justify-end gap-2 pt-1">
-              <button type="button" onClick={onClose} className={GHOST_BTN_CLS}>
-                取消
-              </button>
-              <button
-                type="button"
-                disabled={saving || !draft.name.trim() || !draft.findRegex.trim()}
-                onClick={() => void handleSubmit()}
-                className={PRIMARY_BTN_CLS}
-              >
-                {saving ? "保存中…" : isNew ? "添加脚本" : "保存修改"}
-              </button>
-            </div>
+          </div>
+          <div className="flex shrink-0 justify-end gap-2 border-t border-[var(--mio-border)]/70 px-5 py-3">
+            <button type="button" onClick={onClose} className={GHOST_BTN_CLS}>
+              取消
+            </button>
+            <button
+              type="button"
+              disabled={saving || !draft.name.trim() || !draft.findRegex.trim()}
+              onClick={() => void handleSubmit()}
+              className={PRIMARY_BTN_CLS}
+            >
+              {saving ? "保存中…" : isNew ? "添加脚本" : "保存修改"}
+            </button>
           </div>
         </>
       )}

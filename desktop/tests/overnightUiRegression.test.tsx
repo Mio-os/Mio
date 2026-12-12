@@ -15,6 +15,7 @@ import { PetBehaviorEngine } from "@/features/pets/core/petBehaviorEngine";
 import { AssistantsSection } from "@/features/settings/sections/AssistantsSection";
 import { PluginsSection } from "@/features/settings/sections/PluginsSection";
 import { hasUploadedAssistantAvatar } from "@/shared/media/assistantAvatar";
+import { mergeCommittedMessage, shouldClearLiveReplyOnCommit } from "@/store/chatTimelineMerge";
 import { useNodeStore } from "@/store/nodeStore";
 
 describe("过夜全量 UI 缺陷根治回归测试（Sweep A/B/C）", () => {
@@ -152,5 +153,52 @@ describe("过夜全量 UI 缺陷根治回归测试（Sweep A/B/C）", () => {
     engine.moveDrag(500, -100, 0);
     const clamped = engine.snapshot();
     expect(clamped.y).toBeGreaterThanOrEqual(54 - 148 * 0.12 - 0.5);
+  });
+
+  it("重新生成落库时按兄弟版本组原地替换旧气泡，绝不堆叠 1/2 与 2/2 双版本", () => {
+    const u1 = { id: "u1", role: "User" as const, parts: [{ type: "text" as const, content: "hi" }], createdAt: 1 };
+    const a1 = { id: "a1", role: "Assistant" as const, parts: [{ type: "text" as const, content: "v1" }], createdAt: 2 };
+    const u2 = { id: "u2", role: "User" as const, parts: [{ type: "text" as const, content: "next" }], createdAt: 3 };
+    const a2 = { id: "a2", role: "Assistant" as const, parts: [{ type: "text" as const, content: "v2" }], createdAt: 4 };
+
+    // 场景 1：中间楼层重新生成 a1 -> a1_v2，必须原地替换 index 1，长度保持 4，版本表同步两兄弟
+    const midRes = mergeCommittedMessage(
+      [u1, a1, u2, a2],
+      {},
+      { ...a1, id: "a1_v2", parts: [{ type: "text", content: "v1-regen" }] },
+      "reply-regen-1",
+      ["a1", "a1_v2"],
+      "a1",
+    );
+    expect(midRes.messages.map((m) => m.id)).toEqual(["u1", "a1_v2", "u2", "a2"]);
+    expect(midRes.versions["a1"]).toEqual(["a1", "a1_v2"]);
+    expect(midRes.versions["a1_v2"]).toEqual(["a1", "a1_v2"]);
+    expect(
+      shouldClearLiveReplyOnCommit(
+        { replyId: "reply-regen-1", replacingMessageId: "a1" },
+        "a1_v2",
+        "reply-regen-1",
+        midRes.siblingIds,
+      ),
+    ).toBe(true);
+
+    // 场景 2：尾部消息重新生成且 SSE replyId 与最终库 id 不同，仍通过 replacingMessageId / ev.versions 原地去重
+    const tailRes = mergeCommittedMessage(
+      [u1, a1],
+      { a1: ["a1"] },
+      { ...a1, id: "db-a1-v2", parts: [{ type: "text", content: "v2-tail" }] },
+      null,
+      ["a1", "db-a1-v2"],
+      "a1",
+    );
+    expect(tailRes.messages.map((m) => m.id)).toEqual(["u1", "db-a1-v2"]);
+    expect(
+      shouldClearLiveReplyOnCommit(
+        { replyId: "client-reply-99", replacingMessageId: "a1" },
+        "db-a1-v2",
+        null,
+        tailRes.siblingIds,
+      ),
+    ).toBe(true);
   });
 });

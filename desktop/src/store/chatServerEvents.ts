@@ -1,167 +1,26 @@
 import type { MioBackendClient } from "@/api/mioClient";
 import { applyPartPatches } from "@/api/partPatch";
 import { useCreationStore } from "@/features/creation/creationStore";
+import type { ChatState } from "./chatStateTypes";
+import { mergeCommittedMessage, shouldClearLiveReplyOnCommit } from "./chatTimelineMerge";
 import { useObserverStore } from "./observerStore";
 import type {
-  Assistant,
   ChatMessage,
   ChatMessagePart,
-  ChatSession,
-  CompressResponse,
   GenerationStats,
-  LiveDisplayStats,
   LiveViewInfo,
-  ModelInfo,
   PendingMessageItem,
   PendingQuestionInfo,
-  Provider,
   ServerEventEnvelope,
-  SessionConfig,
   SessionGoalInfo,
-  SessionPermission,
   SessionPermissionState,
   SessionSnapshot,
   TodoItemInfo,
   TokenUsage,
   ToolApprovalInfo,
-  Workspace,
 } from "@/api/types";
 
-export interface LiveReplyOverlay {
-  sessionId: string;
-  replyId: string;
-  parts: ChatMessagePart[];
-  rev: number;
-  startedAt: number;
-}
-
-export interface ChatState {
-  workspaces: Workspace[];
-  activeWorkspaceId: string | null;
-  assistants: Assistant[];
-  providers: Provider[];
-  models: ModelInfo[];
-  sessions: ChatSession[];
-  activeSubagents: ChatSession[];
-  viewedSubagent: ChatSession | null;
-  globalConfig: SessionConfig | null;
-
-  activeSessionId: string | null;
-  activeRunId: string | null;
-  selectedModelId: string;
-  sessionPermission: SessionPermission;
-  permissionChallengeId: string | null;
-
-  messages: ChatMessage[];
-  versions: Record<string, string[]>;
-  liveReply: LiveReplyOverlay | null;
-  liveView: LiveViewInfo | null;
-  liveStats: LiveDisplayStats | null;
-  activeGoal: SessionGoalInfo | null;
-  todos: TodoItemInfo[];
-  pendingQueue: PendingMessageItem[];
-  approvalsBySession: Record<string, ToolApprovalInfo[]>;
-  questionsBySession: Record<string, PendingQuestionInfo[]>;
-  pendingApprovals: ToolApprovalInfo[];
-  pendingQuestions: PendingQuestionInfo[];
-  generatingSessions: Record<string, boolean>;
-  backgroundRevision: number;
-  loadingTimeline: boolean;
-  bannerError: string | null;
-
-  sidebarOpen: boolean;
-  inspectorOpen: boolean;
-
-  resetForNodeSwitch: () => void;
-  setSidebarOpen: (open: boolean) => void;
-  setInspectorOpen: (open: boolean) => void;
-  clearError: () => void;
-
-  hydrateFromClient: (client: MioBackendClient) => Promise<void>;
-  selectModel: (client: MioBackendClient | null, modelId: string) => Promise<void>;
-  selectThinkingLevel: (client: MioBackendClient | null, index: number) => Promise<void>;
-  selectPermission: (client: MioBackendClient | null, mode: SessionPermission) => Promise<void>;
-  confirmPermission: (client: MioBackendClient | null) => Promise<void>;
-  cancelPermission: (client: MioBackendClient | null) => Promise<void>;
-  updateSessionConfig: (
-    client: MioBackendClient | null,
-    patch: Partial<SessionConfig>,
-  ) => Promise<SessionConfig | null>;
-  resetSessionConfig: (client: MioBackendClient | null) => Promise<SessionConfig | null>;
-  setSessionAssistant: (client: MioBackendClient | null, assistantId: string) => Promise<void>;
-  compressSession: (client: MioBackendClient | null) => Promise<CompressResponse | null>;
-  selectWorkspace: (client: MioBackendClient | null, workspaceId: string) => Promise<void>;
-  createWorkspace: (client: MioBackendClient | null, name: string, path: string) => Promise<string | null>;
-  renameWorkspace: (
-    client: MioBackendClient | null,
-    workspaceId: string,
-    name: string,
-  ) => Promise<void>;
-  updateWorkspaceAvatar: (
-    client: MioBackendClient | null,
-    workspaceId: string,
-    avatar: string | null,
-  ) => Promise<void>;
-  deleteWorkspace: (client: MioBackendClient | null, workspaceId: string) => Promise<void>;
-  selectSession: (
-    client: MioBackendClient | null,
-    sessionId: string | null,
-    subagentMeta?: ChatSession | null,
-  ) => Promise<void>;
-  refreshSubagents: (
-    client: MioBackendClient | null,
-    parentSessionId?: string | null,
-  ) => Promise<void>;
-  startNewChat: () => void;
-  sendMessage: (
-    client: MioBackendClient | null,
-    text: string,
-    extraParts?: ChatMessagePart[],
-  ) => Promise<void>;
-  enqueueMessage: (
-    client: MioBackendClient | null,
-    parts: ChatMessagePart[],
-  ) => Promise<boolean>;
-  stopAndSendPending: (client: MioBackendClient | null, pendingId: string) => Promise<void>;
-  promotePending: (client: MioBackendClient | null, pendingId: string) => Promise<void>;
-  deletePending: (client: MioBackendClient | null, pendingId: string) => Promise<void>;
-  stopCurrent: (client: MioBackendClient | null) => Promise<void>;
-  branchSession: (
-    client: MioBackendClient | null,
-    sessionId?: string | null,
-  ) => Promise<string | null>;
-  editMessage: (
-    client: MioBackendClient | null,
-    messageId: string,
-    text: string,
-  ) => Promise<boolean>;
-  resetAfterMessage: (client: MioBackendClient | null, messageId: string) => Promise<void>;
-  unfoldSummary: (client: MioBackendClient | null, summaryId: string) => Promise<void>;
-  regenerateMessage: (client: MioBackendClient | null, messageId: string) => Promise<void>;
-  deleteMessage: (client: MioBackendClient | null, messageId: string) => Promise<void>;
-  selectVersion: (client: MioBackendClient | null, versionId: string) => Promise<void>;
-  resolveApproval: (
-    client: MioBackendClient | null,
-    requestId: string,
-    allow: boolean,
-    rememberPattern?: string | null,
-  ) => Promise<void>;
-  answerQuestion: (
-    client: MioBackendClient | null,
-    questionId: string,
-    answer: string,
-  ) => Promise<void>;
-  renameSession: (client: MioBackendClient | null, sessionId: string, title: string) => Promise<void>;
-  togglePinSession: (client: MioBackendClient | null, sessionId: string, pinned: boolean) => Promise<void>;
-  deleteSession: (client: MioBackendClient | null, sessionId: string) => Promise<void>;
-  batchPinSessions: (client: MioBackendClient | null, ids: string[], pinned: boolean) => Promise<void>;
-  batchDeleteSessions: (client: MioBackendClient | null, ids: string[]) => Promise<void>;
-  handleServerEvent: (
-    client: MioBackendClient | null,
-    env: ServerEventEnvelope,
-    onHeartbeat: (ms: number) => void,
-  ) => void;
-}
+export type { ChatState, LiveReplyOverlay } from "./chatStateTypes";
 
 export function makeClientId(prefix: string): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -220,12 +79,17 @@ export function applySnapshotPatch(
   let nextLive = prev.liveReply;
   if (isCurrent) {
     if (snap.running && snap.liveReplyId) {
+      const keepReplacing =
+        prev.liveReply?.sessionId === sid && prev.liveReply.replyId === snap.liveReplyId
+          ? prev.liveReply.replacingMessageId
+          : null;
       nextLive = {
         sessionId: sid,
         replyId: snap.liveReplyId,
         parts: snap.liveReplyParts ?? prev.liveReply?.parts ?? [],
         rev: snap.liveReplyRev ?? prev.liveReply?.rev ?? 0,
         startedAt: prev.liveReply?.startedAt ?? Date.now(),
+        replacingMessageId: keepReplacing,
       };
     } else if (!snap.running && prev.liveReply?.sessionId === sid) {
       nextLive = null;
@@ -311,14 +175,27 @@ export function dispatchServerEvent(
     case "display_started": {
       const sid = String(ev.sessionId);
       const replyId = ev.replyId ? String(ev.replyId) : makeClientId("live");
-      set((s) => ({
-        generatingSessions: { ...s.generatingSessions, [sid]: true },
-        liveReply:
-          s.activeSessionId === sid
-            ? { sessionId: sid, replyId, parts: [], rev: 0, startedAt: Date.now() }
-            : s.liveReply,
-        ...(s.activeSessionId === sid ? { liveStats: null } : {}),
-      }));
+      set((s) => {
+        const keepReplacing =
+          s.liveReply?.sessionId === sid && s.liveReply.replyId === replyId
+            ? s.liveReply.replacingMessageId
+            : null;
+        return {
+          generatingSessions: { ...s.generatingSessions, [sid]: true },
+          liveReply:
+            s.activeSessionId === sid
+              ? {
+                  sessionId: sid,
+                  replyId,
+                  parts: [],
+                  rev: 0,
+                  startedAt: Date.now(),
+                  replacingMessageId: keepReplacing,
+                }
+              : s.liveReply,
+          ...(s.activeSessionId === sid ? { liveStats: null } : {}),
+        };
+      });
       break;
     }
     case "display_parts": {
@@ -335,6 +212,10 @@ export function dispatchServerEvent(
           parts,
           rev: (s.liveReply?.rev ?? 0) + 1,
           startedAt: s.liveReply?.startedAt ?? Date.now(),
+          replacingMessageId:
+            s.liveReply?.sessionId === sid && s.liveReply.replyId === replyId
+              ? s.liveReply.replacingMessageId
+              : null,
         },
       }));
       break;
@@ -347,18 +228,16 @@ export function dispatchServerEvent(
       const ops = (ev.ops as Parameters<typeof applyPartPatches>[1]) ?? [];
       const rev = typeof ev.rev === "number" ? ev.rev : 0;
       set((s) => {
-        const prevParts =
-          s.liveReply && s.liveReply.sessionId === sid && s.liveReply.replyId === replyId
-            ? s.liveReply.parts
-            : [];
+        const sameLive = s.liveReply && s.liveReply.sessionId === sid && s.liveReply.replyId === replyId;
         return {
           generatingSessions: { ...s.generatingSessions, [sid]: true },
           liveReply: {
             sessionId: sid,
             replyId,
-            parts: applyPartPatches(prevParts, ops),
+            parts: applyPartPatches(sameLive ? s.liveReply!.parts : [], ops),
             rev,
             startedAt: s.liveReply?.startedAt ?? Date.now(),
+            replacingMessageId: sameLive ? s.liveReply!.replacingMessageId : null,
           },
         };
       });
@@ -512,26 +391,32 @@ export function dispatchServerEvent(
         const committed = ev.message as ChatMessage | null | undefined;
         if (committed && committed.id && targetId === activeSid) {
           set((s) => {
-            const filtered = s.messages.filter(
-              (m) =>
-                m.id !== committed.id &&
-                m.id !== ev.replyId &&
-                !(committed.role === "User" && m.id.startsWith("optimistic-")),
+            const evReplyId = ev.replyId ? String(ev.replyId) : null;
+            const evVersions = Array.isArray(ev.versions) ? (ev.versions as string[]) : null;
+            const replacingId =
+              s.liveReply &&
+              (s.liveReply.replyId === evReplyId || s.liveReply.replyId === committed.id)
+                ? s.liveReply.replacingMessageId
+                : null;
+            const merged = mergeCommittedMessage(
+              s.messages,
+              s.versions,
+              committed,
+              evReplyId,
+              evVersions,
+              replacingId,
             );
-            const nextVersions = { ...s.versions };
-            if (Array.isArray(ev.versions)) {
-              for (const vid of ev.versions as string[]) {
-                nextVersions[vid] = ev.versions as string[];
-              }
-            }
             return {
-              messages: [...filtered, committed],
-              versions: nextVersions,
-              liveReply:
-                s.liveReply &&
-                (s.liveReply.replyId === ev.replyId || s.liveReply.replyId === committed.id)
-                  ? null
-                  : s.liveReply,
+              messages: merged.messages,
+              versions: merged.versions,
+              liveReply: shouldClearLiveReplyOnCommit(
+                s.liveReply,
+                committed.id,
+                evReplyId,
+                merged.siblingIds,
+              )
+                ? null
+                : s.liveReply,
             };
           });
         } else if (client) {
