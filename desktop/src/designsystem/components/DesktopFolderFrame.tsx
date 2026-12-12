@@ -177,10 +177,19 @@ export function DesktopFolderFrame({
     return () => ro.disconnect();
   }, []);
 
-  // 流体参数、页面、胶囊形态或侧栏按钮变化时同帧同步裁剪路径，杜绝一帧拖影
+  // 流体参数、页面、胶囊形态或双耳锁定宽度变化时同帧同步裁剪路径，杜绝一帧拖影
   useLayoutEffect(() => {
     measureClipGeo.current();
-  }, [cw, activePage, fluid.width, fluid.sidebarAllowed, fluid.navHeight, fluid.labelT]);
+  }, [
+    cw,
+    activePage,
+    fluid.width,
+    fluid.leftEarWidth,
+    fluid.rightEarWidth,
+    fluid.sidebarAllowed,
+    fluid.navHeight,
+    fluid.labelT,
+  ]);
 
   useEffect(() => {
     if (!isTauriDesktop()) {
@@ -292,22 +301,23 @@ export function DesktopFolderFrame({
           }}
           className="relative z-40 flex h-[54px] w-full shrink-0 select-none items-end"
         >
-          {/* 左侧凸耳交互区（透明底直接浮于被剪裁的左上画布角） */}
+          {/* 左侧凸耳交互区（宽度按窗口总宽锁死，常规/全屏严格 25%，切换页面与字数变化 0px 晃动） */}
           <div
             ref={leftEarRef}
             data-tauri-drag-region
             style={{
+              width: `${fluid.leftEarWidth}px`,
               paddingLeft: `${earOuterPad}px`,
               paddingRight: `${earInnerPad}px`,
               gap: `${Math.round(6 + fluid.fluidT * 6)}px`,
             }}
-            className="flex h-[54px] shrink-0 items-center"
+            className="flex h-[54px] shrink-0 items-center overflow-hidden"
           >
             <div className="flex min-w-0 items-center">
               <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--mio-accent)]" />
               <span
                 style={{
-                  maxWidth: `${fluid.titleT * 58}px`,
+                  maxWidth: `${fluid.titleT * 64}px`,
                   marginLeft: `${fluid.titleT * 10}px`,
                   opacity: fluid.titleOpacity,
                   transform: `translateX(${(1 - fluid.titleT) * -4}px)`,
@@ -334,13 +344,6 @@ export function DesktopFolderFrame({
                 </div>
               </>
             )}
-
-            <span
-              aria-hidden="true"
-              data-tauri-drag-region
-              style={{ width: `${fluid.earSpacerPx}px` }}
-              className="block h-full shrink-0"
-            />
           </div>
 
           {/* 左侧动态 S 曲线占位宽度（与 clipPath 严格一致） */}
@@ -451,24 +454,18 @@ export function DesktopFolderFrame({
             className="block h-full shrink-0"
           />
 
-          {/* 右侧凸耳交互区（透明底直接浮于被剪裁的右上画布角） */}
+          {/* 右侧凸耳交互区（宽度按窗口总宽锁死，常规/全屏严格 25% 与左耳完全对称，切页 0px 晃动） */}
           <div
             ref={rightEarRef}
             data-tauri-drag-region
             style={{
+              width: `${fluid.rightEarWidth}px`,
               paddingLeft: `${earInnerPad}px`,
               paddingRight: `${Math.max(10, earOuterPad - 4)}px`,
               gap: `${Math.round(6 + fluid.fluidT * 4)}px`,
             }}
-            className="flex h-[54px] shrink-0 items-center justify-end"
+            className="flex h-[54px] shrink-0 items-center justify-end overflow-hidden"
           >
-            <span
-              aria-hidden="true"
-              data-tauri-drag-region
-              style={{ width: `${fluid.earSpacerPx}px` }}
-              className="block h-full shrink-0"
-            />
-
             {rightSlot && (
               <>
                 <div

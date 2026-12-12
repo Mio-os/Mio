@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 
 /**
  * 桌面端连续流体响应式度量引擎（借鉴 Vercel Geist & Apple Fluid Navigation）：
- * 摒弃生硬的离散阶梯跳变——所有几何尺寸（S 曲线坡度、双凸耳伸展、导航文字宽度与不透明度、
- * 胶囊高宽与间距、按钮与图标尺寸、品牌字淡入淡出）均随窗口像素宽度连续线性/缓动插值。
+ * - 顶部左右双凸耳宽度严格只由当前窗口总宽度决定，与页面标题字数或插槽图标数彻底解耦：
+ *   - 常规窗口与全屏（>= 1030px）：左耳 === 右耳 === 舞台总宽的 25%（25% / 50% / 25% 绝对几何对称）；
+ *   - 窄窗段（560px ~ 1030px）：统一以「工作页」满载容量为全站唯一几何底线平滑收紧，切页 0px 晃动。
  */
 export const SIDEBAR_UNLOCK_MIN_WIDTH = 900;
 
@@ -33,7 +34,7 @@ export interface WindowFluidMetrics {
   width: number;
   /** 全局流体进度 0 (560px) -> 1 (1260px) */
   fluidT: number;
-  /** 中间 5 枚导航胶囊文字的连续展开进度 0 (940px) -> 1 (1180px) */
+  /** 中间 5 枚导航胶囊文字的连续展开进度 0 (1060px) -> 1 (1320px)，确保 25% 双耳下零碰撞 */
   labelT: number;
   /** 文字透明度（略晚显现、略早淡出，避免缩窄时文字被裁切） */
   labelOpacity: number;
@@ -42,8 +43,10 @@ export interface WindowFluidMetrics {
   titleOpacity: number;
   /** 顶部 S 曲线连续宽度 24px -> 68px */
   curveWidth: number;
-  /** 双凸耳对称延伸留白（窄窗 0px，宽窗平滑伸展至 20% 宽耳比例） */
-  earSpacerPx: number;
+  /** 顶部左凸耳锁定宽度（全站 5 页统一，常规/全屏严格等于舞台总宽 25%） */
+  leftEarWidth: number;
+  /** 顶部右凸耳锁定宽度（全站 5 页统一，常规/全屏严格等于舞台总宽 25%） */
+  rightEarWidth: number;
   /** 外框槽边距 7px -> 10px */
   framePadX: number;
   framePadTop: number;
@@ -60,13 +63,23 @@ export interface WindowFluidMetrics {
 export function computeWindowFluid(width: number): WindowFluidMetrics {
   const w = Math.max(480, width);
   const fluidT = progress(w, 560, 1260);
-  const labelT = progress(w, 940, 1180);
-  const labelOpacity = smoothstep(progress(w, 975, 1155));
+  const labelT = progress(w, 1060, 1320);
+  const labelOpacity = smoothstep(progress(w, 1095, 1295));
   const titleT = progress(w, 595, 725);
   const titleOpacity = smoothstep(progress(w, 620, 710));
-  const earExpandT = smoothstep(progress(w, 960, 1320));
-  const targetWideEar = Math.min(312, Math.max(256, w * 0.2));
-  const earSpacerPx = round1(lerp(0, Math.max(0, targetWideEar - 196), earExpandT));
+  const framePadX = round1(lerp(7, 10, fluidT));
+  const framePadTop = round1(lerp(6, 8, fluidT));
+
+  const stageW = Math.max(480, w - framePadX * 2);
+  const quarter = stageW * 0.25;
+
+  // 右耳：全屏与常规宽窗严格 25%，窄窗按「工作页」满载 6 钮底线平滑承托（不随页面变化）
+  const rightFloor = lerp(222, 252, progress(w, 560, 1028));
+  const rightEarWidth = round1(Math.max(quarter, rightFloor));
+
+  // 左耳：常规/全屏严格 25% 与右耳对称，窄窗平滑让渡空间给中间 5 胶囊（不随字数/图标数变化）
+  const leftSymmetricT = smoothstep(progress(w, 560, 1028));
+  const leftEarWidth = round1(w >= 1028 ? quarter : lerp(84, quarter, leftSymmetricT));
 
   return {
     width: w,
@@ -76,9 +89,10 @@ export function computeWindowFluid(width: number): WindowFluidMetrics {
     titleT,
     titleOpacity,
     curveWidth: round1(lerp(24, 68, fluidT)),
-    earSpacerPx,
-    framePadX: round1(lerp(7, 10, fluidT)),
-    framePadTop: round1(lerp(6, 8, fluidT)),
+    leftEarWidth,
+    rightEarWidth,
+    framePadX,
+    framePadTop,
     navHeight: round1(lerp(32, 38, fluidT)),
     navGap: round1(lerp(4, 8, fluidT)),
     buttonSize: round1(lerp(30, 34, fluidT)),
