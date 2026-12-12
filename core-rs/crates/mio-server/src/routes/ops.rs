@@ -13,9 +13,10 @@ use axum::{Json, Router};
 use base64::Engine;
 use mio_kernel::{parse_single_byte_range, MediaStore};
 use mio_model::{
-    invalidate_scopes, ApiError, BoolResponseDto, IdListDto, IntValueDto, MediaUploadDto,
-    MediaUploadResponseDto, SignedMediaUrlDto, ToolDescriptionOverrideDto, WebSearchExecuteDto,
-    WebSearchSaveDto, WebSearchToggleDto, API_PREFIX,
+    invalidate_scopes, ApiError, BoolResponseDto, CloudOutputDto, ConnectR2Dto, IdListDto,
+    IntValueDto, MediaPublishCreationDto, MediaUploadDto, MediaUploadResponseDto,
+    SignedMediaUrlDto, ToolDescriptionOverrideDto, WebSearchExecuteDto, WebSearchSaveDto,
+    WebSearchToggleDto, API_PREFIX,
 };
 use mio_session::BackupEngine;
 use serde::Deserialize;
@@ -27,9 +28,14 @@ const MEDIA_SIGN_TTL_SEC: i64 = 300;
 
 pub fn ops_routes() -> Router<Arc<AppState>> {
     Router::new()
-        // Media (JVM-aligned 2-param signed URL + ETag/304 + HTTP Range streaming)
+        // Media (JVM-aligned 2-param signed URL + ETag/304 + HTTP Range + Creations + R2 Settings)
         .route("/media/images", get(list_media))
         .route("/media/upload", post(upload_media))
+        .route("/media/creations", post(publish_creation_media))
+        .route("/media/settings", get(get_media_settings))
+        .route("/media/settings/r2", put(connect_r2_settings))
+        .route("/media/settings/test", post(test_r2_settings))
+        .route("/media/settings/cloud-output", patch(set_media_cloud_output))
         .route("/media/sign", get(sign_media))
         .route("/media/content", get(serve_media_content))
         .route("/media/images/delete", post(delete_media))
@@ -89,6 +95,86 @@ async fn upload_media(
         }
         Ok(Err(e)) => internal_error(e),
         Err(e) => internal_error(e.to_string()),
+    }
+}
+
+async fn publish_creation_media(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<MediaPublishCreationDto>,
+) -> Response {
+    let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(body.base64.trim()) else {
+        return bad_request("Invalid base64 payload");
+    };
+    let mime = body.mime.clone();
+    let source = body.source;
+    let store = state.kernel.media().clone();
+    let r2 = state.kernel.r2_media().clone();
+    let bytes_for_r2 = bytes.clone();
+    let has_cloud = r2
+        .put_if_absent_when_enabled(&format!("creations/{}", uuid::Uuid::new_v4()), &bytes_for_r2, &mime)
+        .await
+        .unwrap_or(false);
+    match tokio::task::spawn_blocking(move || store.publish_creation(&mime, &bytes, source, has_cloud))
+        .await
+    {
+        Ok(Ok(entry)) => {
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::MEDIA, Some(entry.reference.clone()));
+            let signed = build_signed_media(&state, &entry.reference);
+            (
+                StatusCode::CREATED,
+                Json(MediaUploadResponseDto {
+                    reference: entry.reference,
+                    signed_path: signed.path,
+                }),
+            )
+                .into_response()
+        }
+        Ok(Err(e)) => internal_error(e),
+        Err(e) => internal_error(e.to_string()),
+    }
+}
+
+async fn get_media_settings(State(state): State<Arc<AppState>>) -> Response {
+    Json(state.kernel.r2_media().settings()).into_response()
+}
+
+async fn connect_r2_settings(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<ConnectR2Dto>,
+) -> Response {
+    match state
+        .kernel
+        .r2_media()
+        .connect_r2(&body.endpoint, &body.bucket, &body.access_key, &body.secret)
+        .await
+    {
+        Ok(dto) => {
+            state.event_bus.invalidate(invalidate_scopes::MEDIA, None);
+            Json(dto).into_response()
+        }
+        Err(e) => bad_request(e),
+    }
+}
+
+async fn test_r2_settings(State(state): State<Arc<AppState>>) -> Response {
+    match state.kernel.r2_media().test_connection().await {
+        Ok(()) => Json(BoolResponseDto { ok: true }).into_response(),
+        Err(e) => bad_request(e),
+    }
+}
+
+async fn set_media_cloud_output(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<CloudOutputDto>,
+) -> Response {
+    match state.kernel.r2_media().set_cloud_output(body.enabled) {
+        Ok(dto) => {
+            state.event_bus.invalidate(invalidate_scopes::MEDIA, None);
+            Json(dto).into_response()
+        }
+        Err(e) => bad_request(e),
     }
 }
 

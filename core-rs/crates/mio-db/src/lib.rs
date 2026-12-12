@@ -96,6 +96,10 @@ impl MioDb {
         })
     }
 
+    pub fn cipher(&self) -> &ApiKeyCipher {
+        &self.cipher
+    }
+
     pub fn path(&self) -> &Path {
         &self.path
     }

@@ -5,12 +5,17 @@ import com.mine.mio.core.server.MioServerServices
 import com.mine.mio.core.server.ServerAuth
 import com.mine.mio.core.server.ServerEventBus
 import com.mine.mio.core.server.api.ApiErrorCodes
+import com.mine.mio.core.server.api.BoolResponseDto
+import com.mine.mio.core.server.api.CloudOutputDto
+import com.mine.mio.core.server.api.ConnectR2Dto
 import com.mine.mio.core.server.api.GalleryImageStorageDto
 import com.mine.mio.core.server.api.IdListDto
 import com.mine.mio.core.server.api.IntValueDto
 import com.mine.mio.core.server.api.InvalidateScopes
 import com.mine.mio.core.server.api.MediaImageEntryDto
 import com.mine.mio.core.server.api.MediaImageInfoDto
+import com.mine.mio.core.server.api.MediaPublishCreationDto
+import com.mine.mio.core.server.api.MediaSettingsDto
 import com.mine.mio.core.server.api.MediaUploadDto
 import com.mine.mio.core.server.api.MediaUploadResponseDto
 import com.mine.mio.core.server.api.ServerProtocol
@@ -24,7 +29,9 @@ import io.ktor.server.response.respond
 import io.ktor.server.response.respondOutputStream
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
+import io.ktor.server.routing.patch
 import io.ktor.server.routing.post
+import io.ktor.server.routing.put
 import io.ktor.server.routing.route
 import java.io.RandomAccessFile
 import java.net.URLEncoder
@@ -47,9 +54,48 @@ internal fun Route.installMediaRoutes(
                     time = it.time,
                     width = it.size?.width,
                     height = it.size?.height,
+                    creation = it.creation,
                 )
             }
             call.respond(list)
+        }
+        get("/settings") {
+            val repo = services.media ?: return@get call.respondNotImplemented("media")
+            val s = repo.settings.value
+            call.respond(MediaSettingsDto(s.cloudOutput, s.r2Endpoint, s.r2Bucket, s.connected))
+        }
+        put("/settings/r2") {
+            val repo = services.media ?: return@put call.respondNotImplemented("media")
+            val body = call.receive<ConnectR2Dto>()
+            try {
+                repo.connectR2(body.endpoint, body.bucket, body.accessKey, body.secret)
+                eventBus.invalidate(InvalidateScopes.MEDIA)
+                val s = repo.settings.value
+                call.respond(MediaSettingsDto(s.cloudOutput, s.r2Endpoint, s.r2Bucket, s.connected))
+            } catch (e: Exception) {
+                call.respondError(HttpStatusCode.BadRequest, ApiErrorCodes.BAD_REQUEST, e.message ?: "连接 R2 失败")
+            }
+        }
+        post("/settings/test") {
+            val repo = services.media ?: return@post call.respondNotImplemented("media")
+            try {
+                repo.testConnection()
+                call.respond(BoolResponseDto(true))
+            } catch (e: Exception) {
+                call.respondError(HttpStatusCode.BadRequest, ApiErrorCodes.BAD_REQUEST, e.message ?: "测试 R2 连接失败")
+            }
+        }
+        patch("/settings/cloud-output") {
+            val repo = services.media ?: return@patch call.respondNotImplemented("media")
+            val body = call.receive<CloudOutputDto>()
+            try {
+                repo.setCloudOutput(body.enabled)
+                eventBus.invalidate(InvalidateScopes.MEDIA)
+                val s = repo.settings.value
+                call.respond(MediaSettingsDto(s.cloudOutput, s.r2Endpoint, s.r2Bucket, s.connected))
+            } catch (e: Exception) {
+                call.respondError(HttpStatusCode.BadRequest, ApiErrorCodes.BAD_REQUEST, e.message ?: "更新云端输出失败")
+            }
         }
         get("/images/storage") {
             val repo = services.media ?: return@get call.respondNotImplemented("media")
@@ -93,6 +139,15 @@ internal fun Route.installMediaRoutes(
             eventBus.invalidate(InvalidateScopes.MEDIA, reference)
             val signed = buildSignedMediaPath(auth, reference)
             call.respond(HttpStatusCode.Created, MediaUploadResponseDto(reference = reference, signedPath = signed.path))
+        }
+        post("/creations") {
+            val repo = services.media ?: return@post call.respondNotImplemented("media")
+            val body = call.receive<MediaPublishCreationDto>()
+            val bytes = Base64.getDecoder().decode(body.base64)
+            val stored = repo.publishCreation(ImageBytes { it.write(bytes) }, body.source)
+            eventBus.invalidate(InvalidateScopes.MEDIA, stored.reference)
+            val signed = buildSignedMediaPath(auth, stored.reference)
+            call.respond(HttpStatusCode.Created, MediaUploadResponseDto(reference = stored.reference, signedPath = signed.path))
         }
         get("/sign") {
             val ref = call.request.queryParameters["ref"]?.takeIf { it.isNotBlank() }

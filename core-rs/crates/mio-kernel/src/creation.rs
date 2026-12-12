@@ -9,7 +9,10 @@ use mio_llm::multimodal::{
     comfy_poll_history, comfy_submit_prompt, generate_image, inject_comfy_placeholders,
 };
 use mio_llm::{LlmClient, ToolDefinition};
-use mio_model::{ModelInfo, ModelType, Provider, ToolAccess};
+use mio_model::{
+    ImageCreationMode, ImageCreationOrigin, ImageCreationSource, ModelInfo, ModelType, Provider,
+    ToolAccess,
+};
 use mio_tools::{Tool, ToolCallContext, ToolRegistry, ToolResult};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -176,10 +179,18 @@ impl CreationService {
         .map_err(|e| e.to_string())?;
 
         let mut refs = Vec::with_capacity(generated.len());
-        for (idx, item) in generated.into_iter().enumerate() {
+        for item in generated {
+            let source = ImageCreationSource {
+                mode: ImageCreationMode::Simple,
+                binding_id: model.id.clone(),
+                origin: ImageCreationOrigin::Toolcall,
+                prompt: prompt.to_string(),
+                session_id: None,
+                operation_id: None,
+            };
             let entry = self
                 .media
-                .upload(&format!("gen_{idx}.png"), &item.mime, &item.bytes)?;
+                .publish_creation(&item.mime, &item.bytes, source, false)?;
             refs.push(entry.reference);
         }
         let now = now_epoch_ms();
@@ -260,7 +271,17 @@ impl CreationService {
         if polled.done {
             let mut refs = Vec::new();
             for img in polled.images {
-                let saved = self.media.upload(&img.filename, &img.mime, &img.bytes)?;
+                let source = ImageCreationSource {
+                    mode: ImageCreationMode::Advanced,
+                    binding_id: task.provider_id.clone().unwrap_or_default(),
+                    origin: ImageCreationOrigin::Toolcall,
+                    prompt: task.prompt.clone(),
+                    session_id: None,
+                    operation_id: Some(task.task_id.clone()),
+                };
+                let saved = self
+                    .media
+                    .publish_creation(&img.mime, &img.bytes, source, false)?;
                 refs.push(saved.reference);
             }
             task.media_refs = refs;

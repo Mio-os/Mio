@@ -63,9 +63,9 @@ JVM（[ServerProtocol.kt](../../core/server-api/src/main/java/com/mine/mio/core/
 
 ---
 
-## 2. HTTP REST 路由总览（前缀 `/api/v1`，JVM 与 Rust 296/296 全量对齐）
+## 2. HTTP REST 路由总览（前缀 `/api/v1`，JVM 与 Rust 301/301 全量对齐）
 
-> 2026-12-12 经三方全量复核确认：JVM `core:server` 与 Rust `mio-server` 共 **296** 个 `/api/v1/*` 端点 **100% 路由与线协议对齐**（0 缺失、0 私有分叉路由）；所有历史废弃能力（`.mcb`/AES 密码备份、`/backup/restore`、旧 `ServerCapabilities.FLOWS`、`ModelType.VIDEO`、旧非标 `/images/generate` / `/comfy/*` / `/videos/*` / `/voice/{asr,tts}`、`Tavily`/`Google` 搜索引擎、`/plugins/{id}/invoke/*`、`/subagents*` 与 `/checkpoints` HTTP 路由、`_noop` 占位路由）已双核清零。
+> 2026-12-13 经全量机扫复核确认：JVM `core:server` 与 Rust `mio-server` 共 **301** 个 `/api/v1/*` 端点 **100% 路由与线协议对齐**（0 缺失、0 私有分叉路由）；所有历史废弃能力（`.mcb`/AES 密码备份、`/backup/restore`、旧 `ServerCapabilities.FLOWS`、`ModelType.VIDEO`、旧非标 `/images/generate` / `/comfy/*` / `/videos/*` / `/voice/{asr,tts}`、`Tavily`/`Google` 搜索引擎、`/plugins/{id}/invoke/*`、`/subagents*` 与 `/checkpoints` HTTP 路由、`_noop` 占位路由）已双核清零。
 
 | 路由域 | 源码文件 | 核心端点 |
 |---|---|---|
@@ -77,7 +77,7 @@ JVM（[ServerProtocol.kt](../../core/server-api/src/main/java/com/mine/mio/core/
 | **自动化** | `routes/AutomationRoutes.kt` | `/automations/*`（CRUD / `copy` / `scope` / `binding` / `run` / `config-base` / `execution-error/{sessionId}`） |
 | **工作环境、工作区与文件** | `routes/WorkEnvRoutes.kt`、`FileRoutes.kt` | `/workspaces/*`（工作区真实目录 CRUD、改名、`PATCH /workspaces/{id}/avatar` 改头像）、`/workenvs/*`（多独立容器工作环境管理、无限制宿主机目录/文件浏览 `includeFiles=true`、容器内部文件树读写与导入导出 ZIP）、`/files/stat\|text\|raw`（支持 ETag 304） |
 | **知识库与记忆** | `routes/KnowledgeMemoryRoutes.kt` | `/knowledge/bases/*`（文档导入/搜索/重建/重试/源文）、`/memory/*`（`files` / `file` / `write` / `replace` / `append` / `fields` / `pin` / `reorder`） |
-| **媒体与创作** | `routes/MediaRoutes.kt`、`VoiceAndCreationRoutes.kt` | `/media/images/*`、`upload`、`sign`、`content`（支持 Range）；`/voice/*`（`profiles` / `asr/transcribe` / `tts/synthesize` / `tts/stream-pcm` / `gemini/*`）；`/creation/*`（生图/视频配置与任务队列） |
+| **媒体与创作** | `routes/MediaRoutes.kt`、`VoiceAndCreationRoutes.kt` | `/media/images/*`（含可选 `creation` 来源元数据以区分创作作品与聊天附件）、`upload`、`creations`（`POST` 发布创作作品）、`settings`（`GET` 读状态、`PUT /settings/r2` 校验保存加密凭据、`POST /settings/test` 测连通、`PATCH /settings/cloud-output` 切云端中转）、`sign`、`content`（支持 Range）；`/voice/*`（`profiles` / `asr/transcribe` / `tts/synthesize` / `tts/stream-pcm` / `gemini/*`）；`/creation/*`（生图/视频配置与任务队列） |
 | **平台、运维与插件** | `routes/PlatformRoutes.kt`、`OpsAndPluginRoutes.kt`、`FlowRoutes.kt`（Rust `routes/observability.rs`） | `/providers/remote-models\|test-connection`、`/linux-env/*`、`/backup/*`（纯标准 ZIP：`estimate`/`inspect`/`export`/`import`/`cancel`）、`/storage/cleaner/*`、`/attachments/*`、`/web-search/*`、`/network-logs/*`、`/session-logs/*`、`/flow/snapshot`、`/flow/stream`（独立外挂 SSE）、`/plugins/*`（安装/启停/配置/UI 资产与动作桥） |
 
 ---

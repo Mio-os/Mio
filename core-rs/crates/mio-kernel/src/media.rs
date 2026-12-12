@@ -1,7 +1,9 @@
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use hmac::{Hmac, Mac};
-use mio_model::{GalleryImageStorageDto, MediaImageEntryDto, MediaImageInfoDto};
+use mio_model::{
+    GalleryImageStorageDto, ImageCreationSource, MediaImageEntryDto, MediaImageInfoDto,
+};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
@@ -30,6 +32,10 @@ pub struct MediaRecord {
     pub width: Option<i32>,
     #[serde(default)]
     pub height: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub creation: Option<ImageCreationSource>,
+    #[serde(default)]
+    pub has_cloud_object: bool,
 }
 
 /// 内容寻址本地媒体仓库（`<data_dir>/media/`）+ JVM 对齐 HMAC-SHA256 签名（`{exp}.{b64url(HMAC(secret, "{ref}|{exp}"))}`）。
@@ -57,6 +63,27 @@ impl MediaStore {
     }
 
     pub fn upload(&self, name: &str, mime: &str, bytes: &[u8]) -> Result<MediaRecord, String> {
+        self.store_inner(name, mime, bytes, None, false)
+    }
+
+    pub fn publish_creation(
+        &self,
+        mime: &str,
+        bytes: &[u8],
+        source: ImageCreationSource,
+        has_cloud_object: bool,
+    ) -> Result<MediaRecord, String> {
+        self.store_inner("creation.png", mime, bytes, Some(source), has_cloud_object)
+    }
+
+    fn store_inner(
+        &self,
+        name: &str,
+        mime: &str,
+        bytes: &[u8],
+        creation: Option<ImageCreationSource>,
+        has_cloud_object: bool,
+    ) -> Result<MediaRecord, String> {
         let hash = sha256_hex(bytes);
         let ext = extension_for(name, mime);
         let reference = format!("media_{}.{}", &hash[..16], ext);
@@ -81,6 +108,8 @@ impl MediaStore {
             time: now_epoch_ms(),
             width,
             height,
+            creation,
+            has_cloud_object,
         };
 
         let mut guard = self.entries.lock().expect("media lock poisoned");
@@ -114,6 +143,7 @@ impl MediaStore {
                     time: Some(r.time),
                     width: w,
                     height: h,
+                    creation: r.creation,
                 }
             })
             .collect()
@@ -182,8 +212,8 @@ impl MediaStore {
             width,
             height,
             time: Some(meta.time),
-            description: None,
-            has_cloud_object: false,
+            description: meta.creation.as_ref().map(|c| c.prompt.clone()),
+            has_cloud_object: meta.has_cloud_object,
             source_url: None,
             deleted: false,
             original_file_name: Some(meta.name),

@@ -106,7 +106,7 @@ internal object RemoteMioClientFactory {
         val avatarCache = File(cacheRoot, "remote-avatars/$safeNodeDir")
         val assistantAssetsCache = File(cacheRoot, "remote-assistant-assets/$safeNodeDir")
 
-        val remoteMedia = RemoteMediaRepository(http, stream, mediaCache)
+        val remoteMedia = RemoteMediaRepository(http, stream, mediaCache, scope)
         val providers = RemoteProviderRepository(
             http, stream,
             diskSlot = snapshotStore?.metadataSlot("providers", ListSerializer(Provider.serializer())),
