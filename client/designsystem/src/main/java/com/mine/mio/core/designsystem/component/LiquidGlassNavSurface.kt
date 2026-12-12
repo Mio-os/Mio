@@ -1,5 +1,6 @@
 package com.mine.mio.core.designsystem.component
 
+import android.os.Build
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -36,11 +37,17 @@ private val LensRefractionAmount = 14.dp
 private val LensInnerShadowRadius = 8.dp
 private const val LightGlassTintAlpha = 0.64f
 private const val DarkGlassTintAlpha = 0.52f
+// API < 31 无硬件 RenderEffect 模糊，抬高雾面遮罩不透明度防止清晰底层文字穿透重影
+private const val FallbackLightGlassTintAlpha = 0.92f
+private const val FallbackDarkGlassTintAlpha = 0.88f
 private const val LightGlassBrightnessBoost = 0.02f
 private const val DarkGlassBrightnessBoost = 0.03f
 private const val LightRestLensAlpha = 0.56f
 private const val DarkRestLensAlpha = 0.12f
 private const val ActiveLensTintAlpha = 0.08f
+// API < 33 无 RuntimeShader 折射透镜，按住/拖动期保留胶囊底色避免指示器视觉消失
+private const val FallbackPressedLensRetention = 0.85f
+private const val FallbackActiveLensTintAlpha = 0.14f
 private const val LightHighlightAlpha = 0.65f
 private const val DarkHighlightAlpha = 0.36f
 private const val LightBarShadowAlpha = 0.05f
@@ -53,8 +60,25 @@ private const val GlowAmbientAlpha = 0.08f
 private const val GlowSpotAlpha = 0.22f
 private const val GlowRadiusFactor = 1.45f
 
+internal fun glassNavTintAlpha(isDark: Boolean, supportsBlur: Boolean): Float = when {
+    supportsBlur && isDark -> DarkGlassTintAlpha
+    supportsBlur -> LightGlassTintAlpha
+    isDark -> FallbackDarkGlassTintAlpha
+    else -> FallbackLightGlassTintAlpha
+}
+
+internal fun glassLensSurfaceAlphas(pressProgress: Float, supportsLens: Boolean): Pair<Float, Float> {
+    val p = pressProgress.coerceIn(0f, 1f)
+    return if (supportsLens) {
+        (1f - p) to p
+    } else {
+        lerp(1f, FallbackPressedLensRetention, p) to p
+    }
+}
+
 // 悬浮导航栏 / 分段轨道液态玻璃底座（全部取自 MaterialTheme.colorScheme 主题槽位，零硬编码）：
 // 门板盖色统一走 surfaceBright（浅色清亮透白、深色按当前主题冷暖色相自动提亮一档），并辅以轻微亮度补偿防止纯背景发暗发黑；
+// API < 31 自动退化为高可读雾面遮罩，避免未模糊底层文字穿透；
 // samplingLayer = true 用于隐藏的 Layer 2 门板采样层（去外阴影，静止期无多余描边，按住时同步淡入折射与高光）
 @Composable
 fun Modifier.liquidGlassNavBar(
@@ -66,10 +90,12 @@ fun Modifier.liquidGlassNavBar(
     samplingLayer: Boolean = false,
 ): Modifier {
     val isDark = LocalDarkMode.current
+    val supportsBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val supportsLens = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val scheme = MaterialTheme.colorScheme
     val fallbackBg = scheme.surfaceContainerLow
     val resolvedBackdrop = backdrop ?: rememberCanvasBackdrop { drawRect(fallbackBg) }
-    val surfaceTint = scheme.surfaceBright.copy(alpha = if (isDark) DarkGlassTintAlpha else LightGlassTintAlpha)
+    val surfaceTint = scheme.surfaceBright.copy(alpha = glassNavTintAlpha(isDark, supportsBlur))
     val brightnessBoost = if (isDark) DarkGlassBrightnessBoost else LightGlassBrightnessBoost
     val highlightStyle = HighlightStyle.Default(
         color = scheme.surfaceBright.copy(alpha = if (isDark) DarkHighlightAlpha else LightHighlightAlpha),
@@ -83,17 +109,21 @@ fun Modifier.liquidGlassNavBar(
         backdrop = resolvedBackdrop,
         shape = { CircleShape },
         effects = {
-            vibrancy()
-            colorControls(brightness = brightnessBoost)
-            blur(blurRadius.toPx())
-            val factor = if (samplingLayer) pressProgress() else 1f
-            val minDim = size.minDimension
-            if (minDim > 1f && factor > 0.001f) {
-                val maxH = minDim * 0.45f
-                lens(
-                    refractionHeight = (refractionHeight.toPx() * factor).coerceAtMost(maxH),
-                    refractionAmount = refractionAmount.toPx() * factor,
-                )
+            if (supportsBlur) {
+                vibrancy()
+                colorControls(brightness = brightnessBoost)
+                blur(blurRadius.toPx())
+            }
+            if (supportsLens) {
+                val factor = if (samplingLayer) pressProgress() else 1f
+                val minDim = size.minDimension
+                if (minDim > 1f && factor > 0.001f) {
+                    val maxH = minDim * 0.45f
+                    lens(
+                        refractionHeight = (refractionHeight.toPx() * factor).coerceAtMost(maxH),
+                        refractionAmount = refractionAmount.toPx() * factor,
+                    )
+                }
             }
         },
         highlight = {
@@ -116,7 +146,7 @@ fun Modifier.liquidGlassNavBar(
 
 // 交互式液态水滴透镜（全走主题槽位，零硬编码黑/白）：
 // 静止期浅色走 secondaryContainer 柔和同色系胶囊（不叠黑发灰）、深色走 onSurface 低透柔光；
-// 按住/长按/拖动期（pressProgress → 1）爆发色散折射 + 主题高光 + scrim 阴影 + 弹性放大
+// API 33+ 按住/拖动期爆发色散折射；API < 33 保持胶囊可见 + 高光微亮，避免滑动指示器消失
 @Composable
 fun Modifier.liquidGlassInteractiveLens(
     backdrop: Backdrop,
@@ -125,13 +155,16 @@ fun Modifier.liquidGlassInteractiveLens(
     scaleYProvider: () -> Float,
 ): Modifier {
     val isDark = LocalDarkMode.current
+    val supportsLens = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val scheme = MaterialTheme.colorScheme
     val restFill = if (isDark) {
         scheme.onSurface.copy(alpha = DarkRestLensAlpha)
     } else {
         scheme.secondaryContainer.copy(alpha = LightRestLensAlpha)
     }
-    val activeTint = scheme.surfaceBright.copy(alpha = ActiveLensTintAlpha)
+    val activeTint = scheme.surfaceBright.copy(
+        alpha = if (supportsLens) ActiveLensTintAlpha else FallbackActiveLensTintAlpha,
+    )
     val highlightStyle = HighlightStyle.Default(
         color = scheme.surfaceBright.copy(alpha = if (isDark) DarkHighlightAlpha else LightHighlightAlpha),
     )
@@ -141,15 +174,17 @@ fun Modifier.liquidGlassInteractiveLens(
         backdrop = backdrop,
         shape = { CircleShape },
         effects = {
-            val p = pressProgress()
-            val minDim = size.minDimension
-            if (minDim > 1f && p > 0.001f) {
-                val maxH = minDim * 0.45f
-                lens(
-                    refractionHeight = (LensRefractionHeight.toPx() * p).coerceAtMost(maxH),
-                    refractionAmount = LensRefractionAmount.toPx() * p,
-                    chromaticAberration = true,
-                )
+            if (supportsLens) {
+                val p = pressProgress()
+                val minDim = size.minDimension
+                if (minDim > 1f && p > 0.001f) {
+                    val maxH = minDim * 0.45f
+                    lens(
+                        refractionHeight = (LensRefractionHeight.toPx() * p).coerceAtMost(maxH),
+                        refractionAmount = LensRefractionAmount.toPx() * p,
+                        chromaticAberration = true,
+                    )
+                }
             }
         },
         highlight = { Highlight(alpha = pressProgress(), style = highlightStyle) },
@@ -163,9 +198,9 @@ fun Modifier.liquidGlassInteractiveLens(
             scaleY = scaleYProvider()
         },
         onDrawSurface = {
-            val p = pressProgress()
-            drawRect(restFill, alpha = (1f - p).coerceIn(0f, 1f))
-            drawRect(activeTint, alpha = p.coerceIn(0f, 1f))
+            val (restAlpha, activeAlpha) = glassLensSurfaceAlphas(pressProgress(), supportsLens)
+            drawRect(restFill, alpha = restAlpha)
+            drawRect(activeTint, alpha = activeAlpha)
         },
     )
 }

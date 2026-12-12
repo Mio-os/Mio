@@ -2,7 +2,6 @@ package com.mine.mio.feature.tools
 
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -27,11 +26,11 @@ fun SessionToolBindings(
     callItems: CardGroupScope.() -> Unit,
     agentItems: CardGroupScope.() -> Unit,
 ) {
-    val config by viewModel.config.collectAsState()
+    val config by viewModel.config.collectAsStateWithLifecycle()
     val shown = config ?: fallbackConfig ?: SessionConfig()
-    val knowledgeBases by viewModel.knowledgeBases.collectAsState()
-    val workEnvs by viewModel.workEnvs.collectAsState()
-    val imageModels by viewModel.imageModels.collectAsState()
+    val knowledgeBases by viewModel.knowledgeBases.collectAsStateWithLifecycle()
+    val workEnvs by viewModel.workEnvs.collectAsStateWithLifecycle()
+    val imageModels by viewModel.imageModels.collectAsStateWithLifecycle()
     val environment by viewModel.workspaceEnvironment.collectAsStateWithLifecycle(PermissionEnvironment())
     val storage = environment.storage.takeIf { environment.workspaceId == shown.workenvId }
     val image = rememberConfigurationModelBinding(ConfigurationBinding.ImageModel, shown.imageModelId,
@@ -70,9 +69,9 @@ private fun SessionToolDialogs(
     knowledgeBases: List<KnowledgeBase>,
     workEnvs: List<WorkEnv>,
 ) {
-    val showBindDialog by viewModel.showBindDialog.collectAsState()
-    val showWorkEnvDialog by viewModel.showWorkEnvBindDialog.collectAsState()
-    val workspaceSources by viewModel.workspaceSources.collectAsState()
+    val showBindDialog by viewModel.showBindDialog.collectAsStateWithLifecycle()
+    val showWorkEnvDialog by viewModel.showWorkEnvBindDialog.collectAsStateWithLifecycle()
+    val workspaceSources by viewModel.workspaceSources.collectAsStateWithLifecycle()
 
     if (showBindDialog) {
         KnowledgeBindDialog(

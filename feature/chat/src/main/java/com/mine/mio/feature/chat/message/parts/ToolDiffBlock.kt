@@ -13,7 +13,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -58,10 +60,11 @@ internal fun ToolDiffBlock(diff: ToolDiff, hazeState: HazeState? = null, modifie
     // 提示条通道直取全局态
     val snackbar = rememberAppSnackbarState()
     val copiedTip = stringResource(com.mine.mio.core.contentui.R.string.chat_copied)
+    val currentDiff by rememberUpdatedState(diff)
 
     fun copyDiff() {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        val text = diff.lines.joinToString("\n") { line ->
+        val text = currentDiff.lines.joinToString("\n") { line ->
             (if (line.kind == DiffLineKind.ADDED) "+" else "-") + line.text
         }
         clipboard.setPrimaryClip(ClipData.newPlainText("diff", text))

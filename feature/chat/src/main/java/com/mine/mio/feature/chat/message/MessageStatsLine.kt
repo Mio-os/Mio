@@ -6,8 +6,11 @@ import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
@@ -30,6 +33,7 @@ import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationExceptio
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
@@ -70,6 +74,7 @@ private fun Long.compactDuration(): String {
 
 // 消息技术统计行：两块（表盘 req/tok/s + 知识库 tok/缓存%），数据为本次生成累计；
 // 每块长按浮窗看明细；无 usage 回报显示 0，用户消息（双 null）整行不出现
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MessageStatsLine(message: ChatMessage) {
     val usage = message.usage
@@ -85,8 +90,8 @@ fun MessageStatsLine(message: ChatMessage) {
     val cachePct = if (u.promptTokens > 0) u.cachedTokens * 100 / u.promptTokens else 0
     val ttftAvgMs = if (st.ttftCount > 0) st.ttftSumMs / st.ttftCount else -1L
 
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+    FlowRow(
+        verticalArrangement = Arrangement.spacedBy(StatsItemGap),
         horizontalArrangement = Arrangement.spacedBy(StatsBlockGap),
         modifier = Modifier.padding(horizontal = StatsRowPaddingH),
     ) {
@@ -159,7 +164,14 @@ private fun StatsBlock(
                 tint = color,
                 modifier = Modifier.size(StatsIconSize),
             )
-            Text(text = text, style = MaterialTheme.typography.labelSmall, color = color)
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelSmall,
+                color = color,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         if (peek) {
             StatsPeekPopup(edgeAligned = edgeAligned, blockHeightPx = blockHeightPx[0]) { detail() }
@@ -204,6 +216,7 @@ private fun PeekRow(label: String, value: String) {
         modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
     ) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.textColors.secondary)
+        Spacer(Modifier.width(StatsBlockGap))
         Text(
             value,
             style = MaterialTheme.typography.labelMedium,

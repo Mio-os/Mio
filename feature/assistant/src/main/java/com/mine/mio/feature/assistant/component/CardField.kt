@@ -25,9 +25,9 @@ private val CardFieldPadding = 16.dp
 @Composable
 internal fun CardField(
     title: String,
-    label: String,
     value: String,
     onValueChange: (String) -> Unit,
+    label: String? = null,
     minLines: Int = 1,
     maxLines: Int = 5,
     singleLine: Boolean = false,
@@ -65,14 +65,12 @@ private fun CardFieldPreview() {
         Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingL)) {
             CardField(
                 title = "角色名称",
-                label = "name",
                 value = "艾莉丝",
                 onValueChange = {},
                 singleLine = true,
             )
             CardField(
                 title = "角色描述",
-                label = "description",
                 value = "一位来自北方的旅行骑士……",
                 onValueChange = {},
                 minLines = 3,

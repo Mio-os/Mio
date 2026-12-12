@@ -1,5 +1,6 @@
 package com.mine.mio.feature.settings
 
+import android.os.Build
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -90,7 +91,8 @@ private fun SettingsThemeConfigScreenContent(
         onBack = onBack,
     ) {
         Spacer(modifier = Modifier.height(8.dp))
-        if (uiState.dynamicColor) {
+        val effectiveDynamicColor = uiState.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        if (effectiveDynamicColor) {
             EmptyStateHint(
                 text = stringResource(R.string.settings_dynamic_color_hint),
                 modifier = Modifier.padding(SectionHintPadding),

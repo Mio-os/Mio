@@ -3,7 +3,7 @@
     <!-- 助手（Assistant） -->
     <string name="assistant_title">助手</string>
     <string name="assistant_create">新建助手</string>
-    <string name="assistant_empty">暂无助手，点击右上角 + 新建或导入</string>
+    <string name="assistant_empty">暂无</string>
     <string name="assistant_detail_title">助手详情</string>
     <string name="assistant_name_label">助手名称</string>
     <string name="assistant_save">保存</string>
@@ -85,7 +85,7 @@
     <string name="card_alternate_greetings">备用开场白</string>
     <string name="card_alternate_greetings_count">共 %1$d 条备用开场白</string>
     <string name="card_greetings_add">添加备用开场白</string>
-    <string name="card_greetings_empty">暂无备用开场白，点击右上角 + 添加</string>
+    <string name="card_greetings_empty">暂无</string>
     <string name="card_greetings_delete_title">删除备用开场白</string>
     <string name="card_greetings_delete">删除</string>
     <string name="card_greetings_delete_confirm">确定删除第 %1$d 条备用开场白吗？</string>

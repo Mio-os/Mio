@@ -30,7 +30,7 @@ internal fun GeminiVoicePickerSheet(profile: VoiceProfile, state: GeminiLibraryS
                 }
             }
             LazyColumn {
-                item {
+                item(key = "section_mine") {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("我的音色", Modifier.weight(1f))
                         TextButton(enabled = !state.busy, onClick = library::refresh) {
@@ -48,7 +48,7 @@ internal fun GeminiVoicePickerSheet(profile: VoiceProfile, state: GeminiLibraryS
                     EntityOptionRow(name = voice.displayName, subtitle = "$type · ${voice.id}",
                         selected = profile.voice == voice.id, onClick = { library.choose(voice) })
                 }
-                item { Text("预置音色", Modifier.padding(vertical = Dimens.spacingS)) }
+                item(key = "section_prebuilt") { Text("预置音色", Modifier.padding(vertical = Dimens.spacingS)) }
                 items(profile.protocol.voiceChoices.keys.toList(), key = { it }) { name ->
                     EntityOptionRow(name = name, selected = profile.effectiveVoice == name,
                         onClick = { library.choose(GeminiVoice(name, name, "prebuilt")) })

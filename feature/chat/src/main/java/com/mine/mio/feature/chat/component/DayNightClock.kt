@@ -1,5 +1,6 @@
 package com.mine.mio.feature.chat.component
 
+import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -191,7 +192,7 @@ private fun LabelText(text: String) {
 private fun GlowTime(text: String, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     Box(modifier) {
-        if (scheme.surface.luminance() < 0.5f) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && scheme.surface.luminance() < 0.5f) {
             Text(
                 text = text,
                 style = TimeTextStyle,

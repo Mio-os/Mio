@@ -2,6 +2,7 @@ package com.mine.mio.feature.voice
 
 import androidx.compose.runtime.*
 import androidx.compose.material3.Text
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.ReadOnlyFieldRow
 import com.mine.mio.core.domain.repository.GeminiVoice
 import com.mine.mio.core.domain.repository.GeminiVoicesRepository
@@ -18,7 +19,7 @@ internal fun GeminiVoiceField(
 ) = key(profile.id, profile.effectiveBaseUrl, profile.apiKey) {
     val scope = rememberCoroutineScope()
     val library = remember { GeminiVoiceLibrary(scope, repository, profile, select) }
-    val state by library.ui.collectAsState()
+    val state by library.ui.collectAsStateWithLifecycle()
     ReadOnlyFieldRow(label = "音色", value = profile.voiceDisplayName.ifBlank { profile.effectiveVoice },
         onClick = { library.open(VoicePanel.Picker) })
     if (state.complete && profile.effectiveVoice.startsWith("voice_") && state.voices.orEmpty().none { it.id == profile.effectiveVoice }) {

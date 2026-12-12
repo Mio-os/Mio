@@ -1,12 +1,15 @@
 package com.mine.mio.feature.datadetails
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.CardGroup
+import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.EntityIcon
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.entityAvatarStyle
@@ -31,10 +34,13 @@ private fun AssistantUsageScreenContent(
     onBack: () -> Unit,
 ) {
     SettingsPage(title = stringResource(R.string.datadetails_assistant_usage), onBack = onBack) {
-        CardGroup {
-            if (usages.isEmpty()) {
-                item(headlineContent = { Text(stringResource(R.string.datadetails_no_assistant)) })
-            } else {
+        if (usages.isEmpty()) {
+            EmptyStateHint(
+                text = stringResource(R.string.datadetails_no_assistant),
+                modifier = Modifier.padding(vertical = Dimens.spacingXl),
+            )
+        } else {
+            CardGroup {
                 usages.forEach { usage ->
                     item(
                         leadingContent = {

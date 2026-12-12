@@ -2,6 +2,7 @@ package com.mine.mio.feature.netcapture
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -12,6 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.mio.core.designsystem.R as DesignR
+import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
@@ -59,9 +62,16 @@ private fun NetworkCaptureContent(
             }
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-            entries.forEach { entry ->
-                NetworkLogCard(entry = entry, onClick = { onEntryClick(entry) })
+        if (entries.isEmpty()) {
+            EmptyStateHint(
+                text = stringResource(DesignR.string.common_empty),
+                modifier = Modifier.padding(vertical = Dimens.spacingXl),
+            )
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+                entries.forEach { entry ->
+                    NetworkLogCard(entry = entry, onClick = { onEntryClick(entry) })
+                }
             }
         }
     }

@@ -33,14 +33,12 @@ internal fun PromptBasicFields(
 ) {
     CardField(
         title = stringResource(R.string.card_name),
-        label = "name",
         value = name,
         onValueChange = onNameChange,
         singleLine = true,
     )
     CardField(
         title = stringResource(R.string.card_description),
-        label = "description",
         value = description,
         onValueChange = onDescriptionChange,
         minLines = 3,
@@ -48,7 +46,6 @@ internal fun PromptBasicFields(
     )
     CardField(
         title = stringResource(R.string.card_first_message),
-        label = "firstMessage",
         value = firstMessage,
         onValueChange = onFirstMessageChange,
         minLines = 3,
@@ -115,7 +112,6 @@ internal fun PromptAdvancedFields(
     ) {
         CardField(
             title = stringResource(R.string.card_personality),
-            label = "personality",
             value = personality,
             onValueChange = onPersonalityChange,
             minLines = 3,
@@ -123,7 +119,6 @@ internal fun PromptAdvancedFields(
         )
         CardField(
             title = stringResource(R.string.card_scenario),
-            label = "scenario",
             value = scenario,
             onValueChange = onScenarioChange,
             minLines = 3,
@@ -131,7 +126,6 @@ internal fun PromptAdvancedFields(
         )
         CardField(
             title = stringResource(R.string.card_examples),
-            label = "mesExamples",
             value = mesExamples,
             onValueChange = onMesExamplesChange,
             minLines = 5,

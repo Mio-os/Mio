@@ -28,10 +28,10 @@
     <string name="netcapture_label_status">状态码</string>
     <string name="netcapture_label_duration">耗时</string>
     <string name="netcapture_label_error">错误</string>
-    <string name="netcapture_status">Status: %1$d</string>
+    <string name="netcapture_status">状态码 %1$d</string>
     <string name="netcapture_duration">%1$dms</string>
     <string name="netcapture_pending">进行中…</string>
-    <string name="netcapture_error_prefix">Error: %1$s</string>
+    <string name="netcapture_error_prefix">错误：%1$s</string>
     <!-- 响应体（调试开关「记录 HTTP 响应体」开启后才采集；流式逐 chunk 可见） -->
     <string name="netcapture_response_not_captured">请先打开记录 HTTP 响应</string>
     <string name="netcapture_response_binary">非文本响应（%1$s），未采集正文</string>

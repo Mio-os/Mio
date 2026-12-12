@@ -122,6 +122,13 @@ private fun rememberPetPreviewState(store: PetPackStore, packPath: String?, acti
     LaunchedEffect(packPath) {
         val next = runCatching { store.load(packPath, PreviewEdgePx) }.getOrNull()
         val old = loaded
+        // 先切断旧帧引用再回收旧 Bitmap，避免 Android 10 HWUI 在过渡帧绘制已 recycle 位图崩溃
+        val initialFrame = next?.clipFor(PetClipId.Idle)?.frames?.firstOrNull()
+        frameState = if (initialFrame != null) {
+            PetSpriteFrameState(initialFrame, PetClipId.Idle, revision = frameState.revision + 1)
+        } else {
+            PetSpriteFrameState(revision = frameState.revision + 1)
+        }
         loaded = next
         clipId = PetClipId.Idle
         line = null
@@ -129,6 +136,7 @@ private fun rememberPetPreviewState(store: PetPackStore, packPath: String?, acti
     }
     DisposableEffect(Unit) {
         onDispose {
+            frameState = PetSpriteFrameState(revision = frameState.revision + 1)
             loaded?.recycle()
             loaded = null
         }
@@ -136,6 +144,7 @@ private fun rememberPetPreviewState(store: PetPackStore, packPath: String?, acti
     LaunchedEffect(loaded, clipId, pokeNonce, active) {
         val pack = loaded ?: return@LaunchedEffect
         val clip = pack.clipFor(clipId)
+        if (clip.frames.isEmpty()) return@LaunchedEffect
         var idx = 0
         var rev = frameState.revision
         if (!active) {

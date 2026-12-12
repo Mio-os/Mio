@@ -60,7 +60,7 @@ private fun FieldParamDialog(
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var draft by remember { mutableStateOf(initial) }
+    var draft by remember(initial) { mutableStateOf(initial) }
     TextInputDialog(
         title = title,
         value = draft,
@@ -83,9 +83,9 @@ private fun OnceParamDialog(
     onConfirm: (TriggerFormState) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var byClock by remember { mutableStateOf(form.onceByClock) }
-    var delay by remember { mutableStateOf(form.onceAfterMinutes) }
-    var dateTime by remember {
+    var byClock by remember(form) { mutableStateOf(form.onceByClock) }
+    var delay by remember(form) { mutableStateOf(form.onceAfterMinutes) }
+    var dateTime by remember(form) {
         mutableStateOf(
             runCatching { LocalDateTime.parse(form.onceAtText, AT_FORMAT) }
                 .getOrElse { LocalDateTime.now().plusHours(1).withSecond(0).withNano(0) },
@@ -148,8 +148,8 @@ private fun WeeklyParamDialog(
     onConfirm: (TriggerFormState) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var time by remember { mutableStateOf(parsePickerTime(form.weeklyTime)) }
-    var days by remember { mutableStateOf(form.weeklyWeekdays) }
+    var time by remember(form) { mutableStateOf(parsePickerTime(form.weeklyTime)) }
+    var days by remember(form) { mutableStateOf(form.weeklyWeekdays) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.automation_trigger_repeat)) },

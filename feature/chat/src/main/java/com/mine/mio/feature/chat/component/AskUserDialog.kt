@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -22,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
@@ -59,9 +61,13 @@ internal fun AskUserDialog(
                 Icon(
                     imageVector = AppIcons.Chat_Task,
                     contentDescription = null,
-                    modifier = Modifier.then(Modifier).heightIn(max = titleIconSize),
+                    modifier = Modifier.size(titleIconSize),
                 )
-                Text(question.header?.takeIf { it.isNotBlank() } ?: stringResource(R.string.chat_ask_user_title))
+                Text(
+                    text = question.header?.takeIf { it.isNotBlank() } ?: stringResource(R.string.chat_ask_user_title),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         },
         text = {
@@ -81,7 +87,13 @@ internal fun AskUserDialog(
                                 onClick = {
                                     selected = if (option.label in selected) selected - option.label else selected + option.label
                                 },
-                                label = { Text(option.label) },
+                                label = {
+                                    Text(
+                                        text = option.label,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
                             )
                             option.description?.let {
                                 Text(

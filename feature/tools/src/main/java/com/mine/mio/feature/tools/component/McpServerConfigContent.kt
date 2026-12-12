@@ -2,6 +2,7 @@ package com.mine.mio.feature.tools.component
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -18,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.EditorTextField
@@ -199,21 +201,41 @@ private fun McpOAuthTrailing(
     onAuthorizeClick: () -> Unit,
     onClearAuthClick: () -> Unit,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
+    ) {
         if (authorized) {
-            TextButton(onClick = onClearAuthClick, enabled = !busy) {
-                Text(stringResource(R.string.tools_mcp_oauth_clear), color = MaterialTheme.textColors.danger)
+            TextButton(
+                onClick = onClearAuthClick,
+                enabled = !busy,
+                contentPadding = PaddingValues(horizontal = Dimens.spacingS, vertical = Dimens.spacingXs),
+            ) {
+                Text(
+                    text = stringResource(R.string.tools_mcp_oauth_clear),
+                    color = MaterialTheme.textColors.danger,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
-        TextButton(onClick = onAuthorizeClick, enabled = !busy) {
+        TextButton(
+            onClick = onAuthorizeClick,
+            enabled = !busy,
+            contentPadding = PaddingValues(horizontal = Dimens.spacingS, vertical = Dimens.spacingXs),
+        ) {
             Text(
-                stringResource(
+                text = stringResource(
                     when {
                         busy -> R.string.tools_mcp_oauth_opening
                         authorized -> R.string.tools_mcp_oauth_reauth
                         else -> R.string.tools_mcp_oauth_action
                     },
                 ),
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

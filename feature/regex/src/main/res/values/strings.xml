@@ -8,9 +8,9 @@
     <string name="regex_create_title">添加脚本</string>
     <string name="regex_name_label">脚本名称</string>
     <string name="regex_import">导入脚本文件</string>
-    <string name="regex_empty">暂无正则脚本，点击右上角 + 新建或导入</string>
-    <string name="regex_empty_assistant">暂无私有正则脚本，点击右上角 + 新建或导入</string>
-    <string name="regex_empty_preset">暂无内置正则脚本，点击右上角 + 新建或导入</string>
+    <string name="regex_empty">暂无</string>
+    <string name="regex_empty_assistant">暂无</string>
+    <string name="regex_empty_preset">暂无</string>
     <string name="regex_state_enabled">启用</string>
     <string name="regex_state_disabled">已停用</string>
     <string name="regex_summary_macro">宏替换</string>
@@ -26,7 +26,7 @@
     <string name="regex_group_export_success">导出成功</string>
     <string name="regex_group_export_failed">导出失败，请重试</string>
     <string name="regex_group_count">%1$d 个条目</string>
-    <string name="regex_group_empty">暂无正则组，点击右上角 + 新建或导入</string>
+    <string name="regex_group_empty">暂无</string>
     <string name="regex_group_rename">重命名</string>
     <string name="regex_group_rename_confirm">保存</string>
     <string name="regex_group_delete">删除</string>

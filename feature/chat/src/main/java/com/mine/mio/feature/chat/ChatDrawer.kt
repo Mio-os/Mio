@@ -119,6 +119,7 @@ fun ChatDrawer(
                     selectedIds = selectedIds,
                     onDeleteSessions = drawerViewModel::deleteSessions,
                     onExit = { multiSelectMode = false; selectedIds = emptySet() },
+                    modifier = Modifier.navigationBarsPadding(),
                 )
             } else {
                 DrawerDayNightFooter(
@@ -149,6 +150,7 @@ private fun DrawerMultiSelectFooter(
     selectedIds: Set<String>,
     onDeleteSessions: (List<String>) -> Unit,
     onExit: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val sessionRepo = koinInject<MioApi>().chat.sessions
     val scope = rememberCoroutineScope()
@@ -169,6 +171,7 @@ private fun DrawerMultiSelectFooter(
             onDeleteSessions(selectedIds.toList())
             onExit()
         },
+        modifier = modifier,
     )
 }
 
@@ -203,9 +206,10 @@ private fun MultiSelectActions(
     enabled: Boolean,
     onPin: () -> Unit,
     onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(ChatDimens.drawerItemPadding),
         verticalAlignment = Alignment.CenterVertically,

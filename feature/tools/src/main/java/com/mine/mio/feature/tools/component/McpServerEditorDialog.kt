@@ -37,10 +37,10 @@ internal fun McpServerEditorDialog(
     onDelete: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) {
-    var name by remember { mutableStateOf(initial.name) }
-    var transport by remember { mutableStateOf(initial.transport) }
-    var url by remember { mutableStateOf(initial.url) }
-    var enabled by remember { mutableStateOf(initial.enabled) }
+    var name by remember(initial.id) { mutableStateOf(initial.name) }
+    var transport by remember(initial.id) { mutableStateOf(initial.transport) }
+    var url by remember(initial.id) { mutableStateOf(initial.url) }
+    var enabled by remember(initial.id) { mutableStateOf(initial.enabled) }
 
     AlertDialog(
         onDismissRequest = onDismiss,

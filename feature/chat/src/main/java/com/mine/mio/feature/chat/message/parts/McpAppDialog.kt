@@ -7,6 +7,7 @@ import android.webkit.WebResourceResponse
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -126,7 +127,13 @@ internal fun McpAppFullscreenDialog(
                 )
             },
         ) { innerPadding ->
-            Column(modifier = Modifier.fillMaxSize().padding(innerPadding).imePadding()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .consumeWindowInsets(innerPadding)
+                    .imePadding(),
+            ) {
                 Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     when (val state = loadState) {
                         McpAppLoadState.Loading -> CircularProgressIndicator()

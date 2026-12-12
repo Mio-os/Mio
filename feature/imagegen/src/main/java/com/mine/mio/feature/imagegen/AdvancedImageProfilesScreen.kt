@@ -83,7 +83,7 @@ private fun ProfileList(
                 )
             }
             EmptyStateHint(
-                text = if (rows == null) "正在读取配置…" else "暂无图片生成配置，点击右上角 + 新建",
+                text = if (rows == null) "正在读取配置…" else "暂无",
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
         }

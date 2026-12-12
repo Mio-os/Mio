@@ -1,5 +1,6 @@
 package com.mine.mio.feature.settings.component
 
+import android.os.Build
 import androidx.annotation.StringRes
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -29,11 +30,14 @@ internal fun VisualThemeGroup(
         else -> stringResource(R.string.settings_background_mode_solid)
     }
     CardGroup(title = { Text(stringResource(R.string.settings_sub_theme)) }) {
-        item(
-            headlineContent = { Text(stringResource(R.string.settings_dynamic_color)) },
-            supportingContent = { Text(stringResource(R.string.settings_dynamic_color_desc)) },
-            trailingContent = { Switch(checked = dynamicColor, onCheckedChange = onDynamicColorToggle) },
-        )
+        // Android 12+ (API 31) 才支持系统壁纸动态取色；旧系统隐藏开关，避免无效开关锁死主题选择
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            item(
+                headlineContent = { Text(stringResource(R.string.settings_dynamic_color)) },
+                supportingContent = { Text(stringResource(R.string.settings_dynamic_color_desc)) },
+                trailingContent = { Switch(checked = dynamicColor, onCheckedChange = onDynamicColorToggle) },
+            )
+        }
         item(
             onClick = onThemeConfigClick,
             headlineContent = { Text(stringResource(R.string.settings_custom_theme)) },

@@ -2,7 +2,7 @@
 <resources>
     <!-- 工作环境列表页 -->
     <string name="workenv_title">工作环境</string>
-    <string name="workenv_empty">还没有工作环境，点右上角 + 创建</string>
+    <string name="workenv_empty">暂无</string>
     <string name="workenv_summary">%1$d 个文件 · %2$s</string>
     <string name="workenv_summary_loading">统计中…</string>
     <string name="workenv_create_title">创建工作环境</string>
@@ -51,7 +51,7 @@
     <string name="workenv_extension_global_pending">系统尚未授权，点此授予全文件访问</string>
     <string name="workenv_container_op_failed">容器操作失败，请重试</string>
     <string name="workenv_import_files">导入文件</string>
-    <string name="workenv_files_empty">暂无文件，点右上角「导入」或右下角「新建」</string>
+    <string name="workenv_files_empty">暂无</string>
 
     <!-- 详情页失败提示（一次性 snackbar：读文件 / 列目录 / 删条目 / 新建条目） -->
     <string name="workenv_read_failed">文件读取失败（可能已被删除或超出读取上限）</string>

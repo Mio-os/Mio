@@ -2,10 +2,10 @@ package com.mine.mio.feature.tools
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -17,6 +17,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.ConfirmDeleteDialog
+import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.EntityActionSheet
 import com.mine.mio.core.designsystem.component.EntityCard
 import com.mine.mio.core.designsystem.component.OptionPickerItem
@@ -65,10 +66,16 @@ private fun WebSearchListContent(
         },
     ) {
         if (settings != null) {
-            if (services.isEmpty()) Text(stringResource(R.string.tools_web_search_empty))
-            Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-                services.forEach { service ->
-                    key(service.id) { SearchServiceCard(service, onEdit) { menuId = service.id } }
+            if (services.isEmpty()) {
+                EmptyStateHint(
+                    text = stringResource(R.string.tools_web_search_empty),
+                    modifier = Modifier.padding(vertical = Dimens.spacingXl),
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+                    services.forEach { service ->
+                        key(service.id) { SearchServiceCard(service, onEdit) { menuId = service.id } }
+                    }
                 }
             }
         }

@@ -73,7 +73,7 @@ internal fun MessageHeader(
                 name = config.userName,
                 timeText = timeText,
                 alignEnd = true,
-                modifier = Modifier,
+                modifier = Modifier.weight(1f, fill = false),
             )
             Spacer(Modifier.width(HeaderAvatarGap))
             EntityIcon(
