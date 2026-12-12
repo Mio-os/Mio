@@ -1,6 +1,6 @@
 /**
  * Mio 桌面端设计系统唯一派发总出口（对齐安卓 `client:designsystem`）：
- * 颜色、材质槽、文字墨水渐变、图标与公共基础组件由此统一对外暴露。
+ * 铁律：本模块零业务、零 `shell/`、零 `store/`、零 `features/`、零 `api/`、零 `@tauri-apps/*` 依赖。
  */
 
 export {
@@ -33,19 +33,48 @@ export {
   type ThemePresetDefinition,
 } from "./theme/presets";
 
+export {
+  M3_VARIANT_OPTIONS,
+  generateM3Palette,
+  previewM3Swatches,
+  type M3SchemeVariant,
+  type SavedCustomTheme,
+} from "./theme/m3Generator";
+
 export { Surface, surfaceSlotClass } from "./components/Surface";
 export { CardGroup, type CardGroupProps } from "./components/CardGroup";
 export { ListRow, type ListRowProps } from "./components/ListRow";
 export { EntityCard } from "./components/EntityCard";
-export { EntityIcon } from "./components/EntityIcon";
+export { EntityIcon, type EntityIconShape, type EntityBrandType } from "./components/EntityIcon";
+export {
+  Button,
+  PRIMARY_BTN_CLS,
+  GHOST_BTN_CLS,
+  DANGER_BTN_CLS,
+  DANGER_SOLID_BTN_CLS,
+  type ButtonProps,
+  type ButtonVariant,
+  type ButtonSize,
+} from "./components/Button";
+export {
+  FIELD_CLS,
+  FieldLabel,
+  TextInput,
+  TextArea,
+  Select,
+  SwitchRow,
+  StatusBanner,
+} from "./components/FormControls";
 export { ModalDialog } from "./components/ModalDialog";
+export { ConfirmDialog, type ConfirmDialogProps } from "./components/ConfirmDialog";
 export { Popover } from "./components/Popover";
-export { SegmentedPill } from "./components/SegmentedPill";
+export { ToastHost, showToast, dismissToast, type ToastTone, type ToastItem } from "./components/ToastHost";
+export { SegmentedPill, type SegmentedOption } from "./components/SegmentedPill";
 export { TactileSwitch } from "./components/TactileSwitch";
 export { EmptyState } from "./components/EmptyState";
 export { IconButton } from "./components/IconButton";
 export { ErrorBoundary } from "./components/ErrorBoundary";
 export { ResizeHandle } from "./components/ResizeHandle";
-export { DesktopFolderFrame } from "./components/DesktopFolderFrame";
 export { AppIcons, type AppIconName } from "./icons/AppIcons";
 export { ModelBrandIcon } from "./icons/ModelBrandIcon";
+export { resolveProviderBrandAsset, type ProviderBrandAsset } from "./icons/providerBrandAssets";

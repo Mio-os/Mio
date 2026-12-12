@@ -239,7 +239,7 @@ export function CreationGallery({
                 </IconButton>
               </div>
             </div>
-            <div className="flex max-h-[76vh] items-center justify-center overflow-auto bg-black/5 p-4">
+            <div className="flex max-h-[76vh] items-center justify-center overflow-auto bg-[var(--mio-preview-scrim)] p-4">
               {preview.kind === "image" ? (
                 <img
                   src={preview.url}

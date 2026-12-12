@@ -1,11 +1,7 @@
 import { useState } from "react";
 import { CardGroup } from "@/designsystem/components/CardGroup";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
-import {
-  FIELD_CLS,
-  FieldLabel,
-  PRIMARY_BTN_CLS,
-} from "@/features/settings/sections/SocketGuard";
+import { FIELD_CLS, FieldLabel, PRIMARY_BTN_CLS } from "@/designsystem";
 import { resolveEffectiveSessionConfig, useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 

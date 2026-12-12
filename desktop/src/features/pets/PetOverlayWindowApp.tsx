@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { useThemeStore } from "@/store/themeStore";
 import {
   BUILTIN_PACK_ID,
   pickRandomLine,
@@ -32,12 +33,19 @@ export function PetOverlayWindowApp() {
   const [bubble, setBubble] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
 
-  // 强制文档背景全透明
+  // 强制文档背景全透明 + 跨窗口监听主窗主题/明暗/材质切换实时跟随
   useEffect(() => {
     document.documentElement.style.background = "transparent";
     document.body.style.background = "transparent";
     const root = document.getElementById("root");
     if (root) root.style.background = "transparent";
+    const onStorage = (ev: StorageEvent) => {
+      if (!ev.key || ev.key.startsWith("mio.desktop.theme.")) {
+        useThemeStore.getState().reloadFromStorage();
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
   }, []);
 
   // 读取本地设置与监听主窗 Rust 广播

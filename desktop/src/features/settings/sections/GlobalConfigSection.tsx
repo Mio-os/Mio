@@ -6,13 +6,8 @@ import { SegmentedPill, type SegmentedOption } from "@/designsystem/components/S
 import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePreferencesStore, type StartupPage } from "@/store/preferencesStore";
-import {
-  DisconnectedCard,
-  FIELD_CLS,
-  FieldLabel,
-  PRIMARY_BTN_CLS,
-  StatusBanner,
-} from "./SocketGuard";
+import { FIELD_CLS, FieldLabel, PRIMARY_BTN_CLS, StatusBanner } from "@/designsystem";
+import { DisconnectedCard } from "@/shared/node/DisconnectedCard";
 
 const STARTUP_PAGE_OPTIONS: readonly SegmentedOption<StartupPage>[] = [
   { value: "chat", label: "主聊天" },

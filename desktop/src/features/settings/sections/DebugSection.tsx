@@ -4,7 +4,8 @@ import { CardGroup } from "@/designsystem/components/CardGroup";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
-import { DisconnectedCard, FIELD_CLS, GHOST_BTN_CLS, StatusBanner, formatBytes } from "./SocketGuard";
+import { FIELD_CLS, GHOST_BTN_CLS, StatusBanner } from "@/designsystem";
+import { DisconnectedCard, formatBytes } from "@/shared/node/DisconnectedCard";
 
 /**
  * 设置分区：网络抓包（直连总插座 `/api/v1/network-logs`）。

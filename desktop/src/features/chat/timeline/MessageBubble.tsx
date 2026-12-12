@@ -5,8 +5,7 @@ import { IconButton } from "@/designsystem/components/IconButton";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { ModelBrandIcon } from "@/designsystem/icons/ModelBrandIcon";
 import { usePreferencesStore } from "@/store/preferencesStore";
-import { A2uiCard } from "./A2uiCard";
-import { MarkdownRenderer } from "./MarkdownRenderer";
+import { A2uiCard, MarkdownRenderer } from "@/shared";
 import { ProcessFoldRow, type ProcessPart } from "./ProcessFoldRow";
 
 interface MessageBubbleProps {

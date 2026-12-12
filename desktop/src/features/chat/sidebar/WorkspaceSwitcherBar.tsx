@@ -3,7 +3,7 @@ import type { HostDirectoryListing, HostDirectoryRoots } from "@/api/configTypes
 import type { Workspace } from "@/api/types";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { EntityIcon } from "@/designsystem/components/EntityIcon";
-import { HostDirectoryBrowserPanel } from "@/designsystem/components/HostDirectoryBrowserPanel";
+import { HostDirectoryBrowserPanel } from "@/shared/hostfs/HostDirectoryBrowserPanel";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
 import { AppIcons } from "@/designsystem/icons/AppIcons";

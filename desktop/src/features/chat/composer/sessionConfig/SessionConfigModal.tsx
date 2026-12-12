@@ -3,7 +3,7 @@ import { IconButton } from "@/designsystem/components/IconButton";
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
 import { SegmentedPill, type SegmentedOption } from "@/designsystem/components/SegmentedPill";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { StatusBanner } from "@/features/settings/sections/SocketGuard";
+import { StatusBanner } from "@/designsystem";
 import { SessionAutomationTab } from "./SessionAutomationTab";
 import { SessionBindingTab } from "./SessionBindingTab";
 import { SessionCompressTab } from "./SessionCompressTab";

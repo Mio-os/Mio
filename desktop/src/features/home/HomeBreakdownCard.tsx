@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { AssistantUsageSummary, ModelUsageSummary } from "@/api/configTypes";
+import { EntityIcon } from "@/designsystem";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { SegmentedPill, type SegmentedOption } from "@/designsystem/components/SegmentedPill";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
@@ -106,7 +107,7 @@ export function HomeBreakdownCard({ models, assistants }: HomeBreakdownCardProps
               <div key={a.assistantId} className="flex flex-col gap-1.5">
                 <div className="flex items-center justify-between gap-2 text-[12.5px]">
                   <span className="flex min-w-0 items-center gap-2">
-                    <AppIcons.Assistant className="h-4 w-4 shrink-0 text-[var(--mio-accent)]" />
+                    <EntityIcon name={a.name || a.assistantId} size={22} />
                     <span className="truncate font-medium text-[var(--mio-text)]">
                       {a.name || a.assistantId}
                     </span>

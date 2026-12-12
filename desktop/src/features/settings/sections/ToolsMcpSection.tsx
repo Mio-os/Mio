@@ -14,14 +14,8 @@ import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useNodeStore } from "@/store/nodeStore";
 import { LocalToolsCatalogPanel } from "./LocalToolsCatalogPanel";
-import {
-  DisconnectedCard,
-  FIELD_CLS,
-  FieldLabel,
-  GHOST_BTN_CLS,
-  PRIMARY_BTN_CLS,
-  StatusBanner,
-} from "./SocketGuard";
+import { FIELD_CLS, FieldLabel, GHOST_BTN_CLS, PRIMARY_BTN_CLS, StatusBanner } from "@/designsystem";
+import { DisconnectedCard } from "@/shared/node/DisconnectedCard";
 
 interface ToolsMcpSectionProps {
   mode: "mcp" | "catalog" | "search";

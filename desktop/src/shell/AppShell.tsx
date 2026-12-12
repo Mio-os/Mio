@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getShellCapabilities } from "@/api/capabilities";
 import { getLocalSidecarStatus } from "@/api/localSidecar";
-import { DesktopFolderFrame } from "@/designsystem/components/DesktopFolderFrame";
+import { ToastHost } from "@/designsystem";
+import { DesktopFolderFrame } from "./DesktopFolderFrame";
 import { ChatPage } from "@/features/chat/ChatPage";
 import { ChatTopBarLeftActions, ChatTopBarRightActions } from "@/features/chat/ChatTopBarActions";
 import { ChatSidebar } from "@/features/chat/sidebar/ChatSidebar";
@@ -324,6 +325,7 @@ export function AppShell() {
       </div>
     </DesktopFolderFrame>
     <InAppPetHost />
+    <ToastHost />
     </>
   );
 }

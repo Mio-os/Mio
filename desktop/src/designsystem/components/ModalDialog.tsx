@@ -32,7 +32,7 @@ export function ModalDialog({
   return createPortal(
     <div
       data-no-drag
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/32 p-5 backdrop-blur-[3px]"
+      className="mio-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-5"
       onMouseDown={(e) => e.stopPropagation()}
       onClick={onClose}
     >

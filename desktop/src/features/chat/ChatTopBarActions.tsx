@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { showToast } from "@/designsystem";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { resolveEffectiveSessionConfig, resolveThinkingConfig, useChatStore } from "@/store/chatStore";
@@ -177,7 +178,14 @@ export function ChatTopBarRightActions({
     if (!node.client || compressing) return;
     setCompressing(true);
     try {
-      await chat.compressSession(node.client);
+      const res = await chat.compressSession(node.client);
+      if (res) {
+        if (res.foldedCount > 0) {
+          showToast(`上下文压缩完成：已折叠 ${res.foldedCount} 条消息`, "success");
+        } else {
+          showToast(res.reason || "当前上下文未达压缩阈值", "info");
+        }
+      }
     } finally {
       setCompressing(false);
     }

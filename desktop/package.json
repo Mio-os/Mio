@@ -7,6 +7,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "typecheck": "tsc --noEmit",
+    "gates": "node scripts/check-gates.mjs",
+    "check": "pnpm typecheck && pnpm gates",
     "preview": "vite preview",
     "tauri": "tauri"
   },

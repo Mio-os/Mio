@@ -6,7 +6,7 @@ import {
   usePreferencesStore,
 } from "@/store/preferencesStore";
 import { useThemeStore } from "@/store/themeStore";
-import { GHOST_BTN_CLS } from "./SocketGuard";
+import { GHOST_BTN_CLS } from "@/designsystem";
 
 /**
  * 外观设置 → 字体排版子页：

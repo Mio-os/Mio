@@ -10,7 +10,7 @@ import { ModalDialog } from "@/designsystem/components/ModalDialog";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useChatStore } from "@/store/chatStore";
 import { LOCAL_SIDECAR_NODE_ID, useNodeStore } from "@/store/nodeStore";
-import { FIELD_CLS, FieldLabel, GHOST_BTN_CLS, PRIMARY_BTN_CLS } from "./SocketGuard";
+import { EntityIcon, FIELD_CLS, FieldLabel, GHOST_BTN_CLS, PRIMARY_BTN_CLS } from "@/designsystem";
 
 interface NodesSectionProps {
   onConnect: () => void;
@@ -211,7 +211,7 @@ export function NodesSection({ onConnect, createSignal }: NodesSectionProps) {
               active={active}
               stopTrailingPropagation
               onClick={() => setEditing({ ...item })}
-              leading={<AppIcons.Server className="h-[18px] w-[18px] text-[var(--mio-accent)]" />}
+              leading={<EntityIcon name={item.name} size={32} accent={active} />}
               title={item.name}
               subtitle={<span className="font-mono">{item.baseUrl}</span>}
               trailing={

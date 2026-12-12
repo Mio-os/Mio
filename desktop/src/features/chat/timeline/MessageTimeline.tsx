@@ -200,7 +200,7 @@ export function MessageTimeline({
           onClick={() =>
             virtualizer.scrollToIndex(pinnedUser.index, { align: "start", behavior: "smooth" })
           }
-          className="mio-pill-surface mio-tactile absolute left-1/2 top-[calc(var(--mio-top-bar-inset,54px)+10px)] z-20 flex max-w-[min(560px,calc(100%-64px))] -translate-x-1/2 cursor-pointer items-center gap-2 rounded-full px-3.5 py-1.5 text-[12px] text-[var(--mio-text)]"
+          className="mio-slot-pill mio-tactile absolute left-1/2 top-[calc(var(--mio-top-bar-inset,54px)+10px)] z-20 flex max-w-[min(560px,calc(100%-64px))] -translate-x-1/2 cursor-pointer items-center gap-2 rounded-full px-3.5 py-1.5 text-[12px] text-[var(--mio-text)]"
         >
           <AppIcons.Pin className="h-3.5 w-3.5 shrink-0 text-[var(--mio-accent)]" />
           <span className="truncate">{pinnedUser.text}</span>
@@ -251,7 +251,7 @@ export function MessageTimeline({
         className="pointer-events-auto absolute right-4 z-20 flex flex-col items-center gap-2 sm:right-7"
       >
         {showMessageNav && userIndices.length > 0 && (
-          <div className="mio-pill-surface flex flex-col items-center gap-0.5 rounded-full p-1">
+          <div className="mio-slot-pill flex flex-col items-center gap-0.5 rounded-full p-1">
             <button
               type="button"
               onClick={() => jumpRelativeUser(-1)}
@@ -278,7 +278,7 @@ export function MessageTimeline({
             type="button"
             onClick={scrollToBottom}
             aria-label="回到底部"
-            className="mio-pill-surface mio-tactile inline-flex h-10 w-10 cursor-pointer select-none items-center justify-center rounded-full text-[var(--mio-text)]"
+            className="mio-slot-pill mio-tactile inline-flex h-10 w-10 cursor-pointer select-none items-center justify-center rounded-full text-[var(--mio-text)]"
           >
             <AppIcons.JumpToBottom className="h-5 w-5" />
           </button>

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { HostDirectoryListing, HostDirectoryRoots } from "@/api/configTypes";
-import { HostDirectoryBrowserPanel } from "@/designsystem/components/HostDirectoryBrowserPanel";
+import { HostDirectoryBrowserPanel } from "@/shared/hostfs/HostDirectoryBrowserPanel";
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
 import { Popover } from "@/designsystem/components/Popover";
 import { AppIcons } from "@/designsystem/icons/AppIcons";

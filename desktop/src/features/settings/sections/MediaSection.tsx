@@ -6,7 +6,8 @@ import { IconButton } from "@/designsystem/components/IconButton";
 import { ListRow } from "@/designsystem/components/ListRow";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useNodeStore } from "@/store/nodeStore";
-import { DisconnectedCard, GHOST_BTN_CLS, StatusBanner, formatBytes } from "./SocketGuard";
+import { GHOST_BTN_CLS, StatusBanner } from "@/designsystem";
+import { DisconnectedCard, formatBytes } from "@/shared/node/DisconnectedCard";
 
 /**
  * 设置分区：媒体中转与图库存储（直连总插座 `/api/v1/media/*`）。

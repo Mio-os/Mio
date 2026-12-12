@@ -89,6 +89,7 @@ interface ThemeState {
   saveCustomTheme: (name: string, seedHex: string, variant: M3SchemeVariant) => void;
   deleteCustomTheme: (id: string) => void;
   syncDocument: () => void;
+  reloadFromStorage: () => void;
 }
 
 export const useThemeStore = create<ThemeState>((set, get) => ({
@@ -170,5 +171,26 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
   syncDocument() {
     const s = get();
     applyMioThemeToDocument(s.presetId, s.colorMode, s.surfaceStyle, s.customSeedHex, s.m3Variant, s.inkPackId);
+  },
+
+  reloadFromStorage() {
+    const next = {
+      presetId: readPreset(),
+      colorMode: readMode(),
+      surfaceStyle: readSurface(),
+      inkPackId: readInkPack(),
+      customSeedHex: readCustomSeed(),
+      m3Variant: readVariant(),
+      savedCustomThemes: readSavedThemes(),
+    };
+    set(next);
+    applyMioThemeToDocument(
+      next.presetId,
+      next.colorMode,
+      next.surfaceStyle,
+      next.customSeedHex,
+      next.m3Variant,
+      next.inkPackId,
+    );
   },
 }));
