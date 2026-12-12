@@ -135,7 +135,7 @@ export function ConfigBoxPopover({
             <button
               type="button"
               onClick={() => openTab("compress")}
-              className="mio-tactile flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-[11px] px-3 py-2 text-left text-[13px] text-[var(--mio-text)]"
+              className="mio-pressable flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-[11px] px-3 py-2 text-left text-[13px] text-[var(--mio-text)]"
             >
               <span className="shrink-0 text-[var(--mio-text-muted)]">
                 <AppIcons.ContextCompress className="h-[18px] w-[18px]" />
@@ -175,7 +175,7 @@ export function ConfigBoxPopover({
                   onChangeThinking(idx);
                   onClose();
                 }}
-                className={`mio-tactile flex w-full cursor-pointer items-center justify-between rounded-[11px] px-3 py-2 text-[13px] ${
+                className={`mio-pressable flex w-full cursor-pointer items-center justify-between rounded-[11px] px-3 py-2 text-[13px] ${
                   active
                     ? "bg-[var(--mio-accent-soft)]/70 font-medium text-[var(--mio-accent-soft-fg)]"
                     : "text-[var(--mio-text)]"
@@ -202,7 +202,7 @@ export function ConfigBoxPopover({
                   onChangePermission(id);
                   if (id !== "FULL") onClose();
                 }}
-                className={`mio-tactile flex w-full cursor-pointer items-center justify-between gap-2 rounded-[11px] px-3 py-2 text-left ${
+                className={`mio-pressable flex w-full cursor-pointer items-center justify-between gap-2 rounded-[11px] px-3 py-2 text-left ${
                   active
                     ? "bg-[var(--mio-accent-soft)]/70 text-[var(--mio-accent-soft-fg)]"
                     : "text-[var(--mio-text)]"
@@ -268,7 +268,7 @@ function MenuRow({
     <button
       type="button"
       onClick={onClick}
-      className="mio-tactile flex w-full cursor-pointer items-center justify-between gap-2 rounded-[11px] px-3 py-2 text-left text-[13px] text-[var(--mio-text)]"
+      className="mio-pressable flex w-full cursor-pointer items-center justify-between gap-2 rounded-[11px] px-3 py-2 text-left text-[13px] text-[var(--mio-text)]"
     >
       <span className="flex min-w-0 items-center gap-2.5">
         <span className="shrink-0 text-[var(--mio-text-muted)]">{icon}</span>

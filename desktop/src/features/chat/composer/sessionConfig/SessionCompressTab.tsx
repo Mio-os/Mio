@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { EntityCard } from "@/designsystem/components/EntityCard";
+import { CardGroup } from "@/designsystem/components/CardGroup";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import {
   FIELD_CLS,
@@ -70,10 +70,11 @@ export function SessionCompressTab({ onStatus }: SessionCompressTabProps) {
   }
 
   return (
-    <div className="flex flex-col gap-3.5">
-      <EntityCard className="flex flex-col gap-3.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="text-[12.5px] font-semibold text-[var(--mio-accent)]">本会话压缩参数</div>
+    <div className="flex flex-col gap-4">
+      <CardGroup
+        title="本会话压缩参数"
+        variant="inset"
+        titleAction={
           <button
             type="button"
             disabled={compressing || !chat.activeSessionId}
@@ -83,7 +84,9 @@ export function SessionCompressTab({ onStatus }: SessionCompressTabProps) {
             <AppIcons.ContextCompress className="h-3.5 w-3.5" />
             <span>{compressing ? "压缩中…" : "立即压缩"}</span>
           </button>
-        </div>
+        }
+        bodyClassName="flex flex-col gap-3.5"
+      >
 
         <FieldLabel label="压缩模型（留空默认复用当前聊天模型）">
           <select
@@ -157,7 +160,7 @@ export function SessionCompressTab({ onStatus }: SessionCompressTabProps) {
             <span>{saving ? "保存中…" : "保存本会话参数"}</span>
           </button>
         </div>
-      </EntityCard>
+      </CardGroup>
     </div>
   );
 }

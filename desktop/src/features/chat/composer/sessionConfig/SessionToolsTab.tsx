@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import type { McpServer, ToolCatalogItem } from "@/api/configTypes";
+import { CardGroup } from "@/designsystem/components/CardGroup";
 import { EmptyState } from "@/designsystem/components/EmptyState";
-import { EntityCard } from "@/designsystem/components/EntityCard";
+import { ListRow } from "@/designsystem/components/ListRow";
 import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { groupLocalToolCatalog } from "@/features/tools/localToolMeta";
@@ -68,89 +69,74 @@ export function SessionToolsTab({ onStatus }: SessionToolsTabProps) {
   }
 
   return (
-    <div className="flex flex-col gap-3.5">
-      <div className="flex items-center justify-between px-1 text-[12px] text-[var(--mio-text-muted)]">
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between px-1.5 text-[12px] text-[var(--mio-text-muted)]">
         <span>勾选的工具组常驻进入本会话上下文；未勾选可按需发现</span>
-        <span className="shrink-0 font-medium text-[var(--mio-text)]">
+        <span className="shrink-0 font-medium text-[var(--mio-accent)]">
           已启用 {enabledGroups.length} 组
         </span>
       </div>
 
       {sections.map((sec) => (
-        <EntityCard key={sec.id} className="flex flex-col gap-2">
-          <div className="text-[12.5px] font-semibold text-[var(--mio-accent)]">{sec.title}</div>
-          <div className="divide-y divide-[var(--mio-border)]/60">
-            {sec.groups.map(({ meta, tools }) => {
-              const Icon = AppIcons[meta.icon];
-              const checked = enabledGroups.includes(meta.id);
-              return (
-                <div
-                  key={meta.id}
-                  className="flex items-center justify-between gap-3 py-2.5 first:pt-1 last:pb-0.5"
-                >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--mio-accent-soft)]/70 text-[var(--mio-accent)]">
-                      <Icon className="h-[17px] w-[17px]" />
-                    </span>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="truncate text-[13px] font-medium text-[var(--mio-text)]">
-                          {meta.name}
-                        </span>
-                        <span className="rounded-full bg-[var(--mio-surface-container)] px-1.5 py-0.5 text-[10px] text-[var(--mio-text-muted)]">
-                          {tools.length} 项
-                        </span>
-                      </div>
-                      <div className="truncate text-[11.5px] text-[var(--mio-text-muted)]">
-                        {meta.subtitle}
-                      </div>
-                    </div>
-                  </div>
+        <CardGroup key={sec.id} title={sec.title} variant="inset" padding="list" divided>
+          {sec.groups.map(({ meta, tools }) => {
+            const Icon = AppIcons[meta.icon];
+            const checked = enabledGroups.includes(meta.id);
+            return (
+              <ListRow
+                key={meta.id}
+                appearance="grouped"
+                leading={
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--mio-accent-soft)]/70 text-[var(--mio-accent)]">
+                    <Icon className="h-[17px] w-[17px]" />
+                  </span>
+                }
+                title={meta.name}
+                badge={
+                  <span className="rounded-full bg-[var(--mio-surface-container)] px-1.5 py-0.5 text-[10px] text-[var(--mio-text-muted)]">
+                    {tools.length} 项
+                  </span>
+                }
+                subtitle={meta.subtitle}
+                trailing={
                   <TactileSwitch
                     checked={checked}
                     onChange={(v) => void handleToggle(meta.id, v)}
                     label={meta.name}
                   />
-                </div>
-              );
-            })}
-          </div>
-        </EntityCard>
+                }
+              />
+            );
+          })}
+        </CardGroup>
       ))}
+
       {mcpServers.length > 0 && (
-        <EntityCard className="flex flex-col gap-2">
-          <div className="text-[12.5px] font-semibold text-[var(--mio-accent)]">MCP 服务挂载</div>
-          <div className="divide-y divide-[var(--mio-border)]/60">
-            {mcpServers.map((srv) => {
-              const checked = enabledGroups.includes(srv.id);
-              return (
-                <div
-                  key={srv.id}
-                  className="flex items-center justify-between gap-3 py-2.5 first:pt-1 last:pb-0.5"
-                >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--mio-accent-soft)]/70 text-[var(--mio-accent)]">
-                      <AppIcons.Plugin className="h-[17px] w-[17px]" />
-                    </span>
-                    <div className="min-w-0">
-                      <div className="truncate text-[13px] font-medium text-[var(--mio-text)]">
-                        {srv.name}
-                      </div>
-                      <div className="truncate font-mono text-[11px] text-[var(--mio-text-muted)]">
-                        {srv.transport} · {srv.url || srv.command}
-                      </div>
-                    </div>
-                  </div>
+        <CardGroup title="MCP 服务挂载" variant="inset" padding="list" divided>
+          {mcpServers.map((srv) => {
+            const checked = enabledGroups.includes(srv.id);
+            return (
+              <ListRow
+                key={srv.id}
+                appearance="grouped"
+                leading={
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--mio-accent-soft)]/70 text-[var(--mio-accent)]">
+                    <AppIcons.Plugin className="h-[17px] w-[17px]" />
+                  </span>
+                }
+                title={srv.name}
+                subtitle={<span className="font-mono">{srv.transport} · {srv.url || srv.command}</span>}
+                trailing={
                   <TactileSwitch
                     checked={checked}
                     onChange={(v) => void handleToggle(srv.id, v)}
                     label={srv.name}
                   />
-                </div>
-              );
-            })}
-          </div>
-        </EntityCard>
+                }
+              />
+            );
+          })}
+        </CardGroup>
       )}
     </div>
   );

@@ -103,7 +103,28 @@ body,
   color: var(--mio-text);
   font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
   transition: background-color 240ms ease, color 200ms ease;
+}
+
+/* 桌面端原生选区铁律：外壳与背景默认禁止拖选，仅对正文、思考、代码、日志与输入框放行 */
+input,
+textarea,
+pre,
+[contenteditable="true"],
+.select-text,
+.mio-markdown,
+.mio-markdown *,
+.mio-selectable,
+.mio-selectable * {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--mio-accent) 28%, transparent);
+  color: inherit;
 }
 
 /* ─── Mio 物理材质表面槽（对齐安卓 SurfaceSlot：毛玻璃 / 柔和颗粒 / 极简纯色）─── */
@@ -353,28 +374,36 @@ body,
   background: color-mix(in srgb, var(--mio-accent) 28%, transparent);
 }
 
-/* 触感物理按压 */
+/* 小型图标按钮/胶囊轻触感反馈（仅用于小按钮，严禁贴在宽列表行或大卡片上造成缩放晃动） */
 .mio-tactile {
-  transition: transform 120ms cubic-bezier(0.2, 0.8, 0.2, 1), background-color 150ms ease, box-shadow 150ms ease, opacity 150ms ease;
+  transition: transform 110ms cubic-bezier(0.2, 0.8, 0.2, 1), background-color 150ms ease, box-shadow 150ms ease, opacity 140ms ease;
 }
 .mio-tactile:active:not(:disabled) {
-  transform: scale(0.965);
+  transform: scale(0.98);
 }
 
-/* 浮层柔和入场动画 */
+/* 列表行与卡片专用按压反馈：干脆利落直达，零缩放变形 */
+.mio-pressable {
+  transition: background-color 140ms ease, border-color 140ms ease, opacity 110ms ease;
+}
+.mio-pressable:active:not(:disabled) {
+  opacity: 0.78;
+}
+
+/* 浮层柔和入场动画（纯位移淡入，无生硬放大弹跳） */
 @keyframes mio-pop-in {
   from {
     opacity: 0;
-    transform: translateY(5px) scale(0.975);
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
   }
 }
 
 .mio-pop-in {
-  animation: mio-pop-in 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: mio-pop-in 150ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 /* 消息生成时的助手头像涌动光环（对齐安卓 avatarSurge） */

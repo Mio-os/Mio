@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { MemoryCategory, MemoryFile } from "@/api/configTypes";
+import { CardGroup } from "@/designsystem/components/CardGroup";
 import { EmptyState } from "@/designsystem/components/EmptyState";
-import { EntityCard } from "@/designsystem/components/EntityCard";
 import { IconButton } from "@/designsystem/components/IconButton";
+import { ListRow } from "@/designsystem/components/ListRow";
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
 import { SegmentedPill, type SegmentedOption } from "@/designsystem/components/SegmentedPill";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
@@ -86,34 +87,21 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
       </div>
       <StatusBanner error={error} notice={notice} />
 
-      <EntityCard className="flex flex-col gap-2.5">
-        <div className="text-[13.5px] font-semibold text-[var(--mio-text)]">
-          记忆条目（{files.length}）
-        </div>
+      <CardGroup title={`全局记忆（${files.length}）`} padding="list" divided>
         {files.length === 0 ? (
           <EmptyState className="py-8" />
         ) : (
-          <div className="flex flex-col gap-2">
-            {files.map((f) => (
-              <div
-                key={f.name}
-                onClick={() => setEditing({ name: f.name, content: f.content })}
-                className="mio-tactile flex cursor-pointer items-center justify-between gap-3 rounded-[13px] border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 px-3.5 py-3"
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <AppIcons.Memory className="h-[18px] w-[18px] shrink-0 text-[var(--mio-accent)]" />
-                  <div className="min-w-0">
-                    <div className="truncate text-[13px] font-medium text-[var(--mio-text)]">
-                      {f.name}
-                    </div>
-                    {f.content && (
-                      <div className="truncate text-[11.5px] text-[var(--mio-text-muted)]">
-                        {f.content}
-                      </div>
-                    )}
-                  </div>
-                </div>
-                <div className="flex shrink-0 items-center gap-1" onClick={(e) => e.stopPropagation()}>
+          files.map((f) => (
+            <ListRow
+              key={f.name}
+              appearance="grouped"
+              stopTrailingPropagation
+              onClick={() => setEditing({ name: f.name, content: f.content })}
+              leading={<AppIcons.Memory className="h-[18px] w-[18px] text-[var(--mio-accent)]" />}
+              title={f.name}
+              subtitle={f.content || undefined}
+              trailing={
+                <>
                   <IconButton
                     label={f.pinned ? "取消常驻注入" : "设为常驻注入"}
                     size="sm"
@@ -141,12 +129,12 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
                   >
                     <AppIcons.Delete className="h-3.5 w-3.5" />
                   </IconButton>
-                </div>
-              </div>
-            ))}
-          </div>
+                </>
+              }
+            />
+          ))
         )}
-      </EntityCard>
+      </CardGroup>
 
       <ModalDialog open={createOpen} onClose={() => setCreateOpen(false)} maxWidthClass="max-w-[400px]">
         <div className="flex h-[52px] items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">

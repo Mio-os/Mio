@@ -19,7 +19,7 @@ export function SidebarUserMenu({ profile, onEditProfile }: SidebarUserMenuProps
         type="button"
         onClick={onEditProfile}
         aria-label="编辑用户名称与介绍"
-        className="mio-tactile flex w-full cursor-pointer items-center gap-2.5 rounded-[13px] px-2.5 py-2 text-left"
+        className="mio-pressable flex w-full cursor-pointer items-center gap-2.5 rounded-[13px] px-2.5 py-2 text-left"
       >
         <EntityIcon name={profile.name} size={34} shape="circle" accent />
         <div className="min-w-0 flex-1">

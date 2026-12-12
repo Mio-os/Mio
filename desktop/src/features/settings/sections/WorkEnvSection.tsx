@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { hasNodeCapability } from "@/api/capabilities";
 import type { WorkEnv } from "@/api/configTypes";
+import { CardGroup } from "@/designsystem/components/CardGroup";
 import { EmptyState } from "@/designsystem/components/EmptyState";
-import { EntityCard } from "@/designsystem/components/EntityCard";
 import { IconButton } from "@/designsystem/components/IconButton";
+import { ListRow } from "@/designsystem/components/ListRow";
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useNodeStore } from "@/store/nodeStore";
@@ -83,12 +84,10 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
     <div className="flex flex-col gap-4">
       <StatusBanner error={error} notice={notice} />
 
-      <EntityCard className="flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[13.5px] font-semibold text-[var(--mio-text)]">
-            脚本容器（{list.length}）
-          </span>
-          {supportsContainer !== null && (
+      <CardGroup
+        title={`脚本容器（${list.length}）`}
+        titleAction={
+          supportsContainer !== null ? (
             <span className="rounded-full bg-[var(--mio-surface-container)] px-2.5 py-0.5 text-[11px] text-[var(--mio-text-muted)]">
               {hasProot
                 ? "PRoot 容器运行时"
@@ -96,29 +95,22 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
                   ? "宿主机容器就绪"
                   : "独立隔离目录"}
             </span>
-          )}
-        </div>
-
+          ) : undefined
+        }
+        padding="list"
+        divided
+      >
         {list.length === 0 ? (
           <EmptyState className="py-8" />
         ) : (
-          <div className="flex flex-col gap-2">
-            {list.map((w) => (
-              <div
-                key={w.id}
-                className="flex items-center justify-between gap-3 rounded-[13px] border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 px-3.5 py-3"
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <AppIcons.WorkEnv className="h-[18px] w-[18px] shrink-0 text-[var(--mio-accent)]" />
-                  <div className="min-w-0">
-                    <div className="truncate text-[13px] font-medium text-[var(--mio-text)]">
-                      {w.name}
-                    </div>
-                    <div className="truncate font-mono text-[11px] text-[var(--mio-text-muted)]">
-                      {w.id}
-                    </div>
-                  </div>
-                </div>
+          list.map((w) => (
+            <ListRow
+              key={w.id}
+              appearance="grouped"
+              leading={<AppIcons.WorkEnv className="h-[18px] w-[18px] text-[var(--mio-accent)]" />}
+              title={w.name}
+              subtitle={<span className="font-mono">{w.id}</span>}
+              trailing={
                 <IconButton
                   label="删除容器"
                   size="sm"
@@ -127,11 +119,11 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
                 >
                   <AppIcons.Delete className="h-3.5 w-3.5" />
                 </IconButton>
-              </div>
-            ))}
-          </div>
+              }
+            />
+          ))
         )}
-      </EntityCard>
+      </CardGroup>
 
       <ModalDialog open={createOpen} onClose={() => setCreateOpen(false)} maxWidthClass="max-w-[400px]">
         <div className="flex h-[52px] items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">

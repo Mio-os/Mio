@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { DataBackupEstimate, OrphanScanReport, StorageStats } from "@/api/configTypes";
+import { CardGroup } from "@/designsystem/components/CardGroup";
 import { EmptyState } from "@/designsystem/components/EmptyState";
-import { EntityCard } from "@/designsystem/components/EntityCard";
 import { useNodeStore } from "@/store/nodeStore";
 import {
   DisconnectedCard,
@@ -115,8 +115,7 @@ export function DataBackupSection() {
     <div className="flex flex-col gap-4">
       <StatusBanner error={error} notice={notice} />
 
-      <EntityCard className="flex flex-col gap-3">
-        <div className="text-[13.5px] font-semibold text-[var(--mio-text)]">数据占用详情</div>
+      <CardGroup title="数据占用详情" bodyClassName="flex flex-col gap-3">
         {storage ? (
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
             <div className="rounded-[12px] bg-[var(--mio-surface-container)]/55 p-3">
@@ -148,43 +147,46 @@ export function DataBackupSection() {
         ) : (
           <EmptyState className="py-4" />
         )}
-      </EntityCard>
+      </CardGroup>
 
-      <EntityCard className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <div className="text-[13.5px] font-semibold text-[var(--mio-text)]">全量备份（ZIP）</div>
-            {estimate && (
-              <div className="text-[12px] text-[var(--mio-text-muted)]">
-                预计体积：{formatBytes(estimate.totalBytes)}
-              </div>
-            )}
-          </div>
-          <div className="flex items-center gap-2">
-            <button type="button" disabled={busy} onClick={() => void handleExport()} className={PRIMARY_BTN_CLS}>
-              导出 ZIP
-            </button>
-            <label className={GHOST_BTN_CLS}>
-              <span>导入覆盖</span>
-              <input
-                type="file"
-                accept=".zip,application/zip"
-                className="hidden"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) void handleImport(f);
-                  e.target.value = "";
-                }}
-              />
-            </label>
-          </div>
+      <CardGroup
+        title="全量备份（ZIP）"
+        titleAction={
+          estimate ? (
+            <span className="text-[11.5px] text-[var(--mio-text-muted)]">
+              预计体积：{formatBytes(estimate.totalBytes)}
+            </span>
+          ) : undefined
+        }
+        bodyClassName="flex flex-wrap items-center justify-between gap-2"
+      >
+        <div className="text-[12.5px] text-[var(--mio-text-muted)]">
+          打包或恢复当前节点的数据库与全部会话资产
         </div>
-      </EntityCard>
+        <div className="flex items-center gap-2">
+          <button type="button" disabled={busy} onClick={() => void handleExport()} className={PRIMARY_BTN_CLS}>
+            导出 ZIP
+          </button>
+          <label className={GHOST_BTN_CLS}>
+            <span>导入覆盖</span>
+            <input
+              type="file"
+              accept=".zip,application/zip"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) void handleImport(f);
+                e.target.value = "";
+              }}
+            />
+          </label>
+        </div>
+      </CardGroup>
 
-      <EntityCard className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="text-[13.5px] font-semibold text-[var(--mio-text)]">孤儿文件清理</div>
-          <div className="flex items-center gap-2">
+      <CardGroup
+        title="孤儿文件清理"
+        titleAction={
+          <>
             <button type="button" disabled={busy} onClick={() => void handleScanOrphans()} className={GHOST_BTN_CLS}>
               扫描
             </button>
@@ -193,8 +195,10 @@ export function DataBackupSection() {
                 一键清理
               </button>
             )}
-          </div>
-        </div>
+          </>
+        }
+        bodyClassName="flex flex-col gap-3"
+      >
         {orphans ? (
           orphans.categories.length === 0 ? (
             <EmptyState className="py-3" />
@@ -213,7 +217,7 @@ export function DataBackupSection() {
         ) : (
           <EmptyState className="py-3" />
         )}
-      </EntityCard>
+      </CardGroup>
     </div>
   );
 }

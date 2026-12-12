@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { RegexScript, TavernPreset } from "@/api/configTypes";
+import { CardGroup } from "@/designsystem/components/CardGroup";
 import { EmptyState } from "@/designsystem/components/EmptyState";
-import { EntityCard } from "@/designsystem/components/EntityCard";
 import { IconButton } from "@/designsystem/components/IconButton";
+import { ListRow } from "@/designsystem/components/ListRow";
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
 import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
@@ -118,45 +119,35 @@ export function PromptsSection({ mode, createSignal }: PromptsSectionProps) {
     return (
       <div className="flex flex-col gap-4">
         <StatusBanner error={error} notice={notice} />
-        <EntityCard className="flex flex-col gap-2.5">
-          <div className="text-[13.5px] font-semibold text-[var(--mio-text)]">
-            提示预设（{presets.length}）
-          </div>
+        <CardGroup title={`提示预设（${presets.length}）`} padding="list" divided>
           {presets.length === 0 ? (
             <EmptyState className="py-8" />
           ) : (
-            <div className="flex flex-col gap-2">
-              {presets.map((p) => (
-                <div
-                  key={p.id}
-                  onClick={() =>
-                    setEditingPreset({ ...p, entries: p.entries.map((e) => ({ ...e })) })
-                  }
-                  className="mio-tactile flex cursor-pointer items-center justify-between gap-3 rounded-[13px] border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 px-3.5 py-3"
-                >
-                  <div className="min-w-0">
-                    <div className="truncate text-[13px] font-medium text-[var(--mio-text)]">
-                      {p.name}
-                    </div>
-                    <div className="text-[11.5px] text-[var(--mio-text-muted)]">
-                      {p.entries.length} 条目
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1" onClick={(e) => e.stopPropagation()}>
-                    <IconButton
-                      label="删除预设"
-                      size="sm"
-                      danger
-                      onClick={() => void client.deletePreset(p.id).then(() => reload())}
-                    >
-                      <AppIcons.Delete className="h-3.5 w-3.5" />
-                    </IconButton>
-                  </div>
-                </div>
-              ))}
-            </div>
+            presets.map((p) => (
+              <ListRow
+                key={p.id}
+                appearance="grouped"
+                stopTrailingPropagation
+                onClick={() =>
+                  setEditingPreset({ ...p, entries: p.entries.map((e) => ({ ...e })) })
+                }
+                leading={<AppIcons.Preset className="h-[18px] w-[18px] text-[var(--mio-accent)]" />}
+                title={p.name}
+                subtitle={`${p.entries.length} 条目`}
+                trailing={
+                  <IconButton
+                    label="删除预设"
+                    size="sm"
+                    danger
+                    onClick={() => void client.deletePreset(p.id).then(() => reload())}
+                  >
+                    <AppIcons.Delete className="h-3.5 w-3.5" />
+                  </IconButton>
+                }
+              />
+            ))
           )}
-        </EntityCard>
+        </CardGroup>
 
         <ModalDialog
           open={editingPreset !== null}
@@ -246,28 +237,22 @@ export function PromptsSection({ mode, createSignal }: PromptsSectionProps) {
   return (
     <div className="flex flex-col gap-4">
       <StatusBanner error={error} notice={notice} />
-      <EntityCard className="flex flex-col gap-2.5">
-        <div className="text-[13.5px] font-semibold text-[var(--mio-text)]">
-          显示正则（{regexes.length}）
-        </div>
+      <CardGroup title={`显示正则（${regexes.length}）`} padding="list" divided>
         {regexes.length === 0 ? (
           <EmptyState className="py-8" />
         ) : (
-          <div className="flex flex-col gap-2">
-            {regexes.map((r) => (
-              <div
-                key={r.id}
-                className="flex items-center justify-between gap-3 rounded-[13px] border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 px-3.5 py-3"
-              >
-                <div className="min-w-0">
-                  <div className="truncate text-[13px] font-medium text-[var(--mio-text)]">
-                    {r.name}
-                  </div>
-                  <div className="truncate font-mono text-[11px] text-[var(--mio-text-muted)]">
-                    {r.findRegex} → {r.replaceString || "(空)"}
-                  </div>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
+          regexes.map((r) => (
+            <ListRow
+              key={r.id}
+              appearance="grouped"
+              title={r.name}
+              subtitle={
+                <span className="font-mono">
+                  {r.findRegex} → {r.replaceString || "(空)"}
+                </span>
+              }
+              trailing={
+                <>
                   <TactileSwitch
                     checked={!r.disabled}
                     onChange={(enabled) =>
@@ -285,12 +270,12 @@ export function PromptsSection({ mode, createSignal }: PromptsSectionProps) {
                   >
                     <AppIcons.Delete className="h-3.5 w-3.5" />
                   </IconButton>
-                </div>
-              </div>
-            ))}
-          </div>
+                </>
+              }
+            />
+          ))
         )}
-      </EntityCard>
+      </CardGroup>
 
       <ModalDialog
         open={regexCreateOpen}

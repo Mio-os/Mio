@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { TtsPlaybackMode, VoiceProfile, VoiceProtocol } from "@/api/configTypes";
+import { CardGroup } from "@/designsystem/components/CardGroup";
 import { EmptyState } from "@/designsystem/components/EmptyState";
-import { EntityCard } from "@/designsystem/components/EntityCard";
 import { EntityIcon } from "@/designsystem/components/EntityIcon";
 import { IconButton } from "@/designsystem/components/IconButton";
+import { ListRow } from "@/designsystem/components/ListRow";
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
 import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
@@ -142,42 +143,35 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
     <div className="flex flex-col gap-4">
       <StatusBanner error={error} notice={notice} />
 
-      <EntityCard className="flex flex-col gap-2.5">
-        <div className="text-[13.5px] font-semibold text-[var(--mio-text)]">
-          {targetVoiceKind === "ASR" ? "语音识别（ASR）渠道" : "语音合成（TTS）渠道"}（{scopedVoices.length}）
-        </div>
+      <CardGroup
+        title={`${targetVoiceKind === "ASR" ? "语音识别（ASR）渠道" : "语音合成（TTS）渠道"}（${scopedVoices.length}）`}
+        padding="list"
+        divided
+      >
         {scopedVoices.length === 0 ? (
           <EmptyState className="py-8" />
         ) : (
-          <div className="flex flex-col gap-2">
-            {scopedVoices.map((v) => (
-              <div
-                key={v.id}
-                onClick={() => setDraft({ ...v })}
-                className="mio-tactile flex cursor-pointer items-center justify-between gap-3 rounded-[13px] border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 px-3.5 py-3"
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <EntityIcon
-                    name={v.name || v.protocol}
-                    brandType="provider"
-                    size={34}
-                  />
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="truncate text-[13px] font-medium text-[var(--mio-text)]">
-                        {v.name || v.model || "未命名"}
-                      </span>
-                      <span className="rounded-full bg-[var(--mio-accent-soft)]/70 px-2 py-0.5 text-[10.5px] font-medium text-[var(--mio-accent-soft-fg)]">
-                        {v.protocol}
-                      </span>
-                    </div>
-                    <div className="truncate font-mono text-[11px] text-[var(--mio-text-muted)]">
-                      {v.model || "默认模型"}
-                      {targetVoiceKind === "TTS" && v.voice ? ` · 音色 ${v.voice}` : ""}
-                    </div>
-                  </div>
-                </div>
-                <div className="flex shrink-0 items-center gap-2" onClick={(e) => e.stopPropagation()}>
+          scopedVoices.map((v) => (
+            <ListRow
+              key={v.id}
+              appearance="grouped"
+              stopTrailingPropagation
+              onClick={() => setDraft({ ...v })}
+              leading={<EntityIcon name={v.name || v.protocol} brandType="provider" size={34} />}
+              title={v.name || v.model || "未命名"}
+              badge={
+                <span className="rounded-full bg-[var(--mio-accent-soft)]/70 px-2 py-0.5 text-[10.5px] font-medium text-[var(--mio-accent-soft-fg)]">
+                  {v.protocol}
+                </span>
+              }
+              subtitle={
+                <span className="font-mono">
+                  {v.model || "默认模型"}
+                  {targetVoiceKind === "TTS" && v.voice ? ` · 音色 ${v.voice}` : ""}
+                </span>
+              }
+              trailing={
+                <>
                   <TactileSwitch
                     checked={v.enabled}
                     onChange={(enabled) => handleToggleEnabled(v, enabled)}
@@ -193,12 +187,12 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
                   >
                     <AppIcons.Delete className="h-3.5 w-3.5" />
                   </IconButton>
-                </div>
-              </div>
-            ))}
-          </div>
+                </>
+              }
+            />
+          ))
         )}
-      </EntityCard>
+      </CardGroup>
 
       <ModalDialog open={draft !== null} onClose={() => setDraft(null)} maxWidthClass="max-w-[540px]">
         {draft && (

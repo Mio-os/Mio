@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { KnowledgeBase, RegexGroupWithCount, TavernPreset, WorkEnv } from "@/api/configTypes";
-import { EntityCard } from "@/designsystem/components/EntityCard";
+import { CardGroup } from "@/designsystem/components/CardGroup";
 import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { FIELD_CLS, FieldLabel, GHOST_BTN_CLS } from "@/features/settings/sections/SocketGuard";
@@ -81,9 +81,8 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
   }
 
   return (
-    <div className="flex flex-col gap-3.5">
-      <EntityCard className="flex flex-col gap-3">
-        <div className="text-[12.5px] font-semibold text-[var(--mio-accent)]">提示词注入绑定</div>
+    <div className="flex flex-col gap-4">
+      <CardGroup title="提示词注入绑定" variant="inset" bodyClassName="flex flex-col gap-3">
 
         <FieldLabel label="角色卡（助手）">
           <select
@@ -165,10 +164,9 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
             </div>
           </div>
         )}
-      </EntityCard>
+      </CardGroup>
 
-      <EntityCard className="flex flex-col gap-3">
-        <div className="text-[12.5px] font-semibold text-[var(--mio-accent)]">工作区与外部能力绑定</div>
+      <CardGroup title="工作区与外部能力绑定" variant="inset" bodyClassName="flex flex-col gap-3">
 
         <FieldLabel label="知识库">
           <select
@@ -219,7 +217,7 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
             label="注入工作区上下文"
           />
         </div>
-      </EntityCard>
+      </CardGroup>
 
       {chat.activeSessionId && (
         <div className="flex justify-end">

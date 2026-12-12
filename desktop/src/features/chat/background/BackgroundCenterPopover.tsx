@@ -72,7 +72,7 @@ export function BackgroundCenterPopover({
               onClose();
               setDialog("subagents");
             }}
-            className="mio-tactile flex w-full cursor-pointer items-center justify-between gap-2 rounded-[11px] px-3 py-2 text-left text-[13px] text-[var(--mio-text)]"
+            className="mio-pressable flex w-full cursor-pointer items-center justify-between gap-2 rounded-[11px] px-3 py-2 text-left text-[13px] text-[var(--mio-text)]"
           >
             <span className="flex items-center gap-2.5">
               <AppIcons.Agent className="h-[18px] w-[18px] text-[var(--mio-text-muted)]" />
@@ -89,7 +89,7 @@ export function BackgroundCenterPopover({
               onClose();
               setDialog("jobs");
             }}
-            className="mio-tactile flex w-full cursor-pointer items-center justify-between gap-2 rounded-[11px] px-3 py-2 text-left text-[13px] text-[var(--mio-text)]"
+            className="mio-pressable flex w-full cursor-pointer items-center justify-between gap-2 rounded-[11px] px-3 py-2 text-left text-[13px] text-[var(--mio-text)]"
           >
             <span className="flex items-center gap-2.5">
               <AppIcons.BackgroundCenter className="h-[18px] w-[18px] text-[var(--mio-text-muted)]" />

@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import type { MemoryCategory, MemoryFile } from "@/api/configTypes";
+import { CardGroup } from "@/designsystem/components/CardGroup";
 import { EmptyState } from "@/designsystem/components/EmptyState";
-import { EntityCard } from "@/designsystem/components/EntityCard";
 import { IconButton } from "@/designsystem/components/IconButton";
+import { ListRow } from "@/designsystem/components/ListRow";
 import { SegmentedPill, type SegmentedOption } from "@/designsystem/components/SegmentedPill";
 import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
@@ -76,8 +77,12 @@ export function SessionMemoryTab({
   }
 
   return (
-    <div className="flex flex-col gap-3.5">
-      <EntityCard className="flex items-center justify-between gap-3">
+    <div className="flex flex-col gap-4">
+      <CardGroup
+        title="提取策略"
+        variant="inset"
+        bodyClassName="flex items-center justify-between gap-3"
+      >
         <div className="min-w-0">
           <div className="text-[13px] font-medium text-[var(--mio-text)]">本会话每轮自动提取记忆</div>
           <div className="text-[11.5px] text-[var(--mio-text-muted)]">
@@ -89,7 +94,7 @@ export function SessionMemoryTab({
           onChange={(v) => void chat.updateSessionConfig(client, { memoryAutoExtract: v })}
           label="每轮自动提取记忆"
         />
-      </EntityCard>
+      </CardGroup>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <SegmentedPill value={category} options={CAT_OPTS} onChange={setCategory} size="sm" />
@@ -104,7 +109,7 @@ export function SessionMemoryTab({
       </div>
 
       {creating && (
-        <EntityCard className="flex items-end gap-2">
+        <CardGroup variant="inset" bodyClassName="flex items-end gap-2">
           <div className="flex-1">
             <FieldLabel label="记忆文件名">
               <input
@@ -128,19 +133,20 @@ export function SessionMemoryTab({
           >
             创建
           </button>
-        </EntityCard>
+        </CardGroup>
       )}
 
       {editing ? (
-        <EntityCard className="flex flex-col gap-3">
-          <div className="flex items-center justify-between">
-            <span className="font-mono text-[13px] font-semibold text-[var(--mio-text)]">
-              {editing.name}
-            </span>
+        <CardGroup
+          title={editing.name}
+          variant="inset"
+          titleAction={
             <button type="button" onClick={() => setEditing(null)} className={GHOST_BTN_CLS}>
               返回列表
             </button>
-          </div>
+          }
+          bodyClassName="flex flex-col gap-3"
+        >
           <textarea
             rows={10}
             value={editing.content}
@@ -155,39 +161,28 @@ export function SessionMemoryTab({
               保存
             </button>
           </div>
-        </EntityCard>
+        </CardGroup>
       ) : (
-        <EntityCard className="flex flex-col gap-2">
-          <div className="text-[12.5px] font-semibold text-[var(--mio-accent)]">
-            记忆文件（{files.length}）
-          </div>
+        <CardGroup
+          title={`记忆文件（${files.length}）`}
+          variant="inset"
+          padding="list"
+          divided
+        >
           {files.length === 0 ? (
             <EmptyState className="py-7" />
           ) : (
-            <div className="flex flex-col gap-1.5">
-              {files.map((f) => (
-                <div
-                  key={f.name}
-                  onClick={() => setEditing({ name: f.name, content: f.content })}
-                  className="mio-tactile flex cursor-pointer items-center justify-between gap-2 rounded-[12px] border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 px-3 py-2.5"
-                >
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <AppIcons.Memory className="h-4 w-4 shrink-0 text-[var(--mio-accent)]" />
-                    <div className="min-w-0">
-                      <div className="truncate text-[12.5px] font-medium text-[var(--mio-text)]">
-                        {f.name}
-                      </div>
-                      {f.content && (
-                        <div className="truncate text-[11px] text-[var(--mio-text-muted)]">
-                          {f.content}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                  <div
-                    className="flex shrink-0 items-center gap-1"
-                    onClick={(e) => e.stopPropagation()}
-                  >
+            files.map((f) => (
+              <ListRow
+                key={f.name}
+                appearance="grouped"
+                stopTrailingPropagation
+                onClick={() => setEditing({ name: f.name, content: f.content })}
+                leading={<AppIcons.Memory className="h-4 w-4 text-[var(--mio-accent)]" />}
+                title={f.name}
+                subtitle={f.content || undefined}
+                trailing={
+                  <>
                     <IconButton
                       label={f.pinned ? "取消常驻" : "设为常驻"}
                       size="sm"
@@ -215,12 +210,12 @@ export function SessionMemoryTab({
                     >
                       <AppIcons.Delete className="h-3.5 w-3.5" />
                     </IconButton>
-                  </div>
-                </div>
-              ))}
-            </div>
+                  </>
+                }
+              />
+            ))
           )}
-        </EntityCard>
+        </CardGroup>
       )}
     </div>
   );

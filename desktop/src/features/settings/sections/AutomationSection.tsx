@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { AutomationTask, AutomationTrigger } from "@/api/configTypes";
+import { CardGroup } from "@/designsystem/components/CardGroup";
 import { EmptyState } from "@/designsystem/components/EmptyState";
-import { EntityCard } from "@/designsystem/components/EntityCard";
 import { IconButton } from "@/designsystem/components/IconButton";
+import { ListRow } from "@/designsystem/components/ListRow";
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
 import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
@@ -103,28 +104,18 @@ export function AutomationSection({ createSignal }: AutomationSectionProps) {
     <div className="flex flex-col gap-4">
       <StatusBanner error={error} notice={notice} />
 
-      <EntityCard className="flex flex-col gap-2.5">
-        <div className="text-[13.5px] font-semibold text-[var(--mio-text)]">
-          定时任务（{tasks.length}）
-        </div>
+      <CardGroup title={`定时任务（${tasks.length}）`} padding="list" divided>
         {tasks.length === 0 ? (
           <EmptyState className="py-8" />
         ) : (
-          <div className="flex flex-col gap-2">
-            {tasks.map((t) => (
-              <div
-                key={t.id}
-                className="flex items-center justify-between gap-3 rounded-[13px] border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 px-3.5 py-3"
-              >
-                <div className="min-w-0">
-                  <div className="truncate text-[13px] font-medium text-[var(--mio-text)]">
-                    {t.title}
-                  </div>
-                  <div className="text-[11.5px] text-[var(--mio-text-muted)]">
-                    {formatTrigger(t.triggers[0])} · 已运行 {t.runCount} 次
-                  </div>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
+          tasks.map((t) => (
+            <ListRow
+              key={t.id}
+              appearance="grouped"
+              title={t.title}
+              subtitle={`${formatTrigger(t.triggers[0])} · 已运行 ${t.runCount} 次`}
+              trailing={
+                <>
                   <button
                     type="button"
                     onClick={() =>
@@ -155,12 +146,12 @@ export function AutomationSection({ createSignal }: AutomationSectionProps) {
                   >
                     <AppIcons.Delete className="h-3.5 w-3.5" />
                   </IconButton>
-                </div>
-              </div>
-            ))}
-          </div>
+                </>
+              }
+            />
+          ))
         )}
-      </EntityCard>
+      </CardGroup>
 
       <ModalDialog open={createOpen} onClose={() => setCreateOpen(false)} maxWidthClass="max-w-[460px]">
         <div className="flex h-[52px] items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">

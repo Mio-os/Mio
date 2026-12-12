@@ -5,9 +5,10 @@ import type {
   ToolCatalogItem,
   WebSearchSettings,
 } from "@/api/configTypes";
+import { CardGroup } from "@/designsystem/components/CardGroup";
 import { EmptyState } from "@/designsystem/components/EmptyState";
-import { EntityCard } from "@/designsystem/components/EntityCard";
 import { IconButton } from "@/designsystem/components/IconButton";
+import { ListRow } from "@/designsystem/components/ListRow";
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
 import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
@@ -97,33 +98,24 @@ export function ToolsMcpSection({ mode, createSignal }: ToolsMcpSectionProps) {
     return (
       <div className="flex flex-col gap-4">
         <StatusBanner error={error} notice={notice} />
-        <EntityCard className="flex flex-col gap-2.5">
-          <div className="text-[13.5px] font-semibold text-[var(--mio-text)]">
-            MCP 服务（{servers.length}）
-          </div>
+        <CardGroup title={`MCP 服务（${servers.length}）`} padding="list" divided>
           {servers.length === 0 ? (
             <EmptyState className="py-8" />
           ) : (
-            <div className="flex flex-col gap-2">
-              {servers.map((s) => (
-                <div
-                  key={s.id}
-                  className="flex items-center justify-between gap-3 rounded-[13px] border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 px-3.5 py-3"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="truncate text-[13px] font-medium text-[var(--mio-text)]">
-                        {s.name}
-                      </span>
-                      <span className="rounded-full bg-[var(--mio-surface-container)] px-2 py-0.5 text-[10.5px] text-[var(--mio-text-muted)]">
-                        {s.transport}
-                      </span>
-                    </div>
-                    <div className="truncate font-mono text-[11px] text-[var(--mio-text-muted)]">
-                      {s.url || s.command}
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
+            servers.map((s) => (
+              <ListRow
+                key={s.id}
+                appearance="grouped"
+                leading={<AppIcons.Plugin className="h-[18px] w-[18px] text-[var(--mio-accent)]" />}
+                title={s.name}
+                badge={
+                  <span className="rounded-full bg-[var(--mio-surface-container)] px-2 py-0.5 text-[10.5px] text-[var(--mio-text-muted)]">
+                    {s.transport}
+                  </span>
+                }
+                subtitle={<span className="font-mono">{s.url || s.command}</span>}
+                trailing={
+                  <>
                     <TactileSwitch
                       checked={s.enabled}
                       onChange={(enabled) =>
@@ -139,12 +131,12 @@ export function ToolsMcpSection({ mode, createSignal }: ToolsMcpSectionProps) {
                     >
                       <AppIcons.Delete className="h-3.5 w-3.5" />
                     </IconButton>
-                  </div>
-                </div>
-              ))}
-            </div>
+                  </>
+                }
+              />
+            ))
           )}
-        </EntityCard>
+        </CardGroup>
 
         <ModalDialog open={createOpen} onClose={() => setCreateOpen(false)} maxWidthClass="max-w-[440px]">
           <div className="flex h-[52px] items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
@@ -200,42 +192,28 @@ export function ToolsMcpSection({ mode, createSignal }: ToolsMcpSectionProps) {
   }
 
   return (
-    <EntityCard className="flex flex-col gap-2.5">
-      <div className="text-[13.5px] font-semibold text-[var(--mio-text)]">联网搜索</div>
+    <CardGroup title="联网搜索" padding="list" divided>
       {webSearch.services.length === 0 ? (
         <EmptyState className="py-8" />
       ) : (
-        <div className="flex flex-col gap-2">
-          {webSearch.services.map((svc) => {
-            const title = svc.displayName || svc.toolName || svc.id;
-            const engine = svc.connection?.engine || "";
-            return (
-              <div
-                key={svc.id}
-                className="flex items-center justify-between gap-3 rounded-[13px] border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 px-3.5 py-3"
-              >
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="truncate text-[13px] font-medium text-[var(--mio-text)]">
-                      {title}
-                    </span>
-                    {engine && (
-                      <span className="rounded-full bg-[var(--mio-surface-container)] px-2 py-0.5 font-mono text-[10.5px] text-[var(--mio-text-muted)]">
-                        {engine}
-                      </span>
-                    )}
-                    {svc.toolName && (
-                      <span className="font-mono text-[11px] text-[var(--mio-text-muted)]">
-                        {svc.toolName}
-                      </span>
-                    )}
-                  </div>
-                  {svc.description && (
-                    <div className="mt-0.5 truncate text-[11.5px] text-[var(--mio-text-muted)]">
-                      {svc.description}
-                    </div>
-                  )}
-                </div>
+        webSearch.services.map((svc) => {
+          const title = svc.displayName || svc.toolName || svc.id;
+          const engine = svc.connection?.engine || "";
+          return (
+            <ListRow
+              key={svc.id}
+              appearance="grouped"
+              leading={<AppIcons.Browser className="h-[18px] w-[18px] text-[var(--mio-accent)]" />}
+              title={title}
+              badge={
+                engine ? (
+                  <span className="rounded-full bg-[var(--mio-surface-container)] px-2 py-0.5 font-mono text-[10.5px] text-[var(--mio-text-muted)]">
+                    {engine}
+                  </span>
+                ) : undefined
+              }
+              subtitle={svc.description || svc.toolName || undefined}
+              trailing={
                 <TactileSwitch
                   checked={svc.enabled}
                   onChange={(enabled) =>
@@ -243,11 +221,11 @@ export function ToolsMcpSection({ mode, createSignal }: ToolsMcpSectionProps) {
                   }
                   label={title}
                 />
-              </div>
-            );
-          })}
-        </div>
+              }
+            />
+          );
+        })
       )}
-    </EntityCard>
+    </CardGroup>
   );
 }

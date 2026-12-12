@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { Assistant } from "@/api/types";
+import { CardGroup } from "@/designsystem/components/CardGroup";
 import { EmptyState } from "@/designsystem/components/EmptyState";
-import { EntityCard } from "@/designsystem/components/EntityCard";
 import { EntityIcon } from "@/designsystem/components/EntityIcon";
 import { IconButton } from "@/designsystem/components/IconButton";
+import { ListRow } from "@/designsystem/components/ListRow";
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useChatStore } from "@/store/chatStore";
@@ -98,34 +99,21 @@ export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
     <div className="flex flex-col gap-4">
       <StatusBanner error={error} notice={notice} />
 
-      <EntityCard className="flex flex-col gap-2.5">
-        <div className="text-[13.5px] font-semibold text-[var(--mio-text)]">
-          角色卡（{list.length}）
-        </div>
+      <CardGroup title={`角色卡（${list.length}）`} padding="list" divided>
         {list.length === 0 ? (
           <EmptyState className="py-8" />
         ) : (
-          <div className="flex flex-col gap-2">
-            {list.map((a) => (
-              <div
-                key={a.id}
-                onClick={() => setDraft({ ...a })}
-                className="mio-tactile flex cursor-pointer items-center justify-between gap-3 rounded-[13px] border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 px-3.5 py-3"
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <EntityIcon name={a.name || "A"} image={a.avatar} size={34} shape="circle" />
-                  <div className="min-w-0">
-                    <div className="truncate text-[13px] font-medium text-[var(--mio-text)]">
-                      {a.name || a.id}
-                    </div>
-                    {a.description && (
-                      <div className="truncate text-[11.5px] text-[var(--mio-text-muted)]">
-                        {a.description}
-                      </div>
-                    )}
-                  </div>
-                </div>
-                <div className="flex shrink-0 items-center gap-1" onClick={(e) => e.stopPropagation()}>
+          list.map((a) => (
+            <ListRow
+              key={a.id}
+              appearance="grouped"
+              stopTrailingPropagation
+              onClick={() => setDraft({ ...a })}
+              leading={<EntityIcon name={a.name || "A"} image={a.avatar} size={34} shape="circle" />}
+              title={a.name || a.id}
+              subtitle={a.description || undefined}
+              trailing={
+                <>
                   <IconButton label="复制角色卡" size="sm" onClick={() => void handleCopy(a.id)}>
                     <AppIcons.Copy className="h-3.5 w-3.5" />
                   </IconButton>
@@ -137,12 +125,12 @@ export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
                   >
                     <AppIcons.Delete className="h-3.5 w-3.5" />
                   </IconButton>
-                </div>
-              </div>
-            ))}
-          </div>
+                </>
+              }
+            />
+          ))
         )}
-      </EntityCard>
+      </CardGroup>
 
       <ModalDialog open={draft !== null} onClose={() => setDraft(null)} maxWidthClass="max-w-[540px]">
         {draft && (

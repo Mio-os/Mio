@@ -128,26 +128,26 @@ function TimelineStepRow({ part, hasNext }: { part: ProcessPart; hasNext: boolea
         {detailOpen && (
           <div className="mt-1.5 flex flex-col gap-1.5">
             {part.type === "thinking" && (
-              <div className="mio-slot-inset mio-ink-thinking whitespace-pre-wrap rounded-[10px] px-3 py-2 text-[12.5px] leading-relaxed">
+              <div className="mio-slot-inset mio-ink-thinking select-text whitespace-pre-wrap rounded-[10px] px-3 py-2 text-[12.5px] leading-relaxed">
                 {part.content || "…"}
               </div>
             )}
             {part.type === "tool" && (
               <>
                 {part.arguments && (
-                  <pre className="mio-slot-code-block m-0 overflow-x-auto rounded-[10px] px-3 py-2 font-mono text-[11.5px] text-[var(--mio-text-muted)]">
+                  <pre className="mio-slot-code-block m-0 select-text overflow-x-auto rounded-[10px] px-3 py-2 font-mono text-[11.5px] text-[var(--mio-text-muted)]">
                     {part.arguments}
                   </pre>
                 )}
                 {part.content && (
-                  <pre className="mio-slot-code-block m-0 max-h-48 overflow-auto rounded-[10px] px-3 py-2 font-mono text-[11.5px] text-[var(--mio-text)]">
+                  <pre className="mio-slot-code-block m-0 max-h-48 select-text overflow-auto rounded-[10px] px-3 py-2 font-mono text-[11.5px] text-[var(--mio-text)]">
                     {part.content}
                   </pre>
                 )}
               </>
             )}
             {part.type === "hook" && part.detail && (
-              <div className="mio-slot-inset rounded-[10px] px-3 py-2 text-[12px] text-[var(--mio-text-muted)]">
+              <div className="mio-slot-inset select-text rounded-[10px] px-3 py-2 text-[12px] text-[var(--mio-text-muted)]">
                 {part.detail}
               </div>
             )}

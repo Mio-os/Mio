@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import type { AutomationTask, AutomationTrigger } from "@/api/configTypes";
+import { CardGroup } from "@/designsystem/components/CardGroup";
 import { EmptyState } from "@/designsystem/components/EmptyState";
-import { EntityCard } from "@/designsystem/components/EntityCard";
+import { ListRow } from "@/designsystem/components/ListRow";
 import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { GHOST_BTN_CLS } from "@/features/settings/sections/SocketGuard";
@@ -93,28 +94,23 @@ export function SessionAutomationTab({ onStatus }: SessionAutomationTabProps) {
     : tasks;
 
   return (
-    <EntityCard className="flex flex-col gap-2.5">
-      <div className="text-[12.5px] font-semibold text-[var(--mio-accent)]">
-        本会话关联自动化（{relevant.length}）
-      </div>
+    <CardGroup
+      title={`本会话关联自动化（${relevant.length}）`}
+      variant="inset"
+      padding="list"
+      divided
+    >
       {relevant.length === 0 ? (
         <EmptyState className="py-8" />
       ) : (
-        <div className="flex flex-col gap-2">
-          {relevant.map((t) => (
-            <div
-              key={t.id}
-              className="flex items-center justify-between gap-3 rounded-[12px] border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 px-3 py-2.5"
-            >
-              <div className="min-w-0">
-                <div className="truncate text-[13px] font-medium text-[var(--mio-text)]">
-                  {t.title}
-                </div>
-                <div className="truncate font-mono text-[11px] text-[var(--mio-text-muted)]">
-                  {summarizeTrigger(t.triggers)} · {t.execution}
-                </div>
-              </div>
-              <div className="flex shrink-0 items-center gap-2">
+        relevant.map((t) => (
+          <ListRow
+            key={t.id}
+            appearance="grouped"
+            title={t.title}
+            subtitle={<span className="font-mono">{summarizeTrigger(t.triggers)} · {t.execution}</span>}
+            trailing={
+              <>
                 <button
                   type="button"
                   disabled={runningId === t.id}
@@ -130,11 +126,11 @@ export function SessionAutomationTab({ onStatus }: SessionAutomationTabProps) {
                   }
                   label={t.title}
                 />
-              </div>
-            </div>
-          ))}
-        </div>
+              </>
+            }
+          />
+        ))
       )}
-    </EntityCard>
+    </CardGroup>
   );
 }
