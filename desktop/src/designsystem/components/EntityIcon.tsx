@@ -1,6 +1,5 @@
 import { ModelBrandIcon } from "@/designsystem/icons/ModelBrandIcon";
 import { resolveProviderBrandAsset } from "@/designsystem/icons/providerBrandAssets";
-import { useThemeStore } from "@/store/themeStore";
 
 export type EntityIconShape = "circle" | "rounded";
 export type EntityBrandType = "provider" | "model";
@@ -26,7 +25,7 @@ function fallbackInitial(name: string): string {
 
 /**
  * 全站唯一实体图标派发器（1:1 对齐安卓 `client/designsystem/.../EntityIcon.kt`）：
- * 优先级：图片头像 → 提供商/模型品牌 SVG → 圆形首字底盘。默认圆形（`rounded-full`）。
+ * 优先级：图片头像 → 提供商/模型品牌 SVG（纯 CSS 暗色反色，零 store 依赖）→ 圆形首字底盘。
  */
 export function EntityIcon({
   name,
@@ -38,11 +37,6 @@ export function EntityIcon({
   accent = false,
   className = "",
 }: EntityIconProps) {
-  // 订阅明暗模式变化，确保单色剪影 SVG 在切换深/浅色时实时反色
-  useThemeStore((s) => s.colorMode);
-  const isDark =
-    typeof document !== "undefined" && document.documentElement.dataset.mode === "dark";
-
   const radiusClass = shape === "circle" ? "rounded-full" : "rounded-[12px]";
   const fontSize = Math.round(size * 0.42);
   const imgSrc = image?.trim() || "";
@@ -72,7 +66,7 @@ export function EntityIcon({
           alt={name}
           draggable={false}
           className={`h-[62%] w-[62%] select-none object-contain ${
-            providerAsset.monochrome && isDark ? "invert" : ""
+            providerAsset.monochrome ? "mio-monochrome-icon" : ""
           }`}
         />
       ) : modelWireId || brandType === "model" ? (

@@ -1,6 +1,9 @@
 @import "tailwindcss";
 @import "katex/dist/katex.min.css";
 
+/* 绑定 Tailwind v4 dark: 变体到 Mio 手动明暗属性，保证 Shiki 代码高亮与主题即时同步 */
+@custom-variant dark (&:where([data-mode="dark"], [data-mode="dark"] *));
+
 @source "../../../node_modules/streamdown/dist/*.js";
 @source "../../../node_modules/@streamdown/code/dist/*.js";
 @source "../../../node_modules/@streamdown/math/dist/*.js";
@@ -28,8 +31,13 @@
   --mio-user-bubble-fg: #8a3e23;
   --mio-assistant-bubble: #ffffff;
   --mio-danger: #b03d2e;
+  --mio-danger-fg: #ffffff;
   --mio-danger-soft: #f8e1dc;
   --mio-success: #2e7d5b;
+  --mio-scrim: rgba(0, 0, 0, 0.32);
+  --mio-switch-thumb: #ffffff;
+  --mio-swatch-ring: color-mix(in srgb, var(--mio-text) 12%, transparent);
+  --mio-preview-scrim: color-mix(in srgb, var(--mio-text) 6%, transparent);
   --mio-flow-active: #2563eb;
   --mio-flow-wait: #d97706;
 
@@ -73,6 +81,8 @@
 }
 
 :root[data-mode="dark"] {
+  --mio-danger-fg: #5d170e;
+  --mio-scrim: rgba(0, 0, 0, 0.52);
   --mio-flow-active: #60a5fa;
   --mio-flow-wait: #fbbf24;
   --mio-folder-trough: color-mix(in srgb, #000000 26%, var(--mio-bg));
@@ -271,32 +281,6 @@ pre,
     background-repeat: repeat;
     background-size: 140px 140px;
   }
-
-  /* 旧类名语义别名：全部收口回统一材质槽变量，确保零漏网表面 */
-  .mio-glass {
-    background: var(--mio-slot-float-bg, color-mix(in srgb, var(--mio-surface) 78%, transparent));
-    backdrop-filter: var(--mio-slot-float-backdrop, blur(24px) saturate(160%));
-    -webkit-backdrop-filter: var(--mio-slot-float-backdrop, blur(24px) saturate(160%));
-    border: 1px solid var(--mio-slot-float-border, color-mix(in srgb, var(--mio-border) 80%, transparent));
-    box-shadow: var(--mio-slot-float-shadow, var(--mio-highlight-top), var(--mio-shadow-float));
-  }
-
-  .mio-card {
-    background: var(--mio-slot-card-bg, var(--mio-assistant-bubble));
-    backdrop-filter: var(--mio-slot-card-backdrop, none);
-    -webkit-backdrop-filter: var(--mio-slot-card-backdrop, none);
-    border: 1px solid var(--mio-slot-card-border, color-mix(in srgb, var(--mio-border) 80%, transparent));
-    box-shadow: var(--mio-slot-card-shadow, var(--mio-highlight-top), var(--mio-shadow-card));
-    transition: border-color 180ms ease, box-shadow 180ms ease, background-color 220ms ease;
-  }
-
-  .mio-pill-surface {
-    background: var(--mio-slot-pill-bg, color-mix(in srgb, var(--mio-surface) 78%, transparent));
-    backdrop-filter: var(--mio-slot-pill-backdrop, blur(16px) saturate(145%));
-    -webkit-backdrop-filter: var(--mio-slot-pill-backdrop, blur(16px) saturate(145%));
-    border: 1px solid var(--mio-slot-pill-border, color-mix(in srgb, var(--mio-border) 84%, transparent));
-    box-shadow: var(--mio-slot-pill-shadow, var(--mio-highlight-top), 0 2px 10px -2px rgba(20, 18, 15, 0.08));
-  }
 }
 
 /* ─── 全局文字墨水与字体渐变槽（InkEngine 派发，支持纯色与多段渐变无缝切换）─── */
@@ -390,6 +374,24 @@ pre,
   opacity: 0.78;
 }
 
+/* 居中弹窗遮罩（走语义遮罩变量，杜绝硬编码 bg-black 与内联 backdrop-blur） */
+.mio-modal-backdrop {
+  background: var(--mio-scrim);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+
+/* 纯 CSS 明暗响应式单色/双变体品牌图标（零 JS 订阅，React.memo 内部切换主题即刻生效） */
+:root[data-mode="dark"] .mio-monochrome-icon {
+  filter: invert(1);
+}
+:root[data-mode="dark"] .mio-light-only {
+  display: none;
+}
+:root:not([data-mode="dark"]) .mio-dark-only {
+  display: none;
+}
+
 /* 浮层柔和入场动画（纯位移淡入，无生硬放大弹跳） */
 @keyframes mio-pop-in {
   from {
@@ -464,20 +466,6 @@ pre,
 
 .mio-flow-trail-fade {
   animation: mio-flow-trail-fade 650ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-@keyframes mio-observer-pulse {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--mio-accent) 36%, transparent);
-  }
-  50% {
-    box-shadow: 0 0 0 7px color-mix(in srgb, var(--mio-accent) 0%, transparent);
-  }
-}
-
-.mio-observer-pulse {
-  animation: mio-observer-pulse 1.8s ease-in-out infinite;
 }
 
 /* 细腻滚动条 */

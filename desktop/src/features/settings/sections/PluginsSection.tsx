@@ -7,14 +7,8 @@ import { ModalDialog } from "@/designsystem/components/ModalDialog";
 import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useNodeStore } from "@/store/nodeStore";
-import {
-  DisconnectedCard,
-  FIELD_CLS,
-  FieldLabel,
-  GHOST_BTN_CLS,
-  PRIMARY_BTN_CLS,
-  StatusBanner,
-} from "./SocketGuard";
+import { ConfirmDialog, FIELD_CLS, FieldLabel, GHOST_BTN_CLS, PRIMARY_BTN_CLS, StatusBanner } from "@/designsystem";
+import { DisconnectedCard } from "@/shared/node/DisconnectedCard";
 
 interface PluginsSectionProps {
   createSignal: number;
@@ -502,33 +496,19 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
         )}
       </ModalDialog>
 
-      {/* 卸载确认弹窗 */}
-      <ModalDialog
+      <ConfirmDialog
         open={Boolean(uninstallTarget)}
+        title="卸载插件"
+        description={
+          uninstallTarget
+            ? `确定卸载「${uninstallTarget.manifest.name || uninstallTarget.manifest.id}」？卸载后其注册工具将立即停用。`
+            : undefined
+        }
+        confirmLabel="确认卸载"
+        danger
+        onConfirm={() => void handleConfirmUninstall()}
         onClose={() => setUninstallTarget(null)}
-        maxWidthClass="max-w-[400px]"
-      >
-        {uninstallTarget && (
-          <div className="flex flex-col gap-4 p-5">
-            <div className="text-[15px] font-semibold text-[var(--mio-text)]">卸载插件</div>
-            <div className="text-[13px] leading-relaxed text-[var(--mio-text-muted)]">
-              确定卸载「{uninstallTarget.manifest.name || uninstallTarget.manifest.id}」？卸载后其注册工具将立即停用。
-            </div>
-            <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setUninstallTarget(null)} className={GHOST_BTN_CLS}>
-                取消
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleConfirmUninstall()}
-                className="mio-tactile h-8 cursor-pointer rounded-full bg-[var(--mio-danger)] px-4 text-[12.5px] font-medium text-white"
-              >
-                确认卸载
-              </button>
-            </div>
-          </div>
-        )}
-      </ModalDialog>
+      />
     </div>
   );
 }

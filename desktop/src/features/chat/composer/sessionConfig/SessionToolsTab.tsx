@@ -5,7 +5,7 @@ import { EmptyState } from "@/designsystem/components/EmptyState";
 import { ListRow } from "@/designsystem/components/ListRow";
 import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { groupLocalToolCatalog } from "@/features/tools/localToolMeta";
+import { groupLocalToolCatalog } from "@/shared/tools/localToolMeta";
 import { resolveEffectiveSessionConfig, useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 

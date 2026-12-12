@@ -228,7 +228,7 @@ export function ConfigBoxPopover({
                   onConfirmPermission();
                   onClose();
                 }}
-                className="mio-tactile cursor-pointer rounded-[8px] bg-[var(--mio-danger)] px-2.5 py-1 text-[11.5px] font-medium text-white"
+                className="mio-tactile cursor-pointer rounded-[8px] bg-[var(--mio-danger)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--mio-danger-fg)]"
               >
                 确认
               </button>

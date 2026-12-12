@@ -6,9 +6,9 @@ import { EntityCard } from "@/designsystem/components/EntityCard";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { ListRow } from "@/designsystem/components/ListRow";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { groupLocalToolCatalog, type GroupedToolSet } from "@/features/tools/localToolMeta";
+import { groupLocalToolCatalog, type GroupedToolSet } from "@/shared/tools/localToolMeta";
 import { useNodeStore } from "@/store/nodeStore";
-import { FIELD_CLS, GHOST_BTN_CLS, PRIMARY_BTN_CLS, StatusBanner } from "./SocketGuard";
+import { FIELD_CLS, GHOST_BTN_CLS, PRIMARY_BTN_CLS, StatusBanner } from "@/designsystem";
 
 interface LocalToolsCatalogPanelProps {
   catalog: ToolCatalogItem[];

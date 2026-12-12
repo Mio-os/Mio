@@ -9,14 +9,8 @@ import { ModalDialog } from "@/designsystem/components/ModalDialog";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
-import {
-  DisconnectedCard,
-  FIELD_CLS,
-  FieldLabel,
-  GHOST_BTN_CLS,
-  PRIMARY_BTN_CLS,
-  StatusBanner,
-} from "./SocketGuard";
+import { FIELD_CLS, FieldLabel, GHOST_BTN_CLS, PRIMARY_BTN_CLS, StatusBanner } from "@/designsystem";
+import { DisconnectedCard } from "@/shared/node/DisconnectedCard";
 
 interface AssistantsSectionProps {
   createSignal: number;

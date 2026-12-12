@@ -6,7 +6,7 @@ import { IconButton } from "@/designsystem/components/IconButton";
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useNavStore } from "@/store/navStore";
-import { FIELD_CLS, PRIMARY_BTN_CLS } from "@/features/settings/sections/SocketGuard";
+import { FIELD_CLS, PRIMARY_BTN_CLS } from "@/designsystem";
 import type { ImageSourceRef } from "./creationStore";
 
 const ASPECT_RATIOS = ["1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3"];

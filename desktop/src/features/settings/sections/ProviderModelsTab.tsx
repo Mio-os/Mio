@@ -5,7 +5,7 @@ import { IconButton } from "@/designsystem/components/IconButton";
 import { ListRow } from "@/designsystem/components/ListRow";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { ModelBrandIcon } from "@/designsystem/icons/ModelBrandIcon";
-import { FIELD_CLS, PRIMARY_BTN_CLS } from "./SocketGuard";
+import { FIELD_CLS, PRIMARY_BTN_CLS } from "@/designsystem";
 import { GENERAL_MODEL_TYPES, MODEL_TYPE_LABELS } from "./providerModelHelpers";
 
 interface ProviderModelsTabProps {

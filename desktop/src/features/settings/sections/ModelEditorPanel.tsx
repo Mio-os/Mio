@@ -7,12 +7,7 @@ import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { ModelBrandIcon } from "@/designsystem/icons/ModelBrandIcon";
 import { ModelThinkingEditor } from "./ModelThinkingEditor";
-import {
-  FIELD_CLS,
-  FieldLabel,
-  GHOST_BTN_CLS,
-  PRIMARY_BTN_CLS,
-} from "./SocketGuard";
+import { FIELD_CLS, FieldLabel, GHOST_BTN_CLS, PRIMARY_BTN_CLS } from "@/designsystem";
 import {
   availableVideoInputFormat,
   DEFAULT_CONTEXT_TOKENS,

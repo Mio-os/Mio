@@ -3,13 +3,8 @@ import type { DataBackupEstimate, OrphanScanReport, StorageStats } from "@/api/c
 import { CardGroup } from "@/designsystem/components/CardGroup";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { useNodeStore } from "@/store/nodeStore";
-import {
-  DisconnectedCard,
-  GHOST_BTN_CLS,
-  PRIMARY_BTN_CLS,
-  StatusBanner,
-  formatBytes,
-} from "./SocketGuard";
+import { GHOST_BTN_CLS, PRIMARY_BTN_CLS, StatusBanner } from "@/designsystem";
+import { DisconnectedCard, formatBytes } from "@/shared/node/DisconnectedCard";
 
 const ORPHAN_CATEGORY_LABELS: Readonly<Record<string, string>> = {
   PLUGIN_RESIDUES: "插件暂存残留",

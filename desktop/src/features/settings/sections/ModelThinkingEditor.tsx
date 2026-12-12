@@ -3,7 +3,7 @@ import { CardGroup } from "@/designsystem/components/CardGroup";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { defaultThinkingForProvider } from "@/store/chatModelHelpers";
-import { FIELD_CLS, GHOST_BTN_CLS } from "./SocketGuard";
+import { FIELD_CLS, GHOST_BTN_CLS } from "@/designsystem";
 import { renderThinkingBody } from "./providerModelHelpers";
 
 interface ModelThinkingEditorProps {

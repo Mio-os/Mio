@@ -5,12 +5,7 @@ import { ModalDialog } from "@/designsystem/components/ModalDialog";
 import { SegmentedPill, type SegmentedOption } from "@/designsystem/components/SegmentedPill";
 import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
-import {
-  FIELD_CLS,
-  FieldLabel,
-  PRIMARY_BTN_CLS,
-  StatusBanner,
-} from "@/features/settings/sections/SocketGuard";
+import { FIELD_CLS, FieldLabel, PRIMARY_BTN_CLS, StatusBanner } from "@/designsystem";
 import { getShellCapabilities } from "@/api/capabilities";
 import { useChatStore } from "@/store/chatStore";
 import { usePetStore, type PetBindKind } from "@/store/petStore";

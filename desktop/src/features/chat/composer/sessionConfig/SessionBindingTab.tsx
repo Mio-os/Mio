@@ -3,7 +3,7 @@ import type { KnowledgeBase, RegexGroupWithCount, TavernPreset, WorkEnv } from "
 import { CardGroup } from "@/designsystem/components/CardGroup";
 import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { FIELD_CLS, FieldLabel, GHOST_BTN_CLS } from "@/features/settings/sections/SocketGuard";
+import { FIELD_CLS, FieldLabel, GHOST_BTN_CLS } from "@/designsystem";
 import { resolveEffectiveSessionConfig, useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 

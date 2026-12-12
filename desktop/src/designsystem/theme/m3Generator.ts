@@ -85,6 +85,7 @@ export function generateM3Palette(
     border: c(MDC.outlineVariant()),
     outline: c(MDC.outline()),
     danger: c(MDC.error()),
+    onDanger: c(MDC.onError()),
     dangerContainer: c(MDC.errorContainer()),
     success: isDark ? "#7FD1AE" : "#2E7D5B",
   };

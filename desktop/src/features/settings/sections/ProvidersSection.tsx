@@ -11,14 +11,8 @@ import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { ModelEditorPanel } from "./ModelEditorPanel";
 import { ProviderModelsTab } from "./ProviderModelsTab";
-import {
-  DisconnectedCard,
-  FIELD_CLS,
-  FieldLabel,
-  GHOST_BTN_CLS,
-  PRIMARY_BTN_CLS,
-  StatusBanner,
-} from "./SocketGuard";
+import { Button, ConfirmDialog, FIELD_CLS, FieldLabel, GHOST_BTN_CLS, PRIMARY_BTN_CLS, StatusBanner } from "@/designsystem";
+import { DisconnectedCard } from "@/shared/node/DisconnectedCard";
 import { GENERAL_MODEL_TYPES } from "./providerModelHelpers";
 
 const PROVIDER_TYPES: ProviderType[] = ["OpenAI", "OpenAIResponses", "Google", "Claude"];
@@ -47,6 +41,7 @@ export function ProvidersSection({ createSignal }: ProvidersSectionProps) {
   const [editingModel, setEditingModel] = useState<ModelInfo | null>(null);
   const [remoteModels, setRemoteModels] = useState<ModelInfo[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -464,15 +459,14 @@ export function ProvidersSection({ createSignal }: ProvidersSectionProps) {
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
                     <div>
                       {isSavedProvider && (
-                        <button
-                          type="button"
+                        <Button
+                          variant="danger"
                           disabled={busy}
-                          onClick={() => void handleDeleteProvider(draft.id)}
-                          className="mio-tactile inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[10px] border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 text-[12.5px] font-medium text-[var(--mio-danger)] disabled:opacity-45"
+                          onClick={() => setConfirmDeleteOpen(true)}
                         >
                           <AppIcons.Delete className="h-3.5 w-3.5" />
                           <span>删除提供商</span>
-                        </button>
+                        </Button>
                       )}
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -513,6 +507,25 @@ export function ProvidersSection({ createSignal }: ProvidersSectionProps) {
           )}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={confirmDeleteOpen && Boolean(draft)}
+        title="删除提供商"
+        description={
+          draft
+            ? `确定删除「${draft.name.trim() || draft.id}」？该提供商下的已添加模型将一并移除。`
+            : undefined
+        }
+        confirmLabel="确认删除"
+        danger
+        busy={busy}
+        onConfirm={() => {
+          if (!draft) return;
+          setConfirmDeleteOpen(false);
+          void handleDeleteProvider(draft.id);
+        }}
+        onClose={() => setConfirmDeleteOpen(false)}
+      />
     </div>
   );
 }

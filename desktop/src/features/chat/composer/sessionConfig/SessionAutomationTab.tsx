@@ -5,7 +5,7 @@ import { EmptyState } from "@/designsystem/components/EmptyState";
 import { ListRow } from "@/designsystem/components/ListRow";
 import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { GHOST_BTN_CLS } from "@/features/settings/sections/SocketGuard";
+import { GHOST_BTN_CLS } from "@/designsystem";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 

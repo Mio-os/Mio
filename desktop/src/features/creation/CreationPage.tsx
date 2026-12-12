@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { SegmentedPill, type SegmentedOption } from "@/designsystem/components/SegmentedPill";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { DisconnectedCard, StatusBanner } from "@/features/settings/sections/SocketGuard";
+import { StatusBanner } from "@/designsystem";
+import { DisconnectedCard } from "@/shared/node/DisconnectedCard";
 import { useNodeStore } from "@/store/nodeStore";
 import { CreationGallery } from "./CreationGallery";
 import { isVideoTaskActive, useCreationStore } from "./creationStore";

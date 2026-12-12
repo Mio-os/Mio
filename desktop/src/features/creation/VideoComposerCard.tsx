@@ -3,7 +3,7 @@ import type { VideoProfile } from "@/api/configTypes";
 import type { ComfyWorkflow, VideoTask } from "@/api/creationTypes";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { FIELD_CLS, PRIMARY_BTN_CLS } from "@/features/settings/sections/SocketGuard";
+import { FIELD_CLS, PRIMARY_BTN_CLS } from "@/designsystem";
 import { useNavStore } from "@/store/navStore";
 import { isVideoTaskActive } from "./creationStore";
 

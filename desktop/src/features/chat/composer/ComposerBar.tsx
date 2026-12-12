@@ -214,7 +214,7 @@ export function ComposerBar({
                 onClick={() => void onStop()}
                 aria-label="停止"
                 title="停止 (Esc)"
-                className="mio-tactile inline-flex h-[38px] w-[38px] cursor-pointer items-center justify-center rounded-full bg-[var(--mio-danger)] text-white"
+                className="mio-tactile inline-flex h-[38px] w-[38px] cursor-pointer items-center justify-center rounded-full bg-[var(--mio-danger)] text-[var(--mio-danger-fg)]"
               >
                 <AppIcons.Stop className="h-[18px] w-[18px]" />
               </button>

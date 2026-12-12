@@ -68,24 +68,44 @@ interface ModelBrandIconProps {
 }
 
 /**
- * 模型品牌图标（优先加载原版 `public/icons/model/*.svg`，未命中回退原版 `AppIcons.Model` 立体框）。
+ * 模型品牌图标（优先加载原版 `public/icons/model/*.svg`，未命中回退原版 `AppIcons.Model`）。
+ * 明暗反色与双变体（如 Kimi）全部通过纯 CSS 响应 `data-mode="dark"`，在 `React.memo` 内部亦实时同步。
  */
-export function ModelBrandIcon({ wireId, name, className = "h-[18px] w-[18px]" }: ModelBrandIconProps) {
+export function ModelBrandIcon({
+  wireId,
+  name,
+  className = "h-[18px] w-[18px]",
+}: ModelBrandIconProps) {
   const asset = resolveModelAsset(wireId, name);
   if (!asset) {
     return <AppIcons.Model className={className} />;
   }
 
-  const isDark =
-    typeof document !== "undefined" && document.documentElement.dataset.mode === "dark";
-  const file = isDark && asset.dark ? asset.dark : asset.light;
+  if (asset.dark) {
+    return (
+      <>
+        <img
+          src={`/icons/model/${asset.light}`}
+          alt=""
+          draggable={false}
+          className={`mio-light-only select-none object-contain ${className}`}
+        />
+        <img
+          src={`/icons/model/${asset.dark}`}
+          alt=""
+          draggable={false}
+          className={`mio-dark-only select-none object-contain ${className}`}
+        />
+      </>
+    );
+  }
 
   return (
     <img
-      src={`/icons/model/${file}`}
+      src={`/icons/model/${asset.light}`}
       alt=""
       draggable={false}
-      className={`select-none object-contain ${asset.monochrome && isDark ? "invert" : ""} ${className}`}
+      className={`select-none object-contain ${asset.monochrome ? "mio-monochrome-icon" : ""} ${className}`}
     />
   );
 }

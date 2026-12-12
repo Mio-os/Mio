@@ -24,6 +24,7 @@ export interface MioPalette {
   border: string;
   outline: string;
   danger: string;
+  onDanger: string;
   dangerContainer: string;
   success: string;
 }
@@ -62,6 +63,7 @@ export const THEME_PRESETS: Record<ThemePresetId, ThemePresetDefinition> = {
       border: "#E5E1D6",
       outline: "#BDB7A9",
       danger: "#B03D2E",
+      onDanger: "#FFFFFF",
       dangerContainer: "#F8E1DC",
       success: "#2E7D5B",
     },
@@ -83,6 +85,7 @@ export const THEME_PRESETS: Record<ThemePresetId, ThemePresetDefinition> = {
       border: "#4E4A41",
       outline: "#968F82",
       danger: "#FFB4A6",
+      onDanger: "#5D170E",
       dangerContainer: "#82271A",
       success: "#7FD1AE",
     },
@@ -109,6 +112,7 @@ export const THEME_PRESETS: Record<ThemePresetId, ThemePresetDefinition> = {
       border: "#E5D3DC",
       outline: "#9C8892",
       danger: "#C23B55",
+      onDanger: "#FFFFFF",
       dangerContainer: "#FFD9DF",
       success: "#337864",
     },
@@ -130,6 +134,7 @@ export const THEME_PRESETS: Record<ThemePresetId, ThemePresetDefinition> = {
       border: "#44373F",
       outline: "#8F7E88",
       danger: "#FFB2BE",
+      onDanger: "#630F24",
       dangerContainer: "#8E223B",
       success: "#A8E4CE",
     },
@@ -156,6 +161,7 @@ export const THEME_PRESETS: Record<ThemePresetId, ThemePresetDefinition> = {
       border: "#D2DCD7",
       outline: "#7C8D85",
       danger: "#B33A3A",
+      onDanger: "#FFFFFF",
       dangerContainer: "#FADCD9",
       success: "#2E6F5E",
     },
@@ -177,6 +183,7 @@ export const THEME_PRESETS: Record<ThemePresetId, ThemePresetDefinition> = {
       border: "#36413C",
       outline: "#75847C",
       danger: "#FFB4AE",
+      onDanger: "#611314",
       dangerContainer: "#8E2324",
       success: "#84CEB8",
     },
@@ -203,6 +210,7 @@ export const THEME_PRESETS: Record<ThemePresetId, ThemePresetDefinition> = {
       border: "#D8DAE0",
       outline: "#8A8E96",
       danger: "#B83232",
+      onDanger: "#FFFFFF",
       dangerContainer: "#FCDCD9",
       success: "#2B7A54",
     },
@@ -224,6 +232,7 @@ export const THEME_PRESETS: Record<ThemePresetId, ThemePresetDefinition> = {
       border: "#363940",
       outline: "#787C85",
       danger: "#FFB4AB",
+      onDanger: "#690005",
       dangerContainer: "#8E1F1E",
       success: "#7FD1AE",
     },
@@ -280,6 +289,7 @@ export function applyMioThemeToDocument(
   root.style.setProperty("--mio-user-bubble-fg", p.onPrimaryContainer);
   root.style.setProperty("--mio-assistant-bubble", isDark ? p.surfaceContainer : p.surface);
   root.style.setProperty("--mio-danger", p.danger);
+  root.style.setProperty("--mio-danger-fg", p.onDanger);
   root.style.setProperty("--mio-danger-soft", p.dangerContainer);
   root.style.setProperty("--mio-success", p.success);
 

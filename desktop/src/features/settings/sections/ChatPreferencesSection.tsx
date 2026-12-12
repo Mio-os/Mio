@@ -1,6 +1,4 @@
-import { CardGroup } from "@/designsystem/components/CardGroup";
-import { SegmentedPill, type SegmentedOption } from "@/designsystem/components/SegmentedPill";
-import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
+import { CardGroup, SegmentedPill, SwitchRow, type SegmentedOption } from "@/designsystem";
 import {
   usePreferencesStore,
   type AssistantHeaderMode,
@@ -13,23 +11,6 @@ const HEADER_MODE_OPTIONS: readonly SegmentedOption<AssistantHeaderMode>[] = [
   { value: "assistant", label: "助手" },
   { value: "hidden", label: "隐藏" },
 ];
-
-function SwitchRow({
-  label,
-  checked,
-  onChange,
-}: {
-  label: string;
-  checked: boolean;
-  onChange: (next: boolean) => void;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-3 py-1">
-      <span className="text-[13px] text-[var(--mio-text)]">{label}</span>
-      <TactileSwitch checked={checked} onChange={onChange} label={label} />
-    </div>
-  );
-}
 
 /**
  * 聊天偏好子页簇：按左侧树形菜单拆为 内容渲染 / 消息展示 / 交互与动效。
@@ -49,16 +30,6 @@ export function ChatPreferencesSection({ subPage }: { subPage: ChatPrefSubPage }
           label="数学公式渲染（KaTeX）"
           checked={prefs.renderLatex}
           onChange={(v) => prefs.update("renderLatex", v)}
-        />
-        <SwitchRow
-          label="Mermaid 图表渲染"
-          checked={prefs.renderMermaid}
-          onChange={(v) => prefs.update("renderMermaid", v)}
-        />
-        <SwitchRow
-          label="HTML 片段预览"
-          checked={prefs.renderHtml}
-          onChange={(v) => prefs.update("renderHtml", v)}
         />
       </CardGroup>
     );

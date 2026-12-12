@@ -24,7 +24,7 @@ import {
 } from "@/store/preferencesStore";
 import { useThemeStore } from "@/store/themeStore";
 import { AppearanceFontPanel } from "./AppearanceFontPanel";
-import { FIELD_CLS, FieldLabel, GHOST_BTN_CLS, PRIMARY_BTN_CLS } from "./SocketGuard";
+import { FIELD_CLS, FieldLabel, GHOST_BTN_CLS, PRIMARY_BTN_CLS } from "@/designsystem";
 
 export type AppearanceSubPage = "theme" | "surface" | "background" | "font";
 
@@ -104,7 +104,7 @@ export function AppearanceSection({ subPage, createSignal }: AppearanceSectionPr
                       <span
                         key={i}
                         style={{ backgroundColor: hex }}
-                        className="h-3.5 w-3.5 rounded-full border border-black/10"
+                        className="h-3.5 w-3.5 rounded-full border border-[var(--mio-swatch-ring)]"
                       />
                     ))}
                   </div>
@@ -140,7 +140,7 @@ export function AppearanceSection({ subPage, createSignal }: AppearanceSectionPr
                         <span
                           key={i}
                           style={{ backgroundColor: hex }}
-                          className="h-4 w-4 rounded-full border border-black/10"
+                          className="h-4 w-4 rounded-full border border-[var(--mio-swatch-ring)]"
                         />
                       ))}
                     </div>
@@ -207,7 +207,7 @@ export function AppearanceSection({ subPage, createSignal }: AppearanceSectionPr
                     <span
                       key={i}
                       style={{ backgroundColor: hex }}
-                      className="h-5 w-5 rounded-full border border-black/10"
+                      className="h-5 w-5 rounded-full border border-[var(--mio-swatch-ring)]"
                     />
                   ))}
                 </div>
@@ -333,7 +333,7 @@ export function AppearanceSection({ subPage, createSignal }: AppearanceSectionPr
                 >
                   <div
                     style={{ background: isDark ? g.darkCss : g.lightCss }}
-                    className="h-12 w-full rounded-[9px] border border-black/5"
+                    className="h-12 w-full rounded-[9px] border border-[var(--mio-swatch-ring)]"
                   />
                   <span className="text-[12.5px] font-medium text-[var(--mio-text)]">{g.label}</span>
                 </button>
@@ -405,7 +405,7 @@ export function AppearanceSection({ subPage, createSignal }: AppearanceSectionPr
                     style={{ opacity: prefs.bgOpacity }}
                     className="h-full w-full object-cover"
                   />
-                  <span className="mio-pill-surface absolute bottom-2 right-2 rounded-full px-2.5 py-0.5 text-[11px] text-[var(--mio-text)]">
+                  <span className="mio-slot-pill absolute bottom-2 right-2 rounded-full px-2.5 py-0.5 text-[11px] text-[var(--mio-text)]">
                     {prefs.bgImageSource === "local" && prefs.bgLocalObjectUrl ? "本地壁纸" : "网络图片"}
                   </span>
                 </div>

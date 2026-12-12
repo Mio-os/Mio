@@ -37,7 +37,7 @@ export function TactileSwitch({
           boxShadow:
             "0 2px 5px rgba(0,0,0,0.22), 0 1px 1px rgba(0,0,0,0.12), inset 0 1px 0 rgba(255,255,255,0.85)",
         }}
-        className={`block h-[18px] w-[18px] rounded-full bg-white transition-transform duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${
+        className={`block h-[18px] w-[18px] rounded-full bg-[var(--mio-switch-thumb)] transition-transform duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${
           checked ? "translate-x-[18px]" : "translate-x-0"
         }`}
       />
