@@ -7,6 +7,7 @@ import { ListRow } from "@/designsystem/components/ListRow";
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
 import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { FIELD_CLS, FieldLabel, GHOST_BTN_CLS, PRIMARY_BTN_CLS, StatusBanner } from "@/designsystem";
 import { DisconnectedCard } from "@/shared/node/DisconnectedCard";
@@ -32,15 +33,15 @@ interface AutomationSectionProps {
 }
 
 /**
- * 设置分区：自动化任务（清爽列表 + 右上角 `+` 弹窗新建）。
+ * 设置分区：自动化任务（新建/编辑/复制/切换作用域/查看执行错误/立即触发/启停/删除）。
  */
 export function AutomationSection({ createSignal }: AutomationSectionProps) {
   const client = useNodeStore((s) => s.client);
+  const activeSessionId = useChatStore((s) => s.activeSessionId);
   const [tasks, setTasks] = useState<AutomationTask[]>([]);
-  const [createOpen, setCreateOpen] = useState(false);
-  const [title, setTitle] = useState("");
+  const [editing, setEditing] = useState<AutomationTask | null>(null);
+  const [execError, setExecError] = useState<string | null>(null);
   const [dailyTime, setDailyTime] = useState("09:00");
-  const [prompt, setPrompt] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const lastSignalRef = useRef(createSignal);
@@ -57,41 +58,105 @@ export function AutomationSection({ createSignal }: AutomationSectionProps) {
 
   useEffect(() => {
     if (createSignal > lastSignalRef.current) {
-      setTitle("");
+      const now = Date.now();
       setDailyTime("09:00");
-      setPrompt("");
-      setCreateOpen(true);
+      setExecError(null);
+      setEditing({
+        id: `auto-${now}`,
+        title: "",
+        kind: "USER",
+        enabled: true,
+        triggers: [{ type: "daily", time: "09:00", zone: "Asia/Shanghai" }],
+        anchorType: "GLOBAL",
+        anchorId: "",
+        execution: "CHILD",
+        modelId: "",
+        presetId: "",
+        toolGroups: [],
+        recurring: true,
+        createdAt: now,
+        updatedAt: now,
+        runCount: 0,
+        prompt: "",
+      });
     }
     lastSignalRef.current = createSignal;
   }, [createSignal]);
 
   if (!client) return <DisconnectedCard />;
 
-  async function handleCreate() {
-    if (!client || !title.trim()) return;
-    const now = Date.now();
-    const task: AutomationTask = {
-      id: `auto-${now}`,
-      title: title.trim(),
-      kind: "USER",
-      enabled: true,
-      triggers: [{ type: "daily", time: dailyTime || "09:00", zone: "Asia/Shanghai" }],
-      anchorType: "GLOBAL",
-      anchorId: "",
-      execution: "CHILD",
-      modelId: "",
-      presetId: "",
-      toolGroups: [],
-      recurring: true,
-      createdAt: now,
-      updatedAt: now,
-      runCount: 0,
-      prompt: prompt.trim(),
-    };
-    await client.upsertAutomation(task);
-    setCreateOpen(false);
-    await reload();
-    setNotice("自动化任务已创建");
+  function openEdit(t: AutomationTask) {
+    const first = t.triggers[0];
+    setDailyTime(first && first.type === "daily" ? first.time : "09:00");
+    setEditing({ ...t });
+    setExecError(null);
+    if (client && t.anchorType === "SESSION" && t.anchorId) {
+      void client
+        .getAutomationExecutionError(t.anchorId)
+        .then((msg) => setExecError(msg))
+        .catch(() => {});
+    }
+  }
+
+  async function handleSave() {
+    if (!client || !editing || !editing.title.trim()) return;
+    setError(null);
+    setNotice(null);
+    try {
+      const nextTriggers: AutomationTrigger[] =
+        editing.triggers.length > 0 && editing.triggers[0].type !== "daily"
+          ? editing.triggers
+          : [{ type: "daily", time: dailyTime || "09:00", zone: "Asia/Shanghai" }];
+      await client.upsertAutomation({
+        ...editing,
+        title: editing.title.trim(),
+        prompt: editing.prompt.trim(),
+        triggers: nextTriggers,
+        updatedAt: Date.now(),
+      });
+      setEditing(null);
+      await reload();
+      setNotice("自动化任务已保存");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  async function handleCopy(t: AutomationTask) {
+    if (!client) return;
+    setError(null);
+    try {
+      await client.copyAutomation(t.id, `${t.title}（副本）`);
+      await reload();
+      setNotice(`已复制任务：${t.title}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  async function handleToggleScope(t: AutomationTask) {
+    if (!client) return;
+    setError(null);
+    const nextType = t.anchorType === "GLOBAL" ? "SESSION" : "GLOBAL";
+    if (nextType === "SESSION" && !activeSessionId) {
+      setError("请先在工作页打开一个会话后再绑定到会话作用域");
+      return;
+    }
+    try {
+      const res = await client.setAutomationScope(
+        t.id,
+        nextType,
+        nextType === "SESSION" ? (activeSessionId ?? "") : "",
+      );
+      await reload();
+      setNotice(
+        res === "APPLIED"
+          ? `作用域已切换为${nextType === "GLOBAL" ? "全局" : "当前会话"}`
+          : `作用域切换返回：${res}`,
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
   }
 
   return (
@@ -106,7 +171,14 @@ export function AutomationSection({ createSignal }: AutomationSectionProps) {
             <ListRow
               key={t.id}
               appearance="grouped"
+              stopTrailingPropagation
+              onClick={() => openEdit(t)}
               title={t.title}
+              badge={
+                <span className="rounded-full bg-[var(--mio-surface-container)] px-2 py-0.5 text-[10.5px] text-[var(--mio-text-muted)]">
+                  {t.anchorType === "SESSION" ? "会话绑定" : "全局"}
+                </span>
+              }
               subtitle={`${formatTrigger(t.triggers[0])} · 已运行 ${t.runCount} 次`}
               trailing={
                 <>
@@ -114,7 +186,7 @@ export function AutomationSection({ createSignal }: AutomationSectionProps) {
                     type="button"
                     onClick={() =>
                       void client
-                        .runAutomation(t.id)
+                        .runAutomation(t.id, activeSessionId ?? undefined)
                         .then(() => {
                           setNotice(`已触发：${t.title}`);
                           return reload();
@@ -125,6 +197,16 @@ export function AutomationSection({ createSignal }: AutomationSectionProps) {
                   >
                     运行
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleToggleScope(t)}
+                    className={GHOST_BTN_CLS}
+                  >
+                    {t.anchorType === "GLOBAL" ? "绑当前会话" : "转全局"}
+                  </button>
+                  <IconButton label="复制任务" size="sm" onClick={() => void handleCopy(t)}>
+                    <AppIcons.Copy className="h-3.5 w-3.5" />
+                  </IconButton>
                   <TactileSwitch
                     checked={t.enabled}
                     onChange={(enabled) =>
@@ -147,49 +229,65 @@ export function AutomationSection({ createSignal }: AutomationSectionProps) {
         )}
       </CardGroup>
 
-      <ModalDialog open={createOpen} onClose={() => setCreateOpen(false)} maxWidthClass="max-w-[460px]">
-        <div className="flex h-[52px] items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
-          <span className="text-[15px] font-semibold text-[var(--mio-text)]">新建自动化任务</span>
-          <IconButton label="关闭" size="sm" onClick={() => setCreateOpen(false)}>
-            <AppIcons.Close className="h-4 w-4" />
-          </IconButton>
-        </div>
-        <div className="flex flex-col gap-3.5 p-5">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_130px]">
-            <FieldLabel label="任务标题">
-              <input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} className={FIELD_CLS} />
-            </FieldLabel>
-            <FieldLabel label="每日时刻">
-              <input
-                value={dailyTime}
-                onChange={(e) => setDailyTime(e.target.value)}
-                placeholder="09:00"
-                className={`${FIELD_CLS} font-mono`}
-              />
-            </FieldLabel>
-          </div>
-          <FieldLabel label="触发指令">
-            <textarea
-              rows={3}
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              className={`${FIELD_CLS} resize-y`}
-            />
-          </FieldLabel>
-          <div className="flex justify-end gap-2 pt-1">
-            <button type="button" onClick={() => setCreateOpen(false)} className={GHOST_BTN_CLS}>
-              取消
-            </button>
-            <button
-              type="button"
-              disabled={!title.trim()}
-              onClick={() => void handleCreate()}
-              className={PRIMARY_BTN_CLS}
-            >
-              创建任务
-            </button>
-          </div>
-        </div>
+      <ModalDialog open={editing !== null} onClose={() => setEditing(null)} maxWidthClass="max-w-[460px]">
+        {editing && (
+          <>
+            <div className="flex h-[52px] items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
+              <span className="text-[15px] font-semibold text-[var(--mio-text)]">
+                {tasks.some((x) => x.id === editing.id) ? "编辑自动化任务" : "新建自动化任务"}
+              </span>
+              <IconButton label="关闭" size="sm" onClick={() => setEditing(null)}>
+                <AppIcons.Close className="h-4 w-4" />
+              </IconButton>
+            </div>
+            <div className="flex flex-col gap-3.5 p-5">
+              {execError && (
+                <div className="rounded-[10px] border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 py-2 text-[12px] text-[var(--mio-danger)]">
+                  最近执行异常：{execError}
+                </div>
+              )}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_130px]">
+                <FieldLabel label="任务标题">
+                  <input
+                    autoFocus
+                    value={editing.title}
+                    onChange={(e) => setEditing({ ...editing, title: e.target.value })}
+                    className={FIELD_CLS}
+                  />
+                </FieldLabel>
+                <FieldLabel label="每日时刻">
+                  <input
+                    value={dailyTime}
+                    onChange={(e) => setDailyTime(e.target.value)}
+                    placeholder="09:00"
+                    className={`${FIELD_CLS} font-mono`}
+                  />
+                </FieldLabel>
+              </div>
+              <FieldLabel label="触发指令">
+                <textarea
+                  rows={3}
+                  value={editing.prompt}
+                  onChange={(e) => setEditing({ ...editing, prompt: e.target.value })}
+                  className={`${FIELD_CLS} resize-y`}
+                />
+              </FieldLabel>
+              <div className="flex justify-end gap-2 pt-1">
+                <button type="button" onClick={() => setEditing(null)} className={GHOST_BTN_CLS}>
+                  取消
+                </button>
+                <button
+                  type="button"
+                  disabled={!editing.title.trim()}
+                  onClick={() => void handleSave()}
+                  className={PRIMARY_BTN_CLS}
+                >
+                  保存任务
+                </button>
+              </div>
+            </div>
+          </>
+        )}
       </ModalDialog>
     </div>
   );

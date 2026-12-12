@@ -1,4 +1,5 @@
 import {
+  ArrowDown,
   ArrowUp,
   ChevronDown,
   Copy,
@@ -185,6 +186,7 @@ export const AppIcons = {
   Todo: ListTodo,
   Goal: Sparkles,
   Promote: ArrowUp,
+  Demote: ArrowDown,
   Pin,
   Unpin: PinOff,
   JumpToBottom: MioScrollToBottomIcon,

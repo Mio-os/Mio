@@ -1,0 +1,176 @@
+import { useEffect, useState } from "react";
+import type { NodeFileStat, NodeFileText } from "@/api/runtimeTypes";
+import { IconButton } from "@/designsystem/components/IconButton";
+import { ModalDialog } from "@/designsystem/components/ModalDialog";
+import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { GHOST_BTN_CLS, PRIMARY_BTN_CLS, showToast } from "@/designsystem";
+import { formatBytes } from "@/shared/node/DisconnectedCard";
+import { useNodeStore } from "@/store/nodeStore";
+
+interface NodeFilePreviewModalProps {
+  open: boolean;
+  path: string;
+  title?: string;
+  onClose: () => void;
+}
+
+/**
+ * 节点受控文件预览弹窗（用于消息内 `deliverable` 交付卡一键查看文本/图片或下载到本地）。
+ */
+export function NodeFilePreviewModal({
+  open,
+  path,
+  title,
+  onClose,
+}: NodeFilePreviewModalProps) {
+  const client = useNodeStore((s) => s.client);
+  const [stat, setStat] = useState<NodeFileStat | null>(null);
+  const [textData, setTextData] = useState<NodeFileText | null>(null);
+  const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open || !path || !client) return;
+    let cancelled = false;
+    let objUrl: string | null = null;
+    setLoading(true);
+    setError(null);
+    setStat(null);
+    setTextData(null);
+    setImageUrl(null);
+
+    (async () => {
+      try {
+        const st = await client.statNodeFile(path);
+        if (cancelled) return;
+        setStat(st);
+        if (st.isText) {
+          const txt = await client.readNodeFileText(path, 512 * 1024);
+          if (!cancelled) setTextData(txt);
+        } else if (st.mimeType.startsWith("image/")) {
+          const blob = await client.fetchNodeFileRaw(path);
+          if (!cancelled) {
+            objUrl = URL.createObjectURL(blob);
+            setImageUrl(objUrl);
+          }
+        }
+      } catch (e) {
+        if (!cancelled) setError(e instanceof Error ? e.message : String(e));
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      if (objUrl) URL.revokeObjectURL(objUrl);
+    };
+  }, [open, path, client]);
+
+  async function handleDownload() {
+    if (!client || !path || downloading) return;
+    setDownloading(true);
+    try {
+      const blob = await client.fetchNodeFileRaw(path);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = stat?.name || path.split(/[\\/]/).pop() || "deliverable";
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("已触发文件下载", "success");
+    } catch (e) {
+      showToast(`下载失败：${e instanceof Error ? e.message : String(e)}`, "error");
+    } finally {
+      setDownloading(false);
+    }
+  }
+
+  return (
+    <ModalDialog
+      open={open}
+      onClose={onClose}
+      maxWidthClass="max-w-[min(780px,calc(100vw-48px))]"
+    >
+      <div className="flex h-[52px] items-center justify-between gap-2 border-b border-[var(--mio-border)]/70 pl-5 pr-3">
+        <div className="min-w-0">
+          <div className="truncate text-[14.5px] font-semibold text-[var(--mio-text)]">
+            {title || stat?.name || path.split(/[\\/]/).pop() || "文件预览"}
+          </div>
+          <div className="truncate font-mono text-[11px] text-[var(--mio-text-muted)]">
+            {path}
+            {stat ? ` · ${formatBytes(stat.sizeBytes)} · ${stat.mimeType}` : ""}
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {textData && (
+            <button
+              type="button"
+              onClick={() => {
+                void navigator.clipboard.writeText(textData.text).catch(() => {});
+                showToast("已复制文件内容", "success");
+              }}
+              className={GHOST_BTN_CLS}
+            >
+              复制
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={downloading || !client}
+            onClick={() => void handleDownload()}
+            className={PRIMARY_BTN_CLS}
+          >
+            {downloading ? "下载中…" : "下载"}
+          </button>
+          <IconButton label="关闭" size="sm" onClick={onClose}>
+            <AppIcons.Close className="h-4 w-4" />
+          </IconButton>
+        </div>
+      </div>
+
+      <div className="mio-scroll-hidden max-h-[70vh] overflow-auto p-4">
+        {loading && (
+          <div className="flex items-center justify-center gap-2 py-12 text-[13px] text-[var(--mio-text-muted)]">
+            <AppIcons.Loading className="h-4 w-4 animate-spin text-[var(--mio-accent)]" />
+            <span>正在读取文件…</span>
+          </div>
+        )}
+
+        {error && (
+          <div className="rounded-[12px] border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3.5 py-2.5 text-[12.5px] text-[var(--mio-danger)]">
+            {error}
+          </div>
+        )}
+
+        {!loading && !error && imageUrl && (
+          <div className="flex justify-center">
+            <img src={imageUrl} alt={stat?.name || "图片预览"} className="max-h-[60vh] max-w-full rounded-[10px]" />
+          </div>
+        )}
+
+        {!loading && !error && textData && (
+          <div className="space-y-2">
+            {textData.truncated && (
+              <div className="text-[11.5px] text-[var(--mio-text-muted)]">
+                文件较大，当前预览前 {formatBytes(textData.text.length)}（总计{" "}
+                {formatBytes(textData.totalBytes)}），点击右上角「下载」获取完整文件。
+              </div>
+            )}
+            <pre className="mio-slot-code-block m-0 select-text overflow-x-auto rounded-[12px] p-3.5 font-mono text-[12px] leading-relaxed whitespace-pre-wrap break-words text-[var(--mio-text)]">
+              {textData.text}
+            </pre>
+          </div>
+        )}
+
+        {!loading && !error && stat && !textData && !imageUrl && (
+          <div className="py-10 text-center text-[13px] text-[var(--mio-text-muted)]">
+            二进制文件（{stat.mimeType}，{formatBytes(stat.sizeBytes)}），请点击右上角「下载」查看。
+          </div>
+        )}
+      </div>
+    </ModalDialog>
+  );
+}

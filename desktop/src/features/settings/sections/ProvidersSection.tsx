@@ -3,6 +3,7 @@ import type { ModelInfo, ModelType, Provider, ProviderType } from "@/api/types";
 import { CardGroup } from "@/designsystem/components/CardGroup";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { EntityIcon } from "@/designsystem/components/EntityIcon";
+import { IconButton } from "@/designsystem/components/IconButton";
 import { ListRow } from "@/designsystem/components/ListRow";
 import { SegmentedPill, type SegmentedOption } from "@/designsystem/components/SegmentedPill";
 import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
@@ -192,6 +193,23 @@ export function ProvidersSection({ createSignal }: ProvidersSectionProps) {
     }
   }
 
+  async function handleMoveProvider(delta: -1 | 1) {
+    if (!client || !draft) return;
+    const idx = providers.findIndex((p) => p.id === draft.id);
+    const nextIdx = idx + delta;
+    if (idx < 0 || nextIdx < 0 || nextIdx >= providers.length) return;
+    const next = [...providers];
+    const [picked] = next.splice(idx, 1);
+    next.splice(nextIdx, 0, picked);
+    setProviders(next);
+    try {
+      await client.reorderProviders(next.map((p) => p.id));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      await reload(draft.id);
+    }
+  }
+
   async function handleTest() {
     if (!client || !draft) return;
     setBusy(true);
@@ -371,15 +389,37 @@ export function ProvidersSection({ createSignal }: ProvidersSectionProps) {
                     </div>
                   </div>
                 </div>
-                <SegmentedPill
-                  value={detailTab}
-                  options={DETAIL_TABS}
-                  onChange={(t) => {
-                    setDetailTab(t);
-                    setEditingModel(null);
-                  }}
-                  size="sm"
-                />
+                <div className="flex items-center gap-2">
+                  {isSavedProvider && providers.length > 1 && (
+                    <div className="flex items-center gap-0.5">
+                      <IconButton
+                        label="排序上移"
+                        size="sm"
+                        disabled={providers[0]?.id === draft.id}
+                        onClick={() => void handleMoveProvider(-1)}
+                      >
+                        <AppIcons.Promote className="h-3.5 w-3.5" />
+                      </IconButton>
+                      <IconButton
+                        label="排序下移"
+                        size="sm"
+                        disabled={providers[providers.length - 1]?.id === draft.id}
+                        onClick={() => void handleMoveProvider(1)}
+                      >
+                        <AppIcons.Demote className="h-3.5 w-3.5" />
+                      </IconButton>
+                    </div>
+                  )}
+                  <SegmentedPill
+                    value={detailTab}
+                    options={DETAIL_TABS}
+                    onChange={(t) => {
+                      setDetailTab(t);
+                      setEditingModel(null);
+                    }}
+                    size="sm"
+                  />
+                </div>
               </div>
 
               {detailTab === "config" ? (

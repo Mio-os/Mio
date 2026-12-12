@@ -1,21 +1,10 @@
-import { useEffect, useRef, useState } from "react";
-import type {
-  McpServer,
-  McpTransport,
-  ToolCatalogItem,
-  WebSearchSettings,
-} from "@/api/configTypes";
-import { CardGroup } from "@/designsystem/components/CardGroup";
-import { EmptyState } from "@/designsystem/components/EmptyState";
-import { IconButton } from "@/designsystem/components/IconButton";
-import { ListRow } from "@/designsystem/components/ListRow";
-import { ModalDialog } from "@/designsystem/components/ModalDialog";
-import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { useEffect, useState } from "react";
+import type { ToolCatalogItem } from "@/api/configTypes";
+import { DisconnectedCard } from "@/shared/node/DisconnectedCard";
 import { useNodeStore } from "@/store/nodeStore";
 import { LocalToolsCatalogPanel } from "./LocalToolsCatalogPanel";
-import { FIELD_CLS, FieldLabel, GHOST_BTN_CLS, PRIMARY_BTN_CLS, StatusBanner } from "@/designsystem";
-import { DisconnectedCard } from "@/shared/node/DisconnectedCard";
+import { McpServersPanel } from "./McpServersPanel";
+import { WebSearchPanel } from "./WebSearchPanel";
 
 interface ToolsMcpSectionProps {
   mode: "mcp" | "catalog" | "search";
@@ -23,203 +12,31 @@ interface ToolsMcpSectionProps {
 }
 
 /**
- * 工具与 MCP 子页簇：由左侧树形二级展开拆为 MCP 服务 / 工具目录 / 联网搜索。
+ * 工具与 MCP 子页簇：由左侧树形二级展开拆为 MCP 服务 / 本地工具目录 / 联网搜索。
  */
 export function ToolsMcpSection({ mode, createSignal }: ToolsMcpSectionProps) {
   const client = useNodeStore((s) => s.client);
-  const [servers, setServers] = useState<McpServer[]>([]);
   const [catalog, setCatalog] = useState<ToolCatalogItem[]>([]);
-  const [webSearch, setWebSearch] = useState<WebSearchSettings>({ services: [] });
-  const [createOpen, setCreateOpen] = useState(false);
-  const [newName, setNewName] = useState("");
-  const [newTransport, setNewTransport] = useState<McpTransport>("HTTP");
-  const [newUrl, setNewUrl] = useState("");
-  const [notice, setNotice] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const lastSignalRef = useRef(createSignal);
 
-  async function reload() {
+  async function reloadCatalog() {
     if (!client) return;
-    const [m, c, w] = await Promise.all([
-      client.listMcpServers(),
-      client.listToolCatalog(),
-      client.getWebSearchSettings(),
-    ]);
-    setServers(m);
-    setCatalog(c);
-    setWebSearch(w);
+    setCatalog(await client.listToolCatalog().catch(() => []));
   }
 
   useEffect(() => {
     if (!client) return;
-    reload().catch((e) => setError(String(e)));
+    void reloadCatalog();
   }, [client]);
-
-  useEffect(() => {
-    if (mode === "mcp" && createSignal > lastSignalRef.current) {
-      setNewName("");
-      setNewTransport("HTTP");
-      setNewUrl("");
-      setCreateOpen(true);
-    }
-    lastSignalRef.current = createSignal;
-  }, [createSignal, mode]);
 
   if (!client) return <DisconnectedCard />;
 
-  async function handleAddMcp() {
-    if (!client || !newName.trim() || !newUrl.trim()) return;
-    try {
-      await client.upsertMcpServer({
-        id: `mcp-${Date.now()}`,
-        name: newName.trim(),
-        transport: newTransport,
-        url: newTransport === "STDIO" ? "" : newUrl.trim(),
-        command: newTransport === "STDIO" ? newUrl.trim() : "",
-        args: [],
-        headersJson: "",
-        enabled: true,
-      });
-      setCreateOpen(false);
-      await reload();
-      setNotice("MCP 服务器已保存");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  }
-
   if (mode === "mcp") {
-    return (
-      <div className="flex flex-col gap-4">
-        <StatusBanner error={error} notice={notice} />
-        <CardGroup title={`MCP 服务（${servers.length}）`} padding="list" divided>
-          {servers.length === 0 ? (
-            <EmptyState className="py-8" />
-          ) : (
-            servers.map((s) => (
-              <ListRow
-                key={s.id}
-                appearance="grouped"
-                leading={<AppIcons.Plugin className="h-[18px] w-[18px] text-[var(--mio-accent)]" />}
-                title={s.name}
-                badge={
-                  <span className="rounded-full bg-[var(--mio-surface-container)] px-2 py-0.5 text-[10.5px] text-[var(--mio-text-muted)]">
-                    {s.transport}
-                  </span>
-                }
-                subtitle={<span className="font-mono">{s.url || s.command}</span>}
-                trailing={
-                  <>
-                    <TactileSwitch
-                      checked={s.enabled}
-                      onChange={(enabled) =>
-                        void client.upsertMcpServer({ ...s, enabled }).then(() => reload())
-                      }
-                      label={s.name}
-                    />
-                    <IconButton
-                      label="删除 MCP"
-                      size="sm"
-                      danger
-                      onClick={() => void client.deleteMcpServer(s.id).then(() => reload())}
-                    >
-                      <AppIcons.Delete className="h-3.5 w-3.5" />
-                    </IconButton>
-                  </>
-                }
-              />
-            ))
-          )}
-        </CardGroup>
-
-        <ModalDialog open={createOpen} onClose={() => setCreateOpen(false)} maxWidthClass="max-w-[440px]">
-          <div className="flex h-[52px] items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
-            <span className="text-[15px] font-semibold text-[var(--mio-text)]">新建 MCP 服务</span>
-            <IconButton label="关闭" size="sm" onClick={() => setCreateOpen(false)}>
-              <AppIcons.Close className="h-4 w-4" />
-            </IconButton>
-          </div>
-          <div className="flex flex-col gap-3.5 p-5">
-            <FieldLabel label="名称">
-              <input autoFocus value={newName} onChange={(e) => setNewName(e.target.value)} className={FIELD_CLS} />
-            </FieldLabel>
-            <FieldLabel label="协议">
-              <select
-                value={newTransport}
-                onChange={(e) => setNewTransport(e.target.value as McpTransport)}
-                className={FIELD_CLS}
-              >
-                <option value="HTTP">HTTP</option>
-                <option value="SSE">SSE</option>
-                <option value="STDIO">STDIO</option>
-              </select>
-            </FieldLabel>
-            <FieldLabel label={newTransport === "STDIO" ? "启动命令" : "服务 URL"}>
-              <input
-                value={newUrl}
-                onChange={(e) => setNewUrl(e.target.value)}
-                placeholder={newTransport === "STDIO" ? "npx -y @modelcontextprotocol/..." : "http://127.0.0.1:3100/mcp"}
-                className={`${FIELD_CLS} font-mono`}
-              />
-            </FieldLabel>
-            <div className="flex justify-end gap-2 pt-1">
-              <button type="button" onClick={() => setCreateOpen(false)} className={GHOST_BTN_CLS}>
-                取消
-              </button>
-              <button
-                type="button"
-                disabled={!newName.trim() || !newUrl.trim()}
-                onClick={() => void handleAddMcp()}
-                className={PRIMARY_BTN_CLS}
-              >
-                添加
-              </button>
-            </div>
-          </div>
-        </ModalDialog>
-      </div>
-    );
+    return <McpServersPanel createSignal={createSignal} onChanged={() => void reloadCatalog()} />;
   }
 
   if (mode === "catalog") {
     return <LocalToolsCatalogPanel catalog={catalog} />;
   }
 
-  return (
-    <CardGroup title="联网搜索" padding="list" divided>
-      {webSearch.services.length === 0 ? (
-        <EmptyState className="py-8" />
-      ) : (
-        webSearch.services.map((svc) => {
-          const title = svc.displayName || svc.toolName || svc.id;
-          const engine = svc.connection?.engine || "";
-          return (
-            <ListRow
-              key={svc.id}
-              appearance="grouped"
-              leading={<AppIcons.Browser className="h-[18px] w-[18px] text-[var(--mio-accent)]" />}
-              title={title}
-              badge={
-                engine ? (
-                  <span className="rounded-full bg-[var(--mio-surface-container)] px-2 py-0.5 font-mono text-[10.5px] text-[var(--mio-text-muted)]">
-                    {engine}
-                  </span>
-                ) : undefined
-              }
-              subtitle={svc.description || svc.toolName || undefined}
-              trailing={
-                <TactileSwitch
-                  checked={svc.enabled}
-                  onChange={(enabled) =>
-                    void client.toggleWebSearchService(svc.id, enabled).then(() => reload())
-                  }
-                  label={title}
-                />
-              }
-            />
-          );
-        })
-      )}
-    </CardGroup>
-  );
+  return <WebSearchPanel createSignal={createSignal} onChanged={() => void reloadCatalog()} />;
 }

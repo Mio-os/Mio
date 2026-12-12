@@ -24,6 +24,8 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
   const [newName, setNewName] = useState("");
   const [activeBase, setActiveBase] = useState<KnowledgeBase | null>(null);
   const [docs, setDocs] = useState<KnowledgeDocument[]>([]);
+  const [staleCount, setStaleCount] = useState(0);
+  const [renamingDoc, setRenamingDoc] = useState<{ id: string; name: string } | null>(null);
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<KnowledgeSearchHit[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
@@ -50,12 +52,23 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
 
   if (!client) return <DisconnectedCard />;
 
+  async function refreshActiveBase(baseId: string) {
+    if (!client) return;
+    const [nextDocs, stale] = await Promise.all([
+      client.listKnowledgeDocuments(baseId),
+      client.getKnowledgeStaleCount(baseId),
+    ]);
+    setDocs(nextDocs);
+    setStaleCount(stale);
+  }
+
   async function openDetail(kb: KnowledgeBase) {
     if (!client) return;
     setActiveBase(kb);
     setQuery("");
     setHits([]);
-    setDocs(await client.listKnowledgeDocuments(kb.id));
+    setRenamingDoc(null);
+    await refreshActiveBase(kb.id);
   }
 
   async function handleCreate() {
@@ -182,9 +195,16 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
             </div>
             <div className="flex max-h-[72vh] flex-col gap-4 overflow-y-auto p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[13px] font-semibold text-[var(--mio-text)]">
-                  文档（{docs.length}）
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="text-[13px] font-semibold text-[var(--mio-text)]">
+                    文档（{docs.length}）
+                  </span>
+                  {staleCount > 0 && (
+                    <span className="rounded-full bg-[var(--mio-accent-soft)]/80 px-2 py-0.5 text-[11px] font-medium text-[var(--mio-accent-soft-fg)]">
+                      {staleCount} 份待重建索引
+                    </span>
+                  )}
+                </div>
                 <div className="flex items-center gap-2">
                   <label className={GHOST_BTN_CLS}>
                     <span>导入文档</span>
@@ -203,7 +223,10 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
                     onClick={() =>
                       void client
                         .rebuildKnowledgeBase(activeBase.id)
-                        .then(() => setNotice("已触发索引重建"))
+                        .then(() => {
+                          setNotice("已触发索引重建");
+                          return refreshActiveBase(activeBase.id);
+                        })
                     }
                     className={GHOST_BTN_CLS}
                   >
@@ -218,9 +241,52 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
                 <div className="divide-y divide-[var(--mio-border)]/60">
                   {docs.map((d) => (
                     <div key={d.id} className="flex items-center justify-between gap-2 py-2 text-[12.5px]">
-                      <span className="truncate text-[var(--mio-text)]">{d.name}</span>
-                      <div className="flex items-center gap-2">
+                      {renamingDoc?.id === d.id ? (
+                        <input
+                          autoFocus
+                          value={renamingDoc.name}
+                          onChange={(e) => setRenamingDoc({ ...renamingDoc, name: e.target.value })}
+                          onBlur={() => {
+                            const nextName = renamingDoc.name.trim();
+                            setRenamingDoc(null);
+                            if (nextName && nextName !== d.name) {
+                              void client
+                                .renameKnowledgeDocument(d.id, nextName)
+                                .then(() => refreshActiveBase(activeBase.id));
+                            }
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                            if (e.key === "Escape") setRenamingDoc(null);
+                          }}
+                          className={`${FIELD_CLS} flex-1 py-1`}
+                        />
+                      ) : (
+                        <span className="truncate text-[var(--mio-text)]">{d.name}</span>
+                      )}
+                      <div className="flex shrink-0 items-center gap-1.5">
                         <span className="text-[11px] text-[var(--mio-text-muted)]">{d.status}</span>
+                        <IconButton
+                          label="重试索引"
+                          size="sm"
+                          onClick={() =>
+                            void client
+                              .retryKnowledgeDocument(d.id)
+                              .then(() => {
+                                setNotice(`已重试索引：${d.name}`);
+                                return refreshActiveBase(activeBase.id);
+                              })
+                          }
+                        >
+                          <AppIcons.Refresh className="h-3.5 w-3.5" />
+                        </IconButton>
+                        <IconButton
+                          label="重命名文档"
+                          size="sm"
+                          onClick={() => setRenamingDoc({ id: d.id, name: d.name })}
+                        >
+                          <AppIcons.Edit className="h-3.5 w-3.5" />
+                        </IconButton>
                         <IconButton
                           label="删除文档"
                           size="sm"
@@ -228,8 +294,7 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
                           onClick={() =>
                             void client
                               .deleteKnowledgeDocument(d.id)
-                              .then(() => client.listKnowledgeDocuments(activeBase.id))
-                              .then(setDocs)
+                              .then(() => refreshActiveBase(activeBase.id))
                           }
                         >
                           <AppIcons.Delete className="h-3.5 w-3.5" />
