@@ -11,7 +11,6 @@ import type {
   ToolApprovalInfo,
 } from "@/api/types";
 import { showToast } from "@/designsystem";
-import { EmptyState } from "@/designsystem/components/EmptyState";
 import { Popover } from "@/designsystem/components/Popover";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { ModelBrandIcon } from "@/designsystem/icons/ModelBrandIcon";
@@ -19,14 +18,13 @@ import { useNodeStore } from "@/store/nodeStore";
 import { startVoiceRecording, type ActiveVoiceRecorder } from "@/shared/voice/voiceRuntime";
 import { ChatInteractionDock } from "./ChatInteractionDock";
 import { ChatStatusStrip } from "./ChatStatusStrip";
-
-interface StagedAttachment {
-  id: string;
-  kind: "image" | "document";
-  name: string;
-  previewUrl?: string;
-  part: ChatMessagePart;
-}
+import {
+  makeAttachmentId,
+  prepareImageDataUrl,
+  type StagedAttachment,
+} from "./composerAttachments";
+import { ComposerModelPopover } from "./ComposerModelPopover";
+import { InAppFilesModal } from "./InAppFilesModal";
 
 interface ComposerBarProps {
   activeSessionId?: string | null;
@@ -60,45 +58,11 @@ interface ComposerBarProps {
   onAnswerQuestion?: (questionId: string, answer: string) => Promise<void>;
 }
 
-function readFileAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ""));
-    reader.onerror = () => reject(new Error("读取图片失败"));
-    reader.readAsDataURL(file);
-  });
-}
-
-async function prepareImageDataUrl(file: File): Promise<string> {
-  const raw = await readFileAsDataUrl(file);
-  if (file.size <= 1_500_000 || file.type === "image/gif") return raw;
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => {
-      const maxEdge = 1920;
-      const scale = Math.min(1, maxEdge / Math.max(img.width, img.height));
-      const w = Math.max(1, Math.round(img.width * scale));
-      const h = Math.max(1, Math.round(img.height * scale));
-      const canvas = document.createElement("canvas");
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) {
-        resolve(raw);
-        return;
-      }
-      ctx.drawImage(img, 0, 0, w, h);
-      resolve(canvas.toDataURL("image/jpeg", 0.88));
-    };
-    img.onerror = () => resolve(raw);
-    img.src = raw;
-  });
-}
-
 /**
  * 悬浮大圆角输入舱：
- * - 左下保留模型品牌按钮 + 附件上传按钮（支持选图/选文件/Ctrl+V 粘贴截图）；
- * - 生成中支持继续输入排队插话（Enter / 排队钮），并在上方挂接任务进度条、排队队列与审批交互卡。
+ * - 左下保留模型品牌与思考档位按钮；
+ * - 右下紧贴发送/停止左侧排布语音录入（ASR）与 `+` 附件菜单（图库 / 文件 / 应用内，1:1 对齐安卓）；
+ * - 生成中支持继续输入排队插话，并在上方挂接任务进度条、排队队列与审批交互卡。
  */
 export function ComposerBar({
   activeSessionId = null,
@@ -134,8 +98,11 @@ export function ComposerBar({
   const [recording, setRecording] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
   const [modelPopoverOpen, setModelPopoverOpen] = useState(false);
+  const [attachMenuOpen, setAttachMenuOpen] = useState(false);
+  const [inAppModalOpen, setInAppModalOpen] = useState(false);
   const recorderRef = useRef<ActiveVoiceRecorder | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
 
@@ -169,7 +136,7 @@ export function ComposerBar({
     setUploadingCount((c) => c + files.length);
     for (const file of files) {
       try {
-        const id = `att-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+        const id = makeAttachmentId();
         if (file.type.startsWith("image/")) {
           const dataUrl = await prepareImageDataUrl(file);
           setAttachments((prev) => [
@@ -365,6 +332,18 @@ export function ComposerBar({
         />
 
         <input
+          ref={imageInputRef}
+          type="file"
+          accept="image/*"
+          multiple
+          className="hidden"
+          onChange={(e) => {
+            const list = Array.from(e.target.files ?? []);
+            e.target.value = "";
+            void addFiles(list);
+          }}
+        />
+        <input
           ref={fileInputRef}
           type="file"
           multiple
@@ -377,6 +356,7 @@ export function ComposerBar({
         />
 
         <div className="mt-2.5 flex select-none items-center justify-between gap-3">
+          {/* 左侧：干净的模型与思考档位切换入口 */}
           <div className="relative flex items-center gap-1.5">
             <button
               type="button"
@@ -392,19 +372,32 @@ export function ComposerBar({
               />
             </button>
 
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={(e) => {
-                e.currentTarget.blur();
-                fileInputRef.current?.click();
-              }}
-              aria-label="添加图片或文档附件"
-              title="添加图片、MP4 或文档附件"
-              className="mio-tactile inline-flex h-[38px] w-[38px] cursor-pointer items-center justify-center rounded-full bg-[var(--mio-surface-elevated)]/90 text-[var(--mio-text-muted)] transition-colors disabled:opacity-40"
-            >
-              <AppIcons.Attach className="h-[19px] w-[19px]" />
-            </button>
+            <ComposerModelPopover
+              open={modelPopoverOpen}
+              onClose={() => setModelPopoverOpen(false)}
+              modelList={modelList}
+              activeModel={activeModel}
+              thinkingLevels={thinkingLevels}
+              thinkingIndex={thinkingIndex}
+              onSelectModel={onSelectModel}
+              onSelectThinking={onSelectThinking}
+            />
+          </div>
+
+          {/* 右侧：语音 + 加号（图库/文件/应用内） + 排队 + 发送/停止 */}
+          <div className="flex items-center gap-1.5">
+            {generating && hasContent && onEnqueue && activeSessionId && (
+              <button
+                type="button"
+                disabled={disabled || uploadingCount > 0}
+                onClick={() => void submit()}
+                title="加入排队队列，当前轮结束后自动发送 (Enter)"
+                className="mio-tactile inline-flex h-[34px] cursor-pointer items-center gap-1 rounded-full bg-[var(--mio-accent-soft)]/90 px-3 text-[12px] font-medium text-[var(--mio-accent-soft-fg)] disabled:opacity-40"
+              >
+                <AppIcons.Send className="h-3.5 w-3.5" />
+                <span>排队</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -427,113 +420,66 @@ export function ComposerBar({
               )}
             </button>
 
-            <Popover
-              open={modelPopoverOpen}
-              onClose={() => setModelPopoverOpen(false)}
-              align="left"
-              side="top"
-              widthClass="w-[min(300px,calc(100vw-48px))]"
-            >
-              <div className="flex flex-col gap-2.5 p-1">
-                <div className="flex flex-col gap-1">
-                  <div className="flex items-center gap-1.5 px-1 text-[11.5px] font-medium text-[var(--mio-text-muted)]">
-                    <AppIcons.Thinking className="h-3.5 w-3.5 text-[var(--mio-accent)]" />
-                    <span>思考档位</span>
-                  </div>
-                  <div
-                    style={{
-                      boxShadow: "var(--mio-shadow-inset)",
-                      gridTemplateColumns: `repeat(${Math.max(1, thinkingLevels.length)}, minmax(0, 1fr))`,
-                    }}
-                    className="grid rounded-[10px] bg-[var(--mio-surface-container)] p-0.5"
-                  >
-                    {thinkingLevels.map((lvl, idx) => {
-                      const active = thinkingIndex === idx;
-                      return (
-                        <button
-                          key={`${lvl.label}-${idx}`}
-                          type="button"
-                          onClick={() => onSelectThinking(idx)}
-                          className={`mio-tactile h-7 cursor-pointer rounded-[8px] text-[11.5px] transition-all ${
-                            active
-                              ? "bg-[var(--mio-surface)] font-medium text-[var(--mio-accent)] shadow-[0_1px_3px_rgba(0,0,0,0.12)]"
-                              : "text-[var(--mio-text-muted)]"
-                          }`}
-                        >
-                          {lvl.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="h-px bg-[var(--mio-border)]/70" />
-
-                <div className="mio-scroll-hidden flex max-h-[220px] flex-col gap-0.5 overflow-y-auto">
-                  <div className="px-1 pb-0.5 text-[11.5px] font-medium text-[var(--mio-text-muted)]">
-                    切换模型
-                  </div>
-                  {modelList.length === 0 ? (
-                    <EmptyState className="px-2 py-2" />
-                  ) : (
-                    modelList.map((m) => {
-                      const selected = m.id === activeModel?.id;
-                      return (
-                        <button
-                          key={m.id}
-                          type="button"
-                          onClick={() => {
-                            onSelectModel(m.id);
-                            setModelPopoverOpen(false);
-                          }}
-                          className={`mio-pressable flex w-full cursor-pointer items-center justify-between gap-2 rounded-[10px] px-2.5 py-2 text-left transition-colors ${
-                            selected
-                              ? "bg-[var(--mio-accent-soft)]/70 text-[var(--mio-accent-soft-fg)]"
-                              : ""
-                          }`}
-                        >
-                          <div className="flex min-w-0 items-center gap-2">
-                            <ModelBrandIcon
-                              wireId={m.wireId}
-                              name={m.name}
-                              className="h-4 w-4 shrink-0"
-                            />
-                            <div className="min-w-0">
-                              <div className="truncate text-[12.5px] font-medium">
-                                {m.name || m.wireId}
-                              </div>
-                              {m.providerName && (
-                                <div className="truncate text-[11px] opacity-70">
-                                  {m.providerName}
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                          {selected && (
-                            <AppIcons.Copied className="h-4 w-4 shrink-0 text-[var(--mio-accent)]" />
-                          )}
-                        </button>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-            </Popover>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {generating && hasContent && onEnqueue && activeSessionId && (
+            <div className="relative">
               <button
                 type="button"
-                disabled={disabled || uploadingCount > 0}
-                onClick={() => void submit()}
-                title="加入排队队列，当前轮结束后自动发送 (Enter)"
-                className="mio-tactile inline-flex h-[34px] cursor-pointer items-center gap-1 rounded-full bg-[var(--mio-accent-soft)]/90 px-3 text-[12px] font-medium text-[var(--mio-accent-soft-fg)] disabled:opacity-40"
+                disabled={disabled}
+                onClick={() => setAttachMenuOpen((v) => !v)}
+                aria-label="添加图片、文件或应用内资源"
+                title="添加图片、文件或应用内资源"
+                className={`mio-tactile inline-flex h-[38px] w-[38px] cursor-pointer items-center justify-center rounded-full transition-colors disabled:opacity-40 ${
+                  attachMenuOpen
+                    ? "bg-[var(--mio-accent-soft)] text-[var(--mio-accent)]"
+                    : "bg-[var(--mio-surface-elevated)]/90 text-[var(--mio-text-muted)]"
+                }`}
               >
-                <AppIcons.Send className="h-3.5 w-3.5" />
-                <span>排队</span>
+                <AppIcons.Add className="h-[19px] w-[19px]" />
               </button>
-            )}
+
+              <Popover
+                open={attachMenuOpen}
+                onClose={() => setAttachMenuOpen(false)}
+                align="right"
+                side="top"
+                widthClass="w-auto"
+              >
+                <div className="flex items-center gap-1 p-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAttachMenuOpen(false);
+                      imageInputRef.current?.click();
+                    }}
+                    className="mio-tactile flex w-[64px] cursor-pointer flex-col items-center gap-1 rounded-[12px] py-2 text-[var(--mio-text)]"
+                  >
+                    <AppIcons.Image className="h-[20px] w-[20px] text-[var(--mio-text-muted)]" />
+                    <span className="text-[11.5px]">图库</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAttachMenuOpen(false);
+                      fileInputRef.current?.click();
+                    }}
+                    className="mio-tactile flex w-[64px] cursor-pointer flex-col items-center gap-1 rounded-[12px] py-2 text-[var(--mio-text)]"
+                  >
+                    <AppIcons.Attach className="h-[20px] w-[20px] text-[var(--mio-text-muted)]" />
+                    <span className="text-[11.5px]">文件</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAttachMenuOpen(false);
+                      setInAppModalOpen(true);
+                    }}
+                    className="mio-tactile flex w-[64px] cursor-pointer flex-col items-center gap-1 rounded-[12px] py-2 text-[var(--mio-text)]"
+                  >
+                    <AppIcons.ViewTrace className="h-[20px] w-[20px] text-[var(--mio-text-muted)]" />
+                    <span className="text-[11.5px]">应用内</span>
+                  </button>
+                </div>
+              </Popover>
+            </div>
             {generating ? (
               <button
                 type="button"
@@ -565,6 +511,11 @@ export function ComposerBar({
           </div>
         </div>
       </div>
+      <InAppFilesModal
+        open={inAppModalOpen}
+        onClose={() => setInAppModalOpen(false)}
+        onConfirm={(picked) => setAttachments((prev) => [...prev, ...picked])}
+      />
     </div>
   );
 }
