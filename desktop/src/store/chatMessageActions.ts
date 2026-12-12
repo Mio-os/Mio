@@ -424,3 +424,64 @@ export async function runDeleteSession(
     set({ bannerError: err instanceof Error ? err.message : String(err) });
   }
 }
+
+/** 批量置顶或取消置顶多个会话。 */
+export async function runBatchPinSessions(
+  set: SetState,
+  client: MioBackendClient | null,
+  ids: string[],
+  pinned: boolean,
+): Promise<void> {
+  if (!client || ids.length === 0) return;
+  try {
+    await client.batchPinSessions(ids, pinned);
+    const sessions = await client.listSessions();
+    set({ sessions, bannerError: null });
+  } catch (err) {
+    set({ bannerError: `批量置顶失败：${err instanceof Error ? err.message : String(err)}` });
+  }
+}
+
+/** 批量删除多个会话；若当前正在浏览的会话在删除清单中则清空时间线。 */
+export async function runBatchDeleteSessions(
+  set: SetState,
+  get: GetState,
+  client: MioBackendClient | null,
+  ids: string[],
+): Promise<void> {
+  if (!client || ids.length === 0) return;
+  try {
+    await client.batchDeleteSessions(ids);
+    const idSet = new Set(ids);
+    const remaining = get().sessions.filter((s) => !idSet.has(s.id));
+    const remainingSubs = get().activeSubagents.filter((s) => !idSet.has(s.id));
+    const curSid = get().activeSessionId;
+    const wasActive = Boolean(curSid && idSet.has(curSid));
+    set({
+      sessions: remaining,
+      activeSubagents: remainingSubs,
+      backgroundRevision: get().backgroundRevision + 1,
+      bannerError: null,
+      ...(wasActive
+        ? {
+            activeSessionId: null,
+            viewedSubagent: null,
+            messages: [],
+            versions: {},
+            liveReply: null,
+            activeRunId: null,
+            activeGoal: null,
+            todos: [],
+            pendingQueue: [],
+            liveStats: null,
+            approvalsBySession: {},
+            questionsBySession: {},
+            pendingApprovals: [],
+            pendingQuestions: [],
+          }
+        : {}),
+    });
+  } catch (err) {
+    set({ bannerError: `批量删除失败：${err instanceof Error ? err.message : String(err)}` });
+  }
+}

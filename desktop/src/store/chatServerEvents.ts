@@ -148,6 +148,8 @@ export interface ChatState {
   renameSession: (client: MioBackendClient | null, sessionId: string, title: string) => Promise<void>;
   togglePinSession: (client: MioBackendClient | null, sessionId: string, pinned: boolean) => Promise<void>;
   deleteSession: (client: MioBackendClient | null, sessionId: string) => Promise<void>;
+  batchPinSessions: (client: MioBackendClient | null, ids: string[], pinned: boolean) => Promise<void>;
+  batchDeleteSessions: (client: MioBackendClient | null, ids: string[]) => Promise<void>;
   handleServerEvent: (
     client: MioBackendClient | null,
     env: ServerEventEnvelope,

@@ -10,15 +10,23 @@ import type {
 } from "./creationTypes";
 import type { FlowSnapshot, FlowStreamHandlers } from "./flowTypes";
 import type {
+  AsrTranscribeRequest,
   DataBackupInspection,
+  GeminiVoice,
   McpAppResource,
   McpOAuthCallbackResponse,
   McpOAuthState,
   McpRuntimeSnapshot,
+  MediaImageInfo,
   NodeFileStat,
   NodeFileText,
+  PluginRuntimeStatus,
+  SkillFileEntry,
+  SweepOrphansResponse,
+  TtsSynthesizeRequest,
   VercelGatewayResponse,
   WebSearchQueryResult,
+  WorkEnvExtension,
   WorkEnvFileEntry,
   WorkEnvFileText,
   WorkEnvStats,
@@ -124,6 +132,8 @@ export interface MioBackendClient {
   compressSession(sessionId: string): Promise<CompressResponse>;
   setPinned(sessionId: string, pinned: boolean): Promise<void>;
   deleteSession(sessionId: string): Promise<void>;
+  batchPinSessions(ids: string[], pinned: boolean): Promise<void>;
+  batchDeleteSessions(ids: string[]): Promise<void>;
   watchSession(sessionId: string): Promise<SessionSnapshot>;
   unwatchSession(sessionId: string): Promise<void>;
   getSelection(): Promise<SelectionState>;
@@ -178,6 +188,15 @@ export interface MioBackendClient {
   deleteModel(modelId: string): Promise<void>;
   listVoiceProfiles(): Promise<VoiceProfile[]>;
   saveVoiceProfiles(profiles: VoiceProfile[]): Promise<void>;
+  transcribeAsr(req: AsrTranscribeRequest): Promise<string>;
+  synthesizeTts(req: TtsSynthesizeRequest): Promise<Blob>;
+  listGeminiVoices(profile: VoiceProfile): Promise<GeminiVoice[]>;
+  replicateGeminiVoice(
+    profile: VoiceProfile,
+    name: string,
+    sampleBase64: string,
+    consentBase64: string,
+  ): Promise<GeminiVoice>;
   listImageProfiles(): Promise<AdvancedImageProfile[]>;
   getImageProfileAccess(id: string): Promise<AdvancedImageAccess | null>;
   saveImageProfile(profile: AdvancedImageProfile, apiKey: string): Promise<void>;
@@ -238,9 +257,14 @@ export interface MioBackendClient {
   deleteWebSearchService(serviceId: string): Promise<void>;
   queryWebSearch(connection: WebSearchConnection, query: string, limit?: number): Promise<WebSearchQueryResult>;
   listPlugins(): Promise<InstalledPlugin[]>;
+  listPluginRuntimeStatuses(): Promise<PluginRuntimeStatus[]>;
   stagePluginZip(zipFile: Blob | ArrayBuffer): Promise<StagedPlugin>;
+  cancelPluginStage(stagingPath: string): Promise<void>;
   installPlugin(req: PluginInstallRequest): Promise<PluginManifest>;
   togglePlugin(pluginId: string, enabled: boolean): Promise<void>;
+  togglePluginUi(pluginId: string, enabled: boolean): Promise<void>;
+  fetchPluginUiAsset(pluginId: string, path: string): Promise<Blob>;
+  invokePluginUiAction(pluginId: string, fnName: string, args?: Record<string, unknown>): Promise<unknown>;
   uninstallPlugin(pluginId: string): Promise<void>;
   getPluginConfig(pluginId: string): Promise<Record<string, string>>;
   setPluginConfig(pluginId: string, key: string, value: string): Promise<void>;
@@ -269,6 +293,9 @@ export interface MioBackendClient {
   readBundledSkill(id: string): Promise<string>;
   createSkill(name: string): Promise<boolean>;
   deleteSkill(name: string): Promise<boolean>;
+  listSkillTree(name: string, path?: string): Promise<SkillFileEntry[]>;
+  createSkillFolder(name: string, relPath: string): Promise<boolean>;
+  deleteSkillEntry(name: string, path: string): Promise<boolean>;
   readSkillText(name: string, relPath: string): Promise<string>;
   writeSkillText(name: string, relPath: string, content: string): Promise<boolean>;
 
@@ -305,6 +332,8 @@ export interface MioBackendClient {
   createHostWorkEnv(name: string, hostPath: string, directAccess: boolean): Promise<WorkEnv>;
   renameWorkEnv(id: string, name: string): Promise<void>;
   deleteWorkEnv(id: string): Promise<void>;
+  getWorkEnvExtension(id: string): Promise<WorkEnvExtension>;
+  putWorkEnvExtension(id: string, ext: WorkEnvExtension): Promise<boolean>;
   statNodeFile(path: string): Promise<NodeFileStat>;
   readNodeFileText(path: string, maxBytes?: number): Promise<NodeFileText>;
   fetchNodeFileRaw(path: string): Promise<Blob>;
@@ -337,7 +366,9 @@ export interface MioBackendClient {
   cancelBackup(): Promise<void>;
   scanStorageOrphans(): Promise<OrphanScanReport | null>;
   cleanStorageOrphans(categories?: string[]): Promise<OrphanCleanResult>;
+  sweepAttachmentOrphans(keepYoungerThanMs?: number): Promise<SweepOrphansResponse>;
   listMediaImages(): Promise<MediaImageEntry[]>;
+  getMediaImageInfo(reference: string): Promise<MediaImageInfo>;
   getMediaImageStorage(): Promise<GalleryImageStorage | null>;
   fetchMediaBlob(reference: string): Promise<Blob>;
   uploadMediaImage(base64: string, name?: string): Promise<MediaUploadResult>;
@@ -347,6 +378,14 @@ export interface MioBackendClient {
   generateSimpleImage(req: SimpleImageGenRequest): Promise<Blob>;
   generateAdvancedImage(req: AdvancedImageGenRequest): Promise<Blob>;
   listComfyImageJobs(): Promise<ComfyImageJob[]>;
+  fetchComfyDefinitions(base: string, key?: string): Promise<Record<string, unknown>>;
+  verifyComfyProfile(
+    base: string,
+    key: string,
+    graph: Record<string, unknown>,
+    args?: Record<string, unknown>,
+    video?: boolean,
+  ): Promise<unknown>;
   submitComfyImageJob(req: ComfyImageJobSubmitRequest): Promise<ComfyImageJob>;
   resumeComfyImageJob(id: string, owner?: string): Promise<void>;
   listVideoTasks(): Promise<VideoTask[]>;
@@ -359,6 +398,7 @@ export interface MioBackendClient {
 
   // ── 14. 调试与后台中心（网络抓包、会话运行日志、活体流探针、子代理与后台作业） ──
   listNetworkLogs(): Promise<NetworkLogEntry[]>;
+  fetchNetworkRequestBody(logId: string): Promise<string>;
   clearNetworkLogs(): Promise<void>;
   readSessionLogs(sessionId: string): Promise<SessionLogRecord[]>;
   getPromptSnapshot(hash: string): Promise<string | null>;

@@ -7,19 +7,36 @@ import { useNodeStore } from "@/store/nodeStore";
 import { FIELD_CLS, GHOST_BTN_CLS, StatusBanner } from "@/designsystem";
 import { DisconnectedCard, formatBytes } from "@/shared/node/DisconnectedCard";
 
+function prettyBody(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  if ((trimmed.startsWith("{") && trimmed.endsWith("}")) || (trimmed.startsWith("[") && trimmed.endsWith("]"))) {
+    try {
+      return JSON.stringify(JSON.parse(trimmed), null, 2);
+    } catch {
+      return raw;
+    }
+  }
+  return raw;
+}
+
 /**
- * 设置分区：网络抓包（直连总插座 `/api/v1/network-logs`）。
+ * 设置分区：网络抓包（直连总插座 `/api/v1/network-logs` 与 `/network-logs/{id}/request-body`）。
  */
 export function NetcaptureSection() {
   const client = useNodeStore((s) => s.client);
   const [logs, setLogs] = useState<NetworkLogEntry[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [bodyTab, setBodyTab] = useState<"response" | "request">("response");
+  const [reqBodies, setReqBodies] = useState<Record<string, string>>({});
+  const [loadingReq, setLoadingReq] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function reload() {
     if (!client) return;
     const list = await client.listNetworkLogs();
     setLogs(list);
+    setReqBodies({});
     setSelectedId((prev) => (list.some((x) => x.id === prev) ? prev : (list[0]?.id ?? null)));
   }
 
@@ -27,6 +44,33 @@ export function NetcaptureSection() {
     if (!client) return;
     reload().catch((e) => setError(String(e)));
   }, [client]);
+
+  useEffect(() => {
+    if (!client || bodyTab !== "request" || !selectedId || selectedId in reqBodies) return;
+    let cancelled = false;
+    setLoadingReq(true);
+    client
+      .fetchNetworkRequestBody(selectedId)
+      .then((text) => {
+        if (!cancelled) {
+          setReqBodies((prev) => ({ ...prev, [selectedId]: text }));
+        }
+      })
+      .catch((e) => {
+        if (!cancelled) {
+          setReqBodies((prev) => ({
+            ...prev,
+            [selectedId]: `读取请求体失败：${e instanceof Error ? e.message : String(e)}`,
+          }));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingReq(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [client, bodyTab, selectedId, reqBodies]);
 
   if (!client) return <DisconnectedCard />;
   const selected = logs.find((l) => l.id === selectedId) ?? null;
@@ -86,13 +130,40 @@ export function NetcaptureSection() {
                 <div className="select-text break-all font-mono text-[12px] font-semibold text-[var(--mio-text)]">
                   {selected.method} {selected.url}
                 </div>
-                <div className="text-[11.5px] text-[var(--mio-text-muted)]">
-                  状态：{selected.responseCode ?? "失败"} · 耗时：{selected.durationMs ?? "-"}ms ·
-                  请求：{formatBytes(selected.requestBodyBytes ?? 0)} · 响应：
-                  {formatBytes(selected.responseBodyBytes)}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-[11.5px] text-[var(--mio-text-muted)]">
+                    状态：{selected.responseCode ?? "失败"} · 耗时：{selected.durationMs ?? "-"}ms ·
+                    请求：{formatBytes(selected.requestBodyBytes ?? 0)} · 响应：
+                    {formatBytes(selected.responseBodyBytes)}
+                  </div>
+                  <div className="flex items-center gap-1 rounded-full border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/40 p-0.5 text-[11.5px]">
+                    {(
+                      [
+                        { id: "response", label: "响应体" },
+                        { id: "request", label: "完整请求体" },
+                      ] as const
+                    ).map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setBodyTab(tab.id)}
+                        className={`mio-pressable cursor-pointer rounded-full px-2.5 py-0.5 transition-colors ${
+                          bodyTab === tab.id
+                            ? "bg-[var(--mio-accent-soft)] font-medium text-[var(--mio-accent-soft-fg)]"
+                            : "text-[var(--mio-text-muted)]"
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
                 <pre className="max-h-[300px] select-text overflow-auto rounded-[10px] bg-[var(--mio-surface-container)]/70 p-3 font-mono text-[11.5px] text-[var(--mio-text)]">
-                  {selected.responseBody || selected.error || "(无正文)"}
+                  {bodyTab === "request"
+                    ? loadingReq && !(selected.id in reqBodies)
+                      ? "正在加载完整请求体…"
+                      : prettyBody(reqBodies[selected.id] ?? "") || "(无请求体)"
+                    : prettyBody(selected.responseBody || "") || selected.error || "(无正文)"}
                 </pre>
               </div>
             )}

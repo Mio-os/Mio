@@ -280,6 +280,10 @@ export function AppShell() {
                   nav.setActivePage("chat");
                 }}
                 onDeleteSession={(id) => void chat.deleteSession(node.client, id)}
+                onBatchPinSessions={(ids, pinned) =>
+                  void chat.batchPinSessions(node.client, ids, pinned)
+                }
+                onBatchDeleteSessions={(ids) => void chat.batchDeleteSessions(node.client, ids)}
                 onSelectDockPage={nav.toggleDockPage}
               />
             </div>

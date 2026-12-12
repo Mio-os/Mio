@@ -28,6 +28,9 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
   const client = useNodeStore((s) => s.client);
   const [list, setList] = useState<AdvancedImageProfile[]>([]);
   const [draft, setDraft] = useState<{ profile: AdvancedImageProfile; apiKey: string } | null>(null);
+  const [comfyGraphJson, setComfyGraphJson] = useState("{}");
+  const [comfyBusy, setComfyBusy] = useState(false);
+  const [comfyMsg, setComfyMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -73,7 +76,57 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
   async function openEdit(item: AdvancedImageProfile) {
     if (!client) return;
     const access = await client.getImageProfileAccess(item.id).catch(() => null);
+    setComfyMsg(null);
+    setComfyGraphJson("{}");
     setDraft({ profile: { ...item }, apiKey: access?.apiKey ?? "" });
+  }
+
+  async function handleFetchComfyDefs() {
+    if (!client || !draft) return;
+    setComfyBusy(true);
+    setComfyMsg(null);
+    setError(null);
+    try {
+      const defs = await client.fetchComfyDefinitions(draft.profile.baseUrl, draft.apiKey);
+      const count = defs && typeof defs === "object" ? Object.keys(defs).length : 0;
+      setComfyMsg(`连通成功：读取到 ${count} 个 ComfyUI 节点定义`);
+    } catch (e) {
+      setError(`拉取 ComfyUI 节点定义失败：${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setComfyBusy(false);
+    }
+  }
+
+  async function handleVerifyComfy() {
+    if (!client || !draft) return;
+    let graph: Record<string, unknown>;
+    try {
+      const parsed = JSON.parse(comfyGraphJson || "{}");
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        throw new Error("工作流必须是 JSON 对象");
+      }
+      graph = parsed as Record<string, unknown>;
+    } catch (e) {
+      setError(`工作流 JSON 解析失败：${e instanceof Error ? e.message : String(e)}`);
+      return;
+    }
+    setComfyBusy(true);
+    setComfyMsg(null);
+    setError(null);
+    try {
+      const res = await client.verifyComfyProfile(draft.profile.baseUrl, draft.apiKey, graph);
+      const summary =
+        typeof res === "string"
+          ? res
+          : res && typeof res === "object"
+            ? JSON.stringify(res).slice(0, 160)
+            : "通过";
+      setComfyMsg(`工作流校验完成：${summary}`);
+    } catch (e) {
+      setError(`ComfyUI 工作流校验失败：${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setComfyBusy(false);
+    }
   }
 
   async function handleSave() {
@@ -245,6 +298,44 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
                   className={`${FIELD_CLS} font-mono`}
                 />
               </FieldLabel>
+
+              {draft.profile.protocol === "COMFYUI" && (
+                <div className="flex flex-col gap-2 rounded-[12px] border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[12px] font-medium text-[var(--mio-text)]">
+                      ComfyUI 节点探测与工作流校验
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={comfyBusy || !draft.profile.baseUrl.trim()}
+                        onClick={() => void handleFetchComfyDefs()}
+                        className={GHOST_BTN_CLS}
+                      >
+                        {comfyBusy ? "探测中…" : "拉取节点定义"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={comfyBusy || !draft.profile.baseUrl.trim()}
+                        onClick={() => void handleVerifyComfy()}
+                        className={GHOST_BTN_CLS}
+                      >
+                        校验工作流
+                      </button>
+                    </div>
+                  </div>
+                  <textarea
+                    rows={3}
+                    value={comfyGraphJson}
+                    onChange={(e) => setComfyGraphJson(e.target.value)}
+                    placeholder='{"1": {"class_type": "..."}}'
+                    className={`${FIELD_CLS} resize-y font-mono text-[11.5px]`}
+                  />
+                  {comfyMsg && (
+                    <div className="text-[11.5px] text-[var(--mio-accent)]">{comfyMsg}</div>
+                  )}
+                </div>
+              )}
 
               <div className="flex justify-end gap-2 pt-1">
                 <button type="button" onClick={() => setDraft(null)} className={GHOST_BTN_CLS}>

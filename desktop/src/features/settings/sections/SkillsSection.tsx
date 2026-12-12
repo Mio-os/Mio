@@ -9,6 +9,7 @@ import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useNodeStore } from "@/store/nodeStore";
 import { FIELD_CLS, FieldLabel, GHOST_BTN_CLS, PRIMARY_BTN_CLS, StatusBanner } from "@/designsystem";
 import { DisconnectedCard } from "@/shared/node/DisconnectedCard";
+import { SkillFilesModal } from "./SkillFilesModal";
 
 interface SkillsSectionProps {
   createSignal: number;
@@ -24,8 +25,6 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [editingSkill, setEditingSkill] = useState<string | null>(null);
-  const [content, setContent] = useState("");
-  const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const lastSignalRef = useRef(createSignal);
@@ -53,10 +52,8 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
 
   if (!client) return <DisconnectedCard />;
 
-  async function openEditor(name: string) {
-    if (!client) return;
+  function openEditor(name: string) {
     setEditingSkill(name);
-    setContent(await client.readSkillText(name, "SKILL.md").catch(() => ""));
   }
 
   async function handleCreate() {
@@ -71,20 +68,6 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
     setNewName("");
     await reload();
     setNotice(`已新建技能：${name}`);
-  }
-
-  async function handleSave() {
-    if (!client || !editingSkill) return;
-    setSaving(true);
-    try {
-      await client.writeSkillText(editingSkill, "SKILL.md", content);
-      setEditingSkill(null);
-      setNotice("SKILL.md 已保存");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setSaving(false);
-    }
   }
 
   return (
@@ -178,42 +161,12 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
         </div>
       </ModalDialog>
 
-      {/* 点击列表项呼出：编辑 SKILL.md */}
-      <ModalDialog
-        open={editingSkill !== null}
+      {/* 点击列表项呼出：技能多文件目录树与编辑器 */}
+      <SkillFilesModal
+        skillName={editingSkill}
         onClose={() => setEditingSkill(null)}
-        maxWidthClass="max-w-[640px]"
-      >
-        <div className="flex h-[52px] items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
-          <span className="font-mono text-[14px] font-semibold text-[var(--mio-text)]">
-            {editingSkill}/SKILL.md
-          </span>
-          <IconButton label="关闭" size="sm" onClick={() => setEditingSkill(null)}>
-            <AppIcons.Close className="h-4 w-4" />
-          </IconButton>
-        </div>
-        <div className="flex flex-col gap-4 p-5">
-          <textarea
-            rows={14}
-            value={content}
-            onChange={(e) => setContent(e.target.value)}
-            className={`${FIELD_CLS} resize-y font-mono text-[12.5px] leading-relaxed`}
-          />
-          <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setEditingSkill(null)} className={GHOST_BTN_CLS}>
-              取消
-            </button>
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => void handleSave()}
-              className={PRIMARY_BTN_CLS}
-            >
-              {saving ? "保存中…" : "保存"}
-            </button>
-          </div>
-        </div>
-      </ModalDialog>
+        onSaved={(msg) => setNotice(msg)}
+      />
     </div>
   );
 }

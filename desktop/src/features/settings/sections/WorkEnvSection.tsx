@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { hasNodeCapability } from "@/api/capabilities";
 import type { WorkEnv } from "@/api/configTypes";
+import type { WorkEnvExtension } from "@/api/runtimeTypes";
 import { CardGroup } from "@/designsystem/components/CardGroup";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { ListRow } from "@/designsystem/components/ListRow";
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
+import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useNodeStore } from "@/store/nodeStore";
 import { FIELD_CLS, FieldLabel, GHOST_BTN_CLS, PRIMARY_BTN_CLS, StatusBanner } from "@/designsystem";
@@ -26,6 +28,10 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
   const [list, setList] = useState<WorkEnv[]>([]);
   const [supportsContainer, setSupportsContainer] = useState<boolean | null>(null);
   const [browsingEnv, setBrowsingEnv] = useState<WorkEnv | null>(null);
+  const [extEnv, setExtEnv] = useState<WorkEnv | null>(null);
+  const [extValue, setExtValue] = useState<WorkEnvExtension>({ global: false, nativeShell: false });
+  const [loadingExt, setLoadingExt] = useState(false);
+  const [savingExt, setSavingExt] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [name, setName] = useState("");
   const [creating, setCreating] = useState(false);
@@ -57,6 +63,36 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
   }, [createSignal]);
 
   if (!client) return <DisconnectedCard />;
+
+  async function openExtModal(env: WorkEnv) {
+    if (!client) return;
+    setExtEnv(env);
+    setLoadingExt(true);
+    setError(null);
+    try {
+      setExtValue(await client.getWorkEnvExtension(env.id));
+    } catch (e) {
+      setError(`读取容器扩展配置失败：${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setLoadingExt(false);
+    }
+  }
+
+  async function handleSaveExt() {
+    if (!client || !extEnv) return;
+    setSavingExt(true);
+    setError(null);
+    try {
+      const ok = await client.putWorkEnvExtension(extEnv.id, extValue);
+      if (!ok) throw new Error("保存失败");
+      setExtEnv(null);
+      setNotice(`已更新容器「${extEnv.name}」的扩展选项`);
+    } catch (e) {
+      setError(`保存扩展选项失败：${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setSavingExt(false);
+    }
+  }
 
   async function handleCreate() {
     if (!client || !name.trim()) return;
@@ -110,6 +146,13 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
               subtitle={<span className="font-mono">{w.id}</span>}
               trailing={
                 <>
+                  <button
+                    type="button"
+                    onClick={() => void openExtModal(w)}
+                    className={GHOST_BTN_CLS}
+                  >
+                    扩展
+                  </button>
                   <button
                     type="button"
                     onClick={() => setBrowsingEnv(w)}
@@ -166,6 +209,74 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
         </div>
       </ModalDialog>
       <WorkEnvFilesModal workEnv={browsingEnv} onClose={() => setBrowsingEnv(null)} />
+
+      <ModalDialog open={extEnv !== null} onClose={() => setExtEnv(null)} maxWidthClass="max-w-[440px]">
+        {extEnv && (
+          <>
+            <div className="flex h-[52px] items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
+              <span className="truncate text-[15px] font-semibold text-[var(--mio-text)]">
+                容器扩展 · {extEnv.name}
+              </span>
+              <IconButton label="关闭" size="sm" onClick={() => setExtEnv(null)}>
+                <AppIcons.Close className="h-4 w-4" />
+              </IconButton>
+            </div>
+            <div className="flex flex-col gap-4 p-5">
+              {loadingExt ? (
+                <div className="py-6 text-center text-[12.5px] text-[var(--mio-text-muted)]">
+                  读取扩展配置…
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between gap-3 rounded-[12px] border border-[var(--mio-border)]/70 px-3.5 py-2.5">
+                    <div>
+                      <div className="text-[13px] font-medium text-[var(--mio-text)]">
+                        全局共享容器
+                      </div>
+                      <div className="text-[11.5px] text-[var(--mio-text-muted)]">
+                        允许跨工作区复用该脚本容器环境
+                      </div>
+                    </div>
+                    <TactileSwitch
+                      checked={extValue.global}
+                      onChange={(global) => setExtValue((v) => ({ ...v, global }))}
+                      label="全局共享容器"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-3 rounded-[12px] border border-[var(--mio-border)]/70 px-3.5 py-2.5">
+                    <div>
+                      <div className="text-[13px] font-medium text-[var(--mio-text)]">
+                        宿主机原生终端
+                      </div>
+                      <div className="text-[11.5px] text-[var(--mio-text-muted)]">
+                        优先使用宿主机原生 Shell 执行命令
+                      </div>
+                    </div>
+                    <TactileSwitch
+                      checked={extValue.nativeShell}
+                      onChange={(nativeShell) => setExtValue((v) => ({ ...v, nativeShell }))}
+                      label="宿主机原生终端"
+                    />
+                  </div>
+                </>
+              )}
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={() => setExtEnv(null)} className={GHOST_BTN_CLS}>
+                  取消
+                </button>
+                <button
+                  type="button"
+                  disabled={loadingExt || savingExt}
+                  onClick={() => void handleSaveExt()}
+                  className={PRIMARY_BTN_CLS}
+                >
+                  {savingExt ? "保存中…" : "保存"}
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+      </ModalDialog>
     </div>
   );
 }
