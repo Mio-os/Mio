@@ -4,6 +4,7 @@
 //! - 非 Windows 目标自动编译为空壳，确保 Linux / macOS 交叉编译零报错。
 
 pub mod apps;
+pub mod background;
 pub mod clipboard;
 pub mod dpapi;
 pub mod dpi;
@@ -147,29 +148,43 @@ mod backend {
             desc: Option<&str>,
             exact: bool,
         ) -> Result<String, String> {
-            let found = self.find_elements(text, id, desc, exact, 5).await?;
-            if found.hits.is_empty() {
-                let suffix = if found.near.is_empty() {
-                    "没有相近候选".to_string()
-                } else {
-                    format!("相近候选：\n{}", format_device_hits(&found.near))
-                };
-                return Ok(format!(
-                    "未找到匹配控件。{suffix}\n可先用 device_dump_ui 或 device_screenshot 查看当前桌面。"
-                ));
+            // 优先无劫持 UIA COM Pattern（Invoke / Toggle / SelectionItem）：不挪鼠标、不抢焦点
+            let t_owned = text.map(str::to_string);
+            let i_owned = id.map(str::to_string);
+            let d_owned = desc.map(str::to_string);
+            let invoke_res = tokio::task::spawn_blocking(move || {
+                uia::invoke_matching_element(
+                    t_owned.as_deref(),
+                    i_owned.as_deref(),
+                    d_owned.as_deref(),
+                    exact,
+                )
+            })
+            .await
+            .map_err(|e| format!("UIA 触发任务中断: {e}"))??;
+
+            match invoke_res {
+                uia::NonHijackInvokeOutcome::Invoked { label, pattern } => {
+                    return Ok(format!(
+                        "已非抢占触发「{label}」（方式：UIA {pattern}，零鼠标劫持）"
+                    ));
+                }
+                uia::NonHijackInvokeOutcome::FallbackCoords { label, x, y } => {
+                    self.tap(x, y, "left", false).await?;
+                    return Ok(format!("已点击「{label}」({x}, {y})"));
+                }
+                uia::NonHijackInvokeOutcome::NotFound => {}
             }
-            let target = &found.hits[0];
-            let cx = target.center_x();
-            let cy = target.center_y();
-            self.tap(cx, cy, "left", false).await?;
-            let label = if !target.text.trim().is_empty() {
-                &target.text
-            } else if !target.id.trim().is_empty() {
-                &target.id
+
+            let found = self.find_elements(text, id, desc, exact, 5).await?;
+            let suffix = if found.near.is_empty() {
+                "没有相近候选".to_string()
             } else {
-                &target.desc
+                format!("相近候选：\n{}", format_device_hits(&found.near))
             };
-            Ok(format!("已点击「{label}」({cx}, {cy})"))
+            Ok(format!(
+                "未找到匹配控件。{suffix}\n可先用 device_dump_ui 或 device_screenshot 查看当前桌面。"
+            ))
         }
 
         async fn screenshot(&self) -> Result<DeviceScreenshot, String> {
@@ -221,6 +236,19 @@ mod backend {
             target_desc: Option<&str>,
         ) -> Result<String, String> {
             if target_text.is_some() || target_id.is_some() || target_desc.is_some() {
+                // 优先无劫持 UIA ValuePattern 直写：不挪鼠标、不碰剪贴板
+                let tt = target_text.map(str::to_string);
+                let ti = target_id.map(str::to_string);
+                let td = target_desc.map(str::to_string);
+                let val = text.to_string();
+                let direct_ok = tokio::task::spawn_blocking(move || {
+                    uia::set_matching_value(tt.as_deref(), ti.as_deref(), td.as_deref(), &val)
+                })
+                .await
+                .unwrap_or(false);
+                if direct_ok {
+                    return Ok("已输入文本（方式：非抢占 UIA ValuePattern 直写，零键鼠/剪贴板劫持）".to_string());
+                }
                 let click_res = self
                     .click_element(target_text, target_id, target_desc, false)
                     .await?;
@@ -412,6 +440,17 @@ mod tests {
             let local_path = shot.file_uri.trim_start_matches("file://");
             let bytes = std::fs::read(local_path).expect("read screenshot jpg");
             assert!(bytes.len() > 100 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF);
+        }
+
+        // 4. 非抢占 PrintWindow(PW_RENDERFULLCONTENT) 单窗后台截屏（校验前台 HWND 合法 JPEG 输出）
+        let fg_hwnd = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow().0 as isize };
+        if fg_hwnd != 0 {
+            if let Ok(win_shot) = background::capture_window_jpeg(fg_hwnd, &shot_dir) {
+                assert!(win_shot.image_width > 0 && win_shot.image_height > 0);
+                let p = win_shot.file_uri.trim_start_matches("file://");
+                let bytes = std::fs::read(p).expect("read PrintWindow jpg");
+                assert!(bytes.len() > 100 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF);
+            }
         }
 
         let _ = std::fs::remove_dir_all(&shot_dir);
