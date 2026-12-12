@@ -55,7 +55,11 @@ export function SettingsPage({ onConnect }: SettingsPageProps) {
 
       {/* 右列独立滚动区：子页标题 + 右上新建胶囊 + 当前子页内容（切换分类自动回顶） */}
       <div ref={detailScrollRef} className="min-w-0 flex-1 overflow-y-auto px-6 py-6">
-        <div className="mx-auto flex w-full max-w-[var(--mio-page-column)] flex-col gap-4">
+        <div
+          className={`mx-auto flex w-full flex-col gap-4 ${
+            section === "providers_general" ? "max-w-[1060px]" : "max-w-[var(--mio-page-column)]"
+          }`}
+        >
           <div className="flex items-center justify-between gap-3">
             <h2 className="mio-ink-heading m-0 text-[16px] font-semibold tracking-tight">
               {activeLabel}

@@ -18,7 +18,7 @@ export function DisconnectedCard() {
     <EntityCard className="flex items-center justify-between gap-3">
       <div className="flex items-center gap-2.5 text-[13px] text-[var(--mio-text-muted)]">
         <AppIcons.Offline className="h-4 w-4 shrink-0" />
-        <span>未连接节点，请先在「服务器节点」连接后端或开启离线预览。</span>
+        <span>未连接节点，请先在「服务器节点」连接后端。</span>
       </div>
       <button type="button" onClick={() => setSection("nodes")} className={GHOST_BTN_CLS}>
         去连接

@@ -153,6 +153,7 @@ export interface McpServer {
 export interface ToolCatalogItem {
   name: string;
   description: string;
+  source?: string;
   group?: string;
 }
 

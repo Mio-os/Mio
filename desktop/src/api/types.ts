@@ -94,6 +94,16 @@ export interface Provider {
 }
 
 export type ModelType = "CHAT" | "EMBEDDING" | "IMAGE" | "RERANK" | "TTS" | "ASR";
+export type Modality = "TEXT" | "IMAGE" | "AUDIO";
+
+export interface CompressResponse {
+  outcome: string;
+  foldedCount: number;
+  reason?: string | null;
+  chain?: ChatMessage[];
+  prunedCalls?: number;
+  freedTokens?: number;
+}
 
 export interface ThinkingLevelItem {
   label: string;
@@ -137,11 +147,15 @@ export interface ModelInfo {
   providerId: string;
   providerName: string;
   type: ModelType | string;
+  inputModalities?: Modality[];
+  outputModalities?: Modality[];
   contextTokens?: number;
   temperature?: number | null;
   topP?: number | null;
   thinking?: ThinkingConfig | null;
   maxOutputTokens?: number | null;
+  capabilityConfig?: string;
+  enabled?: boolean;
 }
 
 export type ChatRole = "User" | "Assistant";

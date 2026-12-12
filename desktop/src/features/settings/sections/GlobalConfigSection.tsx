@@ -53,7 +53,7 @@ export function GlobalConfigSection() {
         setAssistants(a);
         setPresets(p);
         setKbs(k);
-        setWorkEnvs(w);
+        setWorkEnvs(w.filter((env) => env.kind !== "HOST_DIRECT"));
       })
       .catch((e) => !cancelled && setError(String(e)));
     return () => {
@@ -210,7 +210,7 @@ export function GlobalConfigSection() {
             </select>
           </FieldLabel>
 
-          <FieldLabel label="默认工作环境">
+          <FieldLabel label="默认脚本容器">
             <select
               value={cfg.workenvId ?? ""}
               onChange={(e) => setCfg((c) => ({ ...c, workenvId: e.target.value }))}
@@ -290,14 +290,6 @@ export function GlobalConfigSection() {
               checked={cfg.regexEnabled ?? true}
               onChange={(v) => setCfg((c) => ({ ...c, regexEnabled: v }))}
               label="启用显示正则"
-            />
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="text-[13px] text-[var(--mio-text)]">注入工作区上下文</span>
-            <TactileSwitch
-              checked={cfg.workspaceContext ?? false}
-              onChange={(v) => setCfg((c) => ({ ...c, workspaceContext: v }))}
-              label="注入工作区上下文"
             />
           </div>
           <div className="flex items-center justify-between">

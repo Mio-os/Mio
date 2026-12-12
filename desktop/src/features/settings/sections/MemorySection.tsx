@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import type { MemoryCategory, MemoryFile, MemoryScopeType } from "@/api/configTypes";
+import type { MemoryCategory, MemoryFile } from "@/api/configTypes";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { EntityCard } from "@/designsystem/components/EntityCard";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
 import { SegmentedPill, type SegmentedOption } from "@/designsystem/components/SegmentedPill";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 import {
   DisconnectedCard,
@@ -17,27 +16,22 @@ import {
   StatusBanner,
 } from "./SocketGuard";
 
-const SCOPE_OPTS: readonly SegmentedOption<MemoryScopeType>[] = [
-  { value: "GLOBAL", label: "全局记忆" },
-  { value: "WORKSPACE", label: "当前工作区" },
-];
-
 const CAT_OPTS: readonly SegmentedOption<MemoryCategory>[] = [
   { value: "PROFILE", label: "用户画像" },
   { value: "COMPREHENSIVE", label: "综合记忆" },
 ];
+
+const GLOBAL_MEMORY_SCOPE = { type: "GLOBAL" as const, id: "" };
 
 interface MemorySectionProps {
   createSignal: number;
 }
 
 /**
- * 设置分区：记忆（清爽列表 + 右上角 `+` 弹窗新建 + 点击项弹窗编辑）。
+ * 设置分区：全局记忆（仅管全局公共记忆；各工作区专属记忆在聊天页配置盒中独立管理）。
  */
 export function MemorySection({ createSignal }: MemorySectionProps) {
   const client = useNodeStore((s) => s.client);
-  const activeWorkspaceId = useChatStore((s) => s.activeWorkspaceId);
-  const [scopeType, setScopeType] = useState<MemoryScopeType>("GLOBAL");
   const [category, setCategory] = useState<MemoryCategory>("PROFILE");
   const [files, setFiles] = useState<MemoryFile[]>([]);
   const [createOpen, setCreateOpen] = useState(false);
@@ -47,18 +41,16 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
   const [error, setError] = useState<string | null>(null);
   const lastSignalRef = useRef(createSignal);
 
-  const scope = { type: scopeType, id: scopeType === "WORKSPACE" ? activeWorkspaceId ?? "" : "" };
-
   async function reload() {
     if (!client) return;
-    const all = await client.listMemoryFiles(scope);
+    const all = await client.listMemoryFiles(GLOBAL_MEMORY_SCOPE);
     setFiles(all.filter((f) => f.category === category));
   }
 
   useEffect(() => {
     if (!client) return;
     reload().catch((e) => setError(String(e)));
-  }, [client, scopeType, category, activeWorkspaceId]);
+  }, [client, category]);
 
   useEffect(() => {
     if (createSignal > lastSignalRef.current) {
@@ -73,24 +65,23 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
   async function handleCreate() {
     if (!client || !newName.trim()) return;
     const name = newName.trim();
-    await client.writeMemoryFile(scope, category, name, "");
+    await client.writeMemoryFile(GLOBAL_MEMORY_SCOPE, category, name, "");
     setCreateOpen(false);
     await reload();
-    setNotice(`已新建记忆：${name}`);
+    setNotice(`已新建全局记忆：${name}`);
   }
 
   async function handleSave() {
     if (!client || !editing) return;
-    await client.writeMemoryFile(scope, category, editing.name, editing.content);
+    await client.writeMemoryFile(GLOBAL_MEMORY_SCOPE, category, editing.name, editing.content);
     setEditing(null);
     await reload();
-    setNotice("记忆已保存");
+    setNotice("全局记忆已保存");
   }
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2.5">
-        <SegmentedPill value={scopeType} options={SCOPE_OPTS} onChange={setScopeType} size="sm" />
         <SegmentedPill value={category} options={CAT_OPTS} onChange={setCategory} size="sm" />
       </div>
       <StatusBanner error={error} notice={notice} />
@@ -128,7 +119,7 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
                     size="sm"
                     onClick={() =>
                       void client
-                        .setMemoryPinned(scope, category, f.name, !f.pinned)
+                        .setMemoryPinned(GLOBAL_MEMORY_SCOPE, category, f.name, !f.pinned)
                         .then(() => reload())
                     }
                   >
@@ -143,7 +134,9 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
                     size="sm"
                     danger
                     onClick={() =>
-                      void client.deleteMemoryFile(scope, category, f.name).then(() => reload())
+                      void client
+                        .deleteMemoryFile(GLOBAL_MEMORY_SCOPE, category, f.name)
+                        .then(() => reload())
                     }
                   >
                     <AppIcons.Delete className="h-3.5 w-3.5" />

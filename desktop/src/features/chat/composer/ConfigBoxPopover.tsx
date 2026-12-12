@@ -2,19 +2,25 @@ import { useEffect, useState } from "react";
 import type { SessionPermission, ThinkingLevelItem } from "@/api/types";
 import { Popover } from "@/designsystem/components/Popover";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { useNavStore, type SettingsJumpTarget } from "@/store/navStore";
+import type { SessionConfigTab } from "./sessionConfig/SessionConfigModal";
 
 interface ConfigBoxPopoverProps {
   open: boolean;
   onClose: () => void;
+  modelName: string;
   thinkingLevels: ThinkingLevelItem[];
   thinkingIndex: number;
   onChangeThinking: (index: number) => void;
+  enabledLocalToolCount: number;
   permissionMode: SessionPermission;
   permissionChallengeId: string | null;
   onChangePermission: (mode: SessionPermission) => void;
   onConfirmPermission: () => void;
   workspaceName: string;
+  bindingSummary?: string;
+  compressing?: boolean;
+  onOpenSessionTab: (tab: SessionConfigTab) => void;
+  onCompressNow: () => void;
 }
 
 type SubPage = null | "thinking" | "permission";
@@ -48,43 +54,44 @@ function PermissionModeIcon({ mode }: { mode: SessionPermission }) {
 }
 
 /**
- * 右上角第一个图标：会话逻辑配置盒（1:1 还原安卓 `ConfigBoxMenu.kt` 语义与原版图标）。
- * 专注逻辑层配置：思考 / 工具 / 权限 / 记忆 / 自动化 / 绑定 / 上下文压缩。
+ * 右上角第一个图标：当前会话与工作区配置盒（1:1 还原安卓 `ConfigBoxMenu.kt` + `ConfigBoxCompressRow.kt`）。
+ * 严禁跳转全局设置页：所有入口均面向当前选中模型 / 当前会话 / 当前工作区就地生效。
  */
 export function ConfigBoxPopover({
   open,
   onClose,
+  modelName,
   thinkingLevels,
   thinkingIndex,
   onChangeThinking,
+  enabledLocalToolCount,
   permissionMode,
   permissionChallengeId,
   onChangePermission,
   onConfirmPermission,
   workspaceName,
+  bindingSummary,
+  compressing = false,
+  onOpenSessionTab,
+  onCompressNow,
 }: ConfigBoxPopoverProps) {
   const [subPage, setSubPage] = useState<SubPage>(null);
-  const openSettingsSection = useNavStore((s) => s.openSettingsSection);
 
-  // 每次重新打开时回到主菜单，收起动画期间保持当前子页不闪跳
   useEffect(() => {
     if (open) setSubPage(null);
   }, [open]);
 
-  function closeAll() {
+  function openTab(tab: SessionConfigTab) {
     onClose();
-  }
-
-  function jumpTo(section: SettingsJumpTarget) {
-    closeAll();
-    openSettingsSection(section);
+    onOpenSessionTab(tab);
   }
 
   const thinkingLabel = thinkingLevels[thinkingIndex]?.label ?? thinkingLevels[0]?.label ?? "关闭";
   const permItem = PERMISSION_ITEMS.find((p) => p.id === permissionMode) ?? PERMISSION_ITEMS[1];
+  const toolValue = enabledLocalToolCount > 0 ? `${enabledLocalToolCount} 组已开` : "按需发现";
 
   return (
-    <Popover open={open} onClose={closeAll} align="right" side="bottom" widthClass="w-[244px]">
+    <Popover open={open} onClose={onClose} align="right" side="bottom" widthClass="w-[254px]">
       {subPage === null && (
         <div className="flex flex-col gap-0.5 p-1">
           <MenuRow
@@ -95,9 +102,9 @@ export function ConfigBoxPopover({
           />
           <MenuRow
             icon={<AppIcons.Tool className="h-[18px] w-[18px]" />}
-            title="工具"
-            value="MCP / 本地"
-            onClick={() => jumpTo("tools")}
+            title="本地工具"
+            value={toolValue}
+            onClick={() => openTab("tools")}
           />
           <MenuRow
             icon={<PermissionModeIcon mode={permissionMode} />}
@@ -109,30 +116,55 @@ export function ConfigBoxPopover({
             icon={<AppIcons.Memory className="h-[18px] w-[18px]" />}
             title="记忆"
             value={workspaceName || "工作区"}
-            onClick={() => jumpTo("memory")}
+            onClick={() => openTab("memory")}
           />
           <MenuRow
             icon={<AppIcons.Agent className="h-[18px] w-[18px]" />}
             title="自动化"
-            onClick={() => jumpTo("automation")}
+            onClick={() => openTab("automation")}
           />
           <MenuRow
             icon={<AppIcons.Layers className="h-[18px] w-[18px]" />}
-            title="绑定与注入"
-            onClick={() => jumpTo("prompts")}
+            title="绑定"
+            value={bindingSummary}
+            onClick={() => openTab("binding")}
           />
           <div className="my-1 h-px bg-[var(--mio-border)]/70" />
-          <MenuRow
-            icon={<AppIcons.ContextCompress className="h-[18px] w-[18px]" />}
-            title="上下文压缩与全局"
-            onClick={() => jumpTo("global_config")}
-          />
+          {/* 1:1 对齐安卓 ConfigBoxCompressRow：左侧进入本会话压缩参数，右侧恒展示「立即压缩」 */}
+          <div className="flex items-center justify-between gap-1 pr-1">
+            <button
+              type="button"
+              onClick={() => openTab("compress")}
+              className="mio-tactile flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-[11px] px-3 py-2 text-left text-[13px] text-[var(--mio-text)]"
+            >
+              <span className="shrink-0 text-[var(--mio-text-muted)]">
+                <AppIcons.ContextCompress className="h-[18px] w-[18px]" />
+              </span>
+              <span className="truncate font-medium">上下文压缩</span>
+            </button>
+            <button
+              type="button"
+              disabled={compressing}
+              onClick={() => {
+                onClose();
+                onCompressNow();
+              }}
+              className="mio-tactile shrink-0 cursor-pointer rounded-[9px] px-2.5 py-1 text-[12px] font-medium text-[var(--mio-accent)] disabled:opacity-45"
+            >
+              {compressing ? "压缩中…" : "立即压缩"}
+            </button>
+          </div>
         </div>
       )}
 
       {subPage === "thinking" && (
         <div className="flex flex-col gap-1 p-1">
-          <SubHeader title="思考档位" onBack={() => setSubPage(null)} />
+          <SubHeader title="当前模型思考档位" onBack={() => setSubPage(null)} />
+          {modelName && (
+            <div className="truncate px-3 pb-1 text-[11px] text-[var(--mio-text-muted)]">
+              {modelName}
+            </div>
+          )}
           {thinkingLevels.map((item, idx) => {
             const active = idx === thinkingIndex;
             return (
@@ -141,7 +173,7 @@ export function ConfigBoxPopover({
                 type="button"
                 onClick={() => {
                   onChangeThinking(idx);
-                  closeAll();
+                  onClose();
                 }}
                 className={`mio-tactile flex w-full cursor-pointer items-center justify-between rounded-[11px] px-3 py-2 text-[13px] ${
                   active
@@ -168,7 +200,7 @@ export function ConfigBoxPopover({
                 type="button"
                 onClick={() => {
                   onChangePermission(id);
-                  if (id !== "FULL") closeAll();
+                  if (id !== "FULL") onClose();
                 }}
                 className={`mio-tactile flex w-full cursor-pointer items-center justify-between gap-2 rounded-[11px] px-3 py-2 text-left ${
                   active
@@ -194,7 +226,7 @@ export function ConfigBoxPopover({
                 type="button"
                 onClick={() => {
                   onConfirmPermission();
-                  closeAll();
+                  onClose();
                 }}
                 className="mio-tactile cursor-pointer rounded-[8px] bg-[var(--mio-danger)] px-2.5 py-1 text-[11.5px] font-medium text-white"
               >
@@ -243,7 +275,7 @@ function MenuRow({
         <span className="truncate font-medium">{title}</span>
       </span>
       {value && (
-        <span className="max-w-[92px] truncate text-[12px] text-[var(--mio-text-muted)]">
+        <span className="max-w-[96px] truncate text-[12px] text-[var(--mio-text-muted)]">
           {value}
         </span>
       )}
