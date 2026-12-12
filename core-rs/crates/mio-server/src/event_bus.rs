@@ -26,6 +26,15 @@ impl Default for ServerEventBus {
     }
 }
 
+/// 事件总线订阅结果：与 JVM `ServerEventBus.kt` 断线续传/越界全量失效语义完全对齐。
+pub struct SubscribeResult {
+    pub resumed: bool,
+    pub need_full_invalidate: bool,
+    pub latest_seq: i64,
+    pub replay: Vec<ServerEventEnvelope>,
+    pub rx: broadcast::Receiver<ServerEventEnvelope>,
+}
+
 impl ServerEventBus {
     pub fn new() -> Self {
         let (tx, _) = broadcast::channel(RING_BUFFER_CAPACITY);
@@ -68,6 +77,74 @@ impl ServerEventBus {
         })
     }
 
+    /// 完整续传判定（对齐 JVM `ServerEventBus.kt`）：
+    /// - 首次连接（`after_seq` 为空或 <= 0）：`resumed = false, need_full_invalidate = false`；
+    /// - 服务端重启导致 `last > latest`：强制 `need_full_invalidate = true`；
+    /// - 环形缓冲溢出导致 `last + 1 < oldest`：强制 `need_full_invalidate = true`；
+    /// - 缺口仍在 1024 槽内：`resumed = true` 并按序补发。
+    pub fn latest_seq(&self) -> i64 {
+        let guard = self.inner.lock().expect("event bus lock poisoned");
+        (guard.next_seq - 1).max(0)
+    }
+
+    pub fn subscribe_resync(&self, after_seq: Option<i64>) -> SubscribeResult {
+        let guard = self.inner.lock().expect("event bus lock poisoned");
+        let rx = self.tx.subscribe();
+        let latest = (guard.next_seq - 1).max(0);
+        let Some(last) = after_seq.filter(|&v| v > 0) else {
+            return SubscribeResult {
+                resumed: false,
+                need_full_invalidate: false,
+                latest_seq: latest,
+                replay: Vec::new(),
+                rx,
+            };
+        };
+        let oldest = guard.history.front().map(|e| e.seq);
+        if last > latest {
+            // 服务端已重启（新进程 seq 回到起点），必须通知客户端全量刷新并推进 Last-Event-ID
+            return SubscribeResult {
+                resumed: true,
+                need_full_invalidate: true,
+                latest_seq: latest,
+                replay: Vec::new(),
+                rx,
+            };
+        }
+        if last == latest {
+            return SubscribeResult {
+                resumed: true,
+                need_full_invalidate: false,
+                latest_seq: latest,
+                replay: Vec::new(),
+                rx,
+            };
+        }
+        let can_resume = oldest.map(|o| last + 1 >= o).unwrap_or(true);
+        if !can_resume {
+            return SubscribeResult {
+                resumed: true,
+                need_full_invalidate: true,
+                latest_seq: latest,
+                replay: Vec::new(),
+                rx,
+            };
+        }
+        let replay = guard
+            .history
+            .iter()
+            .filter(|e| e.seq > last)
+            .cloned()
+            .collect();
+        SubscribeResult {
+            resumed: true,
+            need_full_invalidate: false,
+            latest_seq: latest,
+            replay,
+            rx,
+        }
+    }
+
     /// 返回 `(能否无损续传, 需补发的历史事件列表, 实时广播接收器)`。
     pub fn subscribe(
         &self,
@@ -77,27 +154,8 @@ impl ServerEventBus {
         Vec<ServerEventEnvelope>,
         broadcast::Receiver<ServerEventEnvelope>,
     ) {
-        let guard = self.inner.lock().expect("event bus lock poisoned");
-        let rx = self.tx.subscribe();
-        let Some(last) = after_seq.filter(|&v| v > 0) else {
-            return (false, Vec::new(), rx);
-        };
-        let oldest = guard.history.front().map(|e| e.seq);
-        let latest = guard.next_seq - 1;
-        if last >= latest {
-            return (true, Vec::new(), rx);
-        }
-        let can_resume = oldest.map(|o| last + 1 >= o).unwrap_or(true);
-        if !can_resume {
-            return (false, Vec::new(), rx);
-        }
-        let replay = guard
-            .history
-            .iter()
-            .filter(|e| e.seq > last)
-            .cloned()
-            .collect();
-        (true, replay, rx)
+        let res = self.subscribe_resync(after_seq);
+        (res.resumed, res.replay, res.rx)
     }
 }
 

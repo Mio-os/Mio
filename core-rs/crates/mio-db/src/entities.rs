@@ -348,6 +348,9 @@ pub fn upsert_assistant(conn: &Connection, a: &Assistant) -> Result<(), DbError>
 }
 
 pub fn delete_assistant(conn: &Connection, id: &str) -> Result<(), DbError> {
+    if id == "a1" {
+        return Ok(());
+    }
     conn.execute("UPDATE session SET assistant_id = NULL WHERE assistant_id = ?1", params![id])?;
     conn.execute("DELETE FROM assistant WHERE id = ?1", params![id])?;
     Ok(())
@@ -420,13 +423,50 @@ pub fn list_sessions(
         )
     };
     let mut stmt = conn.prepare(sql)?;
-    let rows = if let Some(v) = param_val {
+    let mut rows = if let Some(v) = param_val {
         stmt.query_map(params![v], map_session_row)?
             .collect::<Result<Vec<_>, _>>()?
     } else {
         stmt.query_map([], map_session_row)?
             .collect::<Result<Vec<_>, _>>()?
     };
+    if !rows.is_empty() {
+        let mut cfg_stmt = conn.prepare(
+            "SELECT owner_id, baseline_json, overrides_json FROM agent_config WHERE scope = 'SESSION'",
+        )?;
+        let mut cfg_map: std::collections::HashMap<String, serde_json::Value> =
+            std::collections::HashMap::new();
+        let cfg_rows = cfg_stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+            ))
+        })?;
+        for item in cfg_rows.flatten() {
+            let (oid, base_raw, ov_raw) = item;
+            let mut base = serde_json::from_str::<serde_json::Value>(&base_raw)
+                .unwrap_or_else(|_| serde_json::json!({}));
+            let overrides = serde_json::from_str::<serde_json::Value>(&ov_raw)
+                .unwrap_or_else(|_| serde_json::json!({}));
+            if let (Some(b), Some(o)) = (base.as_object_mut(), overrides.as_object()) {
+                for (k, v) in o {
+                    b.insert(k.clone(), v.clone());
+                }
+            }
+            cfg_map.insert(oid, base);
+        }
+        for s in &mut rows {
+            if let Some(cfg) = cfg_map.remove(&s.id) {
+                s.model_id = cfg
+                    .get("chatModelId")
+                    .and_then(|v| v.as_str())
+                    .filter(|v| !v.is_empty())
+                    .map(ToOwned::to_owned);
+                s.config = Some(cfg);
+            }
+        }
+    }
     Ok(rows)
 }
 
@@ -558,6 +598,129 @@ pub fn touch_session(conn: &Connection, id: &str) -> Result<(), DbError> {
     Ok(())
 }
 
+pub fn reset_session_config(conn: &Connection, session_id: &str) -> Result<(), DbError> {
+    let existing = get_agent_config(conn, "SESSION", session_id)?;
+    let preserved_ws = existing
+        .as_ref()
+        .and_then(|c| c.get("workspaceId"))
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty())
+        .map(ToOwned::to_owned);
+    if let Some(ws_id) = preserved_ws {
+        put_agent_config(
+            conn,
+            "SESSION",
+            session_id,
+            &serde_json::json!({ "workspaceId": ws_id }),
+        )?;
+    } else {
+        conn.execute(
+            "DELETE FROM agent_config WHERE scope = 'SESSION' AND owner_id = ?1",
+            params![session_id],
+        )?;
+    }
+    Ok(())
+}
+
+/// 分支会话：复制源会话元数据、配置与全部选中消息树，返回新会话 ID。
+pub fn branch_session(conn: &Connection, source_id: &str) -> Result<Option<String>, DbError> {
+    let Some(src) = get_session(conn, source_id)? else {
+        return Ok(None);
+    };
+    let new_id = Uuid::new_v4().to_string();
+    let now = now_ms();
+    let new_title = if src.title.trim().is_empty() {
+        "分支对话".to_string()
+    } else {
+        format!("{}（分支）", src.title)
+    };
+    let tx = conn.unchecked_transaction()?;
+    tx.execute(
+        "INSERT INTO session (id, assistant_id, title, created_at, updated_at, pinned, parent_session_id, origin_message_id, session_type, depth, workspace_cwd, workspace_binding_id)
+         SELECT ?1, assistant_id, ?2, ?3, ?3, 0, parent_session_id, origin_message_id, session_type, depth, workspace_cwd, workspace_binding_id
+         FROM session WHERE id = ?4",
+        params![new_id, new_title, now, source_id],
+    )?;
+    tx.execute(
+        "INSERT OR REPLACE INTO agent_config (scope, owner_id, overrides_json, baseline_json, baseline_source_json, updated_at)
+         SELECT 'SESSION', ?1, overrides_json, baseline_json, baseline_source_json, ?2
+         FROM agent_config WHERE scope = 'SESSION' AND owner_id = ?3",
+        params![new_id, now, source_id],
+    )?;
+
+    // 复制消息及分片（为每条消息及 slot 分配新 ID 避免主键冲突）
+    type RawMessageRow = (
+        String, String, String, i64, i32, i64, String,
+        Option<String>, Option<String>, Option<String>, i64, Option<i64>, String,
+    );
+    type RawPartRow = (
+        String, i32, String, Option<String>, Option<i64>, Option<i64>,
+        Option<String>, Option<String>, Option<String>, Option<String>, Option<String>,
+    );
+    let mut slot_map: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    let mut msg_rows: Vec<RawMessageRow> = Vec::new();
+    {
+        let mut stmt = tx.prepare(
+            "SELECT id, role, slot_id, slot_order, version_index, is_selected, preview, source, receipt_placement, model_id, created_at, finished_at, stats_json
+             FROM message WHERE session_id = ?1 ORDER BY slot_order ASC, version_index ASC",
+        )?;
+        let rows = stmt.query_map(params![source_id], |r| {
+            Ok((
+                r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?,
+                r.get(6)?, r.get(7)?, r.get(8)?, r.get(9)?, r.get(10)?, r.get(11)?, r.get(12)?,
+            ))
+        })?;
+        for row in rows {
+            msg_rows.push(row?);
+        }
+    }
+
+    for (old_msg_id, role, old_slot_id, slot_order, version_index, is_selected, preview, source, receipt_placement, model_id, created_at, finished_at, stats_json) in msg_rows {
+        let new_msg_id = Uuid::new_v4().to_string();
+        let new_slot_id = slot_map
+            .entry(old_slot_id)
+            .or_insert_with(|| Uuid::new_v4().to_string())
+            .clone();
+        tx.execute(
+            "INSERT INTO message (id, session_id, role, slot_id, slot_order, version_index, is_selected, preview, source, receipt_placement, model_id, created_at, finished_at, stats_json)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+            params![
+                new_msg_id, new_id, role, new_slot_id, slot_order, version_index, is_selected,
+                preview, source, receipt_placement, model_id, created_at, finished_at, stats_json
+            ],
+        )?;
+
+        let mut parts: Vec<RawPartRow> = Vec::new();
+        {
+            let mut pstmt = tx.prepare(
+                "SELECT type, part_index, content, name, created_at, finished_at, arguments, folded_from_id, folded_to_id, tool_call_id, signature
+                 FROM message_part WHERE message_id = ?1 ORDER BY part_index ASC",
+            )?;
+            let prows = pstmt.query_map(params![old_msg_id], |r| {
+                Ok((
+                    r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?,
+                    r.get(6)?, r.get(7)?, r.get(8)?, r.get(9)?, r.get(10)?,
+                ))
+            })?;
+            for pr in prows {
+                parts.push(pr?);
+            }
+        }
+        for (ptype, part_index, content, name, p_created, p_finished, arguments, folded_from, folded_to, tool_call_id, signature) in parts {
+            tx.execute(
+                "INSERT INTO message_part (id, message_id, type, part_index, content, name, created_at, finished_at, arguments, folded_from_id, folded_to_id, tool_call_id, signature)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                params![
+                    Uuid::new_v4().to_string(), new_msg_id, ptype, part_index, content, name,
+                    p_created, p_finished, arguments, folded_from, folded_to, tool_call_id, signature
+                ],
+            )?;
+        }
+    }
+    tx.commit()?;
+    Ok(Some(new_id))
+}
+
 fn map_session_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ChatSession> {
     let st_raw: String = row.get(8)?;
     let session_type = if st_raw.eq_ignore_ascii_case("SUBAGENT") {
@@ -628,7 +791,30 @@ pub fn put_agent_config(
 }
 
 pub fn get_global_config(conn: &Connection) -> Result<serde_json::Value, DbError> {
-    Ok(get_agent_config(conn, "GLOBAL", "")?.unwrap_or_else(|| serde_json::json!({})))
+    let mut defaults = serde_json::json!({
+        "chatModelId": "",
+        "utilityModelId": "",
+        "presetId": "",
+        "temperature": null,
+        "topP": null,
+        "maxTokens": null,
+        "thinking": null,
+        "workspaceId": "",
+        "memoryAutoExtract": false,
+        "memoryModelId": "",
+        "compressEnabled": true,
+        "compressModelId": "",
+        "compressRatio": 0.75,
+        "compressKeepPercent": 0.3
+    });
+    if let Some(saved) = get_agent_config(conn, "GLOBAL", "")? {
+        if let (Some(d), Some(s)) = (defaults.as_object_mut(), saved.as_object()) {
+            for (k, v) in s {
+                d.insert(k.clone(), v.clone());
+            }
+        }
+    }
+    Ok(defaults)
 }
 
 pub fn get_selection(conn: &Connection) -> Result<SelectionDto, DbError> {

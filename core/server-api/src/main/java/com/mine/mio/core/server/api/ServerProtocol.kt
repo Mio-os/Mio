@@ -42,9 +42,6 @@ object ServerCapabilities {
     const val DEVICE = "device"
     const val WORKENV_PROOT = "workenv.proot"
     const val LOCAL_AUDIO = "local_audio"
-
-    @Deprecated("历史别名，已由 AUTOMATION 取代，仅保留兼容旧服务端判断")
-    const val FLOWS = "flows"
 }
 
 object ApiErrorCodes {

@@ -90,33 +90,24 @@ impl RoundStreamApplier {
                 prompt_tokens: u.prompt_tokens,
                 cached_tokens: u.cached_tokens,
                 completion_tokens: u.completion_tokens,
+                reported: None,
             })
             .unwrap_or_default();
-        let duration_ms = (now - self.started_at_ms).max(0);
-        let first_token_ms = self
-            .first_token_at_ms
-            .map(|ft| (ft - self.started_at_ms).max(0))
-            .unwrap_or(0);
-        let output_tokens = if wire_usage.completion_tokens > 0 {
-            wire_usage.completion_tokens as f64
-        } else {
-            (self.approx_output_chars as f64 / 3.2).max(0.0)
-        };
-        let gen_ms = self
-            .first_token_at_ms
-            .map(|ft| (now - ft).max(1))
-            .unwrap_or(duration_ms.max(1));
-        let tokens_per_second = if output_tokens > 0.0 {
-            (output_tokens * 1000.0 / gen_ms as f64 * 10.0).round() / 10.0
-        } else {
-            0.0
+        let model_time_ms = (now - self.started_at_ms).max(0);
+        let (ttft_sum_ms, ttft_count) = match self.first_token_at_ms {
+            Some(ft) => ((ft - self.started_at_ms).max(0), 1),
+            None => (0, 0),
         };
         (
             wire_usage,
             GenerationStats {
-                first_token_ms,
-                duration_ms,
-                tokens_per_second,
+                request_count: 1,
+                model_time_ms,
+                tool_time_ms: 0,
+                ttft_sum_ms,
+                ttft_count,
+                interrupted: false,
+                context_budget: None,
             },
         )
     }

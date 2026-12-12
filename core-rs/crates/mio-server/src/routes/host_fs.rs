@@ -8,7 +8,6 @@ use mio_model::{
     HostDirectoryRoots, StringValueDto,
 };
 use serde::Deserialize;
-use serde_json::json;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -107,8 +106,8 @@ async fn create_directory(
     .ok()
     .flatten();
     match created {
-        Some(path) => Json(StringValueDto { value: path }).into_response(),
-        None => Json(json!({ "value": null })).into_response(),
+        Some(path) => Json(StringValueDto::some(path)).into_response(),
+        None => Json(StringValueDto::none()).into_response(),
     }
 }
 
@@ -129,7 +128,7 @@ async fn resolve_default_dir(
         }
     };
     let display = canonical_or_normalized(&target);
-    Json(StringValueDto { value: display }).into_response()
+    Json(StringValueDto::some(display)).into_response()
 }
 
 fn resolve_base_dir(state: &AppState, workenv_id: &str) -> PathBuf {

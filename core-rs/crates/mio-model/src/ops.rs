@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-// ── Subagents & Step-Level Durable Checkpoints ────────────────────────────────
+// ── Subagents & Step-Level Durable Checkpoints (internal runtime snapshots) ──
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
@@ -41,7 +41,6 @@ pub struct SubagentDispatchDto {
     pub model_id: Option<String>,
 }
 
-/// 步级持久化检查点：支持长程 Agent 任务在进程崩溃或重启后识别中断点并续跑。
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct RunCheckpoint {
@@ -58,57 +57,180 @@ pub struct RunCheckpoint {
     pub metadata: BTreeMap<String, String>,
 }
 
-// ── Automation Tasks ──────────────────────────────────────────────────────────
+// ── Automation Tasks (1:1 aligned with JVM `Automation.kt` & `AssetDtos.kt`) ─
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub enum AutomationTriggerKind {
-    Cron,
-    Interval,
+pub enum AutomationKind {
+    System,
     #[default]
-    Manual,
-    OnTurnComplete,
+    User,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ExecutionKind {
+    SessionWake,
+    #[default]
+    Child,
+    Inject,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum AutomationPosition {
+    BeforeReply,
+    #[default]
+    AfterReply,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum AutomationAction {
+    #[default]
+    Prompt,
+    StoryScene,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "type")]
+pub enum AutomationTrigger {
+    #[serde(rename = "at", rename_all = "camelCase")]
+    At { instant: i64 },
+    #[serde(rename = "after", rename_all = "camelCase")]
+    After { delay_seconds: i64 },
+    #[serde(rename = "every", rename_all = "camelCase")]
+    Every { interval_seconds: i64 },
+    #[serde(rename = "daily", rename_all = "camelCase")]
+    Daily { time: String, zone: String },
+    #[serde(rename = "weekly", rename_all = "camelCase")]
+    Weekly {
+        time: String,
+        zone: String,
+        weekdays: BTreeSet<u32>,
+    },
+    #[serde(rename = "cron", rename_all = "camelCase")]
+    Cron { expression: String, zone: String },
+    #[serde(rename = "rounds", rename_all = "camelCase")]
+    Rounds {
+        #[serde(rename = "everyNTurns")]
+        every_n_turns: i32,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct AutomationTask {
     pub id: String,
-    pub name: String,
+    pub title: String,
+    #[serde(default)]
+    pub kind: AutomationKind,
     #[serde(default = "default_true")]
     pub enabled: bool,
     #[serde(default)]
-    pub trigger_kind: AutomationTriggerKind,
+    pub triggers: Vec<AutomationTrigger>,
+    #[serde(default = "default_global_anchor")]
+    pub anchor_type: String,
     #[serde(default)]
-    pub cron_expr: String,
+    pub anchor_id: String,
     #[serde(default)]
-    pub interval_sec: u64,
-    #[serde(default)]
-    pub prompt: String,
-    #[serde(default)]
-    pub target_session_id: String,
+    pub execution: ExecutionKind,
     #[serde(default)]
     pub model_id: String,
     #[serde(default)]
-    pub last_run_at: Option<i64>,
+    pub preset_id: String,
     #[serde(default)]
-    pub next_run_at: Option<i64>,
-    #[serde(default)]
-    pub last_error: Option<String>,
+    pub tool_groups: Vec<String>,
+    #[serde(default = "default_true")]
+    pub recurring: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_runs: Option<i32>,
     #[serde(default)]
     pub created_at: i64,
+    #[serde(default)]
+    pub updated_at: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_fire_at: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_run_at: Option<i64>,
+    #[serde(default)]
+    pub run_count: i32,
+    #[serde(default)]
+    pub consecutive_misses: i32,
+    #[serde(default)]
+    pub action: AutomationAction,
+    #[serde(default)]
+    pub position: AutomationPosition,
+    #[serde(default)]
+    pub return_result: bool,
+    #[serde(default)]
+    pub preset_binding_required: bool,
+    #[serde(default = "default_binding_overrides")]
+    pub binding_overrides: serde_json::Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resolved_config: Option<serde_json::Value>,
+    #[serde(default = "default_true")]
+    pub scope_available: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recipe: Option<serde_json::Value>,
+    #[serde(default)]
+    pub prompt: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cancel_on_job_id: Option<String>,
+}
+
+fn default_global_anchor() -> String {
+    "GLOBAL".to_string()
+}
+
+fn default_binding_overrides() -> serde_json::Value {
+    serde_json::json!({ "fields": {} })
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct AutomationConfigBaseResponseDto {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub baseline: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutomationCreateDto {
+    pub task: AutomationTask,
+    #[serde(default = "default_binding_overrides")]
+    pub overrides: serde_json::Value,
+    #[serde(default)]
+    pub session_assistant_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutomationScopeDto {
+    pub anchor_type: String,
+    #[serde(default)]
+    pub anchor_id: String,
+    #[serde(default)]
+    pub assistant_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutomationBindingPatchDto {
+    pub field_name: String,
+    #[serde(default)]
+    pub values: Option<serde_json::Value>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct AutomationManualRunDto {
     #[serde(default)]
     pub session_id: String,
 }
 
-// ── Plugins & 3-Tier Installation Fence ───────────────────────────────────────
+// ── Plugins & 3-Tier Installation Fence (aligned with JVM `PlatformDtos.kt`) ─
 
-/// 插件安装期三档围栏（对齐 AGENTS.md §1.4）：一级常规 / 二级隐私提醒 / 三级高敏强制二次确认。
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Default)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum PluginPermissionTier {
@@ -118,7 +240,7 @@ pub enum PluginPermissionTier {
     Tier3HighRisk,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginToolSpec {
     pub name: String,
@@ -128,13 +250,21 @@ pub struct PluginToolSpec {
     pub input_schema: serde_json::Value,
     #[serde(default)]
     pub handler: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub access: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub execution_mode: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeout_ms: Option<i64>,
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
 fn default_tool_schema() -> serde_json::Value {
     serde_json::json!({ "type": "object", "properties": {} })
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginManifest {
     pub id: String,
@@ -149,8 +279,19 @@ pub struct PluginManifest {
     pub permissions: Vec<String>,
     #[serde(default)]
     pub tools: Vec<PluginToolSpec>,
+    /// 兼容 JVM `List<PluginHookSpec>` 对象数组及旧字符串写法，无损透传。
     #[serde(default)]
-    pub hooks: Vec<String>,
+    pub hooks: Vec<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub settings: Vec<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub commands: Vec<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ui: Option<serde_json::Value>,
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
 fn default_version() -> String {
@@ -170,21 +311,69 @@ pub struct PluginRiskReport {
     pub warnings: Vec<String>,
 }
 
+/// 已安装插件 DTO（严格对齐 JVM `InstalledPluginDto`，兼容附带可选 `manifest` + `risk` 供桌面三档围栏展示）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InstalledPluginDto {
-    pub manifest: PluginManifest,
+    pub manifest_json: String,
+    #[serde(default)]
+    pub script: String,
+    #[serde(default = "default_true")]
     pub enabled: bool,
+    #[serde(default)]
     pub dir_path: String,
-    pub risk: PluginRiskReport,
+    #[serde(default)]
+    pub skill_names: Vec<String>,
+    #[serde(default = "default_true")]
+    pub ui_enabled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manifest: Option<PluginManifest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub risk: Option<PluginRiskReport>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct BrokenPluginDto {
+    pub id: String,
+    #[serde(default)]
+    pub dir_path: String,
+    #[serde(default)]
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginListResponseDto {
+    #[serde(default)]
+    pub plugins: Vec<InstalledPluginDto>,
+    #[serde(default)]
+    pub broken: Vec<BrokenPluginDto>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StagedPluginDto {
-    pub manifest: PluginManifest,
+    pub manifest_json: String,
     pub staging_path: String,
-    pub risk: PluginRiskReport,
+    #[serde(default)]
+    pub keep_source: bool,
+    #[serde(default)]
+    pub skill_names: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manifest: Option<PluginManifest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub risk: Option<PluginRiskReport>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DevPluginDto {
+    pub manifest_json: String,
+    pub dir_path: String,
+    pub env_name: String,
+    #[serde(default)]
+    pub skill_names: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -192,9 +381,17 @@ pub struct StagedPluginDto {
 pub struct PluginInstallRequestDto {
     pub staging_path: String,
     #[serde(default)]
-    pub confirm_high_risk: bool,
+    pub existing_tool_names: BTreeSet<String>,
     #[serde(default = "default_true")]
     pub remove_source: bool,
+    #[serde(default)]
+    pub confirm_high_risk: Option<bool>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginStageCleanupDto {
+    pub staging_path: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -209,16 +406,42 @@ pub struct PluginConfigValueDto {
     pub value: String,
 }
 
-// ── Media & Signed URLs ───────────────────────────────────────────────────────
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginUiInvokeRequestDto {
+    #[serde(default)]
+    pub args: serde_json::Map<String, serde_json::Value>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginUiInvokeResponseDto {
+    pub result: serde_json::Value,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginRuntimeStatusDto {
+    pub plugin_id: String,
+    pub state: String,
+    #[serde(default)]
+    pub detail: String,
+    #[serde(default)]
+    pub last_activity_at: i64,
+}
+
+// ── Media & Signed URLs (aligned with JVM `AssetDtos.kt`) ─────────────────────
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct MediaImageEntryDto {
     pub reference: String,
-    pub name: String,
-    pub mime: String,
-    pub size_bytes: u64,
-    pub time: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<i32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -248,49 +471,91 @@ pub struct SignedMediaUrlDto {
     pub expires_at_epoch_sec: i64,
 }
 
-// ── Encrypted .mcb Backup ─────────────────────────────────────────────────────
+// ── Pure Standard Unencrypted ZIP v3 Backup (1:1 aligned with JVM `DataBackup.kt`) ─
 
-pub const BACKUP_FORMAT_VERSION: u32 = 1;
+pub const DATA_BACKUP_FORMAT_VERSION: i32 = 3;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct BackupFileEntry {
-    pub path: String,
-    pub bytes: u64,
+pub struct BackupDatabaseInfo {
+    pub name: String,
+    pub schema_version: i32,
+    pub identity_hash: String,
+    pub bytes: i64,
     pub sha256: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct BackupManifest {
-    pub format_version: u32,
-    pub created_at: i64,
-    pub node_id: String,
-    pub encrypted: bool,
-    pub files: Vec<BackupFileEntry>,
+pub struct BackupSection {
+    pub name: String,
+    pub file_count: i32,
+    pub bytes: i64,
+    pub sha256: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct BackupExportDto {
+pub struct DataBackupManifest {
+    #[serde(default = "default_backup_version")]
+    pub format_version: i32,
     #[serde(default)]
-    pub password: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BackupRestoreDto {
-    pub base64: String,
+    pub app_version_name: String,
     #[serde(default)]
-    pub password: Option<String>,
+    pub app_version_code: i64,
+    #[serde(default)]
+    pub exported_at: i64,
+    #[serde(default)]
+    pub device: String,
+    #[serde(default)]
+    pub files_dir: String,
+    #[serde(default)]
+    pub databases: Vec<BackupDatabaseInfo>,
+    #[serde(default)]
+    pub sections: Vec<BackupSection>,
+    #[serde(default)]
+    pub refs: BTreeMap<String, i32>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+fn default_backup_version() -> i32 {
+    DATA_BACKUP_FORMAT_VERSION
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct BackupRestoreResultDto {
-    pub ok: bool,
-    pub restored_files: usize,
-    pub manifest: BackupManifest,
+pub struct BackupSectionEstimate {
+    pub name: String,
+    pub bytes: i64,
+    pub file_count: i32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DataBackupEstimate {
+    pub total_bytes: i64,
+    #[serde(default)]
+    pub sections: Vec<BackupSectionEstimate>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DataBackupInspection {
+    pub manifest: DataBackupManifest,
+    pub format_version: i32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "type")]
+pub enum DataBackupResult {
+    #[serde(rename = "exported", rename_all = "camelCase")]
+    Exported { bytes: i64 },
+    #[serde(rename = "needs_restart", rename_all = "camelCase")]
+    NeedsRestart {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        message: Option<String>,
+    },
+    #[serde(rename = "failed", rename_all = "camelCase")]
+    Failed { message: String },
 }
 
 // ── Host Directory Browser（1:1 对齐 JVM WorkEnv.kt / AssetDtos.kt）────────────

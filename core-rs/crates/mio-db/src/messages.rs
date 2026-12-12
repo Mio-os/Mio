@@ -423,6 +423,33 @@ pub fn versions_of(conn: &Connection, message_id: &str) -> Result<Vec<String>, D
     rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
 }
 
+/// 读取某消息所属槽位（`slot_id`）下的全部完整 `ChatMessage` 版本（1:1 对齐 JVM `GET /messages/{id}/versions`）。
+pub fn list_message_versions(
+    conn: &Connection,
+    message_id: &str,
+    blob_store: Option<&MessagePartBlobStore>,
+) -> Result<Vec<ChatMessage>, DbError> {
+    let Some(row) = load_row_by_id(conn, message_id)? else {
+        return Ok(Vec::new());
+    };
+    let mut stmt = conn.prepare(
+        "SELECT id, session_id, role, slot_id, slot_order, version_index, is_selected,
+                preview, source, receipt_placement, model_id, created_at, finished_at, stats_json
+         FROM message WHERE slot_id = ?1 ORDER BY version_index ASC, created_at ASC",
+    )?;
+    let rows: Vec<MessageRow> = stmt
+        .query_map(params![row.slot_id], map_message_row)?
+        .collect::<Result<Vec<_>, _>>()?;
+    if rows.is_empty() {
+        return Ok(Vec::new());
+    }
+    let parts_map = load_parts_for_session(conn, &row.session_id, blob_store)?;
+    Ok(rows
+        .into_iter()
+        .map(|r| row_to_domain(r, &parts_map))
+        .collect())
+}
+
 pub fn select_version(conn: &Connection, message_id: &str) -> Result<bool, DbError> {
     let Some(row) = load_row_by_id(conn, message_id)? else {
         return Ok(false);

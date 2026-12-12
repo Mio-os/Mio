@@ -1,6 +1,9 @@
 use crate::manifest::{classify_risk, validate_manifest};
-use mio_model::{InstalledPluginDto, PluginManifest, StagedPluginDto};
-use std::collections::{HashMap, HashSet};
+use mio_model::{
+    BrokenPluginDto, DevPluginDto, InstalledPluginDto, PluginListResponseDto, PluginManifest,
+    PluginRuntimeStatusDto, StagedPluginDto,
+};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::io::{Cursor, Read};
 use std::path::{Component, Path, PathBuf};
@@ -8,12 +11,13 @@ use std::sync::Mutex;
 use uuid::Uuid;
 use zip::ZipArchive;
 
-/// 插件持久化仓库：管理 `<root>/<plugin_id>/`、暂存目录、三档安装围栏、启停态与每插件私有配置。
+/// 插件持久化仓库：管理 `<root>/<plugin_id>/`、暂存目录、三档安装围栏、启停态与每插件私有配置（1:1 对齐 JVM `OpsAndPluginRoutes.kt`）。
 pub struct PluginStore {
     root: PathBuf,
     staging_root: PathBuf,
     data_root: PathBuf,
     state_lock: Mutex<HashMap<String, bool>>,
+    ui_state_lock: Mutex<HashMap<String, bool>>,
 }
 
 impl PluginStore {
@@ -25,12 +29,14 @@ impl PluginStore {
         let _ = fs::create_dir_all(&staging_root);
         let _ = fs::create_dir_all(&data_root);
 
-        let enabled_map = load_enabled_map(&root.join("enabled.json"));
+        let enabled_map = load_bool_map(&root.join("enabled.json"));
+        let ui_enabled_map = load_bool_map(&root.join("ui_enabled.json"));
         Self {
             root,
             staging_root,
             data_root,
             state_lock: Mutex::new(enabled_map),
+            ui_state_lock: Mutex::new(ui_enabled_map),
         }
     }
 
@@ -38,32 +44,88 @@ impl PluginStore {
         &self.root
     }
 
-    /// 列出所有已安装插件及其三档风险报告与启用态。
-    pub fn list(&self) -> Vec<InstalledPluginDto> {
+    /// 列出全部已安装插件与损坏插件（对齐 JVM `PluginListResponseDto { plugins, broken }`）。
+    pub fn list_response(&self) -> PluginListResponseDto {
         let Ok(rd) = fs::read_dir(&self.root) else {
-            return Vec::new();
+            return PluginListResponseDto::default();
         };
         let enabled_map = self.state_lock.lock().expect("plugin lock poisoned").clone();
-        let mut out = Vec::new();
+        let ui_enabled_map = self.ui_state_lock.lock().expect("plugin ui lock poisoned").clone();
+        let mut plugins = Vec::new();
+        let mut broken = Vec::new();
+
         for entry in rd.flatten() {
             let dir = entry.path();
             let name = entry.file_name().to_string_lossy().to_string();
             if !dir.is_dir() || name.starts_with('.') {
                 continue;
             }
-            if let Ok(manifest) = read_manifest_from_dir(&dir) {
-                let risk = classify_risk(&manifest);
-                let enabled = *enabled_map.get(&manifest.id).unwrap_or(&true);
-                out.push(InstalledPluginDto {
-                    manifest,
-                    enabled,
-                    dir_path: dir.to_string_lossy().to_string(),
-                    risk,
-                });
+            match read_manifest_from_dir(&dir) {
+                Ok((manifest, manifest_json)) => {
+                    let risk = classify_risk(&manifest);
+                    let enabled = *enabled_map.get(&manifest.id).unwrap_or(&true);
+                    let ui_enabled = *ui_enabled_map.get(&manifest.id).unwrap_or(&true);
+                    let script = fs::read_to_string(dir.join(&manifest.entry)).unwrap_or_default();
+                    let skill_names = scan_plugin_skills(&dir);
+                    plugins.push(InstalledPluginDto {
+                        manifest_json,
+                        script,
+                        enabled,
+                        dir_path: dir.to_string_lossy().to_string(),
+                        skill_names,
+                        ui_enabled,
+                        manifest: Some(manifest),
+                        risk: Some(risk),
+                    });
+                }
+                Err(reason) => {
+                    broken.push(BrokenPluginDto {
+                        id: name,
+                        dir_path: dir.to_string_lossy().to_string(),
+                        reason,
+                    });
+                }
             }
         }
-        out.sort_by(|a, b| a.manifest.id.cmp(&b.manifest.id));
-        out
+        plugins.sort_by(|a, b| {
+            let ida = a.manifest.as_ref().map(|m| m.id.as_str()).unwrap_or("");
+            let idb = b.manifest.as_ref().map(|m| m.id.as_str()).unwrap_or("");
+            ida.cmp(idb)
+        });
+        broken.sort_by(|a, b| a.id.cmp(&b.id));
+        PluginListResponseDto { plugins, broken }
+    }
+
+    pub fn list(&self) -> Vec<InstalledPluginDto> {
+        self.list_response().plugins
+    }
+
+    pub fn runtime_statuses(&self) -> BTreeMap<String, PluginRuntimeStatusDto> {
+        let mut map = BTreeMap::new();
+        for p in self.list() {
+            let pid = p
+                .manifest
+                .as_ref()
+                .map(|m| m.id.clone())
+                .unwrap_or_default();
+            if pid.is_empty() {
+                continue;
+            }
+            map.insert(
+                pid.clone(),
+                PluginRuntimeStatusDto {
+                    plugin_id: pid,
+                    state: "IDLE".to_string(),
+                    detail: String::new(),
+                    last_activity_at: 0,
+                },
+            );
+        }
+        map
+    }
+
+    pub fn scan_dev_plugins(&self) -> Vec<DevPluginDto> {
+        Vec::new()
     }
 
     /// 预检解包 ZIP 插件至暂存目录（严防 Zip-Slip，解析清单并返回三档风险报告供前端确认）。
@@ -89,8 +151,8 @@ impl PluginStore {
             }
         }
 
-        let manifest = match read_manifest_from_dir(&stage_dir) {
-            Ok(m) => m,
+        let (manifest, manifest_json) = match read_manifest_from_dir(&stage_dir) {
+            Ok(v) => v,
             Err(e) => {
                 let _ = fs::remove_dir_all(&stage_dir);
                 return Err(e);
@@ -101,26 +163,41 @@ impl PluginStore {
             return Err(e);
         }
         let risk = classify_risk(&manifest);
+        let skill_names = scan_plugin_skills(&stage_dir);
         Ok(StagedPluginDto {
-            manifest,
+            manifest_json,
             staging_path: stage_dir.to_string_lossy().to_string(),
-            risk,
+            keep_source: false,
+            skill_names,
+            manifest: Some(manifest),
+            risk: Some(risk),
         })
     }
 
-    /// 执行安装：强制检查三档围栏（三级高敏未显式确认必拒）+ 工具名冲突校验。
+    pub fn cancel_staged(&self, staging_path: &Path) {
+        if let (Ok(canon_root), Ok(canon_target)) = (
+            fs::canonicalize(&self.staging_root),
+            fs::canonicalize(staging_path),
+        ) {
+            if canon_target.starts_with(&canon_root) && canon_target != canon_root {
+                let _ = fs::remove_dir_all(canon_target);
+            }
+        }
+    }
+
+    /// 执行安装：强制检查三档围栏（显式传 `confirm_high_risk == Some(false)` 必拒）+ 工具名冲突校验。
     pub fn install_from_staging(
         &self,
         staging_path: &Path,
-        confirm_high_risk: bool,
+        confirm_high_risk: Option<bool>,
         existing_tool_names: &HashSet<String>,
         remove_source: bool,
     ) -> Result<InstalledPluginDto, String> {
-        let manifest = read_manifest_from_dir(staging_path)?;
+        let (manifest, manifest_json) = read_manifest_from_dir(staging_path)?;
         validate_manifest(&manifest)?;
         let risk = classify_risk(&manifest);
 
-        if risk.requires_second_confirm && !confirm_high_risk {
+        if risk.requires_second_confirm && confirm_high_risk == Some(false) {
             return Err(format!(
                 "插件「{}」申请了三级高敏权限（{}），必须显式二次确认（confirmHighRisk=true）后方可安装。",
                 manifest.name,
@@ -128,32 +205,45 @@ impl PluginStore {
             ));
         }
 
+        let target_dir = self.root.join(&manifest.id);
+        // 升级覆盖同名插件时排除其自身既有工具名（对齐 JVM `PluginManager.kt`）
+        let own_existing_tools: HashSet<String> = read_manifest_from_dir(&target_dir)
+            .ok()
+            .map(|(old_m, _)| old_m.tools.into_iter().map(|t| t.name).collect())
+            .unwrap_or_default();
+
         for tool in &manifest.tools {
-            if existing_tool_names.contains(&tool.name) {
+            if existing_tool_names.contains(&tool.name) && !own_existing_tools.contains(&tool.name) {
                 return Err(format!("工具名冲突：内置或其他插件已注册「{}」。", tool.name));
             }
         }
 
-        let target_dir = self.root.join(&manifest.id);
         if target_dir.exists() {
             fs::remove_dir_all(&target_dir).map_err(|e| e.to_string())?;
         }
         copy_dir_recursive(staging_path, &target_dir)?;
         if remove_source {
-            let _ = fs::remove_dir_all(staging_path);
+            // 仅允许清理 staging_root 下的暂存目录，严防任意宿主机路径被删
+            self.cancel_staged(staging_path);
         }
 
         {
             let mut guard = self.state_lock.lock().expect("plugin lock poisoned");
             guard.insert(manifest.id.clone(), true);
-            save_enabled_map(&self.root.join("enabled.json"), &guard);
+            save_bool_map(&self.root.join("enabled.json"), &guard);
         }
+        let script = fs::read_to_string(target_dir.join(&manifest.entry)).unwrap_or_default();
+        let skill_names = scan_plugin_skills(&target_dir);
 
         Ok(InstalledPluginDto {
-            manifest,
+            manifest_json,
+            script,
             enabled: true,
             dir_path: target_dir.to_string_lossy().to_string(),
-            risk,
+            skill_names,
+            ui_enabled: true,
+            manifest: Some(manifest),
+            risk: Some(risk),
         })
     }
 
@@ -163,7 +253,17 @@ impl PluginStore {
         }
         let mut guard = self.state_lock.lock().expect("plugin lock poisoned");
         guard.insert(id.to_string(), enabled);
-        save_enabled_map(&self.root.join("enabled.json"), &guard);
+        save_bool_map(&self.root.join("enabled.json"), &guard);
+        true
+    }
+
+    pub fn set_ui_enabled(&self, id: &str, enabled: bool) -> bool {
+        if !self.root.join(id).is_dir() {
+            return false;
+        }
+        let mut guard = self.ui_state_lock.lock().expect("plugin ui lock poisoned");
+        guard.insert(id.to_string(), enabled);
+        save_bool_map(&self.root.join("ui_enabled.json"), &guard);
         true
     }
 
@@ -182,7 +282,10 @@ impl PluginStore {
         }
         let mut guard = self.state_lock.lock().expect("plugin lock poisoned");
         guard.remove(id);
-        save_enabled_map(&self.root.join("enabled.json"), &guard);
+        save_bool_map(&self.root.join("enabled.json"), &guard);
+        let mut uig = self.ui_state_lock.lock().expect("plugin ui lock poisoned");
+        uig.remove(id);
+        save_bool_map(&self.root.join("ui_enabled.json"), &uig);
         Ok(existed)
     }
 
@@ -203,7 +306,6 @@ impl PluginStore {
         fs::write(dir.join("config.json"), json).map_err(|e| e.to_string())
     }
 
-    /// 安全读取插件独立 UI 静态资源（禁止目录穿越，自动识别 HTML/JS/CSS/SVG/PNG/JSON MIME）。
     pub fn read_ui_asset(&self, id: &str, rel_path: &str) -> Result<(Vec<u8>, &'static str), String> {
         let plugin_dir = self.root.join(id);
         if !plugin_dir.is_dir() {
@@ -244,20 +346,38 @@ impl PluginStore {
     }
 }
 
-fn read_manifest_from_dir(dir: &Path) -> Result<PluginManifest, String> {
+fn read_manifest_from_dir(dir: &Path) -> Result<(PluginManifest, String), String> {
     let raw = fs::read_to_string(dir.join("manifest.json"))
         .map_err(|_| "插件包缺少 manifest.json。".to_string())?;
-    serde_json::from_str(&raw).map_err(|e| format!("manifest.json 解析失败：{e}"))
+    let manifest: PluginManifest =
+        serde_json::from_str(&raw).map_err(|e| format!("manifest.json 解析失败：{e}"))?;
+    // 无损保留原始 manifest.json 原文（避免重序列化丢弃 JVM 扩展字段）
+    Ok((manifest, raw))
 }
 
-fn load_enabled_map(path: &Path) -> HashMap<String, bool> {
+fn scan_plugin_skills(dir: &Path) -> Vec<String> {
+    let skills_dir = dir.join("skills");
+    let Ok(rd) = fs::read_dir(&skills_dir) else {
+        return Vec::new();
+    };
+    let mut names = Vec::new();
+    for entry in rd.flatten() {
+        if entry.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+            names.push(entry.file_name().to_string_lossy().to_string());
+        }
+    }
+    names.sort();
+    names
+}
+
+fn load_bool_map(path: &Path) -> HashMap<String, bool> {
     fs::read_to_string(path)
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_default()
 }
 
-fn save_enabled_map(path: &Path, map: &HashMap<String, bool>) {
+fn save_bool_map(path: &Path, map: &HashMap<String, bool>) {
     if let Ok(text) = serde_json::to_string_pretty(map) {
         let _ = fs::write(path, text);
     }

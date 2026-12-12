@@ -2,8 +2,8 @@ use crate::registry::{arg_str, arg_usize, Tool, ToolCallContext, ToolResult};
 use async_trait::async_trait;
 use mio_llm::ToolDefinition;
 use mio_model::{
-    ToolAccess, WebSearchEngine, WebSearchHitDto, WebSearchResultDto, WebSearchServiceConfig,
-    WebSearchSettingsDto,
+    ToolAccess, WebSearchConnection, WebSearchEngine, WebSearchHit, WebSearchQueryResult,
+    WebSearchService, WebSearchSettings,
 };
 use serde_json::{json, Map, Value};
 use std::fs;
@@ -11,19 +11,19 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-/// 联网搜索引擎配置与执行仓库（`<data_dir>/web_search.json`）：
-/// 支持 Tavily / Brave / Google Custom Search / SearXNG / Exa 五大主流引擎。
+/// 联网搜索引擎配置与执行仓库（`<data_dir>/web_search.json`，1:1 对齐 JVM `WebSearch.kt`）：
+/// 支持 ZHIPU / BRAVE / EXA / DEEPSEEK / SEARXNG 五大引擎。
 #[derive(Clone)]
 pub struct WebSearchStore {
     file_path: PathBuf,
     http: reqwest::Client,
-    services: Arc<Mutex<Vec<WebSearchServiceConfig>>>,
+    services: Arc<Mutex<Vec<WebSearchService>>>,
 }
 
 impl WebSearchStore {
     pub fn open(file_path: impl Into<PathBuf>) -> Self {
         let file_path = file_path.into();
-        let list: Vec<WebSearchServiceConfig> = fs::read_to_string(&file_path)
+        let list: Vec<WebSearchService> = fs::read_to_string(&file_path)
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default();
@@ -39,13 +39,13 @@ impl WebSearchStore {
         }
     }
 
-    pub fn settings(&self) -> WebSearchSettingsDto {
-        WebSearchSettingsDto {
+    pub fn settings(&self) -> WebSearchSettings {
+        WebSearchSettings {
             services: self.services.lock().expect("web search lock poisoned").clone(),
         }
     }
 
-    pub fn save(&self, mut svc: WebSearchServiceConfig) -> Result<WebSearchServiceConfig, String> {
+    pub fn save(&self, mut svc: WebSearchService) -> Result<WebSearchService, String> {
         if svc.id.trim().is_empty() {
             svc.id = uuid::Uuid::new_v4().to_string();
         }
@@ -80,89 +80,125 @@ impl WebSearchStore {
         Ok(false)
     }
 
-    /// 执行一次联网搜索（优先指定 `service_id`，否则自动挑选首个已启用的搜索引擎）。
-    pub async fn search(
+    /// 直接按 `WebSearchConnection` 执行一次搜索（1:1 对齐 JVM `POST /api/v1/web-search/query`）。
+    pub async fn search_with_connection(
+        &self,
+        conn: &WebSearchConnection,
+        query: &str,
+        limit: usize,
+    ) -> WebSearchQueryResult {
+        let trimmed_q = query.trim();
+        if trimmed_q.is_empty() {
+            return WebSearchQueryResult {
+                query: String::new(),
+                results: Vec::new(),
+                error: Some("搜索关键词不能为空。".to_string()),
+            };
+        }
+        let cap = limit.clamp(1, 20);
+        let outcome = match conn.engine {
+            WebSearchEngine::Zhipu => self.search_zhipu(conn, trimmed_q, cap).await,
+            WebSearchEngine::Brave => self.search_brave(conn, trimmed_q, cap).await,
+            WebSearchEngine::Exa => self.search_exa(conn, trimmed_q, cap).await,
+            WebSearchEngine::Deepseek => self.search_deepseek(conn, trimmed_q, cap).await,
+            WebSearchEngine::Searxng => self.search_searxng(conn, trimmed_q, cap).await,
+        };
+        match outcome {
+            Ok(results) => WebSearchQueryResult {
+                query: trimmed_q.to_string(),
+                results,
+                error: None,
+            },
+            Err(err) => WebSearchQueryResult {
+                query: trimmed_q.to_string(),
+                results: Vec::new(),
+                error: Some(err),
+            },
+        }
+    }
+
+    /// 供内置 `web_search` 工具调用：优先指定 `service_id`，否则选首个启用服务。
+    pub async fn search_by_service(
         &self,
         service_id: Option<&str>,
         query: &str,
         limit: usize,
-    ) -> Result<WebSearchResultDto, String> {
-        let trimmed_q = query.trim();
-        if trimmed_q.is_empty() {
-            return Err("搜索关键词不能为空。".to_string());
-        }
-        let cap = limit.clamp(1, 20);
+    ) -> Result<(String, WebSearchQueryResult), String> {
         let svc = {
             let guard = self.services.lock().expect("web search lock poisoned");
             if let Some(id) = service_id.filter(|s| !s.trim().is_empty()) {
-                guard.iter().find(|s| s.id == id).cloned()
+                guard
+                    .iter()
+                    .find(|s| s.id == id || s.tool_name == id)
+                    .cloned()
             } else {
                 guard.iter().find(|s| s.enabled).cloned()
             }
         }
         .ok_or_else(|| "尚未配置或启用任何联网搜索引擎，请先在设置中添加。".to_string())?;
 
-        let hits = match svc.engine {
-            WebSearchEngine::Tavily => self.search_tavily(&svc, trimmed_q, cap).await?,
-            WebSearchEngine::Brave => self.search_brave(&svc, trimmed_q, cap).await?,
-            WebSearchEngine::Google => self.search_google(&svc, trimmed_q, cap).await?,
-            WebSearchEngine::Searxng => self.search_searxng(&svc, trimmed_q, cap).await?,
-            WebSearchEngine::Exa => self.search_exa(&svc, trimmed_q, cap).await?,
-        };
-
-        Ok(WebSearchResultDto {
-            engine: svc.name,
-            query: trimmed_q.to_string(),
-            hits,
-        })
+        let res = self.search_with_connection(&svc.connection, query, limit).await;
+        Ok((svc.display_name, res))
     }
 
-    async fn search_tavily(
+    async fn search_zhipu(
         &self,
-        svc: &WebSearchServiceConfig,
+        conn: &WebSearchConnection,
         query: &str,
         limit: usize,
-    ) -> Result<Vec<WebSearchHitDto>, String> {
-        let url = if svc.base_url.trim().is_empty() {
-            "https://api.tavily.com/search".to_string()
+    ) -> Result<Vec<WebSearchHit>, String> {
+        let url = if conn.instance_url.trim().is_empty() {
+            "https://open.bigmodel.cn/api/paas/v4/web_search".to_string()
         } else {
-            format!("{}/search", svc.base_url.trim().trim_end_matches('/'))
+            conn.instance_url.trim().to_string()
+        };
+        let engine = if conn.zhipu_engine.trim().is_empty() {
+            "search_pro"
+        } else {
+            conn.zhipu_engine.trim()
         };
         let resp = self
             .http
             .post(&url)
+            .bearer_auth(conn.api_key.trim())
             .json(&json!({
-                "api_key": svc.api_key,
-                "query": query,
-                "max_results": limit,
-                "search_depth": "basic",
+                "search_query": query,
+                "search_engine": engine,
+                "count": limit,
             }))
             .send()
             .await
-            .map_err(|e| format!("Tavily 搜索请求失败：{e}"))?;
+            .map_err(|e| format!("智谱搜索请求失败：{e}"))?;
         if !resp.status().is_success() {
-            return Err(format!("Tavily 返回异常状态：{}", resp.status()));
+            return Err(format!("智谱搜索返回异常状态：{}", resp.status()));
         }
         let body: Value = resp.json().await.map_err(|e| e.to_string())?;
-        Ok(parse_generic_hits(body.get("results"), "title", "url", "content", limit))
+        Ok(parse_hits(
+            body.get("search_result"),
+            "title",
+            "link",
+            "content",
+            Some("publish_date"),
+            limit,
+        ))
     }
 
     async fn search_brave(
         &self,
-        svc: &WebSearchServiceConfig,
+        conn: &WebSearchConnection,
         query: &str,
         limit: usize,
-    ) -> Result<Vec<WebSearchHitDto>, String> {
-        let base = if svc.base_url.trim().is_empty() {
+    ) -> Result<Vec<WebSearchHit>, String> {
+        let base = if conn.instance_url.trim().is_empty() {
             "https://api.search.brave.com/res/v1/web/search"
         } else {
-            svc.base_url.trim()
+            conn.instance_url.trim()
         };
         let resp = self
             .http
             .get(base)
             .header("Accept", "application/json")
-            .header("X-Subscription-Token", svc.api_key.trim())
+            .header("X-Subscription-Token", conn.api_key.trim())
             .query(&[("q", query), ("count", &limit.to_string())])
             .send()
             .await
@@ -172,79 +208,24 @@ impl WebSearchStore {
         }
         let body: Value = resp.json().await.map_err(|e| e.to_string())?;
         let arr = body.get("web").and_then(|w| w.get("results"));
-        Ok(parse_generic_hits(arr, "title", "url", "description", limit))
-    }
-
-    async fn search_google(
-        &self,
-        svc: &WebSearchServiceConfig,
-        query: &str,
-        limit: usize,
-    ) -> Result<Vec<WebSearchHitDto>, String> {
-        let base = if svc.base_url.trim().is_empty() {
-            "https://www.googleapis.com/customsearch/v1"
-        } else {
-            svc.base_url.trim()
-        };
-        let num = limit.min(10).to_string();
-        let resp = self
-            .http
-            .get(base)
-            .query(&[
-                ("key", svc.api_key.trim()),
-                ("cx", svc.search_engine_id.trim()),
-                ("q", query),
-                ("num", &num),
-            ])
-            .send()
-            .await
-            .map_err(|e| format!("Google 搜索请求失败：{e}"))?;
-        if !resp.status().is_success() {
-            return Err(format!("Google 搜索返回异常状态：{}", resp.status()));
-        }
-        let body: Value = resp.json().await.map_err(|e| e.to_string())?;
-        Ok(parse_generic_hits(body.get("items"), "title", "link", "snippet", limit))
-    }
-
-    async fn search_searxng(
-        &self,
-        svc: &WebSearchServiceConfig,
-        query: &str,
-        limit: usize,
-    ) -> Result<Vec<WebSearchHitDto>, String> {
-        if svc.base_url.trim().is_empty() {
-            return Err("SearXNG 服务未配置 baseUrl。".to_string());
-        }
-        let url = format!("{}/search", svc.base_url.trim().trim_end_matches('/'));
-        let resp = self
-            .http
-            .get(&url)
-            .query(&[("q", query), ("format", "json")])
-            .send()
-            .await
-            .map_err(|e| format!("SearXNG 搜索请求失败：{e}"))?;
-        if !resp.status().is_success() {
-            return Err(format!("SearXNG 返回异常状态：{}", resp.status()));
-        }
-        let body: Value = resp.json().await.map_err(|e| e.to_string())?;
-        Ok(parse_generic_hits(body.get("results"), "title", "url", "content", limit))
+        Ok(parse_hits(arr, "title", "url", "description", Some("age"), limit))
     }
 
     async fn search_exa(
         &self,
-        svc: &WebSearchServiceConfig,
+        conn: &WebSearchConnection,
         query: &str,
         limit: usize,
-    ) -> Result<Vec<WebSearchHitDto>, String> {
-        let url = if svc.base_url.trim().is_empty() {
+    ) -> Result<Vec<WebSearchHit>, String> {
+        let url = if conn.instance_url.trim().is_empty() {
             "https://api.exa.ai/search".to_string()
         } else {
-            format!("{}/search", svc.base_url.trim().trim_end_matches('/'))
+            format!("{}/search", conn.instance_url.trim().trim_end_matches('/'))
         };
         let resp = self
             .http
             .post(&url)
-            .header("x-api-key", svc.api_key.trim())
+            .header("x-api-key", conn.api_key.trim())
             .json(&json!({
                 "query": query,
                 "numResults": limit,
@@ -257,17 +238,89 @@ impl WebSearchStore {
             return Err(format!("Exa 返回异常状态：{}", resp.status()));
         }
         let body: Value = resp.json().await.map_err(|e| e.to_string())?;
-        Ok(parse_generic_hits(body.get("results"), "title", "url", "text", limit))
+        Ok(parse_hits(
+            body.get("results"),
+            "title",
+            "url",
+            "text",
+            Some("publishedDate"),
+            limit,
+        ))
+    }
+
+    async fn search_deepseek(
+        &self,
+        conn: &WebSearchConnection,
+        query: &str,
+        limit: usize,
+    ) -> Result<Vec<WebSearchHit>, String> {
+        let url = if conn.instance_url.trim().is_empty() {
+            "https://api.deepseek.com/v1/search".to_string()
+        } else {
+            conn.instance_url.trim().to_string()
+        };
+        let resp = self
+            .http
+            .post(&url)
+            .bearer_auth(conn.api_key.trim())
+            .json(&json!({ "query": query, "count": limit }))
+            .send()
+            .await
+            .map_err(|e| format!("DeepSeek 搜索请求失败：{e}"))?;
+        if !resp.status().is_success() {
+            return Err(format!("DeepSeek 返回异常状态：{}", resp.status()));
+        }
+        let body: Value = resp.json().await.map_err(|e| e.to_string())?;
+        Ok(parse_hits(
+            body.get("results").or_else(|| body.get("data")),
+            "title",
+            "url",
+            "snippet",
+            Some("publishedAt"),
+            limit,
+        ))
+    }
+
+    async fn search_searxng(
+        &self,
+        conn: &WebSearchConnection,
+        query: &str,
+        limit: usize,
+    ) -> Result<Vec<WebSearchHit>, String> {
+        if conn.instance_url.trim().is_empty() {
+            return Err("SearXNG 服务未配置 instanceUrl。".to_string());
+        }
+        let url = format!("{}/search", conn.instance_url.trim().trim_end_matches('/'));
+        let resp = self
+            .http
+            .get(&url)
+            .query(&[("q", query), ("format", "json")])
+            .send()
+            .await
+            .map_err(|e| format!("SearXNG 搜索请求失败：{e}"))?;
+        if !resp.status().is_success() {
+            return Err(format!("SearXNG 返回异常状态：{}", resp.status()));
+        }
+        let body: Value = resp.json().await.map_err(|e| e.to_string())?;
+        Ok(parse_hits(
+            body.get("results"),
+            "title",
+            "url",
+            "content",
+            Some("publishedDate"),
+            limit,
+        ))
     }
 }
 
-fn parse_generic_hits(
+fn parse_hits(
     arr: Option<&Value>,
     title_key: &str,
     url_key: &str,
     snippet_key: &str,
+    published_key: Option<&str>,
     limit: usize,
-) -> Vec<WebSearchHitDto> {
+) -> Vec<WebSearchHit> {
     let Some(items) = arr.and_then(Value::as_array) else {
         return Vec::new();
     };
@@ -294,12 +347,22 @@ fn parse_generic_hits(
                 .chars()
                 .take(400)
                 .collect();
-            Some(WebSearchHitDto { title, url, snippet })
+            let published_at = published_key
+                .and_then(|k| obj.get(k))
+                .and_then(Value::as_str)
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
+            Some(WebSearchHit {
+                title,
+                url,
+                snippet,
+                published_at,
+            })
         })
         .collect()
 }
 
-fn persist(path: &Path, list: &[WebSearchServiceConfig]) -> Result<(), String> {
+fn persist(path: &Path, list: &[WebSearchService]) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
@@ -345,13 +408,22 @@ impl Tool for WebSearchTool {
         let limit = arg_usize(args, "limit").unwrap_or(5);
         let svc_id = arg_str(args, "service_id");
 
-        match self.store.search(svc_id, query, limit).await {
-            Ok(res) if res.hits.is_empty() => {
-                ToolResult::ok(format!("未通过「{}」搜到与「{}」相关的结果。", res.engine, res.query))
-            }
-            Ok(res) => {
-                let mut lines = vec![format!("搜索来源：{}（共 {} 条）", res.engine, res.hits.len())];
-                for (i, hit) in res.hits.iter().enumerate() {
+        match self.store.search_by_service(svc_id, query, limit).await {
+            Ok((engine_name, res)) => {
+                if let Some(err) = res.error {
+                    return ToolResult::err(err);
+                }
+                if res.results.is_empty() {
+                    return ToolResult::ok(format!(
+                        "未通过「{engine_name}」搜到与「{}」相关的结果。",
+                        res.query
+                    ));
+                }
+                let mut lines = vec![format!(
+                    "搜索来源：{engine_name}（共 {} 条）",
+                    res.results.len()
+                )];
+                for (i, hit) in res.results.iter().enumerate() {
                     lines.push(format!(
                         "{}. {}\n   URL: {}\n   {}",
                         i + 1,

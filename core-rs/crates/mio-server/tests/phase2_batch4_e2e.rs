@@ -205,7 +205,6 @@ async fn batch4_image_comfy_video_and_voice_pipelines_e2e() {
 
     for (id, wire, mtype) in [
         ("m-img", "gpt-image-1", "IMAGE"),
-        ("m-vid", "sora-2", "VIDEO"),
         ("m-asr", "whisper-1", "ASR"),
         ("m-tts", "tts-1", "TTS"),
     ] {
@@ -233,24 +232,44 @@ async fn batch4_image_comfy_video_and_voice_pipelines_e2e() {
             .unwrap();
     }
 
-    // 3. 生图 + read_image 工具探测 PNG 尺寸
+    let mock_provider = json!({
+        "id": "p-b4",
+        "name": "MockMedia",
+        "type": "OpenAI",
+        "baseUrl": format!("http://{addr}/v1"),
+        "apiKey": "sk-b4"
+    });
+
+    // 3. 简单生图（POST /api/v1/creation/image/simple 返回图片字节并写入媒体库）+ read_image 工具探测 PNG 尺寸
     let img_resp = app
         .clone()
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/api/v1/images/generate")
+                .uri("/api/v1/creation/image/simple")
                 .header(AUTHORIZATION, "Bearer tok-b4")
                 .header(CONTENT_TYPE, "application/json")
-                .body(Body::from(r#"{"prompt":"cyber crab","size":"1024x1024"}"#))
+                .body(Body::from(
+                    json!({
+                        "provider": mock_provider,
+                        "modelName": "gpt-image-1",
+                        "prompt": "cyber crab"
+                    })
+                    .to_string(),
+                ))
                 .unwrap(),
         )
         .await
         .unwrap();
-    assert_eq!(img_resp.status(), StatusCode::CREATED);
-    let img_task: Value =
-        serde_json::from_slice(&img_resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
-    let media_ref = img_task["mediaRefs"][0].as_str().unwrap().to_string();
+    assert_eq!(img_resp.status(), StatusCode::OK);
+    let generated_bytes = img_resp.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(generated_bytes.as_ref(), png_bytes.as_slice());
+
+    let uploaded = kernel
+        .media()
+        .upload("generated.png", "image/png", &generated_bytes)
+        .unwrap();
+    let media_ref = uploaded.reference;
 
     let ctx = ToolCallContext {
         session_id: "s-b4".into(),
@@ -271,22 +290,26 @@ async fn batch4_image_comfy_video_and_voice_pipelines_e2e() {
     assert_eq!(ri_json["width"], 16);
     assert_eq!(ri_json["height"], 16);
 
-    // 4. ComfyUI 提交（含 {{prompt}}/{{seed}} 注入）+ 轮询落媒体库
+    // 4. ComfyUI 提交（POST /api/v1/creation/comfy/jobs/submit 含 {{prompt}}/{{seed}} 注入）+ 查单任务
     let comfy_sub = app
         .clone()
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/api/v1/comfy/submit")
+                .uri("/api/v1/creation/comfy/jobs/submit")
                 .header(AUTHORIZATION, "Bearer tok-b4")
                 .header(CONTENT_TYPE, "application/json")
                 .body(Body::from(
                     json!({
-                        "baseUrl": format!("http://{addr}"),
-                        "workflow": {
-                            "3": { "inputs": { "seed": "{{seed}}", "text": "Style: {{prompt}}" } }
+                        "source": {
+                            "baseUrl": format!("http://{addr}"),
+                            "workflow": {
+                                "3": { "inputs": { "seed": "{{seed}}", "text": "Style: {{prompt}}" } }
+                            }
                         },
-                        "variables": { "seed": "42", "prompt": "neon city" }
+                        "args": { "seed": "42", "prompt": "neon city" },
+                        "owner": "owner-b4",
+                        "operation": "txt2img"
                     })
                     .to_string(),
                 ))
@@ -294,7 +317,7 @@ async fn batch4_image_comfy_video_and_voice_pipelines_e2e() {
         )
         .await
         .unwrap();
-    assert_eq!(comfy_sub.status(), StatusCode::ACCEPTED);
+    assert_eq!(comfy_sub.status(), StatusCode::OK);
     let comfy_task: Value =
         serde_json::from_slice(&comfy_sub.into_body().collect().await.unwrap().to_bytes())
             .unwrap();
@@ -303,77 +326,106 @@ async fn batch4_image_comfy_video_and_voice_pipelines_e2e() {
         captured_comfy_prompt.lock().unwrap()["3"]["inputs"]["text"],
         "Style: neon city"
     );
-    let comfy_id = comfy_task["taskId"].as_str().unwrap();
+    let comfy_id = comfy_task["id"].as_str().unwrap();
+    assert_eq!(comfy_id, "comfy-p-777");
 
-    let comfy_poll = app
+    let comfy_get = app
         .clone()
         .oneshot(
             Request::builder()
                 .method("GET")
-                .uri(format!("/api/v1/comfy/tasks/{comfy_id}"))
+                .uri(format!("/api/v1/creation/comfy/jobs/{comfy_id}?owner=owner-b4"))
                 .header(AUTHORIZATION, "Bearer tok-b4")
                 .body(Body::empty())
                 .unwrap(),
         )
         .await
         .unwrap();
-    let polled_comfy: Value =
-        serde_json::from_slice(&comfy_poll.into_body().collect().await.unwrap().to_bytes())
+    assert_eq!(comfy_get.status(), StatusCode::OK);
+    let got_comfy: Value =
+        serde_json::from_slice(&comfy_get.into_body().collect().await.unwrap().to_bytes())
             .unwrap();
-    assert_eq!(polled_comfy["status"], "completed");
-    assert_eq!(polled_comfy["mediaRefs"].as_array().unwrap().len(), 1);
+    assert_eq!(got_comfy["state"], "生成中");
 
-    // 5. 视频生成提交 + 轮询完成
+    // 5. 视频配置保存 + 视频任务提交 + 查单任务 + 停止
+    let save_vp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri("/api/v1/creation/video-profiles")
+                .header(AUTHORIZATION, "Bearer tok-b4")
+                .header(CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({
+                        "profile": { "id": "vp-1", "name": "Sora Profile" },
+                        "apiKey": "sk-vp"
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(save_vp.status(), StatusCode::OK);
+
     let vid_sub = app
         .clone()
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/api/v1/videos/generate")
+                .uri("/api/v1/creation/videos/submit")
                 .header(AUTHORIZATION, "Bearer tok-b4")
                 .header(CONTENT_TYPE, "application/json")
-                .body(Body::from(r#"{"prompt":"ocean waves","durationSec":5}"#))
+                .body(Body::from(
+                    json!({
+                        "profileId": "vp-1",
+                        "prompt": "ocean waves",
+                        "owner": "owner-b4",
+                        "operation": "t2v"
+                    })
+                    .to_string(),
+                ))
                 .unwrap(),
         )
         .await
         .unwrap();
-    assert_eq!(vid_sub.status(), StatusCode::ACCEPTED);
+    assert_eq!(vid_sub.status(), StatusCode::OK);
     let vid_task: Value =
         serde_json::from_slice(&vid_sub.into_body().collect().await.unwrap().to_bytes()).unwrap();
-    let vid_id = vid_task["taskId"].as_str().unwrap();
-    let vid_poll = app
+    let vid_id = vid_task["id"].as_str().unwrap();
+    assert_eq!(vid_task["profileName"], "Sora Profile");
+
+    let vid_get = app
         .clone()
         .oneshot(
             Request::builder()
                 .method("GET")
-                .uri(format!("/api/v1/videos/tasks/{vid_id}"))
+                .uri(format!("/api/v1/creation/videos/{vid_id}"))
                 .header(AUTHORIZATION, "Bearer tok-b4")
                 .body(Body::empty())
                 .unwrap(),
         )
         .await
         .unwrap();
-    let vid_done: Value =
-        serde_json::from_slice(&vid_poll.into_body().collect().await.unwrap().to_bytes()).unwrap();
-    assert_eq!(vid_done["status"], "completed");
-    assert_eq!(vid_done["videoUrl"], "https://cdn.example.com/vid-99.mp4");
+    assert_eq!(vid_get.status(), StatusCode::OK);
 
-    // 6. Voice ASR + TTS
+    // 6. Voice ASR + TTS（严格对齐 JVM /voice/asr/transcribe 与 /voice/tts/synthesize）
     let wav_b64 = base64::engine::general_purpose::STANDARD.encode(b"RIFF_FAKE_WAV");
     let asr_resp = app
         .clone()
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/api/v1/voice/asr")
+                .uri("/api/v1/voice/asr/transcribe")
                 .header(AUTHORIZATION, "Bearer tok-b4")
                 .header(CONTENT_TYPE, "application/json")
                 .body(Body::from(
                     json!({
-                        "modelId": "m-asr",
-                        "base64": wav_b64,
+                        "provider": mock_provider,
+                        "modelName": "whisper-1",
+                        "audioBase64": wav_b64,
                         "fileName": "clip.wav",
-                        "mime": "audio/wav",
                         "language": "zh"
                     })
                     .to_string(),
@@ -385,21 +437,22 @@ async fn batch4_image_comfy_video_and_voice_pipelines_e2e() {
     assert_eq!(asr_resp.status(), StatusCode::OK);
     let asr_json: Value =
         serde_json::from_slice(&asr_resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
-    assert_eq!(asr_json["text"], "你好，Mio Rust 语音测试成功！");
+    assert_eq!(asr_json["value"], "你好，Mio Rust 语音测试成功！");
 
     let tts_resp = app
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/api/v1/voice/tts")
+                .uri("/api/v1/voice/tts/synthesize")
                 .header(AUTHORIZATION, "Bearer tok-b4")
                 .header(CONTENT_TYPE, "application/json")
                 .body(Body::from(
                     json!({
-                        "modelId": "m-tts",
-                        "text": "你好世界",
+                        "provider": mock_provider,
+                        "modelName": "tts-1",
                         "voice": "alloy",
-                        "format": "mp3"
+                        "text": "你好世界",
+                        "responseFormat": "mp3"
                     })
                     .to_string(),
                 ))
@@ -408,7 +461,10 @@ async fn batch4_image_comfy_video_and_voice_pipelines_e2e() {
         .await
         .unwrap();
     assert_eq!(tts_resp.status(), StatusCode::OK);
-    assert_eq!(tts_resp.headers().get(CONTENT_TYPE).unwrap(), "audio/mpeg");
+    assert_eq!(
+        tts_resp.headers().get(CONTENT_TYPE).unwrap(),
+        "application/octet-stream"
+    );
     let tts_bytes = tts_resp.into_body().collect().await.unwrap().to_bytes();
     assert_eq!(tts_bytes.as_ref(), b"ID3_FAKE_MP3_STREAM");
 

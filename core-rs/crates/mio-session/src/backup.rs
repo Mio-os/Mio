@@ -1,8 +1,12 @@
-use aes_gcm::aead::Aead;
-use aes_gcm::{Aes256Gcm, KeyInit, Nonce};
-use mio_model::{BackupFileEntry, BackupManifest, BACKUP_FORMAT_VERSION};
-use rand::RngCore;
+//! 纯标准无加密 ZIP v3 备份引擎（严格对齐 JVM `DataBackup.kt` 与提交 `bf24db05d`）：
+//! 已彻底移除旧 `.mcb` 加密容器与密码参数，统一为透明标准 ZIP（`manifest.json` 置首 + Zip-Slip 防护 + 分段校验）。
+
+use mio_model::{
+    BackupDatabaseInfo, BackupSection, BackupSectionEstimate, DataBackupEstimate,
+    DataBackupInspection, DataBackupManifest, DataBackupResult, DATA_BACKUP_FORMAT_VERSION,
+};
 use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::{Cursor, Read, Write};
 use std::path::{Component, Path, PathBuf};
@@ -10,64 +14,193 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
-const MAGIC_ENCRYPTED: &[u8; 4] = b"MCB1";
-const SALT_LEN: usize = 16;
-const NONCE_LEN: usize = 12;
-const KDF_ROUNDS: u32 = 100_000;
 const MANIFEST_NAME: &str = "manifest.json";
+const BACKUP_DIRS: &[&str] = &["databases", "skills", "plugins", "media", "workenvs", "attachments"];
+const BACKUP_TOP_FILES: &[&str] = &[
+    "automations.json",
+    "user_profile.json",
+    "tool_settings.json",
+    "tool_descriptions.json",
+    "web_search.json",
+];
 
-/// `.mcb` 备份引擎：标准 ZIP（`manifest.json` 置首 + 每文件 SHA-256 校验 + Zip-Slip 防逃逸），
-/// 传入密码时外层再包 `MCB1` + 16B Salt + 12B Nonce + AES-256-GCM 认证密文。
 pub struct BackupEngine;
 
 impl BackupEngine {
-    /// 将 `data_dir` 下核心子目录（`databases/`、`skills/`、`plugins/`、`workenv/workspaces/`、`media/`、`automations.json`）打包为 `.mcb` 字节。
+    /// 导出前体积预估（对齐 `GET /api/v1/backup/estimate`）。
+    pub fn estimate(data_dir: &Path) -> DataBackupEstimate {
+        let mut sections = Vec::new();
+        let mut total_bytes = 0i64;
+        for dir_name in BACKUP_DIRS {
+            let full = data_dir.join(dir_name);
+            let mut files = Vec::new();
+            if full.is_dir() {
+                collect_files(data_dir, &full, &mut files);
+            }
+            let filtered: Vec<_> = files
+                .into_iter()
+                .filter(|(rel, _)| !rel.ends_with("-wal") && !rel.ends_with("-shm"))
+                .collect();
+            let mut bytes = 0i64;
+            for (_, p) in &filtered {
+                if let Ok(m) = fs::metadata(p) {
+                    bytes += m.len() as i64;
+                }
+            }
+            if !filtered.is_empty() {
+                total_bytes += bytes;
+                sections.push(BackupSectionEstimate {
+                    name: (*dir_name).to_string(),
+                    bytes,
+                    file_count: filtered.len() as i32,
+                });
+            }
+        }
+        let mut cfg_bytes = 0i64;
+        let mut cfg_count = 0i32;
+        for fname in BACKUP_TOP_FILES {
+            let p = data_dir.join(fname);
+            if let Ok(m) = fs::metadata(&p) {
+                if m.is_file() {
+                    cfg_bytes += m.len() as i64;
+                    cfg_count += 1;
+                }
+            }
+        }
+        if cfg_count > 0 {
+            total_bytes += cfg_bytes;
+            sections.push(BackupSectionEstimate {
+                name: "config".to_string(),
+                bytes: cfg_bytes,
+                file_count: cfg_count,
+            });
+        }
+        DataBackupEstimate {
+            total_bytes,
+            sections,
+        }
+    }
+
+    /// 只读预览标准 ZIP 备份包 `manifest.json`（对齐 `POST /api/v1/backup/inspect`）。
+    pub fn inspect(zip_bytes: &[u8]) -> Result<DataBackupInspection, String> {
+        let mut archive = ZipArchive::new(Cursor::new(zip_bytes))
+            .map_err(|e| format!("不是有效的标准 ZIP 备份包：{e}"))?;
+        if archive.is_empty() {
+            return Err("备份包为空。".to_string());
+        }
+        let manifest: DataBackupManifest = {
+            let mut first = archive.by_index(0).map_err(|e| e.to_string())?;
+            if first.name() != MANIFEST_NAME {
+                return Err("备份格式错误：manifest.json 必须是第一个 ZIP 条目。".to_string());
+            }
+            let mut raw = Vec::new();
+            first.read_to_end(&mut raw).map_err(|e| e.to_string())?;
+            serde_json::from_slice(&raw)
+                .map_err(|e| format!("manifest.json 解析失败：{e}"))?
+        };
+        if manifest.format_version != DATA_BACKUP_FORMAT_VERSION {
+            return Err(format!(
+                "不支持的备份格式版本：v{}（当前仅支持纯标准 ZIP v{}）",
+                manifest.format_version, DATA_BACKUP_FORMAT_VERSION
+            ));
+        }
+        let version = manifest.format_version;
+        Ok(DataBackupInspection {
+            manifest,
+            format_version: version,
+        })
+    }
+
+    /// 导出纯标准无加密 ZIP v3（对齐 `POST /api/v1/backup/export`）。
     pub fn export(
         data_dir: &Path,
-        node_id: &str,
-        password: Option<&str>,
-    ) -> Result<(Vec<u8>, BackupManifest), String> {
-        let mut collected: Vec<(String, PathBuf)> = Vec::new();
-        for rel_dir in ["databases", "skills", "plugins", "media"] {
-            let full = data_dir.join(rel_dir);
+        device: &str,
+    ) -> Result<(Vec<u8>, DataBackupManifest), String> {
+        let mut section_groups: BTreeMap<String, Vec<(String, PathBuf)>> = BTreeMap::new();
+        for dir_name in BACKUP_DIRS {
+            let full = data_dir.join(dir_name);
             if full.is_dir() {
+                let mut collected = Vec::new();
                 collect_files(data_dir, &full, &mut collected);
+                collected.sort_by(|a, b| a.0.cmp(&b.0));
+                if !collected.is_empty() {
+                    section_groups.insert((*dir_name).to_string(), collected);
+                }
+            }
+        }
+        let mut top_cfg = Vec::new();
+        for fname in BACKUP_TOP_FILES {
+            let p = data_dir.join(fname);
+            if p.is_file() {
+                top_cfg.push(((*fname).to_string(), p));
             }
         }
         let ws_meta = data_dir.join("workenv").join("workspaces").join("workspaces.json");
         if ws_meta.is_file() {
-            collected.push(("workenv/workspaces/workspaces.json".to_string(), ws_meta));
+            top_cfg.push(("workenv/workspaces/workspaces.json".to_string(), ws_meta));
         }
-        let auto_file = data_dir.join("automations.json");
-        if auto_file.is_file() {
-            collected.push(("automations.json".to_string(), auto_file));
+        if !top_cfg.is_empty() {
+            top_cfg.sort_by(|a, b| a.0.cmp(&b.0));
+            section_groups.insert("config".to_string(), top_cfg);
         }
-        collected.sort_by(|a, b| a.0.cmp(&b.0));
 
-        let mut entries = Vec::with_capacity(collected.len());
-        let mut payloads = Vec::with_capacity(collected.len());
-        for (rel, path) in collected {
-            // 跳过 SQLite WAL/SHM 临时文件
-            if rel.ends_with("-wal") || rel.ends_with("-shm") {
-                continue;
+        let mut databases = Vec::new();
+        let mut sections = Vec::new();
+        let mut payloads: Vec<(String, Vec<u8>)> = Vec::new();
+
+        for (sec_name, files) in section_groups {
+            let mut sec_hasher = Sha256::new();
+            let mut sec_bytes = 0i64;
+            let mut sec_count = 0i32;
+
+            for (rel, path) in files {
+                if rel.ends_with("-wal") || rel.ends_with("-shm") {
+                    continue;
+                }
+                let bytes = fs::read(&path).map_err(|e| format!("读取备份文件 {rel} 失败：{e}"))?;
+                let file_sha = sha256_hex(&bytes);
+                sec_hasher.update(rel.as_bytes());
+                sec_hasher.update(file_sha.as_bytes());
+                sec_bytes += bytes.len() as i64;
+                sec_count += 1;
+
+                if sec_name == "databases" && rel.ends_with(".db") {
+                    let db_name = Path::new(&rel)
+                        .file_name()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or(&rel)
+                        .to_string();
+                    databases.push(BackupDatabaseInfo {
+                        name: db_name,
+                        schema_version: 1,
+                        identity_hash: String::new(),
+                        bytes: bytes.len() as i64,
+                        sha256: file_sha,
+                    });
+                }
+                payloads.push((rel, bytes));
             }
-            let bytes = fs::read(&path).map_err(|e| format!("读取备份文件 {rel} 失败：{e}"))?;
-            let hash = sha256_hex(&bytes);
-            entries.push(BackupFileEntry {
-                path: rel.clone(),
-                bytes: bytes.len() as u64,
-                sha256: hash,
-            });
-            payloads.push((rel, bytes));
+
+            if sec_count > 0 {
+                sections.push(BackupSection {
+                    name: sec_name,
+                    file_count: sec_count,
+                    bytes: sec_bytes,
+                    sha256: hex_lower(&sec_hasher.finalize()),
+                });
+            }
         }
 
-        let encrypted = password.map(|p| !p.is_empty()).unwrap_or(false);
-        let manifest = BackupManifest {
-            format_version: BACKUP_FORMAT_VERSION,
-            created_at: now_epoch_ms(),
-            node_id: node_id.to_string(),
-            encrypted,
-            files: entries,
+        let manifest = DataBackupManifest {
+            format_version: DATA_BACKUP_FORMAT_VERSION,
+            app_version_name: env!("CARGO_PKG_VERSION").to_string(),
+            app_version_code: 1,
+            exported_at: now_epoch_ms(),
+            device: device.to_string(),
+            files_dir: data_dir.to_string_lossy().to_string(),
+            databases,
+            sections,
+            refs: BTreeMap::new(),
         };
 
         let mut zip_buf = Cursor::new(Vec::new());
@@ -75,7 +208,6 @@ impl BackupEngine {
             let mut zip = ZipWriter::new(&mut zip_buf);
             let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
 
-            // manifest.json 必须为第一个条目（对齐 JVM BackupZip）
             zip.start_file(MANIFEST_NAME, opts)
                 .map_err(|e| e.to_string())?;
             let manifest_json =
@@ -88,73 +220,37 @@ impl BackupEngine {
             }
             zip.finish().map_err(|e| e.to_string())?;
         }
-        let plain_zip = zip_buf.into_inner();
-
-        let final_bytes = match password.filter(|p| !p.is_empty()) {
-            Some(pwd) => encrypt_payload(&plain_zip, pwd)?,
-            None => plain_zip,
-        };
-        Ok((final_bytes, manifest))
+        Ok((zip_buf.into_inner(), manifest))
     }
 
-    /// 校验并还原 `.mcb` 备份包至 `target_dir`（严格 Zip-Slip 拦截与每文件 SHA-256 核验）。
-    pub fn restore(
-        archive_bytes: &[u8],
-        target_dir: &Path,
-        password: Option<&str>,
-    ) -> Result<(usize, BackupManifest), String> {
-        let zip_bytes = if archive_bytes.starts_with(MAGIC_ENCRYPTED) {
-            let pwd = password
-                .filter(|p| !p.is_empty())
-                .ok_or_else(|| "该备份已加密，请提供解密密码。".to_string())?;
-            decrypt_payload(archive_bytes, pwd)?
-        } else {
-            archive_bytes.to_vec()
-        };
-
-        let mut archive = ZipArchive::new(Cursor::new(zip_bytes))
-            .map_err(|e| format!("不是有效的 Mio ZIP 备份包：{e}"))?;
-        if archive.is_empty() {
-            return Err("备份包为空。".to_string());
-        }
-
-        // 1. 首条目必须是 manifest.json
-        let manifest: BackupManifest = {
-            let mut first = archive.by_index(0).map_err(|e| e.to_string())?;
-            if first.name() != MANIFEST_NAME {
-                return Err("备份格式错误：manifest.json 必须是第一个条目。".to_string());
-            }
-            let mut raw = Vec::new();
-            first.read_to_end(&mut raw).map_err(|e| e.to_string())?;
-            serde_json::from_slice(&raw)
-                .map_err(|e| format!("manifest.json 解析失败：{e}"))?
-        };
-        if manifest.format_version != BACKUP_FORMAT_VERSION {
-            return Err(format!(
-                "不支持的备份格式版本：v{}",
-                manifest.format_version
-            ));
-        }
-
-        let expected_hashes: std::collections::HashMap<&str, &str> = manifest
-            .files
+    /// 导入纯标准 ZIP v3 备份至 `target_dir`（严格 Zip-Slip 拦截与数据库 SHA-256 核验，对齐 `POST /api/v1/backup/import`）。
+    pub fn import(zip_bytes: &[u8], target_dir: &Path) -> Result<DataBackupResult, String> {
+        let inspection = Self::inspect(zip_bytes)?;
+        let expected_db_hashes: BTreeMap<String, String> = inspection
+            .manifest
+            .databases
             .iter()
-            .map(|f| (f.path.as_str(), f.sha256.as_str()))
+            .map(|d| (d.name.clone(), d.sha256.clone()))
             .collect();
 
-        // 2. 解包并逐文件核验 SHA-256 与安全路径
+        let mut archive = ZipArchive::new(Cursor::new(zip_bytes))
+            .map_err(|e| format!("打开 ZIP 备份包失败：{e}"))?;
         let mut restored = 0usize;
         for idx in 1..archive.len() {
             let mut entry = archive.by_index(idx).map_err(|e| e.to_string())?;
             let name = entry.name().to_string();
+            if entry.is_dir() {
+                continue;
+            }
             let dest = safe_join(target_dir, &name)?;
             let mut buf = Vec::new();
             entry.read_to_end(&mut buf).map_err(|e| e.to_string())?;
 
-            if let Some(&want_hash) = expected_hashes.get(name.as_str()) {
-                let actual = sha256_hex(&buf);
-                if actual != want_hash {
-                    return Err(format!("文件校验失败（SHA-256 不匹配）：{name}"));
+            if let Some(fname) = Path::new(&name).file_name().and_then(|s| s.to_str()) {
+                if let Some(want) = expected_db_hashes.get(fname) {
+                    if !want.is_empty() && sha256_hex(&buf) != *want {
+                        return Err(format!("数据库文件校验失败（SHA-256 不匹配）：{name}"));
+                    }
                 }
             }
             if let Some(parent) = dest.parent() {
@@ -164,65 +260,12 @@ impl BackupEngine {
             restored += 1;
         }
 
-        Ok((restored, manifest))
+        Ok(DataBackupResult::NeedsRestart {
+            message: Some(format!(
+                "远端节点已完成覆盖恢复（共还原 {restored} 个文件），请重启远端服务端进程使新数据生效"
+            )),
+        })
     }
-}
-
-fn encrypt_payload(plain: &[u8], password: &str) -> Result<Vec<u8>, String> {
-    let mut salt = [0u8; SALT_LEN];
-    let mut nonce_bytes = [0u8; NONCE_LEN];
-    let mut rng = rand::rng();
-    rng.fill_bytes(&mut salt);
-    rng.fill_bytes(&mut nonce_bytes);
-
-    let key = derive_key(password, &salt);
-    let cipher = Aes256Gcm::new_from_slice(&key).map_err(|e| e.to_string())?;
-    let nonce = Nonce::from_slice(&nonce_bytes);
-    let ciphertext = cipher
-        .encrypt(nonce, plain)
-        .map_err(|e| format!("备份加密失败：{e}"))?;
-
-    let mut out = Vec::with_capacity(4 + SALT_LEN + NONCE_LEN + ciphertext.len());
-    out.extend_from_slice(MAGIC_ENCRYPTED);
-    out.extend_from_slice(&salt);
-    out.extend_from_slice(&nonce_bytes);
-    out.extend_from_slice(&ciphertext);
-    Ok(out)
-}
-
-fn decrypt_payload(raw: &[u8], password: &str) -> Result<Vec<u8>, String> {
-    let header_len = 4 + SALT_LEN + NONCE_LEN;
-    if raw.len() <= header_len || &raw[..4] != MAGIC_ENCRYPTED {
-        return Err("加密备份头无效。".to_string());
-    }
-    let salt = &raw[4..4 + SALT_LEN];
-    let nonce_bytes = &raw[4 + SALT_LEN..header_len];
-    let ciphertext = &raw[header_len..];
-
-    let key = derive_key(password, salt);
-    let cipher = Aes256Gcm::new_from_slice(&key).map_err(|e| e.to_string())?;
-    let nonce = Nonce::from_slice(nonce_bytes);
-    cipher
-        .decrypt(nonce, ciphertext)
-        .map_err(|_| "备份解密失败：密码错误或文件已损坏。".to_string())
-}
-
-/// 迭代 SHA-256 密钥派生（纯 Rust 零额外依赖，100k 轮防暴力破解）。
-fn derive_key(password: &str, salt: &[u8]) -> [u8; 32] {
-    let mut state = {
-        let mut h = Sha256::new();
-        h.update(salt);
-        h.update(password.as_bytes());
-        let out: [u8; 32] = h.finalize().into();
-        out
-    };
-    for _ in 0..KDF_ROUNDS {
-        let mut h = Sha256::new();
-        h.update(state);
-        h.update(salt);
-        state = h.finalize().into();
-    }
-    state
 }
 
 fn collect_files(base: &Path, dir: &Path, out: &mut Vec<(String, PathBuf)>) {
@@ -259,9 +302,12 @@ fn safe_join(root: &Path, rel: &str) -> Result<PathBuf, String> {
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
-    let digest = Sha256::digest(bytes);
-    let mut out = String::with_capacity(64);
-    for b in digest {
+    hex_lower(&Sha256::digest(bytes))
+}
+
+fn hex_lower(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
         use std::fmt::Write;
         let _ = write!(&mut out, "{b:02x}");
     }

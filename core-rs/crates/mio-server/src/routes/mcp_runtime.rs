@@ -1,0 +1,178 @@
+//! MCP 运行时探测、资源读取、工具调用、目录刷新与 OAuth 2.1 路由（1:1 对齐 JVM `RuntimeSyncRoutes.kt`）。
+
+use crate::{bad_request, AppState};
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use axum::routing::{delete, get, post};
+use axum::{Json, Router};
+use mio_model::{
+    error_codes, invalidate_scopes, ApiError, BoolResponseDto, IdListDto, McpCallAppToolDto,
+    McpCallAppToolResponseDto, McpOAuthCallbackRequestDto, McpOAuthStartRequestDto,
+    McpOAuthStartResponseDto, McpReadResourceDto, McpServerActionDto,
+};
+use std::sync::Arc;
+
+pub fn mcp_runtime_routes() -> Router<Arc<AppState>> {
+    Router::new()
+        .route("/tools/catalog/refresh-mcp", post(refresh_mcp_catalog))
+        .route("/mcp-runtime/snapshot", get(mcp_snapshot))
+        .route("/mcp-runtime/list-tools", post(mcp_list_tools))
+        .route("/mcp-runtime/check", post(mcp_check))
+        .route("/mcp-runtime/invalidate/{serverId}", post(mcp_invalidate))
+        .route("/mcp-runtime/read-resource", post(mcp_read_resource))
+        .route("/mcp-runtime/call-app-tool", post(mcp_call_app_tool))
+        .route("/mcp-runtime/oauth/state", get(mcp_oauth_state))
+        .route("/mcp-runtime/oauth/start", post(mcp_oauth_start))
+        .route("/mcp-runtime/oauth/callback", post(mcp_oauth_callback))
+        .route("/mcp-runtime/oauth/{serverId}", delete(mcp_oauth_clear))
+}
+
+async fn refresh_mcp_catalog(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<IdListDto>,
+) -> Response {
+    let tools = state.kernel.refresh_mcp_catalog(&body.ids).await;
+    state
+        .event_bus
+        .invalidate(invalidate_scopes::TOOL_CATALOG, None);
+    Json(tools).into_response()
+}
+
+async fn mcp_snapshot(State(state): State<Arc<AppState>>) -> Response {
+    Json(state.kernel.mcp_runtime().snapshot()).into_response()
+}
+
+async fn mcp_list_tools(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<McpServerActionDto>,
+) -> Response {
+    let sid = body.server.id.clone();
+    match state.kernel.mcp_runtime().list_tools(&body.server).await {
+        Ok(tools) => {
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::MCP_RUNTIME, Some(sid));
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::TOOL_CATALOG, None);
+            Json(tools).into_response()
+        }
+        Err(e) => {
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::MCP_RUNTIME, Some(sid));
+            (
+                StatusCode::BAD_GATEWAY,
+                Json(ApiError::new(error_codes::INTERNAL_ERROR, e)),
+            )
+                .into_response()
+        }
+    }
+}
+
+async fn mcp_check(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<McpServerActionDto>,
+) -> Response {
+    let sid = body.server.id.clone();
+    let snap = state.kernel.mcp_runtime().check(&body.server).await;
+    state
+        .event_bus
+        .invalidate(invalidate_scopes::MCP_RUNTIME, Some(sid));
+    Json(snap).into_response()
+}
+
+async fn mcp_invalidate(
+    State(state): State<Arc<AppState>>,
+    Path(server_id): Path<String>,
+) -> Response {
+    state.kernel.mcp_runtime().invalidate(&server_id);
+    state
+        .event_bus
+        .invalidate(invalidate_scopes::MCP_RUNTIME, Some(server_id));
+    state
+        .event_bus
+        .invalidate(invalidate_scopes::TOOL_CATALOG, None);
+    Json(BoolResponseDto { ok: true }).into_response()
+}
+
+async fn mcp_read_resource(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<McpReadResourceDto>,
+) -> Response {
+    match state
+        .kernel
+        .mcp_runtime()
+        .read_resource(&body.server, &body.uri)
+        .await
+    {
+        Ok(res) => Json(res).into_response(),
+        Err(e) => (
+            StatusCode::BAD_GATEWAY,
+            Json(ApiError::new(error_codes::INTERNAL_ERROR, e)),
+        )
+            .into_response(),
+    }
+}
+
+async fn mcp_call_app_tool(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<McpCallAppToolDto>,
+) -> Response {
+    match state
+        .kernel
+        .mcp_runtime()
+        .call_app_tool(&body.server, &body.name, &body.arguments)
+        .await
+    {
+        Ok(result) => Json(McpCallAppToolResponseDto { result }).into_response(),
+        Err(e) => (
+            StatusCode::BAD_GATEWAY,
+            Json(ApiError::new(error_codes::INTERNAL_ERROR, e)),
+        )
+            .into_response(),
+    }
+}
+
+async fn mcp_oauth_state(State(state): State<Arc<AppState>>) -> Response {
+    Json(state.kernel.mcp_runtime().oauth_state()).into_response()
+}
+
+async fn mcp_oauth_start(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<McpOAuthStartRequestDto>,
+) -> Response {
+    match state
+        .kernel
+        .mcp_runtime()
+        .start_oauth(&body.server, body.www_authenticate.as_deref())
+    {
+        Ok(authorize_url) => Json(McpOAuthStartResponseDto { authorize_url }).into_response(),
+        Err(e) => bad_request(e),
+    }
+}
+
+async fn mcp_oauth_callback(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<McpOAuthCallbackRequestDto>,
+) -> Response {
+    let resp = state.kernel.mcp_runtime().handle_oauth_callback(&body.uri);
+    if resp.handled {
+        state
+            .event_bus
+            .invalidate(invalidate_scopes::MCP_RUNTIME, None);
+    }
+    Json(resp).into_response()
+}
+
+async fn mcp_oauth_clear(
+    State(state): State<Arc<AppState>>,
+    Path(server_id): Path<String>,
+) -> Response {
+    state.kernel.mcp_runtime().clear_oauth(&server_id);
+    state
+        .event_bus
+        .invalidate(invalidate_scopes::MCP_RUNTIME, Some(server_id));
+    Json(BoolResponseDto { ok: true }).into_response()
+}

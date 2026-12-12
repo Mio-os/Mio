@@ -1,7 +1,33 @@
 use mio_model::{PluginManifest, PluginPermissionTier, PluginRiskReport};
 use std::collections::HashSet;
 
+/// 三级高敏权限（完整对齐 JVM `PluginPermission.kt` 全部 HIGH_RISK 键 + 兼容通用别名）。
 const TIER3_PERMS: &[&str] = &[
+    // JVM canonical HIGH_RISK keys
+    "sessions.write",
+    "messages.write",
+    "assistants.write",
+    "tools.invoke",
+    "memory.write",
+    "knowledge.write",
+    "presets.write",
+    "media.write",
+    "workenv.write",
+    "automation.write",
+    "skills.write",
+    "sessions.fork",
+    "settings.write",
+    "providers.read",
+    "providers.write",
+    "mcp.read",
+    "mcp.write",
+    "backup.manage",
+    "storage.clean",
+    "debug.read",
+    "device.control",
+    "agent.hooks",
+    "agent.run_task",
+    // Generic host aliases
     "shell",
     "exec",
     "fs.write",
@@ -13,14 +39,29 @@ const TIER3_PERMS: &[&str] = &[
     "process",
 ];
 
+/// 二级隐私权限（完整对齐 JVM `PluginPermission.kt` 全部 PRIVACY 键 + 兼容通用别名）。
 const TIER2_PERMS: &[&str] = &[
+    // JVM canonical PRIVACY keys
+    "sessions.read",
+    "messages.read",
+    "assistants.read",
+    "models.read",
+    "memory.read",
+    "knowledge.read",
+    "presets.read",
+    "media.read",
+    "voice",
+    "workenv.read",
+    "automation.read",
+    "skills.read",
+    "settings.read",
+    "stats.read",
+    "llm.complete",
+    // Generic host aliases
     "network",
-    "http",
     "websocket",
     "clipboard",
     "chat.read",
-    "memory.read",
-    "memory.write",
     "notifications",
     "fs.read",
 ];
@@ -58,19 +99,29 @@ pub fn validate_manifest(manifest: &PluginManifest) -> Result<(), String> {
     Ok(())
 }
 
-/// 三档安装期风险围栏评估（一级常规 / 二级隐私提醒 / 三级高敏强制二次确认）。
+/// 三档安装期风险围栏评估（一级常规 / 二级隐私提醒 / 三级高敏强制二次确认，1:1 对齐 JVM `PluginPermission`）。
 pub fn classify_risk(manifest: &PluginManifest) -> PluginRiskReport {
     let mut tier = PluginPermissionTier::Tier1Routine;
     let mut warnings = Vec::new();
 
     for perm in &manifest.permissions {
         let p = perm.trim().to_ascii_lowercase();
-        if TIER3_PERMS.iter().any(|k| p == *k || p.starts_with(&format!("{k}:"))) {
+        if TIER3_PERMS
+            .iter()
+            .any(|k| p == *k || p.starts_with(&format!("{k}:")))
+        {
             tier = tier.max(PluginPermissionTier::Tier3HighRisk);
-            warnings.push(format!("高敏权限「{perm}」：可能读写宿主机文件或执行外部命令，必须二次确认。"));
-        } else if TIER2_PERMS.iter().any(|k| p == *k || p.starts_with(&format!("{k}:"))) {
+            warnings.push(format!(
+                "高敏权限「{perm}」：可能读写敏感凭据、修改数据或执行外部控制，必须二次确认。"
+            ));
+        } else if TIER2_PERMS
+            .iter()
+            .any(|k| p == *k || p.starts_with(&format!("{k}:")))
+        {
             tier = tier.max(PluginPermissionTier::Tier2Privacy);
-            warnings.push(format!("隐私/外联权限「{perm}」：可能访问网络、聊天记录或记忆数据。"));
+            warnings.push(format!(
+                "隐私权限「{perm}」：可能读取会话、记忆、知识库或媒体资产。"
+            ));
         }
     }
 

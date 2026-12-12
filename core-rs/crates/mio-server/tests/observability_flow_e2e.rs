@@ -214,7 +214,7 @@ async fn full_observability_flow_logs_network_and_hooks_work_end_to_end() {
                     session_id: s,
                     kind,
                     ..
-                } if s == session_id && kind == "completed" => break,
+                } if s == session_id && kind == "COMPLETED" => break,
                 _ => {}
             }
         }

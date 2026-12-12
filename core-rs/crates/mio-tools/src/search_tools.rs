@@ -3,11 +3,11 @@
 use crate::registry::{Tool, ToolCallContext, ToolResult};
 use async_trait::async_trait;
 use mio_llm::ToolDefinition;
-use mio_model::{ToolAccess, ToolCatalogEntryDto};
+use mio_model::{ToolAccess, ToolDefinitionDto};
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
 
-pub type CatalogLookup = Arc<dyn Fn() -> Vec<(ToolCatalogEntryDto, ToolDefinition)> + Send + Sync>;
+pub type CatalogLookup = Arc<dyn Fn() -> Vec<(ToolDefinitionDto, ToolDefinition)> + Send + Sync>;
 
 pub struct SearchToolsTool {
     lookup: CatalogLookup,
@@ -65,22 +65,19 @@ impl Tool for SearchToolsTool {
         let all = (self.lookup)();
         let tokens: Vec<&str> = query.split_whitespace().collect();
 
-        let mut scored: Vec<(usize, &ToolCatalogEntryDto, &ToolDefinition)> = Vec::new();
+        let mut scored: Vec<(usize, &ToolDefinitionDto, &ToolDefinition)> = Vec::new();
         for (meta, def) in &all {
             if tokens.is_empty() {
                 scored.push((1, meta, def));
                 continue;
             }
-            let haystack = format!(
-                "{} {} {} {} {}",
-                meta.name, meta.display_name, meta.group_id, meta.group_title, meta.description
-            )
-            .to_ascii_lowercase();
+            let haystack = format!("{} {} {}", meta.name, meta.group, meta.description)
+                .to_ascii_lowercase();
             let mut score = 0usize;
             for tok in &tokens {
                 if meta.name.to_ascii_lowercase().contains(tok) {
                     score += 4;
-                } else if meta.group_id.to_ascii_lowercase().contains(tok) {
+                } else if meta.group.to_ascii_lowercase().contains(tok) {
                     score += 3;
                 } else if haystack.contains(tok) {
                     score += 1;
@@ -102,7 +99,7 @@ impl Tool for SearchToolsTool {
             let schema_str = serde_json::to_string(&def.input_schema).unwrap_or_default();
             blocks.push(format!(
                 "- `{}` [{} / {}]: {}\n  schema: {}",
-                meta.name, meta.group_title, meta.source, meta.description, schema_str
+                meta.name, meta.group, meta.source, meta.description, schema_str
             ));
         }
         ToolResult::ok(blocks.join("\n"))

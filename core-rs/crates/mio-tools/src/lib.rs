@@ -15,6 +15,7 @@ pub mod skills;
 pub mod web_grab;
 pub mod web_search;
 pub mod workenv_files;
+pub mod workenv_store;
 pub mod workspace;
 
 pub use browser_tools::register_browser_tools;
@@ -44,6 +45,7 @@ pub use workenv_files::{
     WorkEnvDeleteFileTool, WorkEnvEditFileTool, WorkEnvListFilesTool, WorkEnvMoveFileTool,
     WorkEnvReadFileTool, WorkEnvWriteFileTool,
 };
+pub use workenv_store::WorkEnvStore;
 pub use workspace::{WorkspaceStore, DEFAULT_WORKSPACE_ID};
 
 use std::sync::Arc;

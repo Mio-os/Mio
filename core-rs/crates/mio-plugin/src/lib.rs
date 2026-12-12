@@ -48,27 +48,29 @@ mod tests {
             version: "1.0.0".into(),
             description: "Adds two numbers".into(),
             entry: "main.js".into(),
-            permissions: vec!["shell".into()], // 触发三级高敏围栏
+            permissions: vec!["providers.read".into()], // 触发 JVM 标准三级高敏围栏
             tools: vec![PluginToolSpec {
                 name: "demo_add".into(),
                 description: "Add a + b".into(),
                 input_schema: json!({"type": "object"}),
                 handler: "add".into(),
+                ..Default::default()
             }],
-            hooks: vec![],
+            ..Default::default()
         };
         let js = r#"module.exports = { add: (args) => `sum=${Number(args.a) + Number(args.b)}` };"#;
         let zip_bytes = make_plugin_zip(&manifest, js);
 
         // 1. 预检返回 Tier3HighRisk
         let staged = store.stage_zip(&zip_bytes).unwrap();
-        assert_eq!(staged.risk.tier, PluginPermissionTier::Tier3HighRisk);
-        assert!(staged.risk.requires_second_confirm);
+        let risk = staged.risk.as_ref().expect("risk report present");
+        assert_eq!(risk.tier, PluginPermissionTier::Tier3HighRisk);
+        assert!(risk.requires_second_confirm);
 
         // 2. 未二次确认必须拦截
         let rejected = store.install_from_staging(
             std::path::Path::new(&staged.staging_path),
-            false,
+            Some(false),
             &HashSet::new(),
             false,
         );
@@ -78,7 +80,7 @@ mod tests {
         let installed = store
             .install_from_staging(
                 std::path::Path::new(&staged.staging_path),
-                true,
+                Some(true),
                 &HashSet::new(),
                 true,
             )

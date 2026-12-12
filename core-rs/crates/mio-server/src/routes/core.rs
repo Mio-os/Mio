@@ -2,12 +2,13 @@ use crate::{internal_error, not_found, AppState};
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get, patch, post, put};
+use axum::routing::{get, patch, post, put};
 use axum::{Json, Router};
 use mio_model::{
     invalidate_scopes, AppendUserDto, Assistant, AttachmentRefQueryDto, BatchPinnedDto,
     BoolResponseDto, ChatSession, EditPartsDto, IdListDto, ModelInfo, NameDto, Provider,
-    RenameDto, SetPinnedDto, SetSelectionDto, TimelineWindowRequest, UnfoldSummaryDto,
+    RenameDto, SessionBranchResponseDto, SetPinnedDto, SetSelectionDto, TimelineWindowRequest,
+    UnfoldSummaryDto,
 };
 use serde::Deserialize;
 use std::sync::Arc;
@@ -49,7 +50,9 @@ pub fn core_routes() -> Router<Arc<AppState>> {
         .route("/sessions/{id}/assistant", patch(set_session_assistant))
         .route("/sessions/{id}/pinned", patch(set_session_pinned))
         .route("/sessions/{id}/config", put(put_session_config))
+        .route("/sessions/{id}/config/reset", post(reset_session_config))
         .route("/sessions/{id}/touch", post(touch_session))
+        .route("/sessions/{id}/branch", post(branch_session))
         .route("/sessions/{id}/messages", get(get_timeline))
         .route("/sessions/{id}/messages/window", post(get_window))
         .route("/sessions/{id}/messages/exists", get(has_any_message))
@@ -70,8 +73,6 @@ pub fn core_routes() -> Router<Arc<AppState>> {
         // Global Config & Selection
         .route("/config", get(get_global_config).put(put_global_config))
         .route("/selection", get(get_selection).put(put_selection))
-        // Keep delete import active
-        .route("/_noop", delete(|| async { StatusCode::NOT_FOUND }))
 }
 
 // ---- Providers ----
@@ -403,20 +404,14 @@ async fn put_session(
 }
 
 async fn delete_session(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
-    let ids = vec![id.clone()];
-    match state
-        .kernel
-        .db()
-        .run_blocking(move |db| db.delete_sessions(&ids))
-        .await
-    {
+    match state.kernel.delete_session_clean(&id).await {
         Ok(()) => {
             state
                 .event_bus
                 .invalidate(invalidate_scopes::SESSIONS, Some(id));
             Json(BoolResponseDto { ok: true }).into_response()
         }
-        Err(err) => internal_error(err.to_string()),
+        Err(err) => internal_error(err),
     }
 }
 
@@ -424,17 +419,12 @@ async fn batch_delete_sessions(
     State(state): State<Arc<AppState>>,
     Json(body): Json<IdListDto>,
 ) -> Response {
-    match state
-        .kernel
-        .db()
-        .run_blocking(move |db| db.delete_sessions(&body.ids))
-        .await
-    {
+    match state.kernel.delete_sessions_clean(&body.ids).await {
         Ok(()) => {
             state.event_bus.invalidate(invalidate_scopes::SESSIONS, None);
             Json(BoolResponseDto { ok: true }).into_response()
         }
-        Err(err) => internal_error(err.to_string()),
+        Err(err) => internal_error(err),
     }
 }
 
@@ -568,6 +558,49 @@ async fn touch_session(State(state): State<Arc<AppState>>, Path(id): Path<String
     }
 }
 
+async fn reset_session_config(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Response {
+    let target = id.clone();
+    match state
+        .kernel
+        .db()
+        .run_blocking(move |db| db.reset_session_config(&target))
+        .await
+    {
+        Ok(()) => {
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::SESSIONS, Some(id));
+            Json(BoolResponseDto { ok: true }).into_response()
+        }
+        Err(err) => internal_error(err.to_string()),
+    }
+}
+
+async fn branch_session(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Response {
+    match state
+        .kernel
+        .db()
+        .run_blocking(move |db| db.branch_session(&id))
+        .await
+    {
+        Ok(new_id) => {
+            if let Some(ref sid) = new_id {
+                state
+                    .event_bus
+                    .invalidate(invalidate_scopes::SESSIONS, Some(sid.clone()));
+            }
+            Json(SessionBranchResponseDto { session_id: new_id }).into_response()
+        }
+        Err(err) => internal_error(err.to_string()),
+    }
+}
+
 async fn get_timeline(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
     match state
         .kernel
@@ -634,7 +667,7 @@ async fn versions_of(State(state): State<Arc<AppState>>, Path(id): Path<String>)
     match state
         .kernel
         .db()
-        .run_blocking(move |db| db.versions_of(&id))
+        .run_blocking(move |db| db.list_message_versions(&id))
         .await
     {
         Ok(list) => Json(list).into_response(),

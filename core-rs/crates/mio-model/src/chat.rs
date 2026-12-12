@@ -241,6 +241,7 @@ pub struct TimelineWindow {
     pub timeline: SessionTimeline,
     pub has_older: bool,
     pub newer_count: i32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub restored_anchor_id: Option<String>,
 }
 

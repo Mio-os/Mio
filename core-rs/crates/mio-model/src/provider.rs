@@ -134,7 +134,6 @@ pub enum ModelType {
     Chat,
     Embedding,
     Image,
-    Video,
     Rerank,
     Tts,
     Asr,
@@ -145,7 +144,6 @@ impl ModelType {
         match raw.trim().to_ascii_uppercase().as_str() {
             "EMBEDDING" => Self::Embedding,
             "IMAGE" => Self::Image,
-            "VIDEO" => Self::Video,
             "RERANK" => Self::Rerank,
             "TTS" => Self::Tts,
             "ASR" => Self::Asr,
@@ -158,7 +156,6 @@ impl ModelType {
             Self::Chat => "CHAT",
             Self::Embedding => "EMBEDDING",
             Self::Image => "IMAGE",
-            Self::Video => "VIDEO",
             Self::Rerank => "RERANK",
             Self::Tts => "TTS",
             Self::Asr => "ASR",

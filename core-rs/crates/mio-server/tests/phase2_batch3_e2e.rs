@@ -1,7 +1,7 @@
 //! Phase 2 Batch 3 E2E:
 //! 1. `workenv_apply_patch` 多文件原子应用 + 坏 hunk 全盘拒绝零脏写；
 //! 2. `workenv_git` 真实工作区 status/log；
-//! 3. `GET /api/v1/workspaces/{id}/export-zip` 压缩导出并自动排除 `.git`；
+//! 3. `GET /api/v1/workenvs/default/export-zip` 压缩导出并自动排除 `.git`；
 //! 4. `appconfig_*` 五件套读写配置与密钥脱敏 + `search_tools` 按需搜索工具。
 
 use axum::body::Body;
@@ -143,13 +143,13 @@ async fn batch3_apply_patch_git_export_zip_appconfig_and_search_tools_e2e() {
         assert!(g_res.text.contains("hello.txt"));
     }
 
-    // 3. GET /api/v1/workspaces/default/export-zip：校验包含补丁产物且跳过 .git
+    // 3. GET /api/v1/workenvs/default/export-zip：校验包含补丁产物且跳过 .git
     let zip_resp = app
         .clone()
         .oneshot(
             Request::builder()
                 .method("GET")
-                .uri("/api/v1/workspaces/default/export-zip")
+                .uri("/api/v1/workenvs/default/export-zip")
                 .header(AUTHORIZATION, "Bearer tok-b3")
                 .body(Body::empty())
                 .unwrap(),

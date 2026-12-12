@@ -201,7 +201,7 @@ async fn end_to_end_multi_step_tool_loop_writes_reads_and_updates_todos() {
             } = env.event
             {
                 if s == session_id {
-                    assert_eq!(kind, "completed");
+                    assert_eq!(kind, "COMPLETED");
                     break;
                 }
             }
@@ -362,7 +362,7 @@ async fn end_to_end_guarded_approval_gate_pauses_then_runs_shell() {
             } = env.event
             {
                 if s == session_id {
-                    assert_eq!(kind, "completed");
+                    assert_eq!(kind, "COMPLETED");
                     break;
                 }
             }

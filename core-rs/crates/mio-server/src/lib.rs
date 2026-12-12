@@ -70,12 +70,16 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .merge(routes::core::core_routes())
         .merge(routes::assets::asset_routes())
         .merge(routes::workenv::workenv_routes())
+        .merge(routes::workenvs_full::workenv_full_routes())
         .merge(routes::host_fs::host_fs_routes())
+        .merge(routes::files::file_and_asset_routes())
         .merge(routes::knowledge_memory::knowledge_memory_routes())
         .merge(routes::ops::ops_routes())
         .merge(routes::observability::observability_routes())
         .merge(routes::creation::creation_voice_routes())
+        .merge(routes::mcp_runtime::mcp_runtime_routes())
         .merge(routes::runtime::runtime_routes())
+        .merge(routes::sync::sync_routes())
         .layer(middleware::from_fn_with_state(
             state.clone(),
             bearer_auth_middleware,
@@ -142,9 +146,46 @@ async fn bearer_auth_middleware(
         }
     }
 
-    let mut resp = next.run(req).await;
+    let resp = next.run(req).await;
+    let mut resp = normalize_extractor_error(resp).await;
     attach_protocol_header(&mut resp);
     resp
+}
+
+/// 将 Axum 内置 `Json`/`Query`/`Path` 提取器产生的 `text/plain` 400/415/422 拒绝统一转为 JVM 同款 `400 + ApiError JSON`。
+async fn normalize_extractor_error(resp: Response) -> Response {
+    let status = resp.status();
+    if !matches!(
+        status,
+        StatusCode::BAD_REQUEST
+            | StatusCode::UNPROCESSABLE_ENTITY
+            | StatusCode::UNSUPPORTED_MEDIA_TYPE
+    ) {
+        return resp;
+    }
+    let is_plain_text = resp
+        .headers()
+        .get(axum::http::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .map(|ct| ct.starts_with("text/plain"))
+        .unwrap_or(false);
+    if !is_plain_text {
+        return resp;
+    }
+    let bytes = axum::body::to_bytes(resp.into_body(), 16 * 1024)
+        .await
+        .unwrap_or_default();
+    let msg = String::from_utf8_lossy(&bytes).trim().to_string();
+    let message = if msg.is_empty() {
+        "Invalid request payload".to_string()
+    } else {
+        msg
+    };
+    (
+        StatusCode::BAD_REQUEST,
+        Json(ApiError::new(error_codes::BAD_REQUEST, message)),
+    )
+        .into_response()
 }
 
 fn attach_protocol_header(resp: &mut Response) {
@@ -160,22 +201,59 @@ fn verify_signed_media_query(secret: &str, query: Option<&str>) -> bool {
         return false;
     };
     let mut reference = None;
-    let mut exp = None;
     let mut sig = None;
     for pair in q.split('&') {
         if let Some((k, v)) = pair.split_once('=') {
             match k {
-                "ref" => reference = Some(v),
-                "exp" => exp = v.parse::<i64>().ok(),
-                "sig" => sig = Some(v),
+                "ref" => reference = Some(percent_decode_query(v)),
+                "sig" => sig = Some(percent_decode_query(v)),
                 _ => {}
             }
         }
     }
-    match (reference, exp, sig) {
-        (Some(r), Some(e), Some(s)) => mio_kernel::MediaStore::verify_token(secret, r, e, s),
+    match (reference, sig) {
+        (Some(r), Some(s)) => mio_kernel::MediaStore::verify_token(secret, &r, &s),
         _ => false,
     }
+}
+
+pub(crate) fn percent_encode_query(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for b in raw.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else {
+            use std::fmt::Write;
+            let _ = write!(&mut out, "%{b:02X}");
+        }
+    }
+    out
+}
+
+fn percent_decode_query(raw: &str) -> String {
+    let bytes = raw.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'+' {
+            out.push(b' ');
+            i += 1;
+        } else if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let Ok(hex) = std::str::from_utf8(&bytes[i + 1..i + 3]) {
+                if let Ok(v) = u8::from_str_radix(hex, 16) {
+                    out.push(v);
+                    i += 3;
+                    continue;
+                }
+            }
+            out.push(bytes[i]);
+            i += 1;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8_lossy(&out).to_string()
 }
 
 async fn health_handler() -> Json<HealthResponse> {
@@ -192,7 +270,7 @@ async fn info_handler(State(state): State<Arc<AppState>>) -> Json<ServerInfoResp
         protocol_version: PROTOCOL_VERSION,
         capabilities: state.capabilities(),
         platform: platform.to_string(),
-        runtime_mode: "server-rs".to_string(),
+        runtime_mode: "server".to_string(),
     })
 }
 
@@ -213,30 +291,62 @@ async fn events_handler(
         .and_then(|s| s.trim().parse::<i64>().ok())
         .or(query.after_seq);
 
-    let (resumed, replay, rx) = state.event_bus.subscribe(after_seq);
-    let mut initial_frames: Vec<Result<Event, Infallible>> = Vec::with_capacity(1 + replay.len());
-    initial_frames.push(Ok(make_heartbeat_event(resumed)));
-    for env in replay {
+    let sub = state.event_bus.subscribe_resync(after_seq);
+    let mut initial_frames: Vec<Result<Event, Infallible>> =
+        Vec::with_capacity(2 + sub.replay.len());
+    initial_frames.push(Ok(make_heartbeat_event(sub.resumed)));
+    if sub.need_full_invalidate {
+        let now = now_epoch_ms();
+        let inv = ServerEventEnvelope {
+            seq: sub.latest_seq,
+            timestamp_ms: now,
+            event: ServerEvent::Invalidate {
+                scope: mio_model::invalidate_scopes::ALL.to_string(),
+                id: None,
+                reply_id: None,
+                message: None,
+                versions: None,
+            },
+        };
+        initial_frames.push(Ok(make_envelope_event(&inv)));
+    }
+    for env in sub.replay {
         initial_frames.push(Ok(make_envelope_event(&env)));
     }
 
     let initial = stream::iter(initial_frames);
-    let live = stream::unfold((rx, tokio::time::interval(Duration::from_secs(15))), |(mut rx, mut ticker)| async move {
-        // 首次 tick 立即就绪，避开首帧重复心跳
-        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-        loop {
+    let first_tick = tokio::time::Instant::now() + Duration::from_secs(15);
+    let mut ticker = tokio::time::interval_at(first_tick, Duration::from_secs(15));
+    ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let bus_for_lag = state.event_bus.clone();
+    let live = stream::unfold(
+        (sub.rx, ticker, bus_for_lag),
+        |(mut rx, mut ticker, bus)| async move {
             tokio::select! {
                 res = rx.recv() => match res {
-                    Ok(env) => return Some((Ok::<_, Infallible>(make_envelope_event(&env)), (rx, ticker))),
-                    Err(RecvError::Lagged(_)) => continue,
-                    Err(RecvError::Closed) => return None,
+                    Ok(env) => Some((Ok::<_, Infallible>(make_envelope_event(&env)), (rx, ticker, bus))),
+                    Err(RecvError::Lagged(_)) => {
+                        let inv = ServerEventEnvelope {
+                            seq: bus.latest_seq(),
+                            timestamp_ms: now_epoch_ms(),
+                            event: ServerEvent::Invalidate {
+                                scope: mio_model::invalidate_scopes::ALL.to_string(),
+                                id: None,
+                                reply_id: None,
+                                message: None,
+                                versions: None,
+                            },
+                        };
+                        Some((Ok::<_, Infallible>(make_envelope_event(&inv)), (rx, ticker, bus)))
+                    }
+                    Err(RecvError::Closed) => None,
                 },
                 _ = ticker.tick() => {
-                    return Some((Ok::<_, Infallible>(make_heartbeat_event(false)), (rx, ticker)));
+                    Some((Ok::<_, Infallible>(make_heartbeat_event(false)), (rx, ticker, bus)))
                 }
             }
-        }
-    });
+        },
+    );
 
     Sse::new(futures_util::StreamExt::chain(initial, live))
         .keep_alive(KeepAlive::new().interval(Duration::from_secs(30)))
@@ -262,6 +372,25 @@ fn make_envelope_event(env: &ServerEventEnvelope) -> Event {
         .event("event")
         .id(env.seq.to_string())
         .data(payload)
+}
+
+pub(crate) fn bad_request(msg: impl Into<String>) -> Response {
+    (
+        StatusCode::BAD_REQUEST,
+        Json(ApiError::new(error_codes::BAD_REQUEST, msg)),
+    )
+        .into_response()
+}
+
+pub(crate) fn not_implemented(feature: impl Into<String>) -> Response {
+    (
+        StatusCode::NOT_IMPLEMENTED,
+        Json(ApiError::new(
+            error_codes::NOT_IMPLEMENTED,
+            format!("Capability '{}' is not available on this node", feature.into()),
+        )),
+    )
+        .into_response()
 }
 
 pub(crate) fn not_found(msg: impl Into<String>) -> Response {
@@ -560,7 +689,7 @@ mod tests {
                         kind,
                         ..
                     } if s == session_id => {
-                        assert_eq!(kind, "completed");
+                        assert_eq!(kind, "COMPLETED");
                         break;
                     }
                     _ => {}
@@ -732,7 +861,7 @@ mod tests {
                 } = env.event
                 {
                     if s == session_id {
-                        assert_eq!(kind, "cancelled");
+                        assert_eq!(kind, "CANCELLED");
                         break;
                     }
                 }
@@ -900,7 +1029,7 @@ mod tests {
                 } = env.event
                 {
                     if s == session_id {
-                        assert_eq!(kind, "completed");
+                        assert_eq!(kind, "COMPLETED");
                         break;
                     }
                 }

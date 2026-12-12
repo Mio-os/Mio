@@ -424,7 +424,7 @@ async fn batch5_desktop_cdp_browser_hooks_and_plugin_ui_ws_e2e() {
             } = env.event
             {
                 if s == sid {
-                    assert_eq!(kind, "completed");
+                    assert_eq!(kind, "COMPLETED");
                     break;
                 }
             }
@@ -463,7 +463,7 @@ async fn batch5_desktop_cdp_browser_hooks_and_plugin_ui_ws_e2e() {
         .plugins()
         .install_from_staging(
             std::path::Path::new(&staged.staging_path),
-            false,
+            Some(false),
             &std::collections::HashSet::new(),
             true,
         )

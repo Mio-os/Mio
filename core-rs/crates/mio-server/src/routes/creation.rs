@@ -1,236 +1,561 @@
-//! 多模态创作（生图 / ComfyUI / 视频任务）与语音（ASR / TTS）HTTP 路由。
+//! 语音（ASR / TTS / Gemini）与多模态创作（生图 / ComfyUI / 视频）HTTP 路由。
+//! 严格对齐 JVM `VoiceAndCreationRoutes.kt` 全部 33 个路由与 JSON `ApiError` 口径。
 
-use crate::AppState;
-use axum::body::Body;
-use axum::extract::{Path, State};
+use crate::{bad_request, not_found, AppState};
+use axum::extract::{Path, Query, State};
 use axum::http::header::CONTENT_TYPE;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use base64::Engine;
-use mio_model::invalidate_scopes;
+use mio_model::{
+    invalidate_scopes, AdvancedImageAccessDto, AdvancedImageGenRequestDto, ApiError,
+    AsrTranscribeRequestDto, BoolResponseDto, ComfyDefinitionsRequestDto, ComfyImageJobSubmitDto,
+    ComfyProfileTestRequestDto, GeminiVoiceReplicateRequestDto, GeminiVoicesListRequestDto,
+    SimpleImageGenRequestDto, StringValueDto, TtsSynthesizeRequestDto, VideoAccessDto,
+    VideoSubmitDto,
+};
 use serde::Deserialize;
-use serde_json::{json, Value};
-use std::collections::HashMap;
+use serde_json::Value;
 use std::sync::Arc;
 
 pub fn creation_voice_routes() -> Router<Arc<AppState>> {
     Router::new()
-        .route("/images/generate", post(generate_image_route))
-        .route("/comfy/submit", post(comfy_submit_route))
-        .route("/comfy/tasks/{taskId}", get(comfy_poll_route))
-        .route("/videos/tasks", get(list_video_tasks_route))
-        .route("/videos/generate", post(generate_video_route))
-        .route("/videos/tasks/{taskId}", get(poll_video_route))
-        .route("/voice/asr", post(voice_asr_route))
-        .route("/voice/tts", post(voice_tts_route))
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ImageGenerateReq {
-    prompt: String,
-    #[serde(default)]
-    model_id: Option<String>,
-    #[serde(default)]
-    size: Option<String>,
-    #[serde(default = "default_one")]
-    n: u32,
-}
-
-fn default_one() -> u32 {
-    1
-}
-
-async fn generate_image_route(
-    State(state): State<Arc<AppState>>,
-    Json(req): Json<ImageGenerateReq>,
-) -> Response {
-    match state
-        .kernel
-        .creation()
-        .run_generate_image(
-            req.model_id.as_deref(),
-            &req.prompt,
-            req.size.as_deref(),
-            req.n,
+        // ── Voice (7 routes) ──────────────────────────────────────────────────
+        .route(
+            "/voice/profiles",
+            get(list_voice_profiles).put(save_voice_profiles),
         )
-        .await
-    {
-        Ok(task) => {
-            state.event_bus.invalidate(invalidate_scopes::MEDIA, None);
-            (StatusCode::CREATED, Json(task)).into_response()
-        }
-        Err(e) => (StatusCode::BAD_REQUEST, e).into_response(),
-    }
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ComfySubmitReq {
-    base_url: String,
-    workflow: Value,
-    #[serde(default)]
-    variables: HashMap<String, String>,
-}
-
-async fn comfy_submit_route(
-    State(state): State<Arc<AppState>>,
-    Json(req): Json<ComfySubmitReq>,
-) -> Response {
-    match state
-        .kernel
-        .creation()
-        .submit_comfy(&req.base_url, req.workflow, &req.variables)
-        .await
-    {
-        Ok(task) => (StatusCode::ACCEPTED, Json(task)).into_response(),
-        Err(e) => (StatusCode::BAD_REQUEST, e).into_response(),
-    }
-}
-
-async fn comfy_poll_route(
-    State(state): State<Arc<AppState>>,
-    Path(task_id): Path<String>,
-) -> Response {
-    match state.kernel.creation().poll_comfy_task(&task_id).await {
-        Ok(task) => {
-            if task.status == "completed" {
-                state.event_bus.invalidate(invalidate_scopes::MEDIA, None);
-            }
-            Json(task).into_response()
-        }
-        Err(e) => (StatusCode::BAD_REQUEST, e).into_response(),
-    }
-}
-
-async fn list_video_tasks_route(State(state): State<Arc<AppState>>) -> Response {
-    Json(state.kernel.creation().list_tasks(Some("video"))).into_response()
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct VideoGenerateReq {
-    prompt: String,
-    #[serde(default)]
-    model_id: Option<String>,
-    #[serde(default)]
-    image_url: Option<String>,
-    #[serde(default)]
-    duration_sec: Option<u32>,
-}
-
-async fn generate_video_route(
-    State(state): State<Arc<AppState>>,
-    Json(req): Json<VideoGenerateReq>,
-) -> Response {
-    match state
-        .kernel
-        .creation()
-        .submit_video(
-            req.model_id.as_deref(),
-            &req.prompt,
-            req.image_url.as_deref(),
-            req.duration_sec,
+        .route("/voice/asr/transcribe", post(asr_transcribe))
+        .route("/voice/tts/synthesize", post(tts_synthesize))
+        .route("/voice/tts/stream-pcm", post(tts_stream_pcm))
+        .route("/voice/gemini/list", post(gemini_list_voices))
+        .route("/voice/gemini/replicate", post(gemini_replicate_voice))
+        // ── Image Profiles & Simple/Advanced Image Gen (6 routes) ─────────────
+        .route(
+            "/creation/image-profiles",
+            get(list_image_profiles).put(save_image_profile),
         )
-        .await
-    {
-        Ok(task) => (StatusCode::ACCEPTED, Json(task)).into_response(),
-        Err(e) => (StatusCode::BAD_REQUEST, e).into_response(),
-    }
+        .route(
+            "/creation/image-profiles/{id}/access",
+            get(get_image_profile_access),
+        )
+        .route("/creation/image-profiles/{id}", delete(delete_image_profile))
+        .route("/creation/image/simple", post(generate_simple_image))
+        .route("/creation/image/advanced", post(generate_advanced_image))
+        // ── ComfyUI Definitions / Verify / Jobs (6 routes) ────────────────────
+        .route("/creation/comfy/definitions", post(comfy_definitions))
+        .route("/creation/comfy/verify", post(comfy_verify))
+        .route("/creation/comfy/jobs", get(list_comfy_jobs))
+        .route("/creation/comfy/jobs/submit", post(submit_comfy_job))
+        .route("/creation/comfy/jobs/{id}", get(get_comfy_job))
+        .route("/creation/comfy/jobs/{id}/resume", post(resume_comfy_job))
+        // ── Video Profiles (4 routes) ─────────────────────────────────────────
+        .route(
+            "/creation/video-profiles",
+            get(list_video_profiles).put(save_video_profile),
+        )
+        .route(
+            "/creation/video-profiles/{id}/access",
+            get(get_video_profile_access),
+        )
+        .route("/creation/video-profiles/{id}", delete(delete_video_profile))
+        // ── Video Tasks (10 routes) ───────────────────────────────────────────
+        .route("/creation/videos", get(list_video_tasks))
+        .route(
+            "/creation/videos/profiles/{profileId}/offer",
+            get(get_video_profile_offer),
+        )
+        .route(
+            "/creation/videos/profiles/{profileId}/workflow",
+            get(get_video_profile_workflow),
+        )
+        .route("/creation/videos/submit", post(submit_video_task))
+        .route(
+            "/creation/videos/{id}",
+            get(get_video_task).delete(delete_video_task),
+        )
+        .route("/creation/videos/{id}/find", get(find_video_task))
+        .route("/creation/videos/{id}/stop", post(stop_video_task))
+        .route("/creation/videos/{id}/resume", post(resume_video_task))
+        .route("/creation/videos/{id}/file", get(get_video_task_file))
 }
 
-async fn poll_video_route(
-    State(state): State<Arc<AppState>>,
-    Path(task_id): Path<String>,
-) -> Response {
-    match state.kernel.creation().poll_video(&task_id).await {
-        Ok(task) => Json(task).into_response(),
-        Err(e) => (StatusCode::BAD_REQUEST, e).into_response(),
-    }
+fn bad_gateway(code: &str, msg: impl Into<String>) -> Response {
+    (StatusCode::BAD_GATEWAY, Json(ApiError::new(code, msg))).into_response()
+}
+
+fn bad_request_code(code: &str, msg: impl Into<String>) -> Response {
+    (StatusCode::BAD_REQUEST, Json(ApiError::new(code, msg))).into_response()
 }
 
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct VoiceAsrReq {
+struct OwnerQuery {
     #[serde(default)]
-    provider_id: Option<String>,
-    #[serde(default)]
-    model_id: Option<String>,
-    base64: String,
-    #[serde(default)]
-    file_name: String,
-    #[serde(default)]
-    mime: String,
-    #[serde(default)]
-    language: Option<String>,
-    #[serde(default)]
-    prompt: Option<String>,
+    owner: String,
 }
 
-async fn voice_asr_route(
+// ── Voice Handlers ────────────────────────────────────────────────────────────
+
+async fn list_voice_profiles(State(state): State<Arc<AppState>>) -> Response {
+    Json(state.kernel.creation_profiles().list_voice_profiles()).into_response()
+}
+
+async fn save_voice_profiles(
     State(state): State<Arc<AppState>>,
-    Json(req): Json<VoiceAsrReq>,
+    Json(list): Json<Vec<Value>>,
 ) -> Response {
-    let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(req.base64.trim()) else {
-        return (StatusCode::BAD_REQUEST, "Invalid base64 audio payload").into_response();
+    match state.kernel.creation_profiles().save_voice_profiles(list) {
+        Ok(()) => {
+            state.event_bus.invalidate(invalidate_scopes::VOICE, None);
+            Json(BoolResponseDto { ok: true }).into_response()
+        }
+        Err(e) => bad_request(e),
+    }
+}
+
+async fn asr_transcribe(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<AsrTranscribeRequestDto>,
+) -> Response {
+    let Ok(audio) = base64::engine::general_purpose::STANDARD.decode(body.audio_base64.trim())
+    else {
+        return bad_request("Invalid audioBase64 payload");
     };
     match state
         .kernel
-        .creation()
-        .voice_asr(
-            req.provider_id.as_deref(),
-            req.model_id.as_deref(),
-            &bytes,
-            &req.file_name,
-            &req.mime,
-            req.language.as_deref(),
-            req.prompt.as_deref(),
+        .creation_profiles()
+        .transcribe_asr(
+            &body.provider,
+            &body.model_name,
+            &audio,
+            &body.file_name,
+            &body.language,
+            &body.prompt,
         )
         .await
     {
-        Ok(text) => Json(json!({ "text": text })).into_response(),
-        Err(e) => (StatusCode::BAD_REQUEST, e).into_response(),
+        Ok(text) => Json(StringValueDto::some(text)).into_response(),
+        Err(e) => bad_gateway("ASR_FAILED", e),
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct VoiceTtsReq {
-    #[serde(default)]
-    provider_id: Option<String>,
-    #[serde(default)]
-    model_id: Option<String>,
-    text: String,
-    #[serde(default)]
-    voice: String,
-    #[serde(default)]
-    format: String,
-}
-
-async fn voice_tts_route(
+async fn tts_synthesize(
     State(state): State<Arc<AppState>>,
-    Json(req): Json<VoiceTtsReq>,
+    Json(body): Json<TtsSynthesizeRequestDto>,
 ) -> Response {
     match state
         .kernel
-        .creation()
-        .voice_tts(
-            req.provider_id.as_deref(),
-            req.model_id.as_deref(),
-            &req.text,
-            &req.voice,
-            &req.format,
+        .creation_profiles()
+        .synthesize_tts(
+            &body.provider,
+            &body.model_name,
+            &body.voice,
+            &body.text,
+            &body.response_format,
         )
         .await
     {
-        Ok((bytes, mime)) => Response::builder()
-            .status(StatusCode::OK)
-            .header(CONTENT_TYPE, mime)
-            .body(Body::from(bytes))
-            .unwrap()
-            .into_response(),
-        Err(e) => (StatusCode::BAD_REQUEST, e).into_response(),
+        Ok(bytes) => ([(CONTENT_TYPE, "application/octet-stream")], bytes).into_response(),
+        Err(e) => bad_gateway("TTS_FAILED", e),
+    }
+}
+
+async fn tts_stream_pcm(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<TtsSynthesizeRequestDto>,
+) -> Response {
+    match state
+        .kernel
+        .creation_profiles()
+        .synthesize_tts(
+            &body.provider,
+            &body.model_name,
+            &body.voice,
+            &body.text,
+            "pcm",
+        )
+        .await
+    {
+        Ok(bytes) => ([(CONTENT_TYPE, "application/octet-stream")], bytes).into_response(),
+        Err(e) => bad_gateway("TTS_FAILED", e),
+    }
+}
+
+async fn gemini_list_voices(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<GeminiVoicesListRequestDto>,
+) -> Response {
+    match state
+        .kernel
+        .creation_profiles()
+        .list_gemini_voices(&body.profile)
+        .await
+    {
+        Ok(list) => Json(list).into_response(),
+        Err(e) => bad_gateway("GEMINI_VOICES_FAILED", e),
+    }
+}
+
+async fn gemini_replicate_voice(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<GeminiVoiceReplicateRequestDto>,
+) -> Response {
+    let dec = base64::engine::general_purpose::STANDARD;
+    let Ok(sample) = dec.decode(body.sample_base64.trim()) else {
+        return bad_request("Invalid sampleBase64 payload");
+    };
+    let Ok(consent) = dec.decode(body.consent_base64.trim()) else {
+        return bad_request("Invalid consentBase64 payload");
+    };
+    match state
+        .kernel
+        .creation_profiles()
+        .replicate_gemini_voice(&body.profile, &body.name, &sample, &consent)
+        .await
+    {
+        Ok(created) => Json(created).into_response(),
+        Err(e) => bad_gateway("GEMINI_REPLICATE_FAILED", e),
+    }
+}
+
+// ── Image Profile & Gen Handlers ──────────────────────────────────────────────
+
+async fn list_image_profiles(State(state): State<Arc<AppState>>) -> Response {
+    Json(state.kernel.creation_profiles().list_image_profiles()).into_response()
+}
+
+async fn get_image_profile_access(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Response {
+    match state.kernel.creation_profiles().get_image_profile_access(&id) {
+        Some(access) => Json(access).into_response(),
+        None => not_found(format!("Image profile '{id}' not found")),
+    }
+}
+
+async fn save_image_profile(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<AdvancedImageAccessDto>,
+) -> Response {
+    let pid = body
+        .profile
+        .get("id")
+        .and_then(Value::as_str)
+        .map(ToString::to_string);
+    match state.kernel.creation_profiles().save_image_profile(body) {
+        Ok(()) => {
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::IMAGE_GEN, pid);
+            Json(BoolResponseDto { ok: true }).into_response()
+        }
+        Err(e) => bad_request(e),
+    }
+}
+
+async fn delete_image_profile(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Response {
+    match state.kernel.creation_profiles().delete_image_profile(&id) {
+        Ok(()) => {
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::IMAGE_GEN, Some(id));
+            Json(BoolResponseDto { ok: true }).into_response()
+        }
+        Err(e) => bad_request(e),
+    }
+}
+
+async fn generate_simple_image(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<SimpleImageGenRequestDto>,
+) -> Response {
+    match state
+        .kernel
+        .creation_profiles()
+        .generate_simple_image_bytes(&body.provider, &body.model_name, &body.prompt)
+        .await
+    {
+        Ok(bytes) => {
+            state.event_bus.invalidate(invalidate_scopes::MEDIA, None);
+            ([(CONTENT_TYPE, "application/octet-stream")], bytes).into_response()
+        }
+        Err(e) => bad_gateway("IMAGE_GEN_FAILED", e),
+    }
+}
+
+async fn generate_advanced_image(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<AdvancedImageGenRequestDto>,
+) -> Response {
+    match state
+        .kernel
+        .creation_profiles()
+        .generate_advanced_image_bytes(&body.profile, &body.api_key, &body.prompt, &body.aspect_ratio)
+        .await
+    {
+        Ok(bytes) => {
+            state.event_bus.invalidate(invalidate_scopes::MEDIA, None);
+            ([(CONTENT_TYPE, "application/octet-stream")], bytes).into_response()
+        }
+        Err(e) => bad_gateway("ADV_IMAGE_GEN_FAILED", e),
+    }
+}
+
+// ── ComfyUI Handlers ──────────────────────────────────────────────────────────
+
+async fn comfy_definitions(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<ComfyDefinitionsRequestDto>,
+) -> Response {
+    match state
+        .kernel
+        .creation_profiles()
+        .fetch_comfy_definitions(&body.base, &body.key)
+        .await
+    {
+        Ok(map) => Json(map).into_response(),
+        Err(e) => bad_gateway("COMFY_DEFS_FAILED", e),
+    }
+}
+
+async fn comfy_verify(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<ComfyProfileTestRequestDto>,
+) -> Response {
+    match state
+        .kernel
+        .creation_profiles()
+        .verify_comfy_workflow(&body.base, &body.key, &body.graph)
+        .await
+    {
+        Ok(msg) => Json(StringValueDto::some(msg)).into_response(),
+        Err(e) => bad_request_code("COMFY_VERIFY_FAILED", e),
+    }
+}
+
+async fn list_comfy_jobs(State(state): State<Arc<AppState>>) -> Response {
+    Json(state.kernel.creation_profiles().list_comfy_jobs()).into_response()
+}
+
+async fn submit_comfy_job(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<ComfyImageJobSubmitDto>,
+) -> Response {
+    match state.kernel.creation_profiles().submit_comfy_job(body).await {
+        Ok(created) => {
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::IMAGE_GEN, Some(created.id.clone()));
+            Json(created).into_response()
+        }
+        Err(e) => bad_request_code("COMFY_JOB_FAILED", e),
+    }
+}
+
+async fn get_comfy_job(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Query(query): Query<OwnerQuery>,
+) -> Response {
+    match state
+        .kernel
+        .creation_profiles()
+        .get_comfy_job(&id, &query.owner)
+    {
+        Some(job) => Json(job).into_response(),
+        None => not_found(format!("Image job '{id}' not found")),
+    }
+}
+
+async fn resume_comfy_job(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Query(query): Query<OwnerQuery>,
+) -> Response {
+    state
+        .kernel
+        .creation_profiles()
+        .resume_comfy_job(&id, &query.owner);
+    state
+        .event_bus
+        .invalidate(invalidate_scopes::IMAGE_GEN, Some(id));
+    Json(BoolResponseDto { ok: true }).into_response()
+}
+
+// ── Video Profile & Task Handlers ─────────────────────────────────────────────
+
+async fn list_video_profiles(State(state): State<Arc<AppState>>) -> Response {
+    Json(state.kernel.creation_profiles().list_video_profiles()).into_response()
+}
+
+async fn get_video_profile_access(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Response {
+    match state.kernel.creation_profiles().get_video_profile_access(&id) {
+        Some(access) => Json(access).into_response(),
+        None => not_found(format!("Video profile '{id}' not found")),
+    }
+}
+
+async fn save_video_profile(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<VideoAccessDto>,
+) -> Response {
+    let pid = body
+        .profile
+        .get("id")
+        .and_then(Value::as_str)
+        .map(ToString::to_string);
+    match state.kernel.creation_profiles().save_video_profile(body) {
+        Ok(()) => {
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::VIDEO_GEN, pid);
+            Json(BoolResponseDto { ok: true }).into_response()
+        }
+        Err(e) => bad_request(e),
+    }
+}
+
+async fn delete_video_profile(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Response {
+    match state.kernel.creation_profiles().delete_video_profile(&id) {
+        Ok(()) => {
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::VIDEO_GEN, Some(id));
+            Json(BoolResponseDto { ok: true }).into_response()
+        }
+        Err(e) => bad_request(e),
+    }
+}
+
+async fn list_video_tasks(State(state): State<Arc<AppState>>) -> Response {
+    Json(state.kernel.creation_profiles().list_video_tasks()).into_response()
+}
+
+async fn get_video_profile_offer(
+    State(state): State<Arc<AppState>>,
+    Path(profile_id): Path<String>,
+) -> Response {
+    match state
+        .kernel
+        .creation_profiles()
+        .video_profile_offer(&profile_id)
+    {
+        Some(offer) => Json(offer).into_response(),
+        None => not_found("Offer not found"),
+    }
+}
+
+async fn get_video_profile_workflow(
+    State(state): State<Arc<AppState>>,
+    Path(profile_id): Path<String>,
+) -> Response {
+    match state
+        .kernel
+        .creation_profiles()
+        .video_profile_workflow(&profile_id)
+    {
+        Some(wf) => Json(wf).into_response(),
+        None => not_found("Workflow not found"),
+    }
+}
+
+async fn submit_video_task(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<VideoSubmitDto>,
+) -> Response {
+    match state.kernel.creation_profiles().submit_video_task(body) {
+        Ok(created) => {
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::VIDEO_GEN, Some(created.id.clone()));
+            Json(created).into_response()
+        }
+        Err(e) => bad_request_code("VIDEO_SUBMIT_FAILED", e),
+    }
+}
+
+async fn get_video_task(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Response {
+    match state.kernel.creation_profiles().get_video_task(&id) {
+        Some(task) => Json(task).into_response(),
+        None => not_found(format!("Video task '{id}' not found")),
+    }
+}
+
+async fn find_video_task(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Query(query): Query<OwnerQuery>,
+) -> Response {
+    match state
+        .kernel
+        .creation_profiles()
+        .find_video_task(&id, &query.owner)
+    {
+        Some(task) => Json(task).into_response(),
+        None => not_found(format!("Video task '{id}' not found")),
+    }
+}
+
+async fn stop_video_task(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Response {
+    state.kernel.creation_profiles().stop_video_task(&id);
+    state
+        .event_bus
+        .invalidate(invalidate_scopes::VIDEO_GEN, Some(id));
+    Json(BoolResponseDto { ok: true }).into_response()
+}
+
+async fn resume_video_task(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Response {
+    state.kernel.creation_profiles().resume_video_task(&id);
+    state
+        .event_bus
+        .invalidate(invalidate_scopes::VIDEO_GEN, Some(id));
+    Json(BoolResponseDto { ok: true }).into_response()
+}
+
+async fn delete_video_task(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Response {
+    state.kernel.creation_profiles().delete_video_task(&id);
+    state
+        .event_bus
+        .invalidate(invalidate_scopes::VIDEO_GEN, Some(id));
+    Json(BoolResponseDto { ok: true }).into_response()
+}
+
+async fn get_video_task_file(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Response {
+    if state.kernel.creation_profiles().get_video_task(&id).is_none() {
+        return not_found(format!("Video task '{id}' not found"));
+    }
+    let Some(path) = state.kernel.creation_profiles().video_file_path(&id) else {
+        return not_found("Video file not ready");
+    };
+    match tokio::fs::read(&path).await {
+        Ok(bytes) => ([(CONTENT_TYPE, "video/mp4")], bytes).into_response(),
+        Err(_) => not_found("Video file not ready"),
     }
 }

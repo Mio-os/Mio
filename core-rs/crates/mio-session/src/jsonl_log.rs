@@ -112,6 +112,110 @@ impl JsonlSessionLog {
         all
     }
 
+    /// 读取带分段与字节偏移索引的会话事件（对齐 JVM `SessionLogStore.observe` / `pageBefore` / `detail`）。
+    pub fn read_indexed(&self, session_id: &str) -> Vec<mio_model::IndexedSessionEventDto> {
+        let Some(safe_id) = sanitize_session_id(session_id) else {
+            return Vec::new();
+        };
+        let mut files = self.segments(&safe_id);
+        files.sort_by_key(|(_, n)| *n);
+        let mut ordered: Vec<(PathBuf, i32)> = files
+            .into_iter()
+            .map(|(p, n)| (p, n as i32))
+            .collect();
+        let active = self.root.join(format!("{safe_id}.jsonl"));
+        if active.is_file() {
+            ordered.push((active, 0));
+        }
+
+        let mut out = Vec::new();
+        for (path, segment) in ordered {
+            let Ok(file) = File::open(&path) else {
+                continue;
+            };
+            let mut reader = BufReader::new(file);
+            let mut offset = 0i64;
+            let mut line = String::new();
+            loop {
+                line.clear();
+                let Ok(read_bytes) = reader.read_line(&mut line) else {
+                    break;
+                };
+                if read_bytes == 0 {
+                    break;
+                }
+                let trimmed = line.trim();
+                if !trimmed.is_empty() {
+                    if let Ok(event) = serde_json::from_str::<SessionEvent>(trimmed) {
+                        out.push(mio_model::IndexedSessionEventDto {
+                            event,
+                            segment,
+                            offset,
+                            bytes: read_bytes as i32,
+                        });
+                    }
+                }
+                offset += read_bytes as i64;
+            }
+        }
+        out
+    }
+
+    /// 按游标向前翻页读取会话轨迹事件。
+    pub fn page_before(
+        &self,
+        session_id: &str,
+        before: Option<&mio_model::IndexedSessionEventDto>,
+        limit: usize,
+    ) -> Vec<mio_model::IndexedSessionEventDto> {
+        let all = self.read_indexed(session_id);
+        let filtered: Vec<_> = match before {
+            Some(cursor) => all
+                .into_iter()
+                .filter(|item| item.event.seq < cursor.event.seq)
+                .collect(),
+            None => all,
+        };
+        let cap = limit.max(1);
+        if filtered.len() > cap {
+            filtered[filtered.len() - cap..].to_vec()
+        } else {
+            filtered
+        }
+    }
+
+    /// 按 `(segment, offset, bytes)` 精确读取单条完整会话事件详情（找不到时按 `seq` 兜底定位）。
+    pub fn read_detail(
+        &self,
+        session_id: &str,
+        entry: &mio_model::IndexedSessionEventDto,
+    ) -> Option<SessionEvent> {
+        let safe_id = sanitize_session_id(session_id)?;
+        let path = if entry.segment == 0 {
+            self.root.join(format!("{safe_id}.jsonl"))
+        } else {
+            self.root.join(format!("{safe_id}.{}.jsonl", entry.segment))
+        };
+        if entry.bytes > 0 && entry.offset >= 0 {
+            if let Ok(mut file) = File::open(&path) {
+                if file.seek(SeekFrom::Start(entry.offset as u64)).is_ok() {
+                    let mut buf = vec![0u8; entry.bytes as usize];
+                    if file.read_exact(&mut buf).is_ok() {
+                        if let Ok(text) = std::str::from_utf8(&buf) {
+                            if let Ok(ev) = serde_json::from_str::<SessionEvent>(text.trim()) {
+                                return Some(ev);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        self.read_indexed(session_id)
+            .into_iter()
+            .find(|e| e.event.seq == entry.event.seq)
+            .map(|e| e.event)
+    }
+
     /// 删除指定会话的所有主/滚动 JSONL 日志文件。
     pub fn delete_session(&self, session_id: &str) {
         let Some(safe_id) = sanitize_session_id(session_id) else {

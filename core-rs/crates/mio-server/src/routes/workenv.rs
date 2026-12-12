@@ -1,12 +1,12 @@
-use crate::{internal_error, not_found, AppState};
+use crate::{bad_request, internal_error, not_found, AppState};
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get, patch, put};
+use axum::routing::{delete, get, patch, post};
 use axum::{Json, Router};
 use mio_model::{
     invalidate_scopes, BoolResponseDto, CreateWorkspaceDto, McpServer, NameDto, SkillListDto,
-    SkillTextWriteDto, StringValueDto,
+    SkillPathDto, SkillTextWriteDto, StringValueDto,
 };
 use serde::Deserialize;
 use std::sync::Arc;
@@ -23,11 +23,16 @@ pub fn workenv_routes() -> Router<Arc<AppState>> {
         )
         // Skills
         .route("/skills", get(list_skills).post(create_skill))
+        .route("/skills/bundled", get(list_bundled_skills))
+        .route("/skills/bundled/{id}", get(read_bundled_skill))
         .route("/skills/{name}", delete(delete_skill))
+        .route("/skills/{name}/tree", get(list_skill_tree))
         .route(
             "/skills/{name}/text",
             get(read_skill_text).put(write_skill_text),
         )
+        .route("/skills/{name}/folder", post(create_skill_folder))
+        .route("/skills/{name}/entry", delete(delete_skill_entry))
         // Workspaces
         .route("/workspaces", get(list_workspaces).post(create_workspace))
         .route(
@@ -36,9 +41,6 @@ pub fn workenv_routes() -> Router<Arc<AppState>> {
         )
         .route("/workspaces/{id}/name", patch(rename_workspace))
         .route("/workspaces/{id}/avatar", patch(update_workspace_avatar))
-        .route("/workspaces/{id}/export-zip", get(export_workspace_zip))
-        // Keep put import used cleanly
-        .route("/_workenv_noop", put(|| async { StatusCode::NOT_FOUND }))
 }
 
 // ── MCP Servers ───────────────────────────────────────────────────────────────
@@ -127,36 +129,39 @@ async fn list_skills(State(state): State<Arc<AppState>>) -> Response {
     .into_response()
 }
 
+async fn list_bundled_skills() -> Response {
+    Json(mio_kernel::list_bundled_skills()).into_response()
+}
+
+async fn read_bundled_skill(Path(id): Path<String>) -> Response {
+    match mio_kernel::read_bundled_skill(&id) {
+        Some(text) => Json(StringValueDto::some(text)).into_response(),
+        None => not_found(format!("Bundled skill '{id}' not found")),
+    }
+}
+
 async fn create_skill(
     State(state): State<Arc<AppState>>,
     Json(body): Json<NameDto>,
 ) -> Response {
-    match state.kernel.skills().create(&body.name) {
-        Ok(ok) => {
-            if ok {
-                state.event_bus.invalidate(invalidate_scopes::SKILLS, None);
-            }
-            Json(BoolResponseDto { ok }).into_response()
-        }
-        Err(e) => (StatusCode::BAD_REQUEST, e).into_response(),
+    let ok = state.kernel.skills().create(&body.name).unwrap_or(false);
+    if ok {
+        state.event_bus.invalidate(invalidate_scopes::SKILLS, None);
     }
+    Json(BoolResponseDto { ok }).into_response()
 }
 
 async fn delete_skill(
     State(state): State<Arc<AppState>>,
     Path(name): Path<String>,
 ) -> Response {
-    match state.kernel.skills().delete(&name) {
-        Ok(ok) => {
-            if ok {
-                state
-                    .event_bus
-                    .invalidate(invalidate_scopes::SKILLS, Some(name));
-            }
-            Json(BoolResponseDto { ok }).into_response()
-        }
-        Err(e) => (StatusCode::BAD_REQUEST, e).into_response(),
+    let ok = state.kernel.skills().delete(&name).unwrap_or(false);
+    if ok {
+        state
+            .event_bus
+            .invalidate(invalidate_scopes::SKILLS, Some(name));
     }
+    Json(BoolResponseDto { ok }).into_response()
 }
 
 #[derive(Debug, Deserialize)]
@@ -165,13 +170,24 @@ struct PathQuery {
     path: String,
 }
 
+async fn list_skill_tree(
+    State(state): State<Arc<AppState>>,
+    Path(name): Path<String>,
+    Query(q): Query<PathQuery>,
+) -> Response {
+    match state.kernel.skills().list_tree(&name, &q.path) {
+        Some(entries) => Json(entries).into_response(),
+        None => not_found(format!("Skill directory '{name}/{}' not found", q.path)),
+    }
+}
+
 async fn read_skill_text(
     State(state): State<Arc<AppState>>,
     Path(name): Path<String>,
     Query(q): Query<PathQuery>,
 ) -> Response {
     match state.kernel.skills().read_text(&name, &q.path) {
-        Some(text) => Json(StringValueDto { value: text }).into_response(),
+        Some(text) => Json(StringValueDto::some(text)).into_response(),
         None => not_found(format!("Skill file '{name}/{}' not found", q.path)),
     }
 }
@@ -181,21 +197,53 @@ async fn write_skill_text(
     Path(name): Path<String>,
     Json(body): Json<SkillTextWriteDto>,
 ) -> Response {
-    match state
+    let ok = state
         .kernel
         .skills()
         .write_text(&name, &body.rel_path, &body.content)
-    {
-        Ok(ok) => {
-            if ok {
-                state
-                    .event_bus
-                    .invalidate(invalidate_scopes::SKILLS, Some(name));
-            }
-            Json(BoolResponseDto { ok }).into_response()
-        }
-        Err(e) => (StatusCode::BAD_REQUEST, e).into_response(),
+        .unwrap_or(false);
+    if ok {
+        state
+            .event_bus
+            .invalidate(invalidate_scopes::SKILLS, Some(name));
     }
+    Json(BoolResponseDto { ok }).into_response()
+}
+
+async fn create_skill_folder(
+    State(state): State<Arc<AppState>>,
+    Path(name): Path<String>,
+    Json(body): Json<SkillPathDto>,
+) -> Response {
+    let ok = state
+        .kernel
+        .skills()
+        .create_folder(&name, &body.rel_path)
+        .unwrap_or(false);
+    if ok {
+        state
+            .event_bus
+            .invalidate(invalidate_scopes::SKILLS, Some(name));
+    }
+    Json(BoolResponseDto { ok }).into_response()
+}
+
+async fn delete_skill_entry(
+    State(state): State<Arc<AppState>>,
+    Path(name): Path<String>,
+    Query(q): Query<PathQuery>,
+) -> Response {
+    let ok = state
+        .kernel
+        .skills()
+        .delete_entry(&name, &q.path)
+        .unwrap_or(false);
+    if ok {
+        state
+            .event_bus
+            .invalidate(invalidate_scopes::SKILLS, Some(name));
+    }
+    Json(BoolResponseDto { ok }).into_response()
 }
 
 // ── Workspaces ────────────────────────────────────────────────────────────────
@@ -215,7 +263,7 @@ async fn create_workspace(
                 .invalidate(invalidate_scopes::WORKSPACE, Some(ws.id.clone()));
             (StatusCode::CREATED, Json(ws)).into_response()
         }
-        Err(e) => (StatusCode::BAD_REQUEST, e).into_response(),
+        Err(e) => bad_request(e),
     }
 }
 
@@ -252,7 +300,11 @@ async fn update_workspace_avatar(
     Path(id): Path<String>,
     Json(body): Json<StringValueDto>,
 ) -> Response {
-    match state.kernel.workspaces().update_avatar(&id, &body.value) {
+    match state
+        .kernel
+        .workspaces()
+        .update_avatar(&id, body.value.as_deref().unwrap_or(""))
+    {
         Ok(ok) => {
             if ok {
                 state
@@ -279,29 +331,5 @@ async fn delete_workspace(
             Json(BoolResponseDto { ok }).into_response()
         }
         Err(e) => internal_error(e),
-    }
-}
-
-async fn export_workspace_zip(
-    State(state): State<Arc<AppState>>,
-    Path(id): Path<String>,
-) -> Response {
-    let Some(ws) = state.kernel.workspaces().get(&id) else {
-        return not_found(format!("Workspace '{id}' not found"));
-    };
-    let root = std::path::PathBuf::from(&ws.path);
-    match tokio::task::spawn_blocking(move || mio_tools::export_workspace_zip(&root)).await {
-        Ok(Ok(bytes)) => axum::response::Response::builder()
-            .status(StatusCode::OK)
-            .header(axum::http::header::CONTENT_TYPE, "application/zip")
-            .header(
-                axum::http::header::CONTENT_DISPOSITION,
-                format!("attachment; filename=\"workspace-{id}.zip\""),
-            )
-            .body(axum::body::Body::from(bytes))
-            .unwrap()
-            .into_response(),
-        Ok(Err(msg)) => (StatusCode::BAD_REQUEST, msg).into_response(),
-        Err(e) => internal_error(e.to_string()),
     }
 }
