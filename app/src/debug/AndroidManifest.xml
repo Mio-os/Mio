@@ -23,6 +23,8 @@
                 <action android:name="com.mine.mio.DEBUG_DELETE_SESSION" />
                 <action android:name="com.mine.mio.DEBUG_SET_GOAL" />
                 <action android:name="com.mine.mio.DEBUG_SET_TEMPERATURE" />
+                <action android:name="com.mine.mio.DEBUG_RUST_SMOKE" />
+                <action android:name="com.mine.mio.DEBUG_VIRTUAL_DISPLAY_SMOKE" />
             </intent-filter>
         </receiver>
     </application>

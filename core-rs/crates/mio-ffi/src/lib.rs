@@ -1,16 +1,20 @@
 //! 面向 Tauri 2 同进程直嵌与跨语言（Android JNI / iOS Swift / C-ABI）的原生薄壳。
 //!
-//! 宿主机（如 `desktop/src-tauri`）只需调用 `EmbeddedMioServer::start(...)`，即可在同进程内
-//! 拉起完整 Mio Rust 内核并绑定 `127.0.0.1:<port>`，免去外挂独立进程管理开销；同时导出标准 C-ABI
-//! 符号供非 Rust 宿主通过 FFI/JNA/Swift 直接内嵌。
+//! 宿主机只需调用 `EmbeddedMioServer::start(...)`（或 Android JNI `MioRustNative.nativeStartServer`），
+//! 即可在同进程内拉起完整 Mio Rust 内核并绑定 `host:port`（默认 `127.0.0.1:0`），同时在 Android 端经
+//! `mio-platform-android` 反向回调 Keystore / WebView / Device / Jetpack V8 / PRoot 五大平台插头。
+
+#[cfg(target_os = "android")]
+mod android_jni;
 
 use anyhow::Result;
-use mio_db::MioDb;
+use mio_db::{KeyProtector, MioDb};
 use mio_kernel::AgentKernel;
 use mio_server::auth::ServerAuth;
 use mio_server::config::LaunchOptions;
 use mio_server::event_bus::ServerEventBus;
 use mio_server::{build_router, AppState};
+use mio_tools::PlatformAdapters;
 use serde::{Deserialize, Serialize};
 use std::ffi::{CStr, CString};
 use std::net::SocketAddr;
@@ -32,7 +36,10 @@ pub struct EmbeddedConfig {
     pub node_name: Option<String>,
     #[serde(default)]
     pub explicit_token: Option<String>,
-    /// `0` 表示自动分配本机空闲端口（推荐 Tauri 2 桌面端同进程直嵌使用）。
+    /// 绑定地址，默认 `"127.0.0.1"`；局域网模式传 `"0.0.0.0"`。
+    #[serde(default)]
+    pub host: Option<String>,
+    /// `0` 表示自动分配本机空闲端口。
     #[serde(default)]
     pub port: u16,
 }
@@ -49,17 +56,41 @@ pub struct EmbeddedMioServer {
 }
 
 impl EmbeddedMioServer {
-    /// 启动独立 Tokio 运行时并在 `127.0.0.1:<port>` 拉起完整 Mio 服务端。
+    /// 使用当前编译目标的默认平台插头启动内嵌 Mio 服务。
     pub fn start(cfg: EmbeddedConfig) -> Result<Self> {
+        #[cfg(not(target_os = "android"))]
+        let (protector, adapters) = (
+            mio_platform_desktop::default_key_protector(),
+            mio_platform_desktop::desktop_adapters_with_data_dir(&cfg.data_dir),
+        );
+        #[cfg(target_os = "android")]
+        let (protector, adapters) = (None, PlatformAdapters::minimal("android"));
+        Self::start_with_platform(cfg, protector, adapters)
+    }
+
+    /// 注入自定义平台密钥保护器与平台适配插头包并启动完整 Mio 服务端。
+    pub fn start_with_platform(
+        cfg: EmbeddedConfig,
+        key_protector: Option<Arc<dyn KeyProtector>>,
+        adapters: PlatformAdapters,
+    ) -> Result<Self> {
         let rt = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .enable_all()
             .build()?;
 
+        let bind_host = cfg
+            .host
+            .as_deref()
+            .map(str::trim)
+            .filter(|h| !h.is_empty())
+            .unwrap_or("127.0.0.1")
+            .to_string();
+
         let options = LaunchOptions {
             data_dir: cfg.data_dir,
             db_path: None,
-            host: "127.0.0.1".to_string(),
+            host: bind_host.clone(),
             port: cfg.port,
             explicit_token: cfg.explicit_token,
             explicit_name: cfg.node_name,
@@ -67,9 +98,7 @@ impl EmbeddedMioServer {
         };
         let identity = options.resolve_identity()?;
         let db_path = options.resolved_db_path();
-        let db =
-            MioDb::open_with_protector(&db_path, mio_platform_desktop::default_key_protector())?;
-        let adapters = mio_platform_desktop::desktop_adapters_with_data_dir(&options.data_dir);
+        let db = MioDb::open_with_protector(&db_path, key_protector)?;
         let kernel = AgentKernel::with_adapters(db, options.data_dir.clone(), adapters);
 
         let state = Arc::new(AppState {
@@ -81,7 +110,7 @@ impl EmbeddedMioServer {
         });
 
         let (shutdown_tx, shutdown_rx) = oneshot::channel::<()>();
-        let addr: SocketAddr = format!("127.0.0.1:{}", cfg.port).parse()?;
+        let addr: SocketAddr = format!("{bind_host}:{}", cfg.port).parse()?;
 
         let actual_port = rt.block_on(async move {
             kernel.spawn_automation_scheduler();
@@ -130,7 +159,7 @@ impl Drop for EmbeddedMioServer {
     }
 }
 
-// ── C-ABI 跨语言 FFI 薄壳（供 Android JNI / iOS Swift / Python / C 直接调用）─────────
+// ── C-ABI 跨语言 FFI 薄壳（供 iOS Swift / Python / C 直接调用）────────────────
 
 /// 启动内嵌 Mio 内核并返回不透明句柄（失败返回空指针）。
 ///
@@ -161,6 +190,7 @@ pub unsafe extern "C" fn mio_embedded_start(
         data_dir: PathBuf::from(dir_str),
         node_name,
         explicit_token: None,
+        host: None,
         port,
     };
     match EmbeddedMioServer::start(cfg) {
@@ -231,6 +261,7 @@ mod tests {
             data_dir: dir.clone(),
             node_name: Some("Embedded Desktop".into()),
             explicit_token: Some("embed-tok-1".into()),
+            host: None,
             port: 0,
         })
         .expect("embedded server should start");

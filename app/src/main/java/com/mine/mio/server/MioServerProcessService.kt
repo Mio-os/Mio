@@ -27,6 +27,9 @@ import com.mine.mio.core.server.MioHttpServer
 import com.mine.mio.core.server.MioServerServices
 import com.mine.mio.core.server.ServerConfig
 import com.mine.mio.di.androidBackupPaths
+import com.mine.mio.platform.rustcore.AndroidRustHostBridge
+import com.mine.mio.platform.rustcore.MioRustNative
+import com.mine.mio.platform.rustcore.RustEmbeddedRuntime
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +53,7 @@ class MioServerProcessService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var koinApp: KoinApplication? = null
     private var httpServer: MioHttpServer? = null
+    private var rustRuntime: RustEmbeddedRuntime? = null
     private lateinit var configStore: LocalNodeServerConfigStore
 
     override fun onCreate() {
@@ -91,6 +95,10 @@ class MioServerProcessService : Service() {
     }
 
     override fun onDestroy() {
+        runCatching {
+            rustRuntime?.stop()
+            rustRuntime = null
+        }
         runCatching {
             httpServer?.stop()
             httpServer = null
@@ -134,6 +142,20 @@ class MioServerProcessService : Service() {
 
         try {
             runCatching { RestoreReconciler(androidBackupPaths(this)).reconcile() }
+            if (cfg.useRustEngine && MioRustNative.isAvailable()) {
+                val rt = RustEmbeddedRuntime()
+                val res = rt.start(
+                    dataDir = filesDir,
+                    nodeName = cfg.nodeName,
+                    explicitToken = cfg.token,
+                    host = cfg.bindHost,
+                    port = cfg.port,
+                    bridge = AndroidRustHostBridge(workenvCapsProvider = { listOf("workenv.proot") }),
+                ).getOrThrow()
+                rustRuntime = rt
+                publishStatusRunning(cfg, res.port)
+                return@withLock
+            }
             val app = startAndroidServerKoin(applicationContext)
             koinApp = app
             app.koin.get<HeadlessBootstrap>().run(waitForSeeding = true)
@@ -231,6 +253,8 @@ class MioServerProcessService : Service() {
     }
 
     private suspend fun shutdownServerLocked() = lifecycleMutex.withLock {
+        runCatching { rustRuntime?.stop() }
+        rustRuntime = null
         runCatching { httpServer?.stop() }
         httpServer = null
         val koin = koinApp?.koin

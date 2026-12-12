@@ -4,14 +4,19 @@ import com.mine.mio.core.assembly.LOCAL_BACKEND_QUALIFIER
 import com.mine.mio.core.assembly.MioCoreScopes
 import com.mine.mio.core.assembly.sharedCoreServicesAndToolsModule
 import com.mine.mio.core.automation.di.automationModule
+import com.mine.mio.core.browser.AndroidBrowserBackend
 import com.mine.mio.core.browser.BrowserSession
 import com.mine.mio.core.browser.browserTools
 import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.knowledge.di.knowledgeModule
 import com.mine.mio.core.memory.di.memoryModule
+import com.mine.mio.core.mobile.AndroidDeviceBackend
 import com.mine.mio.core.mobile.di.mobileModule
 import com.mine.mio.core.mobile.tool.mobileTools
 import com.mine.mio.core.model.HostPlatform
+import com.mine.mio.core.plugin.PluginJsEngine
+import com.mine.mio.platform.rustcore.AndroidRustHostBridge
+import com.mine.mio.platform.rustcore.RustEmbeddedRuntime
 import com.mine.mio.core.tools.android.toolAndroidModule
 import com.mine.mio.core.tools.local.google.googleTools
 import com.mine.mio.core.tools.local.webgrab.webGrabTools
@@ -84,6 +89,26 @@ val appModule = module {
     viewModel { VideoProfilesViewModel(repository = get<MioApi>().media.videoProfiles) }
     // Android WebView 浏览器会话（工具面经 platformTools 接入）
     single { BrowserSession() }
+    // Android 原生内嵌 Rust 内核运行时与 5 大平台插头回调桥
+    single { RustEmbeddedRuntime() }
+    single {
+        val ctx = androidContext()
+        val koin = getKoin()
+        AndroidRustHostBridge(
+            browserProvider = { AndroidBrowserBackend(koin.get(), ctx) },
+            deviceProvider = {
+                AndroidDeviceBackend(
+                    bridge = koin.get(),
+                    capture = koin.get(),
+                    adb = koin.get(),
+                    shotDir = File(ctx.cacheDir, "mobile_screenshot"),
+                    privilegedShell = koin.getOrNull(),
+                )
+            },
+            sandboxProvider = { koin.getOrNull<PluginJsEngine>() },
+            workenvCapsProvider = { listOf("workenv.proot") },
+        )
+    }
     // 后台流体云（Android 16 原生 Live Updates + 就地工具审批，聊天与桌宠统一覆盖）
     single {
         val api = get<MioApi>()

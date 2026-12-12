@@ -1,0 +1,424 @@
+//! Android 平台私有适配插头包（`mio-platform-android`）：
+//!
+//! 统一通过单通道 `AndroidBridgeDispatcher` 回调 Android 宿主 5 大原生插头：
+//! 1. `AndroidKeyProtector`：Android Keystore hardware-backed AES-256-GCM 主密钥加解密；
+//! 2. `AndroidBrowserBridge`：`platform/android/browser` 多标签 WebView 浏览器后端；
+//! 3. `AndroidDeviceBridge`：`platform/android/mobile` 无障碍 / Shizuku / VirtualDisplay 设备操控后端；
+//! 4. `AndroidJsSandboxBridge`：`platform/android/plugin-android` Jetpack 独立进程 V8 JS 沙箱；
+//! 5. `workenv/capabilities`：PRoot / Root Shell / 移动端能力探测。
+//!
+//! 非 Android 宿主机同样完整编译本 crate 并运行全套 Mock 单元测试，确保协议零漂移。
+
+mod device_bridge;
+
+pub use device_bridge::AndroidDeviceBridge;
+
+use async_trait::async_trait;
+use base64::Engine;
+use mio_db::KeyProtector;
+use mio_tools::{
+    BrowserBackend, BrowserSessionStatus, BrowserTabInfo, JsSandboxBackend, PlatformAdapters,
+};
+use serde::de::DeserializeOwned;
+use serde::Deserialize;
+use serde_json::{json, Map, Value};
+use std::path::Path;
+use std::sync::Arc;
+
+/// 跨语言单通道桥接分发器：由 `mio-ffi` 的 Android JNI 层或单测 Mock 实现。
+///
+/// 约定返回 JSON 封包：`{"ok": true, "data": ...}` 或 `{"ok": false, "error": "..."}`。
+pub trait AndroidBridgeDispatcher: Send + Sync {
+    fn call(&self, domain: &str, op: &str, payload_json: &str) -> Result<String, String>;
+}
+
+#[derive(Debug, Deserialize)]
+struct BridgeEnvelope {
+    ok: bool,
+    #[serde(default)]
+    data: Option<Value>,
+    #[serde(default)]
+    error: Option<String>,
+}
+
+pub(crate) async fn call_bridge<T>(
+    dispatcher: &Arc<dyn AndroidBridgeDispatcher>,
+    domain: &'static str,
+    op: &'static str,
+    payload: Value,
+) -> Result<T, String>
+where
+    T: DeserializeOwned + Send + 'static,
+{
+    let d = Arc::clone(dispatcher);
+    let body = payload.to_string();
+    tokio::task::spawn_blocking(move || call_bridge_sync(d.as_ref(), domain, op, &body))
+        .await
+        .map_err(|e| format!("Android bridge join error ({domain}/{op}): {e}"))?
+}
+
+pub(crate) fn call_bridge_sync<T: DeserializeOwned>(
+    dispatcher: &dyn AndroidBridgeDispatcher,
+    domain: &str,
+    op: &str,
+    payload_json: &str,
+) -> Result<T, String> {
+    let raw = dispatcher.call(domain, op, payload_json)?;
+    let env: BridgeEnvelope = serde_json::from_str(&raw)
+        .map_err(|e| format!("Android bridge invalid JSON ({domain}/{op}): {e}"))?;
+    if !env.ok {
+        return Err(env
+            .error
+            .unwrap_or_else(|| format!("Android bridge error ({domain}/{op})")));
+    }
+    let val = env
+        .data
+        .ok_or_else(|| format!("Android bridge missing data ({domain}/{op})"))?;
+    serde_json::from_value(val)
+        .map_err(|e| format!("Android bridge decode data failed ({domain}/{op}): {e}"))
+}
+
+// ── Plug 1: Android Keystore KeyProtector ────────────────────────────────────
+
+pub struct AndroidKeyProtector {
+    dispatcher: Arc<dyn AndroidBridgeDispatcher>,
+}
+
+impl AndroidKeyProtector {
+    pub fn new(dispatcher: Arc<dyn AndroidBridgeDispatcher>) -> Self {
+        Self { dispatcher }
+    }
+}
+
+impl KeyProtector for AndroidKeyProtector {
+    fn protect(&self, plain: &[u8]) -> Result<Vec<u8>, String> {
+        let b64 = base64::engine::general_purpose::STANDARD.encode(plain);
+        let out: String = call_bridge_sync(
+            self.dispatcher.as_ref(),
+            "keystore",
+            "protect",
+            &json!({ "plainBase64": b64 }).to_string(),
+        )?;
+        base64::engine::general_purpose::STANDARD
+            .decode(out.trim())
+            .map_err(|e| format!("Android keystore protect base64 decode failed: {e}"))
+    }
+
+    fn unprotect(&self, blob: &[u8]) -> Result<Vec<u8>, String> {
+        let b64 = base64::engine::general_purpose::STANDARD.encode(blob);
+        let out: String = call_bridge_sync(
+            self.dispatcher.as_ref(),
+            "keystore",
+            "unprotect",
+            &json!({ "blobBase64": b64 }).to_string(),
+        )?;
+        base64::engine::general_purpose::STANDARD
+            .decode(out.trim())
+            .map_err(|e| format!("Android keystore unprotect base64 decode failed: {e}"))
+    }
+}
+
+// ── Plug 2: Android WebView BrowserBackend ───────────────────────────────────
+
+pub struct AndroidBrowserBridge {
+    dispatcher: Arc<dyn AndroidBridgeDispatcher>,
+}
+
+impl AndroidBrowserBridge {
+    pub fn new(dispatcher: Arc<dyn AndroidBridgeDispatcher>) -> Self {
+        Self { dispatcher }
+    }
+}
+
+#[async_trait]
+impl BrowserBackend for AndroidBrowserBridge {
+    fn is_available(&self) -> bool {
+        call_bridge_sync::<bool>(self.dispatcher.as_ref(), "browser", "available", "{}")
+            .unwrap_or(true)
+    }
+
+    fn backend_name(&self) -> &str {
+        "android-webview"
+    }
+
+    async fn session_status(&self) -> Result<BrowserSessionStatus, String> {
+        call_bridge(&self.dispatcher, "browser", "status", json!({})).await
+    }
+
+    async fn start_session(
+        &self,
+        url: Option<&str>,
+        desktop: Option<bool>,
+        reveal: bool,
+    ) -> Result<BrowserTabInfo, String> {
+        call_bridge(
+            &self.dispatcher,
+            "browser",
+            "start",
+            json!({ "url": url, "desktop": desktop, "reveal": reveal }),
+        )
+        .await
+    }
+
+    async fn close_session(&self) -> Result<String, String> {
+        call_bridge(&self.dispatcher, "browser", "close_session", json!({})).await
+    }
+
+    async fn open(&self, url: &str) -> Result<BrowserTabInfo, String> {
+        self.open_with_options(url, None).await
+    }
+
+    async fn open_with_options(
+        &self,
+        url: &str,
+        desktop: Option<bool>,
+    ) -> Result<BrowserTabInfo, String> {
+        call_bridge(
+            &self.dispatcher,
+            "browser",
+            "open",
+            json!({ "url": url, "desktop": desktop }),
+        )
+        .await
+    }
+
+    async fn navigate(&self, tab_id: Option<&str>, url: &str) -> Result<BrowserTabInfo, String> {
+        self.navigate_with_options(tab_id, url, None).await
+    }
+
+    async fn navigate_with_options(
+        &self,
+        tab_id: Option<&str>,
+        url: &str,
+        desktop: Option<bool>,
+    ) -> Result<BrowserTabInfo, String> {
+        call_bridge(
+            &self.dispatcher,
+            "browser",
+            "navigate",
+            json!({ "tabId": tab_id, "url": url, "desktop": desktop }),
+        )
+        .await
+    }
+
+    async fn snapshot(&self, tab_id: Option<&str>) -> Result<String, String> {
+        call_bridge(&self.dispatcher, "browser", "snapshot", json!({ "tabId": tab_id })).await
+    }
+
+    async fn click(&self, tab_id: Option<&str>, selector: &str) -> Result<String, String> {
+        call_bridge(
+            &self.dispatcher,
+            "browser",
+            "click",
+            json!({ "tabId": tab_id, "selector": selector }),
+        )
+        .await
+    }
+
+    async fn type_text(
+        &self,
+        tab_id: Option<&str>,
+        selector: &str,
+        text: &str,
+    ) -> Result<String, String> {
+        call_bridge(
+            &self.dispatcher,
+            "browser",
+            "type_text",
+            json!({ "tabId": tab_id, "selector": selector, "text": text }),
+        )
+        .await
+    }
+
+    async fn scroll(&self, tab_id: Option<&str>, delta_y: i32) -> Result<String, String> {
+        call_bridge(
+            &self.dispatcher,
+            "browser",
+            "scroll",
+            json!({ "tabId": tab_id, "deltaY": delta_y }),
+        )
+        .await
+    }
+
+    async fn eval_js(&self, tab_id: Option<&str>, script: &str) -> Result<String, String> {
+        call_bridge(
+            &self.dispatcher,
+            "browser",
+            "eval_js",
+            json!({ "tabId": tab_id, "script": script }),
+        )
+        .await
+    }
+
+    async fn screenshot(&self, tab_id: Option<&str>) -> Result<Vec<u8>, String> {
+        let b64: String =
+            call_bridge(&self.dispatcher, "browser", "screenshot", json!({ "tabId": tab_id }))
+                .await?;
+        base64::engine::general_purpose::STANDARD
+            .decode(b64.trim())
+            .map_err(|e| format!("Android browser screenshot base64 decode failed: {e}"))
+    }
+
+    async fn list_tabs(&self) -> Result<Vec<BrowserTabInfo>, String> {
+        call_bridge(&self.dispatcher, "browser", "list_tabs", json!({})).await
+    }
+
+    async fn back(&self, tab_id: Option<&str>) -> Result<String, String> {
+        call_bridge(&self.dispatcher, "browser", "back", json!({ "tabId": tab_id })).await
+    }
+
+    async fn close(&self, tab_id: Option<&str>) -> Result<String, String> {
+        call_bridge(&self.dispatcher, "browser", "close", json!({ "tabId": tab_id })).await
+    }
+
+    async fn wait(&self, ms: u64) -> Result<String, String> {
+        tokio::time::sleep(std::time::Duration::from_millis(ms.min(15_000))).await;
+        Ok(format!("已等待 {ms}ms"))
+    }
+}
+
+// ── Plug 4: Android Jetpack V8 JsSandboxBackend ──────────────────────────────
+
+pub struct AndroidJsSandboxBridge {
+    dispatcher: Arc<dyn AndroidBridgeDispatcher>,
+}
+
+impl AndroidJsSandboxBridge {
+    pub fn new(dispatcher: Arc<dyn AndroidBridgeDispatcher>) -> Self {
+        Self { dispatcher }
+    }
+}
+
+#[async_trait]
+impl JsSandboxBackend for AndroidJsSandboxBridge {
+    fn engine_name(&self) -> &str {
+        "android-jetpack-v8"
+    }
+
+    async fn invoke_handler(
+        &self,
+        plugin_dir: &Path,
+        entry_rel: &str,
+        handler: &str,
+        args: &Map<String, Value>,
+        config: &Value,
+    ) -> Result<String, String> {
+        call_bridge(
+            &self.dispatcher,
+            "sandbox",
+            "invoke",
+            json!({
+                "pluginDir": plugin_dir.to_string_lossy(),
+                "entryRel": entry_rel,
+                "handler": handler,
+                "args": args,
+                "config": config,
+            }),
+        )
+        .await
+    }
+}
+
+// ── Assembler: build full Android PlatformAdapters + KeyProtector ────────────
+
+pub fn android_key_protector(
+    dispatcher: Arc<dyn AndroidBridgeDispatcher>,
+) -> Arc<dyn KeyProtector> {
+    Arc::new(AndroidKeyProtector::new(dispatcher))
+}
+
+pub fn android_adapters(dispatcher: Arc<dyn AndroidBridgeDispatcher>) -> PlatformAdapters {
+    let probed: Vec<String> =
+        call_bridge_sync(dispatcher.as_ref(), "workenv", "capabilities", "{}").unwrap_or_default();
+    let mut extra_capabilities = vec![
+        mio_model::capabilities::MOBILE.to_string(),
+        mio_model::capabilities::LOCAL_AUDIO.to_string(),
+    ];
+    for cap in probed {
+        if !extra_capabilities.contains(&cap) {
+            extra_capabilities.push(cap);
+        }
+    }
+    PlatformAdapters {
+        platform_name: "android".to_string(),
+        browser: Some(Arc::new(AndroidBrowserBridge::new(Arc::clone(&dispatcher)))),
+        device: Some(Arc::new(AndroidDeviceBridge::new(Arc::clone(&dispatcher)))),
+        js_sandbox: Some(Arc::new(AndroidJsSandboxBridge::new(dispatcher))),
+        extra_tools: Vec::new(),
+        extra_capabilities,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct MockAndroidHost;
+
+    impl AndroidBridgeDispatcher for MockAndroidHost {
+        fn call(&self, domain: &str, op: &str, payload_json: &str) -> Result<String, String> {
+            let v: Value = serde_json::from_str(payload_json).unwrap_or(Value::Null);
+            let data = match (domain, op) {
+                ("keystore", "protect") => {
+                    let b = base64::engine::general_purpose::STANDARD
+                        .decode(v["plainBase64"].as_str().unwrap_or(""))
+                        .unwrap();
+                    let enc: Vec<u8> = b.into_iter().map(|x| x ^ 0x5A).collect();
+                    json!(base64::engine::general_purpose::STANDARD.encode(enc))
+                }
+                ("keystore", "unprotect") => {
+                    let b = base64::engine::general_purpose::STANDARD
+                        .decode(v["blobBase64"].as_str().unwrap_or(""))
+                        .unwrap();
+                    let dec: Vec<u8> = b.into_iter().map(|x| x ^ 0x5A).collect();
+                    json!(base64::engine::general_purpose::STANDARD.encode(dec))
+                }
+                ("browser", "available") => json!(true),
+                ("browser", "open") => json!({
+                    "tabId": "t1",
+                    "title": "Example",
+                    "url": v["url"].as_str().unwrap_or(""),
+                    "active": true
+                }),
+                ("device", "capabilities") => json!(mio_tools::DeviceCapabilities::android()),
+                ("device", "dump_ui") => json!("<hierarchy><node text=\"OK\"/></hierarchy>"),
+                ("sandbox", "invoke") => json!(format!("v8:{}", v["handler"].as_str().unwrap_or(""))),
+                ("workenv", "capabilities") => json!(["workenv.proot"]),
+                _ => return Ok(json!({ "ok": false, "error": format!("unknown {domain}/{op}") }).to_string()),
+            };
+            Ok(json!({ "ok": true, "data": data }).to_string())
+        }
+    }
+
+    #[tokio::test]
+    async fn all_five_android_plugs_roundtrip_via_bridge() {
+        let host: Arc<dyn AndroidBridgeDispatcher> = Arc::new(MockAndroidHost);
+        let kp = android_key_protector(Arc::clone(&host));
+        let wrapped = kp.protect(b"super-secret-master-key").unwrap();
+        assert_ne!(wrapped, b"super-secret-master-key");
+        assert_eq!(kp.unprotect(&wrapped).unwrap(), b"super-secret-master-key");
+
+        let adapters = android_adapters(host);
+        let caps = adapters.resolved_capabilities();
+        assert!(caps.contains(&"browser".to_string()));
+        assert!(caps.contains(&"device".to_string()));
+        assert!(caps.contains(&"mobile".to_string()));
+        assert!(caps.contains(&"workenv.proot".to_string()));
+
+        let tab = adapters.browser.as_ref().unwrap().open("https://mio.dev").await.unwrap();
+        assert_eq!(tab.tab_id, "t1");
+        assert_eq!(tab.url, "https://mio.dev");
+
+        let xml = adapters.device.as_ref().unwrap().dump_ui(false).await.unwrap();
+        assert!(xml.contains("OK"));
+
+        let js = adapters
+            .js_sandbox
+            .as_ref()
+            .unwrap()
+            .invoke_handler(Path::new("/tmp/p"), "index.js", "runTool", &Map::new(), &json!({}))
+            .await
+            .unwrap();
+        assert_eq!(js, "v8:runTool");
+    }
+}
