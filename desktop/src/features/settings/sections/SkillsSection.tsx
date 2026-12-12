@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { BundledSkill, SkillSummary } from "@/api/configTypes";
 import { CardGroup } from "@/designsystem/components/CardGroup";
+import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { ListRow } from "@/designsystem/components/ListRow";
@@ -25,6 +26,7 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [editingSkill, setEditingSkill] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<SkillSummary | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const lastSignalRef = useRef(createSignal);
@@ -96,12 +98,7 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
                     label="删除技能"
                     size="sm"
                     danger
-                    onClick={() =>
-                      void client.deleteSkill(s.name).then(() => {
-                        setNotice(`已删除技能：${s.name}`);
-                        return reload();
-                      })
-                    }
+                    onClick={() => setDeleteTarget(s)}
                   >
                     <AppIcons.Delete className="h-3.5 w-3.5" />
                   </IconButton>
@@ -166,6 +163,27 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
         skillName={editingSkill}
         onClose={() => setEditingSkill(null)}
         onSaved={(msg) => setNotice(msg)}
+      />
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title="删除自定义技能？"
+        description={
+          deleteTarget
+            ? `确定删除技能「${deleteTarget.name}」及其全部脚本与说明文件？此操作不可撤销。`
+            : undefined
+        }
+        confirmLabel="删除"
+        danger
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={async () => {
+          if (!client || !deleteTarget) return;
+          const name = deleteTarget.name;
+          setDeleteTarget(null);
+          await client.deleteSkill(name);
+          setNotice(`已删除技能：${name}`);
+          await reload();
+        }}
       />
     </div>
   );

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { MediaImageEntry } from "@/api/configTypes";
 import type { VideoTask } from "@/api/creationTypes";
 import type { MioBackendClient } from "@/api/mioClient";
+import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
@@ -26,7 +27,7 @@ function triggerBlobDownload(url: string, filename: string) {
   a.remove();
 }
 
-function formatTime(ts?: number): string {
+function formatTime(ts?: number | null): string {
   if (!ts) return "";
   const d = new Date(ts);
   return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -146,6 +147,7 @@ export function CreationGallery({
   onDeleteVideo,
 }: CreationGalleryProps) {
   const [preview, setPreview] = useState<PreviewTarget | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<PreviewTarget | null>(null);
   const count = mode === "image" ? images.length : completedVideos.length;
 
   return (
@@ -225,12 +227,7 @@ export function CreationGallery({
                   label="删除作品"
                   size="sm"
                   danger
-                  onClick={() => {
-                    const target = preview;
-                    setPreview(null);
-                    if (target.kind === "image") void onDeleteImage(target.ref);
-                    else void onDeleteVideo(target.id);
-                  }}
+                  onClick={() => setConfirmDelete(preview)}
                 >
                   <AppIcons.Delete className="h-4 w-4" />
                 </IconButton>
@@ -258,6 +255,23 @@ export function CreationGallery({
           </>
         )}
       </ModalDialog>
+
+      <ConfirmDialog
+        open={confirmDelete !== null}
+        title={confirmDelete?.kind === "video" ? "删除视频作品？" : "删除图片作品？"}
+        description="确定永久删除此作品？此操作不可撤销。"
+        confirmLabel="删除"
+        danger
+        onClose={() => setConfirmDelete(null)}
+        onConfirm={() => {
+          if (!confirmDelete) return;
+          const target = confirmDelete;
+          setConfirmDelete(null);
+          setPreview(null);
+          if (target.kind === "image") void onDeleteImage(target.ref);
+          else void onDeleteVideo(target.id);
+        }}
+      />
     </div>
   );
 }

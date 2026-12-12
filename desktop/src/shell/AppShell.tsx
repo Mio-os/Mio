@@ -9,6 +9,7 @@ import { ChatSidebar } from "@/features/chat/sidebar/ChatSidebar";
 import { CreationPage } from "@/features/creation/CreationPage";
 import { useCreationStore } from "@/features/creation/creationStore";
 import { HomePage } from "@/features/home/HomePage";
+import { recordAndReadClientActivity } from "@/features/home/clientActivity";
 import { InAppPetHost } from "@/features/pets/InAppPetHost";
 import { PetsPage } from "@/features/pets/PetsPage";
 import { SettingsPage } from "@/features/settings/SettingsPage";
@@ -107,6 +108,7 @@ export function AppShell() {
     useThemeStore.getState().syncDocument();
     usePreferencesStore.getState().syncDocument();
     useLayoutStore.getState().syncDocument();
+    recordAndReadClientActivity();
     usePageCacheStore.getState().switchNode(useNodeStore.getState().activeNodeId);
     const prefs = usePreferencesStore.getState();
     if (prefs.startupPage === "home") {
@@ -335,7 +337,7 @@ export function AppShell() {
             aria-hidden={!isHome}
             className={isHome ? "flex min-h-0 min-w-0 flex-1 overflow-hidden" : "hidden"}
           >
-            <HomePage onBack={backToChat} visible={isHome} />
+            <HomePage visible={isHome} />
           </div>
         )}
 

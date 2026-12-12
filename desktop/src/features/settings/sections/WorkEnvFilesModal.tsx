@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { WorkEnv } from "@/api/configTypes";
 import type { WorkEnvFileEntry, WorkEnvStats } from "@/api/runtimeTypes";
+import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
@@ -42,6 +43,7 @@ export function WorkEnvFilesModal({ workEnv, onClose }: WorkEnvFilesModalProps) 
   const [creatingKind, setCreatingKind] = useState<null | "file" | "dir">(null);
   const [newEntryName, setNewEntryName] = useState("");
   const [editingFile, setEditingFile] = useState<{ relPath: string; name: string; content: string } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<WorkEnvFileEntry | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function loadDir(targetPath: string) {
@@ -358,11 +360,7 @@ export function WorkEnvFilesModal({ workEnv, onClose }: WorkEnvFilesModalProps) 
                       size="sm"
                       danger
                       disabled={busy}
-                      onClick={() =>
-                        void client
-                          .deleteWorkEnvFile(workEnv.id, entry.relPath)
-                          .then(() => loadDir(relPath))
-                      }
+                      onClick={() => setDeleteTarget(entry)}
                     >
                       <AppIcons.Delete className="h-3.5 w-3.5" />
                     </IconButton>
@@ -373,6 +371,27 @@ export function WorkEnvFilesModal({ workEnv, onClose }: WorkEnvFilesModalProps) 
           </>
         )}
       </div>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title={deleteTarget?.isDirectory ? "删除容器文件夹？" : "删除容器文件？"}
+        description={
+          deleteTarget
+            ? `确定永久删除「${deleteTarget.relPath}」？此操作不可撤销。`
+            : undefined
+        }
+        confirmLabel="删除"
+        danger
+        busy={busy}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={async () => {
+          if (!client || !workEnv || !deleteTarget) return;
+          const target = deleteTarget;
+          setDeleteTarget(null);
+          await client.deleteWorkEnvFile(workEnv.id, target.relPath);
+          await loadDir(relPath);
+        }}
+      />
     </ModalDialog>
   );
 }

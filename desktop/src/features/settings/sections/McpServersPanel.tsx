@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { McpServer, McpTransport, ToolCatalogItem } from "@/api/configTypes";
 import type { McpOAuthState, McpRuntimeSnapshot } from "@/api/runtimeTypes";
 import { CardGroup } from "@/designsystem/components/CardGroup";
+import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
@@ -63,6 +64,7 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
     cachedTools: [],
   });
   const [oauthState, setOauthState] = useState<McpOAuthState>({ authorizedServerIds: [] });
+  const [deleteTarget, setDeleteTarget] = useState<McpServer | null>(null);
   const [longTaskIds, setLongTaskIds] = useState<Set<string>>(new Set());
   const [checkingId, setCheckingId] = useState<string | null>(null);
   const [refreshingAll, setRefreshingAll] = useState(false);
@@ -356,12 +358,7 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
                       label="删除 MCP"
                       size="sm"
                       danger
-                      onClick={() =>
-                        void client.deleteMcpServer(s.id).then(() => {
-                          onChanged?.();
-                          return reload();
-                        })
-                      }
+                      onClick={() => setDeleteTarget(s)}
                     >
                       <AppIcons.Delete className="h-3.5 w-3.5" />
                     </IconButton>
@@ -487,6 +484,25 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
             setOauthDialog(null);
             return reload();
           });
+        }}
+      />
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title="删除 MCP 服务？"
+        description={
+          deleteTarget ? `确定删除 MCP 服务「${deleteTarget.name}」及其缓存工具？` : undefined
+        }
+        confirmLabel="删除"
+        danger
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={async () => {
+          if (!client || !deleteTarget) return;
+          const target = deleteTarget;
+          setDeleteTarget(null);
+          await client.deleteMcpServer(target.id);
+          onChanged?.();
+          await reload();
         }}
       />
     </div>

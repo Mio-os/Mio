@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { RegexGroupWithCount, RegexScript, TavernPreset } from "@/api/configTypes";
 import { CardGroup } from "@/designsystem/components/CardGroup";
+import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { ListRow } from "@/designsystem/components/ListRow";
@@ -10,6 +11,13 @@ import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useNodeStore } from "@/store/nodeStore";
 import { FIELD_CLS, FieldLabel, GHOST_BTN_CLS, PRIMARY_BTN_CLS, StatusBanner } from "@/designsystem";
 import { DisconnectedCard } from "@/shared/node/DisconnectedCard";
+
+/** 三套系统内置预设严禁删除（1:1 对齐双核 `BUILTIN_PRESET_IDS`）。 */
+export const BUILTIN_PRESET_IDS = new Set([
+  "builtin_default",
+  "builtin_zcode",
+  "builtin_memory",
+]);
 
 interface PromptsSectionProps {
   mode: "presets" | "regex";
@@ -31,6 +39,9 @@ export function PromptsSection({ mode, createSignal }: PromptsSectionProps) {
   const [newRegexName, setNewRegexName] = useState("");
   const [newFind, setNewFind] = useState("");
   const [newReplace, setNewReplace] = useState("");
+  const [deletePresetTarget, setDeletePresetTarget] = useState<TavernPreset | null>(null);
+  const [deleteGroupTarget, setDeleteGroupTarget] = useState<RegexGroupWithCount | null>(null);
+  const [deleteRegexTarget, setDeleteRegexTarget] = useState<RegexScript | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const lastSignalRef = useRef(createSignal);
@@ -125,29 +136,41 @@ export function PromptsSection({ mode, createSignal }: PromptsSectionProps) {
           {presets.length === 0 ? (
             <EmptyState className="py-8" />
           ) : (
-            presets.map((p) => (
-              <ListRow
-                key={p.id}
-                appearance="grouped"
-                stopTrailingPropagation
-                onClick={() =>
-                  setEditingPreset({ ...p, entries: p.entries.map((e) => ({ ...e })) })
-                }
-                leading={<AppIcons.Preset className="h-[18px] w-[18px] text-[var(--mio-accent)]" />}
-                title={p.name}
-                subtitle={`${p.entries.length} 条目`}
-                trailing={
-                  <IconButton
-                    label="删除预设"
-                    size="sm"
-                    danger
-                    onClick={() => void client.deletePreset(p.id).then(() => reload())}
-                  >
-                    <AppIcons.Delete className="h-3.5 w-3.5" />
-                  </IconButton>
-                }
-              />
-            ))
+            presets.map((p) => {
+              const isBuiltin = BUILTIN_PRESET_IDS.has(p.id);
+              return (
+                <ListRow
+                  key={p.id}
+                  appearance="grouped"
+                  stopTrailingPropagation
+                  onClick={() =>
+                    setEditingPreset({ ...p, entries: p.entries.map((e) => ({ ...e })) })
+                  }
+                  leading={<AppIcons.Preset className="h-[18px] w-[18px] text-[var(--mio-accent)]" />}
+                  title={p.name}
+                  badge={
+                    isBuiltin ? (
+                      <span className="rounded-full bg-[var(--mio-surface-container)] px-1.5 py-0.5 text-[10px] text-[var(--mio-text-muted)]">
+                        内置
+                      </span>
+                    ) : undefined
+                  }
+                  subtitle={`${p.entries.length} 条目`}
+                  trailing={
+                    !isBuiltin ? (
+                      <IconButton
+                        label="删除预设"
+                        size="sm"
+                        danger
+                        onClick={() => setDeletePresetTarget(p)}
+                      >
+                        <AppIcons.Delete className="h-3.5 w-3.5" />
+                      </IconButton>
+                    ) : undefined
+                  }
+                />
+              );
+            })
           )}
         </CardGroup>
 
@@ -232,6 +255,27 @@ export function PromptsSection({ mode, createSignal }: PromptsSectionProps) {
             </>
           )}
         </ModalDialog>
+
+        <ConfirmDialog
+          open={deletePresetTarget !== null}
+          title="删除提示预设？"
+          description={
+            deletePresetTarget
+              ? `确定删除预设「${deletePresetTarget.name}」？此操作不可撤销。`
+              : undefined
+          }
+          confirmLabel="删除"
+          danger
+          onClose={() => setDeletePresetTarget(null)}
+          onConfirm={async () => {
+            if (!client || !deletePresetTarget) return;
+            const target = deletePresetTarget;
+            setDeletePresetTarget(null);
+            await client.deletePreset(target.id);
+            await reload();
+            setNotice(`已删除预设：${target.name}`);
+          }}
+        />
       </div>
     );
   }
@@ -320,7 +364,7 @@ export function PromptsSection({ mode, createSignal }: PromptsSectionProps) {
                     label="删除分组"
                     size="sm"
                     danger
-                    onClick={() => void client.deleteRegexGroup(g.id).then(() => reload())}
+                    onClick={() => setDeleteGroupTarget(g)}
                     className="!h-5 !w-5 rounded-full"
                   >
                     <AppIcons.Close className="h-3 w-3" />
@@ -361,7 +405,7 @@ export function PromptsSection({ mode, createSignal }: PromptsSectionProps) {
                     label="删除正则"
                     size="sm"
                     danger
-                    onClick={() => void client.deleteRegexScript(r.id).then(() => reload())}
+                    onClick={() => setDeleteRegexTarget(r)}
                   >
                     <AppIcons.Delete className="h-3.5 w-3.5" />
                   </IconButton>
@@ -417,6 +461,48 @@ export function PromptsSection({ mode, createSignal }: PromptsSectionProps) {
           </div>
         </div>
       </ModalDialog>
+
+      <ConfirmDialog
+        open={deleteGroupTarget !== null}
+        title="删除正则分组？"
+        description={
+          deleteGroupTarget
+            ? `确定删除正则分组「${deleteGroupTarget.name}」？`
+            : undefined
+        }
+        confirmLabel="删除"
+        danger
+        onClose={() => setDeleteGroupTarget(null)}
+        onConfirm={async () => {
+          if (!client || !deleteGroupTarget) return;
+          const target = deleteGroupTarget;
+          setDeleteGroupTarget(null);
+          await client.deleteRegexGroup(target.id);
+          await reload();
+          setNotice(`已删除分组：${target.name}`);
+        }}
+      />
+
+      <ConfirmDialog
+        open={deleteRegexTarget !== null}
+        title="删除显示正则？"
+        description={
+          deleteRegexTarget
+            ? `确定删除显示正则脚本「${deleteRegexTarget.name}」？`
+            : undefined
+        }
+        confirmLabel="删除"
+        danger
+        onClose={() => setDeleteRegexTarget(null)}
+        onConfirm={async () => {
+          if (!client || !deleteRegexTarget) return;
+          const target = deleteRegexTarget;
+          setDeleteRegexTarget(null);
+          await client.deleteRegexScript(target.id);
+          await reload();
+          setNotice(`已删除正则：${target.name}`);
+        }}
+      />
     </div>
   );
 }

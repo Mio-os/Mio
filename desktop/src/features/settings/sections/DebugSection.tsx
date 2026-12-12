@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { NetworkLogEntry, SessionLogRecord } from "@/api/configTypes";
 import { CardGroup } from "@/designsystem/components/CardGroup";
+import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
@@ -30,6 +31,7 @@ export function NetcaptureSection() {
   const [bodyTab, setBodyTab] = useState<"response" | "request">("response");
   const [reqBodies, setReqBodies] = useState<Record<string, string>>({});
   const [loadingReq, setLoadingReq] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function reload() {
@@ -88,7 +90,7 @@ export function NetcaptureSection() {
             <button
               type="button"
               disabled={logs.length === 0}
-              onClick={() => void client.clearNetworkLogs().then(() => reload())}
+              onClick={() => setConfirmClear(true)}
               className={GHOST_BTN_CLS}
             >
               清空
@@ -170,6 +172,19 @@ export function NetcaptureSection() {
           </div>
         )}
       </CardGroup>
+
+      <ConfirmDialog
+        open={confirmClear}
+        title="清空网络抓包记录？"
+        description="确定清空当前节点缓存的全部网络请求日志？"
+        confirmLabel="清空"
+        danger
+        onClose={() => setConfirmClear(false)}
+        onConfirm={() => {
+          setConfirmClear(false);
+          void client.clearNetworkLogs().then(() => reload());
+        }}
+      />
     </div>
   );
 }

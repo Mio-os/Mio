@@ -1,22 +1,17 @@
-import { useMemo, useState } from "react";
-import type { DailyUsagePoint, UsageMetrics } from "@/api/configTypes";
+import { useEffect, useMemo, useState } from "react";
+import type { DailyUsagePoint } from "@/api/configTypes";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { calcTrendWindowSummary, formatCompactCount } from "./homeMetrics";
 
 export type HomeTrendMetric = "tokens" | "messages";
 export type HomeTrendWindow = 7 | 30;
 
 interface HomeTrendChartProps {
   dailySeries: DailyUsagePoint[];
-  metrics: UsageMetrics | null;
   trendMetric: HomeTrendMetric;
   trendWindow: HomeTrendWindow;
-}
-
-function formatCompact(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 10_000) return `${(n / 1_000).toFixed(1)}K`;
-  return n.toLocaleString();
+  nodeId: string;
 }
 
 function shortDayLabel(day: string): string {
@@ -25,24 +20,26 @@ function shortDayLabel(day: string): string {
   return day;
 }
 
-function formatDurationMs(ms: number): string {
-  if (!ms || ms <= 0) return "—";
-  if (ms < 1000) return `${Math.round(ms)} ms`;
-  if (ms < 60_000) return `${(ms / 1000).toFixed(1)} s`;
-  return `${(ms / 60_000).toFixed(1)} min`;
-}
-
 /**
- * 首页每日用量趋势图（纯 SVG 零重型依赖，支持 Token / 消息数与 7 天 / 30 天切换）。
+ * 首页每日用量趋势图（纯 SVG，支持 Token / 消息数与近 7 天 / 近 30 天切换）：
+ * - 全 0 数据正确进入空态「暂无」；
+ * - 切窗口、切指标或切节点自动重置选中柱，杜绝错位残留；
+ * - 底部 4 格明细严格聚合当前可见窗口，与柱状图时间作用域 100% 同口径；
+ * - 附日均虚线与峰值刻度标注。
  */
 export function HomeTrendChart({
   dailySeries,
-  metrics,
   trendMetric,
   trendWindow,
+  nodeId,
 }: HomeTrendChartProps) {
   const visible = useMemo(() => dailySeries.slice(-trendWindow), [dailySeries, trendWindow]);
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
+
+  const firstDay = visible[0]?.day ?? "";
+  useEffect(() => {
+    setSelectedIdx(null);
+  }, [trendWindow, trendMetric, nodeId, visible.length, firstDay]);
 
   const values = useMemo(
     () =>
@@ -56,6 +53,11 @@ export function HomeTrendChart({
 
   const maxVal = useMemo(() => Math.max(...values, 0), [values]);
   const hasAny = maxVal > 0;
+  const windowSummary = useMemo(() => calcTrendWindowSummary(visible), [visible]);
+  const avgVal =
+    trendMetric === "tokens"
+      ? windowSummary.dailyAverageTokens
+      : windowSummary.dailyAverageMessages;
 
   // 默认高亮最近一天有数据的日期，点击任意柱条可锁定细看
   const defaultIdx = useMemo(() => {
@@ -72,12 +74,13 @@ export function HomeTrendChart({
 
   const chartW = 560;
   const chartH = 166;
-  const padTop = 14;
+  const padTop = 18;
   const padBottom = 24;
   const plotH = chartH - padTop - padBottom;
   const count = Math.max(visible.length, 1);
   const slotW = chartW / count;
   const barW = Math.max(6, Math.min(26, slotW * 0.56));
+  const avgY = hasAny && avgVal > 0 ? padTop + plotH * (1 - Math.min(1, avgVal / maxVal)) : null;
 
   return (
     <div className="mio-slot-card flex flex-col justify-between gap-4 rounded-[20px] p-5">
@@ -87,20 +90,25 @@ export function HomeTrendChart({
           <span className="text-[14px] font-semibold text-[var(--mio-text)]">
             {trendMetric === "tokens" ? "每日 Token 趋势" : "每日消息数趋势"}
           </span>
+          {hasAny && (
+            <span className="font-mono text-[11px] text-[var(--mio-text-muted)]">
+              日均 {formatCompactCount(avgVal)} {trendMetric === "tokens" ? "tok" : "条"}
+            </span>
+          )}
         </div>
 
-        {activePoint && (
+        {hasAny && activePoint && (
           <div className="flex items-center gap-2 rounded-full bg-[var(--mio-surface-container)] px-3 py-1 font-mono text-[11.5px] text-[var(--mio-text-muted)]">
             <span>{shortDayLabel(activePoint.day)}</span>
             <span className="font-semibold text-[var(--mio-accent)]">
-              {formatCompact(activeVal)} {trendMetric === "tokens" ? "tok" : "条"}
+              {formatCompactCount(activeVal)} {trendMetric === "tokens" ? "tok" : "条"}
             </span>
             {activePoint.requestCount > 0 && <span>· {activePoint.requestCount} 次请求</span>}
           </div>
         )}
       </div>
 
-      {visible.length === 0 ? (
+      {!hasAny || visible.length === 0 ? (
         <div className="flex min-h-[166px] items-center justify-center">
           <EmptyState />
         </div>
@@ -130,11 +138,36 @@ export function HomeTrendChart({
               );
             })}
 
+            {/* Y 轴峰值刻度 */}
+            <text
+              x={chartW}
+              y={padTop - 5}
+              textAnchor="end"
+              fontSize="10"
+              fill="var(--mio-text-muted)"
+            >
+              峰值 {formatCompactCount(maxVal)}
+            </text>
+
+            {/* 日均虚线 */}
+            {avgY !== null && (
+              <line
+                x1={0}
+                y1={avgY}
+                x2={chartW}
+                y2={avgY}
+                stroke="var(--mio-accent)"
+                strokeOpacity={0.45}
+                strokeDasharray="4 4"
+                strokeWidth={1}
+              />
+            )}
+
             {visible.map((point, idx) => {
               const val = values[idx];
               const cx = idx * slotW + slotW / 2;
               const x = cx - barW / 2;
-              const h = hasAny && val > 0 ? Math.max(5, (val / maxVal) * plotH) : 3;
+              const h = val > 0 ? Math.max(5, (val / maxVal) * plotH) : 3;
               const y = padTop + plotH - h;
               const isSelected = idx === activeIdx;
 
@@ -155,12 +188,10 @@ export function HomeTrendChart({
                   onClick={() => setSelectedIdx(idx)}
                   className="cursor-pointer"
                 >
-                  {/* 扩大点击热区 */}
                   <rect x={idx * slotW} y={0} width={slotW} height={chartH} fill="transparent" />
 
                   {val > 0 ? (
                     <>
-                      {/* 总柱体（输出部分走柔色，输入部分走主题主色，统一圆角胶囊感） */}
                       <rect
                         x={x}
                         y={y}
@@ -213,30 +244,30 @@ export function HomeTrendChart({
         </div>
       )}
 
-      {/* 底部精简明细脚条 */}
+      {/* 底部窗口明细脚条：严格同口径聚合当前近 7/30 天窗口 */}
       <div className="grid grid-cols-2 gap-3 border-t border-[var(--mio-border)]/65 pt-3 text-[12px] sm:grid-cols-4">
         <div>
-          <div className="text-[var(--mio-text-muted)]">输入 Prompt</div>
+          <div className="text-[var(--mio-text-muted)]">近 {trendWindow} 天输入</div>
           <div className="mt-0.5 font-mono text-[13px] font-medium text-[var(--mio-text)]">
-            {formatCompact(metrics?.promptTokens ?? 0)}
+            {formatCompactCount(windowSummary.promptTokens)}
           </div>
         </div>
         <div>
-          <div className="text-[var(--mio-text-muted)]">输出 Completion</div>
+          <div className="text-[var(--mio-text-muted)]">近 {trendWindow} 天输出</div>
           <div className="mt-0.5 font-mono text-[13px] font-medium text-[var(--mio-text)]">
-            {formatCompact(metrics?.completionTokens ?? 0)}
+            {formatCompactCount(windowSummary.completionTokens)}
           </div>
         </div>
         <div>
-          <div className="text-[var(--mio-text-muted)]">缓存命中</div>
+          <div className="text-[var(--mio-text-muted)]">近 {trendWindow} 天缓存</div>
           <div className="mt-0.5 font-mono text-[13px] font-medium text-[var(--mio-text)]">
-            {formatCompact(metrics?.cachedTokens ?? 0)}
+            {formatCompactCount(windowSummary.cachedTokens)}
           </div>
         </div>
         <div>
-          <div className="text-[var(--mio-text-muted)]">模型总耗时</div>
+          <div className="text-[var(--mio-text-muted)]">近 {trendWindow} 天请求</div>
           <div className="mt-0.5 font-mono text-[13px] font-medium text-[var(--mio-text)]">
-            {formatDurationMs(metrics?.modelTimeMs ?? 0)}
+            {formatCompactCount(windowSummary.requests)} 次
           </div>
         </div>
       </div>

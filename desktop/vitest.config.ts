@@ -13,6 +13,11 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./tests/setup.ts"],
     include: ["tests/**/*.test.{ts,tsx}"],
+    server: {
+      deps: {
+        inline: ["@material/material-color-utilities"],
+      },
+    },
     testTimeout: 15_000,
     hookTimeout: 15_000,
   },

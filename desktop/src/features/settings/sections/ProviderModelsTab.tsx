@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import type { ModelInfo, ModelType } from "@/api/types";
+import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { ListRow } from "@/designsystem/components/ListRow";
@@ -41,6 +42,7 @@ export function ProviderModelsTab({
   const [newWireId, setNewWireId] = useState("");
   const [newModelName, setNewModelName] = useState("");
   const [newModelType, setNewModelType] = useState<ModelType>("CHAT");
+  const [deleteTarget, setDeleteTarget] = useState<ModelInfo | null>(null);
 
   const addedWireSet = useMemo(() => new Set(models.map((m) => m.wireId)), [models]);
 
@@ -205,7 +207,7 @@ export function ProviderModelsTab({
                       label="删除模型"
                       size="sm"
                       danger
-                      onClick={() => onDeleteModel(m.id)}
+                      onClick={() => setDeleteTarget(m)}
                     >
                       <AppIcons.Delete className="h-3.5 w-3.5" />
                     </IconButton>
@@ -216,6 +218,26 @@ export function ProviderModelsTab({
           })}
         </div>
       )}
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title="删除模型？"
+        description={
+          deleteTarget
+            ? `确定从该提供商移除模型「${deleteTarget.name || deleteTarget.wireId}」？`
+            : undefined
+        }
+        confirmLabel="删除"
+        danger
+        busy={busy}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => {
+          if (!deleteTarget) return;
+          const id = deleteTarget.id;
+          setDeleteTarget(null);
+          onDeleteModel(id);
+        }}
+      />
     </div>
   );
 }

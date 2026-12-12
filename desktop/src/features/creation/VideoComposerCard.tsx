@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { VideoProfile } from "@/api/configTypes";
 import type { ComfyWorkflow, VideoTask } from "@/api/creationTypes";
+import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { FIELD_CLS, PRIMARY_BTN_CLS } from "@/designsystem";
@@ -49,6 +50,7 @@ export function VideoComposerCard({
   const [prompt, setPrompt] = useState("");
   const [workflow, setWorkflow] = useState<ComfyWorkflow | null>(null);
   const [fields, setFields] = useState<Record<string, string>>({});
+  const [deleteTarget, setDeleteTarget] = useState<VideoTask | null>(null);
 
   useEffect(() => {
     if (profileId && videoProfiles.some((p) => p.id === profileId)) return;
@@ -213,7 +215,7 @@ export function VideoComposerCard({
                       <AppIcons.Refresh className="h-3.5 w-3.5" />
                     </IconButton>
                   )}
-                  <IconButton label="删除任务" size="sm" danger onClick={() => void onDelete(task.id)}>
+                  <IconButton label="删除任务" size="sm" danger onClick={() => setDeleteTarget(task)}>
                     <AppIcons.Delete className="h-3.5 w-3.5" />
                   </IconButton>
                 </div>
@@ -222,6 +224,25 @@ export function VideoComposerCard({
           })}
         </div>
       )}
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title="删除视频任务？"
+        description={
+          deleteTarget
+            ? `确定删除任务「${deleteTarget.prompt || deleteTarget.profileName || deleteTarget.id}」？`
+            : undefined
+        }
+        confirmLabel="删除"
+        danger
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => {
+          if (!deleteTarget) return;
+          const id = deleteTarget.id;
+          setDeleteTarget(null);
+          void onDelete(id);
+        }}
+      />
     </div>
   );
 }

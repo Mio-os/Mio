@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { MemoryCategory, MemoryFile, MemoryScope } from "@/api/configTypes";
 import { CardGroup } from "@/designsystem/components/CardGroup";
+import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { ListRow } from "@/designsystem/components/ListRow";
@@ -36,6 +37,8 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [editing, setEditing] = useState<{ name: string; content: string } | null>(null);
+  const [confirmClearScope, setConfirmClearScope] = useState(false);
+  const [deleteFileTarget, setDeleteFileTarget] = useState<MemoryFile | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const lastSignalRef = useRef(createSignal);
@@ -153,7 +156,7 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
         {scope.type !== "GLOBAL" && (
           <button
             type="button"
-            onClick={() => void handleDeleteCurrentScope()}
+            onClick={() => setConfirmClearScope(true)}
             className="mio-tactile cursor-pointer rounded-full bg-[var(--mio-danger-soft)] px-3 py-1 text-[11.5px] font-medium text-[var(--mio-danger)]"
           >
             清空此作用域
@@ -207,11 +210,7 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
                     label="删除记忆"
                     size="sm"
                     danger
-                    onClick={() =>
-                      void client
-                        .deleteMemoryFile(scope, category, f.name)
-                        .then(() => reload())
-                    }
+                    onClick={() => setDeleteFileTarget(f)}
                   >
                     <AppIcons.Delete className="h-3.5 w-3.5" />
                   </IconButton>
@@ -290,6 +289,40 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
           </>
         )}
       </ModalDialog>
+
+      <ConfirmDialog
+        open={confirmClearScope}
+        title="清空整个作用域记忆？"
+        description={`确定删除「${scopeLabel(scope)}」下的全部画像与综合记忆？此操作不可撤销。`}
+        confirmLabel="确认清空"
+        danger
+        onClose={() => setConfirmClearScope(false)}
+        onConfirm={() => {
+          setConfirmClearScope(false);
+          void handleDeleteCurrentScope();
+        }}
+      />
+
+      <ConfirmDialog
+        open={deleteFileTarget !== null}
+        title="删除记忆文件？"
+        description={
+          deleteFileTarget
+            ? `确定删除「${deleteFileTarget.name}」？此操作不可撤销。`
+            : undefined
+        }
+        confirmLabel="删除"
+        danger
+        onClose={() => setDeleteFileTarget(null)}
+        onConfirm={async () => {
+          if (!client || !deleteFileTarget) return;
+          const name = deleteFileTarget.name;
+          setDeleteFileTarget(null);
+          await client.deleteMemoryFile(scope, category, name);
+          await reload();
+          setNotice(`已删除记忆：${name}`);
+        }}
+      />
     </div>
   );
 }

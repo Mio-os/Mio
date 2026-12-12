@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { CardGroup } from "@/designsystem/components/CardGroup";
+import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { ListRow } from "@/designsystem/components/ListRow";
@@ -63,6 +64,8 @@ export function AppearanceSection({ subPage, createSignal }: AppearanceSectionPr
   const prefs = usePreferencesStore();
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [deleteThemeTarget, setDeleteThemeTarget] = useState<{ id: string; name: string } | null>(null);
+  const [confirmClearBg, setConfirmClearBg] = useState(false);
   const [seedHex, setSeedHex] = useState("#4F6DF5");
   const [variant, setVariant] = useState<M3SchemeVariant>("tonal_spot");
   const [customName, setCustomName] = useState("");
@@ -158,7 +161,7 @@ export function AppearanceSection({ subPage, createSignal }: AppearanceSectionPr
                         label="删除自定义主题"
                         size="sm"
                         danger
-                        onClick={() => theme.deleteCustomTheme(item.id)}
+                        onClick={() => setDeleteThemeTarget({ id: item.id, name: item.name })}
                       >
                         <AppIcons.Delete className="h-3.5 w-3.5" />
                       </IconButton>
@@ -255,6 +258,22 @@ export function AppearanceSection({ subPage, createSignal }: AppearanceSectionPr
             </div>
           </div>
         </ModalDialog>
+
+        <ConfirmDialog
+          open={deleteThemeTarget !== null}
+          title="删除自定义主题？"
+          description={
+            deleteThemeTarget ? `确定删除自定义主题「${deleteThemeTarget.name}」？` : undefined
+          }
+          confirmLabel="删除"
+          danger
+          onClose={() => setDeleteThemeTarget(null)}
+          onConfirm={() => {
+            if (!deleteThemeTarget) return;
+            theme.deleteCustomTheme(deleteThemeTarget.id);
+            setDeleteThemeTarget(null);
+          }}
+        />
       </div>
     );
   }
@@ -287,6 +306,7 @@ export function AppearanceSection({ subPage, createSignal }: AppearanceSectionPr
 
   if (subPage === "background") {
     return (
+      <>
       <CardGroup
         title="背景类型"
         titleAction={
@@ -374,11 +394,7 @@ export function AppearanceSection({ subPage, createSignal }: AppearanceSectionPr
                 {(prefs.bgLocalObjectUrl || prefs.bgImageUrl.trim()) && (
                   <button
                     type="button"
-                    onClick={() => {
-                      setBgError(null);
-                      void prefs.clearLocalWallpaper();
-                      prefs.update("bgImageUrl", "");
-                    }}
+                    onClick={() => setConfirmClearBg(true)}
                     className={GHOST_BTN_CLS}
                   >
                     清除图片
@@ -440,6 +456,22 @@ export function AppearanceSection({ subPage, createSignal }: AppearanceSectionPr
           );
         })()}
       </CardGroup>
+
+      <ConfirmDialog
+        open={confirmClearBg}
+        title="清除背景图片？"
+        description="确定清除当前已选的本地壁纸与图片链接？"
+        confirmLabel="清除"
+        danger
+        onClose={() => setConfirmClearBg(false)}
+        onConfirm={() => {
+          setConfirmClearBg(false);
+          setBgError(null);
+          void prefs.clearLocalWallpaper();
+          prefs.update("bgImageUrl", "");
+        }}
+      />
+      </>
     );
   }
 

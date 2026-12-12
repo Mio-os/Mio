@@ -6,6 +6,7 @@ import type {
 } from "@/api/configTypes";
 import type { WebSearchQueryResult } from "@/api/runtimeTypes";
 import { CardGroup } from "@/designsystem/components/CardGroup";
+import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
@@ -57,6 +58,7 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
   const [testBusy, setTestBusy] = useState(false);
   const [testResult, setTestResult] = useState<WebSearchQueryResult | null>(null);
   const [saving, setSaving] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<WebSearchServiceConfig | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const lastSignalRef = useRef(createSignal);
@@ -156,11 +158,6 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
 
       <CardGroup
         title={`联网搜索服务（${services.length}）`}
-        titleAction={
-          <button type="button" onClick={openCreate} className={GHOST_BTN_CLS}>
-            + 添加引擎
-          </button>
-        }
         padding="list"
         divided
       >
@@ -239,13 +236,7 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
                     label="删除搜索服务"
                     size="sm"
                     danger
-                    onClick={() =>
-                      void client.deleteWebSearchService(svc.id).then(() => {
-                        onChanged?.();
-                        setNotice("已删除搜索服务");
-                        return reload();
-                      })
-                    }
+                    onClick={() => setDeleteTarget(svc)}
                   >
                     <AppIcons.Delete className="h-3.5 w-3.5" />
                   </IconButton>
@@ -498,6 +489,28 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
           </>
         )}
       </ModalDialog>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title="删除联网搜索服务？"
+        description={
+          deleteTarget
+            ? `确定删除搜索引擎「${deleteTarget.displayName || deleteTarget.toolName || deleteTarget.id}」？`
+            : undefined
+        }
+        confirmLabel="删除"
+        danger
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={async () => {
+          if (!client || !deleteTarget) return;
+          const target = deleteTarget;
+          setDeleteTarget(null);
+          await client.deleteWebSearchService(target.id);
+          onChanged?.();
+          setNotice("已删除搜索服务");
+          await reload();
+        }}
+      />
     </div>
   );
 }

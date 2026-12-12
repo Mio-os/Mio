@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import type { Assistant } from "@/api/types";
 import { CardGroup } from "@/designsystem/components/CardGroup";
+import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { EntityIcon } from "@/designsystem/components/EntityIcon";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { ListRow } from "@/designsystem/components/ListRow";
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { invalidateAssistantAvatar, useAssistantAvatarMap } from "@/shared/media/assistantAvatar";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { FIELD_CLS, FieldLabel, GHOST_BTN_CLS, PRIMARY_BTN_CLS, StatusBanner } from "@/designsystem";
@@ -21,14 +23,17 @@ interface AssistantsSectionProps {
  */
 export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
   const client = useNodeStore((s) => s.client);
+  const activeNodeId = useNodeStore((s) => s.activeNodeId);
   const [list, setList] = useState<Assistant[]>([]);
   const [draft, setDraft] = useState<Assistant | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Assistant | null>(null);
   const [avatarPreviewUrl, setAvatarPreviewUrl] = useState<string | null>(null);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const lastSignalRef = useRef(createSignal);
+  const avatarMap = useAssistantAvatarMap(client, activeNodeId, list);
 
   async function reload() {
     if (!client) return;
@@ -94,6 +99,7 @@ export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
     try {
       const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
       const savedPath = await client.uploadAssistantAvatar(draft.id, ext, file);
+      invalidateAssistantAvatar(activeNodeId, draft.id);
       const localPreview = URL.createObjectURL(file);
       setAvatarPreviewUrl(localPreview);
       setDraft({ ...draft, avatar: savedPath });
@@ -150,7 +156,14 @@ export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
               appearance="grouped"
               stopTrailingPropagation
               onClick={() => setDraft({ ...a })}
-              leading={<EntityIcon name={a.name || "A"} image={a.avatar} size={34} shape="circle" />}
+              leading={
+                <EntityIcon
+                  name={a.name || "A"}
+                  image={avatarMap[a.id]}
+                  size={34}
+                  shape="circle"
+                />
+              }
               title={a.name || a.id}
               subtitle={a.description || undefined}
               trailing={
@@ -162,7 +175,7 @@ export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
                     label="删除角色卡"
                     size="sm"
                     danger
-                    onClick={() => void client.deleteAssistant(a.id).then(() => reload())}
+                    onClick={() => setDeleteTarget(a)}
                   >
                     <AppIcons.Delete className="h-3.5 w-3.5" />
                   </IconButton>
@@ -278,6 +291,34 @@ export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
           </>
         )}
       </ModalDialog>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title="删除角色卡？"
+        description={
+          deleteTarget
+            ? `确定删除角色卡「${deleteTarget.name || deleteTarget.id}」？此操作不可撤销。`
+            : undefined
+        }
+        confirmLabel="删除"
+        danger
+        busy={busy}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={async () => {
+          if (!client || !deleteTarget) return;
+          setBusy(true);
+          try {
+            await client.deleteAssistant(deleteTarget.id);
+            setDeleteTarget(null);
+            await reload();
+            setNotice("角色卡已删除");
+          } catch (e) {
+            setError(e instanceof Error ? e.message : String(e));
+          } finally {
+            setBusy(false);
+          }
+        }}
+      />
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { DataBackupEstimate, OrphanScanReport, StorageStats } from "@/api/configTypes";
 import type { DataBackupInspection } from "@/api/runtimeTypes";
 import { CardGroup } from "@/designsystem/components/CardGroup";
+import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
@@ -30,6 +31,7 @@ export function DataBackupSection() {
     inspection: DataBackupInspection;
   } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmCleanKind, setConfirmCleanKind] = useState<null | "orphans" | "attachments">(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -228,14 +230,14 @@ export function DataBackupSection() {
         title="孤儿文件清理"
         titleAction={
           <>
-            <button type="button" disabled={busy} onClick={() => void handleSweepAttachments()} className={GHOST_BTN_CLS}>
+            <button type="button" disabled={busy} onClick={() => setConfirmCleanKind("attachments")} className={GHOST_BTN_CLS}>
               清理游离附件
             </button>
             <button type="button" disabled={busy} onClick={() => void handleScanOrphans()} className={GHOST_BTN_CLS}>
               扫描
             </button>
             {orphans && orphans.categories.length > 0 && (
-              <button type="button" disabled={busy} onClick={() => void handleCleanOrphans()} className={PRIMARY_BTN_CLS}>
+              <button type="button" disabled={busy} onClick={() => setConfirmCleanKind("orphans")} className={PRIMARY_BTN_CLS}>
                 一键清理
               </button>
             )}
@@ -331,6 +333,26 @@ export function DataBackupSection() {
           </>
         )}
       </ModalDialog>
+
+      <ConfirmDialog
+        open={confirmCleanKind !== null}
+        title={confirmCleanKind === "orphans" ? "清理扫描出的孤儿文件？" : "清理游离上传附件？"}
+        description={
+          confirmCleanKind === "orphans"
+            ? "确定永久删除本次扫描出的孤儿残留与临时文件？此操作不可撤销。"
+            : "确定扫描并永久删除已失去会话引用的游离附件？此操作不可撤销。"
+        }
+        confirmLabel="确认清理"
+        danger
+        busy={busy}
+        onClose={() => setConfirmCleanKind(null)}
+        onConfirm={() => {
+          const kind = confirmCleanKind;
+          setConfirmCleanKind(null);
+          if (kind === "orphans") void handleCleanOrphans();
+          else if (kind === "attachments") void handleSweepAttachments();
+        }}
+      />
     </div>
   );
 }
