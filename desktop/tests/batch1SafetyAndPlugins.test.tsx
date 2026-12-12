@@ -150,6 +150,9 @@ describe("全站破坏性删除二次确认与内置预设保护（Batch 1）", 
     const mockClient = {
       listMemoryFiles: vi.fn().mockResolvedValue([memFile]),
       listNonGlobalMemoryScopes: vi.fn().mockResolvedValue([wsScope]),
+      getGlobalConfig: vi.fn().mockResolvedValue({}),
+      listModels: vi.fn().mockResolvedValue([]),
+      listPresets: vi.fn().mockResolvedValue([]),
       deleteMemoryScope,
     } as unknown as MioBackendClient;
 

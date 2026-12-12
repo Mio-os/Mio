@@ -28,7 +28,7 @@ export function NetcaptureSection() {
   const client = useNodeStore((s) => s.client);
   const [logs, setLogs] = useState<NetworkLogEntry[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [bodyTab, setBodyTab] = useState<"response" | "request">("response");
+  const [bodyTab, setBodyTab] = useState<"response" | "request" | "headers">("response");
   const [reqBodies, setReqBodies] = useState<Record<string, string>>({});
   const [loadingReq, setLoadingReq] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -138,35 +138,91 @@ export function NetcaptureSection() {
                     请求：{formatBytes(selected.requestBodyBytes ?? 0)} · 响应：
                     {formatBytes(selected.responseBodyBytes)}
                   </div>
-                  <div className="flex items-center gap-1 rounded-full border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/40 p-0.5 text-[11.5px]">
-                    {(
-                      [
-                        { id: "response", label: "响应体" },
-                        { id: "request", label: "完整请求体" },
-                      ] as const
-                    ).map((tab) => (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() => setBodyTab(tab.id)}
-                        className={`mio-pressable cursor-pointer rounded-full px-2.5 py-0.5 transition-colors ${
-                          bodyTab === tab.id
-                            ? "bg-[var(--mio-accent-soft)] font-medium text-[var(--mio-accent-soft-fg)]"
-                            : "text-[var(--mio-text-muted)]"
-                        }`}
-                      >
-                        {tab.label}
-                      </button>
-                    ))}
+                  <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1 rounded-full border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/40 p-0.5 text-[11.5px]">
+                      {(
+                        [
+                          { id: "response", label: "响应体" },
+                          { id: "request", label: "请求体" },
+                          { id: "headers", label: "请求/响应头" },
+                        ] as const
+                      ).map((tab) => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setBodyTab(tab.id)}
+                          className={`mio-pressable cursor-pointer rounded-full px-2.5 py-0.5 transition-colors ${
+                            bodyTab === tab.id
+                              ? "bg-[var(--mio-accent-soft)] font-medium text-[var(--mio-accent-soft-fg)]"
+                              : "text-[var(--mio-text-muted)]"
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const payload = JSON.stringify(
+                          { ...selected, requestBody: reqBodies[selected.id] ?? null },
+                          null,
+                          2,
+                        );
+                        const blob = new Blob([payload], { type: "application/json" });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement("a");
+                        a.href = url;
+                        a.download = `mio-netlog-${selected.id}.json`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                      }}
+                      className={GHOST_BTN_CLS}
+                    >
+                      导出
+                    </button>
                   </div>
                 </div>
-                <pre className="max-h-[300px] select-text overflow-auto rounded-[10px] bg-[var(--mio-surface-container)]/70 p-3 font-mono text-[11.5px] text-[var(--mio-text)]">
-                  {bodyTab === "request"
-                    ? loadingReq && !(selected.id in reqBodies)
-                      ? "正在加载完整请求体…"
-                      : prettyBody(reqBodies[selected.id] ?? "") || "(无请求体)"
-                    : prettyBody(selected.responseBody || "") || selected.error || "(无正文)"}
-                </pre>
+                {bodyTab === "headers" ? (
+                  <div className="flex max-h-[300px] flex-col gap-3 overflow-auto rounded-[10px] bg-[var(--mio-surface-container)]/70 p-3 font-mono text-[11.5px] text-[var(--mio-text)]">
+                    <div>
+                      <div className="mb-1 font-sans text-[11px] font-semibold text-[var(--mio-text-muted)]">
+                        Request Headers
+                      </div>
+                      {Object.keys(selected.requestHeaders ?? {}).length === 0 ? (
+                        <div className="text-[var(--mio-text-muted)]">(空)</div>
+                      ) : (
+                        Object.entries(selected.requestHeaders).map(([k, v]) => (
+                          <div key={k} className="break-all">
+                            <span className="text-[var(--mio-accent)]">{k}</span>: {v}
+                          </div>
+                        ))
+                      )}
+                    </div>
+                    <div>
+                      <div className="mb-1 font-sans text-[11px] font-semibold text-[var(--mio-text-muted)]">
+                        Response Headers
+                      </div>
+                      {Object.keys(selected.responseHeaders ?? {}).length === 0 ? (
+                        <div className="text-[var(--mio-text-muted)]">(空)</div>
+                      ) : (
+                        Object.entries(selected.responseHeaders).map(([k, v]) => (
+                          <div key={k} className="break-all">
+                            <span className="text-[var(--mio-accent)]">{k}</span>: {v}
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <pre className="max-h-[300px] select-text overflow-auto rounded-[10px] bg-[var(--mio-surface-container)]/70 p-3 font-mono text-[11.5px] text-[var(--mio-text)]">
+                    {bodyTab === "request"
+                      ? loadingReq && !(selected.id in reqBodies)
+                        ? "正在加载完整请求体…"
+                        : prettyBody(reqBodies[selected.id] ?? "") || "(无请求体)"
+                      : prettyBody(selected.responseBody || "") || selected.error || "(无正文)"}
+                  </pre>
+                )}
               </div>
             )}
           </div>

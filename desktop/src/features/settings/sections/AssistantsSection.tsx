@@ -279,6 +279,62 @@ export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
                   className={`${FIELD_CLS} resize-y`}
                 />
               </FieldLabel>
+              <FieldLabel label="对话示例（mesExamples）">
+                <textarea
+                  rows={3}
+                  value={draft.mesExamples ?? ""}
+                  onChange={(e) => setDraft({ ...draft, mesExamples: e.target.value })}
+                  placeholder="可选，用于引导角色的说话风格"
+                  className={`${FIELD_CLS} resize-y`}
+                />
+              </FieldLabel>
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[12px] text-[var(--mio-text-muted)]">
+                    备用开场白（{(draft.alternateGreetings ?? []).length}）
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDraft({
+                        ...draft,
+                        alternateGreetings: [...(draft.alternateGreetings ?? []), ""],
+                      })
+                    }
+                    className={GHOST_BTN_CLS}
+                  >
+                    + 添加备用开场白
+                  </button>
+                </div>
+                {(draft.alternateGreetings ?? []).map((greet, idx) => (
+                  <div key={idx} className="flex items-start gap-2">
+                    <textarea
+                      rows={2}
+                      value={greet}
+                      onChange={(e) => {
+                        const listNext = [...(draft.alternateGreetings ?? [])];
+                        listNext[idx] = e.target.value;
+                        setDraft({ ...draft, alternateGreetings: listNext });
+                      }}
+                      placeholder={`备用开场白 #${idx + 1}`}
+                      className={`${FIELD_CLS} flex-1 resize-y`}
+                    />
+                    <IconButton
+                      label="移除备用开场白"
+                      size="sm"
+                      danger
+                      onClick={() =>
+                        setDraft({
+                          ...draft,
+                          alternateGreetings: (draft.alternateGreetings ?? []).filter((_, i) => i !== idx),
+                        })
+                      }
+                    >
+                      <AppIcons.Delete className="h-3.5 w-3.5" />
+                    </IconButton>
+                  </div>
+                ))}
+              </div>
               <div className="flex justify-end gap-2 pt-1">
                 <button type="button" onClick={() => setDraft(null)} className={GHOST_BTN_CLS}>
                   取消

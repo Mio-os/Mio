@@ -1,22 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { ModelInfo, ModelType, Provider, ProviderType } from "@/api/types";
+import type { ModelInfo, ModelType, Provider } from "@/api/types";
 import { CardGroup } from "@/designsystem/components/CardGroup";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { EntityIcon } from "@/designsystem/components/EntityIcon";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { ListRow } from "@/designsystem/components/ListRow";
 import { SegmentedPill, type SegmentedOption } from "@/designsystem/components/SegmentedPill";
-import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { ModelEditorPanel } from "./ModelEditorPanel";
+import { ProviderConfigForm } from "./ProviderConfigForm";
 import { ProviderModelsTab } from "./ProviderModelsTab";
-import { Button, ConfirmDialog, FIELD_CLS, FieldLabel, GHOST_BTN_CLS, PRIMARY_BTN_CLS, StatusBanner } from "@/designsystem";
+import { ConfirmDialog, StatusBanner } from "@/designsystem";
 import { DisconnectedCard } from "@/shared/node/DisconnectedCard";
 import { GENERAL_MODEL_TYPES } from "./providerModelHelpers";
-
-const PROVIDER_TYPES: ProviderType[] = ["OpenAI", "OpenAIResponses", "Google", "Claude"];
 
 type DetailTab = "config" | "models";
 const DETAIL_TABS: readonly SegmentedOption<DetailTab>[] = [
@@ -143,6 +141,10 @@ export function ProvidersSection({ createSignal }: ProvidersSectionProps) {
 
   async function handleSaveProvider() {
     if (!client || !draft) return;
+    if (!(draft.baseUrl ?? "").trim()) {
+      setError("请填写 Base URL 地址");
+      return;
+    }
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -150,6 +152,7 @@ export function ProvidersSection({ createSignal }: ProvidersSectionProps) {
       const saved = await client.upsertProvider({
         ...draft,
         name: draft.name.trim() || draft.type,
+        baseUrl: (draft.baseUrl ?? "").trim(),
         kind: "MODEL",
       });
       setDraft(saved);
@@ -164,12 +167,12 @@ export function ProvidersSection({ createSignal }: ProvidersSectionProps) {
 
   async function handleToggleEnabled(enabled: boolean) {
     if (!draft) return;
-    const next = { ...draft, enabled };
-    setDraft(next);
-    if (!client || !isSavedProvider) return;
+    setDraft({ ...draft, enabled });
+    const persisted = providers.find((p) => p.id === draft.id);
+    if (!client || !persisted) return;
     try {
-      await client.upsertProvider(next);
-      await reload(next.id);
+      await client.upsertProvider({ ...persisted, enabled });
+      setProviders((prev) => prev.map((p) => (p.id === persisted.id ? { ...p, enabled } : p)));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -216,7 +219,8 @@ export function ProvidersSection({ createSignal }: ProvidersSectionProps) {
     setError(null);
     setNotice(null);
     try {
-      const modelId = draftModels[0]?.wireId ?? "";
+      const chatModel = draftModels.find((m) => m.type === "CHAT");
+      const modelId = chatModel?.wireId ?? "";
       const res = await client.testProviderConnection(draft, modelId);
       if (res.ok) setNotice(res.text || "连通测试成功");
       else setError(res.error || "连通测试失败");
@@ -423,112 +427,16 @@ export function ProvidersSection({ createSignal }: ProvidersSectionProps) {
               </div>
 
               {detailTab === "config" ? (
-                <div className="flex flex-col gap-3.5">
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <FieldLabel label="名称">
-                      <input
-                        value={draft.name}
-                        onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                        placeholder="提供商名称"
-                        className={FIELD_CLS}
-                      />
-                    </FieldLabel>
-                    <FieldLabel label="API 协议格式">
-                      <select
-                        value={draft.type}
-                        onChange={(e) => setDraft({ ...draft, type: e.target.value })}
-                        className={FIELD_CLS}
-                      >
-                        {PROVIDER_TYPES.map((t) => (
-                          <option key={t} value={t}>
-                            {t}
-                          </option>
-                        ))}
-                      </select>
-                    </FieldLabel>
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1.5fr_1fr]">
-                    <FieldLabel label="Base URL">
-                      <input
-                        value={draft.baseUrl ?? ""}
-                        onChange={(e) => setDraft({ ...draft, baseUrl: e.target.value })}
-                        placeholder="https://api.openai.com/v1"
-                        className={`${FIELD_CLS} font-mono`}
-                      />
-                    </FieldLabel>
-                    <FieldLabel label="自定义路径（可选）">
-                      <input
-                        value={draft.path ?? ""}
-                        onChange={(e) => setDraft({ ...draft, path: e.target.value })}
-                        placeholder="/chat/completions"
-                        className={`${FIELD_CLS} font-mono`}
-                      />
-                    </FieldLabel>
-                  </div>
-
-                  <FieldLabel label="API Key">
-                    <input
-                      type="password"
-                      value={draft.apiKey ?? ""}
-                      onChange={(e) => setDraft({ ...draft, apiKey: e.target.value })}
-                      placeholder="sk-..."
-                      className={`${FIELD_CLS} font-mono`}
-                    />
-                  </FieldLabel>
-
-                  <div className="flex flex-col gap-2.5 pt-0.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[12.5px] text-[var(--mio-text)]">启用该提供商</span>
-                      <TactileSwitch
-                        checked={draft.enabled}
-                        onChange={(v) => void handleToggleEnabled(v)}
-                        label="启用提供商"
-                      />
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-[12.5px] text-[var(--mio-text)]">历史轮思考内容回传</span>
-                      <TactileSwitch
-                        checked={draft.thinkingPassback ?? true}
-                        onChange={(v) => setDraft({ ...draft, thinkingPassback: v })}
-                        label="思考回传"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
-                    <div>
-                      {isSavedProvider && (
-                        <Button
-                          variant="danger"
-                          disabled={busy}
-                          onClick={() => setConfirmDeleteOpen(true)}
-                        >
-                          <AppIcons.Delete className="h-3.5 w-3.5" />
-                          <span>删除提供商</span>
-                        </Button>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void handleTest()}
-                        className={GHOST_BTN_CLS}
-                      >
-                        测试连通
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void handleSaveProvider()}
-                        className={PRIMARY_BTN_CLS}
-                      >
-                        保存配置
-                      </button>
-                    </div>
-                  </div>
-                </div>
+                <ProviderConfigForm
+                  draft={draft}
+                  isSavedProvider={isSavedProvider}
+                  busy={busy}
+                  onChangeDraft={setDraft}
+                  onToggleEnabled={(v) => void handleToggleEnabled(v)}
+                  onRequestDelete={() => setConfirmDeleteOpen(true)}
+                  onTest={() => void handleTest()}
+                  onSave={() => void handleSaveProvider()}
+                />
               ) : (
                 <ProviderModelsTab
                   models={draftModels}

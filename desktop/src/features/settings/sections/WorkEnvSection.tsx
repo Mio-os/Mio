@@ -36,6 +36,7 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
   const [createOpen, setCreateOpen] = useState(false);
   const [name, setName] = useState("");
   const [creating, setCreating] = useState(false);
+  const [renamingEnv, setRenamingEnv] = useState<{ id: string; name: string } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<WorkEnv | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -148,6 +149,13 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
               subtitle={<span className="font-mono">{w.id}</span>}
               trailing={
                 <>
+                  <IconButton
+                    label="重命名容器"
+                    size="sm"
+                    onClick={() => setRenamingEnv({ id: w.id, name: w.name })}
+                  >
+                    <AppIcons.Edit className="h-3.5 w-3.5" />
+                  </IconButton>
                   <button
                     type="button"
                     onClick={() => void openExtModal(w)}
@@ -273,6 +281,56 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
                   className={PRIMARY_BTN_CLS}
                 >
                   {savingExt ? "保存中…" : "保存"}
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+      </ModalDialog>
+
+      <ModalDialog
+        open={renamingEnv !== null}
+        onClose={() => setRenamingEnv(null)}
+        maxWidthClass="max-w-[400px]"
+      >
+        {renamingEnv && (
+          <>
+            <div className="flex h-[52px] items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
+              <span className="text-[15px] font-semibold text-[var(--mio-text)]">重命名脚本容器</span>
+              <IconButton label="关闭" size="sm" onClick={() => setRenamingEnv(null)}>
+                <AppIcons.Close className="h-4 w-4" />
+              </IconButton>
+            </div>
+            <div className="flex flex-col gap-4 p-5">
+              <FieldLabel label="新名称">
+                <input
+                  autoFocus
+                  value={renamingEnv.name}
+                  onChange={(e) => setRenamingEnv({ ...renamingEnv, name: e.target.value })}
+                  className={FIELD_CLS}
+                />
+              </FieldLabel>
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={() => setRenamingEnv(null)} className={GHOST_BTN_CLS}>
+                  取消
+                </button>
+                <button
+                  type="button"
+                  disabled={!renamingEnv.name.trim()}
+                  onClick={async () => {
+                    if (!client || !renamingEnv.name.trim()) return;
+                    try {
+                      await client.renameWorkEnv(renamingEnv.id, renamingEnv.name.trim());
+                      setRenamingEnv(null);
+                      await reload();
+                      setNotice("容器名称已更新");
+                    } catch (e) {
+                      setError(e instanceof Error ? e.message : String(e));
+                    }
+                  }}
+                  className={PRIMARY_BTN_CLS}
+                >
+                  保存
                 </button>
               </div>
             </div>

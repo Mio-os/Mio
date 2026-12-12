@@ -1,5 +1,12 @@
 import { useEffect, useState } from "react";
-import type { KnowledgeBase, TavernPreset, WorkEnv } from "@/api/configTypes";
+import type {
+  AdvancedImageProfile,
+  KnowledgeBase,
+  RegexGroupWithCount,
+  TavernPreset,
+  VideoProfile,
+  WorkEnv,
+} from "@/api/configTypes";
 import type { Assistant, ModelInfo, SessionConfig } from "@/api/types";
 import { CardGroup } from "@/designsystem/components/CardGroup";
 import { SegmentedPill, type SegmentedOption } from "@/designsystem/components/SegmentedPill";
@@ -26,6 +33,9 @@ export function GlobalConfigSection() {
   const [presets, setPresets] = useState<TavernPreset[]>([]);
   const [kbs, setKbs] = useState<KnowledgeBase[]>([]);
   const [workEnvs, setWorkEnvs] = useState<WorkEnv[]>([]);
+  const [imageProfiles, setImageProfiles] = useState<AdvancedImageProfile[]>([]);
+  const [videoProfiles, setVideoProfiles] = useState<VideoProfile[]>([]);
+  const [regexGroups, setRegexGroups] = useState<RegexGroupWithCount[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -40,8 +50,11 @@ export function GlobalConfigSection() {
       client.listPresets(),
       client.listKnowledgeBases(),
       client.listWorkEnvs(),
+      client.listImageProfiles().catch(() => [] as AdvancedImageProfile[]),
+      client.listVideoProfiles().catch(() => [] as VideoProfile[]),
+      client.listRegexGroups().catch(() => [] as RegexGroupWithCount[]),
     ])
-      .then(([c, m, a, p, k, w]) => {
+      .then(([c, m, a, p, k, w, imgs, vids, rgs]) => {
         if (cancelled) return;
         setCfg(c);
         setModels(m);
@@ -49,6 +62,9 @@ export function GlobalConfigSection() {
         setPresets(p);
         setKbs(k);
         setWorkEnvs(w.filter((env) => env.kind !== "HOST_DIRECT"));
+        setImageProfiles(imgs);
+        setVideoProfiles(vids);
+        setRegexGroups(rgs);
       })
       .catch((e) => !cancelled && setError(String(e)));
     return () => {
@@ -90,13 +106,31 @@ export function GlobalConfigSection() {
   const chatModels = models.filter((m) => m.type === "CHAT");
   const imageModels = models.filter((m) => m.type === "IMAGE");
 
+  const selectedRegexIds = cfg.regexGroupIds ?? [];
+
+  function toggleRegexGroup(id: string) {
+    const next = selectedRegexIds.includes(id)
+      ? selectedRegexIds.filter((x) => x !== id)
+      : [...selectedRegexIds, id];
+    setCfg((c) => ({ ...c, regexGroupIds: next }));
+  }
+
   async function handleSave() {
     if (!client) return;
     setSaving(true);
     setError(null);
     setNotice(null);
     try {
-      const updated = await client.updateGlobalConfig(cfg);
+      const pre = Math.round(cfg.compressPrecompactPercent ?? 50);
+      const trig = Math.round(cfg.compressTriggerPercent ?? 75);
+      const normalized: SessionConfig = {
+        ...cfg,
+        compressPrecompactPercent: pre === 0 ? 0 : Math.max(30, Math.min(90, pre)),
+        compressTriggerPercent: trig === 0 ? 0 : Math.max(50, Math.min(95, trig)),
+        compressKeepPercent: Math.max(5, Math.min(90, Math.round(cfg.compressKeepPercent ?? 30))),
+        compressRatio: Math.max(2, Math.min(100, Math.round(cfg.compressRatio ?? 4))),
+      };
+      const updated = await client.updateGlobalConfig(normalized);
       setCfg(updated);
       setNotice("全局配置已同步到当前节点");
     } catch (e) {
@@ -217,12 +251,69 @@ export function GlobalConfigSection() {
               ))}
             </select>
           </FieldLabel>
+
+          <FieldLabel label="默认高级图片配置">
+            <select
+              value={cfg.advancedImageProfileId ?? ""}
+              onChange={(e) => setCfg((c) => ({ ...c, advancedImageProfileId: e.target.value }))}
+              className={FIELD_CLS}
+            >
+              <option value="">未绑定</option>
+              {imageProfiles.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name || p.wireId}
+                </option>
+              ))}
+            </select>
+          </FieldLabel>
+
+          <FieldLabel label="默认视频生成配置">
+            <select
+              value={cfg.videoProfileId ?? ""}
+              onChange={(e) => setCfg((c) => ({ ...c, videoProfileId: e.target.value }))}
+              className={FIELD_CLS}
+            >
+              <option value="">未绑定</option>
+              {videoProfiles.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name || p.wireId}
+                </option>
+              ))}
+            </select>
+          </FieldLabel>
         </div>
+
+        {regexGroups.length > 0 && (
+          <div className="flex flex-col gap-1.5 pt-1">
+            <span className="text-[12px] text-[var(--mio-text-muted)]">
+              默认挂载显示正则分组（已选 {selectedRegexIds.length}）
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {regexGroups.map((g) => {
+                const active = selectedRegexIds.includes(g.id);
+                return (
+                  <button
+                    key={g.id}
+                    type="button"
+                    onClick={() => toggleRegexGroup(g.id)}
+                    className={`mio-tactile cursor-pointer rounded-full border px-2.5 py-1 text-[12px] ${
+                      active
+                        ? "border-[var(--mio-accent)]/60 bg-[var(--mio-accent-soft)]/70 font-medium text-[var(--mio-accent-soft-fg)]"
+                        : "border-[var(--mio-border)] bg-[var(--mio-surface-container)]/40 text-[var(--mio-text-muted)]"
+                    }`}
+                  >
+                    {g.name} ({g.scriptCount})
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </CardGroup>
 
       <CardGroup title="上下文压缩与记忆开关" bodyClassName="flex flex-col gap-3.5">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <FieldLabel label="预压缩比例 (%)">
+          <FieldLabel label="预压缩比例 (%, 0=关, 30-90)">
             <input
               type="number"
               min={0}
@@ -235,7 +326,7 @@ export function GlobalConfigSection() {
               className={FIELD_CLS}
             />
           </FieldLabel>
-          <FieldLabel label="触顶压缩 (%)">
+          <FieldLabel label="触顶压缩 (%, 0=关, 50-95)">
             <input
               type="number"
               min={0}

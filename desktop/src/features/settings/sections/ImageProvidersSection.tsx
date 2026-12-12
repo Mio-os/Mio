@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { AdvancedImageProfile, AdvancedImageProtocol } from "@/api/configTypes";
+import type { ComfyWorkflow } from "@/api/creationTypes";
 import { CardGroup } from "@/designsystem/components/CardGroup";
 import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
 import { EmptyState } from "@/designsystem/components/EmptyState";
@@ -12,12 +13,42 @@ import { useNodeStore } from "@/store/nodeStore";
 import { FIELD_CLS, FieldLabel, GHOST_BTN_CLS, PRIMARY_BTN_CLS, StatusBanner } from "@/designsystem";
 import { DisconnectedCard } from "@/shared/node/DisconnectedCard";
 
-const IMAGE_PROTOCOLS: { value: AdvancedImageProtocol; label: string; ratios: string[] }[] = [
-  { value: "GEMINI", label: "Gemini 生图", ratios: ["1:1", "3:4", "4:3", "9:16", "16:9", "21:9"] },
-  { value: "OPENAI_IMAGES", label: "OpenAI Images", ratios: ["1:1", "3:2", "2:3"] },
-  { value: "ARK_SEEDREAM", label: "火山方舟 Seedream", ratios: ["1:1", "4:3", "3:4", "16:9", "9:16"] },
-  { value: "DASHSCOPE_QWEN_IMAGE", label: "通义万相", ratios: ["1:1", "4:3", "3:4", "16:9", "9:16"] },
-  { value: "COMFYUI", label: "ComfyUI", ratios: ["1:1"] },
+const IMAGE_PROTOCOLS: {
+  value: AdvancedImageProtocol;
+  label: string;
+  ratios: string[];
+  defaultBaseUrl: string;
+}[] = [
+  {
+    value: "GEMINI",
+    label: "Gemini 生图",
+    ratios: ["1:1", "3:4", "4:3", "9:16", "16:9", "21:9", "4:5", "5:4", "2:3", "3:2"],
+    defaultBaseUrl: "https://generativelanguage.googleapis.com",
+  },
+  {
+    value: "OPENAI_IMAGES",
+    label: "OpenAI Images",
+    ratios: ["1:1", "3:2", "2:3"],
+    defaultBaseUrl: "https://api.openai.com/v1",
+  },
+  {
+    value: "ARK_SEEDREAM",
+    label: "火山方舟 Seedream",
+    ratios: ["1:1", "4:3", "3:4", "16:9", "9:16", "21:9", "3:2", "2:3"],
+    defaultBaseUrl: "https://ark.cn-beijing.volces.com/api/v3",
+  },
+  {
+    value: "DASHSCOPE_QWEN_IMAGE",
+    label: "通义万相",
+    ratios: ["1:1", "4:3", "3:4", "16:9", "9:16"],
+    defaultBaseUrl: "https://dashscope.aliyuncs.com/api/v1",
+  },
+  {
+    value: "COMFYUI",
+    label: "ComfyUI",
+    ratios: ["1:1"],
+    defaultBaseUrl: "http://127.0.0.1:8188",
+  },
 ];
 
 interface ImageProvidersSectionProps {
@@ -78,9 +109,12 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
   async function openEdit(item: AdvancedImageProfile) {
     if (!client) return;
     const access = await client.getImageProfileAccess(item.id).catch(() => null);
+    const mergedProfile = access?.profile ? { ...item, ...access.profile } : { ...item };
     setComfyMsg(null);
-    setComfyGraphJson("{}");
-    setDraft({ profile: { ...item }, apiKey: access?.apiKey ?? "" });
+    setComfyGraphJson(
+      mergedProfile.workflow ? JSON.stringify(mergedProfile.workflow, null, 2) : "{}",
+    );
+    setDraft({ profile: mergedProfile, apiKey: access?.apiKey ?? "" });
   }
 
   async function handleFetchComfyDefs() {
@@ -133,11 +167,29 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
 
   async function handleSave() {
     if (!client || !draft || !draft.profile.name.trim()) return;
+    let nextWorkflow: ComfyWorkflow | null | undefined = draft.profile.workflow;
+    if (draft.profile.protocol === "COMFYUI") {
+      const trimmed = comfyGraphJson.trim();
+      if (trimmed && trimmed !== "{}") {
+        try {
+          const parsed = JSON.parse(trimmed);
+          if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+            throw new Error("工作流必须是 JSON 对象");
+          }
+          nextWorkflow = parsed as ComfyWorkflow;
+        } catch (e) {
+          setError(`ComfyUI 工作流 JSON 解析失败：${e instanceof Error ? e.message : String(e)}`);
+          return;
+        }
+      }
+    } else {
+      nextWorkflow = null;
+    }
     setBusy(true);
     setError(null);
     try {
       await client.saveImageProfile(
-        { ...draft.profile, name: draft.profile.name.trim() },
+        { ...draft.profile, name: draft.profile.name.trim(), workflow: nextWorkflow },
         draft.apiKey.trim(),
       );
       setDraft(null);
@@ -214,6 +266,7 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
                 <FieldLabel label="生图协议">
                   <select
                     value={draft.profile.protocol}
+                    disabled={list.some((x) => x.id === draft.profile.id)}
                     onChange={(e) => {
                       const nextProto = e.target.value as AdvancedImageProtocol;
                       const meta = IMAGE_PROTOCOLS.find((x) => x.value === nextProto) ?? IMAGE_PROTOCOLS[0];
@@ -222,13 +275,14 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
                         profile: {
                           ...draft.profile,
                           protocol: nextProto,
+                          baseUrl: draft.profile.baseUrl.trim() || meta.defaultBaseUrl,
                           aspectRatio: meta.ratios.includes(draft.profile.aspectRatio)
                             ? draft.profile.aspectRatio
                             : meta.ratios[0],
                         },
                       });
                     }}
-                    className={FIELD_CLS}
+                    className={`${FIELD_CLS} disabled:opacity-60`}
                   >
                     {IMAGE_PROTOCOLS.map((p) => (
                       <option key={p.value} value={p.value}>
