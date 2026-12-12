@@ -1,7 +1,5 @@
 import { create } from "zustand";
 import {
-  FLOW_MODULE_IDS,
-  isFlowModuleId,
   isTerminalFlowPhase,
   type FlowModuleId,
   type FlowSignal,
@@ -9,107 +7,85 @@ import {
   type FlowStreamScope,
 } from "@/api/flowTypes";
 import type { MioBackendClient } from "@/api/mioClient";
+import {
+  applyContextBreakdown,
+  applySignalToModules,
+  computeDerivedMetrics,
+  createEmptyMetrics,
+  createEmptyModuleSummaries,
+  estimateStreamTokens,
+  FLOW_FLARE_MS,
+  isLlmStreamSignal,
+  isToolExecutionSignal,
+  MAX_RECENT_FLOWS,
+  rebuildFromSnapshot,
+  upsertEdgeHistory,
+  type ContextBusChannel,
+  type ContextBusSlice,
+  type FlowEdgeRecord,
+  type FlowMetrics,
+  type FlowModuleSummary,
+} from "./flowTapReducer";
 
-export const FLOW_TRAIL_MS = 650;
-const MAX_RECENT_FLOWS = 80;
+export {
+  buildFlowEdgeKey,
+  FLOW_FLARE_MS,
+  MAX_RECENT_FLOWS,
+  resolveContextBusChannel,
+  type ContextBusChannel,
+  type ContextBusSlice,
+  type FlowEdgeRecord,
+  type FlowMetrics,
+  type FlowModuleSummary,
+} from "./flowTapReducer";
 
-export interface FlowTrailItem {
-  key: string;
-  signal: FlowSignal;
-  endedAt: number;
-  expiresAt: number;
-}
-
-export interface FlowModuleSummary {
-  totalCount: number;
-  lastActiveAt: number;
-  lastPhase: string;
-  lastLabel: string;
-  lastSubTarget: string | null;
-  lastDurationMs: number | null;
-  lastBytes: number | null;
-}
-
-function createEmptyModuleSummaries(): Record<FlowModuleId, FlowModuleSummary> {
-  const out = {} as Record<FlowModuleId, FlowModuleSummary>;
-  for (const id of FLOW_MODULE_IDS) {
-    out[id] = {
-      totalCount: 0,
-      lastActiveAt: 0,
-      lastPhase: "idle",
-      lastLabel: "待命",
-      lastSubTarget: null,
-      lastDurationMs: null,
-      lastBytes: null,
-    };
-  }
-  return out;
-}
-
-function applySignalToSummaries(
-  prev: Record<FlowModuleId, FlowModuleSummary>,
-  sig: FlowSignal,
-  increment: boolean,
-): Record<FlowModuleId, FlowModuleSummary> {
-  const targets: FlowModuleId[] = [];
-  if (isFlowModuleId(sig.from)) targets.push(sig.from);
-  if (isFlowModuleId(sig.to) && sig.to !== sig.from) targets.push(sig.to);
-  if (targets.length === 0) return prev;
-
-  const next = { ...prev };
-  for (const id of targets) {
-    const cur = next[id];
-    const shouldSub = id === "runtime" || Boolean(sig.subTarget);
-    next[id] = {
-      totalCount: cur.totalCount + (increment ? 1 : 0),
-      lastActiveAt: Math.max(cur.lastActiveAt, sig.ts || Date.now()),
-      lastPhase: sig.phase,
-      lastLabel: sig.label || cur.lastLabel,
-      lastSubTarget: shouldSub && sig.subTarget ? sig.subTarget : cur.lastSubTarget,
-      lastDurationMs: sig.durationMs ?? cur.lastDurationMs,
-      lastBytes: sig.bytes ?? cur.lastBytes,
-    };
-  }
-  return next;
-}
-
-function rebuildFromSnapshot(snapshot: FlowSnapshot): {
-  activeByFlowId: Record<string, FlowSignal>;
-  recentFlows: FlowSignal[];
-  modules: Record<FlowModuleId, FlowModuleSummary>;
-} {
-  const activeByFlowId: Record<string, FlowSignal> = {};
-  let modules = createEmptyModuleSummaries();
-
-  const sortedRecent = [...snapshot.recentFlows].sort(
-    (a, b) => (b.seq || b.ts) - (a.seq || a.ts),
-  );
-  // 按时间正序回放近期快照，让模块摘要与计数自然反映最新状态
-  for (let i = sortedRecent.length - 1; i >= 0; i--) {
-    modules = applySignalToSummaries(modules, sortedRecent[i], true);
-  }
-  for (const sig of snapshot.activeFlows) {
-    if (!isTerminalFlowPhase(sig.phase)) {
-      activeByFlowId[sig.flowId] = sig;
-      modules = applySignalToSummaries(modules, sig, true);
-    }
-  }
-
-  return {
-    activeByFlowId,
-    recentFlows: sortedRecent.slice(0, MAX_RECENT_FLOWS),
-    modules,
-  };
+interface StreamSpeedSample {
+  ts: number;
+  tokens: number;
 }
 
 let activeUnsub: (() => void) | null = null;
-let trailPruneTimer: number | null = null;
+let flareTimer: number | null = null;
+let rafId: number | null = null;
+let pendingSignals: FlowSignal[] = [];
+const streamSamplesByFlow = new Map<string, StreamSpeedSample[]>();
 
-function clearTrailTimer() {
-  if (trailPruneTimer !== null && typeof window !== "undefined") {
-    window.clearTimeout(trailPruneTimer);
-    trailPruneTimer = null;
+function clearTimers() {
+  if (flareTimer !== null && typeof window !== "undefined") {
+    window.clearTimeout(flareTimer);
+    flareTimer = null;
   }
+  if (rafId !== null && typeof window !== "undefined") {
+    window.cancelAnimationFrame(rafId);
+    rafId = null;
+  }
+  pendingSignals = [];
+  streamSamplesByFlow.clear();
+}
+
+function updateStreamSpeed(sig: FlowSignal, now: number): number | null {
+  if (!isLlmStreamSignal(sig)) return null;
+  if (isTerminalFlowPhase(sig.phase)) {
+    streamSamplesByFlow.delete(sig.flowId);
+    return null;
+  }
+  const tokens = estimateStreamTokens(sig);
+  if (tokens <= 0) return null;
+  const list = streamSamplesByFlow.get(sig.flowId) ?? [];
+  const sampleTs = sig.ts || now;
+  list.push({ ts: sampleTs, tokens });
+  const pruned = list.filter((s) => s.ts >= sampleTs - 2200);
+  streamSamplesByFlow.set(sig.flowId, pruned);
+  if (pruned.length < 2) {
+    if (sig.durationMs && sig.durationMs > 80) {
+      return Math.round((tokens / (sig.durationMs / 1000)) * 10) / 10;
+    }
+    return null;
+  }
+  const dtSec = (pruned[pruned.length - 1].ts - pruned[0].ts) / 1000;
+  const dTok = pruned[pruned.length - 1].tokens - pruned[0].tokens;
+  if (dtSec < 0.08 || dTok <= 0) return null;
+  return Math.round((dTok / dtSec) * 10) / 10;
 }
 
 interface FlowTapState {
@@ -118,34 +94,149 @@ interface FlowTapState {
   connecting: boolean;
   error: string | null;
   serverTimeMs: number;
+  flareTick: number;
   activeByFlowId: Record<string, FlowSignal>;
-  trails: FlowTrailItem[];
+  edgeHistory: Record<string, FlowEdgeRecord>;
   recentFlows: FlowSignal[];
   modules: Record<FlowModuleId, FlowModuleSummary>;
+  contextBreakdown: Partial<Record<ContextBusChannel, ContextBusSlice>>;
+  metrics: FlowMetrics;
 
   setScope: (scope: FlowStreamScope) => void;
   connect: (client: MioBackendClient, sessionId: string | null, scope: FlowStreamScope) => void;
   disconnect: () => void;
   refreshSnapshot: (client: MioBackendClient, sessionId: string | null) => Promise<void>;
+  clearTrails: () => void;
 }
 
 export const useFlowTapStore = create<FlowTapState>((set, get) => {
-  function scheduleTrailPrune() {
-    clearTrailTimer();
-    const list = get().trails;
-    if (list.length === 0 || typeof window === "undefined") return;
-    const earliest = Math.min(...list.map((t) => t.expiresAt));
-    const waitMs = Math.max(40, earliest - Date.now() + 20);
-    trailPruneTimer = window.setTimeout(() => {
-      trailPruneTimer = null;
-      const now = Date.now();
-      const kept = get().trails.filter((t) => t.expiresAt > now);
-      set({ trails: kept });
-      if (kept.length > 0) scheduleTrailPrune();
-    }, waitMs);
+  function scheduleFlareTick() {
+    if (typeof window === "undefined") return;
+    if (flareTimer !== null) {
+      window.clearTimeout(flareTimer);
+      flareTimer = null;
+    }
+    const now = Date.now();
+    let earliest = Number.POSITIVE_INFINITY;
+    for (const rec of Object.values(get().edgeHistory)) {
+      if (rec.justEndedUntil > now && rec.justEndedUntil < earliest) {
+        earliest = rec.justEndedUntil;
+      }
+    }
+    if (!Number.isFinite(earliest)) return;
+    flareTimer = window.setTimeout(() => {
+      flareTimer = null;
+      set((s) => ({ flareTick: s.flareTick + 1 }));
+      scheduleFlareTick();
+    }, Math.max(50, earliest - now + 24));
+  }
+
+  function flushPendingSignals() {
+    rafId = null;
+    if (pendingSignals.length === 0) return;
+    const batch = pendingSignals;
+    pendingSignals = [];
+    const now = Date.now();
+    let hasTerminal = false;
+
+    set((state) => {
+      const nextActive = { ...state.activeByFlowId };
+      let nextEdges = state.edgeHistory;
+      let nextRecent = state.recentFlows;
+      let nextModules = state.modules;
+      let nextBreakdown = state.contextBreakdown;
+      let toolCallCount = state.metrics.toolCallCount;
+      let streamTokPerSec = state.metrics.streamTokPerSec;
+      let runStartedAt = state.metrics.runStartedAt;
+      let lastRunElapsedMs = state.metrics.lastRunElapsedMs;
+      let serverTimeMs = state.serverTimeMs;
+
+      for (const sig of batch) {
+        const terminal = isTerminalFlowPhase(sig.phase);
+        if (terminal) hasTerminal = true;
+        const ts = sig.ts || now;
+        serverTimeMs = Math.max(serverTimeMs, ts);
+
+        if (terminal) {
+          delete nextActive[sig.flowId];
+          if (isToolExecutionSignal(sig)) toolCallCount += 1;
+          if (runStartedAt !== null && Object.keys(nextActive).length === 0) {
+            lastRunElapsedMs = Math.max(0, ts - runStartedAt);
+          } else if (sig.from === "prompt" && sig.to === "llm" && sig.durationMs && sig.durationMs > 0) {
+            lastRunElapsedMs = sig.durationMs;
+          }
+        } else {
+          if (Object.keys(nextActive).length === 0) runStartedAt = ts;
+          nextActive[sig.flowId] = sig;
+        }
+
+        const speed = updateStreamSpeed(sig, now);
+        if (speed !== null) streamTokPerSec = speed;
+
+        const isCountedStep = sig.phase === "start" || terminal;
+        nextModules = applySignalToModules(nextModules, sig, isCountedStep);
+        nextEdges = upsertEdgeHistory(nextEdges, sig, isCountedStep, terminal ? now + FLOW_FLARE_MS : 0);
+        nextBreakdown = applyContextBreakdown(nextBreakdown, sig);
+
+        if (sig.phase === "stream") {
+          const idx = nextRecent.findIndex((r) => r.flowId === sig.flowId && r.phase === "stream");
+          if (idx >= 0) {
+            nextRecent = [...nextRecent];
+            nextRecent[idx] = sig;
+          } else {
+            nextRecent = [sig, ...nextRecent].slice(0, MAX_RECENT_FLOWS);
+          }
+        } else {
+          nextRecent = [
+            sig,
+            ...nextRecent.filter((r) => !(r.flowId === sig.flowId && r.phase === "stream")),
+          ].slice(0, MAX_RECENT_FLOWS);
+        }
+      }
+
+      return {
+        connected: true,
+        connecting: false,
+        error: null,
+        serverTimeMs,
+        activeByFlowId: nextActive,
+        edgeHistory: nextEdges,
+        recentFlows: nextRecent,
+        modules: nextModules,
+        contextBreakdown: nextBreakdown,
+        metrics: computeDerivedMetrics(
+          nextActive,
+          nextEdges,
+          nextModules,
+          toolCallCount,
+          streamTokPerSec,
+          runStartedAt,
+          lastRunElapsedMs,
+        ),
+      };
+    });
+
+    if (hasTerminal) scheduleFlareTick();
+  }
+
+  function enqueueSignal(sig: FlowSignal) {
+    pendingSignals.push(sig);
+    if (typeof window === "undefined") {
+      flushPendingSignals();
+      return;
+    }
+    if (rafId === null) {
+      rafId = window.requestAnimationFrame(flushPendingSignals);
+    }
   }
 
   function ingestSnapshot(snapshot: FlowSnapshot) {
+    pendingSignals = [];
+    if (rafId !== null && typeof window !== "undefined") {
+      window.cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    streamSamplesByFlow.clear();
     const built = rebuildFromSnapshot(snapshot);
     set({
       connected: true,
@@ -153,69 +244,12 @@ export const useFlowTapStore = create<FlowTapState>((set, get) => {
       error: null,
       serverTimeMs: snapshot.serverTimeMs,
       activeByFlowId: built.activeByFlowId,
+      edgeHistory: built.edgeHistory,
       recentFlows: built.recentFlows,
       modules: built.modules,
+      contextBreakdown: built.contextBreakdown,
+      metrics: built.metrics,
     });
-  }
-
-  function ingestSignal(sig: FlowSignal) {
-    const terminal = isTerminalFlowPhase(sig.phase);
-    const now = Date.now();
-
-    set((state) => {
-      const nextActive = { ...state.activeByFlowId };
-      let nextTrails = state.trails;
-
-      if (terminal) {
-        delete nextActive[sig.flowId];
-        nextTrails = [
-          ...state.trails.filter((t) => t.expiresAt > now),
-          {
-            key: `${sig.flowId}-${sig.seq}-${now}`,
-            signal: sig,
-            endedAt: now,
-            expiresAt: now + FLOW_TRAIL_MS,
-          },
-        ].slice(-24);
-      } else {
-        nextActive[sig.flowId] = sig;
-      }
-
-      // 近期列表去重：同一条正在 stream 的流原地更新，不刷爆事件流；终态或新流置顶
-      let nextRecent = state.recentFlows;
-      if (sig.phase === "stream") {
-        const idx = nextRecent.findIndex((r) => r.flowId === sig.flowId && r.phase === "stream");
-        if (idx >= 0) {
-          nextRecent = [...nextRecent];
-          nextRecent[idx] = sig;
-        } else {
-          nextRecent = [sig, ...nextRecent].slice(0, MAX_RECENT_FLOWS);
-        }
-      } else {
-        nextRecent = [sig, ...nextRecent.filter((r) => !(r.flowId === sig.flowId && r.phase === "stream"))].slice(
-          0,
-          MAX_RECENT_FLOWS,
-        );
-      }
-
-      const isCountedStep = sig.phase === "start" || terminal;
-      const nextModules = applySignalToSummaries(state.modules, sig, isCountedStep);
-
-      return {
-        connected: true,
-        connecting: false,
-        error: null,
-        serverTimeMs: sig.ts || now,
-        activeByFlowId: nextActive,
-        trails: nextTrails,
-        recentFlows: nextRecent,
-        modules: nextModules,
-      };
-    });
-
-    if (terminal) {
-      scheduleTrailPrune();
-    }
   }
 
   return {
@@ -224,10 +258,13 @@ export const useFlowTapStore = create<FlowTapState>((set, get) => {
     connecting: false,
     error: null,
     serverTimeMs: 0,
+    flareTick: 0,
     activeByFlowId: {},
-    trails: [],
+    edgeHistory: {},
     recentFlows: [],
     modules: createEmptyModuleSummaries(),
+    contextBreakdown: {},
+    metrics: createEmptyMetrics(),
 
     setScope(scope) {
       set({ scope });
@@ -236,8 +273,7 @@ export const useFlowTapStore = create<FlowTapState>((set, get) => {
     connect(client, sessionId, scope) {
       activeUnsub?.();
       activeUnsub = null;
-      clearTrailTimer();
-
+      clearTimers();
       const targetSessionId = scope === "session" ? sessionId : null;
       set({
         scope,
@@ -245,12 +281,15 @@ export const useFlowTapStore = create<FlowTapState>((set, get) => {
         connected: false,
         error: null,
         activeByFlowId: {},
-        trails: [],
+        edgeHistory: {},
+        recentFlows: [],
+        modules: createEmptyModuleSummaries(),
+        contextBreakdown: {},
+        metrics: createEmptyMetrics(),
       });
-
       activeUnsub = client.subscribeFlowStream(targetSessionId, {
         onSnapshot: ingestSnapshot,
-        onSignal: ingestSignal,
+        onSignal: enqueueSignal,
         onHeartbeat: (ts) => set({ connected: true, connecting: false, serverTimeMs: ts }),
         onError: (err) => set({ connected: false, connecting: false, error: err.message }),
       });
@@ -259,19 +298,43 @@ export const useFlowTapStore = create<FlowTapState>((set, get) => {
     disconnect() {
       activeUnsub?.();
       activeUnsub = null;
-      clearTrailTimer();
-      set({
-        connected: false,
-        connecting: false,
-        activeByFlowId: {},
-        trails: [],
-      });
+      clearTimers();
+      set({ connected: false, connecting: false, activeByFlowId: {} });
     },
 
     async refreshSnapshot(client, sessionId) {
       const targetSessionId = get().scope === "session" ? sessionId : null;
       const snap = await client.getFlowSnapshot(targetSessionId);
       if (snap) ingestSnapshot(snap);
+    },
+
+    clearTrails() {
+      streamSamplesByFlow.clear();
+      set((state) => {
+        let modules = createEmptyModuleSummaries();
+        let edgeHistory: Record<string, FlowEdgeRecord> = {};
+        let runStartedAt: number | null = null;
+        for (const sig of Object.values(state.activeByFlowId)) {
+          modules = applySignalToModules(modules, sig, true);
+          edgeHistory = upsertEdgeHistory(edgeHistory, sig, true, 0);
+          if (sig.ts && (runStartedAt === null || sig.ts < runStartedAt)) runStartedAt = sig.ts;
+        }
+        return {
+          edgeHistory,
+          recentFlows: Object.values(state.activeByFlowId),
+          modules,
+          contextBreakdown: {},
+          metrics: computeDerivedMetrics(
+            state.activeByFlowId,
+            edgeHistory,
+            modules,
+            0,
+            null,
+            runStartedAt,
+            null,
+          ),
+        };
+      });
     },
   };
 });

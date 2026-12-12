@@ -1,0 +1,212 @@
+import { useMemo } from "react";
+import type { FlowSignal } from "@/api/flowTypes";
+import { IconButton } from "@/designsystem/components/IconButton";
+import { AppIcons } from "@/designsystem/icons/AppIcons";
+import {
+  buildFlowEdgeKey,
+  type ContextBusChannel,
+  type ContextBusSlice,
+} from "@/store/flowTapStore";
+import {
+  fmtBytes,
+  fmtClock,
+  fmtDuration,
+  PHASE_LABELS,
+  phaseBadgeClass,
+} from "./flowPatchbayLayout";
+
+interface LiveFlowBottomBarProps {
+  collapsed: boolean;
+  onToggleCollapsed: () => void;
+  contextBreakdown: Partial<Record<ContextBusChannel, ContextBusSlice>>;
+  recentFlows: FlowSignal[];
+  selectedEdgeKey: string | null;
+  onSelectSignalFiber: (sig: FlowSignal) => void;
+}
+
+const CHANNEL_META: readonly {
+  key: ContextBusChannel;
+  label: string;
+  color: string;
+}[] = [
+  { key: "preset", label: "预设", color: "var(--mio-accent)" },
+  { key: "history", label: "历史", color: "var(--mio-flow-active)" },
+  { key: "memory", label: "记忆", color: "var(--mio-flow-thinking)" },
+  { key: "skills", label: "技能", color: "var(--mio-success)" },
+  { key: "knowledge", label: "知识库", color: "var(--mio-flow-subagent)" },
+  { key: "tools", label: "工具表", color: "var(--mio-flow-wait)" },
+  { key: "tool_result", label: "工具回灌", color: "var(--mio-accent-soft-fg)" },
+];
+
+/**
+ * 底部紧凑实时遥测条（支持一键折叠）：
+ * - 左栏：中央上下文总线输入构成真实字节占比条（预设 / 历史 / 记忆 / 技能 / 知识库 / 工具）；
+ * - 右栏：最近实时事件脉搏滚动流（点击任意事件直接高亮画布对应光纤并滑出详情抽屉）。
+ */
+export function LiveFlowBottomBar({
+  collapsed,
+  onToggleCollapsed,
+  contextBreakdown,
+  recentFlows,
+  selectedEdgeKey,
+  onSelectSignalFiber,
+}: LiveFlowBottomBarProps) {
+  const { slices, totalBytes } = useMemo(() => {
+    const items = CHANNEL_META.map((meta) => ({
+      ...meta,
+      slice: contextBreakdown[meta.key],
+      bytes: contextBreakdown[meta.key]?.bytes ?? 0,
+      count: contextBreakdown[meta.key]?.count ?? 0,
+    })).filter((it) => it.bytes > 0 || it.count > 0);
+    const total = items.reduce((acc, it) => acc + it.bytes, 0);
+    return { slices: items, totalBytes: total };
+  }, [contextBreakdown]);
+
+  const latestEvents = useMemo(() => recentFlows.slice(0, 12), [recentFlows]);
+
+  return (
+    <div className="mio-slot-card shrink-0 overflow-hidden rounded-[14px]">
+      {/* 极简条头：折叠/展开开关 + 总览摘要 */}
+      <div className="flex h-[32px] items-center justify-between gap-2 border-b border-[var(--mio-border)]/55 px-3">
+        <div className="flex min-w-0 items-center gap-2 text-[11.5px]">
+          <span className="font-semibold text-[var(--mio-text)]">实时遥测条</span>
+          <span className="text-[var(--mio-text-muted)]">·</span>
+          <span className="truncate font-mono text-[11px] text-[var(--mio-text-muted)]">
+            {totalBytes > 0
+              ? `上下文汇流 ${fmtBytes(totalBytes)}`
+              : "上下文待命"}
+            {latestEvents.length > 0 ? ` · 近期 ${recentFlows.length} 帧` : ""}
+          </span>
+        </div>
+
+        <IconButton
+          label={collapsed ? "展开底部遥测条" : "折叠底部遥测条"}
+          size="sm"
+          onClick={onToggleCollapsed}
+        >
+          <AppIcons.ChevronDown
+            className={`h-3.5 w-3.5 transition-transform duration-150 ${
+              collapsed ? "rotate-180" : ""
+            }`}
+          />
+        </IconButton>
+      </div>
+
+      {!collapsed && (
+        <div className="grid grid-cols-1 divide-y divide-[var(--mio-border)]/55 lg:grid-cols-[1fr_1.35fr] lg:divide-x lg:divide-y-0">
+          {/* 左半区：上下文总线构成占比条 */}
+          <div className="flex flex-col justify-between gap-2 px-3.5 py-2.5">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="font-medium text-[var(--mio-text)]">上下文总线输入构成</span>
+              <span className="font-mono text-[var(--mio-text-muted)]">
+                {totalBytes > 0 ? fmtBytes(totalBytes) : "暂无组装数据"}
+              </span>
+            </div>
+
+            <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-[var(--mio-surface-container)]">
+              {totalBytes > 0 ? (
+                slices.map((it) => {
+                  const pct = Math.max(2.5, (it.bytes / totalBytes) * 100);
+                  return (
+                    <div
+                      key={it.key}
+                      title={`${it.label}: ${fmtBytes(it.bytes) ?? "0 B"} (${Math.round((it.bytes / totalBytes) * 100)}%)`}
+                      style={{ width: `${pct}%`, backgroundColor: it.color }}
+                      className="h-full transition-all duration-300"
+                    />
+                  );
+                })
+              ) : (
+                <div className="h-full w-full bg-[var(--mio-border)]/35" />
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px]">
+              {slices.length > 0 ? (
+                slices.map((it) => {
+                  const pct = totalBytes > 0 ? Math.round((it.bytes / totalBytes) * 100) : 0;
+                  return (
+                    <span key={it.key} className="inline-flex items-center gap-1.5 text-[var(--mio-text-muted)]">
+                      <span
+                        className="h-2 w-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: it.color }}
+                      />
+                      <span className="text-[var(--mio-text)]">{it.label}</span>
+                      <span className="font-mono">
+                        {fmtBytes(it.bytes) ?? `${it.count}条`}
+                        {totalBytes > 0 ? ` (${pct}%)` : ""}
+                      </span>
+                    </span>
+                  );
+                })
+              ) : (
+                <span className="text-[var(--mio-text-muted)]">
+                  发送消息后实时显示预设、历史、记忆、技能与工具表的真实字节占比
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* 右半区：最近实时事件滚动流（点击联动高亮画布光纤） */}
+          <div className="flex min-w-0 flex-col gap-1.5 px-3.5 py-2">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="font-medium text-[var(--mio-text)]">实时事件脉搏</span>
+              <span className="text-[10.5px] text-[var(--mio-text-muted)]">
+                点击事件定位对应光纤
+              </span>
+            </div>
+
+            <div className="mio-scroll-hidden flex max-h-[84px] flex-col gap-1 overflow-y-auto pr-0.5">
+              {latestEvents.length === 0 ? (
+                <div className="py-3 text-center text-[11px] text-[var(--mio-text-muted)]">
+                  暂无脉搏记录
+                </div>
+              ) : (
+                latestEvents.map((sig, idx) => {
+                  const edgeKey = buildFlowEdgeKey(sig);
+                  const isSelected = selectedEdgeKey === edgeKey;
+                  const bytesStr = fmtBytes(sig.bytes);
+                  return (
+                    <button
+                      key={`${sig.flowId}-${sig.seq}-${idx}`}
+                      type="button"
+                      onClick={() => onSelectSignalFiber(sig)}
+                      className={`mio-pressable flex w-full cursor-pointer items-center justify-between gap-2 rounded-[8px] px-2 py-1 text-left text-[11px] ${
+                        isSelected
+                          ? "bg-[var(--mio-accent-soft)]/55 text-[var(--mio-text)]"
+                          : "mio-slot-inset text-[var(--mio-text)]"
+                      }`}
+                    >
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <span
+                          className={`shrink-0 rounded-full px-1.5 py-0.2 text-[9.5px] font-semibold ${phaseBadgeClass(sig.phase)}`}
+                        >
+                          {PHASE_LABELS[sig.phase] ?? sig.phase}
+                        </span>
+                        <span className="shrink-0 font-mono text-[10.5px] text-[var(--mio-text-muted)]">
+                          {sig.fromPort || sig.from}→{sig.toPort || sig.to}
+                        </span>
+                        <span className="truncate text-[var(--mio-text)]">
+                          {sig.label || "脉冲"}
+                        </span>
+                      </span>
+                      <span className="shrink-0 font-mono text-[10px] text-[var(--mio-text-muted)]">
+                        {[
+                          bytesStr,
+                          sig.durationMs != null && sig.durationMs > 0 ? fmtDuration(sig.durationMs) : null,
+                          fmtClock(sig.ts),
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
