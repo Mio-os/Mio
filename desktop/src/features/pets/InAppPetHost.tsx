@@ -367,6 +367,9 @@ export function InAppPetHost() {
     if (!d || d.pointerId !== e.pointerId) return;
     if (d.longPressTimer) window.clearTimeout(d.longPressTimer);
     dragRef.current = null;
+    if (canvasRef.current) {
+      canvasRef.current.style.pointerEvents = "none";
+    }
     if (d.moved) {
       engineRef.current?.endDrag(d.vx, d.vy, performance.now());
       const latest = engineRef.current!.snapshot();
@@ -393,7 +396,7 @@ export function InAppPetHost() {
   } = computeAllPetPopupPlacements(snap.x, snap.y, pet.sizePx, viewSize.w, viewSize.h);
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-50 overflow-hidden">
+    <div className="pointer-events-none fixed inset-0 z-[35] overflow-hidden">
       <div
         ref={boxRef}
         style={{

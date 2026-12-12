@@ -1,0 +1,156 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { HttpMioClient } from "@/api/httpMioClient";
+import type { MioBackendClient } from "@/api/mioClient";
+import type { Assistant } from "@/api/types";
+import {
+  Button,
+  DANGER_BTN_CLS,
+  DANGER_SOLID_BTN_CLS,
+  GHOST_BTN_CLS,
+  PRIMARY_BTN_CLS,
+} from "@/designsystem/components/Button";
+import { resolveProviderBrandAsset } from "@/designsystem/icons/providerBrandAssets";
+import { PetBehaviorEngine } from "@/features/pets/core/petBehaviorEngine";
+import { AssistantsSection } from "@/features/settings/sections/AssistantsSection";
+import { PluginsSection } from "@/features/settings/sections/PluginsSection";
+import { hasUploadedAssistantAvatar } from "@/shared/media/assistantAvatar";
+import { useNodeStore } from "@/store/nodeStore";
+
+describe("过夜全量 UI 缺陷根治回归测试（Sweep A/B/C）", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    useNodeStore.setState({ client: null });
+  });
+
+  it("插件运行态接口返回对象字典 {} 或键值对时正确归一化为数组，插件页不再触发 statuses is not iterable", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/plugins/runtime-status")) {
+        return new Response(
+          JSON.stringify({
+            "demo.clock": { state: "RUNNING", detail: "ok", lastActivityAt: 1700000000000 },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify({ plugins: [], broken: [] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+
+    const client = new HttpMioClient("http://127.0.0.1:18765", "tok");
+    const statuses = await client.listPluginRuntimeStatuses();
+    expect(statuses).toEqual([
+      {
+        pluginId: "demo.clock",
+        state: "RUNNING",
+        detail: "ok",
+        lastActivityAt: 1700000000000,
+      },
+    ]);
+
+    // 空对象 {} 同样安全归一并渲染空态，无任何红色报错横幅
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/plugins/runtime-status")) {
+        return new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      return new Response(JSON.stringify({ plugins: [], broken: [] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+
+    useNodeStore.setState({ client });
+    render(<PluginsSection createSignal={0} />);
+    await waitFor(() => {
+      expect(screen.getByText("已安装插件（0）")).toBeTruthy();
+    });
+    expect(screen.queryByText(/not iterable/i)).toBeNull();
+  });
+
+  it("默认角色卡单字头像（如「默」）不误判为已上传图片，零 404 请求且编辑弹窗不误显「清除」按钮", async () => {
+    expect(hasUploadedAssistantAvatar("")).toBe(false);
+    expect(hasUploadedAssistantAvatar("默")).toBe(false);
+    expect(hasUploadedAssistantAvatar("🤖")).toBe(false);
+    expect(hasUploadedAssistantAvatar("avatars/a1.png")).toBe(true);
+    expect(hasUploadedAssistantAvatar("avatar.webp")).toBe(true);
+    expect(hasUploadedAssistantAvatar("https://cdn.example.com/a.png")).toBe(true);
+    expect(hasUploadedAssistantAvatar("data:image/png;base64,abc")).toBe(true);
+
+    const fetchAvatar = vi.fn().mockRejectedValue(new Error("HTTP 404"));
+    const defaultAssistant: Assistant = {
+      id: "a1",
+      name: "默认助手",
+      avatar: "默",
+      description: "",
+      personality: "",
+      scenario: "",
+      firstMessage: "",
+      mesExamples: "",
+    };
+    const mockClient = {
+      listAssistants: vi.fn().mockResolvedValue([defaultAssistant]),
+      fetchAssistantAvatarBlob: fetchAvatar,
+    } as unknown as MioBackendClient;
+
+    useNodeStore.setState({ client: mockClient, activeNodeId: "test-node" });
+    render(<AssistantsSection createSignal={0} />);
+
+    await waitFor(() => {
+      expect(screen.getByText("默认助手")).toBeTruthy();
+    });
+    fireEvent.click(screen.getByText("默认助手"));
+
+    await waitFor(() => {
+      expect(screen.getByText("编辑角色卡")).toBeTruthy();
+    });
+    expect(screen.getByText("未配置头像（默认首字徽章）")).toBeTruthy();
+    expect(screen.queryByText("清除")).toBeNull();
+    expect(screen.queryByText(/mesExamples/)).toBeNull();
+    expect(fetchAvatar).not.toHaveBeenCalled();
+  });
+
+  it("NVIDIA NIM / NV / 英伟达 确定性命中英伟达品牌图标，全站按钮统一防竖排换行", () => {
+    expect(resolveProviderBrandAsset("NVIDIA NIM")?.file).toBe("nvidia-color.svg");
+    expect(resolveProviderBrandAsset("NV")?.file).toBe("nvidia-color.svg");
+    expect(resolveProviderBrandAsset("英伟达")?.file).toBe("nvidia-color.svg");
+
+    for (const cls of [PRIMARY_BTN_CLS, GHOST_BTN_CLS, DANGER_BTN_CLS, DANGER_SOLID_BTN_CLS]) {
+      expect(cls).toContain("shrink-0");
+      expect(cls).toContain("whitespace-nowrap");
+    }
+    const { container } = render(<Button variant="primary">检索</Button>);
+    const btn = container.querySelector("button");
+    expect(btn?.className).toContain("shrink-0");
+    expect(btn?.className).toContain("whitespace-nowrap");
+  });
+
+  it("桌宠物理引擎避让 54px 顶部导航区且初始落点位于悬浮输入舱上方", () => {
+    const engine = new PetBehaviorEngine(() => 0.5);
+    engine.configure({
+      viewW: 1280,
+      viewH: 800,
+      size: 148,
+      autoRoam: true,
+      hasClimbClip: false,
+      hasPeekClip: false,
+      insets: { left: 0.12, top: 0.12, right: 0.12, bottom: 0.08 },
+      keepPosition: false,
+      initialPosition: null,
+      nowMs: 1000,
+    });
+    const initial = engine.snapshot();
+    // 顶部不得侵入顶栏，底部初始位置高于输入舱
+    expect(initial.y).toBeGreaterThanOrEqual(54 - 148 * 0.12);
+    expect(initial.y).toBeLessThanOrEqual(800 - 148 - 90);
+
+    // 即使拖到窗口最顶边，也被约束在顶栏下方
+    engine.beginDrag();
+    engine.moveDrag(500, -100, 0);
+    const clamped = engine.snapshot();
+    expect(clamped.y).toBeGreaterThanOrEqual(54 - 148 * 0.12 - 0.5);
+  });
+});

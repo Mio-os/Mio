@@ -34,7 +34,7 @@ interface LiveFlowBoardProps {
   onOpenSubagent: (sessionId: string) => void;
 }
 
-const MIN_ZOOM = 0.52;
+const MIN_ZOOM = 0.36;
 const MAX_ZOOM = 1.65;
 
 function isFiberRelatedToSelection(fiber: PatchbayFiber, sel: PatchbaySelection | null): boolean {
@@ -103,27 +103,42 @@ export function LiveFlowBoard({
   useEffect(() => {
     const el = viewportRef.current;
     if (!el) return;
+    let rafId = 0;
     const update = () => {
       const rect = el.getBoundingClientRect();
       if (rect.width > 40 && rect.height > 40) {
-        setViewportSize({ width: rect.width, height: rect.height });
+        setViewportSize((prev) =>
+          Math.abs(prev.width - rect.width) < 1 && Math.abs(prev.height - rect.height) < 1
+            ? prev
+            : { width: rect.width, height: rect.height },
+        );
       }
     };
     update();
-    const ro = new ResizeObserver(update);
+    const ro = new ResizeObserver(() => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        update();
+      });
+    });
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      ro.disconnect();
+    };
   }, []);
 
   const fitToViewport = useCallback(
     (resetManual = false) => {
+      const bottomLegendReserve = 56;
       const availW = Math.max(320, viewportSize.width - 48);
-      const availH = Math.max(260, viewportSize.height - 40);
+      const availH = Math.max(220, viewportSize.height - bottomLegendReserve - 32);
       const fitScale = Math.min(1.06, Math.max(MIN_ZOOM, Math.min(availW / scene.width, availH / scene.height)));
       setZoom(fitScale);
       setPan({
         x: (viewportSize.width - scene.width * fitScale) / 2,
-        y: Math.max(12, (viewportSize.height - scene.height * fitScale) / 2),
+        y: Math.max(12, (viewportSize.height - bottomLegendReserve - scene.height * fitScale) / 2),
       });
       if (resetManual) setManualCamera(false);
     },

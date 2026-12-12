@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MutableRefObject,
+  type WheelEvent as ReactWheelEvent,
+} from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { ChatMessage, LiveDisplayStats, ModelInfo } from "@/api/types";
 import type { LiveReplyOverlay } from "@/store/chatStore";
@@ -77,7 +85,10 @@ export function MessageTimeline({
   onA2uiAction,
 }: MessageTimelineProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const stickRef = useRef(true);
+  const lastScrollTopRef = useRef(0);
+  const lastProgrammaticScrollRef = useRef(0);
   const [showJumpBottom, setShowJumpBottom] = useState(false);
   const [topIndex, setTopIndex] = useState(0);
 
@@ -141,22 +152,60 @@ export function MessageTimeline({
     estimateSize: () => 160,
     getItemKey: (idx) => items[idx]?.key ?? idx,
     overscan: 6,
+    useAnimationFrameWithResizeObserver: true,
   });
+
+  const totalSize = virtualizer.getTotalSize();
+
+  const lastItemSig = useMemo(() => {
+    const last = items[items.length - 1];
+    if (!last) return "";
+    let textLen = 0;
+    for (const p of last.message.parts) {
+      if (p.type === "text" || p.type === "thinking") textLen += p.content.length;
+      else if (p.type === "tool") textLen += (p.content?.length ?? 0) + (p.arguments?.length ?? 0);
+    }
+    return `${last.key}:${last.streaming ? 1 : 0}:${last.message.parts.length}:${textLen}`;
+  }, [items]);
+
+  const pinToBottomNow = useCallback((el: HTMLDivElement) => {
+    lastProgrammaticScrollRef.current = performance.now();
+    el.scrollTop = el.scrollHeight;
+    lastScrollTopRef.current = el.scrollTop;
+  }, []);
 
   const scrollToBottom = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
     stickRef.current = true;
     setShowJumpBottom(false);
+    lastProgrammaticScrollRef.current = performance.now();
     el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+  }, []);
+
+  const handleWheel = useCallback((e: ReactWheelEvent<HTMLDivElement>) => {
+    // 明确向上滚轮时立刻解除粘底，绝不与用户抢滚动权
+    if (e.deltaY < 0 && stickRef.current) {
+      const el = scrollRef.current;
+      if (el && el.scrollHeight > el.clientHeight + 4) {
+        stickRef.current = false;
+      }
+    }
   }, []);
 
   const handleScroll = useCallback(() => {
     const el = scrollRef.current;
     if (!el || el.clientHeight === 0) return;
-    const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const prevTop = lastScrollTopRef.current;
+    const curTop = el.scrollTop;
+    lastScrollTopRef.current = curTop;
+
+    const distance = el.scrollHeight - curTop - el.clientHeight;
+    const inProgrammaticGrace = performance.now() - lastProgrammaticScrollRef.current < 160;
+    const movedUp = curTop < prevTop - 2;
     if (stickRef.current) {
-      if (distance > DISENGAGE_THRESHOLD_PX) {
+      // 对齐安卓 FollowState：仅在用户真实向上滚动离开尾部时脱跟，绝不因流式内容/Shiki 异步向下增高而误判脱跟
+      if (!inProgrammaticGrace && movedUp && distance > DISENGAGE_THRESHOLD_PX) {
         stickRef.current = false;
       }
     } else if (distance <= REENGAGE_THRESHOLD_PX) {
@@ -166,11 +215,32 @@ export function MessageTimeline({
     setShowJumpBottom(!stickRef.current && canScrollForward && items.length > 0);
 
     const vItems = virtualizer.getVirtualItems();
-    const firstVisible = vItems.find((v) => v.end > el.scrollTop + 114);
+    const firstVisible = vItems.find((v) => v.end > curTop + 28);
     if (firstVisible) {
       setTopIndex(firstVisible.index);
     }
   }, [items.length, virtualizer]);
+
+  useEffect(() => {
+    const content = contentRef.current;
+    if (!visible || !autoFollow || !content || typeof ResizeObserver === "undefined") return;
+    let rafId = 0;
+    const ro = new ResizeObserver(() => {
+      if (!stickRef.current || rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        const el = scrollRef.current;
+        if (el && stickRef.current) {
+          pinToBottomNow(el);
+        }
+      });
+    });
+    ro.observe(content);
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      ro.disconnect();
+    };
+  }, [visible, autoFollow, pinToBottomNow]);
 
   useEffect(() => {
     if (!visible) return;
@@ -178,22 +248,33 @@ export function MessageTimeline({
       virtualizer.measure();
       const el = scrollRef.current;
       if (el && stickRef.current) {
-        el.scrollTop = el.scrollHeight;
+        pinToBottomNow(el);
       }
     });
     return () => window.cancelAnimationFrame(id);
-  }, [visible, virtualizer, chatColumnWidth]);
+  }, [visible, virtualizer, chatColumnWidth, pinToBottomNow]);
 
   useEffect(() => {
     if (!visible || !autoFollow || !stickRef.current) return;
-    const id = window.requestAnimationFrame(() => {
+    let id2 = 0;
+    const id1 = window.requestAnimationFrame(() => {
       const el = scrollRef.current;
       if (el && stickRef.current) {
-        el.scrollTop = el.scrollHeight;
+        pinToBottomNow(el);
       }
+      // 第二帧兜底：覆盖 Shiki/KaTeX 异步撑高或流式原位定稿后延迟一帧的 scrollHeight 变化
+      id2 = window.requestAnimationFrame(() => {
+        const el2 = scrollRef.current;
+        if (el2 && stickRef.current) {
+          pinToBottomNow(el2);
+        }
+      });
     });
-    return () => window.cancelAnimationFrame(id);
-  }, [visible, autoFollow, items.length, liveReply?.rev]);
+    return () => {
+      window.cancelAnimationFrame(id1);
+      if (id2) window.cancelAnimationFrame(id2);
+    };
+  }, [visible, autoFollow, items.length, liveReply?.rev, totalSize, bottomInset, lastItemSig, pinToBottomNow]);
 
   const pinnedUser = useMemo(() => {
     if (!pinUserMessage || items.length === 0) return null;
@@ -234,14 +315,14 @@ export function MessageTimeline({
   }
 
   return (
-    <div className="relative h-full w-full">
+    <div className="relative flex h-full w-full flex-col pt-[var(--mio-top-bar-inset,54px)]">
       {pinnedUser && (
         <button
           type="button"
           onClick={() =>
             virtualizer.scrollToIndex(pinnedUser.index, { align: "start", behavior: "smooth" })
           }
-          className="mio-slot-pill mio-tactile absolute left-1/2 top-[calc(var(--mio-top-bar-inset,54px)+10px)] z-20 flex max-w-[min(560px,calc(100%-64px))] -translate-x-1/2 cursor-pointer items-center gap-2 rounded-full px-3.5 py-1.5 text-[12px] text-[var(--mio-text)]"
+          className="mio-slot-pill mio-tactile absolute left-1/2 top-[calc(var(--mio-top-bar-inset,54px)+8px)] z-20 flex max-w-[min(560px,calc(100%-64px))] -translate-x-1/2 cursor-pointer items-center gap-2 rounded-full px-3.5 py-1.5 text-[12px] text-[var(--mio-text)]"
         >
           <AppIcons.Pin className="h-3.5 w-3.5 shrink-0 text-[var(--mio-accent)]" />
           <span className="truncate">{pinnedUser.text}</span>
@@ -251,10 +332,12 @@ export function MessageTimeline({
       <div
         ref={setScrollNode}
         onScroll={handleScroll}
+        onWheel={handleWheel}
         style={{ paddingBottom: `${bottomInset}px` }}
-        className="mio-scroll-reserved h-full pl-4 pr-[10px] pt-[calc(var(--mio-top-bar-inset,54px)+18px)] sm:pl-6 sm:pr-[18px]"
+        className="mio-scroll-reserved mio-scroll-top-fade min-h-0 flex-1 pl-4 pr-[10px] pt-4 sm:pl-6 sm:pr-[18px]"
       >
         <div
+          ref={contentRef}
           className="relative mx-auto w-full max-w-[var(--mio-chat-column)]"
           style={{ height: `${virtualizer.getTotalSize()}px` }}
         >

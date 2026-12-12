@@ -8,7 +8,12 @@ import { IconButton } from "@/designsystem/components/IconButton";
 import { ListRow } from "@/designsystem/components/ListRow";
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { invalidateAssistantAvatar, useAssistantAvatarMap } from "@/shared/media/assistantAvatar";
+import {
+  hasUploadedAssistantAvatar,
+  invalidateAssistantAvatar,
+  isDirectAvatarUrl,
+  useAssistantAvatarMap,
+} from "@/shared/media/assistantAvatar";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { FIELD_CLS, FieldLabel, GHOST_BTN_CLS, PRIMARY_BTN_CLS, StatusBanner } from "@/designsystem";
@@ -64,11 +69,11 @@ export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
   }, [createSignal]);
 
   useEffect(() => {
-    if (!client || !draft || !draft.avatar) {
+    if (!client || !draft || !hasUploadedAssistantAvatar(draft.avatar)) {
       setAvatarPreviewUrl(null);
       return;
     }
-    if (draft.avatar.startsWith("http://") || draft.avatar.startsWith("https://") || draft.avatar.startsWith("data:")) {
+    if (isDirectAvatarUrl(draft.avatar)) {
       setAvatarPreviewUrl(draft.avatar);
       return;
     }
@@ -207,7 +212,9 @@ export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
                     shape="circle"
                   />
                   <div className="text-[12px] text-[var(--mio-text-muted)]">
-                    {draft.avatar ? "已配置角色头像" : "未配置头像（默认首字徽章）"}
+                    {hasUploadedAssistantAvatar(draft.avatar)
+                      ? "已配置角色头像"
+                      : "未配置头像（默认首字徽章）"}
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5">
@@ -225,7 +232,7 @@ export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
                       }}
                     />
                   </label>
-                  {draft.avatar && (
+                  {hasUploadedAssistantAvatar(draft.avatar) && (
                     <button
                       type="button"
                       onClick={() => {
@@ -279,7 +286,7 @@ export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
                   className={`${FIELD_CLS} resize-y`}
                 />
               </FieldLabel>
-              <FieldLabel label="对话示例（mesExamples）">
+              <FieldLabel label="对话示例">
                 <textarea
                   rows={3}
                   value={draft.mesExamples ?? ""}

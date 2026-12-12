@@ -82,7 +82,8 @@ export class PetBehaviorEngine {
     const padB = this.size * this.insets.bottom;
     const minX = -padL;
     const maxX = Math.max(minX, this.viewW - this.size + padR);
-    const minY = -padT;
+    // 顶部避让 54px 窗口顶栏与五胶囊导航区，避免桌宠遮挡主导航与窗口三键
+    const minY = Math.max(-padT, 54 - padT);
     const maxY = Math.max(minY, this.viewH - this.size + padB);
     return { minX, maxX, minY, maxY };
   }
@@ -128,7 +129,8 @@ export class PetBehaviorEngine {
       } else {
         const b = this.playBounds();
         this.x = Math.max(b.minX, b.maxX - 36);
-        this.y = Math.max(b.minY, b.maxY - 24);
+        // 初始落点抬升至右侧悬浮输入舱上方，避免首次召唤直接蹲在输入框正中央
+        this.y = Math.max(b.minY, b.maxY - 124);
       }
       this.mode = { kind: "idle", untilMs: opts.nowMs + this.randRange(IDLE_MIN_MS, IDLE_MAX_MS) };
     } else if (this.mode.kind === "peek" && this.hasPeekClip) {

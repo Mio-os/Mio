@@ -90,7 +90,7 @@ export function SessionTraceView({
   }, [turns, filter]);
 
   return (
-    <div className="mio-scroll-reserved min-h-0 flex-1 pl-6 pr-[18px] pb-8 pt-[calc(var(--mio-top-bar-inset,54px)+18px)]">
+    <div className="mio-scroll-reserved mio-scroll-top-fade mt-[var(--mio-top-bar-inset,54px)] min-h-0 flex-1 pl-6 pr-[18px] pb-8 pt-4">
       <div className="mx-auto flex w-full max-w-[1060px] flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
@@ -229,7 +229,7 @@ export function SessionTraceView({
                         <button
                           type="button"
                           onClick={() => setExpandedId(open ? null : span.id)}
-                          className="grid w-full cursor-pointer grid-cols-[minmax(180px,1.2fr)_minmax(160px,2fr)_72px] items-center gap-3 rounded-[10px] px-2.5 py-1.5 text-left"
+                          className="grid w-full cursor-pointer grid-cols-[minmax(240px,1.75fr)_minmax(140px,1.6fr)_68px] items-center gap-3 rounded-[10px] px-2.5 py-1.5 text-left"
                         >
                           <div className="flex min-w-0 items-center gap-2">
                             <span className={`h-2 w-2 shrink-0 rounded-full ${spanBarColor(span)}`} />

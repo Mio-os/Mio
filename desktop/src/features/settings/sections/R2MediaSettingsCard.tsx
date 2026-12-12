@@ -172,49 +172,55 @@ export function R2MediaSettingsCard({
       }
       bodyClassName="flex flex-col gap-3.5"
     >
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <FieldLabel label="Endpoint">
-          <input
-            type="text"
-            value={draft.endpoint}
-            disabled={working}
-            onChange={(e) => updateDraft({ endpoint: e.target.value })}
-            placeholder="https://<account-id>.r2.cloudflarestorage.com"
-            className={FIELD_CLS}
-          />
-        </FieldLabel>
-        <FieldLabel label="Bucket">
-          <input
-            type="text"
-            value={draft.bucket}
-            disabled={working}
-            onChange={(e) => updateDraft({ bucket: e.target.value })}
-            placeholder="存储桶名称"
-            className={FIELD_CLS}
-          />
-        </FieldLabel>
-        <FieldLabel label={settings.connected ? "Access Key ID（已保存）" : "Access Key ID"}>
-          <input
-            type="text"
-            value={draft.accessKey}
-            disabled={working}
-            onChange={(e) => updateDraft({ accessKey: e.target.value })}
-            placeholder={replaceHint ?? "R2 Access Key ID"}
-            autoComplete="off"
-            className={FIELD_CLS}
-          />
-        </FieldLabel>
-        <FieldLabel label={settings.connected ? "Secret Access Key（已保存）" : "Secret Access Key"}>
-          <input
-            type="password"
-            value={draft.secret}
-            disabled={working}
-            onChange={(e) => updateDraft({ secret: e.target.value })}
-            placeholder={replaceHint ?? "R2 Secret Access Key"}
-            autoComplete="new-password"
-            className={FIELD_CLS}
-          />
-        </FieldLabel>
+      <div className="flex flex-col gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="sm:col-span-2">
+            <FieldLabel label="Endpoint">
+              <input
+                type="text"
+                value={draft.endpoint}
+                disabled={working}
+                onChange={(e) => updateDraft({ endpoint: e.target.value })}
+                placeholder="https://<account-id>.r2.cloudflarestorage.com"
+                className={FIELD_CLS}
+              />
+            </FieldLabel>
+          </div>
+          <FieldLabel label="Bucket">
+            <input
+              type="text"
+              value={draft.bucket}
+              disabled={working}
+              onChange={(e) => updateDraft({ bucket: e.target.value })}
+              placeholder="存储桶名称"
+              className={FIELD_CLS}
+            />
+          </FieldLabel>
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <FieldLabel label={settings.connected ? "Access Key ID（已保存）" : "Access Key ID"}>
+            <input
+              type="text"
+              value={draft.accessKey}
+              disabled={working}
+              onChange={(e) => updateDraft({ accessKey: e.target.value })}
+              placeholder={replaceHint ?? "R2 Access Key ID"}
+              autoComplete="off"
+              className={FIELD_CLS}
+            />
+          </FieldLabel>
+          <FieldLabel label={settings.connected ? "Secret Access Key（已保存）" : "Secret Access Key"}>
+            <input
+              type="password"
+              value={draft.secret}
+              disabled={working}
+              onChange={(e) => updateDraft({ secret: e.target.value })}
+              placeholder={replaceHint ?? "R2 Secret Access Key"}
+              autoComplete="new-password"
+              className={FIELD_CLS}
+            />
+          </FieldLabel>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">

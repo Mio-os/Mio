@@ -73,9 +73,9 @@ export function HomeTrendChart({
   const activeVal = activeIdx !== null ? values[activeIdx] : 0;
 
   const chartW = 560;
-  const chartH = 166;
+  const chartH = 176;
   const padTop = 18;
-  const padBottom = 24;
+  const padBottom = 28;
   const plotH = chartH - padTop - padBottom;
   const count = Math.max(visible.length, 1);
   const slotW = chartW / count;
@@ -228,7 +228,7 @@ export function HomeTrendChart({
                   {showTick && (
                     <text
                       x={cx}
-                      y={chartH - 5}
+                      y={chartH - 7}
                       textAnchor="middle"
                       fontSize="10"
                       fill={isSelected ? "var(--mio-text)" : "var(--mio-text-muted)"}

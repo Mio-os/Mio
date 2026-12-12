@@ -104,15 +104,29 @@ export function ComposerBar({
   useEffect(() => {
     const el = wrapperRef.current;
     if (!el || !onHeightChange) return;
+    let lastH = 0;
     const notify = () => {
       const h = Math.ceil(el.getBoundingClientRect().height);
-      if (h > 0) onHeightChange(h);
+      if (h > 0 && h !== lastH) {
+        lastH = h;
+        onHeightChange(h);
+      }
     };
     notify();
     if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(notify);
+    let rafId = 0;
+    const ro = new ResizeObserver(() => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        notify();
+      });
+    });
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      ro.disconnect();
+    };
   }, [onHeightChange]);
 
   const chatModels = models.filter((m) => m.type === "CHAT");

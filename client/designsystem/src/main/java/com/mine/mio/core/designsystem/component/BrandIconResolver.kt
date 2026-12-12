@@ -84,6 +84,11 @@ object BrandIconResolver {
         "ernie" to "baiducloud",
         "huawei" to "huaweicloud",
         "华为云" to "huaweicloud",
+        "英伟达" to "nvidia",
+        "nv" to "nvidia",
+        "nim" to "nvidia",
+        "nvidianim" to "nvidia",
+        "nvidiabuild" to "nvidia",
     )
 
     fun resolve(context: Context, type: BrandIconType, name: String, darkTheme: Boolean = false): BrandAsset? {

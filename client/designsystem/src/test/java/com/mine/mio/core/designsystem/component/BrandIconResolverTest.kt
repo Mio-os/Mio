@@ -11,7 +11,7 @@ class BrandIconResolverTest {
         "tencentcloud", "hunyuan", "openai", "gemini", "anthropic",
         "google", "alibabacloud", "baiducloud", "aws", "azure",
         "bailian", "doubao", "xiaomimimo",
-        "comfyui", "elevenlabs", "fishaudio",
+        "comfyui", "elevenlabs", "fishaudio", "nvidia",
     )
 
     @Test
@@ -53,6 +53,9 @@ class BrandIconResolverTest {
         assertEquals("elevenlabs", BrandIconResolver.providerIconKeyFor("elevenlabs", assets))
         assertEquals("fishaudio", BrandIconResolver.providerIconKeyFor("fishaudio", assets))
         assertEquals("baiducloud", BrandIconResolver.providerIconKeyFor("百度", assets))
+        assertEquals("nvidia", BrandIconResolver.providerIconKeyFor("英伟达", assets))
+        assertEquals("nvidia", BrandIconResolver.providerIconKeyFor("nv", assets))
+        assertEquals("nvidia", BrandIconResolver.providerIconKeyFor("nvidianim", assets))
     }
 
     @Test
