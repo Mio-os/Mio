@@ -60,7 +60,9 @@ export function NodesSection({ onConnect, createSignal }: NodesSectionProps) {
       token: editing.token.trim(),
     };
     node.upsertNode(saved);
-    node.selectNode(saved.id);
+    if (andConnect || node.status !== "connected") {
+      node.selectNode(saved.id);
+    }
     setEditing(null);
     if (andConnect) onConnect();
   }

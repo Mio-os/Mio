@@ -3,6 +3,7 @@ import type { AdvancedImageProfile, MediaImageEntry, VideoProfile } from "@/api/
 import type { ComfyImageJob, ComfyWorkflow, ImageCreationMode, VideoTask } from "@/api/creationTypes";
 import type { MioBackendClient } from "@/api/mioClient";
 import type { ModelInfo, Provider } from "@/api/types";
+import { registerNodeScopeReset } from "@/store/nodeScopeReset";
 
 export interface ImageSourceRef {
   mode: ImageCreationMode;
@@ -101,6 +102,8 @@ export function isVideoTaskActive(task: VideoTask): boolean {
 
 const CREATION_STALE_MS = 15_000;
 let inflightCreationHydrate: Promise<void> | null = null;
+let creationEpoch = 0;
+const inflightCreationBlobs = new Map<string, Promise<string | null>>();
 
 export const useCreationStore = create<CreationState>((set, get) => ({
   imageModels: [],
@@ -125,7 +128,9 @@ export const useCreationStore = create<CreationState>((set, get) => ({
   invalidateProfiles: () => set({ hydratedAt: 0 }),
 
   resetForNodeSwitch() {
+    creationEpoch += 1;
     inflightCreationHydrate = null;
+    inflightCreationBlobs.clear();
     for (const url of Object.values(get().blobUrls)) {
       if (url.startsWith("blob:")) URL.revokeObjectURL(url);
     }
@@ -155,6 +160,7 @@ export const useCreationStore = create<CreationState>((set, get) => ({
     if (inflightCreationHydrate) {
       return inflightCreationHydrate;
     }
+    const epoch = creationEpoch;
     const showLoading = get().hydratedAt === 0;
     if (showLoading) set({ loading: true, error: null });
     const run = (async () => {
@@ -169,6 +175,7 @@ export const useCreationStore = create<CreationState>((set, get) => ({
             client.listComfyImageJobs(),
             client.listVideoTasks(),
           ]);
+        if (epoch !== creationEpoch) return;
         set({
           imageModels: models.filter((m) => m.type === "IMAGE"),
           providers,
@@ -181,6 +188,7 @@ export const useCreationStore = create<CreationState>((set, get) => ({
           hydratedAt: Date.now(),
         });
       } catch (err) {
+        if (epoch !== creationEpoch) return;
         set({
           loading: false,
           error: err instanceof Error ? err.message : String(err),
@@ -197,12 +205,14 @@ export const useCreationStore = create<CreationState>((set, get) => ({
   },
 
   async refreshWorks(client) {
+    const epoch = creationEpoch;
     try {
       const [images, comfyJobs, videoTasks] = await Promise.all([
         client.listMediaImages(),
         client.listComfyImageJobs(),
         client.listVideoTasks(),
       ]);
+      if (epoch !== creationEpoch) return;
       set({
         images: filterAndSortCreationImages(images),
         comfyJobs,
@@ -217,44 +227,84 @@ export const useCreationStore = create<CreationState>((set, get) => ({
     const key = `img:${reference}`;
     const cached = get().blobUrls[key];
     if (cached) return cached;
-    try {
-      const blob = await client.fetchMediaBlob(reference);
-      const url = URL.createObjectURL(blob);
-      set((s) => {
-        const nextFailed = { ...s.failedBlobs };
-        delete nextFailed[key];
-        return { blobUrls: { ...s.blobUrls, [key]: url }, failedBlobs: nextFailed };
-      });
-      return url;
-    } catch {
-      set((s) => ({ failedBlobs: { ...s.failedBlobs, [key]: true } }));
-      return null;
-    }
+    const existing = inflightCreationBlobs.get(key);
+    if (existing) return existing;
+    const epoch = creationEpoch;
+    const task: Promise<string | null> = (async () => {
+      try {
+        const blob = await client.fetchMediaBlob(reference);
+        if (epoch !== creationEpoch) return null;
+        const url = URL.createObjectURL(blob);
+        set((s) => {
+          const prevUrl = s.blobUrls[key];
+          if (prevUrl && prevUrl !== url && prevUrl.startsWith("blob:")) {
+            URL.revokeObjectURL(prevUrl);
+          }
+          const nextFailed = { ...s.failedBlobs };
+          delete nextFailed[key];
+          return { blobUrls: { ...s.blobUrls, [key]: url }, failedBlobs: nextFailed };
+        });
+        return url;
+      } catch {
+        if (epoch === creationEpoch) {
+          set((s) => ({ failedBlobs: { ...s.failedBlobs, [key]: true } }));
+        }
+        return null;
+      }
+    })();
+    inflightCreationBlobs.set(key, task);
+    void task.finally(() => {
+      if (inflightCreationBlobs.get(key) === task) {
+        inflightCreationBlobs.delete(key);
+      }
+    });
+    return task;
   },
 
   async ensureVideoBlobUrl(client, taskId) {
     const key = `vid:${taskId}`;
     const cached = get().blobUrls[key];
     if (cached) return cached;
-    try {
-      const blob = await client.fetchVideoBlob(taskId);
-      const url = URL.createObjectURL(blob);
-      set((s) => {
-        const nextFailed = { ...s.failedBlobs };
-        delete nextFailed[key];
-        return { blobUrls: { ...s.blobUrls, [key]: url }, failedBlobs: nextFailed };
-      });
-      return url;
-    } catch {
-      set((s) => ({ failedBlobs: { ...s.failedBlobs, [key]: true } }));
-      return null;
-    }
+    const existing = inflightCreationBlobs.get(key);
+    if (existing) return existing;
+    const epoch = creationEpoch;
+    const task: Promise<string | null> = (async () => {
+      try {
+        const blob = await client.fetchVideoBlob(taskId);
+        if (epoch !== creationEpoch) return null;
+        const url = URL.createObjectURL(blob);
+        set((s) => {
+          const prevUrl = s.blobUrls[key];
+          if (prevUrl && prevUrl !== url && prevUrl.startsWith("blob:")) {
+            URL.revokeObjectURL(prevUrl);
+          }
+          const nextFailed = { ...s.failedBlobs };
+          delete nextFailed[key];
+          return { blobUrls: { ...s.blobUrls, [key]: url }, failedBlobs: nextFailed };
+        });
+        return url;
+      } catch {
+        if (epoch === creationEpoch) {
+          set((s) => ({ failedBlobs: { ...s.failedBlobs, [key]: true } }));
+        }
+        return null;
+      }
+    })();
+    inflightCreationBlobs.set(key, task);
+    void task.finally(() => {
+      if (inflightCreationBlobs.get(key) === task) {
+        inflightCreationBlobs.delete(key);
+      }
+    });
+    return task;
   },
 
   async loadVideoWorkflow(client, profileId) {
     if (!profileId) return null;
     if (profileId in get().videoWorkflows) return get().videoWorkflows[profileId];
+    const epoch = creationEpoch;
     const wf = await client.getVideoWorkflow(profileId).catch(() => null);
+    if (epoch !== creationEpoch) return null;
     set((s) => ({ videoWorkflows: { ...s.videoWorkflows, [profileId]: wf } }));
     return wf;
   },
@@ -423,3 +473,7 @@ export const useCreationStore = create<CreationState>((set, get) => ({
     }
   },
 }));
+
+registerNodeScopeReset(() => {
+  useCreationStore.getState().resetForNodeSwitch();
+});

@@ -227,8 +227,25 @@ export function dispatchServerEvent(
         ev.replyId ? String(ev.replyId) : get().liveReply?.replyId ?? makeClientId("live");
       const ops = (ev.ops as Parameters<typeof applyPartPatches>[1]) ?? [];
       const rev = typeof ev.rev === "number" ? ev.rev : 0;
+      const baseRev = typeof ev.baseRev === "number" ? ev.baseRev : null;
+      let needResync = false;
       set((s) => {
         const sameLive = s.liveReply && s.liveReply.sessionId === sid && s.liveReply.replyId === replyId;
+        // 丢弃已应用过的重复帧，避免 watchSession 与 SSE 重叠回放导致文本双写
+        if (sameLive && rev > 0 && rev <= s.liveReply!.rev) {
+          return {};
+        }
+        // baseRev 断档（且非 reset 整帧）时触发 watchSession 快照自愈，不盲拼坏增量
+        if (
+          sameLive &&
+          baseRev !== null &&
+          baseRev > 0 &&
+          baseRev !== s.liveReply!.rev &&
+          ops[0]?.type !== "reset"
+        ) {
+          needResync = true;
+          return {};
+        }
         return {
           generatingSessions: { ...s.generatingSessions, [sid]: true },
           liveReply: {
@@ -241,6 +258,16 @@ export function dispatchServerEvent(
           },
         };
       });
+      if (needResync && client) {
+        client
+          .watchSession(sid)
+          .then((snap) => {
+            if (get().activeSessionId === sid) {
+              set((s) => applySnapshotPatch(s, sid, snap));
+            }
+          })
+          .catch(() => {});
+      }
       break;
     }
     case "display_stats": {

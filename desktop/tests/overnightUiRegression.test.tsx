@@ -15,7 +15,9 @@ import { PetBehaviorEngine } from "@/features/pets/core/petBehaviorEngine";
 import { AssistantsSection } from "@/features/settings/sections/AssistantsSection";
 import { PluginsSection } from "@/features/settings/sections/PluginsSection";
 import { hasUploadedAssistantAvatar } from "@/shared/media/assistantAvatar";
+import { useChatStore } from "@/store/chatStore";
 import { mergeCommittedMessage, shouldClearLiveReplyOnCommit } from "@/store/chatTimelineMerge";
+import { useFlowTapStore } from "@/store/flowTapStore";
 import { useNodeStore } from "@/store/nodeStore";
 
 describe("过夜全量 UI 缺陷根治回归测试（Sweep A/B/C）", () => {
@@ -200,5 +202,56 @@ describe("过夜全量 UI 缺陷根治回归测试（Sweep A/B/C）", () => {
         tailRes.siblingIds,
       ),
     ).toBe(true);
+  });
+
+  it("多节点断开与 SSE 心跳恢复、display_parts_delta 重复 rev 帧去重严格生效", () => {
+    // 1) 断开节点自动重置 chatStore / flowTapStore，不遗留旧节点会话或流量轨迹
+    useChatStore.setState({
+      activeSessionId: "s-node-a",
+      messages: [{ id: "m1", role: "User", parts: [{ type: "text", content: "old" }], createdAt: 1 }],
+    });
+    useFlowTapStore.setState({ error: "old-err", recentFlows: [{ flowId: "f1", from: "client", to: "llm", phase: "ok", label: "x", ts: 1 }] });
+    useNodeStore.setState({ status: "connected", error: "事件流异常：临时断线" });
+
+    // 心跳到达自动清除已恢复的临时 SSE 报错
+    useNodeStore.getState().setHeartbeat(1700000001000);
+    expect(useNodeStore.getState().error).toBeNull();
+
+    // 手动断开即刻清零所有节点域 Store
+    useNodeStore.getState().disconnect();
+    expect(useNodeStore.getState().client).toBeNull();
+    expect(useChatStore.getState().activeSessionId).toBeNull();
+    expect(useChatStore.getState().messages).toHaveLength(0);
+    expect(useFlowTapStore.getState().recentFlows).toHaveLength(0);
+    expect(useFlowTapStore.getState().error).toBeNull();
+
+    // 2) display_parts_delta 重复 rev <= liveReply.rev 帧必须丢弃，不重复拼接正文
+    useChatStore.setState({
+      activeSessionId: "s-dedupe",
+      liveReply: {
+        sessionId: "s-dedupe",
+        replyId: "r1",
+        parts: [{ type: "text", content: "Hello" }],
+        rev: 5,
+        startedAt: 1000,
+      },
+    });
+    useChatStore.getState().handleServerEvent(
+      null,
+      {
+        seq: 10,
+        timestampMs: 2000,
+        event: {
+          type: "display_parts_delta",
+          sessionId: "s-dedupe",
+          replyId: "r1",
+          rev: 5,
+          baseRev: 4,
+          ops: [{ type: "append_text", index: 0, delta: "Hello" }],
+        },
+      },
+      () => {},
+    );
+    expect(useChatStore.getState().liveReply?.parts).toEqual([{ type: "text", content: "Hello" }]);
   });
 });

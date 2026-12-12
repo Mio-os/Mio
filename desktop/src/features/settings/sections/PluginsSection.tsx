@@ -224,7 +224,15 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
                                 : "bg-[var(--mio-surface-container)] text-[var(--mio-text-muted)]"
                           }`}
                         >
-                          {runtimeMap[id].state}
+                          {runtimeMap[id].state.toUpperCase() === "RUNNING"
+                            ? "运行中"
+                            : runtimeMap[id].state.toUpperCase() === "IDLE"
+                              ? "待机"
+                              : runtimeMap[id].state.toUpperCase() === "ERROR"
+                                ? "异常"
+                                : runtimeMap[id].state.toUpperCase() === "STOPPED"
+                                  ? "已停止"
+                                  : runtimeMap[id].state}
                         </span>
                       )}
                     </div>

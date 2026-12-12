@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { BackgroundJobSnapshot, SessionLogRecord } from "@/api/configTypes";
 import type { ChatMessage, ChatSession, ServerEventEnvelope, SessionPermission } from "@/api/types";
+import { registerNodeScopeReset } from "./nodeScopeReset";
 import {
   extractObserverSessionId,
   hydrateHistoricalObserver,
@@ -70,3 +71,7 @@ export const useObserverStore = create<ObserverStore>((set) => ({
     set({ bySession: {} });
   },
 }));
+
+registerNodeScopeReset(() => {
+  useObserverStore.getState().resetAll();
+});

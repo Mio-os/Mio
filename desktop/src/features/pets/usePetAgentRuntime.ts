@@ -305,31 +305,47 @@ export function usePetAgentRuntime() {
     sessionTitle,
   ]);
 
-  // 监听独立悬浮窗主动关闭与点击回主窗事件
+  const targetSidRef = useRef(targetSid);
+  targetSidRef.current = targetSid;
+
+  // 监听独立悬浮窗主动关闭与点击回主窗事件（挂一次、卸载带 disposed 守卫，切换会话不泄漏重复监听）
   useEffect(() => {
     if (!isTauriDesktop()) return;
+    let disposed = false;
     let unlistenClosed: (() => void) | null = null;
     let unlistenFocus: (() => void) | null = null;
     void import("@tauri-apps/api/event")
       .then(async ({ listen }) => {
-        unlistenClosed = await listen("mio-pet-overlay-closed", () => {
+        const fnClosed = await listen("mio-pet-overlay-closed", () => {
           usePetStore.getState().handleOverlayClosedByUser();
         });
-        unlistenFocus = await listen("mio-pet-overlay-focus-chat", () => {
+        if (disposed) {
+          fnClosed();
+          return;
+        }
+        unlistenClosed = fnClosed;
+        const fnFocus = await listen("mio-pet-overlay-focus-chat", () => {
+          const sid = targetSidRef.current;
           const curClient = useNodeStore.getState().client;
           const curChat = useChatStore.getState();
-          if (targetSid && curClient && targetSid !== curChat.activeSessionId) {
-            void curChat.selectSession(curClient, targetSid);
+          if (sid && curClient && sid !== curChat.activeSessionId) {
+            void curChat.selectSession(curClient, sid);
           }
           useNavStore.getState().setActivePage("chat");
         });
+        if (disposed) {
+          fnFocus();
+          return;
+        }
+        unlistenFocus = fnFocus;
       })
       .catch(() => {});
     return () => {
+      disposed = true;
       unlistenClosed?.();
       unlistenFocus?.();
     };
-  }, [targetSid]);
+  }, []);
 
   const openBoundChat = useCallback(() => {
     if (targetSid && client && targetSid !== chat.activeSessionId) {

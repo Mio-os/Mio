@@ -4,6 +4,7 @@ import { EntityCard } from "@/designsystem/components/EntityCard";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import type { LiveReplyOverlay } from "@/store/chatServerEvents";
+import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePageCacheStore } from "@/store/pageCacheStore";
 import {
@@ -118,6 +119,12 @@ export function LegacyObserverV1View({
           includeSubagents: true,
           force,
         });
+        if (
+          useNodeStore.getState().activeNodeId !== activeNodeId ||
+          useChatStore.getState().activeSessionId !== sessionId
+        ) {
+          return;
+        }
         hydrateHistorical(sessionId, messages, res.logs, res.subagents, res.jobs, permissionMode);
       } finally {
         if (force) setRefreshing(false);

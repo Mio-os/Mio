@@ -39,6 +39,11 @@ import {
   runSetSessionAssistant,
   runUpdateSessionConfig,
 } from "./chatSessionConfigActions";
+import {
+  readNodeLastWorkspaceId,
+  registerNodeScopeReset,
+  writeNodeLastWorkspaceId,
+} from "./nodeScopeReset";
 import { useObserverStore } from "./observerStore";
 
 export {
@@ -48,6 +53,9 @@ export {
 } from "./chatModelHelpers";
 export { resolveEffectiveSessionConfig };
 export type { ChatState, LiveReplyOverlay };
+
+let chatEpoch = 0;
+let chatNodeScopeId = "";
 
 export const useChatStore = create<ChatState>((set, get) => ({
   workspaces: [],
@@ -87,6 +95,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   inspectorOpen: false,
 
   resetForNodeSwitch() {
+    chatEpoch += 1;
     useObserverStore.getState().resetAll();
     set({
       workspaces: [],
@@ -127,6 +136,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   clearError: () => set({ bannerError: null }),
 
   async hydrateFromClient(client) {
+    const epoch = chatEpoch;
     const [workspaces, assistants, sessions, providers, models, selection, globalConfig] =
       await Promise.all([
         client.listWorkspaces(),
@@ -137,14 +147,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
         client.getSelection(),
         client.getGlobalConfig(),
       ]);
+    if (epoch !== chatEpoch) return;
 
-    const savedWsId = (() => {
-      try {
-        return localStorage.getItem("mio.desktop.lastWorkspaceId");
-      } catch {
-        return null;
-      }
-    })();
+    const savedWsId = readNodeLastWorkspaceId(chatNodeScopeId);
     const activeWorkspaceId =
       (savedWsId && workspaces.some((w) => w.id === savedWsId) ? savedWsId : null) ??
       workspaces[0]?.id ??
@@ -280,11 +285,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   async selectWorkspace(client, workspaceId) {
     const state = get();
     if (state.activeWorkspaceId === workspaceId) return;
-    try {
-      localStorage.setItem("mio.desktop.lastWorkspaceId", workspaceId);
-    } catch {
-      // ignore storage errors
-    }
+    writeNodeLastWorkspaceId(chatNodeScopeId, workspaceId);
     const scoped = filterSessionsByWorkspace(state.sessions, state.workspaces, workspaceId);
     const first = scoped[0] ?? null;
     set({ activeWorkspaceId: workspaceId });
@@ -298,11 +299,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     try {
       const created = await client.createWorkspace(cleanName, cleanPath);
       const workspaces = await client.listWorkspaces();
-      try {
-        localStorage.setItem("mio.desktop.lastWorkspaceId", created.id);
-      } catch {
-        // ignore
-      }
+      writeNodeLastWorkspaceId(chatNodeScopeId, created.id);
       set({
         workspaces: workspaces.length > 0 ? workspaces : [created, ...get().workspaces],
         activeWorkspaceId: created.id,
@@ -359,12 +356,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
       const wasActive = get().activeWorkspaceId === workspaceId;
       const remaining = get().workspaces.filter((w) => w.id !== workspaceId);
       const nextWsId = wasActive ? (remaining[0]?.id ?? null) : get().activeWorkspaceId;
-      if (wasActive && nextWsId) {
-        try {
-          localStorage.setItem("mio.desktop.lastWorkspaceId", nextWsId);
-        } catch {
-          // ignore
-        }
+      if (wasActive) {
+        writeNodeLastWorkspaceId(chatNodeScopeId, nextWsId);
       }
       set({ workspaces: remaining, activeWorkspaceId: nextWsId });
       if (!wasActive) return;
@@ -455,6 +448,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         ...(snap ? applySnapshotPatch(s, sessionId, snap) : {}),
       }));
     } catch (err) {
+      if (get().activeSessionId !== sessionId) return;
       set({
         loadingTimeline: false,
         bannerError: err instanceof Error ? err.message : String(err),
@@ -592,3 +586,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
     dispatchServerEvent(set, get, client, env, onHeartbeat);
   },
 }));
+
+registerNodeScopeReset((nextNodeId) => {
+  chatNodeScopeId = nextNodeId;
+  useChatStore.getState().resetForNodeSwitch();
+});

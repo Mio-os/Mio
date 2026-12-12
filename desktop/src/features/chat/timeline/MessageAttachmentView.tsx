@@ -61,6 +61,8 @@ export function MessageImageAttachment({ url }: { url: string }) {
     <>
       <button
         type="button"
+        aria-label="预览图片附件"
+        title="预览图片附件"
         onClick={() => setPreviewOpen(true)}
         className="mio-tactile block cursor-pointer overflow-hidden rounded-[12px] border border-[var(--mio-border)]/60"
       >

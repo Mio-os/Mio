@@ -257,8 +257,15 @@ export function LogsSection() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!targetSid && sessions[0]?.id) setTargetSid(sessions[0].id);
-  }, [sessions, targetSid]);
+    const valid = targetSid && sessions.some((s) => s.id === targetSid);
+    if (!valid) {
+      const next =
+        (activeSessionId && sessions.some((s) => s.id === activeSessionId) ? activeSessionId : null) ??
+        sessions[0]?.id ??
+        "";
+      if (next !== targetSid) setTargetSid(next);
+    }
+  }, [sessions, activeSessionId, targetSid]);
 
   async function reload(sid: string) {
     if (!client || !sid) return;
@@ -266,8 +273,26 @@ export function LogsSection() {
   }
 
   useEffect(() => {
-    if (!client || !targetSid) return;
-    reload(targetSid).catch((e) => setError(String(e)));
+    if (!client || !targetSid) {
+      setRecords([]);
+      setError(null);
+      return;
+    }
+    let cancelled = false;
+    client
+      .readSessionLogs(targetSid)
+      .then((list) => {
+        if (!cancelled) {
+          setRecords(list);
+          setError(null);
+        }
+      })
+      .catch((e) => {
+        if (!cancelled) setError(String(e));
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [client, targetSid]);
 
   return (

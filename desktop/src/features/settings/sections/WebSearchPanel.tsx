@@ -162,7 +162,7 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
         divided
       >
         {services.length === 0 ? (
-          <EmptyState label="暂无搜索服务，点右上角添加搜索引擎" className="py-8" />
+          <EmptyState className="py-8" />
         ) : (
           services.map((svc) => {
             const title = svc.displayName || svc.toolName || svc.id;

@@ -254,7 +254,7 @@ export function LocalToolsCatalogPanel({ catalog, onCatalogChanged }: LocalTools
           )}
 
           {activeGroup.tools.length === 0 ? (
-            <EmptyState label="当前节点未注册此组工具（例如未检测到本机浏览器或尚未配置搜索服务）" className="py-8" />
+            <EmptyState className="py-8" />
           ) : (
             <div className="flex flex-col gap-2.5">
               {activeGroup.tools.map((tool) => {

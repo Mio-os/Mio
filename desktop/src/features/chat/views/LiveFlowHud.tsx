@@ -136,8 +136,12 @@ export function LiveFlowHud({
             {activeModel.name}
           </span>
         )}
-        <span className="mio-slot-pill hidden rounded-full px-2 py-0.5 font-mono text-[10.5px] text-[var(--mio-text-muted)] 2xl:inline-block">
-          {permissionMode}
+        <span className="mio-slot-pill hidden rounded-full px-2 py-0.5 text-[10.5px] text-[var(--mio-text-muted)] 2xl:inline-block">
+          {permissionMode === "FULL"
+            ? "完全授权"
+            : permissionMode === "PLAN"
+              ? "只读计划"
+              : "受控审批"}
         </span>
 
         <SegmentedPill<FlowStreamScope>

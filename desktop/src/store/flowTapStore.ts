@@ -7,6 +7,7 @@ import {
   type FlowStreamScope,
 } from "@/api/flowTypes";
 import type { MioBackendClient } from "@/api/mioClient";
+import { registerNodeScopeReset } from "./nodeScopeReset";
 import {
   applyContextBreakdown,
   applySignalToModules,
@@ -48,6 +49,7 @@ let activeUnsub: (() => void) | null = null;
 let flareTimer: number | null = null;
 let rafId: number | null = null;
 let pendingSignals: FlowSignal[] = [];
+let flowEpoch = 0;
 const streamSamplesByFlow = new Map<string, StreamSpeedSample[]>();
 
 function clearTimers() {
@@ -105,6 +107,7 @@ interface FlowTapState {
   setScope: (scope: FlowStreamScope) => void;
   connect: (client: MioBackendClient, sessionId: string | null, scope: FlowStreamScope) => void;
   disconnect: () => void;
+  resetForNodeSwitch: () => void;
   refreshSnapshot: (client: MioBackendClient, sessionId: string | null) => Promise<void>;
   clearTrails: () => void;
 }
@@ -271,6 +274,7 @@ export const useFlowTapStore = create<FlowTapState>((set, get) => {
     },
 
     connect(client, sessionId, scope) {
+      const epoch = ++flowEpoch;
       activeUnsub?.();
       activeUnsub = null;
       clearTimers();
@@ -288,23 +292,57 @@ export const useFlowTapStore = create<FlowTapState>((set, get) => {
         metrics: createEmptyMetrics(),
       });
       activeUnsub = client.subscribeFlowStream(targetSessionId, {
-        onSnapshot: ingestSnapshot,
-        onSignal: enqueueSignal,
-        onHeartbeat: (ts) => set({ connected: true, connecting: false, serverTimeMs: ts }),
-        onError: (err) => set({ connected: false, connecting: false, error: err.message }),
+        onSnapshot: (snap) => {
+          if (epoch !== flowEpoch) return;
+          ingestSnapshot(snap);
+        },
+        onSignal: (sig) => {
+          if (epoch !== flowEpoch) return;
+          enqueueSignal(sig);
+        },
+        onHeartbeat: (ts) => {
+          if (epoch !== flowEpoch) return;
+          set({ connected: true, connecting: false, error: null, serverTimeMs: ts });
+        },
+        onError: (err) => {
+          if (epoch !== flowEpoch) return;
+          set({ connected: false, connecting: false, error: err.message });
+        },
       });
     },
 
     disconnect() {
+      flowEpoch += 1;
       activeUnsub?.();
       activeUnsub = null;
       clearTimers();
       set({ connected: false, connecting: false, activeByFlowId: {} });
     },
 
+    resetForNodeSwitch() {
+      flowEpoch += 1;
+      activeUnsub?.();
+      activeUnsub = null;
+      clearTimers();
+      set({
+        connected: false,
+        connecting: false,
+        error: null,
+        serverTimeMs: 0,
+        activeByFlowId: {},
+        edgeHistory: {},
+        recentFlows: [],
+        modules: createEmptyModuleSummaries(),
+        contextBreakdown: {},
+        metrics: createEmptyMetrics(),
+      });
+    },
+
     async refreshSnapshot(client, sessionId) {
+      const epoch = flowEpoch;
       const targetSessionId = get().scope === "session" ? sessionId : null;
       const snap = await client.getFlowSnapshot(targetSessionId);
+      if (epoch !== flowEpoch) return;
       if (snap) ingestSnapshot(snap);
     },
 
@@ -337,4 +375,8 @@ export const useFlowTapStore = create<FlowTapState>((set, get) => {
       });
     },
   };
+});
+
+registerNodeScopeReset(() => {
+  useFlowTapStore.getState().resetForNodeSwitch();
 });

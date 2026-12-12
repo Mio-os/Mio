@@ -127,8 +127,10 @@ export async function startVoiceRecording(client: MioBackendClient): Promise<Act
 }
 
 let activeAudio: { audio: HTMLAudioElement; url: string; onEnd?: () => void } | null = null;
+let speechGen = 0;
 
 export function stopActiveSpeech() {
+  speechGen += 1;
   if (!activeAudio) return;
   activeAudio.audio.pause();
   URL.revokeObjectURL(activeAudio.url);
@@ -146,7 +148,9 @@ export async function speakMessageText(
   const cleaned = text.trim();
   if (!cleaned) return;
   stopActiveSpeech();
+  const gen = speechGen;
   const profiles = await client.listVoiceProfiles();
+  if (gen !== speechGen) return;
   const tts = profiles.find((p) => p.kind === "TTS" && p.enabled);
   if (!tts) {
     throw new Error("尚未启用语音合成（TTS）渠道，请先在「设置 → 提供商 → 语音合成」中配置并启用。");
@@ -161,12 +165,22 @@ export async function speakMessageText(
     protocol: tts.protocol || "OpenAICompat",
     instruction: tts.instruction || "",
   });
+  if (gen !== speechGen) return;
   const mime = fmt === "wav" ? "audio/wav" : fmt === "ogg" ? "audio/ogg" : "audio/mpeg";
   const typedBlob = blob.type && blob.type !== "application/octet-stream" ? blob : new Blob([blob], { type: mime });
   const url = URL.createObjectURL(typedBlob);
   const audio = new Audio(url);
   activeAudio = { audio, url, onEnd };
-  audio.onended = () => stopActiveSpeech();
-  audio.onerror = () => stopActiveSpeech();
-  await audio.play();
+  audio.onended = () => {
+    if (gen === speechGen) stopActiveSpeech();
+  };
+  audio.onerror = () => {
+    if (gen === speechGen) stopActiveSpeech();
+  };
+  try {
+    await audio.play();
+  } catch (err) {
+    if (gen === speechGen) stopActiveSpeech();
+    throw err;
+  }
 }
