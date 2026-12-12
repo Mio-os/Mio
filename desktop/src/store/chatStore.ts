@@ -515,10 +515,18 @@ export const useChatStore = create<ChatState>((set, get) => ({
   async regenerateMessage(client, messageId) {
     const sid = get().activeSessionId;
     if (!client || !sid) return;
+    const replyId = makeClientId("reply");
     try {
-      const replyId = makeClientId("reply");
       set((s) => ({
         generatingSessions: { ...s.generatingSessions, [sid]: true },
+        liveReply: {
+          sessionId: sid,
+          replyId,
+          parts: [],
+          rev: 0,
+          startedAt: Date.now(),
+          replacingMessageId: messageId,
+        },
       }));
       await client.regenerateMessage(sid, messageId, replyId);
     } catch (err) {
@@ -527,6 +535,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         delete nextGen[sid];
         return {
           generatingSessions: nextGen,
+          liveReply: s.liveReply?.replyId === replyId ? null : s.liveReply,
           bannerError: err instanceof Error ? err.message : String(err),
         };
       });

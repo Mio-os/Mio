@@ -121,7 +121,11 @@ export function MessageTimeline({
       streaming: false,
     }));
     if (liveReply) {
-      const existingIdx = out.findIndex((i) => i.key === liveReply.replyId);
+      const existingIdx = out.findIndex(
+        (i) =>
+          i.key === liveReply.replyId ||
+          (Boolean(liveReply.replacingMessageId) && i.key === liveReply.replacingMessageId),
+      );
       const liveMsg: ChatMessage = {
         id: liveReply.replyId,
         role: "Assistant",

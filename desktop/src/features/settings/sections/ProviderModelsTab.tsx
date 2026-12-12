@@ -132,7 +132,7 @@ export function ProviderModelsTab({
       )}
 
       {/* 手动添加模型（仅 4 种通用类型：聊天 / 嵌入 / 图像 / 重排） */}
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_104px_auto]">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_96px_auto]">
         <input
           value={newWireId}
           onChange={(e) => setNewWireId(e.target.value)}

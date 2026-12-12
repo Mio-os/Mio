@@ -205,7 +205,7 @@ export function AutomationEditorModal({
     <ModalDialog open={draft !== null} onClose={onClose} maxWidthClass="max-w-[580px]">
       {draft && (
         <>
-          <div className="flex h-[52px] items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
+          <div className="flex h-[52px] shrink-0 items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
             <span className="text-[15px] font-semibold text-[var(--mio-text)]">
               {isNew ? "新建自动化任务" : "编辑自动化任务"}
             </span>
@@ -213,7 +213,7 @@ export function AutomationEditorModal({
               <AppIcons.Close className="h-4 w-4" />
             </IconButton>
           </div>
-          <div className="mio-scroll-reserved flex max-h-[75vh] flex-col gap-3.5 py-4 pl-5 pr-[14px]">
+          <div className="mio-scroll-reserved flex min-h-0 flex-1 flex-col gap-3.5 py-4 pl-5 pr-[14px]">
             {execError && (
               <div className="rounded-[10px] border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 py-2 text-[12px] text-[var(--mio-danger)]">
                 最近执行异常：{execError}
@@ -433,7 +433,7 @@ export function AutomationEditorModal({
               <span className="text-[12px] text-[var(--mio-text-muted)]">
                 常驻启用工具组（已选 {draft.toolGroups.length}）
               </span>
-              <div className="flex max-h-[108px] flex-wrap gap-1.5 overflow-y-auto rounded-[11px] border border-[var(--mio-border)]/70 p-2">
+              <div className="flex flex-wrap gap-1.5 rounded-[11px] border border-[var(--mio-border)]/70 p-2.5">
                 {Array.from(CANONICAL_LOCAL_TOOL_GROUP_IDS).map((gid) => {
                   const g = getLocalToolGroupMeta(gid);
                   const active = draft.toolGroups.includes(g.id);
@@ -463,20 +463,19 @@ export function AutomationEditorModal({
                 className={`${FIELD_CLS} resize-y`}
               />
             </FieldLabel>
-
-            <div className="flex justify-end gap-2 pt-1">
-              <button type="button" onClick={onClose} className={GHOST_BTN_CLS}>
-                取消
-              </button>
-              <button
-                type="button"
-                disabled={saving || !draft.title.trim()}
-                onClick={() => void handleSubmit()}
-                className={PRIMARY_BTN_CLS}
-              >
-                {saving ? "保存中…" : "保存任务"}
-              </button>
-            </div>
+          </div>
+          <div className="flex shrink-0 justify-end gap-2 border-t border-[var(--mio-border)]/70 px-5 py-3">
+            <button type="button" onClick={onClose} className={GHOST_BTN_CLS}>
+              取消
+            </button>
+            <button
+              type="button"
+              disabled={saving || !draft.title.trim()}
+              onClick={() => void handleSubmit()}
+              className={PRIMARY_BTN_CLS}
+            >
+              {saving ? "保存中…" : "保存任务"}
+            </button>
           </div>
         </>
       )}

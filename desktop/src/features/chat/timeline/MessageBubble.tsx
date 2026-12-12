@@ -417,7 +417,7 @@ export const MessageBubble = memo(function MessageBubble({
 
           <div className="flex items-center gap-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100">
             {copyableText && (
-              <IconButton label="复制正文" size="sm" onClick={handleCopy}>
+              <IconButton label={copied ? "已复制" : "复制正文"} size="sm" onClick={handleCopy}>
                 {copied ? (
                   <AppIcons.Copied className="h-3.5 w-3.5 text-[var(--mio-success)]" />
                 ) : (
