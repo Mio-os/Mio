@@ -8,6 +8,8 @@ import android.util.Log
 import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.kernel.AgentKernel
 import com.mine.mio.core.kernel.KernelEvent
+import com.mine.mio.core.device.DeviceOpResult
+import com.mine.mio.core.mobile.VirtualDisplayController
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.Goal
 import com.mine.mio.platform.rustcore.AndroidRustHostBridge
@@ -16,6 +18,7 @@ import com.mine.mio.platform.rustcore.RustEmbeddedRuntime
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -78,6 +81,10 @@ class KernelDebugReceiver : BroadcastReceiver() {
                     runRustSmoke(context)
                     return@launch
                 }
+                if (action == "com.mine.mio.DEBUG_VIRTUAL_DISPLAY_SMOKE") {
+                    runVirtualDisplaySmoke(context)
+                    return@launch
+                }
                 val kernel = GlobalContext.get().get<com.mine.mio.core.runtime.AgentRuntime>().awaitReady()
                 ensureEventCollector(kernel)
                 handle(action, intent, kernel)
@@ -122,6 +129,38 @@ class KernelDebugReceiver : BroadcastReceiver() {
         } finally {
             runtime.stop()
             smokeDir.deleteRecursively()
+        }
+    }
+
+    private suspend fun runVirtualDisplaySmoke(context: Context) {
+        val t0 = System.currentTimeMillis()
+        val ctrl = runCatching { GlobalContext.get().get<VirtualDisplayController>() }
+            .getOrElse { VirtualDisplayController(context.applicationContext) }
+        val displayId = ctrl.ensureStarted(720, 1280, 320).getOrThrow()
+        Log.i(TAG, "🖥️ VD_SMOKE created displayId=$displayId")
+        try {
+            val launch = ctrl.launchApp("com.android.settings")
+            Log.i(TAG, "🖥️ VD_SMOKE launch=$launch")
+            delay(1_500L)
+            val shotFile = File(context.cacheDir, "vd_smoke_${System.currentTimeMillis()}.jpg")
+            val shot = ctrl.captureFrame(shotFile)
+            val shotSize = if (shotFile.isFile) shotFile.length() else 0L
+            Log.i(TAG, "🖥️ VD_SMOKE capture=$shot bytes=$shotSize")
+            val tap = ctrl.tap(360, 640)
+            val swipe = ctrl.swipe("up", 0.4f)
+            val back = ctrl.systemAction("back")
+            Log.i(TAG, "🖥️ VD_SMOKE input tap=$tap swipe=$swipe back=$back")
+            val ok = shot is DeviceOpResult.Ok && shotSize > 2_000L && tap is DeviceOpResult.Ok && swipe is DeviceOpResult.Ok
+            val elapsed = System.currentTimeMillis() - t0
+            if (ok) {
+                Log.i(TAG, "✅ VD_SMOKE_PASS displayId=$displayId bytes=$shotSize elapsedMs=$elapsed")
+            } else {
+                Log.e(TAG, "❌ VD_SMOKE_FAIL displayId=$displayId bytes=$shotSize")
+            }
+            runCatching { shotFile.delete() }
+        } finally {
+            ctrl.release()
+            Log.i(TAG, "🖥️ VD_SMOKE released displayId=$displayId")
         }
     }
 

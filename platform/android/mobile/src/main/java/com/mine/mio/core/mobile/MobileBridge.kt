@@ -57,11 +57,18 @@ class MobileBridge(private val appContext: Context) {
 
     fun rootNode(): AccessibilityNodeInfo? = service?.rootInActiveWindow
 
-    // 全窗口根（M3 多窗口补全）：弹窗/菜单/对话框是独立 window，rootInActiveWindow 只看活动窗——
-    // 「弹窗只能点到一部分」的第一层修复。活动窗根排首（优先命中），其余按 windows 序。
-    fun allRoots(): List<AccessibilityNodeInfo> {
+    // 全窗口根（M3 多窗口补全 + API 30+ 多屏副屏支持）：指定 displayId 时优先按 displayId 过滤
+    fun allRoots(displayId: Int? = null): List<AccessibilityNodeInfo> {
         val svc = service ?: return emptyList()
         val out = ArrayList<AccessibilityNodeInfo>()
+        if (displayId != null && displayId > 0 && android.os.Build.VERSION.SDK_INT >= 30) {
+            runCatching {
+                svc.windowsOnAllDisplays.get(displayId)?.forEach { window ->
+                    window.root?.let { root -> if (out.none { it === root }) out.add(root) }
+                }
+            }
+            if (out.isNotEmpty()) return out
+        }
         svc.rootInActiveWindow?.let { active -> out.add(active) }
         runCatching {
             svc.windows.forEach { window ->
