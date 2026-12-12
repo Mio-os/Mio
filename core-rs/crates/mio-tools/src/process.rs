@@ -517,6 +517,7 @@ impl Tool for WorkEnvShellTool {
                 ToolResult {
                     text,
                     is_error: code != 0,
+                    deliverables: Vec::new(),
                 }
             }
             Ok((id, ProcessStatus::Running, tail)) => ToolResult::ok(format!(

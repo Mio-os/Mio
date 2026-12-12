@@ -1,0 +1,534 @@
+//! 子代理与会话检索公共工具组（1:1 对齐 JVM `AgentRunTool`、`AgentControlTools`、`SessionSearchTool`）：
+//! - `agent` 组：`agent_run`、`agent_list`、`agent_send`、`agent_interrupt`
+//! - `session` 组：`session_search`
+
+use crate::subagent::SubagentManager;
+use crate::AgentKernel;
+use async_trait::async_trait;
+use mio_db::MioDb;
+use mio_llm::ToolDefinition;
+use mio_model::{
+    message_source, ChatMessagePart, ChatRole, NewChatDto, SessionType, SubagentDispatchDto,
+    SubagentStatus, ToolAccess,
+};
+use mio_session::SessionTraceStore;
+use mio_tools::{Tool, ToolCallContext, ToolRegistry, ToolResult};
+use serde_json::{json, Map, Value};
+use std::sync::Arc;
+
+/// 打破 `AgentKernel -> Arc<ToolRegistry> -> Tool -> AgentKernel` 强引用环的零泄漏延迟解析器。
+pub type KernelUpgrader = Arc<dyn Fn() -> Option<AgentKernel> + Send + Sync>;
+
+pub fn register_agent_and_session_tools(
+    registry: &mut ToolRegistry,
+    db: MioDb,
+    subagents: SubagentManager,
+    trace: SessionTraceStore,
+    upgrade_kernel: KernelUpgrader,
+) {
+    registry.register(Arc::new(AgentRunTool {
+        upgrade_kernel: upgrade_kernel.clone(),
+    }));
+    registry.register(Arc::new(AgentListTool {
+        db: db.clone(),
+        subagents: subagents.clone(),
+    }));
+    registry.register(Arc::new(AgentSendTool {
+        db: db.clone(),
+        subagents: subagents.clone(),
+        upgrade_kernel: upgrade_kernel.clone(),
+    }));
+    registry.register(Arc::new(AgentInterruptTool {
+        db: db.clone(),
+        subagents,
+        upgrade_kernel,
+    }));
+    registry.register(Arc::new(SessionSearchTool { db, trace }));
+}
+
+// ── agent 组（4 件）───────────────────────────────────────────────────────────
+
+struct AgentRunTool {
+    upgrade_kernel: KernelUpgrader,
+}
+
+#[async_trait]
+impl Tool for AgentRunTool {
+    fn name(&self) -> &str {
+        "agent_run"
+    }
+
+    fn access(&self) -> ToolAccess {
+        ToolAccess::Change
+    }
+
+    fn definition(&self) -> ToolDefinition {
+        ToolDefinition {
+            name: self.name().into(),
+            description: "后台派遣子代理完成任务，立即返回子代理 ID；当最终答复需要读取这份结果时设置 require_result=true。".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "task": { "type": "string", "description": "任务目标与预期产出" },
+                    "title": { "type": "string", "description": "简短任务标题；省略时取任务前 24 字" },
+                    "model_id": { "type": "string", "description": "子代理模型 ID；默认继承当前会话模型" },
+                    "require_result": { "type": "boolean", "description": "本轮最终答复需要读取结算结果时设为 true，默认 false" }
+                },
+                "required": ["task"]
+            }),
+        }
+    }
+
+    async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
+        if ctx.session_id.trim().is_empty() {
+            return ToolResult::err("❌ 子代理缺少会话上下文。");
+        }
+        let Some(task) = args
+            .get("task")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        else {
+            return ToolResult::err("❌ 子代理任务为空（task 必填）。");
+        };
+        let title = args
+            .get("title")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned)
+            .unwrap_or_else(|| task.chars().take(24).collect());
+        let model_id = args
+            .get("model_id")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned);
+        let require_result = args
+            .get("require_result")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+
+        let Some(kernel) = (self.upgrade_kernel)() else {
+            return ToolResult::err("❌ 运行内核已停止，无法派遣子代理。");
+        };
+        match kernel
+            .dispatch_subagent(SubagentDispatchDto {
+                parent_session_id: ctx.session_id.clone(),
+                title: title.clone(),
+                prompt: task.to_string(),
+                model_id,
+                require_result,
+            })
+            .await
+        {
+            Ok(snap) => {
+                if require_result {
+                    let summary = snap
+                        .result_summary
+                        .unwrap_or_else(|| "（子代理未返回文本摘要）".to_string());
+                    ToolResult::ok(format!(
+                        "✅ 子代理「{}」已结算（agent_id={}，child_session_id={}，status={:?}）：\n{}",
+                        snap.title, snap.agent_id, snap.child_session_id, snap.status, summary
+                    ))
+                } else {
+                    ToolResult::ok(format!(
+                        "✅ 已在后台派遣子代理「{}」（agent_id={}，child_session_id={}），可用 agent_list / agent_send / agent_interrupt 管理。",
+                        snap.title, snap.agent_id, snap.child_session_id
+                    ))
+                }
+            }
+            Err(err) => ToolResult::err(format!("❌ 派遣子代理失败：{err}")),
+        }
+    }
+}
+
+struct AgentListTool {
+    db: MioDb,
+    subagents: SubagentManager,
+}
+
+#[async_trait]
+impl Tool for AgentListTool {
+    fn name(&self) -> &str {
+        "agent_list"
+    }
+
+    fn access(&self) -> ToolAccess {
+        ToolAccess::Read
+    }
+
+    fn definition(&self) -> ToolDefinition {
+        ToolDefinition {
+            name: self.name().into(),
+            description: "列出当前会话最近 20 个子代理的 ID、名称与运行状态。".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {}
+            }),
+        }
+    }
+
+    async fn invoke(&self, _args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
+        if ctx.session_id.trim().is_empty() {
+            return ToolResult::err("❌ 缺少会话上下文。");
+        }
+        let snaps: Vec<_> = self
+            .subagents
+            .list()
+            .into_iter()
+            .filter(|s| s.parent_session_id == ctx.session_id)
+            .collect();
+        if !snaps.is_empty() {
+            let total = snaps.len();
+            let lines: Vec<String> = snaps
+                .into_iter()
+                .take(20)
+                .map(|s| {
+                    let st = match s.status {
+                        SubagentStatus::Running => "运行中",
+                        SubagentStatus::Completed => "已完成",
+                        SubagentStatus::Aborted => "已停止",
+                        SubagentStatus::Failed => "失败",
+                        SubagentStatus::Lost => "已丢失",
+                    };
+                    format!("· {}（child={}）「{}」{}", s.agent_id, s.child_session_id, s.title, st)
+                })
+                .collect();
+            return ToolResult::ok(format!("当前会话的子代理（{total} 个）：\n{}", lines.join("\n")));
+        }
+        let parent = ctx.session_id.clone();
+        let children = self
+            .db
+            .run_blocking(move |d| {
+                Ok(d.list_sessions(None, None)?
+                    .into_iter()
+                    .filter(|s| {
+                        s.session_type == SessionType::Subagent
+                            && s.parent_session_id.as_deref() == Some(parent.as_str())
+                    })
+                    .collect::<Vec<_>>())
+            })
+            .await
+            .unwrap_or_default();
+        if children.is_empty() {
+            return ToolResult::ok("当前会话还没有子代理。");
+        }
+        let lines: Vec<String> = children
+            .iter()
+            .take(20)
+            .map(|c| format!("· {}「{}」空闲", c.id, c.title))
+            .collect();
+        ToolResult::ok(format!(
+            "当前会话的子代理（{} 个）：\n{}",
+            children.len(),
+            lines.join("\n")
+        ))
+    }
+}
+
+struct AgentSendTool {
+    db: MioDb,
+    subagents: SubagentManager,
+    upgrade_kernel: KernelUpgrader,
+}
+
+#[async_trait]
+impl Tool for AgentSendTool {
+    fn name(&self) -> &str {
+        "agent_send"
+    }
+
+    fn access(&self) -> ToolAccess {
+        ToolAccess::Change
+    }
+
+    fn definition(&self) -> ToolDefinition {
+        ToolDefinition {
+            name: self.name().into(),
+            description: "向当前会话下的子代理发送后续指令。若子代理空闲则沿用上下文续跑；若运行中则注入插话纠偏指令。".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "agent_id": { "type": "string", "description": "目标子代理 ID 或子会话 ID" },
+                    "message": { "type": "string", "description": "要发给子代理的消息" },
+                    "summary": { "type": "string", "description": "后续指令摘要，最多 60 字；可省略" }
+                },
+                "required": ["agent_id", "message"]
+            }),
+        }
+    }
+
+    async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
+        if ctx.session_id.trim().is_empty() {
+            return ToolResult::err("❌ 缺少会话上下文。");
+        }
+        let Some(agent_id) = args
+            .get("agent_id")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        else {
+            return ToolResult::err("❌ 缺少参数 agent_id。");
+        };
+        let Some(message) = args
+            .get("message")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        else {
+            return ToolResult::err("❌ 缺少参数 message。");
+        };
+        let Some((child_id, title)) =
+            resolve_owned_subagent(&self.db, &self.subagents, &ctx.session_id, agent_id).await
+        else {
+            return ToolResult::err("❌ 子代理不存在（id 不对、已删除或不属于当前会话）。");
+        };
+        let Some(kernel) = (self.upgrade_kernel)() else {
+            return ToolResult::err("❌ 生成服务不可用。");
+        };
+        let parts = vec![ChatMessagePart::Text {
+            content: message.to_string(),
+        }];
+        if kernel
+            .enqueue_steer(&child_id, parts.clone(), message_source::USER)
+            .await
+        {
+            return ToolResult::ok(format!(
+                "✅ 已向运行中的子代理「{title}」注入纠偏指令，将在下一步边界生效。"
+            ));
+        }
+        match kernel
+            .send_chat(Some(child_id), &NewChatDto::default(), parts, message_source::USER)
+            .await
+        {
+            Ok(_) => ToolResult::ok(format!("✅ 已把消息发给子代理「{title}」。")),
+            Err(e) => ToolResult::err(format!("❌ 发送失败：{e}")),
+        }
+    }
+}
+
+struct AgentInterruptTool {
+    db: MioDb,
+    subagents: SubagentManager,
+    upgrade_kernel: KernelUpgrader,
+}
+
+#[async_trait]
+impl Tool for AgentInterruptTool {
+    fn name(&self) -> &str {
+        "agent_interrupt"
+    }
+
+    fn access(&self) -> ToolAccess {
+        ToolAccess::Change
+    }
+
+    fn definition(&self) -> ToolDefinition {
+        ToolDefinition {
+            name: self.name().into(),
+            description: "停止当前会话下指定子代理的运行；已空闲时不作变更。".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "agent_id": { "type": "string", "description": "目标子代理 ID 或子会话 ID" }
+                },
+                "required": ["agent_id"]
+            }),
+        }
+    }
+
+    async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
+        if ctx.session_id.trim().is_empty() {
+            return ToolResult::err("❌ 缺少会话上下文。");
+        }
+        let Some(agent_id) = args
+            .get("agent_id")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        else {
+            return ToolResult::err("❌ 缺少参数 agent_id。");
+        };
+        let Some((child_id, title)) =
+            resolve_owned_subagent(&self.db, &self.subagents, &ctx.session_id, agent_id).await
+        else {
+            return ToolResult::err("❌ 子代理不存在（id 不对、已删除或不属于当前会话）。");
+        };
+        let _ = self.subagents.cancel_one(agent_id);
+        if let Some(kernel) = (self.upgrade_kernel)() {
+            let _ = kernel.stop_session(&child_id).await;
+        }
+        ToolResult::ok(format!("✅ 已请求停止子代理「{title}」。"))
+    }
+}
+
+async fn resolve_owned_subagent(
+    db: &MioDb,
+    subagents: &SubagentManager,
+    parent_sid: &str,
+    agent_or_child_id: &str,
+) -> Option<(String, String)> {
+    if let Some(snap) = subagents.get(agent_or_child_id) {
+        if snap.parent_session_id == parent_sid {
+            return Some((snap.child_session_id, snap.title));
+        }
+    }
+    let sid = agent_or_child_id.to_string();
+    let parent = parent_sid.to_string();
+    db.run_blocking(move |d| {
+        Ok(d.get_session(&sid)?.and_then(|s| {
+            (s.session_type == SessionType::Subagent
+                && s.parent_session_id.as_deref() == Some(parent.as_str()))
+            .then_some((s.id, s.title))
+        }))
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+// ── session 组：`session_search` ─────────────────────────────────────────────
+
+struct SessionSearchTool {
+    db: MioDb,
+    trace: SessionTraceStore,
+}
+
+#[async_trait]
+impl Tool for SessionSearchTool {
+    fn name(&self) -> &str {
+        "session_search"
+    }
+
+    fn access(&self) -> ToolAccess {
+        ToolAccess::Read
+    }
+
+    fn definition(&self) -> ToolDefinition {
+        ToolDefinition {
+            name: self.name().into(),
+            description: "按关键词检索历史消息（默认跨全部会话，可指定 session_id）；in_events=true 时检索指定会话的执行事件日志。".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "query": { "type": "string", "description": "检索关键词" },
+                    "session_id": { "type": "string", "description": "限定会话 ID；缺省 = 全部会话（in_events 时缺省用当前会话）" },
+                    "limit": { "type": "integer", "description": "命中条数上限（1..30，缺省 10）" },
+                    "in_events": { "type": "boolean", "description": "true = 检索事件日志；false = 检索消息正文" }
+                },
+                "required": ["query"]
+            }),
+        }
+    }
+
+    async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
+        let Some(query) = args
+            .get("query")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        else {
+            return ToolResult::err("❌ 缺少参数 query。");
+        };
+        let limit = args
+            .get("limit")
+            .and_then(Value::as_u64)
+            .unwrap_or(10)
+            .clamp(1, 30) as usize;
+        let session_arg = args
+            .get("session_id")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned);
+        let in_events = args.get("in_events").and_then(Value::as_bool).unwrap_or(false);
+        let q_lower = query.to_ascii_lowercase();
+
+        if in_events {
+            let sid = session_arg
+                .or_else(|| (!ctx.session_id.trim().is_empty()).then_some(ctx.session_id.clone()));
+            let Some(sid) = sid else {
+                return ToolResult::err("❌ 事件检索需要会话上下文。");
+            };
+            let events = self.trace.read_tail(&sid, 500);
+            let mut matched: Vec<String> = events
+                .into_iter()
+                .filter(|ev| {
+                    let payload_str = ev.payload.to_string();
+                    ev.event_type.to_ascii_lowercase().contains(&q_lower)
+                        || payload_str.to_ascii_lowercase().contains(&q_lower)
+                })
+                .map(|ev| {
+                    let preview: String = ev.payload.to_string().chars().take(180).collect();
+                    format!("· #{} [{}] {}", ev.seq, ev.event_type, preview)
+                })
+                .collect();
+            if matched.len() > limit {
+                matched = matched.split_off(matched.len() - limit);
+            }
+            if matched.is_empty() {
+                return ToolResult::ok(format!("事件日志里没有匹配「{query}」的记录。"));
+            }
+            return ToolResult::ok(format!(
+                "会话事件日志命中 {} 条（保最近）：\n{}",
+                matched.len(),
+                matched.join("\n")
+            ));
+        }
+
+        let db = self.db.clone();
+        let q_owned = q_lower;
+        let hits = db
+            .run_blocking(move |d| {
+                let sessions = match session_arg {
+                    Some(sid) => d.get_session(&sid)?.into_iter().collect(),
+                    None => d.list_sessions(None, None)?,
+                };
+                let mut found = Vec::new();
+                for sess in sessions {
+                    if found.len() >= limit {
+                        break;
+                    }
+                    let tl = d.get_timeline(&sess.id)?;
+                    for msg in tl.messages.into_iter().rev() {
+                        if found.len() >= limit {
+                            break;
+                        }
+                        let role_tag = match msg.role {
+                            ChatRole::User => "USER",
+                            ChatRole::Assistant => "ASSISTANT",
+                        };
+                        for part in msg.parts {
+                            let (ptype, body) = match part {
+                                ChatMessagePart::Text { content } => ("text", content),
+                                ChatMessagePart::Thinking { content, .. } => ("thinking", content),
+                                ChatMessagePart::Tool { name, content, .. } => {
+                                    ("tool", format!("{name}: {content}"))
+                                }
+                                ChatMessagePart::Summary { content, .. } => ("summary", content),
+                                _ => continue,
+                            };
+                            if body.to_ascii_lowercase().contains(&q_owned) {
+                                let snippet: String =
+                                    body.replace('\n', " ").chars().take(140).collect();
+                                found.push(format!(
+                                    "· 「{}」sid={} [{role_tag}/{ptype}] {snippet}",
+                                    sess.title, sess.id
+                                ));
+                                break;
+                            }
+                        }
+                    }
+                }
+                Ok(found)
+            })
+            .await
+            .unwrap_or_default();
+
+        if hits.is_empty() {
+            return ToolResult::ok(format!("没有搜到包含「{query}」的消息。"));
+        }
+        ToolResult::ok(format!("命中 {} 条：\n{}", hits.len(), hits.join("\n")))
+    }
+}

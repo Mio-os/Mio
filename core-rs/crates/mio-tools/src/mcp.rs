@@ -105,6 +105,7 @@ impl McpClient {
         Ok(ToolResult {
             text: texts.join("\n"),
             is_error,
+            deliverables: Vec::new(),
         })
     }
 

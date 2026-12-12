@@ -3,15 +3,19 @@
 pub mod browser_tools;
 pub mod device;
 pub mod device_tools;
+pub mod google_tools;
 pub mod interaction;
 pub mod mcp;
 pub mod patch_git;
 pub mod platform;
 pub mod process;
 pub mod registry;
+pub mod reveal;
 pub mod search;
 pub mod search_tools;
+pub mod skill_tools;
 pub mod skills;
+pub mod vertical_search_tools;
 pub mod web_grab;
 pub mod web_search;
 pub mod workenv_files;
@@ -25,7 +29,8 @@ pub use device::{
     DeviceScreenshot,
 };
 pub use device_tools::register_device_tools;
-pub use interaction::{AskUserTool, InteractionHub, TodoWriteTool};
+pub use google_tools::register_google_tools;
+pub use interaction::{AskUserTool, InteractionHub, PresentTool, TodoReadTool, TodoWriteTool};
 pub use mcp::{McpClient, McpRemoteTool, McpToolAdapter};
 pub use patch_git::{
     apply_unified_patch_atomic, export_workspace_zip, WorkEnvApplyPatchTool, WorkEnvGitTool,
@@ -33,12 +38,15 @@ pub use patch_git::{
 pub use platform::{BrowserBackend, BrowserTabInfo, JsSandboxBackend, PlatformAdapters};
 pub use process::{ProcessManager, ProcessStatus, WorkEnvProcessTool, WorkEnvShellTool};
 pub use registry::{
-    resolve_safe_path, Tool, ToolCallContext, ToolCatalogMeta, ToolDescriptionStore, ToolRegistry,
-    ToolResult,
+    resolve_safe_path, tool_groups, Tool, ToolCallContext, ToolCatalogMeta, ToolDescriptionStore,
+    ToolRegistry, ToolResult,
 };
+pub use reveal::ToolRevealRegistry;
 pub use search::{WorkEnvGlobTool, WorkEnvGrepTool};
 pub use search_tools::{CatalogLookup, SearchToolsTool};
+pub use skill_tools::{SkillAllowedToolLookup, SkillListTool, SkillTool};
 pub use skills::{parse_skill_frontmatter, SkillStore};
+pub use vertical_search_tools::{register_vertical_search_tools, CookieProvider};
 pub use web_grab::{html_to_markdown, normalize_web_url, WebGrabClient, WebGrabTool};
 pub use web_search::{WebSearchStore, WebSearchTool};
 pub use workenv_files::{
@@ -75,7 +83,11 @@ pub fn build_default_registry(
     reg.register(Arc::new(TodoWriteTool {
         hub: interactions.clone(),
     }));
+    reg.register(Arc::new(TodoReadTool {
+        hub: interactions.clone(),
+    }));
     reg.register(Arc::new(AskUserTool { hub: interactions }));
+    reg.register(Arc::new(PresentTool));
     reg.register(Arc::new(WebGrabTool {
         client: WebGrabClient::new(),
     }));

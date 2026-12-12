@@ -210,7 +210,7 @@ async fn batch1_tool_catalog_web_search_and_antibot_web_grab_e2e() {
     let arr = catalog.as_array().unwrap();
     assert!(arr.len() >= 18);
     let ws_entry = arr.iter().find(|e| e["name"] == "web_search").unwrap();
-    assert_eq!(ws_entry["group"], "web");
+    assert_eq!(ws_entry["group"], "web_search_api");
     assert_eq!(ws_entry["description"], "自定义联网搜索说明");
 
     // 5. 配置 Exa 联网搜索引擎（对齐 JVM 5 引擎契约）并注册 Mock LLM

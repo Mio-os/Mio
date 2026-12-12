@@ -252,23 +252,27 @@ async fn batch1_seeding_global_config_thinking_modalities_and_tool_filter_e2e() 
             !req1_str.contains("https://example.com/cat.png"),
             "text-only model must not receive image_url"
         );
-        let tool_names: Vec<&str> = req1["tools"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter_map(|t| t["function"]["name"].as_str())
-            .collect();
-        assert!(tool_names.contains(&"search_tools"));
-        assert!(!tool_names.contains(&"web_search"), "unchecked web group must be filtered out");
-        assert!(!tool_names.contains(&"memory_list"), "unchecked memory group must be filtered out");
+        let tool_names: Vec<&str> = req1
+            .get("tools")
+            .and_then(|v| v.as_array())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|t| t["function"]["name"].as_str())
+                    .collect()
+            })
+            .unwrap_or_default();
+        assert!(
+            tool_names.is_empty(),
+            "empty localTools must declare 0 tools (1:1 JVM ToolExposure), got: {tool_names:?}"
+        );
     }
 
-    // 5. 勾选 web 工具组 + 切换思考为关闭（index=0 → null 摘除键），发第二轮验证
+    // 5. 勾选 web_search_api + webgrab + search 工具组 + 切换思考为关闭（index=0 → null 摘除键），发第二轮验证
     let (st, _) = api_json(
         &app,
         Method::PUT,
         &format!("/api/v1/sessions/{sid}/config"),
-        Some(json!({ "chatModelId": "m-think", "localTools": ["web"] })),
+        Some(json!({ "chatModelId": "m-think", "localTools": ["web_search_api", "webgrab", "search"] })),
     )
     .await;
     assert_eq!(st, StatusCode::OK);
@@ -336,8 +340,9 @@ async fn batch1_seeding_global_config_thinking_modalities_and_tool_filter_e2e() 
             .iter()
             .filter_map(|t| t["function"]["name"].as_str())
             .collect();
-        assert!(tool_names.contains(&"web_search"), "checked web group must include web_search");
-        assert!(tool_names.contains(&"web_grab"), "checked web group must include web_grab");
+        assert!(tool_names.contains(&"search_tools"), "checked search group must include search_tools");
+        assert!(tool_names.contains(&"web_search"), "checked web_search_api group must include web_search");
+        assert!(tool_names.contains(&"web_grab"), "checked webgrab group must include web_grab");
         assert!(!tool_names.contains(&"memory_list"), "unchecked memory group stays out");
     }
 

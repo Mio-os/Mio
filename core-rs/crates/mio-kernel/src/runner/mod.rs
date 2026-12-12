@@ -4,6 +4,8 @@ mod flow_probes;
 mod ports;
 mod stream;
 
+use crate::context_view_tools::{ContextViewStore, ToolOutputSpillStore};
+use crate::job_goal_tools::GoalStore;
 use crate::mcp_runtime::McpRuntimeManager;
 use crate::memory_extractor::MemoryAutoExtractor;
 use crate::node_stores::UserProfileStore;
@@ -20,7 +22,8 @@ use mio_model::{
 };
 use mio_session::{FlowMeta, SessionTraceStore};
 use mio_tools::{
-    InteractionHub, SkillStore, ToolDescriptionStore, ToolRegistry, WorkspaceStore,
+    InteractionHub, SkillStore, ToolDescriptionStore, ToolRegistry, ToolRevealRegistry,
+    WorkspaceStore,
 };
 use ports::{resolve_turn_target, DbChatPorts};
 use serde_json::json;
@@ -72,6 +75,10 @@ pub struct ChatTurnRunner {
     pub live_state: Arc<Mutex<ActiveReplyState>>,
     pub inbox: SessionInbox,
     pub tools: Arc<ToolRegistry>,
+    pub tool_reveal: ToolRevealRegistry,
+    pub context_views: ContextViewStore,
+    pub tool_spills: ToolOutputSpillStore,
+    pub goals: GoalStore,
     pub tool_descriptions: ToolDescriptionStore,
     pub interactions: Arc<InteractionHub>,
     pub workspaces: Arc<WorkspaceStore>,
@@ -273,6 +280,10 @@ impl ChatTurnRunner {
             card: resolved.card.clone(),
             preset: resolved.preset.clone(),
             tools: self.tools.clone(),
+            tool_reveal: self.tool_reveal.clone(),
+            context_views: self.context_views.clone(),
+            tool_spills: self.tool_spills.clone(),
+            goals: self.goals.clone(),
             tool_descriptions: self.tool_descriptions.clone(),
             interactions: self.interactions.clone(),
             skills: self.skills.clone(),
@@ -543,7 +554,7 @@ impl ChatTurnRunner {
             session_id: session_id.to_string(),
             running,
             live,
-            goal: None,
+            goal: self.goals.get(session_id).map(|g| g.to_json()),
         });
     }
 
@@ -560,7 +571,7 @@ impl ChatTurnRunner {
             session_id: session_id.to_string(),
             running: false,
             live: None,
-            goal: None,
+            goal: self.goals.get(session_id).map(|g| g.to_json()),
         });
     }
 }

@@ -2,6 +2,8 @@
 
 use super::flow_probes::{emit_context_source_probes, ContextProbeInput};
 use super::{encode_stats_json, now_epoch_ms, ActiveReplyState, TurnSpec};
+use crate::context_view_tools::{ContextViewStore, ToolOutputSpillStore};
+use crate::job_goal_tools::GoalStore;
 use crate::mcp_runtime::McpRuntimeManager;
 use crate::node_stores::UserProfileStore;
 use async_trait::async_trait;
@@ -14,12 +16,15 @@ use mio_knowledge::MemoryStore;
 use mio_llm::{LlmClient, LlmRetryConfig, PromptMessage, ToolCall};
 use mio_model::{
     classify_tool_port, classify_tool_sub_target, flow_modules, flow_phase, flow_ports,
-    invalidate_scopes, ModelInfo, ModelType, Provider, ServerEvent, TavernPreset,
+    invalidate_scopes, ChatMessagePart, ModelInfo, ModelType, Provider, ServerEvent, TavernPreset,
     BUILTIN_PRESET_ID,
 };
 use mio_prompt::{PipelineCard, PipelineConfig, PromptBuilder};
 use mio_session::{FlowMeta, SessionTraceStore};
-use mio_tools::{InteractionHub, SkillStore, ToolCallContext, ToolDescriptionStore, ToolRegistry};
+use mio_tools::{
+    InteractionHub, SkillStore, ToolCallContext, ToolDescriptionStore, ToolRegistry,
+    ToolRevealRegistry,
+};
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -154,6 +159,10 @@ pub(super) struct DbChatPorts {
     pub card: PipelineCard,
     pub preset: Option<TavernPreset>,
     pub tools: Arc<ToolRegistry>,
+    pub tool_reveal: ToolRevealRegistry,
+    pub context_views: ContextViewStore,
+    pub tool_spills: ToolOutputSpillStore,
+    pub goals: GoalStore,
     pub tool_descriptions: ToolDescriptionStore,
     pub interactions: Arc<InteractionHub>,
     pub skills: Arc<SkillStore>,
@@ -241,8 +250,9 @@ impl AgentPorts for DbChatPorts {
             }
         }
 
+        let projected = self.context_views.project(&self.spec.session_id, &filtered);
         let history_lines =
-            PromptBuilder::history_from_timeline(&filtered, self.provider.thinking_passback);
+            PromptBuilder::history_from_timeline(&projected, self.provider.thinking_passback);
         let mut extra_macros = BTreeMap::new();
         let mut memory_bytes: i64 = 0;
         let mut memory_count: i64 = 0;
@@ -323,7 +333,7 @@ impl AgentPorts for DbChatPorts {
     }
 
     fn prefix_revision(&self) -> Option<u64> {
-        Some(1)
+        Some(self.context_views.get(&self.spec.session_id).revision.max(1))
     }
 
     async fn request(
@@ -391,7 +401,7 @@ impl AgentPorts for DbChatPorts {
                 })
                 .await;
 
-            let tool_result = if let HookVerdict::Block(reason) = verdict {
+            let mut tool_result = if let HookVerdict::Block(reason) = verdict {
                 mio_tools::ToolResult::err(format!("插件钩子已拦截工具调用：{reason}"))
             } else {
                 let effective_args = match verdict {
@@ -487,6 +497,17 @@ impl AgentPorts for DbChatPorts {
                 }
             };
 
+            if !tool_result.is_error && call.name != "read_tool_output" {
+                if let Some((_spill_id, notice)) =
+                    self.tool_spills
+                        .maybe_spill(&self.spec.session_id, &call.name, &tool_result.text)
+                {
+                    tool_result.text = notice;
+                    self.tool_reveal
+                        .reveal(&self.spec.session_id, &["read_tool_output".to_string()]);
+                }
+            }
+
             let tool_dur_ms = (now_epoch_ms() - tool_started_ms).max(0);
             total_result_bytes += tool_result.text.len() as i64;
             self.trace.record_event_async(
@@ -514,12 +535,21 @@ impl AgentPorts for DbChatPorts {
                 })
                 .await;
 
-            let patch = {
+            let mut patches = Vec::new();
+            {
                 let mut guard = self.applier.lock().expect("applier lock poisoned");
-                guard.apply_tool_result(&call.id, &call.name, &tool_result.text)
-            };
-            if let Some(p) = patch {
-                self.emit_patches(vec![p]);
+                if let Some(p) = guard.apply_tool_result(&call.id, &call.name, &tool_result.text) {
+                    patches.push(p);
+                }
+                for (path, description) in &tool_result.deliverables {
+                    patches.push(guard.append_part(ChatMessagePart::Deliverable {
+                        path: path.clone(),
+                        description: description.clone(),
+                    }));
+                }
+            }
+            if !patches.is_empty() {
+                self.emit_patches(patches);
             }
 
             outcomes.push(ToolOutcome {
