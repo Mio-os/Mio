@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { resolveThinkingConfig, useChatStore } from "@/store/chatStore";
 import { useNavStore, type SessionViewMode } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePreferencesStore } from "@/store/preferencesStore";
+import { ChatColumnResizeHandles } from "./ChatColumnResizeHandles";
 import { ComposerBar } from "./composer/ComposerBar";
 import { MessageTimeline } from "./timeline/MessageTimeline";
 import { SessionObserverView } from "./views/SessionObserverView";
@@ -26,6 +27,8 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
   const viewMode = useNavStore((s) => s.sessionViewMode);
   const setViewMode = useNavStore((s) => s.setSessionViewMode);
   const [composerHeight, setComposerHeight] = useState(128);
+  const chatStageRef = useRef<HTMLDivElement>(null);
+  const timelineScrollRef = useRef<HTMLDivElement>(null);
   const [visitedViews, setVisitedViews] = useState<ReadonlySet<SessionViewMode>>(
     () => new Set<SessionViewMode>(["chat", viewMode]),
   );
@@ -62,6 +65,7 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
       )}
 
       <div
+        ref={chatStageRef}
         aria-hidden={!chatViewActive}
         className={chatViewActive ? "relative min-h-0 flex-1 overflow-hidden" : "hidden"}
       >
@@ -74,10 +78,16 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
           autoFollow={prefs.autoScroll}
           bottomInset={composerHeight + 24}
           visible={visible && chatViewActive}
+          scrollElementRef={timelineScrollRef}
           onRegenerate={(id) => void chat.regenerateMessage(node.client, id)}
           onDelete={(id) => void chat.deleteMessage(node.client, id)}
           onSelectVersion={(vid) => void chat.selectVersion(node.client, vid)}
           onA2uiAction={(actionText) => void chat.sendMessage(node.client, actionText)}
+        />
+
+        <ChatColumnResizeHandles
+          stageRef={chatStageRef}
+          scrollElementRef={timelineScrollRef}
         />
 
         <ComposerBar

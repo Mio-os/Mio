@@ -295,7 +295,7 @@ export function ChatSidebar({
         />
 
         {/* 2. 上中：当前工作区时间线会话目录（1:1 对齐安卓：置顶 + 自然日统一主题色分区头 + 无左图标扁胶囊行） */}
-        <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3 pt-0.5">
+        <div className="mio-scroll-hidden min-h-0 flex-1 overflow-y-auto px-2 pb-3 pt-0.5">
           {groups.length > 0 && (
             <div className="flex flex-col gap-1">
               {groups.map((group) => (

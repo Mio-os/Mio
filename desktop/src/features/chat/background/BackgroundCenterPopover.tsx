@@ -135,7 +135,7 @@ export function BackgroundCenterPopover({
             <AppIcons.Close className="h-4 w-4" />
           </button>
         </div>
-        <div className="max-h-[360px] overflow-y-auto p-3">
+        <div className="mio-scroll-hidden max-h-[360px] overflow-y-auto p-3">
           {subagents.length === 0 ? (
             <EmptyState className="py-8" />
           ) : (
@@ -176,7 +176,7 @@ export function BackgroundCenterPopover({
             <AppIcons.Close className="h-4 w-4" />
           </button>
         </div>
-        <div className="max-h-[360px] overflow-y-auto p-3">
+        <div className="mio-scroll-hidden max-h-[360px] overflow-y-auto p-3">
           {jobs.length === 0 ? (
             <EmptyState className="py-8" />
           ) : (

@@ -167,7 +167,7 @@ export function LiveFlowInspector({
         />
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-3.5">
+      <div className="mio-scroll-hidden min-h-0 flex-1 overflow-y-auto p-3.5">
         {pane === "pulse" ? (
           recentFlows.length === 0 ? (
             <EmptyState label="暂无脉冲（发送消息或后台触发任务后实时点亮）" />

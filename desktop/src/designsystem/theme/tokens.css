@@ -58,8 +58,8 @@
   --mio-icon-md: 20px;
   --mio-icon-lg: 22px;
 
-  /* 流体内容列宽（窄窗 100% 自适应不硬切，宽屏优雅伸展不过度拉伸） */
-  --mio-chat-column: min(100%, clamp(560px, 76%, 1040px));
+  /* 流体内容列宽（窄窗 100% 自适应不硬切，宽屏舒展并支持边缘自由拖拽调节） */
+  --mio-chat-column: min(100%, clamp(600px, 82%, 1120px));
   --mio-page-column: min(100%, clamp(520px, 90%, 1240px));
 
   /* 聊天正文排版变量（由 preferencesStore 实时同步） */
@@ -468,7 +468,7 @@ pre,
   animation: mio-flow-trail-fade 650ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-/* 细腻滚动条 */
+/* 细腻滚动条（全局基线） */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -482,6 +482,72 @@ pre,
 }
 ::-webkit-scrollbar-thumb:hover {
   background: color-mix(in srgb, var(--mio-text-muted) 44%, transparent);
+}
+
+/* 侧边栏/紧凑浮层无滚动条（保留滚轮与触控板顺滑滚动，零占宽、零横向抖动） */
+.mio-scroll-hidden {
+  scrollbar-width: none;
+}
+.mio-scroll-hidden::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+/* 主内容区隐身占位滚动条（恒定预留 6px 透明轨道，内容展开可滚时 0px 横移；悬停才柔和显形） */
+.mio-scroll-reserved {
+  overflow-y: scroll;
+}
+.mio-scroll-reserved::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.mio-scroll-reserved::-webkit-scrollbar-track {
+  background: transparent;
+}
+.mio-scroll-reserved::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 999px;
+}
+.mio-scroll-reserved:hover::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--mio-text-muted) 28%, transparent);
+}
+.mio-scroll-reserved::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--mio-text-muted) 48%, transparent);
+}
+
+/* 内容列左右宽距拖拽手柄（平时隐形，悬停显现柔和纵条，拖拽时全高主题色参考线） */
+.mio-col-resize-handle {
+  cursor: col-resize;
+  touch-action: none;
+}
+.mio-col-resize-handle::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 3px;
+  height: 44px;
+  border-radius: 999px;
+  transform: translate(-50%, -50%) scaleY(0.7);
+  background: transparent;
+  transition:
+    background-color 150ms ease,
+    height 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.mio-col-resize-handle:hover::before {
+  height: 80px;
+  transform: translate(-50%, -50%) scaleY(1);
+  background: color-mix(in srgb, var(--mio-accent) 46%, transparent);
+}
+.mio-col-resize-handle[data-dragging="true"]::before {
+  top: 14px;
+  bottom: 18px;
+  height: auto;
+  width: 2px;
+  transform: translateX(-50%);
+  background: color-mix(in srgb, var(--mio-accent) 68%, transparent);
 }
 
 /* Markdown & KaTeX 精排 */
