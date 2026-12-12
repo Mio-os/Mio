@@ -3,6 +3,7 @@ import { getShellCapabilities, splitDeclaredCapabilities } from "@/api/capabilit
 import { getLocalSidecarStatus, type SidecarStatus } from "@/api/localSidecar";
 import type { SavedNodeProfile } from "@/api/types";
 import { CardGroup } from "@/designsystem/components/CardGroup";
+import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
 import { EntityCard } from "@/designsystem/components/EntityCard";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { ListRow } from "@/designsystem/components/ListRow";
@@ -25,6 +26,7 @@ export function NodesSection({ onConnect, createSignal }: NodesSectionProps) {
   const chat = useChatStore();
 
   const [editing, setEditing] = useState<SavedNodeProfile | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<SavedNodeProfile | null>(null);
   const [sidecarStatus, setSidecarStatus] = useState<SidecarStatus | null>(null);
   const lastSignalRef = useRef(createSignal);
   const shellCaps = useMemo(() => getShellCapabilities(), []);
@@ -232,7 +234,7 @@ export function NodesSection({ onConnect, createSignal }: NodesSectionProps) {
                       label="删除节点"
                       size="sm"
                       danger
-                      onClick={() => node.removeNode(item.id)}
+                      onClick={() => setDeleteTarget(item)}
                     >
                       <AppIcons.Delete className="h-3.5 w-3.5" />
                     </IconButton>
@@ -293,6 +295,24 @@ export function NodesSection({ onConnect, createSignal }: NodesSectionProps) {
           </>
         )}
       </ModalDialog>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title="删除服务器节点？"
+        description={
+          deleteTarget
+            ? `确定从本机列表中移除节点「${deleteTarget.name}」（${deleteTarget.baseUrl}）？`
+            : undefined
+        }
+        confirmLabel="删除"
+        danger
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => {
+          if (!deleteTarget) return;
+          node.removeNode(deleteTarget.id);
+          setDeleteTarget(null);
+        }}
+      />
     </div>
   );
 }

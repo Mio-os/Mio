@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { KnowledgeBase, KnowledgeDocument, KnowledgeSearchHit } from "@/api/configTypes";
 import { CardGroup } from "@/designsystem/components/CardGroup";
+import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { ListRow } from "@/designsystem/components/ListRow";
@@ -28,6 +29,8 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
   const [renamingDoc, setRenamingDoc] = useState<{ id: string; name: string } | null>(null);
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<KnowledgeSearchHit[]>([]);
+  const [deleteKbTarget, setDeleteKbTarget] = useState<KnowledgeBase | null>(null);
+  const [deleteDocTarget, setDeleteDocTarget] = useState<KnowledgeDocument | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const lastSignalRef = useRef(createSignal);
@@ -134,7 +137,7 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
                   label="删除知识库"
                   size="sm"
                   danger
-                  onClick={() => void client.deleteKnowledgeBase(b.id).then(() => reload())}
+                  onClick={() => setDeleteKbTarget(b)}
                 >
                   <AppIcons.Delete className="h-3.5 w-3.5" />
                 </IconButton>
@@ -291,11 +294,7 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
                           label="删除文档"
                           size="sm"
                           danger
-                          onClick={() =>
-                            void client
-                              .deleteKnowledgeDocument(d.id)
-                              .then(() => refreshActiveBase(activeBase.id))
-                          }
+                          onClick={() => setDeleteDocTarget(d)}
                         >
                           <AppIcons.Delete className="h-3.5 w-3.5" />
                         </IconButton>
@@ -338,6 +337,49 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
           </>
         )}
       </ModalDialog>
+
+      <ConfirmDialog
+        open={deleteKbTarget !== null}
+        title="删除知识库？"
+        description={
+          deleteKbTarget
+            ? `确定删除知识库「${deleteKbTarget.name}」及其全部文档与向量索引？此操作不可撤销。`
+            : undefined
+        }
+        confirmLabel="删除"
+        danger
+        onClose={() => setDeleteKbTarget(null)}
+        onConfirm={async () => {
+          if (!client || !deleteKbTarget) return;
+          const target = deleteKbTarget;
+          setDeleteKbTarget(null);
+          await client.deleteKnowledgeBase(target.id);
+          if (activeBase?.id === target.id) setActiveBase(null);
+          await reload();
+          setNotice(`已删除知识库：${target.name}`);
+        }}
+      />
+
+      <ConfirmDialog
+        open={deleteDocTarget !== null}
+        title="删除知识文档？"
+        description={
+          deleteDocTarget
+            ? `确定从知识库中删除文档「${deleteDocTarget.name}」及其索引分块？`
+            : undefined
+        }
+        confirmLabel="删除"
+        danger
+        onClose={() => setDeleteDocTarget(null)}
+        onConfirm={async () => {
+          if (!client || !activeBase || !deleteDocTarget) return;
+          const doc = deleteDocTarget;
+          setDeleteDocTarget(null);
+          await client.deleteKnowledgeDocument(doc.id);
+          await refreshActiveBase(activeBase.id);
+          setNotice(`已删除文档：${doc.name}`);
+        }}
+      />
     </div>
   );
 }

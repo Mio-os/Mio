@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
 import { EntityCard } from "@/designsystem/components/EntityCard";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
@@ -26,6 +27,7 @@ interface PetsPageProps {
 export function PetsPage({ visible = true }: PetsPageProps) {
   const [tab, setTab] = useState<PetsTab>("stage");
   const [auditionPack, setAuditionPack] = useState<LoadedPetPack | null>(null);
+  const [deletePackTarget, setDeletePackTarget] = useState<PetPackEntry | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const pet = usePetStore();
@@ -277,7 +279,7 @@ export function PetsPage({ visible = true }: PetsPageProps) {
                           danger
                           onClick={(e) => {
                             e.stopPropagation();
-                            void pet.removePack(entry.id);
+                            setDeletePackTarget(entry);
                           }}
                         >
                           <AppIcons.Delete className="h-3.5 w-3.5" />
@@ -393,6 +395,25 @@ export function PetsPage({ visible = true }: PetsPageProps) {
           </>
         )}
       </ModalDialog>
+
+      <ConfirmDialog
+        open={deletePackTarget !== null}
+        title="删除动画包？"
+        description={
+          deletePackTarget
+            ? `确定删除自定义动画包「${deletePackTarget.name}」？若正在使用将自动回退至内置形象。`
+            : undefined
+        }
+        confirmLabel="删除"
+        danger
+        onClose={() => setDeletePackTarget(null)}
+        onConfirm={() => {
+          if (!deletePackTarget) return;
+          const id = deletePackTarget.id;
+          setDeletePackTarget(null);
+          void pet.removePack(id);
+        }}
+      />
     </div>
   );
 }

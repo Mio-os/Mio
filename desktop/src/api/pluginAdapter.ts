@@ -3,7 +3,11 @@ import type {
   PluginManifest,
   PluginPermissionTier,
   PluginRiskReport,
+  PluginRuntimeSpec,
+  PluginSettingSpec,
+  PluginSettingType,
   PluginToolSpec,
+  PluginUiSpec,
   StagedPlugin,
 } from "./configTypes";
 
@@ -56,6 +60,55 @@ export function derivePluginRisk(manifest: PluginManifest): PluginRiskReport {
   };
 }
 
+const VALID_SETTING_TYPES = new Set<PluginSettingType>([
+  "text",
+  "secret",
+  "boolean",
+  "select",
+  "assistant",
+  "session",
+]);
+
+function normalizeSettingSpec(raw: unknown): PluginSettingSpec | null {
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw as Record<string, unknown>;
+  const key = String(o.key ?? "").trim();
+  if (!key) return null;
+  const rawType = String(o.type ?? "text").trim().toLowerCase() as PluginSettingType;
+  const type: PluginSettingType = VALID_SETTING_TYPES.has(rawType) ? rawType : "text";
+  return {
+    key,
+    label: typeof o.label === "string" ? o.label : "",
+    type,
+    description: typeof o.description === "string" ? o.description : "",
+    required: Boolean(o.required),
+    default: o.default !== undefined && o.default !== null ? String(o.default) : "",
+    options: Array.isArray(o.options) ? o.options.map((x) => String(x)) : [],
+  };
+}
+
+function normalizeUiSpec(raw: unknown): PluginUiSpec | null {
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw as Record<string, unknown>;
+  const entry = typeof o.entry === "string" && o.entry.trim() ? o.entry.trim() : "ui/index.html";
+  return {
+    title: typeof o.title === "string" ? o.title : "",
+    entry,
+  };
+}
+
+function normalizeRuntimeSpec(raw: unknown): PluginRuntimeSpec | null {
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw as Record<string, unknown>;
+  return {
+    onStart: typeof o.onStart === "string" ? o.onStart : null,
+    onPoll: typeof o.onPoll === "string" ? o.onPoll : null,
+    pollIntervalMs: typeof o.pollIntervalMs === "number" ? o.pollIntervalMs : 3_000,
+    onEvent: typeof o.onEvent === "string" ? o.onEvent : null,
+    events: Array.isArray(o.events) ? o.events.map((x) => String(x)) : [],
+  };
+}
+
 export function parsePluginManifestJson(
   manifestJson?: string | null,
   fallback?: Partial<PluginManifest> | null,
@@ -77,6 +130,11 @@ export function parsePluginManifestJson(
     ? (src.tools.filter((t) => t && typeof t === "object") as PluginToolSpec[])
     : [];
   const hooks = Array.isArray(src.hooks) ? src.hooks : [];
+  const settings = Array.isArray(src.settings)
+    ? src.settings.map(normalizeSettingSpec).filter((s): s is PluginSettingSpec => s !== null)
+    : [];
+  const ui = normalizeUiSpec(src.ui);
+  const runtime = normalizeRuntimeSpec(src.runtime);
 
   return {
     id: String(src.id ?? ""),
@@ -87,6 +145,9 @@ export function parsePluginManifestJson(
     permissions,
     tools,
     hooks,
+    settings,
+    runtime,
+    ui,
   };
 }
 

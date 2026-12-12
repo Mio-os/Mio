@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { AdvancedImageProfile, AdvancedImageProtocol } from "@/api/configTypes";
 import { CardGroup } from "@/designsystem/components/CardGroup";
+import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { EntityIcon } from "@/designsystem/components/EntityIcon";
 import { IconButton } from "@/designsystem/components/IconButton";
@@ -32,6 +33,7 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
   const [comfyBusy, setComfyBusy] = useState(false);
   const [comfyMsg, setComfyMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<AdvancedImageProfile | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const lastSignalRef = useRef(createSignal);
@@ -178,7 +180,7 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
                   label="删除图像渠道"
                   size="sm"
                   danger
-                  onClick={() => void client.deleteImageProfile(item.id).then(() => reload())}
+                  onClick={() => setDeleteTarget(item)}
                 >
                   <AppIcons.Delete className="h-3.5 w-3.5" />
                 </IconButton>
@@ -354,6 +356,25 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
           </>
         )}
       </ModalDialog>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title="删除图像生成渠道？"
+        description={
+          deleteTarget ? `确定删除图像渠道「${deleteTarget.name}」？此操作不可撤销。` : undefined
+        }
+        confirmLabel="删除"
+        danger
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={async () => {
+          if (!client || !deleteTarget) return;
+          const target = deleteTarget;
+          setDeleteTarget(null);
+          await client.deleteImageProfile(target.id);
+          await reload();
+          setNotice(`已删除图像渠道：${target.name}`);
+        }}
+      />
     </div>
   );
 }

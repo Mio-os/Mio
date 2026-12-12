@@ -8,8 +8,9 @@ import { ModalDialog } from "@/designsystem/components/ModalDialog";
 import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useNodeStore } from "@/store/nodeStore";
-import { ConfirmDialog, FIELD_CLS, FieldLabel, GHOST_BTN_CLS, PRIMARY_BTN_CLS, StatusBanner } from "@/designsystem";
+import { ConfirmDialog, GHOST_BTN_CLS, PRIMARY_BTN_CLS, StatusBanner } from "@/designsystem";
 import { DisconnectedCard } from "@/shared/node/DisconnectedCard";
+import { PluginConfigModal } from "./PluginConfigModal";
 import { PluginUiModal } from "./PluginUiModal";
 
 interface PluginsSectionProps {
@@ -58,10 +59,6 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
   const [stagingBusy, setStagingBusy] = useState(false);
 
   const [configTarget, setConfigTarget] = useState<InstalledPlugin | null>(null);
-  const [configEntries, setConfigEntries] = useState<Array<{ key: string; value: string }>>([]);
-  const [newKey, setNewKey] = useState("");
-  const [newVal, setNewVal] = useState("");
-  const [savingConfig, setSavingConfig] = useState(false);
 
   const [uninstallTarget, setUninstallTarget] = useState<InstalledPlugin | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -143,39 +140,6 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
     }
   }
 
-  async function openConfig(plugin: InstalledPlugin) {
-    if (!client) return;
-    setError(null);
-    setConfigTarget(plugin);
-    setNewKey("");
-    setNewVal("");
-    try {
-      const map = await client.getPluginConfig(plugin.manifest.id);
-      setConfigEntries(Object.entries(map).map(([key, value]) => ({ key, value })));
-    } catch (e) {
-      setConfigEntries([]);
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  }
-
-  async function handleSaveConfigRow(key: string, value: string) {
-    if (!client || !configTarget || !key.trim()) return;
-    setSavingConfig(true);
-    setError(null);
-    try {
-      await client.setPluginConfig(configTarget.manifest.id, key.trim(), value);
-      const map = await client.getPluginConfig(configTarget.manifest.id);
-      setConfigEntries(Object.entries(map).map(([k, v]) => ({ key: k, value: v })));
-      setNewKey("");
-      setNewVal("");
-      setNotice(`已保存配置项：${key.trim()}`);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setSavingConfig(false);
-    }
-  }
-
   async function handleConfirmUninstall() {
     if (!client || !uninstallTarget) return;
     const id = uninstallTarget.manifest.id;
@@ -212,17 +176,6 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
 
       <CardGroup
         title={`已安装插件（${plugins.length}）`}
-        titleAction={
-          <button
-            type="button"
-            disabled={stagingBusy}
-            onClick={() => fileInputRef.current?.click()}
-            className={`${GHOST_BTN_CLS} inline-flex items-center gap-1.5`}
-          >
-            <AppIcons.Import className="h-3.5 w-3.5" />
-            <span>从 ZIP 安装</span>
-          </button>
-        }
         bodyClassName="flex flex-col gap-2.5"
       >
 
@@ -295,29 +248,32 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
                   </div>
 
                   <div className="flex shrink-0 items-center gap-1.5">
-                    {p.enabled && (
+                    {Boolean(p.manifest?.ui) && p.enabled && (
                       <button
                         type="button"
+                        disabled={p.uiEnabled === false}
                         onClick={() => setUiModalPlugin(p)}
-                        className={GHOST_BTN_CLS}
+                        className={`${GHOST_BTN_CLS} disabled:opacity-45`}
                       >
                         界面
                       </button>
                     )}
-                    <button
-                      type="button"
-                      title={p.uiEnabled !== false ? "点击禁用插件界面" : "点击启用插件界面"}
-                      onClick={() =>
-                        void client
-                          .togglePluginUi(id, p.uiEnabled === false)
-                          .then(() => reload())
-                          .catch((e) => setError(e instanceof Error ? e.message : String(e)))
-                      }
-                      className={GHOST_BTN_CLS}
-                    >
-                      {p.uiEnabled !== false ? "UI开" : "UI关"}
-                    </button>
-                    <IconButton label="插件配置" size="sm" onClick={() => void openConfig(p)}>
+                    {Boolean(p.manifest?.ui) && (
+                      <button
+                        type="button"
+                        title={p.uiEnabled !== false ? "点击禁用插件界面" : "点击启用插件界面"}
+                        onClick={() =>
+                          void client
+                            .togglePluginUi(id, p.uiEnabled === false)
+                            .then(() => reload())
+                            .catch((e) => setError(e instanceof Error ? e.message : String(e)))
+                        }
+                        className={GHOST_BTN_CLS}
+                      >
+                        {p.uiEnabled !== false ? "UI开" : "UI关"}
+                      </button>
+                    )}
+                    <IconButton label="插件配置" size="sm" onClick={() => setConfigTarget(p)}>
                       <AppIcons.ConfigBox className="h-4 w-4" />
                     </IconButton>
                     <TactileSwitch
@@ -464,90 +420,16 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
         )}
       </ModalDialog>
 
-      {/* 插件键值配置弹窗 */}
-      <ModalDialog
-        open={Boolean(configTarget)}
+      {/* 插件 Schema / 键值配置弹窗 */}
+      <PluginConfigModal
+        plugin={configTarget}
         onClose={() => setConfigTarget(null)}
-        maxWidthClass="max-w-[480px]"
-      >
-        {configTarget && (
-          <>
-            <div className="flex h-[52px] items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
-              <span className="truncate text-[15px] font-semibold text-[var(--mio-text)]">
-                配置：{configTarget.manifest.name || configTarget.manifest.id}
-              </span>
-              <IconButton label="关闭" size="sm" onClick={() => setConfigTarget(null)}>
-                <AppIcons.Close className="h-4 w-4" />
-              </IconButton>
-            </div>
-            <div className="flex flex-col gap-3.5 p-5">
-              {configEntries.length === 0 ? (
-                <EmptyState className="py-4" />
-              ) : (
-                <div className="flex max-h-[220px] flex-col gap-2 overflow-y-auto">
-                  {configEntries.map((row, idx) => (
-                    <div key={row.key} className="flex items-center gap-2">
-                      <span className="w-[120px] shrink-0 truncate font-mono text-[12px] text-[var(--mio-text-muted)]">
-                        {row.key}
-                      </span>
-                      <input
-                        value={row.value}
-                        onChange={(e) => {
-                          const v = e.target.value;
-                          setConfigEntries((prev) =>
-                            prev.map((it, i) => (i === idx ? { ...it, value: v } : it)),
-                          );
-                        }}
-                        className={`${FIELD_CLS} font-mono`}
-                      />
-                      <button
-                        type="button"
-                        disabled={savingConfig}
-                        onClick={() => void handleSaveConfigRow(row.key, row.value)}
-                        className={GHOST_BTN_CLS}
-                      >
-                        保存
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              <div className="h-px bg-[var(--mio-border)]/70" />
-              <div className="grid grid-cols-2 gap-2">
-                <FieldLabel label="新增键名">
-                  <input
-                    value={newKey}
-                    onChange={(e) => setNewKey(e.target.value)}
-                    placeholder="api_key"
-                    className={`${FIELD_CLS} font-mono`}
-                  />
-                </FieldLabel>
-                <FieldLabel label="配置值">
-                  <input
-                    value={newVal}
-                    onChange={(e) => setNewVal(e.target.value)}
-                    className={`${FIELD_CLS} font-mono`}
-                  />
-                </FieldLabel>
-              </div>
-              <div className="flex justify-end gap-2">
-                <button type="button" onClick={() => setConfigTarget(null)} className={GHOST_BTN_CLS}>
-                  关闭
-                </button>
-                <button
-                  type="button"
-                  disabled={savingConfig || !newKey.trim()}
-                  onClick={() => void handleSaveConfigRow(newKey, newVal)}
-                  className={PRIMARY_BTN_CLS}
-                >
-                  添加配置
-                </button>
-              </div>
-            </div>
-          </>
-        )}
-      </ModalDialog>
+        onNotice={(msg) => {
+          setError(null);
+          setNotice(msg);
+        }}
+        onError={(msg) => setError(msg)}
+      />
 
       <ConfirmDialog
         open={Boolean(uninstallTarget)}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { TtsPlaybackMode, VoiceProfile, VoiceProtocol } from "@/api/configTypes";
 import type { GeminiVoice } from "@/api/runtimeTypes";
 import { CardGroup } from "@/designsystem/components/CardGroup";
+import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { EntityIcon } from "@/designsystem/components/EntityIcon";
 import { IconButton } from "@/designsystem/components/IconButton";
@@ -46,6 +47,7 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
   const client = useNodeStore((s) => s.client);
   const [allVoices, setAllVoices] = useState<VoiceProfile[]>([]);
   const [draft, setDraft] = useState<VoiceProfile | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<VoiceProfile | null>(null);
   const [busy, setBusy] = useState(false);
   const [geminiVoices, setGeminiVoices] = useState<GeminiVoice[]>([]);
   const [loadingGemini, setLoadingGemini] = useState(false);
@@ -253,9 +255,7 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
                     label="删除语音渠道"
                     size="sm"
                     danger
-                    onClick={() =>
-                      void persistVoices(allVoices.filter((x) => x.id !== v.id), "已删除渠道")
-                    }
+                    onClick={() => setDeleteTarget(v)}
                   >
                     <AppIcons.Delete className="h-3.5 w-3.5" />
                   </IconButton>
@@ -493,6 +493,26 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
           </>
         )}
       </ModalDialog>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title="删除语音渠道？"
+        description={
+          deleteTarget
+            ? `确定删除语音渠道「${deleteTarget.name || deleteTarget.model || deleteTarget.id}」？`
+            : undefined
+        }
+        confirmLabel="删除"
+        danger
+        busy={busy}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => {
+          if (!deleteTarget) return;
+          const id = deleteTarget.id;
+          setDeleteTarget(null);
+          void persistVoices(allVoices.filter((x) => x.id !== id), "已删除渠道");
+        }}
+      />
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { GalleryImageStorage, MediaImageEntry } from "@/api/configTypes";
 import type { MediaImageInfo } from "@/api/runtimeTypes";
 import { CardGroup } from "@/designsystem/components/CardGroup";
+import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { ListRow } from "@/designsystem/components/ListRow";
@@ -22,6 +23,7 @@ export function MediaSection() {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewInfo, setPreviewInfo] = useState<MediaImageInfo | null>(null);
   const [loadingPreview, setLoadingPreview] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<MediaImageEntry | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -101,19 +103,13 @@ export function MediaSection() {
               stopTrailingPropagation
               onClick={() => setPreviewTarget(img)}
               title={<span className="font-mono text-[12px]">{img.reference}</span>}
-              subtitle={`${img.width && img.height ? `${img.width}×${img.height} · ` : ""}${new Date(img.time).toLocaleString()}`}
+              subtitle={`${img.width && img.height ? `${img.width}×${img.height} · ` : ""}${img.time ? new Date(img.time).toLocaleString() : "—"}`}
               trailing={
                 <IconButton
                   label="删除媒体"
                   size="sm"
                   danger
-                  onClick={() =>
-                    void client.deleteMediaImages([img.reference]).then(() => {
-                      setNotice("已删除媒体条目");
-                      if (previewTarget?.reference === img.reference) setPreviewTarget(null);
-                      return reload();
-                    })
-                  }
+                  onClick={() => setDeleteTarget(img)}
                 >
                   <AppIcons.Delete className="h-3.5 w-3.5" />
                 </IconButton>
@@ -195,7 +191,9 @@ export function MediaSection() {
                     <div className="flex justify-between gap-2 py-2">
                       <span className="text-[var(--mio-text-muted)]">时间</span>
                       <span className="text-[var(--mio-text)]">
-                        {new Date(previewInfo?.time ?? previewTarget.time).toLocaleString()}
+                        {previewInfo?.time ?? previewTarget.time
+                          ? new Date((previewInfo?.time ?? previewTarget.time) as number).toLocaleString()
+                          : "—"}
                       </span>
                     </div>
                   </div>
@@ -205,6 +203,28 @@ export function MediaSection() {
           </>
         )}
       </ModalDialog>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title="删除媒体条目？"
+        description={
+          deleteTarget
+            ? `确定永久删除媒体「${deleteTarget.reference}」？此操作不可撤销。`
+            : undefined
+        }
+        confirmLabel="删除"
+        danger
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={async () => {
+          if (!client || !deleteTarget) return;
+          const target = deleteTarget;
+          setDeleteTarget(null);
+          await client.deleteMediaImages([target.reference]);
+          setNotice("已删除媒体条目");
+          if (previewTarget?.reference === target.reference) setPreviewTarget(null);
+          await reload();
+        }}
+      />
     </div>
   );
 }

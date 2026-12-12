@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { VideoProfile, VideoProtocol } from "@/api/configTypes";
 import { CardGroup } from "@/designsystem/components/CardGroup";
+import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { EntityIcon } from "@/designsystem/components/EntityIcon";
 import { IconButton } from "@/designsystem/components/IconButton";
@@ -33,6 +34,7 @@ export function VideoProvidersSection({ createSignal }: VideoProvidersSectionPro
   const [list, setList] = useState<VideoProfile[]>([]);
   const [draft, setDraft] = useState<{ profile: VideoProfile; apiKey: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<VideoProfile | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const lastSignalRef = useRef(createSignal);
@@ -132,7 +134,7 @@ export function VideoProvidersSection({ createSignal }: VideoProvidersSectionPro
                   label="删除视频渠道"
                   size="sm"
                   danger
-                  onClick={() => void client.deleteVideoProfile(item.id).then(() => reload())}
+                  onClick={() => setDeleteTarget(item)}
                 >
                   <AppIcons.Delete className="h-3.5 w-3.5" />
                 </IconButton>
@@ -276,6 +278,25 @@ export function VideoProvidersSection({ createSignal }: VideoProvidersSectionPro
           </>
         )}
       </ModalDialog>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title="删除视频生成渠道？"
+        description={
+          deleteTarget ? `确定删除视频渠道「${deleteTarget.name}」？此操作不可撤销。` : undefined
+        }
+        confirmLabel="删除"
+        danger
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={async () => {
+          if (!client || !deleteTarget) return;
+          const target = deleteTarget;
+          setDeleteTarget(null);
+          await client.deleteVideoProfile(target.id);
+          await reload();
+          setNotice(`已删除视频渠道：${target.name}`);
+        }}
+      />
     </div>
   );
 }

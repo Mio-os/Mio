@@ -78,6 +78,7 @@ interface PageCacheState {
   nodeId: string;
   usageStats: UsageStats | null;
   usageUpdatedAt: number;
+  usageLoading: boolean;
   sessionLogs: Record<string, CachedSessionLogs>;
   subagents: Record<string, CachedSubagents>;
   backgroundJobs: BackgroundJobSnapshot[];
@@ -115,6 +116,7 @@ export const usePageCacheStore = create<PageCacheState>((set, get) => ({
   nodeId: "",
   usageStats: null,
   usageUpdatedAt: 0,
+  usageLoading: false,
   sessionLogs: {},
   subagents: {},
   backgroundJobs: [],
@@ -131,6 +133,7 @@ export const usePageCacheStore = create<PageCacheState>((set, get) => ({
       nodeId,
       usageStats: readUsageSnapshot(nodeId),
       usageUpdatedAt: 0,
+      usageLoading: false,
       sessionLogs: {},
       subagents: {},
       backgroundJobs: [],
@@ -154,13 +157,17 @@ export const usePageCacheStore = create<PageCacheState>((set, get) => ({
       return cur.usageStats;
     }
     return dedupe(`usage:${nodeId}`, async () => {
+      if (get().usageStats === null) {
+        set({ usageLoading: true });
+      }
       try {
         const fresh = await client.getUsageStats();
         if (!fresh || get().nodeId !== nodeId) return get().usageStats;
         writeUsageSnapshot(nodeId, fresh);
-        set({ usageStats: fresh, usageUpdatedAt: Date.now() });
+        set({ usageStats: fresh, usageUpdatedAt: Date.now(), usageLoading: false });
         return fresh;
       } catch {
+        set({ usageLoading: false });
         return get().usageStats;
       }
     });

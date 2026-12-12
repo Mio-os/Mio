@@ -3,6 +3,7 @@ import { hasNodeCapability } from "@/api/capabilities";
 import type { WorkEnv } from "@/api/configTypes";
 import type { WorkEnvExtension } from "@/api/runtimeTypes";
 import { CardGroup } from "@/designsystem/components/CardGroup";
+import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { ListRow } from "@/designsystem/components/ListRow";
@@ -35,6 +36,7 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
   const [createOpen, setCreateOpen] = useState(false);
   const [name, setName] = useState("");
   const [creating, setCreating] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<WorkEnv | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const lastSignalRef = useRef(createSignal);
@@ -164,7 +166,7 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
                     label="删除容器"
                     size="sm"
                     danger
-                    onClick={() => void client.deleteWorkEnv(w.id).then(() => reload())}
+                    onClick={() => setDeleteTarget(w)}
                   >
                     <AppIcons.Delete className="h-3.5 w-3.5" />
                   </IconButton>
@@ -277,6 +279,27 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
           </>
         )}
       </ModalDialog>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title="删除脚本容器？"
+        description={
+          deleteTarget
+            ? `确定删除脚本容器「${deleteTarget.name}」及其内部隔离文件？此操作不可撤销。`
+            : undefined
+        }
+        confirmLabel="删除"
+        danger
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={async () => {
+          if (!client || !deleteTarget) return;
+          const target = deleteTarget;
+          setDeleteTarget(null);
+          await client.deleteWorkEnv(target.id);
+          await reload();
+          setNotice(`已删除脚本容器：${target.name}`);
+        }}
+      />
     </div>
   );
 }

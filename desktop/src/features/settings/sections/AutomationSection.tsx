@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { AutomationTask, AutomationTrigger } from "@/api/configTypes";
 import { CardGroup } from "@/designsystem/components/CardGroup";
+import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { ListRow } from "@/designsystem/components/ListRow";
@@ -42,6 +43,7 @@ export function AutomationSection({ createSignal }: AutomationSectionProps) {
   const [editing, setEditing] = useState<AutomationTask | null>(null);
   const [execError, setExecError] = useState<string | null>(null);
   const [dailyTime, setDailyTime] = useState("09:00");
+  const [deleteTarget, setDeleteTarget] = useState<AutomationTask | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const lastSignalRef = useRef(createSignal);
@@ -218,7 +220,7 @@ export function AutomationSection({ createSignal }: AutomationSectionProps) {
                     label="删除任务"
                     size="sm"
                     danger
-                    onClick={() => void client.deleteAutomation(t.id).then(() => reload())}
+                    onClick={() => setDeleteTarget(t)}
                   >
                     <AppIcons.Delete className="h-3.5 w-3.5" />
                   </IconButton>
@@ -289,6 +291,25 @@ export function AutomationSection({ createSignal }: AutomationSectionProps) {
           </>
         )}
       </ModalDialog>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title="删除自动化任务？"
+        description={
+          deleteTarget ? `确定删除自动化任务「${deleteTarget.title}」？` : undefined
+        }
+        confirmLabel="删除"
+        danger
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={async () => {
+          if (!client || !deleteTarget) return;
+          const target = deleteTarget;
+          setDeleteTarget(null);
+          await client.deleteAutomation(target.id);
+          await reload();
+          setNotice(`已删除任务：${target.title}`);
+        }}
+      />
     </div>
   );
 }
