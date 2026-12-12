@@ -105,7 +105,11 @@ impl Drop for CdpProcessHandle {
 
 /// 组装跨平台 Chromium/Chrome/Edge 启动参数（1:1 对齐 JVM `CdpBrowserProcess.buildLaunchArgs`）。
 pub fn build_launch_args(cfg: &CdpLaunchConfig) -> Vec<String> {
-    let mut args = Vec::with_capacity(18);
+    build_launch_args_inner(cfg, false)
+}
+
+fn build_launch_args_inner(cfg: &CdpLaunchConfig, no_sandbox: bool) -> Vec<String> {
+    let mut args = Vec::with_capacity(20);
     if !cfg.visible {
         args.push("--headless=new".to_string());
     }
@@ -123,58 +127,103 @@ pub fn build_launch_args(cfg: &CdpLaunchConfig) -> Vec<String> {
     args.push("--disable-dev-shm-usage".to_string());
     args.push("--disable-blink-features=AutomationControlled".to_string());
     args.push("--window-size=1280,800".to_string());
+    if no_sandbox {
+        args.push("--no-sandbox".to_string());
+        args.push("--disable-gpu-sandbox".to_string());
+    }
     #[cfg(target_os = "linux")]
     {
         args.push("--disable-gpu".to_string());
-        args.push("--no-sandbox".to_string());
+        if !no_sandbox {
+            args.push("--no-sandbox".to_string());
+        }
         args.push("--disable-setuid-sandbox".to_string());
     }
     args.push("about:blank".to_string());
     args
 }
 
+/// Windows 环境下 Chromium 沙箱 `CreateAlternateDesktop(kAlternateWinstation)` 返回
+/// `SBOX_ERROR_CANNOT_CREATE_WINSTATION (12)` 触发 `base::ImmediateCrash()` 的退出码（`0x80000003`）。
+const WIN_STATUS_BREAKPOINT_CODE: i32 = 0x8000_0003_u32 as i32; // -2147483645
+
+pub fn is_sandbox_init_crash(exit_code: Option<i32>, detail: &str) -> bool {
+    if exit_code == Some(WIN_STATUS_BREAKPOINT_CODE) {
+        return true;
+    }
+    let lower = detail.to_ascii_lowercase();
+    lower.contains("no-sandbox")
+        || lower.contains("sbox_error")
+        || lower.contains("winstation")
+        || lower.contains("sandbox")
+}
+
+struct SpawnAttemptError {
+    message: String,
+    exit_code: Option<i32>,
+}
+
 /// 启动托管浏览器进程并等待 CDP 调试端点就绪（15s 真实墙上时钟上限，零盲等）。
+///
+/// 优先使用 Chromium 完整默认沙箱启动；若在受限宿主机上下文（如桌面壳子进程、受限 WindowStation）
+/// 遭遇 `0x80000003`（`SBOX_ERROR_CANNOT_CREATE_WINSTATION`）等沙箱初始化崩溃，自动带
+/// `--no-sandbox --disable-gpu-sandbox` 秒级回退重试一次。
 pub async fn spawn_chrome_cdp(
     cfg: &CdpLaunchConfig,
     http: &reqwest::Client,
 ) -> Result<CdpProcessHandle, String> {
-    std::fs::create_dir_all(&cfg.profile_dir).map_err(|e| {
-        format!(
+    match spawn_chrome_once(cfg, http, false).await {
+        Ok(handle) => Ok(handle),
+        Err(first) if is_sandbox_init_crash(first.exit_code, &first.message) => {
+            tracing::warn!(
+                exit_code = ?first.exit_code,
+                "Chrome 默认沙箱初始化失败，自动以 --no-sandbox 回退重试"
+            );
+            spawn_chrome_once(cfg, http, true)
+                .await
+                .map_err(|second| format!("{}；沙箱回退重试仍失败：{}", first.message, second.message))
+        }
+        Err(first) => Err(first.message),
+    }
+}
+
+async fn spawn_chrome_once(
+    cfg: &CdpLaunchConfig,
+    http: &reqwest::Client,
+    no_sandbox: bool,
+) -> Result<CdpProcessHandle, SpawnAttemptError> {
+    std::fs::create_dir_all(&cfg.profile_dir).map_err(|e| SpawnAttemptError {
+        message: format!(
             "创建浏览器配置目录失败（{}）：{e}",
             cfg.profile_dir.display()
-        )
+        ),
+        exit_code: None,
     })?;
 
     // 清理上次遗留的 DevToolsActivePort，避免误读旧端口
     let active_port_file = cfg.profile_dir.join("DevToolsActivePort");
     let _ = std::fs::remove_file(&active_port_file);
 
-    let args = build_launch_args(cfg);
+    let args = build_launch_args_inner(cfg, no_sandbox);
     let mut cmd = Command::new(&cfg.binary);
+    // 注意：Windows 下 Chrome/Edge 本身是 GUI 子系统程序（不会闪控制台黑框），
+    // 禁止叠加 `CREATE_NO_WINDOW` 以免剥离桌面 WindowStation 上下文触发沙箱崩溃。
     cmd.args(&args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
 
-    #[cfg(target_os = "windows")]
-    {
-        // 无头模式下隐藏控制台黑框；可见窗口模式保留正常窗口创建标志
-        if !cfg.visible {
-            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            cmd.creation_flags(CREATE_NO_WINDOW);
-        }
-    }
-
-    let mut child = cmd
-        .spawn()
-        .map_err(|e| format!("启动浏览器失败（{}）：{e}", cfg.binary.display()))?;
+    let mut child = cmd.spawn().map_err(|e| SpawnAttemptError {
+        message: format!("启动浏览器失败（{}）：{e}", cfg.binary.display()),
+        exit_code: None,
+    })?;
     let pid = child.id();
 
-    let stderr = child
-        .stderr
-        .take()
-        .ok_or_else(|| "无法捕获浏览器 stderr 输出通道。".to_string())?;
+    let stderr = child.stderr.take().ok_or_else(|| SpawnAttemptError {
+        message: "无法捕获浏览器 stderr 输出通道。".to_string(),
+        exit_code: None,
+    })?;
     let mut lines = BufReader::new(stderr).lines();
     let mut stderr_buf = String::new();
     let deadline = Instant::now() + LAUNCH_TIMEOUT;
@@ -213,7 +262,10 @@ pub async fn spawn_chrome_cdp(
                             break;
                         }
                         if let Ok(Some(status)) = child.try_wait() {
-                            return Err(format_early_exit(status.code(), &stderr_buf, &cfg.profile_dir));
+                            return Err(SpawnAttemptError {
+                                message: format_early_exit(status.code(), &stderr_buf, &cfg.profile_dir),
+                                exit_code: status.code(),
+                            });
                         }
                     }
                 }
@@ -228,7 +280,10 @@ pub async fn spawn_chrome_cdp(
                         discovered_ws = Some(ws);
                         break;
                     }
-                    return Err(format_early_exit(status.code(), &stderr_buf, &cfg.profile_dir));
+                    return Err(SpawnAttemptError {
+                        message: format_early_exit(status.code(), &stderr_buf, &cfg.profile_dir),
+                        exit_code: status.code(),
+                    });
                 }
             }
         }
@@ -241,17 +296,20 @@ pub async fn spawn_chrome_cdp(
         let _ = child.start_kill();
         let _ = tokio::time::timeout(Duration::from_secs(1), child.wait()).await;
         let detail = summarize_stderr(&stderr_buf);
-        return Err(if detail.is_empty() {
-            format!(
-                "浏览器启动超时（{}s），未捕获到 CDP 调试端口（配置目录：{}）。",
-                LAUNCH_TIMEOUT.as_secs(),
-                cfg.profile_dir.display()
-            )
-        } else {
-            format!(
-                "浏览器启动超时（{}s），未捕获到 CDP 调试端口；stderr 摘要：{detail}",
-                LAUNCH_TIMEOUT.as_secs()
-            )
+        return Err(SpawnAttemptError {
+            message: if detail.is_empty() {
+                format!(
+                    "浏览器启动超时（{}s），未捕获到 CDP 调试端口（配置目录：{}）。",
+                    LAUNCH_TIMEOUT.as_secs(),
+                    cfg.profile_dir.display()
+                )
+            } else {
+                format!(
+                    "浏览器启动超时（{}s），未捕获到 CDP 调试端口；stderr 摘要：{detail}",
+                    LAUNCH_TIMEOUT.as_secs()
+                )
+            },
+            exit_code: None,
         });
     };
 
@@ -266,11 +324,19 @@ pub async fn spawn_chrome_cdp(
         if let Some(id) = pid {
             kill_process_tree(id);
         }
-        format!("解析浏览器 CDP 调试地址失败：{ws_url}")
+        SpawnAttemptError {
+            message: format!("解析浏览器 CDP 调试地址失败：{ws_url}"),
+            exit_code: None,
+        }
     })?;
 
     // 用短超时无代理 HTTP 客户端确认 /json/version 已就绪，顺带提取真实 User-Agent
-    let user_agent = verify_cdp_http_ready(http, &debug_base_url, deadline).await?;
+    let user_agent = verify_cdp_http_ready(http, &debug_base_url, deadline)
+        .await
+        .map_err(|message| SpawnAttemptError {
+            message,
+            exit_code: None,
+        })?;
 
     Ok(CdpProcessHandle {
         debug_base_url,
@@ -518,5 +584,18 @@ mod tests {
         });
         assert!(!visible.iter().any(|a| a.starts_with("--headless")));
         assert!(visible.iter().any(|a| a == "--remote-debugging-port=0"));
+
+        let fallback = build_launch_args_inner(
+            &CdpLaunchConfig {
+                binary: PathBuf::from("chrome"),
+                profile_dir: PathBuf::from("browser_profile"),
+                visible: false,
+            },
+            true,
+        );
+        assert!(fallback.iter().any(|a| a == "--no-sandbox"));
+        assert!(fallback.iter().any(|a| a == "--disable-gpu-sandbox"));
+        assert!(is_sandbox_init_crash(Some(-2147483645), ""));
+        assert!(!is_sandbox_init_crash(Some(1), "generic error"));
     }
 }
