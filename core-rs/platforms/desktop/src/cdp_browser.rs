@@ -667,11 +667,43 @@ impl BrowserBackend for CdpBrowserBackend {
     }
 
     async fn click(&self, tab_id: Option<&str>, selector: &str) -> Result<String, String> {
+        let loc_raw = self
+            .eval_string(tab_id, &crate::cdp_cursor::locator_center_js(selector))
+            .await?;
+        if let Some(loc) = crate::cdp_cursor::ElementLocateResult::parse_json(&loc_raw) {
+            if loc.found && loc.width > 0.0 && loc.height > 0.0 {
+                let visible = self
+                    .state
+                    .lock()
+                    .await
+                    .proc
+                    .as_ref()
+                    .is_some_and(|p| p.visible);
+                if visible {
+                    let _ = self.eval_string(tab_id, crate::cdp_cursor::VISUAL_CURSOR_INSTALL_JS).await;
+                }
+                let mut all_ok = true;
+                for (params, delay_ms) in crate::cdp_cursor::build_click_sequence(loc.x, loc.y, visible) {
+                    if self.send_cdp(tab_id, "Input.dispatchMouseEvent", params).await.is_err() {
+                        all_ok = false;
+                        break;
+                    }
+                    if delay_ms > 0 {
+                        tokio::time::sleep(Duration::from_millis(delay_ms)).await;
+                    }
+                }
+                if all_ok {
+                    return Ok(format!("CLICKED:{} ({:.0},{:.0})", loc.tag, loc.x, loc.y));
+                }
+            }
+        }
         let sel_json = serde_json::to_string(selector).unwrap_or_else(|_| "\"\"".into());
-        let script = format!(
-            "(function(){{ const el = document.querySelector({sel_json}); if(!el) return 'NOT_FOUND'; el.click(); return 'CLICKED:' + (el.tagName || ''); }})()"
-        );
-        let r = self.eval_string(tab_id, &script).await?;
+        let r = self
+            .eval_string(
+                tab_id,
+                &format!("(function(){{const el=document.querySelector({sel_json});if(!el)return 'NOT_FOUND';el.click();return 'CLICKED:'+(el.tagName||'');}})()"),
+            )
+            .await?;
         if r == "NOT_FOUND" {
             Err(format!("未找到元素：{selector}"))
         } else {
@@ -685,11 +717,7 @@ impl BrowserBackend for CdpBrowserBackend {
         selector: &str,
         text: &str,
     ) -> Result<String, String> {
-        let sel_json = serde_json::to_string(selector).unwrap_or_else(|_| "\"\"".into());
-        let txt_json = serde_json::to_string(text).unwrap_or_else(|_| "\"\"".into());
-        let script = format!(
-            "(function(){{ const el = document.querySelector({sel_json}); if(!el) return 'NOT_FOUND'; el.focus(); el.value = {txt_json}; el.dispatchEvent(new Event('input', {{bubbles:true}})); el.dispatchEvent(new Event('change', {{bubbles:true}})); return 'TYPED'; }})()"
-        );
+        let script = crate::cdp_cursor::react_safe_type_js(selector, text);
         let r = self.eval_string(tab_id, &script).await?;
         if r == "NOT_FOUND" {
             Err(format!("未找到输入框：{selector}"))

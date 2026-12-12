@@ -12,15 +12,17 @@ mod imp {
         CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_APARTMENTTHREADED,
     };
     use windows::Win32::UI::Accessibility::{
-        CUIAutomation, IUIAutomation, IUIAutomationElement, IUIAutomationTreeWalker,
+        CUIAutomation, IUIAutomation, IUIAutomationElement, IUIAutomationInvokePattern,
+        IUIAutomationSelectionItemPattern, IUIAutomationTogglePattern, IUIAutomationTreeWalker,
         IUIAutomationValuePattern, UIA_ButtonControlTypeId, UIA_CheckBoxControlTypeId,
         UIA_ComboBoxControlTypeId, UIA_DataGridControlTypeId, UIA_DocumentControlTypeId,
         UIA_EditControlTypeId, UIA_GroupControlTypeId, UIA_HyperlinkControlTypeId,
-        UIA_ImageControlTypeId, UIA_ListControlTypeId, UIA_ListItemControlTypeId,
-        UIA_MenuBarControlTypeId, UIA_MenuControlTypeId, UIA_MenuItemControlTypeId,
-        UIA_PaneControlTypeId, UIA_RadioButtonControlTypeId, UIA_ScrollBarControlTypeId,
-        UIA_SliderControlTypeId, UIA_SplitButtonControlTypeId, UIA_TabControlTypeId,
-        UIA_TabItemControlTypeId, UIA_TextControlTypeId, UIA_ToolBarControlTypeId,
+        UIA_ImageControlTypeId, UIA_InvokePatternId, UIA_ListControlTypeId,
+        UIA_ListItemControlTypeId, UIA_MenuBarControlTypeId, UIA_MenuControlTypeId,
+        UIA_MenuItemControlTypeId, UIA_PaneControlTypeId, UIA_RadioButtonControlTypeId,
+        UIA_ScrollBarControlTypeId, UIA_SelectionItemPatternId, UIA_SliderControlTypeId,
+        UIA_SplitButtonControlTypeId, UIA_TabControlTypeId, UIA_TabItemControlTypeId,
+        UIA_TextControlTypeId, UIA_TogglePatternId, UIA_ToolBarControlTypeId,
         UIA_TreeControlTypeId, UIA_TreeItemControlTypeId, UIA_ValuePatternId,
         UIA_WindowControlTypeId,
     };
@@ -56,6 +58,13 @@ mod imp {
         }
     }
 
+    #[derive(Debug, Clone)]
+    pub enum NonHijackInvokeOutcome {
+        Invoked { label: String, pattern: &'static str },
+        FallbackCoords { label: String, x: i32, y: i32 },
+        NotFound,
+    }
+
     enum UiaRequest {
         ScanForeground {
             full: bool,
@@ -63,6 +72,20 @@ mod imp {
         },
         SetFocusedValue {
             text: String,
+            reply: mpsc::Sender<bool>,
+        },
+        InvokeMatch {
+            text: Option<String>,
+            id: Option<String>,
+            desc: Option<String>,
+            exact: bool,
+            reply: mpsc::Sender<Result<NonHijackInvokeOutcome, String>>,
+        },
+        SetValueMatch {
+            target_text: Option<String>,
+            target_id: Option<String>,
+            target_desc: Option<String>,
+            value: String,
             reply: mpsc::Sender<bool>,
         },
     }
@@ -101,6 +124,44 @@ mod imp {
                                 };
                                 let _ = reply.send(ok);
                             }
+                            UiaRequest::InvokeMatch {
+                                text,
+                                id,
+                                desc,
+                                exact,
+                                reply,
+                            } => {
+                                let res = match &automation {
+                                    Ok(uia) => invoke_matching_inner(
+                                        uia,
+                                        text.as_deref(),
+                                        id.as_deref(),
+                                        desc.as_deref(),
+                                        exact,
+                                    ),
+                                    Err(e) => Err(e.clone()),
+                                };
+                                let _ = reply.send(res);
+                            }
+                            UiaRequest::SetValueMatch {
+                                target_text,
+                                target_id,
+                                target_desc,
+                                value,
+                                reply,
+                            } => {
+                                let ok = match &automation {
+                                    Ok(uia) => set_matching_value_inner(
+                                        uia,
+                                        target_text.as_deref(),
+                                        target_id.as_deref(),
+                                        target_desc.as_deref(),
+                                        &value,
+                                    ),
+                                    Err(_) => false,
+                                };
+                                let _ = reply.send(ok);
+                            }
                         }
                     }
                 })
@@ -123,6 +184,50 @@ mod imp {
         if worker()
             .send(UiaRequest::SetFocusedValue {
                 text: text.to_string(),
+                reply: tx,
+            })
+            .is_err()
+        {
+            return false;
+        }
+        rx.recv().unwrap_or(false)
+    }
+
+    /// 非抢占式 UIA 控件触发：优先通过 `InvokePattern` / `TogglePattern` / `SelectionItemPattern`
+    /// 直接经 COM 触发目标控件，绝不调用 `SetFocus` 也不挪动物理鼠标光标。
+    pub fn invoke_matching_element(
+        text: Option<&str>,
+        id: Option<&str>,
+        desc: Option<&str>,
+        exact: bool,
+    ) -> Result<NonHijackInvokeOutcome, String> {
+        let (tx, rx) = mpsc::channel();
+        worker()
+            .send(UiaRequest::InvokeMatch {
+                text: text.map(str::to_string),
+                id: id.map(str::to_string),
+                desc: desc.map(str::to_string),
+                exact,
+                reply: tx,
+            })
+            .map_err(|_| "UIA 工作线程已退出".to_string())?;
+        rx.recv().map_err(|_| "UIA 调用无响应".to_string())?
+    }
+
+    /// 非抢占式 UIA 输入框直写：无需点击抢焦点，直接通过 `ValuePattern::SetValue` 写入目标控件。
+    pub fn set_matching_value(
+        target_text: Option<&str>,
+        target_id: Option<&str>,
+        target_desc: Option<&str>,
+        value: &str,
+    ) -> bool {
+        let (tx, rx) = mpsc::channel();
+        if worker()
+            .send(UiaRequest::SetValueMatch {
+                target_text: target_text.map(str::to_string),
+                target_id: target_id.map(str::to_string),
+                target_desc: target_desc.map(str::to_string),
+                value: value.to_string(),
                 reply: tx,
             })
             .is_err()
@@ -251,6 +356,165 @@ mod imp {
         }
     }
 
+    fn invoke_matching_inner(
+        uia: &IUIAutomation,
+        text: Option<&str>,
+        id: Option<&str>,
+        desc: Option<&str>,
+        exact: bool,
+    ) -> Result<NonHijackInvokeOutcome, String> {
+        unsafe {
+            let hwnd = GetForegroundWindow();
+            if hwnd.is_invalid() {
+                return Err("未找到前台窗口".to_string());
+            }
+            let root = uia
+                .ElementFromHandle(hwnd)
+                .map_err(|e| format!("无法读取 UIA 根元素: {e}"))?;
+            let walker = uia
+                .ControlViewWalker()
+                .map_err(|e| format!("无法获取 UIA ControlViewWalker: {e}"))?;
+            let Some((el, label, cx, cy)) =
+                find_first_element(&walker, &root, 0, text, id, desc, exact)
+            else {
+                return Ok(NonHijackInvokeOutcome::NotFound);
+            };
+            if let Ok(inv) = el.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId)
+            {
+                if inv.Invoke().is_ok() {
+                    return Ok(NonHijackInvokeOutcome::Invoked {
+                        label,
+                        pattern: "InvokePattern",
+                    });
+                }
+            }
+            if let Ok(tog) = el.GetCurrentPatternAs::<IUIAutomationTogglePattern>(UIA_TogglePatternId)
+            {
+                if tog.Toggle().is_ok() {
+                    return Ok(NonHijackInvokeOutcome::Invoked {
+                        label,
+                        pattern: "TogglePattern",
+                    });
+                }
+            }
+            if let Ok(sel) = el
+                .GetCurrentPatternAs::<IUIAutomationSelectionItemPattern>(UIA_SelectionItemPatternId)
+            {
+                if sel.Select().is_ok() {
+                    return Ok(NonHijackInvokeOutcome::Invoked {
+                        label,
+                        pattern: "SelectionItemPattern",
+                    });
+                }
+            }
+            Ok(NonHijackInvokeOutcome::FallbackCoords {
+                label,
+                x: cx,
+                y: cy,
+            })
+        }
+    }
+
+    fn set_matching_value_inner(
+        uia: &IUIAutomation,
+        target_text: Option<&str>,
+        target_id: Option<&str>,
+        target_desc: Option<&str>,
+        value: &str,
+    ) -> bool {
+        unsafe {
+            let hwnd = GetForegroundWindow();
+            if hwnd.is_invalid() {
+                return false;
+            }
+            let Ok(root) = uia.ElementFromHandle(hwnd) else {
+                return false;
+            };
+            let Ok(walker) = uia.ControlViewWalker() else {
+                return false;
+            };
+            let Some((el, _, _, _)) =
+                find_first_element(&walker, &root, 0, target_text, target_id, target_desc, false)
+            else {
+                return false;
+            };
+            let Ok(vp) = el.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)
+            else {
+                return false;
+            };
+            if vp.CurrentIsReadOnly().map(|b| b.as_bool()).unwrap_or(true) {
+                return false;
+            }
+            vp.SetValue(&BSTR::from(value)).is_ok()
+        }
+    }
+
+    unsafe fn find_first_element(
+        walker: &IUIAutomationTreeWalker,
+        el: &IUIAutomationElement,
+        depth: usize,
+        text: Option<&str>,
+        id: Option<&str>,
+        desc: Option<&str>,
+        exact: bool,
+    ) -> Option<(IUIAutomationElement, String, i32, i32)> {
+        if depth > 8 {
+            return None;
+        }
+        let offscreen = el.CurrentIsOffscreen().map(|b| b.as_bool()).unwrap_or(false);
+        if !offscreen {
+            if let Ok(rect) = el.CurrentBoundingRectangle() {
+                if rect.right > rect.left && rect.bottom > rect.top {
+                    let cur_text = el.CurrentName().map(|b| b.to_string()).unwrap_or_default();
+                    let cur_id = el
+                        .CurrentAutomationId()
+                        .map(|b| b.to_string())
+                        .unwrap_or_default();
+                    let ct_id = el.CurrentControlType().map(|c| c.0).unwrap_or(0);
+                    let cur_desc = control_type_name(ct_id);
+                    let ok_t = text
+                        .map(|q| mio_tools::match_text(&cur_text, q, exact))
+                        .unwrap_or(true);
+                    let ok_i = id
+                        .map(|q| mio_tools::match_text(&cur_id, q, exact))
+                        .unwrap_or(true);
+                    let ok_d = desc
+                        .map(|q| mio_tools::match_text(cur_desc, q, exact))
+                        .unwrap_or(true);
+                    if ok_t && ok_i && ok_d && (text.is_some() || id.is_some() || desc.is_some()) {
+                        let label = if !cur_text.trim().is_empty() {
+                            cur_text
+                        } else if !cur_id.trim().is_empty() {
+                            cur_id
+                        } else {
+                            cur_desc.to_string()
+                        };
+                        return Some((
+                            el.clone(),
+                            label,
+                            (rect.left + rect.right) / 2,
+                            (rect.top + rect.bottom) / 2,
+                        ));
+                    }
+                }
+            }
+        }
+        if let Ok(mut child) = walker.GetFirstChildElement(el) {
+            loop {
+                if let Some(found) =
+                    find_first_element(walker, &child, depth + 1, text, id, desc, exact)
+                {
+                    return Some(found);
+                }
+                match walker.GetNextSiblingElement(&child) {
+                    Ok(next) => child = next,
+                    Err(_) => break,
+                }
+            }
+        }
+        None
+    }
+
     fn control_type_name(id: i32) -> &'static str {
         match id {
             x if x == UIA_ButtonControlTypeId.0 => "Button",
@@ -285,4 +549,7 @@ mod imp {
 }
 
 #[cfg(target_os = "windows")]
-pub use imp::{scan_foreground, try_set_focused_value, UiaNode};
+pub use imp::{
+    invoke_matching_element, scan_foreground, set_matching_value, try_set_focused_value,
+    NonHijackInvokeOutcome, UiaNode,
+};

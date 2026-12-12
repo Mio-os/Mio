@@ -104,7 +104,7 @@ async fn real_chrome_cdp_full_lifecycle_and_cookie_persistence() {
 <body>
   <h1>Hello from Real Chrome</h1>
   <input id="q" placeholder="type here" />
-  <button id="go" onclick="document.getElementById('result').textContent = 'CLICKED:' + document.getElementById('q').value;">Run</button>
+  <button id="go" onclick="document.getElementById('result').textContent = 'CLICKED:' + document.getElementById('q').value + ':TRUSTED=' + event.isTrusted;">Run</button>
   <div id="result">INIT</div>
 </body>
 </html>"#;
@@ -214,7 +214,7 @@ async fn real_chrome_cdp_full_lifecycle_and_cookie_persistence() {
     )
     .await;
     assert!(!eval_res.is_error, "eval err: {}", eval_res.text);
-    assert_eq!(eval_res.text.trim(), "CLICKED:mio-cdp-ok");
+    assert_eq!(eval_res.text.trim(), "CLICKED:mio-cdp-ok:TRUSTED=true");
 
     // 8. browser_screenshot 验证真实 PNG 截图落盘
     let shot_res = call_tool(

@@ -5,6 +5,7 @@
 //! - 公共核绝不反向依赖本 Crate，确保 Android / iOS 等其它宿主可无痛替换为各自的平台插头。
 
 pub mod cdp_browser;
+pub mod cdp_cursor;
 pub mod cdp_process;
 
 pub use cdp_browser::CdpBrowserBackend;
