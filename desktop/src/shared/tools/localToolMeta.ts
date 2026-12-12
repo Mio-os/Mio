@@ -29,26 +29,25 @@ export interface LocalToolSectionDef {
 }
 
 /**
- * 1:1 对齐安卓 `feature/tools/LocalToolSection.kt` 分区顺序与组内顺序，
- * 供「会话配置盒 → 本地工具开关」与「设置 → 工具目录」共用单一真相源。
+ * 严格 1:1 对齐安卓 `feature/tools/LocalToolSection.kt` 与 `strings.xml`：
+ * 10 大分区 × 25 个标准工具组，顺序、分组 ID、中文名与副标题全部与安卓和双核后端保持单一真相源。
  */
 export const LOCAL_TOOL_SECTIONS: readonly LocalToolSectionDef[] = [
   {
     id: "search",
-    title: "搜索与网页",
-    groupIds: ["web", "web_search_api", "vercel_gateway", "moegirl", "google", "hanime", "webgrab"],
+    title: "搜索",
+    groupIds: ["web_search_api", "vercel_gateway", "moegirl", "google", "hanime", "webgrab"],
   },
-  { id: "knowledge", title: "知识库", groupIds: ["knowledge"] },
-  { id: "workenv", title: "工作环境与终端", groupIds: ["workenv", "terminal"] },
-  { id: "image", title: "图像与多模态创作", groupIds: ["creation", "image", "image_advanced"] },
-  { id: "video", title: "视频生成", groupIds: ["video_generation"] },
-  { id: "memory", title: "长期记忆", groupIds: ["memory"] },
+  { id: "knowledge", title: "知识", groupIds: ["knowledge"] },
+  { id: "workenv", title: "工作环境", groupIds: ["workenv"] },
+  { id: "image", title: "图片", groupIds: ["image", "image_advanced"] },
+  { id: "video", title: "视频", groupIds: ["video_generation"] },
+  { id: "memory", title: "记忆", groupIds: ["memory"] },
   { id: "skill", title: "技能", groupIds: ["skill"] },
   {
     id: "agent",
-    title: "Agent 与任务调度",
+    title: "Agent",
     groupIds: [
-      "core",
       "agent",
       "session",
       "context_view",
@@ -60,228 +59,205 @@ export const LOCAL_TOOL_SECTIONS: readonly LocalToolSectionDef[] = [
       "search",
     ],
   },
-  { id: "auto_use", title: "设备与浏览器", groupIds: ["device", "mobile", "browser"] },
-  { id: "app_config", title: "应用配置", groupIds: ["appconfig"] },
+  { id: "auto_use", title: "Auto use", groupIds: ["device", "browser"] },
+  { id: "app_config", title: "配置管理", groupIds: ["appconfig"] },
 ];
 
 const GROUP_META_MAP: Record<string, Omit<LocalToolGroupMeta, "id">> = {
-  web: {
-    name: "联网与网页",
-    subtitle: "实时网页搜索与指定 URL 正文抓取",
-    icon: "Search",
-    sectionId: "search",
-  },
-  terminal: {
-    name: "终端与后台进程",
-    subtitle: "执行 Shell 命令并管理长运行后台进程",
-    icon: "Terminal",
-    sectionId: "workenv",
-  },
-  creation: {
-    name: "多模态创作",
-    subtitle: "调用通用生图、ComfyUI 高级生图与图库查询",
-    icon: "Creation",
-    sectionId: "image",
-  },
-  core: {
-    name: "工具按需发现",
-    subtitle: "通过 search_tools 按需搜索并揭示未常驻工具",
-    icon: "ViewTrace",
-    sectionId: "agent",
-  },
-  mobile: {
-    name: "手机操控",
-    subtitle: "驱动安卓无障碍与屏幕交互自动化",
-    icon: "Terminal",
-    sectionId: "auto_use",
-  },
+  // 1. 搜索（6 组）
   web_search_api: {
-    name: "联网搜索",
-    subtitle: "检索实时网页与新闻资讯",
+    name: "网络搜索",
+    subtitle: "配置独立的搜索工具",
     icon: "Search",
     sectionId: "search",
   },
   vercel_gateway: {
-    name: "Vercel 网关",
-    subtitle: "通过 Vercel AI Gateway 扩展模型与网页能力",
+    name: "Vercel AI Gateway",
+    subtitle: "DeepSeek 网页搜索与读取",
     icon: "Browser",
     sectionId: "search",
   },
   moegirl: {
     name: "萌娘百科",
-    subtitle: "检索萌娘百科二次元词条与正文",
+    subtitle: "萌娘百科专用搜索",
     icon: "Knowledge",
     sectionId: "search",
   },
   google: {
-    name: "网页检索",
-    subtitle: "通用网页搜索与摘要提取",
+    name: "谷歌搜索",
+    subtitle: "网页/新闻/图片搜索与识图",
     icon: "Search",
     sectionId: "search",
   },
   hanime: {
-    name: "动漫番剧检索",
-    subtitle: "检索番剧条目与详情信息",
+    name: "Hanime1",
+    subtitle: "Hanime平台里番动漫搜索",
     icon: "Video",
     sectionId: "search",
   },
   webgrab: {
     name: "网页抓取",
-    subtitle: "抓取并清洗指定 URL 正文内容",
+    subtitle: "抓取网页正文",
     icon: "OpenExternal",
     sectionId: "search",
   },
+  // 2. 知识（1 组）
   knowledge: {
-    name: "知识库",
-    subtitle: "在已绑定的本地知识库中执行语义与全文检索",
+    name: "RAG 搜索",
+    subtitle: "检索本地知识库文档",
     icon: "Knowledge",
     sectionId: "knowledge",
   },
+  // 3. 工作环境（1 组）
   workenv: {
-    name: "工作环境与文件",
-    subtitle: "读写工作区文件、检索代码与执行 Shell 命令",
+    name: "工作环境",
+    subtitle: "启用 workenv_* 操作文件系统",
     icon: "WorkEnv",
     sectionId: "workenv",
   },
+  // 4. 图片（2 组）
   image: {
-    name: "生图工具",
-    subtitle: "调用通用生图模型生成图片",
+    name: "简单生图工具",
+    subtitle: "生成图片并展示",
     icon: "Image",
     sectionId: "image",
   },
   image_advanced: {
     name: "高级生图工具",
-    subtitle: "使用独立图像协议或 ComfyUI 工作流生图",
+    subtitle: "使用独立图片生成协议",
     icon: "Creation",
     sectionId: "image",
   },
+  // 5. 视频（1 组）
   video_generation: {
     name: "视频生成工具",
-    subtitle: "创建视频生成任务并查询进度",
+    subtitle: "创建生成视频任务并查询进度",
     icon: "Video",
     sectionId: "video",
   },
+  // 6. 记忆（1 组）
   memory: {
-    name: "长期记忆",
-    subtitle: "读取、写入与检索全局与工作区记忆文件",
+    name: "记忆",
+    subtitle: "跨对话的长期记忆",
     icon: "Memory",
     sectionId: "memory",
   },
+  // 7. 技能（1 组）
   skill: {
-    name: "技能目录",
-    subtitle: "按需发现并加载 SKILL.md 技能指导文档",
+    name: "技能",
+    subtitle: "以工具显式加载 Skill",
     icon: "Skill",
     sectionId: "skill",
   },
+  // 8. Agent（9 组）
   agent: {
-    name: "子代理协作",
-    subtitle: "派发独立子代理并发执行复杂任务",
+    name: "子代理",
+    subtitle: "把任务派给子代理独立完成",
     icon: "Agent",
     sectionId: "agent",
   },
   session: {
     name: "会话检索",
-    subtitle: "跨会话检索与回顾历史消息上下文",
+    subtitle: "搜索其他消息和本会话日志",
     icon: "Chat",
     sectionId: "agent",
   },
   context_view: {
-    name: "上下文视图",
-    subtitle: "查看工作区文件目录与当前上下文预算",
+    name: "无损上下文",
+    subtitle: "折叠、钉选上下文与导出",
     icon: "Code",
     sectionId: "agent",
   },
   job: {
-    name: "后台任务",
-    subtitle: "管理并查询长时间运行的后台命令与进程",
+    name: "后台作业",
+    subtitle: "列出容器后台命令等作业及状态",
     icon: "BackgroundCenter",
     sectionId: "agent",
   },
   interaction: {
-    name: "交互提问",
-    subtitle: "在执行关键决策前向用户发起结构化确认",
+    name: "提问与交付",
+    subtitle: "向用户提问并且交付文件",
     icon: "Preference",
     sectionId: "agent",
   },
   goal: {
-    name: "长期目标",
-    subtitle: "维护当前会话的阶段目标与完成度检查",
+    name: "目标",
+    subtitle: "设目标后自动连跑多轮直到完成",
     icon: "ViewStats",
     sectionId: "agent",
   },
   todo: {
     name: "任务清单",
-    subtitle: "记录与更新当前会话的待办进度列表",
+    subtitle: "多步任务的进度清单",
     icon: "Copied",
     sectionId: "agent",
   },
   schedule: {
-    name: "定时自动化",
-    subtitle: "创建与管理定时 Cron 或轮次触发任务",
+    name: "定时唤醒",
+    subtitle: "到点自动发起一轮对话",
     icon: "Schedule",
     sectionId: "agent",
   },
   search: {
-    name: "工具按需发现",
-    subtitle: "允许模型通过 search_tools 按需揭示未常驻工具",
+    name: "工具搜索",
+    subtitle: "搜索池内工具并按需揭示",
     icon: "ViewTrace",
     sectionId: "agent",
   },
+  // 9. Auto use（2 组）
   device: {
-    name: "设备操控",
-    subtitle: "访问宿主机设备级自动化能力",
+    name: "Device use 工具",
+    subtitle: "自动化操控设备",
     icon: "Terminal",
     sectionId: "auto_use",
   },
   browser: {
-    name: "内置浏览器",
-    subtitle: "驱动浏览器打开网页、截屏与交互操作",
+    name: "Browser use 工具",
+    subtitle: "自动操纵浏览器",
     icon: "Browser",
     sectionId: "auto_use",
   },
+  // 10. 配置管理（1 组）
   appconfig: {
-    name: "应用配置",
-    subtitle: "读写提供商、角色卡与全局应用配置",
+    name: "配置管理工具",
+    subtitle: "统一查询与修改系统配置",
     icon: "ConfigBox",
     sectionId: "app_config",
   },
 };
 
-/** 严格保留后端返回的 `item.group` 原值（保证与双核 `definitions_filtered` 100% 精确匹配），仅在缺失时按前缀兜底推断。 */
+/** 严格保留后端返回的 `item.group` 原值，仅在缺失时按工具名兜底推断。 */
 export function resolveToolGroupId(item: ToolCatalogItem): string {
   const raw = (item.group ?? "").trim();
   if (raw) return raw;
   const n = item.name.toLowerCase();
   if (n.startsWith("web_search")) return "web_search_api";
-  if (n.startsWith("web_fetch") || n.startsWith("webgrab")) return "webgrab";
-  if (n.startsWith("knowledge")) return "knowledge";
-  if (n.startsWith("memory")) return "memory";
-  if (n.startsWith("skill")) return "skill";
-  if (n.startsWith("browser")) return "browser";
-  if (n.startsWith("device") || n.startsWith("mobile")) return "device";
-  if (n.startsWith("todo")) return "todo";
-  if (n.startsWith("goal")) return "goal";
-  if (n.startsWith("schedule") || n.startsWith("automation")) return "schedule";
-  if (n.startsWith("subagent") || n.startsWith("agent")) return "agent";
-  if (n.startsWith("job") || n.startsWith("process")) return "job";
-  if (n.startsWith("ask_") || n.startsWith("interact")) return "interaction";
-  if (n.startsWith("search_tools")) return "search";
-  if (n.startsWith("image") || n.startsWith("generate_image")) return "image";
-  if (n.startsWith("video") || n.startsWith("generate_video")) return "video_generation";
-  if (n.startsWith("appconfig") || n.startsWith("config_")) return "appconfig";
-  if (
-    n.startsWith("read_") ||
-    n.startsWith("write_") ||
-    n.startsWith("edit_") ||
-    n.startsWith("list_") ||
-    n.startsWith("glob") ||
-    n.startsWith("grep") ||
-    n.startsWith("run_") ||
-    n.startsWith("shell") ||
-    n.startsWith("workenv")
-  ) {
-    return "workenv";
+  if (n.startsWith("vercel_")) return "vercel_gateway";
+  if (n.startsWith("moegirl")) return "moegirl";
+  if (n.startsWith("google_")) return "google";
+  if (n.startsWith("hanime")) return "hanime";
+  if (n.startsWith("web_grab") || n.startsWith("webgrab")) return "webgrab";
+  if (n.startsWith("search_knowledge") || n.startsWith("knowledge")) return "knowledge";
+  if (n.startsWith("workenv_")) return "workenv";
+  if (n.startsWith("generate_image_advanced") || n.startsWith("get_image_task")) {
+    return "image_advanced";
   }
+  if (n.startsWith("generate_image") || n.startsWith("read_image")) return "image";
+  if (n.startsWith("generate_video") || n.startsWith("get_video_task")) return "video_generation";
+  if (n.startsWith("memory_")) return "memory";
+  if (n.startsWith("skill")) return "skill";
+  if (n.startsWith("agent_")) return "agent";
+  if (n.startsWith("session_")) return "session";
+  if (n.startsWith("context_") || n.startsWith("read_tool_output")) return "context_view";
+  if (n.startsWith("job_")) return "job";
+  if (n.startsWith("ask_") || n === "present") return "interaction";
+  if (n.startsWith("goal_")) return "goal";
+  if (n.startsWith("todo_")) return "todo";
+  if (n.startsWith("schedule_")) return "schedule";
+  if (n.startsWith("search_tools")) return "search";
+  if (n.startsWith("device_") || n.startsWith("mobile_")) return "device";
+  if (n.startsWith("browser_")) return "browser";
+  if (n.startsWith("appconfig_")) return "appconfig";
   return "other";
 }
 
@@ -290,7 +266,7 @@ export function getLocalToolGroupMeta(groupId: string): LocalToolGroupMeta {
   if (hit) return { id: groupId, ...hit };
   return {
     id: groupId,
-    name: groupId === "other" ? "扩展与自定义工具" : groupId,
+    name: groupId === "other" ? "扩展工具" : groupId,
     subtitle: "来自插件或运行时动态注册的本地工具",
     icon: "Tool",
     sectionId: "other",
@@ -308,11 +284,22 @@ export interface GroupedToolSection {
   groups: GroupedToolSet[];
 }
 
+export interface GroupCatalogOptions {
+  /** 为 true 时严格展示安卓全部 10 分区 × 25 标准组（对齐 `ToolToggleSections.kt`） */
+  includeAllCanonical?: boolean;
+  /** 为 true 时即使尚未配置搜索服务也固定展示 `web_search_api`（对齐 `LocalToolsContent.kt`） */
+  alwaysIncludeWebSearch?: boolean;
+}
+
 /**
- * 将 `GET /api/v1/tools/catalog` 返回的扁平目录按安卓 `LocalToolSection` 分区与工具组聚合，
- * 过滤掉 MCP 工具（MCP 独立归入 MCP 页签），未知/插件组自动收口至「扩展工具」不丢失。
+ * 将 `GET /api/v1/tools/catalog` 返回的扁平目录严格按安卓 `LocalToolSection` 10 分区 × 25 组聚合，
+ * 过滤掉 MCP 工具（MCP 独立归入 MCP 页签），插件/未知组自动收口至「扩展工具」不丢失。
  */
-export function groupLocalToolCatalog(catalog: ToolCatalogItem[]): GroupedToolSection[] {
+export function groupLocalToolCatalog(
+  catalog: ToolCatalogItem[],
+  options: GroupCatalogOptions = {},
+): GroupedToolSection[] {
+  const { includeAllCanonical = false, alwaysIncludeWebSearch = false } = options;
   const byGroup = new Map<string, ToolCatalogItem[]>();
   for (const item of catalog) {
     if ((item.source ?? "").toUpperCase() === "MCP") continue;
@@ -328,8 +315,12 @@ export function groupLocalToolCatalog(catalog: ToolCatalogItem[]): GroupedToolSe
   for (const sec of LOCAL_TOOL_SECTIONS) {
     const groups: GroupedToolSet[] = [];
     for (const gid of sec.groupIds) {
-      const tools = byGroup.get(gid);
-      if (tools && tools.length > 0) {
+      const tools = byGroup.get(gid) ?? [];
+      const shouldInclude =
+        includeAllCanonical ||
+        tools.length > 0 ||
+        (alwaysIncludeWebSearch && gid === "web_search_api");
+      if (shouldInclude) {
         placed.add(gid);
         groups.push({ meta: getLocalToolGroupMeta(gid), tools });
       }

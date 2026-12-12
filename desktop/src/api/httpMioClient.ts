@@ -1,20 +1,13 @@
 import type {
-  AdvancedImageGenRequest, ComfyImageJob, ComfyImageJobSubmitRequest, ComfyWorkflow,
-  MediaUploadResult, SimpleImageGenRequest, VideoSubmitRequest, VideoTask,
-} from "./creationTypes";
-import type {
-  AdvancedImageAccess, AdvancedImageProfile, AutomationTask, BackgroundJobSnapshot,
-  BundledSkill, DataBackupEstimate, DataBackupResult, GalleryImageStorage,
+  AdvancedImageAccess, AdvancedImageProfile, AutomationTask, BundledSkill,
   HostDirectoryListing, HostDirectoryRoots, InstalledPlugin, KnowledgeBase,
-  KnowledgeDocument, KnowledgeSearchHit, KnowledgeSearchResult, McpServer, MediaImageEntry,
-  MemoryCategory, MemoryFile, MemoryScope, NetworkLogEntry, OrphanCleanResult, OrphanScanReport,
-  PluginInstallRequest, PluginManifest, ProviderTestResponse, RegexGroupWithCount, RegexScript,
-  SessionLogRecord, SkillSummary, StagedPlugin, StorageStats, TavernPreset,
-  ToolCatalogItem, ToolSettings, UsageStats, UserProfile, VideoAccess, VideoProfile,
+  KnowledgeDocument, KnowledgeSearchHit, KnowledgeSearchResult, McpServer,
+  MemoryCategory, MemoryFile, MemoryScope, PluginInstallRequest, PluginManifest,
+  ProviderTestResponse, RegexGroupWithCount, RegexScript, SkillSummary, StagedPlugin,
+  TavernPreset, ToolCatalogItem, ToolSettings, UserProfile, VideoAccess, VideoProfile,
   VoiceProfile, WebSearchSettings, WorkEnv, WorkEnvCapability,
 } from "./configTypes";
-import { dispatchFlowSseFrame, type FlowSnapshot, type FlowStreamHandlers } from "./flowTypes";
-import { HttpTransport } from "./httpTransport";
+import { HttpMioMediaOpsClient } from "./httpMioMediaOps";
 import {
   normalizeInstalledPlugin,
   normalizeStagedPlugin,
@@ -36,11 +29,9 @@ const enc = encodeURIComponent;
  * 桌面端真实 HTTP/SSE 总插座实现：
  * 全部路由 1:1 映射 `core/server` 与 `core-rs` 的 `/api/v1/*` 契约，底层收口至唯一 `HttpTransport`。
  */
-export class HttpMioClient implements MioBackendClient {
-  private readonly http: HttpTransport;
-
+export class HttpMioClient extends HttpMioMediaOpsClient implements MioBackendClient {
   constructor(baseUrl: string, token: string) {
-    this.http = new HttpTransport(baseUrl, token);
+    super(baseUrl, token);
   }
 
   // ── 1. 系统与事件流 ──
@@ -152,6 +143,35 @@ export class HttpMioClient implements MioBackendClient {
   };
   selectVersion = async (sid: string, versionId: string): Promise<void> => {
     await this.http.requestJson("POST", `/sessions/${enc(sid)}/select-version`, { versionId });
+  };
+  resolveApproval = async (
+    requestId: string,
+    sessionId: string,
+    allow: boolean,
+    rememberPattern?: string | null,
+  ): Promise<boolean> => {
+    const res = await this.http.requestJson<{ ok?: boolean }>(
+      "POST",
+      `/approvals/${enc(requestId)}`,
+      {
+        sessionId,
+        allow,
+        ...(rememberPattern ? { rememberPattern } : {}),
+      },
+    );
+    return Boolean(res?.ok);
+  };
+  answerQuestion = async (
+    questionId: string,
+    sessionId: string,
+    answer: string,
+  ): Promise<boolean> => {
+    const res = await this.http.requestJson<{ ok?: boolean }>(
+      "POST",
+      `/questions/${enc(questionId)}`,
+      { sessionId, answer },
+    );
+    return Boolean(res?.ok);
   };
 
   // ── 3. 用户资料与全局配置 ──
@@ -271,6 +291,9 @@ export class HttpMioClient implements MioBackendClient {
     });
   setVercelGatewayKey = async (value: string): Promise<void> => {
     await this.http.requestJson("PUT", "/tools/settings/vercel-key", { value });
+  };
+  setHanimeCookie = async (value: string): Promise<void> => {
+    await this.http.requestJson("PUT", "/tools/settings/hanime-cookie", { value });
   };
   getToolDescriptions = (): Promise<Record<string, string>> =>
     this.http.getOptionalJson("/tools/descriptions", {});
@@ -479,99 +502,5 @@ export class HttpMioClient implements MioBackendClient {
       { sessionId },
     );
     return res.value ?? "";
-  };
-
-  // ── 13. 用量、数据备份、存储清理与媒体中转 ──
-  getUsageStats = (): Promise<UsageStats | null> =>
-    this.http.getOptionalJson<UsageStats | null>("/stats/usage", null);
-  getStorageStats = (): Promise<StorageStats | null> =>
-    this.http.getOptionalJson<StorageStats | null>("/stats/storage", null);
-  estimateBackup = (): Promise<DataBackupEstimate | null> =>
-    this.http.getOptionalJson<DataBackupEstimate | null>("/backup/estimate", null);
-  exportBackupZip = (): Promise<Blob> => this.http.postDownloadBlob("/backup/export");
-  importBackupZip = (file: Blob): Promise<DataBackupResult> =>
-    this.http.postBinaryJson<DataBackupResult>("/backup/import", file);
-  scanStorageOrphans = (): Promise<OrphanScanReport | null> =>
-    this.http.getOptionalJson<OrphanScanReport | null>("/storage/cleaner/scan", null);
-  cleanStorageOrphans = (categories: string[] = []): Promise<OrphanCleanResult> =>
-    this.http.requestJson("POST", "/storage/cleaner/clean", { categories });
-  listMediaImages = (): Promise<MediaImageEntry[]> =>
-    this.http.getOptionalJson("/media/images", []);
-  getMediaImageStorage = (): Promise<GalleryImageStorage | null> =>
-    this.http.getOptionalJson<GalleryImageStorage | null>("/media/images/storage", null);
-  fetchMediaBlob = (reference: string): Promise<Blob> =>
-    this.http.getBlob(`/media/content?ref=${enc(reference)}`);
-  uploadMediaImage = (base64: string, name = "creation.png"): Promise<MediaUploadResult> =>
-    this.http.requestJson("POST", "/media/upload", { base64, name });
-  deleteMediaImages = async (ids: string[]): Promise<number> => {
-    const res = await this.http.requestJson<{ value?: number }>("POST", "/media/images/delete", {
-      ids,
-    });
-    return res.value ?? 0;
-  };
-
-  // ── 13.5 创作库（生图 / ComfyUI / 视频） ──
-  generateSimpleImage = (req: SimpleImageGenRequest): Promise<Blob> =>
-    this.http.postJsonBlob("/creation/image/simple", req);
-  generateAdvancedImage = (req: AdvancedImageGenRequest): Promise<Blob> =>
-    this.http.postJsonBlob("/creation/image/advanced", req);
-  listComfyImageJobs = (): Promise<ComfyImageJob[]> =>
-    this.http.getOptionalJson("/creation/comfy/jobs", []);
-  submitComfyImageJob = (req: ComfyImageJobSubmitRequest): Promise<ComfyImageJob> =>
-    this.http.requestJson("POST", "/creation/comfy/jobs/submit", req);
-  resumeComfyImageJob = async (id: string, owner = "library"): Promise<void> => {
-    await this.http.requestJson("POST", `/creation/comfy/jobs/${enc(id)}/resume?owner=${enc(owner)}`, {});
-  };
-  listVideoTasks = (): Promise<VideoTask[]> =>
-    this.http.getOptionalJson("/creation/videos", []);
-  getVideoWorkflow = (profileId: string): Promise<ComfyWorkflow | null> =>
-    this.http.getOptionalJson<ComfyWorkflow | null>(`/creation/videos/profiles/${enc(profileId)}/workflow`, null);
-  submitVideoTask = (req: VideoSubmitRequest): Promise<VideoTask> =>
-    this.http.requestJson("POST", "/creation/videos/submit", req);
-  stopVideoTask = async (id: string): Promise<void> => {
-    await this.http.requestJson("POST", `/creation/videos/${enc(id)}/stop`, {});
-  };
-  resumeVideoTask = async (id: string): Promise<void> => {
-    await this.http.requestJson("POST", `/creation/videos/${enc(id)}/resume`, {});
-  };
-  deleteVideoTask = async (id: string): Promise<void> => {
-    await this.http.requestJson("DELETE", `/creation/videos/${enc(id)}`);
-  };
-  fetchVideoBlob = (id: string): Promise<Blob> =>
-    this.http.getBlob(`/creation/videos/${enc(id)}/file`);
-
-  // ── 14. 调试、活体流探针与后台中心 ──
-  listNetworkLogs = (): Promise<NetworkLogEntry[]> =>
-    this.http.getOptionalJson("/network-logs", []);
-  clearNetworkLogs = async (): Promise<void> => {
-    await this.http.requestJson("DELETE", "/network-logs");
-  };
-  readSessionLogs = (sessionId: string): Promise<SessionLogRecord[]> =>
-    this.http.getOptionalJson(`/session-logs/${enc(sessionId)}?limit=1000`, []);
-  getPromptSnapshot = async (hash: string): Promise<string | null> => {
-    const res = await this.http.getOptionalJson<{ value?: string } | null>(
-      `/session-logs/snapshots/${enc(hash)}`,
-      null,
-    );
-    return res?.value ?? null;
-  };
-  getFlowSnapshot = (sessionId?: string | null): Promise<FlowSnapshot | null> => {
-    const q = sessionId ? `?sessionId=${enc(sessionId)}` : "";
-    return this.http.getOptionalJson<FlowSnapshot | null>(`/flow/snapshot${q}`, null);
-  };
-  subscribeFlowStream = (sessionId: string | null, handlers: FlowStreamHandlers): (() => void) => {
-    const q = sessionId ? `?sessionId=${enc(sessionId)}` : "";
-    return this.http.subscribeNamedSse(
-      `/flow/stream${q}`,
-      (eventName, data) => dispatchFlowSseFrame(eventName, data, handlers),
-      (err) => handlers.onError?.(err),
-    );
-  };
-  listSubagentSessions = (parentSessionId: string): Promise<ChatSession[]> =>
-    this.http.getOptionalJson(`/sessions?parentSessionId=${enc(parentSessionId)}`, []);
-  listBackgroundJobs = (): Promise<BackgroundJobSnapshot[]> =>
-    this.http.getOptionalJson("/background-jobs", []);
-  cancelBackgroundJob = async (jobId: string): Promise<void> => {
-    await this.http.requestJson("POST", `/background-jobs/${enc(jobId)}/cancel`, {});
   };
 }

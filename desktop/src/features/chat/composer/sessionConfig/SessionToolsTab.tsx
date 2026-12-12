@@ -45,7 +45,10 @@ export function SessionToolsTab({ onStatus }: SessionToolsTabProps) {
     };
   }, [client]);
 
-  const sections = useMemo(() => groupLocalToolCatalog(catalog), [catalog]);
+  const sections = useMemo(
+    () => groupLocalToolCatalog(catalog, { includeAllCanonical: true }),
+    [catalog],
+  );
 
   async function handleToggle(groupId: string, enabled: boolean) {
     const next = enabled
@@ -94,7 +97,7 @@ export function SessionToolsTab({ onStatus }: SessionToolsTabProps) {
                 title={meta.name}
                 badge={
                   <span className="rounded-full bg-[var(--mio-surface-container)] px-1.5 py-0.5 text-[10px] text-[var(--mio-text-muted)]">
-                    {tools.length} 项
+                    {tools.length > 0 ? `${tools.length} 项` : "未就绪"}
                   </span>
                 }
                 subtitle={meta.subtitle}

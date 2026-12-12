@@ -97,11 +97,17 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
           thinkingIndex={thinkingCfg.selectedIndex}
           generating={isGeneratingCurrent}
           disabled={!connected}
+          approvals={chat.pendingApprovals}
+          questions={chat.pendingQuestions}
           onHeightChange={setComposerHeight}
           onSelectModel={(id) => void chat.selectModel(node.client, id)}
           onSelectThinking={(idx) => void chat.selectThinkingLevel(node.client, idx)}
           onSend={(text) => chat.sendMessage(node.client, text)}
           onStop={() => chat.stopCurrent(node.client)}
+          onResolveApproval={(reqId, allow, pattern) =>
+            chat.resolveApproval(node.client, reqId, allow, pattern)
+          }
+          onAnswerQuestion={(qId, ans) => chat.answerQuestion(node.client, qId, ans)}
         />
       </div>
 

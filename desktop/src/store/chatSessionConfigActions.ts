@@ -150,3 +150,46 @@ export async function runCompressSession(
     return null;
   }
 }
+
+export async function runResolveApproval(
+  set: SetState,
+  get: GetState,
+  client: MioBackendClient | null,
+  requestId: string,
+  allow: boolean,
+  rememberPattern?: string | null,
+): Promise<void> {
+  const sid = get().activeSessionId;
+  if (!client || !sid) return;
+  const prev = get().pendingApprovals;
+  set({ pendingApprovals: prev.filter((a) => a.id !== requestId) });
+  try {
+    await client.resolveApproval(requestId, sid, allow, rememberPattern);
+  } catch (err) {
+    set({
+      pendingApprovals: prev,
+      bannerError: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+export async function runAnswerQuestion(
+  set: SetState,
+  get: GetState,
+  client: MioBackendClient | null,
+  questionId: string,
+  answer: string,
+): Promise<void> {
+  const sid = get().activeSessionId;
+  if (!client || !sid || !answer.trim()) return;
+  const prev = get().pendingQuestions;
+  set({ pendingQuestions: prev.filter((q) => q.id !== questionId) });
+  try {
+    await client.answerQuestion(questionId, sid, answer.trim());
+  } catch (err) {
+    set({
+      pendingQuestions: prev,
+      bannerError: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
