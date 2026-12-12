@@ -7,6 +7,7 @@ import com.mine.mio.core.model.MemoryCategory
 import com.mine.mio.core.model.MemoryScope
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.SkillSummary
+import com.mine.mio.core.model.generation.ImageCreationSource
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -171,6 +172,35 @@ data class MediaImageEntryDto(
     val time: Long? = null,
     val width: Int? = null,
     val height: Int? = null,
+    val creation: ImageCreationSource? = null,
+)
+
+@Serializable
+data class MediaPublishCreationDto(
+    val base64: String,
+    val mime: String = "image/png",
+    val source: ImageCreationSource,
+)
+
+@Serializable
+data class MediaSettingsDto(
+    val cloudOutput: Boolean = false,
+    val r2Endpoint: String = "",
+    val r2Bucket: String = "",
+    val connected: Boolean = false,
+)
+
+@Serializable
+data class ConnectR2Dto(
+    val endpoint: String,
+    val bucket: String,
+    val accessKey: String,
+    val secret: String,
+)
+
+@Serializable
+data class CloudOutputDto(
+    val enabled: Boolean,
 )
 
 @Serializable

@@ -21,7 +21,10 @@ import com.mine.mio.core.model.MemoryFile
 import com.mine.mio.core.model.MemoryScope
 import com.mine.mio.core.model.MemoryWriteResult
 import com.mine.mio.core.model.Provider
+import com.mine.mio.core.model.generation.ImageCreationSource
 import com.mine.mio.core.server.api.BoolResponseDto
+import com.mine.mio.core.server.api.CloudOutputDto
+import com.mine.mio.core.server.api.ConnectR2Dto
 import com.mine.mio.core.server.api.GalleryImageStorageDto
 import com.mine.mio.core.server.api.IdListDto
 import com.mine.mio.core.server.api.IntValueDto
@@ -31,6 +34,8 @@ import com.mine.mio.core.server.api.KnowledgeSearchQueryDto
 import com.mine.mio.core.server.api.KnowledgeUploadDto
 import com.mine.mio.core.server.api.MediaImageEntryDto
 import com.mine.mio.core.server.api.MediaImageInfoDto
+import com.mine.mio.core.server.api.MediaPublishCreationDto
+import com.mine.mio.core.server.api.MediaSettingsDto
 import com.mine.mio.core.server.api.MediaUploadDto
 import com.mine.mio.core.server.api.MediaUploadResponseDto
 import com.mine.mio.core.server.api.MemoryAppendDto
@@ -48,10 +53,13 @@ import java.io.OutputStream
 import java.security.MessageDigest
 import java.time.Instant
 import java.util.Base64
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
 
 internal class RemoteKnowledgeBaseRepository(
     private val client: RemoteHttpClient,
@@ -146,11 +154,41 @@ internal class RemoteMediaRepository(
     private val client: RemoteHttpClient,
     private val stream: ServerEventStream,
     private val cacheDir: File,
+    scope: CoroutineScope,
 ) : MediaRepository {
-    override val settings: StateFlow<MediaSettings> = MutableStateFlow(MediaSettings())
-    override suspend fun connectR2(endpoint: String, bucket: String, accessKey: String, secret: String) = Unit
-    override suspend fun testConnection() = Unit
-    override suspend fun setCloudOutput(enabled: Boolean) = Unit
+    private val _settings = MutableStateFlow(MediaSettings())
+    override val settings: StateFlow<MediaSettings> = _settings.asStateFlow()
+
+    init {
+        scope.launch {
+            remoteObservedFlow(stream, InvalidateScopes.MEDIA) {
+                runCatching { client.get<MediaSettingsDto>("/media/settings").toDomain() }.getOrNull()
+            }.collect { fetched ->
+                if (fetched != null) _settings.value = fetched
+            }
+        }
+    }
+
+    override suspend fun connectR2(endpoint: String, bucket: String, accessKey: String, secret: String) {
+        val updated = client.put<ConnectR2Dto, MediaSettingsDto>(
+            "/media/settings/r2",
+            ConnectR2Dto(endpoint, bucket, accessKey, secret),
+        )
+        _settings.value = updated.toDomain()
+    }
+
+    override suspend fun testConnection() {
+        client.postEmpty<BoolResponseDto>("/media/settings/test")
+    }
+
+    override suspend fun setCloudOutput(enabled: Boolean) {
+        val updated = client.patch<CloudOutputDto, MediaSettingsDto>(
+            "/media/settings/cloud-output",
+            CloudOutputDto(enabled),
+        )
+        _settings.value = updated.toDomain()
+    }
+
     override suspend fun usesImageUrls(provider: Provider, modelKey: String, wireId: String): Boolean = false
     override suspend fun setImageUrls(provider: Provider, modelKey: String, wireId: String, enabled: Boolean) = Unit
     override suspend fun outboundImageUrl(reference: String): String = previewUrl(reference)
@@ -159,6 +197,35 @@ internal class RemoteMediaRepository(
         val ref = importImage(image, "generated.png")
         return StoredMediaImage(ref, saveLocal(ref))
     }
+
+    override suspend fun publishCreation(image: ImageBytes, source: ImageCreationSource): StoredMediaImage {
+        val out = ByteArrayOutputStream()
+        image.writeTo(out)
+        val raw = out.toByteArray()
+        val b64 = Base64.getEncoder().encodeToString(raw)
+        val resp = client.post<MediaPublishCreationDto, MediaUploadResponseDto>(
+            "/media/creations",
+            MediaPublishCreationDto(base64 = b64, mime = "image/png", source = source),
+        )
+        val cached = cacheLocalBytes(resp.reference, raw)
+        return StoredMediaImage(resp.reference, cached ?: saveLocal(resp.reference))
+    }
+
+    private fun cacheLocalBytes(reference: String, raw: ByteArray): File? = runCatching {
+        val target = cachedFileFor(reference)
+        target.parentFile?.mkdirs()
+        val tmp = File(target.parentFile, "${target.name}.tmp")
+        tmp.writeBytes(raw)
+        if (target.exists()) target.delete()
+        if (!tmp.renameTo(target)) tmp.delete()
+        target.takeIf { it.isFile }
+    }.getOrNull()
+
+    private fun MediaSettingsDto.toDomain() = MediaSettings(
+        cloudOutput = cloudOutput,
+        r2Endpoint = r2Endpoint,
+        r2Bucket = r2Bucket,
+    )
 
     override suspend fun importImage(image: ImageBytes, name: String): String {
         val out = ByteArrayOutputStream()
@@ -192,7 +259,7 @@ internal class RemoteMediaRepository(
 
     private val imagesFlow: Flow<List<MediaImageEntry>> = remoteObservedFlow(stream, InvalidateScopes.MEDIA) {
         client.get<List<MediaImageEntryDto>>("/media/images").map {
-            MediaImageEntry(it.reference, it.time, MediaImageSize.from(it.width, it.height))
+            MediaImageEntry(it.reference, it.time, MediaImageSize.from(it.width, it.height), it.creation)
         }
     }
 

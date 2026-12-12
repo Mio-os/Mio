@@ -433,7 +433,34 @@ pub struct PluginRuntimeStatusDto {
     pub last_activity_at: i64,
 }
 
-// ── Media & Signed URLs (aligned with JVM `AssetDtos.kt`) ─────────────────────
+// ── Media, Creations & Cloudflare R2 Settings (1:1 aligned with JVM `AssetDtos.kt`) ──
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ImageCreationMode {
+    Simple,
+    Advanced,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ImageCreationOrigin {
+    Library,
+    Toolcall,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ImageCreationSource {
+    pub mode: ImageCreationMode,
+    pub binding_id: String,
+    pub origin: ImageCreationOrigin,
+    pub prompt: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub operation_id: Option<String>,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -445,6 +472,45 @@ pub struct MediaImageEntryDto {
     pub width: Option<i32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub height: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub creation: Option<ImageCreationSource>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MediaPublishCreationDto {
+    pub base64: String,
+    #[serde(default = "default_png_mime")]
+    pub mime: String,
+    pub source: ImageCreationSource,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct MediaSettingsDto {
+    #[serde(default)]
+    pub cloud_output: bool,
+    #[serde(default)]
+    pub r2_endpoint: String,
+    #[serde(default)]
+    pub r2_bucket: String,
+    #[serde(default)]
+    pub connected: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConnectR2Dto {
+    pub endpoint: String,
+    pub bucket: String,
+    pub access_key: String,
+    pub secret: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CloudOutputDto {
+    pub enabled: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

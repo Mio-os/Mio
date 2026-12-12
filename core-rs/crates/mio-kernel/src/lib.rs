@@ -18,6 +18,7 @@ pub mod media;
 pub mod memory_extractor;
 pub mod node_helpers;
 pub mod node_stores;
+pub mod r2_media;
 pub mod runner;
 pub mod schedule_tools;
 pub mod subagent;
@@ -32,6 +33,7 @@ pub use job_goal_tools::{GoalStore, SessionGoal};
 pub use knowledge_ops::KnowledgePipeline;
 pub use mcp_runtime::McpRuntimeManager;
 pub use media::{parse_single_byte_range, MediaStore};
+pub use r2_media::{parse_r2_endpoint_host, R2MediaStore, R2Signer};
 pub use memory_extractor::MemoryAutoExtractor;
 pub use node_stores::{
     list_bundled_skills, read_bundled_skill, AttachmentDocumentStore, ToolSettingsStore,
@@ -90,6 +92,7 @@ pub struct AgentKernel {
     subagents: SubagentManager,
     automations: AutomationStore,
     media: MediaStore,
+    r2_media: R2MediaStore,
     creation: CreationService,
     creation_profiles: CreationProfileStore,
     mcp_runtime: McpRuntimeManager,
@@ -166,6 +169,7 @@ impl AgentKernel {
         let web_search = WebSearchStore::open(data_dir.join("web_search.json"));
 
         let media = MediaStore::open(data_dir.join("media"));
+        let r2_media = R2MediaStore::open(media.root(), db.cipher().clone());
         let creation = CreationService::open(
             db.clone(),
             llm.clone(),
@@ -411,6 +415,7 @@ impl AgentKernel {
             let u_sub = subagents.clone();
             let u_auto = automations.clone();
             let u_media = media.clone();
+            let u_r2 = r2_media.clone();
             let u_cre = creation.clone();
             let u_crep = creation_profiles.clone();
             let u_mcpr = mcp_runtime.clone();
@@ -452,6 +457,7 @@ impl AgentKernel {
                     subagents: u_sub.clone(),
                     automations: u_auto.clone(),
                     media: u_media.clone(),
+                    r2_media: u_r2.clone(),
                     creation: u_cre.clone(),
                     creation_profiles: u_crep.clone(),
                     mcp_runtime: u_mcpr.clone(),
@@ -506,6 +512,7 @@ impl AgentKernel {
             subagents,
             automations,
             media,
+            r2_media,
             creation,
             creation_profiles,
             mcp_runtime,
@@ -595,6 +602,10 @@ impl AgentKernel {
 
     pub fn media(&self) -> &MediaStore {
         &self.media
+    }
+
+    pub fn r2_media(&self) -> &R2MediaStore {
+        &self.r2_media
     }
 
     pub fn creation(&self) -> &CreationService {
