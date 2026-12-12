@@ -1,5 +1,6 @@
 package com.mine.mio.core.network.embedding
 
+import com.mine.mio.core.domain.repository.EmbeddingInputType
 import com.mine.mio.core.domain.repository.EmbeddingRepository
 import com.mine.mio.core.model.Provider
 import com.mine.mio.core.model.ProviderType
@@ -37,21 +38,57 @@ class EmbeddingRepositoryImpl(
         modelName: String,
         texts: List<String>,
         dimensions: Int?,
+    ): List<FloatArray> = embed(provider, modelName, texts, dimensions, inputType = null)
+
+    override suspend fun embed(
+        provider: Provider,
+        modelName: String,
+        texts: List<String>,
+        dimensions: Int?,
+        inputType: EmbeddingInputType?,
     ): List<FloatArray> = withContext(Dispatchers.IO) {
         require(texts.isNotEmpty()) { "嵌入文本为空" }
         if (provider.type != ProviderType.OpenAI) error("嵌入仅支持 OpenAI 兼容提供商（当前：${provider.type.name}）")
-        val body = buildJsonObject {
-            put("model", modelName)
-            put("input", buildJsonArray { texts.forEach { add(it) } })
-            if (dimensions != null) put("dimensions", dimensions)
+        val url = "${Endpoint.baseUrl(provider)}/embeddings"
+        val proactiveAsymmetric = needsAsymmetricInputType(provider.baseUrl, modelName)
+        val effectiveRole = inputType ?: EmbeddingInputType.PASSAGE
+        val body = buildEmbeddingPayload(modelName, texts, dimensions, effectiveRole.takeIf { proactiveAsymmetric }, truncateEnd = proactiveAsymmetric)
+        val response = try {
+            post(url, provider, body, label = "嵌入")
+        } catch (err: Exception) {
+            val msg = err.message.orEmpty().lowercase()
+            if (!proactiveAsymmetric && msg.contains("400") && msg.contains("input_type")) {
+                post(url, provider, buildEmbeddingPayload(modelName, texts, dimensions, effectiveRole, truncateEnd = false), label = "嵌入")
+            } else {
+                throw err
+            }
         }
-        val response = post("${Endpoint.baseUrl(provider)}/embeddings", provider, body, label = "嵌入")
         val data = response["data"]?.jsonArray ?: error("嵌入响应缺 data：${response.toString().take(200)}")
         data.sortedBy { it.jsonObject["index"]?.jsonPrimitive?.int ?: 0 }
             .map { item ->
                 item.jsonObject["embedding"]?.jsonArray?.map { it.jsonPrimitive.content.toFloat() }?.toFloatArray()
                     ?: error("嵌入响应缺 embedding 向量")
             }
+    }
+
+    private fun buildEmbeddingPayload(
+        modelName: String,
+        texts: List<String>,
+        dimensions: Int?,
+        inputType: EmbeddingInputType?,
+        truncateEnd: Boolean,
+    ): JsonObject = buildJsonObject {
+        put("model", modelName)
+        put("input", buildJsonArray { texts.forEach { add(it) } })
+        if (dimensions != null) put("dimensions", dimensions)
+        if (inputType != null) put("input_type", inputType.wireValue)
+        if (truncateEnd) put("truncate", "END")
+    }
+
+    private fun needsAsymmetricInputType(baseUrl: String, modelName: String): Boolean {
+        val url = baseUrl.lowercase()
+        val model = modelName.lowercase()
+        return "nvidia.com" in url || model.startsWith("nvidia/") || "nv-embed" in model || "nemotron" in model
     }
 
     // 执行 POST，非 2xx 抛异常；[label] 只影响错误文案前缀，业务字段解析留在各能力内
@@ -63,7 +100,7 @@ class EmbeddingRepositoryImpl(
                 .post(json.encodeToString(JsonObject.serializer(), payload).toRequestBody("application/json".toMediaType()))
                 .build(),
         ).execute().use { response ->
-            val text = response.body?.string().orEmpty()
+            val text = response.body.string()
             if (!response.isSuccessful) error("$label 请求失败 ${response.code}：${text.take(400)}")
             runCatching { json.parseToJsonElement(text).jsonObject }
                 .getOrElse { error("$label 返回非 JSON（地址可能不对）：${text.take(200)}") }

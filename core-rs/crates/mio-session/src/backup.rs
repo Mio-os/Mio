@@ -157,14 +157,21 @@ impl BackupEngine {
                 if rel.ends_with("-wal") || rel.ends_with("-shm") {
                     continue;
                 }
-                let bytes = fs::read(&path).map_err(|e| format!("读取备份文件 {rel} 失败：{e}"))?;
+                let (bytes, db_meta) = if sec_name == "databases" && rel.ends_with(".db") {
+                    let snap = snapshot_sqlite_database(&path)?;
+                    (snap.bytes, Some((snap.schema_version, snap.identity_hash)))
+                } else {
+                    let raw =
+                        fs::read(&path).map_err(|e| format!("读取备份文件 {rel} 失败：{e}"))?;
+                    (raw, None)
+                };
                 let file_sha = sha256_hex(&bytes);
                 sec_hasher.update(rel.as_bytes());
                 sec_hasher.update(file_sha.as_bytes());
                 sec_bytes += bytes.len() as i64;
                 sec_count += 1;
 
-                if sec_name == "databases" && rel.ends_with(".db") {
+                if let Some((schema_version, identity_hash)) = db_meta {
                     let db_name = Path::new(&rel)
                         .file_name()
                         .and_then(|s| s.to_str())
@@ -172,8 +179,8 @@ impl BackupEngine {
                         .to_string();
                     databases.push(BackupDatabaseInfo {
                         name: db_name,
-                        schema_version: 1,
-                        identity_hash: String::new(),
+                        schema_version,
+                        identity_hash,
                         bytes: bytes.len() as i64,
                         sha256: file_sha,
                     });
@@ -319,4 +326,123 @@ fn now_epoch_ms() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
+}
+
+struct SqliteSnapshot {
+    bytes: Vec<u8>,
+    schema_version: i32,
+    identity_hash: String,
+}
+
+/// 原子一致性 SQLite 快照：使用 `VACUUM INTO` 合并全部 WAL 事务且不阻塞在线写入，
+/// 再通过 `PRAGMA quick_check`、真实 `user_version` 与 `room_master_table.identity_hash` 自校验（对齐 JVM `DbSnapshot.kt`）。
+fn snapshot_sqlite_database(source: &Path) -> Result<SqliteSnapshot, String> {
+    let fname = source
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("database.db");
+    let snap_path = std::env::temp_dir().join(format!(
+        "mio-backup-snap-{}-{}-{fname}",
+        std::process::id(),
+        now_epoch_ms()
+    ));
+    let _ = fs::remove_file(&snap_path);
+
+    let result = (|| -> Result<SqliteSnapshot, String> {
+        let src_conn = rusqlite::Connection::open_with_flags(
+            source,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE,
+        )
+        .map_err(|e| format!("打开数据库 {fname} 失败：{e}"))?;
+        let _ = src_conn.busy_timeout(std::time::Duration::from_secs(5));
+        let escaped = snap_path.to_string_lossy().replace('\'', "''");
+        src_conn
+            .execute_batch(&format!("VACUUM INTO '{escaped}';"))
+            .map_err(|e| format!("生成数据库一致性快照 {fname} 失败：{e}"))?;
+        drop(src_conn);
+
+        let verify_conn = rusqlite::Connection::open_with_flags(
+            &snap_path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .map_err(|e| format!("校验数据库快照 {fname} 失败：{e}"))?;
+        let quick_ok: String = verify_conn
+            .query_row("PRAGMA quick_check", [], |row| row.get(0))
+            .map_err(|e| format!("执行 quick_check 失败（{fname}）：{e}"))?;
+        if !quick_ok.eq_ignore_ascii_case("ok") {
+            return Err(format!("数据库快照完整性校验失败：{fname} ({quick_ok})"));
+        }
+        let schema_version: i32 = verify_conn
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap_or(1);
+        let identity_hash: String = verify_conn
+            .query_row(
+                "SELECT identity_hash FROM room_master_table LIMIT 1",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap_or_default();
+        drop(verify_conn);
+
+        let bytes = fs::read(&snap_path)
+            .map_err(|e| format!("读取数据库快照 {fname} 失败：{e}"))?;
+        Ok(SqliteSnapshot {
+            bytes,
+            schema_version,
+            identity_hash,
+        })
+    })();
+
+    let _ = fs::remove_file(&snap_path);
+    let _ = fs::remove_file(format!("{}-wal", snap_path.display()));
+    let _ = fs::remove_file(format!("{}-shm", snap_path.display()));
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wal_uncheckpointed_rows_and_room_identity_survive_backup_roundtrip() {
+        let base = std::env::temp_dir().join(format!("mio-backup-wal-test-{}", now_epoch_ms()));
+        let db_dir = base.join("databases");
+        fs::create_dir_all(&db_dir).unwrap();
+        let db_path = db_dir.join("mio.db");
+
+        // 保持 WAL 连接打开且不手动 checkpoint，模拟运行中实时写入状态
+        let live_conn = rusqlite::Connection::open(&db_path).unwrap();
+        live_conn
+            .execute_batch(
+                "PRAGMA journal_mode = WAL;
+                 PRAGMA wal_autocheckpoint = 0;
+                 PRAGMA user_version = 1;
+                 CREATE TABLE room_master_table (id INTEGER PRIMARY KEY, identity_hash TEXT);
+                 INSERT INTO room_master_table VALUES (42, '27d37e7596f1bcbfebbba75182f9e1e6');
+                 CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT);
+                 INSERT INTO kv VALUES ('wal_only', 'must_survive_export');",
+            )
+            .unwrap();
+
+        let (zip_bytes, manifest) = BackupEngine::export(&base, "test-node").unwrap();
+        assert_eq!(manifest.databases.len(), 1);
+        assert_eq!(manifest.databases[0].name, "mio.db");
+        assert_eq!(manifest.databases[0].schema_version, 1);
+        assert_eq!(
+            manifest.databases[0].identity_hash,
+            "27d37e7596f1bcbfebbba75182f9e1e6"
+        );
+
+        let restored_dir = base.join("restored");
+        BackupEngine::import(&zip_bytes, &restored_dir).unwrap();
+        let check_conn = rusqlite::Connection::open(restored_dir.join("databases").join("mio.db")).unwrap();
+        let val: String = check_conn
+            .query_row("SELECT v FROM kv WHERE k = 'wal_only'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(val, "must_survive_export");
+
+        drop(check_conn);
+        drop(live_conn);
+        let _ = fs::remove_dir_all(&base);
+    }
 }

@@ -61,7 +61,7 @@ fun coalesceServerEventTail(queue: ArrayDeque<ServerEventEnvelope>, incoming: Se
                 existing is ServerEvent.DisplayPartsDelta &&
                 existing.replyId == replyId &&
                 existing.rev == ev.baseRev -> {
-                queue[i] = incoming.copy(
+                val merged = incoming.copy(
                     event = ServerEvent.DisplayPartsDelta(
                         sessionId = sessionId,
                         replyId = replyId,
@@ -70,18 +70,22 @@ fun coalesceServerEventTail(queue: ArrayDeque<ServerEventEnvelope>, incoming: Se
                         ops = PartPatchCodec.merge(existing.ops, ev.ops),
                     ),
                 )
+                queue.removeAt(i)
+                queue.addLast(merged)
                 return true
             }
             ev is ServerEvent.DisplayParts &&
                 existing is ServerEvent.DisplayParts &&
                 existing.replyId == replyId -> {
-                queue[i] = incoming
+                queue.removeAt(i)
+                queue.addLast(incoming)
                 return true
             }
             ev is ServerEvent.DisplayStats &&
                 existing is ServerEvent.DisplayStats &&
                 existing.replyId == replyId -> {
-                queue[i] = incoming
+                queue.removeAt(i)
+                queue.addLast(incoming)
                 return true
             }
         }

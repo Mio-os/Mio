@@ -2,6 +2,7 @@ package com.mine.mio.core.knowledge
 
 import androidx.room.immediateTransaction
 import androidx.room.useWriterConnection
+import com.mine.mio.core.domain.repository.EmbeddingInputType
 import com.mine.mio.core.domain.repository.EmbeddingRepository
 import com.mine.mio.core.domain.repository.KnowledgeDocumentSource
 import com.mine.mio.core.domain.repository.KnowledgeIndexRepository
@@ -169,7 +170,7 @@ internal class KnowledgeIndexRepositoryImpl(
     ) {
         chunks.chunked(BATCH_SIZE).forEach { batch ->
             // /embeddings 请求体用 wire 名；chunk.model 存库主键用于陈旧比对。
-            val vectors = embeddingRepo.embed(provider, model.wireId, batch.map { it.text }, kb.dimensions)
+            val vectors = embeddingRepo.embed(provider, model.wireId, batch.map { it.text }, kb.dimensions, EmbeddingInputType.PASSAGE)
             if (vectors.size != batch.size) error("嵌入返回向量数(${vectors.size})与文本数(${batch.size})不符")
             mutateVectors(kb.id) {
                 db.useWriterConnection { tx ->
@@ -257,7 +258,7 @@ internal class KnowledgeIndexRepositoryImpl(
     ): FloatArray {
         val key = listOf(kb.id, provider.id, model.wireId, kb.dimensions?.toString().orEmpty(), query).joinToString("|")
         queryVectors.get(key)?.let { return it }
-        val vector = embeddingRepo.embed(provider, model.wireId, listOf(query), kb.dimensions)
+        val vector = embeddingRepo.embed(provider, model.wireId, listOf(query), kb.dimensions, EmbeddingInputType.QUERY)
             .firstOrNull() ?: error("嵌入服务未返回查询向量")
         queryVectors.put(key, vector)
         return vector

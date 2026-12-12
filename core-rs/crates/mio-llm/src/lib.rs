@@ -9,7 +9,7 @@ pub mod types;
 pub mod util;
 
 pub use client::LlmClient;
-pub use embeddings::RerankItem;
+pub use embeddings::{EmbeddingInputType, RerankItem};
 pub use format::{format_for, replay_sse_lines, ChatStreamFormat, HttpRequestSpec, StreamDriver};
 pub use retry::{
     classify_retry, retry_reason, LlmRetryConfig, RetryDecision, DEFAULT_FIRST_BYTE_TIMEOUT,

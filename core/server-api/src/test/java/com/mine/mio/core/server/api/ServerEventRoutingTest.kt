@@ -41,5 +41,17 @@ class ServerEventRoutingTest {
         assertFalse(coalesceServerEventTail(q, env(3, ServerEvent.DisplayParts("s1", "r1", listOf(ChatMessagePart.Text("ab"))))))
     }
 
+    @Test
+    fun coalesceAcrossInterleavedEventsPreservesStrictMonotonicSeqOrder() {
+        val q = ArrayDeque<ServerEventEnvelope>()
+        q.addLast(env(10, ServerEvent.DisplayPartsDelta("s1", "r1", 0L, 1L, listOf(PartPatch.AppendText(0, "a")))))
+        q.addLast(env(11, ServerEvent.LiveState("s1", running = true)))
+        assertTrue(coalesceServerEventTail(q, env(12, ServerEvent.DisplayPartsDelta("s1", "r1", 1L, 2L, listOf(PartPatch.AppendText(0, "b"))))))
+        assertEquals(listOf(11L, 12L), q.map { it.seq })
+        val tail = q.last().event as ServerEvent.DisplayPartsDelta
+        assertEquals(0L, tail.baseRev)
+        assertEquals(2L, tail.rev)
+    }
+
     private fun env(seq: Long, event: ServerEvent) = ServerEventEnvelope(seq = seq, timestampMs = seq, event = event)
 }

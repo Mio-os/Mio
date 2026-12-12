@@ -48,23 +48,21 @@ impl ServerEventBus {
     }
 
     pub fn publish(&self, event: ServerEvent) -> ServerEventEnvelope {
-        let envelope = {
-            let mut guard = self.inner.lock().expect("event bus lock poisoned");
-            let seq = guard.next_seq;
-            guard.next_seq += 1;
-            let env = ServerEventEnvelope {
-                seq,
-                timestamp_ms: now_epoch_ms(),
-                event,
-            };
-            if guard.history.len() >= RING_BUFFER_CAPACITY {
-                guard.history.pop_front();
-            }
-            guard.history.push_back(env.clone());
-            env
+        let mut guard = self.inner.lock().expect("event bus lock poisoned");
+        let seq = guard.next_seq;
+        guard.next_seq += 1;
+        let env = ServerEventEnvelope {
+            seq,
+            timestamp_ms: now_epoch_ms(),
+            event,
         };
-        let _ = self.tx.send(envelope.clone());
-        envelope
+        if guard.history.len() >= RING_BUFFER_CAPACITY {
+            guard.history.pop_front();
+        }
+        guard.history.push_back(env.clone());
+        // broadcast::Sender::send 为无锁 O(1) 写入；必须在锁内发送，确保并发发布时线上 seq 严格单调递增且与 subscribe_resync 线性一致
+        let _ = self.tx.send(env.clone());
+        env
     }
 
     pub fn invalidate(&self, scope: &str, id: Option<String>) -> ServerEventEnvelope {
@@ -182,5 +180,34 @@ mod tests {
         assert!(resumed);
         assert_eq!(replay.len(), 1);
         assert_eq!(replay[0].seq, 2);
+    }
+
+    #[test]
+    fn concurrent_publishers_deliver_strictly_monotonic_seqs() {
+        let bus = ServerEventBus::new();
+        let (_, _, mut rx) = bus.subscribe(None);
+        std::thread::scope(|s| {
+            for t in 0..8 {
+                let b = bus.clone();
+                s.spawn(move || {
+                    for i in 0..64 {
+                        b.invalidate("messages", Some(format!("s-{t}-{i}")));
+                    }
+                });
+            }
+        });
+        let mut prev = 0i64;
+        let mut count = 0usize;
+        while let Ok(env) = rx.try_recv() {
+            assert!(
+                env.seq > prev,
+                "non-monotonic seq detected: {} followed by {}",
+                prev,
+                env.seq
+            );
+            prev = env.seq;
+            count += 1;
+        }
+        assert_eq!(count, 8 * 64);
     }
 }

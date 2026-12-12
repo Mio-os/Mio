@@ -183,10 +183,18 @@ mod tests {
                 .as_nanos()
         ));
         std::fs::create_dir_all(src.join("databases")).unwrap();
-        std::fs::write(src.join("databases").join("mio.db"), b"fake-sqlite-bytes").unwrap();
+        {
+            let conn = rusqlite::Connection::open(src.join("databases").join("mio.db")).unwrap();
+            conn.execute_batch(
+                "PRAGMA user_version = 1;
+                 CREATE TABLE t (v TEXT);
+                 INSERT INTO t VALUES ('real-sqlite-row');",
+            )
+            .unwrap();
+        }
 
         let est = BackupEngine::estimate(&src);
-        assert!(est.total_bytes >= 17);
+        assert!(est.total_bytes >= 1024);
         assert!(!est.sections.is_empty());
 
         let (archive, exported_manifest) = BackupEngine::export(&src, "mio-test").unwrap();
@@ -201,10 +209,13 @@ mod tests {
 
         let result = BackupEngine::import(&archive, &dst).unwrap();
         assert!(matches!(result, mio_model::DataBackupResult::NeedsRestart { .. }));
-        assert_eq!(
-            std::fs::read(dst.join("databases").join("mio.db")).unwrap(),
-            b"fake-sqlite-bytes"
-        );
+        {
+            let restored = rusqlite::Connection::open(dst.join("databases").join("mio.db")).unwrap();
+            let v: String = restored
+                .query_row("SELECT v FROM t LIMIT 1", [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(v, "real-sqlite-row");
+        }
 
         // 步级检查点存取与未完成扫描
         let cps = CheckpointStore::open(&src);

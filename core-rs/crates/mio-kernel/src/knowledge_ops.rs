@@ -3,7 +3,7 @@
 use async_trait::async_trait;
 use mio_db::MioDb;
 use mio_knowledge::{chunk_text, KnowledgeSearcher, KnowledgeStore};
-use mio_llm::LlmClient;
+use mio_llm::{EmbeddingInputType, LlmClient};
 use mio_model::{
     flow_modules, flow_ports, KnowledgeDocument, KnowledgeSearchResult, ModelInfo, Provider,
 };
@@ -78,7 +78,13 @@ impl KnowledgePipeline {
             if let Some((provider, model)) = self.resolve_model(&kb.embedding_model_id).await {
                 match self
                     .llm
-                    .embed_texts(&provider, &model.wire_id, &chunks, kb.dimensions)
+                    .embed_texts_with_type(
+                        &provider,
+                        &model.wire_id,
+                        &chunks,
+                        kb.dimensions,
+                        Some(EmbeddingInputType::Passage),
+                    )
                     .await
                 {
                     Ok(vecs) if vecs.len() == chunks.len() => {
@@ -216,11 +222,12 @@ impl KnowledgePipeline {
             if let Some((provider, model)) = self.resolve_model(&kb.embedding_model_id).await {
                 match self
                     .llm
-                    .embed_texts(
+                    .embed_texts_with_type(
                         &provider,
                         &model.wire_id,
                         &[query.to_string()],
                         kb.dimensions,
+                        Some(EmbeddingInputType::Query),
                     )
                     .await
                 {
@@ -341,7 +348,13 @@ impl KnowledgePipeline {
         let texts: Vec<String> = chunks.iter().map(|(_, t)| t.clone()).collect();
         match self
             .llm
-            .embed_texts(&provider, &model.wire_id, &texts, dimensions)
+            .embed_texts_with_type(
+                &provider,
+                &model.wire_id,
+                &texts,
+                dimensions,
+                Some(EmbeddingInputType::Passage),
+            )
             .await
         {
             Ok(vecs) if vecs.len() == chunks.len() => {
