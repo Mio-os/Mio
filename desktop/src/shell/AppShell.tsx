@@ -357,7 +357,7 @@ export function AppShell() {
             aria-hidden={!isCreation}
             className={isCreation ? "flex min-h-0 min-w-0 flex-1 overflow-hidden" : "hidden"}
           >
-            <CreationPage onBack={backToChat} visible={isCreation} />
+            <CreationPage visible={isCreation} />
           </div>
         )}
 

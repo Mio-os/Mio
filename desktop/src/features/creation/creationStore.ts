@@ -46,6 +46,7 @@ interface CreationState {
   videoTasks: VideoTask[];
   videoWorkflows: Record<string, ComfyWorkflow | null>;
   blobUrls: Record<string, string>;
+  failedBlobs: Record<string, boolean>;
 
   loading: boolean;
   hydratedAt: number;
@@ -57,6 +58,7 @@ interface CreationState {
   hydrate: (client: MioBackendClient, force?: boolean) => Promise<void>;
   resetForNodeSwitch: () => void;
   refreshWorks: (client: MioBackendClient) => Promise<void>;
+  invalidateProfiles: () => void;
   ensureImageBlobUrl: (client: MioBackendClient, reference: string) => Promise<string | null>;
   ensureVideoBlobUrl: (client: MioBackendClient, taskId: string) => Promise<string | null>;
   loadVideoWorkflow: (client: MioBackendClient, profileId: string) => Promise<ComfyWorkflow | null>;
@@ -65,7 +67,7 @@ interface CreationState {
     source: ImageSourceRef,
     prompt: string,
     aspectRatio: string,
-    comfyFields: Record<string, string>,
+    comfyArgs: Record<string, unknown> | null,
   ) => Promise<void>;
   resumeComfyJob: (client: MioBackendClient, id: string) => Promise<void>;
   deleteImage: (client: MioBackendClient, reference: string) => Promise<void>;
@@ -73,7 +75,7 @@ interface CreationState {
     client: MioBackendClient,
     profileId: string,
     prompt: string,
-    comfyFields: Record<string, string>,
+    comfyArgs: Record<string, unknown> | null,
   ) => Promise<void>;
   stopVideo: (client: MioBackendClient, id: string) => Promise<void>;
   resumeVideo: (client: MioBackendClient, id: string) => Promise<void>;
@@ -98,6 +100,7 @@ export const useCreationStore = create<CreationState>((set, get) => ({
   videoTasks: [],
   videoWorkflows: {},
   blobUrls: {},
+  failedBlobs: {},
 
   loading: false,
   hydratedAt: 0,
@@ -107,6 +110,7 @@ export const useCreationStore = create<CreationState>((set, get) => ({
   error: null,
 
   clearFeedback: () => set({ notice: null, error: null }),
+  invalidateProfiles: () => set({ hydratedAt: 0 }),
 
   resetForNodeSwitch() {
     inflightCreationHydrate = null;
@@ -123,6 +127,7 @@ export const useCreationStore = create<CreationState>((set, get) => ({
       videoTasks: [],
       videoWorkflows: {},
       blobUrls: {},
+      failedBlobs: {},
       loading: false,
       hydratedAt: 0,
       error: null,
@@ -197,27 +202,39 @@ export const useCreationStore = create<CreationState>((set, get) => ({
   },
 
   async ensureImageBlobUrl(client, reference) {
-    const cached = get().blobUrls[`img:${reference}`];
+    const key = `img:${reference}`;
+    const cached = get().blobUrls[key];
     if (cached) return cached;
     try {
       const blob = await client.fetchMediaBlob(reference);
       const url = URL.createObjectURL(blob);
-      set((s) => ({ blobUrls: { ...s.blobUrls, [`img:${reference}`]: url } }));
+      set((s) => {
+        const nextFailed = { ...s.failedBlobs };
+        delete nextFailed[key];
+        return { blobUrls: { ...s.blobUrls, [key]: url }, failedBlobs: nextFailed };
+      });
       return url;
     } catch {
+      set((s) => ({ failedBlobs: { ...s.failedBlobs, [key]: true } }));
       return null;
     }
   },
 
   async ensureVideoBlobUrl(client, taskId) {
-    const cached = get().blobUrls[`vid:${taskId}`];
+    const key = `vid:${taskId}`;
+    const cached = get().blobUrls[key];
     if (cached) return cached;
     try {
       const blob = await client.fetchVideoBlob(taskId);
       const url = URL.createObjectURL(blob);
-      set((s) => ({ blobUrls: { ...s.blobUrls, [`vid:${taskId}`]: url } }));
+      set((s) => {
+        const nextFailed = { ...s.failedBlobs };
+        delete nextFailed[key];
+        return { blobUrls: { ...s.blobUrls, [key]: url }, failedBlobs: nextFailed };
+      });
       return url;
     } catch {
+      set((s) => ({ failedBlobs: { ...s.failedBlobs, [key]: true } }));
       return null;
     }
   },
@@ -230,9 +247,12 @@ export const useCreationStore = create<CreationState>((set, get) => ({
     return wf;
   },
 
-  async generateImage(client, source, rawPrompt, aspectRatio, comfyFields) {
+  async generateImage(client, source, rawPrompt, aspectRatio, comfyArgs) {
     const prompt = rawPrompt.trim();
-    if (!prompt && Object.keys(comfyFields).length === 0) return;
+    const isComfy =
+      source.mode === "ADVANCED" &&
+      get().imageProfiles.find((p) => p.id === source.id)?.protocol === "COMFYUI";
+    if (!prompt && !isComfy) return;
     set({ generatingImage: true, error: null, notice: null });
     try {
       const st = get();
@@ -254,8 +274,7 @@ export const useCreationStore = create<CreationState>((set, get) => ({
         const profile = st.imageProfiles.find((p) => p.id === source.id);
         if (!profile) throw new Error("未找到选中的高级图像渠道");
         if (profile.protocol === "COMFYUI") {
-          const args: Record<string, unknown> = { ...comfyFields };
-          if (prompt) args.prompt = prompt;
+          const args: Record<string, unknown> = comfyArgs ? { ...comfyArgs } : {};
           await client.submitComfyImageJob({
             source: { mode: "ADVANCED", bindingId: profile.id, origin: "LIBRARY", prompt },
             args,
@@ -316,18 +335,17 @@ export const useCreationStore = create<CreationState>((set, get) => ({
     }
   },
 
-  async submitVideo(client, profileId, rawPrompt, comfyFields) {
+  async submitVideo(client, profileId, rawPrompt, comfyArgs) {
     const prompt = rawPrompt.trim();
-    if (!profileId || (!prompt && Object.keys(comfyFields).length === 0)) return;
+    if (!profileId || (!prompt && !comfyArgs)) return;
     set({ submittingVideo: true, error: null, notice: null });
     try {
-      const hasExtra = Object.keys(comfyFields).length > 0;
       await client.submitVideoTask({
         profileId,
         prompt,
         owner: "library",
         operation: makeOpId(),
-        arguments: hasExtra ? { ...comfyFields, ...(prompt ? { prompt } : {}) } : null,
+        arguments: comfyArgs,
       });
       await get().refreshWorks(client);
       set({ notice: "视频任务已提交队列" });
