@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { TtsPlaybackMode, VoiceProfile, VoiceProtocol } from "@/api/configTypes";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { EntityCard } from "@/designsystem/components/EntityCard";
+import { EntityIcon } from "@/designsystem/components/EntityIcon";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
 import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
@@ -155,18 +156,25 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
                 onClick={() => setDraft({ ...v })}
                 className="mio-tactile flex cursor-pointer items-center justify-between gap-3 rounded-[13px] border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 px-3.5 py-3"
               >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="truncate text-[13px] font-medium text-[var(--mio-text)]">
-                      {v.name || v.model || "未命名"}
-                    </span>
-                    <span className="rounded-full bg-[var(--mio-accent-soft)]/70 px-2 py-0.5 text-[10.5px] font-medium text-[var(--mio-accent-soft-fg)]">
-                      {v.protocol}
-                    </span>
-                  </div>
-                  <div className="truncate font-mono text-[11px] text-[var(--mio-text-muted)]">
-                    {v.model || "默认模型"}
-                    {targetVoiceKind === "TTS" && v.voice ? ` · 音色 ${v.voice}` : ""}
+                <div className="flex min-w-0 items-center gap-3">
+                  <EntityIcon
+                    name={v.name || v.protocol}
+                    brandType="provider"
+                    size={34}
+                  />
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="truncate text-[13px] font-medium text-[var(--mio-text)]">
+                        {v.name || v.model || "未命名"}
+                      </span>
+                      <span className="rounded-full bg-[var(--mio-accent-soft)]/70 px-2 py-0.5 text-[10.5px] font-medium text-[var(--mio-accent-soft-fg)]">
+                        {v.protocol}
+                      </span>
+                    </div>
+                    <div className="truncate font-mono text-[11px] text-[var(--mio-text-muted)]">
+                      {v.model || "默认模型"}
+                      {targetVoiceKind === "TTS" && v.voice ? ` · 音色 ${v.voice}` : ""}
+                    </div>
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-2" onClick={(e) => e.stopPropagation()}>
