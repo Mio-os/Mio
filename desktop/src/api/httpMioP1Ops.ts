@@ -4,20 +4,29 @@ import type {
   MemoryScope,
   ToolCatalogItem,
   UserProfile,
+  VoiceProfile,
   WebSearchConnection,
   WebSearchServiceConfig,
 } from "./configTypes";
 import { HttpTransport } from "./httpTransport";
 import type {
+  AsrTranscribeRequest,
   DataBackupInspection,
+  GeminiVoice,
   McpAppResource,
   McpOAuthCallbackResponse,
   McpOAuthState,
   McpRuntimeSnapshot,
+  MediaImageInfo,
   NodeFileStat,
   NodeFileText,
+  PluginRuntimeStatus,
+  SkillFileEntry,
+  SweepOrphansResponse,
+  TtsSynthesizeRequest,
   VercelGatewayResponse,
   WebSearchQueryResult,
+  WorkEnvExtension,
   WorkEnvFileEntry,
   WorkEnvFileText,
   WorkEnvStats,
@@ -249,5 +258,109 @@ export class HttpMioP1OpsClient {
     this.http.postBinaryJson("/backup/inspect", file);
   cancelBackup = async (): Promise<void> => {
     await this.http.requestJson("POST", "/backup/cancel", {});
+  };
+
+  // ── P2：语音 ASR/TTS/Gemini、插件运行态/UI、技能目录树、会话批量、媒体详情、抓包请求体与容器扩展 ──
+  transcribeAsr = async (req: AsrTranscribeRequest): Promise<string> => {
+    const res = await this.http.requestJson<{ value?: string }>("POST", "/voice/asr/transcribe", req);
+    return res?.value ?? "";
+  };
+  synthesizeTts = (req: TtsSynthesizeRequest): Promise<Blob> =>
+    this.http.postJsonBlob("/voice/tts/synthesize", req);
+  listGeminiVoices = (profile: VoiceProfile): Promise<GeminiVoice[]> =>
+    this.http.requestJson("POST", "/voice/gemini/list", { profile });
+  replicateGeminiVoice = (
+    profile: VoiceProfile,
+    name: string,
+    sampleBase64: string,
+    consentBase64: string,
+  ): Promise<GeminiVoice> =>
+    this.http.requestJson("POST", "/voice/gemini/replicate", {
+      profile,
+      name,
+      sampleBase64,
+      consentBase64,
+    });
+
+  listPluginRuntimeStatuses = (): Promise<PluginRuntimeStatus[]> =>
+    this.http.getOptionalJson("/plugins/runtime-status", []);
+  cancelPluginStage = async (stagingPath: string): Promise<void> => {
+    await this.http.requestJson("POST", "/plugins/stage/cancel", { stagingPath });
+  };
+  togglePluginUi = async (pluginId: string, enabled: boolean): Promise<void> => {
+    await this.http.requestJson("PATCH", `/plugins/${enc(pluginId)}/ui-enabled`, { enabled });
+  };
+  fetchPluginUiAsset = (pluginId: string, path: string): Promise<Blob> =>
+    this.http.getBlob(`/plugins/${enc(pluginId)}/ui-asset?path=${enc(path)}`);
+  invokePluginUiAction = async (
+    pluginId: string,
+    fnName: string,
+    args: Record<string, unknown> = {},
+  ): Promise<unknown> => {
+    const res = await this.http.requestJson<{ result: unknown }>(
+      "POST",
+      `/plugins/${enc(pluginId)}/ui-action/${enc(fnName)}`,
+      { args },
+    );
+    return res.result;
+  };
+
+  listSkillTree = (name: string, path = ""): Promise<SkillFileEntry[]> =>
+    this.http.requestJson("GET", `/skills/${enc(name)}/tree?path=${enc(path)}`);
+  createSkillFolder = async (name: string, relPath: string): Promise<boolean> => {
+    const res = await this.http.requestJson<{ ok?: boolean }>(
+      "POST",
+      `/skills/${enc(name)}/folder`,
+      { relPath },
+    );
+    return Boolean(res?.ok);
+  };
+  deleteSkillEntry = async (name: string, path: string): Promise<boolean> => {
+    const res = await this.http.requestJson<{ ok?: boolean }>(
+      "DELETE",
+      `/skills/${enc(name)}/entry?path=${enc(path)}`,
+    );
+    return Boolean(res?.ok);
+  };
+
+  batchPinSessions = async (ids: string[], pinned: boolean): Promise<void> => {
+    await this.http.requestJson("POST", "/sessions/batch-pin", { ids, pinned });
+  };
+  batchDeleteSessions = async (ids: string[]): Promise<void> => {
+    await this.http.requestJson("POST", "/sessions/batch-delete", { ids });
+  };
+
+  getMediaImageInfo = (reference: string): Promise<MediaImageInfo> =>
+    this.http.requestJson("GET", `/media/images/info?ref=${enc(reference)}`);
+  fetchNetworkRequestBody = async (logId: string): Promise<string> => {
+    const blob = await this.http.getBlob(`/network-logs/${enc(logId)}/request-body`);
+    return await blob.text();
+  };
+  sweepAttachmentOrphans = (keepYoungerThanMs = 5 * 60 * 1000): Promise<SweepOrphansResponse> =>
+    this.http.requestJson("POST", "/attachments/sweep", { keepYoungerThanMs });
+
+  fetchComfyDefinitions = (base: string, key = ""): Promise<Record<string, unknown>> =>
+    this.http.requestJson("POST", "/creation/comfy/definitions", { base, key });
+  verifyComfyProfile = (
+    base: string,
+    key: string,
+    graph: Record<string, unknown>,
+    args: Record<string, unknown> = {},
+    video = false,
+  ): Promise<unknown> =>
+    this.http.requestJson("POST", "/creation/comfy/verify", { base, key, graph, args, video });
+
+  getWorkEnvExtension = (id: string): Promise<WorkEnvExtension> =>
+    this.http.getOptionalJson(`/workenvs/${enc(id)}/extension`, {
+      global: false,
+      nativeShell: false,
+    });
+  putWorkEnvExtension = async (id: string, ext: WorkEnvExtension): Promise<boolean> => {
+    const res = await this.http.requestJson<{ ok?: boolean }>(
+      "PUT",
+      `/workenvs/${enc(id)}/extension`,
+      ext,
+    );
+    return Boolean(res?.ok);
   };
 }

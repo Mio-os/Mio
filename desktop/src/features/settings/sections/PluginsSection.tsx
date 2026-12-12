@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { InstalledPlugin, PluginPermissionTier, StagedPlugin } from "@/api/configTypes";
+import type { PluginRuntimeStatus } from "@/api/runtimeTypes";
 import { CardGroup } from "@/designsystem/components/CardGroup";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { IconButton } from "@/designsystem/components/IconButton";
@@ -9,6 +10,7 @@ import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useNodeStore } from "@/store/nodeStore";
 import { ConfirmDialog, FIELD_CLS, FieldLabel, GHOST_BTN_CLS, PRIMARY_BTN_CLS, StatusBanner } from "@/designsystem";
 import { DisconnectedCard } from "@/shared/node/DisconnectedCard";
+import { PluginUiModal } from "./PluginUiModal";
 
 interface PluginsSectionProps {
   createSignal: number;
@@ -48,6 +50,8 @@ function tierMetaOf(tier: PluginPermissionTier | undefined) {
 export function PluginsSection({ createSignal }: PluginsSectionProps) {
   const client = useNodeStore((s) => s.client);
   const [plugins, setPlugins] = useState<InstalledPlugin[]>([]);
+  const [runtimeMap, setRuntimeMap] = useState<Record<string, PluginRuntimeStatus>>({});
+  const [uiModalPlugin, setUiModalPlugin] = useState<InstalledPlugin | null>(null);
   const [staged, setStaged] = useState<StagedPlugin | null>(null);
   const [confirmHighRisk, setConfirmHighRisk] = useState(false);
   const [installing, setInstalling] = useState(false);
@@ -68,8 +72,23 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
 
   async function reload() {
     if (!client) return;
-    const list = await client.listPlugins();
+    const [list, statuses] = await Promise.all([
+      client.listPlugins(),
+      client.listPluginRuntimeStatuses(),
+    ]);
     setPlugins(list);
+    const map: Record<string, PluginRuntimeStatus> = {};
+    for (const st of statuses) map[st.pluginId] = st;
+    setRuntimeMap(map);
+  }
+
+  function closeStaged() {
+    if (installing) return;
+    const cur = staged;
+    setStaged(null);
+    if (cur && client) {
+      void client.cancelPluginStage(cur.stagingPath).catch(() => {});
+    }
   }
 
   useEffect(() => {
@@ -241,6 +260,20 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
                           {tools.length} 个工具
                         </span>
                       )}
+                      {runtimeMap[id] && (
+                        <span
+                          title={runtimeMap[id].detail || runtimeMap[id].state}
+                          className={`rounded-full px-2 py-0.5 text-[10.5px] font-medium ${
+                            runtimeMap[id].state.toUpperCase() === "ERROR"
+                              ? "bg-[var(--mio-danger-soft)] text-[var(--mio-danger)]"
+                              : runtimeMap[id].state.toUpperCase() === "RUNNING"
+                                ? "bg-[var(--mio-accent-soft)] text-[var(--mio-success)]"
+                                : "bg-[var(--mio-surface-container)] text-[var(--mio-text-muted)]"
+                          }`}
+                        >
+                          {runtimeMap[id].state}
+                        </span>
+                      )}
                     </div>
                     {desc && (
                       <div className="mt-1 line-clamp-2 text-[12px] text-[var(--mio-text-muted)]">
@@ -262,6 +295,28 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
                   </div>
 
                   <div className="flex shrink-0 items-center gap-1.5">
+                    {p.enabled && (
+                      <button
+                        type="button"
+                        onClick={() => setUiModalPlugin(p)}
+                        className={GHOST_BTN_CLS}
+                      >
+                        界面
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      title={p.uiEnabled !== false ? "点击禁用插件界面" : "点击启用插件界面"}
+                      onClick={() =>
+                        void client
+                          .togglePluginUi(id, p.uiEnabled === false)
+                          .then(() => reload())
+                          .catch((e) => setError(e instanceof Error ? e.message : String(e)))
+                      }
+                      className={GHOST_BTN_CLS}
+                    >
+                      {p.uiEnabled !== false ? "UI开" : "UI关"}
+                    </button>
                     <IconButton label="插件配置" size="sm" onClick={() => void openConfig(p)}>
                       <AppIcons.ConfigBox className="h-4 w-4" />
                     </IconButton>
@@ -294,9 +349,7 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
       {/* 三档安装围栏预检确认弹窗 */}
       <ModalDialog
         open={Boolean(staged)}
-        onClose={() => {
-          if (!installing) setStaged(null);
-        }}
+        onClose={closeStaged}
         maxWidthClass="max-w-[480px]"
       >
         {staged && stagedTier && (
@@ -308,7 +361,7 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
                   {stagedTier.label}
                 </span>
               </div>
-              <IconButton label="关闭" size="sm" onClick={() => setStaged(null)}>
+              <IconButton label="关闭" size="sm" onClick={closeStaged}>
                 <AppIcons.Close className="h-4 w-4" />
               </IconButton>
             </div>
@@ -392,7 +445,7 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
                 <button
                   type="button"
                   disabled={installing}
-                  onClick={() => setStaged(null)}
+                  onClick={closeStaged}
                   className={GHOST_BTN_CLS}
                 >
                   取消
@@ -508,6 +561,11 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
         danger
         onConfirm={() => void handleConfirmUninstall()}
         onClose={() => setUninstallTarget(null)}
+      />
+
+      <PluginUiModal
+        plugin={uiModalPlugin}
+        onClose={() => setUiModalPlugin(null)}
       />
     </div>
   );

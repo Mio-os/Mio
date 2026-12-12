@@ -137,6 +137,21 @@ export function DataBackupSection() {
     }
   }
 
+  async function handleSweepAttachments() {
+    if (!client) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await client.sweepAttachmentOrphans();
+      setNotice(`游离附件扫描完成：清理 ${res.deleted} 个过期未引用附件`);
+      await reload();
+    } catch (e) {
+      setError(`清理游离附件失败：${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="flex flex-col gap-4">
       <StatusBanner error={error} notice={notice} />
@@ -213,6 +228,9 @@ export function DataBackupSection() {
         title="孤儿文件清理"
         titleAction={
           <>
+            <button type="button" disabled={busy} onClick={() => void handleSweepAttachments()} className={GHOST_BTN_CLS}>
+              清理游离附件
+            </button>
             <button type="button" disabled={busy} onClick={() => void handleScanOrphans()} className={GHOST_BTN_CLS}>
               扫描
             </button>

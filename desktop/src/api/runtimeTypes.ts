@@ -1,4 +1,5 @@
-import type { MemoryScope, ToolCatalogItem } from "./configTypes";
+import type { MemoryScope, ToolCatalogItem, VoiceProfile } from "./configTypes";
+import type { Provider } from "./types";
 
 // ── MCP 运行时探测、资源读取与 OAuth 2.1 ──
 
@@ -137,3 +138,71 @@ export interface DataBackupInspection {
 }
 
 export type NonGlobalMemoryScope = MemoryScope;
+
+// ── P2：语音 ASR/TTS/Gemini、插件运行态、技能树、媒体详情、容器扩展与 ComfyUI 校验 ──
+
+export interface AsrTranscribeRequest {
+  provider: Provider;
+  modelName: string;
+  audioBase64: string;
+  fileName?: string;
+  language?: string;
+  prompt?: string;
+  protocol?: string;
+}
+
+export interface TtsSynthesizeRequest {
+  provider: Provider;
+  modelName: string;
+  voice: string;
+  text: string;
+  responseFormat?: string;
+  protocol?: string;
+  instruction?: string;
+}
+
+export interface GeminiVoice {
+  id: string;
+  displayName: string;
+  type: string;
+}
+
+export interface PluginRuntimeStatus {
+  pluginId: string;
+  state: string;
+  detail: string;
+  lastActivityAt: number;
+}
+
+export interface SkillFileEntry {
+  relPath: string;
+  name: string;
+  isDir: boolean;
+  sizeBytes: number;
+}
+
+export interface MediaImageInfo {
+  title: string;
+  sha256?: string | null;
+  mime?: string | null;
+  sizeBytes?: number | null;
+  width?: number | null;
+  height?: number | null;
+  time?: number | null;
+  description?: string | null;
+  hasCloudObject?: boolean;
+  sourceUrl?: string | null;
+  deleted?: boolean;
+  originalFileName?: string | null;
+}
+
+export interface WorkEnvExtension {
+  global: boolean;
+  nativeShell: boolean;
+}
+
+export interface SweepOrphansResponse {
+  deleted: number;
+}
+
+export type GeminiVoiceProfileInput = VoiceProfile;

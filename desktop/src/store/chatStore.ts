@@ -1,6 +1,8 @@
 import { create } from "zustand";
 import type { ModelInfo } from "@/api/types";
 import {
+  runBatchDeleteSessions,
+  runBatchPinSessions,
   runBranchSession,
   runCancelPermission,
   runDeletePending,
@@ -517,6 +519,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
   togglePinSession: (client, sessionId, pinned) =>
     runTogglePinSession(set, client, sessionId, pinned),
   deleteSession: (client, sessionId) => runDeleteSession(set, get, client, sessionId),
+  batchPinSessions: (client, ids, pinned) => runBatchPinSessions(set, client, ids, pinned),
+  batchDeleteSessions: (client, ids) => runBatchDeleteSessions(set, get, client, ids),
 
   updateSessionConfig: (client, patch) => runUpdateSessionConfig(set, get, client, patch),
   resetSessionConfig: (client) => runResetSessionConfig(set, get, client),

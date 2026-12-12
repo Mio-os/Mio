@@ -1,12 +1,15 @@
 import { memo, useMemo, useState } from "react";
 import type { ChatMessage, ChatMessagePart } from "@/api/types";
+import { showToast } from "@/designsystem";
 import { EntityIcon } from "@/designsystem/components/EntityIcon";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { ModelBrandIcon } from "@/designsystem/icons/ModelBrandIcon";
+import { useNodeStore } from "@/store/nodeStore";
 import { usePreferencesStore } from "@/store/preferencesStore";
 import { A2uiCard, MarkdownRenderer } from "@/shared";
 import { NodeFilePreviewModal } from "@/shared/hostfs/NodeFilePreviewModal";
+import { speakMessageText, stopActiveSpeech } from "@/shared/voice/voiceRuntime";
 import { McpAppCard } from "./McpAppCard";
 import {
   MessageDocumentAttachment,
@@ -83,7 +86,9 @@ export const MessageBubble = memo(function MessageBubble({
   onSelectVersion,
   onA2uiAction,
 }: MessageBubbleProps) {
+  const client = useNodeStore((s) => s.client);
   const [copied, setCopied] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
   const [editing, setEditing] = useState(false);
   const [editDraft, setEditDraft] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
@@ -113,6 +118,23 @@ export const MessageBubble = memo(function MessageBubble({
     await navigator.clipboard.writeText(text).catch(() => {});
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1400);
+  }
+
+  async function handleToggleSpeak() {
+    if (speaking) {
+      stopActiveSpeech();
+      setSpeaking(false);
+      return;
+    }
+    const text = extractPlainText(message.parts);
+    if (!text || !client) return;
+    setSpeaking(true);
+    try {
+      await speakMessageText(client, text, () => setSpeaking(false));
+    } catch (err) {
+      setSpeaking(false);
+      showToast(err instanceof Error ? err.message : String(err), "error");
+    }
   }
 
   function handleResetClick() {
@@ -439,6 +461,19 @@ export const MessageBubble = memo(function MessageBubble({
               <AppIcons.Copy className="h-3.5 w-3.5" />
             )}
           </IconButton>
+          {client && (
+            <IconButton
+              label={speaking ? "停止朗读" : "朗读正文 (TTS)"}
+              size="sm"
+              onClick={() => void handleToggleSpeak()}
+            >
+              {speaking ? (
+                <AppIcons.Stop className="h-3.5 w-3.5 text-[var(--mio-danger)]" />
+              ) : (
+                <AppIcons.Speak className="h-3.5 w-3.5" />
+              )}
+            </IconButton>
+          )}
           {onRegenerate && (
             <IconButton label="重新生成" size="sm" onClick={() => onRegenerate(message.id)}>
               <AppIcons.Regenerate className="h-3.5 w-3.5" />

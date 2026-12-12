@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import type { GalleryImageStorage, MediaImageEntry } from "@/api/configTypes";
+import type { MediaImageInfo } from "@/api/runtimeTypes";
 import { CardGroup } from "@/designsystem/components/CardGroup";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { ListRow } from "@/designsystem/components/ListRow";
+import { ModalDialog } from "@/designsystem/components/ModalDialog";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useNodeStore } from "@/store/nodeStore";
 import { GHOST_BTN_CLS, StatusBanner } from "@/designsystem";
@@ -16,6 +18,10 @@ export function MediaSection() {
   const client = useNodeStore((s) => s.client);
   const [storage, setStorage] = useState<GalleryImageStorage | null>(null);
   const [images, setImages] = useState<MediaImageEntry[]>([]);
+  const [previewTarget, setPreviewTarget] = useState<MediaImageEntry | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewInfo, setPreviewInfo] = useState<MediaImageInfo | null>(null);
+  const [loadingPreview, setLoadingPreview] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -30,6 +36,38 @@ export function MediaSection() {
     if (!client) return;
     reload().catch((e) => setError(String(e)));
   }, [client]);
+
+  useEffect(() => {
+    if (!client || !previewTarget) {
+      setPreviewUrl(null);
+      setPreviewInfo(null);
+      return;
+    }
+    let cancelled = false;
+    let objUrl: string | null = null;
+    setLoadingPreview(true);
+    setPreviewInfo(null);
+    setPreviewUrl(null);
+    Promise.allSettled([
+      client.getMediaImageInfo(previewTarget.reference),
+      client.fetchMediaBlob(previewTarget.reference),
+    ])
+      .then(([infoRes, blobRes]) => {
+        if (cancelled) return;
+        if (infoRes.status === "fulfilled") setPreviewInfo(infoRes.value);
+        if (blobRes.status === "fulfilled") {
+          objUrl = URL.createObjectURL(blobRes.value);
+          setPreviewUrl(objUrl);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingPreview(false);
+      });
+    return () => {
+      cancelled = true;
+      if (objUrl) URL.revokeObjectURL(objUrl);
+    };
+  }, [client, previewTarget]);
 
   if (!client) return <DisconnectedCard />;
 
@@ -60,6 +98,8 @@ export function MediaSection() {
             <ListRow
               key={img.reference}
               appearance="grouped"
+              stopTrailingPropagation
+              onClick={() => setPreviewTarget(img)}
               title={<span className="font-mono text-[12px]">{img.reference}</span>}
               subtitle={`${img.width && img.height ? `${img.width}×${img.height} · ` : ""}${new Date(img.time).toLocaleString()}`}
               trailing={
@@ -70,6 +110,7 @@ export function MediaSection() {
                   onClick={() =>
                     void client.deleteMediaImages([img.reference]).then(() => {
                       setNotice("已删除媒体条目");
+                      if (previewTarget?.reference === img.reference) setPreviewTarget(null);
                       return reload();
                     })
                   }
@@ -81,6 +122,89 @@ export function MediaSection() {
           ))
         )}
       </CardGroup>
+
+      <ModalDialog
+        open={previewTarget !== null}
+        onClose={() => setPreviewTarget(null)}
+        maxWidthClass="max-w-[560px]"
+      >
+        {previewTarget && (
+          <>
+            <div className="flex h-[52px] items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
+              <span className="truncate text-[14.5px] font-semibold text-[var(--mio-text)]">
+                {previewInfo?.title || previewInfo?.originalFileName || previewTarget.reference}
+              </span>
+              <IconButton label="关闭" size="sm" onClick={() => setPreviewTarget(null)}>
+                <AppIcons.Close className="h-4 w-4" />
+              </IconButton>
+            </div>
+            <div className="flex max-h-[75vh] flex-col gap-3.5 overflow-y-auto p-5">
+              {loadingPreview ? (
+                <div className="py-10 text-center text-[12.5px] text-[var(--mio-text-muted)]">
+                  加载媒体信息…
+                </div>
+              ) : (
+                <>
+                  {previewUrl && (
+                    <div className="flex max-h-[280px] items-center justify-center overflow-hidden rounded-[12px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/40 p-2">
+                      <img
+                        src={previewUrl}
+                        alt={previewInfo?.title || previewTarget.reference}
+                        className="max-h-[260px] max-w-full rounded-[8px] object-contain"
+                      />
+                    </div>
+                  )}
+                  <div className="divide-y divide-[var(--mio-border)]/60 rounded-[12px] border border-[var(--mio-border)]/70 px-3 text-[12px]">
+                    <div className="flex justify-between gap-2 py-2">
+                      <span className="text-[var(--mio-text-muted)]">引用键</span>
+                      <span className="select-text break-all font-mono text-[var(--mio-text)]">
+                        {previewTarget.reference}
+                      </span>
+                    </div>
+                    {previewInfo?.mime && (
+                      <div className="flex justify-between gap-2 py-2">
+                        <span className="text-[var(--mio-text-muted)]">MIME</span>
+                        <span className="font-mono text-[var(--mio-text)]">{previewInfo.mime}</span>
+                      </div>
+                    )}
+                    {(previewInfo?.width || previewTarget.width) && (
+                      <div className="flex justify-between gap-2 py-2">
+                        <span className="text-[var(--mio-text-muted)]">尺寸</span>
+                        <span className="font-mono text-[var(--mio-text)]">
+                          {previewInfo?.width ?? previewTarget.width} ×{" "}
+                          {previewInfo?.height ?? previewTarget.height}
+                        </span>
+                      </div>
+                    )}
+                    {previewInfo?.sizeBytes != null && (
+                      <div className="flex justify-between gap-2 py-2">
+                        <span className="text-[var(--mio-text-muted)]">体积</span>
+                        <span className="font-mono text-[var(--mio-text)]">
+                          {formatBytes(previewInfo.sizeBytes)}
+                        </span>
+                      </div>
+                    )}
+                    {previewInfo?.sha256 && (
+                      <div className="flex justify-between gap-2 py-2">
+                        <span className="shrink-0 text-[var(--mio-text-muted)]">SHA-256</span>
+                        <span className="select-text truncate font-mono text-[11px] text-[var(--mio-text)]">
+                          {previewInfo.sha256}
+                        </span>
+                      </div>
+                    )}
+                    <div className="flex justify-between gap-2 py-2">
+                      <span className="text-[var(--mio-text-muted)]">时间</span>
+                      <span className="text-[var(--mio-text)]">
+                        {new Date(previewInfo?.time ?? previewTarget.time).toLocaleString()}
+                      </span>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          </>
+        )}
+      </ModalDialog>
     </div>
   );
 }

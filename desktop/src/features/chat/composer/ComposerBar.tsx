@@ -16,6 +16,7 @@ import { Popover } from "@/designsystem/components/Popover";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { ModelBrandIcon } from "@/designsystem/icons/ModelBrandIcon";
 import { useNodeStore } from "@/store/nodeStore";
+import { startVoiceRecording, type ActiveVoiceRecorder } from "@/shared/voice/voiceRuntime";
 import { ChatInteractionDock } from "./ChatInteractionDock";
 import { ChatStatusStrip } from "./ChatStatusStrip";
 
@@ -130,7 +131,10 @@ export function ComposerBar({
   const [draft, setDraft] = useState("");
   const [attachments, setAttachments] = useState<StagedAttachment[]>([]);
   const [uploadingCount, setUploadingCount] = useState(0);
+  const [recording, setRecording] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
   const [modelPopoverOpen, setModelPopoverOpen] = useState(false);
+  const recorderRef = useRef<ActiveVoiceRecorder | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -214,6 +218,43 @@ export function ComposerBar({
     if (pastedFiles.length > 0) {
       e.preventDefault();
       void addFiles(pastedFiles);
+    }
+  }
+
+  useEffect(() => {
+    return () => {
+      recorderRef.current?.cancel();
+      recorderRef.current = null;
+    };
+  }, []);
+
+  async function toggleVoiceInput() {
+    if (!client || transcribing) return;
+    if (recording && recorderRef.current) {
+      const rec = recorderRef.current;
+      recorderRef.current = null;
+      setRecording(false);
+      setTranscribing(true);
+      try {
+        const text = await rec.stopAndTranscribe();
+        if (text.trim()) {
+          setDraft((prev) => (prev.trim() ? `${prev.trim()} ${text.trim()}` : text.trim()));
+        } else {
+          showToast("未识别到语音内容", "info");
+        }
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : String(err), "error");
+      } finally {
+        setTranscribing(false);
+      }
+      return;
+    }
+    try {
+      const rec = await startVoiceRecording(client);
+      recorderRef.current = rec;
+      setRecording(true);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err), "error");
     }
   }
 
@@ -360,6 +401,27 @@ export function ComposerBar({
               className="mio-tactile inline-flex h-[38px] w-[38px] cursor-pointer items-center justify-center rounded-full bg-[var(--mio-surface-elevated)]/90 text-[var(--mio-text-muted)] transition-colors disabled:opacity-40"
             >
               <AppIcons.Attach className="h-[19px] w-[19px]" />
+            </button>
+
+            <button
+              type="button"
+              disabled={disabled || transcribing}
+              onClick={() => void toggleVoiceInput()}
+              aria-label={recording ? "停止录音并转写" : "语音输入（ASR）"}
+              title={recording ? "点击停止并转写文字" : transcribing ? "正在识别语音…" : "语音输入"}
+              className={`mio-tactile inline-flex h-[38px] w-[38px] cursor-pointer items-center justify-center rounded-full transition-colors disabled:opacity-40 ${
+                recording
+                  ? "animate-pulse bg-[var(--mio-danger)] text-[var(--mio-danger-fg)]"
+                  : "bg-[var(--mio-surface-elevated)]/90 text-[var(--mio-text-muted)]"
+              }`}
+            >
+              {transcribing ? (
+                <AppIcons.Loading className="h-[18px] w-[18px] animate-spin text-[var(--mio-accent)]" />
+              ) : recording ? (
+                <AppIcons.MicOff className="h-[18px] w-[18px]" />
+              ) : (
+                <AppIcons.Mic className="h-[18px] w-[18px]" />
+              )}
             </button>
 
             <Popover
