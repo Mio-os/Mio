@@ -129,6 +129,8 @@ export function ModelThinkingEditor({
               <button
                 type="button"
                 title="设为当前默认档位"
+                aria-label={`将「${lv.label || `档位 ${idx + 1}`}」设为当前默认档位`}
+                aria-pressed={active}
                 onClick={() => onChange({ ...normalized, selectedIndex: idx })}
                 className={`mio-tactile flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full border ${
                   active

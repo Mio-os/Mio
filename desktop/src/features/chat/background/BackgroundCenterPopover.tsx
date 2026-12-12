@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { hasNodeCapability } from "@/api/capabilities";
 import type { ActiveBackgroundRun, BackgroundJobSnapshot } from "@/api/configTypes";
 import type { ChatSession } from "@/api/types";
@@ -60,13 +60,20 @@ export function BackgroundCenterPopover({
   const [loadingOutputId, setLoadingOutputId] = useState<string | null>(null);
   const [deleteSubTarget, setDeleteSubTarget] = useState<ChatSession | null>(null);
   const [deletingSub, setDeletingSub] = useState(false);
+  const refreshSeqRef = useRef(0);
+
+  useEffect(() => {
+    setJobOutputs({});
+  }, [client]);
 
   const refresh = useCallback(async () => {
+    const seq = ++refreshSeqRef.current;
     if (!client) {
       setSubagents([]);
       setJobs([]);
       setAutomations([]);
       setLoadError(null);
+      setLoading(false);
       return;
     }
     setLoading(true);
@@ -76,6 +83,7 @@ export function BackgroundCenterPopover({
       client.listBackgroundJobs(),
       client.listActiveAutomations(),
     ]);
+    if (seq !== refreshSeqRef.current) return;
 
     if (subsRes.status === "fulfilled") {
       setSubagents(subsRes.value);

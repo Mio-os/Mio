@@ -105,8 +105,6 @@ export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
       const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
       const savedPath = await client.uploadAssistantAvatar(draft.id, ext, file);
       invalidateAssistantAvatar(activeNodeId, draft.id);
-      const localPreview = URL.createObjectURL(file);
-      setAvatarPreviewUrl(localPreview);
       setDraft({ ...draft, avatar: savedPath });
       setNotice("角色头像已上传，点击「保存角色卡」生效");
     } catch (e) {

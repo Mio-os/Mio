@@ -83,10 +83,12 @@ export function PetOverlayWindowApp() {
       // 忽略首次空配置
     }
 
+    let disposed = false;
     let unlisten: (() => void) | null = null;
     void import("@tauri-apps/api/event")
       .then(({ listen }) =>
         listen<OverlaySyncPayload>("mio-pet-state", (ev) => {
+          if (disposed) return;
           const p = ev.payload;
           if (p.packId) setPackId(p.packId);
           if (typeof p.sizePx === "number") setSizePx(p.sizePx);
@@ -103,11 +105,16 @@ export function PetOverlayWindowApp() {
         }),
       )
       .then((fn) => {
+        if (disposed) {
+          fn();
+          return;
+        }
         unlisten = fn;
       })
       .catch(() => {});
 
     return () => {
+      disposed = true;
       unlisten?.();
     };
   }, []);

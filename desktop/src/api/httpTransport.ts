@@ -167,7 +167,8 @@ export class HttpTransport {
               if (dataLines.length === 0) continue;
               try {
                 const env = JSON.parse(dataLines.join("\n")) as ServerEventEnvelope;
-                if (typeof env.seq === "number" && env.seq > lastSeq) {
+                // 对齐服务端 SSE 契约（3ca134d83）：服务端重启后 seq 从 1 重计并下发 Invalidate(all)，水位必须同步回落
+                if (typeof env.seq === "number" && env.seq > 0) {
                   lastSeq = env.seq;
                 }
                 onEvent(env);

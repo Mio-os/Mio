@@ -87,6 +87,7 @@ export function ComposerBar({
   onAnswerQuestion,
 }: ComposerBarProps) {
   const client = useNodeStore((s) => s.client);
+  const activeNodeId = useNodeStore((s) => s.activeNodeId);
   const [draft, setDraft] = useState("");
   const [attachments, setAttachments] = useState<StagedAttachment[]>([]);
   const [uploadingCount, setUploadingCount] = useState(0);
@@ -100,6 +101,23 @@ export function ComposerBar({
   const imageInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const prevNodeIdRef = useRef(activeNodeId);
+
+  // 切换服务器节点时清空草稿、已暂存附件与录音句柄，杜绝跨节点误发旧节点附件引用
+  useEffect(() => {
+    if (prevNodeIdRef.current === activeNodeId) return;
+    prevNodeIdRef.current = activeNodeId;
+    recorderRef.current?.cancel();
+    recorderRef.current = null;
+    setRecording(false);
+    setTranscribing(false);
+    setDraft("");
+    setAttachments([]);
+    setUploadingCount(0);
+    setModelPopoverOpen(false);
+    setAttachMenuOpen(false);
+    setInAppModalOpen(false);
+  }, [activeNodeId]);
 
   useEffect(() => {
     const el = wrapperRef.current;

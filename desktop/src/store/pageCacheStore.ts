@@ -7,6 +7,7 @@ import type {
 } from "@/api/configTypes";
 import type { MioBackendClient } from "@/api/mioClient";
 import type { ChatSession } from "@/api/types";
+import { registerNodeScopeReset } from "./nodeScopeReset";
 
 const USAGE_SWR_PREFIX = "mio.desktop.swr.usage.v1:";
 const USAGE_STALE_MS = 12_000;
@@ -295,3 +296,7 @@ export const usePageCacheStore = create<PageCacheState>((set, get) => ({
     set({ usageUpdatedAt: 0 });
   },
 }));
+
+registerNodeScopeReset((nextNodeId) => {
+  usePageCacheStore.getState().switchNode(nextNodeId);
+});

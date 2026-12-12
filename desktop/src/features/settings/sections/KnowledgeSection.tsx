@@ -451,7 +451,17 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
                         <span className="truncate text-[var(--mio-text)]">{d.name}</span>
                       )}
                       <div className="flex shrink-0 items-center gap-1.5">
-                        <span className="text-[11px] text-[var(--mio-text-muted)]">{d.status}</span>
+                        <span className="text-[11px] text-[var(--mio-text-muted)]">
+                          {d.status === "READY"
+                            ? "就绪"
+                            : d.status === "INDEXING"
+                              ? "索引中"
+                              : d.status === "PENDING"
+                                ? "等待索引"
+                                : d.status === "FAILED"
+                                  ? "失败"
+                                  : d.status}
+                        </span>
                         <IconButton
                           label="重试索引"
                           size="sm"

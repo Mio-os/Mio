@@ -7,6 +7,8 @@ import {
 } from "@/api/localSidecar";
 import { HttpMioClient, type MioBackendClient } from "@/api/mioClient";
 import type { SavedNodeProfile, ServerInfoResponse } from "@/api/types";
+import { purgeAssistantAvatarCache } from "@/shared/media/assistantAvatar";
+import { notifyNodeScopeReset, purgeNodeLocalViewState } from "./nodeScopeReset";
 import { purgeNodeSwrSnapshots } from "./pageCacheStore";
 
 export { LOCAL_SIDECAR_NODE_ID };
@@ -81,7 +83,10 @@ export const useNodeStore = create<NodeState>((set, get) => {
         ? savedActive!
         : initialNodes[0].id;
 
+  let connectEpoch = 0;
+
   async function connectWithEndpoint(
+    epoch: number,
     baseUrl: string,
     token: string,
     onConnected: (client: MioBackendClient) => Promise<void>,
@@ -89,12 +94,24 @@ export const useNodeStore = create<NodeState>((set, get) => {
     extraPatch?: Partial<NodeState>,
   ) {
     const client = new HttpMioClient(baseUrl, token);
+    let unsub: (() => void) | null = null;
     try {
       await client.health();
+      if (epoch !== connectEpoch) return;
       const serverInfo = await client.info();
-      const unsub = client.subscribeEvents(onEvent, (err) => {
-        set({ error: `事件流异常：${err.message}` });
-      });
+      if (epoch !== connectEpoch) return;
+      get().unsubscribeSse?.();
+      unsub = client.subscribeEvents(
+        (env) => {
+          if (epoch !== connectEpoch) return;
+          if (get().error) set({ error: null });
+          onEvent(env);
+        },
+        (err) => {
+          if (epoch !== connectEpoch) return;
+          set({ error: `事件流异常：${err.message}` });
+        },
+      );
       set({
         client,
         serverInfo,
@@ -105,10 +122,16 @@ export const useNodeStore = create<NodeState>((set, get) => {
       });
       localStorage.setItem(STORAGE_AUTO_CONNECT_KEY, "1");
       await onConnected(client);
+      if (epoch !== connectEpoch) {
+        unsub();
+      }
     } catch (err) {
+      unsub?.();
+      if (epoch !== connectEpoch) return;
       set({
         client: null,
         serverInfo: null,
+        unsubscribeSse: null,
         status: "error",
         error: err instanceof Error ? err.message : String(err),
       });
@@ -137,7 +160,10 @@ export const useNodeStore = create<NodeState>((set, get) => {
     },
 
     removeNode(id) {
+      const deletingActive = get().activeNodeId === id;
       purgeNodeSwrSnapshots(id);
+      purgeNodeLocalViewState(id);
+      purgeAssistantAvatarCache(id);
       const prev = get().nodes.filter((n) => n.id !== id);
       const next = prev.length > 0 ? prev : [DEFAULT_NODE];
       persistNodes(next);
@@ -145,7 +171,24 @@ export const useNodeStore = create<NodeState>((set, get) => {
         ? get().activeNodeId
         : next[0].id;
       localStorage.setItem(STORAGE_ACTIVE_KEY, activeNodeId);
-      set({ nodes: next, activeNodeId });
+      if (deletingActive) {
+        connectEpoch += 1;
+        get().unsubscribeSse?.();
+        localStorage.removeItem(STORAGE_AUTO_CONNECT_KEY);
+        set({
+          nodes: next,
+          activeNodeId,
+          status: "disconnected",
+          error: null,
+          serverInfo: null,
+          lastHeartbeatMs: null,
+          client: null,
+          unsubscribeSse: null,
+        });
+        notifyNodeScopeReset(activeNodeId);
+      } else {
+        set({ nodes: next, activeNodeId });
+      }
     },
 
     selectNode(id) {
@@ -154,7 +197,7 @@ export const useNodeStore = create<NodeState>((set, get) => {
     },
 
     setHeartbeat(ms) {
-      set({ lastHeartbeatMs: ms });
+      set((s) => ({ lastHeartbeatMs: ms, error: s.status === "connected" ? null : s.error }));
     },
 
     setError(msg) {
@@ -162,8 +205,10 @@ export const useNodeStore = create<NodeState>((set, get) => {
     },
 
     disconnect() {
+      connectEpoch += 1;
       get().unsubscribeSse?.();
       localStorage.removeItem(STORAGE_AUTO_CONNECT_KEY);
+      purgeAssistantAvatarCache();
       set({
         status: "disconnected",
         error: null,
@@ -172,10 +217,10 @@ export const useNodeStore = create<NodeState>((set, get) => {
         client: null,
         unsubscribeSse: null,
       });
+      notifyNodeScopeReset(get().activeNodeId);
     },
 
     async connectActiveNode(onConnected, onEvent) {
-      get().unsubscribeSse?.();
       if (get().activeNodeId === LOCAL_SIDECAR_NODE_ID) {
         await get().connectLocalSidecar(onConnected, onEvent);
         return;
@@ -184,39 +229,51 @@ export const useNodeStore = create<NodeState>((set, get) => {
         get().nodes.find((n) => n.id === get().activeNodeId) ?? get().nodes[0];
       if (!profile) return;
 
+      const epoch = ++connectEpoch;
+      get().unsubscribeSse?.();
+      purgeAssistantAvatarCache();
       set({
+        client: null,
         status: "connecting",
         error: null,
         serverInfo: null,
         lastHeartbeatMs: null,
         unsubscribeSse: null,
       });
+      notifyNodeScopeReset(profile.id);
 
-      await connectWithEndpoint(profile.baseUrl, profile.token, onConnected, onEvent);
+      await connectWithEndpoint(epoch, profile.baseUrl, profile.token, onConnected, onEvent);
     },
 
     async connectLocalSidecar(onConnected, onEvent) {
+      const epoch = ++connectEpoch;
       get().unsubscribeSse?.();
+      purgeAssistantAvatarCache();
       localStorage.setItem(STORAGE_ACTIVE_KEY, LOCAL_SIDECAR_NODE_ID);
       set({
         activeNodeId: LOCAL_SIDECAR_NODE_ID,
+        client: null,
         status: "connecting",
         error: null,
         serverInfo: null,
         lastHeartbeatMs: null,
         unsubscribeSse: null,
       });
+      notifyNodeScopeReset(LOCAL_SIDECAR_NODE_ID);
 
       try {
         const info = await startLocalSidecar();
-        await connectWithEndpoint(info.baseUrl, info.token, onConnected, onEvent, {
+        if (epoch !== connectEpoch) return;
+        await connectWithEndpoint(epoch, info.baseUrl, info.token, onConnected, onEvent, {
           sidecarInfo: info,
         });
       } catch (err) {
+        if (epoch !== connectEpoch) return;
         set({
           client: null,
           serverInfo: null,
           sidecarInfo: null,
+          unsubscribeSse: null,
           status: "error",
           error: err instanceof Error ? err.message : String(err),
         });
@@ -226,7 +283,9 @@ export const useNodeStore = create<NodeState>((set, get) => {
     async stopLocalSidecar() {
       const wasSidecar = get().activeNodeId === LOCAL_SIDECAR_NODE_ID;
       if (wasSidecar) {
+        connectEpoch += 1;
         get().unsubscribeSse?.();
+        purgeAssistantAvatarCache();
       }
       await stopLocalSidecar();
       set((s) => ({
@@ -241,6 +300,9 @@ export const useNodeStore = create<NodeState>((set, get) => {
             }
           : { status: s.status }),
       }));
+      if (wasSidecar) {
+        notifyNodeScopeReset(get().activeNodeId);
+      }
     },
   };
 });

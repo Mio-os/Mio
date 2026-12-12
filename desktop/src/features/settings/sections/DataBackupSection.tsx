@@ -18,6 +18,16 @@ const ORPHAN_CATEGORY_LABELS: Readonly<Record<string, string>> = {
   SESSION_LOGS: "过期会话日志",
 };
 
+const BACKUP_SECTION_LABELS: Readonly<Record<string, string>> = {
+  databases: "数据库",
+  skills: "技能资产",
+  plugins: "已装插件",
+  media: "媒体作品",
+  workenvs: "工作环境",
+  attachments: "会话附件",
+  config: "节点配置",
+};
+
 /**
  * 设置分区：数据详情、ZIP 备份导入导出与孤儿存储清理（直连总插座 `/api/v1/stats/storage` `/backup/*` `/storage/cleaner/*`）。
  */
@@ -43,8 +53,26 @@ export function DataBackupSection() {
   }
 
   useEffect(() => {
+    setStorage(null);
+    setEstimate(null);
+    setOrphans(null);
+    setPendingImport(null);
+    setError(null);
+    setNotice(null);
     if (!client) return;
-    reload().catch((e) => setError(String(e)));
+    let cancelled = false;
+    Promise.all([client.getStorageStats(), client.estimateBackup()])
+      .then(([st, est]) => {
+        if (cancelled) return;
+        setStorage(st);
+        setEstimate(est);
+      })
+      .catch((e) => {
+        if (!cancelled) setError(String(e));
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [client]);
 
   if (!client) return <DisconnectedCard />;
@@ -210,12 +238,17 @@ export function DataBackupSection() {
           <button type="button" disabled={busy} onClick={() => void handleExport()} className={PRIMARY_BTN_CLS}>
             导出 ZIP
           </button>
-          <label className={GHOST_BTN_CLS}>
+          <label
+            className={`${GHOST_BTN_CLS} focus-within:ring-2 focus-within:ring-[var(--mio-accent)]/50 ${
+              busy ? "pointer-events-none opacity-45" : ""
+            }`}
+          >
             <span>导入覆盖</span>
             <input
               type="file"
+              disabled={busy}
               accept=".zip,application/zip"
-              className="hidden"
+              className="sr-only"
               onChange={(e) => {
                 const f = e.target.files?.[0];
                 if (f) void handleInspectImport(f);
@@ -304,7 +337,7 @@ export function DataBackupSection() {
                 ))}
                 {pendingImport.inspection.manifest.sections.map((sec) => (
                   <div key={sec.name} className="flex justify-between py-1.5 text-[11.5px]">
-                    <span>{sec.name}</span>
+                    <span>{BACKUP_SECTION_LABELS[sec.name] ?? sec.name}</span>
                     <span className="text-[var(--mio-text-muted)]">
                       {sec.fileCount} 项 · {formatBytes(sec.bytes)}
                     </span>

@@ -3,9 +3,8 @@ import { EntityIcon } from "@/designsystem/components/EntityIcon";
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { GHOST_BTN_CLS, showToast } from "@/designsystem";
+import { readNodeUserProfileRaw, writeNodeUserProfileRaw } from "@/store/nodeScopeReset";
 import { useNodeStore } from "@/store/nodeStore";
-
-const LOCAL_PROFILE_KEY = "mio.desktop.user.profile";
 
 export interface LocalUserProfile {
   name: string;
@@ -14,9 +13,10 @@ export interface LocalUserProfile {
   avatarVersion?: string;
 }
 
-export function readCachedUserProfile(): LocalUserProfile {
+export function readCachedUserProfile(nodeId?: string): LocalUserProfile {
   try {
-    const raw = localStorage.getItem(LOCAL_PROFILE_KEY);
+    const scopeId = nodeId ?? useNodeStore.getState().activeNodeId;
+    const raw = readNodeUserProfileRaw(scopeId);
     if (!raw) return { name: "Mio 用户", persona: "" };
     const parsed = JSON.parse(raw) as Partial<LocalUserProfile>;
     return {
@@ -30,8 +30,9 @@ export function readCachedUserProfile(): LocalUserProfile {
   }
 }
 
-export function writeCachedUserProfile(profile: LocalUserProfile) {
-  localStorage.setItem(LOCAL_PROFILE_KEY, JSON.stringify(profile));
+export function writeCachedUserProfile(profile: LocalUserProfile, nodeId?: string) {
+  const scopeId = nodeId ?? useNodeStore.getState().activeNodeId;
+  writeNodeUserProfileRaw(scopeId, JSON.stringify(profile));
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent<LocalUserProfile>("mio:user-profile-updated", { detail: profile }));
   }

@@ -108,7 +108,18 @@ export function SessionAutomationTab({ onStatus }: SessionAutomationTabProps) {
             key={t.id}
             appearance="grouped"
             title={t.title}
-            subtitle={<span className="font-mono">{summarizeTrigger(t.triggers)} · {t.execution}</span>}
+            subtitle={
+              <span className="font-mono">
+                {summarizeTrigger(t.triggers)} ·{" "}
+                {t.execution === "SESSION_WAKE"
+                  ? "原会话唤醒"
+                  : t.execution === "CHILD"
+                    ? "独立子会话"
+                    : t.execution === "INJECT"
+                      ? "会话内注入"
+                      : t.execution}
+              </span>
+            }
             trailing={
               <>
                 <button

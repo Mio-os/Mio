@@ -182,17 +182,27 @@ export function DesktopFolderFrame({
       document.addEventListener("fullscreenchange", onFs);
       return () => document.removeEventListener("fullscreenchange", onFs);
     }
+    let disposed = false;
     let unlisten: (() => void) | null = null;
     void import("@tauri-apps/api/window")
       .then(async ({ getCurrentWindow }) => {
         const win = getCurrentWindow();
-        setMaximized(await win.isMaximized());
-        unlisten = await win.onResized(async () => {
+        const initialMax = await win.isMaximized();
+        if (disposed) return;
+        setMaximized(initialMax);
+        const fn = await win.onResized(async () => {
+          if (disposed) return;
           setMaximized(await win.isMaximized());
         });
+        if (disposed) {
+          fn();
+          return;
+        }
+        unlisten = fn;
       })
       .catch(() => {});
     return () => {
+      disposed = true;
       unlisten?.();
     };
   }, []);
