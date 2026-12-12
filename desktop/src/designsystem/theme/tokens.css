@@ -141,6 +141,29 @@ pre,
   color: inherit;
 }
 
+/* 桌面端按钮焦点收口：彻底接管 WebView2 原生粗黑框，仅 Tab 键盘导航显示柔和主题光环 */
+button:focus,
+button:focus-visible,
+[role="button"]:focus,
+[role="button"]:focus-visible,
+a:focus,
+a:focus-visible,
+summary:focus,
+summary:focus-visible,
+[tabindex]:focus,
+[tabindex]:focus-visible {
+  outline: none;
+}
+
+:root[data-keyboard-nav="true"] button:focus-visible,
+:root[data-keyboard-nav="true"] [role="button"]:focus-visible,
+:root[data-keyboard-nav="true"] a:focus-visible,
+:root[data-keyboard-nav="true"] summary:focus-visible,
+:root[data-keyboard-nav="true"] [tabindex]:focus-visible {
+  outline: 1.5px solid color-mix(in srgb, var(--mio-accent) 48%, transparent);
+  outline-offset: 2px;
+}
+
 /* ─── Mio 物理材质表面槽（对齐安卓 SurfaceSlot：毛玻璃 / 柔和颗粒 / 极简纯色）─── */
 
 .mio-bg-canvas {

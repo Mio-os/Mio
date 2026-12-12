@@ -395,7 +395,10 @@ export function ComposerBar({
             <button
               type="button"
               disabled={disabled}
-              onClick={() => fileInputRef.current?.click()}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                fileInputRef.current?.click();
+              }}
               aria-label="添加图片或文档附件"
               title="添加图片、MP4 或文档附件"
               className="mio-tactile inline-flex h-[38px] w-[38px] cursor-pointer items-center justify-center rounded-full bg-[var(--mio-surface-elevated)]/90 text-[var(--mio-text-muted)] transition-colors disabled:opacity-40"
