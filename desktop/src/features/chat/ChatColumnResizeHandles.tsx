@@ -42,9 +42,19 @@ export function ChatColumnResizeHandles({
     };
     check();
     if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(check);
+    let rafId = 0;
+    const ro = new ResizeObserver(() => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        check();
+      });
+    });
     ro.observe(stage);
-    return () => ro.disconnect();
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      ro.disconnect();
+    };
   }, [stageRef]);
 
   function handleWheel(e: ReactWheelEvent<HTMLDivElement>) {

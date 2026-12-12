@@ -87,7 +87,7 @@ export function PetsPage({ visible = true }: PetsPageProps) {
           : "已关闭";
 
   return (
-    <div className="mio-scroll-reserved min-h-0 flex-1 pl-7 pr-[22px] pb-8 pt-[calc(var(--mio-top-bar-inset,54px)+20px)]">
+    <div className="mio-scroll-reserved mio-scroll-top-fade mt-[var(--mio-top-bar-inset,54px)] min-h-0 flex-1 pl-7 pr-[22px] pb-8 pt-4">
       <input
         ref={fileInputRef}
         type="file"

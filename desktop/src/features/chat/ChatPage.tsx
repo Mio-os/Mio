@@ -228,7 +228,7 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
           sessionBusy={isGeneratingCurrent}
           loading={chat.loadingTimeline}
           autoFollow={prefs.autoScroll}
-          bottomInset={composerHeight + 24}
+          bottomInset={composerHeight + 36}
           visible={visible && chatViewActive}
           scrollElementRef={timelineScrollRef}
           onRegenerate={(id) => void chat.regenerateMessage(node.client, id)}

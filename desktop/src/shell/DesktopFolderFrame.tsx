@@ -144,12 +144,22 @@ export function DesktopFolderFrame({
     if (!stage || !leftEar || !rightEar) return;
     measureClipGeo.current();
     if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => measureClipGeo.current());
+    let rafId = 0;
+    const ro = new ResizeObserver(() => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        measureClipGeo.current();
+      });
+    });
     ro.observe(stage);
     ro.observe(leftEar);
     ro.observe(rightEar);
     if (navGroup) ro.observe(navGroup);
-    return () => ro.disconnect();
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      ro.disconnect();
+    };
   }, []);
 
   // 流体参数、页面、胶囊形态或双耳锁定宽度变化时同帧同步裁剪路径，杜绝一帧拖影

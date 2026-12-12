@@ -321,12 +321,12 @@ export function ProvidersSection({ createSignal }: ProvidersSectionProps) {
     <div className="flex flex-col gap-3.5">
       <StatusBanner error={error} notice={notice} />
 
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[224px_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-[216px_minmax(0,1fr)]">
         {/* 左侧纯提供商列表：按实际内容高度自然贴顶，绝不随右侧拉长 */}
         <CardGroup
           title={`提供商（${providers.length}）`}
           padding="list"
-          className="lg:sticky lg:top-0"
+          className="md:sticky md:top-0"
           bodyClassName="flex flex-col gap-1"
         >
           {providers.length === 0 ? (

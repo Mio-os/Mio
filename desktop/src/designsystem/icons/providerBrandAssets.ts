@@ -108,6 +108,9 @@ const PROVIDER_ALIASES: Record<string, string> = {
   "智谱ai": "zhipu",
   "英伟达": "nvidia",
   nv: "nvidia",
+  nim: "nvidia",
+  nvidianim: "nvidia",
+  nvidiabuild: "nvidia",
 };
 
 function normalizeProviderKey(raw: string): string {

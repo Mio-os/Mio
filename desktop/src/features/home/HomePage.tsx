@@ -135,7 +135,7 @@ export function HomePage({ visible = true }: HomePageProps) {
   const showSkeleton = usageLoading && usage === null;
 
   return (
-    <div className="mio-scroll-reserved min-h-0 flex-1 pl-7 pr-[22px] pb-8 pt-[calc(var(--mio-top-bar-inset,54px)+20px)]">
+    <div className="mio-scroll-reserved mio-scroll-top-fade mt-[var(--mio-top-bar-inset,54px)] min-h-0 flex-1 pl-7 pr-[22px] pb-8 pt-4">
       <div className="mx-auto flex w-full max-w-[var(--mio-page-column)] flex-col gap-6">
         {/* 页内轻量顶条：右侧时间范围切换 */}
         <div className="flex flex-wrap items-center justify-between gap-3">

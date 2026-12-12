@@ -282,8 +282,21 @@ export class HttpMioP1OpsClient {
       consentBase64,
     });
 
-  listPluginRuntimeStatuses = (): Promise<PluginRuntimeStatus[]> =>
-    this.http.getOptionalJson("/plugins/runtime-status", []);
+  listPluginRuntimeStatuses = async (): Promise<PluginRuntimeStatus[]> => {
+    const raw = await this.http.getOptionalJson<
+      PluginRuntimeStatus[] | Record<string, Partial<PluginRuntimeStatus>>
+    >("/plugins/runtime-status", []);
+    if (Array.isArray(raw)) return raw;
+    if (raw && typeof raw === "object") {
+      return Object.entries(raw).map(([pluginId, st]) => ({
+        pluginId: st?.pluginId || pluginId,
+        state: st?.state ?? "IDLE",
+        detail: st?.detail ?? "",
+        lastActivityAt: typeof st?.lastActivityAt === "number" ? st.lastActivityAt : 0,
+      }));
+    }
+    return [];
+  };
   cancelPluginStage = async (stagingPath: string): Promise<void> => {
     await this.http.requestJson("POST", "/plugins/stage/cancel", { stagingPath });
   };

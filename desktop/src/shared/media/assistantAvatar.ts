@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { MioBackendClient } from "@/api/mioClient";
 
 const DIRECT_URL_RE = /^(https?:\/\/|data:image\/|blob:|\/)/i;
+const ASSET_PATH_RE = /[\\/]|(?:\.(?:png|jpe?g|webp|gif|svg|avif|bmp|ico)(?:\?.*)?$)/i;
 
 /** 节点隔离的角色头像 ObjectURL 缓存（key = `${nodeId}::${assistantId}::${avatar}`）。 */
 const avatarUrlCache = new Map<string, string>();
@@ -10,6 +11,16 @@ const inflightAvatar = new Map<string, Promise<string | null>>();
 export function isDirectAvatarUrl(raw?: string | null): boolean {
   if (!raw) return false;
   return DIRECT_URL_RE.test(raw.trim());
+}
+
+/**
+ * 判断 `assistant.avatar` 是否真实指向已上传的头像图片资源（直接 URL 或服务端相对路径）。
+ * 默认角色卡 `a1` 的 `avatar` 仅为单字 `"默"`，绝不视为服务端图片路径，避免 404 刷屏与误判“已配置头像”。
+ */
+export function hasUploadedAssistantAvatar(raw?: string | null): boolean {
+  const trimmed = raw?.trim() ?? "";
+  if (!trimmed) return false;
+  return DIRECT_URL_RE.test(trimmed) || ASSET_PATH_RE.test(trimmed);
 }
 
 export function purgeAssistantAvatarCache(nodeId?: string) {
@@ -38,7 +49,7 @@ async function resolveAvatarUrl(
   avatar: string,
 ): Promise<string | null> {
   const trimmed = avatar.trim();
-  if (!trimmed) return null;
+  if (!hasUploadedAssistantAvatar(trimmed)) return null;
   if (isDirectAvatarUrl(trimmed)) return trimmed;
 
   const cacheKey = `${nodeId}::${assistantId}::${trimmed}`;
@@ -92,7 +103,7 @@ export function useAssistantAvatarMap(
 
     for (const item of items) {
       const av = item.avatar?.trim() ?? "";
-      if (!av) continue;
+      if (!hasUploadedAssistantAvatar(av)) continue;
       if (isDirectAvatarUrl(av)) {
         immediate[item.id] = av;
       } else {

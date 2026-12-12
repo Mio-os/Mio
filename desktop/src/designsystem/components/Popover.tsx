@@ -288,16 +288,25 @@ export function Popover({
   useEffect(() => {
     if (!mounted) return;
     const content = contentRef.current;
+    let rafId = 0;
     const update = () => {
       measureGeometry();
       applyMorphFrame(progressRef.current);
     };
-    const ro = content ? new ResizeObserver(update) : null;
+    const scheduleUpdate = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        update();
+      });
+    };
+    const ro = content ? new ResizeObserver(scheduleUpdate) : null;
     if (content && ro) ro.observe(content);
-    window.addEventListener("resize", update);
+    window.addEventListener("resize", scheduleUpdate);
     return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
       ro?.disconnect();
-      window.removeEventListener("resize", update);
+      window.removeEventListener("resize", scheduleUpdate);
     };
   }, [mounted, align, side]);
 

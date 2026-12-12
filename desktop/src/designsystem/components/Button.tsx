@@ -4,16 +4,16 @@ export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "dang
 export type ButtonSize = "sm" | "md";
 
 export const PRIMARY_BTN_CLS =
-  "mio-tactile inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] bg-[var(--mio-accent)] px-3.5 text-[12.5px] font-medium text-[var(--mio-accent-fg)] disabled:cursor-default disabled:opacity-45";
+  "mio-tactile inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] bg-[var(--mio-accent)] px-3.5 text-[12.5px] font-medium text-[var(--mio-accent-fg)] disabled:cursor-default disabled:opacity-45";
 
 export const GHOST_BTN_CLS =
-  "mio-tactile inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-[var(--mio-border)] bg-[var(--mio-surface)] px-3 text-[12.5px] font-medium text-[var(--mio-text)] disabled:cursor-default disabled:opacity-45";
+  "mio-tactile inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] border border-[var(--mio-border)] bg-[var(--mio-surface)] px-3 text-[12.5px] font-medium text-[var(--mio-text)] disabled:cursor-default disabled:opacity-45";
 
 export const DANGER_BTN_CLS =
-  "mio-tactile inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 text-[12.5px] font-medium text-[var(--mio-danger)] disabled:cursor-default disabled:opacity-45";
+  "mio-tactile inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 text-[12.5px] font-medium text-[var(--mio-danger)] disabled:cursor-default disabled:opacity-45";
 
 export const DANGER_SOLID_BTN_CLS =
-  "mio-tactile inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] bg-[var(--mio-danger)] px-3.5 text-[12.5px] font-medium text-[var(--mio-danger-fg)] disabled:cursor-default disabled:opacity-45";
+  "mio-tactile inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] bg-[var(--mio-danger)] px-3.5 text-[12.5px] font-medium text-[var(--mio-danger-fg)] disabled:cursor-default disabled:opacity-45";
 
 const VARIANT_CLS: Record<ButtonVariant, string> = {
   primary: "bg-[var(--mio-accent)] text-[var(--mio-accent-fg)]",
@@ -51,7 +51,7 @@ export function Button({
   return (
     <button
       type={type}
-      className={`mio-tactile inline-flex cursor-pointer items-center justify-center gap-1.5 font-medium disabled:cursor-default disabled:opacity-45 ${VARIANT_CLS[variant]} ${SIZE_CLS[size]} ${pill ? "rounded-full" : ""} ${className}`.trim()}
+      className={`mio-tactile inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap font-medium disabled:cursor-default disabled:opacity-45 ${VARIANT_CLS[variant]} ${SIZE_CLS[size]} ${pill ? "rounded-full" : ""} ${className}`.trim()}
       {...rest}
     >
       {children}
