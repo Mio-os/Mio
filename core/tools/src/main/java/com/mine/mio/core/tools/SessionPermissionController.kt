@@ -18,6 +18,8 @@ import com.mine.mio.core.model.SessionPermissionState
 import com.mine.mio.core.model.ToolResultContent
 import com.mine.mio.core.model.observability.FlowModules
 import com.mine.mio.core.model.observability.FlowPhase
+import com.mine.mio.core.model.observability.FlowPorts
+import com.mine.mio.core.model.observability.classifyToolPort
 import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -211,7 +213,10 @@ class SessionPermissionController(
                         label = "权限策略拒绝 · ${call.name}",
                         phase = FlowPhase.DENY,
                         sessionId = call.sessionId,
+                        parentSessionId = call.rootSessionId,
                         runId = call.runId ?: call.replyId,
+                        fromPort = classifyToolPort(call.name),
+                        toPort = FlowPorts.GUARD_PERMISSION,
                         subTarget = "permission",
                     )
                     return@supervisorScope denied("PERMISSION_DENIED: 当前会话权限禁止此操作。")
@@ -244,7 +249,10 @@ class SessionPermissionController(
                                     to = FlowModules.GUARD,
                                     label = "审批 ${call.name}",
                                     sessionId = call.sessionId,
+                                    parentSessionId = call.rootSessionId,
                                     runId = call.runId ?: call.replyId,
+                                    fromPort = classifyToolPort(call.name),
+                                    toPort = FlowPorts.GUARD_APPROVAL,
                                     subTarget = "approval",
                                 )
                                 approvalFlow.markWaiting("等待用户审批 · ${call.name}")

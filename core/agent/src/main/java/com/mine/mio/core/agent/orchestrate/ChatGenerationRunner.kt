@@ -310,6 +310,7 @@ class ChatGenerationRunner(
                     workspace = workspace,
                     deferWorkspace = true,
                     runId = runId,
+                    parentSessionId = runIdentity.rootSessionId,
                 )
                 val prompt = assembled.messages.injectBeforeTurnPromptAdditions(
                     before.promptAdditions, before.modelImages, Modality.IMAGE in cur.model.inputModalities,

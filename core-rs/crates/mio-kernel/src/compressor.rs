@@ -8,14 +8,14 @@ use crate::runner::now_epoch_ms;
 use mio_db::MioDb;
 use mio_llm::{ChatStreamRequest, LlmClient, LlmRetryConfig, PromptMessage};
 use mio_model::{
-    flow_modules, invalidate_scopes, ChatMessage, ChatMessagePart, ChatRole, CompressResponseDto,
-    ModelInfo, ModelType, ServerEvent,
+    flow_modules, flow_ports, invalidate_scopes, ChatMessage, ChatMessagePart, ChatRole,
+    CompressResponseDto, ModelInfo, ModelType, ServerEvent,
 };
 use mio_prompt::{
     CompressConfig, CompressDecision, CompressTrigger, CompressionBudget, CompressionPlanner,
     FoldPlan, SkipReason,
 };
-use mio_session::FlowTelemetryHub;
+use mio_session::{FlowMeta, FlowTelemetryHub};
 use std::collections::{BTreeMap, HashSet};
 use std::time::Duration;
 use tokio::sync::broadcast;
@@ -193,17 +193,23 @@ pub async fn compress_session(
         });
     };
 
-    let flow_guard = deps.flow.begin(
+    let flow_guard = deps.flow.begin_meta(
         flow_modules::PROMPT,
         flow_modules::COMPACTION,
         format!("压缩 {} 条历史消息", plan.folded_messages.len()),
-        Some(session_id),
-        run_id,
-        Some(if trigger == CompressTrigger::Auto {
-            "auto_compress"
-        } else {
-            "manual_compress"
-        }),
+        FlowMeta {
+            session_id: Some(session_id),
+            run_id,
+            from_port: Some(flow_ports::BUS_OUT),
+            to_port: Some(flow_ports::COMPACTION_FOLD),
+            sub_target: Some(if trigger == CompressTrigger::Auto {
+                "auto_compress"
+            } else {
+                "manual_compress"
+            }),
+            count: Some(plan.folded_messages.len() as i64),
+            ..FlowMeta::default()
+        },
     );
 
     let before_tokens = CompressionBudget::estimate_messages_tokens(&plan.folded_messages);

@@ -9,7 +9,7 @@ pub mod snapshot_store;
 
 pub use backup::BackupEngine;
 pub use checkpoint::CheckpointStore;
-pub use flow_hub::{FlowGuard, FlowSubscription, FlowTelemetryHub};
+pub use flow_hub::{FlowGuard, FlowMeta, FlowSubscription, FlowTelemetryHub};
 pub use jsonl_log::JsonlSessionLog;
 pub use network_log::NetworkLogRing;
 pub use snapshot_store::PromptSnapshotStore;

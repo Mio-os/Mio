@@ -42,6 +42,7 @@ import com.mine.mio.core.model.TavernPreset
 import com.mine.mio.core.model.UserProfile
 import com.mine.mio.core.model.observability.FlowModules
 import com.mine.mio.core.model.observability.FlowPhase
+import com.mine.mio.core.model.observability.FlowPorts
 import kotlinx.coroutines.flow.first
 
 // 组装产物：注入后的消息与工作区延迟渲染句柄。
@@ -101,6 +102,7 @@ class ChatPromptAssembler(
         storyAction: AutomationTask? = null,
         requireSelectedPreset: Boolean = false,
         runId: String? = null,
+        parentSessionId: String? = null,
     ): AssembledPrompt {
         val (inputText, images) = ChatInputMapper.userInputOf(userInput)
         val videos = ChatInputMapper.videosOf(userInput)
@@ -171,9 +173,22 @@ class ChatPromptAssembler(
                 toolNames = toolNames,
                 extraMacros = current.extraMacros,
             )
+            val card = cardOf(assistant)
+            val activePreset = knowledgeMacro?.preset ?: placedPreset
+            PromptFlowProbes.emitContextSources(
+                flowHub = flowHub,
+                sessionId = sessionId,
+                parentSessionId = parentSessionId,
+                runId = runId,
+                card = card,
+                preset = activePreset,
+                history = hist,
+                extraMacros = current.extraMacros,
+                toolNames = toolNames,
+            )
             val result = PromptBuilder.build(
-                card = cardOf(assistant),
-                preset = knowledgeMacro?.preset ?: placedPreset,
+                card = card,
+                preset = activePreset,
                 history = hist,
                 config = config,
             )
@@ -183,8 +198,11 @@ class ChatPromptAssembler(
                     to = FlowModules.PROMPT,
                     label = "知识库检索注入",
                     sessionId = sessionId,
+                    parentSessionId = parentSessionId,
                     runId = runId,
-                    subTarget = "search",
+                    fromPort = FlowPorts.KNOWLEDGE_SEARCH,
+                    toPort = FlowPorts.BUS_KNOWLEDGE,
+                    subTarget = "context.knowledge",
                 ) { handle ->
                     val expanded = knowledgeMacro.expand(result.messages) { beforeRunKnowledge(cfg.knowledgeBaseId, knowledgeQuery) }
                     handle.finish(FlowPhase.OK, label = "知识库检索完成", count = expanded.size.toLong())
@@ -249,19 +267,6 @@ class ChatPromptAssembler(
         }
         if (registry != null) {
             out.putAll(registry.resolveAll(context, sessionId, assistantId, runId, referencedMacros))
-        }
-        val memChars = out.entries.filter { it.key.contains("memory", ignoreCase = true) && it.value.isNotBlank() }
-            .sumOf { it.value.length.toLong() }
-        if (memChars > 0L) {
-            flowHub.emitInstant(
-                from = FlowModules.MEMORY,
-                to = FlowModules.PROMPT,
-                label = "长期记忆召回注入",
-                sessionId = sessionId,
-                runId = runId,
-                subTarget = "recall",
-                bytes = memChars,
-            )
         }
         return out
     }

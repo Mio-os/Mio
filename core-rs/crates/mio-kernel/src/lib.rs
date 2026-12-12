@@ -267,18 +267,26 @@ impl AgentKernel {
                 } else {
                     mio_model::flow_phase::OK
                 };
-                hook_trace.flow.emit_instant(
+                let from_port = if ev_name.starts_with("tool_") {
+                    mio_model::flow_ports::TOOLS_EXEC
+                } else {
+                    mio_model::flow_ports::BUS_OUT
+                };
+                hook_trace.flow.emit_meta(
                     from_mod,
                     mio_model::flow_modules::GUARD,
                     format!("钩子 {hook_id} · {outcome}"),
                     flow_phase,
-                    Some(&sid),
-                    rid.as_deref(),
-                    Some("hook"),
-                    None,
-                    None,
-                    Some(duration_ms),
-                    detail.as_deref(),
+                    mio_session::FlowMeta {
+                        session_id: Some(&sid),
+                        run_id: rid.as_deref(),
+                        from_port: Some(from_port),
+                        to_port: Some(mio_model::flow_ports::GUARD_HOOK),
+                        sub_target: Some("hook"),
+                        duration_ms: Some(duration_ms),
+                        detail: detail.as_deref(),
+                        ..mio_session::FlowMeta::default()
+                    },
                 );
             }));
         }

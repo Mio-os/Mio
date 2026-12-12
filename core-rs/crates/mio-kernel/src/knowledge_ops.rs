@@ -4,8 +4,10 @@ use async_trait::async_trait;
 use mio_db::MioDb;
 use mio_knowledge::{chunk_text, KnowledgeSearcher, KnowledgeStore};
 use mio_llm::LlmClient;
-use mio_model::{flow_modules, KnowledgeDocument, KnowledgeSearchResult, ModelInfo, Provider};
-use mio_session::FlowTelemetryHub;
+use mio_model::{
+    flow_modules, flow_ports, KnowledgeDocument, KnowledgeSearchResult, ModelInfo, Provider,
+};
+use mio_session::{FlowMeta, FlowTelemetryHub};
 
 const DEFAULT_CHUNK_CHARS: usize = 600;
 const DEFAULT_CHUNK_OVERLAP: usize = 80;
@@ -243,13 +245,16 @@ impl KnowledgePipeline {
 
         let kb_owned = kb_id.to_string();
         let q_owned = query.to_string();
-        let search_flow = self.flow.begin(
+        let search_flow = self.flow.begin_meta(
             flow_modules::KNOWLEDGE,
             flow_modules::PROMPT,
             "知识库混合检索",
-            None,
-            None,
-            Some("search"),
+            FlowMeta {
+                from_port: Some(flow_ports::KNOWLEDGE_SEARCH),
+                to_port: Some(flow_ports::BUS_KNOWLEDGE),
+                sub_target: Some("context.knowledge"),
+                ..FlowMeta::default()
+            },
         );
         let mut result = match self
             .store

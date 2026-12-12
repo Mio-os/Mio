@@ -26,6 +26,7 @@ import com.mine.mio.core.model.inheritsSessionWakeConfig
 import com.mine.mio.core.model.isSupportedSetup
 import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.model.observability.FlowModules
+import com.mine.mio.core.model.observability.FlowPorts
 import com.mine.mio.core.model.observability.FlowPhase
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -118,6 +119,8 @@ class SendTurnPipeline(
             label = if (entryFrom == FlowModules.SUBAGENT) "后台唤醒入队" else "收到用户消息",
             sessionId = sessionId,
             runId = replyId,
+            fromPort = if (entryFrom == FlowModules.SUBAGENT) "subagent.$sessionId" else FlowPorts.CLIENT_SEND,
+            toPort = FlowPorts.INBOX_INGRESS,
             subTarget = request.source.name.lowercase(),
         )
         listener.onReplyAnchor(replyId)
@@ -133,6 +136,8 @@ class SendTurnPipeline(
                     label = "用户消息落库",
                     sessionId = sessionId,
                     runId = replyId,
+                    fromPort = FlowPorts.INBOX_INGRESS,
+                    toPort = FlowPorts.STORAGE_MESSAGES,
                     subTarget = "mio.db",
                 ) {
                     // 落库口径：role 恒 User（模型历史锚），source 记「谁叫醒的」（RunSource 枚举名小写即 MessageSource 字面量）

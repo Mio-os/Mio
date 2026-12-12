@@ -111,14 +111,21 @@ JVM（[ServerProtocol.kt](../../core/server-api/src/main/java/com/mine/mio/core/
 
 - **端点**：
   - `GET /api/v1/flow/snapshot?sessionId=<可选>`：拉取当前 `FlowSnapshot`；
-  - `GET /api/v1/flow/stream?sessionId=<可选>`：独立 SSE 长连接（鉴权同 `/api/v1/events`）；省略 `sessionId` 观察**全节点全局活体流**（含后台记忆提炼、知识库索引、定时任务、多会话并发），传入 `sessionId` 仅观察该会话数据流。
+  - `GET /api/v1/flow/stream?sessionId=<可选>`：独立 SSE 长连接（鉴权同 `/api/v1/events`）；省略 `sessionId` 观察**全节点全局活体流**（含后台记忆提炼、知识库索引、定时任务、多会话并发），传入 `sessionId` 观察**该会话及其派生子代理的聚合数据流**（按 `sessionId == target || parentSessionId == target` 匹配）。
 - **首帧与实时帧**：
-  - 建连首帧立即推送 `event: flow_snapshot`（`{ topologyVersion: 1, serverTimeMs, activeFlows, recentFlows }`，近期环形保留 64 条），保证中途点开实况页立即可见当下在飞连线；
+  - 建连首帧立即推送 `event: flow_snapshot`（`{ topologyVersion: 1, serverTimeMs, activeFlows, recentFlows }`，近期环形保留 **256 条**，保障持续光纤尾迹与多轮历史回看），保证中途点开实况页立即可见当下在飞连线；
   - 后续实时推送 `event: flow_signal`（`id: <seq>`），每 15 秒推送 `event: heartbeat`；断开连接自动递减服务端订阅计数，无订阅者时高频 `stream` 脉冲与 `detail` 生成零分配跳过。
 - **12 个标准模块 ID（`from` / `to`）**：
   `client`、`inbox`、`prompt`、`memory`、`knowledge`、`compaction`、`guard`、`llm`、`tools`、`runtime`、`subagent`、`storage`（其中 `runtime` 通过 `subTarget` 细分为 `workenv.shell` / `workenv.file` / `browser.cdp` / `device.desktop` / `device.mobile` / `mcp.<server>` / `plugin.<id>` / `web_search` / `creation`）。
+- **端口针脚与父子谱系扩展字段（100% 向后兼容可选字段）**：
+  - `fromPort` / `toPort`（可选字符串，对齐 `FlowPorts` / `flow_ports`）：把每条光纤精确锚定到卡片针脚，支撑**左侧数据源 → 中央上下文总线（`prompt`）→ 右侧推理/工具/子代理分支**拓扑：
+    - 左侧数据源入总线：`storage:preset -> prompt:bus.preset`（`context.preset`）、`storage:history -> prompt:bus.history`（`context.history`）、`memory:recall -> prompt:bus.memory`（`context.memory`）、`storage:skills -> prompt:bus.skills`（`context.skills`）、`tools:catalog -> prompt:bus.tools`（`context.tools`）、`knowledge:search -> prompt:bus.knowledge`（`context.knowledge`）、`tools:results -> prompt:bus.tool_result`（`context.tool_result`）；
+    - 总线出推理与双轨推流：`prompt:bus.out -> llm:llm.request`、`llm:llm.thinking -> client:client.thinking`（`thinking_stream`）、`llm:llm.reply -> client:client.reply`（`text_stream`）、`llm:llm.commit -> storage:storage.messages`；
+    - 工具与门禁精确针脚：`llm:llm.tool_call -> tools:tools.dispatch`、`tools:tools.exec -> runtime/memory/knowledge:tool.<exact_name>`（MCP 为 `mcp.<server>.<tool>`）、`tools:<tool_port> -> guard:guard.approval|guard.permission|guard.hook`；
+    - 子代理动态分支：`tools:tools.exec -> subagent:subagent.<agentId>`（活跃持续至子代理结束）与回执 `subagent:subagent.<agentId> -> tools:tools.subagent_result`；
+  - `parentSessionId`（可选字符串）：子代理内部发射的所有信号自动携带父会话 ID，前端聚焦父会话即可实时动态生长子代理分支并联动其内部连线。
 - **7 态生命周期（`phase`）**：
-  - 活跃态：`start`（通道开启）、`stream`（150ms 窗口节流持续流脉冲，如 `llm -> client` 实时推字）、`wait`（人工审批 / 退避重试挂起）；
+  - 活跃态：`start`（通道开启）、`stream`（150ms 窗口节流持续流脉冲，如 `llm -> client` 思考/正文双轨推字）、`wait`（人工审批 / 退避重试挂起）；
   - 终态：`ok`、`deny`、`error`、`cancelled`（携带自 `start` 起的真实 `durationMs`；双内核由 RAII / `try-finally` 保证 100% 闭合，杜绝僵尸连线）。
 
 ---
