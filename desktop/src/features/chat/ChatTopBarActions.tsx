@@ -221,6 +221,7 @@ export function ChatTopBarRightActions({
           permissionChallengeId={chat.permissionChallengeId}
           onChangePermission={(mode) => void chat.selectPermission(node.client, mode)}
           onConfirmPermission={() => void chat.confirmPermission(node.client)}
+          onCancelPermission={() => void chat.cancelPermission(node.client)}
           workspaceName={activeWorkspace?.name ?? ""}
           bindingSummary={boundAssistant}
           compressing={compressing}
@@ -256,7 +257,11 @@ export function ChatTopBarRightActions({
           open={bgOpen}
           onClose={() => setOpenPopover(null)}
           sessionId={chat.activeSessionId}
-          onOpenSubagent={(sid) => {
+          onOpenSubagent={(sub) => {
+            setViewMode("chat");
+            void chat.selectSession(node.client, sub.id, sub);
+          }}
+          onOpenSessionId={(sid) => {
             setViewMode("chat");
             void chat.selectSession(node.client, sid);
           }}

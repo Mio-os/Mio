@@ -4,6 +4,8 @@ import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { FIELD_CLS, GHOST_BTN_CLS, PRIMARY_BTN_CLS } from "@/designsystem";
 
 interface ChatInteractionDockProps {
+  activeSessionId?: string | null;
+  subagentTitleMap?: Record<string, string>;
   approvals: ToolApprovalInfo[];
   questions: PendingQuestionInfo[];
   onResolveApproval: (
@@ -15,11 +17,13 @@ interface ChatInteractionDockProps {
 }
 
 /**
- * 悬浮在输入舱正上方的实时人工交互卡（工具审批 + ask_user 提问）：
+ * 悬浮在输入舱正上方的实时人工交互卡（工具审批 + ask_user_question 提问）：
  * - 与输入舱共享 `--mio-chat-column` 列宽与高度测量，绝不遮挡最后一条消息；
- * - 审批优先于提问展示，逐条放行/答复，对齐安卓 `ShellApprovalDialog` 与 `AskUserDialog` 语义。
+ * - 支持跨会话接收当前父会话旗下子代理的审批与提问请求，并明确标注来源子代理。
  */
 export function ChatInteractionDock({
+  activeSessionId = null,
+  subagentTitleMap = {},
   approvals,
   questions,
   onResolveApproval,
@@ -64,6 +68,11 @@ export function ChatInteractionDock({
             <span className="truncate text-[13.5px] font-semibold text-[var(--mio-text)]">
               工具执行审批
             </span>
+            {activeSessionId && headApproval.sessionId && headApproval.sessionId !== activeSessionId && (
+              <span className="truncate rounded-full bg-[var(--mio-accent-soft)]/80 px-2 py-0.5 text-[11px] font-medium text-[var(--mio-accent-soft-fg)]">
+                来自子代理 · {subagentTitleMap[headApproval.sessionId] || headApproval.sessionId.slice(0, 8)}
+              </span>
+            )}
             <span className="truncate rounded-full bg-[var(--mio-surface-container)] px-2 py-0.5 font-mono text-[11px] text-[var(--mio-text-muted)]">
               {headApproval.toolName}
             </span>
@@ -146,6 +155,11 @@ export function ChatInteractionDock({
             <span className="truncate text-[13.5px] font-semibold text-[var(--mio-text)]">
               {headQuestion.header?.trim() || "助手向你提问"}
             </span>
+            {activeSessionId && headQuestion.sessionId && headQuestion.sessionId !== activeSessionId && (
+              <span className="truncate rounded-full bg-[var(--mio-accent-soft)]/80 px-2 py-0.5 text-[11px] font-medium text-[var(--mio-accent-soft-fg)]">
+                来自子代理 · {subagentTitleMap[headQuestion.sessionId] || headQuestion.sessionId.slice(0, 8)}
+              </span>
+            )}
             {multi && (
               <span className="rounded-full bg-[var(--mio-surface-container)] px-2 py-0.5 text-[10.5px] text-[var(--mio-text-muted)]">
                 可多选

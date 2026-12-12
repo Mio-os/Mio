@@ -10,6 +10,7 @@ import type {
 } from "./creationTypes";
 import type { FlowSnapshot, FlowStreamHandlers } from "./flowTypes";
 import type {
+  ActiveBackgroundRun,
   AdvancedImageAccess,
   AdvancedImageProfile,
   AutomationTask,
@@ -41,6 +42,7 @@ import type {
   SkillSummary,
   StagedPlugin,
   StorageStats,
+  StoredDocumentInfo,
   TavernPreset,
   ToolCatalogItem,
   ToolSettings,
@@ -55,21 +57,25 @@ import type {
 } from "./configTypes";
 import type {
   Assistant,
+  ChatMessagePart,
   ChatSession,
   CompressResponse,
   HealthResponse,
   ModelInfo,
+  PendingMessageItem,
   Provider,
   SelectionState,
   SendChatRequest,
   SendChatResponse,
   ServerEventEnvelope,
   ServerInfoResponse,
+  SessionBranchResponse,
   SessionConfig,
   SessionPermission,
   SessionPermissionState,
   SessionSnapshot,
   SessionTimeline,
+  TodoItemInfo,
   Workspace,
 } from "./types";
 
@@ -109,8 +115,19 @@ export interface MioBackendClient {
   getSessionPermission(sessionId: string): Promise<SessionPermissionState>;
   requestSessionPermission(sessionId: string, mode: SessionPermission): Promise<SessionPermissionState>;
   confirmSessionPermission(sessionId: string, challengeId: string): Promise<SessionPermissionState>;
+  cancelSessionPermission(sessionId: string, challengeId: string): Promise<SessionPermissionState>;
   sendMessage(req: SendChatRequest): Promise<SendChatResponse>;
+  enqueueMessage(sessionId: string, parts: ChatMessagePart[]): Promise<boolean>;
+  listPendingMessages(sessionId: string): Promise<PendingMessageItem[]>;
+  stopAndSendPending(sessionId: string, expectedRunId: string, pendingId: string): Promise<boolean>;
+  promotePending(sessionId: string, pendingId: string): Promise<boolean>;
+  deletePending(sessionId: string, pendingId: string): Promise<boolean>;
+  listTodos(sessionId: string): Promise<TodoItemInfo[]>;
   stopSession(sessionId: string): Promise<void>;
+  branchSession(sessionId: string): Promise<SessionBranchResponse>;
+  editMessage(sessionId: string, messageId: string, text: string): Promise<void>;
+  resetAfterMessage(messageId: string): Promise<void>;
+  unfoldSummary(summaryId: string): Promise<void>;
   regenerateMessage(sessionId: string, messageId: string, replyId: string): Promise<void>;
   deleteMessage(sessionId: string, messageId: string): Promise<void>;
   selectVersion(sessionId: string, versionId: string): Promise<void>;
@@ -121,6 +138,8 @@ export interface MioBackendClient {
     rememberPattern?: string | null,
   ): Promise<boolean>;
   answerQuestion(questionId: string, sessionId: string, answer: string): Promise<boolean>;
+  uploadAttachmentDocument(file: Blob, fileName: string): Promise<StoredDocumentInfo>;
+  listAttachmentDocuments(): Promise<StoredDocumentInfo[]>;
 
   // ── 3. 用户资料与全局配置 ──
   getUserProfile(): Promise<UserProfile>;
@@ -283,5 +302,7 @@ export interface MioBackendClient {
   subscribeFlowStream(sessionId: string | null, handlers: FlowStreamHandlers): () => void;
   listSubagentSessions(parentSessionId: string): Promise<ChatSession[]>;
   listBackgroundJobs(): Promise<BackgroundJobSnapshot[]>;
+  readBackgroundJobOutput(jobId: string): Promise<string>;
   cancelBackgroundJob(jobId: string): Promise<void>;
+  listActiveAutomations(): Promise<ActiveBackgroundRun[]>;
 }

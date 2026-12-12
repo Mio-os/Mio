@@ -159,15 +159,26 @@ export async function runResolveApproval(
   allow: boolean,
   rememberPattern?: string | null,
 ): Promise<void> {
-  const sid = get().activeSessionId;
+  const state = get();
+  const target = state.pendingApprovals.find((a) => a.id === requestId);
+  const sid = target?.sessionId || state.activeSessionId;
   if (!client || !sid) return;
-  const prev = get().pendingApprovals;
-  set({ pendingApprovals: prev.filter((a) => a.id !== requestId) });
+  const prevApprovals = state.pendingApprovals;
+  const prevBySession = state.approvalsBySession;
+  const nextBySession = {
+    ...prevBySession,
+    [sid]: (prevBySession[sid] ?? []).filter((a) => a.id !== requestId),
+  };
+  set({
+    approvalsBySession: nextBySession,
+    pendingApprovals: prevApprovals.filter((a) => a.id !== requestId),
+  });
   try {
     await client.resolveApproval(requestId, sid, allow, rememberPattern);
   } catch (err) {
     set({
-      pendingApprovals: prev,
+      approvalsBySession: prevBySession,
+      pendingApprovals: prevApprovals,
       bannerError: err instanceof Error ? err.message : String(err),
     });
   }
@@ -180,15 +191,26 @@ export async function runAnswerQuestion(
   questionId: string,
   answer: string,
 ): Promise<void> {
-  const sid = get().activeSessionId;
+  const state = get();
+  const target = state.pendingQuestions.find((q) => q.id === questionId);
+  const sid = target?.sessionId || state.activeSessionId;
   if (!client || !sid || !answer.trim()) return;
-  const prev = get().pendingQuestions;
-  set({ pendingQuestions: prev.filter((q) => q.id !== questionId) });
+  const prevQuestions = state.pendingQuestions;
+  const prevBySession = state.questionsBySession;
+  const nextBySession = {
+    ...prevBySession,
+    [sid]: (prevBySession[sid] ?? []).filter((q) => q.id !== questionId),
+  };
+  set({
+    questionsBySession: nextBySession,
+    pendingQuestions: prevQuestions.filter((q) => q.id !== questionId),
+  });
   try {
     await client.answerQuestion(questionId, sid, answer.trim());
   } catch (err) {
     set({
-      pendingQuestions: prev,
+      questionsBySession: prevBySession,
+      pendingQuestions: prevQuestions,
       bannerError: err instanceof Error ? err.message : String(err),
     });
   }

@@ -563,10 +563,30 @@ export interface SessionLogRecord {
 
 export interface BackgroundJobSnapshot {
   id: string;
-  sessionId?: string;
+  envId?: string;
+  sessionId?: string | null;
+  kind?: string;
   title?: string;
   command?: string;
+  summary?: string;
   state: string;
+  exit?: number | null;
+  error?: string | null;
   startedAt?: number;
   finishedAt?: number | null;
+  cancelAction?: string;
+}
+
+export interface ActiveBackgroundRun {
+  runId: string;
+  sessionId: string;
+  title: string;
+  startedAt: number;
+}
+
+export interface StoredDocumentInfo {
+  url: string;
+  name: string;
+  sizeBytes: number;
+  lastModified: number;
 }

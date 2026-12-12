@@ -1,17 +1,35 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ClipboardEvent } from "react";
 import type {
+  ChatMessagePart,
+  LiveDisplayStats,
   ModelInfo,
+  PendingMessageItem,
   PendingQuestionInfo,
+  SessionGoalInfo,
   ThinkingLevelItem,
+  TodoItemInfo,
   ToolApprovalInfo,
 } from "@/api/types";
+import { showToast } from "@/designsystem";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { Popover } from "@/designsystem/components/Popover";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { ModelBrandIcon } from "@/designsystem/icons/ModelBrandIcon";
+import { useNodeStore } from "@/store/nodeStore";
 import { ChatInteractionDock } from "./ChatInteractionDock";
+import { ChatStatusStrip } from "./ChatStatusStrip";
+
+interface StagedAttachment {
+  id: string;
+  kind: "image" | "document";
+  name: string;
+  previewUrl?: string;
+  part: ChatMessagePart;
+}
 
 interface ComposerBarProps {
+  activeSessionId?: string | null;
+  subagentTitleMap?: Record<string, string>;
   models: ModelInfo[];
   selectedModelId: string;
   thinkingLevels: ThinkingLevelItem[];
@@ -20,10 +38,18 @@ interface ComposerBarProps {
   disabled: boolean;
   approvals?: ToolApprovalInfo[];
   questions?: PendingQuestionInfo[];
+  activeGoal?: SessionGoalInfo | null;
+  todos?: TodoItemInfo[];
+  pendingQueue?: PendingMessageItem[];
+  liveStats?: LiveDisplayStats | null;
   onHeightChange?: (height: number) => void;
   onSelectModel: (modelId: string) => void;
   onSelectThinking: (index: number) => void;
-  onSend: (text: string) => Promise<void>;
+  onSend: (text: string, extraParts?: ChatMessagePart[]) => Promise<void>;
+  onEnqueue?: (parts: ChatMessagePart[]) => Promise<boolean>;
+  onStopAndSendPending?: (pendingId: string) => Promise<void>;
+  onPromotePending?: (pendingId: string) => Promise<void>;
+  onDeletePending?: (pendingId: string) => Promise<void>;
   onStop: () => Promise<void>;
   onResolveApproval?: (
     requestId: string,
@@ -33,10 +59,49 @@ interface ComposerBarProps {
   onAnswerQuestion?: (questionId: string, answer: string) => Promise<void>;
 }
 
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("读取图片失败"));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function prepareImageDataUrl(file: File): Promise<string> {
+  const raw = await readFileAsDataUrl(file);
+  if (file.size <= 1_500_000 || file.type === "image/gif") return raw;
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const maxEdge = 1920;
+      const scale = Math.min(1, maxEdge / Math.max(img.width, img.height));
+      const w = Math.max(1, Math.round(img.width * scale));
+      const h = Math.max(1, Math.round(img.height * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        resolve(raw);
+        return;
+      }
+      ctx.drawImage(img, 0, 0, w, h);
+      resolve(canvas.toDataURL("image/jpeg", 0.88));
+    };
+    img.onerror = () => resolve(raw);
+    img.src = raw;
+  });
+}
+
 /**
- * 悬浮大圆角输入舱（对齐安卓 Mio：左下仅保留一枚干净模型图标按钮，右下发送/停止）。
+ * 悬浮大圆角输入舱：
+ * - 左下保留模型品牌按钮 + 附件上传按钮（支持选图/选文件/Ctrl+V 粘贴截图）；
+ * - 生成中支持继续输入排队插话（Enter / 排队钮），并在上方挂接任务进度条、排队队列与审批交互卡。
  */
 export function ComposerBar({
+  activeSessionId = null,
+  subagentTitleMap = {},
   models,
   selectedModelId,
   thinkingLevels,
@@ -45,17 +110,29 @@ export function ComposerBar({
   disabled,
   approvals = [],
   questions = [],
+  activeGoal = null,
+  todos = [],
+  pendingQueue = [],
+  liveStats = null,
   onHeightChange,
   onSelectModel,
   onSelectThinking,
   onSend,
+  onEnqueue,
+  onStopAndSendPending,
+  onPromotePending,
+  onDeletePending,
   onStop,
   onResolveApproval,
   onAnswerQuestion,
 }: ComposerBarProps) {
+  const client = useNodeStore((s) => s.client);
   const [draft, setDraft] = useState("");
+  const [attachments, setAttachments] = useState<StagedAttachment[]>([]);
+  const [uploadingCount, setUploadingCount] = useState(0);
   const [modelPopoverOpen, setModelPopoverOpen] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -74,7 +151,6 @@ export function ComposerBar({
 
   const chatModels = models.filter((m) => m.type === "CHAT");
   const modelList = chatModels.length > 0 ? chatModels : models;
-  // 严格真实反映 selectedModelId，未选时不伪装选中第一项
   const activeModel = modelList.find((m) => m.id === selectedModelId) ?? null;
 
   useEffect(() => {
@@ -84,11 +160,82 @@ export function ComposerBar({
     el.style.height = `${Math.min(el.scrollHeight, 190)}px`;
   }, [draft]);
 
+  async function addFiles(files: File[]) {
+    if (files.length === 0) return;
+    setUploadingCount((c) => c + files.length);
+    for (const file of files) {
+      try {
+        const id = `att-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+        if (file.type.startsWith("image/")) {
+          const dataUrl = await prepareImageDataUrl(file);
+          setAttachments((prev) => [
+            ...prev,
+            {
+              id,
+              kind: "image",
+              name: file.name || "图片.png",
+              previewUrl: dataUrl,
+              part: { type: "image", url: dataUrl },
+            },
+          ]);
+        } else {
+          if (!client) {
+            showToast("请先连接服务器后再上传文档附件", "error");
+            continue;
+          }
+          const stored = await client.uploadAttachmentDocument(file, file.name);
+          setAttachments((prev) => [
+            ...prev,
+            {
+              id,
+              kind: "document",
+              name: stored.name || file.name,
+              part: { type: "document", url: stored.url, fileName: stored.name || file.name },
+            },
+          ]);
+        }
+      } catch (err) {
+        showToast(
+          `添加附件失败：${err instanceof Error ? err.message : String(err)}`,
+          "error",
+        );
+      } finally {
+        setUploadingCount((c) => Math.max(0, c - 1));
+      }
+    }
+  }
+
+  function handlePaste(e: ClipboardEvent<HTMLTextAreaElement>) {
+    const items = Array.from(e.clipboardData?.items ?? []);
+    const pastedFiles = items
+      .filter((it) => it.kind === "file")
+      .map((it) => it.getAsFile())
+      .filter((f): f is File => Boolean(f));
+    if (pastedFiles.length > 0) {
+      e.preventDefault();
+      void addFiles(pastedFiles);
+    }
+  }
+
+  const hasContent = Boolean(draft.trim()) || attachments.length > 0;
+
   async function submit() {
+    if (!hasContent || disabled || uploadingCount > 0) return;
     const text = draft.trim();
-    if (!text || disabled) return;
+    const extraParts = attachments.map((a) => a.part);
+    if (generating) {
+      if (!onEnqueue || !activeSessionId) return;
+      const parts: ChatMessagePart[] = [...extraParts];
+      if (text) parts.push({ type: "text", content: text });
+      setDraft("");
+      setAttachments([]);
+      const ok = await onEnqueue(parts);
+      if (ok) showToast("已加入排队队列", "info");
+      return;
+    }
     setDraft("");
-    await onSend(text);
+    setAttachments([]);
+    await onSend(text, extraParts);
   }
 
   return (
@@ -96,34 +243,100 @@ export function ComposerBar({
       ref={wrapperRef}
       className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-4 pb-4 pt-2 sm:px-6 sm:pb-5"
     >
+      {onStopAndSendPending && onPromotePending && onDeletePending && (
+        <ChatStatusStrip
+          generating={generating}
+          activeGoal={activeGoal}
+          todos={todos}
+          pendingQueue={pendingQueue}
+          liveStats={liveStats}
+          onStopAndSendPending={onStopAndSendPending}
+          onPromotePending={onPromotePending}
+          onDeletePending={onDeletePending}
+        />
+      )}
+
       {onResolveApproval && onAnswerQuestion && (
         <ChatInteractionDock
+          activeSessionId={activeSessionId}
+          subagentTitleMap={subagentTitleMap}
           approvals={approvals}
           questions={questions}
           onResolveApproval={onResolveApproval}
           onAnswerQuestion={onAnswerQuestion}
         />
       )}
+
       <div className="mio-slot-float pointer-events-auto mx-auto w-full max-w-[var(--mio-chat-column)] rounded-[24px] p-3.5 transition-shadow focus-within:ring-2 focus-within:ring-[var(--mio-accent)]/25">
+        {(attachments.length > 0 || uploadingCount > 0) && (
+          <div className="mb-2 flex flex-wrap items-center gap-2 px-1">
+            {attachments.map((att) => (
+              <div
+                key={att.id}
+                className="mio-slot-inset flex items-center gap-1.5 rounded-[12px] py-1 pl-1.5 pr-2 text-[12px]"
+              >
+                {att.kind === "image" && att.previewUrl ? (
+                  <img
+                    src={att.previewUrl}
+                    alt={att.name}
+                    className="h-7 w-7 rounded-[8px] object-cover"
+                  />
+                ) : (
+                  <span className="inline-flex h-7 w-7 items-center justify-center rounded-[8px] bg-[var(--mio-accent-soft)]/70 text-[var(--mio-accent)]">
+                    <AppIcons.Code className="h-4 w-4" />
+                  </span>
+                )}
+                <span className="max-w-[140px] truncate text-[var(--mio-text)]">{att.name}</span>
+                <button
+                  type="button"
+                  aria-label={`移除 ${att.name}`}
+                  onClick={() => setAttachments((prev) => prev.filter((x) => x.id !== att.id))}
+                  className="mio-tactile ml-0.5 inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-[var(--mio-text-muted)]"
+                >
+                  <AppIcons.Close className="h-3 w-3" />
+                </button>
+              </div>
+            ))}
+            {uploadingCount > 0 && (
+              <span className="inline-flex items-center gap-1.5 text-[11.5px] text-[var(--mio-text-muted)]">
+                <AppIcons.Loading className="h-3.5 w-3.5 animate-spin text-[var(--mio-accent)]" />
+                <span>处理附件中…</span>
+              </span>
+            )}
+          </div>
+        )}
+
         <textarea
           ref={textareaRef}
           rows={1}
           value={draft}
           disabled={disabled}
           onChange={(e) => setDraft(e.target.value)}
+          onPaste={handlePaste}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
               void submit();
             }
           }}
-          placeholder="输入消息…"
+          placeholder={generating ? "生成中，输入可排队插话…" : "输入消息…（支持粘贴图片）"}
           className="max-h-[190px] w-full resize-none border-0 bg-transparent px-1.5 text-[14.5px] leading-relaxed text-[var(--mio-text)] outline-none placeholder:text-[var(--mio-text-muted)]/75 disabled:cursor-not-allowed"
         />
 
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          className="hidden"
+          onChange={(e) => {
+            const list = Array.from(e.target.files ?? []);
+            e.target.value = "";
+            void addFiles(list);
+          }}
+        />
+
         <div className="mt-2.5 flex select-none items-center justify-between gap-3">
-          {/* 左侧：仅一枚极简模型品牌图标按钮 */}
-          <div className="relative flex items-center">
+          <div className="relative flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => setModelPopoverOpen((v) => !v)}
@@ -136,6 +349,17 @@ export function ComposerBar({
                 name={activeModel?.name}
                 className="h-[22px] w-[22px]"
               />
+            </button>
+
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => fileInputRef.current?.click()}
+              aria-label="添加图片或文档附件"
+              title="添加图片、MP4 或文档附件"
+              className="mio-tactile inline-flex h-[38px] w-[38px] cursor-pointer items-center justify-center rounded-full bg-[var(--mio-surface-elevated)]/90 text-[var(--mio-text-muted)] transition-colors disabled:opacity-40"
+            >
+              <AppIcons.Attach className="h-[19px] w-[19px]" />
             </button>
 
             <Popover
@@ -232,8 +456,19 @@ export function ComposerBar({
             </Popover>
           </div>
 
-          {/* 右侧：原版圆钮发送 / 停止 */}
-          <div className="flex items-center">
+          <div className="flex items-center gap-2">
+            {generating && hasContent && onEnqueue && activeSessionId && (
+              <button
+                type="button"
+                disabled={disabled || uploadingCount > 0}
+                onClick={() => void submit()}
+                title="加入排队队列，当前轮结束后自动发送 (Enter)"
+                className="mio-tactile inline-flex h-[34px] cursor-pointer items-center gap-1 rounded-full bg-[var(--mio-accent-soft)]/90 px-3 text-[12px] font-medium text-[var(--mio-accent-soft-fg)] disabled:opacity-40"
+              >
+                <AppIcons.Send className="h-3.5 w-3.5" />
+                <span>排队</span>
+              </button>
+            )}
             {generating ? (
               <button
                 type="button"
@@ -247,11 +482,11 @@ export function ComposerBar({
             ) : (
               <button
                 type="button"
-                disabled={disabled || !draft.trim()}
+                disabled={disabled || !hasContent || uploadingCount > 0}
                 onClick={() => void submit()}
                 style={{
                   boxShadow:
-                    disabled || !draft.trim()
+                    disabled || !hasContent || uploadingCount > 0
                       ? "none"
                       : "inset 0 1px 0 rgba(255,255,255,0.32), 0 4px 12px -3px color-mix(in srgb, var(--mio-accent) 60%, transparent)",
                 }}

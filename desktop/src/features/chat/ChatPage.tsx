@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { resolveThinkingConfig, useChatStore } from "@/store/chatStore";
@@ -48,6 +48,23 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
     chat.activeSessionId && chat.generatingSessions[chat.activeSessionId],
   );
 
+  const subagentTitleMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const sub of chat.activeSubagents) {
+      map[sub.id] = sub.title || sub.id;
+    }
+    return map;
+  }, [chat.activeSubagents]);
+
+  const activeMainSession = chat.activeSessionId
+    ? chat.sessions.find((s) => s.id === chat.activeSessionId) ?? null
+    : null;
+  const activeSubagentBanner =
+    chat.viewedSubagent ??
+    (activeMainSession && (activeMainSession.sessionType === "SUBAGENT" || activeMainSession.parentSessionId)
+      ? activeMainSession
+      : null);
+
   const chatViewActive = viewMode === "chat";
   const observerActive = viewMode === "observer";
   const traceActive = viewMode === "trace";
@@ -61,6 +78,35 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
           <IconButton label="关闭提示" size="sm" onClick={chat.clearError}>
             <AppIcons.Close className="h-3.5 w-3.5" />
           </IconButton>
+        </div>
+      )}
+
+      {activeSubagentBanner && chatViewActive && (
+        <div
+          className={`mio-slot-float pointer-events-auto absolute left-1/2 z-20 flex w-[calc(100%-32px)] max-w-[var(--mio-chat-column)] -translate-x-1/2 items-center justify-between gap-2 rounded-[14px] border-[var(--mio-accent)]/35 px-3.5 py-2 text-[12.5px] ${
+            chat.bannerError
+              ? "top-[calc(var(--mio-top-bar-inset,54px)+54px)]"
+              : "top-[calc(var(--mio-top-bar-inset,54px)+10px)]"
+          }`}
+        >
+          <div className="flex min-w-0 items-center gap-2">
+            <AppIcons.Agent className="h-4 w-4 shrink-0 text-[var(--mio-accent)]" />
+            <span className="truncate font-medium text-[var(--mio-text)]">
+              子代理会话 · {activeSubagentBanner.title || activeSubagentBanner.id}
+            </span>
+          </div>
+          {activeSubagentBanner.parentSessionId && (
+            <button
+              type="button"
+              onClick={() =>
+                void chat.selectSession(node.client, activeSubagentBanner.parentSessionId ?? null)
+              }
+              className="mio-tactile inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full bg-[var(--mio-accent-soft)]/85 px-2.5 py-1 text-[11.5px] font-medium text-[var(--mio-accent-soft-fg)]"
+            >
+              <AppIcons.Back className="h-3.5 w-3.5" />
+              <span>返回父会话</span>
+            </button>
+          )}
         </div>
       )}
 
@@ -80,6 +126,10 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
           visible={visible && chatViewActive}
           scrollElementRef={timelineScrollRef}
           onRegenerate={(id) => void chat.regenerateMessage(node.client, id)}
+          onEditMessage={(id, text) => chat.editMessage(node.client, id, text)}
+          onResetAfter={(id) => void chat.resetAfterMessage(node.client, id)}
+          onBranchSession={() => void chat.branchSession(node.client)}
+          onUnfoldSummary={(summaryId) => void chat.unfoldSummary(node.client, summaryId)}
           onDelete={(id) => void chat.deleteMessage(node.client, id)}
           onSelectVersion={(vid) => void chat.selectVersion(node.client, vid)}
           onA2uiAction={(actionText) => void chat.sendMessage(node.client, actionText)}
@@ -91,6 +141,8 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
         />
 
         <ComposerBar
+          activeSessionId={chat.activeSessionId}
+          subagentTitleMap={subagentTitleMap}
           models={chat.models}
           selectedModelId={chat.selectedModelId}
           thinkingLevels={thinkingCfg.levels}
@@ -99,10 +151,18 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
           disabled={!connected}
           approvals={chat.pendingApprovals}
           questions={chat.pendingQuestions}
+          activeGoal={chat.activeGoal}
+          todos={chat.todos}
+          pendingQueue={chat.pendingQueue}
+          liveStats={chat.liveStats}
           onHeightChange={setComposerHeight}
           onSelectModel={(id) => void chat.selectModel(node.client, id)}
           onSelectThinking={(idx) => void chat.selectThinkingLevel(node.client, idx)}
-          onSend={(text) => chat.sendMessage(node.client, text)}
+          onSend={(text, extraParts) => chat.sendMessage(node.client, text, extraParts)}
+          onEnqueue={(parts) => chat.enqueueMessage(node.client, parts)}
+          onStopAndSendPending={(pid) => chat.stopAndSendPending(node.client, pid)}
+          onPromotePending={(pid) => chat.promotePending(node.client, pid)}
+          onDeletePending={(pid) => chat.deletePending(node.client, pid)}
           onStop={() => chat.stopCurrent(node.client)}
           onResolveApproval={(reqId, allow, pattern) =>
             chat.resolveApproval(node.client, reqId, allow, pattern)
@@ -124,8 +184,9 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
             permissionMode={chat.sessionPermission}
             visible={visible && observerActive}
             onOpenSubagent={(sid) => {
+              const meta = chat.activeSubagents.find((x) => x.id === sid) ?? null;
               setViewMode("chat");
-              void chat.selectSession(node.client, sid);
+              void chat.selectSession(node.client, sid, meta);
             }}
           />
         </div>

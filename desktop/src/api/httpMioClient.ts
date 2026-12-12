@@ -118,17 +118,22 @@ export class HttpMioClient extends HttpMioMediaOpsClient implements MioBackendCl
     challengeId: string,
   ): Promise<SessionPermissionState> =>
     this.http.requestJson("POST", `/sessions/${enc(sid)}/permission/confirm`, { challengeId });
-  sendMessage = (req: SendChatRequest): Promise<SendChatResponse> =>
-    this.http.requestJson("POST", "/sessions/send", {
+  sendMessage = (req: SendChatRequest): Promise<SendChatResponse> => {
+    const parts =
+      req.parts && req.parts.length > 0
+        ? req.parts
+        : [{ type: "text" as const, content: req.text }];
+    return this.http.requestJson("POST", "/sessions/send", {
       sessionId: req.sessionId,
       newChat: {
         assistantId: req.assistantId ?? "",
         modelId: req.modelId,
         ...(req.workspaceId ? { workspace: { workspaceId: req.workspaceId } } : {}),
       },
-      parts: [{ type: "text", content: req.text }],
+      parts,
       requestId: req.requestId,
     });
+  };
   stopSession = async (sid: string): Promise<void> => {
     await this.http.requestJson("POST", `/sessions/${enc(sid)}/stop`, {});
   };
