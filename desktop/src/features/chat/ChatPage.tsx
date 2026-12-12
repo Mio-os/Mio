@@ -109,8 +109,14 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
         });
       })
       .catch(() => {});
+    const onProfileUpdated = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ name: string; persona: string; hasAvatar?: boolean; avatarVersion?: string }>).detail;
+      if (detail) setUserProfile(detail);
+    };
+    window.addEventListener("mio:user-profile-updated", onProfileUpdated);
     return () => {
       cancelled = true;
+      window.removeEventListener("mio:user-profile-updated", onProfileUpdated);
     };
   }, [node.client]);
 

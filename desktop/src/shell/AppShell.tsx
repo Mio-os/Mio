@@ -298,11 +298,15 @@ export function AppShell() {
                   void chat.selectWorkspace(node.client, id);
                   nav.setActivePage("chat");
                 }}
-                onCreateWorkspace={(name, path) => {
-                  void chat.createWorkspace(node.client, name, path);
-                  nav.setActivePage("chat");
+                onCreateWorkspace={async (name, path) => {
+                  const err = await chat.createWorkspace(node.client, name, path);
+                  if (!err) nav.setActivePage("chat");
+                  return err;
                 }}
                 onRenameWorkspace={(id, name) => void chat.renameWorkspace(node.client, id, name)}
+                onUpdateWorkspaceAvatar={(id, avatar) =>
+                  void chat.updateWorkspaceAvatar(node.client, id, avatar)
+                }
                 onDeleteWorkspace={(id) => void chat.deleteWorkspace(node.client, id)}
                 onSelectSession={(id) => {
                   void chat.selectSession(node.client, id);
@@ -319,7 +323,6 @@ export function AppShell() {
                   void chat.batchPinSessions(node.client, ids, pinned)
                 }
                 onBatchDeleteSessions={(ids) => void chat.batchDeleteSessions(node.client, ids)}
-                onSelectDockPage={nav.toggleDockPage}
               />
             </div>
           </div>

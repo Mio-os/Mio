@@ -32,6 +32,9 @@ export function readCachedUserProfile(): LocalUserProfile {
 
 export function writeCachedUserProfile(profile: LocalUserProfile) {
   localStorage.setItem(LOCAL_PROFILE_KEY, JSON.stringify(profile));
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent<LocalUserProfile>("mio:user-profile-updated", { detail: profile }));
+  }
 }
 
 interface UserProfileModalProps {

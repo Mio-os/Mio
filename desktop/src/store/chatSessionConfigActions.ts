@@ -6,29 +6,6 @@ import type { ChatState } from "./chatServerEvents";
 type SetState = StoreApi<ChatState>["setState"];
 type GetState = StoreApi<ChatState>["getState"];
 
-/**
- * 若当前尚无活动会话（全新空白工作区），先在当前工作区下创建一个会话，
- * 避免聊天配置盒误写全局配置、确保配置 100% 落在「当前会话/工作区」层级。
- */
-async function ensureActiveSessionId(
-  set: SetState,
-  get: GetState,
-  client: MioBackendClient,
-): Promise<string | null> {
-  const state = get();
-  if (state.activeSessionId) return state.activeSessionId;
-  const created = await client.createSession(
-    state.activeWorkspaceId ?? undefined,
-    state.selectedModelId || "",
-  );
-  const sessions = await client.listSessions();
-  set({
-    sessions: sessions.some((s) => s.id === created.id) ? sessions : [created, ...sessions],
-    activeSessionId: created.id,
-  });
-  return created.id;
-}
-
 /** 合并当前会话有效配置（继承 globalConfig 基线，仅覆盖当前会话修改的字段）。 */
 export function resolveEffectiveSessionConfig(state: ChatState): SessionConfig {
   const active = state.activeSessionId
@@ -43,6 +20,11 @@ export function resolveEffectiveSessionConfig(state: ChatState): SessionConfig {
   };
 }
 
+/**
+ * 双层配置写入（1:1 对齐安卓 `SessionConfigAccess.kt`）：
+ * - 已有会话：仅写入当前会话配置覆盖；
+ * - 空白新对话（`activeSessionId == null`）：直接写入全局默认配置，绝不偷偷创建空会话。
+ */
 export async function runUpdateSessionConfig(
   set: SetState,
   get: GetState,
@@ -51,8 +33,17 @@ export async function runUpdateSessionConfig(
 ): Promise<SessionConfig | null> {
   if (!client) return null;
   try {
-    const sid = await ensureActiveSessionId(set, get, client);
-    if (!sid) return null;
+    const sid = get().activeSessionId;
+    if (!sid) {
+      const mergedGlobal: SessionConfig = {
+        ...(get().globalConfig ?? {}),
+        ...patch,
+      };
+      set({ globalConfig: mergedGlobal, bannerError: null });
+      const savedGlobal = await client.updateGlobalConfig(mergedGlobal);
+      set({ globalConfig: savedGlobal });
+      return savedGlobal;
+    }
     const merged: SessionConfig = {
       ...resolveEffectiveSessionConfig(get()),
       ...patch,
@@ -73,7 +64,7 @@ export async function runUpdateSessionConfig(
     return saved;
   } catch (err) {
     set({
-      bannerError: `保存会话配置失败：${err instanceof Error ? err.message : String(err)}`,
+      bannerError: `保存配置失败：${err instanceof Error ? err.message : String(err)}`,
     });
     return null;
   }
@@ -111,8 +102,17 @@ export async function runSetSessionAssistant(
 ): Promise<void> {
   if (!client) return;
   try {
-    const sid = await ensureActiveSessionId(set, get, client);
-    if (!sid) return;
+    const sid = get().activeSessionId;
+    if (!sid) {
+      const mergedGlobal: SessionConfig = {
+        ...(get().globalConfig ?? {}),
+        defaultAssistantId: assistantId,
+      };
+      set({ globalConfig: mergedGlobal, bannerError: null });
+      const savedGlobal = await client.updateGlobalConfig(mergedGlobal);
+      set({ globalConfig: savedGlobal });
+      return;
+    }
     set((s) => ({
       sessions: s.sessions.map((item) =>
         item.id === sid ? { ...item, assistantId } : item,

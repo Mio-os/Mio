@@ -1,7 +1,7 @@
 import type { StoreApi } from "zustand";
 import type { MioBackendClient } from "@/api/mioClient";
 import type { ChatMessage, ChatMessagePart } from "@/api/types";
-import { resolveEffectiveModelId } from "./chatModelHelpers";
+import { filterSessionsByWorkspace, resolveEffectiveModelId } from "./chatModelHelpers";
 import { applySnapshotPatch, makeClientId, type ChatState } from "./chatServerEvents";
 
 type SetState = StoreApi<ChatState>["setState"];
@@ -404,20 +404,26 @@ export async function runDeleteSession(
   if (!client) return;
   try {
     await client.deleteSession(sessionId);
-    const remaining = get().sessions.filter((s) => s.id !== sessionId);
-    const remainingSubs = get().activeSubagents.filter((s) => s.id !== sessionId);
-    const wasActive = get().activeSessionId === sessionId;
+    const state = get();
+    const remaining = state.sessions.filter((s) => s.id !== sessionId);
+    const remainingSubs = state.activeSubagents.filter((s) => s.id !== sessionId);
+    const wasActive = state.activeSessionId === sessionId;
+    const nextScoped = wasActive
+      ? filterSessionsByWorkspace(remaining, state.workspaces, state.activeWorkspaceId)
+      : [];
+    const fallbackNext = nextScoped[0] ?? null;
     set({
       sessions: remaining,
       activeSubagents: remainingSubs,
-      backgroundRevision: get().backgroundRevision + 1,
-      ...(wasActive
+      backgroundRevision: state.backgroundRevision + 1,
+      ...(wasActive && !fallbackNext
         ? {
             activeSessionId: null,
             viewedSubagent: null,
             messages: [],
             versions: {},
             liveReply: null,
+            liveView: null,
             activeRunId: null,
             activeGoal: null,
             todos: [],
@@ -430,6 +436,9 @@ export async function runDeleteSession(
           }
         : {}),
     });
+    if (wasActive && fallbackNext) {
+      await get().selectSession(client, fallbackNext.id);
+    }
   } catch (err) {
     set({ bannerError: err instanceof Error ? err.message : String(err) });
   }
@@ -462,23 +471,28 @@ export async function runBatchDeleteSessions(
   if (!client || ids.length === 0) return;
   try {
     await client.batchDeleteSessions(ids);
+    const state = get();
     const idSet = new Set(ids);
-    const remaining = get().sessions.filter((s) => !idSet.has(s.id));
-    const remainingSubs = get().activeSubagents.filter((s) => !idSet.has(s.id));
-    const curSid = get().activeSessionId;
+    const remaining = state.sessions.filter((s) => !idSet.has(s.id));
+    const remainingSubs = state.activeSubagents.filter((s) => !idSet.has(s.id));
+    const curSid = state.activeSessionId;
     const wasActive = Boolean(curSid && idSet.has(curSid));
+    const fallbackNext = wasActive
+      ? filterSessionsByWorkspace(remaining, state.workspaces, state.activeWorkspaceId)[0] ?? null
+      : null;
     set({
       sessions: remaining,
       activeSubagents: remainingSubs,
-      backgroundRevision: get().backgroundRevision + 1,
+      backgroundRevision: state.backgroundRevision + 1,
       bannerError: null,
-      ...(wasActive
+      ...(wasActive && !fallbackNext
         ? {
             activeSessionId: null,
             viewedSubagent: null,
             messages: [],
             versions: {},
             liveReply: null,
+            liveView: null,
             activeRunId: null,
             activeGoal: null,
             todos: [],
@@ -491,6 +505,9 @@ export async function runBatchDeleteSessions(
           }
         : {}),
     });
+    if (wasActive && fallbackNext) {
+      await get().selectSession(client, fallbackNext.id);
+    }
   } catch (err) {
     set({ bannerError: `批量删除失败：${err instanceof Error ? err.message : String(err)}` });
   }

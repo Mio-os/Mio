@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CardGroup } from "@/designsystem/components/CardGroup";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { FIELD_CLS, FieldLabel, PRIMARY_BTN_CLS } from "@/designsystem";
@@ -25,6 +25,21 @@ export function SessionCompressTab({ onStatus }: SessionCompressTabProps) {
   const [ratio, setRatio] = useState(effectiveCfg.compressRatio ?? 4);
   const [saving, setSaving] = useState(false);
   const [compressing, setCompressing] = useState(false);
+
+  // 点击顶部「跟随全局」或切换会话后同步表单数值
+  useEffect(() => {
+    setCompressModelId(effectiveCfg.compressModelId ?? "");
+    setPrecompact(effectiveCfg.compressPrecompactPercent ?? 50);
+    setTrigger(effectiveCfg.compressTriggerPercent ?? 75);
+    setKeep(effectiveCfg.compressKeepPercent ?? 30);
+    setRatio(effectiveCfg.compressRatio ?? 4);
+  }, [
+    effectiveCfg.compressModelId,
+    effectiveCfg.compressPrecompactPercent,
+    effectiveCfg.compressTriggerPercent,
+    effectiveCfg.compressKeepPercent,
+    effectiveCfg.compressRatio,
+  ]);
 
   const chatModels = chat.models.filter((m) => m.type === "CHAT");
 
