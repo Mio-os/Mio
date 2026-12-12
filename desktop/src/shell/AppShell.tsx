@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getShellCapabilities } from "@/api/capabilities";
 import { getLocalSidecarStatus } from "@/api/localSidecar";
 import { ToastHost } from "@/designsystem";
@@ -125,6 +125,41 @@ export function AppShell() {
         .catch(() => {});
     }
   }, [handleConnect, nav]);
+
+  // 启动空闲期错峰预挂其余主舞台（低优先级 startTransition：用户有点击立刻让路，预挂完首次切换 0ms 瞬切）
+  useEffect(() => {
+    const queue: AppPage[] = ["home", "creation", "settings", "pets"];
+    let idx = 0;
+    let cancelled = false;
+    let cancelIdle: (() => void) | null = null;
+    let timer: number | null = null;
+
+    const mountNext = () => {
+      if (cancelled || idx >= queue.length) return;
+      const target = queue[idx++];
+      cancelIdle = scheduleIdleWork(() => {
+        if (cancelled) return;
+        startTransition(() => {
+          setVisitedPages((prev) => {
+            if (prev.has(target)) return prev;
+            const next = new Set(prev);
+            next.add(target);
+            return next;
+          });
+        });
+        if (idx < queue.length) {
+          timer = window.setTimeout(mountNext, 360);
+        }
+      }, 2200);
+    };
+
+    timer = window.setTimeout(mountNext, 900);
+    return () => {
+      cancelled = true;
+      cancelIdle?.();
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  }, []);
 
   // 启动空闲期后台预热：桌宠内置包渐进绘制（零主线程卡顿）
   useEffect(() => {

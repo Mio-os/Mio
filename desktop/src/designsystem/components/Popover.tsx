@@ -27,17 +27,22 @@ interface BoxRect {
   height: number;
 }
 
-// 1:1 对齐安卓 `MorphPopupMath.kt` 物理规格（临界阻尼弹簧：无超调、亚像素收尾）
-const OPEN_STIFFNESS = 520;
-const CLOSE_STIFFNESS = 650;
-const SETTLE_EPSILON = 0.0015;
+interface CachedGeometry {
+  target: BoxRect;
+  originX: number;
+  originY: number;
+  pullX: number;
+  pullY: number;
+}
+
+// 临界阻尼弹簧参数（ζ = 1，无超调、亚像素收尾），全程仅驱动纯 GPU 合成属性 transform + opacity
+const OPEN_STIFFNESS = 560;
+const CLOSE_STIFFNESS = 680;
+const SETTLE_EPSILON = 0.002;
 const TARGET_CORNER_PX = 20;
 const VIEWPORT_MARGIN_PX = 12;
 const ANCHOR_GAP_PX = 6;
-const MIN_MORPH_SCALE = 0.05;
-const SURFACE_REVEAL_END = 0.16;
-const CONTENT_REVEAL_START = 0.14;
-const CONTENT_REVEAL_SPAN = 0.56;
+const START_SCALE = 0.84;
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
@@ -47,7 +52,7 @@ function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
 
-/** 临界阻尼谐振子解析步进（ζ = 1，任意刷新率 60/120/240Hz 均无条件稳定、零超调）。 */
+/** 临界阻尼谐振子解析步进（ζ = 1，60/120/240Hz 均无条件稳定、零超调）。 */
 function stepCriticalSpring(
   pos: number,
   vel: number,
@@ -73,7 +78,11 @@ function computeTargetRect(
   const vh = Math.max(window.innerHeight, contentH + VIEWPORT_MARGIN_PX * 2);
 
   const rawLeft = align === "left" ? anchor.left : anchor.right - contentW;
-  const left = clamp(rawLeft, VIEWPORT_MARGIN_PX, Math.max(VIEWPORT_MARGIN_PX, vw - VIEWPORT_MARGIN_PX - contentW));
+  const left = clamp(
+    rawLeft,
+    VIEWPORT_MARGIN_PX,
+    Math.max(VIEWPORT_MARGIN_PX, vw - VIEWPORT_MARGIN_PX - contentW),
+  );
 
   const belowTop = anchor.bottom + ANCHOR_GAP_PX;
   const aboveTop = anchor.top - ANCHOR_GAP_PX - contentH;
@@ -86,7 +95,11 @@ function computeTargetRect(
   } else {
     rawTop = fitsBelow ? belowTop : fitsAbove ? aboveTop : belowTop;
   }
-  const top = clamp(rawTop, VIEWPORT_MARGIN_PX, Math.max(VIEWPORT_MARGIN_PX, vh - VIEWPORT_MARGIN_PX - contentH));
+  const top = clamp(
+    rawTop,
+    VIEWPORT_MARGIN_PX,
+    Math.max(VIEWPORT_MARGIN_PX, vh - VIEWPORT_MARGIN_PX - contentH),
+  );
 
   return {
     left,
@@ -99,9 +112,9 @@ function computeTargetRect(
 }
 
 /**
- * 统一流式变形毛玻璃浮层（1:1 对齐安卓 `MorphPopup.kt` + `MorphPopupMath.kt`）：
- * - 锚点感知防冲突：自动识别触发图标容器，再次点击同一图标平稳收起（彻底根除 mousedown/click 打架）；
- * - 图标 ↔ 菜单卡片双向临界阻尼弹簧变形：点击从圆形图标原地顺滑长成毛玻璃卡片，收起原路缩回图标内；
+ * 统一 GPU 合成毛玻璃浮层（零逐帧回流、零毛玻璃纹理重建）：
+ * - 锚点感知防冲突：自动识别触发图标容器，再次点击同一图标平稳收起；
+ * - 仅在打开及尺寸变化时测量 1 次几何，动画帧全程只改 `transform` 与 `opacity`，彻底根除冷启首帧掉帧；
  * - Portal 挂至 `document.body`，不被任何祖先 `overflow` 或 `backdrop-filter` 裁切。
  */
 export function Popover({
@@ -115,8 +128,8 @@ export function Popover({
 }: PopoverProps) {
   const markerRef = useRef<HTMLSpanElement>(null);
   const shellRef = useRef<HTMLDivElement>(null);
-  const scalerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const geoRef = useRef<CachedGeometry | null>(null);
 
   const [mounted, setMounted] = useState(open);
   const progressRef = useRef(open ? 1 : 0);
@@ -136,17 +149,19 @@ export function Popover({
     return anchorRef?.current ?? markerRef.current?.parentElement ?? null;
   }
 
-  function applyMorphFrame(p: number) {
+  /** 仅在打开瞬间或内容尺寸变化时测量一次，并直接把外壳定到最终尺寸与位置。 */
+  function measureAndPlace(): CachedGeometry | null {
     const shell = shellRef.current;
-    const scaler = scalerRef.current;
     const content = contentRef.current;
     const anchorEl = resolveAnchorEl();
-    if (!shell || !scaler || !content || !anchorEl) return;
+    if (!shell || !content || !anchorEl) return null;
 
     const aRect = anchorEl.getBoundingClientRect();
+    shell.style.width = "auto";
+    shell.style.height = "auto";
     const contentW = Math.max(1, content.offsetWidth);
     const contentH = Math.max(1, content.offsetHeight);
-    if (aRect.width <= 0 || aRect.height <= 0) return;
+    if (aRect.width <= 0 || aRect.height <= 0) return null;
 
     const anchor: BoxRect = {
       left: aRect.left,
@@ -157,37 +172,46 @@ export function Popover({
       height: aRect.height,
     };
     const target = computeTargetRect(anchor, contentW, contentH, align, side);
-    const clampedP = clamp(p, 0, 1);
+    const ax = anchor.left + anchor.width / 2;
+    const ay = anchor.top + anchor.height / 2;
+    const originX = clamp(ax - target.left, 0, target.width);
+    const originY = clamp(ay - target.top, 0, target.height);
+    const pullX = clamp(ax - (target.left + originX), -18, 18);
+    const pullY = clamp(ay - (target.top + originY), -18, 18);
 
-    const left = lerp(anchor.left, target.left, clampedP);
-    const top = lerp(anchor.top, target.top, clampedP);
-    const right = lerp(anchor.right, target.right, clampedP);
-    const bottom = lerp(anchor.bottom, target.bottom, clampedP);
-    const w = Math.max(1, right - left);
-    const h = Math.max(1, bottom - top);
+    shell.style.left = `${target.left}px`;
+    shell.style.top = `${target.top}px`;
+    shell.style.width = `${target.width}px`;
+    shell.style.height = `${target.height}px`;
+    shell.style.transformOrigin = `${originX}px ${originY}px`;
 
-    const anchorCorner = Math.min(anchor.width, anchor.height) / 2;
-    const cornerRadius = clamp(lerp(anchorCorner, TARGET_CORNER_PX, clampedP), 0, Math.min(w, h) / 2);
-
-    const scale = clamp(Math.min(w / contentW, h / contentH), MIN_MORPH_SCALE, 1);
-    const tx = (w - contentW * scale) / 2;
-    const ty = (h - contentH * scale) / 2;
-
-    const surfaceAlpha = clamp(clampedP / SURFACE_REVEAL_END, 0, 1);
-    const contentAlpha = clamp((clampedP - CONTENT_REVEAL_START) / CONTENT_REVEAL_SPAN, 0, 1);
-
-    shell.style.left = `${left}px`;
-    shell.style.top = `${top}px`;
-    shell.style.width = `${w}px`;
-    shell.style.height = `${h}px`;
-    shell.style.borderRadius = `${cornerRadius}px`;
-    shell.style.opacity = `${surfaceAlpha}`;
-
-    scaler.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(${scale})`;
-    scaler.style.opacity = `${contentAlpha}`;
+    const geo: CachedGeometry = { target, originX, originY, pullX, pullY };
+    geoRef.current = geo;
+    return geo;
   }
 
-  // 驱动展开（0 -> 1）与收回（1 -> 0）临界阻尼弹簧动画
+  /** 纯 GPU 合成帧写入：绝不读任何布局属性、绝不改 width/height/left/top。 */
+  function applyGpuFrame(p: number) {
+    const shell = shellRef.current;
+    const geo = geoRef.current;
+    if (!shell || !geo) return;
+
+    const clampedP = clamp(p, 0, 1);
+    if (clampedP >= 1) {
+      shell.style.transform = "none";
+      shell.style.opacity = "1";
+      return;
+    }
+    const scale = lerp(START_SCALE, 1, clampedP);
+    const tx = lerp(geo.pullX, 0, clampedP);
+    const ty = lerp(geo.pullY, 0, clampedP);
+    const alpha = clamp(clampedP / 0.34, 0, 1);
+
+    shell.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(${scale})`;
+    shell.style.opacity = `${alpha}`;
+  }
+
+  // 驱动展开（0 -> 1）与收回（1 -> 0）纯 GPU 合成弹簧动画
   useLayoutEffect(() => {
     if (!mounted) return;
     if (rafRef.current !== null) {
@@ -198,17 +222,16 @@ export function Popover({
     const target = open ? 1 : 0;
     const stiffness = open ? OPEN_STIFFNESS : CLOSE_STIFFNESS;
 
-    // 变形期关闭 CSS transition，由 rAF 弹簧逐帧驱动，避免与 CSS 过渡叠加抖动
     if (shellRef.current) {
       shellRef.current.style.transition = "none";
     }
+    measureAndPlace();
+    applyGpuFrame(progressRef.current);
 
-    // 首帧立即按当前 progress 定位，消除任何一帧跳闪
-    applyMorphFrame(progressRef.current);
-
-    let lastTime = performance.now();
+    let lastTime: number | null = null;
     function tick(now: number) {
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+      const dt =
+        lastTime === null ? 1 / 60 : Math.min(0.032, Math.max(0.001, (now - lastTime) / 1000));
       lastTime = now;
 
       const [nextPos, nextVel] = stepCriticalSpring(
@@ -221,15 +244,14 @@ export function Popover({
       progressRef.current = nextPos;
       velocityRef.current = nextVel;
 
-      if (Math.abs(nextPos - target) <= SETTLE_EPSILON && Math.abs(nextVel) <= 0.02) {
+      if (Math.abs(nextPos - target) <= SETTLE_EPSILON && Math.abs(nextVel) <= 0.025) {
         progressRef.current = target;
         velocityRef.current = 0;
-        applyMorphFrame(target);
+        applyGpuFrame(target);
         rafRef.current = null;
         if (openRef.current && shellRef.current) {
-          // 展开稳态后开启轻量高度过渡，切换二级菜单时自然伸缩（对齐 animateSizeChanges）
           shellRef.current.style.transition =
-            "height 180ms cubic-bezier(0.2, 0.8, 0.2, 1), top 180ms cubic-bezier(0.2, 0.8, 0.2, 1)";
+            "height 170ms cubic-bezier(0.2, 0.8, 0.2, 1), top 170ms cubic-bezier(0.2, 0.8, 0.2, 1)";
         }
         if (!openRef.current) {
           setMounted(false);
@@ -237,7 +259,7 @@ export function Popover({
         return;
       }
 
-      applyMorphFrame(nextPos);
+      applyGpuFrame(nextPos);
       rafRef.current = requestAnimationFrame(tick);
     }
 
@@ -251,11 +273,16 @@ export function Popover({
     };
   }, [open, mounted, align, side]);
 
-  // 内容区高度动态变化（如配置盒切二级页）与窗口缩放时实时重排
+  // 内容区高度动态变化（如配置盒切二级页）与窗口缩放时重测一次位置与尺寸
   useEffect(() => {
     if (!mounted) return;
     const content = contentRef.current;
-    const update = () => applyMorphFrame(progressRef.current);
+    const update = () => {
+      measureAndPlace();
+      if (rafRef.current === null) {
+        applyGpuFrame(progressRef.current);
+      }
+    };
     const ro = content ? new ResizeObserver(update) : null;
     if (content && ro) ro.observe(content);
     window.addEventListener("resize", update);
@@ -299,26 +326,14 @@ export function Popover({
             style={{
               left: 0,
               top: 0,
-              width: 0,
-              height: 0,
               borderRadius: TARGET_CORNER_PX,
               opacity: 0,
               pointerEvents: open ? "auto" : "none",
-              willChange: "left, top, width, height, border-radius, opacity",
+              willChange: "transform, opacity",
             }}
           >
-            <div
-              ref={scalerRef}
-              className="absolute left-0 top-0"
-              style={{
-                width: "max-content",
-                transformOrigin: "top left",
-                willChange: "transform, opacity",
-              }}
-            >
-              <div ref={contentRef} className={`p-2 ${widthClass}`}>
-                {children}
-              </div>
+            <div ref={contentRef} className={`p-2 ${widthClass}`}>
+              {children}
             </div>
           </div>,
           document.body,
