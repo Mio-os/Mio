@@ -1,20 +1,22 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type {
-  LiveDisplayStats,
+  LiveViewInfo,
   PendingMessageItem,
   SessionGoalInfo,
   TodoItemInfo,
 } from "@/api/types";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { usePreferencesStore } from "@/store/preferencesStore";
+
+type DetailKind = "goal" | "todos" | "queue";
 
 interface ChatStatusStripProps {
   generating: boolean;
+  hasLiveParts: boolean;
+  liveView: LiveViewInfo | null;
   activeGoal: SessionGoalInfo | null;
   todos: TodoItemInfo[];
   pendingQueue: PendingMessageItem[];
-  liveStats: LiveDisplayStats | null;
   onStopAndSendPending: (pendingId: string) => Promise<void>;
   onPromotePending: (pendingId: string) => Promise<void>;
   onDeletePending: (pendingId: string) => Promise<void>;
@@ -35,37 +37,67 @@ function todoLabel(item: TodoItemInfo): string {
   return (item.text || item.content || item.title || "").trim() || "（未命名待办）";
 }
 
+function resolveLiveBanner(
+  generating: boolean,
+  hasLiveParts: boolean,
+  liveView: LiveViewInfo | null,
+): { tone: "danger" | "accent" | "muted"; label: string } | null {
+  if (!generating) return null;
+  if (liveView?.retry) {
+    const { attempt, maxAttempts, reason } = liveView.retry;
+    return {
+      tone: "danger",
+      label: `正在重试 ${attempt}/${maxAttempts}${reason ? ` · ${reason}` : ""}`,
+    };
+  }
+  const phase = (liveView?.phase ?? "").toUpperCase();
+  if (phase === "COMPACTING") {
+    return { tone: "accent", label: "正在压缩上下文…" };
+  }
+  if (liveView?.activity?.label) {
+    return { tone: "muted", label: liveView.activity.label };
+  }
+  if (!hasLiveParts) {
+    return { tone: "muted", label: "等待模型响应…" };
+  }
+  return null;
+}
+
 /**
- * 输入舱上方的紧凑运行态信息带：
- * - 长程目标（Goal）+ 可折叠待办进度（Todos）；
- * - 运行中实时 Token 统计；
- * - 运行中排队插话（Pending Queue：支持立刻打断直发 / 优先 / 取消）。
+ * 输入舱上方任务胶囊条 + 独立上层悬浮详情卡（1:1 对齐安卓 `ComposerTaskBar.kt` + `GeneratingIndicator.kt`）：
+ * - 横向单行紧凑胶囊（运行态提示 / 目标 / 任务清单 / 我的待发），点击在独立上浮层平滑展开，绝不顶跳上方聊天记录。
  */
 export function ChatStatusStrip({
   generating,
+  hasLiveParts,
+  liveView,
   activeGoal,
   todos,
   pendingQueue,
-  liveStats,
   onStopAndSendPending,
   onPromotePending,
   onDeletePending,
 }: ChatStatusStripProps) {
-  const [todosExpanded, setTodosExpanded] = useState(false);
+  const [openDetail, setOpenDetail] = useState<DetailKind | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const showTokenStats = usePreferencesStore((s) => s.showTokenStats);
 
   const doneCount = todos.filter(isTodoDone).length;
   const hasGoal = Boolean(activeGoal && (activeGoal.title || activeGoal.description || activeGoal.status));
   const hasTodos = todos.length > 0;
-  const hasStats =
-    generating &&
-    showTokenStats &&
-    liveStats &&
-    ((liveStats.usage.promptTokens ?? 0) > 0 || (liveStats.usage.completionTokens ?? 0) > 0);
   const hasQueue = pendingQueue.length > 0;
+  const liveBanner = resolveLiveBanner(generating, hasLiveParts, liveView);
 
-  if (!hasGoal && !hasTodos && !hasStats && !hasQueue) return null;
+  useEffect(() => {
+    if (openDetail === "goal" && !hasGoal) setOpenDetail(null);
+    if (openDetail === "todos" && !hasTodos) setOpenDetail(null);
+    if (openDetail === "queue" && !hasQueue) setOpenDetail(null);
+  }, [openDetail, hasGoal, hasTodos, hasQueue]);
+
+  if (!liveBanner && !hasGoal && !hasTodos && !hasQueue) return null;
+
+  function toggleDetail(kind: DetailKind) {
+    setOpenDetail((cur) => (cur === kind ? null : kind));
+  }
 
   async function runQueueAction(id: string, fn: () => Promise<void>) {
     if (busyId) return;
@@ -78,53 +110,41 @@ export function ChatStatusStrip({
   }
 
   return (
-    <div className="pointer-events-auto mx-auto mb-2 flex w-full max-w-[var(--mio-chat-column)] flex-col gap-1.5">
-      {(hasGoal || hasTodos || hasStats) && (
-        <div className="mio-slot-float flex flex-col rounded-[16px] px-3 py-2 text-[12px]">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              {hasGoal && activeGoal && (
-                <span className="inline-flex min-w-0 items-center gap-1.5 rounded-full bg-[var(--mio-accent-soft)]/70 px-2.5 py-0.5 text-[11.5px] font-medium text-[var(--mio-accent-soft-fg)]">
-                  <AppIcons.Goal className="h-3.5 w-3.5 shrink-0 text-[var(--mio-accent)]" />
-                  <span className="max-w-[260px] truncate">
-                    {activeGoal.title || activeGoal.description || "目标进行中"}
-                  </span>
-                </span>
-              )}
-
-              {hasTodos && (
-                <button
-                  type="button"
-                  onClick={() => setTodosExpanded((v) => !v)}
-                  className="mio-tactile inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[var(--mio-surface-container)]/80 px-2.5 py-0.5 text-[11.5px] font-medium text-[var(--mio-text)]"
-                >
-                  <AppIcons.Todo className="h-3.5 w-3.5 text-[var(--mio-accent)]" />
-                  <span>
-                    任务清单 {doneCount}/{todos.length}
-                  </span>
-                  <AppIcons.ChevronDown
-                    className={`h-3 w-3 text-[var(--mio-text-muted)] transition-transform ${
-                      todosExpanded ? "rotate-180" : ""
-                    }`}
-                  />
-                </button>
-              )}
-            </div>
-
-            {hasStats && liveStats && (
-              <div className="flex shrink-0 items-center gap-2 font-mono text-[11px] text-[var(--mio-text-muted)]">
-                {(liveStats.stats.requestCount ?? 0) > 0 && (
-                  <span>第 {liveStats.stats.requestCount} 轮</span>
-                )}
-                <span>
-                  ↑{liveStats.usage.promptTokens ?? 0} ↓{liveStats.usage.completionTokens ?? 0}
-                </span>
-              </div>
-            )}
+    <div className="pointer-events-auto relative mx-auto mb-2 w-full max-w-[var(--mio-chat-column)]">
+      {/* 独立悬浮详情卡：定位在胶囊条上方，展开/收起零顶起消息列表 */}
+      {openDetail && (
+        <div className="mio-slot-float mio-pop-in absolute bottom-full left-0 right-0 z-30 mb-2 overflow-hidden rounded-[16px] p-3 text-[12px]">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span className="font-medium text-[var(--mio-text)]">
+              {openDetail === "goal"
+                ? "长程目标"
+                : openDetail === "todos"
+                  ? `任务清单（${doneCount}/${todos.length}）`
+                  : `排队待发（${pendingQueue.length}）`}
+            </span>
+            <IconButton label="收起" size="sm" onClick={() => setOpenDetail(null)}>
+              <AppIcons.Close className="h-3.5 w-3.5" />
+            </IconButton>
           </div>
 
-          {hasTodos && todosExpanded && (
-            <ul className="mio-scroll-hidden mt-2 flex max-h-[150px] flex-col gap-1 overflow-y-auto border-t border-[var(--mio-border)]/50 pt-2">
+          {openDetail === "goal" && activeGoal && (
+            <div className="flex flex-col gap-1 text-[12px]">
+              <div className="font-medium text-[var(--mio-text)]">
+                {activeGoal.title || activeGoal.description || "目标进行中"}
+              </div>
+              {activeGoal.description && activeGoal.title && (
+                <div className="text-[var(--mio-text-muted)]">{activeGoal.description}</div>
+              )}
+              {(activeGoal.status || activeGoal.progress) && (
+                <div className="font-mono text-[11px] text-[var(--mio-accent)]">
+                  {[activeGoal.status, activeGoal.progress].filter(Boolean).join(" · ")}
+                </div>
+              )}
+            </div>
+          )}
+
+          {openDetail === "todos" && (
+            <ul className="mio-scroll-hidden m-0 flex max-h-[180px] list-none flex-col gap-1.5 overflow-y-auto p-0">
               {todos.map((item, idx) => {
                 const done = isTodoDone(item);
                 const active = isTodoInProgress(item);
@@ -156,73 +176,133 @@ export function ChatStatusStrip({
               })}
             </ul>
           )}
+
+          {openDetail === "queue" && (
+            <div className="mio-scroll-hidden flex max-h-[180px] flex-col gap-1.5 overflow-y-auto">
+              {pendingQueue.map((item, idx) => {
+                const label =
+                  item.preview?.trim() || item.texts?.join(" ").trim() || "（附件消息）";
+                const busy = busyId === item.id;
+                return (
+                  <div
+                    key={item.id}
+                    className="mio-slot-inset flex items-center justify-between gap-2 rounded-[10px] px-2.5 py-1.5"
+                  >
+                    <span className="min-w-0 flex-1 truncate text-[12px] text-[var(--mio-text)]">
+                      <span className="mr-1.5 font-mono text-[11px] text-[var(--mio-text-muted)]">
+                        #{idx + 1}
+                      </span>
+                      {label}
+                    </span>
+                    <div className="flex shrink-0 items-center gap-1">
+                      {idx > 0 && (
+                        <IconButton
+                          label="优先发送"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() =>
+                            void runQueueAction(item.id, () => onPromotePending(item.id))
+                          }
+                        >
+                          <AppIcons.Promote className="h-3.5 w-3.5" />
+                        </IconButton>
+                      )}
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          void runQueueAction(item.id, () => onStopAndSendPending(item.id))
+                        }
+                        className="mio-tactile cursor-pointer rounded-[8px] bg-[var(--mio-accent-soft)]/80 px-2 py-0.5 text-[11px] font-medium text-[var(--mio-accent-soft-fg)] disabled:opacity-45"
+                      >
+                        打断直发
+                      </button>
+                      <IconButton
+                        label="取消排队"
+                        size="sm"
+                        danger
+                        disabled={busy}
+                        onClick={() =>
+                          void runQueueAction(item.id, () => onDeletePending(item.id))
+                        }
+                      >
+                        <AppIcons.Close className="h-3.5 w-3.5" />
+                      </IconButton>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
-      {hasQueue && (
-        <div className="mio-slot-float flex flex-col gap-1.5 rounded-[16px] px-3 py-2 text-[12px]">
-          <div className="flex items-center justify-between text-[11px] font-medium text-[var(--mio-text-muted)]">
-            <span>排队待发（{pendingQueue.length}）· 当前轮完成后自动续发</span>
-          </div>
-          <div className="flex flex-col gap-1">
-            {pendingQueue.map((item, idx) => {
-              const label =
-                item.preview?.trim() ||
-                item.texts?.join(" ").trim() ||
-                "（附件消息）";
-              const busy = busyId === item.id;
-              return (
-                <div
-                  key={item.id}
-                  className="mio-slot-inset flex items-center justify-between gap-2 rounded-[10px] px-2.5 py-1.5"
-                >
-                  <span className="min-w-0 flex-1 truncate text-[12px] text-[var(--mio-text)]">
-                    <span className="mr-1.5 font-mono text-[11px] text-[var(--mio-text-muted)]">
-                      #{idx + 1}
-                    </span>
-                    {label}
-                  </span>
-                  <div className="flex shrink-0 items-center gap-1">
-                    {idx > 0 && (
-                      <IconButton
-                        label="优先发送"
-                        size="sm"
-                        disabled={busy}
-                        onClick={() =>
-                          void runQueueAction(item.id, () => onPromotePending(item.id))
-                        }
-                      >
-                        <AppIcons.Promote className="h-3.5 w-3.5" />
-                      </IconButton>
-                    )}
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() =>
-                        void runQueueAction(item.id, () => onStopAndSendPending(item.id))
-                      }
-                      className="mio-tactile cursor-pointer rounded-[8px] bg-[var(--mio-accent-soft)]/80 px-2 py-0.5 text-[11px] font-medium text-[var(--mio-accent-soft-fg)] disabled:opacity-45"
-                    >
-                      打断直发
-                    </button>
-                    <IconButton
-                      label="取消排队"
-                      size="sm"
-                      danger
-                      disabled={busy}
-                      onClick={() =>
-                        void runQueueAction(item.id, () => onDeletePending(item.id))
-                      }
-                    >
-                      <AppIcons.Close className="h-3.5 w-3.5" />
-                    </IconButton>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
+      {/* 横向紧凑胶囊条（固定单行高度） */}
+      <div className="mio-scroll-hidden flex items-center gap-1.5 overflow-x-auto px-0.5 py-0.5">
+        {liveBanner && (
+          <span
+            className={`mio-slot-pill mio-pop-in inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium ${
+              liveBanner.tone === "danger"
+                ? "border-[var(--mio-danger)]/40 text-[var(--mio-danger)]"
+                : liveBanner.tone === "accent"
+                  ? "text-[var(--mio-accent)]"
+                  : "text-[var(--mio-text-muted)]"
+            }`}
+          >
+            <AppIcons.Loading className="h-3.5 w-3.5 shrink-0 animate-spin" />
+            <span className="max-w-[240px] truncate">{liveBanner.label}</span>
+          </span>
+        )}
+
+        {hasQueue && (
+          <button
+            type="button"
+            onClick={() => toggleDetail("queue")}
+            className={`mio-slot-pill mio-tactile inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
+              openDetail === "queue"
+                ? "border-[var(--mio-accent)]/55 text-[var(--mio-accent)]"
+                : "text-[var(--mio-text)]"
+            }`}
+          >
+            <AppIcons.Send className="h-3 w-3 text-[var(--mio-accent)]" />
+            <span>我的待发 {pendingQueue.length}</span>
+          </button>
+        )}
+
+        {hasGoal && activeGoal && (
+          <button
+            type="button"
+            onClick={() => toggleDetail("goal")}
+            className={`mio-slot-pill mio-tactile inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
+              openDetail === "goal"
+                ? "border-[var(--mio-accent)]/55 text-[var(--mio-accent)]"
+                : "text-[var(--mio-text)]"
+            }`}
+          >
+            <AppIcons.Goal className="h-3.5 w-3.5 shrink-0 text-[var(--mio-accent)]" />
+            <span className="max-w-[160px] truncate">
+              目标 · {activeGoal.title || activeGoal.description || "进行中"}
+            </span>
+          </button>
+        )}
+
+        {hasTodos && (
+          <button
+            type="button"
+            onClick={() => toggleDetail("todos")}
+            className={`mio-slot-pill mio-tactile inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
+              openDetail === "todos"
+                ? "border-[var(--mio-accent)]/55 text-[var(--mio-accent)]"
+                : "text-[var(--mio-text)]"
+            }`}
+          >
+            <AppIcons.Todo className="h-3.5 w-3.5 text-[var(--mio-accent)]" />
+            <span>
+              任务清单 {doneCount}/{todos.length}
+            </span>
+          </button>
+        )}
+      </div>
     </div>
   );
 }

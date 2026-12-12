@@ -1,6 +1,8 @@
 import { memo, useMemo, useState } from "react";
-import type { ChatMessage, ChatMessagePart } from "@/api/types";
+import { hasNodeCapability } from "@/api/capabilities";
+import type { ChatMessage, ChatMessagePart, GenerationStats, TokenUsage } from "@/api/types";
 import { showToast } from "@/designsystem";
+import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
 import { EntityIcon } from "@/designsystem/components/EntityIcon";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
@@ -15,18 +17,25 @@ import {
   MessageDocumentAttachment,
   MessageImageAttachment,
 } from "./MessageAttachmentView";
+import { MessageStatsLine } from "./MessageStatsLine";
 import { ProcessFoldRow, type ProcessPart } from "./ProcessFoldRow";
+import { UserMessageBubble } from "./UserMessageBubble";
 
 interface MessageBubbleProps {
   message: ChatMessage;
   modelLabel?: string;
   modelWireId?: string;
+  assistantName?: string;
+  userName?: string;
+  userAvatarUrl?: string | null;
+  liveUsage?: TokenUsage | null;
+  liveStats?: GenerationStats | null;
   versions?: string[];
   streaming?: boolean;
+  sessionBusy?: boolean;
   onRegenerate?: (messageId: string) => void;
   onEditMessage?: (messageId: string, text: string) => Promise<boolean>;
   onResetAfter?: (messageId: string) => void;
-  onBranchSession?: () => void;
   onUnfoldSummary?: (summaryId: string) => void;
   onDelete?: (messageId: string) => void;
   onSelectVersion?: (versionId: string) => void;
@@ -54,7 +63,17 @@ function groupParts(parts: ChatMessagePart[]): RenderSegment[] {
   return segments;
 }
 
-function extractPlainText(parts: ChatMessagePart[]): string {
+function extractCopyableText(parts: ChatMessagePart[]): string {
+  const chunks: string[] = [];
+  for (const p of parts) {
+    if (p.type === "text" && p.content) chunks.push(p.content);
+    else if (p.type === "summary" && p.content) chunks.push(p.content);
+    else if (p.type === "a2ui" && p.raw) chunks.push(p.raw);
+  }
+  return chunks.join("\n\n");
+}
+
+function extractEditableText(parts: ChatMessagePart[]): string {
   return parts
     .filter((p): p is Extract<ChatMessagePart, { type: "text" }> => p.type === "text")
     .map((p) => p.content)
@@ -75,24 +94,28 @@ export const MessageBubble = memo(function MessageBubble({
   message,
   modelLabel,
   modelWireId,
+  assistantName,
+  userName,
+  userAvatarUrl = null,
+  liveUsage = null,
+  liveStats = null,
   versions,
   streaming = false,
+  sessionBusy = false,
   onRegenerate,
   onEditMessage,
   onResetAfter,
-  onBranchSession,
   onUnfoldSummary,
   onDelete,
   onSelectVersion,
   onA2uiAction,
 }: MessageBubbleProps) {
   const client = useNodeStore((s) => s.client);
+  const serverInfo = useNodeStore((s) => s.serverInfo);
+  const voiceSupported = hasNodeCapability(serverInfo, "voice");
   const [copied, setCopied] = useState(false);
   const [speaking, setSpeaking] = useState(false);
-  const [editing, setEditing] = useState(false);
-  const [editDraft, setEditDraft] = useState("");
-  const [savingEdit, setSavingEdit] = useState(false);
-  const [confirmReset, setConfirmReset] = useState(false);
+  const [pendingConfirm, setPendingConfirm] = useState<"reset" | "delete" | null>(null);
   const [previewDeliverable, setPreviewDeliverable] = useState<{
     path: string;
     description: string;
@@ -107,15 +130,16 @@ export const MessageBubble = memo(function MessageBubble({
 
   const isUser = message.role === "User";
   const isOptimistic = message.id.startsWith("optimistic-");
+  const isSummaryMsg = message.parts.some((p) => p.type === "summary");
+  const copyableText = useMemo(() => extractCopyableText(message.parts), [message.parts]);
   const segments = useMemo(() => groupParts(message.parts), [message.parts]);
   const versionList = versions && versions.length > 1 ? versions : null;
   const versionIdx = versionList ? versionList.indexOf(message.id) : -1;
   const timeLabel = showDateTime ? formatDateTime(message.createdAt) : null;
 
   async function handleCopy() {
-    const text = extractPlainText(message.parts);
-    if (!text) return;
-    await navigator.clipboard.writeText(text).catch(() => {});
+    if (!copyableText) return;
+    await navigator.clipboard.writeText(copyableText).catch(() => {});
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1400);
   }
@@ -126,186 +150,59 @@ export const MessageBubble = memo(function MessageBubble({
       setSpeaking(false);
       return;
     }
-    const text = extractPlainText(message.parts);
-    if (!text || !client) return;
+    if (!copyableText || !client) return;
     setSpeaking(true);
     try {
-      await speakMessageText(client, text, () => setSpeaking(false));
+      await speakMessageText(client, copyableText, () => setSpeaking(false));
     } catch (err) {
       setSpeaking(false);
       showToast(err instanceof Error ? err.message : String(err), "error");
     }
   }
 
-  function handleResetClick() {
-    if (!onResetAfter) return;
-    if (!confirmReset) {
-      setConfirmReset(true);
-      window.setTimeout(() => setConfirmReset(false), 3200);
-      return;
-    }
-    setConfirmReset(false);
-    onResetAfter(message.id);
-  }
-
-  async function commitEdit() {
-    if (!onEditMessage || savingEdit) return;
-    const cleaned = editDraft.trim();
-    if (!cleaned) return;
-    setSavingEdit(true);
-    try {
-      const ok = await onEditMessage(message.id, cleaned);
-      if (ok) setEditing(false);
-    } finally {
-      setSavingEdit(false);
-    }
-  }
+  const confirmDialogNode = (
+    <ConfirmDialog
+      open={pendingConfirm !== null}
+      title={pendingConfirm === "reset" ? "清空后续消息" : "删除消息"}
+      description={
+        pendingConfirm === "reset"
+          ? "确定清空此条消息之后的全部后续对话？此操作不可撤销。"
+          : "确定删除这条消息？删除后将无法恢复。"
+      }
+      confirmLabel={pendingConfirm === "reset" ? "确认清空" : "确认删除"}
+      danger
+      onConfirm={() => {
+        const kind = pendingConfirm;
+        setPendingConfirm(null);
+        if (kind === "reset") onResetAfter?.(message.id);
+        if (kind === "delete") onDelete?.(message.id);
+      }}
+      onClose={() => setPendingConfirm(null)}
+    />
+  );
 
   if (isUser) {
-    const plain = extractPlainText(message.parts);
-    const attachmentParts = message.parts.filter(
-      (p): p is Extract<ChatMessagePart, { type: "image" | "document" }> =>
-        p.type === "image" || p.type === "document",
-    );
     return (
-      <div className="group flex flex-col items-end gap-1 py-2.5">
-        <div className="flex max-w-[82%] items-start gap-2.5">
-          <div className="flex flex-col items-end gap-1.5">
-            {attachmentParts.length > 0 && (
-              <div className="flex flex-wrap justify-end gap-2">
-                {attachmentParts.map((part, idx) =>
-                  part.type === "image" ? (
-                    <MessageImageAttachment key={`uimg-${idx}`} url={part.url} />
-                  ) : (
-                    <MessageDocumentAttachment
-                      key={`udoc-${idx}`}
-                      url={part.url}
-                      fileName={part.fileName}
-                    />
-                  ),
-                )}
-              </div>
-            )}
-
-            {editing ? (
-              <div className="mio-slot-float flex w-[min(480px,72vw)] flex-col gap-2 rounded-[16px] p-3">
-                <textarea
-                  autoFocus
-                  rows={3}
-                  value={editDraft}
-                  disabled={savingEdit}
-                  onChange={(e) => setEditDraft(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Escape") setEditing(false);
-                    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-                      e.preventDefault();
-                      void commitEdit();
-                    }
-                  }}
-                  className="w-full resize-y rounded-[10px] border border-[var(--mio-border)] bg-[var(--mio-surface)] px-2.5 py-2 text-[13.5px] leading-relaxed text-[var(--mio-text)] outline-none focus:border-[var(--mio-accent)]"
-                />
-                <div className="flex items-center justify-end gap-1.5 text-[12px]">
-                  <button
-                    type="button"
-                    disabled={savingEdit}
-                    onClick={() => setEditing(false)}
-                    className="mio-tactile cursor-pointer rounded-full border border-[var(--mio-border)] px-3 py-1 text-[var(--mio-text-muted)]"
-                  >
-                    取消
-                  </button>
-                  <button
-                    type="button"
-                    disabled={savingEdit || !editDraft.trim()}
-                    onClick={() => void commitEdit()}
-                    className="mio-tactile cursor-pointer rounded-full bg-[var(--mio-accent)] px-3 py-1 font-medium text-[var(--mio-accent-fg)] disabled:opacity-45"
-                  >
-                    {savingEdit ? "保存中…" : "保存修改"}
-                  </button>
-                </div>
-              </div>
-            ) : (
-              plain && (
-                <div
-                  style={{
-                    fontFamily: "var(--mio-chat-font-family)",
-                    fontSize: "var(--mio-chat-font-size)",
-                    fontWeight: "var(--mio-chat-font-weight)" as never,
-                  }}
-                  className={
-                    showMessageBubble
-                      ? "mio-slot-user-bubble rounded-[20px] rounded-tr-[6px] px-4 py-2.5 leading-relaxed text-[var(--mio-user-bubble-fg)]"
-                      : "px-1 py-1 leading-relaxed text-[var(--mio-text)]"
-                  }
-                >
-                  <div className="select-text whitespace-pre-wrap break-words">{plain}</div>
-                </div>
-              )
-            )}
-          </div>
-          {showUserAvatar && <EntityIcon name="U" size={30} shape="circle" accent />}
-        </div>
-
-        <div className="flex select-none items-center gap-1 px-1">
-          {timeLabel && (
-            <span className="font-mono text-[11px] text-[var(--mio-text-muted)]/75">
-              {timeLabel}
-            </span>
-          )}
-          {!editing && (
-            <div className="flex items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100">
-              <IconButton label="复制" size="sm" onClick={handleCopy}>
-                {copied ? (
-                  <AppIcons.Copied className="h-3.5 w-3.5 text-[var(--mio-success)]" />
-                ) : (
-                  <AppIcons.Copy className="h-3.5 w-3.5" />
-                )}
-              </IconButton>
-              {onEditMessage && !isOptimistic && (
-                <IconButton
-                  label="编辑消息"
-                  size="sm"
-                  onClick={() => {
-                    setEditDraft(plain);
-                    setEditing(true);
-                  }}
-                >
-                  <AppIcons.Edit className="h-3.5 w-3.5" />
-                </IconButton>
-              )}
-              {onResetAfter && !isOptimistic && (
-                confirmReset ? (
-                  <button
-                    type="button"
-                    onClick={handleResetClick}
-                    className="mio-tactile cursor-pointer rounded-full bg-[var(--mio-danger-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--mio-danger)]"
-                  >
-                    确认清空后续?
-                  </button>
-                ) : (
-                  <IconButton label="清空此条之后的消息" size="sm" onClick={handleResetClick}>
-                    <AppIcons.ResetAfter className="h-3.5 w-3.5" />
-                  </IconButton>
-                )
-              )}
-              {onDelete && !isOptimistic && (
-                <IconButton label="删除" size="sm" danger onClick={() => onDelete(message.id)}>
-                  <AppIcons.Delete className="h-3.5 w-3.5" />
-                </IconButton>
-              )}
-            </div>
-          )}
-        </div>
-      </div>
+      <UserMessageBubble
+        message={message}
+        plain={extractEditableText(message.parts)}
+        copyableText={copyableText}
+        copied={copied}
+        isOptimistic={isOptimistic}
+        sessionBusy={sessionBusy}
+        timeLabel={timeLabel}
+        showUserAvatar={showUserAvatar}
+        showMessageBubble={showMessageBubble}
+        userName={userName}
+        userAvatarUrl={userAvatarUrl}
+        onCopy={() => void handleCopy()}
+        onEditMessage={onEditMessage}
+        onRequestReset={onResetAfter ? () => setPendingConfirm("reset") : undefined}
+        onRequestDelete={onDelete ? () => setPendingConfirm("delete") : undefined}
+        confirmDialogNode={confirmDialogNode}
+      />
     );
   }
-
-  const durationSec =
-    showTokenStats &&
-    message.finishedAt &&
-    message.createdAt &&
-    message.finishedAt > message.createdAt
-      ? ((message.finishedAt - message.createdAt) / 1000).toFixed(1)
-      : null;
 
   return (
     <div className="group flex flex-col items-start gap-1.5 py-3">
@@ -323,13 +220,14 @@ export const MessageBubble = memo(function MessageBubble({
                 className="h-3.5 w-3.5"
               />
             ) : (
-              <AppIcons.Assistant className="h-3.5 w-3.5" />
+              <EntityIcon name={assistantName || "默认助手"} size={22} shape="circle" accent />
             )}
           </span>
           <span className="font-medium text-[var(--mio-text)]">
-            {modelLabel || "Mio"}
+            {assistantHeaderMode === "assistant"
+              ? assistantName || "默认助手"
+              : modelLabel || "Mio"}
           </span>
-          {durationSec && <span className="font-mono text-[11px] opacity-75">{durationSec}s</span>}
           {timeLabel && <span className="font-mono text-[11px] opacity-70">{timeLabel}</span>}
         </div>
       )}
@@ -447,65 +345,52 @@ export const MessageBubble = memo(function MessageBubble({
                 </button>
               );
             }
+            if (part.type === "web_search") {
+              const rep = part.report as { query?: string; sources?: { title?: string; url?: string }[] } | undefined;
+              const sources = Array.isArray(rep?.sources) ? rep.sources : [];
+              return (
+                <div
+                  key={`ws-${idx}`}
+                  className="mio-slot-inset my-2 flex flex-col gap-1.5 rounded-[12px] px-3.5 py-2.5 text-[12px]"
+                >
+                  <div className="flex items-center gap-1.5 font-medium text-[var(--mio-text)]">
+                    <AppIcons.Search className="h-3.5 w-3.5 text-[var(--mio-accent)]" />
+                    <span>联网搜索{rep?.query ? ` · ${rep.query}` : ""}</span>
+                  </div>
+                  {sources.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {sources.slice(0, 8).map((s, si) => (
+                        <span
+                          key={si}
+                          className="max-w-[220px] truncate rounded-full bg-[var(--mio-surface)] px-2 py-0.5 text-[11px] text-[var(--mio-text-muted)]"
+                        >
+                          {s.title || s.url || `来源 ${si + 1}`}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            }
             return null;
           })
         )}
       </div>
 
+      {/* 1:1 对齐安卓 MessageStatsLine：每条 AI 回复底部紧凑统计行（流式实时跳动，悬停看明细） */}
+      {showTokenStats && (
+        <MessageStatsLine
+          usage={streaming ? liveUsage : message.usage}
+          stats={streaming ? liveStats : message.stats}
+          streaming={streaming}
+        />
+      )}
+
       {!streaming && (
-        <div className="flex select-none items-center gap-1 px-1 text-[12px] text-[var(--mio-text-muted)] opacity-0 transition-opacity duration-150 group-hover:opacity-100">
-          <IconButton label="复制正文" size="sm" onClick={handleCopy}>
-            {copied ? (
-              <AppIcons.Copied className="h-3.5 w-3.5 text-[var(--mio-success)]" />
-            ) : (
-              <AppIcons.Copy className="h-3.5 w-3.5" />
-            )}
-          </IconButton>
-          {client && (
-            <IconButton
-              label={speaking ? "停止朗读" : "朗读正文 (TTS)"}
-              size="sm"
-              onClick={() => void handleToggleSpeak()}
-            >
-              {speaking ? (
-                <AppIcons.Stop className="h-3.5 w-3.5 text-[var(--mio-danger)]" />
-              ) : (
-                <AppIcons.Speak className="h-3.5 w-3.5" />
-              )}
-            </IconButton>
-          )}
-          {onRegenerate && (
-            <IconButton label="重新生成" size="sm" onClick={() => onRegenerate(message.id)}>
-              <AppIcons.Regenerate className="h-3.5 w-3.5" />
-            </IconButton>
-          )}
-          {onBranchSession && (
-            <IconButton label="创建会话分支" size="sm" onClick={onBranchSession}>
-              <AppIcons.Branch className="h-3.5 w-3.5" />
-            </IconButton>
-          )}
-          {onResetAfter && (
-            confirmReset ? (
-              <button
-                type="button"
-                onClick={handleResetClick}
-                className="mio-tactile cursor-pointer rounded-full bg-[var(--mio-danger-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--mio-danger)]"
-              >
-                确认清空后续?
-              </button>
-            ) : (
-              <IconButton label="清空此条之后的消息" size="sm" onClick={handleResetClick}>
-                <AppIcons.ResetAfter className="h-3.5 w-3.5" />
-              </IconButton>
-            )
-          )}
-          {onDelete && (
-            <IconButton label="删除" size="sm" danger onClick={() => onDelete(message.id)}>
-              <AppIcons.Delete className="h-3.5 w-3.5" />
-            </IconButton>
-          )}
-          {versionList && versionIdx >= 0 && onSelectVersion && (
-            <div className="mio-slot-pill ml-1 inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5">
+        <div className="flex select-none items-center gap-1.5 px-1 text-[12px] text-[var(--mio-text-muted)]">
+          {/* 多版本切换器常显（绝不藏在 hover 里，一眼可见当前版本） */}
+          {!isSummaryMsg && versionList && versionIdx >= 0 && onSelectVersion && (
+            <div className="mio-slot-pill inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5">
               <button
                 type="button"
                 disabled={versionIdx <= 0}
@@ -529,6 +414,55 @@ export const MessageBubble = memo(function MessageBubble({
               </button>
             </div>
           )}
+
+          <div className="flex items-center gap-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100">
+            {copyableText && (
+              <IconButton label="复制正文" size="sm" onClick={handleCopy}>
+                {copied ? (
+                  <AppIcons.Copied className="h-3.5 w-3.5 text-[var(--mio-success)]" />
+                ) : (
+                  <AppIcons.Copy className="h-3.5 w-3.5" />
+                )}
+              </IconButton>
+            )}
+            {!isSummaryMsg && client && voiceSupported && copyableText && (
+              <IconButton
+                label={speaking ? "停止朗读" : "朗读正文 (TTS)"}
+                size="sm"
+                onClick={() => void handleToggleSpeak()}
+              >
+                {speaking ? (
+                  <AppIcons.Stop className="h-3.5 w-3.5 text-[var(--mio-danger)]" />
+                ) : (
+                  <AppIcons.Speak className="h-3.5 w-3.5" />
+                )}
+              </IconButton>
+            )}
+            {!isSummaryMsg && onRegenerate && !sessionBusy && (
+              <IconButton label="重新生成" size="sm" onClick={() => onRegenerate(message.id)}>
+                <AppIcons.Regenerate className="h-3.5 w-3.5" />
+              </IconButton>
+            )}
+            {!isSummaryMsg && onResetAfter && !sessionBusy && (
+              <IconButton
+                label="清空此条之后的消息"
+                size="sm"
+                onClick={() => setPendingConfirm("reset")}
+              >
+                <AppIcons.ResetAfter className="h-3.5 w-3.5" />
+              </IconButton>
+            )}
+            {!isSummaryMsg && onDelete && !sessionBusy && (
+              <IconButton
+                label="删除"
+                size="sm"
+                danger
+                onClick={() => setPendingConfirm("delete")}
+              >
+                <AppIcons.Delete className="h-3.5 w-3.5" />
+              </IconButton>
+            )}
+          </div>
         </div>
       )}
       {previewDeliverable && (
@@ -539,6 +473,7 @@ export const MessageBubble = memo(function MessageBubble({
           onClose={() => setPreviewDeliverable(null)}
         />
       )}
+      {confirmDialogNode}
     </div>
   );
 });

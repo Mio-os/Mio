@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { hasNodeCapability } from "@/api/capabilities";
 import type { ActiveBackgroundRun, BackgroundJobSnapshot } from "@/api/configTypes";
 import type { ChatSession } from "@/api/types";
+import { showToast } from "@/designsystem";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
@@ -206,13 +207,20 @@ export function BackgroundCenterPopover({
           {hasBrowser && (
             <>
               <div className="my-1 h-px bg-[var(--mio-border)]/70" />
-              <div className="flex items-center justify-between gap-2 rounded-[11px] px-3 py-2 text-[13px] text-[var(--mio-text-muted)]">
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  showToast("共享浏览器已就绪：AI 调用 browser_* 工具时将通过本机 CDP 自动接管", "info");
+                }}
+                className="mio-pressable flex w-full cursor-pointer items-center justify-between gap-2 rounded-[11px] px-3 py-2 text-left text-[13px] text-[var(--mio-text)]"
+              >
                 <span className="flex items-center gap-2.5">
-                  <AppIcons.OpenExternal className="h-[18px] w-[18px]" />
-                  <span>共享浏览器</span>
+                  <AppIcons.OpenExternal className="h-[18px] w-[18px] text-[var(--mio-text-muted)]" />
+                  <span className="font-medium">共享浏览器</span>
                 </span>
-                <span className="text-[12px]">就绪</span>
-              </div>
+                <span className="text-[12px] text-[var(--mio-text-muted)]">就绪</span>
+              </button>
             </>
           )}
 

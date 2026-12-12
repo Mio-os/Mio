@@ -1,12 +1,13 @@
 import { startTransition, useEffect, useMemo, useRef, useState } from "react";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { resolveThinkingConfig, useChatStore } from "@/store/chatStore";
+import { useChatStore } from "@/store/chatStore";
 import { useNavStore, type SessionViewMode } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePreferencesStore } from "@/store/preferencesStore";
 import { ChatColumnResizeHandles } from "./ChatColumnResizeHandles";
 import { ComposerBar } from "./composer/ComposerBar";
+import { readCachedUserProfile } from "./sidebar/UserProfileModal";
 import { MessageTimeline } from "./timeline/MessageTimeline";
 import { SessionObserverView } from "./views/SessionObserverView";
 import { SessionStatsView } from "./views/SessionStatsView";
@@ -85,10 +86,56 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
   }, []);
 
   const activeModel = chat.models.find((m) => m.id === chat.selectedModelId) ?? null;
-  const thinkingCfg = resolveThinkingConfig(activeModel, chat.providers);
   const isGeneratingCurrent = Boolean(
-    chat.activeSessionId && chat.generatingSessions[chat.activeSessionId],
+    chat.activeSessionId
+      ? chat.generatingSessions[chat.activeSessionId]
+      : chat.generatingSessions["__new__"],
   );
+  const [userProfile, setUserProfile] = useState(() => readCachedUserProfile());
+  const [userAvatarUrl, setUserAvatarUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!node.client) return;
+    let cancelled = false;
+    node.client
+      .getUserProfile()
+      .then((p) => {
+        if (cancelled) return;
+        setUserProfile({
+          name: p.name?.trim() || "Mio 用户",
+          persona: p.persona ?? "",
+          hasAvatar: Boolean(p.hasAvatar),
+          avatarVersion: p.avatarVersion ?? "",
+        });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [node.client]);
+
+  useEffect(() => {
+    if (!node.client || !userProfile.hasAvatar) {
+      setUserAvatarUrl(null);
+      return;
+    }
+    let cancelled = false;
+    let url: string | null = null;
+    node.client
+      .fetchUserAvatarBlob()
+      .then((blob) => {
+        if (cancelled) return;
+        url = URL.createObjectURL(blob);
+        setUserAvatarUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) setUserAvatarUrl(null);
+      });
+    return () => {
+      cancelled = true;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [node.client, userProfile.hasAvatar, userProfile.avatarVersion]);
 
   const subagentTitleMap = useMemo(() => {
     const map: Record<string, string> = {};
@@ -101,6 +148,11 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
   const activeMainSession = chat.activeSessionId
     ? chat.sessions.find((s) => s.id === chat.activeSessionId) ?? null
     : null;
+  const boundAssistantName = useMemo(() => {
+    const aid = activeMainSession?.assistantId || chat.globalConfig?.defaultAssistantId;
+    if (!aid) return undefined;
+    return chat.assistants.find((a) => a.id === aid)?.name || undefined;
+  }, [activeMainSession?.assistantId, chat.globalConfig?.defaultAssistantId, chat.assistants]);
   const activeSubagentBanner =
     chat.viewedSubagent ??
     (activeMainSession && (activeMainSession.sessionType === "SUBAGENT" || activeMainSession.parentSessionId)
@@ -155,13 +207,19 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
       <div
         ref={chatStageRef}
         aria-hidden={!chatViewActive}
-        className={chatViewActive ? "relative min-h-0 flex-1 overflow-hidden" : "hidden"}
+        className={chatViewActive ? "mio-view-fade relative min-h-0 flex-1 overflow-hidden" : "hidden"}
       >
         <MessageTimeline
           messages={chat.messages}
           models={chat.models}
+          selectedModelId={chat.selectedModelId}
+          assistantName={boundAssistantName}
+          userName={userProfile.name}
+          userAvatarUrl={userAvatarUrl}
           versions={chat.versions}
           liveReply={chat.liveReply}
+          liveStats={chat.liveStats}
+          sessionBusy={isGeneratingCurrent}
           loading={chat.loadingTimeline}
           autoFollow={prefs.autoScroll}
           bottomInset={composerHeight + 24}
@@ -170,7 +228,6 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
           onRegenerate={(id) => void chat.regenerateMessage(node.client, id)}
           onEditMessage={(id, text) => chat.editMessage(node.client, id, text)}
           onResetAfter={(id) => void chat.resetAfterMessage(node.client, id)}
-          onBranchSession={() => void chat.branchSession(node.client)}
           onUnfoldSummary={(summaryId) => void chat.unfoldSummary(node.client, summaryId)}
           onDelete={(id) => void chat.deleteMessage(node.client, id)}
           onSelectVersion={(vid) => void chat.selectVersion(node.client, vid)}
@@ -187,19 +244,17 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
           subagentTitleMap={subagentTitleMap}
           models={chat.models}
           selectedModelId={chat.selectedModelId}
-          thinkingLevels={thinkingCfg.levels}
-          thinkingIndex={thinkingCfg.selectedIndex}
           generating={isGeneratingCurrent}
+          hasLiveParts={Boolean(chat.liveReply && chat.liveReply.parts.length > 0)}
+          liveView={chat.liveView}
           disabled={!connected}
           approvals={chat.pendingApprovals}
           questions={chat.pendingQuestions}
           activeGoal={chat.activeGoal}
           todos={chat.todos}
           pendingQueue={chat.pendingQueue}
-          liveStats={chat.liveStats}
           onHeightChange={setComposerHeight}
           onSelectModel={(id) => void chat.selectModel(node.client, id)}
-          onSelectThinking={(idx) => void chat.selectThinkingLevel(node.client, idx)}
           onSend={(text, extraParts) => chat.sendMessage(node.client, text, extraParts)}
           onEnqueue={(parts) => chat.enqueueMessage(node.client, parts)}
           onStopAndSendPending={(pid) => chat.stopAndSendPending(node.client, pid)}
@@ -216,7 +271,7 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
       {visitedViews.has("observer") && (
         <div
           aria-hidden={!observerActive}
-          className={observerActive ? "flex min-h-0 flex-1 overflow-hidden" : "hidden"}
+          className={observerActive ? "mio-view-fade flex min-h-0 flex-1 overflow-hidden" : "hidden"}
         >
           <SessionObserverView
             sessionId={chat.activeSessionId}
@@ -237,7 +292,7 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
       {visitedViews.has("trace") && (
         <div
           aria-hidden={!traceActive}
-          className={traceActive ? "flex min-h-0 flex-1 overflow-hidden" : "hidden"}
+          className={traceActive ? "mio-view-fade flex min-h-0 flex-1 overflow-hidden" : "hidden"}
         >
           <SessionTraceView sessionId={chat.activeSessionId} visible={visible && traceActive} />
         </div>
@@ -246,7 +301,7 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
       {visitedViews.has("stats") && (
         <div
           aria-hidden={!statsActive}
-          className={statsActive ? "flex min-h-0 flex-1 overflow-hidden" : "hidden"}
+          className={statsActive ? "mio-view-fade flex min-h-0 flex-1 overflow-hidden" : "hidden"}
         >
           <SessionStatsView
             sessionId={chat.activeSessionId}

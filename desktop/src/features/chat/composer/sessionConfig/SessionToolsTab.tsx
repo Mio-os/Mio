@@ -5,7 +5,7 @@ import { EmptyState } from "@/designsystem/components/EmptyState";
 import { ListRow } from "@/designsystem/components/ListRow";
 import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { groupLocalToolCatalog } from "@/shared/tools/localToolMeta";
+import { groupLocalToolCatalog, isCanonicalLocalToolGroup } from "@/shared/tools/localToolMeta";
 import { resolveEffectiveSessionConfig, useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 
@@ -26,6 +26,8 @@ export function SessionToolsTab({ onStatus }: SessionToolsTabProps) {
 
   const effectiveCfg = resolveEffectiveSessionConfig(chat);
   const enabledGroups = effectiveCfg.localTools ?? [];
+  const enabledLocalCount = enabledGroups.filter(isCanonicalLocalToolGroup).length;
+  const isNewChatScope = !chat.activeSessionId;
 
   useEffect(() => {
     if (!client) return;
@@ -74,9 +76,13 @@ export function SessionToolsTab({ onStatus }: SessionToolsTabProps) {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between px-1.5 text-[12px] text-[var(--mio-text-muted)]">
-        <span>勾选的工具组常驻进入本会话上下文；未勾选可按需发现</span>
+        <span>
+          {isNewChatScope
+            ? "新对话：勾选将作为全局默认常驻工具组"
+            : "勾选的工具组常驻进入本会话上下文；未勾选可按需发现"}
+        </span>
         <span className="shrink-0 font-medium text-[var(--mio-accent)]">
-          已启用 {enabledGroups.length} 组
+          已启用 {enabledLocalCount} 组
         </span>
       </div>
 
@@ -85,6 +91,7 @@ export function SessionToolsTab({ onStatus }: SessionToolsTabProps) {
           {sec.groups.map(({ meta, tools }) => {
             const Icon = AppIcons[meta.icon];
             const checked = enabledGroups.includes(meta.id);
+            const unavailable = tools.length === 0 && !checked;
             return (
               <ListRow
                 key={meta.id}
@@ -104,6 +111,7 @@ export function SessionToolsTab({ onStatus }: SessionToolsTabProps) {
                 trailing={
                   <TactileSwitch
                     checked={checked}
+                    disabled={unavailable}
                     onChange={(v) => void handleToggle(meta.id, v)}
                     label={meta.name}
                   />

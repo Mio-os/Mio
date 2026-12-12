@@ -177,19 +177,19 @@ const GROUP_META_MAP: Record<string, Omit<LocalToolGroupMeta, "id">> = {
   interaction: {
     name: "提问与交付",
     subtitle: "向用户提问并且交付文件",
-    icon: "Preference",
+    icon: "Chat",
     sectionId: "agent",
   },
   goal: {
     name: "目标",
     subtitle: "设目标后自动连跑多轮直到完成",
-    icon: "ViewStats",
+    icon: "Goal",
     sectionId: "agent",
   },
   todo: {
     name: "任务清单",
     subtitle: "多步任务的进度清单",
-    icon: "Copied",
+    icon: "Todo",
     sectionId: "agent",
   },
   schedule: {
@@ -201,7 +201,7 @@ const GROUP_META_MAP: Record<string, Omit<LocalToolGroupMeta, "id">> = {
   search: {
     name: "工具搜索",
     subtitle: "搜索池内工具并按需揭示",
-    icon: "ViewTrace",
+    icon: "Search",
     sectionId: "agent",
   },
   // 9. Auto use（2 组）
@@ -225,6 +225,15 @@ const GROUP_META_MAP: Record<string, Omit<LocalToolGroupMeta, "id">> = {
     sectionId: "app_config",
   },
 };
+
+export const CANONICAL_LOCAL_TOOL_GROUP_IDS: ReadonlySet<string> = new Set(
+  Object.keys(GROUP_META_MAP),
+);
+
+/** 判断是否为 25 组标准本地工具 ID（排除混入 `localTools[]` 的 MCP server ID）。 */
+export function isCanonicalLocalToolGroup(groupId: string): boolean {
+  return CANONICAL_LOCAL_TOOL_GROUP_IDS.has(groupId);
+}
 
 /** 严格保留后端返回的 `item.group` 原值，仅在缺失时按工具名兜底推断。 */
 export function resolveToolGroupId(item: ToolCatalogItem): string {
