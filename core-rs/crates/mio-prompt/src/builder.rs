@@ -1,7 +1,7 @@
 use crate::compression::ChainWindow;
 use crate::macro_engine::{MacroChatMessage, MacroContext, MacroEngine};
 use crate::preset::{ChatHistoryLine, DefaultPresetFactory, PresetExpander, PresetTrace};
-use mio_llm::{PromptImage, PromptMessage};
+use mio_llm::{PromptImage, PromptMessage, PromptVideo};
 use mio_model::{Assistant, ChatMessage, ChatMessagePart, ChatRole, TavernPreset};
 use regex::Regex;
 use std::collections::{BTreeMap, BTreeSet};
@@ -79,6 +79,7 @@ pub struct PipelineMessage {
     pub slot: String,
     pub reasoning: String,
     pub images: Vec<PromptImage>,
+    pub videos: Vec<PromptVideo>,
 }
 
 #[derive(Debug, Clone)]
@@ -94,12 +95,13 @@ impl PipelineResult {
             .iter()
             .map(|m| PromptMessage {
                 role: m.role.clone(),
-                texts: if m.content.is_empty() && !m.images.is_empty() {
+                texts: if m.content.is_empty() && (!m.images.is_empty() || !m.videos.is_empty()) {
                     Vec::new()
                 } else {
                     vec![m.content.clone()]
                 },
                 images: m.images.clone(),
+                videos: m.videos.clone(),
                 reasoning: m.reasoning.clone(),
                 ..PromptMessage::default()
             })
@@ -152,6 +154,7 @@ impl PromptBuilder {
                 content: first_mes,
                 reasoning: String::new(),
                 images: Vec::new(),
+                videos: Vec::new(),
             });
         }
         let last_user = hist
@@ -196,6 +199,7 @@ impl PromptBuilder {
                     slot: m.slot,
                     reasoning: m.reasoning,
                     images: m.images,
+                    videos: m.videos,
                 })
                 .collect();
             (mapped, expanded.trace)
@@ -207,6 +211,7 @@ impl PromptBuilder {
                 slot: "charDescription".to_string(),
                 reasoning: String::new(),
                 images: Vec::new(),
+                videos: Vec::new(),
             });
             for h in hist {
                 out.push(PipelineMessage {
@@ -215,6 +220,7 @@ impl PromptBuilder {
                     content: h.content,
                     reasoning: h.reasoning,
                     images: h.images,
+                    videos: h.videos,
                 });
             }
             (out, Vec::new())
@@ -230,6 +236,7 @@ impl PromptBuilder {
                     slot: "systemOverride".to_string(),
                     reasoning: String::new(),
                     images: Vec::new(),
+                    videos: Vec::new(),
                 },
             );
         }
@@ -251,7 +258,10 @@ impl PromptBuilder {
         // 6. 丢空（多模态/思考回传行即使正文空也保留）
         if config.drop_empty {
             msgs.retain(|m| {
-                !m.content.trim().is_empty() || !m.reasoning.is_empty() || !m.images.is_empty()
+                !m.content.trim().is_empty()
+                    || !m.reasoning.is_empty()
+                    || !m.images.is_empty()
+                    || !m.videos.is_empty()
             });
         }
 
@@ -288,6 +298,7 @@ impl PromptBuilder {
                 let mut texts = Vec::new();
                 let mut reasoning = String::new();
                 let mut images = Vec::new();
+                let mut videos = Vec::new();
                 for part in &msg.parts {
                     match part {
                         ChatMessagePart::Text { content } => texts.push(content.as_str()),
@@ -305,6 +316,15 @@ impl PromptBuilder {
                                 base64_data: None,
                             });
                         }
+                        ChatMessagePart::Document { url, file_name }
+                            if file_name.to_ascii_lowercase().ends_with(".mp4")
+                                || url.to_ascii_lowercase().ends_with(".mp4") =>
+                        {
+                            videos.push(PromptVideo {
+                                url: url.clone(),
+                                mime: "video/mp4".to_string(),
+                            });
+                        }
                         _ => {}
                     }
                 }
@@ -313,6 +333,7 @@ impl PromptBuilder {
                     content: texts.join("\n"),
                     reasoning,
                     images,
+                    videos,
                 }
             })
             .collect()

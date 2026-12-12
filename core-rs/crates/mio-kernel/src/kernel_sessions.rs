@@ -125,82 +125,16 @@ impl AgentKernel {
         &self,
         session_id: &str,
     ) -> Result<mio_model::CompressResponseDto, String> {
-        let sid = session_id.to_string();
-        let timeline = self
-            .db
-            .run_blocking(move |db| db.get_timeline(&sid))
-            .await
-            .map_err(|e| e.to_string())?;
-        if timeline.messages.len() < 4 {
-            return Ok(mio_model::CompressResponseDto {
-                outcome: "SKIPPED".to_string(),
-                folded_count: 0,
-                reason: Some("BelowThreshold".to_string()),
-                chain: timeline.messages,
-                pruned_calls: 0,
-                freed_tokens: 0,
-            });
-        }
-        let keep_tail = 2usize.min(timeline.messages.len());
-        let fold_end = timeline.messages.len().saturating_sub(keep_tail);
-        let folded = &timeline.messages[..fold_end];
-        let folded_from = folded.first().map(|m| m.id.clone()).unwrap_or_default();
-        let folded_to = folded.last().map(|m| m.id.clone()).unwrap_or_default();
-        let summary_lines: Vec<String> = folded
-            .iter()
-            .filter_map(|m| {
-                let preview = ChatMessagePart::preview_text(&m.parts);
-                if preview.is_empty() {
-                    None
-                } else {
-                    let who = if m.role == ChatRole::User { "用户" } else { "助手" };
-                    Some(format!("- {who}: {preview}"))
-                }
-            })
-            .take(12)
-            .collect();
-        let summary_text = format!(
-            "已归档前 {} 条历史消息摘要：\n{}",
-            folded.len(),
-            summary_lines.join("\n")
-        );
-        let summary_part = ChatMessagePart::Summary {
-            content: summary_text,
-            folded_from_id: folded_from,
-            folded_to_id: folded_to,
-            created_at: now_epoch_ms(),
+        let profile = self.user_profile.get();
+        let deps = crate::compressor::CompressDeps {
+            db: &self.db,
+            llm: &self.llm,
+            retry: &self.retry_config,
+            events_tx: &self.events_tx,
+            flow: &self.trace.flow,
+            user_name: &profile.name,
         };
-        let sid_save = session_id.to_string();
-        let summary_id = Uuid::new_v4().to_string();
-        let folded_count = folded.len() as i32;
-        let _ = self
-            .db
-            .run_blocking(move |db| {
-                db.append_assistant(
-                    &sid_save,
-                    &summary_id,
-                    &[summary_part],
-                    None,
-                    now_epoch_ms(),
-                    Some(now_epoch_ms()),
-                )
-            })
-            .await
-            .map_err(|e| e.to_string())?;
-        let sid_after = session_id.to_string();
-        let next_tl = self
-            .db
-            .run_blocking(move |db| db.get_timeline(&sid_after))
-            .await
-            .map_err(|e| e.to_string())?;
-        Ok(mio_model::CompressResponseDto {
-            outcome: "COMPRESSED".to_string(),
-            folded_count,
-            reason: None,
-            chain: next_tl.messages,
-            pruned_calls: 0,
-            freed_tokens: 0,
-        })
+        crate::compressor::compress_session(&deps, session_id, None, mio_prompt::CompressTrigger::Manual).await
     }
 
     pub async fn permission_env(&self, session_id: &str) -> mio_model::PermissionEnvironmentDto {
@@ -345,35 +279,87 @@ impl AgentKernel {
             self.memory_extractor.clone(),
             self.trace.clone(),
             self.hooks.clone(),
+            self.mcp_runtime.clone(),
+            self.user_profile.clone(),
         );
         map.insert(session_id.to_string(), tx.clone());
         tx
     }
 
-    /// 懒创建新会话并持久化。
+    /// 懒创建新会话并持久化（未指定助手时按全局 `defaultAssistantId` → `a1` 回落，配置继承全局默认基线）。
     pub async fn create_session(&self, req: &NewChatDto) -> Result<ChatSession, String> {
         let now = now_epoch_ms();
-        let session = ChatSession {
-            id: Uuid::new_v4().to_string(),
-            title: "新对话".to_string(),
-            assistant_id: req.assistant_id.clone(),
-            model_id: (!req.model_id.trim().is_empty()).then_some(req.model_id.clone()),
-            created_at: now,
-            updated_at: now,
-            pinned: false,
-            parent_session_id: None,
-            origin_message_id: None,
-            config: req.workspace.clone(),
-            session_type: SessionType::Main,
-            depth: 0,
-            dispatched_by_automation: false,
-        };
-        let to_save = session.clone();
+        let req_assistant = req.assistant_id.trim().to_string();
+        let req_model = req.model_id.trim().to_string();
+        let req_workspace = req.workspace.clone();
         let db = self.db.clone();
-        db.run_blocking(move |d| d.upsert_session(&to_save))
-            .await
-            .map_err(|e| e.to_string())?;
-        Ok(session)
+
+        db.run_blocking(move |d| {
+            let mut merged_cfg = d.get_global_config().unwrap_or_else(|_| serde_json::json!({}));
+            if let (Some(base), Some(ov)) = (
+                merged_cfg.as_object_mut(),
+                req_workspace.as_ref().and_then(|v| v.as_object()),
+            ) {
+                for (k, v) in ov {
+                    base.insert(k.clone(), v.clone());
+                }
+            }
+            if !req_model.is_empty() {
+                if let Some(base) = merged_cfg.as_object_mut() {
+                    base.insert("chatModelId".to_string(), serde_json::json!(req_model));
+                }
+            }
+            let effective_model = merged_cfg
+                .get("chatModelId")
+                .and_then(|v| v.as_str())
+                .filter(|s| !s.trim().is_empty())
+                .map(ToOwned::to_owned);
+
+            let effective_assistant = if !req_assistant.is_empty() {
+                req_assistant
+            } else {
+                let from_global = merged_cfg
+                    .get("defaultAssistantId")
+                    .and_then(|v| v.as_str())
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToOwned::to_owned);
+                match from_global {
+                    Some(aid) => aid,
+                    None => {
+                        if d.get_assistant(mio_model::DEFAULT_ASSISTANT_ID)
+                            .ok()
+                            .flatten()
+                            .is_some()
+                        {
+                            mio_model::DEFAULT_ASSISTANT_ID.to_string()
+                        } else {
+                            String::new()
+                        }
+                    }
+                }
+            };
+
+            let session = ChatSession {
+                id: Uuid::new_v4().to_string(),
+                title: "新对话".to_string(),
+                assistant_id: effective_assistant,
+                model_id: effective_model,
+                created_at: now,
+                updated_at: now,
+                pinned: false,
+                parent_session_id: None,
+                origin_message_id: None,
+                config: Some(merged_cfg),
+                session_type: SessionType::Main,
+                depth: 0,
+                dispatched_by_automation: false,
+            };
+            d.upsert_session(&session)?;
+            Ok(session)
+        })
+        .await
+        .map_err(|e| e.to_string())
     }
 
     /// 统一发送入口：若 `session_id` 为空则按 `new_chat` 懒建会话；空闲即刻起流，忙碌自动入排队。

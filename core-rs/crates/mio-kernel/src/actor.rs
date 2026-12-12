@@ -1,4 +1,6 @@
+use crate::mcp_runtime::McpRuntimeManager;
 use crate::memory_extractor::MemoryAutoExtractor;
+use crate::node_stores::UserProfileStore;
 use crate::runner::{now_epoch_ms, ActiveReplyState, ChatTurnRunner, TurnOutcome, TurnSpec};
 use mio_agent::{AgentHookBus, SessionInbox};
 use mio_db::MioDb;
@@ -98,6 +100,8 @@ pub struct SessionActor {
     memory_extractor: MemoryAutoExtractor,
     trace: SessionTraceStore,
     hooks: AgentHookBus,
+    mcp_runtime: McpRuntimeManager,
+    user_profile: UserProfileStore,
     inbox: SessionInbox,
     live_state: Arc<Mutex<ActiveReplyState>>,
     active_run: Option<ActiveRun>,
@@ -122,6 +126,8 @@ impl SessionActor {
         memory_extractor: MemoryAutoExtractor,
         trace: SessionTraceStore,
         hooks: AgentHookBus,
+        mcp_runtime: McpRuntimeManager,
+        user_profile: UserProfileStore,
     ) -> mpsc::Sender<SessionCommand> {
         let (tx, rx) = mpsc::channel(64);
         let actor = Self {
@@ -142,6 +148,8 @@ impl SessionActor {
             memory_extractor,
             trace,
             hooks,
+            mcp_runtime,
+            user_profile,
             inbox: SessionInbox::new(),
             live_state: Arc::new(Mutex::new(ActiveReplyState::default())),
             active_run: None,
@@ -378,6 +386,8 @@ impl SessionActor {
             memory_extractor: self.memory_extractor.clone(),
             trace: self.trace.clone(),
             hooks: self.hooks.clone(),
+            mcp_runtime: self.mcp_runtime.clone(),
+            user_profile: self.user_profile.clone(),
         };
         let self_tx = self.self_tx.clone();
         tokio::spawn(async move {

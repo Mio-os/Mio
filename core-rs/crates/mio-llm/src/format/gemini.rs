@@ -1,11 +1,12 @@
 use crate::format::{ChatStreamFormat, HttpRequestSpec};
 use crate::types::{ChatStreamEvent, ChatStreamRequest, PromptMessage, ReportedTokens, TokenUsage};
 use crate::util::{
-    auth_headers, deep_merge_json, encode_image_inline, json_i64, json_str,
-    partition_leading_system, stream_end, without_reserved_keys, ToolCallAcc,
+    auth_headers, deep_merge_json, encode_image_inline, encode_videos_for_format, json_i64,
+    json_str, partition_leading_system, stream_end, without_reserved_keys, ToolCallAcc,
 };
+use mio_model::{provider_native_web_search_allows_tools, NativeWebSearch, VideoInputFormat};
 use serde_json::{json, Map, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 const SUCCESSFUL_FINISH_REASONS: &[&str] = &["STOP"];
 const SKIP_SIGNATURE_VALIDATOR: &str = "skip_thought_signature_validator";
@@ -47,30 +48,50 @@ impl ChatStreamFormat for GeminiFormat {
                 }),
             );
         }
-        if !request.tools.is_empty() {
-            let decls: Vec<Value> = request
-                .tools
-                .iter()
-                .map(|tool| {
-                    json!({
-                        "name": tool.name,
-                        "description": tool.description,
-                        "parameters": tool.input_schema,
+        let use_search = request.native_web_search == Some(NativeWebSearch::Gemini);
+        let allow_tools = !use_search
+            || provider_native_web_search_allows_tools(&request.provider, &request.model_id);
+        let has_tools = allow_tools && !request.tools.is_empty();
+        if use_search || has_tools {
+            let mut tools_arr = Vec::new();
+            if use_search {
+                tools_arr.push(json!({ "google_search": {} }));
+            }
+            if has_tools {
+                let decls: Vec<Value> = request
+                    .tools
+                    .iter()
+                    .map(|tool| {
+                        json!({
+                            "name": tool.name,
+                            "description": tool.description,
+                            "parameters": tool.input_schema,
+                        })
                     })
-                })
-                .collect();
+                    .collect();
+                tools_arr.push(json!({ "functionDeclarations": decls }));
+            }
+            body.insert("tools".into(), Value::Array(tools_arr));
+        }
+        if use_search && has_tools {
             body.insert(
-                "tools".into(),
-                json!([{ "functionDeclarations": decls }]),
+                "toolConfig".into(),
+                json!({ "includeServerSideToolInvocations": true }),
             );
         }
 
         let is_gemini3_plus = is_gemini_3_or_newer(&request.model_id);
+        let videos = encode_videos_for_format(
+            &partitioned.conversation,
+            VideoInputFormat::GeminiInline,
+            request.video_input_format,
+        );
         body.insert(
             "contents".into(),
             Value::Array(build_gemini_contents(
                 &partitioned.conversation,
                 is_gemini3_plus,
+                &videos,
             )),
         );
 
@@ -257,7 +278,11 @@ fn is_gemini_3_or_newer(model_id: &str) -> bool {
     lower.contains("gemini-3") || lower.contains("gemini-4")
 }
 
-fn build_gemini_contents(messages: &[PromptMessage], is_gemini3_plus: bool) -> Vec<Value> {
+fn build_gemini_contents(
+    messages: &[PromptMessage],
+    is_gemini3_plus: bool,
+    videos: &HashMap<usize, Vec<String>>,
+) -> Vec<Value> {
     let mut out = Vec::new();
     let mut i = 0;
     while i < messages.len() {
@@ -319,7 +344,8 @@ fn build_gemini_contents(messages: &[PromptMessage], is_gemini3_plus: bool) -> V
                 && messages[i].role == "user"
                 && messages[i].tool_calls.is_empty()
             {
-                push_gemini_user_parts(&mut parts, &messages[i]);
+                let clips = videos.get(&i).map(Vec::as_slice).unwrap_or(&[]);
+                push_gemini_user_parts(&mut parts, &messages[i], clips);
                 i += 1;
             }
             out.push(json!({ "role": "user", "parts": parts }));
@@ -329,13 +355,14 @@ fn build_gemini_contents(messages: &[PromptMessage], is_gemini3_plus: bool) -> V
                 && messages[i].role == "user"
                 && messages[i].tool_calls.is_empty()
             {
-                push_gemini_user_parts(&mut parts, &messages[i]);
+                let clips = videos.get(&i).map(Vec::as_slice).unwrap_or(&[]);
+                push_gemini_user_parts(&mut parts, &messages[i], clips);
                 i += 1;
             }
             out.push(json!({ "role": "user", "parts": parts }));
         } else {
             let mut parts = Vec::new();
-            push_gemini_user_parts(&mut parts, msg);
+            push_gemini_user_parts(&mut parts, msg, &[]);
             out.push(json!({ "role": "model", "parts": parts }));
             i += 1;
         }
@@ -343,9 +370,17 @@ fn build_gemini_contents(messages: &[PromptMessage], is_gemini3_plus: bool) -> V
     out
 }
 
-fn push_gemini_user_parts(parts: &mut Vec<Value>, msg: &PromptMessage) {
+fn push_gemini_user_parts(parts: &mut Vec<Value>, msg: &PromptMessage, video_clips: &[String]) {
     for text in &msg.texts {
         parts.push(json!({ "text": text }));
+    }
+    for data in video_clips {
+        parts.push(json!({
+            "inlineData": {
+                "mimeType": "video/mp4",
+                "data": data,
+            }
+        }));
     }
     for img in &msg.images {
         if let Some((mime, b64)) = encode_image_inline(img) {

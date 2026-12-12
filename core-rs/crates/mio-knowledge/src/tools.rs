@@ -47,7 +47,7 @@ impl Tool for SearchKnowledgeTool {
         }
     }
 
-    async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
+    async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
         let Some(query) = args.get("query").and_then(Value::as_str).filter(|s| !s.trim().is_empty())
         else {
             return ToolResult::err("缺少检索参数 query。");
@@ -57,7 +57,14 @@ impl Tool for SearchKnowledgeTool {
             .and_then(Value::as_str)
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .map(str::to_string);
+            .map(str::to_string)
+            .or_else(|| {
+                ctx.knowledge_base_id
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string)
+            });
         let q = query.to_string();
 
         let kb_id_opt = match requested_kb {

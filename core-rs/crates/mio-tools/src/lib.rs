@@ -102,6 +102,7 @@ mod tests {
             call_id: "c-1".into(),
             workspace_root: root,
             cancel: CancellationToken::new(),
+            knowledge_base_id: None,
         }
     }
 

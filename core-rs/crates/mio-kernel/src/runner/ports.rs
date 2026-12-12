@@ -1,6 +1,8 @@
 //! `AgentPorts` 适配器实现：回合目标解析、提示词组装、工具批执行、插话落盘与终态定稿。
 
 use super::{encode_stats_json, now_epoch_ms, ActiveReplyState, TurnSpec};
+use crate::mcp_runtime::McpRuntimeManager;
+use crate::node_stores::UserProfileStore;
 use async_trait::async_trait;
 use mio_agent::{
     AgentHookBus, AgentLoopError, AgentPorts, AgentRunResult, AgentStepResult, HookEvent,
@@ -31,6 +33,10 @@ pub(super) struct ResolvedTurnTarget {
     pub card: PipelineCard,
     pub preset: Option<TavernPreset>,
     pub workspace_id: Option<String>,
+    pub workspace_cwd: Option<String>,
+    pub knowledge_base_id: Option<String>,
+    pub local_tools: Vec<String>,
+    pub effective_config: serde_json::Value,
 }
 
 pub(super) async fn resolve_turn_target(
@@ -48,15 +54,37 @@ pub(super) async fn resolve_turn_target(
         let models = d.list_models(None)?;
         let providers = d.list_providers()?;
 
+        let mut effective_config = d.get_global_config().unwrap_or_else(|_| json!({}));
+        if let (Some(base), Some(ov)) = (
+            effective_config.as_object_mut(),
+            session.config.as_ref().and_then(|c| c.as_object()),
+        ) {
+            for (k, v) in ov {
+                base.insert(k.clone(), v.clone());
+            }
+        }
+
+        let cfg_str = |key: &str| -> Option<String> {
+            effective_config
+                .get(key)
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(ToOwned::to_owned)
+        };
+
         let wanted_model_id = session
             .model_id
             .as_deref()
             .filter(|s| !s.trim().is_empty())
+            .map(ToOwned::to_owned)
+            .or_else(|| cfg_str("chatModelId"))
             .or_else(|| {
-                (!selection.model_id.trim().is_empty()).then_some(selection.model_id.as_str())
+                (!selection.model_id.trim().is_empty()).then_some(selection.model_id.clone())
             });
 
         let Some(model) = wanted_model_id
+            .as_deref()
             .and_then(|mid| models.iter().find(|m| m.id == mid || m.wire_id == mid))
             .or_else(|| models.iter().find(|m| m.model_type == ModelType::Chat))
             .cloned()
@@ -78,30 +106,21 @@ pub(super) async fn resolve_turn_target(
             PipelineCard::default()
         };
 
-        let global_cfg = d.get_global_config().ok();
-        let preset_id = session
-            .config
-            .as_ref()
-            .and_then(|c| c.get("presetId"))
-            .and_then(|v| v.as_str())
-            .filter(|s| !s.trim().is_empty())
-            .or_else(|| {
-                global_cfg
-                    .as_ref()
-                    .and_then(|c| c.get("presetId"))
-                    .and_then(|v| v.as_str())
-                    .filter(|s| !s.trim().is_empty())
+        let preset_id = cfg_str("presetId").unwrap_or_else(|| BUILTIN_PRESET_ID.to_string());
+        let preset = d.get_preset(&preset_id).ok().flatten();
+        let workspace_id = cfg_str("workspaceId");
+        let workspace_cwd = cfg_str("workspaceCwd");
+        let knowledge_base_id = cfg_str("knowledgeBaseId");
+        let local_tools: Vec<String> = effective_config
+            .get("localTools")
+            .and_then(|v| v.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|v| v.as_str().map(str::trim).filter(|s| !s.is_empty()))
+                    .map(ToOwned::to_owned)
+                    .collect()
             })
-            .unwrap_or(BUILTIN_PRESET_ID);
-        let preset = d.get_preset(preset_id).ok().flatten();
-
-        let workspace_id = session
-            .config
-            .as_ref()
-            .and_then(|c| c.get("workspaceId"))
-            .and_then(|v| v.as_str())
-            .filter(|s| !s.trim().is_empty())
-            .map(ToOwned::to_owned);
+            .unwrap_or_default();
 
         Ok(Ok(ResolvedTurnTarget {
             assistant_id: session.assistant_id,
@@ -110,6 +129,10 @@ pub(super) async fn resolve_turn_target(
             card,
             preset,
             workspace_id,
+            workspace_cwd,
+            knowledge_base_id,
+            local_tools,
+            effective_config,
         }))
     })
     .await
@@ -134,6 +157,12 @@ pub(super) struct DbChatPorts {
     pub memory: MemoryStore,
     pub trace: SessionTraceStore,
     pub hooks: AgentHookBus,
+    pub mcp_runtime: McpRuntimeManager,
+    pub user_profile: UserProfileStore,
+    pub local_tools: Vec<String>,
+    pub knowledge_base_id: Option<String>,
+    #[allow(dead_code)]
+    pub effective_config: serde_json::Value,
     pub workspace_id: Option<String>,
     pub workspace_root: PathBuf,
     pub applier: Arc<Mutex<RoundStreamApplier>>,
@@ -143,6 +172,32 @@ pub(super) struct DbChatPorts {
 #[async_trait]
 impl AgentPorts for DbChatPorts {
     async fn assemble(&self, step: u32) -> Result<Vec<PromptMessage>, AgentLoopError> {
+        // 首步组装前检查自动压缩门禁（触顶压缩比例由会话/全局配置驱动，失败透明降级不阻断主流程）
+        if step == 0
+            && self.spec.target_slot_id.is_none()
+            && self.spec.truncate_after_message_id.is_none()
+        {
+            let profile = self.user_profile.get();
+            let deps = crate::compressor::CompressDeps {
+                db: &self.db,
+                llm: &self.llm,
+                retry: &self.retry_config,
+                events_tx: &self.events_tx,
+                flow: &self.trace.flow,
+                user_name: &profile.name,
+            };
+            if let Err(err) = crate::compressor::compress_session(
+                &deps,
+                &self.spec.session_id,
+                Some(&self.spec.run_id),
+                mio_prompt::CompressTrigger::Auto,
+            )
+            .await
+            {
+                tracing::warn!(session_id = %self.spec.session_id, error = %err, "自动上下文压缩跳过/失败，按原历史继续");
+            }
+        }
+
         let assemble_flow = self.trace.flow.begin(
             flow_modules::INBOX,
             flow_modules::PROMPT,
@@ -223,8 +278,20 @@ impl AgentPorts for DbChatPorts {
             ),
         );
 
+        let profile = self.user_profile.get();
+        let active_tool_names = self
+            .active_tool_definitions()
+            .into_iter()
+            .map(|t| t.name)
+            .collect();
         let cfg = PipelineConfig {
             model: self.model.wire_id.clone(),
+            user_name: if profile.name.trim().is_empty() {
+                "User".to_string()
+            } else {
+                profile.name
+            },
+            persona: profile.persona,
             chat_id: self.spec.session_id.clone(),
             max_context: if self.model.context_tokens > 0 {
                 self.model.context_tokens
@@ -232,7 +299,7 @@ impl AgentPorts for DbChatPorts {
                 128_000
             },
             max_response: self.model.max_output_tokens.unwrap_or(4096),
-            tool_names: self.tools.names(),
+            tool_names: active_tool_names,
             extra_macros,
             ..PipelineConfig::default()
         };
@@ -316,7 +383,7 @@ impl AgentPorts for DbChatPorts {
                     _ => call.arguments.clone(),
                 };
                 match self.tools.get(&call.name) {
-                    None => mio_tools::ToolResult::err(format!("未找到工具：{}", call.name)),
+                    None => self.invoke_mcp_tool_if_present(&call.name, &effective_args, cancel.clone()).await,
                     Some(tool) => {
                         let display = tool.approval_display(&effective_args);
                         let remember = tool.remember_pattern(&effective_args);
@@ -369,6 +436,7 @@ impl AgentPorts for DbChatPorts {
                                     call_id: call.id.clone(),
                                     workspace_root: self.workspace_root.clone(),
                                     cancel: cancel.clone(),
+                                    knowledge_base_id: self.knowledge_base_id.clone(),
                                 };
                                 let res = tool.invoke(&effective_args, &ctx).await;
                                 if res.is_error {

@@ -242,6 +242,8 @@ impl MemoryAutoExtractor {
             top_p: None,
             extra_body: None,
             extra_headers: BTreeMap::new(),
+            video_input_format: None,
+            native_web_search: None,
         };
 
         let raw = self

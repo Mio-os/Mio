@@ -17,7 +17,7 @@ pub use retry::{
 };
 pub use types::{
     BlockKind, ChatStreamEvent, ChatStreamRequest, LlmError, NativeBlock, PromptImage,
-    PromptMessage, ReportedTokens, TokenUsage, ToolCall, ToolDefinition,
+    PromptMessage, PromptVideo, ReportedTokens, TokenUsage, ToolCall, ToolDefinition,
 };
 
 pub const CRATE_NAME: &str = "mio-llm";
@@ -75,6 +75,8 @@ mod tests {
             top_p: None,
             extra_body: None,
             extra_headers: BTreeMap::new(),
+            video_input_format: None,
+            native_web_search: None,
         }
     }
 
@@ -417,5 +419,61 @@ data: [DONE]
             .stream_once(&req, cancel, &tx, &mut emitted)
             .await;
         assert!(matches!(res, Err(LlmError::Cancelled)));
+    }
+
+    #[test]
+    fn native_web_search_and_gemini_inline_video_wire_formats() {
+        use crate::format::claude::ClaudeFormat;
+        use crate::format::gemini::GeminiFormat;
+        use crate::format::responses::OpenAiResponsesFormat;
+        use crate::format::ChatStreamFormat;
+        use mio_model::{NativeWebSearch, VideoInputFormat};
+
+        let tmp_mp4 = std::env::temp_dir().join("mio-llm-test-clip.mp4");
+        std::fs::write(&tmp_mp4, b"\x00\x00\x00\x18ftypmp42").unwrap();
+
+        let mut req_g25 = sample_request(ProviderType::Google, "gemini-2.5-flash");
+        req_g25.messages[1].videos.push(PromptVideo {
+            url: tmp_mp4.to_string_lossy().to_string(),
+            mime: "video/mp4".into(),
+        });
+        req_g25.video_input_format = Some(VideoInputFormat::GeminiInline);
+        req_g25.native_web_search = Some(NativeWebSearch::Gemini);
+
+        let spec25 = GeminiFormat.build_request(&req_g25);
+        let _ = std::fs::remove_file(&tmp_mp4);
+        let tools25 = spec25.body["tools"].as_array().unwrap();
+        assert_eq!(tools25.len(), 1);
+        assert!(tools25[0].get("google_search").is_some());
+        assert!(spec25.body.get("toolConfig").is_none());
+        let parts25 = spec25.body["contents"][0]["parts"].as_array().unwrap();
+        assert!(parts25
+            .iter()
+            .any(|p| p["inlineData"]["mimeType"] == "video/mp4"));
+
+        let mut req_g30 = req_g25;
+        req_g30.model_id = "gemini-3.0-pro".into();
+        req_g30.video_input_format = None;
+        let spec30 = GeminiFormat.build_request(&req_g30);
+        let tools30 = spec30.body["tools"].as_array().unwrap();
+        assert_eq!(tools30.len(), 2);
+        assert!(tools30[0].get("google_search").is_some());
+        assert!(tools30[1].get("functionDeclarations").is_some());
+        assert_eq!(
+            spec30.body["toolConfig"]["includeServerSideToolInvocations"],
+            json!(true)
+        );
+
+        let mut req_resp = sample_request(ProviderType::OpenAIResponses, "gpt-5");
+        req_resp.native_web_search = Some(NativeWebSearch::OpenAi);
+        let spec_resp = OpenAiResponsesFormat.build_request(&req_resp);
+        assert_eq!(spec_resp.body["tools"][0]["type"], "web_search");
+
+        let mut req_claude = sample_request(ProviderType::Claude, "claude-sonnet-4-5");
+        req_claude.native_web_search = Some(NativeWebSearch::Claude);
+        let spec_claude = ClaudeFormat.build_request(&req_claude);
+        assert_eq!(spec_claude.body["tools"][0]["type"], "web_search_20250305");
+        assert_eq!(spec_claude.body["tools"][0]["name"], "web_search");
+        assert_eq!(spec_claude.body["tools"][0]["max_uses"], 3);
     }
 }

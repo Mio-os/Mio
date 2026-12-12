@@ -1,4 +1,8 @@
-use mio_llm::PromptImage;
+use crate::builtin_presets::{
+    ENTRY_GEN_UI, ENTRY_GEN_UI_NAME, ENTRY_PLUGIN_DEV, ENTRY_PLUGIN_DEV_NAME, GEN_UI_TEXT,
+    PLUGIN_DEV_TEXT,
+};
+use mio_llm::{PromptImage, PromptVideo};
 use mio_model::{PresetEntry, TavernPreset};
 use std::collections::{HashMap, HashSet};
 
@@ -23,6 +27,8 @@ const DEFAULT_ORDER: &[&str] = &[
     "dialogueExamples",
     SLOT_CHAT_HISTORY,
     "jailbreak",
+    ENTRY_GEN_UI,
+    ENTRY_PLUGIN_DEV,
 ];
 
 /// 默认预设工厂（1:1 对齐 JVM `DefaultPresetFactory`，零世界书、全显式 KV-Cache 友好排布）。
@@ -37,7 +43,7 @@ impl DefaultPresetFactory {
                 entry_index: idx as i32,
                 identifier: id.to_string(),
                 name: default_name_of(id).to_string(),
-                enabled: true,
+                enabled: id != ENTRY_GEN_UI && id != ENTRY_PLUGIN_DEV,
                 role: "system".to_string(),
                 content: default_content_of(id).to_string(),
                 injection_position: None,
@@ -68,6 +74,8 @@ fn default_content_of(identifier: &str) -> &'static str {
         ENTRY_USER_PROFILE => "{{profile_global}}\n\n{{profile_workspace}}",
         ENTRY_LONG_TERM_MEMORY => "{{memory_global}}\n\n{{memory_workspace}}",
         ENTRY_RUNTIME_CONTEXT => "{{executionEnvironment}}\n\n{{project_instructions}}\n\n{{skill}}",
+        ENTRY_GEN_UI => GEN_UI_TEXT,
+        ENTRY_PLUGIN_DEV => PLUGIN_DEV_TEXT,
         _ => "",
     }
 }
@@ -85,25 +93,29 @@ fn default_name_of(identifier: &str) -> &str {
         ENTRY_USER_PROFILE => "用户画像",
         ENTRY_LONG_TERM_MEMORY => "长期记忆",
         ENTRY_RUNTIME_CONTEXT => "运行上下文",
+        ENTRY_GEN_UI => ENTRY_GEN_UI_NAME,
+        ENTRY_PLUGIN_DEV => ENTRY_PLUGIN_DEV_NAME,
         other => other,
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct ChatHistoryLine {
     pub role: String,
     pub content: String,
     pub reasoning: String,
     pub images: Vec<PromptImage>,
+    pub videos: Vec<PromptVideo>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct PresetMsg {
     pub role: String,
     pub content: String,
     pub slot: String,
     pub reasoning: String,
     pub images: Vec<PromptImage>,
+    pub videos: Vec<PromptVideo>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -184,6 +196,7 @@ impl PresetExpander {
                 slot: e.identifier.clone(),
                 reasoning: String::new(),
                 images: Vec::new(),
+                videos: Vec::new(),
             });
             trace.push(PresetTrace {
                 idx: e.entry_index,
@@ -220,6 +233,7 @@ fn inject_history(
                     slot: format!("{}·d{depth}", d.identifier),
                     reasoning: String::new(),
                     images: Vec::new(),
+                    videos: Vec::new(),
                 });
                 trace.push(PresetTrace {
                     idx: d.entry_index,
@@ -236,6 +250,7 @@ fn inject_history(
                 slot: format!("chatHistory·{}", h.role),
                 reasoning: h.reasoning.clone(),
                 images: h.images.clone(),
+                videos: h.videos.clone(),
             });
             trace.push(PresetTrace {
                 idx: slot_entry.entry_index,

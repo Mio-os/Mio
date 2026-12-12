@@ -411,20 +411,30 @@ pub fn put_agent_config(
 
 pub fn get_global_config(conn: &Connection) -> Result<serde_json::Value, DbError> {
     let mut defaults = serde_json::json!({
-        "chatModelId": "",
-        "utilityModelId": "",
+        "localTools": [],
         "presetId": "",
-        "temperature": null,
-        "topP": null,
-        "maxTokens": null,
-        "thinking": null,
-        "workspaceId": "",
-        "memoryAutoExtract": false,
-        "memoryModelId": "",
-        "compressEnabled": true,
+        "regexEnabled": true,
+        "regexGroupIds": [],
         "compressModelId": "",
-        "compressRatio": 0.75,
-        "compressKeepPercent": 0.3
+        "compressPrecompactPercent": 50,
+        "compressTriggerPercent": 75,
+        "compressKeepPercent": 30,
+        "compressRatio": 4,
+        "knowledgeBaseId": "",
+        "workenvId": "",
+        "workspaceId": "",
+        "defaultAssistantId": "",
+        "imageModelId": "",
+        "advancedImageProfileId": "",
+        "chatModelId": "",
+        "workspaceContext": false,
+        "workspaceBindingId": "",
+        "workspaceCwd": "",
+        "memoryAutoExtract": false,
+        "memoryExtractModelId": "",
+        "memoryExtractPresetId": mio_model::MEMORY_PRESET_ID,
+        "videoProfileId": "",
+        "enabledHooks": []
     });
     if let Some(saved) = get_agent_config(conn, "GLOBAL", "")? {
         if let (Some(d), Some(s)) = (defaults.as_object_mut(), saved.as_object()) {

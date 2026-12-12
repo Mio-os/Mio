@@ -3,7 +3,9 @@
 mod ports;
 mod stream;
 
+use crate::mcp_runtime::McpRuntimeManager;
 use crate::memory_extractor::MemoryAutoExtractor;
+use crate::node_stores::UserProfileStore;
 use mio_agent::{
     AgentHookBus, AgentLoop, AgentLoopError, AgentSessionInfo, HookEvent, RoundStreamApplier,
     SessionInbox,
@@ -77,6 +79,8 @@ pub struct ChatTurnRunner {
     pub memory_extractor: MemoryAutoExtractor,
     pub trace: SessionTraceStore,
     pub hooks: AgentHookBus,
+    pub mcp_runtime: McpRuntimeManager,
+    pub user_profile: UserProfileStore,
 }
 
 impl ChatTurnRunner {
@@ -219,9 +223,16 @@ impl ChatTurnRunner {
         let shared_applier = Arc::new(Mutex::new(RoundStreamApplier::new(Vec::new())));
         let committed_message_id = Arc::new(Mutex::new(None::<String>));
 
-        let workspace_root = self
-            .workspaces
-            .resolve_dir(resolved.workspace_id.as_deref());
+        let workspace_root = resolved
+            .workspace_cwd
+            .as_deref()
+            .filter(|p| !p.trim().is_empty() && p.trim() != "/workspace")
+            .map(std::path::PathBuf::from)
+            .filter(|p| p.is_dir())
+            .unwrap_or_else(|| {
+                self.workspaces
+                    .resolve_dir(resolved.workspace_id.as_deref())
+            });
 
         let ports = DbChatPorts {
             db: self.db.clone(),
@@ -241,6 +252,11 @@ impl ChatTurnRunner {
             memory: self.memory.clone(),
             trace: self.trace.clone(),
             hooks: self.hooks.clone(),
+            mcp_runtime: self.mcp_runtime.clone(),
+            user_profile: self.user_profile.clone(),
+            local_tools: resolved.local_tools.clone(),
+            knowledge_base_id: resolved.knowledge_base_id.clone(),
+            effective_config: resolved.effective_config.clone(),
             workspace_id: resolved.workspace_id.clone(),
             workspace_root,
             applier: shared_applier.clone(),

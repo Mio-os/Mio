@@ -6,7 +6,7 @@ use crate::util::{
     auth_headers, deep_merge_json, image_url_for_openai, incomplete_stream, json_i32, json_i64,
     json_str, without_reserved_keys, NativeBlockAcc, ToolCallAcc,
 };
-use mio_model::ProviderType;
+use mio_model::{NativeWebSearch, ProviderType};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 
@@ -40,19 +40,20 @@ impl ChatStreamFormat for OpenAiResponsesFormat {
         if let Some(top_p) = request.top_p {
             body.insert("top_p".into(), json!(top_p));
         }
-        if !request.tools.is_empty() {
-            let tools = request
-                .tools
-                .iter()
-                .map(|tool| {
-                    json!({
-                        "type": "function",
-                        "name": tool.name,
-                        "description": tool.description,
-                        "parameters": tool.input_schema,
-                    })
+        let use_search = request.native_web_search == Some(NativeWebSearch::OpenAi);
+        if !request.tools.is_empty() || use_search {
+            let mut tools = Vec::new();
+            if use_search {
+                tools.push(json!({ "type": "web_search" }));
+            }
+            tools.extend(request.tools.iter().map(|tool| {
+                json!({
+                    "type": "function",
+                    "name": tool.name,
+                    "description": tool.description,
+                    "parameters": tool.input_schema,
                 })
-                .collect();
+            }));
             body.insert("tools".into(), Value::Array(tools));
         }
 
