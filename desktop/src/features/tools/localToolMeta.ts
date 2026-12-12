@@ -36,11 +36,11 @@ export const LOCAL_TOOL_SECTIONS: readonly LocalToolSectionDef[] = [
   {
     id: "search",
     title: "搜索与网页",
-    groupIds: ["web_search_api", "vercel_gateway", "moegirl", "google", "hanime", "webgrab"],
+    groupIds: ["web", "web_search_api", "vercel_gateway", "moegirl", "google", "hanime", "webgrab"],
   },
   { id: "knowledge", title: "知识库", groupIds: ["knowledge"] },
-  { id: "workenv", title: "工作环境", groupIds: ["workenv"] },
-  { id: "image", title: "图像生成", groupIds: ["image", "image_advanced"] },
+  { id: "workenv", title: "工作环境与终端", groupIds: ["workenv", "terminal"] },
+  { id: "image", title: "图像与多模态创作", groupIds: ["creation", "image", "image_advanced"] },
   { id: "video", title: "视频生成", groupIds: ["video_generation"] },
   { id: "memory", title: "长期记忆", groupIds: ["memory"] },
   { id: "skill", title: "技能", groupIds: ["skill"] },
@@ -48,6 +48,7 @@ export const LOCAL_TOOL_SECTIONS: readonly LocalToolSectionDef[] = [
     id: "agent",
     title: "Agent 与任务调度",
     groupIds: [
+      "core",
       "agent",
       "session",
       "context_view",
@@ -59,11 +60,41 @@ export const LOCAL_TOOL_SECTIONS: readonly LocalToolSectionDef[] = [
       "search",
     ],
   },
-  { id: "auto_use", title: "设备与浏览器", groupIds: ["device", "browser"] },
+  { id: "auto_use", title: "设备与浏览器", groupIds: ["device", "mobile", "browser"] },
   { id: "app_config", title: "应用配置", groupIds: ["appconfig"] },
 ];
 
 const GROUP_META_MAP: Record<string, Omit<LocalToolGroupMeta, "id">> = {
+  web: {
+    name: "联网与网页",
+    subtitle: "实时网页搜索与指定 URL 正文抓取",
+    icon: "Search",
+    sectionId: "search",
+  },
+  terminal: {
+    name: "终端与后台进程",
+    subtitle: "执行 Shell 命令并管理长运行后台进程",
+    icon: "Terminal",
+    sectionId: "workenv",
+  },
+  creation: {
+    name: "多模态创作",
+    subtitle: "调用通用生图、ComfyUI 高级生图与图库查询",
+    icon: "Creation",
+    sectionId: "image",
+  },
+  core: {
+    name: "工具按需发现",
+    subtitle: "通过 search_tools 按需搜索并揭示未常驻工具",
+    icon: "ViewTrace",
+    sectionId: "agent",
+  },
+  mobile: {
+    name: "手机操控",
+    subtitle: "驱动安卓无障碍与屏幕交互自动化",
+    icon: "Terminal",
+    sectionId: "auto_use",
+  },
   web_search_api: {
     name: "联网搜索",
     subtitle: "检索实时网页与新闻资讯",
@@ -216,15 +247,10 @@ const GROUP_META_MAP: Record<string, Omit<LocalToolGroupMeta, "id">> = {
   },
 };
 
-/** 从工具名或显式 group 归一化出标准工具组 ID（兼容双核本地工具与插件工具）。 */
+/** 严格保留后端返回的 `item.group` 原值（保证与双核 `definitions_filtered` 100% 精确匹配），仅在缺失时按前缀兜底推断。 */
 export function resolveToolGroupId(item: ToolCatalogItem): string {
   const raw = (item.group ?? "").trim();
-  if (raw) {
-    if (raw === "web_search") return "web_search_api";
-    if (raw === "video") return "video_generation";
-    if (raw === "app_config") return "appconfig";
-    return raw;
-  }
+  if (raw) return raw;
   const n = item.name.toLowerCase();
   if (n.startsWith("web_search")) return "web_search_api";
   if (n.startsWith("web_fetch") || n.startsWith("webgrab")) return "webgrab";
