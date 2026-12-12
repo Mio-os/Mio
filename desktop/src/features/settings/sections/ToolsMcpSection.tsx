@@ -228,24 +228,46 @@ export function ToolsMcpSection({ mode, createSignal }: ToolsMcpSectionProps) {
         <EmptyState className="py-8" />
       ) : (
         <div className="flex flex-col gap-2">
-          {webSearch.services.map((svc) => (
-            <div
-              key={svc.id}
-              className="flex items-center justify-between rounded-[13px] border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 px-3.5 py-3"
-            >
-              <div>
-                <div className="text-[13px] font-medium text-[var(--mio-text)]">{svc.name}</div>
-                <div className="text-[11px] text-[var(--mio-text-muted)]">{svc.type}</div>
+          {webSearch.services.map((svc) => {
+            const title = svc.displayName || svc.toolName || svc.id;
+            const engine = svc.connection?.engine || "";
+            return (
+              <div
+                key={svc.id}
+                className="flex items-center justify-between gap-3 rounded-[13px] border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 px-3.5 py-3"
+              >
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="truncate text-[13px] font-medium text-[var(--mio-text)]">
+                      {title}
+                    </span>
+                    {engine && (
+                      <span className="rounded-full bg-[var(--mio-surface-container)] px-2 py-0.5 font-mono text-[10.5px] text-[var(--mio-text-muted)]">
+                        {engine}
+                      </span>
+                    )}
+                    {svc.toolName && (
+                      <span className="font-mono text-[11px] text-[var(--mio-text-muted)]">
+                        {svc.toolName}
+                      </span>
+                    )}
+                  </div>
+                  {svc.description && (
+                    <div className="mt-0.5 truncate text-[11.5px] text-[var(--mio-text-muted)]">
+                      {svc.description}
+                    </div>
+                  )}
+                </div>
+                <TactileSwitch
+                  checked={svc.enabled}
+                  onChange={(enabled) =>
+                    void client.toggleWebSearchService(svc.id, enabled).then(() => reload())
+                  }
+                  label={title}
+                />
               </div>
-              <TactileSwitch
-                checked={svc.enabled}
-                onChange={(enabled) =>
-                  void client.toggleWebSearchService(svc.id, enabled).then(() => reload())
-                }
-                label={svc.name}
-              />
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </EntityCard>

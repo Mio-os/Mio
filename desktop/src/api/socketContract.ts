@@ -33,6 +33,7 @@ import type {
   OrphanCleanResult,
   OrphanScanReport,
   PluginInstallRequest,
+  PluginManifest,
   ProviderTestResponse,
   RegexGroupWithCount,
   RegexScript,
@@ -165,7 +166,7 @@ export interface MioBackendClient {
   toggleWebSearchService(serviceId: string, enabled: boolean): Promise<void>;
   listPlugins(): Promise<InstalledPlugin[]>;
   stagePluginZip(zipFile: Blob | ArrayBuffer): Promise<StagedPlugin>;
-  installPlugin(req: PluginInstallRequest): Promise<InstalledPlugin>;
+  installPlugin(req: PluginInstallRequest): Promise<PluginManifest>;
   togglePlugin(pluginId: string, enabled: boolean): Promise<void>;
   uninstallPlugin(pluginId: string): Promise<void>;
   getPluginConfig(pluginId: string): Promise<Record<string, string>>;

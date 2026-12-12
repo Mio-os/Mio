@@ -225,10 +225,19 @@ export function projectObserverEvent(
     case "display_stats": {
       const usage = (ev.usage as TokenUsage | undefined) ?? null;
       const stats = (ev.stats as GenerationStats | undefined) ?? null;
+      const cTok = usage?.completionTokens ?? 0;
+      const tps =
+        stats?.modelTimeMs && stats.modelTimeMs > 0 && cTok > 0
+          ? cTok / (stats.modelTimeMs / 1000)
+          : 0;
+      const ttftMs =
+        stats?.ttftSumMs && stats.ttftCount && stats.ttftCount > 0
+          ? stats.ttftSumMs / stats.ttftCount
+          : 0;
       const summary =
         [
-          stats?.tokensPerSecond ? `${stats.tokensPerSecond.toFixed(1)} tok/s` : "",
-          stats?.firstTokenMs ? `首字 ${(stats.firstTokenMs / 1000).toFixed(2)}s` : "",
+          tps > 0 ? `${tps.toFixed(1)} tok/s` : "",
+          ttftMs > 0 ? `首字 ${(ttftMs / 1000).toFixed(2)}s` : "",
         ]
           .filter(Boolean)
           .join(" · ") || "统计已更新";
@@ -418,7 +427,9 @@ export function hydrateHistoricalObserver(
 
   if ((assistantMsgs.length > 0 || reqEndLogs.length > 0) && snap.nodes.llm.count === 0) {
     const lastReq = reqEndLogs[reqEndLogs.length - 1];
-    const tps = lastAssistant?.stats?.tokensPerSecond;
+    const lastModelMs = lastAssistant?.stats?.modelTimeMs ?? 0;
+    const lastCompTok = lastAssistant?.usage?.completionTokens ?? 0;
+    const tps = lastModelMs > 0 && lastCompTok > 0 ? lastCompTok / (lastModelMs / 1000) : 0;
     const reqMs = Number(lastReq?.payload?.durationMs ?? 0);
     const firstMs = Number(lastReq?.payload?.firstMs ?? 0);
     snap = pushNodeEvent(snap, "llm", {

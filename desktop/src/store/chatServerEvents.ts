@@ -257,6 +257,12 @@ export function dispatchServerEvent(
       const scope = String(ev.scope || "");
       const targetId = ev.id ? String(ev.id) : null;
 
+      if (scope === "all" && client) {
+        // 服务端重启或 SSE 积压触发全量失效时，自动重拉全局状态自愈
+        void get().hydrateFromClient(client);
+        break;
+      }
+
       if (scope === "messages" && targetId && get().activeSessionId === targetId) {
         const committed = ev.message as ChatMessage | null | undefined;
         if (committed && committed.id) {

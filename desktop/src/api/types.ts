@@ -215,14 +215,26 @@ export type ChatMessagePart =
 
 export interface TokenUsage {
   promptTokens?: number;
+  cachedTokens?: number;
   completionTokens?: number;
   totalTokens?: number;
 }
 
+export interface ReplyContextBudget {
+  promptTokens?: number;
+  completionTokens?: number;
+  coveredReplyTokens?: number;
+}
+
+/** 严格对齐双核 `GenerationStats` 7 字段（兼容读取历史 durationMs/firstTokenMs）。 */
 export interface GenerationStats {
-  durationMs?: number;
-  firstTokenMs?: number;
-  tokensPerSecond?: number;
+  requestCount?: number;
+  modelTimeMs?: number;
+  toolTimeMs?: number;
+  ttftSumMs?: number;
+  ttftCount?: number;
+  interrupted?: boolean;
+  contextBudget?: ReplyContextBudget | null;
 }
 
 export interface ChatMessage {

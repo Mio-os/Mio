@@ -6,15 +6,22 @@ import type {
   AdvancedImageAccess, AdvancedImageProfile, AutomationTask, BackgroundJobSnapshot,
   BundledSkill, DataBackupEstimate, DataBackupResult, GalleryImageStorage,
   HostDirectoryListing, HostDirectoryRoots, InstalledPlugin, KnowledgeBase,
-  KnowledgeDocument, KnowledgeSearchHit, McpServer, MediaImageEntry, MemoryCategory,
-  MemoryFile, MemoryScope, NetworkLogEntry, OrphanCleanResult, OrphanScanReport,
-  PluginInstallRequest, ProviderTestResponse, RegexGroupWithCount, RegexScript,
+  KnowledgeDocument, KnowledgeSearchHit, KnowledgeSearchResult, McpServer, MediaImageEntry,
+  MemoryCategory, MemoryFile, MemoryScope, NetworkLogEntry, OrphanCleanResult, OrphanScanReport,
+  PluginInstallRequest, PluginManifest, ProviderTestResponse, RegexGroupWithCount, RegexScript,
   SessionLogRecord, SkillSummary, StagedPlugin, StorageStats, TavernPreset,
   ToolCatalogItem, ToolSettings, UsageStats, UserProfile, VideoAccess, VideoProfile,
   VoiceProfile, WebSearchSettings, WorkEnv, WorkEnvCapability,
 } from "./configTypes";
 import { dispatchFlowSseFrame, type FlowSnapshot, type FlowStreamHandlers } from "./flowTypes";
 import { HttpTransport } from "./httpTransport";
+import {
+  normalizeInstalledPlugin,
+  normalizeStagedPlugin,
+  parsePluginManifestJson,
+  type RawInstalledPluginDto,
+  type RawStagedPluginDto,
+} from "./pluginAdapter";
 import type { MioBackendClient } from "./socketContract";
 import type {
   Assistant, ChatSession, HealthResponse, ModelInfo, Provider, SelectionState,
@@ -140,7 +147,12 @@ export class HttpMioClient implements MioBackendClient {
 
   // ── 3. 用户资料与全局配置 ──
   getUserProfile = (): Promise<UserProfile> =>
-    this.http.getOptionalJson("/user-profile", { name: "Mio 用户", persona: "", avatar: "" });
+    this.http.getOptionalJson("/user-profile", {
+      name: "Mio 用户",
+      persona: "",
+      avatarVersion: "",
+      hasAvatar: false,
+    });
   updateUserProfile = (patch: {
     name?: string;
     persona?: string;
@@ -264,20 +276,24 @@ export class HttpMioClient implements MioBackendClient {
     });
   };
   listPlugins = async (): Promise<InstalledPlugin[]> => {
-    const raw = await this.http.getOptionalJson<InstalledPlugin[] | { plugins?: InstalledPlugin[] }>(
-      "/plugins",
-      [],
-    );
-    return Array.isArray(raw) ? raw : Array.isArray(raw?.plugins) ? raw.plugins : [];
+    const raw = await this.http.getOptionalJson<
+      RawInstalledPluginDto[] | { plugins?: RawInstalledPluginDto[] }
+    >("/plugins", []);
+    const list = Array.isArray(raw) ? raw : Array.isArray(raw?.plugins) ? raw.plugins : [];
+    return list.map(normalizeInstalledPlugin);
   };
-  stagePluginZip = (zipFile: Blob | ArrayBuffer): Promise<StagedPlugin> =>
-    this.http.postBinaryJson("/plugins/stage-zip", zipFile);
-  installPlugin = (req: PluginInstallRequest): Promise<InstalledPlugin> =>
-    this.http.requestJson("POST", "/plugins/install", {
+  stagePluginZip = async (zipFile: Blob | ArrayBuffer): Promise<StagedPlugin> => {
+    const raw = await this.http.postBinaryJson<RawStagedPluginDto>("/plugins/stage-zip", zipFile);
+    return normalizeStagedPlugin(raw);
+  };
+  installPlugin = async (req: PluginInstallRequest): Promise<PluginManifest> => {
+    const res = await this.http.requestJson<{ value?: string }>("POST", "/plugins/install", {
       stagingPath: req.stagingPath,
       confirmHighRisk: req.confirmHighRisk,
       removeSource: req.removeSource ?? true,
     });
+    return parsePluginManifestJson(res?.value);
+  };
   togglePlugin = async (pluginId: string, enabled: boolean): Promise<void> => {
     await this.http.requestJson("PATCH", `/plugins/${enc(pluginId)}/enabled`, { enabled });
   };
@@ -312,8 +328,14 @@ export class HttpMioClient implements MioBackendClient {
       base64,
     });
   };
-  searchKnowledgeBase = (baseId: string, query: string): Promise<KnowledgeSearchHit[]> =>
-    this.http.requestJson("POST", `/knowledge/bases/${enc(baseId)}/search`, { query });
+  searchKnowledgeBase = async (baseId: string, query: string): Promise<KnowledgeSearchHit[]> => {
+    const res = await this.http.requestJson<KnowledgeSearchResult | KnowledgeSearchHit[]>(
+      "POST",
+      `/knowledge/bases/${enc(baseId)}/search`,
+      { query },
+    );
+    return Array.isArray(res) ? res : Array.isArray(res?.hits) ? res.hits : [];
+  };
   rebuildKnowledgeBase = async (baseId: string): Promise<void> => {
     await this.http.requestJson("POST", `/knowledge/bases/${enc(baseId)}/rebuild`, {});
   };
@@ -457,23 +479,9 @@ export class HttpMioClient implements MioBackendClient {
     this.http.getOptionalJson<StorageStats | null>("/stats/storage", null);
   estimateBackup = (): Promise<DataBackupEstimate | null> =>
     this.http.getOptionalJson<DataBackupEstimate | null>("/backup/estimate", null);
-  exportBackupZip = (): Promise<Blob> => this.http.postJsonBlob("/backup/export", {});
-  importBackupZip = async (file: Blob): Promise<DataBackupResult> => {
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    let bin = "";
-    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-    const res = await this.http.requestJson<{ ok?: boolean; restoredFiles?: number; message?: string }>(
-      "POST",
-      "/backup/restore",
-      { base64: btoa(bin) },
-    );
-    return {
-      type: res.ok === false ? "failed" : "success",
-      message:
-        res.message ??
-        (typeof res.restoredFiles === "number" ? `已恢复 ${res.restoredFiles} 个数据文件` : "恢复完成"),
-    };
-  };
+  exportBackupZip = (): Promise<Blob> => this.http.postDownloadBlob("/backup/export");
+  importBackupZip = (file: Blob): Promise<DataBackupResult> =>
+    this.http.postBinaryJson<DataBackupResult>("/backup/import", file);
   scanStorageOrphans = (): Promise<OrphanScanReport | null> =>
     this.http.getOptionalJson<OrphanScanReport | null>("/storage/cleaner/scan", null);
   cleanStorageOrphans = (categories: string[] = []): Promise<OrphanCleanResult> =>

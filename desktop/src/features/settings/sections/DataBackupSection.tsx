@@ -11,6 +11,13 @@ import {
   formatBytes,
 } from "./SocketGuard";
 
+const ORPHAN_CATEGORY_LABELS: Readonly<Record<string, string>> = {
+  PLUGIN_RESIDUES: "插件暂存残留",
+  UPLOAD_ATTACHMENTS: "游离上传附件",
+  TEMP_DOWNLOADS: "临时下载缓存",
+  SESSION_LOGS: "过期会话日志",
+};
+
 /**
  * 设置分区：数据详情、ZIP 备份导入导出与孤儿存储清理（直连总插座 `/api/v1/stats/storage` `/backup/*` `/storage/cleaner/*`）。
  */
@@ -195,7 +202,7 @@ export function DataBackupSection() {
             <div className="divide-y divide-[var(--mio-border)]/60 text-[12.5px]">
               {orphans.categories.map((c) => (
                 <div key={c.category} className="flex justify-between py-2">
-                  <span>{c.category}</span>
+                  <span>{ORPHAN_CATEGORY_LABELS[c.category] ?? c.category}</span>
                   <span className="text-[var(--mio-text-muted)]">
                     {c.itemCount} 项 · {formatBytes(c.bytes)}
                   </span>

@@ -2,10 +2,12 @@
  * 全站后台配置、运维、资产与统计域 DTO（严格对齐 `core/model/*.kt` 与 `core/server-api` 线缆字段）。
  */
 
+/** 用户资料（严格对齐双核 `UserProfileDto`：头像二进制走 `/api/v1/user-profile/avatar`）。 */
 export interface UserProfile {
   name: string;
   persona: string;
-  avatar: string;
+  avatarVersion: string;
+  hasAvatar: boolean;
 }
 
 export type VoiceKind = "TTS" | "ASR";
@@ -161,13 +163,23 @@ export interface ToolSettings {
   mcpOAuthTokens: Record<string, string>;
 }
 
+export type WebSearchEngine = "ZHIPU" | "BRAVE" | "EXA" | "DEEPSEEK" | "SEARXNG";
+
+export interface WebSearchConnection {
+  engine: WebSearchEngine | string;
+  apiKey: string;
+  instanceUrl: string;
+  zhipuEngine: string;
+}
+
+/** 联网搜索服务条目（严格对齐双核 `WebSearchService`）。 */
 export interface WebSearchServiceConfig {
   id: string;
-  name: string;
-  type: string;
+  toolName: string;
+  displayName: string;
+  connection: WebSearchConnection;
+  description: string;
   enabled: boolean;
-  baseUrl?: string;
-  apiKey?: string;
 }
 
 export interface WebSearchSettings {
@@ -191,7 +203,8 @@ export interface PluginManifest {
   entry: string;
   permissions: string[];
   tools: PluginToolSpec[];
-  hooks: string[];
+  /** 兼容双核对象数组 `PluginHookSpec[]` 与旧字符串写法。 */
+  hooks: unknown[];
 }
 
 export interface PluginRiskReport {
@@ -201,15 +214,21 @@ export interface PluginRiskReport {
 }
 
 export interface InstalledPlugin {
+  manifestJson: string;
   manifest: PluginManifest;
   enabled: boolean;
+  uiEnabled?: boolean;
   dirPath: string;
+  skillNames?: string[];
   risk: PluginRiskReport;
 }
 
 export interface StagedPlugin {
+  manifestJson: string;
   manifest: PluginManifest;
   stagingPath: string;
+  keepSource?: boolean;
+  skillNames?: string[];
   risk: PluginRiskReport;
 }
 
@@ -232,19 +251,27 @@ export interface KnowledgeBase {
 
 export interface KnowledgeDocument {
   id: string;
-  knowledgeBaseId: string;
+  kbId: string;
   name: string;
   status: string;
+  charCount?: number;
   chunkCount?: number;
-  error?: string | null;
+  failReason?: string;
   createdAt?: number;
 }
 
 export interface KnowledgeSearchHit {
-  documentId?: string;
-  documentName?: string;
-  content: string;
+  chunkId: string;
+  docName: string;
+  text: string;
   score: number;
+}
+
+export interface KnowledgeSearchResult {
+  hits: KnowledgeSearchHit[];
+  embeddedCount?: number;
+  candidateCount?: number;
+  bestScore?: number | null;
 }
 
 export interface SkillSummary {
