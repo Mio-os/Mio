@@ -60,7 +60,7 @@ export function CreationPage({ visible = true }: CreationPageProps) {
   ];
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-7 pb-8 pt-[calc(var(--mio-top-bar-inset,54px)+20px)]">
+    <div className="mio-scroll-reserved min-h-0 flex-1 pl-7 pr-[22px] pb-8 pt-[calc(var(--mio-top-bar-inset,54px)+20px)]">
       <div className="mx-auto flex w-full max-w-[var(--mio-page-column)] flex-col gap-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="text-[13px] font-medium text-[var(--mio-text-muted)]">图片与视频创作工作台</div>

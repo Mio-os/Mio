@@ -77,7 +77,7 @@ export function SessionConfigModal({
             </div>
           </div>
 
-          <div className="flex max-h-[70vh] flex-col gap-4 overflow-y-auto px-5 py-4">
+          <div className="mio-scroll-reserved flex max-h-[70vh] flex-col gap-4 pl-5 pr-[14px] py-4">
             <StatusBanner error={error} notice={notice} />
             {openTab === "tools" && <SessionToolsTab onStatus={handleStatus} />}
             {openTab === "binding" && <SessionBindingTab onStatus={handleStatus} />}

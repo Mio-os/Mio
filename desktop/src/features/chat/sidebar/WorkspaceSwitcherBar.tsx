@@ -193,7 +193,7 @@ export function WorkspaceSwitcherBar({
           )}
         </div>
 
-        <div className="max-h-[380px] overflow-y-auto p-2.5">
+        <div className="mio-scroll-hidden max-h-[380px] overflow-y-auto p-2.5">
           {workspaces.length === 0 ? (
             <EmptyState className="py-8" />
           ) : (

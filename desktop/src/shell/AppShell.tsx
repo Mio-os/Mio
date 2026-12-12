@@ -106,6 +106,7 @@ export function AppShell() {
     bootedRef.current = true;
     useThemeStore.getState().syncDocument();
     usePreferencesStore.getState().syncDocument();
+    useLayoutStore.getState().syncDocument();
     usePageCacheStore.getState().switchNode(useNodeStore.getState().activeNodeId);
     const prefs = usePreferencesStore.getState();
     if (prefs.startupPage === "home") {

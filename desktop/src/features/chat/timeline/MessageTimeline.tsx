@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { ChatMessage, ModelInfo } from "@/api/types";
 import type { LiveReplyOverlay } from "@/store/chatStore";
+import { useLayoutStore } from "@/store/layoutStore";
 import { usePreferencesStore } from "@/store/preferencesStore";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { MessageBubble } from "./MessageBubble";
@@ -15,6 +16,7 @@ interface MessageTimelineProps {
   autoFollow: boolean;
   bottomInset?: number;
   visible?: boolean;
+  scrollElementRef?: MutableRefObject<HTMLDivElement | null>;
   onRegenerate: (messageId: string) => void;
   onDelete: (messageId: string) => void;
   onSelectVersion: (versionId: string) => void;
@@ -48,6 +50,7 @@ export function MessageTimeline({
   autoFollow,
   bottomInset = 152,
   visible = true,
+  scrollElementRef,
   onRegenerate,
   onDelete,
   onSelectVersion,
@@ -60,6 +63,17 @@ export function MessageTimeline({
 
   const pinUserMessage = usePreferencesStore((s) => s.pinUserMessage);
   const showMessageNav = usePreferencesStore((s) => s.showMessageNav);
+  const chatColumnWidth = useLayoutStore((s) => s.chatColumnWidth);
+
+  const setScrollNode = useCallback(
+    (node: HTMLDivElement | null) => {
+      scrollRef.current = node;
+      if (scrollElementRef) {
+        scrollElementRef.current = node;
+      }
+    },
+    [scrollElementRef],
+  );
 
   const modelMap = useMemo(() => {
     const map = new Map<string, ModelInfo>();
@@ -141,7 +155,7 @@ export function MessageTimeline({
       }
     });
     return () => window.cancelAnimationFrame(id);
-  }, [visible, virtualizer]);
+  }, [visible, virtualizer, chatColumnWidth]);
 
   useEffect(() => {
     if (!visible || !autoFollow || !stickRef.current) return;
@@ -208,10 +222,10 @@ export function MessageTimeline({
       )}
 
       <div
-        ref={scrollRef}
+        ref={setScrollNode}
         onScroll={handleScroll}
         style={{ paddingBottom: `${bottomInset}px` }}
-        className="h-full overflow-y-auto px-4 pt-[calc(var(--mio-top-bar-inset,54px)+18px)] sm:px-6"
+        className="mio-scroll-reserved h-full pl-4 pr-[10px] pt-[calc(var(--mio-top-bar-inset,54px)+18px)] sm:pl-6 sm:pr-[18px]"
       >
         <div
           className="relative mx-auto w-full max-w-[var(--mio-chat-column)]"

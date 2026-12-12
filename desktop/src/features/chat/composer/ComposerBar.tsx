@@ -76,7 +76,7 @@ export function ComposerBar({
   return (
     <div
       ref={wrapperRef}
-      className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-3.5 pb-4 pt-2 sm:px-6 sm:pb-5"
+      className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-4 pb-4 pt-2 sm:px-6 sm:pb-5"
     >
       <div className="mio-slot-float pointer-events-auto mx-auto w-full max-w-[var(--mio-chat-column)] rounded-[24px] p-3.5 transition-shadow focus-within:ring-2 focus-within:ring-[var(--mio-accent)]/25">
         <textarea
@@ -154,7 +154,7 @@ export function ComposerBar({
 
                 <div className="h-px bg-[var(--mio-border)]/70" />
 
-                <div className="flex max-h-[220px] flex-col gap-0.5 overflow-y-auto">
+                <div className="mio-scroll-hidden flex max-h-[220px] flex-col gap-0.5 overflow-y-auto">
                   <div className="px-1 pb-0.5 text-[11.5px] font-medium text-[var(--mio-text-muted)]">
                     切换模型
                   </div>

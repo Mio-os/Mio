@@ -96,7 +96,7 @@ export function SessionObserverView(props: ObserverViewCommonProps) {
   }
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-8 pt-[calc(var(--mio-top-bar-inset,54px)+18px)]">
+    <div className="mio-scroll-reserved min-h-0 flex-1 pl-6 pr-[18px] pb-8 pt-[calc(var(--mio-top-bar-inset,54px)+18px)]">
       <div className="mx-auto flex w-full max-w-[1320px] flex-col gap-4">
         {/* 顶栏：探针状态 + 单会话/全节点全局视角切换 + 模型/权限标识 */}
         <div className="flex flex-wrap items-center justify-between gap-3">
