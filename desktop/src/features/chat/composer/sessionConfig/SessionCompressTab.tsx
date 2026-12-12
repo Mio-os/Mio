@@ -25,8 +25,8 @@ export function SessionCompressTab({ onStatus }: SessionCompressTabProps) {
   const [compressModelId, setCompressModelId] = useState(effectiveCfg.compressModelId ?? "");
   const [precompact, setPrecompact] = useState(effectiveCfg.compressPrecompactPercent ?? 50);
   const [trigger, setTrigger] = useState(effectiveCfg.compressTriggerPercent ?? 75);
-  const [keep, setKeep] = useState(effectiveCfg.compressKeepPercent ?? 40);
-  const [ratio, setRatio] = useState(effectiveCfg.compressRatio ?? 30);
+  const [keep, setKeep] = useState(effectiveCfg.compressKeepPercent ?? 30);
+  const [ratio, setRatio] = useState(effectiveCfg.compressRatio ?? 4);
   const [saving, setSaving] = useState(false);
   const [compressing, setCompressing] = useState(false);
 
@@ -130,7 +130,7 @@ export function SessionCompressTab({ onStatus }: SessionCompressTabProps) {
               max={90}
               step={5}
               value={keep}
-              onChange={(e) => setKeep(Number(e.target.value) || 40)}
+              onChange={(e) => setKeep(Number(e.target.value) || 30)}
               className={FIELD_CLS}
             />
           </FieldLabel>
@@ -140,7 +140,7 @@ export function SessionCompressTab({ onStatus }: SessionCompressTabProps) {
               min={2}
               max={100}
               value={ratio}
-              onChange={(e) => setRatio(Number(e.target.value) || 30)}
+              onChange={(e) => setRatio(Number(e.target.value) || 4)}
               className={FIELD_CLS}
             />
           </FieldLabel>

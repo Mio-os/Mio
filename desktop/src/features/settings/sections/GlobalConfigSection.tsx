@@ -262,9 +262,9 @@ export function GlobalConfigSection() {
               min={5}
               max={90}
               step={5}
-              value={cfg.compressKeepPercent ?? 40}
+              value={cfg.compressKeepPercent ?? 30}
               onChange={(e) =>
-                setCfg((c) => ({ ...c, compressKeepPercent: Number(e.target.value) || 40 }))
+                setCfg((c) => ({ ...c, compressKeepPercent: Number(e.target.value) || 30 }))
               }
               className={FIELD_CLS}
             />
@@ -274,9 +274,9 @@ export function GlobalConfigSection() {
               type="number"
               min={2}
               max={100}
-              value={cfg.compressRatio ?? 30}
+              value={cfg.compressRatio ?? 4}
               onChange={(e) =>
-                setCfg((c) => ({ ...c, compressRatio: Number(e.target.value) || 30 }))
+                setCfg((c) => ({ ...c, compressRatio: Number(e.target.value) || 4 }))
               }
               className={FIELD_CLS}
             />

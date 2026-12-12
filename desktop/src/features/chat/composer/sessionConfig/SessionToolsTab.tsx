@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import type { ToolCatalogItem } from "@/api/configTypes";
+import type { McpServer, ToolCatalogItem } from "@/api/configTypes";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { EntityCard } from "@/designsystem/components/EntityCard";
 import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
@@ -20,6 +20,7 @@ export function SessionToolsTab({ onStatus }: SessionToolsTabProps) {
   const client = useNodeStore((s) => s.client);
   const chat = useChatStore();
   const [catalog, setCatalog] = useState<ToolCatalogItem[]>([]);
+  const [mcpServers, setMcpServers] = useState<McpServer[]>([]);
   const [loading, setLoading] = useState(true);
 
   const effectiveCfg = resolveEffectiveSessionConfig(chat);
@@ -29,10 +30,12 @@ export function SessionToolsTab({ onStatus }: SessionToolsTabProps) {
     if (!client) return;
     let cancelled = false;
     setLoading(true);
-    client
-      .listToolCatalog()
-      .then((items) => {
-        if (!cancelled) setCatalog(items);
+    Promise.all([client.listToolCatalog(), client.listMcpServers()])
+      .then(([items, servers]) => {
+        if (!cancelled) {
+          setCatalog(items);
+          setMcpServers(servers.filter((s) => s.enabled));
+        }
       })
       .catch((e) => !cancelled && onStatus(null, e instanceof Error ? e.message : String(e)))
       .finally(() => !cancelled && setLoading(false));
@@ -114,6 +117,41 @@ export function SessionToolsTab({ onStatus }: SessionToolsTabProps) {
           </div>
         </EntityCard>
       ))}
+      {mcpServers.length > 0 && (
+        <EntityCard className="flex flex-col gap-2">
+          <div className="text-[12.5px] font-semibold text-[var(--mio-accent)]">MCP 服务挂载</div>
+          <div className="divide-y divide-[var(--mio-border)]/60">
+            {mcpServers.map((srv) => {
+              const checked = enabledGroups.includes(srv.id);
+              return (
+                <div
+                  key={srv.id}
+                  className="flex items-center justify-between gap-3 py-2.5 first:pt-1 last:pb-0.5"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--mio-accent-soft)]/70 text-[var(--mio-accent)]">
+                      <AppIcons.Plugin className="h-[17px] w-[17px]" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="truncate text-[13px] font-medium text-[var(--mio-text)]">
+                        {srv.name}
+                      </div>
+                      <div className="truncate font-mono text-[11px] text-[var(--mio-text-muted)]">
+                        {srv.transport} · {srv.url || srv.command}
+                      </div>
+                    </div>
+                  </div>
+                  <TactileSwitch
+                    checked={checked}
+                    onChange={(v) => void handleToggle(srv.id, v)}
+                    label={srv.name}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        </EntityCard>
+      )}
     </div>
   );
 }
