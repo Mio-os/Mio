@@ -150,7 +150,7 @@ export function LegacyObserverV1View({
               {phaseLabel}
             </span>
             {activeModel && (
-              <span className="rounded-full border border-[var(--mio-border)]/75 bg-[var(--mio-surface)] px-2.5 py-0.5 font-mono text-[11.5px] text-[var(--mio-text-muted)]">
+              <span className="mio-slot-pill rounded-full px-2.5 py-0.5 font-mono text-[11.5px] text-[var(--mio-text-muted)]">
                 {activeModel.name}
               </span>
             )}
@@ -212,10 +212,10 @@ export function LegacyObserverV1View({
                         top: `${(y / CANVAS_H) * 100}%`,
                         width: "18.5%",
                       }}
-                      className={`mio-tactile absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer rounded-[14px] border px-3 py-2.5 text-left ${
+                      className={`mio-slot-inset mio-tactile absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer rounded-[14px] px-3 py-2.5 text-left ${
                         selected
-                          ? "border-[var(--mio-accent)] bg-[var(--mio-surface)] ring-2 ring-[var(--mio-accent)]/25"
-                          : "border-[var(--mio-border)]/85 bg-[var(--mio-surface)]"
+                          ? "border-[var(--mio-accent)] ring-2 ring-[var(--mio-accent)]/25"
+                          : ""
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1.5">

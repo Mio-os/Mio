@@ -144,7 +144,7 @@ export const A2uiCard = memo(function A2uiCard({
         )}
 
         {showRaw && (
-          <pre className="mt-3 max-h-60 overflow-auto rounded-[var(--mio-radius-sm)] border border-[var(--mio-border)] bg-[var(--mio-surface)] p-2.5 font-mono text-[11.5px] text-[var(--mio-text-muted)]">
+          <pre className="mio-slot-code-block mt-3 max-h-60 overflow-auto rounded-[var(--mio-radius-sm)] p-2.5 font-mono text-[11.5px] text-[var(--mio-text-muted)]">
             {raw}
           </pre>
         )}

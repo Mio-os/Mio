@@ -295,7 +295,7 @@ export function Popover({
             ref={shellRef}
             data-no-drag
             onMouseDown={(e) => e.stopPropagation()}
-            className="mio-glass fixed z-40 overflow-hidden"
+            className="mio-slot-float fixed z-40 overflow-hidden"
             style={{
               left: 0,
               top: 0,

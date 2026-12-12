@@ -115,10 +115,7 @@ export function PetCanvasStage({
     <div className="flex flex-col items-center gap-3.5">
       <div className="relative flex min-h-[210px] w-full flex-col items-center justify-end rounded-[18px] bg-[var(--mio-surface-container)]/55 px-4 pb-3 pt-10">
         {bubble && (
-          <div
-            style={{ boxShadow: "var(--mio-shadow-card)" }}
-            className="absolute top-3 max-w-[85%] rounded-full border border-[var(--mio-border)] bg-[var(--mio-surface)] px-3.5 py-1 text-[12px] font-medium text-[var(--mio-text)]"
-          >
+          <div className="mio-slot-pill absolute top-3 max-w-[85%] rounded-full px-3.5 py-1 text-[12px] font-medium text-[var(--mio-text)]">
             {bubble}
           </div>
         )}

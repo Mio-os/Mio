@@ -274,7 +274,7 @@ export function ChatSidebar({
     <>
       <aside
         style={{ width: `${appliedWidth}px` }}
-        className="mio-glass relative z-10 flex h-full shrink-0 select-none flex-col rounded-[18px]"
+        className="mio-slot-panel relative z-10 flex h-full shrink-0 select-none flex-col rounded-[18px]"
       >
         <ResizeHandle
           side="right"

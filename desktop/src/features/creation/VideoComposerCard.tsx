@@ -81,10 +81,7 @@ export function VideoComposerCard({
   }
 
   return (
-    <div
-      style={{ boxShadow: "var(--mio-shadow-card)" }}
-      className="flex flex-col gap-3.5 rounded-[20px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface)] p-5"
-    >
+    <div className="mio-slot-card flex flex-col gap-3.5 rounded-[20px] p-5">
       <textarea
         rows={3}
         value={prompt}

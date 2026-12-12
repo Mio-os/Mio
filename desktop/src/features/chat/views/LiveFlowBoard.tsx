@@ -159,11 +159,11 @@ function formatSignalChip(sig: FlowSignal): string {
 }
 
 function phaseStrokeColor(phase: string): string {
-  if (phase === "wait") return "#F59E0B";
+  if (phase === "wait") return "var(--mio-flow-wait)";
   if (phase === "ok") return "var(--mio-success)";
   if (phase === "deny" || phase === "error") return "var(--mio-danger)";
   if (phase === "cancelled") return "var(--mio-outline)";
-  return "#3B82F6"; // start / stream：标准蓝色流动脉冲
+  return "var(--mio-flow-active)"; // start / stream：语义流脉冲色
 }
 
 function phaseMarkerEnd(phase: string): string {
@@ -260,11 +260,11 @@ export function LiveFlowBoard({
         <span>12 模块真实数据流探针 · 点击任意模块透视明细</span>
         <span className="flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full bg-[#3B82F6]" />
+            <span className="h-2 w-2 rounded-full bg-[var(--mio-flow-active)]" />
             传输 / 推流
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full bg-[#F59E0B]" />
+            <span className="h-2 w-2 rounded-full bg-[var(--mio-flow-wait)]" />
             审批 / 等待
           </span>
           <span className="inline-flex items-center gap-1">
@@ -287,10 +287,10 @@ export function LiveFlowBoard({
           >
             <defs>
               <marker id="mio-flow-arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#3B82F6" />
+                <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--mio-flow-active)" />
               </marker>
               <marker id="mio-flow-arrow-wait" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#F59E0B" />
+                <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--mio-flow-wait)" />
               </marker>
               <marker id="mio-flow-arrow-ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
                 <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--mio-success)" />
@@ -417,9 +417,9 @@ export function LiveFlowBoard({
 
             const dotClass =
               liveKind === "wait"
-                ? "animate-pulse bg-[#F59E0B]"
+                ? "animate-pulse bg-[var(--mio-flow-wait)]"
                 : liveKind === "stream"
-                  ? "animate-pulse bg-[#3B82F6]"
+                  ? "animate-pulse bg-[var(--mio-flow-active)]"
                   : summary.lastPhase === "error" || summary.lastPhase === "deny"
                     ? "bg-[var(--mio-danger)]"
                     : summary.totalCount > 0
@@ -438,19 +438,19 @@ export function LiveFlowBoard({
                   boxShadow: selected
                     ? "var(--mio-shadow-float)"
                     : liveKind === "stream"
-                      ? "0 0 0 1px rgba(59, 130, 246, 0.45), 0 8px 22px -10px rgba(59, 130, 246, 0.55)"
+                      ? "0 0 0 1px color-mix(in srgb, var(--mio-flow-active) 48%, transparent), 0 8px 22px -10px color-mix(in srgb, var(--mio-flow-active) 55%, transparent)"
                       : liveKind === "wait"
-                        ? "0 0 0 1px rgba(245, 158, 11, 0.5), 0 8px 22px -10px rgba(245, 158, 11, 0.5)"
-                        : "var(--mio-shadow-card)",
+                        ? "0 0 0 1px color-mix(in srgb, var(--mio-flow-wait) 50%, transparent), 0 8px 22px -10px color-mix(in srgb, var(--mio-flow-wait) 50%, transparent)"
+                        : undefined,
                 }}
-                className={`mio-tactile absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer rounded-[14px] border px-3 py-2 text-left transition-colors ${
+                className={`mio-slot-inset mio-tactile absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer rounded-[14px] px-3 py-2 text-left transition-colors ${
                   selected
-                    ? "border-[var(--mio-accent)] bg-[var(--mio-surface)] ring-2 ring-[var(--mio-accent)]/25"
+                    ? "border-[var(--mio-accent)] ring-2 ring-[var(--mio-accent)]/25"
                     : liveKind === "stream"
-                      ? "border-[#3B82F6]/70 bg-[var(--mio-surface)]"
+                      ? "border-[var(--mio-flow-active)]/75"
                       : liveKind === "wait"
-                        ? "border-[#F59E0B]/75 bg-[var(--mio-surface)]"
-                        : "border-[var(--mio-border)]/85 bg-[var(--mio-surface)]/92"
+                        ? "border-[var(--mio-flow-wait)]/75"
+                        : ""
                 }`}
               >
                 <div className="flex items-center justify-between gap-1.5">
@@ -458,9 +458,9 @@ export function LiveFlowBoard({
                     <meta.Icon
                       className={`h-3.5 w-3.5 shrink-0 ${
                         liveKind === "stream"
-                          ? "text-[#3B82F6]"
+                          ? "text-[var(--mio-flow-active)]"
                           : liveKind === "wait"
-                            ? "text-[#F59E0B]"
+                            ? "text-[var(--mio-flow-wait)]"
                             : selected
                               ? "text-[var(--mio-accent)]"
                               : "text-[var(--mio-text-muted)]"

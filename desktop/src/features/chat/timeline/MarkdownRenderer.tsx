@@ -25,14 +25,14 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
 
   if (!renderMarkdown) {
     return (
-      <div className="mio-markdown whitespace-pre-wrap break-words">
+      <div className="mio-markdown mio-ink-assistant whitespace-pre-wrap break-words">
         {content}
       </div>
     );
   }
 
   return (
-    <div className="mio-markdown">
+    <div className="mio-markdown mio-ink-assistant">
       <Streamdown isAnimating={streaming} plugins={renderLatex ? pluginsFull : pluginsCodeOnly}>
         {content}
       </Streamdown>

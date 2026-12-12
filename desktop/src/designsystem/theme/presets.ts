@@ -1,4 +1,6 @@
 import { generateM3Palette, type M3SchemeVariant } from "./m3Generator";
+import { applySurfacePackToDocument } from "./surfaceEngine";
+import { applyInkPackToDocument, type InkPackId } from "./inkEngine";
 
 export type ThemePresetId = "claude" | "macaron" | "pine_ink" | "inkstone";
 export type ColorMode = "system" | "light" | "dark";
@@ -241,6 +243,7 @@ export function applyMioThemeToDocument(
   surfaceStyle: SurfaceStyle,
   customSeedHex: string | null = null,
   m3Variant: M3SchemeVariant = "tonal_spot",
+  inkPackId: InkPackId = "standard",
 ) {
   const root = document.documentElement;
   const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -279,4 +282,8 @@ export function applyMioThemeToDocument(
   root.style.setProperty("--mio-danger", p.danger);
   root.style.setProperty("--mio-danger-soft", p.dangerContainer);
   root.style.setProperty("--mio-success", p.success);
+
+  // 全局材质槽与文字墨水包同步派发（零组件重渲染即时生效）
+  applySurfacePackToDocument(surfaceStyle, isDark);
+  applyInkPackToDocument(inkPackId, isDark);
 }

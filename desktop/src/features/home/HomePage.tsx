@@ -128,11 +128,8 @@ export function HomePage({ visible = true }: HomePageProps) {
         </div>
           {/* 第一层：左侧主角节点活跃卡 + 右侧无框大字指标行与轻过滤胶囊（对齐灵感图层次） */}
           <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:gap-8">
-            {/* 左侧紧凑圆角节点状态卡 */}
-            <div
-              style={{ boxShadow: "var(--mio-shadow-card)" }}
-              className="flex shrink-0 items-center gap-4 rounded-[20px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface)] px-5 py-4 lg:w-[272px]"
-            >
+            {/* 左侧紧凑圆角节点状态卡（统一认领 card 材质槽） */}
+            <div className="mio-slot-card flex shrink-0 items-center gap-4 rounded-[20px] px-5 py-4 lg:w-[272px]">
               <div className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[var(--mio-accent-soft)] text-[var(--mio-accent-soft-fg)]">
                 <AppIcons.Server className="h-6 w-6" />
                 <span
@@ -150,7 +147,7 @@ export function HomePage({ visible = true }: HomePageProps) {
                 <div className="text-[11.5px] text-[var(--mio-text-muted)]">
                   {serverInfo ? `${serverInfo.platform} · ${serverInfo.runtimeMode}` : "未连接节点"}
                 </div>
-                <div className="truncate text-[16px] font-semibold tracking-tight text-[var(--mio-text)]">
+                <div className="mio-ink-heading truncate text-[16px] font-semibold tracking-tight">
                   {serverInfo?.name || "等待连接"}
                 </div>
                 <div className="mt-1 flex items-center gap-2 text-[11.5px] text-[var(--mio-text-muted)]">
@@ -181,7 +178,7 @@ export function HomePage({ visible = true }: HomePageProps) {
 
               {/* 轻量胶囊控制条：切换下方趋势图的指标与周期 */}
               <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[var(--mio-surface)] text-[var(--mio-text-muted)] shadow-[var(--mio-shadow-card)]">
+                <span className="mio-slot-pill inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--mio-text-muted)]">
                   <AppIcons.ConfigBox className="h-4 w-4" />
                 </span>
 
@@ -223,8 +220,8 @@ export function HomePage({ visible = true }: HomePageProps) {
             <HomeBreakdownCard models={scopedModels} assistants={scopedAssistants} />
           </div>
 
-          {/* 第三层：极简节点资产底条（无杂乱小方块） */}
-          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-[16px] border border-[var(--mio-border)]/65 bg-[var(--mio-surface)]/75 px-5 py-3 text-[12px] text-[var(--mio-text-muted)]">
+          {/* 第三层：极简节点资产底条（认领 card 材质槽） */}
+          <div className="mio-slot-card flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-[16px] px-5 py-3 text-[12px] text-[var(--mio-text-muted)]">
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
               <span>
                 工作区 <strong className="font-mono text-[var(--mio-text)]">{workspaces.length}</strong>
@@ -275,8 +272,8 @@ function HeroMetric({
   return (
     <div className="min-w-0">
       <div className="truncate text-[11.5px] text-[var(--mio-text-muted)]">{label}</div>
-      <div className="mt-0.5 flex items-baseline gap-1 font-mono text-[26px] font-semibold leading-tight tracking-tight text-[var(--mio-text)] tabular-nums">
-        <span>{value}</span>
+      <div className="mt-0.5 flex items-baseline gap-1 font-mono text-[26px] font-semibold leading-tight tracking-tight tabular-nums">
+        <span className="mio-ink-metric">{value}</span>
         {unit && (
           <span className="font-sans text-[13px] font-normal text-[var(--mio-text-muted)]">
             {unit}
@@ -300,11 +297,10 @@ function FilterPill({
     <button
       type="button"
       onClick={onClick}
-      style={active ? { boxShadow: "var(--mio-shadow-card)" } : undefined}
       className={`mio-tactile h-8 cursor-pointer select-none rounded-full px-3.5 text-[12.5px] transition-colors ${
         active
-          ? "bg-[var(--mio-surface)] font-medium text-[var(--mio-accent)]"
-          : "bg-[var(--mio-surface-container)]/75 text-[var(--mio-text-muted)]"
+          ? "mio-slot-pill font-medium text-[var(--mio-accent)]"
+          : "mio-slot-inset text-[var(--mio-text-muted)]"
       }`}
     >
       {label}

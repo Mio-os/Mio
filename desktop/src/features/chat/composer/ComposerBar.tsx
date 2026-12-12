@@ -78,7 +78,7 @@ export function ComposerBar({
       ref={wrapperRef}
       className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-3.5 pb-4 pt-2 sm:px-6 sm:pb-5"
     >
-      <div className="mio-glass pointer-events-auto mx-auto w-full max-w-[var(--mio-chat-column)] rounded-[24px] p-3.5 transition-shadow focus-within:ring-2 focus-within:ring-[var(--mio-accent)]/25">
+      <div className="mio-slot-float pointer-events-auto mx-auto w-full max-w-[var(--mio-chat-column)] rounded-[24px] p-3.5 transition-shadow focus-within:ring-2 focus-within:ring-[var(--mio-accent)]/25">
         <textarea
           ref={textareaRef}
           rows={1}

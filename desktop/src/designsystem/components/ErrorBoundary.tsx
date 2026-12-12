@@ -46,7 +46,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       <div
         className={`flex flex-col items-center justify-center gap-3 text-center ${
           compact
-            ? "rounded-[18px] border border-[var(--mio-danger)]/25 bg-[var(--mio-surface)] p-8"
+            ? "mio-slot-card rounded-[18px] border-[var(--mio-danger)]/30 p-8"
             : "h-full w-full bg-[var(--mio-bg)] p-8 text-[var(--mio-text)]"
         }`}
       >

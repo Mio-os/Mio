@@ -41,7 +41,7 @@ export function ProcessFoldRow({ parts, streaming = false }: ProcessFoldRowProps
     : summaryBits.join(" · ") || `${parts.length} 步过程`;
 
   return (
-    <div className="mb-3 overflow-hidden rounded-[14px] border border-[var(--mio-border)]/80 bg-[var(--mio-surface-low)]/85 shadow-[var(--mio-highlight-top)]">
+    <div className="mio-slot-thinking mb-3 overflow-hidden rounded-[14px]">
       <button
         type="button"
         onClick={() => setExpanded((v) => !v)}
@@ -96,7 +96,7 @@ function TimelineStepRow({ part, hasNext }: { part: ProcessPart; hasNext: boolea
     <div className="flex gap-3">
       {/* 左侧图标槽 + 居中竖线（止于图标外框加 4px 呼吸间隙，绝不穿过图标） */}
       <div className="flex w-6 shrink-0 flex-col items-center">
-        <div className="flex h-6 w-6 items-center justify-center rounded-full border border-[var(--mio-border)] bg-[var(--mio-surface)] text-[var(--mio-accent)] shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+        <div className="mio-slot-inset flex h-6 w-6 items-center justify-center rounded-full text-[var(--mio-accent)]">
           {isRunning ? (
             <AppIcons.Loading className="h-3.5 w-3.5 animate-spin" />
           ) : part.type === "thinking" ? (
@@ -128,26 +128,26 @@ function TimelineStepRow({ part, hasNext }: { part: ProcessPart; hasNext: boolea
         {detailOpen && (
           <div className="mt-1.5 flex flex-col gap-1.5">
             {part.type === "thinking" && (
-              <div className="whitespace-pre-wrap rounded-[10px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface)] px-3 py-2 text-[12.5px] leading-relaxed text-[var(--mio-text-muted)]">
+              <div className="mio-slot-inset mio-ink-thinking whitespace-pre-wrap rounded-[10px] px-3 py-2 text-[12.5px] leading-relaxed">
                 {part.content || "…"}
               </div>
             )}
             {part.type === "tool" && (
               <>
                 {part.arguments && (
-                  <pre className="m-0 overflow-x-auto rounded-[10px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface)] px-3 py-2 font-mono text-[11.5px] text-[var(--mio-text-muted)]">
+                  <pre className="mio-slot-code-block m-0 overflow-x-auto rounded-[10px] px-3 py-2 font-mono text-[11.5px] text-[var(--mio-text-muted)]">
                     {part.arguments}
                   </pre>
                 )}
                 {part.content && (
-                  <pre className="m-0 max-h-48 overflow-auto rounded-[10px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface)] px-3 py-2 font-mono text-[11.5px] text-[var(--mio-text)]">
+                  <pre className="mio-slot-code-block m-0 max-h-48 overflow-auto rounded-[10px] px-3 py-2 font-mono text-[11.5px] text-[var(--mio-text)]">
                     {part.content}
                   </pre>
                 )}
               </>
             )}
             {part.type === "hook" && part.detail && (
-              <div className="rounded-[10px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface)] px-3 py-2 text-[12px] text-[var(--mio-text-muted)]">
+              <div className="mio-slot-inset rounded-[10px] px-3 py-2 text-[12px] text-[var(--mio-text-muted)]">
                 {part.detail}
               </div>
             )}
