@@ -1,0 +1,526 @@
+//! 单步 LLM 流式推理驱动、LiveState 推送、PartPatch 增量广播与网络/步级轨迹记录。
+
+use super::now_epoch_ms;
+use super::ports::DbChatPorts;
+use mio_agent::{AgentLoopError, AgentStepResult, HookEvent};
+use mio_llm::{ChatStreamRequest, PromptMessage};
+use mio_model::{
+    flow_modules, flow_phase, LiveViewDto, NetworkLogEntry, PartPatch, RetryDto, ServerEvent,
+};
+use mio_session::FlowGuard;
+use serde_json::json;
+use std::collections::BTreeMap;
+use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
+use uuid::Uuid;
+
+impl DbChatPorts {
+    pub(super) async fn run_llm_request(
+        &self,
+        step: u32,
+        messages: &[PromptMessage],
+        cancel: CancellationToken,
+    ) -> Result<AgentStepResult, AgentLoopError> {
+        self.hooks
+            .emit(HookEvent::StepBefore {
+                session_id: self.spec.session_id.clone(),
+                run_id: self.spec.run_id.clone(),
+                step,
+            })
+            .await;
+        self.hooks
+            .emit(HookEvent::RequestBefore {
+                session_id: self.spec.session_id.clone(),
+                run_id: self.spec.run_id.clone(),
+                step,
+                model_id: self.model.wire_id.clone(),
+                message_count: messages.len(),
+            })
+            .await;
+        // 每步持久落盘步级检查点（支持长程任务崩溃识别与续跑）
+        let _ = self.trace.checkpoints.save(&mio_model::RunCheckpoint {
+            run_id: self.spec.run_id.clone(),
+            session_id: self.spec.session_id.clone(),
+            step,
+            status: "RUNNING".to_string(),
+            updated_at: now_epoch_ms(),
+            pending_tool_calls: Vec::new(),
+            partial_text: self
+                .applier
+                .lock()
+                .map(|a| a.text().to_string())
+                .unwrap_or_default(),
+            metadata: BTreeMap::new(),
+        });
+        let req_id = Uuid::new_v4().to_string();
+        let req_started_ms = now_epoch_ms();
+        self.trace.record_event_async(
+            self.spec.session_id.clone(),
+            "step/start",
+            json!({
+                "runId": self.spec.run_id,
+                "step": step,
+            }),
+        );
+        self.trace.record_event_async(
+            self.spec.session_id.clone(),
+            "request/start",
+            json!({
+                "runId": self.spec.run_id,
+                "step": step,
+                "requestId": req_id,
+                "model": self.model.wire_id,
+                "provider": self.provider.name,
+            }),
+        );
+        self.push_live_phase("AWAITING_FIRST", None);
+
+        let prompt_json_opt = serde_json::to_string(messages).ok();
+        let request_body_bytes = prompt_json_opt.as_ref().map(|s| s.len() as i64);
+        if let Some(prompt_json) = prompt_json_opt.clone() {
+            self.trace.record_prompt_snapshot_async(
+                self.spec.session_id.clone(),
+                self.spec.run_id.clone(),
+                step,
+                self.model.wire_id.clone(),
+                messages.len(),
+                prompt_json,
+            );
+        }
+
+        let llm_flow = self.trace.flow.begin(
+            flow_modules::PROMPT,
+            flow_modules::LLM,
+            format!(
+                "请求 {}",
+                if self.model.name.is_empty() {
+                    &self.model.wire_id
+                } else {
+                    &self.model.name
+                }
+            ),
+            Some(&self.spec.session_id),
+            Some(&self.spec.run_id),
+            Some(self.provider.provider_type.as_db_str()),
+        );
+        let req = ChatStreamRequest {
+            messages: messages.to_vec(),
+            model_id: self.model.wire_id.clone(),
+            provider: self.provider.clone(),
+            max_tokens: self.model.max_output_tokens,
+            tools: self
+                .tools
+                .definitions_filtered(None, &self.tool_descriptions.all()),
+            temperature: self.model.temperature,
+            top_p: self.model.top_p,
+            extra_body: None,
+            extra_headers: BTreeMap::new(),
+        };
+
+        let prev_tool_count = self.applier.lock().unwrap().tool_calls().len();
+        let prev_text_len = self.applier.lock().unwrap().text().len();
+
+        let (tx, mut rx) = mpsc::channel(128);
+        let llm = self.llm.clone();
+        let retry_cfg = self.retry_config.clone();
+        let max_attempts = retry_cfg.max_retries + 1;
+        let cancel_req = cancel.clone();
+        let events_tx = self.events_tx.clone();
+        let live_state = self.live_state.clone();
+        let session_id = self.spec.session_id.clone();
+        let reply_id = self.spec.reply_id.clone();
+        let run_id = self.spec.run_id.clone();
+        let retry_flow_hub = self.trace.flow.clone();
+
+        let stream_task = tokio::spawn(async move {
+            llm.stream_with_retry(
+                &req,
+                cancel_req,
+                &retry_cfg,
+                &tx,
+                |attempt, reason, delay| {
+                    retry_flow_hub.emit_instant(
+                        flow_modules::PROMPT,
+                        flow_modules::LLM,
+                        format!("第 {attempt}/{max_attempts} 次退避重试 · {reason}"),
+                        flow_phase::WAIT,
+                        Some(&session_id),
+                        Some(&run_id),
+                        Some("retry"),
+                        None,
+                        None,
+                        Some(delay.as_millis() as i64),
+                        Some(&reason),
+                    );
+                    let live = LiveViewDto {
+                        reply_id: Some(reply_id.clone()),
+                        phase: "AWAITING_FIRST".to_string(),
+                        flow_node: None,
+                        retry: Some(RetryDto {
+                            attempt,
+                            max_attempts,
+                            reason,
+                            delay_ms: delay.as_millis() as u64,
+                        }),
+                        run_id: Some(run_id.clone()),
+                        output: None,
+                        awaiting_confirmation: false,
+                        activity: None,
+                    };
+                    if let Ok(mut guard) = live_state.lock() {
+                        guard.live = Some(live.clone());
+                    }
+                    let _ = events_tx.send(ServerEvent::LiveState {
+                        session_id: session_id.clone(),
+                        running: true,
+                        live: Some(live),
+                        goal: None,
+                    });
+                },
+            )
+            .await
+        });
+
+        let mut first_token_ms: Option<i64> = None;
+        let mut streamed_bytes: i64 = 0;
+        let mut client_stream_flow: Option<FlowGuard> = None;
+        let mut last_output_kind: Option<&'static str> = None;
+
+        while let Some(ev) = rx.recv().await {
+            if cancel.is_cancelled() {
+                drop(client_stream_flow);
+                drop(llm_flow);
+                self.record_request_end(
+                    &req_id,
+                    step,
+                    req_started_ms,
+                    first_token_ms,
+                    request_body_bytes,
+                    streamed_bytes,
+                    prompt_json_opt.clone(),
+                    "CANCELLED",
+                    Some("cancelled"),
+                );
+                return Err(AgentLoopError::Cancelled);
+            }
+            let out_kind = match &ev {
+                mio_llm::ChatStreamEvent::ThinkingDelta(s) => {
+                    streamed_bytes += s.len() as i64;
+                    Some("THINKING")
+                }
+                mio_llm::ChatStreamEvent::TextDelta(s) => {
+                    streamed_bytes += s.len() as i64;
+                    Some("REPLY")
+                }
+                mio_llm::ChatStreamEvent::ToolCallStart(_)
+                | mio_llm::ChatStreamEvent::ToolCalls(_) => Some("TOOL"),
+                _ => None,
+            };
+            if let Some(kind) = out_kind {
+                if first_token_ms.is_none() {
+                    let fms = (now_epoch_ms() - req_started_ms).max(0);
+                    first_token_ms = Some(fms);
+                    self.trace.record_event_async(
+                        self.spec.session_id.clone(),
+                        "request/first",
+                        json!({
+                            "runId": self.spec.run_id,
+                            "step": step,
+                            "requestId": req_id,
+                            "firstMs": fms,
+                        }),
+                    );
+                }
+                if last_output_kind != Some(kind) {
+                    last_output_kind = Some(kind);
+                    self.push_live_phase("STREAMING", Some(kind));
+                }
+                if kind == "TEXT" || kind == "THINKING" {
+                    let guard = client_stream_flow.get_or_insert_with(|| {
+                        self.trace.flow.begin(
+                            flow_modules::LLM,
+                            flow_modules::CLIENT,
+                            if kind == "THINKING" {
+                                "正在推送思考流"
+                            } else {
+                                "正在推送回复"
+                            },
+                            Some(&self.spec.session_id),
+                            Some(&self.spec.run_id),
+                            Some(if kind == "THINKING" {
+                                "thinking_stream"
+                            } else {
+                                "text_stream"
+                            }),
+                        )
+                    });
+                    let elapsed_sec = ((now_epoch_ms() - req_started_ms).max(1) as f64) / 1000.0;
+                    let approx_tok = (streamed_bytes / 3).max(1);
+                    let tps = (approx_tok as f64) / elapsed_sec;
+                    let pulse_label = if tps > 0.1 {
+                        format!("推送回复 · {tps:.1} tok/s")
+                    } else {
+                        "正在推送回复".to_string()
+                    };
+                    guard.pulse(Some(&pulse_label), Some(streamed_bytes), Some(approx_tok));
+                }
+            }
+            let applied = {
+                let mut guard = self.applier.lock().expect("applier lock poisoned");
+                guard.apply(ev)
+            };
+            match applied {
+                Ok(delta) => {
+                    if !delta.patches.is_empty() {
+                        self.emit_patches(delta.patches);
+                    }
+                    if let Some((usage, stats)) = delta.stats_update {
+                        let _ = self.events_tx.send(ServerEvent::DisplayStats {
+                            session_id: self.spec.session_id.clone(),
+                            reply_id: Some(self.spec.reply_id.clone()),
+                            usage,
+                            stats,
+                        });
+                    }
+                }
+                Err(msg) => {
+                    if let Some(cf) = client_stream_flow.take() {
+                        cf.finish_err(Some("推流中断"), &msg);
+                    }
+                    llm_flow.finish_err(Some("推理失败"), &msg);
+                    self.record_request_end(
+                        &req_id,
+                        step,
+                        req_started_ms,
+                        first_token_ms,
+                        request_body_bytes,
+                        streamed_bytes,
+                        prompt_json_opt.clone(),
+                        "FAILED",
+                        Some(&msg),
+                    );
+                    return Err(AgentLoopError::Failed(msg));
+                }
+            }
+        }
+
+        match stream_task.await {
+            Ok(Ok(())) => {}
+            Ok(Err(mio_llm::LlmError::Cancelled)) => {
+                drop(client_stream_flow);
+                drop(llm_flow);
+                self.record_request_end(
+                    &req_id,
+                    step,
+                    req_started_ms,
+                    first_token_ms,
+                    request_body_bytes,
+                    streamed_bytes,
+                    prompt_json_opt,
+                    "CANCELLED",
+                    Some("cancelled"),
+                );
+                return Err(AgentLoopError::Cancelled);
+            }
+            Ok(Err(e)) => {
+                let err_str = e.to_string();
+                if let Some(cf) = client_stream_flow.take() {
+                    cf.finish_err(Some("推流中断"), &err_str);
+                }
+                llm_flow.finish_err(Some("推理失败"), &err_str);
+                self.record_request_end(
+                    &req_id,
+                    step,
+                    req_started_ms,
+                    first_token_ms,
+                    request_body_bytes,
+                    streamed_bytes,
+                    prompt_json_opt,
+                    "FAILED",
+                    Some(&err_str),
+                );
+                return Err(AgentLoopError::Failed(err_str));
+            }
+            Err(join_err) => {
+                let err_str = join_err.to_string();
+                if let Some(cf) = client_stream_flow.take() {
+                    cf.finish_err(Some("推流异常"), &err_str);
+                }
+                llm_flow.finish_err(Some("推理异常"), &err_str);
+                self.record_request_end(
+                    &req_id,
+                    step,
+                    req_started_ms,
+                    first_token_ms,
+                    request_body_bytes,
+                    streamed_bytes,
+                    prompt_json_opt,
+                    "FAILED",
+                    Some(&err_str),
+                );
+                return Err(AgentLoopError::Failed(err_str));
+            }
+        }
+
+        let (step_text, step_calls, usage_opt) = {
+            let guard = self.applier.lock().expect("applier lock poisoned");
+            let full_text = guard.text();
+            let step_text = if prev_text_len <= full_text.len() {
+                full_text[prev_text_len..].to_string()
+            } else {
+                full_text
+            };
+            let step_calls = guard.tool_calls()[prev_tool_count..].to_vec();
+            (step_text, step_calls, guard.usage())
+        };
+
+        if let Some(cf) = client_stream_flow.take() {
+            cf.finish_ok(Some("本步流式推送完成"), Some(streamed_bytes), None);
+        }
+        let total_tokens = usage_opt
+            .as_ref()
+            .map(|u| u.prompt_tokens + u.completion_tokens)
+            .filter(|&v| v > 0);
+        llm_flow.finish_ok(Some("模型推理完成"), Some(streamed_bytes), total_tokens);
+        self.record_request_end(
+            &req_id,
+            step,
+            req_started_ms,
+            first_token_ms,
+            request_body_bytes,
+            streamed_bytes,
+            prompt_json_opt,
+            "EOF",
+            None,
+        );
+
+        Ok(AgentStepResult {
+            text: step_text,
+            tool_calls: step_calls,
+            usage: usage_opt,
+            assistant_message: None,
+            rewritten_messages: None,
+            concludes_turn: false,
+        })
+    }
+
+    pub(super) fn push_live_phase(&self, phase: &str, output: Option<&str>) {
+        let live = LiveViewDto {
+            reply_id: Some(self.spec.reply_id.clone()),
+            phase: phase.to_string(),
+            flow_node: None,
+            retry: None,
+            run_id: Some(self.spec.run_id.clone()),
+            output: output.map(ToString::to_string),
+            awaiting_confirmation: false,
+            activity: None,
+        };
+        if let Ok(mut guard) = self.live_state.lock() {
+            guard.live = Some(live.clone());
+        }
+        let _ = self.events_tx.send(ServerEvent::LiveState {
+            session_id: self.spec.session_id.clone(),
+            running: true,
+            live: Some(live),
+            goal: None,
+        });
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn record_request_end(
+        &self,
+        req_id: &str,
+        step: u32,
+        started_ms: i64,
+        first_ms: Option<i64>,
+        request_body_bytes: Option<i64>,
+        response_body_bytes: i64,
+        request_body: Option<String>,
+        body_status: &str,
+        error: Option<&str>,
+    ) {
+        let now = now_epoch_ms();
+        let dur_ms = (now - started_ms).max(0);
+        let decode_ms = first_ms.map(|f| (dur_ms - f).max(0)).unwrap_or(0);
+        let usage = self
+            .applier
+            .lock()
+            .ok()
+            .and_then(|g| g.usage());
+        let input_tok = usage.as_ref().map(|u| u.prompt_tokens).unwrap_or(0);
+        let output_tok = usage.as_ref().map(|u| u.completion_tokens).unwrap_or(0);
+
+        self.trace.record_event_async(
+            self.spec.session_id.clone(),
+            "request/end",
+            json!({
+                "runId": self.spec.run_id,
+                "step": step,
+                "requestId": req_id,
+                "model": self.model.wire_id,
+                "input": input_tok,
+                "output": output_tok,
+                "firstMs": first_ms.unwrap_or(0),
+                "decodeMs": decode_ms,
+                "durationMs": dur_ms,
+                "error": error,
+            }),
+        );
+        self.trace.record_event_async(
+            self.spec.session_id.clone(),
+            "step/end",
+            json!({
+                "runId": self.spec.run_id,
+                "step": step,
+                "durationMs": dur_ms,
+                "status": if error.is_some() { "failed" } else { "completed" },
+            }),
+        );
+        self.trace.network_logs.record(
+            NetworkLogEntry {
+                id: req_id.to_string(),
+                timestamp: started_ms,
+                method: "POST".to_string(),
+                url: self.provider.base_url.clone(),
+                request_headers: BTreeMap::new(),
+                request_body_bytes,
+                request_body_capture_failed: false,
+                response_code: if error.is_none() { Some(200) } else { None },
+                response_headers: BTreeMap::new(),
+                response_body: None,
+                response_body_truncated: false,
+                response_body_bytes,
+                response_body_done: true,
+                response_body_status: body_status.to_string(),
+                response_body_error: error.map(ToString::to_string),
+                last_byte_at: if response_body_bytes > 0 { Some(now) } else { None },
+                cancel_source: if body_status == "CANCELLED" {
+                    Some("cancel_token".to_string())
+                } else {
+                    None
+                },
+                run_id: Some(self.spec.run_id.clone()),
+                duration_ms: Some(dur_ms),
+                error: error.map(ToString::to_string),
+            },
+            request_body,
+        );
+    }
+
+    pub(super) fn emit_patches(&self, patches: Vec<PartPatch>) {
+        let (base_rev, rev) = {
+            let mut guard = self.live_state.lock().expect("live_state lock poisoned");
+            let base = guard.rev;
+            mio_model::PartPatchCodec::apply(&mut guard.parts, &patches);
+            guard.rev += 1;
+            (base, guard.rev)
+        };
+        let _ = self.events_tx.send(ServerEvent::DisplayPartsDelta {
+            session_id: self.spec.session_id.clone(),
+            reply_id: Some(self.spec.reply_id.clone()),
+            base_rev,
+            rev,
+            ops: patches,
+        });
+    }
+}

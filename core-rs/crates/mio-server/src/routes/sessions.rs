@@ -1,0 +1,481 @@
+//! 会话 CRUD、分支/配置与消息树/时间线/版本路由（1:1 对齐 JVM `CoreRoutes.kt`）。
+
+use crate::{internal_error, not_found, AppState};
+use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, patch, post, put};
+use axum::{Json, Router};
+use mio_model::{
+    invalidate_scopes, AppendUserDto, AttachmentRefQueryDto, BatchPinnedDto, BoolResponseDto,
+    ChatSession, EditPartsDto, IdListDto, NameDto, RenameDto, SessionBranchResponseDto,
+    SetPinnedDto, TimelineWindowRequest, UnfoldSummaryDto,
+};
+use serde::Deserialize;
+use std::sync::Arc;
+
+pub fn session_message_routes() -> Router<Arc<AppState>> {
+    Router::new()
+        // Sessions
+        .route("/sessions", get(list_sessions))
+        .route("/sessions/batch-delete", post(batch_delete_sessions))
+        .route("/sessions/batch-pin", post(batch_pin_sessions))
+        .route(
+            "/sessions/{id}",
+            get(get_session).put(put_session).delete(delete_session),
+        )
+        .route("/sessions/{id}/title", patch(rename_session))
+        .route("/sessions/{id}/assistant", patch(set_session_assistant))
+        .route("/sessions/{id}/pinned", patch(set_session_pinned))
+        .route("/sessions/{id}/config", put(put_session_config))
+        .route("/sessions/{id}/config/reset", post(reset_session_config))
+        .route("/sessions/{id}/touch", post(touch_session))
+        .route("/sessions/{id}/branch", post(branch_session))
+        .route("/sessions/{id}/messages", get(get_timeline))
+        .route("/sessions/{id}/messages/window", post(get_window))
+        .route("/sessions/{id}/messages/exists", get(has_any_message))
+        .route("/sessions/{id}/messages/user", post(append_user))
+        // Messages
+        .route("/messages/{id}/versions", get(versions_of))
+        .route("/messages/{id}/select", post(select_version))
+        .route(
+            "/messages/{id}",
+            put(edit_message).delete(delete_message),
+        )
+        .route("/messages/{id}/reset-after", post(reset_after))
+        .route("/messages/unfold-summary", post(unfold_summary))
+        .route(
+            "/messages/attachment-referenced",
+            post(is_attachment_referenced),
+        )
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SessionsQuery {
+    assistant_id: Option<String>,
+    parent_session_id: Option<String>,
+}
+
+async fn list_sessions(
+    State(state): State<Arc<AppState>>,
+    Query(q): Query<SessionsQuery>,
+) -> Response {
+    let aid = q.assistant_id.filter(|s| !s.trim().is_empty());
+    let pid = q.parent_session_id.filter(|s| !s.trim().is_empty());
+    match state
+        .kernel
+        .db()
+        .run_blocking(move |db| db.list_sessions(aid.as_deref(), pid.as_deref()))
+        .await
+    {
+        Ok(list) => Json(list).into_response(),
+        Err(err) => internal_error(err.to_string()),
+    }
+}
+
+async fn get_session(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
+    match state
+        .kernel
+        .db()
+        .run_blocking(move |db| db.get_session(&id))
+        .await
+    {
+        Ok(Some(item)) => Json(item).into_response(),
+        Ok(None) => not_found("Session not found"),
+        Err(err) => internal_error(err.to_string()),
+    }
+}
+
+async fn put_session(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Json(mut body): Json<ChatSession>,
+) -> Response {
+    body.id = id.clone();
+    let saved = body.clone();
+    match state
+        .kernel
+        .db()
+        .run_blocking(move |db| db.upsert_session(&body))
+        .await
+    {
+        Ok(()) => {
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::SESSIONS, Some(id));
+            Json(saved).into_response()
+        }
+        Err(err) => internal_error(err.to_string()),
+    }
+}
+
+async fn delete_session(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
+    match state.kernel.delete_session_clean(&id).await {
+        Ok(()) => {
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::SESSIONS, Some(id));
+            Json(BoolResponseDto { ok: true }).into_response()
+        }
+        Err(err) => internal_error(err),
+    }
+}
+
+async fn batch_delete_sessions(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<IdListDto>,
+) -> Response {
+    match state.kernel.delete_sessions_clean(&body.ids).await {
+        Ok(()) => {
+            state.event_bus.invalidate(invalidate_scopes::SESSIONS, None);
+            Json(BoolResponseDto { ok: true }).into_response()
+        }
+        Err(err) => internal_error(err),
+    }
+}
+
+async fn batch_pin_sessions(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<BatchPinnedDto>,
+) -> Response {
+    match state
+        .kernel
+        .db()
+        .run_blocking(move |db| db.set_sessions_pinned(&body.ids, body.pinned))
+        .await
+    {
+        Ok(()) => {
+            state.event_bus.invalidate(invalidate_scopes::SESSIONS, None);
+            Json(BoolResponseDto { ok: true }).into_response()
+        }
+        Err(err) => internal_error(err.to_string()),
+    }
+}
+
+async fn rename_session(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Json(body): Json<RenameDto>,
+) -> Response {
+    let target = id.clone();
+    match state
+        .kernel
+        .db()
+        .run_blocking(move |db| db.rename_session(&target, &body.title))
+        .await
+    {
+        Ok(()) => {
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::SESSIONS, Some(id));
+            Json(BoolResponseDto { ok: true }).into_response()
+        }
+        Err(err) => internal_error(err.to_string()),
+    }
+}
+
+async fn set_session_assistant(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Json(body): Json<NameDto>,
+) -> Response {
+    let target = id.clone();
+    let aid = if body.name.trim().is_empty() {
+        None
+    } else {
+        Some(body.name)
+    };
+    match state
+        .kernel
+        .db()
+        .run_blocking(move |db| db.set_session_assistant(&target, aid.as_deref()))
+        .await
+    {
+        Ok(()) => {
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::SESSIONS, Some(id));
+            Json(BoolResponseDto { ok: true }).into_response()
+        }
+        Err(err) => internal_error(err.to_string()),
+    }
+}
+
+async fn set_session_pinned(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Json(body): Json<SetPinnedDto>,
+) -> Response {
+    let ids = vec![id.clone()];
+    match state
+        .kernel
+        .db()
+        .run_blocking(move |db| db.set_sessions_pinned(&ids, body.pinned))
+        .await
+    {
+        Ok(()) => {
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::SESSIONS, Some(id));
+            Json(BoolResponseDto { ok: true }).into_response()
+        }
+        Err(err) => internal_error(err.to_string()),
+    }
+}
+
+async fn put_session_config(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Json(body): Json<serde_json::Value>,
+) -> Response {
+    let target = id.clone();
+    let ret = body.clone();
+    match state
+        .kernel
+        .db()
+        .run_blocking(move |db| db.put_session_config(&target, &body))
+        .await
+    {
+        Ok(()) => {
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::SESSIONS, Some(id));
+            Json(ret).into_response()
+        }
+        Err(err) => internal_error(err.to_string()),
+    }
+}
+
+async fn touch_session(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
+    let target = id.clone();
+    match state
+        .kernel
+        .db()
+        .run_blocking(move |db| db.touch_session(&target))
+        .await
+    {
+        Ok(()) => {
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::SESSIONS, Some(id));
+            Json(BoolResponseDto { ok: true }).into_response()
+        }
+        Err(err) => internal_error(err.to_string()),
+    }
+}
+
+async fn reset_session_config(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Response {
+    let target = id.clone();
+    match state
+        .kernel
+        .db()
+        .run_blocking(move |db| db.reset_session_config(&target))
+        .await
+    {
+        Ok(()) => {
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::SESSIONS, Some(id));
+            Json(BoolResponseDto { ok: true }).into_response()
+        }
+        Err(err) => internal_error(err.to_string()),
+    }
+}
+
+async fn branch_session(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Response {
+    match state
+        .kernel
+        .db()
+        .run_blocking(move |db| db.branch_session(&id))
+        .await
+    {
+        Ok(new_id) => {
+            if let Some(ref sid) = new_id {
+                state
+                    .event_bus
+                    .invalidate(invalidate_scopes::SESSIONS, Some(sid.clone()));
+            }
+            Json(SessionBranchResponseDto { session_id: new_id }).into_response()
+        }
+        Err(err) => internal_error(err.to_string()),
+    }
+}
+
+async fn get_timeline(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
+    match state
+        .kernel
+        .db()
+        .run_blocking(move |db| db.get_timeline(&id))
+        .await
+    {
+        Ok(tl) => Json(tl).into_response(),
+        Err(err) => internal_error(err.to_string()),
+    }
+}
+
+async fn get_window(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Json(req): Json<TimelineWindowRequest>,
+) -> Response {
+    match state
+        .kernel
+        .db()
+        .run_blocking(move |db| db.get_window(&id, &req))
+        .await
+    {
+        Ok(win) => Json(win).into_response(),
+        Err(err) => internal_error(err.to_string()),
+    }
+}
+
+async fn has_any_message(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
+    match state
+        .kernel
+        .db()
+        .run_blocking(move |db| db.has_any_message(&id))
+        .await
+    {
+        Ok(ok) => Json(BoolResponseDto { ok }).into_response(),
+        Err(err) => internal_error(err.to_string()),
+    }
+}
+
+async fn append_user(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Json(body): Json<AppendUserDto>,
+) -> Response {
+    let sid = id.clone();
+    match state
+        .kernel
+        .db()
+        .run_blocking(move |db| db.append_user(&sid, &body.id, &body.parts, &body.source))
+        .await
+    {
+        Ok(msg) => {
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::MESSAGES, Some(id));
+            (StatusCode::CREATED, Json(msg)).into_response()
+        }
+        Err(err) => internal_error(err.to_string()),
+    }
+}
+
+async fn versions_of(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
+    match state
+        .kernel
+        .db()
+        .run_blocking(move |db| db.list_message_versions(&id))
+        .await
+    {
+        Ok(list) => Json(list).into_response(),
+        Err(err) => internal_error(err.to_string()),
+    }
+}
+
+async fn select_version(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
+    match state
+        .kernel
+        .db()
+        .run_blocking(move |db| db.select_version(&id))
+        .await
+    {
+        Ok(ok) => {
+            state.event_bus.invalidate(invalidate_scopes::MESSAGES, None);
+            Json(BoolResponseDto { ok }).into_response()
+        }
+        Err(err) => internal_error(err.to_string()),
+    }
+}
+
+async fn edit_message(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Json(body): Json<EditPartsDto>,
+) -> Response {
+    match state
+        .kernel
+        .db()
+        .run_blocking(move |db| db.edit_message(&id, &body.parts))
+        .await
+    {
+        Ok(Some(updated)) => {
+            state.event_bus.invalidate(invalidate_scopes::MESSAGES, None);
+            Json(updated).into_response()
+        }
+        Ok(None) => not_found("Message not found"),
+        Err(err) => internal_error(err.to_string()),
+    }
+}
+
+async fn delete_message(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
+    match state
+        .kernel
+        .db()
+        .run_blocking(move |db| db.delete_message(&id))
+        .await
+    {
+        Ok(()) => {
+            state.event_bus.invalidate(invalidate_scopes::MESSAGES, None);
+            Json(BoolResponseDto { ok: true }).into_response()
+        }
+        Err(err) => internal_error(err.to_string()),
+    }
+}
+
+async fn reset_after(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
+    match state
+        .kernel
+        .db()
+        .run_blocking(move |db| db.reset_after(&id))
+        .await
+    {
+        Ok(()) => {
+            state.event_bus.invalidate(invalidate_scopes::MESSAGES, None);
+            Json(BoolResponseDto { ok: true }).into_response()
+        }
+        Err(err) => internal_error(err.to_string()),
+    }
+}
+
+async fn unfold_summary(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<UnfoldSummaryDto>,
+) -> Response {
+    match state
+        .kernel
+        .db()
+        .run_blocking(move |db| db.unfold_summary(&body.summary_id))
+        .await
+    {
+        Ok(()) => {
+            state.event_bus.invalidate(invalidate_scopes::MESSAGES, None);
+            Json(BoolResponseDto { ok: true }).into_response()
+        }
+        Err(err) => internal_error(err.to_string()),
+    }
+}
+
+async fn is_attachment_referenced(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<AttachmentRefQueryDto>,
+) -> Response {
+    match state
+        .kernel
+        .db()
+        .run_blocking(move |db| db.is_attachment_referenced(&body.path))
+        .await
+    {
+        Ok(ok) => Json(BoolResponseDto { ok }).into_response(),
+        Err(err) => internal_error(err.to_string()),
+    }
+}

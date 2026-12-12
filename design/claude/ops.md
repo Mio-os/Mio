@@ -118,6 +118,10 @@ client/designsystem/src/main/res/   # 模块自有资源（designsystem 内聚�
 - 现超生产硬门 600 行 4 件（ColorSpec2025 / ColorSpec2021 / ColorSpec2026 / HctSolver，另有 DynamicScheme 超 400 行提醒；全部合法，扫描器归 vendored 豁免桶，行数随上游同步漂移，以 `lineGate` 输出为准）。
 - **改动纪律**：与 vendored 同款——原则上只读不改；确需改动在改动处带 `[Mio patch]` 标记（CLAUDE.md §3 同款约定），拉新版本时靠标记回收本地差异。
 - **边界**：豁免只针对**行数门**；架构铁律照旧（该树属 `client:designsystem`，依赖方向、禁反向依赖等一切照 CLAUDE.md §3 执行）。
+
+### 4.3 Rust 拆分原则
+
+- 生产 `.rs` 600 提醒 / **800 硬门**（不含 `#[cfg(test)]`），测试 `.rs` **800 硬门**：跨多域必拆，单职责稳定文件可整留。
 - ⚠ 判据教训：MCU 移植文件的**包名也是 `com.mine.mio.*`**，「按包名认自研」会误伤——认豁免看**本节名册 + 文件头版权块**，不看包名。
 
 ### 4.3 机械门（`./gradlew lineGate`）

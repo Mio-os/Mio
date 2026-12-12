@@ -1,0 +1,539 @@
+//! 聊天回合执行器入口：管理回合生命周期、取消非中断半成品落盘与实时 LiveState。
+
+mod ports;
+mod stream;
+
+use crate::memory_extractor::MemoryAutoExtractor;
+use mio_agent::{
+    AgentHookBus, AgentLoop, AgentLoopError, AgentSessionInfo, HookEvent, RoundStreamApplier,
+    SessionInbox,
+};
+use mio_db::MioDb;
+use mio_knowledge::MemoryStore;
+use mio_llm::{LlmClient, LlmRetryConfig};
+use mio_model::{
+    flow_modules, flow_phase, invalidate_scopes, message_source, ChatMessagePart, GenerationStats,
+    LiveViewDto, ServerEvent, WireTokenUsage,
+};
+use mio_session::SessionTraceStore;
+use mio_tools::{
+    InteractionHub, SkillStore, ToolDescriptionStore, ToolRegistry, WorkspaceStore,
+};
+use ports::{resolve_turn_target, DbChatPorts};
+use serde_json::json;
+use std::sync::{Arc, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
+use tokio::sync::broadcast;
+use tokio_util::sync::CancellationToken;
+use uuid::Uuid;
+
+/// 在飞回复实时缓存（供 `SessionSnapshotDto` 中途接入与断线重连 0ms 对账）。
+#[derive(Debug, Default, Clone)]
+pub struct ActiveReplyState {
+    pub running: bool,
+    pub live: Option<LiveViewDto>,
+    pub reply_id: Option<String>,
+    pub parts: Vec<ChatMessagePart>,
+    pub rev: i64,
+}
+
+/// 单次聊天回合执行规格。
+#[derive(Debug, Clone)]
+pub struct TurnSpec {
+    pub session_id: String,
+    pub run_id: String,
+    pub reply_id: String,
+    pub user_parts: Option<Vec<ChatMessagePart>>,
+    pub user_source: String,
+    /// 重新生成时指向目标回复槽位 ID（同槽新增版本并切换选中）。
+    pub target_slot_id: Option<String>,
+    /// 若重新生成指定了截止用户消息 ID，则构建上下文时截断至该消息。
+    pub truncate_after_message_id: Option<String>,
+}
+
+/// 单个回合执行完后的收口结果。
+#[derive(Debug, Clone)]
+pub struct TurnOutcome {
+    pub state: &'static str,
+    pub result_message_id: Option<String>,
+    pub failure_code: Option<String>,
+}
+
+/// 负责一次完整聊天回合的执行器：拼装上下文 → `AgentLoop` → `LlmClient` 流式拉取 →
+/// 实时 `PartPatch` SSE 广播 → 终态/取消非中断落盘 → 0ms `Invalidate` 原位升格。
+pub struct ChatTurnRunner {
+    pub db: MioDb,
+    pub llm: LlmClient,
+    pub retry_config: LlmRetryConfig,
+    pub events_tx: broadcast::Sender<ServerEvent>,
+    pub live_state: Arc<Mutex<ActiveReplyState>>,
+    pub inbox: SessionInbox,
+    pub tools: Arc<ToolRegistry>,
+    pub tool_descriptions: ToolDescriptionStore,
+    pub interactions: Arc<InteractionHub>,
+    pub workspaces: Arc<WorkspaceStore>,
+    pub skills: Arc<SkillStore>,
+    pub memory: MemoryStore,
+    pub memory_extractor: MemoryAutoExtractor,
+    pub trace: SessionTraceStore,
+    pub hooks: AgentHookBus,
+}
+
+impl ChatTurnRunner {
+    pub async fn execute(&self, spec: TurnSpec, cancel: CancellationToken) -> TurnOutcome {
+        let session_id = spec.session_id.clone();
+        let run_id = spec.run_id.clone();
+        let reply_id = spec.reply_id.clone();
+        let turn_started_ms = now_epoch_ms();
+
+        let entry_from = if spec.user_source == message_source::EXTERNAL {
+            flow_modules::SUBAGENT
+        } else {
+            flow_modules::CLIENT
+        };
+        self.trace.flow.emit_instant(
+            entry_from,
+            flow_modules::INBOX,
+            if entry_from == flow_modules::SUBAGENT {
+                "后台唤醒入队"
+            } else {
+                "收到用户消息"
+            },
+            flow_phase::OK,
+            Some(&session_id),
+            Some(&run_id),
+            Some(if spec.user_source.is_empty() {
+                message_source::USER
+            } else {
+                spec.user_source.as_str()
+            }),
+            None,
+            None,
+            Some(0),
+            None,
+        );
+
+        self.hooks
+            .emit(HookEvent::TurnBefore {
+                session_id: session_id.clone(),
+                run_id: run_id.clone(),
+            })
+            .await;
+
+        self.set_live_phase(
+            &session_id,
+            true,
+            Some(LiveViewDto {
+                reply_id: Some(reply_id.clone()),
+                phase: "ASSEMBLING".to_string(),
+                flow_node: None,
+                retry: None,
+                run_id: Some(run_id.clone()),
+                output: None,
+                awaiting_confirmation: false,
+                activity: None,
+            }),
+            Some(reply_id.clone()),
+        );
+
+        // 1. 若带新用户输入，先落盘用户消息并广播 messages invalidate
+        if let Some(parts) = &spec.user_parts {
+            let store_flow = self.trace.flow.begin(
+                flow_modules::INBOX,
+                flow_modules::STORAGE,
+                "用户消息落库",
+                Some(&session_id),
+                Some(&run_id),
+                Some("mio.db"),
+            );
+            let db = self.db.clone();
+            let sid = session_id.clone();
+            let msg_id = Uuid::new_v4().to_string();
+            let parts_cloned = parts.clone();
+            let src = if spec.user_source.is_empty() {
+                message_source::USER.to_string()
+            } else {
+                spec.user_source.clone()
+            };
+            match db
+                .run_blocking(move |d| d.append_user(&sid, &msg_id, &parts_cloned, &src))
+                .await
+            {
+                Ok(saved_user) => {
+                    store_flow.finish_ok(Some("用户消息已落库"), None, None);
+                    let _ = self.events_tx.send(ServerEvent::Invalidate {
+                        scope: invalidate_scopes::MESSAGES.to_string(),
+                        id: Some(session_id.clone()),
+                        reply_id: None,
+                        message: Some(saved_user),
+                        versions: None,
+                    });
+                }
+                Err(e) => {
+                    let err_msg = format!("保存用户消息失败：{e}");
+                    store_flow.finish_err(Some("落库失败"), &err_msg);
+                    return self.finish_with_error(&spec, err_msg);
+                }
+            }
+        }
+
+        // 2. 解析会话、模型、提供商与可选角色卡
+        let resolved = match resolve_turn_target(&self.db, &session_id).await {
+            Ok(v) => v,
+            Err(msg) => return self.finish_with_error(&spec, msg),
+        };
+
+        self.trace.record_event_async(
+            session_id.clone(),
+            "turn/start",
+            json!({
+                "runId": run_id,
+                "replyId": reply_id,
+                "model": resolved.model.name,
+                "modelWireId": resolved.model.wire_id,
+                "provider": resolved.provider.name,
+            }),
+        );
+
+        // 3. 启动流式展示：发 DisplayStarted + LiveState(ASSEMBLING)
+        let _ = self.events_tx.send(ServerEvent::DisplayStarted {
+            session_id: session_id.clone(),
+            reply_id: Some(reply_id.clone()),
+        });
+        self.set_live_phase(
+            &session_id,
+            true,
+            Some(LiveViewDto {
+                reply_id: Some(reply_id.clone()),
+                phase: "ASSEMBLING".to_string(),
+                flow_node: None,
+                retry: None,
+                run_id: Some(run_id.clone()),
+                output: None,
+                awaiting_confirmation: false,
+                activity: None,
+            }),
+            Some(reply_id.clone()),
+        );
+
+        let shared_applier = Arc::new(Mutex::new(RoundStreamApplier::new(Vec::new())));
+        let committed_message_id = Arc::new(Mutex::new(None::<String>));
+
+        let workspace_root = self
+            .workspaces
+            .resolve_dir(resolved.workspace_id.as_deref());
+
+        let ports = DbChatPorts {
+            db: self.db.clone(),
+            llm: self.llm.clone(),
+            retry_config: self.retry_config.clone(),
+            events_tx: self.events_tx.clone(),
+            live_state: self.live_state.clone(),
+            spec: spec.clone(),
+            model: resolved.model.clone(),
+            provider: resolved.provider.clone(),
+            card: resolved.card.clone(),
+            preset: resolved.preset.clone(),
+            tools: self.tools.clone(),
+            tool_descriptions: self.tool_descriptions.clone(),
+            interactions: self.interactions.clone(),
+            skills: self.skills.clone(),
+            memory: self.memory.clone(),
+            trace: self.trace.clone(),
+            hooks: self.hooks.clone(),
+            workspace_id: resolved.workspace_id.clone(),
+            workspace_root,
+            applier: shared_applier.clone(),
+            committed_message_id: committed_message_id.clone(),
+        };
+
+        let info = AgentSessionInfo {
+            session_id: session_id.clone(),
+            run_id: run_id.clone(),
+            assistant_id: resolved.assistant_id.clone(),
+            model_wire_id: resolved.model.wire_id.clone(),
+        };
+        let agent_loop = AgentLoop::new(ports, info, self.inbox.clone());
+        let result = agent_loop.run(cancel).await;
+
+        match result {
+            Ok(run_result) => {
+                let msg_id = committed_message_id.lock().unwrap().clone();
+                let dur_ms = (now_epoch_ms() - turn_started_ms).max(0);
+                self.trace.record_event_async(
+                    session_id.clone(),
+                    "turn/end",
+                    json!({
+                        "runId": run_id,
+                        "reason": "completed",
+                        "steps": run_result.steps,
+                        "durationMs": dur_ms,
+                        "messageId": msg_id,
+                    }),
+                );
+                self.trace
+                    .checkpoints
+                    .mark_terminal(&run_id, "COMPLETED", now_epoch_ms());
+                self.clear_live_reply(&session_id);
+                let _ = self.events_tx.send(ServerEvent::DisplayEnded {
+                    session_id: session_id.clone(),
+                    reply_id: Some(reply_id.clone()),
+                });
+                let _ = self.events_tx.send(ServerEvent::Terminal {
+                    session_id: session_id.clone(),
+                    run_id: run_id.clone(),
+                    kind: mio_model::terminal_kind::COMPLETED.to_string(),
+                    reply_id: Some(reply_id),
+                    message: None,
+                });
+                if let Some(ref mid) = msg_id {
+                    self.hooks
+                        .emit(HookEvent::TurnCommitted {
+                            session_id: session_id.clone(),
+                            run_id: run_id.clone(),
+                            message_id: mid.clone(),
+                        })
+                        .await;
+                    self.memory_extractor.spawn_after_turn(
+                        session_id.clone(),
+                        mid.clone(),
+                        resolved.workspace_id.clone(),
+                        resolved.provider.clone(),
+                        resolved.model.clone(),
+                    );
+                }
+                self.hooks
+                    .emit(HookEvent::TurnAfter {
+                        session_id,
+                        run_id,
+                        state: "COMPLETED".to_string(),
+                    })
+                    .await;
+                TurnOutcome {
+                    state: "COMPLETED",
+                    result_message_id: msg_id,
+                    failure_code: None,
+                }
+            }
+            Err(AgentLoopError::Cancelled) => {
+                // 非取消落盘路径（对齐 Kotlin NonCancellable）：只要已吐出内容，必须安全落库
+                let msg_id = self
+                    .persist_partial_if_any(&spec, &resolved.model.id, &shared_applier)
+                    .await;
+                let dur_ms = (now_epoch_ms() - turn_started_ms).max(0);
+                self.trace.record_event_async(
+                    session_id.clone(),
+                    "turn/end",
+                    json!({
+                        "runId": run_id,
+                        "reason": "aborted",
+                        "durationMs": dur_ms,
+                        "messageId": msg_id,
+                    }),
+                );
+                self.trace
+                    .checkpoints
+                    .mark_terminal(&run_id, "CANCELLED", now_epoch_ms());
+                self.clear_live_reply(&session_id);
+                let _ = self.events_tx.send(ServerEvent::DisplayEnded {
+                    session_id: session_id.clone(),
+                    reply_id: Some(reply_id.clone()),
+                });
+                let _ = self.events_tx.send(ServerEvent::Terminal {
+                    session_id,
+                    run_id,
+                    kind: mio_model::terminal_kind::CANCELLED.to_string(),
+                    reply_id: Some(reply_id),
+                    message: None,
+                });
+                TurnOutcome {
+                    state: "CANCELLED",
+                    result_message_id: msg_id,
+                    failure_code: Some("cancelled".to_string()),
+                }
+            }
+            Err(err) => {
+                let msg = err.to_string();
+                let msg_id = self
+                    .persist_partial_if_any(&spec, &resolved.model.id, &shared_applier)
+                    .await;
+                let dur_ms = (now_epoch_ms() - turn_started_ms).max(0);
+                self.trace.record_event_async(
+                    session_id.clone(),
+                    "turn/end",
+                    json!({
+                        "runId": run_id,
+                        "reason": "failed",
+                        "durationMs": dur_ms,
+                        "error": msg,
+                        "messageId": msg_id,
+                    }),
+                );
+                self.trace
+                    .checkpoints
+                    .mark_terminal(&run_id, "FAILED", now_epoch_ms());
+                self.clear_live_reply(&session_id);
+                let _ = self.events_tx.send(ServerEvent::DisplayFailed {
+                    session_id: session_id.clone(),
+                    message: msg.clone(),
+                    run_id: Some(run_id.clone()),
+                });
+                let _ = self.events_tx.send(ServerEvent::DisplayEnded {
+                    session_id: session_id.clone(),
+                    reply_id: Some(reply_id.clone()),
+                });
+                let _ = self.events_tx.send(ServerEvent::Terminal {
+                    session_id,
+                    run_id,
+                    kind: mio_model::terminal_kind::FAILED.to_string(),
+                    reply_id: Some(reply_id),
+                    message: Some(msg.clone()),
+                });
+                TurnOutcome {
+                    state: "FAILED",
+                    result_message_id: msg_id,
+                    failure_code: Some(msg),
+                }
+            }
+        }
+    }
+
+    async fn persist_partial_if_any(
+        &self,
+        spec: &TurnSpec,
+        model_id: &str,
+        applier: &Arc<Mutex<RoundStreamApplier>>,
+    ) -> Option<String> {
+        let (parts, created_at, stats_json) = {
+            let guard = applier.lock().expect("applier lock poisoned");
+            let current_parts = guard.parts().to_vec();
+            if current_parts.is_empty() {
+                return None;
+            }
+            let now = now_epoch_ms();
+            let (usage, stats) = guard.current_stats(now);
+            let mut finalized = RoundStreamApplier::new(current_parts);
+            let _ = finalized.apply(mio_llm::ChatStreamEvent::done());
+            let sj = encode_stats_json(usage, stats);
+            (finalized.into_parts(), guard.started_at_ms(), sj)
+        };
+        let finished_at = Some(now_epoch_ms());
+        let db = self.db.clone();
+        let sid = spec.session_id.clone();
+        let rid = spec.reply_id.clone();
+        let mid = model_id.to_string();
+        let slot = spec.target_slot_id.clone();
+
+        match db
+            .run_blocking(move |d| {
+                d.save_assistant_reply(
+                    &sid,
+                    &rid,
+                    &parts,
+                    Some(&mid),
+                    created_at,
+                    finished_at,
+                    slot.as_deref(),
+                    &stats_json,
+                )
+            })
+            .await
+        {
+            Ok((saved, versions)) => {
+                let _ = self.events_tx.send(ServerEvent::Invalidate {
+                    scope: invalidate_scopes::MESSAGES.to_string(),
+                    id: Some(spec.session_id.clone()),
+                    reply_id: Some(spec.reply_id.clone()),
+                    message: Some(saved.clone()),
+                    versions: Some(versions),
+                });
+                Some(saved.id)
+            }
+            Err(e) => {
+                tracing::error!(error = %e, "取消/异常中断后保存半成品回复失败");
+                None
+            }
+        }
+    }
+
+    fn finish_with_error(&self, spec: &TurnSpec, message: String) -> TurnOutcome {
+        self.clear_live_reply(&spec.session_id);
+        let _ = self.events_tx.send(ServerEvent::DisplayFailed {
+            session_id: spec.session_id.clone(),
+            message: message.clone(),
+            run_id: Some(spec.run_id.clone()),
+        });
+        let _ = self.events_tx.send(ServerEvent::Terminal {
+            session_id: spec.session_id.clone(),
+            run_id: spec.run_id.clone(),
+            kind: mio_model::terminal_kind::FAILED.to_string(),
+            reply_id: Some(spec.reply_id.clone()),
+            message: Some(message.clone()),
+        });
+        TurnOutcome {
+            state: "FAILED",
+            result_message_id: None,
+            failure_code: Some(message),
+        }
+    }
+
+    fn set_live_phase(
+        &self,
+        session_id: &str,
+        running: bool,
+        live: Option<LiveViewDto>,
+        reply_id: Option<String>,
+    ) {
+        {
+            let mut guard = self.live_state.lock().expect("live_state lock poisoned");
+            guard.running = running;
+            guard.live = live.clone();
+            if let Some(rid) = reply_id {
+                if guard.reply_id.as_deref() != Some(rid.as_str()) {
+                    guard.reply_id = Some(rid);
+                    guard.parts.clear();
+                    guard.rev = 0;
+                }
+            }
+        }
+        let _ = self.events_tx.send(ServerEvent::LiveState {
+            session_id: session_id.to_string(),
+            running,
+            live,
+            goal: None,
+        });
+    }
+
+    fn clear_live_reply(&self, session_id: &str) {
+        {
+            let mut guard = self.live_state.lock().expect("live_state lock poisoned");
+            guard.running = false;
+            guard.live = None;
+            guard.reply_id = None;
+            guard.parts.clear();
+            guard.rev = 0;
+        }
+        let _ = self.events_tx.send(ServerEvent::LiveState {
+            session_id: session_id.to_string(),
+            running: false,
+            live: None,
+            goal: None,
+        });
+    }
+}
+
+pub(super) fn encode_stats_json(usage: WireTokenUsage, stats: GenerationStats) -> String {
+    serde_json::to_string(&json!({
+        "usage": usage,
+        "lastUsage": usage,
+        "stats": stats,
+    }))
+    .unwrap_or_default()
+}
+
+pub fn now_epoch_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}

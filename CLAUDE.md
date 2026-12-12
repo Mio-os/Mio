@@ -33,7 +33,7 @@
 - **多节点隔离与缓存铁律**：跨节点共享只允许 L0 纯内容寻址派生缓存；所有实体态、视图态（草稿/滚动/抽屉）、远端流与远端 SWR/二进制缓存必须按 `nodeId` 物理与句柄隔离（`NodeStorageLayout` + `NodeCacheScope`），禁止在带参仓储方法中裸建无缓存 `remoteObservedFlow`，禁止将跨页预热缓存放在 `Composable remember` 内。详版 → `design/docs/多节点缓存与存储隔离架构.md`。
 - **主聊天列表两条永久死红线（严禁再提已否决弯路）**：① **永远正向列表**（严禁反转 `reverseLayout = true`，AI 回复与折叠展开必须向下生长）；② **永远一条消息 = 一个完整气泡**（严禁把单条消息拆成外层列表的颗粒级多 item，死守整气泡毛玻璃、跨段选字与一体观感）。
 - **UI 核心约束**：页面四件套 + 单向数据流 + `@Preview`；设置/编辑页只套 `SettingsPage` / `SettingsTabsPage`；列表卡唯一标准 `EntityCard`；图标只走 `AppIcons`（品牌 logo 走 `assets/icons/` SVG）；尺寸不内联；滚动内高度变化必过动画、稳定性优先于对齐精度。详版 → `design/claude/ui-rules.md`。
-- **行数门禁**：生产 `.kt` 400 提醒 / **600 硬门**；`XxxScreen.kt` 250 提醒 / **600 硬门**；测试 `.kt` **800 硬门**；单函数 60 提醒。机械检查：`./gradlew lineGate`（外来源码豁免名册见 `ops.md` §4）。
+- **行数门禁**：生产 `.kt` 400 提醒 / **600 硬门**（`XxxScreen.kt` 250 提醒）；生产 `.rs` 600 提醒 / **800 硬门**（不含 `#[cfg(test)]`：跨多域必拆，单职责稳定文件可整留）；测试 `.kt`/`.rs` **800 硬门**；单函数 60 提醒。机械检查：`./gradlew lineGate`（豁免见 `ops.md` §4）。
 - **真机装机**：`adb devices -l` 核对序列号后执行 `adb install -r -s <serial> <apk>`（同包保数据）；目标机 `RMX3823`（`ca772abf`），严禁往调试机 `PEFM00`（`ZSOVCETOU8RGSO69`）装包。
 
 ## 4. 按需读取路由（查真相只认 `design/docs/`，查规则认 `design/claude/`）

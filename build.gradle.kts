@@ -110,9 +110,10 @@ subprojects {
  */
 tasks.register("lineGate") {
     group = "verification"
-    description = "行数门机械校验：生产 .kt ≤600（400 提醒）/ *Screen.kt 250 提醒 / 测试目录 .kt ≤800"
+    description = "行数门机械校验：生产 .kt ≤600（400 提醒）/ 生产 .rs ≤800（600 提醒，不含 #[cfg(test)]）/ 测试 ≤800"
 
     val codeRoots = listOf("app", "feature", "core", "client", "platform", "server")
+    val rustRoots = listOf("core-rs/crates", "core-rs/platforms")
     val exemptPrefixes = listOf(
         // ops.md §4.1 名册：renderengine vendored（保留上游原包名）
         "client/renderengine/src/main/java/org/intellij/markdown/",
@@ -120,8 +121,12 @@ tasks.register("lineGate") {
         "client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/color/",
     )
     val testSourceDirRegex = Regex("""(^|/)src/(test[^/]*|androidTest[^/]*|commonTest|jvmTest|androidUnitTest|androidInstrumentedTest)/""")
+    val rustTestDirRegex = Regex("""(^|/)tests/""")
+    val rustCfgTestRegex = Regex("""^\s*#\[cfg\(test\)\]""")
     val prodWarnLimit = 400
     val prodHardLimit = 600
+    val rsProdWarnLimit = 600
+    val rsProdHardLimit = 800
     val screenWarnLimit = 250
     val testHardLimit = 800
 
@@ -129,6 +134,8 @@ tasks.register("lineGate") {
         val root = layout.projectDirectory.asFile
         val prodFiles = mutableListOf<Pair<String, Int>>()
         val testFiles = mutableListOf<Pair<String, Int>>()
+        val rsProdFiles = mutableListOf<Pair<String, Int>>()
+        val rsTestFiles = mutableListOf<Pair<String, Int>>()
         codeRoots.forEach { top ->
             val dir = File(root, top)
             if (!dir.isDirectory) return@forEach
@@ -143,33 +150,59 @@ tasks.register("lineGate") {
                     if (isTest) testFiles += rel to count else prodFiles += rel to count
                 }
         }
+        rustRoots.forEach { top ->
+            val dir = File(root, top)
+            if (!dir.isDirectory) return@forEach
+            dir.walkTopDown()
+                .onEnter { it.name != "target" }
+                .filter { it.isFile && it.extension == "rs" }
+                .forEach { f ->
+                    val rel = f.relativeTo(root).invariantSeparatorsPath
+                    val lines = f.readLines()
+                    if (rustTestDirRegex.containsMatchIn(rel)) {
+                        rsTestFiles += rel to lines.size
+                    } else {
+                        val testIdx = lines.indexOfFirst { rustCfgTestRegex.containsMatchIn(it) }
+                        val prodCount = if (testIdx >= 0) testIdx else lines.size
+                        rsProdFiles += rel to prodCount
+                    }
+                }
+        }
         val prodHard = prodFiles.filter { (_, n) -> n > prodHardLimit }.sortedByDescending { it.second }
         val testHard = testFiles.filter { (_, n) -> n > testHardLimit }.sortedByDescending { it.second }
+        val rsProdHard = rsProdFiles.filter { (_, n) -> n > rsProdHardLimit }.sortedByDescending { it.second }
+        val rsTestHard = rsTestFiles.filter { (_, n) -> n > testHardLimit }.sortedByDescending { it.second }
         val screenSoft = prodFiles
             .filter { (p, n) -> p.endsWith("Screen.kt") && n in (screenWarnLimit + 1)..prodHardLimit }
             .sortedByDescending { it.second }
         val prodSoft = prodFiles
             .filter { (p, n) -> !p.endsWith("Screen.kt") && n in (prodWarnLimit + 1)..prodHardLimit }
             .sortedByDescending { it.second }
+        val rsProdSoft = rsProdFiles
+            .filter { (_, n) -> n in (rsProdWarnLimit + 1)..rsProdHardLimit }
+            .sortedByDescending { it.second }
 
         screenSoft.forEach { (path, lines) ->
             logger.warn("lineGate ⚠ $lines 行（*Screen.kt 提醒 = $screenWarnLimit，超出需审查）: $path")
         }
         prodSoft.forEach { (path, lines) ->
-            logger.warn("lineGate ⚠ $lines 行（生产文件提醒 = $prodWarnLimit，超出需审查）: $path")
+            logger.warn("lineGate ⚠ $lines 行（生产 .kt 提醒 = $prodWarnLimit，超出需审查）: $path")
         }
-        if (prodHard.isEmpty() && testHard.isEmpty()) {
+        rsProdSoft.forEach { (path, lines) ->
+            logger.warn("lineGate ⚠ $lines 行（生产 .rs 提醒 = $rsProdWarnLimit，单职责稳定可整留）: $path")
+        }
+        if (prodHard.isEmpty() && testHard.isEmpty() && rsProdHard.isEmpty() && rsTestHard.isEmpty()) {
             logger.lifecycle(
-                "lineGate ✓ 硬门通过：生产单 .kt 全部 ≤$prodHardLimit 行、测试目录单 .kt 全部 ≤$testHardLimit 行" +
-                    "（豁免 ops.md §4.1 名册；另有 ${prodSoft.size} 个生产文件超提醒 $prodWarnLimit 行、" +
-                    "${screenSoft.size} 个 *Screen.kt 超提醒 $screenWarnLimit 行，见上）"
+                "lineGate ✓ 硬门通过：生产 .kt ≤$prodHardLimit、生产 .rs ≤$rsProdHardLimit（不含 #[cfg(test)]）、测试 ≤$testHardLimit" +
+                    "（豁免 ops.md §4.1；超提醒：.kt ${prodSoft.size} / Screen ${screenSoft.size} / .rs ${rsProdSoft.size}）"
             )
         } else {
-            prodHard.forEach { (path, lines) -> logger.error("lineGate ✗ $lines 行（生产硬门 = $prodHardLimit）: $path") }
-            testHard.forEach { (path, lines) -> logger.error("lineGate ✗ $lines 行（测试硬门 = $testHardLimit）: $path") }
+            prodHard.forEach { (path, lines) -> logger.error("lineGate ✗ $lines 行（生产 .kt 硬门 = $prodHardLimit）: $path") }
+            testHard.forEach { (path, lines) -> logger.error("lineGate ✗ $lines 行（测试 .kt 硬门 = $testHardLimit）: $path") }
+            rsProdHard.forEach { (path, lines) -> logger.error("lineGate ✗ $lines 行（生产 .rs 硬门 = $rsProdHardLimit）: $path") }
+            rsTestHard.forEach { (path, lines) -> logger.error("lineGate ✗ $lines 行（测试 .rs 硬门 = $testHardLimit）: $path") }
             throw GradleException(
-                "lineGate：${prodHard.size} 个生产文件超硬门 $prodHardLimit 行、${testHard.size} 个测试文件超硬门 $testHardLimit 行；" +
-                    "另 ${prodSoft.size} 个生产文件超提醒 $prodWarnLimit 行、${screenSoft.size} 个 *Screen.kt 超提醒 $screenWarnLimit 行（超出需审查，见 warn 清单）"
+                "lineGate：生产超硬门 .kt ${prodHard.size} / .rs ${rsProdHard.size}，测试超硬门 .kt ${testHard.size} / .rs ${rsTestHard.size}"
             )
         }
     }

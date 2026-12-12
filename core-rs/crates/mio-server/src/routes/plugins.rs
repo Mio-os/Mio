@@ -1,0 +1,260 @@
+//! 插件管理、三档安装围栏、配置与 UI 资产/动作桥路由（1:1 对齐 JVM `OpsAndPluginRoutes.kt`）。
+
+use crate::{internal_error, not_found, AppState};
+use axum::body::Bytes;
+use axum::extract::{Path, Query, State};
+use axum::http::header::{CONTENT_LENGTH, CONTENT_TYPE};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use axum::routing::{delete, get, patch, post, put};
+use axum::{Json, Router};
+use mio_model::{
+    invalidate_scopes, ApiError, BoolResponseDto, PluginConfigValueDto, PluginInstallRequestDto,
+    PluginStageCleanupDto, PluginToggleDto, PluginUiInvokeRequestDto, PluginUiInvokeResponseDto,
+    StringValueDto,
+};
+use serde::Deserialize;
+use serde_json::{Map, Value};
+use std::collections::HashSet;
+use std::sync::Arc;
+
+pub fn plugin_routes() -> Router<Arc<AppState>> {
+    Router::new()
+        .route("/plugins", get(list_plugins))
+        .route("/plugins/runtime-status", get(plugin_runtime_status))
+        .route("/plugins/dev", get(list_dev_plugins))
+        .route("/plugins/stage-zip", post(stage_plugin_zip))
+        .route("/plugins/install", post(install_plugin))
+        .route("/plugins/stage/cancel", post(cancel_plugin_stage))
+        .route("/plugins/{id}/enabled", patch(toggle_plugin_enabled))
+        .route("/plugins/{id}/ui-enabled", patch(toggle_plugin_ui_enabled))
+        .route("/plugins/{id}", delete(uninstall_plugin))
+        .route("/plugins/{id}/config", get(get_plugin_config))
+        .route("/plugins/{id}/config/{key}", put(set_plugin_config))
+        .route("/plugins/{id}/ui-asset", get(get_plugin_ui_asset))
+        .route("/plugins/{id}/ui-action/{fn}", post(invoke_plugin_ui_action))
+}
+
+async fn list_plugins(State(state): State<Arc<AppState>>) -> Response {
+    Json(state.kernel.plugins().list_response()).into_response()
+}
+
+async fn plugin_runtime_status(State(state): State<Arc<AppState>>) -> Response {
+    Json(state.kernel.plugins().runtime_statuses()).into_response()
+}
+
+async fn list_dev_plugins(State(state): State<Arc<AppState>>) -> Response {
+    Json(state.kernel.plugins().scan_dev_plugins()).into_response()
+}
+
+async fn stage_plugin_zip(State(state): State<Arc<AppState>>, body: Bytes) -> Response {
+    let store = state.kernel.plugins().clone();
+    match tokio::task::spawn_blocking(move || store.stage_zip(&body)).await {
+        Ok(Ok(staged)) => Json(staged).into_response(),
+        Ok(Err(e)) => (
+            StatusCode::BAD_REQUEST,
+            Json(ApiError::new("PLUGIN_ERROR", e)),
+        )
+            .into_response(),
+        Err(e) => internal_error(e.to_string()),
+    }
+}
+
+async fn install_plugin(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<PluginInstallRequestDto>,
+) -> Response {
+    let store = state.kernel.plugins().clone();
+    let mut existing: HashSet<String> = state.kernel.tools().names().into_iter().collect();
+    for name in body.existing_tool_names {
+        existing.insert(name);
+    }
+    match tokio::task::spawn_blocking(move || {
+        store.install_from_staging(
+            std::path::Path::new(&body.staging_path),
+            body.confirm_high_risk,
+            &existing,
+            body.remove_source,
+        )
+    })
+    .await
+    {
+        Ok(Ok(installed)) => {
+            let pid = installed
+                .manifest
+                .as_ref()
+                .map(|m| m.id.clone())
+                .unwrap_or_default();
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::PLUGINS, Some(pid));
+            Json(StringValueDto::some(installed.manifest_json)).into_response()
+        }
+        Ok(Err(e)) => (
+            StatusCode::BAD_REQUEST,
+            Json(ApiError::new("PLUGIN_ERROR", e)),
+        )
+            .into_response(),
+        Err(e) => internal_error(e.to_string()),
+    }
+}
+
+async fn cancel_plugin_stage(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<PluginStageCleanupDto>,
+) -> Response {
+    let store = state.kernel.plugins().clone();
+    let _ = tokio::task::spawn_blocking(move || {
+        store.cancel_staged(std::path::Path::new(&body.staging_path));
+    })
+    .await;
+    Json(BoolResponseDto { ok: true }).into_response()
+}
+
+async fn toggle_plugin_enabled(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Json(body): Json<PluginToggleDto>,
+) -> Response {
+    let ok = state.kernel.plugins().set_enabled(&id, body.enabled);
+    if ok {
+        state
+            .event_bus
+            .invalidate(invalidate_scopes::PLUGINS, Some(id));
+    }
+    Json(BoolResponseDto { ok: true }).into_response()
+}
+
+async fn toggle_plugin_ui_enabled(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Json(body): Json<PluginToggleDto>,
+) -> Response {
+    let ok = state.kernel.plugins().set_ui_enabled(&id, body.enabled);
+    if ok {
+        state
+            .event_bus
+            .invalidate(invalidate_scopes::PLUGINS, Some(id));
+    }
+    Json(BoolResponseDto { ok: true }).into_response()
+}
+
+async fn uninstall_plugin(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Response {
+    match state.kernel.plugins().uninstall(&id) {
+        Ok(_) => {
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::PLUGINS, Some(id));
+            Json(BoolResponseDto { ok: true }).into_response()
+        }
+        Err(e) => (
+            StatusCode::BAD_REQUEST,
+            Json(ApiError::new("PLUGIN_ERROR", e)),
+        )
+            .into_response(),
+    }
+}
+
+async fn get_plugin_config(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Response {
+    Json(state.kernel.plugins().config_values(&id)).into_response()
+}
+
+async fn set_plugin_config(
+    State(state): State<Arc<AppState>>,
+    Path((id, key)): Path<(String, String)>,
+    Json(body): Json<PluginConfigValueDto>,
+) -> Response {
+    match state.kernel.plugins().set_config_value(&id, &key, body.value) {
+        Ok(()) => {
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::PLUGINS, Some(id));
+            Json(BoolResponseDto { ok: true }).into_response()
+        }
+        Err(e) => internal_error(e),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct PluginAssetQuery {
+    #[serde(default)]
+    path: String,
+}
+
+async fn get_plugin_ui_asset(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Query(q): Query<PluginAssetQuery>,
+) -> Response {
+    let store = state.kernel.plugins().clone();
+    let rel = q.path;
+    match tokio::task::spawn_blocking(move || store.read_ui_asset(&id, &rel)).await {
+        Ok(Ok((bytes, mime))) => axum::response::Response::builder()
+            .status(StatusCode::OK)
+            .header(CONTENT_TYPE, mime)
+            .header(CONTENT_LENGTH, bytes.len().to_string())
+            .body(axum::body::Body::from(bytes))
+            .unwrap()
+            .into_response(),
+        Ok(Err(e)) => not_found(e),
+        Err(e) => internal_error(e.to_string()),
+    }
+}
+
+async fn invoke_plugin_ui_action(
+    State(state): State<Arc<AppState>>,
+    Path((id, fn_name)): Path<(String, String)>,
+    Json(body): Json<PluginUiInvokeRequestDto>,
+) -> Response {
+    let Some(plugin) = state.kernel.plugins().list().into_iter().find(|p| {
+        p.enabled
+            && p.ui_enabled
+            && p.manifest
+                .as_ref()
+                .map(|m| m.id == id)
+                .unwrap_or(false)
+    }) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(ApiError::new(
+                "PLUGIN_UI_ERROR",
+                format!("Enabled plugin '{id}' not found"),
+            )),
+        )
+            .into_response();
+    };
+    let entry = plugin
+        .manifest
+        .as_ref()
+        .map(|m| m.entry.clone())
+        .unwrap_or_else(|| "main.js".to_string());
+    let config = serde_json::to_value(state.kernel.plugins().config_values(&id))
+        .unwrap_or(Value::Object(Map::new()));
+    match state
+        .kernel
+        .invoke_plugin_handler(
+            std::path::Path::new(&plugin.dir_path),
+            &entry,
+            &fn_name,
+            &body.args,
+            &config,
+        )
+        .await
+    {
+        Ok(raw) => {
+            let result = serde_json::from_str::<Value>(&raw).unwrap_or(Value::String(raw));
+            Json(PluginUiInvokeResponseDto { result }).into_response()
+        }
+        Err(e) => (
+            StatusCode::BAD_REQUEST,
+            Json(ApiError::new("PLUGIN_UI_ERROR", e)),
+        )
+            .into_response(),
+    }
+}
