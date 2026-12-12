@@ -14,8 +14,10 @@ import {
 } from "./chatServerEvents";
 import {
   resolveEffectiveSessionConfig,
+  runAnswerQuestion,
   runCompressSession,
   runResetSessionConfig,
+  runResolveApproval,
   runSetSessionAssistant,
   runUpdateSessionConfig,
 } from "./chatSessionConfigActions";
@@ -42,6 +44,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
   messages: [],
   versions: {},
   liveReply: null,
+  pendingApprovals: [],
+  pendingQuestions: [],
   generatingSessions: {},
   loadingTimeline: false,
   bannerError: null,
@@ -66,6 +70,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
       messages: [],
       versions: {},
       liveReply: null,
+      pendingApprovals: [],
+      pendingQuestions: [],
       generatingSessions: {},
       loadingTimeline: false,
       bannerError: null,
@@ -115,6 +121,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
       messages: [],
       versions: {},
       liveReply: null,
+      pendingApprovals: [],
+      pendingQuestions: [],
       bannerError: null,
     });
 
@@ -274,6 +282,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
         messages: [],
         versions: {},
         liveReply: null,
+        pendingApprovals: [],
+        pendingQuestions: [],
         sessionPermission: "GUARDED",
         permissionChallengeId: null,
       });
@@ -292,6 +302,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
       selectedModelId: nextModelId,
       loadingTimeline: true,
       bannerError: null,
+      pendingApprovals: [],
+      pendingQuestions: [],
       permissionChallengeId: null,
     });
     if (!client) {
@@ -325,6 +337,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
       messages: [],
       versions: {},
       liveReply: null,
+      pendingApprovals: [],
+      pendingQuestions: [],
       bannerError: null,
       sessionPermission: "GUARDED",
       permissionChallengeId: null,
@@ -504,6 +518,11 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
   },
 
+  resolveApproval: (client, requestId, allow, rememberPattern) =>
+    runResolveApproval(set, get, client, requestId, allow, rememberPattern),
+  answerQuestion: (client, questionId, answer) =>
+    runAnswerQuestion(set, get, client, questionId, answer),
+
   async renameSession(client, sessionId, title) {
     if (!client || !title.trim()) return;
     try {
@@ -538,7 +557,14 @@ export const useChatStore = create<ChatState>((set, get) => ({
       set({
         sessions: remaining,
         ...(wasActive
-          ? { activeSessionId: null, messages: [], versions: {}, liveReply: null }
+          ? {
+              activeSessionId: null,
+              messages: [],
+              versions: {},
+              liveReply: null,
+              pendingApprovals: [],
+              pendingQuestions: [],
+            }
           : {}),
       });
     } catch (err) {

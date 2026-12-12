@@ -69,6 +69,7 @@ export function ProcessFoldRow({ parts, streaming = false }: ProcessFoldRowProps
               key={idx}
               part={part}
               hasNext={idx < parts.length - 1}
+              streaming={streaming}
             />
           ))}
         </div>
@@ -77,13 +78,23 @@ export function ProcessFoldRow({ parts, streaming = false }: ProcessFoldRowProps
   );
 }
 
-function TimelineStepRow({ part, hasNext }: { part: ProcessPart; hasNext: boolean }) {
+function TimelineStepRow({
+  part,
+  hasNext,
+  streaming,
+}: {
+  part: ProcessPart;
+  hasNext: boolean;
+  streaming: boolean;
+}) {
   const [detailOpen, setDetailOpen] = useState(part.type === "thinking");
 
-  const isRunning =
+  const rawIncomplete =
     (part.type === "thinking" && !part.finishedAt) ||
     (part.type === "tool" && part.running) ||
     (part.type === "hook" && part.running);
+  const isRunning = streaming && rawIncomplete;
+  const isInterrupted = !streaming && rawIncomplete;
 
   const title =
     part.type === "thinking"
@@ -96,7 +107,11 @@ function TimelineStepRow({ part, hasNext }: { part: ProcessPart; hasNext: boolea
     <div className="flex gap-3">
       {/* 左侧图标槽 + 居中竖线（止于图标外框加 4px 呼吸间隙，绝不穿过图标） */}
       <div className="flex w-6 shrink-0 flex-col items-center">
-        <div className="mio-slot-inset flex h-6 w-6 items-center justify-center rounded-full text-[var(--mio-accent)]">
+        <div
+          className={`mio-slot-inset flex h-6 w-6 items-center justify-center rounded-full ${
+            isInterrupted ? "text-[var(--mio-text-muted)]" : "text-[var(--mio-accent)]"
+          }`}
+        >
           {isRunning ? (
             <AppIcons.Loading className="h-3.5 w-3.5 animate-spin" />
           ) : part.type === "thinking" ? (
@@ -121,7 +136,7 @@ function TimelineStepRow({ part, hasNext }: { part: ProcessPart; hasNext: boolea
         >
           <span className="truncate font-mono">{title}</span>
           <span className="shrink-0 text-[11px] font-normal text-[var(--mio-text-muted)]">
-            {isRunning ? "进行中" : detailOpen ? "收起" : "展开"}
+            {isRunning ? "进行中" : isInterrupted ? "已中断" : detailOpen ? "收起" : "展开"}
           </span>
         </button>
 

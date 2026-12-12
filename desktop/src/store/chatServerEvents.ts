@@ -9,12 +9,14 @@ import type {
   ChatSession,
   CompressResponse,
   ModelInfo,
+  PendingQuestionInfo,
   Provider,
   ServerEventEnvelope,
   SessionConfig,
   SessionPermission,
   SessionPermissionState,
   SessionSnapshot,
+  ToolApprovalInfo,
   Workspace,
 } from "@/api/types";
 
@@ -43,6 +45,8 @@ export interface ChatState {
   messages: ChatMessage[];
   versions: Record<string, string[]>;
   liveReply: LiveReplyOverlay | null;
+  pendingApprovals: ToolApprovalInfo[];
+  pendingQuestions: PendingQuestionInfo[];
   generatingSessions: Record<string, boolean>;
   loadingTimeline: boolean;
   bannerError: string | null;
@@ -82,6 +86,17 @@ export interface ChatState {
   regenerateMessage: (client: MioBackendClient | null, messageId: string) => Promise<void>;
   deleteMessage: (client: MioBackendClient | null, messageId: string) => Promise<void>;
   selectVersion: (client: MioBackendClient | null, versionId: string) => Promise<void>;
+  resolveApproval: (
+    client: MioBackendClient | null,
+    requestId: string,
+    allow: boolean,
+    rememberPattern?: string | null,
+  ) => Promise<void>;
+  answerQuestion: (
+    client: MioBackendClient | null,
+    questionId: string,
+    answer: string,
+  ) => Promise<void>;
   renameSession: (client: MioBackendClient | null, sessionId: string, title: string) => Promise<void>;
   togglePinSession: (client: MioBackendClient | null, sessionId: string, pinned: boolean) => Promise<void>;
   deleteSession: (client: MioBackendClient | null, sessionId: string) => Promise<void>;
@@ -127,6 +142,12 @@ export function applySnapshotPatch(
   return {
     generatingSessions: nextGen,
     liveReply: nextLive,
+    ...(isCurrent
+      ? {
+          pendingApprovals: Array.isArray(snap.approvals) ? snap.approvals : [],
+          pendingQuestions: Array.isArray(snap.questions) ? snap.questions : [],
+        }
+      : {}),
     ...(isCurrent && snap.permission
       ? {
           sessionPermission: snap.permission.mode,
@@ -216,9 +237,11 @@ export function dispatchServerEvent(
       set((s) => {
         const nextGen = { ...s.generatingSessions };
         delete nextGen[sid];
+        const isCurrent = s.activeSessionId === sid;
         return {
           generatingSessions: nextGen,
           liveReply: s.liveReply?.sessionId === sid ? null : s.liveReply,
+          ...(isCurrent ? { pendingApprovals: [], pendingQuestions: [] } : {}),
         };
       });
       break;
@@ -228,10 +251,37 @@ export function dispatchServerEvent(
       set((s) => {
         const nextGen = { ...s.generatingSessions };
         delete nextGen[sid];
+        const isCurrent = s.activeSessionId === sid;
         return {
           generatingSessions: nextGen,
           liveReply: s.liveReply?.sessionId === sid ? null : s.liveReply,
-          bannerError: s.activeSessionId === sid ? String(ev.message || "生成失败") : s.bannerError,
+          ...(isCurrent ? { pendingApprovals: [], pendingQuestions: [] } : {}),
+          bannerError: isCurrent ? String(ev.message || "生成失败") : s.bannerError,
+        };
+      });
+      break;
+    }
+    case "interactions": {
+      const sid = String(ev.sessionId);
+      if (get().activeSessionId !== sid) break;
+      const approvals = Array.isArray(ev.approvals) ? (ev.approvals as ToolApprovalInfo[]) : [];
+      const questions = Array.isArray(ev.questions) ? (ev.questions as PendingQuestionInfo[]) : [];
+      set({
+        pendingApprovals: approvals,
+        pendingQuestions: questions,
+      });
+      break;
+    }
+    case "terminal": {
+      const sid = String(ev.sessionId);
+      set((s) => {
+        const nextGen = { ...s.generatingSessions };
+        delete nextGen[sid];
+        const isCurrent = s.activeSessionId === sid;
+        return {
+          generatingSessions: nextGen,
+          liveReply: s.liveReply?.sessionId === sid ? null : s.liveReply,
+          ...(isCurrent ? { pendingApprovals: [], pendingQuestions: [] } : {}),
         };
       });
       break;

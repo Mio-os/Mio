@@ -1,9 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import type { ModelInfo, ThinkingLevelItem } from "@/api/types";
+import type {
+  ModelInfo,
+  PendingQuestionInfo,
+  ThinkingLevelItem,
+  ToolApprovalInfo,
+} from "@/api/types";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { Popover } from "@/designsystem/components/Popover";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { ModelBrandIcon } from "@/designsystem/icons/ModelBrandIcon";
+import { ChatInteractionDock } from "./ChatInteractionDock";
 
 interface ComposerBarProps {
   models: ModelInfo[];
@@ -12,11 +18,19 @@ interface ComposerBarProps {
   thinkingIndex: number;
   generating: boolean;
   disabled: boolean;
+  approvals?: ToolApprovalInfo[];
+  questions?: PendingQuestionInfo[];
   onHeightChange?: (height: number) => void;
   onSelectModel: (modelId: string) => void;
   onSelectThinking: (index: number) => void;
   onSend: (text: string) => Promise<void>;
   onStop: () => Promise<void>;
+  onResolveApproval?: (
+    requestId: string,
+    allow: boolean,
+    rememberPattern?: string | null,
+  ) => Promise<void>;
+  onAnswerQuestion?: (questionId: string, answer: string) => Promise<void>;
 }
 
 /**
@@ -29,11 +43,15 @@ export function ComposerBar({
   thinkingIndex,
   generating,
   disabled,
+  approvals = [],
+  questions = [],
   onHeightChange,
   onSelectModel,
   onSelectThinking,
   onSend,
   onStop,
+  onResolveApproval,
+  onAnswerQuestion,
 }: ComposerBarProps) {
   const [draft, setDraft] = useState("");
   const [modelPopoverOpen, setModelPopoverOpen] = useState(false);
@@ -78,6 +96,14 @@ export function ComposerBar({
       ref={wrapperRef}
       className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-4 pb-4 pt-2 sm:px-6 sm:pb-5"
     >
+      {onResolveApproval && onAnswerQuestion && (
+        <ChatInteractionDock
+          approvals={approvals}
+          questions={questions}
+          onResolveApproval={onResolveApproval}
+          onAnswerQuestion={onAnswerQuestion}
+        />
+      )}
       <div className="mio-slot-float pointer-events-auto mx-auto w-full max-w-[var(--mio-chat-column)] rounded-[24px] p-3.5 transition-shadow focus-within:ring-2 focus-within:ring-[var(--mio-accent)]/25">
         <textarea
           ref={textareaRef}

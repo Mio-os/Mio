@@ -135,6 +135,8 @@ export interface SessionSnapshot {
   sessionId: string;
   running: boolean;
   permission?: SessionPermissionState;
+  approvals?: ToolApprovalInfo[];
+  questions?: PendingQuestionInfo[];
   liveReplyId?: string | null;
   liveReplyParts?: ChatMessagePart[] | null;
   liveReplyRev?: number;
@@ -296,20 +298,33 @@ export interface LiveViewInfo {
   retry?: { attempt: number; maxAttempts: number; reason: string; delayMs: number } | null;
 }
 
+export interface ApprovalRememberOption {
+  pattern: string;
+  label: string;
+}
+
 export interface ToolApprovalInfo {
   id: string;
   sessionId: string;
   toolName: string;
   displayText: string;
+  rememberOption?: ApprovalRememberOption | null;
   riskWarning?: string | null;
+}
+
+export interface QuestionOptionInfo {
+  label: string;
+  description?: string | null;
 }
 
 export interface PendingQuestionInfo {
   id: string;
   question: string;
+  options?: QuestionOptionInfo[];
   header?: string | null;
   multiSelect?: boolean;
   createdAt?: number;
+  sessionId?: string;
 }
 
 export interface TodoItemInfo {

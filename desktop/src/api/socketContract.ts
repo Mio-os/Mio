@@ -114,6 +114,13 @@ export interface MioBackendClient {
   regenerateMessage(sessionId: string, messageId: string, replyId: string): Promise<void>;
   deleteMessage(sessionId: string, messageId: string): Promise<void>;
   selectVersion(sessionId: string, versionId: string): Promise<void>;
+  resolveApproval(
+    requestId: string,
+    sessionId: string,
+    allow: boolean,
+    rememberPattern?: string | null,
+  ): Promise<boolean>;
+  answerQuestion(questionId: string, sessionId: string, answer: string): Promise<boolean>;
 
   // ── 3. 用户资料与全局配置 ──
   getUserProfile(): Promise<UserProfile>;
@@ -165,6 +172,7 @@ export interface MioBackendClient {
   listToolCatalog(): Promise<ToolCatalogItem[]>;
   getToolSettings(): Promise<ToolSettings>;
   setVercelGatewayKey(value: string): Promise<void>;
+  setHanimeCookie(value: string): Promise<void>;
   getToolDescriptions(): Promise<Record<string, string>>;
   setToolDescription(toolName: string, description: string): Promise<void>;
   getWebSearchSettings(): Promise<WebSearchSettings>;
