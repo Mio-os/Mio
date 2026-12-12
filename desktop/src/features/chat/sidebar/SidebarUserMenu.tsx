@@ -1,12 +1,10 @@
 import { EntityIcon } from "@/designsystem/components/EntityIcon";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
-import type { AppPage } from "@/store/navStore";
 import type { LocalUserProfile } from "./UserProfileModal";
 
 interface SidebarUserMenuProps {
   profile: LocalUserProfile;
   avatarUrl?: string | null;
-  onSelectPage: (page: Exclude<AppPage, "chat">) => void;
   onEditProfile: () => void;
 }
 

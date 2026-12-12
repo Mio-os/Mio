@@ -1,12 +1,14 @@
-import { useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { HostDirectoryListing, HostDirectoryRoots } from "@/api/configTypes";
 import type { Workspace } from "@/api/types";
+import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { EntityIcon } from "@/designsystem/components/EntityIcon";
 import { HostDirectoryBrowserPanel } from "@/shared/hostfs/HostDirectoryBrowserPanel";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 
 interface WorkspaceSwitcherBarProps {
@@ -14,8 +16,9 @@ interface WorkspaceSwitcherBarProps {
   activeWorkspaceId: string | null;
   connected: boolean;
   onSelectWorkspace: (workspaceId: string) => void;
-  onCreateWorkspace: (name: string, path: string) => void;
+  onCreateWorkspace: (name: string, path: string) => Promise<string | null>;
   onRenameWorkspace: (workspaceId: string, name: string) => void;
+  onUpdateWorkspaceAvatar?: (workspaceId: string, avatar: string | null) => void;
   onDeleteWorkspace: (workspaceId: string) => void;
 }
 
@@ -45,13 +48,18 @@ export function WorkspaceSwitcherBar({
   onSelectWorkspace,
   onCreateWorkspace,
   onRenameWorkspace,
+  onUpdateWorkspaceAvatar,
   onDeleteWorkspace,
 }: WorkspaceSwitcherBarProps) {
   const client = useNodeStore((s) => s.client);
+  const allSessions = useChatStore((s) => s.sessions);
 
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<Workspace | null>(null);
+  const [avatarTargetId, setAvatarTargetId] = useState<string | null>(null);
+  const avatarInputRef = useRef<HTMLInputElement>(null);
 
   // 新建工作区（真实宿主机目录浏览）状态
   const [createOpen, setCreateOpen] = useState(false);
@@ -66,7 +74,19 @@ export function WorkspaceSwitcherBar({
   const [dirLoaded, setDirLoaded] = useState(false);
   const [dirLoading, setDirLoading] = useState(false);
   const [dirCreating, setDirCreating] = useState(false);
+  const [submittingWs, setSubmittingWs] = useState(false);
   const [dirError, setDirError] = useState<string | null>(null);
+
+  // 对齐安卓 ChatDrawerViewModel：按各工作区最近会话活跃度降序排列
+  const sortedWorkspaces = useMemo(() => {
+    const latestMap = new Map<string, number>();
+    for (const s of allSessions) {
+      const wsId = s.config?.workspaceId || workspaces[0]?.id || "";
+      const ts = s.updatedAt || s.createdAt || 0;
+      if (ts > (latestMap.get(wsId) ?? 0)) latestMap.set(wsId, ts);
+    }
+    return [...workspaces].sort((a, b) => (latestMap.get(b.id) ?? 0) - (latestMap.get(a.id) ?? 0));
+  }, [workspaces, allSessions]);
 
   const activeWs = workspaces.find((w) => w.id === activeWorkspaceId) ?? workspaces[0] ?? null;
 
@@ -141,12 +161,54 @@ export function WorkspaceSwitcherBar({
     }
   }
 
-  function handleConfirmCreate() {
+  async function handleRefreshDir() {
+    if (!client) return;
+    setDirLoading(true);
+    setDirError(null);
+    try {
+      const [r, ls] = await Promise.all([
+        client.browseHostRoots(""),
+        client.listHostDirectories(listing.currentPath || selectedPath, "", false),
+      ]);
+      setRoots(r);
+      setListing(ls);
+      setSelectedPath(ls.currentPath || selectedPath);
+      setDirError(ls.error ?? null);
+    } catch (e) {
+      setDirError(e instanceof Error ? e.message : "刷新目录失败");
+    } finally {
+      setDirLoading(false);
+    }
+  }
+
+  async function handleConfirmCreate() {
     const cleanName = wsName.trim();
     const cleanPath = selectedPath.trim();
-    if (!cleanName || !cleanPath) return;
-    onCreateWorkspace(cleanName, cleanPath);
-    setCreateOpen(false);
+    if (!cleanName || !cleanPath || submittingWs) return;
+    setSubmittingWs(true);
+    setDirError(null);
+    try {
+      const err = await onCreateWorkspace(cleanName, cleanPath);
+      if (err) {
+        setDirError(err);
+      } else {
+        setCreateOpen(false);
+      }
+    } finally {
+      setSubmittingWs(false);
+    }
+  }
+
+  function handleAvatarPicked(file: File | undefined) {
+    if (!file || !avatarTargetId || !onUpdateWorkspaceAvatar) return;
+    const targetId = avatarTargetId;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === "string" ? reader.result : "";
+      if (dataUrl) onUpdateWorkspaceAvatar(targetId, dataUrl);
+    };
+    reader.readAsDataURL(file);
+    setAvatarTargetId(null);
   }
 
   function commitRename(id: string) {
@@ -193,12 +255,22 @@ export function WorkspaceSwitcherBar({
           )}
         </div>
 
+        <input
+          ref={avatarInputRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => {
+            handleAvatarPicked(e.target.files?.[0]);
+            e.target.value = "";
+          }}
+        />
         <div className="mio-scroll-hidden max-h-[380px] overflow-y-auto p-2.5">
-          {workspaces.length === 0 ? (
+          {sortedWorkspaces.length === 0 ? (
             <EmptyState className="py-8" />
           ) : (
             <ul className="m-0 flex list-none flex-col gap-1 p-0">
-              {workspaces.map((ws) => {
+              {sortedWorkspaces.map((ws) => {
                 const isActive = ws.id === activeWs?.id;
                 const isEditing = editingId === ws.id;
                 return (
@@ -255,7 +327,19 @@ export function WorkspaceSwitcherBar({
                     </button>
 
                     {!isEditing && (
-                      <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+                      <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+                        {onUpdateWorkspaceAvatar && (
+                          <IconButton
+                            label={ws.avatar ? "更换或清除头像" : "设置工作区头像"}
+                            size="sm"
+                            onClick={() => {
+                              setAvatarTargetId(ws.id);
+                              avatarInputRef.current?.click();
+                            }}
+                          >
+                            <AppIcons.Image className="h-3.5 w-3.5" />
+                          </IconButton>
+                        )}
                         <IconButton
                           label="重命名工作区"
                           size="sm"
@@ -271,7 +355,7 @@ export function WorkspaceSwitcherBar({
                             label="删除工作区"
                             size="sm"
                             danger
-                            onClick={() => onDeleteWorkspace(ws.id)}
+                            onClick={() => setDeleteTarget(ws)}
                           >
                             <AppIcons.Delete className="h-3.5 w-3.5" />
                           </IconButton>
@@ -301,7 +385,7 @@ export function WorkspaceSwitcherBar({
           listing={listing}
           errorText={dirError}
           onBrowse={(p) => void browseDir(p)}
-          onRefresh={() => void browseDir(listing.currentPath || selectedPath)}
+          onRefresh={() => void handleRefreshDir()}
           onCreateDirectory={handleCreateSubdir}
           onClose={() => setCreateOpen(false)}
           topContent={
@@ -330,17 +414,34 @@ export function WorkspaceSwitcherBar({
                 </button>
                 <button
                   type="button"
-                  disabled={!wsName.trim() || !selectedPath.trim()}
-                  onClick={handleConfirmCreate}
+                  disabled={!wsName.trim() || !selectedPath.trim() || submittingWs}
+                  onClick={() => void handleConfirmCreate()}
                   className="mio-tactile cursor-pointer rounded-[10px] bg-[var(--mio-accent)] px-4 py-1.5 text-[12.5px] font-medium text-[var(--mio-accent-fg)] disabled:opacity-45"
                 >
-                  创建
+                  {submittingWs ? "创建中…" : "创建"}
                 </button>
               </div>
             </div>
           }
         />
       </ModalDialog>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title="删除工作区"
+        description={
+          deleteTarget
+            ? `确定删除工作区「${deleteTarget.name}」？此操作仅移除登记与工作区记忆，不会删除磁盘上的原始文件。`
+            : undefined
+        }
+        confirmLabel="确认删除"
+        danger
+        onConfirm={() => {
+          if (deleteTarget) onDeleteWorkspace(deleteTarget.id);
+          setDeleteTarget(null);
+        }}
+        onClose={() => setDeleteTarget(null)}
+      />
     </>
   );
 }

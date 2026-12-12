@@ -91,11 +91,16 @@ export interface ChatState {
   setSessionAssistant: (client: MioBackendClient | null, assistantId: string) => Promise<void>;
   compressSession: (client: MioBackendClient | null) => Promise<CompressResponse | null>;
   selectWorkspace: (client: MioBackendClient | null, workspaceId: string) => Promise<void>;
-  createWorkspace: (client: MioBackendClient | null, name: string, path: string) => Promise<void>;
+  createWorkspace: (client: MioBackendClient | null, name: string, path: string) => Promise<string | null>;
   renameWorkspace: (
     client: MioBackendClient | null,
     workspaceId: string,
     name: string,
+  ) => Promise<void>;
+  updateWorkspaceAvatar: (
+    client: MioBackendClient | null,
+    workspaceId: string,
+    avatar: string | null,
   ) => Promise<void>;
   deleteWorkspace: (client: MioBackendClient | null, workspaceId: string) => Promise<void>;
   selectSession: (

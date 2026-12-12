@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import type { McpServer, ToolCatalogItem } from "@/api/configTypes";
+import type { ToolCatalogItem } from "@/api/configTypes";
 import { CardGroup } from "@/designsystem/components/CardGroup";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { ListRow } from "@/designsystem/components/ListRow";
@@ -21,7 +21,6 @@ export function SessionToolsTab({ onStatus }: SessionToolsTabProps) {
   const client = useNodeStore((s) => s.client);
   const chat = useChatStore();
   const [catalog, setCatalog] = useState<ToolCatalogItem[]>([]);
-  const [mcpServers, setMcpServers] = useState<McpServer[]>([]);
   const [loading, setLoading] = useState(true);
 
   const effectiveCfg = resolveEffectiveSessionConfig(chat);
@@ -33,12 +32,10 @@ export function SessionToolsTab({ onStatus }: SessionToolsTabProps) {
     if (!client) return;
     let cancelled = false;
     setLoading(true);
-    Promise.all([client.listToolCatalog(), client.listMcpServers()])
-      .then(([items, servers]) => {
-        if (!cancelled) {
-          setCatalog(items);
-          setMcpServers(servers.filter((s) => s.enabled));
-        }
+    client
+      .listToolCatalog()
+      .then((items) => {
+        if (!cancelled) setCatalog(items);
       })
       .catch((e) => !cancelled && onStatus(null, e instanceof Error ? e.message : String(e)))
       .finally(() => !cancelled && setLoading(false));
@@ -121,34 +118,6 @@ export function SessionToolsTab({ onStatus }: SessionToolsTabProps) {
           })}
         </CardGroup>
       ))}
-
-      {mcpServers.length > 0 && (
-        <CardGroup title="MCP 服务挂载" variant="inset" padding="list" divided>
-          {mcpServers.map((srv) => {
-            const checked = enabledGroups.includes(srv.id);
-            return (
-              <ListRow
-                key={srv.id}
-                appearance="grouped"
-                leading={
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--mio-accent-soft)]/70 text-[var(--mio-accent)]">
-                    <AppIcons.Plugin className="h-[17px] w-[17px]" />
-                  </span>
-                }
-                title={srv.name}
-                subtitle={<span className="font-mono">{srv.transport} · {srv.url || srv.command}</span>}
-                trailing={
-                  <TactileSwitch
-                    checked={checked}
-                    onChange={(v) => void handleToggle(srv.id, v)}
-                    label={srv.name}
-                  />
-                }
-              />
-            );
-          })}
-        </CardGroup>
-      )}
     </div>
   );
 }

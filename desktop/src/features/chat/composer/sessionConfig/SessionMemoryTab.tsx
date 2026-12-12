@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import type { MemoryCategory, MemoryFile } from "@/api/configTypes";
+import type { MemoryCategory, MemoryFile, TavernPreset } from "@/api/configTypes";
 import { CardGroup } from "@/designsystem/components/CardGroup";
+import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { ListRow } from "@/designsystem/components/ListRow";
@@ -37,24 +38,41 @@ export function SessionMemoryTab({
 
   const [category, setCategory] = useState<MemoryCategory>("PROFILE");
   const [files, setFiles] = useState<MemoryFile[]>([]);
+  const [presets, setPresets] = useState<TavernPreset[]>([]);
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState("");
   const [editing, setEditing] = useState<{ name: string; content: string } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<MemoryFile | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
-  const scope = { type: "WORKSPACE" as const, id: workspaceId };
+  const effectiveWorkspaceId = workspaceId || "default";
+  const scope = { type: "WORKSPACE" as const, id: effectiveWorkspaceId };
+  const chatModels = chat.models.filter((m) => m.type === "CHAT");
 
   async function reload() {
-    if (!client || !workspaceId) return;
+    if (!client) return;
     const all = await client.listMemoryFiles(scope);
     setFiles(all.filter((f) => f.category === category));
   }
 
   useEffect(() => {
     reload().catch((e) => onStatus(null, e instanceof Error ? e.message : String(e)));
-  }, [client, workspaceId, category]);
+  }, [client, effectiveWorkspaceId, category]);
+
+  useEffect(() => {
+    if (!client) return;
+    let cancelled = false;
+    client
+      .listPresets()
+      .then((list) => !cancelled && setPresets(list))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [client]);
 
   async function handleCreate() {
-    if (!client || !workspaceId || !newName.trim()) return;
+    if (!client || !newName.trim()) return;
     const name = newName.trim();
     await client.writeMemoryFile(scope, category, name, "");
     setNewName("");
@@ -64,31 +82,80 @@ export function SessionMemoryTab({
   }
 
   async function handleSaveEdit() {
-    if (!client || !workspaceId || !editing) return;
+    if (!client || !editing) return;
     await client.writeMemoryFile(scope, category, editing.name, editing.content);
     setEditing(null);
     await reload();
     onStatus("工作区记忆已保存");
   }
 
+  async function handleConfirmDelete() {
+    if (!client || !deleteTarget) return;
+    setDeleting(true);
+    try {
+      await client.deleteMemoryFile(scope, category, deleteTarget.name);
+      setDeleteTarget(null);
+      await reload();
+      onStatus("记忆文件已删除");
+    } catch (e) {
+      onStatus(null, e instanceof Error ? e.message : String(e));
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   return (
     <div className="flex flex-col gap-4">
-      <CardGroup
-        title="提取策略"
-        variant="inset"
-        bodyClassName="flex items-center justify-between gap-3"
-      >
-        <div className="min-w-0">
-          <div className="text-[13px] font-medium text-[var(--mio-text)]">本会话每轮自动提取记忆</div>
-          <div className="text-[11.5px] text-[var(--mio-text-muted)]">
-            归属工作区：{workspaceName || "默认工作区"}
+      <CardGroup title="提取策略" variant="inset" bodyClassName="flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-[13px] font-medium text-[var(--mio-text)]">本会话每轮自动提取记忆</div>
+            <div className="text-[11.5px] text-[var(--mio-text-muted)]">
+              归属工作区：{workspaceName || "默认工作区"}
+            </div>
           </div>
+          <TactileSwitch
+            checked={effectiveCfg.memoryAutoExtract ?? false}
+            onChange={(v) => void chat.updateSessionConfig(client, { memoryAutoExtract: v })}
+            label="每轮自动提取记忆"
+          />
         </div>
-        <TactileSwitch
-          checked={effectiveCfg.memoryAutoExtract ?? false}
-          onChange={(v) => void chat.updateSessionConfig(client, { memoryAutoExtract: v })}
-          label="每轮自动提取记忆"
-        />
+        <div className="grid grid-cols-2 gap-3">
+          <FieldLabel label="提取模型">
+            <select
+              value={effectiveCfg.memoryExtractModelId ?? ""}
+              onChange={(e) => {
+                onStatus(null, null);
+                void chat.updateSessionConfig(client, { memoryExtractModelId: e.target.value });
+              }}
+              className={FIELD_CLS}
+            >
+              <option value="">跟随当前聊天模型</option>
+              {chatModels.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name || m.wireId}
+                </option>
+              ))}
+            </select>
+          </FieldLabel>
+          <FieldLabel label="提取预设">
+            <select
+              value={effectiveCfg.memoryExtractPresetId ?? ""}
+              onChange={(e) => {
+                onStatus(null, null);
+                void chat.updateSessionConfig(client, { memoryExtractPresetId: e.target.value });
+              }}
+              className={FIELD_CLS}
+            >
+              <option value="">跟随默认提取预设</option>
+              {presets.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name || p.id}
+                </option>
+              ))}
+            </select>
+          </FieldLabel>
+        </div>
       </CardGroup>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -198,10 +265,7 @@ export function SessionMemoryTab({
                       label="删除记忆"
                       size="sm"
                       danger
-                      onClick={() =>
-                        client &&
-                        void client.deleteMemoryFile(scope, category, f.name).then(() => reload())
-                      }
+                      onClick={() => setDeleteTarget(f)}
                     >
                       <AppIcons.Delete className="h-3.5 w-3.5" />
                     </IconButton>
@@ -212,6 +276,21 @@ export function SessionMemoryTab({
           )}
         </CardGroup>
       )}
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title="删除工作区记忆？"
+        description={
+          deleteTarget
+            ? `确定删除记忆文件「${deleteTarget.name}」？此操作不可撤销。`
+            : undefined
+        }
+        confirmLabel="删除"
+        danger
+        busy={deleting}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => void handleConfirmDelete()}
+      />
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { hasNodeCapability } from "@/api/capabilities";
 import type { ActiveBackgroundRun, BackgroundJobSnapshot } from "@/api/configTypes";
 import type { ChatSession } from "@/api/types";
 import { showToast } from "@/designsystem";
+import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
@@ -10,6 +11,7 @@ import { Popover } from "@/designsystem/components/Popover";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
+import { BackgroundJobCard, formatShortTime } from "./BackgroundJobCard";
 
 interface BackgroundCenterPopoverProps {
   open: boolean;
@@ -21,26 +23,6 @@ interface BackgroundCenterPopoverProps {
 }
 
 type DetailDialog = null | "subagents" | "jobs";
-
-function formatShortTime(ts?: number): string {
-  if (!ts) return "";
-  const d = new Date(ts);
-  const hh = String(d.getHours()).padStart(2, "0");
-  const mi = String(d.getMinutes()).padStart(2, "0");
-  const ss = String(d.getSeconds()).padStart(2, "0");
-  return `${hh}:${mi}:${ss}`;
-}
-
-function formatJobState(state: string): { label: string; running: boolean; danger: boolean } {
-  const s = state.toLowerCase();
-  if (s === "running") return { label: "运行中", running: true, danger: false };
-  if (s === "completed" || s === "succeeded" || s === "done") {
-    return { label: "已完成", running: false, danger: false };
-  }
-  if (s === "failed" || s === "error") return { label: "失败", running: false, danger: true };
-  if (s === "cancelled" || s === "canceled") return { label: "已取消", running: false, danger: false };
-  return { label: state, running: false, danger: false };
-}
 
 /**
  * 右上角后台中心（1:1 对齐安卓 `BackgroundCenterButton.kt`）：
@@ -76,6 +58,8 @@ export function BackgroundCenterPopover({
   const [expandedJobId, setExpandedJobId] = useState<string | null>(null);
   const [jobOutputs, setJobOutputs] = useState<Record<string, string>>({});
   const [loadingOutputId, setLoadingOutputId] = useState<string | null>(null);
+  const [deleteSubTarget, setDeleteSubTarget] = useState<ChatSession | null>(null);
+  const [deletingSub, setDeletingSub] = useState(false);
 
   const refresh = useCallback(async () => {
     if (!client) {
@@ -100,9 +84,10 @@ export function BackgroundCenterPopover({
     }
 
     if (jobsRes.status === "fulfilled") {
+      // 严格对齐安卓 BackgroundCenterViewModel：新对话（无父会话）不混入其他会话的后台作业
       const scopedJobs = parentSessionId
         ? jobsRes.value.filter((j) => !j.sessionId || j.sessionId === parentSessionId)
-        : jobsRes.value;
+        : [];
       setJobs(scopedJobs);
     } else {
       errors.push(`后台作业：${jobsRes.reason instanceof Error ? jobsRes.reason.message : String(jobsRes.reason)}`);
@@ -123,7 +108,9 @@ export function BackgroundCenterPopover({
   }, [refresh, backgroundRevision, open, dialog]);
 
   const runningSubagents = subagents.filter((sub) => Boolean(generatingSessions[sub.id])).length;
-  const runningJobs = jobs.filter((j) => j.state.toLowerCase() === "running").length;
+  const runningJobsList = jobs.filter((j) => j.state.toLowerCase() === "running");
+  const finishedJobsList = jobs.filter((j) => j.state.toLowerCase() !== "running");
+  const runningJobs = runningJobsList.length;
   const totalActiveCount = runningSubagents + runningJobs + automations.length;
 
   useEffect(() => {
@@ -312,7 +299,7 @@ export function BackgroundCenterPopover({
                           label="删除子代理"
                           size="sm"
                           danger
-                          onClick={() => void deleteSession(client, sub.id).then(() => refresh())}
+                          onClick={() => setDeleteSubTarget(sub)}
                         >
                           <AppIcons.Delete className="h-3.5 w-3.5" />
                         </IconButton>
@@ -394,98 +381,79 @@ export function BackgroundCenterPopover({
           {jobs.length === 0 && automations.length === 0 ? (
             <EmptyState className="py-8" />
           ) : (
-            jobs.length > 0 && (
-              <div className="space-y-2">
-                {automations.length > 0 && (
+            <>
+              {runningJobsList.length > 0 && (
+                <div className="space-y-2">
                   <div className="px-1 text-[11.5px] font-medium text-[var(--mio-text-muted)]">
-                    后台作业 ({jobs.length})
+                    进行中 ({runningJobsList.length})
                   </div>
-                )}
-                {jobs.map((job) => {
-                  const st = formatJobState(job.state);
-                  const expanded = expandedJobId === job.id;
-                  const output = jobOutputs[job.id];
-                  const loadingOut = loadingOutputId === job.id;
-                  return (
-                    <div
+                  {runningJobsList.map((job) => (
+                    <BackgroundJobCard
                       key={job.id}
-                      className="rounded-[12px] border border-[var(--mio-border)]/70 p-3 text-[12.5px]"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="min-w-0 flex-1">
-                          <div className="truncate font-medium text-[var(--mio-text)]">
-                            {job.title || job.command || job.id}
-                          </div>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-[var(--mio-text-muted)]">
-                            <span
-                              className={
-                                st.danger
-                                  ? "font-medium text-[var(--mio-danger)]"
-                                  : st.running
-                                    ? "font-medium text-[var(--mio-accent)]"
-                                    : ""
-                              }
-                            >
-                              {st.label}
-                            </span>
-                            {typeof job.exit === "number" && (
-                              <span className="font-mono">exit={job.exit}</span>
-                            )}
-                            {job.startedAt && (
-                              <span className="font-mono">{formatShortTime(job.startedAt)}</span>
-                            )}
-                          </div>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => toggleJobOutput(job.id)}
-                            className="mio-tactile cursor-pointer rounded-[8px] border border-[var(--mio-border)]/70 px-2.5 py-1 text-[11.5px] text-[var(--mio-text-muted)]"
-                          >
-                            {expanded ? "收起输出" : "查看输出"}
-                          </button>
-                          {st.running && client && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                void client.cancelBackgroundJob(job.id).then(() => refresh())
-                              }
-                              className="mio-tactile cursor-pointer rounded-[8px] bg-[var(--mio-danger-soft)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--mio-danger)]"
-                            >
-                              取消
-                            </button>
-                          )}
-                        </div>
-                      </div>
+                      job={job}
+                      expanded={expandedJobId === job.id}
+                      output={jobOutputs[job.id]}
+                      loadingOutput={loadingOutputId === job.id}
+                      canCancel={Boolean(client)}
+                      onToggleOutput={() => toggleJobOutput(job.id)}
+                      onRefreshOutput={() => void fetchJobOutput(job.id)}
+                      onCancel={() =>
+                        client && void client.cancelBackgroundJob(job.id).then(() => refresh())
+                      }
+                    />
+                  ))}
+                </div>
+              )}
 
-                      {expanded && (
-                        <div className="mt-2.5 space-y-1.5">
-                          <div className="flex items-center justify-between text-[11px] text-[var(--mio-text-muted)]">
-                            <span className="truncate font-mono">{job.command || job.id}</span>
-                            <button
-                              type="button"
-                              disabled={loadingOut}
-                              onClick={() => void fetchJobOutput(job.id)}
-                              className="mio-tactile cursor-pointer text-[var(--mio-accent)] disabled:opacity-45"
-                            >
-                              {loadingOut ? "读取中…" : "刷新输出"}
-                            </button>
-                          </div>
-                          <pre className="mio-slot-code-block mio-scroll-hidden m-0 max-h-[200px] select-text overflow-auto rounded-[10px] px-3 py-2 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap break-all text-[var(--mio-text)]">
-                            {loadingOut && output === undefined
-                              ? "正在读取输出…"
-                              : output || "（暂无输出）"}
-                          </pre>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )
+              {finishedJobsList.length > 0 && (
+                <div className="space-y-2">
+                  <div className="px-1 text-[11.5px] font-medium text-[var(--mio-text-muted)]">
+                    已结束 ({finishedJobsList.length})
+                  </div>
+                  {finishedJobsList.map((job) => (
+                    <BackgroundJobCard
+                      key={job.id}
+                      job={job}
+                      expanded={expandedJobId === job.id}
+                      output={jobOutputs[job.id]}
+                      loadingOutput={loadingOutputId === job.id}
+                      canCancel={false}
+                      onToggleOutput={() => toggleJobOutput(job.id)}
+                      onRefreshOutput={() => void fetchJobOutput(job.id)}
+                      onCancel={() => {}}
+                    />
+                  ))}
+                </div>
+              )}
+            </>
           )}
         </div>
       </ModalDialog>
+
+      <ConfirmDialog
+        open={deleteSubTarget !== null}
+        title="删除子代理会话？"
+        description={
+          deleteSubTarget
+            ? `确定删除子代理「${deleteSubTarget.title || deleteSubTarget.id}」及其全部记录？此操作不可撤销。`
+            : undefined
+        }
+        confirmLabel="删除"
+        danger
+        busy={deletingSub}
+        onClose={() => setDeleteSubTarget(null)}
+        onConfirm={async () => {
+          if (!client || !deleteSubTarget) return;
+          setDeletingSub(true);
+          try {
+            await deleteSession(client, deleteSubTarget.id);
+            setDeleteSubTarget(null);
+            await refresh();
+          } finally {
+            setDeletingSub(false);
+          }
+        }}
+      />
     </>
   );
 }

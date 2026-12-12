@@ -138,7 +138,17 @@ export const useChatStore = create<ChatState>((set, get) => ({
         client.getGlobalConfig(),
       ]);
 
-    const activeWorkspaceId = workspaces[0]?.id ?? null;
+    const savedWsId = (() => {
+      try {
+        return localStorage.getItem("mio.desktop.lastWorkspaceId");
+      } catch {
+        return null;
+      }
+    })();
+    const activeWorkspaceId =
+      (savedWsId && workspaces.some((w) => w.id === savedWsId) ? savedWsId : null) ??
+      workspaces[0]?.id ??
+      null;
     const scopedSessions = filterSessionsByWorkspace(sessions, workspaces, activeWorkspaceId);
     const preferredSession =
       (selection.restoreLastSession !== false && selection.sessionId
@@ -270,6 +280,11 @@ export const useChatStore = create<ChatState>((set, get) => ({
   async selectWorkspace(client, workspaceId) {
     const state = get();
     if (state.activeWorkspaceId === workspaceId) return;
+    try {
+      localStorage.setItem("mio.desktop.lastWorkspaceId", workspaceId);
+    } catch {
+      // ignore storage errors
+    }
     const scoped = filterSessionsByWorkspace(state.sessions, state.workspaces, workspaceId);
     const first = scoped[0] ?? null;
     set({ activeWorkspaceId: workspaceId });
@@ -279,10 +294,15 @@ export const useChatStore = create<ChatState>((set, get) => ({
   async createWorkspace(client, name, path) {
     const cleanName = name.trim();
     const cleanPath = path.trim();
-    if (!client || !cleanName || !cleanPath) return;
+    if (!client || !cleanName || !cleanPath) return "名称与目录不能为空";
     try {
       const created = await client.createWorkspace(cleanName, cleanPath);
       const workspaces = await client.listWorkspaces();
+      try {
+        localStorage.setItem("mio.desktop.lastWorkspaceId", created.id);
+      } catch {
+        // ignore
+      }
       set({
         workspaces: workspaces.length > 0 ? workspaces : [created, ...get().workspaces],
         activeWorkspaceId: created.id,
@@ -292,9 +312,13 @@ export const useChatStore = create<ChatState>((set, get) => ({
         messages: [],
         versions: {},
         liveReply: null,
+        liveView: null,
       });
+      return null;
     } catch (err) {
-      set({ bannerError: err instanceof Error ? err.message : String(err) });
+      const msg = err instanceof Error ? err.message : String(err);
+      set({ bannerError: msg });
+      return msg;
     }
   },
 
@@ -311,17 +335,39 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
   },
 
+  async updateWorkspaceAvatar(client, workspaceId, avatar) {
+    if (!client) return;
+    try {
+      const nextAvatar = avatar ?? "";
+      await client.updateWorkspaceAvatar(workspaceId, nextAvatar);
+      set((s) => ({
+        workspaces: s.workspaces.map((w) =>
+          w.id === workspaceId ? { ...w, avatar: nextAvatar } : w,
+        ),
+      }));
+    } catch (err) {
+      set({ bannerError: `更新工作区头像失败：${err instanceof Error ? err.message : String(err)}` });
+    }
+  },
+
   async deleteWorkspace(client, workspaceId) {
     if (!client) return;
     try {
       await client.deleteWorkspace(workspaceId);
+      // 同步清理该工作区的记忆空间（对齐安卓 ChatDrawerViewModel）
+      await client.deleteMemoryScope({ type: "WORKSPACE", id: workspaceId }).catch(() => {});
+      const wasActive = get().activeWorkspaceId === workspaceId;
       const remaining = get().workspaces.filter((w) => w.id !== workspaceId);
-      const nextWsId =
-        get().activeWorkspaceId === workspaceId
-          ? (remaining[0]?.id ?? null)
-          : get().activeWorkspaceId;
+      const nextWsId = wasActive ? (remaining[0]?.id ?? null) : get().activeWorkspaceId;
+      if (wasActive && nextWsId) {
+        try {
+          localStorage.setItem("mio.desktop.lastWorkspaceId", nextWsId);
+        } catch {
+          // ignore
+        }
+      }
       set({ workspaces: remaining, activeWorkspaceId: nextWsId });
-      if (get().activeWorkspaceId !== workspaceId) return;
+      if (!wasActive) return;
       const scoped = filterSessionsByWorkspace(get().sessions, remaining, nextWsId);
       await get().selectSession(client, scoped[0]?.id ?? null);
     } catch (err) {

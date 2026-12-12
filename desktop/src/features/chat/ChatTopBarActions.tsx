@@ -33,8 +33,11 @@ export function ChatTopBarLeftActions({
   const openPopover = useNavStore((s) => s.chatTopPopover);
   const setOpenPopover = useNavStore((s) => s.setChatTopPopover);
 
+  const effectiveCfg = resolveEffectiveSessionConfig(chat);
+  const resolvedWorkspaceId = effectiveCfg.workspaceId || chat.activeWorkspaceId || "";
   const activeWorkspace =
-    chat.workspaces.find((w) => w.id === chat.activeWorkspaceId) ?? chat.workspaces[0] ?? null;
+    chat.workspaces.find((w) => w.id === resolvedWorkspaceId) ?? chat.workspaces[0] ?? null;
+  const resolvedWorkspacePath = activeWorkspace?.path || effectiveCfg.workspaceCwd || "";
   const isGeneratingCurrent = Boolean(
     chat.activeSessionId && chat.generatingSessions[chat.activeSessionId],
   );
@@ -135,7 +138,7 @@ export function ChatTopBarLeftActions({
           onClose={() => setOpenPopover(null)}
           view={viewMode}
           onSelectView={setViewMode}
-          workspacePath={activeWorkspace?.path ?? ""}
+          workspacePath={resolvedWorkspacePath}
         />
       </div>
     </>
@@ -163,12 +166,13 @@ export function ChatTopBarRightActions({
   const [sessionConfigTab, setSessionConfigTab] = useState<SessionConfigTab | null>(null);
   const [compressing, setCompressing] = useState(false);
 
-  const activeWorkspace =
-    chat.workspaces.find((w) => w.id === chat.activeWorkspaceId) ?? chat.workspaces[0] ?? null;
   const activeSession = chat.activeSessionId
     ? chat.sessions.find((s) => s.id === chat.activeSessionId) ?? null
     : null;
   const effectiveCfg = resolveEffectiveSessionConfig(chat);
+  const resolvedWorkspaceId = effectiveCfg.workspaceId || chat.activeWorkspaceId || "";
+  const activeWorkspace =
+    chat.workspaces.find((w) => w.id === resolvedWorkspaceId) ?? chat.workspaces[0] ?? null;
   const activeModel = chat.models.find((m) => m.id === chat.selectedModelId) ?? null;
   const thinkingCfg = resolveThinkingConfig(activeModel, chat.providers);
   const thinkingLabel =
@@ -184,6 +188,10 @@ export function ChatTopBarRightActions({
 
   async function handleCompressNow() {
     if (!node.client || compressing) return;
+    if (!chat.activeSessionId) {
+      showToast("当前尚无历史对话可压缩", "info");
+      return;
+    }
     setCompressing(true);
     try {
       const res = await chat.compressSession(node.client);
@@ -239,7 +247,7 @@ export function ChatTopBarRightActions({
       <SessionConfigModal
         openTab={sessionConfigTab}
         onChangeTab={setSessionConfigTab}
-        workspaceId={activeWorkspace?.id ?? ""}
+        workspaceId={activeWorkspace?.id || "default"}
         workspaceName={activeWorkspace?.name ?? ""}
         modelName={activeModel ? activeModel.name || activeModel.wireId : ""}
         thinkingLevels={thinkingCfg.levels}

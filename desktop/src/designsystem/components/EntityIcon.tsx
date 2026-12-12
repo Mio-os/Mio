@@ -40,7 +40,7 @@ export function EntityIcon({
   const radiusClass = shape === "circle" ? "rounded-full" : "rounded-[12px]";
   const fontSize = Math.round(size * 0.42);
   const imgSrc = image?.trim() || "";
-  const isImageUrl = /^(https?:\/\/|data:image\/|\/)/i.test(imgSrc);
+  const isImageUrl = /^(https?:\/\/|data:image\/|blob:|\/)/i.test(imgSrc);
   const providerAsset =
     !isImageUrl && brandType === "provider" ? resolveProviderBrandAsset(name) : null;
 

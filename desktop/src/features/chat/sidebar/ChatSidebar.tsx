@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ChatSession, Workspace } from "@/api/types";
 import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
+import { EmptyState } from "@/designsystem/components/EmptyState";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { ResizeHandle } from "@/designsystem/components/ResizeHandle";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
@@ -25,8 +26,9 @@ interface ChatSidebarProps {
   generatingSessions: Record<string, boolean>;
   connected: boolean;
   onSelectWorkspace: (workspaceId: string) => void;
-  onCreateWorkspace: (name: string, path: string) => void;
+  onCreateWorkspace: (name: string, path: string) => Promise<string | null>;
   onRenameWorkspace: (workspaceId: string, name: string) => void;
+  onUpdateWorkspaceAvatar?: (workspaceId: string, avatar: string | null) => void;
   onDeleteWorkspace: (workspaceId: string) => void;
   onSelectSession: (id: string) => void;
   onRenameSession: (id: string, title: string) => void;
@@ -35,7 +37,6 @@ interface ChatSidebarProps {
   onDeleteSession: (id: string) => void;
   onBatchPinSessions?: (ids: string[], pinned: boolean) => void;
   onBatchDeleteSessions?: (ids: string[]) => void;
-  onSelectDockPage: (page: Exclude<AppPage, "chat">) => void;
   widthOverride?: number;
   onResizingChange?: (resizing: boolean) => void;
 }
@@ -124,8 +125,8 @@ function groupSessionsByTimeline(sessions: ChatSession[]): SessionGroup[] {
 /**
  * 桌面端主聊天左侧边栏（三层极简结构）：
  * 1. 顶部 = 工作区切换头（无分割线）；
- * 2. 中部 = 当前工作区聊天目录；
- * 3. 左下角 = 用户头像、名称与上下双箭头（点击向上弹出用户信息与 主页/桌宠/创作库/设置 入口）。
+ * 2. 中部 = 当前工作区时间线会话目录（支持右键菜单、悬浮快捷钮与批量管理）；
+ * 3. 左下角 = 用户头像、名称与个人资料编辑弹窗入口。
  */
 export function ChatSidebar({
   workspaces,
@@ -138,6 +139,7 @@ export function ChatSidebar({
   onSelectWorkspace,
   onCreateWorkspace,
   onRenameWorkspace,
+  onUpdateWorkspaceAvatar,
   onDeleteWorkspace,
   onSelectSession,
   onRenameSession,
@@ -146,7 +148,6 @@ export function ChatSidebar({
   onDeleteSession,
   onBatchPinSessions,
   onBatchDeleteSessions,
-  onSelectDockPage,
   widthOverride,
   onResizingChange,
 }: ChatSidebarProps) {
@@ -156,6 +157,9 @@ export function ChatSidebar({
   const [batchMode, setBatchMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [confirmBatchDelete, setConfirmBatchDelete] = useState(false);
+  const [ctxMenu, setCtxMenu] = useState<{ session: ChatSession; x: number; y: number } | null>(
+    null,
+  );
   const [profile, setProfile] = useState<LocalUserProfile>(() => readCachedUserProfile());
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
@@ -219,6 +223,17 @@ export function ChatSidebar({
     if (sessions.length === 0) setBatchMode(false);
   }, [sessions]);
 
+  useEffect(() => {
+    if (!ctxMenu) return;
+    const close = () => setCtxMenu(null);
+    window.addEventListener("mousedown", close);
+    window.addEventListener("resize", close);
+    return () => {
+      window.removeEventListener("mousedown", close);
+      window.removeEventListener("resize", close);
+    };
+  }, [ctxMenu]);
+
   function toggleSelectId(id: string) {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   }
@@ -260,6 +275,15 @@ export function ChatSidebar({
         ) : (
           <div
             onClick={() => (batchMode ? toggleSelectId(s.id) : onSelectSession(s.id))}
+            onContextMenu={(e) => {
+              if (batchMode) return;
+              e.preventDefault();
+              setCtxMenu({
+                session: s,
+                x: Math.min(e.clientX, window.innerWidth - 176),
+                y: Math.min(e.clientY, window.innerHeight - 210),
+              });
+            }}
             style={
               active || (batchMode && checked)
                 ? {
@@ -366,6 +390,7 @@ export function ChatSidebar({
           onSelectWorkspace={onSelectWorkspace}
           onCreateWorkspace={onCreateWorkspace}
           onRenameWorkspace={onRenameWorkspace}
+          onUpdateWorkspaceAvatar={onUpdateWorkspaceAvatar}
           onDeleteWorkspace={onDeleteWorkspace}
         />
 
@@ -395,7 +420,9 @@ export function ChatSidebar({
         )}
 
         <div className="mio-scroll-hidden min-h-0 flex-1 overflow-y-auto px-2 pb-3 pt-0.5">
-          {groups.length > 0 && (
+          {groups.length === 0 ? (
+            <EmptyState className="py-10" />
+          ) : (
             <div className="flex flex-col gap-1">
               {groups.map((group, gi) => (
                 <div key={group.key}>
@@ -461,14 +488,86 @@ export function ChatSidebar({
           </div>
         )}
 
-        {/* 3. 左下角：用户头像名称 + 上下双箭头（点击向上弹出账户与功能菜单） */}
+        {/* 3. 左下角：用户头像与个人资料编辑入口 */}
         <SidebarUserMenu
           profile={profile}
           avatarUrl={avatarUrl}
-          onSelectPage={onSelectDockPage}
           onEditProfile={() => setProfileModalOpen(true)}
         />
       </aside>
+
+      {ctxMenu && (
+        <div
+          style={{ left: ctxMenu.x, top: ctxMenu.y }}
+          onMouseDown={(e) => e.stopPropagation()}
+          className="mio-slot-float mio-pop-in fixed z-50 flex w-[164px] flex-col gap-0.5 rounded-[14px] p-1.5 text-[12.5px]"
+        >
+          {(onBatchPinSessions || onBatchDeleteSessions) && (
+            <button
+              type="button"
+              onClick={() => {
+                setBatchMode(true);
+                setSelectedIds([ctxMenu.session.id]);
+                setCtxMenu(null);
+              }}
+              className="mio-pressable flex cursor-pointer items-center gap-2 rounded-[9px] px-2.5 py-1.5 text-left text-[var(--mio-text)]"
+            >
+              <AppIcons.BatchSelect className="h-3.5 w-3.5 text-[var(--mio-text-muted)]" />
+              <span>多选</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              onTogglePin(ctxMenu.session.id, !ctxMenu.session.pinned);
+              setCtxMenu(null);
+            }}
+            className="mio-pressable flex cursor-pointer items-center gap-2 rounded-[9px] px-2.5 py-1.5 text-left text-[var(--mio-text)]"
+          >
+            {ctxMenu.session.pinned ? (
+              <AppIcons.Unpin className="h-3.5 w-3.5 text-[var(--mio-text-muted)]" />
+            ) : (
+              <AppIcons.Pin className="h-3.5 w-3.5 text-[var(--mio-text-muted)]" />
+            )}
+            <span>{ctxMenu.session.pinned ? "取消置顶" : "置顶"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              startRename(ctxMenu.session);
+              setCtxMenu(null);
+            }}
+            className="mio-pressable flex cursor-pointer items-center gap-2 rounded-[9px] px-2.5 py-1.5 text-left text-[var(--mio-text)]"
+          >
+            <AppIcons.Edit className="h-3.5 w-3.5 text-[var(--mio-text-muted)]" />
+            <span>重命名</span>
+          </button>
+          {onBranchSession && (
+            <button
+              type="button"
+              onClick={() => {
+                onBranchSession(ctxMenu.session.id);
+                setCtxMenu(null);
+              }}
+              className="mio-pressable flex cursor-pointer items-center gap-2 rounded-[9px] px-2.5 py-1.5 text-left text-[var(--mio-text)]"
+            >
+              <AppIcons.Branch className="h-3.5 w-3.5 text-[var(--mio-text-muted)]" />
+              <span>创建分支</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              onDeleteSession(ctxMenu.session.id);
+              setCtxMenu(null);
+            }}
+            className="mio-pressable flex cursor-pointer items-center gap-2 rounded-[9px] px-2.5 py-1.5 text-left text-[var(--mio-danger)]"
+          >
+            <AppIcons.Delete className="h-3.5 w-3.5" />
+            <span>删除</span>
+          </button>
+        </div>
+      )}
 
       <UserProfileModal
         open={profileModalOpen}

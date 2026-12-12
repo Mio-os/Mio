@@ -1,9 +1,16 @@
 import { useEffect, useState } from "react";
-import type { KnowledgeBase, RegexGroupWithCount, TavernPreset, WorkEnv } from "@/api/configTypes";
+import type {
+  AdvancedImageProfile,
+  KnowledgeBase,
+  RegexGroupWithCount,
+  TavernPreset,
+  VideoProfile,
+  WorkEnv,
+} from "@/api/configTypes";
 import { CardGroup } from "@/designsystem/components/CardGroup";
 import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { FIELD_CLS, FieldLabel, GHOST_BTN_CLS } from "@/designsystem";
+import { FIELD_CLS, FieldLabel } from "@/designsystem";
 import { resolveEffectiveSessionConfig, useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 
@@ -22,6 +29,8 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
   const [regexGroups, setRegexGroups] = useState<RegexGroupWithCount[]>([]);
   const [kbs, setKbs] = useState<KnowledgeBase[]>([]);
   const [workEnvs, setWorkEnvs] = useState<WorkEnv[]>([]);
+  const [imageProfiles, setImageProfiles] = useState<AdvancedImageProfile[]>([]);
+  const [videoProfiles, setVideoProfiles] = useState<VideoProfile[]>([]);
   const [loading, setLoading] = useState(true);
 
   const activeSession = chat.activeSessionId
@@ -30,6 +39,8 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
   const effectiveCfg = resolveEffectiveSessionConfig(chat);
   const selectedAssistantId = activeSession?.assistantId ?? effectiveCfg.defaultAssistantId ?? "";
   const selectedRegexIds = effectiveCfg.regexGroupIds ?? [];
+  const chatModels = chat.models.filter((m) => m.type === "CHAT");
+  const imageModels = chat.models.filter((m) => m.type === "IMAGE");
 
   useEffect(() => {
     if (!client) return;
@@ -41,14 +52,18 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
       client.listRegexGroups(),
       client.listKnowledgeBases(),
       client.listWorkEnvs(),
+      client.listImageProfiles().catch(() => [] as AdvancedImageProfile[]),
+      client.listVideoProfiles().catch(() => [] as VideoProfile[]),
     ])
-      .then(([a, p, rg, k, w]) => {
+      .then(([a, p, rg, k, w, imgs, vids]) => {
         if (cancelled) return;
         useChatStore.setState({ assistants: a });
         setPresets(p);
         setRegexGroups(rg);
         setKbs(k);
         setWorkEnvs(w.filter((env) => env.kind !== "HOST_DIRECT"));
+        setImageProfiles(imgs);
+        setVideoProfiles(vids);
       })
       .catch((e) => !cancelled && onStatus(null, e instanceof Error ? e.message : String(e)))
       .finally(() => !cancelled && setLoading(false));
@@ -63,12 +78,6 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
       : [...selectedRegexIds, groupId];
     onStatus(null, null);
     await chat.updateSessionConfig(client, { regexGroupIds: next });
-  }
-
-  async function handleReset() {
-    onStatus(null, null);
-    const res = await chat.resetSessionConfig(client);
-    if (res) onStatus("已恢复继承全局默认基线");
   }
 
   if (loading) {
@@ -166,6 +175,80 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
         )}
       </CardGroup>
 
+      <CardGroup title="调用绑定" variant="inset" bodyClassName="flex flex-col gap-3">
+        <FieldLabel label="简单生图模型">
+          <select
+            value={effectiveCfg.imageModelId ?? ""}
+            onChange={(e) => {
+              onStatus(null, null);
+              void chat.updateSessionConfig(client, { imageModelId: e.target.value });
+            }}
+            className={FIELD_CLS}
+          >
+            <option value="">未绑定生图模型</option>
+            {imageModels.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name || m.wireId}
+              </option>
+            ))}
+          </select>
+        </FieldLabel>
+
+        <FieldLabel label="高级图片配置">
+          <select
+            value={effectiveCfg.advancedImageProfileId ?? ""}
+            onChange={(e) => {
+              onStatus(null, null);
+              void chat.updateSessionConfig(client, { advancedImageProfileId: e.target.value });
+            }}
+            className={FIELD_CLS}
+          >
+            <option value="">未绑定高级图片配置</option>
+            {imageProfiles.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name || p.wireId}
+              </option>
+            ))}
+          </select>
+        </FieldLabel>
+
+        <FieldLabel label="视频生成配置">
+          <select
+            value={effectiveCfg.videoProfileId ?? ""}
+            onChange={(e) => {
+              onStatus(null, null);
+              void chat.updateSessionConfig(client, { videoProfileId: e.target.value });
+            }}
+            className={FIELD_CLS}
+          >
+            <option value="">未绑定视频生成配置</option>
+            {videoProfiles.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name || p.wireId}
+              </option>
+            ))}
+          </select>
+        </FieldLabel>
+
+        <FieldLabel label="压缩模型">
+          <select
+            value={effectiveCfg.compressModelId ?? ""}
+            onChange={(e) => {
+              onStatus(null, null);
+              void chat.updateSessionConfig(client, { compressModelId: e.target.value });
+            }}
+            className={FIELD_CLS}
+          >
+            <option value="">跟随当前聊天模型</option>
+            {chatModels.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name || m.wireId}
+              </option>
+            ))}
+          </select>
+        </FieldLabel>
+      </CardGroup>
+
       <CardGroup title="工作区与外部能力绑定" variant="inset" bodyClassName="flex flex-col gap-3">
 
         <FieldLabel label="知识库">
@@ -218,15 +301,6 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
           />
         </div>
       </CardGroup>
-
-      {chat.activeSessionId && (
-        <div className="flex justify-end">
-          <button type="button" onClick={() => void handleReset()} className={GHOST_BTN_CLS}>
-            <AppIcons.Refresh className="h-3.5 w-3.5" />
-            <span>恢复继承全局基线</span>
-          </button>
-        </div>
-      )}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { HostDirectoryListing, HostDirectoryRoots } from "@/api/configTypes";
 import { HostDirectoryBrowserPanel } from "@/shared/hostfs/HostDirectoryBrowserPanel";
+import { NodeFilePreviewModal } from "@/shared/hostfs/NodeFilePreviewModal";
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
 import { Popover } from "@/designsystem/components/Popover";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
@@ -61,6 +62,7 @@ export function SessionViewPopover({
   const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [previewFile, setPreviewFile] = useState<{ path: string; name: string } | null>(null);
 
   async function browse(targetPath: string) {
     if (!client) return;
@@ -191,9 +193,17 @@ export function SessionViewPopover({
           onBrowse={(p) => void browse(p)}
           onRefresh={() => void browse(listing.currentPath || workspacePath || roots.defaultPath)}
           onCreateDirectory={createDir}
+          onOpenFile={(entry) => setPreviewFile({ path: entry.path, name: entry.name })}
           onClose={() => setDirModalOpen(false)}
         />
       </ModalDialog>
+
+      <NodeFilePreviewModal
+        open={previewFile !== null}
+        path={previewFile?.path ?? ""}
+        title={previewFile?.name}
+        onClose={() => setPreviewFile(null)}
+      />
     </>
   );
 }

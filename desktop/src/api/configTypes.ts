@@ -575,6 +575,7 @@ export interface BackgroundJobSnapshot {
   startedAt?: number;
   finishedAt?: number | null;
   cancelAction?: string;
+  artifacts?: string[];
 }
 
 export interface ActiveBackgroundRun {
