@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import type { ModelInfo, ModelType } from "@/api/types";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { IconButton } from "@/designsystem/components/IconButton";
+import { ListRow } from "@/designsystem/components/ListRow";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { ModelBrandIcon } from "@/designsystem/icons/ModelBrandIcon";
 import { FIELD_CLS, PRIMARY_BTN_CLS } from "./SocketGuard";
@@ -100,7 +101,7 @@ export function ProviderModelsTab({
                     type="button"
                     disabled={busy}
                     onClick={() => onToggleRemote(rm)}
-                    className={`mio-tactile flex w-full cursor-pointer items-center justify-between gap-2 rounded-[10px] border px-3 py-2 text-left ${
+                    className={`mio-pressable flex w-full cursor-pointer items-center justify-between gap-2 rounded-[10px] border px-3 py-2 text-left ${
                       added
                         ? "border-[var(--mio-accent)]/60 bg-[var(--mio-accent-soft)]/55 text-[var(--mio-accent-soft-fg)]"
                         : "border-[var(--mio-border)]/70 bg-[var(--mio-surface)]/80 text-[var(--mio-text)]"
@@ -179,43 +180,38 @@ export function ProviderModelsTab({
             }
             if (m.thinking) paramHints.push("自定义思考");
             return (
-              <div
+              <ListRow
                 key={m.id}
+                appearance="standalone"
+                stopTrailingPropagation
                 onClick={() => onEditModel(m)}
-                className="mio-tactile flex cursor-pointer items-center justify-between gap-2 rounded-[11px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/30 px-3 py-2.5 text-[12.5px]"
-              >
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <ModelBrandIcon wireId={m.wireId} name={m.name} className="h-4 w-4 shrink-0" />
-                  <div className="min-w-0">
-                    <div className="truncate font-medium text-[var(--mio-text)]">
-                      {m.name || m.wireId}
-                    </div>
-                    <div className="truncate font-mono text-[11px] text-[var(--mio-text-muted)]">
-                      {m.wireId}
-                      {paramHints.length > 0 ? ` · ${paramHints.join(" · ")}` : ""}
-                    </div>
-                  </div>
-                </div>
-                <div
-                  className="flex shrink-0 items-center gap-1.5"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <span className="rounded-full bg-[var(--mio-surface-container)] px-2 py-0.5 text-[10.5px] text-[var(--mio-text-muted)]">
-                    {typeLabel}
+                leading={<ModelBrandIcon wireId={m.wireId} name={m.name} className="h-4 w-4 shrink-0" />}
+                title={m.name || m.wireId}
+                subtitle={
+                  <span className="font-mono">
+                    {m.wireId}
+                    {paramHints.length > 0 ? ` · ${paramHints.join(" · ")}` : ""}
                   </span>
-                  <IconButton label="编辑模型参数" size="sm" onClick={() => onEditModel(m)}>
-                    <AppIcons.Edit className="h-3.5 w-3.5" />
-                  </IconButton>
-                  <IconButton
-                    label="删除模型"
-                    size="sm"
-                    danger
-                    onClick={() => onDeleteModel(m.id)}
-                  >
-                    <AppIcons.Delete className="h-3.5 w-3.5" />
-                  </IconButton>
-                </div>
-              </div>
+                }
+                trailing={
+                  <>
+                    <span className="rounded-full bg-[var(--mio-surface-container)] px-2 py-0.5 text-[10.5px] text-[var(--mio-text-muted)]">
+                      {typeLabel}
+                    </span>
+                    <IconButton label="编辑模型参数" size="sm" onClick={() => onEditModel(m)}>
+                      <AppIcons.Edit className="h-3.5 w-3.5" />
+                    </IconButton>
+                    <IconButton
+                      label="删除模型"
+                      size="sm"
+                      danger
+                      onClick={() => onDeleteModel(m.id)}
+                    >
+                      <AppIcons.Delete className="h-3.5 w-3.5" />
+                    </IconButton>
+                  </>
+                }
+              />
             );
           })}
         </div>

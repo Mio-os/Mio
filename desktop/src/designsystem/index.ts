@@ -34,6 +34,8 @@ export {
 } from "./theme/presets";
 
 export { Surface, surfaceSlotClass } from "./components/Surface";
+export { CardGroup, type CardGroupProps } from "./components/CardGroup";
+export { ListRow, type ListRowProps } from "./components/ListRow";
 export { EntityCard } from "./components/EntityCard";
 export { EntityIcon } from "./components/EntityIcon";
 export { ModalDialog } from "./components/ModalDialog";

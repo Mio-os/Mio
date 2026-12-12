@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { AdvancedImageProfile, AdvancedImageProtocol } from "@/api/configTypes";
+import { CardGroup } from "@/designsystem/components/CardGroup";
 import { EmptyState } from "@/designsystem/components/EmptyState";
-import { EntityCard } from "@/designsystem/components/EntityCard";
 import { EntityIcon } from "@/designsystem/components/EntityIcon";
 import { IconButton } from "@/designsystem/components/IconButton";
+import { ListRow } from "@/designsystem/components/ListRow";
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useNodeStore } from "@/store/nodeStore";
@@ -103,52 +104,42 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
   return (
     <div className="flex flex-col gap-4">
       <StatusBanner error={error} notice={notice} />
-      <EntityCard className="flex flex-col gap-2.5">
-        <div className="text-[13.5px] font-semibold text-[var(--mio-text)]">
-          图像生成渠道（{list.length}）
-        </div>
+      <CardGroup title={`图像生成渠道（${list.length}）`} padding="list" divided>
         {list.length === 0 ? (
           <EmptyState className="py-8" />
         ) : (
-          <div className="flex flex-col gap-2">
-            {list.map((item) => (
-              <div
-                key={item.id}
-                onClick={() => void openEdit(item)}
-                className="mio-tactile flex cursor-pointer items-center justify-between gap-3 rounded-[13px] border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 px-3.5 py-3"
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <EntityIcon name={item.name} brandType="provider" size={34} />
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="truncate text-[13px] font-medium text-[var(--mio-text)]">
-                        {item.name}
-                      </span>
-                      <span className="rounded-full bg-[var(--mio-accent-soft)]/70 px-2 py-0.5 text-[10.5px] font-medium text-[var(--mio-accent-soft-fg)]">
-                        {item.protocol}
-                      </span>
-                    </div>
-                    <div className="truncate font-mono text-[11px] text-[var(--mio-text-muted)]">
-                      {item.wireId || "默认模型"} · {item.aspectRatio}
-                    </div>
-                  </div>
-                </div>
+          list.map((item) => (
+            <ListRow
+              key={item.id}
+              appearance="grouped"
+              stopTrailingPropagation
+              onClick={() => void openEdit(item)}
+              leading={<EntityIcon name={item.name} brandType="provider" size={34} />}
+              title={item.name}
+              badge={
+                <span className="rounded-full bg-[var(--mio-accent-soft)]/70 px-2 py-0.5 text-[10.5px] font-medium text-[var(--mio-accent-soft-fg)]">
+                  {item.protocol}
+                </span>
+              }
+              subtitle={
+                <span className="font-mono">
+                  {item.wireId || "默认模型"} · {item.aspectRatio}
+                </span>
+              }
+              trailing={
                 <IconButton
                   label="删除图像渠道"
                   size="sm"
                   danger
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void client.deleteImageProfile(item.id).then(() => reload());
-                  }}
+                  onClick={() => void client.deleteImageProfile(item.id).then(() => reload())}
                 >
                   <AppIcons.Delete className="h-3.5 w-3.5" />
                 </IconButton>
-              </div>
-            ))}
-          </div>
+              }
+            />
+          ))
         )}
-      </EntityCard>
+      </CardGroup>
 
       <ModalDialog open={draft !== null} onClose={() => setDraft(null)} maxWidthClass="max-w-[520px]">
         {draft && (

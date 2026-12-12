@@ -109,7 +109,7 @@ export const MessageBubble = memo(function MessageBubble({
                 : "px-1 py-1 leading-relaxed text-[var(--mio-text)]"
             }
           >
-            <div className="whitespace-pre-wrap break-words">{plain}</div>
+            <div className="select-text whitespace-pre-wrap break-words">{plain}</div>
           </div>
           {showUserAvatar && <EntityIcon name="U" size={30} shape="circle" accent />}
         </div>
@@ -223,7 +223,7 @@ export const MessageBubble = memo(function MessageBubble({
                   <div className="mb-1 select-none font-medium text-[var(--mio-text)]">
                     上下文压缩摘要
                   </div>
-                  <div className="whitespace-pre-wrap">{part.content}</div>
+                  <div className="select-text whitespace-pre-wrap">{part.content}</div>
                 </div>
               );
             }
@@ -234,7 +234,7 @@ export const MessageBubble = memo(function MessageBubble({
                   className="mio-slot-inset my-2 flex items-center gap-2.5 rounded-[12px] px-3.5 py-2.5 text-[12.5px]"
                 >
                   <AppIcons.Code className="h-4 w-4 shrink-0 text-[var(--mio-accent)]" />
-                  <div className="min-w-0">
+                  <div className="min-w-0 select-text">
                     <div className="truncate font-medium">{part.description}</div>
                     <div className="truncate font-mono text-[11px] text-[var(--mio-text-muted)]">
                       {part.path}

@@ -214,7 +214,7 @@ export function ChatSidebar({
                   }
                 : undefined
             }
-            className={`mio-tactile relative flex cursor-pointer items-center justify-between gap-1.5 rounded-full px-3 py-[5.5px] text-[13px] leading-[20px] transition-colors ${
+            className={`mio-pressable relative flex cursor-pointer items-center justify-between gap-1.5 rounded-full px-3 py-[5.5px] text-[13px] leading-[20px] transition-colors ${
               active ? "font-medium text-[var(--mio-text)]" : "text-[var(--mio-text)]/88"
             }`}
           >

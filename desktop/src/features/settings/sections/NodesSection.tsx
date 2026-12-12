@@ -2,8 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { getShellCapabilities, splitDeclaredCapabilities } from "@/api/capabilities";
 import { getLocalSidecarStatus, type SidecarStatus } from "@/api/localSidecar";
 import type { SavedNodeProfile } from "@/api/types";
+import { CardGroup } from "@/designsystem/components/CardGroup";
 import { EntityCard } from "@/designsystem/components/EntityCard";
 import { IconButton } from "@/designsystem/components/IconButton";
+import { ListRow } from "@/designsystem/components/ListRow";
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useChatStore } from "@/store/chatStore";
@@ -199,37 +201,21 @@ export function NodesSection({ onConnect, createSignal }: NodesSectionProps) {
         </EntityCard>
       )}
 
-      <EntityCard className="flex flex-col gap-2.5">
-        <div className="text-[13.5px] font-semibold text-[var(--mio-text)]">
-          已保存节点（{node.nodes.length}）
-        </div>
-
-        <div className="flex flex-col gap-2">
-          {node.nodes.map((item) => {
-            const active = item.id === node.activeNodeId;
-            return (
-              <div
-                key={item.id}
-                onClick={() => setEditing({ ...item })}
-                className={`mio-tactile flex cursor-pointer items-center justify-between gap-3 rounded-[13px] border px-3.5 py-3 ${
-                  active
-                    ? "border-[var(--mio-accent)]/65 bg-[var(--mio-accent-soft)]/40"
-                    : "border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35"
-                }`}
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <AppIcons.Server className="h-[18px] w-[18px] shrink-0 text-[var(--mio-accent)]" />
-                  <div className="min-w-0">
-                    <div className="truncate text-[13px] font-medium text-[var(--mio-text)]">
-                      {item.name}
-                    </div>
-                    <div className="truncate font-mono text-[11px] text-[var(--mio-text-muted)]">
-                      {item.baseUrl}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex shrink-0 items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+      <CardGroup title={`已保存节点（${node.nodes.length}）`} padding="list" divided>
+        {node.nodes.map((item) => {
+          const active = item.id === node.activeNodeId;
+          return (
+            <ListRow
+              key={item.id}
+              appearance="grouped"
+              active={active}
+              stopTrailingPropagation
+              onClick={() => setEditing({ ...item })}
+              leading={<AppIcons.Server className="h-[18px] w-[18px] text-[var(--mio-accent)]" />}
+              title={item.name}
+              subtitle={<span className="font-mono">{item.baseUrl}</span>}
+              trailing={
+                <>
                   <button
                     type="button"
                     disabled={node.status === "connecting"}
@@ -251,12 +237,12 @@ export function NodesSection({ onConnect, createSignal }: NodesSectionProps) {
                       <AppIcons.Delete className="h-3.5 w-3.5" />
                     </IconButton>
                   )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </EntityCard>
+                </>
+              }
+            />
+          );
+        })}
+      </CardGroup>
 
       <ModalDialog open={editing !== null} onClose={() => setEditing(null)} maxWidthClass="max-w-[440px]">
         {editing && (

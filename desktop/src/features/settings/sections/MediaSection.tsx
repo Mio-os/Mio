@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import type { GalleryImageStorage, MediaImageEntry } from "@/api/configTypes";
+import { CardGroup } from "@/designsystem/components/CardGroup";
 import { EmptyState } from "@/designsystem/components/EmptyState";
-import { EntityCard } from "@/designsystem/components/EntityCard";
 import { IconButton } from "@/designsystem/components/IconButton";
+import { ListRow } from "@/designsystem/components/ListRow";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useNodeStore } from "@/store/nodeStore";
 import { DisconnectedCard, GHOST_BTN_CLS, StatusBanner, formatBytes } from "./SocketGuard";
@@ -35,37 +36,32 @@ export function MediaSection() {
     <div className="flex flex-col gap-4">
       <StatusBanner error={error} notice={notice} />
 
-      <EntityCard className="flex items-center justify-between gap-3">
-        <div>
-          <div className="text-[13.5px] font-semibold text-[var(--mio-text)]">媒体存储概览</div>
-          <div className="mt-0.5 text-[12px] text-[var(--mio-text-muted)]">
-            {storage
-              ? `${storage.count} 张媒体 · 本地缓存 ${formatBytes(storage.localBytes)}`
-              : "暂无"}
-          </div>
+      <CardGroup
+        title="媒体存储概览"
+        titleAction={
+          <button type="button" onClick={() => void reload()} className={GHOST_BTN_CLS}>
+            刷新
+          </button>
+        }
+      >
+        <div className="text-[12.5px] text-[var(--mio-text-muted)]">
+          {storage
+            ? `${storage.count} 张媒体 · 本地缓存 ${formatBytes(storage.localBytes)}`
+            : "暂无"}
         </div>
-        <button type="button" onClick={() => void reload()} className={GHOST_BTN_CLS}>
-          刷新
-        </button>
-      </EntityCard>
+      </CardGroup>
 
-      <EntityCard className="flex flex-col gap-2">
-        <div className="text-[13px] font-semibold text-[var(--mio-text)]">媒体条目</div>
+      <CardGroup title={`媒体条目（${images.length}）`} padding="list" divided>
         {images.length === 0 ? (
           <EmptyState className="py-6" />
         ) : (
-          <div className="divide-y divide-[var(--mio-border)]/60">
-            {images.map((img) => (
-              <div key={img.reference} className="flex items-center justify-between gap-2 py-2 text-[12.5px]">
-                <div className="min-w-0">
-                  <div className="truncate font-mono text-[12px] text-[var(--mio-text)]">
-                    {img.reference}
-                  </div>
-                  <div className="text-[11px] text-[var(--mio-text-muted)]">
-                    {img.width && img.height ? `${img.width}×${img.height} · ` : ""}
-                    {new Date(img.time).toLocaleString()}
-                  </div>
-                </div>
+          images.map((img) => (
+            <ListRow
+              key={img.reference}
+              appearance="grouped"
+              title={<span className="font-mono text-[12px]">{img.reference}</span>}
+              subtitle={`${img.width && img.height ? `${img.width}×${img.height} · ` : ""}${new Date(img.time).toLocaleString()}`}
+              trailing={
                 <IconButton
                   label="删除媒体"
                   size="sm"
@@ -79,11 +75,11 @@ export function MediaSection() {
                 >
                   <AppIcons.Delete className="h-3.5 w-3.5" />
                 </IconButton>
-              </div>
-            ))}
-          </div>
+              }
+            />
+          ))
         )}
-      </EntityCard>
+      </CardGroup>
     </div>
   );
 }

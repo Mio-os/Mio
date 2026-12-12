@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { KnowledgeBase, KnowledgeDocument, KnowledgeSearchHit } from "@/api/configTypes";
+import { CardGroup } from "@/designsystem/components/CardGroup";
 import { EmptyState } from "@/designsystem/components/EmptyState";
-import { EntityCard } from "@/designsystem/components/EntityCard";
 import { IconButton } from "@/designsystem/components/IconButton";
+import { ListRow } from "@/designsystem/components/ListRow";
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useNodeStore } from "@/store/nodeStore";
@@ -108,47 +109,33 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
     <div className="flex flex-col gap-4">
       <StatusBanner error={error} notice={notice} />
 
-      <EntityCard className="flex flex-col gap-2.5">
-        <div className="text-[13.5px] font-semibold text-[var(--mio-text)]">
-          知识库（{bases.length}）
-        </div>
+      <CardGroup title={`知识库（${bases.length}）`} padding="list" divided>
         {bases.length === 0 ? (
           <EmptyState className="py-8" />
         ) : (
-          <div className="flex flex-col gap-2">
-            {bases.map((b) => (
-              <div
-                key={b.id}
-                onClick={() => void openDetail(b)}
-                className="mio-tactile flex cursor-pointer items-center justify-between gap-3 rounded-[13px] border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 px-3.5 py-3"
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <AppIcons.Knowledge className="h-[18px] w-[18px] shrink-0 text-[var(--mio-accent)]" />
-                  <div className="min-w-0">
-                    <div className="truncate text-[13px] font-medium text-[var(--mio-text)]">
-                      {b.name}
-                    </div>
-                    <div className="text-[11px] text-[var(--mio-text-muted)]">
-                      TopK {b.topK} · 阈值 {b.threshold}
-                    </div>
-                  </div>
-                </div>
+          bases.map((b) => (
+            <ListRow
+              key={b.id}
+              appearance="grouped"
+              stopTrailingPropagation
+              onClick={() => void openDetail(b)}
+              leading={<AppIcons.Knowledge className="h-[18px] w-[18px] text-[var(--mio-accent)]" />}
+              title={b.name}
+              subtitle={`TopK ${b.topK} · 阈值 ${b.threshold}`}
+              trailing={
                 <IconButton
                   label="删除知识库"
                   size="sm"
                   danger
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void client.deleteKnowledgeBase(b.id).then(() => reload());
-                  }}
+                  onClick={() => void client.deleteKnowledgeBase(b.id).then(() => reload())}
                 >
                   <AppIcons.Delete className="h-3.5 w-3.5" />
                 </IconButton>
-              </div>
-            ))}
-          </div>
+              }
+            />
+          ))
         )}
-      </EntityCard>
+      </CardGroup>
 
       <ModalDialog open={createOpen} onClose={() => setCreateOpen(false)} maxWidthClass="max-w-[400px]">
         <div className="flex h-[52px] items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">

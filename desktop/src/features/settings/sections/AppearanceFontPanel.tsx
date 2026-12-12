@@ -1,4 +1,4 @@
-import { EntityCard } from "@/designsystem/components/EntityCard";
+import { CardGroup } from "@/designsystem/components/CardGroup";
 import { INK_PACK_LIST } from "@/designsystem/theme/inkEngine";
 import {
   FONT_FAMILY_PRESETS,
@@ -19,9 +19,9 @@ export function AppearanceFontPanel() {
 
   return (
     <div className="flex flex-col gap-4">
-      <EntityCard className="flex flex-col gap-4">
-        <div className="flex items-center justify-between">
-          <span className="text-[13.5px] font-semibold text-[var(--mio-text)]">字体设置</span>
+      <CardGroup
+        title="字体设置"
+        titleAction={
           <button
             type="button"
             onClick={() => {
@@ -34,7 +34,9 @@ export function AppearanceFontPanel() {
           >
             恢复默认
           </button>
-        </div>
+        }
+        bodyClassName="flex flex-col gap-4"
+      >
 
         <div className="flex flex-col gap-2">
           <span className="text-[12px] text-[var(--mio-text-muted)]">字体家族</span>
@@ -47,7 +49,7 @@ export function AppearanceFontPanel() {
                   type="button"
                   style={{ fontFamily: f.css }}
                   onClick={() => prefs.update("fontFamilyId", f.id)}
-                  className={`mio-tactile cursor-pointer rounded-[11px] border px-3 py-1.5 text-[12.5px] ${
+                  className={`mio-pressable cursor-pointer rounded-[11px] border px-3 py-1.5 text-[12.5px] ${
                     active
                       ? "border-[var(--mio-accent)] bg-[var(--mio-accent-soft)]/60 font-medium text-[var(--mio-accent-soft-fg)]"
                       : "border-[var(--mio-border)] bg-[var(--mio-surface-container)]/40 text-[var(--mio-text)]"
@@ -85,7 +87,7 @@ export function AppearanceFontPanel() {
                   key={w.value}
                   type="button"
                   onClick={() => prefs.update("fontWeight", w.value)}
-                  className={`mio-tactile cursor-pointer rounded-[11px] border px-3 py-1.5 text-[12px] ${
+                  className={`mio-pressable cursor-pointer rounded-[11px] border px-3 py-1.5 text-[12px] ${
                     active
                       ? "border-[var(--mio-accent)] bg-[var(--mio-accent-soft)]/60 font-medium text-[var(--mio-accent-soft-fg)]"
                       : "border-[var(--mio-border)] bg-[var(--mio-surface-container)]/40 text-[var(--mio-text)]"
@@ -97,17 +99,17 @@ export function AppearanceFontPanel() {
             })}
           </div>
         </div>
-      </EntityCard>
+      </CardGroup>
 
-      <EntityCard className="flex flex-col gap-4">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[13.5px] font-semibold text-[var(--mio-text)]">
-            文字墨水风格（含渐变文字）
-          </span>
+      <CardGroup
+        title="文字墨水风格（含渐变文字）"
+        titleAction={
           <span className="text-[11.5px] text-[var(--mio-text-muted)]">
-            全局派发至标题、大数字指标、回复正文与思考流
+            全局派发至标题、指标、正文与思考流
           </span>
-        </div>
+        }
+        bodyClassName="flex flex-col gap-4"
+      >
 
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
           {INK_PACK_LIST.map((pack) => {
@@ -117,7 +119,7 @@ export function AppearanceFontPanel() {
                 key={pack.id}
                 type="button"
                 onClick={() => setInkPackId(pack.id)}
-                className={`mio-tactile flex cursor-pointer flex-col gap-2 rounded-[14px] border p-3 text-left transition-colors ${
+                className={`mio-pressable flex cursor-pointer flex-col gap-2 rounded-[14px] border p-3 text-left transition-colors ${
                   active
                     ? "border-[var(--mio-accent)] bg-[var(--mio-accent-soft)]/50"
                     : "border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35"
@@ -164,7 +166,7 @@ export function AppearanceFontPanel() {
             思考流预览：正在按材质槽位与文字墨水包同步渲染全站表面…
           </div>
         </div>
-      </EntityCard>
+      </CardGroup>
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { InstalledPlugin, PluginPermissionTier, StagedPlugin } from "@/api/configTypes";
+import { CardGroup } from "@/designsystem/components/CardGroup";
 import { EmptyState } from "@/designsystem/components/EmptyState";
-import { EntityCard } from "@/designsystem/components/EntityCard";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
 import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
@@ -197,11 +197,9 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
 
       <StatusBanner error={error} notice={stagingBusy ? "正在解析插件包并做风险预检…" : notice} />
 
-      <EntityCard className="flex flex-col gap-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="text-[13.5px] font-semibold text-[var(--mio-text)]">
-            已安装插件（{plugins.length}）
-          </div>
+      <CardGroup
+        title={`已安装插件（${plugins.length}）`}
+        titleAction={
           <button
             type="button"
             disabled={stagingBusy}
@@ -211,7 +209,9 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
             <AppIcons.Import className="h-3.5 w-3.5" />
             <span>从 ZIP 安装</span>
           </button>
-        </div>
+        }
+        bodyClassName="flex flex-col gap-2.5"
+      >
 
         {plugins.length === 0 ? (
           <EmptyState className="py-8" />
@@ -295,7 +295,7 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
             })}
           </div>
         )}
-      </EntityCard>
+      </CardGroup>
 
       {/* 三档安装围栏预检确认弹窗 */}
       <ModalDialog

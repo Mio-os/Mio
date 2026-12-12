@@ -139,7 +139,7 @@ export function SessionViewPopover({
                   onSelectView(id);
                   onClose();
                 }}
-                className={`mio-tactile flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-[11px] px-3 py-2 text-left text-[13px] transition-colors ${
+                className={`mio-pressable flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-[11px] px-3 py-2 text-left text-[13px] transition-colors ${
                   active
                     ? "bg-[var(--mio-accent-soft)]/70 font-medium text-[var(--mio-accent-soft-fg)]"
                     : "text-[var(--mio-text)]"
@@ -159,7 +159,7 @@ export function SessionViewPopover({
           <button
             type="button"
             onClick={() => void openDirectoryBrowser()}
-            className="mio-tactile flex w-full cursor-pointer items-center justify-between gap-2 rounded-[11px] px-3 py-2 text-left text-[13px] text-[var(--mio-text)] transition-colors"
+            className="mio-pressable flex w-full cursor-pointer items-center justify-between gap-2 rounded-[11px] px-3 py-2 text-left text-[13px] text-[var(--mio-text)] transition-colors"
           >
             <span className="flex min-w-0 items-center gap-2.5">
               <AppIcons.Workspace className="h-[18px] w-[18px] shrink-0 text-[var(--mio-text-muted)]" />

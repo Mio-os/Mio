@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ToolCatalogItem } from "@/api/configTypes";
+import { CardGroup } from "@/designsystem/components/CardGroup";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { EntityCard } from "@/designsystem/components/EntityCard";
 import { IconButton } from "@/designsystem/components/IconButton";
+import { ListRow } from "@/designsystem/components/ListRow";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { groupLocalToolCatalog, type GroupedToolSet } from "@/features/tools/localToolMeta";
 import { useNodeStore } from "@/store/nodeStore";
@@ -176,45 +178,34 @@ export function LocalToolsCatalogPanel({ catalog }: LocalToolsCatalogPanelProps)
   }
 
   return (
-    <div className="flex flex-col gap-3.5">
+    <div className="flex flex-col gap-4">
       <StatusBanner error={error} notice={notice} />
       {sections.map((sec) => (
-        <EntityCard key={sec.id} className="flex flex-col gap-2">
-          <div className="text-[12.5px] font-semibold text-[var(--mio-accent)]">{sec.title}</div>
-          <div className="divide-y divide-[var(--mio-border)]/60">
-            {sec.groups.map(({ meta, tools }) => {
-              const GroupIcon = AppIcons[meta.icon];
-              return (
-                <button
-                  key={meta.id}
-                  type="button"
-                  onClick={() => setSelectedGroupId(meta.id)}
-                  className="mio-tactile flex w-full cursor-pointer items-center justify-between gap-3 py-2.5 text-left first:pt-1 last:pb-0.5"
-                >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--mio-accent-soft)]/70 text-[var(--mio-accent)]">
-                      <GroupIcon className="h-[18px] w-[18px]" />
-                    </span>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="truncate text-[13px] font-medium text-[var(--mio-text)]">
-                          {meta.name}
-                        </span>
-                        <span className="rounded-full bg-[var(--mio-surface-container)] px-1.5 py-0.5 text-[10px] text-[var(--mio-text-muted)]">
-                          {tools.length} 项
-                        </span>
-                      </div>
-                      <div className="truncate text-[11.5px] text-[var(--mio-text-muted)]">
-                        {meta.subtitle}
-                      </div>
-                    </div>
-                  </div>
-                  <AppIcons.ChevronRight className="h-4 w-4 shrink-0 text-[var(--mio-text-muted)]" />
-                </button>
-              );
-            })}
-          </div>
-        </EntityCard>
+        <CardGroup key={sec.id} title={sec.title} padding="list" divided>
+          {sec.groups.map(({ meta, tools }) => {
+            const GroupIcon = AppIcons[meta.icon];
+            return (
+              <ListRow
+                key={meta.id}
+                appearance="grouped"
+                onClick={() => setSelectedGroupId(meta.id)}
+                leading={
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--mio-accent-soft)]/70 text-[var(--mio-accent)]">
+                    <GroupIcon className="h-[18px] w-[18px]" />
+                  </span>
+                }
+                title={meta.name}
+                badge={
+                  <span className="rounded-full bg-[var(--mio-surface-container)] px-1.5 py-0.5 text-[10px] text-[var(--mio-text-muted)]">
+                    {tools.length} 项
+                  </span>
+                }
+                subtitle={meta.subtitle}
+                trailing={<AppIcons.ChevronRight className="h-4 w-4 text-[var(--mio-text-muted)]" />}
+              />
+            );
+          })}
+        </CardGroup>
       ))}
     </div>
   );

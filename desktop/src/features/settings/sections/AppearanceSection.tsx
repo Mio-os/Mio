@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import { CardGroup } from "@/designsystem/components/CardGroup";
 import { EmptyState } from "@/designsystem/components/EmptyState";
-import { EntityCard } from "@/designsystem/components/EntityCard";
 import { IconButton } from "@/designsystem/components/IconButton";
+import { ListRow } from "@/designsystem/components/ListRow";
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
 import { SegmentedPill, type SegmentedOption } from "@/designsystem/components/SegmentedPill";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
@@ -83,90 +84,75 @@ export function AppearanceSection({ subPage, createSignal }: AppearanceSectionPr
     const swatches = previewM3Swatches(seedHex, variant);
     return (
       <div className="flex flex-col gap-5">
-        <EntityCard className="flex flex-col gap-3.5">
-          <div className="text-[13.5px] font-semibold text-[var(--mio-text)]">内置预设</div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {PRESET_LIST.map((p) => {
-              const active = !theme.customSeedHex && p.id === theme.presetId;
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => theme.setPresetId(p.id)}
-                  className={`mio-tactile flex cursor-pointer flex-col gap-2.5 rounded-[14px] border px-3.5 py-3 text-left ${
-                    active
-                      ? "border-[var(--mio-accent)] bg-[var(--mio-accent-soft)]/55"
-                      : "border-[var(--mio-border)]/80 bg-[var(--mio-surface-container)]/40"
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-1">
-                      {p.swatches.map((hex, i) => (
-                        <span
-                          key={i}
-                          style={{ backgroundColor: hex }}
-                          className="h-3.5 w-3.5 rounded-full border border-black/10"
-                        />
-                      ))}
-                    </div>
-                    {active && <AppIcons.Copied className="h-3.5 w-3.5 text-[var(--mio-accent)]" />}
+        <CardGroup title="内置预设" bodyClassName="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {PRESET_LIST.map((p) => {
+            const active = !theme.customSeedHex && p.id === theme.presetId;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => theme.setPresetId(p.id)}
+                className={`mio-pressable flex cursor-pointer flex-col gap-2.5 rounded-[14px] border px-3.5 py-3 text-left ${
+                  active
+                    ? "border-[var(--mio-accent)] bg-[var(--mio-accent-soft)]/55"
+                    : "border-[var(--mio-border)]/80 bg-[var(--mio-surface-container)]/40"
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1">
+                    {p.swatches.map((hex, i) => (
+                      <span
+                        key={i}
+                        style={{ backgroundColor: hex }}
+                        className="h-3.5 w-3.5 rounded-full border border-black/10"
+                      />
+                    ))}
                   </div>
-                  <span className="text-[13px] font-medium text-[var(--mio-text)]">{p.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </EntityCard>
+                  {active && <AppIcons.Copied className="h-3.5 w-3.5 text-[var(--mio-accent)]" />}
+                </div>
+                <span className="text-[13px] font-medium text-[var(--mio-text)]">{p.label}</span>
+              </button>
+            );
+          })}
+        </CardGroup>
 
-        <EntityCard className="flex flex-col gap-3">
-          <div className="flex items-center justify-between">
-            <span className="text-[13.5px] font-semibold text-[var(--mio-text)]">
-              自定义主题（{theme.savedCustomThemes.length}）
-            </span>
-          </div>
-
+        <CardGroup title={`自定义主题（${theme.savedCustomThemes.length}）`} padding="list" divided>
           {theme.savedCustomThemes.length === 0 ? (
             <EmptyState className="py-8" />
           ) : (
-            <div className="flex flex-col gap-2">
-              {theme.savedCustomThemes.map((item) => {
-                const active =
-                  theme.customSeedHex?.toUpperCase() === item.seedHex.toUpperCase() &&
-                  theme.m3Variant === item.variant;
-                const sw = previewM3Swatches(item.seedHex, item.variant);
-                const variantLabel =
-                  M3_VARIANT_OPTIONS.find((v) => v.value === item.variant)?.label ?? item.variant;
-                return (
-                  <div
-                    key={item.id}
-                    onClick={() => theme.setCustomTheme(item.seedHex, item.variant)}
-                    className={`mio-tactile flex cursor-pointer items-center justify-between gap-3 rounded-[14px] border px-3.5 py-3 ${
-                      active
-                        ? "border-[var(--mio-accent)] bg-[var(--mio-accent-soft)]/45"
-                        : "border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35"
-                    }`}
-                  >
-                    <div className="flex min-w-0 items-center gap-3">
-                      <div className="flex items-center gap-1">
-                        {sw.map((hex, i) => (
-                          <span
-                            key={i}
-                            style={{ backgroundColor: hex }}
-                            className="h-4 w-4 rounded-full border border-black/10"
-                          />
-                        ))}
-                      </div>
-                      <div className="min-w-0">
-                        <div className="truncate text-[13px] font-medium text-[var(--mio-text)]">
-                          {item.name}
-                        </div>
-                        <div className="font-mono text-[11px] text-[var(--mio-text-muted)]">
-                          {item.seedHex.toUpperCase()} · {variantLabel}
-                        </div>
-                      </div>
+            theme.savedCustomThemes.map((item) => {
+              const active =
+                theme.customSeedHex?.toUpperCase() === item.seedHex.toUpperCase() &&
+                theme.m3Variant === item.variant;
+              const sw = previewM3Swatches(item.seedHex, item.variant);
+              const variantLabel =
+                M3_VARIANT_OPTIONS.find((v) => v.value === item.variant)?.label ?? item.variant;
+              return (
+                <ListRow
+                  key={item.id}
+                  appearance="grouped"
+                  active={active}
+                  stopTrailingPropagation
+                  onClick={() => theme.setCustomTheme(item.seedHex, item.variant)}
+                  leading={
+                    <div className="flex items-center gap-1">
+                      {sw.map((hex, i) => (
+                        <span
+                          key={i}
+                          style={{ backgroundColor: hex }}
+                          className="h-4 w-4 rounded-full border border-black/10"
+                        />
+                      ))}
                     </div>
-
-                    <div className="flex shrink-0 items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                  }
+                  title={item.name}
+                  subtitle={
+                    <span className="font-mono">
+                      {item.seedHex.toUpperCase()} · {variantLabel}
+                    </span>
+                  }
+                  trailing={
+                    <>
                       {active && <AppIcons.Copied className="h-4 w-4 text-[var(--mio-accent)]" />}
                       <IconButton
                         label="删除自定义主题"
@@ -176,13 +162,13 @@ export function AppearanceSection({ subPage, createSignal }: AppearanceSectionPr
                       >
                         <AppIcons.Delete className="h-3.5 w-3.5" />
                       </IconButton>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+                    </>
+                  }
+                />
+              );
+            })
           )}
-        </EntityCard>
+        </CardGroup>
 
         <ModalDialog open={createOpen} onClose={() => setCreateOpen(false)} maxWidthClass="max-w-[440px]">
           <div className="flex h-[52px] items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
@@ -275,7 +261,7 @@ export function AppearanceSection({ subPage, createSignal }: AppearanceSectionPr
 
   if (subPage === "surface") {
     return (
-      <EntityCard className="flex flex-col gap-4">
+      <CardGroup title="显示与材质" bodyClassName="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="text-[13.5px] font-medium text-[var(--mio-text)]">色彩模式</span>
           <SegmentedPill
@@ -295,22 +281,24 @@ export function AppearanceSection({ subPage, createSignal }: AppearanceSectionPr
             size="md"
           />
         </div>
-      </EntityCard>
+      </CardGroup>
     );
   }
 
   if (subPage === "background") {
     return (
-      <EntityCard className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <span className="text-[13.5px] font-semibold text-[var(--mio-text)]">背景类型</span>
+      <CardGroup
+        title="背景类型"
+        titleAction={
           <SegmentedPill
             value={prefs.bgMode}
             options={BG_MODE_OPTIONS}
             onChange={(v) => prefs.update("bgMode", v)}
             size="sm"
           />
-        </div>
+        }
+        bodyClassName="flex flex-col gap-4"
+      >
 
         {prefs.bgMode === "solid" && (
           <div className="flex items-center gap-3">
@@ -339,7 +327,7 @@ export function AppearanceSection({ subPage, createSignal }: AppearanceSectionPr
                   key={g.id}
                   type="button"
                   onClick={() => prefs.update("bgGradientId", g.id)}
-                  className={`mio-tactile flex cursor-pointer flex-col gap-2 rounded-[13px] border p-2.5 text-left ${
+                  className={`mio-pressable flex cursor-pointer flex-col gap-2 rounded-[13px] border p-2.5 text-left ${
                     active ? "border-[var(--mio-accent)]" : "border-[var(--mio-border)]"
                   }`}
                 >
@@ -451,7 +439,7 @@ export function AppearanceSection({ subPage, createSignal }: AppearanceSectionPr
             </div>
           );
         })()}
-      </EntityCard>
+      </CardGroup>
     );
   }
 

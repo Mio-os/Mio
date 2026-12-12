@@ -1,5 +1,5 @@
 import type { ThinkingConfig, ThinkingLevelItem } from "@/api/types";
-import { EntityCard } from "@/designsystem/components/EntityCard";
+import { CardGroup } from "@/designsystem/components/CardGroup";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { defaultThinkingForProvider } from "@/store/chatModelHelpers";
@@ -25,9 +25,9 @@ export function ModelThinkingEditor({
 }: ModelThinkingEditorProps) {
   if (!isChatModel) {
     return (
-      <EntityCard className="text-[12.5px] text-[var(--mio-text-muted)]">
+      <CardGroup title="思考映射" bodyClassName="text-[12.5px] text-[var(--mio-text-muted)]">
         仅「聊天」类型模型支持思考参数映射配置。
-      </EntityCard>
+      </CardGroup>
     );
   }
 
@@ -70,15 +70,10 @@ export function ModelThinkingEditor({
   }
 
   return (
-    <div className="flex flex-col gap-3.5">
-      <EntityCard className="flex flex-col gap-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <div className="text-[12.5px] font-semibold text-[var(--mio-accent)]">请求体模板</div>
-            <div className="text-[11px] text-[var(--mio-text-muted)]">
-              使用 <code className="font-mono">$think</code> 占位，空档位值会被替换为 <code className="font-mono">null</code> 并自动移除该键
-            </div>
-          </div>
+    <div className="flex flex-col gap-4">
+      <CardGroup
+        title="请求体模板"
+        titleAction={
           <button
             type="button"
             onClick={() => onChange({ ...normalized, template: fallback.template })}
@@ -86,6 +81,11 @@ export function ModelThinkingEditor({
           >
             恢复默认模板
           </button>
+        }
+        bodyClassName="flex flex-col gap-2.5"
+      >
+        <div className="text-[11px] text-[var(--mio-text-muted)]">
+          使用 <code className="font-mono">$think</code> 占位，空档位值会被替换为 <code className="font-mono">null</code> 并自动移除该键
         </div>
         <textarea
           rows={5}
@@ -94,14 +94,12 @@ export function ModelThinkingEditor({
           spellCheck={false}
           className={`${FIELD_CLS} resize-y font-mono text-[12px] leading-relaxed`}
         />
-      </EntityCard>
+      </CardGroup>
 
-      <EntityCard className="flex flex-col gap-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="text-[12.5px] font-semibold text-[var(--mio-accent)]">
-            档位映射（{normalized.levels.length}）
-          </div>
-          <div className="flex items-center gap-1.5">
+      <CardGroup
+        title={`档位映射（${normalized.levels.length}）`}
+        titleAction={
+          <>
             <button
               type="button"
               onClick={() => onChange({ ...normalized, levels: fallback.levels, selectedIndex: 0 })}
@@ -113,75 +111,74 @@ export function ModelThinkingEditor({
               <AppIcons.Add className="h-3.5 w-3.5" />
               <span>新增档位</span>
             </button>
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-2">
-          {normalized.levels.map((lv, idx) => {
-            const active = idx === normalized.selectedIndex;
-            return (
-              <div
-                key={idx}
-                className={`flex items-center gap-2 rounded-[11px] border px-2.5 py-2 ${
+          </>
+        }
+        bodyClassName="flex flex-col gap-2"
+      >
+        {normalized.levels.map((lv, idx) => {
+          const active = idx === normalized.selectedIndex;
+          return (
+            <div
+              key={idx}
+              className={`flex items-center gap-2 rounded-[11px] border px-2.5 py-2 ${
+                active
+                  ? "border-[var(--mio-accent)]/55 bg-[var(--mio-accent-soft)]/35"
+                  : "border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/30"
+              }`}
+            >
+              <button
+                type="button"
+                title="设为当前默认档位"
+                onClick={() => onChange({ ...normalized, selectedIndex: idx })}
+                className={`mio-tactile flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full border ${
                   active
-                    ? "border-[var(--mio-accent)]/55 bg-[var(--mio-accent-soft)]/35"
-                    : "border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/30"
+                    ? "border-[var(--mio-accent)] bg-[var(--mio-accent)] text-[var(--mio-accent-fg)]"
+                    : "border-[var(--mio-border)] text-transparent"
                 }`}
               >
-                <button
-                  type="button"
-                  title="设为当前默认档位"
-                  onClick={() => onChange({ ...normalized, selectedIndex: idx })}
-                  className={`mio-tactile flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full border ${
-                    active
-                      ? "border-[var(--mio-accent)] bg-[var(--mio-accent)] text-[var(--mio-accent-fg)]"
-                      : "border-[var(--mio-border)] text-transparent"
-                  }`}
-                >
-                  <AppIcons.Copied className="h-3.5 w-3.5" />
-                </button>
-                <input
-                  value={lv.label}
-                  onChange={(e) => updateLevel(idx, { label: e.target.value })}
-                  placeholder="档位显示名"
-                  className={`${FIELD_CLS} w-[116px] shrink-0`}
-                />
-                <input
-                  value={lv.value}
-                  onChange={(e) => updateLevel(idx, { value: e.target.value })}
-                  placeholder="留空 = null（不发送）"
-                  className={`${FIELD_CLS} flex-1 font-mono`}
-                />
-                <IconButton
-                  label="删除档位"
-                  size="sm"
-                  danger
-                  disabled={normalized.levels.length <= 1}
-                  onClick={() => removeLevel(idx)}
-                >
-                  <AppIcons.Delete className="h-3.5 w-3.5" />
-                </IconButton>
-              </div>
-            );
-          })}
-        </div>
-      </EntityCard>
+                <AppIcons.Copied className="h-3.5 w-3.5" />
+              </button>
+              <input
+                value={lv.label}
+                onChange={(e) => updateLevel(idx, { label: e.target.value })}
+                placeholder="档位显示名"
+                className={`${FIELD_CLS} w-[116px] shrink-0`}
+              />
+              <input
+                value={lv.value}
+                onChange={(e) => updateLevel(idx, { value: e.target.value })}
+                placeholder="留空 = null（不发送）"
+                className={`${FIELD_CLS} flex-1 font-mono`}
+              />
+              <IconButton
+                label="删除档位"
+                size="sm"
+                danger
+                disabled={normalized.levels.length <= 1}
+                onClick={() => removeLevel(idx)}
+              >
+                <AppIcons.Delete className="h-3.5 w-3.5" />
+              </IconButton>
+            </div>
+          );
+        })}
+      </CardGroup>
 
-      <EntityCard className="flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-2">
-          <div className="text-[12.5px] font-semibold text-[var(--mio-accent)]">
-            生效请求体预览（当前档位：{normalized.levels[normalized.selectedIndex]?.label || "默认"}）
-          </div>
-          {!jsonValid && (
+      <CardGroup
+        title={`生效请求体预览（当前档位：${normalized.levels[normalized.selectedIndex]?.label || "默认"}）`}
+        titleAction={
+          !jsonValid ? (
             <span className="text-[11.5px] font-medium text-[var(--mio-danger)]">
               JSON 格式无效，发送时将跳过注入
             </span>
-          )}
-        </div>
-        <pre className="m-0 overflow-x-auto rounded-[10px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/45 p-3 font-mono text-[11.5px] leading-relaxed text-[var(--mio-text)]">
+          ) : undefined
+        }
+        bodyClassName="flex flex-col gap-2"
+      >
+        <pre className="m-0 select-text overflow-x-auto rounded-[10px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/45 p-3 font-mono text-[11.5px] leading-relaxed text-[var(--mio-text)]">
           {previewJson}
         </pre>
-      </EntityCard>
+      </CardGroup>
     </div>
   );
 }

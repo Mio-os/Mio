@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ModelInfo, ModelType, Provider, ProviderType } from "@/api/types";
+import { CardGroup } from "@/designsystem/components/CardGroup";
 import { EmptyState } from "@/designsystem/components/EmptyState";
-import { EntityCard } from "@/designsystem/components/EntityCard";
 import { EntityIcon } from "@/designsystem/components/EntityIcon";
+import { ListRow } from "@/designsystem/components/ListRow";
 import { SegmentedPill, type SegmentedOption } from "@/designsystem/components/SegmentedPill";
 import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
@@ -303,57 +304,49 @@ export function ProvidersSection({ createSignal }: ProvidersSectionProps) {
     <div className="flex flex-col gap-3.5">
       <StatusBanner error={error} notice={notice} />
 
-      <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-[224px_minmax(0,1fr)]">
-        {/* 左侧纯提供商列表（无开关/无删除噪声，图标走全站统一 EntityIcon 派发） */}
-        <EntityCard className="flex min-h-[380px] flex-col gap-2">
-          <div className="px-1 text-[12px] font-semibold text-[var(--mio-text-muted)]">
-            提供商（{providers.length}）
-          </div>
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[224px_minmax(0,1fr)]">
+        {/* 左侧纯提供商列表：按实际内容高度自然贴顶，绝不随右侧拉长 */}
+        <CardGroup
+          title={`提供商（${providers.length}）`}
+          padding="list"
+          className="lg:sticky lg:top-0"
+          bodyClassName="flex flex-col gap-1"
+        >
           {providers.length === 0 ? (
-            <EmptyState className="py-10" />
+            <EmptyState className="py-8" />
           ) : (
-            <div className="flex flex-col gap-1.5">
-              {providers.map((p) => {
-                const active = draft?.id === p.id;
-                const count = models.filter((m) => m.providerId === p.id).length;
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => selectProvider(p)}
-                    className={`mio-tactile flex w-full cursor-pointer items-center gap-2.5 rounded-[12px] border px-2.5 py-2.5 text-left ${
-                      active
-                        ? "border-[var(--mio-accent)]/55 bg-[var(--mio-accent-soft)]/50"
-                        : "border-transparent bg-[var(--mio-surface-container)]/28"
-                    } ${!p.enabled ? "opacity-55" : ""}`}
-                  >
-                    <EntityIcon name={p.name || p.id} brandType="provider" size={34} />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="truncate text-[13px] font-medium text-[var(--mio-text)]">
-                          {p.name || p.id}
-                        </span>
-                        {!p.enabled && (
-                          <span className="shrink-0 rounded-full bg-[var(--mio-surface-container)] px-1.5 py-0.5 text-[10px] text-[var(--mio-text-muted)]">
-                            停用
-                          </span>
-                        )}
-                      </div>
-                      <div className="truncate text-[11px] text-[var(--mio-text-muted)]">
-                        {p.type} · {count} 个模型
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+            providers.map((p) => {
+              const active = draft?.id === p.id;
+              const count = models.filter((m) => m.providerId === p.id).length;
+              return (
+                <ListRow
+                  key={p.id}
+                  appearance="grouped"
+                  active={active}
+                  dimmed={!p.enabled}
+                  onClick={() => selectProvider(p)}
+                  leading={<EntityIcon name={p.name || p.id} brandType="provider" size={32} />}
+                  title={p.name || p.id}
+                  badge={
+                    !p.enabled ? (
+                      <span className="rounded-full bg-[var(--mio-surface-container)] px-1.5 py-0.5 text-[10px] text-[var(--mio-text-muted)]">
+                        停用
+                      </span>
+                    ) : undefined
+                  }
+                  subtitle={`${p.type} · ${count} 个模型`}
+                />
+              );
+            })
           )}
-        </EntityCard>
+        </CardGroup>
 
-        {/* 右侧提供商内容区（提供商配置 / 模型列表 / 模型完整编辑） */}
-        <EntityCard className="flex min-h-[380px] min-w-0 flex-col gap-4">
+        {/* 右侧提供商内容区：编辑模型时直接铺开平级 CardGroup，杜绝双层毛玻璃套娃 */}
+        <div className="min-w-0">
           {!draft ? (
-            <EmptyState className="py-14" />
+            <CardGroup title="提供商详情">
+              <EmptyState className="py-10" />
+            </CardGroup>
           ) : editingModel ? (
             <ModelEditorPanel
               provider={draft}
@@ -363,7 +356,10 @@ export function ProvidersSection({ createSignal }: ProvidersSectionProps) {
               onSave={handleSaveModel}
             />
           ) : (
-            <>
+            <CardGroup
+              title={detailTab === "config" ? "提供商配置" : "模型列表"}
+              bodyClassName="flex min-w-0 flex-col gap-4"
+            >
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--mio-border)]/65 pb-3">
                 <div className="flex min-w-0 items-center gap-3">
                   <EntityIcon
@@ -513,9 +509,9 @@ export function ProvidersSection({ createSignal }: ProvidersSectionProps) {
                   onDeleteModel={(id) => void client.deleteModel(id).then(() => reload(draft.id))}
                 />
               )}
-            </>
+            </CardGroup>
           )}
-        </EntityCard>
+        </div>
       </div>
     </div>
   );

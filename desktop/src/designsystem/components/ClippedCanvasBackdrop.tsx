@@ -86,7 +86,7 @@ export function TroughAmbientBackdrop() {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none absolute inset-0 z-0 overflow-hidden bg-[var(--mio-folder-trough)]"
+      className="pointer-events-none absolute inset-0 z-0 select-none overflow-hidden bg-[var(--mio-folder-trough)]"
     >
       {isAmbientGradient && (
         <>
@@ -111,11 +111,12 @@ export function TroughAmbientBackdrop() {
           <img
             src={activeImageUrl}
             alt=""
+            draggable={false}
             style={{
               opacity: Math.min(1, Math.max(0.28, prefs.bgOpacity * 0.92)),
               filter: "blur(28px) saturate(138%)",
             }}
-            className="h-full w-full scale-[1.15] object-cover"
+            className="h-full w-full scale-[1.15] select-none object-cover"
           />
           <div
             style={{
@@ -161,7 +162,7 @@ function CanvasFillLayer({
         ...(customFillStyle ?? {}),
         clipPath,
       }}
-      className={`pointer-events-none absolute inset-0 ${zClass} overflow-hidden ${
+      className={`pointer-events-none absolute inset-0 ${zClass} select-none overflow-hidden ${
         roundedFallback ? "rounded-[20px]" : ""
       } ${bgMode === "default" || bgMode === "image" ? "mio-bg-canvas" : ""}`}
     >
@@ -169,8 +170,9 @@ function CanvasFillLayer({
         <img
           src={activeImageUrl}
           alt=""
+          draggable={false}
           style={{ opacity: bgOpacity }}
-          className="h-full w-full object-cover"
+          className="h-full w-full select-none object-cover"
         />
       )}
     </div>

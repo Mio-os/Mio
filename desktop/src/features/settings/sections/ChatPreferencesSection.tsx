@@ -1,4 +1,4 @@
-import { EntityCard } from "@/designsystem/components/EntityCard";
+import { CardGroup } from "@/designsystem/components/CardGroup";
 import { SegmentedPill, type SegmentedOption } from "@/designsystem/components/SegmentedPill";
 import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
 import {
@@ -39,7 +39,7 @@ export function ChatPreferencesSection({ subPage }: { subPage: ChatPrefSubPage }
 
   if (subPage === "render") {
     return (
-      <EntityCard className="flex flex-col gap-3">
+      <CardGroup title="内容渲染" bodyClassName="flex flex-col gap-3">
         <SwitchRow
           label="Markdown 富文本排版"
           checked={prefs.renderMarkdown}
@@ -60,13 +60,13 @@ export function ChatPreferencesSection({ subPage }: { subPage: ChatPrefSubPage }
           checked={prefs.renderHtml}
           onChange={(v) => prefs.update("renderHtml", v)}
         />
-      </EntityCard>
+      </CardGroup>
     );
   }
 
   if (subPage === "display") {
     return (
-      <EntityCard className="flex flex-col gap-3">
+      <CardGroup title="消息展示" bodyClassName="flex flex-col gap-3">
         <SwitchRow
           label="显示用户头像"
           checked={prefs.showUserAvatar}
@@ -96,12 +96,12 @@ export function ChatPreferencesSection({ subPage }: { subPage: ChatPrefSubPage }
           checked={prefs.showTokenStats}
           onChange={(v) => prefs.update("showTokenStats", v)}
         />
-      </EntityCard>
+      </CardGroup>
     );
   }
 
   return (
-    <EntityCard className="flex flex-col gap-3">
+    <CardGroup title="交互与动效" bodyClassName="flex flex-col gap-3">
       <SwitchRow
         label="消息生成时的头像涌动"
         checked={prefs.avatarSurge}
@@ -122,6 +122,6 @@ export function ChatPreferencesSection({ subPage }: { subPage: ChatPrefSubPage }
         checked={prefs.showMessageNav}
         onChange={(v) => prefs.update("showMessageNav", v)}
       />
-    </EntityCard>
+    </CardGroup>
   );
 }

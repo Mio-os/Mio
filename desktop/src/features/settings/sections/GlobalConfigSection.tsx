@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { KnowledgeBase, TavernPreset, WorkEnv } from "@/api/configTypes";
 import type { Assistant, ModelInfo, SessionConfig } from "@/api/types";
-import { EntityCard } from "@/designsystem/components/EntityCard";
+import { CardGroup } from "@/designsystem/components/CardGroup";
 import { SegmentedPill, type SegmentedOption } from "@/designsystem/components/SegmentedPill";
 import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
 import { useNodeStore } from "@/store/nodeStore";
@@ -62,8 +62,7 @@ export function GlobalConfigSection() {
   }, [client]);
 
   const startupCard = (
-    <EntityCard className="flex flex-col gap-3.5">
-      <div className="text-[13.5px] font-semibold text-[var(--mio-text)]">桌面启动逻辑</div>
+    <CardGroup title="桌面启动逻辑" bodyClassName="flex flex-col gap-3.5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <span className="text-[13px] text-[var(--mio-text)]">启动默认打开页面</span>
         <SegmentedPill
@@ -81,7 +80,7 @@ export function GlobalConfigSection() {
           label="启动时自动连接上次节点"
         />
       </div>
-    </EntityCard>
+    </CardGroup>
   );
 
   if (!client) {
@@ -117,8 +116,7 @@ export function GlobalConfigSection() {
       {startupCard}
       <StatusBanner error={error} notice={notice} />
 
-      <EntityCard className="flex flex-col gap-3.5">
-        <div className="text-[13.5px] font-semibold text-[var(--mio-text)]">默认模型与挂载基线</div>
+      <CardGroup title="默认模型与挂载基线" bodyClassName="flex flex-col gap-3.5">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <FieldLabel label="默认聊天模型">
             <select
@@ -225,10 +223,9 @@ export function GlobalConfigSection() {
             </select>
           </FieldLabel>
         </div>
-      </EntityCard>
+      </CardGroup>
 
-      <EntityCard className="flex flex-col gap-3.5">
-        <div className="text-[13.5px] font-semibold text-[var(--mio-text)]">上下文压缩与记忆开关</div>
+      <CardGroup title="上下文压缩与记忆开关" bodyClassName="flex flex-col gap-3.5">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <FieldLabel label="预压缩比例 (%)">
             <input
@@ -307,7 +304,7 @@ export function GlobalConfigSection() {
             <span>{saving ? "保存中…" : "保存全局配置"}</span>
           </button>
         </div>
-      </EntityCard>
+      </CardGroup>
     </div>
   );
 }

@@ -171,7 +171,7 @@ export function ComposerBar({
                             onSelectModel(m.id);
                             setModelPopoverOpen(false);
                           }}
-                          className={`mio-tactile flex w-full cursor-pointer items-center justify-between gap-2 rounded-[10px] px-2.5 py-2 text-left transition-colors ${
+                          className={`mio-pressable flex w-full cursor-pointer items-center justify-between gap-2 rounded-[10px] px-2.5 py-2 text-left transition-colors ${
                             selected
                               ? "bg-[var(--mio-accent-soft)]/70 text-[var(--mio-accent-soft-fg)]"
                               : ""

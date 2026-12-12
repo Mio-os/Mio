@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { BundledSkill, SkillSummary } from "@/api/configTypes";
+import { CardGroup } from "@/designsystem/components/CardGroup";
 import { EmptyState } from "@/designsystem/components/EmptyState";
-import { EntityCard } from "@/designsystem/components/EntityCard";
 import { IconButton } from "@/designsystem/components/IconButton";
+import { ListRow } from "@/designsystem/components/ListRow";
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useNodeStore } from "@/store/nodeStore";
@@ -96,39 +97,22 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
     <div className="flex flex-col gap-5">
       <StatusBanner error={error} notice={notice} />
 
-      <EntityCard className="flex flex-col gap-2.5">
-        <div className="text-[13.5px] font-semibold text-[var(--mio-text)]">
-          自定义技能（{skills.length}）
-        </div>
+      <CardGroup title={`自定义技能（${skills.length}）`} padding="list" divided>
         {skills.length === 0 ? (
           <EmptyState className="py-8" />
         ) : (
-          <div className="flex flex-col gap-2">
-            {skills.map((s) => (
-              <div
-                key={s.name}
-                onClick={() => void openEditor(s.name)}
-                className="mio-tactile flex cursor-pointer items-center justify-between gap-3 rounded-[13px] border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 px-3.5 py-3"
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <AppIcons.Skill className="h-[18px] w-[18px] shrink-0 text-[var(--mio-accent)]" />
-                  <div className="min-w-0">
-                    <div className="truncate font-mono text-[13px] font-medium text-[var(--mio-text)]">
-                      {s.name}
-                    </div>
-                    {s.description && (
-                      <div className="truncate text-[11.5px] text-[var(--mio-text-muted)]">
-                        {s.description}
-                      </div>
-                    )}
-                  </div>
-                </div>
-                <div className="flex shrink-0 items-center gap-1" onClick={(e) => e.stopPropagation()}>
-                  <IconButton
-                    label="编辑技能"
-                    size="sm"
-                    onClick={() => void openEditor(s.name)}
-                  >
+          skills.map((s) => (
+            <ListRow
+              key={s.name}
+              appearance="grouped"
+              stopTrailingPropagation
+              onClick={() => void openEditor(s.name)}
+              leading={<AppIcons.Skill className="h-[18px] w-[18px] text-[var(--mio-accent)]" />}
+              title={<span className="font-mono">{s.name}</span>}
+              subtitle={s.description || undefined}
+              trailing={
+                <>
+                  <IconButton label="编辑技能" size="sm" onClick={() => void openEditor(s.name)}>
                     <AppIcons.Edit className="h-3.5 w-3.5" />
                   </IconButton>
                   <IconButton
@@ -144,38 +128,25 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
                   >
                     <AppIcons.Delete className="h-3.5 w-3.5" />
                   </IconButton>
-                </div>
-              </div>
-            ))}
-          </div>
+                </>
+              }
+            />
+          ))
         )}
-      </EntityCard>
+      </CardGroup>
 
       {bundled.length > 0 && (
-        <EntityCard className="flex flex-col gap-2.5">
-          <div className="text-[13.5px] font-semibold text-[var(--mio-text)]">
-            内置技能（{bundled.length}）
-          </div>
-          <div className="flex flex-col gap-2">
-            {bundled.map((b) => (
-              <div
-                key={b.id}
-                className="flex items-center justify-between gap-3 rounded-[13px] border border-[var(--mio-border)]/65 bg-[var(--mio-surface-container)]/25 px-3.5 py-2.5"
-              >
-                <div className="min-w-0">
-                  <div className="truncate text-[13px] font-medium text-[var(--mio-text)]">
-                    {b.name}
-                  </div>
-                  {b.description && (
-                    <div className="truncate text-[11.5px] text-[var(--mio-text-muted)]">
-                      {b.description}
-                    </div>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        </EntityCard>
+        <CardGroup title={`内置技能（${bundled.length}）`} padding="list" divided>
+          {bundled.map((b) => (
+            <ListRow
+              key={b.id}
+              appearance="grouped"
+              leading={<AppIcons.Skill className="h-[18px] w-[18px] text-[var(--mio-text-muted)]" />}
+              title={b.name}
+              subtitle={b.description || undefined}
+            />
+          ))}
+        </CardGroup>
       )}
 
       {/* 右上角 + 呼出：新建技能 */}

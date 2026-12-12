@@ -38,7 +38,7 @@ export function EntityCard({
           : style
       }
       className={`mio-slot-card rounded-[16px] ${padClass} ${
-        interactive ? "mio-tactile cursor-pointer" : ""
+        interactive ? "mio-pressable cursor-pointer" : ""
       } ${className}`}
       {...rest}
     >

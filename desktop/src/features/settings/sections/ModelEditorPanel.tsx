@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Modality, ModelInfo, ModelType, Provider } from "@/api/types";
-import { EntityCard } from "@/designsystem/components/EntityCard";
+import { CardGroup } from "@/designsystem/components/CardGroup";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { SegmentedPill, type SegmentedOption } from "@/designsystem/components/SegmentedPill";
 import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
@@ -157,9 +157,8 @@ export function ModelEditorPanel({
       </div>
 
       {tab === "basic" ? (
-        <div className="flex flex-col gap-3.5">
-          <EntityCard className="flex flex-col gap-3">
-            <div className="text-[12.5px] font-semibold text-[var(--mio-accent)]">基础信息</div>
+        <div className="flex flex-col gap-4">
+          <CardGroup title="基础信息" bodyClassName="flex flex-col gap-3">
 
             <FieldLabel label="模型 ID">
               <div className="flex items-center gap-1.5">
@@ -198,11 +197,10 @@ export function ModelEditorPanel({
                 size="sm"
               />
             </div>
-          </EntityCard>
+          </CardGroup>
 
           {isChat && (
-            <EntityCard className="flex flex-col gap-3.5">
-              <div className="text-[12.5px] font-semibold text-[var(--mio-accent)]">聊天参数</div>
+            <CardGroup title="聊天参数" bodyClassName="flex flex-col gap-3.5">
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <FieldLabel label="上下文窗口（tokens）">
@@ -319,7 +317,7 @@ export function ModelEditorPanel({
                   />
                 </div>
               )}
-            </EntityCard>
+            </CardGroup>
           )}
         </div>
       ) : (
