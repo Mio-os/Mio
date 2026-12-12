@@ -194,13 +194,13 @@ impl AgentKernel {
         let mcp = Arc::new(McpClient::new());
         let subagents = SubagentManager::open(&data_dir);
         let _ = subagents.reconcile_lost_on_startup();
-        let automations = AutomationStore::open(data_dir.join("automations.json"));
+        let automations = AutomationStore::open(db.clone());
         let plugins = Arc::new(PluginStore::open(data_dir.join("plugins")));
         let sandbox = NodeJsSandbox::default();
         let user_profile = UserProfileStore::open(&data_dir);
         let tool_settings = ToolSettingsStore::open(&data_dir);
         let attachments = AttachmentDocumentStore::open(&data_dir);
-        let creation_profiles = CreationProfileStore::open(&data_dir, llm.clone());
+        let creation_profiles = CreationProfileStore::open(&data_dir, db.clone(), llm.clone());
         let mcp_runtime = McpRuntimeManager::new(mcp.clone(), tool_settings.clone());
         let workenvs = Arc::new(WorkEnvStore::open(
             &data_dir,

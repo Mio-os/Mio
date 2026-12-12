@@ -1,8 +1,7 @@
 use chrono::{DateTime, Datelike, Duration as ChronoDuration, Local, TimeZone, Timelike};
+use mio_db::MioDb;
 use mio_model::{AutomationTask, AutomationTrigger};
 use std::collections::{BTreeSet, HashMap};
-use std::fs;
-use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
@@ -125,23 +124,19 @@ fn parse_field(raw: &str, min: u32, max: u32) -> Result<BTreeSet<u32>, String> {
     Ok(set)
 }
 
-/// 自动化任务持久化仓库（`<data_dir>/automations.json`，1:1 对齐 JVM `Automation.kt` & `AutomationRoutes.kt`）。
+/// 自动化任务持久化仓库（直写 `mio.db` `automation_tasks` + `agent_config`，1:1 对齐 JVM Room）。
 #[derive(Clone)]
 pub struct AutomationStore {
-    file_path: PathBuf,
+    db: MioDb,
     tasks: Arc<Mutex<Vec<AutomationTask>>>,
     execution_errors: Arc<Mutex<HashMap<String, String>>>,
 }
 
 impl AutomationStore {
-    pub fn open(file_path: impl Into<PathBuf>) -> Self {
-        let file_path = file_path.into();
-        let list: Vec<AutomationTask> = fs::read_to_string(&file_path)
-            .ok()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default();
+    pub fn open(db: MioDb) -> Self {
+        let list = db.list_automation_tasks().unwrap_or_default();
         Self {
-            file_path,
+            db,
             tasks: Arc::new(Mutex::new(list)),
             execution_errors: Arc::new(Mutex::new(HashMap::new())),
         }
@@ -183,13 +178,15 @@ impl AutomationStore {
         task.updated_at = now;
         task.next_fire_at = compute_next_fire(&task, now)?;
 
+        self.db
+            .upsert_automation_task(&task)
+            .map_err(|e| e.to_string())?;
         let mut guard = self.tasks.lock().expect("automation lock poisoned");
         if let Some(existing) = guard.iter_mut().find(|t| t.id == task.id) {
             *existing = task.clone();
         } else {
             guard.push(task.clone());
         }
-        persist(&self.file_path, &guard)?;
         Ok(task)
     }
 
@@ -222,7 +219,10 @@ impl AutomationStore {
         task.anchor_type = anchor_type.to_string();
         task.anchor_id = anchor_id.to_string();
         task.updated_at = now_epoch_ms();
-        persist(&self.file_path, &guard)?;
+        let updated = task.clone();
+        self.db
+            .upsert_automation_task(&updated)
+            .map_err(|e| e.to_string())?;
         Ok("APPLIED")
     }
 
@@ -259,7 +259,10 @@ impl AutomationStore {
             }
         }
         task.updated_at = now_epoch_ms();
-        persist(&self.file_path, &guard)?;
+        let updated = task.clone();
+        self.db
+            .upsert_automation_task(&updated)
+            .map_err(|e| e.to_string())?;
         Ok(true)
     }
 
@@ -268,7 +271,9 @@ impl AutomationStore {
         let before = guard.len();
         guard.retain(|t| t.id != id);
         if guard.len() != before {
-            persist(&self.file_path, &guard)?;
+            self.db
+                .delete_automation_task(id)
+                .map_err(|e| e.to_string())?;
             return Ok(true);
         }
         Ok(false)
@@ -313,7 +318,9 @@ impl AutomationStore {
             }
         }
         if dirty {
-            let _ = persist(&self.file_path, &guard);
+            for t in guard.iter() {
+                let _ = self.db.upsert_automation_task(t);
+            }
         }
         due
     }
@@ -327,7 +334,7 @@ impl AutomationStore {
             } else {
                 task.consecutive_misses = 0;
             }
-            let _ = persist(&self.file_path, &guard);
+            let _ = self.db.upsert_automation_task(task);
         }
         if let Some(sid) = session_id {
             let mut errs = self.execution_errors.lock().expect("auto err lock poisoned");
@@ -410,14 +417,6 @@ fn parse_hh_mm(raw: &str) -> Option<(u32, u32)> {
     let hh: u32 = h.trim().parse().ok()?;
     let mm: u32 = m.trim().parse().ok()?;
     (hh <= 23 && mm <= 59).then_some((hh, mm))
-}
-
-fn persist(path: &Path, tasks: &[AutomationTask]) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    let json = serde_json::to_string_pretty(tasks).map_err(|e| e.to_string())?;
-    fs::write(path, json).map_err(|e| e.to_string())
 }
 
 fn now_epoch_ms() -> i64 {

@@ -4,10 +4,7 @@ import androidx.room.RoomDatabase
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
-import com.mine.mio.core.database.db.MIO_MIGRATION_1_2
-import com.mine.mio.core.database.db.MIO_MIGRATION_2_3
 import com.mine.mio.core.database.db.MioDatabase
-import com.mine.mio.core.database.db.RUNTIME_MIGRATION_1_2
 import com.mine.mio.core.database.db.RuntimeLogDatabase
 import com.mine.mio.core.database.db.UsageDatabase
 import com.mine.mio.core.database.db.standardPragmaCallback
@@ -39,7 +36,6 @@ fun databaseCoreModule(
         runtimeLogBuilder()
             .setDriver(driver)
             .setQueryCoroutineContext(Dispatchers.IO)
-            .addMigrations(RUNTIME_MIGRATION_1_2)
             .addCallback(standardPragmaCallback())
             .build()
     }
@@ -48,7 +44,6 @@ fun databaseCoreModule(
         mioBuilder()
             .setDriver(driver)
             .setQueryCoroutineContext(Dispatchers.IO)
-            .addMigrations(MIO_MIGRATION_1_2, MIO_MIGRATION_2_3)
             .addCallback(standardPragmaCallback(onOpenLog = onOpenLog, onDestructiveLog = onDestructiveLog))
             .build()
     }

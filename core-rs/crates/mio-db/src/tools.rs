@@ -109,7 +109,7 @@ pub fn set_session_permission(
             mode=excluded.mode,
             grant_id=excluded.grant_id,
             updated_at=excluded.updated_at",
-        params![session_id, mode.as_db_str(), grant_id, now],
+        params![session_id, mode.as_db_str(), grant_id.unwrap_or(""), now],
     )?;
     Ok(())
 }
