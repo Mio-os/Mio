@@ -1,0 +1,356 @@
+import { useEffect, useRef, useState } from "react";
+import type { MioBackendClient } from "@/api/mioClient";
+import { IconButton } from "@/designsystem/components/IconButton";
+import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { startVoiceRecording, type ActiveVoiceRecorder } from "@/shared/voice/voiceRuntime";
+import type { PetAgentMood } from "./core/petBehaviorEngine";
+import type { PetTaskSummary } from "./usePetAgentRuntime";
+
+export interface PopupPlacementInput {
+  petX: number;
+  petY: number;
+  petSize: number;
+  popupW: number;
+  popupH: number;
+  viewW: number;
+  viewH: number;
+  prefer: "above" | "below";
+  gap?: number;
+}
+
+/**
+ * 计算相对于桌宠包围盒 `(petX, petY)` 的防越界弹窗坐标：
+ * 自动贴边夹紧左右边界，底部/顶部空间不足时自动翻转方向，彻底消除右下角出生裁切。
+ */
+export function computePetPopupPlacement(input: PopupPlacementInput): {
+  left: number;
+  top: number;
+  side: "above" | "below";
+} {
+  const margin = 12;
+  const gap = input.gap ?? 8;
+  const idealViewportLeft = input.petX + (input.petSize - input.popupW) / 2;
+  const maxViewportLeft = Math.max(margin, input.viewW - input.popupW - margin);
+  const clampedViewportLeft = Math.max(margin, Math.min(maxViewportLeft, idealViewportLeft));
+
+  const belowTop = input.petY + input.petSize + gap;
+  const aboveTop = input.petY - input.popupH - gap;
+  const fitsBelow = belowTop + input.popupH <= input.viewH - margin;
+  const fitsAbove = aboveTop >= margin;
+
+  let side: "above" | "below" = input.prefer;
+  if (input.prefer === "below" && !fitsBelow && fitsAbove) {
+    side = "above";
+  } else if (input.prefer === "above" && !fitsAbove && fitsBelow) {
+    side = "below";
+  }
+
+  const rawViewportTop = side === "below" ? belowTop : aboveTop;
+  const maxViewportTop = Math.max(margin, input.viewH - input.popupH - margin);
+  const clampedViewportTop = Math.max(margin, Math.min(maxViewportTop, rawViewportTop));
+
+  return {
+    left: Math.round(clampedViewportLeft - input.petX),
+    top: Math.round(clampedViewportTop - input.petY),
+    side,
+  };
+}
+
+export function computeAllPetPopupPlacements(
+  petX: number,
+  petY: number,
+  petSize: number,
+  viewW: number,
+  viewH: number,
+) {
+  const base = { petX, petY, petSize, viewW, viewH };
+  const bubble = computePetPopupPlacement({ ...base, popupW: 224, popupH: 48, prefer: "above", gap: 6 });
+  const capsule = computePetPopupPlacement({ ...base, popupW: 164, popupH: 40, prefer: "below", gap: 6 });
+  const actions = computePetPopupPlacement({
+    ...base,
+    popupW: 236,
+    popupH: 104,
+    prefer: capsule.side === "below" ? "below" : "above",
+    gap: 50,
+  });
+  const quickInput = computePetPopupPlacement({ ...base, popupW: 268, popupH: 96, prefer: "above", gap: 8 });
+  const taskCard = computePetPopupPlacement({ ...base, popupW: 276, popupH: 172, prefer: "above", gap: 8 });
+  return { bubble, capsule, actions, quickInput, taskCard };
+}
+
+const POS_STORAGE_KEY = "mio.desktop.petPos.v1";
+
+export function loadSavedPetPos(): { x: number; y: number } | null {
+  try {
+    const raw = localStorage.getItem(POS_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { x?: unknown; y?: unknown };
+    return typeof parsed.x === "number" && typeof parsed.y === "number"
+      ? { x: parsed.x, y: parsed.y }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function savePetPos(x: number, y: number) {
+  try {
+    localStorage.setItem(POS_STORAGE_KEY, JSON.stringify({ x: Math.round(x), y: Math.round(y) }));
+  } catch {
+    // 忽略受限存储
+  }
+}
+
+const MOOD_LABELS: Record<PetAgentMood, string> = {
+  idle: "待命",
+  thinking: "思考中",
+  working: "执行中",
+  waiting: "待确认",
+  done: "已完成",
+  error: "出错",
+};
+
+interface PetQuickInputPanelProps {
+  client: MioBackendClient | null;
+  sessionTitle: string;
+  position: { left: number; top: number };
+  onSend: (text: string) => Promise<string | null>;
+  onClose: () => void;
+}
+
+/** 桌宠原地快捷输入浮卡（支持回车快发与 ASR 麦克风语音录入）。 */
+export function PetQuickInputPanel({
+  client,
+  sessionTitle,
+  position,
+  onSend,
+  onClose,
+}: PetQuickInputPanelProps) {
+  const [text, setText] = useState("");
+  const [sending, setSending] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const recorderRef = useRef<ActiveVoiceRecorder | null>(null);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+    return () => {
+      recorderRef.current?.cancel();
+      recorderRef.current = null;
+    };
+  }, []);
+
+  async function submit() {
+    const clean = text.trim();
+    if (!clean || sending) return;
+    setSending(true);
+    setErr(null);
+    const errorMsg = await onSend(clean);
+    setSending(false);
+    if (errorMsg) {
+      setErr(errorMsg);
+    } else {
+      setText("");
+      onClose();
+    }
+  }
+
+  async function toggleMic() {
+    if (recording && recorderRef.current) {
+      const rec = recorderRef.current;
+      recorderRef.current = null;
+      setRecording(false);
+      setTranscribing(true);
+      setErr(null);
+      try {
+        const recognized = await rec.stopAndTranscribe();
+        if (recognized.trim()) {
+          setText((prev) => (prev ? `${prev} ${recognized.trim()}` : recognized.trim()));
+          inputRef.current?.focus();
+        }
+      } catch (e) {
+        setErr(e instanceof Error ? e.message : String(e));
+      } finally {
+        setTranscribing(false);
+      }
+      return;
+    }
+    if (!client) {
+      setErr("请先连接节点后再使用语音输入");
+      return;
+    }
+    setErr(null);
+    try {
+      recorderRef.current = await startVoiceRecording(client);
+      setRecording(true);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  return (
+    <div
+      style={{ left: position.left, top: position.top }}
+      className="mio-slot-float pointer-events-auto absolute w-[268px] rounded-[16px] p-2.5"
+    >
+      <div className="mb-1.5 flex items-center justify-between gap-2 px-0.5">
+        <span className="truncate text-[11px] text-[var(--mio-text-muted)]">
+          发送至 · {sessionTitle}
+        </span>
+        <IconButton label="关闭快捷输入" size="sm" onClick={onClose}>
+          <AppIcons.Close className="h-3.5 w-3.5" />
+        </IconButton>
+      </div>
+
+      <div className="flex items-center gap-1.5">
+        <input
+          ref={inputRef}
+          type="text"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              void submit();
+            } else if (e.key === "Escape") {
+              e.stopPropagation();
+              onClose();
+            }
+          }}
+          placeholder={transcribing ? "语音识别中…" : "给伙伴派个任务…"}
+          disabled={sending || transcribing}
+          className="h-8 min-w-0 flex-1 rounded-full border border-[var(--mio-border)] bg-[var(--mio-surface-container)]/75 px-3 text-[12px] text-[var(--mio-text)] outline-none placeholder:text-[var(--mio-text-muted)] focus:border-[var(--mio-accent)]"
+        />
+
+        <IconButton
+          label={recording ? "结束录音并转写" : "语音输入"}
+          size="sm"
+          danger={recording}
+          disabled={sending || transcribing}
+          onClick={() => void toggleMic()}
+          className="rounded-full"
+        >
+          {transcribing ? (
+            <AppIcons.Loading className="h-3.5 w-3.5 animate-spin" />
+          ) : recording ? (
+            <AppIcons.MicOff className="h-3.5 w-3.5" />
+          ) : (
+            <AppIcons.Mic className="h-3.5 w-3.5" />
+          )}
+        </IconButton>
+
+        <button
+          type="button"
+          aria-label="发送快捷任务"
+          disabled={sending || transcribing || !text.trim()}
+          onClick={() => void submit()}
+          className="mio-tactile flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--mio-accent)] text-[var(--mio-accent-fg)] disabled:cursor-default disabled:opacity-45"
+        >
+          {sending ? (
+            <AppIcons.Loading className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <AppIcons.Send className="h-3.5 w-3.5" />
+          )}
+        </button>
+      </div>
+
+      {err && <div className="mt-1.5 px-1 text-[11px] text-[var(--mio-danger)]">{err}</div>}
+    </div>
+  );
+}
+
+interface PetTaskSummaryCardProps {
+  summary: PetTaskSummary;
+  position: { left: number; top: number };
+  onOpenChat: () => void;
+  onStopTask: () => void;
+  onClose: () => void;
+}
+
+/** 桌宠原地任务与工具轨迹浮卡（点击状态/结果气泡弹出，支持先看摘要再按需跳对话）。 */
+export function PetTaskSummaryCard({
+  summary,
+  position,
+  onOpenChat,
+  onStopTask,
+  onClose,
+}: PetTaskSummaryCardProps) {
+  const moodBadgeCls =
+    summary.mood === "error"
+      ? "bg-[var(--mio-danger-soft)] text-[var(--mio-danger)]"
+      : summary.mood === "waiting"
+        ? "border border-[var(--mio-accent)]/45 bg-[var(--mio-accent-soft)] text-[var(--mio-accent-soft-fg)]"
+        : "bg-[var(--mio-accent-soft)] text-[var(--mio-accent-soft-fg)]";
+
+  return (
+    <div
+      style={{ left: position.left, top: position.top }}
+      className="mio-slot-float pointer-events-auto absolute w-[276px] rounded-[16px] p-3"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-medium ${moodBadgeCls}`}>
+            {MOOD_LABELS[summary.mood]}
+          </span>
+          <span className="truncate text-[12px] font-medium text-[var(--mio-text)]">
+            {summary.sessionTitle}
+          </span>
+        </div>
+        <IconButton label="关闭任务浮卡" size="sm" onClick={onClose}>
+          <AppIcons.Close className="h-3.5 w-3.5" />
+        </IconButton>
+      </div>
+
+      <div className="mt-2 text-[12px] leading-relaxed text-[var(--mio-text)]">
+        {summary.latestReply || summary.statusText}
+      </div>
+
+      {summary.toolSteps.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-1">
+          {summary.toolSteps.map((tool, i) => (
+            <span
+              key={`${tool}-${i}`}
+              className="rounded-full bg-[var(--mio-surface-container)] px-2 py-0.5 font-mono text-[10.5px] text-[var(--mio-text-muted)]"
+            >
+              {tool}
+            </span>
+          ))}
+        </div>
+      )}
+
+      {(summary.pendingApprovalCount > 0 || summary.pendingQuestionCount > 0) && (
+        <div className="mt-2 rounded-[10px] border border-[var(--mio-accent)]/35 bg-[var(--mio-accent-soft)] px-2.5 py-1.5 text-[11px] text-[var(--mio-accent-soft-fg)]">
+          {summary.pendingApprovalCount > 0
+            ? `有 ${summary.pendingApprovalCount} 项工具审批待你处理`
+            : `有 ${summary.pendingQuestionCount} 个提问待你回复`}
+        </div>
+      )}
+
+      <div className="mt-2.5 flex items-center justify-end gap-1.5">
+        {summary.isRunning && (
+          <button
+            type="button"
+            onClick={onStopTask}
+            className="mio-tactile inline-flex h-7 cursor-pointer items-center gap-1 rounded-full bg-[var(--mio-danger-soft)] px-2.5 text-[11.5px] font-medium text-[var(--mio-danger)]"
+          >
+            <AppIcons.Stop className="h-3 w-3" />
+            <span>停止</span>
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => {
+            onClose();
+            onOpenChat();
+          }}
+          className="mio-tactile inline-flex h-7 cursor-pointer items-center gap-1 rounded-full bg-[var(--mio-accent)] px-3 text-[11.5px] font-medium text-[var(--mio-accent-fg)]"
+        >
+          <AppIcons.Work className="h-3 w-3" />
+          <span>打开对话</span>
+        </button>
+      </div>
+    </div>
+  );
+}

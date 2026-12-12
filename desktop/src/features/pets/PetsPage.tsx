@@ -11,18 +11,17 @@ import { getShellCapabilities } from "@/api/capabilities";
 import { useChatStore } from "@/store/chatStore";
 import { usePetStore, type PetBindKind } from "@/store/petStore";
 import { loadPetPack } from "./core/petPackStorage";
-import type { LoadedPetPack, PetPackEntry } from "./core/petPackSpec";
+import { PET_FORMAT_LABELS, type LoadedPetPack, type PetPackEntry } from "./core/petPackSpec";
 import { PetCanvasStage } from "./PetCanvasStage";
 
 type PetsTab = "stage" | "packs" | "config";
 
 interface PetsPageProps {
-  onBack: () => void;
   visible?: boolean;
 }
 
 /**
- * 全屏覆盖页：伙伴（交互预览舞台 + 动画包导入管理 + 双宿主与 Agent 状态联动配置）。
+ * 全屏覆盖页：伙伴（交互预览舞台 + 动画包导入管理 + 双宿主互斥与 Agent 状态联动配置）。
  */
 export function PetsPage({ visible = true }: PetsPageProps) {
   const [tab, setTab] = useState<PetsTab>("stage");
@@ -47,6 +46,14 @@ export function PetsPage({ visible = true }: PetsPageProps) {
     };
   }, [auditionPack]);
 
+  useEffect(() => {
+    if (!pet.notice) return;
+    const timer = window.setTimeout(() => {
+      usePetStore.getState().clearBanner();
+    }, 4200);
+    return () => window.clearTimeout(timer);
+  }, [pet.notice]);
+
   async function openPackAudition(entry: PetPackEntry) {
     auditionPack?.dispose();
     const loaded = await loadPetPack(entry.id).catch(() => null);
@@ -56,20 +63,24 @@ export function PetsPage({ visible = true }: PetsPageProps) {
   const tabs: readonly SegmentedOption<PetsTab>[] = [
     { value: "stage", label: "舞台与运行", icon: <AppIcons.Pets className="h-3.5 w-3.5" /> },
     { value: "packs", label: `动画包 (${pet.packs.length})`, icon: <AppIcons.Layers className="h-3.5 w-3.5" /> },
-    { value: "config", label: "绑定与宿主机", icon: <AppIcons.ConfigBox className="h-3.5 w-3.5" /> },
+    { value: "config", label: "绑定与尺寸", icon: <AppIcons.ConfigBox className="h-3.5 w-3.5" /> },
   ];
 
   const bindSummary =
-    pet.bindKind === "session" && pet.bindId
-      ? sessions.find((s) => s.id === pet.bindId)?.title || "指定会话"
-      : pet.bindKind === "assistant" && pet.bindId
-        ? assistants.find((a) => a.id === pet.bindId)?.name || "指定角色卡"
+    pet.bindKind === "session"
+      ? pet.bindId
+        ? sessions.find((s) => s.id === pet.bindId)?.title || "指定会话"
+        : "未选择会话"
+      : pet.bindKind === "assistant"
+        ? pet.bindId
+          ? assistants.find((a) => a.id === pet.bindId)?.name || "指定角色卡"
+          : "未选择角色卡"
         : "跟随当前对话";
 
   const hostSummary =
-    pet.inAppEnabled && pet.desktopOverlayEnabled
-      ? "应用内 + 桌面悬浮"
-      : pet.desktopOverlayEnabled
+    pet.inAppEnabled && pet.desktopOverlayEnabled && shellCaps.desktopPetOverlay
+      ? "前后台自动交接"
+      : pet.desktopOverlayEnabled && shellCaps.desktopPetOverlay
         ? "仅桌面悬浮"
         : pet.inAppEnabled
           ? "应用内悬浮"
@@ -91,7 +102,15 @@ export function PetsPage({ visible = true }: PetsPageProps) {
 
       <div className="mx-auto flex w-full max-w-[var(--mio-page-column)] flex-col gap-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <SegmentedPill value={tab} options={tabs} onChange={setTab} size="sm" />
+          <SegmentedPill
+            value={tab}
+            options={tabs}
+            onChange={(next) => {
+              pet.clearBanner();
+              setTab(next);
+            }}
+            size="sm"
+          />
           {tab === "packs" && (
             <button
               type="button"
@@ -186,12 +205,15 @@ export function PetsPage({ visible = true }: PetsPageProps) {
                       <div className="text-[13px] text-[var(--mio-text)]">Windows 系统桌面悬浮窗</div>
                       <div className="text-[11px] text-[var(--mio-text-muted)]">
                         {shellCaps.desktopPetOverlay
-                          ? "无边框透明置顶小窗，支持拖出应用外"
+                          ? pet.inAppEnabled
+                            ? "双开时主窗显示应用内，切后台自动交接至桌面悬浮"
+                            : "无边框透明置顶小窗，支持拖出应用外"
                           : "仅在 Tauri 桌面客户端中启用"}
                       </div>
                     </div>
                     <TactileSwitch
-                      checked={pet.desktopOverlayEnabled}
+                      checked={shellCaps.desktopPetOverlay && pet.desktopOverlayEnabled}
+                      disabled={!shellCaps.desktopPetOverlay}
                       onChange={(v) => pet.updateSettings({ desktopOverlayEnabled: v })}
                       label="系统桌面悬浮窗"
                     />
@@ -210,6 +232,19 @@ export function PetsPage({ visible = true }: PetsPageProps) {
                       checked={pet.speechBubble}
                       onChange={(v) => pet.updateSettings({ speechBubble: v })}
                       label="状态气泡"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <div className="text-[13px] text-[var(--mio-text)]">任务完成语音播报</div>
+                      <div className="text-[11px] text-[var(--mio-text-muted)]">
+                        使用已启用的 TTS 渠道朗读任务完成摘要
+                      </div>
+                    </div>
+                    <TactileSwitch
+                      checked={pet.ttsAutoRead}
+                      onChange={(v) => pet.updateSettings({ ttsAutoRead: v })}
+                      label="任务完成语音播报"
                     />
                   </div>
                 </EntityCard>
@@ -262,8 +297,8 @@ export function PetsPage({ visible = true }: PetsPageProps) {
                             <span className="truncate text-[13.5px] font-medium text-[var(--mio-text)]">
                               {entry.name}
                             </span>
-                            <span className="rounded-full bg-[var(--mio-surface-container)] px-2 py-0.5 font-mono text-[10.5px] text-[var(--mio-text-muted)]">
-                              {entry.format}
+                            <span className="rounded-full bg-[var(--mio-surface-container)] px-2 py-0.5 text-[10.5px] text-[var(--mio-text-muted)]">
+                              {PET_FORMAT_LABELS[entry.format]}
                             </span>
                           </div>
                           <div className="text-[11.5px] text-[var(--mio-text-muted)]">

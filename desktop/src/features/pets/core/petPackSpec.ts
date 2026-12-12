@@ -85,6 +85,19 @@ export interface PetContentInsets {
   bottom: number;
 }
 
+export const PET_FORMAT_LABELS: Record<PetPackEntry["format"], string> = {
+  builtin: "内置",
+  "mio-pet-v1": "Mio 动画包",
+  codex: "Codex 精灵图",
+};
+
+const ONE_SHOT_CLIPS = new Set<PetClipId>(["poke", "done", "error"]);
+
+function resolveDefaultLoop(clipId: PetClipId, rawLoop: unknown): boolean {
+  if (typeof rawLoop === "boolean") return rawLoop;
+  return !ONE_SHOT_CLIPS.has(clipId);
+}
+
 export interface PetPackEntry {
   id: string;
   name: string;
@@ -182,9 +195,15 @@ export function parseMioPetManifest(
     const clipId = asClipId(k);
     if (!clipId || !spec || typeof spec !== "object") continue;
     const fps = Math.max(1, Number(spec.fps) || 8);
-    const loop = spec.loop !== false;
-    if (Array.isArray(spec.frames) && spec.frames.length > 0) {
-      const files = spec.frames.map((f) => normalizeZipEntryPath(String(f)));
+    const loop = resolveDefaultLoop(clipId, spec.loop);
+    // 兼容安卓 mio-pet-v1 规范字段 `files` 与历史别名 `frames` 数组
+    const rawFiles = Array.isArray(spec.files)
+      ? spec.files
+      : Array.isArray(spec.frames)
+        ? spec.frames
+        : null;
+    if (rawFiles && rawFiles.length > 0) {
+      const files = rawFiles.map((f) => normalizeZipEntryPath(String(f)));
       for (const f of files) {
         if (!availableFiles.has(f)) throw new Error(`动画帧文件缺失：${f}`);
       }

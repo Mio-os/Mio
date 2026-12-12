@@ -15,6 +15,8 @@ export interface PetBehaviorSnapshot {
   clipId: PetClipId;
   facing: PetFacing;
   tiltDeg: number;
+  scaleX: number;
+  scaleY: number;
   peekingEdge: PetEdge | null;
   bubble: PetBubbleMessage | null;
 }
@@ -28,8 +30,8 @@ interface Bounds {
 
 type Mode =
   | { kind: "idle"; untilMs: number }
-  | { kind: "walk"; dir: -1 | 1; untilMs: number }
-  | { kind: "climb"; edge: PetEdge; dirY: -1 | 1; untilMs: number }
+  | { kind: "walk"; dir: -1 | 1; untilMs: number; manual?: boolean }
+  | { kind: "climb"; edge: PetEdge; dirY: -1 | 1; untilMs: number; manual?: boolean }
   | { kind: "peek"; edge: PetEdge }
   | { kind: "drag"; tiltDeg: number }
   | { kind: "fling"; vx: number; vy: number }
@@ -61,6 +63,8 @@ export class PetBehaviorEngine {
   private x = 0;
   private y = 0;
   private facing: PetFacing = "right";
+  private scaleX = 1;
+  private scaleY = 1;
   private mode: Mode = { kind: "idle", untilMs: 0 };
   private agentMood: PetAgentMood = "idle";
   private bubble: PetBubbleMessage | null = null;
@@ -105,6 +109,7 @@ export class PetBehaviorEngine {
     hasPeekClip: boolean;
     insets: PetContentInsets;
     keepPosition: boolean;
+    initialPosition?: { x: number; y: number } | null;
     nowMs: number;
   }) {
     this.viewW = Math.max(240, opts.viewW);
@@ -116,9 +121,15 @@ export class PetBehaviorEngine {
     this.insets = opts.insets;
 
     if (!opts.keepPosition) {
-      const b = this.playBounds();
-      this.x = Math.max(b.minX, b.maxX - 36);
-      this.y = Math.max(b.minY, b.maxY - 24);
+      if (opts.initialPosition) {
+        const [cx, cy] = this.clamp(opts.initialPosition.x, opts.initialPosition.y);
+        this.x = cx;
+        this.y = cy;
+      } else {
+        const b = this.playBounds();
+        this.x = Math.max(b.minX, b.maxX - 36);
+        this.y = Math.max(b.minY, b.maxY - 24);
+      }
       this.mode = { kind: "idle", untilMs: opts.nowMs + this.randRange(IDLE_MIN_MS, IDLE_MAX_MS) };
     } else if (this.mode.kind === "peek" && this.hasPeekClip) {
       this.x = this.peekX(this.mode.edge);
@@ -141,7 +152,10 @@ export class PetBehaviorEngine {
       const expiresAtMs = mood === "done" || mood === "error" ? nowMs + 6500 : null;
       this.bubble = { text: bubbleText, clickable, expiresAtMs };
     } else if (mood === "idle") {
-      this.bubble = null;
+      // 仅清理无过期的持续态气泡（thinking/working/waiting），保留带过期的 done/error/poke 气泡避免秒闪消失
+      if (this.bubble && this.bubble.expiresAtMs === null) {
+        this.bubble = null;
+      }
     }
 
     if ((mood === "done" || mood === "error") && this.mode.kind !== "drag") {
@@ -154,11 +168,31 @@ export class PetBehaviorEngine {
   }
 
   triggerAction(clip: PetClipId, line: string | null, nowMs: number, durationMs = 1500) {
-    if (this.mode.kind === "peek") {
-      const b = this.playBounds();
+    const b = this.playBounds();
+    if (this.mode.kind === "peek" && clip !== "peek") {
       this.x = this.mode.edge === "left" ? b.minX + 18 : b.maxX - 18;
     }
-    this.mode = { kind: "action", clip, untilMs: nowMs + durationMs };
+    if (clip === "walk") {
+      const dir: -1 | 1 =
+        this.x <= b.minX + 36 ? 1 : this.x >= b.maxX - 36 ? -1 : this.facing === "left" ? -1 : 1;
+      this.facing = dir > 0 ? "right" : "left";
+      this.mode = { kind: "walk", dir, untilMs: nowMs + Math.max(durationMs, 2400), manual: true };
+    } else if (clip === "climb" && this.hasClimbClip) {
+      const edge: PetEdge = this.x - b.minX <= b.maxX - this.x ? "left" : "right";
+      this.x = edge === "left" ? b.minX : b.maxX;
+      this.mode = { kind: "climb", edge, dirY: -1, untilMs: nowMs + Math.max(durationMs, 2400), manual: true };
+    } else if (clip === "peek" && this.hasPeekClip) {
+      const edge: PetEdge = this.x - b.minX <= b.maxX - this.x ? "left" : "right";
+      this.x = this.peekX(edge);
+      this.facing = edge === "left" ? "right" : "left";
+      this.mode = { kind: "peek", edge };
+    } else {
+      this.mode = { kind: "action", clip, untilMs: nowMs + durationMs };
+      if (clip === "poke") {
+        this.scaleX = 1.14;
+        this.scaleY = 0.88;
+      }
+    }
     if (line) this.showBubble(line, 3200, nowMs, false);
   }
 
@@ -215,31 +249,51 @@ export class PetBehaviorEngine {
       this.bubble = null;
     }
 
+    // 柔和回弹挤压形变至 (1, 1)
+    const relax = Math.min(1, dt * 10);
+    this.scaleX += (1 - this.scaleX) * relax;
+    this.scaleY += (1 - this.scaleY) * relax;
+
     const b = this.playBounds();
     const m = this.mode;
 
     if (m.kind === "fling") {
-      this.x += m.vx * dt;
-      this.y += m.vy * dt;
-      let vx = m.vx * Math.pow(0.18, dt);
-      let vy = m.vy * Math.pow(0.18, dt);
+      const gravity = 820;
+      let vx = m.vx * Math.pow(0.28, dt);
+      let vy = (m.vy + gravity * dt) * Math.pow(0.72, dt);
+      this.x += vx * dt;
+      this.y += vy * dt;
       if (this.x <= b.minX) {
         this.x = b.minX;
-        vx = Math.abs(vx) * 0.62;
+        vx = Math.abs(vx) * 0.58;
         this.facing = "right";
+        this.scaleX = 0.88;
+        this.scaleY = 1.12;
       } else if (this.x >= b.maxX) {
         this.x = b.maxX;
-        vx = -Math.abs(vx) * 0.62;
+        vx = -Math.abs(vx) * 0.58;
         this.facing = "left";
+        this.scaleX = 0.88;
+        this.scaleY = 1.12;
       }
       if (this.y <= b.minY) {
         this.y = b.minY;
-        vy = Math.abs(vy) * 0.62;
+        vy = Math.abs(vy) * 0.52;
+        this.scaleX = 1.12;
+        this.scaleY = 0.88;
       } else if (this.y >= b.maxY) {
         this.y = b.maxY;
-        vy = -Math.abs(vy) * 0.62;
+        if (Math.abs(vy) > 130) {
+          vy = -Math.abs(vy) * 0.44;
+          this.scaleX = 1.18;
+          this.scaleY = 0.84;
+        } else {
+          vy = 0;
+          vx *= 0.72;
+        }
       }
-      if (Math.hypot(vx, vy) < 42) {
+      if (Math.hypot(vx, vy) < 38 && this.y >= b.maxY - 2) {
+        this.y = b.maxY;
         this.mode = { kind: "idle", untilMs: nowMs + this.randRange(IDLE_MIN_MS, IDLE_MAX_MS) };
       } else {
         this.mode = { kind: "fling", vx, vy };
@@ -249,7 +303,7 @@ export class PetBehaviorEngine {
         this.mode = { kind: "idle", untilMs: nowMs + this.randRange(IDLE_MIN_MS, IDLE_MAX_MS) };
       }
     } else if (m.kind === "walk") {
-      if (!this.autoRoam || this.agentMood !== "idle" || nowMs >= m.untilMs) {
+      if ((!m.manual && (!this.autoRoam || this.agentMood !== "idle")) || nowMs >= m.untilMs) {
         this.mode = { kind: "idle", untilMs: nowMs + this.randRange(IDLE_MIN_MS, IDLE_MAX_MS) };
       } else {
         const speed = Math.max(46, Math.min(105, this.viewW * 0.068));
@@ -257,29 +311,29 @@ export class PetBehaviorEngine {
         this.facing = m.dir > 0 ? "right" : "left";
         if (this.x <= b.minX) {
           this.x = b.minX;
-          if (this.hasClimbClip && this.rand() < 0.4) {
+          if (!m.manual && this.hasClimbClip && this.rand() < 0.4) {
             this.mode = { kind: "climb", edge: "left", dirY: -1, untilMs: nowMs + this.randRange(CLIMB_MIN_MS, CLIMB_MAX_MS) };
           } else {
-            this.mode = { kind: "walk", dir: 1, untilMs: m.untilMs };
+            this.mode = { kind: "walk", dir: 1, untilMs: m.untilMs, manual: m.manual };
           }
         } else if (this.x >= b.maxX) {
           this.x = b.maxX;
-          if (this.hasClimbClip && this.rand() < 0.4) {
+          if (!m.manual && this.hasClimbClip && this.rand() < 0.4) {
             this.mode = { kind: "climb", edge: "right", dirY: -1, untilMs: nowMs + this.randRange(CLIMB_MIN_MS, CLIMB_MAX_MS) };
           } else {
-            this.mode = { kind: "walk", dir: -1, untilMs: m.untilMs };
+            this.mode = { kind: "walk", dir: -1, untilMs: m.untilMs, manual: m.manual };
           }
         }
       }
     } else if (m.kind === "climb") {
-      if (!this.autoRoam || this.agentMood !== "idle" || nowMs >= m.untilMs) {
+      if ((!m.manual && (!this.autoRoam || this.agentMood !== "idle")) || nowMs >= m.untilMs) {
         this.mode = { kind: "idle", untilMs: nowMs + this.randRange(IDLE_MIN_MS, IDLE_MAX_MS) };
       } else {
         const speedY = 44;
         this.y += m.dirY * speedY * dt;
         if (this.y <= b.minY) {
           this.y = b.minY;
-          this.mode = { kind: "climb", edge: m.edge, dirY: 1, untilMs: m.untilMs };
+          this.mode = { kind: "climb", edge: m.edge, dirY: 1, untilMs: m.untilMs, manual: m.manual };
         } else if (this.y >= b.maxY) {
           this.y = b.maxY;
           this.mode = { kind: "idle", untilMs: nowMs + this.randRange(IDLE_MIN_MS, IDLE_MAX_MS) };
@@ -325,6 +379,8 @@ export class PetBehaviorEngine {
       clipId,
       facing: this.facing,
       tiltDeg,
+      scaleX: Number(this.scaleX.toFixed(3)),
+      scaleY: Number(this.scaleY.toFixed(3)),
       peekingEdge,
       bubble: this.bubble,
     };

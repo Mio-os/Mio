@@ -1,8 +1,8 @@
 import { create } from "zustand";
+import type { PetAgentMood } from "@/features/pets/core/petBehaviorEngine";
 import {
   BUILTIN_PACK_ID,
   type LoadedPetPack,
-  type PetClipId,
   type PetPackEntry,
 } from "@/features/pets/core/petPackSpec";
 import {
@@ -22,6 +22,7 @@ export interface PetSettings {
   desktopOverlayEnabled: boolean;
   autoRoam: boolean;
   speechBubble: boolean;
+  ttsAutoRead: boolean;
   sizePx: number;
   selectedPackId: string;
   bindKind: PetBindKind;
@@ -34,6 +35,7 @@ const DEFAULT_SETTINGS: PetSettings = {
   desktopOverlayEnabled: false,
   autoRoam: true,
   speechBubble: true,
+  ttsAutoRead: false,
   sizePx: 148,
   selectedPackId: BUILTIN_PACK_ID,
   bindKind: "active",
@@ -62,23 +64,36 @@ export function isTauriDesktop(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
-async function syncNativeOverlay(settings: PetSettings, moodText?: string) {
+export interface PetOverlaySyncPayload {
+  packId: string;
+  sizePx: number;
+  autoRoam: boolean;
+  speechBubble: boolean;
+  mood: PetAgentMood;
+  bubbleText: string | null;
+  clickable: boolean;
+  sessionTitle?: string | null;
+}
+
+/** 统一管理 Windows 独立透明桌宠小窗：支持单宿主交接临时隐藏（hide）、彻底关停（close）与实时状态推送（open）。 */
+export async function syncDesktopOverlayWindow(
+  mode: "open" | "hide" | "close",
+  payload?: PetOverlaySyncPayload,
+) {
   if (!isTauriDesktop()) return;
   try {
     const { invoke } = await import("@tauri-apps/api/core");
-    if (settings.running && settings.desktopOverlayEnabled) {
-      await invoke("pet_open_overlay", { sizePx: settings.sizePx });
-      await invoke("pet_sync_state", {
-        payload: {
-          packId: settings.selectedPackId,
-          sizePx: settings.sizePx,
-          autoRoam: settings.autoRoam,
-          speechBubble: settings.speechBubble,
-          moodText: moodText ?? null,
-        },
-      });
-    } else {
+    if (mode === "close") {
       await invoke("pet_close_overlay");
+      return;
+    }
+    if (mode === "hide") {
+      await invoke("pet_hide_overlay");
+      return;
+    }
+    if (payload) {
+      await invoke("pet_open_overlay", { sizePx: payload.sizePx });
+      await invoke("pet_sync_state", { payload });
     }
   } catch {
     // 非 Tauri 环境或窗体尚未就绪时静默忽略
@@ -91,7 +106,6 @@ interface PetStoreState extends PetSettings {
   loadingPack: boolean;
   notice: string | null;
   error: string | null;
-  pendingAction: { clip: PetClipId; seq: number } | null;
 
   initPacks: () => Promise<void>;
   selectPack: (packId: string) => Promise<void>;
@@ -99,7 +113,7 @@ interface PetStoreState extends PetSettings {
   removePack: (packId: string) => Promise<void>;
   updateSettings: (patch: Partial<PetSettings>) => void;
   toggleRunning: () => void;
-  triggerHostAction: (clip: PetClipId) => void;
+  handleOverlayClosedByUser: () => void;
   clearBanner: () => void;
 }
 
@@ -116,27 +130,35 @@ export const usePetStore = create<PetStoreState>((set, get) => {
       desktopOverlayEnabled: patch.desktopOverlayEnabled ?? cur.desktopOverlayEnabled,
       autoRoam: patch.autoRoam ?? cur.autoRoam,
       speechBubble: patch.speechBubble ?? cur.speechBubble,
+      ttsAutoRead: patch.ttsAutoRead ?? cur.ttsAutoRead,
       sizePx: patch.sizePx ?? cur.sizePx,
       selectedPackId: patch.selectedPackId ?? cur.selectedPackId,
       bindKind: patch.bindKind ?? cur.bindKind,
       bindId: patch.bindId ?? cur.bindId,
     };
+    // 非 Tauri 浏览器壳禁止开启独立系统悬浮窗
+    if (next.desktopOverlayEnabled && !isTauriDesktop()) {
+      next.desktopOverlayEnabled = false;
+    }
     // 双显示开关同时关闭时自动停止桌宠（对齐安卓双关保护）
     if (!next.inAppEnabled && !next.desktopOverlayEnabled) {
       next.running = false;
     }
     saveSettings(next);
+    if (!next.running || !next.desktopOverlayEnabled) {
+      void syncDesktopOverlayWindow("close");
+    }
     return next;
   }
 
   return {
     ...initial,
+    desktopOverlayEnabled: isTauriDesktop() ? initial.desktopOverlayEnabled : false,
     packs: [],
     loadedPack: null,
     loadingPack: false,
     notice: null,
     error: null,
-    pendingAction: null,
 
     clearBanner: () => set({ notice: null, error: null }),
 
@@ -154,7 +176,6 @@ export const usePetStore = create<PetStoreState>((set, get) => {
           prev?.dispose();
           const next = persist({ selectedPackId: validId });
           set({ ...next, packs, loadedPack: loaded, loadingPack: false });
-          void syncNativeOverlay(next);
         } catch (err) {
           set({
             loadingPack: false,
@@ -179,7 +200,6 @@ export const usePetStore = create<PetStoreState>((set, get) => {
         prev?.dispose();
         const next = persist({ selectedPackId: loaded.entry.id });
         set({ ...next, loadedPack: loaded, loadingPack: false, notice: `已切换至「${loaded.entry.name}」` });
-        void syncNativeOverlay(next);
       } catch (err) {
         set({
           loadingPack: false,
@@ -204,7 +224,6 @@ export const usePetStore = create<PetStoreState>((set, get) => {
           loadingPack: false,
           notice: `已导入动画包「${entry.name}」（${entry.clipCount} 个动作）`,
         });
-        void syncNativeOverlay(next);
       } catch (err) {
         set({
           loadingPack: false,
@@ -231,7 +250,6 @@ export const usePetStore = create<PetStoreState>((set, get) => {
             loadedPack: loaded,
             notice: "已删除动画包并回退至 Mio 小团子",
           });
-          void syncNativeOverlay(next);
         } else {
           set({ packs, notice: "已删除动画包" });
         }
@@ -247,7 +265,6 @@ export const usePetStore = create<PetStoreState>((set, get) => {
         notice = "系统级桌面悬浮窗仅在 Tauri 桌面客户端内生效，当前浏览器中请使用「应用内显示」。";
       }
       set({ ...next, ...(notice ? { notice } : {}) });
-      void syncNativeOverlay(next);
     },
 
     toggleRunning() {
@@ -255,16 +272,29 @@ export const usePetStore = create<PetStoreState>((set, get) => {
       if (!cur.running && !cur.inAppEnabled && !cur.desktopOverlayEnabled) {
         const next = persist({ inAppEnabled: true, running: true });
         set({ ...next, notice: "已自动开启应用内显示并启动伙伴" });
-        void syncNativeOverlay(next);
         return;
       }
       const next = persist({ running: !cur.running });
       set(next);
-      void syncNativeOverlay(next);
     },
 
-    triggerHostAction(clip) {
-      set((s) => ({ pendingAction: { clip, seq: (s.pendingAction?.seq ?? 0) + 1 } }));
+    handleOverlayClosedByUser() {
+      const cur = get();
+      if (!cur.desktopOverlayEnabled) return;
+      const next: PetSettings = {
+        running: cur.inAppEnabled ? cur.running : false,
+        inAppEnabled: cur.inAppEnabled,
+        desktopOverlayEnabled: false,
+        autoRoam: cur.autoRoam,
+        speechBubble: cur.speechBubble,
+        ttsAutoRead: cur.ttsAutoRead,
+        sizePx: cur.sizePx,
+        selectedPackId: cur.selectedPackId,
+        bindKind: cur.bindKind,
+        bindId: cur.bindId,
+      };
+      saveSettings(next);
+      set({ ...next, notice: next.running ? "已关闭桌面悬浮窗，保留应用内伙伴" : "桌面伙伴已关闭" });
     },
   };
 });
