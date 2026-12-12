@@ -2,7 +2,9 @@ package com.mine.mio.core.domain.observability
 
 import com.mine.mio.core.model.observability.FlowModules
 import com.mine.mio.core.model.observability.FlowPhase
+import com.mine.mio.core.model.observability.FlowPorts
 import com.mine.mio.core.model.observability.FlowStreamEvent
+import com.mine.mio.core.model.observability.classifyToolPort
 import com.mine.mio.core.model.observability.classifyToolSubTarget
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -148,5 +150,40 @@ class FlowTelemetryHubTest {
         assertEquals("mcp.github", classifyToolSubTarget("mcp__github__search"))
         assertEquals("plugin.weather", classifyToolSubTarget("plugin_weather_get"))
         assertEquals("web_search", classifyToolSubTarget("web_search"))
+        assertEquals("tool.workenv_shell", classifyToolPort("workenv_shell"))
+        assertEquals("mcp.github.search", classifyToolPort("mcp__github__search"))
+    }
+
+    @Test
+    fun parentSessionFilterIncludesChildSubagentFlowsAndPreservesPorts() = runTest {
+        val hub = FlowTelemetryHub(throttleMs = 0L)
+        val collected = async {
+            hub.observe("s-parent").take(3).toList()
+        }
+        testScheduler.runCurrent()
+
+        val child = hub.begin(
+            from = FlowModules.PROMPT,
+            to = FlowModules.LLM,
+            label = "子代理推理",
+            sessionId = "s-child-1",
+            parentSessionId = "s-parent",
+            runId = "run-c1",
+            fromPort = FlowPorts.BUS_OUT,
+            toPort = FlowPorts.LLM_REQUEST,
+            subTarget = "openai",
+        )
+        child.finish(FlowPhase.OK, label = "完成", bytes = 256L, count = 40L)
+
+        val events = collected.await()
+        val sig1 = (events[1] as FlowStreamEvent.Signal).signal
+        assertEquals("s-child-1", sig1.sessionId)
+        assertEquals("s-parent", sig1.parentSessionId)
+        assertEquals(FlowPorts.BUS_OUT, sig1.fromPort)
+        assertEquals(FlowPorts.LLM_REQUEST, sig1.toPort)
+
+        val sig2 = (events[2] as FlowStreamEvent.Signal).signal
+        assertEquals(FlowPhase.OK, sig2.phase)
+        assertEquals(FlowPorts.LLM_REQUEST, sig2.toPort)
     }
 }

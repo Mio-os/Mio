@@ -37,6 +37,7 @@ import com.mine.mio.core.model.RunSource
 import com.mine.mio.core.model.TokenUsage
 import com.mine.mio.core.model.observability.FlowModules
 import com.mine.mio.core.model.observability.FlowPhase
+import com.mine.mio.core.model.observability.FlowPorts
 import com.mine.mio.core.session.SessionRecorder
 import java.util.UUID
 import kotlinx.coroutines.NonCancellable
@@ -119,24 +120,57 @@ class SubagentTurnRunner(
 
     // Subagent 执行体（执行体分派层直调）：跑一轮 + 终局 messageId 报内核 + 回调收尾。
     suspend fun execute(spec: SessionTurnRequest, replyId: String, listener: AgentLoopListener) {
-        val result = flowHub.withFlow(
-            from = FlowModules.SUBAGENT,
-            to = FlowModules.INBOX,
-            label = "执行子代理回合",
-            sessionId = spec.sessionId,
-            runId = replyId,
-            subTarget = "subagent",
-        ) { handle ->
-            val res = runTurn(spec, replyId, listener)
-            handle.finish(
-                phase = when (res.status) {
+        val parentId = spec.requiredParentSessionId ?: sessionRepo.getById(spec.sessionId)?.parentSessionId
+        val subPort = "subagent.${spec.sessionId}"
+        val dispatchFlow = parentId?.takeIf { it.isNotBlank() }?.let { pid ->
+            flowHub.begin(
+                from = FlowModules.TOOLS,
+                to = FlowModules.SUBAGENT,
+                label = "委派子代理",
+                sessionId = pid,
+                runId = replyId,
+                fromPort = FlowPorts.TOOLS_EXEC,
+                toPort = subPort,
+                subTarget = subPort,
+            )
+        }
+        val result = try {
+            flowHub.withFlow(
+                from = FlowModules.SUBAGENT,
+                to = FlowModules.INBOX,
+                label = "执行子代理回合",
+                sessionId = spec.sessionId,
+                parentSessionId = parentId,
+                runId = replyId,
+                fromPort = subPort,
+                toPort = FlowPorts.INBOX_INGRESS,
+                subTarget = subPort,
+            ) { handle ->
+                val res = runTurn(spec, replyId, listener)
+                val phase = when (res.status) {
                     SessionTurnResult.Status.COMPLETED -> FlowPhase.OK
                     SessionTurnResult.Status.ABORTED -> FlowPhase.CANCELLED
                     SessionTurnResult.Status.FAILED -> FlowPhase.ERROR
-                },
-                label = "子代理回合结束 (${res.status.name.lowercase()})",
-            )
-            res
+                }
+                handle.finish(phase = phase, label = "子代理回合结束 (${res.status.name.lowercase()})")
+                dispatchFlow?.finish(phase = phase, label = "子代理完成 (${res.status.name.lowercase()})")
+                if (!parentId.isNullOrBlank()) {
+                    flowHub.emitInstant(
+                        from = FlowModules.SUBAGENT,
+                        to = FlowModules.TOOLS,
+                        label = "子代理回执",
+                        phase = phase,
+                        sessionId = parentId,
+                        runId = replyId,
+                        fromPort = subPort,
+                        toPort = FlowPorts.TOOLS_SUBAGENT_RESULT,
+                        subTarget = subPort,
+                    )
+                }
+                res
+            }
+        } finally {
+            dispatchFlow?.close()
         }
         when (result.status) {
             SessionTurnResult.Status.COMPLETED -> Unit

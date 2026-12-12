@@ -10,6 +10,7 @@ import com.mine.mio.core.domain.repository.SelectionStore
 import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.model.observability.FlowModules
 import com.mine.mio.core.model.observability.FlowPhase
+import com.mine.mio.core.model.observability.FlowPorts
 import com.mine.mio.core.model.observability.FlowSignal
 import com.mine.mio.core.model.observability.FlowSnapshot
 import com.mine.mio.core.server.api.ServerCapabilities
@@ -137,12 +138,14 @@ class FlowRoutesTest {
                 sessionId = "s-other",
             )
 
-            // 本会话发出流式推送与闭合
+            // 本会话发出流式推送与闭合（含端口针脚）
             val streamHandle = flowHub.begin(
                 from = FlowModules.LLM,
                 to = FlowModules.CLIENT,
                 label = "推送回复",
                 sessionId = "s-live",
+                fromPort = FlowPorts.LLM_REPLY,
+                toPort = FlowPorts.CLIENT_REPLY,
                 subTarget = "text_stream",
             )
             streamHandle.pulse(label = "48.0 tok/s", bytes = 256, count = 20)
@@ -159,7 +162,15 @@ class FlowRoutesTest {
                 ServerProtocol.json.decodeFromString(FlowSignal.serializer(), raw)
             }
             assertEquals(listOf(FlowPhase.START, FlowPhase.STREAM, FlowPhase.OK), liveSignals.map { it.phase })
-            assertTrue(liveSignals.all { it.sessionId == "s-live" && it.from == FlowModules.LLM && it.to == FlowModules.CLIENT })
+            assertTrue(
+                liveSignals.all {
+                    it.sessionId == "s-live" &&
+                        it.from == FlowModules.LLM &&
+                        it.to == FlowModules.CLIENT &&
+                        it.fromPort == FlowPorts.LLM_REPLY &&
+                        it.toPort == FlowPorts.CLIENT_REPLY
+                },
+            )
 
             // Ktor CIO 在下一次写帧时感知客户端 TCP FIN/RST，发一条探测信号确认断连后订阅计数即刻归零
             var releaseWaited = 0

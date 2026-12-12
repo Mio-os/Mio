@@ -1,5 +1,6 @@
 //! 聊天回合执行器入口：管理回合生命周期、取消非中断半成品落盘与实时 LiveState。
 
+mod flow_probes;
 mod ports;
 mod stream;
 
@@ -14,10 +15,10 @@ use mio_db::MioDb;
 use mio_knowledge::MemoryStore;
 use mio_llm::{LlmClient, LlmRetryConfig};
 use mio_model::{
-    flow_modules, flow_phase, invalidate_scopes, message_source, ChatMessagePart, GenerationStats,
-    LiveViewDto, ServerEvent, WireTokenUsage,
+    flow_modules, flow_phase, flow_ports, invalidate_scopes, message_source, ChatMessagePart,
+    GenerationStats, LiveViewDto, ServerEvent, WireTokenUsage,
 };
-use mio_session::SessionTraceStore;
+use mio_session::{FlowMeta, SessionTraceStore};
 use mio_tools::{
     InteractionHub, SkillStore, ToolDescriptionStore, ToolRegistry, WorkspaceStore,
 };
@@ -90,31 +91,50 @@ impl ChatTurnRunner {
         let reply_id = spec.reply_id.clone();
         let turn_started_ms = now_epoch_ms();
 
-        let entry_from = if spec.user_source == message_source::EXTERNAL {
+        let parent_session_id: Option<String> = {
+            let db = self.db.clone();
+            let sid = session_id.clone();
+            db.run_blocking(move |d| Ok(d.get_session(&sid)?.and_then(|s| s.parent_session_id)))
+                .await
+                .ok()
+                .flatten()
+        };
+
+        let is_subagent_wake =
+            spec.user_source == message_source::EXTERNAL || parent_session_id.is_some();
+        let entry_from = if is_subagent_wake {
             flow_modules::SUBAGENT
         } else {
             flow_modules::CLIENT
         };
-        self.trace.flow.emit_instant(
+        let entry_from_port = if is_subagent_wake {
+            format!("subagent.{session_id}")
+        } else {
+            flow_ports::CLIENT_SEND.to_string()
+        };
+        self.trace.flow.emit_meta(
             entry_from,
             flow_modules::INBOX,
-            if entry_from == flow_modules::SUBAGENT {
+            if is_subagent_wake {
                 "后台唤醒入队"
             } else {
                 "收到用户消息"
             },
             flow_phase::OK,
-            Some(&session_id),
-            Some(&run_id),
-            Some(if spec.user_source.is_empty() {
-                message_source::USER
-            } else {
-                spec.user_source.as_str()
-            }),
-            None,
-            None,
-            Some(0),
-            None,
+            FlowMeta {
+                session_id: Some(&session_id),
+                parent_session_id: parent_session_id.as_deref(),
+                run_id: Some(&run_id),
+                from_port: Some(&entry_from_port),
+                to_port: Some(flow_ports::INBOX_INGRESS),
+                sub_target: Some(if spec.user_source.is_empty() {
+                    message_source::USER
+                } else {
+                    spec.user_source.as_str()
+                }),
+                duration_ms: Some(0),
+                ..FlowMeta::default()
+            },
         );
 
         self.hooks
@@ -142,13 +162,19 @@ impl ChatTurnRunner {
 
         // 1. 若带新用户输入，先落盘用户消息并广播 messages invalidate
         if let Some(parts) = &spec.user_parts {
-            let store_flow = self.trace.flow.begin(
+            let store_flow = self.trace.flow.begin_meta(
                 flow_modules::INBOX,
                 flow_modules::STORAGE,
                 "用户消息落库",
-                Some(&session_id),
-                Some(&run_id),
-                Some("mio.db"),
+                FlowMeta {
+                    session_id: Some(&session_id),
+                    parent_session_id: parent_session_id.as_deref(),
+                    run_id: Some(&run_id),
+                    from_port: Some(flow_ports::INBOX_INGRESS),
+                    to_port: Some(flow_ports::STORAGE_MESSAGES),
+                    sub_target: Some("mio.db"),
+                    ..FlowMeta::default()
+                },
             );
             let db = self.db.clone();
             let sid = session_id.clone();
@@ -241,6 +267,7 @@ impl ChatTurnRunner {
             events_tx: self.events_tx.clone(),
             live_state: self.live_state.clone(),
             spec: spec.clone(),
+            parent_session_id: parent_session_id.clone(),
             model: resolved.model.clone(),
             provider: resolved.provider.clone(),
             card: resolved.card.clone(),

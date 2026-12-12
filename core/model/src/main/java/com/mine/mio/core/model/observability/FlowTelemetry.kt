@@ -52,6 +52,52 @@ object FlowPhase {
 }
 
 /**
+ * 模块卡片输入/输出端口针脚（Port Pin）标准命名（与 Rust `mio_model::flow_ports` 逐字对齐）。
+ */
+object FlowPorts {
+    // 左侧数据源针脚 → 中央上下文总线（prompt）
+    const val STORAGE_PRESET = "preset"
+    const val STORAGE_HISTORY = "history"
+    const val STORAGE_SKILLS = "skills"
+    const val STORAGE_MESSAGES = "storage.messages"
+    const val MEMORY_RECALL = "recall"
+    const val KNOWLEDGE_SEARCH = "search"
+    const val TOOLS_CATALOG = "catalog"
+    const val TOOLS_RESULT = "results"
+
+    const val BUS_ASSEMBLE = "bus.assemble"
+    const val BUS_PRESET = "bus.preset"
+    const val BUS_HISTORY = "bus.history"
+    const val BUS_MEMORY = "bus.memory"
+    const val BUS_SKILLS = "bus.skills"
+    const val BUS_TOOLS = "bus.tools"
+    const val BUS_KNOWLEDGE = "bus.knowledge"
+    const val BUS_TOOL_RESULT = "bus.tool_result"
+    const val BUS_OUT = "bus.out"
+
+    // 入队、模型推理、客户端流式输出与落库
+    const val CLIENT_SEND = "client.send"
+    const val INBOX_INGRESS = "inbox.ingress"
+    const val INBOX_TURN = "inbox.turn"
+    const val LLM_REQUEST = "llm.request"
+    const val LLM_THINKING = "llm.thinking"
+    const val LLM_REPLY = "llm.reply"
+    const val LLM_TOOL_CALL = "llm.tool_call"
+    const val LLM_COMMIT = "llm.commit"
+    const val CLIENT_THINKING = "client.thinking"
+    const val CLIENT_REPLY = "client.reply"
+
+    // 工具分发、门禁与执行舱
+    const val TOOLS_DISPATCH = "tools.dispatch"
+    const val TOOLS_EXEC = "tools.exec"
+    const val TOOLS_SUBAGENT_RESULT = "tools.subagent_result"
+    const val GUARD_APPROVAL = "guard.approval"
+    const val GUARD_PERMISSION = "guard.permission"
+    const val GUARD_HOOK = "guard.hook"
+    const val COMPACTION_FOLD = "compaction.fold"
+}
+
+/**
  * 单条模块间实时数据流脉冲/边界信号。
  */
 @Serializable
@@ -60,9 +106,12 @@ data class FlowSignal(
     val seq: Long,
     val ts: Long,
     val sessionId: String? = null,
+    val parentSessionId: String? = null,
     val runId: String? = null,
     val from: String,
     val to: String,
+    val fromPort: String? = null,
+    val toPort: String? = null,
     val subTarget: String? = null,
     val phase: String,
     val label: String,
@@ -119,5 +168,25 @@ fun classifyToolSubTarget(toolName: String): String {
         lower.contains("image") || lower.contains("video") || lower.contains("comfy") -> "creation"
         name.isNotBlank() -> "tool.$name"
         else -> "tool.unknown"
+    }
+}
+
+/**
+ * 生成工具目标卡片的具体端口针脚 ID（保留精确工具名/MCP 服务名，与 Rust `classify_tool_port` 完全一致）。
+ */
+fun classifyToolPort(toolName: String): String {
+    val name = toolName.trim()
+    if (name.isBlank()) return "tool.unknown"
+    val lower = name.lowercase()
+    return if (lower.startsWith("mcp__") || lower.startsWith("mcp_")) {
+        val suffix = name.removePrefix("mcp__").removePrefix("mcp_")
+        val (server, tool) = when {
+            "__" in suffix -> suffix.substringBefore("__") to suffix.substringAfter("__")
+            "_" in suffix -> suffix.substringBefore("_") to suffix.substringAfter("_")
+            else -> "server" to suffix
+        }
+        "mcp.${server.ifBlank { "server" }}.${tool.ifBlank { name }}"
+    } else {
+        "tool.$name"
     }
 }

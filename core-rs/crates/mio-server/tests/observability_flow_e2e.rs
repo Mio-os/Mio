@@ -16,7 +16,10 @@ use axum::Router;
 use mio_agent::{AgentHook, HookEvent, HookVerdict};
 use mio_db::MioDb;
 use mio_kernel::AgentKernel;
-use mio_model::{capabilities, flow_modules, flow_phase, FlowSignal, FlowSnapshot, ServerEvent};
+use mio_model::{
+    capabilities, flow_modules, flow_phase, flow_ports, FlowSignal, FlowSnapshot, ServerEvent,
+    SubagentDispatchDto,
+};
 use mio_server::auth::ServerAuth;
 use mio_server::event_bus::ServerEventBus;
 use mio_server::{build_router, AppState};
@@ -259,8 +262,44 @@ async fn full_observability_flow_logs_network_and_hooks_work_end_to_end() {
     assert!(
         signals.iter().any(|s| s.from == flow_modules::LLM
             && s.to == flow_modules::CLIENT
+            && s.sub_target.as_deref() == Some("thinking_stream")
+            && s.from_port.as_deref() == Some(flow_ports::LLM_THINKING)
+            && s.to_port.as_deref() == Some(flow_ports::CLIENT_THINKING)
             && s.phase == flow_phase::STREAM),
-        "llm -> client must emit live stream pulse while streaming reply"
+        "llm -> client must emit live thinking_stream pulse with thinking port pins"
+    );
+    assert!(
+        signals.iter().any(|s| s.from == flow_modules::LLM
+            && s.to == flow_modules::CLIENT
+            && s.sub_target.as_deref() == Some("text_stream")
+            && s.from_port.as_deref() == Some(flow_ports::LLM_REPLY)
+            && s.to_port.as_deref() == Some(flow_ports::CLIENT_REPLY)
+            && s.phase == flow_phase::STREAM),
+        "llm -> client must emit live text_stream pulse for REPLY deltas"
+    );
+    assert!(
+        signals.iter().any(|s| s.from == flow_modules::STORAGE
+            && s.to == flow_modules::PROMPT
+            && s.from_port.as_deref() == Some(flow_ports::STORAGE_HISTORY)
+            && s.to_port.as_deref() == Some(flow_ports::BUS_HISTORY)
+            && s.sub_target.as_deref() == Some("context.history")),
+        "missing fine-grained context.history -> bus.history fiber"
+    );
+    assert!(
+        signals.iter().any(|s| s.from == flow_modules::TOOLS
+            && s.to == flow_modules::PROMPT
+            && s.from_port.as_deref() == Some(flow_ports::TOOLS_CATALOG)
+            && s.to_port.as_deref() == Some(flow_ports::BUS_TOOLS)
+            && s.sub_target.as_deref() == Some("context.tools")
+            && s.count.unwrap_or(0) > 0),
+        "missing fine-grained context.tools -> bus.tools fiber"
+    );
+    assert!(
+        signals.iter().any(|s| s.from == flow_modules::TOOLS
+            && s.to == flow_modules::RUNTIME
+            && s.from_port.as_deref() == Some(flow_ports::TOOLS_EXEC)
+            && s.to_port.as_deref() == Some("tool.search_tools")),
+        "tool execution fiber must carry exact tool.search_tools port pin"
     );
 
     // 9. 通过 REST `/api/v1/flow/snapshot` 校验无任何僵尸活跃线
@@ -386,6 +425,211 @@ async fn full_observability_flow_logs_network_and_hooks_work_end_to_end() {
     tokio::time::sleep(Duration::from_millis(50)).await;
     assert_eq!(kernel.trace().flow.active_subscribers(), 0);
 
+    srv_handle.abort();
+    let _ = std::fs::remove_dir_all(&temp_dir);
+}
+
+#[tokio::test]
+async fn plain_text_reply_and_subagent_lineage_emit_port_pinned_flows() {
+    let temp_dir =
+        std::env::temp_dir().join(format!("mio-obs-subagent-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&temp_dir).unwrap();
+
+    // 纯正文流（不含任何 thinking），验证 REPLY 流式探针 Bug 已根治 + 子代理父子谱系聚合
+    let mock_llm = Router::new().route(
+        "/chat/completions",
+        post(|| async {
+            let sse = concat!(
+                "data: {\"choices\":[{\"delta\":{\"content\":\"纯文本流式回复正常\"},\"finish_reason\":\"stop\"}]}\n\n",
+                "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":20,\"completion_tokens\":8}}\n\n",
+                "data: [DONE]\n\n"
+            );
+            axum::response::Response::builder()
+                .status(StatusCode::OK)
+                .header(CONTENT_TYPE, "text/event-stream")
+                .body(Body::from(sse))
+                .unwrap()
+        }),
+    );
+    let llm_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let llm_addr = llm_listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(llm_listener, mock_llm).await.unwrap();
+    });
+
+    let db = MioDb::open_in_memory().unwrap();
+    let kernel = AgentKernel::with_data_dir(db, temp_dir.clone());
+    let bus = ServerEventBus::new();
+    let state = Arc::new(AppState {
+        node_id: "node-obs-sub".to_string(),
+        node_name: "Obs Subagent Node".to_string(),
+        auth: ServerAuth::new("sub-tok"),
+        kernel: kernel.clone(),
+        event_bus: bus.clone(),
+    });
+    let app = build_router(state);
+    let srv_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let srv_addr = srv_listener.local_addr().unwrap();
+    let srv_handle = tokio::spawn(async move {
+        axum::serve(srv_listener, app).await.unwrap();
+    });
+    let base = format!("http://{srv_addr}/api/v1");
+    let http = reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .no_proxy()
+        .build()
+        .unwrap();
+
+    http.put(format!("{base}/providers/p-sub"))
+        .bearer_auth("sub-tok")
+        .json(&json!({
+            "id": "p-sub",
+            "name": "MockSub",
+            "type": "OpenAI",
+            "baseUrl": format!("http://{llm_addr}"),
+            "apiKey": "sk-sub-test"
+        }))
+        .send()
+        .await
+        .unwrap();
+    http.post(format!("{base}/models"))
+        .bearer_auth("sub-tok")
+        .json(&json!({
+            "id": "m-sub",
+            "wireId": "gpt-sub",
+            "name": "GPT Sub",
+            "providerId": "p-sub",
+            "type": "CHAT"
+        }))
+        .send()
+        .await
+        .unwrap();
+
+    // 1. 先经 /sessions/send 建立父会话并完成首轮热身，再订阅父会话专属流
+    let mut main_rx = bus.subscribe(None).2;
+    let init_send: serde_json::Value = http
+        .post(format!("{base}/sessions/send"))
+        .bearer_auth("sub-tok")
+        .json(&json!({
+            "sessionId": null,
+            "newChat": { "assistantId": "", "modelId": "m-sub" },
+            "parts": [{ "type": "text", "content": "建立父会话" }],
+            "requestId": "sub-req-init"
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let parent_id = init_send["sessionId"].as_str().unwrap().to_string();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            let env = main_rx.recv().await.unwrap();
+            if let ServerEvent::Terminal {
+                session_id,
+                kind,
+                ..
+            } = env.event
+            {
+                if session_id == parent_id && kind == "COMPLETED" {
+                    break;
+                }
+            }
+        }
+    })
+    .await
+    .expect("init parent turn timed out");
+
+    let (_snap, mut flow_sub) = kernel.trace().flow.subscribe(Some(parent_id.clone()));
+
+    // 2. 在父会话发一轮纯正文回复（不含 thinking）
+    http.post(format!("{base}/sessions/send"))
+        .bearer_auth("sub-tok")
+        .json(&json!({
+            "sessionId": parent_id,
+            "parts": [{ "type": "text", "content": "你好" }],
+            "requestId": "sub-req-parent"
+        }))
+        .send()
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            let env = main_rx.recv().await.unwrap();
+            if let ServerEvent::Terminal {
+                session_id,
+                kind,
+                ..
+            } = env.event
+            {
+                if session_id == parent_id && kind == "COMPLETED" {
+                    break;
+                }
+            }
+        }
+    })
+    .await
+    .expect("parent turn timed out");
+
+    // 3. 同步委派一个子代理，验证子代理内部连线经 parentSessionId 聚合到父会话流，且回执闭环
+    let disp = kernel
+        .dispatch_subagent(SubagentDispatchDto {
+            parent_session_id: parent_id.clone(),
+            title: "侦察兵 #1".to_string(),
+            prompt: "汇报状态".to_string(),
+            model_id: Some("m-sub".to_string()),
+            require_result: true,
+        })
+        .await
+        .unwrap();
+    let child_session_id = disp.child_session_id;
+    let agent_id = disp.agent_id;
+    let expected_sub_port = format!("subagent.{agent_id}");
+
+    let mut signals = Vec::new();
+    while let Ok(Some(sig)) = tokio::time::timeout(Duration::from_millis(100), flow_sub.recv()).await {
+        signals.push(sig);
+    }
+
+    assert!(
+        signals.iter().any(|s| s.session_id.as_deref() == Some(parent_id.as_str())
+            && s.from == flow_modules::LLM
+            && s.to == flow_modules::CLIENT
+            && s.sub_target.as_deref() == Some("text_stream")
+            && s.phase == flow_phase::STREAM),
+        "plain text turn must emit llm -> client text_stream pulse"
+    );
+    assert!(
+        signals.iter().any(|s| s.from == flow_modules::TOOLS
+            && s.to == flow_modules::SUBAGENT
+            && s.to_port.as_deref() == Some(expected_sub_port.as_str())
+            && s.phase == flow_phase::OK),
+        "subagent dispatch fiber must finish OK with subagent.<agentId> port"
+    );
+    assert!(
+        signals.iter().any(|s| s.from == flow_modules::SUBAGENT
+            && s.to == flow_modules::TOOLS
+            && s.from_port.as_deref() == Some(expected_sub_port.as_str())
+            && s.to_port.as_deref() == Some(flow_ports::TOOLS_SUBAGENT_RESULT)),
+        "subagent return receipt fiber missing"
+    );
+    assert!(
+        signals.iter().any(|s| s.session_id.as_deref() == Some(child_session_id.as_str())
+            && s.parent_session_id.as_deref() == Some(parent_id.as_str())
+            && s.from == flow_modules::PROMPT
+            && s.to == flow_modules::LLM),
+        "parent session flow stream must include child subagent internal fibers via parentSessionId"
+    );
+
+    let final_snap = kernel.trace().flow.snapshot(Some(&parent_id));
+    assert!(
+        final_snap.active_flows.is_empty(),
+        "no zombie active flows allowed after parent + subagent complete: {:?}",
+        final_snap.active_flows
+    );
+
+    drop(flow_sub);
     srv_handle.abort();
     let _ = std::fs::remove_dir_all(&temp_dir);
 }

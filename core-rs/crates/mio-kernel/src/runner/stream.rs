@@ -5,11 +5,11 @@ use super::ports::DbChatPorts;
 use mio_agent::{AgentLoopError, AgentStepResult, HookEvent};
 use mio_llm::{ChatStreamRequest, PromptMessage, ToolDefinition};
 use mio_model::{
-    flow_modules, flow_phase, resolve_model_thinking_extra_body, resolve_native_web_search,
-    resolve_video_input, LiveViewDto, Modality, NetworkLogEntry, PartPatch, RetryDto, ServerEvent,
-    ToolAccess,
+    classify_tool_port, flow_modules, flow_phase, flow_ports, resolve_model_thinking_extra_body,
+    resolve_native_web_search, resolve_video_input, LiveViewDto, Modality, NetworkLogEntry,
+    PartPatch, RetryDto, ServerEvent, ToolAccess,
 };
-use mio_session::FlowGuard;
+use mio_session::{FlowGuard, FlowMeta};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use tokio::sync::mpsc;
@@ -90,7 +90,7 @@ impl DbChatPorts {
             );
         }
 
-        let llm_flow = self.trace.flow.begin(
+        let llm_flow = self.trace.flow.begin_meta(
             flow_modules::PROMPT,
             flow_modules::LLM,
             format!(
@@ -101,9 +101,17 @@ impl DbChatPorts {
                     &self.model.name
                 }
             ),
-            Some(&self.spec.session_id),
-            Some(&self.spec.run_id),
-            Some(self.provider.provider_type.as_db_str()),
+            FlowMeta {
+                session_id: Some(&self.spec.session_id),
+                parent_session_id: self.parent_session_id.as_deref(),
+                run_id: Some(&self.spec.run_id),
+                from_port: Some(flow_ports::BUS_OUT),
+                to_port: Some(flow_ports::LLM_REQUEST),
+                sub_target: Some(self.provider.provider_type.as_db_str()),
+                bytes: request_body_bytes,
+                count: Some(messages.len() as i64),
+                ..FlowMeta::default()
+            },
         );
         let outgoing_messages =
             filter_images_for_modalities(messages, &self.model.input_modalities);
@@ -139,6 +147,7 @@ impl DbChatPorts {
         let events_tx = self.events_tx.clone();
         let live_state = self.live_state.clone();
         let session_id = self.spec.session_id.clone();
+        let parent_session_id_retry = self.parent_session_id.clone();
         let reply_id = self.spec.reply_id.clone();
         let run_id = self.spec.run_id.clone();
         let retry_flow_hub = self.trace.flow.clone();
@@ -150,18 +159,22 @@ impl DbChatPorts {
                 &retry_cfg,
                 &tx,
                 |attempt, reason, delay| {
-                    retry_flow_hub.emit_instant(
+                    retry_flow_hub.emit_meta(
                         flow_modules::PROMPT,
                         flow_modules::LLM,
                         format!("第 {attempt}/{max_attempts} 次退避重试 · {reason}"),
                         flow_phase::WAIT,
-                        Some(&session_id),
-                        Some(&run_id),
-                        Some("retry"),
-                        None,
-                        None,
-                        Some(delay.as_millis() as i64),
-                        Some(&reason),
+                        FlowMeta {
+                            session_id: Some(&session_id),
+                            parent_session_id: parent_session_id_retry.as_deref(),
+                            run_id: Some(&run_id),
+                            from_port: Some(flow_ports::BUS_OUT),
+                            to_port: Some(flow_ports::LLM_REQUEST),
+                            sub_target: Some("retry"),
+                            duration_ms: Some(delay.as_millis() as i64),
+                            detail: Some(&reason),
+                            ..FlowMeta::default()
+                        },
                     );
                     let live = LiveViewDto {
                         reply_id: Some(reply_id.clone()),
@@ -194,12 +207,16 @@ impl DbChatPorts {
 
         let mut first_token_ms: Option<i64> = None;
         let mut streamed_bytes: i64 = 0;
-        let mut client_stream_flow: Option<FlowGuard> = None;
+        let mut thinking_bytes: i64 = 0;
+        let mut reply_bytes: i64 = 0;
+        let mut thinking_stream_flow: Option<FlowGuard> = None;
+        let mut reply_stream_flow: Option<FlowGuard> = None;
         let mut last_output_kind: Option<&'static str> = None;
 
         while let Some(ev) = rx.recv().await {
             if cancel.is_cancelled() {
-                drop(client_stream_flow);
+                drop(thinking_stream_flow);
+                drop(reply_stream_flow);
                 drop(llm_flow);
                 self.record_request_end(
                     &req_id,
@@ -216,11 +233,15 @@ impl DbChatPorts {
             }
             let out_kind = match &ev {
                 mio_llm::ChatStreamEvent::ThinkingDelta(s) => {
-                    streamed_bytes += s.len() as i64;
+                    let n = s.len() as i64;
+                    streamed_bytes += n;
+                    thinking_bytes += n;
                     Some("THINKING")
                 }
                 mio_llm::ChatStreamEvent::TextDelta(s) => {
-                    streamed_bytes += s.len() as i64;
+                    let n = s.len() as i64;
+                    streamed_bytes += n;
+                    reply_bytes += n;
                     Some("REPLY")
                 }
                 mio_llm::ChatStreamEvent::ToolCallStart(_)
@@ -246,34 +267,67 @@ impl DbChatPorts {
                     last_output_kind = Some(kind);
                     self.push_live_phase("STREAMING", Some(kind));
                 }
-                if kind == "TEXT" || kind == "THINKING" {
-                    let guard = client_stream_flow.get_or_insert_with(|| {
-                        self.trace.flow.begin(
+                let elapsed_sec = ((now_epoch_ms() - req_started_ms).max(1) as f64) / 1000.0;
+                if kind == "THINKING" {
+                    let guard = thinking_stream_flow.get_or_insert_with(|| {
+                        self.trace.flow.begin_meta(
                             flow_modules::LLM,
                             flow_modules::CLIENT,
-                            if kind == "THINKING" {
-                                "正在推送思考流"
-                            } else {
-                                "正在推送回复"
+                            "正在推送思考流",
+                            FlowMeta {
+                                session_id: Some(&self.spec.session_id),
+                                parent_session_id: self.parent_session_id.as_deref(),
+                                run_id: Some(&self.spec.run_id),
+                                from_port: Some(flow_ports::LLM_THINKING),
+                                to_port: Some(flow_ports::CLIENT_THINKING),
+                                sub_target: Some("thinking_stream"),
+                                ..FlowMeta::default()
                             },
-                            Some(&self.spec.session_id),
-                            Some(&self.spec.run_id),
-                            Some(if kind == "THINKING" {
-                                "thinking_stream"
-                            } else {
-                                "text_stream"
-                            }),
                         )
                     });
-                    let elapsed_sec = ((now_epoch_ms() - req_started_ms).max(1) as f64) / 1000.0;
-                    let approx_tok = (streamed_bytes / 3).max(1);
+                    let approx_tok = (thinking_bytes / 3).max(1);
+                    let tps = (approx_tok as f64) / elapsed_sec;
+                    let pulse_label = if tps > 0.1 {
+                        format!("推送思考 · {tps:.1} tok/s")
+                    } else {
+                        "正在推送思考流".to_string()
+                    };
+                    guard.pulse(Some(&pulse_label), Some(thinking_bytes), Some(approx_tok));
+                } else if kind == "REPLY" {
+                    if let Some(tf) = thinking_stream_flow.take() {
+                        tf.finish_ok(Some("思考流完成"), Some(thinking_bytes), None);
+                    }
+                    let guard = reply_stream_flow.get_or_insert_with(|| {
+                        self.trace.flow.begin_meta(
+                            flow_modules::LLM,
+                            flow_modules::CLIENT,
+                            "正在推送回复",
+                            FlowMeta {
+                                session_id: Some(&self.spec.session_id),
+                                parent_session_id: self.parent_session_id.as_deref(),
+                                run_id: Some(&self.spec.run_id),
+                                from_port: Some(flow_ports::LLM_REPLY),
+                                to_port: Some(flow_ports::CLIENT_REPLY),
+                                sub_target: Some("text_stream"),
+                                ..FlowMeta::default()
+                            },
+                        )
+                    });
+                    let approx_tok = (reply_bytes / 3).max(1);
                     let tps = (approx_tok as f64) / elapsed_sec;
                     let pulse_label = if tps > 0.1 {
                         format!("推送回复 · {tps:.1} tok/s")
                     } else {
                         "正在推送回复".to_string()
                     };
-                    guard.pulse(Some(&pulse_label), Some(streamed_bytes), Some(approx_tok));
+                    guard.pulse(Some(&pulse_label), Some(reply_bytes), Some(approx_tok));
+                } else if kind == "TOOL" {
+                    if let Some(tf) = thinking_stream_flow.take() {
+                        tf.finish_ok(Some("思考流完成"), Some(thinking_bytes), None);
+                    }
+                    if let Some(rf) = reply_stream_flow.take() {
+                        rf.finish_ok(Some("回复片段完成"), Some(reply_bytes), None);
+                    }
                 }
             }
             let applied = {
@@ -295,8 +349,11 @@ impl DbChatPorts {
                     }
                 }
                 Err(msg) => {
-                    if let Some(cf) = client_stream_flow.take() {
-                        cf.finish_err(Some("推流中断"), &msg);
+                    if let Some(tf) = thinking_stream_flow.take() {
+                        tf.finish_err(Some("思考流中断"), &msg);
+                    }
+                    if let Some(rf) = reply_stream_flow.take() {
+                        rf.finish_err(Some("推流中断"), &msg);
                     }
                     llm_flow.finish_err(Some("推理失败"), &msg);
                     self.record_request_end(
@@ -318,7 +375,8 @@ impl DbChatPorts {
         match stream_task.await {
             Ok(Ok(())) => {}
             Ok(Err(mio_llm::LlmError::Cancelled)) => {
-                drop(client_stream_flow);
+                drop(thinking_stream_flow);
+                drop(reply_stream_flow);
                 drop(llm_flow);
                 self.record_request_end(
                     &req_id,
@@ -335,8 +393,11 @@ impl DbChatPorts {
             }
             Ok(Err(e)) => {
                 let err_str = e.to_string();
-                if let Some(cf) = client_stream_flow.take() {
-                    cf.finish_err(Some("推流中断"), &err_str);
+                if let Some(tf) = thinking_stream_flow.take() {
+                    tf.finish_err(Some("思考流中断"), &err_str);
+                }
+                if let Some(rf) = reply_stream_flow.take() {
+                    rf.finish_err(Some("推流中断"), &err_str);
                 }
                 llm_flow.finish_err(Some("推理失败"), &err_str);
                 self.record_request_end(
@@ -354,8 +415,11 @@ impl DbChatPorts {
             }
             Err(join_err) => {
                 let err_str = join_err.to_string();
-                if let Some(cf) = client_stream_flow.take() {
-                    cf.finish_err(Some("推流异常"), &err_str);
+                if let Some(tf) = thinking_stream_flow.take() {
+                    tf.finish_err(Some("思考流异常"), &err_str);
+                }
+                if let Some(rf) = reply_stream_flow.take() {
+                    rf.finish_err(Some("推流异常"), &err_str);
                 }
                 llm_flow.finish_err(Some("推理异常"), &err_str);
                 self.record_request_end(
@@ -385,8 +449,11 @@ impl DbChatPorts {
             (step_text, step_calls, guard.usage())
         };
 
-        if let Some(cf) = client_stream_flow.take() {
-            cf.finish_ok(Some("本步流式推送完成"), Some(streamed_bytes), None);
+        if let Some(tf) = thinking_stream_flow.take() {
+            tf.finish_ok(Some("思考流完成"), Some(thinking_bytes), None);
+        }
+        if let Some(rf) = reply_stream_flow.take() {
+            rf.finish_ok(Some("本步流式推送完成"), Some(reply_bytes), None);
         }
         let total_tokens = usage_opt
             .as_ref()
@@ -565,10 +632,27 @@ impl DbChatPorts {
             return mio_tools::ToolResult::err(format!("未找到工具：{tool_name}"));
         };
         let server_id = dto.group.clone();
+        let mcp_port = classify_tool_port(&format!("mcp__{server_id}__{tool_name}"));
+        let mcp_sub = format!("mcp.{server_id}");
         let display = format!(
             "MCP({server_id}) {tool_name} {}",
             serde_json::to_string(args).unwrap_or_default()
         );
+        let mut guard_flow = self.trace.flow.begin_meta(
+            flow_modules::TOOLS,
+            flow_modules::GUARD,
+            format!("权限校验 · {tool_name}"),
+            FlowMeta {
+                session_id: Some(&self.spec.session_id),
+                parent_session_id: self.parent_session_id.as_deref(),
+                run_id: Some(&self.spec.run_id),
+                from_port: Some(&mcp_port),
+                to_port: Some(flow_ports::GUARD_APPROVAL),
+                sub_target: Some("approval"),
+                ..FlowMeta::default()
+            },
+        );
+        guard_flow.mark_waiting(&format!("等待权限裁决 · {tool_name}"), None);
         if let Err(denied) = self
             .interactions
             .check_and_approve(
@@ -581,8 +665,10 @@ impl DbChatPorts {
             )
             .await
         {
+            guard_flow.finish_deny(Some(&format!("拒绝 · {tool_name}")), &denied);
             return mio_tools::ToolResult::err(denied);
         }
+        guard_flow.finish_ok(Some(&format!("放行 · {tool_name}")), None, None);
         let sid_lookup = server_id.clone();
         let server_opt = self
             .db
@@ -593,15 +679,38 @@ impl DbChatPorts {
         let Some(server) = server_opt else {
             return mio_tools::ToolResult::err(format!("MCP 服务 '{server_id}' 不存在。"));
         };
+        let exec_flow = self.trace.flow.begin_meta(
+            flow_modules::TOOLS,
+            flow_modules::RUNTIME,
+            format!("执行 MCP · {tool_name}"),
+            FlowMeta {
+                session_id: Some(&self.spec.session_id),
+                parent_session_id: self.parent_session_id.as_deref(),
+                run_id: Some(&self.spec.run_id),
+                from_port: Some(flow_ports::TOOLS_EXEC),
+                to_port: Some(&mcp_port),
+                sub_target: Some(&mcp_sub),
+                ..FlowMeta::default()
+            },
+        );
         match self.mcp_runtime.call_app_tool(&server, tool_name, args).await {
             Ok(val) => {
                 let text = match val {
                     Value::String(s) => s,
                     other => serde_json::to_string(&other).unwrap_or_default(),
                 };
+                exec_flow.finish_ok(
+                    Some(&format!("{tool_name} 完成")),
+                    Some(text.len() as i64),
+                    None,
+                );
                 mio_tools::ToolResult::ok(text)
             }
-            Err(err) => mio_tools::ToolResult::err(format!("MCP 工具调用失败：{err}")),
+            Err(err) => {
+                let msg = format!("MCP 工具调用失败：{err}");
+                exec_flow.finish_err(Some(&format!("{tool_name} 异常")), &msg);
+                mio_tools::ToolResult::err(msg)
+            }
         }
     }
 

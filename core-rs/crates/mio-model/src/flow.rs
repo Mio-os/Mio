@@ -47,6 +47,50 @@ pub mod flow_phase {
     }
 }
 
+/// 模块卡片输入/输出端口针脚（Port Pin）标准命名（与 JVM `FlowPorts` 逐字对齐）。
+pub mod flow_ports {
+    // 左侧数据源针脚 → 中央上下文总线（prompt）
+    pub const STORAGE_PRESET: &str = "preset";
+    pub const STORAGE_HISTORY: &str = "history";
+    pub const STORAGE_SKILLS: &str = "skills";
+    pub const STORAGE_MESSAGES: &str = "storage.messages";
+    pub const MEMORY_RECALL: &str = "recall";
+    pub const KNOWLEDGE_SEARCH: &str = "search";
+    pub const TOOLS_CATALOG: &str = "catalog";
+    pub const TOOLS_RESULT: &str = "results";
+
+    pub const BUS_ASSEMBLE: &str = "bus.assemble";
+    pub const BUS_PRESET: &str = "bus.preset";
+    pub const BUS_HISTORY: &str = "bus.history";
+    pub const BUS_MEMORY: &str = "bus.memory";
+    pub const BUS_SKILLS: &str = "bus.skills";
+    pub const BUS_TOOLS: &str = "bus.tools";
+    pub const BUS_KNOWLEDGE: &str = "bus.knowledge";
+    pub const BUS_TOOL_RESULT: &str = "bus.tool_result";
+    pub const BUS_OUT: &str = "bus.out";
+
+    // 入队、模型推理、客户端流式输出与落库
+    pub const CLIENT_SEND: &str = "client.send";
+    pub const INBOX_INGRESS: &str = "inbox.ingress";
+    pub const INBOX_TURN: &str = "inbox.turn";
+    pub const LLM_REQUEST: &str = "llm.request";
+    pub const LLM_THINKING: &str = "llm.thinking";
+    pub const LLM_REPLY: &str = "llm.reply";
+    pub const LLM_TOOL_CALL: &str = "llm.tool_call";
+    pub const LLM_COMMIT: &str = "llm.commit";
+    pub const CLIENT_THINKING: &str = "client.thinking";
+    pub const CLIENT_REPLY: &str = "client.reply";
+
+    // 工具分发、门禁与执行舱
+    pub const TOOLS_DISPATCH: &str = "tools.dispatch";
+    pub const TOOLS_EXEC: &str = "tools.exec";
+    pub const TOOLS_SUBAGENT_RESULT: &str = "tools.subagent_result";
+    pub const GUARD_APPROVAL: &str = "guard.approval";
+    pub const GUARD_PERMISSION: &str = "guard.permission";
+    pub const GUARD_HOOK: &str = "guard.hook";
+    pub const COMPACTION_FOLD: &str = "compaction.fold";
+}
+
 /// 单条模块间实时数据流脉冲/边界信号。
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -56,10 +100,16 @@ pub struct FlowSignal {
     pub ts: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub session_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_session_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub run_id: Option<String>,
     pub from: String,
     pub to: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_port: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_port: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sub_target: Option<String>,
     pub phase: String,
@@ -186,5 +236,29 @@ pub fn classify_tool_sub_target(tool_name: &str) -> String {
         format!("tool.{name}")
     } else {
         "tool.unknown".to_string()
+    }
+}
+
+/// 生成工具目标卡片的具体端口针脚 ID（保留精确工具名/MCP 服务名，与 JVM `classifyToolPort` 完全一致）。
+pub fn classify_tool_port(tool_name: &str) -> String {
+    let name = tool_name.trim();
+    if name.is_empty() {
+        return "tool.unknown".to_string();
+    }
+    let lower = name.to_ascii_lowercase();
+    if lower.starts_with("mcp__") || lower.starts_with("mcp_") {
+        let suffix = name
+            .strip_prefix("mcp__")
+            .or_else(|| name.strip_prefix("mcp_"))
+            .unwrap_or(name);
+        let (server, tool) = suffix
+            .split_once("__")
+            .or_else(|| suffix.split_once('_'))
+            .unwrap_or(("server", suffix));
+        let server = if server.is_empty() { "server" } else { server };
+        let tool = if tool.is_empty() { name } else { tool };
+        format!("mcp.{server}.{tool}")
+    } else {
+        format!("tool.{name}")
     }
 }

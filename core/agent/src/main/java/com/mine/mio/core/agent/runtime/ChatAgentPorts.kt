@@ -33,6 +33,7 @@ import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.model.log.ProbeGate
 import com.mine.mio.core.model.observability.FlowModules
 import com.mine.mio.core.model.observability.FlowPhase
+import com.mine.mio.core.model.observability.FlowPorts
 import kotlinx.coroutines.CancellationException
 import com.mine.mio.core.domain.session.withTraceFields
 import com.mine.mio.core.domain.session.traceInterval
@@ -122,7 +123,10 @@ class ChatAgentPorts(
             to = FlowModules.PROMPT,
             label = if (step == 0) "组装提示词与上下文" else "刷新第 $step 步上下文",
             sessionId = curId.sessionId,
+            parentSessionId = curId.rootSessionId,
             runId = curId.runId ?: curId.replyId,
+            fromPort = FlowPorts.INBOX_TURN,
+            toPort = FlowPorts.BUS_ASSEMBLE,
             subTarget = "assemble",
         ) { handle ->
             val assembled = assembler(input)
@@ -201,7 +205,10 @@ class ChatAgentPorts(
                             to = FlowModules.LLM,
                             label = "等待重试 (${hookRetry.delayMs}ms)",
                             sessionId = curId.sessionId,
+                            parentSessionId = curId.rootSessionId,
                             runId = curId.runId ?: curId.replyId,
+                            fromPort = FlowPorts.BUS_OUT,
+                            toPort = FlowPorts.LLM_REQUEST,
                             subTarget = "retry",
                         )
                         retryFlow.markWaiting("第 ${retries.coerceAtLeast(1)} 次退避重试 · $reason")
@@ -244,7 +251,10 @@ class ChatAgentPorts(
                 label = "请求被钩子阻断",
                 phase = FlowPhase.DENY,
                 sessionId = curId.sessionId,
+                parentSessionId = curId.rootSessionId,
                 runId = curId.runId ?: curId.replyId,
+                fromPort = FlowPorts.BUS_OUT,
+                toPort = FlowPorts.GUARD_HOOK,
                 subTarget = "hook_block",
                 detail = { blocked },
             )
@@ -313,6 +323,7 @@ class ChatAgentPorts(
         val tracker = LlmStreamFlowTracker(
             flowHub = flowHub,
             sessionId = curId.sessionId,
+            parentSessionId = curId.rootSessionId,
             runId = curId.runId ?: curId.replyId,
             modelLabel = effectiveTurn.model.displayName.ifBlank { effectiveTurn.model.wireId },
             providerType = effectiveTurn.provider.type.name.lowercase(),
@@ -376,7 +387,10 @@ class ChatAgentPorts(
             to = FlowModules.TOOLS,
             label = if (calls.size == 1) "调度工具 · ${calls[0].name}" else "并发调度 ${calls.size} 个工具",
             sessionId = curId.sessionId,
+            parentSessionId = curId.rootSessionId,
             runId = rid,
+            fromPort = FlowPorts.LLM_TOOL_CALL,
+            toPort = FlowPorts.TOOLS_DISPATCH,
             subTarget = calls.firstOrNull()?.name,
         ) { handle ->
             val res = runToolRound(
@@ -404,7 +418,11 @@ class ChatAgentPorts(
             to = FlowModules.PROMPT,
             label = "回灌 ${calls.size} 项工具结果",
             sessionId = curId.sessionId,
+            parentSessionId = curId.rootSessionId,
             runId = rid,
+            fromPort = FlowPorts.TOOLS_RESULT,
+            toPort = FlowPorts.BUS_TOOL_RESULT,
+            subTarget = "context.tool_result",
             bytes = output.resultChars.toLong(),
             count = calls.size.toLong(),
         )
@@ -489,7 +507,10 @@ class ChatAgentPorts(
                 to = FlowModules.COMPACTION,
                 label = "轮间压缩 ${messages.size} → ${shrunk.size} 条",
                 sessionId = curId.sessionId,
+                parentSessionId = curId.rootSessionId,
                 runId = curId.runId ?: curId.replyId,
+                fromPort = FlowPorts.BUS_OUT,
+                toPort = FlowPorts.COMPACTION_FOLD,
                 subTarget = "tool_loop_compact",
                 count = shrunk.size.toLong(),
             )
@@ -510,7 +531,10 @@ class ChatAgentPorts(
             to = FlowModules.STORAGE,
             label = "回复定稿落库",
             sessionId = curId.sessionId,
+            parentSessionId = curId.rootSessionId,
             runId = curId.runId ?: curId.replyId,
+            fromPort = FlowPorts.LLM_COMMIT,
+            toPort = FlowPorts.STORAGE_MESSAGES,
             subTarget = "mio.db",
         ) {
             kotlinx.coroutines.withContext(com.mine.mio.core.domain.automation.CompletedReplySource(curId.runSource, curId.context)) {

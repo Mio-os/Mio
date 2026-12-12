@@ -6,9 +6,10 @@ use crate::subagent::MAX_SUBAGENT_DEPTH;
 use crate::AgentKernel;
 use mio_agent::HookEvent;
 use mio_model::{
-    message_source, ChatMessagePart, ChatRole, ChatSession, NewChatDto, ServerEvent, SessionType,
-    SubagentDispatchDto, SubagentSnapshot, SubagentStatus,
+    flow_modules, flow_phase, flow_ports, message_source, ChatMessagePart, ChatRole, ChatSession,
+    NewChatDto, ServerEvent, SessionType, SubagentDispatchDto, SubagentSnapshot, SubagentStatus,
 };
+use mio_session::FlowMeta;
 use std::path::Path;
 use tokio::sync::broadcast;
 use tokio_util::sync::CancellationToken;
@@ -226,18 +227,21 @@ impl AgentKernel {
             req.require_result,
             cancel.clone(),
         );
-        self.trace.flow.emit_instant(
-            mio_model::flow_modules::TOOLS,
-            mio_model::flow_modules::SUBAGENT,
-            format!("委派子代理 · {}", child_session.title),
-            mio_model::flow_phase::OK,
-            Some(&req.parent_session_id),
-            Some(&agent_id),
-            Some("subagent"),
-            None,
-            None,
-            Some(0),
-            None,
+        let subagent_port = format!("subagent.{agent_id}");
+        let subagent_title = child_session.title.clone();
+        let subagent_flow = self.trace.flow.begin_meta(
+            flow_modules::TOOLS,
+            flow_modules::SUBAGENT,
+            format!("委派子代理 · {subagent_title}"),
+            FlowMeta {
+                session_id: Some(&req.parent_session_id),
+                run_id: Some(&agent_id),
+                from_port: Some(flow_ports::TOOLS_EXEC),
+                to_port: Some(&subagent_port),
+                sub_target: Some(&subagent_port),
+                detail: Some(&subagent_title),
+                ..FlowMeta::default()
+            },
         );
 
         let mut events_rx = self.events_tx.subscribe();
@@ -265,6 +269,8 @@ impl AgentKernel {
         let agent_bg = agent_id.clone();
         let child_bg = child_id.clone();
         let cancel_bg = cancel.clone();
+        let port_bg = subagent_port.clone();
+        let title_bg = subagent_title.clone();
 
         let monitor = async move {
             let terminal_kind = tokio::select! {
@@ -290,7 +296,7 @@ impl AgentKernel {
             kernel_bg
                 .hooks
                 .emit(HookEvent::SubagentEnd {
-                    parent_session_id: parent_bg,
+                    parent_session_id: parent_bg.clone(),
                     child_session_id: child_bg.clone(),
                     agent_id: agent_bg.clone(),
                     status: terminal_kind.clone(),
@@ -320,12 +326,56 @@ impl AgentKernel {
                             })
                     })
             };
+            let summary_bytes = summary.as_ref().map(|s| s.len() as i64);
 
             let status = match terminal_kind.to_ascii_uppercase().as_str() {
-                "COMPLETED" => SubagentStatus::Completed,
-                "CANCELLED" | "INTERRUPTED" => SubagentStatus::Aborted,
-                _ => SubagentStatus::Failed,
+                "COMPLETED" => {
+                    subagent_flow.finish_ok(
+                        Some(&format!("子代理完成 · {title_bg}")),
+                        summary_bytes,
+                        None,
+                    );
+                    SubagentStatus::Completed
+                }
+                "CANCELLED" | "INTERRUPTED" => {
+                    subagent_flow.finish(
+                        flow_phase::CANCELLED,
+                        Some(&format!("子代理取消 · {title_bg}")),
+                        summary_bytes,
+                        None,
+                        None,
+                    );
+                    SubagentStatus::Aborted
+                }
+                _ => {
+                    subagent_flow.finish_err(
+                        Some(&format!("子代理失败 · {title_bg}")),
+                        &terminal_kind,
+                    );
+                    SubagentStatus::Failed
+                }
             };
+            kernel_bg.trace.flow.emit_meta(
+                flow_modules::SUBAGENT,
+                flow_modules::TOOLS,
+                format!("子代理回执 · {title_bg}"),
+                match status {
+                    SubagentStatus::Completed => flow_phase::OK,
+                    SubagentStatus::Aborted => flow_phase::CANCELLED,
+                    _ => flow_phase::ERROR,
+                },
+                FlowMeta {
+                    session_id: Some(&parent_bg),
+                    run_id: Some(&agent_bg),
+                    from_port: Some(&port_bg),
+                    to_port: Some(flow_ports::TOOLS_SUBAGENT_RESULT),
+                    sub_target: Some(&port_bg),
+                    bytes: summary_bytes,
+                    duration_ms: Some(0),
+                    detail: summary.as_deref(),
+                    ..FlowMeta::default()
+                },
+            );
             kernel_bg.subagents.mark_terminal(&agent_bg, status, summary);
         };
 

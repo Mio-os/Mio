@@ -6,9 +6,24 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::sync::broadcast;
 
 pub const DEFAULT_THROTTLE_MS: i64 = 150;
-pub const DEFAULT_RECENT_CAPACITY: usize = 64;
+pub const DEFAULT_RECENT_CAPACITY: usize = 256;
 pub const DEFAULT_STALE_TTL_MS: i64 = 300_000;
 const MAX_DETAIL_CHARS: usize = 256;
+
+/// 可选数据流扩展元数据（端口针脚、父会话谱系与负载统计）。
+#[derive(Debug, Default, Clone)]
+pub struct FlowMeta<'a> {
+    pub session_id: Option<&'a str>,
+    pub parent_session_id: Option<&'a str>,
+    pub run_id: Option<&'a str>,
+    pub from_port: Option<&'a str>,
+    pub to_port: Option<&'a str>,
+    pub sub_target: Option<&'a str>,
+    pub bytes: Option<i64>,
+    pub count: Option<i64>,
+    pub duration_ms: Option<i64>,
+    pub detail: Option<&'a str>,
+}
 
 struct HubState {
     active: BTreeMap<String, FlowSignal>,
@@ -43,7 +58,7 @@ impl FlowTelemetryHub {
     }
 
     pub fn with_config(throttle_ms: i64, recent_capacity: usize, stale_ttl_ms: i64) -> Self {
-        let (tx, _) = broadcast::channel(256);
+        let (tx, _) = broadcast::channel(512);
         Self {
             seq_gen: Arc::new(AtomicI64::new(0)),
             flow_id_gen: Arc::new(AtomicI64::new(0)),
@@ -77,7 +92,27 @@ impl FlowTelemetryHub {
         run_id: Option<&str>,
         sub_target: Option<&str>,
     ) -> FlowGuard {
-        self.begin_with_detail(from, to, label, session_id, run_id, sub_target, || None)
+        self.begin_meta(
+            from,
+            to,
+            label,
+            FlowMeta {
+                session_id,
+                run_id,
+                sub_target,
+                ..FlowMeta::default()
+            },
+        )
+    }
+
+    pub fn begin_meta(
+        &self,
+        from: &'static str,
+        to: &'static str,
+        label: impl Into<String>,
+        meta: FlowMeta<'_>,
+    ) -> FlowGuard {
+        self.begin_meta_with_detail(from, to, label, meta, || None)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -94,16 +129,47 @@ impl FlowTelemetryHub {
     where
         F: FnOnce() -> Option<String>,
     {
+        self.begin_meta_with_detail(
+            from,
+            to,
+            label,
+            FlowMeta {
+                session_id,
+                run_id,
+                sub_target,
+                ..FlowMeta::default()
+            },
+            detail_fn,
+        )
+    }
+
+    pub fn begin_meta_with_detail<F>(
+        &self,
+        from: &'static str,
+        to: &'static str,
+        label: impl Into<String>,
+        meta: FlowMeta<'_>,
+        detail_fn: F,
+    ) -> FlowGuard
+    where
+        F: FnOnce() -> Option<String>,
+    {
         let now = now_epoch_ms();
         let fid_num = self.flow_id_gen.fetch_add(1, Ordering::Relaxed) + 1;
         let flow_id = format!("fl-{fid_num:x}");
         let seq = self.seq_gen.fetch_add(1, Ordering::Relaxed) + 1;
         let label = label.into();
-        let sess = normalize_opt(session_id);
-        let run = normalize_opt(run_id);
-        let sub = normalize_opt(sub_target);
+        let sess = normalize_opt(meta.session_id);
+        let parent_sess = normalize_opt(meta.parent_session_id);
+        let run = normalize_opt(meta.run_id);
+        let from_port = normalize_opt(meta.from_port);
+        let to_port = normalize_opt(meta.to_port);
+        let sub = normalize_opt(meta.sub_target);
         let detail = if self.has_subscribers() {
-            detail_fn().and_then(|s| sanitize_detail(&s))
+            meta.detail
+                .map(ToString::to_string)
+                .or_else(detail_fn)
+                .and_then(|s| sanitize_detail(&s))
         } else {
             None
         };
@@ -113,14 +179,17 @@ impl FlowTelemetryHub {
             seq,
             ts: now,
             session_id: sess.clone(),
+            parent_session_id: parent_sess.clone(),
             run_id: run.clone(),
             from: from.to_string(),
             to: to.to_string(),
+            from_port: from_port.clone(),
+            to_port: to_port.clone(),
             sub_target: sub.clone(),
             phase: flow_phase::START.to_string(),
             label: label.clone(),
-            bytes: None,
-            count: None,
+            bytes: meta.bytes,
+            count: meta.count,
             duration_ms: Some(0),
             detail,
         };
@@ -139,12 +208,59 @@ impl FlowTelemetryHub {
             from,
             to,
             session_id: sess,
+            parent_session_id: parent_sess,
             run_id: run,
+            from_port,
+            to_port,
             sub_target: sub,
             default_label: label,
             started_at_ms: now,
             last_pulse_ms: 0,
             closed: false,
+        }
+    }
+
+    pub fn emit_meta(
+        &self,
+        from: &'static str,
+        to: &'static str,
+        label: impl Into<String>,
+        phase: &'static str,
+        meta: FlowMeta<'_>,
+    ) {
+        let now = now_epoch_ms();
+        let fid_num = self.flow_id_gen.fetch_add(1, Ordering::Relaxed) + 1;
+        let flow_id = format!("fl-{fid_num:x}");
+        let seq = self.seq_gen.fetch_add(1, Ordering::Relaxed) + 1;
+        let safe_detail = if self.has_subscribers() {
+            meta.detail.and_then(sanitize_detail)
+        } else {
+            None
+        };
+        let signal = FlowSignal {
+            flow_id,
+            seq,
+            ts: now,
+            session_id: normalize_opt(meta.session_id),
+            parent_session_id: normalize_opt(meta.parent_session_id),
+            run_id: normalize_opt(meta.run_id),
+            from: from.to_string(),
+            to: to.to_string(),
+            from_port: normalize_opt(meta.from_port),
+            to_port: normalize_opt(meta.to_port),
+            sub_target: normalize_opt(meta.sub_target),
+            phase: phase.to_string(),
+            label: label.into(),
+            bytes: meta.bytes,
+            count: meta.count,
+            duration_ms: meta.duration_ms.or(Some(0)),
+            detail: safe_detail,
+        };
+        if let Ok(mut guard) = self.state.lock() {
+            push_recent(&mut guard.recent, signal.clone(), self.recent_capacity);
+        }
+        if self.has_subscribers() {
+            let _ = self.tx.send(signal);
         }
     }
 
@@ -163,37 +279,22 @@ impl FlowTelemetryHub {
         duration_ms: Option<i64>,
         detail: Option<&str>,
     ) {
-        let now = now_epoch_ms();
-        let fid_num = self.flow_id_gen.fetch_add(1, Ordering::Relaxed) + 1;
-        let flow_id = format!("fl-{fid_num:x}");
-        let seq = self.seq_gen.fetch_add(1, Ordering::Relaxed) + 1;
-        let safe_detail = if self.has_subscribers() {
-            detail.and_then(sanitize_detail)
-        } else {
-            None
-        };
-        let signal = FlowSignal {
-            flow_id,
-            seq,
-            ts: now,
-            session_id: normalize_opt(session_id),
-            run_id: normalize_opt(run_id),
-            from: from.to_string(),
-            to: to.to_string(),
-            sub_target: normalize_opt(sub_target),
-            phase: phase.to_string(),
-            label: label.into(),
-            bytes,
-            count,
-            duration_ms,
-            detail: safe_detail,
-        };
-        if let Ok(mut guard) = self.state.lock() {
-            push_recent(&mut guard.recent, signal.clone(), self.recent_capacity);
-        }
-        if self.has_subscribers() {
-            let _ = self.tx.send(signal);
-        }
+        self.emit_meta(
+            from,
+            to,
+            label,
+            phase,
+            FlowMeta {
+                session_id,
+                run_id,
+                sub_target,
+                bytes,
+                count,
+                duration_ms,
+                detail,
+                ..FlowMeta::default()
+            },
+        );
     }
 
     pub fn snapshot(&self, session_id: Option<&str>) -> FlowSnapshot {
@@ -271,9 +372,12 @@ impl FlowTelemetryHub {
             seq,
             ts: now,
             session_id: guard.session_id.clone(),
+            parent_session_id: guard.parent_session_id.clone(),
             run_id: guard.run_id.clone(),
             from: guard.from.to_string(),
             to: guard.to.to_string(),
+            from_port: guard.from_port.clone(),
+            to_port: guard.to_port.clone(),
             sub_target: guard.sub_target.clone(),
             phase: phase.to_string(),
             label: label.unwrap_or(&guard.default_label).to_string(),
@@ -303,7 +407,10 @@ pub struct FlowGuard {
     from: &'static str,
     to: &'static str,
     session_id: Option<String>,
+    parent_session_id: Option<String>,
     run_id: Option<String>,
+    from_port: Option<String>,
+    to_port: Option<String>,
     sub_target: Option<String>,
     default_label: String,
     started_at_ms: i64,
@@ -432,7 +539,10 @@ fn prune_stale(active: &mut BTreeMap<String, FlowSignal>, now: i64, ttl_ms: i64)
 fn matches_session(sig: &FlowSignal, scope: Option<&str>) -> bool {
     match scope {
         None => true,
-        Some(expected) => sig.session_id.as_deref() == Some(expected),
+        Some(expected) => {
+            sig.session_id.as_deref() == Some(expected)
+                || sig.parent_session_id.as_deref() == Some(expected)
+        }
     }
 }
 
@@ -597,5 +707,37 @@ mod tests {
 
         drop(sub);
         assert_eq!(hub.active_subscribers(), 0);
+    }
+
+    #[tokio::test]
+    async fn parent_session_subscription_includes_child_subagent_signals_and_ports() {
+        let hub = FlowTelemetryHub::with_config(0, 32, 60_000);
+        let (_snap, mut sub) = hub.subscribe(Some("s-parent".to_string()));
+
+        let child_guard = hub.begin_meta(
+            flow_modules::PROMPT,
+            flow_modules::LLM,
+            "子代理推理",
+            FlowMeta {
+                session_id: Some("s-child-1"),
+                parent_session_id: Some("s-parent"),
+                run_id: Some("run-c1"),
+                from_port: Some("bus.out"),
+                to_port: Some("llm.request"),
+                sub_target: Some("openai"),
+                ..FlowMeta::default()
+            },
+        );
+        child_guard.finish_ok(Some("完成"), Some(128), Some(32));
+
+        let s1 = sub.recv().await.unwrap();
+        assert_eq!(s1.session_id.as_deref(), Some("s-child-1"));
+        assert_eq!(s1.parent_session_id.as_deref(), Some("s-parent"));
+        assert_eq!(s1.from_port.as_deref(), Some("bus.out"));
+        assert_eq!(s1.to_port.as_deref(), Some("llm.request"));
+
+        let s2 = sub.recv().await.unwrap();
+        assert_eq!(s2.phase, flow_phase::OK);
+        assert_eq!(s2.to_port.as_deref(), Some("llm.request"));
     }
 }

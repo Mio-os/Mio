@@ -15,6 +15,8 @@ import com.mine.mio.core.model.ToolApprovalPolicy
 import com.mine.mio.core.model.ToolResultContent
 import com.mine.mio.core.model.observability.FlowModules
 import com.mine.mio.core.model.observability.FlowPhase
+import com.mine.mio.core.model.observability.FlowPorts
+import com.mine.mio.core.model.observability.classifyToolPort
 import com.mine.mio.core.model.observability.classifyToolSubTarget
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
@@ -97,7 +99,10 @@ class ToolDispatcherImpl(
                 label = "前置钩子拦截 · $name",
                 phase = FlowPhase.DENY,
                 sessionId = identity.sessionId,
+                parentSessionId = identity.rootSessionId,
                 runId = identity.runId ?: identity.replyId,
+                fromPort = classifyToolPort(name),
+                toPort = FlowPorts.GUARD_HOOK,
                 subTarget = "hook_block",
                 detail = { deniedReason },
             )
@@ -162,7 +167,10 @@ class ToolDispatcherImpl(
             to = targetModule,
             label = "执行 ${context.name}",
             sessionId = context.sessionId,
+            parentSessionId = context.rootSessionId,
             runId = context.runId ?: context.replyId,
+            fromPort = FlowPorts.TOOLS_EXEC,
+            toPort = classifyToolPort(context.name),
             subTarget = subTarget,
         )
         // ⚠ 不能用 runCatching：会连 CancellationException 一起吞，把用户取消改写成工具错误。

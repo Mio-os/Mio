@@ -46,7 +46,7 @@ class FlowTelemetryHub(
 
     private val liveBus = MutableSharedFlow<FlowSignal>(
         replay = 0,
-        extraBufferCapacity = 256,
+        extraBufferCapacity = 512,
         onBufferOverflow = BufferOverflow.DROP_OLDEST,
     )
 
@@ -68,6 +68,9 @@ class FlowTelemetryHub(
         bytes: Long? = null,
         count: Long? = null,
         detail: (() -> String?)? = null,
+        parentSessionId: String? = null,
+        fromPort: String? = null,
+        toPort: String? = null,
     ): FlowHandle {
         val now = clockMs()
         val id = "fl-${java.lang.Long.toHexString(flowIdGen.incrementAndGet())}"
@@ -78,9 +81,12 @@ class FlowTelemetryHub(
             seq = seq,
             ts = now,
             sessionId = sessionId?.takeIf { it.isNotBlank() },
+            parentSessionId = parentSessionId?.takeIf { it.isNotBlank() },
             runId = runId?.takeIf { it.isNotBlank() },
             from = from,
             to = to,
+            fromPort = fromPort?.takeIf { it.isNotBlank() },
+            toPort = toPort?.takeIf { it.isNotBlank() },
             subTarget = subTarget?.takeIf { it.isNotBlank() },
             phase = FlowPhase.START,
             label = label,
@@ -102,7 +108,10 @@ class FlowTelemetryHub(
             from = from,
             to = to,
             sessionId = signal.sessionId,
+            parentSessionId = signal.parentSessionId,
             runId = signal.runId,
+            fromPort = signal.fromPort,
+            toPort = signal.toPort,
             subTarget = signal.subTarget,
             defaultLabel = label,
             startedAtMs = now,
@@ -124,6 +133,9 @@ class FlowTelemetryHub(
         count: Long? = null,
         durationMs: Long? = 0L,
         detail: (() -> String?)? = null,
+        parentSessionId: String? = null,
+        fromPort: String? = null,
+        toPort: String? = null,
     ) {
         val now = clockMs()
         val id = "fl-${java.lang.Long.toHexString(flowIdGen.incrementAndGet())}"
@@ -134,9 +146,12 @@ class FlowTelemetryHub(
             seq = seq,
             ts = now,
             sessionId = sessionId?.takeIf { it.isNotBlank() },
+            parentSessionId = parentSessionId?.takeIf { it.isNotBlank() },
             runId = runId?.takeIf { it.isNotBlank() },
             from = from,
             to = to,
+            fromPort = fromPort?.takeIf { it.isNotBlank() },
+            toPort = toPort?.takeIf { it.isNotBlank() },
             subTarget = subTarget?.takeIf { it.isNotBlank() },
             phase = phase,
             label = label,
@@ -164,9 +179,23 @@ class FlowTelemetryHub(
         runId: String? = null,
         subTarget: String? = null,
         noinline detail: (() -> String?)? = null,
+        parentSessionId: String? = null,
+        fromPort: String? = null,
+        toPort: String? = null,
         block: (FlowHandle) -> T,
     ): T {
-        val handle = begin(from, to, label, sessionId, runId, subTarget, detail = detail)
+        val handle = begin(
+            from = from,
+            to = to,
+            label = label,
+            sessionId = sessionId,
+            runId = runId,
+            subTarget = subTarget,
+            detail = detail,
+            parentSessionId = parentSessionId,
+            fromPort = fromPort,
+            toPort = toPort,
+        )
         return try {
             val result = block(handle)
             handle.finish(FlowPhase.OK)
@@ -263,9 +292,12 @@ class FlowTelemetryHub(
             seq = seq,
             ts = now,
             sessionId = handle.sessionId,
+            parentSessionId = handle.parentSessionId,
             runId = handle.runId,
             from = handle.from,
             to = handle.to,
+            fromPort = handle.fromPort,
+            toPort = handle.toPort,
             subTarget = handle.subTarget,
             phase = phase,
             label = label ?: handle.defaultLabel,
@@ -300,9 +332,12 @@ class FlowTelemetryHub(
             seq = seq,
             ts = now,
             sessionId = handle.sessionId,
+            parentSessionId = handle.parentSessionId,
             runId = handle.runId,
             from = handle.from,
             to = handle.to,
+            fromPort = handle.fromPort,
+            toPort = handle.toPort,
             subTarget = handle.subTarget,
             phase = phase,
             label = label ?: handle.defaultLabel,
@@ -339,11 +374,11 @@ class FlowTelemetryHub(
     }
 
     private fun matchesSession(signal: FlowSignal, scope: String?): Boolean =
-        scope == null || signal.sessionId == scope
+        scope == null || signal.sessionId == scope || signal.parentSessionId == scope
 
     companion object {
         const val DEFAULT_THROTTLE_MS = 150L
-        const val DEFAULT_RECENT_CAPACITY = 64
+        const val DEFAULT_RECENT_CAPACITY = 256
         const val DEFAULT_STALE_TTL_MS = 300_000L
         private const val MAX_DETAIL_CHARS = 256
 
@@ -375,7 +410,10 @@ class FlowHandle internal constructor(
     val from: String,
     val to: String,
     val sessionId: String?,
+    val parentSessionId: String?,
     val runId: String?,
+    val fromPort: String?,
+    val toPort: String?,
     val subTarget: String?,
     val defaultLabel: String,
     val startedAtMs: Long,

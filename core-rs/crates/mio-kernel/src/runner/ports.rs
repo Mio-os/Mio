@@ -1,5 +1,6 @@
 //! `AgentPorts` 适配器实现：回合目标解析、提示词组装、工具批执行、插话落盘与终态定稿。
 
+use super::flow_probes::{emit_context_source_probes, ContextProbeInput};
 use super::{encode_stats_json, now_epoch_ms, ActiveReplyState, TurnSpec};
 use crate::mcp_runtime::McpRuntimeManager;
 use crate::node_stores::UserProfileStore;
@@ -12,11 +13,12 @@ use mio_db::MioDb;
 use mio_knowledge::MemoryStore;
 use mio_llm::{LlmClient, LlmRetryConfig, PromptMessage, ToolCall};
 use mio_model::{
-    classify_tool_sub_target, flow_modules, flow_phase, invalidate_scopes, ModelInfo, ModelType,
-    Provider, ServerEvent, TavernPreset, BUILTIN_PRESET_ID,
+    classify_tool_port, classify_tool_sub_target, flow_modules, flow_phase, flow_ports,
+    invalidate_scopes, ModelInfo, ModelType, Provider, ServerEvent, TavernPreset,
+    BUILTIN_PRESET_ID,
 };
 use mio_prompt::{PipelineCard, PipelineConfig, PromptBuilder};
-use mio_session::SessionTraceStore;
+use mio_session::{FlowMeta, SessionTraceStore};
 use mio_tools::{InteractionHub, SkillStore, ToolCallContext, ToolDescriptionStore, ToolRegistry};
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -146,6 +148,7 @@ pub(super) struct DbChatPorts {
     pub events_tx: broadcast::Sender<ServerEvent>,
     pub live_state: Arc<Mutex<ActiveReplyState>>,
     pub spec: TurnSpec,
+    pub parent_session_id: Option<String>,
     pub model: ModelInfo,
     pub provider: Provider,
     pub card: PipelineCard,
@@ -198,7 +201,7 @@ impl AgentPorts for DbChatPorts {
             }
         }
 
-        let assemble_flow = self.trace.flow.begin(
+        let assemble_flow = self.trace.flow.begin_meta(
             flow_modules::INBOX,
             flow_modules::PROMPT,
             if step == 0 {
@@ -206,9 +209,15 @@ impl AgentPorts for DbChatPorts {
             } else {
                 format!("刷新第 {step} 步上下文")
             },
-            Some(&self.spec.session_id),
-            Some(&self.spec.run_id),
-            Some("assemble"),
+            FlowMeta {
+                session_id: Some(&self.spec.session_id),
+                parent_session_id: self.parent_session_id.as_deref(),
+                run_id: Some(&self.spec.run_id),
+                from_port: Some(flow_ports::INBOX_TURN),
+                to_port: Some(flow_ports::BUS_ASSEMBLE),
+                sub_target: Some("assemble"),
+                ..FlowMeta::default()
+            },
         );
         let db = self.db.clone();
         let sid = self.spec.session_id.clone();
@@ -235,36 +244,24 @@ impl AgentPorts for DbChatPorts {
         let history_lines =
             PromptBuilder::history_from_timeline(&filtered, self.provider.thinking_passback);
         let mut extra_macros = BTreeMap::new();
+        let mut memory_bytes: i64 = 0;
+        let mut memory_count: i64 = 0;
         let mem_ws = self.workspace_id.clone();
         if let Ok(mem_macros) = self
             .memory
             .run_blocking(move |m| Ok(m.build_prompt_macros(mem_ws.as_deref())))
             .await
         {
-            let mut mem_bytes = 0i64;
             for (k, v) in mem_macros {
                 if !v.is_empty() {
-                    mem_bytes += v.len() as i64;
+                    memory_bytes += v.len() as i64;
+                    memory_count += 1;
                     extra_macros.insert(k, v);
                 }
             }
-            if mem_bytes > 0 {
-                self.trace.flow.emit_instant(
-                    flow_modules::MEMORY,
-                    flow_modules::PROMPT,
-                    "长期记忆召回注入",
-                    flow_phase::OK,
-                    Some(&self.spec.session_id),
-                    Some(&self.spec.run_id),
-                    Some("recall"),
-                    Some(mem_bytes),
-                    None,
-                    Some(0),
-                    None,
-                );
-            }
         }
         let skill_catalog = self.skills.prompt_catalog();
+        let skill_catalog_bytes = skill_catalog.len() as i64;
         if !skill_catalog.is_empty() {
             extra_macros.insert("skill".to_string(), skill_catalog);
         }
@@ -279,11 +276,23 @@ impl AgentPorts for DbChatPorts {
         );
 
         let profile = self.user_profile.get();
-        let active_tool_names = self
-            .active_tool_definitions()
-            .into_iter()
-            .map(|t| t.name)
-            .collect();
+        let active_tools = self.active_tool_definitions();
+        emit_context_source_probes(
+            &self.trace.flow,
+            &ContextProbeInput {
+                session_id: &self.spec.session_id,
+                parent_session_id: self.parent_session_id.as_deref(),
+                run_id: &self.spec.run_id,
+                card: &self.card,
+                preset: self.preset.as_ref(),
+                history: &history_lines,
+                memory_bytes,
+                memory_count,
+                skill_catalog_bytes,
+                active_tools: &active_tools,
+            },
+        );
+        let active_tool_names = active_tools.into_iter().map(|t| t.name).collect();
         let cfg = PipelineConfig {
             model: self.model.wire_id.clone(),
             user_name: if profile.name.trim().is_empty() {
@@ -333,7 +342,7 @@ impl AgentPorts for DbChatPorts {
         cancel: CancellationToken,
     ) -> Result<ToolBatchOutput, AgentLoopError> {
         self.push_live_phase("TOOL_EXECUTING", None);
-        let batch_flow = self.trace.flow.begin(
+        let batch_flow = self.trace.flow.begin_meta(
             flow_modules::LLM,
             flow_modules::TOOLS,
             if calls.len() == 1 {
@@ -341,9 +350,16 @@ impl AgentPorts for DbChatPorts {
             } else {
                 format!("调度 {} 个工具", calls.len())
             },
-            Some(&self.spec.session_id),
-            Some(&self.spec.run_id),
-            calls.first().map(|c| c.name.as_str()),
+            FlowMeta {
+                session_id: Some(&self.spec.session_id),
+                parent_session_id: self.parent_session_id.as_deref(),
+                run_id: Some(&self.spec.run_id),
+                from_port: Some(flow_ports::LLM_TOOL_CALL),
+                to_port: Some(flow_ports::TOOLS_DISPATCH),
+                sub_target: calls.first().map(|c| c.name.as_str()),
+                count: Some(calls.len() as i64),
+                ..FlowMeta::default()
+            },
         );
         let mut outcomes = Vec::with_capacity(calls.len());
         let mut messages = Vec::with_capacity(calls.len());
@@ -387,13 +403,20 @@ impl AgentPorts for DbChatPorts {
                     Some(tool) => {
                         let display = tool.approval_display(&effective_args);
                         let remember = tool.remember_pattern(&effective_args);
-                        let mut guard_flow = self.trace.flow.begin(
+                        let tool_port = classify_tool_port(&call.name);
+                        let mut guard_flow = self.trace.flow.begin_meta(
                             flow_modules::TOOLS,
                             flow_modules::GUARD,
                             format!("权限校验 · {}", call.name),
-                            Some(&self.spec.session_id),
-                            Some(&self.spec.run_id),
-                            Some("approval"),
+                            FlowMeta {
+                                session_id: Some(&self.spec.session_id),
+                                parent_session_id: self.parent_session_id.as_deref(),
+                                run_id: Some(&self.spec.run_id),
+                                from_port: Some(&tool_port),
+                                to_port: Some(flow_ports::GUARD_APPROVAL),
+                                sub_target: Some("approval"),
+                                ..FlowMeta::default()
+                            },
                         );
                         if !matches!(tool.access(), mio_model::ToolAccess::Read) {
                             guard_flow.mark_waiting(&format!("等待权限裁决 · {}", call.name), None);
@@ -423,13 +446,19 @@ impl AgentPorts for DbChatPorts {
                                     "subagent" => flow_modules::SUBAGENT,
                                     _ => flow_modules::RUNTIME,
                                 };
-                                let exec_flow = self.trace.flow.begin(
+                                let exec_flow = self.trace.flow.begin_meta(
                                     flow_modules::TOOLS,
                                     target_mod,
                                     format!("执行 {}", call.name),
-                                    Some(&self.spec.session_id),
-                                    Some(&self.spec.run_id),
-                                    Some(&sub_target),
+                                    FlowMeta {
+                                        session_id: Some(&self.spec.session_id),
+                                        parent_session_id: self.parent_session_id.as_deref(),
+                                        run_id: Some(&self.spec.run_id),
+                                        from_port: Some(flow_ports::TOOLS_EXEC),
+                                        to_port: Some(&tool_port),
+                                        sub_target: Some(&sub_target),
+                                        ..FlowMeta::default()
+                                    },
                                 );
                                 let ctx = ToolCallContext {
                                     session_id: self.spec.session_id.clone(),
@@ -511,18 +540,23 @@ impl AgentPorts for DbChatPorts {
             Some(total_result_bytes),
             Some(calls.len() as i64),
         );
-        self.trace.flow.emit_instant(
+        self.trace.flow.emit_meta(
             flow_modules::TOOLS,
             flow_modules::PROMPT,
             format!("回灌 {} 项工具结果", calls.len()),
             flow_phase::OK,
-            Some(&self.spec.session_id),
-            Some(&self.spec.run_id),
-            None,
-            Some(total_result_bytes),
-            Some(calls.len() as i64),
-            Some(0),
-            None,
+            FlowMeta {
+                session_id: Some(&self.spec.session_id),
+                parent_session_id: self.parent_session_id.as_deref(),
+                run_id: Some(&self.spec.run_id),
+                from_port: Some(flow_ports::TOOLS_RESULT),
+                to_port: Some(flow_ports::BUS_TOOL_RESULT),
+                sub_target: Some("context.tool_result"),
+                bytes: Some(total_result_bytes),
+                count: Some(calls.len() as i64),
+                duration_ms: Some(0),
+                detail: None,
+            },
         );
         self.push_live_phase("AWAITING_ROUND", None);
 
@@ -569,13 +603,19 @@ impl AgentPorts for DbChatPorts {
         let mid = self.model.id.clone();
         let slot = self.spec.target_slot_id.clone();
 
-        let store_flow = self.trace.flow.begin(
+        let store_flow = self.trace.flow.begin_meta(
             flow_modules::LLM,
             flow_modules::STORAGE,
             "回复定稿落库",
-            Some(&self.spec.session_id),
-            Some(&self.spec.run_id),
-            Some("mio.db"),
+            FlowMeta {
+                session_id: Some(&self.spec.session_id),
+                parent_session_id: self.parent_session_id.as_deref(),
+                run_id: Some(&self.spec.run_id),
+                from_port: Some(flow_ports::LLM_COMMIT),
+                to_port: Some(flow_ports::STORAGE_MESSAGES),
+                sub_target: Some("mio.db"),
+                ..FlowMeta::default()
+            },
         );
         let (saved, versions) = match db
             .run_blocking(move |d| {
