@@ -268,6 +268,12 @@ impl RoundStreamApplier {
         })
     }
 
+    /// 尾部追加任意展示分片（如 `present` 产出的 `ChatMessagePart::Deliverable` 交付卡）。
+    pub fn append_part(&mut self, part: ChatMessagePart) -> PartPatch {
+        self.parts.push(part.clone());
+        PartPatch::AppendPart { part }
+    }
+
     fn append_thinking(&mut self, delta: &str, now: i64) -> PartPatch {
         if let Some((idx, ChatMessagePart::Thinking {
             content,

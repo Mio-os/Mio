@@ -417,6 +417,8 @@ impl Tool for TodoWriteTool {
             {
                 Some("in_progress") => TodoStatus::InProgress,
                 Some("completed") => TodoStatus::Completed,
+                Some("skipped") => TodoStatus::Skipped,
+                Some("failed") => TodoStatus::Failed,
                 _ => TodoStatus::Pending,
             };
             let priority = match obj
@@ -522,6 +524,157 @@ impl Tool for AskUserTool {
             Err(e) => ToolResult::err(e),
         }
     }
+}
+
+pub struct TodoReadTool {
+    pub hub: Arc<InteractionHub>,
+}
+
+#[async_trait]
+impl Tool for TodoReadTool {
+    fn name(&self) -> &str {
+        "todo_read"
+    }
+
+    fn access(&self) -> ToolAccess {
+        ToolAccess::Read
+    }
+
+    fn definition(&self) -> ToolDefinition {
+        ToolDefinition {
+            name: self.name().into(),
+            description: "读取当前会话的任务清单、状态和高优先级标记。".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {}
+            }),
+        }
+    }
+
+    async fn invoke(&self, _args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
+        if ctx.session_id.trim().is_empty() {
+            return ToolResult::err("❌ 任务清单缺少会话上下文。");
+        }
+        let items = self.hub.todos(&ctx.session_id);
+        if items.is_empty() {
+            return ToolResult::ok("（任务清单为空）");
+        }
+        let done = items.iter().filter(|i| i.status == TodoStatus::Completed).count();
+        let doing = items.iter().filter(|i| i.status == TodoStatus::InProgress).count();
+        let lines: Vec<String> = items
+            .iter()
+            .map(|item| {
+                let mark = match item.status {
+                    TodoStatus::Completed => "[x]",
+                    TodoStatus::InProgress => "[>]",
+                    TodoStatus::Pending => "[ ]",
+                    TodoStatus::Skipped => "[-]",
+                    TodoStatus::Failed => "[!]",
+                };
+                let pri = if item.priority == TodoPriority::High {
+                    "（高）"
+                } else {
+                    ""
+                };
+                format!("{mark}{pri} {}", item.text)
+            })
+            .collect();
+        let doing_note = if doing > 0 {
+            format!(" · {doing} 进行中")
+        } else {
+            String::new()
+        };
+        ToolResult::ok(format!(
+            "当前任务清单（{} 项 · {done} 完成{doing_note}）\n{}",
+            items.len(),
+            lines.join("\n")
+        ))
+    }
+}
+
+pub struct PresentTool;
+
+#[async_trait]
+impl Tool for PresentTool {
+    fn name(&self) -> &str {
+        "present"
+    }
+
+    fn access(&self) -> ToolAccess {
+        ToolAccess::Change
+    }
+
+    fn definition(&self) -> ToolDefinition {
+        ToolDefinition {
+            name: self.name().into(),
+            description: "将已存在的文件作为本次任务的交付物展示给用户。".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "path": {
+                        "type": "string",
+                        "description": "文件位置：工作区相对路径、file:// URI 或绝对路径"
+                    },
+                    "description": {
+                        "type": "string",
+                        "description": "一句话说明这个交付物是什么（显示在卡片上）"
+                    }
+                },
+                "required": ["path", "description"]
+            }),
+        }
+    }
+
+    async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
+        let Some(raw_path) = arg_str(args, "path") else {
+            return ToolResult::err("❌ 缺少参数 path。");
+        };
+        let Some(description) = arg_str(args, "description") else {
+            return ToolResult::err("❌ 缺少参数 description。");
+        };
+        let resolved = resolve_deliverable_path(raw_path, &ctx.workspace_root);
+        let Some(file_path) = resolved else {
+            return ToolResult::err(format!(
+                "❌ 文件不存在：{raw_path}（工作区相对路径、file:// URI 或绝对路径）"
+            ));
+        };
+        let file_name = file_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or(raw_path);
+        let uri = format!(
+            "file://{}",
+            file_path.to_string_lossy().replace('\\', "/")
+        );
+        ToolResult::with_deliverable(
+            format!("✅ 已交付：{file_name}（{description}）——交付卡已展示给用户，可点开查看。"),
+            uri,
+            description,
+        )
+    }
+}
+
+fn resolve_deliverable_path(raw: &str, workspace_root: &std::path::Path) -> Option<std::path::PathBuf> {
+    let trimmed = raw.trim();
+    if let Some(stripped) = trimmed.strip_prefix("file://") {
+        let candidate = std::path::PathBuf::from(stripped.trim_start_matches('/'));
+        if candidate.is_file() {
+            return candidate.canonicalize().ok().or(Some(candidate));
+        }
+        let raw_abs = std::path::PathBuf::from(stripped);
+        if raw_abs.is_file() {
+            return raw_abs.canonicalize().ok().or(Some(raw_abs));
+        }
+    }
+    let direct = std::path::PathBuf::from(trimmed);
+    if direct.is_absolute() && direct.is_file() {
+        return direct.canonicalize().ok().or(Some(direct));
+    }
+    let rel = crate::registry::resolve_safe_path(workspace_root, trimmed).ok()?;
+    if rel.is_file() {
+        return rel.canonicalize().ok().or(Some(rel));
+    }
+    None
 }
 
 fn now_ms() -> i64 {

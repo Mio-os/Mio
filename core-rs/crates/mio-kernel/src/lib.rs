@@ -1,12 +1,15 @@
 //! 无头运行内核门面：每会话独立 Tokio Actor 调度、`CancellationToken` 协作取消与非中断半成品落盘。
 
 pub mod actor;
+pub mod agent_tools;
 pub mod appconfig_tools;
 pub mod automation;
 pub mod bootstrap;
 pub mod compressor;
+pub mod context_view_tools;
 pub mod creation;
 pub mod creation_profiles;
+pub mod job_goal_tools;
 mod kernel_ops;
 mod kernel_sessions;
 pub mod knowledge_ops;
@@ -16,12 +19,16 @@ pub mod memory_extractor;
 pub mod node_helpers;
 pub mod node_stores;
 pub mod runner;
+pub mod schedule_tools;
 pub mod subagent;
+pub mod video_vercel_tools;
 
 pub use actor::{SessionActor, SessionCommand, SubmitReply};
 pub use automation::{AutomationStore, CronExpr};
+pub use context_view_tools::{ContextViewStore, ToolOutputSpillStore};
 pub use creation::{CreationService, CreationTaskDto};
 pub use creation_profiles::CreationProfileStore;
+pub use job_goal_tools::{GoalStore, SessionGoal};
 pub use knowledge_ops::KnowledgePipeline;
 pub use mcp_runtime::McpRuntimeManager;
 pub use media::{parse_single_byte_range, MediaStore};
@@ -43,9 +50,10 @@ use mio_model::{RunViewDto, ServerEvent, TodoItem};
 use mio_plugin::{NodeJsSandbox, PluginStore};
 use mio_session::SessionTraceStore;
 use mio_tools::{
-    build_default_registry, register_browser_tools, register_device_tools, InteractionHub,
-    McpClient, PlatformAdapters, ProcessManager, SearchToolsTool, SkillStore, ToolDescriptionStore,
-    ToolRegistry, WebSearchStore, WebSearchTool, WorkEnvStore, WorkspaceStore,
+    build_default_registry, register_browser_tools, register_device_tools, register_google_tools,
+    register_vertical_search_tools, InteractionHub, McpClient, PlatformAdapters, ProcessManager,
+    SearchToolsTool, SkillListTool, SkillStore, SkillTool, ToolDescriptionStore, ToolRegistry,
+    ToolRevealRegistry, WebSearchStore, WebSearchTool, WorkEnvStore, WorkspaceStore,
 };
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -66,6 +74,10 @@ pub struct AgentKernel {
     processes: Arc<ProcessManager>,
     interactions: Arc<InteractionHub>,
     tools: Arc<ToolRegistry>,
+    tool_reveal: ToolRevealRegistry,
+    context_views: ContextViewStore,
+    tool_spills: ToolOutputSpillStore,
+    goals: GoalStore,
     workspaces: Arc<WorkspaceStore>,
     workenvs: Arc<WorkEnvStore>,
     skills: Arc<SkillStore>,
@@ -170,45 +182,6 @@ impl AgentKernel {
             events_tx.clone(),
             trace.flow.clone(),
         );
-        let mut registry = build_default_registry(processes.clone(), interactions.clone());
-        register_knowledge_and_memory_tools_with_searcher(
-            &mut registry,
-            knowledge.clone(),
-            memory.clone(),
-            Some(Arc::new(knowledge_pipeline.clone())),
-        );
-        registry.register(Arc::new(WebSearchTool {
-            store: web_search.clone(),
-        }));
-        appconfig_tools::register_appconfig_tools(&mut registry, db.clone(), events_tx.clone());
-        creation::register_creation_tools(&mut registry, creation.clone(), media.clone());
-        if let Some(ref browser) = platform.browser {
-            if browser.is_available() {
-                register_browser_tools(&mut registry, browser.clone());
-            }
-        }
-        if let Some(ref device) = platform.device {
-            if !device.capabilities().headless {
-                register_device_tools(&mut registry, device.clone());
-            }
-        }
-        registry.register_all(platform.extra_tools.clone());
-
-        let reg_weak: Arc<OnceLock<Weak<ToolRegistry>>> = Arc::new(OnceLock::new());
-        let reg_weak_for_search = reg_weak.clone();
-        let desc_for_search = tool_descriptions.clone();
-        registry.register(Arc::new(SearchToolsTool::new(Arc::new(move || {
-            let Some(strong) = reg_weak_for_search.get().and_then(Weak::upgrade) else {
-                return Vec::new();
-            };
-            let overrides = desc_for_search.all();
-            let catalog = strong.catalog(&overrides);
-            let defs = strong.definitions_filtered(None, &overrides);
-            catalog.into_iter().zip(defs).collect()
-        }))));
-
-        let tools = Arc::new(registry);
-        let _ = reg_weak.set(Arc::downgrade(&tools));
         let workspaces = Arc::new(WorkspaceStore::open(
             data_dir.join("workenv").join("workspaces").join("workspaces.json"),
             data_dir.join("workenv").join("default"),
@@ -220,6 +193,21 @@ impl AgentKernel {
         let automations = AutomationStore::open(data_dir.join("automations.json"));
         let plugins = Arc::new(PluginStore::open(data_dir.join("plugins")));
         let sandbox = NodeJsSandbox::default();
+        let user_profile = UserProfileStore::open(&data_dir);
+        let tool_settings = ToolSettingsStore::open(&data_dir);
+        let attachments = AttachmentDocumentStore::open(&data_dir);
+        let creation_profiles = CreationProfileStore::open(&data_dir, llm.clone());
+        let mcp_runtime = McpRuntimeManager::new(mcp.clone(), tool_settings.clone());
+        let workenvs = Arc::new(WorkEnvStore::open(
+            &data_dir,
+            workspaces.default_dir().to_path_buf(),
+        ));
+        let runs = Arc::new(Mutex::new(HashMap::new()));
+        let sessions = Arc::new(AsyncMutex::new(HashMap::new()));
+        let tool_reveal = ToolRevealRegistry::new();
+        let context_views = ContextViewStore::new();
+        let tool_spills = ToolOutputSpillStore::open(&data_dir);
+        let goals = GoalStore::new(events_tx.clone());
 
         let hooks = AgentHookBus::new();
         {
@@ -291,15 +279,205 @@ impl AgentKernel {
             }));
         }
 
-        let user_profile = UserProfileStore::open(&data_dir);
-        let tool_settings = ToolSettingsStore::open(&data_dir);
-        let attachments = AttachmentDocumentStore::open(&data_dir);
-        let creation_profiles = CreationProfileStore::open(&data_dir, llm.clone());
-        let mcp_runtime = McpRuntimeManager::new(mcp.clone(), tool_settings.clone());
-        let workenvs = Arc::new(WorkEnvStore::open(
-            &data_dir,
-            workspaces.default_dir().to_path_buf(),
-        ));
+        let mut registry = build_default_registry(processes.clone(), interactions.clone());
+        register_knowledge_and_memory_tools_with_searcher(
+            &mut registry,
+            knowledge.clone(),
+            memory.clone(),
+            Some(Arc::new(knowledge_pipeline.clone())),
+        );
+        registry.register(Arc::new(WebSearchTool {
+            store: web_search.clone(),
+        }));
+        appconfig_tools::register_appconfig_tools(&mut registry, db.clone(), events_tx.clone());
+        creation::register_creation_tools(&mut registry, creation.clone(), media.clone());
+        video_vercel_tools::register_video_and_vercel_tools(
+            &mut registry,
+            db.clone(),
+            creation_profiles.clone(),
+            tool_settings.clone(),
+            llm.clone(),
+        );
+        let settings_for_hanime = tool_settings.clone();
+        register_vertical_search_tools(
+            &mut registry,
+            Arc::new(move || settings_for_hanime.get().hanime_cookie),
+        );
+        register_google_tools(&mut registry, platform.browser.clone());
+        context_view_tools::register_context_view_and_spill_tools(
+            &mut registry,
+            db.clone(),
+            context_views.clone(),
+            tool_spills.clone(),
+        );
+        job_goal_tools::register_job_and_goal_tools(
+            &mut registry,
+            processes.clone(),
+            creation_profiles.clone(),
+            goals.clone(),
+        );
+        if let Some(ref browser) = platform.browser {
+            if browser.is_available() {
+                register_browser_tools(&mut registry, browser.clone());
+            }
+        }
+        if let Some(ref device) = platform.device {
+            if !device.capabilities().headless {
+                register_device_tools(&mut registry, device.clone());
+            }
+        }
+        registry.register_all(platform.extra_tools.clone());
+
+        let reg_weak: Arc<OnceLock<Weak<ToolRegistry>>> = Arc::new(OnceLock::new());
+        let reg_weak_for_search = reg_weak.clone();
+        let desc_for_search = tool_descriptions.clone();
+        let mcp_for_search = mcp_runtime.clone();
+        registry.register(Arc::new(SearchToolsTool::new(
+            Arc::new(move || {
+                let Some(strong) = reg_weak_for_search.get().and_then(Weak::upgrade) else {
+                    return Vec::new();
+                };
+                let overrides = desc_for_search.all();
+                let mut pairs: Vec<_> = strong
+                    .catalog(&overrides)
+                    .into_iter()
+                    .zip(strong.definitions_filtered(None, &overrides))
+                    .collect();
+                for dto in mcp_for_search.snapshot().cached_tools {
+                    let def = mio_llm::ToolDefinition {
+                        name: dto.name.clone(),
+                        description: dto.description.clone(),
+                        input_schema: serde_json::Value::Object(dto.input_schema.clone()),
+                    };
+                    pairs.push((dto, def));
+                }
+                pairs
+            }),
+            tool_reveal.clone(),
+        )));
+
+        let reg_weak_for_skill = reg_weak.clone();
+        let mcp_for_skill = mcp_runtime.clone();
+        registry.register(Arc::new(SkillListTool {
+            store: skills.clone(),
+        }));
+        registry.register(Arc::new(SkillTool {
+            store: skills.clone(),
+            reveal: tool_reveal.clone(),
+            available_tools: Arc::new(move || {
+                let mut names: Vec<String> = reg_weak_for_skill
+                    .get()
+                    .and_then(Weak::upgrade)
+                    .map(|strong| {
+                        strong
+                            .definitions()
+                            .into_iter()
+                            .map(|d| d.name)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                for dto in mcp_for_skill.snapshot().cached_tools {
+                    names.push(dto.name);
+                }
+                names
+            }),
+        }));
+
+        // 零引用环内核升级器：仅持 Weak<ToolRegistry>，供 agent_run / agent_send / agent_interrupt 安全复原 AgentKernel
+        let kernel_upgrader: agent_tools::KernelUpgrader = {
+            let reg_w = reg_weak.clone();
+            let u_data_dir = data_dir.clone();
+            let u_db = db.clone();
+            let u_llm = llm.clone();
+            let u_retry = retry_config.clone();
+            let u_events = events_tx.clone();
+            let u_runs = runs.clone();
+            let u_sessions = sessions.clone();
+            let u_procs = processes.clone();
+            let u_inter = interactions.clone();
+            let u_reveal = tool_reveal.clone();
+            let u_cviews = context_views.clone();
+            let u_spills = tool_spills.clone();
+            let u_goals = goals.clone();
+            let u_ws = workspaces.clone();
+            let u_we = workenvs.clone();
+            let u_skills = skills.clone();
+            let u_mcp = mcp.clone();
+            let u_kb = knowledge.clone();
+            let u_kbp = knowledge_pipeline.clone();
+            let u_mem = memory.clone();
+            let u_mem_ext = memory_extractor.clone();
+            let u_trace = trace.clone();
+            let u_sub = subagents.clone();
+            let u_auto = automations.clone();
+            let u_media = media.clone();
+            let u_cre = creation.clone();
+            let u_crep = creation_profiles.clone();
+            let u_mcpr = mcp_runtime.clone();
+            let u_plug = plugins.clone();
+            let u_sbx = sandbox.clone();
+            let u_tdesc = tool_descriptions.clone();
+            let u_wsearch = web_search.clone();
+            let u_plat = platform.clone();
+            let u_hooks = hooks.clone();
+            let u_uprof = user_profile.clone();
+            let u_tset = tool_settings.clone();
+            let u_att = attachments.clone();
+            Arc::new(move || {
+                let tools = reg_w.get().and_then(Weak::upgrade)?;
+                Some(AgentKernel {
+                    data_dir: u_data_dir.clone(),
+                    db: u_db.clone(),
+                    llm: u_llm.clone(),
+                    retry_config: u_retry.clone(),
+                    events_tx: u_events.clone(),
+                    runs: u_runs.clone(),
+                    sessions: u_sessions.clone(),
+                    processes: u_procs.clone(),
+                    interactions: u_inter.clone(),
+                    tools,
+                    tool_reveal: u_reveal.clone(),
+                    context_views: u_cviews.clone(),
+                    tool_spills: u_spills.clone(),
+                    goals: u_goals.clone(),
+                    workspaces: u_ws.clone(),
+                    workenvs: u_we.clone(),
+                    skills: u_skills.clone(),
+                    mcp: u_mcp.clone(),
+                    knowledge: u_kb.clone(),
+                    knowledge_pipeline: u_kbp.clone(),
+                    memory: u_mem.clone(),
+                    memory_extractor: u_mem_ext.clone(),
+                    trace: u_trace.clone(),
+                    subagents: u_sub.clone(),
+                    automations: u_auto.clone(),
+                    media: u_media.clone(),
+                    creation: u_cre.clone(),
+                    creation_profiles: u_crep.clone(),
+                    mcp_runtime: u_mcpr.clone(),
+                    plugins: u_plug.clone(),
+                    sandbox: u_sbx.clone(),
+                    tool_descriptions: u_tdesc.clone(),
+                    web_search: u_wsearch.clone(),
+                    platform: u_plat.clone(),
+                    hooks: u_hooks.clone(),
+                    user_profile: u_uprof.clone(),
+                    tool_settings: u_tset.clone(),
+                    attachments: u_att.clone(),
+                })
+            })
+        };
+        agent_tools::register_agent_and_session_tools(
+            &mut registry,
+            db.clone(),
+            subagents.clone(),
+            trace.clone(),
+            kernel_upgrader,
+        );
+        schedule_tools::register_schedule_tools(&mut registry, db.clone(), automations.clone());
+
+        let tools = Arc::new(registry);
+        let _ = reg_weak.set(Arc::downgrade(&tools));
 
         Self {
             data_dir,
@@ -307,11 +485,15 @@ impl AgentKernel {
             llm,
             retry_config,
             events_tx,
-            runs: Arc::new(Mutex::new(HashMap::new())),
-            sessions: Arc::new(AsyncMutex::new(HashMap::new())),
+            runs,
+            sessions,
             processes,
             interactions,
             tools,
+            tool_reveal,
+            context_views,
+            tool_spills,
+            goals,
             workspaces,
             workenvs,
             skills,
@@ -357,6 +539,18 @@ impl AgentKernel {
 
     pub fn tools(&self) -> &Arc<ToolRegistry> {
         &self.tools
+    }
+
+    pub fn context_views(&self) -> &ContextViewStore {
+        &self.context_views
+    }
+
+    pub fn tool_spills(&self) -> &ToolOutputSpillStore {
+        &self.tool_spills
+    }
+
+    pub fn goals(&self) -> &GoalStore {
+        &self.goals
     }
 
     pub fn workspaces(&self) -> &Arc<WorkspaceStore> {

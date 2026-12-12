@@ -1,3 +1,5 @@
+use crate::context_view_tools::{ContextViewStore, ToolOutputSpillStore};
+use crate::job_goal_tools::GoalStore;
 use crate::mcp_runtime::McpRuntimeManager;
 use crate::memory_extractor::MemoryAutoExtractor;
 use crate::node_stores::UserProfileStore;
@@ -7,10 +9,14 @@ use mio_db::MioDb;
 use mio_knowledge::MemoryStore;
 use mio_llm::{LlmClient, LlmRetryConfig};
 use mio_model::{
-    ChatMessagePart, PendingMessageDto, RunSource, RunViewDto, ServerEvent, SessionSnapshotDto,
+    message_source, ChatMessagePart, PendingMessageDto, RunSource, RunViewDto, ServerEvent,
+    SessionSnapshotDto,
 };
 use mio_session::SessionTraceStore;
-use mio_tools::{InteractionHub, SkillStore, ToolDescriptionStore, ToolRegistry, WorkspaceStore};
+use mio_tools::{
+    InteractionHub, SkillStore, ToolDescriptionStore, ToolRegistry, ToolRevealRegistry,
+    WorkspaceStore,
+};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use tokio::sync::{broadcast, mpsc, oneshot};
@@ -92,6 +98,10 @@ pub struct SessionActor {
     events_tx: broadcast::Sender<ServerEvent>,
     runs: Arc<Mutex<HashMap<String, RunViewDto>>>,
     tools: Arc<ToolRegistry>,
+    tool_reveal: ToolRevealRegistry,
+    context_views: ContextViewStore,
+    tool_spills: ToolOutputSpillStore,
+    goals: GoalStore,
     tool_descriptions: ToolDescriptionStore,
     interactions: Arc<InteractionHub>,
     workspaces: Arc<WorkspaceStore>,
@@ -118,6 +128,10 @@ impl SessionActor {
         events_tx: broadcast::Sender<ServerEvent>,
         runs: Arc<Mutex<HashMap<String, RunViewDto>>>,
         tools: Arc<ToolRegistry>,
+        tool_reveal: ToolRevealRegistry,
+        context_views: ContextViewStore,
+        tool_spills: ToolOutputSpillStore,
+        goals: GoalStore,
         tool_descriptions: ToolDescriptionStore,
         interactions: Arc<InteractionHub>,
         workspaces: Arc<WorkspaceStore>,
@@ -140,6 +154,10 @@ impl SessionActor {
             events_tx,
             runs,
             tools,
+            tool_reveal,
+            context_views,
+            tool_spills,
+            goals,
             tool_descriptions,
             interactions,
             workspaces,
@@ -233,10 +251,12 @@ impl SessionActor {
                 }
                 SessionCommand::Stop { reply } => {
                     self.hard_stopped = true;
+                    self.goals.stop(&self.session_id);
                     let stopped = self.cancel_active();
                     let _ = reply.send(stopped);
                 }
                 SessionCommand::Cancel { reply } => {
+                    self.goals.stop(&self.session_id);
                     let cancelled = self.cancel_active().is_some();
                     let _ = reply.send(cancelled);
                 }
@@ -287,7 +307,7 @@ impl SessionActor {
                         session_id: self.session_id.clone(),
                         running: self.active_run.is_some() || live.running,
                         live: live.live,
-                        goal: None,
+                        goal: self.goals.get(&self.session_id).map(|g| g.to_json()),
                         approvals,
                         questions,
                         permission,
@@ -316,7 +336,7 @@ impl SessionActor {
                         self.active_run = None;
                     }
 
-                    // 未被用户硬停止时，自动拉起收件箱中的下一条排队回合
+                    // 未被用户硬停止时，优先拉起排队回合；若无排队且存在活跃长期目标则自动续跑下一轮
                     if !self.hard_stopped && self.active_run.is_none() {
                         if let Some(next) = self.inbox.take_next_turn() {
                             self.publish_pending_queue();
@@ -335,6 +355,29 @@ impl SessionActor {
                                 },
                                 next_source,
                             );
+                        } else if outcome.state == "COMPLETED" {
+                            if let Some(next_goal) = self.goals.advance_for_next_turn(&self.session_id) {
+                                let next_run_id = Uuid::new_v4().to_string();
+                                let next_reply_id = Uuid::new_v4().to_string();
+                                let prompt = format!(
+                                    "继续推进当前目标（第 {}/{} 轮）：{}\n若已完成全部验证与交付，请调用 `goal_complete` 收尾。",
+                                    next_goal.turn_count + 1,
+                                    next_goal.max_turns,
+                                    next_goal.text
+                                );
+                                self.start_turn(
+                                    TurnSpec {
+                                        session_id: self.session_id.clone(),
+                                        run_id: next_run_id,
+                                        reply_id: next_reply_id,
+                                        user_parts: Some(vec![ChatMessagePart::Text { content: prompt }]),
+                                        user_source: message_source::GOAL.to_string(),
+                                        target_slot_id: None,
+                                        truncate_after_message_id: None,
+                                    },
+                                    RunSource::Goal,
+                                );
+                            }
                         }
                     }
                 }
@@ -378,6 +421,10 @@ impl SessionActor {
             live_state: self.live_state.clone(),
             inbox: self.inbox.clone(),
             tools: self.tools.clone(),
+            tool_reveal: self.tool_reveal.clone(),
+            context_views: self.context_views.clone(),
+            tool_spills: self.tool_spills.clone(),
+            goals: self.goals.clone(),
             tool_descriptions: self.tool_descriptions.clone(),
             interactions: self.interactions.clone(),
             workspaces: self.workspaces.clone(),

@@ -8,6 +8,35 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use tokio_util::sync::CancellationToken;
 
+/// 25 个全平台标准本地工具组 ID（1:1 逐字对齐 JVM `ToolGroups.kt` 与桌面端 `localToolMeta.ts`）。
+pub mod tool_groups {
+    pub const WEB_SEARCH_API: &str = "web_search_api";
+    pub const VERCEL_GATEWAY: &str = "vercel_gateway";
+    pub const MOEGIRL: &str = "moegirl";
+    pub const GOOGLE: &str = "google";
+    pub const HANIME: &str = "hanime";
+    pub const WEBGRAB: &str = "webgrab";
+    pub const KNOWLEDGE: &str = "knowledge";
+    pub const WORKENV: &str = "workenv";
+    pub const IMAGE: &str = "image";
+    pub const IMAGE_ADVANCED: &str = "image_advanced";
+    pub const VIDEO_GENERATION: &str = "video_generation";
+    pub const MEMORY: &str = "memory";
+    pub const SKILL: &str = "skill";
+    pub const AGENT: &str = "agent";
+    pub const SESSION: &str = "session";
+    pub const CONTEXT_VIEW: &str = "context_view";
+    pub const JOB: &str = "job";
+    pub const INTERACTION: &str = "interaction";
+    pub const GOAL: &str = "goal";
+    pub const TODO: &str = "todo";
+    pub const SCHEDULE: &str = "schedule";
+    pub const SEARCH: &str = "search";
+    pub const DEVICE: &str = "device";
+    pub const BROWSER: &str = "browser";
+    pub const APPCONFIG: &str = "appconfig";
+}
+
 /// 工具目录自报家门元数据（供 `/api/v1/tools/catalog` 统一向各端 UI 渲染）。
 #[derive(Debug, Clone)]
 pub struct ToolCatalogMeta {
@@ -28,11 +57,12 @@ pub struct ToolCallContext {
     pub knowledge_base_id: Option<String>,
 }
 
-/// 单次工具执行产物。
+/// 单次工具执行产物（可选携带 `deliverables` 交付卡片列表，对齐 JVM `ToolResultContent.deliverables`）。
 #[derive(Debug, Clone)]
 pub struct ToolResult {
     pub text: String,
     pub is_error: bool,
+    pub deliverables: Vec<(String, String)>,
 }
 
 impl ToolResult {
@@ -40,6 +70,19 @@ impl ToolResult {
         Self {
             text: text.into(),
             is_error: false,
+            deliverables: Vec::new(),
+        }
+    }
+
+    pub fn with_deliverable(
+        text: impl Into<String>,
+        path: impl Into<String>,
+        description: impl Into<String>,
+    ) -> Self {
+        Self {
+            text: text.into(),
+            is_error: false,
+            deliverables: vec![(path.into(), description.into())],
         }
     }
 
@@ -47,6 +90,7 @@ impl ToolResult {
         Self {
             text: text.into(),
             is_error: true,
+            deliverables: Vec::new(),
         }
     }
 }
@@ -111,13 +155,24 @@ impl ToolRegistry {
 
     /// 按自定义描述覆写与可选工具组白名单生成发往模型的 `ToolDefinition` 列表。
     /// `enabled_groups == None` 表示全量目录（供 `search_tools` 检索）；
-    /// `enabled_groups == Some(groups)` 表示按会话勾选过滤：仅常驻核心工具 + 命中 `groups` 的工具直入上下文（空切片 = 仅常驻工具）。
+    /// `enabled_groups == Some(groups)` 严格对齐 JVM `ToolExposure.kt`：仅命中勾选组或本会话揭示集的工具直入上下文，无硬编码常驻例外。
     pub fn definitions_filtered(
         &self,
         enabled_groups: Option<&[String]>,
         desc_overrides: &HashMap<String, String>,
     ) -> Vec<ToolDefinition> {
+        self.definitions_filtered_with_revealed(enabled_groups, &[], desc_overrides)
+    }
+
+    /// 常驻勾选组 ∪ 本会话揭示激活集（揭示工具严格按激活先后尾追，保护顶层 tools 的 KV 缓存前缀）。
+    pub fn definitions_filtered_with_revealed(
+        &self,
+        enabled_groups: Option<&[String]>,
+        revealed_names: &[String],
+        desc_overrides: &HashMap<String, String>,
+    ) -> Vec<ToolDefinition> {
         let mut out = Vec::with_capacity(self.tools.len());
+        let mut added = BTreeSet::new();
         for tool in self.tools.values() {
             let meta = tool.catalog_meta();
             if let Some(groups) = enabled_groups {
@@ -136,7 +191,26 @@ impl ToolRegistry {
             {
                 def.description = custom.clone();
             }
+            added.insert(def.name.clone());
             out.push(def);
+        }
+        if enabled_groups.is_some() && !revealed_names.is_empty() {
+            for name in revealed_names {
+                if added.contains(name) {
+                    continue;
+                }
+                if let Some(tool) = self.tools.get(name) {
+                    let mut def = tool.definition();
+                    if let Some(custom) = desc_overrides
+                        .get(&def.name)
+                        .filter(|s| !s.trim().is_empty())
+                    {
+                        def.description = custom.clone();
+                    }
+                    added.insert(def.name.clone());
+                    out.push(def);
+                }
+            }
         }
         out
     }
@@ -240,81 +314,128 @@ impl ToolDescriptionStore {
 }
 
 fn infer_default_catalog_meta(name: &str) -> ToolCatalogMeta {
-    let (group_id, group_title, display_name, always_on) = match name {
-        "workenv_list_files" => ("workenv", "工作区文件", "列出目录", true),
-        "workenv_read_file" => ("workenv", "工作区文件", "读取文件", true),
-        "workenv_write_file" => ("workenv", "工作区文件", "写入文件", true),
-        "workenv_edit_file" => ("workenv", "工作区文件", "编辑文件", true),
-        "workenv_delete_file" => ("workenv", "工作区文件", "删除文件", true),
-        "workenv_move_file" => ("workenv", "工作区文件", "移动文件", true),
-        "workenv_glob" => ("workenv", "工作区文件", "通配符找文件", true),
-        "workenv_grep" => ("workenv", "工作区文件", "全文搜代码", true),
-        "workenv_apply_patch" => ("workenv", "工作区文件", "应用 Diff 补丁", true),
-        "workenv_git" => ("workenv", "工作区文件", "Git 版本操作", false),
-        "workenv_shell" => ("terminal", "终端命令", "执行终端命令", true),
-        "workenv_process" => ("terminal", "终端命令", "管理后台进程", true),
-        "todo_write" => ("session", "会话协作", "更新待办清单", true),
-        "ask_user" => ("session", "会话协作", "向用户提问", true),
-        "search_knowledge" => ("knowledge", "知识库", "检索知识库", false),
-        "memory_list" => ("memory", "记忆管理", "列出记忆", false),
-        "memory_read" => ("memory", "记忆管理", "读取记忆", false),
-        "memory_write" => ("memory", "记忆管理", "写入记忆", false),
-        "memory_replace" => ("memory", "记忆管理", "局部改写记忆", false),
-        "memory_append" => ("memory", "记忆管理", "追加记忆", false),
-        "memory_delete" => ("memory", "记忆管理", "删除记忆", false),
-        "web_search" => ("web", "联网与网页", "联网搜索", false),
-        "web_grab" => ("web", "联网与网页", "抓取网页正文", false),
-        "search_tools" => ("core", "工具发现", "按需搜索工具", true),
-        "appconfig_list" => ("appconfig", "应用配置", "列出应用配置", false),
-        "appconfig_get" => ("appconfig", "应用配置", "读取配置详情", false),
-        "appconfig_upsert" => ("appconfig", "应用配置", "写入应用配置", false),
-        "appconfig_patch_config" => ("appconfig", "应用配置", "修改运行参数", false),
-        "appconfig_delete" => ("appconfig", "应用配置", "删除配置项", false),
-        "generate_image" => ("creation", "多模态创作", "生成图片", false),
-        "generate_image_advanced" => ("creation", "多模态创作", "ComfyUI 高级生图", false),
-        "get_image_task" => ("creation", "多模态创作", "查询创作任务", false),
-        "read_image" => ("creation", "多模态创作", "查看图片元信息", false),
-        "browser_open" => ("browser", "浏览器操控", "打开网页标签", false),
-        "browser_navigate" => ("browser", "浏览器操控", "页面跳转", false),
-        "browser_snapshot" => ("browser", "浏览器操控", "提取页面快照", false),
-        "browser_click" => ("browser", "浏览器操控", "点击页面元素", false),
-        "browser_type" => ("browser", "浏览器操控", "输入表单文本", false),
-        "browser_scroll" => ("browser", "浏览器操控", "滚动页面", false),
-        "browser_eval" => ("browser", "浏览器操控", "执行页面脚本", false),
-        "browser_screenshot" => ("browser", "浏览器操控", "截取页面截图", false),
-        "browser_tabs" => ("browser", "浏览器操控", "查看所有标签页", false),
-        "browser_back" => ("browser", "浏览器操控", "后退上一页", false),
-        "browser_close" => ("browser", "浏览器操控", "关闭标签页", false),
-        "browser_wait" => ("browser", "浏览器操控", "等待页面加载", false),
-        "device_screenshot" => ("device", "设备操控", "截取当前屏幕", false),
-        "device_dump_ui" => ("device", "设备操控", "读取窗口控件树", false),
-        "device_find_element" => ("device", "设备操控", "查找界面控件", false),
-        "device_get_current_app" => ("device", "设备操控", "获取前台窗口", false),
-        "device_tap" => ("device", "设备操控", "坐标点击", false),
-        "device_long_press" => ("device", "设备操控", "坐标长按", false),
-        "device_swipe" => ("device", "设备操控", "滚轮或滑动", false),
-        "device_system_action" => ("device", "设备操控", "系统导航与快捷键", false),
-        "device_click_element" => ("device", "设备操控", "点击匹配控件", false),
-        "device_input_text" => ("device", "设备操控", "输入文本", false),
-        "device_scroll_to_element" => ("device", "设备操控", "滚动查找控件", false),
-        "device_launch_app" => ("device", "设备操控", "激活或启动应用", false),
-        "device_wait_for" => ("device", "设备操控", "等待控件或窗口", false),
-        "device_list_apps" => ("device", "设备操控", "列出可见窗口", false),
-        "device_get_app_info" => ("device", "设备操控", "查询进程详情", false),
-        "device_open_url" => ("device", "设备操控", "默认应用打开链接", false),
-        "device_clipboard_get" => ("device", "设备操控", "读取剪贴板", false),
-        "device_clipboard_set" => ("device", "设备操控", "写入剪贴板", false),
-        n if n.starts_with("browser_") => ("browser", "浏览器操控", n, false),
-        n if n.starts_with("device_") => ("device", "设备操控", n, false),
-        n if n.starts_with("mobile_") => ("mobile", "手机操控", n, false),
-        n if n.starts_with("mcp_") => ("mcp", "MCP 扩展", n, false),
-        n => ("other", "扩展工具", n, false),
+    use tool_groups as g;
+    // 严格 1:1 对齐 JVM `ToolGroups.kt` 与 `ToolExposure.kt`：25 标准组、全量 `always_on = false`（仅按会话勾选与按需揭示暴露）。
+    let (group_id, group_title, display_name) = match name {
+        // 1. 搜索与网页（6 组）
+        "web_search" => (g::WEB_SEARCH_API, "网络搜索", "联网搜索"),
+        "vercel_deepseek_search" => (g::VERCEL_GATEWAY, "Vercel 网关", "Vercel DeepSeek 搜索"),
+        "vercel_deepseek_fetch" => (g::VERCEL_GATEWAY, "Vercel 网关", "Vercel DeepSeek 读页"),
+        "moegirl_search" => (g::MOEGIRL, "萌娘百科", "搜索萌娘百科"),
+        "moegirl_page" => (g::MOEGIRL, "萌娘百科", "读取萌娘条目"),
+        "moegirl_sections" => (g::MOEGIRL, "萌娘百科", "提取萌娘段落"),
+        "google_search" => (g::GOOGLE, "谷歌搜索", "Google 网页搜索"),
+        "google_news" => (g::GOOGLE, "谷歌搜索", "Google 新闻搜索"),
+        "google_images" => (g::GOOGLE, "谷歌搜索", "Google 图片搜索"),
+        "google_lens" => (g::GOOGLE, "谷歌搜索", "Google 以图搜图"),
+        "hanime_search" => (g::HANIME, "Hanime1", "Hanime 搜索"),
+        "hanime_details" => (g::HANIME, "Hanime1", "Hanime 详情"),
+        "web_grab" => (g::WEBGRAB, "网页抓取", "抓取网页正文"),
+        // 2. 知识库（1 组）
+        "search_knowledge" => (g::KNOWLEDGE, "知识库检索", "检索知识库"),
+        // 3. 工作环境（1 组，含文件 + Shell + 后台进程）
+        "workenv_list_files" => (g::WORKENV, "工作环境", "列出目录"),
+        "workenv_read_file" => (g::WORKENV, "工作环境", "读取文件"),
+        "workenv_write_file" => (g::WORKENV, "工作环境", "写入文件"),
+        "workenv_edit_file" => (g::WORKENV, "工作环境", "编辑文件"),
+        "workenv_delete_file" => (g::WORKENV, "工作环境", "删除文件"),
+        "workenv_move_file" => (g::WORKENV, "工作环境", "移动文件"),
+        "workenv_glob" => (g::WORKENV, "工作环境", "通配符找文件"),
+        "workenv_grep" => (g::WORKENV, "工作环境", "全文搜代码"),
+        "workenv_apply_patch" => (g::WORKENV, "工作环境", "应用 Diff 补丁"),
+        "workenv_git" => (g::WORKENV, "工作环境", "Git 版本操作"),
+        "workenv_shell" => (g::WORKENV, "工作环境", "执行终端命令"),
+        "workenv_process" => (g::WORKENV, "工作环境", "管理后台进程"),
+        // 4. 图片创作（2 组）
+        "generate_image" => (g::IMAGE, "简单生图", "生成图片"),
+        "read_image" => (g::IMAGE, "简单生图", "查看图片"),
+        "generate_image_advanced" => (g::IMAGE_ADVANCED, "高级生图", "ComfyUI 高级生图"),
+        "get_image_task" => (g::IMAGE_ADVANCED, "高级生图", "查询生图任务"),
+        // 5. 视频生成（1 组）
+        "generate_video" => (g::VIDEO_GENERATION, "视频生成", "生成视频"),
+        "get_video_task" => (g::VIDEO_GENERATION, "视频生成", "查询视频任务"),
+        // 6. 长期记忆（1 组）
+        "memory_list" => (g::MEMORY, "长期记忆", "列出记忆"),
+        "memory_read" => (g::MEMORY, "长期记忆", "读取记忆"),
+        "memory_write" => (g::MEMORY, "长期记忆", "写入记忆"),
+        "memory_replace" => (g::MEMORY, "长期记忆", "局部改写记忆"),
+        "memory_append" => (g::MEMORY, "长期记忆", "追加记忆"),
+        "memory_delete" => (g::MEMORY, "长期记忆", "删除记忆"),
+        // 7. 技能（1 组）
+        "skill_list" => (g::SKILL, "技能", "列出可用技能"),
+        "skill" => (g::SKILL, "技能", "加载技能指令"),
+        // 8. Agent 与任务调度（9 组）
+        "agent_run" => (g::AGENT, "子代理", "派遣子代理"),
+        "agent_list" => (g::AGENT, "子代理", "列出子代理"),
+        "agent_send" => (g::AGENT, "子代理", "向子代理发指令"),
+        "agent_interrupt" => (g::AGENT, "子代理", "停止子代理"),
+        "session_search" => (g::SESSION, "会话检索", "检索历史消息与事件"),
+        "read_tool_output" => (g::SESSION, "会话检索", "分段回查超长工具输出"),
+        "context_manage" => (g::CONTEXT_VIEW, "无损上下文", "操控无损上下文视图"),
+        "context_export_file" => (g::CONTEXT_VIEW, "无损上下文", "零重吐导出消息到文件"),
+        "job_list" => (g::JOB, "后台作业", "列出后台作业"),
+        "job_output" => (g::JOB, "后台作业", "读取后台作业输出"),
+        "job_cancel" => (g::JOB, "后台作业", "取消后台作业"),
+        "ask_user" => (g::INTERACTION, "提问与交付", "向用户提问"),
+        "present" => (g::INTERACTION, "提问与交付", "展示文件交付卡"),
+        "goal_set" => (g::GOAL, "长期目标", "设定自动续跑目标"),
+        "goal_complete" => (g::GOAL, "长期目标", "完成当前目标"),
+        "todo_write" => (g::TODO, "任务清单", "更新任务清单"),
+        "todo_read" => (g::TODO, "任务清单", "读取任务清单"),
+        "schedule_create" => (g::SCHEDULE, "定时唤醒", "创建定时唤醒"),
+        "schedule_list" => (g::SCHEDULE, "定时唤醒", "列出定时唤醒"),
+        "schedule_update" => (g::SCHEDULE, "定时唤醒", "修改定时唤醒"),
+        "schedule_delete" => (g::SCHEDULE, "定时唤醒", "删除定时唤醒"),
+        "search_tools" => (g::SEARCH, "工具搜索", "按需搜索并激活工具"),
+        // 9. Auto Use（2 组）
+        "browser_open" => (g::BROWSER, "浏览器操控", "打开网页标签"),
+        "browser_navigate" => (g::BROWSER, "浏览器操控", "页面跳转"),
+        "browser_snapshot" => (g::BROWSER, "浏览器操控", "提取页面快照"),
+        "browser_click" => (g::BROWSER, "浏览器操控", "点击页面元素"),
+        "browser_type" => (g::BROWSER, "浏览器操控", "输入表单文本"),
+        "browser_scroll" => (g::BROWSER, "浏览器操控", "滚动页面"),
+        "browser_eval" => (g::BROWSER, "浏览器操控", "执行页面脚本"),
+        "browser_screenshot" => (g::BROWSER, "浏览器操控", "截取页面截图"),
+        "browser_tabs" => (g::BROWSER, "浏览器操控", "查看所有标签页"),
+        "browser_back" => (g::BROWSER, "浏览器操控", "后退上一页"),
+        "browser_close" => (g::BROWSER, "浏览器操控", "关闭标签页"),
+        "browser_wait" => (g::BROWSER, "浏览器操控", "等待页面加载"),
+        "device_screenshot" => (g::DEVICE, "设备操控", "截取当前屏幕"),
+        "device_dump_ui" => (g::DEVICE, "设备操控", "读取窗口控件树"),
+        "device_find_element" => (g::DEVICE, "设备操控", "查找界面控件"),
+        "device_get_current_app" => (g::DEVICE, "设备操控", "获取前台窗口"),
+        "device_tap" => (g::DEVICE, "设备操控", "坐标点击"),
+        "device_long_press" => (g::DEVICE, "设备操控", "坐标长按"),
+        "device_swipe" => (g::DEVICE, "设备操控", "滚轮或滑动"),
+        "device_system_action" => (g::DEVICE, "设备操控", "系统导航与快捷键"),
+        "device_click_element" => (g::DEVICE, "设备操控", "点击匹配控件"),
+        "device_input_text" => (g::DEVICE, "设备操控", "输入文本"),
+        "device_scroll_to_element" => (g::DEVICE, "设备操控", "滚动查找控件"),
+        "device_launch_app" => (g::DEVICE, "设备操控", "激活或启动应用"),
+        "device_wait_for" => (g::DEVICE, "设备操控", "等待控件或窗口"),
+        "device_list_apps" => (g::DEVICE, "设备操控", "列出可见窗口"),
+        "device_get_app_info" => (g::DEVICE, "设备操控", "查询进程详情"),
+        "device_open_url" => (g::DEVICE, "设备操控", "默认应用打开链接"),
+        "device_clipboard_get" => (g::DEVICE, "设备操控", "读取剪贴板"),
+        "device_clipboard_set" => (g::DEVICE, "设备操控", "写入剪贴板"),
+        // 10. 配置管理（1 组）
+        "appconfig_list" => (g::APPCONFIG, "应用配置", "列出应用配置"),
+        "appconfig_get" => (g::APPCONFIG, "应用配置", "读取配置详情"),
+        "appconfig_upsert" => (g::APPCONFIG, "应用配置", "写入应用配置"),
+        "appconfig_patch_config" => (g::APPCONFIG, "应用配置", "修改运行参数"),
+        "appconfig_delete" => (g::APPCONFIG, "应用配置", "删除配置项"),
+        // 兜底按前缀归类
+        n if n.starts_with("browser_") => (g::BROWSER, "浏览器操控", n),
+        n if n.starts_with("device_") => (g::DEVICE, "设备操控", n),
+        n if n.starts_with("mobile_") => (g::DEVICE, "设备操控", n),
+        n if n.starts_with("mcp_") => ("mcp", "MCP 扩展", n),
+        n => ("other", "扩展工具", n),
     };
     ToolCatalogMeta {
         group_id: group_id.to_string(),
         group_title: group_title.to_string(),
         display_name: display_name.to_string(),
-        always_on,
+        always_on: false,
         source: "builtin".to_string(),
     }
 }

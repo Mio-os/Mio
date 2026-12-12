@@ -180,7 +180,7 @@ async fn full_observability_flow_logs_network_and_hooks_work_end_to_end() {
         .bearer_auth("obs-tok")
         .json(&json!({
             "sessionId": null,
-            "newChat": { "assistantId": "", "modelId": "m-obs" },
+            "newChat": { "assistantId": "", "modelId": "m-obs", "workspace": { "localTools": ["search"] } },
             "parts": [{ "type": "text", "content": "查一下工具然后回复我" }],
             "requestId": "obs-req-1"
         }))

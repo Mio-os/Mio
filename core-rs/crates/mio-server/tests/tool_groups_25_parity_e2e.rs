@@ -1,0 +1,550 @@
+//! 25 组本地工具全量对齐端到端测试（第一批 + 第二批）：
+//! 1. `/api/v1/tools/catalog` 完整覆盖 JVM 25 个标准分组（零旧粗组名 `web`/`creation`/`terminal`/`core`/`other`）；
+//! 2. `search_tools` 动态按需揭示 + `todo_write`/`todo_read` + `present` 交付卡落盘；
+//! 3. `skill_list`/`skill(allowed-tools)`、`schedule_*` CRUD、`session_search`、`generate_video`/`get_video_task`、`agent_list`；
+//! 4. `context_manage` 6 大操作无损投影 + `context_export_file` 零重吐导出；
+//! 5. 超长输出（>16,000 字符）自动外置落盘 + 自动揭示 `read_tool_output` 分段回查；
+//! 6. `job_list`/`job_output`/`job_cancel` 跨引擎后台作业管理；
+//! 7. `goal_set` 自动续跑下一轮（`source="goal"`）+ `goal_complete` 收尾闭环。
+
+use async_trait::async_trait;
+use axum::body::Body;
+use axum::http::{Method, Request, StatusCode};
+use axum::routing::post;
+use axum::{Json, Router};
+use mio_db::MioDb;
+use mio_kernel::AgentKernel;
+use mio_server::auth::ServerAuth;
+use mio_server::event_bus::ServerEventBus;
+use mio_server::{build_router, AppState};
+use mio_tools::{tool_groups, BrowserBackend, BrowserTabInfo, ToolCallContext};
+use serde_json::{json, Map, Value};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use tokio::net::TcpListener;
+use tokio_util::sync::CancellationToken;
+use tower::ServiceExt;
+
+struct StubBrowser;
+
+#[async_trait]
+impl BrowserBackend for StubBrowser {
+    fn is_available(&self) -> bool {
+        true
+    }
+    fn backend_name(&self) -> &str {
+        "stub-cdp"
+    }
+    async fn open(&self, url: &str) -> Result<BrowserTabInfo, String> {
+        Ok(BrowserTabInfo {
+            tab_id: "t1".into(),
+            title: "Stub".into(),
+            url: url.into(),
+            active: true,
+        })
+    }
+    async fn navigate(&self, _tab: Option<&str>, url: &str) -> Result<BrowserTabInfo, String> {
+        self.open(url).await
+    }
+    async fn snapshot(&self, _tab: Option<&str>) -> Result<String, String> {
+        Ok("stub snapshot".into())
+    }
+    async fn click(&self, _tab: Option<&str>, _sel: &str) -> Result<String, String> {
+        Ok("clicked".into())
+    }
+    async fn type_text(&self, _tab: Option<&str>, _s: &str, _t: &str) -> Result<String, String> {
+        Ok("typed".into())
+    }
+    async fn scroll(&self, _tab: Option<&str>, _dy: i32) -> Result<String, String> {
+        Ok("scrolled".into())
+    }
+    async fn eval_js(&self, _tab: Option<&str>, _js: &str) -> Result<String, String> {
+        Ok("1. Stub Result — https://example.com".into())
+    }
+    async fn screenshot(&self, _tab: Option<&str>) -> Result<Vec<u8>, String> {
+        Ok(vec![0x89, b'P', b'N', b'G'])
+    }
+    async fn list_tabs(&self) -> Result<Vec<BrowserTabInfo>, String> {
+        Ok(vec![])
+    }
+    async fn back(&self, _tab: Option<&str>) -> Result<String, String> {
+        Ok("back".into())
+    }
+    async fn close(&self, _tab: Option<&str>) -> Result<String, String> {
+        Ok("closed".into())
+    }
+    async fn wait(&self, _ms: u64) -> Result<String, String> {
+        Ok("waited".into())
+    }
+}
+
+async fn api_json(app: &Router, method: Method, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
+    let req_body = body.map(|v| Body::from(v.to_string())).unwrap_or_else(Body::empty);
+    let req = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("authorization", "Bearer tok")
+        .header("content-type", "application/json")
+        .body(req_body)
+        .unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    let status = resp.status();
+    let bytes = axum::body::to_bytes(resp.into_body(), 4 * 1024 * 1024).await.unwrap();
+    let parsed = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    (status, parsed)
+}
+
+async fn wait_session_idle(app: &Router, session_id: &str) -> Value {
+    for _ in 0..80 {
+        let (st, snap) = api_json(app, Method::GET, &format!("/api/v1/sessions/{session_id}/snapshot"), None).await;
+        assert_eq!(st, StatusCode::OK);
+        if !snap["running"].as_bool().unwrap_or(false) {
+            return snap;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+    }
+    panic!("session {session_id} remained running after timeout");
+}
+
+fn sse_tool_call(call_id: &str, name: &str, args_json: &str) -> String {
+    let delta = json!({
+        "choices": [{
+            "delta": {
+                "tool_calls": [{
+                    "index": 0,
+                    "id": call_id,
+                    "type": "function",
+                    "function": { "name": name, "arguments": args_json }
+                }]
+            },
+            "finish_reason": null
+        }]
+    });
+    let done = json!({
+        "choices": [{"delta": {}, "finish_reason": "tool_calls"}],
+        "usage": {"prompt_tokens": 12, "completion_tokens": 6}
+    });
+    format!("data: {delta}\n\ndata: {done}\n\ndata: [DONE]\n\n")
+}
+
+fn sse_text(content: &str) -> String {
+    let d = json!({"choices": [{"delta": {"content": content}, "finish_reason": null}]});
+    let e = json!({"choices": [{"delta": {}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 10, "completion_tokens": 5}});
+    format!("data: {d}\n\ndata: {e}\n\ndata: [DONE]\n\n")
+}
+
+async fn spawn_scripted_llm(script: Vec<String>) -> (String, Arc<Mutex<Vec<Value>>>) {
+    let captured = Arc::new(Mutex::new(Vec::<Value>::new()));
+    let cap_c = captured.clone();
+    let idx = Arc::new(AtomicUsize::new(0));
+    let script = Arc::new(script);
+    let app = Router::new().route(
+        "/v1/chat/completions",
+        post(move |Json(body): Json<Value>| {
+            let cap = cap_c.clone();
+            let idx = idx.clone();
+            let script = script.clone();
+            async move {
+                cap.lock().unwrap().push(body);
+                let i = idx.fetch_add(1, Ordering::SeqCst);
+                let sse = script
+                    .get(i)
+                    .cloned()
+                    .unwrap_or_else(|| sse_text("默认收尾"));
+                axum::response::Response::builder()
+                    .status(200)
+                    .header("content-type", "text/event-stream")
+                    .body(Body::from(sse))
+                    .unwrap()
+            }
+        }),
+    );
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    (format!("http://{addr}/v1"), captured)
+}
+
+#[tokio::test]
+async fn all_25_standard_groups_catalog_and_tools_parity() {
+    let data_dir = std::env::temp_dir().join(format!("mio_25g_{}", uuid::Uuid::new_v4()));
+    let mut adapters = mio_platform_desktop::desktop_adapters();
+    // 始终在单测中注入 StubBrowser，避免离线/代理测试触发真实外网请求
+    adapters.browser = Some(Arc::new(StubBrowser));
+    let kernel = AgentKernel::with_adapters(MioDb::open_in_memory().unwrap(), data_dir.clone(), adapters);
+    let state = Arc::new(AppState {
+        node_id: "node-25".into(),
+        node_name: "Parity25".into(),
+        auth: ServerAuth::new("tok"),
+        kernel: kernel.clone(),
+        event_bus: ServerEventBus::new(),
+    });
+    let app = build_router(state);
+
+    let (st, catalog) = api_json(&app, Method::GET, "/api/v1/tools/catalog", None).await;
+    assert_eq!(st, StatusCode::OK);
+    let items = catalog.as_array().expect("catalog array");
+
+    let mut by_group: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for item in items {
+        let g = item["group"].as_str().unwrap().to_string();
+        let n = item["name"].as_str().unwrap().to_string();
+        by_group.entry(g).or_default().insert(n);
+    }
+
+    // 严禁出现历史废弃粗组名
+    for banned in ["web", "creation", "terminal", "core", "other"] {
+        assert!(!by_group.contains_key(banned), "unexpected legacy group: {banned}");
+    }
+
+    // 25 组（Windows 上 device 与 browser 全部到齐；非 Windows 校验全部 24 组）
+    let mut expected_groups = vec![
+        tool_groups::WEB_SEARCH_API,
+        tool_groups::VERCEL_GATEWAY,
+        tool_groups::MOEGIRL,
+        tool_groups::GOOGLE,
+        tool_groups::HANIME,
+        tool_groups::WEBGRAB,
+        tool_groups::KNOWLEDGE,
+        tool_groups::WORKENV,
+        tool_groups::IMAGE,
+        tool_groups::IMAGE_ADVANCED,
+        tool_groups::VIDEO_GENERATION,
+        tool_groups::MEMORY,
+        tool_groups::SKILL,
+        tool_groups::AGENT,
+        tool_groups::SESSION,
+        tool_groups::CONTEXT_VIEW,
+        tool_groups::JOB,
+        tool_groups::INTERACTION,
+        tool_groups::GOAL,
+        tool_groups::TODO,
+        tool_groups::SCHEDULE,
+        tool_groups::SEARCH,
+        tool_groups::BROWSER,
+        tool_groups::APPCONFIG,
+    ];
+    if cfg!(target_os = "windows") {
+        expected_groups.push(tool_groups::DEVICE);
+    }
+    for g in &expected_groups {
+        assert!(by_group.contains_key(*g), "missing standard group: {g}");
+    }
+
+    // 抽核关键工具落组 1:1 匹配 JVM ToolGroups.kt
+    assert!(by_group[tool_groups::SESSION].contains("session_search"));
+    assert!(by_group[tool_groups::SESSION].contains("read_tool_output"));
+    assert!(by_group[tool_groups::CONTEXT_VIEW].contains("context_manage"));
+    assert!(by_group[tool_groups::CONTEXT_VIEW].contains("context_export_file"));
+    assert!(by_group[tool_groups::JOB].contains("job_list"));
+    assert!(by_group[tool_groups::JOB].contains("job_output"));
+    assert!(by_group[tool_groups::JOB].contains("job_cancel"));
+    assert!(by_group[tool_groups::GOAL].contains("goal_set"));
+    assert!(by_group[tool_groups::GOAL].contains("goal_complete"));
+    assert!(by_group[tool_groups::INTERACTION].contains("ask_user"));
+    assert!(by_group[tool_groups::INTERACTION].contains("present"));
+    assert!(by_group[tool_groups::TODO].contains("todo_write"));
+    assert!(by_group[tool_groups::TODO].contains("todo_read"));
+    assert!(by_group[tool_groups::MOEGIRL].contains("moegirl_search"));
+    assert!(by_group[tool_groups::GOOGLE].contains("google_search"));
+    assert!(by_group[tool_groups::HANIME].contains("hanime_search"));
+
+    // 校验 Batch 1/2 工具直接执行闭环（skill、schedule、video、context_view、job、agent）
+    let ws_dir = data_dir.join("ws");
+    std::fs::create_dir_all(&ws_dir).unwrap();
+    let skill_dir = data_dir.join("skills").join("demo-skill");
+    std::fs::create_dir_all(&skill_dir).unwrap();
+    std::fs::write(
+        skill_dir.join("SKILL.md"),
+        "---\nname: demo-skill\ndescription: 示例技能\nallowed-tools: [workenv_read_file]\n---\n\n这是技能正文。\n",
+    )
+    .unwrap();
+
+    let session = kernel.create_session(&mio_model::NewChatDto::default()).await.unwrap();
+    kernel
+        .db()
+        .append_user(
+            &session.id,
+            "m-u1",
+            &[mio_model::ChatMessagePart::Text { content: "第一条历史消息 alpha".into() }],
+            "user",
+        )
+        .unwrap();
+    kernel
+        .db()
+        .append_user(
+            &session.id,
+            "m-u2",
+            &[mio_model::ChatMessagePart::Text { content: "第二条历史消息 beta".into() }],
+            "user",
+        )
+        .unwrap();
+
+    let ctx = ToolCallContext {
+        session_id: session.id.clone(),
+        call_id: "c-1".into(),
+        workspace_root: ws_dir.clone(),
+        cancel: CancellationToken::new(),
+        knowledge_base_id: None,
+    };
+
+    // skill_list & skill
+    let sl = kernel.tools().get("skill_list").unwrap().invoke(&Map::new(), &ctx).await;
+    assert!(!sl.is_error && sl.text.contains("demo-skill"), "{}", sl.text);
+    let mut args = Map::new();
+    args.insert("name".into(), json!("demo-skill"));
+    let sk = kernel.tools().get("skill").unwrap().invoke(&args, &ctx).await;
+    assert!(!sk.is_error && sk.text.contains("这是技能正文"), "{}", sk.text);
+
+    // schedule CRUD
+    let mut sc_args = Map::new();
+    sc_args.insert("name".into(), json!("提醒任务"));
+    sc_args.insert("prompt".into(), json!("汇报进度"));
+    sc_args.insert("after_seconds".into(), json!(120));
+    let sc = kernel.tools().get("schedule_create").unwrap().invoke(&sc_args, &ctx).await;
+    assert!(!sc.is_error && sc.text.contains("已创建定时唤醒"), "{}", sc.text);
+    let slist = kernel.tools().get("schedule_list").unwrap().invoke(&Map::new(), &ctx).await;
+    assert!(!slist.is_error && slist.text.contains("汇报进度"), "{}", slist.text);
+
+    // session_search
+    let mut ss_args = Map::new();
+    ss_args.insert("query".into(), json!("alpha"));
+    ss_args.insert("scope".into(), json!("messages"));
+    let ss = kernel.tools().get("session_search").unwrap().invoke(&ss_args, &ctx).await;
+    assert!(!ss.is_error && ss.text.contains("第一条历史消息 alpha"), "{}", ss.text);
+
+    // video_generation + job_list / job_output / job_cancel
+    let mut v_args = Map::new();
+    v_args.insert("prompt".into(), json!("赛博霓虹城市夜景"));
+    v_args.insert("profile_id".into(), json!("vp-1"));
+    let vr = kernel.tools().get("generate_video").unwrap().invoke(&v_args, &ctx).await;
+    assert!(!vr.is_error && vr.text.contains("已提交后台视频生成任务"), "{}", vr.text);
+    let jl = kernel.tools().get("job_list").unwrap().invoke(&Map::new(), &ctx).await;
+    assert!(!jl.is_error && jl.text.contains("赛博霓虹城市夜景"), "{}", jl.text);
+    let vid = kernel.creation_profiles().list_video_tasks()[0].id.clone();
+    let mut jo_args = Map::new();
+    jo_args.insert("job_id".into(), json!(vid));
+    let jo = kernel.tools().get("job_output").unwrap().invoke(&jo_args, &ctx).await;
+    assert!(!jo.is_error && jo.text.contains("赛博霓虹城市夜景"), "{}", jo.text);
+    let jc = kernel.tools().get("job_cancel").unwrap().invoke(&jo_args, &ctx).await;
+    assert!(!jc.is_error, "{}", jc.text);
+
+    // context_manage（list/hide/pin/collapse/read_message/restore）+ context_export_file
+    let mut cm_args = Map::new();
+    cm_args.insert("action".into(), json!("list"));
+    let cm_list = kernel.tools().get("context_manage").unwrap().invoke(&cm_args, &ctx).await;
+    assert!(!cm_list.is_error && cm_list.text.contains("m-u1") && cm_list.text.contains("m-u2"));
+
+    cm_args.insert("action".into(), json!("hide"));
+    cm_args.insert("message_ids".into(), json!(["m-u1"]));
+    assert!(!kernel.tools().get("context_manage").unwrap().invoke(&cm_args, &ctx).await.is_error);
+    let raw_tl = kernel.db().get_timeline(&session.id).unwrap();
+    let projected = kernel.context_views().project(&session.id, &raw_tl.messages);
+    assert_eq!(raw_tl.messages.len(), 2, "mio.db must remain lossless");
+    assert_eq!(projected.len(), 1);
+    assert_eq!(projected[0].id, "m-u2");
+
+    cm_args.insert("action".into(), json!("restore"));
+    assert!(!kernel.tools().get("context_manage").unwrap().invoke(&cm_args, &ctx).await.is_error);
+    assert_eq!(kernel.context_views().project(&session.id, &raw_tl.messages).len(), 2);
+
+    let mut exp_args = Map::new();
+    exp_args.insert("message_id".into(), json!("m-u2"));
+    exp_args.insert("target_path".into(), json!("exported/beta.txt"));
+    let exp = kernel.tools().get("context_export_file").unwrap().invoke(&exp_args, &ctx).await;
+    assert!(!exp.is_error, "{}", exp.text);
+    assert_eq!(std::fs::read_to_string(ws_dir.join("exported/beta.txt")).unwrap(), "第二条历史消息 beta");
+
+    // agent_list & google_search（走 StubBrowser）
+    let al = kernel.tools().get("agent_list").unwrap().invoke(&Map::new(), &ctx).await;
+    assert!(!al.is_error, "{}", al.text);
+    let mut g_args = Map::new();
+    g_args.insert("query".into(), json!("Rust async"));
+    let gr = kernel.tools().get("google_search").unwrap().invoke(&g_args, &ctx).await;
+    assert!(!gr.is_error && gr.text.contains("Stub Result"), "{}", gr.text);
+
+    let _ = std::fs::remove_dir_all(&data_dir);
+}
+
+#[tokio::test]
+async fn search_tools_reveal_spill_present_and_goal_auto_continuation_e2e() {
+    // 编排 7 次模型调用验证完整运行时闭环：
+    // Call 1 (Turn 1 Step 0): 仅见 search_tools + workenv_read_file → 调 search_tools 揭示 todo_write/todo_read/present/goal_set/goal_complete
+    // Call 2 (Turn 1 Step 1): 已见 present/goal_set → 调 workenv_read_file 读取 >25KB 真实文件触发 >16k 自动落盘并自动揭示 read_tool_output
+    // Call 3 (Turn 1 Step 2): 已见 read_tool_output → 调 present 产出 Deliverable 卡片
+    // Call 4 (Turn 1 Step 3): 调 goal_set(max_turns=3)
+    // Call 5 (Turn 1 Step 4): 结束 Turn 1 → SessionActor 自动起 Turn 2 (source=goal)
+    // Call 6 (Turn 2 Step 0): 收到 goal 续跑提示 → 调 goal_complete 收尾
+    // Call 7 (Turn 2 Step 1): 输出最终文本，不再起 Turn 3
+    let script = vec![
+        sse_tool_call("c1", "search_tools", r#"{"query":"select:todo_write,todo_read,present,goal_set,goal_complete"}"#),
+        sse_tool_call("c2", "workenv_read_file", r#"{"path":"giant.txt","offset":1,"limit":1000}"#),
+        sse_tool_call("c3", "present", r#"{"path":"report.md","description":"验收交付报告"}"#),
+        sse_tool_call("c4", "goal_set", r#"{"text":"完成双轮目标续跑验证","max_turns":3}"#),
+        sse_text("第一轮阶段收尾"),
+        sse_tool_call("c5", "goal_complete", r#"{"summary":"目标已闭环"}"#),
+        sse_text("全部目标完成"),
+    ];
+    let (mock_base, captured) = spawn_scripted_llm(script).await;
+
+    let data_dir = std::env::temp_dir().join(format!("mio_loop25_{}", uuid::Uuid::new_v4()));
+    let default_ws = data_dir.join("workenv").join("default");
+    std::fs::create_dir_all(&default_ws).unwrap();
+    let mut giant = String::from("HEAD_MARKER_ALPHA\n");
+    for i in 0..900 {
+        giant.push_str(&format!("LINE_{i:04}: payload_chunk_0123456789\n"));
+    }
+    giant.push_str("TAIL_MARKER_OMEGA");
+    std::fs::write(default_ws.join("giant.txt"), giant).unwrap();
+    std::fs::write(default_ws.join("report.md"), "# 验收报告\n一切正常\n").unwrap();
+
+    let adapters = mio_platform_desktop::desktop_adapters();
+    let kernel = AgentKernel::with_adapters(MioDb::open_in_memory().unwrap(), data_dir.clone(), adapters);
+    let state = Arc::new(AppState {
+        node_id: "node-loop".into(),
+        node_name: "Loop25".into(),
+        auth: ServerAuth::new("tok"),
+        kernel: kernel.clone(),
+        event_bus: ServerEventBus::new(),
+    });
+    let app = build_router(state);
+
+    // 写 provider + chat model + 会话（仅勾选 search 与 workenv_read_file）
+    let (st, _) = api_json(
+        &app,
+        Method::PUT,
+        "/api/v1/providers/pm",
+        Some(json!({
+            "id": "pm",
+            "name": "Mock",
+            "type": "OpenAI",
+            "baseUrl": mock_base,
+            "apiKey": "k",
+            "path": "/chat/completions",
+            "enabled": true
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let (st, _) = api_json(
+        &app,
+        Method::PUT,
+        "/api/v1/models/mm",
+        Some(json!({
+            "id": "mm",
+            "providerId": "pm",
+            "wireId": "mock-1",
+            "name": "Mock",
+            "type": "CHAT"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    let (st, created) = api_json(
+        &app,
+        Method::POST,
+        "/api/v1/sessions/new",
+        Some(json!({"modelId":"mm","workspace":{"localTools":["search","workenv_read_file"]}})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let sid = created["id"].as_str().unwrap().to_string();
+    // goal_set 为 ToolAccess::Change，测试会话置为 Full 以放行自主续跑
+    kernel
+        .interactions()
+        .set_permission_direct(&sid, mio_model::SessionPermission::Full);
+
+    let (st, send_resp) = api_json(
+        &app,
+        Method::POST,
+        "/api/v1/sessions/send",
+        Some(json!({"sessionId":sid,"parts":[{"type":"text","content":"开始验收"}]})),
+    )
+    .await;
+    assert!(st.is_success(), "send failed: {st}");
+    assert!(send_resp["accepted"].as_bool().unwrap());
+
+    // 等待两轮（用户首轮 + Goal 自动续跑二轮）全部完成
+    let mut final_snap = Value::Null;
+    for _ in 0..120 {
+        let snap = wait_session_idle(&app, &sid).await;
+        if snap["goal"]["status"].as_str() == Some("COMPLETED") {
+            final_snap = snap;
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(40)).await;
+    }
+    assert_eq!(final_snap["goal"]["status"], "COMPLETED");
+
+    let reqs = captured.lock().unwrap().clone();
+    assert_eq!(reqs.len(), 7, "expected exact 7 LLM calls across 2 turns, got {}", reqs.len());
+
+    // Call 1 仅暴露勾选的 search_tools 与 workenv_read_file（无泄露未勾工具）
+    let tools_call1: Vec<&str> = reqs[0]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|t| t["function"]["name"].as_str())
+        .collect();
+    assert_eq!(tools_call1.len(), 2, "call1 tools: {tools_call1:?}");
+    assert!(tools_call1.contains(&"search_tools"));
+    assert!(tools_call1.contains(&"workenv_read_file"));
+
+    // Call 2 已动态揭示 todo_write / present / goal_set / goal_complete
+    let tools_call2: Vec<&str> = reqs[1]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|t| t["function"]["name"].as_str())
+        .collect();
+    assert!(tools_call2.contains(&"present"));
+    assert!(tools_call2.contains(&"goal_set"));
+    assert!(!tools_call2.contains(&"read_tool_output"));
+
+    // Call 3 因 workenv_read_file > 16k 字符自动落盘，已自动揭示 read_tool_output，且工具结果含 spill_id
+    let tools_call3: Vec<&str> = reqs[2]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|t| t["function"]["name"].as_str())
+        .collect();
+    assert!(tools_call3.contains(&"read_tool_output"), "read_tool_output must auto-reveal on spill");
+
+    let spill_msg = reqs[2]["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .rev()
+        .find(|m| m["role"] == "tool")
+        .and_then(|m| m["content"].as_str())
+        .unwrap();
+    assert!(spill_msg.contains("spill_id=sp_"), "spill notice missing: {spill_msg}");
+    let spill_id = spill_msg
+        .split("spill_id=")
+        .nth(1)
+        .unwrap()
+        .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+        .next()
+        .unwrap();
+    let slice = kernel.tool_spills().read(&sid, spill_id, 0, 120, None).unwrap();
+    assert!(slice.content.contains("HEAD_MARKER_ALPHA"), "head slice: {}", slice.content);
+    let tail = kernel.tool_spills().read(&sid, spill_id, 0, 120, Some(40)).unwrap();
+    assert!(tail.content.contains("TAIL_MARKER_OMEGA"), "tail slice: {}", tail.content);
+
+    // 校验时间线：包含 Deliverable 交付卡 + goal 续跑用户消息
+    let tl = kernel.db().get_timeline(&sid).unwrap();
+    let has_deliverable = tl.messages.iter().any(|m| {
+        m.parts.iter().any(|p| {
+            matches!(p, mio_model::ChatMessagePart::Deliverable { path, description } if path.ends_with("report.md") && description == "验收交付报告")
+        })
+    });
+    assert!(has_deliverable, "present tool must persist Deliverable part");
+    let has_goal_turn = tl.messages.iter().any(|m| m.source == "goal");
+    assert!(has_goal_turn, "SessionActor must auto-continue with source=goal");
+
+    let _ = std::fs::remove_dir_all(&data_dir);
+}

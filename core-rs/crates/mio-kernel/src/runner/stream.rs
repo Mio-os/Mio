@@ -500,7 +500,7 @@ impl DbChatPorts {
             session_id: self.spec.session_id.clone(),
             running: true,
             live: Some(live),
-            goal: None,
+            goal: self.goals.get(&self.spec.session_id).map(|g| g.to_json()),
         });
     }
 
@@ -587,16 +587,20 @@ impl DbChatPorts {
 
     pub(super) fn active_tool_definitions(&self) -> Vec<ToolDefinition> {
         let overrides = self.tool_descriptions.all();
-        let mut defs = self
-            .tools
-            .definitions_filtered(Some(&self.local_tools), &overrides);
+        let revealed = self.tool_reveal.revealed(&self.spec.session_id);
+        let mut defs = self.tools.definitions_filtered_with_revealed(
+            Some(&self.local_tools),
+            &revealed,
+            &overrides,
+        );
         let mut seen: HashSet<String> = defs.iter().map(|d| d.name.clone()).collect();
         for dto in self.mcp_runtime.snapshot().cached_tools {
-            if !self
+            let allowed = self
                 .local_tools
                 .iter()
                 .any(|g| g == &dto.group || g == &dto.name)
-            {
+                || revealed.iter().any(|r| r == &dto.name);
+            if !allowed {
                 continue;
             }
             if !seen.insert(dto.name.clone()) {

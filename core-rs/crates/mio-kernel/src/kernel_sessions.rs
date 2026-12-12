@@ -87,6 +87,9 @@ impl AgentKernel {
     pub async fn delete_session_clean(&self, session_id: &str) -> Result<(), String> {
         let _ = self.stop_session(session_id).await;
         self.sessions.lock().await.remove(session_id);
+        self.tool_reveal.clear_session(session_id);
+        self.context_views.clear_session(session_id);
+        self.goals.clear_session(session_id);
         let ids = vec![session_id.to_string()];
         self.db
             .run_blocking(move |db| db.delete_sessions(&ids))
@@ -98,6 +101,9 @@ impl AgentKernel {
         for id in ids {
             let _ = self.stop_session(id).await;
             self.sessions.lock().await.remove(id);
+            self.tool_reveal.clear_session(id);
+            self.context_views.clear_session(id);
+            self.goals.clear_session(id);
         }
         let owned = ids.to_vec();
         self.db
@@ -271,6 +277,10 @@ impl AgentKernel {
             self.events_tx.clone(),
             self.runs.clone(),
             self.tools.clone(),
+            self.tool_reveal.clone(),
+            self.context_views.clone(),
+            self.tool_spills.clone(),
+            self.goals.clone(),
             self.tool_descriptions.clone(),
             self.interactions.clone(),
             self.workspaces.clone(),
