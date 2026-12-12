@@ -80,10 +80,7 @@ export function HomeTrendChart({
   const barW = Math.max(6, Math.min(26, slotW * 0.56));
 
   return (
-    <div
-      style={{ boxShadow: "var(--mio-shadow-card)" }}
-      className="flex flex-col justify-between gap-4 rounded-[20px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface)] p-5"
-    >
+    <div className="mio-slot-card flex flex-col justify-between gap-4 rounded-[20px] p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <AppIcons.Usage className="h-[18px] w-[18px] text-[var(--mio-accent)]" />

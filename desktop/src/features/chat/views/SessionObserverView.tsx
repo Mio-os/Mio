@@ -101,13 +101,13 @@ export function SessionObserverView(props: ObserverViewCommonProps) {
         {/* 顶栏：探针状态 + 单会话/全节点全局视角切换 + 模型/权限标识 */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5">
-            <span className="text-[15px] font-semibold text-[var(--mio-text)]">运行实况</span>
+            <span className="mio-ink-heading text-[15px] font-semibold">运行实况</span>
             <span
               className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-medium ${
                 error
                   ? "bg-[var(--mio-danger-soft)] text-[var(--mio-danger)]"
                   : activeFlows.length > 0
-                    ? "bg-[#3B82F6]/15 text-[#3B82F6]"
+                    ? "bg-[color-mix(in_srgb,var(--mio-flow-active)_16%,transparent)] text-[var(--mio-flow-active)]"
                     : connected
                       ? "bg-[var(--mio-success)]/14 text-[var(--mio-success)]"
                       : "bg-[var(--mio-surface-container)] text-[var(--mio-text-muted)]"
@@ -118,7 +118,7 @@ export function SessionObserverView(props: ObserverViewCommonProps) {
                   error
                     ? "bg-[var(--mio-danger)]"
                     : activeFlows.length > 0
-                      ? "animate-pulse bg-[#3B82F6]"
+                      ? "animate-pulse bg-[var(--mio-flow-active)]"
                       : connected
                         ? "bg-[var(--mio-success)]"
                         : "animate-pulse bg-[var(--mio-text-muted)]"
@@ -146,11 +146,11 @@ export function SessionObserverView(props: ObserverViewCommonProps) {
 
           <div className="flex flex-wrap items-center gap-2">
             {activeModel && (
-              <span className="rounded-full border border-[var(--mio-border)]/75 bg-[var(--mio-surface)] px-2.5 py-0.5 font-mono text-[11.5px] text-[var(--mio-text-muted)]">
+              <span className="mio-slot-pill rounded-full px-2.5 py-0.5 font-mono text-[11.5px] text-[var(--mio-text-muted)]">
                 {activeModel.name}
               </span>
             )}
-            <span className="rounded-full border border-[var(--mio-border)]/75 bg-[var(--mio-surface)] px-2.5 py-0.5 font-mono text-[11.5px] text-[var(--mio-text-muted)]">
+            <span className="mio-slot-pill rounded-full px-2.5 py-0.5 font-mono text-[11.5px] text-[var(--mio-text-muted)]">
               {permissionMode}
             </span>
             <IconButton

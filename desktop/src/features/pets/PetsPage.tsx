@@ -110,15 +110,12 @@ export function PetsPage({ visible = true }: PetsPageProps) {
 
           {tab === "stage" && (
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.15fr_1fr]">
-              {/* 左侧：实时交互舞台卡 */}
-              <div
-                style={{ boxShadow: "var(--mio-shadow-card)" }}
-                className="flex flex-col gap-4 rounded-[22px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface)] p-5"
-              >
+              {/* 左侧：实时交互舞台卡（认领 card 材质槽） */}
+              <div className="mio-slot-card flex flex-col gap-4 rounded-[22px] p-5">
                 <div className="flex items-center justify-between">
                   <div>
                     <div className="text-[11.5px] text-[var(--mio-text-muted)]">当前动画包</div>
-                    <div className="text-[16px] font-semibold text-[var(--mio-text)]">
+                    <div className="mio-ink-heading text-[16px] font-semibold">
                       {pet.loadedPack?.entry.name ?? "Mio 小团子"}
                     </div>
                   </div>
@@ -153,13 +150,13 @@ export function PetsPage({ visible = true }: PetsPageProps) {
                 <div className="grid grid-cols-2 gap-x-6 gap-y-4 px-1 pt-1">
                   <div>
                     <div className="text-[11.5px] text-[var(--mio-text-muted)]">运行状态</div>
-                    <div className="mt-0.5 text-[22px] font-semibold text-[var(--mio-text)]">
+                    <div className="mio-ink-metric mt-0.5 text-[22px] font-semibold">
                       {pet.running ? "运行中" : "已休眠"}
                     </div>
                   </div>
                   <div>
                     <div className="text-[11.5px] text-[var(--mio-text-muted)]">可用动作</div>
-                    <div className="mt-0.5 font-mono text-[22px] font-semibold text-[var(--mio-text)]">
+                    <div className="mio-ink-metric mt-0.5 font-mono text-[22px] font-semibold">
                       {pet.loadedPack?.entry.clipCount ?? 12}
                     </div>
                   </div>

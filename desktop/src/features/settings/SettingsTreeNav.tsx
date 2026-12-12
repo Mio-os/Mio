@@ -1,118 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
-import { hasNodeCapability, type NodeCapability } from "@/api/capabilities";
-import { AppIcons, type AppIconName } from "@/designsystem/icons/AppIcons";
+import { hasNodeCapability } from "@/api/capabilities";
+import { AppIcons } from "@/designsystem/icons/AppIcons";
+import {
+  SETTINGS_ROUTE_TREE,
+  findSettingsSectionLabel,
+  type SettingsRouteNode,
+} from "@/shell/routeRegistry";
 import type { SettingsSectionId } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
 
-export interface SettingsTreeNode {
-  id: string;
-  label: string;
-  icon: AppIconName;
-  section?: SettingsSectionId;
-  requiredCapability?: NodeCapability;
-  children?: readonly SettingsTreeNode[];
-}
-
-export const SETTINGS_TREE: readonly SettingsTreeNode[] = [
-  {
-    id: "group_appearance",
-    label: "外观",
-    icon: "Preference",
-    children: [
-      { id: "appearance_theme", label: "主题配色", icon: "Theme", section: "appearance_theme" },
-      { id: "appearance_surface", label: "明暗与材质", icon: "Light", section: "appearance_surface" },
-      { id: "appearance_bg", label: "聊天背景", icon: "Image", section: "appearance_bg" },
-      { id: "appearance_font", label: "字体排版", icon: "Edit", section: "appearance_font" },
-    ],
-  },
-  {
-    id: "group_chat",
-    label: "聊天",
-    icon: "Chat",
-    children: [
-      { id: "chat_render", label: "内容渲染", icon: "Code", section: "chat_render" },
-      { id: "chat_display", label: "消息展示", icon: "ViewChat", section: "chat_display" },
-      { id: "chat_behavior", label: "交互与动效", icon: "Thinking", section: "chat_behavior" },
-    ],
-  },
-  {
-    id: "global_config",
-    label: "通用与启动",
-    icon: "ConfigBox",
-    section: "global_config",
-  },
-  {
-    id: "group_services",
-    label: "服务与模型",
-    icon: "Server",
-    children: [
-      { id: "nodes", label: "服务器节点", icon: "Server", section: "nodes" },
-      {
-        id: "group_providers",
-        label: "提供商",
-        icon: "Model",
-        children: [
-          { id: "providers_general", label: "通用模型", icon: "Model", section: "providers_general" },
-          { id: "providers_image", label: "图像生成", icon: "Image", section: "providers_image", requiredCapability: "creation" },
-          { id: "providers_asr", label: "语音识别", icon: "Heartbeat", section: "providers_asr", requiredCapability: "voice" },
-          { id: "providers_tts", label: "语音合成", icon: "Chat", section: "providers_tts", requiredCapability: "voice" },
-          { id: "providers_video", label: "视频生成", icon: "Video", section: "providers_video", requiredCapability: "creation" },
-        ],
-      },
-      { id: "assistants", label: "角色卡", icon: "Assistant", section: "assistants" },
-      {
-        id: "group_prompts",
-        label: "提示注入",
-        icon: "Preset",
-        children: [
-          { id: "prompts_presets", label: "提示预设", icon: "Preset", section: "prompts_presets" },
-          { id: "prompts_regex", label: "显示正则", icon: "Layers", section: "prompts_regex" },
-        ],
-      },
-    ],
-  },
-  {
-    id: "group_capabilities",
-    label: "能力与扩展",
-    icon: "Plugin",
-    children: [
-      {
-        id: "group_tools",
-        label: "工具与 MCP",
-        icon: "Tool",
-        children: [
-          { id: "tools_mcp", label: "MCP 服务", icon: "Plugin", section: "tools_mcp" },
-          { id: "tools_catalog", label: "工具目录", icon: "Tool", section: "tools_catalog" },
-          { id: "tools_search", label: "联网搜索", icon: "Browser", section: "tools_search", requiredCapability: "web_search" },
-          { id: "tools_plugins", label: "插件管理", icon: "Layers", section: "tools_plugins", requiredCapability: "plugins" },
-        ],
-      },
-      { id: "skills", label: "技能", icon: "Skill", section: "skills", requiredCapability: "skills" },
-      { id: "knowledge", label: "知识库", icon: "Knowledge", section: "knowledge", requiredCapability: "knowledge" },
-      { id: "memory", label: "记忆", icon: "Memory", section: "memory", requiredCapability: "memory" },
-      { id: "workenv", label: "工作环境", icon: "WorkEnv", section: "workenv", requiredCapability: "workenv" },
-      { id: "automation", label: "自动化", icon: "Automation", section: "automation", requiredCapability: "automation" },
-    ],
-  },
-  {
-    id: "group_data",
-    label: "数据与媒体",
-    icon: "Database",
-    children: [
-      { id: "data_backup", label: "数据与备份", icon: "Database", section: "data_backup" },
-      { id: "media", label: "媒体管理", icon: "Storage", section: "media", requiredCapability: "media" },
-    ],
-  },
-  {
-    id: "group_debug",
-    label: "调试与诊断",
-    icon: "Debug",
-    children: [
-      { id: "netcapture", label: "网络抓包", icon: "Heartbeat", section: "netcapture" },
-      { id: "logs", label: "运行日志与调试", icon: "Debug", section: "logs" },
-    ],
-  },
-];
+export type SettingsTreeNode = SettingsRouteNode;
+export const SETTINGS_TREE = SETTINGS_ROUTE_TREE;
+export const findSectionLabel = findSettingsSectionLabel;
 
 function containsSection(node: SettingsTreeNode, target: SettingsSectionId): boolean {
   if (node.section === target) return true;
@@ -143,20 +42,6 @@ function collectAncestorIds(
     }
   }
   return [];
-}
-
-export function findSectionLabel(
-  target: SettingsSectionId,
-  nodes: readonly SettingsTreeNode[] = SETTINGS_TREE,
-): string {
-  for (const n of nodes) {
-    if (n.section === target) return n.label;
-    if (n.children) {
-      const found = findSectionLabel(target, n.children);
-      if (found) return found;
-    }
-  }
-  return "";
 }
 
 interface SettingsTreeNavProps {

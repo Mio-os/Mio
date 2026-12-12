@@ -327,8 +327,7 @@ export function InAppPetHost() {
               if (targetSid && client) void chat.selectSession(client, targetSid);
               setActivePage("chat");
             }}
-            style={{ boxShadow: "var(--mio-shadow-float)" }}
-            className={`pointer-events-auto absolute bottom-full left-1/2 mb-1.5 max-w-[230px] -translate-x-1/2 rounded-[14px] border border-[var(--mio-border)] bg-[var(--mio-surface)] px-3 py-1.5 text-center text-[12px] leading-snug text-[var(--mio-text)] ${
+            className={`mio-slot-float pointer-events-auto absolute bottom-full left-1/2 mb-1.5 max-w-[230px] -translate-x-1/2 rounded-[14px] px-3 py-1.5 text-center text-[12px] leading-snug text-[var(--mio-text)] ${
               snap.bubble.clickable ? "cursor-pointer" : "cursor-default"
             }`}
           >
@@ -354,10 +353,7 @@ export function InAppPetHost() {
 
         {/* 角色正下方：单行紧凑快捷胶囊（长按或右键呼出，专注互动与跳转工作区） */}
         {menuOpen && (
-          <div
-            style={{ boxShadow: "var(--mio-shadow-float)" }}
-            className="mio-glass pointer-events-auto absolute left-1/2 top-full mt-1 flex -translate-x-1/2 items-center gap-0.5 rounded-full p-1"
-          >
+          <div className="mio-slot-float pointer-events-auto absolute left-1/2 top-full mt-1 flex -translate-x-1/2 items-center gap-0.5 rounded-full p-1">
             <IconButton
               label="点播动作"
               size="sm"
@@ -395,10 +391,7 @@ export function InAppPetHost() {
 
         {/* 快捷动作芯片条 */}
         {menuOpen && actionsOpen && (
-          <div
-            style={{ boxShadow: "var(--mio-shadow-float)" }}
-            className="mio-glass pointer-events-auto absolute left-1/2 top-full mt-12 flex w-[230px] -translate-x-1/2 flex-wrap justify-center gap-1 rounded-[16px] p-2"
-          >
+          <div className="mio-slot-float pointer-events-auto absolute left-1/2 top-full mt-12 flex w-[230px] -translate-x-1/2 flex-wrap justify-center gap-1 rounded-[16px] p-2">
             {availableClips.map((cid) => (
               <button
                 key={cid}

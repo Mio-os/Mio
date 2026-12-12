@@ -34,10 +34,10 @@ const PHASE_LABELS: Record<string, string> = {
 
 function phaseBadgeClass(phase: string): string {
   if (phase === "start" || phase === "stream") {
-    return "bg-[#3B82F6]/15 text-[#3B82F6]";
+    return "bg-[color-mix(in_srgb,var(--mio-flow-active)_16%,transparent)] text-[var(--mio-flow-active)]";
   }
   if (phase === "wait") {
-    return "bg-[#F59E0B]/18 text-[#D97706]";
+    return "bg-[color-mix(in_srgb,var(--mio-flow-wait)_18%,transparent)] text-[var(--mio-flow-wait)]";
   }
   if (phase === "ok") {
     return "bg-[var(--mio-success)]/15 text-[var(--mio-success)]";
@@ -75,7 +75,7 @@ function extractText(parts: ChatMessage["parts"]): string {
 function SignalCard({ sig }: { sig: FlowSignal }) {
   const bytesText = fmtBytes(sig.bytes);
   return (
-    <div className="rounded-[10px] border border-[var(--mio-border)]/65 bg-[var(--mio-surface)] px-3 py-2 text-[12px]">
+    <div className="mio-slot-inset rounded-[10px] px-3 py-2 text-[12px]">
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5">
           <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${phaseBadgeClass(sig.phase)}`}>
@@ -201,7 +201,7 @@ export function LiveFlowInspector({
             {/* 2. 正在飞行的实时流 */}
             {moduleActive.length > 0 && (
               <div className="flex flex-col gap-1.5">
-                <div className="text-[11px] font-medium text-[#3B82F6]">
+                <div className="text-[11px] font-medium text-[var(--mio-flow-active)]">
                   正在传输（{moduleActive.length}）
                 </div>
                 {moduleActive.map((sig) => (
@@ -220,7 +220,7 @@ export function LiveFlowInspector({
                   </span>
                 </div>
                 {extractText(liveOrLastParts) && (
-                  <div className="max-h-[120px] overflow-y-auto rounded-[10px] border border-[var(--mio-border)]/65 bg-[var(--mio-surface)] p-2.5 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-[var(--mio-text)]">
+                  <div className="mio-slot-code-block max-h-[120px] overflow-y-auto rounded-[10px] p-2.5 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-[var(--mio-text)]">
                     {extractText(liveOrLastParts).slice(-360)}
                   </div>
                 )}
@@ -234,7 +234,7 @@ export function LiveFlowInspector({
                     key={sa.id}
                     type="button"
                     onClick={() => onOpenSubagent(sa.id)}
-                    className="mio-tactile flex w-full cursor-pointer items-center justify-between rounded-[10px] border border-[var(--mio-border)]/65 bg-[var(--mio-surface)] px-3 py-1.5 text-left"
+                    className="mio-slot-inset mio-tactile flex w-full cursor-pointer items-center justify-between rounded-[10px] px-3 py-1.5 text-left"
                   >
                     <span className="truncate font-medium text-[var(--mio-text)]">
                       {sa.title || "子代理"}

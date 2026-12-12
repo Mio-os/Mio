@@ -102,13 +102,10 @@ export const MessageBubble = memo(function MessageBubble({
               fontFamily: "var(--mio-chat-font-family)",
               fontSize: "var(--mio-chat-font-size)",
               fontWeight: "var(--mio-chat-font-weight)" as never,
-              boxShadow: showMessageBubble
-                ? "var(--mio-highlight-top), 0 2px 8px -2px rgba(20, 18, 15, 0.08)"
-                : undefined,
             }}
             className={
               showMessageBubble
-                ? "rounded-[20px] rounded-tr-[6px] border border-[var(--mio-accent)]/15 bg-[var(--mio-user-bubble)] px-4 py-2.5 leading-relaxed text-[var(--mio-user-bubble-fg)]"
+                ? "mio-slot-user-bubble rounded-[20px] rounded-tr-[6px] px-4 py-2.5 leading-relaxed text-[var(--mio-user-bubble-fg)]"
                 : "px-1 py-1 leading-relaxed text-[var(--mio-text)]"
             }
           >
@@ -156,7 +153,7 @@ export const MessageBubble = memo(function MessageBubble({
       {assistantHeaderMode !== "hidden" && (
         <div className="flex select-none items-center gap-2 px-1 text-[12px] text-[var(--mio-text-muted)]">
           <span
-            className={`inline-flex h-6 w-6 items-center justify-center rounded-full border border-[var(--mio-border)] bg-[var(--mio-surface)] text-[var(--mio-accent)] shadow-[var(--mio-highlight-top),0_1px_3px_rgba(0,0,0,0.06)] ${
+            className={`mio-slot-pill inline-flex h-6 w-6 items-center justify-center rounded-full text-[var(--mio-accent)] ${
               streaming && avatarSurge ? "mio-avatar-surge" : ""
             }`}
           >
@@ -178,11 +175,11 @@ export const MessageBubble = memo(function MessageBubble({
         </div>
       )}
 
-      {/* 完整助手气泡卡片（支持气泡 / 无气泡纯排切换） */}
+      {/* 完整助手气泡卡片（认领 assistantBubble 材质槽，支持气泡 / 无气泡纯排切换） */}
       <div
         className={
           showMessageBubble
-            ? "mio-card w-full rounded-[20px] rounded-tl-[6px] px-5 py-4"
+            ? "mio-slot-assistant-bubble w-full rounded-[20px] rounded-tl-[6px] px-5 py-4"
             : "w-full px-1 py-1"
         }
       >
@@ -221,7 +218,7 @@ export const MessageBubble = memo(function MessageBubble({
               return (
                 <div
                   key={`s-${idx}`}
-                  className="my-2 rounded-[12px] border border-dashed border-[var(--mio-border)] bg-[var(--mio-surface-low)] px-3.5 py-2.5 text-[12.5px] text-[var(--mio-text-muted)]"
+                  className="mio-slot-inset my-2 rounded-[12px] border-dashed px-3.5 py-2.5 text-[12.5px] text-[var(--mio-text-muted)]"
                 >
                   <div className="mb-1 select-none font-medium text-[var(--mio-text)]">
                     上下文压缩摘要
@@ -234,7 +231,7 @@ export const MessageBubble = memo(function MessageBubble({
               return (
                 <div
                   key={`d-${idx}`}
-                  className="my-2 flex items-center gap-2.5 rounded-[12px] border border-[var(--mio-border)] bg-[var(--mio-surface-low)] px-3.5 py-2.5 text-[12.5px]"
+                  className="mio-slot-inset my-2 flex items-center gap-2.5 rounded-[12px] px-3.5 py-2.5 text-[12.5px]"
                 >
                   <AppIcons.Code className="h-4 w-4 shrink-0 text-[var(--mio-accent)]" />
                   <div className="min-w-0">
@@ -272,7 +269,7 @@ export const MessageBubble = memo(function MessageBubble({
             </IconButton>
           )}
           {versionList && versionIdx >= 0 && onSelectVersion && (
-            <div className="ml-1 inline-flex items-center gap-0.5 rounded-full border border-[var(--mio-border)] bg-[var(--mio-surface)] px-1.5 py-0.5 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+            <div className="mio-slot-pill ml-1 inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5">
               <button
                 type="button"
                 disabled={versionIdx <= 0}

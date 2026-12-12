@@ -38,10 +38,7 @@ export function ModalDialog({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        style={{
-          boxShadow: "var(--mio-highlight-top), var(--mio-shadow-float)",
-        }}
-        className={`mio-pop-in w-full overflow-hidden rounded-[22px] border border-[var(--mio-border)]/85 bg-[var(--mio-surface)] text-[var(--mio-text)] ${maxWidthClass}`}
+        className={`mio-slot-float mio-pop-in w-full overflow-hidden rounded-[22px] text-[var(--mio-text)] ${maxWidthClass}`}
       >
         {children}
       </div>

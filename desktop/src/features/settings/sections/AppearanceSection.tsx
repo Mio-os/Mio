@@ -16,14 +16,13 @@ import {
   type SurfaceStyle,
 } from "@/designsystem/theme/presets";
 import {
-  FONT_FAMILY_PRESETS,
-  FONT_WEIGHT_OPTIONS,
   GRADIENT_PRESETS,
   resolveEffectiveBgImage,
   usePreferencesStore,
   type ChatBgMode,
 } from "@/store/preferencesStore";
 import { useThemeStore } from "@/store/themeStore";
+import { AppearanceFontPanel } from "./AppearanceFontPanel";
 import { FIELD_CLS, FieldLabel, GHOST_BTN_CLS, PRIMARY_BTN_CLS } from "./SocketGuard";
 
 export type AppearanceSubPage = "theme" | "surface" | "background" | "font";
@@ -456,95 +455,5 @@ export function AppearanceSection({ subPage, createSignal }: AppearanceSectionPr
     );
   }
 
-  return (
-    <EntityCard className="flex flex-col gap-4">
-      <div className="flex items-center justify-between">
-        <span className="text-[13.5px] font-semibold text-[var(--mio-text)]">字体设置</span>
-        <button
-          type="button"
-          onClick={() => {
-            prefs.update("fontFamilyId", "system");
-            prefs.update("fontSize", 14.5);
-            prefs.update("fontWeight", 400);
-          }}
-          className={GHOST_BTN_CLS}
-        >
-          恢复默认
-        </button>
-      </div>
-
-      <div className="flex flex-col gap-2">
-        <span className="text-[12px] text-[var(--mio-text-muted)]">字体家族</span>
-        <div className="flex flex-wrap gap-2">
-          {FONT_FAMILY_PRESETS.map((f) => {
-            const active = prefs.fontFamilyId === f.id;
-            return (
-              <button
-                key={f.id}
-                type="button"
-                style={{ fontFamily: f.css }}
-                onClick={() => prefs.update("fontFamilyId", f.id)}
-                className={`mio-tactile cursor-pointer rounded-[11px] border px-3 py-1.5 text-[12.5px] ${
-                  active
-                    ? "border-[var(--mio-accent)] bg-[var(--mio-accent-soft)]/60 font-medium text-[var(--mio-accent-soft-fg)]"
-                    : "border-[var(--mio-border)] bg-[var(--mio-surface-container)]/40 text-[var(--mio-text)]"
-                }`}
-              >
-                {f.label}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <span className="text-[13px] text-[var(--mio-text)]">
-          字号大小：<span className="font-mono">{prefs.fontSize}px</span>
-        </span>
-        <input
-          type="range"
-          min={12}
-          max={22}
-          step={0.5}
-          value={prefs.fontSize}
-          onChange={(e) => prefs.update("fontSize", Number(e.target.value))}
-          className="w-52 accent-[var(--mio-accent)]"
-        />
-      </div>
-
-      <div className="flex flex-col gap-2">
-        <span className="text-[12px] text-[var(--mio-text-muted)]">字体粗细</span>
-        <div className="flex flex-wrap gap-2">
-          {FONT_WEIGHT_OPTIONS.map((w) => {
-            const active = prefs.fontWeight === w.value;
-            return (
-              <button
-                key={w.value}
-                type="button"
-                onClick={() => prefs.update("fontWeight", w.value)}
-                className={`mio-tactile cursor-pointer rounded-[11px] border px-3 py-1.5 text-[12px] ${
-                  active
-                    ? "border-[var(--mio-accent)] bg-[var(--mio-accent-soft)]/60 font-medium text-[var(--mio-accent-soft-fg)]"
-                    : "border-[var(--mio-border)] bg-[var(--mio-surface-container)]/40 text-[var(--mio-text)]"
-                }`}
-              >
-                {w.label}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      <div
-        style={{
-          fontFamily: "var(--mio-chat-font-family)",
-          fontSize: "var(--mio-chat-font-size)",
-          fontWeight: "var(--mio-chat-font-weight)" as never,
-        }}
-        className="rounded-[12px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/40 px-4 py-3 text-[var(--mio-text)]"
-      >
-        Mio 桌面端排版预览 · The quick brown fox jumps over 0123456789.
-      </div>
-    </EntityCard>
-  );
+  return <AppearanceFontPanel />;
 }

@@ -54,8 +54,7 @@ function AuthImageTile({
     <button
       type="button"
       onClick={() => cachedUrl && onOpen(cachedUrl)}
-      style={{ boxShadow: "var(--mio-shadow-card)" }}
-      className="mio-tactile group relative flex w-full cursor-pointer flex-col overflow-hidden rounded-[16px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface)] text-left"
+      className="mio-slot-card mio-tactile group relative flex w-full cursor-pointer flex-col overflow-hidden rounded-[16px] text-left"
     >
       <div className="relative aspect-square w-full overflow-hidden bg-[var(--mio-surface-container)]">
         {cachedUrl ? (
@@ -103,8 +102,7 @@ function AuthVideoTile({
     <button
       type="button"
       onClick={() => cachedUrl && onOpen(cachedUrl)}
-      style={{ boxShadow: "var(--mio-shadow-card)" }}
-      className="mio-tactile flex w-full cursor-pointer flex-col overflow-hidden rounded-[16px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface)] text-left"
+      className="mio-slot-card mio-tactile flex w-full cursor-pointer flex-col overflow-hidden rounded-[16px] text-left"
     >
       <div className="relative aspect-video w-full overflow-hidden bg-[var(--mio-surface-container)]">
         {cachedUrl ? (
@@ -160,10 +158,7 @@ export function CreationGallery({
       </div>
 
       {count === 0 ? (
-        <div
-          style={{ boxShadow: "var(--mio-shadow-card)" }}
-          className="flex min-h-[220px] items-center justify-center rounded-[20px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface)]"
-        >
+        <div className="mio-slot-card flex min-h-[220px] items-center justify-center rounded-[20px]">
           <EmptyState />
         </div>
       ) : mode === "image" ? (

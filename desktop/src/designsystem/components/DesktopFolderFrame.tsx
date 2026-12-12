@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { APP_ROUTES, getAppPageTitle } from "@/shell/routeRegistry";
 import { computeWindowFluid, type WindowFluidMetrics } from "@/shell/useWindowTier";
 import type { AppPage } from "@/store/navStore";
 import { isTauriDesktop, usePetStore } from "@/store/petStore";
@@ -10,33 +11,6 @@ import {
   type CanvasClipGeometry,
   type ClipPillRect,
 } from "./ClippedCanvasBackdrop";
-
-interface TopNavItem {
-  id: AppPage;
-  label: string;
-  /** 13px 字体下完整中文标签预估像素宽，用于连续无裁切宽度插值 */
-  labelWidthPx: number;
-  Icon: typeof AppIcons.Home;
-}
-
-/**
- * 顶部中间凹槽 5 项对称导航（工作 / 伙伴 / 主页居中 / 创作库 / 设置）。
- */
-const CENTER_NAV_ITEMS: readonly TopNavItem[] = [
-  { id: "chat", label: "工作", labelWidthPx: 30, Icon: AppIcons.Work },
-  { id: "pets", label: "伙伴", labelWidthPx: 30, Icon: AppIcons.Pets },
-  { id: "home", label: "主页", labelWidthPx: 30, Icon: AppIcons.Home },
-  { id: "creation", label: "创作库", labelWidthPx: 44, Icon: AppIcons.Creation },
-  { id: "settings", label: "设置", labelWidthPx: 30, Icon: AppIcons.Settings },
-];
-
-const PAGE_TITLES: Record<AppPage, string> = {
-  chat: "Mio",
-  pets: "伙伴",
-  home: "主页",
-  creation: "创作库",
-  settings: "设置",
-};
 
 interface DesktopFolderFrameProps {
   activePage: AppPage;
@@ -126,7 +100,7 @@ export function DesktopFolderFrame({
     const lr = leftEar.getBoundingClientRect();
     const rr = rightEar.getBoundingClientRect();
     const navPills: ClipPillRect[] = [];
-    for (let i = 0; i < CENTER_NAV_ITEMS.length; i++) {
+    for (let i = 0; i < APP_ROUTES.length; i++) {
       const el = navPillRefs.current[i];
       if (!el) continue;
       const pr = el.getBoundingClientRect();
@@ -324,7 +298,7 @@ export function DesktopFolderFrame({
                 }}
                 className="overflow-hidden whitespace-nowrap text-[17px] font-semibold tracking-tight text-[var(--mio-text)]"
               >
-                {PAGE_TITLES[activePage]}
+                {getAppPageTitle(activePage)}
               </span>
               {fluid.labelT > 0.85 && leftSubtitle && !leftSlot && activePage === "chat" && (
                 <span className="ml-2 hidden max-w-[116px] truncate text-[12px] text-[var(--mio-text-muted)] 2xl:inline">
@@ -366,11 +340,11 @@ export function DesktopFolderFrame({
               style={{ gap: `${fluid.navGap}px` }}
               className="flex items-center justify-center"
             >
-              {CENTER_NAV_ITEMS.map(({ id, label, labelWidthPx, Icon }, idx) => {
+              {APP_ROUTES.map((route, idx) => {
+                const { id, navLabel: label, labelWidthPx, icon, isCenterHome, tooltip } = route;
+                const Icon = AppIcons[icon];
                 const active = activePage === id;
-                const isCenterHome = id === "home";
-                const titleText =
-                  id === "pets" ? "伙伴（左键打开 · 右键一键启停）" : label;
+                const titleText = tooltip ?? label;
                 const padX = (isCenterHome ? 18 : 16) * fluid.labelT;
                 const textMargin = 7 * fluid.labelT;
                 const textMaxW = labelWidthPx * fluid.labelT;

@@ -169,10 +169,7 @@ export function PetOverlayWindowApp() {
     <div className="flex h-full w-full flex-col items-center justify-center bg-transparent select-none">
       <div className="relative flex flex-col items-center">
         {speechBubble && bubble && (
-          <div
-            style={{ boxShadow: "var(--mio-shadow-float)" }}
-            className="mb-1.5 max-w-[240px] rounded-[14px] border border-[var(--mio-border)] bg-[var(--mio-surface)] px-3 py-1 text-center text-[12px] text-[var(--mio-text)]"
-          >
+          <div className="mio-slot-float mb-1.5 max-w-[240px] rounded-[14px] px-3 py-1 text-center text-[12px] text-[var(--mio-text)]">
             <span className="line-clamp-2">{bubble}</span>
           </div>
         )}
@@ -195,10 +192,7 @@ export function PetOverlayWindowApp() {
         />
 
         {menuOpen && (
-          <div
-            style={{ boxShadow: "var(--mio-shadow-float)" }}
-            className="mio-glass mt-1 flex items-center gap-1 rounded-full p-1"
-          >
+          <div className="mio-slot-float mt-1 flex items-center gap-1 rounded-full p-1">
             <IconButton
               label="互动一下"
               size="sm"

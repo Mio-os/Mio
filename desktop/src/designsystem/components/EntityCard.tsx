@@ -8,7 +8,8 @@ interface EntityCardProps extends HTMLAttributes<HTMLDivElement> {
 }
 
 /**
- * 全站唯一标准列表/面板卡片（对齐安卓端 `EntityCard`）。
+ * 全站唯一标准列表/面板卡片（对齐安卓端 `EntityCard`）：
+ * 统一认领 `card` 材质槽，自动随全局「毛玻璃 / 细颗粒 / 极简纯色」材质包一致联动。
  */
 export function EntityCard({
   children,
@@ -24,20 +25,20 @@ export function EntityCard({
 
   return (
     <div
-      style={{
-        boxShadow: active
-          ? "var(--mio-highlight-top), 0 6px 18px -6px color-mix(in srgb, var(--mio-accent) 26%, transparent)"
-          : "var(--mio-highlight-top), var(--mio-shadow-card)",
-        ...style,
-      }}
-      className={`rounded-[16px] border transition-colors ${padClass} ${
+      style={
         active
-          ? "border-[var(--mio-accent)]/60 bg-[var(--mio-accent-soft)]/35"
-          : "border-[var(--mio-border)]/80 bg-[var(--mio-surface)]/92"
-      } ${
-        interactive
-          ? "mio-tactile cursor-pointer"
-          : ""
+          ? {
+              background:
+                "color-mix(in srgb, var(--mio-accent-soft) 36%, var(--mio-slot-card-bg))",
+              borderColor: "color-mix(in srgb, var(--mio-accent) 60%, transparent)",
+              boxShadow:
+                "var(--mio-highlight-top), 0 6px 18px -6px color-mix(in srgb, var(--mio-accent) 26%, transparent)",
+              ...style,
+            }
+          : style
+      }
+      className={`mio-slot-card rounded-[16px] ${padClass} ${
+        interactive ? "mio-tactile cursor-pointer" : ""
       } ${className}`}
       {...rest}
     >

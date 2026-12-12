@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { M3SchemeVariant, SavedCustomTheme } from "@/designsystem/theme/m3Generator";
+import type { InkPackId } from "@/designsystem/theme/inkEngine";
 import {
   applyMioThemeToDocument,
   type ColorMode,
@@ -10,6 +11,7 @@ import {
 const KEY_PRESET = "mio.desktop.theme.preset";
 const KEY_MODE = "mio.desktop.theme.mode";
 const KEY_SURFACE = "mio.desktop.theme.surface";
+const KEY_INK_PACK = "mio.desktop.theme.inkPack";
 const KEY_CUSTOM_SEED = "mio.desktop.theme.customSeed";
 const KEY_M3_VARIANT = "mio.desktop.theme.m3Variant";
 const KEY_SAVED_THEMES = "mio.desktop.theme.savedCustom";
@@ -30,6 +32,14 @@ function readSurface(): SurfaceStyle {
   const v = localStorage.getItem(KEY_SURFACE);
   if (v === "glass" || v === "grain" || v === "clean") return v;
   return "glass";
+}
+
+function readInkPack(): InkPackId {
+  const v = localStorage.getItem(KEY_INK_PACK);
+  if (v === "standard" || v === "sunset_silk" || v === "aurora_mist" || v === "jade_ink") {
+    return v;
+  }
+  return "standard";
 }
 
 function readCustomSeed(): string | null {
@@ -66,12 +76,14 @@ interface ThemeState {
   presetId: ThemePresetId;
   colorMode: ColorMode;
   surfaceStyle: SurfaceStyle;
+  inkPackId: InkPackId;
   customSeedHex: string | null;
   m3Variant: M3SchemeVariant;
   savedCustomThemes: SavedCustomTheme[];
   setPresetId: (id: ThemePresetId) => void;
   setColorMode: (mode: ColorMode) => void;
   setSurfaceStyle: (style: SurfaceStyle) => void;
+  setInkPackId: (id: InkPackId) => void;
   setCustomTheme: (seedHex: string, variant?: M3SchemeVariant) => void;
   setM3Variant: (variant: M3SchemeVariant) => void;
   saveCustomTheme: (name: string, seedHex: string, variant: M3SchemeVariant) => void;
@@ -83,6 +95,7 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
   presetId: readPreset(),
   colorMode: readMode(),
   surfaceStyle: readSurface(),
+  inkPackId: readInkPack(),
   customSeedHex: readCustomSeed(),
   m3Variant: readVariant(),
   savedCustomThemes: readSavedThemes(),
@@ -91,21 +104,29 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
     localStorage.setItem(KEY_PRESET, presetId);
     localStorage.removeItem(KEY_CUSTOM_SEED);
     set({ presetId, customSeedHex: null });
-    applyMioThemeToDocument(presetId, get().colorMode, get().surfaceStyle, null, get().m3Variant);
+    const s = get();
+    applyMioThemeToDocument(presetId, s.colorMode, s.surfaceStyle, null, s.m3Variant, s.inkPackId);
   },
 
   setColorMode(colorMode) {
     localStorage.setItem(KEY_MODE, colorMode);
     set({ colorMode });
     const s = get();
-    applyMioThemeToDocument(s.presetId, colorMode, s.surfaceStyle, s.customSeedHex, s.m3Variant);
+    applyMioThemeToDocument(s.presetId, colorMode, s.surfaceStyle, s.customSeedHex, s.m3Variant, s.inkPackId);
   },
 
   setSurfaceStyle(surfaceStyle) {
     localStorage.setItem(KEY_SURFACE, surfaceStyle);
     set({ surfaceStyle });
     const s = get();
-    applyMioThemeToDocument(s.presetId, s.colorMode, surfaceStyle, s.customSeedHex, s.m3Variant);
+    applyMioThemeToDocument(s.presetId, s.colorMode, surfaceStyle, s.customSeedHex, s.m3Variant, s.inkPackId);
+  },
+
+  setInkPackId(inkPackId) {
+    localStorage.setItem(KEY_INK_PACK, inkPackId);
+    set({ inkPackId });
+    const s = get();
+    applyMioThemeToDocument(s.presetId, s.colorMode, s.surfaceStyle, s.customSeedHex, s.m3Variant, inkPackId);
   },
 
   setCustomTheme(seedHex, variant) {
@@ -114,14 +135,14 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
     localStorage.setItem(KEY_M3_VARIANT, nextVariant);
     set({ customSeedHex: seedHex, m3Variant: nextVariant });
     const s = get();
-    applyMioThemeToDocument(s.presetId, s.colorMode, s.surfaceStyle, seedHex, nextVariant);
+    applyMioThemeToDocument(s.presetId, s.colorMode, s.surfaceStyle, seedHex, nextVariant, s.inkPackId);
   },
 
   setM3Variant(m3Variant) {
     localStorage.setItem(KEY_M3_VARIANT, m3Variant);
     set({ m3Variant });
     const s = get();
-    applyMioThemeToDocument(s.presetId, s.colorMode, s.surfaceStyle, s.customSeedHex, m3Variant);
+    applyMioThemeToDocument(s.presetId, s.colorMode, s.surfaceStyle, s.customSeedHex, m3Variant, s.inkPackId);
   },
 
   saveCustomTheme(name, seedHex, variant) {
@@ -137,7 +158,7 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
     localStorage.setItem(KEY_M3_VARIANT, variant);
     set({ savedCustomThemes: next, customSeedHex: seedHex, m3Variant: variant });
     const s = get();
-    applyMioThemeToDocument(s.presetId, s.colorMode, s.surfaceStyle, seedHex, variant);
+    applyMioThemeToDocument(s.presetId, s.colorMode, s.surfaceStyle, seedHex, variant, s.inkPackId);
   },
 
   deleteCustomTheme(id) {
@@ -148,6 +169,6 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
 
   syncDocument() {
     const s = get();
-    applyMioThemeToDocument(s.presetId, s.colorMode, s.surfaceStyle, s.customSeedHex, s.m3Variant);
+    applyMioThemeToDocument(s.presetId, s.colorMode, s.surfaceStyle, s.customSeedHex, s.m3Variant, s.inkPackId);
   },
 }));

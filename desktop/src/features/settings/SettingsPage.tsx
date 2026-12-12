@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { ErrorBoundary } from "@/designsystem/components/ErrorBoundary";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { useNavStore, type SettingsSectionId } from "@/store/navStore";
-import { findSectionLabel, SettingsTreeNav } from "./SettingsTreeNav";
+import { useNavStore } from "@/store/navStore";
+import { findSettingsSectionLabel, getSettingsCreateLabel } from "@/shell/routeRegistry";
+import { SettingsTreeNav } from "./SettingsTreeNav";
 import { AppearanceSection } from "./sections/AppearanceSection";
 import { AssistantsSection } from "./sections/AssistantsSection";
 import { AutomationSection } from "./sections/AutomationSection";
@@ -24,26 +25,6 @@ import { VideoProvidersSection } from "./sections/VideoProvidersSection";
 import { VoiceProvidersSection } from "./sections/VoiceProvidersSection";
 import { WorkEnvSection } from "./sections/WorkEnvSection";
 
-const CREATABLE_SECTIONS: Readonly<Partial<Record<SettingsSectionId, string>>> = {
-  appearance_theme: "新建自定义主题",
-  nodes: "新建服务器节点",
-  providers_general: "新建通用模型提供商",
-  providers_image: "新建图像生成渠道",
-  providers_asr: "新建语音识别渠道",
-  providers_tts: "新建语音合成渠道",
-  providers_video: "新建视频生成渠道",
-  assistants: "新建角色卡",
-  prompts_presets: "新建提示预设",
-  prompts_regex: "新建显示正则",
-  tools_mcp: "新建 MCP 服务",
-  tools_plugins: "安装插件",
-  skills: "新建技能",
-  knowledge: "新建知识库",
-  memory: "新建记忆",
-  workenv: "新建脚本容器",
-  automation: "新建自动化任务",
-};
-
 interface SettingsPageProps {
   onBack: () => void;
   onConnect: () => void;
@@ -62,13 +43,13 @@ export function SettingsPage({ onConnect }: SettingsPageProps) {
     detailScrollRef.current?.scrollTo({ top: 0 });
   }, [section]);
 
-  const activeLabel = findSectionLabel(section);
-  const createLabel = CREATABLE_SECTIONS[section];
+  const activeLabel = findSettingsSectionLabel(section);
+  const createLabel = getSettingsCreateLabel(section);
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
-      {/* 左列独立滚动区：悬浮圆角毛玻璃树形导航（与主聊天悬浮侧栏统一视觉语言） */}
-      <div className="my-2.5 ml-2.5 w-[248px] shrink-0 overflow-y-auto rounded-[18px] mio-glass px-3.5 py-4">
+      {/* 左列独立滚动区：统一认领 panel 材质槽（与主聊天悬浮侧栏 100% 同源） */}
+      <div className="my-2.5 ml-2.5 w-[248px] shrink-0 overflow-y-auto rounded-[18px] mio-slot-panel px-3.5 py-4">
         <SettingsTreeNav activeSection={section} onSelectSection={setSection} />
       </div>
 
@@ -76,7 +57,7 @@ export function SettingsPage({ onConnect }: SettingsPageProps) {
       <div ref={detailScrollRef} className="min-w-0 flex-1 overflow-y-auto px-6 py-6">
         <div className="mx-auto flex w-full max-w-[var(--mio-page-column)] flex-col gap-4">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="m-0 text-[16px] font-semibold tracking-tight text-[var(--mio-text)]">
+            <h2 className="mio-ink-heading m-0 text-[16px] font-semibold tracking-tight">
               {activeLabel}
             </h2>
             {createLabel && (

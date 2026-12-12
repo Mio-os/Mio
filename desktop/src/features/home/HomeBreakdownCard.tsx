@@ -46,10 +46,7 @@ export function HomeBreakdownCard({ models, assistants }: HomeBreakdownCardProps
   );
 
   return (
-    <div
-      style={{ boxShadow: "var(--mio-shadow-card)" }}
-      className="flex flex-col gap-3.5 rounded-[20px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface)] p-5"
-    >
+    <div className="mio-slot-card flex flex-col gap-3.5 rounded-[20px] p-5">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <AppIcons.Layers className="h-[18px] w-[18px] text-[var(--mio-accent)]" />
