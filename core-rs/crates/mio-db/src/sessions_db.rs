@@ -51,7 +51,7 @@ pub fn list_sessions(
     };
     if !rows.is_empty() {
         let mut cfg_stmt = conn.prepare(
-            "SELECT owner_id, baseline_json, overrides_json FROM agent_config WHERE scope = 'SESSION'",
+            "SELECT owner_id, COALESCE(baseline_json, '{}'), overrides_json FROM agent_config WHERE scope = 'SESSION'",
         )?;
         let mut cfg_map: std::collections::HashMap<String, serde_json::Value> =
             std::collections::HashMap::new();
@@ -280,7 +280,7 @@ pub fn branch_session(conn: &Connection, source_id: &str) -> Result<Option<Strin
     let mut msg_rows: Vec<RawMessageRow> = Vec::new();
     {
         let mut stmt = tx.prepare(
-            "SELECT id, role, slot_id, slot_order, version_index, is_selected, preview, source, receipt_placement, model_id, created_at, finished_at, stats_json
+            "SELECT id, role, slot_id, slot_order, version_index, is_selected, preview, source, receipt_placement, model_id, created_at, finished_at, COALESCE(stats_json, '')
              FROM message WHERE session_id = ?1 ORDER BY slot_order ASC, version_index ASC",
         )?;
         let rows = stmt.query_map(params![source_id], |r| {
@@ -371,7 +371,7 @@ pub fn get_agent_config(
 ) -> Result<Option<serde_json::Value>, DbError> {
     let row: Option<(String, String)> = conn
         .query_row(
-            "SELECT baseline_json, overrides_json FROM agent_config WHERE scope = ?1 AND owner_id = ?2",
+            "SELECT COALESCE(baseline_json, '{}'), overrides_json FROM agent_config WHERE scope = ?1 AND owner_id = ?2",
             params![scope, owner_id],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )

@@ -110,7 +110,7 @@ pub fn compute_usage_stats(conn: &Connection) -> Result<UsageStats, DbError> {
 
     {
         let mut stmt = conn.prepare(
-            "SELECT session_id, role, model_id, created_at, stats_json FROM message",
+            "SELECT session_id, role, model_id, created_at, COALESCE(stats_json, '') FROM message",
         )?;
         let rows = stmt.query_map([], |r| {
             Ok((

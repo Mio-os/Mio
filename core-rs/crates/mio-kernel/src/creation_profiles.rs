@@ -1,6 +1,7 @@
 //! 语音与创作库配置及任务存储（严格对齐 JVM `VoiceAndCreationRoutes.kt` 全部 33 个路由）。
 
 use crate::runner::now_epoch_ms;
+use mio_db::MioDb;
 use mio_llm::multimodal::{
     comfy_submit_prompt, generate_image, inject_comfy_placeholders, synthesize_speech,
     transcribe_audio,
@@ -22,6 +23,7 @@ use uuid::Uuid;
 pub struct CreationProfileStore {
     root: PathBuf,
     videos_dir: PathBuf,
+    db: MioDb,
     llm: LlmClient,
     voice_profiles: Arc<Mutex<Vec<Value>>>,
     image_profiles: Arc<Mutex<Vec<AdvancedImageAccessDto>>>,
@@ -31,18 +33,23 @@ pub struct CreationProfileStore {
 }
 
 impl CreationProfileStore {
-    pub fn open(data_dir: &Path, llm: LlmClient) -> Self {
+    pub fn open(data_dir: &Path, db: MioDb, llm: LlmClient) -> Self {
         let root = data_dir.join("creation");
         let videos_dir = root.join("videos");
         let _ = fs::create_dir_all(&videos_dir);
+        let voice_profiles = load_db_profiles::<Value>(&db, "VOICE");
+        let image_profiles = load_db_profiles::<AdvancedImageAccessDto>(&db, "IMAGE");
+        let video_profiles = load_db_profiles::<VideoAccessDto>(&db, "VIDEO");
+        let video_tasks = db.list_video_tasks().unwrap_or_default();
         Self {
-            voice_profiles: Arc::new(Mutex::new(load_json(&root.join("voice_profiles.json")))),
-            image_profiles: Arc::new(Mutex::new(load_json(&root.join("image_profiles.json")))),
-            video_profiles: Arc::new(Mutex::new(load_json(&root.join("video_profiles.json")))),
+            voice_profiles: Arc::new(Mutex::new(voice_profiles)),
+            image_profiles: Arc::new(Mutex::new(image_profiles)),
+            video_profiles: Arc::new(Mutex::new(video_profiles)),
             comfy_jobs: Arc::new(Mutex::new(load_json(&root.join("comfy_jobs.json")))),
-            video_tasks: Arc::new(Mutex::new(load_json(&root.join("video_tasks.json")))),
+            video_tasks: Arc::new(Mutex::new(video_tasks)),
             root,
             videos_dir,
+            db,
             llm,
         }
     }
@@ -54,9 +61,25 @@ impl CreationProfileStore {
     }
 
     pub fn save_voice_profiles(&self, profiles: Vec<Value>) -> Result<(), String> {
+        let items: Vec<(String, String)> = profiles
+            .iter()
+            .enumerate()
+            .map(|(idx, v)| {
+                let raw_id = profile_id(v);
+                let id = if raw_id.is_empty() {
+                    format!("voice_{idx}")
+                } else {
+                    format!("voice:{raw_id}")
+                };
+                (id, serde_json::to_string(v).unwrap_or_else(|_| "{}".into()))
+            })
+            .collect();
+        self.db
+            .replace_media_profiles_of_kind("VOICE", &items)
+            .map_err(|e| e.to_string())?;
         let mut g = self.voice_profiles.lock().unwrap();
         *g = profiles;
-        save_json(&self.root.join("voice_profiles.json"), &*g)
+        Ok(())
     }
 
     pub async fn transcribe_asr(
@@ -243,19 +266,24 @@ impl CreationProfileStore {
 
     pub fn save_image_profile(&self, access: AdvancedImageAccessDto) -> Result<(), String> {
         let id = profile_id(&access.profile);
+        let payload = serde_json::to_string(&access).map_err(|e| e.to_string())?;
+        self.db
+            .upsert_media_profile(&id, "IMAGE", &payload)
+            .map_err(|e| e.to_string())?;
         let mut g = self.image_profiles.lock().unwrap();
         if let Some(existing) = g.iter_mut().find(|a| profile_id(&a.profile) == id) {
             *existing = access;
         } else {
             g.push(access);
         }
-        save_json(&self.root.join("image_profiles.json"), &*g)
+        Ok(())
     }
 
     pub fn delete_image_profile(&self, id: &str) -> Result<(), String> {
+        self.db.delete_media_profile(id).map_err(|e| e.to_string())?;
         let mut g = self.image_profiles.lock().unwrap();
         g.retain(|a| profile_id(&a.profile) != id);
-        save_json(&self.root.join("image_profiles.json"), &*g)
+        Ok(())
     }
 
     pub async fn generate_simple_image_bytes(
@@ -502,19 +530,24 @@ impl CreationProfileStore {
 
     pub fn save_video_profile(&self, access: VideoAccessDto) -> Result<(), String> {
         let id = profile_id(&access.profile);
+        let payload = serde_json::to_string(&access).map_err(|e| e.to_string())?;
+        self.db
+            .upsert_media_profile(&id, "VIDEO", &payload)
+            .map_err(|e| e.to_string())?;
         let mut g = self.video_profiles.lock().unwrap();
         if let Some(existing) = g.iter_mut().find(|a| profile_id(&a.profile) == id) {
             *existing = access;
         } else {
             g.push(access);
         }
-        save_json(&self.root.join("video_profiles.json"), &*g)
+        Ok(())
     }
 
     pub fn delete_video_profile(&self, id: &str) -> Result<(), String> {
+        self.db.delete_media_profile(id).map_err(|e| e.to_string())?;
         let mut g = self.video_profiles.lock().unwrap();
         g.retain(|a| profile_id(&a.profile) != id);
-        save_json(&self.root.join("video_profiles.json"), &*g)
+        Ok(())
     }
 
     pub fn video_profile_workflow(&self, profile_id_str: &str) -> Option<Value> {
@@ -587,9 +620,11 @@ impl CreationProfileStore {
             width: 0,
             height: 0,
         };
+        self.db
+            .upsert_video_task(&task, &req.profile_id)
+            .map_err(|e| e.to_string())?;
         let mut g = self.video_tasks.lock().unwrap();
         g.insert(0, task.clone());
-        let _ = save_json(&self.root.join("video_tasks.json"), &*g);
         Ok(task)
     }
 
@@ -598,8 +633,8 @@ impl CreationProfileStore {
         if let Some(t) = g.iter_mut().find(|x| x.id == id) {
             t.phase = "PAUSED".to_string();
             t.updated = now_epoch_ms();
+            let _ = self.db.upsert_video_task(t, "");
         }
-        let _ = save_json(&self.root.join("video_tasks.json"), &*g);
     }
 
     pub fn resume_video_task(&self, id: &str) {
@@ -607,14 +642,14 @@ impl CreationProfileStore {
         if let Some(t) = g.iter_mut().find(|x| x.id == id) {
             t.phase = "RUNNING".to_string();
             t.updated = now_epoch_ms();
+            let _ = self.db.upsert_video_task(t, "");
         }
-        let _ = save_json(&self.root.join("video_tasks.json"), &*g);
     }
 
     pub fn delete_video_task(&self, id: &str) {
         let mut g = self.video_tasks.lock().unwrap();
         g.retain(|x| x.id != id);
-        let _ = save_json(&self.root.join("video_tasks.json"), &*g);
+        let _ = self.db.delete_video_task(id);
         let _ = fs::remove_file(self.videos_dir.join(format!("{id}.mp4")));
     }
 
@@ -642,6 +677,14 @@ fn gemini_effective_base(profile: &Value) -> String {
         .or_else(|| raw.strip_suffix("/v1"))
         .unwrap_or(raw)
         .to_string()
+}
+
+fn load_db_profiles<T: serde::de::DeserializeOwned>(db: &MioDb, kind: &str) -> Vec<T> {
+    db.list_media_profiles(kind)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|(_, payload)| serde_json::from_str::<T>(&payload).ok())
+        .collect()
 }
 
 fn load_json<T: serde::de::DeserializeOwned + Default>(path: &Path) -> T {

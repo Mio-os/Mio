@@ -185,7 +185,7 @@ pub fn list_message_versions(
     };
     let mut stmt = conn.prepare(
         "SELECT id, session_id, role, slot_id, slot_order, version_index, is_selected,
-                preview, source, receipt_placement, model_id, created_at, finished_at, stats_json
+                preview, source, receipt_placement, model_id, created_at, finished_at, COALESCE(stats_json, '')
          FROM message WHERE slot_id = ?1 ORDER BY version_index ASC, created_at ASC",
     )?;
     let rows: Vec<MessageRow> = stmt
@@ -215,7 +215,7 @@ pub fn is_attachment_referenced(conn: &Connection, path: &str) -> Result<bool, D
 pub(super) fn load_row_by_id(conn: &Connection, id: &str) -> Result<Option<MessageRow>, DbError> {
     conn.query_row(
         "SELECT id, session_id, role, slot_id, slot_order, version_index, is_selected,
-                preview, source, receipt_placement, model_id, created_at, finished_at, stats_json
+                preview, source, receipt_placement, model_id, created_at, finished_at, COALESCE(stats_json, '')
          FROM message WHERE id = ?1",
         params![id],
         map_message_row,
@@ -227,7 +227,7 @@ pub(super) fn load_row_by_id(conn: &Connection, id: &str) -> Result<Option<Messa
 fn load_session_rows(conn: &Connection, session_id: &str) -> Result<Vec<MessageRow>, DbError> {
     let mut stmt = conn.prepare(
         "SELECT id, session_id, role, slot_id, slot_order, version_index, is_selected,
-                preview, source, receipt_placement, model_id, created_at, finished_at, stats_json
+                preview, source, receipt_placement, model_id, created_at, finished_at, COALESCE(stats_json, '')
          FROM message WHERE session_id = ?1
          ORDER BY slot_order ASC, version_index ASC, created_at ASC",
     )?;

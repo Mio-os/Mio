@@ -1,20 +1,22 @@
 pub mod blob_store;
 pub mod cipher;
 mod entities;
+mod extras;
 mod messages;
 mod messages_write;
 mod presets;
-mod schema;
+pub mod schema;
 mod sessions_db;
 mod stats;
 mod tools;
 
 pub use cipher::{ApiKeyCipher, KeyProtector};
+pub use schema::{ROOM_IDENTITY_HASH, ROOM_SCHEMA_VERSION};
 use crate::blob_store::{MessagePartBlobStore, DIR_NAME};
 use mio_model::{
-    Assistant, ChatMessage, ChatMessagePart, ChatSession, McpServer, ModelInfo, Provider,
-    RegexGroup, RegexScript, SelectionDto, SessionPermission, SessionTimeline, SetSelectionDto,
-    TavernPreset, TimelineWindow, TimelineWindowRequest,
+    Assistant, AutomationTask, ChatMessage, ChatMessagePart, ChatSession, McpServer, ModelInfo,
+    Provider, RegexGroup, RegexScript, SelectionDto, SessionPermission, SessionTimeline,
+    SetSelectionDto, TavernPreset, TimelineWindow, TimelineWindowRequest, VideoTaskDto,
 };
 use rusqlite::{Connection, OpenFlags};
 use std::path::{Path, PathBuf};
@@ -439,6 +441,51 @@ impl MioDb {
     ) -> Result<(), DbError> {
         self.with_conn(|c| tools::set_session_permission(c, session_id, mode, grant_id))
     }
+
+    // ---- Automation Tasks / Media Profiles / Video Tasks (Room v1 parity) ----
+    pub fn list_automation_tasks(&self) -> Result<Vec<AutomationTask>, DbError> {
+        self.with_conn(extras::list_automation_tasks)
+    }
+    pub fn upsert_automation_task(&self, task: &AutomationTask) -> Result<(), DbError> {
+        self.with_conn(|c| extras::upsert_automation_task(c, task))
+    }
+    pub fn delete_automation_task(&self, id: &str) -> Result<bool, DbError> {
+        self.with_conn(|c| extras::delete_automation_task(c, id))
+    }
+    pub fn list_media_profiles(&self, kind: &str) -> Result<Vec<(String, String)>, DbError> {
+        self.with_conn(|c| extras::list_media_profiles(c, kind))
+    }
+    pub fn upsert_media_profile(
+        &self,
+        id: &str,
+        kind: &str,
+        payload_json: &str,
+    ) -> Result<(), DbError> {
+        self.with_conn(|c| extras::upsert_media_profile(c, id, kind, payload_json))
+    }
+    pub fn delete_media_profile(&self, id: &str) -> Result<(), DbError> {
+        self.with_conn(|c| extras::delete_media_profile(c, id))
+    }
+    pub fn replace_media_profiles_of_kind(
+        &self,
+        kind: &str,
+        items: &[(String, String)],
+    ) -> Result<(), DbError> {
+        self.with_conn(|c| extras::replace_media_profiles_of_kind(c, kind, items))
+    }
+    pub fn list_video_tasks(&self) -> Result<Vec<VideoTaskDto>, DbError> {
+        self.with_conn(extras::list_video_tasks)
+    }
+    pub fn upsert_video_task(
+        &self,
+        task: &VideoTaskDto,
+        profile_id: &str,
+    ) -> Result<(), DbError> {
+        self.with_conn(|c| extras::upsert_video_task(c, task, profile_id))
+    }
+    pub fn delete_video_task(&self, id: &str) -> Result<(), DbError> {
+        self.with_conn(|c| extras::delete_video_task(c, id))
+    }
 }
 
 #[cfg(test)]
@@ -573,5 +620,52 @@ mod tests {
         .unwrap();
         let sel = db.get_selection().unwrap();
         assert_eq!(sel.session_id, "s1");
+    }
+
+    #[test]
+    fn schema_matches_room_v1_exact_19_tables_and_identity_hash() {
+        let db = MioDb::open_in_memory().unwrap();
+        let (tables, version, hash) = db
+            .with_conn(|c| {
+                let mut stmt =
+                    c.prepare("SELECT name FROM sqlite_master WHERE type='table'")?;
+                let names: std::collections::BTreeSet<String> = stmt
+                    .query_map([], |r| r.get(0))?
+                    .collect::<Result<_, _>>()?;
+                let ver: i32 = c.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+                let hash: String = c.query_row(
+                    "SELECT identity_hash FROM room_master_table WHERE id = 42",
+                    [],
+                    |r| r.get(0),
+                )?;
+                Ok((names, ver, hash))
+            })
+            .unwrap();
+        assert_eq!(version, ROOM_SCHEMA_VERSION);
+        assert_eq!(hash, ROOM_IDENTITY_HASH);
+        for expected in [
+            "assistant",
+            "provider",
+            "model",
+            "session",
+            "agent_config",
+            "message",
+            "message_part",
+            "mcp_server",
+            "presets",
+            "preset_entries",
+            "regex_scripts",
+            "regex_groups",
+            "automation_tasks",
+            "automation_round_cursors",
+            "run_terminal",
+            "video_task",
+            "session_permission",
+            "media_profile",
+            "server_setting",
+            "room_master_table",
+        ] {
+            assert!(tables.contains(expected), "missing table: {expected}");
+        }
     }
 }

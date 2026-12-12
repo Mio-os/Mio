@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "9fa38775d3d0f49d61a53bab9be94847",
+    "identityHash": "27d37e7596f1bcbfebbba75182f9e1e6",
     "entities": [
       {
         "tableName": "assistant",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `avatar` TEXT NOT NULL, `description` TEXT NOT NULL, `personality` TEXT NOT NULL, `scenario` TEXT NOT NULL, `first_message` TEXT NOT NULL, `mes_examples` TEXT NOT NULL, `alternate_greetings` TEXT NOT NULL, `background` TEXT NOT NULL, `use_gradient_background` INTEGER NOT NULL, `background_opacity` REAL NOT NULL, `sort_order` INTEGER NOT NULL, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `avatar` TEXT NOT NULL, `description` TEXT NOT NULL, `personality` TEXT NOT NULL, `scenario` TEXT NOT NULL, `first_message` TEXT NOT NULL, `mes_examples` TEXT NOT NULL, `alternate_greetings` TEXT NOT NULL, `sort_order` INTEGER NOT NULL, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -60,24 +60,6 @@
             "fieldPath": "alternateGreetings",
             "columnName": "alternate_greetings",
             "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "background",
-            "columnName": "background",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "useGradientBackground",
-            "columnName": "use_gradient_background",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "backgroundOpacity",
-            "columnName": "background_opacity",
-            "affinity": "REAL",
             "notNull": true
           },
           {
@@ -303,7 +285,7 @@
       },
       {
         "tableName": "session",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `assistant_id` TEXT NOT NULL, `title` TEXT NOT NULL, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, `pinned` INTEGER NOT NULL, `parent_session_id` TEXT, `origin_message_id` TEXT, `session_type` TEXT NOT NULL, `depth` INTEGER NOT NULL, `workspace_cwd` TEXT NOT NULL, `workspace_binding_id` TEXT NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`assistant_id`) REFERENCES `assistant`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `assistant_id` TEXT, `title` TEXT NOT NULL, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, `pinned` INTEGER NOT NULL, `parent_session_id` TEXT, `origin_message_id` TEXT, `session_type` TEXT NOT NULL, `depth` INTEGER NOT NULL, `workspace_cwd` TEXT NOT NULL, `workspace_binding_id` TEXT NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`assistant_id`) REFERENCES `assistant`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )",
         "fields": [
           {
             "fieldPath": "id",
@@ -314,8 +296,7 @@
           {
             "fieldPath": "assistantId",
             "columnName": "assistant_id",
-            "affinity": "TEXT",
-            "notNull": true
+            "affinity": "TEXT"
           },
           {
             "fieldPath": "title",
@@ -405,7 +386,7 @@
         "foreignKeys": [
           {
             "table": "assistant",
-            "onDelete": "CASCADE",
+            "onDelete": "SET NULL",
             "onUpdate": "NO ACTION",
             "columns": [
               "assistant_id"
@@ -945,213 +926,8 @@
         ]
       },
       {
-        "tableName": "world_books",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `owner_assistant_id` TEXT, `enabled` INTEGER NOT NULL, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`owner_assistant_id`) REFERENCES `assistant`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
-        "fields": [
-          {
-            "fieldPath": "id",
-            "columnName": "id",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "name",
-            "columnName": "name",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "ownerAssistantId",
-            "columnName": "owner_assistant_id",
-            "affinity": "TEXT"
-          },
-          {
-            "fieldPath": "enabled",
-            "columnName": "enabled",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "createdAt",
-            "columnName": "created_at",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "updatedAt",
-            "columnName": "updated_at",
-            "affinity": "INTEGER",
-            "notNull": true
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": false,
-          "columnNames": [
-            "id"
-          ]
-        },
-        "indices": [
-          {
-            "name": "index_world_books_owner_assistant_id",
-            "unique": false,
-            "columnNames": [
-              "owner_assistant_id"
-            ],
-            "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_world_books_owner_assistant_id` ON `${TABLE_NAME}` (`owner_assistant_id`)"
-          }
-        ],
-        "foreignKeys": [
-          {
-            "table": "assistant",
-            "onDelete": "CASCADE",
-            "onUpdate": "NO ACTION",
-            "columns": [
-              "owner_assistant_id"
-            ],
-            "referencedColumns": [
-              "id"
-            ]
-          }
-        ]
-      },
-      {
-        "tableName": "world_book_entries",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`world_book_id` TEXT NOT NULL, `entry_id` TEXT NOT NULL, `title` TEXT NOT NULL, `keys_json` TEXT NOT NULL, `keysecondary_json` TEXT NOT NULL, `content` TEXT NOT NULL, `enabled` INTEGER NOT NULL, `constant` INTEGER NOT NULL, `selective` INTEGER NOT NULL, `selective_logic` INTEGER NOT NULL, `position` INTEGER NOT NULL, `depth` INTEGER NOT NULL, `role` INTEGER NOT NULL, `sort_order` INTEGER NOT NULL, `probability` INTEGER NOT NULL, `use_probability` INTEGER NOT NULL, `case_sensitive` INTEGER NOT NULL, `match_whole_words` INTEGER NOT NULL, PRIMARY KEY(`world_book_id`, `entry_id`), FOREIGN KEY(`world_book_id`) REFERENCES `world_books`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
-        "fields": [
-          {
-            "fieldPath": "worldBookId",
-            "columnName": "world_book_id",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "entryId",
-            "columnName": "entry_id",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "title",
-            "columnName": "title",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "keysJson",
-            "columnName": "keys_json",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "keysecondaryJson",
-            "columnName": "keysecondary_json",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "content",
-            "columnName": "content",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "enabled",
-            "columnName": "enabled",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "constant",
-            "columnName": "constant",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "selective",
-            "columnName": "selective",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "selectiveLogic",
-            "columnName": "selective_logic",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "position",
-            "columnName": "position",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "depth",
-            "columnName": "depth",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "role",
-            "columnName": "role",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "sortOrder",
-            "columnName": "sort_order",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "probability",
-            "columnName": "probability",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "useProbability",
-            "columnName": "use_probability",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "caseSensitive",
-            "columnName": "case_sensitive",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "matchWholeWords",
-            "columnName": "match_whole_words",
-            "affinity": "INTEGER",
-            "notNull": true
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": false,
-          "columnNames": [
-            "world_book_id",
-            "entry_id"
-          ]
-        },
-        "foreignKeys": [
-          {
-            "table": "world_books",
-            "onDelete": "CASCADE",
-            "onUpdate": "NO ACTION",
-            "columns": [
-              "world_book_id"
-            ],
-            "referencedColumns": [
-              "id"
-            ]
-          }
-        ]
-      },
-      {
         "tableName": "regex_scripts",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `group_id` TEXT, `sort_order` INTEGER NOT NULL, `find_regex` TEXT NOT NULL, `replace_string` TEXT NOT NULL, `trim_strings_json` TEXT NOT NULL, `placement_json` TEXT NOT NULL, `disabled` INTEGER NOT NULL, `markdown_only` INTEGER NOT NULL, `prompt_only` INTEGER NOT NULL, `substitute_regex` INTEGER NOT NULL, `run_on_edit` INTEGER NOT NULL, `min_depth` INTEGER, `max_depth` INTEGER, `created_at` INTEGER NOT NULL, `preset_id` TEXT, `updated_at` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`preset_id`) REFERENCES `presets`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`group_id`) REFERENCES `regex_groups`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `group_id` TEXT, `sort_order` INTEGER NOT NULL, `find_regex` TEXT NOT NULL, `replace_string` TEXT NOT NULL, `trim_strings_json` TEXT NOT NULL, `placement_json` TEXT NOT NULL, `disabled` INTEGER NOT NULL, `min_depth` INTEGER, `max_depth` INTEGER, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`group_id`) REFERENCES `regex_groups`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "id",
@@ -1207,30 +983,6 @@
             "notNull": true
           },
           {
-            "fieldPath": "markdownOnly",
-            "columnName": "markdown_only",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "promptOnly",
-            "columnName": "prompt_only",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "substituteRegex",
-            "columnName": "substitute_regex",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "runOnEdit",
-            "columnName": "run_on_edit",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
             "fieldPath": "minDepth",
             "columnName": "min_depth",
             "affinity": "INTEGER"
@@ -1245,11 +997,6 @@
             "columnName": "created_at",
             "affinity": "INTEGER",
             "notNull": true
-          },
-          {
-            "fieldPath": "presetId",
-            "columnName": "preset_id",
-            "affinity": "TEXT"
           },
           {
             "fieldPath": "updatedAt",
@@ -1274,30 +1021,9 @@
             ],
             "orders": [],
             "createSql": "CREATE INDEX IF NOT EXISTS `index_regex_scripts_group_id_sort_order` ON `${TABLE_NAME}` (`group_id`, `sort_order`)"
-          },
-          {
-            "name": "index_regex_scripts_preset_id_sort_order",
-            "unique": false,
-            "columnNames": [
-              "preset_id",
-              "sort_order"
-            ],
-            "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_regex_scripts_preset_id_sort_order` ON `${TABLE_NAME}` (`preset_id`, `sort_order`)"
           }
         ],
         "foreignKeys": [
-          {
-            "table": "presets",
-            "onDelete": "CASCADE",
-            "onUpdate": "NO ACTION",
-            "columns": [
-              "preset_id"
-            ],
-            "referencedColumns": [
-              "id"
-            ]
-          },
           {
             "table": "regex_groups",
             "onDelete": "CASCADE",
@@ -1375,42 +1101,6 @@
             ]
           }
         ]
-      },
-      {
-        "tableName": "flow",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `payload` TEXT NOT NULL, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, PRIMARY KEY(`id`))",
-        "fields": [
-          {
-            "fieldPath": "id",
-            "columnName": "id",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "payload",
-            "columnName": "payload",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "createdAt",
-            "columnName": "created_at",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "updatedAt",
-            "columnName": "updated_at",
-            "affinity": "INTEGER",
-            "notNull": true
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": false,
-          "columnNames": [
-            "id"
-          ]
-        }
       },
       {
         "tableName": "automation_tasks",
@@ -1939,7 +1629,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '9fa38775d3d0f49d61a53bab9be94847')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '27d37e7596f1bcbfebbba75182f9e1e6')"
     ]
   }
 }
