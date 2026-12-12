@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { SessionPermission, ThinkingLevelItem } from "@/api/types";
+import type { SessionPermission } from "@/api/types";
 import { Popover } from "@/designsystem/components/Popover";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import type { SessionConfigTab } from "./sessionConfig/SessionConfigModal";
@@ -7,10 +7,8 @@ import type { SessionConfigTab } from "./sessionConfig/SessionConfigModal";
 interface ConfigBoxPopoverProps {
   open: boolean;
   onClose: () => void;
-  modelName: string;
-  thinkingLevels: ThinkingLevelItem[];
-  thinkingIndex: number;
-  onChangeThinking: (index: number) => void;
+  hasActiveSession: boolean;
+  thinkingLabel: string;
   enabledLocalToolCount: number;
   permissionMode: SessionPermission;
   permissionChallengeId: string | null;
@@ -24,7 +22,7 @@ interface ConfigBoxPopoverProps {
   onCompressNow: () => void;
 }
 
-type SubPage = null | "thinking" | "permission";
+type SubPage = null | "permission";
 
 const PERMISSION_ITEMS: {
   id: SessionPermission;
@@ -61,10 +59,8 @@ function PermissionModeIcon({ mode }: { mode: SessionPermission }) {
 export function ConfigBoxPopover({
   open,
   onClose,
-  modelName,
-  thinkingLevels,
-  thinkingIndex,
-  onChangeThinking,
+  hasActiveSession,
+  thinkingLabel,
   enabledLocalToolCount,
   permissionMode,
   permissionChallengeId,
@@ -88,9 +84,8 @@ export function ConfigBoxPopover({
     onOpenSessionTab(tab);
   }
 
-  const thinkingLabel = thinkingLevels[thinkingIndex]?.label ?? thinkingLevels[0]?.label ?? "关闭";
   const permItem = PERMISSION_ITEMS.find((p) => p.id === permissionMode) ?? PERMISSION_ITEMS[1];
-  const toolValue = enabledLocalToolCount > 0 ? `${enabledLocalToolCount} 组已开` : "按需发现";
+  const toolValue = enabledLocalToolCount > 0 ? `${enabledLocalToolCount} 组工具` : "未启用工具";
 
   return (
     <Popover open={open} onClose={onClose} align="right" side="bottom" widthClass="w-[254px]">
@@ -100,18 +95,19 @@ export function ConfigBoxPopover({
             icon={<AppIcons.Thinking className="h-[18px] w-[18px]" />}
             title="思考"
             value={thinkingLabel}
-            onClick={() => setSubPage("thinking")}
+            onClick={() => openTab("thinking")}
           />
           <MenuRow
             icon={<AppIcons.Tool className="h-[18px] w-[18px]" />}
-            title="本地工具"
+            title="工具"
             value={toolValue}
             onClick={() => openTab("tools")}
           />
           <MenuRow
             icon={<PermissionModeIcon mode={permissionMode} />}
             title="权限"
-            value={permItem.label}
+            value={hasActiveSession ? permItem.label : "首条消息后"}
+            disabled={!hasActiveSession}
             onClick={() => setSubPage("permission")}
           />
           <MenuRow
@@ -120,15 +116,17 @@ export function ConfigBoxPopover({
             value={workspaceName || "工作区"}
             onClick={() => openTab("memory")}
           />
-          <MenuRow
-            icon={<AppIcons.Agent className="h-[18px] w-[18px]" />}
-            title="自动化"
-            onClick={() => openTab("automation")}
-          />
+          {hasActiveSession && (
+            <MenuRow
+              icon={<AppIcons.Agent className="h-[18px] w-[18px]" />}
+              title="自动化"
+              onClick={() => openTab("automation")}
+            />
+          )}
           <MenuRow
             icon={<AppIcons.Layers className="h-[18px] w-[18px]" />}
             title="绑定"
-            value={bindingSummary}
+            value={bindingSummary || "默认预设"}
             onClick={() => openTab("binding")}
           />
           <div className="my-1 h-px bg-[var(--mio-border)]/70" />
@@ -156,38 +154,6 @@ export function ConfigBoxPopover({
               {compressing ? "压缩中…" : "立即压缩"}
             </button>
           </div>
-        </div>
-      )}
-
-      {subPage === "thinking" && (
-        <div className="flex flex-col gap-1 p-1">
-          <SubHeader title="当前模型思考档位" onBack={() => setSubPage(null)} />
-          {modelName && (
-            <div className="truncate px-3 pb-1 text-[11px] text-[var(--mio-text-muted)]">
-              {modelName}
-            </div>
-          )}
-          {thinkingLevels.map((item, idx) => {
-            const active = idx === thinkingIndex;
-            return (
-              <button
-                key={`${item.label}-${idx}`}
-                type="button"
-                onClick={() => {
-                  onChangeThinking(idx);
-                  onClose();
-                }}
-                className={`mio-pressable flex w-full cursor-pointer items-center justify-between rounded-[11px] px-3 py-2 text-[13px] ${
-                  active
-                    ? "bg-[var(--mio-accent-soft)]/70 font-medium text-[var(--mio-accent-soft-fg)]"
-                    : "text-[var(--mio-text)]"
-                }`}
-              >
-                <span>{item.label}</span>
-                {active && <AppIcons.Copied className="h-4 w-4 text-[var(--mio-accent)]" />}
-              </button>
-            );
-          })}
         </div>
       )}
 
@@ -270,18 +236,21 @@ function MenuRow({
   icon,
   title,
   value,
+  disabled = false,
   onClick,
 }: {
   icon: React.ReactNode;
   title: string;
   value?: string;
+  disabled?: boolean;
   onClick: () => void;
 }) {
   return (
     <button
       type="button"
+      disabled={disabled}
       onClick={onClick}
-      className="mio-pressable flex w-full cursor-pointer items-center justify-between gap-2 rounded-[11px] px-3 py-2 text-left text-[13px] text-[var(--mio-text)]"
+      className="mio-pressable flex w-full cursor-pointer items-center justify-between gap-2 rounded-[11px] px-3 py-2 text-left text-[13px] text-[var(--mio-text)] disabled:cursor-not-allowed disabled:opacity-45"
     >
       <span className="flex min-w-0 items-center gap-2.5">
         <span className="shrink-0 text-[var(--mio-text-muted)]">{icon}</span>

@@ -290,10 +290,11 @@ export async function runSendMessage(
   };
   const prevMessages = get().messages;
 
+  const pendingKey = activeSid || "__new__";
   set((s) => ({
     messages: [...prevMessages, optimisticUser],
     bannerError: null,
-    ...(activeSid ? { generatingSessions: { ...s.generatingSessions, [activeSid]: true } } : {}),
+    generatingSessions: { ...s.generatingSessions, [pendingKey]: true },
   }));
 
   try {
@@ -309,7 +310,7 @@ export async function runSendMessage(
     if (!resp.accepted) {
       set((s) => {
         const nextGen = { ...s.generatingSessions };
-        if (activeSid) delete nextGen[activeSid];
+        delete nextGen[pendingKey];
         return {
           messages: prevMessages,
           generatingSessions: nextGen,
@@ -321,7 +322,16 @@ export async function runSendMessage(
 
     const targetSid = resp.sessionId || activeSid;
     if (targetSid) {
-      set({ activeSessionId: targetSid, activeRunId: resp.runId || null });
+      set((s) => {
+        const nextGen = { ...s.generatingSessions };
+        delete nextGen["__new__"];
+        nextGen[targetSid] = true;
+        return {
+          activeSessionId: targetSid,
+          activeRunId: resp.runId || null,
+          generatingSessions: nextGen,
+        };
+      });
       const [snap, sessions] = await Promise.all([
         client.watchSession(targetSid).catch(() => null),
         client.listSessions().catch(() => null),
@@ -340,7 +350,7 @@ export async function runSendMessage(
   } catch (err) {
     set((s) => {
       const nextGen = { ...s.generatingSessions };
-      if (activeSid) delete nextGen[activeSid];
+      delete nextGen[pendingKey];
       return {
         messages: prevMessages,
         generatingSessions: nextGen,

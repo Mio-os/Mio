@@ -2,6 +2,7 @@ import { useState } from "react";
 import { showToast } from "@/designsystem";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { isCanonicalLocalToolGroup } from "@/shared/tools/localToolMeta";
 import { resolveEffectiveSessionConfig, resolveThinkingConfig, useChatStore } from "@/store/chatStore";
 import { useNavStore } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
@@ -170,6 +171,13 @@ export function ChatTopBarRightActions({
   const effectiveCfg = resolveEffectiveSessionConfig(chat);
   const activeModel = chat.models.find((m) => m.id === chat.selectedModelId) ?? null;
   const thinkingCfg = resolveThinkingConfig(activeModel, chat.providers);
+  const thinkingLabel =
+    thinkingCfg.levels[thinkingCfg.selectedIndex]?.label ??
+    thinkingCfg.levels[0]?.label ??
+    "关闭";
+  const enabledLocalToolCount = (effectiveCfg.localTools ?? []).filter(
+    isCanonicalLocalToolGroup,
+  ).length;
   const boundAssistant = activeSession?.assistantId
     ? chat.assistants.find((a) => a.id === activeSession.assistantId)?.name
     : undefined;
@@ -212,11 +220,9 @@ export function ChatTopBarRightActions({
         <ConfigBoxPopover
           open={configOpen}
           onClose={() => setOpenPopover(null)}
-          modelName={activeModel ? activeModel.name || activeModel.wireId : ""}
-          thinkingLevels={thinkingCfg.levels}
-          thinkingIndex={thinkingCfg.selectedIndex}
-          onChangeThinking={(idx) => void chat.selectThinkingLevel(node.client, idx)}
-          enabledLocalToolCount={effectiveCfg.localTools?.length ?? 0}
+          hasActiveSession={Boolean(chat.activeSessionId)}
+          thinkingLabel={thinkingLabel}
+          enabledLocalToolCount={enabledLocalToolCount}
           permissionMode={chat.sessionPermission}
           permissionChallengeId={chat.permissionChallengeId}
           onChangePermission={(mode) => void chat.selectPermission(node.client, mode)}
@@ -235,6 +241,10 @@ export function ChatTopBarRightActions({
         onChangeTab={setSessionConfigTab}
         workspaceId={activeWorkspace?.id ?? ""}
         workspaceName={activeWorkspace?.name ?? ""}
+        modelName={activeModel ? activeModel.name || activeModel.wireId : ""}
+        thinkingLevels={thinkingCfg.levels}
+        thinkingIndex={thinkingCfg.selectedIndex}
+        onChangeThinking={(idx) => void chat.selectThinkingLevel(node.client, idx)}
       />
 
       <div className="relative">

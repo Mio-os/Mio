@@ -470,7 +470,7 @@ export function DesktopFolderFrame({
                 aria-label="最小化"
                 title={isTauriDesktop() ? "最小化" : "最小化（桌面客户端生效）"}
                 style={{ width: btnPx, height: btnPx }}
-                className="mio-slot-pill mio-tactile inline-flex cursor-pointer items-center justify-center rounded-full text-[var(--mio-text-muted)]"
+                className="mio-slot-pill mio-tactile mio-win-btn inline-flex cursor-pointer items-center justify-center rounded-full text-[var(--mio-text-muted)]"
               >
                 <AppIcons.Minus className="h-4 w-4" />
               </button>
@@ -480,7 +480,7 @@ export function DesktopFolderFrame({
                 aria-label={maximized ? "还原窗口" : "最大化窗口"}
                 title={maximized ? "还原" : "最大化 / 全屏"}
                 style={{ width: btnPx, height: btnPx }}
-                className="mio-slot-pill mio-tactile inline-flex cursor-pointer items-center justify-center rounded-full text-[var(--mio-text-muted)]"
+                className="mio-slot-pill mio-tactile mio-win-btn inline-flex cursor-pointer items-center justify-center rounded-full text-[var(--mio-text-muted)]"
               >
                 {maximized ? (
                   <AppIcons.WindowRestore className="h-3.5 w-3.5" />
@@ -493,12 +493,8 @@ export function DesktopFolderFrame({
                 onClick={() => void handleClose()}
                 aria-label="关闭窗口"
                 title={isTauriDesktop() ? "关闭" : "关闭（桌面客户端生效）"}
-                style={{
-                  width: btnPx,
-                  height: btnPx,
-                  background: "color-mix(in srgb, var(--mio-danger-soft) 84%, transparent)",
-                }}
-                className="mio-slot-pill mio-tactile inline-flex cursor-pointer items-center justify-center rounded-full text-[var(--mio-danger)]"
+                style={{ width: btnPx, height: btnPx }}
+                className="mio-slot-pill mio-tactile mio-win-close inline-flex cursor-pointer items-center justify-center rounded-full"
               >
                 <AppIcons.Close className="h-4 w-4" />
               </button>

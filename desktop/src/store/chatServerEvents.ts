@@ -55,6 +55,7 @@ export interface ChatState {
   messages: ChatMessage[];
   versions: Record<string, string[]>;
   liveReply: LiveReplyOverlay | null;
+  liveView: LiveViewInfo | null;
   liveStats: LiveDisplayStats | null;
   activeGoal: SessionGoalInfo | null;
   todos: TodoItemInfo[];
@@ -248,6 +249,7 @@ export function applySnapshotPatch(
     ...(isCurrent
       ? {
           activeRunId: snap.running ? (snap.live?.runId ?? prev.activeRunId) : null,
+          liveView: snap.running ? (snap.live ?? prev.liveView) : null,
           activeGoal: snap.goal ?? null,
           todos: Array.isArray(snap.todos) ? snap.todos : [],
           pendingQueue: Array.isArray(snap.pending) ? snap.pending : [],
@@ -451,7 +453,7 @@ export function dispatchServerEvent(
           generatingSessions: nextGen,
           liveReply: s.liveReply?.sessionId === sid ? null : s.liveReply,
           ...clearSessionInteractions(s, sid),
-          ...(isCurrent ? { activeRunId: null, liveStats: null } : {}),
+          ...(isCurrent ? { activeRunId: null, liveView: null, liveStats: null } : {}),
         };
       });
       break;
@@ -472,6 +474,7 @@ export function dispatchServerEvent(
           ...(isCurrent
             ? {
                 activeRunId: running ? (liveView?.runId ?? s.activeRunId) : null,
+                liveView: running ? (liveView ?? s.liveView) : null,
                 ...(ev.goal !== undefined ? { activeGoal: goalVal ?? null } : {}),
               }
             : {}),

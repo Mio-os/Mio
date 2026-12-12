@@ -35,7 +35,7 @@ export function ToolsMcpSection({ mode, createSignal }: ToolsMcpSectionProps) {
   }
 
   if (mode === "catalog") {
-    return <LocalToolsCatalogPanel catalog={catalog} />;
+    return <LocalToolsCatalogPanel catalog={catalog} onCatalogChanged={() => void reloadCatalog()} />;
   }
 
   return <WebSearchPanel createSignal={createSignal} onChanged={() => void reloadCatalog()} />;

@@ -1,0 +1,129 @@
+import { useState } from "react";
+import type { GenerationStats, TokenUsage } from "@/api/types";
+import { AppIcons } from "@/designsystem/icons/AppIcons";
+
+interface MessageStatsLineProps {
+  usage?: TokenUsage | null;
+  stats?: GenerationStats | null;
+  streaming?: boolean;
+}
+
+function formatCompactTokens(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
+  if (n >= 10_000) return `${(n / 1_000).toFixed(1)}K`;
+  return n.toLocaleString();
+}
+
+function formatMs(ms: number): string {
+  if (ms <= 0) return "—";
+  if (ms < 1000) return `${Math.round(ms)}ms`;
+  return `${(ms / 1000).toFixed(2)}s`;
+}
+
+/**
+ * AI 气泡底部紧凑统计行（1:1 对齐安卓 `MessageStatsLine.kt`）：
+ * - 左块：`{N}req · {tps}tok/s`，悬停弹出模型用时 / 工具用时 / 首字 TTFT / 输出速度拆解；
+ * - 右块：`{total} tok · 缓存{pct}%`，悬停弹出缓存命中 / 未缓存输入 / 缓存读取 / 输出精数；
+ * - 流式生成期随 `liveStats` 实时跳动，生成完自动切换落库真实值。
+ */
+export function MessageStatsLine({ usage, stats, streaming = false }: MessageStatsLineProps) {
+  const [hovered, setHovered] = useState<"speed" | "tokens" | null>(null);
+
+  const prompt = usage?.promptTokens ?? 0;
+  const cached = usage?.cachedTokens ?? 0;
+  const completion = usage?.completionTokens ?? 0;
+  const total = usage?.totalTokens ?? prompt + completion;
+  const uncachedPrompt = Math.max(0, prompt - cached);
+  const cachePct = prompt > 0 ? Math.round((cached / prompt) * 100) : 0;
+
+  const reqCount = stats?.requestCount ?? 0;
+  const modelMs = stats?.modelTimeMs ?? 0;
+  const toolMs = stats?.toolTimeMs ?? 0;
+  const ttftAvgMs =
+    (stats?.ttftCount ?? 0) > 0 ? (stats?.ttftSumMs ?? 0) / (stats?.ttftCount ?? 1) : 0;
+
+  // 纯输出解码速率：扣除首字等待与工具调用时间（对齐安卓 GenerationStats 算法）
+  const decodeMs = modelMs > (stats?.ttftSumMs ?? 0) ? modelMs - (stats?.ttftSumMs ?? 0) : modelMs;
+  const tps = completion > 0 && decodeMs > 0 ? (completion * 1000) / decodeMs : 0;
+
+  const hasSpeed = reqCount > 0 || modelMs > 0 || tps > 0;
+  const hasTokens = total > 0 || prompt > 0 || completion > 0;
+  if (!hasSpeed && !hasTokens) return null;
+
+  return (
+    <div className="flex select-none flex-wrap items-center gap-x-3.5 gap-y-1 px-1 pt-0.5 font-mono text-[11px] text-[var(--mio-text-muted)]/75">
+      {hasSpeed && (
+        <div
+          className="relative inline-flex items-center gap-1"
+          onMouseEnter={() => setHovered("speed")}
+          onMouseLeave={() => setHovered((cur) => (cur === "speed" ? null : cur))}
+        >
+          <AppIcons.ViewStats
+            className={`h-3 w-3 shrink-0 ${streaming ? "text-[var(--mio-accent)]" : "opacity-80"}`}
+          />
+          <span>
+            {reqCount > 0 ? `${reqCount}req` : "1req"}
+            {tps > 0 ? ` · ${tps >= 100 ? Math.round(tps) : tps.toFixed(1)}tok/s` : ""}
+            {stats?.interrupted ? " · 已中断" : ""}
+          </span>
+
+          {hovered === "speed" && (
+            <div className="mio-slot-float mio-pop-in pointer-events-none absolute bottom-full left-0 z-30 mb-1.5 w-[210px] rounded-[12px] p-2.5 text-[11.5px] text-[var(--mio-text)]">
+              <div className="flex justify-between py-0.5">
+                <span className="text-[var(--mio-text-muted)]">模型用时</span>
+                <span>{formatMs(modelMs)}</span>
+              </div>
+              <div className="flex justify-between py-0.5">
+                <span className="text-[var(--mio-text-muted)]">工具调用</span>
+                <span>{formatMs(toolMs)}</span>
+              </div>
+              <div className="flex justify-between py-0.5">
+                <span className="text-[var(--mio-text-muted)]">首字平均 (TTFT)</span>
+                <span>{formatMs(ttftAvgMs)}</span>
+              </div>
+              <div className="flex justify-between py-0.5">
+                <span className="text-[var(--mio-text-muted)]">输出速度</span>
+                <span>{tps > 0 ? `${tps.toFixed(1)} tok/s` : "—"}</span>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {hasTokens && (
+        <div
+          className="relative inline-flex items-center gap-1"
+          onMouseEnter={() => setHovered("tokens")}
+          onMouseLeave={() => setHovered((cur) => (cur === "tokens" ? null : cur))}
+        >
+          <AppIcons.Knowledge className="h-3 w-3 shrink-0 opacity-80" />
+          <span>
+            {formatCompactTokens(total)} tok
+            {prompt > 0 ? ` · 缓存${cachePct}%` : ""}
+          </span>
+
+          {hovered === "tokens" && (
+            <div className="mio-slot-float mio-pop-in pointer-events-none absolute bottom-full left-0 z-30 mb-1.5 w-[210px] rounded-[12px] p-2.5 text-[11.5px] text-[var(--mio-text)]">
+              <div className="flex justify-between py-0.5">
+                <span className="text-[var(--mio-text-muted)]">缓存命中</span>
+                <span>{cachePct}%</span>
+              </div>
+              <div className="flex justify-between py-0.5">
+                <span className="text-[var(--mio-text-muted)]">未缓存输入</span>
+                <span>{uncachedPrompt.toLocaleString()}</span>
+              </div>
+              <div className="flex justify-between py-0.5">
+                <span className="text-[var(--mio-text-muted)]">缓存读取</span>
+                <span>{cached.toLocaleString()}</span>
+              </div>
+              <div className="flex justify-between py-0.5">
+                <span className="text-[var(--mio-text-muted)]">输出</span>
+                <span>{completion.toLocaleString()}</span>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

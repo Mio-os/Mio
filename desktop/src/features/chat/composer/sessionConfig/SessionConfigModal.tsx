@@ -1,44 +1,56 @@
 import { useEffect, useState } from "react";
+import type { ThinkingLevelItem } from "@/api/types";
+import { GHOST_BTN_CLS, PRIMARY_BTN_CLS, StatusBanner } from "@/designsystem";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
-import { SegmentedPill, type SegmentedOption } from "@/designsystem/components/SegmentedPill";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { StatusBanner } from "@/designsystem";
+import { useChatStore } from "@/store/chatStore";
+import { useNodeStore } from "@/store/nodeStore";
 import { SessionAutomationTab } from "./SessionAutomationTab";
 import { SessionBindingTab } from "./SessionBindingTab";
 import { SessionCompressTab } from "./SessionCompressTab";
 import { SessionMemoryTab } from "./SessionMemoryTab";
 import { SessionToolsTab } from "./SessionToolsTab";
 
-export type SessionConfigTab = "tools" | "binding" | "compress" | "memory" | "automation";
-
-const TABS: readonly SegmentedOption<SessionConfigTab>[] = [
-  { value: "tools", label: "本地工具" },
-  { value: "binding", label: "绑定" },
-  { value: "compress", label: "上下文压缩" },
-  { value: "memory", label: "工作区记忆" },
-  { value: "automation", label: "自动化" },
-];
+export type SessionConfigTab =
+  | "thinking"
+  | "tools"
+  | "binding"
+  | "compress"
+  | "memory"
+  | "automation";
 
 interface SessionConfigModalProps {
   openTab: SessionConfigTab | null;
   onChangeTab: (tab: SessionConfigTab | null) => void;
   workspaceId: string;
   workspaceName: string;
+  modelName?: string;
+  thinkingLevels?: ThinkingLevelItem[];
+  thinkingIndex?: number;
+  onChangeThinking?: (index: number) => void;
 }
 
 /**
- * 当前会话与工作区配置弹层：
- * 与全局设置完全解耦，所有变更直接作用于当前会话/工作区，严禁跳去全局设置页。
+ * 配置盒单项独立弹窗（1:1 对齐安卓 `ThinkingLevelDialog` + `SessionConfigScreen` 独立单页）：
+ * 点哪一项只打开那一项自己的独立界面，绝不混拼多页签集合弹窗。
  */
 export function SessionConfigModal({
   openTab,
   onChangeTab,
   workspaceId,
   workspaceName,
+  modelName = "",
+  thinkingLevels = [],
+  thinkingIndex = 0,
+  onChangeThinking,
 }: SessionConfigModalProps) {
+  const client = useNodeStore((s) => s.client);
+  const activeSessionId = useChatStore((s) => s.activeSessionId);
+  const resetSessionConfig = useChatStore((s) => s.resetSessionConfig);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [resetting, setResetting] = useState(false);
 
   useEffect(() => {
     setNotice(null);
@@ -50,47 +62,134 @@ export function SessionConfigModal({
     setError(e ?? null);
   }
 
+  async function handleFollowGlobal() {
+    if (!client || resetting) return;
+    setResetting(true);
+    setError(null);
+    try {
+      const res = await resetSessionConfig(client);
+      if (res) setNotice("已恢复跟随全局默认配置");
+    } finally {
+      setResetting(false);
+    }
+  }
+
+  const meta = (() => {
+    switch (openTab) {
+      case "thinking":
+        return { title: "思考档位", icon: AppIcons.Thinking, width: "max-w-[380px]", canReset: false };
+      case "tools":
+        return { title: "本地工具", icon: AppIcons.Tool, width: "max-w-[600px]", canReset: false };
+      case "binding":
+        return { title: "绑定", icon: AppIcons.Layers, width: "max-w-[600px]", canReset: true };
+      case "compress":
+        return {
+          title: "上下文压缩",
+          icon: AppIcons.ContextCompress,
+          width: "max-w-[540px]",
+          canReset: true,
+        };
+      case "memory":
+        return {
+          title: workspaceName ? `工作区记忆 · ${workspaceName}` : "工作区记忆",
+          icon: AppIcons.Memory,
+          width: "max-w-[600px]",
+          canReset: false,
+        };
+      case "automation":
+        return { title: "本会话自动化", icon: AppIcons.Agent, width: "max-w-[600px]", canReset: false };
+      default:
+        return null;
+    }
+  })();
+
+  const HeaderIcon = meta?.icon ?? AppIcons.ConfigBox;
+
   return (
     <ModalDialog
       open={openTab !== null}
       onClose={() => onChangeTab(null)}
-      maxWidthClass="max-w-[660px]"
+      maxWidthClass={meta?.width ?? "max-w-[580px]"}
     >
-      {openTab && (
+      {openTab && meta && (
         <>
-          <div className="flex flex-col gap-2.5 border-b border-[var(--mio-border)]/65 px-5 pb-3.5 pt-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[14.5px] font-semibold text-[var(--mio-text)]">
-                会话与工作区配置
+          <div className="flex h-[52px] items-center justify-between gap-2 border-b border-[var(--mio-border)]/65 pl-5 pr-3">
+            <div className="flex min-w-0 items-center gap-2">
+              <HeaderIcon className="h-[18px] w-[18px] shrink-0 text-[var(--mio-accent)]" />
+              <span className="truncate text-[14.5px] font-semibold text-[var(--mio-text)]">
+                {meta.title}
               </span>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {meta.canReset && activeSessionId && (
+                <button
+                  type="button"
+                  disabled={resetting}
+                  onClick={() => void handleFollowGlobal()}
+                  className={GHOST_BTN_CLS}
+                >
+                  {resetting ? "重置中…" : "跟随全局"}
+                </button>
+              )}
               <IconButton label="关闭" size="sm" onClick={() => onChangeTab(null)}>
                 <AppIcons.Close className="h-4 w-4" />
               </IconButton>
             </div>
-            <div>
-              <SegmentedPill
-                value={openTab}
-                options={TABS}
-                onChange={(t) => onChangeTab(t)}
-                size="sm"
-              />
-            </div>
           </div>
 
-          <div className="mio-scroll-reserved flex max-h-[70vh] flex-col gap-4 pl-5 pr-[14px] py-4">
-            <StatusBanner error={error} notice={notice} />
-            {openTab === "tools" && <SessionToolsTab onStatus={handleStatus} />}
-            {openTab === "binding" && <SessionBindingTab onStatus={handleStatus} />}
-            {openTab === "compress" && <SessionCompressTab onStatus={handleStatus} />}
-            {openTab === "memory" && (
-              <SessionMemoryTab
-                workspaceId={workspaceId}
-                workspaceName={workspaceName}
-                onStatus={handleStatus}
-              />
-            )}
-            {openTab === "automation" && <SessionAutomationTab onStatus={handleStatus} />}
-          </div>
+          {openTab === "thinking" ? (
+            <div className="flex flex-col gap-4 p-5">
+              {modelName && (
+                <div className="truncate text-[12px] text-[var(--mio-text-muted)]">
+                  当前模型：<span className="font-medium text-[var(--mio-text)]">{modelName}</span>
+                </div>
+              )}
+              <div className="flex flex-col gap-1.5">
+                {thinkingLevels.map((item, idx) => {
+                  const active = idx === thinkingIndex;
+                  return (
+                    <button
+                      key={`${item.label}-${idx}`}
+                      type="button"
+                      onClick={() => onChangeThinking?.(idx)}
+                      className={`mio-pressable flex w-full cursor-pointer items-center justify-between rounded-[12px] border px-3.5 py-2.5 text-[13px] transition-colors ${
+                        active
+                          ? "border-[var(--mio-accent)]/55 bg-[var(--mio-accent-soft)]/70 font-medium text-[var(--mio-accent-soft-fg)]"
+                          : "border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 text-[var(--mio-text)]"
+                      }`}
+                    >
+                      <span>{item.label}</span>
+                      {active && <AppIcons.Copied className="h-4 w-4 text-[var(--mio-accent)]" />}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => onChangeTab(null)}
+                  className={PRIMARY_BTN_CLS}
+                >
+                  完成
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="mio-scroll-reserved flex max-h-[72vh] flex-col gap-4 py-4 pl-5 pr-[14px]">
+              <StatusBanner error={error} notice={notice} />
+              {openTab === "tools" && <SessionToolsTab onStatus={handleStatus} />}
+              {openTab === "binding" && <SessionBindingTab onStatus={handleStatus} />}
+              {openTab === "compress" && <SessionCompressTab onStatus={handleStatus} />}
+              {openTab === "memory" && (
+                <SessionMemoryTab
+                  workspaceId={workspaceId}
+                  workspaceName={workspaceName}
+                  onStatus={handleStatus}
+                />
+              )}
+              {openTab === "automation" && <SessionAutomationTab onStatus={handleStatus} />}
+            </div>
+          )}
         </>
       )}
     </ModalDialog>

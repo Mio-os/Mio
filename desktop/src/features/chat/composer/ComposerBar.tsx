@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState, type ClipboardEvent } from "react";
 import type {
   ChatMessagePart,
-  LiveDisplayStats,
+  LiveViewInfo,
   ModelInfo,
   PendingMessageItem,
   PendingQuestionInfo,
   SessionGoalInfo,
-  ThinkingLevelItem,
   TodoItemInfo,
   ToolApprovalInfo,
 } from "@/api/types";
@@ -31,19 +30,17 @@ interface ComposerBarProps {
   subagentTitleMap?: Record<string, string>;
   models: ModelInfo[];
   selectedModelId: string;
-  thinkingLevels: ThinkingLevelItem[];
-  thinkingIndex: number;
   generating: boolean;
+  hasLiveParts?: boolean;
+  liveView?: LiveViewInfo | null;
   disabled: boolean;
   approvals?: ToolApprovalInfo[];
   questions?: PendingQuestionInfo[];
   activeGoal?: SessionGoalInfo | null;
   todos?: TodoItemInfo[];
   pendingQueue?: PendingMessageItem[];
-  liveStats?: LiveDisplayStats | null;
   onHeightChange?: (height: number) => void;
   onSelectModel: (modelId: string) => void;
-  onSelectThinking: (index: number) => void;
   onSend: (text: string, extraParts?: ChatMessagePart[]) => Promise<void>;
   onEnqueue?: (parts: ChatMessagePart[]) => Promise<boolean>;
   onStopAndSendPending?: (pendingId: string) => Promise<void>;
@@ -69,19 +66,17 @@ export function ComposerBar({
   subagentTitleMap = {},
   models,
   selectedModelId,
-  thinkingLevels,
-  thinkingIndex,
   generating,
+  hasLiveParts = false,
+  liveView = null,
   disabled,
   approvals = [],
   questions = [],
   activeGoal = null,
   todos = [],
   pendingQueue = [],
-  liveStats = null,
   onHeightChange,
   onSelectModel,
-  onSelectThinking,
   onSend,
   onEnqueue,
   onStopAndSendPending,
@@ -185,6 +180,16 @@ export function ComposerBar({
     if (pastedFiles.length > 0) {
       e.preventDefault();
       void addFiles(pastedFiles);
+      return;
+    }
+    // 1:1 对齐安卓 LargePaste.kt：单次粘贴超 50,000 字符自动转存为待发文档附件
+    const pastedText = e.clipboardData?.getData("text/plain") ?? "";
+    if (pastedText.length > 50_000) {
+      e.preventDefault();
+      const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+      const docFile = new File([pastedText], `pasted-${stamp}.txt`, { type: "text/plain" });
+      showToast("超长粘贴已自动转为文档附件", "info");
+      void addFiles([docFile]);
     }
   }
 
@@ -254,10 +259,11 @@ export function ComposerBar({
       {onStopAndSendPending && onPromotePending && onDeletePending && (
         <ChatStatusStrip
           generating={generating}
+          hasLiveParts={hasLiveParts}
+          liveView={liveView}
           activeGoal={activeGoal}
           todos={todos}
           pendingQueue={pendingQueue}
-          liveStats={liveStats}
           onStopAndSendPending={onStopAndSendPending}
           onPromotePending={onPromotePending}
           onDeletePending={onDeletePending}
@@ -377,10 +383,7 @@ export function ComposerBar({
               onClose={() => setModelPopoverOpen(false)}
               modelList={modelList}
               activeModel={activeModel}
-              thinkingLevels={thinkingLevels}
-              thinkingIndex={thinkingIndex}
               onSelectModel={onSelectModel}
-              onSelectThinking={onSelectThinking}
             />
           </div>
 

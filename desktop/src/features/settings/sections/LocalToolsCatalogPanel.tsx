@@ -5,7 +5,6 @@ import { EmptyState } from "@/designsystem/components/EmptyState";
 import { EntityCard } from "@/designsystem/components/EntityCard";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { ListRow } from "@/designsystem/components/ListRow";
-import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import {
   FIELD_CLS,
@@ -16,21 +15,20 @@ import {
   showToast,
 } from "@/designsystem";
 import { groupLocalToolCatalog, type GroupedToolSet } from "@/shared/tools/localToolMeta";
-import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 
 interface LocalToolsCatalogPanelProps {
   catalog: ToolCatalogItem[];
+  onCatalogChanged?: () => void;
 }
 
 /**
- * 设置 → 本地工具目录（严格 1:1 对齐安卓 `LocalToolSection` 10 大分区 × 25 标准工具组）：
- * - 每组带全局默认常驻开关（写入 `/api/v1/config` 的 `localTools`，新会话默认继承）；
+ * 设置 → 本地工具目录（1:1 对齐安卓 `LocalToolsContent.kt` + `LocalToolsDetailScreen.kt`）：
+ * - 纯展示与配置：不含启用/禁用开关（常驻开关统一收敛在主聊天「配置盒 → 工具」与自动化任务中）；
  * - 点击进入组详情页，可自定义每件工具给模型的描述；`Vercel AI Gateway` 与 `Hanime1` 内嵌专属密钥/Cookie 配置。
  */
-export function LocalToolsCatalogPanel({ catalog }: LocalToolsCatalogPanelProps) {
+export function LocalToolsCatalogPanel({ catalog, onCatalogChanged }: LocalToolsCatalogPanelProps) {
   const client = useNodeStore((s) => s.client);
-  const globalConfig = useChatStore((s) => s.globalConfig);
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const [overrides, setOverrides] = useState<Record<string, string>>({});
   const [toolSettings, setToolSettings] = useState<ToolSettings | null>(null);
@@ -42,8 +40,6 @@ export function LocalToolsCatalogPanel({ catalog }: LocalToolsCatalogPanelProps)
   const [testingVercel, setTestingVercel] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-
-  const defaultEnabledGroups = globalConfig?.localTools ?? [];
 
   const sections = useMemo(
     () => groupLocalToolCatalog(catalog, { includeAllCanonical: true }),
@@ -75,25 +71,6 @@ export function LocalToolsCatalogPanel({ catalog }: LocalToolsCatalogPanelProps)
       cancelled = true;
     };
   }, [client]);
-
-  async function handleToggleDefaultGroup(groupId: string, enabled: boolean) {
-    if (!client) return;
-    setError(null);
-    const cur = useChatStore.getState().globalConfig ?? {};
-    const prev = cur.localTools ?? [];
-    const next = enabled
-      ? Array.from(new Set([...prev, groupId]))
-      : prev.filter((id) => id !== groupId);
-    const optimistic = { ...cur, localTools: next };
-    useChatStore.setState({ globalConfig: optimistic });
-    try {
-      const updated = await client.updateGlobalConfig(optimistic);
-      useChatStore.setState({ globalConfig: updated });
-    } catch (e) {
-      useChatStore.setState({ globalConfig: cur });
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  }
 
   async function handleSaveDesc() {
     if (!client || !editingTool) return;
@@ -130,6 +107,7 @@ export function LocalToolsCatalogPanel({ catalog }: LocalToolsCatalogPanelProps)
       setToolSettings(latest);
       setVercelKeyDraft(latest.vercelGatewayApiKey ?? "");
       setHanimeCookieDraft(latest.hanimeCookie ?? "");
+      onCatalogChanged?.();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -173,7 +151,6 @@ export function LocalToolsCatalogPanel({ catalog }: LocalToolsCatalogPanelProps)
 
   if (activeGroup) {
     const GroupIcon = AppIcons[activeGroup.meta.icon];
-    const groupEnabled = defaultEnabledGroups.includes(activeGroup.meta.id);
     return (
       <div className="flex flex-col gap-3.5">
         <StatusBanner error={error} notice={notice} />
@@ -201,14 +178,6 @@ export function LocalToolsCatalogPanel({ catalog }: LocalToolsCatalogPanelProps)
                   {activeGroup.meta.subtitle}
                 </div>
               </div>
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <span className="text-[11.5px] text-[var(--mio-text-muted)]">新会话默认开启</span>
-              <TactileSwitch
-                checked={groupEnabled}
-                onChange={(v) => void handleToggleDefaultGroup(activeGroup.meta.id, v)}
-                label={`默认开启 ${activeGroup.meta.name}`}
-              />
             </div>
           </div>
 
@@ -365,22 +334,14 @@ export function LocalToolsCatalogPanel({ catalog }: LocalToolsCatalogPanelProps)
   return (
     <div className="flex flex-col gap-4">
       <StatusBanner error={error} notice={notice} />
-      <div className="flex items-center justify-between px-1 text-[12px] text-[var(--mio-text-muted)]">
-        <span>开关控制新会话默认常驻的工具组；点击行可查看工具明细与编辑描述</span>
-        <span className="shrink-0 font-medium text-[var(--mio-accent)]">
-          默认开启 {defaultEnabledGroups.length} 组
-        </span>
-      </div>
       {sections.map((sec) => (
         <CardGroup key={sec.id} title={sec.title} padding="list" divided>
           {sec.groups.map(({ meta, tools }) => {
             const GroupIcon = AppIcons[meta.icon];
-            const checked = defaultEnabledGroups.includes(meta.id);
             return (
               <ListRow
                 key={meta.id}
                 appearance="grouped"
-                stopTrailingPropagation
                 onClick={() => setSelectedGroupId(meta.id)}
                 leading={
                   <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--mio-accent-soft)]/70 text-[var(--mio-accent)]">
@@ -395,14 +356,7 @@ export function LocalToolsCatalogPanel({ catalog }: LocalToolsCatalogPanelProps)
                 }
                 subtitle={meta.subtitle}
                 trailing={
-                  <div className="flex items-center gap-2">
-                    <TactileSwitch
-                      checked={checked}
-                      onChange={(v) => void handleToggleDefaultGroup(meta.id, v)}
-                      label={meta.name}
-                    />
-                    <AppIcons.ChevronRight className="h-4 w-4 text-[var(--mio-text-muted)]" />
-                  </div>
+                  <AppIcons.ChevronRight className="h-4 w-4 text-[var(--mio-text-muted)]" />
                 }
               />
             );

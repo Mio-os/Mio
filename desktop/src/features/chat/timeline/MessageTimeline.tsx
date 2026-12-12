@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import type { ChatMessage, ModelInfo } from "@/api/types";
+import type { ChatMessage, LiveDisplayStats, ModelInfo } from "@/api/types";
 import type { LiveReplyOverlay } from "@/store/chatStore";
 import { useLayoutStore } from "@/store/layoutStore";
 import { usePreferencesStore } from "@/store/preferencesStore";
@@ -10,8 +10,14 @@ import { MessageBubble } from "./MessageBubble";
 interface MessageTimelineProps {
   messages: ChatMessage[];
   models: ModelInfo[];
+  selectedModelId?: string;
+  assistantName?: string;
+  userName?: string;
+  userAvatarUrl?: string | null;
   versions: Record<string, string[]>;
   liveReply: LiveReplyOverlay | null;
+  liveStats?: LiveDisplayStats | null;
+  sessionBusy?: boolean;
   loading: boolean;
   autoFollow: boolean;
   bottomInset?: number;
@@ -20,7 +26,6 @@ interface MessageTimelineProps {
   onRegenerate: (messageId: string) => void;
   onEditMessage: (messageId: string, text: string) => Promise<boolean>;
   onResetAfter: (messageId: string) => void;
-  onBranchSession: () => void;
   onUnfoldSummary: (summaryId: string) => void;
   onDelete: (messageId: string) => void;
   onSelectVersion: (versionId: string) => void;
@@ -33,7 +38,9 @@ interface RenderItem {
   streaming: boolean;
 }
 
-const BOTTOM_THRESHOLD_PX = 84;
+// 对齐安卓 FollowState 滞回带：离底超过 28px 显露滚底按钮，滑回 12px 内自动复跟隐藏
+const DISENGAGE_THRESHOLD_PX = 28;
+const REENGAGE_THRESHOLD_PX = 12;
 
 function extractSnippet(msg: ChatMessage): string {
   const txt = msg.parts
@@ -48,8 +55,14 @@ function extractSnippet(msg: ChatMessage): string {
 export function MessageTimeline({
   messages,
   models,
+  selectedModelId,
+  assistantName,
+  userName,
+  userAvatarUrl = null,
   versions,
   liveReply,
+  liveStats = null,
+  sessionBusy = false,
   loading,
   autoFollow,
   bottomInset = 152,
@@ -58,7 +71,6 @@ export function MessageTimeline({
   onRegenerate,
   onEditMessage,
   onResetAfter,
-  onBranchSession,
   onUnfoldSummary,
   onDelete,
   onSelectVersion,
@@ -103,6 +115,7 @@ export function MessageTimeline({
         id: liveReply.replyId,
         role: "Assistant",
         parts: liveReply.parts,
+        modelId: selectedModelId || undefined,
         createdAt: liveReply.startedAt,
       };
       if (existingIdx >= 0) {
@@ -112,7 +125,7 @@ export function MessageTimeline({
       }
     }
     return out;
-  }, [messages, liveReply]);
+  }, [messages, liveReply, selectedModelId]);
 
   const userIndices = useMemo(
     () =>
@@ -142,9 +155,15 @@ export function MessageTimeline({
     const el = scrollRef.current;
     if (!el || el.clientHeight === 0) return;
     const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
-    const nearBottom = distance <= BOTTOM_THRESHOLD_PX;
-    stickRef.current = nearBottom;
-    setShowJumpBottom(!nearBottom && items.length > 0);
+    if (stickRef.current) {
+      if (distance > DISENGAGE_THRESHOLD_PX) {
+        stickRef.current = false;
+      }
+    } else if (distance <= REENGAGE_THRESHOLD_PX) {
+      stickRef.current = true;
+    }
+    const canScrollForward = distance > REENGAGE_THRESHOLD_PX;
+    setShowJumpBottom(!stickRef.current && canScrollForward && items.length > 0);
 
     const vItems = virtualizer.getVirtualItems();
     const firstVisible = vItems.find((v) => v.end > el.scrollTop + 114);
@@ -255,12 +274,17 @@ export function MessageTimeline({
                   message={item.message}
                   modelLabel={modelInfo ? modelInfo.name || modelInfo.wireId : undefined}
                   modelWireId={modelInfo?.wireId}
+                  assistantName={assistantName}
+                  userName={userName}
+                  userAvatarUrl={userAvatarUrl}
+                  liveUsage={item.streaming ? liveStats?.usage : undefined}
+                  liveStats={item.streaming ? liveStats?.stats : undefined}
                   versions={versions[item.message.id]}
                   streaming={item.streaming}
+                  sessionBusy={sessionBusy}
                   onRegenerate={onRegenerate}
                   onEditMessage={onEditMessage}
                   onResetAfter={onResetAfter}
-                  onBranchSession={onBranchSession}
                   onUnfoldSummary={onUnfoldSummary}
                   onDelete={onDelete}
                   onSelectVersion={onSelectVersion}
@@ -299,16 +323,21 @@ export function MessageTimeline({
           </div>
         )}
 
-        {showJumpBottom && (
-          <button
-            type="button"
-            onClick={scrollToBottom}
-            aria-label="回到底部"
-            className="mio-slot-pill mio-tactile inline-flex h-10 w-10 cursor-pointer select-none items-center justify-center rounded-full text-[var(--mio-text)]"
-          >
-            <AppIcons.JumpToBottom className="h-5 w-5" />
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={scrollToBottom}
+          aria-label="回到底部"
+          tabIndex={showJumpBottom ? 0 : -1}
+          style={{
+            opacity: showJumpBottom ? 1 : 0,
+            transform: showJumpBottom ? "scale(1)" : "scale(0.6)",
+          }}
+          className={`mio-slot-pill mio-tactile inline-flex h-10 w-10 cursor-pointer select-none items-center justify-center rounded-full text-[var(--mio-text)] transition-[opacity,transform] duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            showJumpBottom ? "pointer-events-auto" : "pointer-events-none"
+          }`}
+        >
+          <AppIcons.JumpToBottom className="h-5 w-5" />
+        </button>
       </div>
     </div>
   );
