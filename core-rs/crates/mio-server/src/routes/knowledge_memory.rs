@@ -1,4 +1,4 @@
-use crate::{internal_error, not_found, AppState};
+use crate::{bad_request, internal_error, not_found, AppState};
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
@@ -9,7 +9,7 @@ use mio_model::{
     invalidate_scopes, BoolResponseDto, IntValueDto, KnowledgeBase, KnowledgeSearchQueryDto,
     KnowledgeUploadDto, MemoryAppendDto, MemoryCategory, MemoryDeleteDto, MemoryFieldsDto,
     MemoryPinDto, MemoryReorderDto, MemoryReplaceDto, MemoryScope, MemoryScopeType, MemoryWriteDto,
-    NameDto, StringValueDto,
+    NameDto,
 };
 use serde::Deserialize;
 use std::sync::Arc;
@@ -47,9 +47,6 @@ pub fn knowledge_memory_routes() -> Router<Arc<AppState>> {
         .route("/memory/delete-scope", post(delete_memory_scope))
         .route("/memory/pin", post(pin_memory_file))
         .route("/memory/reorder", post(reorder_memory_files))
-        // Session Trace & Prompt Snapshots
-        .route("/sessions/{id}/trace", get(read_session_trace))
-        .route("/sessions/snapshots/{hash}", get(read_prompt_snapshot))
 }
 
 // ── Knowledge Handlers ────────────────────────────────────────────────────────
@@ -148,7 +145,7 @@ async fn upload_document(
     Json(body): Json<KnowledgeUploadDto>,
 ) -> Response {
     let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(body.base64.trim()) else {
-        return (StatusCode::BAD_REQUEST, "Invalid base64 payload").into_response();
+        return bad_request("Invalid base64 payload");
     };
     match state
         .kernel
@@ -576,42 +573,4 @@ async fn reorder_memory_files(
     }
 }
 
-// ── Session Trace & Prompt Snapshots ──────────────────────────────────────────
 
-#[derive(Debug, Deserialize)]
-struct TraceQuery {
-    #[serde(default = "default_trace_limit")]
-    limit: usize,
-}
-
-fn default_trace_limit() -> usize {
-    100
-}
-
-async fn read_session_trace(
-    State(state): State<Arc<AppState>>,
-    Path(id): Path<String>,
-    Query(q): Query<TraceQuery>,
-) -> Response {
-    let trace = state.kernel.trace().clone();
-    let events = tokio::task::spawn_blocking(move || trace.read_tail(&id, q.limit))
-        .await
-        .unwrap_or_default();
-    Json(events).into_response()
-}
-
-async fn read_prompt_snapshot(
-    State(state): State<Arc<AppState>>,
-    Path(hash): Path<String>,
-) -> Response {
-    let trace = state.kernel.trace().clone();
-    let key = hash.clone();
-    let snap = tokio::task::spawn_blocking(move || trace.read_snapshot(&key))
-        .await
-        .ok()
-        .flatten();
-    match snap {
-        Some(text) => Json(StringValueDto { value: text }).into_response(),
-        None => not_found(format!("Prompt snapshot '{hash}' not found")),
-    }
-}

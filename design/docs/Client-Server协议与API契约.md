@@ -13,10 +13,11 @@
 - **客户端实现**：
   - Android / JVM：`core:remote`（OkHttp + 单连接 SSE + `BackendRouter` 单总插座 `MioClient : MioApi`）；
   - 桌面端（Windows / macOS / Linux）：`desktop/src/` 统一单总插座 `MioBackendClient`（同走 `/api/v1/*` + SSE）。
-- **鉴权机制**：
+- **鉴权与错误响应机制**：
   - 常规 API / SSE：`Authorization: Bearer <token>`，服务端 `ServerAuth` 常量时间比对。
-  - 媒体直链（图片 / 视频 Range 流 / 头像）：`GET /api/v1/media/sign` 签发短时 HMAC-SHA256 签名参数，免在 `<img/video>` URL 暴露长期 Token。
-  - 健康探测：`GET /api/v1/health` 免鉴权，返回 `{ "ok": true, "protocolVersion": 1 }`；节点元信息：`GET /api/v1/info`（鉴权后返回 `nodeId` / `name` / `osName` / `arch` / `protocolVersion` / `capabilities` / `platform` / `runtimeMode`）。
+  - 媒体直链（图片 / 视频 Range 流 / 头像）：`GET /api/v1/media/sign?ref=...` 签发两参短时 HMAC-SHA256 签名路径（`?ref=<ref>&sig=<exp>.<b64url>`，免在 `<img/video>` URL 暴露长期 Token）；`GET /api/v1/media/content` 支持 `ETag` / `If-None-Match`（304）与单段 `Range`（206 / 416）。
+  - 健康探测：`GET /api/v1/health` 免鉴权，返回 `{ "ok": true, "protocolVersion": 1 }`；节点元信息：`GET /api/v1/info`（鉴权后返回 `nodeId` / `name` / `osName` / `arch` / `protocolVersion` / `capabilities` / `platform` / `runtimeMode`，双核统一 `runtimeMode = "server"`）。
+  - 统一错误口径：双核对鉴权失败（401）、畸形 JSON / 缺参（400）、未实现平台能力（501）与业务错误一律返回结构化 `ApiError { code, message }` JSON。
 
 ### 1.1 节点能力标准词典（`GET /api/v1/info` `capabilities`）
 
@@ -32,7 +33,7 @@ JVM（[ServerProtocol.kt](../../core/server-api/src/main/java/com/mine/mio/core/
 | | `memory` | 全局 + 工作区两层记忆 |
 | | `skills` | `SKILL.md` 技能目录与按需加载 |
 | | `plugins` | 插件管理、三档安装围栏、插件配置与沙箱运行 |
-| | `automation` | 定时 Cron / 轮次自动化任务（旧别名 `flows` 已废弃，不再新发） |
+| | `automation` | 定时 Cron / 轮次自动化任务（旧别名 `flows` 已彻底移除） |
 | | `media` | 图库、媒体上传、签名直链与 Range 播放 |
 | | `stats` | 用量统计、存储占用与清理 |
 | | `web_search` | 网页搜索引擎配置与 `web_search` 工具 |
@@ -62,7 +63,9 @@ JVM（[ServerProtocol.kt](../../core/server-api/src/main/java/com/mine/mio/core/
 
 ---
 
-## 2. HTTP REST 路由总览（前缀 `/api/v1`）
+## 2. HTTP REST 路由总览（前缀 `/api/v1`，JVM 与 Rust 296/296 全量对齐）
+
+> 2026-12-12 经三方全量复核确认：JVM `core:server` 与 Rust `mio-server` 共 **296** 个 `/api/v1/*` 端点 **100% 路由与线协议对齐**（0 缺失、0 私有分叉路由）；所有历史废弃能力（`.mcb`/AES 密码备份、`/backup/restore`、旧 `ServerCapabilities.FLOWS`、`ModelType.VIDEO`、旧非标 `/images/generate` / `/comfy/*` / `/videos/*` / `/voice/{asr,tts}`、`Tavily`/`Google` 搜索引擎、`/plugins/{id}/invoke/*`、`/subagents*` 与 `/checkpoints` HTTP 路由、`_noop` 占位路由）已双核清零。
 
 | 路由域 | 源码文件 | 核心端点 |
 |---|---|---|
@@ -88,7 +91,7 @@ JVM（[ServerProtocol.kt](../../core/server-api/src/main/java/com/mine/mio/core/
 - 每条事件包装为 `ServerEventEnvelope(seq: Long, timestampMs: Long, event: ServerEvent)`，SSE 行内同步输出 `id: <seq>`。
 - 服务端 `ServerEventBus` 维护 **1024 槽单调递增环形缓冲**；客户端断线重连携带 `Last-Event-ID: <lastSeq>`：
   - 若缺口仍在环形缓冲内，服务端按序补发遗漏事件，并发送 `Heartbeat(resumed = true)`；
-  - 若缺口超出缓冲，服务端直接发 `Heartbeat(resumed = false)`，客户端触发受控对账刷新（`acquireWatch` + 失效重拉）。
+  - 若服务端重启（`lastSeq > latestSeq`）或缓冲溢出（`lastSeq + 1 < oldestSeq`），双核均补发携带当前最新 `seq` 的全量 `Invalidate(scope = "all")` 推进客户端水位，避免重连循环；实时订阅通道发生 lag 溢出时同样发送全量失效或会话快照自愈。
 
 ### 3.2 流式增量 `PartPatch` 协议
 

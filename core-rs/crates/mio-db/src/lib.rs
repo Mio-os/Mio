@@ -4,6 +4,7 @@ mod entities;
 mod messages;
 mod presets;
 mod schema;
+mod stats;
 mod tools;
 
 pub use cipher::{ApiKeyCipher, KeyProtector};
@@ -194,6 +195,26 @@ impl MioDb {
     pub fn touch_session(&self, id: &str) -> Result<(), DbError> {
         self.with_conn(|c| entities::touch_session(c, id))
     }
+    pub fn reset_session_config(&self, session_id: &str) -> Result<(), DbError> {
+        self.with_conn(|c| entities::reset_session_config(c, session_id))
+    }
+    pub fn branch_session(&self, source_id: &str) -> Result<Option<String>, DbError> {
+        self.with_conn(|c| entities::branch_session(c, source_id))
+    }
+    pub fn compute_usage_stats(&self) -> Result<mio_model::UsageStats, DbError> {
+        self.with_conn(stats::compute_usage_stats)
+    }
+    pub fn compute_storage_stats(
+        &self,
+        image_count: i32,
+        image_bytes: i64,
+        document_count: i32,
+        document_bytes: i64,
+    ) -> Result<mio_model::StorageStats, DbError> {
+        self.with_conn(|c| {
+            stats::compute_storage_stats(c, image_count, image_bytes, document_count, document_bytes)
+        })
+    }
     pub fn get_session_config(&self, session_id: &str) -> Result<Option<serde_json::Value>, DbError> {
         self.with_conn(|c| entities::get_agent_config(c, "SESSION", session_id))
     }
@@ -287,6 +308,10 @@ impl MioDb {
     }
     pub fn versions_of(&self, message_id: &str) -> Result<Vec<String>, DbError> {
         self.with_conn(|c| messages::versions_of(c, message_id))
+    }
+    pub fn list_message_versions(&self, message_id: &str) -> Result<Vec<ChatMessage>, DbError> {
+        let bs = self.blob_store.as_ref();
+        self.with_conn(|c| messages::list_message_versions(c, message_id, bs))
     }
     pub fn select_version(&self, message_id: &str) -> Result<bool, DbError> {
         self.with_conn(|c| messages::select_version(c, message_id))

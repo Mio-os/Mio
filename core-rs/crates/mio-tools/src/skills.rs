@@ -1,7 +1,8 @@
 use crate::registry::resolve_safe_path;
-use mio_model::SkillSummary;
+use mio_model::{SkillFileEntry, SkillSummary};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
 
 /// `SKILL.md` 技能目录仓库：扫描 `<skills_root>/<skill_name>/SKILL.md`、解析 YAML Frontmatter 并供 `{{skill}}` 宏渲染。
 #[derive(Debug, Clone)]
@@ -28,21 +29,104 @@ impl SkillStore {
                 continue;
             }
             let dir = entry.path();
-            let skill_md = dir.join("SKILL.md");
-            if !skill_md.is_file() {
+            let dir_name = entry.file_name().to_string_lossy().to_string();
+            if dir_name.starts_with('.') {
                 continue;
             }
-            let dir_name = entry.file_name().to_string_lossy().to_string();
-            let raw = fs::read_to_string(&skill_md).unwrap_or_default();
-            let (name, description) = parse_skill_frontmatter(&raw, &dir_name);
+            let skill_md = dir.join("SKILL.md");
+            let has_skill_md = skill_md.is_file();
+            let description = if has_skill_md {
+                let raw = fs::read_to_string(&skill_md).unwrap_or_default();
+                let (_parsed_name, desc) = parse_skill_frontmatter(&raw, &dir_name);
+                desc
+            } else {
+                String::new()
+            };
+            let (file_count, last_modified_millis) = scan_skill_dir_stats(&dir);
             out.push(SkillSummary {
-                name,
+                name: dir_name,
                 description,
-                path: skill_md.to_string_lossy().to_string(),
+                file_count,
+                has_skill_md,
+                last_modified_millis,
             });
         }
         out.sort_by(|a, b| a.name.cmp(&b.name));
         out
+    }
+
+    pub fn list_tree(&self, name: &str, rel_path: &str) -> Option<Vec<SkillFileEntry>> {
+        let safe = sanitize_skill_name(name).ok()?;
+        let base = self.root.join(safe);
+        if !base.is_dir() {
+            return None;
+        }
+        let target = if rel_path.trim().is_empty() {
+            base.clone()
+        } else {
+            resolve_safe_path(&base, rel_path).ok()?
+        };
+        if !target.is_dir() {
+            return None;
+        }
+        let Ok(rd) = fs::read_dir(&target) else {
+            return Some(Vec::new());
+        };
+        let mut entries = Vec::new();
+        for item in rd.flatten() {
+            let path = item.path();
+            let meta = item.metadata().ok();
+            let is_dir = meta.as_ref().map(|m| m.is_dir()).unwrap_or(false);
+            let size_bytes = if is_dir {
+                0
+            } else {
+                meta.as_ref().map(|m| m.len() as i64).unwrap_or(0)
+            };
+            let rel = path
+                .strip_prefix(&base)
+                .map(|p| p.to_string_lossy().replace('\\', "/"))
+                .unwrap_or_default();
+            entries.push(SkillFileEntry {
+                rel_path: rel,
+                name: item.file_name().to_string_lossy().to_string(),
+                is_dir,
+                size_bytes,
+            });
+        }
+        entries.sort_by(|a, b| b.is_dir.cmp(&a.is_dir).then_with(|| a.name.cmp(&b.name)));
+        Some(entries)
+    }
+
+    pub fn create_folder(&self, name: &str, rel_path: &str) -> Result<bool, String> {
+        let safe = sanitize_skill_name(name)?;
+        let base = self.root.join(safe);
+        if !base.is_dir() {
+            return Ok(false);
+        }
+        if rel_path.trim().is_empty() {
+            return Ok(false);
+        }
+        let target = resolve_safe_path(&base, rel_path)?;
+        fs::create_dir_all(target).map_err(|e| e.to_string())?;
+        Ok(true)
+    }
+
+    pub fn delete_entry(&self, name: &str, rel_path: &str) -> Result<bool, String> {
+        let safe = sanitize_skill_name(name)?;
+        let base = self.root.join(safe);
+        if !base.is_dir() || rel_path.trim().is_empty() {
+            return Ok(false);
+        }
+        let target = resolve_safe_path(&base, rel_path)?;
+        if target == base || !target.exists() {
+            return Ok(false);
+        }
+        if target.is_dir() {
+            fs::remove_dir_all(target).map_err(|e| e.to_string())?;
+        } else {
+            fs::remove_file(target).map_err(|e| e.to_string())?;
+        }
+        Ok(true)
     }
 
     pub fn create(&self, name: &str) -> Result<bool, String> {
@@ -108,6 +192,38 @@ impl SkillStore {
         lines.push("</available_skills>".to_string());
         lines.join("\n")
     }
+}
+
+fn scan_skill_dir_stats(dir: &Path) -> (i32, i64) {
+    let mut file_count = 0i32;
+    let mut latest_ms = fs::metadata(dir)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0);
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(cur) = stack.pop() {
+        let Ok(rd) = fs::read_dir(&cur) else {
+            continue;
+        };
+        for item in rd.flatten() {
+            let p = item.path();
+            if let Ok(meta) = item.metadata() {
+                if let Ok(mtime) = meta.modified() {
+                    if let Ok(d) = mtime.duration_since(UNIX_EPOCH) {
+                        latest_ms = latest_ms.max(d.as_millis() as i64);
+                    }
+                }
+                if meta.is_dir() {
+                    stack.push(p);
+                } else {
+                    file_count += 1;
+                }
+            }
+        }
+    }
+    (file_count, latest_ms)
 }
 
 fn sanitize_skill_name(raw: &str) -> Result<String, String> {

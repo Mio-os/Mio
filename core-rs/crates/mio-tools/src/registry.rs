@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use mio_llm::ToolDefinition;
-use mio_model::{ToolAccess, ToolCatalogEntryDto};
+use mio_model::{ToolAccess, ToolDefinitionDto};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
@@ -137,8 +137,8 @@ impl ToolRegistry {
         out
     }
 
-    /// 导出动态工具目录（供 `/api/v1/tools/catalog` 供跨端 UI 统一渲染分组与开关）。
-    pub fn catalog(&self, desc_overrides: &HashMap<String, String>) -> Vec<ToolCatalogEntryDto> {
+    /// 导出动态工具目录（严格对齐 JVM `ToolDefinitionDto` 供跨端 UI 统一渲染分组与 Schema）。
+    pub fn catalog(&self, desc_overrides: &HashMap<String, String>) -> Vec<ToolDefinitionDto> {
         let mut out = Vec::with_capacity(self.tools.len());
         for tool in self.tools.values() {
             let meta = tool.catalog_meta();
@@ -148,15 +148,37 @@ impl ToolRegistry {
                 .filter(|s| !s.trim().is_empty())
                 .cloned()
                 .unwrap_or(def.description);
-            out.push(ToolCatalogEntryDto {
+            let input_schema = def
+                .input_schema
+                .as_object()
+                .cloned()
+                .unwrap_or_default();
+            let access = tool.access();
+            let source = match meta.source.trim().to_ascii_uppercase().as_str() {
+                "MCP" => "MCP",
+                "PLUGIN" => "PLUGIN",
+                _ => "LOCAL",
+            }
+            .to_string();
+            let approval = match access {
+                ToolAccess::Shell | ToolAccess::Native | ToolAccess::AlwaysAsk => "ASK",
+                _ => "ALLOW",
+            }
+            .to_string();
+            let requires_interaction_host = def.name == "ask_user" || def.name == "ask_user_question";
+            out.push(ToolDefinitionDto {
                 name: def.name,
-                display_name: meta.display_name,
                 description,
-                group_id: meta.group_id,
-                group_title: meta.group_title,
-                access: tool.access(),
-                always_on: meta.always_on,
-                source: meta.source,
+                input_schema,
+                source,
+                group: meta.group_id,
+                approval,
+                access,
+                execution_mode: "AUTO".to_string(),
+                timeout_ms: None,
+                mcp_ui: None,
+                requires_interaction_host,
+                hidden_from_model_catalog: false,
             });
         }
         out

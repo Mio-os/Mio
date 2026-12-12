@@ -1,5 +1,5 @@
 use mio_llm::PromptMessage;
-use mio_model::{ChatMessagePart, PendingMessageDto};
+use mio_model::{ChatMessagePart, PendingMessageDto, RunSource};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
@@ -41,7 +41,7 @@ impl PendingInput {
             id: self.id.clone(),
             preview: self.preview.clone(),
             kind: self.kind.as_wire_str().to_string(),
-            source: self.source.clone(),
+            source: RunSource::parse_wire(&self.source).as_wire_str().to_string(),
             parts: Some(self.parts.clone()),
             texts: self.message.texts.clone(),
         }

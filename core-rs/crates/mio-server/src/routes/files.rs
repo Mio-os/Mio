@@ -1,0 +1,353 @@
+//! 统一节点受控文件访问（`/api/v1/files/*`）与助手二进制资产（`/api/v1/assistants/{id}/asset/{kind}`）。
+
+use crate::{bad_request, internal_error, not_found, AppState};
+use axum::body::Bytes;
+use axum::extract::{Path, Query, State};
+use axum::http::header::{
+    ACCEPT_RANGES, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, ETAG, IF_NONE_MATCH, RANGE,
+};
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use mio_kernel::parse_single_byte_range;
+use mio_model::{NameDto, NodeFileStat, NodeFileText, NODE_FILE_READ_MAX_BYTES};
+use serde::Deserialize;
+use std::fs;
+use std::io::{Read, Seek, SeekFrom};
+use std::path::{Path as FsPath, PathBuf};
+use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+pub fn file_and_asset_routes() -> Router<Arc<AppState>> {
+    Router::new()
+        .route("/files/stat", get(file_stat))
+        .route("/files/text", get(file_text))
+        .route("/files/raw", get(file_raw))
+        .route(
+            "/assistants/{id}/asset/{kind}",
+            post(upload_assistant_asset).get(get_assistant_asset),
+        )
+}
+
+#[derive(Debug, Deserialize)]
+struct FileQuery {
+    #[serde(default)]
+    path: String,
+    #[serde(rename = "maxBytes")]
+    max_bytes: Option<usize>,
+}
+
+async fn file_stat(State(state): State<Arc<AppState>>, Query(q): Query<FileQuery>) -> Response {
+    if q.path.trim().is_empty() {
+        return bad_request("Missing query param 'path'");
+    }
+    let Some(file) = resolve_authorized_file(&state, &q.path) else {
+        return not_found(format!("File not accessible: {}", q.path));
+    };
+    match build_stat(&file) {
+        Some(stat) => Json(stat).into_response(),
+        None => not_found(format!("File not accessible: {}", q.path)),
+    }
+}
+
+async fn file_text(State(state): State<Arc<AppState>>, Query(q): Query<FileQuery>) -> Response {
+    if q.path.trim().is_empty() {
+        return bad_request("Missing query param 'path'");
+    }
+    let Some(file) = resolve_authorized_file(&state, &q.path) else {
+        return not_found(format!("Text file not accessible: {}", q.path));
+    };
+    let max_bytes = q.max_bytes.unwrap_or(NODE_FILE_READ_MAX_BYTES).max(1024);
+    let Ok(raw) = tokio::fs::read(&file).await else {
+        return not_found(format!("Text file not accessible: {}", q.path));
+    };
+    let total_bytes = raw.len() as i64;
+    let truncated = raw.len() > max_bytes;
+    let slice = if truncated { &raw[..max_bytes] } else { &raw[..] };
+    let name = file
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_string();
+    let text = String::from_utf8_lossy(slice).to_string();
+    Json(NodeFileText {
+        path: file.to_string_lossy().to_string(),
+        name,
+        text,
+        encoding: "UTF-8".to_string(),
+        total_bytes,
+        truncated,
+    })
+    .into_response()
+}
+
+async fn file_raw(
+    State(state): State<Arc<AppState>>,
+    Query(q): Query<FileQuery>,
+    headers: HeaderMap,
+) -> Response {
+    if q.path.trim().is_empty() {
+        return bad_request("Missing query param 'path'");
+    }
+    let Some(file) = resolve_authorized_file(&state, &q.path) else {
+        return not_found(format!("File not accessible: {}", q.path));
+    };
+    let Some(stat) = build_stat(&file) else {
+        return not_found(format!("File not accessible: {}", q.path));
+    };
+    let total_len = stat.size_bytes.max(0) as u64;
+    let etag = stat.etag.clone();
+    if headers
+        .get(IF_NONE_MATCH)
+        .and_then(|v| v.to_str().ok())
+        .map(|s| s.trim() == etag)
+        .unwrap_or(false)
+    {
+        return axum::response::Response::builder()
+            .status(StatusCode::NOT_MODIFIED)
+            .header(ACCEPT_RANGES, "bytes")
+            .header(ETAG, &etag)
+            .body(axum::body::Body::empty())
+            .unwrap()
+            .into_response();
+    }
+
+    if let Some(range_header) = headers
+        .get(RANGE)
+        .and_then(|v| v.to_str().ok())
+        .filter(|s| s.starts_with("bytes="))
+    {
+        let Some((start, end)) = parse_single_byte_range(range_header, total_len) else {
+            return axum::response::Response::builder()
+                .status(StatusCode::RANGE_NOT_SATISFIABLE)
+                .header(CONTENT_RANGE, format!("bytes */{total_len}"))
+                .body(axum::body::Body::empty())
+                .unwrap()
+                .into_response();
+        };
+        let len = (end - start + 1) as usize;
+        let path_clone = file.clone();
+        match tokio::task::spawn_blocking(move || -> std::io::Result<Vec<u8>> {
+            let mut f = fs::File::open(path_clone)?;
+            f.seek(SeekFrom::Start(start))?;
+            let mut buf = vec![0u8; len];
+            f.read_exact(&mut buf)?;
+            Ok(buf)
+        })
+        .await
+        {
+            Ok(Ok(buf)) => axum::response::Response::builder()
+                .status(StatusCode::PARTIAL_CONTENT)
+                .header(CONTENT_TYPE, &stat.mime_type)
+                .header(ACCEPT_RANGES, "bytes")
+                .header(ETAG, &etag)
+                .header(CONTENT_RANGE, format!("bytes {start}-{end}/{total_len}"))
+                .header(CONTENT_LENGTH, buf.len().to_string())
+                .body(axum::body::Body::from(buf))
+                .unwrap()
+                .into_response(),
+            Ok(Err(e)) => internal_error(e.to_string()),
+            Err(e) => internal_error(e.to_string()),
+        }
+    } else {
+        match tokio::fs::read(&file).await {
+            Ok(bytes) => axum::response::Response::builder()
+                .status(StatusCode::OK)
+                .header(CONTENT_TYPE, &stat.mime_type)
+                .header(ACCEPT_RANGES, "bytes")
+                .header(ETAG, &etag)
+                .header(CONTENT_LENGTH, bytes.len().to_string())
+                .body(axum::body::Body::from(bytes))
+                .unwrap()
+                .into_response(),
+            Err(e) => internal_error(e.to_string()),
+        }
+    }
+}
+
+// ── Assistant Binary Assets ───────────────────────────────────────────────────
+
+#[derive(Debug, Deserialize)]
+struct AssetUploadQuery {
+    #[serde(default)]
+    ext: String,
+}
+
+async fn upload_assistant_asset(
+    State(state): State<Arc<AppState>>,
+    Path((id, kind)): Path<(String, String)>,
+    Query(q): Query<AssetUploadQuery>,
+    body: Bytes,
+) -> Response {
+    if kind != "avatar" {
+        return bad_request(format!("Unsupported asset kind: {kind}"));
+    }
+    if body.is_empty() {
+        return bad_request("Empty asset bytes");
+    }
+    let ext = match q.ext.trim().to_ascii_lowercase().as_str() {
+        "png" => "png",
+        "webp" => "webp",
+        "gif" => "gif",
+        "jpeg" => "jpeg",
+        _ => "jpg",
+    };
+    let safe_id: String = id
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let safe_id = if safe_id.is_empty() {
+        "assistant".to_string()
+    } else {
+        safe_id
+    };
+    let base_dir = state.kernel.data_dir().join("assistant_assets");
+    let ts = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let out = base_dir.join(format!("{safe_id}_{kind}_{ts}.{ext}"));
+    if let Err(e) = fs::create_dir_all(&base_dir).and_then(|_| fs::write(&out, &body)) {
+        return internal_error(e.to_string());
+    }
+    Json(NameDto {
+        name: out.to_string_lossy().to_string(),
+    })
+    .into_response()
+}
+
+async fn get_assistant_asset(
+    State(state): State<Arc<AppState>>,
+    Path((id, kind)): Path<(String, String)>,
+) -> Response {
+    if kind != "avatar" {
+        return bad_request(format!("Unsupported asset kind: {kind}"));
+    }
+    let key = id.clone();
+    let assistant = match state
+        .kernel
+        .db()
+        .run_blocking(move |db| db.get_assistant(&key))
+        .await
+    {
+        Ok(Some(a)) => a,
+        Ok(None) => return not_found(format!("Assistant '{id}' not found")),
+        Err(e) => return internal_error(e.to_string()),
+    };
+    if assistant.avatar.trim().is_empty() {
+        return not_found(format!("Assistant {kind} not set"));
+    }
+    let path = PathBuf::from(&assistant.avatar);
+    if !path.is_file() {
+        return not_found(format!("Assistant {kind} file missing"));
+    }
+    let mime = guess_mime(&path);
+    match tokio::fs::read(&path).await {
+        Ok(bytes) => axum::response::Response::builder()
+            .status(StatusCode::OK)
+            .header(CONTENT_TYPE, mime)
+            .body(axum::body::Body::from(bytes))
+            .unwrap()
+            .into_response(),
+        Err(e) => internal_error(e.to_string()),
+    }
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+fn resolve_authorized_file(state: &AppState, raw: &str) -> Option<PathBuf> {
+    let trimmed = raw.trim().strip_prefix("file://").unwrap_or(raw.trim());
+    let candidate = PathBuf::from(trimmed);
+    let resolved = if candidate.is_absolute() {
+        fs::canonicalize(&candidate).ok()?
+    } else {
+        let base = state.kernel.workspaces().default_dir();
+        fs::canonicalize(base.join(&candidate)).ok()?
+    };
+    if !resolved.is_file() {
+        return None;
+    }
+    let mut allowed_roots = vec![
+        state.kernel.data_dir().to_path_buf(),
+        state.kernel.workspaces().default_dir().to_path_buf(),
+    ];
+    for ws in state.kernel.workspaces().list() {
+        allowed_roots.push(PathBuf::from(ws.path));
+    }
+    allowed_roots.extend(state.kernel.workenvs().all_root_dirs());
+    let in_allowed = allowed_roots.iter().any(|root| {
+        fs::canonicalize(root)
+            .map(|cr| resolved.starts_with(&cr))
+            .unwrap_or(false)
+    });
+    in_allowed.then_some(resolved)
+}
+
+fn build_stat(file: &FsPath) -> Option<NodeFileStat> {
+    let meta = fs::metadata(file).ok()?;
+    if !meta.is_file() {
+        return None;
+    }
+    let size_bytes = meta.len() as i64;
+    let last_modified = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0);
+    let mime_type = guess_mime(file).to_string();
+    let is_text = mime_type.starts_with("text/")
+        || matches!(
+            mime_type.as_str(),
+            "application/json" | "application/xml" | "application/javascript" | "application/toml"
+        );
+    let name = file
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_string();
+    Some(NodeFileStat {
+        path: file.to_string_lossy().to_string(),
+        name,
+        size_bytes,
+        mime_type,
+        is_text,
+        last_modified,
+        etag: format!("\"{last_modified}-{size_bytes}\""),
+    })
+}
+
+pub(crate) fn guess_mime(path: &FsPath) -> &'static str {
+    match path
+        .extension()
+        .and_then(|s| s.to_str())
+        .map(str::to_ascii_lowercase)
+        .as_deref()
+    {
+        Some("txt" | "log" | "rs" | "kt" | "java" | "py" | "ts" | "tsx" | "jsx" | "c" | "cpp" | "h" | "go" | "sh" | "ps1" | "yaml" | "yml" | "ini" | "env") => "text/plain; charset=utf-8",
+        Some("md" | "markdown") => "text/markdown; charset=utf-8",
+        Some("html" | "htm") => "text/html; charset=utf-8",
+        Some("css") => "text/css; charset=utf-8",
+        Some("js" | "mjs") => "application/javascript",
+        Some("json") => "application/json",
+        Some("xml" | "svg") => "application/xml",
+        Some("toml") => "application/toml",
+        Some("png") => "image/png",
+        Some("jpg" | "jpeg") => "image/jpeg",
+        Some("webp") => "image/webp",
+        Some("gif") => "image/gif",
+        Some("mp4") => "video/mp4",
+        Some("mp3") => "audio/mpeg",
+        Some("wav") => "audio/wav",
+        Some("pdf") => "application/pdf",
+        Some("zip") => "application/zip",
+        _ => "application/octet-stream",
+    }
+}

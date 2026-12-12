@@ -243,7 +243,7 @@ async fn end_to_end_rag_memory_macros_and_jsonl_prompt_snapshot() {
             } = env.event
             {
                 if s == session_id {
-                    assert_eq!(kind, "completed");
+                    assert_eq!(kind, "COMPLETED");
                     break;
                 }
             }
@@ -273,7 +273,7 @@ async fn end_to_end_rag_memory_macros_and_jsonl_prompt_snapshot() {
         .clone()
         .oneshot(
             Request::builder()
-                .uri(format!("/api/v1/sessions/{session_id}/trace"))
+                .uri(format!("/api/v1/session-logs/{session_id}"))
                 .header(AUTHORIZATION, "Bearer tok-s6")
                 .body(Body::empty())
                 .unwrap(),
@@ -293,7 +293,7 @@ async fn end_to_end_rag_memory_macros_and_jsonl_prompt_snapshot() {
     let snap_resp = app
         .oneshot(
             Request::builder()
-                .uri(format!("/api/v1/sessions/snapshots/{snap_hash}"))
+                .uri(format!("/api/v1/session-logs/snapshots/{snap_hash}"))
                 .header(AUTHORIZATION, "Bearer tok-s6")
                 .body(Body::empty())
                 .unwrap(),

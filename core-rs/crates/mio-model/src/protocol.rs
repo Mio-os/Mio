@@ -43,20 +43,78 @@ pub mod invalidate_scopes {
     pub const MESSAGES: &str = "messages";
     pub const CONFIG: &str = "config";
     pub const SELECTION: &str = "selection";
-    pub const PRESETS: &str = "presets";
-    pub const REGEX: &str = "regex";
     pub const WORKENV: &str = "workenv";
     pub const WORKSPACE: &str = "workspace";
-    pub const SKILLS: &str = "skills";
-    pub const MCP: &str = "mcp";
-    pub const TOOLS: &str = "tools";
     pub const KNOWLEDGE: &str = "knowledge";
     pub const MEMORY: &str = "memory";
+    pub const PRESETS: &str = "presets";
+    pub const REGEX: &str = "regex";
+    pub const SKILLS: &str = "skills";
+    pub const MCP: &str = "mcp";
     pub const AUTOMATIONS: &str = "automations";
+    pub const AUTOMATION_DELIVERIES: &str = "automation_deliveries";
     pub const PLUGINS: &str = "plugins";
     pub const MEDIA: &str = "media";
+    pub const TOOLS: &str = "tools";
     pub const WEB_SEARCH: &str = "web_search";
+    pub const LINUX_ENV: &str = "linux_env";
     pub const NET_LOG: &str = "net_log";
+    pub const VOICE: &str = "voice";
+    pub const IMAGE_GEN: &str = "image_gen";
+    pub const VIDEO_GEN: &str = "video_gen";
+    pub const BACKGROUND_JOBS: &str = "background_jobs";
+    pub const ACTIVE_AUTOMATIONS: &str = "active_automations";
+    pub const USER_PROFILE: &str = "user_profile";
+    pub const MCP_RUNTIME: &str = "mcp_runtime";
+    pub const TOOL_CATALOG: &str = "tool_catalog";
+}
+
+/// 终端事件结果常量（严格对齐 JVM `AgentTerminalKind.name` 全大写口径）。
+pub mod terminal_kind {
+    pub const COMPLETED: &str = "COMPLETED";
+    pub const FAILED: &str = "FAILED";
+    pub const CANCELLED: &str = "CANCELLED";
+    pub const INTERRUPTED: &str = "INTERRUPTED";
+}
+
+/// 运行触发来源枚举（严格对齐 JVM `RunSource` 全大写枚举）。
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum RunSource {
+    #[default]
+    User,
+    Schedule,
+    Job,
+    Subagent,
+    External,
+    Goal,
+    Memory,
+}
+
+impl RunSource {
+    pub fn parse_wire(raw: &str) -> Self {
+        match raw.trim().to_ascii_uppercase().as_str() {
+            "SCHEDULE" => Self::Schedule,
+            "JOB" => Self::Job,
+            "SUBAGENT" => Self::Subagent,
+            "EXTERNAL" => Self::External,
+            "GOAL" => Self::Goal,
+            "MEMORY" => Self::Memory,
+            _ => Self::User,
+        }
+    }
+
+    pub fn as_wire_str(self) -> &'static str {
+        match self {
+            Self::User => "USER",
+            Self::Schedule => "SCHEDULE",
+            Self::Job => "JOB",
+            Self::Subagent => "SUBAGENT",
+            Self::External => "EXTERNAL",
+            Self::Goal => "GOAL",
+            Self::Memory => "MEMORY",
+        }
+    }
 }
 
 pub mod error_codes {
@@ -120,7 +178,7 @@ pub struct ServerInfoResponse {
 }
 
 fn default_runtime_mode() -> String {
-    "server-rs".to_string()
+    "server".to_string()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -258,7 +316,13 @@ pub enum ServerEvent {
 impl ServerEvent {
     pub fn session_id(&self) -> Option<&str> {
         match self {
-            Self::Invalidate { id, .. } => id.as_deref(),
+            Self::Invalidate { scope, id, .. } => {
+                if scope == invalidate_scopes::MESSAGES || scope == invalidate_scopes::SESSIONS {
+                    id.as_deref()
+                } else {
+                    None
+                }
+            }
             Self::DisplayStarted { session_id, .. }
             | Self::DisplayEnded { session_id, .. }
             | Self::DisplayFailed { session_id, .. }
@@ -280,6 +344,21 @@ impl ServerEvent {
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "camelCase")]
+pub struct ReportedTokens {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub write: Option<i64>,
+    #[serde(default)]
+    pub exclusive_input: bool,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
 pub struct WireTokenUsage {
     #[serde(default)]
     pub prompt_tokens: i64,
@@ -287,17 +366,39 @@ pub struct WireTokenUsage {
     pub cached_tokens: i64,
     #[serde(default)]
     pub completion_tokens: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reported: Option<ReportedTokens>,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Default)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ReplyContextBudget {
+    #[serde(default)]
+    pub prompt_tokens: i64,
+    #[serde(default)]
+    pub completion_tokens: i64,
+    #[serde(default)]
+    pub covered_reply_tokens: i64,
+}
+
+/// 任务级生成统计（严格对齐 JVM `GenerationStats` 7 字段）。
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct GenerationStats {
     #[serde(default)]
-    pub first_token_ms: i64,
+    pub request_count: i32,
     #[serde(default)]
-    pub duration_ms: i64,
+    pub model_time_ms: i64,
     #[serde(default)]
-    pub tokens_per_second: f64,
+    pub tool_time_ms: i64,
+    #[serde(default)]
+    pub ttft_sum_ms: i64,
+    #[serde(default)]
+    pub ttft_count: i32,
+    #[serde(default)]
+    pub interrupted: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_budget: Option<ReplyContextBudget>,
 }
 
 // ---- Core REST DTOs（严格对齐 core/server-api CoreDtos.kt）----
@@ -326,10 +427,23 @@ pub struct NameDto {
     pub name: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct StringValueDto {
-    pub value: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+}
+
+impl StringValueDto {
+    pub fn some(value: impl Into<String>) -> Self {
+        Self {
+            value: Some(value.into()),
+        }
+    }
+
+    pub fn none() -> Self {
+        Self { value: None }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -517,6 +631,14 @@ pub struct RetryDto {
     pub delay_ms: u64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ActivityDto {
+    pub hook_id: String,
+    pub stage: String,
+    pub label: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct LiveViewDto {
@@ -533,6 +655,8 @@ pub struct LiveViewDto {
     pub output: Option<String>,
     #[serde(default)]
     pub awaiting_confirmation: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activity: Option<ActivityDto>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -540,7 +664,7 @@ pub struct LiveViewDto {
 pub struct RunViewDto {
     pub run_id: String,
     pub session_id: String,
-    pub source: String,
+    pub source: RunSource,
     pub state: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub result_message_id: Option<String>,

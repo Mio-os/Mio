@@ -8,12 +8,12 @@ use axum::{Json, Router};
 use futures_util::stream::{self, Stream};
 use mio_model::{
     invalidate_scopes, message_source, ApprovalResolveDto, BoolResponseDto, ChatMessagePart,
-    DeleteMessageDto, EditMessageDto, NewChatDto, PermissionChallengeDto,
+    ChooseModelDto, DeleteMessageDto, EditMessageDto, NewChatDto, PermissionChallengeDto,
     PermissionChangeRequestDto, QuestionAnswerDto, RegenerateDto, RegenerateResponseDto,
     RunIdResponseDto, SelectVersionDto, SendChatDto, SendChatResponseDto, ServerEvent,
-    ServerEventEnvelope, SubmitExternalDto,
+    ServerEventEnvelope, StopAndSendPendingDto, SubmitCardDto, SubmitExternalDto,
+    TakePendingResponseDto,
 };
-use serde_json::json;
 use std::convert::Infallible;
 use std::sync::Arc;
 use std::time::Duration;
@@ -43,15 +43,19 @@ pub fn runtime_routes() -> Router<Arc<AppState>> {
         .route("/sessions/{id}/cancel", post(cancel_session))
         .route("/sessions/{id}/regenerate", post(regenerate))
         .route("/sessions/{id}/submit", post(submit_external))
+        .route("/sessions/{id}/submit-card", post(submit_card))
         .route("/sessions/{id}/enqueue", post(enqueue_steer))
         .route("/sessions/{id}/edit", post(edit_session_message))
         .route("/sessions/{id}/delete-message", post(delete_session_message))
         .route("/sessions/{id}/select-version", post(select_session_version))
+        .route("/sessions/{id}/compress", post(compress_session))
         .route("/sessions/{id}/pending", get(list_pending))
+        .route("/sessions/{id}/pending/stop-and-send", post(stop_and_send_pending))
         .route("/sessions/{id}/pending/{pendingId}/promote", post(promote_pending))
         .route("/sessions/{id}/pending/{pendingId}", delete(remove_pending))
         .route("/sessions/{id}/pending/{pendingId}/take", post(take_pending))
         .route("/sessions/{id}/stream", get(session_stream))
+        .route("/models/choose", post(choose_model))
         .route("/approvals/{requestId}", post(resolve_approval))
         .route("/questions/{questionId}", post(answer_question))
         .route("/runs", get(list_runs))
@@ -78,22 +82,15 @@ async fn send_chat(
     State(state): State<Arc<AppState>>,
     Json(body): Json<SendChatDto>,
 ) -> Response {
-    let created_new = body
-        .session_id
-        .as_deref()
-        .map(|s| s.trim().is_empty())
-        .unwrap_or(true);
     match state
         .kernel
         .send_chat(body.session_id, &body.new_chat, body.parts, message_source::USER)
         .await
     {
         Ok((session_id, reply)) => {
-            if created_new {
-                state
-                    .event_bus
-                    .invalidate(invalidate_scopes::SESSIONS, Some(session_id.clone()));
-            }
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::SESSIONS, Some(session_id.clone()));
             Json(SendChatResponseDto {
                 accepted: true,
                 session_id,
@@ -203,12 +200,33 @@ async fn edit_session_message(
     Path(id): Path<String>,
     Json(body): Json<EditMessageDto>,
 ) -> Response {
-    let parts = vec![ChatMessagePart::Text { content: body.text }];
     let mid = body.message_id;
+    let new_text = body.text;
     match state
         .kernel
         .db()
-        .run_blocking(move |db| db.edit_message(&mid, &parts))
+        .run_blocking(move |db| {
+            let mut next_parts = Vec::new();
+            let mut replaced_text = false;
+            if let Ok(Some(existing)) = db.get_message(&mid) {
+                for p in existing.parts {
+                    if matches!(p, ChatMessagePart::Text { .. }) {
+                        if !replaced_text {
+                            next_parts.push(ChatMessagePart::Text {
+                                content: new_text.clone(),
+                            });
+                            replaced_text = true;
+                        }
+                    } else {
+                        next_parts.push(p);
+                    }
+                }
+            }
+            if !replaced_text {
+                next_parts.insert(0, ChatMessagePart::Text { content: new_text });
+            }
+            db.edit_message(&mid, &next_parts)
+        })
         .await
     {
         Ok(_) => {
@@ -293,7 +311,79 @@ async fn take_pending(
     Path((id, pending_id)): Path<(String, String)>,
 ) -> Response {
     let parts = state.kernel.take_pending(&id, &pending_id).await;
-    Json(json!({ "parts": parts })).into_response()
+    Json(TakePendingResponseDto { parts }).into_response()
+}
+
+async fn stop_and_send_pending(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Json(body): Json<StopAndSendPendingDto>,
+) -> Response {
+    let ok = state
+        .kernel
+        .stop_and_send_pending(&id, &body.expected_run_id, &body.pending_id)
+        .await;
+    Json(BoolResponseDto { ok }).into_response()
+}
+
+async fn submit_card(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Json(body): Json<SubmitCardDto>,
+) -> Response {
+    match state.kernel.submit_card(&id, &body.text).await {
+        Ok(()) => {
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::MESSAGES, Some(id));
+            Json(BoolResponseDto { ok: true }).into_response()
+        }
+        Err(e) => internal_error(e),
+    }
+}
+
+async fn compress_session(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Response {
+    match state.kernel.compress_session(&id).await {
+        Ok(res) => {
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::MESSAGES, Some(id));
+            Json(res).into_response()
+        }
+        Err(e) => internal_error(e),
+    }
+}
+
+async fn choose_model(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<ChooseModelDto>,
+) -> Response {
+    match state
+        .kernel
+        .choose_model(body.session_id.as_deref(), &body.assistant_id, &body.model_id)
+        .await
+    {
+        Ok(()) => {
+            if !body.assistant_id.is_empty() {
+                state
+                    .event_bus
+                    .invalidate(invalidate_scopes::ASSISTANTS, Some(body.assistant_id));
+            }
+            if let Some(sid) = body.session_id {
+                state
+                    .event_bus
+                    .invalidate(invalidate_scopes::SESSIONS, Some(sid));
+            }
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::SELECTION, None);
+            Json(BoolResponseDto { ok: true }).into_response()
+        }
+        Err(e) => internal_error(e),
+    }
 }
 
 async fn session_stream(
@@ -317,10 +407,14 @@ async fn session_stream(
             .data(serde_json::to_string(&snap_env).unwrap_or_else(|_| "{}".to_string())),
     )]);
 
+    let first_tick = tokio::time::Instant::now() + Duration::from_secs(15);
+    let mut ticker = tokio::time::interval_at(first_tick, Duration::from_secs(15));
+    ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let kernel_for_lag = state.kernel.clone();
+    let bus_for_lag = state.event_bus.clone();
     let live = stream::unfold(
-        (rx, session_id, tokio::time::interval(Duration::from_secs(15))),
-        |(mut rx, sid, mut ticker)| async move {
-            ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        (rx, session_id, ticker, kernel_for_lag, bus_for_lag),
+        |(mut rx, sid, mut ticker, kernel, bus)| async move {
             loop {
                 tokio::select! {
                     res = rx.recv() => match res {
@@ -328,10 +422,20 @@ async fn session_stream(
                             if env.event.session_id() == Some(sid.as_str()) {
                                 let payload = serde_json::to_string(&env).unwrap_or_else(|_| "{}".to_string());
                                 let ev = Event::default().event("session").id(env.seq.to_string()).data(payload);
-                                return Some((Ok::<_, Infallible>(ev), (rx, sid, ticker)));
+                                return Some((Ok::<_, Infallible>(ev), (rx, sid, ticker, kernel, bus)));
                             }
                         }
-                        Err(RecvError::Lagged(_)) => continue,
+                        Err(RecvError::Lagged(_)) => {
+                            let snap = kernel.snapshot(&sid).await;
+                            let snap_env = ServerEventEnvelope {
+                                seq: bus.latest_seq(),
+                                timestamp_ms: crate::event_bus::now_epoch_ms(),
+                                event: ServerEvent::SessionSnapshot { snapshot: snap },
+                            };
+                            let payload = serde_json::to_string(&snap_env).unwrap_or_else(|_| "{}".to_string());
+                            let ev = Event::default().event("session").id(snap_env.seq.to_string()).data(payload);
+                            return Some((Ok::<_, Infallible>(ev), (rx, sid, ticker, kernel, bus)));
+                        }
                         Err(RecvError::Closed) => return None,
                     },
                     _ = ticker.tick() => {
@@ -343,7 +447,7 @@ async fn session_stream(
                         };
                         let payload = serde_json::to_string(&hb).unwrap_or_else(|_| "{}".to_string());
                         let ev = Event::default().event("session").id("0").data(payload);
-                        return Some((Ok::<_, Infallible>(ev), (rx, sid, ticker)));
+                        return Some((Ok::<_, Infallible>(ev), (rx, sid, ticker, kernel, bus)));
                     }
                 }
             }

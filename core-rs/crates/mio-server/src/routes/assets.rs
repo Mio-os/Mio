@@ -2,7 +2,7 @@ use crate::{internal_error, not_found, AppState};
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get, patch, put};
+use axum::routing::{delete, get, patch};
 use axum::{Json, Router};
 use mio_model::{
     invalidate_scopes, BoolResponseDto, NameDto, RegexScript, StringValueDto, TavernPreset,
@@ -30,8 +30,6 @@ pub fn asset_routes() -> Router<Arc<AppState>> {
         .route("/regex-groups", get(list_regex_groups).post(create_regex_group))
         .route("/regex-groups/{id}/name", patch(rename_regex_group))
         .route("/regex-groups/{id}", delete(delete_regex_group))
-        // Keep put import active
-        .route("/_assets_noop", put(|| async { StatusCode::NOT_FOUND }))
 }
 
 async fn list_presets(State(state): State<Arc<AppState>>) -> Response {
@@ -219,7 +217,7 @@ async fn create_regex_group(
             state
                 .event_bus
                 .invalidate(invalidate_scopes::REGEX, Some(id.clone()));
-            (StatusCode::CREATED, Json(StringValueDto { value: id })).into_response()
+            (StatusCode::CREATED, Json(StringValueDto::some(id))).into_response()
         }
         Err(e) => internal_error(e.to_string()),
     }

@@ -108,6 +108,53 @@ impl McpClient {
         })
     }
 
+    pub async fn read_resource(
+        &self,
+        server: &McpServer,
+        uri: &str,
+    ) -> Result<mio_model::McpAppResourceDto, String> {
+        let resp = self
+            .rpc(server, "resources/read", json!({ "uri": uri }))
+            .await?;
+        let first = resp
+            .get("contents")
+            .and_then(Value::as_array)
+            .and_then(|a| a.first())
+            .cloned()
+            .unwrap_or_else(|| json!({}));
+        let html = first
+            .get("text")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        let mime_type = first
+            .get("mimeType")
+            .and_then(Value::as_str)
+            .unwrap_or("text/html;profile=mcp-app")
+            .to_string();
+        Ok(mio_model::McpAppResourceDto {
+            uri: uri.to_string(),
+            html,
+            mime_type,
+            connect_domains: std::collections::BTreeSet::new(),
+            resource_domains: std::collections::BTreeSet::new(),
+        })
+    }
+
+    pub async fn call_app_tool(
+        &self,
+        server: &McpServer,
+        name: &str,
+        arguments: &Map<String, Value>,
+    ) -> Result<Value, String> {
+        self.rpc(
+            server,
+            "tools/call",
+            json!({ "name": name, "arguments": Value::Object(arguments.clone()) }),
+        )
+        .await
+    }
+
     async fn rpc(&self, server: &McpServer, method: &str, params: Value) -> Result<Value, String> {
         match server.transport {
             McpTransport::Http | McpTransport::Sse => self.rpc_http(server, method, params).await,

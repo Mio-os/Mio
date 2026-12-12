@@ -4,18 +4,27 @@ pub mod actor;
 pub mod appconfig_tools;
 pub mod automation;
 pub mod creation;
+pub mod creation_profiles;
 pub mod knowledge_ops;
+pub mod mcp_runtime;
 pub mod media;
 pub mod memory_extractor;
+pub mod node_stores;
 pub mod runner;
 pub mod subagent;
 
 pub use actor::{SessionActor, SessionCommand, SubmitReply};
 pub use automation::{AutomationStore, CronExpr};
 pub use creation::{CreationService, CreationTaskDto};
+pub use creation_profiles::CreationProfileStore;
 pub use knowledge_ops::KnowledgePipeline;
+pub use mcp_runtime::McpRuntimeManager;
 pub use media::{parse_single_byte_range, MediaStore};
 pub use memory_extractor::MemoryAutoExtractor;
+pub use node_stores::{
+    list_bundled_skills, read_bundled_skill, AttachmentDocumentStore, ToolSettingsStore,
+    UserProfileStore,
+};
 pub use runner::{now_epoch_ms, ActiveReplyState, ChatTurnRunner, TurnOutcome, TurnSpec};
 pub use subagent::{SubagentManager, MAX_SUBAGENT_DEPTH};
 
@@ -35,7 +44,7 @@ use mio_session::SessionTraceStore;
 use mio_tools::{
     build_default_registry, register_browser_tools, register_device_tools, InteractionHub,
     McpClient, PlatformAdapters, ProcessManager, SearchToolsTool, SkillStore, ToolDescriptionStore,
-    ToolRegistry, WebSearchStore, WebSearchTool, WorkspaceStore,
+    ToolRegistry, WebSearchStore, WebSearchTool, WorkEnvStore, WorkspaceStore,
 };
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -58,6 +67,7 @@ pub struct AgentKernel {
     interactions: Arc<InteractionHub>,
     tools: Arc<ToolRegistry>,
     workspaces: Arc<WorkspaceStore>,
+    workenvs: Arc<WorkEnvStore>,
     skills: Arc<SkillStore>,
     mcp: Arc<McpClient>,
     knowledge: KnowledgeStore,
@@ -69,12 +79,17 @@ pub struct AgentKernel {
     automations: AutomationStore,
     media: MediaStore,
     creation: CreationService,
+    creation_profiles: CreationProfileStore,
+    mcp_runtime: McpRuntimeManager,
     plugins: Arc<PluginStore>,
     sandbox: NodeJsSandbox,
     tool_descriptions: ToolDescriptionStore,
     web_search: WebSearchStore,
     platform: PlatformAdapters,
     hooks: AgentHookBus,
+    user_profile: UserProfileStore,
+    tool_settings: ToolSettingsStore,
+    attachments: AttachmentDocumentStore,
 }
 
 impl AgentKernel {
@@ -267,6 +282,16 @@ impl AgentKernel {
             }));
         }
 
+        let user_profile = UserProfileStore::open(&data_dir);
+        let tool_settings = ToolSettingsStore::open(&data_dir);
+        let attachments = AttachmentDocumentStore::open(&data_dir);
+        let creation_profiles = CreationProfileStore::open(&data_dir, llm.clone());
+        let mcp_runtime = McpRuntimeManager::new(mcp.clone(), tool_settings.clone());
+        let workenvs = Arc::new(WorkEnvStore::open(
+            &data_dir,
+            workspaces.default_dir().to_path_buf(),
+        ));
+
         Self {
             data_dir,
             db,
@@ -279,6 +304,7 @@ impl AgentKernel {
             interactions,
             tools,
             workspaces,
+            workenvs,
             skills,
             mcp,
             knowledge,
@@ -290,12 +316,17 @@ impl AgentKernel {
             automations,
             media,
             creation,
+            creation_profiles,
+            mcp_runtime,
             plugins,
             sandbox,
             tool_descriptions,
             web_search,
             platform,
             hooks,
+            user_profile,
+            tool_settings,
+            attachments,
         }
     }
 
@@ -321,6 +352,10 @@ impl AgentKernel {
 
     pub fn workspaces(&self) -> &Arc<WorkspaceStore> {
         &self.workspaces
+    }
+
+    pub fn workenvs(&self) -> &Arc<WorkEnvStore> {
+        &self.workenvs
     }
 
     pub fn skills(&self) -> &Arc<SkillStore> {
@@ -363,6 +398,29 @@ impl AgentKernel {
         &self.creation
     }
 
+    pub fn creation_profiles(&self) -> &CreationProfileStore {
+        &self.creation_profiles
+    }
+
+    pub fn mcp_runtime(&self) -> &McpRuntimeManager {
+        &self.mcp_runtime
+    }
+
+    pub async fn refresh_mcp_catalog(&self, server_ids: &[String]) -> Vec<mio_model::ToolDefinitionDto> {
+        if let Ok(servers) = self.db.run_blocking(|db| db.list_mcp_servers()).await {
+            let filter_all = server_ids.is_empty();
+            for s in servers {
+                if s.enabled && (filter_all || server_ids.iter().any(|id| id == &s.id)) {
+                    let _ = self.mcp_runtime.list_tools(&s).await;
+                }
+            }
+        }
+        let overrides = self.tool_descriptions.all();
+        let mut catalog = self.tools.catalog(&overrides);
+        catalog.extend(self.mcp_runtime.snapshot().cached_tools);
+        catalog
+    }
+
     pub fn plugins(&self) -> &Arc<PluginStore> {
         &self.plugins
     }
@@ -387,9 +445,361 @@ impl AgentKernel {
         &self.hooks
     }
 
-    pub fn tool_catalog(&self) -> Vec<mio_model::ToolCatalogEntryDto> {
+    pub fn user_profile(&self) -> &UserProfileStore {
+        &self.user_profile
+    }
+
+    pub fn tool_settings(&self) -> &ToolSettingsStore {
+        &self.tool_settings
+    }
+
+    pub fn attachments(&self) -> &AttachmentDocumentStore {
+        &self.attachments
+    }
+
+    pub fn llm(&self) -> &LlmClient {
+        &self.llm
+    }
+
+    pub async fn fetch_remote_models(
+        &self,
+        provider: &mio_model::Provider,
+    ) -> Result<Vec<mio_model::ModelInfo>, String> {
+        node_stores::fetch_remote_models(self.llm.http_client(), provider).await
+    }
+
+    pub async fn test_provider_connection(
+        &self,
+        provider: &mio_model::Provider,
+        model_id: &str,
+        prompt: &str,
+        max_tokens: i32,
+    ) -> mio_model::ProviderTestResponseDto {
+        node_stores::test_provider_connection(&self.llm, provider, model_id, prompt, max_tokens)
+            .await
+    }
+
+    pub async fn vercel_gateway_query(
+        &self,
+        query: Option<&str>,
+        url: Option<&str>,
+    ) -> mio_model::VercelGatewayResponseDto {
+        let key = self.tool_settings.get().vercel_gateway_api_key;
+        node_stores::vercel_gateway_query(self.llm.http_client(), &key, query, url).await
+    }
+
+    pub async fn compute_usage_stats(&self) -> Result<mio_model::UsageStats, String> {
+        self.db
+            .run_blocking(|db| db.compute_usage_stats())
+            .await
+            .map_err(|e| e.to_string())
+    }
+
+    pub async fn compute_storage_stats(&self) -> Result<mio_model::StorageStats, String> {
+        let media = self.media.storage_summary();
+        let (doc_count, doc_bytes) = self.attachments.storage_totals();
+        self.db
+            .run_blocking(move |db| {
+                db.compute_storage_stats(media.count, media.local_bytes, doc_count, doc_bytes)
+            })
+            .await
+            .map_err(|e| e.to_string())
+    }
+
+    pub async fn scan_storage_orphans(&self) -> mio_model::OrphanScanReportDto {
+        let data_dir = self.data_dir.clone();
+        let db = self.db.clone();
+        tokio::task::spawn_blocking(move || {
+            node_stores::scan_storage_orphans(&data_dir, |p| {
+                db.is_attachment_referenced(p).unwrap_or(false)
+            })
+        })
+        .await
+        .unwrap_or_default()
+    }
+
+    pub async fn clean_storage_orphans(
+        &self,
+        categories: Vec<String>,
+    ) -> mio_model::OrphanCleanResultDto {
+        let data_dir = self.data_dir.clone();
+        let db = self.db.clone();
+        tokio::task::spawn_blocking(move || {
+            node_stores::clean_storage_orphans(&data_dir, &categories, |p| {
+                db.is_attachment_referenced(p).unwrap_or(false)
+            })
+        })
+        .await
+        .unwrap_or_default()
+    }
+
+    pub async fn sweep_attachment_orphans(&self, keep_younger_than_ms: i64) -> i32 {
+        let attachments = self.attachments.clone();
+        let db = self.db.clone();
+        tokio::task::spawn_blocking(move || {
+            attachments.sweep_orphans(keep_younger_than_ms, |p| {
+                db.is_attachment_referenced(p).unwrap_or(false)
+            })
+        })
+        .await
+        .unwrap_or(0)
+    }
+
+    pub async fn choose_model(
+        &self,
+        session_id: Option<&str>,
+        _assistant_id: &str,
+        model_id: &str,
+    ) -> Result<(), String> {
+        let mid = model_id.to_string();
+        if let Some(sid) = session_id.filter(|s| !s.trim().is_empty()) {
+            let sid_owned = sid.to_string();
+            let mid_clone = mid.clone();
+            self.db
+                .run_blocking(move |db| {
+                    let mut cfg = db
+                        .get_session_config(&sid_owned)?
+                        .unwrap_or_else(|| serde_json::json!({}));
+                    if let Some(obj) = cfg.as_object_mut() {
+                        obj.insert("chatModelId".to_string(), serde_json::json!(mid_clone));
+                    }
+                    db.put_session_config(&sid_owned, &cfg)
+                })
+                .await
+                .map_err(|e| e.to_string())?;
+        }
+        self.db
+            .run_blocking(move |db| {
+                db.update_selection(&mio_model::SetSelectionDto {
+                    model_id: Some(mid),
+                    assistant_id: None,
+                    session_id: None,
+                })
+            })
+            .await
+            .map_err(|e| e.to_string())
+    }
+
+    pub async fn stop_and_send_pending(
+        &self,
+        session_id: &str,
+        expected_run_id: &str,
+        pending_id: &str,
+    ) -> bool {
+        if !expected_run_id.trim().is_empty() {
+            let current_matches = self
+                .runs
+                .lock()
+                .expect("runs lock poisoned")
+                .values()
+                .any(|r| {
+                    r.session_id == session_id
+                        && r.state == "RUNNING"
+                        && r.run_id == expected_run_id
+                });
+            if !current_matches {
+                return false;
+            }
+        }
+        let Some(parts) = self.take_pending(session_id, pending_id).await else {
+            return false;
+        };
+        let _ = self.stop_session(session_id).await;
+        tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+        let _ = self
+            .send_chat(
+                Some(session_id.to_string()),
+                &NewChatDto::default(),
+                parts,
+                message_source::USER,
+            )
+            .await;
+        true
+    }
+
+    /// 停止并回收会话 Actor 后删除会话，避免在飞流式任务继续写回已删除会话。
+    pub async fn delete_session_clean(&self, session_id: &str) -> Result<(), String> {
+        let _ = self.stop_session(session_id).await;
+        self.sessions.lock().await.remove(session_id);
+        let ids = vec![session_id.to_string()];
+        self.db
+            .run_blocking(move |db| db.delete_sessions(&ids))
+            .await
+            .map_err(|e| e.to_string())
+    }
+
+    pub async fn delete_sessions_clean(&self, ids: &[String]) -> Result<(), String> {
+        for id in ids {
+            let _ = self.stop_session(id).await;
+            self.sessions.lock().await.remove(id);
+        }
+        let owned = ids.to_vec();
+        self.db
+            .run_blocking(move |db| db.delete_sessions(&owned))
+            .await
+            .map_err(|e| e.to_string())
+    }
+
+    pub async fn submit_card(&self, session_id: &str, text: &str) -> Result<(), String> {
+        let parts = vec![ChatMessagePart::Text {
+            content: text.to_string(),
+        }];
+        let _ = self
+            .send_chat(
+                Some(session_id.to_string()),
+                &NewChatDto::default(),
+                parts,
+                message_source::USER,
+            )
+            .await?;
+        Ok(())
+    }
+
+    pub async fn compress_session(
+        &self,
+        session_id: &str,
+    ) -> Result<mio_model::CompressResponseDto, String> {
+        let sid = session_id.to_string();
+        let timeline = self
+            .db
+            .run_blocking(move |db| db.get_timeline(&sid))
+            .await
+            .map_err(|e| e.to_string())?;
+        if timeline.messages.len() < 4 {
+            return Ok(mio_model::CompressResponseDto {
+                outcome: "SKIPPED".to_string(),
+                folded_count: 0,
+                reason: Some("BelowThreshold".to_string()),
+                chain: timeline.messages,
+                pruned_calls: 0,
+                freed_tokens: 0,
+            });
+        }
+        let keep_tail = 2usize.min(timeline.messages.len());
+        let fold_end = timeline.messages.len().saturating_sub(keep_tail);
+        let folded = &timeline.messages[..fold_end];
+        let folded_from = folded.first().map(|m| m.id.clone()).unwrap_or_default();
+        let folded_to = folded.last().map(|m| m.id.clone()).unwrap_or_default();
+        let summary_lines: Vec<String> = folded
+            .iter()
+            .filter_map(|m| {
+                let preview = ChatMessagePart::preview_text(&m.parts);
+                if preview.is_empty() {
+                    None
+                } else {
+                    let who = if m.role == ChatRole::User { "用户" } else { "助手" };
+                    Some(format!("- {who}: {preview}"))
+                }
+            })
+            .take(12)
+            .collect();
+        let summary_text = format!(
+            "已归档前 {} 条历史消息摘要：\n{}",
+            folded.len(),
+            summary_lines.join("\n")
+        );
+        let summary_part = ChatMessagePart::Summary {
+            content: summary_text,
+            folded_from_id: folded_from,
+            folded_to_id: folded_to,
+            created_at: now_epoch_ms(),
+        };
+        let sid_save = session_id.to_string();
+        let summary_id = Uuid::new_v4().to_string();
+        let folded_count = folded.len() as i32;
+        let _ = self
+            .db
+            .run_blocking(move |db| {
+                db.append_assistant(
+                    &sid_save,
+                    &summary_id,
+                    &[summary_part],
+                    None,
+                    now_epoch_ms(),
+                    Some(now_epoch_ms()),
+                )
+            })
+            .await
+            .map_err(|e| e.to_string())?;
+        let sid_after = session_id.to_string();
+        let next_tl = self
+            .db
+            .run_blocking(move |db| db.get_timeline(&sid_after))
+            .await
+            .map_err(|e| e.to_string())?;
+        Ok(mio_model::CompressResponseDto {
+            outcome: "COMPRESSED".to_string(),
+            folded_count,
+            reason: None,
+            chain: next_tl.messages,
+            pruned_calls: 0,
+            freed_tokens: 0,
+        })
+    }
+
+    pub async fn permission_env(&self, session_id: &str) -> mio_model::PermissionEnvironmentDto {
+        let sid = session_id.to_string();
+        let cfg = self
+            .db
+            .run_blocking(move |db| db.get_session_config(&sid))
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| serde_json::json!({}));
+        let ws_id = cfg
+            .get("workspaceId")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let ws = if ws_id.is_empty() {
+            None
+        } else {
+            self.workspaces.get(&ws_id)
+        };
+        let (storage, ws_path) = match ws {
+            Some(w) => ("SHARED".to_string(), w.path),
+            None => (
+                "SHARED".to_string(),
+                self.workspaces.default_dir().to_string_lossy().to_string(),
+            ),
+        };
+        mio_model::PermissionEnvironmentDto {
+            workspace_id: ws_id.clone(),
+            storage,
+            external_path: ws_path.clone(),
+            native_shell: true,
+            binding_id: ws_id,
+            workspace_path: ws_path,
+        }
+    }
+
+    pub fn active_automation_runs(&self) -> Vec<mio_model::ActiveBackgroundRunDto> {
+        let runs = self.runs();
+        let tasks = self.automations.list();
+        runs.into_iter()
+            .filter(|r| r.state == "RUNNING" && r.source == mio_model::RunSource::Schedule)
+            .map(|r| {
+                let title = tasks
+                    .iter()
+                    .find(|t| t.anchor_id == r.session_id)
+                    .map(|t| t.title.clone())
+                    .filter(|s| !s.trim().is_empty())
+                    .unwrap_or_else(|| "自动化任务".to_string());
+                mio_model::ActiveBackgroundRunDto {
+                    run_id: r.run_id,
+                    session_id: r.session_id,
+                    title,
+                    started_at: r.started_at,
+                }
+            })
+            .collect()
+    }
+
+    pub fn tool_catalog(&self) -> Vec<mio_model::ToolDefinitionDto> {
         let overrides = self.tool_descriptions.all();
-        self.tools.catalog(&overrides)
+        let mut catalog = self.tools.catalog(&overrides);
+        catalog.extend(self.mcp_runtime.snapshot().cached_tools);
+        catalog
     }
 
     pub async fn invoke_plugin_handler(
@@ -520,7 +930,7 @@ impl AgentKernel {
                 biased;
                 _ = cancel_bg.cancelled() => {
                     let _ = kernel_bg.stop_session(&child_bg).await;
-                    "cancelled".to_string()
+                    mio_model::terminal_kind::CANCELLED.to_string()
                 }
                 kind = async {
                     loop {
@@ -530,7 +940,7 @@ impl AgentKernel {
                             }
                             Ok(_) => {}
                             Err(broadcast::error::RecvError::Lagged(_)) => {}
-                            Err(broadcast::error::RecvError::Closed) => break "failed".to_string(),
+                            Err(broadcast::error::RecvError::Closed) => break mio_model::terminal_kind::FAILED.to_string(),
                         }
                     }
                 } => kind,
@@ -570,9 +980,9 @@ impl AgentKernel {
                     })
             };
 
-            let status = match terminal_kind.as_str() {
-                "completed" => SubagentStatus::Completed,
-                "cancelled" => SubagentStatus::Aborted,
+            let status = match terminal_kind.to_ascii_uppercase().as_str() {
+                "COMPLETED" => SubagentStatus::Completed,
+                "CANCELLED" | "INTERRUPTED" => SubagentStatus::Aborted,
                 _ => SubagentStatus::Failed,
             };
             kernel_bg.subagents.mark_terminal(&agent_bg, status, summary);
@@ -597,13 +1007,21 @@ impl AgentKernel {
             .automations
             .get(task_id)
             .ok_or_else(|| format!("自动化任务 '{task_id}' 不存在。"))?;
-        if task.prompt.trim().is_empty() {
+        let prompt_text = if !task.prompt.trim().is_empty() {
+            task.prompt.clone()
+        } else {
+            task.title.clone()
+        };
+        if prompt_text.trim().is_empty() {
             return Err("自动化任务提示词不能为空。".to_string());
         }
 
         let target_sid = override_session_id
             .filter(|s| !s.trim().is_empty())
-            .or_else(|| (!task.target_session_id.trim().is_empty()).then_some(task.target_session_id.clone()));
+            .or_else(|| {
+                (task.anchor_type == "SESSION" && !task.anchor_id.trim().is_empty())
+                    .then_some(task.anchor_id.clone())
+            });
 
         let session_id = match target_sid {
             Some(sid) => sid,
@@ -611,7 +1029,7 @@ impl AgentKernel {
                 let now = now_epoch_ms();
                 let s = ChatSession {
                     id: Uuid::new_v4().to_string(),
-                    title: format!("自动任务 · {}", task.name),
+                    title: format!("自动任务 · {}", task.title),
                     assistant_id: String::new(),
                     model_id: (!task.model_id.trim().is_empty()).then_some(task.model_id.clone()),
                     created_at: now,
@@ -636,7 +1054,7 @@ impl AgentKernel {
         self.trace.flow.emit_instant(
             mio_model::flow_modules::SUBAGENT,
             mio_model::flow_modules::INBOX,
-            format!("自动化唤醒 · {}", task.name),
+            format!("自动化唤醒 · {}", task.title),
             mio_model::flow_phase::OK,
             Some(&session_id),
             None,
@@ -652,18 +1070,19 @@ impl AgentKernel {
                 Some(session_id.clone()),
                 &NewChatDto::default(),
                 vec![ChatMessagePart::Text {
-                    content: task.prompt,
+                    content: prompt_text,
                 }],
-                "automation",
+                message_source::SCHEDULE,
             )
             .await
         {
             Ok((sid, _)) => {
-                self.automations.record_outcome(task_id, None);
+                self.automations.record_outcome(task_id, Some(&sid), None);
                 Ok(sid)
             }
             Err(e) => {
-                self.automations.record_outcome(task_id, Some(e.clone()));
+                self.automations
+                    .record_outcome(task_id, Some(&session_id), Some(e.clone()));
                 Err(e)
             }
         }

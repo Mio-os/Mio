@@ -1,5 +1,5 @@
 use axum::body::Body;
-use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, RANGE};
+use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, ETAG, IF_NONE_MATCH, RANGE};
 use axum::http::{Request, StatusCode};
 use axum::routing::post;
 use axum::Router;
@@ -7,7 +7,7 @@ use base64::Engine;
 use http_body_util::BodyExt;
 use mio_db::MioDb;
 use mio_kernel::{AgentKernel, CronExpr};
-use mio_model::{PluginManifest, PluginToolSpec};
+use mio_model::{PluginManifest, PluginToolSpec, SubagentDispatchDto};
 use mio_server::auth::ServerAuth;
 use mio_server::event_bus::ServerEventBus;
 use mio_server::{build_router, AppState};
@@ -18,21 +18,21 @@ use tower::ServiceExt;
 use zip::write::SimpleFileOptions;
 use zip::ZipWriter;
 
-fn build_test_app(data_dir: std::path::PathBuf) -> Router {
+fn build_test_app(data_dir: std::path::PathBuf) -> (Router, AgentKernel) {
     let bus = ServerEventBus::new();
     let kernel = AgentKernel::with_data_dir(MioDb::open_in_memory().unwrap(), data_dir);
     let state = Arc::new(AppState {
         node_id: "node-s7".to_string(),
         node_name: "Step7 Node".to_string(),
         auth: ServerAuth::new("tok-s7"),
-        kernel,
+        kernel: kernel.clone(),
         event_bus: bus,
     });
-    build_router(state)
+    (build_router(state), kernel)
 }
 
 #[tokio::test]
-async fn step7_subagent_automation_plugin_media_range_and_encrypted_backup_e2e() {
+async fn step7_subagent_automation_plugin_media_range_and_standard_zip_backup_e2e() {
     // 1. Mock OpenAI 供子代理和自动化任务执行
     let mock_llm = Router::new().route(
         "/chat/completions",
@@ -55,7 +55,7 @@ async fn step7_subagent_automation_plugin_media_range_and_encrypted_backup_e2e()
     });
 
     let tmp_dir = std::env::temp_dir().join(format!("mio_s7_e2e_{}", uuid::Uuid::new_v4()));
-    let app = build_test_app(tmp_dir.clone());
+    let (app, kernel) = build_test_app(tmp_dir.clone());
 
     // 注册 Provider + Model + 主会话
     let _ = app
@@ -106,44 +106,25 @@ async fn step7_subagent_automation_plugin_media_range_and_encrypted_backup_e2e()
             .unwrap();
     let parent_id = parent_json["id"].as_str().unwrap().to_string();
 
-    // 2. 子代理派发（requireResult = true）+ 检查点落盘校验
-    let dispatch = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/v1/subagents/dispatch")
-                .header(AUTHORIZATION, "Bearer tok-s7")
-                .header(CONTENT_TYPE, "application/json")
-                .body(Body::from(format!(
-                    r#"{{"parentSessionId":"{parent_id}","title":"巡检子代理","prompt":"巡检状态","requireResult":true}}"#
-                )))
-                .unwrap(),
-        )
+    // 2. 子代理内核派发（内部能力，非 HTTP 端点）+ 检查点落盘校验
+    let sub_snap = kernel
+        .dispatch_subagent(SubagentDispatchDto {
+            parent_session_id: parent_id,
+            title: "巡检子代理".into(),
+            prompt: "巡检状态".into(),
+            model_id: None,
+            require_result: true,
+        })
         .await
         .unwrap();
-    assert_eq!(dispatch.status(), StatusCode::OK);
-    let sub_json: serde_json::Value =
-        serde_json::from_slice(&dispatch.into_body().collect().await.unwrap().to_bytes()).unwrap();
-    assert_eq!(sub_json["status"], "COMPLETED");
-    assert_eq!(sub_json["resultSummary"], "子代理完成汇报：全部正常");
+    assert_eq!(sub_snap.status, mio_model::SubagentStatus::Completed);
+    assert_eq!(
+        sub_snap.result_summary.as_deref(),
+        Some("子代理完成汇报：全部正常")
+    );
+    assert!(!kernel.trace().checkpoints.list_all().is_empty());
 
-    let cps = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .uri("/api/v1/checkpoints")
-                .header(AUTHORIZATION, "Bearer tok-s7")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    let cp_list: serde_json::Value =
-        serde_json::from_slice(&cps.into_body().collect().await.unwrap().to_bytes()).unwrap();
-    assert!(!cp_list.as_array().unwrap().is_empty());
-
-    // 3. Cron 解析 + 自动化任务创建与手动触发
+    // 3. Cron 解析 + JVM 标准自动化任务创建与手动触发
     let expr = CronExpr::parse("*/15 * * * *").unwrap();
     assert!(expr.next_match_ms(1_700_000_000_000).unwrap() > 1_700_000_000_000);
 
@@ -152,17 +133,21 @@ async fn step7_subagent_automation_plugin_media_range_and_encrypted_backup_e2e()
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/api/v1/automations")
+                .uri("/api/v1/automations/create")
                 .header(AUTHORIZATION, "Bearer tok-s7")
                 .header(CONTENT_TYPE, "application/json")
                 .body(Body::from(
-                    r#"{"id":"auto-1","name":"每15分钟巡检","enabled":true,"triggerKind":"CRON","cronExpr":"*/15 * * * *","prompt":"汇报系统健康","modelId":"m-s7"}"#,
+                    r#"{"task":{"id":"auto-1","title":"每15分钟巡检","enabled":true,"prompt":"汇报系统健康","modelId":"m-s7","triggers":[{"type":"cron","expression":"*/15 * * * *","zone":"UTC"}]}}"#,
                 ))
                 .unwrap(),
         )
         .await
         .unwrap();
-    assert_eq!(create_auto.status(), StatusCode::CREATED);
+    assert_eq!(create_auto.status(), StatusCode::OK);
+    let create_auto_json: serde_json::Value =
+        serde_json::from_slice(&create_auto.into_body().collect().await.unwrap().to_bytes())
+            .unwrap();
+    assert_eq!(create_auto_json["value"], "CREATED");
 
     let trigger_auto = app
         .clone()
@@ -179,21 +164,22 @@ async fn step7_subagent_automation_plugin_media_range_and_encrypted_backup_e2e()
         .unwrap();
     assert_eq!(trigger_auto.status(), StatusCode::OK);
 
-    // 4. 插件三档围栏 + Node --permission 沙箱真执行
+    // 4. 插件三档围栏 + JVM 标准返回体 + Node --permission 沙箱真执行（ui-action）
     let manifest = PluginManifest {
         id: "e2e.hello".into(),
         name: "E2E Hello".into(),
         version: "1.0.0".into(),
         description: "Says hello".into(),
         entry: "main.js".into(),
-        permissions: vec!["shell".into()],
+        permissions: vec!["agent.hooks".into()],
         tools: vec![PluginToolSpec {
             name: "e2e_greet".into(),
             description: "Greet user".into(),
             input_schema: serde_json::json!({"type": "object"}),
             handler: "greet".into(),
+            ..Default::default()
         }],
-        hooks: vec![],
+        ..Default::default()
     };
     let mut zip_buf = Cursor::new(Vec::new());
     {
@@ -223,6 +209,7 @@ async fn step7_subagent_automation_plugin_media_range_and_encrypted_backup_e2e()
     let staged: serde_json::Value =
         serde_json::from_slice(&stage.into_body().collect().await.unwrap().to_bytes()).unwrap();
     assert_eq!(staged["risk"]["requiresSecondConfirm"], true);
+    assert!(staged["manifestJson"].is_string());
     let staging_path = staged["stagingPath"].as_str().unwrap();
 
     // 未二次确认必被三档围栏拦截
@@ -248,7 +235,7 @@ async fn step7_subagent_automation_plugin_media_range_and_encrypted_backup_e2e()
         .unwrap();
     assert_eq!(blocked.status(), StatusCode::BAD_REQUEST);
 
-    // 确认后安装并通过 Node 沙箱执行
+    // 确认后安装（返回 JVM 标准 StringValueDto）并通过 ui-action 在 Node 沙箱执行
     let installed = app
         .clone()
         .oneshot(
@@ -270,16 +257,19 @@ async fn step7_subagent_automation_plugin_media_range_and_encrypted_backup_e2e()
         .await
         .unwrap();
     assert_eq!(installed.status(), StatusCode::OK);
+    let inst_json: serde_json::Value =
+        serde_json::from_slice(&installed.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert!(inst_json["value"].as_str().unwrap().contains("e2e.hello"));
 
     let invoke = app
         .clone()
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/api/v1/plugins/e2e.hello/invoke/greet")
+                .uri("/api/v1/plugins/e2e.hello/ui-action/greet")
                 .header(AUTHORIZATION, "Bearer tok-s7")
                 .header(CONTENT_TYPE, "application/json")
-                .body(Body::from(r#"{"who":"Mio-Rust"}"#))
+                .body(Body::from(r#"{"args":{"who":"Mio-Rust"}}"#))
                 .unwrap(),
         )
         .await
@@ -287,9 +277,9 @@ async fn step7_subagent_automation_plugin_media_range_and_encrypted_backup_e2e()
     assert_eq!(invoke.status(), StatusCode::OK);
     let inv_json: serde_json::Value =
         serde_json::from_slice(&invoke.into_body().collect().await.unwrap().to_bytes()).unwrap();
-    assert_eq!(inv_json["value"], "Hello, Mio-Rust");
+    assert_eq!(inv_json["result"], "Hello, Mio-Rust");
 
-    // 5. 媒体上传 + 签名直链免 Bearer + HTTP 206 Partial Content Range
+    // 5. 媒体上传 + JVM 两参签名直链免 Bearer + HTTP 206 Partial Content Range + ETag/304
     let media_b64 = base64::engine::general_purpose::STANDARD.encode(b"0123456789ABCDEF");
     let up = app
         .clone()
@@ -310,8 +300,9 @@ async fn step7_subagent_automation_plugin_media_range_and_encrypted_backup_e2e()
     let up_json: serde_json::Value =
         serde_json::from_slice(&up.into_body().collect().await.unwrap().to_bytes()).unwrap();
     let signed_path = up_json["signedPath"].as_str().unwrap();
+    assert!(signed_path.contains("ref=") && signed_path.contains("sig=") && !signed_path.contains("exp="));
 
-    // 不带 Authorization 头，仅凭 HMAC 签名 URL 请求 Range: bytes=2-6
+    // 不带 Authorization 头，仅凭两参 HMAC 签名 URL 请求 Range: bytes=2-6
     let partial = app
         .clone()
         .oneshot(
@@ -324,10 +315,44 @@ async fn step7_subagent_automation_plugin_media_range_and_encrypted_backup_e2e()
         .await
         .unwrap();
     assert_eq!(partial.status(), StatusCode::PARTIAL_CONTENT);
+    let etag = partial
+        .headers()
+        .get(ETAG)
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .to_string();
     let range_bytes = partial.into_body().collect().await.unwrap().to_bytes();
     assert_eq!(&range_bytes[..], b"23456");
 
-    // 6. AES-256-GCM 加密 .mcb 导出 → 错密码被拒 → 正确密码还原
+    // If-None-Match 命中 ETag 返回 304
+    let not_mod = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(signed_path)
+                .header(IF_NONE_MATCH, &etag)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(not_mod.status(), StatusCode::NOT_MODIFIED);
+
+    // 6. 纯标准无加密 ZIP v3 备份：estimate → export → inspect → import（彻底告别 .mcb / 密码 / /restore）
+    let est = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/backup/estimate")
+                .header(AUTHORIZATION, "Bearer tok-s7")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(est.status(), StatusCode::OK);
+
     let exported = app
         .clone()
         .oneshot(
@@ -335,54 +360,65 @@ async fn step7_subagent_automation_plugin_media_range_and_encrypted_backup_e2e()
                 .method("POST")
                 .uri("/api/v1/backup/export")
                 .header(AUTHORIZATION, "Bearer tok-s7")
-                .header(CONTENT_TYPE, "application/json")
-                .body(Body::from(r#"{"password":"my-vault-password"}"#))
+                .body(Body::empty())
                 .unwrap(),
         )
         .await
         .unwrap();
     assert_eq!(exported.status(), StatusCode::OK);
-    let mcb_bytes = exported.into_body().collect().await.unwrap().to_bytes();
-    assert!(mcb_bytes.starts_with(b"MCB1"));
+    let zip_bytes = exported.into_body().collect().await.unwrap().to_bytes();
+    assert!(
+        zip_bytes.starts_with(b"PK\x03\x04"),
+        "backup export must be pure standard ZIP"
+    );
 
-    let mcb_b64 = base64::engine::general_purpose::STANDARD.encode(&mcb_bytes);
-    let bad_restore = app
+    let inspect = app
         .clone()
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/api/v1/backup/restore")
+                .uri("/api/v1/backup/inspect")
                 .header(AUTHORIZATION, "Bearer tok-s7")
-                .header(CONTENT_TYPE, "application/json")
-                .body(Body::from(format!(
-                    r#"{{"base64":"{mcb_b64}","password":"wrong"}}"#
-                )))
+                .body(Body::from(zip_bytes.clone()))
                 .unwrap(),
         )
         .await
         .unwrap();
-    assert_eq!(bad_restore.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(inspect.status(), StatusCode::OK);
+    let inspect_json: serde_json::Value =
+        serde_json::from_slice(&inspect.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!(inspect_json["formatVersion"], 3);
 
-    let ok_restore = app
+    // 损坏 ZIP 被 inspect / import 拒绝并返回标准 ApiError JSON
+    let bad_inspect = app
+        .clone()
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/api/v1/backup/restore")
+                .uri("/api/v1/backup/inspect")
                 .header(AUTHORIZATION, "Bearer tok-s7")
-                .header(CONTENT_TYPE, "application/json")
-                .body(Body::from(format!(
-                    r#"{{"base64":"{mcb_b64}","password":"my-vault-password"}}"#
-                )))
+                .body(Body::from(b"not-a-zip".to_vec()))
                 .unwrap(),
         )
         .await
         .unwrap();
-    assert_eq!(ok_restore.status(), StatusCode::OK);
+    assert_eq!(bad_inspect.status(), StatusCode::BAD_REQUEST);
+
+    let ok_import = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/backup/import")
+                .header(AUTHORIZATION, "Bearer tok-s7")
+                .body(Body::from(zip_bytes))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(ok_import.status(), StatusCode::OK);
     let res_json: serde_json::Value =
-        serde_json::from_slice(&ok_restore.into_body().collect().await.unwrap().to_bytes())
-            .unwrap();
-    assert_eq!(res_json["ok"], true);
-    assert!(res_json["restoredFiles"].as_u64().unwrap() >= 2);
+        serde_json::from_slice(&ok_import.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!(res_json["type"], "needs_restart");
 
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }

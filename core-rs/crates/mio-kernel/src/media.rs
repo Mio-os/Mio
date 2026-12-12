@@ -1,7 +1,8 @@
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use hmac::{Hmac, Mac};
-use mio_model::MediaImageEntryDto;
+use mio_model::{GalleryImageStorageDto, MediaImageEntryDto, MediaImageInfoDto};
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fs;
@@ -12,12 +13,31 @@ use subtle::ConstantTimeEq;
 
 type HmacSha256 = Hmac<Sha256>;
 
-/// 内容寻址本地媒体仓库（`<data_dir>/media/`）+ HMAC-SHA256 签名 URL + HTTP Range 解析。
+/// 本地媒体元数据记录（磁盘持久化；对外按 JVM `MediaImageEntryDto` 投影 `{reference, time, width, height}`）。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MediaRecord {
+    pub reference: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub mime: String,
+    #[serde(default)]
+    pub size_bytes: u64,
+    #[serde(default)]
+    pub time: i64,
+    #[serde(default)]
+    pub width: Option<i32>,
+    #[serde(default)]
+    pub height: Option<i32>,
+}
+
+/// 内容寻址本地媒体仓库（`<data_dir>/media/`）+ JVM 对齐 HMAC-SHA256 签名（`{exp}.{b64url(HMAC(secret, "{ref}|{exp}"))}`）。
 #[derive(Clone)]
 pub struct MediaStore {
     root: PathBuf,
     meta_file: PathBuf,
-    entries: Arc<Mutex<HashMap<String, MediaImageEntryDto>>>,
+    entries: Arc<Mutex<HashMap<String, MediaRecord>>>,
 }
 
 impl MediaStore {
@@ -25,7 +45,7 @@ impl MediaStore {
         let root = root.into();
         let _ = fs::create_dir_all(&root);
         let meta_file = root.join("index.json");
-        let entries: HashMap<String, MediaImageEntryDto> = fs::read_to_string(&meta_file)
+        let entries: HashMap<String, MediaRecord> = fs::read_to_string(&meta_file)
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default();
@@ -36,7 +56,7 @@ impl MediaStore {
         }
     }
 
-    pub fn upload(&self, name: &str, mime: &str, bytes: &[u8]) -> Result<MediaImageEntryDto, String> {
+    pub fn upload(&self, name: &str, mime: &str, bytes: &[u8]) -> Result<MediaRecord, String> {
         let hash = sha256_hex(bytes);
         let ext = extension_for(name, mime);
         let reference = format!("media_{}.{}", &hash[..16], ext);
@@ -44,7 +64,8 @@ impl MediaStore {
         fs::create_dir_all(&self.root).map_err(|e| e.to_string())?;
         fs::write(&target, bytes).map_err(|e| e.to_string())?;
 
-        let entry = MediaImageEntryDto {
+        let (width, height) = probe_image_dimensions(bytes);
+        let record = MediaRecord {
             reference: reference.clone(),
             name: if name.trim().is_empty() {
                 reference.clone()
@@ -58,27 +79,47 @@ impl MediaStore {
             },
             size_bytes: bytes.len() as u64,
             time: now_epoch_ms(),
+            width,
+            height,
         };
 
         let mut guard = self.entries.lock().expect("media lock poisoned");
-        guard.insert(reference, entry.clone());
+        guard.insert(reference, record.clone());
         let _ = persist_index(&self.meta_file, &guard);
-        Ok(entry)
+        Ok(record)
     }
 
     pub fn list(&self) -> Vec<MediaImageEntryDto> {
-        let mut out: Vec<MediaImageEntryDto> = self
+        let mut records: Vec<MediaRecord> = self
             .entries
             .lock()
             .expect("media lock poisoned")
             .values()
             .cloned()
             .collect();
-        out.sort_by_key(|a| std::cmp::Reverse(a.time));
-        out
+        records.sort_by_key(|a| std::cmp::Reverse(a.time));
+        records
+            .into_iter()
+            .map(|r| {
+                let (w, h) = if r.width.is_some() || r.height.is_some() {
+                    (r.width, r.height)
+                } else {
+                    fs::read(self.root.join(&r.reference))
+                        .ok()
+                        .map(|b| probe_image_dimensions(&b))
+                        .unwrap_or((None, None))
+                };
+                MediaImageEntryDto {
+                    reference: r.reference,
+                    time: Some(r.time),
+                    width: w,
+                    height: h,
+                }
+            })
+            .collect()
     }
 
-    pub fn get(&self, reference: &str) -> Option<(MediaImageEntryDto, PathBuf)> {
+    pub fn get(&self, reference: &str) -> Option<(MediaRecord, PathBuf)> {
         if !is_safe_ref(reference) {
             return None;
         }
@@ -110,17 +151,74 @@ impl MediaStore {
         count
     }
 
-    /// 用服务端密钥生成限时 HMAC-SHA256 签名串（供 `<img>`/`<video>` 直链访问）。
-    pub fn sign_token(secret: &str, reference: &str, exp_epoch_sec: i64) -> String {
-        let mut mac =
-            HmacSha256::new_from_slice(secret.as_bytes()).expect("HMAC accepts any key size");
-        mac.update(format!("{reference}:{exp_epoch_sec}").as_bytes());
-        let sig = mac.finalize().into_bytes();
-        URL_SAFE_NO_PAD.encode(sig)
+    pub fn storage_summary(&self) -> GalleryImageStorageDto {
+        let guard = self.entries.lock().expect("media lock poisoned");
+        let mut count = 0i32;
+        let mut local_bytes = 0i64;
+        for entry in guard.values() {
+            let path = self.root.join(&entry.reference);
+            if let Ok(meta) = fs::metadata(&path) {
+                count += 1;
+                local_bytes += meta.len() as i64;
+            }
+        }
+        GalleryImageStorageDto { count, local_bytes }
     }
 
-    /// 常量时间校验媒体签名与有效期。
-    pub fn verify_token(secret: &str, reference: &str, exp_epoch_sec: i64, sig: &str) -> bool {
+    pub fn info(&self, reference: &str) -> Option<MediaImageInfoDto> {
+        let (meta, path) = self.get(reference)?;
+        let bytes = fs::read(&path).ok()?;
+        let sha = sha256_hex(&bytes);
+        let (width, height) = if meta.width.is_some() || meta.height.is_some() {
+            (meta.width, meta.height)
+        } else {
+            probe_image_dimensions(&bytes)
+        };
+        Some(MediaImageInfoDto {
+            title: meta.name.clone(),
+            sha256: Some(sha),
+            mime: Some(meta.mime),
+            size_bytes: Some(bytes.len() as i64),
+            width,
+            height,
+            time: Some(meta.time),
+            description: None,
+            has_cloud_object: false,
+            source_url: None,
+            deleted: false,
+            original_file_name: Some(meta.name),
+        })
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// 1:1 对齐 JVM `ServerAuth.signMediaToken`：
+    /// - 密钥为空返回 `"open"`；
+    /// - 否则返回 `"{exp}.{b64url(HMAC-SHA256(secret, \"{ref}|{exp}\"))}"`。
+    pub fn sign_token(secret: &str, reference: &str, exp_epoch_sec: i64) -> String {
+        if secret.trim().is_empty() {
+            return "open".to_string();
+        }
+        let mut mac =
+            HmacSha256::new_from_slice(secret.as_bytes()).expect("HMAC accepts any key size");
+        mac.update(format!("{reference}|{exp_epoch_sec}").as_bytes());
+        let sig = mac.finalize().into_bytes();
+        format!("{exp_epoch_sec}.{}", URL_SAFE_NO_PAD.encode(sig))
+    }
+
+    /// 1:1 对齐 JVM `ServerAuth.verifyMediaToken`：校验 `sig = "{exp}.{hmac}"`。
+    pub fn verify_token(secret: &str, reference: &str, sig: &str) -> bool {
+        if secret.trim().is_empty() {
+            return true;
+        }
+        let Some((exp_str, _)) = sig.split_once('.') else {
+            return false;
+        };
+        let Ok(exp_epoch_sec) = exp_str.parse::<i64>() else {
+            return false;
+        };
         let now_sec = now_epoch_ms() / 1000;
         if exp_epoch_sec < now_sec {
             return false;
@@ -192,7 +290,7 @@ fn extension_for(name: &str, mime: &str) -> &'static str {
     }
 }
 
-fn persist_index(path: &Path, map: &HashMap<String, MediaImageEntryDto>) -> Result<(), String> {
+fn persist_index(path: &Path, map: &HashMap<String, MediaRecord>) -> Result<(), String> {
     let text = serde_json::to_string_pretty(map).map_err(|e| e.to_string())?;
     fs::write(path, text).map_err(|e| e.to_string())
 }
@@ -212,4 +310,41 @@ fn now_epoch_ms() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
+}
+
+/// 零依赖轻探 PNG / GIF / JPEG 头获取图片宽高（供图库列表与信息卡片）。
+pub fn probe_image_dimensions(bytes: &[u8]) -> (Option<i32>, Option<i32>) {
+    if bytes.len() >= 24 && &bytes[0..8] == b"\x89PNG\r\n\x1a\n" {
+        let w = u32::from_be_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]) as i32;
+        let h = u32::from_be_bytes([bytes[20], bytes[21], bytes[22], bytes[23]]) as i32;
+        return (Some(w), Some(h));
+    }
+    if bytes.len() >= 10 && (&bytes[0..6] == b"GIF87a" || &bytes[0..6] == b"GIF89a") {
+        let w = u16::from_le_bytes([bytes[6], bytes[7]]) as i32;
+        let h = u16::from_le_bytes([bytes[8], bytes[9]]) as i32;
+        return (Some(w), Some(h));
+    }
+    if bytes.len() >= 4 && bytes[0] == 0xFF && bytes[1] == 0xD8 {
+        let mut i = 2usize;
+        while i + 9 < bytes.len() {
+            if bytes[i] != 0xFF {
+                break;
+            }
+            let marker = bytes[i + 1];
+            if marker == 0xD9 || marker == 0xDA {
+                break;
+            }
+            let seg_len = u16::from_be_bytes([bytes[i + 2], bytes[i + 3]]) as usize;
+            if matches!(marker, 0xC0..=0xC3) && i + 8 < bytes.len() {
+                let h = u16::from_be_bytes([bytes[i + 5], bytes[i + 6]]) as i32;
+                let w = u16::from_be_bytes([bytes[i + 7], bytes[i + 8]]) as i32;
+                return (Some(w), Some(h));
+            }
+            if seg_len < 2 {
+                break;
+            }
+            i += 2 + seg_len;
+        }
+    }
+    (None, None)
 }

@@ -262,7 +262,7 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!(info["name"], "Embedded Desktop");
-            assert_eq!(info["runtimeMode"], "server-rs");
+            assert_eq!(info["runtimeMode"], "server");
         });
 
         server.shutdown();

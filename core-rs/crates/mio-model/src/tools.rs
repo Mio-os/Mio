@@ -60,6 +60,8 @@ pub enum TodoStatus {
     Pending,
     InProgress,
     Completed,
+    Skipped,
+    Failed,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
@@ -230,7 +232,7 @@ pub struct CreateWorkspaceDto {
     pub path: String,
 }
 
-/// 技能目录摘要（对齐 `SkillSummary`）。
+/// 技能目录摘要（严格对齐 JVM `SkillSummary` 5 字段）。
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct SkillSummary {
@@ -238,7 +240,38 @@ pub struct SkillSummary {
     #[serde(default)]
     pub description: String,
     #[serde(default)]
-    pub path: String,
+    pub file_count: i32,
+    #[serde(default)]
+    pub has_skill_md: bool,
+    #[serde(default)]
+    pub last_modified_millis: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SkillFileEntry {
+    pub rel_path: String,
+    pub name: String,
+    pub is_dir: bool,
+    #[serde(default)]
+    pub size_bytes: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct BundledSkillDto {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub source_label: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SkillPathDto {
+    pub rel_path: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -258,24 +291,55 @@ pub struct SkillTextWriteDto {
 
 // ── Dynamic Tool Catalog & Platform Capabilities ──────────────────────────────
 
-/// 工具目录条目（供 `/api/v1/tools/catalog` 动态向各端 UI 自报家门）。
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+/// MCP Apps UI 元数据（对齐 JVM `McpAppUiMeta`）。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "camelCase")]
-pub struct ToolCatalogEntryDto {
-    pub name: String,
-    pub display_name: String,
-    pub description: String,
-    pub group_id: String,
-    pub group_title: String,
-    pub access: ToolAccess,
+pub struct McpAppUiMeta {
     #[serde(default)]
-    pub always_on: bool,
-    #[serde(default = "default_builtin_source")]
-    pub source: String,
+    pub resource_uri: String,
+    #[serde(default)]
+    pub visibility: Vec<String>,
+    #[serde(default)]
+    pub title: String,
 }
 
-fn default_builtin_source() -> String {
-    "builtin".to_string()
+/// 工具目录条目（严格对齐 JVM `ToolDefinitionDto` 12 字段）。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolDefinitionDto {
+    pub name: String,
+    pub description: String,
+    pub input_schema: serde_json::Map<String, serde_json::Value>,
+    #[serde(default = "default_local_source")]
+    pub source: String,
+    #[serde(default)]
+    pub group: String,
+    #[serde(default = "default_approval_allow")]
+    pub approval: String,
+    #[serde(default)]
+    pub access: ToolAccess,
+    #[serde(default = "default_execution_mode_auto")]
+    pub execution_mode: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeout_ms: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mcp_ui: Option<McpAppUiMeta>,
+    #[serde(default)]
+    pub requires_interaction_host: bool,
+    #[serde(default)]
+    pub hidden_from_model_catalog: bool,
+}
+
+fn default_local_source() -> String {
+    "LOCAL".to_string()
+}
+
+fn default_approval_allow() -> String {
+    "ALLOW".to_string()
+}
+
+fn default_execution_mode_auto() -> String {
+    "AUTO".to_string()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -285,48 +349,60 @@ pub struct ToolDescriptionOverrideDto {
     pub description: String,
 }
 
-// ── Web Search & Web Grab ─────────────────────────────────────────────────────
+// ── Web Search & Web Grab (1:1 aligned with JVM `WebSearch.kt`) ───────────────
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum WebSearchEngine {
     #[default]
-    Tavily,
+    Zhipu,
     Brave,
-    Google,
-    Searxng,
     Exa,
+    Deepseek,
+    Searxng,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct WebSearchServiceConfig {
-    pub id: String,
-    pub name: String,
+pub struct WebSearchConnection {
     #[serde(default)]
     pub engine: WebSearchEngine,
     #[serde(default)]
-    pub base_url: String,
-    #[serde(default)]
     pub api_key: String,
-    /// Google Custom Search 所需的 `cx` 搜索引擎 ID（其余引擎留空）。
     #[serde(default)]
-    pub search_engine_id: String,
+    pub instance_url: String,
+    #[serde(default = "default_zhipu_engine")]
+    pub zhipu_engine: String,
+}
+
+fn default_zhipu_engine() -> String {
+    "search_pro".to_string()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct WebSearchService {
+    pub id: String,
+    pub tool_name: String,
+    pub display_name: String,
+    pub connection: WebSearchConnection,
+    #[serde(default)]
+    pub description: String,
     #[serde(default = "default_true")]
     pub enabled: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct WebSearchSettingsDto {
+pub struct WebSearchSettings {
     #[serde(default)]
-    pub services: Vec<WebSearchServiceConfig>,
+    pub services: Vec<WebSearchService>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WebSearchSaveDto {
-    pub service: WebSearchServiceConfig,
+    pub service: WebSearchService,
     #[serde(default)]
     pub creating: bool,
 }
@@ -340,8 +416,7 @@ pub struct WebSearchToggleDto {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WebSearchExecuteDto {
-    #[serde(default)]
-    pub service_id: Option<String>,
+    pub connection: WebSearchConnection,
     pub query: String,
     #[serde(default = "default_search_limit")]
     pub limit: usize,
@@ -353,18 +428,21 @@ fn default_search_limit() -> usize {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct WebSearchHitDto {
+pub struct WebSearchHit {
     pub title: String,
     pub url: String,
     #[serde(default)]
     pub snippet: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub published_at: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct WebSearchResultDto {
-    pub engine: String,
+pub struct WebSearchQueryResult {
     pub query: String,
     #[serde(default)]
-    pub hits: Vec<WebSearchHitDto>,
+    pub results: Vec<WebSearchHit>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
 }

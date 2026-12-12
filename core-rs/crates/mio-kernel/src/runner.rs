@@ -131,6 +131,7 @@ impl ChatTurnRunner {
                 run_id: Some(run_id.clone()),
                 output: None,
                 awaiting_confirmation: false,
+                activity: None,
             }),
             Some(reply_id.clone()),
         );
@@ -210,6 +211,7 @@ impl ChatTurnRunner {
                 run_id: Some(run_id.clone()),
                 output: None,
                 awaiting_confirmation: false,
+                activity: None,
             }),
             Some(reply_id.clone()),
         );
@@ -280,7 +282,7 @@ impl ChatTurnRunner {
                 let _ = self.events_tx.send(ServerEvent::Terminal {
                     session_id: session_id.clone(),
                     run_id: run_id.clone(),
-                    kind: "completed".to_string(),
+                    kind: mio_model::terminal_kind::COMPLETED.to_string(),
                     reply_id: Some(reply_id),
                     message: None,
                 });
@@ -340,7 +342,7 @@ impl ChatTurnRunner {
                 let _ = self.events_tx.send(ServerEvent::Terminal {
                     session_id,
                     run_id,
-                    kind: "cancelled".to_string(),
+                    kind: mio_model::terminal_kind::CANCELLED.to_string(),
                     reply_id: Some(reply_id),
                     message: None,
                 });
@@ -383,7 +385,7 @@ impl ChatTurnRunner {
                 let _ = self.events_tx.send(ServerEvent::Terminal {
                     session_id,
                     run_id,
-                    kind: "failed".to_string(),
+                    kind: mio_model::terminal_kind::FAILED.to_string(),
                     reply_id: Some(reply_id),
                     message: Some(msg.clone()),
                 });
@@ -464,7 +466,7 @@ impl ChatTurnRunner {
         let _ = self.events_tx.send(ServerEvent::Terminal {
             session_id: spec.session_id.clone(),
             run_id: spec.run_id.clone(),
-            kind: "failed".to_string(),
+            kind: mio_model::terminal_kind::FAILED.to_string(),
             reply_id: Some(spec.reply_id.clone()),
             message: Some(message.clone()),
         });
@@ -893,6 +895,7 @@ impl AgentPorts for DbChatPorts {
                         run_id: Some(run_id.clone()),
                         output: None,
                         awaiting_confirmation: false,
+                        activity: None,
                     };
                     if let Ok(mut guard) = live_state.lock() {
                         guard.live = Some(live.clone());
@@ -937,7 +940,7 @@ impl AgentPorts for DbChatPorts {
                 }
                 mio_llm::ChatStreamEvent::TextDelta(s) => {
                     streamed_bytes += s.len() as i64;
-                    Some("TEXT")
+                    Some("REPLY")
                 }
                 mio_llm::ChatStreamEvent::ToolCallStart(_)
                 | mio_llm::ChatStreamEvent::ToolCalls(_) => Some("TOOL"),
@@ -1431,6 +1434,7 @@ impl DbChatPorts {
             run_id: Some(self.spec.run_id.clone()),
             output: output.map(ToString::to_string),
             awaiting_confirmation: false,
+            activity: None,
         };
         if let Ok(mut guard) = self.live_state.lock() {
             guard.live = Some(live.clone());

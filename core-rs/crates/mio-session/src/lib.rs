@@ -81,6 +81,27 @@ impl SessionTraceStore {
         self.log.read_tail(session_id, limit)
     }
 
+    pub fn read_indexed(&self, session_id: &str) -> Vec<mio_model::IndexedSessionEventDto> {
+        self.log.read_indexed(session_id)
+    }
+
+    pub fn page_before(
+        &self,
+        session_id: &str,
+        before: Option<&mio_model::IndexedSessionEventDto>,
+        limit: usize,
+    ) -> Vec<mio_model::IndexedSessionEventDto> {
+        self.log.page_before(session_id, before, limit)
+    }
+
+    pub fn read_detail(
+        &self,
+        session_id: &str,
+        entry: &mio_model::IndexedSessionEventDto,
+    ) -> Option<SessionEvent> {
+        self.log.read_detail(session_id, entry)
+    }
+
     pub fn read_snapshot(&self, hash: &str) -> Option<String> {
         self.snapshots.get(hash)
     }
@@ -146,7 +167,7 @@ mod tests {
     }
 
     #[test]
-    fn encrypted_mcb_backup_and_checkpoint_roundtrip() {
+    fn standard_zip_v3_backup_and_checkpoint_roundtrip() {
         let src = std::env::temp_dir().join(format!(
             "mio_backup_src_{}",
             std::time::SystemTime::now()
@@ -164,18 +185,22 @@ mod tests {
         std::fs::create_dir_all(src.join("databases")).unwrap();
         std::fs::write(src.join("databases").join("mio.db"), b"fake-sqlite-bytes").unwrap();
 
-        let (archive, manifest) = BackupEngine::export(&src, "node-1", Some("secret-pass")).unwrap();
-        assert!(manifest.encrypted);
-        assert_eq!(manifest.files.len(), 1);
+        let est = BackupEngine::estimate(&src);
+        assert!(est.total_bytes >= 17);
+        assert!(!est.sections.is_empty());
 
-        // 错误密码必须拒绝
-        assert!(BackupEngine::restore(&archive, &dst, Some("wrong-pass")).is_err());
+        let (archive, exported_manifest) = BackupEngine::export(&src, "mio-test").unwrap();
+        assert_eq!(exported_manifest.device, "mio-test");
+        let inspection = BackupEngine::inspect(&archive).unwrap();
+        assert_eq!(
+            inspection.manifest.format_version,
+            mio_model::DATA_BACKUP_FORMAT_VERSION
+        );
+        assert_eq!(inspection.format_version, mio_model::DATA_BACKUP_FORMAT_VERSION);
+        assert_eq!(inspection.manifest.device, "mio-test");
 
-        // 正确密码完整还原
-        let (count, restored_manifest) =
-            BackupEngine::restore(&archive, &dst, Some("secret-pass")).unwrap();
-        assert_eq!(count, 1);
-        assert_eq!(restored_manifest.node_id, "node-1");
+        let result = BackupEngine::import(&archive, &dst).unwrap();
+        assert!(matches!(result, mio_model::DataBackupResult::NeedsRestart { .. }));
         assert_eq!(
             std::fs::read(dst.join("databases").join("mio.db")).unwrap(),
             b"fake-sqlite-bytes"

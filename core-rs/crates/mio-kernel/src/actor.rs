@@ -5,7 +5,7 @@ use mio_db::MioDb;
 use mio_knowledge::MemoryStore;
 use mio_llm::{LlmClient, LlmRetryConfig};
 use mio_model::{
-    ChatMessagePart, PendingMessageDto, RunViewDto, ServerEvent, SessionSnapshotDto,
+    ChatMessagePart, PendingMessageDto, RunSource, RunViewDto, ServerEvent, SessionSnapshotDto,
 };
 use mio_session::SessionTraceStore;
 use mio_tools::{InteractionHub, SkillStore, ToolDescriptionStore, ToolRegistry, WorkspaceStore};
@@ -173,6 +173,7 @@ impl SessionActor {
                     } else {
                         let run_id = Uuid::new_v4().to_string();
                         let reply_id = Uuid::new_v4().to_string();
+                        let run_source = RunSource::parse_wire(&source);
                         self.start_turn(
                             TurnSpec {
                                 session_id: self.session_id.clone(),
@@ -183,7 +184,7 @@ impl SessionActor {
                                 target_slot_id: None,
                                 truncate_after_message_id: None,
                             },
-                            "USER",
+                            run_source,
                         );
                         let _ = reply.send(SubmitReply {
                             run_id,
@@ -218,7 +219,7 @@ impl SessionActor {
                             target_slot_id,
                             truncate_after_message_id,
                         },
-                        "REGENERATE",
+                        RunSource::User,
                     );
                     let _ = reply.send(Some(run_id));
                 }
@@ -313,6 +314,7 @@ impl SessionActor {
                             self.publish_pending_queue();
                             let next_run_id = Uuid::new_v4().to_string();
                             let next_reply_id = Uuid::new_v4().to_string();
+                            let next_source = RunSource::parse_wire(&next.source);
                             self.start_turn(
                                 TurnSpec {
                                     session_id: self.session_id.clone(),
@@ -323,7 +325,7 @@ impl SessionActor {
                                     target_slot_id: None,
                                     truncate_after_message_id: None,
                                 },
-                                "QUEUED",
+                                next_source,
                             );
                         }
                     }
@@ -336,7 +338,7 @@ impl SessionActor {
         }
     }
 
-    fn start_turn(&mut self, spec: TurnSpec, source: &str) {
+    fn start_turn(&mut self, spec: TurnSpec, source: RunSource) {
         let cancel = CancellationToken::new();
         let run_id = spec.run_id.clone();
 
@@ -346,7 +348,7 @@ impl SessionActor {
                 RunViewDto {
                     run_id: run_id.clone(),
                     session_id: self.session_id.clone(),
-                    source: source.to_string(),
+                    source,
                     state: "RUNNING".to_string(),
                     result_message_id: None,
                     failure_code: None,

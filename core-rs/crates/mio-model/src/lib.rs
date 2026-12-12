@@ -1,4 +1,5 @@
 pub mod chat;
+pub mod creation_dtos;
 pub mod flow;
 pub mod knowledge;
 pub mod ops;
@@ -6,9 +7,12 @@ pub mod part_patch;
 pub mod prompt;
 pub mod protocol;
 pub mod provider;
+pub mod sync_dtos;
 pub mod tools;
+pub mod workenv_dtos;
 
 pub use chat::*;
+pub use creation_dtos::*;
 pub use flow::*;
 pub use knowledge::*;
 pub use ops::*;
@@ -16,7 +20,9 @@ pub use part_patch::*;
 pub use prompt::*;
 pub use protocol::*;
 pub use provider::*;
+pub use sync_dtos::*;
 pub use tools::*;
+pub use workenv_dtos::*;
 
 #[cfg(test)]
 mod tests {

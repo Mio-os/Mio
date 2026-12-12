@@ -1,9 +1,13 @@
 pub mod assets;
 pub mod core;
 pub mod creation;
+pub mod files;
 pub mod host_fs;
 pub mod knowledge_memory;
+pub mod mcp_runtime;
 pub mod observability;
 pub mod ops;
 pub mod runtime;
+pub mod sync;
 pub mod workenv;
+pub mod workenvs_full;

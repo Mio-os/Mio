@@ -1,6 +1,6 @@
 //! Phase 2 Batch 1 E2E:
 //! 验证平台插头注入、`/api/v1/tools/catalog` 动态工具名片与描述覆写、
-//! 多搜索引擎（Tavily/SearXNG）联网搜索、以及 `web_grab` 遇 403 自动预热拿 Cookie 重试并转 Markdown 正文。
+//! 多搜索引擎（Exa/SearXNG 等）联网搜索、以及 `web_grab` 遇 403 自动预热拿 Cookie 重试并转 Markdown 正文。
 
 use axum::body::Body;
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, COOKIE, SET_COOKIE};
@@ -22,7 +22,7 @@ use tower::ServiceExt;
 
 #[tokio::test]
 async fn batch1_tool_catalog_web_search_and_antibot_web_grab_e2e() {
-    // 1. Mock 联网搜索引擎（Tavily）+ Mock 反爬网页（首次 403 → 站点根发 Cookie → 重试 200 返回 HTML）
+    // 1. Mock 联网搜索引擎（Exa）+ Mock 反爬网页（首次 403 → 站点根发 Cookie → 重试 200 返回 HTML）
     let mock_web = Router::new()
         .route(
             "/search",
@@ -33,7 +33,7 @@ async fn batch1_tool_catalog_web_search_and_antibot_web_grab_e2e() {
                         {
                             "title": format!("Rust Result for {q}"),
                             "url": "https://example.org/rust-2026",
-                            "content": "Rust 2026 async runtime hits 10MB RAM."
+                            "text": "Rust 2026 async runtime hits 10MB RAM."
                         }
                     ]
                 }))
@@ -210,10 +210,10 @@ async fn batch1_tool_catalog_web_search_and_antibot_web_grab_e2e() {
     let arr = catalog.as_array().unwrap();
     assert!(arr.len() >= 18);
     let ws_entry = arr.iter().find(|e| e["name"] == "web_search").unwrap();
-    assert_eq!(ws_entry["groupId"], "web");
+    assert_eq!(ws_entry["group"], "web");
     assert_eq!(ws_entry["description"], "自定义联网搜索说明");
 
-    // 5. 配置 Tavily 联网搜索引擎并注册 Mock LLM
+    // 5. 配置 Exa 联网搜索引擎（对齐 JVM 5 引擎契约）并注册 Mock LLM
     let save_ws = app
         .clone()
         .oneshot(
@@ -223,7 +223,7 @@ async fn batch1_tool_catalog_web_search_and_antibot_web_grab_e2e() {
                 .header(AUTHORIZATION, "Bearer tok-b1")
                 .header(CONTENT_TYPE, "application/json")
                 .body(Body::from(format!(
-                    r#"{{"service":{{"id":"tav-1","name":"MockTavily","engine":"TAVILY","baseUrl":"http://{web_addr}","apiKey":"tvly-test","enabled":true}},"creating":true}}"#
+                    r#"{{"service":{{"id":"exa-1","displayName":"MockExa","toolName":"exa_search","enabled":true,"connection":{{"engine":"EXA","apiKey":"exa-test","instanceUrl":"http://{web_addr}"}}}},"creating":true}}"#
                 )))
                 .unwrap(),
         )
@@ -292,7 +292,7 @@ async fn batch1_tool_catalog_web_search_and_antibot_web_grab_e2e() {
             } = env.event
             {
                 if s == sid {
-                    assert_eq!(kind, "completed");
+                    assert_eq!(kind, "COMPLETED");
                     break;
                 }
             }

@@ -30,6 +30,8 @@ struct ManagedProcess {
     id: String,
     session_id: String,
     command: String,
+    started_at: i64,
+    finished_at: Mutex<Option<i64>>,
     status: Mutex<ProcessStatus>,
     output: Mutex<String>,
     stdin_tx: Mutex<Option<tokio::sync::mpsc::Sender<Vec<u8>>>>,
@@ -137,10 +139,16 @@ impl ProcessManager {
         let (stdin_tx, mut stdin_rx) = tokio::sync::mpsc::channel::<Vec<u8>>(32);
         let (kill_tx, mut kill_rx) = tokio::sync::oneshot::channel::<()>();
 
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(0);
         let managed = Arc::new(ManagedProcess {
             id: proc_id.clone(),
             session_id: session_id.to_string(),
             command: command.to_string(),
+            started_at: now_ms,
+            finished_at: Mutex::new(None),
             status: Mutex::new(ProcessStatus::Running),
             output: Mutex::new(String::new()),
             stdin_tx: Mutex::new(Some(stdin_tx)),
@@ -205,6 +213,12 @@ impl ProcessManager {
                 }
             };
             *m_wait.status.lock().unwrap() = final_status;
+            *m_wait.finished_at.lock().unwrap() = Some(
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_millis() as i64)
+                    .unwrap_or(0),
+            );
             *m_wait.stdin_tx.lock().unwrap() = None;
             m_wait.done_notify.notify_waiters();
         });
@@ -281,6 +295,59 @@ impl ProcessManager {
             let _ = tx.send(());
         }
         Ok(())
+    }
+
+    pub fn snapshot_jobs(&self) -> Vec<mio_model::BackgroundJobSnapshotDto> {
+        let guard = self.processes.lock().expect("process map lock poisoned");
+        let mut out: Vec<_> = guard
+            .values()
+            .map(|p| {
+                let st = p.status.lock().unwrap().clone();
+                let (state, exit) = match st {
+                    ProcessStatus::Running => ("RUNNING".to_string(), None),
+                    ProcessStatus::Exited(0) => ("COMPLETED".to_string(), Some(0)),
+                    ProcessStatus::Exited(code) => ("FAILED".to_string(), Some(code)),
+                    ProcessStatus::Killed => ("CANCELLED".to_string(), None),
+                };
+                mio_model::BackgroundJobSnapshotDto {
+                    id: p.id.clone(),
+                    env_id: "default".to_string(),
+                    command: p.command.clone(),
+                    state,
+                    started_at: p.started_at,
+                    finished_at: *p.finished_at.lock().unwrap(),
+                    exit,
+                    error: None,
+                    kind: "SHELL".to_string(),
+                    title: p.command.clone(),
+                    session_id: (!p.session_id.is_empty()).then(|| p.session_id.clone()),
+                    summary: p.snapshot_tail(200),
+                    artifacts: Vec::new(),
+                    cancel_action: "CANCEL".to_string(),
+                }
+            })
+            .collect();
+        out.sort_by_key(|j| std::cmp::Reverse(j.started_at));
+        out
+    }
+
+    pub fn read_job_output(&self, job_id: &str) -> String {
+        let guard = self.processes.lock().expect("process map lock poisoned");
+        guard
+            .get(job_id)
+            .map(|p| p.output.lock().unwrap().clone())
+            .unwrap_or_default()
+    }
+
+    pub fn cancel_job(&self, job_id: &str) -> bool {
+        let guard = self.processes.lock().expect("process map lock poisoned");
+        if let Some(proc) = guard.get(job_id) {
+            if let Some(tx) = proc.kill_tx.lock().unwrap().take() {
+                let _ = tx.send(());
+                return true;
+            }
+        }
+        false
     }
 
     fn find(&self, session_id: &str, proc_id: &str) -> Result<Arc<ManagedProcess>, String> {

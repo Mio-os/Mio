@@ -1,10 +1,11 @@
 use chrono::{DateTime, Datelike, Duration as ChronoDuration, Local, TimeZone, Timelike};
-use mio_model::{AutomationTask, AutomationTriggerKind};
-use std::collections::BTreeSet;
+use mio_model::{AutomationTask, AutomationTrigger};
+use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
+use uuid::Uuid;
 
 /// 纯 Rust 5 段 Unix Cron 解析器（分/时/日/月/周，支持 `*`、`*/n`、`a-b`、`a-b/n`、逗号列表）。
 #[derive(Debug, Clone)]
@@ -33,16 +34,13 @@ impl CronExpr {
         })
     }
 
-    /// 计算严格晚于 `from_ms` 的下一次触发时间戳（毫秒）。
     pub fn next_match_ms(&self, from_ms: i64) -> Option<i64> {
         let base = Local.timestamp_millis_opt(from_ms).single()?;
-        // 向前对齐到下一整分钟
         let mut cursor: DateTime<Local> = base
             .with_second(0)?
             .with_nanosecond(0)?
             + ChronoDuration::minutes(1);
 
-        // 最多向后扫描 4 年（覆盖闰年）
         let max_iters = 4 * 366 * 24 * 60;
         for _ in 0..max_iters {
             if !self.months.contains(&cursor.month()) {
@@ -70,7 +68,7 @@ impl CronExpr {
 
     fn matches_day(&self, dt: &DateTime<Local>) -> bool {
         let dom = self.days.contains(&dt.day());
-        let dow_num = dt.weekday().num_days_from_sunday(); // 0=Sun..6=Sat
+        let dow_num = dt.weekday().num_days_from_sunday();
         let dow = self.weekdays.contains(&dow_num)
             || (dow_num == 0 && self.weekdays.contains(&7));
         if self.either_day {
@@ -127,11 +125,12 @@ fn parse_field(raw: &str, min: u32, max: u32) -> Result<BTreeSet<u32>, String> {
     Ok(set)
 }
 
-/// 自动化任务持久化仓库（`<data_dir>/automations.json`），支持 Cron / 固定间隔 / 手动触发与到期扫描。
+/// 自动化任务持久化仓库（`<data_dir>/automations.json`，1:1 对齐 JVM `Automation.kt` & `AutomationRoutes.kt`）。
 #[derive(Clone)]
 pub struct AutomationStore {
     file_path: PathBuf,
     tasks: Arc<Mutex<Vec<AutomationTask>>>,
+    execution_errors: Arc<Mutex<HashMap<String, String>>>,
 }
 
 impl AutomationStore {
@@ -144,6 +143,7 @@ impl AutomationStore {
         Self {
             file_path,
             tasks: Arc::new(Mutex::new(list)),
+            execution_errors: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 
@@ -160,12 +160,28 @@ impl AutomationStore {
             .cloned()
     }
 
+    pub fn create_with_bindings(
+        &self,
+        mut task: AutomationTask,
+        overrides: serde_json::Value,
+    ) -> Result<&'static str, String> {
+        if task.id.trim().is_empty() {
+            task.id = Uuid::new_v4().to_string();
+        }
+        if !overrides.is_null() && overrides != serde_json::json!({}) {
+            task.binding_overrides = overrides;
+        }
+        self.upsert(task)?;
+        Ok("CREATED")
+    }
+
     pub fn upsert(&self, mut task: AutomationTask) -> Result<AutomationTask, String> {
         let now = now_epoch_ms();
         if task.created_at == 0 {
             task.created_at = now;
         }
-        task.next_run_at = compute_next_run(&task, now)?;
+        task.updated_at = now;
+        task.next_fire_at = compute_next_fire(&task, now)?;
 
         let mut guard = self.tasks.lock().expect("automation lock poisoned");
         if let Some(existing) = guard.iter_mut().find(|t| t.id == task.id) {
@@ -175,6 +191,76 @@ impl AutomationStore {
         }
         persist(&self.file_path, &guard)?;
         Ok(task)
+    }
+
+    pub fn copy_task(&self, id: &str, new_title: &str) -> Result<bool, String> {
+        let Some(mut task) = self.get(id) else {
+            return Ok(false);
+        };
+        let now = now_epoch_ms();
+        task.id = Uuid::new_v4().to_string();
+        task.title = if new_title.trim().is_empty() {
+            format!("{}（副本）", task.title)
+        } else {
+            new_title.trim().to_string()
+        };
+        task.created_at = now;
+        task.updated_at = now;
+        task.enabled = false;
+        task.next_fire_at = None;
+        task.last_run_at = None;
+        task.run_count = 0;
+        self.upsert(task)?;
+        Ok(true)
+    }
+
+    pub fn set_scope(&self, id: &str, anchor_type: &str, anchor_id: &str) -> Result<&'static str, String> {
+        let mut guard = self.tasks.lock().expect("automation lock poisoned");
+        let Some(task) = guard.iter_mut().find(|t| t.id == id) else {
+            return Ok("MISSING_TASK");
+        };
+        task.anchor_type = anchor_type.to_string();
+        task.anchor_id = anchor_id.to_string();
+        task.updated_at = now_epoch_ms();
+        persist(&self.file_path, &guard)?;
+        Ok("APPLIED")
+    }
+
+    pub fn patch_binding_field(
+        &self,
+        id: &str,
+        field_name: &str,
+        values: Option<serde_json::Value>,
+    ) -> Result<bool, String> {
+        let mut guard = self.tasks.lock().expect("automation lock poisoned");
+        let Some(task) = guard.iter_mut().find(|t| t.id == id) else {
+            return Ok(false);
+        };
+        if !task.binding_overrides.is_object() {
+            task.binding_overrides = serde_json::json!({ "fields": {} });
+        }
+        let root = task.binding_overrides.as_object_mut().unwrap();
+        if !root.get("fields").is_some_and(serde_json::Value::is_object) {
+            root.insert("fields".to_string(), serde_json::json!({}));
+        }
+        if let Some(fields) = root.get_mut("fields").and_then(serde_json::Value::as_object_mut) {
+            match values {
+                Some(v) => {
+                    // JVM sends `values: SessionConfig?`; extract `values[fieldName]` if present, else store value directly.
+                    let extracted = v
+                        .as_object()
+                        .and_then(|m| m.get(field_name).cloned())
+                        .unwrap_or(v);
+                    fields.insert(field_name.to_string(), extracted);
+                }
+                None => {
+                    fields.remove(field_name);
+                }
+            }
+        }
+        task.updated_at = now_epoch_ms();
+        persist(&self.file_path, &guard)?;
+        Ok(true)
     }
 
     pub fn delete(&self, id: &str) -> Result<bool, String> {
@@ -188,7 +274,6 @@ impl AutomationStore {
         Ok(false)
     }
 
-    /// 扫描并原子推进所有到期的定时自动化任务，返回本次需要派发执行的任务快照列表。
     pub fn claim_due(&self, now_ms: i64) -> Vec<AutomationTask> {
         let mut guard = self.tasks.lock().expect("automation lock poisoned");
         let mut due = Vec::new();
@@ -198,12 +283,31 @@ impl AutomationStore {
             if !task.enabled {
                 continue;
             }
-            let Some(next) = task.next_run_at else {
+            if let Some(max) = task.max_runs {
+                if max > 0 && task.run_count >= max {
+                    task.enabled = false;
+                    task.next_fire_at = None;
+                    dirty = true;
+                    continue;
+                }
+            }
+            let Some(next) = task.next_fire_at else {
                 continue;
             };
             if next <= now_ms {
                 task.last_run_at = Some(now_ms);
-                task.next_run_at = compute_next_run(task, now_ms).ok().flatten();
+                task.run_count += 1;
+                let reached_limit = task.max_runs.is_some_and(|m| m > 0 && task.run_count >= m);
+                if reached_limit {
+                    task.enabled = false;
+                    task.next_fire_at = None;
+                } else {
+                    task.next_fire_at = if task.recurring {
+                        compute_next_fire(task, now_ms).ok().flatten()
+                    } else {
+                        None
+                    };
+                }
                 due.push(task.clone());
                 dirty = true;
             }
@@ -214,34 +318,98 @@ impl AutomationStore {
         due
     }
 
-    pub fn record_outcome(&self, id: &str, error: Option<String>) {
+    pub fn record_outcome(&self, id: &str, session_id: Option<&str>, error: Option<String>) {
         let mut guard = self.tasks.lock().expect("automation lock poisoned");
         if let Some(task) = guard.iter_mut().find(|t| t.id == id) {
             task.last_run_at = Some(now_epoch_ms());
-            task.last_error = error;
+            if error.is_some() {
+                task.consecutive_misses += 1;
+            } else {
+                task.consecutive_misses = 0;
+            }
             let _ = persist(&self.file_path, &guard);
         }
+        if let Some(sid) = session_id {
+            let mut errs = self.execution_errors.lock().expect("auto err lock poisoned");
+            match error {
+                Some(e) => {
+                    errs.insert(sid.to_string(), e);
+                }
+                None => {
+                    errs.remove(sid);
+                }
+            }
+        }
+    }
+
+    pub fn execution_error(&self, session_id: &str) -> Option<String> {
+        self.execution_errors
+            .lock()
+            .expect("auto err lock poisoned")
+            .get(session_id)
+            .cloned()
     }
 }
 
-fn compute_next_run(task: &AutomationTask, from_ms: i64) -> Result<Option<i64>, String> {
+fn compute_next_fire(task: &AutomationTask, from_ms: i64) -> Result<Option<i64>, String> {
     if !task.enabled {
         return Ok(None);
     }
-    match task.trigger_kind {
-        AutomationTriggerKind::Cron => {
-            if task.cron_expr.trim().is_empty() {
-                return Err("Cron 触发器缺少 cronExpr 表达式。".to_string());
+    let mut earliest: Option<i64> = None;
+    for trigger in &task.triggers {
+        let cand = match trigger {
+            AutomationTrigger::At { instant } => (*instant > from_ms).then_some(*instant),
+            AutomationTrigger::After { delay_seconds } => {
+                let sec = (*delay_seconds).max(1);
+                Some(from_ms + sec * 1000)
             }
-            let expr = CronExpr::parse(&task.cron_expr)?;
-            Ok(expr.next_match_ms(from_ms))
+            AutomationTrigger::Every { interval_seconds } => {
+                let sec = (*interval_seconds).max(10);
+                Some(from_ms + sec * 1000)
+            }
+            AutomationTrigger::Cron { expression, .. } => {
+                let expr = CronExpr::parse(expression)?;
+                expr.next_match_ms(from_ms)
+            }
+            AutomationTrigger::Daily { time, .. } => {
+                if let Some((h, m)) = parse_hh_mm(time) {
+                    let expr = CronExpr::parse(&format!("{m} {h} * * *"))?;
+                    expr.next_match_ms(from_ms)
+                } else {
+                    None
+                }
+            }
+            AutomationTrigger::Weekly { time, weekdays, .. } => {
+                if let Some((h, m)) = parse_hh_mm(time) {
+                    if weekdays.is_empty() {
+                        None
+                    } else {
+                        // ISO 1=Mon..7=Sun -> Vixie 0=Sun..6=Sat
+                        let days: Vec<String> = weekdays
+                            .iter()
+                            .map(|d| (d % 7).to_string())
+                            .collect();
+                        let expr = CronExpr::parse(&format!("{m} {h} * * {}", days.join(",")))?;
+                        expr.next_match_ms(from_ms)
+                    }
+                } else {
+                    None
+                }
+            }
+            AutomationTrigger::Rounds { .. } => None,
+        };
+        if let Some(ts) = cand {
+            earliest = Some(earliest.map_or(ts, |e| e.min(ts)));
         }
-        AutomationTriggerKind::Interval => {
-            let sec = task.interval_sec.max(10);
-            Ok(Some(from_ms + (sec as i64) * 1000))
-        }
-        AutomationTriggerKind::Manual | AutomationTriggerKind::OnTurnComplete => Ok(None),
     }
+    Ok(earliest)
+}
+
+fn parse_hh_mm(raw: &str) -> Option<(u32, u32)> {
+    let (h, m) = raw.trim().split_once(':')?;
+    let hh: u32 = h.trim().parse().ok()?;
+    let mm: u32 = m.trim().parse().ok()?;
+    (hh <= 23 && mm <= 59).then_some((hh, mm))
 }
 
 fn persist(path: &Path, tasks: &[AutomationTask]) -> Result<(), String> {

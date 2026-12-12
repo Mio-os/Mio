@@ -17,6 +17,7 @@ mio-plugin.workspace = true
 mio-prompt.workspace = true
 mio-session.workspace = true
 mio-tools.workspace = true
+reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

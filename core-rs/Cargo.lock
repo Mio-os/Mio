@@ -1131,6 +1131,7 @@ dependencies = [
  "mio-prompt",
  "mio-session",
  "mio-tools",
+ "reqwest",
  "serde",
  "serde_json",
  "sha2",
@@ -1288,10 +1289,8 @@ dependencies = [
 name = "mio-session"
 version = "0.1.0"
 dependencies = [
- "aes-gcm",
  "flate2",
  "mio-model",
- "rand 0.9.5",
  "serde",
  "serde_json",
  "sha2",

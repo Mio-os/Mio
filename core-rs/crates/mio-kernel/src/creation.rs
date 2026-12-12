@@ -7,8 +7,7 @@ use async_trait::async_trait;
 use mio_db::MioDb;
 use mio_llm::multimodal::{
     comfy_poll_history, comfy_submit_prompt, detect_image_mime, generate_image,
-    inject_comfy_placeholders, poll_video_task, submit_video_task, synthesize_speech,
-    transcribe_audio,
+    inject_comfy_placeholders,
 };
 use mio_llm::{LlmClient, ToolDefinition};
 use mio_model::{ModelInfo, ModelType, Provider, ToolAccess};
@@ -66,19 +65,6 @@ impl CreationService {
             tasks_file,
             tasks: Arc::new(Mutex::new(loaded)),
         }
-    }
-
-    pub fn list_tasks(&self, kind_filter: Option<&str>) -> Vec<CreationTaskDto> {
-        let mut out: Vec<CreationTaskDto> = self
-            .tasks
-            .lock()
-            .expect("creation tasks lock poisoned")
-            .values()
-            .filter(|t| kind_filter.is_none_or(|k| t.kind == k))
-            .cloned()
-            .collect();
-        out.sort_by_key(|t| std::cmp::Reverse(t.created_at));
-        out
     }
 
     pub fn get_task(&self, task_id: &str) -> Option<CreationTaskDto> {
@@ -285,141 +271,6 @@ impl CreationService {
         }
         Ok(task)
     }
-
-    pub async fn submit_video(
-        &self,
-        model_id: Option<&str>,
-        prompt: &str,
-        image_url: Option<&str>,
-        duration_sec: Option<u32>,
-    ) -> Result<CreationTaskDto, String> {
-        let (provider, model) = self
-            .resolve_model_by_hint(model_id, None, Some(ModelType::Video))
-            .await?;
-        let res = submit_video_task(
-            self.llm.http_client(),
-            &provider,
-            &model.wire_id,
-            prompt,
-            image_url,
-            duration_sec,
-        )
-        .await
-        .map_err(|e| e.to_string())?;
-        let now = now_epoch_ms();
-        Ok(self.save_task(CreationTaskDto {
-            task_id: Uuid::new_v4().to_string(),
-            kind: "video".into(),
-            status: normalize_task_status(&res.status),
-            prompt: prompt.to_string(),
-            media_refs: Vec::new(),
-            remote_task_id: Some(res.remote_task_id),
-            remote_base_url: Some(provider.base_url),
-            provider_id: Some(provider.id),
-            video_url: res.video_url,
-            error: res.error,
-            created_at: now,
-            updated_at: now,
-        }))
-    }
-
-    pub async fn poll_video(&self, task_id: &str) -> Result<CreationTaskDto, String> {
-        let mut task = self
-            .get_task(task_id)
-            .ok_or_else(|| format!("视频任务 '{task_id}' 不存在"))?;
-        if task.status == "completed" || task.status == "failed" {
-            return Ok(task);
-        }
-        let remote_id = task
-            .remote_task_id
-            .clone()
-            .ok_or_else(|| "缺少远端视频任务 ID".to_string())?;
-        let pid = task.provider_id.clone();
-        let provider = self
-            .db
-            .run_blocking(move |d| {
-                let list = d.list_providers()?;
-                Ok(pid
-                    .and_then(|id| list.iter().find(|p| p.id == id).cloned())
-                    .or_else(|| list.into_iter().next()))
-            })
-            .await
-            .map_err(|e| e.to_string())?
-            .ok_or_else(|| "缺少视频生成提供商配置".to_string())?;
-
-        let polled = poll_video_task(self.llm.http_client(), &provider, &remote_id)
-            .await
-            .map_err(|e| e.to_string())?;
-        task.status = normalize_task_status(&polled.status);
-        if polled.video_url.is_some() {
-            task.video_url = polled.video_url;
-        }
-        if polled.error.is_some() {
-            task.error = polled.error;
-        }
-        task.updated_at = now_epoch_ms();
-        Ok(self.save_task(task))
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub async fn voice_asr(
-        &self,
-        provider_id: Option<&str>,
-        model_id: Option<&str>,
-        audio_bytes: &[u8],
-        file_name: &str,
-        mime: &str,
-        language: Option<&str>,
-        prompt: Option<&str>,
-    ) -> Result<String, String> {
-        let (provider, model) = self
-            .resolve_model_by_hint(model_id, provider_id, Some(ModelType::Asr))
-            .await?;
-        transcribe_audio(
-            self.llm.http_client(),
-            &provider,
-            &model.wire_id,
-            audio_bytes,
-            file_name,
-            mime,
-            language,
-            prompt,
-        )
-        .await
-        .map_err(|e| e.to_string())
-    }
-
-    pub async fn voice_tts(
-        &self,
-        provider_id: Option<&str>,
-        model_id: Option<&str>,
-        text: &str,
-        voice: &str,
-        format: &str,
-    ) -> Result<(Vec<u8>, String), String> {
-        let (provider, model) = self
-            .resolve_model_by_hint(model_id, provider_id, Some(ModelType::Tts))
-            .await?;
-        synthesize_speech(
-            self.llm.http_client(),
-            &provider,
-            &model.wire_id,
-            text,
-            voice,
-            format,
-        )
-        .await
-        .map_err(|e| e.to_string())
-    }
-}
-
-fn normalize_task_status(raw: &str) -> String {
-    match raw.trim().to_ascii_lowercase().as_str() {
-        "succeeded" | "completed" | "success" | "done" => "completed".into(),
-        "failed" | "error" | "cancelled" => "failed".into(),
-        "queued" | "pending" => "queued".into(),
-        _ => "running".into(),
-    }
 }
 
 // ── 4 个多模态 AI 工具注册 ────────────────────────────────────────────────────
@@ -595,7 +446,6 @@ impl Tool for GetImageTaskTool {
         };
         let updated = match existing.kind.as_str() {
             "comfy" => self.creation.poll_comfy_task(task_id).await,
-            "video" => self.creation.poll_video(task_id).await,
             _ => Ok(existing),
         };
         match updated {

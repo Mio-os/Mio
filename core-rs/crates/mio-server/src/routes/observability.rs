@@ -4,11 +4,12 @@ use axum::extract::{Path, Query, State};
 use axum::http::header::CONTENT_TYPE;
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use futures_util::stream::{self, Stream};
 use mio_model::{
-    invalidate_scopes, BoolResponseDto, ServerEvent, ServerEventEnvelope, StringValueDto,
+    invalidate_scopes, BoolResponseDto, ServerEvent, ServerEventEnvelope,
+    SessionLogDetailRequestDto, SessionLogPageRequestDto, StringValueDto,
 };
 use serde::Deserialize;
 use std::convert::Infallible;
@@ -29,6 +30,18 @@ pub fn observability_routes() -> Router<Arc<AppState>> {
         .route("/flow/stream", get(flow_stream))
         .route("/session-logs/snapshots/{hash}", get(get_prompt_snapshot))
         .route("/session-logs/{sessionId}", get(read_session_logs))
+        .route(
+            "/session-logs/{sessionId}/indexed",
+            get(read_session_logs_indexed),
+        )
+        .route(
+            "/session-logs/{sessionId}/page-before",
+            post(page_session_logs_before),
+        )
+        .route(
+            "/session-logs/{sessionId}/detail",
+            post(read_session_log_detail),
+        )
         .route(
             "/network-logs",
             get(list_network_logs).delete(clear_network_logs),
@@ -118,12 +131,42 @@ async fn read_session_logs(
     Json(events).into_response()
 }
 
+async fn read_session_logs_indexed(
+    State(state): State<Arc<AppState>>,
+    Path(session_id): Path<String>,
+) -> Response {
+    Json(state.kernel.trace().read_indexed(&session_id)).into_response()
+}
+
+async fn page_session_logs_before(
+    State(state): State<Arc<AppState>>,
+    Path(session_id): Path<String>,
+    Json(body): Json<SessionLogPageRequestDto>,
+) -> Response {
+    let page = state
+        .kernel
+        .trace()
+        .page_before(&session_id, body.before.as_ref(), body.limit);
+    Json(page).into_response()
+}
+
+async fn read_session_log_detail(
+    State(state): State<Arc<AppState>>,
+    Path(session_id): Path<String>,
+    Json(body): Json<SessionLogDetailRequestDto>,
+) -> Response {
+    match state.kernel.trace().read_detail(&session_id, &body.entry) {
+        Some(detail) => Json(detail).into_response(),
+        None => not_found("Session event detail not found"),
+    }
+}
+
 async fn get_prompt_snapshot(
     State(state): State<Arc<AppState>>,
     Path(hash): Path<String>,
 ) -> Response {
     match state.kernel.trace().read_snapshot(&hash) {
-        Some(text) => Json(StringValueDto { value: text }).into_response(),
+        Some(text) => Json(StringValueDto::some(text)).into_response(),
         None => not_found(format!("Snapshot '{hash}' not found")),
     }
 }
