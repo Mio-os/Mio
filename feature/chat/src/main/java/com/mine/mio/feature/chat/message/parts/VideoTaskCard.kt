@@ -16,7 +16,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
-import com.mine.mio.core.domain.generation.VideoGenerationService
+import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.domain.generation.VideoPhase
 import com.mine.mio.core.domain.generation.videoReceiptId
 import com.mine.mio.core.mediaview.MediaVideoPreview
@@ -29,7 +29,7 @@ internal fun videoTaskStatusText(phaseLabel: String, detail: String): String =
 @Composable
 internal fun VideoTaskCard(receipt: String) {
     val id = remember(receipt) { videoReceiptId(receipt) } ?: return
-    val service = koinInject<VideoGenerationService>()
+    val service = koinInject<MioApi>().media.videoGeneration
     val row by remember(service, id) { service.observe(id) }.collectAsStateWithLifecycle(null)
     val task = row ?: return
     val scope = rememberCoroutineScope()

@@ -25,10 +25,10 @@ import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.TopLevelPage
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.domain.generation.VideoPhase
 import com.mine.mio.core.domain.generation.VideoTask
 import com.mine.mio.core.domain.repository.MediaImageEntry
-import com.mine.mio.core.domain.repository.MediaRepository
 import com.mine.mio.feature.creation.component.ImageSourceSheet
 import com.mine.mio.feature.creation.component.RecentCreationItem
 import com.mine.mio.feature.creation.component.RecentWorksHeader
@@ -43,7 +43,7 @@ private val emptyWorksPaddingV = 36.dp
 @Composable
 fun CreationLibraryScreen(inset: Dp, open: (String) -> Unit, vm: CreationLibraryViewModel = koinViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
-    val media = koinInject<MediaRepository>()
+    val media = koinInject<MioApi>().media.library
     val videos = koinViewModel<VideoCreationModel>()
     val tasks by videos.service.tasks.collectAsStateWithLifecycle(emptyList())
     CreationLibraryContent(

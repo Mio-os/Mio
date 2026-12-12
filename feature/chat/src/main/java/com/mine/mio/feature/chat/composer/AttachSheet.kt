@@ -22,8 +22,8 @@ import com.mine.mio.feature.chat.attachments.discardPendingFile
 import com.mine.mio.feature.chat.attachments.importContentUris
 import com.mine.mio.feature.chat.attachments.listInAppDocuments
 import com.mine.mio.feature.chat.attachments.listInAppImages
+import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.domain.repository.AttachmentRepository
-import com.mine.mio.core.domain.repository.MediaRepository
 import org.koin.compose.koinInject
 import kotlinx.coroutines.CancellationException
 import com.mine.mio.feature.chat.attachments.newCameraFile
@@ -43,8 +43,9 @@ internal fun AttachSheet(
 ) {
     val context = LocalContext.current
     val runtimeDeps = com.mine.mio.feature.chat.LocalChatRuntimeDeps.current
-    val media = runtimeDeps.media ?: koinInject<MediaRepository>()
-    val attachments = koinInject<AttachmentRepository>()
+    val api = koinInject<MioApi>()
+    val media = runtimeDeps.media ?: api.media.library
+    val attachments = api.assets.attachments
     val nodeId = runtimeDeps.nodeFiles?.scopeNodeId ?: "local"
     val pickers = rememberAttachPickers(
         onPicked = onPicked,

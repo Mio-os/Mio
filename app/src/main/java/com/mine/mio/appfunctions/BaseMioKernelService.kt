@@ -4,8 +4,8 @@ import androidx.annotation.RequiresApi
 import androidx.appfunctions.AppFunctionDeclaration
 import androidx.appfunctions.AppFunctionService
 import androidx.appfunctions.AppFunctionServiceEntryPoint
+import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.kernel.AgentKernel
-import com.mine.mio.core.domain.session.AgentCommands
 import com.mine.mio.core.model.ChatMessagePart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -48,7 +48,7 @@ abstract class BaseMioKernelService : AppFunctionService() {
      */
     @AppFunctionDeclaration(isDescribedByKDoc = true)
     internal suspend fun send_message(sessionId: String, text: String): String = withContext(Dispatchers.IO) {
-        GlobalContext.get().get<AgentCommands>()
+        GlobalContext.get().get<MioApi>().agent.commands
             .submitExternal(sessionId, listOf(ChatMessagePart.Text(text)))
     }
 
@@ -60,6 +60,6 @@ abstract class BaseMioKernelService : AppFunctionService() {
      */
     @AppFunctionDeclaration(isDescribedByKDoc = true)
     internal suspend fun cancel_generation(sessionId: String): Boolean = withContext(Dispatchers.IO) {
-        GlobalContext.get().get<AgentCommands>().cancelSession(sessionId)
+        GlobalContext.get().get<MioApi>().agent.commands.cancelSession(sessionId)
     }
 }

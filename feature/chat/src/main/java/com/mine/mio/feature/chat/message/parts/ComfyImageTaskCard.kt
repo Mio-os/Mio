@@ -24,9 +24,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
-import com.mine.mio.core.domain.generation.ComfyImageJobs
+import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.domain.generation.videoReceiptId
-import com.mine.mio.core.domain.repository.MediaRepository
 import com.mine.mio.core.mediaview.MediaImageThumbnail
 import com.mine.mio.feature.chat.message.parts.richtext.ImagePreviewDialog
 import kotlinx.coroutines.launch
@@ -41,12 +40,13 @@ internal fun comfyImageStatusText(state: String, detail: String): String =
 @Composable
 internal fun ComfyImageTaskCard(receipt: String, showImage: Boolean = true) {
     val id = remember(receipt) { videoReceiptId(receipt) } ?: return
-    val service = koinInject<ComfyImageJobs>()
+    val api = koinInject<MioApi>()
+    val service = api.media.comfyImageJobs
     val rows by service.jobs.collectAsStateWithLifecycle(emptyList())
     val job = rows.firstOrNull { it.id == id } ?: return
     val scope = rememberCoroutineScope()
     val ref = job.image?.takeIf { showImage }
-    val media = koinInject<MediaRepository>()
+    val media = api.media.library
     val preview = rememberStablePrepared<String>(
         ownerKey = id,
         ref,

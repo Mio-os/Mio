@@ -36,7 +36,7 @@ import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
 import com.mine.mio.core.designsystem.theme.style.solidColor
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.ChatSelection
-import com.mine.mio.core.domain.repository.SessionRepository
+import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.model.DaylightSchedule
 import com.mine.mio.feature.chat.component.DayNightClock
 import com.mine.mio.feature.chat.component.DrawerCreateWorkspaceDialog
@@ -150,7 +150,7 @@ private fun DrawerMultiSelectFooter(
     onDeleteSessions: (List<String>) -> Unit,
     onExit: () -> Unit,
 ) {
-    val sessionRepo = koinInject<SessionRepository>()
+    val sessionRepo = koinInject<MioApi>().chat.sessions
     val scope = rememberCoroutineScope()
     val selectedSessions =
         items.filterIsInstance<SessionListItem.Item>().map { it.session }.filter { it.id in selectedIds }

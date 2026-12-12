@@ -34,7 +34,7 @@
 - **主聊天列表两条永久死红线（严禁再提已否决弯路）**：① **永远正向列表**（严禁反转 `reverseLayout = true`，AI 回复与折叠展开必须向下生长）；② **永远一条消息 = 一个完整气泡**（严禁把单条消息拆成外层列表的颗粒级多 item，死守整气泡毛玻璃、跨段选字与一体观感）。
 - **UI 核心约束**：页面四件套 + 单向数据流 + `@Preview`；设置/编辑页只套 `SettingsPage` / `SettingsTabsPage`；列表卡唯一标准 `EntityCard`；图标只走 `AppIcons`（品牌 logo 走 `assets/icons/` SVG）；尺寸不内联；滚动内高度变化必过动画、稳定性优先于对齐精度。详版 → `design/claude/ui-rules.md`。
 - **行数门禁**：生产 `.kt` 400 提醒 / **600 硬门**（`XxxScreen.kt` 250 提醒）；生产 `.rs` 600 提醒 / **800 硬门**（不含 `#[cfg(test)]`：跨多域必拆，单职责稳定文件可整留）；测试 `.kt`/`.rs` **800 硬门**；单函数 60 提醒。机械检查：`./gradlew lineGate`（豁免见 `ops.md` §4）。
-- **真机装机**：`adb devices -l` 核对序列号后执行 `adb install -r -s <serial> <apk>`（同包保数据）；目标机 `RMX3823`（`ca772abf`），严禁往调试机 `PEFM00`（`ZSOVCETOU8RGSO69`）装包。
+- **真机装机**：`adb devices -l` 核对序列号后执行 `adb install -r -s <serial> <apk>`（同包保数据）；主力机 `RMX3823`（`ca772abf`，Android 16），专用 Root 测试机 `PEFM00`（`ZSOVCETOU8RGSO69`，Android 10 Root，允许全量实机测试与装包）；禁止裸跑不带 `-s` 的 `adb install`。
 
 ## 4. 按需读取路由（查真相只认 `design/docs/`，查规则认 `design/claude/`）
 
