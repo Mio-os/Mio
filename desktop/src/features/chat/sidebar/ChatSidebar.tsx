@@ -30,6 +30,7 @@ interface ChatSidebarProps {
   onSelectSession: (id: string) => void;
   onRenameSession: (id: string, title: string) => void;
   onTogglePin: (id: string, pinned: boolean) => void;
+  onBranchSession?: (id: string) => void;
   onDeleteSession: (id: string) => void;
   onSelectDockPage: (page: Exclude<AppPage, "chat">) => void;
   widthOverride?: number;
@@ -138,6 +139,7 @@ export function ChatSidebar({
   onSelectSession,
   onRenameSession,
   onTogglePin,
+  onBranchSession,
   onDeleteSession,
   onSelectDockPage,
   widthOverride,
@@ -251,6 +253,16 @@ export function ChatSidebar({
                 >
                   <AppIcons.Edit className="h-3 w-3" />
                 </IconButton>
+                {onBranchSession && (
+                  <IconButton
+                    label="创建分支"
+                    size="sm"
+                    onClick={() => onBranchSession(s.id)}
+                    className="!h-5 !w-5 rounded-full"
+                  >
+                    <AppIcons.Branch className="h-3 w-3" />
+                  </IconButton>
+                )}
                 <IconButton
                   label="删除会话"
                   size="sm"

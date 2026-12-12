@@ -236,13 +236,13 @@ export function resolveToolGroupId(item: ToolCatalogItem): string {
   if (n.startsWith("moegirl")) return "moegirl";
   if (n.startsWith("google_")) return "google";
   if (n.startsWith("hanime")) return "hanime";
-  if (n.startsWith("web_grab") || n.startsWith("webgrab")) return "webgrab";
+  if (n === "url_content" || n.startsWith("web_grab") || n.startsWith("webgrab")) return "webgrab";
   if (n.startsWith("search_knowledge") || n.startsWith("knowledge")) return "knowledge";
   if (n.startsWith("workenv_")) return "workenv";
   if (n.startsWith("generate_image_advanced") || n.startsWith("get_image_task")) {
     return "image_advanced";
   }
-  if (n.startsWith("generate_image") || n.startsWith("read_image")) return "image";
+  if (n.startsWith("generate_image")) return "image";
   if (n.startsWith("generate_video") || n.startsWith("get_video_task")) return "video_generation";
   if (n.startsWith("memory_")) return "memory";
   if (n.startsWith("skill")) return "skill";
@@ -257,7 +257,7 @@ export function resolveToolGroupId(item: ToolCatalogItem): string {
   if (n.startsWith("search_tools")) return "search";
   if (n.startsWith("device_") || n.startsWith("mobile_")) return "device";
   if (n.startsWith("browser_")) return "browser";
-  if (n.startsWith("appconfig_")) return "appconfig";
+  if (n.startsWith("config_") || n.startsWith("appconfig_")) return "appconfig";
   return "other";
 }
 

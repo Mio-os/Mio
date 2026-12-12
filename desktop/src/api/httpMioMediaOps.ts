@@ -9,6 +9,7 @@ import type {
   VideoTask,
 } from "./creationTypes";
 import type {
+  ActiveBackgroundRun,
   BackgroundJobSnapshot,
   DataBackupEstimate,
   DataBackupResult,
@@ -19,11 +20,19 @@ import type {
   OrphanScanReport,
   SessionLogRecord,
   StorageStats,
+  StoredDocumentInfo,
   UsageStats,
 } from "./configTypes";
 import { dispatchFlowSseFrame, type FlowSnapshot, type FlowStreamHandlers } from "./flowTypes";
 import { HttpTransport } from "./httpTransport";
-import type { ChatSession } from "./types";
+import type {
+  ChatMessagePart,
+  ChatSession,
+  PendingMessageItem,
+  SessionBranchResponse,
+  SessionPermissionState,
+  TodoItemInfo,
+} from "./types";
 
 const enc = encodeURIComponent;
 
@@ -132,10 +141,83 @@ export class HttpMioMediaOpsClient {
     );
   };
   listSubagentSessions = (parentSessionId: string): Promise<ChatSession[]> =>
-    this.http.getOptionalJson(`/sessions?parentSessionId=${enc(parentSessionId)}`, []);
+    this.http.requestJson("GET", `/sessions?parentSessionId=${enc(parentSessionId)}`);
   listBackgroundJobs = (): Promise<BackgroundJobSnapshot[]> =>
-    this.http.getOptionalJson("/background-jobs", []);
+    this.http.requestJson("GET", "/background-jobs");
+  readBackgroundJobOutput = async (jobId: string): Promise<string> => {
+    const res = await this.http.requestJson<{ output?: string }>(
+      "GET",
+      `/background-jobs/${enc(jobId)}/output`,
+    );
+    return res.output ?? "";
+  };
   cancelBackgroundJob = async (jobId: string): Promise<void> => {
     await this.http.requestJson("POST", `/background-jobs/${enc(jobId)}/cancel`, {});
   };
+  listActiveAutomations = (): Promise<ActiveBackgroundRun[]> =>
+    this.http.requestJson("GET", "/runs/active-automations");
+
+  // ── 15. 消息编辑/分支/重置/展开、运行中排队、待办与文档附件 ──
+  cancelSessionPermission = (
+    sid: string,
+    challengeId: string,
+  ): Promise<SessionPermissionState> =>
+    this.http.requestJson("POST", `/sessions/${enc(sid)}/permission/cancel`, { challengeId });
+  branchSession = (sid: string): Promise<SessionBranchResponse> =>
+    this.http.requestJson("POST", `/sessions/${enc(sid)}/branch`, {});
+  editMessage = async (sid: string, messageId: string, text: string): Promise<void> => {
+    await this.http.requestJson("POST", `/sessions/${enc(sid)}/edit`, { messageId, text });
+  };
+  resetAfterMessage = async (messageId: string): Promise<void> => {
+    await this.http.requestJson("POST", `/messages/${enc(messageId)}/reset-after`, {});
+  };
+  unfoldSummary = async (summaryId: string): Promise<void> => {
+    await this.http.requestJson("POST", "/messages/unfold-summary", { summaryId });
+  };
+  enqueueMessage = async (sid: string, parts: ChatMessagePart[]): Promise<boolean> => {
+    const res = await this.http.requestJson<{ ok?: boolean }>(
+      "POST",
+      `/sessions/${enc(sid)}/enqueue`,
+      { parts },
+    );
+    return Boolean(res?.ok);
+  };
+  listPendingMessages = (sid: string): Promise<PendingMessageItem[]> =>
+    this.http.getOptionalJson(`/sessions/${enc(sid)}/pending`, []);
+  stopAndSendPending = async (
+    sid: string,
+    expectedRunId: string,
+    pendingId: string,
+  ): Promise<boolean> => {
+    const res = await this.http.requestJson<{ ok?: boolean }>(
+      "POST",
+      `/sessions/${enc(sid)}/pending/stop-and-send`,
+      { expectedRunId, pendingId },
+    );
+    return Boolean(res?.ok);
+  };
+  promotePending = async (sid: string, pendingId: string): Promise<boolean> => {
+    const res = await this.http.requestJson<{ ok?: boolean }>(
+      "POST",
+      `/sessions/${enc(sid)}/pending/${enc(pendingId)}/promote`,
+      {},
+    );
+    return Boolean(res?.ok);
+  };
+  deletePending = async (sid: string, pendingId: string): Promise<boolean> => {
+    const res = await this.http.requestJson<{ ok?: boolean }>(
+      "DELETE",
+      `/sessions/${enc(sid)}/pending/${enc(pendingId)}`,
+    );
+    return Boolean(res?.ok);
+  };
+  listTodos = (sid: string): Promise<TodoItemInfo[]> =>
+    this.http.getOptionalJson(`/sessions/${enc(sid)}/todos`, []);
+  uploadAttachmentDocument = (file: Blob, fileName: string): Promise<StoredDocumentInfo> =>
+    this.http.postBinaryJson(
+      `/attachments/documents/upload?name=${enc(fileName || "file.bin")}`,
+      file,
+    );
+  listAttachmentDocuments = (): Promise<StoredDocumentInfo[]> =>
+    this.http.getOptionalJson("/attachments/documents", []);
 }

@@ -16,6 +16,7 @@ interface ConfigBoxPopoverProps {
   permissionChallengeId: string | null;
   onChangePermission: (mode: SessionPermission) => void;
   onConfirmPermission: () => void;
+  onCancelPermission?: () => void;
   workspaceName: string;
   bindingSummary?: string;
   compressing?: boolean;
@@ -69,6 +70,7 @@ export function ConfigBoxPopover({
   permissionChallengeId,
   onChangePermission,
   onConfirmPermission,
+  onCancelPermission,
   workspaceName,
   bindingSummary,
   compressing = false,
@@ -222,16 +224,27 @@ export function ConfigBoxPopover({
           {permissionChallengeId && (
             <div className="mt-1 flex items-center justify-between gap-2 rounded-[10px] border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-2.5 py-2 text-[11.5px] text-[var(--mio-danger)]">
               <span>切换完全放行需确认</span>
-              <button
-                type="button"
-                onClick={() => {
-                  onConfirmPermission();
-                  onClose();
-                }}
-                className="mio-tactile cursor-pointer rounded-[8px] bg-[var(--mio-danger)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--mio-danger-fg)]"
-              >
-                确认
-              </button>
+              <div className="flex shrink-0 items-center gap-1">
+                {onCancelPermission && (
+                  <button
+                    type="button"
+                    onClick={() => onCancelPermission()}
+                    className="mio-tactile cursor-pointer rounded-[8px] border border-[var(--mio-danger)]/40 px-2 py-1 text-[11.5px] font-medium text-[var(--mio-danger)]"
+                  >
+                    取消
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    onConfirmPermission();
+                    onClose();
+                  }}
+                  className="mio-tactile cursor-pointer rounded-[8px] bg-[var(--mio-danger)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--mio-danger-fg)]"
+                >
+                  确认
+                </button>
+              </div>
             </div>
           )}
         </div>

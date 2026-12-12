@@ -1,4 +1,19 @@
-import { ChevronDown, Copy, Loader2, Pin, PinOff, Square, User, Wifi, WifiOff } from "lucide-react";
+import {
+  ArrowUp,
+  ChevronDown,
+  Copy,
+  GitBranch,
+  ListTodo,
+  Loader2,
+  Pin,
+  PinOff,
+  RotateCcw,
+  Sparkles,
+  Square,
+  User,
+  Wifi,
+  WifiOff,
+} from "lucide-react";
 import {
   MioAddIcon,
   MioAgentIcon,
@@ -165,6 +180,11 @@ export const AppIcons = {
   Regenerate: MioRetryIcon,
   Edit: MioEditIcon,
   Delete: MioDeleteIcon,
+  Branch: GitBranch,
+  ResetAfter: RotateCcw,
+  Todo: ListTodo,
+  Goal: Sparkles,
+  Promote: ArrowUp,
   Pin,
   Unpin: PinOff,
   JumpToBottom: MioScrollToBottomIcon,

@@ -1,5 +1,21 @@
 import { create } from "zustand";
-import type { ChatMessage, ModelInfo } from "@/api/types";
+import type { ModelInfo } from "@/api/types";
+import {
+  runBranchSession,
+  runCancelPermission,
+  runDeletePending,
+  runDeleteSession,
+  runEditMessage,
+  runEnqueueMessage,
+  runPromotePending,
+  runRefreshSubagents,
+  runRenameSession,
+  runResetAfterMessage,
+  runSendMessage,
+  runStopAndSendPending,
+  runTogglePinSession,
+  runUnfoldSummary,
+} from "./chatMessageActions";
 import {
   filterSessionsByWorkspace,
   nextThinkingSelection,
@@ -23,7 +39,11 @@ import {
 } from "./chatSessionConfigActions";
 import { useObserverStore } from "./observerStore";
 
-export { filterSessionsByWorkspace, resolveEffectiveModelId, resolveThinkingConfig } from "./chatModelHelpers";
+export {
+  filterSessionsByWorkspace,
+  resolveEffectiveModelId,
+  resolveThinkingConfig,
+} from "./chatModelHelpers";
 export { resolveEffectiveSessionConfig };
 export type { ChatState, LiveReplyOverlay };
 
@@ -34,9 +54,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
   providers: [],
   models: [],
   sessions: [],
+  activeSubagents: [],
+  viewedSubagent: null,
   globalConfig: null,
 
   activeSessionId: null,
+  activeRunId: null,
   selectedModelId: "",
   sessionPermission: "GUARDED",
   permissionChallengeId: null,
@@ -44,9 +67,16 @@ export const useChatStore = create<ChatState>((set, get) => ({
   messages: [],
   versions: {},
   liveReply: null,
+  liveStats: null,
+  activeGoal: null,
+  todos: [],
+  pendingQueue: [],
+  approvalsBySession: {},
+  questionsBySession: {},
   pendingApprovals: [],
   pendingQuestions: [],
   generatingSessions: {},
+  backgroundRevision: 0,
   loadingTimeline: false,
   bannerError: null,
 
@@ -62,17 +92,27 @@ export const useChatStore = create<ChatState>((set, get) => ({
       providers: [],
       models: [],
       sessions: [],
+      activeSubagents: [],
+      viewedSubagent: null,
       globalConfig: null,
       activeSessionId: null,
+      activeRunId: null,
       selectedModelId: "",
       sessionPermission: "GUARDED",
       permissionChallengeId: null,
       messages: [],
       versions: {},
       liveReply: null,
+      liveStats: null,
+      activeGoal: null,
+      todos: [],
+      pendingQueue: [],
+      approvalsBySession: {},
+      questionsBySession: {},
       pendingApprovals: [],
       pendingQuestions: [],
       generatingSessions: {},
+      backgroundRevision: 0,
       loadingTimeline: false,
       bannerError: null,
     });
@@ -113,14 +153,23 @@ export const useChatStore = create<ChatState>((set, get) => ({
       activeWorkspaceId,
       assistants,
       sessions,
+      activeSubagents: [],
+      viewedSubagent: null,
       providers,
       models,
       globalConfig,
       selectedModelId: effectiveModel,
       activeSessionId: preferredSession?.id ?? null,
+      activeRunId: null,
       messages: [],
       versions: {},
       liveReply: null,
+      liveStats: null,
+      activeGoal: null,
+      todos: [],
+      pendingQueue: [],
+      approvalsBySession: {},
+      questionsBySession: {},
       pendingApprovals: [],
       pendingQuestions: [],
       bannerError: null,
@@ -211,6 +260,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
   },
 
+  cancelPermission: (client) => runCancelPermission(set, get, client),
+
   async selectWorkspace(client, workspaceId) {
     const state = get();
     if (state.activeWorkspaceId === workspaceId) return;
@@ -231,6 +282,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
         workspaces: workspaces.length > 0 ? workspaces : [created, ...get().workspaces],
         activeWorkspaceId: created.id,
         activeSessionId: null,
+        viewedSubagent: null,
+        activeSubagents: [],
         messages: [],
         versions: {},
         liveReply: null,
@@ -271,7 +324,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
   },
 
-  async selectSession(client, sessionId) {
+  async selectSession(client, sessionId, subagentMeta = null) {
     const prevId = get().activeSessionId;
     if (client && prevId && prevId !== sessionId) {
       client.unwatchSession(prevId).catch(() => {});
@@ -279,9 +332,18 @@ export const useChatStore = create<ChatState>((set, get) => ({
     if (!sessionId) {
       set({
         activeSessionId: null,
+        activeRunId: null,
+        viewedSubagent: null,
+        activeSubagents: [],
         messages: [],
         versions: {},
         liveReply: null,
+        liveStats: null,
+        activeGoal: null,
+        todos: [],
+        pendingQueue: [],
+        approvalsBySession: {},
+        questionsBySession: {},
         pendingApprovals: [],
         pendingQuestions: [],
         sessionPermission: "GUARDED",
@@ -290,7 +352,11 @@ export const useChatStore = create<ChatState>((set, get) => ({
       return;
     }
     const state = get();
-    const targetSession = state.sessions.find((s) => s.id === sessionId);
+    const targetMain = state.sessions.find((s) => s.id === sessionId) ?? null;
+    const matchedSub =
+      subagentMeta ??
+      (!targetMain ? (state.activeSubagents.find((s) => s.id === sessionId) ?? null) : null);
+    const targetSession = targetMain ?? matchedSub;
     const nextModelId = resolveEffectiveModelId(
       targetSession,
       state.globalConfig,
@@ -299,9 +365,17 @@ export const useChatStore = create<ChatState>((set, get) => ({
     );
     set({
       activeSessionId: sessionId,
+      activeRunId: null,
+      viewedSubagent: targetMain ? null : matchedSub,
       selectedModelId: nextModelId,
       loadingTimeline: true,
       bannerError: null,
+      liveStats: null,
+      activeGoal: null,
+      todos: [],
+      pendingQueue: [],
+      approvalsBySession: {},
+      questionsBySession: {},
       pendingApprovals: [],
       pendingQuestions: [],
       permissionChallengeId: null,
@@ -311,15 +385,20 @@ export const useChatStore = create<ChatState>((set, get) => ({
       return;
     }
     try {
-      client.updateSelection({ sessionId }).catch(() => {});
-      const [snap, timeline] = await Promise.all([
+      if (targetMain) {
+        client.updateSelection({ sessionId }).catch(() => {});
+      }
+      const parentForSubs = matchedSub?.parentSessionId || sessionId;
+      const [snap, timeline, subs] = await Promise.all([
         client.watchSession(sessionId).catch(() => null),
         client.getTimeline(sessionId),
+        client.listSubagentSessions(parentForSubs).catch(() => []),
       ]);
       if (get().activeSessionId !== sessionId) return;
       set((s) => ({
         messages: timeline.messages,
         versions: timeline.versions,
+        activeSubagents: subs,
         loadingTimeline: false,
         ...(snap ? applySnapshotPatch(s, sessionId, snap) : {}),
       }));
@@ -331,12 +410,24 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
   },
 
+  refreshSubagents: (client, parentSessionId) =>
+    runRefreshSubagents(set, get, client, parentSessionId),
+
   startNewChat() {
     set({
       activeSessionId: null,
+      activeRunId: null,
+      viewedSubagent: null,
+      activeSubagents: [],
       messages: [],
       versions: {},
       liveReply: null,
+      liveStats: null,
+      activeGoal: null,
+      todos: [],
+      pendingQueue: [],
+      approvalsBySession: {},
+      questionsBySession: {},
       pendingApprovals: [],
       pendingQuestions: [],
       bannerError: null,
@@ -345,119 +436,13 @@ export const useChatStore = create<ChatState>((set, get) => ({
     });
   },
 
-  async sendMessage(client, rawText) {
-    const text = rawText.trim();
-    if (!text) return;
-    if (!client) {
-      set({ bannerError: "请先在「设置 → 服务器节点」中连接真实服务器。" });
-      return;
-    }
+  sendMessage: (client, rawText, extraParts) =>
+    runSendMessage(set, get, client, rawText, extraParts),
 
-    const state = get();
-    const validIds = new Set(state.models.map((m) => m.id));
-    const effectiveModelId =
-      state.selectedModelId && validIds.has(state.selectedModelId)
-        ? state.selectedModelId
-        : resolveEffectiveModelId(null, state.globalConfig, "", state.models);
-
-    if (!effectiveModelId) {
-      set({ bannerError: "尚未选择模型，请先在「设置 → 提供商 → 通用模型」中添加并选择模型。" });
-      return;
-    }
-
-    const activeSid = state.activeSessionId;
-    const curSession = activeSid ? state.sessions.find((s) => s.id === activeSid) : null;
-
-    if (activeSid && curSession?.modelId !== effectiveModelId) {
-      try {
-        await Promise.all([
-          client.chooseModel(activeSid, curSession?.assistantId ?? "", effectiveModelId),
-          client.updateSelection({ modelId: effectiveModelId }),
-        ]);
-        set((s) => ({
-          selectedModelId: effectiveModelId,
-          sessions: s.sessions.map((item) =>
-            item.id === activeSid ? { ...item, modelId: effectiveModelId } : item,
-          ),
-        }));
-      } catch (err) {
-        set({
-          bannerError: `同步模型到服务端失败：${err instanceof Error ? err.message : String(err)}`,
-        });
-        return;
-      }
-    } else if (state.selectedModelId !== effectiveModelId) {
-      set({ selectedModelId: effectiveModelId });
-      client.updateSelection({ modelId: effectiveModelId }).catch(() => {});
-    }
-
-    const requestId = makeClientId("req");
-    const optimisticUser: ChatMessage = {
-      id: makeClientId("optimistic"),
-      role: "User",
-      parts: [{ type: "text", content: text }],
-      createdAt: Date.now(),
-    };
-    const prevMessages = get().messages;
-
-    set((s) => ({
-      messages: [...prevMessages, optimisticUser],
-      bannerError: null,
-      ...(activeSid ? { generatingSessions: { ...s.generatingSessions, [activeSid]: true } } : {}),
-    }));
-
-    try {
-      const resp = await client.sendMessage({
-        sessionId: activeSid,
-        workspaceId: state.activeWorkspaceId ?? undefined,
-        assistantId: curSession?.assistantId ?? "",
-        modelId: effectiveModelId,
-        text,
-        requestId,
-      });
-      if (!resp.accepted) {
-        set((s) => {
-          const nextGen = { ...s.generatingSessions };
-          if (activeSid) delete nextGen[activeSid];
-          return {
-            messages: prevMessages,
-            generatingSessions: nextGen,
-            bannerError: resp.message || "发送被服务端拒绝",
-          };
-        });
-        return;
-      }
-
-      const targetSid = resp.sessionId || activeSid;
-      if (targetSid) {
-        set({ activeSessionId: targetSid });
-        const [snap, sessions] = await Promise.all([
-          client.watchSession(targetSid).catch(() => null),
-          client.listSessions().catch(() => null),
-        ]);
-        set((s) => ({
-          ...(sessions ? { sessions } : {}),
-          ...(snap ? applySnapshotPatch(s, targetSid, snap) : {}),
-        }));
-        if (snap && !snap.running && get().activeSessionId === targetSid) {
-          const tl = await client.getTimeline(targetSid).catch(() => null);
-          if (tl && get().activeSessionId === targetSid) {
-            set({ messages: tl.messages, versions: tl.versions });
-          }
-        }
-      }
-    } catch (err) {
-      set((s) => {
-        const nextGen = { ...s.generatingSessions };
-        if (activeSid) delete nextGen[activeSid];
-        return {
-          messages: prevMessages,
-          generatingSessions: nextGen,
-          bannerError: err instanceof Error ? err.message : String(err),
-        };
-      });
-    }
-  },
+  enqueueMessage: (client, parts) => runEnqueueMessage(set, get, client, parts),
+  stopAndSendPending: (client, pendingId) => runStopAndSendPending(set, get, client, pendingId),
+  promotePending: (client, pendingId) => runPromotePending(set, get, client, pendingId),
+  deletePending: (client, pendingId) => runDeletePending(set, get, client, pendingId),
 
   async stopCurrent(client) {
     const sid = get().activeSessionId;
@@ -468,6 +453,11 @@ export const useChatStore = create<ChatState>((set, get) => ({
       set({ bannerError: err instanceof Error ? err.message : String(err) });
     }
   },
+
+  branchSession: (client, sessionId) => runBranchSession(set, get, client, sessionId),
+  editMessage: (client, messageId, text) => runEditMessage(set, get, client, messageId, text),
+  resetAfterMessage: (client, messageId) => runResetAfterMessage(set, get, client, messageId),
+  unfoldSummary: (client, summaryId) => runUnfoldSummary(set, get, client, summaryId),
 
   async regenerateMessage(client, messageId) {
     const sid = get().activeSessionId;
@@ -523,58 +513,15 @@ export const useChatStore = create<ChatState>((set, get) => ({
   answerQuestion: (client, questionId, answer) =>
     runAnswerQuestion(set, get, client, questionId, answer),
 
-  async renameSession(client, sessionId, title) {
-    if (!client || !title.trim()) return;
-    try {
-      await client.renameSession(sessionId, title.trim());
-      set((s) => ({
-        sessions: s.sessions.map((x) =>
-          x.id === sessionId ? { ...x, title: title.trim() } : x,
-        ),
-      }));
-    } catch (err) {
-      set({ bannerError: err instanceof Error ? err.message : String(err) });
-    }
-  },
-
-  async togglePinSession(client, sessionId, pinned) {
-    if (!client) return;
-    try {
-      await client.setPinned(sessionId, pinned);
-      const sessions = await client.listSessions();
-      set({ sessions });
-    } catch (err) {
-      set({ bannerError: err instanceof Error ? err.message : String(err) });
-    }
-  },
-
-  async deleteSession(client, sessionId) {
-    if (!client) return;
-    try {
-      await client.deleteSession(sessionId);
-      const remaining = get().sessions.filter((s) => s.id !== sessionId);
-      const wasActive = get().activeSessionId === sessionId;
-      set({
-        sessions: remaining,
-        ...(wasActive
-          ? {
-              activeSessionId: null,
-              messages: [],
-              versions: {},
-              liveReply: null,
-              pendingApprovals: [],
-              pendingQuestions: [],
-            }
-          : {}),
-      });
-    } catch (err) {
-      set({ bannerError: err instanceof Error ? err.message : String(err) });
-    }
-  },
+  renameSession: (client, sessionId, title) => runRenameSession(set, client, sessionId, title),
+  togglePinSession: (client, sessionId, pinned) =>
+    runTogglePinSession(set, client, sessionId, pinned),
+  deleteSession: (client, sessionId) => runDeleteSession(set, get, client, sessionId),
 
   updateSessionConfig: (client, patch) => runUpdateSessionConfig(set, get, client, patch),
   resetSessionConfig: (client) => runResetSessionConfig(set, get, client),
-  setSessionAssistant: (client, assistantId) => runSetSessionAssistant(set, get, client, assistantId),
+  setSessionAssistant: (client, assistantId) =>
+    runSetSessionAssistant(set, get, client, assistantId),
   compressSession: (client) => runCompressSession(set, get, client),
 
   handleServerEvent(client, env, onHeartbeat) {

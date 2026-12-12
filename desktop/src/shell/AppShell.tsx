@@ -275,6 +275,10 @@ export function AppShell() {
                 }}
                 onRenameSession={(id, title) => void chat.renameSession(node.client, id, title)}
                 onTogglePin={(id, pinned) => void chat.togglePinSession(node.client, id, pinned)}
+                onBranchSession={(id) => {
+                  void chat.branchSession(node.client, id);
+                  nav.setActivePage("chat");
+                }}
                 onDeleteSession={(id) => void chat.deleteSession(node.client, id)}
                 onSelectDockPage={nav.toggleDockPage}
               />

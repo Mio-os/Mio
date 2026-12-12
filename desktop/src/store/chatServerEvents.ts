@@ -8,14 +8,21 @@ import type {
   ChatMessagePart,
   ChatSession,
   CompressResponse,
+  GenerationStats,
+  LiveDisplayStats,
+  LiveViewInfo,
   ModelInfo,
+  PendingMessageItem,
   PendingQuestionInfo,
   Provider,
   ServerEventEnvelope,
   SessionConfig,
+  SessionGoalInfo,
   SessionPermission,
   SessionPermissionState,
   SessionSnapshot,
+  TodoItemInfo,
+  TokenUsage,
   ToolApprovalInfo,
   Workspace,
 } from "@/api/types";
@@ -35,9 +42,12 @@ export interface ChatState {
   providers: Provider[];
   models: ModelInfo[];
   sessions: ChatSession[];
+  activeSubagents: ChatSession[];
+  viewedSubagent: ChatSession | null;
   globalConfig: SessionConfig | null;
 
   activeSessionId: string | null;
+  activeRunId: string | null;
   selectedModelId: string;
   sessionPermission: SessionPermission;
   permissionChallengeId: string | null;
@@ -45,9 +55,16 @@ export interface ChatState {
   messages: ChatMessage[];
   versions: Record<string, string[]>;
   liveReply: LiveReplyOverlay | null;
+  liveStats: LiveDisplayStats | null;
+  activeGoal: SessionGoalInfo | null;
+  todos: TodoItemInfo[];
+  pendingQueue: PendingMessageItem[];
+  approvalsBySession: Record<string, ToolApprovalInfo[]>;
+  questionsBySession: Record<string, PendingQuestionInfo[]>;
   pendingApprovals: ToolApprovalInfo[];
   pendingQuestions: PendingQuestionInfo[];
   generatingSessions: Record<string, boolean>;
+  backgroundRevision: number;
   loadingTimeline: boolean;
   bannerError: string | null;
 
@@ -64,6 +81,7 @@ export interface ChatState {
   selectThinkingLevel: (client: MioBackendClient | null, index: number) => Promise<void>;
   selectPermission: (client: MioBackendClient | null, mode: SessionPermission) => Promise<void>;
   confirmPermission: (client: MioBackendClient | null) => Promise<void>;
+  cancelPermission: (client: MioBackendClient | null) => Promise<void>;
   updateSessionConfig: (
     client: MioBackendClient | null,
     patch: Partial<SessionConfig>,
@@ -79,10 +97,40 @@ export interface ChatState {
     name: string,
   ) => Promise<void>;
   deleteWorkspace: (client: MioBackendClient | null, workspaceId: string) => Promise<void>;
-  selectSession: (client: MioBackendClient | null, sessionId: string | null) => Promise<void>;
+  selectSession: (
+    client: MioBackendClient | null,
+    sessionId: string | null,
+    subagentMeta?: ChatSession | null,
+  ) => Promise<void>;
+  refreshSubagents: (
+    client: MioBackendClient | null,
+    parentSessionId?: string | null,
+  ) => Promise<void>;
   startNewChat: () => void;
-  sendMessage: (client: MioBackendClient | null, text: string) => Promise<void>;
+  sendMessage: (
+    client: MioBackendClient | null,
+    text: string,
+    extraParts?: ChatMessagePart[],
+  ) => Promise<void>;
+  enqueueMessage: (
+    client: MioBackendClient | null,
+    parts: ChatMessagePart[],
+  ) => Promise<boolean>;
+  stopAndSendPending: (client: MioBackendClient | null, pendingId: string) => Promise<void>;
+  promotePending: (client: MioBackendClient | null, pendingId: string) => Promise<void>;
+  deletePending: (client: MioBackendClient | null, pendingId: string) => Promise<void>;
   stopCurrent: (client: MioBackendClient | null) => Promise<void>;
+  branchSession: (
+    client: MioBackendClient | null,
+    sessionId?: string | null,
+  ) => Promise<string | null>;
+  editMessage: (
+    client: MioBackendClient | null,
+    messageId: string,
+    text: string,
+  ) => Promise<boolean>;
+  resetAfterMessage: (client: MioBackendClient | null, messageId: string) => Promise<void>;
+  unfoldSummary: (client: MioBackendClient | null, summaryId: string) => Promise<void>;
   regenerateMessage: (client: MioBackendClient | null, messageId: string) => Promise<void>;
   deleteMessage: (client: MioBackendClient | null, messageId: string) => Promise<void>;
   selectVersion: (client: MioBackendClient | null, versionId: string) => Promise<void>;
@@ -114,6 +162,43 @@ export function makeClientId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+function flattenBySession<T extends { id: string }>(
+  activeSessionId: string | null,
+  bySession: Record<string, T[]>,
+): T[] {
+  const seen = new Set<string>();
+  const out: T[] = [];
+  const pushList = (list?: T[]) => {
+    if (!list) return;
+    for (const item of list) {
+      if (!seen.has(item.id)) {
+        seen.add(item.id);
+        out.push(item);
+      }
+    }
+  };
+  if (activeSessionId) pushList(bySession[activeSessionId]);
+  for (const [sid, list] of Object.entries(bySession)) {
+    if (sid !== activeSessionId) pushList(list);
+  }
+  return out;
+}
+
+function isTrackedInteractionSession(state: ChatState, sid: string): boolean {
+  if (!state.activeSessionId) return false;
+  if (sid === state.activeSessionId) return true;
+  if (state.activeSubagents.some((sub) => sub.id === sid)) return true;
+  if (state.sessions.some((s) => s.id === sid && s.parentSessionId === state.activeSessionId)) {
+    return true;
+  }
+  // 容错竞态：子代理刚拉起、listSubagentSessions 尚未返回时，非主会话的审批仍放行到主会话弹窗
+  const isOtherMain = state.sessions.some((s) => s.id === sid && s.id !== state.activeSessionId);
+  if (!isOtherMain && state.generatingSessions[state.activeSessionId]) {
+    return true;
+  }
+  return false;
+}
+
 export function applySnapshotPatch(
   prev: ChatState,
   sid: string,
@@ -139,13 +224,36 @@ export function applySnapshotPatch(
     }
   }
 
+  const normalizedApprovals = (Array.isArray(snap.approvals) ? snap.approvals : []).map((a) => ({
+    ...a,
+    sessionId: a.sessionId || sid,
+  }));
+  const normalizedQuestions = (Array.isArray(snap.questions) ? snap.questions : []).map((q) => ({
+    ...q,
+    sessionId: q.sessionId || sid,
+  }));
+
+  const nextApprovalsMap = isCurrent
+    ? { ...prev.approvalsBySession, [sid]: normalizedApprovals }
+    : prev.approvalsBySession;
+  const nextQuestionsMap = isCurrent
+    ? { ...prev.questionsBySession, [sid]: normalizedQuestions }
+    : prev.questionsBySession;
+
   return {
     generatingSessions: nextGen,
     liveReply: nextLive,
     ...(isCurrent
       ? {
-          pendingApprovals: Array.isArray(snap.approvals) ? snap.approvals : [],
-          pendingQuestions: Array.isArray(snap.questions) ? snap.questions : [],
+          activeRunId: snap.running ? (snap.live?.runId ?? prev.activeRunId) : null,
+          activeGoal: snap.goal ?? null,
+          todos: Array.isArray(snap.todos) ? snap.todos : [],
+          pendingQueue: Array.isArray(snap.pending) ? snap.pending : [],
+          approvalsBySession: nextApprovalsMap,
+          questionsBySession: nextQuestionsMap,
+          pendingApprovals: flattenBySession(sid, nextApprovalsMap),
+          pendingQuestions: flattenBySession(sid, nextQuestionsMap),
+          ...(!snap.running ? { liveStats: null } : {}),
         }
       : {}),
     ...(isCurrent && snap.permission
@@ -161,7 +269,21 @@ type SetState = (
   partial: Partial<ChatState> | ((state: ChatState) => Partial<ChatState>),
 ) => void;
 
-/** 统一 SSE 事件投影器：将服务端推送的运行态、流式分片、权限与失效信号投影回聊天 Store。 */
+function clearSessionInteractions(state: ChatState, sid: string): Partial<ChatState> {
+  if (!state.approvalsBySession[sid] && !state.questionsBySession[sid]) return {};
+  const nextApprovals = { ...state.approvalsBySession };
+  const nextQuestions = { ...state.questionsBySession };
+  delete nextApprovals[sid];
+  delete nextQuestions[sid];
+  return {
+    approvalsBySession: nextApprovals,
+    questionsBySession: nextQuestions,
+    pendingApprovals: flattenBySession(state.activeSessionId, nextApprovals),
+    pendingQuestions: flattenBySession(state.activeSessionId, nextQuestions),
+  };
+}
+
+/** 统一 SSE 事件投影器：将服务端推送的运行态、流式分片、子代理审批、待办队列与失效信号投影回聊天 Store。 */
 export function dispatchServerEvent(
   set: SetState,
   get: () => ChatState,
@@ -186,6 +308,7 @@ export function dispatchServerEvent(
           s.activeSessionId === sid
             ? { sessionId: sid, replyId, parts: [], rev: 0, startedAt: Date.now() }
             : s.liveReply,
+        ...(s.activeSessionId === sid ? { liveStats: null } : {}),
       }));
       break;
     }
@@ -232,6 +355,18 @@ export function dispatchServerEvent(
       });
       break;
     }
+    case "display_stats": {
+      const sid = String(ev.sessionId);
+      if (get().activeSessionId !== sid) break;
+      set({
+        liveStats: {
+          replyId: ev.replyId ? String(ev.replyId) : null,
+          usage: (ev.usage as TokenUsage) ?? {},
+          stats: (ev.stats as GenerationStats) ?? {},
+        },
+      });
+      break;
+    }
     case "display_ended": {
       const sid = String(ev.sessionId);
       set((s) => {
@@ -241,7 +376,8 @@ export function dispatchServerEvent(
         return {
           generatingSessions: nextGen,
           liveReply: s.liveReply?.sessionId === sid ? null : s.liveReply,
-          ...(isCurrent ? { pendingApprovals: [], pendingQuestions: [] } : {}),
+          ...clearSessionInteractions(s, sid),
+          ...(isCurrent ? { activeRunId: null, liveStats: null } : {}),
         };
       });
       break;
@@ -255,7 +391,8 @@ export function dispatchServerEvent(
         return {
           generatingSessions: nextGen,
           liveReply: s.liveReply?.sessionId === sid ? null : s.liveReply,
-          ...(isCurrent ? { pendingApprovals: [], pendingQuestions: [] } : {}),
+          ...clearSessionInteractions(s, sid),
+          ...(isCurrent ? { activeRunId: null, liveStats: null } : {}),
           bannerError: isCurrent ? String(ev.message || "生成失败") : s.bannerError,
         };
       });
@@ -263,13 +400,43 @@ export function dispatchServerEvent(
     }
     case "interactions": {
       const sid = String(ev.sessionId);
-      if (get().activeSessionId !== sid) break;
-      const approvals = Array.isArray(ev.approvals) ? (ev.approvals as ToolApprovalInfo[]) : [];
-      const questions = Array.isArray(ev.questions) ? (ev.questions as PendingQuestionInfo[]) : [];
-      set({
-        pendingApprovals: approvals,
-        pendingQuestions: questions,
+      const state = get();
+      if (!isTrackedInteractionSession(state, sid)) break;
+      const approvals = (Array.isArray(ev.approvals) ? (ev.approvals as ToolApprovalInfo[]) : []).map(
+        (a) => ({ ...a, sessionId: a.sessionId || sid }),
+      );
+      const questions = (
+        Array.isArray(ev.questions) ? (ev.questions as PendingQuestionInfo[]) : []
+      ).map((q) => ({ ...q, sessionId: q.sessionId || sid }));
+      set((s) => {
+        const nextApprovals = { ...s.approvalsBySession, [sid]: approvals };
+        const nextQuestions = { ...s.questionsBySession, [sid]: questions };
+        if (approvals.length === 0) delete nextApprovals[sid];
+        if (questions.length === 0) delete nextQuestions[sid];
+        return {
+          approvalsBySession: nextApprovals,
+          questionsBySession: nextQuestions,
+          pendingApprovals: flattenBySession(s.activeSessionId, nextApprovals),
+          pendingQuestions: flattenBySession(s.activeSessionId, nextQuestions),
+        };
       });
+      if (sid !== state.activeSessionId && client && !state.activeSubagents.some((x) => x.id === sid)) {
+        void state.refreshSubagents(client);
+      }
+      break;
+    }
+    case "pending_queue": {
+      const sid = String(ev.sessionId);
+      if (get().activeSessionId !== sid) break;
+      const items = Array.isArray(ev.items) ? (ev.items as PendingMessageItem[]) : [];
+      set({ pendingQueue: items });
+      break;
+    }
+    case "todo_state": {
+      const sid = String(ev.sessionId);
+      if (get().activeSessionId !== sid) break;
+      const items = Array.isArray(ev.items) ? (ev.items as TodoItemInfo[]) : [];
+      set({ todos: items });
       break;
     }
     case "terminal": {
@@ -281,7 +448,8 @@ export function dispatchServerEvent(
         return {
           generatingSessions: nextGen,
           liveReply: s.liveReply?.sessionId === sid ? null : s.liveReply,
-          ...(isCurrent ? { pendingApprovals: [], pendingQuestions: [] } : {}),
+          ...clearSessionInteractions(s, sid),
+          ...(isCurrent ? { activeRunId: null, liveStats: null } : {}),
         };
       });
       break;
@@ -289,13 +457,22 @@ export function dispatchServerEvent(
     case "live_state": {
       const sid = String(ev.sessionId);
       const running = Boolean(ev.running);
+      const liveView = ev.live as LiveViewInfo | null | undefined;
+      const goalVal = ev.goal as SessionGoalInfo | null | undefined;
       set((s) => {
         const nextGen = { ...s.generatingSessions };
         if (running) nextGen[sid] = true;
         else delete nextGen[sid];
+        const isCurrent = s.activeSessionId === sid;
         return {
           generatingSessions: nextGen,
           liveReply: !running && s.liveReply?.sessionId === sid ? null : s.liveReply,
+          ...(isCurrent
+            ? {
+                activeRunId: running ? (liveView?.runId ?? s.activeRunId) : null,
+                ...(ev.goal !== undefined ? { activeGoal: goalVal ?? null } : {}),
+              }
+            : {}),
         };
       });
       break;
@@ -316,14 +493,14 @@ export function dispatchServerEvent(
       const targetId = ev.id ? String(ev.id) : null;
 
       if (scope === "all" && client) {
-        // 服务端重启或 SSE 积压触发全量失效时，自动重拉全局状态自愈
         void get().hydrateFromClient(client);
         break;
       }
 
-      if (scope === "messages" && targetId && get().activeSessionId === targetId) {
+      const activeSid = get().activeSessionId;
+      if (scope === "messages" && activeSid && (!targetId || activeSid === targetId)) {
         const committed = ev.message as ChatMessage | null | undefined;
-        if (committed && committed.id) {
+        if (committed && committed.id && targetId === activeSid) {
           set((s) => {
             const filtered = s.messages.filter(
               (m) =>
@@ -349,19 +526,23 @@ export function dispatchServerEvent(
           });
         } else if (client) {
           client
-            .getTimeline(targetId)
+            .getTimeline(activeSid)
             .then((tl) => {
-              if (get().activeSessionId === targetId) {
+              if (get().activeSessionId === activeSid) {
                 set({ messages: tl.messages, versions: tl.versions });
               }
             })
             .catch(() => {});
         }
       } else if (scope === "sessions" && client) {
+        set((s) => ({ backgroundRevision: s.backgroundRevision + 1 }));
         client
           .listSessions()
           .then((sessions) => set({ sessions }))
           .catch(() => {});
+        void get().refreshSubagents(client);
+      } else if (scope === "background_jobs") {
+        set((s) => ({ backgroundRevision: s.backgroundRevision + 1 }));
       } else if (scope === "models" && client) {
         client
           .listModels()

@@ -18,6 +18,10 @@ interface MessageTimelineProps {
   visible?: boolean;
   scrollElementRef?: MutableRefObject<HTMLDivElement | null>;
   onRegenerate: (messageId: string) => void;
+  onEditMessage: (messageId: string, text: string) => Promise<boolean>;
+  onResetAfter: (messageId: string) => void;
+  onBranchSession: () => void;
+  onUnfoldSummary: (summaryId: string) => void;
   onDelete: (messageId: string) => void;
   onSelectVersion: (versionId: string) => void;
   onA2uiAction: (actionText: string) => void;
@@ -52,6 +56,10 @@ export function MessageTimeline({
   visible = true,
   scrollElementRef,
   onRegenerate,
+  onEditMessage,
+  onResetAfter,
+  onBranchSession,
+  onUnfoldSummary,
   onDelete,
   onSelectVersion,
   onA2uiAction,
@@ -250,6 +258,10 @@ export function MessageTimeline({
                   versions={versions[item.message.id]}
                   streaming={item.streaming}
                   onRegenerate={onRegenerate}
+                  onEditMessage={onEditMessage}
+                  onResetAfter={onResetAfter}
+                  onBranchSession={onBranchSession}
+                  onUnfoldSummary={onUnfoldSummary}
                   onDelete={onDelete}
                   onSelectVersion={onSelectVersion}
                   onA2uiAction={onA2uiAction}

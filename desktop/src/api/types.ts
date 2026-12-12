@@ -131,12 +131,44 @@ export interface SelectionState {
   restoreLastSession?: boolean;
 }
 
+export interface SessionGoalInfo {
+  id?: string;
+  title?: string;
+  description?: string;
+  status?: string;
+  progress?: string;
+  [key: string]: unknown;
+}
+
+export interface PendingMessageItem {
+  id: string;
+  preview: string;
+  kind?: string;
+  source?: string;
+  parts?: ChatMessagePart[] | null;
+  texts?: string[];
+}
+
+export interface SessionBranchResponse {
+  sessionId?: string | null;
+}
+
+export interface LiveDisplayStats {
+  replyId?: string | null;
+  usage: TokenUsage;
+  stats: GenerationStats;
+}
+
 export interface SessionSnapshot {
   sessionId: string;
   running: boolean;
+  live?: LiveViewInfo | null;
+  goal?: SessionGoalInfo | null;
   permission?: SessionPermissionState;
   approvals?: ToolApprovalInfo[];
   questions?: PendingQuestionInfo[];
+  pending?: PendingMessageItem[];
+  todos?: TodoItemInfo[];
   liveReplyId?: string | null;
   liveReplyParts?: ChatMessagePart[] | null;
   liveReplyRev?: number;
@@ -383,7 +415,7 @@ export type ServerEvent =
       sessionId: string;
       running: boolean;
       live?: LiveViewInfo | null;
-      goal?: { id?: string; title?: string; status?: string; [key: string]: unknown } | null;
+      goal?: SessionGoalInfo | null;
     }
   | {
       type: "interactions";
@@ -399,7 +431,7 @@ export type ServerEvent =
   | {
       type: "pending_queue";
       sessionId: string;
-      items?: { id?: string; text?: string; kind?: string }[];
+      items?: PendingMessageItem[];
     }
   | {
       type: "todo_state";
@@ -430,6 +462,7 @@ export interface SendChatRequest {
   assistantId?: string;
   modelId: string;
   text: string;
+  parts?: ChatMessagePart[];
   requestId: string;
 }
 
