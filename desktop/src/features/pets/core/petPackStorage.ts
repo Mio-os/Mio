@@ -42,7 +42,17 @@ function openPackDb(): Promise<IDBDatabase> {
   });
 }
 
-function unzipAndParse(buffer: ArrayBuffer): {
+function isIgnoredZipMetadata(rawPath: string): boolean {
+  const norm = rawPath.replace(/\\/g, "/");
+  const segments = norm.split("/").filter(Boolean);
+  if (segments.length === 0) return true;
+  if (segments.some((seg) => seg === "__MACOSX")) return true;
+  const base = segments[segments.length - 1];
+  return base === ".DS_Store" || base.startsWith("._");
+}
+
+/** 解压并校验桌宠 ZIP 包（供导入与单元测试直接调用）：过滤 macOS 元数据并严格限制解压总预算 ≤ 64 MiB。 */
+export function parsePetPackZipBuffer(buffer: ArrayBuffer): {
   manifest: PetPackManifest;
   files: Map<string, Uint8Array>;
 } {
@@ -50,14 +60,18 @@ function unzipAndParse(buffer: ArrayBuffer): {
     throw new Error("动画包体积超过 64 MiB 上限");
   }
   const rawEntries = unzipSync(new Uint8Array(buffer));
-  const entryNames = Object.keys(rawEntries);
-  if (entryNames.length > MAX_PET_ZIP_ENTRIES) {
-    throw new Error(`动画包内文件数超过 ${MAX_PET_ZIP_ENTRIES} 上限`);
-  }
 
   const normalized = new Map<string, Uint8Array>();
+  let totalUnpackedBytes = 0;
   for (const [k, bytes] of Object.entries(rawEntries)) {
-    if (k.endsWith("/")) continue;
+    if (k.endsWith("/") || isIgnoredZipMetadata(k)) continue;
+    if (normalized.size >= MAX_PET_ZIP_ENTRIES) {
+      throw new Error(`动画包内文件数超过 ${MAX_PET_ZIP_ENTRIES} 上限`);
+    }
+    totalUnpackedBytes += bytes.byteLength;
+    if (totalUnpackedBytes > MAX_PET_ZIP_BYTES) {
+      throw new Error("动画包解压后总大小超过 64 MiB 安全上限");
+    }
     const clean = normalizeZipEntryPath(k);
     normalized.set(clean, bytes);
   }
@@ -149,7 +163,7 @@ export async function listPetPacks(): Promise<PetPackEntry[]> {
 
 export async function importPetPackZip(file: File): Promise<PetPackEntry> {
   const buffer = await file.arrayBuffer();
-  const { manifest } = unzipAndParse(buffer);
+  const { manifest } = parsePetPackZipBuffer(buffer);
   const clipCount = Object.keys(manifest.clips).length;
   const id = `pack-${manifest.id.replace(/[^a-zA-Z0-9_-]/g, "_")}-${Date.now().toString(36)}`;
   const record: StoredZipPack = {
@@ -202,7 +216,7 @@ export async function loadPetPack(packId: string): Promise<LoadedPetPack> {
   });
   if (!record) return buildBuiltInMioPack();
 
-  const { manifest, files } = unzipAndParse(record.zipBytes);
+  const { manifest, files } = parsePetPackZipBuffer(record.zipBytes);
   const bitmapCache = new Map<string, ImageBitmap>();
 
   async function getBitmap(path: string): Promise<ImageBitmap> {

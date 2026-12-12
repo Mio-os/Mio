@@ -89,10 +89,15 @@ export function PetCanvasStage({
 
     if (revertTimerRef.current) window.clearTimeout(revertTimerRef.current);
     if (clipId !== "idle") {
+      const resolved = resolveClipWithFallback(pack, clipId);
+      const durationMs =
+        resolved && !resolved.loop && resolved.frames.length > 0
+          ? Math.max(1200, Math.ceil((resolved.frames.length / Math.max(1, resolved.fps)) * 1000) + 450)
+          : 2600;
       revertTimerRef.current = window.setTimeout(() => {
         setActiveClip("idle");
         clipStartRef.current = performance.now();
-      }, 2200);
+      }, durationMs);
     }
 
     if (withLine) {

@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { useChatStore } from "@/store/chatStore";
-import { useNavStore } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePetStore } from "@/store/petStore";
 import { PetBehaviorEngine, type PetBehaviorSnapshot } from "./core/petBehaviorEngine";
@@ -13,28 +11,27 @@ import {
   resolveClipWithFallback,
   type PetClipId,
 } from "./core/petPackSpec";
+import {
+  computeAllPetPopupPlacements,
+  loadSavedPetPos,
+  PetQuickInputPanel,
+  PetTaskSummaryCard,
+  savePetPos,
+} from "./PetQuickPanels";
+import { usePetAgentRuntime } from "./usePetAgentRuntime";
 
-function extractReplyPreview(parts: { type: string; content?: string }[]): string {
-  const txt = parts
-    .filter((p) => p.type === "text" && p.content)
-    .map((p) => p.content!.trim())
-    .join(" ")
-    .replace(/\s+/g, " ")
-    .trim();
-  return txt.length > 48 ? `${txt.slice(0, 48)}…` : txt;
-}
+const ALPHA_HIT_THRESHOLD = 28;
 
 /**
  * 应用内桌宠顶层悬浮宿主（对齐安卓 `InAppPetHost`）：
- * - 外层全屏 `pointer-events-none`，仅本体包围盒响应并做像素 Alpha 命中，透明区零遮挡；
- * - 手势三分离：单击互动 / 按住拖拽甩抛与贴边探头 / 长按 350ms 或右键展开快捷胶囊；
- * - 直连 `chatStore` 绑定会话的 SSE 运行态，自动切换 thinking / working / done / error 动作与摘要气泡。
+ * - 始终挂载以维持双宿主前后台单宿主互斥交接与独立悬浮窗状态推送；
+ * - `<canvas>` 默认 `pointer-events-none`，仅当鼠标落入角色本体不透明像素（alpha ≥ 28）时开启命中，透明区域 100% 穿透不遮挡下层页面；
+ * - 支持原地快捷输入（含语音 ASR）、点击气泡就地展开任务/工具轨迹浮卡、视窗防裁切与点外部/Esc 自动收起。
  */
 export function InAppPetHost() {
   const pet = usePetStore();
-  const chat = useChatStore();
   const client = useNodeStore((s) => s.client);
-  const setActivePage = useNavStore((s) => s.setActivePage);
+  const runtime = usePetAgentRuntime();
 
   const engineRef = useRef<PetBehaviorEngine | null>(null);
   if (!engineRef.current) engineRef.current = new PetBehaviorEngine();
@@ -43,11 +40,17 @@ export function InAppPetHost() {
   const boxRef = useRef<HTMLDivElement>(null);
   const clipStartRef = useRef(performance.now());
   const lastClipRef = useRef<PetClipId>("idle");
-  const prevGeneratingRef = useRef(false);
+  const posInitializedRef = useRef(false);
 
   const [snap, setSnap] = useState<PetBehaviorSnapshot>(() => engineRef.current!.snapshot());
   const [menuOpen, setMenuOpen] = useState(false);
   const [actionsOpen, setActionsOpen] = useState(false);
+  const [quickInputOpen, setQuickInputOpen] = useState(false);
+  const [taskCardOpen, setTaskCardOpen] = useState(false);
+  const [viewSize, setViewSize] = useState(() => ({
+    w: typeof window === "undefined" ? 1120 : window.innerWidth,
+    h: typeof window === "undefined" ? 740 : window.innerHeight,
+  }));
 
   const dragRef = useRef<{
     pointerId: number;
@@ -65,90 +68,147 @@ export function InAppPetHost() {
     longPressed: boolean;
   } | null>(null);
 
-  const visible = pet.running && pet.inAppEnabled;
+  const visible = runtime.showInApp;
   const pack = pet.loadedPack;
 
   // 首次运行自动加载动画包
   useEffect(() => {
-    if (visible && !pack && !pet.loadingPack) {
+    if (pet.running && !pack && !pet.loadingPack) {
       void pet.initPacks();
     }
-  }, [visible, pack, pet.loadingPack]);
+  }, [pet.running, pack, pet.loadingPack]);
 
-  // 响应外部动作点播
-  useEffect(() => {
-    if (!pet.pendingAction || !pack) return;
-    const line = pickRandomLine(pack, pet.pendingAction.clip);
-    engineRef.current?.triggerAction(pet.pendingAction.clip, line, performance.now(), 2000);
-  }, [pet.pendingAction, pack]);
-
-  // 窗口与动画包配置同步
+  // 窗口与动画包配置同步（读取 declaredClips 避免惰性预热竞态丢失爬墙/探头能力）
   useEffect(() => {
     if (!visible || !pack) return;
+    const declared = pack.declaredClips ?? (Object.keys(pack.clips) as PetClipId[]);
+    const hasClimbClip = declared.includes("climb");
+    const hasPeekClip = declared.includes("peek");
+
     const syncBounds = (keepPosition: boolean) => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      setViewSize({ w, h });
       engineRef.current?.configure({
-        viewW: window.innerWidth,
-        viewH: window.innerHeight,
+        viewW: w,
+        viewH: h,
         size: pet.sizePx,
         autoRoam: pet.autoRoam,
-        hasClimbClip: Boolean(pack.clips.climb?.frames.length),
-        hasPeekClip: Boolean(pack.clips.peek?.frames.length),
+        hasClimbClip,
+        hasPeekClip,
         insets: pack.contentInsets,
         keepPosition,
+        initialPosition: keepPosition ? null : loadSavedPetPos(),
         nowMs: performance.now(),
       });
+      posInitializedRef.current = true;
+      setSnap(engineRef.current!.snapshot());
     };
-    syncBounds(Boolean(snap.x || snap.y));
+    syncBounds(posInitializedRef.current);
     const onResize = () => syncBounds(true);
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, [visible, pack, pet.sizePx, pet.autoRoam]);
 
-  // 直连绑定会话的 Agent 实时任务态
-  const targetSid =
-    pet.bindKind === "session" && pet.bindId
-      ? pet.bindId
-      : pet.bindKind === "assistant" && pet.bindId
-        ? (chat.sessions.find((s) => s.assistantId === pet.bindId)?.id ?? chat.activeSessionId)
-        : chat.activeSessionId;
-
-  const isRunning = Boolean(targetSid && chat.generatingSessions[targetSid]);
-  const liveParts =
-    chat.liveReply && chat.liveReply.sessionId === targetSid ? chat.liveReply.parts : null;
-
+  // 将统一运行时 6 态情绪信号灌入物理引擎
   useEffect(() => {
     if (!visible) return;
-    const now = performance.now();
-    const eng = engineRef.current!;
+    engineRef.current?.setAgentMood(
+      runtime.signal.mood,
+      runtime.signal.bubbleText,
+      runtime.signal.clickable,
+      performance.now(),
+    );
+  }, [visible, runtime.signal]);
 
-    if (isRunning) {
-      prevGeneratingRef.current = true;
-      const lastPart = liveParts?.[liveParts.length - 1];
-      if (!lastPart || lastPart.type === "thinking") {
-        eng.setAgentMood("thinking", "思考中…", true, now);
-      } else if (lastPart.type === "tool") {
-        eng.setAgentMood("working", `调用 ${lastPart.name}…`, true, now);
-      } else {
-        eng.setAgentMood("working", "回复中…", true, now);
+  // 点外部或按 Escape 自动收起快捷菜单、动作条、快捷输入与任务浮卡
+  useEffect(() => {
+    const anyOpen = menuOpen || actionsOpen || quickInputOpen || taskCardOpen;
+    if (!anyOpen) return;
+    const closeAll = () => {
+      setMenuOpen(false);
+      setActionsOpen(false);
+      setQuickInputOpen(false);
+      setTaskCardOpen(false);
+    };
+    const onPointerDown = (ev: PointerEvent) => {
+      if (boxRef.current && ev.target instanceof Node && boxRef.current.contains(ev.target)) {
+        return;
       }
-      return;
-    }
-
-    if (prevGeneratingRef.current) {
-      prevGeneratingRef.current = false;
-      if (chat.bannerError) {
-        eng.setAgentMood("error", chat.bannerError.slice(0, 44), true, now);
-      } else {
-        const lastAssistant = [...chat.messages].reverse().find((m) => m.role === "Assistant");
-        const summary = lastAssistant ? extractReplyPreview(lastAssistant.parts) : "";
-        eng.setAgentMood("done", summary || "搞定啦！", true, now);
+      closeAll();
+    };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") {
+        closeAll();
       }
-    } else {
-      eng.setAgentMood("idle", null, false, now);
-    }
-  }, [visible, isRunning, liveParts, chat.bannerError, chat.messages]);
+    };
+    window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [menuOpen, actionsOpen, quickInputOpen, taskCardOpen]);
 
-  // 主 60fps 物理 + 精灵帧循环（直接驱动 DOM transform + canvas 绘帧）
+  // 像素级透明区穿透：默认 pointer-events-none，仅当鼠标落入角色非透明像素（alpha ≥ 28）或拖拽中才启用命中
+  useEffect(() => {
+    if (!visible || !pack) return;
+    let lastInteractive = false;
+
+    const setCanvasInteractive = (active: boolean) => {
+      if (lastInteractive === active) return;
+      lastInteractive = active;
+      if (canvasRef.current) {
+        canvasRef.current.style.pointerEvents = active ? "auto" : "none";
+      }
+    };
+
+    const onPointerMove = (ev: PointerEvent) => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      if (dragRef.current) {
+        setCanvasInteractive(true);
+        return;
+      }
+      const rect = canvas.getBoundingClientRect();
+      if (
+        ev.clientX < rect.left ||
+        ev.clientX > rect.right ||
+        ev.clientY < rect.top ||
+        ev.clientY > rect.bottom
+      ) {
+        setCanvasInteractive(false);
+        return;
+      }
+      const dpr = window.devicePixelRatio || 1;
+      const px = Math.floor((ev.clientX - rect.left) * dpr);
+      const py = Math.floor((ev.clientY - rect.top) * dpr);
+      if (px < 0 || py < 0 || px >= canvas.width || py >= canvas.height) {
+        setCanvasInteractive(false);
+        return;
+      }
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      if (!ctx) {
+        setCanvasInteractive(true);
+        return;
+      }
+      const alpha = ctx.getImageData(px, py, 1, 1).data[3];
+      setCanvasInteractive(alpha >= ALPHA_HIT_THRESHOLD);
+    };
+
+    const onLeave = () => {
+      if (!dragRef.current) setCanvasInteractive(false);
+    };
+
+    window.addEventListener("pointermove", onPointerMove, { passive: true });
+    window.addEventListener("blur", onLeave);
+    return () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("blur", onLeave);
+    };
+  }, [visible, pack]);
+
+  // 主 60fps 物理 + 精灵帧循环（直接驱动 DOM transform + canvas 绘帧 + 挤压形变）
   useEffect(() => {
     if (!visible || !pack) return;
     let rafId = 0;
@@ -195,10 +255,11 @@ export function InAppPetHost() {
             const dy = pet.sizePx - dh;
 
             ctx.save();
-            ctx.translate(pet.sizePx / 2, pet.sizePx / 2);
+            ctx.translate(pet.sizePx / 2, pet.sizePx * 0.85);
             if (cur.tiltDeg) ctx.rotate((cur.tiltDeg * Math.PI) / 180);
-            if (cur.facing !== pack.defaultFacing) ctx.scale(-1, 1);
-            ctx.translate(-pet.sizePx / 2, -pet.sizePx / 2);
+            const flipX = cur.facing !== pack.defaultFacing ? -1 : 1;
+            ctx.scale(flipX * cur.scaleX, cur.scaleY);
+            ctx.translate(-pet.sizePx / 2, -pet.sizePx * 0.85);
             ctx.drawImage(frame.source, r.x, r.y, r.w, r.h, dx, dy, dw, dh);
             ctx.restore();
           }
@@ -210,7 +271,9 @@ export function InAppPetHost() {
         setSnap((prev) =>
           prev.bubble?.text === cur.bubble?.text &&
           prev.clipId === cur.clipId &&
-          prev.peekingEdge === cur.peekingEdge
+          prev.peekingEdge === cur.peekingEdge &&
+          Math.abs(prev.x - cur.x) < 12 &&
+          Math.abs(prev.y - cur.y) < 12
             ? prev
             : cur,
         );
@@ -218,7 +281,11 @@ export function InAppPetHost() {
       rafId = window.requestAnimationFrame(loop);
     };
     rafId = window.requestAnimationFrame(loop);
-    return () => window.cancelAnimationFrame(rafId);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      const cur = engineRef.current?.snapshot();
+      if (cur && posInitializedRef.current) savePetPos(cur.x, cur.y);
+    };
   }, [visible, pack, pet.sizePx]);
 
   if (!visible || !pack) return null;
@@ -233,7 +300,7 @@ export function InAppPetHost() {
     if (px < 0 || py < 0 || px >= canvas.width || py >= canvas.height) return false;
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
     if (!ctx) return true;
-    return ctx.getImageData(px, py, 1, 1).data[3] > 16;
+    return ctx.getImageData(px, py, 1, 1).data[3] >= ALPHA_HIT_THRESHOLD;
   }
 
   function handlePointerDown(e: React.PointerEvent<HTMLCanvasElement>) {
@@ -244,8 +311,11 @@ export function InAppPetHost() {
     const timer = window.setTimeout(() => {
       if (dragRef.current && !dragRef.current.moved) {
         dragRef.current.longPressed = true;
+        setSnap(engineRef.current!.snapshot());
         setMenuOpen(true);
         setActionsOpen(false);
+        setQuickInputOpen(false);
+        setTaskCardOpen(false);
       }
     }, 350);
     dragRef.current = {
@@ -275,6 +345,8 @@ export function InAppPetHost() {
       if (d.longPressTimer) window.clearTimeout(d.longPressTimer);
       setMenuOpen(false);
       setActionsOpen(false);
+      setQuickInputOpen(false);
+      setTaskCardOpen(false);
       engineRef.current?.beginDrag();
     }
     if (!d.moved) return;
@@ -297,15 +369,28 @@ export function InAppPetHost() {
     dragRef.current = null;
     if (d.moved) {
       engineRef.current?.endDrag(d.vx, d.vy, performance.now());
+      const latest = engineRef.current!.snapshot();
+      savePetPos(latest.x, latest.y);
+      setSnap(latest);
     } else if (!d.longPressed && pack) {
       setMenuOpen(false);
       setActionsOpen(false);
+      setQuickInputOpen(false);
+      setTaskCardOpen(false);
       const line = pickRandomLine(pack, "poke");
       engineRef.current?.triggerAction("poke", line, performance.now(), 1600);
     }
   }
 
-  const availableClips = PET_CLIP_ORDER.filter((id) => Boolean(pack.clips[id]?.frames.length));
+  const declaredClips = pack.declaredClips ?? (Object.keys(pack.clips) as PetClipId[]);
+  const availableClips = PET_CLIP_ORDER.filter((id) => declaredClips.includes(id));
+  const {
+    bubble: bubblePos,
+    capsule: capsulePos,
+    actions: actionsPos,
+    quickInput: quickInputPos,
+    taskCard: taskCardPos,
+  } = computeAllPetPopupPlacements(snap.x, snap.y, pet.sizePx, viewSize.w, viewSize.h);
 
   return (
     <div className="pointer-events-none fixed inset-0 z-50 overflow-hidden">
@@ -318,16 +403,20 @@ export function InAppPetHost() {
         }}
         className="pointer-events-none absolute left-0 top-0"
       >
-        {/* 头顶状态/台词气泡 */}
-        {pet.speechBubble && snap.bubble && (
+        {/* 头顶状态/台词气泡（可点击气泡原地展开任务浮卡，不强行跳走当前页面） */}
+        {pet.speechBubble && snap.bubble && !taskCardOpen && !quickInputOpen && (
           <button
             type="button"
+            style={{ left: bubblePos.left, top: bubblePos.top }}
             onClick={() => {
               if (!snap.bubble?.clickable) return;
-              if (targetSid && client) void chat.selectSession(client, targetSid);
-              setActivePage("chat");
+              setSnap(engineRef.current!.snapshot());
+              setTaskCardOpen(true);
+              setMenuOpen(false);
+              setActionsOpen(false);
+              setQuickInputOpen(false);
             }}
-            className={`mio-slot-float pointer-events-auto absolute bottom-full left-1/2 mb-1.5 max-w-[230px] -translate-x-1/2 rounded-[14px] px-3 py-1.5 text-center text-[12px] leading-snug text-[var(--mio-text)] ${
+            className={`mio-slot-float pointer-events-auto absolute w-[224px] rounded-[14px] px-3 py-1.5 text-center text-[12px] leading-snug text-[var(--mio-text)] ${
               snap.bubble.clickable ? "cursor-pointer" : "cursor-default"
             }`}
           >
@@ -335,7 +424,7 @@ export function InAppPetHost() {
           </button>
         )}
 
-        {/* 小宠精灵画布 */}
+        {/* 小宠精灵画布：默认 pointer-events-none，仅在非透明像素处由 pointermove 动态激活 */}
         <canvas
           ref={canvasRef}
           onPointerDown={handlePointerDown}
@@ -344,16 +433,35 @@ export function InAppPetHost() {
           onPointerCancel={handlePointerUp}
           onContextMenu={(e) => {
             e.preventDefault();
+            setSnap(engineRef.current!.snapshot());
             setMenuOpen((v) => !v);
             setActionsOpen(false);
+            setQuickInputOpen(false);
+            setTaskCardOpen(false);
           }}
-          style={{ width: pet.sizePx, height: pet.sizePx }}
-          className="pointer-events-auto cursor-grab select-none active:cursor-grabbing"
+          style={{ width: pet.sizePx, height: pet.sizePx, pointerEvents: "none" }}
+          className="cursor-grab select-none active:cursor-grabbing"
         />
 
-        {/* 角色正下方：单行紧凑快捷胶囊（长按或右键呼出，专注互动与跳转工作区） */}
+        {/* 单行紧凑快捷胶囊（4 键：快捷输入 / 点播动作 / 前往工作区 / 休眠伙伴） */}
         {menuOpen && (
-          <div className="mio-slot-float pointer-events-auto absolute left-1/2 top-full mt-1 flex -translate-x-1/2 items-center gap-0.5 rounded-full p-1">
+          <div
+            style={{ left: capsulePos.left, top: capsulePos.top }}
+            className="mio-slot-float pointer-events-auto absolute flex items-center gap-0.5 rounded-full p-1"
+          >
+            <IconButton
+              label="快捷输入"
+              size="sm"
+              onClick={() => {
+                setMenuOpen(false);
+                setActionsOpen(false);
+                setTaskCardOpen(false);
+                setQuickInputOpen(true);
+              }}
+              className="rounded-full"
+            >
+              <AppIcons.Chat className="h-4 w-4" />
+            </IconButton>
             <IconButton
               label="点播动作"
               size="sm"
@@ -367,8 +475,7 @@ export function InAppPetHost() {
               size="sm"
               onClick={() => {
                 setMenuOpen(false);
-                if (targetSid && client) void chat.selectSession(client, targetSid);
-                setActivePage("chat");
+                runtime.openBoundChat();
               }}
               className="rounded-full"
             >
@@ -389,16 +496,19 @@ export function InAppPetHost() {
           </div>
         )}
 
-        {/* 快捷动作芯片条 */}
+        {/* 快捷动作芯片条（防视窗裁切） */}
         {menuOpen && actionsOpen && (
-          <div className="mio-slot-float pointer-events-auto absolute left-1/2 top-full mt-12 flex w-[230px] -translate-x-1/2 flex-wrap justify-center gap-1 rounded-[16px] p-2">
+          <div
+            style={{ left: actionsPos.left, top: actionsPos.top }}
+            className="mio-slot-float pointer-events-auto absolute flex w-[236px] flex-wrap justify-center gap-1 rounded-[16px] p-2"
+          >
             {availableClips.map((cid) => (
               <button
                 key={cid}
                 type="button"
                 onClick={() => {
                   const line = pickRandomLine(pack, cid);
-                  engineRef.current?.triggerAction(cid, line, performance.now(), 2000);
+                  engineRef.current?.triggerAction(cid, line, performance.now(), 2200);
                   setActionsOpen(false);
                   setMenuOpen(false);
                 }}
@@ -408,6 +518,28 @@ export function InAppPetHost() {
               </button>
             ))}
           </div>
+        )}
+
+        {/* 原地快捷输入浮卡（含语音 ASR） */}
+        {quickInputOpen && (
+          <PetQuickInputPanel
+            client={client}
+            sessionTitle={runtime.taskSummary.sessionTitle}
+            position={quickInputPos}
+            onSend={runtime.sendQuickTask}
+            onClose={() => setQuickInputOpen(false)}
+          />
+        )}
+
+        {/* 原地任务与工具轨迹浮卡 */}
+        {taskCardOpen && (
+          <PetTaskSummaryCard
+            summary={runtime.taskSummary}
+            position={taskCardPos}
+            onOpenChat={runtime.openBoundChat}
+            onStopTask={() => void runtime.stopBoundTask()}
+            onClose={() => setTaskCardOpen(false)}
+          />
         )}
       </div>
     </div>

@@ -347,7 +347,7 @@ export function AppShell() {
             aria-hidden={!isPets}
             className={isPets ? "flex min-h-0 min-w-0 flex-1 overflow-hidden" : "hidden"}
           >
-            <PetsPage onBack={backToChat} visible={isPets} />
+            <PetsPage visible={isPets} />
           </div>
         )}
 

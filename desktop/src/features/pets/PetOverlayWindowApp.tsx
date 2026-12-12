@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useThemeStore } from "@/store/themeStore";
+import { PetBehaviorEngine, type PetAgentMood } from "./core/petBehaviorEngine";
 import {
   BUILTIN_PACK_ID,
   pickRandomLine,
@@ -14,23 +15,37 @@ import { loadPetPack } from "./core/petPackStorage";
 interface OverlaySyncPayload {
   packId?: string;
   sizePx?: number;
+  autoRoam?: boolean;
   speechBubble?: boolean;
-  moodText?: string | null;
+  mood?: PetAgentMood;
+  bubbleText?: string | null;
+  clickable?: boolean;
+  sessionTitle?: string | null;
 }
 
 /**
  * Tauri 2 独立透明置顶桌面伙伴悬浮窗入口（`?window=pet_overlay`）：
- * 仅保留伙伴本体、实时状态气泡与轻量互动控制，原生 `startDragging` 丝滑跨屏拖动，不遮挡系统桌面。
+ * - 实时接收主窗推送的 6 态 Agent 情绪/气泡/动作设置，并驱动 PetBehaviorEngine；
+ * - 拖拽阈值分离（位移 > 5px 才触发原生 startDragging），轻点左键完整支持互动与定时消退气泡；
+ * - 点击状态气泡可一键唤醒并聚焦主窗对话；右键打开紧凑控制胶囊，支持点外部或 Esc 收起。
  */
 export function PetOverlayWindowApp() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const engineRef = useRef<PetBehaviorEngine | null>(null);
+  if (!engineRef.current) engineRef.current = new PetBehaviorEngine();
+
   const clipStartRef = useRef(performance.now());
+  const lastClipRef = useRef<PetClipId>("idle");
+  const dragStartRef = useRef<{ x: number; y: number; dragged: boolean } | null>(null);
+  const hoveredRef = useRef(false);
+  const roamDirRef = useRef<-1 | 1>(-1);
+
   const [pack, setPack] = useState<LoadedPetPack | null>(null);
   const [packId, setPackId] = useState(BUILTIN_PACK_ID);
   const [sizePx, setSizePx] = useState(148);
+  const [autoRoam, setAutoRoam] = useState(true);
   const [speechBubble, setSpeechBubble] = useState(true);
-  const [clipId, setClipId] = useState<PetClipId>("idle");
-  const [bubble, setBubble] = useState<string | null>(null);
+  const [bubble, setBubble] = useState<{ text: string; clickable: boolean } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
 
   // 强制文档背景全透明 + 跨窗口监听主窗主题/明暗/材质切换实时跟随
@@ -48,7 +63,7 @@ export function PetOverlayWindowApp() {
     return () => window.removeEventListener("storage", onStorage);
   }, []);
 
-  // 读取本地设置与监听主窗 Rust 广播
+  // 读取本地设置并监听主窗 Rust 实时广播
   useEffect(() => {
     try {
       const raw = localStorage.getItem("mio.desktop.petSettings.v1");
@@ -56,10 +71,12 @@ export function PetOverlayWindowApp() {
         const parsed = JSON.parse(raw) as {
           selectedPackId?: string;
           sizePx?: number;
+          autoRoam?: boolean;
           speechBubble?: boolean;
         };
         if (parsed.selectedPackId) setPackId(parsed.selectedPackId);
         if (typeof parsed.sizePx === "number") setSizePx(parsed.sizePx);
+        if (typeof parsed.autoRoam === "boolean") setAutoRoam(parsed.autoRoam);
         if (typeof parsed.speechBubble === "boolean") setSpeechBubble(parsed.speechBubble);
       }
     } catch {
@@ -73,8 +90,16 @@ export function PetOverlayWindowApp() {
           const p = ev.payload;
           if (p.packId) setPackId(p.packId);
           if (typeof p.sizePx === "number") setSizePx(p.sizePx);
+          if (typeof p.autoRoam === "boolean") setAutoRoam(p.autoRoam);
           if (typeof p.speechBubble === "boolean") setSpeechBubble(p.speechBubble);
-          if (p.moodText !== undefined) setBubble(p.moodText);
+          if (p.mood) {
+            engineRef.current?.setAgentMood(
+              p.mood,
+              p.bubbleText ?? null,
+              Boolean(p.clickable),
+              performance.now(),
+            );
+          }
         }),
       )
       .then((fn) => {
@@ -107,7 +132,80 @@ export function PetOverlayWindowApp() {
     };
   }, [packId]);
 
-  // 精灵帧循环
+  // 同步引擎尺寸与漫游开关
+  useEffect(() => {
+    if (!pack) return;
+    engineRef.current?.configure({
+      viewW: Math.max(260, sizePx + 80),
+      viewH: Math.max(260, sizePx + 80),
+      size: sizePx,
+      autoRoam,
+      hasClimbClip: false,
+      hasPeekClip: false,
+      insets: pack.contentInsets,
+      keepPosition: false,
+      nowMs: performance.now(),
+    });
+  }, [pack, sizePx, autoRoam]);
+
+  // 桌面悬浮窗开启自主漫游时，空闲状态下沿主屏底部柔和横向漫步（悬停/拖拽/打开菜单时立即暂停）
+  useEffect(() => {
+    if (!autoRoam) return;
+    let timerId = 0;
+    let cancelled = false;
+    const stepRoam = async () => {
+      if (cancelled) return;
+      const curSnap = engineRef.current?.snapshot();
+      if (!hoveredRef.current && !dragStartRef.current && !menuOpen && curSnap?.clipId === "walk") {
+        try {
+          const { getCurrentWindow, currentMonitor, PhysicalPosition } = await import(
+            "@tauri-apps/api/window"
+          );
+          const win = getCurrentWindow();
+          const [pos, mon, outer] = await Promise.all([
+            win.outerPosition(),
+            currentMonitor(),
+            win.outerSize(),
+          ]);
+          if (mon && !cancelled) {
+            const minX = mon.position.x + 16;
+            const maxX = Math.max(minX, mon.position.x + mon.size.width - outer.width - 16);
+            let nextX = pos.x + roamDirRef.current * 4;
+            if (nextX <= minX) {
+              nextX = minX;
+              roamDirRef.current = 1;
+            } else if (nextX >= maxX) {
+              nextX = maxX;
+              roamDirRef.current = -1;
+            }
+            await win.setPosition(new PhysicalPosition(Math.round(nextX), pos.y));
+          }
+        } catch {
+          // 忽略非 Tauri 预览环境
+        }
+      }
+      if (!cancelled) {
+        timerId = window.setTimeout(() => void stepRoam(), 64);
+      }
+    };
+    timerId = window.setTimeout(() => void stepRoam(), 64);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timerId);
+    };
+  }, [autoRoam, menuOpen]);
+
+  // Escape 收起菜单
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") setMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menuOpen]);
+
+  // 精灵帧 + 行为引擎循环
   useEffect(() => {
     if (!pack) return;
     const canvas = canvasRef.current;
@@ -120,10 +218,17 @@ export function PetOverlayWindowApp() {
     canvas.height = Math.round(sizePx * dpr);
 
     let rafId = 0;
+    let lastUiSync = 0;
     const render = (now: number) => {
+      const cur = engineRef.current!.tick(now);
+      if (cur.clipId !== lastClipRef.current) {
+        lastClipRef.current = cur.clipId;
+        clipStartRef.current = now;
+      }
+
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, sizePx, sizePx);
-      const clip = resolveClipWithFallback(pack, clipId);
+      const clip = resolveClipWithFallback(pack, cur.clipId);
       if (clip && clip.frames.length > 0) {
         const elapsed = Math.max(0, (now - clipStartRef.current) / 1000);
         const rawIdx = Math.floor(elapsed * clip.fps);
@@ -135,24 +240,37 @@ export function PetOverlayWindowApp() {
         const scale = Math.min(sizePx / r.w, sizePx / r.h);
         const dw = r.w * scale;
         const dh = r.h * scale;
+        const facing = cur.clipId === "walk" ? (roamDirRef.current > 0 ? "right" : "left") : cur.facing;
+
+        ctx.save();
+        ctx.translate(sizePx / 2, sizePx * 0.85);
+        const flipX = facing !== pack.defaultFacing ? -1 : 1;
+        ctx.scale(flipX * cur.scaleX, cur.scaleY);
+        ctx.translate(-sizePx / 2, -sizePx * 0.85);
         ctx.drawImage(frame.source, r.x, r.y, r.w, r.h, (sizePx - dw) / 2, sizePx - dh, dw, dh);
+        ctx.restore();
+      }
+
+      if (now - lastUiSync > 120) {
+        lastUiSync = now;
+        setBubble((prev) => {
+          const nextText = cur.bubble?.text ?? null;
+          const nextClickable = Boolean(cur.bubble?.clickable);
+          if (!nextText && !prev) return prev;
+          if (prev && prev.text === nextText && prev.clickable === nextClickable) return prev;
+          return nextText ? { text: nextText, clickable: nextClickable } : null;
+        });
       }
       rafId = window.requestAnimationFrame(render);
     };
     rafId = window.requestAnimationFrame(render);
     return () => window.cancelAnimationFrame(rafId);
-  }, [pack, clipId, sizePx]);
+  }, [pack, sizePx]);
 
   function handlePoke() {
     if (!pack) return;
-    setClipId("poke");
-    clipStartRef.current = performance.now();
     const line = pickRandomLine(pack, "poke");
-    if (line) setBubble(line);
-    window.setTimeout(() => {
-      setClipId("idle");
-      clipStartRef.current = performance.now();
-    }, 1500);
+    engineRef.current?.triggerAction("poke", line, performance.now(), 1600);
   }
 
   async function handleStartDrag() {
@@ -161,6 +279,19 @@ export function PetOverlayWindowApp() {
       await getCurrentWindow().startDragging();
     } catch {
       // 忽略非 Tauri 预览环境
+    }
+  }
+
+  async function handleFocusMainChat() {
+    try {
+      const [{ invoke }, { emit }] = await Promise.all([
+        import("@tauri-apps/api/core"),
+        import("@tauri-apps/api/event"),
+      ]);
+      await emit("mio-pet-overlay-focus-chat", {});
+      await invoke("pet_focus_main");
+    } catch {
+      // 忽略非 Tauri 环境
     }
   }
 
@@ -174,21 +305,60 @@ export function PetOverlayWindowApp() {
   }
 
   return (
-    <div className="flex h-full w-full flex-col items-center justify-center bg-transparent select-none">
+    <div
+      onMouseEnter={() => {
+        hoveredRef.current = true;
+      }}
+      onMouseLeave={() => {
+        hoveredRef.current = false;
+      }}
+      onPointerDown={(e) => {
+        if (menuOpen && e.target === e.currentTarget) {
+          setMenuOpen(false);
+        }
+      }}
+      className="flex h-full w-full flex-col items-center justify-center bg-transparent select-none"
+    >
       <div className="relative flex flex-col items-center">
         {speechBubble && bubble && (
-          <div className="mio-slot-float mb-1.5 max-w-[240px] rounded-[14px] px-3 py-1 text-center text-[12px] text-[var(--mio-text)]">
-            <span className="line-clamp-2">{bubble}</span>
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (bubble.clickable) void handleFocusMainChat();
+            }}
+            className={`mio-slot-float mb-1 max-w-[210px] rounded-[14px] px-2.5 py-1 text-center text-[11.5px] leading-snug text-[var(--mio-text)] ${
+              bubble.clickable ? "cursor-pointer" : "cursor-default"
+            }`}
+          >
+            <span className="line-clamp-2">{bubble.text}</span>
+          </button>
         )}
 
         <canvas
           ref={canvasRef}
-          onClick={handlePoke}
-          onMouseDown={(e) => {
-            if (e.button === 0 && e.detail === 1) {
+          onPointerDown={(e) => {
+            if (e.button !== 0) return;
+            dragStartRef.current = { x: e.clientX, y: e.clientY, dragged: false };
+          }}
+          onPointerMove={(e) => {
+            const d = dragStartRef.current;
+            if (!d || d.dragged) return;
+            if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5) {
+              d.dragged = true;
+              setMenuOpen(false);
               void handleStartDrag();
             }
+          }}
+          onPointerUp={() => {
+            const d = dragStartRef.current;
+            dragStartRef.current = null;
+            if (d && !d.dragged) {
+              setMenuOpen(false);
+              handlePoke();
+            }
+          }}
+          onPointerCancel={() => {
+            dragStartRef.current = null;
           }}
           onContextMenu={(e) => {
             e.preventDefault();
@@ -196,7 +366,7 @@ export function PetOverlayWindowApp() {
           }}
           style={{ width: sizePx, height: sizePx }}
           className="cursor-grab active:cursor-grabbing"
-          title="左键拖动/互动 · 右键开关控制"
+          title="轻点互动 · 按住拖动 · 右键控制"
         />
 
         {menuOpen && (
@@ -211,6 +381,17 @@ export function PetOverlayWindowApp() {
               className="rounded-full"
             >
               <AppIcons.Pets className="h-3.5 w-3.5 text-[var(--mio-accent)]" />
+            </IconButton>
+            <IconButton
+              label="回到主窗对话"
+              size="sm"
+              onClick={() => {
+                setMenuOpen(false);
+                void handleFocusMainChat();
+              }}
+              className="rounded-full"
+            >
+              <AppIcons.Work className="h-3.5 w-3.5" />
             </IconButton>
             <IconButton
               label="关闭桌面伙伴"

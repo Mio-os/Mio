@@ -4,7 +4,7 @@ use sidecar::{current_portable_root, SidecarManager, SidecarSessionInfo, Sidecar
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::PathBuf;
-use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 const PET_OVERLAY_LABEL: &str = "pet_overlay";
 
@@ -94,12 +94,12 @@ fn sidecar_status(app: AppHandle, manager: State<'_, SidecarManager>) -> Sidecar
     manager.status(&app)
 }
 
-/// 打开或复用无边框透明置顶 Windows 桌宠小窗（紧贴小宠+气泡尺寸，不遮挡其余 95% 桌面）。
+/// 打开或复用无边框透明置顶 Windows 桌宠小窗（紧贴小宠与紧凑气泡尺寸，减少透明死区）。
 #[tauri::command]
 fn pet_open_overlay(app: AppHandle, size_px: Option<f64>) -> Result<(), String> {
     let pet_size = size_px.unwrap_or(148.0).clamp(96.0, 220.0);
-    let win_w = pet_size + 140.0;
-    let win_h = pet_size + 140.0;
+    let win_w = pet_size + 76.0;
+    let win_h = pet_size + 96.0;
 
     if let Some(win) = app.get_webview_window(PET_OVERLAY_LABEL) {
         let _ = win.set_size(tauri::LogicalSize::new(win_w, win_h));
@@ -133,15 +133,41 @@ fn pet_open_overlay(app: AppHandle, size_px: Option<f64>) -> Result<(), String> 
         builder = builder.position((sw - win_w - 36.0).max(24.0), (sh - win_h - 68.0).max(24.0));
     }
 
-    builder.build().map_err(|e| e.to_string())?;
+    let overlay_win = builder.build().map_err(|e| e.to_string())?;
+    let app_for_overlay = app.clone();
+    overlay_win.on_window_event(move |event| {
+        if matches!(event, WindowEvent::Destroyed) {
+            let _ = app_for_overlay.emit("mio-pet-overlay-closed", serde_json::json!({}));
+        }
+    });
     Ok(())
 }
 
-/// 关闭系统桌面桌宠悬浮窗。
+/// 前后台单宿主交接用：仅临时隐藏桌面悬浮窗（保留位置，不触发用户主动关闭回写）。
+#[tauri::command]
+fn pet_hide_overlay(app: AppHandle) -> Result<(), String> {
+    if let Some(win) = app.get_webview_window(PET_OVERLAY_LABEL) {
+        win.hide().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// 关闭系统桌面桌宠悬浮窗（由用户主动关停或卸载调用）。
 #[tauri::command]
 fn pet_close_overlay(app: AppHandle) -> Result<(), String> {
     if let Some(win) = app.get_webview_window(PET_OVERLAY_LABEL) {
         win.close().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// 从桌面悬浮窗点击唤醒并聚焦主窗口。
+#[tauri::command]
+fn pet_focus_main(app: AppHandle) -> Result<(), String> {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.unminimize();
+        let _ = win.show();
+        let _ = win.set_focus();
     }
     Ok(())
 }
@@ -182,6 +208,14 @@ pub fn run() {
                 win_builder = win_builder.data_directory(wv2_dir);
             }
             let win = win_builder.build()?;
+            let app_for_main = app.handle().clone();
+            win.on_window_event(move |event| {
+                if matches!(event, WindowEvent::CloseRequested { .. } | WindowEvent::Destroyed) {
+                    if let Some(overlay) = app_for_main.get_webview_window(PET_OVERLAY_LABEL) {
+                        let _ = overlay.close();
+                    }
+                }
+            });
             let _ = win.show();
             let _ = win.set_focus();
             append_diag_line("mio-startup.log", "[5] main window built & shown");
@@ -193,7 +227,9 @@ pub fn run() {
             sidecar_stop,
             sidecar_status,
             pet_open_overlay,
+            pet_hide_overlay,
             pet_close_overlay,
+            pet_focus_main,
             pet_sync_state,
         ])
         .build(tauri::generate_context!());
