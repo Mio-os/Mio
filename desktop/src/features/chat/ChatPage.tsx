@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useEffect, useMemo, useRef, useState } from "react";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { resolveThinkingConfig, useChatStore } from "@/store/chatStore";
@@ -41,6 +41,48 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
       return next;
     });
   }, [viewMode]);
+
+  // 空闲错峰预挂实况/轨迹/统计子视图（visible=false 时零 SSE、零轮询，首次切入 0ms 瞬开）
+  useEffect(() => {
+    const queue: SessionViewMode[] = ["observer", "trace", "stats"];
+    let idx = 0;
+    let cancelled = false;
+    let timer: number | null = null;
+    let idleId: number | null = null;
+
+    const mountNext = () => {
+      if (cancelled || idx >= queue.length) return;
+      const target = queue[idx++];
+      const run = () => {
+        if (cancelled) return;
+        startTransition(() => {
+          setVisitedViews((prev) => {
+            if (prev.has(target)) return prev;
+            const next = new Set(prev);
+            next.add(target);
+            return next;
+          });
+        });
+        if (idx < queue.length) {
+          timer = window.setTimeout(mountNext, 340);
+        }
+      };
+      if (typeof window.requestIdleCallback === "function") {
+        idleId = window.requestIdleCallback(run, { timeout: 2200 });
+      } else {
+        timer = window.setTimeout(run, 180);
+      }
+    };
+
+    timer = window.setTimeout(mountNext, 1600);
+    return () => {
+      cancelled = true;
+      if (idleId !== null && typeof window.cancelIdleCallback === "function") {
+        window.cancelIdleCallback(idleId);
+      }
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  }, []);
 
   const activeModel = chat.models.find((m) => m.id === chat.selectedModelId) ?? null;
   const thinkingCfg = resolveThinkingConfig(activeModel, chat.providers);

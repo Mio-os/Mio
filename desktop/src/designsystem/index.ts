@@ -41,6 +41,7 @@ export {
   type SavedCustomTheme,
 } from "./theme/m3Generator";
 export { initKeyboardNavFocusGuard } from "./theme/focusRing";
+export { scheduleGpuCompositorWarmup } from "./theme/gpuWarmup";
 
 export { Surface, surfaceSlotClass } from "./components/Surface";
 export { CardGroup, type CardGroupProps } from "./components/CardGroup";
