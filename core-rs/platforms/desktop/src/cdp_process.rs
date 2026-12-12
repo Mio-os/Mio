@@ -1,0 +1,522 @@
+//! 桌面端 Chromium/Chrome/Edge CDP 进程生命周期管理器（1:1 对齐 JVM `CdpBrowserProcess.kt`）。
+//!
+//! 关键不变量：
+//! - 持久化 `--user-data-dir` 落盘于节点自有 `<data_dir>/browser_profile`（绝不吞掉建目录错误）；
+//! - 采用 `--remote-debugging-port=0` + `--remote-allow-origins=*`，通过 `stderr` 的
+//!   `DevTools listening on ws://...` 与 `DevToolsActivePort` 双通道实时捕获真实端口；
+//! - 全程以真实墙上时钟（15s）限时，子进程提前退出立即中止并返回退出码与 `stderr` 摘要；
+//! - 关闭与 `Drop` 时优先发送 CDP `Browser.close` 刷盘 Cookie，再按进程树兜底清理杜绝僵尸进程。
+
+use futures_util::{SinkExt, StreamExt};
+use serde_json::json;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::time::{Duration, Instant};
+use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::process::{Child, Command};
+use tokio_tungstenite::tungstenite::Message;
+
+const LAUNCH_TIMEOUT: Duration = Duration::from_secs(15);
+const MAX_STDERR_BYTES: usize = 4096;
+
+#[derive(Debug, Clone)]
+pub struct CdpLaunchConfig {
+    pub binary: PathBuf,
+    pub profile_dir: PathBuf,
+    pub visible: bool,
+}
+
+pub struct CdpProcessHandle {
+    pub debug_base_url: String,
+    pub browser_ws_url: Option<String>,
+    pub visible: bool,
+    pub user_agent: Option<String>,
+    child: Option<Child>,
+    pid: Option<u32>,
+}
+
+impl CdpProcessHandle {
+    /// 挂载到外部既有 CDP HTTP 调试地址（不拥有子进程生命周期）。
+    pub fn external(debug_base_url: impl Into<String>) -> Self {
+        Self {
+            debug_base_url: debug_base_url.into().trim_end_matches('/').to_string(),
+            browser_ws_url: None,
+            visible: false,
+            user_agent: None,
+            child: None,
+            pid: None,
+        }
+    }
+
+    pub fn is_managed(&self) -> bool {
+        self.child.is_some()
+    }
+
+    /// 检查托管子进程是否仍在存活（外部托管模式恒返回 `true`）。
+    pub fn is_alive(&mut self) -> bool {
+        let Some(child) = self.child.as_mut() else {
+            return true;
+        };
+        matches!(child.try_wait(), Ok(None))
+    }
+
+    /// 优雅停机：先发 CDP `Browser.close` 保 Cookie 落盘，超时则按进程树强制清理。
+    pub async fn shutdown(&mut self) {
+        if let Some(ws_url) = self.browser_ws_url.clone() {
+            let _ = tokio::time::timeout(Duration::from_millis(1200), send_browser_close(&ws_url))
+                .await;
+        }
+        let Some(mut child) = self.child.take() else {
+            return;
+        };
+        let pid = self.pid.take();
+
+        let deadline = Instant::now() + Duration::from_millis(1500);
+        loop {
+            match child.try_wait() {
+                Ok(Some(_)) => return,
+                Ok(None) if Instant::now() < deadline => {
+                    tokio::time::sleep(Duration::from_millis(60)).await;
+                }
+                _ => break,
+            }
+        }
+        if let Some(id) = pid {
+            kill_process_tree(id);
+        }
+        let _ = child.start_kill();
+        let _ = tokio::time::timeout(Duration::from_secs(2), child.wait()).await;
+    }
+}
+
+impl Drop for CdpProcessHandle {
+    fn drop(&mut self) {
+        if let Some(mut child) = self.child.take() {
+            let alive = matches!(child.try_wait(), Ok(None));
+            if alive {
+                if let Some(id) = self.pid.take() {
+                    kill_process_tree(id);
+                }
+                let _ = child.start_kill();
+            }
+        }
+    }
+}
+
+/// 组装跨平台 Chromium/Chrome/Edge 启动参数（1:1 对齐 JVM `CdpBrowserProcess.buildLaunchArgs`）。
+pub fn build_launch_args(cfg: &CdpLaunchConfig) -> Vec<String> {
+    let mut args = Vec::with_capacity(18);
+    if !cfg.visible {
+        args.push("--headless=new".to_string());
+    }
+    args.push("--remote-debugging-port=0".to_string());
+    args.push("--remote-allow-origins=*".to_string());
+    args.push(format!("--user-data-dir={}", cfg.profile_dir.display()));
+    args.push("--no-first-run".to_string());
+    args.push("--no-default-browser-check".to_string());
+    args.push("--disable-background-networking".to_string());
+    args.push("--disable-sync".to_string());
+    args.push("--disable-default-apps".to_string());
+    args.push("--disable-extensions".to_string());
+    args.push("--disable-crash-reporter".to_string());
+    args.push("--disable-breakpad".to_string());
+    args.push("--disable-dev-shm-usage".to_string());
+    args.push("--disable-blink-features=AutomationControlled".to_string());
+    args.push("--window-size=1280,800".to_string());
+    #[cfg(target_os = "linux")]
+    {
+        args.push("--disable-gpu".to_string());
+        args.push("--no-sandbox".to_string());
+        args.push("--disable-setuid-sandbox".to_string());
+    }
+    args.push("about:blank".to_string());
+    args
+}
+
+/// 启动托管浏览器进程并等待 CDP 调试端点就绪（15s 真实墙上时钟上限，零盲等）。
+pub async fn spawn_chrome_cdp(
+    cfg: &CdpLaunchConfig,
+    http: &reqwest::Client,
+) -> Result<CdpProcessHandle, String> {
+    std::fs::create_dir_all(&cfg.profile_dir).map_err(|e| {
+        format!(
+            "创建浏览器配置目录失败（{}）：{e}",
+            cfg.profile_dir.display()
+        )
+    })?;
+
+    // 清理上次遗留的 DevToolsActivePort，避免误读旧端口
+    let active_port_file = cfg.profile_dir.join("DevToolsActivePort");
+    let _ = std::fs::remove_file(&active_port_file);
+
+    let args = build_launch_args(cfg);
+    let mut cmd = Command::new(&cfg.binary);
+    cmd.args(&args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+
+    #[cfg(target_os = "windows")]
+    {
+        // 无头模式下隐藏控制台黑框；可见窗口模式保留正常窗口创建标志
+        if !cfg.visible {
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+    }
+
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("启动浏览器失败（{}）：{e}", cfg.binary.display()))?;
+    let pid = child.id();
+
+    let stderr = child
+        .stderr
+        .take()
+        .ok_or_else(|| "无法捕获浏览器 stderr 输出通道。".to_string())?;
+    let mut lines = BufReader::new(stderr).lines();
+    let mut stderr_buf = String::new();
+    let deadline = Instant::now() + LAUNCH_TIMEOUT;
+    let mut tick = tokio::time::interval(Duration::from_millis(120));
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+
+    let mut discovered_ws: Option<String> = None;
+    let mut stderr_eof = false;
+
+    while Instant::now() < deadline {
+        if let Some(ws) = read_devtools_active_port(&active_port_file) {
+            discovered_ws = Some(ws);
+            break;
+        }
+        let remain = deadline.saturating_duration_since(Instant::now());
+        if remain.is_zero() {
+            break;
+        }
+
+        tokio::select! {
+            res = lines.next_line(), if !stderr_eof => {
+                match res {
+                    Ok(Some(line)) => {
+                        append_stderr(&mut stderr_buf, &line);
+                        if let Some(ws) = parse_devtools_ws_url(&line) {
+                            discovered_ws = Some(ws);
+                            break;
+                        }
+                    }
+                    Ok(None) | Err(_) => {
+                        stderr_eof = true;
+                        // 某些平台上 stderr 结束稍早于 DevToolsActivePort 落盘，短暂复查一次
+                        tokio::time::sleep(Duration::from_millis(150)).await;
+                        if let Some(ws) = read_devtools_active_port(&active_port_file) {
+                            discovered_ws = Some(ws);
+                            break;
+                        }
+                        if let Ok(Some(status)) = child.try_wait() {
+                            return Err(format_early_exit(status.code(), &stderr_buf, &cfg.profile_dir));
+                        }
+                    }
+                }
+            }
+            _ = tick.tick() => {
+                if let Some(ws) = read_devtools_active_port(&active_port_file) {
+                    discovered_ws = Some(ws);
+                    break;
+                }
+                if let Ok(Some(status)) = child.try_wait() {
+                    if let Some(ws) = read_devtools_active_port(&active_port_file) {
+                        discovered_ws = Some(ws);
+                        break;
+                    }
+                    return Err(format_early_exit(status.code(), &stderr_buf, &cfg.profile_dir));
+                }
+            }
+        }
+    }
+
+    let Some(ws_url) = discovered_ws else {
+        if let Some(id) = pid {
+            kill_process_tree(id);
+        }
+        let _ = child.start_kill();
+        let _ = tokio::time::timeout(Duration::from_secs(1), child.wait()).await;
+        let detail = summarize_stderr(&stderr_buf);
+        return Err(if detail.is_empty() {
+            format!(
+                "浏览器启动超时（{}s），未捕获到 CDP 调试端口（配置目录：{}）。",
+                LAUNCH_TIMEOUT.as_secs(),
+                cfg.profile_dir.display()
+            )
+        } else {
+            format!(
+                "浏览器启动超时（{}s），未捕获到 CDP 调试端口；stderr 摘要：{detail}",
+                LAUNCH_TIMEOUT.as_secs()
+            )
+        });
+    };
+
+    // 后台持续排空 stderr，避免管道写满后阻塞 Chrome 主进程
+    if !stderr_eof {
+        tokio::spawn(async move {
+            while let Ok(Some(_)) = lines.next_line().await {}
+        });
+    }
+
+    let debug_base_url = ws_to_http_base(&ws_url).ok_or_else(|| {
+        if let Some(id) = pid {
+            kill_process_tree(id);
+        }
+        format!("解析浏览器 CDP 调试地址失败：{ws_url}")
+    })?;
+
+    // 用短超时无代理 HTTP 客户端确认 /json/version 已就绪，顺带提取真实 User-Agent
+    let user_agent = verify_cdp_http_ready(http, &debug_base_url, deadline).await?;
+
+    Ok(CdpProcessHandle {
+        debug_base_url,
+        browser_ws_url: Some(ws_url),
+        visible: cfg.visible,
+        user_agent,
+        child: Some(child),
+        pid,
+    })
+}
+
+async fn verify_cdp_http_ready(
+    http: &reqwest::Client,
+    debug_base_url: &str,
+    deadline: Instant,
+) -> Result<Option<String>, String> {
+    let version_url = format!("{debug_base_url}/json/version");
+    let mut last_err = String::new();
+    while Instant::now() < deadline {
+        match http
+            .get(&version_url)
+            .timeout(Duration::from_millis(800))
+            .send()
+            .await
+        {
+            Ok(resp) if resp.status().is_success() => {
+                let ua = resp
+                    .json::<serde_json::Value>()
+                    .await
+                    .ok()
+                    .and_then(|v| v["User-Agent"].as_str().map(str::to_string))
+                    .map(|s| s.replace("HeadlessChrome/", "Chrome/"));
+                return Ok(ua);
+            }
+            Ok(resp) => {
+                last_err = format!("HTTP {}", resp.status().as_u16());
+            }
+            Err(e) => {
+                last_err = e.to_string();
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    Err(format!(
+        "浏览器 CDP HTTP 端点（{version_url}）在限定时间内未就绪：{last_err}"
+    ))
+}
+
+async fn send_browser_close(ws_url: &str) {
+    let Ok((mut ws, _)) = tokio_tungstenite::connect_async(ws_url).await else {
+        return;
+    };
+    let req = json!({ "id": 1, "method": "Browser.close", "params": {} });
+    let _ = ws.send(Message::Text(req.to_string().into())).await;
+    let _ = ws.next().await;
+    let _ = ws.close(None).await;
+}
+
+fn append_stderr(buf: &mut String, line: &str) {
+    if buf.len() >= MAX_STDERR_BYTES {
+        return;
+    }
+    if !buf.is_empty() {
+        buf.push('\n');
+    }
+    let remain = MAX_STDERR_BYTES.saturating_sub(buf.len());
+    let clipped: String = line.chars().take(remain).collect();
+    buf.push_str(&clipped);
+}
+
+fn summarize_stderr(raw: &str) -> String {
+    let lines: Vec<&str> = raw
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
+    let tail_start = lines.len().saturating_sub(6);
+    lines[tail_start..].join(" | ")
+}
+
+fn format_early_exit(code: Option<i32>, stderr_buf: &str, profile_dir: &Path) -> String {
+    let code_str = code
+        .map(|c| c.to_string())
+        .unwrap_or_else(|| "unknown".to_string());
+    let summary = summarize_stderr(stderr_buf);
+    if summary.is_empty() {
+        format!(
+            "浏览器进程提前退出（退出码：{code_str}，配置目录：{}），未开放 CDP 端口。",
+            profile_dir.display()
+        )
+    } else {
+        format!("浏览器进程提前退出（退出码：{code_str}）：{summary}")
+    }
+}
+
+/// 从 Chrome stderr 行中提取 `DevTools listening on ws://...`。
+pub fn parse_devtools_ws_url(line: &str) -> Option<String> {
+    let idx = line.find("DevTools listening on ")?;
+    let rest = line[idx + "DevTools listening on ".len()..].trim();
+    let url = rest.split_whitespace().next()?;
+    if url.starts_with("ws://") || url.starts_with("wss://") {
+        Some(url.to_string())
+    } else {
+        None
+    }
+}
+
+/// 从 `<profile_dir>/DevToolsActivePort` 解析 `ws://127.0.0.1:<port><ws_path>`。
+pub fn read_devtools_active_port(path: &Path) -> Option<String> {
+    let raw = std::fs::read_to_string(path).ok()?;
+    let mut it = raw.lines().map(str::trim).filter(|l| !l.is_empty());
+    let port: u16 = it.next()?.parse().ok()?;
+    let ws_path = it.next().unwrap_or("/devtools/browser");
+    if port == 0 {
+        return None;
+    }
+    let normalized = if ws_path.starts_with('/') {
+        ws_path.to_string()
+    } else {
+        format!("/{ws_path}")
+    };
+    Some(format!("ws://127.0.0.1:{port}{normalized}"))
+}
+
+/// 从 `ws://host:port/devtools/...` 提取对应的 `http://host:port`。
+pub fn ws_to_http_base(ws_url: &str) -> Option<String> {
+    let (scheme, rest) = if let Some(r) = ws_url.strip_prefix("ws://") {
+        ("http://", r)
+    } else {
+        let r = ws_url.strip_prefix("wss://")?;
+        ("https://", r)
+    };
+    let authority = rest.split('/').next()?;
+    if authority.is_empty() || !authority.contains(':') {
+        return None;
+    }
+    Some(format!("{scheme}{authority}"))
+}
+
+/// 跨平台清理 Chromium 进程树，杜绝 GPU/Renderer/Crashpad 孤儿进程。
+fn kill_process_tree(pid: u32) {
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let _ = std::process::Command::new("taskkill")
+            .args(["/PID", &pid.to_string(), "/T", "/F"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(CREATE_NO_WINDOW)
+            .status();
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = std::process::Command::new("kill")
+            .args(["-9", &pid.to_string()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+}
+
+/// 跨桌面平台自动探测已安装的 Chrome / Edge / Chromium 二进制。
+pub fn detect_chrome_binary() -> Option<PathBuf> {
+    if let Ok(custom) = std::env::var("MIO_CHROME_PATH") {
+        let p = PathBuf::from(custom.trim());
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    #[cfg(target_os = "windows")]
+    {
+        for env_key in ["PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"] {
+            if let Ok(root) = std::env::var(env_key) {
+                let base = PathBuf::from(root);
+                candidates.push(base.join("Google\\Chrome\\Application\\chrome.exe"));
+                candidates.push(base.join("Microsoft\\Edge\\Application\\msedge.exe"));
+                candidates.push(base.join("Chromium\\Application\\chrome.exe"));
+            }
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        candidates.push(PathBuf::from(
+            "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        ));
+        candidates.push(PathBuf::from(
+            "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+        ));
+        candidates.push(PathBuf::from(
+            "/Applications/Chromium.app/Contents/MacOS/Chromium",
+        ));
+    }
+    #[cfg(target_os = "linux")]
+    {
+        for bin in [
+            "/usr/bin/google-chrome",
+            "/usr/bin/google-chrome-stable",
+            "/usr/bin/chromium",
+            "/usr/bin/chromium-browser",
+            "/usr/bin/microsoft-edge",
+        ] {
+            candidates.push(PathBuf::from(bin));
+        }
+    }
+
+    candidates.into_iter().find(|p| p.is_file())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_devtools_ws_and_http_base() {
+        let line = "\nDevTools listening on ws://127.0.0.1:60039/devtools/browser/167eba2c-b7c1";
+        let ws = parse_devtools_ws_url(line).expect("ws url");
+        assert_eq!(ws, "ws://127.0.0.1:60039/devtools/browser/167eba2c-b7c1");
+        assert_eq!(
+            ws_to_http_base(&ws).as_deref(),
+            Some("http://127.0.0.1:60039")
+        );
+    }
+
+    #[test]
+    fn launch_args_toggle_headless_by_visible_flag() {
+        let dir = PathBuf::from("browser_profile");
+        let headless = build_launch_args(&CdpLaunchConfig {
+            binary: PathBuf::from("chrome"),
+            profile_dir: dir.clone(),
+            visible: false,
+        });
+        assert!(headless.iter().any(|a| a == "--headless=new"));
+        assert!(headless.iter().any(|a| a == "--remote-debugging-port=0"));
+        assert!(headless.iter().any(|a| a == "--remote-allow-origins=*"));
+
+        let visible = build_launch_args(&CdpLaunchConfig {
+            binary: PathBuf::from("chrome"),
+            profile_dir: dir,
+            visible: true,
+        });
+        assert!(!visible.iter().any(|a| a.starts_with("--headless")));
+        assert!(visible.iter().any(|a| a == "--remote-debugging-port=0"));
+    }
+}

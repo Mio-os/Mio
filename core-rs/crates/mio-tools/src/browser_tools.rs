@@ -54,8 +54,8 @@ impl Tool for BrowserSessionTool {
                 "properties": {
                     "action": { "type": "string", "enum": ["start", "status", "close"] },
                     "url": { "type": "string", "description": "仅 start 可选：启动后直达的网址" },
-                    "desktop": { "type": "boolean" },
-                    "reveal": { "type": "boolean" }
+                    "desktop": { "type": "boolean", "description": "仅 start 可选：是否以桌面版 UA 与视口启动（false 为移动端）" },
+                    "reveal": { "type": "boolean", "description": "仅 start 可选：是否弹出真实可见浏览器窗口供用户查看/接管" }
                 },
                 "required": ["action"]
             }),
@@ -63,35 +63,40 @@ impl Tool for BrowserSessionTool {
     }
     async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
         match arg_str(args, "action") {
-            Some("status") => match self.0.list_tabs().await {
-                Ok(tabs) => ToolResult::ok(
+            Some("status") => match self.0.session_status().await {
+                Ok(st) => ToolResult::ok(
                     serde_json::to_string_pretty(&json!({
-                        "status": "ready",
-                        "backend": self.0.backend_name(),
-                        "available": self.0.is_available(),
-                        "tabs": tabs,
+                        "status": if st.running { "ready" } else { "stopped" },
+                        "running": st.running,
+                        "visible": st.visible,
+                        "desktopMode": st.desktop_mode,
+                        "backend": st.backend,
+                        "available": st.available,
+                        "tabs": st.tabs,
                     }))
                     .unwrap_or_default(),
                 ),
                 Err(e) => ToolResult::err(e),
             },
             Some("start") => {
-                let target = arg_str(args, "url").unwrap_or("about:blank");
-                match self.0.open(target).await {
+                let desktop = args.get("desktop").and_then(Value::as_bool);
+                let reveal = arg_bool(args, "reveal");
+                match self.0.start_session(arg_str(args, "url"), desktop, reveal).await {
                     Ok(tab) => ToolResult::ok(
-                        serde_json::to_string_pretty(&json!({ "status": "started", "tab": tab }))
-                            .unwrap_or_default(),
+                        serde_json::to_string_pretty(&json!({
+                            "status": "started",
+                            "visible": reveal,
+                            "tab": tab,
+                        }))
+                        .unwrap_or_default(),
                     ),
                     Err(e) => ToolResult::err(e),
                 }
             }
-            Some("close") => {
-                let tabs = self.0.list_tabs().await.unwrap_or_default();
-                for t in &tabs {
-                    let _ = self.0.close(Some(&t.tab_id)).await;
-                }
-                ToolResult::ok(format!("已关闭全部浏览器标签页（共 {} 个）。", tabs.len()))
-            }
+            Some("close") => match self.0.close_session().await {
+                Ok(msg) => ToolResult::ok(msg),
+                Err(e) => ToolResult::err(e),
+            },
             _ => ToolResult::err("action 仅支持 start / status / close。"),
         }
     }
@@ -125,14 +130,21 @@ impl Tool for BrowserTabsTool {
     }
     async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
         match arg_str(args, "action").unwrap_or("list") {
-            "list" => match self.0.list_tabs().await {
-                Ok(tabs) => ToolResult::ok(serde_json::to_string_pretty(&tabs).unwrap_or_default()),
+            "list" => match self.0.session_status().await {
+                Ok(st) => ToolResult::ok(serde_json::to_string_pretty(&st.tabs).unwrap_or_default()),
                 Err(e) => ToolResult::err(e),
             },
-            "new" => match self.0.open(arg_str(args, "url").unwrap_or("about:blank")).await {
-                Ok(tab) => ToolResult::ok(serde_json::to_string_pretty(&tab).unwrap_or_default()),
-                Err(e) => ToolResult::err(e),
-            },
+            "new" => {
+                let desktop = args.get("desktop").and_then(Value::as_bool);
+                match self
+                    .0
+                    .open_with_options(arg_str(args, "url").unwrap_or("about:blank"), desktop)
+                    .await
+                {
+                    Ok(tab) => ToolResult::ok(serde_json::to_string_pretty(&tab).unwrap_or_default()),
+                    Err(e) => ToolResult::err(e),
+                }
+            }
             "switch" => {
                 let Some(tid) = arg_str(args, "tab_id") else {
                     return ToolResult::err("switch 缺少参数 tab_id。");
@@ -193,12 +205,13 @@ impl Tool for BrowserOpenTool {
         let Some(url) = arg_str(args, "url") else {
             return ToolResult::err("缺少参数 url。");
         };
+        let desktop = args.get("desktop").and_then(Value::as_bool);
         let res = if arg_bool(args, "new_tab") {
-            self.0.open(url).await
+            self.0.open_with_options(url, desktop).await
         } else {
-            match self.0.navigate(opt_tab(args), url).await {
+            match self.0.navigate_with_options(opt_tab(args), url, desktop).await {
                 Ok(tab) => Ok(tab),
-                Err(_) => self.0.open(url).await,
+                Err(_) => self.0.open_with_options(url, desktop).await,
             }
         };
         match res {
@@ -237,20 +250,26 @@ impl Tool for BrowserHandoffTool {
             return ToolResult::err("缺少参数 reason。");
         };
         let kind = arg_str(args, "kind").unwrap_or("other");
-        let tabs = self.0.list_tabs().await.unwrap_or_default();
-        let active_url = tabs
-            .iter()
-            .find(|t| t.active)
-            .or_else(|| tabs.first())
+        let st = self.0.session_status().await.ok();
+        let active_url = st
+            .as_ref()
+            .and_then(|s| s.tabs.iter().find(|t| t.active).or_else(|| s.tabs.first()))
             .map(|t| t.url.clone())
             .unwrap_or_default();
+        let visible = st.as_ref().is_some_and(|s| s.visible);
+        let hint = if visible {
+            format!("请由用户在当前可见浏览器窗口中手动完成（{kind}）：{reason}")
+        } else {
+            format!("请由用户手动完成（{kind}）：{reason}（如需弹出可见浏览器窗口供用户操作，可调用 browser_session(action=\"start\", reveal=true, url=...)）")
+        };
         ToolResult::ok(
             serde_json::to_string_pretty(&json!({
                 "status": "handoff_requested",
                 "kind": kind,
                 "reason": reason,
                 "url": active_url,
-                "message": format!("请由用户手动完成（{kind}）：{reason}"),
+                "visible": visible,
+                "message": hint,
             }))
             .unwrap_or_default(),
         )

@@ -33,7 +33,9 @@ pub use google_tools::register_google_tools;
 pub use interaction::{AskUserTool, InteractionHub, PresentTool, TodoReadTool, TodoWriteTool};
 pub use mcp::{McpClient, McpRemoteTool, McpToolAdapter};
 pub use patch_git::{apply_unified_patch_atomic, export_workspace_zip, WorkEnvApplyPatchTool};
-pub use platform::{BrowserBackend, BrowserTabInfo, JsSandboxBackend, PlatformAdapters};
+pub use platform::{
+    BrowserBackend, BrowserSessionStatus, BrowserTabInfo, JsSandboxBackend, PlatformAdapters,
+};
 pub use process::{ProcessManager, ProcessStatus, WorkEnvProcessTool, WorkEnvShellTool};
 pub use registry::{
     resolve_safe_path, tool_groups, Tool, ToolCallContext, ToolCatalogMeta, ToolDescriptionStore,

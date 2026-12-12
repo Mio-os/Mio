@@ -5,8 +5,10 @@
 //! - 公共核绝不反向依赖本 Crate，确保 Android / iOS 等其它宿主可无痛替换为各自的平台插头。
 
 pub mod cdp_browser;
+pub mod cdp_process;
 
-pub use cdp_browser::{detect_chrome_binary, CdpBrowserBackend};
+pub use cdp_browser::CdpBrowserBackend;
+pub use cdp_process::detect_chrome_binary;
 
 use async_trait::async_trait;
 use mio_plugin::NodeJsSandbox;
@@ -75,7 +77,27 @@ pub fn default_key_protector() -> Option<Arc<dyn mio_db::KeyProtector>> {
     }
 }
 
-/// 组装桌面/Linux 平台默认插头包（在 `mio-server` 与 `mio-ffi` 启动时注入 `AgentKernel`）。
+/// 组装桌面/Linux 平台默认插头包，并将 CDP 浏览器持久配置目录落盘在 `<data_dir>/browser_profile`。
+pub fn desktop_adapters_with_data_dir(data_dir: &Path) -> PlatformAdapters {
+    let cdp = Arc::new(CdpBrowserBackend::auto_detect_with_profile_dir(
+        data_dir.join("browser_profile"),
+    ));
+    let browser: Option<Arc<dyn BrowserBackend>> = if cdp.is_available() {
+        Some(cdp)
+    } else {
+        None
+    };
+    PlatformAdapters {
+        platform_name: format!("desktop-{}", std::env::consts::OS),
+        browser,
+        device: default_device_backend(),
+        js_sandbox: Some(Arc::new(DesktopNodeJsSandbox::default())),
+        extra_tools: Vec::new(),
+        extra_capabilities: Vec::new(),
+    }
+}
+
+/// 组装桌面/Linux 平台默认插头包（无显式 `data_dir` 时的兼容入口）。
 pub fn desktop_adapters() -> PlatformAdapters {
     let cdp = Arc::new(CdpBrowserBackend::auto_detect());
     let browser: Option<Arc<dyn BrowserBackend>> = if cdp.is_available() {

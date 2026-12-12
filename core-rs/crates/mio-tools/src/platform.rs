@@ -22,6 +22,18 @@ pub struct BrowserTabInfo {
     pub active: bool,
 }
 
+/// 浏览器实例运行态摘要（`status` 查询不得触发冷启动）。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct BrowserSessionStatus {
+    pub running: bool,
+    pub visible: bool,
+    pub desktop_mode: bool,
+    pub backend: String,
+    pub available: bool,
+    pub tabs: Vec<BrowserTabInfo>,
+}
+
 /// 统一无头/嵌入式浏览器后端插座（供 `browser_*` 12 件公共工具壳转发）。
 #[async_trait]
 pub trait BrowserBackend: Send + Sync {
@@ -31,8 +43,55 @@ pub trait BrowserBackend: Send + Sync {
     /// 返回当前实现名称（如 `cdp-desktop` / `android-webview`）。
     fn backend_name(&self) -> &str;
 
+    /// 查询当前浏览器实例运行态（严禁在未启动时拉起进程）。
+    async fn session_status(&self) -> Result<BrowserSessionStatus, String> {
+        let tabs = self.list_tabs().await.unwrap_or_default();
+        Ok(BrowserSessionStatus {
+            running: !tabs.is_empty(),
+            visible: false,
+            desktop_mode: true,
+            backend: self.backend_name().to_string(),
+            available: self.is_available(),
+            tabs,
+        })
+    }
+
+    /// 启动或复用浏览器实例：`desktop` 控制桌面/移动版 UA 视口，`reveal` 控制是否弹出可见窗口。
+    async fn start_session(
+        &self,
+        url: Option<&str>,
+        _desktop: Option<bool>,
+        _reveal: bool,
+    ) -> Result<BrowserTabInfo, String> {
+        self.open(url.unwrap_or("about:blank")).await
+    }
+
+    /// 关闭整个浏览器实例并释放进程资源（保留持久化用户配置与 Cookie）。
+    async fn close_session(&self) -> Result<String, String> {
+        let tabs = self.list_tabs().await.unwrap_or_default();
+        for t in &tabs {
+            let _ = self.close(Some(&t.tab_id)).await;
+        }
+        Ok(format!("已关闭全部浏览器标签页（共 {} 个）。", tabs.len()))
+    }
+
     async fn open(&self, url: &str) -> Result<BrowserTabInfo, String>;
+    async fn open_with_options(
+        &self,
+        url: &str,
+        _desktop: Option<bool>,
+    ) -> Result<BrowserTabInfo, String> {
+        self.open(url).await
+    }
     async fn navigate(&self, tab_id: Option<&str>, url: &str) -> Result<BrowserTabInfo, String>;
+    async fn navigate_with_options(
+        &self,
+        tab_id: Option<&str>,
+        url: &str,
+        _desktop: Option<bool>,
+    ) -> Result<BrowserTabInfo, String> {
+        self.navigate(tab_id, url).await
+    }
     async fn snapshot(&self, tab_id: Option<&str>) -> Result<String, String>;
     async fn click(&self, tab_id: Option<&str>, selector: &str) -> Result<String, String>;
     async fn type_text(

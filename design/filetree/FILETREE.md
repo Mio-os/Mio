@@ -151,5 +151,5 @@ MineChat/
 
 | 目录 / Crate | 职责 | 关键入口 |
 |---|---|---|
-| `platforms/desktop`（`mio-platform-desktop`） | 桌面三端（Windows / macOS / Linux）通用平台插头：Node `--permission` 沙箱、`tokio-tungstenite` 异步 CDP 无头浏览器（自动探测 Chrome/Edge），并在 Windows 编译目标下自动挂载 `mio-platform-windows` 与 DPAPI 主密钥保护器 | `lib.rs`、`cdp_browser.rs` |
+| `platforms/desktop`（`mio-platform-desktop`） | 桌面三端（Windows / macOS / Linux）通用平台插头：Node `--permission` 沙箱、`tokio-tungstenite` 持久长连接 CDP 浏览器（无头/`reveal` 可见窗、持久化 `<data_dir>/browser_profile`、`stderr`+`DevToolsActivePort` 秒级启动与进程树清理），并在 Windows 编译目标下自动挂载 `mio-platform-windows` 与 DPAPI 主密钥保护器 | `lib.rs`、`cdp_browser.rs`、`cdp_process.rs` |
 | `platforms/windows`（`mio-platform-windows`） | Windows 专属纯原生 Win32/COM 平台插头（零 PowerShell 冷启）：Per-Monitor DPI V2 GDI 截屏、STA `IUIAutomation` 控件树、`SendInput` 键鼠与组合键、可见窗口/进程管理、无损剪贴板及 DPAPI `CryptProtectData` 主密钥封装（非 Windows 目标零开销空编） | `lib.rs`、`uia.rs`、`screenshot.rs`、`input.rs`、`apps.rs`、`clipboard.rs`、`dpapi.rs`、`dpi.rs` |
