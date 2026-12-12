@@ -122,7 +122,6 @@ class AssistantViewModelTest {
         override suspend fun reorder(
             scope: MemoryScope, category: MemoryCategory, orderedNames: List<String>,
         ) { TODO() }
-        override suspend fun deleteSessionMemory(sessionId: String) { TODO() }
     }
 
     // ChatSelection 构造垫片：只实现构造期同步读的 startupSnapshot。

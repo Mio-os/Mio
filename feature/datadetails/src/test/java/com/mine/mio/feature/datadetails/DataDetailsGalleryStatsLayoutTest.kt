@@ -5,11 +5,14 @@ import android.content.ContextWrapper
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
@@ -79,9 +82,11 @@ class DataDetailsGalleryStatsLayoutTest {
             assertImageRow(4, imageBytes + addedBytes)
 
             openGallery()
-            compose.onNodeWithText("选择").performClick()
             val imageNames = runBlocking { media.images().first().map { media.imageInfo(it.reference).title } }
-            for (name in imageNames) {
+            val first = imageNames.first()
+            waitForText(first)
+            compose.onNodeWithText(first).performTouchInput { longClick() }
+            for (name in imageNames.drop(1)) {
                 waitForText(name)
                 compose.onNodeWithText(name).performClick()
             }
@@ -136,7 +141,9 @@ class DataDetailsGalleryStatsLayoutTest {
 
     private fun openGallery() {
         compose.onNode(imageRow).performClick()
-        waitForText("选择")
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodes(hasContentDescription("导入图片")).fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     private fun assertImageRow(count: Int, bytes: Long) {
