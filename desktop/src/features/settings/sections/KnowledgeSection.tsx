@@ -1,15 +1,23 @@
 import { useEffect, useRef, useState } from "react";
 import type { KnowledgeBase, KnowledgeDocument, KnowledgeSearchHit } from "@/api/configTypes";
+import type { ModelInfo } from "@/api/types";
 import { CardGroup } from "@/designsystem/components/CardGroup";
 import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { ListRow } from "@/designsystem/components/ListRow";
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
+import { SegmentedPill, type SegmentedOption } from "@/designsystem/components/SegmentedPill";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useNodeStore } from "@/store/nodeStore";
 import { FIELD_CLS, FieldLabel, GHOST_BTN_CLS, PRIMARY_BTN_CLS, StatusBanner } from "@/designsystem";
 import { DisconnectedCard } from "@/shared/node/DisconnectedCard";
+
+type KbDetailTab = "docs" | "config";
+const DETAIL_TABS: readonly SegmentedOption<KbDetailTab>[] = [
+  { value: "docs", label: "文档与检索" },
+  { value: "config", label: "知识库配置" },
+];
 
 interface KnowledgeSectionProps {
   createSignal: number;
@@ -21,9 +29,15 @@ interface KnowledgeSectionProps {
 export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
   const client = useNodeStore((s) => s.client);
   const [bases, setBases] = useState<KnowledgeBase[]>([]);
+  const [models, setModels] = useState<ModelInfo[]>([]);
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState("");
+  const [newEmbeddingId, setNewEmbeddingId] = useState("");
+  const [newRerankId, setNewRerankId] = useState("");
   const [activeBase, setActiveBase] = useState<KnowledgeBase | null>(null);
+  const [detailTab, setDetailTab] = useState<KbDetailTab>("docs");
+  const [configDraft, setConfigDraft] = useState<KnowledgeBase | null>(null);
+  const [savingConfig, setSavingConfig] = useState(false);
   const [docs, setDocs] = useState<KnowledgeDocument[]>([]);
   const [staleCount, setStaleCount] = useState(0);
   const [renamingDoc, setRenamingDoc] = useState<{ id: string; name: string } | null>(null);
@@ -37,7 +51,12 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
 
   async function reload() {
     if (!client) return;
-    setBases(await client.listKnowledgeBases());
+    const [bList, mList] = await Promise.all([
+      client.listKnowledgeBases(),
+      client.listModels().catch(() => [] as ModelInfo[]),
+    ]);
+    setBases(bList);
+    setModels(mList);
   }
 
   useEffect(() => {
@@ -48,12 +67,17 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
   useEffect(() => {
     if (createSignal > lastSignalRef.current) {
       setNewName("");
+      setNewEmbeddingId(models.find((m) => m.type === "EMBEDDING")?.id ?? "");
+      setNewRerankId("");
       setCreateOpen(true);
     }
     lastSignalRef.current = createSignal;
-  }, [createSignal]);
+  }, [createSignal, models]);
 
   if (!client) return <DisconnectedCard />;
+
+  const embeddingModels = models.filter((m) => m.type === "EMBEDDING");
+  const rerankModels = models.filter((m) => m.type === "RERANK");
 
   async function refreshActiveBase(baseId: string) {
     if (!client) return;
@@ -68,6 +92,8 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
   async function openDetail(kb: KnowledgeBase) {
     if (!client) return;
     setActiveBase(kb);
+    setConfigDraft({ ...kb });
+    setDetailTab("docs");
     setQuery("");
     setHits([]);
     setRenamingDoc(null);
@@ -79,15 +105,39 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
     await client.upsertKnowledgeBase({
       id: `kb-${Date.now()}`,
       name: newName.trim(),
-      embeddingModelId: "",
-      rerankModelId: "",
+      embeddingModelId: newEmbeddingId,
+      rerankModelId: newRerankId,
       topK: 5,
       threshold: 0.5,
+      dimensions: null,
       createdAt: Date.now(),
     });
     setCreateOpen(false);
     await reload();
     setNotice("已新建知识库");
+  }
+
+  async function handleSaveConfig() {
+    if (!client || !configDraft || !configDraft.name.trim()) return;
+    setSavingConfig(true);
+    setError(null);
+    try {
+      const saved = await client.upsertKnowledgeBase({
+        ...configDraft,
+        name: configDraft.name.trim(),
+        topK: Math.max(1, Math.min(50, Math.round(configDraft.topK || 5))),
+        threshold: Math.max(0, Math.min(1, Number(configDraft.threshold) || 0)),
+      });
+      setActiveBase(saved);
+      setConfigDraft({ ...saved });
+      await reload();
+      await refreshActiveBase(saved.id);
+      setNotice("知识库配置已保存");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSavingConfig(false);
+    }
   }
 
   async function handleUploadFile(file: File) {
@@ -165,6 +215,34 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
               className={FIELD_CLS}
             />
           </FieldLabel>
+          <FieldLabel label="Embedding 嵌入模型">
+            <select
+              value={newEmbeddingId}
+              onChange={(e) => setNewEmbeddingId(e.target.value)}
+              className={FIELD_CLS}
+            >
+              <option value="">暂不绑定（稍后配置）</option>
+              {embeddingModels.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name || m.wireId}
+                </option>
+              ))}
+            </select>
+          </FieldLabel>
+          <FieldLabel label="Rerank 重排模型（可选）">
+            <select
+              value={newRerankId}
+              onChange={(e) => setNewRerankId(e.target.value)}
+              className={FIELD_CLS}
+            >
+              <option value="">不使用重排</option>
+              {rerankModels.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name || m.wireId}
+                </option>
+              ))}
+            </select>
+          </FieldLabel>
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setCreateOpen(false)} className={GHOST_BTN_CLS}>
               取消
@@ -188,14 +266,119 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
       >
         {activeBase && (
           <>
-            <div className="flex h-[52px] items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
+            <div className="flex h-[52px] items-center justify-between gap-2 border-b border-[var(--mio-border)]/70 pl-5 pr-3">
               <span className="truncate text-[15px] font-semibold text-[var(--mio-text)]">
                 {activeBase.name}
               </span>
-              <IconButton label="关闭" size="sm" onClick={() => setActiveBase(null)}>
-                <AppIcons.Close className="h-4 w-4" />
-              </IconButton>
+              <div className="flex shrink-0 items-center gap-2">
+                <SegmentedPill
+                  value={detailTab}
+                  options={DETAIL_TABS}
+                  onChange={setDetailTab}
+                  size="sm"
+                />
+                <IconButton label="关闭" size="sm" onClick={() => setActiveBase(null)}>
+                  <AppIcons.Close className="h-4 w-4" />
+                </IconButton>
+              </div>
             </div>
+            {detailTab === "config" && configDraft ? (
+              <div className="flex max-h-[72vh] flex-col gap-3.5 overflow-y-auto p-5">
+                <FieldLabel label="知识库名称">
+                  <input
+                    value={configDraft.name}
+                    onChange={(e) => setConfigDraft({ ...configDraft, name: e.target.value })}
+                    className={FIELD_CLS}
+                  />
+                </FieldLabel>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <FieldLabel label="Embedding 嵌入模型">
+                    <select
+                      value={configDraft.embeddingModelId}
+                      onChange={(e) =>
+                        setConfigDraft({ ...configDraft, embeddingModelId: e.target.value })
+                      }
+                      className={FIELD_CLS}
+                    >
+                      <option value="">未绑定</option>
+                      {embeddingModels.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name || m.wireId}
+                        </option>
+                      ))}
+                    </select>
+                  </FieldLabel>
+                  <FieldLabel label="Rerank 重排模型">
+                    <select
+                      value={configDraft.rerankModelId}
+                      onChange={(e) =>
+                        setConfigDraft({ ...configDraft, rerankModelId: e.target.value })
+                      }
+                      className={FIELD_CLS}
+                    >
+                      <option value="">不使用重排</option>
+                      {rerankModels.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name || m.wireId}
+                        </option>
+                      ))}
+                    </select>
+                  </FieldLabel>
+                </div>
+                <div className="grid grid-cols-3 gap-3">
+                  <FieldLabel label="召回 TopK">
+                    <input
+                      type="number"
+                      min={1}
+                      max={50}
+                      value={configDraft.topK}
+                      onChange={(e) =>
+                        setConfigDraft({ ...configDraft, topK: Number(e.target.value) || 5 })
+                      }
+                      className={FIELD_CLS}
+                    />
+                  </FieldLabel>
+                  <FieldLabel label="相似度阈值 (0-1)">
+                    <input
+                      type="number"
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={configDraft.threshold}
+                      onChange={(e) =>
+                        setConfigDraft({ ...configDraft, threshold: Number(e.target.value) || 0 })
+                      }
+                      className={FIELD_CLS}
+                    />
+                  </FieldLabel>
+                  <FieldLabel label="向量维度（可选）">
+                    <input
+                      type="number"
+                      min={64}
+                      value={configDraft.dimensions ?? ""}
+                      onChange={(e) =>
+                        setConfigDraft({
+                          ...configDraft,
+                          dimensions: e.target.value === "" ? null : Number(e.target.value),
+                        })
+                      }
+                      placeholder="模型默认"
+                      className={FIELD_CLS}
+                    />
+                  </FieldLabel>
+                </div>
+                <div className="flex justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={savingConfig || !configDraft.name.trim()}
+                    onClick={() => void handleSaveConfig()}
+                    className={PRIMARY_BTN_CLS}
+                  >
+                    {savingConfig ? "保存中…" : "保存配置"}
+                  </button>
+                </div>
+              </div>
+            ) : (
             <div className="flex max-h-[72vh] flex-col gap-4 overflow-y-auto p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
@@ -334,6 +517,7 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
                 ))}
               </div>
             </div>
+            )}
           </>
         )}
       </ModalDialog>

@@ -1,3 +1,5 @@
+import type { ComfyWorkflow } from "./creationTypes";
+
 /**
  * 全站后台配置、运维、资产与统计域 DTO（严格对齐 `core/model/*.kt` 与 `core/server-api` 线缆字段）。
  */
@@ -58,6 +60,7 @@ export interface AdvancedImageProfile {
   aspectRatio: string;
   protocol: AdvancedImageProtocol;
   path: string;
+  workflow?: ComfyWorkflow | null;
 }
 
 export interface AdvancedImageAccess {
@@ -77,6 +80,7 @@ export interface VideoProfile {
   duration?: number | null;
   resolution?: string | null;
   path: string;
+  workflow?: ComfyWorkflow | null;
 }
 
 export interface VideoAccess {

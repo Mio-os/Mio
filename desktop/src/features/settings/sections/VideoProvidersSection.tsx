@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { VideoProfile, VideoProtocol } from "@/api/configTypes";
+import type { ComfyWorkflow } from "@/api/creationTypes";
 import { CardGroup } from "@/designsystem/components/CardGroup";
 import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
 import { EmptyState } from "@/designsystem/components/EmptyState";
@@ -33,6 +34,9 @@ export function VideoProvidersSection({ createSignal }: VideoProvidersSectionPro
   const client = useNodeStore((s) => s.client);
   const [list, setList] = useState<VideoProfile[]>([]);
   const [draft, setDraft] = useState<{ profile: VideoProfile; apiKey: string } | null>(null);
+  const [comfyGraphJson, setComfyGraphJson] = useState("{}");
+  const [comfyBusy, setComfyBusy] = useState(false);
+  const [comfyMsg, setComfyMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<VideoProfile | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -81,16 +85,71 @@ export function VideoProvidersSection({ createSignal }: VideoProvidersSectionPro
   async function openEdit(item: VideoProfile) {
     if (!client) return;
     const access = await client.getVideoProfileAccess(item.id).catch(() => null);
-    setDraft({ profile: { ...item }, apiKey: access?.apiKey ?? "" });
+    const mergedProfile = access?.profile ? { ...item, ...access.profile } : { ...item };
+    setComfyMsg(null);
+    setComfyGraphJson(
+      mergedProfile.workflow ? JSON.stringify(mergedProfile.workflow, null, 2) : "{}",
+    );
+    setDraft({ profile: mergedProfile, apiKey: access?.apiKey ?? "" });
+  }
+
+  async function handleVerifyComfy() {
+    if (!client || !draft) return;
+    let graph: Record<string, unknown>;
+    try {
+      const parsed = JSON.parse(comfyGraphJson || "{}");
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        throw new Error("工作流必须是 JSON 对象");
+      }
+      graph = parsed as Record<string, unknown>;
+    } catch (e) {
+      setError(`ComfyUI 工作流 JSON 解析失败：${e instanceof Error ? e.message : String(e)}`);
+      return;
+    }
+    setComfyBusy(true);
+    setComfyMsg(null);
+    setError(null);
+    try {
+      const res = await client.verifyComfyProfile(draft.profile.baseUrl, draft.apiKey, graph);
+      const summary =
+        typeof res === "string"
+          ? res
+          : res && typeof res === "object"
+            ? JSON.stringify(res).slice(0, 160)
+            : "通过";
+      setComfyMsg(`工作流校验完成：${summary}`);
+    } catch (e) {
+      setError(`ComfyUI 工作流校验失败：${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setComfyBusy(false);
+    }
   }
 
   async function handleSave() {
     if (!client || !draft || !draft.profile.name.trim()) return;
+    let nextWorkflow: ComfyWorkflow | null | undefined = draft.profile.workflow;
+    if (draft.profile.protocol === "COMFYUI") {
+      const trimmed = comfyGraphJson.trim();
+      if (trimmed && trimmed !== "{}") {
+        try {
+          const parsed = JSON.parse(trimmed);
+          if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+            throw new Error("工作流必须是 JSON 对象");
+          }
+          nextWorkflow = parsed as ComfyWorkflow;
+        } catch (e) {
+          setError(`ComfyUI 工作流 JSON 解析失败：${e instanceof Error ? e.message : String(e)}`);
+          return;
+        }
+      }
+    } else {
+      nextWorkflow = null;
+    }
     setBusy(true);
     setError(null);
     try {
       await client.saveVideoProfile(
-        { ...draft.profile, name: draft.profile.name.trim() },
+        { ...draft.profile, name: draft.profile.name.trim(), workflow: nextWorkflow },
         draft.apiKey.trim(),
       );
       setDraft(null);
@@ -168,6 +227,7 @@ export function VideoProvidersSection({ createSignal }: VideoProvidersSectionPro
                 <FieldLabel label="视频协议">
                   <select
                     value={draft.profile.protocol}
+                    disabled={list.some((x) => x.id === draft.profile.id)}
                     onChange={(e) => {
                       const nextProto = e.target.value as VideoProtocol;
                       const meta = VIDEO_PROTOCOLS.find((x) => x.value === nextProto) ?? VIDEO_PROTOCOLS[0];
@@ -182,7 +242,7 @@ export function VideoProvidersSection({ createSignal }: VideoProvidersSectionPro
                         },
                       });
                     }}
-                    className={FIELD_CLS}
+                    className={`${FIELD_CLS} disabled:opacity-60`}
                   >
                     {VIDEO_PROTOCOLS.map((p) => (
                       <option key={p.value} value={p.value}>
@@ -242,15 +302,51 @@ export function VideoProvidersSection({ createSignal }: VideoProvidersSectionPro
                 </FieldLabel>
               </div>
 
-              <FieldLabel label="Base URL">
-                <input
-                  value={draft.profile.baseUrl}
-                  onChange={(e) =>
-                    setDraft({ ...draft, profile: { ...draft.profile, baseUrl: e.target.value } })
-                  }
-                  className={`${FIELD_CLS} font-mono`}
-                />
-              </FieldLabel>
+              {protoMeta.durations.length > 0 && (
+                <FieldLabel label="默认时长（秒）">
+                  <select
+                    value={draft.profile.duration ?? ""}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        profile: {
+                          ...draft.profile,
+                          duration: e.target.value ? Number(e.target.value) : null,
+                        },
+                      })
+                    }
+                    className={FIELD_CLS}
+                  >
+                    <option value="">默认</option>
+                    {protoMeta.durations.map((sec) => (
+                      <option key={sec} value={sec}>
+                        {sec} 秒
+                      </option>
+                    ))}
+                  </select>
+                </FieldLabel>
+              )}
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1.5fr_1fr]">
+                <FieldLabel label="Base URL">
+                  <input
+                    value={draft.profile.baseUrl}
+                    onChange={(e) =>
+                      setDraft({ ...draft, profile: { ...draft.profile, baseUrl: e.target.value } })
+                    }
+                    className={`${FIELD_CLS} font-mono`}
+                  />
+                </FieldLabel>
+                <FieldLabel label="请求路径（可选）">
+                  <input
+                    value={draft.profile.path}
+                    onChange={(e) =>
+                      setDraft({ ...draft, profile: { ...draft.profile, path: e.target.value } })
+                    }
+                    className={`${FIELD_CLS} font-mono`}
+                  />
+                </FieldLabel>
+              </div>
 
               <FieldLabel label="API Key">
                 <input
@@ -260,6 +356,34 @@ export function VideoProvidersSection({ createSignal }: VideoProvidersSectionPro
                   className={`${FIELD_CLS} font-mono`}
                 />
               </FieldLabel>
+
+              {draft.profile.protocol === "COMFYUI" && (
+                <div className="flex flex-col gap-2 rounded-[12px] border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[12px] font-medium text-[var(--mio-text)]">
+                      ComfyUI 视频工作流 JSON
+                    </span>
+                    <button
+                      type="button"
+                      disabled={comfyBusy || !draft.profile.baseUrl.trim()}
+                      onClick={() => void handleVerifyComfy()}
+                      className={GHOST_BTN_CLS}
+                    >
+                      {comfyBusy ? "校验中…" : "校验工作流"}
+                    </button>
+                  </div>
+                  <textarea
+                    rows={4}
+                    value={comfyGraphJson}
+                    onChange={(e) => setComfyGraphJson(e.target.value)}
+                    placeholder='{"output":"9","parameters":[...]}'
+                    className={`${FIELD_CLS} resize-y font-mono text-[11.5px]`}
+                  />
+                  {comfyMsg && (
+                    <div className="text-[11.5px] text-[var(--mio-accent)]">{comfyMsg}</div>
+                  )}
+                </div>
+              )}
 
               <div className="flex justify-end gap-2 pt-1">
                 <button type="button" onClick={() => setDraft(null)} className={GHOST_BTN_CLS}>

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import type { MemoryCategory, MemoryFile, MemoryScope } from "@/api/configTypes";
+import type { MemoryCategory, MemoryFile, MemoryScope, TavernPreset } from "@/api/configTypes";
+import type { ModelInfo, SessionConfig } from "@/api/types";
 import { CardGroup } from "@/designsystem/components/CardGroup";
 import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
 import { EmptyState } from "@/designsystem/components/EmptyState";
@@ -7,6 +8,7 @@ import { IconButton } from "@/designsystem/components/IconButton";
 import { ListRow } from "@/designsystem/components/ListRow";
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
 import { SegmentedPill, type SegmentedOption } from "@/designsystem/components/SegmentedPill";
+import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
@@ -39,6 +41,9 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
   const [editing, setEditing] = useState<{ name: string; content: string } | null>(null);
   const [confirmClearScope, setConfirmClearScope] = useState(false);
   const [deleteFileTarget, setDeleteFileTarget] = useState<MemoryFile | null>(null);
+  const [globalCfg, setGlobalCfg] = useState<SessionConfig>({});
+  const [models, setModels] = useState<ModelInfo[]>([]);
+  const [presets, setPresets] = useState<TavernPreset[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const lastSignalRef = useRef(createSignal);
@@ -58,6 +63,19 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
     setFiles(all.filter((f) => f.category === category));
     setExtraScopes(nonGlobal);
   }
+
+  useEffect(() => {
+    if (!client) return;
+    Promise.all([
+      client.getGlobalConfig().catch(() => ({} as SessionConfig)),
+      client.listModels().catch(() => [] as ModelInfo[]),
+      client.listPresets().catch(() => [] as TavernPreset[]),
+    ]).then(([c, m, p]) => {
+      setGlobalCfg(c);
+      setModels(m);
+      setPresets(p);
+    });
+  }, [client]);
 
   useEffect(() => {
     if (!client) return;
@@ -123,10 +141,67 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
     }
   }
 
+  async function patchExtractCfg(patch: Partial<SessionConfig>) {
+    if (!client) return;
+    const merged = { ...globalCfg, ...patch };
+    setGlobalCfg(merged);
+    try {
+      const saved = await client.updateGlobalConfig(merged);
+      setGlobalCfg(saved);
+      useChatStore.setState({ globalConfig: saved });
+      setNotice("全局记忆提取配置已保存");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
   const allScopes: MemoryScope[] = [GLOBAL_MEMORY_SCOPE, ...extraScopes];
+  const chatModels = models.filter((m) => m.type === "CHAT");
 
   return (
     <div className="flex flex-col gap-4">
+      {scope.type === "GLOBAL" && (
+        <CardGroup title="全局记忆提取策略" bodyClassName="flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-[13px] text-[var(--mio-text)]">每轮对话后自动提取记忆</span>
+            <TactileSwitch
+              checked={globalCfg.memoryAutoExtract ?? false}
+              onChange={(v) => void patchExtractCfg({ memoryAutoExtract: v })}
+              label="每轮对话后自动提取记忆"
+            />
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <FieldLabel label="记忆提取模型">
+              <select
+                value={globalCfg.memoryExtractModelId ?? ""}
+                onChange={(e) => void patchExtractCfg({ memoryExtractModelId: e.target.value })}
+                className={FIELD_CLS}
+              >
+                <option value="">跟随当前聊天模型</option>
+                {chatModels.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name || m.wireId}
+                  </option>
+                ))}
+              </select>
+            </FieldLabel>
+            <FieldLabel label="记忆提取预设">
+              <select
+                value={globalCfg.memoryExtractPresetId ?? ""}
+                onChange={(e) => void patchExtractCfg({ memoryExtractPresetId: e.target.value })}
+                className={FIELD_CLS}
+              >
+                <option value="">跟随默认提取预设</option>
+                {presets.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name || p.id}
+                  </option>
+                ))}
+              </select>
+            </FieldLabel>
+          </div>
+        </CardGroup>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2">
           <SegmentedPill value={category} options={CAT_OPTS} onChange={setCategory} size="sm" />

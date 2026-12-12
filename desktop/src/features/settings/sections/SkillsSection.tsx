@@ -26,6 +26,7 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [editingSkill, setEditingSkill] = useState<string | null>(null);
+  const [bundledPreview, setBundledPreview] = useState<{ name: string; content: string } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<SkillSummary | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -115,9 +116,16 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
             <ListRow
               key={b.id}
               appearance="grouped"
+              onClick={() =>
+                void client
+                  .readBundledSkill(b.id)
+                  .then((content) => setBundledPreview({ name: b.name, content }))
+                  .catch((e) => setError(e instanceof Error ? e.message : String(e)))
+              }
               leading={<AppIcons.Skill className="h-[18px] w-[18px] text-[var(--mio-text-muted)]" />}
               title={b.name}
               subtitle={b.description || undefined}
+              trailing={<AppIcons.ChevronRight className="h-4 w-4 text-[var(--mio-text-muted)]" />}
             />
           ))}
         </CardGroup>
@@ -164,6 +172,28 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
         onClose={() => setEditingSkill(null)}
         onSaved={(msg) => setNotice(msg)}
       />
+
+      <ModalDialog
+        open={bundledPreview !== null}
+        onClose={() => setBundledPreview(null)}
+        maxWidthClass="max-w-[600px]"
+      >
+        {bundledPreview && (
+          <>
+            <div className="flex h-[52px] items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
+              <span className="truncate text-[15px] font-semibold text-[var(--mio-text)]">
+                内置技能 · {bundledPreview.name}
+              </span>
+              <IconButton label="关闭" size="sm" onClick={() => setBundledPreview(null)}>
+                <AppIcons.Close className="h-4 w-4" />
+              </IconButton>
+            </div>
+            <pre className="mio-scroll-reserved max-h-[70vh] select-text whitespace-pre-wrap p-5 font-mono text-[12px] leading-relaxed text-[var(--mio-text)]">
+              {bundledPreview.content || "（空内容）"}
+            </pre>
+          </>
+        )}
+      </ModalDialog>
 
       <ConfirmDialog
         open={deleteTarget !== null}

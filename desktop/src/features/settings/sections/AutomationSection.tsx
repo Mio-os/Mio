@@ -1,31 +1,50 @@
 import { useEffect, useRef, useState } from "react";
-import type { AutomationTask, AutomationTrigger } from "@/api/configTypes";
+import type { AutomationTask, AutomationTrigger, TavernPreset } from "@/api/configTypes";
+import type { ModelInfo } from "@/api/types";
 import { CardGroup } from "@/designsystem/components/CardGroup";
 import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { ListRow } from "@/designsystem/components/ListRow";
-import { ModalDialog } from "@/designsystem/components/ModalDialog";
 import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { GHOST_BTN_CLS, StatusBanner } from "@/designsystem";
+import { DisconnectedCard } from "@/shared/node/DisconnectedCard";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
-import { FIELD_CLS, FieldLabel, GHOST_BTN_CLS, PRIMARY_BTN_CLS, StatusBanner } from "@/designsystem";
-import { DisconnectedCard } from "@/shared/node/DisconnectedCard";
+import { AutomationEditorModal } from "./AutomationEditorModal";
 
-function formatTrigger(t?: AutomationTrigger): string {
+const WEEK_TEXT: Record<number, string> = {
+  1: "周一",
+  2: "周二",
+  3: "周三",
+  4: "周四",
+  5: "周五",
+  6: "周六",
+  7: "周日",
+};
+
+export function formatAutomationTrigger(t?: AutomationTrigger): string {
   if (!t) return "手动触发";
   switch (t.type) {
     case "daily":
       return `每日 ${t.time}`;
+    case "weekly":
+      return `每${(t.weekdays ?? []).map((d) => WEEK_TEXT[d] ?? `周${d}`).join("/")} ${t.time}`;
     case "every":
-      return `每 ${t.intervalSeconds}s`;
+      return t.intervalSeconds >= 3600 && t.intervalSeconds % 3600 === 0
+        ? `每 ${t.intervalSeconds / 3600} 小时`
+        : t.intervalSeconds >= 60 && t.intervalSeconds % 60 === 0
+          ? `每 ${t.intervalSeconds / 60} 分钟`
+          : `每 ${t.intervalSeconds} 秒`;
     case "cron":
       return `Cron: ${t.expression}`;
     case "rounds":
-      return `每 ${t.everyNTurns} 轮`;
-    default:
-      return t.type;
+      return `每 ${t.everyNTurns} 轮对话`;
+    case "at":
+      return `定时 ${new Date(t.instant).toLocaleString()}`;
+    case "after":
+      return `延迟 ${t.delaySeconds} 秒`;
   }
 }
 
@@ -34,15 +53,17 @@ interface AutomationSectionProps {
 }
 
 /**
- * 设置分区：自动化任务（新建/编辑/复制/切换作用域/查看执行错误/立即触发/启停/删除）。
+ * 设置分区：自动化任务（全 7 类触发器 / 执行方式 / 绑定 / 复制 / 作用域切换 / 立即触发 / 确认删除）。
  */
 export function AutomationSection({ createSignal }: AutomationSectionProps) {
   const client = useNodeStore((s) => s.client);
   const activeSessionId = useChatStore((s) => s.activeSessionId);
+  const sessions = useChatStore((s) => s.sessions);
   const [tasks, setTasks] = useState<AutomationTask[]>([]);
-  const [editing, setEditing] = useState<AutomationTask | null>(null);
+  const [models, setModels] = useState<ModelInfo[]>([]);
+  const [presets, setPresets] = useState<TavernPreset[]>([]);
+  const [editing, setEditing] = useState<{ task: AutomationTask; isNew: boolean } | null>(null);
   const [execError, setExecError] = useState<string | null>(null);
-  const [dailyTime, setDailyTime] = useState("09:00");
   const [deleteTarget, setDeleteTarget] = useState<AutomationTask | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -50,7 +71,14 @@ export function AutomationSection({ createSignal }: AutomationSectionProps) {
 
   async function reload() {
     if (!client) return;
-    setTasks(await client.listAutomations());
+    const [tList, mList, pList] = await Promise.all([
+      client.listAutomations(),
+      client.listModels().catch(() => [] as ModelInfo[]),
+      client.listPresets().catch(() => [] as TavernPreset[]),
+    ]);
+    setTasks(tList);
+    setModels(mList);
+    setPresets(pList);
   }
 
   useEffect(() => {
@@ -61,25 +89,27 @@ export function AutomationSection({ createSignal }: AutomationSectionProps) {
   useEffect(() => {
     if (createSignal > lastSignalRef.current) {
       const now = Date.now();
-      setDailyTime("09:00");
       setExecError(null);
       setEditing({
-        id: `auto-${now}`,
-        title: "",
-        kind: "USER",
-        enabled: true,
-        triggers: [{ type: "daily", time: "09:00", zone: "Asia/Shanghai" }],
-        anchorType: "GLOBAL",
-        anchorId: "",
-        execution: "CHILD",
-        modelId: "",
-        presetId: "",
-        toolGroups: [],
-        recurring: true,
-        createdAt: now,
-        updatedAt: now,
-        runCount: 0,
-        prompt: "",
+        isNew: true,
+        task: {
+          id: `auto-${now}`,
+          title: "",
+          kind: "USER",
+          enabled: true,
+          triggers: [{ type: "daily", time: "09:00", zone: "Asia/Shanghai" }],
+          anchorType: "GLOBAL",
+          anchorId: "",
+          execution: "CHILD",
+          modelId: "",
+          presetId: "",
+          toolGroups: [],
+          recurring: true,
+          createdAt: now,
+          updatedAt: now,
+          runCount: 0,
+          prompt: "",
+        },
       });
     }
     lastSignalRef.current = createSignal;
@@ -88,9 +118,7 @@ export function AutomationSection({ createSignal }: AutomationSectionProps) {
   if (!client) return <DisconnectedCard />;
 
   function openEdit(t: AutomationTask) {
-    const first = t.triggers[0];
-    setDailyTime(first && first.type === "daily" ? first.time : "09:00");
-    setEditing({ ...t });
+    setEditing({ isNew: false, task: { ...t } });
     setExecError(null);
     if (client && t.anchorType === "SESSION" && t.anchorId) {
       void client
@@ -100,22 +128,12 @@ export function AutomationSection({ createSignal }: AutomationSectionProps) {
     }
   }
 
-  async function handleSave() {
-    if (!client || !editing || !editing.title.trim()) return;
+  async function handleSave(next: AutomationTask) {
+    if (!client) return;
     setError(null);
     setNotice(null);
     try {
-      const nextTriggers: AutomationTrigger[] =
-        editing.triggers.length > 0 && editing.triggers[0].type !== "daily"
-          ? editing.triggers
-          : [{ type: "daily", time: dailyTime || "09:00", zone: "Asia/Shanghai" }];
-      await client.upsertAutomation({
-        ...editing,
-        title: editing.title.trim(),
-        prompt: editing.prompt.trim(),
-        triggers: nextTriggers,
-        updatedAt: Date.now(),
-      });
+      await client.upsertAutomation(next);
       setEditing(null);
       await reload();
       setNotice("自动化任务已保存");
@@ -181,7 +199,7 @@ export function AutomationSection({ createSignal }: AutomationSectionProps) {
                   {t.anchorType === "SESSION" ? "会话绑定" : "全局"}
                 </span>
               }
-              subtitle={`${formatTrigger(t.triggers[0])} · 已运行 ${t.runCount} 次`}
+              subtitle={`${formatAutomationTrigger(t.triggers[0])} · 已运行 ${t.runCount} 次`}
               trailing={
                 <>
                   <button
@@ -231,73 +249,21 @@ export function AutomationSection({ createSignal }: AutomationSectionProps) {
         )}
       </CardGroup>
 
-      <ModalDialog open={editing !== null} onClose={() => setEditing(null)} maxWidthClass="max-w-[460px]">
-        {editing && (
-          <>
-            <div className="flex h-[52px] items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
-              <span className="text-[15px] font-semibold text-[var(--mio-text)]">
-                {tasks.some((x) => x.id === editing.id) ? "编辑自动化任务" : "新建自动化任务"}
-              </span>
-              <IconButton label="关闭" size="sm" onClick={() => setEditing(null)}>
-                <AppIcons.Close className="h-4 w-4" />
-              </IconButton>
-            </div>
-            <div className="flex flex-col gap-3.5 p-5">
-              {execError && (
-                <div className="rounded-[10px] border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 py-2 text-[12px] text-[var(--mio-danger)]">
-                  最近执行异常：{execError}
-                </div>
-              )}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_130px]">
-                <FieldLabel label="任务标题">
-                  <input
-                    autoFocus
-                    value={editing.title}
-                    onChange={(e) => setEditing({ ...editing, title: e.target.value })}
-                    className={FIELD_CLS}
-                  />
-                </FieldLabel>
-                <FieldLabel label="每日时刻">
-                  <input
-                    value={dailyTime}
-                    onChange={(e) => setDailyTime(e.target.value)}
-                    placeholder="09:00"
-                    className={`${FIELD_CLS} font-mono`}
-                  />
-                </FieldLabel>
-              </div>
-              <FieldLabel label="触发指令">
-                <textarea
-                  rows={3}
-                  value={editing.prompt}
-                  onChange={(e) => setEditing({ ...editing, prompt: e.target.value })}
-                  className={`${FIELD_CLS} resize-y`}
-                />
-              </FieldLabel>
-              <div className="flex justify-end gap-2 pt-1">
-                <button type="button" onClick={() => setEditing(null)} className={GHOST_BTN_CLS}>
-                  取消
-                </button>
-                <button
-                  type="button"
-                  disabled={!editing.title.trim()}
-                  onClick={() => void handleSave()}
-                  className={PRIMARY_BTN_CLS}
-                >
-                  保存任务
-                </button>
-              </div>
-            </div>
-          </>
-        )}
-      </ModalDialog>
+      <AutomationEditorModal
+        task={editing?.task ?? null}
+        isNew={editing?.isNew ?? false}
+        execError={execError}
+        models={models}
+        presets={presets}
+        sessions={sessions}
+        onClose={() => setEditing(null)}
+        onSave={handleSave}
+      />
 
       <ConfirmDialog
         open={deleteTarget !== null}
         title="删除自动化任务？"
-        description={
-          deleteTarget ? `确定删除自动化任务「${deleteTarget.title}」？` : undefined
-        }
+        description={deleteTarget ? `确定删除自动化任务「${deleteTarget.title}」？` : undefined}
         confirmLabel="删除"
         danger
         onClose={() => setDeleteTarget(null)}

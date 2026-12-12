@@ -130,6 +130,18 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
     if (!client || !editing || !editing.name.trim()) return;
     setError(null);
     setNotice(null);
+    if (editing.transport !== "STDIO" && editing.headersJson.trim()) {
+      try {
+        const parsed = JSON.parse(editing.headersJson.trim());
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          setError("自定义请求头必须是合法 JSON 对象（例如 {\"Authorization\": \"Bearer ...\"}）");
+          return;
+        }
+      } catch (e) {
+        setError(`自定义请求头 JSON 格式错误：${e instanceof Error ? e.message : String(e)}`);
+        return;
+      }
+    }
     try {
       const payload: McpServer = {
         ...editing,
@@ -305,9 +317,21 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
                           {pill.label}
                         </span>
                         {toolCount > 0 && (
-                          <span className="rounded-full bg-[var(--mio-surface-container)] px-2 py-0.5 text-[10.5px] text-[var(--mio-text-muted)]">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const cached = snapshot.cachedTools.filter(
+                                (t) => t.source === s.id || t.group === s.id || t.source === `mcp:${s.id}`,
+                              );
+                              setToolsDialog({
+                                server: s,
+                                tools: cached.length > 0 ? cached : snapshot.cachedTools,
+                              });
+                            }}
+                            className="mio-tactile cursor-pointer rounded-full bg-[var(--mio-surface-container)] px-2 py-0.5 text-[10.5px] text-[var(--mio-accent)]"
+                          >
                             {toolCount} 件工具
-                          </span>
+                          </button>
                         )}
                         {isAuthed && (
                           <span className="rounded-full bg-[var(--mio-accent-soft)]/70 px-2 py-0.5 text-[10.5px] text-[var(--mio-accent-soft-fg)]">
