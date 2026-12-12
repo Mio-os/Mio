@@ -1,67 +1,41 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { BackgroundJobSnapshot } from "@/api/configTypes";
 import type { FlowModuleId, FlowSignal } from "@/api/flowTypes";
 import type { ChatMessage, ChatSession, ModelInfo } from "@/api/types";
 import { EmptyState } from "@/designsystem/components/EmptyState";
-import { EntityCard } from "@/designsystem/components/EntityCard";
+import { IconButton } from "@/designsystem/components/IconButton";
 import { SegmentedPill } from "@/designsystem/components/SegmentedPill";
+import { AppIcons } from "@/designsystem/icons/AppIcons";
 import type { LiveReplyOverlay } from "@/store/chatServerEvents";
-import type { FlowModuleSummary } from "@/store/flowTapStore";
-import { FLOW_MODULE_META } from "./LiveFlowBoard";
+import {
+  buildFlowEdgeKey,
+  type FlowEdgeRecord,
+  type FlowModuleSummary,
+} from "@/store/flowTapStore";
+import {
+  FLOW_MODULE_META,
+  fmtBytes,
+  fmtClock,
+  fmtDuration,
+  PHASE_LABELS,
+  phaseBadgeClass,
+  type PatchbaySelection,
+} from "./flowPatchbayLayout";
 
 interface LiveFlowInspectorProps {
-  selectedModule: FlowModuleId;
+  selection: PatchbaySelection | null;
   activeFlows: FlowSignal[];
+  edgeHistory: Record<string, FlowEdgeRecord>;
   recentFlows: FlowSignal[];
-  summary: FlowModuleSummary;
+  modules: Record<FlowModuleId, FlowModuleSummary>;
   activeModel: ModelInfo | null;
   messages: ChatMessage[];
   liveReply: LiveReplyOverlay | null;
   subagents: ChatSession[];
   jobs: BackgroundJobSnapshot[];
+  onClose: () => void;
+  onSelectFiber: (edgeKey: string) => void;
   onOpenSubagent: (sessionId: string) => void;
-}
-
-const PHASE_LABELS: Record<string, string> = {
-  start: "启动",
-  stream: "推流",
-  wait: "等待",
-  ok: "完成",
-  deny: "拒绝",
-  error: "异常",
-  cancelled: "取消",
-};
-
-function phaseBadgeClass(phase: string): string {
-  if (phase === "start" || phase === "stream") {
-    return "bg-[color-mix(in_srgb,var(--mio-flow-active)_16%,transparent)] text-[var(--mio-flow-active)]";
-  }
-  if (phase === "wait") {
-    return "bg-[color-mix(in_srgb,var(--mio-flow-wait)_18%,transparent)] text-[var(--mio-flow-wait)]";
-  }
-  if (phase === "ok") {
-    return "bg-[var(--mio-success)]/15 text-[var(--mio-success)]";
-  }
-  if (phase === "deny" || phase === "error") {
-    return "bg-[var(--mio-danger-soft)] text-[var(--mio-danger)]";
-  }
-  return "bg-[var(--mio-surface-container)] text-[var(--mio-text-muted)]";
-}
-
-function fmtClock(ts: number): string {
-  if (!ts) return "—";
-  return new Date(ts).toLocaleTimeString([], {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
-}
-
-function fmtBytes(bytes?: number | null): string | null {
-  if (!bytes || bytes <= 0) return null;
-  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-  if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${bytes} B`;
 }
 
 function extractText(parts: ChatMessage["parts"]): string {
@@ -72,39 +46,54 @@ function extractText(parts: ChatMessage["parts"]): string {
     .trim();
 }
 
-function SignalCard({ sig }: { sig: FlowSignal }) {
+function SignalCard({
+  sig,
+  onClick,
+}: {
+  sig: FlowSignal;
+  onClick?: () => void;
+}) {
   const bytesText = fmtBytes(sig.bytes);
   return (
-    <div className="mio-slot-inset rounded-[10px] px-3 py-2 text-[12px]">
+    <div
+      onClick={onClick}
+      className={`mio-slot-inset rounded-[10px] px-3 py-2 text-[11.5px] ${
+        onClick ? "mio-pressable cursor-pointer" : ""
+      }`}
+    >
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5">
-          <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${phaseBadgeClass(sig.phase)}`}>
+          <span
+            className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${phaseBadgeClass(sig.phase)}`}
+          >
             {PHASE_LABELS[sig.phase] ?? sig.phase}
           </span>
-          <span className="truncate font-mono text-[11px] font-medium text-[var(--mio-text)]">
-            {sig.from} → {sig.to}
+          <span className="truncate font-mono text-[10.5px] font-medium text-[var(--mio-text)]">
+            {sig.fromPort ? `${sig.from}:${sig.fromPort}` : sig.from} →{" "}
+            {sig.toPort ? `${sig.to}:${sig.toPort}` : sig.to}
           </span>
-          {sig.subTarget && (
-            <span className="shrink-0 rounded bg-[var(--mio-accent-soft)]/70 px-1.5 py-0.2 font-mono text-[10px] text-[var(--mio-accent-soft-fg)]">
-              {sig.subTarget}
-            </span>
-          )}
         </div>
-        <span className="shrink-0 font-mono text-[10.5px] text-[var(--mio-text-muted)]">
-          {sig.durationMs != null && sig.durationMs > 0 ? `${sig.durationMs}ms · ` : ""}
+        <span className="shrink-0 font-mono text-[10px] text-[var(--mio-text-muted)]">
+          {sig.durationMs != null && sig.durationMs > 0 ? `${fmtDuration(sig.durationMs)} · ` : ""}
           {fmtClock(sig.ts)}
         </span>
       </div>
+
       <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[var(--mio-text)]">
         <span className="truncate">{sig.label || "数据流脉冲"}</span>
-        <span className="font-mono text-[10.5px] text-[var(--mio-text-muted)]">
-          {[bytesText, sig.count != null && sig.count > 0 ? `${sig.count} 条` : null]
+        <span className="font-mono text-[10px] text-[var(--mio-text-muted)]">
+          {[
+            sig.subTarget,
+            bytesText,
+            sig.count != null && sig.count > 0 ? `${sig.count} 条` : null,
+          ]
             .filter(Boolean)
             .join(" · ")}
         </span>
       </div>
+
       {sig.detail && (
-        <div className="mt-1 line-clamp-3 rounded-[7px] bg-[var(--mio-bg)]/70 px-2 py-1 font-mono text-[10.5px] text-[var(--mio-text-muted)]">
+        <div className="mio-selectable mt-1.5 max-h-[84px] overflow-y-auto rounded-[7px] bg-[var(--mio-bg)]/70 px-2 py-1 font-mono text-[10.5px] break-all text-[var(--mio-text-muted)]">
           {sig.detail}
         </div>
       )}
@@ -113,128 +102,292 @@ function SignalCard({ sig }: { sig: FlowSignal }) {
 }
 
 /**
- * 活体数据流右侧实时透视器：
- * - 「模块透视」：聚焦选中模块当前在飞流、执行舱子目标、真实载荷与近期记录；
- * - 「实时脉搏」：滚动展示当前视角（单会话或全节点全局）的全部真实 FlowSignal 脉冲。
+ * 右侧按需滑出详情抽屉：
+ * - 选中某根光纤 → 展示精确针脚路由、累计吞吐/命中次数与该光纤完整历史脉冲；
+ * - 选中某张卡片或针脚 → 聚焦该模块/针脚的在飞流、专属上下文信息（模型/子代理/落库）与近期信号；
+ * - 「全量脉搏」标签 → 查看后端 256 槽近期全部事件流（支持一键定位光纤）。
  */
 export function LiveFlowInspector({
-  selectedModule,
+  selection,
   activeFlows,
+  edgeHistory,
   recentFlows,
-  summary,
+  modules,
   activeModel,
   messages,
   liveReply,
   subagents,
   jobs,
+  onClose,
+  onSelectFiber,
   onOpenSubagent,
 }: LiveFlowInspectorProps) {
-  const [pane, setPane] = useState<"module" | "pulse">("module");
-  const meta = FLOW_MODULE_META[selectedModule];
+  const [pane, setPane] = useState<"focus" | "pulse">(selection ? "focus" : "pulse");
+  const [pulseFilter, setPulseFilter] = useState<"all" | "active" | "error">("all");
 
-  const moduleActive = activeFlows.filter(
-    (s) => s.from === selectedModule || s.to === selectedModule,
+  const effectivePane = selection ? pane : "pulse";
+
+  const selectedEdge =
+    selection?.kind === "fiber" ? edgeHistory[selection.edgeKey] ?? null : null;
+
+  const focusModuleIds: FlowModuleId[] = useMemo(() => {
+    if (!selection) return ["llm"];
+    if (selection.kind === "card") return selection.moduleIds;
+    const list: FlowModuleId[] = [];
+    if (selectedEdge && selectedEdge.from in modules) list.push(selectedEdge.from as FlowModuleId);
+    if (selectedEdge && selectedEdge.to in modules && selectedEdge.to !== selectedEdge.from) {
+      list.push(selectedEdge.to as FlowModuleId);
+    }
+    return list.length > 0 ? list : ["llm"];
+  }, [selection, selectedEdge, modules]);
+
+  const primaryMeta = FLOW_MODULE_META[focusModuleIds[0] ?? "llm"];
+
+  const filteredActive = useMemo(() => {
+    if (!selection) return activeFlows;
+    if (selection.kind === "fiber") {
+      return activeFlows.filter((s) => buildFlowEdgeKey(s) === selection.edgeKey);
+    }
+    return activeFlows.filter((s) => {
+      if (selection.subagentId) {
+        return (
+          s.sessionId === selection.subagentId ||
+          s.toPort === `subagent.${selection.subagentId}` ||
+          s.fromPort === `subagent.${selection.subagentId}`
+        );
+      }
+      if (selection.focusPort) {
+        return s.fromPort === selection.focusPort || s.toPort === selection.focusPort;
+      }
+      return (
+        selection.moduleIds.includes(s.from as FlowModuleId) ||
+        selection.moduleIds.includes(s.to as FlowModuleId)
+      );
+    });
+  }, [selection, activeFlows]);
+
+  const filteredRecent = useMemo(() => {
+    if (!selection) return recentFlows.slice(0, 48);
+    if (selection.kind === "fiber") {
+      return recentFlows.filter((s) => buildFlowEdgeKey(s) === selection.edgeKey).slice(0, 40);
+    }
+    return recentFlows
+      .filter((s) => {
+        if (selection.subagentId) {
+          return (
+            s.sessionId === selection.subagentId ||
+            s.toPort === `subagent.${selection.subagentId}` ||
+            s.fromPort === `subagent.${selection.subagentId}`
+          );
+        }
+        if (selection.focusPort) {
+          return s.fromPort === selection.focusPort || s.toPort === selection.focusPort;
+        }
+        return (
+          selection.moduleIds.includes(s.from as FlowModuleId) ||
+          selection.moduleIds.includes(s.to as FlowModuleId)
+        );
+      })
+      .slice(0, 40);
+  }, [selection, recentFlows]);
+
+  const pulseList = useMemo(() => {
+    if (pulseFilter === "active") return activeFlows;
+    if (pulseFilter === "error") {
+      return recentFlows.filter((s) => s.phase === "error" || s.phase === "deny" || s.phase === "wait");
+    }
+    return recentFlows.slice(0, 120);
+  }, [pulseFilter, activeFlows, recentFlows]);
+
+  const lastAssistant = useMemo(
+    () => [...messages].reverse().find((m) => m.role === "Assistant"),
+    [messages],
   );
-  const moduleRecent = recentFlows
-    .filter((s) => s.from === selectedModule || s.to === selectedModule)
-    .slice(0, 16);
-
-  const lastAssistant = [...messages].reverse().find((m) => m.role === "Assistant");
   const liveOrLastParts = liveReply?.parts ?? lastAssistant?.parts ?? [];
 
+  const headerTitle =
+    selection?.kind === "fiber"
+      ? selectedEdge
+        ? `${selectedEdge.fromPort || selectedEdge.from} → ${selectedEdge.toPort || selectedEdge.to}`
+        : "光纤链路详情"
+      : selection?.kind === "card"
+        ? selection.title
+        : "全量实时脉搏";
+
+  const headerSubtitle =
+    selection?.kind === "fiber"
+      ? selectedEdge
+        ? `累计 ${selectedEdge.hitCount} 次 · ${fmtBytes(selectedEdge.totalBytes) ?? "0 B"}`
+        : selection.edgeKey
+      : selection?.kind === "card"
+        ? selection.subtitle
+        : `后端保留最近 ${recentFlows.length} / 256 帧信号`;
+
+  const showLlmBox =
+    selection?.kind === "card" &&
+    (selection.moduleIds.includes("llm") || selection.moduleIds.includes("client"));
+  const showSubagentBox =
+    selection?.kind === "card" && selection.moduleIds.includes("subagent");
+  const showStorageBox =
+    selection?.kind === "card" && selection.moduleIds.includes("storage");
+
   return (
-    <EntityCard padding="none" className="flex min-h-[400px] flex-col overflow-hidden">
-      <div className="flex items-center justify-between gap-2 border-b border-[var(--mio-border)]/70 px-4 py-3">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-[var(--mio-accent-soft)]/70 text-[var(--mio-accent)]">
-            <meta.Icon className="h-4 w-4" />
+    <aside className="mio-slot-float mio-drawer-in absolute top-2 right-2 bottom-2 z-20 flex w-[min(390px,calc(100%-16px))] flex-col overflow-hidden rounded-[15px]">
+      {/* 抽屉头 */}
+      <div className="flex items-center justify-between gap-2 border-b border-[var(--mio-border)]/70 px-3.5 py-2.5">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px] bg-[var(--mio-accent-soft)]/70 text-[var(--mio-accent)]">
+            <primaryMeta.Icon className="h-3.5 w-3.5" />
           </span>
           <div className="min-w-0">
-            <div className="truncate text-[13.5px] font-semibold text-[var(--mio-text)]">
-              {meta.title}
+            <div className="truncate text-[13px] font-semibold text-[var(--mio-text)]">
+              {headerTitle}
             </div>
-            <div className="truncate text-[11px] text-[var(--mio-text-muted)]">{meta.subtitle}</div>
+            <div className="truncate font-mono text-[10.5px] text-[var(--mio-text-muted)]">
+              {headerSubtitle}
+            </div>
           </div>
         </div>
-        <SegmentedPill
-          size="sm"
-          value={pane}
-          onChange={setPane}
-          options={[
-            { value: "module", label: "模块透视" },
-            { value: "pulse", label: `脉搏 (${recentFlows.length})` },
-          ]}
-        />
+
+        <IconButton label="收起详情抽屉" size="sm" onClick={onClose}>
+          <AppIcons.Close className="h-3.5 w-3.5" />
+        </IconButton>
       </div>
 
-      <div className="mio-scroll-hidden min-h-0 flex-1 overflow-y-auto p-3.5">
-        {pane === "pulse" ? (
-          recentFlows.length === 0 ? (
-            <EmptyState label="暂无脉冲（发送消息或后台触发任务后实时点亮）" />
+      {/* 标签切换栏 */}
+      <div className="flex items-center justify-between gap-2 border-b border-[var(--mio-border)]/50 px-3.5 py-2">
+        <SegmentedPill<"focus" | "pulse">
+          size="sm"
+          value={effectivePane}
+          onChange={setPane}
+          options={[
+            {
+              value: "focus",
+              label: selection?.kind === "fiber" ? "光纤透视" : "焦点透视",
+            },
+            { value: "pulse", label: `全量脉搏 (${recentFlows.length})` },
+          ]}
+        />
+
+        {effectivePane === "pulse" && (
+          <SegmentedPill<"all" | "active" | "error">
+            size="sm"
+            value={pulseFilter}
+            onChange={setPulseFilter}
+            options={[
+              { value: "all", label: "全部" },
+              { value: "active", label: "在飞" },
+              { value: "error", label: "告警" },
+            ]}
+          />
+        )}
+      </div>
+
+      {/* 主滚动体 */}
+      <div className="mio-scroll-hidden min-h-0 flex-1 overflow-y-auto p-3">
+        {effectivePane === "pulse" ? (
+          pulseList.length === 0 ? (
+            <EmptyState label="暂无匹配脉搏信号" />
           ) : (
             <div className="flex flex-col gap-1.5">
-              {recentFlows.slice(0, 40).map((sig, idx) => (
-                <SignalCard key={`${sig.flowId}-${sig.seq}-${idx}`} sig={sig} />
+              {pulseList.map((sig, idx) => (
+                <SignalCard
+                  key={`${sig.flowId}-${sig.seq}-${idx}`}
+                  sig={sig}
+                  onClick={() => onSelectFiber(buildFlowEdgeKey(sig))}
+                />
               ))}
             </div>
           )
         ) : (
           <div className="flex flex-col gap-3 text-[12px]">
-            {/* 1. 模块汇总卡 */}
-            <div className="rounded-[12px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/45 px-3.5 py-2.5">
-              <div className="flex items-center justify-between text-[11px] text-[var(--mio-text-muted)]">
-                <span>
-                  在飞 {moduleActive.length} · 累计 {summary.totalCount} 次
-                </span>
-                <span className="font-mono">{fmtClock(summary.lastActiveAt)}</span>
-              </div>
-              <div className="mt-1 flex flex-wrap items-center gap-2">
-                <span className="font-medium text-[var(--mio-text)]">{summary.lastLabel}</span>
-                {summary.lastSubTarget && (
-                  <span className="rounded bg-[var(--mio-accent-soft)]/75 px-1.5 py-0.5 font-mono text-[10.5px] text-[var(--mio-accent-soft-fg)]">
-                    {summary.lastSubTarget}
+            {/* 1. 光纤或模块汇总卡 */}
+            {selection?.kind === "fiber" && selectedEdge ? (
+              <div className="mio-slot-inset rounded-[11px] px-3 py-2.5">
+                <div className="flex items-center justify-between text-[11px] text-[var(--mio-text-muted)]">
+                  <span>
+                    累计 {selectedEdge.hitCount} 次 · 耗时 {fmtDuration(selectedEdge.lastDurationMs)}
                   </span>
-                )}
-              </div>
-            </div>
-
-            {/* 2. 正在飞行的实时流 */}
-            {moduleActive.length > 0 && (
-              <div className="flex flex-col gap-1.5">
-                <div className="text-[11px] font-medium text-[var(--mio-flow-active)]">
-                  正在传输（{moduleActive.length}）
+                  <span className="font-mono">{fmtClock(selectedEdge.lastTs)}</span>
                 </div>
-                {moduleActive.map((sig) => (
+                <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${phaseBadgeClass(selectedEdge.lastPhase)}`}
+                  >
+                    {PHASE_LABELS[selectedEdge.lastPhase] ?? selectedEdge.lastPhase}
+                  </span>
+                  <span className="font-medium text-[var(--mio-text)]">
+                    {selectedEdge.lastSignal.label}
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <div className="mio-slot-inset rounded-[11px] px-3 py-2.5">
+                <div className="flex items-center justify-between text-[11px] text-[var(--mio-text-muted)]">
+                  <span>
+                    在飞 {filteredActive.length} · 近期匹配 {filteredRecent.length} 条
+                  </span>
+                  <span className="font-mono">
+                    {fmtClock(modules[focusModuleIds[0] ?? "llm"]?.lastActiveAt ?? 0)}
+                  </span>
+                </div>
+                <div className="mt-1 font-medium text-[var(--mio-text)]">
+                  {modules[focusModuleIds[0] ?? "llm"]?.lastLabel || "待命"}
+                </div>
+              </div>
+            )}
+
+            {/* 2. 正在飞行中的流 */}
+            {filteredActive.length > 0 && (
+              <div className="flex flex-col gap-1.5">
+                <div className="text-[11px] font-semibold text-[var(--mio-flow-active)]">
+                  正在传输（{filteredActive.length}）
+                </div>
+                {filteredActive.map((sig) => (
                   <SignalCard key={sig.flowId} sig={sig} />
                 ))}
               </div>
             )}
 
-            {/* 3. 核心模块专属附加信息 */}
-            {selectedModule === "llm" && (
+            {/* 3. 特定卡片附加信息 */}
+            {showLlmBox && (
               <div className="flex flex-col gap-2">
-                <div className="flex items-center justify-between rounded-[10px] border border-[var(--mio-border)]/60 px-3 py-1.5 text-[11.5px]">
+                <div className="mio-slot-inset flex items-center justify-between rounded-[10px] px-3 py-1.5 text-[11.5px]">
                   <span className="text-[var(--mio-text-muted)]">当前模型</span>
                   <span className="truncate font-mono text-[var(--mio-text)]">
                     {activeModel?.name || "未指定"}
                   </span>
                 </div>
                 {extractText(liveOrLastParts) && (
-                  <div className="mio-slot-code-block max-h-[120px] overflow-y-auto rounded-[10px] p-2.5 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-[var(--mio-text)]">
-                    {extractText(liveOrLastParts).slice(-360)}
+                  <div className="mio-slot-code-block mio-selectable max-h-[120px] overflow-y-auto rounded-[10px] p-2.5 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-[var(--mio-text)]">
+                    {extractText(liveOrLastParts).slice(-420)}
                   </div>
                 )}
               </div>
             )}
 
-            {selectedModule === "subagent" && (subagents.length > 0 || jobs.length > 0) && (
+            {showSubagentBox && (
               <div className="flex flex-col gap-1.5">
+                {selection.kind === "card" && selection.subagentId && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenSubagent(selection.subagentId!)}
+                    className="mio-slot-inset mio-pressable flex w-full cursor-pointer items-center justify-between rounded-[10px] px-3 py-2 text-left"
+                  >
+                    <span className="truncate font-medium text-[var(--mio-text)]">
+                      打开此子代理会话
+                    </span>
+                    <span className="shrink-0 font-mono text-[11px] text-[var(--mio-accent)]">
+                      进入 →
+                    </span>
+                  </button>
+                )}
                 {subagents.map((sa) => (
                   <button
                     key={sa.id}
                     type="button"
                     onClick={() => onOpenSubagent(sa.id)}
-                    className="mio-slot-inset mio-tactile flex w-full cursor-pointer items-center justify-between rounded-[10px] px-3 py-1.5 text-left"
+                    className="mio-slot-inset mio-pressable flex w-full cursor-pointer items-center justify-between rounded-[10px] px-3 py-1.5 text-left"
                   >
                     <span className="truncate font-medium text-[var(--mio-text)]">
                       {sa.title || "子代理"}
@@ -247,7 +400,7 @@ export function LiveFlowInspector({
                 {jobs.slice(0, 4).map((j) => (
                   <div
                     key={j.id}
-                    className="flex items-center justify-between rounded-[10px] border border-[var(--mio-border)]/60 px-3 py-1.5 text-[11px]"
+                    className="mio-slot-inset flex items-center justify-between rounded-[10px] px-3 py-1.5 text-[11px]"
                   >
                     <span className="truncate font-mono">{j.title || j.command || j.id}</span>
                     <span className="shrink-0 rounded-full bg-[var(--mio-surface-container)] px-2 py-0.5 font-mono text-[10px] text-[var(--mio-text-muted)]">
@@ -258,31 +411,35 @@ export function LiveFlowInspector({
               </div>
             )}
 
-            {selectedModule === "storage" && (
-              <div className="flex items-center justify-between rounded-[10px] border border-[var(--mio-border)]/60 px-3 py-2 text-[11.5px]">
+            {showStorageBox && (
+              <div className="mio-slot-inset flex items-center justify-between rounded-[10px] px-3 py-2 text-[11.5px]">
                 <span className="text-[var(--mio-text-muted)]">当前会话已落库消息</span>
-                <span className="font-mono text-[14px] font-semibold text-[var(--mio-text)]">
+                <span className="font-mono text-[13.5px] font-semibold text-[var(--mio-text)]">
                   {messages.length}
                 </span>
               </div>
             )}
 
-            {/* 4. 该模块近期流信号 */}
+            {/* 4. 匹配的近期数据流记录 */}
             <div className="flex flex-col gap-1.5">
               <div className="text-[11px] font-medium text-[var(--mio-text-muted)]">
-                近期数据流（{moduleRecent.length}）
+                近期数据流（{filteredRecent.length}）
               </div>
-              {moduleRecent.length === 0 ? (
-                <EmptyState label="暂无该模块记录" />
+              {filteredRecent.length === 0 ? (
+                <EmptyState label="暂无匹配数据流记录" />
               ) : (
-                moduleRecent.map((sig, idx) => (
-                  <SignalCard key={`${sig.flowId}-${sig.seq}-${idx}`} sig={sig} />
+                filteredRecent.map((sig, idx) => (
+                  <SignalCard
+                    key={`${sig.flowId}-${sig.seq}-${idx}`}
+                    sig={sig}
+                    onClick={() => onSelectFiber(buildFlowEdgeKey(sig))}
+                  />
                 ))
               )}
             </div>
           </div>
         )}
       </div>
-    </EntityCard>
+    </aside>
   );
 }

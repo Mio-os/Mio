@@ -40,6 +40,8 @@
   --mio-preview-scrim: color-mix(in srgb, var(--mio-text) 6%, transparent);
   --mio-flow-active: #2563eb;
   --mio-flow-wait: #d97706;
+  --mio-flow-thinking: #7c5cbf;
+  --mio-flow-subagent: #0f766e;
 
   /* 覆盖页「文件夹卡纸」双层材质变量：卡纸与主画布严格同源，消除右上角凸起与内容区色差 */
   --mio-folder-trough: color-mix(in srgb, var(--mio-text) 13%, var(--mio-surface-container));
@@ -85,6 +87,8 @@
   --mio-scrim: rgba(0, 0, 0, 0.52);
   --mio-flow-active: #60a5fa;
   --mio-flow-wait: #fbbf24;
+  --mio-flow-thinking: #b794f6;
+  --mio-flow-subagent: #2dd4bf;
   --mio-folder-trough: color-mix(in srgb, #000000 26%, var(--mio-bg));
   --mio-folder-sheet: var(--mio-bg);
   --mio-highlight-top: inset 0 1px 0 rgba(255, 255, 255, 0.09);
@@ -438,6 +442,35 @@ pre,
 .mio-flow-dash {
   stroke-dasharray: 7 5;
   animation: mio-flow-dash 0.9s linear infinite;
+}
+
+.mio-flow-dash-fast {
+  stroke-dasharray: 8 5;
+  animation: mio-flow-dash 0.52s linear infinite;
+}
+
+.mio-flow-dot-grid {
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--mio-text) 13%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 20px 20px;
+}
+
+@keyframes mio-drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.mio-drawer-in {
+  animation: mio-drawer-in 170ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @keyframes mio-flow-wait-pulse {
