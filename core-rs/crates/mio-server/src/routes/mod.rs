@@ -1,4 +1,5 @@
 pub mod assets;
+pub mod automations;
 pub mod core;
 pub mod creation;
 pub mod files;
@@ -7,7 +8,9 @@ pub mod knowledge_memory;
 pub mod mcp_runtime;
 pub mod observability;
 pub mod ops;
+pub mod plugins;
 pub mod runtime;
+pub mod sessions;
 pub mod sync;
 pub mod workenv;
 pub mod workenvs_full;

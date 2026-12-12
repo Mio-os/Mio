@@ -2,8 +2,10 @@ pub mod blob_store;
 pub mod cipher;
 mod entities;
 mod messages;
+mod messages_write;
 mod presets;
 mod schema;
+mod sessions_db;
 mod stats;
 mod tools;
 
@@ -172,34 +174,34 @@ impl MioDb {
         assistant_id: Option<&str>,
         parent_session_id: Option<&str>,
     ) -> Result<Vec<ChatSession>, DbError> {
-        self.with_conn(|c| entities::list_sessions(c, assistant_id, parent_session_id))
+        self.with_conn(|c| sessions_db::list_sessions(c, assistant_id, parent_session_id))
     }
     pub fn get_session(&self, id: &str) -> Result<Option<ChatSession>, DbError> {
-        self.with_conn(|c| entities::get_session(c, id))
+        self.with_conn(|c| sessions_db::get_session(c, id))
     }
     pub fn upsert_session(&self, session: &ChatSession) -> Result<(), DbError> {
-        self.with_conn(|c| entities::upsert_session(c, session))
+        self.with_conn(|c| sessions_db::upsert_session(c, session))
     }
     pub fn delete_sessions(&self, ids: &[String]) -> Result<(), DbError> {
-        self.with_conn(|c| entities::delete_sessions(c, ids))
+        self.with_conn(|c| sessions_db::delete_sessions(c, ids))
     }
     pub fn rename_session(&self, id: &str, title: &str) -> Result<(), DbError> {
-        self.with_conn(|c| entities::rename_session(c, id, title))
+        self.with_conn(|c| sessions_db::rename_session(c, id, title))
     }
     pub fn set_session_assistant(&self, id: &str, assistant_id: Option<&str>) -> Result<(), DbError> {
-        self.with_conn(|c| entities::set_session_assistant(c, id, assistant_id))
+        self.with_conn(|c| sessions_db::set_session_assistant(c, id, assistant_id))
     }
     pub fn set_sessions_pinned(&self, ids: &[String], pinned: bool) -> Result<(), DbError> {
-        self.with_conn(|c| entities::set_sessions_pinned(c, ids, pinned))
+        self.with_conn(|c| sessions_db::set_sessions_pinned(c, ids, pinned))
     }
     pub fn touch_session(&self, id: &str) -> Result<(), DbError> {
-        self.with_conn(|c| entities::touch_session(c, id))
+        self.with_conn(|c| sessions_db::touch_session(c, id))
     }
     pub fn reset_session_config(&self, session_id: &str) -> Result<(), DbError> {
-        self.with_conn(|c| entities::reset_session_config(c, session_id))
+        self.with_conn(|c| sessions_db::reset_session_config(c, session_id))
     }
     pub fn branch_session(&self, source_id: &str) -> Result<Option<String>, DbError> {
-        self.with_conn(|c| entities::branch_session(c, source_id))
+        self.with_conn(|c| sessions_db::branch_session(c, source_id))
     }
     pub fn compute_usage_stats(&self) -> Result<mio_model::UsageStats, DbError> {
         self.with_conn(stats::compute_usage_stats)
@@ -216,22 +218,22 @@ impl MioDb {
         })
     }
     pub fn get_session_config(&self, session_id: &str) -> Result<Option<serde_json::Value>, DbError> {
-        self.with_conn(|c| entities::get_agent_config(c, "SESSION", session_id))
+        self.with_conn(|c| sessions_db::get_agent_config(c, "SESSION", session_id))
     }
     pub fn put_session_config(&self, session_id: &str, value: &serde_json::Value) -> Result<(), DbError> {
-        self.with_conn(|c| entities::put_agent_config(c, "SESSION", session_id, value))
+        self.with_conn(|c| sessions_db::put_agent_config(c, "SESSION", session_id, value))
     }
     pub fn get_global_config(&self) -> Result<serde_json::Value, DbError> {
-        self.with_conn(entities::get_global_config)
+        self.with_conn(sessions_db::get_global_config)
     }
     pub fn put_global_config(&self, value: &serde_json::Value) -> Result<(), DbError> {
-        self.with_conn(|c| entities::put_agent_config(c, "GLOBAL", "", value))
+        self.with_conn(|c| sessions_db::put_agent_config(c, "GLOBAL", "", value))
     }
     pub fn get_selection(&self) -> Result<SelectionDto, DbError> {
-        self.with_conn(entities::get_selection)
+        self.with_conn(sessions_db::get_selection)
     }
     pub fn update_selection(&self, req: &SetSelectionDto) -> Result<(), DbError> {
-        self.with_conn(|c| entities::update_selection(c, req))
+        self.with_conn(|c| sessions_db::update_selection(c, req))
     }
 
     // ---- Messages & Timeline ----
@@ -258,7 +260,7 @@ impl MioDb {
         source: &str,
     ) -> Result<ChatMessage, DbError> {
         let bs = self.blob_store.as_ref();
-        self.with_conn(|c| messages::append_user(c, session_id, id, parts, source, bs))
+        self.with_conn(|c| messages_write::append_user(c, session_id, id, parts, source, bs))
     }
     pub fn append_assistant(
         &self,
@@ -271,7 +273,7 @@ impl MioDb {
     ) -> Result<ChatMessage, DbError> {
         let bs = self.blob_store.as_ref();
         self.with_conn(|c| {
-            messages::append_assistant(c, session_id, id, parts, model_id, created_at, finished_at, bs)
+            messages_write::append_assistant(c, session_id, id, parts, model_id, created_at, finished_at, bs)
         })
     }
     pub fn get_message(&self, message_id: &str) -> Result<Option<ChatMessage>, DbError> {
@@ -292,7 +294,7 @@ impl MioDb {
     ) -> Result<(ChatMessage, Vec<String>), DbError> {
         let bs = self.blob_store.as_ref();
         self.with_conn(|c| {
-            messages::save_assistant_reply(
+            messages_write::save_assistant_reply(
                 c,
                 session_id,
                 id,
@@ -314,7 +316,7 @@ impl MioDb {
         self.with_conn(|c| messages::list_message_versions(c, message_id, bs))
     }
     pub fn select_version(&self, message_id: &str) -> Result<bool, DbError> {
-        self.with_conn(|c| messages::select_version(c, message_id))
+        self.with_conn(|c| messages_write::select_version(c, message_id))
     }
     pub fn edit_message(
         &self,
@@ -322,16 +324,16 @@ impl MioDb {
         parts: &[ChatMessagePart],
     ) -> Result<Option<ChatMessage>, DbError> {
         let bs = self.blob_store.as_ref();
-        self.with_conn(|c| messages::edit_message(c, message_id, parts, bs))
+        self.with_conn(|c| messages_write::edit_message(c, message_id, parts, bs))
     }
     pub fn delete_message(&self, message_id: &str) -> Result<(), DbError> {
-        self.with_conn(|c| messages::delete_message(c, message_id))
+        self.with_conn(|c| messages_write::delete_message(c, message_id))
     }
     pub fn reset_after(&self, message_id: &str) -> Result<(), DbError> {
-        self.with_conn(|c| messages::reset_after(c, message_id))
+        self.with_conn(|c| messages_write::reset_after(c, message_id))
     }
     pub fn unfold_summary(&self, summary_id: &str) -> Result<(), DbError> {
-        self.with_conn(|c| messages::unfold_summary(c, summary_id))
+        self.with_conn(|c| messages_write::unfold_summary(c, summary_id))
     }
     pub fn is_attachment_referenced(&self, path: &str) -> Result<bool, DbError> {
         self.with_conn(|c| messages::is_attachment_referenced(c, path))
