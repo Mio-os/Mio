@@ -1,12 +1,16 @@
 import { useState } from "react";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { resolveThinkingConfig, useChatStore } from "@/store/chatStore";
+import { resolveEffectiveSessionConfig, resolveThinkingConfig, useChatStore } from "@/store/chatStore";
 import { useNavStore } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePageCacheStore } from "@/store/pageCacheStore";
 import { BackgroundCenterPopover } from "./background/BackgroundCenterPopover";
 import { ConfigBoxPopover } from "./composer/ConfigBoxPopover";
+import {
+  SessionConfigModal,
+  type SessionConfigTab,
+} from "./composer/sessionConfig/SessionConfigModal";
 import { SessionViewPopover } from "./composer/SessionViewPopover";
 
 /**
@@ -154,11 +158,30 @@ export function ChatTopBarRightActions({
   const openPopover = useNavStore((s) => s.chatTopPopover);
   const setOpenPopover = useNavStore((s) => s.setChatTopPopover);
   const [bgActiveCount, setBgActiveCount] = useState(0);
+  const [sessionConfigTab, setSessionConfigTab] = useState<SessionConfigTab | null>(null);
+  const [compressing, setCompressing] = useState(false);
 
   const activeWorkspace =
     chat.workspaces.find((w) => w.id === chat.activeWorkspaceId) ?? chat.workspaces[0] ?? null;
+  const activeSession = chat.activeSessionId
+    ? chat.sessions.find((s) => s.id === chat.activeSessionId) ?? null
+    : null;
+  const effectiveCfg = resolveEffectiveSessionConfig(chat);
   const activeModel = chat.models.find((m) => m.id === chat.selectedModelId) ?? null;
   const thinkingCfg = resolveThinkingConfig(activeModel, chat.providers);
+  const boundAssistant = activeSession?.assistantId
+    ? chat.assistants.find((a) => a.id === activeSession.assistantId)?.name
+    : undefined;
+
+  async function handleCompressNow() {
+    if (!node.client || compressing) return;
+    setCompressing(true);
+    try {
+      await chat.compressSession(node.client);
+    } finally {
+      setCompressing(false);
+    }
+  }
 
   const configOpen = openPopover === "config";
   const bgOpen = openPopover === "bg";
@@ -169,8 +192,8 @@ export function ChatTopBarRightActions({
     <>
       <div className="relative">
         <IconButton
-          label="会话配置"
-          active={configOpen}
+          label="会话与工作区配置"
+          active={configOpen || sessionConfigTab !== null}
           size="md"
           onClick={() => setOpenPopover(configOpen ? null : "config")}
           style={btnStyle}
@@ -181,16 +204,29 @@ export function ChatTopBarRightActions({
         <ConfigBoxPopover
           open={configOpen}
           onClose={() => setOpenPopover(null)}
+          modelName={activeModel ? activeModel.name || activeModel.wireId : ""}
           thinkingLevels={thinkingCfg.levels}
           thinkingIndex={thinkingCfg.selectedIndex}
           onChangeThinking={(idx) => void chat.selectThinkingLevel(node.client, idx)}
+          enabledLocalToolCount={effectiveCfg.localTools?.length ?? 0}
           permissionMode={chat.sessionPermission}
           permissionChallengeId={chat.permissionChallengeId}
           onChangePermission={(mode) => void chat.selectPermission(node.client, mode)}
           onConfirmPermission={() => void chat.confirmPermission(node.client)}
           workspaceName={activeWorkspace?.name ?? ""}
+          bindingSummary={boundAssistant}
+          compressing={compressing}
+          onOpenSessionTab={setSessionConfigTab}
+          onCompressNow={() => void handleCompressNow()}
         />
       </div>
+
+      <SessionConfigModal
+        openTab={sessionConfigTab}
+        onChangeTab={setSessionConfigTab}
+        workspaceId={activeWorkspace?.id ?? ""}
+        workspaceName={activeWorkspace?.name ?? ""}
+      />
 
       <div className="relative">
         <IconButton

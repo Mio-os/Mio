@@ -12,9 +12,17 @@ import {
   type ChatState,
   type LiveReplyOverlay,
 } from "./chatServerEvents";
+import {
+  resolveEffectiveSessionConfig,
+  runCompressSession,
+  runResetSessionConfig,
+  runSetSessionAssistant,
+  runUpdateSessionConfig,
+} from "./chatSessionConfigActions";
 import { useObserverStore } from "./observerStore";
 
 export { filterSessionsByWorkspace, resolveEffectiveModelId, resolveThinkingConfig } from "./chatModelHelpers";
+export { resolveEffectiveSessionConfig };
 export type { ChatState, LiveReplyOverlay };
 
 export const useChatStore = create<ChatState>((set, get) => ({
@@ -537,6 +545,11 @@ export const useChatStore = create<ChatState>((set, get) => ({
       set({ bannerError: err instanceof Error ? err.message : String(err) });
     }
   },
+
+  updateSessionConfig: (client, patch) => runUpdateSessionConfig(set, get, client, patch),
+  resetSessionConfig: (client) => runResetSessionConfig(set, get, client),
+  setSessionAssistant: (client, assistantId) => runSetSessionAssistant(set, get, client, assistantId),
+  compressSession: (client) => runCompressSession(set, get, client),
 
   handleServerEvent(client, env, onHeartbeat) {
     dispatchServerEvent(set, get, client, env, onHeartbeat);

@@ -184,7 +184,7 @@ export const SETTINGS_ROUTE_TREE: readonly SettingsRouteNode[] = [
             section: "tools_mcp",
             createLabel: "新建 MCP 服务",
           },
-          { id: "tools_catalog", label: "工具目录", icon: "Tool", section: "tools_catalog" },
+          { id: "tools_catalog", label: "本地工具", icon: "Tool", section: "tools_catalog" },
           {
             id: "tools_search",
             label: "联网搜索",

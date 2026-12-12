@@ -56,6 +56,7 @@ import type {
 import type {
   Assistant,
   ChatSession,
+  CompressResponse,
   HealthResponse,
   ModelInfo,
   Provider,
@@ -94,6 +95,10 @@ export interface MioBackendClient {
   getTimeline(sessionId: string): Promise<SessionTimeline>;
   createSession(workspaceId?: string, modelId?: string): Promise<ChatSession>;
   renameSession(sessionId: string, title: string): Promise<void>;
+  setSessionAssistant(sessionId: string, assistantId: string): Promise<void>;
+  updateSessionConfig(sessionId: string, config: SessionConfig): Promise<SessionConfig>;
+  resetSessionConfig(sessionId: string): Promise<SessionConfig>;
+  compressSession(sessionId: string): Promise<CompressResponse>;
   setPinned(sessionId: string, pinned: boolean): Promise<void>;
   deleteSession(sessionId: string): Promise<void>;
   watchSession(sessionId: string): Promise<SessionSnapshot>;

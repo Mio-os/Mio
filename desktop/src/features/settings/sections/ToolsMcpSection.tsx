@@ -12,6 +12,7 @@ import { ModalDialog } from "@/designsystem/components/ModalDialog";
 import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useNodeStore } from "@/store/nodeStore";
+import { LocalToolsCatalogPanel } from "./LocalToolsCatalogPanel";
 import {
   DisconnectedCard,
   FIELD_CLS,
@@ -195,30 +196,7 @@ export function ToolsMcpSection({ mode, createSignal }: ToolsMcpSectionProps) {
   }
 
   if (mode === "catalog") {
-    return (
-      <EntityCard className="flex flex-col gap-2.5">
-        <div className="text-[13.5px] font-semibold text-[var(--mio-text)]">
-          工具目录（{catalog.length}）
-        </div>
-        {catalog.length === 0 ? (
-          <EmptyState className="py-8" />
-        ) : (
-          <div className="flex flex-col gap-2">
-            {catalog.map((t) => (
-              <div
-                key={t.name}
-                className="rounded-[13px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/30 px-3.5 py-2.5"
-              >
-                <div className="font-mono text-[12.5px] font-semibold text-[var(--mio-text)]">
-                  {t.name}
-                </div>
-                <div className="mt-0.5 text-[12px] text-[var(--mio-text-muted)]">{t.description}</div>
-              </div>
-            ))}
-          </div>
-        )}
-      </EntityCard>
-    );
+    return <LocalToolsCatalogPanel catalog={catalog} />;
   }
 
   return (

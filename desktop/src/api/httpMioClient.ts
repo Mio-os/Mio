@@ -24,7 +24,7 @@ import {
 } from "./pluginAdapter";
 import type { MioBackendClient } from "./socketContract";
 import type {
-  Assistant, ChatSession, HealthResponse, ModelInfo, Provider, SelectionState,
+  Assistant, ChatSession, CompressResponse, HealthResponse, ModelInfo, Provider, SelectionState,
   SendChatRequest, SendChatResponse, ServerEventEnvelope, ServerInfoResponse,
   SessionConfig, SessionPermission, SessionPermissionState, SessionSnapshot,
   SessionTimeline, Workspace,
@@ -74,6 +74,15 @@ export class HttpMioClient implements MioBackendClient {
   renameSession = async (sid: string, title: string): Promise<void> => {
     await this.http.requestJson("PATCH", `/sessions/${enc(sid)}/title`, { title });
   };
+  setSessionAssistant = async (sid: string, assistantId: string): Promise<void> => {
+    await this.http.requestJson("PATCH", `/sessions/${enc(sid)}/assistant`, { name: assistantId });
+  };
+  updateSessionConfig = (sid: string, config: SessionConfig): Promise<SessionConfig> =>
+    this.http.requestJson("PUT", `/sessions/${enc(sid)}/config`, config);
+  resetSessionConfig = (sid: string): Promise<SessionConfig> =>
+    this.http.requestJson("POST", `/sessions/${enc(sid)}/config/reset`, {});
+  compressSession = (sid: string): Promise<CompressResponse> =>
+    this.http.requestJson("POST", `/sessions/${enc(sid)}/compress`, {});
   setPinned = async (sid: string, pinned: boolean): Promise<void> => {
     await this.http.requestJson("PATCH", `/sessions/${enc(sid)}/pinned`, { pinned });
   };

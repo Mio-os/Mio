@@ -7,6 +7,7 @@ import type {
   ChatMessage,
   ChatMessagePart,
   ChatSession,
+  CompressResponse,
   ModelInfo,
   Provider,
   ServerEventEnvelope,
@@ -59,6 +60,13 @@ export interface ChatState {
   selectThinkingLevel: (client: MioBackendClient | null, index: number) => Promise<void>;
   selectPermission: (client: MioBackendClient | null, mode: SessionPermission) => Promise<void>;
   confirmPermission: (client: MioBackendClient | null) => Promise<void>;
+  updateSessionConfig: (
+    client: MioBackendClient | null,
+    patch: Partial<SessionConfig>,
+  ) => Promise<SessionConfig | null>;
+  resetSessionConfig: (client: MioBackendClient | null) => Promise<SessionConfig | null>;
+  setSessionAssistant: (client: MioBackendClient | null, assistantId: string) => Promise<void>;
+  compressSession: (client: MioBackendClient | null) => Promise<CompressResponse | null>;
   selectWorkspace: (client: MioBackendClient | null, workspaceId: string) => Promise<void>;
   createWorkspace: (client: MioBackendClient | null, name: string, path: string) => Promise<void>;
   renameWorkspace: (
