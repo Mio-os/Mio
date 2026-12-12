@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ModelInfo, ModelType, Provider, ProviderType } from "@/api/types";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { EntityCard } from "@/designsystem/components/EntityCard";
-import { IconButton } from "@/designsystem/components/IconButton";
+import { EntityIcon } from "@/designsystem/components/EntityIcon";
 import { SegmentedPill, type SegmentedOption } from "@/designsystem/components/SegmentedPill";
 import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
@@ -33,7 +33,8 @@ interface ProvidersSectionProps {
 }
 
 /**
- * 提供商分栏 1：通用模型提供商（内容区内左右两栏：左侧提供商列表 + 右侧「提供商配置 / 模型列表」与模型完整编辑）。
+ * 提供商分栏 1：通用模型提供商。
+ * 左侧仅纯净展示提供商（统一走 `EntityIcon` 品牌/首字派发）；启停开关、配置、删除与模型列表全部收口在右侧详情区。
  */
 export function ProvidersSection({ createSignal }: ProvidersSectionProps) {
   const client = useNodeStore((s) => s.client);
@@ -118,6 +119,8 @@ export function ProvidersSection({ createSignal }: ProvidersSectionProps) {
 
   if (!client) return <DisconnectedCard />;
 
+  const isSavedProvider = Boolean(draft && providers.some((p) => p.id === draft.id));
+
   function selectProvider(p: Provider) {
     setSelectedId(p.id);
     setDraft({ ...p });
@@ -162,14 +165,35 @@ export function ProvidersSection({ createSignal }: ProvidersSectionProps) {
     }
   }
 
+  async function handleToggleEnabled(enabled: boolean) {
+    if (!draft) return;
+    const next = { ...draft, enabled };
+    setDraft(next);
+    if (!client || !isSavedProvider) return;
+    try {
+      await client.upsertProvider(next);
+      await reload(next.id);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
   async function handleDeleteProvider(id: string) {
     if (!client) return;
-    await client.deleteProvider(id);
-    if (selectedId === id) {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await client.deleteProvider(id);
       setDraft(null);
       setEditingModel(null);
+      await reload(null);
+      setNotice("提供商已删除");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
     }
-    await reload(selectedId === id ? null : selectedId);
   }
 
   async function handleTest() {
@@ -279,73 +303,57 @@ export function ProvidersSection({ createSignal }: ProvidersSectionProps) {
     <div className="flex flex-col gap-3.5">
       <StatusBanner error={error} notice={notice} />
 
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[248px_minmax(0,1fr)]">
-        <EntityCard className="flex flex-col gap-2">
-          <div className="px-1 text-[12.5px] font-semibold text-[var(--mio-text-muted)]">
-            提供商列表（{providers.length}）
+      <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-[224px_minmax(0,1fr)]">
+        {/* 左侧纯提供商列表（无开关/无删除噪声，图标走全站统一 EntityIcon 派发） */}
+        <EntityCard className="flex min-h-[380px] flex-col gap-2">
+          <div className="px-1 text-[12px] font-semibold text-[var(--mio-text-muted)]">
+            提供商（{providers.length}）
           </div>
           {providers.length === 0 ? (
-            <EmptyState className="py-8" />
+            <EmptyState className="py-10" />
           ) : (
             <div className="flex flex-col gap-1.5">
               {providers.map((p) => {
                 const active = draft?.id === p.id;
                 const count = models.filter((m) => m.providerId === p.id).length;
                 return (
-                  <div
+                  <button
                     key={p.id}
+                    type="button"
                     onClick={() => selectProvider(p)}
-                    className={`mio-tactile flex cursor-pointer items-center justify-between gap-2 rounded-[12px] border px-3 py-2.5 ${
+                    className={`mio-tactile flex w-full cursor-pointer items-center gap-2.5 rounded-[12px] border px-2.5 py-2.5 text-left ${
                       active
                         ? "border-[var(--mio-accent)]/55 bg-[var(--mio-accent-soft)]/50"
-                        : "border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/30"
-                    }`}
+                        : "border-transparent bg-[var(--mio-surface-container)]/28"
+                    } ${!p.enabled ? "opacity-55" : ""}`}
                   >
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <AppIcons.Model
-                        className={`h-4 w-4 shrink-0 ${
-                          active ? "text-[var(--mio-accent)]" : "text-[var(--mio-text-muted)]"
-                        }`}
-                      />
-                      <div className="min-w-0">
-                        <div className="truncate text-[13px] font-medium text-[var(--mio-text)]">
+                    <EntityIcon name={p.name || p.id} brandType="provider" size={34} />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate text-[13px] font-medium text-[var(--mio-text)]">
                           {p.name || p.id}
-                        </div>
-                        <div className="truncate text-[11px] text-[var(--mio-text-muted)]">
-                          {p.type} · {count} 个模型
-                        </div>
+                        </span>
+                        {!p.enabled && (
+                          <span className="shrink-0 rounded-full bg-[var(--mio-surface-container)] px-1.5 py-0.5 text-[10px] text-[var(--mio-text-muted)]">
+                            停用
+                          </span>
+                        )}
+                      </div>
+                      <div className="truncate text-[11px] text-[var(--mio-text-muted)]">
+                        {p.type} · {count} 个模型
                       </div>
                     </div>
-                    <div
-                      className="flex shrink-0 items-center gap-1"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <TactileSwitch
-                        checked={p.enabled}
-                        onChange={(enabled) =>
-                          void client.upsertProvider({ ...p, enabled }).then(() => reload(draft?.id))
-                        }
-                        label={p.name || p.id}
-                      />
-                      <IconButton
-                        label="删除提供商"
-                        size="sm"
-                        danger
-                        onClick={() => void handleDeleteProvider(p.id)}
-                      >
-                        <AppIcons.Delete className="h-3.5 w-3.5" />
-                      </IconButton>
-                    </div>
-                  </div>
+                  </button>
                 );
               })}
             </div>
           )}
         </EntityCard>
 
-        <EntityCard className="flex min-w-0 flex-col gap-4">
+        {/* 右侧提供商内容区（提供商配置 / 模型列表 / 模型完整编辑） */}
+        <EntityCard className="flex min-h-[380px] min-w-0 flex-col gap-4">
           {!draft ? (
-            <EmptyState className="py-12" />
+            <EmptyState className="py-14" />
           ) : editingModel ? (
             <ModelEditorPanel
               provider={draft}
@@ -357,12 +365,19 @@ export function ProvidersSection({ createSignal }: ProvidersSectionProps) {
           ) : (
             <>
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--mio-border)]/65 pb-3">
-                <div className="min-w-0">
-                  <div className="truncate text-[14.5px] font-semibold text-[var(--mio-text)]">
-                    {draft.name.trim() || "新建提供商"}
-                  </div>
-                  <div className="truncate font-mono text-[11px] text-[var(--mio-text-muted)]">
-                    {draft.baseUrl || "默认地址"}
+                <div className="flex min-w-0 items-center gap-3">
+                  <EntityIcon
+                    name={draft.name.trim() || draft.type}
+                    brandType="provider"
+                    size={38}
+                  />
+                  <div className="min-w-0">
+                    <div className="truncate text-[14.5px] font-semibold text-[var(--mio-text)]">
+                      {draft.name.trim() || "新建提供商"}
+                    </div>
+                    <div className="truncate font-mono text-[11px] text-[var(--mio-text-muted)]">
+                      {draft.baseUrl || "默认地址"}
+                    </div>
                   </div>
                 </div>
                 <SegmentedPill
@@ -431,32 +446,57 @@ export function ProvidersSection({ createSignal }: ProvidersSectionProps) {
                     />
                   </FieldLabel>
 
-                  <div className="flex items-center justify-between pt-0.5">
-                    <span className="text-[12.5px] text-[var(--mio-text)]">历史轮思考内容回传</span>
-                    <TactileSwitch
-                      checked={draft.thinkingPassback ?? true}
-                      onChange={(v) => setDraft({ ...draft, thinkingPassback: v })}
-                      label="思考回传"
-                    />
+                  <div className="flex flex-col gap-2.5 pt-0.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[12.5px] text-[var(--mio-text)]">启用该提供商</span>
+                      <TactileSwitch
+                        checked={draft.enabled}
+                        onChange={(v) => void handleToggleEnabled(v)}
+                        label="启用提供商"
+                      />
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-[12.5px] text-[var(--mio-text)]">历史轮思考内容回传</span>
+                      <TactileSwitch
+                        checked={draft.thinkingPassback ?? true}
+                        onChange={(v) => setDraft({ ...draft, thinkingPassback: v })}
+                        label="思考回传"
+                      />
+                    </div>
                   </div>
 
-                  <div className="flex flex-wrap justify-end gap-2 pt-1">
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void handleTest()}
-                      className={GHOST_BTN_CLS}
-                    >
-                      测试连通
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void handleSaveProvider()}
-                      className={PRIMARY_BTN_CLS}
-                    >
-                      保存配置
-                    </button>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+                    <div>
+                      {isSavedProvider && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleDeleteProvider(draft.id)}
+                          className="mio-tactile inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[10px] border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 text-[12.5px] font-medium text-[var(--mio-danger)] disabled:opacity-45"
+                        >
+                          <AppIcons.Delete className="h-3.5 w-3.5" />
+                          <span>删除提供商</span>
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleTest()}
+                        className={GHOST_BTN_CLS}
+                      >
+                        测试连通
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleSaveProvider()}
+                        className={PRIMARY_BTN_CLS}
+                      >
+                        保存配置
+                      </button>
+                    </div>
                   </div>
                 </div>
               ) : (

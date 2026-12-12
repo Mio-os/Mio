@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { AdvancedImageProfile, AdvancedImageProtocol } from "@/api/configTypes";
 import { EmptyState } from "@/designsystem/components/EmptyState";
 import { EntityCard } from "@/designsystem/components/EntityCard";
+import { EntityIcon } from "@/designsystem/components/EntityIcon";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
@@ -117,7 +118,7 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
                 className="mio-tactile flex cursor-pointer items-center justify-between gap-3 rounded-[13px] border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 px-3.5 py-3"
               >
                 <div className="flex min-w-0 items-center gap-3">
-                  <AppIcons.Image className="h-[18px] w-[18px] shrink-0 text-[var(--mio-accent)]" />
+                  <EntityIcon name={item.name} brandType="provider" size={34} />
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <span className="truncate text-[13px] font-medium text-[var(--mio-text)]">
