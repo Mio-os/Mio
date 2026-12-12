@@ -11,12 +11,14 @@ import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useNodeStore } from "@/store/nodeStore";
 import { GHOST_BTN_CLS, StatusBanner } from "@/designsystem";
 import { DisconnectedCard, formatBytes } from "@/shared/node/DisconnectedCard";
+import { R2MediaSettingsCard } from "./R2MediaSettingsCard";
 
 /**
- * 设置分区：媒体中转与图库存储（直连总插座 `/api/v1/media/*`）。
+ * 设置分区：Cloudflare R2 媒体中转与图库存储（直连总插座 `/api/v1/media/*`）。
  */
 export function MediaSection() {
   const client = useNodeStore((s) => s.client);
+  const activeNodeId = useNodeStore((s) => s.activeNodeId);
   const [storage, setStorage] = useState<GalleryImageStorage | null>(null);
   const [images, setImages] = useState<MediaImageEntry[]>([]);
   const [previewTarget, setPreviewTarget] = useState<MediaImageEntry | null>(null);
@@ -77,6 +79,13 @@ export function MediaSection() {
     <div className="flex flex-col gap-4">
       <StatusBanner error={error} notice={notice} />
 
+      <R2MediaSettingsCard
+        client={client}
+        nodeId={activeNodeId}
+        onNotice={setNotice}
+        onError={setError}
+      />
+
       <CardGroup
         title="媒体存储概览"
         titleAction={
@@ -102,8 +111,21 @@ export function MediaSection() {
               appearance="grouped"
               stopTrailingPropagation
               onClick={() => setPreviewTarget(img)}
-              title={<span className="font-mono text-[12px]">{img.reference}</span>}
-              subtitle={`${img.width && img.height ? `${img.width}×${img.height} · ` : ""}${img.time ? new Date(img.time).toLocaleString() : "—"}`}
+              title={
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="truncate font-mono text-[12px]">{img.reference}</span>
+                  <span
+                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] ${
+                      img.creation
+                        ? "bg-[var(--mio-accent-soft)] text-[var(--mio-accent-soft-fg)]"
+                        : "bg-[var(--mio-surface-container)] text-[var(--mio-text-muted)]"
+                    }`}
+                  >
+                    {img.creation ? "创作作品" : "聊天附件"}
+                  </span>
+                </div>
+              }
+              subtitle={`${img.creation?.prompt ? `${img.creation.prompt.slice(0, 36)} · ` : ""}${img.width && img.height ? `${img.width}×${img.height} · ` : ""}${img.time ? new Date(img.time).toLocaleString() : "—"}`}
               trailing={
                 <IconButton
                   label="删除媒体"

@@ -86,10 +86,17 @@ function AuthImageTile({
             <AppIcons.Loading className="h-5 w-5 animate-spin opacity-60" />
           </div>
         )}
-        {entry.creation?.mode && (
-          <span className="mio-slot-pill absolute left-2 top-2 rounded-full px-2 py-0.5 text-[10px] font-medium text-[var(--mio-text)]">
-            {entry.creation.mode === "ADVANCED" ? "高级" : "生图"}
-          </span>
+        {entry.creation && (
+          <div className="absolute left-2 top-2 flex items-center gap-1">
+            <span className="mio-slot-pill rounded-full px-2 py-0.5 text-[10px] font-medium text-[var(--mio-text)]">
+              {entry.creation.mode === "ADVANCED" ? "高级" : "生图"}
+            </span>
+            {entry.creation.origin === "TOOLCALL" && (
+              <span className="mio-slot-pill rounded-full px-2 py-0.5 text-[10px] text-[var(--mio-text-muted)]">
+                对话
+              </span>
+            )}
+          </div>
         )}
       </div>
       <div className="flex flex-col gap-0.5 px-3 py-2 text-[11px] text-[var(--mio-text-muted)]">

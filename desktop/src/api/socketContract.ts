@@ -3,7 +3,10 @@ import type {
   ComfyImageJob,
   ComfyImageJobSubmitRequest,
   ComfyWorkflow,
+  ConnectR2Request,
+  MediaSettingsDto,
   MediaUploadResult,
+  PublishCreationRequest,
   SimpleImageGenRequest,
   VideoSubmitRequest,
   VideoTask,
@@ -372,7 +375,12 @@ export interface MioBackendClient {
   getMediaImageStorage(): Promise<GalleryImageStorage | null>;
   fetchMediaBlob(reference: string): Promise<Blob>;
   uploadMediaImage(base64: string, name?: string): Promise<MediaUploadResult>;
+  publishCreation(req: PublishCreationRequest): Promise<MediaUploadResult>;
   deleteMediaImages(ids: string[]): Promise<number>;
+  getMediaSettings(): Promise<MediaSettingsDto>;
+  connectMediaR2(req: ConnectR2Request): Promise<MediaSettingsDto>;
+  testMediaR2(): Promise<boolean>;
+  setMediaCloudOutput(enabled: boolean): Promise<MediaSettingsDto>;
 
   // ── 13.5 创作库（生图 / ComfyUI 作业 / 视频生成与拉取） ──
   generateSimpleImage(req: SimpleImageGenRequest): Promise<Blob>;

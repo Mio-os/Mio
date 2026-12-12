@@ -30,6 +30,18 @@ function blobToBase64(blob: Blob): Promise<string> {
   });
 }
 
+function filterAndSortCreationImages(images: MediaImageEntry[]): MediaImageEntry[] {
+  return images
+    .filter((entry) => entry.creation != null)
+    .sort((a, b) => (b.time || 0) - (a.time || 0));
+}
+
+function inferImageMime(blob: Blob): string {
+  const raw = blob.type?.trim().toLowerCase();
+  if (raw && raw.startsWith("image/")) return raw;
+  return "image/png";
+}
+
 function makeOpId(): string {
   return typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
     ? crypto.randomUUID()
@@ -162,7 +174,7 @@ export const useCreationStore = create<CreationState>((set, get) => ({
           providers,
           imageProfiles,
           videoProfiles,
-          images: [...images].sort((a, b) => (b.time || 0) - (a.time || 0)),
+          images: filterAndSortCreationImages(images),
           comfyJobs,
           videoTasks: [...videoTasks].sort((a, b) => (b.updated || 0) - (a.updated || 0)),
           loading: false,
@@ -192,7 +204,7 @@ export const useCreationStore = create<CreationState>((set, get) => ({
         client.listVideoTasks(),
       ]);
       set({
-        images: [...images].sort((a, b) => (b.time || 0) - (a.time || 0)),
+        images: filterAndSortCreationImages(images),
         comfyJobs,
         videoTasks: [...videoTasks].sort((a, b) => (b.updated || 0) - (a.updated || 0)),
       });
@@ -267,7 +279,16 @@ export const useCreationStore = create<CreationState>((set, get) => ({
           prompt,
         });
         const b64 = await blobToBase64(blob);
-        await client.uploadMediaImage(b64, `mio-img-${Date.now()}.png`);
+        await client.publishCreation({
+          base64: b64,
+          mime: inferImageMime(blob),
+          source: {
+            mode: "SIMPLE",
+            bindingId: model.id,
+            origin: "LIBRARY",
+            prompt,
+          },
+        });
         await get().refreshWorks(client);
         set({ notice: "图片已生成并收入创作库" });
       } else {
@@ -292,7 +313,16 @@ export const useCreationStore = create<CreationState>((set, get) => ({
             aspectRatio: aspectRatio || profile.aspectRatio || "1:1",
           });
           const b64 = await blobToBase64(blob);
-          await client.uploadMediaImage(b64, `mio-adv-${Date.now()}.png`);
+          await client.publishCreation({
+            base64: b64,
+            mime: inferImageMime(blob),
+            source: {
+              mode: "ADVANCED",
+              bindingId: profile.id,
+              origin: "LIBRARY",
+              prompt,
+            },
+          });
           await get().refreshWorks(client);
           set({ notice: "图片已生成并收入创作库" });
         }

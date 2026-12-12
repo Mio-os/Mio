@@ -8,6 +8,28 @@ export interface ImageCreationSource {
   bindingId: string;
   origin: "LIBRARY" | "TOOLCALL";
   prompt: string;
+  sessionId?: string | null;
+  operationId?: string | null;
+}
+
+export interface PublishCreationRequest {
+  base64: string;
+  mime?: string;
+  source: ImageCreationSource;
+}
+
+export interface MediaSettingsDto {
+  cloudOutput: boolean;
+  r2Endpoint: string;
+  r2Bucket: string;
+  connected: boolean;
+}
+
+export interface ConnectR2Request {
+  endpoint: string;
+  bucket: string;
+  accessKey: string;
+  secret: string;
 }
 
 export interface ComfyTargetField {
