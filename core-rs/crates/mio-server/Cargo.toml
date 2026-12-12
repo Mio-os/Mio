@@ -15,7 +15,6 @@ futures-util.workspace = true
 mio-db.workspace = true
 mio-kernel.workspace = true
 mio-model.workspace = true
-mio-platform-desktop.workspace = true
 mio-session.workspace = true
 mio-tools.workspace = true
 rand.workspace = true
@@ -28,6 +27,9 @@ tower-http.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 uuid.workspace = true
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+mio-platform-desktop.workspace = true
 
 [dev-dependencies]
 async-trait.workspace = true

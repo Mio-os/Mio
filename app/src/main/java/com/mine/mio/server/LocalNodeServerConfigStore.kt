@@ -28,6 +28,7 @@ internal data class StoredLocalServerConfig(
     val nodeId: String = "",
     val nodeName: String = "",
     val encryptedToken: String = "",
+    val useRustEngine: Boolean = false,
 )
 
 @Serializable
@@ -47,6 +48,7 @@ internal data class ResolvedLocalServerConfig(
     val nodeId: String,
     val nodeName: String,
     val token: String,
+    val useRustEngine: Boolean = false,
 ) {
     val bindHost: String get() = if (exposeLan) "0.0.0.0" else "127.0.0.1"
     val loopbackUrl: String get() = "http://127.0.0.1:$port"
@@ -96,6 +98,7 @@ internal class LocalNodeServerConfigStore(
             nodeId = nodeId,
             nodeName = nodeName,
             token = token,
+            useRustEngine = raw?.useRustEngine ?: false,
         )
         if (raw == null || raw.nodeId.isBlank() || raw.nodeName.isBlank() || existingToken == null) {
             writeConfig(resolved)
@@ -151,6 +154,7 @@ internal class LocalNodeServerConfigStore(
             nodeId = config.nodeId,
             nodeName = config.nodeName,
             encryptedToken = cipher.encrypt(config.token),
+            useRustEngine = config.useRustEngine,
         )
         writeAtomic(configFile, ServerProtocol.json.encodeToString(stored))
     }

@@ -264,7 +264,12 @@ async fn health_handler() -> Json<HealthResponse> {
 }
 
 async fn info_handler(State(state): State<Arc<AppState>>) -> Json<ServerInfoResponse> {
-    let platform = std::env::consts::OS;
+    let p = &state.kernel.platform().platform_name;
+    let platform = if p.trim().is_empty() {
+        std::env::consts::OS.to_string()
+    } else {
+        p.clone()
+    };
     Json(ServerInfoResponse {
         node_id: state.node_id.clone(),
         name: state.node_name.clone(),
@@ -272,7 +277,7 @@ async fn info_handler(State(state): State<Arc<AppState>>) -> Json<ServerInfoResp
         arch: std::env::consts::ARCH.to_string(),
         protocol_version: PROTOCOL_VERSION,
         capabilities: state.capabilities(),
-        platform: platform.to_string(),
+        platform,
         runtime_mode: "server".to_string(),
     })
 }

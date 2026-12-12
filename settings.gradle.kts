@@ -69,6 +69,7 @@ include(":platform:android:workenv-android")
 include(":platform:android:browser")
 include(":platform:android:mobile")
 include(":platform:android:audio")
+include(":platform:android:rustcore")
 
 // ---- Android 业务页面（只插 core 契约 + client，禁止 feature 间互依赖）----
 include(":feature:chat")

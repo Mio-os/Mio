@@ -156,6 +156,7 @@ dependencies {
     implementation(project(":core:memory"))
     implementation(project(":core:device"))
     implementation(project(":platform:android:mobile"))
+    implementation(project(":platform:android:rustcore"))
     implementation(project(":core:skill"))
     implementation(project(":core:automation"))
     implementation(project(":feature:automation"))

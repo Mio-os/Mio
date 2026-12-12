@@ -34,6 +34,19 @@ impl DeviceCapabilities {
         }
     }
 
+    pub fn android() -> Self {
+        Self {
+            platform_name: "Android".to_string(),
+            headless: false,
+            supports_ui_tree: true,
+            supports_screenshot: true,
+            supports_notifications: true,
+            supports_adb_shell: true,
+            supports_right_click: false,
+            supports_hotkeys: false,
+        }
+    }
+
     pub fn headless(platform_name: impl Into<String>) -> Self {
         Self {
             platform_name: platform_name.into(),

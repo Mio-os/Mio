@@ -10,6 +10,12 @@ import com.mine.mio.core.kernel.AgentKernel
 import com.mine.mio.core.kernel.KernelEvent
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.Goal
+import com.mine.mio.platform.rustcore.AndroidRustHostBridge
+import com.mine.mio.platform.rustcore.MioRustNative
+import com.mine.mio.platform.rustcore.RustEmbeddedRuntime
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -67,13 +73,81 @@ class KernelDebugReceiver : BroadcastReceiver() {
         val delivery = goAsync()
         scope.launch {
             try {
+                val action = intent.action ?: ""
+                if (action == "com.mine.mio.DEBUG_RUST_SMOKE") {
+                    runRustSmoke(context)
+                    return@launch
+                }
                 val kernel = GlobalContext.get().get<com.mine.mio.core.runtime.AgentRuntime>().awaitReady()
                 ensureEventCollector(kernel)
-                handle(intent.action ?: "", intent, kernel)
+                handle(action, intent, kernel)
             } catch (e: Exception) {
-                Log.e(TAG, "❌ ${e.message}")
+                Log.e(TAG, "❌ ${e.message}", e)
             } finally { delivery.finish() }
         }
+    }
+
+    private fun runRustSmoke(context: Context) {
+        val t0 = System.currentTimeMillis()
+        val proto = MioRustNative.protocolVersion()
+        Log.i(TAG, "🦀 RUST_SMOKE libmio_ffi.so loaded! protocolVersion=$proto")
+        val smokeDir = File(context.cacheDir, "rust_smoke_${System.currentTimeMillis()}")
+        val bridge = runCatching { GlobalContext.get().get<AndroidRustHostBridge>() }
+            .getOrElse { AndroidRustHostBridge(workenvCapsProvider = { listOf("workenv.proot") }) }
+        val runtime = RustEmbeddedRuntime()
+        val started = runtime.start(
+            dataDir = smokeDir,
+            nodeName = "PEFM00-Rust-Smoke",
+            explicitToken = "smoke-tok-1",
+            host = "127.0.0.1",
+            port = 0,
+            bridge = bridge,
+        ).getOrThrow()
+        try {
+            val health = httpGet("${started.baseUrl}/api/v1/health", null)
+            val info = httpGet("${started.baseUrl}/api/v1/info", started.token)
+            val catalog = httpGet("${started.baseUrl}/api/v1/tools/catalog", started.token)
+            val putProvider = httpPut(
+                "${started.baseUrl}/api/v1/providers/p_ks_test",
+                started.token,
+                """{"id":"p_ks_test","name":"KeystoreProbe","type":"OpenAI","baseUrl":"https://api.example.com/v1","apiKey":"sk-android-keystore-verify","path":"","enabled":true,"kind":"MODEL","thinkingPassback":true}""",
+            )
+            val getProvider = httpGet("${started.baseUrl}/api/v1/providers/p_ks_test", started.token)
+            val elapsed = System.currentTimeMillis() - t0
+            Log.i(TAG, "🦀 RUST_SMOKE HEALTH: $health")
+            Log.i(TAG, "🦀 RUST_SMOKE INFO: $info")
+            Log.i(TAG, "🦀 RUST_SMOKE CATALOG_LEN=${catalog.length}")
+            Log.i(TAG, "🦀 RUST_SMOKE KEYSTORE_PUT=$putProvider GET_HAS_KEY=${getProvider.contains("sk-android-keystore-verify")}")
+            Log.i(TAG, "✅ RUST_SMOKE_PASS port=${started.port} elapsedMs=$elapsed")
+        } finally {
+            runtime.stop()
+            smokeDir.deleteRecursively()
+        }
+    }
+
+    private fun httpGet(url: String, token: String?): String {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 5000
+            readTimeout = 5000
+            if (token != null) setRequestProperty("Authorization", "Bearer $token")
+        }
+        return conn.inputStream.bufferedReader().use { it.readText() }
+    }
+
+    private fun httpPut(url: String, token: String, body: String): Int {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "PUT"
+            doOutput = true
+            connectTimeout = 5000
+            readTimeout = 5000
+            setRequestProperty("Authorization", "Bearer $token")
+            setRequestProperty("Content-Type", "application/json")
+            outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+        }
+        val code = conn.responseCode
+        runCatching { conn.inputStream.close() }
+        return code
     }
 
     private suspend fun handle(action: String, intent: Intent, kernel: AgentKernel) {
