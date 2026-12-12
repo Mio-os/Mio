@@ -125,7 +125,7 @@ export function MessageTimeline({
     setShowJumpBottom(!nearBottom && items.length > 0);
 
     const vItems = virtualizer.getVirtualItems();
-    const firstVisible = vItems.find((v) => v.end > el.scrollTop + 60);
+    const firstVisible = vItems.find((v) => v.end > el.scrollTop + 114);
     if (firstVisible) {
       setTopIndex(firstVisible.index);
     }
@@ -200,7 +200,7 @@ export function MessageTimeline({
           onClick={() =>
             virtualizer.scrollToIndex(pinnedUser.index, { align: "start", behavior: "smooth" })
           }
-          className="mio-pill-surface mio-tactile absolute left-1/2 top-3 z-20 flex max-w-[min(560px,calc(100%-64px))] -translate-x-1/2 cursor-pointer items-center gap-2 rounded-full px-3.5 py-1.5 text-[12px] text-[var(--mio-text)]"
+          className="mio-pill-surface mio-tactile absolute left-1/2 top-[calc(var(--mio-top-bar-inset,54px)+10px)] z-20 flex max-w-[min(560px,calc(100%-64px))] -translate-x-1/2 cursor-pointer items-center gap-2 rounded-full px-3.5 py-1.5 text-[12px] text-[var(--mio-text)]"
         >
           <AppIcons.Pin className="h-3.5 w-3.5 shrink-0 text-[var(--mio-accent)]" />
           <span className="truncate">{pinnedUser.text}</span>
@@ -211,7 +211,7 @@ export function MessageTimeline({
         ref={scrollRef}
         onScroll={handleScroll}
         style={{ paddingBottom: `${bottomInset}px` }}
-        className="h-full overflow-y-auto px-4 pt-5 sm:px-6"
+        className="h-full overflow-y-auto px-4 pt-[calc(var(--mio-top-bar-inset,54px)+18px)] sm:px-6"
       >
         <div
           className="relative mx-auto w-full max-w-[var(--mio-chat-column)]"

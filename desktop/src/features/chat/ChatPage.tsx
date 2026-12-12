@@ -53,7 +53,7 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
   return (
     <div className="relative z-10 flex min-w-0 flex-1 flex-col overflow-hidden">
       {chat.bannerError && (
-        <div className="mio-slot-float pointer-events-auto absolute left-1/2 top-3 z-30 flex w-[calc(100%-32px)] max-w-[var(--mio-chat-column)] -translate-x-1/2 items-center justify-between gap-2 rounded-[14px] border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)]/90 px-3.5 py-2 text-[12.5px] text-[var(--mio-danger)]">
+        <div className="mio-slot-float pointer-events-auto absolute left-1/2 top-[calc(var(--mio-top-bar-inset,54px)+10px)] z-30 flex w-[calc(100%-32px)] max-w-[var(--mio-chat-column)] -translate-x-1/2 items-center justify-between gap-2 rounded-[14px] border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)]/90 px-3.5 py-2 text-[12.5px] text-[var(--mio-danger)]">
           <span className="truncate">{chat.bannerError}</span>
           <IconButton label="关闭提示" size="sm" onClick={chat.clearError}>
             <AppIcons.Close className="h-3.5 w-3.5" />

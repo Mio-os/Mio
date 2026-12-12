@@ -6,7 +6,7 @@ import type { AppPage } from "@/store/navStore";
 import { isTauriDesktop, usePetStore } from "@/store/petStore";
 import { resolveEffectiveBgImage, usePreferencesStore } from "@/store/preferencesStore";
 import {
-  ClippedCanvasBackdrop,
+  ClippedCanvasStage,
   TroughAmbientBackdrop,
   type CanvasClipGeometry,
   type ClipPillRect,
@@ -41,11 +41,12 @@ function pillRectsEqual(a: readonly ClipPillRect[], b: readonly ClipPillRect[]):
 }
 
 /**
- * 全应用统一的「整幅剪裁画布 + 万物悬浮」桌面窗口外壳：
- * - Layer -1（TroughAmbientBackdrop）：纯色/默认走主题色板，渐变/壁纸自动切换为重度柔光氛围槽底；
- * - Layer 0（ClippedCanvasBackdrop）：整张完整背景一次性按动态 S 曲线剪裁出「主体双凸耳 + 顶部 5 枚导航胶囊」；
- * - Layer 1（Header，z-40）：透明悬浮在双凸耳与 5 胶囊上的标题、流体导航交互、操作组与窗口三键（弹窗绝不被剪裁）；
- * - Layer 2（Main，z-10）：透明内容舞台，悬浮侧边栏、聊天流、悬浮输入框与各子页全部浮于整幅画布之上。
+ * 全应用统一的「整幅剪裁画布 + 万物悬浮」桌面窗口外壳（画框五层结构）：
+ * - Layer 1（TroughAmbientBackdrop）：外框与顶部凹槽槽底（纯色走色板，渐变/壁纸自动切换氛围柔光底）；
+ * - Layer 2 + 3（ClippedCanvasStage，z-10）：整幅壁纸与全画布内容区同属一套异形剪裁（双凸耳 + S 曲线）与同一 Backdrop Root，
+ *   内容从 y=0 铺满全窗，向上滚动丝滑滑入左右双凸耳并贴着 S 曲线裁切，且毛玻璃 100% 有效；
+ * - Layer 4（FrameOutline，z-30）：画框外壳专属 1px 异形外框描边（由 SurfaceEngine 派发，不替导航按钮画线）；
+ * - Layer 5（Header，z-40）：悬浮顶栏交互层（标题、自带描边的 5 枚导航胶囊、操作组与窗口三键，弹窗经 Portal 绝不被裁）。
  */
 export function DesktopFolderFrame({
   activePage,
@@ -261,11 +262,11 @@ export function DesktopFolderFrame({
       {/* Layer -1：外框与顶部凹槽槽底（纯色走色板，渐变/壁纸自动切换氛围柔光底） */}
       <TroughAmbientBackdrop />
 
-      {/* 整幅剪裁画布舞台：Layer 0 同时剪裁主体双凸耳与顶部 5 胶囊，Layer 1 顶栏与 Layer 2 主内容全部悬浮于上 */}
-      <div ref={stageRef} className="relative z-10 flex min-h-0 flex-1 flex-col">
-        <ClippedCanvasBackdrop geometry={clipGeo} />
+      {/* 整幅剪裁画框舞台：Layer 2 壁纸与 Layer 3 内容区共用主体剪裁从 y=0 铺满双凸耳，Layer 5 顶栏悬浮其上 */}
+      <div ref={stageRef} className="relative z-10 min-h-0 flex-1">
+        <ClippedCanvasStage geometry={clipGeo}>{children}</ClippedCanvasStage>
 
-        {/* Layer 1：透明悬浮顶栏（左右凸耳直接透出底层整幅画布，中间凹槽悬停 5 枚流体导航胶囊） */}
+        {/* Layer 5：透明悬浮顶栏（绝对定位浮于双凸耳与凹槽正上方，不截断下方内容区的双凸耳显示范围） */}
         <header
           data-tauri-drag-region
           onMouseDown={(e) => void handleDragStart(e)}
@@ -273,7 +274,7 @@ export function DesktopFolderFrame({
             if ((e.target as HTMLElement).closest("button, input, select, a, [data-no-drag]")) return;
             void handleToggleMaximize();
           }}
-          className="relative z-40 flex h-[54px] w-full shrink-0 select-none items-end"
+          className="absolute inset-x-0 top-0 z-40 flex h-[54px] w-full select-none items-end"
         >
           {/* 左侧凸耳交互区（宽度按窗口总宽锁死，常规/全屏严格 25%，切换页面与字数变化 0px 晃动） */}
           <div
@@ -296,7 +297,9 @@ export function DesktopFolderFrame({
                   opacity: fluid.titleOpacity,
                   transform: `translateX(${(1 - fluid.titleT) * -4}px)`,
                 }}
-                className="overflow-hidden whitespace-nowrap text-[17px] font-semibold tracking-tight text-[var(--mio-text)]"
+                className={`overflow-hidden whitespace-nowrap text-[17px] font-semibold tracking-tight text-[var(--mio-text)] ${
+                  hasActiveWallpaper ? "drop-shadow-[0_1px_4px_rgba(0,0,0,0.35)]" : ""
+                }`}
               >
                 {getAppPageTitle(activePage)}
               </span>
@@ -379,12 +382,12 @@ export function DesktopFolderFrame({
                         ? "0 6px 18px -8px color-mix(in srgb, var(--mio-accent) 65%, transparent)"
                         : undefined,
                     }}
-                    className={`mio-tactile relative inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full text-[13px] transition-colors ${
+                    className={`mio-tactile relative inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full border text-[13px] transition-colors ${
                       active
-                        ? "bg-[var(--mio-accent)] font-medium text-[var(--mio-accent-fg)]"
+                        ? "border-transparent bg-[var(--mio-accent)] font-medium text-[var(--mio-accent-fg)]"
                         : hasActiveWallpaper
-                          ? "bg-[color-mix(in_srgb,var(--mio-bg)_26%,transparent)] text-[var(--mio-text)]/88"
-                          : "bg-transparent text-[var(--mio-text-muted)]"
+                          ? "border-[var(--mio-slot-pill-border)] bg-[color-mix(in_srgb,var(--mio-bg)_26%,transparent)] text-[var(--mio-text)]/88"
+                          : "border-[var(--mio-slot-pill-border)] bg-transparent text-[var(--mio-text-muted)]"
                     }`}
                   >
                     <Icon
@@ -498,11 +501,6 @@ export function DesktopFolderFrame({
             </div>
           </div>
         </header>
-
-        {/* Layer 2：透明内容舞台（全部浮于 Layer 0 整幅剪裁画布之上） */}
-        <div className="relative z-10 flex min-h-0 flex-1 overflow-hidden rounded-b-[20px]">
-          {children}
-        </div>
       </div>
     </div>
   );

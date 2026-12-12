@@ -48,13 +48,16 @@ export function SettingsPage({ onConnect }: SettingsPageProps) {
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
-      {/* 左列独立滚动区：统一认领 panel 材质槽（与主聊天悬浮侧栏 100% 同源） */}
-      <div className="my-2.5 ml-2.5 w-[248px] shrink-0 overflow-y-auto rounded-[18px] mio-slot-panel px-3.5 py-4">
+      {/* 左列独立滚动区：统一认领 panel 材质槽（与主聊天悬浮侧栏 100% 同源，静止态对齐顶栏下方） */}
+      <div className="mb-2.5 ml-2.5 mt-[calc(var(--mio-top-bar-inset,54px)+8px)] w-[248px] shrink-0 overflow-y-auto rounded-[18px] mio-slot-panel px-3.5 py-4">
         <SettingsTreeNav activeSection={section} onSelectSection={setSection} />
       </div>
 
-      {/* 右列独立滚动区：子页标题 + 右上新建胶囊 + 当前子页内容（切换分类自动回顶） */}
-      <div ref={detailScrollRef} className="min-w-0 flex-1 overflow-y-auto px-6 py-6">
+      {/* 右列独立滚动区：铺满全画布高度，顶部由安全留白避开顶栏，滚动时丝滑滑入双凸耳显示区 */}
+      <div
+        ref={detailScrollRef}
+        className="min-w-0 flex-1 overflow-y-auto px-6 pb-8 pt-[calc(var(--mio-top-bar-inset,54px)+20px)]"
+      >
         <div
           className={`mx-auto flex w-full flex-col gap-4 ${
             section === "providers_general" ? "max-w-[1060px]" : "max-w-[var(--mio-page-column)]"
