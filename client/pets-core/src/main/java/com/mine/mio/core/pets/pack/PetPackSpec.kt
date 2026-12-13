@@ -12,6 +12,10 @@ import java.io.File
 const val MioPetSchema = "mio-pet-v1"
 const val BuiltInPackPath = "builtin:mio_blob"
 const val BuiltInPackName = "Mio 小团子"
+const val BuiltInNeonCatPath = "builtin:neon_cat"
+const val BuiltInNeonCatName = "霓虹黑猫"
+const val BuiltInGhostCatPath = "builtin:ghost_cat"
+const val BuiltInGhostCatName = "幽灵小猫"
 
 enum class PetClipId(val key: String, val label: String) {
     Idle("idle", "待机"),

@@ -13,12 +13,16 @@ import java.util.UUID
  * - Android 与桌面 JVM 宿主各自只提供图片校验与解码器。
  */
 class PetPackFileRepository(private val root: File) {
-    val builtInEntry: PetPackEntry = PetPackEntry(
-        path = BuiltInPackPath,
-        name = BuiltInPackName,
-        builtIn = true,
-        clipCount = PetClipId.entries.size,
+    val builtInEntries: List<PetPackEntry> = listOf(
+        PetPackEntry(BuiltInPackPath, BuiltInPackName, builtIn = true, clipCount = PetClipId.entries.size),
+        PetPackEntry(BuiltInNeonCatPath, BuiltInNeonCatName, builtIn = true, clipCount = PetClipId.entries.size),
+        PetPackEntry(BuiltInGhostCatPath, BuiltInGhostCatName, builtIn = true, clipCount = PetClipId.entries.size),
     )
+
+    val builtInEntry: PetPackEntry get() = builtInEntries.first()
+
+    fun isBuiltInPath(path: String?): Boolean =
+        path == null || builtInEntries.any { it.path == path }
 
     suspend fun installed(): List<PetPackEntry> = withContext(Dispatchers.IO) {
         val packRoot = root.canonicalFile
@@ -26,13 +30,13 @@ class PetPackFileRepository(private val root: File) {
             .filter { it.isDirectory && !it.name.startsWith('.') }
             .mapNotNull { dir -> scanPackDir(packRoot, dir) }
             .sortedWith(compareBy(PetPackEntry::name, PetPackEntry::path))
-        listOf(builtInEntry) + external
+        builtInEntries + external
     }
 
     fun resolveDescriptor(path: String?): File? {
-        if (path == null || path == BuiltInPackPath) return null
+        if (isBuiltInPath(path)) return null
         val packRoot = root.canonicalFile
-        val file = File(packRoot, path).canonicalFile
+        val file = File(packRoot, requireNotNull(path)).canonicalFile
         return file.takeIf { it.toPath().startsWith(packRoot.toPath()) && it.isFile }
     }
 

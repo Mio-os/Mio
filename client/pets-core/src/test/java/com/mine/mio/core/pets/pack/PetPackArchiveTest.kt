@@ -148,20 +148,27 @@ class PetPackArchiveTest {
 
     @Test fun `file repository installs lists and deletes packs in pure JVM`() = runBlocking {
         val repo = PetPackFileRepository(File(temp, "packs"))
+        val builtInCount = repo.builtInEntries.size
+        assertEquals(3, builtInCount)
+        assertEquals(null, repo.resolveDescriptor(BuiltInNeonCatPath))
+        assertEquals(null, repo.resolveDescriptor(BuiltInGhostCatPath))
+
         val zip = buildZip(
             "fish/pet.json" to """{"id":"fish","displayName":"大肥鱼","spriteVersionNumber":2}""",
             "fish/spritesheet.webp" to "webp",
         )
         val installedPath = repo.installArchive(ByteArrayInputStream(zip))
         val entries = repo.installed()
-        assertEquals(2, entries.size)
-        assertTrue(entries.first().builtIn)
+        assertEquals(builtInCount + 1, entries.size)
+        assertTrue(entries.take(builtInCount).all { it.builtIn })
+        assertEquals(BuiltInNeonCatPath, entries.selectedPack(BuiltInNeonCatPath)?.path)
+        assertEquals(BuiltInGhostCatPath, entries.selectedPack(BuiltInGhostCatPath)?.path)
         val external = entries.last()
         assertEquals("大肥鱼", external.name)
         assertEquals(installedPath, external.path)
 
         repo.delete(external)
-        assertEquals(1, repo.installed().size)
+        assertEquals(builtInCount, repo.installed().size)
     }
 
     private fun buildZip(vararg files: Pair<String, String>): ByteArray {
