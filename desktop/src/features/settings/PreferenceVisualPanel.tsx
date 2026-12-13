@@ -1,9 +1,12 @@
+import { useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { CardGroup, SwitchRow } from "@/designsystem";
+import { CardGroup, SwitchRow, type SurfacePackRecipe } from "@/designsystem";
 import { usePreferencesStore } from "@/store/preferencesStore";
+import { useThemeStore } from "@/store/themeStore";
 import { PreferenceBackgroundCard } from "./PreferenceBackgroundCard";
 import { PreferenceFontPanel } from "./PreferenceFontPanel";
 import { PreferenceStyleCard } from "./PreferenceStyleCard";
+import { PreferenceSurfaceEditor } from "./PreferenceSurfaceEditor";
 import { PreferenceThemeCard, PreferenceThemeCreatePanel } from "./PreferenceThemeCard";
 
 interface PreferenceVisualPanelProps {
@@ -26,14 +29,38 @@ export function PreferenceVisualPanel({
       update: s.update,
     })),
   );
+  const saveCustomSurfacePack = useThemeStore((s) => s.saveCustomSurfacePack);
+  const [surfaceDraft, setSurfaceDraft] = useState<{
+    recipe: SurfacePackRecipe;
+    isEditing: boolean;
+  } | null>(null);
 
   if (creatingTheme) {
     return <PreferenceThemeCreatePanel onDone={() => onCreatingThemeChange(false)} />;
   }
 
+  if (surfaceDraft) {
+    return (
+      <PreferenceSurfaceEditor
+        initialRecipe={surfaceDraft.recipe}
+        isEditing={surfaceDraft.isEditing}
+        onCancel={() => setSurfaceDraft(null)}
+        onSave={(recipe) => {
+          saveCustomSurfacePack(recipe);
+          setSurfaceDraft(null);
+        }}
+      />
+    );
+  }
+
   return (
     <div className="flex flex-col gap-5">
-      <PreferenceStyleCard />
+      <PreferenceStyleCard
+        onCreateSurfacePack={(template) =>
+          setSurfaceDraft({ recipe: template, isEditing: false })
+        }
+        onEditSurfacePack={(recipe) => setSurfaceDraft({ recipe, isEditing: true })}
+      />
       <PreferenceThemeCard />
       <PreferenceBackgroundCard />
       <PreferenceFontPanel />

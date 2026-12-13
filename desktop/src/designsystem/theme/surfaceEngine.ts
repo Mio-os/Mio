@@ -1,11 +1,11 @@
 import type { SlotElevation, StyleKitDefinition } from "./styleKits";
 
 /**
- * 桌面端全局表面材质引擎（三层正交架构第 2 层：面料 + 纯函数合成器）：
- * - 面料（SurfaceMaterialPack）只声明光学属性（填充色配方、模糊半径、饱和度、发丝描边、纸纹颗粒与画布模式），
- *   绝不私写空间投影或插手布局间距；
- * - 合成器（composeSurfacePack）纯函数合并「面料光学属性 × 骨相空间拓扑（elevation + translucency）」，
- *   零 `if (kit && pack)` 特判，并在 `translucency === "opaque"` 槽位强制零模糊。
+ * 桌面端全局表面材质引擎（单轨统一数据模型：内置包与自定义包共享同一份 `SurfacePackRecipe` 与同一条编译合成管线）：
+ * - 内置 3 包（毛玻璃 glass / 细颗粒 grain / 纯色 clean）本质上是 3 份填好默认参数的 `SurfacePackRecipe` 数据；
+ * - 用户新建的自定义材质包产出完全同构的 `SurfacePackRecipe`，经唯一编译器 `buildSurfaceMaterialPack`
+ *   生成纯光学包，再由零特判纯函数 `composeSurfacePack(materialPack, styleKit)` 合成空间投影与透光权限；
+ * - 内嵌槽（inset / thinking / codeBlock）在编译期与合成期双道焊死零模糊，防止长列表滚动掉帧。
  */
 
 export const SURFACE_SLOTS = [
@@ -23,41 +23,85 @@ export const SURFACE_SLOTS = [
 export type SurfaceSlot = (typeof SURFACE_SLOTS)[number];
 
 export const BUILTIN_SURFACE_PACK_IDS = ["glass", "grain", "clean"] as const;
-export type SurfacePackId = (typeof BUILTIN_SURFACE_PACK_IDS)[number];
-export const DEFAULT_SURFACE_PACK_ID: SurfacePackId = "glass";
+export type BuiltinSurfacePackId = (typeof BUILTIN_SURFACE_PACK_IDS)[number];
+/** 材质包 ID：内置 3 包沿用 "glass" | "grain" | "clean"，自定义包使用 "custom-*"。 */
+export type SurfacePackId = string;
+export const DEFAULT_SURFACE_PACK_ID: BuiltinSurfacePackId = "glass";
 
+export type SurfaceBaseKind = "solid" | "grain" | "glass";
 export type SurfaceCanvasMode = "ambient" | "grain" | "solid";
 
-export interface SurfacePackMeta {
-  id: SurfacePackId;
-  label: string;
-  description: string;
+/**
+ * 跨端同构标准材质包配方（与 Android `SurfacePackRecipe` 字段一一对应）：
+ * 内置包与用户自定义包完全共用本结构，零双轨分支。
+ */
+export interface SurfacePackRecipe {
+  id: string;
+  name: string;
+  baseKind: SurfaceBaseKind;
+  /** 表面主体不透明度（0.45 ~ 1.0） */
+  opacity: number;
+  /** 高斯模糊强度（px，0 ~ 32；仅 baseKind === "glass" 生效） */
+  blurPx: number;
+  /** 纸纹颗粒噪点透明度（0 ~ 0.08；仅 baseKind === "grain" 生效） */
+  grainOpacity: number;
+  /** 发丝描边强度（0 ~ 1.0；0 = 无描边） */
+  borderOpacity: number;
+  /** 出厂内置包标记（内置包不可删除，可一键复制改版） */
+  builtIn?: boolean;
 }
 
-export const BUILTIN_SURFACE_PACK_LIST: readonly SurfacePackMeta[] = [
-  { id: "glass", label: "毛玻璃", description: "分层高斯模糊与通透琉璃质感" },
-  { id: "grain", label: "细颗粒", description: "温润纸纹噪点与柔和描边" },
-  { id: "clean", label: "纯色", description: "利落无噪点实底表面" },
+export const BUILTIN_SURFACE_RECIPES: readonly SurfacePackRecipe[] = [
+  {
+    id: "glass",
+    name: "毛玻璃",
+    baseKind: "glass",
+    opacity: 0.7,
+    blurPx: 20,
+    grainOpacity: 0,
+    borderOpacity: 1,
+    builtIn: true,
+  },
+  {
+    id: "grain",
+    name: "细颗粒",
+    baseKind: "grain",
+    opacity: 0.94,
+    blurPx: 0,
+    grainOpacity: 0.032,
+    borderOpacity: 0.9,
+    builtIn: true,
+  },
+  {
+    id: "clean",
+    name: "纯色",
+    baseKind: "solid",
+    opacity: 1,
+    blurPx: 0,
+    grainOpacity: 0,
+    borderOpacity: 1,
+    builtIn: true,
+  },
+];
+
+export const SURFACE_BASE_KIND_OPTIONS: readonly { value: SurfaceBaseKind; label: string }[] = [
+  { value: "solid", label: "纯色" },
+  { value: "grain", label: "细颗粒" },
+  { value: "glass", label: "毛玻璃" },
 ];
 
 /** 纯光学单槽面料配方（零空间投影字段，投影完全归骨相拓扑决定）。 */
 export interface SurfaceMaterialSlotSpec {
-  /** 允许透光时的填充色配方（translucency === "full"） */
   bg: string;
-  /** 实底/内嵌槽填充色配方（translucency === "opaque"，强制零模糊） */
   opaqueBg: string;
-  /** 高斯模糊半径（px；opaque 槽由合成器强制归零） */
   blurPx: number;
-  /** 饱和度增强百分比（仅 blurPx > 0 时生效） */
   saturatePct?: number;
-  /** 1px 发丝描边色 */
   border: string;
-  /** 纸纹细颗粒叠层透明度（0 表示不启用） */
   grainOpacity: number;
 }
 
 export interface SurfaceMaterialPack {
-  id: SurfacePackId;
+  id: string;
   label: string;
   canvasMode: SurfaceCanvasMode;
   frameBorder: string;
@@ -75,7 +119,7 @@ export interface SurfaceSlotSpec {
 }
 
 export interface ComposedSurfacePack {
-  packId: SurfacePackId;
+  packId: string;
   styleKitId: StyleKitDefinition["id"];
   label: string;
   canvasMode: SurfaceCanvasMode;
@@ -91,151 +135,248 @@ const ELEVATION_SHADOW_MAP: Record<SlotElevation, string> = {
   pill: "var(--mio-highlight-top), var(--mio-shadow-pill)",
 };
 
-export function isSurfacePackId(value: string | null | undefined): value is SurfacePackId {
+function clamp(v: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, v));
+}
+
+function roundInt(v: number): number {
+  return Math.round(v);
+}
+
+/** 入口归一校验：将任意外部/本地存储的配方钳位到安全可读区间，并按基底类型归零无效光学通道。 */
+export function normalizeSurfacePackRecipe(recipe: SurfacePackRecipe): SurfacePackRecipe {
+  const baseKind: SurfaceBaseKind =
+    recipe.baseKind === "solid" || recipe.baseKind === "grain" || recipe.baseKind === "glass"
+      ? recipe.baseKind
+      : "glass";
+  return {
+    id: recipe.id.trim() || `custom-${Date.now()}`,
+    name: recipe.name.trim() || "自定义材质",
+    baseKind,
+    opacity: Math.round(clamp(recipe.opacity, 0.45, 1) * 100) / 100,
+    blurPx: baseKind === "glass" ? roundInt(clamp(recipe.blurPx, 4, 32)) : 0,
+    grainOpacity:
+      baseKind === "grain" ? Math.round(clamp(recipe.grainOpacity, 0.01, 0.08) * 1000) / 1000 : 0,
+    borderOpacity: Math.round(clamp(recipe.borderOpacity, 0, 1) * 100) / 100,
+    builtIn: Boolean(recipe.builtIn),
+  };
+}
+
+export function isBuiltinSurfacePackId(value: string | null | undefined): value is BuiltinSurfacePackId {
   return value === "glass" || value === "grain" || value === "clean";
 }
 
-/** 构建三套内置纯光学面料包（毛玻璃 glass / 细颗粒 grain / 极简纯色 clean）。 */
-export function resolveSurfaceMaterialPack(
-  packId: SurfacePackId,
+export function resolveSurfacePackRecipe(
+  packId: string | null | undefined,
+  customPacks: readonly SurfacePackRecipe[] = [],
+): SurfacePackRecipe {
+  if (packId) {
+    const builtin = BUILTIN_SURFACE_RECIPES.find((p) => p.id === packId);
+    if (builtin) return builtin;
+    const custom = customPacks.find((p) => p.id === packId);
+    if (custom) return normalizeSurfacePackRecipe({ ...custom, builtIn: false });
+  }
+  return BUILTIN_SURFACE_RECIPES[0];
+}
+
+function mixPct(baseVar: string, opacity: number): string {
+  const pct = roundInt(clamp(opacity, 0.25, 1) * 100);
+  if (pct >= 100) return baseVar;
+  return `color-mix(in srgb, ${baseVar} ${pct}%, transparent)`;
+}
+
+function resolveStroke(
+  borderOpacity: number,
+  isDark: boolean,
+  lightPct: number,
+  darkAlpha: number,
+): string {
+  if (borderOpacity <= 0.01) return "transparent";
+  if (isDark) {
+    const a = Math.round(darkAlpha * borderOpacity * 1000) / 1000;
+    return `rgba(255, 255, 255, ${a})`;
+  }
+  const pct = roundInt(lightPct * borderOpacity);
+  return `color-mix(in srgb, var(--mio-border) ${pct}%, transparent)`;
+}
+
+function resolveAccentStroke(borderOpacity: number, basePct: number): string {
+  if (borderOpacity <= 0.01) return "transparent";
+  return `color-mix(in srgb, var(--mio-accent) ${roundInt(basePct * borderOpacity)}%, transparent)`;
+}
+
+/**
+ * 单轨唯一材质编译器：内置包与用户自定义包共同走此函数，零硬编码特判分支。
+ * 保证 3 套出厂配方与原版毛玻璃/细颗粒/纯色逐像素对齐，同时任意用户自定义滑条组合自动保持明暗可读。
+ */
+export function buildSurfaceMaterialPack(
+  rawRecipe: SurfacePackRecipe,
   isDark: boolean,
 ): SurfaceMaterialPack {
-  const glassStroke = isDark
-    ? "rgba(255, 255, 255, 0.085)"
-    : "color-mix(in srgb, var(--mio-border) 78%, transparent)";
-  const softStroke = isDark
-    ? "rgba(255, 255, 255, 0.055)"
-    : "color-mix(in srgb, var(--mio-border) 72%, transparent)";
-  const solidStroke = isDark
-    ? "rgba(255, 255, 255, 0.075)"
-    : "color-mix(in srgb, var(--mio-border) 86%, transparent)";
+  const r = normalizeSurfacePackRecipe(rawRecipe);
+  const darkShift = isDark ? -0.06 : 0;
 
-  if (packId === "clean") {
-    const cardBg = isDark ? "var(--mio-surface-container)" : "var(--mio-surface)";
+  if (r.baseKind === "solid") {
+    const stroke = resolveStroke(r.borderOpacity, isDark, 86, 0.075);
+    const cardBase = isDark ? "var(--mio-surface-container)" : "var(--mio-surface)";
+    const panelFill = mixPct("var(--mio-surface-low)", r.opacity);
+    const cardFill = mixPct(cardBase, r.opacity);
+    const floatFill = mixPct("var(--mio-surface)", clamp(r.opacity + 0.04, 0.5, 1));
+    const insetFill = mixPct("var(--mio-surface-container)", r.opacity);
+    const assistantFill = mixPct("var(--mio-assistant-bubble)", r.opacity);
+    const userFill = mixPct("var(--mio-user-bubble)", r.opacity);
+    const pillFill = mixPct("var(--mio-surface-elevated)", r.opacity);
     return {
-      id: "clean",
-      label: "纯色",
+      id: r.id,
+      label: r.name,
       canvasMode: "solid",
-      frameBorder: solidStroke,
+      frameBorder: stroke,
       slots: {
-        panel: { bg: "var(--mio-surface-low)", opaqueBg: "var(--mio-surface-low)", blurPx: 0, border: solidStroke, grainOpacity: 0 },
-        card: { bg: cardBg, opaqueBg: cardBg, blurPx: 0, border: solidStroke, grainOpacity: 0 },
-        float: { bg: "var(--mio-surface)", opaqueBg: "var(--mio-surface)", blurPx: 0, border: solidStroke, grainOpacity: 0 },
-        inset: { bg: "var(--mio-surface-container)", opaqueBg: "var(--mio-surface-container)", blurPx: 0, border: solidStroke, grainOpacity: 0 },
-        assistantBubble: { bg: "var(--mio-assistant-bubble)", opaqueBg: "var(--mio-assistant-bubble)", blurPx: 0, border: solidStroke, grainOpacity: 0 },
-        userBubble: { bg: "var(--mio-user-bubble)", opaqueBg: "var(--mio-user-bubble)", blurPx: 0, border: "color-mix(in srgb, var(--mio-accent) 18%, transparent)", grainOpacity: 0 },
-        pill: { bg: "var(--mio-surface-elevated)", opaqueBg: "var(--mio-surface-elevated)", blurPx: 0, border: solidStroke, grainOpacity: 0 },
-        thinking: { bg: "var(--mio-surface-low)", opaqueBg: "var(--mio-surface-low)", blurPx: 0, border: solidStroke, grainOpacity: 0 },
-        codeBlock: { bg: "var(--mio-surface-low)", opaqueBg: "var(--mio-surface-low)", blurPx: 0, border: solidStroke, grainOpacity: 0 },
+        panel: { bg: panelFill, opaqueBg: "var(--mio-surface-low)", blurPx: 0, border: stroke, grainOpacity: 0 },
+        card: { bg: cardFill, opaqueBg: cardBase, blurPx: 0, border: stroke, grainOpacity: 0 },
+        float: { bg: floatFill, opaqueBg: "var(--mio-surface)", blurPx: 0, border: stroke, grainOpacity: 0 },
+        inset: { bg: insetFill, opaqueBg: insetFill, blurPx: 0, border: stroke, grainOpacity: 0 },
+        assistantBubble: { bg: assistantFill, opaqueBg: "var(--mio-assistant-bubble)", blurPx: 0, border: stroke, grainOpacity: 0 },
+        userBubble: { bg: userFill, opaqueBg: "var(--mio-user-bubble)", blurPx: 0, border: resolveAccentStroke(r.borderOpacity, 18), grainOpacity: 0 },
+        pill: { bg: pillFill, opaqueBg: "var(--mio-surface-elevated)", blurPx: 0, border: stroke, grainOpacity: 0 },
+        thinking: { bg: panelFill, opaqueBg: panelFill, blurPx: 0, border: stroke, grainOpacity: 0 },
+        codeBlock: { bg: panelFill, opaqueBg: panelFill, blurPx: 0, border: stroke, grainOpacity: 0 },
       },
     };
   }
 
-  if (packId === "grain") {
-    const grain = isDark ? 0.036 : 0.026;
+  if (r.baseKind === "grain") {
+    const stroke = resolveStroke(r.borderOpacity, isDark, 80, 0.061);
+    const grain = Math.round(clamp(r.grainOpacity * (isDark ? 1.125 : 0.8125), 0.008, 0.1) * 1000) / 1000;
     const baseSurface = isDark ? "var(--mio-surface-container)" : "var(--mio-surface)";
-    const panelBg = `color-mix(in srgb, ${baseSurface} 92%, transparent)`;
-    const cardBg = `color-mix(in srgb, ${baseSurface} 94%, transparent)`;
-    const floatBg = "color-mix(in srgb, var(--mio-surface) 96%, transparent)";
-    const assistantBg = "color-mix(in srgb, var(--mio-assistant-bubble) 94%, transparent)";
-    const userBg = "color-mix(in srgb, var(--mio-user-bubble) 94%, transparent)";
+    const panelFill = mixPct(baseSurface, clamp(r.opacity - 0.02, 0.45, 1));
+    const cardFill = mixPct(baseSurface, r.opacity);
+    const floatFill = mixPct("var(--mio-surface)", clamp(r.opacity + 0.02, 0.5, 1));
+    const insetFill = mixPct("var(--mio-surface-container)", clamp(r.opacity - 0.16, 0.45, 0.95));
+    const assistantFill = mixPct("var(--mio-assistant-bubble)", r.opacity);
+    const userFill = mixPct("var(--mio-user-bubble)", r.opacity);
+    const pillFill = mixPct("var(--mio-surface-container)", clamp(r.opacity - 0.02, 0.45, 1));
+    const thinkingFill = mixPct("var(--mio-surface-low)", clamp(r.opacity - 0.06, 0.45, 0.96));
+    const codeFill = mixPct("var(--mio-surface-low)", clamp(r.opacity - 0.04, 0.45, 0.96));
     return {
-      id: "grain",
-      label: "细颗粒",
+      id: r.id,
+      label: r.name,
       canvasMode: "grain",
-      frameBorder: softStroke,
+      frameBorder: stroke,
       slots: {
-        panel: { bg: panelBg, opaqueBg: baseSurface, blurPx: 0, border: softStroke, grainOpacity: grain },
-        card: { bg: cardBg, opaqueBg: baseSurface, blurPx: 0, border: softStroke, grainOpacity: grain },
-        float: { bg: floatBg, opaqueBg: "var(--mio-surface)", blurPx: 0, border: softStroke, grainOpacity: grain },
-        inset: { bg: "color-mix(in srgb, var(--mio-surface-container) 78%, transparent)", opaqueBg: "color-mix(in srgb, var(--mio-surface-container) 78%, transparent)", blurPx: 0, border: softStroke, grainOpacity: 0 },
-        assistantBubble: { bg: assistantBg, opaqueBg: "var(--mio-assistant-bubble)", blurPx: 0, border: softStroke, grainOpacity: grain },
-        userBubble: { bg: userBg, opaqueBg: "var(--mio-user-bubble)", blurPx: 0, border: "color-mix(in srgb, var(--mio-accent) 22%, transparent)", grainOpacity: grain },
-        pill: { bg: "color-mix(in srgb, var(--mio-surface-container) 92%, transparent)", opaqueBg: "var(--mio-surface-container)", blurPx: 0, border: softStroke, grainOpacity: 0 },
-        thinking: { bg: "color-mix(in srgb, var(--mio-surface-low) 88%, transparent)", opaqueBg: "color-mix(in srgb, var(--mio-surface-low) 88%, transparent)", blurPx: 0, border: softStroke, grainOpacity: 0 },
-        codeBlock: { bg: "color-mix(in srgb, var(--mio-surface-low) 90%, transparent)", opaqueBg: "color-mix(in srgb, var(--mio-surface-low) 90%, transparent)", blurPx: 0, border: softStroke, grainOpacity: 0 },
+        panel: { bg: panelFill, opaqueBg: baseSurface, blurPx: 0, border: stroke, grainOpacity: grain },
+        card: { bg: cardFill, opaqueBg: baseSurface, blurPx: 0, border: stroke, grainOpacity: grain },
+        float: { bg: floatFill, opaqueBg: "var(--mio-surface)", blurPx: 0, border: stroke, grainOpacity: grain },
+        inset: { bg: insetFill, opaqueBg: insetFill, blurPx: 0, border: stroke, grainOpacity: 0 },
+        assistantBubble: { bg: assistantFill, opaqueBg: "var(--mio-assistant-bubble)", blurPx: 0, border: stroke, grainOpacity: grain },
+        userBubble: { bg: userFill, opaqueBg: "var(--mio-user-bubble)", blurPx: 0, border: resolveAccentStroke(r.borderOpacity, 24), grainOpacity: grain },
+        pill: { bg: pillFill, opaqueBg: "var(--mio-surface-container)", blurPx: 0, border: stroke, grainOpacity: 0 },
+        thinking: { bg: thinkingFill, opaqueBg: thinkingFill, blurPx: 0, border: stroke, grainOpacity: 0 },
+        codeBlock: { bg: codeFill, opaqueBg: codeFill, blurPx: 0, border: stroke, grainOpacity: 0 },
       },
     };
   }
 
+  // glass 基底：按主模糊值与主不透明度等比例派生 9 槽层次，内嵌槽强制零模糊
+  const stroke = resolveStroke(r.borderOpacity, isDark, 78, 0.085);
+  const softStroke = resolveStroke(r.borderOpacity, isDark, 72, 0.055);
   const glassBase = isDark ? "var(--mio-surface-container)" : "var(--mio-surface)";
+  const panelBlur = roundInt(r.blurPx * 1.2);
+  const cardBlur = roundInt(r.blurPx);
+  const floatBlur = roundInt(r.blurPx * 1.3);
+  const assistantBlur = roundInt(r.blurPx * 0.9);
+  const userBlur = roundInt(r.blurPx * 0.7);
+  const pillBlur = roundInt(r.blurPx * 0.8);
+  const insetBg = mixPct("var(--mio-bg)", clamp(r.opacity - 0.24 + (isDark ? -0.1 : 0), 0.3, 0.88));
+  const thinkingBg = mixPct("var(--mio-surface-low)", clamp(r.opacity - 0.14 + (isDark ? -0.08 : 0), 0.35, 0.92));
+  const codeBg = mixPct("var(--mio-bg)", clamp(r.opacity - 0.1 + (isDark ? -0.08 : 0), 0.35, 0.92));
+
   return {
-    id: "glass",
-    label: "毛玻璃",
+    id: r.id,
+    label: r.name,
     canvasMode: "ambient",
-    frameBorder: glassStroke,
+    frameBorder: stroke,
     slots: {
       panel: {
-        bg: `color-mix(in srgb, ${glassBase} ${isDark ? 56 : 62}%, transparent)`,
+        bg: mixPct(glassBase, clamp(r.opacity - 0.08 + darkShift, 0.35, 0.96)),
         opaqueBg: "var(--mio-surface-low)",
-        blurPx: 24,
+        blurPx: panelBlur,
         saturatePct: 160,
-        border: glassStroke,
+        border: stroke,
         grainOpacity: 0,
       },
       card: {
-        bg: `color-mix(in srgb, ${glassBase} ${isDark ? 64 : 70}%, transparent)`,
+        bg: mixPct(glassBase, clamp(r.opacity + darkShift, 0.38, 0.98)),
         opaqueBg: glassBase,
-        blurPx: 20,
+        blurPx: cardBlur,
         saturatePct: 150,
-        border: glassStroke,
+        border: stroke,
         grainOpacity: 0,
       },
       float: {
-        bg: `color-mix(in srgb, var(--mio-surface) ${isDark ? 78 : 82}%, transparent)`,
+        bg: mixPct("var(--mio-surface)", clamp(r.opacity + 0.12 + (isDark ? -0.04 : 0), 0.48, 0.98)),
         opaqueBg: "var(--mio-surface)",
-        blurPx: 26,
+        blurPx: floatBlur,
         saturatePct: 165,
-        border: glassStroke,
+        border: stroke,
         grainOpacity: 0,
       },
       inset: {
-        bg: `color-mix(in srgb, var(--mio-bg) ${isDark ? 36 : 46}%, transparent)`,
-        opaqueBg: `color-mix(in srgb, var(--mio-bg) ${isDark ? 36 : 46}%, transparent)`,
+        bg: insetBg,
+        opaqueBg: insetBg,
         blurPx: 0,
         border: softStroke,
         grainOpacity: 0,
       },
       assistantBubble: {
-        bg: `color-mix(in srgb, ${glassBase} ${isDark ? 66 : 74}%, transparent)`,
+        bg: mixPct(glassBase, clamp(r.opacity + 0.04 + (isDark ? -0.08 : 0), 0.4, 0.98)),
         opaqueBg: "var(--mio-assistant-bubble)",
-        blurPx: 18,
+        blurPx: assistantBlur,
         saturatePct: 148,
-        border: glassStroke,
+        border: stroke,
         grainOpacity: 0,
       },
       userBubble: {
-        bg: `color-mix(in srgb, var(--mio-user-bubble) ${isDark ? 78 : 84}%, transparent)`,
+        bg: mixPct("var(--mio-user-bubble)", clamp(r.opacity + 0.14 + darkShift, 0.48, 0.98)),
         opaqueBg: "var(--mio-user-bubble)",
-        blurPx: 14,
+        blurPx: userBlur,
         saturatePct: 150,
-        border: "color-mix(in srgb, var(--mio-accent) 26%, transparent)",
+        border: resolveAccentStroke(r.borderOpacity, 26),
         grainOpacity: 0,
       },
       pill: {
-        bg: `color-mix(in srgb, ${glassBase} ${isDark ? 72 : 78}%, transparent)`,
+        bg: mixPct(glassBase, clamp(r.opacity + 0.08 + darkShift, 0.42, 0.98)),
         opaqueBg: "var(--mio-surface-elevated)",
-        blurPx: 16,
+        blurPx: pillBlur,
         saturatePct: 145,
-        border: glassStroke,
+        border: stroke,
         grainOpacity: 0,
       },
       thinking: {
-        bg: `color-mix(in srgb, var(--mio-surface-low) ${isDark ? 48 : 56}%, transparent)`,
-        opaqueBg: `color-mix(in srgb, var(--mio-surface-low) ${isDark ? 48 : 56}%, transparent)`,
+        bg: thinkingBg,
+        opaqueBg: thinkingBg,
         blurPx: 0,
         border: softStroke,
         grainOpacity: 0,
       },
       codeBlock: {
-        bg: `color-mix(in srgb, var(--mio-bg) ${isDark ? 52 : 60}%, transparent)`,
-        opaqueBg: `color-mix(in srgb, var(--mio-bg) ${isDark ? 52 : 60}%, transparent)`,
+        bg: codeBg,
+        opaqueBg: codeBg,
         blurPx: 0,
         border: softStroke,
         grainOpacity: 0,
       },
     },
   };
+}
+
+/** 便捷入口：按材质包 ID（内置或自定义）与明暗态解析并编译为纯光学包。 */
+export function resolveSurfaceMaterialPack(
+  packId: SurfacePackId,
+  isDark: boolean,
+  customPacks: readonly SurfacePackRecipe[] = [],
+): SurfaceMaterialPack {
+  return buildSurfaceMaterialPack(resolveSurfacePackRecipe(packId, customPacks), isDark);
 }
 
 /**
@@ -284,19 +425,17 @@ const CSS_SLOT_KEYS: Record<SurfaceSlot, string> = {
   codeBlock: "code-block",
 };
 
-function buildSlotGrainImage(opacity: number): string {
+export function buildSlotGrainImage(opacity: number): string {
   if (opacity <= 0) return "none";
   const clamped = Math.min(1, Math.max(0, Math.round(opacity * 1000) / 1000));
   return `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23g)' opacity='${clamped}'/%3E%3C/svg%3E")`;
 }
 
-/** 将合成后的表面包一次性编译派发为 `:root` CSS 变量，全站组件零重渲染即时换装。 */
-export function applyComposedSurfaceToDocument(composed: ComposedSurfacePack) {
-  const root = document.documentElement;
-  root.dataset.surfacePack = composed.packId;
-  root.dataset.surfaceCanvas = composed.canvasMode;
-  root.style.setProperty("--mio-frame-border", composed.frameBorder);
-
+/** 将合成后的单槽说明书转为内联 CSS 变量，供实时预览卡片复用同一套合成结果。 */
+export function buildComposedSlotCssVars(composed: ComposedSurfacePack): Record<string, string> {
+  const vars: Record<string, string> = {
+    "--mio-frame-border": composed.frameBorder,
+  };
   for (const slot of SURFACE_SLOTS) {
     const spec = composed.slots[slot];
     const key = CSS_SLOT_KEYS[slot];
@@ -304,10 +443,22 @@ export function applyComposedSurfaceToDocument(composed: ComposedSurfacePack) {
       spec.blurPx > 0
         ? `blur(${spec.blurPx}px) saturate(${spec.saturatePct ?? 150}%)`
         : "none";
-    root.style.setProperty(`--mio-slot-${key}-bg`, spec.bg);
-    root.style.setProperty(`--mio-slot-${key}-backdrop`, backdrop);
-    root.style.setProperty(`--mio-slot-${key}-border`, spec.border);
-    root.style.setProperty(`--mio-slot-${key}-shadow`, spec.shadow);
-    root.style.setProperty(`--mio-slot-${key}-grain-image`, buildSlotGrainImage(spec.grainOpacity));
+    vars[`--mio-slot-${key}-bg`] = spec.bg;
+    vars[`--mio-slot-${key}-backdrop`] = backdrop;
+    vars[`--mio-slot-${key}-border`] = spec.border;
+    vars[`--mio-slot-${key}-shadow`] = spec.shadow;
+    vars[`--mio-slot-${key}-grain-image`] = buildSlotGrainImage(spec.grainOpacity);
+  }
+  return vars;
+}
+
+/** 将合成后的表面包一次性编译派发为 `:root` CSS 变量，全站组件零重渲染即时换装。 */
+export function applyComposedSurfaceToDocument(composed: ComposedSurfacePack) {
+  const root = document.documentElement;
+  root.dataset.surfacePack = composed.packId;
+  root.dataset.surfaceCanvas = composed.canvasMode;
+  const vars = buildComposedSlotCssVars(composed);
+  for (const [k, v] of Object.entries(vars)) {
+    root.style.setProperty(k, v);
   }
 }

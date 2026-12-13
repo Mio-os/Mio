@@ -4,6 +4,7 @@ import {
   composeSurfacePack,
   resolveSurfaceMaterialPack,
   type SurfacePackId,
+  type SurfacePackRecipe,
 } from "./surfaceEngine";
 import {
   applyStyleKitToDocument,
@@ -264,6 +265,7 @@ export function applyMioThemeToDocument(
   m3Variant: M3SchemeVariant = "tonal_spot",
   inkPackId: InkPackId = "standard",
   styleKitId: StyleKitId = DEFAULT_STYLE_KIT_ID,
+  customSurfacePacks: readonly SurfacePackRecipe[] = [],
 ) {
   const root = document.documentElement;
   const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -275,7 +277,7 @@ export function applyMioThemeToDocument(
       ? preset.dark
       : preset.light;
   const styleKit = resolveStyleKit(styleKitId);
-  const materialPack = resolveSurfaceMaterialPack(surfacePackId, isDark);
+  const materialPack = resolveSurfaceMaterialPack(surfacePackId, isDark, customSurfacePacks);
 
   root.dataset.theme = customSeedHex ? "custom_m3" : presetId;
   root.dataset.mode = isDark ? "dark" : "light";
