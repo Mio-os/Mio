@@ -2,22 +2,21 @@ import { useEffect, useRef, useState } from "react";
 import { ErrorBoundary } from "@/designsystem/components/ErrorBoundary";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { AssistantsSection } from "@/features/assistant/AssistantsSection";
+import { AutomationSection } from "@/features/automation/AutomationSection";
+import { KnowledgeSection } from "@/features/knowledge/KnowledgeSection";
+import { MemorySection } from "@/features/memory/MemorySection";
 import { PromptsSection } from "@/features/prompts/PromptsSection";
 import { ProviderHubSection } from "@/features/provider/ProviderHubSection";
 import { ColorModeSection } from "@/features/settings/ColorModeSection";
 import { GlobalConfigSection } from "@/features/settings/GlobalConfigSection";
 import { NodesSection } from "@/features/settings/NodesSection";
 import { PreferencesSection } from "@/features/settings/PreferencesSection";
-import { AutomationSection } from "@/features/settings/sections/AutomationSection";
 import { DataBackupSection } from "@/features/settings/sections/DataBackupSection";
 import { LogsSection, NetcaptureSection } from "@/features/settings/sections/DebugSection";
-import { KnowledgeSection } from "@/features/settings/sections/KnowledgeSection";
 import { MediaSection } from "@/features/settings/sections/MediaSection";
-import { MemorySection } from "@/features/settings/sections/MemorySection";
-import { PluginsSection } from "@/features/settings/sections/PluginsSection";
-import { SkillsSection } from "@/features/settings/sections/SkillsSection";
-import { ToolsMcpSection } from "@/features/settings/sections/ToolsMcpSection";
-import { WorkEnvSection } from "@/features/settings/sections/WorkEnvSection";
+import { SkillsSection } from "@/features/skill/SkillsSection";
+import { ToolsHubSection } from "@/features/tools/ToolsHubSection";
+import { WorkEnvSection } from "@/features/workenv/WorkEnvSection";
 import {
   findSettingsSectionLabel,
   getSettingsCreateLabel,
@@ -37,7 +36,6 @@ interface SettingsPageProps {
  */
 export function SettingsPage({ onConnect }: SettingsPageProps) {
   const section = useNavStore((s) => s.settingsSection);
-  const subTab = useNavStore((s) => s.settingsSubTab);
   const setSection = useNavStore((s) => s.setSettingsSection);
   const detailScrollRef = useRef<HTMLDivElement>(null);
   const [createSignal, setCreateSignal] = useState(0);
@@ -161,15 +159,12 @@ export function SettingsPage({ onConnect }: SettingsPageProps) {
                 onCreateLabelChange={setDynamicCreateLabel}
               />
             )}
-            {section === "tools" &&
-              (subTab === "plugins" ? (
-                <PluginsSection createSignal={createSignal} />
-              ) : (
-                <ToolsMcpSection
-                  mode={subTab === "mcp" ? "mcp" : subTab === "search" ? "search" : "catalog"}
-                  createSignal={createSignal}
-                />
-              ))}
+            {section === "tools" && (
+              <ToolsHubSection
+                createSignal={createSignal}
+                onCreateLabelChange={setDynamicCreateLabel}
+              />
+            )}
             {section === "skills" && <SkillsSection createSignal={createSignal} />}
             {section === "knowledge" && <KnowledgeSection createSignal={createSignal} />}
             {section === "memory" && <MemorySection createSignal={createSignal} />}

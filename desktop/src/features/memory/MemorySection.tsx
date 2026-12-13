@@ -1,19 +1,27 @@
 import { useEffect, useRef, useState } from "react";
 import type { MemoryCategory, MemoryFile, MemoryScope, TavernPreset } from "@/api/configTypes";
 import type { ModelInfo, SessionConfig } from "@/api/types";
-import { CardGroup } from "@/designsystem/components/CardGroup";
-import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
-import { EmptyState } from "@/designsystem/components/EmptyState";
-import { IconButton } from "@/designsystem/components/IconButton";
-import { ListRow } from "@/designsystem/components/ListRow";
-import { ModalDialog } from "@/designsystem/components/ModalDialog";
-import { SegmentedPill, type SegmentedOption } from "@/designsystem/components/SegmentedPill";
-import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
+import {
+  CardGroup,
+  ConfirmDialog,
+  DANGER_BTN_CLS,
+  DetailPanelHeader,
+  EmptyState,
+  FIELD_CLS,
+  FieldLabel,
+  IconButton,
+  ListRow,
+  MasterDetailLayout,
+  PRIMARY_BTN_CLS,
+  SegmentedPill,
+  StatusBanner,
+  TactileSwitch,
+  type SegmentedOption,
+} from "@/designsystem";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { DisconnectedCard } from "@/shared/node/DisconnectedCard";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
-import { FIELD_CLS, FieldLabel, GHOST_BTN_CLS, PRIMARY_BTN_CLS, StatusBanner } from "@/designsystem";
-import { DisconnectedCard } from "@/shared/node/DisconnectedCard";
 
 const CAT_OPTS: readonly SegmentedOption<MemoryCategory>[] = [
   { value: "PROFILE", label: "用户画像" },
@@ -27,7 +35,7 @@ interface MemorySectionProps {
 }
 
 /**
- * 设置分区：记忆管理（支持全局记忆 + 所有非全局工作区作用域巡检/清理 + 上下排序 + 常驻置顶）。
+ * 功能配置 · 记忆（独立模块 `features/memory`，主从双栏原位新建/阅读/编辑/置顶/排序，零弹窗）。
  */
 export function MemorySection({ createSignal }: MemorySectionProps) {
   const client = useNodeStore((s) => s.client);
@@ -36,9 +44,9 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
   const [extraScopes, setExtraScopes] = useState<MemoryScope[]>([]);
   const [category, setCategory] = useState<MemoryCategory>("PROFILE");
   const [files, setFiles] = useState<MemoryFile[]>([]);
-  const [createOpen, setCreateOpen] = useState(false);
-  const [newName, setNewName] = useState("");
-  const [editing, setEditing] = useState<{ name: string; content: string } | null>(null);
+  const [draft, setDraft] = useState<{ name: string; content: string; isNew: boolean } | null>(
+    null,
+  );
   const [confirmClearScope, setConfirmClearScope] = useState(false);
   const [deleteFileTarget, setDeleteFileTarget] = useState<MemoryFile | null>(null);
   const [globalCfg, setGlobalCfg] = useState<SessionConfig>({});
@@ -54,14 +62,18 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
     return ws ? `工作区 · ${ws.name}` : `工作区 · ${s.id.slice(0, 8)}`;
   }
 
-  async function reload(targetScope = scope) {
+  async function reload(targetScope = scope, preferName?: string | null) {
     if (!client) return;
     const [all, nonGlobal] = await Promise.all([
       client.listMemoryFiles(targetScope),
       client.listNonGlobalMemoryScopes(),
     ]);
-    setFiles(all.filter((f) => f.category === category));
+    const list = all.filter((f) => f.category === category);
+    setFiles(list);
     setExtraScopes(nonGlobal);
+    const targetName = preferName === undefined ? draft?.name : preferName;
+    const matched = list.find((f) => f.name === targetName) ?? list[0] ?? null;
+    setDraft(matched ? { name: matched.name, content: matched.content, isNew: false } : null);
   }
 
   useEffect(() => {
@@ -79,34 +91,29 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
 
   useEffect(() => {
     if (!client) return;
-    reload().catch((e) => setError(String(e)));
+    reload(scope, null).catch((e) => setError(String(e)));
   }, [client, category, scope.type, scope.id]);
 
   useEffect(() => {
     if (createSignal > lastSignalRef.current) {
-      setNewName("");
-      setCreateOpen(true);
+      setDraft({ name: "", content: "", isNew: true });
+      setNotice(null);
+      setError(null);
     }
     lastSignalRef.current = createSignal;
   }, [createSignal]);
 
   if (!client) return <DisconnectedCard />;
 
-  async function handleCreate() {
-    if (!client || !newName.trim()) return;
-    const name = newName.trim();
-    await client.writeMemoryFile(scope, category, name, "");
-    setCreateOpen(false);
-    await reload();
-    setNotice(`已新建记忆：${name}`);
-  }
+  const activeFile = draft && !draft.isNew ? files.find((f) => f.name === draft.name) ?? null : null;
+  const activeIdx = activeFile ? files.findIndex((f) => f.name === activeFile.name) : -1;
 
   async function handleSave() {
-    if (!client || !editing) return;
-    await client.writeMemoryFile(scope, category, editing.name, editing.content);
-    setEditing(null);
-    await reload();
-    setNotice("记忆已保存");
+    if (!client || !draft || !draft.name.trim()) return;
+    const name = draft.name.trim();
+    await client.writeMemoryFile(scope, category, name, draft.content);
+    await reload(scope, name);
+    setNotice(draft.isNew ? `已新建记忆：${name}` : "记忆已保存");
   }
 
   async function handleMove(index: number, delta: -1 | 1) {
@@ -125,7 +132,7 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
       );
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
-      await reload();
+      await reload(scope, picked.name);
     }
   }
 
@@ -134,7 +141,7 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
     try {
       await client.deleteMemoryScope(scope);
       setScope(GLOBAL_MEMORY_SCOPE);
-      await reload(GLOBAL_MEMORY_SCOPE);
+      await reload(GLOBAL_MEMORY_SCOPE, null);
       setNotice("已删除该作用域全部记忆");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -202,6 +209,7 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
           </div>
         </CardGroup>
       )}
+
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2">
           <SegmentedPill value={category} options={CAT_OPTS} onChange={setCategory} size="sm" />
@@ -241,129 +249,125 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
 
       <StatusBanner error={error} notice={notice} />
 
-      <CardGroup title={`${scopeLabel(scope)}（${files.length}）`} padding="list" divided>
-        {files.length === 0 ? (
-          <EmptyState className="py-8" />
-        ) : (
-          files.map((f, idx) => (
-            <ListRow
-              key={f.name}
-              appearance="grouped"
-              stopTrailingPropagation
-              onClick={() => setEditing({ name: f.name, content: f.content })}
-              leading={<AppIcons.Memory className="h-[18px] w-[18px] text-[var(--mio-accent)]" />}
-              title={f.name}
-              subtitle={f.content || undefined}
-              trailing={
-                <>
-                  {idx > 0 && (
-                    <IconButton label="上移" size="sm" onClick={() => void handleMove(idx, -1)}>
-                      <AppIcons.Promote className="h-3.5 w-3.5" />
-                    </IconButton>
-                  )}
-                  {idx < files.length - 1 && (
-                    <IconButton label="下移" size="sm" onClick={() => void handleMove(idx, 1)}>
-                      <AppIcons.Demote className="h-3.5 w-3.5" />
-                    </IconButton>
-                  )}
-                  <IconButton
-                    label={f.pinned ? "取消常驻注入" : "设为常驻注入"}
-                    size="sm"
-                    onClick={() =>
-                      void client
-                        .setMemoryPinned(scope, category, f.name, !f.pinned)
-                        .then(() => reload())
-                    }
-                  >
-                    {f.pinned ? (
-                      <AppIcons.Pin className="h-3.5 w-3.5 text-[var(--mio-accent)]" />
-                    ) : (
-                      <AppIcons.Unpin className="h-3.5 w-3.5" />
-                    )}
-                  </IconButton>
-                  <IconButton
-                    label="删除记忆"
-                    size="sm"
-                    danger
-                    onClick={() => setDeleteFileTarget(f)}
-                  >
-                    <AppIcons.Delete className="h-3.5 w-3.5" />
-                  </IconButton>
-                </>
-              }
-            />
-          ))
-        )}
-      </CardGroup>
-
-      <ModalDialog open={createOpen} onClose={() => setCreateOpen(false)} maxWidthClass="max-w-[400px]">
-        <div className="flex h-[52px] items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
-          <span className="text-[15px] font-semibold text-[var(--mio-text)]">新建记忆</span>
-          <IconButton label="关闭" size="sm" onClick={() => setCreateOpen(false)}>
-            <AppIcons.Close className="h-4 w-4" />
-          </IconButton>
-        </div>
-        <div className="flex flex-col gap-4 p-5">
-          <FieldLabel label="记忆文件名">
-            <input
-              autoFocus
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && void handleCreate()}
-              placeholder="如：coding-style.md"
-              className={FIELD_CLS}
-            />
-          </FieldLabel>
-          <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setCreateOpen(false)} className={GHOST_BTN_CLS}>
-              取消
-            </button>
-            <button
-              type="button"
-              disabled={!newName.trim()}
-              onClick={() => void handleCreate()}
-              className={PRIMARY_BTN_CLS}
-            >
-              创建
-            </button>
-          </div>
-        </div>
-      </ModalDialog>
-
-      <ModalDialog
-        open={editing !== null}
-        onClose={() => setEditing(null)}
-        maxWidthClass="max-w-[560px]"
-      >
-        {editing && (
-          <>
-            <div className="flex h-[52px] items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
-              <span className="truncate text-[15px] font-semibold text-[var(--mio-text)]">
-                {editing.name}
-              </span>
-              <IconButton label="关闭" size="sm" onClick={() => setEditing(null)}>
-                <AppIcons.Close className="h-4 w-4" />
-              </IconButton>
-            </div>
-            <div className="flex flex-col gap-4 p-5">
-              <textarea
-                rows={12}
-                value={editing.content}
-                onChange={(e) => setEditing({ ...editing, content: e.target.value })}
-                className={`${FIELD_CLS} resize-y text-[13px] leading-relaxed`}
+      <MasterDetailLayout
+        listTitle={`${scopeLabel(scope)}（${files.length}）`}
+        listEmpty={files.length === 0 && !draft?.isNew}
+        listContent={files.map((f) => (
+          <ListRow
+            key={f.name}
+            appearance="grouped"
+            active={!draft?.isNew && draft?.name === f.name}
+            onClick={() => setDraft({ name: f.name, content: f.content, isNew: false })}
+            leading={<AppIcons.Memory className="h-4 w-4 text-[var(--mio-accent)]" />}
+            title={f.name}
+            badge={
+              f.pinned ? (
+                <span className="rounded-full bg-[var(--mio-accent-soft)]/70 px-1.5 py-0.5 text-[10px] font-medium text-[var(--mio-accent-soft-fg)]">
+                  常驻
+                </span>
+              ) : undefined
+            }
+            subtitle={f.content || undefined}
+          />
+        ))}
+        detailContent={
+          !draft ? (
+            <CardGroup title="记忆内容">
+              <EmptyState className="py-10" />
+            </CardGroup>
+          ) : (
+            <CardGroup bodyClassName="flex flex-col gap-3.5">
+              <DetailPanelHeader
+                leading={<AppIcons.Memory className="h-5 w-5 text-[var(--mio-accent)]" />}
+                title={draft.isNew ? "新建记忆" : draft.name}
+                subtitle={`${scopeLabel(scope)} · ${category === "PROFILE" ? "用户画像" : "综合记忆"}`}
+                actions={
+                  activeFile ? (
+                    <div className="flex items-center gap-1">
+                      {activeIdx > 0 && (
+                        <IconButton
+                          label="上移"
+                          size="sm"
+                          onClick={() => void handleMove(activeIdx, -1)}
+                        >
+                          <AppIcons.Promote className="h-3.5 w-3.5" />
+                        </IconButton>
+                      )}
+                      {activeIdx >= 0 && activeIdx < files.length - 1 && (
+                        <IconButton
+                          label="下移"
+                          size="sm"
+                          onClick={() => void handleMove(activeIdx, 1)}
+                        >
+                          <AppIcons.Demote className="h-3.5 w-3.5" />
+                        </IconButton>
+                      )}
+                      <IconButton
+                        label={activeFile.pinned ? "取消常驻注入" : "设为常驻注入"}
+                        size="sm"
+                        onClick={() =>
+                          void client
+                            .setMemoryPinned(scope, category, activeFile.name, !activeFile.pinned)
+                            .then(() => reload(scope, activeFile.name))
+                        }
+                      >
+                        {activeFile.pinned ? (
+                          <AppIcons.Pin className="h-3.5 w-3.5 text-[var(--mio-accent)]" />
+                        ) : (
+                          <AppIcons.Unpin className="h-3.5 w-3.5" />
+                        )}
+                      </IconButton>
+                    </div>
+                  ) : undefined
+                }
               />
-              <div className="flex justify-end gap-2">
-                <button type="button" onClick={() => setEditing(null)} className={GHOST_BTN_CLS}>
-                  取消
-                </button>
-                <button type="button" onClick={() => void handleSave()} className={PRIMARY_BTN_CLS}>
-                  保存
+
+              {draft.isNew && (
+                <FieldLabel label="记忆文件名">
+                  <input
+                    autoFocus
+                    value={draft.name}
+                    onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                    placeholder="如：coding-style.md"
+                    className={FIELD_CLS}
+                  />
+                </FieldLabel>
+              )}
+
+              <FieldLabel label="正文内容">
+                <textarea
+                  rows={12}
+                  value={draft.content}
+                  onChange={(e) => setDraft({ ...draft, content: e.target.value })}
+                  className={`${FIELD_CLS} resize-y text-[13px] leading-relaxed`}
+                />
+              </FieldLabel>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--mio-border)]/60 pt-3">
+                <div>
+                  {activeFile && (
+                    <button
+                      type="button"
+                      onClick={() => setDeleteFileTarget(activeFile)}
+                      className={DANGER_BTN_CLS}
+                    >
+                      删除记忆
+                    </button>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  disabled={!draft.name.trim()}
+                  onClick={() => void handleSave()}
+                  className={PRIMARY_BTN_CLS}
+                >
+                  {draft.isNew ? "创建并保存" : "保存记忆"}
                 </button>
               </div>
-            </div>
-          </>
-        )}
-      </ModalDialog>
+            </CardGroup>
+          )
+        }
+      />
 
       <ConfirmDialog
         open={confirmClearScope}
@@ -394,7 +398,7 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
           const name = deleteFileTarget.name;
           setDeleteFileTarget(null);
           await client.deleteMemoryFile(scope, category, name);
-          await reload();
+          await reload(scope, null);
           setNotice(`已删除记忆：${name}`);
         }}
       />

@@ -3,11 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AutomationTask, KnowledgeBase, RegexGroupWithCount, RegexScript } from "@/api/configTypes";
 import type { MioBackendClient } from "@/api/mioClient";
 import type { ModelInfo, Provider } from "@/api/types";
+import { buildTriggerFromForm } from "@/features/automation/AutomationEditorPanel";
+import { AutomationSection, formatAutomationTrigger } from "@/features/automation/AutomationSection";
+import { KnowledgeSection } from "@/features/knowledge/KnowledgeSection";
 import { PromptsSection } from "@/features/prompts/PromptsSection";
 import { ProvidersSection } from "@/features/provider/ProvidersSection";
-import { buildTriggerFromForm } from "@/features/settings/sections/AutomationEditorModal";
-import { AutomationSection, formatAutomationTrigger } from "@/features/settings/sections/AutomationSection";
-import { KnowledgeSection } from "@/features/settings/sections/KnowledgeSection";
 import { useNodeStore } from "@/store/nodeStore";
 
 describe("Batch 2 设置页四大核心编辑器真数据测试", () => {
@@ -42,8 +42,7 @@ describe("Batch 2 设置页四大核心编辑器真数据测试", () => {
     useNodeStore.setState({ client: mockClient, activeNodeId: "n1" });
     render(<KnowledgeSection createSignal={0} />);
 
-    await waitFor(() => expect(screen.getByText("产品手册")).toBeInTheDocument());
-    fireEvent.click(screen.getByText("产品手册"));
+    await waitFor(() => expect(screen.getAllByText("产品手册").length).toBeGreaterThan(0));
 
     await waitFor(() => expect(screen.getByRole("tab", { name: "知识库配置" })).toBeInTheDocument());
     fireEvent.click(screen.getByRole("tab", { name: "知识库配置" }));
@@ -173,8 +172,7 @@ describe("Batch 2 设置页四大核心编辑器真数据测试", () => {
     useNodeStore.setState({ client: mockClient, activeNodeId: "n1" });
     render(<AutomationSection createSignal={0} />);
 
-    await waitFor(() => expect(screen.getByText("工作日巡检")).toBeInTheDocument());
-    fireEvent.click(screen.getByText("工作日巡检"));
+    await waitFor(() => expect(screen.getAllByText("工作日巡检").length).toBeGreaterThan(0));
     await waitFor(() => expect(screen.getByDisplayValue("0 9 * * 1-5")).toBeInTheDocument());
 
     // 修改 Cron 表达式并保存，验证真实写回新表达式而非丢弃
