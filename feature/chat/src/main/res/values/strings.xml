@@ -40,7 +40,7 @@
     <string name="chat_attach_inapp">应用内</string>
     <string name="chat_attach_inapp_images">图片</string>
     <string name="chat_attach_inapp_documents">文件</string>
-    <string name="chat_attach_inapp_empty">应用内还没有图片或文件</string>
+    <string name="chat_attach_inapp_empty">暂无</string>
     <string name="chat_attach_inapp_confirm">添加 (%1$d)</string>
     <string name="chat_attachment_preview_image">预览图片</string>
     <string name="chat_attachment_remove_image">移除图片</string>
@@ -114,7 +114,7 @@
 
     <!-- 子代理（工具异步 T4，配置面板「子代理」块 + 会话 sheet） -->
     <string name="chat_subagent_title">子代理</string>
-    <string name="chat_subagent_empty">本会话还没有子代理会话</string>
+    <string name="chat_subagent_empty">暂无</string>
     <string name="chat_subagent_delete_title">删除子代理会话</string>
     <string name="chat_subagent_delete_message">将连同该子会话的全部消息一起删除，不可恢复。</string>
 
@@ -126,7 +126,7 @@
     <string name="chat_background_running_count">进行中 %1$d</string>
     <string name="chat_background_total_count">共 %1$d</string>
     <string name="chat_background_jobs_line">共 %1$d · 进行中 %2$d</string>
-    <string name="chat_background_jobs_empty">还没有后台任务</string>
+    <string name="chat_background_jobs_empty">暂无</string>
     <string name="chat_background_jobs_running_section">进行中</string>
     <string name="chat_background_jobs_done_section">已结束</string>
     <string name="chat_background_job_cancel">取消</string>
@@ -138,7 +138,7 @@
     <string name="chat_background_job_failed">失败：%1$s</string>
     <string name="chat_background_job_log">作业输出</string>
     <string name="chat_background_job_log_loading">加载中…</string>
-    <string name="chat_background_job_log_empty">暂无输出</string>
+    <string name="chat_background_job_log_empty">暂无</string>
     <string name="chat_background_job_state_running">运行中</string>
     <string name="chat_background_job_state_finished">已完成</string>
     <string name="chat_background_job_state_failed">失败</string>
@@ -276,7 +276,7 @@
     <string name="event_trigger_default">事件触发</string>
 
     <string name="chat_flow_runs">流程运行</string>
-    <string name="chat_flow_empty_runs">本会话暂无流程运行记录</string>
+    <string name="chat_flow_empty_runs">暂无</string>
     <string name="chat_flow_back_to_runs">返回流程列表</string>
     <string name="chat_flow_parallel_progress">%1$s · 并行分工 · %2$d/%3$d 已完成</string>
     <string name="chat_flow_parallel_done">%1$s · 并行分工 %2$d/%3$d 已完成</string>

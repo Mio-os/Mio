@@ -7,11 +7,11 @@
     <string name="automation_session_missing">会话已不存在</string>
     <string name="automation_task_missing">这条自动化规则已不存在</string>
     <string name="automation_session_unnamed">未命名会话</string>
-    <string name="automation_session_empty">此会话暂无自动化规则</string>
+    <string name="automation_session_empty">暂无</string>
     <string name="automation_session_anchor">绑定会话 · %1$s</string>
     <string name="automation_rule_disabled">已停用</string>
     <string name="automation_title">自动化</string>
-    <string name="automation_empty">暂无自动化任务</string>
+    <string name="automation_empty">暂无</string>
     <string name="automation_system_badge">内置</string>
     <string name="automation_create">新建任务</string>
     <string name="automation_save">保存</string>
@@ -49,8 +49,8 @@
     <string name="automation_scope_pick_session">选择会话</string>
     <string name="automation_scope_assistants_loading">正在加载助手…</string>
     <string name="automation_scope_sessions_loading">正在加载会话…</string>
-    <string name="automation_scope_no_assistants">暂无可选助手</string>
-    <string name="automation_scope_no_sessions">该助手暂无会话</string>
+    <string name="automation_scope_no_assistants">暂无</string>
+    <string name="automation_scope_no_sessions">暂无</string>
     <string name="automation_scope_assistant_missing">助手已不存在</string>
     <string name="automation_scope_reselect_session">会话已不存在，请重新选择</string>
     <string name="automation_scope_untitled_session">新聊天</string>

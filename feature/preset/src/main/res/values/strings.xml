@@ -28,7 +28,7 @@
     <string name="preset_name_field">预设名称</string>
     <string name="preset_section_mounted">已挂载</string>
     <string name="preset_section_unmounted">未挂载</string>
-    <string name="preset_entries_empty">暂无条目</string>
+    <string name="preset_entries_empty">暂无</string>
     <string name="preset_add_entry">添加条目</string>
     <string name="preset_mount">挂载</string>
     <string name="preset_unmount">取消挂载</string>

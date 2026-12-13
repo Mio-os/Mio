@@ -17,6 +17,6 @@
     <!-- 技能：详情页（新建弹窗 = 公共 NewEntryDialog，2026-11-11 对齐工作区格式） -->
     <string name="skill_create_entry">新建</string>
     <string name="skill_directory_loading">正在读取目录…</string>
-    <string name="skill_empty_folder">此文件夹为空</string>
+    <string name="skill_empty_folder">暂无</string>
     <string name="skill_root_path">技能根目录</string>
 </resources>

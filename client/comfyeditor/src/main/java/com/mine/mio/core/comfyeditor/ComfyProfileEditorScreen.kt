@@ -114,7 +114,7 @@ private fun ComfyOutputSettings(editor: ComfyEditorState,video: Boolean) {
     val options=doc.nodes.keys.filter { doc.type(it)==allowed || doc.type(it) !in ComfyNodes.catalog }
     SheetDetailSection("工作流输出") {
         val labels=options.associateWith { doc.type(it)+" · #"+it }
-        if(options.isEmpty()) Text("暂无输出节点")
+        if(options.isEmpty()) Text("暂无")
         else ProfileChoiceRow("最终节点", labels[doc.output] ?: "选择", labels.toList()) { id ->
             editor.doc = doc.copy(output = id)
         }

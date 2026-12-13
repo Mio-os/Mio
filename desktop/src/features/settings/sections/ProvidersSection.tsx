@@ -24,13 +24,17 @@ const DETAIL_TABS: readonly SegmentedOption<DetailTab>[] = [
 
 interface ProvidersSectionProps {
   createSignal: number;
+  onHideCreateButtonChange?: (hidden: boolean) => void;
 }
 
 /**
  * 提供商分栏 1：通用模型提供商。
  * 左侧仅纯净展示提供商（统一走 `EntityIcon` 品牌/首字派发）；启停开关、配置、删除与模型列表全部收口在右侧详情区。
  */
-export function ProvidersSection({ createSignal }: ProvidersSectionProps) {
+export function ProvidersSection({
+  createSignal,
+  onHideCreateButtonChange,
+}: ProvidersSectionProps) {
   const client = useNodeStore((s) => s.client);
   const [providers, setProviders] = useState<Provider[]>([]);
   const [models, setModels] = useState<ModelInfo[]>([]);
@@ -100,6 +104,14 @@ export function ProvidersSection({ createSignal }: ProvidersSectionProps) {
     }
     lastSignalRef.current = createSignal;
   }, [createSignal]);
+
+  useEffect(() => {
+    onHideCreateButtonChange?.(Boolean(editingModel));
+  }, [editingModel, onHideCreateButtonChange]);
+
+  useEffect(() => {
+    return () => onHideCreateButtonChange?.(false);
+  }, [onHideCreateButtonChange]);
 
   const draftModels = useMemo(
     () => (draft ? models.filter((m) => m.providerId === draft.id) : []),

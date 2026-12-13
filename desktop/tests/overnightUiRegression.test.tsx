@@ -12,12 +12,14 @@ import {
 } from "@/designsystem/components/Button";
 import { resolveProviderBrandAsset } from "@/designsystem/icons/providerBrandAssets";
 import { PetBehaviorEngine } from "@/features/pets/core/petBehaviorEngine";
+import { SettingsPage } from "@/features/settings/SettingsPage";
 import { AssistantsSection } from "@/features/settings/sections/AssistantsSection";
 import { PluginsSection } from "@/features/settings/sections/PluginsSection";
 import { hasUploadedAssistantAvatar } from "@/shared/media/assistantAvatar";
 import { useChatStore } from "@/store/chatStore";
 import { mergeCommittedMessage, shouldClearLiveReplyOnCommit } from "@/store/chatTimelineMerge";
 import { useFlowTapStore } from "@/store/flowTapStore";
+import { useNavStore } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePageCacheStore } from "@/store/pageCacheStore";
 
@@ -264,5 +266,59 @@ describe("过夜全量 UI 缺陷根治回归测试（Sweep A/B/C）", () => {
       () => {},
     );
     expect(useChatStore.getState().liveReply?.parts).toEqual([{ type: "text", content: "Hello" }]);
+  });
+
+  it("getUsageStats 附带本机 tzOffsetMinutes，且进入具体模型编辑页时隐藏顶栏新建提供商按钮", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ total: { promptTokens: 1 } }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    const httpClient = new HttpMioClient("http://127.0.0.1:18765", "tok");
+    await httpClient.getUsageStats();
+    const expectedOffset = -new Date().getTimezoneOffset() || 0;
+    expect(String(fetchSpy.mock.calls[0]?.[0])).toContain(
+      `/api/v1/stats/usage?tzOffsetMinutes=${expectedOffset}`,
+    );
+
+    const mockClient = {
+      listProviders: vi.fn().mockResolvedValue([
+        {
+          id: "p1",
+          name: "NVIDIA",
+          type: "OpenAI",
+          baseUrl: "https://integrate.api.nvidia.com/v1",
+          apiKey: "",
+          enabled: true,
+          kind: "MODEL",
+        },
+      ]),
+      listModels: vi.fn().mockResolvedValue([
+        {
+          id: "m1",
+          wireId: "nvidia/nemotron-3.5-super-vl-120b-a12b",
+          name: "Nemotron 3.5",
+          providerId: "p1",
+          providerName: "NVIDIA",
+          type: "CHAT",
+        },
+      ]),
+    } as unknown as MioBackendClient;
+
+    useNavStore.setState({ settingsSection: "providers_general" });
+    useNodeStore.setState({ client: mockClient, activeNodeId: "n1" });
+    render(<SettingsPage onBack={() => {}} onConnect={() => {}} />);
+
+    await waitFor(() => expect(screen.getByText("新建通用模型提供商")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("tab", { name: "模型列表" })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("tab", { name: "模型列表" }));
+
+    await waitFor(() => expect(screen.getByText("Nemotron 3.5")).toBeInTheDocument());
+    fireEvent.click(screen.getByText("Nemotron 3.5"));
+
+    await waitFor(() => expect(screen.queryByText("新建通用模型提供商")).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: /返回/ }));
+    await waitFor(() => expect(screen.getByText("新建通用模型提供商")).toBeInTheDocument());
   });
 });
