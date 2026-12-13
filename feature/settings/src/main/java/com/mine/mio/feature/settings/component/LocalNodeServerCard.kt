@@ -27,11 +27,12 @@ import com.mine.mio.feature.settings.R
 
 private val LocalServerCardCorner = 12.dp
 
-// 本机独立 Server 控制卡：复用公共 CardGroup，外圆角对齐上方 EntityCard（Medium 12dp）。
+// 本机控制大卡片：运行引擎（JVM / Rust 胶囊切换）+ 独立 Server 模式，复用公共 CardGroup，外圆角对齐 EntityCard（Medium 12dp）。
 @Composable
 internal fun LocalNodeServerCard(
     state: LocalNodeServerState,
     busy: Boolean,
+    onSelectRustEngine: (Boolean) -> Unit = {},
     onToggleServerMode: (Boolean) -> Unit,
     onToggleExposeLan: (Boolean) -> Unit,
     onOpenPortEditor: () -> Unit,
@@ -57,6 +58,12 @@ internal fun LocalNodeServerCard(
         else -> state.loopbackUrl
     }
 
+    val engineSupporting = if (!state.rustEngineAvailable && !state.useRustEngine) {
+        stringResource(R.string.settings_local_engine_rust_unavailable)
+    } else {
+        stringResource(R.string.settings_local_engine_desc)
+    }
+
     val lanSummary = when {
         !state.exposeLan -> stringResource(R.string.settings_local_server_loopback_only)
         state.lanUrls.isNotEmpty() -> state.lanUrls.joinToString(" · ")
@@ -68,6 +75,18 @@ internal fun LocalNodeServerCard(
         title = if (showTitle) ({ Text(stringResource(R.string.settings_local_server_section)) }) else null,
         outerCorner = LocalServerCardCorner,
     ) {
+        item(
+            headlineContent = { Text(stringResource(R.string.settings_local_engine_title)) },
+            supportingContent = { Text(engineSupporting) },
+            trailingContent = {
+                LocalEngineChip(
+                    useRustEngine = state.useRustEngine,
+                    rustAvailable = state.rustEngineAvailable,
+                    enabled = !busy && !state.starting,
+                    onSelectRustEngine = onSelectRustEngine,
+                )
+            },
+        )
         item(
             onClick = if (!busy) ({ onToggleServerMode(!state.isServerMode) }) else null,
             headlineContent = { Text(stringResource(R.string.settings_local_server_mode)) },
@@ -179,7 +198,7 @@ private fun LocalNodeServerCardPreview() {
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
         ) {
             LocalNodeServerCard(
-                state = LocalNodeServerState(mode = NodeRuntimeMode.EMBEDDED),
+                state = LocalNodeServerState(mode = NodeRuntimeMode.EMBEDDED, rustEngineAvailable = true),
                 busy = false,
                 onToggleServerMode = {},
                 onToggleExposeLan = {},
