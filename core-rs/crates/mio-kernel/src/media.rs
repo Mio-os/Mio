@@ -36,6 +36,8 @@ pub struct MediaRecord {
     pub creation: Option<ImageCreationSource>,
     #[serde(default)]
     pub has_cloud_object: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r2_key: Option<String>,
 }
 
 /// 内容寻址本地媒体仓库（`<data_dir>/media/`）+ JVM 对齐 HMAC-SHA256 签名（`{exp}.{b64url(HMAC(secret, "{ref}|{exp}"))}`）。
@@ -63,7 +65,7 @@ impl MediaStore {
     }
 
     pub fn upload(&self, name: &str, mime: &str, bytes: &[u8]) -> Result<MediaRecord, String> {
-        self.store_inner(name, mime, bytes, None, false)
+        self.store_inner(name, mime, bytes, None, false, None)
     }
 
     pub fn publish_creation(
@@ -73,7 +75,32 @@ impl MediaStore {
         source: ImageCreationSource,
         has_cloud_object: bool,
     ) -> Result<MediaRecord, String> {
-        self.store_inner("creation.png", mime, bytes, Some(source), has_cloud_object)
+        self.store_inner(
+            "creation.png",
+            mime,
+            bytes,
+            Some(source),
+            has_cloud_object,
+            None,
+        )
+    }
+
+    pub fn publish_creation_with_r2_key(
+        &self,
+        mime: &str,
+        bytes: &[u8],
+        source: ImageCreationSource,
+        r2_key: Option<String>,
+    ) -> Result<MediaRecord, String> {
+        let has_cloud = r2_key.is_some();
+        self.store_inner(
+            "creation.png",
+            mime,
+            bytes,
+            Some(source),
+            has_cloud,
+            r2_key,
+        )
     }
 
     fn store_inner(
@@ -83,6 +110,7 @@ impl MediaStore {
         bytes: &[u8],
         creation: Option<ImageCreationSource>,
         has_cloud_object: bool,
+        r2_key: Option<String>,
     ) -> Result<MediaRecord, String> {
         let hash = sha256_hex(bytes);
         let ext = extension_for(name, mime);
@@ -110,6 +138,7 @@ impl MediaStore {
             height,
             creation,
             has_cloud_object,
+            r2_key,
         };
 
         let mut guard = self.entries.lock().expect("media lock poisoned");
@@ -163,22 +192,51 @@ impl MediaStore {
         }
     }
 
+    pub fn get_record(&self, reference: &str) -> Option<MediaRecord> {
+        if !is_safe_ref(reference) {
+            return None;
+        }
+        self.entries
+            .lock()
+            .expect("media lock poisoned")
+            .get(reference)
+            .cloned()
+    }
+
+    pub fn restore_local_bytes(&self, reference: &str, bytes: &[u8]) -> Result<PathBuf, String> {
+        if !is_safe_ref(reference) {
+            return Err("非法媒体引用".to_string());
+        }
+        let target = self.root.join(reference);
+        fs::create_dir_all(&self.root).map_err(|e| e.to_string())?;
+        fs::write(&target, bytes).map_err(|e| e.to_string())?;
+        Ok(target)
+    }
+
     pub fn delete(&self, refs: &[String]) -> usize {
+        self.delete_returning_r2_keys(refs).0
+    }
+
+    pub fn delete_returning_r2_keys(&self, refs: &[String]) -> (usize, Vec<String>) {
         let mut guard = self.entries.lock().expect("media lock poisoned");
         let mut count = 0;
+        let mut r2_keys = Vec::new();
         for r in refs {
             if !is_safe_ref(r) {
                 continue;
             }
-            if guard.remove(r).is_some() {
+            if let Some(removed) = guard.remove(r) {
                 let _ = fs::remove_file(self.root.join(r));
+                if let Some(k) = removed.r2_key.filter(|s| !s.trim().is_empty()) {
+                    r2_keys.push(k);
+                }
                 count += 1;
             }
         }
         if count > 0 {
             let _ = persist_index(&self.meta_file, &guard);
         }
-        count
+        (count, r2_keys)
     }
 
     pub fn storage_summary(&self) -> GalleryImageStorageDto {

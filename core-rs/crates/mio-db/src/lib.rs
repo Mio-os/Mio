@@ -488,6 +488,56 @@ impl MioDb {
     pub fn delete_video_task(&self, id: &str) -> Result<(), DbError> {
         self.with_conn(|c| extras::delete_video_task(c, id))
     }
+    pub fn get_video_task_meta(&self, id: &str) -> Result<Option<(String, String)>, DbError> {
+        self.with_conn(|c| extras::get_video_task_meta(c, id))
+    }
+    #[allow(clippy::too_many_arguments)]
+    pub fn update_video_task_progress(
+        &self,
+        id: &str,
+        remote_id: Option<&str>,
+        phase: &str,
+        detail: &str,
+        updated: i64,
+        duration_ms: i64,
+        width: i32,
+        height: i32,
+        attempts: i32,
+        next_at: Option<i64>,
+    ) -> Result<(), DbError> {
+        self.with_conn(|c| {
+            extras::update_video_task_progress(
+                c,
+                id,
+                remote_id,
+                phase,
+                detail,
+                updated,
+                duration_ms,
+                width,
+                height,
+                attempts,
+                next_at,
+            )
+        })
+    }
+    pub fn advance_automation_round_cursor(
+        &self,
+        task_id: &str,
+        session_id: &str,
+        turn_marker: &str,
+        every: i32,
+    ) -> Result<bool, DbError> {
+        self.with_conn(|c| {
+            extras::advance_automation_round_cursor(c, task_id, session_id, turn_marker, every)
+        })
+    }
+    pub fn save_run_terminal(&self, run: &mio_model::RunViewDto) -> Result<(), DbError> {
+        self.with_conn(|c| extras::save_run_terminal(c, run))
+    }
+    pub fn get_run_terminal(&self, run_id: &str) -> Result<Option<mio_model::RunViewDto>, DbError> {
+        self.with_conn(|c| extras::get_run_terminal(c, run_id))
+    }
 }
 
 #[cfg(test)]

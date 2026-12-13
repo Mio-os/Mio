@@ -52,29 +52,36 @@ async fn automation_config_base(
     State(state): State<Arc<AppState>>,
     Query(q): Query<ConfigBaseQuery>,
 ) -> Response {
-    let raw = if q.anchor_type == "SESSION" && !q.anchor_id.is_empty() {
-        let sid = q.anchor_id;
-        state
-            .kernel
-            .db()
-            .run_blocking(move |db| db.get_session_config(&sid))
-            .await
-            .ok()
-            .flatten()
-    } else {
-        state
-            .kernel
-            .db()
-            .run_blocking(|db| db.get_global_config())
-            .await
-            .ok()
-    };
-    let baseline = raw.map(|values| {
-        serde_json::json!({
-            "values": values,
-            "sources": {}
+    let anchor_type = q.anchor_type;
+    let anchor_id = q.anchor_id;
+    let baseline = state
+        .kernel
+        .db()
+        .run_blocking(move |db| {
+            let mut merged = db.get_global_config()?;
+            let mut sources = serde_json::Map::new();
+            if let Some(obj) = merged.as_object() {
+                for k in obj.keys() {
+                    sources.insert(k.clone(), serde_json::json!("GLOBAL"));
+                }
+            }
+            if anchor_type.eq_ignore_ascii_case("SESSION") && !anchor_id.trim().is_empty() {
+                if let Some(sess_cfg) = db.get_session_config(&anchor_id)? {
+                    if let (Some(base), Some(ov)) = (merged.as_object_mut(), sess_cfg.as_object()) {
+                        for (k, v) in ov {
+                            base.insert(k.clone(), v.clone());
+                            sources.insert(k.clone(), serde_json::json!("SESSION"));
+                        }
+                    }
+                }
+            }
+            Ok(serde_json::json!({
+                "values": merged,
+                "sources": serde_json::Value::Object(sources),
+            }))
         })
-    });
+        .await
+        .ok();
     Json(AutomationConfigBaseResponseDto { baseline }).into_response()
 }
 

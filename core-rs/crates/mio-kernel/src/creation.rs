@@ -2,11 +2,12 @@
 //! （`generate_image`、`generate_image_advanced`、`get_image_task`）。
 
 use crate::media::MediaStore;
+use crate::r2_media::R2MediaStore;
 use crate::runner::now_epoch_ms;
 use async_trait::async_trait;
 use mio_db::MioDb;
 use mio_llm::multimodal::{
-    comfy_poll_history, comfy_submit_prompt, generate_image, inject_comfy_placeholders,
+    comfy_poll_history_auth, comfy_submit_prompt_auth, generate_image, inject_comfy_placeholders,
 };
 use mio_llm::{LlmClient, ToolDefinition};
 use mio_model::{
@@ -50,12 +51,19 @@ pub struct CreationService {
     db: MioDb,
     llm: LlmClient,
     media: MediaStore,
+    r2_media: R2MediaStore,
     tasks_file: PathBuf,
     tasks: Arc<Mutex<HashMap<String, CreationTaskDto>>>,
 }
 
 impl CreationService {
-    pub fn open(db: MioDb, llm: LlmClient, media: MediaStore, tasks_file: PathBuf) -> Self {
+    pub fn open(
+        db: MioDb,
+        llm: LlmClient,
+        media: MediaStore,
+        r2_media: R2MediaStore,
+        tasks_file: PathBuf,
+    ) -> Self {
         let loaded: HashMap<String, CreationTaskDto> = fs::read_to_string(&tasks_file)
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
@@ -64,6 +72,7 @@ impl CreationService {
             db,
             llm,
             media,
+            r2_media,
             tasks_file,
             tasks: Arc::new(Mutex::new(loaded)),
         }
@@ -111,12 +120,18 @@ impl CreationService {
             if let Some(mid) = &mh {
                 if let Some(m) = models.iter().find(|m| m.id == *mid || m.wire_id == *mid) {
                     if let Some(p) = providers.iter().find(|p| p.id == m.provider_id) {
+                        if !p.enabled {
+                            return Ok(Err(format!("模型 '{}' 所属提供商 '{}' 已禁用。", m.name, p.name)));
+                        }
                         return Ok(Ok((p.clone(), m.clone())));
                     }
                 }
             }
             if let Some(pid) = &ph {
                 if let Some(p) = providers.iter().find(|p| p.id == *pid) {
+                    if !p.enabled {
+                        return Ok(Err(format!("提供商 '{}' 已禁用。", p.name)));
+                    }
                     if let Some(m) = models.iter().find(|m| m.provider_id == p.id) {
                         return Ok(Ok((p.clone(), m.clone())));
                     }
@@ -140,18 +155,18 @@ impl CreationService {
                 }
             }
             if let Some(pt) = preferred_type {
-                if let Some(m) = models.iter().find(|m| m.model_type == pt) {
-                    if let Some(p) = providers.iter().find(|p| p.id == m.provider_id) {
+                for m in models.iter().filter(|m| m.model_type == pt) {
+                    if let Some(p) = providers.iter().find(|p| p.id == m.provider_id && p.enabled) {
                         return Ok(Ok((p.clone(), m.clone())));
                     }
                 }
             }
-            if let Some(m) = models.first() {
-                if let Some(p) = providers.iter().find(|p| p.id == m.provider_id) {
+            for m in &models {
+                if let Some(p) = providers.iter().find(|p| p.id == m.provider_id && p.enabled) {
                     return Ok(Ok((p.clone(), m.clone())));
                 }
             }
-            Ok(Err("未找到可用的多模态/语音模型或提供商配置。".to_string()))
+            Ok(Err("未找到可用的已启用多模态/语音模型或提供商配置。".to_string()))
         })
         .await
         .map_err(|e| e.to_string())?
@@ -180,6 +195,12 @@ impl CreationService {
 
         let mut refs = Vec::with_capacity(generated.len());
         for item in generated {
+            let r2_key = format!("creations/{}", Uuid::new_v4());
+            let uploaded = self
+                .r2_media
+                .put_if_absent_when_enabled(&r2_key, &item.bytes, &item.mime)
+                .await
+                .unwrap_or(false);
             let source = ImageCreationSource {
                 mode: ImageCreationMode::Simple,
                 binding_id: model.id.clone(),
@@ -188,9 +209,12 @@ impl CreationService {
                 session_id: None,
                 operation_id: None,
             };
-            let entry = self
-                .media
-                .publish_creation(&item.mime, &item.bytes, source, false)?;
+            let entry = self.media.publish_creation_with_r2_key(
+                &item.mime,
+                &item.bytes,
+                source,
+                uploaded.then_some(r2_key),
+            )?;
             refs.push(entry.reference);
         }
         let now = now_epoch_ms();
@@ -218,10 +242,15 @@ impl CreationService {
     ) -> Result<CreationTaskDto, String> {
         inject_comfy_placeholders(&mut workflow, vars);
         let client_id = Uuid::new_v4().to_string();
-        let prompt_id =
-            comfy_submit_prompt(self.llm.http_client(), base_url, &workflow, &client_id)
-                .await
-                .map_err(|e| e.to_string())?;
+        let prompt_id = comfy_submit_prompt_auth(
+            self.llm.http_client(),
+            base_url,
+            None,
+            &workflow,
+            &client_id,
+        )
+        .await
+        .map_err(|e| e.to_string())?;
         let now = now_epoch_ms();
         let prompt_desc = vars
             .get("prompt")
@@ -259,7 +288,7 @@ impl CreationService {
             .clone()
             .ok_or_else(|| "缺少 ComfyUI prompt_id".to_string())?;
 
-        let polled = comfy_poll_history(self.llm.http_client(), &base_url, &prompt_id)
+        let polled = comfy_poll_history_auth(self.llm.http_client(), &base_url, None, &prompt_id)
             .await
             .map_err(|e| e.to_string())?;
         if polled.failed {
@@ -271,6 +300,12 @@ impl CreationService {
         if polled.done {
             let mut refs = Vec::new();
             for img in polled.images {
+                let r2_key = format!("creations/{}", Uuid::new_v4());
+                let uploaded = self
+                    .r2_media
+                    .put_if_absent_when_enabled(&r2_key, &img.bytes, &img.mime)
+                    .await
+                    .unwrap_or(false);
                 let source = ImageCreationSource {
                     mode: ImageCreationMode::Advanced,
                     binding_id: task.provider_id.clone().unwrap_or_default(),
@@ -279,9 +314,12 @@ impl CreationService {
                     session_id: None,
                     operation_id: Some(task.task_id.clone()),
                 };
-                let saved = self
-                    .media
-                    .publish_creation(&img.mime, &img.bytes, source, false)?;
+                let saved = self.media.publish_creation_with_r2_key(
+                    &img.mime,
+                    &img.bytes,
+                    source,
+                    uploaded.then_some(r2_key),
+                )?;
                 refs.push(saved.reference);
             }
             task.media_refs = refs;
@@ -336,7 +374,7 @@ impl Tool for GenerateImageTool {
         }
     }
 
-    async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
+    async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
         let Some(prompt) = args
             .get("prompt")
             .and_then(Value::as_str)
@@ -344,12 +382,38 @@ impl Tool for GenerateImageTool {
         else {
             return ToolResult::err("缺少参数 prompt。");
         };
-        let model_id = args.get("model_id").and_then(Value::as_str);
+        let explicit_model = args
+            .get("model_id")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned);
+        let bound_model = if explicit_model.is_some() {
+            explicit_model
+        } else {
+            let db = self.creation.db.clone();
+            let sid = ctx.session_id.clone();
+            db.run_blocking(move |d| {
+                let sess = d.get_session_config(&sid).ok().flatten();
+                let global = d.get_global_config().ok();
+                let pick = |v: Option<&Value>| -> Option<String> {
+                    v.and_then(|c| c.get("imageModelId"))
+                        .and_then(Value::as_str)
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(ToOwned::to_owned)
+                };
+                Ok(pick(sess.as_ref()).or_else(|| pick(global.as_ref())))
+            })
+            .await
+            .ok()
+            .flatten()
+        };
         let size = args.get("size").and_then(Value::as_str);
         let n = args.get("n").and_then(Value::as_u64).unwrap_or(1) as u32;
         match self
             .creation
-            .run_generate_image(model_id, prompt, size, n)
+            .run_generate_image(bound_model.as_deref(), prompt, size, n)
             .await
         {
             Ok(task) => ToolResult::ok(

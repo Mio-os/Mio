@@ -294,8 +294,18 @@ pub fn branch_session(conn: &Connection, source_id: &str) -> Result<Option<Strin
         }
     }
 
+    // 先为全部消息分配新 ID，确保摘要分片里的 folded_from_id / folded_to_id 精确重映射到分支新消息 ID
+    let mut msg_id_map: std::collections::HashMap<String, String> =
+        std::collections::HashMap::with_capacity(msg_rows.len());
+    for row in &msg_rows {
+        msg_id_map.insert(row.0.clone(), Uuid::new_v4().to_string());
+    }
+
     for (old_msg_id, role, old_slot_id, slot_order, version_index, is_selected, preview, source, receipt_placement, model_id, created_at, finished_at, stats_json) in msg_rows {
-        let new_msg_id = Uuid::new_v4().to_string();
+        let new_msg_id = msg_id_map
+            .get(&old_msg_id)
+            .cloned()
+            .unwrap_or_else(|| Uuid::new_v4().to_string());
         let new_slot_id = slot_map
             .entry(old_slot_id)
             .or_insert_with(|| Uuid::new_v4().to_string())
@@ -326,12 +336,20 @@ pub fn branch_session(conn: &Connection, source_id: &str) -> Result<Option<Strin
             }
         }
         for (ptype, part_index, content, name, p_created, p_finished, arguments, folded_from, folded_to, tool_call_id, signature) in parts {
+            let remapped_from = folded_from
+                .as_ref()
+                .and_then(|id| msg_id_map.get(id).cloned())
+                .or(folded_from);
+            let remapped_to = folded_to
+                .as_ref()
+                .and_then(|id| msg_id_map.get(id).cloned())
+                .or(folded_to);
             tx.execute(
                 "INSERT INTO message_part (id, message_id, type, part_index, content, name, created_at, finished_at, arguments, folded_from_id, folded_to_id, tool_call_id, signature)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
                 params![
                     Uuid::new_v4().to_string(), new_msg_id, ptype, part_index, content, name,
-                    p_created, p_finished, arguments, folded_from, folded_to, tool_call_id, signature
+                    p_created, p_finished, arguments, remapped_from, remapped_to, tool_call_id, signature
                 ],
             )?;
         }
@@ -403,6 +421,8 @@ pub fn put_agent_config(
          VALUES (?1, ?2, ?3, '{}', '{}', ?4)
          ON CONFLICT(scope, owner_id) DO UPDATE SET
            overrides_json=excluded.overrides_json,
+           baseline_json='{}',
+           baseline_source_json='{}',
            updated_at=excluded.updated_at",
         params![scope, owner_id, json, now_ms()],
     )?;

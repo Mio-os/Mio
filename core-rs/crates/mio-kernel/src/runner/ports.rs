@@ -59,6 +59,9 @@ pub(super) struct DbChatPorts {
     pub trace: SessionTraceStore,
     pub hooks: AgentHookBus,
     pub mcp_runtime: McpRuntimeManager,
+    pub plugins: Arc<mio_plugin::PluginStore>,
+    pub sandbox: mio_plugin::NodeJsSandbox,
+    pub platform_sandbox: Option<Arc<dyn mio_tools::JsSandboxBackend>>,
     pub user_profile: UserProfileStore,
     pub local_tools: Vec<String>,
     pub knowledge_base_id: Option<String>,
@@ -66,6 +69,7 @@ pub(super) struct DbChatPorts {
     pub effective_config: serde_json::Value,
     pub workspace_id: Option<String>,
     pub workspace_root: PathBuf,
+    pub native_shell_allowed: bool,
     pub applier: Arc<Mutex<RoundStreamApplier>>,
     pub committed_message_id: Arc<Mutex<Option<String>>>,
 }
@@ -320,9 +324,17 @@ impl AgentPorts for DbChatPorts {
                     HookVerdict::Modify(serde_json::Value::Object(m)) => m,
                     _ => call.arguments.clone(),
                 };
-                match self.tools.get(&call.name) {
-                    None => self.invoke_mcp_tool_if_present(&call.name, &effective_args, cancel.clone()).await,
-                    Some(tool) => {
+                if call.name == "workenv_shell" && !self.native_shell_allowed {
+                    mio_tools::ToolResult::err(
+                        "当前绑定的工作环境已禁用宿主机原生 Shell（nativeShell=false）。",
+                    )
+                } else {
+                    match self.tools.get(&call.name) {
+                        None => {
+                            self.invoke_external_tool(&call.name, &effective_args, cancel.clone())
+                                .await
+                        }
+                        Some(tool) => {
                         let display = tool.approval_display(&effective_args);
                         let remember = tool.remember_pattern(&effective_args);
                         let tool_port = classify_tool_port(&call.name);
@@ -407,6 +419,7 @@ impl AgentPorts for DbChatPorts {
                             }
                         }
                     }
+                }
                 }
             };
 

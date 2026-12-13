@@ -1,4 +1,4 @@
-use chrono::{DateTime, Datelike, Duration as ChronoDuration, Local, TimeZone, Timelike};
+use chrono::{DateTime, Datelike, Duration as ChronoDuration, FixedOffset, Local, TimeZone, Timelike};
 use mio_db::MioDb;
 use mio_model::{AutomationTask, AutomationTrigger};
 use std::collections::{BTreeSet, HashMap};
@@ -34,10 +34,19 @@ impl CronExpr {
     }
 
     pub fn next_match_ms(&self, from_ms: i64) -> Option<i64> {
-        let base = Local.timestamp_millis_opt(from_ms).single()?;
-        let mut cursor: DateTime<Local> = base
-            .with_second(0)?
-            .with_nanosecond(0)?
+        self.next_match_ms_in_zone(from_ms, "")
+    }
+
+    pub fn next_match_ms_in_zone(&self, from_ms: i64, zone: &str) -> Option<i64> {
+        if let Some(offset) = parse_zone_offset(zone) {
+            return self.next_match_with_tz(from_ms, offset);
+        }
+        self.next_match_with_tz(from_ms, Local)
+    }
+
+    fn next_match_with_tz<Tz: TimeZone>(&self, from_ms: i64, tz: Tz) -> Option<i64> {
+        let base = tz.timestamp_millis_opt(from_ms).single()?;
+        let mut cursor: DateTime<Tz> = base.with_second(0)?.with_nanosecond(0)?
             + ChronoDuration::minutes(1);
 
         let max_iters = 4 * 366 * 24 * 60;
@@ -65,7 +74,7 @@ impl CronExpr {
         None
     }
 
-    fn matches_day(&self, dt: &DateTime<Local>) -> bool {
+    fn matches_day<Tz: TimeZone>(&self, dt: &DateTime<Tz>) -> bool {
         let dom = self.days.contains(&dt.day());
         let dow_num = dt.weekday().num_days_from_sunday();
         let dow = self.weekdays.contains(&dow_num)
@@ -130,6 +139,7 @@ pub struct AutomationStore {
     db: MioDb,
     tasks: Arc<Mutex<Vec<AutomationTask>>>,
     execution_errors: Arc<Mutex<HashMap<String, String>>>,
+    active_runs: Arc<Mutex<HashMap<String, String>>>,
 }
 
 impl AutomationStore {
@@ -139,7 +149,85 @@ impl AutomationStore {
             db,
             tasks: Arc::new(Mutex::new(list)),
             execution_errors: Arc::new(Mutex::new(HashMap::new())),
+            active_runs: Arc::new(Mutex::new(HashMap::new())),
         }
+    }
+
+    pub fn register_active_run(&self, session_id: &str, title: &str) {
+        if let Ok(mut g) = self.active_runs.lock() {
+            g.insert(session_id.to_string(), title.to_string());
+        }
+    }
+
+    pub fn clear_active_run(&self, session_id: &str) {
+        if let Ok(mut g) = self.active_runs.lock() {
+            g.remove(session_id);
+        }
+    }
+
+    pub fn active_title_for(&self, session_id: &str) -> Option<String> {
+        self.active_runs
+            .lock()
+            .ok()
+            .and_then(|g| g.get(session_id).cloned())
+    }
+
+    /// 会话完成一轮对话后推进所有匹配的 `Rounds` 触发器游标，返回本轮到期应触发的任务列表。
+    pub fn on_session_turn_completed(
+        &self,
+        session_id: &str,
+        turn_marker: &str,
+    ) -> Vec<AutomationTask> {
+        let now = now_epoch_ms();
+        let mut guard = self.tasks.lock().expect("automation lock poisoned");
+        let mut due = Vec::new();
+        for task in guard.iter_mut() {
+            if !task.enabled {
+                continue;
+            }
+            if let Some(max) = task.max_runs {
+                if max > 0 && task.run_count >= max {
+                    task.enabled = false;
+                    let _ = self.db.upsert_automation_task(task);
+                    continue;
+                }
+            }
+            let scope_matches = if task.anchor_type.eq_ignore_ascii_case("SESSION") {
+                task.anchor_id == session_id
+            } else {
+                true
+            };
+            if !scope_matches {
+                continue;
+            }
+            let min_every = task
+                .triggers
+                .iter()
+                .filter_map(|tr| match tr {
+                    AutomationTrigger::Rounds { every_n_turns } => Some((*every_n_turns).max(1)),
+                    _ => None,
+                })
+                .min();
+            let Some(every) = min_every else {
+                continue;
+            };
+            if self
+                .db
+                .advance_automation_round_cursor(&task.id, session_id, turn_marker, every)
+                .unwrap_or(false)
+            {
+                task.last_run_at = Some(now);
+                task.run_count += 1;
+                if !task.recurring
+                    || task.max_runs.is_some_and(|m| m > 0 && task.run_count >= m)
+                {
+                    task.enabled = false;
+                }
+                let _ = self.db.upsert_automation_task(task);
+                due.push(task.clone());
+            }
+        }
+        due
     }
 
     pub fn list(&self) -> Vec<AutomationTask> {
@@ -374,19 +462,23 @@ fn compute_next_fire(task: &AutomationTask, from_ms: i64) -> Result<Option<i64>,
                 let sec = (*interval_seconds).max(10);
                 Some(from_ms + sec * 1000)
             }
-            AutomationTrigger::Cron { expression, .. } => {
+            AutomationTrigger::Cron { expression, zone } => {
                 let expr = CronExpr::parse(expression)?;
-                expr.next_match_ms(from_ms)
+                expr.next_match_ms_in_zone(from_ms, zone)
             }
-            AutomationTrigger::Daily { time, .. } => {
+            AutomationTrigger::Daily { time, zone } => {
                 if let Some((h, m)) = parse_hh_mm(time) {
                     let expr = CronExpr::parse(&format!("{m} {h} * * *"))?;
-                    expr.next_match_ms(from_ms)
+                    expr.next_match_ms_in_zone(from_ms, zone)
                 } else {
                     None
                 }
             }
-            AutomationTrigger::Weekly { time, weekdays, .. } => {
+            AutomationTrigger::Weekly {
+                time,
+                weekdays,
+                zone,
+            } => {
                 if let Some((h, m)) = parse_hh_mm(time) {
                     if weekdays.is_empty() {
                         None
@@ -397,7 +489,7 @@ fn compute_next_fire(task: &AutomationTask, from_ms: i64) -> Result<Option<i64>,
                             .map(|d| (d % 7).to_string())
                             .collect();
                         let expr = CronExpr::parse(&format!("{m} {h} * * {}", days.join(",")))?;
-                        expr.next_match_ms(from_ms)
+                        expr.next_match_ms_in_zone(from_ms, zone)
                     }
                 } else {
                     None
@@ -412,6 +504,63 @@ fn compute_next_fire(task: &AutomationTask, from_ms: i64) -> Result<Option<i64>,
     Ok(earliest)
 }
 
+fn parse_zone_offset(raw: &str) -> Option<FixedOffset> {
+    let t = raw.trim();
+    if t.is_empty() || t.eq_ignore_ascii_case("local") {
+        return None;
+    }
+    if matches!(t.to_ascii_uppercase().as_str(), "UTC" | "GMT" | "Z" | "ETC/UTC") {
+        return FixedOffset::east_opt(0);
+    }
+    let normalized = t
+        .strip_prefix("UTC")
+        .or_else(|| t.strip_prefix("GMT"))
+        .or_else(|| t.strip_prefix("utc"))
+        .or_else(|| t.strip_prefix("gmt"))
+        .unwrap_or(t)
+        .trim();
+    if let Some(sign) = normalized.bytes().next().filter(|&b| b == b'+' || b == b'-') {
+        let rest = &normalized[1..];
+        let (h_str, m_str) = rest.split_once(':').unwrap_or((rest, "0"));
+        if let (Ok(h), Ok(m)) = (h_str.parse::<i32>(), m_str.parse::<i32>()) {
+            if h <= 14 && m < 60 {
+                let secs = h * 3600 + m * 60;
+                return if sign == b'+' {
+                    FixedOffset::east_opt(secs)
+                } else {
+                    FixedOffset::west_opt(secs)
+                };
+            }
+        }
+    }
+    // 常用 IANA 时区标准偏移映射（零重依赖）
+    let hours: Option<i32> = match t {
+        "Asia/Shanghai" | "Asia/Chongqing" | "Asia/Hong_Kong" | "Asia/Taipei"
+        | "Asia/Singapore" | "Asia/Macau" => Some(8 * 3600),
+        "Asia/Tokyo" | "Asia/Seoul" => Some(9 * 3600),
+        "Asia/Bangkok" | "Asia/Ho_Chi_Minh" | "Asia/Jakarta" => Some(7 * 3600),
+        "Asia/Kolkata" | "Asia/Calcutta" => Some(5 * 3600 + 1800),
+        "Asia/Dubai" => Some(4 * 3600),
+        "Europe/London" => Some(0),
+        "Europe/Berlin" | "Europe/Paris" | "Europe/Madrid" | "Europe/Rome" => Some(3600),
+        "Europe/Moscow" => Some(3 * 3600),
+        "America/New_York" | "America/Toronto" => Some(-5 * 3600),
+        "America/Chicago" => Some(-6 * 3600),
+        "America/Denver" => Some(-7 * 3600),
+        "America/Los_Angeles" | "America/Vancouver" => Some(-8 * 3600),
+        "Australia/Sydney" => Some(10 * 3600),
+        "Pacific/Auckland" => Some(12 * 3600),
+        _ => None,
+    };
+    hours.and_then(|s| {
+        if s >= 0 {
+            FixedOffset::east_opt(s)
+        } else {
+            FixedOffset::west_opt(-s)
+        }
+    })
+}
+
 fn parse_hh_mm(raw: &str) -> Option<(u32, u32)> {
     let (h, m) = raw.trim().split_once(':')?;
     let hh: u32 = h.trim().parse().ok()?;
@@ -424,4 +573,88 @@ fn now_epoch_ms() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::TimeZone;
+    use mio_model::{AutomationAction, AutomationKind, AutomationPosition, ExecutionKind};
+
+    #[test]
+    fn cron_respects_timezone_offset() {
+        // 2026-06-01 00:00:00 UTC -> 08:00 Asia/Shanghai
+        let base_ms = chrono::Utc
+            .with_ymd_and_hms(2026, 6, 1, 0, 0, 0)
+            .unwrap()
+            .timestamp_millis();
+        let expr = CronExpr::parse("0 9 * * *").unwrap();
+        let utc_next = expr.next_match_ms_in_zone(base_ms, "UTC").unwrap();
+        let sh_next = expr
+            .next_match_ms_in_zone(base_ms, "Asia/Shanghai")
+            .unwrap();
+        // 09:00 Asia/Shanghai is 01:00 UTC (8 hours earlier than 09:00 UTC)
+        assert_eq!(utc_next - sh_next, 8 * 3600 * 1000);
+    }
+
+    #[test]
+    fn rounds_trigger_advances_cursor_and_fires_every_n_turns() {
+        let db = MioDb::open_in_memory().unwrap();
+        db.upsert_session(&mio_model::ChatSession {
+            id: "sess-r1".into(),
+            title: "t".into(),
+            assistant_id: String::new(),
+            model_id: None,
+            created_at: 1,
+            updated_at: 1,
+            pinned: false,
+            parent_session_id: None,
+            origin_message_id: None,
+            config: None,
+            session_type: mio_model::SessionType::Main,
+            depth: 0,
+            dispatched_by_automation: false,
+        })
+        .unwrap();
+        let store = AutomationStore::open(db);
+        store
+            .upsert(AutomationTask {
+                id: "auto-r1".into(),
+                title: "每2轮总结".into(),
+                kind: AutomationKind::User,
+                enabled: true,
+                triggers: vec![AutomationTrigger::Rounds { every_n_turns: 2 }],
+                anchor_type: "SESSION".into(),
+                anchor_id: "sess-r1".into(),
+                execution: ExecutionKind::Child,
+                model_id: String::new(),
+                preset_id: String::new(),
+                tool_groups: Vec::new(),
+                recurring: true,
+                max_runs: None,
+                created_at: 1,
+                updated_at: 1,
+                next_fire_at: None,
+                last_run_at: None,
+                run_count: 0,
+                consecutive_misses: 0,
+                action: AutomationAction::Prompt,
+                position: AutomationPosition::AfterReply,
+                return_result: false,
+                preset_binding_required: false,
+                binding_overrides: serde_json::json!({"fields": {}}),
+                resolved_config: None,
+                scope_available: true,
+                recipe: None,
+                prompt: "总结一下".into(),
+                cancel_on_job_id: None,
+            })
+            .unwrap();
+
+        assert!(store.on_session_turn_completed("sess-r1", "run-1").is_empty());
+        let due = store.on_session_turn_completed("sess-r1", "run-2");
+        assert_eq!(due.len(), 1);
+        assert_eq!(due[0].id, "auto-r1");
+        assert!(store.on_session_turn_completed("sess-r1", "run-3").is_empty());
+    }
 }

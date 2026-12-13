@@ -359,7 +359,19 @@ async fn all_25_standard_groups_catalog_and_tools_parity() {
     let ss = kernel.tools().get("session_search").unwrap().invoke(&ss_args, &ctx).await;
     assert!(!ss.is_error && ss.text.contains("第一条历史消息 alpha"), "{}", ss.text);
 
-    // video_generation + job_list / job_output / job_cancel
+    // video_generation + job_list / job_output / job_cancel（先落库合法视频配置 vp-1）
+    kernel
+        .creation_profiles()
+        .save_video_profile(mio_model::VideoAccessDto {
+            profile: json!({
+                "id": "vp-1",
+                "name": "测试视频配置",
+                "baseUrl": "http://127.0.0.1:9",
+                "wireId": "sora-2"
+            }),
+            api_key: "sk-video-test".into(),
+        })
+        .unwrap();
     let mut v_args = Map::new();
     v_args.insert("prompt".into(), json!("赛博霓虹城市夜景"));
     v_args.insert("profile_id".into(), json!("vp-1"));

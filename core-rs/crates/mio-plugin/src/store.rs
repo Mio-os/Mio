@@ -18,6 +18,7 @@ pub struct PluginStore {
     data_root: PathBuf,
     state_lock: Mutex<HashMap<String, bool>>,
     ui_state_lock: Mutex<HashMap<String, bool>>,
+    runtime_lock: Mutex<HashMap<String, PluginRuntimeStatusDto>>,
 }
 
 impl PluginStore {
@@ -37,6 +38,7 @@ impl PluginStore {
             data_root,
             state_lock: Mutex::new(enabled_map),
             ui_state_lock: Mutex::new(ui_enabled_map),
+            runtime_lock: Mutex::new(HashMap::new()),
         }
     }
 
@@ -100,7 +102,34 @@ impl PluginStore {
         self.list_response().plugins
     }
 
+    pub fn record_runtime_activity(
+        &self,
+        plugin_id: &str,
+        state: &str,
+        detail: impl Into<String>,
+        now_ms: i64,
+    ) {
+        let mut guard = self
+            .runtime_lock
+            .lock()
+            .expect("plugin runtime lock poisoned");
+        guard.insert(
+            plugin_id.to_string(),
+            PluginRuntimeStatusDto {
+                plugin_id: plugin_id.to_string(),
+                state: state.to_string(),
+                detail: detail.into(),
+                last_activity_at: now_ms,
+            },
+        );
+    }
+
     pub fn runtime_statuses(&self) -> BTreeMap<String, PluginRuntimeStatusDto> {
+        let tracked = self
+            .runtime_lock
+            .lock()
+            .expect("plugin runtime lock poisoned")
+            .clone();
         let mut map = BTreeMap::new();
         for p in self.list() {
             let pid = p
@@ -111,21 +140,57 @@ impl PluginStore {
             if pid.is_empty() {
                 continue;
             }
-            map.insert(
-                pid.clone(),
+            let status = tracked.get(&pid).cloned().unwrap_or_else(|| {
                 PluginRuntimeStatusDto {
-                    plugin_id: pid,
-                    state: "IDLE".to_string(),
+                    plugin_id: pid.clone(),
+                    state: if p.enabled { "IDLE" } else { "DISABLED" }.to_string(),
                     detail: String::new(),
                     last_activity_at: 0,
-                },
-            );
+                }
+            });
+            map.insert(pid, status);
         }
         map
     }
 
     pub fn scan_dev_plugins(&self) -> Vec<DevPluginDto> {
-        Vec::new()
+        self.scan_dev_plugins_in(&[])
+    }
+
+    /// 扫描工作区 `plugins/` 子目录下的本地开发插件（包含有效 `manifest.json` 的目录）。
+    pub fn scan_dev_plugins_in(&self, env_roots: &[(String, PathBuf)]) -> Vec<DevPluginDto> {
+        let mut out = Vec::new();
+        let mut seen = HashSet::new();
+        for (env_name, root) in env_roots {
+            let plugins_dir = root.join("plugins");
+            let Ok(rd) = fs::read_dir(&plugins_dir) else {
+                continue;
+            };
+            for entry in rd.flatten() {
+                let dir = entry.path();
+                let name = entry.file_name().to_string_lossy().to_string();
+                if !dir.is_dir() || name.starts_with('.') {
+                    continue;
+                }
+                let canon = fs::canonicalize(&dir).unwrap_or(dir);
+                if !seen.insert(canon.clone()) {
+                    continue;
+                }
+                if let Ok((manifest, manifest_json)) = read_manifest_from_dir(&canon) {
+                    if validate_manifest(&manifest).is_ok() {
+                        let skill_names = scan_plugin_skills(&canon);
+                        out.push(DevPluginDto {
+                            manifest_json,
+                            dir_path: canon.to_string_lossy().to_string(),
+                            env_name: env_name.clone(),
+                            skill_names,
+                        });
+                    }
+                }
+            }
+        }
+        out.sort_by(|a, b| a.dir_path.cmp(&b.dir_path));
+        out
     }
 
     /// 预检解包 ZIP 插件至暂存目录（严防 Zip-Slip，解析清单并返回三档风险报告供前端确认）。

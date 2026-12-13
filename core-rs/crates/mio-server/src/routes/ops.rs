@@ -110,12 +110,16 @@ async fn publish_creation_media(
     let store = state.kernel.media().clone();
     let r2 = state.kernel.r2_media().clone();
     let bytes_for_r2 = bytes.clone();
-    let has_cloud = r2
-        .put_if_absent_when_enabled(&format!("creations/{}", uuid::Uuid::new_v4()), &bytes_for_r2, &mime)
+    let r2_key = format!("creations/{}", uuid::Uuid::new_v4());
+    let uploaded = r2
+        .put_if_absent_when_enabled(&r2_key, &bytes_for_r2, &mime)
         .await
         .unwrap_or(false);
-    match tokio::task::spawn_blocking(move || store.publish_creation(&mime, &bytes, source, has_cloud))
-        .await
+    let stored_r2_key = uploaded.then_some(r2_key);
+    match tokio::task::spawn_blocking(move || {
+        store.publish_creation_with_r2_key(&mime, &bytes, source, stored_r2_key)
+    })
+    .await
     {
         Ok(Ok(entry)) => {
             state
@@ -204,8 +208,24 @@ async fn serve_media_content(
     if reference.is_empty() {
         return bad_request("Missing query param 'ref'");
     }
-    let Some((meta, path)) = state.kernel.media().get(reference) else {
-        return not_found(format!("Media '{reference}' not found"));
+    let (meta, path) = match state.kernel.media().get(reference) {
+        Some(hit) => hit,
+        None => {
+            // 若本地缓存丢失但存在 R2 云端对象键，自动回源拉回并恢复本地文件
+            let Some(rec) = state.kernel.media().get_record(reference) else {
+                return not_found(format!("Media '{reference}' not found"));
+            };
+            let Some(key) = rec.r2_key.as_deref().filter(|s| !s.trim().is_empty()) else {
+                return not_found(format!("Media '{reference}' file missing"));
+            };
+            match state.kernel.r2_media().get_object(key).await {
+                Ok(bytes) => match state.kernel.media().restore_local_bytes(reference, &bytes) {
+                    Ok(restored) => (rec, restored),
+                    Err(_) => return not_found(format!("Media '{reference}' restore failed")),
+                },
+                Err(_) => return not_found(format!("Media '{reference}' not found in R2")),
+            }
+        }
     };
     let Ok(file_meta) = std::fs::metadata(&path) else {
         return not_found(format!("Media '{reference}' file missing"));
@@ -293,9 +313,17 @@ async fn delete_media(
     State(state): State<Arc<AppState>>,
     Json(body): Json<IdListDto>,
 ) -> Response {
-    let deleted = state.kernel.media().delete(&body.ids) as i32;
+    let (deleted, r2_keys) = state.kernel.media().delete_returning_r2_keys(&body.ids);
+    for key in r2_keys {
+        if let Err(err) = state.kernel.r2_media().delete_object(&key).await {
+            tracing::warn!(r2_key = %key, error = %err, "删除 R2 云端媒体对象失败");
+        }
+    }
     state.event_bus.invalidate(invalidate_scopes::MEDIA, None);
-    Json(IntValueDto { value: deleted }).into_response()
+    Json(IntValueDto {
+        value: deleted as i32,
+    })
+    .into_response()
 }
 
 fn build_signed_media(state: &AppState, reference: &str) -> SignedMediaUrlDto {

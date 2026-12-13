@@ -303,6 +303,65 @@ impl R2MediaStore {
         }
     }
 
+    pub async fn delete_object(&self, key: &str) -> Result<bool, String> {
+        let k = key.trim();
+        if k.is_empty() {
+            return Ok(false);
+        }
+        let Ok(signer) = self.active_signer() else {
+            return Ok(false);
+        };
+        let url = self.rewrite_for_test(signer.sign(
+            "DELETE",
+            k,
+            60,
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+            Utc::now(),
+        ));
+        let resp = self
+            .http
+            .delete(&url)
+            .send()
+            .await
+            .map_err(|e| format!("R2 删除请求失败：{e}"))?;
+        let code = resp.status().as_u16();
+        if (200..300).contains(&code) || code == 404 {
+            Ok(true)
+        } else {
+            Err(format!("R2 删除对象失败（HTTP {code}）"))
+        }
+    }
+
+    pub async fn get_object(&self, key: &str) -> Result<Vec<u8>, String> {
+        let k = key.trim();
+        if k.is_empty() {
+            return Err("R2 对象键为空".to_string());
+        }
+        let signer = self.active_signer()?;
+        let url = self.rewrite_for_test(signer.sign(
+            "GET",
+            k,
+            120,
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+            Utc::now(),
+        ));
+        let resp = self
+            .http
+            .get(&url)
+            .send()
+            .await
+            .map_err(|e| format!("R2 读取请求失败：{e}"))?;
+        if !resp.status().is_success() {
+            return Err(format!("R2 读取对象失败（HTTP {}）", resp.status().as_u16()));
+        }
+        resp.bytes()
+            .await
+            .map(|b| b.to_vec())
+            .map_err(|e| format!("读取 R2 响应体失败：{e}"))
+    }
+
     fn active_signer(&self) -> Result<R2Signer, String> {
         let g = self.state.lock().expect("r2 state lock").clone();
         if g.r2_bucket.trim().is_empty() || g.r2_endpoint.trim().is_empty() {

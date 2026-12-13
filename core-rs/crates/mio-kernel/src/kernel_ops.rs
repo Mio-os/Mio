@@ -26,10 +26,7 @@ impl AgentKernel {
                 }
             }
         }
-        let overrides = self.tool_descriptions.all();
-        let mut catalog = self.tools.catalog(&overrides);
-        catalog.extend(self.mcp_runtime.snapshot().cached_tools);
-        catalog
+        self.tool_catalog()
     }
 
     pub async fn fetch_remote_models(
@@ -129,10 +126,15 @@ impl AgentKernel {
         runs.into_iter()
             .filter(|r| r.state == "RUNNING" && r.source == mio_model::RunSource::Schedule)
             .map(|r| {
-                let title = tasks
-                    .iter()
-                    .find(|t| t.anchor_id == r.session_id)
-                    .map(|t| t.title.clone())
+                let title = self
+                    .automations
+                    .active_title_for(&r.session_id)
+                    .or_else(|| {
+                        tasks
+                            .iter()
+                            .find(|t| t.anchor_id == r.session_id)
+                            .map(|t| t.title.clone())
+                    })
                     .filter(|s| !s.trim().is_empty())
                     .unwrap_or_else(|| "自动化任务".to_string());
                 mio_model::ActiveBackgroundRunDto {
@@ -148,6 +150,7 @@ impl AgentKernel {
     pub fn tool_catalog(&self) -> Vec<mio_model::ToolDefinitionDto> {
         let overrides = self.tool_descriptions.all();
         let mut catalog = self.tools.catalog(&overrides);
+        catalog.extend(crate::plugin_bridge::plugin_tool_catalog(&self.plugins));
         catalog.extend(self.mcp_runtime.snapshot().cached_tools);
         catalog
     }
@@ -160,15 +163,22 @@ impl AgentKernel {
         args: &serde_json::Map<String, serde_json::Value>,
         config: &serde_json::Value,
     ) -> Result<String, String> {
-        if let Some(backend) = &self.platform.js_sandbox {
-            backend
-                .invoke_handler(plugin_dir, entry_rel, handler, args, config)
-                .await
-        } else {
-            self.sandbox
-                .invoke_handler(plugin_dir, entry_rel, handler, args, config)
-                .await
-        }
+        let plugin_id = plugin_dir
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("unknown");
+        crate::plugin_bridge::invoke_plugin_with_tracking(
+            &self.plugins,
+            &self.sandbox,
+            self.platform.js_sandbox.as_ref(),
+            plugin_id,
+            plugin_dir,
+            entry_rel,
+            handler,
+            args,
+            config,
+        )
+        .await
     }
 
     /// 派发隔离子代理会话：支持 `require_result` 同步等待回执与父会话停止级联取消。
@@ -436,18 +446,44 @@ impl AgentKernel {
         }
     }
 
-    /// 触发指定自动化任务，创建独立自动化执行会话并返回其 `session_id`。
+    /// 触发指定自动化任务：完整落实 `cancel_on_job_id`、`execution`（CHILD / SESSION_WAKE / INJECT）、
+    /// `model_id`/`preset_id`/`tool_groups`/`binding_overrides` 配置合并与 `action`。
     pub async fn trigger_automation(
         &self,
         task_id: &str,
         override_session_id: Option<String>,
     ) -> Result<String, String> {
-        let task = self
+        let mut task = self
             .automations
             .get(task_id)
             .ok_or_else(|| format!("自动化任务 '{task_id}' 不存在。"))?;
+
+        if let Some(watch_job) = task
+            .cancel_on_job_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned)
+        {
+            let still_running = self
+                .processes
+                .snapshot_jobs()
+                .iter()
+                .any(|j| j.id == watch_job && j.state == "RUNNING");
+            if !still_running {
+                task.enabled = false;
+                let _ = self.automations.upsert(task);
+                return Err(format!("关联后台任务 '{watch_job}' 已结束，自动化任务已自动停用。"));
+            }
+        }
+
         let prompt_text = if !task.prompt.trim().is_empty() {
             task.prompt.clone()
+        } else if task.action == mio_model::AutomationAction::StoryScene {
+            format!(
+                "请根据近期对话与剧情配方，推进或总结当前剧情场景（{}）。",
+                task.title
+            )
         } else {
             task.title.clone()
         };
@@ -455,38 +491,111 @@ impl AgentKernel {
             return Err("自动化任务提示词不能为空。".to_string());
         }
 
-        let target_sid = override_session_id
+        let anchor_sid = override_session_id
             .filter(|s| !s.trim().is_empty())
             .or_else(|| {
-                (task.anchor_type == "SESSION" && !task.anchor_id.trim().is_empty())
-                    .then_some(task.anchor_id.clone())
+                (task.anchor_type.eq_ignore_ascii_case("SESSION")
+                    && !task.anchor_id.trim().is_empty())
+                .then_some(task.anchor_id.clone())
             });
 
-        let session_id = match target_sid {
-            Some(sid) => sid,
-            None => {
-                let now = now_epoch_ms();
-                let s = ChatSession {
-                    id: Uuid::new_v4().to_string(),
-                    title: format!("自动任务 · {}", task.title),
-                    assistant_id: String::new(),
-                    model_id: (!task.model_id.trim().is_empty()).then_some(task.model_id.clone()),
-                    created_at: now,
-                    updated_at: now,
-                    pinned: false,
-                    parent_session_id: None,
-                    origin_message_id: None,
-                    config: None,
-                    session_type: SessionType::Subagent,
-                    depth: 0,
-                    dispatched_by_automation: true,
-                };
+        let base_sid = anchor_sid.clone();
+        let task_for_cfg = task.clone();
+        let merged_cfg = self
+            .db
+            .run_blocking(move |d| {
+                let mut cfg = d.get_global_config().unwrap_or_else(|_| serde_json::json!({}));
+                if let Some(ref sid) = base_sid {
+                    if let Ok(Some(scfg)) = d.get_session_config(sid) {
+                        if let (Some(base), Some(ov)) = (cfg.as_object_mut(), scfg.as_object()) {
+                            for (k, v) in ov {
+                                base.insert(k.clone(), v.clone());
+                            }
+                        }
+                    }
+                }
+                if let Some(base) = cfg.as_object_mut() {
+                    if let Some(fields) = task_for_cfg
+                        .binding_overrides
+                        .get("fields")
+                        .and_then(|v| v.as_object())
+                    {
+                        for (k, v) in fields {
+                            base.insert(k.clone(), v.clone());
+                        }
+                    }
+                    if !task_for_cfg.model_id.trim().is_empty() {
+                        base.insert(
+                            "chatModelId".to_string(),
+                            serde_json::json!(task_for_cfg.model_id.trim()),
+                        );
+                    }
+                    if !task_for_cfg.preset_id.trim().is_empty() {
+                        base.insert(
+                            "presetId".to_string(),
+                            serde_json::json!(task_for_cfg.preset_id.trim()),
+                        );
+                    }
+                    if !task_for_cfg.tool_groups.is_empty() {
+                        base.insert(
+                            "localTools".to_string(),
+                            serde_json::json!(task_for_cfg.tool_groups),
+                        );
+                    }
+                }
+                Ok(cfg)
+            })
+            .await
+            .unwrap_or_else(|_| serde_json::json!({}));
+
+        let effective_model = merged_cfg
+            .get("chatModelId")
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.trim().is_empty())
+            .map(ToOwned::to_owned);
+
+        let create_child_session = |parent_id: Option<String>, cfg: serde_json::Value| {
+            let now = now_epoch_ms();
+            ChatSession {
+                id: Uuid::new_v4().to_string(),
+                title: format!("自动任务 · {}", task.title),
+                assistant_id: String::new(),
+                model_id: effective_model.clone(),
+                created_at: now,
+                updated_at: now,
+                pinned: false,
+                parent_session_id: parent_id,
+                origin_message_id: None,
+                config: Some(cfg),
+                session_type: SessionType::Subagent,
+                depth: 0,
+                dispatched_by_automation: true,
+            }
+        };
+
+        let session_id = match task.execution {
+            mio_model::ExecutionKind::Child => {
+                let s = create_child_session(anchor_sid.clone(), merged_cfg);
                 let to_save = s.clone();
                 self.db
                     .run_blocking(move |d| d.upsert_session(&to_save))
                     .await
                     .map_err(|e| e.to_string())?;
                 s.id
+            }
+            mio_model::ExecutionKind::SessionWake | mio_model::ExecutionKind::Inject => {
+                match anchor_sid {
+                    Some(sid) => sid,
+                    None => {
+                        let s = create_child_session(None, merged_cfg);
+                        let to_save = s.clone();
+                        self.db
+                            .run_blocking(move |d| d.upsert_session(&to_save))
+                            .await
+                            .map_err(|e| e.to_string())?;
+                        s.id
+                    }
+                }
             }
         };
 
@@ -504,13 +613,27 @@ impl AgentKernel {
             None,
         );
 
+        let parts = vec![ChatMessagePart::Text {
+            content: prompt_text,
+        }];
+        self.automations
+            .register_active_run(&session_id, &task.title);
+
+        if task.execution == mio_model::ExecutionKind::Inject
+            && self
+                .enqueue_steer(&session_id, parts.clone(), message_source::SCHEDULE)
+                .await
+        {
+            self.automations
+                .record_outcome(task_id, Some(&session_id), None);
+            return Ok(session_id);
+        }
+
         match self
             .send_chat(
                 Some(session_id.clone()),
                 &NewChatDto::default(),
-                vec![ChatMessagePart::Text {
-                    content: prompt_text,
-                }],
+                parts,
                 message_source::SCHEDULE,
             )
             .await
@@ -520,6 +643,7 @@ impl AgentKernel {
                 Ok(sid)
             }
             Err(e) => {
+                self.automations.clear_active_run(&session_id);
                 self.automations
                     .record_outcome(task_id, Some(&session_id), Some(e.clone()));
                 Err(e)
@@ -527,7 +651,7 @@ impl AgentKernel {
         }
     }
 
-    /// 启动后台 Cron / 定时自动化调度协程（每 5 秒检查一次到期任务）。
+    /// 启动后台 Cron / 定时自动化与轮次触发（ROUNDS）调度协程。
     pub fn spawn_automation_scheduler(&self) {
         let kernel = self.clone();
         tokio::spawn(async move {
@@ -543,6 +667,17 @@ impl AgentKernel {
                 }
             }
         });
+        if let Some(mut rx) = self.round_auto_rx.lock().ok().and_then(|mut g| g.take()) {
+            let kernel_r = self.clone();
+            tokio::spawn(async move {
+                while let Some((task_id, session_id)) = rx.recv().await {
+                    let k = kernel_r.clone();
+                    tokio::spawn(async move {
+                        let _ = k.trigger_automation(&task_id, Some(session_id)).await;
+                    });
+                }
+            });
+        }
     }
 }
 

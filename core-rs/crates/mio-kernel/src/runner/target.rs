@@ -18,6 +18,7 @@ pub(super) struct ResolvedTurnTarget {
     pub card: PipelineCard,
     pub preset: Option<TavernPreset>,
     pub workspace_id: Option<String>,
+    pub workenv_id: Option<String>,
     pub workspace_cwd: Option<String>,
     pub knowledge_base_id: Option<String>,
     pub local_tools: Vec<String>,
@@ -80,6 +81,12 @@ pub(super) async fn resolve_turn_target(
         let Some(provider) = providers.into_iter().find(|p| p.id == model.provider_id) else {
             return Ok(Err(format!("模型 '{}' 关联的提供商不存在", model.name)));
         };
+        if !provider.enabled {
+            return Ok(Err(format!(
+                "模型 '{}' 关联的提供商 '{}' 已禁用，请先在设置中启用或切换其他模型",
+                model.name, provider.name
+            )));
+        }
 
         let card = if !session.assistant_id.trim().is_empty() {
             d.get_assistant(&session.assistant_id)
@@ -94,6 +101,7 @@ pub(super) async fn resolve_turn_target(
         let preset_id = cfg_str("presetId").unwrap_or_else(|| BUILTIN_PRESET_ID.to_string());
         let preset = d.get_preset(&preset_id).ok().flatten();
         let workspace_id = cfg_str("workspaceId");
+        let workenv_id = cfg_str("workenvId");
         let workspace_cwd = cfg_str("workspaceCwd");
         let knowledge_base_id = cfg_str("knowledgeBaseId");
         let local_tools: Vec<String> = effective_config
@@ -114,6 +122,7 @@ pub(super) async fn resolve_turn_target(
             card,
             preset,
             workspace_id,
+            workenv_id,
             workspace_cwd,
             knowledge_base_id,
             local_tools,

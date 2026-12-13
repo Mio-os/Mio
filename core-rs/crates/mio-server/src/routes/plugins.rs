@@ -44,7 +44,21 @@ async fn plugin_runtime_status(State(state): State<Arc<AppState>>) -> Response {
 }
 
 async fn list_dev_plugins(State(state): State<Arc<AppState>>) -> Response {
-    Json(state.kernel.plugins().scan_dev_plugins()).into_response()
+    let mut roots = vec![(
+        "默认工作区".to_string(),
+        state.kernel.workspaces().default_dir().to_path_buf(),
+    )];
+    for ws in state.kernel.workspaces().list() {
+        if !ws.path.trim().is_empty() {
+            roots.push((ws.name, std::path::PathBuf::from(ws.path)));
+        }
+    }
+    for env in state.kernel.workenvs().list() {
+        if !env.host_path.trim().is_empty() {
+            roots.push((env.name, std::path::PathBuf::from(env.host_path)));
+        }
+    }
+    Json(state.kernel.plugins().scan_dev_plugins_in(&roots)).into_response()
 }
 
 async fn stage_plugin_zip(State(state): State<Arc<AppState>>, body: Bytes) -> Response {
