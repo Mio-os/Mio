@@ -66,7 +66,7 @@ impl WebGrabClient {
             "html" => final_body,
             "text" => {
                 if is_html {
-                    strip_tags(&html_to_markdown(&final_body))
+                    html_to_plain_text(&final_body)
                 } else {
                     final_body
                 }
@@ -280,6 +280,37 @@ pub fn html_to_markdown(html: &str) -> String {
         Some(t) if !compact.starts_with(&format!("# {t}")) => format!("# {t}\n\n{compact}"),
         _ => compact,
     }
+}
+
+/// 纯 Rust HTML → 干净纯文本提取（不注入任何 `#` / `[text](url)` / `- ` Markdown 语法）。
+pub fn html_to_plain_text(html: &str) -> String {
+    static RE_NOISE: OnceLock<Regex> = OnceLock::new();
+    static RE_BLOCK: OnceLock<Regex> = OnceLock::new();
+    static RE_TAG: OnceLock<Regex> = OnceLock::new();
+    static RE_BLANKS: OnceLock<Regex> = OnceLock::new();
+
+    let mut text = RE_NOISE
+        .get_or_init(|| {
+            Regex::new(r"(?is)<(script|style|noscript|svg|nav|footer|iframe)[^>]*>.*?</(script|style|noscript|svg|nav|footer|iframe)>")
+                .unwrap()
+        })
+        .replace_all(html, "\n")
+        .into_owned();
+    text = RE_BLOCK
+        .get_or_init(|| Regex::new(r"(?is)</?(p|div|section|article|br|tr|li|h[1-6]|blockquote|pre)[^>]*>").unwrap())
+        .replace_all(&text, "\n")
+        .into_owned();
+    text = RE_TAG
+        .get_or_init(|| Regex::new(r"(?s)<[^>]+>").unwrap())
+        .replace_all(&text, "")
+        .into_owned();
+    text = decode_entities(&text);
+    let lines: Vec<&str> = text.lines().map(str::trim).collect();
+    let joined = lines.join("\n");
+    RE_BLANKS
+        .get_or_init(|| Regex::new(r"\n{3,}").unwrap())
+        .replace_all(joined.trim(), "\n\n")
+        .into_owned()
 }
 
 fn strip_tags(raw: &str) -> String {

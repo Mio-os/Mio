@@ -353,15 +353,27 @@ impl Tool for DeviceSystemActionTool {
         ToolAccess::Write
     }
     fn definition(&self) -> ToolDefinition {
+        let caps = self.0.capabilities();
+        let mut props = json!({
+            "action": { "type": "string", "description": "back / home / recents / notifications" }
+        });
+        let desc = if caps.supports_hotkeys {
+            if let Some(map) = props.as_object_mut() {
+                map.insert(
+                    "hotkey".into(),
+                    json!({ "type": "string", "description": "可选组合键（如 ctrl+c、alt+f4、win+d），传此项优先执行" }),
+                );
+            }
+            "系统导航与快捷键：action 支持 back/home/recents/notifications；支持 hotkey（如 ctrl+c、alt+f4、win+d、enter）。"
+        } else {
+            "系统导航操作：action 支持 back / home / recents / notifications。"
+        };
         ToolDefinition {
             name: self.name().into(),
-            description: "系统导航与快捷键：action 支持 back/home/recents/notifications；桌面端支持 hotkey（如 ctrl+c、alt+f4、win+d、enter）。".into(),
+            description: desc.into(),
             input_schema: json!({
                 "type": "object",
-                "properties": {
-                    "action": { "type": "string", "description": "back / home / recents / notifications" },
-                    "hotkey": { "type": "string", "description": "可选组合键（如 ctrl+c、alt+f4、win+d），传此项优先执行" }
-                }
+                "properties": props
             }),
         }
     }
@@ -920,6 +932,7 @@ mod tests {
             session_id: "s1".into(),
             call_id: "c1".into(),
             workspace_root: std::env::temp_dir(),
+            workspace_id: None,
             cancel: CancellationToken::new(),
             knowledge_base_id: None,
         };

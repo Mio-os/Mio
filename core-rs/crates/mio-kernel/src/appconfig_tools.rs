@@ -131,7 +131,7 @@ impl Tool for ConfigSchemaTool {
             );
         };
         let desc = match normalize_domain(raw) {
-            "global_config" => "global_config：chatModelId, compressModelId, memoryExtractModelId, defaultAssistantId, presetId, localTools(string[]), contextCompressEnabled(bool), contextCompressRatio(int), regexEnabled(bool) 等。",
+            "global_config" => "global_config：chatModelId, compressModelId, imageModelId, advancedImageProfileId, memoryAutoExtract(bool), memoryExtractModelId, memoryExtractPresetId, defaultAssistantId, presetId, knowledgeBaseId, workspaceId, workenvId, localTools(string[]), compressTriggerPercent(int), compressKeepPercent(int), compressPrecompactPercent(int), compressRatio(int), regexEnabled(bool) 等。",
             "session_config" => "session_config：与 global_config 字段一致，稀疏覆盖；传 null 可清除某项覆盖恢复跟随全局，传 reset=true 一键重置。",
             "selection" => "selection：只读，返回 modelId / assistantId / sessionId。",
             "provider" => "provider：id, name, type(OpenAI|Claude|Google|OpenAIResponses), baseUrl, apiKey(只写脱敏), path, enabled, thinkingPassback。",
@@ -188,11 +188,21 @@ impl Tool for ConfigGetTool {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(ToOwned::to_owned);
+        let limit = args
+            .get("limit")
+            .and_then(Value::as_u64)
+            .map(|n| n.clamp(1, 500) as usize);
         let fallback_sid = ctx.session_id.clone();
 
         let out = self
             .db
             .run_blocking(move |d| {
+                let cap_arr = |mut v: Vec<Value>| -> Value {
+                    if let Some(lim) = limit {
+                        v.truncate(lim);
+                    }
+                    Value::Array(v)
+                };
                 let val: Option<Value> = match (domain.as_str(), id.as_deref()) {
                     ("global_config", _) => Some(d.get_global_config()?),
                     ("session_config", sid) => {
@@ -201,24 +211,52 @@ impl Tool for ConfigGetTool {
                     }
                     ("selection", _) => Some(serde_json::to_value(d.get_selection()?).unwrap_or(Value::Null)),
                     ("provider", None) => {
-                        Some(Value::Array(d.list_providers()?.into_iter().map(mask_provider).collect()))
+                        Some(cap_arr(d.list_providers()?.into_iter().map(mask_provider).collect()))
                     }
                     ("provider", Some(k)) => d.get_provider(k)?.map(mask_provider),
-                    ("model", None) => Some(serde_json::to_value(d.list_models(None)?).unwrap_or(Value::Null)),
+                    ("model", None) => {
+                        let mut list = d.list_models(None)?;
+                        if let Some(lim) = limit {
+                            list.truncate(lim);
+                        }
+                        Some(serde_json::to_value(list).unwrap_or(Value::Null))
+                    }
                     ("model", Some(k)) => d.get_model(k)?.and_then(|v| serde_json::to_value(v).ok()),
                     ("assistant", None) => {
-                        Some(serde_json::to_value(d.list_assistants()?).unwrap_or(Value::Null))
+                        let mut list = d.list_assistants()?;
+                        if let Some(lim) = limit {
+                            list.truncate(lim);
+                        }
+                        Some(serde_json::to_value(list).unwrap_or(Value::Null))
                     }
                     ("assistant", Some(k)) => d.get_assistant(k)?.and_then(|v| serde_json::to_value(v).ok()),
-                    ("preset", None) => Some(serde_json::to_value(d.list_presets()?).unwrap_or(Value::Null)),
+                    ("preset", None) => {
+                        let mut list = d.list_presets()?;
+                        if let Some(lim) = limit {
+                            list.truncate(lim);
+                        }
+                        Some(serde_json::to_value(list).unwrap_or(Value::Null))
+                    }
                     ("preset", Some(k)) => d.get_preset(k)?.and_then(|v| serde_json::to_value(v).ok()),
-                    ("regex", None) => Some(json!({
-                        "groups": d.list_regex_groups()?,
-                        "globalScripts": d.list_global_regex_scripts()?
-                    })),
+                    ("regex", None) => {
+                        let mut groups = d.list_regex_groups()?;
+                        let mut scripts = d.list_global_regex_scripts()?;
+                        if let Some(lim) = limit {
+                            groups.truncate(lim);
+                            scripts.truncate(lim);
+                        }
+                        Some(json!({
+                            "groups": groups,
+                            "globalScripts": scripts
+                        }))
+                    }
                     ("regex", Some(k)) => d.get_regex_script(k)?.and_then(|v| serde_json::to_value(v).ok()),
                     ("regex_group", _) => {
-                        Some(serde_json::to_value(d.list_regex_groups()?).unwrap_or(Value::Null))
+                        let mut list = d.list_regex_groups()?;
+                        if let Some(lim) = limit {
+                            list.truncate(lim);
+                        }
+                        Some(serde_json::to_value(list).unwrap_or(Value::Null))
                     }
                     (other, _) => return Ok(Err(format!("未知配置域：{other}"))),
                 };
@@ -492,6 +530,20 @@ impl Tool for ConfigPatchTool {
                     next.id = k.clone();
                     d.upsert_preset(&next)?;
                     emit_invalidate(&events, invalidate_scopes::PRESETS, Some(k));
+                    Ok(Ok(serde_json::to_string_pretty(&next).unwrap_or_default()))
+                }
+                "regex" => {
+                    let Some(k) = id else { return Ok(Err("regex patch 需要 id。".into())); };
+                    let Some(cur) = d.get_regex_script(&k)? else { return Ok(Err(format!("正则脚本 '{k}' 不存在。"))); };
+                    let mut val = serde_json::to_value(cur).unwrap_or(json!({}));
+                    merge_config_patch(&mut val, &patch_obj);
+                    let mut next: RegexScript = match serde_json::from_value(val) {
+                        Ok(v) => v,
+                        Err(e) => return Ok(Err(e.to_string())),
+                    };
+                    next.id = k.clone();
+                    d.upsert_regex_script(&next)?;
+                    emit_invalidate(&events, invalidate_scopes::REGEX, Some(k));
                     Ok(Ok(serde_json::to_string_pretty(&next).unwrap_or_default()))
                 }
                 other => Ok(Err(format!("配置域 {other} 不支持 patch。"))),

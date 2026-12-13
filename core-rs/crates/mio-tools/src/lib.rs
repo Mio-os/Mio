@@ -1,5 +1,7 @@
 //! 工作区文件八件套、ripgrep 级检索、异步终端进程、三档权限审批与 MCP/技能加载（M2 核心）。
 
+pub mod browser_action_tools;
+pub mod browser_helpers;
 pub mod browser_locator;
 pub mod browser_tools;
 pub mod device;
@@ -48,7 +50,9 @@ pub use search_tools::{CatalogLookup, SearchToolsTool};
 pub use skill_tools::{SkillAllowedToolLookup, SkillListTool, SkillTool};
 pub use skills::{parse_skill_frontmatter, SkillStore};
 pub use vertical_search_tools::{register_vertical_search_tools, CookieProvider};
-pub use web_grab::{html_to_markdown, normalize_web_url, WebGrabClient, WebGrabTool};
+pub use web_grab::{
+    html_to_markdown, html_to_plain_text, normalize_web_url, WebGrabClient, WebGrabTool,
+};
 pub use web_search::{WebSearchStore, WebSearchTool};
 pub use workenv_files::{
     WorkEnvDeleteFileTool, WorkEnvEditFileTool, WorkEnvListFilesTool, WorkEnvMoveFileTool,
@@ -113,6 +117,7 @@ mod tests {
             session_id: "s-test".into(),
             call_id: "c-1".into(),
             workspace_root: root,
+            workspace_id: Some("ws-test".into()),
             cancel: CancellationToken::new(),
             knowledge_base_id: None,
         }
@@ -176,7 +181,7 @@ mod tests {
         assert!(!res.is_error, "{}", res.text);
         assert!(res.text.contains("hello_from_rust_shell"));
 
-        // 验证 UTF-8 中文输出与 container 沙箱隔离（TEMP 重定向 + MIO_SANDBOX 注入）
+        // 验证 UTF-8 中文输出与 sandbox 凭据剥离隔离（TEMP 重定向 + MIO_SANDBOX 注入）
         let mut sb_args = Map::new();
         #[cfg(target_os = "windows")]
         sb_args.insert(
@@ -188,11 +193,18 @@ mod tests {
             "command".into(),
             json!("echo \"UTF8:你好Mio|SB:$MIO_SANDBOX|TMP:$TEMP\""),
         );
-        sb_args.insert("target".into(), json!("container"));
+        sb_args.insert("target".into(), json!("sandbox"));
         let sb_res = tool.invoke(&sb_args, &ctx).await;
         assert!(!sb_res.is_error, "{}", sb_res.text);
         assert!(sb_res.text.contains("你好Mio"), "UTF-8 garbled: {}", sb_res.text);
         assert!(sb_res.text.contains(".mio-sandbox-tmp"), "TEMP not isolated: {}", sb_res.text);
+
+        // 未启用真实容器运行时，target="container" 必须诚实报错而非静默冒充容器
+        let mut ct_args = Map::new();
+        ct_args.insert("command".into(), json!("echo hi"));
+        ct_args.insert("target".into(), json!("container"));
+        let ct_res = tool.invoke(&ct_args, &ctx).await;
+        assert!(ct_res.is_error, "expected container rejection, got: {}", ct_res.text);
 
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -286,6 +298,40 @@ mod tests {
         assert!(ws_store.delete(&created.id).unwrap());
         // 删记录绝不删磁盘目录
         assert!(dir.exists());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn read_file_streams_past_512kb_and_plain_text_has_no_markdown() {
+        let dir = temp_dir("stream_read");
+        let ctx = make_ctx(dir.clone());
+        let big = dir.join("big.log");
+        let mut content = String::new();
+        for i in 1..=12_000 {
+            content.push_str(&format!("line-{i:05}-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n"));
+        }
+        assert!(content.len() > 512 * 1024);
+        std::fs::write(&big, &content).unwrap();
+
+        let mut args = Map::new();
+        args.insert("path".into(), json!("big.log"));
+        args.insert("offset".into(), json!(11_998));
+        args.insert("limit".into(), json!(3));
+        let res = WorkEnvReadFileTool.invoke(&args, &ctx).await;
+        assert!(!res.is_error, "{}", res.text);
+        assert!(res.text.contains("11998: line-11998-"));
+        assert!(res.text.contains("12000: line-12000-"));
+
+        let plain = html_to_plain_text("<h1>Title</h1><p>Click <a href=\"https://a.test\">here</a></p>");
+        assert!(plain.contains("Title"));
+        assert!(plain.contains("Click here"));
+        assert!(!plain.contains("# Title"));
+        assert!(!plain.contains("[here]("));
+
+        assert!(browser_helpers::build_touch_js("invalid_gesture", &Map::new()).is_err());
+        let lp = browser_helpers::build_touch_js("long_press", &Map::new()).unwrap();
+        assert!(lp.contains("contextmenu"));
 
         let _ = std::fs::remove_dir_all(&dir);
     }

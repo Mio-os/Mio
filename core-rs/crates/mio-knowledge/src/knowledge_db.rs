@@ -613,9 +613,11 @@ impl KnowledgeStore {
                 + fts_entry.map_or(0.0, |(fr, _)| WEIGHT_LEXICAL / (RRF_K + *fr as f32));
             let display = vec_entry.map(|(_, sim)| *sim).unwrap_or_else(|| {
                 let norm = fts_entry.map_or(0.0, |(_, n)| *n);
-                let calibrated = (0.55 + 0.35 * (norm / max_fts)).clamp(0.0, 0.95);
-                calibrated.max(kb.threshold)
+                (0.55 + 0.35 * (norm / max_fts)).clamp(0.0, 0.95)
             });
+            if vec_entry.is_none() && display < kb.threshold {
+                continue;
+            }
             merged.push((cid.clone(), rrf, display));
         }
         merged.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| b.2.total_cmp(&a.2)));

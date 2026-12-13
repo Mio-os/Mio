@@ -293,10 +293,17 @@ impl ProcessManager {
 
     pub fn stop(&self, session_id: &str, proc_id: &str) -> Result<(), String> {
         let proc = self.find(session_id, proc_id)?;
-        if let Some(tx) = proc.kill_tx.lock().unwrap().take() {
-            let _ = tx.send(());
+        let st = proc.status.lock().unwrap().clone();
+        if !matches!(st, ProcessStatus::Running) {
+            return Err(format!("进程 {proc_id} 已处于终态（{st:?}），无需重复终止。"));
         }
-        Ok(())
+        let tx = proc.kill_tx.lock().unwrap().take();
+        if let Some(tx) = tx {
+            let _ = tx.send(());
+            Ok(())
+        } else {
+            Err(format!("进程 {proc_id} 终止信号已发送或不可用。"))
+        }
     }
 
     pub fn snapshot_jobs(&self) -> Vec<mio_model::BackgroundJobSnapshotDto> {
@@ -527,7 +534,7 @@ impl Tool for WorkEnvShellTool {
                     "cwd": { "type": "string", "description": "工作目录（相对工作区，省略 = 根目录）" },
                     "wait_seconds": { "type": "integer", "description": "前台等待秒数（默认 15，上限 120）" },
                     "run_in_background": { "type": "boolean", "description": "true = 立即转后台返回 process_id" },
-                    "target": { "type": "string", "description": "执行环境：auto / native / container（沙箱隔离并剥离高敏凭据）" }
+                    "target": { "type": "string", "description": "执行环境：auto / native / sandbox（剥离高敏凭据并隔离 TEMP）；未启用真实 Linux 容器时传 container 会明确报错" }
                 },
                 "required": ["command"]
             }),
@@ -567,9 +574,13 @@ impl Tool for WorkEnvShellTool {
             .map(|v| v as u64)
             .unwrap_or(DEFAULT_WAIT_SECONDS);
         let bg = arg_bool(args, "run_in_background");
-        let sandboxed = arg_str(args, "target")
-            .map(|t| t.eq_ignore_ascii_case("container") || t.eq_ignore_ascii_case("sandbox"))
-            .unwrap_or(false);
+        let target_arg = arg_str(args, "target").unwrap_or("auto");
+        if target_arg.eq_ignore_ascii_case("container") {
+            return ToolResult::err(
+                "当前宿主机未启用容器沙箱（container）；如需在本机执行请使用 target=\"native\"，或使用 target=\"sandbox\"（凭据剥离与临时目录隔离）。",
+            );
+        }
+        let sandboxed = target_arg.eq_ignore_ascii_case("sandbox");
 
         match self
             .manager
@@ -619,7 +630,7 @@ impl Tool for WorkEnvProcessTool {
     }
 
     fn access(&self) -> ToolAccess {
-        ToolAccess::Read
+        ToolAccess::Write
     }
 
     fn definition(&self) -> ToolDefinition {
@@ -680,8 +691,13 @@ impl Tool for WorkEnvProcessTool {
                     return ToolResult::err("缺少 process_id。");
                 };
                 let sig = arg_str(args, "signal");
+                if sig == Some("ctrl_c") {
+                    return match self.manager.stop(&ctx.session_id, pid) {
+                        Ok(()) => ToolResult::ok(format!("已向进程 {pid} 发送中断/终止信号。")),
+                        Err(e) => ToolResult::err(e),
+                    };
+                }
                 let (bytes, close) = match sig {
-                    Some("ctrl_c") => (vec![0x03], false),
                     Some("eof") => (Vec::new(), true),
                     _ => {
                         let raw = arg_raw_str(args, "input").unwrap_or("");

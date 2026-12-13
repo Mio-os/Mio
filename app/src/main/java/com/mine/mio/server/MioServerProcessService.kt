@@ -144,13 +144,22 @@ class MioServerProcessService : Service() {
             runCatching { RestoreReconciler(androidBackupPaths(this)).reconcile() }
             if (cfg.useRustEngine && MioRustNative.isAvailable()) {
                 val rt = RustEmbeddedRuntime()
+                val jsSandbox = runCatching {
+                    com.mine.mio.core.plugin.AndroidJsSandboxEngine(applicationContext)
+                }.getOrNull()
                 val res = rt.start(
                     dataDir = filesDir,
                     nodeName = cfg.nodeName,
                     explicitToken = cfg.token,
                     host = cfg.bindHost,
                     port = cfg.port,
-                    bridge = AndroidRustHostBridge(workenvCapsProvider = { listOf("workenv.proot") }),
+                    bridge = AndroidRustHostBridge(
+                        sandboxProvider = { jsSandbox },
+                        workenvCapsProvider = {
+                            val prootReady = File(filesDir, "linux_env/rootfs").isDirectory
+                            if (prootReady) listOf("workenv.proot") else emptyList()
+                        },
+                    ),
                 ).getOrThrow()
                 rustRuntime = rt
                 publishStatusRunning(cfg, res.port)

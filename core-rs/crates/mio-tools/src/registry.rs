@@ -53,6 +53,7 @@ pub struct ToolCallContext {
     pub session_id: String,
     pub call_id: String,
     pub workspace_root: PathBuf,
+    pub workspace_id: Option<String>,
     pub cancel: CancellationToken,
     pub knowledge_base_id: Option<String>,
 }

@@ -33,7 +33,16 @@ impl AndroidDeviceBridge {
 impl DeviceBackend for AndroidDeviceBridge {
     fn capabilities(&self) -> DeviceCapabilities {
         call_bridge_sync::<DeviceCapabilities>(self.dispatcher.as_ref(), "device", "capabilities", "{}")
-            .unwrap_or_else(|_| DeviceCapabilities::android())
+            .unwrap_or_else(|_| DeviceCapabilities {
+                platform_name: "Android".to_string(),
+                headless: true,
+                supports_ui_tree: false,
+                supports_screenshot: false,
+                supports_notifications: false,
+                supports_adb_shell: false,
+                supports_right_click: false,
+                supports_hotkeys: false,
+            })
     }
 
     async fn dump_ui(&self, full: bool) -> Result<String, String> {

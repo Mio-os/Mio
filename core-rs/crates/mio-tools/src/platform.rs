@@ -16,6 +16,7 @@ use std::sync::Arc;
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct BrowserTabInfo {
+    #[serde(alias = "tab_id")]
     pub tab_id: String,
     pub title: String,
     pub url: String,
@@ -103,6 +104,40 @@ pub trait BrowserBackend: Send + Sync {
     async fn scroll(&self, tab_id: Option<&str>, delta_y: i32) -> Result<String, String>;
     async fn eval_js(&self, tab_id: Option<&str>, script: &str) -> Result<String, String>;
     async fn screenshot(&self, tab_id: Option<&str>) -> Result<Vec<u8>, String>;
+    async fn screenshot_with_options(
+        &self,
+        tab_id: Option<&str>,
+        _quality: Option<u8>,
+    ) -> Result<(Vec<u8>, &'static str), String> {
+        let bytes = self.screenshot(tab_id).await?;
+        Ok((bytes, "png"))
+    }
+    async fn activate_tab(&self, tab_id: &str) -> Result<String, String> {
+        let _ = self.snapshot(Some(tab_id)).await?;
+        Ok(format!("已切换并激活标签页 {tab_id}。"))
+    }
+    async fn list_cookies(
+        &self,
+        tab_id: Option<&str>,
+        _domain: Option<&str>,
+    ) -> Result<String, String> {
+        self.eval_js(
+            tab_id,
+            "document.cookie.split(';').map(s => s.trim().split('=')[0]).filter(Boolean).join(', ') || '(无可见 Cookie)'",
+        )
+        .await
+    }
+    async fn clear_cookies(
+        &self,
+        tab_id: Option<&str>,
+        _domain: Option<&str>,
+    ) -> Result<String, String> {
+        self.eval_js(
+            tab_id,
+            "(() => { document.cookie.split(';').forEach(c => { const k = c.split('=')[0].trim(); if (k) document.cookie = k + '=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/'; }); return 'cleared'; })()",
+        )
+        .await
+    }
     async fn list_tabs(&self) -> Result<Vec<BrowserTabInfo>, String>;
     async fn back(&self, tab_id: Option<&str>) -> Result<String, String>;
     async fn close(&self, tab_id: Option<&str>) -> Result<String, String>;

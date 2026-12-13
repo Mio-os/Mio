@@ -94,7 +94,7 @@ class AndroidRustHostBridge(
         return when (op) {
             "status" -> {
                 val raw = backend.sessionStatus()
-                val tabs = raw["tabs"] as? JsonArray ?: JsonArray(emptyList())
+                val tabs = normalizeTabsArray(raw["tabs"] as? JsonArray)
                 buildJsonObject {
                     put("running", raw["running"]?.jsonPrimitive?.booleanOrNull ?: false)
                     put("visible", raw["visible"]?.jsonPrimitive?.booleanOrNull ?: false)
@@ -178,7 +178,13 @@ class AndroidRustHostBridge(
             }
             "eval_js" -> {
                 val res = backend.evalJs(sid, payload.str("script"), timeoutMs = 15_000L)
-                JsonPrimitive(res.toString())
+                val value = res["value"]
+                val text = when {
+                    value == null || value is JsonNull -> res["result"]?.toString() ?: "null"
+                    value is JsonPrimitive -> value.content
+                    else -> value.toString()
+                }
+                JsonPrimitive(text)
             }
             "screenshot" -> {
                 val (_, path) = backend.captureScreenshot(sid, grid = false, numbers = false, quality = 80)
@@ -186,9 +192,15 @@ class AndroidRustHostBridge(
                     ?: error("Android WebView 截图文件不存在")
                 JsonPrimitive(Base64.encodeToString(file.readBytes(), Base64.NO_WRAP))
             }
+            "activate_tab" -> {
+                val tabId = payload.str("tabId")
+                if (tabId.isBlank()) error("缺少 tabId")
+                backend.tabSwitch(tabId)
+                JsonPrimitive("已切换并激活标签页 $tabId。")
+            }
             "list_tabs" -> {
                 val raw = backend.tabsList()
-                raw["tabs"] as? JsonArray ?: JsonArray(emptyList())
+                normalizeTabsArray(raw["tabs"] as? JsonArray)
             }
             "back" -> {
                 val res = backend.navigate(sid, BrowserHistoryAction.Back, trace = null)
@@ -351,7 +363,7 @@ class AndroidRustHostBridge(
         val configJson = payload["config"]?.toString() ?: "{}"
         val entryExpr = "(async () => { const fn = globalThis[${JsonPrimitive(handler)}]; " +
             "if (typeof fn !== 'function') throw new Error('missing handler ' + ${JsonPrimitive(handler)}); " +
-            "const r = await fn($argsJson, $configJson); " +
+            "const r = await fn($argsJson, { config: $configJson }); " +
             "return typeof r === 'string' ? r : JSON.stringify(r ?? ''); })()"
         val out = engine.execute(
             script = script,
@@ -391,8 +403,28 @@ class AndroidRustHostBridge(
         put("scrollable", h.scrollable)
     }
 
+    private fun normalizeTabsArray(rawTabs: JsonArray?): JsonArray = buildJsonArray {
+        rawTabs?.forEach { elem ->
+            val obj = elem as? JsonObject ?: return@forEach
+            val id = obj["tabId"]?.jsonPrimitive?.content
+                ?: obj["tab_id"]?.jsonPrimitive?.content
+                ?: obj["id"]?.jsonPrimitive?.content
+                ?: return@forEach
+            add(
+                tabInfoJson(
+                    id = id,
+                    title = obj["title"]?.jsonPrimitive?.content.orEmpty(),
+                    url = obj["url"]?.jsonPrimitive?.content.orEmpty(),
+                    active = obj["active"]?.jsonPrimitive?.booleanOrNull ?: false,
+                ),
+            )
+        }
+    }
+
     private fun tabFromJson(raw: JsonObject, fallbackUrl: String): JsonObject = tabInfoJson(
-        id = raw["tabId"]?.jsonPrimitive?.content ?: "active",
+        id = raw["tabId"]?.jsonPrimitive?.content
+            ?: raw["tab_id"]?.jsonPrimitive?.content
+            ?: "active",
         title = raw["title"]?.jsonPrimitive?.content.orEmpty(),
         url = raw["url"]?.jsonPrimitive?.content ?: fallbackUrl,
         active = true,

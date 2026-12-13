@@ -386,6 +386,7 @@ impl AgentPorts for DbChatPorts {
                                     session_id: self.spec.session_id.clone(),
                                     call_id: call.id.clone(),
                                     workspace_root: self.workspace_root.clone(),
+                                    workspace_id: self.workspace_id.clone(),
                                     cancel: cancel.clone(),
                                     knowledge_base_id: self.knowledge_base_id.clone(),
                                 };

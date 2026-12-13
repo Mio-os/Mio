@@ -213,12 +213,9 @@ impl Tool for AgentListTool {
         let children = self
             .db
             .run_blocking(move |d| {
-                Ok(d.list_sessions(None, None)?
+                Ok(d.list_sessions(None, Some(&parent))?
                     .into_iter()
-                    .filter(|s| {
-                        s.session_type == SessionType::Subagent
-                            && s.parent_session_id.as_deref() == Some(parent.as_str())
-                    })
+                    .filter(|s| s.session_type == SessionType::Subagent)
                     .collect::<Vec<_>>())
             })
             .await
@@ -299,22 +296,31 @@ impl Tool for AgentSendTool {
         let Some(kernel) = (self.upgrade_kernel)() else {
             return ToolResult::err("❌ 生成服务不可用。");
         };
-        let parts = vec![ChatMessagePart::Text {
-            content: message.to_string(),
-        }];
+        let summary_opt = args
+            .get("summary")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| s.chars().take(60).collect::<String>());
+        let content = match &summary_opt {
+            Some(s) => format!("[摘要：{s}]\n{message}"),
+            None => message.to_string(),
+        };
+        let parts = vec![ChatMessagePart::Text { content }];
+        let label = summary_opt.as_deref().unwrap_or(title.as_str());
         if kernel
             .enqueue_steer(&child_id, parts.clone(), message_source::USER)
             .await
         {
             return ToolResult::ok(format!(
-                "✅ 已向运行中的子代理「{title}」注入纠偏指令，将在下一步边界生效。"
+                "✅ 已向运行中的子代理「{title}」注入纠偏指令（{label}），将在下一步边界生效。"
             ));
         }
         match kernel
             .send_chat(Some(child_id), &NewChatDto::default(), parts, message_source::USER)
             .await
         {
-            Ok(_) => ToolResult::ok(format!("✅ 已把消息发给子代理「{title}」。")),
+            Ok(_) => ToolResult::ok(format!("✅ 已把消息发给子代理「{title}」（{label}）。")),
             Err(e) => ToolResult::err(format!("❌ 发送失败：{e}")),
         }
     }

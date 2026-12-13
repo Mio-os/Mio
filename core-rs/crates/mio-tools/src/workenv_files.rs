@@ -3,8 +3,8 @@ use async_trait::async_trait;
 use mio_llm::ToolDefinition;
 use mio_model::ToolAccess;
 use serde_json::{json, Map, Value};
-use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::fs::{self, File, OpenOptions};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::Path;
 
 const LIST_MAX_ENTRIES: usize = 500;
@@ -134,37 +134,77 @@ impl Tool for WorkEnvReadFileTool {
         let limit = arg_usize(args, "limit");
 
         tokio::task::spawn_blocking(move || {
-            let bytes = match fs::read(&target) {
-                Ok(b) => b,
-                Err(e) => return ToolResult::err(format!("读取文件失败：{e}")),
-            };
-            let total_bytes = bytes.len();
-            let slice = if total_bytes > READ_MAX_BYTES {
-                &bytes[..READ_MAX_BYTES]
-            } else {
-                &bytes[..]
-            };
-            let text = String::from_utf8_lossy(slice);
             if offset.is_some() || limit.is_some() {
-                let all_lines: Vec<&str> = text.lines().collect();
-                let total_lines = all_lines.len();
-                let start = offset.unwrap_or(1).saturating_sub(1).min(total_lines);
-                let count = limit.unwrap_or(200).min(total_lines.saturating_sub(start));
+                let file = match File::open(&target) {
+                    Ok(f) => f,
+                    Err(e) => return ToolResult::err(format!("读取文件失败：{e}")),
+                };
+                let mut reader = BufReader::new(file);
+                let start_line = offset.unwrap_or(1).max(1);
+                let max_lines = limit.unwrap_or(200).max(1);
+                let mut line_no = 0usize;
+                let mut collected = 0usize;
                 let mut out = String::new();
-                for (i, line) in all_lines[start..start + count].iter().enumerate() {
-                    out.push_str(&format!("{}: {line}\n", start + i + 1));
+                let mut raw_buf = Vec::new();
+                let mut byte_capped = false;
+                loop {
+                    raw_buf.clear();
+                    match reader.read_until(b'\n', &mut raw_buf) {
+                        Ok(0) => break,
+                        Ok(_) => {
+                            line_no += 1;
+                            if line_no < start_line {
+                                continue;
+                            }
+                            if collected < max_lines && !byte_capped {
+                                while matches!(raw_buf.last(), Some(b'\n' | b'\r')) {
+                                    raw_buf.pop();
+                                }
+                                let line_str = String::from_utf8_lossy(&raw_buf);
+                                let formatted = format!("{line_no}: {line_str}\n");
+                                if out.len() + formatted.len() > READ_MAX_BYTES {
+                                    byte_capped = true;
+                                } else {
+                                    out.push_str(&formatted);
+                                    collected += 1;
+                                }
+                            }
+                        }
+                        Err(e) => return ToolResult::err(format!("读取文件失败：{e}")),
+                    }
                 }
-                out.push_str(&format!(
-                    "（显示第 {}-{} 行，共 {total_lines} 行）",
-                    start + 1,
-                    start + count
-                ));
+                let shown_start = start_line;
+                let shown_end = start_line.saturating_add(collected).saturating_sub(1);
+                if byte_capped {
+                    out.push_str(&format!(
+                        "（显示第 {shown_start}-{shown_end} 行，单次输出已达 512KB 上限，共 {line_no} 行）"
+                    ));
+                } else {
+                    out.push_str(&format!(
+                        "（显示第 {shown_start}-{shown_end} 行，共 {line_no} 行）"
+                    ));
+                }
                 return ToolResult::ok(out);
             }
-            if total_bytes > READ_MAX_BYTES {
+
+            let file = match File::open(&target) {
+                Ok(f) => f,
+                Err(e) => return ToolResult::err(format!("读取文件失败：{e}")),
+            };
+            let total_bytes = file.metadata().map(|m| m.len() as usize).unwrap_or(0);
+            let mut buf = Vec::with_capacity(total_bytes.min(READ_MAX_BYTES + 1));
+            if let Err(e) = file.take((READ_MAX_BYTES + 1) as u64).read_to_end(&mut buf) {
+                return ToolResult::err(format!("读取文件失败：{e}"));
+            }
+            let truncated = buf.len() > READ_MAX_BYTES;
+            if truncated {
+                buf.truncate(READ_MAX_BYTES);
+            }
+            let text = String::from_utf8_lossy(&buf);
+            if truncated {
+                let remain = total_bytes.saturating_sub(READ_MAX_BYTES);
                 ToolResult::ok(format!(
-                    "{text}\n\n（文件过大，已截断至 512KB，剩余 {} 字节；请用 offset/limit 分段读取）",
-                    total_bytes - READ_MAX_BYTES
+                    "{text}\n\n（文件过大，已截断至 512KB，剩余约 {remain} 字节；请用 offset/limit 分段读取）"
                 ))
             } else {
                 ToolResult::ok(text.into_owned())

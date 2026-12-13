@@ -132,10 +132,16 @@ impl MemoryStore {
 
         let norm = scope.normalized();
         let current = self.get_file(&norm, category, trimmed_name)?;
-        if let Some(expected) = if_version.filter(|s| !s.trim().is_empty()) {
-            let actual = current.as_ref().map(|f| f.version.as_str());
-            if actual != Some(expected) {
-                return Ok(MemoryWriteResult::Conflict { current });
+        if let Some(expected) = if_version.map(str::trim).filter(|s| !s.is_empty()) {
+            if expected.eq_ignore_ascii_case("new") {
+                if current.is_some() {
+                    return Ok(MemoryWriteResult::Conflict { current });
+                }
+            } else {
+                let actual = current.as_ref().map(|f| f.version.as_str());
+                if actual != Some(expected) {
+                    return Ok(MemoryWriteResult::Conflict { current });
+                }
             }
         }
 
@@ -396,13 +402,41 @@ impl MemoryStore {
         source_session: &str,
         source_message: &str,
     ) -> Result<(), KnowledgeError> {
+        self.record_change_with_meta(
+            run_id,
+            scope,
+            category,
+            file_name,
+            operation,
+            summary,
+            source_session,
+            source_message,
+            "",
+            false,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn record_change_with_meta(
+        &self,
+        run_id: &str,
+        scope: &MemoryScope,
+        category: MemoryCategory,
+        file_name: &str,
+        operation: &str,
+        summary: &str,
+        source_session: &str,
+        source_message: &str,
+        source_file: &str,
+        forgotten: bool,
+    ) -> Result<(), KnowledgeError> {
         let norm = scope.normalized();
         let now = now_epoch_ms();
         let conn = self.conn.lock().expect("memory db lock poisoned");
         conn.execute(
             "INSERT INTO memory_changes
              (run_id, at, scope_type, scope_id, category, file_name, operation, summary, fact_key, source_session, source_message, source_file, lineage, source_at, forgotten)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, '', ?9, ?10, '', '', ?2, 0)",
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, '', ?9, ?10, ?11, '', ?2, ?12)",
             params![
                 run_id,
                 now,
@@ -414,6 +448,8 @@ impl MemoryStore {
                 summary,
                 source_session,
                 source_message,
+                source_file,
+                i32::from(forgotten),
             ],
         )?;
         Ok(())

@@ -142,5 +142,15 @@ mod tests {
 
         let non_global = store.list_non_global_scopes().unwrap();
         assert_eq!(non_global, vec![w]);
+
+        // 5. if_version="new" 仅允许新建，已存在时必须报 Conflict
+        let new_ok = store
+            .write_file(&g, MemoryCategory::Comprehensive, "fresh", "首次写入", Some("new"))
+            .unwrap();
+        assert!(matches!(new_ok, MemoryWriteResult::Success { .. }));
+        let new_dup = store
+            .write_file(&g, MemoryCategory::Comprehensive, "fresh", "重复新建", Some("new"))
+            .unwrap();
+        assert!(matches!(new_dup, MemoryWriteResult::Conflict { current: Some(_) }));
     }
 }

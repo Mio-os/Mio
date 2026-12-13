@@ -329,6 +329,7 @@ async fn all_25_standard_groups_catalog_and_tools_parity() {
         session_id: session.id.clone(),
         call_id: "c-1".into(),
         workspace_root: ws_dir.clone(),
+        workspace_id: None,
         cancel: CancellationToken::new(),
         knowledge_base_id: None,
     };
