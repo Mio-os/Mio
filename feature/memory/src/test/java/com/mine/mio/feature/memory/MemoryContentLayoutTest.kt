@@ -13,10 +13,10 @@ import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.MioStyleKit
 import com.mine.mio.core.designsystem.theme.style.MioStyleKits
 import com.mine.mio.core.model.MemoryCategory
 import com.mine.mio.core.model.MemoryFile
-import com.mine.mio.core.model.PageLayoutMode
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -35,10 +35,10 @@ class MemoryContentLayoutTest {
 
     private fun content(
         shown: Map<MemoryCategory, List<MemoryFile>>,
-        layoutMode: PageLayoutMode = PageLayoutMode.Simple,
+        styleKit: MioStyleKit = MioStyleKits.Classic,
     ) {
         compose.setContent {
-            MioTheme(styleKit = MioStyleKits.resolve(pageLayout = layoutMode)) {
+            MioTheme(styleKit = styleKit) {
                 AssistantMemoryContent(
                     title = "角色记忆",
                     shown = shown,
@@ -81,7 +81,7 @@ class MemoryContentLayoutTest {
     // 进阶模式空态：走 EmptyStateHint 定高嵌套滚动，上滑推收大标题、下拉还原
     @Test
     fun `进阶模式记忆页空态可上滑推收大标题并下拉还原`() {
-        content(emptyMap(), layoutMode = PageLayoutMode.Advanced)
+        content(emptyMap(), styleKit = MioStyleKits.Floating)
         val initialTitleTop = compose.onAllNodesWithText("角色记忆")[0].getUnclippedBoundsInRoot().top
         compose.onRoot().performTouchInput { swipeUp() }
         compose.waitForIdle()
@@ -114,7 +114,7 @@ class MemoryContentLayoutTest {
                     ),
                 ),
             ),
-            layoutMode = PageLayoutMode.Advanced,
+            styleKit = MioStyleKits.Floating,
         )
         val initialCardTop = compose.onNodeWithText("饮食偏好").getUnclippedBoundsInRoot().top
         // 在页面下半区空白处（远低于单张卡片）发起上滑，验证 LazyColumn 已 fillMaxSize 无死区

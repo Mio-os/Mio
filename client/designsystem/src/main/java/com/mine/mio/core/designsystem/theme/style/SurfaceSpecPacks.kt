@@ -6,7 +6,6 @@ import com.mine.mio.core.designsystem.theme.GlassTintAlpha
 import com.mine.mio.core.model.SurfaceBaseKind
 import com.mine.mio.core.model.SurfacePackRecipe
 import com.mine.mio.core.model.SurfacePackRecipes
-import com.mine.mio.core.model.SurfaceStyleMode
 import kotlin.math.roundToInt
 
 // 表面槽位（冻结契约 13 槽）
@@ -182,7 +181,3 @@ fun minePlainSpecs(): SurfaceSpecPack = buildSurfaceSpecPack(SurfacePackRecipes.
 fun mineTextureSpecs(): SurfaceSpecPack = buildSurfaceSpecPack(SurfacePackRecipes.Grain, allowGlass = false)
 
 fun mineGlassSpecs(): SurfaceSpecPack = buildSurfaceSpecPack(SurfacePackRecipes.Glass, allowGlass = true)
-
-// 三档模式便捷入口（兼容既有调用方与单测）
-fun surfaceSpecPack(mode: SurfaceStyleMode): SurfaceSpecPack =
-    buildSurfaceSpecPack(SurfacePackRecipes.forMode(mode), allowGlass = mode == SurfaceStyleMode.Glass)

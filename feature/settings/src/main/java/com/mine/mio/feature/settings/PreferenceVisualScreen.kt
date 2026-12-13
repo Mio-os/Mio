@@ -13,18 +13,23 @@ import com.mine.mio.core.designsystem.component.WheelSheet
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.ChatBackgroundSettings
 import com.mine.mio.core.model.CustomFontGroup
+import com.mine.mio.core.model.EffectSettings
 import com.mine.mio.core.model.FontSettings
+import com.mine.mio.core.model.SurfacePackRecipe
+import com.mine.mio.core.model.SurfacePackRecipes
 import com.mine.mio.feature.settings.component.VisualEffectGroup
 import com.mine.mio.feature.settings.component.VisualFontGroup
+import com.mine.mio.feature.settings.component.VisualStyleGroup
 import com.mine.mio.feature.settings.component.VisualThemeGroup
 import com.mine.mio.feature.settings.component.fontWeightLabelRes
 import org.koin.androidx.compose.koinViewModel
 
-// 偏好·外观子页：主题 / 字体 / 动效（头像涌动、生成周期动画、滚动回弹）三个分区
+// 偏好·外观子页（与 PC 端外观页三层心智 100% 对齐）：风格与材质 / 主题配色 / 字体 / 界面动效
 @Composable
 fun PreferenceVisualScreen(
     viewModel: SettingsViewModel = koinViewModel(),
     onBack: () -> Unit = {},
+    onSurfacePackClick: () -> Unit = {},
     onThemeConfigClick: () -> Unit = {},
     onFontConfigClick: () -> Unit = {},
     onBackgroundClick: () -> Unit = {},
@@ -33,6 +38,9 @@ fun PreferenceVisualScreen(
     var showFontSizeSheet by remember { mutableStateOf(false) }
     var showFontWeightSheet by remember { mutableStateOf(false) }
     PreferenceVisualScreenContent(
+        styleKitId = uiState.styleKitId,
+        surfacePackId = uiState.surfacePackId,
+        customSurfacePacks = uiState.customSurfacePacks,
         dynamicColor = uiState.dynamicColor,
         chatBackground = uiState.chatBackground,
         fontSize = uiState.fontSize,
@@ -43,6 +51,8 @@ fun PreferenceVisualScreen(
         messageAnimation = uiState.messageAnimation,
         scrollBounce = uiState.scrollBounce,
         onBack = onBack,
+        onStyleKitSelect = viewModel::onStyleKitSelect,
+        onSurfacePackClick = onSurfacePackClick,
         onDynamicColorToggle = viewModel::onDynamicColorToggle,
         onAvatarSurgeToggle = viewModel::onAvatarSurgeToggle,
         onMessageAnimationToggle = viewModel::onMessageAnimationToggle,
@@ -83,6 +93,9 @@ fun PreferenceVisualScreen(
 
 @Composable
 private fun PreferenceVisualScreenContent(
+    styleKitId: String = EffectSettings.DEFAULT_STYLE_KIT_ID,
+    surfacePackId: String = SurfacePackRecipes.DEFAULT_ID,
+    customSurfacePacks: List<SurfacePackRecipe> = emptyList(),
     dynamicColor: Boolean,
     chatBackground: ChatBackgroundSettings = ChatBackgroundSettings(),
     fontSize: Int,
@@ -93,6 +106,8 @@ private fun PreferenceVisualScreenContent(
     messageAnimation: Boolean,
     scrollBounce: Boolean,
     onBack: () -> Unit,
+    onStyleKitSelect: (String) -> Unit = {},
+    onSurfacePackClick: () -> Unit = {},
     onDynamicColorToggle: (Boolean) -> Unit,
     onAvatarSurgeToggle: (Boolean) -> Unit,
     onMessageAnimationToggle: (Boolean) -> Unit,
@@ -107,6 +122,13 @@ private fun PreferenceVisualScreenContent(
         title = stringResource(R.string.settings_group_visual),
         onBack = onBack,
     ) {
+        VisualStyleGroup(
+            styleKitId = styleKitId,
+            surfacePackId = surfacePackId,
+            customSurfacePacks = customSurfacePacks,
+            onStyleKitSelect = onStyleKitSelect,
+            onSurfacePackClick = onSurfacePackClick,
+        )
         VisualThemeGroup(
             dynamicColor = dynamicColor,
             onDynamicColorToggle = onDynamicColorToggle,

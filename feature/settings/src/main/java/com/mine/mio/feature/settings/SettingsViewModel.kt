@@ -12,10 +12,8 @@ import com.mine.mio.core.model.ColorMode
 import com.mine.mio.core.model.CustomFontGroup
 import com.mine.mio.core.model.CustomTheme
 import com.mine.mio.core.model.FontSettings
-import com.mine.mio.core.model.PageLayoutMode
 import com.mine.mio.core.model.SidebarMode
 import com.mine.mio.core.model.SurfacePackRecipe
-import com.mine.mio.core.model.SurfaceStyleMode
 import com.mine.mio.core.domain.remote.ActiveServerState
 import com.mine.mio.core.domain.remote.ServerNodesController
 import com.mine.mio.core.domain.repository.SettingsRepository
@@ -65,9 +63,7 @@ class SettingsViewModel(
             styleKitId = effect.styleKitId,
             surfacePackId = effect.surfacePackId,
             customSurfacePacks = effect.customSurfacePacks,
-            surfaceStyleMode = effect.surfaceStyleMode,
             sidebarMode = effect.sidebarMode,
-            pageLayoutMode = effect.pageLayoutMode,
             scrollBounce = effect.scrollBounce,
             markdown = preference.markdown,
             latex = preference.latex,
@@ -159,12 +155,6 @@ class SettingsViewModel(
         }
     }
 
-    fun onSurfaceStyleModeSelect(mode: SurfaceStyleMode) {
-        viewModelScope.launch {
-            settingsRepository.setSurfaceStyleMode(mode)
-        }
-    }
-
     fun onSurfacePackSelect(id: String) {
         viewModelScope.launch {
             settingsRepository.setSurfacePackId(id)
@@ -186,12 +176,6 @@ class SettingsViewModel(
     fun onSidebarModeSelect(mode: SidebarMode) {
         viewModelScope.launch {
             settingsRepository.setSidebarMode(mode)
-        }
-    }
-
-    fun onPageLayoutModeSelect(mode: PageLayoutMode) {
-        viewModelScope.launch {
-            settingsRepository.setPageLayoutMode(mode)
         }
     }
 

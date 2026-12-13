@@ -47,6 +47,7 @@ internal fun EntryProviderScope<NavKey>.preferenceEntries(backStack: NavBackStac
     entry<PreferenceVisualRoute> {
         PreferenceVisualScreen(
             onBack = { backStack.removeLastOrNull() },
+            onSurfacePackClick = { backStack.add(SettingsSurfacePackConfigRoute) },
             onThemeConfigClick = { backStack.add(SettingsThemeConfigRoute) },
             onFontConfigClick = { backStack.add(SettingsFontConfigRoute) },
             onBackgroundClick = { backStack.add(SettingsBackgroundRoute) },
@@ -59,10 +60,7 @@ internal fun EntryProviderScope<NavKey>.preferenceEntries(backStack: NavBackStac
         PreferenceChatScreen(onBack = { backStack.removeLastOrNull() })
     }
     entry<PreferenceLayoutRoute> {
-        PreferenceLayoutScreen(
-            onBack = { backStack.removeLastOrNull() },
-            onSurfacePackClick = { backStack.add(SettingsSurfacePackConfigRoute) },
-        )
+        PreferenceLayoutScreen(onBack = { backStack.removeLastOrNull() })
     }
     entry<SettingsSurfacePackConfigRoute> {
         SettingsSurfacePackConfigScreen(

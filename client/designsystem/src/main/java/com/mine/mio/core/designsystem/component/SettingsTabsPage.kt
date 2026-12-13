@@ -30,10 +30,10 @@ import com.kyant.backdrop.Backdrop
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
-import com.mine.mio.core.model.PageLayoutMode
+import com.mine.mio.core.designsystem.theme.style.MioPageChrome
 import kotlinx.coroutines.channels.Channel
 
-// 页签式设置/编辑页统一骨架：按当前骨相 LocalMioStyleKit.pageLayout 在简洁（折叠顶栏）与进阶（透明悬浮顶栏）间分流。
+// 页签式设置/编辑页统一骨架：按当前骨相 LocalMioStyleKit.pageChrome 在经典折叠顶栏与透明悬浮顶栏间分流。
 @Composable
 fun SettingsTabsPage(
     title: String,
@@ -48,7 +48,7 @@ fun SettingsTabsPage(
     contentSwipeEnabled: Boolean = true,
     content: @Composable ColumnScope.(Int) -> Unit,
 ) {
-    if (LocalMioStyleKit.current.pageLayout == PageLayoutMode.Simple) {
+    if (LocalMioStyleKit.current.pageChrome == MioPageChrome.Classic) {
         SimpleSettingsTabsPage(
             title, onBack, tabs, selectedTab, onTabSelect, topBarActions,
             bottomBarLeading, bottomBarTrailing, maxVisibleTabs, contentSwipeEnabled, content,

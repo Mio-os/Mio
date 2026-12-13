@@ -18,7 +18,6 @@ import coil3.compose.rememberAsyncImagePainter
 import com.mine.mio.core.model.SurfaceBaseKind
 import com.mine.mio.core.model.SurfacePackRecipe
 import com.mine.mio.core.model.SurfacePackRecipes
-import com.mine.mio.core.model.SurfaceStyleMode
 import dev.chrisbanes.haze.HazeState
 
 // 表面引擎：玻璃判据唯一居住地（glassEnabled × 采样源在位）+ 槽位寻址 + 单槽解析。
@@ -139,25 +138,12 @@ internal fun composeSurfaceSpec(
         .copy(elevationDp = topology.elevation.dp)
 }
 
-internal fun composeSurfaceSpec(
-    slot: SurfaceSlot,
-    mode: SurfaceStyleMode,
-    hasGlassBackdrop: Boolean,
-    styleKit: MioStyleKit,
-): SurfaceSpec = composeSurfaceSpec(slot, SurfacePackRecipes.forMode(mode), hasGlassBackdrop, styleKit)
-
 // 引擎本体：全局材质包配方与骨相拓扑由 Activity 根注入（rememberSurfaceEngine），采样源逐调用点上报。
 @Stable
 class SurfaceEngine(
     val activePack: SurfacePackRecipe,
     val styleKit: MioStyleKit = MioStyleKits.Default,
 ) {
-    constructor(
-        mode: SurfaceStyleMode,
-        styleKit: MioStyleKit = MioStyleKits.Default,
-    ) : this(SurfacePackRecipes.forMode(mode), styleKit)
-
-    val mode: SurfaceStyleMode get() = activePack.toSurfaceStyleMode()
     val isGlass: Boolean get() = activePack.baseKind == SurfaceBaseKind.Glass
 
     // 预编译允许透光与实底兜底两张 13 槽索引表，组合期 O(1) 零分配查询
@@ -216,9 +202,3 @@ fun rememberSurfaceEngine(
     activePack: SurfacePackRecipe,
     styleKit: MioStyleKit = MioStyleKits.Default,
 ): SurfaceEngine = remember(activePack, styleKit) { SurfaceEngine(activePack, styleKit) }
-
-@Composable
-fun rememberSurfaceEngine(
-    mode: SurfaceStyleMode,
-    styleKit: MioStyleKit = MioStyleKits.Default,
-): SurfaceEngine = rememberSurfaceEngine(SurfacePackRecipes.forMode(mode), styleKit)

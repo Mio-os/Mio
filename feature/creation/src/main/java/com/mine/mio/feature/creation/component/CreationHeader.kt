@@ -39,7 +39,6 @@ import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.solidColor
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
-import com.mine.mio.core.model.SurfaceStyleMode
 import com.mine.mio.feature.creation.R
 
 private val creationHairlineWidth = 1.dp
@@ -70,11 +69,14 @@ internal fun CreationSurfaceCard(
     )
 }
 
-// 与全局材质模式联动：纯色档零描边，质感/玻璃档走 glassBorderColor() + 1dp 发丝线。
+// 与当前激活材质包的描边强度联动：borderOpacity 归零时无描边，否则按比例缩放发丝描边。
 @Composable
-internal fun creationHairlineBorder(): BorderStroke? =
-    if (LocalSurfaceEngine.current.mode == SurfaceStyleMode.Plain) null
-    else BorderStroke(creationHairlineWidth, glassBorderColor())
+internal fun creationHairlineBorder(): BorderStroke? {
+    val borderOpacity = LocalSurfaceEngine.current.activePack.borderOpacity
+    if (borderOpacity <= 0.01f) return null
+    val base = glassBorderColor()
+    return BorderStroke(creationHairlineWidth, base.copy(alpha = base.alpha * borderOpacity))
+}
 
 @Composable
 internal fun RecentWorksHeader(count: Int) {
