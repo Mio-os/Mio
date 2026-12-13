@@ -8,8 +8,20 @@ use jni::sys::{jint, jlong, jstring};
 use jni::{JNIEnv, JavaVM};
 use mio_platform_android::{android_adapters, android_key_protector, AndroidBridgeDispatcher};
 use serde_json::json;
+use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+
+// 使用单调正整数句柄表替代裸指针强转 i64：
+// Android 11+ ARM64 Scudo 堆分配器会设置顶字节标记（TBI，如 0xb400...），直接强转有符号 i64 为负数，
+// 会触发 Kotlin `handle <= 0L` 误判失败并泄漏已启动的服务；句柄表彻底免疫 TBI/MTE/PAC 且防重复释放。
+static NEXT_SERVER_HANDLE: AtomicI64 = AtomicI64::new(1);
+static ACTIVE_SERVERS: OnceLock<Mutex<HashMap<i64, EmbeddedMioServer>>> = OnceLock::new();
+
+fn server_registry() -> &'static Mutex<HashMap<i64, EmbeddedMioServer>> {
+    ACTIVE_SERVERS.get_or_init(|| Mutex::new(HashMap::new()))
+}
 
 struct JniBridgeDispatcher {
     vm: JavaVM,
@@ -150,7 +162,16 @@ pub extern "system" fn Java_com_mine_mio_platform_rustcore_MioRustNative_nativeS
             let actual_port = server.port;
             let node_id = server.node_id.clone();
             let resolved_name = server.node_name.clone();
-            let handle = Box::into_raw(Box::new(server)) as usize as i64;
+            let handle = NEXT_SERVER_HANDLE.fetch_add(1, Ordering::Relaxed);
+            if let Ok(mut guard) = server_registry().lock() {
+                guard.insert(handle, server);
+            } else {
+                server.shutdown();
+                return return_json(
+                    &mut env,
+                    json!({ "ok": false, "error": "Rust 句柄注册表锁异常" }),
+                );
+            }
             return_json(
                 &mut env,
                 json!({
@@ -169,15 +190,18 @@ pub extern "system" fn Java_com_mine_mio_platform_rustcore_MioRustNative_nativeS
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn Java_com_mine_mio_platform_rustcore_MioRustNative_nativeStopServer(
+pub extern "system" fn Java_com_mine_mio_platform_rustcore_MioRustNative_nativeStopServer(
     _env: JNIEnv<'_>,
     _class: JClass<'_>,
     handle: jlong,
 ) {
     if handle > 0 {
-        let ptr = handle as usize as *mut EmbeddedMioServer;
-        if !ptr.is_null() {
-            drop(Box::from_raw(ptr));
+        let removed = server_registry()
+            .lock()
+            .ok()
+            .and_then(|mut guard| guard.remove(&handle));
+        if let Some(server) = removed {
+            server.shutdown();
         }
     }
 }
