@@ -74,31 +74,31 @@ const GROUP_META_MAP: Record<string, Omit<LocalToolGroupMeta, "id">> = {
   vercel_gateway: {
     name: "Vercel AI Gateway",
     subtitle: "DeepSeek 网页搜索与读取",
-    icon: "Browser",
+    icon: "ToolVercel",
     sectionId: "search",
   },
   moegirl: {
     name: "萌娘百科",
     subtitle: "萌娘百科专用搜索",
-    icon: "Knowledge",
+    icon: "ToolMoegirl",
     sectionId: "search",
   },
   google: {
     name: "谷歌搜索",
     subtitle: "网页/新闻/图片搜索与识图",
-    icon: "Search",
+    icon: "ToolGoogle",
     sectionId: "search",
   },
   hanime: {
     name: "Hanime1",
     subtitle: "Hanime平台里番动漫搜索",
-    icon: "Video",
+    icon: "ToolHanime",
     sectionId: "search",
   },
   webgrab: {
     name: "网页抓取",
     subtitle: "抓取网页正文",
-    icon: "OpenExternal",
+    icon: "ToolWebGrab",
     sectionId: "search",
   },
   // 2. 知识（1 组）
@@ -165,7 +165,7 @@ const GROUP_META_MAP: Record<string, Omit<LocalToolGroupMeta, "id">> = {
   context_view: {
     name: "无损上下文",
     subtitle: "折叠、钉选上下文与导出",
-    icon: "Code",
+    icon: "WorkenvInfo",
     sectionId: "agent",
   },
   job: {
@@ -177,7 +177,7 @@ const GROUP_META_MAP: Record<string, Omit<LocalToolGroupMeta, "id">> = {
   interaction: {
     name: "提问与交付",
     subtitle: "向用户提问并且交付文件",
-    icon: "Chat",
+    icon: "SettingsUi",
     sectionId: "agent",
   },
   goal: {
@@ -201,14 +201,14 @@ const GROUP_META_MAP: Record<string, Omit<LocalToolGroupMeta, "id">> = {
   search: {
     name: "工具搜索",
     subtitle: "搜索池内工具并按需揭示",
-    icon: "Search",
+    icon: "ViewTrace",
     sectionId: "agent",
   },
   // 9. Auto use（2 组）
   device: {
     name: "Device use 工具",
     subtitle: "自动化操控设备",
-    icon: "Terminal",
+    icon: "ToolDevice",
     sectionId: "auto_use",
   },
   browser: {

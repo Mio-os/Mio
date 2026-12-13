@@ -5,14 +5,12 @@ import {
   ChevronDown,
   Copy,
   GitBranch,
-  ListTodo,
   Loader2,
   Mic,
   MicOff,
   Pin,
   PinOff,
   RotateCcw,
-  Sparkles,
   Square,
   User,
   Volume2,
@@ -73,6 +71,18 @@ import {
   MioTavernBindingIcon,
 } from "./MioSettingsVectors";
 import {
+  MioSettingsUiIcon,
+  MioToolDeviceIcon,
+  MioToolGoalIcon,
+  MioToolGoogleIcon,
+  MioToolHanimeIcon,
+  MioToolMoegirlIcon,
+  MioToolTodoIcon,
+  MioToolVercelIcon,
+  MioToolWebGrabIcon,
+  MioWorkenvInfoIcon,
+} from "./MioToolVectors";
+import {
   MioChatMenuIcon,
   MioChatNewIcon,
   MioChatSendIcon,
@@ -95,7 +105,7 @@ import {
 
 /**
  * 全站唯一图标收口出口（1:1 对齐安卓端 `client:designsystem/.../AppIcons.kt`）。
- * 全站可见核心图标（63 枚）全部使用安卓原版 Mio 手工矢量；业务组件严禁直接 import `lucide-react`。
+ * 全站可见核心图标（73 枚）全部使用安卓原版 Mio 手工矢量；业务组件严禁直接 import `lucide-react`。
  */
 export const AppIcons = {
   // 顶层页面导航 & 返回（原版 Mio 矢量）
@@ -187,8 +197,8 @@ export const AppIcons = {
   Delete: MioDeleteIcon,
   Branch: GitBranch,
   ResetAfter: RotateCcw,
-  Todo: ListTodo,
-  Goal: Sparkles,
+  Todo: MioToolTodoIcon,
+  Goal: MioToolGoalIcon,
   Promote: ArrowUp,
   Demote: ArrowDown,
   Mic,
@@ -202,6 +212,14 @@ export const AppIcons = {
   // 过程时间线与工具（原版 Mio 矢量）
   Thinking: MioThinkingIcon,
   Tool: MioSettingsToolsIcon,
+  ToolVercel: MioToolVercelIcon,
+  ToolMoegirl: MioToolMoegirlIcon,
+  ToolGoogle: MioToolGoogleIcon,
+  ToolHanime: MioToolHanimeIcon,
+  ToolWebGrab: MioToolWebGrabIcon,
+  ToolDevice: MioToolDeviceIcon,
+  WorkenvInfo: MioWorkenvInfoIcon,
+  SettingsUi: MioSettingsUiIcon,
   Terminal: MioShellIcon,
   Code: MioFileIcon,
   Loading: Loader2,

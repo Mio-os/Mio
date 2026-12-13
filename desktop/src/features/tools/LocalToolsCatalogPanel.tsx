@@ -162,6 +162,7 @@ export function LocalToolsCatalogPanel({
       <StatusBanner error={error} notice={notice} />
 
       <MasterDetailLayout
+        leftWidth={204}
         listTitle={`工具分组（${allGroups.length}）`}
         listEmpty={sections.length === 0}
         listContent={
@@ -171,7 +172,7 @@ export function LocalToolsCatalogPanel({
                 <div className="px-2.5 pb-0.5 pt-1 text-[11px] font-medium text-[var(--mio-text-muted)]">
                   {sec.title}
                 </div>
-                {sec.groups.map(({ meta, tools }) => {
+                {sec.groups.map(({ meta }) => {
                   const GroupIcon = AppIcons[meta.icon];
                   const active = activeGroup?.meta.id === meta.id;
                   return (
@@ -186,16 +187,17 @@ export function LocalToolsCatalogPanel({
                         setError(null);
                       }}
                       leading={
-                        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--mio-accent-soft)]/70 text-[var(--mio-accent)]">
-                          <GroupIcon className="h-3.5 w-3.5" />
+                        <span
+                          className={`flex h-7 w-7 items-center justify-center rounded-full text-[var(--mio-accent)] ${
+                            active
+                              ? "bg-[var(--mio-accent)]/18"
+                              : "bg-[var(--mio-accent-soft)]/55"
+                          }`}
+                        >
+                          <GroupIcon className="h-4 w-4" />
                         </span>
                       }
                       title={meta.name}
-                      badge={
-                        <span className="rounded-full bg-[var(--mio-surface-container)] px-1.5 py-0.5 text-[10px] text-[var(--mio-text-muted)]">
-                          {tools.length > 0 ? tools.length : "—"}
-                        </span>
-                      }
                     />
                   );
                 })}
@@ -212,8 +214,8 @@ export function LocalToolsCatalogPanel({
             <CardGroup bodyClassName="flex flex-col gap-3.5">
               <DetailPanelHeader
                 leading={
-                  <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--mio-accent-soft)]/70 text-[var(--mio-accent)]">
-                    <ActiveIcon className="h-[18px] w-[18px]" />
+                  <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--mio-accent-soft)]/60 text-[var(--mio-accent)]">
+                    <ActiveIcon className="h-5 w-5" />
                   </span>
                 }
                 title={`${activeGroup.meta.name}（${activeGroup.tools.length}）`}
