@@ -5,9 +5,11 @@ use crate::retry::{
 };
 use crate::types::{ChatStreamEvent, ChatStreamRequest, LlmError};
 use crate::util::{http_failure_message, parse_retry_after_ms};
+use crate::wire_trace::{
+    build_dedup_json_headers, extract_error_detail, SharedWireTrace, MAX_ERROR_BODY_BYTES,
+};
 use eventsource_stream::Eventsource;
 use futures_util::StreamExt;
-use reqwest::header::{HeaderName, HeaderValue};
 use std::time::Duration;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -162,6 +164,23 @@ impl LlmClient {
         cancel: CancellationToken,
         retry_config: &LlmRetryConfig,
         tx: &mpsc::Sender<ChatStreamEvent>,
+        on_retry: F,
+    ) -> Result<(), LlmError>
+    where
+        F: FnMut(u32, String, Duration),
+    {
+        self.stream_with_retry_traced(request, cancel, retry_config, tx, None, on_retry)
+            .await
+    }
+
+    /// 执行带自动瞬态重试与真实 HTTP 线协议抓包的流式补全。
+    pub async fn stream_with_retry_traced<F>(
+        &self,
+        request: &ChatStreamRequest,
+        cancel: CancellationToken,
+        retry_config: &LlmRetryConfig,
+        tx: &mpsc::Sender<ChatStreamEvent>,
+        wire_trace: Option<SharedWireTrace>,
         mut on_retry: F,
     ) -> Result<(), LlmError>
     where
@@ -171,7 +190,13 @@ impl LlmClient {
         loop {
             let mut emitted_content = false;
             match self
-                .stream_once(request, cancel.clone(), tx, &mut emitted_content)
+                .stream_once_inner(
+                    request,
+                    cancel.clone(),
+                    tx,
+                    &mut emitted_content,
+                    wire_trace.as_ref(),
+                )
                 .await
             {
                 Ok(()) => return Ok(()),
@@ -211,18 +236,32 @@ impl LlmClient {
         tx: &mpsc::Sender<ChatStreamEvent>,
         emitted_content: &mut bool,
     ) -> Result<(), LlmError> {
+        self.stream_once_inner(request, cancel, tx, emitted_content, None)
+            .await
+    }
+
+    async fn stream_once_inner(
+        &self,
+        request: &ChatStreamRequest,
+        cancel: CancellationToken,
+        tx: &mpsc::Sender<ChatStreamEvent>,
+        emitted_content: &mut bool,
+        wire_trace: Option<&SharedWireTrace>,
+    ) -> Result<(), LlmError> {
         let format = format_for(request.provider.provider_type);
         let spec = format.build_request(request);
 
-        let mut req_builder = self.http.post(&spec.url).json(&spec.body);
-        for (k, v) in &spec.headers {
-            if let (Ok(name), Ok(val)) = (
-                HeaderName::from_bytes(k.as_bytes()),
-                HeaderValue::from_str(v),
-            ) {
-                req_builder = req_builder.header(name, val);
+        let headers = build_dedup_json_headers(&spec.headers);
+        let body_bytes = serde_json::to_vec(&spec.body)
+            .map_err(|e| LlmError::Protocol(format!("序列化请求体失败：{e}")))?;
+
+        if let Some(wt) = wire_trace {
+            if let Ok(mut guard) = wt.lock() {
+                guard.record_request("POST", &spec.url, &headers, &body_bytes);
             }
         }
+
+        let req_builder = self.http.post(&spec.url).headers(headers).body(body_bytes);
 
         let response = tokio::select! {
             biased;
@@ -236,17 +275,35 @@ impl LlmClient {
             }
         };
 
-        if !response.status().is_success() {
-            let code = response.status().as_u16();
+        let status = response.status();
+        if let Some(wt) = wire_trace {
+            if let Ok(mut guard) = wt.lock() {
+                guard.record_response_head(status.as_u16(), response.headers());
+            }
+        }
+
+        if !status.is_success() {
+            let code = status.as_u16();
             let retry_after_ms = parse_retry_after_ms(
                 response
                     .headers()
                     .get("retry-after")
                     .and_then(|v| v.to_str().ok()),
             );
+            let err_body = read_capped_error_body(response).await;
+            if let Some(wt) = wire_trace {
+                if let Ok(mut guard) = wt.lock() {
+                    guard.append_response_chunk(&err_body);
+                }
+            }
+            let base_msg = http_failure_message(code);
+            let message = match extract_error_detail(&err_body) {
+                Some(detail) => format!("{base_msg}：{detail}"),
+                None => base_msg,
+            };
             return Err(LlmError::HttpStatus {
                 status_code: code,
-                message: http_failure_message(code),
+                message,
                 retry_after_ms,
             });
         }
@@ -286,6 +343,14 @@ impl LlmClient {
 
             let sse = item.map_err(|err| LlmError::Network(err.to_string()))?;
             saw_first_event = true;
+
+            if let Some(wt) = wire_trace {
+                if let Ok(mut guard) = wt.lock() {
+                    guard.append_response_chunk("data: ");
+                    guard.append_response_chunk(&sse.data);
+                    guard.append_response_chunk("\n\n");
+                }
+            }
 
             let (events, should_stop) = driver.feed_data(&sse.data);
             for ev in events {
@@ -340,6 +405,28 @@ fn classify_reqwest_error(err: reqwest::Error) -> LlmError {
     } else {
         LlmError::Network(err.to_string())
     }
+}
+
+async fn read_capped_error_body(mut response: reqwest::Response) -> String {
+    let mut buf = Vec::new();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    while buf.len() < MAX_ERROR_BODY_BYTES {
+        let remain = deadline.saturating_duration_since(tokio::time::Instant::now());
+        if remain.is_zero() {
+            break;
+        }
+        match tokio::time::timeout(remain, response.chunk()).await {
+            Ok(Ok(Some(chunk))) => {
+                let take = (MAX_ERROR_BODY_BYTES - buf.len()).min(chunk.len());
+                buf.extend_from_slice(&chunk[..take]);
+                if take < chunk.len() {
+                    break;
+                }
+            }
+            _ => break,
+        }
+    }
+    String::from_utf8_lossy(&buf).into_owned()
 }
 
 fn error_to_failed_event(err: &LlmError) -> ChatStreamEvent {

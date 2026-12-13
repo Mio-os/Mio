@@ -178,12 +178,16 @@ impl McpClient {
             "method": method,
             "params": params,
         });
-        let mut req = self
-            .http
-            .post(server.url.trim())
-            .header("Content-Type", "application/json")
-            .header("Accept", "application/json, text/event-stream")
-            .json(&body);
+        let body_bytes = serde_json::to_vec(&body).map_err(|e| format!("MCP 请求序列化失败：{e}"))?;
+        let mut headers = reqwest::header::HeaderMap::new();
+        headers.insert(
+            reqwest::header::CONTENT_TYPE,
+            HeaderValue::from_static("application/json"),
+        );
+        headers.insert(
+            reqwest::header::ACCEPT,
+            HeaderValue::from_static("application/json, text/event-stream"),
+        );
 
         if let Ok(Value::Object(map)) = serde_json::from_str::<Value>(&server.headers_json) {
             for (k, v) in map {
@@ -192,15 +196,29 @@ impl McpClient {
                         HeaderName::from_bytes(k.as_bytes()),
                         HeaderValue::from_str(val_str),
                     ) {
-                        req = req.header(hn, hv);
+                        headers.insert(hn, hv);
                     }
                 }
             }
         }
 
-        let resp = req.send().await.map_err(|e| format!("MCP HTTP 请求失败：{e}"))?;
+        let resp = self
+            .http
+            .post(server.url.trim())
+            .headers(headers)
+            .body(body_bytes)
+            .send()
+            .await
+            .map_err(|e| format!("MCP HTTP 请求失败：{e}"))?;
         if !resp.status().is_success() {
-            return Err(format!("MCP HTTP 状态异常：{}", resp.status()));
+            let status = resp.status();
+            let detail = resp.text().await.unwrap_or_default();
+            let snippet: String = detail.trim().chars().take(200).collect();
+            return if snippet.is_empty() {
+                Err(format!("MCP HTTP 状态异常：{status}"))
+            } else {
+                Err(format!("MCP HTTP 状态异常：{status}（{snippet}）"))
+            };
         }
         let text = resp.text().await.map_err(|e| e.to_string())?;
         let json_payload = extract_json_from_response(&text);
