@@ -5,9 +5,9 @@ import type { MioBackendClient } from "@/api/mioClient";
 import { parsePluginManifestJson } from "@/api/pluginAdapter";
 import type { Assistant } from "@/api/types";
 import { AssistantsSection } from "@/features/assistant/AssistantsSection";
+import { MemorySection } from "@/features/memory/MemorySection";
 import { PromptsSection } from "@/features/prompts/PromptsSection";
-import { MemorySection } from "@/features/settings/sections/MemorySection";
-import { PluginsSection } from "@/features/settings/sections/PluginsSection";
+import { PluginsSection } from "@/features/tools/PluginsSection";
 import { useNodeStore } from "@/store/nodeStore";
 
 describe("插件清单 Schema/UI 解析与按钮门控（Batch 1）", () => {
@@ -81,19 +81,22 @@ describe("插件清单 Schema/UI 解析与按钮门控（Batch 1）", () => {
     useNodeStore.setState({ client: mockClient, activeNodeId: "n1" });
     render(<PluginsSection createSignal={0} />);
 
-    await waitFor(() => expect(screen.getByText("无界面工具插件")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getAllByText("无界面工具插件").length).toBeGreaterThan(0));
 
-    // 只有带 ui 字段的插件才显示「界面」按钮，且 uiEnabled=false 时应为禁用
-    const uiButtons = screen.getAllByRole("button", { name: "界面" });
-    expect(uiButtons).toHaveLength(1);
-    expect(uiButtons[0]).toBeDisabled();
+    // 默认选中无界面插件：绝不渲染「界面」页签或「打开界面」按钮
+    expect(screen.queryByRole("tab", { name: "界面" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "打开界面" })).not.toBeInTheDocument();
 
-    // 打开无界面插件的配置弹窗，应按 Schema 渲染密码框与开关，而非退化成裸新增键名表单
-    const configBtns = screen.getAllByRole("button", { name: "插件配置" });
-    fireEvent.click(configBtns[0]);
+    // 切换到「插件配置」内联页签，应按 Schema 渲染密码框与开关，而非退化成裸新增键名表单
+    fireEvent.click(screen.getByRole("tab", { name: "插件配置" }));
     await waitFor(() => expect(screen.getByText("访问令牌")).toBeInTheDocument());
     expect(screen.getByText("开启缓存")).toBeInTheDocument();
     expect(screen.queryByText("新增键名")).not.toBeInTheDocument();
+
+    // 切换到带界面但 uiEnabled=false 的插件：展示「界面」页签且「打开界面」按钮禁用
+    fireEvent.click(screen.getByText("带界面插件"));
+    await waitFor(() => expect(screen.getByRole("tab", { name: "界面" })).toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "打开界面" })).toBeDisabled();
   });
 });
 

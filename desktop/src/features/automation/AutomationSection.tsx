@@ -1,0 +1,344 @@
+import { useEffect, useRef, useState } from "react";
+import type { AutomationTask, AutomationTrigger, TavernPreset } from "@/api/configTypes";
+import type { ModelInfo } from "@/api/types";
+import {
+  CardGroup,
+  ConfirmDialog,
+  DetailPanelHeader,
+  EmptyState,
+  GHOST_BTN_CLS,
+  IconButton,
+  ListRow,
+  MasterDetailLayout,
+  StatusBanner,
+  TactileSwitch,
+} from "@/designsystem";
+import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { DisconnectedCard } from "@/shared/node/DisconnectedCard";
+import { useChatStore } from "@/store/chatStore";
+import { useNodeStore } from "@/store/nodeStore";
+import { AutomationEditorPanel } from "./AutomationEditorPanel";
+
+const WEEK_TEXT: Record<number, string> = {
+  1: "周一",
+  2: "周二",
+  3: "周三",
+  4: "周四",
+  5: "周五",
+  6: "周六",
+  7: "周日",
+};
+
+export function formatAutomationTrigger(t?: AutomationTrigger): string {
+  if (!t) return "手动触发";
+  switch (t.type) {
+    case "daily":
+      return `每日 ${t.time}`;
+    case "weekly":
+      return `每${(t.weekdays ?? []).map((d) => WEEK_TEXT[d] ?? `周${d}`).join("/")} ${t.time}`;
+    case "every":
+      return t.intervalSeconds >= 3600 && t.intervalSeconds % 3600 === 0
+        ? `每 ${t.intervalSeconds / 3600} 小时`
+        : t.intervalSeconds >= 60 && t.intervalSeconds % 60 === 0
+          ? `每 ${t.intervalSeconds / 60} 分钟`
+          : `每 ${t.intervalSeconds} 秒`;
+    case "cron":
+      return `Cron: ${t.expression}`;
+    case "rounds":
+      return `每 ${t.everyNTurns} 轮对话`;
+    case "at":
+      return `定时 ${new Date(t.instant).toLocaleString()}`;
+    case "after":
+      return `延迟 ${t.delaySeconds} 秒`;
+  }
+}
+
+function makeDraftTask(): AutomationTask {
+  const now = Date.now();
+  return {
+    id: `auto-${now}`,
+    title: "",
+    kind: "USER",
+    enabled: true,
+    triggers: [{ type: "daily", time: "09:00", zone: "Asia/Shanghai" }],
+    anchorType: "GLOBAL",
+    anchorId: "",
+    execution: "CHILD",
+    modelId: "",
+    presetId: "",
+    toolGroups: [],
+    recurring: true,
+    createdAt: now,
+    updatedAt: now,
+    runCount: 0,
+    prompt: "",
+  };
+}
+
+interface AutomationSectionProps {
+  createSignal: number;
+}
+
+/**
+ * 设置模块：自动化任务（主从双栏直出，零编辑弹窗；左侧任务列表，右侧全参数配置与立即触发）。
+ */
+export function AutomationSection({ createSignal }: AutomationSectionProps) {
+  const client = useNodeStore((s) => s.client);
+  const activeSessionId = useChatStore((s) => s.activeSessionId);
+  const sessions = useChatStore((s) => s.sessions);
+  const [tasks, setTasks] = useState<AutomationTask[]>([]);
+  const [models, setModels] = useState<ModelInfo[]>([]);
+  const [presets, setPresets] = useState<TavernPreset[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [creatingTask, setCreatingTask] = useState<AutomationTask | null>(null);
+  const [execError, setExecError] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<AutomationTask | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const lastSignalRef = useRef(createSignal);
+
+  async function reload(preferId?: string | null) {
+    if (!client) return;
+    const [tList, mList, pList] = await Promise.all([
+      client.listAutomations(),
+      client.listModels().catch(() => [] as ModelInfo[]),
+      client.listPresets().catch(() => [] as TavernPreset[]),
+    ]);
+    setTasks(tList);
+    setModels(mList);
+    setPresets(pList);
+    setSelectedId((prev) => {
+      const target = preferId !== undefined ? preferId : prev;
+      if (target && tList.some((t) => t.id === target)) return target;
+      return tList[0]?.id ?? null;
+    });
+  }
+
+  useEffect(() => {
+    if (!client) return;
+    reload().catch((e) => setError(String(e)));
+  }, [client]);
+
+  useEffect(() => {
+    if (createSignal > lastSignalRef.current) {
+      setExecError(null);
+      setCreatingTask(makeDraftTask());
+    }
+    lastSignalRef.current = createSignal;
+  }, [createSignal]);
+
+  const selected = tasks.find((t) => t.id === selectedId) ?? null;
+
+  useEffect(() => {
+    if (!client || creatingTask || !selected) {
+      setExecError(null);
+      return;
+    }
+    if (selected.anchorType === "SESSION" && selected.anchorId) {
+      void client
+        .getAutomationExecutionError(selected.anchorId)
+        .then((msg) => setExecError(msg))
+        .catch(() => setExecError(null));
+    } else {
+      setExecError(null);
+    }
+  }, [client, creatingTask, selected?.id, selected?.anchorType, selected?.anchorId]);
+
+  if (!client) return <DisconnectedCard />;
+
+  async function handleSave(next: AutomationTask) {
+    if (!client) return;
+    setError(null);
+    setNotice(null);
+    try {
+      await client.upsertAutomation(next);
+      setCreatingTask(null);
+      await reload(next.id);
+      setNotice("自动化任务已保存");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  async function handleCopy(t: AutomationTask) {
+    if (!client) return;
+    setError(null);
+    try {
+      await client.copyAutomation(t.id, `${t.title}（副本）`);
+      await reload();
+      setNotice(`已复制任务：${t.title}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  async function handleToggleScope(t: AutomationTask) {
+    if (!client) return;
+    setError(null);
+    const nextType = t.anchorType === "GLOBAL" ? "SESSION" : "GLOBAL";
+    if (nextType === "SESSION" && !activeSessionId) {
+      setError("请先在工作页打开一个会话后再绑定到会话作用域");
+      return;
+    }
+    try {
+      const res = await client.setAutomationScope(
+        t.id,
+        nextType,
+        nextType === "SESSION" ? (activeSessionId ?? "") : "",
+      );
+      await reload(t.id);
+      setNotice(
+        res === "APPLIED"
+          ? `作用域已切换为${nextType === "GLOBAL" ? "全局" : "当前会话"}`
+          : `作用域切换返回：${res}`,
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <StatusBanner error={error} notice={notice} />
+
+      <MasterDetailLayout
+        leftWidth={260}
+        listTitle={`定时任务（${tasks.length}）`}
+        listEmpty={tasks.length === 0}
+        listContent={tasks.map((t) => {
+          const active = !creatingTask && t.id === selected?.id;
+          return (
+            <ListRow
+              key={t.id}
+              appearance="grouped"
+              active={active}
+              dimmed={!t.enabled}
+              onClick={() => {
+                setCreatingTask(null);
+                setSelectedId(t.id);
+              }}
+              title={t.title || t.id}
+              badge={
+                <span className="shrink-0 rounded-full bg-[var(--mio-surface-container)] px-1.5 py-0.5 text-[10px] text-[var(--mio-text-muted)]">
+                  {t.anchorType === "SESSION" ? "会话" : "全局"}
+                </span>
+              }
+              subtitle={`${formatAutomationTrigger(t.triggers[0])} · ${t.runCount} 次`}
+              trailing={
+                <span
+                  className={`h-2 w-2 shrink-0 rounded-full ${
+                    t.enabled ? "bg-[var(--mio-success)]" : "bg-[var(--mio-border)]"
+                  }`}
+                />
+              }
+            />
+          );
+        })}
+        detailContent={
+          creatingTask ? (
+            <CardGroup>
+              <DetailPanelHeader title="新建自动化任务" subtitle="支持全部 7 类触发器与会话作用域绑定" />
+              <div className="mt-4">
+                <AutomationEditorPanel
+                  task={creatingTask}
+                  isNew
+                  execError={null}
+                  models={models}
+                  presets={presets}
+                  sessions={sessions}
+                  onCancel={() => setCreatingTask(null)}
+                  onSave={handleSave}
+                />
+              </div>
+            </CardGroup>
+          ) : selected ? (
+            <CardGroup>
+              <DetailPanelHeader
+                title={selected.title || selected.id}
+                subtitle={`${formatAutomationTrigger(selected.triggers[0])} · 已运行 ${selected.runCount} 次`}
+                actions={
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void client
+                          .runAutomation(selected.id, activeSessionId ?? undefined)
+                          .then(() => {
+                            setNotice(`已触发：${selected.title}`);
+                            return reload(selected.id);
+                          })
+                          .catch((e) => setError(String(e)))
+                      }
+                      className={GHOST_BTN_CLS}
+                    >
+                      运行
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleScope(selected)}
+                      className={GHOST_BTN_CLS}
+                    >
+                      {selected.anchorType === "GLOBAL" ? "绑当前会话" : "转全局"}
+                    </button>
+                    <IconButton label="复制任务" size="sm" onClick={() => void handleCopy(selected)}>
+                      <AppIcons.Copy className="h-3.5 w-3.5" />
+                    </IconButton>
+                    <TactileSwitch
+                      checked={selected.enabled}
+                      onChange={(enabled) =>
+                        void client
+                          .upsertAutomation({ ...selected, enabled })
+                          .then(() => reload(selected.id))
+                      }
+                      label={selected.title}
+                    />
+                    <IconButton
+                      label="删除任务"
+                      size="sm"
+                      danger
+                      onClick={() => setDeleteTarget(selected)}
+                    >
+                      <AppIcons.Delete className="h-3.5 w-3.5" />
+                    </IconButton>
+                  </div>
+                }
+              />
+              <div className="mt-4">
+                <AutomationEditorPanel
+                  task={selected}
+                  isNew={false}
+                  execError={execError}
+                  models={models}
+                  presets={presets}
+                  sessions={sessions}
+                  onSave={handleSave}
+                />
+              </div>
+            </CardGroup>
+          ) : (
+            <CardGroup>
+              <EmptyState className="py-12" />
+            </CardGroup>
+          )
+        }
+      />
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title="删除自动化任务？"
+        description={deleteTarget ? `确定删除自动化任务「${deleteTarget.title}」？` : undefined}
+        confirmLabel="删除"
+        danger
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={async () => {
+          if (!client || !deleteTarget) return;
+          const target = deleteTarget;
+          setDeleteTarget(null);
+          await client.deleteAutomation(target.id);
+          await reload(selectedId === target.id ? null : selectedId);
+          setNotice(`已删除任务：${target.title}`);
+        }}
+      />
+    </div>
+  );
+}
