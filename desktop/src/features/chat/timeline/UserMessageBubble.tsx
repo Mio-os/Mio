@@ -3,6 +3,7 @@ import type { ChatMessage, ChatMessagePart } from "@/api/types";
 import { EntityIcon } from "@/designsystem/components/EntityIcon";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { useListAnchor } from "./ListAnchorContext";
 import {
   MessageDocumentAttachment,
   MessageImageAttachment,
@@ -46,6 +47,7 @@ export function UserMessageBubble({
   onRequestDelete,
   confirmDialogNode,
 }: UserMessageBubbleProps) {
+  const anchor = useListAnchor();
   const [editing, setEditing] = useState(false);
   const [editDraft, setEditDraft] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
@@ -177,6 +179,7 @@ export function UserMessageBubble({
                 label="编辑消息"
                 size="sm"
                 onClick={() => {
+                  anchor.enterReading();
                   setEditDraft(plain);
                   setEditing(true);
                 }}

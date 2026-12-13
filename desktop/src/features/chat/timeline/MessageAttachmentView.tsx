@@ -3,6 +3,7 @@ import { IconButton } from "@/designsystem/components/IconButton";
 import { ModalDialog } from "@/designsystem/components/ModalDialog";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useNodeStore } from "@/store/nodeStore";
+import { useListAnchor } from "./ListAnchorContext";
 
 function isDirectImageSrc(url: string): boolean {
   return (
@@ -16,6 +17,7 @@ function isDirectImageSrc(url: string): boolean {
 /** 渲染消息内的图片分片：直连 data/http URL，media_* 引用经总插座拉 Blob 转 ObjectURL，并支持点击放大预览。 */
 export function MessageImageAttachment({ url }: { url: string }) {
   const client = useNodeStore((s) => s.client);
+  const anchor = useListAnchor();
   const [resolvedSrc, setResolvedSrc] = useState<string | null>(() =>
     isDirectImageSrc(url) ? url : null,
   );
@@ -63,7 +65,10 @@ export function MessageImageAttachment({ url }: { url: string }) {
         type="button"
         aria-label="预览图片附件"
         title="预览图片附件"
-        onClick={() => setPreviewOpen(true)}
+        onClick={() => {
+          anchor.enterReading();
+          setPreviewOpen(true);
+        }}
         className="mio-tactile block cursor-pointer overflow-hidden rounded-[12px] border border-[var(--mio-border)]/60"
       >
         <img

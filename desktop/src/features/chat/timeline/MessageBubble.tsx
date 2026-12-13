@@ -12,6 +12,7 @@ import { usePreferencesStore } from "@/store/preferencesStore";
 import { A2uiCard, MarkdownRenderer } from "@/shared";
 import { NodeFilePreviewModal } from "@/shared/hostfs/NodeFilePreviewModal";
 import { speakMessageText, stopActiveSpeech } from "@/shared/voice/voiceRuntime";
+import { useListAnchor } from "./ListAnchorContext";
 import { McpAppCard } from "./McpAppCard";
 import {
   MessageDocumentAttachment,
@@ -113,6 +114,7 @@ export const MessageBubble = memo(function MessageBubble({
   const client = useNodeStore((s) => s.client);
   const serverInfo = useNodeStore((s) => s.serverInfo);
   const voiceSupported = hasNodeCapability(serverInfo, "voice");
+  const anchor = useListAnchor();
   const [copied, setCopied] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [pendingConfirm, setPendingConfirm] = useState<"reset" | "delete" | null>(null);
@@ -281,6 +283,7 @@ export const MessageBubble = memo(function MessageBubble({
                   raw={part.raw}
                   streaming={streaming}
                   onAction={onA2uiAction}
+                  onEnterReading={anchor.enterReading}
                 />
               );
             }
@@ -295,7 +298,10 @@ export const MessageBubble = memo(function MessageBubble({
                     {onUnfoldSummary && !streaming && (
                       <button
                         type="button"
-                        onClick={() => onUnfoldSummary(message.id)}
+                        onClick={() => {
+                          anchor.enterReading();
+                          onUnfoldSummary(message.id);
+                        }}
                         className="mio-tactile cursor-pointer rounded-full bg-[var(--mio-accent-soft)]/80 px-2.5 py-0.5 text-[11px] font-medium text-[var(--mio-accent-soft-fg)]"
                       >
                         展开原文
@@ -323,9 +329,10 @@ export const MessageBubble = memo(function MessageBubble({
                 <button
                   key={`d-${idx}`}
                   type="button"
-                  onClick={() =>
-                    setPreviewDeliverable({ path: part.path, description: part.description })
-                  }
+                  onClick={() => {
+                    anchor.enterReading();
+                    setPreviewDeliverable({ path: part.path, description: part.description });
+                  }}
                   className="mio-slot-inset mio-pressable my-2 flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-[12px] px-3.5 py-2.5 text-left text-[12.5px]"
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
@@ -386,15 +393,25 @@ export const MessageBubble = memo(function MessageBubble({
         />
       )}
 
-      {!streaming && (
-        <div className="flex select-none items-center gap-1.5 px-1 text-[12px] text-[var(--mio-text-muted)]">
-          {/* 多版本切换器常显（绝不藏在 hover 里，一眼可见当前版本） */}
+      {/* 1:1 对齐安卓 §3.9 同高占位：流式期保留等高 28px 占位，落库同帧换装高度增量 = 0px */}
+      {streaming ? (
+        <div
+          aria-hidden="true"
+          data-streaming-footer-placeholder="true"
+          className="pointer-events-none h-7 select-none"
+        />
+      ) : (
+        <div className="flex min-h-7 select-none items-center gap-1.5 px-1 text-[12px] text-[var(--mio-text-muted)]">
+          {/* 多版本切换器常显（绝不藏在 hover 里，一眼可见当前版本；切换版本先锁阅读态防跳底） */}
           {!isSummaryMsg && versionList && versionIdx >= 0 && onSelectVersion && (
             <div className="mio-slot-pill inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5">
               <button
                 type="button"
                 disabled={versionIdx <= 0}
-                onClick={() => onSelectVersion(versionList[versionIdx - 1])}
+                onClick={() => {
+                  anchor.enterReading();
+                  onSelectVersion(versionList[versionIdx - 1]);
+                }}
                 className="cursor-pointer p-0.5 disabled:opacity-35"
                 aria-label="上一版本"
               >
@@ -406,7 +423,10 @@ export const MessageBubble = memo(function MessageBubble({
               <button
                 type="button"
                 disabled={versionIdx >= versionList.length - 1}
-                onClick={() => onSelectVersion(versionList[versionIdx + 1])}
+                onClick={() => {
+                  anchor.enterReading();
+                  onSelectVersion(versionList[versionIdx + 1]);
+                }}
                 className="cursor-pointer p-0.5 disabled:opacity-35"
                 aria-label="下一版本"
               >

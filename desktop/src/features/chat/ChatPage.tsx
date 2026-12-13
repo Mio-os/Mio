@@ -28,6 +28,7 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
   const viewMode = useNavStore((s) => s.sessionViewMode);
   const setViewMode = useNavStore((s) => s.setSessionViewMode);
   const [composerHeight, setComposerHeight] = useState(128);
+  const [sendSignal, setSendSignal] = useState(0);
   const chatStageRef = useRef<HTMLDivElement>(null);
   const timelineScrollRef = useRef<HTMLDivElement>(null);
   const [visitedViews, setVisitedViews] = useState<ReadonlySet<SessionViewMode>>(
@@ -216,6 +217,7 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
         className={chatViewActive ? "mio-view-fade relative min-h-0 flex-1 overflow-hidden" : "hidden"}
       >
         <MessageTimeline
+          sessionId={chat.activeSessionId}
           messages={chat.messages}
           models={chat.models}
           selectedModelId={chat.selectedModelId}
@@ -228,6 +230,7 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
           sessionBusy={isGeneratingCurrent}
           loading={chat.loadingTimeline}
           autoFollow={prefs.autoScroll}
+          sendSignal={sendSignal}
           bottomInset={composerHeight + 36}
           visible={visible && chatViewActive}
           scrollElementRef={timelineScrollRef}
@@ -237,7 +240,10 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
           onUnfoldSummary={(summaryId) => void chat.unfoldSummary(node.client, summaryId)}
           onDelete={(id) => void chat.deleteMessage(node.client, id)}
           onSelectVersion={(vid) => void chat.selectVersion(node.client, vid)}
-          onA2uiAction={(actionText) => void chat.sendMessage(node.client, actionText)}
+          onA2uiAction={(actionText) => {
+            setSendSignal((n) => n + 1);
+            void chat.sendMessage(node.client, actionText);
+          }}
         />
 
         <ChatColumnResizeHandles
@@ -261,9 +267,15 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
           pendingQueue={chat.pendingQueue}
           onHeightChange={setComposerHeight}
           onSelectModel={(id) => void chat.selectModel(node.client, id)}
-          onSend={(text, extraParts) => chat.sendMessage(node.client, text, extraParts)}
+          onSend={(text, extraParts) => {
+            setSendSignal((n) => n + 1);
+            return chat.sendMessage(node.client, text, extraParts);
+          }}
           onEnqueue={(parts) => chat.enqueueMessage(node.client, parts)}
-          onStopAndSendPending={(pid) => chat.stopAndSendPending(node.client, pid)}
+          onStopAndSendPending={(pid) => {
+            setSendSignal((n) => n + 1);
+            return chat.stopAndSendPending(node.client, pid);
+          }}
           onPromotePending={(pid) => chat.promotePending(node.client, pid)}
           onDeletePending={(pid) => chat.deletePending(node.client, pid)}
           onStop={() => chat.stopCurrent(node.client)}
