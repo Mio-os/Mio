@@ -81,6 +81,10 @@ export { IconButton } from "./components/IconButton";
 export { ErrorBoundary } from "./components/ErrorBoundary";
 export { ContentReveal, type ContentRevealProps } from "./components/ContentReveal";
 export { ResizeHandle } from "./components/ResizeHandle";
+export {
+  ColumnResizeHandles,
+  type ColumnResizeHandlesProps,
+} from "./components/ColumnResizeHandles";
 export { AppIcons, type AppIconName } from "./icons/AppIcons";
 export { ModelBrandIcon } from "./icons/ModelBrandIcon";
 export { resolveProviderBrandAsset, type ProviderBrandAsset } from "./icons/providerBrandAssets";

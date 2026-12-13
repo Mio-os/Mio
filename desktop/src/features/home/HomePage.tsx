@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AssistantUsageSummary, ModelUsageSummary, UsageMetrics, UsageStats } from "@/api/configTypes";
 import { SegmentedPill, type SegmentedOption } from "@/designsystem/components/SegmentedPill";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { PageColumnResizeHandles } from "@/shared/layout/PageColumnResizeHandles";
 import { useChatStore } from "@/store/chatStore";
 import { useNavStore } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
@@ -137,9 +138,16 @@ export function HomePage({ visible = true }: HomePageProps) {
   const canOpenNodes = nodeStatus !== "connected";
   const showSkeleton = usageLoading && usage === null;
 
+  const stageRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+
   return (
-    <div className="mio-scroll-reserved mio-scroll-top-fade mt-[var(--mio-top-bar-inset,54px)] min-h-0 flex-1 pl-7 pr-[22px] pb-8 pt-4">
-      <div className="mx-auto flex w-full max-w-[var(--mio-page-column)] flex-col gap-6">
+    <div ref={stageRef} className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
+      <div
+        ref={scrollRef}
+        className="mio-scroll-reserved mio-scroll-top-fade mt-[var(--mio-top-bar-inset,54px)] min-h-0 flex-1 pl-7 pr-[22px] pb-8 pt-4"
+      >
+        <div className="mx-auto flex w-full max-w-[var(--mio-page-column)] flex-col gap-6">
         {/* 页内轻量顶条：右侧时间范围切换 */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="text-[13px] font-medium text-[var(--mio-text-muted)]">用量与节点总览</div>
@@ -376,6 +384,13 @@ export function HomePage({ visible = true }: HomePageProps) {
           </div>
         </div>
       </div>
+      </div>
+      <PageColumnResizeHandles
+        stageRef={stageRef}
+        scrollElementRef={scrollRef}
+        padClassName="px-7"
+        horizontalPadPx={56}
+      />
     </div>
   );
 }

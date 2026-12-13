@@ -23,6 +23,7 @@ import { hasUploadedAssistantAvatar } from "@/shared/media/assistantAvatar";
 import { useChatStore } from "@/store/chatStore";
 import { mergeCommittedMessage, shouldClearLiveReplyOnCommit } from "@/store/chatTimelineMerge";
 import { useFlowTapStore } from "@/store/flowTapStore";
+import { SETTINGS_NAV_DEFAULT_W, SETTINGS_NAV_MIN_W, useLayoutStore } from "@/store/layoutStore";
 import { useNavStore } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePageCacheStore } from "@/store/pageCacheStore";
@@ -445,5 +446,25 @@ describe("过夜全量 UI 缺陷根治回归测试（Sweep A/B/C）", () => {
     fireEvent.click(screen.getByRole("tab", { name: "插件管理" }));
     await waitFor(() => expect(screen.getAllByText("暂无")).toHaveLength(1));
     expect(onCreateLabelChange).toHaveBeenLastCalledWith("安装插件");
+  });
+
+  it("页面内容宽距与设置侧边栏宽度支持动态拖拽调整、CSS 变量同步与一键复位", () => {
+    const store = useLayoutStore.getState();
+    store.setPageColumnWidth(1360);
+    expect(useLayoutStore.getState().pageColumnWidth).toBe(1360);
+    expect(document.documentElement.style.getPropertyValue("--mio-page-column")).toBe(
+      "min(100%, 1360px)",
+    );
+
+    store.resetPageColumnWidth();
+    expect(useLayoutStore.getState().pageColumnWidth).toBeNull();
+    expect(document.documentElement.style.getPropertyValue("--mio-page-column")).toBe("");
+
+    store.setSettingsNavWidth(280);
+    expect(useLayoutStore.getState().settingsNavWidth).toBe(280);
+    store.setSettingsNavWidth(50);
+    expect(useLayoutStore.getState().settingsNavWidth).toBe(SETTINGS_NAV_MIN_W);
+    store.resetSettingsNavWidth();
+    expect(useLayoutStore.getState().settingsNavWidth).toBe(SETTINGS_NAV_DEFAULT_W);
   });
 });
