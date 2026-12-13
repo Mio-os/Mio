@@ -2,6 +2,7 @@ import { create } from "zustand";
 import type { PetAgentMood } from "@/features/pets/core/petBehaviorEngine";
 import {
   BUILTIN_PACK_ID,
+  isBuiltInPetPackId,
   type LoadedPetPack,
   type PetPackEntry,
 } from "@/features/pets/core/petPackSpec";
@@ -233,7 +234,7 @@ export const usePetStore = create<PetStoreState>((set, get) => {
     },
 
     async removePack(packId) {
-      if (packId === BUILTIN_PACK_ID) return;
+      if (isBuiltInPetPackId(packId)) return;
       set({ error: null, notice: null });
       try {
         await deletePetPack(packId);

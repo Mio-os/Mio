@@ -5,6 +5,7 @@ import {
   type LoadedPetPack,
   type PetClipId,
   type PetContentInsets,
+  type PetPackEntry,
 } from "./petPackSpec";
 
 const DEFAULT_LINES: Partial<Record<PetClipId, string[]>> = {
@@ -253,28 +254,43 @@ function drawMioBlobFrame(
   ctx.restore();
 }
 
+export type BuiltInFrameDrawer = (
+  ctx: CanvasRenderingContext2D,
+  size: number,
+  clip: PetClipId,
+  frame: number,
+  total: number,
+) => void;
+
+const BUILTIN_CLIP_SPECS: readonly [PetClipId, number, number, boolean][] = [
+  ["idle", 6, 6, true],
+  ["walk", 6, 10, true],
+  ["climb", 4, 8, true],
+  ["peek", 4, 4, true],
+  ["drag", 4, 8, true],
+  ["fall", 4, 10, true],
+  ["poke", 5, 10, false],
+  ["thinking", 6, 6, true],
+  ["working", 6, 10, true],
+  ["waiting", 4, 5, true],
+  ["done", 6, 10, false],
+  ["error", 4, 8, false],
+];
+
 /**
- * 离屏渐进生成内置默认宠「Mio 小团子」12 套状态帧：
- * - 首帧仅同步绘制 `idle` 6 帧（约 3–5ms），彻底消除首次打开伙伴页一次性绘制 59 张 Canvas 的主线程卡顿；
- * - 其余 11 套动作在浏览器空闲时间分帧预热（每片 1 组），未预热到就被点播时自动按需瞬时补绘。
+ * 通用离屏渐进内置桌宠生成器：
+ * - 首帧仅同步绘制 `idle` 6 帧，彻底消除主线程卡顿；
+ * - 其余 11 套动作在浏览器空闲时间分帧预热，未预热到就被点播时自动按需瞬时补绘。
  */
-export function buildBuiltInMioPack(edgePx = 224): LoadedPetPack {
+export function createProgressiveBuiltInPack(
+  entry: PetPackEntry,
+  lines: Partial<Record<PetClipId, string[]>>,
+  drawFrame: BuiltInFrameDrawer,
+  anchorY = 0.9,
+  edgePx = 224,
+): LoadedPetPack {
   const size = Math.max(160, Math.min(280, edgePx));
-  const specs: [PetClipId, number, number, boolean][] = [
-    ["idle", 6, 6, true],
-    ["walk", 6, 10, true],
-    ["climb", 4, 8, true],
-    ["peek", 4, 4, true],
-    ["drag", 4, 8, true],
-    ["fall", 4, 10, true],
-    ["poke", 5, 10, false],
-    ["thinking", 6, 6, true],
-    ["working", 6, 10, true],
-    ["waiting", 4, 5, true],
-    ["done", 6, 10, false],
-    ["error", 4, 8, false],
-  ];
-  const specMap = new Map(specs.map((sp) => [sp[0], sp] as const));
+  const specMap = new Map(BUILTIN_CLIP_SPECS.map((sp) => [sp[0], sp] as const));
   const clips: Partial<Record<PetClipId, LoadedPetClip>> = {};
   let firstIdleCanvas: HTMLCanvasElement | null = null;
   let disposed = false;
@@ -292,18 +308,16 @@ export function buildBuiltInMioPack(edgePx = 224): LoadedPetPack {
       canvas.width = size;
       canvas.height = size;
       const ctx = canvas.getContext("2d");
-      if (ctx) drawMioBlobFrame(ctx, size, id, i, count);
+      if (ctx) drawFrame(ctx, size, id, i, count);
       if (id === "idle" && i === 0) firstIdleCanvas = canvas;
       frames.push({ source: canvas, rect: { x: 0, y: 0, w: size, h: size } });
     }
     clips[id] = { id, frames, fps, loop };
   };
 
-  // 首帧仅同步准备 idle，零阻塞立即可绘
   ensureClip("idle");
 
-  // 其余 11 套动作逐组在空闲帧渐进生成，不抢占首屏与交互帧预算
-  const remaining = specs.slice(1).map((sp) => sp[0]);
+  const remaining = BUILTIN_CLIP_SPECS.slice(1).map((sp) => sp[0]);
   let cursor = 0;
   const scheduleNext = () => {
     if (disposed || cursor >= remaining.length) return;
@@ -329,21 +343,15 @@ export function buildBuiltInMioPack(edgePx = 224): LoadedPetPack {
   scheduleNext();
 
   return {
-    entry: {
-      id: BUILTIN_PACK_ID,
-      name: BUILTIN_PACK_NAME,
-      builtIn: true,
-      clipCount: specs.length,
-      format: "builtin",
-    },
+    entry,
     frameWidth: size,
     frameHeight: size,
-    anchor: { x: 0.5, y: 0.9 },
+    anchor: { x: 0.5, y: anchorY },
     defaultFacing: "right",
     clips,
-    declaredClips: specs.map((sp) => sp[0]),
+    declaredClips: BUILTIN_CLIP_SPECS.map((sp) => sp[0]),
     ensureClip,
-    lines: DEFAULT_LINES,
+    lines,
     contentInsets: firstIdleCanvas
       ? measureCanvasContentInsets(firstIdleCanvas)
       : { left: 0.14, top: 0.14, right: 0.14, bottom: 0.08 },
@@ -357,4 +365,21 @@ export function buildBuiltInMioPack(edgePx = 224): LoadedPetPack {
       }
     },
   };
+}
+
+/** 离屏渐进生成内置默认宠「Mio 小团子」12 套状态帧。 */
+export function buildBuiltInMioPack(edgePx = 224): LoadedPetPack {
+  return createProgressiveBuiltInPack(
+    {
+      id: BUILTIN_PACK_ID,
+      name: BUILTIN_PACK_NAME,
+      builtIn: true,
+      clipCount: BUILTIN_CLIP_SPECS.length,
+      format: "builtin",
+    },
+    DEFAULT_LINES,
+    drawMioBlobFrame,
+    0.9,
+    edgePx,
+  );
 }
