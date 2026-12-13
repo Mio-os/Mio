@@ -3,7 +3,7 @@
 use super::now_epoch_ms;
 use super::ports::DbChatPorts;
 use mio_agent::{AgentLoopError, AgentStepResult, HookEvent};
-use mio_llm::{ChatStreamRequest, PromptMessage, ToolDefinition};
+use mio_llm::{ChatStreamRequest, HttpWireTrace, PromptMessage, SharedWireTrace, ToolDefinition};
 use mio_model::{
     classify_tool_port, flow_modules, flow_phase, flow_ports, resolve_model_thinking_extra_body,
     resolve_native_web_search, resolve_video_input, LiveViewDto, Modality, NetworkLogEntry,
@@ -12,6 +12,7 @@ use mio_model::{
 use mio_session::{FlowGuard, FlowMeta};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
@@ -79,7 +80,7 @@ impl DbChatPorts {
 
         let prompt_json_opt = serde_json::to_string(messages).ok();
         let request_body_bytes = prompt_json_opt.as_ref().map(|s| s.len() as i64);
-        if let Some(prompt_json) = prompt_json_opt.clone() {
+        if let Some(prompt_json) = prompt_json_opt {
             self.trace.record_prompt_snapshot_async(
                 self.spec.session_id.clone(),
                 self.spec.run_id.clone(),
@@ -151,13 +152,16 @@ impl DbChatPorts {
         let reply_id = self.spec.reply_id.clone();
         let run_id = self.spec.run_id.clone();
         let retry_flow_hub = self.trace.flow.clone();
+        let wire_trace: SharedWireTrace = Arc::new(Mutex::new(HttpWireTrace::default()));
+        let wire_trace_for_task = wire_trace.clone();
 
         let stream_task = tokio::spawn(async move {
-            llm.stream_with_retry(
+            llm.stream_with_retry_traced(
                 &req,
                 cancel_req,
                 &retry_cfg,
                 &tx,
+                Some(wire_trace_for_task),
                 |attempt, reason, delay| {
                     retry_flow_hub.emit_meta(
                         flow_modules::PROMPT,
@@ -223,9 +227,8 @@ impl DbChatPorts {
                     step,
                     req_started_ms,
                     first_token_ms,
-                    request_body_bytes,
                     streamed_bytes,
-                    prompt_json_opt.clone(),
+                    &wire_trace,
                     "CANCELLED",
                     Some("cancelled"),
                 );
@@ -361,9 +364,8 @@ impl DbChatPorts {
                         step,
                         req_started_ms,
                         first_token_ms,
-                        request_body_bytes,
                         streamed_bytes,
-                        prompt_json_opt.clone(),
+                        &wire_trace,
                         "FAILED",
                         Some(&msg),
                     );
@@ -383,9 +385,8 @@ impl DbChatPorts {
                     step,
                     req_started_ms,
                     first_token_ms,
-                    request_body_bytes,
                     streamed_bytes,
-                    prompt_json_opt,
+                    &wire_trace,
                     "CANCELLED",
                     Some("cancelled"),
                 );
@@ -405,9 +406,8 @@ impl DbChatPorts {
                     step,
                     req_started_ms,
                     first_token_ms,
-                    request_body_bytes,
                     streamed_bytes,
-                    prompt_json_opt,
+                    &wire_trace,
                     "FAILED",
                     Some(&err_str),
                 );
@@ -427,9 +427,8 @@ impl DbChatPorts {
                     step,
                     req_started_ms,
                     first_token_ms,
-                    request_body_bytes,
                     streamed_bytes,
-                    prompt_json_opt,
+                    &wire_trace,
                     "FAILED",
                     Some(&err_str),
                 );
@@ -465,9 +464,8 @@ impl DbChatPorts {
             step,
             req_started_ms,
             first_token_ms,
-            request_body_bytes,
             streamed_bytes,
-            prompt_json_opt,
+            &wire_trace,
             "EOF",
             None,
         );
@@ -511,9 +509,8 @@ impl DbChatPorts {
         step: u32,
         started_ms: i64,
         first_ms: Option<i64>,
-        request_body_bytes: Option<i64>,
-        response_body_bytes: i64,
-        request_body: Option<String>,
+        streamed_bytes: i64,
+        wire_trace: &SharedWireTrace,
         body_status: &str,
         error: Option<&str>,
     ) {
@@ -554,24 +551,46 @@ impl DbChatPorts {
                 "status": if error.is_some() { "failed" } else { "completed" },
             }),
         );
+        let wire = wire_trace.lock().map(|g| g.clone()).unwrap_or_default();
+        let url = if wire.url.is_empty() {
+            self.provider.request_endpoint()
+        } else {
+            wire.url
+        };
+        let method = if wire.method.is_empty() {
+            "POST".to_string()
+        } else {
+            wire.method
+        };
+        let resp_bytes = if wire.response_body_bytes > 0 {
+            wire.response_body_bytes
+        } else {
+            streamed_bytes
+        };
+        let resp_code = wire
+            .response_code
+            .or(if error.is_none() { Some(200) } else { None });
+        let last_byte_at = wire
+            .last_byte_at
+            .or(if resp_bytes > 0 { Some(now) } else { None });
         self.trace.network_logs.record(
             NetworkLogEntry {
                 id: req_id.to_string(),
                 timestamp: started_ms,
-                method: "POST".to_string(),
-                url: self.provider.base_url.clone(),
-                request_headers: BTreeMap::new(),
-                request_body_bytes,
+                method,
+                url,
+                request_headers: wire.request_headers,
+                request_body_bytes: wire.request_body_bytes,
                 request_body_capture_failed: false,
-                response_code: if error.is_none() { Some(200) } else { None },
-                response_headers: BTreeMap::new(),
-                response_body: None,
-                response_body_truncated: false,
-                response_body_bytes,
+                response_code: resp_code,
+                response_headers: wire.response_headers,
+                response_body: wire.response_body,
+                response_body_truncated: wire.response_body_truncated,
+                response_body_bytes: resp_bytes,
                 response_body_done: true,
                 response_body_status: body_status.to_string(),
                 response_body_error: error.map(ToString::to_string),
-                last_byte_at: if response_body_bytes > 0 { Some(now) } else { None },
+                last_byte_at,
                 cancel_source: if body_status == "CANCELLED" {
                     Some("cancel_token".to_string())
                 } else {
@@ -581,7 +600,7 @@ impl DbChatPorts {
                 duration_ms: Some(dur_ms),
                 error: error.map(ToString::to_string),
             },
-            request_body,
+            wire.request_body,
         );
     }
 

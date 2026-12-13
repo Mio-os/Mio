@@ -7,6 +7,7 @@ pub mod multimodal;
 pub mod retry;
 pub mod types;
 pub mod util;
+pub mod wire_trace;
 
 pub use client::LlmClient;
 pub use embeddings::{EmbeddingInputType, RerankItem};
@@ -19,6 +20,7 @@ pub use types::{
     BlockKind, ChatStreamEvent, ChatStreamRequest, LlmError, NativeBlock, PromptImage,
     PromptMessage, PromptVideo, ReportedTokens, TokenUsage, ToolCall, ToolDefinition,
 };
+pub use wire_trace::{HttpWireTrace, SharedWireTrace};
 
 pub const CRATE_NAME: &str = "mio-llm";
 
@@ -475,5 +477,140 @@ data: [DONE]
         assert_eq!(spec_claude.body["tools"][0]["type"], "web_search_20250305");
         assert_eq!(spec_claude.body["tools"][0]["name"], "web_search");
         assert_eq!(spec_claude.body["tools"][0]["max_uses"], 3);
+    }
+
+    #[tokio::test]
+    async fn single_content_type_header_and_real_wire_trace_capture() {
+        use axum::http::HeaderMap;
+        use std::sync::Mutex;
+
+        let app = Router::new().route(
+            "/chat/completions",
+            post(|headers: HeaderMap| async move {
+                let ct_count = headers.get_all(header::CONTENT_TYPE).iter().count();
+                if ct_count != 1 {
+                    return (
+                        StatusCode::BAD_REQUEST,
+                        format!("Duplicate 'Content-Type' header found (count={ct_count})."),
+                    )
+                        .into_response();
+                }
+                let sse = "data: {\"choices\":[{\"delta\":{\"content\":\"OK\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n";
+                Response::builder()
+                    .status(StatusCode::OK)
+                    .header(header::CONTENT_TYPE, "text/event-stream")
+                    .body(Body::from(sse))
+                    .unwrap()
+            }),
+        );
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+
+        let mut req = sample_request(ProviderType::OpenAI, "minimax-m3.1-flash");
+        req.provider.base_url = format!("http://{addr}");
+        req.provider.api_key = "nvapi-secret-token-9999".into();
+
+        let client = LlmClient::new().unwrap();
+        let trace = Arc::new(Mutex::new(HttpWireTrace::default()));
+        let (tx, mut rx) = tokio::sync::mpsc::channel(16);
+        let res = client
+            .stream_with_retry_traced(
+                &req,
+                CancellationToken::new(),
+                &LlmRetryConfig::default(),
+                &tx,
+                Some(trace.clone()),
+                |_, _, _| {},
+            )
+            .await;
+        assert!(res.is_ok(), "expected 200 OK, got {res:?}");
+        drop(tx);
+        let mut text = String::new();
+        while let Some(ev) = rx.recv().await {
+            if let ChatStreamEvent::TextDelta(t) = ev {
+                text.push_str(&t);
+            }
+        }
+        assert_eq!(text, "OK");
+
+        let snap = trace.lock().unwrap().clone();
+        assert_eq!(snap.url, format!("http://{addr}/chat/completions"));
+        assert_eq!(
+            snap.request_headers.get("authorization").map(String::as_str),
+            Some("Bearer ••••9999")
+        );
+        assert_eq!(
+            snap.request_headers.get("content-type").map(String::as_str),
+            Some("application/json")
+        );
+        let raw_body = snap.request_body.expect("wire request_body");
+        let parsed: serde_json::Value = serde_json::from_str(&raw_body).unwrap();
+        assert_eq!(parsed["model"], "minimax-m3.1-flash");
+        assert_eq!(parsed["messages"][0]["role"], "system");
+        assert_eq!(parsed["messages"][0]["content"], "You are Mio.");
+        assert!(!raw_body.contains("nativeBlocks"));
+        assert!(!raw_body.contains("blockOrder"));
+        assert_eq!(snap.response_code, Some(200));
+        assert!(snap
+            .response_body
+            .as_deref()
+            .unwrap_or_default()
+            .contains("\"content\":\"OK\""));
+    }
+
+    #[tokio::test]
+    async fn http_400_surfaces_upstream_error_detail_and_records_wire_body() {
+        use std::sync::Mutex;
+
+        let app = Router::new().route(
+            "/chat/completions",
+            post(|| async move {
+                (
+                    StatusCode::BAD_REQUEST,
+                    [(header::CONTENT_TYPE, "application/json")],
+                    r#"{"message":"Unknown parameter foo","type":"Bad Request","code":400}"#,
+                )
+                    .into_response()
+            }),
+        );
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+
+        let mut req = sample_request(ProviderType::OpenAI, "minimax-m3.1-flash");
+        req.provider.base_url = format!("http://{addr}");
+
+        let client = LlmClient::new().unwrap();
+        let trace = Arc::new(Mutex::new(HttpWireTrace::default()));
+        let (tx, _rx) = tokio::sync::mpsc::channel(16);
+        let err = client
+            .stream_with_retry_traced(
+                &req,
+                CancellationToken::new(),
+                &LlmRetryConfig::default(),
+                &tx,
+                Some(trace.clone()),
+                |_, _, _| {},
+            )
+            .await
+            .unwrap_err();
+        let msg = err.to_string();
+        assert!(msg.contains("400"), "missing 400 in {msg}");
+        assert!(msg.contains("Unknown parameter foo"), "missing detail in {msg}");
+
+        let snap = trace.lock().unwrap().clone();
+        assert_eq!(snap.response_code, Some(400));
+        assert!(snap
+            .response_body
+            .as_deref()
+            .unwrap_or_default()
+            .contains("Unknown parameter foo"));
     }
 }
