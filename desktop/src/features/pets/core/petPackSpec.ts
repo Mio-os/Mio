@@ -1,8 +1,23 @@
 export const MIO_PET_SCHEMA = "mio-pet-v1";
 export const BUILTIN_PACK_ID = "builtin:mio_blob";
 export const BUILTIN_PACK_NAME = "Mio 小团子";
+export const BUILTIN_NEON_CAT_ID = "builtin:neon_cat";
+export const BUILTIN_NEON_CAT_NAME = "霓虹黑猫";
+export const BUILTIN_GHOST_CAT_ID = "builtin:ghost_cat";
+export const BUILTIN_GHOST_CAT_NAME = "幽灵小猫";
 export const MAX_PET_ZIP_BYTES = 64 * 1024 * 1024; // 64 MiB（对齐安卓）
 export const MAX_PET_ZIP_ENTRIES = 512;
+
+export const BUILTIN_PET_PACK_ENTRIES: readonly PetPackEntry[] = [
+  { id: BUILTIN_PACK_ID, name: BUILTIN_PACK_NAME, builtIn: true, clipCount: 12, format: "builtin" },
+  { id: BUILTIN_NEON_CAT_ID, name: BUILTIN_NEON_CAT_NAME, builtIn: true, clipCount: 12, format: "builtin" },
+  { id: BUILTIN_GHOST_CAT_ID, name: BUILTIN_GHOST_CAT_NAME, builtIn: true, clipCount: 12, format: "builtin" },
+];
+
+export function isBuiltInPetPackId(packId: string | null | undefined): boolean {
+  if (!packId) return true;
+  return BUILTIN_PET_PACK_ENTRIES.some((entry) => entry.id === packId);
+}
 
 export type PetClipId =
   | "idle"

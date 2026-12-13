@@ -1,8 +1,13 @@
 import { unzipSync } from "fflate";
+import { buildBuiltInGhostCatPack } from "./builtInGhostCatPack";
 import { buildBuiltInMioPack, measureCanvasContentInsets } from "./builtInMioPack";
+import { buildBuiltInNeonCatPack } from "./builtInNeonCatPack";
 import {
+  BUILTIN_GHOST_CAT_ID,
+  BUILTIN_NEON_CAT_ID,
   BUILTIN_PACK_ID,
-  BUILTIN_PACK_NAME,
+  BUILTIN_PET_PACK_ENTRIES,
+  isBuiltInPetPackId,
   MAX_PET_ZIP_BYTES,
   MAX_PET_ZIP_ENTRIES,
   normalizeZipEntryPath,
@@ -130,14 +135,8 @@ async function decodeImage(bytes: Uint8Array, path: string): Promise<ImageBitmap
 }
 
 export async function listPetPacks(): Promise<PetPackEntry[]> {
-  const builtIn: PetPackEntry = {
-    id: BUILTIN_PACK_ID,
-    name: BUILTIN_PACK_NAME,
-    builtIn: true,
-    clipCount: 12,
-    format: "builtin",
-  };
-  if (typeof indexedDB === "undefined") return [builtIn];
+  const builtIns: PetPackEntry[] = [...BUILTIN_PET_PACK_ENTRIES];
+  if (typeof indexedDB === "undefined") return builtIns;
   try {
     const db = await openPackDb();
     const stored = await new Promise<StoredZipPack[]>((resolve, reject) => {
@@ -155,9 +154,9 @@ export async function listPetPacks(): Promise<PetPackEntry[]> {
         clipCount: s.clipCount,
         format: s.format,
       }));
-    return [builtIn, ...custom];
+    return [...builtIns, ...custom];
   } catch {
-    return [builtIn];
+    return builtIns;
   }
 }
 
@@ -193,7 +192,7 @@ export async function importPetPackZip(file: File): Promise<PetPackEntry> {
 }
 
 export async function deletePetPack(packId: string): Promise<void> {
-  if (packId === BUILTIN_PACK_ID) return;
+  if (isBuiltInPetPackId(packId)) return;
   const db = await openPackDb();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, "readwrite");
@@ -206,6 +205,12 @@ export async function deletePetPack(packId: string): Promise<void> {
 export async function loadPetPack(packId: string): Promise<LoadedPetPack> {
   if (!packId || packId === BUILTIN_PACK_ID) {
     return buildBuiltInMioPack();
+  }
+  if (packId === BUILTIN_NEON_CAT_ID) {
+    return buildBuiltInNeonCatPack();
+  }
+  if (packId === BUILTIN_GHOST_CAT_ID) {
+    return buildBuiltInGhostCatPack();
   }
   const db = await openPackDb();
   const record = await new Promise<StoredZipPack | undefined>((resolve, reject) => {
