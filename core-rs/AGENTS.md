@@ -1,0 +1,22 @@
+# core-rs/AGENTS.md — Rust 正式无头真核规约
+
+> 本目录是 Mio 全异步 Rust 无头真核 Workspace，成员清单以 [Cargo.toml](Cargo.toml) 为唯一真相源。
+
+## 验证命令
+
+```powershell
+cd core-rs
+cargo check --workspace
+cargo test --workspace
+cargo test -p <crate-name>
+```
+
+## 硬红线
+
+1. **公共核零平台分支**：`crates/*` 严禁写 OS 私有业务分支；所有宿主机能力（密钥链、浏览器、UI 自动化、沙箱、JNI 桥等）放进 `platforms/<os>/`（统一命名 `mio-platform-<os>`），启动时经 `PlatformAdapters` 注入。
+2. **与 JVM 核 100% 互通**：`/api/v1/*` HTTP/SSE 协议、`enc:v1:` AES-256-GCM 密钥落盘格式、5 个 SQLite 库（`mio.db` / `usage.db` / `knowledge.db` / `memory.db` / `runtime.db`）的表结构与 `PRAGMA` 必须与 `core/*` 保持字节级兼容。
+3. **双部署形态**：
+   - 桌面端（Win/macOS/Linux）：优先作为 Tauri 2 Sidecar 独立进程拉起 `mio-server-rs --host 127.0.0.1 --port 0 --token <rand> --ready-json`；
+   - 移动端（Android/iOS/HarmonyOS）：经 `crates/mio-ffi`（C-ABI / JNI `.so`）同进程直嵌。
+4. **行数门禁**：生产 `.rs` 600 行提醒 / **800 行硬门**（不含 `#[cfg(test)]`：跨多域必拆，单职责稳定文件可整留）；测试 `.rs` 800 行硬门。
+5. **契约同步**：改动协议路由、SSE 事件或表结构时，同任务更新 `design/docs/Client-Server协议与API契约.md` 与对应活文档。
