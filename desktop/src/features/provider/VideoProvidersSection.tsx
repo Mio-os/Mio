@@ -6,7 +6,6 @@ import {
   ConfirmDialog,
   DANGER_BTN_CLS,
   DetailPanelHeader,
-  EmptyState,
   EntityIcon,
   FIELD_CLS,
   FieldLabel,
@@ -198,6 +197,7 @@ export function VideoProvidersSection({ createSignal }: VideoProvidersSectionPro
 
       <MasterDetailLayout
         listTitle={`视频渠道（${list.length}）`}
+        emptyIcon="Video"
         listEmpty={list.length === 0}
         listContent={list.map((item) => (
           <ListRow
@@ -215,11 +215,7 @@ export function VideoProvidersSection({ createSignal }: VideoProvidersSectionPro
           />
         ))}
         detailContent={
-          !draft ? (
-            <CardGroup>
-              <EmptyState className="py-12" />
-            </CardGroup>
-          ) : (
+          !draft ? null : (
             <CardGroup bodyClassName="flex flex-col gap-3.5">
               <DetailPanelHeader
                 leading={

@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
+import type { AppIconName } from "../icons/AppIcons";
 import { EmptyState } from "./EmptyState";
 
 export interface MasterDetailLayoutProps {
@@ -8,12 +9,18 @@ export interface MasterDetailLayoutProps {
   listTitleAction?: ReactNode;
   /** 左小栏顶部可选筛选/搜索区 */
   listTop?: ReactNode;
-  /** 左小栏列表条目；为空时自动显示全站居中「暂无」 */
+  /** 左小栏列表条目；为空时自动显示全站居中 `<EmptyState />` */
   listContent: ReactNode;
-  /** 明确声明左小栏是否为空（true 时自动渲染居中 `<EmptyState />`） */
+  /** 明确声明左小栏是否为空（true 且无右侧内容时自动收拢为单块画布空态，杜绝左右双「暂无」） */
   listEmpty?: boolean;
-  /** 右侧主工作区内容 */
-  detailContent: ReactNode;
+  /** 右侧主工作区内容；传入 null/undefined 表示当前未选中或未处于新建态 */
+  detailContent?: ReactNode;
+  /** 面板级空态中心图标（原版 Mio 矢量） */
+  emptyIcon?: AppIconName;
+  /** 面板级空态主文案，默认「暂无」 */
+  emptyLabel?: string;
+  /** 面板级空态下方可选克制次级操作或状态胶囊 */
+  emptyAction?: ReactNode;
   /** 左小栏宽度（px），默认 244px，窄屏自动单列上下排布 */
   leftWidth?: number;
   /** 列表容器追加样式 */
@@ -23,8 +30,10 @@ export interface MasterDetailLayoutProps {
 
 /**
  * 全站唯一标准主从双栏骨架（对齐 Linear / macOS Settings 双栏范式）：
- * - 左栏标题内嵌于卡片顶栏，彻底消除左右两栏高度错位；
- * - 左侧固定窄栏 sticky 展示可选列表，右侧原位承接详情/编辑表单，零模态编辑弹窗。
+ * - 列表为空且无新建/详情内容时，自动收拢为单一完整空态卡片（图标徽标 + 居中「暂无」），
+ *   彻底杜绝左右两个空盒子对瞪与底边一高一矮的问题；
+ * - 列表为空但正在新建第一条记录时，自动隐藏左侧空盒，让新建表单干净铺满主工作区；
+ * - 列表非空时左侧固定窄栏 sticky 展示可选项，右侧原位承接详情/编辑表单，零模态编辑弹窗。
  */
 export function MasterDetailLayout({
   listTitle,
@@ -33,10 +42,33 @@ export function MasterDetailLayout({
   listContent,
   listEmpty = false,
   detailContent,
+  emptyIcon,
+  emptyLabel,
+  emptyAction,
   leftWidth = 244,
   listBodyClassName,
   className,
 }: MasterDetailLayoutProps) {
+  const hasDetail = detailContent !== null && detailContent !== undefined && detailContent !== false;
+
+  if (listEmpty && !listTop) {
+    if (!hasDetail) {
+      return (
+        <section
+          className={`mio-slot-card flex min-h-[260px] w-full flex-col overflow-hidden rounded-[15px] ${className ?? ""}`.trim()}
+        >
+          <EmptyState
+            size="panel"
+            icon={emptyIcon}
+            label={emptyLabel}
+            action={emptyAction}
+          />
+        </section>
+      );
+    }
+    return <div className={`min-w-0 ${className ?? ""}`.trim()}>{detailContent}</div>;
+  }
+
   const style = { "--mio-md-left": `${leftWidth}px` } as CSSProperties;
   return (
     <div
@@ -62,7 +94,15 @@ export function MasterDetailLayout({
         </div>
       </section>
 
-      <div className="min-w-0">{detailContent}</div>
+      <div className="min-w-0">
+        {hasDetail ? (
+          detailContent
+        ) : (
+          <section className="mio-slot-card flex min-h-[260px] w-full flex-col overflow-hidden rounded-[15px]">
+            <EmptyState size="panel" icon={emptyIcon} label={emptyLabel} />
+          </section>
+        )}
+      </div>
     </div>
   );
 }

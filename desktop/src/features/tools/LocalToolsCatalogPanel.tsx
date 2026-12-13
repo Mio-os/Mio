@@ -164,6 +164,7 @@ export function LocalToolsCatalogPanel({
       <MasterDetailLayout
         leftWidth={204}
         listTitle={`工具分组（${allGroups.length}）`}
+        emptyIcon="Tool"
         listEmpty={sections.length === 0}
         listContent={
           <div className="flex flex-col gap-2.5">
@@ -206,11 +207,7 @@ export function LocalToolsCatalogPanel({
           </div>
         }
         detailContent={
-          !activeGroup ? (
-            <CardGroup>
-              <EmptyState className="py-12" />
-            </CardGroup>
-          ) : (
+          !activeGroup ? null : (
             <CardGroup bodyClassName="flex flex-col gap-3.5">
               <DetailPanelHeader
                 leading={

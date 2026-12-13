@@ -7,7 +7,6 @@ import {
   ConfirmDialog,
   DANGER_BTN_CLS,
   DetailPanelHeader,
-  EmptyState,
   EntityCard,
   EntityIcon,
   FIELD_CLS,
@@ -218,6 +217,7 @@ export function NodesSection({ onConnect, createSignal }: NodesSectionProps) {
 
       <MasterDetailLayout
         listTitle={`已保存节点（${node.nodes.length}）`}
+        emptyIcon="Server"
         listEmpty={node.nodes.length === 0}
         listContent={node.nodes.map((item) => {
           const selected = draft?.id === item.id;
@@ -245,11 +245,7 @@ export function NodesSection({ onConnect, createSignal }: NodesSectionProps) {
           );
         })}
         detailContent={
-          !draft ? (
-            <CardGroup>
-              <EmptyState className="py-12" />
-            </CardGroup>
-          ) : (
+          !draft ? null : (
             <CardGroup bodyClassName="flex flex-col gap-4">
               <DetailPanelHeader
                 leading={<EntityIcon name={draft.name || "节点"} size={36} accent={isDraftConnected} />}

@@ -5,7 +5,6 @@ import {
   ConfirmDialog,
   DANGER_BTN_CLS,
   DetailPanelHeader,
-  EmptyState,
   FIELD_CLS,
   FieldLabel,
   GHOST_BTN_CLS,
@@ -111,7 +110,8 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
 
       <MasterDetailLayout
         listTitle={`技能（${skills.length + bundled.length}）`}
-        listEmpty={skills.length === 0 && bundled.length === 0 && selection?.kind !== "create"}
+        emptyIcon="Skill"
+        listEmpty={skills.length === 0 && bundled.length === 0}
         listContent={
           <div className="flex flex-col gap-2">
             {skills.length > 0 && (
@@ -220,11 +220,7 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
                 {selection.content || "（空内容）"}
               </pre>
             </CardGroup>
-          ) : (
-            <CardGroup>
-              <EmptyState className="py-12" />
-            </CardGroup>
-          )
+          ) : null
         }
       />
 

@@ -227,8 +227,8 @@ export function CreationGallery({
       </div>
 
       {count === 0 ? (
-        <div className="mio-slot-card flex min-h-[220px] items-center justify-center rounded-[20px]">
-          <EmptyState />
+        <div className="mio-slot-card flex min-h-[248px] items-center justify-center rounded-[20px]">
+          <EmptyState size="panel" icon={mode === "image" ? "Image" : "Video"} />
         </div>
       ) : mode === "image" ? (
         <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-4">

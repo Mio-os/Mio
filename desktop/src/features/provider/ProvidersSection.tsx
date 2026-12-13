@@ -4,7 +4,6 @@ import {
   CardGroup,
   ConfirmDialog,
   DetailPanelHeader,
-  EmptyState,
   EntityIcon,
   IconButton,
   ListRow,
@@ -342,6 +341,7 @@ export function ProvidersSection({
       <MasterDetailLayout
         leftWidth={236}
         listTitle={`提供商（${providers.length}）`}
+        emptyIcon="Model"
         listEmpty={providers.length === 0}
         listContent={providers.map((p) => {
           const active = draft?.id === p.id;
@@ -367,11 +367,7 @@ export function ProvidersSection({
           );
         })}
         detailContent={
-          !draft ? (
-            <CardGroup>
-              <EmptyState className="py-12" />
-            </CardGroup>
-          ) : editingModel ? (
+          !draft ? null : editingModel ? (
             <ModelEditorPanel
               provider={draft}
               model={editingModel}

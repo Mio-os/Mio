@@ -209,6 +209,7 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
 
       <MasterDetailLayout
         listTitle={`已安装插件（${plugins.length}）`}
+        emptyIcon="Layers"
         listEmpty={plugins.length === 0 && !staged}
         listContent={
           <>
@@ -324,11 +325,7 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
                 </button>
               </div>
             </CardGroup>
-          ) : !activePlugin ? (
-            <CardGroup>
-              <EmptyState className="py-12" />
-            </CardGroup>
-          ) : (
+          ) : !activePlugin ? null : (
             <CardGroup bodyClassName="flex flex-col gap-3.5">
               <DetailPanelHeader
                 leading={<AppIcons.Layers className="h-5 w-5 text-[var(--mio-accent)]" />}

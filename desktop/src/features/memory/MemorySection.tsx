@@ -6,7 +6,6 @@ import {
   ConfirmDialog,
   DANGER_BTN_CLS,
   DetailPanelHeader,
-  EmptyState,
   FIELD_CLS,
   FieldLabel,
   IconButton,
@@ -251,7 +250,8 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
 
       <MasterDetailLayout
         listTitle={`${scopeLabel(scope)}（${files.length}）`}
-        listEmpty={files.length === 0 && !draft?.isNew}
+        emptyIcon="Memory"
+        listEmpty={files.length === 0}
         listContent={files.map((f) => (
           <ListRow
             key={f.name}
@@ -271,11 +271,7 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
           />
         ))}
         detailContent={
-          !draft ? (
-            <CardGroup>
-              <EmptyState className="py-12" />
-            </CardGroup>
-          ) : (
+          !draft ? null : (
             <CardGroup bodyClassName="flex flex-col gap-3.5">
               <DetailPanelHeader
                 leading={<AppIcons.Memory className="h-5 w-5 text-[var(--mio-accent)]" />}

@@ -6,7 +6,6 @@ import {
   ConfirmDialog,
   DANGER_BTN_CLS,
   DetailPanelHeader,
-  EmptyState,
   EntityIcon,
   FIELD_CLS,
   FieldLabel,
@@ -237,6 +236,7 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
 
       <MasterDetailLayout
         listTitle={`${targetVoiceKind === "ASR" ? "ASR 渠道" : "TTS 渠道"}（${scopedVoices.length}）`}
+        emptyIcon="Speak"
         listEmpty={scopedVoices.length === 0}
         listContent={scopedVoices.map((v) => (
           <ListRow
@@ -257,11 +257,7 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
           />
         ))}
         detailContent={
-          !draft ? (
-            <CardGroup>
-              <EmptyState className="py-12" />
-            </CardGroup>
-          ) : (
+          !draft ? null : (
             <CardGroup bodyClassName="flex flex-col gap-3.5">
               <DetailPanelHeader
                 leading={

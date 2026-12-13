@@ -3,7 +3,6 @@ import type { RegexGroupWithCount, RegexScript, TavernPreset } from "@/api/confi
 import {
   CardGroup,
   ConfirmDialog,
-  EmptyState,
   FIELD_CLS,
   GHOST_BTN_CLS,
   IconButton,
@@ -208,6 +207,7 @@ export function PromptsSection({
       {tab === "presets" ? (
         <MasterDetailLayout
           listTitle={`提示预设（${presets.length}）`}
+          emptyIcon="Preset"
           listEmpty={presets.length === 0}
           listContent={presets.map((p) => {
             const isBuiltin = BUILTIN_PRESET_IDS.has(p.id);
@@ -233,11 +233,7 @@ export function PromptsSection({
             );
           })}
           detailContent={
-            !editingPreset ? (
-              <CardGroup>
-                <EmptyState className="py-12" />
-              </CardGroup>
-            ) : (
+            !editingPreset ? null : (
               <PresetEditorPanel
                 preset={editingPreset}
                 isBuiltin={BUILTIN_PRESET_IDS.has(editingPreset.id)}
@@ -372,6 +368,7 @@ export function PromptsSection({
 
           <MasterDetailLayout
             listTitle={`显示正则（${filteredRegexes.length}）`}
+            emptyIcon="Preset"
             listEmpty={filteredRegexes.length === 0}
             listContent={filteredRegexes.map((r) => (
               <ListRow
@@ -392,11 +389,7 @@ export function PromptsSection({
               />
             ))}
             detailContent={
-              !editingRegex ? (
-                <CardGroup>
-                  <EmptyState className="py-12" />
-                </CardGroup>
-              ) : (
+              !editingRegex ? null : (
                 <RegexEditorPanel
                   script={editingRegex.script}
                   isNew={editingRegex.isNew}

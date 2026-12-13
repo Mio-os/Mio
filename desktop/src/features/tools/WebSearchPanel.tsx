@@ -171,6 +171,7 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
 
       <MasterDetailLayout
         listTitle={`搜索引擎（${services.length}）`}
+        emptyIcon="Browser"
         listEmpty={services.length === 0}
         listContent={services.map((svc) => {
           const title = svc.displayName || svc.toolName || svc.id;
@@ -200,11 +201,7 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
           );
         })}
         detailContent={
-          !draft ? (
-            <CardGroup>
-              <EmptyState className="py-12" />
-            </CardGroup>
-          ) : (
+          !draft ? null : (
             <CardGroup bodyClassName="flex flex-col gap-3.5">
               <DetailPanelHeader
                 leading={<AppIcons.Browser className="h-5 w-5 text-[var(--mio-accent)]" />}

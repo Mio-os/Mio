@@ -183,7 +183,8 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
 
       <MasterDetailLayout
         listTitle={`知识库（${bases.length}）`}
-        listEmpty={bases.length === 0 && !creating}
+        emptyIcon="Knowledge"
+        listEmpty={bases.length === 0}
         listContent={bases.map((b) => (
           <ListRow
             key={b.id}
@@ -196,11 +197,7 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
           />
         ))}
         detailContent={
-          !configDraft ? (
-            <CardGroup>
-              <EmptyState className="py-12" />
-            </CardGroup>
-          ) : (
+          !configDraft ? null : (
             <CardGroup bodyClassName="flex flex-col gap-4">
               <DetailPanelHeader
                 leading={<AppIcons.Knowledge className="h-5 w-5 text-[var(--mio-accent)]" />}

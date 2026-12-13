@@ -5,7 +5,6 @@ import {
   CardGroup,
   ConfirmDialog,
   DetailPanelHeader,
-  EmptyState,
   GHOST_BTN_CLS,
   IconButton,
   ListRow,
@@ -204,6 +203,7 @@ export function AutomationSection({ createSignal }: AutomationSectionProps) {
       <MasterDetailLayout
         leftWidth={260}
         listTitle={`定时任务（${tasks.length}）`}
+        emptyIcon="Schedule"
         listEmpty={tasks.length === 0}
         listContent={tasks.map((t) => {
           const active = !creatingTask && t.id === selected?.id;
@@ -315,11 +315,7 @@ export function AutomationSection({ createSignal }: AutomationSectionProps) {
                 />
               </div>
             </CardGroup>
-          ) : (
-            <CardGroup>
-              <EmptyState className="py-12" />
-            </CardGroup>
-          )
+          ) : null
         }
       />
 
