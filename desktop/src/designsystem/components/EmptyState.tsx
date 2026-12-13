@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { AppIcons, type AppIconName } from "../icons/AppIcons";
+import { AppIcon } from "../icons/AppIcon";
+import { type AppIconName } from "../icons/AppIcons";
 
 interface EmptyStateProps {
   label?: string;
@@ -20,16 +21,14 @@ export function EmptyState({
   action,
   className = "",
 }: EmptyStateProps) {
-  const Icon = icon ? AppIcons[icon] : null;
-
   if (size === "panel") {
     return (
       <div
         className={`flex min-h-[248px] w-full flex-1 select-none flex-col items-center justify-center gap-3 px-6 py-14 text-center ${className}`.trim()}
       >
-        {Icon && (
+        {icon && (
           <span className="flex h-12 w-12 items-center justify-center rounded-[14px] border border-[var(--mio-accent)]/15 bg-[var(--mio-accent-soft)]/30 text-[var(--mio-accent)]/85">
-            <Icon className="h-[22px] w-[22px]" />
+            <AppIcon name={icon} size="xl" />
           </span>
         )}
         <span className="text-[13.5px] font-medium tracking-[0.01em] text-[var(--mio-text-muted)]">
@@ -40,7 +39,7 @@ export function EmptyState({
     );
   }
 
-  if (!Icon && !action) {
+  if (!icon && !action) {
     return (
       <div
         className={`flex min-h-[44px] w-full flex-1 select-none items-center justify-center text-center text-[13px] text-[var(--mio-text-muted)] ${className}`.trim()}
@@ -54,7 +53,7 @@ export function EmptyState({
     <div
       className={`flex min-h-[44px] w-full flex-1 select-none flex-col items-center justify-center gap-2 text-center text-[13px] text-[var(--mio-text-muted)] ${className}`.trim()}
     >
-      {Icon && <Icon className="h-4 w-4 text-[var(--mio-text-muted)]/75" />}
+      {icon && <AppIcon name={icon} size="sm" className="text-[var(--mio-text-muted)]/75" />}
       <span>{label}</span>
       {action && <div className="mt-0.5 flex items-center justify-center">{action}</div>}
     </div>

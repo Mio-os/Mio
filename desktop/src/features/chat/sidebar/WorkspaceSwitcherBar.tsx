@@ -1,13 +1,15 @@
 import { useMemo, useRef, useState } from "react";
 import type { HostDirectoryListing, HostDirectoryRoots } from "@/api/configTypes";
 import type { Workspace } from "@/api/types";
-import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
-import { EmptyState } from "@/designsystem/components/EmptyState";
-import { EntityIcon } from "@/designsystem/components/EntityIcon";
-import { HostDirectoryBrowserPanel } from "@/shared/hostfs/HostDirectoryBrowserPanel";
-import { IconButton } from "@/designsystem/components/IconButton";
-import { ModalDialog } from "@/designsystem/components/ModalDialog";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
+import {
+  AppIcons,
+  ConfirmDialog,
+  EmptyState,
+  EntityIcon,
+  IconButton,
+  ModalDialog,
+} from "@/designsystem";
+import { HostDirectoryBrowserPanel } from "@/shared";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 

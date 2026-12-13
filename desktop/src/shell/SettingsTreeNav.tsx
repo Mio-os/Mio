@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { hasNodeCapability } from "@/api/capabilities";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { AppIcons } from "@/designsystem";
 import {
   SETTINGS_ROUTE_TREE,
   findSettingsSectionLabel,

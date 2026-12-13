@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { SettingsSubTabs, type SegmentedOption } from "@/designsystem";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { AppIcons, SettingsSubTabs, type SegmentedOption } from "@/designsystem";
 import { useNavStore } from "@/store/navStore";
 import {
   PreferenceChatPanel,

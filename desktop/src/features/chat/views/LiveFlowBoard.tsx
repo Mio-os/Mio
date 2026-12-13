@@ -1,8 +1,7 @@
+import { AppIcons, IconButton, Surface } from "@/designsystem";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FlowModuleId, FlowSignal } from "@/api/flowTypes";
 import type { ChatSession } from "@/api/types";
-import { IconButton } from "@/designsystem/components/IconButton";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
 import type {
   ContextBusChannel,
   ContextBusSlice,
@@ -17,6 +16,7 @@ import {
   type PatchbaySelection,
 } from "./flowPatchbayLayout";
 import { LiveFlowCard } from "./LiveFlowCard";
+import "./liveFlow.css";
 
 export { FLOW_MODULE_META } from "./flowMeta";
 
@@ -200,7 +200,7 @@ export function LiveFlowBoard({
   );
 
   return (
-    <div
+    <Surface
       ref={viewportRef}
       onWheel={handleWheel}
       onPointerDown={handlePointerDown}
@@ -211,7 +211,7 @@ export function LiveFlowBoard({
         if ((e.target as HTMLElement).dataset.canvasBg === "true") onSelect(null);
       }}
       data-canvas-bg="true"
-      className={`mio-slot-card mio-flow-dot-grid relative min-h-0 flex-1 overflow-hidden rounded-[16px] ${
+      slot="card" className={`mio-flow-dot-grid relative min-h-0 flex-1 overflow-hidden rounded-[16px] ${
         dragging ? "cursor-grabbing" : "cursor-grab"
       }`}
     >
@@ -357,7 +357,7 @@ export function LiveFlowBoard({
       </div>
 
       {/* 左下角：轻量色标图例 */}
-      <div className="mio-slot-pill pointer-events-none absolute bottom-3 left-3 flex flex-wrap items-center gap-3 rounded-full px-3 py-1 text-[10.5px] text-[var(--mio-text-muted)]">
+      <Surface slot="pill" className="pointer-events-none absolute bottom-3 left-3 flex flex-wrap items-center gap-3 rounded-full px-3 py-1 text-[10.5px] text-[var(--mio-text-muted)]">
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2 w-2 rounded-full bg-[var(--mio-flow-thinking)]" />
           思考轨
@@ -378,10 +378,10 @@ export function LiveFlowBoard({
           <span className="h-2 w-2 rounded-full bg-[var(--mio-flow-wait)]" />
           审批/等待
         </span>
-      </div>
+      </Surface>
 
       {/* 右下角：缩放与自适应居中胶囊 */}
-      <div className="mio-slot-pill absolute right-3 bottom-3 flex items-center gap-0.5 rounded-full px-1.5 py-0.5">
+      <Surface slot="pill" className="absolute right-3 bottom-3 flex items-center gap-0.5 rounded-full px-1.5 py-0.5">
         <IconButton
           label="缩小画布"
           size="sm"
@@ -410,7 +410,7 @@ export function LiveFlowBoard({
         >
           <AppIcons.Add className="h-3.5 w-3.5" />
         </IconButton>
-      </div>
-    </div>
+      </Surface>
+    </Surface>
   );
 }

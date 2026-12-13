@@ -1,3 +1,4 @@
+import { resolvePetPackSpriteUrl } from "@/designsystem";
 import { measureCanvasContentInsets } from "./builtInMioPack";
 import {
   BUILTIN_GHOST_CAT_ID,
@@ -63,7 +64,7 @@ async function loadBuiltInSpritePack(
   lines: Partial<Record<PetClipId, string[]>>,
   defaultFacing: "left" | "right",
 ): Promise<LoadedPetPack> {
-  const url = `${import.meta.env.BASE_URL}pet_packs/${assetFile}`;
+  const url = resolvePetPackSpriteUrl(assetFile);
   const img = await loadHtmlImage(url);
   const cellW = Math.max(1, Math.floor(img.naturalWidth / SHEET_COLS));
   const cellH = Math.max(1, Math.floor(img.naturalHeight / SHEET_ROWS));

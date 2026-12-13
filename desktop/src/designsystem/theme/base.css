@@ -1,0 +1,134 @@
+/* Mio 桌面端全局基础重置、原生选区纪律、键盘焦点护栏与滚动条体系 */
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--mio-bg);
+  color: var(--mio-text);
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: background-color 240ms ease, color 200ms ease;
+}
+
+/* 桌面端原生选区铁律：外壳与背景默认禁止拖选，仅对正文、思考、代码、日志与输入框放行 */
+input,
+textarea,
+pre,
+[contenteditable="true"],
+.select-text,
+.mio-markdown,
+.mio-markdown *,
+.mio-selectable,
+.mio-selectable * {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--mio-accent) 28%, transparent);
+  color: inherit;
+}
+
+/* 桌面端按钮焦点收口：彻底接管 WebView2 原生粗黑框，仅 Tab 键盘导航显示柔和主题光环 */
+button:focus,
+button:focus-visible,
+[role="button"]:focus,
+[role="button"]:focus-visible,
+a:focus,
+a:focus-visible,
+summary:focus,
+summary:focus-visible,
+[tabindex]:focus,
+[tabindex]:focus-visible {
+  outline: none;
+}
+
+:root[data-keyboard-nav="true"] button:focus-visible,
+:root[data-keyboard-nav="true"] [role="button"]:focus-visible,
+:root[data-keyboard-nav="true"] a:focus-visible,
+:root[data-keyboard-nav="true"] summary:focus-visible,
+:root[data-keyboard-nav="true"] [tabindex]:focus-visible {
+  outline: 1.5px solid color-mix(in srgb, var(--mio-accent) 48%, transparent);
+  outline-offset: 2px;
+}
+
+.font-mono {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 纯 CSS 明暗响应式单色/双变体品牌图标（零 JS 订阅，React.memo 内部切换主题即刻生效） */
+:root[data-mode="dark"] .mio-monochrome-icon {
+  filter: invert(1);
+}
+:root[data-mode="dark"] .mio-light-only {
+  display: none;
+}
+:root:not([data-mode="dark"]) .mio-dark-only {
+  display: none;
+}
+
+/* 细腻滚动条（全局基线） */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--mio-text-muted) 24%, transparent);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--mio-text-muted) 44%, transparent);
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* 顶栏下方内容滚动区顶部微羽化遮罩（不遮挡右侧滚动条，彻底杜绝内容穿入顶栏双凸耳与窗口三键） */
+.mio-scroll-top-fade {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0px, black 14px);
+  mask-image: linear-gradient(to bottom, transparent 0px, black 14px);
+}
+
+/* 侧边栏/紧凑浮层无滚动条（保留滚轮与触控板顺滑滚动，零占宽、零横向抖动） */
+.mio-scroll-hidden {
+  scrollbar-width: none;
+}
+.mio-scroll-hidden::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+/* 主内容区隐身占位滚动条（恒定预留 6px 透明轨道，内容展开可滚时 0px 横移；悬停才柔和显形） */
+.mio-scroll-reserved {
+  overflow-y: scroll;
+}
+.mio-scroll-reserved::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.mio-scroll-reserved::-webkit-scrollbar-track {
+  background: transparent;
+}
+.mio-scroll-reserved::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 999px;
+}
+.mio-scroll-reserved:hover::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--mio-text-muted) 28%, transparent);
+}
+.mio-scroll-reserved::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--mio-text-muted) 48%, transparent);
+}

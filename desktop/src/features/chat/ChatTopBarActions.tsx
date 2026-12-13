@@ -1,10 +1,9 @@
 import { useState } from "react";
-import { showToast } from "@/designsystem";
-import { IconButton } from "@/designsystem/components/IconButton";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { isCanonicalLocalToolGroup } from "@/shared/tools/localToolMeta";
+import { useShallow } from "zustand/react/shallow";
+import { AppIcons, IconButton, showToast } from "@/designsystem";
+import { isCanonicalLocalToolGroup } from "@/shared";
 import { resolveEffectiveSessionConfig, resolveThinkingConfig, useChatStore } from "@/store/chatStore";
-import { useNavStore } from "@/store/navStore";
+import { SESSION_VIEW_ROUTES, useNavStore } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePageCacheStore } from "@/store/pageCacheStore";
 import { BackgroundCenterPopover } from "./background/BackgroundCenterPopover";
@@ -27,7 +26,18 @@ export function ChatTopBarLeftActions({
   buttonSize?: number;
   iconSize?: number;
 }) {
-  const chat = useChatStore();
+  const chat = useChatStore(
+    useShallow((s) => ({
+      activeSessionId: s.activeSessionId,
+      sessions: s.sessions,
+      globalConfig: s.globalConfig,
+      activeWorkspaceId: s.activeWorkspaceId,
+      workspaces: s.workspaces,
+      generatingSessions: s.generatingSessions,
+      sidebarOpen: s.sidebarOpen,
+      setSidebarOpen: s.setSidebarOpen,
+    })),
+  );
   const viewMode = useNavStore((s) => s.sessionViewMode);
   const setViewMode = useNavStore((s) => s.setSessionViewMode);
   const openPopover = useNavStore((s) => s.chatTopPopover);
@@ -103,30 +113,18 @@ export function ChatTopBarLeftActions({
           className="relative rounded-full"
         >
           <span style={icoStyle} className="relative inline-flex items-center justify-center">
-            <AppIcons.ViewChat
-              style={icoStyle}
-              className={`absolute inset-0 transition-all duration-150 ${
-                viewMode === "chat" ? "scale-100 opacity-100" : "scale-75 opacity-0"
-              }`}
-            />
-            <AppIcons.ViewObserver
-              style={icoStyle}
-              className={`absolute inset-0 transition-all duration-150 ${
-                viewMode === "observer" ? "scale-100 opacity-100" : "scale-75 opacity-0"
-              }`}
-            />
-            <AppIcons.ViewTrace
-              style={icoStyle}
-              className={`absolute inset-0 transition-all duration-150 ${
-                viewMode === "trace" ? "scale-100 opacity-100" : "scale-75 opacity-0"
-              }`}
-            />
-            <AppIcons.ViewStats
-              style={icoStyle}
-              className={`absolute inset-0 transition-all duration-150 ${
-                viewMode === "stats" ? "scale-100 opacity-100" : "scale-75 opacity-0"
-              }`}
-            />
+            {SESSION_VIEW_ROUTES.map((item) => {
+              const Icon = AppIcons[item.icon];
+              return (
+                <Icon
+                  key={item.id}
+                  style={icoStyle}
+                  className={`absolute inset-0 transition-all duration-150 ${
+                    viewMode === item.id ? "scale-100 opacity-100" : "scale-75 opacity-0"
+                  }`}
+                />
+              );
+            })}
           </span>
           {isGeneratingCurrent && (
             <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--mio-accent)]" />
@@ -157,8 +155,29 @@ export function ChatTopBarRightActions({
   buttonSize?: number;
   iconSize?: number;
 }) {
-  const node = useNodeStore();
-  const chat = useChatStore();
+  const client = useNodeStore((s) => s.client);
+  const chat = useChatStore(
+    useShallow((s) => ({
+      activeSessionId: s.activeSessionId,
+      sessions: s.sessions,
+      globalConfig: s.globalConfig,
+      activeWorkspaceId: s.activeWorkspaceId,
+      workspaces: s.workspaces,
+      models: s.models,
+      selectedModelId: s.selectedModelId,
+      providers: s.providers,
+      assistants: s.assistants,
+      sessionPermission: s.sessionPermission,
+      permissionChallengeId: s.permissionChallengeId,
+      compressSession: s.compressSession,
+      selectPermission: s.selectPermission,
+      confirmPermission: s.confirmPermission,
+      cancelPermission: s.cancelPermission,
+      selectThinkingLevel: s.selectThinkingLevel,
+      selectSession: s.selectSession,
+      startNewChat: s.startNewChat,
+    })),
+  );
   const setViewMode = useNavStore((s) => s.setSessionViewMode);
   const openPopover = useNavStore((s) => s.chatTopPopover);
   const setOpenPopover = useNavStore((s) => s.setChatTopPopover);
@@ -187,14 +206,14 @@ export function ChatTopBarRightActions({
     : undefined;
 
   async function handleCompressNow() {
-    if (!node.client || compressing) return;
+    if (!client || compressing) return;
     if (!chat.activeSessionId) {
       showToast("当前尚无历史对话可压缩", "info");
       return;
     }
     setCompressing(true);
     try {
-      const res = await chat.compressSession(node.client);
+      const res = await chat.compressSession(client);
       if (res) {
         if (res.foldedCount > 0) {
           showToast(`上下文压缩完成：已折叠 ${res.foldedCount} 条消息`, "success");
@@ -233,9 +252,9 @@ export function ChatTopBarRightActions({
           enabledLocalToolCount={enabledLocalToolCount}
           permissionMode={chat.sessionPermission}
           permissionChallengeId={chat.permissionChallengeId}
-          onChangePermission={(mode) => void chat.selectPermission(node.client, mode)}
-          onConfirmPermission={() => void chat.confirmPermission(node.client)}
-          onCancelPermission={() => void chat.cancelPermission(node.client)}
+          onChangePermission={(mode) => void chat.selectPermission(client, mode)}
+          onConfirmPermission={() => void chat.confirmPermission(client)}
+          onCancelPermission={() => void chat.cancelPermission(client)}
           workspaceName={activeWorkspace?.name ?? ""}
           bindingSummary={boundAssistant}
           compressing={compressing}
@@ -252,7 +271,7 @@ export function ChatTopBarRightActions({
         modelName={activeModel ? activeModel.name || activeModel.wireId : ""}
         thinkingLevels={thinkingCfg.levels}
         thinkingIndex={thinkingCfg.selectedIndex}
-        onChangeThinking={(idx) => void chat.selectThinkingLevel(node.client, idx)}
+        onChangeThinking={(idx) => void chat.selectThinkingLevel(client, idx)}
       />
 
       <div className="relative">
@@ -277,11 +296,11 @@ export function ChatTopBarRightActions({
           sessionId={chat.activeSessionId}
           onOpenSubagent={(sub) => {
             setViewMode("chat");
-            void chat.selectSession(node.client, sub.id, sub);
+            void chat.selectSession(client, sub.id, sub);
           }}
           onOpenSessionId={(sid) => {
             setViewMode("chat");
-            void chat.selectSession(node.client, sid);
+            void chat.selectSession(client, sid);
           }}
           onActiveCountChange={setBgActiveCount}
         />

@@ -2,18 +2,18 @@ import { useEffect, useRef, useState } from "react";
 import type { AutomationTask, AutomationTrigger, TavernPreset } from "@/api/configTypes";
 import type { ModelInfo } from "@/api/types";
 import {
+  AppIcons,
+  Button,
   CardGroup,
   ConfirmDialog,
   DetailPanelHeader,
-  GHOST_BTN_CLS,
   IconButton,
   ListRow,
   MasterDetailLayout,
   StatusBanner,
   TactileSwitch,
 } from "@/designsystem";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { DisconnectedCard } from "@/shared/node/DisconnectedCard";
+import { DisconnectedCard } from "@/shared";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { AutomationEditorPanel } from "./AutomationEditorPanel";
@@ -258,8 +258,7 @@ export function AutomationSection({ createSignal }: AutomationSectionProps) {
                 subtitle={`${formatAutomationTrigger(selected.triggers[0])} · 已运行 ${selected.runCount} 次`}
                 actions={
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <button
-                      type="button"
+                    <Button
                       onClick={() =>
                         void client
                           .runAutomation(selected.id, activeSessionId ?? undefined)
@@ -269,17 +268,16 @@ export function AutomationSection({ createSignal }: AutomationSectionProps) {
                           })
                           .catch((e) => setError(String(e)))
                       }
-                      className={GHOST_BTN_CLS}
+                      variant="secondary"
                     >
                       运行
-                    </button>
-                    <button
-                      type="button"
+                    </Button>
+                    <Button
                       onClick={() => void handleToggleScope(selected)}
-                      className={GHOST_BTN_CLS}
+                      variant="secondary"
                     >
                       {selected.anchorType === "GLOBAL" ? "绑当前会话" : "转全局"}
-                    </button>
+                    </Button>
                     <IconButton label="复制任务" size="sm" onClick={() => void handleCopy(selected)}>
                       <AppIcons.Copy className="h-3.5 w-3.5" />
                     </IconButton>

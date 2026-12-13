@@ -24,8 +24,8 @@ export function TactileSwitch({
       onClick={() => onChange(!checked)}
       style={{
         boxShadow: checked
-          ? "inset 0 1px 1.5px rgba(0,0,0,0.18)"
-          : "inset 0 1px 2px rgba(0,0,0,0.22), inset 0 0 0 1px var(--mio-hairline)",
+          ? "var(--mio-shadow-switch-track-checked)"
+          : "var(--mio-shadow-switch-track)",
       }}
       className={`relative inline-flex h-[22px] w-[38px] shrink-0 cursor-pointer select-none items-center rounded-full p-[3px] transition-[background-color,box-shadow] duration-150 disabled:cursor-default disabled:opacity-45 ${
         checked ? "bg-[var(--mio-accent)]" : "bg-[var(--mio-segment-track)]"
@@ -33,7 +33,7 @@ export function TactileSwitch({
     >
       <span
         style={{
-          boxShadow: "0 1px 3px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.85)",
+          boxShadow: "var(--mio-shadow-switch-thumb)",
           transitionTimingFunction: "var(--mio-ease-out)",
         }}
         className={`block h-[16px] w-[16px] rounded-full bg-[var(--mio-switch-thumb)] transition-transform duration-150 ${

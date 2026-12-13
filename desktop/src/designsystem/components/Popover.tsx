@@ -7,6 +7,7 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
+import { Z_CLASS } from "../theme/layers";
 
 interface PopoverProps {
   open: boolean;
@@ -340,7 +341,7 @@ export function Popover({
             ref={shellRef}
             data-no-drag
             onMouseDown={(e) => e.stopPropagation()}
-            className="mio-slot-float fixed z-40 overflow-hidden"
+            className={`mio-slot-float fixed ${Z_CLASS.popover} overflow-hidden`}
             style={{
               left: 0,
               top: 0,

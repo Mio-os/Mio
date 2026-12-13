@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { AssistantUsageSummary, ModelUsageSummary, UsageMetrics, UsageStats } from "@/api/configTypes";
-import { SegmentedPill, type SegmentedOption } from "@/designsystem/components/SegmentedPill";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { PageColumnResizeHandles } from "@/shared/layout/PageColumnResizeHandles";
+import { AppIcons, SegmentedPill, Surface, type SegmentedOption } from "@/designsystem";
+import { PageStageShell } from "@/shared";
 import { useChatStore } from "@/store/chatStore";
 import { useNavStore } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
@@ -138,16 +137,8 @@ export function HomePage({ visible = true }: HomePageProps) {
   const canOpenNodes = nodeStatus !== "connected";
   const showSkeleton = usageLoading && usage === null;
 
-  const stageRef = useRef<HTMLDivElement>(null);
-  const scrollRef = useRef<HTMLDivElement>(null);
-
   return (
-    <div ref={stageRef} className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
-      <div
-        ref={scrollRef}
-        className="mio-scroll-reserved mio-scroll-top-fade mt-[var(--mio-top-bar-inset,54px)] min-h-0 flex-1 pl-7 pr-[22px] pb-8 pt-4"
-      >
-        <div className="mx-auto flex w-full max-w-[var(--mio-page-column)] flex-col gap-6">
+    <PageStageShell contentClassName="gap-6">
         {/* 页内轻量顶条：右侧时间范围切换 */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="text-[13px] font-medium text-[var(--mio-text-muted)]">用量与节点总览</div>
@@ -156,7 +147,7 @@ export function HomePage({ visible = true }: HomePageProps) {
 
         {/* 第一层：左侧节点状态卡 + 右侧无框大字指标、三色构成条与趋势控制胶囊 */}
         <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:gap-8">
-          <div
+          <Surface
             role={canOpenNodes ? "button" : undefined}
             tabIndex={canOpenNodes ? 0 : undefined}
             onClick={canOpenNodes ? () => openSettingsSection("nodes") : undefined}
@@ -170,7 +161,7 @@ export function HomePage({ visible = true }: HomePageProps) {
                   }
                 : undefined
             }
-            className={`mio-slot-card flex shrink-0 items-center gap-4 rounded-[20px] px-5 py-4 lg:w-[276px] ${
+            slot="card" className={`flex shrink-0 items-center gap-4 rounded-[20px] px-5 py-4 lg:w-[276px] ${
               canOpenNodes ? "mio-pressable cursor-pointer" : ""
             }`}
           >
@@ -206,7 +197,7 @@ export function HomePage({ visible = true }: HomePageProps) {
                 )}
               </div>
             </div>
-          </div>
+          </Surface>
 
           <div className="flex min-w-0 flex-1 flex-col gap-3.5">
             {showSkeleton ? (
@@ -332,7 +323,7 @@ export function HomePage({ visible = true }: HomePageProps) {
         </div>
 
         {/* 第三层：极简节点资产底条 */}
-        <div className="mio-slot-card flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-[16px] px-5 py-3 text-[12px] text-[var(--mio-text-muted)]">
+        <Surface slot="card" className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-[16px] px-5 py-3 text-[12px] text-[var(--mio-text-muted)]">
           <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
             <span>
               工作区 <strong className="font-mono text-[var(--mio-text)]">{workspaces.length}</strong>
@@ -382,16 +373,8 @@ export function HomePage({ visible = true }: HomePageProps) {
             启用日期 {formatFirstDate(nodeProfile?.firstUsedAt, activity.firstDay)} · 累计启动{" "}
             {activity.launchCount} 次
           </div>
-        </div>
-      </div>
-      </div>
-      <PageColumnResizeHandles
-        stageRef={stageRef}
-        scrollElementRef={scrollRef}
-        padClassName="px-7"
-        horizontalPadPx={56}
-      />
-    </div>
+        </Surface>
+    </PageStageShell>
   );
 }
 
@@ -429,16 +412,16 @@ function FilterPill({
   onClick: () => void;
 }) {
   return (
-    <button
+    <Surface
+      as="button"
       type="button"
+      slot={active ? "pill" : "inset"}
       onClick={onClick}
       className={`mio-tactile h-8 cursor-pointer select-none rounded-full px-3.5 text-[12.5px] transition-colors ${
-        active
-          ? "mio-slot-pill font-medium text-[var(--mio-accent)]"
-          : "mio-slot-inset text-[var(--mio-text-muted)]"
+        active ? "font-medium text-[var(--mio-accent)]" : "text-[var(--mio-text-muted)]"
       }`}
     >
       {label}
-    </button>
+    </Surface>
   );
 }

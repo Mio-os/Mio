@@ -2,11 +2,11 @@ import { useEffect, useState } from "react";
 import type { InstalledPlugin, PluginSettingSpec } from "@/api/configTypes";
 import {
   EmptyState,
-  FIELD_CLS,
   FieldLabel,
-  GHOST_BTN_CLS,
-  PRIMARY_BTN_CLS,
   TactileSwitch,
+  Select,
+  TextInput,
+  Button,
 } from "@/designsystem";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
@@ -122,7 +122,7 @@ export function PluginConfigPanel({ plugin, onNotice, onError }: PluginConfigPan
                         .map((s) => ({ id: s.id, label: s.title || s.id }));
               return (
                 <FieldLabel key={spec.key} label={`${label}${spec.required ? " *" : ""}`}>
-                  <select
+                  <Select
                     value={current}
                     disabled={saving}
                     onChange={(e) => {
@@ -130,7 +130,6 @@ export function PluginConfigPanel({ plugin, onNotice, onError }: PluginConfigPan
                       setValues((prev) => ({ ...prev, [spec.key]: v }));
                       void saveKey(spec.key, v);
                     }}
-                    className={FIELD_CLS}
                   >
                     <option value="">未选择</option>
                     {opts.map((o) => (
@@ -138,7 +137,7 @@ export function PluginConfigPanel({ plugin, onNotice, onError }: PluginConfigPan
                         {o.label}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                   {spec.description && (
                     <div className="mt-1 text-[11px] text-[var(--mio-text-muted)]">
                       {spec.description}
@@ -153,34 +152,32 @@ export function PluginConfigPanel({ plugin, onNotice, onError }: PluginConfigPan
             return (
               <FieldLabel key={spec.key} label={`${label}${spec.required ? " *" : ""}`}>
                 <div className="flex items-center gap-2">
-                  <input
+                  <TextInput
                     type={isSecret && !revealed ? "password" : "text"}
                     value={current}
                     onChange={(e) =>
                       setValues((prev) => ({ ...prev, [spec.key]: e.target.value }))
                     }
                     placeholder={spec.default || undefined}
-                    className={`${FIELD_CLS} font-mono`}
+                    mono
                   />
                   {isSecret && (
-                    <button
-                      type="button"
+                    <Button
                       onClick={() =>
                         setRevealedSecrets((prev) => ({ ...prev, [spec.key]: !revealed }))
                       }
-                      className={GHOST_BTN_CLS}
+                      variant="secondary"
                     >
                       {revealed ? "隐藏" : "显示"}
-                    </button>
+                    </Button>
                   )}
-                  <button
-                    type="button"
+                  <Button
                     disabled={saving}
                     onClick={() => void saveKey(spec.key, current)}
-                    className={GHOST_BTN_CLS}
+                    variant="secondary"
                   >
                     保存
-                  </button>
+                  </Button>
                 </div>
                 {spec.description && (
                   <div className="mt-1 text-[11px] text-[var(--mio-text-muted)]">
@@ -202,19 +199,18 @@ export function PluginConfigPanel({ plugin, onNotice, onError }: PluginConfigPan
                   <span className="w-[128px] shrink-0 truncate font-mono text-[12px] text-[var(--mio-text-muted)]">
                     {key}
                   </span>
-                  <input
+                  <TextInput
                     value={val}
                     onChange={(e) => setValues((prev) => ({ ...prev, [key]: e.target.value }))}
-                    className={`${FIELD_CLS} font-mono`}
+                    mono
                   />
-                  <button
-                    type="button"
+                  <Button
                     disabled={saving}
                     onClick={() => void saveKey(key, val)}
-                    className={GHOST_BTN_CLS}
+                    variant="secondary"
                   >
                     保存
-                  </button>
+                  </Button>
                 </div>
               ))}
             </div>
@@ -222,24 +218,23 @@ export function PluginConfigPanel({ plugin, onNotice, onError }: PluginConfigPan
 
           <div className="grid grid-cols-1 gap-2 border-t border-[var(--mio-border)]/60 pt-3 sm:grid-cols-2">
             <FieldLabel label="新增键名">
-              <input
+              <TextInput
                 value={newKey}
                 onChange={(e) => setNewKey(e.target.value)}
                 placeholder="api_key"
-                className={`${FIELD_CLS} font-mono`}
+                mono
               />
             </FieldLabel>
             <FieldLabel label="配置值">
-              <input
+              <TextInput
                 value={newVal}
                 onChange={(e) => setNewVal(e.target.value)}
-                className={`${FIELD_CLS} font-mono`}
+                mono
               />
             </FieldLabel>
           </div>
           <div className="flex justify-end">
-            <button
-              type="button"
+            <Button
               disabled={saving || !newKey.trim()}
               onClick={() => {
                 const k = newKey.trim();
@@ -248,10 +243,10 @@ export function PluginConfigPanel({ plugin, onNotice, onError }: PluginConfigPan
                 setNewVal("");
                 void saveKey(k, v);
               }}
-              className={PRIMARY_BTN_CLS}
+              variant="primary"
             >
               添加配置
-            </button>
+            </Button>
           </div>
         </>
       )}

@@ -1,3 +1,5 @@
+import { resolveModelIconUrl } from "../assets/assetRegistry";
+
 interface ModelAssetInfo {
   light: string;
   dark?: string;
@@ -106,13 +108,13 @@ export function ModelBrandIcon({
     return (
       <>
         <img
-          src={`/icons/model/${asset.light}`}
+          src={resolveModelIconUrl(asset.light)}
           alt=""
           draggable={false}
           className={`mio-light-only select-none object-contain ${className}`}
         />
         <img
-          src={`/icons/model/${asset.dark}`}
+          src={resolveModelIconUrl(asset.dark)}
           alt=""
           draggable={false}
           className={`mio-dark-only select-none object-contain ${className}`}
@@ -123,7 +125,7 @@ export function ModelBrandIcon({
 
   return (
     <img
-      src={`/icons/model/${asset.light}`}
+      src={resolveModelIconUrl(asset.light)}
       alt=""
       draggable={false}
       className={`select-none object-contain ${asset.monochrome ? "mio-monochrome-icon" : ""} ${className}`}

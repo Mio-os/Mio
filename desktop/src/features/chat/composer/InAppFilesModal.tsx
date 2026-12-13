@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react";
 import type { MediaImageEntry, StoredDocumentInfo } from "@/api/configTypes";
-import { GHOST_BTN_CLS, PRIMARY_BTN_CLS, StatusBanner } from "@/designsystem";
-import { EmptyState } from "@/designsystem/components/EmptyState";
-import { IconButton } from "@/designsystem/components/IconButton";
-import { ModalDialog } from "@/designsystem/components/ModalDialog";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { formatBytes } from "@/shared/node/DisconnectedCard";
+import {
+  AppIcons,
+  Button,
+  EmptyState,
+  IconButton,
+  ModalDialog,
+  StatusBanner,
+} from "@/designsystem";
+import { formatBytes } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 import { makeAttachmentId, readBlobAsDataUrl, type StagedAttachment } from "./composerAttachments";
 
@@ -244,17 +247,16 @@ export function InAppFilesModal({ open, onClose, onConfirm }: InAppFilesModalPro
         </div>
 
         <div className="flex justify-end gap-2 border-t border-[var(--mio-border)]/60 pt-3">
-          <button type="button" onClick={onClose} className={GHOST_BTN_CLS}>
+          <Button onClick={onClose} variant="secondary">
             取消
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
             disabled={totalSelected === 0}
             onClick={() => void handleConfirm()}
-            className={PRIMARY_BTN_CLS}
+            variant="primary"
           >
             {totalSelected > 0 ? `添加 (${totalSelected})` : "添加"}
-          </button>
+          </Button>
         </div>
       </div>
     </ModalDialog>

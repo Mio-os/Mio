@@ -1,5 +1,13 @@
 import { create } from "zustand";
 import {
+  DEFAULT_BG_GRADIENT_ID,
+  DEFAULT_BG_SOLID_COLOR,
+  DEFAULT_CHAT_FONT_SIZE,
+  DEFAULT_CHAT_FONT_WEIGHT,
+  DEFAULT_FONT_FAMILY_ID,
+  resolveFontFamilyPreset,
+} from "@/designsystem";
+import {
   clearLocalWallpaperBlob,
   loadLocalWallpaperBlob,
   saveLocalWallpaperBlob,
@@ -9,82 +17,6 @@ export type ChatBgMode = "default" | "solid" | "gradient" | "image";
 export type BgImageSource = "local" | "url";
 export type AssistantHeaderMode = "model" | "assistant" | "hidden";
 export type StartupPage = "chat" | "home";
-
-export interface FontFamilyPreset {
-  id: string;
-  label: string;
-  css: string;
-}
-
-export const FONT_FAMILY_PRESETS: readonly FontFamilyPreset[] = [
-  {
-    id: "system",
-    label: "系统默认",
-    css: '"Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif',
-  },
-  {
-    id: "yahei",
-    label: "微软雅黑",
-    css: '"Microsoft YaHei UI", "Microsoft YaHei", sans-serif',
-  },
-  {
-    id: "serif",
-    label: "明朝 / 宋体",
-    css: '"Noto Serif SC", "Source Han Serif SC", "Songti SC", Georgia, serif',
-  },
-  {
-    id: "kaiti",
-    label: "楷体 / 文学",
-    css: '"LXGW WenKai", "Kaiti SC", "STKaiti", KaiTi, serif',
-  },
-  {
-    id: "mono",
-    label: "等宽极客",
-    css: '"Cascadia Code", "JetBrains Mono", Consolas, monospace',
-  },
-];
-
-export const FONT_WEIGHT_OPTIONS: readonly { value: number; label: string }[] = [
-  { value: 300, label: "细体 (300)" },
-  { value: 400, label: "常规 (400)" },
-  { value: 500, label: "中等 (500)" },
-  { value: 600, label: "半粗 (600)" },
-  { value: 700, label: "粗体 (700)" },
-];
-
-export interface GradientPreset {
-  id: string;
-  label: string;
-  lightCss: string;
-  darkCss: string;
-}
-
-export const GRADIENT_PRESETS: readonly GradientPreset[] = [
-  {
-    id: "warm_paper",
-    label: "暖纸晨曦",
-    lightCss: "linear-gradient(145deg, #fbf7f0 0%, #f4e6d8 52%, #f8f2ea 100%)",
-    darkCss: "linear-gradient(145deg, #1f1c1a 0%, #2a211c 52%, #1d1b1a 100%)",
-  },
-  {
-    id: "mist_pine",
-    label: "松烟雾蓝",
-    lightCss: "linear-gradient(145deg, #f2f7f5 0%, #dcebe5 50%, #edf4f8 100%)",
-    darkCss: "linear-gradient(145deg, #161d1b 0%, #1b2824 52%, #161c22 100%)",
-  },
-  {
-    id: "sakura_cloud",
-    label: "樱云浅紫",
-    lightCss: "linear-gradient(145deg, #fff6f9 0%, #f5e2ee 50%, #ece6f8 100%)",
-    darkCss: "linear-gradient(145deg, #1d171b 0%, #291d26 50%, #1d1a27 100%)",
-  },
-  {
-    id: "aurora_dusk",
-    label: "暮光极光",
-    lightCss: "linear-gradient(135deg, #eef4ff 0%, #f5ecff 50%, #fff0e8 100%)",
-    darkCss: "linear-gradient(135deg, #161b26 0%, #221b2c 50%, #261c18 100%)",
-  },
-];
 
 export interface DesktopPreferences {
   // 聊天背景
@@ -102,8 +34,6 @@ export interface DesktopPreferences {
   // 内容渲染
   renderMarkdown: boolean;
   renderLatex: boolean;
-  renderMermaid: boolean;
-  renderHtml: boolean;
   // 消息展示
   showUserAvatar: boolean;
   assistantHeaderMode: AssistantHeaderMode;
@@ -122,19 +52,17 @@ export interface DesktopPreferences {
 
 const DEFAULT_PREFS: DesktopPreferences = {
   bgMode: "default",
-  bgSolidColor: "#FAF9F5",
-  bgGradientId: "warm_paper",
+  bgSolidColor: DEFAULT_BG_SOLID_COLOR,
+  bgGradientId: DEFAULT_BG_GRADIENT_ID,
   bgImageSource: "local",
   bgImageUrl: "",
   bgLocalName: "",
   bgOpacity: 0.45,
-  fontFamilyId: "system",
-  fontSize: 14.5,
-  fontWeight: 400,
+  fontFamilyId: DEFAULT_FONT_FAMILY_ID,
+  fontSize: DEFAULT_CHAT_FONT_SIZE,
+  fontWeight: DEFAULT_CHAT_FONT_WEIGHT,
   renderMarkdown: true,
   renderLatex: true,
-  renderMermaid: true,
-  renderHtml: false,
   showUserAvatar: false,
   assistantHeaderMode: "model",
   showMessageBubble: true,
@@ -162,7 +90,7 @@ function loadPreferences(): DesktopPreferences {
 
 export function applyPreferencesToDocument(prefs: DesktopPreferences) {
   const root = document.documentElement;
-  const font = FONT_FAMILY_PRESETS.find((f) => f.id === prefs.fontFamilyId) ?? FONT_FAMILY_PRESETS[0];
+  const font = resolveFontFamilyPreset(prefs.fontFamilyId);
   root.style.setProperty("--mio-chat-font-family", font.css);
   root.style.setProperty("--mio-chat-font-size", `${prefs.fontSize}px`);
   root.style.setProperty("--mio-chat-font-weight", String(prefs.fontWeight));
@@ -284,8 +212,6 @@ function extractData(s: PreferencesState): DesktopPreferences {
     fontWeight: s.fontWeight,
     renderMarkdown: s.renderMarkdown,
     renderLatex: s.renderLatex,
-    renderMermaid: s.renderMermaid,
-    renderHtml: s.renderHtml,
     showUserAvatar: s.showUserAvatar,
     assistantHeaderMode: s.assistantHeaderMode,
     showMessageBubble: s.showMessageBubble,

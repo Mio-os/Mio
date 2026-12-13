@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import type { ChatMessagePart } from "@/api/types";
-import { ContentReveal } from "@/designsystem";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { AppIcons, ContentReveal, Surface } from "@/designsystem";
 import { useListAnchor } from "./ListAnchorContext";
 
 export type ProcessPart = Extract<
@@ -265,14 +264,14 @@ function TimelineStepRow({
             {part.type === "tool" && (
               <>
                 {part.arguments && (
-                  <pre className="mio-slot-code-block m-0 select-text overflow-x-auto rounded-[9px] px-3 py-2 font-mono text-[11.5px] text-[var(--mio-text-muted)]">
+                  <Surface as="pre" slot="codeBlock" className="m-0 select-text overflow-x-auto rounded-[9px] px-3 py-2 font-mono text-[11.5px] text-[var(--mio-text-muted)]">
                     {part.arguments}
-                  </pre>
+                  </Surface>
                 )}
                 {part.content && (
-                  <pre className="mio-slot-code-block m-0 max-h-56 select-text overflow-auto rounded-[9px] px-3 py-2 font-mono text-[11.5px] text-[var(--mio-text)]">
+                  <Surface as="pre" slot="codeBlock" className="m-0 max-h-56 select-text overflow-auto rounded-[9px] px-3 py-2 font-mono text-[11.5px] text-[var(--mio-text)]">
                     {part.content}
-                  </pre>
+                  </Surface>
                 )}
               </>
             )}

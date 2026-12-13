@@ -2,13 +2,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { hasNodeCapability } from "@/api/capabilities";
 import type { ActiveBackgroundRun, BackgroundJobSnapshot } from "@/api/configTypes";
 import type { ChatSession } from "@/api/types";
-import { showToast } from "@/designsystem";
-import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
-import { EmptyState } from "@/designsystem/components/EmptyState";
-import { IconButton } from "@/designsystem/components/IconButton";
-import { ModalDialog } from "@/designsystem/components/ModalDialog";
-import { Popover } from "@/designsystem/components/Popover";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
+import {
+  AppIcons,
+  ConfirmDialog,
+  EmptyState,
+  IconButton,
+  ModalDialog,
+  Popover,
+  showToast,
+} from "@/designsystem";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { BackgroundJobCard, formatShortTime } from "./BackgroundJobCard";

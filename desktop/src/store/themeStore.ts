@@ -1,12 +1,13 @@
 import { create } from "zustand";
-import type { M3SchemeVariant, SavedCustomTheme } from "@/designsystem/theme/m3Generator";
-import type { InkPackId } from "@/designsystem/theme/inkEngine";
 import {
   applyMioThemeToDocument,
   type ColorMode,
+  type InkPackId,
+  type M3SchemeVariant,
+  type SavedCustomTheme,
   type SurfaceStyle,
   type ThemePresetId,
-} from "@/designsystem/theme/presets";
+} from "@/designsystem";
 
 const KEY_PRESET = "mio.desktop.theme.preset";
 const KEY_MODE = "mio.desktop.theme.mode";
@@ -72,9 +73,20 @@ function readSavedThemes(): SavedCustomTheme[] {
   }
 }
 
+function resolveColorMode(mode: ColorMode): "light" | "dark" {
+  if (mode === "dark") return "dark";
+  if (mode === "light") return "light";
+  if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  }
+  return "light";
+}
+
 interface ThemeState {
   presetId: ThemePresetId;
   colorMode: ColorMode;
+  /** 响应系统明暗变化的最终解析态，全站组件（如画布渐变/壁纸遮罩）以此为唯一明暗真相源。 */
+  resolvedMode: "light" | "dark";
   surfaceStyle: SurfaceStyle;
   inkPackId: InkPackId;
   customSeedHex: string | null;
@@ -92,9 +104,12 @@ interface ThemeState {
   reloadFromStorage: () => void;
 }
 
-export const useThemeStore = create<ThemeState>((set, get) => ({
+export const useThemeStore = create<ThemeState>((set, get) => {
+  const initialMode = readMode();
+  return {
   presetId: readPreset(),
-  colorMode: readMode(),
+  colorMode: initialMode,
+  resolvedMode: resolveColorMode(initialMode),
   surfaceStyle: readSurface(),
   inkPackId: readInkPack(),
   customSeedHex: readCustomSeed(),
@@ -111,7 +126,7 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
 
   setColorMode(colorMode) {
     localStorage.setItem(KEY_MODE, colorMode);
-    set({ colorMode });
+    set({ colorMode, resolvedMode: resolveColorMode(colorMode) });
     const s = get();
     applyMioThemeToDocument(s.presetId, colorMode, s.surfaceStyle, s.customSeedHex, s.m3Variant, s.inkPackId);
   },
@@ -170,13 +185,19 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
 
   syncDocument() {
     const s = get();
+    const resolvedMode = resolveColorMode(s.colorMode);
+    if (s.resolvedMode !== resolvedMode) {
+      set({ resolvedMode });
+    }
     applyMioThemeToDocument(s.presetId, s.colorMode, s.surfaceStyle, s.customSeedHex, s.m3Variant, s.inkPackId);
   },
 
   reloadFromStorage() {
+    const colorMode = readMode();
     const next = {
       presetId: readPreset(),
-      colorMode: readMode(),
+      colorMode,
+      resolvedMode: resolveColorMode(colorMode),
       surfaceStyle: readSurface(),
       inkPackId: readInkPack(),
       customSeedHex: readCustomSeed(),
@@ -193,4 +214,5 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
       next.inkPackId,
     );
   },
-}));
+  };
+});

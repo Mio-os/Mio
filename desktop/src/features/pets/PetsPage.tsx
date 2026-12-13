@@ -1,22 +1,26 @@
 import { useEffect, useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { getShellCapabilities } from "@/api/capabilities";
 import {
+  AppIcons,
+  Badge,
+  Button,
   CardGroup,
   ConfirmDialog,
   DetailPanelHeader,
-  FIELD_CLS,
   FieldLabel,
   IconButton,
   ListRow,
   MasterDetailLayout,
-  PRIMARY_BTN_CLS,
   SegmentedPill,
+  Select,
+  Slider,
   StatusBanner,
+  Surface,
   SwitchRow,
   type SegmentedOption,
 } from "@/designsystem";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { PageColumnResizeHandles } from "@/shared/layout/PageColumnResizeHandles";
+import { PageStageShell } from "@/shared";
 import { useChatStore } from "@/store/chatStore";
 import { usePetStore, type PetBindKind } from "@/store/petStore";
 import { PET_FORMAT_LABELS, type PetPackEntry } from "./core/petPackSpec";
@@ -36,10 +40,33 @@ export function PetsPage({ visible = true }: PetsPageProps) {
   const [tab, setTab] = useState<PetsTab>("stage");
   const [deletePackTarget, setDeletePackTarget] = useState<PetPackEntry | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const stageRef = useRef<HTMLDivElement>(null);
-  const scrollRef = useRef<HTMLDivElement>(null);
 
-  const pet = usePetStore();
+  const pet = usePetStore(
+    useShallow((s) => ({
+      running: s.running,
+      inAppEnabled: s.inAppEnabled,
+      desktopOverlayEnabled: s.desktopOverlayEnabled,
+      autoRoam: s.autoRoam,
+      speechBubble: s.speechBubble,
+      ttsAutoRead: s.ttsAutoRead,
+      bindKind: s.bindKind,
+      bindId: s.bindId,
+      sizePx: s.sizePx,
+      packs: s.packs,
+      selectedPackId: s.selectedPackId,
+      loadedPack: s.loadedPack,
+      loadingPack: s.loadingPack,
+      error: s.error,
+      notice: s.notice,
+      initPacks: s.initPacks,
+      clearBanner: s.clearBanner,
+      toggleRunning: s.toggleRunning,
+      updateSettings: s.updateSettings,
+      selectPack: s.selectPack,
+      importZip: s.importZip,
+      removePack: s.removePack,
+    })),
+  );
   const shellCaps = getShellCapabilities();
   const sessions = useChatStore((s) => s.sessions);
   const assistants = useChatStore((s) => s.assistants);
@@ -88,24 +115,18 @@ export function PetsPage({ visible = true }: PetsPageProps) {
           : "已关闭";
 
   return (
-    <div ref={stageRef} className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
-      <div
-        ref={scrollRef}
-        className="mio-scroll-reserved mio-scroll-top-fade mt-[var(--mio-top-bar-inset,54px)] min-h-0 flex-1 pl-7 pr-[22px] pb-8 pt-4"
-      >
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".zip"
-          className="hidden"
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            e.target.value = "";
-            if (f) void pet.importZip(f);
-          }}
-        />
-
-        <div className="mx-auto flex w-full max-w-[var(--mio-page-column)] flex-col gap-5">
+    <PageStageShell contentClassName="gap-5">
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".zip"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          if (f) void pet.importZip(f);
+        }}
+      />
           <div className="flex flex-wrap items-center justify-between gap-3">
             <SegmentedPill
               value={tab}
@@ -117,21 +138,20 @@ export function PetsPage({ visible = true }: PetsPageProps) {
               size="sm"
             />
             {tab === "packs" && (
-              <button
-                type="button"
+              <Button
                 onClick={() => fileInputRef.current?.click()}
-                className={PRIMARY_BTN_CLS}
+                variant="primary"
               >
                 <AppIcons.Add className="h-3.5 w-3.5" />
                 <span>导入 ZIP</span>
-              </button>
+              </Button>
             )}
           </div>
           <StatusBanner error={pet.error} notice={pet.notice} />
 
           {tab === "stage" && (
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.15fr_1fr]">
-              <div className="mio-slot-card flex flex-col gap-4 rounded-[15px] p-5">
+              <Surface slot="card" className="flex flex-col gap-4 rounded-[15px] p-5">
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <div className="text-[11.5px] text-[var(--mio-text-muted)]">当前动画包</div>
@@ -139,14 +159,11 @@ export function PetsPage({ visible = true }: PetsPageProps) {
                       {pet.loadedPack?.entry.name ?? "Mio 小团子"}
                     </div>
                   </div>
-                  <button
-                    type="button"
+                  <Button
+                    variant={pet.running ? "danger" : "primary"}
+                    pill
                     onClick={() => pet.toggleRunning()}
-                    className={
-                      pet.running
-                        ? "mio-tactile inline-flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-full bg-[var(--mio-danger-soft)] px-4 text-[12.5px] font-medium text-[var(--mio-danger)]"
-                        : `${PRIMARY_BTN_CLS} h-9 rounded-full px-4`
-                    }
+                    className="h-9 px-4"
                   >
                     {pet.running ? (
                       <>
@@ -159,11 +176,11 @@ export function PetsPage({ visible = true }: PetsPageProps) {
                         <span>启动伙伴</span>
                       </>
                     )}
-                  </button>
+                  </Button>
                 </div>
 
                 <PetCanvasStage pack={pet.loadedPack} visible={visible && tab === "stage"} />
-              </div>
+              </Surface>
 
               <div className="flex flex-col gap-5">
                 <div className="grid grid-cols-2 gap-x-6 gap-y-4 px-2 pt-1">
@@ -269,11 +286,7 @@ export function PetsPage({ visible = true }: PetsPageProps) {
                       </span>
                     }
                     title={entry.name}
-                    badge={
-                      <span className="rounded-full bg-[var(--mio-surface-container)] px-1.5 py-0.5 text-[10px] text-[var(--mio-text-muted)]">
-                        {PET_FORMAT_LABELS[entry.format]}
-                      </span>
-                    }
+                    badge={<Badge>{PET_FORMAT_LABELS[entry.format]}</Badge>}
                     subtitle={`${entry.clipCount} 个动作${selected ? " · 使用中" : ""}`}
                     trailing={
                       !entry.builtIn ? (
@@ -302,9 +315,9 @@ export function PetsPage({ visible = true }: PetsPageProps) {
                       title={selectedPackEntry.name}
                       subtitle={`${PET_FORMAT_LABELS[selectedPackEntry.format]} · ${selectedPackEntry.clipCount} 个动作 · 兼容 mio-pet-v1 与精灵图 ZIP`}
                       actions={
-                        <span className="rounded-full bg-[var(--mio-accent-soft)]/75 px-2.5 py-0.5 text-[11.5px] font-medium text-[var(--mio-accent-soft-fg)]">
+                        <Badge tone="accent" size="sm">
                           {pet.loadingPack ? "切换中…" : "当前使用"}
-                        </span>
+                        </Badge>
                       }
                     />
                     <PetCanvasStage
@@ -323,25 +336,23 @@ export function PetsPage({ visible = true }: PetsPageProps) {
             <CardGroup title="绑定会话与外观尺寸" bodyClassName="flex flex-col gap-4">
               <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                 <FieldLabel label="Agent 联动目标">
-                  <select
+                  <Select
                     value={pet.bindKind}
                     onChange={(e) =>
                       pet.updateSettings({ bindKind: e.target.value as PetBindKind, bindId: "" })
                     }
-                    className={FIELD_CLS}
                   >
                     <option value="active">跟随当前打开的对话</option>
                     <option value="session">固定绑定某个会话</option>
                     <option value="assistant">固定绑定某个角色卡</option>
-                  </select>
+                  </Select>
                 </FieldLabel>
 
                 {pet.bindKind === "session" && (
                   <FieldLabel label="选择会话">
-                    <select
+                    <Select
                       value={pet.bindId}
                       onChange={(e) => pet.updateSettings({ bindId: e.target.value })}
-                      className={FIELD_CLS}
                     >
                       <option value="">请选择会话…</option>
                       {sessions.map((s) => (
@@ -349,16 +360,15 @@ export function PetsPage({ visible = true }: PetsPageProps) {
                           {s.title || s.id.slice(0, 8)}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   </FieldLabel>
                 )}
 
                 {pet.bindKind === "assistant" && (
                   <FieldLabel label="选择角色卡">
-                    <select
+                    <Select
                       value={pet.bindId}
                       onChange={(e) => pet.updateSettings({ bindId: e.target.value })}
-                      className={FIELD_CLS}
                     >
                       <option value="">请选择角色卡…</option>
                       {assistants.map((a) => (
@@ -366,25 +376,24 @@ export function PetsPage({ visible = true }: PetsPageProps) {
                           {a.name}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   </FieldLabel>
                 )}
               </div>
 
               <FieldLabel label={`伙伴显示尺寸（${pet.sizePx} px）`}>
-                <input
-                  type="range"
+                <Slider
+                  label="伙伴显示尺寸"
                   min={96}
                   max={220}
                   step={4}
                   value={pet.sizePx}
-                  onChange={(e) => pet.updateSettings({ sizePx: Number(e.target.value) })}
-                  className="w-full accent-[var(--mio-accent)]"
+                  onChange={(val) => pet.updateSettings({ sizePx: val })}
+                  className="w-full"
                 />
               </FieldLabel>
             </CardGroup>
           )}
-        </div>
 
         <ConfirmDialog
           open={deletePackTarget !== null}
@@ -404,13 +413,6 @@ export function PetsPage({ visible = true }: PetsPageProps) {
             void pet.removePack(id);
           }}
         />
-      </div>
-      <PageColumnResizeHandles
-        stageRef={stageRef}
-        scrollElementRef={scrollRef}
-        padClassName="px-7"
-        horizontalPadPx={56}
-      />
-    </div>
+    </PageStageShell>
   );
 }

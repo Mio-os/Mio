@@ -1,5 +1,4 @@
-import { EntityIcon } from "@/designsystem/components/EntityIcon";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { AppIcons, EntityIcon } from "@/designsystem";
 import type { LocalUserProfile } from "./UserProfileModal";
 
 interface SidebarUserMenuProps {

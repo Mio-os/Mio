@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { Z_CLASS } from "../theme/layers";
 
 interface ModalDialogProps {
   open: boolean;
@@ -32,7 +33,7 @@ export function ModalDialog({
   return createPortal(
     <div
       data-no-drag
-      className="mio-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-5"
+      className={`mio-modal-backdrop fixed inset-0 ${Z_CLASS.modal} flex items-center justify-center p-5`}
       onMouseDown={(e) => e.stopPropagation()}
       onClick={onClose}
     >

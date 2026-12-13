@@ -1,7 +1,13 @@
 import { useEffect, useState } from "react";
-import { CardGroup } from "@/designsystem/components/CardGroup";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { FIELD_CLS, FieldLabel, PRIMARY_BTN_CLS } from "@/designsystem";
+import { useShallow } from "zustand/react/shallow";
+import {
+  AppIcons,
+  Button,
+  CardGroup,
+  FieldLabel,
+  Select,
+  TextInput,
+} from "@/designsystem";
 import { resolveEffectiveSessionConfig, useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 
@@ -15,7 +21,16 @@ interface SessionCompressTabProps {
  */
 export function SessionCompressTab({ onStatus }: SessionCompressTabProps) {
   const client = useNodeStore((s) => s.client);
-  const chat = useChatStore();
+  const chat = useChatStore(
+    useShallow((s) => ({
+      activeSessionId: s.activeSessionId,
+      sessions: s.sessions,
+      globalConfig: s.globalConfig,
+      models: s.models,
+      updateSessionConfig: s.updateSessionConfig,
+      compressSession: s.compressSession,
+    })),
+  );
   const effectiveCfg = resolveEffectiveSessionConfig(chat);
 
   const [compressModelId, setCompressModelId] = useState(effectiveCfg.compressModelId ?? "");
@@ -86,24 +101,22 @@ export function SessionCompressTab({ onStatus }: SessionCompressTabProps) {
         title="本会话压缩参数"
         variant="inset"
         titleAction={
-          <button
-            type="button"
+          <Button
             disabled={compressing || !chat.activeSessionId}
             onClick={() => void handleCompressNow()}
-            className={PRIMARY_BTN_CLS}
+            variant="primary"
           >
             <AppIcons.ContextCompress className="h-3.5 w-3.5" />
             <span>{compressing ? "压缩中…" : "立即压缩"}</span>
-          </button>
+          </Button>
         }
         bodyClassName="flex flex-col gap-3.5"
       >
 
         <FieldLabel label="压缩模型（留空默认复用当前聊天模型）">
-          <select
+          <Select
             value={compressModelId}
             onChange={(e) => setCompressModelId(e.target.value)}
-            className={FIELD_CLS}
           >
             <option value="">跟随当前聊天模型</option>
             {chatModels.map((m) => (
@@ -111,65 +124,60 @@ export function SessionCompressTab({ onStatus }: SessionCompressTabProps) {
                 {m.name || m.wireId}
               </option>
             ))}
-          </select>
+          </Select>
         </FieldLabel>
 
         <div className="grid grid-cols-2 gap-3">
           <FieldLabel label="预压缩比例（%，0 = 关闭）">
-            <input
+            <TextInput
               type="number"
               min={0}
               max={90}
               step={5}
               value={precompact}
               onChange={(e) => setPrecompact(Number(e.target.value) || 0)}
-              className={FIELD_CLS}
             />
           </FieldLabel>
           <FieldLabel label="触顶压缩（%，0 = 关闭）">
-            <input
+            <TextInput
               type="number"
               min={0}
               max={95}
               step={5}
               value={trigger}
               onChange={(e) => setTrigger(Number(e.target.value) || 0)}
-              className={FIELD_CLS}
             />
           </FieldLabel>
           <FieldLabel label="保留比例（%）">
-            <input
+            <TextInput
               type="number"
               min={5}
               max={90}
               step={5}
               value={keep}
               onChange={(e) => setKeep(Number(e.target.value) || 30)}
-              className={FIELD_CLS}
             />
           </FieldLabel>
           <FieldLabel label="压缩比（N:1）">
-            <input
+            <TextInput
               type="number"
               min={2}
               max={100}
               value={ratio}
               onChange={(e) => setRatio(Number(e.target.value) || 4)}
-              className={FIELD_CLS}
             />
           </FieldLabel>
         </div>
 
         <div className="flex justify-end pt-1">
-          <button
-            type="button"
+          <Button
             disabled={saving}
             onClick={() => void handleSave()}
-            className={PRIMARY_BTN_CLS}
+            variant="primary"
           >
             <AppIcons.Save className="h-3.5 w-3.5" />
             <span>{saving ? "保存中…" : "保存本会话参数"}</span>
-          </button>
+          </Button>
         </div>
       </CardGroup>
     </div>

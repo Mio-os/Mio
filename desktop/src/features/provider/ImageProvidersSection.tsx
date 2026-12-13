@@ -2,21 +2,21 @@ import { useEffect, useRef, useState } from "react";
 import type { AdvancedImageProfile, AdvancedImageProtocol } from "@/api/configTypes";
 import type { ComfyWorkflow } from "@/api/creationTypes";
 import {
+  Button,
   CardGroup,
   ConfirmDialog,
-  DANGER_BTN_CLS,
   DetailPanelHeader,
   EntityIcon,
-  FIELD_CLS,
   FieldLabel,
-  GHOST_BTN_CLS,
   ListRow,
   MasterDetailLayout,
-  PRIMARY_BTN_CLS,
+  Select,
   StatusBanner,
+  TextInput,
 } from "@/designsystem";
-import { DisconnectedCard } from "@/shared/node/DisconnectedCard";
+import { DisconnectedCard } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
+import { ComfyWorkflowFieldset, parseComfyWorkflowOrFallback } from "./ComfyWorkflowFieldset";
 
 const IMAGE_PROTOCOLS: {
   value: AdvancedImageProtocol;
@@ -66,8 +66,6 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
   const [list, setList] = useState<AdvancedImageProfile[]>([]);
   const [draft, setDraft] = useState<{ profile: AdvancedImageProfile; apiKey: string } | null>(null);
   const [comfyGraphJson, setComfyGraphJson] = useState("{}");
-  const [comfyBusy, setComfyBusy] = useState(false);
-  const [comfyMsg, setComfyMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<AdvancedImageProfile | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -78,7 +76,6 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
     if (!client) return;
     const access = await client.getImageProfileAccess(item.id).catch(() => null);
     const mergedProfile = access?.profile ? { ...item, ...access.profile } : { ...item };
-    setComfyMsg(null);
     setComfyGraphJson(
       mergedProfile.workflow ? JSON.stringify(mergedProfile.workflow, null, 2) : "{}",
     );
@@ -111,7 +108,6 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
     if (createSignal > lastSignalRef.current) {
       setError(null);
       setNotice(null);
-      setComfyMsg(null);
       setComfyGraphJson("{}");
       setDraft({
         profile: {
@@ -135,70 +131,15 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
     IMAGE_PROTOCOLS.find((p) => p.value === draft?.profile.protocol) ?? IMAGE_PROTOCOLS[0];
   const isSaved = Boolean(draft && list.some((x) => x.id === draft.profile.id));
 
-  async function handleFetchComfyDefs() {
-    if (!client || !draft) return;
-    setComfyBusy(true);
-    setComfyMsg(null);
-    setError(null);
-    try {
-      const defs = await client.fetchComfyDefinitions(draft.profile.baseUrl, draft.apiKey);
-      const count = defs && typeof defs === "object" ? Object.keys(defs).length : 0;
-      setComfyMsg(`连通成功：读取到 ${count} 个 ComfyUI 节点定义`);
-    } catch (e) {
-      setError(`拉取 ComfyUI 节点定义失败：${e instanceof Error ? e.message : String(e)}`);
-    } finally {
-      setComfyBusy(false);
-    }
-  }
-
-  async function handleVerifyComfy() {
-    if (!client || !draft) return;
-    let graph: Record<string, unknown>;
-    try {
-      const parsed = JSON.parse(comfyGraphJson || "{}");
-      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-        throw new Error("工作流必须是 JSON 对象");
-      }
-      graph = parsed as Record<string, unknown>;
-    } catch (e) {
-      setError(`工作流 JSON 解析失败：${e instanceof Error ? e.message : String(e)}`);
-      return;
-    }
-    setComfyBusy(true);
-    setComfyMsg(null);
-    setError(null);
-    try {
-      const res = await client.verifyComfyProfile(draft.profile.baseUrl, draft.apiKey, graph);
-      const summary =
-        typeof res === "string"
-          ? res
-          : res && typeof res === "object"
-            ? JSON.stringify(res).slice(0, 160)
-            : "通过";
-      setComfyMsg(`工作流校验完成：${summary}`);
-    } catch (e) {
-      setError(`ComfyUI 工作流校验失败：${e instanceof Error ? e.message : String(e)}`);
-    } finally {
-      setComfyBusy(false);
-    }
-  }
-
   async function handleSave() {
     if (!client || !draft || !draft.profile.name.trim()) return;
     let nextWorkflow: ComfyWorkflow | null | undefined = draft.profile.workflow;
     if (draft.profile.protocol === "COMFYUI") {
-      const trimmed = comfyGraphJson.trim();
-      if (trimmed && trimmed !== "{}") {
-        try {
-          const parsed = JSON.parse(trimmed);
-          if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-            throw new Error("工作流必须是 JSON 对象");
-          }
-          nextWorkflow = parsed as ComfyWorkflow;
-        } catch (e) {
-          setError(`ComfyUI 工作流 JSON 解析失败：${e instanceof Error ? e.message : String(e)}`);
-          return;
-        }
+      try {
+        nextWorkflow = parseComfyWorkflowOrFallback(comfyGraphJson, draft.profile.workflow);
+      } catch (e) {
+        setError(`ComfyUI 工作流 JSON 解析失败：${e instanceof Error ? e.message : String(e)}`);
+        return;
       }
     } else {
       nextWorkflow = null;
@@ -257,29 +198,27 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
                 subtitle={<span className="font-mono">{draft.profile.protocol}</span>}
                 actions={
                   isSaved ? (
-                    <button
-                      type="button"
+                    <Button
                       onClick={() => setDeleteTarget(draft.profile)}
-                      className={DANGER_BTN_CLS}
+                      variant="danger"
                     >
                       删除渠道
-                    </button>
+                    </Button>
                   ) : undefined
                 }
               />
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <FieldLabel label="名称">
-                  <input
+                  <TextInput
                     value={draft.profile.name}
                     onChange={(e) =>
                       setDraft({ ...draft, profile: { ...draft.profile, name: e.target.value } })
                     }
-                    className={FIELD_CLS}
                   />
                 </FieldLabel>
                 <FieldLabel label="生图协议">
-                  <select
+                  <Select
                     value={draft.profile.protocol}
                     disabled={isSaved}
                     onChange={(e) => {
@@ -298,30 +237,30 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
                         },
                       });
                     }}
-                    className={`${FIELD_CLS} disabled:opacity-60`}
+                    className="disabled:opacity-60"
                   >
                     {IMAGE_PROTOCOLS.map((p) => (
                       <option key={p.value} value={p.value}>
                         {p.label}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </FieldLabel>
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1.5fr_1fr]">
                 <FieldLabel label="模型标识（wireId）">
-                  <input
+                  <TextInput
                     value={draft.profile.wireId}
                     onChange={(e) =>
                       setDraft({ ...draft, profile: { ...draft.profile, wireId: e.target.value } })
                     }
                     placeholder="如：gpt-image-1"
-                    className={`${FIELD_CLS} font-mono`}
+                    mono
                   />
                 </FieldLabel>
                 <FieldLabel label="默认宽高比">
-                  <select
+                  <Select
                     value={draft.profile.aspectRatio}
                     onChange={(e) =>
                       setDraft({
@@ -329,95 +268,70 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
                         profile: { ...draft.profile, aspectRatio: e.target.value },
                       })
                     }
-                    className={FIELD_CLS}
                   >
                     {protoMeta.ratios.map((r) => (
                       <option key={r} value={r}>
                         {r}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </FieldLabel>
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1.5fr_1fr]">
                 <FieldLabel label="Base URL">
-                  <input
+                  <TextInput
                     value={draft.profile.baseUrl}
                     onChange={(e) =>
                       setDraft({ ...draft, profile: { ...draft.profile, baseUrl: e.target.value } })
                     }
                     placeholder="https://..."
-                    className={`${FIELD_CLS} font-mono`}
+                    mono
                   />
                 </FieldLabel>
                 <FieldLabel label="请求路径（可选）">
-                  <input
+                  <TextInput
                     value={draft.profile.path}
                     onChange={(e) =>
                       setDraft({ ...draft, profile: { ...draft.profile, path: e.target.value } })
                     }
-                    className={`${FIELD_CLS} font-mono`}
+                    mono
                   />
                 </FieldLabel>
               </div>
 
               <FieldLabel label="API Key">
-                <input
+                <TextInput
                   type="password"
                   value={draft.apiKey}
                   onChange={(e) => setDraft({ ...draft, apiKey: e.target.value })}
-                  className={`${FIELD_CLS} font-mono`}
+                  mono
                 />
               </FieldLabel>
 
               {draft.profile.protocol === "COMFYUI" && (
-                <div className="flex flex-col gap-2 rounded-[12px] border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 p-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[12px] font-medium text-[var(--mio-text)]">
-                      ComfyUI 节点探测与工作流校验
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        disabled={comfyBusy || !draft.profile.baseUrl.trim()}
-                        onClick={() => void handleFetchComfyDefs()}
-                        className={GHOST_BTN_CLS}
-                      >
-                        {comfyBusy ? "探测中…" : "拉取节点定义"}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={comfyBusy || !draft.profile.baseUrl.trim()}
-                        onClick={() => void handleVerifyComfy()}
-                        className={GHOST_BTN_CLS}
-                      >
-                        校验工作流
-                      </button>
-                    </div>
-                  </div>
-                  <textarea
-                    rows={4}
-                    value={comfyGraphJson}
-                    onChange={(e) => setComfyGraphJson(e.target.value)}
-                    placeholder='{"1": {"class_type": "..."}}'
-                    className={`${FIELD_CLS} resize-y font-mono text-[11.5px]`}
-                  />
-                  {comfyMsg && (
-                    <div className="text-[11.5px] text-[var(--mio-accent)]">{comfyMsg}</div>
-                  )}
-                </div>
+                <ComfyWorkflowFieldset
+                  key={draft.profile.id}
+                  client={client}
+                  baseUrl={draft.profile.baseUrl}
+                  apiKey={draft.apiKey}
+                  title="ComfyUI 节点探测与工作流校验"
+                  placeholder='{"1": {"class_type": "..."}}'
+                  showFetchDefinitions
+                  value={comfyGraphJson}
+                  onChange={setComfyGraphJson}
+                  onError={setError}
+                />
               )}
 
               <div className="flex justify-end gap-2 border-t border-[var(--mio-border)]/60 pt-3">
-                <button
-                  type="button"
+                <Button
                   disabled={busy || !draft.profile.name.trim()}
                   onClick={() => void handleSave()}
-                  className={PRIMARY_BTN_CLS}
+                  variant="primary"
                 >
                   保存图像渠道
-                </button>
+                </Button>
               </div>
             </CardGroup>
           )

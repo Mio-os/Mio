@@ -1,6 +1,6 @@
+import { AppIcons, IconButton, Surface } from "@/designsystem";
 import { startTransition, useEffect, useMemo, useRef, useState } from "react";
-import { IconButton } from "@/designsystem/components/IconButton";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { useShallow } from "zustand/react/shallow";
 import { useChatStore } from "@/store/chatStore";
 import { useNavStore, type SessionViewMode } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
@@ -22,9 +22,35 @@ interface ChatPageProps {
  * 工作主舞台（底层画布由外壳 Layer 0 统一剪裁承载；已访问子视图采用轻量热保活，隐藏时零轮询/零动画开销）。
  */
 export function ChatPage({ connected, visible = true }: ChatPageProps) {
-  const node = useNodeStore();
-  const chat = useChatStore();
-  const prefs = usePreferencesStore();
+  const client = useNodeStore((s) => s.client);
+  const chat = useChatStore(
+    useShallow((s) => ({
+      activeSessionId: s.activeSessionId,
+      sessions: s.sessions,
+      models: s.models,
+      selectedModelId: s.selectedModelId,
+      assistants: s.assistants,
+      globalConfig: s.globalConfig,
+      generatingSessions: s.generatingSessions,
+      activeSubagents: s.activeSubagents,
+      viewedSubagent: s.viewedSubagent,
+      bannerError: s.bannerError,
+      clearError: s.clearError,
+      messages: s.messages,
+      versions: s.versions,
+      liveReply: s.liveReply,
+      liveStats: s.liveStats,
+      liveView: s.liveView,
+      loadingTimeline: s.loadingTimeline,
+      pendingApprovals: s.pendingApprovals,
+      pendingQuestions: s.pendingQuestions,
+      activeGoal: s.activeGoal,
+      todos: s.todos,
+      pendingQueue: s.pendingQueue,
+      sessionPermission: s.sessionPermission,
+    })),
+  );
+  const autoScroll = usePreferencesStore((s) => s.autoScroll);
   const viewMode = useNavStore((s) => s.sessionViewMode);
   const setViewMode = useNavStore((s) => s.setSessionViewMode);
   const [composerHeight, setComposerHeight] = useState(128);
@@ -96,9 +122,9 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
   const [userAvatarUrl, setUserAvatarUrl] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!node.client) return;
+    if (!client) return;
     let cancelled = false;
-    node.client
+    client
       .getUserProfile()
       .then((p) => {
         if (cancelled) return;
@@ -119,16 +145,16 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
       cancelled = true;
       window.removeEventListener("mio:user-profile-updated", onProfileUpdated);
     };
-  }, [node.client]);
+  }, [client]);
 
   useEffect(() => {
-    if (!node.client || !userProfile.hasAvatar) {
+    if (!client || !userProfile.hasAvatar) {
       setUserAvatarUrl(null);
       return;
     }
     let cancelled = false;
     let url: string | null = null;
-    node.client
+    client
       .fetchUserAvatarBlob()
       .then((blob) => {
         if (cancelled) return;
@@ -142,7 +168,7 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
       cancelled = true;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [node.client, userProfile.hasAvatar, userProfile.avatarVersion]);
+  }, [client, userProfile.hasAvatar, userProfile.avatarVersion]);
 
   const subagentTitleMap = useMemo(() => {
     const map: Record<string, string> = {};
@@ -174,17 +200,17 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
   return (
     <div className="relative z-10 flex min-w-0 flex-1 flex-col overflow-hidden">
       {chat.bannerError && (
-        <div className="mio-slot-float pointer-events-auto absolute left-1/2 top-[calc(var(--mio-top-bar-inset,54px)+10px)] z-30 flex w-[calc(100%-32px)] max-w-[var(--mio-chat-column)] -translate-x-1/2 items-center justify-between gap-2 rounded-[14px] border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)]/90 px-3.5 py-2 text-[12.5px] text-[var(--mio-danger)]">
+        <Surface slot="float" className="pointer-events-auto absolute left-1/2 top-[calc(var(--mio-top-bar-inset,54px)+10px)] z-30 flex w-[calc(100%-32px)] max-w-[var(--mio-chat-column)] -translate-x-1/2 items-center justify-between gap-2 rounded-[14px] border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)]/90 px-3.5 py-2 text-[12.5px] text-[var(--mio-danger)]">
           <span className="truncate">{chat.bannerError}</span>
           <IconButton label="关闭提示" size="sm" onClick={chat.clearError}>
             <AppIcons.Close className="h-3.5 w-3.5" />
           </IconButton>
-        </div>
+        </Surface>
       )}
 
       {activeSubagentBanner && chatViewActive && (
-        <div
-          className={`mio-slot-float pointer-events-auto absolute left-1/2 z-20 flex w-[calc(100%-32px)] max-w-[var(--mio-chat-column)] -translate-x-1/2 items-center justify-between gap-2 rounded-[14px] border-[var(--mio-accent)]/35 px-3.5 py-2 text-[12.5px] ${
+        <Surface
+          slot="float" className={`pointer-events-auto absolute left-1/2 z-20 flex w-[calc(100%-32px)] max-w-[var(--mio-chat-column)] -translate-x-1/2 items-center justify-between gap-2 rounded-[14px] border-[var(--mio-accent)]/35 px-3.5 py-2 text-[12.5px] ${
             chat.bannerError
               ? "top-[calc(var(--mio-top-bar-inset,54px)+54px)]"
               : "top-[calc(var(--mio-top-bar-inset,54px)+10px)]"
@@ -200,7 +226,9 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
             <button
               type="button"
               onClick={() =>
-                void chat.selectSession(node.client, activeSubagentBanner.parentSessionId ?? null)
+                void useChatStore
+                  .getState()
+                  .selectSession(client, activeSubagentBanner.parentSessionId ?? null)
               }
               className="mio-tactile inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full bg-[var(--mio-accent-soft)]/85 px-2.5 py-1 text-[11.5px] font-medium text-[var(--mio-accent-soft-fg)]"
             >
@@ -208,7 +236,7 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
               <span>返回父会话</span>
             </button>
           )}
-        </div>
+        </Surface>
       )}
 
       <div
@@ -230,20 +258,20 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
           liveView={chat.liveView}
           sessionBusy={isGeneratingCurrent}
           loading={chat.loadingTimeline}
-          autoFollow={prefs.autoScroll}
+          autoFollow={autoScroll}
           sendSignal={sendSignal}
           bottomInset={composerHeight + 36}
           visible={visible && chatViewActive}
           scrollElementRef={timelineScrollRef}
-          onRegenerate={(id) => void chat.regenerateMessage(node.client, id)}
-          onEditMessage={(id, text) => chat.editMessage(node.client, id, text)}
-          onResetAfter={(id) => void chat.resetAfterMessage(node.client, id)}
-          onUnfoldSummary={(summaryId) => void chat.unfoldSummary(node.client, summaryId)}
-          onDelete={(id) => void chat.deleteMessage(node.client, id)}
-          onSelectVersion={(vid) => void chat.selectVersion(node.client, vid)}
+          onRegenerate={(id) => void useChatStore.getState().regenerateMessage(client, id)}
+          onEditMessage={(id, text) => useChatStore.getState().editMessage(client, id, text)}
+          onResetAfter={(id) => void useChatStore.getState().resetAfterMessage(client, id)}
+          onUnfoldSummary={(summaryId) => void useChatStore.getState().unfoldSummary(client, summaryId)}
+          onDelete={(id) => void useChatStore.getState().deleteMessage(client, id)}
+          onSelectVersion={(vid) => void useChatStore.getState().selectVersion(client, vid)}
           onA2uiAction={(actionText) => {
             setSendSignal((n) => n + 1);
-            void chat.sendMessage(node.client, actionText);
+            void useChatStore.getState().sendMessage(client, actionText);
           }}
         />
 
@@ -267,23 +295,23 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
           todos={chat.todos}
           pendingQueue={chat.pendingQueue}
           onHeightChange={setComposerHeight}
-          onSelectModel={(id) => void chat.selectModel(node.client, id)}
+          onSelectModel={(id) => void useChatStore.getState().selectModel(client, id)}
           onSend={(text, extraParts) => {
             setSendSignal((n) => n + 1);
-            return chat.sendMessage(node.client, text, extraParts);
+            return useChatStore.getState().sendMessage(client, text, extraParts);
           }}
-          onEnqueue={(parts) => chat.enqueueMessage(node.client, parts)}
+          onEnqueue={(parts) => useChatStore.getState().enqueueMessage(client, parts)}
           onStopAndSendPending={(pid) => {
             setSendSignal((n) => n + 1);
-            return chat.stopAndSendPending(node.client, pid);
+            return useChatStore.getState().stopAndSendPending(client, pid);
           }}
-          onPromotePending={(pid) => chat.promotePending(node.client, pid)}
-          onDeletePending={(pid) => chat.deletePending(node.client, pid)}
-          onStop={() => chat.stopCurrent(node.client)}
+          onPromotePending={(pid) => useChatStore.getState().promotePending(client, pid)}
+          onDeletePending={(pid) => useChatStore.getState().deletePending(client, pid)}
+          onStop={() => useChatStore.getState().stopCurrent(client)}
           onResolveApproval={(reqId, allow, pattern) =>
-            chat.resolveApproval(node.client, reqId, allow, pattern)
+            useChatStore.getState().resolveApproval(client, reqId, allow, pattern)
           }
-          onAnswerQuestion={(qId, ans) => chat.answerQuestion(node.client, qId, ans)}
+          onAnswerQuestion={(qId, ans) => useChatStore.getState().answerQuestion(client, qId, ans)}
         />
       </div>
 
@@ -302,7 +330,7 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
             onOpenSubagent={(sid) => {
               const meta = chat.activeSubagents.find((x) => x.id === sid) ?? null;
               setViewMode("chat");
-              void chat.selectSession(node.client, sid, meta);
+              void useChatStore.getState().selectSession(client, sid, meta);
             }}
           />
         </div>

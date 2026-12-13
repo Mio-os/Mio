@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  AppIcons,
   ErrorBoundary,
   ResizeHandle,
   SettingsCreateActionProvider,
   showToast,
+  Surface,
+  Z_CLASS,
   type SettingsCreateActionPayload,
 } from "@/designsystem";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { AssistantsSection } from "@/features/assistant/AssistantsSection";
 import { AutomationSection } from "@/features/automation/AutomationSection";
 import { DataBackupSection } from "@/features/data/DataBackupSection";
@@ -23,24 +25,20 @@ import { PreferencesSection } from "@/features/settings/PreferencesSection";
 import { SkillsSection } from "@/features/skill/SkillsSection";
 import { ToolsHubSection } from "@/features/tools/ToolsHubSection";
 import { WorkEnvSection } from "@/features/workenv/WorkEnvSection";
-import { PageColumnResizeHandles } from "@/shared/layout/PageColumnResizeHandles";
-import { findSettingsSectionLabel, getSettingsCreateLabel } from "@/shell/routeRegistry";
+import { PageStageShell } from "@/shared";
+import {
+  findSettingsSectionLabel,
+  getSettingsCreateLabel,
+  sectionHasSubTabs,
+} from "@/shell/routeRegistry";
 import { SETTINGS_NAV_MIN_W, useLayoutStore } from "@/store/layoutStore";
-import { useNavStore, type SettingsSectionId } from "@/store/navStore";
+import { useNavStore } from "@/store/navStore";
 import { SettingsTreeNav } from "./SettingsTreeNav";
 
 interface SettingsPageProps {
-  onBack: () => void;
   onConnect: () => void;
+  viewportWidth?: number;
 }
-
-/** 顶部自带 `SettingsSubTabs` 的聚合页，其 `+ 新建` 主操作统一嵌入分段栏右侧。 */
-const SUBTAB_SECTIONS: ReadonlySet<SettingsSectionId> = new Set([
-  "preferences",
-  "providers",
-  "prompts",
-  "tools",
-]);
 
 /**
  * 壳层设置总装页（归属 `shell/`，对齐安卓 `:app` 总装各平级 `feature/*` 模块）：
@@ -48,30 +46,22 @@ const SUBTAB_SECTIONS: ReadonlySet<SettingsSectionId> = new Set([
  * - `+ 新建` 主操作由 `SettingsCreateActionProvider` 统一派发给 `SettingsSubTabs` 或 `MasterDetailLayout`；
  * - 左侧导航栏与右侧工作区外缘均支持自由拖拽调宽（持久化 + 双击复位）。
  */
-export function SettingsPage({ onConnect }: SettingsPageProps) {
+export function SettingsPage({ onConnect, viewportWidth }: SettingsPageProps) {
   const section = useNavStore((s) => s.settingsSection);
   const setSection = useNavStore((s) => s.setSettingsSection);
   const settingsNavWidth = useLayoutStore((s) => s.settingsNavWidth);
   const setSettingsNavWidth = useLayoutStore((s) => s.setSettingsNavWidth);
   const resetSettingsNavWidth = useLayoutStore((s) => s.resetSettingsNavWidth);
 
-  const stageRef = useRef<HTMLDivElement>(null);
   const detailScrollRef = useRef<HTMLDivElement>(null);
   const [createSignal, setCreateSignal] = useState(0);
   const [narrowNavOpen, setNarrowNavOpen] = useState(false);
   const [navResizing, setNavResizing] = useState(false);
-  const [viewportW, setViewportW] = useState(() =>
-    typeof window !== "undefined" ? window.innerWidth : 1280,
-  );
   const [dynamicCreateLabel, setDynamicCreateLabel] = useState<string | null | undefined>(
     undefined,
   );
 
-  useEffect(() => {
-    const onResize = () => setViewportW(window.innerWidth);
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, []);
+  const viewportW = viewportWidth ?? (typeof window !== "undefined" ? window.innerWidth : 1280);
 
   useEffect(() => {
     if (detailScrollRef.current) {
@@ -102,7 +92,7 @@ export function SettingsPage({ onConnect }: SettingsPageProps) {
     if (!createLabel) return null;
     return {
       label: createLabel,
-      target: SUBTAB_SECTIONS.has(section) ? "subtabs" : "masterdetail",
+      target: sectionHasSubTabs(section) ? "subtabs" : "masterdetail",
       onClick: () => setCreateSignal((n) => n + 1),
     };
   }, [createLabel, section]);
@@ -116,9 +106,9 @@ export function SettingsPage({ onConnect }: SettingsPageProps) {
           navResizing ? "" : "transition-[width] duration-150 ease-out"
         }`}
       >
-        <div className="mio-scroll-hidden mio-slot-panel h-full overflow-y-auto rounded-[16px] px-2.5 py-3">
+        <Surface slot="panel" className="mio-scroll-hidden h-full overflow-y-auto rounded-[16px] px-2.5 py-3">
           <SettingsTreeNav activeSection={section} onSelectSection={(s) => setSection(s, null)} />
-        </div>
+        </Surface>
         <ResizeHandle
           side="right"
           label="拖拽调整设置侧边栏宽度（双击复位）"
@@ -135,12 +125,12 @@ export function SettingsPage({ onConnect }: SettingsPageProps) {
 
       {narrowNavOpen && (
         <div
-          className="mio-modal-backdrop fixed inset-0 z-30 md:hidden"
+          className={`mio-modal-backdrop fixed inset-0 ${Z_CLASS.drawer} md:hidden`}
           onClick={() => setNarrowNavOpen(false)}
         >
-          <div
+          <Surface
             onClick={(e) => e.stopPropagation()}
-            className="mio-scroll-hidden mio-slot-float mio-drawer-in absolute bottom-2.5 left-2.5 top-[calc(var(--mio-top-bar-inset,54px)+8px)] w-[min(252px,calc(100vw-24px))] overflow-y-auto rounded-[16px] px-2.5 py-3"
+            slot="float" className="mio-scroll-hidden mio-drawer-in absolute bottom-2.5 left-2.5 top-[calc(var(--mio-top-bar-inset,54px)+8px)] w-[min(252px,calc(100vw-24px))] overflow-y-auto rounded-[16px] px-2.5 py-3"
           >
             <SettingsTreeNav
               activeSection={section}
@@ -149,80 +139,79 @@ export function SettingsPage({ onConnect }: SettingsPageProps) {
                 setNarrowNavOpen(false);
               }}
             />
-          </div>
+          </Surface>
         </div>
       )}
 
       {/* 右列独立滚动工作区：顶边与左导航栏严丝合缝平齐（+8px），全区零多余重复大标题 */}
-      <div ref={stageRef} className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-        <div
-          ref={detailScrollRef}
-          className="mio-scroll-reserved mio-scroll-top-fade mt-[var(--mio-top-bar-inset,54px)] min-h-0 min-w-0 flex-1 pb-10 pl-4 pr-[10px] pt-2 sm:pl-6 sm:pr-[18px]"
-        >
-          <div className="mx-auto flex w-full max-w-[var(--mio-page-column)] flex-col gap-4">
-            {/* 仅在窄屏隐藏左侧栏时显示目录入口与当前页标识，宽屏彻底省去重复标题 */}
-            <div className="flex items-center gap-2 md:hidden">
-              <button
-                type="button"
-                onClick={() => setNarrowNavOpen((v) => !v)}
-                aria-label="展开设置目录"
-                className="mio-slot-pill mio-tactile inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[8px] px-2.5 text-[12px] text-[var(--mio-text)]"
-              >
-                <AppIcons.SidebarToggle className="h-3.5 w-3.5" />
-                <span>目录</span>
-              </button>
-              <span className="truncate text-[14px] font-semibold text-[var(--mio-text)]">
-                {activeLabel}
-              </span>
-            </div>
-
-            <SettingsCreateActionProvider value={createAction}>
-              <ErrorBoundary resetKey={section} compact>
-                {section === "preferences" && (
-                  <PreferencesSection
-                    createSignal={createSignal}
-                    onCreateLabelChange={setDynamicCreateLabel}
-                  />
-                )}
-                {section === "global_config" && <GlobalConfigSection />}
-                {section === "nodes" && (
-                  <NodesSection onConnect={onConnect} createSignal={createSignal} />
-                )}
-                {section === "assistants" && <AssistantsSection createSignal={createSignal} />}
-                {section === "providers" && (
-                  <ProviderHubSection
-                    createSignal={createSignal}
-                    onCreateLabelChange={setDynamicCreateLabel}
-                  />
-                )}
-                {section === "prompts" && (
-                  <PromptsSection
-                    createSignal={createSignal}
-                    onCreateLabelChange={setDynamicCreateLabel}
-                  />
-                )}
-                {section === "tools" && (
-                  <ToolsHubSection
-                    createSignal={createSignal}
-                    onCreateLabelChange={setDynamicCreateLabel}
-                  />
-                )}
-                {section === "skills" && <SkillsSection createSignal={createSignal} />}
-                {section === "knowledge" && <KnowledgeSection createSignal={createSignal} />}
-                {section === "memory" && <MemorySection createSignal={createSignal} />}
-                {section === "workenv" && <WorkEnvSection createSignal={createSignal} />}
-                {section === "automation" && <AutomationSection createSignal={createSignal} />}
-                {section === "data_backup" && <DataBackupSection />}
-                {section === "media" && <MediaSection />}
-                {section === "netcapture" && <NetcaptureSection />}
-                {section === "logs" && <LogsSection />}
-              </ErrorBoundary>
-            </SettingsCreateActionProvider>
-          </div>
+      <PageStageShell
+        scrollRef={detailScrollRef}
+        scrollClassName="pb-10 pl-4 pr-[10px] pt-2 sm:pl-6 sm:pr-[18px]"
+        contentClassName="gap-4"
+        resizePadClassName={undefined}
+        resizeHorizontalPadPx={undefined}
+      >
+        {/* 仅在窄屏隐藏左侧栏时显示目录入口与当前页标识，宽屏彻底省去重复标题 */}
+        <div className="flex items-center gap-2 md:hidden">
+          <Surface
+            as="button"
+            type="button"
+            slot="pill"
+            onClick={() => setNarrowNavOpen((v) => !v)}
+            aria-label="展开设置目录"
+            className="mio-tactile inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[8px] px-2.5 text-[12px] text-[var(--mio-text)]"
+          >
+            <AppIcons.SidebarToggle className="h-3.5 w-3.5" />
+            <span>目录</span>
+          </Surface>
+          <span className="truncate text-[14px] font-semibold text-[var(--mio-text)]">
+            {activeLabel}
+          </span>
         </div>
 
-        <PageColumnResizeHandles stageRef={stageRef} scrollElementRef={detailScrollRef} />
-      </div>
+        <SettingsCreateActionProvider value={createAction}>
+          <ErrorBoundary resetKey={section} compact>
+            {section === "preferences" && (
+              <PreferencesSection
+                createSignal={createSignal}
+                onCreateLabelChange={setDynamicCreateLabel}
+              />
+            )}
+            {section === "global_config" && <GlobalConfigSection />}
+            {section === "nodes" && (
+              <NodesSection onConnect={onConnect} createSignal={createSignal} />
+            )}
+            {section === "assistants" && <AssistantsSection createSignal={createSignal} />}
+            {section === "providers" && (
+              <ProviderHubSection
+                createSignal={createSignal}
+                onCreateLabelChange={setDynamicCreateLabel}
+              />
+            )}
+            {section === "prompts" && (
+              <PromptsSection
+                createSignal={createSignal}
+                onCreateLabelChange={setDynamicCreateLabel}
+              />
+            )}
+            {section === "tools" && (
+              <ToolsHubSection
+                createSignal={createSignal}
+                onCreateLabelChange={setDynamicCreateLabel}
+              />
+            )}
+            {section === "skills" && <SkillsSection createSignal={createSignal} />}
+            {section === "knowledge" && <KnowledgeSection createSignal={createSignal} />}
+            {section === "memory" && <MemorySection createSignal={createSignal} />}
+            {section === "workenv" && <WorkEnvSection createSignal={createSignal} />}
+            {section === "automation" && <AutomationSection createSignal={createSignal} />}
+            {section === "data_backup" && <DataBackupSection />}
+            {section === "media" && <MediaSection />}
+            {section === "netcapture" && <NetcaptureSection />}
+            {section === "logs" && <LogsSection />}
+          </ErrorBoundary>
+        </SettingsCreateActionProvider>
+      </PageStageShell>
     </div>
   );
 }

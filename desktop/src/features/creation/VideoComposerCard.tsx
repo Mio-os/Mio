@@ -2,11 +2,16 @@ import { useEffect, useState } from "react";
 import type { VideoProfile } from "@/api/configTypes";
 import type { ComfyWorkflow, VideoTask } from "@/api/creationTypes";
 import type { MioBackendClient } from "@/api/mioClient";
-import { EntityIcon, FIELD_CLS, GHOST_BTN_CLS, PRIMARY_BTN_CLS } from "@/designsystem";
-import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
-import { IconButton } from "@/designsystem/components/IconButton";
-import { ModalDialog } from "@/designsystem/components/ModalDialog";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
+import {
+  AppIcons,
+  Button,
+  ConfirmDialog,
+  EntityIcon,
+  IconButton,
+  ModalDialog,
+  Surface,
+  TextArea,
+} from "@/designsystem";
 import { useNavStore } from "@/store/navStore";
 import { ComfyArgsForm } from "./ComfyArgsForm";
 import {
@@ -109,9 +114,9 @@ export function VideoComposerCard({
   }
 
   return (
-    <div className="mio-slot-card flex flex-col gap-3.5 rounded-[20px] p-5">
+    <Surface slot="card" className="flex flex-col gap-3.5 rounded-[20px] p-5">
       {needsMainPrompt && (
-        <textarea
+        <TextArea
           rows={3}
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
@@ -122,7 +127,7 @@ export function VideoComposerCard({
             }
           }}
           placeholder="描述你想生成的视频镜头、动作与氛围…（Ctrl+Enter 快速生成）"
-          className={`${FIELD_CLS} min-h-[82px] resize-y py-2.5 text-[13.5px] leading-relaxed`}
+          className="min-h-[82px] py-2.5 text-[13.5px] leading-relaxed"
         />
       )}
 
@@ -183,11 +188,10 @@ export function VideoComposerCard({
           )}
         </div>
 
-        <button
-          type="button"
+        <Button
           disabled={!canSubmit}
           onClick={() => void submit()}
-          className={PRIMARY_BTN_CLS}
+          variant="primary"
         >
           {busy ? (
             <AppIcons.Loading className="h-4 w-4 animate-spin" />
@@ -195,7 +199,7 @@ export function VideoComposerCard({
             <AppIcons.Video className="h-4 w-4" />
           )}
           <span>{busy ? "提交中…" : "生成视频"}</span>
-        </button>
+        </Button>
       </div>
 
       {queueTasks.length > 0 && (
@@ -294,16 +298,15 @@ export function VideoComposerCard({
             );
           })}
           <div className="mt-2 flex justify-end border-t border-[var(--mio-border)]/65 pt-3">
-            <button
-              type="button"
+            <Button
               onClick={() => {
                 setPickerOpen(false);
                 openSettingsSection("providers_video");
               }}
-              className={GHOST_BTN_CLS}
+              variant="secondary"
             >
               管理视频渠道 →
-            </button>
+            </Button>
           </div>
         </div>
       </ModalDialog>
@@ -326,6 +329,6 @@ export function VideoComposerCard({
           void onDelete(id);
         }}
       />
-    </div>
+    </Surface>
   );
 }

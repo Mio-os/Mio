@@ -1,6 +1,7 @@
 import { generateM3Palette, type M3SchemeVariant } from "./m3Generator";
 import { applySurfacePackToDocument } from "./surfaceEngine";
 import { applyInkPackToDocument, type InkPackId } from "./inkEngine";
+import { TOP_BAR_HEIGHT_PX } from "./layers";
 
 export type ThemePresetId = "claude" | "macaron" | "pine_ink" | "inkstone";
 export type ColorMode = "system" | "light" | "dark";
@@ -274,7 +275,6 @@ export function applyMioThemeToDocument(
   root.style.setProperty("--mio-surface-low", p.surfaceLow);
   root.style.setProperty("--mio-surface-container", p.surfaceContainer);
   root.style.setProperty("--mio-surface-elevated", p.surfaceHigh);
-  root.style.setProperty("--mio-surface-hover", p.surfaceHighest);
   root.style.setProperty("--mio-border", p.border);
   root.style.setProperty("--mio-outline", p.outline);
   root.style.setProperty("--mio-text", p.text);
@@ -283,8 +283,6 @@ export function applyMioThemeToDocument(
   root.style.setProperty("--mio-accent-fg", p.onPrimary);
   root.style.setProperty("--mio-accent-soft", p.primaryContainer);
   root.style.setProperty("--mio-accent-soft-fg", p.onPrimaryContainer);
-  root.style.setProperty("--mio-secondary-soft", p.secondaryContainer);
-  root.style.setProperty("--mio-secondary-soft-fg", p.onSecondaryContainer);
   root.style.setProperty("--mio-user-bubble", p.primaryContainer);
   root.style.setProperty("--mio-user-bubble-fg", p.onPrimaryContainer);
   root.style.setProperty("--mio-assistant-bubble", isDark ? p.surfaceContainer : p.surface);
@@ -292,6 +290,7 @@ export function applyMioThemeToDocument(
   root.style.setProperty("--mio-danger-fg", p.onDanger);
   root.style.setProperty("--mio-danger-soft", p.dangerContainer);
   root.style.setProperty("--mio-success", p.success);
+  root.style.setProperty("--mio-top-bar-inset", `${TOP_BAR_HEIGHT_PX}px`);
 
   // 全局材质槽与文字墨水包同步派发（零组件重渲染即时生效）
   applySurfacePackToDocument(surfaceStyle, isDark);

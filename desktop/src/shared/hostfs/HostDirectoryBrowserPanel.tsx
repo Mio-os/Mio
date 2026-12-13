@@ -1,8 +1,6 @@
 import { useState, type ReactNode } from "react";
 import type { HostDirectoryEntry, HostDirectoryListing, HostDirectoryRoots } from "@/api/configTypes";
-import { EmptyState } from "@/designsystem/components/EmptyState";
-import { IconButton } from "@/designsystem/components/IconButton";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { AppIcons, EmptyState, IconButton } from "@/designsystem";
 
 interface HostDirectoryBrowserPanelProps {
   title: string;

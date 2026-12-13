@@ -1,6 +1,7 @@
 /**
  * Mio 桌面端设计系统唯一派发总出口（对齐安卓 `client:designsystem`）：
- * 铁律：本模块零业务、零 `shell/`、零 `store/`、零 `features/`、零 `api/`、零 `@tauri-apps/*` 依赖。
+ * 铁律：本模块零业务、零 `shell/`、零 `store/`、零 `features/`、零 `api/`、零 `@tauri-apps/*` 依赖；
+ * 外部模块一律从 `@/designsystem` 导入，禁止穿透内部子路径。
  */
 
 export {
@@ -40,32 +41,84 @@ export {
   type M3SchemeVariant,
   type SavedCustomTheme,
 } from "./theme/m3Generator";
+
+export {
+  FONT_FAMILY_PRESETS,
+  FONT_WEIGHT_OPTIONS,
+  DEFAULT_FONT_FAMILY_ID,
+  DEFAULT_CHAT_FONT_SIZE,
+  DEFAULT_CHAT_FONT_WEIGHT,
+  resolveFontFamilyPreset,
+  type FontFamilyPreset,
+  type FontWeightOption,
+} from "./theme/typography";
+
+export {
+  GRADIENT_PRESETS,
+  DEFAULT_BG_GRADIENT_ID,
+  DEFAULT_BG_SOLID_COLOR,
+  DEFAULT_CUSTOM_SEED_HEX,
+  resolveGradientPreset,
+  type GradientPreset,
+} from "./theme/gradients";
+
+export {
+  TOP_BAR_HEIGHT_PX,
+  FRAME_OUTER_RADIUS_PX,
+  Z_LAYER,
+  Z_CLASS,
+  type ZLayerName,
+} from "./theme/layers";
+
+export {
+  resolveModelIconUrl,
+  resolveProviderIconUrl,
+  resolvePetPackSpriteUrl,
+  resolveFaviconUrl,
+} from "./assets/assetRegistry";
+
 export { initKeyboardNavFocusGuard } from "./theme/focusRing";
 export { scheduleGpuCompositorWarmup } from "./theme/gpuWarmup";
 
-export { Surface, surfaceSlotClass } from "./components/Surface";
+export {
+  Surface,
+  surfaceSlotClass,
+  type SurfaceProps,
+  type SurfaceTag,
+  type SurfaceRadius,
+} from "./components/Surface";
 export { CardGroup, type CardGroupProps } from "./components/CardGroup";
 export { ListRow, type ListRowProps } from "./components/ListRow";
 export { EntityCard } from "./components/EntityCard";
 export { EntityIcon, type EntityIconShape, type EntityBrandType } from "./components/EntityIcon";
 export {
+  Badge,
+  StatusDot,
+  type BadgeProps,
+  type BadgeTone,
+  type BadgeSize,
+  type StatusDotProps,
+  type StatusDotTone,
+} from "./components/Badge";
+export {
   Button,
-  PRIMARY_BTN_CLS,
-  GHOST_BTN_CLS,
-  DANGER_BTN_CLS,
-  DANGER_SOLID_BTN_CLS,
+  ButtonLabel,
   type ButtonProps,
+  type ButtonLabelProps,
   type ButtonVariant,
   type ButtonSize,
 } from "./components/Button";
 export {
-  FIELD_CLS,
   FieldLabel,
   TextInput,
   TextArea,
   Select,
+  Slider,
+  Checkbox,
   SwitchRow,
   StatusBanner,
+  type SliderProps,
+  type CheckboxProps,
 } from "./components/FormControls";
 export { ModalDialog } from "./components/ModalDialog";
 export { ConfirmDialog, type ConfirmDialogProps } from "./components/ConfirmDialog";
@@ -91,6 +144,7 @@ export {
   type ColumnResizeHandlesProps,
 } from "./components/ColumnResizeHandles";
 export { AppIcons, type AppIconName } from "./icons/AppIcons";
+export { AppIcon, type AppIconProps, type AppIconSize } from "./icons/AppIcon";
 export {
   ModelBrandIcon,
   modelFallbackLetter,

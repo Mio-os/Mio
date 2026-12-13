@@ -2,22 +2,21 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { InstalledPlugin, PluginPermissionTier, StagedPlugin } from "@/api/configTypes";
 import type { PluginRuntimeStatus } from "@/api/runtimeTypes";
 import {
+  AppIcons,
+  Button,
   CardGroup,
+  Checkbox,
   ConfirmDialog,
-  DANGER_BTN_CLS,
   DetailPanelHeader,
   EmptyState,
-  GHOST_BTN_CLS,
   ListRow,
   MasterDetailLayout,
-  PRIMARY_BTN_CLS,
   SegmentedPill,
   StatusBanner,
   TactileSwitch,
   type SegmentedOption,
 } from "@/designsystem";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { DisconnectedCard } from "@/shared/node/DisconnectedCard";
+import { DisconnectedCard } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 import { PluginConfigPanel } from "./PluginConfigPanel";
 import { PluginUiPanel } from "./PluginUiPanel";
@@ -296,10 +295,9 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
 
               {needsSecondConfirm && (
                 <label className="flex cursor-pointer items-center gap-2 text-[12.5px] text-[var(--mio-danger)]">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={confirmHighRisk}
-                    onChange={(e) => setConfirmHighRisk(e.target.checked)}
+                    onChange={setConfirmHighRisk}
                     className="accent-[var(--mio-danger)]"
                   />
                   <span>我已了解上述三级高敏权限风险，确认安装此插件</span>
@@ -307,22 +305,20 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
               )}
 
               <div className="flex justify-end gap-2 border-t border-[var(--mio-border)]/60 pt-3">
-                <button
-                  type="button"
+                <Button
                   disabled={installing}
                   onClick={closeStaged}
-                  className={GHOST_BTN_CLS}
+                  variant="secondary"
                 >
                   取消安装
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
                   disabled={installing || (needsSecondConfirm && !confirmHighRisk)}
                   onClick={() => void handleInstallConfirm()}
-                  className={PRIMARY_BTN_CLS}
+                  variant="primary"
                 >
                   {installing ? "安装中…" : "确认安装"}
-                </button>
+                </Button>
               </div>
             </CardGroup>
           ) : !activePlugin ? null : (
@@ -423,31 +419,28 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--mio-border)]/60 pt-3">
-                    <button
-                      type="button"
+                    <Button
                       onClick={() => setUninstallTarget(activePlugin)}
-                      className={DANGER_BTN_CLS}
+                      variant="danger"
                     >
                       卸载插件
-                    </button>
+                    </Button>
                     <div className="flex items-center gap-2">
                       {activeHasUi && activePlugin.enabled && (
-                        <button
-                          type="button"
+                        <Button
                           disabled={activePlugin.uiEnabled === false}
                           onClick={() => setDetailTab("ui")}
-                          className={`${GHOST_BTN_CLS} disabled:opacity-45`}
+                          variant="secondary" className="disabled:opacity-45"
                         >
                           打开界面
-                        </button>
+                        </Button>
                       )}
-                      <button
-                        type="button"
+                      <Button
                         onClick={() => setDetailTab("config")}
-                        className={PRIMARY_BTN_CLS}
+                        variant="primary"
                       >
                         配置参数
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 </>

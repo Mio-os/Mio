@@ -2,24 +2,25 @@ import { useEffect, useRef, useState } from "react";
 import type { KnowledgeBase, KnowledgeDocument, KnowledgeSearchHit } from "@/api/configTypes";
 import type { ModelInfo } from "@/api/types";
 import {
+  AppIcons,
+  Button,
+  ButtonLabel,
   CardGroup,
   ConfirmDialog,
-  DANGER_BTN_CLS,
   DetailPanelHeader,
   EmptyState,
-  FIELD_CLS,
   FieldLabel,
-  GHOST_BTN_CLS,
   IconButton,
   ListRow,
   MasterDetailLayout,
-  PRIMARY_BTN_CLS,
   SegmentedPill,
+  Select,
   StatusBanner,
+  Surface,
+  TextInput,
   type SegmentedOption,
 } from "@/designsystem";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { DisconnectedCard } from "@/shared/node/DisconnectedCard";
+import { DisconnectedCard } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 
 type KbDetailTab = "docs" | "config";
@@ -222,21 +223,19 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
               {creating || detailTab === "config" ? (
                 <div className="flex flex-col gap-3.5">
                   <FieldLabel label="知识库名称">
-                    <input
+                    <TextInput
                       value={configDraft.name}
                       onChange={(e) => setConfigDraft({ ...configDraft, name: e.target.value })}
                       placeholder="如：产品文档"
-                      className={FIELD_CLS}
                     />
                   </FieldLabel>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <FieldLabel label="Embedding 嵌入模型">
-                      <select
+                      <Select
                         value={configDraft.embeddingModelId}
                         onChange={(e) =>
                           setConfigDraft({ ...configDraft, embeddingModelId: e.target.value })
                         }
-                        className={FIELD_CLS}
                       >
                         <option value="">未绑定</option>
                         {embeddingModels.map((m) => (
@@ -244,15 +243,14 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
                             {m.name || m.wireId}
                           </option>
                         ))}
-                      </select>
+                      </Select>
                     </FieldLabel>
                     <FieldLabel label="Rerank 重排模型">
-                      <select
+                      <Select
                         value={configDraft.rerankModelId}
                         onChange={(e) =>
                           setConfigDraft({ ...configDraft, rerankModelId: e.target.value })
                         }
-                        className={FIELD_CLS}
                       >
                         <option value="">不使用重排</option>
                         {rerankModels.map((m) => (
@@ -260,12 +258,12 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
                             {m.name || m.wireId}
                           </option>
                         ))}
-                      </select>
+                      </Select>
                     </FieldLabel>
                   </div>
                   <div className="grid grid-cols-3 gap-3">
                     <FieldLabel label="召回 TopK">
-                      <input
+                      <TextInput
                         type="number"
                         min={1}
                         max={50}
@@ -273,11 +271,10 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
                         onChange={(e) =>
                           setConfigDraft({ ...configDraft, topK: Number(e.target.value) || 5 })
                         }
-                        className={FIELD_CLS}
                       />
                     </FieldLabel>
                     <FieldLabel label="相似度阈值 (0-1)">
-                      <input
+                      <TextInput
                         type="number"
                         min={0}
                         max={1}
@@ -289,11 +286,10 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
                             threshold: Number(e.target.value) || 0,
                           })
                         }
-                        className={FIELD_CLS}
                       />
                     </FieldLabel>
                     <FieldLabel label="向量维度（可选）">
-                      <input
+                      <TextInput
                         type="number"
                         min={64}
                         value={configDraft.dimensions ?? ""}
@@ -304,30 +300,27 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
                           })
                         }
                         placeholder="模型默认"
-                        className={FIELD_CLS}
                       />
                     </FieldLabel>
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--mio-border)]/60 pt-3">
                     <div>
                       {!creating && activeBase && (
-                        <button
-                          type="button"
+                        <Button
                           onClick={() => setDeleteKbTarget(activeBase)}
-                          className={DANGER_BTN_CLS}
+                          variant="danger"
                         >
                           删除知识库
-                        </button>
+                        </Button>
                       )}
                     </div>
-                    <button
-                      type="button"
+                    <Button
                       disabled={savingConfig || !configDraft.name.trim()}
                       onClick={() => void handleSaveConfig()}
-                      className={PRIMARY_BTN_CLS}
+                      variant="primary"
                     >
                       {savingConfig ? "保存中…" : creating ? "创建知识库" : "保存配置"}
-                    </button>
+                    </Button>
                   </div>
                 </div>
               ) : (
@@ -345,7 +338,7 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
                         )}
                       </div>
                       <div className="flex items-center gap-2">
-                        <label className={GHOST_BTN_CLS}>
+                        <ButtonLabel variant="secondary">
                           <span>导入文档</span>
                           <input
                             type="file"
@@ -356,19 +349,18 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
                               e.target.value = "";
                             }}
                           />
-                        </label>
-                        <button
-                          type="button"
+                        </ButtonLabel>
+                        <Button
                           onClick={() =>
                             void client.rebuildKnowledgeBase(activeBase.id).then(() => {
                               setNotice("已触发索引重建");
                               return refreshActiveBase(activeBase.id);
                             })
                           }
-                          className={GHOST_BTN_CLS}
+                          variant="secondary"
                         >
                           重建索引
-                        </button>
+                        </Button>
                       </div>
                     </div>
 
@@ -382,7 +374,7 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
                             className="flex items-center justify-between gap-2 py-2 text-[12.5px]"
                           >
                             {renamingDoc?.id === d.id ? (
-                              <input
+                              <TextInput
                                 autoFocus
                                 value={renamingDoc.name}
                                 onChange={(e) =>
@@ -401,7 +393,7 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
                                   if (e.key === "Enter") (e.target as HTMLInputElement).blur();
                                   if (e.key === "Escape") setRenamingDoc(null);
                                 }}
-                                className={`${FIELD_CLS} flex-1 py-1`}
+                                className="flex-1 py-1"
                               />
                             ) : (
                               <span className="truncate text-[var(--mio-text)]">{d.name}</span>
@@ -456,25 +448,23 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
                         检索测试
                       </span>
                       <div className="flex gap-2">
-                        <input
+                        <TextInput
                           value={query}
                           onChange={(e) => setQuery(e.target.value)}
                           onKeyDown={(e) => e.key === "Enter" && void handleSearch()}
                           placeholder="输入检索关键词"
-                          className={FIELD_CLS}
                         />
-                        <button
-                          type="button"
+                        <Button
                           onClick={() => void handleSearch()}
-                          className={PRIMARY_BTN_CLS}
+                          variant="primary"
                         >
                           检索
-                        </button>
+                        </Button>
                       </div>
                       {hits.map((h, i) => (
-                        <div
+                        <Surface
                           key={h.chunkId || i}
-                          className="mio-slot-inset rounded-[10px] p-2.5 text-[12px]"
+                          slot="inset" className="rounded-[10px] p-2.5 text-[12px]"
                         >
                           <div className="flex justify-between text-[11px] text-[var(--mio-text-muted)]">
                             <span>{h.docName || "命中片段"}</span>
@@ -483,7 +473,7 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
                           <div className="mt-1 whitespace-pre-wrap text-[var(--mio-text)]">
                             {h.text}
                           </div>
-                        </div>
+                        </Surface>
                       ))}
                     </div>
                   </div>

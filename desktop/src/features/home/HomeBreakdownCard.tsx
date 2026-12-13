@@ -1,11 +1,15 @@
 import { useMemo, useState } from "react";
 import type { AssistantUsageSummary, ModelUsageSummary } from "@/api/configTypes";
-import { EntityIcon } from "@/designsystem";
-import { EmptyState } from "@/designsystem/components/EmptyState";
-import { SegmentedPill, type SegmentedOption } from "@/designsystem/components/SegmentedPill";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { ModelBrandIcon } from "@/designsystem/icons/ModelBrandIcon";
-import { useAssistantAvatarMap } from "@/shared/media/assistantAvatar";
+import {
+  AppIcons,
+  EmptyState,
+  EntityIcon,
+  ModelBrandIcon,
+  SegmentedPill,
+  Surface,
+  type SegmentedOption,
+} from "@/designsystem";
+import { useAssistantAvatarMap } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 import { formatCompactCount } from "./homeMetrics";
 
@@ -83,7 +87,7 @@ export function HomeBreakdownCard({ models, assistants }: HomeBreakdownCardProps
   const hasMore = totalCount > DEFAULT_VISIBLE_LIMIT;
 
   return (
-    <div className="mio-slot-card flex flex-col gap-3.5 rounded-[20px] p-5">
+    <Surface slot="card" className="flex flex-col gap-3.5 rounded-[20px] p-5">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <AppIcons.Layers className="h-[18px] w-[18px] text-[var(--mio-accent)]" />
@@ -209,6 +213,6 @@ export function HomeBreakdownCard({ models, assistants }: HomeBreakdownCardProps
           <span>{expanded ? "收起" : `展开全部 (${totalCount})`}</span>
         </button>
       )}
-    </div>
+    </Surface>
   );
 }

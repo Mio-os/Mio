@@ -1,9 +1,12 @@
 import { useEffect, useState } from "react";
 import type { ThinkingLevelItem } from "@/api/types";
-import { GHOST_BTN_CLS, PRIMARY_BTN_CLS, StatusBanner } from "@/designsystem";
-import { IconButton } from "@/designsystem/components/IconButton";
-import { ModalDialog } from "@/designsystem/components/ModalDialog";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
+import {
+  AppIcons,
+  Button,
+  IconButton,
+  ModalDialog,
+  StatusBanner,
+} from "@/designsystem";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { SessionAutomationTab } from "./SessionAutomationTab";
@@ -122,14 +125,13 @@ export function SessionConfigModal({
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
               {meta.canReset && activeSessionId && (
-                <button
-                  type="button"
+                <Button
                   disabled={resetting}
                   onClick={() => void handleFollowGlobal()}
-                  className={GHOST_BTN_CLS}
+                  variant="secondary"
                 >
                   {resetting ? "重置中…" : "跟随全局"}
-                </button>
+                </Button>
               )}
               <IconButton label="关闭" size="sm" onClick={() => onChangeTab(null)}>
                 <AppIcons.Close className="h-4 w-4" />
@@ -165,13 +167,12 @@ export function SessionConfigModal({
                 })}
               </div>
               <div className="flex justify-end">
-                <button
-                  type="button"
+                <Button
                   onClick={() => onChangeTab(null)}
-                  className={PRIMARY_BTN_CLS}
+                  variant="primary"
                 >
                   完成
-                </button>
+                </Button>
               </div>
             </div>
           ) : (

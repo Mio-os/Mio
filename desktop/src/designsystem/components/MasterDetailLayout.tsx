@@ -1,9 +1,11 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import { AppIcons, type AppIconName } from "../icons/AppIcons";
-import { PRIMARY_BTN_CLS } from "./Button";
+import { AppIcon } from "../icons/AppIcon";
+import { type AppIconName } from "../icons/AppIcons";
+import { Button } from "./Button";
 import { EmptyState } from "./EmptyState";
 import { ResizeHandle } from "./ResizeHandle";
 import { useSettingsCreateAction } from "./SettingsActionContext";
+import { Surface } from "./Surface";
 
 const MD_LEFT_MIN_W = 176;
 const MD_LEFT_MAX_W = 400;
@@ -71,17 +73,19 @@ export function MasterDetailLayout({
           <div className="flex flex-wrap items-center justify-center gap-2">
             {emptyAction}
             {createAction && (
-              <button type="button" onClick={createAction.onClick} className={PRIMARY_BTN_CLS}>
-                <AppIcons.Add className="h-3.5 w-3.5" />
+              <Button variant="primary" onClick={createAction.onClick}>
+                <AppIcon name="Add" size="xs" />
                 <span>{createAction.label}</span>
-              </button>
+              </Button>
             )}
           </div>
         ) : undefined;
 
       return (
-        <section
-          className={`mio-slot-card flex min-h-[260px] w-full flex-col overflow-hidden rounded-[15px] ${className ?? ""}`.trim()}
+        <Surface
+          as="section"
+          slot="card"
+          className={`flex min-h-[260px] w-full flex-col overflow-hidden rounded-[15px] ${className ?? ""}`.trim()}
         >
           <EmptyState
             size="panel"
@@ -89,7 +93,7 @@ export function MasterDetailLayout({
             label={emptyLabel}
             action={mergedEmptyAction}
           />
-        </section>
+        </Surface>
       );
     }
     return <div className={`min-w-0 ${className ?? ""}`.trim()}>{detailContent}</div>;
@@ -103,7 +107,7 @@ export function MasterDetailLayout({
       className={`grid grid-cols-1 items-start gap-4 md:grid-cols-[var(--mio-md-left)_minmax(0,1fr)] ${className ?? ""}`}
     >
       <div className="relative min-w-0 md:sticky md:top-0">
-        <section className="mio-slot-card flex min-w-0 flex-col overflow-hidden rounded-[15px]">
+        <Surface as="section" slot="card" className="flex min-w-0 flex-col overflow-hidden rounded-[15px]">
           <div className="flex min-h-[42px] items-center justify-between gap-2 border-b border-[var(--mio-hairline)] px-3.5 py-2">
             <h3 className="m-0 truncate text-[12px] font-semibold tracking-[0.01em] text-[var(--mio-text-muted)]">
               {listTitle}
@@ -112,16 +116,16 @@ export function MasterDetailLayout({
               <div className="flex shrink-0 items-center gap-1.5">
                 {listTitleAction}
                 {createAction && (
-                  <button
-                    type="button"
+                  <Button
+                    variant="primary"
+                    size="xs"
                     aria-label={createAction.label}
                     title={createAction.label}
                     onClick={createAction.onClick}
-                    className="mio-tactile mio-btn-primary inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-[7px] px-2 text-[11.5px] font-medium"
                   >
-                    <AppIcons.Add className="h-3 w-3" />
+                    <AppIcon name="Add" size="xs" className="h-3 w-3" />
                     <span>新建</span>
-                  </button>
+                  </Button>
                 )}
               </div>
             )}
@@ -134,7 +138,7 @@ export function MasterDetailLayout({
           >
             {listEmpty ? <EmptyState className="py-10" /> : listContent}
           </div>
-        </section>
+        </Surface>
         <div className="hidden md:block">
           <ResizeHandle
             side="right"
@@ -153,9 +157,9 @@ export function MasterDetailLayout({
         {hasDetail ? (
           detailContent
         ) : (
-          <section className="mio-slot-card flex min-h-[260px] w-full flex-col overflow-hidden rounded-[15px]">
+          <Surface as="section" slot="card" className="flex min-h-[260px] w-full flex-col overflow-hidden rounded-[15px]">
             <EmptyState size="panel" icon={emptyIcon} label={emptyLabel} />
-          </section>
+          </Surface>
         )}
       </div>
     </div>

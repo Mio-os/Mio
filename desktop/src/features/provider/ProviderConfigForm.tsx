@@ -1,7 +1,12 @@
 import type { Provider, ProviderType } from "@/api/types";
-import { Button, FIELD_CLS, FieldLabel, GHOST_BTN_CLS, PRIMARY_BTN_CLS } from "@/designsystem";
-import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
+import {
+  AppIcons,
+  Button,
+  FieldLabel,
+  Select,
+  TactileSwitch,
+  TextInput,
+} from "@/designsystem";
 import { DEFAULT_BASE_URL_BY_TYPE, PROVIDER_TEMPLATES } from "./providerTemplates";
 
 const PROVIDER_TYPES: ProviderType[] = ["OpenAI", "OpenAIResponses", "Google", "Claude"];
@@ -56,15 +61,14 @@ export function ProviderConfigForm({
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <FieldLabel label="名称">
-          <input
+          <TextInput
             value={draft.name}
             onChange={(e) => onChangeDraft({ ...draft, name: e.target.value })}
             placeholder="提供商名称"
-            className={FIELD_CLS}
           />
         </FieldLabel>
         <FieldLabel label="API 协议格式">
-          <select
+          <Select
             value={draft.type}
             disabled={isSavedProvider}
             onChange={(e) => {
@@ -75,43 +79,43 @@ export function ProviderConfigForm({
                 baseUrl: DEFAULT_BASE_URL_BY_TYPE[nextType] ?? draft.baseUrl ?? "",
               });
             }}
-            className={`${FIELD_CLS} disabled:opacity-60`}
+            className="disabled:opacity-60"
           >
             {PROVIDER_TYPES.map((t) => (
               <option key={t} value={t}>
                 {t}
               </option>
             ))}
-          </select>
+          </Select>
         </FieldLabel>
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1.5fr_1fr]">
         <FieldLabel label="Base URL">
-          <input
+          <TextInput
             value={draft.baseUrl ?? ""}
             onChange={(e) => onChangeDraft({ ...draft, baseUrl: e.target.value })}
             placeholder="https://api.openai.com/v1"
-            className={`${FIELD_CLS} font-mono`}
+            mono
           />
         </FieldLabel>
         <FieldLabel label="自定义路径（可选）">
-          <input
+          <TextInput
             value={draft.path ?? ""}
             onChange={(e) => onChangeDraft({ ...draft, path: e.target.value })}
             placeholder="/chat/completions"
-            className={`${FIELD_CLS} font-mono`}
+            mono
           />
         </FieldLabel>
       </div>
 
       <FieldLabel label="API Key">
-        <input
+        <TextInput
           type="password"
           value={draft.apiKey ?? ""}
           onChange={(e) => onChangeDraft({ ...draft, apiKey: e.target.value })}
           placeholder="sk-..."
-          className={`${FIELD_CLS} font-mono`}
+          mono
         />
       </FieldLabel>
 
@@ -144,12 +148,12 @@ export function ProviderConfigForm({
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" disabled={busy} onClick={onTest} className={GHOST_BTN_CLS}>
+          <Button disabled={busy} onClick={onTest} variant="secondary">
             测试连通
-          </button>
-          <button type="button" disabled={busy} onClick={onSave} className={PRIMARY_BTN_CLS}>
+          </Button>
+          <Button disabled={busy} onClick={onSave} variant="primary">
             保存配置
-          </button>
+          </Button>
         </div>
       </div>
     </div>

@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import type { AutomationTask, AutomationTrigger } from "@/api/configTypes";
-import { CardGroup } from "@/designsystem/components/CardGroup";
-import { EmptyState } from "@/designsystem/components/EmptyState";
-import { ListRow } from "@/designsystem/components/ListRow";
-import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { GHOST_BTN_CLS } from "@/designsystem";
+import {
+  AppIcons,
+  Button,
+  CardGroup,
+  EmptyState,
+  ListRow,
+  TactileSwitch,
+} from "@/designsystem";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 
@@ -122,14 +124,13 @@ export function SessionAutomationTab({ onStatus }: SessionAutomationTabProps) {
             }
             trailing={
               <>
-                <button
-                  type="button"
+                <Button
                   disabled={runningId === t.id}
                   onClick={() => void handleRun(t)}
-                  className={GHOST_BTN_CLS}
+                  variant="secondary"
                 >
                   {runningId === t.id ? "运行中…" : "立即运行"}
-                </button>
+                </Button>
                 <TactileSwitch
                   checked={t.enabled}
                   onChange={(enabled) =>

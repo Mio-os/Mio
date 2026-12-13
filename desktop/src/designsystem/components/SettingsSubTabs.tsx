@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { AppIcons } from "../icons/AppIcons";
-import { PRIMARY_BTN_CLS } from "./Button";
+import { AppIcon } from "../icons/AppIcon";
+import { Button } from "./Button";
 import { SegmentedPill, type SegmentedOption } from "./SegmentedPill";
 import { useSettingsCreateAction } from "./SettingsActionContext";
 
@@ -30,10 +30,10 @@ export function SettingsSubTabs<T extends string>({
       <div className="flex shrink-0 items-center gap-2">
         {trailing}
         {createAction && (
-          <button type="button" onClick={createAction.onClick} className={PRIMARY_BTN_CLS}>
-            <AppIcons.Add className="h-3.5 w-3.5" />
+          <Button variant="primary" onClick={createAction.onClick}>
+            <AppIcon name="Add" size="xs" />
             <span>{createAction.label}</span>
-          </button>
+          </Button>
         )}
       </div>
     ) : null;

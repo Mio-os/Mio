@@ -1,10 +1,13 @@
+import {
+  AppIcons,
+  EmptyState,
+  EntityCard,
+  SegmentedPill,
+  Surface,
+} from "@/designsystem";
 import { useState } from "react";
 import type { BackgroundJobSnapshot, SessionLogRecord } from "@/api/configTypes";
 import type { ChatMessage, ChatSession, ModelInfo } from "@/api/types";
-import { EmptyState } from "@/designsystem/components/EmptyState";
-import { EntityCard } from "@/designsystem/components/EntityCard";
-import { SegmentedPill } from "@/designsystem/components/SegmentedPill";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
 import type { LiveReplyOverlay } from "@/store/chatServerEvents";
 import type { ObserverNodeId, SessionObserverState } from "@/store/observerStore";
 
@@ -305,9 +308,9 @@ export function ObserverNodeInspector({
                 <div className="text-[11.5px] font-medium text-[var(--mio-text-muted)]">
                   {liveReply ? "实时输出流预览" : "最近一轮输出摘要"}
                 </div>
-                <div className="mio-slot-code-block max-h-[160px] overflow-y-auto rounded-[12px] p-3 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap text-[var(--mio-text)]">
+                <Surface slot="codeBlock" className="max-h-[160px] overflow-y-auto rounded-[12px] p-3 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap text-[var(--mio-text)]">
                   {extractText(liveOrLastParts).slice(-480) || "暂无输出"}
-                </div>
+                </Surface>
               </div>
             )}
 

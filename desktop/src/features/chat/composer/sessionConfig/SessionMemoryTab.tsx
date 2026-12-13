@@ -1,14 +1,22 @@
 import { useEffect, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import type { MemoryCategory, MemoryFile, TavernPreset } from "@/api/configTypes";
-import { CardGroup } from "@/designsystem/components/CardGroup";
-import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
-import { EmptyState } from "@/designsystem/components/EmptyState";
-import { IconButton } from "@/designsystem/components/IconButton";
-import { ListRow } from "@/designsystem/components/ListRow";
-import { SegmentedPill, type SegmentedOption } from "@/designsystem/components/SegmentedPill";
-import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { FIELD_CLS, FieldLabel, GHOST_BTN_CLS, PRIMARY_BTN_CLS } from "@/designsystem";
+import {
+  AppIcons,
+  Button,
+  CardGroup,
+  ConfirmDialog,
+  EmptyState,
+  FieldLabel,
+  IconButton,
+  ListRow,
+  SegmentedPill,
+  Select,
+  TactileSwitch,
+  TextArea,
+  TextInput,
+  type SegmentedOption,
+} from "@/designsystem";
 import { resolveEffectiveSessionConfig, useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 
@@ -33,7 +41,15 @@ export function SessionMemoryTab({
   onStatus,
 }: SessionMemoryTabProps) {
   const client = useNodeStore((s) => s.client);
-  const chat = useChatStore();
+  const chat = useChatStore(
+    useShallow((s) => ({
+      activeSessionId: s.activeSessionId,
+      sessions: s.sessions,
+      globalConfig: s.globalConfig,
+      models: s.models,
+      updateSessionConfig: s.updateSessionConfig,
+    })),
+  );
   const effectiveCfg = resolveEffectiveSessionConfig(chat);
 
   const [category, setCategory] = useState<MemoryCategory>("PROFILE");
@@ -122,13 +138,12 @@ export function SessionMemoryTab({
         </div>
         <div className="grid grid-cols-2 gap-3">
           <FieldLabel label="提取模型">
-            <select
+            <Select
               value={effectiveCfg.memoryExtractModelId ?? ""}
               onChange={(e) => {
                 onStatus(null, null);
                 void chat.updateSessionConfig(client, { memoryExtractModelId: e.target.value });
               }}
-              className={FIELD_CLS}
             >
               <option value="">跟随当前聊天模型</option>
               {chatModels.map((m) => (
@@ -136,16 +151,15 @@ export function SessionMemoryTab({
                   {m.name || m.wireId}
                 </option>
               ))}
-            </select>
+            </Select>
           </FieldLabel>
           <FieldLabel label="提取预设">
-            <select
+            <Select
               value={effectiveCfg.memoryExtractPresetId ?? ""}
               onChange={(e) => {
                 onStatus(null, null);
                 void chat.updateSessionConfig(client, { memoryExtractPresetId: e.target.value });
               }}
-              className={FIELD_CLS}
             >
               <option value="">跟随默认提取预设</option>
               {presets.map((p) => (
@@ -153,48 +167,45 @@ export function SessionMemoryTab({
                   {p.name || p.id}
                 </option>
               ))}
-            </select>
+            </Select>
           </FieldLabel>
         </div>
       </CardGroup>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <SegmentedPill value={category} options={CAT_OPTS} onChange={setCategory} size="sm" />
-        <button
-          type="button"
+        <Button
           onClick={() => setCreating((v) => !v)}
-          className={PRIMARY_BTN_CLS}
+          variant="primary"
         >
           <AppIcons.Add className="h-3.5 w-3.5" />
           <span>新建记忆</span>
-        </button>
+        </Button>
       </div>
 
       {creating && (
         <CardGroup variant="inset" bodyClassName="flex items-end gap-2">
           <div className="flex-1">
             <FieldLabel label="记忆文件名">
-              <input
+              <TextInput
                 autoFocus
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && void handleCreate()}
                 placeholder="如：project-notes.md"
-                className={FIELD_CLS}
               />
             </FieldLabel>
           </div>
-          <button type="button" onClick={() => setCreating(false)} className={GHOST_BTN_CLS}>
+          <Button onClick={() => setCreating(false)} variant="secondary">
             取消
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
             disabled={!newName.trim()}
             onClick={() => void handleCreate()}
-            className={PRIMARY_BTN_CLS}
+            variant="primary"
           >
             创建
-          </button>
+          </Button>
         </CardGroup>
       )}
 
@@ -203,25 +214,25 @@ export function SessionMemoryTab({
           title={editing.name}
           variant="inset"
           titleAction={
-            <button type="button" onClick={() => setEditing(null)} className={GHOST_BTN_CLS}>
+            <Button onClick={() => setEditing(null)} variant="secondary">
               返回列表
-            </button>
+            </Button>
           }
           bodyClassName="flex flex-col gap-3"
         >
-          <textarea
+          <TextArea
             rows={10}
             value={editing.content}
             onChange={(e) => setEditing({ ...editing, content: e.target.value })}
-            className={`${FIELD_CLS} resize-y font-mono`}
+            mono
           />
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setEditing(null)} className={GHOST_BTN_CLS}>
+            <Button onClick={() => setEditing(null)} variant="secondary">
               取消
-            </button>
-            <button type="button" onClick={() => void handleSaveEdit()} className={PRIMARY_BTN_CLS}>
+            </Button>
+            <Button onClick={() => void handleSaveEdit()} variant="primary">
               保存
-            </button>
+            </Button>
           </div>
         </CardGroup>
       ) : (

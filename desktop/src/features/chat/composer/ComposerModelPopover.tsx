@@ -1,8 +1,5 @@
 import type { ModelInfo } from "@/api/types";
-import { EmptyState } from "@/designsystem/components/EmptyState";
-import { Popover } from "@/designsystem/components/Popover";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { ModelBrandIcon } from "@/designsystem/icons/ModelBrandIcon";
+import { AppIcons, EmptyState, ModelBrandIcon, Popover } from "@/designsystem";
 
 interface ComposerModelPopoverProps {
   open: boolean;

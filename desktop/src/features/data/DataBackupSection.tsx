@@ -5,11 +5,11 @@ import {
   CardGroup,
   ConfirmDialog,
   EmptyState,
-  GHOST_BTN_CLS,
-  PRIMARY_BTN_CLS,
+  ButtonLabel,
   StatusBanner,
+  Button,
 } from "@/designsystem";
-import { DisconnectedCard, formatBytes } from "@/shared/node/DisconnectedCard";
+import { DisconnectedCard, formatBytes } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 
 const ORPHAN_CATEGORY_LABELS: Readonly<Record<string, string>> = {
@@ -237,16 +237,16 @@ export function DataBackupSection() {
             打包或恢复当前节点的数据库与全部会话资产
           </div>
           <div className="flex items-center gap-2">
-            <button
-              type="button"
+            <Button
               disabled={busy}
               onClick={() => void handleExport()}
-              className={PRIMARY_BTN_CLS}
+              variant="primary"
             >
               导出 ZIP
-            </button>
-            <label
-              className={`${GHOST_BTN_CLS} focus-within:ring-2 focus-within:ring-[var(--mio-accent)]/50 ${
+            </Button>
+            <ButtonLabel
+              variant="secondary"
+              className={`focus-within:ring-2 focus-within:ring-[var(--mio-accent)]/50 ${
                 busy ? "pointer-events-none opacity-45" : ""
               }`}
             >
@@ -262,7 +262,7 @@ export function DataBackupSection() {
                   e.target.value = "";
                 }}
               />
-            </label>
+            </ButtonLabel>
           </div>
         </div>
 
@@ -307,22 +307,20 @@ export function DataBackupSection() {
               ))}
             </div>
             <div className="flex justify-end gap-2 pt-1">
-              <button
-                type="button"
+              <Button
                 disabled={busy}
                 onClick={() => void handleCancelImport()}
-                className={GHOST_BTN_CLS}
+                variant="secondary"
               >
                 取消
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
                 disabled={busy}
                 onClick={() => void handleConfirmImport()}
-                className={PRIMARY_BTN_CLS}
+                variant="primary"
               >
                 {busy ? "导入中…" : "确认覆盖导入"}
-              </button>
+              </Button>
             </div>
           </div>
         )}
@@ -332,31 +330,28 @@ export function DataBackupSection() {
         title="孤儿文件清理"
         titleAction={
           <>
-            <button
-              type="button"
+            <Button
               disabled={busy}
               onClick={() => setConfirmCleanKind("attachments")}
-              className={GHOST_BTN_CLS}
+              variant="secondary"
             >
               清理游离附件
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
               disabled={busy}
               onClick={() => void handleScanOrphans()}
-              className={GHOST_BTN_CLS}
+              variant="secondary"
             >
               扫描
-            </button>
+            </Button>
             {orphans && orphans.categories.length > 0 && (
-              <button
-                type="button"
+              <Button
                 disabled={busy}
                 onClick={() => setConfirmCleanKind("orphans")}
-                className={PRIMARY_BTN_CLS}
+                variant="primary"
               >
                 一键清理
-              </button>
+              </Button>
             )}
           </>
         }

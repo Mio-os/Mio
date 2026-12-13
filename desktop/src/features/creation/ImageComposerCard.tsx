@@ -3,11 +3,16 @@ import type { AdvancedImageProfile } from "@/api/configTypes";
 import type { ComfyImageJob } from "@/api/creationTypes";
 import type { MioBackendClient } from "@/api/mioClient";
 import type { ModelInfo } from "@/api/types";
-import { EntityIcon, FIELD_CLS, GHOST_BTN_CLS, PRIMARY_BTN_CLS } from "@/designsystem";
-import { IconButton } from "@/designsystem/components/IconButton";
-import { ModalDialog } from "@/designsystem/components/ModalDialog";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { ModelBrandIcon } from "@/designsystem/icons/ModelBrandIcon";
+import {
+  AppIcons,
+  Button,
+  EntityIcon,
+  IconButton,
+  ModalDialog,
+  ModelBrandIcon,
+  Surface,
+  TextArea,
+} from "@/designsystem";
 import { useNavStore } from "@/store/navStore";
 import { ComfyArgsForm } from "./ComfyArgsForm";
 import {
@@ -114,9 +119,9 @@ export function ImageComposerCard({
   const comfyParamCount = visibleComfyParams(comfyWf).length;
 
   return (
-    <div className="mio-slot-card flex flex-col gap-3.5 rounded-[20px] p-5">
+    <Surface slot="card" className="flex flex-col gap-3.5 rounded-[20px] p-5">
       {needsMainPrompt && (
-        <textarea
+        <TextArea
           rows={3}
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
@@ -127,7 +132,7 @@ export function ImageComposerCard({
             }
           }}
           placeholder="描述你想生成的画面内容…（Ctrl+Enter 快速生成）"
-          className={`${FIELD_CLS} min-h-[82px] resize-y py-2.5 text-[13.5px] leading-relaxed`}
+          className="min-h-[82px] py-2.5 text-[13.5px] leading-relaxed"
         />
       )}
 
@@ -187,11 +192,10 @@ export function ImageComposerCard({
           )}
         </div>
 
-        <button
-          type="button"
+        <Button
           disabled={!canSubmit}
           onClick={() => void submit()}
-          className={PRIMARY_BTN_CLS}
+          variant="primary"
         >
           {busy ? (
             <AppIcons.Loading className="h-4 w-4 animate-spin" />
@@ -199,7 +203,7 @@ export function ImageComposerCard({
             <AppIcons.Creation className="h-4 w-4" />
           )}
           <span>{busy ? "生成中…" : "生成图片"}</span>
-        </button>
+        </Button>
       </div>
 
       {activeComfyJobs.length > 0 && (
@@ -341,19 +345,18 @@ export function ImageComposerCard({
           )}
 
           <div className="flex justify-end border-t border-[var(--mio-border)]/65 pt-3">
-            <button
-              type="button"
+            <Button
               onClick={() => {
                 setSourcePickerOpen(false);
                 openSettingsSection("providers_image");
               }}
-              className={GHOST_BTN_CLS}
+              variant="secondary"
             >
               管理图像渠道 →
-            </button>
+            </Button>
           </div>
         </div>
       </ModalDialog>
-    </div>
+    </Surface>
   );
 }

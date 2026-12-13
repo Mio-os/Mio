@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import type { SessionPermission } from "@/api/types";
-import { Popover } from "@/designsystem/components/Popover";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { AppIcons, Popover } from "@/designsystem";
 import type { SessionConfigTab } from "./sessionConfig/SessionConfigModal";
 
 interface ConfigBoxPopoverProps {

@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import type { ToolCatalogItem } from "@/api/configTypes";
-import { CardGroup } from "@/designsystem/components/CardGroup";
-import { EmptyState } from "@/designsystem/components/EmptyState";
-import { ListRow } from "@/designsystem/components/ListRow";
-import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { groupLocalToolCatalog, isCanonicalLocalToolGroup } from "@/shared/tools/localToolMeta";
+import {
+  AppIcons,
+  CardGroup,
+  EmptyState,
+  ListRow,
+  TactileSwitch,
+} from "@/designsystem";
+import { groupLocalToolCatalog, isCanonicalLocalToolGroup } from "@/shared";
 import { resolveEffectiveSessionConfig, useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 
@@ -19,7 +22,14 @@ interface SessionToolsTabProps {
  */
 export function SessionToolsTab({ onStatus }: SessionToolsTabProps) {
   const client = useNodeStore((s) => s.client);
-  const chat = useChatStore();
+  const chat = useChatStore(
+    useShallow((s) => ({
+      activeSessionId: s.activeSessionId,
+      sessions: s.sessions,
+      globalConfig: s.globalConfig,
+      updateSessionConfig: s.updateSessionConfig,
+    })),
+  );
   const [catalog, setCatalog] = useState<ToolCatalogItem[]>([]);
   const [loading, setLoading] = useState(true);
 

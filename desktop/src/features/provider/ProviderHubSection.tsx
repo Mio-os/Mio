@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { hasNodeCapability } from "@/api/capabilities";
-import { SettingsSubTabs, type SegmentedOption } from "@/designsystem";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { AppIcons, SettingsSubTabs, type SegmentedOption } from "@/designsystem";
 import { useNavStore } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { ImageProvidersSection } from "./ImageProvidersSection";

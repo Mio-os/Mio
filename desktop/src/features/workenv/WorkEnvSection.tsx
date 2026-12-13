@@ -3,23 +3,22 @@ import { hasNodeCapability } from "@/api/capabilities";
 import type { WorkEnv } from "@/api/configTypes";
 import type { WorkEnvExtension } from "@/api/runtimeTypes";
 import {
+  AppIcons,
+  Button,
   CardGroup,
   ConfirmDialog,
   DetailPanelHeader,
-  FIELD_CLS,
   FieldLabel,
-  GHOST_BTN_CLS,
   IconButton,
   ListRow,
   MasterDetailLayout,
-  PRIMARY_BTN_CLS,
   SegmentedPill,
   StatusBanner,
   TactileSwitch,
+  TextInput,
   type SegmentedOption,
 } from "@/designsystem";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { DisconnectedCard } from "@/shared/node/DisconnectedCard";
+import { DisconnectedCard } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 import { WorkEnvFilesPanel } from "./WorkEnvFilesPanel";
 
@@ -201,31 +200,28 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
               <DetailPanelHeader title="新建脚本容器" subtitle="独立的脚本运行隔离目录与环境" />
               <div className="mt-4 flex flex-col gap-4">
                 <FieldLabel label="容器名称">
-                  <input
+                  <TextInput
                     autoFocus
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
                     onKeyDown={(e) => e.key === "Enter" && void handleCreate()}
                     placeholder="如：python-sandbox"
-                    className={FIELD_CLS}
                   />
                 </FieldLabel>
                 <div className="flex justify-end gap-2">
-                  <button
-                    type="button"
+                  <Button
                     onClick={() => setCreatingMode(false)}
-                    className={GHOST_BTN_CLS}
+                    variant="secondary"
                   >
                     取消
-                  </button>
-                  <button
-                    type="button"
+                  </Button>
+                  <Button
                     disabled={!newName.trim() || creating}
                     onClick={() => void handleCreate()}
-                    className={PRIMARY_BTN_CLS}
+                    variant="primary"
                   >
                     {creating ? "创建中…" : "创建容器"}
-                  </button>
+                  </Button>
                 </div>
               </div>
             </CardGroup>
@@ -258,10 +254,9 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
                 {detailTab === "config" ? (
                   <div className="flex flex-col gap-4">
                     <FieldLabel label="容器名称">
-                      <input
+                      <TextInput
                         value={editName}
                         onChange={(e) => setEditName(e.target.value)}
-                        className={FIELD_CLS}
                       />
                     </FieldLabel>
                     {loadingExt ? (
@@ -303,14 +298,13 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
                       </div>
                     )}
                     <div className="flex justify-end">
-                      <button
-                        type="button"
+                      <Button
                         disabled={!editName.trim() || loadingExt || savingConfig}
                         onClick={() => void handleSaveConfig()}
-                        className={PRIMARY_BTN_CLS}
+                        variant="primary"
                       >
                         {savingConfig ? "保存中…" : "保存配置"}
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 ) : (

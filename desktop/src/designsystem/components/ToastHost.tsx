@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { AppIcons } from "../icons/AppIcons";
+import { Z_CLASS } from "../theme/layers";
 
 export type ToastTone = "info" | "success" | "error";
 
@@ -60,7 +61,7 @@ export function ToastHost() {
   return createPortal(
     <div
       data-no-drag
-      className="pointer-events-none fixed inset-x-0 top-[calc(var(--mio-top-bar-inset,54px)+8px)] z-[60] flex flex-col items-center gap-2 px-4"
+      className={`pointer-events-none fixed inset-x-0 top-[calc(var(--mio-top-bar-inset,54px)+8px)] ${Z_CLASS.toast} flex flex-col items-center gap-2 px-4`}
     >
       {items.map((item) => {
         const toneCls =

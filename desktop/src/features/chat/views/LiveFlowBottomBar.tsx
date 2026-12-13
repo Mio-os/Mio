@@ -1,8 +1,12 @@
+import {
+  AppIcons,
+  EmptyState,
+  IconButton,
+  Surface,
+  surfaceSlotClass,
+} from "@/designsystem";
 import { useMemo } from "react";
 import type { FlowSignal } from "@/api/flowTypes";
-import { EmptyState } from "@/designsystem/components/EmptyState";
-import { IconButton } from "@/designsystem/components/IconButton";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
 import {
   buildFlowEdgeKey,
   type ContextBusChannel,
@@ -66,7 +70,7 @@ export function LiveFlowBottomBar({
   const latestEvents = useMemo(() => recentFlows.slice(0, 12), [recentFlows]);
 
   return (
-    <div className="mio-slot-card shrink-0 overflow-hidden rounded-[14px]">
+    <Surface slot="card" className="shrink-0 overflow-hidden rounded-[14px]">
       {/* 极简条头：折叠/展开开关 + 总览摘要 */}
       <div className="flex h-[32px] items-center justify-between gap-2 border-b border-[var(--mio-border)]/55 px-3">
         <div className="flex min-w-0 items-center gap-2 text-[11.5px]">
@@ -173,7 +177,7 @@ export function LiveFlowBottomBar({
                       className={`mio-pressable flex w-full cursor-pointer items-center justify-between gap-2 rounded-[8px] px-2 py-1 text-left text-[11px] ${
                         isSelected
                           ? "bg-[var(--mio-accent-soft)]/55 text-[var(--mio-text)]"
-                          : "mio-slot-inset text-[var(--mio-text)]"
+                          : `${surfaceSlotClass("inset")} text-[var(--mio-text)]`
                       }`}
                     >
                       <span className="flex min-w-0 items-center gap-1.5">
@@ -206,6 +210,6 @@ export function LiveFlowBottomBar({
           </div>
         </div>
       )}
-    </div>
+    </Surface>
   );
 }

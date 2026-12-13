@@ -1,8 +1,8 @@
+import { AppIcons, Surface } from "@/designsystem";
 import { useMemo, type MutableRefObject } from "react";
 import type { ChatMessage, LiveDisplayStats, LiveViewInfo, ModelInfo } from "@/api/types";
 import type { LiveReplyOverlay } from "@/store/chatStore";
 import { usePreferencesStore } from "@/store/preferencesStore";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { ListAnchorProvider } from "./ListAnchorContext";
 import { MessageBubble } from "./MessageBubble";
 import { useTimelineScroll, type TimelineRenderItem } from "./useTimelineScroll";
@@ -144,13 +144,15 @@ export function MessageTimeline({
           >
             {scroll.hiddenOlderCount > 0 && (
               <div className="mb-3 flex justify-center">
-                <button
+                <Surface
+                  as="button"
                   type="button"
+                  slot="pill"
                   onClick={scroll.loadOlderWindow}
-                  className="mio-slot-pill mio-tactile cursor-pointer rounded-full px-3.5 py-1 text-[12px] text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
+                  className="mio-tactile cursor-pointer rounded-full px-3.5 py-1 text-[12px] text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
                 >
                   加载更早消息（剩余 {scroll.hiddenOlderCount} 条）
-                </button>
+                </Surface>
               </div>
             )}
 
@@ -216,7 +218,7 @@ export function MessageTimeline({
           className="pointer-events-auto absolute right-4 z-20 flex flex-col items-center gap-2 sm:right-7"
         >
           {showMessageNav && scroll.userMessageIds.length > 0 && (
-            <div className="mio-slot-pill flex flex-col items-center gap-0.5 rounded-full p-1">
+            <Surface slot="pill" className="flex flex-col items-center gap-0.5 rounded-full p-1">
               <button
                 type="button"
                 onClick={() => scroll.jumpRelativeUser(-1)}
@@ -235,11 +237,13 @@ export function MessageTimeline({
               >
                 <AppIcons.ChevronRight className="h-4 w-4 rotate-90" />
               </button>
-            </div>
+            </Surface>
           )}
 
-          <button
+          <Surface
+            as="button"
             type="button"
+            slot="pill"
             onClick={scroll.handleJumpBottom}
             aria-label="回到底部"
             tabIndex={scroll.showJumpBottom ? 0 : -1}
@@ -247,12 +251,12 @@ export function MessageTimeline({
               opacity: scroll.showJumpBottom ? 1 : 0,
               transform: scroll.showJumpBottom ? "scale(1)" : "scale(0.6)",
             }}
-            className={`mio-slot-pill mio-tactile inline-flex h-10 w-10 cursor-pointer select-none items-center justify-center rounded-full text-[var(--mio-text)] transition-[opacity,transform] duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            className={`mio-tactile inline-flex h-10 w-10 cursor-pointer select-none items-center justify-center rounded-full text-[var(--mio-text)] transition-[opacity,transform] duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] ${
               scroll.showJumpBottom ? "pointer-events-auto" : "pointer-events-none"
             }`}
           >
             <AppIcons.JumpToBottom className="h-5 w-5" />
-          </button>
+          </Surface>
         </div>
       </div>
     </ListAnchorProvider>

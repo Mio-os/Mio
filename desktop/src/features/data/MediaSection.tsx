@@ -2,17 +2,17 @@ import { useEffect, useState } from "react";
 import type { GalleryImageStorage, MediaImageEntry } from "@/api/configTypes";
 import type { MediaImageInfo } from "@/api/runtimeTypes";
 import {
+  AppIcons,
+  Button,
   CardGroup,
   ConfirmDialog,
   EmptyState,
-  GHOST_BTN_CLS,
   IconButton,
   ListRow,
   ModalDialog,
   StatusBanner,
 } from "@/designsystem";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { DisconnectedCard, formatBytes } from "@/shared/node/DisconnectedCard";
+import { DisconnectedCard, formatBytes } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 import { R2MediaSettingsCard } from "./R2MediaSettingsCard";
 
@@ -92,9 +92,9 @@ export function MediaSection() {
       <CardGroup
         title="媒体存储概览"
         titleAction={
-          <button type="button" onClick={() => void reload()} className={GHOST_BTN_CLS}>
+          <Button onClick={() => void reload()} variant="secondary">
             刷新
-          </button>
+          </Button>
         }
       >
         {storage ? (

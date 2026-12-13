@@ -2,17 +2,18 @@ import { useEffect, useState } from "react";
 import type { WorkEnv } from "@/api/configTypes";
 import type { WorkEnvFileEntry, WorkEnvStats } from "@/api/runtimeTypes";
 import {
+  AppIcons,
+  Button,
+  ButtonLabel,
   ConfirmDialog,
   EmptyState,
-  FIELD_CLS,
-  GHOST_BTN_CLS,
   IconButton,
-  PRIMARY_BTN_CLS,
-  StatusBanner,
   showToast,
+  StatusBanner,
+  TextArea,
+  TextInput,
 } from "@/designsystem";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { formatBytes } from "@/shared/node/DisconnectedCard";
+import { formatBytes } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 
 interface WorkEnvFilesPanelProps {
@@ -189,14 +190,13 @@ export function WorkEnvFilesPanel({ workEnv }: WorkEnvFilesPanelProps) {
           {stats ? ` · ${stats.fileCount} 文件 · ${formatBytes(stats.totalBytes)}` : ""}
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
-          <button
-            type="button"
+          <Button
             disabled={busy}
             onClick={() => void handleExportZip()}
-            className={GHOST_BTN_CLS}
+            variant="secondary"
           >
             导出 ZIP
-          </button>
+          </Button>
           <IconButton label="刷新" size="sm" onClick={() => void loadDir(relPath)}>
             <AppIcons.Refresh className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
           </IconButton>
@@ -217,24 +217,23 @@ export function WorkEnvFilesPanel({ workEnv }: WorkEnvFilesPanelProps) {
               </span>
             </div>
             <div className="flex items-center gap-2">
-              <button type="button" onClick={() => setEditingFile(null)} className={GHOST_BTN_CLS}>
+              <Button onClick={() => setEditingFile(null)} variant="secondary">
                 取消
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
                 disabled={busy}
                 onClick={() => void handleSaveFile()}
-                className={PRIMARY_BTN_CLS}
+                variant="primary"
               >
                 {busy ? "保存中…" : "保存文件"}
-              </button>
+              </Button>
             </div>
           </div>
-          <textarea
+          <TextArea
             rows={14}
             value={editingFile.content}
             onChange={(e) => setEditingFile({ ...editingFile, content: e.target.value })}
-            className={`${FIELD_CLS} resize-y font-mono text-[12px] leading-relaxed`}
+            mono className="text-[12px] leading-relaxed"
           />
         </div>
       ) : (
@@ -242,37 +241,34 @@ export function WorkEnvFilesPanel({ workEnv }: WorkEnvFilesPanelProps) {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
               {relPath && (
-                <button
-                  type="button"
+                <Button
                   onClick={() => void loadDir(parentRelPath(relPath))}
-                  className={GHOST_BTN_CLS}
+                  variant="secondary"
                 >
                   上级目录
-                </button>
+                </Button>
               )}
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
+              <Button
                 onClick={() => {
                   setCreatingKind("file");
                   setNewEntryName("");
                 }}
-                className={GHOST_BTN_CLS}
+                variant="secondary"
               >
                 + 文件
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
                 onClick={() => {
                   setCreatingKind("dir");
                   setNewEntryName("");
                 }}
-                className={GHOST_BTN_CLS}
+                variant="secondary"
               >
                 + 文件夹
-              </button>
-              <label className={GHOST_BTN_CLS}>
+              </Button>
+              <ButtonLabel variant="secondary">
                 <span>导入文件</span>
                 <input
                   type="file"
@@ -283,13 +279,13 @@ export function WorkEnvFilesPanel({ workEnv }: WorkEnvFilesPanelProps) {
                     e.target.value = "";
                   }}
                 />
-              </label>
+              </ButtonLabel>
             </div>
           </div>
 
           {creatingKind && (
             <div className="flex items-center gap-2 rounded-[12px] border border-[var(--mio-border)]/70 p-2.5">
-              <input
+              <TextInput
                 autoFocus
                 value={newEntryName}
                 onChange={(e) => setNewEntryName(e.target.value)}
@@ -297,16 +293,15 @@ export function WorkEnvFilesPanel({ workEnv }: WorkEnvFilesPanelProps) {
                 placeholder={
                   creatingKind === "dir" ? "输入新文件夹名…" : "输入新文件名（如 script.py）…"
                 }
-                className={`${FIELD_CLS} flex-1`}
+                className="flex-1"
               />
-              <button
-                type="button"
+              <Button
                 disabled={busy || !newEntryName.trim()}
                 onClick={() => void handleCreateEntry()}
-                className={PRIMARY_BTN_CLS}
+                variant="primary"
               >
                 创建
-              </button>
+              </Button>
               <IconButton label="取消" size="sm" onClick={() => setCreatingKind(null)}>
                 <AppIcons.Close className="h-3.5 w-3.5" />
               </IconButton>

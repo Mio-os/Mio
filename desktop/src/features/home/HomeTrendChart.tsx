@@ -1,7 +1,6 @@
+import { AppIcons, EmptyState, Surface } from "@/designsystem";
 import { useEffect, useMemo, useState } from "react";
 import type { DailyUsagePoint } from "@/api/configTypes";
-import { EmptyState } from "@/designsystem/components/EmptyState";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { calcTrendWindowSummary, formatCompactCount } from "./homeMetrics";
 
 export type HomeTrendMetric = "tokens" | "messages";
@@ -83,7 +82,7 @@ export function HomeTrendChart({
   const avgY = hasAny && avgVal > 0 ? padTop + plotH * (1 - Math.min(1, avgVal / maxVal)) : null;
 
   return (
-    <div className="mio-slot-card flex flex-col justify-between gap-4 rounded-[20px] p-5">
+    <Surface slot="card" className="flex flex-col justify-between gap-4 rounded-[20px] p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <AppIcons.Usage className="h-[18px] w-[18px] text-[var(--mio-accent)]" />
@@ -271,6 +270,6 @@ export function HomeTrendChart({
           </div>
         </div>
       </div>
-    </div>
+    </Surface>
   );
 }

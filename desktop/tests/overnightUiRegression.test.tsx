@@ -5,15 +5,14 @@ import type { MioBackendClient } from "@/api/mioClient";
 import type { Assistant } from "@/api/types";
 import {
   Button,
-  DANGER_BTN_CLS,
-  DANGER_SOLID_BTN_CLS,
-  GHOST_BTN_CLS,
-  PRIMARY_BTN_CLS,
-} from "@/designsystem/components/Button";
-import { EmptyState } from "@/designsystem/components/EmptyState";
-import { EntityIcon } from "@/designsystem/components/EntityIcon";
-import { ModelBrandIcon, modelFallbackLetter } from "@/designsystem/icons/ModelBrandIcon";
-import { resolveProviderBrandAsset } from "@/designsystem/icons/providerBrandAssets";
+  ButtonLabel,
+  EmptyState,
+  EntityIcon,
+  ModelBrandIcon,
+  modelFallbackLetter,
+  resolveProviderBrandAsset,
+  type ButtonVariant,
+} from "@/designsystem";
 import { AssistantsSection } from "@/features/assistant/AssistantsSection";
 import { MessageBubble } from "@/features/chat/timeline/MessageBubble";
 import { PetBehaviorEngine } from "@/features/pets/core/petBehaviorEngine";
@@ -127,14 +126,19 @@ describe("过夜全量 UI 缺陷根治回归测试（Sweep A/B/C）", () => {
     expect(resolveProviderBrandAsset("NV")?.file).toBe("nvidia-color.svg");
     expect(resolveProviderBrandAsset("英伟达")?.file).toBe("nvidia-color.svg");
 
-    for (const cls of [PRIMARY_BTN_CLS, GHOST_BTN_CLS, DANGER_BTN_CLS, DANGER_SOLID_BTN_CLS]) {
-      expect(cls).toContain("shrink-0");
-      expect(cls).toContain("whitespace-nowrap");
+    const variants: readonly ButtonVariant[] = ["primary", "secondary", "ghost", "danger", "danger-solid"];
+    for (const v of variants) {
+      const { container, unmount } = render(<Button variant={v}>检索</Button>);
+      const btn = container.querySelector("button");
+      expect(btn?.className).toContain("shrink-0");
+      expect(btn?.className).toContain("whitespace-nowrap");
+      unmount();
     }
-    const { container } = render(<Button variant="primary">检索</Button>);
-    const btn = container.querySelector("button");
-    expect(btn?.className).toContain("shrink-0");
-    expect(btn?.className).toContain("whitespace-nowrap");
+    const labelView = render(<ButtonLabel variant="secondary">上传</ButtonLabel>);
+    const lbl = labelView.container.querySelector("label");
+    expect(lbl?.className).toContain("shrink-0");
+    expect(lbl?.className).toContain("whitespace-nowrap");
+    labelView.unmount();
 
     // 统一空态组件默认在气泡容器内上下左右双轴居中
     const empty = render(<EmptyState />);
@@ -319,7 +323,7 @@ describe("过夜全量 UI 缺陷根治回归测试（Sweep A/B/C）", () => {
 
     useNavStore.setState({ settingsSection: "providers", settingsSubTab: "general" });
     useNodeStore.setState({ client: mockClient, activeNodeId: "n1" });
-    render(<SettingsPage onBack={() => {}} onConnect={() => {}} />);
+    render(<SettingsPage onConnect={() => {}} />);
 
     await waitFor(() => expect(screen.getByText("新建通用模型提供商")).toBeInTheDocument());
     await waitFor(() => expect(screen.getByRole("tab", { name: "模型列表" })).toBeInTheDocument());

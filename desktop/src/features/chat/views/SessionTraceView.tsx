@@ -1,9 +1,12 @@
+import {
+  AppIcons,
+  EmptyState,
+  EntityCard,
+  IconButton,
+  SegmentedPill,
+  Surface,
+} from "@/designsystem";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { EmptyState } from "@/designsystem/components/EmptyState";
-import { EntityCard } from "@/designsystem/components/EntityCard";
-import { IconButton } from "@/designsystem/components/IconButton";
-import { SegmentedPill } from "@/designsystem/components/SegmentedPill";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePageCacheStore } from "@/store/pageCacheStore";
 import {
@@ -274,9 +277,9 @@ export function SessionTraceView({
                                       : "查看完整 Prompt 原文快照"}
                                   </button>
                                 ) : (
-                                  <pre className="mio-slot-code-block m-0 max-h-[320px] overflow-auto rounded-[10px] border-[var(--mio-accent)]/35 p-3 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-[var(--mio-text)]">
+                                  <Surface as="pre" slot="codeBlock" className="m-0 max-h-[320px] overflow-auto rounded-[10px] border-[var(--mio-accent)]/35 p-3 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-[var(--mio-text)]">
                                     {snapText}
-                                  </pre>
+                                  </Surface>
                                 )}
                               </div>
                             )}

@@ -1,12 +1,16 @@
 import { useMemo, useState } from "react";
 import type { ModelInfo, ModelType } from "@/api/types";
-import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
-import { EmptyState } from "@/designsystem/components/EmptyState";
-import { IconButton } from "@/designsystem/components/IconButton";
-import { ListRow } from "@/designsystem/components/ListRow";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { ModelBrandIcon } from "@/designsystem/icons/ModelBrandIcon";
-import { FIELD_CLS, PRIMARY_BTN_CLS } from "@/designsystem";
+import {
+  AppIcons,
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  IconButton,
+  ListRow,
+  ModelBrandIcon,
+  Select,
+  TextInput,
+} from "@/designsystem";
 import { GENERAL_MODEL_TYPES, MODEL_TYPE_LABELS } from "./providerModelHelpers";
 
 interface ProviderModelsTabProps {
@@ -67,21 +71,21 @@ export function ProviderModelsTab({
         <span className="text-[12.5px] font-semibold text-[var(--mio-text)]">
           已添加模型（{models.length}）· 点击任意模型可编辑参数与思考映射
         </span>
-        <button type="button" disabled={busy} onClick={onFetchRemote} className={PRIMARY_BTN_CLS}>
+        <Button disabled={busy} onClick={onFetchRemote} variant="primary">
           <AppIcons.Refresh className={`h-3.5 w-3.5 ${busy ? "animate-spin" : ""}`} />
           <span>{busy ? "获取中…" : "获取远端模型"}</span>
-        </button>
+        </Button>
       </div>
 
       {pickerOpen && (
         <div className="flex flex-col gap-2.5 rounded-[13px] border border-[var(--mio-accent)]/35 bg-[var(--mio-surface-container)]/45 p-3">
           <div className="flex items-center justify-between gap-2">
             <div className="relative flex-1">
-              <input
+              <TextInput
                 value={remoteSearch}
                 onChange={(e) => setRemoteSearch(e.target.value)}
                 placeholder={`搜索远端模型（共 ${remoteModels.length} 个）`}
-                className={`${FIELD_CLS} pl-8`}
+                className="pl-8"
               />
               <AppIcons.Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--mio-text-muted)]" />
             </div>
@@ -133,37 +137,34 @@ export function ProviderModelsTab({
 
       {/* 手动添加模型（仅 4 种通用类型：聊天 / 嵌入 / 图像 / 重排） */}
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_96px_auto]">
-        <input
+        <TextInput
           value={newWireId}
           onChange={(e) => setNewWireId(e.target.value)}
           placeholder="模型 ID"
-          className={`${FIELD_CLS} font-mono`}
+          mono
         />
-        <input
+        <TextInput
           value={newModelName}
           onChange={(e) => setNewModelName(e.target.value)}
           placeholder="显示名（可选）"
-          className={FIELD_CLS}
         />
-        <select
+        <Select
           value={newModelType}
           onChange={(e) => setNewModelType(e.target.value as ModelType)}
-          className={FIELD_CLS}
         >
           {GENERAL_MODEL_TYPES.map((t) => (
             <option key={t} value={t}>
               {MODEL_TYPE_LABELS[t]}
             </option>
           ))}
-        </select>
-        <button
-          type="button"
+        </Select>
+        <Button
           disabled={busy || !newWireId.trim()}
           onClick={() => void handleManualAdd()}
-          className={PRIMARY_BTN_CLS}
+          variant="primary"
         >
           添加
-        </button>
+        </Button>
       </div>
 
       {/* 已添加模型列表（单层发丝分隔列表，告别逐行套框；点击行直接打开完整编辑页） */}

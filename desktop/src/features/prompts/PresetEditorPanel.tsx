@@ -1,18 +1,18 @@
 import { useEffect, useState } from "react";
 import type { PresetEntry, TavernPreset } from "@/api/configTypes";
 import {
+  AppIcons,
+  Button,
   CardGroup,
-  DANGER_BTN_CLS,
   DetailPanelHeader,
-  FIELD_CLS,
   FieldLabel,
-  GHOST_BTN_CLS,
   IconButton,
-  PRIMARY_BTN_CLS,
+  Select,
   SwitchRow,
   TactileSwitch,
+  TextArea,
+  TextInput,
 } from "@/designsystem";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
 
 interface PresetEditorPanelProps {
   preset: TavernPreset;
@@ -97,28 +97,26 @@ export function PresetEditorPanel({
         actions={
           <div className="flex items-center gap-2">
             {!isBuiltin && isSaved && onRequestDelete && (
-              <button type="button" onClick={onRequestDelete} className={DANGER_BTN_CLS}>
+              <Button onClick={onRequestDelete} variant="danger">
                 删除预设
-              </button>
+              </Button>
             )}
-            <button
-              type="button"
+            <Button
               disabled={!preset.name.trim()}
               onClick={onSave}
-              className={PRIMARY_BTN_CLS}
+              variant="primary"
             >
               保存预设
-            </button>
+            </Button>
           </div>
         }
       />
 
       <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
         <FieldLabel label="预设名称">
-          <input
+          <TextInput
             value={preset.name}
             onChange={(e) => onChange({ ...preset, name: e.target.value })}
-            className={FIELD_CLS}
           />
         </FieldLabel>
         <div className="pb-0.5">
@@ -136,9 +134,9 @@ export function PresetEditorPanel({
           <span className="text-[12px] font-medium text-[var(--mio-text-muted)]">
             提示条目（{preset.entries.length}）· 点击条目展开编辑正文
           </span>
-          <button type="button" onClick={addEntry} className={GHOST_BTN_CLS}>
+          <Button onClick={addEntry} variant="secondary">
             + 新增条目
-          </button>
+          </Button>
         </div>
 
         <div className="divide-y divide-[var(--mio-hairline)] overflow-hidden rounded-[11px] border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)]">
@@ -230,7 +228,7 @@ export function PresetEditorPanel({
                   <div className="flex flex-col gap-3 border-t border-[var(--mio-hairline)] bg-[var(--mio-surface-container)]/25 px-4 py-3.5">
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_140px]">
                       <FieldLabel label="条目名称">
-                        <input
+                        <TextInput
                           value={entry.name}
                           onChange={(e) => {
                             const entries = preset.entries.map((it, i) =>
@@ -239,11 +237,10 @@ export function PresetEditorPanel({
                             onChange({ ...preset, entries });
                           }}
                           placeholder={entry.identifier}
-                          className={FIELD_CLS}
                         />
                       </FieldLabel>
                       <FieldLabel label="消息角色">
-                        <select
+                        <Select
                           value={role}
                           onChange={(e) => {
                             const entries = preset.entries.map((it, i) =>
@@ -251,16 +248,15 @@ export function PresetEditorPanel({
                             );
                             onChange({ ...preset, entries });
                           }}
-                          className={FIELD_CLS}
                         >
                           <option value="system">system</option>
                           <option value="user">user</option>
                           <option value="assistant">assistant</option>
-                        </select>
+                        </Select>
                       </FieldLabel>
                     </div>
                     <FieldLabel label="提示词正文">
-                      <textarea
+                      <TextArea
                         rows={5}
                         value={entry.content}
                         onChange={(e) => {
@@ -269,7 +265,7 @@ export function PresetEditorPanel({
                           );
                           onChange({ ...preset, entries });
                         }}
-                        className={`${FIELD_CLS} resize-y font-mono text-[12px] leading-relaxed`}
+                        mono className="text-[12px] leading-relaxed"
                       />
                     </FieldLabel>
                   </div>

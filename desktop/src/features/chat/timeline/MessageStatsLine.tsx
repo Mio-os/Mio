@@ -1,6 +1,6 @@
+import { AppIcons, Surface } from "@/designsystem";
 import { useState } from "react";
 import type { GenerationStats, TokenUsage } from "@/api/types";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
 
 interface MessageStatsLineProps {
   usage?: TokenUsage | null;
@@ -68,7 +68,7 @@ export function MessageStatsLine({ usage, stats, streaming = false }: MessageSta
           </span>
 
           {hovered === "speed" && (
-            <div className="mio-slot-float mio-pop-in pointer-events-none absolute bottom-full left-0 z-30 mb-1.5 w-[210px] rounded-[12px] p-2.5 text-[11.5px] text-[var(--mio-text)]">
+            <Surface slot="float" className="mio-pop-in pointer-events-none absolute bottom-full left-0 z-30 mb-1.5 w-[210px] rounded-[12px] p-2.5 text-[11.5px] text-[var(--mio-text)]">
               <div className="flex justify-between py-0.5">
                 <span className="text-[var(--mio-text-muted)]">模型用时</span>
                 <span>{formatMs(modelMs)}</span>
@@ -85,7 +85,7 @@ export function MessageStatsLine({ usage, stats, streaming = false }: MessageSta
                 <span className="text-[var(--mio-text-muted)]">输出速度</span>
                 <span>{tps > 0 ? `${tps.toFixed(1)} tok/s` : "—"}</span>
               </div>
-            </div>
+            </Surface>
           )}
         </div>
       )}
@@ -103,7 +103,7 @@ export function MessageStatsLine({ usage, stats, streaming = false }: MessageSta
           </span>
 
           {hovered === "tokens" && (
-            <div className="mio-slot-float mio-pop-in pointer-events-none absolute bottom-full left-0 z-30 mb-1.5 w-[210px] rounded-[12px] p-2.5 text-[11.5px] text-[var(--mio-text)]">
+            <Surface slot="float" className="mio-pop-in pointer-events-none absolute bottom-full left-0 z-30 mb-1.5 w-[210px] rounded-[12px] p-2.5 text-[11.5px] text-[var(--mio-text)]">
               <div className="flex justify-between py-0.5">
                 <span className="text-[var(--mio-text-muted)]">缓存命中</span>
                 <span>{cachePct}%</span>
@@ -120,7 +120,7 @@ export function MessageStatsLine({ usage, stats, streaming = false }: MessageSta
                 <span className="text-[var(--mio-text-muted)]">输出</span>
                 <span>{completion.toLocaleString()}</span>
               </div>
-            </div>
+            </Surface>
           )}
         </div>
       )}
