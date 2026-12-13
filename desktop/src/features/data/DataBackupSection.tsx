@@ -1,15 +1,16 @@
 import { useEffect, useState } from "react";
 import type { DataBackupEstimate, OrphanScanReport, StorageStats } from "@/api/configTypes";
 import type { DataBackupInspection } from "@/api/runtimeTypes";
-import { CardGroup } from "@/designsystem/components/CardGroup";
-import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
-import { EmptyState } from "@/designsystem/components/EmptyState";
-import { IconButton } from "@/designsystem/components/IconButton";
-import { ModalDialog } from "@/designsystem/components/ModalDialog";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { useNodeStore } from "@/store/nodeStore";
-import { GHOST_BTN_CLS, PRIMARY_BTN_CLS, StatusBanner } from "@/designsystem";
+import {
+  CardGroup,
+  ConfirmDialog,
+  EmptyState,
+  GHOST_BTN_CLS,
+  PRIMARY_BTN_CLS,
+  StatusBanner,
+} from "@/designsystem";
 import { DisconnectedCard, formatBytes } from "@/shared/node/DisconnectedCard";
+import { useNodeStore } from "@/store/nodeStore";
 
 const ORPHAN_CATEGORY_LABELS: Readonly<Record<string, string>> = {
   PLUGIN_RESIDUES: "插件暂存残留",
@@ -29,7 +30,7 @@ const BACKUP_SECTION_LABELS: Readonly<Record<string, string>> = {
 };
 
 /**
- * 设置分区：数据详情、ZIP 备份导入导出与孤儿存储清理（直连总插座 `/api/v1/stats/storage` `/backup/*` `/storage/cleaner/*`）。
+ * 应用数据 · 数据与备份（独立模块 `features/data`，零编辑弹窗；导入预检清单原位展开确认）。
  */
 export function DataBackupSection() {
   const client = useNodeStore((s) => s.client);
@@ -229,48 +230,131 @@ export function DataBackupSection() {
             </span>
           ) : undefined
         }
-        bodyClassName="flex flex-wrap items-center justify-between gap-2"
+        bodyClassName="flex flex-col gap-3.5"
       >
-        <div className="text-[12.5px] text-[var(--mio-text-muted)]">
-          打包或恢复当前节点的数据库与全部会话资产
-        </div>
-        <div className="flex items-center gap-2">
-          <button type="button" disabled={busy} onClick={() => void handleExport()} className={PRIMARY_BTN_CLS}>
-            导出 ZIP
-          </button>
-          <label
-            className={`${GHOST_BTN_CLS} focus-within:ring-2 focus-within:ring-[var(--mio-accent)]/50 ${
-              busy ? "pointer-events-none opacity-45" : ""
-            }`}
-          >
-            <span>导入覆盖</span>
-            <input
-              type="file"
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-[12.5px] text-[var(--mio-text-muted)]">
+            打包或恢复当前节点的数据库与全部会话资产
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
               disabled={busy}
-              accept=".zip,application/zip"
-              className="sr-only"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) void handleInspectImport(f);
-                e.target.value = "";
-              }}
-            />
-          </label>
+              onClick={() => void handleExport()}
+              className={PRIMARY_BTN_CLS}
+            >
+              导出 ZIP
+            </button>
+            <label
+              className={`${GHOST_BTN_CLS} focus-within:ring-2 focus-within:ring-[var(--mio-accent)]/50 ${
+                busy ? "pointer-events-none opacity-45" : ""
+              }`}
+            >
+              <span>导入覆盖</span>
+              <input
+                type="file"
+                disabled={busy}
+                accept=".zip,application/zip"
+                className="sr-only"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) void handleInspectImport(f);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+          </div>
         </div>
+
+        {pendingImport && (
+          <div className="flex flex-col gap-3 rounded-[14px] border border-[var(--mio-border)]/80 bg-[var(--mio-surface-container)]/35 p-4 text-[12.5px]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[13.5px] font-semibold text-[var(--mio-text)]">
+                待导入备份包预检清单
+              </span>
+              <span className="font-mono text-[11px] text-[var(--mio-text-muted)]">
+                v{pendingImport.inspection.formatVersion}
+              </span>
+            </div>
+            <div className="rounded-[10px] border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 py-2 text-[12px] text-[var(--mio-danger)]">
+              确认导入将覆盖当前节点的数据库与会话资产，操作不可撤销。
+            </div>
+            <div className="space-y-1 text-[var(--mio-text-muted)]">
+              <div>
+                文件名：{pendingImport.file.name}（{formatBytes(pendingImport.file.size)}）
+              </div>
+              <div>来源设备：{pendingImport.inspection.manifest.device || "未知"}</div>
+              {pendingImport.inspection.manifest.exportedAt > 0 && (
+                <div>
+                  导出时间：{new Date(pendingImport.inspection.manifest.exportedAt).toLocaleString()}
+                </div>
+              )}
+            </div>
+            <div className="divide-y divide-[var(--mio-border)]/60 rounded-[12px] border border-[var(--mio-border)]/70 px-3">
+              {pendingImport.inspection.manifest.databases.map((db) => (
+                <div key={db.name} className="flex justify-between py-1.5 font-mono text-[11.5px]">
+                  <span>{db.name}</span>
+                  <span className="text-[var(--mio-text-muted)]">{formatBytes(db.bytes)}</span>
+                </div>
+              ))}
+              {pendingImport.inspection.manifest.sections.map((sec) => (
+                <div key={sec.name} className="flex justify-between py-1.5 text-[11.5px]">
+                  <span>{BACKUP_SECTION_LABELS[sec.name] ?? sec.name}</span>
+                  <span className="text-[var(--mio-text-muted)]">
+                    {sec.fileCount} 项 · {formatBytes(sec.bytes)}
+                  </span>
+                </div>
+              ))}
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleCancelImport()}
+                className={GHOST_BTN_CLS}
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleConfirmImport()}
+                className={PRIMARY_BTN_CLS}
+              >
+                {busy ? "导入中…" : "确认覆盖导入"}
+              </button>
+            </div>
+          </div>
+        )}
       </CardGroup>
 
       <CardGroup
         title="孤儿文件清理"
         titleAction={
           <>
-            <button type="button" disabled={busy} onClick={() => setConfirmCleanKind("attachments")} className={GHOST_BTN_CLS}>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setConfirmCleanKind("attachments")}
+              className={GHOST_BTN_CLS}
+            >
               清理游离附件
             </button>
-            <button type="button" disabled={busy} onClick={() => void handleScanOrphans()} className={GHOST_BTN_CLS}>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void handleScanOrphans()}
+              className={GHOST_BTN_CLS}
+            >
               扫描
             </button>
             {orphans && orphans.categories.length > 0 && (
-              <button type="button" disabled={busy} onClick={() => setConfirmCleanKind("orphans")} className={PRIMARY_BTN_CLS}>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setConfirmCleanKind("orphans")}
+                className={PRIMARY_BTN_CLS}
+              >
                 一键清理
               </button>
             )}
@@ -297,75 +381,6 @@ export function DataBackupSection() {
           <EmptyState className="py-3" />
         )}
       </CardGroup>
-
-      <ModalDialog
-        open={pendingImport !== null}
-        onClose={() => void handleCancelImport()}
-        maxWidthClass="max-w-[500px]"
-      >
-        {pendingImport && (
-          <>
-            <div className="flex h-[52px] items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
-              <span className="text-[15px] font-semibold text-[var(--mio-text)]">确认导入备份包</span>
-              <IconButton label="关闭" size="sm" onClick={() => void handleCancelImport()}>
-                <AppIcons.Close className="h-4 w-4" />
-              </IconButton>
-            </div>
-            <div className="flex flex-col gap-3 p-5 text-[12.5px]">
-              <div className="rounded-[10px] border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 py-2 text-[12px] text-[var(--mio-danger)]">
-                确认导入将覆盖当前节点的数据库与会话资产，操作不可撤销。
-              </div>
-              <div className="space-y-1 text-[var(--mio-text-muted)]">
-                <div>文件名：{pendingImport.file.name}（{formatBytes(pendingImport.file.size)}）</div>
-                <div>
-                  格式版本：v{pendingImport.inspection.formatVersion} · 来源设备：
-                  {pendingImport.inspection.manifest.device || "未知"}
-                </div>
-                {pendingImport.inspection.manifest.exportedAt > 0 && (
-                  <div>
-                    导出时间：
-                    {new Date(pendingImport.inspection.manifest.exportedAt).toLocaleString()}
-                  </div>
-                )}
-              </div>
-              <div className="divide-y divide-[var(--mio-border)]/60 rounded-[12px] border border-[var(--mio-border)]/70 px-3">
-                {pendingImport.inspection.manifest.databases.map((db) => (
-                  <div key={db.name} className="flex justify-between py-1.5 font-mono text-[11.5px]">
-                    <span>{db.name}</span>
-                    <span className="text-[var(--mio-text-muted)]">{formatBytes(db.bytes)}</span>
-                  </div>
-                ))}
-                {pendingImport.inspection.manifest.sections.map((sec) => (
-                  <div key={sec.name} className="flex justify-between py-1.5 text-[11.5px]">
-                    <span>{BACKUP_SECTION_LABELS[sec.name] ?? sec.name}</span>
-                    <span className="text-[var(--mio-text-muted)]">
-                      {sec.fileCount} 项 · {formatBytes(sec.bytes)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-              <div className="flex justify-end gap-2 pt-1">
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void handleCancelImport()}
-                  className={GHOST_BTN_CLS}
-                >
-                  取消
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void handleConfirmImport()}
-                  className={PRIMARY_BTN_CLS}
-                >
-                  {busy ? "导入中…" : "确认覆盖导入"}
-                </button>
-              </div>
-            </div>
-          </>
-        )}
-      </ModalDialog>
 
       <ConfirmDialog
         open={confirmCleanKind !== null}

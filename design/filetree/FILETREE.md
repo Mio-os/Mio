@@ -155,3 +155,14 @@ MineChat/
 | `platforms/android`（`mio-platform-android`） | Android 专属 Rust 平台插头：单通道 `AndroidBridgeDispatcher` 对接 Kotlin Keystore、WebView 浏览器、18 件设备操控、Jetpack V8 JS 沙箱与 `workenv.proot` 动态能力 | `lib.rs`、`bridge.rs` |
 | `platforms/desktop`（`mio-platform-desktop`） | 桌面三端（Windows / macOS / Linux）通用平台插头：Node `--permission` 沙箱、`tokio-tungstenite` 持久长连接 CDP 浏览器（无头/`reveal` 可见窗、Shadow DOM 视觉光标与 `Input.dispatchMouseEvent` 真实可信点击、持久化 `<data_dir>/browser_profile`、`stderr`+`DevToolsActivePort` 秒级启动与进程树清理），并在 Windows 编译目标下自动挂载 `mio-platform-windows` 与 DPAPI 主密钥保护器 | `lib.rs`、`cdp_browser.rs`、`cdp_process.rs`、`cdp_cursor.rs` |
 | `platforms/windows`（`mio-platform-windows`） | Windows 专属纯原生 Win32/COM 平台插头（零 PowerShell 冷启）：`PrintWindow(PW_RENDERFULLCONTENT)` 后台遮挡窗截屏、`IUIAutomation` 不抢焦 `InvokePattern`/`ValuePattern`、`PostMessageW` 后台键鼠投递、Per-Monitor DPI V2 GDI 截屏、`SendInput` 键鼠、可见窗口/进程管理、无损剪贴板及 DPAPI `CryptProtectData` 主密钥封装（非 Windows 目标零开销空编） | `lib.rs`、`background.rs`、`uia.rs`、`screenshot.rs`、`input.rs`、`apps.rs`、`clipboard.rs`、`dpapi.rs`、`dpi.rs` |
+
+---
+
+## 8. 桌面端三端共用薄壳：`desktop/src/*`（11 道机械门禁 `scripts/check-gates.mjs`）
+
+| 分层 / 目录 | 职责 | 关键入口 |
+|---|---|---|
+| `designsystem/` | 桌面端零业务设计系统唯一派发源（主题/M3 HCT、表面包、墨水渐变、图标/品牌 SVG、`CardGroup`/`ListRow`/`MasterDetailLayout`/`DetailPanelHeader`/`SettingsSubTabs`/`ContentReveal`） | `index.ts`、`theme/{surfaceEngine,inkEngine,presets,m3Generator}.ts`、`components/{MasterDetailLayout,DetailPanelHeader,SettingsSubTabs,CardGroup,ListRow,Button,FormControls,ConfirmDialog}.tsx`、`icons/{AppIcons,providerBrandAssets}.ts` |
+| `api/` + `store/` + `shared/` | 单总插座 HTTP/SSE 客户端、按 `nodeId` 物理隔离的状态仓与重置总线、工具/头像/节点无业务公共辅助 | `api/{httpMioClient,mioClient,capabilities}.ts`、`store/{nodeStore,navStore,chatStore,nodeScopeReset,preferencesStore,themeStore}.ts`、`shared/{tools/localToolMeta,node/DisconnectedCard}.ts` |
+| `shell/` | 壳层总装与路由唯一注册表（对齐 Android `:app`，平级组装 16 个 `features/*` 模块；设置树严格两级 5 大分组） | `AppShell.tsx`、`routeRegistry.ts`、`SettingsPage.tsx`、`SettingsTreeNav.tsx`、`TopChromeBar.tsx` |
+| `features/*`（16 平级业务模块，禁互依赖、设置域零编辑弹窗） | 顶层工作台：`chat`、`pets`、`home`、`creation`；设置与业务域：`settings`（颜色模式/偏好设置 5 分层/全局配置/服务器节点）、`assistant`（助手主从）、`provider`（5 渠道提供商主从）、`prompts`（提示注入预设/正则主从）、`tools`（工具集合 4 分段二次分栏）、`knowledge`、`skill`、`memory`、`automation`、`workenv`、`data`（备份/媒体 R2）、`debug`（网络抓包/运行日志） | 各模块入口 `XxxSection.tsx` / `XxxPage.tsx`（详见 `shell/SettingsPage.tsx` 总装表） |

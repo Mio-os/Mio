@@ -1,9 +1,14 @@
 import { useEffect, useState } from "react";
 import type { MediaSettingsDto } from "@/api/creationTypes";
 import type { MioBackendClient } from "@/api/mioClient";
-import { FIELD_CLS, FieldLabel, GHOST_BTN_CLS, PRIMARY_BTN_CLS } from "@/designsystem";
-import { CardGroup } from "@/designsystem/components/CardGroup";
-import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
+import {
+  CardGroup,
+  FIELD_CLS,
+  FieldLabel,
+  GHOST_BTN_CLS,
+  PRIMARY_BTN_CLS,
+  TactileSwitch,
+} from "@/designsystem";
 
 interface R2Draft {
   endpoint: string;
