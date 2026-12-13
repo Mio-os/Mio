@@ -202,7 +202,8 @@ describe("批次4：PetsPage 浏览器禁用假开关、防误删与独立窗关
   it("非 Tauri 浏览器环境禁用系统桌面悬浮窗开关，空绑定显示准确，删除自定义包走二次确认", async () => {
     const user = userEvent.setup();
     const removeSpy = vi.fn().mockResolvedValue(undefined);
-    usePetStore.setState({ removePack: removeSpy });
+    const selectSpy = vi.fn().mockResolvedValue(undefined);
+    usePetStore.setState({ removePack: removeSpy, selectPack: selectSpy });
 
     render(<PetsPage visible={false} />);
 
@@ -216,10 +217,15 @@ describe("批次4：PetsPage 浏览器禁用假开关、防误删与独立窗关
     // 3. Tab 3 标题更正为“绑定与尺寸”
     expect(screen.getByRole("tab", { name: /绑定与尺寸/ })).toBeInTheDocument();
 
-    // 4. 动画包列表格式徽标中文化 + 删除弹出二次确认框
+    // 4. 动画包列表采用无缩放 ListRow，整行单击即选用，绝不触发放大放小抖动或弹窗
     await user.click(screen.getByRole("tab", { name: /动画包/ }));
     expect(screen.getByText("内置")).toBeInTheDocument();
     expect(screen.getByText("Codex 精灵图")).toBeInTheDocument();
+    const customRow = screen.getByText("自定义猫猫").closest('[role="button"]');
+    expect(customRow).not.toBeNull();
+    expect(customRow?.className).not.toContain("mio-tactile");
+    await user.click(customRow!);
+    expect(selectSpy).toHaveBeenCalledWith("pack-custom");
 
     await user.click(screen.getByRole("button", { name: "删除动画包" }));
     expect(screen.getByText("删除动画包？")).toBeInTheDocument();

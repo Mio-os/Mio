@@ -1,5 +1,11 @@
-import { useEffect, useRef, useState } from "react";
-import { ErrorBoundary, PRIMARY_BTN_CLS, ResizeHandle, showToast } from "@/designsystem";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  ErrorBoundary,
+  ResizeHandle,
+  SettingsCreateActionProvider,
+  showToast,
+  type SettingsCreateActionPayload,
+} from "@/designsystem";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { AssistantsSection } from "@/features/assistant/AssistantsSection";
 import { AutomationSection } from "@/features/automation/AutomationSection";
@@ -20,7 +26,7 @@ import { WorkEnvSection } from "@/features/workenv/WorkEnvSection";
 import { PageColumnResizeHandles } from "@/shared/layout/PageColumnResizeHandles";
 import { findSettingsSectionLabel, getSettingsCreateLabel } from "@/shell/routeRegistry";
 import { SETTINGS_NAV_MIN_W, useLayoutStore } from "@/store/layoutStore";
-import { useNavStore } from "@/store/navStore";
+import { useNavStore, type SettingsSectionId } from "@/store/navStore";
 import { SettingsTreeNav } from "./SettingsTreeNav";
 
 interface SettingsPageProps {
@@ -28,10 +34,19 @@ interface SettingsPageProps {
   onConnect: () => void;
 }
 
+/** 顶部自带 `SettingsSubTabs` 的聚合页，其 `+ 新建` 主操作统一嵌入分段栏右侧。 */
+const SUBTAB_SECTIONS: ReadonlySet<SettingsSectionId> = new Set([
+  "preferences",
+  "providers",
+  "prompts",
+  "tools",
+]);
+
 /**
  * 壳层设置总装页（归属 `shell/`，对齐安卓 `:app` 总装各平级 `feature/*` 模块）：
- * - 左侧两级导航栏支持边缘拖拽自由调宽（持久化 + 双击复位），窄窗自动收为按需抽屉；
- * - 右侧工作区与主页/创作库/伙伴共享 `--mio-page-column` 外缘对称拖拽调宽（双击复位），彻底告别死板大留白。
+ * - 宽屏全区统一移除多余的重复大标题，左右两栏顶部严丝合缝平齐（窄屏抽屉态仅在 `md:hidden` 保留目录触发条）；
+ * - `+ 新建` 主操作由 `SettingsCreateActionProvider` 统一派发给 `SettingsSubTabs` 或 `MasterDetailLayout`；
+ * - 左侧导航栏与右侧工作区外缘均支持自由拖拽调宽（持久化 + 双击复位）。
  */
 export function SettingsPage({ onConnect }: SettingsPageProps) {
   const section = useNavStore((s) => s.settingsSection);
@@ -83,6 +98,15 @@ export function SettingsPage({ onConnect }: SettingsPageProps) {
   const createLabel =
     dynamicCreateLabel === undefined ? getSettingsCreateLabel(section) : dynamicCreateLabel;
 
+  const createAction = useMemo<SettingsCreateActionPayload | null>(() => {
+    if (!createLabel) return null;
+    return {
+      label: createLabel,
+      target: SUBTAB_SECTIONS.has(section) ? "subtabs" : "masterdetail",
+      onClick: () => setCreateSignal((n) => n + 1),
+    };
+  }, [createLabel, section]);
+
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
       {/* 宽窗左侧两级导航区（支持边缘拖拽调宽 + 双击复位）；窄窗自动收为按需抽屉 */}
@@ -129,80 +153,71 @@ export function SettingsPage({ onConnect }: SettingsPageProps) {
         </div>
       )}
 
-      {/* 右列独立滚动工作区：支持左右外缘对称拖拽动态调整内容宽距（双击恢复默认） */}
+      {/* 右列独立滚动工作区：顶边与左导航栏严丝合缝平齐（+8px），全区零多余重复大标题 */}
       <div ref={stageRef} className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <div
           ref={detailScrollRef}
-          className="mio-scroll-reserved mio-scroll-top-fade mt-[var(--mio-top-bar-inset,54px)] min-h-0 min-w-0 flex-1 pb-10 pl-4 pr-[10px] pt-4 sm:pl-6 sm:pr-[18px]"
+          className="mio-scroll-reserved mio-scroll-top-fade mt-[var(--mio-top-bar-inset,54px)] min-h-0 min-w-0 flex-1 pb-10 pl-4 pr-[10px] pt-2 sm:pl-6 sm:pr-[18px]"
         >
           <div className="mx-auto flex w-full max-w-[var(--mio-page-column)] flex-col gap-4">
-            <div className="flex flex-wrap items-center justify-between gap-2.5 pb-0.5">
-              <div className="flex min-w-0 items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setNarrowNavOpen((v) => !v)}
-                  aria-label="展开设置目录"
-                  className="mio-slot-pill mio-tactile inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[8px] px-2.5 text-[12px] text-[var(--mio-text)] md:hidden"
-                >
-                  <AppIcons.SidebarToggle className="h-3.5 w-3.5" />
-                  <span>目录</span>
-                </button>
-                <h2 className="mio-ink-heading m-0 truncate text-[18px] font-semibold tracking-[-0.02em] text-balance">
-                  {activeLabel}
-                </h2>
-              </div>
-              {createLabel && (
-                <button
-                  type="button"
-                  onClick={() => setCreateSignal((n) => n + 1)}
-                  className={PRIMARY_BTN_CLS}
-                >
-                  <AppIcons.Add className="h-3.5 w-3.5" />
-                  <span>{createLabel}</span>
-                </button>
-              )}
+            {/* 仅在窄屏隐藏左侧栏时显示目录入口与当前页标识，宽屏彻底省去重复标题 */}
+            <div className="flex items-center gap-2 md:hidden">
+              <button
+                type="button"
+                onClick={() => setNarrowNavOpen((v) => !v)}
+                aria-label="展开设置目录"
+                className="mio-slot-pill mio-tactile inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[8px] px-2.5 text-[12px] text-[var(--mio-text)]"
+              >
+                <AppIcons.SidebarToggle className="h-3.5 w-3.5" />
+                <span>目录</span>
+              </button>
+              <span className="truncate text-[14px] font-semibold text-[var(--mio-text)]">
+                {activeLabel}
+              </span>
             </div>
 
-            <ErrorBoundary resetKey={section} compact>
-              {section === "preferences" && (
-                <PreferencesSection
-                  createSignal={createSignal}
-                  onCreateLabelChange={setDynamicCreateLabel}
-                />
-              )}
-              {section === "global_config" && <GlobalConfigSection />}
-              {section === "nodes" && (
-                <NodesSection onConnect={onConnect} createSignal={createSignal} />
-              )}
-              {section === "assistants" && <AssistantsSection createSignal={createSignal} />}
-              {section === "providers" && (
-                <ProviderHubSection
-                  createSignal={createSignal}
-                  onCreateLabelChange={setDynamicCreateLabel}
-                />
-              )}
-              {section === "prompts" && (
-                <PromptsSection
-                  createSignal={createSignal}
-                  onCreateLabelChange={setDynamicCreateLabel}
-                />
-              )}
-              {section === "tools" && (
-                <ToolsHubSection
-                  createSignal={createSignal}
-                  onCreateLabelChange={setDynamicCreateLabel}
-                />
-              )}
-              {section === "skills" && <SkillsSection createSignal={createSignal} />}
-              {section === "knowledge" && <KnowledgeSection createSignal={createSignal} />}
-              {section === "memory" && <MemorySection createSignal={createSignal} />}
-              {section === "workenv" && <WorkEnvSection createSignal={createSignal} />}
-              {section === "automation" && <AutomationSection createSignal={createSignal} />}
-              {section === "data_backup" && <DataBackupSection />}
-              {section === "media" && <MediaSection />}
-              {section === "netcapture" && <NetcaptureSection />}
-              {section === "logs" && <LogsSection />}
-            </ErrorBoundary>
+            <SettingsCreateActionProvider value={createAction}>
+              <ErrorBoundary resetKey={section} compact>
+                {section === "preferences" && (
+                  <PreferencesSection
+                    createSignal={createSignal}
+                    onCreateLabelChange={setDynamicCreateLabel}
+                  />
+                )}
+                {section === "global_config" && <GlobalConfigSection />}
+                {section === "nodes" && (
+                  <NodesSection onConnect={onConnect} createSignal={createSignal} />
+                )}
+                {section === "assistants" && <AssistantsSection createSignal={createSignal} />}
+                {section === "providers" && (
+                  <ProviderHubSection
+                    createSignal={createSignal}
+                    onCreateLabelChange={setDynamicCreateLabel}
+                  />
+                )}
+                {section === "prompts" && (
+                  <PromptsSection
+                    createSignal={createSignal}
+                    onCreateLabelChange={setDynamicCreateLabel}
+                  />
+                )}
+                {section === "tools" && (
+                  <ToolsHubSection
+                    createSignal={createSignal}
+                    onCreateLabelChange={setDynamicCreateLabel}
+                  />
+                )}
+                {section === "skills" && <SkillsSection createSignal={createSignal} />}
+                {section === "knowledge" && <KnowledgeSection createSignal={createSignal} />}
+                {section === "memory" && <MemorySection createSignal={createSignal} />}
+                {section === "workenv" && <WorkEnvSection createSignal={createSignal} />}
+                {section === "automation" && <AutomationSection createSignal={createSignal} />}
+                {section === "data_backup" && <DataBackupSection />}
+                {section === "media" && <MediaSection />}
+                {section === "netcapture" && <NetcaptureSection />}
+                {section === "logs" && <LogsSection />}
+              </ErrorBoundary>
+            </SettingsCreateActionProvider>
           </div>
         </div>
 

@@ -21,13 +21,13 @@ export function FieldLabel({
   children: ReactNode;
 }) {
   return (
-    <label className="flex flex-col gap-1.5 text-[12px] font-medium text-[var(--mio-text-muted)]">
+    <label className="flex flex-col gap-1.5 text-[12px] font-medium text-[var(--mio-text)]/80">
       <span>{label}</span>
       {children}
       {error ? (
         <span className="font-normal text-[11px] text-[var(--mio-danger)]">{error}</span>
       ) : hint ? (
-        <span className="font-normal text-[11px] text-[var(--mio-text-muted)]/80">{hint}</span>
+        <span className="font-normal text-[11px] text-[var(--mio-text-muted)]">{hint}</span>
       ) : null}
     </label>
   );
