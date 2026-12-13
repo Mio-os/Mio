@@ -10,6 +10,7 @@ import {
   GHOST_BTN_CLS,
   PRIMARY_BTN_CLS,
 } from "@/designsystem/components/Button";
+import { EmptyState } from "@/designsystem/components/EmptyState";
 import { resolveProviderBrandAsset } from "@/designsystem/icons/providerBrandAssets";
 import { AssistantsSection } from "@/features/assistant/AssistantsSection";
 import { PetBehaviorEngine } from "@/features/pets/core/petBehaviorEngine";
@@ -129,6 +130,14 @@ describe("过夜全量 UI 缺陷根治回归测试（Sweep A/B/C）", () => {
     const btn = container.querySelector("button");
     expect(btn?.className).toContain("shrink-0");
     expect(btn?.className).toContain("whitespace-nowrap");
+
+    // 统一空态组件默认在气泡容器内上下左右双轴居中
+    const empty = render(<EmptyState />);
+    const emptyEl = empty.getByText("暂无");
+    expect(emptyEl.className).toContain("items-center");
+    expect(emptyEl.className).toContain("justify-center");
+    expect(emptyEl.className).toContain("text-center");
+    expect(emptyEl.className).toContain("w-full");
   });
 
   it("桌宠物理引擎避让 54px 顶部导航区且初始落点位于悬浮输入舱上方", () => {

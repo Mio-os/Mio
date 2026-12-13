@@ -111,7 +111,7 @@ export function ObserverNodeInspector({
       <div className="mio-scroll-hidden min-h-0 flex-1 overflow-y-auto p-4">
         {pane === "feed" ? (
           telemetry.feed.length === 0 ? (
-            <EmptyState />
+            <EmptyState className="h-full py-10" />
           ) : (
             <div className="flex flex-col gap-1.5">
               {telemetry.feed.map((item, idx) => (
@@ -383,7 +383,9 @@ export function ObserverNodeInspector({
                     ))}
                   </div>
                 )}
-                {subagents.length === 0 && jobs.length === 0 && <EmptyState label="暂无子代理或后台作业" />}
+                {subagents.length === 0 && jobs.length === 0 && (
+                  <EmptyState label="暂无子代理或后台作业" className="py-6" />
+                )}
               </div>
             )}
 

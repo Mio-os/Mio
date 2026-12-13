@@ -287,7 +287,7 @@ export function LiveFlowInspector({
       <div className="mio-scroll-hidden min-h-0 flex-1 overflow-y-auto p-3">
         {effectivePane === "pulse" ? (
           pulseList.length === 0 ? (
-            <EmptyState label="暂无匹配脉搏信号" />
+            <EmptyState label="暂无匹配脉搏信号" className="h-full py-10" />
           ) : (
             <div className="flex flex-col gap-1.5">
               {pulseList.map((sig, idx) => (
@@ -426,7 +426,7 @@ export function LiveFlowInspector({
                 近期数据流（{filteredRecent.length}）
               </div>
               {filteredRecent.length === 0 ? (
-                <EmptyState label="暂无匹配数据流记录" />
+                <EmptyState label="暂无匹配数据流记录" className="py-6" />
               ) : (
                 filteredRecent.map((sig, idx) => (
                   <SignalCard
