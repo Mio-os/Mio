@@ -3,8 +3,6 @@ package com.mine.mio.feature.pets.pack
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
-import com.mine.mio.core.pets.pack.BuiltInGhostCatPath
-import com.mine.mio.core.pets.pack.BuiltInNeonCatPath
 import com.mine.mio.core.pets.pack.LoadedPetPack
 import com.mine.mio.core.pets.pack.PetPackEntry
 import com.mine.mio.core.pets.pack.PetPackFileRepository
@@ -20,8 +18,13 @@ import java.io.InputStream
 internal class PetPackStore(
     root: File,
     private val openArchive: (Uri) -> InputStream?,
+    private val openAsset: (String) -> InputStream? = { null },
 ) {
-    constructor(context: Context) : this(File(context.filesDir, "pet_packs"), context.contentResolver::openInputStream)
+    constructor(context: Context) : this(
+        File(context.filesDir, "pet_packs"),
+        context.contentResolver::openInputStream,
+        { path -> runCatching { context.assets.open(path) }.getOrNull() },
+    )
 
     private val repo = PetPackFileRepository(root)
     val builtInEntry: PetPackEntry get() = repo.builtInEntry
@@ -40,11 +43,12 @@ internal class PetPackStore(
 
     private fun generateBuiltInPack(path: String?, edgePx: Int): LoadedPetPack<Bitmap> {
         val entry = builtInEntries.firstOrNull { it.path == path } ?: builtInEntry
-        return when (entry.path) {
-            BuiltInNeonCatPath -> BuiltInNeonCatPack.generate(entry, edgePx)
-            BuiltInGhostCatPath -> BuiltInGhostCatPack.generate(entry, edgePx)
-            else -> BuiltInMioPack.generate(entry, edgePx)
+        val assetPath = BuiltInSpritePack.assetPathFor(entry.path)
+        if (assetPath != null) {
+            val stream = openAsset(assetPath)
+            if (stream != null) return BuiltInSpritePack.load(entry, stream)
         }
+        return BuiltInMioPack.generate(builtInEntry, edgePx)
     }
 
     suspend fun import(uri: Uri): String = withContext(Dispatchers.IO) {
