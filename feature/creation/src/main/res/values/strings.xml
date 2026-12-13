@@ -11,7 +11,7 @@
     <string name="creation_source_named">%1$s · %2$s</string>
     <string name="creation_source_missing">来源已失效，重新选择</string>
     <string name="creation_loading_source">正在读取来源…</string>
-    <string name="creation_empty_source">暂无可用来源</string>
+    <string name="creation_empty_source">暂无</string>
     <string name="creation_generate">生成图片</string>
     <string name="creation_generate_video">生成视频</string>
     <string name="creation_generating">生成中…</string>

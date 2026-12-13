@@ -136,7 +136,7 @@ private fun ComfyChoicePickerSheet(
             }
             if (filtered.isEmpty()) {
                 Box(Modifier.fillMaxWidth().padding(vertical = Dimens.spacingL), contentAlignment = Alignment.Center) {
-                    EmptyStateHint(text = "暂无匹配项")
+                    EmptyStateHint(text = "暂无")
                 }
             } else {
                 LazyColumn(

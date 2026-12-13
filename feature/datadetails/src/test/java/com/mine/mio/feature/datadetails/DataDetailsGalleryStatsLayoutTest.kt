@@ -93,7 +93,7 @@ class DataDetailsGalleryStatsLayoutTest {
             compose.onNodeWithContentDescription("删除 4 张图片").performClick()
             waitForText("删除")
             compose.onNodeWithText("删除").performClick()
-            waitForText("暂无图片")
+            waitForText("暂无")
             compose.runOnIdle { stack.removeLastOrNull() }
             assertImageRow(0, 0L)
             assertEquals(7, runBlocking {

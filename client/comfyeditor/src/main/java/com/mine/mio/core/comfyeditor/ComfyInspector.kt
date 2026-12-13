@@ -207,7 +207,7 @@ internal fun ComfyInspectorParams(
     }
     if (primitiveFields.isEmpty()) {
         Box(Modifier.fillMaxWidth().padding(vertical = Dimens.spacingM), contentAlignment = Alignment.Center) {
-            EmptyStateHint(text = "此节点暂无可调参数")
+            EmptyStateHint(text = "暂无")
         }
         return
     }

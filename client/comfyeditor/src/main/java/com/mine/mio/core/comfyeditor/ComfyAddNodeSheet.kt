@@ -107,7 +107,7 @@ internal fun ComfyAddNodeSheet(
             }
             if (shown.isEmpty()) {
                 Box(Modifier.fillMaxWidth().padding(vertical = Dimens.spacingL), contentAlignment = Alignment.Center) {
-                    EmptyStateHint(text = "暂无匹配节点")
+                    EmptyStateHint(text = "暂无")
                 }
             } else {
                 LazyColumn(

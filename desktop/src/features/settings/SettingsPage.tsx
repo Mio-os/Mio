@@ -39,10 +39,14 @@ export function SettingsPage({ onConnect }: SettingsPageProps) {
   const detailScrollRef = useRef<HTMLDivElement>(null);
   const [createSignal, setCreateSignal] = useState(0);
   const [narrowNavOpen, setNarrowNavOpen] = useState(false);
+  const [hideCreateButton, setHideCreateButton] = useState(false);
 
   useEffect(() => {
-    detailScrollRef.current?.scrollTo({ top: 0 });
+    if (detailScrollRef.current) {
+      detailScrollRef.current.scrollTop = 0;
+    }
     setNarrowNavOpen(false);
+    setHideCreateButton(false);
   }, [section]);
 
   useEffect(() => {
@@ -109,7 +113,7 @@ export function SettingsPage({ onConnect }: SettingsPageProps) {
                 {activeLabel}
               </h2>
             </div>
-            {createLabel && (
+            {createLabel && !hideCreateButton && (
               <button
                 type="button"
                 onClick={() => setCreateSignal((n) => n + 1)}
@@ -147,7 +151,10 @@ export function SettingsPage({ onConnect }: SettingsPageProps) {
               <NodesSection onConnect={onConnect} createSignal={createSignal} />
             )}
             {section === "providers_general" && (
-              <ProvidersSection createSignal={createSignal} />
+              <ProvidersSection
+                createSignal={createSignal}
+                onHideCreateButtonChange={setHideCreateButton}
+              />
             )}
             {section === "providers_image" && (
               <ImageProvidersSection createSignal={createSignal} />

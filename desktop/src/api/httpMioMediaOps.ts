@@ -49,8 +49,14 @@ export class HttpMioMediaOpsClient extends HttpMioP1OpsClient {
   }
 
   // ── 13. 用量、数据备份、存储清理与媒体中转 ──
-  getUsageStats = (): Promise<UsageStats | null> =>
-    this.http.getOptionalJson<UsageStats | null>("/stats/usage", null);
+  getUsageStats = (): Promise<UsageStats | null> => {
+    const rawOffset = -new Date().getTimezoneOffset();
+    const tzOffsetMinutes = rawOffset === 0 ? 0 : rawOffset;
+    return this.http.getOptionalJson<UsageStats | null>(
+      `/stats/usage?tzOffsetMinutes=${tzOffsetMinutes}`,
+      null,
+    );
+  };
   getStorageStats = (): Promise<StorageStats | null> =>
     this.http.getOptionalJson<StorageStats | null>("/stats/storage", null);
   estimateBackup = (): Promise<DataBackupEstimate | null> =>
