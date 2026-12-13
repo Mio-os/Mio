@@ -7,6 +7,7 @@
 pub mod cdp_browser;
 pub mod cdp_cursor;
 pub mod cdp_guard;
+pub mod cdp_ops;
 pub mod cdp_process;
 
 pub use cdp_browser::CdpBrowserBackend;

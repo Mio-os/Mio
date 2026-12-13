@@ -126,6 +126,7 @@ async fn real_chrome_cdp_full_lifecycle_and_cookie_persistence() {
         session_id: "s-real-chrome".into(),
         call_id: "c-real-chrome".into(),
         workspace_root: data_dir.clone(),
+        workspace_id: None,
         cancel: CancellationToken::new(),
         knowledge_base_id: None,
     };

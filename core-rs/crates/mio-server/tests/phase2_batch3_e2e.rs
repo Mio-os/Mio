@@ -60,6 +60,7 @@ async fn batch3_apply_patch_git_export_zip_appconfig_and_search_tools_e2e() {
         session_id: "s-b3".into(),
         call_id: "c-b3".into(),
         workspace_root: ws_dir.clone(),
+        workspace_id: None,
         cancel: CancellationToken::new(),
         knowledge_base_id: None,
     };

@@ -3,32 +3,28 @@
 //! - 支持无头静默运行与 `reveal=true` 弹出真实可见窗口、桌面/移动版 UA 与视口切换；
 //! - 也支持通过 `CdpBrowserBackend::with_debug_url(http_url)` 直接挂载既有 CDP 调试端（便于外部托管或自动化测试）。
 
+use crate::cdp_ops::{
+    apply_emulation_on_stream, build_cdp_http_client, filter_cookies_for_delete, format_cdp_cookies,
+    rpc_on_stream, targets_to_tabs, CdpWsStream, MOBILE_UA,
+};
 use crate::cdp_process::{
     detect_chrome_binary, spawn_chrome_cdp, CdpLaunchConfig, CdpProcessHandle,
 };
 use async_trait::async_trait;
 use base64::Engine;
-use futures_util::{SinkExt, StreamExt};
 use mio_tools::{BrowserBackend, BrowserSessionStatus, BrowserTabInfo};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::AtomicU64;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tokio::net::TcpStream;
 use tokio::sync::Mutex;
-use tokio_tungstenite::tungstenite::Message;
-use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
-
-type CdpWsStream = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
 struct CachedTabWs {
     tab_id: String,
     ws_url: String,
     stream: CdpWsStream,
 }
-
-const MOBILE_UA: &str = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Mobile Safari/537.36";
 
 struct BrowserProcState {
     proc: Option<CdpProcessHandle>,
@@ -43,15 +39,6 @@ pub struct CdpBrowserBackend {
     state: Arc<Mutex<BrowserProcState>>,
     ws_cache: Arc<Mutex<Option<CachedTabWs>>>,
     rpc_id: AtomicU64,
-}
-
-fn build_cdp_http_client() -> reqwest::Client {
-    reqwest::Client::builder()
-        .no_proxy()
-        .connect_timeout(Duration::from_millis(500))
-        .timeout(Duration::from_secs(15))
-        .build()
-        .expect("cdp reqwest client")
 }
 
 impl CdpBrowserBackend {
@@ -160,15 +147,20 @@ impl CdpBrowserBackend {
             let opened = self.open("about:blank").await?;
             return self.resolve_ws_url_inner(Some(&opened.tab_id)).await;
         }
-        let wanted = match tab_id {
-            Some(id) => Some(id.to_string()),
-            None => self.state.lock().await.active_tab_id.clone(),
+        let picked = match tab_id {
+            Some(explicit_id) => targets
+                .iter()
+                .find(|t| t["id"].as_str() == Some(explicit_id))
+                .ok_or_else(|| format!("指定的标签页 '{explicit_id}' 不存在或已关闭。"))?,
+            None => {
+                let active = self.state.lock().await.active_tab_id.clone();
+                active
+                    .as_deref()
+                    .and_then(|wid| targets.iter().find(|t| t["id"].as_str() == Some(wid)))
+                    .or_else(|| targets.first())
+                    .ok_or_else(|| "没有可用的浏览器标签页。".to_string())?
+            }
         };
-        let picked = wanted
-            .as_deref()
-            .and_then(|wid| targets.iter().find(|t| t["id"].as_str() == Some(wid)))
-            .or_else(|| targets.first())
-            .ok_or_else(|| "没有可用的浏览器标签页。".to_string())?;
         let id = picked["id"].as_str().unwrap_or("").to_string();
         let ws = picked["webSocketDebuggerUrl"]
             .as_str()
@@ -190,85 +182,6 @@ impl CdpBrowserBackend {
             .ok_or_else(|| format!("标签页 {id} 缺少 webSocketDebuggerUrl"))?
             .to_string();
         Ok((id, ws))
-    }
-
-    async fn rpc_on_stream(
-        &self,
-        ws_stream: &mut CdpWsStream,
-        method: &str,
-        params: Value,
-    ) -> Result<Value, String> {
-        let id = self.rpc_id.fetch_add(1, Ordering::SeqCst);
-        let req = json!({
-            "id": id,
-            "method": method,
-            "params": params,
-        });
-        ws_stream
-            .send(Message::Text(req.to_string().into()))
-            .await
-            .map_err(|e| format!("发送 CDP 命令 {method} 失败：{e}"))?;
-
-        tokio::time::timeout(Duration::from_secs(20), async {
-            while let Some(msg) = ws_stream.next().await {
-                let msg = msg.map_err(|e| format!("读取 CDP 响应失败：{e}"))?;
-                if let Message::Text(txt) = msg {
-                    if let Ok(val) = serde_json::from_str::<Value>(&txt) {
-                        if val.get("id").and_then(Value::as_u64) == Some(id) {
-                            if let Some(err) = val.get("error") {
-                                return Err(format!("CDP {method} 报错：{err}"));
-                            }
-                            return Ok(val.get("result").cloned().unwrap_or(Value::Null));
-                        }
-                    }
-                }
-            }
-            Err(format!("CDP 连接在收到 {method} 回执前关闭"))
-        })
-        .await
-        .map_err(|_| format!("等待 CDP {method} 响应超时"))?
-    }
-
-    async fn apply_emulation_on_stream(
-        &self,
-        ws_stream: &mut CdpWsStream,
-        desktop: bool,
-        desktop_ua: Option<&str>,
-    ) {
-        if desktop {
-            let _ = self
-                .rpc_on_stream(ws_stream, "Emulation.clearDeviceMetricsOverride", json!({}))
-                .await;
-            if let Some(ua) = desktop_ua {
-                let _ = self
-                    .rpc_on_stream(
-                        ws_stream,
-                        "Emulation.setUserAgentOverride",
-                        json!({ "userAgent": ua }),
-                    )
-                    .await;
-            }
-        } else {
-            let _ = self
-                .rpc_on_stream(
-                    ws_stream,
-                    "Emulation.setDeviceMetricsOverride",
-                    json!({
-                        "width": 390,
-                        "height": 844,
-                        "deviceScaleFactor": 2,
-                        "mobile": true
-                    }),
-                )
-                .await;
-            let _ = self
-                .rpc_on_stream(
-                    ws_stream,
-                    "Emulation.setUserAgentOverride",
-                    json!({ "userAgent": MOBILE_UA }),
-                )
-                .await;
-        }
     }
 
     async fn send_cdp(
@@ -303,7 +216,7 @@ impl CdpBrowserBackend {
             .map_err(|e| format!("连接 CDP WebSocket 失败：{e}"))?;
             // 仅托管 Chrome 需要按当前模式恢复 UA/视口覆盖（外部 Mock 保持零多余 RPC）
             if desktop_ua.is_some() || !desktop_mode {
-                self.apply_emulation_on_stream(&mut stream, desktop_mode, desktop_ua.as_deref())
+                apply_emulation_on_stream(&self.rpc_id, &mut stream, desktop_mode, desktop_ua.as_deref())
                     .await;
             }
             *cache = Some(CachedTabWs {
@@ -315,8 +228,7 @@ impl CdpBrowserBackend {
 
         let res = {
             let entry = cache.as_mut().expect("ws_cache populated");
-            self.rpc_on_stream(&mut entry.stream, method, params.clone())
-                .await
+            rpc_on_stream(&self.rpc_id, &mut entry.stream, method, params.clone()).await
         };
         if res.is_ok() {
             return res;
@@ -332,10 +244,10 @@ impl CdpBrowserBackend {
         .map_err(|_| "重连 CDP WebSocket 超时".to_string())?
         .map_err(|e| format!("重连 CDP WebSocket 失败：{e}"))?;
         if desktop_ua.is_some() || !desktop_mode {
-            self.apply_emulation_on_stream(&mut stream, desktop_mode, desktop_ua.as_deref())
+            apply_emulation_on_stream(&self.rpc_id, &mut stream, desktop_mode, desktop_ua.as_deref())
                 .await;
         }
-        let retry_res = self.rpc_on_stream(&mut stream, method, params).await;
+        let retry_res = rpc_on_stream(&self.rpc_id, &mut stream, method, params).await;
         if retry_res.is_ok() {
             *cache = Some(CachedTabWs {
                 tab_id: resolved_id,
@@ -376,37 +288,20 @@ impl CdpBrowserBackend {
             st.proc.as_ref().and_then(|p| p.user_agent.clone())
         };
         if desktop {
-            let _ = self
-                .send_cdp(Some(tab_id), "Emulation.clearDeviceMetricsOverride", json!({}))
-                .await;
+            let _ = self.send_cdp(Some(tab_id), "Emulation.clearDeviceMetricsOverride", json!({})).await;
             if let Some(ua) = desktop_ua {
-                let _ = self
-                    .send_cdp(
-                        Some(tab_id),
-                        "Emulation.setUserAgentOverride",
-                        json!({ "userAgent": ua }),
-                    )
-                    .await;
+                let _ = self.send_cdp(Some(tab_id), "Emulation.setUserAgentOverride", json!({ "userAgent": ua })).await;
             }
         } else {
             let _ = self
                 .send_cdp(
                     Some(tab_id),
                     "Emulation.setDeviceMetricsOverride",
-                    json!({
-                        "width": 390,
-                        "height": 844,
-                        "deviceScaleFactor": 2,
-                        "mobile": true
-                    }),
+                    json!({ "width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": true }),
                 )
                 .await;
             let _ = self
-                .send_cdp(
-                    Some(tab_id),
-                    "Emulation.setUserAgentOverride",
-                    json!({ "userAgent": MOBILE_UA }),
-                )
+                .send_cdp(Some(tab_id), "Emulation.setUserAgentOverride", json!({ "userAgent": MOBILE_UA }))
                 .await;
         }
     }
@@ -424,21 +319,6 @@ impl CdpBrowserBackend {
                 _ => break,
             }
         }
-    }
-
-    fn targets_to_tabs(targets: Vec<Value>, active: Option<&str>) -> Vec<BrowserTabInfo> {
-        targets
-            .into_iter()
-            .map(|t| {
-                let id = t["id"].as_str().unwrap_or("").to_string();
-                BrowserTabInfo {
-                    active: active == Some(id.as_str()),
-                    tab_id: id,
-                    title: t["title"].as_str().unwrap_or("").to_string(),
-                    url: t["url"].as_str().unwrap_or("").to_string(),
-                }
-            })
-            .collect()
     }
 }
 
@@ -484,19 +364,24 @@ impl BrowserBackend for CdpBrowserBackend {
                 tabs: Vec::new(),
             });
         };
-        let tabs = self
-            .fetch_targets_from_base(&base)
-            .await
-            .map(|ts| Self::targets_to_tabs(ts, active.as_deref()))
-            .unwrap_or_default();
-        Ok(BrowserSessionStatus {
-            running: true,
-            visible,
-            desktop_mode,
-            backend: self.backend_name().to_string(),
-            available: self.is_available(),
-            tabs,
-        })
+        match self.fetch_targets_from_base(&base).await {
+            Ok(ts) => Ok(BrowserSessionStatus {
+                running: true,
+                visible,
+                desktop_mode,
+                backend: self.backend_name().to_string(),
+                available: self.is_available(),
+                tabs: targets_to_tabs(ts, active.as_deref()),
+            }),
+            Err(_) => Ok(BrowserSessionStatus {
+                running: false,
+                visible: false,
+                desktop_mode,
+                backend: self.backend_name().to_string(),
+                available: self.is_available(),
+                tabs: Vec::new(),
+            }),
+        }
     }
 
     async fn start_session(
@@ -616,6 +501,13 @@ impl BrowserBackend for CdpBrowserBackend {
         url: &str,
         desktop: Option<bool>,
     ) -> Result<BrowserTabInfo, String> {
+        if desktop == Some(false) && url != "about:blank" {
+            let blank = self.open("about:blank").await?;
+            if !blank.tab_id.is_empty() {
+                self.apply_desktop_emulation(&blank.tab_id, false).await;
+                return self.navigate(Some(&blank.tab_id), url).await;
+            }
+        }
         let tab = self.open(url).await?;
         if let Some(d) = desktop {
             if !tab.tab_id.is_empty() {
@@ -627,18 +519,31 @@ impl BrowserBackend for CdpBrowserBackend {
 
     async fn navigate(&self, tab_id: Option<&str>, url: &str) -> Result<BrowserTabInfo, String> {
         let (id, _) = self.resolve_ws_url(tab_id).await?;
-        let _ = self
+        let nav_res = self
             .send_cdp(Some(&id), "Page.navigate", json!({ "url": url }))
             .await?;
+        if let Some(err_text) = nav_res
+            .get("errorText")
+            .and_then(Value::as_str)
+            .filter(|s| !s.trim().is_empty())
+        {
+            return Err(format!("页面导航失败：{err_text}"));
+        }
         self.wait_page_settled(&id).await;
         let title = self
             .eval_string(Some(&id), "document.title || ''")
             .await
             .unwrap_or_default();
+        let actual_url = self
+            .eval_string(Some(&id), "location.href || ''")
+            .await
+            .ok()
+            .filter(|s| !s.trim().is_empty() && s != "null")
+            .unwrap_or_else(|| url.to_string());
         Ok(BrowserTabInfo {
             tab_id: id,
             title,
-            url: url.to_string(),
+            url: actual_url,
             active: true,
         })
     }
@@ -737,22 +642,89 @@ impl BrowserBackend for CdpBrowserBackend {
     }
 
     async fn screenshot(&self, tab_id: Option<&str>) -> Result<Vec<u8>, String> {
-        let res = self
-            .send_cdp(tab_id, "Page.captureScreenshot", json!({ "format": "png" }))
-            .await?;
+        let (bytes, _) = self.screenshot_with_options(tab_id, None).await?;
+        Ok(bytes)
+    }
+
+    async fn screenshot_with_options(
+        &self,
+        tab_id: Option<&str>,
+        quality: Option<u8>,
+    ) -> Result<(Vec<u8>, &'static str), String> {
+        let (params, ext) = match quality {
+            Some(q) => (json!({ "format": "jpeg", "quality": q.clamp(10, 100) }), "jpg"),
+            None => (json!({ "format": "png" }), "png"),
+        };
+        let res = self.send_cdp(tab_id, "Page.captureScreenshot", params).await?;
         let b64 = res
             .get("data")
             .and_then(Value::as_str)
             .ok_or_else(|| "CDP 截图响应缺少 data 字段".to_string())?;
-        base64::engine::general_purpose::STANDARD
+        let bytes = base64::engine::general_purpose::STANDARD
             .decode(b64.trim())
-            .map_err(|e| format!("解码截图 base64 失败：{e}"))
+            .map_err(|e| format!("解码截图 base64 失败：{e}"))?;
+        Ok((bytes, ext))
+    }
+
+    async fn activate_tab(&self, tab_id: &str) -> Result<String, String> {
+        let base = self.ensure_debug_url(None).await?;
+        let (id, _) = self.resolve_ws_url(Some(tab_id)).await?;
+        let resp = self
+            .http
+            .get(format!("{base}/json/activate/{id}"))
+            .send()
+            .await
+            .map_err(|e| format!("激活标签页 {id} 失败：{e}"))?;
+        if !resp.status().is_success() {
+            return Err(format!("激活标签页 {id} 失败：HTTP {}", resp.status()));
+        }
+        self.state.lock().await.active_tab_id = Some(id.clone());
+        Ok(format!("已切换并激活标签页 {id}。"))
+    }
+
+    async fn list_cookies(
+        &self,
+        tab_id: Option<&str>,
+        domain: Option<&str>,
+    ) -> Result<String, String> {
+        let res = self.send_cdp(tab_id, "Network.getCookies", json!({})).await?;
+        let cookies = res
+            .get("cookies")
+            .and_then(Value::as_array)
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+        Ok(format_cdp_cookies(cookies, domain))
+    }
+
+    async fn clear_cookies(
+        &self,
+        tab_id: Option<&str>,
+        domain: Option<&str>,
+    ) -> Result<String, String> {
+        let res = self.send_cdp(tab_id, "Network.getCookies", json!({})).await?;
+        let cookies = res
+            .get("cookies")
+            .and_then(Value::as_array)
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+        let targets = filter_cookies_for_delete(cookies, domain);
+        let count = targets.len();
+        for (name, dom, path) in targets {
+            let _ = self
+                .send_cdp(
+                    tab_id,
+                    "Network.deleteCookies",
+                    json!({ "name": name, "domain": dom, "path": path }),
+                )
+                .await;
+        }
+        Ok(format!("已清理 {count} 条 Cookie。"))
     }
 
     async fn list_tabs(&self) -> Result<Vec<BrowserTabInfo>, String> {
         let targets = self.fetch_raw_targets().await?;
         let active = self.state.lock().await.active_tab_id.clone();
-        Ok(Self::targets_to_tabs(targets, active.as_deref()))
+        Ok(targets_to_tabs(targets, active.as_deref()))
     }
 
     async fn back(&self, tab_id: Option<&str>) -> Result<String, String> {
@@ -772,11 +744,15 @@ impl BrowserBackend for CdpBrowserBackend {
                 .clone()
                 .ok_or_else(|| "当前无活跃标签页可关闭。".to_string())?,
         };
-        let _ = self
+        let resp = self
             .http
             .get(format!("{base}/json/close/{target_id}"))
             .send()
-            .await;
+            .await
+            .map_err(|e| format!("关闭标签页 {target_id} 失败：{e}"))?;
+        if !resp.status().is_success() {
+            return Err(format!("关闭标签页 {target_id} 失败：HTTP {}", resp.status()));
+        }
         {
             let mut cache = self.ws_cache.lock().await;
             if cache.as_ref().is_some_and(|c| c.tab_id == target_id) {

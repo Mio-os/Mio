@@ -178,7 +178,15 @@ pub fn build_resolve_locator_js(loc: &ParsedLocator, marker_id: &str) -> String 
 
   let root = document;
   if (within) {{
-    try {{ const sc = document.querySelector(within); if (sc) root = sc; }} catch (_) {{}}
+    try {{
+      const sc = document.querySelector(within);
+      if (!sc) {{
+        return JSON.stringify({{ ok: false, matchCount: 0, reason: 'within 容器选择器未匹配任何元素: ' + within, candidates: [] }});
+      }}
+      root = sc;
+    }} catch (e) {{
+      return JSON.stringify({{ ok: false, matchCount: 0, reason: 'within 容器选择器语法无效: ' + e.message, candidates: [] }});
+    }}
   }}
 
   let list = [];

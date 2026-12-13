@@ -7,7 +7,7 @@ use mio_knowledge::MemoryStore;
 use mio_llm::{ChatStreamRequest, LlmClient, LlmRetryConfig, PromptMessage};
 use mio_model::{
     flow_modules, invalidate_scopes, ChatMessagePart, ChatRole, MemoryCategory, MemoryScope,
-    ModelInfo, Provider, ServerEvent,
+    MemoryWriteResult, ModelInfo, Provider, ServerEvent,
 };
 use mio_session::FlowTelemetryHub;
 use serde::Deserialize;
@@ -118,7 +118,7 @@ impl MemoryAutoExtractor {
         // 1. 检查会话或全局配置是否开启 memoryAutoExtract
         let db = self.db.clone();
         let sid = session_id.to_string();
-        let (enabled, extract_model_id, recent_transcript) = db
+        let (enabled, extract_model_id, extract_preset_prompt, recent_transcript) = db
             .run_blocking(move |d| {
                 let session = d.get_session(&sid)?;
                 let global = d.get_global_config().ok();
@@ -132,8 +132,24 @@ impl MemoryAutoExtractor {
                     global.as_ref(),
                     "memoryExtractModelId",
                 );
+                let preset_prompt = read_str_cfg(
+                    session.as_ref().and_then(|s| s.config.as_ref()),
+                    global.as_ref(),
+                    "memoryExtractPresetId",
+                )
+                .and_then(|pid| d.get_preset(&pid).ok().flatten())
+                .map(|preset| {
+                    preset
+                        .entries
+                        .into_iter()
+                        .filter(|p| p.enabled && !p.marker && !p.content.trim().is_empty())
+                        .map(|p| p.content.trim().to_string())
+                        .collect::<Vec<_>>()
+                        .join("\n\n")
+                })
+                .filter(|s| !s.is_empty());
                 if !enabled {
-                    return Ok((false, model_id, String::new()));
+                    return Ok((false, model_id, preset_prompt, String::new()));
                 }
                 let timeline = d.get_timeline(&sid)?;
                 let mut lines = Vec::new();
@@ -155,7 +171,7 @@ impl MemoryAutoExtractor {
                         lines.push(format!("{role}: {}", text.trim()));
                     }
                 }
-                Ok((true, model_id, lines.join("\n")))
+                Ok((true, model_id, preset_prompt, lines.join("\n")))
             })
             .await
             .map_err(|e| e.to_string())?;
@@ -218,7 +234,8 @@ impl MemoryAutoExtractor {
             .await
             .unwrap_or_default();
 
-        let system_prompt = "你是 Mio 后台长期记忆整理器。仅从最近对话中提取值得长期保留的用户偏好、项目约定或关键事实，严禁记录闲聊。只输出严格 JSON：{\"ops\":[{\"action\":\"write|append|replace|delete\",\"category\":\"PROFILE|COMPREHENSIVE\",\"name\":\"文件名\",\"content\":\"...\",\"line\":\"...\",\"old_str\":\"...\",\"new_str\":\"...\",\"summary\":\"简述\"}]}。若无值得记住的新信息，输出 {\"ops\":[]}。";
+        let default_system = "你是 Mio 后台长期记忆整理器。仅从最近对话中提取值得长期保留的用户偏好、项目约定或关键事实，严禁记录闲聊。只输出严格 JSON：{\"ops\":[{\"action\":\"write|append|replace|delete\",\"category\":\"PROFILE|COMPREHENSIVE\",\"name\":\"文件名\",\"content\":\"...\",\"line\":\"...\",\"old_str\":\"...\",\"new_str\":\"...\",\"summary\":\"简述\"}]}。若无值得记住的新信息，输出 {\"ops\":[]}。";
+        let system_prompt = extract_preset_prompt.as_deref().unwrap_or(default_system);
         let user_prompt = format!(
             "现有记忆目录：\n{}\n\n最近对话：\n{}",
             if existing_summary.is_empty() {
@@ -276,16 +293,22 @@ impl MemoryAutoExtractor {
                     .memory
                     .run_blocking(move |m| {
                         let ok = match act.as_str() {
-                            "write" if !op.content.trim().is_empty() => {
-                                m.write_file(&sc, cat, &name, &op.content, None).is_ok()
-                            }
-                            "append" if !op.line.trim().is_empty() => {
-                                m.append_to_file(&sc, cat, &name, &op.line, None).is_ok()
-                            }
-                            "replace" if !op.old_str.is_empty() => m
-                                .replace_in_file(&sc, cat, &name, &op.old_str, &op.new_str, None)
-                                .is_ok(),
-                            "delete" => m.delete_file(&sc, cat, &name, None).is_ok(),
+                            "write" if !op.content.trim().is_empty() => matches!(
+                                m.write_file(&sc, cat, &name, &op.content, None),
+                                Ok(MemoryWriteResult::Success { .. })
+                            ),
+                            "append" if !op.line.trim().is_empty() => matches!(
+                                m.append_to_file(&sc, cat, &name, &op.line, None),
+                                Ok(MemoryWriteResult::Success { .. })
+                            ),
+                            "replace" if !op.old_str.is_empty() => matches!(
+                                m.replace_in_file(&sc, cat, &name, &op.old_str, &op.new_str, None),
+                                Ok(MemoryWriteResult::Success { .. })
+                            ),
+                            "delete" => matches!(
+                                m.delete_file(&sc, cat, &name, None),
+                                Ok(MemoryWriteResult::Success { .. })
+                            ),
                             _ => false,
                         };
                         if ok {

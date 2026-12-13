@@ -3,8 +3,7 @@ use crate::memory_db::MemoryStore;
 use async_trait::async_trait;
 use mio_llm::ToolDefinition;
 use mio_model::{
-    KnowledgeSearchResult, MemoryCategory, MemoryFile, MemoryScope, MemoryScopeType,
-    MemoryWriteResult, ToolAccess,
+    KnowledgeSearchResult, MemoryCategory, MemoryFile, MemoryScope, MemoryWriteResult, ToolAccess,
 };
 use mio_tools::{Tool, ToolCallContext, ToolResult};
 use serde_json::{json, Map, Value};
@@ -160,33 +159,57 @@ impl Tool for MemoryReadTool {
         }
     }
 
-    async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
+    async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
         let names = parse_names(args);
-        let scope = parse_scope(args);
+        let explicit_scope = args
+            .get("scope")
+            .or_else(|| args.get("scope_type"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let category_filter = parse_optional_category(args);
         if names.is_empty() {
-            let global_files = self
-                .store
-                .run_blocking(|s| s.get_files(&MemoryScope::global()))
-                .await
-                .unwrap_or_default();
             let mut out = String::new();
-            if scope.scope_type == MemoryScopeType::Workspace && !scope.id.is_empty() {
-                let ws_scope = scope.clone();
+            let ws_scope = match explicit_scope {
+                Some(s) if s.eq_ignore_ascii_case("workspace") => match parse_scope(args, ctx) {
+                    Ok(sc) => Some(sc),
+                    Err(e) => return ToolResult::err(e),
+                },
+                None => ctx
+                    .workspace_id
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(MemoryScope::workspace),
+                _ => None,
+            };
+            if let Some(ws) = ws_scope {
                 let ws_files = self
                     .store
-                    .run_blocking(move |s| s.get_files(&ws_scope))
+                    .run_blocking(move |s| s.get_files(&ws))
                     .await
                     .unwrap_or_default();
                 out.push_str("<memory_workspace_listing>\n");
-                append_listing(&mut out, &ws_files);
+                append_listing(&mut out, &ws_files, category_filter);
                 out.push_str("</memory_workspace_listing>\n\n");
             }
-            out.push_str("<memory_listing>\n");
-            append_listing(&mut out, &global_files);
-            out.push_str("</memory_listing>");
-            return ToolResult::ok(out);
+            if !matches!(explicit_scope, Some(s) if s.eq_ignore_ascii_case("workspace")) {
+                let global_files = self
+                    .store
+                    .run_blocking(|s| s.get_files(&MemoryScope::global()))
+                    .await
+                    .unwrap_or_default();
+                out.push_str("<memory_listing>\n");
+                append_listing(&mut out, &global_files, category_filter);
+                out.push_str("</memory_listing>");
+            }
+            return ToolResult::ok(out.trim().to_string());
         }
 
+        let scope = match parse_scope(args, ctx) {
+            Ok(sc) => sc,
+            Err(e) => return ToolResult::err(e),
+        };
         let cat = parse_category(args);
         let mut out = String::new();
         let mut not_found = Vec::new();
@@ -260,7 +283,7 @@ impl Tool for MemoryWriteTool {
         }
     }
 
-    async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
+    async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
         let Some(name) = args.get("name").and_then(Value::as_str).filter(|s| !s.trim().is_empty())
         else {
             return ToolResult::err("❌ 缺少参数 name。");
@@ -268,18 +291,31 @@ impl Tool for MemoryWriteTool {
         let Some(content) = args.get("content").and_then(Value::as_str) else {
             return ToolResult::err("❌ 缺少参数 content。");
         };
-        let scope = parse_scope(args);
+        let scope = match parse_scope(args, ctx) {
+            Ok(sc) => sc,
+            Err(e) => return ToolResult::err(e),
+        };
         let cat = parse_category(args);
         let if_ver = args.get("if_version").and_then(Value::as_str).map(str::to_string);
+        let source = args.get("source").and_then(Value::as_str).unwrap_or("").to_string();
+        let forget = args.get("forget").and_then(Value::as_bool).unwrap_or(false);
+        let sid = ctx.session_id.clone();
+        let cid = ctx.call_id.clone();
         let n = name.to_string();
         let c = content.to_string();
-        format_memory_write_result(
-            name,
-            self.store
-                .run_blocking(move |s| s.write_file(&scope, cat, &n, &c, if_ver.as_deref()))
-                .await,
-            "写入记忆失败",
-        )
+        let res = self
+            .store
+            .run_blocking(move |s| {
+                let out = s.write_file(&scope, cat, &n, &c, if_ver.as_deref())?;
+                if matches!(out, MemoryWriteResult::Success { .. }) {
+                    let _ = s.record_change_with_meta(
+                        &cid, &scope, cat, &n, "write", "tool:memory_write", &sid, "", &source, forget,
+                    );
+                }
+                Ok(out)
+            })
+            .await;
+        format_memory_write_result(name, res, "写入记忆失败")
     }
 }
 
@@ -319,7 +355,7 @@ impl Tool for MemoryEditTool {
         }
     }
 
-    async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
+    async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
         let Some(name) = args.get("name").and_then(Value::as_str).filter(|s| !s.trim().is_empty())
         else {
             return ToolResult::err("❌ 缺少参数 name。");
@@ -329,19 +365,32 @@ impl Tool for MemoryEditTool {
             return ToolResult::err("❌ 缺少参数 old_str。");
         };
         let new_str = args.get("new_str").and_then(Value::as_str).unwrap_or("");
-        let scope = parse_scope(args);
+        let scope = match parse_scope(args, ctx) {
+            Ok(sc) => sc,
+            Err(e) => return ToolResult::err(e),
+        };
         let cat = parse_category(args);
         let if_ver = args.get("if_version").and_then(Value::as_str).map(str::to_string);
+        let source = args.get("source").and_then(Value::as_str).unwrap_or("").to_string();
+        let forget = args.get("forget").and_then(Value::as_bool).unwrap_or(false);
+        let sid = ctx.session_id.clone();
+        let cid = ctx.call_id.clone();
         let n = name.to_string();
         let o = old_str.to_string();
         let nw = new_str.to_string();
-        format_memory_write_result(
-            name,
-            self.store
-                .run_blocking(move |s| s.replace_in_file(&scope, cat, &n, &o, &nw, if_ver.as_deref()))
-                .await,
-            "编辑记忆失败",
-        )
+        let res = self
+            .store
+            .run_blocking(move |s| {
+                let out = s.replace_in_file(&scope, cat, &n, &o, &nw, if_ver.as_deref())?;
+                if matches!(out, MemoryWriteResult::Success { .. }) {
+                    let _ = s.record_change_with_meta(
+                        &cid, &scope, cat, &n, "edit", "tool:memory_edit", &sid, "", &source, forget,
+                    );
+                }
+                Ok(out)
+            })
+            .await;
+        format_memory_write_result(name, res, "编辑记忆失败")
     }
 }
 
@@ -378,38 +427,55 @@ impl Tool for MemoryDeleteTool {
         }
     }
 
-    async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
+    async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
         let Some(name) = args.get("name").and_then(Value::as_str).filter(|s| !s.trim().is_empty())
         else {
             return ToolResult::err("❌ 缺少参数 name。");
         };
-        let scope = parse_scope(args);
+        let scope = match parse_scope(args, ctx) {
+            Ok(sc) => sc,
+            Err(e) => return ToolResult::err(e),
+        };
         let cat = parse_category(args);
         let if_ver = args.get("if_version").and_then(Value::as_str).map(str::to_string);
+        let forget = args.get("forget").and_then(Value::as_bool).unwrap_or(true);
+        let sid = ctx.session_id.clone();
+        let cid = ctx.call_id.clone();
         let n = name.to_string();
-        format_memory_write_result(
-            name,
-            self.store
-                .run_blocking(move |s| s.delete_file(&scope, cat, &n, if_ver.as_deref()))
-                .await,
-            "删除记忆失败",
-        )
+        let res = self
+            .store
+            .run_blocking(move |s| {
+                let out = s.delete_file(&scope, cat, &n, if_ver.as_deref())?;
+                if matches!(out, MemoryWriteResult::Success { .. }) {
+                    let _ = s.record_change_with_meta(
+                        &cid, &scope, cat, &n, "delete", "tool:memory_delete", &sid, "", "", forget,
+                    );
+                }
+                Ok(out)
+            })
+            .await;
+        format_memory_write_result(name, res, "删除记忆失败")
     }
 }
 
-fn append_listing(out: &mut String, files: &[MemoryFile]) {
+fn append_listing(out: &mut String, files: &[MemoryFile], filter: Option<MemoryCategory>) {
     if files.is_empty() {
         out.push_str("(no files yet)\n");
         return;
     }
+    let mut wrote = false;
     for (cat, label) in [
         (MemoryCategory::Profile, "用户画像"),
         (MemoryCategory::Comprehensive, "综合记忆"),
     ] {
+        if filter.is_some_and(|want| want != cat) {
+            continue;
+        }
         let subset: Vec<&MemoryFile> = files.iter().filter(|f| f.category == cat).collect();
         if subset.is_empty() {
             continue;
         }
+        wrote = true;
         out.push_str(&format!("[{label}]\n"));
         for f in subset {
             let desc = if f.description.trim().is_empty() {
@@ -419,6 +485,9 @@ fn append_listing(out: &mut String, files: &[MemoryFile]) {
             };
             out.push_str(&format!("{}{desc} | version: {}\n", f.name, f.version));
         }
+    }
+    if !wrote {
+        out.push_str("(no files in selected category)\n");
     }
 }
 
@@ -497,31 +566,34 @@ pub fn register_knowledge_and_memory_tools_with_searcher(
     registry.register(Arc::new(MemoryDeleteTool { store: memory }));
 }
 
-fn parse_scope(args: &Map<String, Value>) -> MemoryScope {
+fn parse_scope(args: &Map<String, Value>, ctx: &ToolCallContext) -> Result<MemoryScope, String> {
     let raw = args
         .get("scope")
         .or_else(|| args.get("scope_type"))
         .and_then(Value::as_str)
         .unwrap_or("global");
-    let sid = args
-        .get("scope_id")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .trim()
-        .to_string();
-    let st = if raw.eq_ignore_ascii_case("workspace") && !sid.is_empty() {
-        MemoryScopeType::Workspace
-    } else {
-        MemoryScopeType::Global
-    };
-    MemoryScope {
-        scope_type: st,
-        id: sid,
+    if raw.eq_ignore_ascii_case("workspace") {
+        let sid = args
+            .get("scope_id")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .or_else(|| {
+                ctx.workspace_id
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+            })
+            .ok_or_else(|| {
+                "❌ 当前会话未绑定工作区，无法读写 workspace 记忆；请改用 scope=\"global\" 或先绑定工作区。"
+                    .to_string()
+            })?;
+        return Ok(MemoryScope::workspace(sid));
     }
-    .normalized()
+    Ok(MemoryScope::global())
 }
 
-fn parse_category(args: &Map<String, Value>) -> MemoryCategory {
+fn parse_optional_category(args: &Map<String, Value>) -> Option<MemoryCategory> {
     match args
         .get("category")
         .and_then(Value::as_str)
@@ -529,7 +601,12 @@ fn parse_category(args: &Map<String, Value>) -> MemoryCategory {
         .map(str::to_ascii_lowercase)
         .as_deref()
     {
-        Some("profile") => MemoryCategory::Profile,
-        _ => MemoryCategory::Comprehensive,
+        Some("profile") => Some(MemoryCategory::Profile),
+        Some("comprehensive") => Some(MemoryCategory::Comprehensive),
+        _ => None,
     }
+}
+
+fn parse_category(args: &Map<String, Value>) -> MemoryCategory {
+    parse_optional_category(args).unwrap_or(MemoryCategory::Comprehensive)
 }

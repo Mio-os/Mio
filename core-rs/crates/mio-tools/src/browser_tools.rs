@@ -3,13 +3,13 @@
 //! `browser_observe`、`browser_read`、`browser_screenshot`、`browser_wait`、
 //! `browser_act`、`browser_touch`、`browser_eval`、`browser_cookies`。
 
-use crate::browser_locator::{
-    build_resolve_locator_js, extract_act_target, format_locator_miss, new_locator_marker,
-    parse_locator_outcome, ActTarget,
+use crate::browser_action_tools::register_browser_action_tools;
+use crate::browser_helpers::{
+    build_observe_js, build_screenshot_overlay_js, SCREENSHOT_OVERLAY_REMOVE_JS,
 };
 use crate::platform::BrowserBackend;
 use crate::registry::{arg_bool, arg_str, arg_usize, resolve_safe_path, Tool, ToolCallContext, ToolResult};
-use crate::web_grab::{apply_script_filter, apply_slice, html_to_markdown};
+use crate::web_grab::{apply_script_filter, apply_slice, html_to_markdown, html_to_plain_text};
 use async_trait::async_trait;
 use mio_llm::ToolDefinition;
 use mio_model::ToolAccess;
@@ -28,11 +28,7 @@ pub fn register_browser_tools(
     registry.register(Arc::new(BrowserObserveTool(backend.clone())));
     registry.register(Arc::new(BrowserReadTool(backend.clone())));
     registry.register(Arc::new(BrowserScreenshotTool(backend.clone())));
-    registry.register(Arc::new(BrowserWaitTool(backend.clone())));
-    registry.register(Arc::new(BrowserActTool(backend.clone())));
-    registry.register(Arc::new(BrowserTouchTool(backend.clone())));
-    registry.register(Arc::new(BrowserEvalTool(backend.clone())));
-    registry.register(Arc::new(BrowserCookiesTool(backend)));
+    register_browser_action_tools(registry, backend);
 }
 
 fn opt_tab(args: &Map<String, Value>) -> Option<&str> {
@@ -153,10 +149,7 @@ impl Tool for BrowserTabsTool {
                 let Some(tid) = arg_str(args, "tab_id") else {
                     return ToolResult::err("switch 缺少参数 tab_id。");
                 };
-                match self.0.snapshot(Some(tid)).await {
-                    Ok(_) => ToolResult::ok(format!("已切换并激活标签页 {tid}。")),
-                    Err(e) => ToolResult::err(e),
-                }
+                map_res(self.0.activate_tab(tid).await)
             }
             "close" => {
                 let Some(tid) = arg_str(args, "tab_id") else {
@@ -198,8 +191,7 @@ impl Tool for BrowserOpenTool {
                 "properties": {
                     "url": { "type": "string", "description": "网页地址" },
                     "new_tab": { "type": "boolean", "description": "设为 true 在新标签页打开" },
-                    "desktop": { "type": "boolean" },
-                    "trace_history": { "type": "boolean" }
+                    "desktop": { "type": "boolean" }
                 },
                 "required": ["url"]
             }),
@@ -254,24 +246,35 @@ impl Tool for BrowserHandoffTool {
             return ToolResult::err("缺少参数 reason。");
         };
         let kind = arg_str(args, "kind").unwrap_or("other");
-        let st = self.0.session_status().await.ok();
+        let mut st = self.0.session_status().await.ok();
         let active_url = st
             .as_ref()
             .and_then(|s| s.tabs.iter().find(|t| t.active).or_else(|| s.tabs.first()))
             .map(|t| t.url.clone())
-            .unwrap_or_default();
-        let visible = st.as_ref().is_some_and(|s| s.visible);
+            .filter(|u| !u.is_empty());
+        let mut visible = st.as_ref().is_some_and(|s| s.visible);
+        if !visible
+            && self
+                .0
+                .start_session(active_url.as_deref(), None, true)
+                .await
+                .is_ok()
+        {
+            st = self.0.session_status().await.ok();
+            visible = st.as_ref().is_some_and(|s| s.visible);
+        }
+        let url_out = active_url.unwrap_or_default();
         let hint = if visible {
-            format!("请由用户在当前可见浏览器窗口中手动完成（{kind}）：{reason}")
+            format!("已切换并展示可见浏览器窗口，请由用户手动完成（{kind}）：{reason}")
         } else {
-            format!("请由用户手动完成（{kind}）：{reason}（如需弹出可见浏览器窗口供用户操作，可调用 browser_session(action=\"start\", reveal=true, url=...)）")
+            format!("请由用户手动完成（{kind}）：{reason}（当前后端未弹出可见窗口）")
         };
         ToolResult::ok(
             serde_json::to_string_pretty(&json!({
                 "status": "handoff_requested",
                 "kind": kind,
                 "reason": reason,
-                "url": active_url,
+                "url": url_out,
                 "visible": visible,
                 "message": hint,
             }))
@@ -309,20 +312,31 @@ impl Tool for BrowserObserveTool {
         }
     }
     async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
-        match self.0.snapshot(opt_tab(args)).await {
-            Ok(snap) => {
-                if let Some(q) = arg_str(args, "query") {
-                    let ql = q.to_ascii_lowercase();
-                    let filtered: Vec<&str> = snap
-                        .lines()
-                        .filter(|l| l.to_ascii_lowercase().contains(&ql))
-                        .collect();
-                    if !filtered.is_empty() {
-                        return ToolResult::ok(filtered.join("\n"));
+        let js = build_observe_js(args);
+        match self.0.eval_js(opt_tab(args), &js).await {
+            Ok(raw) => match serde_json::from_str::<Value>(&raw) {
+                Ok(v) if v.get("ok").and_then(Value::as_bool) == Some(false) => ToolResult::err(
+                    v.get("error")
+                        .and_then(Value::as_str)
+                        .unwrap_or("页面观察失败"),
+                ),
+                Ok(v) => {
+                    let has_query = arg_str(args, "query").is_some();
+                    let count = v
+                        .get("controls")
+                        .and_then(Value::as_array)
+                        .map(|a| a.len())
+                        .unwrap_or(0);
+                    if has_query && count == 0 {
+                        return ToolResult::ok(format!(
+                            "未找到匹配「{}」的可见交互控件（可换关键词或省略 query 查看完整控件表）。",
+                            arg_str(args, "query").unwrap_or("")
+                        ));
                     }
+                    ToolResult::ok(serde_json::to_string_pretty(&v).unwrap_or(raw))
                 }
-                ToolResult::ok(snap)
-            }
+                Err(_) => ToolResult::ok(raw),
+            },
             Err(e) => ToolResult::err(e),
         }
     }
@@ -361,13 +375,20 @@ impl Tool for BrowserReadTool {
         let js = if let Some(sel) = selector {
             let sel_json = serde_json::to_string(sel).unwrap_or_else(|_| "\"body\"".into());
             format!(
-                "(() => {{ const el = document.querySelector({sel_json}) || document.body; return el ? el.innerHTML : ''; }})()"
+                "(() => {{ const el = document.querySelector({sel_json}); if (!el) return '__MIO_SEL_MISS__'; return el.innerHTML; }})()"
             )
         } else {
             "document.documentElement ? document.documentElement.outerHTML : ''".to_string()
         };
         let raw_html = match self.0.eval_js(opt_tab(args), &js).await {
+            Ok(h) if h == "__MIO_SEL_MISS__" => {
+                return ToolResult::err(format!(
+                    "页面中未找到匹配选择器「{}」的元素（可省略 selector 读取整页）。",
+                    selector.unwrap_or("")
+                ));
+            }
             Ok(h) => h,
+            Err(e) if selector.is_some() => return ToolResult::err(e),
             Err(_) => match self.0.snapshot(opt_tab(args)).await {
                 Ok(s) => s,
                 Err(e) => return ToolResult::err(e),
@@ -375,7 +396,7 @@ impl Tool for BrowserReadTool {
         };
         let rendered = match format.to_ascii_lowercase().as_str() {
             "html" => raw_html,
-            "text" => html_to_markdown(&raw_html),
+            "text" => html_to_plain_text(&raw_html),
             _ => html_to_markdown(&raw_html),
         };
         let sliced = match arg_str(args, "slice") {
@@ -425,352 +446,56 @@ impl Tool for BrowserScreenshotTool {
         }
     }
     async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
-        match self.0.screenshot(opt_tab(args)).await {
-            Ok(bytes) => {
-                if let Some(rel) = arg_str(args, "save_path") {
-                    match resolve_safe_path(&ctx.workspace_root, rel) {
-                        Ok(dest) => {
-                            if let Some(p) = dest.parent() {
-                                let _ = std::fs::create_dir_all(p);
-                            }
-                            if let Err(e) = std::fs::write(&dest, &bytes) {
-                                return ToolResult::err(format!("保存截图失败：{e}"));
-                            }
-                            return ToolResult::ok(format!("已保存页面截图至 {rel}（{} 字节）。", bytes.len()));
+        let tab = opt_tab(args);
+        let grid = arg_bool(args, "grid");
+        let numbers = arg_bool(args, "numbers");
+        let quality = args
+            .get("quality")
+            .and_then(Value::as_u64)
+            .map(|q| q.clamp(10, 100) as u8);
+        if grid || numbers {
+            let _ = self
+                .0
+                .eval_js(tab, &build_screenshot_overlay_js(grid, numbers))
+                .await;
+        }
+        let shot_res = self.0.screenshot_with_options(tab, quality).await;
+        if grid || numbers {
+            let _ = self.0.eval_js(tab, SCREENSHOT_OVERLAY_REMOVE_JS).await;
+        }
+        match shot_res {
+            Ok((bytes, ext)) => {
+                let rel_path = arg_str(args, "save_path")
+                    .map(ToOwned::to_owned)
+                    .unwrap_or_else(|| {
+                        let ts = std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map(|d| d.as_millis())
+                            .unwrap_or(0);
+                        format!(".mio-screenshots/browser_{ts}.{ext}")
+                    });
+                match resolve_safe_path(&ctx.workspace_root, &rel_path) {
+                    Ok(dest) => {
+                        if let Some(p) = dest.parent() {
+                            let _ = std::fs::create_dir_all(p);
                         }
-                        Err(e) => return ToolResult::err(e),
+                        if let Err(e) = std::fs::write(&dest, &bytes) {
+                            return ToolResult::err(format!("保存截图失败：{e}"));
+                        }
+                        ToolResult::with_deliverable(
+                            format!(
+                                "已保存页面截图至 {rel_path}（{}，{} 字节）。",
+                                ext.to_ascii_uppercase(),
+                                bytes.len()
+                            ),
+                            dest.to_string_lossy().to_string(),
+                            format!("浏览器截图 ({rel_path})"),
+                        )
                     }
+                    Err(e) => ToolResult::err(e),
                 }
-                ToolResult::ok(format!("页面截图完成（PNG，{} 字节）。", bytes.len()))
             }
             Err(e) => ToolResult::err(e),
-        }
-    }
-}
-
-// 8. browser_wait
-struct BrowserWaitTool(Arc<dyn BrowserBackend>);
-#[async_trait]
-impl Tool for BrowserWaitTool {
-    fn name(&self) -> &str {
-        "browser_wait"
-    }
-    fn access(&self) -> ToolAccess {
-        ToolAccess::Read
-    }
-    fn definition(&self) -> ToolDefinition {
-        ToolDefinition {
-            name: self.name().into(),
-            description: "等待当前网页满足指定条件（text_appear / text_disappear / selector_appear / selector_disappear / url_contains / ms）。".into(),
-            input_schema: json!({
-                "type": "object",
-                "properties": {
-                    "condition": {
-                        "type": "string",
-                        "enum": ["text_appear", "text_disappear", "selector_appear", "selector_disappear", "url_contains", "ms"]
-                    },
-                    "value": { "type": "string" },
-                    "timeout_ms": { "type": "integer", "description": "超时或等待毫秒数（50..15000）" },
-                    "tab_id": { "type": "string" }
-                },
-                "required": ["condition"]
-            }),
-        }
-    }
-    async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
-        let cond = arg_str(args, "condition").unwrap_or("ms");
-        let timeout = args
-            .get("timeout_ms")
-            .or_else(|| args.get("ms"))
-            .and_then(Value::as_u64)
-            .unwrap_or(if cond == "ms" { 1000 } else { 5000 })
-            .clamp(50, 15_000);
-        if cond == "ms" {
-            return match self.0.wait(timeout).await {
-                Ok(s) => ToolResult::ok(s),
-                Err(e) => ToolResult::err(e),
-            };
-        }
-        let Some(val) = arg_str(args, "value") else {
-            return ToolResult::err("条件等待缺少参数 value。");
-        };
-        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(timeout);
-        let val_json = serde_json::to_string(val).unwrap_or_else(|_| "\"\"".into());
-        let check_js = match cond {
-            "text_appear" => format!("(document.body?.innerText || '').includes({val_json})"),
-            "text_disappear" => format!("!(document.body?.innerText || '').includes({val_json})"),
-            "selector_appear" => format!("Boolean(document.querySelector({val_json}))"),
-            "selector_disappear" => format!("!document.querySelector({val_json})"),
-            "url_contains" => format!("location.href.includes({val_json})"),
-            other => return ToolResult::err(format!("不支持的等待条件：{other}")),
-        };
-        loop {
-            if let Ok(res) = self.0.eval_js(opt_tab(args), &check_js).await {
-                if res.trim() == "true" {
-                    return ToolResult::ok(format!("等待条件已满足：{cond} ({val})"));
-                }
-            }
-            if std::time::Instant::now() >= deadline {
-                return ToolResult::err(format!("等待超时（{timeout}ms）：条件 {cond} ({val}) 未满足。"));
-            }
-            let _ = self.0.wait(250).await;
-        }
-    }
-}
-
-// 9. browser_act
-struct BrowserActTool(Arc<dyn BrowserBackend>);
-#[async_trait]
-impl Tool for BrowserActTool {
-    fn name(&self) -> &str {
-        "browser_act"
-    }
-    fn access(&self) -> ToolAccess {
-        ToolAccess::Write
-    }
-    fn definition(&self) -> ToolDefinition {
-        ToolDefinition {
-            name: self.name().into(),
-            description: "对当前页执行高级语义操作：click / fill / select / clear / hover / press_key / scroll / scroll_to / back / forward / reload。".into(),
-            input_schema: json!({
-                "type": "object",
-                "properties": {
-                    "action": {
-                        "type": "string",
-                        "enum": ["click", "fill", "select", "clear", "hover", "press_key", "scroll", "scroll_to", "back", "forward", "reload"]
-                    },
-                    "target": { "type": "string", "description": "控件引用或 CSS 选择器" },
-                    "locator": {
-                        "type": "object",
-                        "properties": {
-                            "by": { "type": "string", "enum": ["role", "text", "label", "placeholder", "css"] },
-                            "value": { "type": "string" },
-                            "role": { "type": "string" },
-                            "exact": { "type": "boolean" },
-                            "index": { "type": "integer" },
-                            "within": { "type": "string" }
-                        }
-                    },
-                    "value": { "type": "string" },
-                    "direction": { "type": "string", "enum": ["up", "down", "top", "bottom"] },
-                    "tab_id": { "type": "string" }
-                },
-                "required": ["action"]
-            }),
-        }
-    }
-    async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
-        let Some(action) = arg_str(args, "action") else {
-            return ToolResult::err("缺少参数 action。");
-        };
-        let tab = opt_tab(args);
-        let selector = match resolve_act_target_selector(self.0.as_ref(), tab, args).await {
-            Ok(sel) => sel,
-            Err(err_msg) => return ToolResult::err(err_msg),
-        };
-        match action {
-            "back" => map_res(self.0.back(tab).await),
-            "forward" => map_res(self.0.eval_js(tab, "history.forward(); 'forward'").await),
-            "reload" => map_res(self.0.eval_js(tab, "location.reload(); 'reloaded'").await),
-            "scroll" | "scroll_to" => {
-                let dy = match arg_str(args, "direction").unwrap_or("down") {
-                    "up" => -600,
-                    "top" => -100_000,
-                    "bottom" => 100_000,
-                    _ => 600,
-                };
-                map_res(self.0.scroll(tab, dy).await)
-            }
-            "press_key" => {
-                let key = arg_str(args, "value").unwrap_or("Enter");
-                let kj = serde_json::to_string(key).unwrap_or_else(|_| "\"Enter\"".into());
-                let js = format!(
-                    "(() => {{ const el = document.activeElement || document.body; el.dispatchEvent(new KeyboardEvent('keydown', {{key:{kj}, bubbles:true}})); el.dispatchEvent(new KeyboardEvent('keyup', {{key:{kj}, bubbles:true}})); return 'pressed:' + {kj}; }})()"
-                );
-                map_res(self.0.eval_js(tab, &js).await)
-            }
-            "click" => match selector {
-                Some(sel) => map_res(self.0.click(tab, &sel).await),
-                None => ToolResult::err("click 需要提供 locator 或 target。"),
-            },
-            "fill" => match (selector, args.get("value").and_then(Value::as_str)) {
-                (Some(sel), Some(val)) => map_res(self.0.type_text(tab, &sel, val).await),
-                _ => ToolResult::err("fill 需要提供 locator/target 与 value。"),
-            },
-            "clear" => match selector {
-                Some(sel) => map_res(self.0.type_text(tab, &sel, "").await),
-                None => ToolResult::err("clear 需要提供 locator 或 target。"),
-            },
-            "hover" | "select" => {
-                let Some(sel) = selector else {
-                    return ToolResult::err(format!("{action} 需要提供 locator 或 target。"));
-                };
-                let sj = serde_json::to_string(&sel).unwrap_or_default();
-                let vj = serde_json::to_string(arg_str(args, "value").unwrap_or("")).unwrap_or_default();
-                let js = if action == "hover" {
-                    format!("(() => {{ const e = document.querySelector({sj}); if(!e) return 'not_found'; e.dispatchEvent(new MouseEvent('mouseover', {{bubbles:true}})); return 'hovered'; }})()")
-                } else {
-                    format!("(() => {{ const e = document.querySelector({sj}); if(!e) return 'not_found'; e.value = {vj}; e.dispatchEvent(new Event('change', {{bubbles:true}})); return 'selected'; }})()")
-                };
-                map_res(self.0.eval_js(tab, &js).await)
-            }
-            other => ToolResult::err(format!("不支持的 browser_act action：{other}")),
-        }
-    }
-}
-
-// 10. browser_touch
-struct BrowserTouchTool(Arc<dyn BrowserBackend>);
-#[async_trait]
-impl Tool for BrowserTouchTool {
-    fn name(&self) -> &str {
-        "browser_touch"
-    }
-    fn access(&self) -> ToolAccess {
-        ToolAccess::Write
-    }
-    fn definition(&self) -> ToolDefinition {
-        ToolDefinition {
-            name: self.name().into(),
-            description: "按 0..1000 归一化可视区坐标派发指针/触控事件（tap / double_tap / long_press / swipe）。".into(),
-            input_schema: json!({
-                "type": "object",
-                "properties": {
-                    "action": { "type": "string", "enum": ["tap", "double_tap", "long_press", "swipe"] },
-                    "x": { "type": "integer" },
-                    "y": { "type": "integer" },
-                    "from_x": { "type": "integer" },
-                    "from_y": { "type": "integer" },
-                    "to_x": { "type": "integer" },
-                    "to_y": { "type": "integer" },
-                    "duration_ms": { "type": "integer" },
-                    "tab_id": { "type": "string" }
-                },
-                "required": ["action"]
-            }),
-        }
-    }
-    async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
-        let Some(action) = arg_str(args, "action") else {
-            return ToolResult::err("缺少参数 action。");
-        };
-        let tab = opt_tab(args);
-        if action == "swipe" {
-            let fy = args.get("from_y").and_then(Value::as_i64).unwrap_or(500);
-            let ty = args.get("to_y").and_then(Value::as_i64).unwrap_or(200);
-            let dy = ((fy - ty) as i32).clamp(-2000, 2000);
-            return map_res(self.0.scroll(tab, dy).await);
-        }
-        let x = args.get("x").and_then(Value::as_i64).unwrap_or(500).clamp(0, 1000);
-        let y = args.get("y").and_then(Value::as_i64).unwrap_or(500).clamp(0, 1000);
-        let js = format!(
-            "(() => {{ const px = Math.round(window.innerWidth * {x} / 1000); const py = Math.round(window.innerHeight * {y} / 1000); const el = document.elementFromPoint(px, py); if (!el) return 'no_element_at_point'; el.click(); return 'tapped:' + el.tagName; }})()"
-        );
-        map_res(self.0.eval_js(tab, &js).await)
-    }
-}
-
-// 11. browser_eval
-struct BrowserEvalTool(Arc<dyn BrowserBackend>);
-#[async_trait]
-impl Tool for BrowserEvalTool {
-    fn name(&self) -> &str {
-        "browser_eval"
-    }
-    fn access(&self) -> ToolAccess {
-        ToolAccess::Write
-    }
-    fn definition(&self) -> ToolDefinition {
-        ToolDefinition {
-            name: self.name().into(),
-            description: "在当前页主 JS 世界执行受控表达式或异步脚本并返回序列化结果。".into(),
-            input_schema: json!({
-                "type": "object",
-                "properties": {
-                    "expression": { "type": "string", "description": "要执行的 JavaScript 表达式或 IIFE（上限 16000 字符）" },
-                    "timeout_ms": { "type": "integer" },
-                    "tab_id": { "type": "string" }
-                },
-                "required": ["expression"]
-            }),
-        }
-    }
-    async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
-        let Some(expr) = arg_str(args, "expression").or_else(|| arg_str(args, "script")) else {
-            return ToolResult::err("缺少参数 expression。");
-        };
-        map_res(self.0.eval_js(opt_tab(args), expr).await)
-    }
-}
-
-// 12. browser_cookies
-struct BrowserCookiesTool(Arc<dyn BrowserBackend>);
-#[async_trait]
-impl Tool for BrowserCookiesTool {
-    fn name(&self) -> &str {
-        "browser_cookies"
-    }
-    fn access(&self) -> ToolAccess {
-        ToolAccess::Write
-    }
-    fn definition(&self) -> ToolDefinition {
-        ToolDefinition {
-            name: self.name().into(),
-            description: "读取或清理当前页面可见的 Cookie（list 返回脱敏键名摘要；clear_domain 清理当前页可见 Cookie）。".into(),
-            input_schema: json!({
-                "type": "object",
-                "properties": {
-                    "action": { "type": "string", "enum": ["list", "clear_domain"] },
-                    "domain": { "type": "string" },
-                    "tab_id": { "type": "string" }
-                },
-                "required": ["action"]
-            }),
-        }
-    }
-    async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
-        let tab = opt_tab(args);
-        match arg_str(args, "action").unwrap_or("list") {
-            "list" => map_res(
-                self.0
-                    .eval_js(
-                        tab,
-                        "document.cookie.split(';').map(s => s.trim().split('=')[0]).filter(Boolean).join(', ') || '(无可见 Cookie)'",
-                    )
-                    .await,
-            ),
-            "clear_domain" => map_res(
-                self.0
-                    .eval_js(
-                        tab,
-                        "(() => { document.cookie.split(';').forEach(c => { const k = c.split('=')[0].trim(); if (k) document.cookie = k + '=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/'; }); return 'cleared'; })()",
-                    )
-                    .await,
-            ),
-            other => ToolResult::err(format!("不支持的 browser_cookies action：{other}")),
-        }
-    }
-}
-
-async fn resolve_act_target_selector(
-    backend: &dyn BrowserBackend,
-    tab: Option<&str>,
-    args: &Map<String, Value>,
-) -> Result<Option<String>, String> {
-    match extract_act_target(args) {
-        ActTarget::Missing => Ok(None),
-        ActTarget::DirectCss(sel) => Ok(Some(sel)),
-        ActTarget::Semantic(loc) => {
-            let marker = new_locator_marker();
-            let js = build_resolve_locator_js(&loc, &marker);
-            let raw = backend.eval_js(tab, &js).await?;
-            let outcome = parse_locator_outcome(&raw)
-                .ok_or_else(|| format!("解析页面元素定位结果失败：{raw}"))?;
-            if outcome.ok && !outcome.selector.is_empty() {
-                Ok(Some(outcome.selector))
-            } else {
-                Err(format_locator_miss(&loc, &outcome))
-            }
         }
     }
 }

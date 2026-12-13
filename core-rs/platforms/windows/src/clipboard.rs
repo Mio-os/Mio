@@ -84,7 +84,15 @@ mod imp {
             Ok(())
         }
     }
+
+    pub fn clear() -> Result<(), String> {
+        let _guard = ClipboardGuard::open()?;
+        unsafe {
+            EmptyClipboard().map_err(|e| format!("清空剪贴板失败: {e}"))?;
+        }
+        Ok(())
+    }
 }
 
 #[cfg(target_os = "windows")]
-pub use imp::{get_text, set_text};
+pub use imp::{clear, get_text, set_text};

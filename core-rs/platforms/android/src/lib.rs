@@ -17,7 +17,8 @@ use async_trait::async_trait;
 use base64::Engine;
 use mio_db::KeyProtector;
 use mio_tools::{
-    BrowserBackend, BrowserSessionStatus, BrowserTabInfo, JsSandboxBackend, PlatformAdapters,
+    BrowserBackend, BrowserSessionStatus, BrowserTabInfo, DeviceBackend, JsSandboxBackend,
+    PlatformAdapters,
 };
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
@@ -134,7 +135,7 @@ impl AndroidBrowserBridge {
 impl BrowserBackend for AndroidBrowserBridge {
     fn is_available(&self) -> bool {
         call_bridge_sync::<bool>(self.dispatcher.as_ref(), "browser", "available", "{}")
-            .unwrap_or(true)
+            .unwrap_or(false)
     }
 
     fn backend_name(&self) -> &str {
@@ -259,6 +260,16 @@ impl BrowserBackend for AndroidBrowserBridge {
             .map_err(|e| format!("Android browser screenshot base64 decode failed: {e}"))
     }
 
+    async fn activate_tab(&self, tab_id: &str) -> Result<String, String> {
+        call_bridge(
+            &self.dispatcher,
+            "browser",
+            "activate_tab",
+            json!({ "tabId": tab_id }),
+        )
+        .await
+    }
+
     async fn list_tabs(&self) -> Result<Vec<BrowserTabInfo>, String> {
         call_bridge(&self.dispatcher, "browser", "list_tabs", json!({})).await
     }
@@ -330,10 +341,11 @@ pub fn android_key_protector(
 pub fn android_adapters(dispatcher: Arc<dyn AndroidBridgeDispatcher>) -> PlatformAdapters {
     let probed: Vec<String> =
         call_bridge_sync(dispatcher.as_ref(), "workenv", "capabilities", "{}").unwrap_or_default();
-    let mut extra_capabilities = vec![
-        mio_model::capabilities::MOBILE.to_string(),
-        mio_model::capabilities::LOCAL_AUDIO.to_string(),
-    ];
+    let device_bridge = Arc::new(AndroidDeviceBridge::new(Arc::clone(&dispatcher)));
+    let mut extra_capabilities = Vec::new();
+    if !device_bridge.capabilities().headless {
+        extra_capabilities.push(mio_model::capabilities::MOBILE.to_string());
+    }
     for cap in probed {
         if !extra_capabilities.contains(&cap) {
             extra_capabilities.push(cap);
@@ -342,7 +354,7 @@ pub fn android_adapters(dispatcher: Arc<dyn AndroidBridgeDispatcher>) -> Platfor
     PlatformAdapters {
         platform_name: "android".to_string(),
         browser: Some(Arc::new(AndroidBrowserBridge::new(Arc::clone(&dispatcher)))),
-        device: Some(Arc::new(AndroidDeviceBridge::new(Arc::clone(&dispatcher)))),
+        device: Some(device_bridge),
         js_sandbox: Some(Arc::new(AndroidJsSandboxBridge::new(dispatcher))),
         extra_tools: Vec::new(),
         extra_capabilities,

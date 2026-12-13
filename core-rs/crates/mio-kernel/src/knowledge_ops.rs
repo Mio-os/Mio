@@ -45,7 +45,9 @@ impl KnowledgePipeline {
                 return Ok(None);
             };
             let providers = d.list_providers()?;
-            let provider = providers.into_iter().find(|p| p.id == model.provider_id);
+            let provider = providers
+                .into_iter()
+                .find(|p| p.id == model.provider_id && p.enabled);
             Ok(provider.map(|p| (p, model)))
         })
         .await
@@ -69,7 +71,7 @@ impl KnowledgePipeline {
             .map_err(|e| e.to_string())?
             .ok_or_else(|| format!("KnowledgeBase '{kb_id}' not found"))?;
 
-        let text = String::from_utf8_lossy(&bytes).to_string();
+        let text = extract_document_text(file_name, mime, &bytes)?;
         let chunks = chunk_text(&text, DEFAULT_CHUNK_CHARS, DEFAULT_CHUNK_OVERLAP);
 
         let mut vectors: Option<Vec<Vec<f32>>> = None;
@@ -108,7 +110,8 @@ impl KnowledgePipeline {
         let kb_owned = kb_id.to_string();
         let name_owned = file_name.to_string();
         let mime_owned = mime.to_string();
-        let byte_len = bytes.len() as i64;
+        let text_bytes = text.into_bytes();
+        let byte_len = text_bytes.len() as i64;
         let flow_guard = self.flow.begin(
             flow_modules::KNOWLEDGE,
             flow_modules::STORAGE,
@@ -124,7 +127,7 @@ impl KnowledgePipeline {
                     &kb_owned,
                     &name_owned,
                     &mime_owned,
-                    &bytes,
+                    &text_bytes,
                     model_tag.as_deref(),
                     vectors.as_deref(),
                 )
@@ -384,5 +387,128 @@ impl KnowledgePipeline {
 impl KnowledgeSearcher for KnowledgePipeline {
     async fn search(&self, kb_id: &str, query: &str) -> Result<KnowledgeSearchResult, String> {
         self.search_base(kb_id, query).await
+    }
+}
+
+/// 文档正文提取器：真实解析 `.docx`（解压 `word/document.xml` 提取 `<w:t>` 文本与段落换行）、
+/// `.html`（转纯文本）及 UTF-8 文本；拒绝 `.pdf`/`.xlsx`/`.pptx`/未知二进制防止乱码入库标记 READY。
+pub fn extract_document_text(file_name: &str, mime: &str, bytes: &[u8]) -> Result<String, String> {
+    let lower_name = file_name.trim().to_ascii_lowercase();
+    let lower_mime = mime.trim().to_ascii_lowercase();
+    let is_docx = lower_name.ends_with(".docx")
+        || lower_mime.contains("wordprocessingml.document");
+    if is_docx {
+        return extract_docx_text(file_name, bytes);
+    }
+
+    let unsupported_ext = [".pdf", ".xlsx", ".xls", ".pptx", ".ppt", ".doc", ".zip", ".png", ".jpg", ".jpeg", ".webp", ".mp4"]
+        .iter()
+        .any(|ext| lower_name.ends_with(ext));
+    let is_pdf_magic = bytes.starts_with(b"%PDF-");
+    let is_zip_magic = bytes.starts_with(b"PK\x03\x04");
+    if unsupported_ext || is_pdf_magic || is_zip_magic {
+        return Err(format!(
+            "暂不支持直接解析二进制文档「{file_name}」；当前原生支持 .txt / .md / .docx / .html / .json / .csv / 代码文本，请转换后再导入。"
+        ));
+    }
+
+    let sample = &bytes[..bytes.len().min(8192)];
+    if sample.contains(&0u8) {
+        return Err(format!(
+            "检测到二进制文件「{file_name}」（包含 NUL 字节），无法作为纯文本建立知识库索引。"
+        ));
+    }
+    let raw_text = std::str::from_utf8(bytes)
+        .map(ToOwned::to_owned)
+        .map_err(|_| {
+            format!("文档「{file_name}」不是有效的 UTF-8 文本，请转为 UTF-8 纯文本或 .docx 后再导入。")
+        })?;
+    let trimmed = if lower_name.ends_with(".html") || lower_name.ends_with(".htm") || lower_mime.contains("text/html") {
+        mio_tools::html_to_plain_text(&raw_text)
+    } else {
+        raw_text
+    };
+    if trimmed.trim().is_empty() {
+        return Err(format!("文档「{file_name}」未提取到有效文本内容。"));
+    }
+    Ok(trimmed)
+}
+
+fn extract_docx_text(file_name: &str, bytes: &[u8]) -> Result<String, String> {
+    use std::io::Read;
+    let cursor = std::io::Cursor::new(bytes);
+    let mut archive = zip::ZipArchive::new(cursor)
+        .map_err(|e| format!("DOCX 文件「{file_name}」损坏或非标准压缩包：{e}"))?;
+    let mut doc_xml = String::new();
+    archive
+        .by_name("word/document.xml")
+        .map_err(|_| format!("DOCX 文件「{file_name}」缺少 word/document.xml 正文节。"))?
+        .read_to_string(&mut doc_xml)
+        .map_err(|e| format!("读取 DOCX 正文 XML 失败：{e}"))?;
+
+    let mut out = String::new();
+    let mut rest = doc_xml.as_str();
+    while let Some(lt) = rest.find('<') {
+        let after_lt = &rest[lt + 1..];
+        let Some(gt) = after_lt.find('>') else {
+            break;
+        };
+        let tag = &after_lt[..gt];
+        rest = &after_lt[gt + 1..];
+        let tag_name = tag.split_whitespace().next().unwrap_or("");
+        if tag_name == "/w:p" || tag_name == "w:br" || tag_name == "w:br/" {
+            if !out.ends_with('\n') && !out.is_empty() {
+                out.push('\n');
+            }
+        } else if tag_name == "w:tab" || tag_name == "w:tab/" {
+            out.push('\t');
+        } else if tag_name == "w:t" && !tag.ends_with('/') {
+            if let Some(close) = rest.find("</w:t>") {
+                out.push_str(&decode_xml_entities(&rest[..close]));
+                rest = &rest[close + 6..];
+            }
+        }
+    }
+    let cleaned = out.trim().to_string();
+    if cleaned.is_empty() {
+        return Err(format!("DOCX 文件「{file_name}」中未提取到可见正文文字。"));
+    }
+    Ok(cleaned)
+}
+
+fn decode_xml_entities(raw: &str) -> String {
+    raw.replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    #[test]
+    fn extracts_docx_xml_and_rejects_pdf_binary() {
+        let mut cursor = std::io::Cursor::new(Vec::new());
+        {
+            let mut zw = zip::ZipWriter::new(&mut cursor);
+            let opts = zip::write::SimpleFileOptions::default();
+            zw.start_file("word/document.xml", opts).unwrap();
+            zw.write_all(
+                br#"<?xml version="1.0"?><w:document><w:body><w:p><w:r><w:t>Hello &amp; Mio</w:t></w:r></w:p><w:p><w:r><w:t>Second line</w:t></w:r></w:p></w:body></w:document>"#,
+            )
+            .unwrap();
+            zw.finish().unwrap();
+        }
+        let docx = cursor.into_inner();
+        let text = extract_document_text("spec.docx", "application/octet-stream", &docx).unwrap();
+        assert!(text.contains("Hello & Mio"));
+        assert!(text.contains("Second line"));
+
+        let pdf_err = extract_document_text("report.pdf", "application/pdf", b"%PDF-1.7\n...")
+            .unwrap_err();
+        assert!(pdf_err.contains("暂不支持"));
     }
 }

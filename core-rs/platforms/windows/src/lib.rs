@@ -18,7 +18,7 @@ pub use job::ChildJobGuard;
 
 #[cfg(target_os = "windows")]
 mod backend {
-    use crate::{apps, clipboard, input, screenshot, uia};
+    use crate::{apps, background, clipboard, input, screenshot, uia};
     use async_trait::async_trait;
     use mio_tools::{
         escape_xml_attr, format_device_hits, match_text, text_overlap_score, DeviceAppEntry,
@@ -41,6 +41,28 @@ mod backend {
 
         pub fn with_default_shot_dir() -> Self {
             Self::new(std::env::temp_dir().join("mio-device-screenshots"))
+        }
+
+        /// 非抢占后台窗口截屏（`PrintWindow(PW_RENDERFULLCONTENT)`）。
+        pub async fn capture_window(&self, hwnd_raw: isize) -> Result<DeviceScreenshot, String> {
+            let dir = self.shot_dir.clone();
+            tokio::task::spawn_blocking(move || background::capture_window_jpeg(hwnd_raw, &dir))
+                .await
+                .map_err(|e| format!("后台窗口截屏中断: {e}"))?
+        }
+
+        /// 非抢占后台窗口点击与输入（`PostMessageW`，不抢焦点、不挪鼠标）。
+        pub async fn post_click_window(&self, hwnd_raw: isize, x: i32, y: i32) -> Result<(), String> {
+            tokio::task::spawn_blocking(move || background::post_click_hwnd(hwnd_raw, x, y))
+                .await
+                .map_err(|e| format!("后台点击中断: {e}"))?
+        }
+
+        pub async fn post_text_window(&self, hwnd_raw: isize, text: &str) -> Result<(), String> {
+            let payload = text.to_string();
+            tokio::task::spawn_blocking(move || background::post_text_hwnd(hwnd_raw, &payload))
+                .await
+                .map_err(|e| format!("后台输入中断: {e}"))?
         }
     }
 
@@ -184,16 +206,28 @@ mod backend {
             } else {
                 format!("相近候选：\n{}", format_device_hits(&found.near))
             };
-            Ok(format!(
+            Err(format!(
                 "未找到匹配控件。{suffix}\n可先用 device_dump_ui 或 device_screenshot 查看当前桌面。"
             ))
         }
 
         async fn screenshot(&self) -> Result<DeviceScreenshot, String> {
             let dir = self.shot_dir.clone();
-            tokio::task::spawn_blocking(move || screenshot::capture_screen_jpeg(&dir))
-                .await
-                .map_err(|e| format!("截屏任务中断: {e}"))?
+            tokio::task::spawn_blocking(move || match screenshot::capture_screen_jpeg(&dir) {
+                Ok(shot) => Ok(shot),
+                Err(screen_err) => {
+                    let fg = unsafe {
+                        windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow().0 as isize
+                    };
+                    if fg != 0 {
+                        background::capture_window_jpeg(fg, &dir).map_err(|_| screen_err)
+                    } else {
+                        Err(screen_err)
+                    }
+                }
+            })
+            .await
+            .map_err(|e| format!("截屏任务中断: {e}"))?
         }
 
         async fn tap(
@@ -251,12 +285,9 @@ mod backend {
                 if direct_ok {
                     return Ok("已输入文本（方式：非抢占 UIA ValuePattern 直写，零键鼠/剪贴板劫持）".to_string());
                 }
-                let click_res = self
+                let _ = self
                     .click_element(target_text, target_id, target_desc, false)
                     .await?;
-                if click_res.starts_with("未找到匹配控件") {
-                    return Ok(click_res);
-                }
                 tokio::time::sleep(Duration::from_millis(80)).await;
             }
             let payload = text.to_string();
@@ -264,14 +295,19 @@ mod backend {
                 if uia::try_set_focused_value(&payload) {
                     return Ok("已输入文本（方式：UIA ValuePattern 直写）".to_string());
                 }
-                // 无损剪贴板粘贴兜底：先备份用户原剪贴板，Ctrl+V 粘贴完成后自动恢复。
+                // 无损剪贴板粘贴兜底：先备份用户原剪贴板，Ctrl+V 粘贴完成后自动恢复（原空则清空）。
                 let saved = clipboard::get_text().ok().flatten();
                 clipboard::set_text(&payload)?;
                 std::thread::sleep(Duration::from_millis(30));
                 let paste_res = input::send_ctrl_v();
                 std::thread::sleep(Duration::from_millis(80));
-                if let Some(prev) = saved {
-                    let _ = clipboard::set_text(&prev);
+                match saved {
+                    Some(prev) => {
+                        let _ = clipboard::set_text(&prev);
+                    }
+                    None => {
+                        let _ = clipboard::clear();
+                    }
                 }
                 paste_res?;
                 Ok("已输入文本（方式：剪贴板粘贴并已恢复原剪贴板）".to_string())
@@ -301,7 +337,7 @@ mod backend {
                     tokio::time::sleep(Duration::from_millis(250)).await;
                 }
             }
-            Ok(format!(
+            Err(format!(
                 "已滚动 {max_swipes} 次仍未找到「{text}」，可换方向或截图确认。"
             ))
         }
@@ -394,7 +430,7 @@ mod backend {
                 }
                 tokio::time::sleep(Duration::from_millis(250)).await;
             }
-            Ok(format!("等待超时（{timeout_ms}ms），目标尚未出现。"))
+            Err(format!("等待超时（{timeout_ms}ms），目标尚未出现。"))
         }
     }
 }

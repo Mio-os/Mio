@@ -269,7 +269,7 @@ impl SessionActor {
                     source,
                     reply,
                 } => {
-                    if parts.is_empty() {
+                    if parts.is_empty() || self.active_run.is_none() {
                         let _ = reply.send(false);
                         continue;
                     }
