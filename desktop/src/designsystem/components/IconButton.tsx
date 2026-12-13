@@ -19,10 +19,10 @@ export function IconButton({
 }: IconButtonProps) {
   const dim =
     size === "sm"
-      ? "h-[28px] w-[28px] rounded-[8px]"
+      ? "h-[28px] w-[28px] rounded-[var(--mio-radius-sm)]"
       : size === "lg"
-        ? "h-[36px] w-[36px] rounded-[10px]"
-        : "h-[32px] w-[32px] rounded-[9px]";
+        ? "h-[36px] w-[36px] rounded-[var(--mio-radius-sm)]"
+        : "h-[32px] w-[32px] rounded-[var(--mio-radius-sm)]";
   const color = danger
     ? "text-[var(--mio-text-muted)] hover:text-[var(--mio-danger)]"
     : active

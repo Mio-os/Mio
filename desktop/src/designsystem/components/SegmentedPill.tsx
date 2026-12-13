@@ -31,7 +31,7 @@ export function SegmentedPill<T extends string>({
   return (
     <div
       role="tablist"
-      className={`inline-flex items-center gap-0.5 rounded-[10px] border border-[var(--mio-hairline)] bg-[var(--mio-segment-track)] p-[3px] ${
+      className={`inline-flex items-center gap-0.5 rounded-[var(--mio-radius-sm)] border border-[var(--mio-hairline)] bg-[var(--mio-segment-track)] p-[3px] ${
         fullWidth ? "w-full" : ""
       } ${className}`.trim()}
     >
@@ -51,7 +51,7 @@ export function SegmentedPill<T extends string>({
                   }
                 : undefined
             }
-            className={`mio-tactile inline-flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[7px] font-medium ${pad} ${
+            className={`mio-tactile inline-flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--mio-radius-xs)] font-medium ${pad} ${
               fullWidth ? "flex-1" : ""
             } ${
               active

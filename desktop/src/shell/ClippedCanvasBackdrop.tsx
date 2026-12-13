@@ -26,24 +26,25 @@ export interface CanvasClipGeometry {
   leftEarRight: number;
   rightEarLeft: number;
   curveWidth: number;
+  outerRadius?: number;
+  notchDepth?: number;
   navPills: readonly ClipPillRect[];
 }
-
-const OUTER_RADIUS = FRAME_OUTER_RADIUS_PX;
-const NOTCH_DEPTH = TOP_BAR_HEIGHT_PX;
 
 function useIsDarkMode(): boolean {
   return useThemeStore((s) => s.resolvedMode === "dark");
 }
 
 /**
- * 计算整幅剪裁画布的唯一闭合 SVG 轮廓路径（含左右双凸耳、动态连续 S 曲线凹槽与四角 20px 圆角）。
+ * 计算整幅剪裁画布的唯一闭合 SVG 轮廓路径（含左右双凸耳、动态连续 S 曲线凹槽与骨相外圆角）。
  */
 export function buildClippedCanvasPath(g: CanvasClipGeometry): string {
   const { width: w, height: h, curveWidth: cw } = g;
   if (w < 120 || h < 120) return "";
 
-  const r = Math.min(OUTER_RADIUS, w / 4, h / 4);
+  const outerRadius = g.outerRadius ?? FRAME_OUTER_RADIUS_PX;
+  const notchDepth = g.notchDepth ?? TOP_BAR_HEIGHT_PX;
+  const r = Math.min(outerRadius, w / 4, h / 4);
   // 确保左右 S 曲线在任意极端窄窗下都不会互相交叉
   const maxEarSpan = Math.max(r + 8, w / 2 - cw - 8);
   const xL = Math.max(r + 4, Math.min(g.leftEarRight, maxEarSpan));
@@ -53,9 +54,9 @@ export function buildClippedCanvasPath(g: CanvasClipGeometry): string {
   return [
     `M ${r} 0`,
     `L ${xL.toFixed(1)} 0`,
-    `C ${(xL + cp).toFixed(1)} 0, ${(xL + cp).toFixed(1)} ${NOTCH_DEPTH}, ${(xL + cw).toFixed(1)} ${NOTCH_DEPTH}`,
-    `L ${(xR - cw).toFixed(1)} ${NOTCH_DEPTH}`,
-    `C ${(xR - cp).toFixed(1)} ${NOTCH_DEPTH}, ${(xR - cp).toFixed(1)} 0, ${xR.toFixed(1)} 0`,
+    `C ${(xL + cp).toFixed(1)} 0, ${(xL + cp).toFixed(1)} ${notchDepth}, ${(xL + cw).toFixed(1)} ${notchDepth}`,
+    `L ${(xR - cw).toFixed(1)} ${notchDepth}`,
+    `C ${(xR - cp).toFixed(1)} ${notchDepth}, ${(xR - cp).toFixed(1)} 0, ${xR.toFixed(1)} 0`,
     `L ${(w - r).toFixed(1)} 0`,
     `A ${r} ${r} 0 0 1 ${w.toFixed(1)} ${r}`,
     `L ${w.toFixed(1)} ${(h - r).toFixed(1)}`,
@@ -171,7 +172,7 @@ function CanvasFillLayer({
         clipPath,
       }}
       className={`pointer-events-none absolute inset-0 ${zClass} select-none overflow-hidden ${
-        roundedFallback ? "rounded-[20px]" : ""
+        roundedFallback ? "rounded-[var(--mio-frame-outer-radius)]" : ""
       } ${bgMode === "default" || bgMode === "image" ? "mio-bg-canvas" : ""}`}
     >
       {activeImageUrl && (

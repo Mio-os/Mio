@@ -46,7 +46,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       <div
         className={`flex flex-col items-center justify-center gap-3 text-center ${
           compact
-            ? "mio-slot-card rounded-[18px] border-[var(--mio-danger)]/30 p-8"
+            ? "mio-slot-card rounded-[var(--mio-radius-lg)] border-[var(--mio-danger)]/30 p-8"
             : "h-full w-full bg-[var(--mio-bg)] p-8 text-[var(--mio-text)]"
         }`}
       >
@@ -54,7 +54,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
           <AppIcons.Permission className="h-5 w-5" />
         </div>
         <div className="text-[14.5px] font-semibold text-[var(--mio-text)]">页面渲染发生异常</div>
-        <div className="max-w-[460px] break-all rounded-[10px] bg-[var(--mio-surface-container)] px-3 py-2 font-mono text-[12px] text-[var(--mio-text-muted)]">
+        <div className="max-w-[460px] break-all rounded-[var(--mio-radius-sm)] bg-[var(--mio-surface-container)] px-3 py-2 font-mono text-[12px] text-[var(--mio-text-muted)]">
           {error.message || String(error)}
         </div>
         <button

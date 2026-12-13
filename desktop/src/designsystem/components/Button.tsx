@@ -12,8 +12,8 @@ const VARIANT_CLS: Record<ButtonVariant, string> = {
 };
 
 const SIZE_CLS: Record<ButtonSize, string> = {
-  xs: "h-6 rounded-[7px] px-2 text-[var(--mio-text-xs)]",
-  sm: "h-7 rounded-[8px] px-2.5 text-[12px]",
+  xs: "h-6 rounded-[var(--mio-radius-xs)] px-2 text-[var(--mio-text-xs)]",
+  sm: "h-7 rounded-[var(--mio-radius-sm)] px-2.5 text-[12px]",
   md: "h-8 rounded-[var(--mio-radius-sm)] px-3.5 text-[var(--mio-text-sm)]",
 };
 

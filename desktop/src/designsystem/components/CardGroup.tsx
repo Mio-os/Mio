@@ -39,7 +39,7 @@ export function CardGroup({
   bodyClassName = "",
   children,
 }: CardGroupProps) {
-  const radiusCls = variant === "inset" ? "rounded-[var(--mio-radius-md)]" : "rounded-[15px]";
+  const radius = variant === "inset" ? "md" : "lg";
   const divideClass = divided ? "divide-y divide-[var(--mio-hairline)]" : "";
 
   return (
@@ -58,7 +58,8 @@ export function CardGroup({
       )}
       <Surface
         slot={variant}
-        className={`${radiusCls} ${BODY_PAD[padding]} ${divideClass} ${bodyClassName}`.trim()}
+        radius={radius}
+        className={`${BODY_PAD[padding]} ${divideClass} ${bodyClassName}`.trim()}
       >
         {children}
       </Surface>

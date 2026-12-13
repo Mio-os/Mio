@@ -369,8 +369,9 @@ describe("过夜全量 UI 缺陷根治回归测试（Sweep A/B/C）", () => {
     for (const label of ["外观", "聊天", "布局", "通用", "调试"]) {
       expect(screen.getByRole("tab", { name: label })).toBeInTheDocument();
     }
+    expect(screen.getByText("界面风格")).toBeInTheDocument();
     expect(screen.getByText("外观明暗")).toBeInTheDocument();
-    expect(screen.getByText("全局表面材质")).toBeInTheDocument();
+    expect(screen.getByText("表面材质包")).toBeInTheDocument();
     expect(onCreateLabelChange).toHaveBeenCalledWith("新建自定义主题");
 
     // 触发新建信号 -> 原位展开自定义主题表单，不渲染模态背景层

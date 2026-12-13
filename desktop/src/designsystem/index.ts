@@ -5,12 +5,40 @@
  */
 
 export {
+  DEFAULT_STYLE_KIT_ID,
+  STYLE_KITS,
+  STYLE_KIT_LIST,
+  isStyleKitId,
+  resolveStyleKit,
+  applyStyleKitToDocument,
+  type StyleKitId,
+  type ShellVariant,
+  type SlotElevation,
+  type SlotTranslucency,
+  type SlotTopology,
+  type StyleKitChrome,
+  type StyleKitRadii,
+  type StyleKitMotion,
+  type StyleKitDefinition,
+} from "./theme/styleKits";
+
+export {
   SURFACE_SLOTS,
-  resolveSurfacePack,
-  applySurfacePackToDocument,
+  BUILTIN_SURFACE_PACK_IDS,
+  BUILTIN_SURFACE_PACK_LIST,
+  DEFAULT_SURFACE_PACK_ID,
+  isSurfacePackId,
+  resolveSurfaceMaterialPack,
+  composeSurfacePack,
+  applyComposedSurfaceToDocument,
   type SurfaceSlot,
+  type SurfacePackId,
+  type SurfaceCanvasMode,
+  type SurfacePackMeta,
+  type SurfaceMaterialSlotSpec,
+  type SurfaceMaterialPack,
   type SurfaceSlotSpec,
-  type SurfacePack,
+  type ComposedSurfacePack,
 } from "./theme/surfaceEngine";
 
 export {
@@ -29,7 +57,6 @@ export {
   applyMioThemeToDocument,
   type ThemePresetId,
   type ColorMode,
-  type SurfaceStyle,
   type MioPalette,
   type ThemePresetDefinition,
 } from "./theme/presets";

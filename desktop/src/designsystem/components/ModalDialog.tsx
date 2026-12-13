@@ -39,7 +39,7 @@ export function ModalDialog({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`mio-slot-float mio-pop-in flex max-h-[88vh] w-full flex-col overflow-hidden rounded-[22px] text-[var(--mio-text)] ${maxWidthClass}`}
+        className={`mio-slot-float mio-pop-in flex max-h-[88vh] w-full flex-col overflow-hidden rounded-[var(--mio-radius-xl)] text-[var(--mio-text)] ${maxWidthClass}`}
       >
         {children}
       </div>

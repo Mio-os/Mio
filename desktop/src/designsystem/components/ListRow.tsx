@@ -44,11 +44,11 @@ export function ListRow({
   const surfaceCls =
     appearance === "standalone"
       ? active
-        ? "rounded-[10px] border border-[var(--mio-accent)]/45 bg-[var(--mio-accent-soft)]/50 px-3 py-2"
-        : "rounded-[10px] border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-3 py-2"
+        ? "rounded-[var(--mio-radius-sm)] border border-[var(--mio-accent)]/45 bg-[var(--mio-accent-soft)]/50 px-3 py-2"
+        : "rounded-[var(--mio-radius-sm)] border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-3 py-2"
       : active
-        ? "rounded-[9px] bg-[var(--mio-accent-soft)]/55 px-2.5 py-2"
-        : "rounded-[9px] px-2.5 py-2";
+        ? "rounded-[var(--mio-radius-sm)] bg-[var(--mio-accent-soft)]/55 px-2.5 py-2"
+        : "rounded-[var(--mio-radius-sm)] px-2.5 py-2";
 
   const interactiveCls = clickable ? "mio-pressable cursor-pointer" : "";
   const dimCls = dimmed ? "opacity-55" : "";

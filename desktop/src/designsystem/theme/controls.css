@@ -1,17 +1,17 @@
 /* Mio 桌面端统一交互控件、动效曲线、弹窗遮罩与拖拽手柄样式 */
 
-/* 小型图标按钮/胶囊轻触感反馈（Emil Kowalski 160ms ease-out + scale(0.97)） */
+/* 小型图标按钮/胶囊轻触感反馈（由 styleKits.ts 派发时长、缓动曲线与按压缩放比例） */
 .mio-tactile {
   transition:
-    transform 160ms var(--mio-ease-out),
+    transform var(--mio-press-duration, 160ms) var(--mio-ease-out),
     background-color 150ms ease,
     border-color 150ms ease,
     color 150ms ease,
-    box-shadow 160ms ease,
+    box-shadow var(--mio-press-duration, 160ms) ease,
     opacity 140ms ease;
 }
 .mio-tactile:active:not(:disabled) {
-  transform: scale(0.97);
+  transform: scale(var(--mio-press-scale, 0.97));
 }
 
 /* 列表行与卡片专用按压反馈：悬停柔和提亮、点击干脆直达、零缩放变形 */
@@ -149,7 +149,7 @@ select.mio-field option {
   }
 }
 .mio-view-fade {
-  animation: mio-view-fade 165ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: mio-view-fade var(--mio-view-fade-duration, 165ms) var(--mio-ease-out);
 }
 
 @keyframes mio-drawer-in {

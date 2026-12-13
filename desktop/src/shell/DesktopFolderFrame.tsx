@@ -1,5 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { AppIcons, Surface, TOP_BAR_HEIGHT_PX, Z_CLASS } from "@/designsystem";
+import {
+  AppIcons,
+  FRAME_OUTER_RADIUS_PX,
+  Surface,
+  TOP_BAR_HEIGHT_PX,
+  Z_CLASS,
+  type StyleKitChrome,
+} from "@/designsystem";
 import { APP_ROUTES, getAppPageTitle } from "@/shell/routeRegistry";
 import { computeWindowFluid, type WindowFluidMetrics } from "@/shell/useWindowTier";
 import type { AppPage } from "@/store/navStore";
@@ -12,16 +19,22 @@ import {
   type ClipPillRect,
 } from "./ClippedCanvasBackdrop";
 
-interface DesktopFolderFrameProps {
+export interface ShellFrameProps {
   activePage: AppPage;
   onSelectPage: (page: AppPage) => void;
   onPrefetchPage?: (page: AppPage) => void;
   fluid?: WindowFluidMetrics;
+  chrome?: StyleKitChrome;
   leftSubtitle?: string;
   leftSlot?: ReactNode;
   rightSlot?: ReactNode;
   children: ReactNode;
 }
+
+const DEFAULT_CHROME: StyleKitChrome = {
+  topBarHeightPx: TOP_BAR_HEIGHT_PX,
+  frameOuterRadiusPx: FRAME_OUTER_RADIUS_PX,
+};
 
 const DEFAULT_FLUID = computeWindowFluid(1200);
 
@@ -53,11 +66,12 @@ export function DesktopFolderFrame({
   onSelectPage,
   onPrefetchPage,
   fluid = DEFAULT_FLUID,
+  chrome = DEFAULT_CHROME,
   leftSubtitle,
   leftSlot,
   rightSlot,
   children,
-}: DesktopFolderFrameProps) {
+}: ShellFrameProps) {
   const [maximized, setMaximized] = useState(false);
   const hoverPrefetchTimerRef = useRef<number | null>(null);
   const petRunning = usePetStore((s) => s.running);
@@ -81,9 +95,13 @@ export function DesktopFolderFrame({
     leftEarRight: 240,
     rightEarLeft: 960,
     curveWidth: fluid.curveWidth,
+    outerRadius: chrome.frameOuterRadiusPx,
+    notchDepth: chrome.topBarHeightPx,
     navPills: [],
   });
 
+  const chromeRef = useRef(chrome);
+  chromeRef.current = chrome;
   const cw = fluid.curveWidth;
   const cwRef = useRef(cw);
   cwRef.current = cw;
@@ -121,6 +139,8 @@ export function DesktopFolderFrame({
       leftEarRight: Math.round((lr.right - sr.left) * 10) / 10,
       rightEarLeft: Math.round((rr.left - sr.left) * 10) / 10,
       curveWidth: cwRef.current,
+      outerRadius: chromeRef.current.frameOuterRadiusPx,
+      notchDepth: chromeRef.current.topBarHeightPx,
       navPills,
     };
     setClipGeo((prev) =>
@@ -129,6 +149,8 @@ export function DesktopFolderFrame({
       prev.leftEarRight === next.leftEarRight &&
       prev.rightEarLeft === next.rightEarLeft &&
       prev.curveWidth === next.curveWidth &&
+      prev.outerRadius === next.outerRadius &&
+      prev.notchDepth === next.notchDepth &&
       pillRectsEqual(prev.navPills, next.navPills)
         ? prev
         : next,
@@ -294,7 +316,7 @@ export function DesktopFolderFrame({
             if ((e.target as HTMLElement).closest("button, input, select, a, [data-no-drag]")) return;
             void handleToggleMaximize();
           }}
-          style={{ height: `${TOP_BAR_HEIGHT_PX}px` }}
+          style={{ height: `${chrome.topBarHeightPx}px` }}
           className={`absolute inset-x-0 top-0 ${Z_CLASS.header} flex w-full select-none items-end`}
         >
           {/* 左侧凸耳交互区（宽度按窗口总宽锁死，常规/全屏严格 25%，切换页面与字数变化 0px 晃动） */}
@@ -302,7 +324,7 @@ export function DesktopFolderFrame({
             ref={leftEarRef}
             data-tauri-drag-region
             style={{
-              height: `${TOP_BAR_HEIGHT_PX}px`,
+              height: `${chrome.topBarHeightPx}px`,
               width: `${fluid.leftEarWidth}px`,
               paddingLeft: `${earOuterPad}px`,
               paddingRight: `${earInnerPad}px`,
@@ -458,7 +480,7 @@ export function DesktopFolderFrame({
             ref={rightEarRef}
             data-tauri-drag-region
             style={{
-              height: `${TOP_BAR_HEIGHT_PX}px`,
+              height: `${chrome.topBarHeightPx}px`,
               width: `${fluid.rightEarWidth}px`,
               paddingLeft: `${earInnerPad}px`,
               paddingRight: `${Math.max(10, earOuterPad - 4)}px`,
