@@ -38,10 +38,6 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
 import com.mine.mio.core.designsystem.theme.style.solidColor
-import com.mine.mio.core.model.PageLayoutMode
-
-// 全局公共骨架导航样式（MainActivity 根层下发，默认 Simple 简洁模式）
-val LocalPageLayoutMode = compositionLocalOf { PageLayoutMode.Simple }
 
 // 悬浮透明顶栏当前让位高（状态栏 + 悬浮顶栏 + 未收起的大标题余高）；
 // 随折叠进度从「顶栏 + 大标题」平滑收缩至「顶栏」，由页签页及自持列表消费为顶部内衬。

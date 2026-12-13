@@ -20,6 +20,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.MioStyleKits
 import com.mine.mio.core.model.PageLayoutMode
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -42,28 +43,26 @@ class SettingsTabsFocusClearLayoutTest {
         var focused = false
         var selectedTab by mutableIntStateOf(1)
         compose.setContent {
-            MioTheme {
-                CompositionLocalProvider(LocalPageLayoutMode provides PageLayoutMode.Advanced) {
-                    SettingsTabsPage(
-                        title = "ComfyUI",
-                        onBack = {},
-                        tabs = listOf("画布", "设置"),
-                        selectedTab = selectedTab,
-                        onTabSelect = { selectedTab = it },
-                        contentSwipeEnabled = false,
-                    ) { page ->
-                        if (page == 0) {
-                            Box(Modifier.fillMaxSize().testTag("canvas")) { Text("画布区域") }
-                        } else {
-                            var text by remember { mutableStateOf("http://127.0.0.1:8188") }
-                            BasicTextField(
-                                value = text,
-                                onValueChange = { text = it },
-                                modifier = Modifier
-                                    .testTag("settings_input")
-                                    .onFocusChanged { focused = it.isFocused },
-                            )
-                        }
+            MioTheme(styleKit = MioStyleKits.resolve(pageLayout = PageLayoutMode.Advanced)) {
+                SettingsTabsPage(
+                    title = "ComfyUI",
+                    onBack = {},
+                    tabs = listOf("画布", "设置"),
+                    selectedTab = selectedTab,
+                    onTabSelect = { selectedTab = it },
+                    contentSwipeEnabled = false,
+                ) { page ->
+                    if (page == 0) {
+                        Box(Modifier.fillMaxSize().testTag("canvas")) { Text("画布区域") }
+                    } else {
+                        var text by remember { mutableStateOf("http://127.0.0.1:8188") }
+                        BasicTextField(
+                            value = text,
+                            onValueChange = { text = it },
+                            modifier = Modifier
+                                .testTag("settings_input")
+                                .onFocusChanged { focused = it.isFocused },
+                        )
                     }
                 }
             }
@@ -80,28 +79,26 @@ class SettingsTabsFocusClearLayoutTest {
         var focused = false
         var selectedTab by mutableIntStateOf(1)
         compose.setContent {
-            MioTheme {
-                CompositionLocalProvider(LocalPageLayoutMode provides PageLayoutMode.Simple) {
-                    SettingsTabsPage(
-                        title = "设置页",
-                        onBack = {},
-                        tabs = listOf("第一页", "第二页"),
-                        selectedTab = selectedTab,
-                        onTabSelect = { selectedTab = it },
-                    ) { page ->
-                        if (page == 0) {
-                            Box(Modifier.fillMaxSize()) { Text("页零") }
-                        } else {
-                            var text by remember { mutableStateOf("hello") }
-                            Box(Modifier.fillMaxSize().testTag("page_one")) {
-                                BasicTextField(
-                                    value = text,
-                                    onValueChange = { text = it },
-                                    modifier = Modifier
-                                        .testTag("page_one_input")
-                                        .onFocusChanged { focused = it.isFocused },
-                                )
-                            }
+            MioTheme(styleKit = MioStyleKits.resolve(pageLayout = PageLayoutMode.Simple)) {
+                SettingsTabsPage(
+                    title = "设置页",
+                    onBack = {},
+                    tabs = listOf("第一页", "第二页"),
+                    selectedTab = selectedTab,
+                    onTabSelect = { selectedTab = it },
+                ) { page ->
+                    if (page == 0) {
+                        Box(Modifier.fillMaxSize()) { Text("页零") }
+                    } else {
+                        var text by remember { mutableStateOf("hello") }
+                        Box(Modifier.fillMaxSize().testTag("page_one")) {
+                            BasicTextField(
+                                value = text,
+                                onValueChange = { text = it },
+                                modifier = Modifier
+                                    .testTag("page_one_input")
+                                    .onFocusChanged { focused = it.isFocused },
+                            )
                         }
                     }
                 }

@@ -113,23 +113,38 @@ private fun resolveImageFill(spec: FillSpec.Image): SurfaceFill.Image {
     )
 }
 
-// 引擎本体：全局材质模式由 Activity 根注入（rememberSurfaceEngine），采样源逐调用点上报。
-// Plain = 纯色无颗粒无描边；Texture = 颗粒+发丝描边；Glass = 有采样源走毛玻璃，无采样源落质感兜底。
+// 纯函数合成器（面料光学包 × 骨相空间拓扑，与桌面端 composeSurfacePack 严格同构）：
+// 严禁出现 `if (kit == ... && mode == ...)` 特判；透光权限与投影高度完全由 styleKit.slotTopology 决定。
+internal fun composeSurfaceSpec(
+    slot: SurfaceSlot,
+    mode: SurfaceStyleMode,
+    hasGlassBackdrop: Boolean,
+    styleKit: MioStyleKit,
+): SurfaceSpec {
+    val topology = styleKit.topologyFor(slot)
+    val allowGlass = mode == SurfaceStyleMode.Glass &&
+        hasGlassBackdrop &&
+        topology.translucency == SurfaceTranslucency.Full
+    val resolved = when {
+        mode == SurfaceStyleMode.Plain -> SurfaceStyleMode.Plain
+        allowGlass -> SurfaceStyleMode.Glass
+        else -> SurfaceStyleMode.Texture
+    }
+    return surfaceSpecPack(resolved)[slot].copy(elevationDp = topology.elevation.dp)
+}
+
+// 引擎本体：全局材质模式与骨相拓扑由 Activity 根注入（rememberSurfaceEngine），采样源逐调用点上报。
+// Plain = 纯色无颗粒无描边；Texture = 颗粒+发丝描边；Glass = 槽位允许透光且有采样源时走毛玻璃，否则落质感兜底。
 @Stable
 class SurfaceEngine(
     val mode: SurfaceStyleMode,
+    val styleKit: MioStyleKit = MioStyleKits.Default,
 ) {
     val isGlass: Boolean get() = mode == SurfaceStyleMode.Glass
 
-    // 槽位解析：按模式 + 采样源在位情况索引内置包
-    internal fun specFor(slot: SurfaceSlot, hasGlassBackdrop: Boolean): SurfaceSpec {
-        val resolved = when (mode) {
-            SurfaceStyleMode.Plain -> SurfaceStyleMode.Plain
-            SurfaceStyleMode.Texture -> SurfaceStyleMode.Texture
-            SurfaceStyleMode.Glass -> if (hasGlassBackdrop) SurfaceStyleMode.Glass else SurfaceStyleMode.Texture
-        }
-        return surfaceSpecPack(resolved)[slot]
-    }
+    // 槽位解析：纯函数合并面料光学配方与骨相槽位拓扑
+    internal fun specFor(slot: SurfaceSlot, hasGlassBackdrop: Boolean): SurfaceSpec =
+        composeSurfaceSpec(slot, mode, hasGlassBackdrop, styleKit)
 
     // 槽位解析：只解析本槽，不再整包重建；若当前已处于外层毛玻璃气泡内，嵌套槽位降级为轻量半透明玻璃底色，
     // 消除气泡内几十个代码块/详情卡各自重复做实时 hazeBlur 采样导致的滚动 GPU 掉帧。
@@ -169,5 +184,7 @@ private const val NestedGlassTintAlpha = 0.48f
 val LocalSurfaceEngine = staticCompositionLocalOf { DefaultEngine }
 
 @Composable
-fun rememberSurfaceEngine(mode: SurfaceStyleMode): SurfaceEngine =
-    remember(mode) { SurfaceEngine(mode) }
+fun rememberSurfaceEngine(
+    mode: SurfaceStyleMode,
+    styleKit: MioStyleKit = MioStyleKits.Default,
+): SurfaceEngine = remember(mode, styleKit) { SurfaceEngine(mode, styleKit) }

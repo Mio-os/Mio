@@ -41,6 +41,7 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.PageLayoutMode
@@ -53,7 +54,7 @@ private const val TopLevelSimpleTitleDividerAlpha = 0.45f
 // Home 家族 4 个顶层页签（主页 / 桌宠 / 创作库 / 设置）统一公共骨架：
 // - 不自建 Scaffold，不覆盖外层 HomeScreen 底色与玻璃采样源；
 // - 无返回钮，统一大标题起排位置、可选右侧操作槽、IME 与悬浮底栏避让；
-// - 自动跟随 LocalPageLayoutMode（简洁模式：顶部平滑收起栏；进阶模式：透明悬浮胶囊顶栏 + 全出血穿行）；
+// - 自动跟随当前骨相 LocalMioStyleKit.pageLayout（简洁模式：顶部平滑收起栏；进阶模式：透明悬浮胶囊顶栏 + 全出血穿行）；
 // - 支持整页滚动（contentScrollable = true）与自持滚动/居中容器（contentScrollable = false，如瀑布流与桌宠）。
 @Composable
 fun TopLevelPage(
@@ -67,7 +68,7 @@ fun TopLevelPage(
     content: @Composable ColumnScope.(topInset: Dp, bottomInset: Dp) -> Unit,
 ) {
     val totalBottomInset = bottomOverlayInset + Dimens.pageBottomInset
-    if (LocalPageLayoutMode.current == PageLayoutMode.Advanced) {
+    if (LocalMioStyleKit.current.pageLayout == PageLayoutMode.Advanced) {
         AdvancedTopLevelPage(
             title = title,
             totalBottomInset = totalBottomInset,

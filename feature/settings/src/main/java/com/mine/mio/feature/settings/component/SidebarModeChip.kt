@@ -2,6 +2,8 @@ package com.mine.mio.feature.settings.component
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
+import com.mine.mio.core.designsystem.component.ValuePill
+import com.mine.mio.core.designsystem.theme.style.MioStyleKits
 import com.mine.mio.core.model.PageLayoutMode
 import com.mine.mio.core.model.SidebarMode
 import com.mine.mio.core.model.SurfaceStyleMode
@@ -22,6 +24,26 @@ private val PageLayoutSlideOrder = listOf(
     PageLayoutMode.Simple,
     PageLayoutMode.Advanced,
 )
+
+// 「界面风格」骨相选择件：单内置包时克制展示当前启用胶囊，扩充多包后自动启用滑动切换。
+@Composable
+internal fun StyleKitChip(
+    currentId: String,
+    onSelect: (String) -> Unit,
+) {
+    val active = MioStyleKits.resolve(id = currentId)
+    val kits = MioStyleKits.builtIn
+    if (kits.size <= 1) {
+        ValuePill(text = active.label)
+    } else {
+        SlideSelectChip(
+            order = kits.map { it.id },
+            current = active.id,
+            onSelect = onSelect,
+            label = { id -> MioStyleKits.resolve(id = id).label },
+        )
+    }
+}
 
 // 「页面材质」三选一滑动胶囊：纯色 → 质感 → 玻璃
 @Composable

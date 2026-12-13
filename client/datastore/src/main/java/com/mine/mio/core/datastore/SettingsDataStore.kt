@@ -37,6 +37,7 @@ class SettingsDataStore(
     private val keyAvatarSurge = booleanPreferencesKey("avatar_surge")
     private val keyMessageAnimation = booleanPreferencesKey("message_animation")
     private val keyScrollBounce = booleanPreferencesKey("scroll_bounce")
+    private val keyStyleKitId = stringPreferencesKey("style_kit_id")
     private val keySurfaceStyleMode = stringPreferencesKey("surface_style_mode")
     private val keySidebarMode = stringPreferencesKey("sidebar_mode")
     private val keyPageLayoutMode = stringPreferencesKey("page_layout_mode")
@@ -99,6 +100,8 @@ class SettingsDataStore(
             avatarSurge = prefs[keyAvatarSurge] ?: true,
             messageAnimation = prefs[keyMessageAnimation] ?: false,
             scrollBounce = prefs[keyScrollBounce] ?: false,
+            styleKitId = prefs[keyStyleKitId]?.takeIf { it.isNotBlank() }
+                ?: EffectSettings.DEFAULT_STYLE_KIT_ID,
             surfaceStyleMode = mode,
             sidebarMode = prefs[keySidebarMode]
                 ?.let { runCatching { SidebarMode.valueOf(it) }.getOrNull() }
@@ -121,6 +124,10 @@ class SettingsDataStore(
 
     suspend fun setMessageAnimation(enabled: Boolean) {
         store.edit { prefs -> prefs[keyMessageAnimation] = enabled }
+    }
+
+    suspend fun setStyleKitId(id: String) {
+        store.edit { prefs -> prefs[keyStyleKitId] = id }
     }
 
     suspend fun setSurfaceStyleMode(mode: SurfaceStyleMode) {

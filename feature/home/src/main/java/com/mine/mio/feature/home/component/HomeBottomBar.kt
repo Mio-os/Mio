@@ -53,7 +53,6 @@ import kotlin.math.roundToInt
 
 private val barHorizontalMargin = 16.dp
 internal val homeBarInnerPadding = 8.dp
-private val barElevation = 6.dp
 internal val homeSlotIconSize = 23.dp
 internal val homeChatOrbSize = 46.dp
 internal val homeIndicatorHeight = 44.dp
@@ -117,8 +116,7 @@ private fun NormalHomeBottomBar(
     onSettingsClick: () -> Unit,
     pagerPosition: (() -> Float)?,
 ) {
-    val barStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.BottomBar, null)
-    val floatingStyle = barStyle.copy(elevation = maxOf(barStyle.elevation, barElevation))
+    val floatingStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.BottomBar, null)
     val (motion, displaySlot) = rememberHomeBarSlotMotion(selectedTab, pagerPosition)
     val selectSlot: (Int) -> Unit = { idx ->
         when {

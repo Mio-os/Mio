@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 
 // CardGroup 的实现件：条目模型 + DSL 收集器 + 三种条目渲染器（公共 API 留在 CardGroup.kt）。
 // internal = Kotlin 顶层 private 是文件作用域，跨文件即失效；仍不出 designsystem 模块
@@ -131,18 +132,19 @@ internal fun CardGroupListItem(
     item: CardGroupItem,
     isFirst: Boolean,
     isLast: Boolean,
-    outerCorner: Dp = Dimens.cardGroupCorner,
+    outerCorner: Dp = LocalMioStyleKit.current.shapes.groupOuterCorner,
 ) {
+    val innerCorner = LocalMioStyleKit.current.shapes.groupInnerCorner
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
 
-    // 首条/末条（或跨子标题的边界）用外圆角、中间 item 用近直角内圆角；按下时整条浮起为全圆角
+    // 首条/末条（或跨子标题的边界）用外圆角、中间 item 用骨相内圆角；按下时整条浮起为全圆角
     val topCorner by animateDpAsState(
-        targetValue = if (isPressed || isFirst) outerCorner else Dimens.cardGroupInnerCorner,
+        targetValue = if (isPressed || isFirst) outerCorner else innerCorner,
         label = "CardGroupTopCorner",
     )
     val bottomCorner by animateDpAsState(
-        targetValue = if (isPressed || isLast) outerCorner else Dimens.cardGroupInnerCorner,
+        targetValue = if (isPressed || isLast) outerCorner else innerCorner,
         label = "CardGroupBottomCorner",
     )
 
@@ -184,17 +186,18 @@ internal fun CardGroupExpandableListItem(
     item: CardGroupExpandableItem,
     isFirst: Boolean,
     isLast: Boolean,
-    outerCorner: Dp = Dimens.cardGroupCorner,
+    outerCorner: Dp = LocalMioStyleKit.current.shapes.groupOuterCorner,
 ) {
+    val innerCorner = LocalMioStyleKit.current.shapes.groupInnerCorner
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
 
     val topCorner by animateDpAsState(
-        targetValue = if (isPressed || isFirst) outerCorner else Dimens.cardGroupInnerCorner,
+        targetValue = if (isPressed || isFirst) outerCorner else innerCorner,
         label = "CardGroupExpandableTopCorner",
     )
     val bottomCorner by animateDpAsState(
-        targetValue = if (isPressed || isLast) outerCorner else Dimens.cardGroupInnerCorner,
+        targetValue = if (isPressed || isLast) outerCorner else innerCorner,
         label = "CardGroupExpandableBottomCorner",
     )
 
@@ -251,10 +254,11 @@ internal fun CardGroupHeader(
     content: @Composable () -> Unit,
     isFirst: Boolean,
     isLast: Boolean,
-    outerCorner: Dp = Dimens.cardGroupCorner,
+    outerCorner: Dp = LocalMioStyleKit.current.shapes.groupOuterCorner,
 ) {
-    val topCorner = if (isFirst) outerCorner else Dimens.cardGroupInnerCorner
-    val bottomCorner = if (isLast) outerCorner else Dimens.cardGroupInnerCorner
+    val innerCorner = LocalMioStyleKit.current.shapes.groupInnerCorner
+    val topCorner = if (isFirst) outerCorner else innerCorner
+    val bottomCorner = if (isLast) outerCorner else innerCorner
 
     CompositionLocalProvider(
         LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant,
