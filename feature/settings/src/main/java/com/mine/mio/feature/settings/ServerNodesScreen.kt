@@ -32,9 +32,11 @@ import com.mine.mio.core.designsystem.component.SheetAction
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.remote.ActiveServerState
 import com.mine.mio.core.domain.remote.LOCAL_SERVER_NODE_ID
 import com.mine.mio.core.domain.remote.RemoteServerNode
+import com.mine.mio.feature.settings.component.LocalEngineCard
 import com.mine.mio.feature.settings.component.LocalNodeServerCard
 import com.mine.mio.feature.settings.component.LocalServerPortDialog
 import com.mine.mio.feature.settings.component.ServerNodeCard
@@ -135,7 +137,17 @@ internal fun ServerNodesScreenContent(
             Text(
                 text = error,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
+                color = MaterialTheme.textColors.danger,
+            )
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+            SectionLabel(text = stringResource(R.string.settings_local_engine_section))
+            LocalEngineCard(
+                useRustEngine = uiState.localServer.useRustEngine,
+                rustAvailable = uiState.localServer.rustEngineAvailable,
+                busy = uiState.localServerBusy || uiState.localServer.starting,
+                onSelectRustEngine = onToggleRustEngine,
             )
         }
 
@@ -154,7 +166,6 @@ internal fun ServerNodesScreenContent(
                 state = uiState.localServer,
                 busy = uiState.localServerBusy,
                 onToggleServerMode = onToggleLocalServerMode,
-                onToggleRustEngine = onToggleRustEngine,
                 onToggleExposeLan = onToggleLocalServerExposeLan,
                 onOpenPortEditor = onOpenPortEditor,
                 onCopyAddress = onCopyLocalAddress,
@@ -246,6 +257,7 @@ private fun ServerNodesScreenPreview() {
         ServerNodesScreenContent(
             uiState = ServerNodesUiState(
                 activeState = ActiveServerState(),
+                localServer = com.mine.mio.core.domain.remote.LocalNodeServerState(rustEngineAvailable = true),
                 nodes = listOf(
                     RemoteServerNode(id = "n1", name = "Windows 主机", baseUrl = "http://192.168.1.5:8765", hasToken = true, lastOsName = "Windows 11"),
                 ),

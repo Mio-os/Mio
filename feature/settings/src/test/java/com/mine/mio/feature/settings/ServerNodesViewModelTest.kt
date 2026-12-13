@@ -119,6 +119,10 @@ class ServerNodesViewModelTest {
         advanceUntilIdle()
         assertTrue(vm.uiState.value.localServer.useRustEngine)
 
+        vm.onToggleRustEngine(false)
+        advanceUntilIdle()
+        assertEquals(false, vm.uiState.value.localServer.useRustEngine)
+
         collectJob.cancel()
     }
 
