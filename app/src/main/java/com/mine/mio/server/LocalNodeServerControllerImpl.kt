@@ -60,6 +60,9 @@ internal class LocalNodeServerControllerImpl(
             _state.value = buildState(cfg, starting = true, errorOverride = null)
             MioServerProcessService.start(context)
             val connected = awaitAndConnectLoopback(cfg.toLoopbackProfile(), timeoutMs = STARTUP_WAIT_TIMEOUT_MS)
+            connected.exceptionOrNull()?.let { err ->
+                router.failLoopbackBootstrap(err)
+            }
             _state.value = buildState(
                 cfg = cfg,
                 starting = false,
@@ -101,6 +104,7 @@ internal class LocalNodeServerControllerImpl(
                 if (started.isSuccess) {
                     MineLog.e(TAG, "同进程 Rust 内核已启动但回环连接失败：${err.message}", err)
                 }
+                router.failLoopbackBootstrap(err)
             }
             _state.value = buildState(
                 cfg = cfg,
@@ -247,10 +251,11 @@ internal class LocalNodeServerControllerImpl(
         var lastError: Throwable? = null
         while (System.currentTimeMillis() < deadline) {
             val probe = router.probe(profile)
-            if (probe.isSuccess) {
+            val probedInfo = probe.getOrNull()
+            if (probedInfo != null) {
                 // 仅当当前激活的是本机（或尚未切去远端节点）时自动切至 127.0.0.1 回环，避免覆盖用户显式选中的局域网/公网节点
                 if (router.nodeStore.activeNodeId.value == LOCAL_NODE_ID || router.state.value.profile.isLocal) {
-                    val switch = router.connectLoopbackServer(profile)
+                    val switch = router.connectLoopbackServer(profile, prefetchedInfo = probedInfo)
                     return switch.map { }
                 }
                 return Result.success(Unit)

@@ -156,9 +156,9 @@ class MioApp : Application() {
             val cfg = koin.get<LocalNodeServerConfigStore>().readOrInit()
             koin.get<BackendRouter>().primeLoopbackServer(cfg.toLoopbackProfile())
             appScope.launch {
+                koin.get<LocalNodeServerControllerImpl>().bootstrapOnAppStart()
                 koin.get<com.mine.mio.feature.chat.notify.ChatRunNotificationRouter>().ensureStarted()
                 koin.get<com.mine.mio.notify.AgentLiveUpdateCoordinator>().ensureStarted()
-                koin.get<LocalNodeServerControllerImpl>().bootstrapOnAppStart()
             }
         } else if (useEmbeddedRust) {
             // 单进程 Rust 模式：同进程拉起 Rust 内核 + 全 5 大 Android 原生插头，共用同份 databases/ 与 files/，
@@ -183,12 +183,12 @@ class MioApp : Application() {
                 router.primeLoopbackServer(cfg.toLoopbackProfile())
             }
             appScope.launch {
-                koin.get<com.mine.mio.feature.chat.notify.ChatRunNotificationRouter>().ensureStarted()
-                koin.get<com.mine.mio.notify.AgentLiveUpdateCoordinator>().ensureStarted()
                 if (savedRemoteProfile != null) {
-                    router.reconnectPrimedRemote(savedRemoteProfile)
+                    launch { router.reconnectPrimedRemote(savedRemoteProfile) }
                 }
                 koin.get<LocalNodeServerControllerImpl>().bootstrapOnAppStart()
+                koin.get<com.mine.mio.feature.chat.notify.ChatRunNotificationRouter>().ensureStarted()
+                koin.get<com.mine.mio.notify.AgentLiveUpdateCoordinator>().ensureStarted()
             }
         } else {
             val koin = GlobalContext.get()

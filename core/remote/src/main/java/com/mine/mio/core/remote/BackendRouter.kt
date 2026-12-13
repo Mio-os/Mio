@@ -5,6 +5,9 @@ import com.mine.mio.core.server.api.LOCAL_NODE_ID
 import com.mine.mio.core.server.api.ServerInfoResponse
 import com.mine.mio.core.server.api.ServerNodeProfile
 import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -12,6 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 
 interface ServerNodeStore {
@@ -83,6 +87,8 @@ class BackendRouter(
     val localClient: MioClient get() = localClientLazy.value
 
     private val switchMutex = Mutex()
+    private val loopbackLatchLock = Any()
+    private var loopbackBootLatch: CompletableDeferred<Result<ServerNodeProfile>>? = null
     private val _activeRemote = MutableStateFlow<MioClient?>(null)
     val activeClient: Flow<MioClient> = _activeRemote.map { it ?: localClient }
 
@@ -98,10 +104,21 @@ class BackendRouter(
 
     /**
      * 在本机回环（独立 Server / 同进程 Rust）模式下同步预挂占位插销（零磁盘/网络阻塞、暂不连 SSE），
-     * 确保 UI 首帧前绝不触碰 `localClientLazy`；待本机内核启动就绪后由 [connectLoopbackServer] 切入真实端口并开启 SSE。
+     * 确保 UI 首帧前绝不触碰 `localClientLazy`；启动窗口内的挂起请求会在此门闸静默等待真实端口就绪后
+     * 透明转发至实端口，绝不向死占位端口（如 8765）发出注定失败的连接。
      */
-    fun primeLoopbackServer(profile: ServerNodeProfile) {
+    fun primeLoopbackServer(
+        profile: ServerNodeProfile,
+        bootTimeoutMs: Long = DEFAULT_LOOPBACK_BOOT_TIMEOUT_MS,
+    ) {
         val loopback = profile.copy(id = LOCAL_NODE_ID, name = profile.name.ifBlank { "本机 Server" })
+        val latch = CompletableDeferred<Result<ServerNodeProfile>>()
+        val obsolete = synchronized(loopbackLatchLock) {
+            val prev = loopbackBootLatch
+            loopbackBootLatch = latch
+            prev
+        }
+        obsolete?.complete(Result.failure(CancellationException("本机回环启动已重置")))
         val previous = _activeRemote.value
         _activeRemote.value = RemoteMioClientFactory.build(
             profile = loopback,
@@ -109,17 +126,49 @@ class BackendRouter(
             httpClient = httpClientProvider(),
             prewarmNow = false,
             autoStartStream = false,
+            awaitReadyProfile = {
+                val outcome = withTimeoutOrNull(bootTimeoutMs) { latch.await() }
+                    ?: throw IOException("等待本机内核启动超时")
+                outcome.getOrThrow()
+            },
         )
         _state.value = ActiveBackendState(profile = loopback, status = BackendStatus.CONNECTING)
         if (previous != null) runCatching { previous.close() }
     }
 
-    suspend fun connectLoopbackServer(profile: ServerNodeProfile): Result<ActiveBackendState> = switchMutex.withLock {
+    /**
+     * 本机回环启动失败时解除占位门闸并上报真实原因（供 [LocalNodeServerControllerImpl] 调用）。
+     */
+    fun failLoopbackBootstrap(error: Throwable) {
+        val current = _state.value
+        if (current.profile.isLocal && current.status != BackendStatus.CONNECTED) {
+            _state.value = current.copy(
+                status = BackendStatus.ERROR,
+                errorMessage = error.message ?: "本机内核启动失败",
+            )
+        }
+        completeLoopbackLatch(Result.failure(error))
+    }
+
+    private fun completeLoopbackLatch(outcome: Result<ServerNodeProfile>) {
+        val latch = synchronized(loopbackLatchLock) {
+            val cur = loopbackBootLatch
+            loopbackBootLatch = null
+            cur
+        }
+        latch?.complete(outcome)
+    }
+
+    suspend fun connectLoopbackServer(
+        profile: ServerNodeProfile,
+        prefetchedInfo: ServerInfoResponse? = null,
+    ): Result<ActiveBackendState> = switchMutex.withLock {
         val loopback = profile.copy(id = LOCAL_NODE_ID, name = profile.name.ifBlank { "本机 Server" })
         val prevState = _state.value
         _state.value = prevState.copy(profile = loopback, status = BackendStatus.CONNECTING, errorMessage = null)
-        val info = probe(loopback).getOrElse { err ->
+        val info = prefetchedInfo ?: probe(loopback).getOrElse { err ->
             _state.value = prevState.copy(profile = loopback, status = BackendStatus.ERROR, errorMessage = err.message ?: "无法连接本机 Server")
+            completeLoopbackLatch(Result.failure(err))
             return@withLock Result.failure(err)
         }
         val enriched = loopback.copy(
@@ -138,7 +187,9 @@ class BackendRouter(
         )
         _state.value = next
         nodeStore.setActiveNodeId(LOCAL_NODE_ID)
+        // 先关闭旧占位客户端取消其内部失效流，再放行外部在途请求直达实端口，避免冗余重复请求
         if (previous != null) runCatching { previous.close() }
+        completeLoopbackLatch(Result.success(enriched))
         nodeCacheRegistry.notifyNodeSwitched(prevState.profile.id, LOCAL_NODE_ID)
         runCatching { onBackendSwitched(next) }
         Result.success(next)
@@ -165,6 +216,7 @@ class BackendRouter(
         )
         _state.value = ActiveBackendState(profile = profile, status = BackendStatus.CONNECTING)
         if (previous != null) runCatching { previous.close() }
+        completeLoopbackLatch(Result.failure(CancellationException("已切换至远端节点")))
         nodeCacheRegistry.notifyNodeSwitched(prevId, profile.id)
     }
 
@@ -226,6 +278,7 @@ class BackendRouter(
             _state.value = next
             nodeStore.setActiveNodeId(LOCAL_NODE_ID)
             if (previous != null) runCatching { previous.close() }
+            completeLoopbackLatch(Result.failure(CancellationException("已切换至本机模式")))
             nodeCacheRegistry.notifyNodeSwitched(prevId, LOCAL_NODE_ID)
             runCatching { onBackendSwitched(next) }
             Result.success(next)
@@ -261,9 +314,14 @@ class BackendRouter(
             nodeStore.upsert(enrichedProfile)
             nodeStore.setActiveNodeId(enrichedProfile.id)
             if (previous != null) runCatching { previous.close() }
+            completeLoopbackLatch(Result.failure(CancellationException("已切换至远端节点")))
             nodeCacheRegistry.notifyNodeSwitched(prevId, enrichedProfile.id)
             runCatching { onBackendSwitched(next) }
             Result.success(next)
         }
+    }
+
+    companion object {
+        private const val DEFAULT_LOOPBACK_BOOT_TIMEOUT_MS = 25_000L
     }
 }
