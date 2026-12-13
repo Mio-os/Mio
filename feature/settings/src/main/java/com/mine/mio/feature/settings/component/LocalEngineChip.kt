@@ -16,10 +16,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,9 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.rememberVibrator
-import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
@@ -48,7 +44,6 @@ import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.settings.R
 
-private val LocalEngineCardCorner = 12.dp
 private val EngineChipCellWidth = 56.dp
 private val EngineChipPad = 3.dp
 private val EngineChipWidth = EngineChipCellWidth * 2 + EngineChipPad * 2
@@ -61,49 +56,6 @@ private enum class LocalEngineOption(
 ) {
     Jvm(useRust = false, labelRes = R.string.settings_local_engine_jvm),
     Rust(useRust = true, labelRes = R.string.settings_local_engine_rust),
-}
-
-// 本机内核选择卡：对齐「通用设置 → 颜色模式」的胶囊点选风格，内置 JVM / Rust 两套本机引擎。
-@Composable
-internal fun LocalEngineCard(
-    useRustEngine: Boolean,
-    rustAvailable: Boolean,
-    busy: Boolean,
-    onSelectRustEngine: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val supportingText = when {
-        busy -> stringResource(R.string.settings_local_engine_switching)
-        !rustAvailable && !useRustEngine -> stringResource(R.string.settings_local_engine_rust_unavailable)
-        useRustEngine -> stringResource(R.string.settings_local_engine_rust_desc)
-        else -> stringResource(R.string.settings_local_engine_jvm_desc)
-    }
-
-    CardGroup(
-        modifier = modifier,
-        outerCorner = LocalEngineCardCorner,
-    ) {
-        item(
-            leadingContent = {
-                Icon(
-                    imageVector = AppIcons.Settings_Developer,
-                    contentDescription = null,
-                    modifier = Modifier.size(Dimens.iconMedium),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-            },
-            headlineContent = { Text(stringResource(R.string.settings_local_engine_title)) },
-            supportingContent = { Text(supportingText) },
-            trailingContent = {
-                LocalEngineChip(
-                    useRustEngine = useRustEngine,
-                    rustAvailable = rustAvailable,
-                    enabled = !busy,
-                    onSelectRustEngine = onSelectRustEngine,
-                )
-            },
-        )
-    }
 }
 
 // 本机引擎二态分段胶囊（同源 ColorModeChip：高阻尼弹簧滑块 + 点选/轻滑切换 + 震动反馈）。
@@ -211,30 +163,15 @@ internal fun LocalEngineChip(
 
 @Preview(showBackground = true)
 @Composable
-private fun LocalEngineCardPreview() {
+private fun LocalEngineChipPreview() {
     MioTheme {
         Column(
             modifier = Modifier.padding(Dimens.spacingL),
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
         ) {
-            LocalEngineCard(
-                useRustEngine = false,
-                rustAvailable = true,
-                busy = false,
-                onSelectRustEngine = {},
-            )
-            LocalEngineCard(
-                useRustEngine = true,
-                rustAvailable = true,
-                busy = false,
-                onSelectRustEngine = {},
-            )
-            LocalEngineCard(
-                useRustEngine = false,
-                rustAvailable = false,
-                busy = false,
-                onSelectRustEngine = {},
-            )
+            LocalEngineChip(useRustEngine = false, rustAvailable = true, enabled = true, onSelectRustEngine = {})
+            LocalEngineChip(useRustEngine = true, rustAvailable = true, enabled = true, onSelectRustEngine = {})
+            LocalEngineChip(useRustEngine = false, rustAvailable = false, enabled = true, onSelectRustEngine = {})
         }
     }
 }

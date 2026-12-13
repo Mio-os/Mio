@@ -8,8 +8,6 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -85,7 +83,7 @@ class ServerNodesScreenLayoutTest {
     }
 
     @Test
-    fun localEngineCardAppearsAboveLocalSectionAndSwitchesJvmAndRust() {
+    fun localSectionOrder_engineThenServerModeThenLocalNode_andSwitchesJvmAndRust() {
         var useRust by mutableStateOf(false)
         val callbacks = mutableListOf<Boolean>()
 
@@ -120,10 +118,19 @@ class ServerNodesScreenLayoutTest {
             }
         }
 
-        val engineTop = rule.onNodeWithText("本机内核").getUnclippedBoundsInRoot().top
-        val localTop = rule.onAllNodesWithText("本机").onFirst().getUnclippedBoundsInRoot().top
-        assertTrue("本机内核区块应排在本机区块上方", engineTop < localTop)
+        // 只有「本机」与「远端节点」两分区，不额外拆出「本机内核」分区
+        rule.onNodeWithText("本机内核").assertDoesNotExist()
+        rule.onNodeWithText("远端节点").performScrollTo().assertExists()
 
+        // 本机分区内部顺序：1. 运行引擎 → 2. 独立 Server 模式 → 3. 选用本机
+        val engineTop = rule.onNodeWithText("运行引擎").getUnclippedBoundsInRoot().top
+        val serverModeTop = rule.onNodeWithText("独立 Server 模式").getUnclippedBoundsInRoot().top
+        val localCardTop = rule.onNodeWithContentDescription("切换本机").getUnclippedBoundsInRoot().top
+        assertTrue("运行引擎应排在独立 Server 模式上方", engineTop < serverModeTop)
+        assertTrue("独立 Server 模式应排在本机节点卡上方", serverModeTop < localCardTop)
+
+        // 运行引擎副标题始终只显示「数据相互共用」
+        rule.onNodeWithText("数据相互共用").assertExists()
         rule.onNodeWithText("JVM").assertIsSelected()
         rule.onNodeWithText("Rust").assertIsNotSelected()
 
@@ -131,11 +138,12 @@ class ServerNodesScreenLayoutTest {
         rule.onNodeWithText("JVM").performClick()
         assertTrue(callbacks.isEmpty())
 
-        // 点击 Rust 切到 Rust，再点 JVM 切回 JVM
+        // 点击 Rust 切到 Rust，再点 JVM 切回 JVM，副标题保持「数据相互共用」
         rule.onNodeWithText("Rust").performClick()
         assertEquals(listOf(true), callbacks)
         rule.onNodeWithText("Rust").assertIsSelected()
         rule.onNodeWithText("JVM").assertIsNotSelected()
+        rule.onNodeWithText("数据相互共用").assertExists()
 
         rule.onNodeWithText("JVM").performClick()
         assertEquals(listOf(true, false), callbacks)
@@ -143,7 +151,7 @@ class ServerNodesScreenLayoutTest {
     }
 
     @Test
-    fun localEngineCardDisablesRustWhenNativeLibUnavailable() {
+    fun localEngineDisablesRustWhenNativeLibUnavailable() {
         var rustToggledTo: Boolean? = null
 
         rule.setContent {
