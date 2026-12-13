@@ -185,7 +185,7 @@ impl PluginStore {
         }
     }
 
-    /// 执行安装：强制检查三档围栏（显式传 `confirm_high_risk == Some(false)` 必拒）+ 工具名冲突校验。
+    /// 执行安装：强制检查三档围栏（三级高敏权限必须显式 `confirm_high_risk == Some(true)`）+ 路径边界校验 + 工具名冲突校验。
     pub fn install_from_staging(
         &self,
         staging_path: &Path,
@@ -193,11 +193,21 @@ impl PluginStore {
         existing_tool_names: &HashSet<String>,
         remove_source: bool,
     ) -> Result<InstalledPluginDto, String> {
-        let (manifest, manifest_json) = read_manifest_from_dir(staging_path)?;
+        let canon_target = fs::canonicalize(staging_path)
+            .map_err(|e| format!("暂存插件目录不可访问：{e}"))?;
+        if remove_source {
+            let canon_stage = fs::canonicalize(&self.staging_root)
+                .map_err(|e| format!("暂存根目录不可访问：{e}"))?;
+            if !canon_target.starts_with(&canon_stage) || canon_target == canon_stage {
+                return Err("非法暂存路径：仅允许从插件暂存区安装。".to_string());
+            }
+        }
+        let (manifest, manifest_json) = read_manifest_from_dir(&canon_target)?;
         validate_manifest(&manifest)?;
+        validate_plugin_id(&manifest.id)?;
         let risk = classify_risk(&manifest);
 
-        if risk.requires_second_confirm && confirm_high_risk == Some(false) {
+        if risk.requires_second_confirm && confirm_high_risk != Some(true) {
             return Err(format!(
                 "插件「{}」申请了三级高敏权限（{}），必须显式二次确认（confirmHighRisk=true）后方可安装。",
                 manifest.name,
@@ -221,10 +231,10 @@ impl PluginStore {
         if target_dir.exists() {
             fs::remove_dir_all(&target_dir).map_err(|e| e.to_string())?;
         }
-        copy_dir_recursive(staging_path, &target_dir)?;
+        copy_dir_recursive(&canon_target, &target_dir)?;
         if remove_source {
             // 仅允许清理 staging_root 下的暂存目录，严防任意宿主机路径被删
-            self.cancel_staged(staging_path);
+            self.cancel_staged(&canon_target);
         }
 
         {
@@ -248,7 +258,7 @@ impl PluginStore {
     }
 
     pub fn set_enabled(&self, id: &str, enabled: bool) -> bool {
-        if !self.root.join(id).is_dir() {
+        if validate_plugin_id(id).is_err() || !self.root.join(id).is_dir() {
             return false;
         }
         let mut guard = self.state_lock.lock().expect("plugin lock poisoned");
@@ -258,7 +268,7 @@ impl PluginStore {
     }
 
     pub fn set_ui_enabled(&self, id: &str, enabled: bool) -> bool {
-        if !self.root.join(id).is_dir() {
+        if validate_plugin_id(id).is_err() || !self.root.join(id).is_dir() {
             return false;
         }
         let mut guard = self.ui_state_lock.lock().expect("plugin ui lock poisoned");
@@ -268,9 +278,7 @@ impl PluginStore {
     }
 
     pub fn uninstall(&self, id: &str) -> Result<bool, String> {
-        if id.trim().is_empty() || id.contains('/') || id.contains('\\') || id.contains("..") {
-            return Err("非法插件 ID".to_string());
-        }
+        validate_plugin_id(id)?;
         let dir = self.root.join(id);
         let existed = dir.exists();
         if existed {
@@ -290,6 +298,9 @@ impl PluginStore {
     }
 
     pub fn config_values(&self, id: &str) -> HashMap<String, String> {
+        if validate_plugin_id(id).is_err() {
+            return HashMap::new();
+        }
         let path = self.data_root.join(id).join("config.json");
         fs::read_to_string(path)
             .ok()
@@ -298,6 +309,7 @@ impl PluginStore {
     }
 
     pub fn set_config_value(&self, id: &str, key: &str, value: String) -> Result<(), String> {
+        validate_plugin_id(id)?;
         let dir = self.data_root.join(id);
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let mut map = self.config_values(id);
@@ -307,6 +319,7 @@ impl PluginStore {
     }
 
     pub fn read_ui_asset(&self, id: &str, rel_path: &str) -> Result<(Vec<u8>, &'static str), String> {
+        validate_plugin_id(id)?;
         let plugin_dir = self.root.join(id);
         if !plugin_dir.is_dir() {
             return Err(format!("插件 '{id}' 不存在。"));
@@ -381,6 +394,14 @@ fn save_bool_map(path: &Path, map: &HashMap<String, bool>) {
     if let Ok(text) = serde_json::to_string_pretty(map) {
         let _ = fs::write(path, text);
     }
+}
+
+fn validate_plugin_id(id: &str) -> Result<(), String> {
+    let t = id.trim();
+    if t.is_empty() || t == "." || t == ".." || t.contains('/') || t.contains('\\') || t.contains("..") {
+        return Err("非法插件 ID".to_string());
+    }
+    Ok(())
 }
 
 fn safe_join(root: &Path, rel: &str) -> Result<PathBuf, String> {

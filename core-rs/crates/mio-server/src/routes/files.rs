@@ -11,7 +11,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use mio_kernel::parse_single_byte_range;
-use mio_model::{NameDto, NodeFileStat, NodeFileText, NODE_FILE_READ_MAX_BYTES};
+use mio_model::{ApiError, NameDto, NodeFileStat, NodeFileText, NODE_FILE_READ_MAX_BYTES};
 use serde::Deserialize;
 use std::fs;
 use std::io::{Read, Seek, SeekFrom};
@@ -244,12 +244,35 @@ async fn get_assistant_asset(
     if assistant.avatar.trim().is_empty() {
         return not_found(format!("Assistant {kind} not set"));
     }
-    let path = PathBuf::from(&assistant.avatar);
-    if !path.is_file() {
+    let raw_avatar = assistant
+        .avatar
+        .trim()
+        .strip_prefix("file:///")
+        .or_else(|| assistant.avatar.trim().strip_prefix("file://"))
+        .unwrap_or(assistant.avatar.trim());
+    let Ok(resolved) = fs::canonicalize(PathBuf::from(raw_avatar)) else {
         return not_found(format!("Assistant {kind} file missing"));
+    };
+    let data_dir = state.kernel.data_dir();
+    let allowed_avatar_roots = [
+        data_dir.join("assistant_assets"),
+        data_dir.join("avatars"),
+        data_dir.join("media"),
+    ];
+    let allowed = allowed_avatar_roots.iter().any(|root| {
+        fs::canonicalize(root)
+            .map(|cr| resolved.starts_with(&cr))
+            .unwrap_or(false)
+    });
+    if !allowed || !resolved.is_file() {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(ApiError::new("FORBIDDEN", "Avatar path outside allowed asset directories")),
+        )
+            .into_response();
     }
-    let mime = guess_mime(&path);
-    match tokio::fs::read(&path).await {
+    let mime = guess_mime(&resolved);
+    match tokio::fs::read(&resolved).await {
         Ok(bytes) => axum::response::Response::builder()
             .status(StatusCode::OK)
             .header(CONTENT_TYPE, mime)
@@ -274,8 +297,17 @@ fn resolve_authorized_file(state: &AppState, raw: &str) -> Option<PathBuf> {
     if !resolved.is_file() {
         return None;
     }
+    let data_dir = state.kernel.data_dir();
+    // 严格仅放行用户资产与工作区子目录，绝不放行整个 data_dir（防止读取 server.json/api_key.key/mio.db）
     let mut allowed_roots = vec![
-        state.kernel.data_dir().to_path_buf(),
+        data_dir.join("media"),
+        data_dir.join("attachments"),
+        data_dir.join("avatars"),
+        data_dir.join("assistant_assets"),
+        data_dir.join("creation"),
+        data_dir.join("skills"),
+        data_dir.join("workenv"),
+        data_dir.join("workenvs"),
         state.kernel.workspaces().default_dir().to_path_buf(),
     ];
     for ws in state.kernel.workspaces().list() {

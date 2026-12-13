@@ -1,4 +1,4 @@
-use crate::{internal_error, not_found, AppState};
+use crate::{bad_request, internal_error, not_found, AppState};
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
@@ -35,6 +35,7 @@ pub fn asset_routes() -> Router<Arc<AppState>> {
 async fn list_presets(State(state): State<Arc<AppState>>) -> Response {
     match state.kernel.db().run_blocking(|db| db.list_presets()).await {
         Ok(list) => Json(list).into_response(),
+        Err(mio_db::DbError::Rejected(msg)) => bad_request(msg),
         Err(e) => internal_error(e.to_string()),
     }
 }
@@ -52,6 +53,7 @@ async fn get_preset(
     {
         Ok(Some(item)) => Json(item).into_response(),
         Ok(None) => not_found(format!("Preset '{id}' not found")),
+        Err(mio_db::DbError::Rejected(msg)) => bad_request(msg),
         Err(e) => internal_error(e.to_string()),
     }
 }
@@ -75,6 +77,7 @@ async fn put_preset(
                 .invalidate(invalidate_scopes::PRESETS, Some(id));
             Json(preset).into_response()
         }
+        Err(mio_db::DbError::Rejected(msg)) => bad_request(msg),
         Err(e) => internal_error(e.to_string()),
     }
 }
@@ -96,6 +99,7 @@ async fn delete_preset(
                 .invalidate(invalidate_scopes::PRESETS, Some(id));
             Json(BoolResponseDto { ok: true }).into_response()
         }
+        Err(mio_db::DbError::Rejected(msg)) => bad_request(msg),
         Err(e) => internal_error(e.to_string()),
     }
 }
@@ -126,6 +130,7 @@ async fn list_regex_scripts(
         .await;
     match res {
         Ok(list) => Json(list).into_response(),
+        Err(mio_db::DbError::Rejected(msg)) => bad_request(msg),
         Err(e) => internal_error(e.to_string()),
     }
 }
@@ -143,6 +148,7 @@ async fn get_regex_script(
     {
         Ok(Some(item)) => Json(item).into_response(),
         Ok(None) => not_found(format!("Regex '{id}' not found")),
+        Err(mio_db::DbError::Rejected(msg)) => bad_request(msg),
         Err(e) => internal_error(e.to_string()),
     }
 }
@@ -166,6 +172,7 @@ async fn put_regex_script(
                 .invalidate(invalidate_scopes::REGEX, Some(id));
             Json(script).into_response()
         }
+        Err(mio_db::DbError::Rejected(msg)) => bad_request(msg),
         Err(e) => internal_error(e.to_string()),
     }
 }
@@ -187,6 +194,7 @@ async fn delete_regex_script(
                 .invalidate(invalidate_scopes::REGEX, Some(id));
             Json(BoolResponseDto { ok: true }).into_response()
         }
+        Err(mio_db::DbError::Rejected(msg)) => bad_request(msg),
         Err(e) => internal_error(e.to_string()),
     }
 }
@@ -199,6 +207,7 @@ async fn list_regex_groups(State(state): State<Arc<AppState>>) -> Response {
         .await
     {
         Ok(list) => Json(list).into_response(),
+        Err(mio_db::DbError::Rejected(msg)) => bad_request(msg),
         Err(e) => internal_error(e.to_string()),
     }
 }
@@ -219,6 +228,7 @@ async fn create_regex_group(
                 .invalidate(invalidate_scopes::REGEX, Some(id.clone()));
             (StatusCode::CREATED, Json(StringValueDto::some(id))).into_response()
         }
+        Err(mio_db::DbError::Rejected(msg)) => bad_request(msg),
         Err(e) => internal_error(e.to_string()),
     }
 }
@@ -241,6 +251,7 @@ async fn rename_regex_group(
                 .invalidate(invalidate_scopes::REGEX, Some(id));
             Json(BoolResponseDto { ok: true }).into_response()
         }
+        Err(mio_db::DbError::Rejected(msg)) => bad_request(msg),
         Err(e) => internal_error(e.to_string()),
     }
 }
@@ -262,6 +273,7 @@ async fn delete_regex_group(
                 .invalidate(invalidate_scopes::REGEX, Some(id));
             Json(BoolResponseDto { ok: true }).into_response()
         }
+        Err(mio_db::DbError::Rejected(msg)) => bad_request(msg),
         Err(e) => internal_error(e.to_string()),
     }
 }

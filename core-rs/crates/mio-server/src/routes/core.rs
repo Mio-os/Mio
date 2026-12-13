@@ -1,6 +1,6 @@
 //! 服务商、模型、助手角色卡与全局配置/选中态路由（1:1 对齐 JVM `CoreRoutes.kt`）。
 
-use crate::{internal_error, not_found, AppState};
+use crate::{bad_request, internal_error, not_found, AppState};
 use axum::extract::{Path, Query, State};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -46,6 +46,7 @@ pub fn core_routes() -> Router<Arc<AppState>> {
 async fn list_providers(State(state): State<Arc<AppState>>) -> Response {
     match state.kernel.db().run_blocking(|db| db.list_providers()).await {
         Ok(list) => Json(list).into_response(),
+        Err(mio_db::DbError::Rejected(msg)) => bad_request(msg),
         Err(err) => internal_error(err.to_string()),
     }
 }
@@ -59,6 +60,7 @@ async fn get_provider(State(state): State<Arc<AppState>>, Path(id): Path<String>
     {
         Ok(Some(item)) => Json(item).into_response(),
         Ok(None) => not_found("Provider not found"),
+        Err(mio_db::DbError::Rejected(msg)) => bad_request(msg),
         Err(err) => internal_error(err.to_string()),
     }
 }
@@ -82,6 +84,7 @@ async fn put_provider(
                 .invalidate(invalidate_scopes::PROVIDERS, Some(id));
             Json(saved).into_response()
         }
+        Err(mio_db::DbError::Rejected(msg)) => bad_request(msg),
         Err(err) => internal_error(err.to_string()),
     }
 }
@@ -100,6 +103,7 @@ async fn delete_provider(State(state): State<Arc<AppState>>, Path(id): Path<Stri
                 .invalidate(invalidate_scopes::PROVIDERS, Some(id));
             Json(BoolResponseDto { ok: true }).into_response()
         }
+        Err(mio_db::DbError::Rejected(msg)) => bad_request(msg),
         Err(err) => internal_error(err.to_string()),
     }
 }
@@ -120,6 +124,7 @@ async fn reorder_providers(
                 .invalidate(invalidate_scopes::PROVIDERS, None);
             Json(BoolResponseDto { ok: true }).into_response()
         }
+        Err(mio_db::DbError::Rejected(msg)) => bad_request(msg),
         Err(err) => internal_error(err.to_string()),
     }
 }
@@ -144,6 +149,7 @@ async fn list_models(
         .await
     {
         Ok(list) => Json(list).into_response(),
+        Err(mio_db::DbError::Rejected(msg)) => bad_request(msg),
         Err(err) => internal_error(err.to_string()),
     }
 }
@@ -157,6 +163,7 @@ async fn get_model(State(state): State<Arc<AppState>>, Path(id): Path<String>) -
     {
         Ok(Some(item)) => Json(item).into_response(),
         Ok(None) => not_found("Model not found"),
+        Err(mio_db::DbError::Rejected(msg)) => bad_request(msg),
         Err(err) => internal_error(err.to_string()),
     }
 }
@@ -179,6 +186,7 @@ async fn put_model(
                 .invalidate(invalidate_scopes::MODELS, Some(saved.id.clone()));
             Json(saved).into_response()
         }
+        Err(mio_db::DbError::Rejected(msg)) => bad_request(msg),
         Err(err) => internal_error(err.to_string()),
     }
 }
@@ -196,6 +204,7 @@ async fn post_model(State(state): State<Arc<AppState>>, Json(body): Json<ModelIn
                 .invalidate(invalidate_scopes::MODELS, Some(saved.id.clone()));
             Json(saved).into_response()
         }
+        Err(mio_db::DbError::Rejected(msg)) => bad_request(msg),
         Err(err) => internal_error(err.to_string()),
     }
 }
@@ -212,6 +221,7 @@ async fn delete_model(State(state): State<Arc<AppState>>, Path(id): Path<String>
             state.event_bus.invalidate(invalidate_scopes::MODELS, Some(id));
             Json(BoolResponseDto { ok: true }).into_response()
         }
+        Err(mio_db::DbError::Rejected(msg)) => bad_request(msg),
         Err(err) => internal_error(err.to_string()),
     }
 }
@@ -226,6 +236,7 @@ async fn list_assistants(State(state): State<Arc<AppState>>) -> Response {
         .await
     {
         Ok(list) => Json(list).into_response(),
+        Err(mio_db::DbError::Rejected(msg)) => bad_request(msg),
         Err(err) => internal_error(err.to_string()),
     }
 }
@@ -239,6 +250,7 @@ async fn get_assistant(State(state): State<Arc<AppState>>, Path(id): Path<String
     {
         Ok(Some(item)) => Json(item).into_response(),
         Ok(None) => not_found("Assistant not found"),
+        Err(mio_db::DbError::Rejected(msg)) => bad_request(msg),
         Err(err) => internal_error(err.to_string()),
     }
 }
@@ -262,6 +274,7 @@ async fn put_assistant(
                 .invalidate(invalidate_scopes::ASSISTANTS, Some(id));
             Json(saved).into_response()
         }
+        Err(mio_db::DbError::Rejected(msg)) => bad_request(msg),
         Err(err) => internal_error(err.to_string()),
     }
 }
@@ -281,6 +294,7 @@ async fn delete_assistant(State(state): State<Arc<AppState>>, Path(id): Path<Str
             state.event_bus.invalidate(invalidate_scopes::SESSIONS, None);
             Json(BoolResponseDto { ok: true }).into_response()
         }
+        Err(mio_db::DbError::Rejected(msg)) => bad_request(msg),
         Err(err) => internal_error(err.to_string()),
     }
 }
@@ -299,6 +313,7 @@ async fn copy_assistant(State(state): State<Arc<AppState>>, Path(id): Path<Strin
             Json(copied).into_response()
         }
         Ok(None) => not_found("Assistant not found"),
+        Err(mio_db::DbError::Rejected(msg)) => bad_request(msg),
         Err(err) => internal_error(err.to_string()),
     }
 }
@@ -314,6 +329,7 @@ async fn assistant_session_ids(
         .await
     {
         Ok(ids) => Json(IdListDto { ids }).into_response(),
+        Err(mio_db::DbError::Rejected(msg)) => bad_request(msg),
         Err(err) => internal_error(err.to_string()),
     }
 }
@@ -328,6 +344,7 @@ async fn get_global_config(State(state): State<Arc<AppState>>) -> Response {
         .await
     {
         Ok(cfg) => Json(cfg).into_response(),
+        Err(mio_db::DbError::Rejected(msg)) => bad_request(msg),
         Err(err) => internal_error(err.to_string()),
     }
 }
@@ -348,6 +365,7 @@ async fn put_global_config(
             state.event_bus.invalidate(invalidate_scopes::SESSIONS, None);
             Json(saved).into_response()
         }
+        Err(mio_db::DbError::Rejected(msg)) => bad_request(msg),
         Err(err) => internal_error(err.to_string()),
     }
 }
@@ -360,6 +378,7 @@ async fn get_selection(State(state): State<Arc<AppState>>) -> Response {
         .await
     {
         Ok(sel) => Json(sel).into_response(),
+        Err(mio_db::DbError::Rejected(msg)) => bad_request(msg),
         Err(err) => internal_error(err.to_string()),
     }
 }
@@ -380,6 +399,7 @@ async fn put_selection(
                 .invalidate(invalidate_scopes::SELECTION, None);
             Json(BoolResponseDto { ok: true }).into_response()
         }
+        Err(mio_db::DbError::Rejected(msg)) => bad_request(msg),
         Err(err) => internal_error(err.to_string()),
     }
 }

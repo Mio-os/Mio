@@ -105,6 +105,7 @@ pub struct AgentKernel {
     user_profile: UserProfileStore,
     tool_settings: ToolSettingsStore,
     attachments: AttachmentDocumentStore,
+    backup_cancel: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl AgentKernel {
@@ -198,8 +199,9 @@ impl AgentKernel {
         let plugins = Arc::new(PluginStore::open(data_dir.join("plugins")));
         let sandbox = NodeJsSandbox::default();
         let user_profile = UserProfileStore::open(&data_dir);
-        let tool_settings = ToolSettingsStore::open(&data_dir);
+        let tool_settings = ToolSettingsStore::open_with_cipher(&data_dir, db.cipher().clone());
         let attachments = AttachmentDocumentStore::open(&data_dir);
+        let backup_cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let creation_profiles = CreationProfileStore::open(&data_dir, db.clone(), llm.clone());
         let mcp_runtime = McpRuntimeManager::new(mcp.clone(), tool_settings.clone());
         let workenvs = Arc::new(WorkEnvStore::open(
@@ -428,6 +430,7 @@ impl AgentKernel {
             let u_uprof = user_profile.clone();
             let u_tset = tool_settings.clone();
             let u_att = attachments.clone();
+            let u_bcancel = backup_cancel.clone();
             Arc::new(move || {
                 let tools = reg_w.get().and_then(Weak::upgrade)?;
                 Some(AgentKernel {
@@ -470,6 +473,7 @@ impl AgentKernel {
                     user_profile: u_uprof.clone(),
                     tool_settings: u_tset.clone(),
                     attachments: u_att.clone(),
+                    backup_cancel: u_bcancel.clone(),
                 })
             })
         };
@@ -525,7 +529,20 @@ impl AgentKernel {
             user_profile,
             tool_settings,
             attachments,
+            backup_cancel,
         }
+    }
+
+    pub fn backup_cancel_flag(&self) -> Arc<std::sync::atomic::AtomicBool> {
+        self.backup_cancel.clone()
+    }
+
+    pub fn reset_backup_cancel(&self) {
+        self.backup_cancel.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    pub fn cancel_backup(&self) {
+        self.backup_cancel.store(true, std::sync::atomic::Ordering::SeqCst);
     }
 
     pub fn data_dir(&self) -> &Path {

@@ -144,24 +144,32 @@ async fn create_skill(
     State(state): State<Arc<AppState>>,
     Json(body): Json<NameDto>,
 ) -> Response {
-    let ok = state.kernel.skills().create(&body.name).unwrap_or(false);
-    if ok {
-        state.event_bus.invalidate(invalidate_scopes::SKILLS, None);
+    match state.kernel.skills().create(&body.name) {
+        Ok(ok) => {
+            if ok {
+                state.event_bus.invalidate(invalidate_scopes::SKILLS, None);
+            }
+            Json(BoolResponseDto { ok }).into_response()
+        }
+        Err(e) => bad_request(e),
     }
-    Json(BoolResponseDto { ok }).into_response()
 }
 
 async fn delete_skill(
     State(state): State<Arc<AppState>>,
     Path(name): Path<String>,
 ) -> Response {
-    let ok = state.kernel.skills().delete(&name).unwrap_or(false);
-    if ok {
-        state
-            .event_bus
-            .invalidate(invalidate_scopes::SKILLS, Some(name));
+    match state.kernel.skills().delete(&name) {
+        Ok(ok) => {
+            if ok {
+                state
+                    .event_bus
+                    .invalidate(invalidate_scopes::SKILLS, Some(name));
+            }
+            Json(BoolResponseDto { ok }).into_response()
+        }
+        Err(e) => bad_request(e),
     }
-    Json(BoolResponseDto { ok }).into_response()
 }
 
 #[derive(Debug, Deserialize)]
@@ -197,17 +205,21 @@ async fn write_skill_text(
     Path(name): Path<String>,
     Json(body): Json<SkillTextWriteDto>,
 ) -> Response {
-    let ok = state
+    match state
         .kernel
         .skills()
         .write_text(&name, &body.rel_path, &body.content)
-        .unwrap_or(false);
-    if ok {
-        state
-            .event_bus
-            .invalidate(invalidate_scopes::SKILLS, Some(name));
+    {
+        Ok(ok) => {
+            if ok {
+                state
+                    .event_bus
+                    .invalidate(invalidate_scopes::SKILLS, Some(name));
+            }
+            Json(BoolResponseDto { ok }).into_response()
+        }
+        Err(e) => bad_request(e),
     }
-    Json(BoolResponseDto { ok }).into_response()
 }
 
 async fn create_skill_folder(
@@ -215,17 +227,17 @@ async fn create_skill_folder(
     Path(name): Path<String>,
     Json(body): Json<SkillPathDto>,
 ) -> Response {
-    let ok = state
-        .kernel
-        .skills()
-        .create_folder(&name, &body.rel_path)
-        .unwrap_or(false);
-    if ok {
-        state
-            .event_bus
-            .invalidate(invalidate_scopes::SKILLS, Some(name));
+    match state.kernel.skills().create_folder(&name, &body.rel_path) {
+        Ok(ok) => {
+            if ok {
+                state
+                    .event_bus
+                    .invalidate(invalidate_scopes::SKILLS, Some(name));
+            }
+            Json(BoolResponseDto { ok }).into_response()
+        }
+        Err(e) => bad_request(e),
     }
-    Json(BoolResponseDto { ok }).into_response()
 }
 
 async fn delete_skill_entry(
@@ -233,17 +245,17 @@ async fn delete_skill_entry(
     Path(name): Path<String>,
     Query(q): Query<PathQuery>,
 ) -> Response {
-    let ok = state
-        .kernel
-        .skills()
-        .delete_entry(&name, &q.path)
-        .unwrap_or(false);
-    if ok {
-        state
-            .event_bus
-            .invalidate(invalidate_scopes::SKILLS, Some(name));
+    match state.kernel.skills().delete_entry(&name, &q.path) {
+        Ok(ok) => {
+            if ok {
+                state
+                    .event_bus
+                    .invalidate(invalidate_scopes::SKILLS, Some(name));
+            }
+            Json(BoolResponseDto { ok }).into_response()
+        }
+        Err(e) => bad_request(e),
     }
-    Json(BoolResponseDto { ok }).into_response()
 }
 
 // ── Workspaces ────────────────────────────────────────────────────────────────

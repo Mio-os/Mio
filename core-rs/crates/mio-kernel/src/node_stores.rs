@@ -5,6 +5,7 @@ pub use crate::node_helpers::{
     vercel_gateway_query,
 };
 
+use mio_db::ApiKeyCipher;
 use mio_model::{
     BundledSkillDto, StoredDocumentDto, ToolSettingsDto, UserProfileDto, UserProfilePatchDto,
 };
@@ -141,18 +142,35 @@ impl UserProfileStore {
 #[derive(Clone)]
 pub struct ToolSettingsStore {
     file_path: PathBuf,
+    cipher: Option<ApiKeyCipher>,
     state: Arc<Mutex<ToolSettingsDto>>,
 }
 
 impl ToolSettingsStore {
     pub fn open(data_dir: &Path) -> Self {
+        Self::open_inner(data_dir, None)
+    }
+
+    pub fn open_with_cipher(data_dir: &Path, cipher: ApiKeyCipher) -> Self {
+        Self::open_inner(data_dir, Some(cipher))
+    }
+
+    fn open_inner(data_dir: &Path, cipher: Option<ApiKeyCipher>) -> Self {
         let file_path = data_dir.join("tool_settings.json");
-        let loaded: ToolSettingsDto = fs::read_to_string(&file_path)
+        let mut loaded: ToolSettingsDto = fs::read_to_string(&file_path)
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default();
+        if let Some(ref c) = cipher {
+            loaded.vercel_gateway_api_key = c.decrypt(&loaded.vercel_gateway_api_key);
+            loaded.hanime_cookie = c.decrypt(&loaded.hanime_cookie);
+            for val in loaded.mcp_o_auth_tokens.values_mut() {
+                *val = c.decrypt(val);
+            }
+        }
         Self {
             file_path,
+            cipher,
             state: Arc::new(Mutex::new(loaded)),
         }
     }
@@ -211,7 +229,15 @@ impl ToolSettingsStore {
         if let Some(p) = self.file_path.parent() {
             fs::create_dir_all(p).map_err(|e| e.to_string())?;
         }
-        let json = serde_json::to_string_pretty(state).map_err(|e| e.to_string())?;
+        let mut to_save = state.clone();
+        if let Some(ref c) = self.cipher {
+            to_save.vercel_gateway_api_key = c.try_encrypt(&to_save.vercel_gateway_api_key)?;
+            to_save.hanime_cookie = c.try_encrypt(&to_save.hanime_cookie)?;
+            for val in to_save.mcp_o_auth_tokens.values_mut() {
+                *val = c.try_encrypt(val)?;
+            }
+        }
+        let json = serde_json::to_string_pretty(&to_save).map_err(|e| e.to_string())?;
         fs::write(&self.file_path, json).map_err(|e| e.to_string())
     }
 }
@@ -221,13 +247,38 @@ impl ToolSettingsStore {
 #[derive(Clone)]
 pub struct AttachmentDocumentStore {
     root: PathBuf,
+    retained: Arc<Mutex<BTreeSet<String>>>,
 }
 
 impl AttachmentDocumentStore {
     pub fn open(data_dir: &Path) -> Self {
         let root = data_dir.join("attachments").join("documents");
         let _ = fs::create_dir_all(&root);
-        Self { root }
+        Self {
+            root,
+            retained: Arc::new(Mutex::new(BTreeSet::new())),
+        }
+    }
+
+    pub fn retain(&self, urls: &[String]) {
+        if let Ok(mut g) = self.retained.lock() {
+            for u in urls {
+                let trimmed = u.trim();
+                if !trimmed.is_empty() {
+                    g.insert(trimmed.to_string());
+                    let p = file_uri_to_path(trimmed);
+                    g.insert(p.to_string_lossy().to_string());
+                    g.insert(path_to_file_uri(&p));
+                }
+            }
+        }
+    }
+
+    pub fn is_retained(&self, path_or_uri: &str) -> bool {
+        self.retained
+            .lock()
+            .map(|g| g.contains(path_or_uri))
+            .unwrap_or(false)
     }
 
     pub fn root(&self) -> &Path {
@@ -303,7 +354,16 @@ impl AttachmentDocumentStore {
             if doc.last_modified >= cutoff {
                 continue;
             }
-            if !is_referenced(&doc.url) && fs::remove_file(&doc.url).is_ok() {
+            let local_path = file_uri_to_path(&doc.url);
+            let path_str = local_path.to_string_lossy();
+            if self.is_retained(&doc.url)
+                || self.is_retained(&path_str)
+                || is_referenced(&doc.url)
+                || is_referenced(&path_str)
+            {
+                continue;
+            }
+            if fs::remove_file(&local_path).is_ok() {
                 deleted += 1;
             }
         }
@@ -351,6 +411,22 @@ pub(crate) fn path_to_file_uri(path: &Path) -> String {
     } else {
         format!("file:///{norm}")
     }
+}
+
+pub(crate) fn file_uri_to_path(raw: &str) -> PathBuf {
+    let trimmed = raw.trim();
+    if let Some(rest) = trimmed.strip_prefix("file:///") {
+        // Windows 盘符路径 file:///D:/... -> D:/...；POSIX file:///tmp/... -> /tmp/...
+        let bytes = rest.as_bytes();
+        if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
+            return PathBuf::from(rest);
+        }
+        return PathBuf::from(format!("/{rest}"));
+    }
+    if let Some(rest) = trimmed.strip_prefix("file://") {
+        return PathBuf::from(rest);
+    }
+    PathBuf::from(trimmed)
 }
 
 fn sanitize_filename(raw: &str) -> String {

@@ -343,7 +343,7 @@ pub fn upsert_assistant(conn: &Connection, a: &Assistant) -> Result<(), DbError>
 
 pub fn delete_assistant(conn: &Connection, id: &str) -> Result<(), DbError> {
     if id == "a1" {
-        return Ok(());
+        return Err(DbError::Rejected("内置默认助手（a1）不可删除。".to_string()));
     }
     conn.execute("UPDATE session SET assistant_id = NULL WHERE assistant_id = ?1", params![id])?;
     conn.execute("DELETE FROM assistant WHERE id = ?1", params![id])?;

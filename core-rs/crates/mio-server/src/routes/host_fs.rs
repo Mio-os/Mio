@@ -59,18 +59,14 @@ async fn browse_roots(
     let default_dir = resolve_base_dir(&state, &query.workenv_id);
     let workspaces = state.kernel.workspaces().list();
     let workenv_id = query.workenv_id;
-    let roots = tokio::task::spawn_blocking(move || {
+    match tokio::task::spawn_blocking(move || {
         build_host_roots(&default_dir, &workenv_id, &workspaces)
     })
     .await
-    .unwrap_or_else(|_| HostDirectoryRoots {
-        os_name: host_os_display_name().to_string(),
-        default_path: String::new(),
-        roots: Vec::new(),
-        host_access_granted: true,
-        permission_hint: None,
-    });
-    Json(roots).into_response()
+    {
+        Ok(roots) => Json(roots).into_response(),
+        Err(e) => crate::internal_error(e.to_string()),
+    }
 }
 
 async fn list_directories(
