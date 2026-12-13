@@ -197,8 +197,8 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
         ))}
         detailContent={
           !configDraft ? (
-            <CardGroup title="知识库详情">
-              <EmptyState className="py-10" />
+            <CardGroup>
+              <EmptyState className="py-12" />
             </CardGroup>
           ) : (
             <CardGroup bodyClassName="flex flex-col gap-4">

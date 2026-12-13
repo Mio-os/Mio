@@ -16,7 +16,7 @@ interface SegmentedPillProps<T extends string> {
 }
 
 /**
- * 物理凹槽分段控制器（对齐安卓 Mio 分段胶囊与配置盒切档手感）。
+ * 凹槽分段控制器（暗色/浅色均保持滑块明显抬升于轨道，杜绝暗色下滑块反陷发灰）。
  */
 export function SegmentedPill<T extends string>({
   value,
@@ -26,15 +26,14 @@ export function SegmentedPill<T extends string>({
   fullWidth = false,
   className = "",
 }: SegmentedPillProps<T>) {
-  const pad = size === "sm" ? "px-2.5 py-1 text-[12px]" : "px-3.5 py-1.5 text-[12.5px]";
+  const pad = size === "sm" ? "h-[26px] px-2.5 text-[12px]" : "h-[30px] px-3.5 text-[12.5px]";
 
   return (
     <div
       role="tablist"
-      style={{ boxShadow: "var(--mio-shadow-inset)" }}
-      className={`inline-flex items-center gap-0.5 rounded-[12px] bg-[var(--mio-surface-container)]/90 p-1 ${
+      className={`inline-flex items-center gap-0.5 rounded-[10px] border border-[var(--mio-hairline)] bg-[var(--mio-segment-track)] p-[3px] ${
         fullWidth ? "w-full" : ""
-      } ${className}`}
+      } ${className}`.trim()}
     >
       {options.map((opt) => {
         const active = opt.value === value;
@@ -48,15 +47,15 @@ export function SegmentedPill<T extends string>({
             style={
               active
                 ? {
-                    boxShadow: "var(--mio-highlight-top), 0 2px 6px -1px rgba(0,0,0,0.08)",
+                    boxShadow: "var(--mio-highlight-top), 0 1px 3px rgba(0,0,0,0.14)",
                   }
                 : undefined
             }
-            className={`mio-tactile inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-[9px] font-medium transition-colors ${pad} ${
+            className={`mio-tactile inline-flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[7px] font-medium ${pad} ${
               fullWidth ? "flex-1" : ""
             } ${
               active
-                ? "bg-[var(--mio-surface)] text-[var(--mio-text)]"
+                ? "bg-[var(--mio-segment-active)] text-[var(--mio-text)]"
                 : "text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
             }`}
           >

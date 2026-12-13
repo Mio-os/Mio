@@ -20,7 +20,11 @@ import {
   previewM3Swatches,
   type M3SchemeVariant,
 } from "@/designsystem/theme/m3Generator";
-import { THEME_PRESETS } from "@/designsystem/theme/presets";
+import {
+  THEME_PRESETS,
+  type ColorMode,
+  type SurfaceStyle,
+} from "@/designsystem/theme/presets";
 import {
   GRADIENT_PRESETS,
   resolveEffectiveBgImage,
@@ -29,6 +33,18 @@ import {
 } from "@/store/preferencesStore";
 import { useThemeStore } from "@/store/themeStore";
 import { PreferenceFontPanel } from "./PreferenceFontPanel";
+
+const COLOR_MODE_OPTIONS: readonly SegmentedOption<ColorMode>[] = [
+  { value: "system", label: "跟随系统", icon: <AppIcons.System className="h-3.5 w-3.5" /> },
+  { value: "light", label: "浅色", icon: <AppIcons.Light className="h-3.5 w-3.5" /> },
+  { value: "dark", label: "深色", icon: <AppIcons.Dark className="h-3.5 w-3.5" /> },
+];
+
+const MATERIAL_OPTIONS: readonly SegmentedOption<SurfaceStyle>[] = [
+  { value: "glass", label: "毛玻璃" },
+  { value: "grain", label: "细颗粒" },
+  { value: "clean", label: "纯色" },
+];
 
 const BG_MODE_OPTIONS: readonly SegmentedOption<ChatBgMode>[] = [
   { value: "default", label: "主题默认" },
@@ -65,13 +81,6 @@ export function PreferenceVisualPanel({
   const [customName, setCustomName] = useState("");
   const bgFileInputRef = useRef<HTMLInputElement>(null);
   const [bgError, setBgError] = useState<string | null>(null);
-
-  function openThemeCreator() {
-    setSeedHex(theme.customSeedHex ?? "#4F6DF5");
-    setVariant(theme.m3Variant);
-    setCustomName("");
-    onCreatingThemeChange(true);
-  }
 
   if (creatingTheme) {
     const swatches = previewM3Swatches(seedHex, variant);
@@ -145,7 +154,7 @@ export function PreferenceVisualPanel({
           </div>
         </div>
 
-        <div className="flex justify-end gap-2 border-t border-[var(--mio-border)]/60 pt-3">
+        <div className="flex justify-end gap-2 border-t border-[var(--mio-hairline)] pt-3">
           <button
             type="button"
             onClick={() => onCreatingThemeChange(false)}
@@ -170,17 +179,40 @@ export function PreferenceVisualPanel({
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <CardGroup
-        title="主题配色"
-        titleAction={
-          <button type="button" onClick={openThemeCreator} className={GHOST_BTN_CLS}>
-            + 新建自定义主题
-          </button>
-        }
-        bodyClassName="flex flex-col gap-4"
-      >
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+    <div className="flex flex-col gap-5">
+      <CardGroup title="明暗与材质" divided bodyClassName="flex flex-col">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3">
+          <div>
+            <div className="text-[13px] font-medium text-[var(--mio-text)]">外观明暗</div>
+            <div className="mt-0.5 text-[11.5px] text-[var(--mio-text-muted)]">
+              切换浅色、深色或跟随系统自动切换
+            </div>
+          </div>
+          <SegmentedPill
+            value={theme.colorMode}
+            options={COLOR_MODE_OPTIONS}
+            onChange={theme.setColorMode}
+            size="sm"
+          />
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-3">
+          <div>
+            <div className="text-[13px] font-medium text-[var(--mio-text)]">全局表面材质</div>
+            <div className="mt-0.5 text-[11.5px] text-[var(--mio-text-muted)]">
+              统一控制侧边栏、卡片与聊天气泡的通透质感
+            </div>
+          </div>
+          <SegmentedPill
+            value={theme.surfaceStyle}
+            options={MATERIAL_OPTIONS}
+            onChange={theme.setSurfaceStyle}
+            size="sm"
+          />
+        </div>
+      </CardGroup>
+
+      <CardGroup title="主题配色" bodyClassName="flex flex-col gap-4">
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
           {PRESET_LIST.map((p) => {
             const active = !theme.customSeedHex && p.id === theme.presetId;
             return (
@@ -188,10 +220,10 @@ export function PreferenceVisualPanel({
                 key={p.id}
                 type="button"
                 onClick={() => theme.setPresetId(p.id)}
-                className={`mio-pressable flex cursor-pointer flex-col gap-2.5 rounded-[14px] border px-3.5 py-3 text-left ${
+                className={`mio-pressable flex cursor-pointer flex-col gap-2.5 rounded-[12px] border px-3.5 py-3 text-left ${
                   active
-                    ? "border-[var(--mio-accent)] bg-[var(--mio-accent-soft)]/55"
-                    : "border-[var(--mio-border)]/80 bg-[var(--mio-surface-container)]/40"
+                    ? "border-[var(--mio-accent)]/70 bg-[var(--mio-accent-soft)]/50"
+                    : "border-[var(--mio-hairline)] bg-[var(--mio-field-bg)]"
                 }`}
               >
                 <div className="flex items-center justify-between">
@@ -212,7 +244,7 @@ export function PreferenceVisualPanel({
           })}
         </div>
 
-        <div className="flex flex-col gap-1 border-t border-[var(--mio-border)]/60 pt-3">
+        <div className="flex flex-col gap-1 border-t border-[var(--mio-hairline)] pt-3">
           <div className="mb-1 text-[12px] font-medium text-[var(--mio-text-muted)]">
             自定义主题（{theme.savedCustomThemes.length}）
           </div>

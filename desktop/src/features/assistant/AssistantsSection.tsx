@@ -219,8 +219,8 @@ export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
         ))}
         detailContent={
           !draft ? (
-            <CardGroup title="助手详情">
-              <EmptyState className="py-10" />
+            <CardGroup>
+              <EmptyState className="py-12" />
             </CardGroup>
           ) : (
             <CardGroup bodyClassName="flex flex-col gap-4">

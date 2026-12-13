@@ -244,8 +244,8 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
         ))}
         detailContent={
           !draft ? (
-            <CardGroup title="图像渠道配置">
-              <EmptyState className="py-10" />
+            <CardGroup>
+              <EmptyState className="py-12" />
             </CardGroup>
           ) : (
             <CardGroup bodyClassName="flex flex-col gap-3.5">

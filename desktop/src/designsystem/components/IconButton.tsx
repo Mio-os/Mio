@@ -19,14 +19,14 @@ export function IconButton({
 }: IconButtonProps) {
   const dim =
     size === "sm"
-      ? "h-[30px] w-[30px]"
+      ? "h-[28px] w-[28px] rounded-[8px]"
       : size === "lg"
-        ? "h-[38px] w-[38px]"
-        : "h-[34px] w-[34px]";
+        ? "h-[36px] w-[36px] rounded-[10px]"
+        : "h-[32px] w-[32px] rounded-[9px]";
   const color = danger
     ? "text-[var(--mio-text-muted)] hover:text-[var(--mio-danger)]"
     : active
-      ? "bg-[var(--mio-accent-soft)] text-[var(--mio-accent-soft-fg)]"
+      ? "bg-[var(--mio-accent-soft)]/80 text-[var(--mio-accent-soft-fg)]"
       : "text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]";
 
   return (
@@ -34,7 +34,7 @@ export function IconButton({
       type="button"
       title={label}
       aria-label={label}
-      className={`mio-tactile inline-flex shrink-0 cursor-pointer items-center justify-center rounded-[10px] transition-colors disabled:cursor-default disabled:opacity-40 ${dim} ${color} ${className}`}
+      className={`mio-tactile mio-icon-btn inline-flex shrink-0 cursor-pointer items-center justify-center disabled:cursor-default disabled:opacity-40 ${dim} ${color} ${className}`}
       {...rest}
     >
       {children}

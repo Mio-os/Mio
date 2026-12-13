@@ -328,7 +328,7 @@ describe("过夜全量 UI 缺陷根治回归测试（Sweep A/B/C）", () => {
     await waitFor(() => expect(screen.getByText("新建通用模型提供商")).toBeInTheDocument());
   });
 
-  it("设置路由树严格保持安卓 5 大顶层分组且深度 ≤ 2，通用设置首项为颜色模式", () => {
+  it("设置路由树严格保持安卓 5 大顶层分组且深度 ≤ 2，通用设置精炼收口为偏好设置与全局配置", () => {
     expect(SETTINGS_ROUTE_TREE.map((g) => g.label)).toEqual([
       "通用设置",
       "服务配置",
@@ -336,9 +336,9 @@ describe("过夜全量 UI 缺陷根治回归测试（Sweep A/B/C）", () => {
       "应用数据",
       "功能调试",
     ]);
-    expect(SETTINGS_ROUTE_TREE[0]?.children?.[0]?.label).toBe("颜色模式");
-    expect(SETTINGS_ROUTE_TREE[0]?.children?.[0]?.section).toBe("color_mode");
-    expect(SETTINGS_ROUTE_TREE[0]?.children?.[1]?.label).toBe("偏好设置");
+    expect(SETTINGS_ROUTE_TREE[0]?.children?.[0]?.label).toBe("偏好设置");
+    expect(SETTINGS_ROUTE_TREE[0]?.children?.[0]?.section).toBe("preferences");
+    expect(SETTINGS_ROUTE_TREE[0]?.children?.[1]?.label).toBe("全局配置");
     expect(SETTINGS_ROUTE_TREE[1]?.children?.some((c) => c.label === "助手")).toBe(true);
     expect(SETTINGS_ROUTE_TREE[2]?.children?.[0]?.label).toBe("工具集合");
 
@@ -350,7 +350,7 @@ describe("过夜全量 UI 缺陷根治回归测试（Sweep A/B/C）", () => {
     }
   });
 
-  it("偏好设置内联展示安卓 5 大分层，创建自定义主题在右侧原位展开且零弹窗", async () => {
+  it("偏好设置内联展示明暗与材质 + 安卓 5 大分层，创建自定义主题在右侧原位展开且零弹窗", async () => {
     useNavStore.setState({ settingsSection: "preferences", settingsSubTab: null });
     const onCreateLabelChange = vi.fn();
     const { rerender, container } = render(
@@ -360,6 +360,8 @@ describe("过夜全量 UI 缺陷根治回归测试（Sweep A/B/C）", () => {
     for (const label of ["外观", "聊天", "布局", "通用", "调试"]) {
       expect(screen.getByRole("tab", { name: label })).toBeInTheDocument();
     }
+    expect(screen.getByText("外观明暗")).toBeInTheDocument();
+    expect(screen.getByText("全局表面材质")).toBeInTheDocument();
     expect(onCreateLabelChange).toHaveBeenCalledWith("新建自定义主题");
 
     // 触发新建信号 -> 原位展开自定义主题表单，不渲染模态背景层

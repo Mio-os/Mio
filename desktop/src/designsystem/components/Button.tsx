@@ -4,29 +4,28 @@ export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "dang
 export type ButtonSize = "sm" | "md";
 
 export const PRIMARY_BTN_CLS =
-  "mio-tactile inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] bg-[var(--mio-accent)] px-3.5 text-[12.5px] font-medium text-[var(--mio-accent-fg)] disabled:cursor-default disabled:opacity-45";
+  "mio-tactile mio-btn-primary inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[9px] px-3.5 text-[12.5px] font-medium disabled:cursor-default disabled:opacity-45";
 
 export const GHOST_BTN_CLS =
-  "mio-tactile inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] border border-[var(--mio-border)] bg-[var(--mio-surface)] px-3 text-[12.5px] font-medium text-[var(--mio-text)] disabled:cursor-default disabled:opacity-45";
+  "mio-tactile mio-btn-secondary inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[9px] px-3 text-[12.5px] font-medium disabled:cursor-default disabled:opacity-45";
 
 export const DANGER_BTN_CLS =
-  "mio-tactile inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 text-[12.5px] font-medium text-[var(--mio-danger)] disabled:cursor-default disabled:opacity-45";
+  "mio-tactile mio-btn-danger inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[9px] px-3 text-[12.5px] font-medium disabled:cursor-default disabled:opacity-45";
 
 export const DANGER_SOLID_BTN_CLS =
-  "mio-tactile inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] bg-[var(--mio-danger)] px-3.5 text-[12.5px] font-medium text-[var(--mio-danger-fg)] disabled:cursor-default disabled:opacity-45";
+  "mio-tactile mio-btn-danger-solid inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[9px] px-3.5 text-[12.5px] font-medium disabled:cursor-default disabled:opacity-45";
 
 const VARIANT_CLS: Record<ButtonVariant, string> = {
-  primary: "bg-[var(--mio-accent)] text-[var(--mio-accent-fg)]",
-  secondary: "border border-[var(--mio-border)] bg-[var(--mio-surface)] text-[var(--mio-text)]",
-  ghost: "border border-transparent bg-transparent text-[var(--mio-text-muted)]",
-  danger:
-    "border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] text-[var(--mio-danger)]",
-  "danger-solid": "bg-[var(--mio-danger)] text-[var(--mio-danger-fg)]",
+  primary: "mio-btn-primary",
+  secondary: "mio-btn-secondary",
+  ghost: "mio-btn-ghost",
+  danger: "mio-btn-danger",
+  "danger-solid": "mio-btn-danger-solid",
 };
 
 const SIZE_CLS: Record<ButtonSize, string> = {
-  sm: "h-7 rounded-[9px] px-2.5 text-[12px]",
-  md: "h-8 rounded-[10px] px-3.5 text-[12.5px]",
+  sm: "h-7 rounded-[8px] px-2.5 text-[12px]",
+  md: "h-8 rounded-[9px] px-3.5 text-[12.5px]",
 };
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -37,7 +36,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 /**
- * 全站标准按钮组件（统一主/次/幽灵/危险弱/危险实心 5 语义态与暗色高对比前景色）。
+ * 全站标准按钮组件（统一 9px 干练桌面圆角、5 语义态、真实悬停提亮与 0.97 按压回弹）。
  */
 export function Button({
   variant = "secondary",

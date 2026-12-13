@@ -234,8 +234,8 @@ export function PromptsSection({
           })}
           detailContent={
             !editingPreset ? (
-              <CardGroup title="提示预设详情">
-                <EmptyState className="py-10" />
+              <CardGroup>
+                <EmptyState className="py-12" />
               </CardGroup>
             ) : (
               <PresetEditorPanel
@@ -393,8 +393,8 @@ export function PromptsSection({
             ))}
             detailContent={
               !editingRegex ? (
-                <CardGroup title="显示正则详情">
-                  <EmptyState className="py-10" />
+                <CardGroup>
+                  <EmptyState className="py-12" />
                 </CardGroup>
               ) : (
                 <RegexEditorPanel

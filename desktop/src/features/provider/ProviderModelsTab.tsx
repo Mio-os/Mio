@@ -103,10 +103,10 @@ export function ProviderModelsTab({
                     type="button"
                     disabled={busy}
                     onClick={() => onToggleRemote(rm)}
-                    className={`mio-pressable flex w-full cursor-pointer items-center justify-between gap-2 rounded-[10px] border px-3 py-2 text-left ${
+                    className={`mio-pressable flex w-full cursor-pointer items-center justify-between gap-2 rounded-[9px] border px-3 py-2 text-left ${
                       added
-                        ? "border-[var(--mio-accent)]/60 bg-[var(--mio-accent-soft)]/55 text-[var(--mio-accent-soft-fg)]"
-                        : "border-[var(--mio-border)]/70 bg-[var(--mio-surface)]/80 text-[var(--mio-text)]"
+                        ? "border-[var(--mio-accent)]/50 bg-[var(--mio-accent-soft)]/50 text-[var(--mio-accent-soft-fg)]"
+                        : "border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] text-[var(--mio-text)]"
                     }`}
                   >
                     <span className="flex min-w-0 items-center gap-2.5">
@@ -166,11 +166,11 @@ export function ProviderModelsTab({
         </button>
       </div>
 
-      {/* 已添加模型列表（点击行直接打开完整编辑页） */}
+      {/* 已添加模型列表（单层发丝分隔列表，告别逐行套框；点击行直接打开完整编辑页） */}
       {models.length === 0 ? (
         <EmptyState className="py-6" />
       ) : (
-        <div className="flex flex-col gap-1.5">
+        <div className="divide-y divide-[var(--mio-hairline)] overflow-hidden rounded-[11px] border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-1">
           {models.map((m) => {
             const typeLabel = MODEL_TYPE_LABELS[m.type as ModelType] ?? String(m.type);
             const paramHints: string[] = [];
@@ -184,7 +184,7 @@ export function ProviderModelsTab({
             return (
               <ListRow
                 key={m.id}
-                appearance="standalone"
+                appearance="grouped"
                 stopTrailingPropagation
                 onClick={() => onEditModel(m)}
                 leading={<ModelBrandIcon wireId={m.wireId} name={m.name} className="h-4 w-4 shrink-0" />}

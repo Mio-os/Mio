@@ -1,19 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ModelInfo, ModelType, Provider } from "@/api/types";
-import { CardGroup } from "@/designsystem/components/CardGroup";
-import { EmptyState } from "@/designsystem/components/EmptyState";
-import { EntityIcon } from "@/designsystem/components/EntityIcon";
-import { IconButton } from "@/designsystem/components/IconButton";
-import { ListRow } from "@/designsystem/components/ListRow";
-import { SegmentedPill, type SegmentedOption } from "@/designsystem/components/SegmentedPill";
+import {
+  CardGroup,
+  ConfirmDialog,
+  DetailPanelHeader,
+  EmptyState,
+  EntityIcon,
+  IconButton,
+  ListRow,
+  MasterDetailLayout,
+  SegmentedPill,
+  StatusBanner,
+  type SegmentedOption,
+} from "@/designsystem";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { DisconnectedCard } from "@/shared/node/DisconnectedCard";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { ModelEditorPanel } from "./ModelEditorPanel";
 import { ProviderConfigForm } from "./ProviderConfigForm";
 import { ProviderModelsTab } from "./ProviderModelsTab";
-import { ConfirmDialog, StatusBanner } from "@/designsystem";
-import { DisconnectedCard } from "@/shared/node/DisconnectedCard";
 import { GENERAL_MODEL_TYPES } from "./providerModelHelpers";
 
 type DetailTab = "config" | "models";
@@ -333,48 +339,37 @@ export function ProvidersSection({
     <div className="flex flex-col gap-3.5">
       <StatusBanner error={error} notice={notice} />
 
-      <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-[216px_minmax(0,1fr)]">
-        {/* 左侧纯提供商列表：按实际内容高度自然贴顶，绝不随右侧拉长 */}
-        <CardGroup
-          title={`提供商（${providers.length}）`}
-          padding="list"
-          className="md:sticky md:top-0"
-          bodyClassName="flex flex-col gap-1"
-        >
-          {providers.length === 0 ? (
-            <EmptyState className="py-8" />
-          ) : (
-            providers.map((p) => {
-              const active = draft?.id === p.id;
-              const count = models.filter((m) => m.providerId === p.id).length;
-              return (
-                <ListRow
-                  key={p.id}
-                  appearance="grouped"
-                  active={active}
-                  dimmed={!p.enabled}
-                  onClick={() => selectProvider(p)}
-                  leading={<EntityIcon name={p.name || p.id} brandType="provider" size={32} />}
-                  title={p.name || p.id}
-                  badge={
-                    !p.enabled ? (
-                      <span className="rounded-full bg-[var(--mio-surface-container)] px-1.5 py-0.5 text-[10px] text-[var(--mio-text-muted)]">
-                        停用
-                      </span>
-                    ) : undefined
-                  }
-                  subtitle={`${p.type} · ${count} 个模型`}
-                />
-              );
-            })
-          )}
-        </CardGroup>
-
-        {/* 右侧提供商内容区：编辑模型时直接铺开平级 CardGroup，杜绝双层毛玻璃套娃 */}
-        <div className="min-w-0">
-          {!draft ? (
-            <CardGroup title="提供商详情">
-              <EmptyState className="py-10" />
+      <MasterDetailLayout
+        leftWidth={236}
+        listTitle={`提供商（${providers.length}）`}
+        listEmpty={providers.length === 0}
+        listContent={providers.map((p) => {
+          const active = draft?.id === p.id;
+          const count = models.filter((m) => m.providerId === p.id).length;
+          return (
+            <ListRow
+              key={p.id}
+              appearance="grouped"
+              active={active}
+              dimmed={!p.enabled}
+              onClick={() => selectProvider(p)}
+              leading={<EntityIcon name={p.name || p.id} brandType="provider" size={32} />}
+              title={p.name || p.id}
+              badge={
+                !p.enabled ? (
+                  <span className="rounded-full bg-[var(--mio-surface-container)] px-1.5 py-0.5 text-[10px] text-[var(--mio-text-muted)]">
+                    停用
+                  </span>
+                ) : undefined
+              }
+              subtitle={`${p.type} · ${count} 个模型`}
+            />
+          );
+        })}
+        detailContent={
+          !draft ? (
+            <CardGroup>
+              <EmptyState className="py-12" />
             </CardGroup>
           ) : editingModel ? (
             <ModelEditorPanel
@@ -385,58 +380,51 @@ export function ProvidersSection({
               onSave={handleSaveModel}
             />
           ) : (
-            <CardGroup
-              title={detailTab === "config" ? "提供商配置" : "模型列表"}
-              bodyClassName="flex min-w-0 flex-col gap-4"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--mio-border)]/65 pb-3">
-                <div className="flex min-w-0 items-center gap-3">
+            <CardGroup bodyClassName="flex min-w-0 flex-col gap-4">
+              <DetailPanelHeader
+                leading={
                   <EntityIcon
                     name={draft.name.trim() || draft.type}
                     brandType="provider"
                     size={38}
                   />
-                  <div className="min-w-0">
-                    <div className="truncate text-[14.5px] font-semibold text-[var(--mio-text)]">
-                      {draft.name.trim() || "新建提供商"}
-                    </div>
-                    <div className="truncate font-mono text-[11px] text-[var(--mio-text-muted)]">
-                      {draft.baseUrl || "默认地址"}
-                    </div>
+                }
+                title={draft.name.trim() || "新建提供商"}
+                subtitle={<span className="font-mono">{draft.baseUrl || "默认地址"}</span>}
+                actions={
+                  <div className="flex items-center gap-2">
+                    {isSavedProvider && providers.length > 1 && (
+                      <div className="flex items-center gap-0.5">
+                        <IconButton
+                          label="排序上移"
+                          size="sm"
+                          disabled={providers[0]?.id === draft.id}
+                          onClick={() => void handleMoveProvider(-1)}
+                        >
+                          <AppIcons.Promote className="h-3.5 w-3.5" />
+                        </IconButton>
+                        <IconButton
+                          label="排序下移"
+                          size="sm"
+                          disabled={providers[providers.length - 1]?.id === draft.id}
+                          onClick={() => void handleMoveProvider(1)}
+                        >
+                          <AppIcons.Demote className="h-3.5 w-3.5" />
+                        </IconButton>
+                      </div>
+                    )}
+                    <SegmentedPill
+                      value={detailTab}
+                      options={DETAIL_TABS}
+                      onChange={(t) => {
+                        setDetailTab(t);
+                        setEditingModel(null);
+                      }}
+                      size="sm"
+                    />
                   </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  {isSavedProvider && providers.length > 1 && (
-                    <div className="flex items-center gap-0.5">
-                      <IconButton
-                        label="排序上移"
-                        size="sm"
-                        disabled={providers[0]?.id === draft.id}
-                        onClick={() => void handleMoveProvider(-1)}
-                      >
-                        <AppIcons.Promote className="h-3.5 w-3.5" />
-                      </IconButton>
-                      <IconButton
-                        label="排序下移"
-                        size="sm"
-                        disabled={providers[providers.length - 1]?.id === draft.id}
-                        onClick={() => void handleMoveProvider(1)}
-                      >
-                        <AppIcons.Demote className="h-3.5 w-3.5" />
-                      </IconButton>
-                    </div>
-                  )}
-                  <SegmentedPill
-                    value={detailTab}
-                    options={DETAIL_TABS}
-                    onChange={(t) => {
-                      setDetailTab(t);
-                      setEditingModel(null);
-                    }}
-                    size="sm"
-                  />
-                </div>
-              </div>
+                }
+              />
 
               {detailTab === "config" ? (
                 <ProviderConfigForm
@@ -464,9 +452,9 @@ export function ProvidersSection({
                 />
               )}
             </CardGroup>
-          )}
-        </div>
-      </div>
+          )
+        }
+      />
 
       <ConfirmDialog
         open={confirmDeleteOpen && Boolean(draft)}

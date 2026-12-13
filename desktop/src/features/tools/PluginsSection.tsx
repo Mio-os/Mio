@@ -325,8 +325,8 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
               </div>
             </CardGroup>
           ) : !activePlugin ? (
-            <CardGroup title="插件详情">
-              <EmptyState className="py-10" />
+            <CardGroup>
+              <EmptyState className="py-12" />
             </CardGroup>
           ) : (
             <CardGroup bodyClassName="flex flex-col gap-3.5">
@@ -394,9 +394,9 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
                     </div>
                   )}
 
-                  <div className="flex flex-col gap-2.5 rounded-[12px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/30 px-3.5 py-2.5">
-                    <div className="flex items-center justify-between text-[12.5px]">
-                      <span className="text-[var(--mio-text)]">启用插件</span>
+                  <div className="divide-y divide-[var(--mio-hairline)] rounded-[11px] border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-3.5">
+                    <div className="flex items-center justify-between py-2.5 text-[13px]">
+                      <span className="font-medium text-[var(--mio-text)]">启用插件</span>
                       <TactileSwitch
                         checked={activePlugin.enabled}
                         onChange={(enabled) =>
@@ -409,8 +409,8 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
                       />
                     </div>
                     {activeHasUi && (
-                      <div className="flex items-center justify-between text-[12.5px]">
-                        <span className="text-[var(--mio-text)]">允许插件界面展示</span>
+                      <div className="flex items-center justify-between py-2.5 text-[13px]">
+                        <span className="font-medium text-[var(--mio-text)]">允许插件界面展示</span>
                         <TactileSwitch
                           checked={activePlugin.uiEnabled !== false}
                           onChange={(v) =>

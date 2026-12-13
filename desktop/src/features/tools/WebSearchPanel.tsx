@@ -201,8 +201,8 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
         })}
         detailContent={
           !draft ? (
-            <CardGroup title="联网搜索配置">
-              <EmptyState className="py-10" />
+            <CardGroup>
+              <EmptyState className="py-12" />
             </CardGroup>
           ) : (
             <CardGroup bodyClassName="flex flex-col gap-3.5">

@@ -66,7 +66,6 @@ export const SETTINGS_ROUTE_TREE: readonly SettingsRouteNode[] = [
     label: "通用设置",
     icon: "Settings",
     children: [
-      { id: "color_mode", label: "颜色模式", icon: "Light", section: "color_mode" },
       { id: "preferences", label: "偏好设置", icon: "Preference", section: "preferences" },
       { id: "global_config", label: "全局配置", icon: "ConfigBox", section: "global_config" },
     ],

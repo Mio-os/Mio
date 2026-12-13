@@ -5,15 +5,14 @@ export type SessionViewMode = "chat" | "observer" | "trace" | "stats";
 export type ChatTopPopover = "view" | "config" | "bg" | null;
 
 /**
- * 设置页唯一两级路由 ID（1:1 对齐安卓 5 大分组）：
- * 1. 通用设置：color_mode / preferences / global_config
+ * 设置页唯一两级路由 ID（精炼收敛版，1:1 对齐安卓 5 大分组且剔除过薄单页）：
+ * 1. 通用设置：preferences（含外观明暗/材质/主题/聊天/布局/通用/调试）/ global_config
  * 2. 服务配置：nodes / assistants / providers / prompts
  * 3. 功能配置：tools / knowledge / skills / memory / automation / workenv
  * 4. 应用数据：data_backup / media
  * 5. 功能调试：netcapture / logs
  */
 export type SettingsSectionId =
-  | "color_mode"
   | "preferences"
   | "global_config"
   | "nodes"
@@ -34,6 +33,7 @@ export type SettingsSectionId =
 /** 外部页面深链跳转目标（兼容各渠道/子页签直达，自动映射到两级 section + subTab）。 */
 export type SettingsJumpTarget =
   | SettingsSectionId
+  | "color_mode"
   | "appearance"
   | "appearance_theme"
   | "appearance_surface"
@@ -60,13 +60,13 @@ function resolveSectionTarget(target: SettingsJumpTarget): {
   subTab: string | null;
 } {
   switch (target) {
+    case "color_mode":
     case "appearance":
     case "appearance_theme":
+    case "appearance_surface":
     case "appearance_bg":
     case "appearance_font":
       return { section: "preferences", subTab: "visual" };
-    case "appearance_surface":
-      return { section: "preferences", subTab: "layout" };
     case "chat_prefs":
     case "chat_render":
     case "chat_display":
@@ -118,7 +118,7 @@ export const useNavStore = create<NavState>((set) => ({
   activePage: "chat",
   sessionViewMode: "chat",
   chatTopPopover: null,
-  settingsSection: "color_mode",
+  settingsSection: "preferences",
   settingsSubTab: null,
 
   setActivePage: (activePage) => set({ activePage, chatTopPopover: null }),

@@ -221,8 +221,8 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
               </pre>
             </CardGroup>
           ) : (
-            <CardGroup title="技能详情">
-              <EmptyState className="py-10" />
+            <CardGroup>
+              <EmptyState className="py-12" />
             </CardGroup>
           )
         }

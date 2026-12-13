@@ -205,8 +205,8 @@ export function LocalToolsCatalogPanel({
         }
         detailContent={
           !activeGroup ? (
-            <CardGroup title="工具详情">
-              <EmptyState className="py-10" />
+            <CardGroup>
+              <EmptyState className="py-12" />
             </CardGroup>
           ) : (
             <CardGroup bodyClassName="flex flex-col gap-3.5">
@@ -221,7 +221,7 @@ export function LocalToolsCatalogPanel({
               />
 
               {activeGroup.meta.id === "vercel_gateway" && (
-                <div className="flex flex-col gap-2 rounded-[12px] border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 p-3.5">
+                <div className="flex flex-col gap-2 rounded-[11px] border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-3.5">
                   <FieldLabel label="Vercel Gateway API Key">
                     <input
                       type="password"
@@ -266,7 +266,7 @@ export function LocalToolsCatalogPanel({
               )}
 
               {activeGroup.meta.id === "hanime" && (
-                <div className="flex flex-col gap-2 rounded-[12px] border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 p-3.5">
+                <div className="flex flex-col gap-2 rounded-[11px] border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-3.5">
                   <FieldLabel label="Hanime1 Cookie（可选，被 Cloudflare 拦截时填写）">
                     <textarea
                       rows={2}
@@ -295,7 +295,7 @@ export function LocalToolsCatalogPanel({
               {activeGroup.tools.length === 0 ? (
                 <EmptyState className="py-8" />
               ) : (
-                <div className="flex flex-col gap-2.5">
+                <div className="divide-y divide-[var(--mio-hairline)] overflow-hidden rounded-[11px] border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)]">
                   {activeGroup.tools.map((tool) => {
                     const customDesc = overrides[tool.name];
                     const shownDesc =
@@ -304,10 +304,7 @@ export function LocalToolsCatalogPanel({
                         : tool.description;
                     const isEditing = editingTool?.name === tool.name;
                     return (
-                      <div
-                        key={tool.name}
-                        className="flex flex-col gap-2 rounded-[12px] border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/30 px-3.5 py-3"
-                      >
+                      <div key={tool.name} className="flex flex-col gap-2 px-3.5 py-2.5">
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex min-w-0 items-center gap-2">
                             <span className="truncate font-mono text-[12.5px] font-semibold text-[var(--mio-text)]">

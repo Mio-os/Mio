@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ErrorBoundary } from "@/designsystem/components/ErrorBoundary";
+import { ErrorBoundary, PRIMARY_BTN_CLS } from "@/designsystem";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { AssistantsSection } from "@/features/assistant/AssistantsSection";
 import { AutomationSection } from "@/features/automation/AutomationSection";
@@ -11,7 +11,6 @@ import { KnowledgeSection } from "@/features/knowledge/KnowledgeSection";
 import { MemorySection } from "@/features/memory/MemorySection";
 import { PromptsSection } from "@/features/prompts/PromptsSection";
 import { ProviderHubSection } from "@/features/provider/ProviderHubSection";
-import { ColorModeSection } from "@/features/settings/ColorModeSection";
 import { GlobalConfigSection } from "@/features/settings/GlobalConfigSection";
 import { NodesSection } from "@/features/settings/NodesSection";
 import { PreferencesSection } from "@/features/settings/PreferencesSection";
@@ -33,7 +32,7 @@ interface SettingsPageProps {
 
 /**
  * 壳层设置总装页（归属 `shell/`，对齐安卓 `:app` 总装各平级 `feature/*` 模块）：
- * 左侧固定两级导航树，右侧按路由分发到独立业务模块，零业务模块间横向耦合。
+ * 左侧紧凑两级导航栏，右侧统一主操作按钮语言与主从双栏工作区，零跨业务模块耦合。
  */
 export function SettingsPage({ onConnect }: SettingsPageProps) {
   const section = useNavStore((s) => s.settingsSection);
@@ -69,8 +68,8 @@ export function SettingsPage({ onConnect }: SettingsPageProps) {
 
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
-      {/* 宽窗左侧两级导航区（≥ 768px 固定 240px）；窄窗自动收为按需抽屉 */}
-      <div className="mio-scroll-hidden mio-slot-panel mb-2.5 ml-2.5 mt-[calc(var(--mio-top-bar-inset,54px)+8px)] hidden w-[240px] shrink-0 overflow-y-auto rounded-[18px] px-3.5 py-4 md:block">
+      {/* 宽窗左侧两级导航区（≥ 768px 固定 224px）；窄窗自动收为按需抽屉 */}
+      <div className="mio-scroll-hidden mio-slot-panel mb-2.5 ml-2.5 mt-[calc(var(--mio-top-bar-inset,54px)+8px)] hidden w-[224px] shrink-0 overflow-y-auto rounded-[16px] px-2.5 py-3 md:block">
         <SettingsTreeNav activeSection={section} onSelectSection={(s) => setSection(s, null)} />
       </div>
 
@@ -81,7 +80,7 @@ export function SettingsPage({ onConnect }: SettingsPageProps) {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="mio-scroll-hidden mio-slot-float mio-drawer-in absolute bottom-2.5 left-2.5 top-[calc(var(--mio-top-bar-inset,54px)+8px)] w-[min(264px,calc(100vw-24px))] overflow-y-auto rounded-[18px] px-3.5 py-4"
+            className="mio-scroll-hidden mio-slot-float mio-drawer-in absolute bottom-2.5 left-2.5 top-[calc(var(--mio-top-bar-inset,54px)+8px)] w-[min(252px,calc(100vw-24px))] overflow-y-auto rounded-[16px] px-2.5 py-3"
           >
             <SettingsTreeNav
               activeSection={section}
@@ -94,28 +93,28 @@ export function SettingsPage({ onConnect }: SettingsPageProps) {
         </div>
       )}
 
-      {/* 右列独立滚动工作区：起于顶栏下方，主从双栏页自动扩展至 1060px */}
+      {/* 右列独立滚动工作区：起于顶栏下方，主从双栏页自动扩展至 1080px */}
       <div
         ref={detailScrollRef}
-        className="mio-scroll-reserved mio-scroll-top-fade mt-[var(--mio-top-bar-inset,54px)] min-w-0 flex-1 pb-8 pl-4 pr-[10px] pt-4 sm:pl-6 sm:pr-[18px]"
+        className="mio-scroll-reserved mio-scroll-top-fade mt-[var(--mio-top-bar-inset,54px)] min-w-0 flex-1 pb-10 pl-4 pr-[10px] pt-4 sm:pl-6 sm:pr-[18px]"
       >
         <div
           className={`mx-auto flex w-full flex-col gap-4 ${
-            wideLayout ? "max-w-[1060px]" : "max-w-[var(--mio-page-column)]"
+            wideLayout ? "max-w-[1080px]" : "max-w-[var(--mio-page-column)]"
           }`}
         >
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 pb-0.5">
             <div className="flex min-w-0 items-center gap-2">
               <button
                 type="button"
                 onClick={() => setNarrowNavOpen((v) => !v)}
                 aria-label="展开设置目录"
-                className="mio-slot-pill mio-tactile inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[12px] text-[var(--mio-text)] md:hidden"
+                className="mio-slot-pill mio-tactile inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[8px] px-2.5 text-[12px] text-[var(--mio-text)] md:hidden"
               >
                 <AppIcons.SidebarToggle className="h-3.5 w-3.5" />
                 <span>目录</span>
               </button>
-              <h2 className="mio-ink-heading m-0 truncate text-[16px] font-semibold tracking-tight">
+              <h2 className="mio-ink-heading m-0 truncate text-[18px] font-semibold tracking-[-0.02em] text-balance">
                 {activeLabel}
               </h2>
             </div>
@@ -123,20 +122,15 @@ export function SettingsPage({ onConnect }: SettingsPageProps) {
               <button
                 type="button"
                 onClick={() => setCreateSignal((n) => n + 1)}
-                style={{
-                  boxShadow:
-                    "0 6px 18px -8px color-mix(in srgb, var(--mio-accent) 60%, transparent)",
-                }}
-                className="mio-tactile inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--mio-accent)] px-3.5 text-[12.5px] font-medium text-[var(--mio-accent-fg)]"
+                className={PRIMARY_BTN_CLS}
               >
-                <AppIcons.Add className="h-4 w-4" />
+                <AppIcons.Add className="h-3.5 w-3.5" />
                 <span>{createLabel}</span>
               </button>
             )}
           </div>
 
           <ErrorBoundary resetKey={section} compact>
-            {section === "color_mode" && <ColorModeSection />}
             {section === "preferences" && (
               <PreferencesSection
                 createSignal={createSignal}
