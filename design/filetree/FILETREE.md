@@ -16,8 +16,8 @@ MineChat/
 ├── app/                      # Android 可执行宿主薄壳（含 :app:baselineprofile）
 ├── server/                   # 独立无头服务端发行壳（mio-server，现役 JVM 版）
 ├── core/                     # 领地 1：24 个纯 JVM / KMP 无头共享真核（零 Android/UI/DataStore）
-├── core-rs/                  # 下一代全平台全异步 Rust 真核 Workspace（crates/ 12 公共 Crate + platforms/ 平台插头）
-├── desktop/                  # 桌面三端共用壳（Windows/macOS/Linux，Tauri 2 + TypeScript + React，Sidecar 托管 mio-server-rs）
+├── core-rs/                  # 下一代全平台全异步 Rust 真核 Workspace（含 AGENTS.md；crates/ 12 公共 Crate + platforms/ 平台插头）
+├── desktop/                  # 桌面三端共用壳（含 AGENTS.md；Win/macOS/Linux，Tauri 2 + TS + React，Sidecar 托管 mio-server-rs）
 ├── client/                   # 领地 2：10 个跨端表现层与本机偏好模块（:server 禁依赖）
 ├── platform/android/         # 领地 3：9 个 Android 宿主机适配插头（含 rustcore JNI 嵌入桥）
 ├── feature/                  # 25 个 Android 业务页面模块（禁止 feature 间互依赖）

@@ -17,7 +17,7 @@
 
 | 区域 | 路径 | 回答什么问题 | 时态 | 更新触发 |
 |---|---|---|---|---|
-| **规则与红线** | `CLAUDE.md`、`design/claude/*.md` | 研发必须遵守哪些约束？ | 命令式 | 规则或架构红线变更时 |
+| **规则与红线** | `CLAUDE.md`（`AGENTS.md`）、`core-rs/AGENTS.md`、`desktop/AGENTS.md`、`design/claude/*.md` | 研发必须遵守哪些约束？ | 命令式 | 规则或架构红线变更时 |
 | **活文档（现态真相）** | `design/docs/*.md`、`design/docs/渲染/`、`design/docs/性能/` | **当前系统**是如何设计与工作的？API/协议/状态机是什么？ | **现在时** | 触碰对应核心逻辑的**同任务内**同步更新 |
 | **架构决策录（ADR）** | `design/docs/adr/ADR-NNN-*.md` | 关键技术选型为什么这么定？淘汰了什么旧方案？ | 定稿不可变（变更则新建 ADR 标注 `Supersedes`） | 发生重大架构/范式选型时 |
 | **模块与入口地图** | `design/filetree/FILETREE.md` | 仓库有哪些模块、各自职责与核心入口类在哪？ | 现在时 | 新增/删除/迁移模块或核心入口时 |
