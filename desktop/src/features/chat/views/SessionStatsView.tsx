@@ -252,7 +252,7 @@ export function SessionStatsView({
           </div>
 
           {summary.toolRows.length === 0 ? (
-            <EmptyState label="当前会话尚未触发工具调用" />
+            <EmptyState label="当前会话尚未触发工具调用" className="py-8" />
           ) : (
             <div className="flex flex-col gap-2">
               {summary.toolRows.map((row) => {

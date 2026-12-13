@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import type { FlowSignal } from "@/api/flowTypes";
+import { EmptyState } from "@/designsystem/components/EmptyState";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import {
@@ -158,9 +159,7 @@ export function LiveFlowBottomBar({
 
             <div className="mio-scroll-hidden flex max-h-[84px] flex-col gap-1 overflow-y-auto pr-0.5">
               {latestEvents.length === 0 ? (
-                <div className="py-3 text-center text-[11px] text-[var(--mio-text-muted)]">
-                  暂无脉搏记录
-                </div>
+                <EmptyState label="暂无脉搏记录" className="min-h-0 py-3 text-[11px]" />
               ) : (
                 latestEvents.map((sig, idx) => {
                   const edgeKey = buildFlowEdgeKey(sig);

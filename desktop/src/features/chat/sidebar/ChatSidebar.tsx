@@ -421,7 +421,7 @@ export function ChatSidebar({
 
         <div className="mio-scroll-hidden min-h-0 flex-1 overflow-y-auto px-2 pb-3 pt-0.5">
           {groups.length === 0 ? (
-            <EmptyState className="py-10" />
+            <EmptyState className="h-full py-10" />
           ) : (
             <div className="flex flex-col gap-1">
               {groups.map((group, gi) => (

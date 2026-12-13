@@ -97,11 +97,13 @@ export function MediaSection() {
           </button>
         }
       >
-        <div className="text-[12.5px] text-[var(--mio-text-muted)]">
-          {storage
-            ? `${storage.count} 张媒体 · 本地缓存 ${formatBytes(storage.localBytes)}`
-            : "暂无"}
-        </div>
+        {storage ? (
+          <div className="text-[12.5px] text-[var(--mio-text-muted)]">
+            {storage.count} 张媒体 · 本地缓存 {formatBytes(storage.localBytes)}
+          </div>
+        ) : (
+          <EmptyState className="py-4" />
+        )}
       </CardGroup>
 
       <CardGroup title={`媒体条目（${images.length}）`} padding="list" divided>
