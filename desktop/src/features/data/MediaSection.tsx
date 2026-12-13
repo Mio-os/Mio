@@ -1,20 +1,23 @@
 import { useEffect, useState } from "react";
 import type { GalleryImageStorage, MediaImageEntry } from "@/api/configTypes";
 import type { MediaImageInfo } from "@/api/runtimeTypes";
-import { CardGroup } from "@/designsystem/components/CardGroup";
-import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
-import { EmptyState } from "@/designsystem/components/EmptyState";
-import { IconButton } from "@/designsystem/components/IconButton";
-import { ListRow } from "@/designsystem/components/ListRow";
-import { ModalDialog } from "@/designsystem/components/ModalDialog";
+import {
+  CardGroup,
+  ConfirmDialog,
+  EmptyState,
+  GHOST_BTN_CLS,
+  IconButton,
+  ListRow,
+  ModalDialog,
+  StatusBanner,
+} from "@/designsystem";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { useNodeStore } from "@/store/nodeStore";
-import { GHOST_BTN_CLS, StatusBanner } from "@/designsystem";
 import { DisconnectedCard, formatBytes } from "@/shared/node/DisconnectedCard";
+import { useNodeStore } from "@/store/nodeStore";
 import { R2MediaSettingsCard } from "./R2MediaSettingsCard";
 
 /**
- * 设置分区：Cloudflare R2 媒体中转与图库存储（直连总插座 `/api/v1/media/*`）。
+ * 应用数据 · 媒体中转与管理（独立模块 `features/data`，仅保留唯一只读大图灯箱白名单）。
  */
 export function MediaSection() {
   const client = useNodeStore((s) => s.client);
@@ -141,6 +144,7 @@ export function MediaSection() {
         )}
       </CardGroup>
 
+      {/* 白名单：只读图片大图灯箱 */}
       <ModalDialog
         open={previewTarget !== null}
         onClose={() => setPreviewTarget(null)}
@@ -214,7 +218,9 @@ export function MediaSection() {
                       <span className="text-[var(--mio-text-muted)]">时间</span>
                       <span className="text-[var(--mio-text)]">
                         {previewInfo?.time ?? previewTarget.time
-                          ? new Date((previewInfo?.time ?? previewTarget.time) as number).toLocaleString()
+                          ? new Date(
+                              (previewInfo?.time ?? previewTarget.time) as number,
+                            ).toLocaleString()
                           : "—"}
                       </span>
                     </div>

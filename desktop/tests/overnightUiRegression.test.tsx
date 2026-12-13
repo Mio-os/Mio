@@ -13,7 +13,10 @@ import {
 import { resolveProviderBrandAsset } from "@/designsystem/icons/providerBrandAssets";
 import { AssistantsSection } from "@/features/assistant/AssistantsSection";
 import { PetBehaviorEngine } from "@/features/pets/core/petBehaviorEngine";
+import { PreferencesSection } from "@/features/settings/PreferencesSection";
 import { PluginsSection } from "@/features/tools/PluginsSection";
+import { ToolsHubSection } from "@/features/tools/ToolsHubSection";
+import { SETTINGS_ROUTE_TREE } from "@/shell/routeRegistry";
 import { SettingsPage } from "@/shell/SettingsPage";
 import { hasUploadedAssistantAvatar } from "@/shared/media/assistantAvatar";
 import { useChatStore } from "@/store/chatStore";
@@ -314,5 +317,112 @@ describe("过夜全量 UI 缺陷根治回归测试（Sweep A/B/C）", () => {
     await waitFor(() => expect(screen.queryByText("新建通用模型提供商")).not.toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: /返回/ }));
     await waitFor(() => expect(screen.getByText("新建通用模型提供商")).toBeInTheDocument());
+  });
+
+  it("设置路由树严格保持安卓 5 大顶层分组且深度 ≤ 2，通用设置首项为颜色模式", () => {
+    expect(SETTINGS_ROUTE_TREE.map((g) => g.label)).toEqual([
+      "通用设置",
+      "服务配置",
+      "功能配置",
+      "应用数据",
+      "功能调试",
+    ]);
+    expect(SETTINGS_ROUTE_TREE[0]?.children?.[0]?.label).toBe("颜色模式");
+    expect(SETTINGS_ROUTE_TREE[0]?.children?.[0]?.section).toBe("color_mode");
+    expect(SETTINGS_ROUTE_TREE[0]?.children?.[1]?.label).toBe("偏好设置");
+    expect(SETTINGS_ROUTE_TREE[1]?.children?.some((c) => c.label === "助手")).toBe(true);
+    expect(SETTINGS_ROUTE_TREE[2]?.children?.[0]?.label).toBe("工具集合");
+
+    // 严禁任何三级 children 嵌套
+    for (const group of SETTINGS_ROUTE_TREE) {
+      for (const child of group.children ?? []) {
+        expect(child.children).toBeUndefined();
+      }
+    }
+  });
+
+  it("偏好设置内联展示安卓 5 大分层，创建自定义主题在右侧原位展开且零弹窗", async () => {
+    useNavStore.setState({ settingsSection: "preferences", settingsSubTab: null });
+    const onCreateLabelChange = vi.fn();
+    const { rerender, container } = render(
+      <PreferencesSection createSignal={0} onCreateLabelChange={onCreateLabelChange} />,
+    );
+
+    for (const label of ["外观", "聊天", "布局", "通用", "调试"]) {
+      expect(screen.getByRole("tab", { name: label })).toBeInTheDocument();
+    }
+    expect(onCreateLabelChange).toHaveBeenCalledWith("新建自定义主题");
+
+    // 触发新建信号 -> 原位展开自定义主题表单，不渲染模态背景层
+    rerender(<PreferencesSection createSignal={1} onCreateLabelChange={onCreateLabelChange} />);
+    await waitFor(() => expect(screen.getByText("新建自定义主题")).toBeInTheDocument());
+    expect(container.querySelector(".mio-modal-backdrop")).toBeNull();
+    expect(onCreateLabelChange).toHaveBeenLastCalledWith(null);
+
+    fireEvent.click(screen.getByRole("button", { name: "返回外观" }));
+    await waitFor(() => expect(screen.queryByText("种子颜色（Google M3 HCT）")).not.toBeInTheDocument());
+  });
+
+  it("工具集合 4 大分段均在右侧二次分栏（左可选列表 + 右主工作区），零弹窗切换", async () => {
+    const mockClient = {
+      listToolCatalog: vi.fn().mockResolvedValue([
+        {
+          name: "workenv_read_file",
+          group: "workenv",
+          description: "读取文件",
+          source: "LOCAL",
+        },
+      ]),
+      getToolDescriptions: vi.fn().mockResolvedValue({}),
+      getToolSettings: vi.fn().mockResolvedValue({
+        disabledGroups: [],
+        toolDescOverrides: {},
+        mcpLongTaskServerIds: [],
+      }),
+      listMcpServers: vi.fn().mockResolvedValue([]),
+      getMcpRuntimeSnapshot: vi.fn().mockResolvedValue({
+        connectionStates: {},
+        serverStatuses: {},
+        cachedToolCounts: {},
+        cachedTools: [],
+      }),
+      getMcpOAuthState: vi.fn().mockResolvedValue({ authorizedServerIds: [] }),
+      listWebSearchServices: vi.fn().mockResolvedValue([]),
+      listPlugins: vi.fn().mockResolvedValue([]),
+      listPluginRuntimeStatuses: vi.fn().mockResolvedValue([]),
+    } as unknown as MioBackendClient;
+
+    useNavStore.setState({ settingsSection: "tools", settingsSubTab: null });
+    useNodeStore.setState({
+      client: mockClient,
+      activeNodeId: "n-tools",
+      serverInfo: {
+        name: "mio",
+        version: "1.0",
+        capabilities: ["web_search", "plugins"],
+      } as never,
+    });
+    const onCreateLabelChange = vi.fn();
+    render(<ToolsHubSection createSignal={0} onCreateLabelChange={onCreateLabelChange} />);
+
+    for (const label of ["本地工具", "MCP 服务", "联网搜索", "插件管理"]) {
+      expect(screen.getByRole("tab", { name: label })).toBeInTheDocument();
+    }
+    await waitFor(() => expect(screen.getAllByText("工作环境").length).toBeGreaterThan(0));
+    fireEvent.click(screen.getByRole("button", { name: /工作环境/ }));
+    await waitFor(() => expect(screen.getByText("workenv_read_file")).toBeInTheDocument());
+    expect(onCreateLabelChange).toHaveBeenLastCalledWith(null);
+
+    fireEvent.click(screen.getByRole("tab", { name: "MCP 服务" }));
+    await waitFor(() => expect(screen.getByText("MCP 服务（0）")).toBeInTheDocument());
+    expect(onCreateLabelChange).toHaveBeenLastCalledWith("新建 MCP 服务");
+
+    fireEvent.click(screen.getByRole("tab", { name: "联网搜索" }));
+    await waitFor(() => expect(screen.getByText("搜索引擎（0）")).toBeInTheDocument());
+    expect(onCreateLabelChange).toHaveBeenLastCalledWith("新建搜索引擎");
+
+    fireEvent.click(screen.getByRole("tab", { name: "插件管理" }));
+    await waitFor(() => expect(screen.getByText("已安装插件（0）")).toBeInTheDocument());
+    expect(onCreateLabelChange).toHaveBeenLastCalledWith("安装插件");
   });
 });

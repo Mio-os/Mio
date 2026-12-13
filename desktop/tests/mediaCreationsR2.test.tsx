@@ -5,7 +5,7 @@ import { useCreationStore } from "@/features/creation/creationStore";
 import {
   R2MediaSettingsCard,
   resetR2MediaDraftsForTest,
-} from "@/features/settings/sections/R2MediaSettingsCard";
+} from "@/features/data/R2MediaSettingsCard";
 import { startRealSidecar, type RunningSidecar } from "./helpers/sidecarHarness";
 
 // 两张不同像素的合法 1x1 PNG（确保 SHA-256 内容寻址 reference 互不相同）
