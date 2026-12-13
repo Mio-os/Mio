@@ -3,6 +3,8 @@ package com.mine.mio.feature.pets.pack
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
+import com.mine.mio.core.pets.pack.BuiltInGhostCatPath
+import com.mine.mio.core.pets.pack.BuiltInNeonCatPath
 import com.mine.mio.core.pets.pack.LoadedPetPack
 import com.mine.mio.core.pets.pack.PetPackEntry
 import com.mine.mio.core.pets.pack.PetPackFileRepository
@@ -23,16 +25,26 @@ internal class PetPackStore(
 
     private val repo = PetPackFileRepository(root)
     val builtInEntry: PetPackEntry get() = repo.builtInEntry
+    val builtInEntries: List<PetPackEntry> get() = repo.builtInEntries
 
     suspend fun installed(): List<PetPackEntry> = repo.installed()
 
     suspend fun load(path: String?, targetEdgePx: Int): LoadedPetPack<Bitmap> = withContext(Dispatchers.IO) {
         val resolvedEdge = targetEdgePx.coerceIn(MinRenderEdgePx, MaxRenderEdgePx)
         val descriptor = repo.resolveDescriptor(path)
-            ?: return@withContext BuiltInMioPack.generate(builtInEntry, resolvedEdge)
+            ?: return@withContext generateBuiltInPack(path, resolvedEdge)
         val manifest = parsePetPackDescriptor(descriptor, verifyFiles = true)
         val entry = PetPackEntry(requireNotNull(path), manifest.name, builtIn = false, clipCount = manifest.clips.size)
         decodeExternalPetPack(descriptor, manifest, entry, resolvedEdge)
+    }
+
+    private fun generateBuiltInPack(path: String?, edgePx: Int): LoadedPetPack<Bitmap> {
+        val entry = builtInEntries.firstOrNull { it.path == path } ?: builtInEntry
+        return when (entry.path) {
+            BuiltInNeonCatPath -> BuiltInNeonCatPack.generate(entry, edgePx)
+            BuiltInGhostCatPath -> BuiltInGhostCatPack.generate(entry, edgePx)
+            else -> BuiltInMioPack.generate(entry, edgePx)
+        }
     }
 
     suspend fun import(uri: Uri): String = withContext(Dispatchers.IO) {

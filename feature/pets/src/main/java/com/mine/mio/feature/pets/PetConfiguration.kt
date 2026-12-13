@@ -7,6 +7,7 @@ import com.mine.mio.core.domain.repository.PetSettingsRepository
 import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.pets.engine.PetPackSession
+import com.mine.mio.core.pets.pack.BuiltInPackPath
 import com.mine.mio.core.pets.pack.PetPackEntry
 import com.mine.mio.core.pets.pack.selectedPack
 import com.mine.mio.feature.pets.overlay.PetOverlayController
@@ -57,7 +58,7 @@ internal class PetConfiguration(
                     throw e
                 } catch (e: Exception) {
                     MineLog.w("Pets", "无法读取桌宠动画包列表", e)
-                    packs.value = listOf(store.builtInEntry)
+                    packs.value = store.builtInEntries
                 }
             }
         }
@@ -76,7 +77,7 @@ internal class PetConfiguration(
 
     suspend fun use(entry: PetPackEntry) = packAccess.withLock {
         require(entry in packs.value.orEmpty()) { "动画包已不可用" }
-        preferences.selectModel(if (entry.builtIn) null else entry.path)
+        preferences.selectModel(if (entry.path == BuiltInPackPath) null else entry.path)
     }
 
     suspend fun delete(entry: PetPackEntry) = packAccess.withLock {
