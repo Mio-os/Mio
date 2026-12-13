@@ -3,7 +3,7 @@ import { useShallow } from "zustand/react/shallow";
 import { getShellCapabilities } from "@/api/capabilities";
 import { getLocalSidecarStatus } from "@/api/localSidecar";
 import { ToastHost } from "@/designsystem";
-import { DesktopFolderFrame } from "./DesktopFolderFrame";
+import { ShellFrameHost } from "./ShellFrameHost";
 import { ChatPage } from "@/features/chat/ChatPage";
 import { ChatTopBarLeftActions, ChatTopBarRightActions } from "@/features/chat/ChatTopBarActions";
 import { ChatSidebar } from "@/features/chat/sidebar/ChatSidebar";
@@ -263,7 +263,7 @@ export function AppShell() {
 
   return (
     <>
-      <DesktopFolderFrame
+      <ShellFrameHost
       activePage={activePage}
       onSelectPage={setActivePage}
       onPrefetchPage={handlePrefetchPage}
@@ -416,7 +416,7 @@ export function AppShell() {
         )}
 
       </div>
-    </DesktopFolderFrame>
+    </ShellFrameHost>
     <InAppPetHost />
     <ToastHost />
     </>

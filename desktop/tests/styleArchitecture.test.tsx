@@ -1,0 +1,118 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  applyMioThemeToDocument,
+  composeSurfacePack,
+  DEFAULT_STYLE_KIT_ID,
+  resolveStyleKit,
+  resolveSurfaceMaterialPack,
+  SURFACE_SLOTS,
+  type StyleKitDefinition,
+} from "@/designsystem";
+import { PreferenceVisualPanel } from "@/features/settings/PreferenceVisualPanel";
+import { ShellFrameHost } from "@/shell/ShellFrameHost";
+import { useThemeStore } from "@/store/themeStore";
+
+describe("桌面端三层正交 UI 架构（骨相 StyleKit × 面料 SurfacePack × 色彩）", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    useThemeStore.getState().reloadFromStorage();
+  });
+
+  it("纯函数合成器 composeSurfacePack 按骨相拓扑合成投影与透光权限，内嵌槽强制零模糊", () => {
+    const fluidKit = resolveStyleKit(DEFAULT_STYLE_KIT_ID);
+    const glassPack = resolveSurfaceMaterialPack("glass", false);
+    const composed = composeSurfacePack(glassPack, fluidKit);
+
+    expect(composed.packId).toBe("glass");
+    expect(composed.styleKitId).toBe("mio_fluid");
+    expect(composed.canvasMode).toBe("ambient");
+
+    // 透光槽消费毛玻璃模糊 + 骨相对应投影
+    expect(composed.slots.panel.blurPx).toBe(24);
+    expect(composed.slots.panel.shadow).toBe("var(--mio-highlight-top)");
+    expect(composed.slots.card.blurPx).toBe(20);
+    expect(composed.slots.card.shadow).toBe("var(--mio-highlight-top), var(--mio-shadow-card)");
+    expect(composed.slots.float.blurPx).toBe(26);
+    expect(composed.slots.float.shadow).toBe("var(--mio-highlight-top), var(--mio-shadow-float)");
+    expect(composed.slots.pill.shadow).toBe("var(--mio-highlight-top), var(--mio-shadow-pill)");
+
+    // 实底/内嵌槽强制零模糊且零投影
+    for (const slot of ["inset", "thinking", "codeBlock"] as const) {
+      expect(composed.slots[slot].blurPx).toBe(0);
+      expect(composed.slots[slot].saturatePct).toBeUndefined();
+      expect(composed.slots[slot].shadow).toBe("none");
+    }
+
+    // 改变槽位拓扑（例如把 card 声明为平铺实底）时无需任何 kit×pack 特判即可自动生效
+    const flatCardKit: StyleKitDefinition = {
+      ...fluidKit,
+      slotTopology: {
+        ...fluidKit.slotTopology,
+        card: { elevation: "none", translucency: "opaque" },
+      },
+    };
+    const flatComposed = composeSurfacePack(glassPack, flatCardKit);
+    expect(flatComposed.slots.card.blurPx).toBe(0);
+    expect(flatComposed.slots.card.shadow).toBe("none");
+    expect(flatComposed.slots.card.bg).toBe(glassPack.slots.card.opaqueBg);
+  });
+
+  it("细颗粒与纯色面料在所有 9 槽均零模糊，且由 CSS 变量真实派发纸纹贴图与圆角/动效刻度", () => {
+    applyMioThemeToDocument("claude", "light", "grain", null, "tonal_spot", "standard", "mio_fluid");
+    const root = document.documentElement;
+
+    expect(root.dataset.styleKit).toBe("mio_fluid");
+    expect(root.dataset.shellVariant).toBe("folder_frame");
+    expect(root.dataset.surfacePack).toBe("grain");
+    expect(root.dataset.surfaceCanvas).toBe("grain");
+    expect(root.style.getPropertyValue("--mio-radius-lg")).toBe("16px");
+    expect(root.style.getPropertyValue("--mio-press-duration")).toBe("160ms");
+    expect(root.style.getPropertyValue("--mio-press-scale")).toBe("0.97");
+    expect(root.style.getPropertyValue("--mio-slot-card-backdrop")).toBe("none");
+    expect(root.style.getPropertyValue("--mio-slot-card-grain-image")).toContain("data:image/svg+xml");
+    expect(root.style.getPropertyValue("--mio-slot-inset-grain-image")).toBe("none");
+
+    applyMioThemeToDocument("claude", "dark", "clean", null, "tonal_spot", "standard", "mio_fluid");
+    expect(root.dataset.surfaceCanvas).toBe("solid");
+    expect(root.style.getPropertyValue("--mio-slot-card-grain-image")).toBe("none");
+
+    for (const slot of SURFACE_SLOTS) {
+      const cleanSpec = composeSurfacePack(
+        resolveSurfaceMaterialPack("clean", true),
+        resolveStyleKit("mio_fluid"),
+      ).slots[slot];
+      expect(cleanSpec.blurPx).toBe(0);
+    }
+  });
+
+  it("老存储键 mio.desktop.theme.surface 无缝继承，且切换表面材质包不覆写骨相设置", () => {
+    localStorage.setItem("mio.desktop.theme.surface", "grain");
+    useThemeStore.getState().reloadFromStorage();
+
+    expect(useThemeStore.getState().styleKitId).toBe("mio_fluid");
+    expect(useThemeStore.getState().surfacePackId).toBe("grain");
+
+    render(<PreferenceVisualPanel creatingTheme={false} onCreatingThemeChange={() => {}} />);
+    expect(screen.getByText("界面风格")).toBeTruthy();
+    expect(screen.getByText("Mio 流体画框")).toBeTruthy();
+    expect(screen.getByText("表面材质包")).toBeTruthy();
+
+    const surfaceLabel = screen.getByText("表面材质包");
+    const surfaceRow = surfaceLabel.parentElement?.parentElement;
+    expect(surfaceRow).toBeTruthy();
+    fireEvent.click(within(surfaceRow!).getByRole("tab", { name: "纯色" }));
+    expect(useThemeStore.getState().surfacePackId).toBe("clean");
+    expect(useThemeStore.getState().styleKitId).toBe("mio_fluid");
+    expect(localStorage.getItem("mio.desktop.theme.surface")).toBe("clean");
+  });
+
+  it("ShellFrameHost 按当前骨相 shellVariant 真实派发外壳并渲染子舞台", () => {
+    render(
+      <ShellFrameHost activePage="chat" onSelectPage={() => {}}>
+        <div data-testid="shell-stage-child">主舞台内容</div>
+      </ShellFrameHost>,
+    );
+    expect(screen.getByTestId("shell-stage-child").textContent).toBe("主舞台内容");
+  });
+});

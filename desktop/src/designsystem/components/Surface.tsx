@@ -23,10 +23,11 @@ export type SurfaceTag =
   | "pre"
   | "span"
   | "button";
-export type SurfaceRadius = "none" | "sm" | "md" | "lg" | "xl" | "pill";
+export type SurfaceRadius = "none" | "xs" | "sm" | "md" | "lg" | "xl" | "pill";
 
 const RADIUS_CLASS_MAP: Record<SurfaceRadius, string> = {
   none: "",
+  xs: "rounded-[var(--mio-radius-xs)]",
   sm: "rounded-[var(--mio-radius-sm)]",
   md: "rounded-[var(--mio-radius-md)]",
   lg: "rounded-[var(--mio-radius-lg)]",

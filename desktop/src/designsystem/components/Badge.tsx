@@ -41,7 +41,7 @@ export function Badge({
   return (
     <span
       className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap ${
-        pill ? "rounded-[var(--mio-radius-pill)]" : "rounded-[6px]"
+        pill ? "rounded-[var(--mio-radius-pill)]" : "rounded-[var(--mio-radius-xs)]"
       } ${TONE_CLS[tone]} ${SIZE_CLS[size]} ${mono ? "font-mono" : ""} ${className}`.trim()}
       {...rest}
     >

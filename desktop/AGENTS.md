@@ -18,6 +18,7 @@ pnpm build      # 生产构建校验
    - `designsystem/` 绝对纯净：禁引 `shell`/`store`/`features`/`api`/`shared` 及 `@tauri-apps/*`。
    - `shared/` 禁反向依赖 `shell/` 或 `features/`；`features/<A>` 严禁跨模块引用 `features/<B>`。
    - **资源统一总出口**：外部模块一律从 `@/designsystem` 与 `@/shared` 总出口导入（禁穿透子路径）；静态资源路径走 `assetRegistry`；字体/渐变/层级/色板全部归口 `designsystem/theme/`。
+   - **三层正交外观底座（骨相 × 面料 × 色彩）**：`designsystem/theme/styleKits.ts` 声明纯数据骨相（外壳变体、圆角/动效刻度与 9 槽 `elevation/translucency` 拓扑），`surfaceEngine.ts` 只声明纯光学面料并通过纯函数 `composeSurfacePack` 零特判合成，窗口外壳由 `shell/ShellFrameHost.tsx` 按 `shellVariant` 派发；严禁假抽象、死变量或跨层覆写。
    - **唯一原语派发**：全站按钮、表单、材质槽统一使用 `<Button>` / `<ButtonLabel>`、`<TextInput>` / `<TextArea>` / `<Select>` / `<Slider>` / `<Checkbox>`、`<Surface>`（禁止散落旧 `*_CLS` 字符串常量或裸 `.mio-slot-*` 类名）。
    - **状态精准订阅**：禁止无 selector 裸调 `useXxxStore()` 全量订阅（统一使用 selector 或 `useShallow`）。
    - 设置与业务模块严禁使用弹窗编辑（`ModalDialog` 仅白名单只读图片灯箱），采用主从双栏 / 就地编辑；设置导航树严格最多 2 级。

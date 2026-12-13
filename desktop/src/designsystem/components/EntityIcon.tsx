@@ -42,7 +42,7 @@ export function EntityIcon({
   accent = false,
   className = "",
 }: EntityIconProps) {
-  const radiusClass = shape === "circle" ? "rounded-full" : "rounded-[12px]";
+  const radiusClass = shape === "circle" ? "rounded-full" : "rounded-[var(--mio-radius-md)]";
   const fontSize = Math.round(size * 0.44);
   const imgSrc = image?.trim() || "";
   const isImageUrl = /^(https?:\/\/|data:image\/|blob:|\/)/i.test(imgSrc);

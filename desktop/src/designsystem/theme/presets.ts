@@ -1,11 +1,20 @@
 import { generateM3Palette, type M3SchemeVariant } from "./m3Generator";
-import { applySurfacePackToDocument } from "./surfaceEngine";
+import {
+  applyComposedSurfaceToDocument,
+  composeSurfacePack,
+  resolveSurfaceMaterialPack,
+  type SurfacePackId,
+} from "./surfaceEngine";
+import {
+  applyStyleKitToDocument,
+  DEFAULT_STYLE_KIT_ID,
+  resolveStyleKit,
+  type StyleKitId,
+} from "./styleKits";
 import { applyInkPackToDocument, type InkPackId } from "./inkEngine";
-import { TOP_BAR_HEIGHT_PX } from "./layers";
 
 export type ThemePresetId = "claude" | "macaron" | "pine_ink" | "inkstone";
 export type ColorMode = "system" | "light" | "dark";
-export type SurfaceStyle = "glass" | "grain" | "clean";
 
 export interface MioPalette {
   bg: string;
@@ -250,10 +259,11 @@ export const THEME_PRESET_LIST: ThemePresetDefinition[] = [
 export function applyMioThemeToDocument(
   presetId: ThemePresetId,
   colorMode: ColorMode,
-  surfaceStyle: SurfaceStyle,
+  surfacePackId: SurfacePackId,
   customSeedHex: string | null = null,
   m3Variant: M3SchemeVariant = "tonal_spot",
   inkPackId: InkPackId = "standard",
+  styleKitId: StyleKitId = DEFAULT_STYLE_KIT_ID,
 ) {
   const root = document.documentElement;
   const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -264,10 +274,11 @@ export function applyMioThemeToDocument(
     : isDark
       ? preset.dark
       : preset.light;
+  const styleKit = resolveStyleKit(styleKitId);
+  const materialPack = resolveSurfaceMaterialPack(surfacePackId, isDark);
 
   root.dataset.theme = customSeedHex ? "custom_m3" : presetId;
   root.dataset.mode = isDark ? "dark" : "light";
-  root.dataset.surface = surfaceStyle;
   root.style.colorScheme = isDark ? "dark" : "light";
 
   root.style.setProperty("--mio-bg", p.bg);
@@ -290,9 +301,9 @@ export function applyMioThemeToDocument(
   root.style.setProperty("--mio-danger-fg", p.onDanger);
   root.style.setProperty("--mio-danger-soft", p.dangerContainer);
   root.style.setProperty("--mio-success", p.success);
-  root.style.setProperty("--mio-top-bar-inset", `${TOP_BAR_HEIGHT_PX}px`);
 
-  // 全局材质槽与文字墨水包同步派发（零组件重渲染即时生效）
-  applySurfacePackToDocument(surfaceStyle, isDark);
+  // 三层正交同步派发：骨相刻度 + （面料 × 骨相拓扑）合成材质 + 文字墨水包
+  applyStyleKitToDocument(styleKit);
+  applyComposedSurfaceToDocument(composeSurfacePack(materialPack, styleKit));
   applyInkPackToDocument(inkPackId, isDark);
 }

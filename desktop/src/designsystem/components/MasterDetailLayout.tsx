@@ -85,7 +85,8 @@ export function MasterDetailLayout({
         <Surface
           as="section"
           slot="card"
-          className={`flex min-h-[260px] w-full flex-col overflow-hidden rounded-[15px] ${className ?? ""}`.trim()}
+          radius="lg"
+          className={`flex min-h-[260px] w-full flex-col overflow-hidden ${className ?? ""}`.trim()}
         >
           <EmptyState
             size="panel"
@@ -107,7 +108,7 @@ export function MasterDetailLayout({
       className={`grid grid-cols-1 items-start gap-4 md:grid-cols-[var(--mio-md-left)_minmax(0,1fr)] ${className ?? ""}`}
     >
       <div className="relative min-w-0 md:sticky md:top-0">
-        <Surface as="section" slot="card" className="flex min-w-0 flex-col overflow-hidden rounded-[15px]">
+        <Surface as="section" slot="card" radius="lg" className="flex min-w-0 flex-col overflow-hidden">
           <div className="flex min-h-[42px] items-center justify-between gap-2 border-b border-[var(--mio-hairline)] px-3.5 py-2">
             <h3 className="m-0 truncate text-[12px] font-semibold tracking-[0.01em] text-[var(--mio-text-muted)]">
               {listTitle}
@@ -157,7 +158,7 @@ export function MasterDetailLayout({
         {hasDetail ? (
           detailContent
         ) : (
-          <Surface as="section" slot="card" className="flex min-h-[260px] w-full flex-col overflow-hidden rounded-[15px]">
+          <Surface as="section" slot="card" radius="lg" className="flex min-h-[260px] w-full flex-col overflow-hidden">
             <EmptyState size="panel" icon={emptyIcon} label={emptyLabel} />
           </Surface>
         )}

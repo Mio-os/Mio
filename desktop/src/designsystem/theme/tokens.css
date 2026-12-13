@@ -37,12 +37,14 @@
   --mio-flow-thinking: #7c5cbf;
   --mio-flow-subagent: #0f766e;
 
-  /* 2. 异形画框与顶栏几何（与 designsystem/theme/layers.ts 保持单源同步） */
+  /* 2. 外壳画框与顶栏几何（由 styleKits.ts 按当前骨相实时同步） */
   --mio-folder-trough: color-mix(in srgb, var(--mio-text) 13%, var(--mio-surface-container));
   --mio-frame-border: color-mix(in srgb, var(--mio-border) 82%, transparent);
   --mio-top-bar-inset: 54px;
+  --mio-frame-outer-radius: 20px;
 
-  /* 3. 统一圆角刻度（sm 控件 / md 卡片 / lg 大容器 / xl 浮窗 / pill 胶囊） */
+  /* 3. 统一圆角刻度（xs 徽标/小钮 / sm 控件 / md 卡片 / lg 大容器 / xl 浮窗 / pill 胶囊，由 styleKits.ts 同步） */
+  --mio-radius-xs: 6px;
   --mio-radius-sm: 9px;
   --mio-radius-md: 12px;
   --mio-radius-lg: 16px;
@@ -65,8 +67,11 @@
   --mio-icon-lg: 20px;
   --mio-icon-xl: 22px;
 
-  /* 6. 交互缓动曲线（Emil Kowalski 干脆 ease-out） */
+  /* 6. 交互缓动与动效刻度（由 styleKits.ts 按当前骨相实时同步） */
   --mio-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --mio-press-duration: 160ms;
+  --mio-press-scale: 0.97;
+  --mio-view-fade-duration: 165ms;
 
   /* 7. 控件专属语义色阶：内凹表单底、发丝分隔线、分段轨道与悬停填充 */
   --mio-hairline: color-mix(in srgb, var(--mio-border) 68%, transparent);
@@ -94,6 +99,7 @@
   --mio-shadow-float:
     0 2px 6px rgba(20, 18, 15, 0.06),
     0 16px 40px -12px rgba(20, 18, 15, 0.14);
+  --mio-shadow-pill: 0 2px 10px -2px rgba(20, 18, 15, 0.08);
   --mio-shadow-control: var(--mio-highlight-top), 0 1px 3px rgba(0, 0, 0, 0.14);
   --mio-shadow-icon: var(--mio-highlight-top), 0 1px 4px rgba(0, 0, 0, 0.08);
   --mio-shadow-accent-btn:
@@ -128,4 +134,5 @@
   --mio-shadow-float:
     0 4px 12px rgba(0, 0, 0, 0.36),
     0 20px 48px -12px rgba(0, 0, 0, 0.65);
+  --mio-shadow-pill: 0 2px 10px -2px rgba(0, 0, 0, 0.28);
 }
