@@ -1,15 +1,62 @@
+import type { ReactNode } from "react";
+import { AppIcons, type AppIconName } from "../icons/AppIcons";
+
 interface EmptyStateProps {
   label?: string;
+  /** 可选原版 Mio 矢量图标（用于整块画布空态稳住视觉重心） */
+  icon?: AppIconName;
+  /** `compact` 用于卡片内部小空态；`panel` 用于整页/大容器主空态画布 */
+  size?: "compact" | "panel";
+  /** 可选克制次级操作或状态胶囊 */
+  action?: ReactNode;
   className?: string;
 }
 
 /** 统一空态组件（1:1 对齐安卓 `EmptyStateHint`：默认「暂无」，盒内上下左右双轴居中）。 */
-export function EmptyState({ label = "暂无", className = "" }: EmptyStateProps) {
+export function EmptyState({
+  label = "暂无",
+  icon,
+  size = "compact",
+  action,
+  className = "",
+}: EmptyStateProps) {
+  const Icon = icon ? AppIcons[icon] : null;
+
+  if (size === "panel") {
+    return (
+      <div
+        className={`flex min-h-[248px] w-full flex-1 select-none flex-col items-center justify-center gap-3 px-6 py-14 text-center ${className}`.trim()}
+      >
+        {Icon && (
+          <span className="flex h-12 w-12 items-center justify-center rounded-[14px] border border-[var(--mio-accent)]/15 bg-[var(--mio-accent-soft)]/30 text-[var(--mio-accent)]/85">
+            <Icon className="h-[22px] w-[22px]" />
+          </span>
+        )}
+        <span className="text-[13.5px] font-medium tracking-[0.01em] text-[var(--mio-text-muted)]">
+          {label}
+        </span>
+        {action && <div className="mt-0.5 flex items-center justify-center">{action}</div>}
+      </div>
+    );
+  }
+
+  if (!Icon && !action) {
+    return (
+      <div
+        className={`flex min-h-[44px] w-full flex-1 select-none items-center justify-center text-center text-[13px] text-[var(--mio-text-muted)] ${className}`.trim()}
+      >
+        {label}
+      </div>
+    );
+  }
+
   return (
     <div
-      className={`flex min-h-[44px] w-full flex-1 select-none items-center justify-center text-center text-[13px] text-[var(--mio-text-muted)] ${className}`.trim()}
+      className={`flex min-h-[44px] w-full flex-1 select-none flex-col items-center justify-center gap-2 text-center text-[13px] text-[var(--mio-text-muted)] ${className}`.trim()}
     >
-      {label}
+      {Icon && <Icon className="h-4 w-4 text-[var(--mio-text-muted)]/75" />}
+      <span>{label}</span>
+      {action && <div className="mt-0.5 flex items-center justify-center">{action}</div>}
     </div>
   );
 }

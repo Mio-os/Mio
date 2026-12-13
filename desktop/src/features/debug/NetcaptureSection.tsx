@@ -4,7 +4,6 @@ import {
   CardGroup,
   ConfirmDialog,
   DetailPanelHeader,
-  EmptyState,
   GHOST_BTN_CLS,
   ListRow,
   MasterDetailLayout,
@@ -102,6 +101,12 @@ export function NetcaptureSection() {
       <MasterDetailLayout
         leftWidth={270}
         listTitle={`网络抓包（${logs.length}）`}
+        emptyIcon="Heartbeat"
+        emptyAction={
+          <button type="button" onClick={() => void reload()} className={GHOST_BTN_CLS}>
+            刷新
+          </button>
+        }
         listTitleAction={
           <div className="flex items-center gap-1.5">
             <button type="button" onClick={() => void reload()} className={GHOST_BTN_CLS}>
@@ -214,11 +219,7 @@ export function NetcaptureSection() {
                 </pre>
               )}
             </CardGroup>
-          ) : (
-            <CardGroup>
-              <EmptyState className="py-12" />
-            </CardGroup>
-          )
+          ) : null
         }
       />
 

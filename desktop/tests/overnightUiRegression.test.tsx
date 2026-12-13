@@ -62,7 +62,7 @@ describe("过夜全量 UI 缺陷根治回归测试（Sweep A/B/C）", () => {
     ]);
 
     // 空对象 {} 同样安全归一并渲染空态，无任何红色报错横幅
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = String(input);
       if (url.endsWith("/api/v1/plugins/runtime-status")) {
         return new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } });
@@ -76,7 +76,8 @@ describe("过夜全量 UI 缺陷根治回归测试（Sweep A/B/C）", () => {
     useNodeStore.setState({ client });
     render(<PluginsSection createSignal={0} />);
     await waitFor(() => {
-      expect(screen.getByText("已安装插件（0）")).toBeTruthy();
+      expect(fetchSpy.mock.calls.length).toBeGreaterThanOrEqual(2);
+      expect(screen.getAllByText("暂无")).toHaveLength(1);
     });
     expect(screen.queryByText(/not iterable/i)).toBeNull();
   });
@@ -414,7 +415,9 @@ describe("过夜全量 UI 缺陷根治回归测试（Sweep A/B/C）", () => {
       } as never,
     });
     const onCreateLabelChange = vi.fn();
-    render(<ToolsHubSection createSignal={0} onCreateLabelChange={onCreateLabelChange} />);
+    const { rerender } = render(
+      <ToolsHubSection createSignal={0} onCreateLabelChange={onCreateLabelChange} />,
+    );
 
     for (const label of ["本地工具", "MCP 服务", "联网搜索", "插件管理"]) {
       expect(screen.getByRole("tab", { name: label })).toBeInTheDocument();
@@ -424,16 +427,23 @@ describe("过夜全量 UI 缺陷根治回归测试（Sweep A/B/C）", () => {
     await waitFor(() => expect(screen.getByText("workenv_read_file")).toBeInTheDocument());
     expect(onCreateLabelChange).toHaveBeenLastCalledWith(null);
 
+    // 列表为空时自动收拢为单一空态画布（仅 1 个「暂无」，杜绝左右双空箱）
     fireEvent.click(screen.getByRole("tab", { name: "MCP 服务" }));
-    await waitFor(() => expect(screen.getByText("MCP 服务（0）")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getAllByText("暂无")).toHaveLength(1));
+    expect(screen.queryByText("MCP 服务（0）")).not.toBeInTheDocument();
     expect(onCreateLabelChange).toHaveBeenLastCalledWith("新建 MCP 服务");
 
+    // 空态下触发新建：自动收起左空箱，直接铺开新建表单
+    rerender(<ToolsHubSection createSignal={1} onCreateLabelChange={onCreateLabelChange} />);
+    await waitFor(() => expect(screen.getByText("新建 MCP 服务")).toBeInTheDocument());
+    expect(screen.queryByText("暂无")).not.toBeInTheDocument();
+
     fireEvent.click(screen.getByRole("tab", { name: "联网搜索" }));
-    await waitFor(() => expect(screen.getByText("搜索引擎（0）")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getAllByText("暂无")).toHaveLength(1));
     expect(onCreateLabelChange).toHaveBeenLastCalledWith("新建搜索引擎");
 
     fireEvent.click(screen.getByRole("tab", { name: "插件管理" }));
-    await waitFor(() => expect(screen.getByText("已安装插件（0）")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getAllByText("暂无")).toHaveLength(1));
     expect(onCreateLabelChange).toHaveBeenLastCalledWith("安装插件");
   });
 });

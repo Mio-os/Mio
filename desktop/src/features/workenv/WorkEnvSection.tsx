@@ -6,7 +6,6 @@ import {
   CardGroup,
   ConfirmDialog,
   DetailPanelHeader,
-  EmptyState,
   FIELD_CLS,
   FieldLabel,
   GHOST_BTN_CLS,
@@ -163,6 +162,14 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
       <MasterDetailLayout
         leftWidth={256}
         listTitle={`脚本容器（${list.length}）`}
+        emptyIcon="WorkEnv"
+        emptyAction={
+          supportsContainer !== null ? (
+            <span className="rounded-full bg-[var(--mio-surface-container)] px-2.5 py-0.5 text-[11px] text-[var(--mio-text-muted)]">
+              {hasProot ? "PRoot" : supportsContainer ? "容器就绪" : "隔离目录"}
+            </span>
+          ) : undefined
+        }
         listTitleAction={
           supportsContainer !== null ? (
             <span className="rounded-full bg-[var(--mio-surface-container)] px-2 py-0.5 text-[10.5px] text-[var(--mio-text-muted)]">
@@ -311,11 +318,7 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
                 )}
               </div>
             </CardGroup>
-          ) : (
-            <CardGroup>
-              <EmptyState className="py-12" />
-            </CardGroup>
-          )
+          ) : null
         }
       />
 

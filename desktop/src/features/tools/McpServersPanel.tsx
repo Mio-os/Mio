@@ -207,6 +207,7 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
 
       <MasterDetailLayout
         listTitle={`MCP 服务（${servers.length}）`}
+        emptyIcon="Plugin"
         listTitleAction={
           servers.length > 0 ? (
             <button
@@ -255,11 +256,7 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
           );
         })}
         detailContent={
-          !draft ? (
-            <CardGroup>
-              <EmptyState className="py-12" />
-            </CardGroup>
-          ) : (
+          !draft ? null : (
             <CardGroup bodyClassName="flex flex-col gap-3.5">
               <DetailPanelHeader
                 leading={<AppIcons.Plugin className="h-5 w-5 text-[var(--mio-accent)]" />}

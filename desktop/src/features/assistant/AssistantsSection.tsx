@@ -198,6 +198,7 @@ export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
 
       <MasterDetailLayout
         listTitle={`助手（${list.length}）`}
+        emptyIcon="Assistant"
         listEmpty={list.length === 0}
         listContent={list.map((a) => (
           <ListRow
@@ -218,11 +219,7 @@ export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
           />
         ))}
         detailContent={
-          !draft ? (
-            <CardGroup>
-              <EmptyState className="py-12" />
-            </CardGroup>
-          ) : (
+          !draft ? null : (
             <CardGroup bodyClassName="flex flex-col gap-4">
               <DetailPanelHeader
                 leading={

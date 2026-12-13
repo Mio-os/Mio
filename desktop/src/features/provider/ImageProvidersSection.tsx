@@ -6,7 +6,6 @@ import {
   ConfirmDialog,
   DANGER_BTN_CLS,
   DetailPanelHeader,
-  EmptyState,
   EntityIcon,
   FIELD_CLS,
   FieldLabel,
@@ -226,6 +225,7 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
 
       <MasterDetailLayout
         listTitle={`图像渠道（${list.length}）`}
+        emptyIcon="Image"
         listEmpty={list.length === 0}
         listContent={list.map((item) => (
           <ListRow
@@ -243,11 +243,7 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
           />
         ))}
         detailContent={
-          !draft ? (
-            <CardGroup>
-              <EmptyState className="py-12" />
-            </CardGroup>
-          ) : (
+          !draft ? null : (
             <CardGroup bodyClassName="flex flex-col gap-3.5">
               <DetailPanelHeader
                 leading={
