@@ -43,8 +43,9 @@ export function getAppPageTitle(page: AppPage): string {
 }
 
 /**
- * 设置页嵌套路由树唯一注册表：
- * 统一承载节点 ID、中文标题、标准图标、能力显隐门槛与右上角 `+` 新建文案，消除多处分散常量。
+ * 设置页唯一两级路由树注册表（1:1 对齐安卓 5 大分组，严禁三级嵌套）：
+ * 一级分组：通用设置 / 服务配置 / 功能配置 / 应用数据 / 功能调试；
+ * 二级业务页内部的多渠道或分层（如偏好 5 档、提供商 5 渠道、提示注入 2 档、工具集合 4 档）由右侧 `SettingsSubTabs` 承载。
  */
 export interface SettingsRouteNode {
   readonly id: string;
@@ -52,164 +53,74 @@ export interface SettingsRouteNode {
   readonly icon: AppIconName;
   readonly section?: SettingsSectionId;
   readonly requiredCapability?: NodeCapability;
-  /** 若当前子页支持右上角统一 `+` 新建胶囊，声明其按钮文案 */
+  /** 默认右上角 `+` 新建胶囊文案（聚合页可按当前激活子页签动态覆盖） */
   readonly createLabel?: string;
+  /** 使用主从双栏且需要更宽内容列（1060px）的二级页标记 */
+  readonly wideLayout?: boolean;
   readonly children?: readonly SettingsRouteNode[];
 }
 
 export const SETTINGS_ROUTE_TREE: readonly SettingsRouteNode[] = [
   {
-    id: "group_appearance",
-    label: "外观",
-    icon: "Preference",
+    id: "group_general",
+    label: "通用设置",
+    icon: "Settings",
     children: [
-      {
-        id: "appearance_theme",
-        label: "主题配色",
-        icon: "Theme",
-        section: "appearance_theme",
-        createLabel: "新建自定义主题",
-      },
-      { id: "appearance_surface", label: "明暗与材质", icon: "Light", section: "appearance_surface" },
-      { id: "appearance_bg", label: "聊天背景", icon: "Image", section: "appearance_bg" },
-      { id: "appearance_font", label: "字体排版", icon: "Edit", section: "appearance_font" },
+      { id: "color_mode", label: "颜色模式", icon: "Light", section: "color_mode" },
+      { id: "preferences", label: "偏好设置", icon: "Preference", section: "preferences" },
+      { id: "global_config", label: "全局配置", icon: "ConfigBox", section: "global_config" },
     ],
   },
   {
-    id: "group_chat",
-    label: "聊天",
-    icon: "Chat",
-    children: [
-      { id: "chat_render", label: "内容渲染", icon: "Code", section: "chat_render" },
-      { id: "chat_display", label: "消息展示", icon: "ViewChat", section: "chat_display" },
-      { id: "chat_behavior", label: "交互与动效", icon: "Thinking", section: "chat_behavior" },
-    ],
-  },
-  {
-    id: "global_config",
-    label: "通用与启动",
-    icon: "ConfigBox",
-    section: "global_config",
-  },
-  {
-    id: "group_services",
-    label: "服务与模型",
+    id: "group_service",
+    label: "服务配置",
     icon: "Server",
     children: [
-      { id: "nodes", label: "服务器节点", icon: "Server", section: "nodes", createLabel: "新建服务器节点" },
       {
-        id: "group_providers",
+        id: "nodes",
+        label: "服务器节点",
+        icon: "Server",
+        section: "nodes",
+        createLabel: "新建服务器节点",
+        wideLayout: true,
+      },
+      {
+        id: "assistants",
+        label: "助手",
+        icon: "Assistant",
+        section: "assistants",
+        createLabel: "新建助手",
+        wideLayout: true,
+      },
+      {
+        id: "providers",
         label: "提供商",
         icon: "Model",
-        children: [
-          {
-            id: "providers_general",
-            label: "通用模型",
-            icon: "Model",
-            section: "providers_general",
-            createLabel: "新建通用模型提供商",
-          },
-          {
-            id: "providers_image",
-            label: "图像生成",
-            icon: "Image",
-            section: "providers_image",
-            requiredCapability: "creation",
-            createLabel: "新建图像生成渠道",
-          },
-          {
-            id: "providers_asr",
-            label: "语音识别",
-            icon: "Heartbeat",
-            section: "providers_asr",
-            requiredCapability: "voice",
-            createLabel: "新建语音识别渠道",
-          },
-          {
-            id: "providers_tts",
-            label: "语音合成",
-            icon: "Chat",
-            section: "providers_tts",
-            requiredCapability: "voice",
-            createLabel: "新建语音合成渠道",
-          },
-          {
-            id: "providers_video",
-            label: "视频生成",
-            icon: "Video",
-            section: "providers_video",
-            requiredCapability: "creation",
-            createLabel: "新建视频生成渠道",
-          },
-        ],
+        section: "providers",
+        createLabel: "新建通用模型提供商",
+        wideLayout: true,
       },
-      { id: "assistants", label: "角色卡", icon: "Assistant", section: "assistants", createLabel: "新建角色卡" },
       {
-        id: "group_prompts",
+        id: "prompts",
         label: "提示注入",
         icon: "Preset",
-        children: [
-          {
-            id: "prompts_presets",
-            label: "提示预设",
-            icon: "Preset",
-            section: "prompts_presets",
-            createLabel: "新建提示预设",
-          },
-          {
-            id: "prompts_regex",
-            label: "显示正则",
-            icon: "Layers",
-            section: "prompts_regex",
-            createLabel: "新建显示正则",
-          },
-        ],
+        section: "prompts",
+        createLabel: "新建提示预设",
+        wideLayout: true,
       },
     ],
   },
   {
-    id: "group_capabilities",
-    label: "能力与扩展",
+    id: "group_feature",
+    label: "功能配置",
     icon: "Plugin",
     children: [
       {
-        id: "group_tools",
-        label: "工具与 MCP",
+        id: "tools",
+        label: "工具集合",
         icon: "Tool",
-        children: [
-          {
-            id: "tools_mcp",
-            label: "MCP 服务",
-            icon: "Plugin",
-            section: "tools_mcp",
-            createLabel: "新建 MCP 服务",
-          },
-          { id: "tools_catalog", label: "本地工具", icon: "Tool", section: "tools_catalog" },
-          {
-            id: "tools_search",
-            label: "联网搜索",
-            icon: "Browser",
-            section: "tools_search",
-            requiredCapability: "web_search",
-            createLabel: "新建搜索引擎",
-          },
-          {
-            id: "tools_plugins",
-            label: "插件管理",
-            icon: "Layers",
-            section: "tools_plugins",
-            requiredCapability: "plugins",
-            createLabel: "安装插件",
-          },
-        ],
-      },
-      {
-        id: "skills",
-        label: "技能",
-        icon: "Skill",
-        section: "skills",
-        requiredCapability: "skills",
-        createLabel: "新建技能",
+        section: "tools",
+        wideLayout: true,
       },
       {
         id: "knowledge",
@@ -218,6 +129,16 @@ export const SETTINGS_ROUTE_TREE: readonly SettingsRouteNode[] = [
         section: "knowledge",
         requiredCapability: "knowledge",
         createLabel: "新建知识库",
+        wideLayout: true,
+      },
+      {
+        id: "skills",
+        label: "技能",
+        icon: "Skill",
+        section: "skills",
+        requiredCapability: "skills",
+        createLabel: "新建技能",
+        wideLayout: true,
       },
       {
         id: "memory",
@@ -226,14 +147,7 @@ export const SETTINGS_ROUTE_TREE: readonly SettingsRouteNode[] = [
         section: "memory",
         requiredCapability: "memory",
         createLabel: "新建记忆",
-      },
-      {
-        id: "workenv",
-        label: "工作环境",
-        icon: "WorkEnv",
-        section: "workenv",
-        requiredCapability: "workenv",
-        createLabel: "新建脚本容器",
+        wideLayout: true,
       },
       {
         id: "automation",
@@ -242,25 +156,47 @@ export const SETTINGS_ROUTE_TREE: readonly SettingsRouteNode[] = [
         section: "automation",
         requiredCapability: "automation",
         createLabel: "新建自动化任务",
+        wideLayout: true,
+      },
+      {
+        id: "workenv",
+        label: "工作环境",
+        icon: "WorkEnv",
+        section: "workenv",
+        requiredCapability: "workenv",
+        createLabel: "新建脚本容器",
+        wideLayout: true,
       },
     ],
   },
   {
     id: "group_data",
-    label: "数据与媒体",
+    label: "应用数据",
     icon: "Database",
     children: [
       { id: "data_backup", label: "数据与备份", icon: "Database", section: "data_backup" },
-      { id: "media", label: "媒体中转与管理", icon: "Storage", section: "media", requiredCapability: "media" },
+      {
+        id: "media",
+        label: "媒体中转与管理",
+        icon: "Storage",
+        section: "media",
+        requiredCapability: "media",
+      },
     ],
   },
   {
     id: "group_debug",
-    label: "调试与诊断",
+    label: "功能调试",
     icon: "Debug",
     children: [
-      { id: "netcapture", label: "网络抓包", icon: "Heartbeat", section: "netcapture" },
-      { id: "logs", label: "运行日志与调试", icon: "Debug", section: "logs" },
+      {
+        id: "netcapture",
+        label: "网络抓包",
+        icon: "Heartbeat",
+        section: "netcapture",
+        wideLayout: true,
+      },
+      { id: "logs", label: "运行日志", icon: "Debug", section: "logs", wideLayout: true },
     ],
   },
 ];
@@ -284,4 +220,8 @@ export function findSettingsSectionLabel(section: SettingsSectionId): string {
 
 export function getSettingsCreateLabel(section: SettingsSectionId): string | undefined {
   return SETTINGS_SECTION_MAP.get(section)?.createLabel;
+}
+
+export function isWideSettingsSection(section: SettingsSectionId): boolean {
+  return Boolean(SETTINGS_SECTION_MAP.get(section)?.wideLayout);
 }

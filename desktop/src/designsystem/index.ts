@@ -72,6 +72,9 @@ export { ConfirmDialog, type ConfirmDialogProps } from "./components/ConfirmDial
 export { Popover } from "./components/Popover";
 export { ToastHost, showToast, dismissToast, type ToastTone, type ToastItem } from "./components/ToastHost";
 export { SegmentedPill, type SegmentedOption } from "./components/SegmentedPill";
+export { MasterDetailLayout, type MasterDetailLayoutProps } from "./components/MasterDetailLayout";
+export { DetailPanelHeader, type DetailPanelHeaderProps } from "./components/DetailPanelHeader";
+export { SettingsSubTabs, type SettingsSubTabsProps } from "./components/SettingsSubTabs";
 export { TactileSwitch } from "./components/TactileSwitch";
 export { EmptyState } from "./components/EmptyState";
 export { IconButton } from "./components/IconButton";

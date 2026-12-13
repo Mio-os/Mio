@@ -1,4 +1,4 @@
-import { CardGroup } from "@/designsystem/components/CardGroup";
+import { CardGroup, GHOST_BTN_CLS } from "@/designsystem";
 import { INK_PACK_LIST } from "@/designsystem/theme/inkEngine";
 import {
   FONT_FAMILY_PRESETS,
@@ -6,13 +6,11 @@ import {
   usePreferencesStore,
 } from "@/store/preferencesStore";
 import { useThemeStore } from "@/store/themeStore";
-import { GHOST_BTN_CLS } from "@/designsystem";
 
 /**
- * 外观设置 → 字体排版子页：
- * 统一调度字体家族、字号、字重与全局「文字墨水风格（含正文/思考/指标渐变文字）」。
+ * 偏好设置 · 外观分区子卡：字体家族、字号、字重与全局文字墨水风格（含渐变文字）。
  */
-export function AppearanceFontPanel() {
+export function PreferenceFontPanel() {
   const prefs = usePreferencesStore();
   const inkPackId = useThemeStore((s) => s.inkPackId);
   const setInkPackId = useThemeStore((s) => s.setInkPackId);
@@ -37,7 +35,6 @@ export function AppearanceFontPanel() {
         }
         bodyClassName="flex flex-col gap-4"
       >
-
         <div className="flex flex-col gap-2">
           <span className="text-[12px] text-[var(--mio-text-muted)]">字体家族</span>
           <div className="flex flex-wrap gap-2">
@@ -110,7 +107,6 @@ export function AppearanceFontPanel() {
         }
         bodyClassName="flex flex-col gap-4"
       >
-
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
           {INK_PACK_LIST.map((pack) => {
             const active = inkPackId === pack.id;
@@ -138,7 +134,6 @@ export function AppearanceFontPanel() {
           })}
         </div>
 
-        {/* 四槽实时效果预览（标题 / 大指标 / 正文与代码保护 / 思考流） */}
         <div
           style={{
             fontFamily: "var(--mio-chat-font-family)",
