@@ -1,4 +1,4 @@
-use mio_llm::PromptMessage;
+use mio_llm::{PromptImage, PromptMessage, PromptVideo};
 use mio_model::{ChatMessagePart, PendingMessageDto, RunSource};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
@@ -95,17 +95,13 @@ impl SessionInbox {
         explicit_id: Option<String>,
     ) -> PendingInput {
         let preview = ChatMessagePart::preview_text(&parts);
-        let texts = extract_texts(&parts);
+        let message = build_prompt_message(&parts);
         let item = PendingInput {
             id: explicit_id.unwrap_or_else(|| Uuid::new_v4().to_string()),
             kind,
             source,
             preview,
-            message: PromptMessage {
-                role: "user".to_string(),
-                texts,
-                ..PromptMessage::default()
-            },
+            message,
             parts,
         };
         let mut q = self.inner.lock().expect("session inbox lock poisoned");
@@ -158,13 +154,16 @@ impl SessionInbox {
         q.retain(|entry| !items.iter().any(|c| c.id == entry.id));
     }
 
-    /// 回合结束后取出下一条待发输入（`Steer` 优先于 `Turn`，保持 FIFO）。
+    /// 回合结束后取出下一条待发输入（`Steer` → `Turn` → `Receipt`，保持 FIFO）。
     pub fn take_next_turn(&self) -> Option<PendingInput> {
         let mut q = self.inner.lock().expect("session inbox lock poisoned");
         if let Some(pos) = q.iter().position(|i| i.kind == PendingKind::Steer) {
             return q.remove(pos);
         }
-        let pos = q.iter().position(|i| i.kind == PendingKind::Turn)?;
+        if let Some(pos) = q.iter().position(|i| i.kind == PendingKind::Turn) {
+            return q.remove(pos);
+        }
+        let pos = q.iter().position(|i| i.kind == PendingKind::Receipt)?;
         q.remove(pos)
     }
 
@@ -179,17 +178,90 @@ impl SessionInbox {
     }
 }
 
-fn extract_texts(parts: &[ChatMessagePart]) -> Vec<String> {
+fn build_prompt_message(parts: &[ChatMessagePart]) -> PromptMessage {
     let mut texts = Vec::new();
+    let mut images = Vec::new();
+    let mut videos = Vec::new();
     for p in parts {
-        if let ChatMessagePart::Text { content } = p {
-            if !content.is_empty() {
+        match p {
+            ChatMessagePart::Text { content } if !content.is_empty() => {
                 texts.push(content.clone());
+            }
+            ChatMessagePart::Image { url } if !url.trim().is_empty() => {
+                images.push(PromptImage {
+                    url: url.clone(),
+                    mime_type: None,
+                    base64_data: None,
+                });
+            }
+            ChatMessagePart::Document { url, file_name } => {
+                let lower = file_name.to_ascii_lowercase();
+                if lower.ends_with(".mp4")
+                    || lower.ends_with(".webm")
+                    || lower.ends_with(".mov")
+                    || url.to_ascii_lowercase().ends_with(".mp4")
+                {
+                    videos.push(PromptVideo {
+                        url: url.clone(),
+                        mime: if lower.ends_with(".webm") {
+                            "video/webm".to_string()
+                        } else if lower.ends_with(".mov") {
+                            "video/quicktime".to_string()
+                        } else {
+                            "video/mp4".to_string()
+                        },
+                    });
+                } else {
+                    texts.push(read_attached_doc_snippet(url, file_name));
+                }
+            }
+            _ => {}
+        }
+    }
+    if texts.is_empty() && images.is_empty() && videos.is_empty() {
+        texts.push(String::new());
+    }
+    PromptMessage {
+        role: "user".to_string(),
+        texts,
+        images,
+        videos,
+        ..PromptMessage::default()
+    }
+}
+
+fn read_attached_doc_snippet(url: &str, file_name: &str) -> String {
+    let local = strip_file_uri(url);
+    if let Ok(bytes) = std::fs::read(&local) {
+        if let Ok(raw) = String::from_utf8(bytes) {
+            let trimmed = raw.trim();
+            if !trimmed.is_empty() {
+                let max_chars = 12_000usize;
+                let snippet: String = trimmed.chars().take(max_chars).collect();
+                let trunc = if trimmed.chars().count() > max_chars {
+                    "\n...(文档已截断)"
+                } else {
+                    ""
+                };
+                return format!(
+                    "<attached_document name=\"{file_name}\">\n{snippet}{trunc}\n</attached_document>"
+                );
             }
         }
     }
-    if texts.is_empty() {
-        texts.push(String::new());
+    format!("<attached_document name=\"{file_name}\" uri=\"{url}\" />")
+}
+
+fn strip_file_uri(raw: &str) -> String {
+    if let Some(rest) = raw.strip_prefix("file:///") {
+        let b = rest.as_bytes();
+        if b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':' {
+            return rest.to_string();
+        }
+        return format!("/{rest}");
     }
-    texts
+    if let Some(rest) = raw.strip_prefix("file://") {
+        return rest.to_string();
+    }
+    raw.to_string()
 }

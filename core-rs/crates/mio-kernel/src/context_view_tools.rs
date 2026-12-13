@@ -10,7 +10,7 @@ use mio_model::{ChatMessage, ChatMessagePart, ChatRole, ToolAccess};
 use mio_prompt::ChainWindow;
 use mio_tools::{resolve_safe_path, Tool, ToolCallContext, ToolRegistry, ToolResult};
 use serde_json::{json, Map, Value};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -37,6 +37,8 @@ pub struct ContextViewState {
     pub hidden_ids: BTreeSet<String>,
     pub pinned_ids: BTreeSet<String>,
     pub collapsed_spans: Vec<ContextCollapseSpan>,
+    /// 预压缩阶段无损裁剪的旧工具输出：键为 `"{message_id}:{part_index}"`，值为简短占位摘要。
+    pub pruned_tool_outputs: BTreeMap<String, String>,
     pub revision: u64,
 }
 
@@ -76,10 +78,13 @@ impl ContextViewStore {
         }
     }
 
-    /// 无损投影：在发往 LLM 前应用隐藏与折叠段，绝不篡改 `mio.db` 原始消息树。
+    /// 无损投影：在发往 LLM 前应用隐藏、折叠段与预压缩裁剪，绝不篡改 `mio.db` 原始消息树。
     pub fn project(&self, session_id: &str, messages: &[ChatMessage]) -> Vec<ChatMessage> {
         let view = self.get(session_id);
-        if view.hidden_ids.is_empty() && view.collapsed_spans.is_empty() {
+        if view.hidden_ids.is_empty()
+            && view.collapsed_spans.is_empty()
+            && view.pruned_tool_outputs.is_empty()
+        {
             return messages.to_vec();
         }
         let idx_by_id: HashMap<&str, usize> = messages
@@ -113,7 +118,18 @@ impl ContextViewStore {
             }
             let msg = &messages[i];
             if view.pinned_ids.contains(&msg.id) || !view.hidden_ids.contains(&msg.id) {
-                out.push(msg.clone());
+                let mut cloned = msg.clone();
+                if !view.pruned_tool_outputs.is_empty() && !view.pinned_ids.contains(&msg.id) {
+                    for (pidx, part) in cloned.parts.iter_mut().enumerate() {
+                        if let ChatMessagePart::Tool { content, .. } = part {
+                            let key = format!("{}:{pidx}", cloned.id);
+                            if let Some(replacement) = view.pruned_tool_outputs.get(&key) {
+                                *content = replacement.clone();
+                            }
+                        }
+                    }
+                }
+                out.push(cloned);
             }
             i += 1;
         }

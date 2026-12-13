@@ -20,7 +20,7 @@ pub use types::{
     BlockKind, ChatStreamEvent, ChatStreamRequest, LlmError, NativeBlock, PromptImage,
     PromptMessage, PromptVideo, ReportedTokens, TokenUsage, ToolCall, ToolDefinition,
 };
-pub use wire_trace::{HttpWireTrace, SharedWireTrace};
+pub use wire_trace::{HttpWireTrace, SharedWireTrace, WireLogObserver};
 
 pub const CRATE_NAME: &str = "mio-llm";
 
@@ -612,5 +612,59 @@ data: [DONE]
             .as_deref()
             .unwrap_or_default()
             .contains("Unknown parameter foo"));
+    }
+
+    #[test]
+    fn claude_thinking_strips_temp_merges_beta_and_preserves_signature_and_pause_turn() {
+        let mut req = sample_request(ProviderType::Claude, "claude-sonnet-4-5");
+        req.temperature = Some(0.7);
+        req.top_p = Some(0.9);
+        req.extra_headers
+            .insert("anthropic-beta".into(), "prompt-caching-2024-07-31".into());
+        let mut extra = Map::new();
+        extra.insert(
+            "thinking".into(),
+            json!({ "type": "enabled", "budget_tokens": 2048, "display": "updates" }),
+        );
+        req.extra_body = Some(extra);
+
+        let spec = format_for(ProviderType::Claude).build_request(&req);
+        assert!(spec.body.get("temperature").is_none());
+        assert!(spec.body.get("top_p").is_none());
+        let beta_headers: Vec<&str> = spec
+            .headers
+            .iter()
+            .filter(|(k, _)| k.eq_ignore_ascii_case("anthropic-beta"))
+            .map(|(_, v)| v.as_str())
+            .collect();
+        assert_eq!(beta_headers.len(), 1);
+        assert!(beta_headers[0].contains("prompt-caching-2024-07-31"));
+        assert!(beta_headers[0].contains("thinking-display-updates-2026-08-18"));
+
+        let sse = r#"
+data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}}
+data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"step "}}
+data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"\n"}}
+data: {"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"sig_part_1"}}
+data: {"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"_part_2"}}
+data: {"type":"content_block_stop","index":0}
+data: {"type":"message_delta","delta":{"stop_reason":"pause_turn"},"usage":{"output_tokens":12}}
+data: {"type":"message_stop"}
+"#;
+        let events = replay_sse_lines(ProviderType::Claude, sse);
+        assert!(events
+            .iter()
+            .any(|e| matches!(e, ChatStreamEvent::ThinkingDelta(s) if s == "\n")));
+        assert!(events.iter().any(|e| matches!(
+            e,
+            ChatStreamEvent::NativeBlockReceived(nb)
+            if nb.protocol == ProviderType::Claude
+                && nb.payload.get("thinking").and_then(|v| v.as_str()) == Some("step \n")
+                && nb.payload.get("signature").and_then(|v| v.as_str()) == Some("sig_part_1_part_2")
+        )));
+        assert!(matches!(
+            events.last(),
+            Some(ChatStreamEvent::Done { paused: true, .. })
+        ));
     }
 }

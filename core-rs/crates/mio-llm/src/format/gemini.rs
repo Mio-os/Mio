@@ -254,7 +254,7 @@ fn parse_gemini_part(part: &Map<String, Value>) -> Vec<ChatStreamEvent> {
     let text = json_str(part, "text");
     let thought = part.get("thought");
     if let Some(Value::String(thought_text)) = thought {
-        if !thought_text.trim().is_empty() {
+        if !thought_text.is_empty() {
             return vec![ChatStreamEvent::ThinkingDelta(thought_text.clone())];
         }
     }
@@ -263,7 +263,7 @@ fn parse_gemini_part(part: &Map<String, Value>) -> Vec<ChatStreamEvent> {
     };
     let thought_flag = matches!(thought, Some(Value::Bool(true)));
     if thought_flag {
-        if text.trim().is_empty() {
+        if text.is_empty() {
             Vec::new()
         } else {
             vec![ChatStreamEvent::ThinkingDelta(text.to_string())]

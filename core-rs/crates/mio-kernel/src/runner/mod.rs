@@ -3,9 +3,11 @@
 mod flow_probes;
 mod ports;
 mod stream;
+mod target;
 
 use crate::context_view_tools::{ContextViewStore, ToolOutputSpillStore};
 use crate::job_goal_tools::GoalStore;
+use crate::knowledge_ops::KnowledgePipeline;
 use crate::mcp_runtime::McpRuntimeManager;
 use crate::memory_extractor::MemoryAutoExtractor;
 use crate::node_stores::UserProfileStore;
@@ -25,7 +27,8 @@ use mio_tools::{
     InteractionHub, SkillStore, ToolDescriptionStore, ToolRegistry, ToolRevealRegistry,
     WorkspaceStore,
 };
-use ports::{resolve_turn_target, DbChatPorts};
+use ports::DbChatPorts;
+use target::resolve_turn_target;
 use serde_json::json;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -83,6 +86,7 @@ pub struct ChatTurnRunner {
     pub interactions: Arc<InteractionHub>,
     pub workspaces: Arc<WorkspaceStore>,
     pub skills: Arc<SkillStore>,
+    pub knowledge_pipeline: KnowledgePipeline,
     pub memory: MemoryStore,
     pub memory_extractor: MemoryAutoExtractor,
     pub trace: SessionTraceStore,
@@ -209,7 +213,7 @@ impl ChatTurnRunner {
                 Err(e) => {
                     let err_msg = format!("保存用户消息失败：{e}");
                     store_flow.finish_err(Some("落库失败"), &err_msg);
-                    return self.finish_with_error(&spec, err_msg);
+                    return self.finish_with_error(&spec, err_msg).await;
                 }
             }
         }
@@ -217,7 +221,7 @@ impl ChatTurnRunner {
         // 2. 解析会话、模型、提供商与可选角色卡
         let resolved = match resolve_turn_target(&self.db, &session_id).await {
             Ok(v) => v,
-            Err(msg) => return self.finish_with_error(&spec, msg),
+            Err(msg) => return self.finish_with_error(&spec, msg).await,
         };
 
         self.trace.record_event_async(
@@ -287,6 +291,7 @@ impl ChatTurnRunner {
             tool_descriptions: self.tool_descriptions.clone(),
             interactions: self.interactions.clone(),
             skills: self.skills.clone(),
+            knowledge_pipeline: self.knowledge_pipeline.clone(),
             memory: self.memory.clone(),
             trace: self.trace.clone(),
             hooks: self.hooks.clone(),
@@ -394,12 +399,19 @@ impl ChatTurnRunner {
                     reply_id: Some(reply_id.clone()),
                 });
                 let _ = self.events_tx.send(ServerEvent::Terminal {
-                    session_id,
-                    run_id,
+                    session_id: session_id.clone(),
+                    run_id: run_id.clone(),
                     kind: mio_model::terminal_kind::CANCELLED.to_string(),
                     reply_id: Some(reply_id),
                     message: None,
                 });
+                self.hooks
+                    .emit(HookEvent::TurnAfter {
+                        session_id,
+                        run_id,
+                        state: "CANCELLED".to_string(),
+                    })
+                    .await;
                 TurnOutcome {
                     state: "CANCELLED",
                     result_message_id: msg_id,
@@ -437,12 +449,19 @@ impl ChatTurnRunner {
                     reply_id: Some(reply_id.clone()),
                 });
                 let _ = self.events_tx.send(ServerEvent::Terminal {
-                    session_id,
-                    run_id,
+                    session_id: session_id.clone(),
+                    run_id: run_id.clone(),
                     kind: mio_model::terminal_kind::FAILED.to_string(),
                     reply_id: Some(reply_id),
                     message: Some(msg.clone()),
                 });
+                self.hooks
+                    .emit(HookEvent::TurnAfter {
+                        session_id,
+                        run_id,
+                        state: "FAILED".to_string(),
+                    })
+                    .await;
                 TurnOutcome {
                     state: "FAILED",
                     result_message_id: msg_id,
@@ -459,16 +478,18 @@ impl ChatTurnRunner {
         applier: &Arc<Mutex<RoundStreamApplier>>,
     ) -> Option<String> {
         let (parts, created_at, stats_json) = {
-            let guard = applier.lock().expect("applier lock poisoned");
+            let mut guard = applier.lock().expect("applier lock poisoned");
             let current_parts = guard.parts().to_vec();
             if current_parts.is_empty() {
                 return None;
             }
+            guard.mark_interrupted();
             let now = now_epoch_ms();
             let (usage, stats) = guard.current_stats(now);
+            let last_usage = guard.last_wire_usage();
             let mut finalized = RoundStreamApplier::new(current_parts);
             let _ = finalized.apply(mio_llm::ChatStreamEvent::done());
-            let sj = encode_stats_json(usage, stats);
+            let sj = encode_stats_json(usage, last_usage, stats);
             (finalized.into_parts(), guard.started_at_ms(), sj)
         };
         let finished_at = Some(now_epoch_ms());
@@ -510,7 +531,7 @@ impl ChatTurnRunner {
         }
     }
 
-    fn finish_with_error(&self, spec: &TurnSpec, message: String) -> TurnOutcome {
+    async fn finish_with_error(&self, spec: &TurnSpec, message: String) -> TurnOutcome {
         self.clear_live_reply(&spec.session_id);
         let _ = self.events_tx.send(ServerEvent::DisplayFailed {
             session_id: spec.session_id.clone(),
@@ -524,6 +545,13 @@ impl ChatTurnRunner {
             reply_id: Some(spec.reply_id.clone()),
             message: Some(message.clone()),
         });
+        self.hooks
+            .emit(HookEvent::TurnAfter {
+                session_id: spec.session_id.clone(),
+                run_id: spec.run_id.clone(),
+                state: "FAILED".to_string(),
+            })
+            .await;
         TurnOutcome {
             state: "FAILED",
             result_message_id: None,
@@ -576,10 +604,14 @@ impl ChatTurnRunner {
     }
 }
 
-pub(super) fn encode_stats_json(usage: WireTokenUsage, stats: GenerationStats) -> String {
+pub(super) fn encode_stats_json(
+    usage: WireTokenUsage,
+    last_usage: WireTokenUsage,
+    stats: GenerationStats,
+) -> String {
     serde_json::to_string(&json!({
         "usage": usage,
-        "lastUsage": usage,
+        "lastUsage": last_usage,
         "stats": stats,
     }))
     .unwrap_or_default()

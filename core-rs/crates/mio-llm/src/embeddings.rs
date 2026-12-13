@@ -2,10 +2,10 @@
 
 use crate::types::LlmError;
 use crate::util::{auth_headers, http_failure_message};
+use crate::wire_trace::{build_dedup_json_headers, extract_error_detail, HttpWireTrace, WireLogObserver};
 use mio_model::{Provider, ProviderType};
-use reqwest::header::{HeaderName, HeaderValue};
 use serde_json::{json, Value};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const EMBEDDING_BATCH_SIZE: usize = 32;
 const EMBEDDING_TIMEOUT: Duration = Duration::from_secs(60);
@@ -61,6 +61,19 @@ pub async fn embed_texts_with_type(
     dimensions: Option<i32>,
     input_type: Option<EmbeddingInputType>,
 ) -> Result<Vec<Vec<f32>>, LlmError> {
+    embed_texts_with_observer(http, provider, model_wire_id, inputs, dimensions, input_type, None)
+        .await
+}
+
+pub async fn embed_texts_with_observer(
+    http: &reqwest::Client,
+    provider: &Provider,
+    model_wire_id: &str,
+    inputs: &[String],
+    dimensions: Option<i32>,
+    input_type: Option<EmbeddingInputType>,
+    observer: Option<&WireLogObserver>,
+) -> Result<Vec<Vec<f32>>, LlmError> {
     if inputs.is_empty() {
         return Ok(Vec::new());
     }
@@ -68,11 +81,11 @@ pub async fn embed_texts_with_type(
     for chunk in inputs.chunks(EMBEDDING_BATCH_SIZE) {
         let mut batch_vecs = match provider.provider_type {
             ProviderType::Google => {
-                embed_batch_gemini(http, provider, model_wire_id, chunk, dimensions, input_type)
+                embed_batch_gemini(http, provider, model_wire_id, chunk, dimensions, input_type, observer)
                     .await?
             }
             _ => {
-                embed_batch_openai(http, provider, model_wire_id, chunk, dimensions, input_type)
+                embed_batch_openai(http, provider, model_wire_id, chunk, dimensions, input_type, observer)
                     .await?
             }
         };
@@ -90,6 +103,19 @@ pub async fn rerank_documents(
     documents: &[String],
     top_n: usize,
 ) -> Result<Vec<RerankItem>, LlmError> {
+    rerank_documents_with_observer(http, provider, model_wire_id, query, documents, top_n, None)
+        .await
+}
+
+pub async fn rerank_documents_with_observer(
+    http: &reqwest::Client,
+    provider: &Provider,
+    model_wire_id: &str,
+    query: &str,
+    documents: &[String],
+    top_n: usize,
+    observer: Option<&WireLogObserver>,
+) -> Result<Vec<RerankItem>, LlmError> {
     if documents.is_empty() {
         return Ok(Vec::new());
     }
@@ -101,7 +127,7 @@ pub async fn rerank_documents(
         "top_n": top_n.max(1).min(documents.len()),
         "return_documents": false,
     });
-    let resp = send_json_post(http, provider, &url, &body, RERANK_TIMEOUT).await?;
+    let resp = send_json_post(http, provider, &url, &body, RERANK_TIMEOUT, observer).await?;
     let arr = resp
         .get("results")
         .or_else(|| resp.get("data"))
@@ -136,6 +162,7 @@ async fn embed_batch_openai(
     inputs: &[String],
     dimensions: Option<i32>,
     input_type: Option<EmbeddingInputType>,
+    observer: Option<&WireLogObserver>,
 ) -> Result<Vec<Vec<f32>>, LlmError> {
     let url = resolve_endpoint_url(provider, "https://api.openai.com/v1", "embeddings");
     let mut body = json!({
@@ -147,21 +174,40 @@ async fn embed_batch_openai(
         body["dimensions"] = json!(dim);
     }
     let proactive_asymmetric = needs_asymmetric_input_type(&provider.base_url, model_wire_id);
-    if proactive_asymmetric {
+    let sent_input_type = if proactive_asymmetric {
         let role = input_type.unwrap_or(EmbeddingInputType::Passage);
         body["input_type"] = json!(role.as_openai_str());
         body["truncate"] = json!("END");
-    }
-    let resp = match send_json_post(http, provider, &url, &body, EMBEDDING_TIMEOUT).await {
+        true
+    } else if let Some(role) = input_type {
+        body["input_type"] = json!(role.as_openai_str());
+        true
+    } else {
+        false
+    };
+    let resp = match send_json_post(http, provider, &url, &body, EMBEDDING_TIMEOUT, observer).await {
         Ok(r) => r,
         Err(LlmError::HttpStatus {
             status_code: 400,
             ref message,
             ..
-        }) if !proactive_asymmetric && message.to_ascii_lowercase().contains("input_type") => {
+        }) if sent_input_type
+            && !proactive_asymmetric
+            && message.to_ascii_lowercase().contains("input_type") =>
+        {
+            if let Some(obj) = body.as_object_mut() {
+                obj.remove("input_type");
+            }
+            send_json_post(http, provider, &url, &body, EMBEDDING_TIMEOUT, observer).await?
+        }
+        Err(LlmError::HttpStatus {
+            status_code: 400,
+            ref message,
+            ..
+        }) if !sent_input_type && message.to_ascii_lowercase().contains("input_type") => {
             let role = input_type.unwrap_or(EmbeddingInputType::Passage);
             body["input_type"] = json!(role.as_openai_str());
-            send_json_post(http, provider, &url, &body, EMBEDDING_TIMEOUT).await?
+            send_json_post(http, provider, &url, &body, EMBEDDING_TIMEOUT, observer).await?
         }
         Err(err) => return Err(err),
     };
@@ -169,6 +215,13 @@ async fn embed_batch_openai(
         .get("data")
         .and_then(Value::as_array)
         .ok_or_else(|| LlmError::Protocol("Embeddings 响应缺少 data 数组".into()))?;
+    if data.len() != inputs.len() {
+        return Err(LlmError::Protocol(format!(
+            "Embeddings 返回向量数量（{}）与输入条数（{}）不一致",
+            data.len(),
+            inputs.len()
+        )));
+    }
 
     let mut indexed: Vec<(usize, Vec<f32>)> = Vec::with_capacity(data.len());
     for (fallback_idx, item) in data.iter().enumerate() {
@@ -200,6 +253,7 @@ async fn embed_batch_gemini(
     inputs: &[String],
     dimensions: Option<i32>,
     input_type: Option<EmbeddingInputType>,
+    observer: Option<&WireLogObserver>,
 ) -> Result<Vec<Vec<f32>>, LlmError> {
     let base = provider.base_url.trim().trim_end_matches('/');
     let base = if base.is_empty() {
@@ -212,7 +266,11 @@ async fn embed_batch_gemini(
     } else {
         format!("models/{model_wire_id}")
     };
-    let url = format!("{base}/{model_path}:batchEmbedContents");
+    let url = if !provider.path.trim().is_empty() {
+        format!("{base}/{}", provider.path.trim().trim_start_matches('/'))
+    } else {
+        format!("{base}/{model_path}:batchEmbedContents")
+    };
     let requests: Vec<Value> = inputs
         .iter()
         .map(|text| {
@@ -230,11 +288,18 @@ async fn embed_batch_gemini(
         })
         .collect();
     let body = json!({ "requests": requests });
-    let resp = send_json_post(http, provider, &url, &body, EMBEDDING_TIMEOUT).await?;
+    let resp = send_json_post(http, provider, &url, &body, EMBEDDING_TIMEOUT, observer).await?;
     let embeddings = resp
         .get("embeddings")
         .and_then(Value::as_array)
         .ok_or_else(|| LlmError::Protocol("Gemini Embeddings 响应缺少 embeddings 数组".into()))?;
+    if embeddings.len() != inputs.len() {
+        return Err(LlmError::Protocol(format!(
+            "Gemini Embeddings 返回数量（{}）与输入（{}）不一致",
+            embeddings.len(),
+            inputs.len()
+        )));
+    }
     let mut out = Vec::with_capacity(embeddings.len());
     for item in embeddings {
         out.push(parse_f32_array(item.get("values"))?);
@@ -248,50 +313,76 @@ async fn send_json_post(
     url: &str,
     body: &Value,
     timeout: Duration,
+    observer: Option<&WireLogObserver>,
 ) -> Result<Value, LlmError> {
-    let mut req = http.post(url).timeout(timeout).json(body);
-    for (k, v) in auth_headers(provider) {
-        if let (Ok(name), Ok(val)) = (
-            HeaderName::from_bytes(k.as_bytes()),
-            HeaderValue::from_str(&v),
-        ) {
-            req = req.header(name, val);
+    let started = Instant::now();
+    let headers = build_dedup_json_headers(&auth_headers(provider));
+    let body_bytes = serde_json::to_vec(body)
+        .map_err(|e| LlmError::Protocol(format!("序列化请求体失败：{e}")))?;
+    let mut trace = observer.map(|_| {
+        let mut wt = HttpWireTrace::default();
+        wt.record_request("POST", url, &headers, &body_bytes);
+        wt
+    });
+    let resp = match http
+        .post(url)
+        .timeout(timeout)
+        .headers(headers)
+        .body(body_bytes)
+        .send()
+        .await
+    {
+        Ok(r) => r,
+        Err(e) => {
+            let err = if e.is_timeout() {
+                LlmError::Timeout("远端模型接口请求超时".into())
+            } else {
+                LlmError::Network(e.to_string())
+            };
+            if let (Some(obs), Some(wt)) = (observer, trace) {
+                let msg = err.to_string();
+                obs(wt, started.elapsed().as_millis() as i64, Some(&msg));
+            }
+            return Err(err);
         }
-    }
-    let resp = req.send().await.map_err(|e| {
-        if e.is_timeout() {
-            LlmError::Timeout("远端模型接口请求超时".into())
-        } else {
-            LlmError::Network(e.to_string())
-        }
-    })?;
+    };
     let status = resp.status();
+    if let Some(ref mut wt) = trace {
+        wt.record_response_head(status.as_u16(), resp.headers());
+    }
+    let text = resp.text().await.unwrap_or_default();
+    if let Some(ref mut wt) = trace {
+        wt.append_response_chunk(&text);
+    }
     if !status.is_success() {
         let code = status.as_u16();
-        let detail = resp.text().await.unwrap_or_default();
-        let msg = if detail.trim().is_empty() {
-            http_failure_message(code)
-        } else {
-            format!(
-                "{} ({})",
-                http_failure_message(code),
-                detail.chars().take(200).collect::<String>()
-            )
+        let msg = match extract_error_detail(&text) {
+            Some(detail) => format!("{}：{}", http_failure_message(code), detail),
+            None => http_failure_message(code),
         };
+        if let (Some(obs), Some(wt)) = (observer, trace) {
+            obs(wt, started.elapsed().as_millis() as i64, Some(&msg));
+        }
         return Err(LlmError::HttpStatus {
             status_code: code,
             message: msg,
             retry_after_ms: None,
         });
     }
-    resp.json::<Value>()
-        .await
+    if let (Some(obs), Some(wt)) = (observer, trace) {
+        obs(wt, started.elapsed().as_millis() as i64, None);
+    }
+    serde_json::from_str::<Value>(&text)
         .map_err(|e| LlmError::Protocol(format!("解析远端 JSON 响应失败：{e}")))
 }
 
 fn resolve_endpoint_url(provider: &Provider, default_base: &str, suffix: &str) -> String {
     let base = provider.base_url.trim().trim_end_matches('/');
     let base = if base.is_empty() { default_base } else { base };
+    if !provider.path.trim().is_empty() {
+        let p = provider.path.trim().trim_start_matches('/');
+        return format!("{base}/{p}");
+    }
     if base.ends_with(&format!("/{suffix}")) {
         return base.to_string();
     }

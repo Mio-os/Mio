@@ -40,6 +40,9 @@ pub struct HttpWireTrace {
 
 pub type SharedWireTrace = Arc<Mutex<HttpWireTrace>>;
 
+/// 进程级出站 HTTP 线协议观察回调：`(完整线抓包快照, 耗时 ms, 可选错误摘要)`。
+pub type WireLogObserver = Arc<dyn Fn(HttpWireTrace, i64, Option<&str>) + Send + Sync>;
+
 impl HttpWireTrace {
     /// 开始一次新的 HTTP 尝试：重置响应字段并记录本次真实发出的线请求。
     pub fn record_request(

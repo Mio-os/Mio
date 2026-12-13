@@ -37,6 +37,8 @@ pub struct AgentStepResult {
     pub rewritten_messages: Option<Vec<PromptMessage>>,
     /// 某些内置工具（如终止工具）可直接声明本步立即收口。
     pub concludes_turn: bool,
+    /// Claude `pause_turn` 续跑标记：本步未发出客户端工具但需把当前助手回复原样回传继续执行。
+    pub paused: bool,
 }
 
 #[derive(Debug, Clone)]

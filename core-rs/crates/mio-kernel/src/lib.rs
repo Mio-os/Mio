@@ -166,6 +166,45 @@ impl AgentKernel {
         let memory = MemoryStore::open(data_dir.join("databases").join("memory.db"))
             .unwrap_or_else(|_| MemoryStore::open_in_memory().expect("in-memory memory db failed"));
         let trace = SessionTraceStore::open(data_dir.join("session_logs"));
+        trace
+            .checkpoints
+            .reconcile_and_prune_on_startup(now_epoch_ms(), 64);
+        let llm = {
+            let net_logs = trace.network_logs.clone();
+            llm.with_wire_observer(Arc::new(move |wire, dur_ms, err| {
+                let now = now_epoch_ms();
+                let status = if err.is_some() { "FAILED" } else { "EOF" };
+                net_logs.record(
+                    mio_model::NetworkLogEntry {
+                        id: Uuid::new_v4().to_string(),
+                        timestamp: (now - dur_ms).max(0),
+                        method: if wire.method.is_empty() {
+                            "POST".to_string()
+                        } else {
+                            wire.method
+                        },
+                        url: wire.url,
+                        request_headers: wire.request_headers,
+                        request_body_bytes: wire.request_body_bytes,
+                        request_body_capture_failed: false,
+                        response_code: wire.response_code,
+                        response_headers: wire.response_headers,
+                        response_body: wire.response_body,
+                        response_body_truncated: wire.response_body_truncated,
+                        response_body_bytes: wire.response_body_bytes,
+                        response_body_done: err.is_none(),
+                        response_body_status: status.to_string(),
+                        response_body_error: err.map(ToString::to_string),
+                        last_byte_at: wire.last_byte_at,
+                        cancel_source: None,
+                        run_id: None,
+                        duration_ms: Some(dur_ms),
+                        error: err.map(ToString::to_string),
+                    },
+                    wire.request_body,
+                );
+            }))
+        };
         let tool_descriptions = ToolDescriptionStore::open(data_dir.join("tool_descriptions.json"));
         let web_search = WebSearchStore::open(data_dir.join("web_search.json"));
 

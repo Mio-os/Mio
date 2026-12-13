@@ -1,4 +1,4 @@
-use mio_llm::{BlockKind, ChatStreamEvent, NativeBlock, TokenUsage, ToolCall};
+use mio_llm::{BlockKind, ChatStreamEvent, NativeBlock, PromptMessage, TokenUsage, ToolCall};
 use mio_model::{ChatMessagePart, GenerationStats, PartPatch, WireTokenUsage};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -6,8 +6,8 @@ pub const LIVE_STATS_THROTTLE_MS: i64 = 150;
 
 /// 单轮流式事件应用器（对齐 JVM `RoundStreamApplier.kt`）：
 /// - `ThinkingDelta` / `TextDelta` 直接以 O(delta) 产出 `PartPatch`，零全量拷贝；
-/// - 跟踪首字耗时（TTFT）、总时长、输出速率，并按 150ms 节流推送 `GenerationStats`；
-/// - 不拆 `<a2ui-json>`（纯无头内核只忠实保留原始正文，桌面端对接官方 A2UI TS SDK，Android 端在表现层解析）。
+/// - 真实累计多步回合的 `request_count`、`total_usage`、`last_usage`、`tool_time_ms`、`ttft` 与 `interrupted`；
+/// - 记录每步局部切片，保证多步工具调用向 Claude/DeepSeek/Responses 完整回放思考签名与块序。
 #[derive(Debug)]
 pub struct RoundStreamApplier {
     parts: Vec<ChatMessagePart>,
@@ -16,7 +16,20 @@ pub struct RoundStreamApplier {
     tool_calls: Vec<ToolCall>,
     native_blocks: Vec<NativeBlock>,
     block_order: Vec<BlockKind>,
-    usage: Option<TokenUsage>,
+    step_texts_start: usize,
+    step_thinking_start: usize,
+    step_native_blocks_start: usize,
+    step_block_order: Vec<BlockKind>,
+    step_started_at_ms: i64,
+    step_first_token_at_ms: Option<i64>,
+    last_step_usage: Option<TokenUsage>,
+    total_usage: Option<TokenUsage>,
+    request_count: i32,
+    tool_time_ms: i64,
+    ttft_sum_ms: i64,
+    ttft_count: i32,
+    interrupted: bool,
+    paused: bool,
     started_at_ms: i64,
     first_token_at_ms: Option<i64>,
     last_stats_emit_ms: i64,
@@ -31,6 +44,7 @@ pub struct AppliedDelta {
 
 impl RoundStreamApplier {
     pub fn new(initial_parts: Vec<ChatMessagePart>) -> Self {
+        let now = now_ms();
         Self {
             parts: initial_parts,
             texts: Vec::new(),
@@ -38,12 +52,106 @@ impl RoundStreamApplier {
             tool_calls: Vec::new(),
             native_blocks: Vec::new(),
             block_order: Vec::new(),
-            usage: None,
-            started_at_ms: now_ms(),
+            step_texts_start: 0,
+            step_thinking_start: 0,
+            step_native_blocks_start: 0,
+            step_block_order: Vec::new(),
+            step_started_at_ms: now,
+            step_first_token_at_ms: None,
+            last_step_usage: None,
+            total_usage: None,
+            request_count: 0,
+            tool_time_ms: 0,
+            ttft_sum_ms: 0,
+            ttft_count: 0,
+            interrupted: false,
+            paused: false,
+            started_at_ms: now,
             first_token_at_ms: None,
             last_stats_emit_ms: 0,
             approx_output_chars: 0,
         }
+    }
+
+    /// 开始新一轮 LLM 请求步：记录步边界偏移、累计请求次数并重置步级状态。
+    pub fn begin_step(&mut self) {
+        self.request_count += 1;
+        self.step_texts_start = self.texts.len();
+        self.step_thinking_start = self.thinking.len();
+        self.step_native_blocks_start = self.native_blocks.len();
+        self.step_block_order.clear();
+        self.step_started_at_ms = now_ms();
+        self.step_first_token_at_ms = None;
+        self.last_step_usage = None;
+        self.paused = false;
+    }
+
+    pub fn record_tool_duration(&mut self, duration_ms: i64) {
+        if duration_ms > 0 {
+            self.tool_time_ms += duration_ms;
+        }
+    }
+
+    pub fn mark_interrupted(&mut self) {
+        self.interrupted = true;
+    }
+
+    pub fn paused(&self) -> bool {
+        self.paused
+    }
+
+    pub fn step_usage(&self) -> Option<TokenUsage> {
+        self.last_step_usage
+    }
+
+    pub fn last_usage(&self) -> Option<TokenUsage> {
+        self.last_step_usage.or(self.total_usage)
+    }
+
+    /// 构造本步完整助手消息（保留本步思考文本、`native_blocks` 签名块与 `block_order`），供多步工具循环原样回放。
+    pub fn build_step_assistant_message(
+        &self,
+        step_calls: Vec<ToolCall>,
+        include_thinking: bool,
+    ) -> PromptMessage {
+        let step_text: String = self.texts[self.step_texts_start..].concat();
+        let texts = if step_text.is_empty() {
+            Vec::new()
+        } else {
+            vec![step_text]
+        };
+        let reasoning = if include_thinking && self.step_thinking_start <= self.thinking.len() {
+            self.thinking[self.step_thinking_start..].to_string()
+        } else {
+            String::new()
+        };
+        let native_blocks = if include_thinking
+            && self.step_native_blocks_start <= self.native_blocks.len()
+        {
+            self.native_blocks[self.step_native_blocks_start..].to_vec()
+        } else {
+            Vec::new()
+        };
+        let block_order = if include_thinking {
+            self.step_block_order.clone()
+        } else {
+            Vec::new()
+        };
+        PromptMessage {
+            role: "assistant".to_string(),
+            texts,
+            tool_calls: step_calls,
+            reasoning,
+            native_blocks,
+            block_order,
+            ..PromptMessage::default()
+        }
+    }
+
+    /// 分段落库后重置可视化 parts 缓冲区，为插话后的新回复段做准备。
+    pub fn take_segment_parts(&mut self) -> Vec<ChatMessagePart> {
+        self.close_open_thinking(now_ms());
+        std::mem::take(&mut self.parts)
     }
 
     pub fn started_at_ms(&self) -> i64 {
@@ -75,7 +183,7 @@ impl RoundStreamApplier {
     }
 
     pub fn usage(&self) -> Option<TokenUsage> {
-        self.usage
+        self.total_usage
     }
 
     pub fn into_parts(mut self) -> Vec<ChatMessagePart> {
@@ -85,7 +193,7 @@ impl RoundStreamApplier {
 
     pub fn current_stats(&self, now: i64) -> (WireTokenUsage, GenerationStats) {
         let wire_usage = self
-            .usage
+            .total_usage
             .map(|u| WireTokenUsage {
                 prompt_tokens: u.prompt_tokens,
                 cached_tokens: u.cached_tokens,
@@ -93,23 +201,42 @@ impl RoundStreamApplier {
                 reported: None,
             })
             .unwrap_or_default();
-        let model_time_ms = (now - self.started_at_ms).max(0);
-        let (ttft_sum_ms, ttft_count) = match self.first_token_at_ms {
-            Some(ft) => ((ft - self.started_at_ms).max(0), 1),
-            None => (0, 0),
-        };
+        let total_elapsed = (now - self.started_at_ms).max(0);
+        let model_time_ms = (total_elapsed - self.tool_time_ms).max(0);
         (
             wire_usage,
             GenerationStats {
-                request_count: 1,
+                request_count: self.request_count.max(1),
                 model_time_ms,
-                tool_time_ms: 0,
-                ttft_sum_ms,
-                ttft_count,
-                interrupted: false,
+                tool_time_ms: self.tool_time_ms,
+                ttft_sum_ms: self.ttft_sum_ms,
+                ttft_count: self.ttft_count,
+                interrupted: self.interrupted,
                 context_budget: None,
             },
         )
+    }
+
+    pub fn last_wire_usage(&self) -> WireTokenUsage {
+        self.last_usage()
+            .map(|u| WireTokenUsage {
+                prompt_tokens: u.prompt_tokens,
+                cached_tokens: u.cached_tokens,
+                completion_tokens: u.completion_tokens,
+                reported: None,
+            })
+            .unwrap_or_default()
+    }
+
+    fn note_first_token(&mut self, now: i64) {
+        if self.first_token_at_ms.is_none() {
+            self.first_token_at_ms = Some(now);
+        }
+        if self.step_first_token_at_ms.is_none() {
+            self.step_first_token_at_ms = Some(now);
+            self.ttft_sum_ms += (now - self.step_started_at_ms).max(0);
+            self.ttft_count += 1;
+        }
     }
 
     /// 应用单条 `ChatStreamEvent`，返回 O(delta) 增量补丁与节流后的统计快照。
@@ -119,9 +246,7 @@ impl RoundStreamApplier {
 
         match event {
             ChatStreamEvent::ThinkingDelta(delta) => {
-                if self.first_token_at_ms.is_none() {
-                    self.first_token_at_ms = Some(now);
-                }
+                self.note_first_token(now);
                 self.approx_output_chars += delta.chars().count();
                 self.thinking.push_str(&delta);
                 let patch = self.append_thinking(&delta, now);
@@ -129,9 +254,7 @@ impl RoundStreamApplier {
                 out.stats_update = self.maybe_stats(now, false);
             }
             ChatStreamEvent::TextDelta(delta) => {
-                if self.first_token_at_ms.is_none() {
-                    self.first_token_at_ms = Some(now);
-                }
+                self.note_first_token(now);
                 self.approx_output_chars += delta.chars().count();
                 self.texts.push(delta.clone());
                 if let Some(close_patch) = self.close_open_thinking(now) {
@@ -141,9 +264,7 @@ impl RoundStreamApplier {
                 out.stats_update = self.maybe_stats(now, false);
             }
             ChatStreamEvent::ToolCallStart(name) => {
-                if self.first_token_at_ms.is_none() {
-                    self.first_token_at_ms = Some(now);
-                }
+                self.note_first_token(now);
                 if let Some(close_patch) = self.close_open_thinking(now) {
                     out.patches.push(close_patch);
                 }
@@ -213,13 +334,26 @@ impl RoundStreamApplier {
                 self.native_blocks.push(nb);
             }
             ChatStreamEvent::ContentOrder(order) => {
+                self.step_block_order = order.clone();
                 self.block_order = order;
             }
-            ChatStreamEvent::Done { usage, .. } => {
+            ChatStreamEvent::Done { usage, paused } => {
                 if let Some(close_patch) = self.close_open_thinking(now) {
                     out.patches.push(close_patch);
                 }
-                self.usage = usage;
+                self.paused = paused;
+                if let Some(u) = usage {
+                    self.last_step_usage = Some(u);
+                    self.total_usage = Some(match self.total_usage {
+                        Some(prev) => TokenUsage {
+                            prompt_tokens: prev.prompt_tokens + u.prompt_tokens,
+                            cached_tokens: prev.cached_tokens + u.cached_tokens,
+                            completion_tokens: prev.completion_tokens + u.completion_tokens,
+                            reported: u.reported,
+                        },
+                        None => u,
+                    });
+                }
                 out.stats_update = self.maybe_stats(now, true);
             }
             ChatStreamEvent::Failed { message, .. } => {

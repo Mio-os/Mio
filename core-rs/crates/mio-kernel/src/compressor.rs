@@ -4,7 +4,9 @@
 //! - 调用用户配置的压缩模型（缺省回落当前聊天模型）执行分块摘要与多块融合；
 //! - 60 秒整体墙钟超时；流式轨迹走 `prompt -> compaction`；失败/跳过透明降级绝不阻断主聊天流。
 
+use crate::context_view_tools::ContextViewStore;
 use crate::runner::now_epoch_ms;
+use mio_agent::{AgentHookBus, HookEvent};
 use mio_db::MioDb;
 use mio_llm::{ChatStreamRequest, LlmClient, LlmRetryConfig, PromptMessage};
 use mio_model::{
@@ -60,6 +62,9 @@ pub struct CompressDeps<'a> {
     pub retry: &'a LlmRetryConfig,
     pub events_tx: &'a broadcast::Sender<ServerEvent>,
     pub flow: &'a FlowTelemetryHub,
+    pub context_views: &'a ContextViewStore,
+    pub hooks: &'a AgentHookBus,
+    pub cancel: CancellationToken,
     pub user_name: &'a str,
 }
 
@@ -140,8 +145,17 @@ pub async fn compress_session(
 
             let window_tokens = chat_model
                 .as_ref()
-                .map(|m| if m.context_tokens > 0 { m.context_tokens } else { 128_000 })
+                .map(|m| {
+                    if m.context_tokens > 0 {
+                        m.context_tokens
+                    } else if trigger == CompressTrigger::Manual {
+                        128_000
+                    } else {
+                        0
+                    }
+                })
                 .unwrap_or(0);
+            let precompact_percent = read_percent(&eff, "compressPrecompactPercent", 60);
             let cfg = CompressConfig {
                 model_id: compress_model
                     .as_ref()
@@ -155,6 +169,7 @@ pub async fn compress_session(
             Ok((
                 timeline.messages,
                 cfg,
+                precompact_percent,
                 compress_model,
                 compress_provider,
                 char_name,
@@ -163,20 +178,57 @@ pub async fn compress_session(
         .await
         .map_err(|e| e.to_string())?;
 
-    let (messages, cfg, compress_model_opt, compress_provider_opt, char_name) = prep;
-    let budget_tokens = CompressionBudget::history_tokens(&messages, "");
-    let decision =
-        CompressionPlanner::decide(&messages, &cfg, trigger, budget_tokens, &HashSet::new());
+    let (messages, cfg, precompact_percent, compress_model_opt, compress_provider_opt, char_name) =
+        prep;
+    let view_state = deps.context_views.get(session_id);
+    let pinned_ids: HashSet<String> = view_state.pinned_ids.iter().cloned().collect();
+    let projected = deps.context_views.project(session_id, &messages);
+
+    // 预压缩裁剪：若启用了 precompact 百分比（且小于 trigger），优先无损裁剪早期冗长工具输出
+    let mut pruned_calls: i32 = 0;
+    let mut precompact_freed: i32 = 0;
+    let mut effective_messages = projected;
+    let initial_tokens = CompressionBudget::history_tokens(&effective_messages, "");
+    if cfg.window_tokens > 0
+        && precompact_percent > 0
+        && (trigger == CompressTrigger::Manual
+            || initial_tokens as i64 * 100 >= cfg.window_tokens as i64 * precompact_percent as i64)
+    {
+        let (calls, freed) = precompact_prune_tool_outputs(
+            deps.context_views,
+            session_id,
+            &effective_messages,
+            &pinned_ids,
+        );
+        if calls > 0 {
+            pruned_calls = calls;
+            precompact_freed = freed;
+            effective_messages = deps.context_views.project(session_id, &messages);
+        }
+    }
+
+    let budget_tokens = CompressionBudget::history_tokens(&effective_messages, "");
+    let decision = CompressionPlanner::decide(
+        &effective_messages,
+        &cfg,
+        trigger,
+        budget_tokens,
+        &pinned_ids,
+    );
 
     let plan = match decision {
         CompressDecision::Skip(reason) => {
             return Ok(CompressResponseDto {
-                outcome: "SKIPPED".to_string(),
+                outcome: if pruned_calls > 0 {
+                    "PRECOMPACTED".to_string()
+                } else {
+                    "SKIPPED".to_string()
+                },
                 folded_count: 0,
                 reason: Some(skip_reason_name(reason).to_string()),
                 chain: messages,
-                pruned_calls: 0,
-                freed_tokens: 0,
+                pruned_calls,
+                freed_tokens: precompact_freed,
             });
         }
         CompressDecision::Compress(p) => p,
@@ -184,14 +236,25 @@ pub async fn compress_session(
 
     let (Some(model), Some(provider)) = (compress_model_opt, compress_provider_opt) else {
         return Ok(CompressResponseDto {
-            outcome: "SKIPPED".to_string(),
+            outcome: if pruned_calls > 0 {
+                "PRECOMPACTED".to_string()
+            } else {
+                "SKIPPED".to_string()
+            },
             folded_count: 0,
             reason: Some("ModelNotConfigured".to_string()),
             chain: messages,
-            pruned_calls: 0,
-            freed_tokens: 0,
+            pruned_calls,
+            freed_tokens: precompact_freed,
         });
     };
+
+    deps.hooks
+        .emit(HookEvent::CompactBefore {
+            session_id: session_id.to_string(),
+            estimated_tokens: budget_tokens.max(0) as usize,
+        })
+        .await;
 
     let flow_guard = deps.flow.begin_meta(
         flow_modules::PROMPT,
@@ -213,9 +276,19 @@ pub async fn compress_session(
     );
 
     let before_tokens = CompressionBudget::estimate_messages_tokens(&plan.folded_messages);
+    let llm_cancel = deps.cancel.child_token();
     let summary_text = match tokio::time::timeout(
         COMPRESS_TIMEOUT,
-        execute_llm_compression(deps.llm, deps.retry, &provider, &model, &plan, deps.user_name, &char_name),
+        execute_llm_compression(
+            deps.llm,
+            deps.retry,
+            &provider,
+            &model,
+            &plan,
+            deps.user_name,
+            &char_name,
+            llm_cancel.clone(),
+        ),
     )
     .await
     {
@@ -229,6 +302,7 @@ pub async fn compress_session(
             return Err(err);
         }
         Err(_) => {
+            llm_cancel.cancel();
             let msg = format!("压缩超时（超过 {} 秒）", COMPRESS_TIMEOUT.as_secs());
             flow_guard.finish_err(Some("压缩超时"), &msg);
             return Err(msg);
@@ -236,7 +310,7 @@ pub async fn compress_session(
     };
 
     let after_tokens = CompressionBudget::estimate_tokens(&summary_text);
-    let freed_tokens = (before_tokens - after_tokens).max(0);
+    let freed_tokens = (before_tokens - after_tokens).max(0) + precompact_freed;
     let folded_count = plan.folded_messages.len() as i32;
     let now = now_epoch_ms();
     let folded_to_anchor = plan.folded_to_id.clone();
@@ -290,11 +364,62 @@ pub async fn compress_session(
         folded_count,
         reason: None,
         chain: next_tl.messages,
-        pruned_calls: 0,
+        pruned_calls,
         freed_tokens,
     })
 }
 
+/// 预压缩裁剪早期消息里超长（>2000 字符）的工具输出，保护最近 4 条与 pinned 消息。
+fn precompact_prune_tool_outputs(
+    context_views: &ContextViewStore,
+    session_id: &str,
+    messages: &[ChatMessage],
+    pinned_ids: &HashSet<String>,
+) -> (i32, i32) {
+    const KEEP_TAIL_MESSAGES: usize = 4;
+    const MIN_PRUNE_CHARS: usize = 2_000;
+    const HEAD_KEEP_CHARS: usize = 320;
+    if messages.len() <= KEEP_TAIL_MESSAGES {
+        return (0, 0);
+    }
+    let prune_end = messages.len() - KEEP_TAIL_MESSAGES;
+    let mut updates: Vec<(String, String)> = Vec::new();
+    let mut freed_tokens: i32 = 0;
+
+    for msg in &messages[..prune_end] {
+        if pinned_ids.contains(&msg.id) {
+            continue;
+        }
+        for (pidx, part) in msg.parts.iter().enumerate() {
+            if let ChatMessagePart::Tool { name, content, .. } = part {
+                let char_len = content.chars().count();
+                if char_len <= MIN_PRUNE_CHARS {
+                    continue;
+                }
+                let head: String = content.chars().take(HEAD_KEEP_CHARS).collect();
+                let pruned = format!(
+                    "{head}\n...[预压缩已裁剪工具 `{name}` 原输出 {char_len} 字符]"
+                );
+                let before_tok = CompressionBudget::estimate_tokens(content);
+                let after_tok = CompressionBudget::estimate_tokens(&pruned);
+                freed_tokens += (before_tok - after_tok).max(0);
+                updates.push((format!("{}:{pidx}", msg.id), pruned));
+            }
+        }
+    }
+    if updates.is_empty() {
+        return (0, 0);
+    }
+    let count = updates.len() as i32;
+    context_views.update(session_id, |state| {
+        for (k, v) in updates {
+            state.pruned_tool_outputs.insert(k, v);
+        }
+    });
+    (count, freed_tokens)
+}
+
+#[allow(clippy::too_many_arguments)]
 async fn execute_llm_compression(
     llm: &LlmClient,
     retry: &LlmRetryConfig,
@@ -303,6 +428,7 @@ async fn execute_llm_compression(
     plan: &FoldPlan,
     user_name: &str,
     char_name: &str,
+    cancel: CancellationToken,
 ) -> Result<String, String> {
     let chunks = CompressionPlanner::chunks(&plan.folded_messages, COMPRESS_CHUNK_MAX_MESSAGES);
     if chunks.is_empty() {
@@ -320,7 +446,7 @@ async fn execute_llm_compression(
         let transcript = format_chunk_transcript(chunk, user_name, char_name);
         let req = build_summary_request(provider, model, &system_prompt, &transcript);
         let summary = llm
-            .collect_text(&req, CancellationToken::new(), retry)
+            .collect_text(&req, cancel.clone(), retry)
             .await
             .map_err(|e| format!("压缩模型调用失败：{e}"))?;
         let trimmed = summary.trim().to_string();
@@ -344,7 +470,7 @@ async fn execute_llm_compression(
         .collect::<Vec<_>>()
         .join("\n\n");
     let req = build_summary_request(provider, model, &fusion_system, &merged_input);
-    llm.collect_text(&req, CancellationToken::new(), retry)
+    llm.collect_text(&req, cancel, retry)
         .await
         .map_err(|e| format!("摘要融合调用失败：{e}"))
 }
@@ -364,8 +490,8 @@ fn build_summary_request(
         provider: provider.clone(),
         max_tokens: model.max_output_tokens.or(Some(2048)),
         tools: Vec::new(),
-        temperature: Some(0.2),
-        top_p: None,
+        temperature: model.temperature,
+        top_p: model.top_p,
         extra_body: None,
         extra_headers: BTreeMap::new(),
         video_input_format: None,

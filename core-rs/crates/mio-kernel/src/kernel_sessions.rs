@@ -138,6 +138,9 @@ impl AgentKernel {
             retry: &self.retry_config,
             events_tx: &self.events_tx,
             flow: &self.trace.flow,
+            context_views: &self.context_views,
+            hooks: &self.hooks,
+            cancel: tokio_util::sync::CancellationToken::new(),
             user_name: &profile.name,
         };
         crate::compressor::compress_session(&deps, session_id, None, mio_prompt::CompressTrigger::Manual).await
@@ -285,6 +288,7 @@ impl AgentKernel {
             self.interactions.clone(),
             self.workspaces.clone(),
             self.skills.clone(),
+            self.knowledge_pipeline.clone(),
             self.memory.clone(),
             self.memory_extractor.clone(),
             self.trace.clone(),

@@ -190,8 +190,8 @@ impl AgentHookBus {
         }
     }
 
-    /// 拦截型钩子分发：遇首个 `Block(reason)` 立即阻断；若返回 `Modify(val)` 则返回修改后载荷。
-    pub async fn dispatch_intercept(&self, event: HookEvent) -> HookVerdict {
+    /// 拦截型钩子分发：遇首个 `Block(reason)` 立即阻断；多钩子 `Modify(val)` 顺序串联，使后续钩子看见前序改写结果。
+    pub async fn dispatch_intercept(&self, mut event: HookEvent) -> HookVerdict {
         let snapshot = self.hooks.read().expect("hook bus poisoned").clone();
         let mut modified: Option<Value> = None;
         for hook in snapshot {
@@ -201,7 +201,15 @@ impl AgentHookBus {
             self.notify_observer(hook.id(), &event, &verdict, dur_ms);
             match verdict {
                 HookVerdict::Allow => {}
-                HookVerdict::Modify(v) => modified = Some(v),
+                HookVerdict::Modify(v) => {
+                    if let HookEvent::ToolBefore {
+                        ref mut arguments, ..
+                    } = event
+                    {
+                        *arguments = v.clone();
+                    }
+                    modified = Some(v);
+                }
                 HookVerdict::Block(reason) => return HookVerdict::Block(reason),
             }
         }

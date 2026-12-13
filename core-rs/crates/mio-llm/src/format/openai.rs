@@ -254,7 +254,7 @@ impl ChatStreamFormat for OpenAiFormat {
 fn parse_openai_delta(delta: &Map<String, Value>) -> Vec<ChatStreamEvent> {
     let mut out = Vec::new();
     let reasoning = json_str(delta, "reasoning_content").or_else(|| json_str(delta, "reasoning"));
-    if let Some(r) = reasoning.filter(|s| !s.trim().is_empty()) {
+    if let Some(r) = reasoning.filter(|s| !s.is_empty()) {
         out.push(ChatStreamEvent::ThinkingDelta(r.to_string()));
     }
     match delta.get("content") {

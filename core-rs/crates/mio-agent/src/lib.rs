@@ -196,4 +196,133 @@ mod tests {
             }
         );
     }
+
+    #[test]
+    fn applier_tracks_multistep_usage_signatures_and_tool_time() {
+        let mut applier = RoundStreamApplier::new(Vec::new());
+        applier.begin_step();
+        applier
+            .apply(ChatStreamEvent::ThinkingDelta("思".into()))
+            .unwrap();
+        let mut nb_payload = Map::new();
+        nb_payload.insert("type".into(), json!("thinking"));
+        nb_payload.insert("thinking".into(), json!("思"));
+        nb_payload.insert("signature".into(), json!("sig_abc"));
+        applier
+            .apply(ChatStreamEvent::NativeBlockReceived(mio_llm::NativeBlock {
+                protocol: mio_model::ProviderType::Claude,
+                payload: nb_payload,
+            }))
+            .unwrap();
+        applier
+            .apply(ChatStreamEvent::Done {
+                usage: Some(mio_llm::TokenUsage {
+                    prompt_tokens: 100,
+                    cached_tokens: 20,
+                    completion_tokens: 30,
+                    reported: None,
+                }),
+                paused: false,
+            })
+            .unwrap();
+        let step1_msg = applier.build_step_assistant_message(Vec::new(), true);
+        assert_eq!(step1_msg.native_blocks.len(), 1);
+        assert_eq!(step1_msg.reasoning, "思");
+
+        applier.record_tool_duration(450);
+        applier.begin_step();
+        applier
+            .apply(ChatStreamEvent::TextDelta("答".into()))
+            .unwrap();
+        applier
+            .apply(ChatStreamEvent::Done {
+                usage: Some(mio_llm::TokenUsage {
+                    prompt_tokens: 200,
+                    cached_tokens: 50,
+                    completion_tokens: 40,
+                    reported: None,
+                }),
+                paused: true,
+            })
+            .unwrap();
+        assert!(applier.paused());
+        let (total, stats) = applier.current_stats(applier.started_at_ms() + 1000);
+        assert_eq!(total.prompt_tokens, 300);
+        assert_eq!(total.completion_tokens, 70);
+        assert_eq!(applier.last_wire_usage().prompt_tokens, 200);
+        assert_eq!(stats.request_count, 2);
+        assert_eq!(stats.tool_time_ms, 450);
+    }
+
+    #[test]
+    fn inbox_preserves_multimodal_parts_and_dequeues_receipts() {
+        let inbox = SessionInbox::new();
+        inbox.offer_receipt(
+            "rc-1".into(),
+            vec![ChatMessagePart::Text {
+                content: "子代理完成".into(),
+            }],
+            "external",
+        );
+        inbox.offer_turn(
+            vec![
+                ChatMessagePart::Text {
+                    content: "看图".into(),
+                },
+                ChatMessagePart::Image {
+                    url: "file:///tmp/a.png".into(),
+                },
+            ],
+            "user",
+        );
+        let first = inbox.take_next_turn().expect("turn first");
+        assert_eq!(first.kind, PendingKind::Turn);
+        assert_eq!(first.message.images.len(), 1);
+        let second = inbox.take_next_turn().expect("receipt second");
+        assert_eq!(second.kind, PendingKind::Receipt);
+        assert_eq!(second.id, "rc-1");
+    }
+
+    #[tokio::test]
+    async fn hook_bus_chains_sequential_modify_verdicts() {
+        struct AppendArgHook {
+            id: &'static str,
+            key: &'static str,
+        }
+        #[async_trait]
+        impl AgentHook for AppendArgHook {
+            fn id(&self) -> &str {
+                self.id
+            }
+            async fn on_event(&self, event: &HookEvent) -> HookVerdict {
+                if let HookEvent::ToolBefore { arguments, .. } = event {
+                    let mut next = arguments.clone();
+                    if let Some(obj) = next.as_object_mut() {
+                        obj.insert(self.key.to_string(), json!(true));
+                    }
+                    return HookVerdict::Modify(next);
+                }
+                HookVerdict::Allow
+            }
+        }
+        let bus = AgentHookBus::new();
+        bus.register(Arc::new(AppendArgHook { id: "h1", key: "a" }));
+        bus.register(Arc::new(AppendArgHook { id: "h2", key: "b" }));
+        let v = bus
+            .dispatch_intercept(HookEvent::ToolBefore {
+                session_id: "s".into(),
+                run_id: "r".into(),
+                call_id: "c".into(),
+                tool_name: "t".into(),
+                arguments: json!({}),
+            })
+            .await;
+        match v {
+            HookVerdict::Modify(val) => {
+                assert_eq!(val["a"], true);
+                assert_eq!(val["b"], true);
+            }
+            other => panic!("expected chained Modify, got {other:?}"),
+        }
+    }
 }

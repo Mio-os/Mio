@@ -10,8 +10,16 @@ const MAX_INLINE_VIDEO_BYTES: usize = 4 * 1024 * 1024;
 /// Anthropic API 版本号：唯一权威常量。
 pub const ANTHROPIC_VERSION: &str = "2023-06-01";
 
-/// extraBody 不得覆写的请求骨架键。
-const RESERVED_REQUEST_KEYS: &[&str] = &["model", "messages", "stream", "stream_options"];
+/// extraBody 不得覆写的请求骨架键（覆盖 OpenAI / Responses / Claude / Gemini）。
+const RESERVED_REQUEST_KEYS: &[&str] = &[
+    "model",
+    "messages",
+    "stream",
+    "stream_options",
+    "input",
+    "contents",
+    "systemInstruction",
+];
 
 /// 按协议族生成鉴权 HTTP 头（密钥自动 trim）。
 pub fn auth_headers(provider: &Provider) -> Vec<(String, String)> {
@@ -190,8 +198,9 @@ pub fn encode_image_inline(img: &PromptImage) -> Option<(String, String)> {
             return Some((mime.to_string(), data.to_string()));
         }
     }
-    // 若为本地文件路径，尝试读取并 Base64 编码
-    let path = std::path::Path::new(&img.url);
+    // 若为本地文件路径（支持 `file:///` 与裸路径），尝试读取并 Base64 编码
+    let local_str = strip_file_uri(&img.url);
+    let path = std::path::Path::new(&local_str);
     if path.is_file() {
         if let Ok(bytes) = std::fs::read(path) {
             let mime = img.mime_type.clone().unwrap_or_else(|| guess_image_mime(path));
@@ -247,18 +256,30 @@ fn read_inline_video(video: &PromptVideo, remaining: usize) -> Option<Vec<u8>> {
     if !video.mime.eq_ignore_ascii_case("video/mp4") || remaining == 0 {
         return None;
     }
-    let local_path = video
-        .url
-        .strip_prefix("file:///")
-        .or_else(|| video.url.strip_prefix("file://"))
-        .unwrap_or(&video.url);
-    let path = std::path::Path::new(local_path);
+    let local_path = strip_file_uri(&video.url);
+    let path = std::path::Path::new(&local_path);
     let meta = std::fs::metadata(path).ok()?;
     let len = meta.len() as usize;
     if !meta.is_file() || len == 0 || len > remaining {
         return None;
     }
     std::fs::read(path).ok()
+}
+
+/// 跨平台剥离 `file://` URI（Windows `file:///D:/a` -> `D:/a`，POSIX `file:///tmp/a` -> `/tmp/a`）。
+pub fn strip_file_uri(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if let Some(rest) = trimmed.strip_prefix("file:///") {
+        let b = rest.as_bytes();
+        if b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':' {
+            return rest.to_string();
+        }
+        return format!("/{rest}");
+    }
+    if let Some(rest) = trimmed.strip_prefix("file://") {
+        return rest.to_string();
+    }
+    trimmed.to_string()
 }
 
 fn guess_image_mime(path: &std::path::Path) -> String {

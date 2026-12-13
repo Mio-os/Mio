@@ -119,7 +119,13 @@ impl<P: AgentPorts> AgentLoop<P> {
                 prefix_frozen = true;
             }
 
-            // 4. 无工具调用或显式要求收口 → 检查是否还有新插话，否则完成回合
+            // 4. Claude pause_turn 续跑：把当前助手段原样回传继续推演
+            if step_result.paused && !step_result.concludes_turn {
+                messages.push(assistant_message(&step_result));
+                continue;
+            }
+
+            // 5. 无工具调用或显式要求收口 → 检查是否还有新插话，否则完成回合
             if step_result.tool_calls.is_empty() || step_result.concludes_turn {
                 if self.inbox.has_steer() {
                     messages.push(assistant_message(&step_result));

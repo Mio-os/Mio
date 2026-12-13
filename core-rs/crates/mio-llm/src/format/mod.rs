@@ -144,9 +144,16 @@ impl StreamDriver {
                 ChatStreamEvent::Failed { .. } => {
                     self.terminal = Some(event);
                 }
-                ChatStreamEvent::Done { .. } => {
+                ChatStreamEvent::Done { usage, paused } => {
                     if !matches!(self.terminal, Some(ChatStreamEvent::Failed { .. })) {
-                        self.terminal = Some(event);
+                        let prev_paused = matches!(
+                            self.terminal,
+                            Some(ChatStreamEvent::Done { paused: true, .. })
+                        );
+                        self.terminal = Some(ChatStreamEvent::Done {
+                            usage,
+                            paused: prev_paused || paused,
+                        });
                     }
                 }
                 other => out.push(other),

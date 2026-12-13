@@ -1,0 +1,169 @@
+//! 回合目标解析与工作区项目规范 / 知识库检索辅助。
+
+use mio_db::MioDb;
+use mio_model::{
+    ChatMessage, ChatMessagePart, ChatRole, ModelInfo, ModelType, Provider, TavernPreset,
+    BUILTIN_PRESET_ID,
+};
+use mio_prompt::PipelineCard;
+use serde_json::json;
+use std::path::Path;
+
+const MAX_PROJECT_INSTRUCTIONS_BYTES: usize = 16 * 1024;
+
+pub(super) struct ResolvedTurnTarget {
+    pub assistant_id: String,
+    pub model: ModelInfo,
+    pub provider: Provider,
+    pub card: PipelineCard,
+    pub preset: Option<TavernPreset>,
+    pub workspace_id: Option<String>,
+    pub workspace_cwd: Option<String>,
+    pub knowledge_base_id: Option<String>,
+    pub local_tools: Vec<String>,
+    pub effective_config: serde_json::Value,
+}
+
+pub(super) async fn resolve_turn_target(
+    db: &MioDb,
+    session_id: &str,
+) -> Result<ResolvedTurnTarget, String> {
+    let db = db.clone();
+    let sid = session_id.to_string();
+    db.run_blocking(move |d| {
+        let session = match d.get_session(&sid)? {
+            Some(s) => s,
+            None => return Ok(Err(format!("会话 '{sid}' 不存在"))),
+        };
+        let selection = d.get_selection().unwrap_or_default();
+        let models = d.list_models(None)?;
+        let providers = d.list_providers()?;
+
+        let mut effective_config = d.get_global_config().unwrap_or_else(|_| json!({}));
+        if let (Some(base), Some(ov)) = (
+            effective_config.as_object_mut(),
+            session.config.as_ref().and_then(|c| c.as_object()),
+        ) {
+            for (k, v) in ov {
+                base.insert(k.clone(), v.clone());
+            }
+        }
+
+        let cfg_str = |key: &str| -> Option<String> {
+            effective_config
+                .get(key)
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(ToOwned::to_owned)
+        };
+
+        let wanted_model_id = session
+            .model_id
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+            .map(ToOwned::to_owned)
+            .or_else(|| cfg_str("chatModelId"))
+            .or_else(|| {
+                (!selection.model_id.trim().is_empty()).then_some(selection.model_id.clone())
+            });
+
+        let Some(model) = wanted_model_id
+            .as_deref()
+            .and_then(|mid| models.iter().find(|m| m.id == mid || m.wire_id == mid))
+            .or_else(|| models.iter().find(|m| m.model_type == ModelType::Chat))
+            .cloned()
+        else {
+            return Ok(Err("尚未配置可用的聊天模型，请先添加提供商与模型".to_string()));
+        };
+
+        let Some(provider) = providers.into_iter().find(|p| p.id == model.provider_id) else {
+            return Ok(Err(format!("模型 '{}' 关联的提供商不存在", model.name)));
+        };
+
+        let card = if !session.assistant_id.trim().is_empty() {
+            d.get_assistant(&session.assistant_id)
+                .ok()
+                .flatten()
+                .map(|a| PipelineCard::from(&a))
+                .unwrap_or_default()
+        } else {
+            PipelineCard::default()
+        };
+
+        let preset_id = cfg_str("presetId").unwrap_or_else(|| BUILTIN_PRESET_ID.to_string());
+        let preset = d.get_preset(&preset_id).ok().flatten();
+        let workspace_id = cfg_str("workspaceId");
+        let workspace_cwd = cfg_str("workspaceCwd");
+        let knowledge_base_id = cfg_str("knowledgeBaseId");
+        let local_tools: Vec<String> = effective_config
+            .get("localTools")
+            .and_then(|v| v.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|v| v.as_str().map(str::trim).filter(|s| !s.is_empty()))
+                    .map(ToOwned::to_owned)
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        Ok(Ok(ResolvedTurnTarget {
+            assistant_id: session.assistant_id,
+            model,
+            provider,
+            card,
+            preset,
+            workspace_id,
+            workspace_cwd,
+            knowledge_base_id,
+            local_tools,
+            effective_config,
+        }))
+    })
+    .await
+    .map_err(|e| format!("读取会话配置失败：{e}"))?
+}
+
+/// 从工作区根目录读取 `AGENTS.md`（次选 `CLAUDE.md`），截断至 16 KB 以注入 `{{project_instructions}}`。
+pub(super) fn read_project_instructions(workspace_root: &Path) -> Option<String> {
+    for candidate in ["AGENTS.md", "CLAUDE.md"] {
+        let p = workspace_root.join(candidate);
+        if let Ok(raw) = std::fs::read_to_string(&p) {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            if trimmed.len() <= MAX_PROJECT_INSTRUCTIONS_BYTES {
+                return Some(trimmed.to_string());
+            }
+            let mut end = MAX_PROJECT_INSTRUCTIONS_BYTES;
+            while end > 0 && !trimmed.is_char_boundary(end) {
+                end -= 1;
+            }
+            return Some(format!("{}\n...(规范文档已截断)", &trimmed[..end]));
+        }
+    }
+    None
+}
+
+/// 提取时间线里最近一条用户消息的纯文本，用于 `{{knowledge_retrieval}}` 检索。
+pub(super) fn latest_user_query(messages: &[ChatMessage]) -> Option<String> {
+    for msg in messages.iter().rev() {
+        if msg.role != ChatRole::User {
+            continue;
+        }
+        let mut texts = Vec::new();
+        for part in &msg.parts {
+            if let ChatMessagePart::Text { content } = part {
+                let t = content.trim();
+                if !t.is_empty() {
+                    texts.push(t);
+                }
+            }
+        }
+        if !texts.is_empty() {
+            return Some(texts.join("\n"));
+        }
+    }
+    None
+}

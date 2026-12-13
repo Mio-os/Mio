@@ -1,5 +1,6 @@
 use crate::context_view_tools::{ContextViewStore, ToolOutputSpillStore};
 use crate::job_goal_tools::GoalStore;
+use crate::knowledge_ops::KnowledgePipeline;
 use crate::mcp_runtime::McpRuntimeManager;
 use crate::memory_extractor::MemoryAutoExtractor;
 use crate::node_stores::UserProfileStore;
@@ -106,6 +107,7 @@ pub struct SessionActor {
     interactions: Arc<InteractionHub>,
     workspaces: Arc<WorkspaceStore>,
     skills: Arc<SkillStore>,
+    knowledge_pipeline: KnowledgePipeline,
     memory: MemoryStore,
     memory_extractor: MemoryAutoExtractor,
     trace: SessionTraceStore,
@@ -136,6 +138,7 @@ impl SessionActor {
         interactions: Arc<InteractionHub>,
         workspaces: Arc<WorkspaceStore>,
         skills: Arc<SkillStore>,
+        knowledge_pipeline: KnowledgePipeline,
         memory: MemoryStore,
         memory_extractor: MemoryAutoExtractor,
         trace: SessionTraceStore,
@@ -162,6 +165,7 @@ impl SessionActor {
             interactions,
             workspaces,
             skills,
+            knowledge_pipeline,
             memory,
             memory_extractor,
             trace,
@@ -429,6 +433,7 @@ impl SessionActor {
             interactions: self.interactions.clone(),
             workspaces: self.workspaces.clone(),
             skills: self.skills.clone(),
+            knowledge_pipeline: self.knowledge_pipeline.clone(),
             memory: self.memory.clone(),
             memory_extractor: self.memory_extractor.clone(),
             trace: self.trace.clone(),

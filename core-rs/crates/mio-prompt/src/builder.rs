@@ -282,7 +282,7 @@ impl PromptBuilder {
         }
     }
 
-    /// 把 `mio-db` 聊天时间线转换为 `ChatHistoryLine`（自动从最新摘要行切片，遵循 `thinking_passback`）。
+    /// 把 `mio-db` 聊天时间线转换为 `ChatHistoryLine`（保留文本、摘要、思考、图片、视频、非 MP4 文档附件正文与工具调用历史）。
     pub fn history_from_timeline(
         chain: &[ChatMessage],
         thinking_passback: bool,
@@ -295,14 +295,14 @@ impl PromptBuilder {
                     ChatRole::User => "user",
                     ChatRole::Assistant => "assistant",
                 };
-                let mut texts = Vec::new();
+                let mut texts: Vec<String> = Vec::new();
                 let mut reasoning = String::new();
                 let mut images = Vec::new();
                 let mut videos = Vec::new();
                 for part in &msg.parts {
                     match part {
-                        ChatMessagePart::Text { content } => texts.push(content.as_str()),
-                        ChatMessagePart::Summary { content, .. } => texts.push(content.as_str()),
+                        ChatMessagePart::Text { content } => texts.push(content.clone()),
+                        ChatMessagePart::Summary { content, .. } => texts.push(content.clone()),
                         ChatMessagePart::Thinking { content, .. } if thinking_passback => {
                             if !reasoning.is_empty() {
                                 reasoning.push('\n');
@@ -325,6 +325,26 @@ impl PromptBuilder {
                                 mime: "video/mp4".to_string(),
                             });
                         }
+                        ChatMessagePart::Document { url, file_name } => {
+                            texts.push(render_document_part_for_prompt(url, file_name));
+                        }
+                        ChatMessagePart::Tool {
+                            name,
+                            arguments,
+                            content,
+                            ..
+                        } => {
+                            let arg_preview: String = arguments.chars().take(240).collect();
+                            let out_preview: String = content.chars().take(600).collect();
+                            texts.push(format!(
+                                "[历史工具调用 {name}({arg_preview}) => {out_preview}]"
+                            ));
+                        }
+                        ChatMessagePart::Deliverable {
+                            description, path, ..
+                        } => {
+                            texts.push(format!("[交付文件: {description} ({path})]"));
+                        }
                         _ => {}
                     }
                 }
@@ -338,6 +358,32 @@ impl PromptBuilder {
             })
             .collect()
     }
+}
+
+fn render_document_part_for_prompt(url: &str, file_name: &str) -> String {
+    const MAX_DOC_CHARS: usize = 12_000;
+    let local_str = mio_llm::util::strip_file_uri(url);
+    let path = std::path::Path::new(&local_str);
+    if path.is_file() {
+        if let Ok(bytes) = std::fs::read(path) {
+            if let Ok(text) = std::str::from_utf8(&bytes) {
+                let trimmed = text.trim();
+                if !trimmed.is_empty() {
+                    let count = trimmed.chars().count();
+                    let body: String = trimmed.chars().take(MAX_DOC_CHARS).collect();
+                    let suffix = if count > MAX_DOC_CHARS {
+                        "\n...(文档较长已截断，完整内容可用工作区文件工具读取)"
+                    } else {
+                        ""
+                    };
+                    return format!(
+                        "<attached_document name=\"{file_name}\" path=\"{local_str}\">\n{body}{suffix}\n</attached_document>"
+                    );
+                }
+            }
+        }
+    }
+    format!("[附件文档: {file_name} (路径: {local_str})]")
 }
 
 fn squash(msgs: Vec<PipelineMessage>) -> Vec<PipelineMessage> {
