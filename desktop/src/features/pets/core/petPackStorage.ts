@@ -1,7 +1,6 @@
 import { unzipSync } from "fflate";
-import { buildBuiltInGhostCatPack } from "./builtInGhostCatPack";
 import { buildBuiltInMioPack, measureCanvasContentInsets } from "./builtInMioPack";
-import { buildBuiltInNeonCatPack } from "./builtInNeonCatPack";
+import { loadBuiltInGhostCatPack, loadBuiltInNeonCatPack } from "./builtInSpritePack";
 import {
   BUILTIN_GHOST_CAT_ID,
   BUILTIN_NEON_CAT_ID,
@@ -207,10 +206,10 @@ export async function loadPetPack(packId: string): Promise<LoadedPetPack> {
     return buildBuiltInMioPack();
   }
   if (packId === BUILTIN_NEON_CAT_ID) {
-    return buildBuiltInNeonCatPack();
+    return await loadBuiltInNeonCatPack();
   }
   if (packId === BUILTIN_GHOST_CAT_ID) {
-    return buildBuiltInGhostCatPack();
+    return await loadBuiltInGhostCatPack();
   }
   const db = await openPackDb();
   const record = await new Promise<StoredZipPack | undefined>((resolve, reject) => {
