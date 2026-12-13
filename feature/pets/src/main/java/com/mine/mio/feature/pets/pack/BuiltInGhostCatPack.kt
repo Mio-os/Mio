@@ -1,11 +1,13 @@
 package com.mine.mio.feature.pets.pack
 
 import android.graphics.Bitmap
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import com.mine.mio.core.pets.pack.LoadedPetClip
@@ -19,11 +21,12 @@ import com.mine.mio.core.pets.pack.PetRect
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.sin
 
 /**
  * 内置原创小宠「幽灵小猫」：
- * 毛茸茸的半透明发光浮空小幽灵猫，带独立飘浮尾尖、粉腮红与抖动小线条，离屏绘制 12 套透明状态帧。
+ * 密集弧线绒毛簇 + 柔焦幽紫外光 + 通透雾紫到冰蓝白发光机身 + 浮空毛绒小尾巴，离屏绘制 12 套透明状态帧。
  */
 internal object BuiltInGhostCatPack {
     private val defaultLines = mapOf(
@@ -82,33 +85,36 @@ internal object BuiltInGhostCatPack {
         val tailWave = cos(phase).toFloat()
 
         val hoverOffset = when (clip) {
-            PetClipId.Walk -> abs(wave) * s * 0.055f + s * 0.04f
-            PetClipId.Done -> abs(wave) * s * 0.095f + s * 0.05f
-            PetClipId.Working -> wave * s * 0.035f + s * 0.05f
-            PetClipId.Poke -> if (frame in 1..2) s * 0.015f else s * 0.05f
-            else -> wave * s * 0.028f + s * 0.048f
+            PetClipId.Walk -> abs(wave) * s * 0.055f + s * 0.042f
+            PetClipId.Done -> abs(wave) * s * 0.095f + s * 0.052f
+            PetClipId.Working -> wave * s * 0.035f + s * 0.052f
+            PetClipId.Poke -> if (frame in 1..2) s * 0.015f else s * 0.052f
+            else -> wave * s * 0.032f + s * 0.050f
         }
         val squashX = when (clip) {
             PetClipId.Drag -> 0.89f
-            PetClipId.Poke -> if (frame in 1..2) 1.12f else 0.98f
+            PetClipId.Poke -> if (frame in 1..2) 1.13f else 0.98f
             PetClipId.Walk -> 1.03f
-            else -> 1f + wave * 0.018f
+            else -> 1f + wave * 0.020f
         }
         val squashY = when (clip) {
             PetClipId.Drag -> 1.12f
-            PetClipId.Poke -> if (frame in 1..2) 0.88f else 1.02f
-            else -> 1f - wave * 0.018f
+            PetClipId.Poke -> if (frame in 1..2) 0.87f else 1.02f
+            else -> 1f - wave * 0.020f
         }
 
-        val cx = s * 0.53f
+        val cx = s * 0.54f
         val bodyW = s * 0.50f * squashX
         val bodyH = s * 0.50f * squashY
-        val cy = s * 0.84f - hoverOffset - bodyH * 0.5f
+        val cy = s * 0.835f - hoverOffset - bodyH * 0.5f
 
         if (clip != PetClipId.Drag && clip != PetClipId.Fall && clip != PetClipId.Climb && clip != PetClipId.Peek) {
-            val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(60, 86, 108, 146) }
-            val sr = bodyW * (0.42f - hoverOffset / s * 0.65f).coerceIn(0.24f, 0.44f)
-            canvas.drawOval(RectF(cx - sr, s * 0.855f, cx + sr, s * 0.925f), shadow)
+            val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(65, 86, 108, 146)
+                maskFilter = BlurMaskFilter((s * 0.018f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
+            }
+            val sr = bodyW * (0.43f - hoverOffset / s * 0.65f).coerceIn(0.24f, 0.45f)
+            canvas.drawOval(RectF(cx - sr, s * 0.858f, cx + sr, s * 0.922f), shadow)
         }
 
         canvas.save()
@@ -118,123 +124,259 @@ internal object BuiltInGhostCatPack {
         if (clip == PetClipId.Peek) canvas.translate(s * 0.07f, 0f)
         if (clip == PetClipId.Error || clip == PetClipId.Poke) canvas.translate(wave * s * 0.014f, 0f)
 
-        val bodyPath = buildGhostSilhouette(cx, cy, bodyW, bodyH, wave)
-        val tailPath = buildFloatingTail(cx - bodyW * 0.72f, cy + bodyH * 0.06f + tailWave * s * 0.025f, bodyW * 0.25f, bodyH * 0.14f)
+        val tailCx = cx - bodyW * 0.72f
+        val tailCy = cy + bodyH * 0.07f + tailWave * s * 0.028f
+        val tailPath = buildFluffyFloatingTail(tailCx, tailCy, bodyW * 0.26f, bodyH * 0.145f, tailWave)
+        val bodyPath = buildFluffyGhostBody(cx, cy, bodyW, bodyH, wave, tailWave)
 
-        drawGhostShape(canvas, tailPath, s, cx - bodyW * 0.72f, cy, bodyH * 0.35f)
+        drawGhostShape(canvas, tailPath, s, tailCx, tailCy, bodyH * 0.42f)
         drawGhostShape(canvas, bodyPath, s, cx, cy, bodyH)
-        drawEarTufts(canvas, s, cx, cy, bodyW, bodyH)
-        drawFace(canvas, s, cx + bodyW * 0.04f, cy - bodyH * 0.03f, bodyW, bodyH, clip, frame, wave)
+        drawEarTufts(canvas, s, cx, cy, bodyW, bodyH, wave)
+        drawFace(canvas, s, cx + bodyW * 0.05f, cy - bodyH * 0.04f, bodyW, bodyH, clip, frame, wave)
         drawShiverLines(canvas, s, cx, cy, bodyW, bodyH, clip, frame, wave)
-        drawProps(canvas, s, cx, cy - bodyH * 0.60f, clip, frame, wave)
+        drawProps(canvas, s, cx, cy - bodyH * 0.64f, clip, frame, wave)
 
         canvas.restore()
     }
 
-    private fun buildGhostSilhouette(cx: Float, cy: Float, w: Float, h: Float, wave: Float): Path {
+    /**
+     * 沿两点间连续生成多撮柔软的弧线绒毛尖（带法线方向与大小错落变化），彻底消除硬直线锯齿感。
+     */
+    private fun Path.appendFluffyArcs(
+        x0: Float,
+        y0: Float,
+        x1: Float,
+        y1: Float,
+        tufts: List<Float>,
+        outwardSign: Float,
+    ) {
+        val dx = x1 - x0
+        val dy = y1 - y0
+        val len = hypot(dx, dy).coerceAtLeast(1f)
+        val nx = (-dy / len) * outwardSign
+        val ny = (dx / len) * outwardSign
+        val n = tufts.size
+        for (i in 0 until n) {
+            val t0 = i.toFloat() / n
+            val tMid = (i + 0.52f) / n
+            val t1 = (i + 1f) / n
+            val h = tufts[i]
+            val tipX = x0 + dx * tMid + nx * h
+            val tipY = y0 + dy * tMid + ny * h
+            val endX = x0 + dx * t1
+            val endY = y0 + dy * t1
+            val ctrl1X = x0 + dx * (t0 + 0.22f / n) + nx * (h * 0.48f)
+            val ctrl1Y = y0 + dy * (t0 + 0.22f / n) + ny * (h * 0.48f)
+            val ctrl2X = x0 + dx * (t1 - 0.16f / n) + nx * (h * 0.36f)
+            val ctrl2Y = y0 + dy * (t1 - 0.16f / n) + ny * (h * 0.36f)
+            quadTo(ctrl1X, ctrl1Y, tipX, tipY)
+            quadTo(ctrl2X, ctrl2Y, endX, endY)
+        }
+    }
+
+    /** 密集毛茸茸的幽灵小猫主体轮廓：耳尖分叉毛、额头 5 撮炸毛、双颊密集绒毛、云朵卷尾摆。 */
+    private fun buildFluffyGhostBody(
+        cx: Float,
+        cy: Float,
+        w: Float,
+        h: Float,
+        wave: Float,
+        tailWave: Float,
+    ): Path {
         val top = cy - h * 0.42f
-        val bottom = cy + h * 0.48f
-        val tailBumpX = cx - w * 0.56f
-        val tailBumpY = cy + h * 0.14f + wave * h * 0.03f
+        val bot = cy + h * 0.48f
+        val sway = tailWave * h * 0.032f
+        val earWiggle = wave * w * 0.018f
+
+        val lTailX = cx - w * 0.58f
+        val lTailY = cy + h * 0.10f + sway
+        val lCheekBotX = cx - w * 0.34f
+        val lCheekBotY = cy - h * 0.04f
+        val lEarOutX = cx - w * 0.36f
+        val lEarOutY = cy - h * 0.36f
+        val lEarTipX = cx - w * 0.24f + earWiggle
+        val lEarTipY = cy - h * 0.74f
+        val lEarInX = cx - w * 0.11f
+        val lEarInY = top + h * 0.02f
+
+        val rEarInX = cx + w * 0.16f
+        val rEarInY = top + h * 0.01f
+        val rEarTipX = cx + w * 0.33f - earWiggle
+        val rEarTipY = cy - h * 0.72f
+        val rEarOutX = cx + w * 0.41f
+        val rEarOutY = cy - h * 0.34f
+        val rCheekBotX = cx + w * 0.44f
+        val rCheekBotY = cy + h * 0.05f
 
         return Path().apply {
-            // 从底部偏右圆弧顺时针绘制：底部 → 左侧蓬松后摆 → 左脸颊毛尖 → 左耳 → 头顶绒毛 → 右耳 → 右脸颊毛尖 → 右侧身
-            moveTo(cx + w * 0.06f, bottom)
-            cubicTo(cx - w * 0.28f, bottom, cx - w * 0.46f, cy + h * 0.36f, tailBumpX + w * 0.08f, cy + h * 0.24f)
-            // 左侧蓬松尾摆小波浪
-            quadTo(tailBumpX - w * 0.08f, tailBumpY + h * 0.06f, tailBumpX, tailBumpY - h * 0.04f)
-            quadTo(cx - w * 0.44f, cy - h * 0.02f, cx - w * 0.34f, cy - h * 0.08f)
-            // 左脸颊两撮绒毛
-            lineTo(cx - w * 0.41f, cy - h * 0.18f)
-            lineTo(cx - w * 0.34f, cy - h * 0.24f)
-            lineTo(cx - w * 0.39f, cy - h * 0.33f)
-            // 左大毛耳
-            quadTo(cx - w * 0.34f, cy - h * 0.56f, cx - w * 0.26f, cy - h * 0.72f)
-            quadTo(cx - w * 0.16f, cy - h * 0.62f, cx - w * 0.10f, top + h * 0.02f)
-            // 头顶三撮小绒毛
-            lineTo(cx - w * 0.03f, top - h * 0.04f)
-            lineTo(cx + w * 0.03f, top + h * 0.02f)
-            lineTo(cx + w * 0.10f, top - h * 0.03f)
-            lineTo(cx + w * 0.15f, top + h * 0.02f)
-            // 右大毛耳
-            quadTo(cx + w * 0.24f, cy - h * 0.62f, cx + w * 0.34f, cy - h * 0.70f)
-            quadTo(cx + w * 0.42f, cy - h * 0.52f, cx + w * 0.41f, cy - h * 0.32f)
-            // 右脸颊绒毛
-            lineTo(cx + w * 0.47f, cy - h * 0.24f)
-            lineTo(cx + w * 0.42f, cy - h * 0.14f)
-            lineTo(cx + w * 0.48f, cy - h * 0.04f)
-            // 右侧圆润收拢到底部
-            cubicTo(cx + w * 0.46f, cy + h * 0.24f, cx + w * 0.32f, bottom, cx + w * 0.06f, bottom)
+            // 从底部圆润处出发，顺时针描画整圈密集弧线绒毛
+            moveTo(cx + w * 0.06f, bot)
+            // 底部左侧柔和收向蓬松云朵尾摆
+            cubicTo(cx - w * 0.24f, bot, cx - w * 0.44f, cy + h * 0.38f, cx - w * 0.50f, cy + h * 0.24f + sway * 0.6f)
+            // 左侧云朵尾摆 3 撮柔和弧线绒毛
+            appendFluffyArcs(
+                cx - w * 0.50f, cy + h * 0.24f + sway * 0.6f,
+                lTailX, lTailY - h * 0.06f,
+                listOf(w * 0.055f, w * 0.072f, w * 0.050f),
+                outwardSign = -1f,
+            )
+            // 尾摆上缘柔过渡到左脸颊底部
+            quadTo(cx - w * 0.46f, cy - h * 0.02f + sway * 0.4f, lCheekBotX, lCheekBotY)
+            // 左脸颊 4 撮密集蓬松绒毛
+            appendFluffyArcs(
+                lCheekBotX, lCheekBotY,
+                lEarOutX, lEarOutY,
+                listOf(w * 0.052f, w * 0.070f, w * 0.058f, w * 0.048f),
+                outwardSign = -1f,
+            )
+            // 左耳外侧 3 撮细碎耳毛直达耳尖
+            appendFluffyArcs(
+                lEarOutX, lEarOutY,
+                lEarTipX, lEarTipY,
+                listOf(w * 0.040f, w * 0.048f, w * 0.044f),
+                outwardSign = -1f,
+            )
+            // 左耳尖软圆弧 + 内侧 2 撮小毛
+            appendFluffyArcs(
+                lEarTipX, lEarTipY,
+                lEarInX, lEarInY,
+                listOf(w * 0.036f, w * 0.028f),
+                outwardSign = -1f,
+            )
+            // 头顶 5 撮大小错落的蓬松额毛
+            appendFluffyArcs(
+                lEarInX, lEarInY,
+                rEarInX, rEarInY,
+                listOf(h * 0.052f, h * 0.072f, h * 0.048f, h * 0.068f, h * 0.046f),
+                outwardSign = -1f,
+            )
+            // 右耳内侧 2 撮小毛直达右耳尖
+            appendFluffyArcs(
+                rEarInX, rEarInY,
+                rEarTipX, rEarTipY,
+                listOf(w * 0.030f, w * 0.038f),
+                outwardSign = -1f,
+            )
+            // 右耳外侧 3 撮细碎耳毛
+            appendFluffyArcs(
+                rEarTipX, rEarTipY,
+                rEarOutX, rEarOutY,
+                listOf(w * 0.044f, w * 0.050f, w * 0.040f),
+                outwardSign = -1f,
+            )
+            // 右脸颊 5 撮密集蓬松绒毛
+            appendFluffyArcs(
+                rEarOutX, rEarOutY,
+                rCheekBotX, rCheekBotY,
+                listOf(w * 0.048f, w * 0.066f, w * 0.058f, w * 0.070f, w * 0.046f),
+                outwardSign = -1f,
+            )
+            // 右下柔和圆润收拢到底部
+            cubicTo(cx + w * 0.45f, cy + h * 0.28f, cx + w * 0.30f, bot, cx + w * 0.06f, bot)
             close()
         }
     }
 
-    private fun buildFloatingTail(cx: Float, cy: Float, rw: Float, rh: Float): Path = Path().apply {
-        moveTo(cx + rw * 0.9f, cy + rh * 0.4f)
-        quadTo(cx + rw * 0.1f, cy + rh * 0.9f, cx - rw * 0.85f, cy - rh * 0.1f)
-        quadTo(cx - rw * 0.95f, cy - rh * 0.75f, cx - rw * 0.2f, cy - rh * 0.65f)
-        quadTo(cx + rw * 0.5f, cy - rh * 0.45f, cx + rw * 0.95f, cy + rh * 0.05f)
-        close()
+    /** 四周带细软小绒毛的独立浮空小尾巴尖。 */
+    private fun buildFluffyFloatingTail(cx: Float, cy: Float, rw: Float, rh: Float, tailWave: Float): Path {
+        val lift = tailWave * rh * 0.22f
+        val xLeft = cx - rw * 0.90f
+        val yLeft = cy - rh * 0.12f - lift
+        val xRight = cx + rw * 0.88f
+        val yRight = cy + rh * 0.28f + lift * 0.4f
+        return Path().apply {
+            moveTo(xRight, yRight)
+            appendFluffyArcs(
+                xRight, yRight,
+                xLeft, yLeft,
+                listOf(rh * 0.42f, rh * 0.56f, rh * 0.48f),
+                outwardSign = -1f,
+            )
+            appendFluffyArcs(
+                xLeft, yLeft,
+                xRight, yRight,
+                listOf(rh * 0.46f, rh * 0.58f, rh * 0.40f),
+                outwardSign = -1f,
+            )
+            close()
+        }
     }
 
+    /** 柔焦幽紫光晕 + 通透雾紫到冰蓝白发光身体（彻底去掉死板硬边框）。 */
     private fun drawGhostShape(canvas: Canvas, path: Path, s: Float, cx: Float, cy: Float, h: Float) {
-        // 1. 外层柔紫幽光
+        // 1. 广域柔焦幽紫光晕（同时在白底和黑底都提供柔和边缘分离度）
         val outerAura = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = s * 0.052f
+            strokeWidth = s * 0.044f
             strokeJoin = Paint.Join.ROUND
             strokeCap = Paint.Cap.ROUND
-            color = Color.argb(46, 152, 138, 232)
+            color = Color.argb(115, 134, 126, 212)
+            maskFilter = BlurMaskFilter((s * 0.036f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
         }
         canvas.drawPath(path, outerAura)
 
-        // 2. 浅底可视保护柔边（保证白底聊天界面也清晰可见）
-        val softEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        // 2. 紧贴轮廓的极轻雾紫柔光边（取代硬灰边框）
+        val softHalo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = (s * 0.024f).coerceAtLeast(2.6f)
+            strokeWidth = (s * 0.016f).coerceAtLeast(1.8f)
             strokeJoin = Paint.Join.ROUND
             strokeCap = Paint.Cap.ROUND
-            color = Color.argb(135, 114, 118, 166)
+            color = Color.argb(120, 118, 122, 178)
+            maskFilter = BlurMaskFilter((s * 0.008f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
         }
-        canvas.drawPath(path, softEdge)
+        canvas.drawPath(path, softHalo)
 
-        // 3. 通透雾紫到冰蓝白主体填充
+        // 3. 通透雾紫到冰蓝白发光机身
         val bodyFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
             shader = LinearGradient(
                 cx, cy - h * 0.72f, cx, cy + h * 0.50f,
                 intArrayOf(
-                    Color.argb(232, 126, 126, 164),
-                    Color.argb(238, 178, 188, 224),
-                    Color.argb(248, 236, 248, 255),
+                    Color.argb(232, 122, 122, 166),
+                    Color.argb(240, 174, 186, 226),
+                    Color.argb(250, 238, 249, 255),
                 ),
-                floatArrayOf(0f, 0.52f, 1f),
+                floatArrayOf(0f, 0.50f, 1f),
                 Shader.TileMode.CLAMP,
             )
         }
         canvas.drawPath(path, bodyFill)
 
-        // 4. 冰白亮边
+        // 4. 机身底部内部柔和冰白荧光
+        canvas.save()
+        canvas.clipPath(path)
+        val innerGlow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(
+                cx, cy + h * 0.36f, h * 0.58f,
+                intArrayOf(Color.argb(150, 245, 252, 255), Color.argb(0, 245, 252, 255)),
+                floatArrayOf(0f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawCircle(cx, cy + h * 0.36f, h * 0.58f, innerGlow)
+        canvas.restore()
+
+        // 5. 轻盈冰白发光细边
         val whiteRim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = (s * 0.014f).coerceAtLeast(2f)
+            strokeWidth = (s * 0.011f).coerceAtLeast(1.6f)
             strokeJoin = Paint.Join.ROUND
             strokeCap = Paint.Cap.ROUND
-            color = Color.argb(242, 246, 252, 255)
+            color = Color.argb(235, 246, 252, 255)
         }
         canvas.drawPath(path, whiteRim)
     }
 
-    private fun drawEarTufts(canvas: Canvas, s: Float, cx: Float, cy: Float, w: Float, h: Float) {
+    private fun drawEarTufts(canvas: Canvas, s: Float, cx: Float, cy: Float, w: Float, h: Float, wave: Float) {
         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = (s * 0.013f).coerceAtLeast(1.8f)
+            strokeWidth = (s * 0.013f).coerceAtLeast(1.7f)
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
-            color = Color.argb(220, 244, 248, 255)
+            color = Color.argb(225, 244, 248, 255)
         }
-        // 左右耳内可爱的 m 形小耳毛
-        listOf(cx - w * 0.21f to cy - h * 0.44f, cx + w * 0.26f to cy - h * 0.43f).forEach { (ex, ey) ->
+        val dy = wave * h * 0.01f
+        listOf(cx - w * 0.20f to cy - h * 0.45f + dy, cx + w * 0.27f to cy - h * 0.44f - dy).forEach { (ex, ey) ->
             val path = Path().apply {
                 moveTo(ex - w * 0.055f, ey + h * 0.04f)
                 quadTo(ex - w * 0.025f, ey - h * 0.06f, ex, ey + h * 0.01f)
@@ -256,31 +398,33 @@ internal object BuiltInGhostCatPack {
         wave: Float,
     ) {
         val lookX = when (clip) {
-            PetClipId.Walk, PetClipId.Working -> w * 0.05f
-            PetClipId.Peek -> w * 0.07f
+            PetClipId.Walk, PetClipId.Working -> w * 0.045f
+            PetClipId.Peek -> w * 0.065f
             PetClipId.Thinking -> wave * w * 0.03f
             else -> 0f
         }
         val lookY = if (clip == PetClipId.Thinking) -h * 0.05f else 0f
         val eyeY = cy - h * 0.06f + lookY
-        val eyeSep = w * 0.17f
-        val eyeRx = w * 0.062f
+        val eyeSep = w * 0.168f
+        val eyeRx = w * 0.060f
         val eyeRy = h * 0.088f
 
-        // 粉嫩腮红 + 白色绒毛胡须簇
-        val blush = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(195, 255, 178, 198) }
-        val whiskFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(240, 250, 253, 255) }
-        canvas.drawOval(RectF(cx - w * 0.30f, eyeY + h * 0.04f, cx - w * 0.15f, eyeY + h * 0.15f), blush)
-        canvas.drawOval(RectF(cx + w * 0.15f, eyeY + h * 0.04f, cx + w * 0.30f, eyeY + h * 0.15f), blush)
+        // 柔焦晕染粉嫩腮红
+        val blush = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(195, 255, 172, 196)
+            maskFilter = BlurMaskFilter((s * 0.014f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
+        }
+        canvas.drawOval(RectF(cx - w * 0.30f, eyeY + h * 0.04f, cx - w * 0.14f, eyeY + h * 0.15f), blush)
+        canvas.drawOval(RectF(cx + w * 0.14f, eyeY + h * 0.04f, cx + w * 0.30f, eyeY + h * 0.15f), blush)
 
-        // 左右两侧各两片萌萌白色毛须
-        drawCheekFluff(canvas, cx - w * 0.29f, eyeY + h * 0.06f, -1f, w * 0.12f, h * 0.045f, whiskFill)
-        drawCheekFluff(canvas, cx + w * 0.29f, eyeY + h * 0.06f, 1f, w * 0.12f, h * 0.045f, whiskFill)
+        val whiskFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(242, 250, 253, 255) }
+        drawCheekFluff(canvas, cx - w * 0.28f, eyeY + h * 0.06f, -1f, w * 0.125f, h * 0.042f, whiskFill)
+        drawCheekFluff(canvas, cx + w * 0.28f, eyeY + h * 0.06f, 1f, w * 0.125f, h * 0.042f, whiskFill)
 
         val eyeRing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#6E74A6")
             style = Paint.Style.STROKE
-            strokeWidth = (s * 0.018f).coerceAtLeast(2.2f)
+            strokeWidth = (s * 0.017f).coerceAtLeast(2.1f)
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
         }
@@ -318,11 +462,10 @@ internal object BuiltInGhostCatPack {
             }
         }
 
-        // 标志性小波浪嘴
-        val mouthY = eyeY + h * 0.085f
+        val mouthY = eyeY + h * 0.088f
         val mouthPaint = Paint(eyeRing).apply {
             color = Color.parseColor("#6A709E")
-            strokeWidth = (s * 0.016f).coerceAtLeast(2f)
+            strokeWidth = (s * 0.015f).coerceAtLeast(1.9f)
         }
         when (clip) {
             PetClipId.Drag, PetClipId.Fall ->
@@ -350,13 +493,17 @@ internal object BuiltInGhostCatPack {
         canvas.save()
         canvas.translate(x, y)
         canvas.rotate(dir * -20f)
-        canvas.drawOval(RectF(-len * 0.1f, -thick, dir * len, thick * 0.6f).let {
-            if (dir < 0f) RectF(dir * len, -thick, len * 0.1f, thick * 0.6f) else it
-        }, paint)
+        canvas.drawOval(
+            if (dir < 0f) RectF(dir * len, -thick, len * 0.1f, thick * 0.6f)
+            else RectF(-len * 0.1f, -thick, dir * len, thick * 0.6f),
+            paint,
+        )
         canvas.rotate(dir * 38f)
-        canvas.drawOval(RectF(-len * 0.1f, -thick * 0.7f, dir * len * 0.85f, thick * 0.7f).let {
-            if (dir < 0f) RectF(dir * len * 0.85f, -thick * 0.7f, len * 0.1f, thick * 0.7f) else it
-        }, paint)
+        canvas.drawOval(
+            if (dir < 0f) RectF(dir * len * 0.85f, -thick * 0.7f, len * 0.1f, thick * 0.7f)
+            else RectF(-len * 0.1f, -thick * 0.7f, dir * len * 0.85f, thick * 0.7f),
+            paint,
+        )
         canvas.restore()
     }
 
@@ -377,24 +524,22 @@ internal object BuiltInGhostCatPack {
 
         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = (s * 0.010f).coerceAtLeast(1.5f)
+            strokeWidth = (s * 0.0095f).coerceAtLeast(1.4f)
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
-            color = Color.argb(if (showAlways) 210 else 140, 142, 152, 204)
+            color = Color.argb(if (showAlways) 205 else 135, 146, 156, 212)
         }
-        val jitter = wave * s * 0.008f
-        // 右侧抖动小折线
+        val jitter = wave * s * 0.009f
         val rightZig = Path().apply {
-            val rx = cx + w * 0.56f + jitter
+            val rx = cx + w * 0.59f + jitter
             moveTo(rx, cy - h * 0.28f)
             lineTo(rx + s * 0.014f, cy - h * 0.16f)
             lineTo(rx - s * 0.008f, cy - h * 0.05f)
             lineTo(rx + s * 0.012f, cy + h * 0.05f)
         }
         canvas.drawPath(rightZig, p)
-        // 顶部小抖动折线
         val topZig = Path().apply {
-            val ty = cy - h * 0.56f + jitter
+            val ty = cy - h * 0.59f + jitter
             moveTo(cx - w * 0.04f, ty)
             lineTo(cx + w * 0.02f, ty - s * 0.014f)
             lineTo(cx + w * 0.08f, ty + s * 0.006f)

@@ -1,6 +1,7 @@
 package com.mine.mio.feature.pets.pack
 
 import android.graphics.Bitmap
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -25,7 +26,7 @@ import kotlin.math.sin
 
 /**
  * 内置原创小宠「霓虹黑猫」：
- * 圆润墨黑猫团子配流动彩虹霓虹发光边缘与底部微光反光，离屏绘制 12 套透明状态帧。
+ * 严格左右对称的圆滚滚墨黑猫团子 + 多层柔焦彩虹霓虹外发光与内反光，离屏绘制 12 套透明状态帧。
  */
 internal object BuiltInNeonCatPack {
     private val defaultLines = mapOf(
@@ -38,14 +39,14 @@ internal object BuiltInNeonCatPack {
     )
 
     private val neonColors = intArrayOf(
-        Color.parseColor("#FFE79E"), // 右下暖黄
-        Color.parseColor("#FFB6E6"), // 底偏右柔粉
-        Color.parseColor("#7CF4FF"), // 左下电光青
-        Color.parseColor("#8A7CFF"), // 左侧紫蓝
-        Color.parseColor("#FF9CE6"), // 左耳粉紫
-        Color.parseColor("#FFF0B8"), // 右耳暖白金
-        Color.parseColor("#FFD97A"), // 右侧暖金
-        Color.parseColor("#FFE79E"), // 闭合回环
+        Color.parseColor("#FFE48F"), // 右下暖金
+        Color.parseColor("#FFA6DF"), // 底偏右柔粉
+        Color.parseColor("#6CF2FF"), // 左下电光青
+        Color.parseColor("#8A7CFF"), // 左侧雾紫蓝
+        Color.parseColor("#FF9BE8"), // 左耳霓虹粉
+        Color.parseColor("#FFF0B8"), // 顶/右耳暖白金
+        Color.parseColor("#FFD275"), // 右侧暖金橙
+        Color.parseColor("#FFE48F"), // 闭合回环
     )
 
     fun generate(entry: PetPackEntry, edgePx: Int): LoadedPetPack<Bitmap> {
@@ -96,28 +97,28 @@ internal object BuiltInNeonCatPack {
             PetClipId.Walk -> abs(wave) * s * 0.055f
             PetClipId.Done -> abs(wave) * s * 0.105f
             PetClipId.Working -> abs(wave) * s * 0.04f
-            PetClipId.Poke -> if (frame in 1..2) -s * 0.035f else s * 0.015f
+            PetClipId.Poke -> if (frame in 1..2) -s * 0.032f else s * 0.015f
             else -> 0f
         }
         val squashX = when (clip) {
-            PetClipId.Drag -> 0.88f
-            PetClipId.Poke -> if (frame in 1..2) 1.15f else 0.98f
+            PetClipId.Drag -> 0.89f
+            PetClipId.Poke -> if (frame in 1..2) 1.13f else 0.98f
             PetClipId.Idle -> 1f + wave * 0.022f
             PetClipId.Walk -> 1f - abs(wave) * 0.04f
             else -> 1f
         }
         val squashY = when (clip) {
-            PetClipId.Drag -> 1.13f
-            PetClipId.Poke -> if (frame in 1..2) 0.85f else 1.02f
+            PetClipId.Drag -> 1.12f
+            PetClipId.Poke -> if (frame in 1..2) 0.87f else 1.02f
             PetClipId.Idle -> 1f - wave * 0.022f
             PetClipId.Walk -> 1f + abs(wave) * 0.04f
             else -> 1f
         }
 
         val cx = s * 0.50f
-        val baseBottom = s * 0.86f - bounce
-        val bodyW = s * 0.54f * squashX
-        val bodyH = s * 0.48f * squashY
+        val baseBottom = s * 0.855f - bounce
+        val bodyW = s * 0.55f * squashX
+        val bodyH = s * 0.49f * squashY
         val cy = baseBottom - bodyH * 0.5f
 
         if (clip != PetClipId.Drag && clip != PetClipId.Fall && clip != PetClipId.Climb && clip != PetClipId.Peek) {
@@ -127,198 +128,224 @@ internal object BuiltInNeonCatPack {
         canvas.save()
         if (clip == PetClipId.Drag) canvas.rotate(wave * 7f, cx, cy - bodyH * 0.45f)
         if (clip == PetClipId.Climb) canvas.rotate(-12f, cx, cy)
-        if (clip == PetClipId.Peek) canvas.translate(s * 0.08f, 0f)
+        if (clip == PetClipId.Peek) canvas.translate(s * 0.07f, 0f)
 
-        val earLift = if (clip == PetClipId.Fall || clip == PetClipId.Error) 0.07f else wave * 0.018f
-        val silhouette = buildCatSilhouette(cx, cy, bodyW, bodyH, earLift)
+        val earSpread = if (clip == PetClipId.Fall || clip == PetClipId.Error) 0.055f else wave * 0.014f
+        val silhouette = buildSymmetricDangoCat(cx, cy, bodyW, bodyH, earSpread)
         val glowAngle = when (clip) {
             PetClipId.Working, PetClipId.Done -> (frame.toFloat() / total) * 360f
-            else -> wave * 18f
+            else -> wave * 20f
         }
+        val neonShader = buildNeonSweep(cx, cy, glowAngle, clip == PetClipId.Error)
 
-        drawNeonOutlineLayers(canvas, silhouette, s, cx, cy, glowAngle, clip)
-        drawCatBodyFill(canvas, silhouette, cx, cy, bodyW, bodyH)
-        drawInnerEars(canvas, cx, cy, bodyW, bodyH, earLift)
-        drawWhiskers(canvas, s, cx, cy, bodyW, bodyH, clip, wave)
+        drawOuterNeonHalos(canvas, silhouette, s, neonShader)
+        drawCatBodyWithInnerGlow(canvas, silhouette, s, cx, cy, bodyW, bodyH, neonShader)
+        drawCrispNeonRim(canvas, silhouette, s, neonShader)
+        drawSymmetricInnerEars(canvas, cx, cy, bodyW, bodyH, earSpread)
+        drawSymmetricWhiskers(canvas, s, cx, cy, bodyW, bodyH, clip, wave)
         drawFace(canvas, s, cx, cy, bodyW, bodyH, clip, frame, wave)
-        drawProps(canvas, s, cx, cy - bodyH * 0.58f, clip, frame, wave)
+        drawProps(canvas, s, cx, cy - bodyH * 0.62f, clip, frame, wave)
 
         canvas.restore()
     }
 
-    private fun drawGroundGlow(canvas: Canvas, s: Float, cx: Float, groundY: Float, bodyW: Float, bounce: Float) {
-        val factor = (1f - bounce / (s * 0.2f)).coerceIn(0.45f, 1f)
-        val halfW = bodyW * 0.68f * factor
-        val grad = LinearGradient(
-            cx - halfW, groundY, cx + halfW, groundY,
-            intArrayOf(
-                Color.argb(0, 80, 230, 255),
-                Color.argb(120, 96, 236, 255),
-                Color.argb(145, 255, 224, 178),
-                Color.argb(120, 255, 168, 224),
-                Color.argb(0, 255, 168, 224),
-            ),
-            floatArrayOf(0f, 0.25f, 0.52f, 0.78f, 1f),
-            Shader.TileMode.CLAMP,
-        )
-        val softGlow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = grad
-            alpha = (130 * factor).toInt()
-        }
-        canvas.drawOval(RectF(cx - halfW, groundY - s * 0.028f, cx + halfW, groundY + s * 0.032f), softGlow)
-        val coreGlow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = grad
-            alpha = (210 * factor).toInt()
-        }
-        canvas.drawOval(RectF(cx - halfW * 0.72f, groundY - s * 0.010f, cx + halfW * 0.72f, groundY + s * 0.012f), coreGlow)
-    }
-
-    private fun buildCatSilhouette(cx: Float, cy: Float, w: Float, h: Float, earLift: Float): Path {
-        val left = cx - w * 0.50f
-        val right = cx + w * 0.50f
-        val top = cy - h * 0.44f
-        val bottom = cy + h * 0.50f
-
-        val lEarOuterX = cx - w * 0.41f
-        val lEarTipX = cx - w * (0.37f + earLift)
-        val lEarTipY = cy - h * 0.74f
-        val lEarInnerX = cx - w * 0.14f
-
-        val rEarInnerX = cx + w * 0.12f
-        val rEarTipX = cx + w * (0.35f + earLift)
-        val rEarTipY = cy - h * 0.76f
-        val rEarOuterX = cx + w * 0.42f
+    /** 严格左右镜像对称的圆滚滚猫团子轮廓（胖团子本体 + 平滑过渡软圆角猫耳）。 */
+    private fun buildSymmetricDangoCat(cx: Float, cy: Float, w: Float, h: Float, earSpread: Float): Path {
+        val rx = w * 0.50f
+        val topY = cy - h * 0.48f
+        val botY = cy + h * 0.50f
+        val earBaseOuterX = rx * 0.84f
+        val earBaseOuterY = cy - h * 0.25f
+        val earTipX = rx * (0.74f + earSpread)
+        val earTipY = cy - h * 0.78f
+        val earBaseInnerX = rx * 0.28f
+        val earBaseInnerY = topY + h * 0.02f
 
         return Path().apply {
-            // 从底部中心出发，顺时针绕左侧→左耳→头顶→右耳→右侧→回到底部
-            moveTo(cx, bottom)
-            cubicTo(left + w * 0.12f, bottom, left - w * 0.03f, bottom - h * 0.08f, left, cy + h * 0.12f)
-            cubicTo(left + w * 0.01f, cy - h * 0.10f, lEarOuterX - w * 0.04f, cy - h * 0.24f, lEarOuterX, cy - h * 0.34f)
-            // 左耳外侧到耳尖再到内侧
-            quadTo(lEarOuterX - w * 0.01f, cy - h * 0.58f, lEarTipX, lEarTipY)
-            quadTo(cx - w * 0.22f, cy - h * 0.62f, lEarInnerX, top + h * 0.02f)
-            // 头顶圆弧
-            quadTo(cx, top - h * 0.04f, rEarInnerX, top + h * 0.01f)
-            // 右耳内侧到耳尖再到外侧
-            quadTo(cx + w * 0.22f, cy - h * 0.65f, rEarTipX, rEarTipY)
-            quadTo(rEarOuterX + w * 0.03f, cy - h * 0.56f, rEarOuterX, cy - h * 0.32f)
-            // 右侧圆滚滚背部到平润底部
-            cubicTo(right + w * 0.05f, cy - h * 0.16f, right + w * 0.04f, cy + h * 0.18f, right - w * 0.03f, bottom - h * 0.06f)
-            cubicTo(right - w * 0.10f, bottom, cx + w * 0.22f, bottom, cx, bottom)
+            // 底部正中出发，严格镜像绘制左侧 → 左耳 → 圆润头顶 → 右耳 → 右侧 → 回到底部正中
+            moveTo(cx, botY)
+            // 左下圆润团子腮帮与侧腰
+            cubicTo(cx - rx * 0.64f, botY, cx - rx * 1.04f, botY - h * 0.16f, cx - rx, cy + h * 0.08f)
+            cubicTo(cx - rx * 0.99f, cy - h * 0.08f, cx - earBaseOuterX - rx * 0.08f, cy - h * 0.18f, cx - earBaseOuterX, earBaseOuterY)
+            // 左耳外缘 → 软圆角耳尖 → 左耳内缘
+            cubicTo(cx - rx * (0.86f + earSpread * 0.4f), cy - h * 0.52f, cx - earTipX - rx * 0.08f, earTipY + h * 0.02f, cx - earTipX, earTipY)
+            cubicTo(cx - earTipX + rx * 0.10f, earTipY - h * 0.02f, cx - rx * 0.46f, cy - h * 0.62f, cx - earBaseInnerX, earBaseInnerY)
+            // 圆润对称头顶
+            cubicTo(cx - rx * 0.10f, topY - h * 0.035f, cx + rx * 0.10f, topY - h * 0.035f, cx + earBaseInnerX, earBaseInnerY)
+            // 右耳内缘 → 软圆角耳尖 → 右耳外缘（与左耳完全对称）
+            cubicTo(cx + rx * 0.46f, cy - h * 0.62f, cx + earTipX - rx * 0.10f, earTipY - h * 0.02f, cx + earTipX, earTipY)
+            cubicTo(cx + earTipX + rx * 0.08f, earTipY + h * 0.02f, cx + rx * (0.86f + earSpread * 0.4f), cy - h * 0.52f, cx + earBaseOuterX, earBaseOuterY)
+            // 右侧圆润侧腰与团子腮帮
+            cubicTo(cx + earBaseOuterX + rx * 0.08f, cy - h * 0.18f, cx + rx * 0.99f, cy - h * 0.08f, cx + rx, cy + h * 0.08f)
+            cubicTo(cx + rx * 1.04f, botY - h * 0.16f, cx + rx * 0.64f, botY, cx, botY)
             close()
         }
     }
 
-    private fun drawNeonOutlineLayers(
+    private fun buildNeonSweep(cx: Float, cy: Float, angleDeg: Float, isError: Boolean): SweepGradient {
+        val colors = if (isError) {
+            intArrayOf(
+                Color.parseColor("#FF5C7C"),
+                Color.parseColor("#FF9966"),
+                Color.parseColor("#FF477E"),
+                Color.parseColor("#C77DFF"),
+                Color.parseColor("#FF5C7C"),
+            )
+        } else {
+            neonColors
+        }
+        return SweepGradient(cx, cy, colors, null).apply {
+            val m = Matrix()
+            m.setRotate(angleDeg, cx, cy)
+            setLocalMatrix(m)
+        }
+    }
+
+    /** 真正的高斯柔焦多层外发光，营造层层弥散的霓虹空气感。 */
+    private fun drawOuterNeonHalos(canvas: Canvas, silhouette: Path, s: Float, neonShader: SweepGradient) {
+        val haloLayers = listOf(
+            Triple(s * 0.056f, s * 0.055f, 95),   // 最外层广域柔雾
+            Triple(s * 0.036f, s * 0.030f, 155),  // 中层柔和光晕
+            Triple(s * 0.022f, s * 0.014f, 225),  // 近身饱和霓虹带
+        )
+        haloLayers.forEach { (strokeW, blurR, alpha) ->
+            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = strokeW
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+                shader = neonShader
+                this.alpha = alpha
+                maskFilter = BlurMaskFilter(blurR.coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
+            }
+            canvas.drawPath(silhouette, p)
+        }
+    }
+
+    /** 墨黑丝绒质感机身 + 内部柔和边缘彩光反光 + 底部三色柔光漫反射。 */
+    private fun drawCatBodyWithInnerGlow(
         canvas: Canvas,
         silhouette: Path,
         s: Float,
         cx: Float,
         cy: Float,
-        angleDeg: Float,
-        clip: PetClipId,
+        w: Float,
+        h: Float,
+        neonShader: SweepGradient,
     ) {
-        val colors = if (clip == PetClipId.Error) {
-            intArrayOf(
-                Color.parseColor("#FF5F7E"),
-                Color.parseColor("#FF9966"),
-                Color.parseColor("#FF4D6D"),
-                Color.parseColor("#C77DFF"),
-                Color.parseColor("#FF5F7E"),
-            )
-        } else {
-            neonColors
-        }
-        val sweep = SweepGradient(cx, cy, colors, null).apply {
-            val m = Matrix()
-            m.setRotate(angleDeg, cx, cy)
-            setLocalMatrix(m)
-        }
-        val layers = listOf(
-            s * 0.072f to 42,
-            s * 0.044f to 96,
-            s * 0.024f to 210,
-        )
-        layers.forEach { (width, alpha) ->
-            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = width
-                strokeCap = Paint.Cap.ROUND
-                strokeJoin = Paint.Join.ROUND
-                shader = sweep
-                this.alpha = alpha
-            }
-            canvas.drawPath(silhouette, p)
-        }
-        val whiteCore = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = (s * 0.010f).coerceAtLeast(1.8f)
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
-            color = Color.argb(230, 255, 252, 255)
-        }
-        canvas.drawPath(silhouette, whiteCore)
-    }
-
-    private fun drawCatBodyFill(canvas: Canvas, silhouette: Path, cx: Float, cy: Float, w: Float, h: Float) {
         val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
-            color = Color.parseColor("#0D0B16")
+            shader = RadialGradient(
+                cx, cy - h * 0.14f, w * 0.72f,
+                intArrayOf(Color.parseColor("#181326"), Color.parseColor("#0B0914"), Color.parseColor("#06050B")),
+                floatArrayOf(0f, 0.68f, 1f),
+                Shader.TileMode.CLAMP,
+            )
         }
         canvas.drawPath(silhouette, bodyPaint)
 
-        // 底部柔和彩虹反光（裁剪在身体内部）
         canvas.save()
         canvas.clipPath(silhouette)
+
+        // 机身内壁柔和彩虹漫反射（让黑团子边缘有通透立体层次）
+        val innerRim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = s * 0.038f
+            shader = neonShader
+            alpha = 115
+            maskFilter = BlurMaskFilter((s * 0.036f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
+        }
+        canvas.drawPath(silhouette, innerRim)
+
+        // 底部青蓝 → 暖金 → 粉紫三段柔和内反光
         val bottomY = cy + h * 0.50f
-        val leftGlow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = RadialGradient(
-                cx - w * 0.24f, bottomY, w * 0.42f,
-                intArrayOf(Color.argb(145, 92, 232, 255), Color.argb(0, 92, 232, 255)),
-                floatArrayOf(0f, 1f),
-                Shader.TileMode.CLAMP,
-            )
+        val spots = listOf(
+            Triple(cx - w * 0.28f, w * 0.42f, Color.argb(150, 96, 236, 255)),
+            Triple(cx, w * 0.44f, Color.argb(120, 255, 224, 172)),
+            Triple(cx + w * 0.28f, w * 0.42f, Color.argb(145, 255, 168, 224)),
+        )
+        spots.forEach { (sx, rad, color) ->
+            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = RadialGradient(
+                    sx, bottomY, rad,
+                    intArrayOf(color, Color.argb(0, Color.red(color), Color.green(color), Color.blue(color))),
+                    floatArrayOf(0f, 1f),
+                    Shader.TileMode.CLAMP,
+                )
+            }
+            canvas.drawCircle(sx, bottomY, rad, p)
         }
-        val rightGlow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = RadialGradient(
-                cx + w * 0.22f, bottomY, w * 0.44f,
-                intArrayOf(Color.argb(140, 255, 196, 178), Color.argb(0, 255, 196, 178)),
-                floatArrayOf(0f, 1f),
-                Shader.TileMode.CLAMP,
-            )
-        }
-        canvas.drawCircle(cx - w * 0.24f, bottomY, w * 0.42f, leftGlow)
-        canvas.drawCircle(cx + w * 0.22f, bottomY, w * 0.44f, rightGlow)
         canvas.restore()
     }
 
-    private fun drawInnerEars(canvas: Canvas, cx: Float, cy: Float, w: Float, h: Float, earLift: Float) {
-        val leftInner = Path().apply {
-            moveTo(cx - w * 0.35f, cy - h * 0.40f)
-            lineTo(cx - w * (0.34f + earLift * 0.7f), cy - h * 0.64f)
-            lineTo(cx - w * 0.19f, cy - h * 0.45f)
-            close()
+    /** 锐利高光霓虹灯丝核心边，使圆润轮廓在浅色和深色背景上都清晰有质感。 */
+    private fun drawCrispNeonRim(canvas: Canvas, silhouette: Path, s: Float, neonShader: SweepGradient) {
+        val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = (s * 0.017f).coerceAtLeast(2.4f)
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            shader = neonShader
+            alpha = 245
         }
-        val rightInner = Path().apply {
-            moveTo(cx + w * 0.17f, cy - h * 0.46f)
-            lineTo(cx + w * (0.32f + earLift * 0.7f), cy - h * 0.66f)
-            lineTo(cx + w * 0.36f, cy - h * 0.40f)
-            close()
+        canvas.drawPath(silhouette, rim)
+
+        val core = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = (s * 0.008f).coerceAtLeast(1.3f)
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            color = Color.argb(235, 255, 252, 255)
         }
+        canvas.drawPath(silhouette, core)
+    }
+
+    private fun drawGroundGlow(canvas: Canvas, s: Float, cx: Float, groundY: Float, bodyW: Float, bounce: Float) {
+        val factor = (1f - bounce / (s * 0.2f)).coerceIn(0.45f, 1f)
+        val halfW = bodyW * 0.66f * factor
+        val grad = LinearGradient(
+            cx - halfW, groundY, cx + halfW, groundY,
+            intArrayOf(
+                Color.argb(0, 88, 234, 255),
+                Color.argb(140, 96, 236, 255),
+                Color.argb(165, 255, 224, 178),
+                Color.argb(140, 255, 168, 224),
+                Color.argb(0, 255, 168, 224),
+            ),
+            floatArrayOf(0f, 0.24f, 0.50f, 0.76f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        val soft = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = grad
+            alpha = (155 * factor).toInt()
+            maskFilter = BlurMaskFilter((s * 0.022f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
+        }
+        canvas.drawOval(RectF(cx - halfW, groundY - s * 0.022f, cx + halfW, groundY + s * 0.024f), soft)
+    }
+
+    private fun drawSymmetricInnerEars(canvas: Canvas, cx: Float, cy: Float, w: Float, h: Float, earSpread: Float) {
+        val rx = w * 0.50f
         val earPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
             shader = LinearGradient(
-                cx, cy - h * 0.70f, cx, cy - h * 0.38f,
-                Color.parseColor("#F5CDE0"),
-                Color.parseColor("#6D5270"),
+                cx, cy - h * 0.72f, cx, cy - h * 0.34f,
+                Color.parseColor("#F8CEE3"),
+                Color.parseColor("#5A4266"),
                 Shader.TileMode.CLAMP,
             )
         }
-        canvas.drawPath(leftInner, earPaint)
-        canvas.drawPath(rightInner, earPaint)
+        listOf(-1f, 1f).forEach { dir ->
+            val inner = Path().apply {
+                moveTo(cx + dir * rx * 0.72f, cy - h * 0.36f)
+                quadTo(cx + dir * rx * (0.72f + earSpread * 0.6f), cy - h * 0.56f, cx + dir * rx * (0.66f + earSpread * 0.7f), cy - h * 0.66f)
+                quadTo(cx + dir * rx * 0.48f, cy - h * 0.56f, cx + dir * rx * 0.38f, cy - h * 0.42f)
+                close()
+            }
+            canvas.drawPath(inner, earPaint)
+        }
     }
 
-    private fun drawWhiskers(
+    private fun drawSymmetricWhiskers(
         canvas: Canvas,
         s: Float,
         cx: Float,
@@ -328,34 +355,25 @@ internal object BuiltInNeonCatPack {
         clip: PetClipId,
         wave: Float,
     ) {
-        val twitch = if (clip == PetClipId.Poke || clip == PetClipId.Error) wave * h * 0.05f else wave * h * 0.015f
+        val twitch = if (clip == PetClipId.Poke || clip == PetClipId.Error) wave * h * 0.045f else wave * h * 0.012f
         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = (s * 0.009f).coerceAtLeast(1.4f)
+            strokeWidth = (s * 0.0085f).coerceAtLeast(1.3f)
             strokeCap = Paint.Cap.ROUND
-            color = Color.argb(215, 244, 240, 255)
+            color = Color.argb(215, 246, 242, 255)
         }
-        val leftOffsets = listOf(-0.07f to -0.02f, 0.00f to 0.05f, 0.07f to 0.13f)
-        leftOffsets.forEach { (dyStart, dyEnd) ->
-            val path = Path().apply {
-                moveTo(cx - w * 0.42f, cy - h * 0.02f + h * dyStart)
-                quadTo(
-                    cx - w * 0.56f, cy - h * 0.03f + h * dyStart + twitch,
-                    cx - w * 0.66f, cy + h * dyEnd + twitch,
-                )
+        val rows = listOf(-0.07f to -0.10f, 0.00f to 0.01f, 0.07f to 0.12f)
+        listOf(-1f, 1f).forEach { dir ->
+            rows.forEach { (dyStart, dyEnd) ->
+                val path = Path().apply {
+                    moveTo(cx + dir * w * 0.43f, cy - h * 0.02f + h * dyStart)
+                    quadTo(
+                        cx + dir * w * 0.56f, cy - h * 0.03f + h * dyStart + twitch * dir,
+                        cx + dir * w * 0.65f, cy - h * 0.01f + h * dyEnd + twitch * dir,
+                    )
+                }
+                canvas.drawPath(path, p)
             }
-            canvas.drawPath(path, p)
-        }
-        val rightOffsets = listOf(-0.10f to -0.16f, -0.04f to -0.06f, 0.02f to 0.04f)
-        rightOffsets.forEach { (dyStart, dyEnd) ->
-            val path = Path().apply {
-                moveTo(cx + w * 0.39f, cy - h * 0.06f + h * dyStart)
-                quadTo(
-                    cx + w * 0.53f, cy - h * 0.09f + h * dyStart - twitch,
-                    cx + w * 0.63f, cy - h * 0.04f + h * dyEnd - twitch,
-                )
-            }
-            canvas.drawPath(path, p)
         }
     }
 
@@ -371,18 +389,21 @@ internal object BuiltInNeonCatPack {
         wave: Float,
     ) {
         val lookX = when (clip) {
-            PetClipId.Walk, PetClipId.Working -> w * 0.055f
-            PetClipId.Peek -> w * 0.08f
+            PetClipId.Walk, PetClipId.Working -> w * 0.048f
+            PetClipId.Peek -> w * 0.07f
             PetClipId.Thinking -> wave * w * 0.035f
-            else -> w * 0.015f
+            else -> 0f
         }
         val lookY = if (clip == PetClipId.Thinking) -h * 0.05f else 0f
-        val eyeY = cy - h * 0.12f + lookY
-        val eyeSep = w * 0.17f
+        val eyeY = cy - h * 0.08f + lookY
+        val eyeSep = w * 0.175f
         val eyeR = w * 0.062f
 
         val whiteFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
-        val eyeHalo = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(72, 220, 240, 255) }
+        val eyeGlow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(120, 215, 242, 255)
+            maskFilter = BlurMaskFilter((s * 0.016f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
+        }
         val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             style = Paint.Style.STROKE
@@ -415,14 +436,14 @@ internal object BuiltInNeonCatPack {
                     if (blinking) {
                         canvas.drawLine(ex - eyeR, eyeY, ex + eyeR, eyeY, stroke)
                     } else {
-                        canvas.drawCircle(ex, eyeY, eyeR * 1.35f, eyeHalo)
+                        canvas.drawCircle(ex, eyeY, eyeR * 1.28f, eyeGlow)
                         canvas.drawCircle(ex, eyeY, eyeR, whiteFill)
                     }
                 }
             }
         }
 
-        val mouthY = eyeY + h * 0.04f
+        val mouthY = eyeY + h * 0.055f
         val mouthStroke = Paint(stroke).apply { strokeWidth = (s * 0.015f).coerceAtLeast(2f) }
         when (clip) {
             PetClipId.Drag, PetClipId.Fall ->
@@ -436,9 +457,9 @@ internal object BuiltInNeonCatPack {
             }
             else -> {
                 val p = Path().apply {
-                    moveTo(cx + lookX - w * 0.065f, mouthY)
-                    quadTo(cx + lookX - w * 0.032f, mouthY + h * 0.055f, cx + lookX, mouthY + h * 0.01f)
-                    quadTo(cx + lookX + w * 0.032f, mouthY + h * 0.055f, cx + lookX + w * 0.065f, mouthY)
+                    moveTo(cx + lookX - w * 0.068f, mouthY)
+                    quadTo(cx + lookX - w * 0.034f, mouthY + h * 0.058f, cx + lookX, mouthY + h * 0.01f)
+                    quadTo(cx + lookX + w * 0.034f, mouthY + h * 0.058f, cx + lookX + w * 0.068f, mouthY)
                 }
                 canvas.drawPath(p, mouthStroke)
             }

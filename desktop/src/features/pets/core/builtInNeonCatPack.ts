@@ -15,40 +15,41 @@ const NEON_CAT_LINES: Partial<Record<PetClipId, string[]>> = {
   error: ["哎呀断电了…", "稍微歪了一下…"],
 };
 
-function traceCatSilhouette(
+/** 严格左右镜像对称的圆滚滚猫团子轮廓（胖团子本体 + 平滑过渡软圆角猫耳）。 */
+function traceSymmetricDangoCat(
   ctx: CanvasRenderingContext2D,
   cx: number,
   cy: number,
   w: number,
   h: number,
-  earLift: number,
+  earSpread: number,
 ) {
-  const left = cx - w * 0.5;
-  const right = cx + w * 0.5;
-  const top = cy - h * 0.44;
-  const bottom = cy + h * 0.5;
-
-  const lEarOuterX = cx - w * 0.41;
-  const lEarTipX = cx - w * (0.37 + earLift);
-  const lEarTipY = cy - h * 0.74;
-  const lEarInnerX = cx - w * 0.14;
-
-  const rEarInnerX = cx + w * 0.12;
-  const rEarTipX = cx + w * (0.35 + earLift);
-  const rEarTipY = cy - h * 0.76;
-  const rEarOuterX = cx + w * 0.42;
+  const rx = w * 0.5;
+  const topY = cy - h * 0.48;
+  const botY = cy + h * 0.5;
+  const earBaseOuterX = rx * 0.84;
+  const earBaseOuterY = cy - h * 0.25;
+  const earTipX = rx * (0.74 + earSpread);
+  const earTipY = cy - h * 0.78;
+  const earBaseInnerX = rx * 0.28;
+  const earBaseInnerY = topY + h * 0.02;
 
   ctx.beginPath();
-  ctx.moveTo(cx, bottom);
-  ctx.bezierCurveTo(left + w * 0.12, bottom, left - w * 0.03, bottom - h * 0.08, left, cy + h * 0.12);
-  ctx.bezierCurveTo(left + w * 0.01, cy - h * 0.1, lEarOuterX - w * 0.04, cy - h * 0.24, lEarOuterX, cy - h * 0.34);
-  ctx.quadraticCurveTo(lEarOuterX - w * 0.01, cy - h * 0.58, lEarTipX, lEarTipY);
-  ctx.quadraticCurveTo(cx - w * 0.22, cy - h * 0.62, lEarInnerX, top + h * 0.02);
-  ctx.quadraticCurveTo(cx, top - h * 0.04, rEarInnerX, top + h * 0.01);
-  ctx.quadraticCurveTo(cx + w * 0.22, cy - h * 0.65, rEarTipX, rEarTipY);
-  ctx.quadraticCurveTo(rEarOuterX + w * 0.03, cy - h * 0.56, rEarOuterX, cy - h * 0.32);
-  ctx.bezierCurveTo(right + w * 0.05, cy - h * 0.16, right + w * 0.04, cy + h * 0.18, right - w * 0.03, bottom - h * 0.06);
-  ctx.bezierCurveTo(right - w * 0.1, bottom, cx + w * 0.22, bottom, cx, bottom);
+  ctx.moveTo(cx, botY);
+  // 左下圆润团子腮帮与侧腰
+  ctx.bezierCurveTo(cx - rx * 0.64, botY, cx - rx * 1.04, botY - h * 0.16, cx - rx, cy + h * 0.08);
+  ctx.bezierCurveTo(cx - rx * 0.99, cy - h * 0.08, cx - earBaseOuterX - rx * 0.08, cy - h * 0.18, cx - earBaseOuterX, earBaseOuterY);
+  // 左耳外缘 → 软圆角耳尖 → 左耳内缘
+  ctx.bezierCurveTo(cx - rx * (0.86 + earSpread * 0.4), cy - h * 0.52, cx - earTipX - rx * 0.08, earTipY + h * 0.02, cx - earTipX, earTipY);
+  ctx.bezierCurveTo(cx - earTipX + rx * 0.1, earTipY - h * 0.02, cx - rx * 0.46, cy - h * 0.62, cx - earBaseInnerX, earBaseInnerY);
+  // 圆润对称头顶
+  ctx.bezierCurveTo(cx - rx * 0.1, topY - h * 0.035, cx + rx * 0.1, topY - h * 0.035, cx + earBaseInnerX, earBaseInnerY);
+  // 右耳内缘 → 软圆角耳尖 → 右耳外缘（与左耳严格对称）
+  ctx.bezierCurveTo(cx + rx * 0.46, cy - h * 0.62, cx + earTipX - rx * 0.1, earTipY - h * 0.02, cx + earTipX, earTipY);
+  ctx.bezierCurveTo(cx + earTipX + rx * 0.08, earTipY + h * 0.02, cx + rx * (0.86 + earSpread * 0.4), cy - h * 0.52, cx + earBaseOuterX, earBaseOuterY);
+  // 右侧圆润侧腰与团子腮帮
+  ctx.bezierCurveTo(cx + earBaseOuterX + rx * 0.08, cy - h * 0.18, cx + rx * 0.99, cy - h * 0.08, cx + rx, cy + h * 0.08);
+  ctx.bezierCurveTo(cx + rx * 1.04, botY - h * 0.16, cx + rx * 0.64, botY, cx, botY);
   ctx.closePath();
 }
 
@@ -61,8 +62,8 @@ function createNeonStrokeStyle(
   isError: boolean,
 ): CanvasGradient {
   const stops = isError
-    ? ["#FF5F7E", "#FF9966", "#FF4D6D", "#C77DFF", "#FF5F7E"]
-    : ["#FFE79E", "#FFB6E6", "#7CF4FF", "#8A7CFF", "#FF9CE6", "#FFF0B8", "#FFD97A", "#FFE79E"];
+    ? ["#FF5C7C", "#FF9966", "#FF477E", "#C77DFF", "#FF5C7C"]
+    : ["#FFE48F", "#FFA6DF", "#6CF2FF", "#8A7CFF", "#FF9BE8", "#FFF0B8", "#FFD275", "#FFE48F"];
 
   if (typeof ctx.createConicGradient === "function") {
     const grad = ctx.createConicGradient(angleRad, cx, cy);
@@ -72,6 +73,15 @@ function createNeonStrokeStyle(
   const fallback = ctx.createLinearGradient(cx - w * 0.6, cy, cx + w * 0.6, cy);
   stops.forEach((color, idx) => fallback.addColorStop(idx / (stops.length - 1), color));
   return fallback;
+}
+
+function withBlur(ctx: CanvasRenderingContext2D, blurPx: number, draw: () => void) {
+  ctx.save();
+  if ("filter" in ctx) {
+    ctx.filter = `blur(${Math.max(0.5, blurPx).toFixed(1)}px)`;
+  }
+  draw();
+  ctx.restore();
 }
 
 function drawStar(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, color: string) {
@@ -101,16 +111,16 @@ function drawNeonCatFrame(
   if (clip === "walk") bounce = absWave * s * 0.055;
   else if (clip === "done") bounce = absWave * s * 0.105;
   else if (clip === "working") bounce = absWave * s * 0.04;
-  else if (clip === "poke") bounce = frame === 1 || frame === 2 ? -s * 0.035 : s * 0.015;
+  else if (clip === "poke") bounce = frame === 1 || frame === 2 ? -s * 0.032 : s * 0.015;
 
   let sx = 1;
   let sy = 1;
   if (clip === "drag") {
-    sx = 0.88;
-    sy = 1.13;
+    sx = 0.89;
+    sy = 1.12;
   } else if (clip === "poke") {
-    sx = frame === 1 || frame === 2 ? 1.15 : 0.98;
-    sy = frame === 1 || frame === 2 ? 0.85 : 1.02;
+    sx = frame === 1 || frame === 2 ? 1.13 : 0.98;
+    sy = frame === 1 || frame === 2 ? 0.87 : 1.02;
   } else if (clip === "idle") {
     sx = 1 + wave * 0.022;
     sy = 1 - wave * 0.022;
@@ -120,33 +130,29 @@ function drawNeonCatFrame(
   }
 
   const cx = s * 0.5;
-  const baseBottom = s * 0.86 - bounce;
-  const bodyW = s * 0.54 * sx;
-  const bodyH = s * 0.48 * sy;
+  const baseBottom = s * 0.855 - bounce;
+  const bodyW = s * 0.55 * sx;
+  const bodyH = s * 0.49 * sy;
   const cy = baseBottom - bodyH * 0.5;
 
-  // 底部柔和彩虹微光
+  // 底部柔焦彩虹漫反射光晕
   if (clip !== "drag" && clip !== "fall" && clip !== "climb" && clip !== "peek") {
     const factor = Math.max(0.45, Math.min(1, 1 - bounce / (s * 0.2)));
-    const halfW = bodyW * 0.68 * factor;
+    const halfW = bodyW * 0.66 * factor;
     const groundY = s * 0.865;
     const g = ctx.createLinearGradient(cx - halfW, groundY, cx + halfW, groundY);
-    g.addColorStop(0, "rgba(80, 230, 255, 0)");
-    g.addColorStop(0.25, "rgba(96, 236, 255, 0.48)");
-    g.addColorStop(0.52, "rgba(255, 224, 178, 0.58)");
-    g.addColorStop(0.78, "rgba(255, 168, 224, 0.48)");
+    g.addColorStop(0, "rgba(88, 234, 255, 0)");
+    g.addColorStop(0.24, "rgba(96, 236, 255, 0.55)");
+    g.addColorStop(0.5, "rgba(255, 224, 178, 0.65)");
+    g.addColorStop(0.76, "rgba(255, 168, 224, 0.55)");
     g.addColorStop(1, "rgba(255, 168, 224, 0)");
-    ctx.save();
-    ctx.globalAlpha = 0.55 * factor;
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.ellipse(cx, groundY, halfW, s * 0.03, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = 0.85 * factor;
-    ctx.beginPath();
-    ctx.ellipse(cx, groundY, halfW * 0.72, s * 0.011, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    withBlur(ctx, s * 0.02, () => {
+      ctx.globalAlpha = 0.65 * factor;
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.ellipse(cx, groundY, halfW, s * 0.023, 0, 0, Math.PI * 2);
+      ctx.fill();
+    });
   }
 
   ctx.save();
@@ -159,128 +165,131 @@ function drawNeonCatFrame(
     ctx.rotate((-12 * Math.PI) / 180);
     ctx.translate(-cx, -cy);
   } else if (clip === "peek") {
-    ctx.translate(s * 0.08, 0);
+    ctx.translate(s * 0.07, 0);
   }
 
-  const earLift = clip === "fall" || clip === "error" ? 0.07 : wave * 0.018;
-  const glowAngle = clip === "working" || clip === "done" ? phase : (wave * 18 * Math.PI) / 180;
+  const earSpread = clip === "fall" || clip === "error" ? 0.055 : wave * 0.014;
+  const glowAngle = clip === "working" || clip === "done" ? phase : (wave * 20 * Math.PI) / 180;
   const neonGrad = createNeonStrokeStyle(ctx, cx, cy, bodyW, glowAngle, clip === "error");
 
-  // 多层彩虹发光轮廓
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
-  for (const [width, alpha] of [
-    [s * 0.072, 0.16],
-    [s * 0.044, 0.38],
-    [s * 0.024, 0.84],
+
+  // 1. 多层真正柔焦外发光光晕（广域柔雾 → 中层光晕 → 近身彩虹带）
+  for (const [width, blurPx, alpha] of [
+    [s * 0.054, s * 0.052, 0.38],
+    [s * 0.034, s * 0.028, 0.62],
+    [s * 0.02, s * 0.012, 0.88],
   ] as const) {
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.strokeStyle = neonGrad;
-    ctx.lineWidth = width;
-    traceCatSilhouette(ctx, cx, cy, bodyW, bodyH, earLift);
-    ctx.stroke();
-    ctx.restore();
+    withBlur(ctx, blurPx, () => {
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = neonGrad;
+      ctx.lineWidth = width;
+      traceSymmetricDangoCat(ctx, cx, cy, bodyW, bodyH, earSpread);
+      ctx.stroke();
+    });
   }
 
-  // 高光白芯描边
-  ctx.strokeStyle = "rgba(255, 252, 255, 0.92)";
-  ctx.lineWidth = Math.max(1.8, s * 0.01);
-  traceCatSilhouette(ctx, cx, cy, bodyW, bodyH, earLift);
-  ctx.stroke();
-
-  // 墨黑身体填充 + 底部微光内反射
-  ctx.fillStyle = "#0D0B16";
-  traceCatSilhouette(ctx, cx, cy, bodyW, bodyH, earLift);
+  // 2. 墨黑丝绒机身 + 内部柔和彩虹反光
+  const bodyGrad = ctx.createRadialGradient(cx, cy - bodyH * 0.14, 0, cx, cy - bodyH * 0.14, bodyW * 0.72);
+  bodyGrad.addColorStop(0, "#181326");
+  bodyGrad.addColorStop(0.68, "#0B0914");
+  bodyGrad.addColorStop(1, "#06050B");
+  ctx.fillStyle = bodyGrad;
+  traceSymmetricDangoCat(ctx, cx, cy, bodyW, bodyH, earSpread);
   ctx.fill();
 
   ctx.save();
-  traceCatSilhouette(ctx, cx, cy, bodyW, bodyH, earLift);
+  traceSymmetricDangoCat(ctx, cx, cy, bodyW, bodyH, earSpread);
   ctx.clip();
+  withBlur(ctx, s * 0.032, () => {
+    ctx.globalAlpha = 0.45;
+    ctx.strokeStyle = neonGrad;
+    ctx.lineWidth = s * 0.036;
+    traceSymmetricDangoCat(ctx, cx, cy, bodyW, bodyH, earSpread);
+    ctx.stroke();
+  });
   const bottomY = cy + bodyH * 0.5;
-  const leftReflect = ctx.createRadialGradient(cx - bodyW * 0.24, bottomY, 0, cx - bodyW * 0.24, bottomY, bodyW * 0.42);
-  leftReflect.addColorStop(0, "rgba(92, 232, 255, 0.56)");
-  leftReflect.addColorStop(1, "rgba(92, 232, 255, 0)");
-  ctx.fillStyle = leftReflect;
-  ctx.beginPath();
-  ctx.arc(cx - bodyW * 0.24, bottomY, bodyW * 0.42, 0, Math.PI * 2);
-  ctx.fill();
-
-  const rightReflect = ctx.createRadialGradient(cx + bodyW * 0.22, bottomY, 0, cx + bodyW * 0.22, bottomY, bodyW * 0.44);
-  rightReflect.addColorStop(0, "rgba(255, 196, 178, 0.54)");
-  rightReflect.addColorStop(1, "rgba(255, 196, 178, 0)");
-  ctx.fillStyle = rightReflect;
-  ctx.beginPath();
-  ctx.arc(cx + bodyW * 0.22, bottomY, bodyW * 0.44, 0, Math.PI * 2);
-  ctx.fill();
+  for (const [sxPos, rad, rgba] of [
+    [cx - bodyW * 0.28, bodyW * 0.42, "rgba(96, 236, 255, 0.58)"],
+    [cx, bodyW * 0.44, "rgba(255, 224, 172, 0.46)"],
+    [cx + bodyW * 0.28, bodyW * 0.42, "rgba(255, 168, 224, 0.56)"],
+  ] as const) {
+    const g = ctx.createRadialGradient(sxPos, bottomY, 0, sxPos, bottomY, rad);
+    g.addColorStop(0, rgba);
+    g.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(sxPos, bottomY, rad, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.restore();
 
-  // 内耳粉紫渐变
-  const earGrad = ctx.createLinearGradient(cx, cy - bodyH * 0.7, cx, cy - bodyH * 0.38);
-  earGrad.addColorStop(0, "#F5CDE0");
-  earGrad.addColorStop(1, "#6D5270");
+  // 3. 锐利霓虹主灯带 + 亮白灯芯
+  ctx.strokeStyle = neonGrad;
+  ctx.lineWidth = Math.max(2.3, s * 0.017);
+  traceSymmetricDangoCat(ctx, cx, cy, bodyW, bodyH, earSpread);
+  ctx.stroke();
+
+  ctx.strokeStyle = "rgba(255, 252, 255, 0.92)";
+  ctx.lineWidth = Math.max(1.2, s * 0.008);
+  traceSymmetricDangoCat(ctx, cx, cy, bodyW, bodyH, earSpread);
+  ctx.stroke();
+
+  // 4. 严格左右对称内耳
+  const rx = bodyW * 0.5;
+  const earGrad = ctx.createLinearGradient(cx, cy - bodyH * 0.72, cx, cy - bodyH * 0.34);
+  earGrad.addColorStop(0, "#F8CEE3");
+  earGrad.addColorStop(1, "#5A4266");
   ctx.fillStyle = earGrad;
-  ctx.beginPath();
-  ctx.moveTo(cx - bodyW * 0.35, cy - bodyH * 0.4);
-  ctx.lineTo(cx - bodyW * (0.34 + earLift * 0.7), cy - bodyH * 0.64);
-  ctx.lineTo(cx - bodyW * 0.19, cy - bodyH * 0.45);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.beginPath();
-  ctx.moveTo(cx + bodyW * 0.17, cy - bodyH * 0.46);
-  ctx.lineTo(cx + bodyW * (0.32 + earLift * 0.7), cy - bodyH * 0.66);
-  ctx.lineTo(cx + bodyW * 0.36, cy - bodyH * 0.4);
-  ctx.closePath();
-  ctx.fill();
-
-  // 细白胡须
-  const twitch = clip === "poke" || clip === "error" ? wave * bodyH * 0.05 : wave * bodyH * 0.015;
-  ctx.strokeStyle = "rgba(244, 240, 255, 0.85)";
-  ctx.lineWidth = Math.max(1.3, s * 0.009);
-  for (const [dyStart, dyEnd] of [
-    [-0.07, -0.02],
-    [0.0, 0.05],
-    [0.07, 0.13],
-  ] as const) {
+  for (const dir of [-1, 1] as const) {
     ctx.beginPath();
-    ctx.moveTo(cx - bodyW * 0.42, cy - bodyH * 0.02 + bodyH * dyStart);
+    ctx.moveTo(cx + dir * rx * 0.72, cy - bodyH * 0.36);
     ctx.quadraticCurveTo(
-      cx - bodyW * 0.56,
-      cy - bodyH * 0.03 + bodyH * dyStart + twitch,
-      cx - bodyW * 0.66,
-      cy + bodyH * dyEnd + twitch,
+      cx + dir * rx * (0.72 + earSpread * 0.6),
+      cy - bodyH * 0.56,
+      cx + dir * rx * (0.66 + earSpread * 0.7),
+      cy - bodyH * 0.66,
     );
-    ctx.stroke();
-  }
-  for (const [dyStart, dyEnd] of [
-    [-0.1, -0.16],
-    [-0.04, -0.06],
-    [0.02, 0.04],
-  ] as const) {
-    ctx.beginPath();
-    ctx.moveTo(cx + bodyW * 0.39, cy - bodyH * 0.06 + bodyH * dyStart);
-    ctx.quadraticCurveTo(
-      cx + bodyW * 0.53,
-      cy - bodyH * 0.09 + bodyH * dyStart - twitch,
-      cx + bodyW * 0.63,
-      cy - bodyH * 0.04 + bodyH * dyEnd - twitch,
-    );
-    ctx.stroke();
+    ctx.quadraticCurveTo(cx + dir * rx * 0.48, cy - bodyH * 0.56, cx + dir * rx * 0.38, cy - bodyH * 0.42);
+    ctx.closePath();
+    ctx.fill();
   }
 
-  // 五官
+  // 5. 严格左右对称细白胡须
+  const twitch = clip === "poke" || clip === "error" ? wave * bodyH * 0.045 : wave * bodyH * 0.012;
+  ctx.strokeStyle = "rgba(246, 242, 255, 0.85)";
+  ctx.lineWidth = Math.max(1.2, s * 0.0085);
+  for (const dir of [-1, 1] as const) {
+    for (const [dyStart, dyEnd] of [
+      [-0.07, -0.1],
+      [0.0, 0.01],
+      [0.07, 0.12],
+    ] as const) {
+      ctx.beginPath();
+      ctx.moveTo(cx + dir * bodyW * 0.43, cy - bodyH * 0.02 + bodyH * dyStart);
+      ctx.quadraticCurveTo(
+        cx + dir * bodyW * 0.56,
+        cy - bodyH * 0.03 + bodyH * dyStart + twitch * dir,
+        cx + dir * bodyW * 0.65,
+        cy - bodyH * 0.01 + bodyH * dyEnd + twitch * dir,
+      );
+      ctx.stroke();
+    }
+  }
+
+  // 6. 五官
   const lookX =
     clip === "walk" || clip === "working"
-      ? bodyW * 0.055
+      ? bodyW * 0.048
       : clip === "peek"
-        ? bodyW * 0.08
+        ? bodyW * 0.07
         : clip === "thinking"
           ? wave * bodyW * 0.035
-          : bodyW * 0.015;
+          : 0;
   const lookY = clip === "thinking" ? -bodyH * 0.05 : 0;
-  const eyeY = cy - bodyH * 0.12 + lookY;
-  const eyeSep = bodyW * 0.17;
+  const eyeY = cy - bodyH * 0.08 + lookY;
+  const eyeSep = bodyW * 0.175;
   const eyeR = bodyW * 0.062;
 
   ctx.strokeStyle = "#FFFFFF";
@@ -320,10 +329,12 @@ function drawNeonCatFrame(
         ctx.lineTo(ex + eyeR, eyeY);
         ctx.stroke();
       } else {
-        ctx.fillStyle = "rgba(220, 240, 255, 0.28)";
-        ctx.beginPath();
-        ctx.arc(ex, eyeY, eyeR * 1.35, 0, Math.PI * 2);
-        ctx.fill();
+        withBlur(ctx, s * 0.014, () => {
+          ctx.fillStyle = "rgba(215, 242, 255, 0.48)";
+          ctx.beginPath();
+          ctx.arc(ex, eyeY, eyeR * 1.28, 0, Math.PI * 2);
+          ctx.fill();
+        });
         ctx.fillStyle = "#FFFFFF";
         ctx.beginPath();
         ctx.arc(ex, eyeY, eyeR, 0, Math.PI * 2);
@@ -332,8 +343,7 @@ function drawNeonCatFrame(
     }
   }
 
-  // 猫嘴
-  const mouthY = eyeY + bodyH * 0.04;
+  const mouthY = eyeY + bodyH * 0.055;
   ctx.lineWidth = Math.max(1.9, s * 0.015);
   ctx.beginPath();
   if (clip === "drag" || clip === "fall") {
@@ -342,14 +352,14 @@ function drawNeonCatFrame(
     ctx.moveTo(cx - bodyW * 0.07, mouthY + bodyH * 0.03);
     ctx.quadraticCurveTo(cx, mouthY - bodyH * 0.04, cx + bodyW * 0.07, mouthY + bodyH * 0.03);
   } else {
-    ctx.moveTo(cx + lookX - bodyW * 0.065, mouthY);
-    ctx.quadraticCurveTo(cx + lookX - bodyW * 0.032, mouthY + bodyH * 0.055, cx + lookX, mouthY + bodyH * 0.01);
-    ctx.quadraticCurveTo(cx + lookX + bodyW * 0.032, mouthY + bodyH * 0.055, cx + lookX + bodyW * 0.065, mouthY);
+    ctx.moveTo(cx + lookX - bodyW * 0.068, mouthY);
+    ctx.quadraticCurveTo(cx + lookX - bodyW * 0.034, mouthY + bodyH * 0.058, cx + lookX, mouthY + bodyH * 0.01);
+    ctx.quadraticCurveTo(cx + lookX + bodyW * 0.034, mouthY + bodyH * 0.058, cx + lookX + bodyW * 0.068, mouthY);
   }
   ctx.stroke();
 
-  // 状态道具
-  const topY = cy - bodyH * 0.58;
+  // 7. 状态道具
+  const topY = cy - bodyH * 0.62;
   if (clip === "thinking") {
     const activeDot = frame % 3;
     const dotColors = ["#6CF0FF", "#FF9CE6", "#FFD966"];
