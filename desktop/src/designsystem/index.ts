@@ -75,6 +75,11 @@ export { SegmentedPill, type SegmentedOption } from "./components/SegmentedPill"
 export { MasterDetailLayout, type MasterDetailLayoutProps } from "./components/MasterDetailLayout";
 export { DetailPanelHeader, type DetailPanelHeaderProps } from "./components/DetailPanelHeader";
 export { SettingsSubTabs, type SettingsSubTabsProps } from "./components/SettingsSubTabs";
+export {
+  SettingsCreateActionProvider,
+  useSettingsCreateAction,
+  type SettingsCreateActionPayload,
+} from "./components/SettingsActionContext";
 export { TactileSwitch } from "./components/TactileSwitch";
 export { EmptyState } from "./components/EmptyState";
 export { IconButton } from "./components/IconButton";

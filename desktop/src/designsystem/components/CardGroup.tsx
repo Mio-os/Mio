@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 
 export interface CardGroupProps {
-  /** 分组标题（沉稳中性次级字阶，把主题色留给主操作与选中态） */
+  /** 分组标题（1:1 对齐安卓 `CardGroup.kt`：主题色高亮 + 舒适左缩进，壁纸与深浅模式下清晰分界） */
   title?: ReactNode;
-  /** 标题行右侧快捷操作（如统计数、重置、刷新） */
+  /** 标题行右侧快捷操作（如统计数、自动保存态、重置、刷新） */
   titleAction?: ReactNode;
   /** 材质层级：主页面用 `card`；面板内部嵌套用 `inset`（绝不双层毛玻璃套娃） */
   variant?: "card" | "inset";
@@ -24,8 +24,8 @@ const BODY_PAD: Record<NonNullable<CardGroupProps["padding"]>, string> = {
 };
 
 /**
- * 全站标准分组容器：
- * - 克制中性分区标签 + 发丝分隔线；
+ * 全站标准分组容器（1:1 对齐安卓 `CardGroup.kt` 视觉层次）：
+ * - 主题色分区标题 + 与圆角协调的左侧缩进 + 上疏下密呼吸节奏；
  * - 主舞台认领 `card` 槽，内部轻量分组认领 `inset` 槽，告别满屏高饱和描边。
  */
 export function CardGroup({
@@ -45,9 +45,9 @@ export function CardGroup({
   return (
     <section className={`flex min-w-0 flex-col gap-2 ${className}`.trim()}>
       {(title || titleAction) && (
-        <div className="flex items-center justify-between gap-2 px-1">
+        <div className="flex items-center justify-between gap-2 px-3 pt-0.5">
           {title ? (
-            <h3 className="m-0 text-[12px] font-medium tracking-[0.01em] text-[var(--mio-text-muted)]">
+            <h3 className="m-0 text-[13px] font-semibold tracking-[0.01em] text-[var(--mio-accent)]">
               {title}
             </h3>
           ) : (

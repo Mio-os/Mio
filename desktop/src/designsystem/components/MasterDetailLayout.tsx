@@ -1,7 +1,9 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import type { AppIconName } from "../icons/AppIcons";
+import { AppIcons, type AppIconName } from "../icons/AppIcons";
+import { PRIMARY_BTN_CLS } from "./Button";
 import { EmptyState } from "./EmptyState";
 import { ResizeHandle } from "./ResizeHandle";
+import { useSettingsCreateAction } from "./SettingsActionContext";
 
 const MD_LEFT_MIN_W = 176;
 const MD_LEFT_MAX_W = 400;
@@ -34,10 +36,10 @@ export interface MasterDetailLayoutProps {
 
 /**
  * 全站唯一标准主从双栏骨架（对齐 Linear / macOS Settings 双栏范式）：
- * - 列表为空且无新建/详情内容时，自动收拢为单一完整空态卡片（图标徽标 + 居中「暂无」），
+ * - 列表为空且无新建/详情内容时，自动收拢为单一完整空态卡片（图标徽标 + 居中「暂无」+ 可选新建 CTA），
  *   彻底杜绝左右两个空盒子对瞪与底边一高一矮的问题；
  * - 列表为空但正在新建第一条记录时，自动隐藏左侧空盒，让新建表单干净铺满主工作区；
- * - 列表非空时左侧固定窄栏 sticky 展示可选项（支持边缘拖拽调宽 + 双击复位），右侧原位承接详情/编辑表单。
+ * - 列表非空时左侧固定窄栏 sticky 展示可选项（支持边缘拖拽调宽 + 双击复位 + 顶条快捷新建），右侧原位承接详情/编辑表单。
  */
 export function MasterDetailLayout({
   listTitle,
@@ -54,6 +56,7 @@ export function MasterDetailLayout({
   className,
 }: MasterDetailLayoutProps) {
   const [customLeftWidth, setCustomLeftWidth] = useState<number | null>(null);
+  const createAction = useSettingsCreateAction("masterdetail");
 
   useEffect(() => {
     setCustomLeftWidth(null);
@@ -63,6 +66,19 @@ export function MasterDetailLayout({
 
   if (listEmpty && !listTop) {
     if (!hasDetail) {
+      const mergedEmptyAction =
+        emptyAction || createAction ? (
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {emptyAction}
+            {createAction && (
+              <button type="button" onClick={createAction.onClick} className={PRIMARY_BTN_CLS}>
+                <AppIcons.Add className="h-3.5 w-3.5" />
+                <span>{createAction.label}</span>
+              </button>
+            )}
+          </div>
+        ) : undefined;
+
       return (
         <section
           className={`mio-slot-card flex min-h-[260px] w-full flex-col overflow-hidden rounded-[15px] ${className ?? ""}`.trim()}
@@ -71,7 +87,7 @@ export function MasterDetailLayout({
             size="panel"
             icon={emptyIcon}
             label={emptyLabel}
-            action={emptyAction}
+            action={mergedEmptyAction}
           />
         </section>
       );
@@ -92,8 +108,22 @@ export function MasterDetailLayout({
             <h3 className="m-0 truncate text-[12px] font-semibold tracking-[0.01em] text-[var(--mio-text-muted)]">
               {listTitle}
             </h3>
-            {listTitleAction && (
-              <div className="flex shrink-0 items-center gap-1.5">{listTitleAction}</div>
+            {(listTitleAction || createAction) && (
+              <div className="flex shrink-0 items-center gap-1.5">
+                {listTitleAction}
+                {createAction && (
+                  <button
+                    type="button"
+                    aria-label={createAction.label}
+                    title={createAction.label}
+                    onClick={createAction.onClick}
+                    className="mio-tactile mio-btn-primary inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-[7px] px-2 text-[11.5px] font-medium"
+                  >
+                    <AppIcons.Add className="h-3 w-3" />
+                    <span>新建</span>
+                  </button>
+                )}
+              </div>
             )}
           </div>
           {listTop && (
