@@ -9,6 +9,7 @@ import com.mine.mio.core.backup.BackupPaths
 import com.mine.mio.core.domain.remote.LocalNodeServerController
 import com.mine.mio.core.domain.remote.LocalNodeServerState
 import com.mine.mio.core.model.NodeRuntimeMode
+import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.remote.BackendRouter
 import com.mine.mio.core.server.api.LOCAL_NODE_ID
 import com.mine.mio.core.server.api.ServerNodeProfile
@@ -92,8 +93,15 @@ internal class LocalNodeServerControllerImpl(
                     )
                     awaitAndConnectLoopback(profile, timeoutMs = STARTUP_WAIT_TIMEOUT_MS)
                 },
-                onFailure = { Result.failure(it) },
-            )
+                onFailure = { err ->
+                    MineLog.e(TAG, "同进程 Rust 内核启动失败：${err.message}", err)
+                    Result.failure(err)
+                },
+            ).onFailure { err ->
+                if (started.isSuccess) {
+                    MineLog.e(TAG, "同进程 Rust 内核已启动但回环连接失败：${err.message}", err)
+                }
+            }
             _state.value = buildState(
                 cfg = cfg,
                 starting = false,
@@ -320,6 +328,7 @@ internal class LocalNodeServerControllerImpl(
     }
 
     companion object {
+        private const val TAG = "LocalNodeServerCtrl"
         private const val STARTUP_WAIT_TIMEOUT_MS = 20_000L
         private const val RELOAD_WAIT_TIMEOUT_MS = 10_000L
         private const val STOP_WAIT_TIMEOUT_MS = 4_000L

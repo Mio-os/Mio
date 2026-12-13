@@ -97,12 +97,19 @@ class BackendRouter(
     val socket: MioClient = SwitchableMioClient(this)
 
     /**
-     * 在独立 Server 模式下同步预挂回环远端插销（零磁盘/网络阻塞），确保 UI 首帧前绝不触碰 `localClientLazy`。
+     * 在本机回环（独立 Server / 同进程 Rust）模式下同步预挂占位插销（零磁盘/网络阻塞、暂不连 SSE），
+     * 确保 UI 首帧前绝不触碰 `localClientLazy`；待本机内核启动就绪后由 [connectLoopbackServer] 切入真实端口并开启 SSE。
      */
     fun primeLoopbackServer(profile: ServerNodeProfile) {
         val loopback = profile.copy(id = LOCAL_NODE_ID, name = profile.name.ifBlank { "本机 Server" })
         val previous = _activeRemote.value
-        _activeRemote.value = RemoteMioClientFactory.build(loopback, cacheRoot, httpClientProvider(), prewarmNow = false)
+        _activeRemote.value = RemoteMioClientFactory.build(
+            profile = loopback,
+            cacheRoot = cacheRoot,
+            httpClient = httpClientProvider(),
+            prewarmNow = false,
+            autoStartStream = false,
+        )
         _state.value = ActiveBackendState(profile = loopback, status = BackendStatus.CONNECTING)
         if (previous != null) runCatching { previous.close() }
     }
