@@ -2,12 +2,14 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   applyMioThemeToDocument,
+  buildSurfaceMaterialPack,
   composeSurfacePack,
   DEFAULT_STYLE_KIT_ID,
   resolveStyleKit,
   resolveSurfaceMaterialPack,
   SURFACE_SLOTS,
   type StyleKitDefinition,
+  type SurfacePackRecipe,
 } from "@/designsystem";
 import { PreferenceVisualPanel } from "@/features/settings/PreferenceVisualPanel";
 import { ShellFrameHost } from "@/shell/ShellFrameHost";
@@ -114,5 +116,51 @@ describe("桌面端三层正交 UI 架构（骨相 StyleKit × 面料 SurfacePac
       </ShellFrameHost>,
     );
     expect(screen.getByTestId("shell-stage-child").textContent).toBe("主舞台内容");
+  });
+
+  it("自定义材质包与内置包共用单轨编译器：可原位新建/应用/持久化/删除，且内嵌槽强制零模糊", () => {
+    const customRecipe: SurfacePackRecipe = {
+      id: "custom-frost",
+      name: "轻透冰雾",
+      baseKind: "glass",
+      opacity: 0.62,
+      blurPx: 30,
+      grainOpacity: 0.05, // 玻璃基底应自动归零无效颗粒通道
+      borderOpacity: 0.5,
+    };
+    const kit = resolveStyleKit(DEFAULT_STYLE_KIT_ID);
+    const composed = composeSurfacePack(buildSurfaceMaterialPack(customRecipe, false), kit);
+
+    expect(composed.slots.card.blurPx).toBe(30);
+    expect(composed.slots.card.grainOpacity).toBe(0);
+    for (const slot of ["inset", "thinking", "codeBlock"] as const) {
+      expect(composed.slots[slot].blurPx).toBe(0);
+      expect(composed.slots[slot].shadow).toBe("none");
+    }
+
+    // 通过原位编辑器新建并应用（零弹窗）
+    render(<PreferenceVisualPanel creatingTheme={false} onCreatingThemeChange={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "新建材质包" }));
+    expect(screen.getByText("新建自定义材质包")).toBeTruthy();
+    expect(screen.getByTestId("surface-pack-live-preview")).toBeTruthy();
+    expect(document.querySelector(".mio-modal-backdrop")).toBeNull();
+
+    const nameInput = screen.getByPlaceholderText("如：轻透冰雾 / 宣纸微粒");
+    fireEvent.change(nameInput, { target: { value: "宣纸微粒" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存并应用" }));
+
+    const state = useThemeStore.getState();
+    expect(state.savedCustomSurfacePacks).toHaveLength(1);
+    expect(state.savedCustomSurfacePacks[0].name).toBe("宣纸微粒");
+    expect(state.surfacePackId).toBe(state.savedCustomSurfacePacks[0].id);
+
+    // 刷新存储重载后仍选中同一自定义材质包
+    useThemeStore.getState().reloadFromStorage();
+    expect(useThemeStore.getState().surfacePackId).toBe(state.savedCustomSurfacePacks[0].id);
+
+    // 删除当前激活的自定义材质包后自动回退至默认毛玻璃
+    useThemeStore.getState().deleteCustomSurfacePack(state.savedCustomSurfacePacks[0].id);
+    expect(useThemeStore.getState().savedCustomSurfacePacks).toHaveLength(0);
+    expect(useThemeStore.getState().surfacePackId).toBe("glass");
   });
 });
