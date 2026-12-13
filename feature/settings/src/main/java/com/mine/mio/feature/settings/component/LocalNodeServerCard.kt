@@ -19,6 +19,7 @@ import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.remote.LocalNodeServerState
 import com.mine.mio.core.model.NodeRuntimeMode
 import com.mine.mio.feature.settings.LocalServerPortEditorState
@@ -32,7 +33,6 @@ internal fun LocalNodeServerCard(
     state: LocalNodeServerState,
     busy: Boolean,
     onToggleServerMode: (Boolean) -> Unit,
-    onToggleRustEngine: (Boolean) -> Unit = {},
     onToggleExposeLan: (Boolean) -> Unit,
     onOpenPortEditor: () -> Unit,
     onCopyAddress: (String) -> Unit,
@@ -57,13 +57,6 @@ internal fun LocalNodeServerCard(
         else -> state.loopbackUrl
     }
 
-    val engineSummary = when {
-        !state.rustEngineAvailable -> stringResource(R.string.settings_local_server_rust_engine_unavailable)
-        state.useRustEngine && state.isServerMode -> stringResource(R.string.settings_local_server_rust_engine_on_server)
-        state.useRustEngine -> stringResource(R.string.settings_local_server_rust_engine_on_embedded)
-        else -> stringResource(R.string.settings_local_server_rust_engine_off)
-    }
-
     val lanSummary = when {
         !state.exposeLan -> stringResource(R.string.settings_local_server_loopback_only)
         state.lanUrls.isNotEmpty() -> state.lanUrls.joinToString(" · ")
@@ -75,19 +68,6 @@ internal fun LocalNodeServerCard(
         title = if (showTitle) ({ Text(stringResource(R.string.settings_local_server_section)) }) else null,
         outerCorner = LocalServerCardCorner,
     ) {
-        val engineToggleEnabled = !busy && (state.rustEngineAvailable || state.useRustEngine)
-        item(
-            onClick = if (engineToggleEnabled) ({ onToggleRustEngine(!state.useRustEngine) }) else null,
-            headlineContent = { Text(stringResource(R.string.settings_local_server_rust_engine)) },
-            supportingContent = { Text(engineSummary) },
-            trailingContent = {
-                Switch(
-                    checked = state.useRustEngine,
-                    onCheckedChange = onToggleRustEngine,
-                    enabled = engineToggleEnabled,
-                )
-            },
-        )
         item(
             onClick = if (!busy) ({ onToggleServerMode(!state.isServerMode) }) else null,
             headlineContent = { Text(stringResource(R.string.settings_local_server_mode)) },
@@ -95,9 +75,9 @@ internal fun LocalNodeServerCard(
                 Text(
                     text = statusText,
                     color = if (!state.lastError.isNullOrBlank() && !state.running) {
-                        MaterialTheme.colorScheme.error
+                        MaterialTheme.textColors.danger
                     } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
+                        MaterialTheme.textColors.secondary
                     },
                 )
             },
