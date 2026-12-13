@@ -117,11 +117,12 @@ async fn toggle_plugin_enabled(
     Json(body): Json<PluginToggleDto>,
 ) -> Response {
     let ok = state.kernel.plugins().set_enabled(&id, body.enabled);
-    if ok {
-        state
-            .event_bus
-            .invalidate(invalidate_scopes::PLUGINS, Some(id));
+    if !ok {
+        return not_found(format!("Plugin '{id}' not found"));
     }
+    state
+        .event_bus
+        .invalidate(invalidate_scopes::PLUGINS, Some(id));
     Json(BoolResponseDto { ok: true }).into_response()
 }
 
@@ -131,11 +132,12 @@ async fn toggle_plugin_ui_enabled(
     Json(body): Json<PluginToggleDto>,
 ) -> Response {
     let ok = state.kernel.plugins().set_ui_enabled(&id, body.enabled);
-    if ok {
-        state
-            .event_bus
-            .invalidate(invalidate_scopes::PLUGINS, Some(id));
+    if !ok {
+        return not_found(format!("Plugin '{id}' not found"));
     }
+    state
+        .event_bus
+        .invalidate(invalidate_scopes::PLUGINS, Some(id));
     Json(BoolResponseDto { ok: true }).into_response()
 }
 

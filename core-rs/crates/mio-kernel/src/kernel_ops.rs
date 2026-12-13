@@ -80,10 +80,13 @@ impl AgentKernel {
     pub async fn scan_storage_orphans(&self) -> mio_model::OrphanScanReportDto {
         let data_dir = self.data_dir.clone();
         let db = self.db.clone();
+        let attachments = self.attachments.clone();
         tokio::task::spawn_blocking(move || {
-            node_helpers::scan_storage_orphans(&data_dir, |p| {
-                db.is_attachment_referenced(p).unwrap_or(false)
-            })
+            node_helpers::scan_storage_orphans(
+                &data_dir,
+                |p| attachments.is_retained(p) || db.is_attachment_referenced(p).unwrap_or(false),
+                |sid| db.get_session(sid).ok().flatten().is_some(),
+            )
         })
         .await
         .unwrap_or_default()
@@ -95,10 +98,14 @@ impl AgentKernel {
     ) -> mio_model::OrphanCleanResultDto {
         let data_dir = self.data_dir.clone();
         let db = self.db.clone();
+        let attachments = self.attachments.clone();
         tokio::task::spawn_blocking(move || {
-            node_helpers::clean_storage_orphans(&data_dir, &categories, |p| {
-                db.is_attachment_referenced(p).unwrap_or(false)
-            })
+            node_helpers::clean_storage_orphans(
+                &data_dir,
+                &categories,
+                |p| attachments.is_retained(p) || db.is_attachment_referenced(p).unwrap_or(false),
+                |sid| db.get_session(sid).ok().flatten().is_some(),
+            )
         })
         .await
         .unwrap_or_default()

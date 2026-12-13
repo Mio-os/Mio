@@ -55,34 +55,34 @@ impl NodeJsSandbox {
         })
         .to_string();
 
-        // 优先启用 Node 22+ 稳定 `--permission` 沙箱，若宿主机为旧版 Node 不认识该标志则降级重试
-        match self.run_node(plugin_dir, &payload, true).await {
+        // 强制要求 Node.js 支持 `--permission` 沙箱隔离，严禁静默降级裸跑
+        match self.run_node(plugin_dir, &payload).await {
             Ok(out) => Ok(out),
-            Err(e) if e.contains("bad option: --permission") => {
-                self.run_node(plugin_dir, &payload, false).await
-            }
+            Err(e) if e.contains("bad option: --permission") => Err(
+                "当前宿主机 Node.js 版本不支持 --permission 沙箱隔离，已拒绝无沙箱裸跑；请升级至 Node.js 22+。".to_string()
+            ),
             Err(e) => Err(e),
         }
     }
 
-    async fn run_node(
-        &self,
-        plugin_dir: &Path,
-        payload: &str,
-        use_permission_flag: bool,
-    ) -> Result<String, String> {
+    async fn run_node(&self, plugin_dir: &Path, payload: &str) -> Result<String, String> {
         let mut cmd = Command::new(&self.node_bin);
-        if use_permission_flag {
-            cmd.arg("--permission")
-                .arg(format!("--allow-fs-read={}", plugin_dir.display()));
-        }
-        cmd.arg("-e")
+        cmd.arg("--permission")
+            .arg(format!("--allow-fs-read={}", plugin_dir.display()))
+            .arg("-e")
             .arg(BOOTSTRAP_RUNNER_JS)
             .current_dir(plugin_dir)
+            .env_clear()
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .kill_on_drop(true);
+        // 仅保留进程启动必需的最小系统环境变量，防止宿主机 API Key / 凭据泄漏给插件
+        for keep in ["PATH", "Path", "SYSTEMROOT", "SystemRoot", "TEMP", "TMP", "HOME", "USERPROFILE", "PATHEXT", "COMSPEC"] {
+            if let Ok(val) = std::env::var(keep) {
+                cmd.env(keep, val);
+            }
+        }
 
         let mut child = cmd
             .spawn()
@@ -107,23 +107,31 @@ impl NodeJsSandbox {
             });
         }
 
-        let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
-        if let Ok(val) = serde_json::from_str::<Value>(&stdout) {
-            if val.get("ok").and_then(Value::as_bool) == Some(true) {
-                let text = match val.get("result") {
-                    Some(Value::String(s)) => s.clone(),
-                    Some(other) => other.to_string(),
-                    None => String::new(),
-                };
-                return Ok(text);
-            }
-            if let Some(err) = val.get("error").and_then(Value::as_str) {
-                return Err(err.to_string());
-            }
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let result_json = stdout
+            .lines()
+            .rev()
+            .find_map(|line| line.strip_prefix(SANDBOX_RESULT_SENTINEL))
+            .ok_or_else(|| "插件沙箱未返回标准结果哨兵，输出格式异常。".to_string())?;
+        let val: Value = serde_json::from_str(result_json)
+            .map_err(|e| format!("解析插件沙箱结果失败：{e}"))?;
+        if val.get("ok").and_then(Value::as_bool) == Some(true) {
+            let text = match val.get("result") {
+                Some(Value::String(s)) => s.clone(),
+                Some(other) => other.to_string(),
+                None => String::new(),
+            };
+            return Ok(text);
         }
-        Ok(stdout)
+        Err(val
+            .get("error")
+            .and_then(Value::as_str)
+            .unwrap_or("插件执行失败")
+            .to_string())
     }
 }
+
+const SANDBOX_RESULT_SENTINEL: &str = "__MIO_SANDBOX_RESULT__:";
 
 const BOOTSTRAP_RUNNER_JS: &str = r#"
 const fs = require('fs');
@@ -137,9 +145,9 @@ const fs = require('fs');
       throw new Error('Handler not found: ' + req.handler);
     }
     const result = await fn(req.args || {}, { config: req.config || {} });
-    process.stdout.write(JSON.stringify({ ok: true, result }));
+    process.stdout.write('\n__MIO_SANDBOX_RESULT__:' + JSON.stringify({ ok: true, result }) + '\n');
   } catch (err) {
-    process.stdout.write(JSON.stringify({ ok: false, error: String(err && err.message || err) }));
+    process.stdout.write('\n__MIO_SANDBOX_RESULT__:' + JSON.stringify({ ok: false, error: String(err && err.message || err) }) + '\n');
   }
 })();
 "#;

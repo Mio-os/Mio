@@ -10,18 +10,31 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io::{Cursor, Read, Write};
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 const MANIFEST_NAME: &str = "manifest.json";
-const BACKUP_DIRS: &[&str] = &["databases", "skills", "plugins", "media", "workenvs", "attachments"];
+const BACKUP_DIRS: &[&str] = &[
+    "databases",
+    "part_blobs",
+    "skills",
+    "plugins",
+    "media",
+    "avatars",
+    "assistant_assets",
+    "creation",
+    "workenv",
+    "workenvs",
+    "attachments",
+];
 const BACKUP_TOP_FILES: &[&str] = &[
-    "automations.json",
     "user_profile.json",
     "tool_settings.json",
     "tool_descriptions.json",
     "web_search.json",
+    "creation_tasks.json",
 ];
 
 pub struct BackupEngine;
@@ -35,7 +48,7 @@ impl BackupEngine {
             let full = data_dir.join(dir_name);
             let mut files = Vec::new();
             if full.is_dir() {
-                collect_files(data_dir, &full, &mut files);
+                let _ = collect_files(data_dir, &full, &mut files);
             }
             let filtered: Vec<_> = files
                 .into_iter()
@@ -116,12 +129,24 @@ impl BackupEngine {
         data_dir: &Path,
         device: &str,
     ) -> Result<(Vec<u8>, DataBackupManifest), String> {
+        Self::export_cancellable(data_dir, device, &AtomicBool::new(false))
+    }
+
+    /// 可取消版 ZIP v3 导出（配合 `POST /api/v1/backup/cancel` 实时中止）。
+    pub fn export_cancellable(
+        data_dir: &Path,
+        device: &str,
+        cancel: &AtomicBool,
+    ) -> Result<(Vec<u8>, DataBackupManifest), String> {
         let mut section_groups: BTreeMap<String, Vec<(String, PathBuf)>> = BTreeMap::new();
         for dir_name in BACKUP_DIRS {
+            if cancel.load(Ordering::Relaxed) {
+                return Err("备份导出已取消。".to_string());
+            }
             let full = data_dir.join(dir_name);
             if full.is_dir() {
                 let mut collected = Vec::new();
-                collect_files(data_dir, &full, &mut collected);
+                collect_files(data_dir, &full, &mut collected)?;
                 collected.sort_by(|a, b| a.0.cmp(&b.0));
                 if !collected.is_empty() {
                     section_groups.insert((*dir_name).to_string(), collected);
@@ -134,10 +159,6 @@ impl BackupEngine {
             if p.is_file() {
                 top_cfg.push(((*fname).to_string(), p));
             }
-        }
-        let ws_meta = data_dir.join("workenv").join("workspaces").join("workspaces.json");
-        if ws_meta.is_file() {
-            top_cfg.push(("workenv/workspaces/workspaces.json".to_string(), ws_meta));
         }
         if !top_cfg.is_empty() {
             top_cfg.sort_by(|a, b| a.0.cmp(&b.0));
@@ -154,6 +175,9 @@ impl BackupEngine {
             let mut sec_count = 0i32;
 
             for (rel, path) in files {
+                if cancel.load(Ordering::Relaxed) {
+                    return Err("备份导出已取消。".to_string());
+                }
                 if rel.ends_with("-wal") || rel.ends_with("-shm") {
                     continue;
                 }
@@ -230,8 +254,17 @@ impl BackupEngine {
         Ok((zip_buf.into_inner(), manifest))
     }
 
-    /// 导入纯标准 ZIP v3 备份至 `target_dir`（严格 Zip-Slip 拦截与数据库 SHA-256 核验，对齐 `POST /api/v1/backup/import`）。
+    /// 导入纯标准 ZIP v3 备份至 `target_dir`（严格 Zip-Slip 拦截、全段 SHA-256 核验、暂存原子切换与清旧 WAL/SHM）。
     pub fn import(zip_bytes: &[u8], target_dir: &Path) -> Result<DataBackupResult, String> {
+        Self::import_cancellable(zip_bytes, target_dir, &AtomicBool::new(false))
+    }
+
+    /// 可取消版 ZIP v3 导入：先在临时暂存目录解包并完成 DB 与全部分段 SHA-256 校验，通过后再落入目标目录并清理旧 `-wal`/`-shm`。
+    pub fn import_cancellable(
+        zip_bytes: &[u8],
+        target_dir: &Path,
+        cancel: &AtomicBool,
+    ) -> Result<DataBackupResult, String> {
         let inspection = Self::inspect(zip_bytes)?;
         let expected_db_hashes: BTreeMap<String, String> = inspection
             .manifest
@@ -239,50 +272,144 @@ impl BackupEngine {
             .iter()
             .map(|d| (d.name.clone(), d.sha256.clone()))
             .collect();
+        let expected_section_hashes: BTreeMap<String, String> = inspection
+            .manifest
+            .sections
+            .iter()
+            .filter(|s| !s.sha256.is_empty())
+            .map(|s| (s.name.clone(), s.sha256.clone()))
+            .collect();
 
         let mut archive = ZipArchive::new(Cursor::new(zip_bytes))
             .map_err(|e| format!("打开 ZIP 备份包失败：{e}"))?;
-        let mut restored = 0usize;
-        for idx in 1..archive.len() {
-            let mut entry = archive.by_index(idx).map_err(|e| e.to_string())?;
-            let name = entry.name().to_string();
-            if entry.is_dir() {
-                continue;
-            }
-            let dest = safe_join(target_dir, &name)?;
-            let mut buf = Vec::new();
-            entry.read_to_end(&mut buf).map_err(|e| e.to_string())?;
 
-            if let Some(fname) = Path::new(&name).file_name().and_then(|s| s.to_str()) {
-                if let Some(want) = expected_db_hashes.get(fname) {
-                    if !want.is_empty() && sha256_hex(&buf) != *want {
-                        return Err(format!("数据库文件校验失败（SHA-256 不匹配）：{name}"));
+        let stage_dir = target_dir.join(format!(
+            ".backup_import_stage_{}_{}",
+            std::process::id(),
+            now_epoch_ms()
+        ));
+        fs::create_dir_all(&stage_dir).map_err(|e| format!("创建导入暂存目录失败：{e}"))?;
+
+        let outcome = (|| -> Result<usize, String> {
+            let mut staged_rel_paths: Vec<String> = Vec::new();
+            let mut section_entries: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
+
+            for idx in 1..archive.len() {
+                if cancel.load(Ordering::Relaxed) {
+                    return Err("备份导入已取消。".to_string());
+                }
+                let mut entry = archive.by_index(idx).map_err(|e| e.to_string())?;
+                let raw_name = entry.name().replace('\\', "/");
+                if entry.is_dir() {
+                    continue;
+                }
+                let stage_dest = safe_join(&stage_dir, &raw_name)?;
+                // 同步校验目标路径合法性，提前拦截 Zip-Slip
+                let _ = safe_join(target_dir, &raw_name)?;
+
+                let mut buf = Vec::new();
+                entry.read_to_end(&mut buf).map_err(|e| e.to_string())?;
+                let file_sha = sha256_hex(&buf);
+
+                if let Some(fname) = Path::new(&raw_name).file_name().and_then(|s| s.to_str()) {
+                    if let Some(want) = expected_db_hashes.get(fname) {
+                        if !want.is_empty() && file_sha != *want {
+                            return Err(format!("数据库文件校验失败（SHA-256 不匹配）：{raw_name}"));
+                        }
                     }
                 }
-            }
-            if let Some(parent) = dest.parent() {
-                fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-            }
-            fs::write(&dest, &buf).map_err(|e| e.to_string())?;
-            restored += 1;
-        }
 
+                if let Some(parent) = stage_dest.parent() {
+                    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+                }
+                fs::write(&stage_dest, &buf).map_err(|e| e.to_string())?;
+
+                if raw_name.starts_with("databases/") && raw_name.ends_with(".db") {
+                    verify_sqlite_file(&stage_dest, &raw_name)?;
+                }
+
+                let sec_name = classify_backup_section(&raw_name);
+                section_entries
+                    .entry(sec_name)
+                    .or_default()
+                    .push((raw_name.clone(), file_sha));
+                staged_rel_paths.push(raw_name);
+            }
+
+            // 严格核验 manifest.sections 全部分段 SHA-256（防非数据库文件静默篡改或缺失）
+            for (sec_name, want_sha) in &expected_section_hashes {
+                let Some(mut entries) = section_entries.remove(sec_name) else {
+                    return Err(format!("备份分段缺失：{sec_name}"));
+                };
+                entries.sort_by(|a, b| a.0.cmp(&b.0));
+                let mut hasher = Sha256::new();
+                for (rel, fsha) in entries {
+                    hasher.update(rel.as_bytes());
+                    hasher.update(fsha.as_bytes());
+                }
+                let got = hex_lower(&hasher.finalize());
+                if got != *want_sha {
+                    return Err(format!("备份分段完整性校验失败（SHA-256 不匹配）：{sec_name}"));
+                }
+            }
+
+            // 全量校验通过后才写入目标目录；替换 .db 时必须清理现存 -wal/-shm 防旧事务污染新库
+            for rel in &staged_rel_paths {
+                let src = safe_join(&stage_dir, rel)?;
+                let dst = safe_join(target_dir, rel)?;
+                if let Some(parent) = dst.parent() {
+                    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+                }
+                if rel.ends_with(".db") {
+                    let wal = PathBuf::from(format!("{}-wal", dst.display()));
+                    let shm = PathBuf::from(format!("{}-shm", dst.display()));
+                    let _ = fs::remove_file(&wal);
+                    let _ = fs::remove_file(&shm);
+                }
+                fs::copy(&src, &dst).map_err(|e| format!("还原文件 {rel} 失败：{e}"))?;
+            }
+            Ok(staged_rel_paths.len())
+        })();
+
+        let _ = fs::remove_dir_all(&stage_dir);
+        let restored = outcome?;
         Ok(DataBackupResult::NeedsRestart {
             message: Some(format!(
-                "远端节点已完成覆盖恢复（共还原 {restored} 个文件），请重启远端服务端进程使新数据生效"
+                "远端节点已完成校验并覆盖恢复（共还原 {restored} 个文件，已清理旧 WAL），请重启远端服务端进程使新数据生效"
             )),
         })
     }
 }
 
-fn collect_files(base: &Path, dir: &Path, out: &mut Vec<(String, PathBuf)>) {
-    let Ok(rd) = fs::read_dir(dir) else {
-        return;
-    };
-    for entry in rd.flatten() {
+fn classify_backup_section(rel: &str) -> String {
+    if let Some((first, _)) = rel.split_once('/') {
+        if BACKUP_DIRS.contains(&first) {
+            return first.to_string();
+        }
+    }
+    "config".to_string()
+}
+
+fn verify_sqlite_file(path: &Path, label: &str) -> Result<(), String> {
+    let conn = rusqlite::Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .map_err(|e| format!("打开待导入数据库 {label} 失败：{e}"))?;
+    let quick_ok: String = conn
+        .query_row("PRAGMA quick_check", [], |row| row.get(0))
+        .map_err(|e| format!("数据库完整性自检失败（{label}）：{e}"))?;
+    if !quick_ok.eq_ignore_ascii_case("ok") {
+        return Err(format!("数据库已损坏（{label}）：{quick_ok}"));
+    }
+    Ok(())
+}
+
+fn collect_files(base: &Path, dir: &Path, out: &mut Vec<(String, PathBuf)>) -> Result<(), String> {
+    let rd = fs::read_dir(dir)
+        .map_err(|e| format!("读取备份目录 {} 失败：{e}", dir.display()))?;
+    for entry in rd {
+        let entry = entry.map_err(|e| format!("遍历备份目录 {} 失败：{e}", dir.display()))?;
         let path = entry.path();
         if path.is_dir() {
-            collect_files(base, &path, out);
+            collect_files(base, &path, out)?;
         } else if path.is_file() {
             if let Ok(rel) = path.strip_prefix(base) {
                 let norm = rel.to_string_lossy().replace('\\', "/");
@@ -290,6 +417,7 @@ fn collect_files(base: &Path, dir: &Path, out: &mut Vec<(String, PathBuf)>) {
             }
         }
     }
+    Ok(())
 }
 
 fn safe_join(root: &Path, rel: &str) -> Result<PathBuf, String> {

@@ -118,11 +118,13 @@ async fn rename_workenv(
 
 async fn delete_workenv(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
     match state.kernel.workenvs().delete(&id) {
-        Ok(_) => {
-            state
-                .event_bus
-                .invalidate(invalidate_scopes::WORKENV, Some(id));
-            Json(BoolResponseDto { ok: true }).into_response()
+        Ok(ok) => {
+            if ok {
+                state
+                    .event_bus
+                    .invalidate(invalidate_scopes::WORKENV, Some(id));
+            }
+            Json(BoolResponseDto { ok }).into_response()
         }
         Err(e) => internal_error(e),
     }
@@ -144,12 +146,13 @@ async fn put_workenv_extension(
     Json(ext): Json<WorkEnvExtension>,
 ) -> Response {
     match state.kernel.workenvs().set_extension(&id, ext) {
-        Ok(_) => {
+        Ok(true) => {
             state
                 .event_bus
                 .invalidate(invalidate_scopes::WORKENV, Some(id));
             Json(BoolResponseDto { ok: true }).into_response()
         }
+        Ok(false) => not_found(format!("WorkEnv '{id}' not found")),
         Err(e) => internal_error(e),
     }
 }

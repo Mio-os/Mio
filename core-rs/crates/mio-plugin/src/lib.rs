@@ -67,7 +67,7 @@ mod tests {
         assert_eq!(risk.tier, PluginPermissionTier::Tier3HighRisk);
         assert!(risk.requires_second_confirm);
 
-        // 2. 未二次确认必须拦截
+        // 2. 未二次确认（Some(false) 与省略 None）都必须拦截
         let rejected = store.install_from_staging(
             std::path::Path::new(&staged.staging_path),
             Some(false),
@@ -75,6 +75,13 @@ mod tests {
             false,
         );
         assert!(rejected.is_err());
+        let rejected_none = store.install_from_staging(
+            std::path::Path::new(&staged.staging_path),
+            None,
+            &HashSet::new(),
+            false,
+        );
+        assert!(rejected_none.is_err());
 
         // 3. 显式确认后安装成功
         let installed = store

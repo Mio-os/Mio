@@ -62,25 +62,31 @@ impl ApiKeyCipher {
         }
     }
 
-    pub fn encrypt(&self, plain: &str) -> String {
+    pub fn try_encrypt(&self, plain: &str) -> Result<String, String> {
         if plain.is_empty() || plain.starts_with(PREFIX) {
-            return plain.to_string();
+            return Ok(plain.to_string());
         }
-        let Ok(key) = self.load_or_create_key() else {
-            return plain.to_string();
-        };
-        let Ok(cipher) = Aes256Gcm::new_from_slice(&key) else {
-            return plain.to_string();
-        };
+        let key = self.load_or_create_key()?;
+        let cipher = Aes256Gcm::new_from_slice(&key).map_err(|e| format!("初始化主密钥失败：{e}"))?;
         let mut iv = [0u8; IV_LEN];
         rand::rng().fill_bytes(&mut iv);
-        let Ok(ct) = cipher.encrypt(Nonce::from_slice(&iv), plain.as_bytes()) else {
-            return plain.to_string();
-        };
+        let ct = cipher
+            .encrypt(Nonce::from_slice(&iv), plain.as_bytes())
+            .map_err(|e| format!("AES-256-GCM 加密失败：{e}"))?;
         let mut combined = Vec::with_capacity(IV_LEN + ct.len());
         combined.extend_from_slice(&iv);
         combined.extend_from_slice(&ct);
-        format!("{PREFIX}{}", STANDARD.encode(combined))
+        Ok(format!("{PREFIX}{}", STANDARD.encode(combined)))
+    }
+
+    pub fn encrypt(&self, plain: &str) -> String {
+        match self.try_encrypt(plain) {
+            Ok(enc) => enc,
+            Err(err) => {
+                // 严禁静默降级为明文落盘：无法获取主密钥时明确报错失败。
+                panic!("ApiKeyCipher 加密失败，拒绝明文落盘：{err}");
+            }
+        }
     }
 
     pub fn decrypt(&self, stored: &str) -> String {

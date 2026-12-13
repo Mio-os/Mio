@@ -112,11 +112,13 @@ async fn cancel_background_job(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
 ) -> Response {
-    let _ = state.kernel.processes().cancel_job(&id);
-    state
-        .event_bus
-        .invalidate(invalidate_scopes::BACKGROUND_JOBS, Some(id));
-    Json(BoolResponseDto { ok: true }).into_response()
+    let ok = state.kernel.processes().cancel_job(&id);
+    if ok {
+        state
+            .event_bus
+            .invalidate(invalidate_scopes::BACKGROUND_JOBS, Some(id));
+    }
+    Json(BoolResponseDto { ok }).into_response()
 }
 
 async fn list_active_automations(State(state): State<Arc<AppState>>) -> Response {
@@ -146,12 +148,23 @@ async fn update_user_profile(
 
 async fn get_user_avatar(State(state): State<Arc<AppState>>) -> Response {
     match state.kernel.user_profile().read_avatar_bytes() {
-        Some(bytes) => axum::response::Response::builder()
-            .status(StatusCode::OK)
-            .header(CONTENT_TYPE, "image/jpeg")
-            .body(axum::body::Body::from(bytes))
-            .unwrap()
-            .into_response(),
+        Some(bytes) => {
+            let mime = if bytes.starts_with(&[0x89, 0x50, 0x4E, 0x47]) {
+                "image/png"
+            } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
+                "image/webp"
+            } else if bytes.starts_with(b"GIF8") {
+                "image/gif"
+            } else {
+                "image/jpeg"
+            };
+            axum::response::Response::builder()
+                .status(StatusCode::OK)
+                .header(CONTENT_TYPE, mime)
+                .body(axum::body::Body::from(bytes))
+                .unwrap()
+                .into_response()
+        }
         None => not_found("User avatar not set"),
     }
 }
@@ -354,7 +367,27 @@ async fn get_permission_env(
 
 // ── Attachments ───────────────────────────────────────────────────────────────
 
-async fn retain_attachments() -> Response {
+#[derive(Debug, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct RetainAttachmentsBody {
+    #[serde(default)]
+    urls: Vec<String>,
+    #[serde(default)]
+    paths: Vec<String>,
+    #[serde(default)]
+    ids: Vec<String>,
+}
+
+async fn retain_attachments(
+    State(state): State<Arc<AppState>>,
+    body: Option<Json<RetainAttachmentsBody>>,
+) -> Response {
+    if let Some(Json(payload)) = body {
+        let mut all = payload.urls;
+        all.extend(payload.paths);
+        all.extend(payload.ids);
+        state.kernel.attachments().retain(&all);
+    }
     Json(BoolResponseDto { ok: true }).into_response()
 }
 

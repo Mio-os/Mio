@@ -33,6 +33,8 @@ pub enum DbError {
     Poisoned,
     #[error("blocking db task cancelled: {0}")]
     Join(String),
+    #[error("{0}")]
+    Rejected(String),
 }
 
 #[derive(Clone)]

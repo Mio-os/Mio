@@ -107,7 +107,7 @@ pub fn upsert_preset(conn: &Connection, preset: &TavernPreset) -> Result<(), DbE
 
 pub fn delete_preset(conn: &Connection, id: &str) -> Result<(), DbError> {
     if mio_model::is_builtin_preset_id(id) {
-        return Ok(());
+        return Err(DbError::Rejected(format!("内置预设（{id}）不可删除。")));
     }
     conn.execute("DELETE FROM presets WHERE id = ?1", params![id])?;
     Ok(())

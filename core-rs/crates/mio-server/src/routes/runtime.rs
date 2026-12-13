@@ -138,8 +138,8 @@ async fn stop_session(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
 ) -> Response {
-    let _ = state.kernel.stop_session(&id).await;
-    Json(BoolResponseDto { ok: true }).into_response()
+    let ok = state.kernel.stop_session(&id).await.is_some();
+    Json(BoolResponseDto { ok }).into_response()
 }
 
 async fn cancel_session(
@@ -206,20 +206,21 @@ async fn edit_session_message(
         .kernel
         .db()
         .run_blocking(move |db| {
+            let Some(existing) = db.get_message(&mid)? else {
+                return Ok(None);
+            };
             let mut next_parts = Vec::new();
             let mut replaced_text = false;
-            if let Ok(Some(existing)) = db.get_message(&mid) {
-                for p in existing.parts {
-                    if matches!(p, ChatMessagePart::Text { .. }) {
-                        if !replaced_text {
-                            next_parts.push(ChatMessagePart::Text {
-                                content: new_text.clone(),
-                            });
-                            replaced_text = true;
-                        }
-                    } else {
-                        next_parts.push(p);
+            for p in existing.parts {
+                if matches!(p, ChatMessagePart::Text { .. }) {
+                    if !replaced_text {
+                        next_parts.push(ChatMessagePart::Text {
+                            content: new_text.clone(),
+                        });
+                        replaced_text = true;
                     }
+                } else {
+                    next_parts.push(p);
                 }
             }
             if !replaced_text {
@@ -229,12 +230,13 @@ async fn edit_session_message(
         })
         .await
     {
-        Ok(_) => {
+        Ok(Some(_)) => {
             state
                 .event_bus
                 .invalidate(invalidate_scopes::MESSAGES, Some(id));
             Json(BoolResponseDto { ok: true }).into_response()
         }
+        Ok(None) => not_found("Message not found"),
         Err(e) => internal_error(e.to_string()),
     }
 }
@@ -273,12 +275,13 @@ async fn select_session_version(
         .run_blocking(move |db| db.select_version(&vid))
         .await
     {
-        Ok(_) => {
+        Ok(true) => {
             state
                 .event_bus
                 .invalidate(invalidate_scopes::MESSAGES, Some(id));
             Json(BoolResponseDto { ok: true }).into_response()
         }
+        Ok(false) => not_found("Message version not found"),
         Err(e) => internal_error(e.to_string()),
     }
 }

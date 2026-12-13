@@ -347,9 +347,14 @@ pub async fn vercel_gateway_query(
 
 // ── Storage Orphan Scanner & Cleaner (1:1 aligned with JVM OrphanCategory) ───
 
-pub fn scan_storage_orphans<F>(data_dir: &Path, is_referenced: F) -> OrphanScanReportDto
+pub fn scan_storage_orphans<F, S>(
+    data_dir: &Path,
+    is_attachment_referenced: F,
+    session_exists: S,
+) -> OrphanScanReportDto
 where
     F: Fn(&str) -> bool,
+    S: Fn(&str) -> bool,
 {
     let mut categories = Vec::new();
 
@@ -384,7 +389,10 @@ where
             let p = e.path();
             if let Ok(m) = e.metadata() {
                 let uri = path_to_file_uri(&p);
-                if m.is_file() && !is_referenced(&p.to_string_lossy()) && !is_referenced(&uri) {
+                if m.is_file()
+                    && !is_attachment_referenced(&p.to_string_lossy())
+                    && !is_attachment_referenced(&uri)
+                {
                     doc_n += 1;
                     doc_b += m.len() as i64;
                 }
@@ -409,7 +417,7 @@ where
         });
     }
 
-    // 4. SESSION_LOGS（已删除会话遗留的 JSONL 轨迹文件）
+    // 4. SESSION_LOGS（仅已从数据库删除的会话遗留 JSONL，严禁误判活跃会话！）
     let logs_dir = data_dir.join("session_logs");
     let mut log_n = 0i32;
     let mut log_b = 0i64;
@@ -418,8 +426,8 @@ where
             let p = e.path();
             let name = e.file_name().to_string_lossy().to_string();
             if p.is_file() && name.ends_with(".jsonl") {
-                let sid = name.split('.').next().unwrap_or("");
-                if !sid.is_empty() && !is_referenced(sid) {
+                let sid = name.trim_end_matches(".jsonl");
+                if !sid.is_empty() && !session_exists(sid) {
                     log_n += 1;
                     log_b += e.metadata().map(|m| m.len() as i64).unwrap_or(0);
                 }
@@ -440,13 +448,15 @@ where
     }
 }
 
-pub fn clean_storage_orphans<F>(
+pub fn clean_storage_orphans<F, S>(
     data_dir: &Path,
     selected: &[String],
-    is_referenced: F,
+    is_attachment_referenced: F,
+    session_exists: S,
 ) -> OrphanCleanResultDto
 where
     F: Fn(&str) -> bool,
+    S: Fn(&str) -> bool,
 {
     let clean_all = selected.is_empty();
     let wants = |cat: &str| clean_all || selected.iter().any(|s| s.eq_ignore_ascii_case(cat));
@@ -485,8 +495,8 @@ where
                 if let Ok(m) = e.metadata() {
                     let uri = path_to_file_uri(&p);
                     if m.is_file()
-                        && !is_referenced(&p.to_string_lossy())
-                        && !is_referenced(&uri)
+                        && !is_attachment_referenced(&p.to_string_lossy())
+                        && !is_attachment_referenced(&uri)
                         && fs::remove_file(&p).is_ok()
                     {
                         deleted_items += 1;
@@ -513,8 +523,8 @@ where
                 let p = e.path();
                 let name = e.file_name().to_string_lossy().to_string();
                 if p.is_file() && name.ends_with(".jsonl") {
-                    let sid = name.split('.').next().unwrap_or("");
-                    if !sid.is_empty() && !is_referenced(sid) {
+                    let sid = name.trim_end_matches(".jsonl");
+                    if !sid.is_empty() && !session_exists(sid) {
                         let len = e.metadata().map(|m| m.len() as i64).unwrap_or(0);
                         if fs::remove_file(&p).is_ok() {
                             deleted_items += 1;
