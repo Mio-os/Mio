@@ -107,7 +107,9 @@ val appModule = module {
                 )
             },
             sandboxProvider = { koin.getOrNull<PluginJsEngine>() },
-            workenvCapsProvider = { listOf("workenv.proot") },
+            workenvCapsProvider = {
+                if (File(ctx.filesDir, "linux_env/rootfs").isDirectory) listOf("workenv.proot") else emptyList()
+            },
         )
     }
     // 后台流体云（Android 16 原生 Live Updates + 就地工具审批，聊天与桌宠统一覆盖）

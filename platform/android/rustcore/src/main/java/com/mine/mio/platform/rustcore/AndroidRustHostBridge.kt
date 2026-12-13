@@ -49,6 +49,7 @@ class AndroidRustHostBridge(
     private val sandboxProvider: () -> PluginJsEngine? = { null },
     private val workenvCapsProvider: () -> List<String> = { emptyList() },
     private val keystoreProtector: AndroidKeystoreProtector = AndroidKeystoreProtector(),
+    private val fieldCipher: AndroidFieldCipher = AndroidSharedKeystoreFieldCipher(),
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -83,6 +84,8 @@ class AndroidRustHostBridge(
             val plain = keystoreProtector.unprotect(blob)
             JsonPrimitive(Base64.encodeToString(plain, Base64.NO_WRAP))
         }
+        "encrypt_field" -> JsonPrimitive(fieldCipher.encrypt(payload.str("plain")))
+        "decrypt_field" -> JsonPrimitive(fieldCipher.decrypt(payload.str("stored")))
         else -> error("未知 keystore 操作：$op")
     }
 
@@ -508,5 +511,39 @@ class AndroidKeystoreProtector(
         const val IV_SIZE = 12
         const val TAG_BITS = 128
         val LOCK = Any()
+    }
+}
+
+interface AndroidFieldCipher {
+    fun encrypt(plain: String): String
+    fun decrypt(stored: String): String
+}
+
+/**
+ * 与 Android JVM `KeystoreApiKeyCipher` 100% 字节级互通的字段加解密器：
+ * 共用同一把 Android Keystore 硬件密钥别名 `mio.provider.api_key.v1` 与 `enc:v1:<base64(iv12||ct||tag16)>` 格式，
+ * 确保 JVM 与 Rust 双向热切时所有 Provider API Key 与 OAuth 令牌无损互通。
+ */
+class AndroidSharedKeystoreFieldCipher(
+    private val protector: AndroidKeystoreProtector = AndroidKeystoreProtector(keyAlias = SHARED_KEY_ALIAS),
+) : AndroidFieldCipher {
+    override fun encrypt(plain: String): String {
+        if (plain.isEmpty() || plain.startsWith(PREFIX)) return plain
+        val sealed = protector.protect(plain.toByteArray(Charsets.UTF_8))
+        return PREFIX + Base64.encodeToString(sealed, Base64.NO_WRAP)
+    }
+
+    override fun decrypt(stored: String): String {
+        if (stored.isEmpty()) return ""
+        if (!stored.startsWith(PREFIX)) return stored
+        return runCatching {
+            val raw = Base64.decode(stored.removePrefix(PREFIX), Base64.NO_WRAP)
+            String(protector.unprotect(raw), Charsets.UTF_8)
+        }.getOrDefault("")
+    }
+
+    private companion object {
+        const val PREFIX = "enc:v1:"
+        const val SHARED_KEY_ALIAS = "mio.provider.api_key.v1"
     }
 }

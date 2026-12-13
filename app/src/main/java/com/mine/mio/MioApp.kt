@@ -35,6 +35,7 @@ import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentM
 import com.mine.mio.feature.logcat.LogcatRecorder
 import com.mine.mio.infra.BootstrapService
 import com.mine.mio.infra.CrashGuard
+import com.mine.mio.platform.rustcore.MioRustNative
 import com.mine.mio.server.LocalNodeServerConfigStore
 import com.mine.mio.server.LocalNodeServerControllerImpl
 import com.mine.mio.core.remote.BackendRouter
@@ -121,6 +122,9 @@ class MioApp : Application() {
         // 运行期探针总控装配（默认全关零开销；设置→偏好→调试可即时翻转，高频明细落旁路文件）
         UiProbeController.install(cacheDir)
         val runtimeMode = LocalNodeServerConfigStore.readModeFast(this)
+        val useRustEngine = LocalNodeServerConfigStore.readUseRustEngineFast(this) && MioRustNative.isAvailable()
+        val useEmbeddedRust = runtimeMode.isEmbedded && useRustEngine
+        val useJvmLocalKernel = runtimeMode.isEmbedded && !useRustEngine
         // 数据恢复对账：独立 Server 模式下归 :mio_server 进程独占对账，单进程模式在主进程开库前对账
         if (runtimeMode.isEmbedded) {
             val restorePaths = BackupPaths(
@@ -147,13 +151,43 @@ class MioApp : Application() {
         }
         if (runtimeMode.isServer) {
             // 双进程 Server 模式：UI 首帧前同步预挂 127.0.0.1 回环句柄，绝不触碰主进程 localBackendLazy/Room；
-            // 由 :mio_server 独占数据库/内核/插件/自动化/媒体任务。
+            // 由 :mio_server 独占数据库/内核/插件/自动化/媒体任务（按配置运行 JVM 或 Rust）。
             val koin = GlobalContext.get()
             val cfg = koin.get<LocalNodeServerConfigStore>().readOrInit()
             koin.get<BackendRouter>().primeLoopbackServer(cfg.toLoopbackProfile())
             appScope.launch {
                 koin.get<com.mine.mio.feature.chat.notify.ChatRunNotificationRouter>().ensureStarted()
                 koin.get<com.mine.mio.notify.AgentLiveUpdateCoordinator>().ensureStarted()
+                koin.get<LocalNodeServerControllerImpl>().bootstrapOnAppStart()
+            }
+        } else if (useEmbeddedRust) {
+            // 单进程 Rust 模式：同进程拉起 Rust 内核 + 全 5 大 Android 原生插头，共用同份 databases/ 与 files/，
+            // 首帧前同步预挂回环（或远端 SWR）句柄，绝不初始化 JVM Room / BootstrapService，彻底避免双引擎争锁。
+            val koin = GlobalContext.get()
+            val router = koin.get<BackendRouter>()
+            val cfg = koin.get<LocalNodeServerConfigStore>().readOrInit()
+            val savedActiveNodeId = router.nodeStore.activeNodeId.value
+            val savedRemoteProfile = savedActiveNodeId
+                .takeIf { it.isNotBlank() && it != com.mine.mio.core.server.api.LOCAL_NODE_ID }
+                ?.let { id -> router.nodeStore.nodes.value.firstOrNull { it.id == id } }
+            if (savedRemoteProfile != null) {
+                router.primeRemoteFromCache(savedRemoteProfile)
+                val cachedAssistants = router.current.chat.assistants.assistantsSnapshot()
+                val fallbackAssistant = cachedAssistants.firstOrNull()?.id.orEmpty()
+                koin.get<com.mine.mio.core.domain.ChatSelection>().reloadFrom(
+                    snapshot = router.current.chat.selection.startupSnapshot(),
+                    fallbackAssistantId = fallbackAssistant,
+                    nodeId = savedRemoteProfile.id,
+                )
+            } else {
+                router.primeLoopbackServer(cfg.toLoopbackProfile())
+            }
+            appScope.launch {
+                koin.get<com.mine.mio.feature.chat.notify.ChatRunNotificationRouter>().ensureStarted()
+                koin.get<com.mine.mio.notify.AgentLiveUpdateCoordinator>().ensureStarted()
+                if (savedRemoteProfile != null) {
+                    router.reconnectPrimedRemote(savedRemoteProfile)
+                }
                 koin.get<LocalNodeServerControllerImpl>().bootstrapOnAppStart()
             }
         } else {
@@ -221,7 +255,7 @@ class MioApp : Application() {
                 }
                 .build()
         }
-        if (runtimeMode.isEmbedded) {
+        if (useJvmLocalKernel) {
             // 首次启动播种内置数据（幂等，异步不阻塞主线程）；先挂系统唤醒监听再启 TimeTriggerEngine
             appScope.launch {
                 val koin = GlobalContext.get()

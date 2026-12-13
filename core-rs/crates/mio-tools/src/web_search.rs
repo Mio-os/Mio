@@ -11,11 +11,14 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-/// 联网搜索引擎配置与执行仓库（`<data_dir>/web_search.json`，1:1 对齐 JVM `WebSearch.kt`）：
+type WebSearchPersistFn = Arc<dyn Fn(&[WebSearchService]) -> Result<(), String> + Send + Sync>;
+
+/// 联网搜索引擎配置与执行仓库（优先落盘 `mio.db` `server_setting`，兼容旧 `<data_dir>/web_search.json`，1:1 对齐 JVM `WebSearch.kt`）：
 /// 支持 ZHIPU / BRAVE / EXA / DEEPSEEK / SEARXNG 五大引擎。
 #[derive(Clone)]
 pub struct WebSearchStore {
-    file_path: PathBuf,
+    file_path: Option<PathBuf>,
+    on_save: Option<WebSearchPersistFn>,
     http: reqwest::Client,
     services: Arc<Mutex<Vec<WebSearchService>>>,
 }
@@ -27,6 +30,21 @@ impl WebSearchStore {
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default();
+        Self::new_inner(Some(file_path), None, list)
+    }
+
+    pub fn open_with_backend(
+        initial: Vec<WebSearchService>,
+        on_save: WebSearchPersistFn,
+    ) -> Self {
+        Self::new_inner(None, Some(on_save), initial)
+    }
+
+    fn new_inner(
+        file_path: Option<PathBuf>,
+        on_save: Option<WebSearchPersistFn>,
+        list: Vec<WebSearchService>,
+    ) -> Self {
         let http = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(12))
             .timeout(Duration::from_secs(25))
@@ -34,9 +52,20 @@ impl WebSearchStore {
             .expect("failed to build web search HTTP client");
         Self {
             file_path,
+            on_save,
             http,
             services: Arc::new(Mutex::new(list)),
         }
+    }
+
+    fn save_locked(&self, list: &[WebSearchService]) -> Result<(), String> {
+        if let Some(ref cb) = self.on_save {
+            return cb(list);
+        }
+        if let Some(ref path) = self.file_path {
+            return persist(path, list);
+        }
+        Ok(())
     }
 
     pub fn settings(&self) -> WebSearchSettings {
@@ -55,7 +84,7 @@ impl WebSearchStore {
         } else {
             guard.push(svc.clone());
         }
-        persist(&self.file_path, &guard)?;
+        self.save_locked(&guard)?;
         Ok(svc)
     }
 
@@ -63,7 +92,7 @@ impl WebSearchStore {
         let mut guard = self.services.lock().expect("web search lock poisoned");
         if let Some(s) = guard.iter_mut().find(|x| x.id == id) {
             s.enabled = enabled;
-            persist(&self.file_path, &guard)?;
+            self.save_locked(&guard)?;
             return Ok(true);
         }
         Ok(false)
@@ -74,7 +103,7 @@ impl WebSearchStore {
         let before = guard.len();
         guard.retain(|x| x.id != id);
         if guard.len() != before {
-            persist(&self.file_path, &guard)?;
+            self.save_locked(&guard)?;
             return Ok(true);
         }
         Ok(false)

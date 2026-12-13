@@ -115,6 +115,10 @@ class ServerNodesViewModelTest {
         advanceUntilIdle()
         assertNotEquals(beforeToken, vm.uiState.value.localServer.token)
 
+        vm.onToggleRustEngine(true)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.localServer.useRustEngine)
+
         collectJob.cancel()
     }
 
@@ -122,6 +126,7 @@ class ServerNodesViewModelTest {
         override val state = MutableStateFlow(
             LocalNodeServerState(
                 mode = NodeRuntimeMode.EMBEDDED,
+                rustEngineAvailable = true,
                 port = 8765,
                 token = "tok-initial-123456",
                 loopbackUrl = "http://127.0.0.1:8765",
@@ -135,6 +140,12 @@ class ServerNodesViewModelTest {
                 running = enabled,
                 processPid = if (enabled) 9999 else null,
             )
+            state.value = next
+            return Result.success(next)
+        }
+
+        override suspend fun setRustEngineEnabled(enabled: Boolean): Result<LocalNodeServerState> {
+            val next = state.value.copy(useRustEngine = enabled)
             state.value = next
             return Result.success(next)
         }

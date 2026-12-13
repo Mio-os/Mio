@@ -32,6 +32,10 @@ pub fn core_protocol_version() -> u32 {
 #[serde(rename_all = "camelCase")]
 pub struct EmbeddedConfig {
     pub data_dir: PathBuf,
+    /// 可选独立数据库目录（Android 传 `/data/data/<pkg>/databases` 以与 JVM Room 共享同一套 5 库；
+    /// 留空则默认 `<data_dir>/databases`）。
+    #[serde(default)]
+    pub databases_dir: Option<PathBuf>,
     #[serde(default)]
     pub node_name: Option<String>,
     #[serde(default)]
@@ -87,9 +91,14 @@ impl EmbeddedMioServer {
             .unwrap_or("127.0.0.1")
             .to_string();
 
+        let resolved_databases_dir = cfg
+            .databases_dir
+            .clone()
+            .unwrap_or_else(|| cfg.data_dir.join("databases"));
+        let explicit_db_path = cfg.databases_dir.as_ref().map(|d| d.join("mio.db"));
         let options = LaunchOptions {
             data_dir: cfg.data_dir,
-            db_path: None,
+            db_path: explicit_db_path,
             host: bind_host.clone(),
             port: cfg.port,
             explicit_token: cfg.explicit_token,
@@ -98,8 +107,15 @@ impl EmbeddedMioServer {
         };
         let identity = options.resolve_identity()?;
         let db_path = options.resolved_db_path();
-        let db = MioDb::open_with_protector(&db_path, key_protector)?;
-        let kernel = AgentKernel::with_adapters(db, options.data_dir.clone(), adapters);
+        let blob_root = options.data_dir.join(mio_db::blob_store::DIR_NAME);
+        let key_dir = options.data_dir.join("no-backup");
+        let db = MioDb::open_with_paths(&db_path, &blob_root, &key_dir, key_protector)?;
+        let kernel = AgentKernel::with_adapters_and_db_dir(
+            db,
+            options.data_dir.clone(),
+            resolved_databases_dir,
+            adapters,
+        );
 
         let state = Arc::new(AppState {
             node_id: identity.state.node_id.clone(),
@@ -188,6 +204,7 @@ pub unsafe extern "C" fn mio_embedded_start(
     };
     let cfg = EmbeddedConfig {
         data_dir: PathBuf::from(dir_str),
+        databases_dir: None,
         node_name,
         explicit_token: None,
         host: None,
@@ -259,6 +276,7 @@ mod tests {
         let t0 = std::time::Instant::now();
         let server = EmbeddedMioServer::start(EmbeddedConfig {
             data_dir: dir.clone(),
+            databases_dir: None,
             node_name: Some("Embedded Desktop".into()),
             explicit_token: Some("embed-tok-1".into()),
             host: None,
@@ -298,5 +316,30 @@ mod tests {
 
         server.shutdown();
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn embedded_server_supports_split_android_files_and_databases_dirs() {
+        let root = std::env::temp_dir().join(format!("mio_ffi_android_layout_{}", uuid::Uuid::new_v4()));
+        let files_dir = root.join("files");
+        let databases_dir = root.join("databases");
+        let server = EmbeddedMioServer::start(EmbeddedConfig {
+            data_dir: files_dir.clone(),
+            databases_dir: Some(databases_dir.clone()),
+            node_name: Some("Android Shared Layout".into()),
+            explicit_token: Some("tok-android-1".into()),
+            host: None,
+            port: 0,
+        })
+        .expect("embedded server should start with split Android layout");
+
+        // 三大核心 SQLite 库必须落在独立的 databases/ 下，而非 files/databases/
+        assert!(databases_dir.join("mio.db").is_file());
+        assert!(databases_dir.join("knowledge.db").is_file());
+        assert!(databases_dir.join("memory.db").is_file());
+        assert!(!files_dir.join("databases").exists());
+
+        server.shutdown();
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

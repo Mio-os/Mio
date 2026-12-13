@@ -506,3 +506,59 @@ pub fn update_selection(conn: &Connection, req: &SetSelectionDto) -> Result<(), 
     tx.commit()?;
     Ok(())
 }
+
+pub fn get_server_setting(
+    conn: &Connection,
+    namespace: &str,
+    key: &str,
+) -> Result<Option<String>, DbError> {
+    conn.query_row(
+        "SELECT value FROM server_setting WHERE namespace = ?1 AND key = ?2 LIMIT 1",
+        params![namespace, key],
+        |r| r.get::<_, String>(0),
+    )
+    .optional()
+    .map_err(Into::into)
+}
+
+pub fn list_server_settings(
+    conn: &Connection,
+    namespace: &str,
+) -> Result<Vec<(String, String)>, DbError> {
+    let mut stmt = conn.prepare(
+        "SELECT key, value FROM server_setting WHERE namespace = ?1 ORDER BY key ASC",
+    )?;
+    let rows = stmt
+        .query_map(params![namespace], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(rows)
+}
+
+pub fn upsert_server_setting(
+    conn: &Connection,
+    namespace: &str,
+    key: &str,
+    value: &str,
+) -> Result<(), DbError> {
+    conn.execute(
+        "INSERT INTO server_setting (namespace, key, value, updated_at)
+         VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT(namespace, key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
+        params![namespace, key, value, now_ms()],
+    )?;
+    Ok(())
+}
+
+pub fn delete_server_setting(
+    conn: &Connection,
+    namespace: &str,
+    key: &str,
+) -> Result<(), DbError> {
+    conn.execute(
+        "DELETE FROM server_setting WHERE namespace = ?1 AND key = ?2",
+        params![namespace, key],
+    )?;
+    Ok(())
+}

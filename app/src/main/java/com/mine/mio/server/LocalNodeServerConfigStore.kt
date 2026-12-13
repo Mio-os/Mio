@@ -114,6 +114,13 @@ internal class LocalNodeServerConfigStore(
     }
 
     @Synchronized
+    fun updateUseRustEngine(enabled: Boolean): ResolvedLocalServerConfig {
+        val next = readOrInit().copy(useRustEngine = enabled)
+        writeConfig(next)
+        return next
+    }
+
+    @Synchronized
     fun updateNetwork(port: Int, exposeLan: Boolean): ResolvedLocalServerConfig {
         require(port in 1024..65535) { "端口范围需在 1024～65535 之间" }
         val next = readOrInit().copy(port = port, exposeLan = exposeLan)
@@ -177,6 +184,18 @@ internal class LocalNodeServerConfigStore(
                 ServerProtocol.json.decodeFromString<StoredLocalServerConfig>(file.readText())
             }.getOrNull()
             return NodeRuntimeMode.parse(stored?.mode) ?: HostPlatform.ANDROID.defaultRuntimeMode
+        }
+
+        /**
+         * 启动最早期免 Koin / 免 Keystore 快速读取内核引擎选择（默认 `false` = JVM，开启后使用 Rust）。
+         */
+        fun readUseRustEngineFast(context: Context): Boolean {
+            val file = configFile(context)
+            if (!file.isFile) return false
+            val stored = runCatching {
+                ServerProtocol.json.decodeFromString<StoredLocalServerConfig>(file.readText())
+            }.getOrNull()
+            return stored?.useRustEngine == true
         }
 
         fun generateSecureToken(): String {

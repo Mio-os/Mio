@@ -13,19 +13,32 @@ import android.os.IBinder
 import android.os.PowerManager
 import android.os.Process
 import android.util.Log
+import android.webkit.WebView
 import com.mine.mio.MainActivity
 import com.mine.mio.R
 import com.mine.mio.core.assembly.MioCoreScopes
 import com.mine.mio.core.assembly.defaultServerCapabilitiesFor
 import com.mine.mio.core.automation.trigger.TimeTriggerEngine
+import com.mine.mio.core.backup.BackupPaths
 import com.mine.mio.core.backup.RestoreReconciler
+import com.mine.mio.core.browser.AndroidBrowserBackend
+import com.mine.mio.core.browser.BrowserSession
+import com.mine.mio.core.mobile.AndroidDeviceBackend
+import com.mine.mio.core.mobile.MobileAdb
+import com.mine.mio.core.mobile.MobileBridge
+import com.mine.mio.core.mobile.MobileCapture
+import com.mine.mio.core.mobile.VirtualDisplayController
 import com.mine.mio.core.model.HostPlatform
 import com.mine.mio.core.model.log.MineLog
+import com.mine.mio.core.plugin.AndroidJsSandboxEngine
 import com.mine.mio.core.repository.security.KeystoreApiKeyCipher
 import com.mine.mio.core.runtime.HeadlessBootstrap
 import com.mine.mio.core.server.MioHttpServer
 import com.mine.mio.core.server.MioServerServices
 import com.mine.mio.core.server.ServerConfig
+import com.mine.mio.core.workenv.android.AndroidPrivilegeManager
+import com.mine.mio.core.workenv.android.AndroidPrivilegedShellExecutor
+import com.mine.mio.core.workenv.android.RootShellBackend
 import com.mine.mio.di.androidBackupPaths
 import com.mine.mio.platform.rustcore.AndroidRustHostBridge
 import com.mine.mio.platform.rustcore.MioRustNative
@@ -54,10 +67,15 @@ class MioServerProcessService : Service() {
     private var koinApp: KoinApplication? = null
     private var httpServer: MioHttpServer? = null
     private var rustRuntime: RustEmbeddedRuntime? = null
+    private var rustBoundConfig: ResolvedLocalServerConfig? = null
+    private var rustJsSandbox: AndroidJsSandboxEngine? = null
     private lateinit var configStore: LocalNodeServerConfigStore
 
     override fun onCreate() {
         super.onCreate()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            runCatching { WebView.setDataDirectorySuffix("mio_server") }
+        }
         installServerLogger()
         configStore = LocalNodeServerConfigStore(
             configFile = LocalNodeServerConfigStore.configFile(this),
@@ -98,6 +116,11 @@ class MioServerProcessService : Service() {
         runCatching {
             rustRuntime?.stop()
             rustRuntime = null
+            rustBoundConfig = null
+        }
+        runCatching {
+            (rustJsSandbox as? AutoCloseable)?.close()
+            rustJsSandbox = null
         }
         runCatching {
             httpServer?.stop()
@@ -127,6 +150,21 @@ class MioServerProcessService : Service() {
 
     private suspend fun ensureStarted() = lifecycleMutex.withLock {
         val cfg = configStore.readOrInit()
+        if (rustRuntime != null) {
+            val prev = rustBoundConfig
+            val boundPort = rustRuntime?.currentInfo?.port ?: cfg.port
+            if (prev != null &&
+                prev.useRustEngine == cfg.useRustEngine &&
+                prev.bindHost == cfg.bindHost &&
+                boundPort == cfg.port &&
+                prev.token == cfg.token
+            ) {
+                publishStatusRunning(cfg, boundPort)
+                return@withLock
+            }
+            restartRust(cfg)
+            return@withLock
+        }
         if (httpServer != null && koinApp != null) {
             val boundPort = runCatching { httpServer!!.actualPort() }.getOrDefault(cfg.port)
             if (httpServer!!.config.host == cfg.bindHost &&
@@ -143,26 +181,7 @@ class MioServerProcessService : Service() {
         try {
             runCatching { RestoreReconciler(androidBackupPaths(this)).reconcile() }
             if (cfg.useRustEngine && MioRustNative.isAvailable()) {
-                val rt = RustEmbeddedRuntime()
-                val jsSandbox = runCatching {
-                    com.mine.mio.core.plugin.AndroidJsSandboxEngine(applicationContext)
-                }.getOrNull()
-                val res = rt.start(
-                    dataDir = filesDir,
-                    nodeName = cfg.nodeName,
-                    explicitToken = cfg.token,
-                    host = cfg.bindHost,
-                    port = cfg.port,
-                    bridge = AndroidRustHostBridge(
-                        sandboxProvider = { jsSandbox },
-                        workenvCapsProvider = {
-                            val prootReady = File(filesDir, "linux_env/rootfs").isDirectory
-                            if (prootReady) listOf("workenv.proot") else emptyList()
-                        },
-                    ),
-                ).getOrThrow()
-                rustRuntime = rt
-                publishStatusRunning(cfg, res.port)
+                startRustServer(cfg)
                 return@withLock
             }
             val app = startAndroidServerKoin(applicationContext)
@@ -171,6 +190,11 @@ class MioServerProcessService : Service() {
             startHttpServer(app.koin, cfg)
         } catch (t: Throwable) {
             MineLog.e(TAG, "独立 Server 进程启动失败", t)
+            runCatching { rustRuntime?.stop() }
+            rustRuntime = null
+            rustBoundConfig = null
+            runCatching { (rustJsSandbox as? AutoCloseable)?.close() }
+            rustJsSandbox = null
             runCatching { httpServer?.stop() }
             httpServer = null
             val failedKoin = koinApp?.koin
@@ -199,8 +223,77 @@ class MioServerProcessService : Service() {
 
     private suspend fun reloadHttpEndpoint() = lifecycleMutex.withLock {
         val cfg = configStore.readOrInit()
+        if (rustRuntime != null) {
+            restartRust(cfg)
+            return@withLock
+        }
         if (koinApp == null) return@withLock
         restartHttpOnly(cfg)
+    }
+
+    private fun startRustServer(cfg: ResolvedLocalServerConfig) {
+        val rt = RustEmbeddedRuntime()
+        val jsSandbox = runCatching { AndroidJsSandboxEngine(applicationContext) }.getOrNull()
+        val browserSession = BrowserSession()
+        val rootBackend = RootShellBackend()
+        val adb = MobileAdb(applicationContext)
+        val privMgr = AndroidPrivilegeManager(applicationContext, rootBackend, adb)
+        val privShell = AndroidPrivilegedShellExecutor(privMgr, rootBackend, adb)
+        val deviceBackend = AndroidDeviceBackend(
+            bridge = MobileBridge(applicationContext),
+            capture = MobileCapture(),
+            adb = adb,
+            shotDir = File(cacheDir, "mobile_screenshot"),
+            privilegedShell = privShell,
+            virtualDisplay = VirtualDisplayController(applicationContext),
+        )
+        val databasesDir = getDatabasePath(BackupPaths.MAIN_DB).parentFile
+            ?: File(filesDir.parentFile, "databases")
+        val res = rt.start(
+            dataDir = filesDir,
+            databasesDir = databasesDir,
+            nodeName = cfg.nodeName,
+            explicitToken = cfg.token,
+            host = cfg.bindHost,
+            port = cfg.port,
+            bridge = AndroidRustHostBridge(
+                browserProvider = { AndroidBrowserBackend(browserSession, applicationContext) },
+                deviceProvider = { deviceBackend },
+                sandboxProvider = { jsSandbox },
+                workenvCapsProvider = {
+                    val prootReady = File(filesDir, "linux_env/rootfs").isDirectory
+                    if (prootReady) listOf("workenv.proot") else emptyList()
+                },
+            ),
+        ).getOrThrow()
+        rustJsSandbox = jsSandbox
+        rustRuntime = rt
+        rustBoundConfig = cfg
+        publishStatusRunning(cfg, res.port)
+    }
+
+    private fun restartRust(cfg: ResolvedLocalServerConfig) {
+        runCatching { rustRuntime?.stop() }
+        rustRuntime = null
+        rustBoundConfig = null
+        runCatching { (rustJsSandbox as? AutoCloseable)?.close() }
+        rustJsSandbox = null
+        try {
+            startRustServer(cfg)
+        } catch (t: Throwable) {
+            MineLog.e(TAG, "重载本机 Rust Server 端点失败", t)
+            configStore.writeRuntimeStatus(
+                LocalServerRuntimeStatus(
+                    running = false,
+                    pid = Process.myPid(),
+                    boundHost = cfg.bindHost,
+                    actualPort = cfg.port,
+                    updatedAtMs = System.currentTimeMillis(),
+                    error = t.message ?: t.javaClass.simpleName,
+                ),
+            )
+            publishNotification("端点重载失败：${t.message ?: t.javaClass.simpleName}")
+        }
     }
 
     private suspend fun restartHttpOnly(cfg: ResolvedLocalServerConfig) {
@@ -264,6 +357,9 @@ class MioServerProcessService : Service() {
     private suspend fun shutdownServerLocked() = lifecycleMutex.withLock {
         runCatching { rustRuntime?.stop() }
         rustRuntime = null
+        rustBoundConfig = null
+        runCatching { (rustJsSandbox as? AutoCloseable)?.close() }
+        rustJsSandbox = null
         runCatching { httpServer?.stop() }
         httpServer = null
         val koin = koinApp?.koin

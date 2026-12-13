@@ -36,4 +36,26 @@ class AndroidRustHostBridgeTest {
         val unknown = json.parseToJsonElement(bridge.dispatch("unknown", "op", "{}")).jsonObject
         assertFalse(unknown["ok"]!!.jsonPrimitive.boolean)
     }
+
+    @Test
+    fun `keystore encrypt_field and decrypt_field delegate to shared field cipher`() {
+        val stubCipher = object : AndroidFieldCipher {
+            override fun encrypt(plain: String): String = "enc:v1:${plain.reversed()}"
+            override fun decrypt(stored: String): String = stored.removePrefix("enc:v1:").reversed()
+        }
+        val bridge = AndroidRustHostBridge(fieldCipher = stubCipher)
+
+        val encResp = json.parseToJsonElement(
+            bridge.dispatch("keystore", "encrypt_field", """{"plain":"sk-shared-key"}"""),
+        ).jsonObject
+        assertTrue(encResp["ok"]!!.jsonPrimitive.boolean)
+        val cipherText = encResp["data"]!!.jsonPrimitive.content
+        assertTrue(cipherText.startsWith("enc:v1:"))
+
+        val decResp = json.parseToJsonElement(
+            bridge.dispatch("keystore", "decrypt_field", """{"stored":"$cipherText"}"""),
+        ).jsonObject
+        assertTrue(decResp["ok"]!!.jsonPrimitive.boolean)
+        assertEquals("sk-shared-key", decResp["data"]!!.jsonPrimitive.content)
+    }
 }

@@ -117,6 +117,24 @@ impl KeyProtector for AndroidKeyProtector {
             .decode(out.trim())
             .map_err(|e| format!("Android keystore unprotect base64 decode failed: {e}"))
     }
+
+    fn encrypt_field(&self, plain: &str) -> Option<Result<String, String>> {
+        Some(call_bridge_sync::<String>(
+            self.dispatcher.as_ref(),
+            "keystore",
+            "encrypt_field",
+            &json!({ "plain": plain }).to_string(),
+        ))
+    }
+
+    fn decrypt_field(&self, stored: &str) -> Option<Result<String, String>> {
+        Some(call_bridge_sync::<String>(
+            self.dispatcher.as_ref(),
+            "keystore",
+            "decrypt_field",
+            &json!({ "stored": stored }).to_string(),
+        ))
+    }
 }
 
 // ── Plug 2: Android WebView BrowserBackend ───────────────────────────────────
@@ -385,6 +403,21 @@ mod tests {
                     let dec: Vec<u8> = b.into_iter().map(|x| x ^ 0x5A).collect();
                     json!(base64::engine::general_purpose::STANDARD.encode(dec))
                 }
+                ("keystore", "encrypt_field") => {
+                    let plain = v["plain"].as_str().unwrap_or("");
+                    json!(format!(
+                        "enc:v1:{}",
+                        base64::engine::general_purpose::STANDARD.encode(plain.as_bytes())
+                    ))
+                }
+                ("keystore", "decrypt_field") => {
+                    let stored = v["stored"].as_str().unwrap_or("");
+                    let rest = stored.strip_prefix("enc:v1:").unwrap_or("");
+                    let bytes = base64::engine::general_purpose::STANDARD
+                        .decode(rest)
+                        .unwrap_or_default();
+                    json!(String::from_utf8(bytes).unwrap_or_default())
+                }
                 ("browser", "available") => json!(true),
                 ("browser", "open") => json!({
                     "tabId": "t1",
@@ -409,6 +442,9 @@ mod tests {
         let wrapped = kp.protect(b"super-secret-master-key").unwrap();
         assert_ne!(wrapped, b"super-secret-master-key");
         assert_eq!(kp.unprotect(&wrapped).unwrap(), b"super-secret-master-key");
+        let enc_field = kp.encrypt_field("sk-shared-android").unwrap().unwrap();
+        assert!(enc_field.starts_with("enc:v1:"));
+        assert_eq!(kp.decrypt_field(&enc_field).unwrap().unwrap(), "sk-shared-android");
 
         let adapters = android_adapters(host);
         let caps = adapters.resolved_capabilities();

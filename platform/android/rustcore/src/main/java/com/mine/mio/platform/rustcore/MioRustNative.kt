@@ -59,6 +59,7 @@ object MioRustNative {
 
     fun startServer(
         dataDir: String,
+        databasesDir: String? = null,
         nodeName: String? = null,
         explicitToken: String? = null,
         host: String = "127.0.0.1",
@@ -66,7 +67,7 @@ object MioRustNative {
         bridge: AndroidRustHostBridge? = null,
     ): RustServerStartResult {
         ensureLoaded().getOrThrow()
-        val raw = nativeStartServer(dataDir, nodeName, explicitToken, host, port, bridge)
+        val raw = nativeStartServer(dataDir, databasesDir, nodeName, explicitToken, host, port, bridge)
         return json.decodeFromString<RustServerStartResult>(raw)
     }
 
@@ -81,6 +82,7 @@ object MioRustNative {
     @JvmStatic
     private external fun nativeStartServer(
         dataDir: String,
+        databasesDir: String?,
         nodeName: String?,
         explicitToken: String?,
         host: String?,

@@ -51,9 +51,35 @@ impl MioDb {
         Self::open_with_protector(db_path, None)
     }
 
-    /// 带平台级主密钥保护器（Windows DPAPI）打开数据库。
+    /// 带平台级主密钥保护器（Windows DPAPI / Android Keystore）打开数据库。
     pub fn open_with_protector(
         db_path: impl AsRef<Path>,
+        protector: Option<Arc<dyn KeyProtector>>,
+    ) -> Result<Self, DbError> {
+        let path = db_path.as_ref().to_path_buf();
+        let data_root = path
+            .parent()
+            .and_then(|p| {
+                if p.file_name().and_then(|n| n.to_str()) == Some("databases") {
+                    p.parent()
+                } else {
+                    Some(p)
+                }
+            })
+            .unwrap_or_else(|| Path::new("."))
+            .to_path_buf();
+        let blob_root = data_root.join(DIR_NAME);
+        let key_dir = data_root.join("no-backup");
+        Self::open_with_paths(path, blob_root, key_dir, protector)
+    }
+
+    /// 显式指定数据库文件路径、溢出分片目录（`part_blobs`）与密钥目录打开数据库。
+    /// Android 端 `mio.db` 位于 `/data/data/<pkg>/databases/mio.db`，而 `part_blobs` 位于
+    /// `/data/data/<pkg>/files/part_blobs`，使用本方法可与 JVM Room 共享完全相同的路径。
+    pub fn open_with_paths(
+        db_path: impl AsRef<Path>,
+        blob_root: impl AsRef<Path>,
+        key_dir: impl AsRef<Path>,
         protector: Option<Arc<dyn KeyProtector>>,
     ) -> Result<Self, DbError> {
         let path = db_path.as_ref().to_path_buf();
@@ -67,24 +93,11 @@ impl MioDb {
         schema::apply_pragmas(&conn)?;
         schema::ensure_core_schema(&conn)?;
 
-        let data_root = path
-            .parent()
-            .and_then(|p| {
-                if p.file_name().and_then(|n| n.to_str()) == Some("databases") {
-                    p.parent()
-                } else {
-                    Some(p)
-                }
-            })
-            .unwrap_or_else(|| Path::new("."));
-        let blob_root = data_root.join(DIR_NAME);
-        let key_dir = data_root.join("no-backup");
-
         Ok(Self {
             path,
             conn: Arc::new(Mutex::new(conn)),
-            blob_store: Some(MessagePartBlobStore::new(blob_root)),
-            cipher: ApiKeyCipher::open(key_dir, protector),
+            blob_store: Some(MessagePartBlobStore::new(blob_root.as_ref())),
+            cipher: ApiKeyCipher::open(key_dir.as_ref().to_path_buf(), protector),
         })
     }
 
@@ -242,6 +255,25 @@ impl MioDb {
     }
     pub fn update_selection(&self, req: &SetSelectionDto) -> Result<(), DbError> {
         self.with_conn(|c| sessions_db::update_selection(c, req))
+    }
+
+    // ---- Shared server_setting key-value store (1:1 aligned with JVM Room ServerSettingEntity) ----
+    pub fn get_server_setting(&self, namespace: &str, key: &str) -> Result<Option<String>, DbError> {
+        self.with_conn(|c| sessions_db::get_server_setting(c, namespace, key))
+    }
+    pub fn list_server_settings(&self, namespace: &str) -> Result<Vec<(String, String)>, DbError> {
+        self.with_conn(|c| sessions_db::list_server_settings(c, namespace))
+    }
+    pub fn upsert_server_setting(
+        &self,
+        namespace: &str,
+        key: &str,
+        value: &str,
+    ) -> Result<(), DbError> {
+        self.with_conn(|c| sessions_db::upsert_server_setting(c, namespace, key, value))
+    }
+    pub fn delete_server_setting(&self, namespace: &str, key: &str) -> Result<(), DbError> {
+        self.with_conn(|c| sessions_db::delete_server_setting(c, namespace, key))
     }
 
     // ---- Messages & Timeline ----

@@ -5,13 +5,19 @@ import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
+import com.mine.mio.core.backup.BackupPaths
 import com.mine.mio.core.domain.remote.LocalNodeServerController
 import com.mine.mio.core.domain.remote.LocalNodeServerState
 import com.mine.mio.core.model.NodeRuntimeMode
 import com.mine.mio.core.remote.BackendRouter
 import com.mine.mio.core.server.api.LOCAL_NODE_ID
+import com.mine.mio.core.server.api.ServerNodeProfile
 import com.mine.mio.feature.datamanage.RestartActivity
 import com.mine.mio.infra.MioDaemonService
+import com.mine.mio.platform.rustcore.AndroidRustHostBridge
+import com.mine.mio.platform.rustcore.MioRustNative
+import com.mine.mio.platform.rustcore.RustEmbeddedRuntime
+import java.io.File
 import kotlin.system.exitProcess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -23,15 +29,18 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * 主 UI 进程的本机 Server 控制器：
- * - `EMBEDDED ↔ SERVER` 切换时先落盘配置、收口旧进程（停 `:mio_server` 或停主进程保活）并经 `:restart` 跳板洁净重启，
- *   彻底杜绝双进程并发持有 Room / DataStore 句柄；
- * - 已处于 `SERVER` 模式时修改端口 / 局域网暴露 / 轮换令牌直接热重载 `:mio_server` HTTP 端点并自动重连 `127.0.0.1` 回环，无需重启界面。
+ * 主 UI 进程的本机内核与 Server 控制器：
+ * - 支持 `JVM ↔ Rust` 逻辑内核与 `EMBEDDED ↔ SERVER` 进程形态任意组合，操作完全相同的 `databases/` 与 `files/` 数据；
+ * - 切换内核或进程形态时先落盘配置、优雅关闭旧引擎（刷盘 SQLite WAL）再经 `:restart` 跳板洁净重启，
+ *   彻底杜绝双引擎并发持有 SQLite 句柄；
+ * - 处于 `SERVER` 模式时修改端口 / 局域网暴露 / 轮换令牌直接热重载 `:mio_server` HTTP 端点并自动重连 `127.0.0.1` 回环。
  */
 internal class LocalNodeServerControllerImpl(
     private val context: Context,
     private val configStore: LocalNodeServerConfigStore,
     private val router: BackendRouter,
+    private val rustRuntime: RustEmbeddedRuntime,
+    private val rustBridgeProvider: () -> AndroidRustHostBridge,
 ) : LocalNodeServerController {
 
     private val mutex = Mutex()
@@ -39,23 +48,61 @@ internal class LocalNodeServerControllerImpl(
     override val state: StateFlow<LocalNodeServerState> = _state.asStateFlow()
 
     /**
-     * 当 Android 启动于 `SERVER` 模式时由 `MioApp.onCreate()` 异步调用：
-     * 拉起独立 `:mio_server` 进程，等待 `127.0.0.1:<port>/api/v1/info` 就绪，并自动把 `BackendRouter` 切至回环连接。
+     * 启动本机回环引擎（由 `MioApp.onCreate()` 异步调用）：
+     * - `SERVER` 模式：拉起独立 `:mio_server` 进程（JVM 或 Rust），等待就绪并连入 `127.0.0.1:<port>`；
+     * - `EMBEDDED + Rust` 模式：在主进程拉起同进程 Rust 内核（挂载全 5 大 Android 原生插头，共用同份 `databases/` 与 `files/`），
+     *   就绪后立刻把 `BackendRouter` 切至回环连接。
      */
     suspend fun bootstrapOnAppStart() = mutex.withLock {
         val cfg = configStore.readOrInit()
-        if (!cfg.mode.isServer) {
-            _state.value = buildState(cfg, starting = false)
+        if (cfg.mode.isServer) {
+            _state.value = buildState(cfg, starting = true, errorOverride = null)
+            MioServerProcessService.start(context)
+            val connected = awaitAndConnectLoopback(cfg.toLoopbackProfile(), timeoutMs = STARTUP_WAIT_TIMEOUT_MS)
+            _state.value = buildState(
+                cfg = cfg,
+                starting = false,
+                errorOverride = connected.exceptionOrNull()?.message,
+            )
             return@withLock
         }
-        _state.value = buildState(cfg, starting = true, errorOverride = null)
-        MioServerProcessService.start(context)
-        val connected = awaitAndConnectLoopback(cfg, timeoutMs = STARTUP_WAIT_TIMEOUT_MS)
-        _state.value = buildState(
-            cfg = cfg,
-            starting = false,
-            errorOverride = connected.exceptionOrNull()?.message,
-        )
+        if (cfg.useRustEngine && MioRustNative.isAvailable()) {
+            _state.value = buildState(cfg, starting = true, errorOverride = null)
+            val databasesDir = context.getDatabasePath(BackupPaths.MAIN_DB).parentFile
+                ?: File(context.filesDir.parentFile, "databases")
+            val started = withContext(Dispatchers.IO) {
+                rustRuntime.start(
+                    dataDir = context.filesDir,
+                    databasesDir = databasesDir,
+                    nodeName = cfg.nodeName,
+                    explicitToken = cfg.token,
+                    host = "127.0.0.1",
+                    port = 0,
+                    bridge = rustBridgeProvider(),
+                )
+            }
+            val connected = started.fold(
+                onSuccess = { info ->
+                    val profile = ServerNodeProfile(
+                        id = LOCAL_NODE_ID,
+                        name = info.nodeName.ifBlank { cfg.nodeName },
+                        baseUrl = info.baseUrl,
+                        token = info.token,
+                        lastNodeId = info.nodeId,
+                    )
+                    awaitAndConnectLoopback(profile, timeoutMs = STARTUP_WAIT_TIMEOUT_MS)
+                },
+                onFailure = { Result.failure(it) },
+            )
+            _state.value = buildState(
+                cfg = cfg,
+                starting = false,
+                runningOverride = started.isSuccess && rustRuntime.isRunning,
+                errorOverride = connected.exceptionOrNull()?.message,
+            )
+            return@withLock
+        }
+        _state.value = buildState(cfg, starting = false)
     }
 
     override suspend fun setServerModeEnabled(enabled: Boolean): Result<LocalNodeServerState> = mutex.withLock {
@@ -72,11 +119,48 @@ internal class LocalNodeServerControllerImpl(
             _state.value = buildState(updated, starting = true, errorOverride = null)
 
             if (targetMode.isEmbedded) {
-                // 切回单进程前先让 :mio_server 完整落盘并关闭 6 个 SQLite 库
+                // 切回单进程前先让 :mio_server 完整落盘并关闭全部 SQLite 库
                 MioServerProcessService.stop(context)
                 waitUntilServerStopped(timeoutMs = STOP_WAIT_TIMEOUT_MS)
             } else {
-                // 切往双进程前先停掉主进程单进程保活通知
+                // 切往双进程前先停掉同进程 Rust 内核（如有）或主进程保活通知，避免双进程争锁 SQLite
+                if (rustRuntime.isRunning) {
+                    withContext(Dispatchers.IO) { rustRuntime.stop() }
+                }
+                MioDaemonService.sync(context, 0)
+            }
+
+            val next = buildState(updated, starting = true, errorOverride = null)
+            _state.value = next
+            restartAppProcess()
+            next
+        }
+    }
+
+    override suspend fun setRustEngineEnabled(enabled: Boolean): Result<LocalNodeServerState> = mutex.withLock {
+        runCatching {
+            if (enabled && !MioRustNative.isAvailable()) {
+                val reason = MioRustNative.lastLoadError()?.message
+                error("当前安装包未包含可用的 Rust 内核动态库${reason?.let { "：$it" }.orEmpty()}")
+            }
+            val current = configStore.readOrInit()
+            if (current.useRustEngine == enabled) {
+                val snap = buildState(current, starting = false)
+                _state.value = snap
+                return@runCatching snap
+            }
+
+            val updated = withContext(Dispatchers.IO) { configStore.updateUseRustEngine(enabled) }
+            _state.value = buildState(updated, starting = true, errorOverride = null)
+
+            if (current.mode.isServer) {
+                // 先让 :mio_server 优雅停机并刷盘 SQLite WAL，重启后由新引擎接管同一份数据库
+                MioServerProcessService.stop(context)
+                waitUntilServerStopped(timeoutMs = STOP_WAIT_TIMEOUT_MS)
+            } else {
+                if (rustRuntime.isRunning) {
+                    withContext(Dispatchers.IO) { rustRuntime.stop() }
+                }
                 MioDaemonService.sync(context, 0)
             }
 
@@ -97,7 +181,7 @@ internal class LocalNodeServerControllerImpl(
             }
             _state.value = buildState(updated, starting = true, errorOverride = null)
             MioServerProcessService.reload(context)
-            val result = awaitAndConnectLoopback(updated, timeoutMs = RELOAD_WAIT_TIMEOUT_MS)
+            val result = awaitAndConnectLoopback(updated.toLoopbackProfile(), timeoutMs = RELOAD_WAIT_TIMEOUT_MS)
             val snap = buildState(updated, starting = false, errorOverride = result.exceptionOrNull()?.message)
             _state.value = snap
             result.getOrThrow()
@@ -115,7 +199,7 @@ internal class LocalNodeServerControllerImpl(
             }
             _state.value = buildState(updated, starting = true, errorOverride = null)
             MioServerProcessService.reload(context)
-            val result = awaitAndConnectLoopback(updated, timeoutMs = RELOAD_WAIT_TIMEOUT_MS)
+            val result = awaitAndConnectLoopback(updated.toLoopbackProfile(), timeoutMs = RELOAD_WAIT_TIMEOUT_MS)
             val snap = buildState(updated, starting = false, errorOverride = result.exceptionOrNull()?.message)
             _state.value = snap
             result.getOrThrow()
@@ -125,19 +209,32 @@ internal class LocalNodeServerControllerImpl(
 
     override suspend fun refreshStatus() {
         val cfg = withContext(Dispatchers.IO) { configStore.readOrInit() }
-        val reachable = if (cfg.mode.isServer) {
-            router.probe(cfg.toLoopbackProfile()).isSuccess
-        } else {
-            false
+        val reachable = when {
+            cfg.mode.isServer -> router.probe(cfg.toLoopbackProfile()).isSuccess
+            cfg.useRustEngine && rustRuntime.isRunning -> {
+                val info = rustRuntime.currentInfo
+                if (info != null && info.baseUrl.isNotBlank()) {
+                    router.probe(
+                        ServerNodeProfile(
+                            id = LOCAL_NODE_ID,
+                            name = info.nodeName.ifBlank { cfg.nodeName },
+                            baseUrl = info.baseUrl,
+                            token = info.token,
+                        ),
+                    ).isSuccess
+                } else {
+                    false
+                }
+            }
+            else -> false
         }
         _state.value = buildState(cfg, starting = false, runningOverride = reachable)
     }
 
     private suspend fun awaitAndConnectLoopback(
-        cfg: ResolvedLocalServerConfig,
+        profile: ServerNodeProfile,
         timeoutMs: Long,
     ): Result<Unit> {
-        val profile = cfg.toLoopbackProfile()
         val deadline = System.currentTimeMillis() + timeoutMs
         var lastError: Throwable? = null
         while (System.currentTimeMillis() < deadline) {
@@ -153,7 +250,7 @@ internal class LocalNodeServerControllerImpl(
             lastError = probe.exceptionOrNull()
             delay(POLL_INTERVAL_MS)
         }
-        return Result.failure(lastError ?: IllegalStateException("等待本机 Server 启动超时（${cfg.loopbackUrl}）"))
+        return Result.failure(lastError ?: IllegalStateException("等待本机内核启动超时（${profile.baseUrl}）"))
     }
 
     private suspend fun waitUntilServerStopped(timeoutMs: Long) {
@@ -171,15 +268,34 @@ internal class LocalNodeServerControllerImpl(
         runningOverride: Boolean? = null,
         errorOverride: String? = null,
     ): LocalNodeServerState {
-        val runtime = configStore.readRuntimeStatus()
-        val running = runningOverride ?: (cfg.mode.isServer && runtime?.running == true)
-        val lanUrls = if (cfg.exposeLan) {
+        val rustAvailable = MioRustNative.isAvailable()
+        val runtime = if (cfg.mode.isServer) configStore.readRuntimeStatus() else null
+        val embeddedRustInfo = if (cfg.mode.isEmbedded && cfg.useRustEngine) rustRuntime.currentInfo else null
+        val running = runningOverride ?: when {
+            cfg.mode.isServer -> runtime?.running == true
+            cfg.useRustEngine -> rustRuntime.isRunning
+            else -> false
+        }
+        val lanUrls = if (cfg.mode.isServer && cfg.exposeLan) {
             LocalNodeServerConfigStore.detectLanIpv4Addresses().map { "http://$it:${cfg.port}" }
         } else {
             emptyList()
         }
+        val loopbackUrl = when {
+            cfg.mode.isServer -> cfg.loopbackUrl
+            embeddedRustInfo != null -> embeddedRustInfo.baseUrl
+            else -> ""
+        }
+        val pid = when {
+            !running -> null
+            cfg.mode.isServer -> runtime?.pid
+            cfg.useRustEngine -> Process.myPid()
+            else -> null
+        }
         return LocalNodeServerState(
             mode = cfg.mode,
+            useRustEngine = cfg.useRustEngine && rustAvailable,
+            rustEngineAvailable = rustAvailable,
             running = running,
             starting = starting,
             port = cfg.port,
@@ -187,9 +303,9 @@ internal class LocalNodeServerControllerImpl(
             nodeId = cfg.nodeId,
             nodeName = cfg.nodeName,
             token = cfg.token,
-            loopbackUrl = cfg.loopbackUrl,
+            loopbackUrl = loopbackUrl,
             lanUrls = lanUrls,
-            processPid = if (running) runtime?.pid else null,
+            processPid = pid,
             lastError = errorOverride ?: runtime?.error,
         )
     }

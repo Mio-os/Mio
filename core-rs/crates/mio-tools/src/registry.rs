@@ -268,10 +268,13 @@ impl ToolRegistry {
     }
 }
 
-/// 持久化工具描述自定义覆写仓库（`<data_dir>/tool_descriptions.json`）。
+/// 持久化工具描述自定义覆写仓库（优先落盘 `mio.db` `server_setting`，兼容旧 `<data_dir>/tool_descriptions.json`）。
+type ToolDescPersistFn = Arc<dyn Fn(&str, &str) -> Result<(), String> + Send + Sync>;
+
 #[derive(Clone)]
 pub struct ToolDescriptionStore {
-    file_path: PathBuf,
+    file_path: Option<PathBuf>,
+    on_write: Option<ToolDescPersistFn>,
     overrides: Arc<Mutex<HashMap<String, String>>>,
 }
 
@@ -283,8 +286,20 @@ impl ToolDescriptionStore {
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default();
         Self {
-            file_path,
+            file_path: Some(file_path),
+            on_write: None,
             overrides: Arc::new(Mutex::new(map)),
+        }
+    }
+
+    pub fn open_with_backend(
+        initial: HashMap<String, String>,
+        on_write: ToolDescPersistFn,
+    ) -> Self {
+        Self {
+            file_path: None,
+            on_write: Some(on_write),
+            overrides: Arc::new(Mutex::new(initial)),
         }
     }
 
@@ -304,13 +319,19 @@ impl ToolDescriptionStore {
         if description.trim().is_empty() {
             guard.remove(&key);
         } else {
-            guard.insert(key, description.to_string());
+            guard.insert(key.clone(), description.to_string());
         }
-        if let Some(parent) = self.file_path.parent() {
-            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        if let Some(ref writer) = self.on_write {
+            return writer(&key, description);
         }
-        let json = serde_json::to_string_pretty(&*guard).map_err(|e| e.to_string())?;
-        fs::write(&self.file_path, json).map_err(|e| e.to_string())
+        if let Some(ref file_path) = self.file_path {
+            if let Some(parent) = file_path.parent() {
+                fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            }
+            let json = serde_json::to_string_pretty(&*guard).map_err(|e| e.to_string())?;
+            return fs::write(file_path, json).map_err(|e| e.to_string());
+        }
+        Ok(())
     }
 }
 
