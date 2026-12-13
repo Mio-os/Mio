@@ -154,7 +154,9 @@ data class PlatformWorkEnvProfile(
                     "需要看终端实时输出或向运行中命令输入内容时优先用本工具；查看 MCP/生图/生视频等跨类型后台总账请用 job_list/job_output。",
             )
         } else {
-            val shellLabel = if (osName.startsWith("Windows", ignoreCase = true)) "PowerShell/cmd" else "bash/sh"
+            val isWin = osName.startsWith("Windows", ignoreCase = true)
+            val shellLabel = if (isWin) "PowerShell/cmd" else "bash/sh"
+            val winChainHint = if (isWin) "（Windows PowerShell 5.1 不支持 &&/|| 串联，多条命令请用 ; 分隔）" else ""
             EnvironmentDescriptor(
                 osName = osName,
                 shellName = shellLabel,
@@ -163,7 +165,7 @@ data class PlatformWorkEnvProfile(
                 supportsContainer = supportsContainer,
                 exposeNativeShell = false,
                 rootHint = "默认操作当前工作区宿主机目录（未绑定工作区时使用内置默认目录；宿主机直通模式支持绝对路径），skills/ 前缀指向全局技能目录",
-                shellToolSummary = "在当前 $osName 工作环境中执行 $shellLabel 命令（支持同步、后台与常驻模式）。" +
+                shellToolSummary = "在当前 $osName 工作环境中执行 $shellLabel 命令$winChainHint（支持同步、后台与常驻模式）。" +
                     "读写/搜索/修改文件优先用 workenv_read_file/grep/glob/edit_file/apply_patch，不要用 shell 跑 cat/grep/sed。" +
                     "默认走 $osName 原生环境；运行不信任脚本或需要 OS 沙箱隔离（bwrap/sandbox-exec/Windows 沙箱）时，请指定 target=\"container\"。" +
                     "前台等待 wait_seconds（默认 30s）未完成时自动转后台不杀进程并返回 process_id，随后用 workenv_process 读日志/发 stdin/停止；is_daemon=true 用于长期服务。" +

@@ -1,5 +1,6 @@
 //! 工作区文件八件套、ripgrep 级检索、异步终端进程、三档权限审批与 MCP/技能加载（M2 核心）。
 
+pub mod browser_locator;
 pub mod browser_tools;
 pub mod device;
 pub mod device_tools;

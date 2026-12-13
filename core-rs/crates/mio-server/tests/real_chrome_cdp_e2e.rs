@@ -98,16 +98,17 @@ async fn real_chrome_cdp_full_lifecycle_and_cookie_persistence() {
     eprintln!("[real_chrome_cdp_e2e] Using browser: {}", chrome_bin.display());
 
     // 1. 启动本地 HTML 测试页服务器（完全离线、零外网抖动）
-    let page_html = r#"<!doctype html>
+    let page_html = r##"<!doctype html>
 <html>
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Mio Real Chrome Test</title></head>
 <body>
   <h1>Hello from Real Chrome</h1>
   <input id="q" placeholder="type here" />
   <button id="go" onclick="document.getElementById('result').textContent = 'CLICKED:' + document.getElementById('q').value + ':TRUSTED=' + event.isTrusted;">Run</button>
+  <a href="#more" onclick="document.getElementById('result').textContent = 'LINK_TRUSTED:' + event.isTrusted; return false;">Learn more about Mio</a>
   <div id="result">INIT</div>
 </body>
-</html>"#;
+</html>"##;
     let router = Router::new().route("/demo", get(move || async move { Html(page_html) }));
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -215,6 +216,77 @@ async fn real_chrome_cdp_full_lifecycle_and_cookie_persistence() {
     .await;
     assert!(!eval_res.is_error, "eval err: {}", eval_res.text);
     assert_eq!(eval_res.text.trim(), "CLICKED:mio-cdp-ok:TRUSTED=true");
+
+    // 7b. 验证 Playwright 风格语义定位器（placeholder / role / text 大小写不敏感子串 + 未命中候选提示）
+    let fill_ph = call_tool(
+        &kernel,
+        "browser_act",
+        json!({
+            "action": "fill",
+            "locator": { "by": "placeholder", "value": "TYPE HERE" },
+            "value": "semantic-ok"
+        }),
+        &ctx,
+    )
+    .await;
+    assert!(!fill_ph.is_error, "placeholder fill err: {}", fill_ph.text);
+
+    let click_role = call_tool(
+        &kernel,
+        "browser_act",
+        json!({
+            "action": "click",
+            "locator": { "by": "role", "role": "button", "value": "run" }
+        }),
+        &ctx,
+    )
+    .await;
+    assert!(!click_role.is_error, "role click err: {}", click_role.text);
+    let eval_role = call_tool(
+        &kernel,
+        "browser_eval",
+        json!({ "expression": "document.getElementById('result').textContent" }),
+        &ctx,
+    )
+    .await;
+    assert_eq!(eval_role.text.trim(), "CLICKED:semantic-ok:TRUSTED=true");
+
+    let click_text = call_tool(
+        &kernel,
+        "browser_act",
+        json!({
+            "action": "click",
+            "locator": { "by": "text", "value": "learn more" }
+        }),
+        &ctx,
+    )
+    .await;
+    assert!(!click_text.is_error, "text click err: {}", click_text.text);
+    let eval_link = call_tool(
+        &kernel,
+        "browser_eval",
+        json!({ "expression": "document.getElementById('result').textContent" }),
+        &ctx,
+    )
+    .await;
+    assert_eq!(eval_link.text.trim(), "LINK_TRUSTED:true");
+
+    let miss_text = call_tool(
+        &kernel,
+        "browser_act",
+        json!({
+            "action": "click",
+            "locator": { "by": "text", "value": "nonexistent button" }
+        }),
+        &ctx,
+    )
+    .await;
+    assert!(miss_text.is_error, "expected miss error");
+    assert!(
+        miss_text.text.contains("Learn more about Mio") && miss_text.text.contains("Run"),
+        "expected clickable candidates in miss error, got: {}",
+        miss_text.text
+    );
 
     // 8. browser_screenshot 验证真实 PNG 截图落盘
     let shot_res = call_tool(
