@@ -1,9 +1,11 @@
 //! `AgentPorts` 适配器实现：回合目标解析、提示词组装、工具批执行、插话落盘与终态定稿。
 
 use super::flow_probes::{emit_context_source_probes, ContextProbeInput};
+use super::target::{latest_user_query, read_project_instructions};
 use super::{encode_stats_json, now_epoch_ms, ActiveReplyState, TurnSpec};
 use crate::context_view_tools::{ContextViewStore, ToolOutputSpillStore};
 use crate::job_goal_tools::GoalStore;
+use crate::knowledge_ops::KnowledgePipeline;
 use crate::mcp_runtime::McpRuntimeManager;
 use crate::node_stores::UserProfileStore;
 use async_trait::async_trait;
@@ -16,8 +18,7 @@ use mio_knowledge::MemoryStore;
 use mio_llm::{LlmClient, LlmRetryConfig, PromptMessage, ToolCall};
 use mio_model::{
     classify_tool_port, classify_tool_sub_target, flow_modules, flow_phase, flow_ports,
-    invalidate_scopes, ChatMessagePart, ModelInfo, ModelType, Provider, ServerEvent, TavernPreset,
-    BUILTIN_PRESET_ID,
+    invalidate_scopes, ChatMessagePart, ModelInfo, Provider, ServerEvent, TavernPreset,
 };
 use mio_prompt::{PipelineCard, PipelineConfig, PromptBuilder};
 use mio_session::{FlowMeta, SessionTraceStore};
@@ -32,119 +33,6 @@ use std::sync::{Arc, Mutex};
 use tokio::sync::broadcast;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
-
-pub(super) struct ResolvedTurnTarget {
-    pub assistant_id: String,
-    pub model: ModelInfo,
-    pub provider: Provider,
-    pub card: PipelineCard,
-    pub preset: Option<TavernPreset>,
-    pub workspace_id: Option<String>,
-    pub workspace_cwd: Option<String>,
-    pub knowledge_base_id: Option<String>,
-    pub local_tools: Vec<String>,
-    pub effective_config: serde_json::Value,
-}
-
-pub(super) async fn resolve_turn_target(
-    db: &MioDb,
-    session_id: &str,
-) -> Result<ResolvedTurnTarget, String> {
-    let db = db.clone();
-    let sid = session_id.to_string();
-    db.run_blocking(move |d| {
-        let session = match d.get_session(&sid)? {
-            Some(s) => s,
-            None => return Ok(Err(format!("会话 '{sid}' 不存在"))),
-        };
-        let selection = d.get_selection().unwrap_or_default();
-        let models = d.list_models(None)?;
-        let providers = d.list_providers()?;
-
-        let mut effective_config = d.get_global_config().unwrap_or_else(|_| json!({}));
-        if let (Some(base), Some(ov)) = (
-            effective_config.as_object_mut(),
-            session.config.as_ref().and_then(|c| c.as_object()),
-        ) {
-            for (k, v) in ov {
-                base.insert(k.clone(), v.clone());
-            }
-        }
-
-        let cfg_str = |key: &str| -> Option<String> {
-            effective_config
-                .get(key)
-                .and_then(|v| v.as_str())
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(ToOwned::to_owned)
-        };
-
-        let wanted_model_id = session
-            .model_id
-            .as_deref()
-            .filter(|s| !s.trim().is_empty())
-            .map(ToOwned::to_owned)
-            .or_else(|| cfg_str("chatModelId"))
-            .or_else(|| {
-                (!selection.model_id.trim().is_empty()).then_some(selection.model_id.clone())
-            });
-
-        let Some(model) = wanted_model_id
-            .as_deref()
-            .and_then(|mid| models.iter().find(|m| m.id == mid || m.wire_id == mid))
-            .or_else(|| models.iter().find(|m| m.model_type == ModelType::Chat))
-            .cloned()
-        else {
-            return Ok(Err("尚未配置可用的聊天模型，请先添加提供商与模型".to_string()));
-        };
-
-        let Some(provider) = providers.into_iter().find(|p| p.id == model.provider_id) else {
-            return Ok(Err(format!("模型 '{}' 关联的提供商不存在", model.name)));
-        };
-
-        let card = if !session.assistant_id.trim().is_empty() {
-            d.get_assistant(&session.assistant_id)
-                .ok()
-                .flatten()
-                .map(|a| PipelineCard::from(&a))
-                .unwrap_or_default()
-        } else {
-            PipelineCard::default()
-        };
-
-        let preset_id = cfg_str("presetId").unwrap_or_else(|| BUILTIN_PRESET_ID.to_string());
-        let preset = d.get_preset(&preset_id).ok().flatten();
-        let workspace_id = cfg_str("workspaceId");
-        let workspace_cwd = cfg_str("workspaceCwd");
-        let knowledge_base_id = cfg_str("knowledgeBaseId");
-        let local_tools: Vec<String> = effective_config
-            .get("localTools")
-            .and_then(|v| v.as_array())
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(|v| v.as_str().map(str::trim).filter(|s| !s.is_empty()))
-                    .map(ToOwned::to_owned)
-                    .collect()
-            })
-            .unwrap_or_default();
-
-        Ok(Ok(ResolvedTurnTarget {
-            assistant_id: session.assistant_id,
-            model,
-            provider,
-            card,
-            preset,
-            workspace_id,
-            workspace_cwd,
-            knowledge_base_id,
-            local_tools,
-            effective_config,
-        }))
-    })
-    .await
-    .map_err(|e| format!("读取会话配置失败：{e}"))?
-}
 
 pub(super) struct DbChatPorts {
     pub db: MioDb,
@@ -166,6 +54,7 @@ pub(super) struct DbChatPorts {
     pub tool_descriptions: ToolDescriptionStore,
     pub interactions: Arc<InteractionHub>,
     pub skills: Arc<SkillStore>,
+    pub knowledge_pipeline: KnowledgePipeline,
     pub memory: MemoryStore,
     pub trace: SessionTraceStore,
     pub hooks: AgentHookBus,
@@ -196,6 +85,9 @@ impl AgentPorts for DbChatPorts {
                 retry: &self.retry_config,
                 events_tx: &self.events_tx,
                 flow: &self.trace.flow,
+                context_views: &self.context_views,
+                hooks: &self.hooks,
+                cancel: CancellationToken::new(),
                 user_name: &profile.name,
             };
             if let Err(err) = crate::compressor::compress_session(
@@ -284,6 +176,26 @@ impl AgentPorts for DbChatPorts {
                 self.workspace_root.display()
             ),
         );
+        if let Some(proj) = read_project_instructions(&self.workspace_root) {
+            extra_macros.insert("project_instructions".to_string(), proj);
+        }
+        if let Some(kb_id) = self.knowledge_base_id.as_deref().filter(|s| !s.trim().is_empty()) {
+            if let Some(query) = latest_user_query(&filtered) {
+                if let Ok(res) = self.knowledge_pipeline.search_base(kb_id, &query).await {
+                    if !res.hits.is_empty() {
+                        let rendered = res
+                            .hits
+                            .iter()
+                            .take(5)
+                            .enumerate()
+                            .map(|(i, h)| format!("[知识片段 {} | {}]\n{}", i + 1, h.doc_name, h.text))
+                            .collect::<Vec<_>>()
+                            .join("\n\n");
+                        extra_macros.insert("knowledge_retrieval".to_string(), rendered);
+                    }
+                }
+            }
+        }
 
         let profile = self.user_profile.get();
         let active_tools = self.active_tool_definitions();
@@ -538,6 +450,7 @@ impl AgentPorts for DbChatPorts {
             let mut patches = Vec::new();
             {
                 let mut guard = self.applier.lock().expect("applier lock poisoned");
+                guard.record_tool_duration(tool_dur_ms);
                 if let Some(p) = guard.apply_tool_result(&call.id, &call.name, &tool_result.text) {
                     patches.push(p);
                 }
@@ -593,6 +506,60 @@ impl AgentPorts for DbChatPorts {
         Ok(ToolBatchOutput { outcomes, messages })
     }
 
+    async fn finish_segment(
+        &self,
+        _result: &AgentRunResult,
+    ) -> Result<(), AgentLoopError> {
+        let (parts, created_at, stats_json) = {
+            let mut guard = self.applier.lock().expect("applier lock poisoned");
+            if guard.parts().is_empty() {
+                return Ok(());
+            }
+            let now = now_epoch_ms();
+            let (usage, stats) = guard.current_stats(now);
+            let last_usage = guard.last_wire_usage();
+            let seg_parts = guard.take_segment_parts();
+            (
+                seg_parts,
+                guard.started_at_ms(),
+                encode_stats_json(usage, last_usage, stats),
+            )
+        };
+        let finished_at = Some(now_epoch_ms());
+        let seg_id = Uuid::new_v4().to_string();
+        let db = self.db.clone();
+        let sid = self.spec.session_id.clone();
+        let mid = self.model.id.clone();
+        let seg_id_db = seg_id.clone();
+        let (saved, versions) = db
+            .run_blocking(move |d| {
+                d.save_assistant_reply(
+                    &sid,
+                    &seg_id_db,
+                    &parts,
+                    Some(&mid),
+                    created_at,
+                    finished_at,
+                    None,
+                    &stats_json,
+                )
+            })
+            .await
+            .map_err(|e| AgentLoopError::Failed(format!("插话前分段落库失败：{e}")))?;
+        if let Ok(mut live) = self.live_state.lock() {
+            live.parts.clear();
+            live.rev += 1;
+        }
+        let _ = self.events_tx.send(ServerEvent::Invalidate {
+            scope: invalidate_scopes::MESSAGES.to_string(),
+            id: Some(self.spec.session_id.clone()),
+            reply_id: Some(seg_id),
+            message: Some(saved),
+            versions: Some(versions),
+        });
+        Ok(())
+    }
+
     async fn on_step_inputs(&self, inputs: &[PendingInput]) -> Result<bool, AgentLoopError> {
         let db = self.db.clone();
         let sid = self.spec.session_id.clone();
@@ -617,14 +584,59 @@ impl AgentPorts for DbChatPorts {
         Ok(true)
     }
 
+    async fn before_next_step(
+        &self,
+        _step: u32,
+        messages: &[PromptMessage],
+    ) -> Result<Option<Vec<PromptMessage>>, AgentLoopError> {
+        if self.model.context_tokens <= 0 || messages.len() <= 6 {
+            return Ok(None);
+        }
+        let trigger_pct = self
+            .effective_config
+            .get("compressTriggerPercent")
+            .and_then(|v| v.as_i64())
+            .unwrap_or(75)
+            .clamp(30, 95) as usize;
+        let est_tokens: usize = messages
+            .iter()
+            .map(|m| m.texts.iter().map(|t| t.len() / 3 + 4).sum::<usize>())
+            .sum();
+        let budget_limit = (self.model.context_tokens as usize).saturating_mul(trigger_pct) / 100;
+        if est_tokens < budget_limit {
+            return Ok(None);
+        }
+        let keep_tail = 4usize;
+        let prune_end = messages.len().saturating_sub(keep_tail);
+        let mut next = messages.to_vec();
+        let mut changed = false;
+        for msg in &mut next[..prune_end] {
+            if msg.role == "tool" {
+                for t in &mut msg.texts {
+                    if t.chars().count() > 2_000 {
+                        let head: String = t.chars().take(320).collect();
+                        *t = format!("{head}\n...[步间上下文瘦身：原工具输出已裁剪]");
+                        changed = true;
+                    }
+                }
+            }
+        }
+        Ok(changed.then_some(next))
+    }
+
     async fn finish(&self, _result: &AgentRunResult) -> Result<(), AgentLoopError> {
         let (parts, created_at, stats_json) = {
             let guard = self.applier.lock().expect("applier lock poisoned");
             let now = now_epoch_ms();
             let (usage, stats) = guard.current_stats(now);
+            let last_usage = guard.last_wire_usage();
             let mut copy = RoundStreamApplier::new(guard.parts().to_vec());
             let _ = copy.apply(mio_llm::ChatStreamEvent::done());
-            (copy.into_parts(), guard.started_at_ms(), encode_stats_json(usage, stats))
+            (
+                copy.into_parts(),
+                guard.started_at_ms(),
+                encode_stats_json(usage, last_usage, stats),
+            )
         };
         let finished_at = Some(now_epoch_ms());
         let db = self.db.clone();

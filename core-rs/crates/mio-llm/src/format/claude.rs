@@ -22,13 +22,30 @@ pub struct ClaudeFormat;
 impl ChatStreamFormat for ClaudeFormat {
     fn build_request(&self, request: &ChatStreamRequest) -> HttpRequestSpec {
         let mut headers = auth_headers(&request.provider);
+        let mut beta_tokens: Vec<String> = Vec::new();
         for (k, v) in &request.extra_headers {
-            if !k.trim().is_empty() {
+            if k.trim().is_empty() {
+                continue;
+            }
+            if k.eq_ignore_ascii_case("anthropic-beta") {
+                for tok in v.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+                    if !beta_tokens.iter().any(|e| e == tok) {
+                        beta_tokens.push(tok.to_string());
+                    }
+                }
+            } else {
                 headers.push((k.clone(), v.clone()));
             }
         }
         if let Some(beta) = claude_beta_header(request.extra_body.as_ref()) {
-            headers.push(("anthropic-beta".to_string(), beta));
+            for tok in beta.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+                if !beta_tokens.iter().any(|e| e == tok) {
+                    beta_tokens.push(tok.to_string());
+                }
+            }
+        }
+        if !beta_tokens.is_empty() {
+            headers.push(("anthropic-beta".to_string(), beta_tokens.join(",")));
         }
         headers.push(("Content-Type".to_string(), "application/json".to_string()));
 
@@ -81,7 +98,12 @@ impl ChatStreamFormat for ClaudeFormat {
         );
 
         let filtered = request.extra_body.as_ref().map(without_reserved_keys);
-        let merged = deep_merge_json(body, filtered.as_ref());
+        let mut merged = deep_merge_json(body, filtered.as_ref());
+        // Anthropic 规定启用 thinking 时不得同时携带 temperature/top_p（否则 400）
+        if merged.get("thinking").is_some_and(|v| !v.is_null()) {
+            merged.remove("temperature");
+            merged.remove("top_p");
+        }
 
         HttpRequestSpec {
             url: request.provider.request_endpoint(),
@@ -203,7 +225,7 @@ impl ChatStreamFormat for ClaudeFormat {
                     Some("signature_delta") => {
                         let slot = acc.entry(index).or_default();
                         if let Some(s) = json_str(delta, "signature") {
-                            slot.signature = Some(s.to_string());
+                            slot.signature.get_or_insert_with(String::new).push_str(s);
                         }
                     }
                     _ => {}
@@ -242,7 +264,7 @@ impl ChatStreamFormat for ClaudeFormat {
                         None => Vec::new(),
                     },
                     Some("thinking_delta") => {
-                        match json_str(delta, "thinking").filter(|s| !s.trim().is_empty()) {
+                        match json_str(delta, "thinking").filter(|s| !s.is_empty()) {
                             Some(t) => vec![ChatStreamEvent::ThinkingDelta(t.to_string())],
                             None => Vec::new(),
                         }
@@ -255,6 +277,12 @@ impl ChatStreamFormat for ClaudeFormat {
                     .get("delta")
                     .and_then(Value::as_object)
                     .and_then(|d| json_str(d, "stop_reason"));
+                if stop_reason == Some("pause_turn") {
+                    return vec![ChatStreamEvent::Done {
+                        usage: None,
+                        paused: true,
+                    }];
+                }
                 match stream_end(stop_reason, SUCCESSFUL_STOP_REASONS) {
                     Some(err @ ChatStreamEvent::Failed { .. }) => vec![err],
                     _ => Vec::new(),

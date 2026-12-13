@@ -65,8 +65,35 @@ impl CheckpointStore {
         if let Some(mut cp) = self.load(run_id) {
             cp.status = status.to_string();
             cp.updated_at = updated_at;
-            let _ = self.save(&cp);
+            if let Err(err) = self.save(&cp) {
+                tracing::warn!(run_id = %run_id, error = %err, "更新检查点终态失败");
+            }
         }
+    }
+
+    /// 进程重启启动时执行：将残留 `RUNNING` 检查点收口为 `INTERRUPTED` 并按上限裁剪历史终态检查点（防磁盘无限增长）。
+    pub fn reconcile_and_prune_on_startup(&self, now_ms: i64, keep_recent: usize) -> usize {
+        let mut recovered = 0usize;
+        let all = self.list_all();
+        for mut cp in all.iter().cloned() {
+            if cp.status == "RUNNING" {
+                cp.status = "INTERRUPTED".to_string();
+                cp.updated_at = now_ms;
+                let _ = self.save(&cp);
+                recovered += 1;
+            }
+        }
+        let terminal: Vec<RunCheckpoint> = self
+            .list_all()
+            .into_iter()
+            .filter(|c| c.status != "RUNNING")
+            .collect();
+        if terminal.len() > keep_recent {
+            for old in &terminal[keep_recent..] {
+                self.delete(&old.run_id);
+            }
+        }
+        recovered
     }
 
     pub fn delete(&self, run_id: &str) {

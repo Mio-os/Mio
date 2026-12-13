@@ -439,9 +439,12 @@ fn trailing_output_text(msg: &ChatMessage) -> String {
 fn attachment_tokens(msg: &ChatMessage) -> i32 {
     msg.parts
         .iter()
-        .filter(|p| matches!(p, ChatMessagePart::Document { .. }))
-        .count() as i32
-        * 32
+        .map(|p| match p {
+            ChatMessagePart::Image { .. } => 256,
+            ChatMessagePart::Document { .. } => 32,
+            _ => 0,
+        })
+        .sum()
 }
 
 fn is_cjk(ch: char) -> bool {

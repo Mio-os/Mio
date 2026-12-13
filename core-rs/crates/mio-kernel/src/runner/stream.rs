@@ -24,6 +24,10 @@ impl DbChatPorts {
         messages: &[PromptMessage],
         cancel: CancellationToken,
     ) -> Result<AgentStepResult, AgentLoopError> {
+        {
+            let mut guard = self.applier.lock().expect("applier lock poisoned");
+            guard.begin_step();
+        }
         self.hooks
             .emit(HookEvent::StepBefore {
                 session_id: self.spec.session_id.clone(),
@@ -436,7 +440,7 @@ impl DbChatPorts {
             }
         }
 
-        let (step_text, step_calls, usage_opt) = {
+        let (step_text, step_calls, step_usage_opt, assistant_msg, paused) = {
             let guard = self.applier.lock().expect("applier lock poisoned");
             let full_text = guard.text();
             let step_text = if prev_text_len <= full_text.len() {
@@ -445,7 +449,9 @@ impl DbChatPorts {
                 full_text
             };
             let step_calls = guard.tool_calls()[prev_tool_count..].to_vec();
-            (step_text, step_calls, guard.usage())
+            let assistant_msg = guard
+                .build_step_assistant_message(step_calls.clone(), self.provider.thinking_passback);
+            (step_text, step_calls, guard.step_usage(), assistant_msg, guard.paused())
         };
 
         if let Some(tf) = thinking_stream_flow.take() {
@@ -454,7 +460,7 @@ impl DbChatPorts {
         if let Some(rf) = reply_stream_flow.take() {
             rf.finish_ok(Some("本步流式推送完成"), Some(reply_bytes), None);
         }
-        let total_tokens = usage_opt
+        let total_tokens = step_usage_opt
             .as_ref()
             .map(|u| u.prompt_tokens + u.completion_tokens)
             .filter(|&v| v > 0);
@@ -473,10 +479,11 @@ impl DbChatPorts {
         Ok(AgentStepResult {
             text: step_text,
             tool_calls: step_calls,
-            usage: usage_opt,
-            assistant_message: None,
+            usage: step_usage_opt,
+            assistant_message: Some(assistant_msg),
             rewritten_messages: None,
             concludes_turn: false,
+            paused,
         })
     }
 
@@ -521,7 +528,7 @@ impl DbChatPorts {
             .applier
             .lock()
             .ok()
-            .and_then(|g| g.usage());
+            .and_then(|g| g.step_usage());
         let input_tok = usage.as_ref().map(|u| u.prompt_tokens).unwrap_or(0);
         let output_tok = usage.as_ref().map(|u| u.completion_tokens).unwrap_or(0);
 
@@ -587,7 +594,7 @@ impl DbChatPorts {
                 response_body: wire.response_body,
                 response_body_truncated: wire.response_body_truncated,
                 response_body_bytes: resp_bytes,
-                response_body_done: true,
+                response_body_done: error.is_none() && body_status == "EOF",
                 response_body_status: body_status.to_string(),
                 response_body_error: error.map(ToString::to_string),
                 last_byte_at,

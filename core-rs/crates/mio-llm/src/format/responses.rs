@@ -199,7 +199,7 @@ impl ChatStreamFormat for OpenAiResponsesFormat {
     fn parse_delta(&self, frame: &Map<String, Value>) -> Vec<ChatStreamEvent> {
         match json_str(frame, "type") {
             Some("response.reasoning_summary_text.delta" | "response.reasoning_text.delta") => {
-                match json_str(frame, "delta").filter(|s| !s.trim().is_empty()) {
+                match json_str(frame, "delta").filter(|s| !s.is_empty()) {
                     Some(d) => vec![ChatStreamEvent::ThinkingDelta(d.to_string())],
                     None => Vec::new(),
                 }

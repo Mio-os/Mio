@@ -3,6 +3,7 @@
 
 use crate::types::LlmError;
 use crate::util::{auth_headers, http_failure_message};
+use crate::wire_trace::extract_error_detail;
 use base64::Engine;
 use mio_model::{Provider, ProviderType};
 use reqwest::header::{HeaderName, HeaderValue, CONTENT_TYPE};
@@ -60,7 +61,7 @@ pub async fn generate_image(
     n: u32,
 ) -> Result<Vec<GeneratedMedia>, LlmError> {
     if provider.provider_type == ProviderType::Google {
-        return generate_image_gemini(http, provider, model_wire_id, prompt, n).await;
+        return generate_image_gemini(http, provider, model_wire_id, prompt, size, n).await;
     }
 
     let url = resolve_api_url(provider, "https://api.openai.com/v1", "images/generations");
@@ -104,6 +105,19 @@ pub async fn generate_image(
                 .send()
                 .await
                 .map_err(|e| LlmError::Network(e.to_string()))?;
+            if !dl.status().is_success() {
+                let code = dl.status().as_u16();
+                let detail = dl.text().await.unwrap_or_default();
+                let msg = match extract_error_detail(&detail) {
+                    Some(d) => format!("下载生图结果失败（HTTP {code}）：{d}"),
+                    None => format!("下载生图结果失败（HTTP {code}）"),
+                };
+                return Err(LlmError::HttpStatus {
+                    status_code: code,
+                    message: msg,
+                    retry_after_ms: None,
+                });
+            }
             let mime = dl
                 .headers()
                 .get(CONTENT_TYPE)
@@ -134,6 +148,7 @@ async fn generate_image_gemini(
     provider: &Provider,
     model_wire_id: &str,
     prompt: &str,
+    size: Option<&str>,
     n: u32,
 ) -> Result<Vec<GeneratedMedia>, LlmError> {
     let base = provider.base_url.trim().trim_end_matches('/');
@@ -147,10 +162,18 @@ async fn generate_image_gemini(
     } else {
         format!("models/{model_wire_id}")
     };
-    let url = format!("{base}/{model_path}:predict");
+    let url = if !provider.path.trim().is_empty() {
+        format!("{base}/{}", provider.path.trim().trim_start_matches('/'))
+    } else {
+        format!("{base}/{model_path}:predict")
+    };
+    let mut params = json!({ "sampleCount": n.clamp(1, 4) });
+    if let Some(aspect) = size.and_then(size_to_aspect_ratio) {
+        params["aspectRatio"] = json!(aspect);
+    }
     let body = json!({
         "instances": [{ "prompt": prompt }],
-        "parameters": { "sampleCount": n.clamp(1, 4) }
+        "parameters": params
     });
     let resp = send_json_post(http, provider, &url, &body).await?;
     let preds = resp
@@ -249,9 +272,14 @@ pub async fn comfy_submit_prompt(
         .map_err(|e| LlmError::Network(e.to_string()))?;
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
+        let detail = resp.text().await.unwrap_or_default();
+        let message = match extract_error_detail(&detail) {
+            Some(d) => format!("ComfyUI 提交失败（{code}）：{d}"),
+            None => format!("ComfyUI 提交失败（{code}）"),
+        };
         return Err(LlmError::HttpStatus {
             status_code: code,
-            message: format!("ComfyUI 提交失败（{code}）"),
+            message,
             retry_after_ms: None,
         });
     }
@@ -280,9 +308,15 @@ pub async fn comfy_poll_history(
         .await
         .map_err(|e| LlmError::Network(e.to_string()))?;
     if !resp.status().is_success() {
+        let code = resp.status().as_u16();
+        let detail = resp.text().await.unwrap_or_default();
+        let message = match extract_error_detail(&detail) {
+            Some(d) => format!("ComfyUI 历史查询失败（{code}）：{d}"),
+            None => format!("ComfyUI 历史查询失败（{code}）"),
+        };
         return Err(LlmError::HttpStatus {
-            status_code: resp.status().as_u16(),
-            message: "ComfyUI 历史查询失败".into(),
+            status_code: code,
+            message,
             retry_after_ms: None,
         });
     }
@@ -304,15 +338,37 @@ pub async fn comfy_poll_history(
         .and_then(Value::as_str)
         .unwrap_or("success");
     if status_str.eq_ignore_ascii_case("error") {
+        let err_detail = entry
+            .pointer("/status/messages")
+            .and_then(Value::as_array)
+            .and_then(|arr| {
+                arr.iter().rev().find_map(|item| {
+                    let parts = item.as_array()?;
+                    if parts.first().and_then(Value::as_str) == Some("execution_error") {
+                        parts.get(1).and_then(|v| {
+                            v.get("exception_message")
+                                .and_then(Value::as_str)
+                                .map(str::trim)
+                                .filter(|s| !s.is_empty())
+                                .map(ToOwned::to_owned)
+                        })
+                    } else {
+                        None
+                    }
+                })
+            })
+            .unwrap_or_else(|| "ComfyUI 执行节点报错".to_string());
         return Ok(ComfyPollResult {
             done: true,
             failed: true,
-            error: Some("ComfyUI 执行节点报错".into()),
+            error: Some(err_detail),
             images: Vec::new(),
         });
     }
 
     let mut images = Vec::new();
+    let mut expected_images = 0usize;
+    let mut last_dl_error: Option<String> = None;
     if let Some(outputs) = entry.get("outputs").and_then(Value::as_object) {
         for node_out in outputs.values() {
             if let Some(arr) = node_out.get("images").and_then(Value::as_array) {
@@ -320,6 +376,7 @@ pub async fn comfy_poll_history(
                     let Some(filename) = img.get("filename").and_then(Value::as_str) else {
                         continue;
                     };
+                    expected_images += 1;
                     let subfolder = img
                         .get("subfolder")
                         .and_then(Value::as_str)
@@ -328,9 +385,9 @@ pub async fn comfy_poll_history(
                     let view_url = format!(
                         "{base}/view?filename={filename}&subfolder={subfolder}&type={kind}"
                     );
-                    if let Ok(dl) = http.get(&view_url).timeout(MEDIA_HTTP_TIMEOUT).send().await {
-                        if dl.status().is_success() {
-                            if let Ok(raw) = dl.bytes().await {
+                    match http.get(&view_url).timeout(MEDIA_HTTP_TIMEOUT).send().await {
+                        Ok(dl) if dl.status().is_success() => match dl.bytes().await {
+                            Ok(raw) => {
                                 let bytes = raw.to_vec();
                                 let mime = detect_image_mime(&bytes).to_string();
                                 images.push(ComfyOutputImage {
@@ -341,11 +398,21 @@ pub async fn comfy_poll_history(
                                     mime,
                                 });
                             }
+                            Err(e) => last_dl_error = Some(format!("读取 {filename} 字节失败：{e}")),
+                        },
+                        Ok(dl) => {
+                            last_dl_error = Some(format!("下载 {filename} 返回 HTTP {}", dl.status().as_u16()));
                         }
+                        Err(e) => last_dl_error = Some(format!("下载 {filename} 网络失败：{e}")),
                     }
                 }
             }
         }
+    }
+    if expected_images > 0 && images.is_empty() {
+        return Err(LlmError::Network(
+            last_dl_error.unwrap_or_else(|| "ComfyUI 输出图片全部下载失败".into()),
+        ));
     }
     Ok(ComfyPollResult {
         done: true,
@@ -379,11 +446,16 @@ pub async fn submit_video_task(
     let remote_id = resp
         .get("id")
         .or_else(|| resp.get("task_id"))
+        .or_else(|| resp.pointer("/data/id"))
+        .or_else(|| resp.pointer("/data/task_id"))
         .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
         .map(ToOwned::to_owned)
-        .unwrap_or_else(|| Uuid::new_v4().to_string());
+        .ok_or_else(|| LlmError::Protocol("视频生成接口未返回有效任务 ID（id/task_id）".into()))?;
     let status = resp
         .get("status")
+        .or_else(|| resp.pointer("/data/status"))
         .and_then(Value::as_str)
         .unwrap_or("queued")
         .to_string();
@@ -392,7 +464,7 @@ pub async fn submit_video_task(
         remote_task_id: remote_id,
         status,
         video_url,
-        error: resp.get("error").and_then(Value::as_str).map(ToOwned::to_owned),
+        error: extract_json_error(&resp),
     })
 }
 
@@ -421,9 +493,14 @@ pub async fn poll_video_task(
         .map_err(|e| LlmError::Network(e.to_string()))?;
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
+        let detail = resp.text().await.unwrap_or_default();
+        let message = match extract_error_detail(&detail) {
+            Some(d) => format!("{}：{}", http_failure_message(code), d),
+            None => http_failure_message(code),
+        };
         return Err(LlmError::HttpStatus {
             status_code: code,
-            message: http_failure_message(code),
+            message,
             retry_after_ms: None,
         });
     }
@@ -433,6 +510,7 @@ pub async fn poll_video_task(
         .map_err(|e| LlmError::Protocol(e.to_string()))?;
     let status = val
         .get("status")
+        .or_else(|| val.pointer("/data/status"))
         .and_then(Value::as_str)
         .unwrap_or("running")
         .to_string();
@@ -440,7 +518,7 @@ pub async fn poll_video_task(
         remote_task_id: remote_task_id.to_string(),
         status,
         video_url: extract_video_url(&val),
-        error: val.get("error").and_then(Value::as_str).map(ToOwned::to_owned),
+        error: extract_json_error(&val),
     })
 }
 
@@ -509,9 +587,14 @@ pub async fn transcribe_audio(
         .map_err(|e| LlmError::Network(e.to_string()))?;
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
+        let detail = resp.text().await.unwrap_or_default();
+        let message = match extract_error_detail(&detail) {
+            Some(d) => format!("{}：{}", http_failure_message(code), d),
+            None => http_failure_message(code),
+        };
         return Err(LlmError::HttpStatus {
             status_code: code,
-            message: http_failure_message(code),
+            message,
             retry_after_ms: None,
         });
     }
@@ -568,9 +651,14 @@ pub async fn synthesize_speech(
         .map_err(|e| LlmError::Network(e.to_string()))?;
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
+        let detail = resp.text().await.unwrap_or_default();
+        let message = match extract_error_detail(&detail) {
+            Some(d) => format!("{}：{}", http_failure_message(code), d),
+            None => http_failure_message(code),
+        };
         return Err(LlmError::HttpStatus {
             status_code: code,
-            message: http_failure_message(code),
+            message,
             retry_after_ms: None,
         });
     }
@@ -653,6 +741,10 @@ async fn send_json_post(
 fn resolve_api_url(provider: &Provider, default_base: &str, suffix: &str) -> String {
     let base = provider.base_url.trim().trim_end_matches('/');
     let base = if base.is_empty() { default_base } else { base };
+    if !provider.path.trim().is_empty() {
+        let p = provider.path.trim().trim_start_matches('/');
+        return format!("{base}/{p}");
+    }
     if base.ends_with(&format!("/{suffix}")) {
         return base.to_string();
     }
@@ -661,6 +753,33 @@ fn resolve_api_url(provider: &Provider, default_base: &str, suffix: &str) -> Str
     } else {
         format!("{base}/v1/{suffix}")
     }
+}
+
+fn size_to_aspect_ratio(size: &str) -> Option<&'static str> {
+    match size.trim() {
+        "1:1" | "1024x1024" => Some("1:1"),
+        "16:9" | "1792x1024" | "1920x1080" => Some("16:9"),
+        "9:16" | "1024x1792" | "1080x1920" => Some("9:16"),
+        "4:3" | "1024x768" => Some("4:3"),
+        "3:4" | "768x1024" => Some("3:4"),
+        _ => None,
+    }
+}
+
+fn extract_json_error(val: &Value) -> Option<String> {
+    let err = val.get("error")?;
+    if err.is_null() {
+        return None;
+    }
+    if let Some(s) = err.as_str() {
+        return (!s.trim().is_empty()).then(|| s.trim().to_string());
+    }
+    err.get("message")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToOwned::to_owned)
+        .or_else(|| Some(err.to_string()))
 }
 
 pub fn detect_image_mime(bytes: &[u8]) -> &'static str {
