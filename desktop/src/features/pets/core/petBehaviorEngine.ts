@@ -215,13 +215,13 @@ export class PetBehaviorEngine {
   endDrag(vx: number, vy: number, nowMs: number) {
     const b = this.playBounds();
     if (this.hasPeekClip) {
-      if (this.x < b.minX - this.size * 0.14) {
+      if (this.x < b.minX - this.size * 0.28) {
         this.x = this.peekX("left");
         this.facing = "right";
         this.mode = { kind: "peek", edge: "left" };
         return;
       }
-      if (this.x > b.maxX + this.size * 0.14) {
+      if (this.x > b.maxX + this.size * 0.28) {
         this.x = this.peekX("right");
         this.facing = "left";
         this.mode = { kind: "peek", edge: "right" };
@@ -229,7 +229,7 @@ export class PetBehaviorEngine {
       }
     }
     const speed = Math.hypot(vx, vy);
-    if (speed > 260) {
+    if (speed > 560) {
       this.mode = {
         kind: "fling",
         vx: Math.max(-1600, Math.min(1600, vx)),
