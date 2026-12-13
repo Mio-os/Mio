@@ -10,10 +10,17 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.model.EffectSettings
-import com.mine.mio.core.model.PageLayoutMode
 
 // 全局界面骨相（StyleKit · 三层正交架构第 1 层：骨相 × 面料 × 色彩，与桌面端 styleKits.ts 契约同构）：
-// 骨相只声明圆角/分组几何、页面骨架形态与 13 槽空间拓扑（投影高度 + 透光权限），不混入具体色值或模糊颗粒配方。
+// 骨相完整接管页面骨架形态（经典折叠顶栏 vs 透明悬浮大标题）、圆角/分组几何与 13 槽空间拓扑（投影 + 透光权限）。
+
+enum class MioPageChrome {
+    /** 经典折叠顶栏骨架 */
+    Classic,
+
+    /** 透明悬浮大标题 + 全出血穿行骨架 */
+    Floating,
+}
 
 enum class SurfaceTranslucency {
     /** 允许消费玻璃面料的实时模糊透光（仍受嵌套玻璃保护降级约束） */
@@ -56,7 +63,7 @@ data class MioStyleKit(
     val id: String,
     val label: String,
     val description: String,
-    val pageLayout: PageLayoutMode,
+    val pageChrome: MioPageChrome,
     val shapes: MioStyleShapes,
     val slotTopology: Map<SurfaceSlot, SurfaceSlotTopology>,
 ) {
@@ -80,42 +87,48 @@ private val DefaultSlotTopology: Map<SurfaceSlot, SurfaceSlotTopology> = mapOf(
     SurfaceSlot.FoldedBoxDialog to SurfaceSlotTopology(SurfaceElevation.None, SurfaceTranslucency.Opaque),
 )
 
-object MioStyleKits {
-    const val DEFAULT_ID: String = EffectSettings.DEFAULT_STYLE_KIT_ID
+private val DefaultShapes = MioStyleShapes(
+    smallCorner = 8.dp,
+    mediumCorner = Dimens.editorFieldCorner,
+    largeCorner = 16.dp,
+    groupOuterCorner = Dimens.cardGroupCorner,
+    groupInnerCorner = Dimens.cardGroupInnerCorner,
+    groupItemSpacing = Dimens.cardGroupItemSpacing,
+)
 
-    val Default: MioStyleKit = MioStyleKit(
-        id = DEFAULT_ID,
-        label = "Mio 默认风格",
-        description = "拼合圆角分组、可折叠顶栏与分层投影",
-        pageLayout = PageLayoutMode.Simple,
-        shapes = MioStyleShapes(
-            smallCorner = 8.dp,
-            mediumCorner = Dimens.editorFieldCorner,
-            largeCorner = 16.dp,
-            groupOuterCorner = Dimens.cardGroupCorner,
-            groupInnerCorner = Dimens.cardGroupInnerCorner,
-            groupItemSpacing = Dimens.cardGroupItemSpacing,
-        ),
+object MioStyleKits {
+    const val ID_CLASSIC: String = EffectSettings.DEFAULT_STYLE_KIT_ID
+    const val ID_FLOATING: String = "mio_floating"
+    const val DEFAULT_ID: String = ID_CLASSIC
+
+    val Classic: MioStyleKit = MioStyleKit(
+        id = ID_CLASSIC,
+        label = "经典简洁",
+        description = "经典折叠顶栏、拼合圆角分组与分层投影",
+        pageChrome = MioPageChrome.Classic,
+        shapes = DefaultShapes,
         slotTopology = DefaultSlotTopology,
     )
 
-    val builtIn: List<MioStyleKit> = listOf(Default)
+    val Floating: MioStyleKit = MioStyleKit(
+        id = ID_FLOATING,
+        label = "沉浸悬浮",
+        description = "透明悬浮大标题、全出血穿行顶栏与分层投影",
+        pageChrome = MioPageChrome.Floating,
+        shapes = DefaultShapes,
+        slotTopology = DefaultSlotTopology,
+    )
 
-    fun resolve(
-        id: String = DEFAULT_ID,
-        pageLayout: PageLayoutMode = PageLayoutMode.Simple,
-    ): MioStyleKit {
-        val base = builtIn.firstOrNull { it.id == id } ?: Default
-        return if (base.pageLayout == pageLayout) base else base.copy(pageLayout = pageLayout)
-    }
+    val Default: MioStyleKit = Classic
+
+    val builtIn: List<MioStyleKit> = listOf(Classic, Floating)
+
+    fun resolve(id: String = DEFAULT_ID): MioStyleKit =
+        builtIn.firstOrNull { it.id == id } ?: Default
 }
 
 val LocalMioStyleKit = staticCompositionLocalOf { MioStyleKits.Default }
 
 @Composable
-fun rememberMioStyleKit(
-    styleKitId: String,
-    pageLayoutMode: PageLayoutMode,
-): MioStyleKit = remember(styleKitId, pageLayoutMode) {
-    MioStyleKits.resolve(id = styleKitId, pageLayout = pageLayoutMode)
-}
+fun rememberMioStyleKit(styleKitId: String): MioStyleKit =
+    remember(styleKitId) { MioStyleKits.resolve(id = styleKitId) }

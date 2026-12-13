@@ -40,8 +40,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.rememberSurfaceEngine
 import com.mine.mio.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.mio.core.domain.session.HistoryPage
 import com.mine.mio.core.domain.session.SessionConfigOwner
@@ -124,8 +122,6 @@ internal fun ChatScaffoldContent(
 
     CompositionLocalProvider(
         LocalComposerGlass provides composerGlass,
-        // 表面引擎：全局三档材质模式页面级注入一次，消息树/输入栏/顶栏/菜单全树读 LocalSurfaceEngine
-        LocalSurfaceEngine provides rememberSurfaceEngine(composer.surfaceStyleMode),
     ) {
         Box {
             var bottomBarHeightPx by remember { mutableIntStateOf(0) }

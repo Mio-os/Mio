@@ -25,12 +25,12 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
-import com.mine.mio.core.model.PageLayoutMode
+import com.mine.mio.core.designsystem.theme.style.MioPageChrome
 
 // 设置页内容内大标题的额外左缩进（外层已含 pageSideInset 16dp，加 4dp 对齐 SettingsTabsPage 的 20dp）
 private val ScrollableLargeTitleExtraStart = 4.dp
 
-// 设置页统一骨架：按当前骨相 LocalMioStyleKit.pageLayout 在简洁（折叠顶栏）与进阶（透明悬浮顶栏）间分流。
+// 设置页统一骨架：按当前骨相 LocalMioStyleKit.pageChrome 在经典折叠顶栏与透明悬浮顶栏间分流。
 @Composable
 fun SettingsPage(
     title: String,
@@ -41,7 +41,7 @@ fun SettingsPage(
     collapsible: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    if (LocalMioStyleKit.current.pageLayout == PageLayoutMode.Simple) {
+    if (LocalMioStyleKit.current.pageChrome == MioPageChrome.Classic) {
         SimpleSettingsPage(title, onBack, bottomBar, topBarActions, contentScrollable, collapsible, content)
         return
     }

@@ -15,7 +15,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.model.SurfaceStyleMode
+import com.mine.mio.core.model.SurfacePackRecipes
 import dev.chrisbanes.haze.rememberHazeState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -72,7 +72,7 @@ class StaticBlurredBackdropTest {
             setPassthroughTint()
         }
         var insideGlass = false
-        val engine = SurfaceEngine(SurfaceStyleMode.Glass)
+        val engine = SurfaceEngine(SurfacePackRecipes.Glass)
         compose.setContent {
             MioTheme {
                 val haze = rememberHazeState()

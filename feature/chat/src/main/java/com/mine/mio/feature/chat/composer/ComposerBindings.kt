@@ -7,7 +7,6 @@ import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.SessionConfig
-import com.mine.mio.core.model.SurfaceStyleMode
 import com.mine.mio.core.model.ThinkingConfig
 import com.mine.mio.feature.chat.navigation.SessionConfigTarget
 import dev.chrisbanes.haze.HazeState
@@ -19,8 +18,6 @@ data class ComposerBindings(
     val modelName: String = "",
     val permissions: PermissionControls? = null,
     val hazeState: HazeState? = null,
-    // 全局表面材质模式（纯色 / 质感 / 玻璃）
-    val surfaceStyleMode: SurfaceStyleMode = SurfaceStyleMode.Texture,
     val messageAnimation: Boolean = false,
     // 当前模型级思考配置（模型页拥有；聊天面板只读展示 + 快捷切档）。
     val thinking: ThinkingConfig = ThinkingConfig(),

@@ -9,11 +9,9 @@ import com.mine.mio.core.model.CustomFontGroup
 import com.mine.mio.core.model.CustomTheme
 import com.mine.mio.core.model.EffectSettings
 import com.mine.mio.core.model.FontSettings
-import com.mine.mio.core.model.PageLayoutMode
 import com.mine.mio.core.model.PreferenceSettings
 import com.mine.mio.core.model.SidebarMode
 import com.mine.mio.core.model.SurfacePackRecipe
-import com.mine.mio.core.model.SurfaceStyleMode
 import com.mine.mio.core.model.ThemeSettings
 import com.mine.mio.core.model.UserProfile
 import com.mine.mio.core.domain.repository.SettingsRepository
@@ -82,10 +80,6 @@ class SettingsRepositoryImpl(
         settingsDataStore.setStyleKitId(id)
     }
 
-    override suspend fun setSurfaceStyleMode(mode: SurfaceStyleMode) {
-        settingsDataStore.setSurfaceStyleMode(mode)
-    }
-
     override suspend fun setSurfacePackId(id: String) {
         settingsDataStore.setSurfacePackId(id)
     }
@@ -100,10 +94,6 @@ class SettingsRepositoryImpl(
 
     override suspend fun setSidebarMode(mode: SidebarMode) {
         settingsDataStore.setSidebarMode(mode)
-    }
-
-    override suspend fun setPageLayoutMode(mode: PageLayoutMode) {
-        settingsDataStore.setPageLayoutMode(mode)
     }
 
     override suspend fun setScrollBounce(enabled: Boolean) {

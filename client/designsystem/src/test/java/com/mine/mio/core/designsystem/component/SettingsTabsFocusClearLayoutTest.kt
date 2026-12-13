@@ -21,7 +21,6 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.MioStyleKits
-import com.mine.mio.core.model.PageLayoutMode
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -43,7 +42,7 @@ class SettingsTabsFocusClearLayoutTest {
         var focused = false
         var selectedTab by mutableIntStateOf(1)
         compose.setContent {
-            MioTheme(styleKit = MioStyleKits.resolve(pageLayout = PageLayoutMode.Advanced)) {
+            MioTheme(styleKit = MioStyleKits.Floating) {
                 SettingsTabsPage(
                     title = "ComfyUI",
                     onBack = {},
@@ -79,7 +78,7 @@ class SettingsTabsFocusClearLayoutTest {
         var focused = false
         var selectedTab by mutableIntStateOf(1)
         compose.setContent {
-            MioTheme(styleKit = MioStyleKits.resolve(pageLayout = PageLayoutMode.Simple)) {
+            MioTheme(styleKit = MioStyleKits.Classic) {
                 SettingsTabsPage(
                     title = "设置页",
                     onBack = {},

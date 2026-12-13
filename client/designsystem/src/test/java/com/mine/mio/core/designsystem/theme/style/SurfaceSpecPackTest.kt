@@ -2,7 +2,7 @@ package com.mine.mio.core.designsystem.theme.style
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.model.SurfaceStyleMode
+import com.mine.mio.core.model.SurfacePackRecipes
 import dev.chrisbanes.haze.blur.HazeBlurStyle
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -76,10 +76,10 @@ class SurfaceSpecPackTest {
     }
 
     @Test
-    fun `选择器 - 按三档模式翻包`() {
-        assertEquals(plain, surfaceSpecPack(SurfaceStyleMode.Plain))
-        assertEquals(texture, surfaceSpecPack(SurfaceStyleMode.Texture))
-        assertEquals(glass, surfaceSpecPack(SurfaceStyleMode.Glass))
+    fun `单轨编译器 - 按三套内置配方产包`() {
+        assertEquals(plain, buildSurfaceSpecPack(SurfacePackRecipes.Clean, allowGlass = false))
+        assertEquals(texture, buildSurfaceSpecPack(SurfacePackRecipes.Grain, allowGlass = false))
+        assertEquals(glass, buildSurfaceSpecPack(SurfacePackRecipes.Glass, allowGlass = true))
     }
 
     @Test

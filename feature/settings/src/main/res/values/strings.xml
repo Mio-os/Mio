@@ -50,8 +50,9 @@
     <string name="settings_item_font_weight">字体粗细</string>
     <string name="settings_item_effect_avatar_surge">消息生成头像涌动</string>
     <string name="settings_item_effect_animation">消息生成周期动态动画</string>
+    <string name="settings_sub_style_surface">风格与材质</string>
     <string name="settings_item_layout_style_kit">界面风格</string>
-    <string name="settings_item_layout_style_kit_desc">控制圆角、分组几何、骨架形态与空间投影</string>
+    <string name="settings_item_layout_style_kit_desc">控制顶栏骨架、圆角分组几何与空间投影</string>
     <string name="settings_item_effect_surface_style">页面材质</string>
     <string name="settings_item_effect_surface_style_desc">内置与自定义材质包，统一控制气泡与卡片质感</string>
     <string name="settings_surface_pack_title">表面材质包</string>
@@ -72,10 +73,6 @@
     <string name="settings_item_surface_style_plain">纯色</string>
     <string name="settings_item_surface_style_texture">质感</string>
     <string name="settings_item_surface_style_glass">玻璃</string>
-    <string name="settings_item_layout_page_mode">导航模式</string>
-    <string name="settings_item_layout_page_mode_desc">简洁为折叠，进阶为透明</string>
-    <string name="settings_item_layout_page_mode_simple">简洁</string>
-    <string name="settings_item_layout_page_mode_advanced">进阶</string>
     <string name="settings_item_effect_scroll_bounce">滚动回弹</string>
     <string name="settings_item_effect_scroll_bounce_desc">关闭等于硬边界，开启等于弹性回弹</string>
     <string name="settings_item_effect_sidebar_mode">侧边栏模式</string>
@@ -366,7 +363,7 @@
     <string name="settings_logcat_desc">捕获进程级应用数据</string>
 
     <!-- 偏好设置 desc（每个 item 下面一行解释；顶部分组大气泡 desc） -->
-    <string name="settings_group_visual_desc">配色、字体与动效</string>
+    <string name="settings_group_visual_desc">风格、材质、配色、字体与动效</string>
     <string name="settings_group_chat_desc">消息渲染、显示与行为</string>
     <string name="settings_group_layout_desc">组件的形式以及布局方式</string>
     <string name="settings_group_general_desc">应用与启动行为</string>

@@ -115,10 +115,7 @@ class MainActivity : ComponentActivity() {
             val effectSettings by settingsRepository.effectSettings.collectAsStateWithLifecycle(
                 initialValue = settingsRepository.effectSettingsSnapshot(),
             )
-            val styleKit = rememberMioStyleKit(
-                styleKitId = effectSettings.styleKitId,
-                pageLayoutMode = effectSettings.pageLayoutMode,
-            )
+            val styleKit = rememberMioStyleKit(styleKitId = effectSettings.styleKitId)
             MioTheme(
                 themeId = themeSettings.themeId,
                 darkTheme = darkTheme,

@@ -7,11 +7,9 @@ import com.mine.mio.core.model.CustomFontGroup
 import com.mine.mio.core.model.CustomTheme
 import com.mine.mio.core.model.EffectSettings
 import com.mine.mio.core.model.FontSettings
-import com.mine.mio.core.model.PageLayoutMode
 import com.mine.mio.core.model.PreferenceSettings
 import com.mine.mio.core.model.SidebarMode
 import com.mine.mio.core.model.SurfacePackRecipe
-import com.mine.mio.core.model.SurfaceStyleMode
 import com.mine.mio.core.model.ThemeSettings
 import com.mine.mio.core.model.UserProfile
 import kotlinx.coroutines.flow.Flow
@@ -78,9 +76,6 @@ interface SettingsRepository : UserProfileRepository {
     // 设置全局界面骨相风格包 id
     suspend fun setStyleKitId(id: String) = Unit
 
-    // 设置全局表面材质模式（纯色 / 质感 / 玻璃）
-    suspend fun setSurfaceStyleMode(mode: SurfaceStyleMode) = Unit
-
     // 设置当前激活的表面材质包 id（内置与自定义包共用单轨 ID）
     suspend fun setSurfacePackId(id: String) = Unit
 
@@ -92,9 +87,6 @@ interface SettingsRepository : UserProfileRepository {
 
     // 设置侧边栏模式（覆盖 Overlay / 挤压 Push）
     suspend fun setSidebarMode(mode: SidebarMode)
-
-    // 设置公共骨架导航样式（简洁 Simple / 进阶 Advanced）
-    suspend fun setPageLayoutMode(mode: PageLayoutMode) = Unit
 
     // 滚动回弹开关（默认关 = 硬边界）
     suspend fun setScrollBounce(enabled: Boolean)

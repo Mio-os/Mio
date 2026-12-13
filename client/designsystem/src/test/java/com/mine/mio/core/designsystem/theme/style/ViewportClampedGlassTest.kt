@@ -13,7 +13,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.model.SurfaceStyleMode
+import com.mine.mio.core.model.SurfacePackRecipes
 import dev.chrisbanes.haze.rememberHazeState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -103,7 +103,7 @@ class ViewportClampedGlassTest {
 
     @Test
     fun viewportClampedGlassSurfaceProvidesInsideGlassAndRendersTallContent() {
-        val engine = SurfaceEngine(SurfaceStyleMode.Glass)
+        val engine = SurfaceEngine(SurfacePackRecipes.Glass)
         var insideGlassObserved = false
         compose.setContent {
             MioTheme {
@@ -131,7 +131,7 @@ class ViewportClampedGlassTest {
 
     @Test
     fun giantBubbleExceedingCompose262kConstraintsCeilingDoesNotCrash() {
-        val engine = SurfaceEngine(SurfaceStyleMode.Glass)
+        val engine = SurfaceEngine(SurfacePackRecipes.Glass)
         compose.setContent {
             MioTheme {
                 val haze = rememberHazeState()

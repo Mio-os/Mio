@@ -65,7 +65,7 @@ internal fun rememberComposerBindings(
     onSlashCommandClick: (com.mine.mio.core.domain.command.SlashCommand, String) -> Unit = { _, _ -> },
 ): ComposerBindings = remember(
     viewModel, notifyGate, modelName, permissions, thinking, contextRing, hazeState,
-    effectSettings.surfaceStyleMode, effectSettings.messageAnimation, sessionId,
+    effectSettings.messageAnimation, sessionId,
     assistants, currentAssistant, onMountAssistant, onHomeClick,
     chatModels, currentModelId, onModelSelect, onOpenSessionConfig, onOpenSessionMemory,
     onOpenSessionAutomation, voice, slashCommands, onSlashCommandClick,
@@ -74,7 +74,6 @@ internal fun rememberComposerBindings(
         modelName = modelName,
         permissions = permissions,
         hazeState = hazeState,
-        surfaceStyleMode = effectSettings.surfaceStyleMode,
         messageAnimation = effectSettings.messageAnimation,
         thinking = thinking,
         contextRing = contextRing,

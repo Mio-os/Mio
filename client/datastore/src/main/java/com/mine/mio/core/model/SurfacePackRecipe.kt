@@ -34,12 +34,6 @@ data class SurfacePackRecipe(
     /** 出厂内置包标记（内置包不可删除，可一键复制改版） */
     val builtIn: Boolean = false,
 ) {
-    fun toSurfaceStyleMode(): SurfaceStyleMode = when (baseKind) {
-        SurfaceBaseKind.Solid -> SurfaceStyleMode.Plain
-        SurfaceBaseKind.Grain -> SurfaceStyleMode.Texture
-        SurfaceBaseKind.Glass -> SurfaceStyleMode.Glass
-    }
-
     /** 入口归一校验：将配方参数钳位至安全可读区间，并按基底类型归零无效光学通道。 */
     fun normalized(fallbackId: String = id): SurfacePackRecipe {
         val cleanId = id.trim().ifEmpty { fallbackId }
@@ -111,18 +105,6 @@ object SurfacePackRecipes {
     val builtIn: List<SurfacePackRecipe> = listOf(Clean, Grain, Glass)
 
     fun isBuiltIn(id: String): Boolean = id == ID_CLEAN || id == ID_GRAIN || id == ID_GLASS
-
-    fun idForMode(mode: SurfaceStyleMode): String = when (mode) {
-        SurfaceStyleMode.Plain -> ID_CLEAN
-        SurfaceStyleMode.Texture -> ID_GRAIN
-        SurfaceStyleMode.Glass -> ID_GLASS
-    }
-
-    fun forMode(mode: SurfaceStyleMode): SurfacePackRecipe = when (mode) {
-        SurfaceStyleMode.Plain -> Clean
-        SurfaceStyleMode.Texture -> Grain
-        SurfaceStyleMode.Glass -> Glass
-    }
 
     fun resolve(
         packId: String,

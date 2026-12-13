@@ -13,11 +13,9 @@ import com.mine.mio.core.model.CustomFontGroup
 import com.mine.mio.core.model.CustomTheme
 import com.mine.mio.core.model.EffectSettings
 import com.mine.mio.core.model.FontSettings
-import com.mine.mio.core.model.PageLayoutMode
 import com.mine.mio.core.model.SidebarMode
 import com.mine.mio.core.model.SurfacePackRecipe
 import com.mine.mio.core.model.SurfacePackRecipes
-import com.mine.mio.core.model.SurfaceStyleMode
 import com.mine.mio.core.model.ThemeSettings
 import com.mine.mio.core.model.UserProfile
 import kotlinx.coroutines.flow.Flow
@@ -42,9 +40,7 @@ class SettingsDataStore(
     private val keyStyleKitId = stringPreferencesKey("style_kit_id")
     private val keySurfacePackId = stringPreferencesKey("surface_pack_id")
     private val keyCustomSurfacePacks = stringPreferencesKey("custom_surface_packs")
-    private val keySurfaceStyleMode = stringPreferencesKey("surface_style_mode")
     private val keySidebarMode = stringPreferencesKey("sidebar_mode")
-    private val keyPageLayoutMode = stringPreferencesKey("page_layout_mode")
     private val keyProfileName = stringPreferencesKey("user_name")
     private val keyProfileAvatar = stringPreferencesKey("user_avatar_ref")
     private val keyProfilePersona = stringPreferencesKey("user_persona")
@@ -97,9 +93,6 @@ class SettingsDataStore(
     suspend fun deleteCustomTheme(id: String) = customThemeStore.delete(id)
 
     val effectSettings: Flow<EffectSettings> = store.data.map { prefs ->
-        val legacyMode = prefs[keySurfaceStyleMode]
-            ?.let { runCatching { SurfaceStyleMode.valueOf(it) }.getOrNull() }
-            ?: SurfaceStyleMode.Texture
         val customPacks = prefs[keyCustomSurfacePacks]
             ?.let { raw ->
                 runCatching { json.decodeFromString<List<SurfacePackRecipe>>(raw) }.getOrNull()
@@ -107,7 +100,7 @@ class SettingsDataStore(
             ?.map { it.copy(builtIn = false).normalized() }
             ?: emptyList()
         val rawPackId = prefs[keySurfacePackId]?.takeIf { it.isNotBlank() }
-            ?: SurfacePackRecipes.idForMode(legacyMode)
+            ?: SurfacePackRecipes.DEFAULT_ID
         val activePack = SurfacePackRecipes.resolve(rawPackId, customPacks)
         EffectSettings(
             avatarSurge = prefs[keyAvatarSurge] ?: true,
@@ -117,13 +110,9 @@ class SettingsDataStore(
                 ?: EffectSettings.DEFAULT_STYLE_KIT_ID,
             surfacePackId = activePack.id,
             customSurfacePacks = customPacks,
-            surfaceStyleMode = activePack.toSurfaceStyleMode(),
             sidebarMode = prefs[keySidebarMode]
                 ?.let { runCatching { SidebarMode.valueOf(it) }.getOrNull() }
                 ?: SidebarMode.Overlay,
-            pageLayoutMode = prefs[keyPageLayoutMode]
-                ?.let { runCatching { PageLayoutMode.valueOf(it) }.getOrNull() }
-                ?: PageLayoutMode.Simple,
         )
     }.onEach { effectMirror.write(it) }
 
@@ -145,13 +134,6 @@ class SettingsDataStore(
         store.edit { prefs -> prefs[keyStyleKitId] = id }
     }
 
-    suspend fun setSurfaceStyleMode(mode: SurfaceStyleMode) {
-        store.edit { prefs ->
-            prefs[keySurfaceStyleMode] = mode.name
-            prefs[keySurfacePackId] = SurfacePackRecipes.idForMode(mode)
-        }
-    }
-
     suspend fun setSurfacePackId(id: String) {
         store.edit { prefs ->
             val customPacks = prefs[keyCustomSurfacePacks]
@@ -161,7 +143,6 @@ class SettingsDataStore(
                 ?: emptyList()
             val resolved = SurfacePackRecipes.resolve(id, customPacks)
             prefs[keySurfacePackId] = resolved.id
-            prefs[keySurfaceStyleMode] = resolved.toSurfaceStyleMode().name
         }
     }
 
@@ -183,7 +164,6 @@ class SettingsDataStore(
             }
             prefs[keyCustomSurfacePacks] = json.encodeToString(next)
             prefs[keySurfacePackId] = normalized.id
-            prefs[keySurfaceStyleMode] = normalized.toSurfaceStyleMode().name
         }
     }
 
@@ -198,17 +178,12 @@ class SettingsDataStore(
             prefs[keyCustomSurfacePacks] = json.encodeToString(next)
             if (prefs[keySurfacePackId] == id) {
                 prefs[keySurfacePackId] = SurfacePackRecipes.DEFAULT_ID
-                prefs[keySurfaceStyleMode] = SurfacePackRecipes.Grain.toSurfaceStyleMode().name
             }
         }
     }
 
     suspend fun setSidebarMode(mode: SidebarMode) {
         store.edit { prefs -> prefs[keySidebarMode] = mode.name }
-    }
-
-    suspend fun setPageLayoutMode(mode: PageLayoutMode) {
-        store.edit { prefs -> prefs[keyPageLayoutMode] = mode.name }
     }
 
     val userProfile: Flow<UserProfile> = store.data.map { prefs ->

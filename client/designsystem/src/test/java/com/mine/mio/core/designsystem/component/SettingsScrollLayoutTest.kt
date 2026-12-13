@@ -32,7 +32,6 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.MioStyleKits
-import com.mine.mio.core.model.PageLayoutMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -273,7 +272,7 @@ class SettingsScrollLayoutTest {
 
     private fun setAdvancedContent(content: @Composable () -> Unit) {
         compose.setContent {
-            MioTheme(styleKit = MioStyleKits.resolve(pageLayout = PageLayoutMode.Advanced)) {
+            MioTheme(styleKit = MioStyleKits.Floating) {
                 content()
             }
         }
