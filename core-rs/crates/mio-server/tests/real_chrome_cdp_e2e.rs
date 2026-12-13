@@ -364,3 +364,62 @@ async fn real_chrome_cdp_full_lifecycle_and_cookie_persistence() {
     assert!(!final_close.is_error);
     let _ = std::fs::remove_dir_all(&data_dir);
 }
+
+#[tokio::test]
+async fn reclaims_stale_orphan_chrome_holding_profile_lock() {
+    let Some(chrome_bin) = mio_platform_desktop::detect_chrome_binary() else {
+        eprintln!("[skip] 未检测到本机 Chrome/Edge，跳过孤儿锁自愈 E2E。");
+        return;
+    };
+    let dir = test_scratch_dir("mio-cdp-orphan-lock");
+    let profile_dir = dir.join("browser_profile");
+    std::fs::create_dir_all(&profile_dir).unwrap();
+
+    // 故意用外部裸进程拉起一个不写 .mio-cdp.pid 的无头 Chrome，模拟旧版强制结束后的孤儿僵尸进程锁死 lockfile
+    let mut orphan = std::process::Command::new(&chrome_bin)
+        .args([
+            "--headless=new",
+            "--remote-debugging-port=0",
+            &format!("--user-data-dir={}", profile_dir.display()),
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--no-sandbox",
+            "--disable-gpu-sandbox",
+            "about:blank",
+        ])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .expect("spawn orphan chrome");
+
+    // 等待孤儿 Chrome 锁定 lockfile
+    let lock_deadline = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < lock_deadline
+        && !mio_platform_desktop::cdp_guard::is_profile_locked(&profile_dir)
+    {
+        tokio::time::sleep(Duration::from_millis(80)).await;
+    }
+
+    let http = reqwest::Client::builder()
+        .no_proxy()
+        .connect_timeout(Duration::from_millis(500))
+        .timeout(Duration::from_secs(10))
+        .build()
+        .unwrap();
+    let cfg = CdpLaunchConfig {
+        binary: chrome_bin,
+        profile_dir: profile_dir.clone(),
+        visible: false,
+    };
+
+    // spawn_chrome_cdp 必须自动识别并回收孤儿 Chrome，成功启动而不报退出码 21
+    let mut handle = spawn_chrome_cdp(&cfg, &http)
+        .await
+        .expect("spawn_chrome_cdp must auto-reclaim stale orphan profile lock");
+    assert!(handle.debug_base_url.starts_with("http://127.0.0.1:"));
+    handle.shutdown().await;
+    let _ = orphan.kill();
+    let _ = orphan.wait();
+    let _ = std::fs::remove_dir_all(&dir);
+}

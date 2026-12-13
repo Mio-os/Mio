@@ -9,10 +9,12 @@ pub mod clipboard;
 pub mod dpapi;
 pub mod dpi;
 pub mod input;
+pub mod job;
 pub mod screenshot;
 pub mod uia;
 
 pub use dpapi::{protect_bytes, unprotect_bytes};
+pub use job::ChildJobGuard;
 
 #[cfg(target_os = "windows")]
 mod backend {

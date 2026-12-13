@@ -7,6 +7,10 @@
 //! - 全程以真实墙上时钟（15s）限时，子进程提前退出立即中止并返回退出码与 `stderr` 摘要；
 //! - 关闭与 `Drop` 时优先发送 CDP `Browser.close` 刷盘 Cookie，再按进程树兜底清理杜绝僵尸进程。
 
+use crate::cdp_guard::{
+    attach_process_job, clear_owner_pid, is_profile_in_use_exit, is_profile_locked,
+    kill_process_tree, reclaim_stale_profile_holders, write_owner_pid, ProcessJobGuard,
+};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::json;
 use std::path::{Path, PathBuf};
@@ -31,8 +35,10 @@ pub struct CdpProcessHandle {
     pub browser_ws_url: Option<String>,
     pub visible: bool,
     pub user_agent: Option<String>,
+    profile_dir: Option<PathBuf>,
     child: Option<Child>,
     pid: Option<u32>,
+    _job: Option<ProcessJobGuard>,
 }
 
 impl CdpProcessHandle {
@@ -43,8 +49,10 @@ impl CdpProcessHandle {
             browser_ws_url: None,
             visible: false,
             user_agent: None,
+            profile_dir: None,
             child: None,
             pid: None,
+            _job: None,
         }
     }
 
@@ -86,6 +94,10 @@ impl CdpProcessHandle {
         }
         let _ = child.start_kill();
         let _ = tokio::time::timeout(Duration::from_secs(2), child.wait()).await;
+        self._job.take();
+        if let Some(dir) = &self.profile_dir {
+            clear_owner_pid(dir);
+        }
     }
 }
 
@@ -99,6 +111,10 @@ impl Drop for CdpProcessHandle {
                 }
                 let _ = child.start_kill();
             }
+        }
+        self._job.take();
+        if let Some(dir) = &self.profile_dir {
+            clear_owner_pid(dir);
         }
     }
 }
@@ -165,23 +181,52 @@ struct SpawnAttemptError {
 
 /// 启动托管浏览器进程并等待 CDP 调试端点就绪（15s 真实墙上时钟上限，零盲等）。
 ///
-/// 优先使用 Chromium 完整默认沙箱启动；若在受限宿主机上下文（如桌面壳子进程、受限 WindowStation）
-/// 遭遇 `0x80000003`（`SBOX_ERROR_CANNOT_CREATE_WINSTATION`）等沙箱初始化崩溃，自动带
-/// `--no-sandbox --disable-gpu-sandbox` 秒级回退重试一次。
+/// 1. 启动前自动检测并回收占用同一 `profile_dir` 的历史孤儿浏览器进程（防止退出码 21 `RESULT_CODE_PROFILE_IN_USE`）；
+/// 2. 优先使用 Chromium 完整默认沙箱启动；若在受限宿主机上下文（如桌面壳子进程）遭遇
+///    `0x80000003`（`SBOX_ERROR_CANNOT_CREATE_WINSTATION`）等沙箱初始化崩溃，自动带
+///    `--no-sandbox --disable-gpu-sandbox` 秒级回退重试；
+/// 3. 若仍遇退出码 `21`（配置目录被占），定点回收孤儿进程后再重试一次。
 pub async fn spawn_chrome_cdp(
     cfg: &CdpLaunchConfig,
     http: &reqwest::Client,
 ) -> Result<CdpProcessHandle, String> {
+    if is_profile_locked(&cfg.profile_dir) {
+        reclaim_stale_profile_holders(&cfg.profile_dir).await;
+    }
     match spawn_chrome_once(cfg, http, false).await {
         Ok(handle) => Ok(handle),
+        Err(first) if is_profile_in_use_exit(first.exit_code) => {
+            tracing::warn!("Chrome 报告配置目录被占用（退出码 21），回收残留孤儿进程后重试");
+            reclaim_stale_profile_holders(&cfg.profile_dir).await;
+            match spawn_chrome_once(cfg, http, false).await {
+                Ok(h) => Ok(h),
+                Err(second) if is_sandbox_init_crash(second.exit_code, &second.message) => {
+                    spawn_chrome_once(cfg, http, true).await.map_err(|third| third.message)
+                }
+                Err(second) => Err(second.message),
+            }
+        }
         Err(first) if is_sandbox_init_crash(first.exit_code, &first.message) => {
             tracing::warn!(
                 exit_code = ?first.exit_code,
                 "Chrome 默认沙箱初始化失败，自动以 --no-sandbox 回退重试"
             );
-            spawn_chrome_once(cfg, http, true)
-                .await
-                .map_err(|second| format!("{}；沙箱回退重试仍失败：{}", first.message, second.message))
+            if is_profile_locked(&cfg.profile_dir) {
+                reclaim_stale_profile_holders(&cfg.profile_dir).await;
+            }
+            match spawn_chrome_once(cfg, http, true).await {
+                Ok(h) => Ok(h),
+                Err(second) if is_profile_in_use_exit(second.exit_code) => {
+                    tracing::warn!("沙箱回退重试遇退出码 21（配置目录被占用），回收孤儿进程后再重试");
+                    reclaim_stale_profile_holders(&cfg.profile_dir).await;
+                    spawn_chrome_once(cfg, http, true)
+                        .await
+                        .map_err(|third| format!("{}；回收孤儿锁后重试仍失败：{}", first.message, third.message))
+                }
+                Err(second) => {
+                    Err(format!("{}；沙箱回退重试仍失败：{}", first.message, second.message))
+                }
+            }
         }
         Err(first) => Err(first.message),
     }
@@ -219,6 +264,10 @@ async fn spawn_chrome_once(
         exit_code: None,
     })?;
     let pid = child.id();
+    let job = pid.and_then(attach_process_job);
+    if let Some(p) = pid {
+        write_owner_pid(&cfg.profile_dir, p);
+    }
 
     let stderr = child.stderr.take().ok_or_else(|| SpawnAttemptError {
         message: "无法捕获浏览器 stderr 输出通道。".to_string(),
@@ -343,8 +392,10 @@ async fn spawn_chrome_once(
         browser_ws_url: Some(ws_url),
         visible: cfg.visible,
         user_agent,
+        profile_dir: Some(cfg.profile_dir.clone()),
         child: Some(child),
         pid,
+        _job: job,
     })
 }
 
@@ -418,9 +469,14 @@ fn summarize_stderr(raw: &str) -> String {
 }
 
 fn format_early_exit(code: Option<i32>, stderr_buf: &str, profile_dir: &Path) -> String {
-    let code_str = code
-        .map(|c| c.to_string())
-        .unwrap_or_else(|| "unknown".to_string());
+    let code_str = match code {
+        Some(WIN_STATUS_BREAKPOINT_CODE) => {
+            format!("{WIN_STATUS_BREAKPOINT_CODE}（Chromium 沙箱初始化受限）")
+        }
+        Some(21) => "21（配置目录被另一浏览器进程独占锁定）".to_string(),
+        Some(c) => c.to_string(),
+        None => "unknown".to_string(),
+    };
     let summary = summarize_stderr(stderr_buf);
     if summary.is_empty() {
         format!(
@@ -474,31 +530,6 @@ pub fn ws_to_http_base(ws_url: &str) -> Option<String> {
         return None;
     }
     Some(format!("{scheme}{authority}"))
-}
-
-/// 跨平台清理 Chromium 进程树，杜绝 GPU/Renderer/Crashpad 孤儿进程。
-fn kill_process_tree(pid: u32) {
-    #[cfg(target_os = "windows")]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        let _ = std::process::Command::new("taskkill")
-            .args(["/PID", &pid.to_string(), "/T", "/F"])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .creation_flags(CREATE_NO_WINDOW)
-            .status();
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        let _ = std::process::Command::new("kill")
-            .args(["-9", &pid.to_string()])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
-    }
 }
 
 /// 跨桌面平台自动探测已安装的 Chrome / Edge / Chromium 二进制。
