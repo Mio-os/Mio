@@ -1,17 +1,23 @@
 import { useEffect, useRef, useState } from "react";
 import type { AdvancedImageProfile, AdvancedImageProtocol } from "@/api/configTypes";
 import type { ComfyWorkflow } from "@/api/creationTypes";
-import { CardGroup } from "@/designsystem/components/CardGroup";
-import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
-import { EmptyState } from "@/designsystem/components/EmptyState";
-import { EntityIcon } from "@/designsystem/components/EntityIcon";
-import { IconButton } from "@/designsystem/components/IconButton";
-import { ListRow } from "@/designsystem/components/ListRow";
-import { ModalDialog } from "@/designsystem/components/ModalDialog";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { useNodeStore } from "@/store/nodeStore";
-import { FIELD_CLS, FieldLabel, GHOST_BTN_CLS, PRIMARY_BTN_CLS, StatusBanner } from "@/designsystem";
+import {
+  CardGroup,
+  ConfirmDialog,
+  DANGER_BTN_CLS,
+  DetailPanelHeader,
+  EmptyState,
+  EntityIcon,
+  FIELD_CLS,
+  FieldLabel,
+  GHOST_BTN_CLS,
+  ListRow,
+  MasterDetailLayout,
+  PRIMARY_BTN_CLS,
+  StatusBanner,
+} from "@/designsystem";
 import { DisconnectedCard } from "@/shared/node/DisconnectedCard";
+import { useNodeStore } from "@/store/nodeStore";
 
 const IMAGE_PROTOCOLS: {
   value: AdvancedImageProtocol;
@@ -55,7 +61,7 @@ interface ImageProvidersSectionProps {
   createSignal: number;
 }
 
-/** 提供商分栏 2：图像生成渠道（直连 `/creation/image-profiles`，配置独立隔离）。 */
+/** 提供商分栏 2：图像生成渠道（主从双栏原位编辑，彻底取消模态弹窗）。 */
 export function ImageProvidersSection({ createSignal }: ImageProvidersSectionProps) {
   const client = useNodeStore((s) => s.client);
   const [list, setList] = useState<AdvancedImageProfile[]>([]);
@@ -69,27 +75,50 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
   const [error, setError] = useState<string | null>(null);
   const lastSignalRef = useRef(createSignal);
 
-  async function reload() {
+  async function selectProfile(item: AdvancedImageProfile) {
     if (!client) return;
-    setList(await client.listImageProfiles());
+    const access = await client.getImageProfileAccess(item.id).catch(() => null);
+    const mergedProfile = access?.profile ? { ...item, ...access.profile } : { ...item };
+    setComfyMsg(null);
+    setComfyGraphJson(
+      mergedProfile.workflow ? JSON.stringify(mergedProfile.workflow, null, 2) : "{}",
+    );
+    setDraft({ profile: mergedProfile, apiKey: access?.apiKey ?? "" });
+    setNotice(null);
+    setError(null);
+  }
+
+  async function reload(preferId?: string | null) {
+    if (!client) return;
+    const data = await client.listImageProfiles();
+    setList(data);
+    const targetId = preferId === undefined ? draft?.profile.id : preferId;
+    const matched = data.find((x) => x.id === targetId) ?? data[0] ?? null;
+    if (matched) {
+      await selectProfile(matched);
+    } else {
+      setDraft(null);
+    }
   }
 
   useEffect(() => {
     setError(null);
     setNotice(null);
     if (!client) return;
-    reload().catch((e) => setError(String(e)));
+    reload(null).catch((e) => setError(String(e)));
   }, [client]);
 
   useEffect(() => {
     if (createSignal > lastSignalRef.current) {
       setError(null);
       setNotice(null);
+      setComfyMsg(null);
+      setComfyGraphJson("{}");
       setDraft({
         profile: {
           id: `img-${Date.now()}`,
           name: "",
-          baseUrl: "",
+          baseUrl: "https://api.openai.com/v1",
           wireId: "",
           aspectRatio: "1:1",
           protocol: "OPENAI_IMAGES",
@@ -105,17 +134,7 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
 
   const protoMeta =
     IMAGE_PROTOCOLS.find((p) => p.value === draft?.profile.protocol) ?? IMAGE_PROTOCOLS[0];
-
-  async function openEdit(item: AdvancedImageProfile) {
-    if (!client) return;
-    const access = await client.getImageProfileAccess(item.id).catch(() => null);
-    const mergedProfile = access?.profile ? { ...item, ...access.profile } : { ...item };
-    setComfyMsg(null);
-    setComfyGraphJson(
-      mergedProfile.workflow ? JSON.stringify(mergedProfile.workflow, null, 2) : "{}",
-    );
-    setDraft({ profile: mergedProfile, apiKey: access?.apiKey ?? "" });
-  }
+  const isSaved = Boolean(draft && list.some((x) => x.id === draft.profile.id));
 
   async function handleFetchComfyDefs() {
     if (!client || !draft) return;
@@ -192,8 +211,7 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
         { ...draft.profile, name: draft.profile.name.trim(), workflow: nextWorkflow },
         draft.apiKey.trim(),
       );
-      setDraft(null);
-      await reload();
+      await reload(draft.profile.id);
       setNotice("图像渠道已保存");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -203,59 +221,60 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3.5">
       <StatusBanner error={error} notice={notice} />
-      <CardGroup title={`图像生成渠道（${list.length}）`} padding="list" divided>
-        {list.length === 0 ? (
-          <EmptyState className="py-8" />
-        ) : (
-          list.map((item) => (
-            <ListRow
-              key={item.id}
-              appearance="grouped"
-              stopTrailingPropagation
-              onClick={() => void openEdit(item)}
-              leading={<EntityIcon name={item.name} brandType="provider" size={34} />}
-              title={item.name}
-              badge={
-                <span className="rounded-full bg-[var(--mio-accent-soft)]/70 px-2 py-0.5 text-[10.5px] font-medium text-[var(--mio-accent-soft-fg)]">
-                  {item.protocol}
-                </span>
-              }
-              subtitle={
-                <span className="font-mono">
-                  {item.wireId || "默认模型"} · {item.aspectRatio}
-                </span>
-              }
-              trailing={
-                <IconButton
-                  label="删除图像渠道"
-                  size="sm"
-                  danger
-                  onClick={() => setDeleteTarget(item)}
-                >
-                  <AppIcons.Delete className="h-3.5 w-3.5" />
-                </IconButton>
-              }
-            />
-          ))
-        )}
-      </CardGroup>
 
-      <ModalDialog open={draft !== null} onClose={() => setDraft(null)} maxWidthClass="max-w-[520px]">
-        {draft && (
-          <>
-            <div className="flex h-[52px] items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
-              <span className="text-[15px] font-semibold text-[var(--mio-text)]">图像生成渠道</span>
-              <IconButton label="关闭" size="sm" onClick={() => setDraft(null)}>
-                <AppIcons.Close className="h-4 w-4" />
-              </IconButton>
-            </div>
-            <div className="flex flex-col gap-3.5 p-5">
+      <MasterDetailLayout
+        listTitle={`图像渠道（${list.length}）`}
+        listEmpty={list.length === 0}
+        listContent={list.map((item) => (
+          <ListRow
+            key={item.id}
+            appearance="grouped"
+            active={draft?.profile.id === item.id}
+            onClick={() => void selectProfile(item)}
+            leading={<EntityIcon name={item.name} brandType="provider" size={32} />}
+            title={item.name}
+            subtitle={
+              <span className="font-mono">
+                {item.protocol} · {item.aspectRatio}
+              </span>
+            }
+          />
+        ))}
+        detailContent={
+          !draft ? (
+            <CardGroup title="图像渠道配置">
+              <EmptyState className="py-10" />
+            </CardGroup>
+          ) : (
+            <CardGroup bodyClassName="flex flex-col gap-3.5">
+              <DetailPanelHeader
+                leading={
+                  <EntityIcon
+                    name={draft.profile.name.trim() || draft.profile.protocol}
+                    brandType="provider"
+                    size={38}
+                  />
+                }
+                title={draft.profile.name.trim() || "新建图像生成渠道"}
+                subtitle={<span className="font-mono">{draft.profile.protocol}</span>}
+                actions={
+                  isSaved ? (
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTarget(draft.profile)}
+                      className={DANGER_BTN_CLS}
+                    >
+                      删除渠道
+                    </button>
+                  ) : undefined
+                }
+              />
+
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <FieldLabel label="名称">
                   <input
-                    autoFocus
                     value={draft.profile.name}
                     onChange={(e) =>
                       setDraft({ ...draft, profile: { ...draft.profile, name: e.target.value } })
@@ -266,10 +285,11 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
                 <FieldLabel label="生图协议">
                   <select
                     value={draft.profile.protocol}
-                    disabled={list.some((x) => x.id === draft.profile.id)}
+                    disabled={isSaved}
                     onChange={(e) => {
                       const nextProto = e.target.value as AdvancedImageProtocol;
-                      const meta = IMAGE_PROTOCOLS.find((x) => x.value === nextProto) ?? IMAGE_PROTOCOLS[0];
+                      const meta =
+                        IMAGE_PROTOCOLS.find((x) => x.value === nextProto) ?? IMAGE_PROTOCOLS[0];
                       setDraft({
                         ...draft,
                         profile: {
@@ -381,7 +401,7 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
                     </div>
                   </div>
                   <textarea
-                    rows={3}
+                    rows={4}
                     value={comfyGraphJson}
                     onChange={(e) => setComfyGraphJson(e.target.value)}
                     placeholder='{"1": {"class_type": "..."}}'
@@ -393,23 +413,20 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
                 </div>
               )}
 
-              <div className="flex justify-end gap-2 pt-1">
-                <button type="button" onClick={() => setDraft(null)} className={GHOST_BTN_CLS}>
-                  取消
-                </button>
+              <div className="flex justify-end gap-2 border-t border-[var(--mio-border)]/60 pt-3">
                 <button
                   type="button"
                   disabled={busy || !draft.profile.name.trim()}
                   onClick={() => void handleSave()}
                   className={PRIMARY_BTN_CLS}
                 >
-                  保存
+                  保存图像渠道
                 </button>
               </div>
-            </div>
-          </>
-        )}
-      </ModalDialog>
+            </CardGroup>
+          )
+        }
+      />
 
       <ConfirmDialog
         open={deleteTarget !== null}
@@ -425,8 +442,8 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
           const target = deleteTarget;
           setDeleteTarget(null);
           await client.deleteImageProfile(target.id);
-          await reload();
-          setNotice(`已删除图像渠道：${target.name}`);
+          await reload(null);
+          setNotice("图像渠道已删除");
         }}
       />
     </div>

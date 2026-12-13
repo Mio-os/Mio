@@ -1,18 +1,24 @@
 import { useEffect, useRef, useState } from "react";
 import type { TtsPlaybackMode, VoiceProfile, VoiceProtocol } from "@/api/configTypes";
 import type { GeminiVoice } from "@/api/runtimeTypes";
-import { CardGroup } from "@/designsystem/components/CardGroup";
-import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
-import { EmptyState } from "@/designsystem/components/EmptyState";
-import { EntityIcon } from "@/designsystem/components/EntityIcon";
-import { IconButton } from "@/designsystem/components/IconButton";
-import { ListRow } from "@/designsystem/components/ListRow";
-import { ModalDialog } from "@/designsystem/components/ModalDialog";
-import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { useNodeStore } from "@/store/nodeStore";
-import { FIELD_CLS, FieldLabel, GHOST_BTN_CLS, PRIMARY_BTN_CLS, StatusBanner } from "@/designsystem";
+import {
+  CardGroup,
+  ConfirmDialog,
+  DANGER_BTN_CLS,
+  DetailPanelHeader,
+  EmptyState,
+  EntityIcon,
+  FIELD_CLS,
+  FieldLabel,
+  GHOST_BTN_CLS,
+  ListRow,
+  MasterDetailLayout,
+  PRIMARY_BTN_CLS,
+  StatusBanner,
+  TactileSwitch,
+} from "@/designsystem";
 import { DisconnectedCard } from "@/shared/node/DisconnectedCard";
+import { useNodeStore } from "@/store/nodeStore";
 
 const ASR_PROTOCOLS: { value: VoiceProtocol; label: string }[] = [
   { value: "OpenAICompat", label: "OpenAI 兼容" },
@@ -42,7 +48,7 @@ interface VoiceProvidersSectionProps {
   createSignal: number;
 }
 
-/** 提供商分栏 3 & 4：语音识别 (ASR) / 语音合成 (TTS)，各自独立展示并按 `VoiceKind` 隔离保存。 */
+/** 提供商分栏 3 & 4：语音识别 (ASR) / 语音合成 (TTS)（主从双栏原位编辑，彻底取消弹窗）。 */
 export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSectionProps) {
   const client = useNodeStore((s) => s.client);
   const [allVoices, setAllVoices] = useState<VoiceProfile[]>([]);
@@ -62,7 +68,10 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
   const [error, setError] = useState<string | null>(null);
   const lastSignalRef = useRef(createSignal);
 
-  function openDraft(next: VoiceProfile) {
+  const targetVoiceKind = kind === "asr" ? "ASR" : "TTS";
+  const protocolOptions = kind === "asr" ? ASR_PROTOCOLS : TTS_PROTOCOLS;
+
+  function openDraft(next: VoiceProfile | null) {
     setGeminiVoices([]);
     setRepOpen(false);
     setRepName("");
@@ -86,6 +95,98 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
       setB64(s.includes(",") ? s.slice(s.indexOf(",") + 1) : s);
     };
     reader.readAsDataURL(file);
+  }
+
+  async function reload(preferId?: string | null) {
+    if (!client) return;
+    const list = await client.listVoiceProfiles();
+    setAllVoices(list);
+    const scoped = list.filter((v) => v.kind === targetVoiceKind);
+    const targetId = preferId === undefined ? draft?.id : preferId;
+    const matched = scoped.find((v) => v.id === targetId) ?? scoped[0] ?? null;
+    openDraft(matched ? { ...matched } : null);
+  }
+
+  useEffect(() => {
+    setError(null);
+    setNotice(null);
+    if (!client) return;
+    reload(null).catch((e) => setError(String(e)));
+  }, [client, kind]);
+
+  useEffect(() => {
+    if (createSignal > lastSignalRef.current) {
+      setError(null);
+      setNotice(null);
+      openDraft({
+        id: `voice-${Date.now()}`,
+        name: "",
+        kind: targetVoiceKind,
+        protocol: "OpenAICompat",
+        baseUrl: "",
+        apiKey: "",
+        path: "",
+        model: "",
+        voice: "",
+        instruction: "",
+        format: "mp3",
+        maxCharsPerSegment: 3000,
+        enabled: false,
+        ttsPlaybackMode: "Batch",
+        voiceDisplayName: "",
+      });
+    }
+    lastSignalRef.current = createSignal;
+  }, [createSignal, targetVoiceKind]);
+
+  if (!client) return <DisconnectedCard />;
+
+  const scopedVoices = allVoices.filter((v) => v.kind === targetVoiceKind);
+  const isSaved = Boolean(draft && scopedVoices.some((v) => v.id === draft.id));
+
+  async function persistVoices(nextAll: VoiceProfile[], preferId?: string | null, msg?: string) {
+    if (!client) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await client.saveVoiceProfiles(nextAll);
+      await reload(preferId);
+      if (msg) setNotice(msg);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function handleSave() {
+    if (!draft) return;
+    const cleaned: VoiceProfile = {
+      ...draft,
+      kind: targetVoiceKind,
+      name: draft.name.trim() || draft.model.trim() || draft.protocol,
+    };
+    const exists = allVoices.some((v) => v.id === cleaned.id);
+    const nextAll = exists
+      ? allVoices.map((v) => (v.id === cleaned.id ? cleaned : v))
+      : [...allVoices, cleaned];
+    void persistVoices(
+      nextAll,
+      cleaned.id,
+      `${targetVoiceKind === "ASR" ? "语音识别" : "语音合成"}渠道已保存`,
+    );
+  }
+
+  function handleToggleEnabled(enabled: boolean) {
+    if (!draft) return;
+    setDraft({ ...draft, enabled });
+    if (!isSaved) return;
+    const nextAll = allVoices.map((v) => {
+      if (v.kind !== targetVoiceKind) return v;
+      if (v.id === draft.id) return { ...v, enabled };
+      return enabled ? { ...v, enabled: false } : v;
+    });
+    void persistVoices(nextAll, draft.id);
   }
 
   async function handleFetchGeminiVoices() {
@@ -130,158 +231,72 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
     }
   }
 
-  const targetVoiceKind = kind === "asr" ? "ASR" : "TTS";
-  const protocolOptions = kind === "asr" ? ASR_PROTOCOLS : TTS_PROTOCOLS;
-
-  async function reload() {
-    if (!client) return;
-    setAllVoices(await client.listVoiceProfiles());
-  }
-
-  useEffect(() => {
-    setError(null);
-    setNotice(null);
-    if (!client) return;
-    reload().catch((e) => setError(String(e)));
-  }, [client, kind]);
-
-  useEffect(() => {
-    if (createSignal > lastSignalRef.current) {
-      setError(null);
-      setNotice(null);
-      openDraft({
-        id: `voice-${Date.now()}`,
-        name: "",
-        kind: targetVoiceKind,
-        protocol: "OpenAICompat",
-        baseUrl: "",
-        apiKey: "",
-        path: "",
-        model: "",
-        voice: "",
-        instruction: "",
-        format: "mp3",
-        maxCharsPerSegment: 3000,
-        enabled: false,
-        ttsPlaybackMode: "Batch",
-        voiceDisplayName: "",
-      });
-    }
-    lastSignalRef.current = createSignal;
-  }, [createSignal, targetVoiceKind]);
-
-  if (!client) return <DisconnectedCard />;
-
-  const scopedVoices = allVoices.filter((v) => v.kind === targetVoiceKind);
-
-  async function persistVoices(nextAll: VoiceProfile[], msg?: string) {
-    if (!client) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await client.saveVoiceProfiles(nextAll);
-      await reload();
-      if (msg) setNotice(msg);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function handleSave() {
-    if (!draft) return;
-    const cleaned: VoiceProfile = {
-      ...draft,
-      kind: targetVoiceKind,
-      name: draft.name.trim() || draft.model.trim() || draft.protocol,
-    };
-    const exists = allVoices.some((v) => v.id === cleaned.id);
-    const nextAll = exists
-      ? allVoices.map((v) => (v.id === cleaned.id ? cleaned : v))
-      : [...allVoices, cleaned];
-    setDraft(null);
-    void persistVoices(nextAll, `${targetVoiceKind === "ASR" ? "语音识别" : "语音合成"}渠道已保存`);
-  }
-
-  function handleToggleEnabled(target: VoiceProfile, enabled: boolean) {
-    const nextAll = allVoices.map((v) => {
-      if (v.kind !== targetVoiceKind) return v;
-      if (v.id === target.id) return { ...v, enabled };
-      return enabled ? { ...v, enabled: false } : v;
-    });
-    void persistVoices(nextAll);
-  }
-
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3.5">
       <StatusBanner error={error} notice={notice} />
 
-      <CardGroup
-        title={`${targetVoiceKind === "ASR" ? "语音识别（ASR）渠道" : "语音合成（TTS）渠道"}（${scopedVoices.length}）`}
-        padding="list"
-        divided
-      >
-        {scopedVoices.length === 0 ? (
-          <EmptyState className="py-8" />
-        ) : (
-          scopedVoices.map((v) => (
-            <ListRow
-              key={v.id}
-              appearance="grouped"
-              stopTrailingPropagation
-              onClick={() => openDraft({ ...v })}
-              leading={<EntityIcon name={v.name || v.protocol} brandType="provider" size={34} />}
-              title={v.name || v.model || "未命名"}
-              badge={
-                <span className="rounded-full bg-[var(--mio-accent-soft)]/70 px-2 py-0.5 text-[10.5px] font-medium text-[var(--mio-accent-soft-fg)]">
-                  {v.protocol}
+      <MasterDetailLayout
+        listTitle={`${targetVoiceKind === "ASR" ? "ASR 渠道" : "TTS 渠道"}（${scopedVoices.length}）`}
+        listEmpty={scopedVoices.length === 0}
+        listContent={scopedVoices.map((v) => (
+          <ListRow
+            key={v.id}
+            appearance="grouped"
+            active={draft?.id === v.id}
+            onClick={() => openDraft({ ...v })}
+            leading={<EntityIcon name={v.name || v.protocol} brandType="provider" size={32} />}
+            title={v.name || v.model || "未命名"}
+            badge={
+              v.enabled ? (
+                <span className="rounded-full bg-[var(--mio-accent-soft)]/70 px-1.5 py-0.5 text-[10px] font-medium text-[var(--mio-accent-soft-fg)]">
+                  启用
                 </span>
-              }
-              subtitle={
-                <span className="font-mono">
-                  {v.model || "默认模型"}
-                  {targetVoiceKind === "TTS" && v.voice ? ` · 音色 ${v.voice}` : ""}
-                </span>
-              }
-              trailing={
-                <>
-                  <TactileSwitch
-                    checked={v.enabled}
-                    onChange={(enabled) => handleToggleEnabled(v, enabled)}
-                    label={v.name || v.id}
+              ) : undefined
+            }
+            subtitle={<span className="font-mono">{v.protocol}</span>}
+          />
+        ))}
+        detailContent={
+          !draft ? (
+            <CardGroup title={targetVoiceKind === "ASR" ? "语音识别配置" : "语音合成配置"}>
+              <EmptyState className="py-10" />
+            </CardGroup>
+          ) : (
+            <CardGroup bodyClassName="flex flex-col gap-3.5">
+              <DetailPanelHeader
+                leading={
+                  <EntityIcon
+                    name={draft.name || draft.protocol}
+                    brandType="provider"
+                    size={38}
                   />
-                  <IconButton
-                    label="删除语音渠道"
-                    size="sm"
-                    danger
-                    onClick={() => setDeleteTarget(v)}
-                  >
-                    <AppIcons.Delete className="h-3.5 w-3.5" />
-                  </IconButton>
-                </>
-              }
-            />
-          ))
-        )}
-      </CardGroup>
+                }
+                title={draft.name.trim() || `新建${targetVoiceKind}渠道`}
+                subtitle={<span className="font-mono">{draft.protocol}</span>}
+                actions={
+                  <div className="flex items-center gap-2.5">
+                    <span className="text-[12px] text-[var(--mio-text-muted)]">启用</span>
+                    <TactileSwitch
+                      checked={draft.enabled}
+                      onChange={handleToggleEnabled}
+                      label="启用此语音渠道"
+                    />
+                    {isSaved && (
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget(draft)}
+                        className={DANGER_BTN_CLS}
+                      >
+                        删除
+                      </button>
+                    )}
+                  </div>
+                }
+              />
 
-      <ModalDialog open={draft !== null} onClose={() => setDraft(null)} maxWidthClass="max-w-[540px]">
-        {draft && (
-          <>
-            <div className="flex h-[52px] items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
-              <span className="text-[15px] font-semibold text-[var(--mio-text)]">
-                {targetVoiceKind === "ASR" ? "语音识别渠道" : "语音合成渠道"}
-              </span>
-              <IconButton label="关闭" size="sm" onClick={() => setDraft(null)}>
-                <AppIcons.Close className="h-4 w-4" />
-              </IconButton>
-            </div>
-            <div className="flex max-h-[75vh] flex-col gap-3.5 overflow-y-auto p-5">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <FieldLabel label="名称">
                   <input
-                    autoFocus
                     value={draft.name}
                     onChange={(e) => setDraft({ ...draft, name: e.target.value })}
                     className={FIELD_CLS}
@@ -290,7 +305,9 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
                 <FieldLabel label="语音协议">
                   <select
                     value={draft.protocol}
-                    onChange={(e) => setDraft({ ...draft, protocol: e.target.value as VoiceProtocol })}
+                    onChange={(e) =>
+                      setDraft({ ...draft, protocol: e.target.value as VoiceProtocol })
+                    }
                     className={FIELD_CLS}
                   >
                     {protocolOptions.map((p) => (
@@ -446,7 +463,11 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
                                 accept="audio/*"
                                 className="hidden"
                                 onChange={(e) =>
-                                  pickAudioBase64(e.target.files?.[0], setRepSampleB64, setRepSampleName)
+                                  pickAudioBase64(
+                                    e.target.files?.[0],
+                                    setRepSampleB64,
+                                    setRepSampleName,
+                                  )
                                 }
                               />
                             </label>
@@ -457,7 +478,11 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
                                 accept="audio/*"
                                 className="hidden"
                                 onChange={(e) =>
-                                  pickAudioBase64(e.target.files?.[0], setRepConsentB64, setRepConsentName)
+                                  pickAudioBase64(
+                                    e.target.files?.[0],
+                                    setRepConsentB64,
+                                    setRepConsentName,
+                                  )
                                 }
                               />
                             </label>
@@ -481,18 +506,20 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
                 </>
               )}
 
-              <div className="flex justify-end gap-2 pt-1">
-                <button type="button" onClick={() => setDraft(null)} className={GHOST_BTN_CLS}>
-                  取消
-                </button>
-                <button type="button" disabled={busy} onClick={handleSave} className={PRIMARY_BTN_CLS}>
-                  保存
+              <div className="flex justify-end gap-2 border-t border-[var(--mio-border)]/60 pt-3">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handleSave}
+                  className={PRIMARY_BTN_CLS}
+                >
+                  保存语音渠道
                 </button>
               </div>
-            </div>
-          </>
-        )}
-      </ModalDialog>
+            </CardGroup>
+          )
+        }
+      />
 
       <ConfirmDialog
         open={deleteTarget !== null}
@@ -504,13 +531,12 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
         }
         confirmLabel="删除"
         danger
-        busy={busy}
         onClose={() => setDeleteTarget(null)}
         onConfirm={() => {
           if (!deleteTarget) return;
-          const id = deleteTarget.id;
+          const nextAll = allVoices.filter((v) => v.id !== deleteTarget.id);
           setDeleteTarget(null);
-          void persistVoices(allVoices.filter((x) => x.id !== id), "已删除渠道");
+          void persistVoices(nextAll, null, "语音渠道已删除");
         }}
       />
     </div>
