@@ -12,8 +12,8 @@ import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.designsystem.component.LocalPageLayoutMode
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.MioStyleKits
 import com.mine.mio.core.model.MemoryCategory
 import com.mine.mio.core.model.MemoryFile
 import com.mine.mio.core.model.PageLayoutMode
@@ -38,20 +38,18 @@ class MemoryContentLayoutTest {
         layoutMode: PageLayoutMode = PageLayoutMode.Simple,
     ) {
         compose.setContent {
-            MioTheme {
-                CompositionLocalProvider(LocalPageLayoutMode provides layoutMode) {
-                    AssistantMemoryContent(
-                        title = "角色记忆",
-                        shown = shown,
-                        tab = 0,
-                        onTabSelect = {},
-                        onBack = {},
-                        onFileClick = { },
-                        onAddFile = {},
-                        onMove = { _, _ -> },
-                        onDragFinished = {},
-                    )
-                }
+            MioTheme(styleKit = MioStyleKits.resolve(pageLayout = layoutMode)) {
+                AssistantMemoryContent(
+                    title = "角色记忆",
+                    shown = shown,
+                    tab = 0,
+                    onTabSelect = {},
+                    onBack = {},
+                    onFileClick = { },
+                    onAddFile = {},
+                    onMove = { _, _ -> },
+                    onDragFinished = {},
+                )
             }
         }
         compose.waitForIdle()

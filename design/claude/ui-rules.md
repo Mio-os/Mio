@@ -1,7 +1,7 @@
 # Mio UI 开发规范
 
 > 本文件分为两块：**§1 全平台通用 UI 铁律**（Android 与桌面端共用）与 **§2 Android Compose 细则**。
-> 桌面端 React / Tailwind / 11 条架构门禁见 [desktop/AGENTS.md](../../desktop/AGENTS.md)。
+> 桌面端 React / Tailwind / 17 条架构门禁见 [desktop/AGENTS.md](../../desktop/AGENTS.md)。
 > **验收分工**：改完 UI 默认交付代码、机器验证与简明验收清单，由用户自行检验；仅在用户明确要求时接管实测。
 
 ---
@@ -19,6 +19,9 @@
 4. **同类页面共用同一套组件**：禁止同一视觉语义在不同页面手搓样式不一的副本；列表气泡、设置项、选择器、输入框全站统一口径。
 5. **组件放置「两次法则」**：只被 1 个 feature 用留在内部；≥ 2 个 feature 复用时才上提至公共设计系统（Android `client:designsystem` / Desktop `src/designsystem/`）。
 6. **配置页无双编辑入口**：详情页即配置页（就地改/分栏改），禁止列表→详情→再跳第二张重复表单页。
+7. **三层正交外观架构与零造假铁律**：
+   - 双端共享 **骨相（StyleKit）× 面料（SurfacePack）× 色彩（ColorTheme）** 三层正交模型：骨相管几何圆角/外壳骨架/动效与槽位空间拓扑（`elevation` + `translucency`），面料只管纯光学质感（模糊/颗粒/描边），合成器纯函数零特判合并（Desktop `composeSurfacePack` / Android `composeSurfaceSpec`）。
+   - **禁止任何造假**：严禁假抽象（不被真实渲染消费的字段或枚举）、假接口、假数据（如"敬请期待"禁用占位卡）与假逻辑（写而不读的死 CSS 变量或空转分支）。
 
 ---
 

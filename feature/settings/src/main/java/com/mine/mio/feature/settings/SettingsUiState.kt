@@ -5,6 +5,7 @@ import com.mine.mio.core.model.ChatBackgroundSettings
 import com.mine.mio.core.model.ColorMode
 import com.mine.mio.core.model.CustomFontGroup
 import com.mine.mio.core.model.CustomTheme
+import com.mine.mio.core.model.EffectSettings
 import com.mine.mio.core.model.FontSettings
 import com.mine.mio.core.model.PageLayoutMode
 import com.mine.mio.core.model.SidebarMode
@@ -24,9 +25,10 @@ data class SettingsUiState(
     val fontWeight: Int = FontSettings.DEFAULT_FONT_WEIGHT,
     // 聊天背景外观偏好（多图切换 + 渐变 + 不透明度）
     val chatBackground: ChatBackgroundSettings = ChatBackgroundSettings(),
-    // 特效与布局：头像涌动 + 消息过渡动画 + 页面材质 + 侧边栏模式 + 导航模式
+    // 特效与布局：头像涌动 + 消息过渡动画 + 界面风格骨相 + 页面材质 + 侧边栏模式 + 导航模式
     val avatarSurge: Boolean = true,
     val messageAnimation: Boolean = true,
+    val styleKitId: String = EffectSettings.DEFAULT_STYLE_KIT_ID,
     val surfaceStyleMode: SurfaceStyleMode = SurfaceStyleMode.Texture,
     val sidebarMode: SidebarMode = SidebarMode.Overlay,
     val pageLayoutMode: PageLayoutMode = PageLayoutMode.Simple,

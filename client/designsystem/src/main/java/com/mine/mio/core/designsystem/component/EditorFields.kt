@@ -28,7 +28,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.theme.Dimens
-import com.mine.mio.core.designsystem.theme.EditorFieldShape
+import com.mine.mio.core.designsystem.theme.editorFieldShape
 import com.mine.mio.core.designsystem.theme.MioTheme
 
 // 编辑表单三件套：世界书条目 / 预设条目 / 正则脚本编辑器共用；
@@ -125,7 +125,7 @@ fun EditorTextField(
             isError = isError,
             supportingText = supportingText,
             trailingIcon = trailingIcon,
-            shape = EditorFieldShape,
+            shape = editorFieldShape(),
             colors = resolvedColors,
         )
     } else {
@@ -175,7 +175,7 @@ fun EditorDropdownField(
             modifier = modifier
                 .fillMaxWidth()
                 .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
-            shape = EditorFieldShape,
+            shape = editorFieldShape(),
             colors = editorFieldColors(),
         )
         ExposedDropdownMenu(

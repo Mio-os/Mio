@@ -28,10 +28,10 @@ import com.mine.mio.core.browser.BrowserSession
 import com.mine.mio.core.domain.repository.ClientActivityRepository
 import com.mine.mio.core.domain.repository.SettingsRepository
 import com.mine.mio.core.designsystem.component.LocalColdStartReady
-import com.mine.mio.core.designsystem.component.LocalPageLayoutMode
 import com.mine.mio.core.designsystem.diagnostics.WindowFrameMetricsProbe
 import java.util.concurrent.atomic.AtomicBoolean
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.rememberMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.rememberSurfaceEngine
 import com.mine.mio.feature.chat.ChatSessionNavigator
 import com.mine.mio.feature.logcat.CrashFallbackScreen
@@ -111,9 +111,13 @@ class MainActivity : ComponentActivity() {
                     isAppearanceLightNavigationBars = !darkTheme
                 }
             }
-            // 滚动回弹开关（同步快照 ⇒ 首帧即真值，不闪）
+            // 滚动回弹开关与骨相/面料配置（同步快照 ⇒ 首帧即真值，不闪）
             val effectSettings by settingsRepository.effectSettings.collectAsStateWithLifecycle(
                 initialValue = settingsRepository.effectSettingsSnapshot(),
+            )
+            val styleKit = rememberMioStyleKit(
+                styleKitId = effectSettings.styleKitId,
+                pageLayoutMode = effectSettings.pageLayoutMode,
             )
             MioTheme(
                 themeId = themeSettings.themeId,
@@ -121,8 +125,9 @@ class MainActivity : ComponentActivity() {
                 dynamicColor = themeSettings.dynamicColor,
                 customThemes = themeSettings.customThemes,
                 scrollBounce = effectSettings.scrollBounce,
+                styleKit = styleKit,
             ) {
-                // 根层注入：全局页面材质（纯色 / 质感 / 玻璃）、公共骨架导航样式与冷启动首帧就绪回调
+                // 根层注入：三层正交表面引擎（面料 × 骨相拓扑）与冷启动首帧就绪回调
                 val markColdStartReady = remember {
                     {
                         if (coldStartReady.compareAndSet(false, true)) {
@@ -131,8 +136,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 CompositionLocalProvider(
-                    LocalSurfaceEngine provides rememberSurfaceEngine(effectSettings.surfaceStyleMode),
-                    LocalPageLayoutMode provides effectSettings.pageLayoutMode,
+                    LocalSurfaceEngine provides rememberSurfaceEngine(effectSettings.surfaceStyleMode, styleKit),
                     LocalColdStartReady provides markColdStartReady,
                 ) {
                     // TTFD 官方对齐：等冷启首内容帧就绪（或 600ms 兜底）并提交后再报 reportFullyDrawn，同时释放后台杂活闸门

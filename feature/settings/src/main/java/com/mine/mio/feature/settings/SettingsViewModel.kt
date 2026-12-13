@@ -61,6 +61,7 @@ class SettingsViewModel(
             chatBackground = visual.background,
             avatarSurge = effect.avatarSurge,
             messageAnimation = effect.messageAnimation,
+            styleKitId = effect.styleKitId,
             surfaceStyleMode = effect.surfaceStyleMode,
             sidebarMode = effect.sidebarMode,
             pageLayoutMode = effect.pageLayoutMode,
@@ -146,6 +147,12 @@ class SettingsViewModel(
     fun onMessageAnimationToggle(enabled: Boolean) {
         viewModelScope.launch {
             settingsRepository.setMessageAnimation(enabled)
+        }
+    }
+
+    fun onStyleKitSelect(id: String) {
+        viewModelScope.launch {
+            settingsRepository.setStyleKitId(id)
         }
     }
 

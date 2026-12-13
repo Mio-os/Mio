@@ -1,14 +1,17 @@
 package com.mine.mio.core.designsystem.theme.style
 
+import com.mine.mio.core.model.PageLayoutMode
 import com.mine.mio.core.model.SurfaceStyleMode
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-// 引擎解析契约：Plain 恒落纯色包，Texture 恒落质感包，Glass 有采样源走玻璃包、无采样源落质感兜底
+// 引擎合成契约：Plain 恒落纯色包，Texture 恒落质感包，Glass 仅当槽位拓扑允许透光且采样源在位时走玻璃包；
+// 投影高度严格由 MioStyleKit.slotTopology 统一合成（与桌面端 composeSurfacePack 同构）。
 class SurfaceEnginePackTest {
 
     @Test
-    fun `specFor 按三档模式与采样源索引内置包`() {
+    fun `specFor 按三档模式与采样源索引内置包并叠加骨相投影`() {
         val plain = SurfaceEngine(mode = SurfaceStyleMode.Plain)
         assertEquals(
             surfaceSpecPack(SurfaceStyleMode.Plain)[SurfaceSlot.Composer],
@@ -31,14 +34,41 @@ class SurfaceEnginePackTest {
     }
 
     @Test
-    fun `specFor 全槽位一致索引`() {
-        val engine = SurfaceEngine(mode = SurfaceStyleMode.Glass)
+    fun `specFor 全槽位一致按骨相拓扑合成透光与投影`() {
+        val kit = MioStyleKits.Default
+        val engine = SurfaceEngine(mode = SurfaceStyleMode.Glass, styleKit = kit)
         SurfaceSlot.entries.forEach { slot ->
-            assertEquals(
-                surfaceSpecPack(SurfaceStyleMode.Glass)[slot],
-                engine.specFor(slot, hasGlassBackdrop = true),
-                "槽位 $slot 玻璃包索引不一致",
-            )
+            val expected = composeSurfaceSpec(slot, SurfaceStyleMode.Glass, hasGlassBackdrop = true, styleKit = kit)
+            assertEquals(expected, engine.specFor(slot, hasGlassBackdrop = true), "槽位 $slot 合成不一致")
+            assertEquals(kit.topologyFor(slot).elevation.dp, expected.elevationDp, "槽位 $slot 投影必须来自骨相拓扑")
         }
+        // 底栏与提示条投影由骨相拓扑直接产出
+        assertEquals(6f, engine.specFor(SurfaceSlot.BottomBar, hasGlassBackdrop = false).elevationDp)
+        assertEquals(3f, engine.specFor(SurfaceSlot.SnackbarSuccess, hasGlassBackdrop = false).elevationDp)
+    }
+
+    @Test
+    fun `修改骨相拓扑为 Opaque 与 None 时无需特判即可自动退化为非模糊实底零投影`() {
+        val flatBubbleKit = MioStyleKits.Default.copy(
+            slotTopology = MioStyleKits.Default.slotTopology + (
+                SurfaceSlot.AssistantBubble to SurfaceSlotTopology(
+                    elevation = SurfaceElevation.None,
+                    translucency = SurfaceTranslucency.Opaque,
+                )
+            ),
+        )
+        val engine = SurfaceEngine(mode = SurfaceStyleMode.Glass, styleKit = flatBubbleKit)
+        val spec = engine.specFor(SurfaceSlot.AssistantBubble, hasGlassBackdrop = true)
+        assertEquals(0f, spec.elevationDp)
+        assertTrue(spec.effects.none { it is EffectSpec.Glass }, "Opaque 槽位严禁产出 Glass 模糊效果")
+        assertEquals(surfaceSpecPack(SurfaceStyleMode.Texture)[SurfaceSlot.AssistantBubble], spec)
+    }
+
+    @Test
+    fun `MioStyleKits 默认骨相覆盖全部 13 槽位且未知 id 安全回退默认`() {
+        assertEquals(SurfaceSlot.entries.toSet(), MioStyleKits.Default.slotTopology.keys)
+        val resolved = MioStyleKits.resolve(id = "unknown_id", pageLayout = PageLayoutMode.Advanced)
+        assertEquals(MioStyleKits.DEFAULT_ID, resolved.id)
+        assertEquals(PageLayoutMode.Advanced, resolved.pageLayout)
     }
 }

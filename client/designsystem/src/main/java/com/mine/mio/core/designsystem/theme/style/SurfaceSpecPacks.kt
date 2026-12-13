@@ -48,18 +48,16 @@ private fun plainSpec(tint: ColorSpec) = SurfaceSpec(
     ),
 )
 
-// 语义提示条槽（质感 / 玻璃）：ExtendColors 档1 底 + 颗粒 + 档2 同系描边 + 3dp 投影
+// 语义提示条槽（质感 / 玻璃）：ExtendColors 档1 底 + 颗粒 + 档2 同系描边（投影由骨相拓扑统一合成）
 private fun textureSnackbarSpec(bg: ColorSpec, border: ColorSpec) = SurfaceSpec(
     fill = FillSpec.Solid(bg),
     effects = listOf(EffectSpec.Grain(GrainAlpha, GrainTextures.softNoise)),
     stroke = StrokeSpec(Dimens.snackbarGlassBorderWidth.value, border),
-    elevationDp = Dimens.snackbarElevation.value,
 )
 
-// 语义提示条槽（纯色）：ExtendColors 档1 纯底 + 3dp 投影（无颗粒无描边）
+// 语义提示条槽（纯色）：ExtendColors 档1 纯底（无颗粒无描边，投影由骨相拓扑统一合成）
 private fun plainSnackbarSpec(bg: ColorSpec) = SurfaceSpec(
     fill = FillSpec.Solid(bg),
-    elevationDp = Dimens.snackbarElevation.value,
 )
 
 // 悬浮导航/胶囊槽（质感）：surfaceContainer 实底 + 颗粒 + 发丝描边

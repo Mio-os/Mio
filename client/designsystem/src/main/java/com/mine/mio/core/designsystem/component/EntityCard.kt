@@ -36,6 +36,7 @@ import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.LocalDarkMode
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
 import com.mine.mio.core.designsystem.theme.style.SurfaceFill
 import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
@@ -130,7 +131,7 @@ fun EntityCard(
     }
 }
 
-// 成组模式圆角派发：未成组走默认 medium(12dp)；成组走 CardGroup 同款 20dp 外圆角 / 4dp 内圆角（按下微扩全圆角）
+// 成组模式圆角派发：未成组走骨相 MaterialTheme.shapes.medium；成组走骨相拼合外/内圆角（按下微扩全圆角）
 @Composable
 private fun rememberEntityCardShape(
     grouped: Boolean,
@@ -139,13 +140,14 @@ private fun rememberEntityCardShape(
     interactionSource: MutableInteractionSource,
 ): Shape {
     if (!grouped) return MaterialTheme.shapes.medium
+    val shapes = LocalMioStyleKit.current.shapes
     val isPressed by interactionSource.collectIsPressedAsState()
     val topCorner by animateDpAsState(
-        targetValue = if (isPressed || isFirst) Dimens.cardGroupCorner else Dimens.cardGroupInnerCorner,
+        targetValue = if (isPressed || isFirst) shapes.groupOuterCorner else shapes.groupInnerCorner,
         label = "EntityCardTopCorner",
     )
     val bottomCorner by animateDpAsState(
-        targetValue = if (isPressed || isLast) Dimens.cardGroupCorner else Dimens.cardGroupInnerCorner,
+        targetValue = if (isPressed || isLast) shapes.groupOuterCorner else shapes.groupInnerCorner,
         label = "EntityCardBottomCorner",
     )
     return RoundedCornerShape(

@@ -35,7 +35,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
-import com.mine.mio.core.designsystem.theme.EditorFieldShape
+import com.mine.mio.core.designsystem.theme.editorFieldShape
 import com.mine.mio.core.designsystem.theme.MioTheme
 
 // 光标跟随输入框——全项目多行输入的标准公共组件（基于 TextFieldState API）：
@@ -50,7 +50,7 @@ fun CursorFollowTextField(
     modifier: Modifier = Modifier,
     minLines: Int = 3,
     maxLines: Int = 10,
-    shape: Shape = EditorFieldShape,
+    shape: Shape = editorFieldShape(),
     placeholder: String? = null,
     labelStyle: TextStyle? = null,
     textStyle: TextStyle = MaterialTheme.typography.bodyLarge,
@@ -200,7 +200,7 @@ internal fun SingleLineEditorTextField(
         trailingIcon = trailingIcon,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         outputTransformation = outputTransformation,
-        shape = EditorFieldShape,
+        shape = editorFieldShape(),
         colors = colors,
     )
 }

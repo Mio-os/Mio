@@ -74,6 +74,9 @@ interface SettingsRepository : UserProfileRepository {
     // 设置消息生成周期动态动画开关
     suspend fun setMessageAnimation(enabled: Boolean)
 
+    // 设置全局界面骨相风格包 id
+    suspend fun setStyleKitId(id: String) = Unit
+
     // 设置全局表面材质模式（纯色 / 质感 / 玻璃）
     suspend fun setSurfaceStyleMode(mode: SurfaceStyleMode) = Unit
 

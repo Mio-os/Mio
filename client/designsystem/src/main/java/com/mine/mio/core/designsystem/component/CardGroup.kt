@@ -23,6 +23,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 
 // 分组气泡公共 API 面：DSL 标注 + CardGroupScope + CardGroup 容器；
 // 实现件在 CardGroupEntries.kt（同包 internal，拆文件只为过 300 行文件闸）
@@ -66,9 +67,10 @@ fun CardGroup(
     modifier: Modifier = Modifier,
     title: (@Composable () -> Unit)? = null,
     titleAction: (@Composable () -> Unit)? = null,
-    outerCorner: Dp = Dimens.cardGroupCorner,
+    outerCorner: Dp = LocalMioStyleKit.current.shapes.groupOuterCorner,
     content: CardGroupScope.() -> Unit,
 ) {
+    val shapes = LocalMioStyleKit.current.shapes
     val scope = CardGroupScopeImpl()
     scope.content()
 
@@ -107,7 +109,7 @@ fun CardGroup(
                 is CardGroupEntry.Expandable -> CardGroupExpandableListItem(item = entry.item, isFirst = isFirst, isLast = isLast, outerCorner = outerCorner)
             }
             if (index != scope.entries.lastIndex && entry !is CardGroupEntry.Header) {
-                Spacer(modifier = Modifier.height(Dimens.cardGroupItemSpacing))
+                Spacer(modifier = Modifier.height(shapes.groupItemSpacing))
             }
         }
     }

@@ -77,6 +77,10 @@ class SettingsRepositoryImpl(
         settingsDataStore.setMessageAnimation(enabled)
     }
 
+    override suspend fun setStyleKitId(id: String) {
+        settingsDataStore.setStyleKitId(id)
+    }
+
     override suspend fun setSurfaceStyleMode(mode: SurfaceStyleMode) {
         settingsDataStore.setSurfaceStyleMode(mode)
     }
