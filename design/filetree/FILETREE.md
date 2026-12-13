@@ -153,8 +153,8 @@ MineChat/
 | 目录 / Crate | 职责 | 关键入口 |
 |---|---|---|
 | `platforms/android`（`mio-platform-android`） | Android 专属 Rust 平台插头：单通道 `AndroidBridgeDispatcher` 对接 Kotlin Keystore、WebView 浏览器、18 件设备操控、Jetpack V8 JS 沙箱与 `workenv.proot` 动态能力 | `lib.rs`、`bridge.rs` |
-| `platforms/desktop`（`mio-platform-desktop`） | 桌面三端（Windows / macOS / Linux）通用平台插头：Node `--permission` 沙箱、`tokio-tungstenite` 持久长连接 CDP 浏览器（无头/`reveal` 可见窗、Shadow DOM 视觉光标与 `Input.dispatchMouseEvent` 真实可信点击、持久化 `<data_dir>/browser_profile`、`stderr`+`DevToolsActivePort` 秒级启动与进程树清理），并在 Windows 编译目标下自动挂载 `mio-platform-windows` 与 DPAPI 主密钥保护器 | `lib.rs`、`cdp_browser.rs`、`cdp_process.rs`、`cdp_cursor.rs` |
-| `platforms/windows`（`mio-platform-windows`） | Windows 专属纯原生 Win32/COM 平台插头（零 PowerShell 冷启）：`PrintWindow(PW_RENDERFULLCONTENT)` 后台遮挡窗截屏、`IUIAutomation` 不抢焦 `InvokePattern`/`ValuePattern`、`PostMessageW` 后台键鼠投递、Per-Monitor DPI V2 GDI 截屏、`SendInput` 键鼠、可见窗口/进程管理、无损剪贴板及 DPAPI `CryptProtectData` 主密钥封装（非 Windows 目标零开销空编） | `lib.rs`、`background.rs`、`uia.rs`、`screenshot.rs`、`input.rs`、`apps.rs`、`clipboard.rs`、`dpapi.rs`、`dpi.rs` |
+| `platforms/desktop`（`mio-platform-desktop`） | 桌面三端（Windows / macOS / Linux）通用平台插头：Node `--permission` 沙箱、`tokio-tungstenite` 持久长连接 CDP 浏览器（无头/`reveal` 可见窗、Shadow DOM 视觉光标与 `Input.dispatchMouseEvent` 真实可信点击、持久化 `<data_dir>/browser_profile`、`stderr`+`DevToolsActivePort` 秒级启动、退出码 `21` 孤儿配置锁探测/精准回收与进程树清理），并在 Windows 编译目标下自动挂载 `mio-platform-windows` 与 DPAPI 主密钥保护器 | `lib.rs`、`cdp_browser.rs`、`cdp_process.rs`、`cdp_guard.rs`、`cdp_cursor.rs` |
+| `platforms/windows`（`mio-platform-windows`） | Windows 专属纯原生 Win32/COM 平台插头（零 PowerShell 冷启）：Win32 Job Object（`KILL_ON_JOB_CLOSE` 防宿主机强杀遗留孤儿进程）、`PrintWindow(PW_RENDERFULLCONTENT)` 后台遮挡窗截屏、`IUIAutomation` 不抢焦 `InvokePattern`/`ValuePattern`、`PostMessageW` 后台键鼠投递、Per-Monitor DPI V2 GDI 截屏、`SendInput` 键鼠、可见窗口/进程管理、无损剪贴板及 DPAPI `CryptProtectData` 主密钥封装（非 Windows 目标零开销空编） | `lib.rs`、`job.rs`、`background.rs`、`uia.rs`、`screenshot.rs`、`input.rs`、`apps.rs`、`clipboard.rs`、`dpapi.rs`、`dpi.rs` |
 
 ---
 
