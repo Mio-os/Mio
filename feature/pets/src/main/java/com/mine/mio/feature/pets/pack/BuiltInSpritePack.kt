@@ -78,12 +78,13 @@ internal object BuiltInSpritePack {
         }
 
         val lines = if (entry.path == BuiltInGhostCatPath) ghostCatLines else neonCatLines
+        val defaultFacing = if (entry.path == BuiltInGhostCatPath) PetFacing.Left else PetFacing.Right
         return LoadedPetPack(
             entry = entry,
             frameWidth = cellW,
             frameHeight = cellH,
             anchor = PetAnchorRatio(0.5f, 0.89f),
-            defaultFacing = PetFacing.Right,
+            defaultFacing = defaultFacing,
             clips = clips,
             lines = lines,
             contentInsets = measureContentInsets(clips[PetClipId.Idle]?.frames?.firstOrNull()),

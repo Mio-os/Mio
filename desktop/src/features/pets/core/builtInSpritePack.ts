@@ -61,6 +61,7 @@ async function loadBuiltInSpritePack(
   entry: PetPackEntry,
   assetFile: string,
   lines: Partial<Record<PetClipId, string[]>>,
+  defaultFacing: "left" | "right",
 ): Promise<LoadedPetPack> {
   const url = `${import.meta.env.BASE_URL}pet_packs/${assetFile}`;
   const img = await loadHtmlImage(url);
@@ -94,7 +95,7 @@ async function loadBuiltInSpritePack(
     frameWidth: cellW,
     frameHeight: cellH,
     anchor: { x: 0.5, y: 0.89 },
-    defaultFacing: "right",
+    defaultFacing,
     clips,
     declaredClips: CLIP_ROWS.map((r) => r[0]),
     lines,
@@ -110,6 +111,7 @@ export function loadBuiltInNeonCatPack(): Promise<LoadedPetPack> {
     { id: BUILTIN_NEON_CAT_ID, name: BUILTIN_NEON_CAT_NAME, builtIn: true, clipCount: 12, format: "builtin" },
     "neon_cat.webp",
     NEON_CAT_LINES,
+    "right",
   );
 }
 
@@ -118,5 +120,6 @@ export function loadBuiltInGhostCatPack(): Promise<LoadedPetPack> {
     { id: BUILTIN_GHOST_CAT_ID, name: BUILTIN_GHOST_CAT_NAME, builtIn: true, clipCount: 12, format: "builtin" },
     "ghost_cat.webp",
     GHOST_CAT_LINES,
+    "left",
   );
 }
