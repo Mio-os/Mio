@@ -24,6 +24,7 @@ class RustEmbeddedRuntime {
 
     fun start(
         dataDir: File,
+        databasesDir: File? = null,
         nodeName: String = "Mio Android (Rust)",
         explicitToken: String? = null,
         host: String = "127.0.0.1",
@@ -35,8 +36,10 @@ class RustEmbeddedRuntime {
         }
         runCatching {
             dataDir.mkdirs()
+            databasesDir?.mkdirs()
             val res = MioRustNative.startServer(
                 dataDir = dataDir.absolutePath,
+                databasesDir = databasesDir?.absolutePath,
                 nodeName = nodeName,
                 explicitToken = explicitToken,
                 host = host,

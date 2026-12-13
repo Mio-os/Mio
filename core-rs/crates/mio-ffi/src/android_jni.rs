@@ -100,6 +100,7 @@ pub extern "system" fn Java_com_mine_mio_platform_rustcore_MioRustNative_nativeS
     mut env: JNIEnv<'_>,
     _class: JClass<'_>,
     data_dir: JString<'_>,
+    databases_dir: JString<'_>,
     node_name: JString<'_>,
     explicit_token: JString<'_>,
     host: JString<'_>,
@@ -109,6 +110,7 @@ pub extern "system" fn Java_com_mine_mio_platform_rustcore_MioRustNative_nativeS
     let Some(dir_str) = read_opt_jstring(&mut env, data_dir) else {
         return return_json(&mut env, json!({ "ok": false, "error": "dataDir 不能为空" }));
     };
+    let db_dir_opt = read_opt_jstring(&mut env, databases_dir).map(PathBuf::from);
     let name_opt = read_opt_jstring(&mut env, node_name);
     let token_opt = read_opt_jstring(&mut env, explicit_token);
     let host_opt = read_opt_jstring(&mut env, host);
@@ -116,6 +118,7 @@ pub extern "system" fn Java_com_mine_mio_platform_rustcore_MioRustNative_nativeS
 
     let cfg = EmbeddedConfig {
         data_dir: PathBuf::from(dir_str),
+        databases_dir: db_dir_opt,
         node_name: name_opt,
         explicit_token: token_opt,
         host: host_opt,

@@ -153,4 +153,75 @@ mod tests {
             .unwrap();
         assert!(matches!(new_dup, MemoryWriteResult::Conflict { current: Some(_) }));
     }
+
+    #[test]
+    fn knowledge_and_memory_dbs_match_room_v1_and_coexist_with_jvm_fts4_triggers() {
+        let dir = std::env::temp_dir().join(format!("mio_room_parity_{}", uuid::Uuid::new_v4()));
+        let kb_path = dir.join("knowledge.db");
+        let mem_path = dir.join("memory.db");
+
+        // 1. 模拟 JVM Room 先建库并建好 FTS4 表 + 触发器 + 插入一条文档
+        std::fs::create_dir_all(&dir).unwrap();
+        {
+            let conn = rusqlite::Connection::open(&kb_path).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE knowledge_base (id TEXT NOT NULL, name TEXT NOT NULL, embedding_model_id TEXT NOT NULL, rerank_model_id TEXT NOT NULL, top_k INTEGER NOT NULL, threshold REAL NOT NULL, dimensions INTEGER, created_at INTEGER NOT NULL, PRIMARY KEY(id));
+                 CREATE TABLE knowledge_document (id TEXT NOT NULL, kb_id TEXT NOT NULL, name TEXT NOT NULL, mime TEXT NOT NULL, char_count INTEGER NOT NULL, chunk_count INTEGER NOT NULL, status TEXT NOT NULL, fail_reason TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY(id), FOREIGN KEY(kb_id) REFERENCES knowledge_base(id) ON UPDATE NO ACTION ON DELETE CASCADE);
+                 CREATE TABLE knowledge_document_source (doc_id TEXT NOT NULL, part INTEGER NOT NULL, content BLOB NOT NULL, PRIMARY KEY(doc_id, part), FOREIGN KEY(doc_id) REFERENCES knowledge_document(id) ON UPDATE NO ACTION ON DELETE CASCADE);
+                 CREATE TABLE knowledge_chunk (id TEXT NOT NULL, doc_id TEXT NOT NULL, kb_id TEXT NOT NULL, text TEXT NOT NULL, embedding BLOB, model TEXT, dim INTEGER, created_at INTEGER NOT NULL, PRIMARY KEY(id), FOREIGN KEY(doc_id) REFERENCES knowledge_document(id) ON UPDATE NO ACTION ON DELETE CASCADE);
+                 CREATE VIRTUAL TABLE knowledge_chunk_fts USING fts4(chunk_id, kb_id, text, tokenize=unicode61, notindexed=chunk_id, notindexed=kb_id);
+                 CREATE TRIGGER knowledge_chunk_fts_ai AFTER INSERT ON knowledge_chunk BEGIN INSERT INTO knowledge_chunk_fts(chunk_id, kb_id, text) VALUES (new.id, new.kb_id, new.text); END;
+                 CREATE TRIGGER knowledge_chunk_fts_ad AFTER DELETE ON knowledge_chunk BEGIN DELETE FROM knowledge_chunk_fts WHERE chunk_id = old.id; END;
+                 INSERT INTO knowledge_base VALUES ('kb-jvm', 'JVM Base', '', '', 5, 0.3, NULL, 100);
+                 INSERT INTO knowledge_document VALUES ('doc-jvm', 'kb-jvm', 'jvm.txt', 'text/plain', 20, 1, 'READY', '', 100);
+                 INSERT INTO knowledge_chunk VALUES ('chk-jvm', 'doc-jvm', 'kb-jvm', 'Kotlin Room FTS4 shared chunk', NULL, NULL, NULL, 100);",
+            )
+            .unwrap();
+        }
+
+        // 2. Rust 打开同一份 knowledge.db：自动补建独立 FTS5 表，能直接搜到 JVM 写入的文档，且新写入也能触发 FTS4 触发器零报错
+        let ks = KnowledgeStore::open(&kb_path).unwrap();
+        let jvm_hit = ks.search("kb-jvm", "Kotlin", None).unwrap();
+        assert_eq!(jvm_hit.hits.len(), 1);
+        assert!(jvm_hit.hits[0].text.contains("FTS4"));
+
+        ks.import_document_with_embeddings(
+            "kb-jvm",
+            "rust.md",
+            "text/markdown",
+            "Rust FTS5 shared coexistence".as_bytes(),
+            None,
+        )
+        .unwrap();
+        let rust_hit = ks.search("kb-jvm", "coexistence", None).unwrap();
+        assert_eq!(rust_hit.hits.len(), 1);
+
+        // 3. 校验 knowledge.db 与 memory.db 的 Room v1 identity_hash 与 user_version
+        let _ms = MemoryStore::open(&mem_path).unwrap();
+        {
+            let conn = rusqlite::Connection::open(&kb_path).unwrap();
+            let ver: i32 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+            let hash: String = conn
+                .query_row("SELECT identity_hash FROM room_master_table WHERE id = 42", [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(ver, 1);
+            assert_eq!(hash, knowledge_db::KNOWLEDGE_ROOM_IDENTITY_HASH);
+            // 校验 JVM 的 FTS4 表也同步收到了 Rust 写入的分块（经触发器自动维护）
+            let fts4_count: i64 = conn
+                .query_row("SELECT COUNT(*) FROM knowledge_chunk_fts", [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(fts4_count, 2);
+        }
+        {
+            let conn = rusqlite::Connection::open(&mem_path).unwrap();
+            let ver: i32 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+            let hash: String = conn
+                .query_row("SELECT identity_hash FROM room_master_table WHERE id = 42", [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(ver, 1);
+            assert_eq!(hash, memory_db::MEMORY_ROOM_IDENTITY_HASH);
+        }
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

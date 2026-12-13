@@ -1,5 +1,7 @@
 package com.mine.mio.core.knowledge
 
+import androidx.room.Room
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.mine.mio.core.domain.repository.EmbeddingRepository
 import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.domain.repository.ProviderRepository
@@ -11,6 +13,7 @@ import com.mine.mio.core.knowledge.entity.KnowledgeChunkEntity
 import com.mine.mio.core.knowledge.entity.KnowledgeDocumentEntity
 import com.mine.mio.core.knowledge.search.EmbeddingCodec
 import com.mine.mio.core.knowledge.search.FileAnnEngine
+import com.mine.mio.core.knowledge.search.KnowledgeFtsIndex
 import com.mine.mio.core.knowledge.search.VectorCandidateSearch
 import com.mine.mio.core.knowledge.search.ann.AnnIndexStore
 import com.mine.mio.core.knowledge.search.ann.VectorBucket
@@ -19,6 +22,7 @@ import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.Provider
 import com.mine.mio.core.model.ProviderType
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
@@ -167,6 +171,56 @@ class KnowledgeDocumentLifecycleTest {
         val doc = db.knowledgeDocumentDao().getByKb("kb").single { it.name == "错误手册.txt" }
         repo.deleteDocument(doc.id)
         assertTrue(repo.search("kb", "排查 ERR_4042").hits.isEmpty())
+    }
+
+    @Test
+    fun roomKnowledgeDatabaseOpensRustSchemaAndCoexistsWithFts5(@TempDir tempDir: File) = runBlocking {
+        val schemaRs = File("../../core-rs/crates/mio-knowledge/src/knowledge_db.rs")
+        assertTrue(schemaRs.isFile, "knowledge_db.rs not found at ${schemaRs.absolutePath}")
+        val src = schemaRs.readText()
+        val ddlMatch = Regex("""const SCHEMA_SQL: &str = r#"([\s\S]*?)"#;""").find(src)
+        val rustDdl = requireNotNull(ddlMatch?.groupValues?.get(1))
+        val hashMatch = Regex("""KNOWLEDGE_ROOM_IDENTITY_HASH: &str = "([0-9a-f]+)";""").find(src)
+        val rustHash = requireNotNull(hashMatch?.groupValues?.get(1))
+
+        val dbFile = File(tempDir, "rust_created_knowledge.db")
+        val driver = BundledSQLiteDriver()
+        driver.open(dbFile.absolutePath).use { conn ->
+            for (stmt in rustDdl.split(';')) {
+                val trimmed = stmt.trim().lines().filterNot { it.trimStart().startsWith("--") }.joinToString("\n").trim()
+                if (trimmed.isNotEmpty()) {
+                    conn.prepare(trimmed).use { it.step() }
+                }
+            }
+            conn.prepare(
+                "INSERT OR REPLACE INTO room_master_table (id, identity_hash) VALUES (42, '$rustHash')",
+            ).use { it.step() }
+            conn.prepare("PRAGMA user_version = 1").use { it.step() }
+            conn.prepare(
+                "INSERT INTO knowledge_base (id, name, embedding_model_id, rerank_model_id, top_k, threshold, dimensions, created_at) " +
+                    "VALUES ('kb_rust', 'Rust 知识库', '', '', 5, 0.5, NULL, 1000)",
+            ).use { it.step() }
+        }
+
+        val roomDb = Room.databaseBuilder<KnowledgeDatabase>(name = dbFile.absolutePath)
+            .setDriver(driver)
+            .setQueryCoroutineContext(Dispatchers.IO)
+            .addCallback(KnowledgeFtsIndex.callback())
+            .build()
+        try {
+            val base = roomDb.knowledgeBaseDao().getById("kb_rust")
+            assertEquals("Rust 知识库", base?.name)
+            // JVM 写入文档并触发 FTS4 触发器，与 Rust FTS5 表共存零冲突
+            roomDb.knowledgeDocumentDao().insert(
+                KnowledgeDocumentEntity("doc_jvm", "kb_rust", "a.txt", "text/plain", 4, 1, "READY", "", 1001),
+            )
+            roomDb.knowledgeChunkDao().insertAll(
+                listOf(KnowledgeChunkEntity("chk_1", "doc_jvm", "kb_rust", "Mio 互通验证", null, null, null, 1001)),
+            )
+            assertEquals(1, roomDb.knowledgeChunkDao().getByDoc("doc_jvm").size)
+        } finally {
+            roomDb.close()
+        }
     }
 
     private fun repository(

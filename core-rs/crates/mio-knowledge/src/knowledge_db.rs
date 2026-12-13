@@ -57,9 +57,20 @@ impl KnowledgeStore {
         conn.execute_batch(
             "PRAGMA journal_mode = WAL;
              PRAGMA synchronous = NORMAL;
-             PRAGMA foreign_keys = ON;",
+             PRAGMA foreign_keys = ON;
+             PRAGMA busy_timeout = 5000;",
         )?;
         conn.execute_batch(SCHEMA_SQL)?;
+        // 与 JVM Room KnowledgeDatabase v1（schemas/.../KnowledgeDatabase/1.json）保持 100% 校验兼容，
+        // 避免 Rust 先建库后切换回 JVM Room 触发 identityHash / user_version 报错。
+        conn.execute(
+            "INSERT OR REPLACE INTO room_master_table (id, identity_hash) VALUES (42, ?1)",
+            params![KNOWLEDGE_ROOM_IDENTITY_HASH],
+        )?;
+        let current_ver: i32 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        if current_ver < KNOWLEDGE_ROOM_SCHEMA_VERSION {
+            conn.pragma_update(None, "user_version", KNOWLEDGE_ROOM_SCHEMA_VERSION)?;
+        }
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
         })
@@ -137,7 +148,7 @@ impl KnowledgeStore {
     pub fn delete_base(&self, id: &str) -> Result<(), KnowledgeError> {
         let conn = self.conn.lock().expect("knowledge db lock poisoned");
         conn.execute(
-            "DELETE FROM knowledge_chunk_fts WHERE kb_id = ?1",
+            "DELETE FROM knowledge_chunk_fts5 WHERE kb_id = ?1",
             params![id],
         )?;
         conn.execute("DELETE FROM knowledge_base WHERE id = ?1", params![id])?;
@@ -238,7 +249,7 @@ impl KnowledgeStore {
             )?;
             let tokenized = tokenize_for_fts(chunk);
             tx.execute(
-                "INSERT INTO knowledge_chunk_fts (chunk_id, kb_id, tokenized_text) VALUES (?1, ?2, ?3)",
+                "INSERT INTO knowledge_chunk_fts5 (chunk_id, kb_id, tokenized_text) VALUES (?1, ?2, ?3)",
                 params![chunk_id, kb_id, tokenized],
             )?;
         }
@@ -298,7 +309,7 @@ impl KnowledgeStore {
     pub fn delete_document(&self, doc_id: &str) -> Result<(), KnowledgeError> {
         let conn = self.conn.lock().expect("knowledge db lock poisoned");
         conn.execute(
-            "DELETE FROM knowledge_chunk_fts WHERE chunk_id IN (SELECT id FROM knowledge_chunk WHERE doc_id = ?1)",
+            "DELETE FROM knowledge_chunk_fts5 WHERE chunk_id IN (SELECT id FROM knowledge_chunk WHERE doc_id = ?1)",
             params![doc_id],
         )?;
         conn.execute("DELETE FROM knowledge_document WHERE id = ?1", params![doc_id])?;
@@ -387,7 +398,7 @@ impl KnowledgeStore {
         let mut conn = self.conn.lock().expect("knowledge db lock poisoned");
         let tx = conn.transaction()?;
         tx.execute(
-            "DELETE FROM knowledge_chunk_fts WHERE kb_id = ?1",
+            "DELETE FROM knowledge_chunk_fts5 WHERE kb_id = ?1",
             params![kb_id],
         )?;
         let rows: Vec<(String, String)> = {
@@ -401,7 +412,7 @@ impl KnowledgeStore {
         for (cid, text) in rows {
             let tokenized = tokenize_for_fts(&text);
             tx.execute(
-                "INSERT INTO knowledge_chunk_fts (chunk_id, kb_id, tokenized_text) VALUES (?1, ?2, ?3)",
+                "INSERT INTO knowledge_chunk_fts5 (chunk_id, kb_id, tokenized_text) VALUES (?1, ?2, ?3)",
                 params![cid, kb_id, tokenized],
             )?;
         }
@@ -475,7 +486,7 @@ impl KnowledgeStore {
         };
         let top_k = override_top_k.unwrap_or_else(|| kb.top_k.max(1) as usize).max(1);
 
-        // 若该库是从旧 Room 导入且 FTS 表为空，首次查询自动惰性补建 FTS 索引
+        // 若该库曾被 JVM Room 增删过文档导致 FTS5 块数漂移，首次查询自动惰性重建 FTS5 索引
         let need_fts_backfill = {
             let conn = self.conn.lock().expect("knowledge db lock poisoned");
             let chunk_total: i64 = conn.query_row(
@@ -484,11 +495,11 @@ impl KnowledgeStore {
                 |r| r.get(0),
             )?;
             let fts_total: i64 = conn.query_row(
-                "SELECT COUNT(*) FROM knowledge_chunk_fts WHERE kb_id = ?1",
+                "SELECT COUNT(*) FROM knowledge_chunk_fts5 WHERE kb_id = ?1",
                 params![kb_id],
                 |r| r.get(0),
             )?;
-            chunk_total > 0 && fts_total == 0
+            chunk_total != fts_total
         };
         if need_fts_backfill {
             let _ = self.rebuild_base(kb_id);
@@ -511,10 +522,10 @@ impl KnowledgeStore {
         let mut chunk_cache: HashMap<String, (String, String)> = HashMap::new();
         if let Some(fts_q) = build_fts_query(query) {
             let mut stmt = conn.prepare(
-                "SELECT f.chunk_id, c.doc_id, c.text, bm25(knowledge_chunk_fts) AS score
-                 FROM knowledge_chunk_fts f
+                "SELECT f.chunk_id, c.doc_id, c.text, bm25(knowledge_chunk_fts5) AS score
+                 FROM knowledge_chunk_fts5 f
                  JOIN knowledge_chunk c ON c.id = f.chunk_id
-                 WHERE f.kb_id = ?1 AND knowledge_chunk_fts MATCH ?2
+                 WHERE f.kb_id = ?1 AND knowledge_chunk_fts5 MATCH ?2
                  ORDER BY score ASC
                  LIMIT ?3",
             )?;
@@ -690,55 +701,64 @@ fn now_epoch_ms() -> i64 {
         .unwrap_or(0)
 }
 
+pub const KNOWLEDGE_ROOM_SCHEMA_VERSION: i32 = 1;
+pub const KNOWLEDGE_ROOM_IDENTITY_HASH: &str = "cbde3d3c0299247413bdf2948b8ac32a";
+
 const SCHEMA_SQL: &str = r#"
-CREATE TABLE IF NOT EXISTS knowledge_base (
-    id TEXT NOT NULL PRIMARY KEY,
-    name TEXT NOT NULL,
-    embedding_model_id TEXT NOT NULL DEFAULT '',
-    rerank_model_id TEXT NOT NULL DEFAULT '',
-    top_k INTEGER NOT NULL DEFAULT 5,
-    threshold REAL NOT NULL DEFAULT 0.5,
-    dimensions INTEGER,
-    created_at INTEGER NOT NULL DEFAULT 0
+CREATE TABLE IF NOT EXISTS `knowledge_base` (
+    `id` TEXT NOT NULL,
+    `name` TEXT NOT NULL,
+    `embedding_model_id` TEXT NOT NULL,
+    `rerank_model_id` TEXT NOT NULL,
+    `top_k` INTEGER NOT NULL,
+    `threshold` REAL NOT NULL,
+    `dimensions` INTEGER,
+    `created_at` INTEGER NOT NULL,
+    PRIMARY KEY(`id`)
 );
 
-CREATE TABLE IF NOT EXISTS knowledge_document (
-    id TEXT NOT NULL PRIMARY KEY,
-    kb_id TEXT NOT NULL,
-    name TEXT NOT NULL,
-    mime TEXT NOT NULL DEFAULT 'text/plain',
-    char_count INTEGER NOT NULL DEFAULT 0,
-    chunk_count INTEGER NOT NULL DEFAULT 0,
-    status TEXT NOT NULL DEFAULT 'PENDING',
-    fail_reason TEXT NOT NULL DEFAULT '',
-    created_at INTEGER NOT NULL DEFAULT 0,
-    FOREIGN KEY(kb_id) REFERENCES knowledge_base(id) ON DELETE CASCADE
+CREATE TABLE IF NOT EXISTS `knowledge_document` (
+    `id` TEXT NOT NULL,
+    `kb_id` TEXT NOT NULL,
+    `name` TEXT NOT NULL,
+    `mime` TEXT NOT NULL,
+    `char_count` INTEGER NOT NULL,
+    `chunk_count` INTEGER NOT NULL,
+    `status` TEXT NOT NULL,
+    `fail_reason` TEXT NOT NULL,
+    `created_at` INTEGER NOT NULL,
+    PRIMARY KEY(`id`),
+    FOREIGN KEY(`kb_id`) REFERENCES `knowledge_base`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
 );
-CREATE INDEX IF NOT EXISTS index_knowledge_document_kb_id ON knowledge_document(kb_id);
+CREATE INDEX IF NOT EXISTS `index_knowledge_document_kb_id` ON `knowledge_document` (`kb_id`);
 
-CREATE TABLE IF NOT EXISTS knowledge_document_source (
-    doc_id TEXT NOT NULL,
-    part INTEGER NOT NULL,
-    content BLOB NOT NULL,
-    PRIMARY KEY(doc_id, part),
-    FOREIGN KEY(doc_id) REFERENCES knowledge_document(id) ON DELETE CASCADE
+CREATE TABLE IF NOT EXISTS `knowledge_document_source` (
+    `doc_id` TEXT NOT NULL,
+    `part` INTEGER NOT NULL,
+    `content` BLOB NOT NULL,
+    PRIMARY KEY(`doc_id`, `part`),
+    FOREIGN KEY(`doc_id`) REFERENCES `knowledge_document`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
 );
 
-CREATE TABLE IF NOT EXISTS knowledge_chunk (
-    id TEXT NOT NULL PRIMARY KEY,
-    doc_id TEXT NOT NULL,
-    kb_id TEXT NOT NULL,
-    text TEXT NOT NULL,
-    embedding BLOB,
-    model TEXT,
-    dim INTEGER,
-    created_at INTEGER NOT NULL DEFAULT 0,
-    FOREIGN KEY(doc_id) REFERENCES knowledge_document(id) ON DELETE CASCADE
+CREATE TABLE IF NOT EXISTS `knowledge_chunk` (
+    `id` TEXT NOT NULL,
+    `doc_id` TEXT NOT NULL,
+    `kb_id` TEXT NOT NULL,
+    `text` TEXT NOT NULL,
+    `embedding` BLOB,
+    `model` TEXT,
+    `dim` INTEGER,
+    `created_at` INTEGER NOT NULL,
+    PRIMARY KEY(`id`),
+    FOREIGN KEY(`doc_id`) REFERENCES `knowledge_document`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
 );
-CREATE INDEX IF NOT EXISTS index_knowledge_chunk_doc_id ON knowledge_chunk(doc_id);
-CREATE INDEX IF NOT EXISTS index_knowledge_chunk_kb_id ON knowledge_chunk(kb_id);
+CREATE INDEX IF NOT EXISTS `index_knowledge_chunk_doc_id` ON `knowledge_chunk` (`doc_id`);
+CREATE INDEX IF NOT EXISTS `index_knowledge_chunk_kb_id` ON `knowledge_chunk` (`kb_id`);
 
-CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_chunk_fts USING fts5(
+CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY, identity_hash TEXT);
+
+-- 独立使用 `knowledge_chunk_fts5`，彻底避免与 JVM Room `KnowledgeFtsIndex` 的 FTS4 表 `knowledge_chunk_fts` 同名冲突
+CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_chunk_fts5 USING fts5(
     chunk_id UNINDEXED,
     kb_id UNINDEXED,
     tokenized_text

@@ -62,6 +62,17 @@ class ServerNodesViewModel(
         }
     }
 
+    fun onToggleRustEngine(enabled: Boolean) {
+        if (localServerBusy.value) return
+        localServerBusy.value = true
+        viewModelScope.launch {
+            localServer.setRustEngineEnabled(enabled)
+                .onSuccess { bannerMessage.value = null }
+                .onFailure { err -> bannerMessage.value = err.message ?: "切换内核引擎失败" }
+            localServerBusy.value = false
+        }
+    }
+
     fun onToggleLocalServerExposeLan(exposeLan: Boolean) {
         if (localServerBusy.value) return
         localServerBusy.value = true

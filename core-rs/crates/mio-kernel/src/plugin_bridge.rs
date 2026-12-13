@@ -2,14 +2,16 @@
 
 use crate::runner::now_epoch_ms;
 use async_trait::async_trait;
-use mio_agent::{AgentHook, HookEvent, HookVerdict};
+use mio_agent::{AgentHook, AgentHookBus, HookEvent, HookVerdict};
 use mio_db::MioDb;
-use mio_model::{InstalledPluginDto, PluginToolSpec, ToolAccess, ToolDefinitionDto};
+use mio_model::{InstalledPluginDto, PluginToolSpec, ServerEvent, ToolAccess, ToolDefinitionDto};
 use mio_plugin::{NodeJsSandbox, PluginStore};
+use mio_session::SessionTraceStore;
 use mio_tools::JsSandboxBackend;
 use serde_json::{Map, Value};
 use std::path::Path;
 use std::sync::Arc;
+use tokio::sync::broadcast;
 
 /// 将全部已启用插件声明的 `manifest.tools` 投影为标准 `ToolDefinitionDto`（`source = "PLUGIN"`）。
 pub fn plugin_tool_catalog(plugins: &PluginStore) -> Vec<ToolDefinitionDto> {
@@ -317,6 +319,76 @@ fn match_hook_spec(spec: &Value, plugin_id: &str, event_name: &str) -> Option<(S
         .map(ToOwned::to_owned)
         .unwrap_or_else(|| format!("{plugin_id}:{ev}"));
     Some((hook_id, handler))
+}
+
+/// 将 `AgentHookBus` 的钩子执行观测统一接入 SSE 事件流与 Flow 拓扑埋点。
+pub(crate) fn attach_hook_observer(
+    hooks: &AgentHookBus,
+    events_tx: broadcast::Sender<ServerEvent>,
+    trace: SessionTraceStore,
+) {
+    hooks.set_observer(Arc::new(move |hook_id, event, verdict, duration_ms| {
+        let (outcome, detail) = match verdict {
+            HookVerdict::Allow => ("ALLOW".to_string(), None),
+            HookVerdict::Modify(_) => ("MODIFY".to_string(), None),
+            HookVerdict::Block(reason) => ("BLOCK".to_string(), Some(reason.clone())),
+        };
+        let sid = event.session_id().to_string();
+        let rid = event.run_id().map(ToString::to_string);
+        let ev_name = event.event_name().to_string();
+        let _ = events_tx.send(ServerEvent::HookExecuted {
+            session_id: sid.clone(),
+            hook_id: hook_id.to_string(),
+            event: ev_name.clone(),
+            outcome: outcome.clone(),
+            duration_ms,
+            detail: detail.clone(),
+            run_id: rid.clone(),
+        });
+        trace.record_event_async(
+            sid.clone(),
+            "hook/run",
+            serde_json::json!({
+                "hookId": hook_id,
+                "event": ev_name,
+                "outcome": outcome,
+                "durationMs": duration_ms,
+                "detail": detail,
+                "runId": rid,
+            }),
+        );
+        let from_mod = if ev_name.starts_with("tool_") {
+            mio_model::flow_modules::TOOLS
+        } else {
+            mio_model::flow_modules::PROMPT
+        };
+        let flow_phase = if outcome == "BLOCK" {
+            mio_model::flow_phase::DENY
+        } else {
+            mio_model::flow_phase::OK
+        };
+        let from_port = if ev_name.starts_with("tool_") {
+            mio_model::flow_ports::TOOLS_EXEC
+        } else {
+            mio_model::flow_ports::BUS_OUT
+        };
+        trace.flow.emit_meta(
+            from_mod,
+            mio_model::flow_modules::GUARD,
+            format!("钩子 {hook_id} · {outcome}"),
+            flow_phase,
+            mio_session::FlowMeta {
+                session_id: Some(&sid),
+                run_id: rid.as_deref(),
+                from_port: Some(from_port),
+                to_port: Some(mio_model::flow_ports::GUARD_HOOK),
+                sub_target: Some("hook"),
+                duration_ms: Some(duration_ms),
+                detail: detail.as_deref(),
+                ..mio_session::FlowMeta::default()
+            },
+        );
+    }));
 }
 
 #[cfg(test)]

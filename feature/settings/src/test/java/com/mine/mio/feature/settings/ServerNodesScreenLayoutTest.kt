@@ -57,16 +57,16 @@ class ServerNodesScreenLayoutTest {
         }
 
         // 左侧选择圆点 → 切换节点
-        rule.onNodeWithContentDescription("切换云端主机").performClick()
+        rule.onNodeWithContentDescription("切换云端主机").performScrollTo().performClick()
         assertEquals("n1", switchedId)
         assertEquals(null, editedId)
 
         // 中间卡主体 → 进入编辑
-        rule.onNodeWithText("云端主机").performClick()
+        rule.onNodeWithText("云端主机").performScrollTo().performClick()
         assertEquals("n1", editedId)
 
         // 右侧三点菜单 → 删除
-        rule.onNodeWithContentDescription("更多").performClick()
+        rule.onNodeWithContentDescription("更多").performScrollTo().performClick()
         rule.onNodeWithText("删除").performClick()
         assertEquals("n1", deletedId)
     }
@@ -74,6 +74,7 @@ class ServerNodesScreenLayoutTest {
     @Test
     fun localServerCardTogglesModeAndDisplaysRunningDetails() {
         var toggledTo: Boolean? = null
+        var rustToggledTo: Boolean? = null
         rule.setContent {
             MioTheme {
                 ServerNodesScreenContent(
@@ -81,6 +82,8 @@ class ServerNodesScreenLayoutTest {
                         activeState = ActiveServerState(),
                         localServer = com.mine.mio.core.domain.remote.LocalNodeServerState(
                             mode = com.mine.mio.core.model.NodeRuntimeMode.SERVER,
+                            useRustEngine = false,
+                            rustEngineAvailable = true,
                             running = true,
                             port = 8765,
                             exposeLan = true,
@@ -97,6 +100,7 @@ class ServerNodesScreenLayoutTest {
                     onSwitchNode = {},
                     onDeleteNode = {},
                     onToggleLocalServerMode = { toggledTo = it },
+                    onToggleRustEngine = { rustToggledTo = it },
                     onEditorNameChange = {},
                     onEditorUrlChange = {},
                     onEditorTokenChange = {},
@@ -111,5 +115,7 @@ class ServerNodesScreenLayoutTest {
         rule.onNodeWithText("http://192.168.1.9:8765").performScrollTo().assertExists()
         rule.onNodeWithText("独立 Server 模式").performScrollTo().performClick()
         assertEquals(false, toggledTo)
+        rule.onNodeWithText("Rust 内核").performScrollTo().performClick()
+        assertEquals(true, rustToggledTo)
     }
 }

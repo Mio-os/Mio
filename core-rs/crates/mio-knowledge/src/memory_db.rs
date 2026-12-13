@@ -34,9 +34,19 @@ impl MemoryStore {
     fn init(conn: Connection) -> Result<Self, KnowledgeError> {
         conn.execute_batch(
             "PRAGMA journal_mode = WAL;
-             PRAGMA synchronous = NORMAL;",
+             PRAGMA synchronous = NORMAL;
+             PRAGMA busy_timeout = 5000;",
         )?;
         conn.execute_batch(MEMORY_SCHEMA_SQL)?;
+        // 与 JVM Room MemoryDatabase v1（schemas/.../MemoryDatabase/1.json）保持 100% 校验兼容
+        conn.execute(
+            "INSERT OR REPLACE INTO room_master_table (id, identity_hash) VALUES (42, ?1)",
+            params![MEMORY_ROOM_IDENTITY_HASH],
+        )?;
+        let current_ver: i32 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        if current_ver < MEMORY_ROOM_SCHEMA_VERSION {
+            conn.pragma_update(None, "user_version", MEMORY_ROOM_SCHEMA_VERSION)?;
+        }
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
         })
@@ -613,46 +623,53 @@ fn now_epoch_ms() -> i64 {
         .unwrap_or(0)
 }
 
+pub const MEMORY_ROOM_SCHEMA_VERSION: i32 = 1;
+pub const MEMORY_ROOM_IDENTITY_HASH: &str = "aedad88187980872d9b3e9e7e093e89e";
+
 const MEMORY_SCHEMA_SQL: &str = r#"
-CREATE TABLE IF NOT EXISTS memory_file (
-    scope_type TEXT NOT NULL,
-    scope_id TEXT NOT NULL DEFAULT '',
-    category TEXT NOT NULL,
-    name TEXT NOT NULL,
-    content TEXT NOT NULL,
-    updated_at INTEGER NOT NULL,
-    pinned INTEGER NOT NULL DEFAULT 0,
-    sort_order INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY(scope_type, scope_id, category, name)
+CREATE TABLE IF NOT EXISTS `memory_file` (
+    `scope_type` TEXT NOT NULL,
+    `scope_id` TEXT NOT NULL,
+    `category` TEXT NOT NULL,
+    `name` TEXT NOT NULL,
+    `content` TEXT NOT NULL,
+    `updated_at` INTEGER NOT NULL,
+    `pinned` INTEGER NOT NULL DEFAULT 0,
+    `sort_order` INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(`scope_type`, `scope_id`, `category`, `name`)
 );
 
-CREATE TABLE IF NOT EXISTS memory_progress (
-    scope_type TEXT NOT NULL,
-    scope_id TEXT NOT NULL DEFAULT '',
-    message_id TEXT NOT NULL,
-    consolidated_at INTEGER NOT NULL,
-    PRIMARY KEY(scope_type, scope_id, message_id)
+CREATE TABLE IF NOT EXISTS `memory_progress` (
+    `scope_type` TEXT NOT NULL,
+    `scope_id` TEXT NOT NULL,
+    `message_id` TEXT NOT NULL,
+    `consolidated_at` INTEGER NOT NULL,
+    PRIMARY KEY(`scope_type`, `scope_id`, `message_id`)
 );
 
-CREATE TABLE IF NOT EXISTS memory_changes (
-    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-    run_id TEXT NOT NULL,
-    at INTEGER NOT NULL,
-    scope_type TEXT NOT NULL,
-    scope_id TEXT NOT NULL,
-    category TEXT NOT NULL,
-    file_name TEXT NOT NULL,
-    operation TEXT NOT NULL,
-    summary TEXT NOT NULL,
-    fact_key TEXT NOT NULL,
-    source_session TEXT NOT NULL,
-    source_message TEXT NOT NULL,
-    source_file TEXT NOT NULL,
-    lineage TEXT NOT NULL,
-    source_at INTEGER NOT NULL,
-    forgotten INTEGER NOT NULL DEFAULT 0
+CREATE TABLE IF NOT EXISTS `memory_changes` (
+    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+    `run_id` TEXT NOT NULL,
+    `at` INTEGER NOT NULL,
+    `scope_type` TEXT NOT NULL,
+    `scope_id` TEXT NOT NULL,
+    `category` TEXT NOT NULL,
+    `file_name` TEXT NOT NULL,
+    `operation` TEXT NOT NULL,
+    `summary` TEXT NOT NULL,
+    `fact_key` TEXT NOT NULL,
+    `source_session` TEXT NOT NULL,
+    `source_message` TEXT NOT NULL,
+    `source_file` TEXT NOT NULL,
+    `lineage` TEXT NOT NULL,
+    `source_at` INTEGER NOT NULL,
+    `forgotten` INTEGER NOT NULL
 );
-CREATE INDEX IF NOT EXISTS index_memory_changes_scope ON memory_changes(scope_type, scope_id, at);
-CREATE INDEX IF NOT EXISTS index_memory_changes_run_id ON memory_changes(run_id);
-CREATE INDEX IF NOT EXISTS index_memory_changes_lineage ON memory_changes(lineage);
+CREATE INDEX IF NOT EXISTS `index_memory_changes_scope_type_scope_id_at` ON `memory_changes` (`scope_type`, `scope_id`, `at`);
+CREATE INDEX IF NOT EXISTS `index_memory_changes_run_id` ON `memory_changes` (`run_id`);
+CREATE INDEX IF NOT EXISTS `index_memory_changes_lineage` ON `memory_changes` (`lineage`);
+CREATE INDEX IF NOT EXISTS `index_memory_changes_source_session_source_message` ON `memory_changes` (`source_session`, `source_message`);
+CREATE INDEX IF NOT EXISTS `index_memory_changes_scope_type_scope_id_category_file_name_fact_key` ON `memory_changes` (`scope_type`, `scope_id`, `category`, `file_name`, `fact_key`);
+
+CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY, identity_hash TEXT);
 "#;

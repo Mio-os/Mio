@@ -18,10 +18,22 @@ const KEY_LEN: usize = 32;
 const RAW_KEY_FILE: &str = "api_key.key";
 const DPAPI_KEY_FILE: &str = "master.key.dpapi";
 
-/// 平台级主密钥保护插槽（Windows 由 `mio-platform-windows` 用 DPAPI 实现；Linux/macOS 可选接 Keyring 或回退 0600 文件）。
+/// 平台级主密钥保护插槽（Windows 由 `mio-platform-windows` 用 DPAPI 实现；Android 由 `mio-platform-android`
+/// 通过 `encrypt_field`/`decrypt_field` 直连 Keystore `mio.provider.api_key.v1`，与 JVM `KeystoreApiKeyCipher`
+/// 100% 字节级互通；Linux/macOS 可选接 Keyring 或回退 0600 文件）。
 pub trait KeyProtector: Send + Sync {
     fn protect(&self, plain: &[u8]) -> Result<Vec<u8>, String>;
     fn unprotect(&self, protected: &[u8]) -> Result<Vec<u8>, String>;
+
+    /// 可选直加字段密文钩子：返回 `Some(Ok("enc:v1:..."))` 时绕过本地 AES 主密钥文件，直接由平台硬件密钥库加密。
+    fn encrypt_field(&self, _plain: &str) -> Option<Result<String, String>> {
+        None
+    }
+
+    /// 可选直解字段密文钩子：返回 `Some(Ok(plain))` 时直接由平台硬件密钥库解密。
+    fn decrypt_field(&self, _stored: &str) -> Option<Result<String, String>> {
+        None
+    }
 }
 
 #[derive(Clone)]
@@ -66,6 +78,11 @@ impl ApiKeyCipher {
         if plain.is_empty() || plain.starts_with(PREFIX) {
             return Ok(plain.to_string());
         }
+        if let Some(prot) = self.protector_clone() {
+            if let Some(res) = prot.encrypt_field(plain) {
+                return res;
+            }
+        }
         let key = self.load_or_create_key()?;
         let cipher = Aes256Gcm::new_from_slice(&key).map_err(|e| format!("初始化主密钥失败：{e}"))?;
         let mut iv = [0u8; IV_LEN];
@@ -93,6 +110,11 @@ impl ApiKeyCipher {
         if stored.is_empty() || !stored.starts_with(PREFIX) {
             return stored.to_string();
         }
+        if let Some(prot) = self.protector_clone() {
+            if let Some(res) = prot.decrypt_field(stored) {
+                return res.unwrap_or_default();
+            }
+        }
         let Ok(raw) = STANDARD.decode(&stored[PREFIX.len()..]) else {
             return String::new();
         };
@@ -110,6 +132,10 @@ impl ApiKeyCipher {
             Ok(bytes) => String::from_utf8(bytes).unwrap_or_default(),
             Err(_) => String::new(),
         }
+    }
+
+    fn protector_clone(&self) -> Option<Arc<dyn KeyProtector>> {
+        self.inner.lock().ok().and_then(|st| st.protector.clone())
     }
 
     fn load_existing_key(&self) -> Result<Option<[u8; KEY_LEN]>, String> {
@@ -227,5 +253,34 @@ mod tests {
         assert_eq!(raw.len(), 12 + "sk-live-secret-999".len() + 16);
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    struct DirectFieldProtector;
+    impl KeyProtector for DirectFieldProtector {
+        fn protect(&self, plain: &[u8]) -> Result<Vec<u8>, String> {
+            Ok(plain.to_vec())
+        }
+        fn unprotect(&self, protected: &[u8]) -> Result<Vec<u8>, String> {
+            Ok(protected.to_vec())
+        }
+        fn encrypt_field(&self, plain: &str) -> Option<Result<String, String>> {
+            Some(Ok(format!("{PREFIX}{}", STANDARD.encode(plain.as_bytes()))))
+        }
+        fn decrypt_field(&self, stored: &str) -> Option<Result<String, String>> {
+            let rest = stored.strip_prefix(PREFIX)?;
+            let raw = STANDARD.decode(rest).ok()?;
+            Some(String::from_utf8(raw).map_err(|e| e.to_string()))
+        }
+    }
+
+    #[test]
+    fn direct_field_protector_bypasses_local_key_files() {
+        let dir = std::env::temp_dir().join(format!("mio-direct-cipher-{}", uuid::Uuid::new_v4()));
+        let cipher = ApiKeyCipher::open(dir.clone(), Some(Arc::new(DirectFieldProtector)));
+        let enc = cipher.encrypt("sk-android-shared");
+        assert!(enc.starts_with(PREFIX));
+        assert_eq!(cipher.decrypt(&enc), "sk-android-shared");
+        assert_eq!(cipher.decrypt("sk-plain"), "sk-plain");
+        assert!(!dir.exists(), "direct field cipher must not create local key files");
     }
 }

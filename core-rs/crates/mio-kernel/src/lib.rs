@@ -127,11 +127,22 @@ impl AgentKernel {
     }
 
     pub fn with_adapters(db: MioDb, data_dir: PathBuf, platform: PlatformAdapters) -> Self {
-        Self::with_full(
+        let db_dir = data_dir.join("databases");
+        Self::with_adapters_and_db_dir(db, data_dir, db_dir, platform)
+    }
+
+    pub fn with_adapters_and_db_dir(
+        db: MioDb,
+        data_dir: PathBuf,
+        databases_dir: PathBuf,
+        platform: PlatformAdapters,
+    ) -> Self {
+        Self::with_full_paths(
             db,
             LlmClient::default(),
             LlmRetryConfig::default(),
             data_dir,
+            databases_dir,
             platform,
         )
     }
@@ -163,15 +174,27 @@ impl AgentKernel {
         data_dir: PathBuf,
         platform: PlatformAdapters,
     ) -> Self {
+        let db_dir = data_dir.join("databases");
+        Self::with_full_paths(db, llm, retry_config, data_dir, db_dir, platform)
+    }
+
+    pub fn with_full_paths(
+        db: MioDb,
+        llm: LlmClient,
+        retry_config: LlmRetryConfig,
+        data_dir: PathBuf,
+        databases_dir: PathBuf,
+        platform: PlatformAdapters,
+    ) -> Self {
         bootstrap::seed_builtin_defaults(&db);
         let (events_tx, _) = broadcast::channel(1024);
         let processes = Arc::new(ProcessManager::new());
         let interactions = Arc::new(InteractionHub::new(events_tx.clone()));
-        let knowledge = KnowledgeStore::open(data_dir.join("databases").join("knowledge.db"))
+        let knowledge = KnowledgeStore::open(databases_dir.join("knowledge.db"))
             .unwrap_or_else(|_| {
                 KnowledgeStore::open_in_memory().expect("in-memory knowledge db failed")
             });
-        let memory = MemoryStore::open(data_dir.join("databases").join("memory.db"))
+        let memory = MemoryStore::open(databases_dir.join("memory.db"))
             .unwrap_or_else(|_| MemoryStore::open_in_memory().expect("in-memory memory db failed"));
         let trace = SessionTraceStore::open(data_dir.join("session_logs"));
         trace
@@ -213,8 +236,8 @@ impl AgentKernel {
                 );
             }))
         };
-        let tool_descriptions = ToolDescriptionStore::open(data_dir.join("tool_descriptions.json"));
-        let web_search = WebSearchStore::open(data_dir.join("web_search.json"));
+        let tool_descriptions = node_stores::open_tool_descriptions_with_db(&data_dir, db.clone());
+        let web_search = node_stores::open_web_search_with_db(&data_dir, db.clone());
 
         let media = MediaStore::open(data_dir.join("media"));
         let r2_media = R2MediaStore::open(media.root(), db.cipher().clone());
@@ -246,8 +269,8 @@ impl AgentKernel {
         let automations = AutomationStore::open(db.clone());
         let plugins = Arc::new(PluginStore::open(data_dir.join("plugins")));
         let sandbox = NodeJsSandbox::default();
-        let user_profile = UserProfileStore::open(&data_dir);
-        let tool_settings = ToolSettingsStore::open_with_cipher(&data_dir, db.cipher().clone());
+        let user_profile = UserProfileStore::open_with_db(&data_dir, db.clone());
+        let tool_settings = ToolSettingsStore::open_with_db(&data_dir, db.clone());
         let attachments = AttachmentDocumentStore::open(&data_dir);
         let backup_cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let (round_auto_tx, round_auto_rx_raw) = mpsc::unbounded_channel();
@@ -279,74 +302,7 @@ impl AgentKernel {
             sandbox.clone(),
             platform.js_sandbox.clone(),
         )));
-        {
-            let hook_events_tx = events_tx.clone();
-            let hook_trace = trace.clone();
-            hooks.set_observer(Arc::new(move |hook_id, event, verdict, duration_ms| {
-                let (outcome, detail) = match verdict {
-                    mio_agent::HookVerdict::Allow => ("ALLOW".to_string(), None),
-                    mio_agent::HookVerdict::Modify(_) => ("MODIFY".to_string(), None),
-                    mio_agent::HookVerdict::Block(reason) => {
-                        ("BLOCK".to_string(), Some(reason.clone()))
-                    }
-                };
-                let sid = event.session_id().to_string();
-                let rid = event.run_id().map(ToString::to_string);
-                let ev_name = event.event_name().to_string();
-                let _ = hook_events_tx.send(ServerEvent::HookExecuted {
-                    session_id: sid.clone(),
-                    hook_id: hook_id.to_string(),
-                    event: ev_name.clone(),
-                    outcome: outcome.clone(),
-                    duration_ms,
-                    detail: detail.clone(),
-                    run_id: rid.clone(),
-                });
-                hook_trace.record_event_async(
-                    sid.clone(),
-                    "hook/run",
-                    serde_json::json!({
-                        "hookId": hook_id,
-                        "event": ev_name,
-                        "outcome": outcome,
-                        "durationMs": duration_ms,
-                        "detail": detail,
-                        "runId": rid,
-                    }),
-                );
-                let from_mod = if ev_name.starts_with("tool_") {
-                    mio_model::flow_modules::TOOLS
-                } else {
-                    mio_model::flow_modules::PROMPT
-                };
-                let flow_phase = if outcome == "BLOCK" {
-                    mio_model::flow_phase::DENY
-                } else {
-                    mio_model::flow_phase::OK
-                };
-                let from_port = if ev_name.starts_with("tool_") {
-                    mio_model::flow_ports::TOOLS_EXEC
-                } else {
-                    mio_model::flow_ports::BUS_OUT
-                };
-                hook_trace.flow.emit_meta(
-                    from_mod,
-                    mio_model::flow_modules::GUARD,
-                    format!("钩子 {hook_id} · {outcome}"),
-                    flow_phase,
-                    mio_session::FlowMeta {
-                        session_id: Some(&sid),
-                        run_id: rid.as_deref(),
-                        from_port: Some(from_port),
-                        to_port: Some(mio_model::flow_ports::GUARD_HOOK),
-                        sub_target: Some("hook"),
-                        duration_ms: Some(duration_ms),
-                        detail: detail.as_deref(),
-                        ..mio_session::FlowMeta::default()
-                    },
-                );
-            }));
-        }
+        plugin_bridge::attach_hook_observer(&hooks, events_tx.clone(), trace.clone());
 
         let mut registry = build_default_registry(processes.clone(), interactions.clone());
         register_knowledge_and_memory_tools_with_searcher(

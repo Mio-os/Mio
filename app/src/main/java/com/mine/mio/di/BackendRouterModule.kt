@@ -11,6 +11,10 @@ import com.mine.mio.core.domain.repository.SettingsRepository
 import com.mine.mio.core.model.UserProfile
 import com.mine.mio.core.remote.BackendRouter
 import com.mine.mio.core.remote.ServerNodeStore
+import com.mine.mio.core.server.api.LOCAL_NODE_ID
+import com.mine.mio.core.server.api.ServerNodeProfile
+import com.mine.mio.platform.rustcore.AndroidRustHostBridge
+import com.mine.mio.platform.rustcore.RustEmbeddedRuntime
 import com.mine.mio.server.LocalNodeServerConfigStore
 import com.mine.mio.server.LocalNodeServerControllerImpl
 import java.io.File
@@ -67,7 +71,25 @@ internal val backendRouterModule = module {
             },
             loopbackServerProfileProvider = {
                 val cfg = koin.get<LocalNodeServerConfigStore>().readOrInit()
-                if (cfg.mode.isServer) cfg.toLoopbackProfile() else null
+                when {
+                    cfg.mode.isServer -> cfg.toLoopbackProfile()
+                    cfg.useRustEngine -> {
+                        val rt = koin.get<RustEmbeddedRuntime>()
+                        val info = rt.currentInfo
+                        if (rt.isRunning && info != null && info.baseUrl.isNotBlank()) {
+                            ServerNodeProfile(
+                                id = LOCAL_NODE_ID,
+                                name = info.nodeName.ifBlank { cfg.nodeName },
+                                baseUrl = info.baseUrl,
+                                token = info.token,
+                                lastNodeId = info.nodeId,
+                            )
+                        } else {
+                            cfg.toLoopbackProfile()
+                        }
+                    }
+                    else -> null
+                }
             },
             nodeCacheRegistry = get(),
         )
@@ -75,7 +97,14 @@ internal val backendRouterModule = module {
     single<ServerNodesController> { ServerNodesControllerImpl(get(), get(), get()) }
     single {
         val ctx = androidContext()
-        LocalNodeServerControllerImpl(ctx, get(), get())
+        val koin = getKoin()
+        LocalNodeServerControllerImpl(
+            context = ctx,
+            configStore = get(),
+            router = get(),
+            rustRuntime = get(),
+            rustBridgeProvider = { koin.get<AndroidRustHostBridge>() },
+        )
     }
     single<LocalNodeServerController> { get<LocalNodeServerControllerImpl>() }
 }
