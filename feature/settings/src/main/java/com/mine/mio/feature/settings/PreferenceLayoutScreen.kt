@@ -8,32 +8,35 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.SettingsPage
+import com.mine.mio.core.designsystem.component.ValuePill
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.EffectSettings
 import com.mine.mio.core.model.PageLayoutMode
 import com.mine.mio.core.model.SidebarMode
-import com.mine.mio.core.model.SurfaceStyleMode
+import com.mine.mio.core.model.SurfacePackRecipe
+import com.mine.mio.core.model.SurfacePackRecipes
 import com.mine.mio.feature.settings.component.PageLayoutModeChip
 import com.mine.mio.feature.settings.component.SidebarModeChip
 import com.mine.mio.feature.settings.component.StyleKitChip
-import com.mine.mio.feature.settings.component.SurfaceStyleModeChip
 import org.koin.androidx.compose.koinViewModel
 
-// 偏好·布局子页：界面风格骨相 + 页面材质（纯色/质感/玻璃）+ 侧边栏模式（覆盖/挤压）+ 导航模式（简洁/进阶）
+// 偏好·布局子页：界面风格骨相 + 表面材质包（内置/自定义）+ 侧边栏模式（覆盖/挤压）+ 导航模式（简洁/进阶）
 @Composable
 fun PreferenceLayoutScreen(
     viewModel: SettingsViewModel = koinViewModel(),
     onBack: () -> Unit = {},
+    onSurfacePackClick: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     PreferenceLayoutScreenContent(
         styleKitId = uiState.styleKitId,
-        surfaceStyleMode = uiState.surfaceStyleMode,
+        surfacePackId = uiState.surfacePackId,
+        customSurfacePacks = uiState.customSurfacePacks,
         sidebarMode = uiState.sidebarMode,
         pageLayoutMode = uiState.pageLayoutMode,
         onBack = onBack,
         onStyleKitSelect = viewModel::onStyleKitSelect,
-        onSurfaceStyleModeSelect = viewModel::onSurfaceStyleModeSelect,
+        onSurfacePackClick = onSurfacePackClick,
         onSidebarModeSelect = viewModel::onSidebarModeSelect,
         onPageLayoutModeSelect = viewModel::onPageLayoutModeSelect,
     )
@@ -42,15 +45,17 @@ fun PreferenceLayoutScreen(
 @Composable
 private fun PreferenceLayoutScreenContent(
     styleKitId: String,
-    surfaceStyleMode: SurfaceStyleMode,
+    surfacePackId: String,
+    customSurfacePacks: List<SurfacePackRecipe>,
     sidebarMode: SidebarMode,
     pageLayoutMode: PageLayoutMode,
     onBack: () -> Unit,
     onStyleKitSelect: (String) -> Unit,
-    onSurfaceStyleModeSelect: (SurfaceStyleMode) -> Unit,
+    onSurfacePackClick: () -> Unit,
     onSidebarModeSelect: (SidebarMode) -> Unit,
     onPageLayoutModeSelect: (PageLayoutMode) -> Unit,
 ) {
+    val activePack = SurfacePackRecipes.resolve(surfacePackId, customSurfacePacks)
     SettingsPage(
         title = stringResource(R.string.settings_group_layout),
         onBack = onBack,
@@ -64,10 +69,11 @@ private fun PreferenceLayoutScreenContent(
                 },
             )
             item(
-                headlineContent = { Text(stringResource(R.string.settings_item_effect_surface_style)) },
+                onClick = onSurfacePackClick,
+                headlineContent = { Text(stringResource(R.string.settings_surface_pack_title)) },
                 supportingContent = { Text(stringResource(R.string.settings_item_effect_surface_style_desc)) },
                 trailingContent = {
-                    SurfaceStyleModeChip(current = surfaceStyleMode, onSelect = onSurfaceStyleModeSelect)
+                    ValuePill(text = activePack.name)
                 },
             )
             item(
@@ -94,12 +100,13 @@ private fun PreferenceLayoutScreenPreview() {
     MioTheme {
         PreferenceLayoutScreenContent(
             styleKitId = EffectSettings.DEFAULT_STYLE_KIT_ID,
-            surfaceStyleMode = SurfaceStyleMode.Texture,
+            surfacePackId = SurfacePackRecipes.DEFAULT_ID,
+            customSurfacePacks = emptyList(),
             sidebarMode = SidebarMode.Overlay,
             pageLayoutMode = PageLayoutMode.Simple,
             onBack = {},
             onStyleKitSelect = {},
-            onSurfaceStyleModeSelect = {},
+            onSurfacePackClick = {},
             onSidebarModeSelect = {},
             onPageLayoutModeSelect = {},
         )

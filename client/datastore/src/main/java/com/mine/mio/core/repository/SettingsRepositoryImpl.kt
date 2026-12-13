@@ -12,6 +12,7 @@ import com.mine.mio.core.model.FontSettings
 import com.mine.mio.core.model.PageLayoutMode
 import com.mine.mio.core.model.PreferenceSettings
 import com.mine.mio.core.model.SidebarMode
+import com.mine.mio.core.model.SurfacePackRecipe
 import com.mine.mio.core.model.SurfaceStyleMode
 import com.mine.mio.core.model.ThemeSettings
 import com.mine.mio.core.model.UserProfile
@@ -83,6 +84,18 @@ class SettingsRepositoryImpl(
 
     override suspend fun setSurfaceStyleMode(mode: SurfaceStyleMode) {
         settingsDataStore.setSurfaceStyleMode(mode)
+    }
+
+    override suspend fun setSurfacePackId(id: String) {
+        settingsDataStore.setSurfacePackId(id)
+    }
+
+    override suspend fun saveCustomSurfacePack(recipe: SurfacePackRecipe) {
+        settingsDataStore.saveCustomSurfacePack(recipe)
+    }
+
+    override suspend fun deleteCustomSurfacePack(id: String) {
+        settingsDataStore.deleteCustomSurfacePack(id)
     }
 
     override suspend fun setSidebarMode(mode: SidebarMode) {

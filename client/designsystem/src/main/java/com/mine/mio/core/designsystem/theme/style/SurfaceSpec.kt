@@ -3,6 +3,7 @@ package com.mine.mio.core.designsystem.theme.style
 import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.layout.ContentScale
+import com.mine.mio.core.designsystem.theme.GlassTintAlpha
 
 // 材质系统 Spec 层（配置态）：纯数据、可序列化；Painter/Brush/HazeBlurStyle 一律不进本层，
 // 只进 SurfaceEngine 解析出的 SurfaceStyle（渲染态）。渲染唯一收口仍是 Modifier.surface。
@@ -65,18 +66,26 @@ sealed interface ImageSource {
 
 // 效果（可组合叠加）：毛玻璃 / 磨砂颗粒；Lens 随 P6 落地再入册
 sealed interface EffectSpec {
-    // 毛玻璃：模糊半径 + tint 色源（渲染时按 GlassTintAlpha 叠色）
+    // 毛玻璃：模糊半径 + tint 色源 + 叠色透明度（渲染时按 tintAlpha 叠色）
     @Immutable
-    data class Glass(val blurDp: Float, val tint: ColorSpec) : EffectSpec
+    data class Glass(
+        val blurDp: Float,
+        val tint: ColorSpec,
+        val tintAlpha: Float = GlassTintAlpha,
+    ) : EffectSpec
 
     // 磨砂颗粒：softlight 噪点强度 + 贴图（resId 纯数据，可序列化）
     @Immutable
     data class Grain(val alpha: Float, val texture: GrainTexture) : EffectSpec
 }
 
-// 发丝描边：宽 + 色源
+// 发丝描边：宽 + 色源 + 透明度系数（1f 为标准发丝描边，支持材质包自定义描边强弱）
 @Immutable
-data class StrokeSpec(val widthDp: Float, val color: ColorSpec)
+data class StrokeSpec(
+    val widthDp: Float,
+    val color: ColorSpec,
+    val alpha: Float = 1f,
+)
 
 // 单表面完整外观说明书（配置态）→ SurfaceEngine.resolve → SurfaceStyle（渲染态）
 @Immutable

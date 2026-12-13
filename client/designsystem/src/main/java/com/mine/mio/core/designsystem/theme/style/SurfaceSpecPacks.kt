@@ -3,7 +3,11 @@ package com.mine.mio.core.designsystem.theme.style
 import androidx.compose.runtime.Immutable
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.GlassTintAlpha
+import com.mine.mio.core.model.SurfaceBaseKind
+import com.mine.mio.core.model.SurfacePackRecipe
+import com.mine.mio.core.model.SurfacePackRecipes
 import com.mine.mio.core.model.SurfaceStyleMode
+import kotlin.math.roundToInt
 
 // 表面槽位（冻结契约 13 槽）
 enum class SurfaceSlot {
@@ -11,159 +15,174 @@ enum class SurfaceSlot {
     SnackbarSuccess, SnackbarError, BottomBar, FoldedBox, FoldedBoxDialog,
 }
 
-// 槽位 → 材质说明书整包（配置态纯数据；三内置包全 13 槽在册）
+// 槽位 → 材质说明书整包（配置态纯数据；单轨编译器产出全 13 槽）
 @Immutable
 data class SurfaceSpecPack(val slots: Map<SurfaceSlot, SurfaceSpec>) {
     operator fun get(slot: SurfaceSlot): SurfaceSpec = requireNotNull(slots[slot]) { "材质槽位未登记: $slot" }
 }
 
-// 配方常量：块面 16dp / 输入框 12dp / 发丝 1dp / 颗粒 0.2
-private const val BlockBlur = 16f
-private const val ComposerBlur = 12f
 private const val HairlineWidth = 1f
-private const val GrainAlpha = 0.2f
+private const val DefaultFallbackGrainAlpha = 0.2f
 
-private fun hairline() = StrokeSpec(HairlineWidth, ColorSpec.GlassBorder)
+private fun hairline(borderOpacity: Float, color: ColorSpec = ColorSpec.GlassBorder, widthDp: Float = HairlineWidth): StrokeSpec? =
+    if (borderOpacity <= 0.01f) null else StrokeSpec(widthDp, color, borderOpacity)
 
-// 玻璃槽配方：无填充 + Glass 效果（tint 即主题槽位色）+ 发丝描边
-private fun glassSpec(tint: ColorSpec, blur: Float) = SurfaceSpec(
+private fun grainEffects(alpha: Float): List<EffectSpec> =
+    if (alpha <= 0.005f) emptyList() else listOf(EffectSpec.Grain(alpha, GrainTextures.softNoise))
+
+// 单槽非玻璃配方：纯色或颗粒（opacity 控制填充不透明度，blendFraction 保持与出厂混色配方同档）
+private fun solidOrGrainSpec(
+    tint: ColorSpec,
+    opacity: Float,
+    blendFraction: Float,
+    grainAlpha: Float,
+    borderOpacity: Float,
+) = SurfaceSpec(
+    fill = FillSpec.Solid(
+        color = ColorSpec.Blend(ColorSpec.Scheme(SchemeColorSlot.Background), tint, blendFraction),
+        alpha = opacity,
+    ),
+    effects = grainEffects(grainAlpha),
+    stroke = hairline(borderOpacity),
+)
+
+// 单槽玻璃配方：实时模糊 + tintAlpha 叠色 + 发丝描边
+private fun glassSpec(
+    tint: ColorSpec,
+    blurDp: Float,
+    tintAlpha: Float,
+    borderOpacity: Float,
+) = SurfaceSpec(
     fill = FillSpec.None,
-    effects = listOf(EffectSpec.Glass(blur, tint)),
-    stroke = hairline(),
+    effects = listOf(EffectSpec.Glass(blurDp = blurDp, tint = tint, tintAlpha = tintAlpha)),
+    stroke = hairline(borderOpacity),
 )
 
-// 质感槽配方：混色底（背景 × tint 按 GlassTintAlpha 调和）+ Grain 颗粒 + 发丝描边
-private fun textureSpec(tint: ColorSpec) = SurfaceSpec(
+private fun snackbarSpec(
+    bg: ColorSpec,
+    border: ColorSpec,
+    opacity: Float,
+    grainAlpha: Float,
+    borderOpacity: Float,
+) = SurfaceSpec(
+    fill = FillSpec.Solid(bg, alpha = opacity),
+    effects = grainEffects(grainAlpha),
+    stroke = hairline(borderOpacity, color = border, widthDp = Dimens.snackbarGlassBorderWidth.value),
+)
+
+private fun bottomBarSpec(
+    useHighContainer: Boolean,
+    opacity: Float,
+    grainAlpha: Float,
+    borderOpacity: Float,
+) = SurfaceSpec(
     fill = FillSpec.Solid(
-        ColorSpec.Blend(ColorSpec.Scheme(SchemeColorSlot.Background), tint, GlassTintAlpha),
+        color = ColorSpec.Scheme(
+            if (useHighContainer) SchemeColorSlot.SurfaceContainerHigh else SchemeColorSlot.SurfaceContainer,
+        ),
+        alpha = opacity,
     ),
-    effects = listOf(EffectSpec.Grain(GrainAlpha, GrainTextures.softNoise)),
-    stroke = hairline(),
+    effects = grainEffects(grainAlpha),
+    stroke = hairline(borderOpacity),
 )
 
-// 纯色槽配方：混色底，无颗粒、无描边
-private fun plainSpec(tint: ColorSpec) = SurfaceSpec(
+private fun dialogSpec(
+    opacity: Float,
+    blendFraction: Float,
+    grainAlpha: Float,
+    borderOpacity: Float,
+) = SurfaceSpec(
     fill = FillSpec.Solid(
-        ColorSpec.Blend(ColorSpec.Scheme(SchemeColorSlot.Background), tint, GlassTintAlpha),
-    ),
-)
-
-// 语义提示条槽（质感 / 玻璃）：ExtendColors 档1 底 + 颗粒 + 档2 同系描边（投影由骨相拓扑统一合成）
-private fun textureSnackbarSpec(bg: ColorSpec, border: ColorSpec) = SurfaceSpec(
-    fill = FillSpec.Solid(bg),
-    effects = listOf(EffectSpec.Grain(GrainAlpha, GrainTextures.softNoise)),
-    stroke = StrokeSpec(Dimens.snackbarGlassBorderWidth.value, border),
-)
-
-// 语义提示条槽（纯色）：ExtendColors 档1 纯底（无颗粒无描边，投影由骨相拓扑统一合成）
-private fun plainSnackbarSpec(bg: ColorSpec) = SurfaceSpec(
-    fill = FillSpec.Solid(bg),
-)
-
-// 悬浮导航/胶囊槽（质感）：surfaceContainer 实底 + 颗粒 + 发丝描边
-private fun textureBarSpec() = SurfaceSpec(
-    fill = FillSpec.Solid(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainer)),
-    effects = listOf(EffectSpec.Grain(GrainAlpha, GrainTextures.softNoise)),
-    stroke = hairline(),
-)
-
-// 悬浮导航/胶囊槽（纯色）：surfaceContainerHigh 干净纯底（无颗粒无描边）
-private fun plainBarSpec() = SurfaceSpec(
-    fill = FillSpec.Solid(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerHigh)),
-)
-
-// 盒子弹窗外壳槽（质感）：调和底 + 颗粒 + 发丝描边
-private fun textureDialogSpec() = SurfaceSpec(
-    fill = FillSpec.Solid(
-        ColorSpec.Blend(
+        color = ColorSpec.Blend(
             ColorSpec.Scheme(SchemeColorSlot.Background),
             ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerHigh),
-            GlassTintAlpha,
+            blendFraction,
         ),
+        alpha = opacity,
     ),
-    effects = listOf(EffectSpec.Grain(GrainAlpha, GrainTextures.softNoise)),
-    stroke = hairline(),
+    effects = grainEffects(grainAlpha),
+    stroke = hairline(borderOpacity),
 )
 
-// 盒子弹窗外壳槽（纯色）：调和底，无颗粒无描边
-private fun plainDialogSpec() = SurfaceSpec(
-    fill = FillSpec.Solid(
-        ColorSpec.Blend(
-            ColorSpec.Scheme(SchemeColorSlot.Background),
-            ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerHigh),
-            GlassTintAlpha,
-        ),
-    ),
-)
+/**
+ * 单轨唯一材质编译器（内置 3 包与用户自定义材质包完全共用本函数，零双轨特判）：
+ * - Solid / Grain 基底：由 `opacity`、`grainOpacity`、`borderOpacity` 统一生成全 13 槽；
+ * - Glass 基底：`allowGlass = true` 时按 `blurPx`（输入框按 0.75 比例缩放）与 `opacity`（作为 tintAlpha）生成毛玻璃，
+ *   非透光槽与无采样源降级时按同配方混色底 + 颗粒兜底，保证可读性与原版 1:1 对齐。
+ */
+fun buildSurfaceSpecPack(
+    rawRecipe: SurfacePackRecipe,
+    allowGlass: Boolean = true,
+): SurfaceSpecPack {
+    val r = rawRecipe.normalized()
+    val useGlass = r.baseKind == SurfaceBaseKind.Glass && allowGlass
+    val isSolid = r.baseKind == SurfaceBaseKind.Solid
+    val blockBlur = r.blurPx.coerceAtLeast(4f)
+    val composerBlur = (blockBlur * 0.75f).roundToInt().coerceAtLeast(4).toFloat()
+    // 玻璃基底的 opacity 代表透光 tintAlpha（出厂 0.6 = GlassTintAlpha），落回实底兜底时保持满不透明防文字穿底
+    val solidFillAlpha = if (r.baseKind == SurfaceBaseKind.Glass) 1f else r.opacity
+    val blendFraction = if (r.baseKind == SurfaceBaseKind.Glass) r.opacity else GlassTintAlpha
+    val fallbackGrainAlpha = when (r.baseKind) {
+        SurfaceBaseKind.Solid -> 0f
+        SurfaceBaseKind.Grain -> r.grainOpacity
+        SurfaceBaseKind.Glass -> DefaultFallbackGrainAlpha
+    }
 
-// 纯色风格包：干净纯底，零颗粒零描边
-fun minePlainSpecs(): SurfaceSpecPack = SurfaceSpecPack(
-    mapOf(
-        SurfaceSlot.AssistantBubble to plainSpec(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerHigh)),
-        SurfaceSlot.UserBubble to plainSpec(ColorSpec.Scheme(SchemeColorSlot.PrimaryContainer)),
-        SurfaceSlot.Composer to plainSpec(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerLow)),
-        SurfaceSlot.Thinking to plainSpec(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerHigh)),
-        SurfaceSlot.Summary to plainSpec(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerLow)),
-        SurfaceSlot.CodeBlock to plainSpec(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainer)),
-        SurfaceSlot.Details to plainSpec(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainer)),
-        SurfaceSlot.ImageBlock to plainSpec(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainer)),
-        SurfaceSlot.SnackbarSuccess to plainSnackbarSpec(ColorSpec.Extend(ExtendColorSlot.Green1)),
-        SurfaceSlot.SnackbarError to plainSnackbarSpec(ColorSpec.Extend(ExtendColorSlot.Red1)),
-        SurfaceSlot.BottomBar to plainBarSpec(),
-        SurfaceSlot.FoldedBox to plainSpec(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerHigh)),
-        SurfaceSlot.FoldedBoxDialog to plainDialogSpec(),
-    ),
-)
+    fun contentSlot(tint: ColorSpec, blurDp: Float = blockBlur): SurfaceSpec =
+        if (useGlass) {
+            glassSpec(tint, blurDp, tintAlpha = r.opacity, borderOpacity = r.borderOpacity)
+        } else {
+            solidOrGrainSpec(tint, solidFillAlpha, blendFraction, fallbackGrainAlpha, r.borderOpacity)
+        }
 
-// 质感风格包：混色底 + 磨砂噪点颗粒 + 发丝描边
-fun mineTextureSpecs(): SurfaceSpecPack = SurfaceSpecPack(
-    mapOf(
-        SurfaceSlot.AssistantBubble to textureSpec(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerHigh)),
-        SurfaceSlot.UserBubble to textureSpec(ColorSpec.Scheme(SchemeColorSlot.PrimaryContainer)),
-        SurfaceSlot.Composer to textureSpec(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerLow)),
-        SurfaceSlot.Thinking to textureSpec(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerHigh)),
-        SurfaceSlot.Summary to textureSpec(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerLow)),
-        SurfaceSlot.CodeBlock to textureSpec(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainer)),
-        SurfaceSlot.Details to textureSpec(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainer)),
-        SurfaceSlot.ImageBlock to textureSpec(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainer)),
-        SurfaceSlot.SnackbarSuccess to textureSnackbarSpec(
-            ColorSpec.Extend(ExtendColorSlot.Green1), ColorSpec.Extend(ExtendColorSlot.Green2),
+    return SurfaceSpecPack(
+        mapOf(
+            SurfaceSlot.AssistantBubble to contentSlot(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerHigh)),
+            SurfaceSlot.UserBubble to contentSlot(ColorSpec.Scheme(SchemeColorSlot.PrimaryContainer)),
+            SurfaceSlot.Composer to contentSlot(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerLow), composerBlur),
+            SurfaceSlot.Thinking to contentSlot(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerHigh)),
+            SurfaceSlot.Summary to contentSlot(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerLow)),
+            SurfaceSlot.CodeBlock to contentSlot(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainer)),
+            SurfaceSlot.Details to contentSlot(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainer)),
+            SurfaceSlot.ImageBlock to contentSlot(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainer)),
+            SurfaceSlot.SnackbarSuccess to snackbarSpec(
+                bg = ColorSpec.Extend(ExtendColorSlot.Green1),
+                border = ColorSpec.Extend(ExtendColorSlot.Green2),
+                opacity = solidFillAlpha,
+                grainAlpha = fallbackGrainAlpha,
+                borderOpacity = r.borderOpacity,
+            ),
+            SurfaceSlot.SnackbarError to snackbarSpec(
+                bg = ColorSpec.Extend(ExtendColorSlot.Red1),
+                border = ColorSpec.Extend(ExtendColorSlot.Red2),
+                opacity = solidFillAlpha,
+                grainAlpha = fallbackGrainAlpha,
+                borderOpacity = r.borderOpacity,
+            ),
+            SurfaceSlot.BottomBar to bottomBarSpec(
+                useHighContainer = isSolid,
+                opacity = solidFillAlpha,
+                grainAlpha = fallbackGrainAlpha,
+                borderOpacity = r.borderOpacity,
+            ),
+            SurfaceSlot.FoldedBox to contentSlot(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerHigh)),
+            SurfaceSlot.FoldedBoxDialog to dialogSpec(
+                opacity = solidFillAlpha,
+                blendFraction = blendFraction,
+                grainAlpha = fallbackGrainAlpha,
+                borderOpacity = r.borderOpacity,
+            ),
         ),
-        SurfaceSlot.SnackbarError to textureSnackbarSpec(
-            ColorSpec.Extend(ExtendColorSlot.Red1), ColorSpec.Extend(ExtendColorSlot.Red2),
-        ),
-        SurfaceSlot.BottomBar to textureBarSpec(),
-        SurfaceSlot.FoldedBox to textureSpec(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerHigh)),
-        SurfaceSlot.FoldedBoxDialog to textureDialogSpec(),
-    ),
-)
-
-// 毛玻璃风格包：tint 叠色 + 库内建噪点 + 发丝描边，全槽零投影
-fun mineGlassSpecs(): SurfaceSpecPack = SurfaceSpecPack(
-    mapOf(
-        SurfaceSlot.AssistantBubble to glassSpec(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerHigh), BlockBlur),
-        SurfaceSlot.UserBubble to glassSpec(ColorSpec.Scheme(SchemeColorSlot.PrimaryContainer), BlockBlur),
-        SurfaceSlot.Composer to glassSpec(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerLow), ComposerBlur),
-        SurfaceSlot.Thinking to glassSpec(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerHigh), BlockBlur),
-        SurfaceSlot.Summary to glassSpec(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerLow), BlockBlur),
-        SurfaceSlot.CodeBlock to glassSpec(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainer), BlockBlur),
-        SurfaceSlot.Details to glassSpec(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainer), BlockBlur),
-        SurfaceSlot.ImageBlock to glassSpec(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainer), BlockBlur),
-        SurfaceSlot.SnackbarSuccess to textureSnackbarSpec(
-            ColorSpec.Extend(ExtendColorSlot.Green1), ColorSpec.Extend(ExtendColorSlot.Green2),
-        ),
-        SurfaceSlot.SnackbarError to textureSnackbarSpec(
-            ColorSpec.Extend(ExtendColorSlot.Red1), ColorSpec.Extend(ExtendColorSlot.Red2),
-        ),
-        SurfaceSlot.BottomBar to textureBarSpec(),
-        SurfaceSlot.FoldedBox to glassSpec(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerHigh), BlockBlur),
-        SurfaceSlot.FoldedBoxDialog to textureDialogSpec(),
-    ),
-)
-
-// 三档风格选择唯一口
-fun surfaceSpecPack(mode: SurfaceStyleMode): SurfaceSpecPack = when (mode) {
-    SurfaceStyleMode.Plain -> minePlainSpecs()
-    SurfaceStyleMode.Texture -> mineTextureSpecs()
-    SurfaceStyleMode.Glass -> mineGlassSpecs()
+    )
 }
+
+// 内置三包直接经同一编译器产出（纯数据驱动，零重复硬编码）
+fun minePlainSpecs(): SurfaceSpecPack = buildSurfaceSpecPack(SurfacePackRecipes.Clean, allowGlass = false)
+
+fun mineTextureSpecs(): SurfaceSpecPack = buildSurfaceSpecPack(SurfacePackRecipes.Grain, allowGlass = false)
+
+fun mineGlassSpecs(): SurfaceSpecPack = buildSurfaceSpecPack(SurfacePackRecipes.Glass, allowGlass = true)
+
+// 三档模式便捷入口（兼容既有调用方与单测）
+fun surfaceSpecPack(mode: SurfaceStyleMode): SurfaceSpecPack =
+    buildSurfaceSpecPack(SurfacePackRecipes.forMode(mode), allowGlass = mode == SurfaceStyleMode.Glass)

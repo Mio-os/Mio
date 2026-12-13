@@ -14,6 +14,7 @@ import com.mine.mio.core.model.CustomTheme
 import com.mine.mio.core.model.FontSettings
 import com.mine.mio.core.model.PageLayoutMode
 import com.mine.mio.core.model.SidebarMode
+import com.mine.mio.core.model.SurfacePackRecipe
 import com.mine.mio.core.model.SurfaceStyleMode
 import com.mine.mio.core.domain.remote.ActiveServerState
 import com.mine.mio.core.domain.remote.ServerNodesController
@@ -62,6 +63,8 @@ class SettingsViewModel(
             avatarSurge = effect.avatarSurge,
             messageAnimation = effect.messageAnimation,
             styleKitId = effect.styleKitId,
+            surfacePackId = effect.surfacePackId,
+            customSurfacePacks = effect.customSurfacePacks,
             surfaceStyleMode = effect.surfaceStyleMode,
             sidebarMode = effect.sidebarMode,
             pageLayoutMode = effect.pageLayoutMode,
@@ -159,6 +162,24 @@ class SettingsViewModel(
     fun onSurfaceStyleModeSelect(mode: SurfaceStyleMode) {
         viewModelScope.launch {
             settingsRepository.setSurfaceStyleMode(mode)
+        }
+    }
+
+    fun onSurfacePackSelect(id: String) {
+        viewModelScope.launch {
+            settingsRepository.setSurfacePackId(id)
+        }
+    }
+
+    fun onSaveCustomSurfacePack(recipe: SurfacePackRecipe) {
+        viewModelScope.launch {
+            settingsRepository.saveCustomSurfacePack(recipe)
+        }
+    }
+
+    fun onDeleteCustomSurfacePack(id: String) {
+        viewModelScope.launch {
+            settingsRepository.deleteCustomSurfacePack(id)
         }
     }
 

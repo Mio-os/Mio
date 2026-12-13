@@ -136,7 +136,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 CompositionLocalProvider(
-                    LocalSurfaceEngine provides rememberSurfaceEngine(effectSettings.surfaceStyleMode, styleKit),
+                    LocalSurfaceEngine provides rememberSurfaceEngine(effectSettings.activeSurfacePack(), styleKit),
                     LocalColdStartReady provides markColdStartReady,
                 ) {
                     // TTFD 官方对齐：等冷启首内容帧就绪（或 600ms 兜底）并提交后再报 reportFullyDrawn，同时释放后台杂活闸门

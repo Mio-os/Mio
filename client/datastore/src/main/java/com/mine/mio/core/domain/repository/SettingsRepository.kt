@@ -10,6 +10,7 @@ import com.mine.mio.core.model.FontSettings
 import com.mine.mio.core.model.PageLayoutMode
 import com.mine.mio.core.model.PreferenceSettings
 import com.mine.mio.core.model.SidebarMode
+import com.mine.mio.core.model.SurfacePackRecipe
 import com.mine.mio.core.model.SurfaceStyleMode
 import com.mine.mio.core.model.ThemeSettings
 import com.mine.mio.core.model.UserProfile
@@ -79,6 +80,15 @@ interface SettingsRepository : UserProfileRepository {
 
     // 设置全局表面材质模式（纯色 / 质感 / 玻璃）
     suspend fun setSurfaceStyleMode(mode: SurfaceStyleMode) = Unit
+
+    // 设置当前激活的表面材质包 id（内置与自定义包共用单轨 ID）
+    suspend fun setSurfacePackId(id: String) = Unit
+
+    // 新建或更新用户自定义材质包并立即应用
+    suspend fun saveCustomSurfacePack(recipe: SurfacePackRecipe) = Unit
+
+    // 删除用户自定义材质包（若正在使用则自动回落至默认内置包）
+    suspend fun deleteCustomSurfacePack(id: String) = Unit
 
     // 设置侧边栏模式（覆盖 Overlay / 挤压 Push）
     suspend fun setSidebarMode(mode: SidebarMode)
