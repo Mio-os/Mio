@@ -79,6 +79,7 @@ export { TactileSwitch } from "./components/TactileSwitch";
 export { EmptyState } from "./components/EmptyState";
 export { IconButton } from "./components/IconButton";
 export { ErrorBoundary } from "./components/ErrorBoundary";
+export { ContentReveal, type ContentRevealProps } from "./components/ContentReveal";
 export { ResizeHandle } from "./components/ResizeHandle";
 export { AppIcons, type AppIconName } from "./icons/AppIcons";
 export { ModelBrandIcon } from "./icons/ModelBrandIcon";

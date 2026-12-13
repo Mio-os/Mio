@@ -20,7 +20,6 @@
     "@material/material-color-utilities": "^0.4.0",
     "@streamdown/code": "^2.0.1",
     "@streamdown/math": "^1.1.0",
-    "@tanstack/react-virtual": "^3.14.32",
     "@tauri-apps/api": "^2.5.0",
     "fflate": "^0.8.4",
     "katex": "^0.19.1",
@@ -28,6 +27,7 @@
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "streamdown": "^2.8.2",
+    "use-stick-to-bottom": "^1.1.6",
     "zustand": "^5.1.0"
   },
   "devDependencies": {

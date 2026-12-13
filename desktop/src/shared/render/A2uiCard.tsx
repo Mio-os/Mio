@@ -8,6 +8,7 @@ import {
 } from "@a2ui/web_core";
 import { basicCatalog as basicCatalogV09 } from "@a2ui/web_core/v0_9/basic_catalog";
 import { basicCatalog as basicCatalogV1 } from "@a2ui/web_core/catalogs/basic/v1";
+import { ContentReveal } from "@/designsystem";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 
 const OPEN_TAG = "<a2ui-json>";
@@ -17,6 +18,7 @@ interface A2uiCardProps {
   raw: string;
   streaming?: boolean;
   onAction?: (actionText: string) => void;
+  onEnterReading?: () => void;
 }
 
 function parseA2uiEnvelopes(raw: string): { closed: boolean; envelopes: unknown[]; error?: string } {
@@ -52,6 +54,7 @@ export const A2uiCard = memo(function A2uiCard({
   raw,
   streaming = false,
   onAction,
+  onEnterReading,
 }: A2uiCardProps) {
   const [showRaw, setShowRaw] = useState(false);
   const parsed = useMemo(() => parseA2uiEnvelopes(raw), [raw]);
@@ -110,7 +113,10 @@ export const A2uiCard = memo(function A2uiCard({
   }, [parsed, onAction]);
 
   return (
-    <div className="my-2.5 overflow-hidden rounded-[var(--mio-radius-md)] border border-[var(--mio-border)] bg-[var(--mio-surface-container)]/70 shadow-[var(--mio-highlight-top)]">
+    <div
+      onFocusCapture={() => onEnterReading?.()}
+      className="my-2.5 overflow-hidden rounded-[var(--mio-radius-md)] border border-[var(--mio-border)] bg-[var(--mio-surface-container)]/70 shadow-[var(--mio-highlight-top)]"
+    >
       <div className="flex select-none items-center justify-between border-b border-[var(--mio-border)]/70 px-3.5 py-2 text-[12px] text-[var(--mio-text-muted)]">
         <span className="flex items-center gap-1.5 font-medium text-[var(--mio-text)]">
           <AppIcons.Layers className="h-3.5 w-3.5 text-[var(--mio-accent)]" />
@@ -118,7 +124,10 @@ export const A2uiCard = memo(function A2uiCard({
         </span>
         <button
           type="button"
-          onClick={() => setShowRaw((v) => !v)}
+          onClick={() => {
+            if (!showRaw) onEnterReading?.();
+            setShowRaw((v) => !v);
+          }}
           className="cursor-pointer rounded-md px-2 py-0.5 text-[11.5px] text-[var(--mio-text-muted)] transition-colors hover:text-[var(--mio-text)]"
         >
           {showRaw ? "收起原文" : "查看原文"}
@@ -143,11 +152,11 @@ export const A2uiCard = memo(function A2uiCard({
           </div>
         )}
 
-        {showRaw && (
+        <ContentReveal visible={showRaw} releaseWhenClosed>
           <pre className="mio-slot-code-block mt-3 max-h-60 overflow-auto rounded-[var(--mio-radius-sm)] p-2.5 font-mono text-[11.5px] text-[var(--mio-text-muted)]">
             {raw}
           </pre>
-        )}
+        </ContentReveal>
       </div>
     </div>
   );
