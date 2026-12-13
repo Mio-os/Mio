@@ -34,13 +34,15 @@ internal class RemoteFlowTelemetrySource(
         val query = sessionId?.takeIf { it.isNotBlank() }?.let {
             "?sessionId=${URLEncoder.encode(it, Charsets.UTF_8)}"
         }.orEmpty()
-        val req = http.newRequestBuilder("/flow/stream$query")
-            .header("Accept", "text/event-stream")
-            .get()
-            .build()
-        val call = http.sseClient.newCall(req)
+        val callRef = java.util.concurrent.atomic.AtomicReference<okhttp3.Call?>(null)
         val job = launch(Dispatchers.IO) {
             try {
+                val req = http.awaitRequestBuilder("/flow/stream$query")
+                    .header("Accept", "text/event-stream")
+                    .get()
+                    .build()
+                val call = http.sseClient.newCall(req)
+                callRef.set(call)
                 call.execute().use { resp ->
                     if (!resp.isSuccessful) {
                         throw IOException("Flow stream HTTP ${resp.code}")
@@ -82,7 +84,7 @@ internal class RemoteFlowTelemetrySource(
             }
         }
         awaitClose {
-            call.cancel()
+            callRef.get()?.cancel()
             job.cancel()
         }
     }.flowOn(Dispatchers.IO)

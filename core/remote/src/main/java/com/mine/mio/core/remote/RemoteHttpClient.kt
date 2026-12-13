@@ -41,9 +41,14 @@ sealed interface RemoteFileDownloadResult {
 class RemoteHttpClient(
     val profile: ServerNodeProfile,
     baseClient: OkHttpClient = defaultClient(),
+    private val awaitReadyProfile: (suspend () -> ServerNodeProfile)? = null,
 ) {
-    val baseUrl: String = profile.normalizedBaseUrl()
-    val apiBase: String = "$baseUrl${ServerProtocol.API_PREFIX}"
+    @Volatile
+    private var resolvedProfile: ServerNodeProfile? = null
+
+    private val effectiveProfile: ServerNodeProfile get() = resolvedProfile ?: profile
+    val baseUrl: String get() = effectiveProfile.normalizedBaseUrl()
+    val apiBase: String get() = "$baseUrl${ServerProtocol.API_PREFIX}"
 
     val httpClient: OkHttpClient = baseClient.newBuilder()
         .connectTimeout(10, TimeUnit.SECONDS)
@@ -73,10 +78,21 @@ class RemoteHttpClient(
     @PublishedApi
     internal val octetMedia = "application/octet-stream".toMediaType()
 
-    fun newRequestBuilder(apiPath: String): Request.Builder {
-        val builder = Request.Builder().url("$apiBase$apiPath")
-        if (profile.token.isNotBlank()) {
-            builder.header("Authorization", "Bearer ${profile.token}")
+    @PublishedApi
+    internal suspend fun resolveReadyProfile(): ServerNodeProfile {
+        resolvedProfile?.let { return it }
+        val gate = awaitReadyProfile ?: return profile
+        return gate().also { resolvedProfile = it }
+    }
+
+    @PublishedApi
+    internal suspend fun awaitRequestBuilder(apiPath: String): Request.Builder =
+        newRequestBuilder(apiPath, resolveReadyProfile())
+
+    fun newRequestBuilder(apiPath: String, target: ServerNodeProfile = effectiveProfile): Request.Builder {
+        val builder = Request.Builder().url("${target.normalizedBaseUrl()}${ServerProtocol.API_PREFIX}$apiPath")
+        if (target.token.isNotBlank()) {
+            builder.header("Authorization", "Bearer ${target.token}")
         }
         return builder
     }
@@ -84,13 +100,14 @@ class RemoteHttpClient(
     suspend fun probeInfo(): ServerInfoResponse = get("/info")
 
     suspend fun signedMediaUrl(ref: String): String {
+        val ready = resolveReadyProfile()
         val encoded = URLEncoder.encode(ref, Charsets.UTF_8)
         val dto: SignedMediaUrlDto = get("/media/sign?ref=$encoded")
-        return "$baseUrl${dto.path}"
+        return "${ready.normalizedBaseUrl()}${dto.path}"
     }
 
     suspend inline fun <reified R> get(path: String): R =
-        executeJson(newRequestBuilder(path).get().build(), serializer<R>())
+        executeJson(awaitRequestBuilder(path).get().build(), serializer<R>())
 
     suspend inline fun <reified R> getOrNull(path: String): R? = try {
         get(path)
@@ -100,27 +117,27 @@ class RemoteHttpClient(
 
     suspend inline fun <reified B, reified R> post(path: String, body: B): R {
         val raw = ServerProtocol.json.encodeToString(serializer<B>(), body)
-        return executeJson(newRequestBuilder(path).post(raw.toRequestBody(jsonMedia)).build(), serializer<R>())
+        return executeJson(awaitRequestBuilder(path).post(raw.toRequestBody(jsonMedia)).build(), serializer<R>())
     }
 
     suspend inline fun <reified R> postEmpty(path: String): R =
-        executeJson(newRequestBuilder(path).post("".toRequestBody(jsonMedia)).build(), serializer<R>())
+        executeJson(awaitRequestBuilder(path).post("".toRequestBody(jsonMedia)).build(), serializer<R>())
 
     suspend inline fun <reified B, reified R> put(path: String, body: B): R {
         val raw = ServerProtocol.json.encodeToString(serializer<B>(), body)
-        return executeJson(newRequestBuilder(path).put(raw.toRequestBody(jsonMedia)).build(), serializer<R>())
+        return executeJson(awaitRequestBuilder(path).put(raw.toRequestBody(jsonMedia)).build(), serializer<R>())
     }
 
     suspend inline fun <reified B, reified R> patch(path: String, body: B): R {
         val raw = ServerProtocol.json.encodeToString(serializer<B>(), body)
-        return executeJson(newRequestBuilder(path).patch(raw.toRequestBody(jsonMedia)).build(), serializer<R>())
+        return executeJson(awaitRequestBuilder(path).patch(raw.toRequestBody(jsonMedia)).build(), serializer<R>())
     }
 
     suspend inline fun <reified R> delete(path: String): R =
-        executeJson(newRequestBuilder(path).delete().build(), serializer<R>())
+        executeJson(awaitRequestBuilder(path).delete().build(), serializer<R>())
 
     suspend fun getBytesOrNull(path: String): ByteArray? = withContext(Dispatchers.IO) {
-        val resp = httpClient.newCall(newRequestBuilder(path).get().build()).awaitResponse()
+        val resp = httpClient.newCall(awaitRequestBuilder(path).get().build()).awaitResponse()
         resp.use {
             if (it.code == 404) return@withContext null
             if (!it.isSuccessful) throw parseError(it)
@@ -133,7 +150,7 @@ class RemoteHttpClient(
         bytes: ByteArray,
         headers: Map<String, String> = emptyMap(),
     ): R = executeJson(
-        newRequestBuilder(path).apply {
+        awaitRequestBuilder(path).apply {
             headers.forEach { (k, v) -> header(k, v) }
             post(bytes.toRequestBody(octetMedia))
         }.build(),
@@ -161,7 +178,7 @@ class RemoteHttpClient(
                 }
             }
         }
-        val req = newRequestBuilder(path).apply {
+        val req = awaitRequestBuilder(path).apply {
             headers.forEach { (k, v) -> header(k, v) }
             post(reqBody)
         }.build()
@@ -174,7 +191,7 @@ class RemoteHttpClient(
         headers: Map<String, String> = emptyMap(),
         onBytesRead: (Long, Long) -> Unit = { _, _ -> },
     ): Long = withContext(Dispatchers.IO) {
-        val req = newRequestBuilder(path).apply {
+        val req = awaitRequestBuilder(path).apply {
             headers.forEach { (k, v) -> header(k, v) }
             post(ByteArray(0).toRequestBody(octetMedia))
         }.build()
@@ -201,7 +218,7 @@ class RemoteHttpClient(
 
     suspend inline fun <reified B> postJsonForBytes(path: String, body: B): ByteArray {
         val raw = ServerProtocol.json.encodeToString(serializer<B>(), body)
-        return executeBytes(newRequestBuilder(path).post(raw.toRequestBody(jsonMedia)).build())
+        return executeBytes(awaitRequestBuilder(path).post(raw.toRequestBody(jsonMedia)).build())
     }
 
     suspend fun executeBytes(request: Request): ByteArray = withContext(Dispatchers.IO) {
@@ -217,7 +234,7 @@ class RemoteHttpClient(
         dest: java.io.File,
         ifNoneMatch: String? = null,
     ): RemoteFileDownloadResult = withContext(Dispatchers.IO) {
-        val reqBuilder = newRequestBuilder(path).get()
+        val reqBuilder = awaitRequestBuilder(path).get()
         if (!ifNoneMatch.isNullOrBlank()) {
             reqBuilder.header("If-None-Match", ifNoneMatch)
         }
@@ -258,12 +275,16 @@ class RemoteHttpClient(
 
     inline fun <reified B> postJsonForChunkFlow(path: String, body: B): kotlinx.coroutines.flow.Flow<ByteArray> {
         val raw = ServerProtocol.json.encodeToString(serializer<B>(), body)
-        return executeChunkFlow(newRequestBuilder(path).post(raw.toRequestBody(jsonMedia)).build())
+        return executeChunkFlow { awaitRequestBuilder(path).post(raw.toRequestBody(jsonMedia)).build() }
     }
 
     fun executeChunkFlow(request: Request): kotlinx.coroutines.flow.Flow<ByteArray> =
+        executeChunkFlow { request }
+
+    @PublishedApi
+    internal fun executeChunkFlow(requestProvider: suspend () -> Request): kotlinx.coroutines.flow.Flow<ByteArray> =
         kotlinx.coroutines.flow.flow {
-            val call = streamClient.newCall(request)
+            val call = streamClient.newCall(requestProvider())
             val cancelHook = currentCoroutineContext().job.invokeOnCompletion { if (it != null) call.cancel() }
             try {
                 val resp = withContext(Dispatchers.IO) { call.awaitResponse() }
@@ -286,7 +307,12 @@ class RemoteHttpClient(
         }
 
     fun openGetStreamBlocking(path: String): java.io.InputStream {
-        val resp = httpClient.newCall(newRequestBuilder(path).get().build()).execute()
+        val req = if (awaitReadyProfile != null && resolvedProfile == null) {
+            kotlinx.coroutines.runBlocking { awaitRequestBuilder(path).get().build() }
+        } else {
+            newRequestBuilder(path).get().build()
+        }
+        val resp = httpClient.newCall(req).execute()
         if (!resp.isSuccessful) {
             val err = parseError(resp)
             resp.close()

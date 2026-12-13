@@ -23,6 +23,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.serialization.builtins.ListSerializer
 import okhttp3.OkHttpClient
 
@@ -41,10 +43,10 @@ internal object RemoteMioClientFactory {
         return client
     }
 
-    suspend fun prewarmBlockingCore(client: MioClient) {
-        (client.chat.models as? RemoteModelRepository)?.prewarm()
-        (client.chat.assistants as? RemoteAssistantRepository)?.prewarm()
-        (client.chat.selection as? RemoteSelectionStore)?.prewarm()
+    suspend fun prewarmBlockingCore(client: MioClient) = coroutineScope {
+        launch { (client.chat.models as? RemoteModelRepository)?.prewarm() }
+        launch { (client.chat.assistants as? RemoteAssistantRepository)?.prewarm() }
+        launch { (client.chat.selection as? RemoteSelectionStore)?.prewarm() }
     }
 
     fun triggerBackgroundPrewarm(client: MioClient) {
@@ -86,8 +88,9 @@ internal object RemoteMioClientFactory {
         httpClient: OkHttpClient,
         prewarmNow: Boolean,
         autoStartStream: Boolean = true,
+        awaitReadyProfile: (suspend () -> ServerNodeProfile)? = null,
     ): MioClient {
-        val http = RemoteHttpClient(profile, httpClient)
+        val http = RemoteHttpClient(profile, httpClient, awaitReadyProfile = awaitReadyProfile)
         val stream = ServerEventStream(http, autoStart = autoStartStream)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val flowRegistry = RemoteFlowRegistry(stream)
