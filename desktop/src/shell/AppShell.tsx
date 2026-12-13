@@ -1,4 +1,5 @@
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { getShellCapabilities } from "@/api/capabilities";
 import { getLocalSidecarStatus } from "@/api/localSidecar";
 import { ToastHost } from "@/designsystem";
@@ -43,13 +44,36 @@ function scheduleIdleWork(fn: () => void, timeout = 1800): () => void {
  * - 鼠标悬停顶部导航胶囊 55ms 提前预取目标页数据，点击瞬间即刻出图。
  */
 export function AppShell() {
-  const node = useNodeStore();
-  const chat = useChatStore();
-  const nav = useNavStore();
+  const { activeNodeId, nodeStatus, client } = useNodeStore(
+    useShallow((s) => ({
+      activeNodeId: s.activeNodeId,
+      nodeStatus: s.status,
+      client: s.client,
+    })),
+  );
+  const {
+    workspaces,
+    activeWorkspaceId,
+    sessions,
+    activeSessionId,
+    generatingSessions,
+    sidebarOpen,
+  } = useChatStore(
+    useShallow((s) => ({
+      workspaces: s.workspaces,
+      activeWorkspaceId: s.activeWorkspaceId,
+      sessions: s.sessions,
+      activeSessionId: s.activeSessionId,
+      generatingSessions: s.generatingSessions,
+      sidebarOpen: s.sidebarOpen,
+    })),
+  );
+  const activePage = useNavStore((s) => s.activePage);
+  const setActivePage = useNavStore((s) => s.setActivePage);
   const sidebarWidth = useLayoutStore((s) => s.sidebarWidth);
   const [sidebarResizing, setSidebarResizing] = useState(false);
   const [visitedPages, setVisitedPages] = useState<ReadonlySet<AppPage>>(
-    () => new Set<AppPage>(["chat", nav.activePage]),
+    () => new Set<AppPage>(["chat", activePage]),
   );
   const fluid = useWindowFluid();
   const sidebarAllowedRef = useRef(fluid.sidebarAllowed);
@@ -57,32 +81,34 @@ export function AppShell() {
 
   useEffect(() => {
     setVisitedPages((prev) => {
-      if (prev.has(nav.activePage)) return prev;
+      if (prev.has(activePage)) return prev;
       const next = new Set(prev);
-      next.add(nav.activePage);
+      next.add(activePage);
       return next;
     });
-  }, [nav.activePage]);
+  }, [activePage]);
 
   // 同步当前节点 SWR 磁盘底稿：仅在连接中/已连接时水合当前节点快照，断开时立刻清零避免主页残留旧节点用量
   useEffect(() => {
     const hydratedNodeId =
-      node.status === "connected" || node.status === "connecting" ? node.activeNodeId : "";
+      nodeStatus === "connected" || nodeStatus === "connecting" ? activeNodeId : "";
     usePageCacheStore.getState().switchNode(hydratedNodeId);
-  }, [node.activeNodeId, node.status]);
+  }, [activeNodeId, nodeStatus]);
 
   const handleConnect = useCallback(async () => {
-    const targetNodeId = useNodeStore.getState().activeNodeId;
-    chat.resetForNodeSwitch();
+    const nodeState = useNodeStore.getState();
+    const chatState = useChatStore.getState();
+    const targetNodeId = nodeState.activeNodeId;
+    chatState.resetForNodeSwitch();
     useCreationStore.getState().resetForNodeSwitch();
     usePageCacheStore.getState().switchNode(targetNodeId);
 
-    await node.connectActiveNode(
-      async (client) => {
-        await chat.hydrateFromClient(client);
+    await nodeState.connectActiveNode(
+      async (connectedClient) => {
+        await useChatStore.getState().hydrateFromClient(connectedClient);
       },
       (env) => {
-        chat.handleServerEvent(useNodeStore.getState().client, env, (ms) =>
+        useChatStore.getState().handleServerEvent(useNodeStore.getState().client, env, (ms) =>
           useNodeStore.getState().setHeartbeat(ms),
         );
         const ev = env.event;
@@ -101,7 +127,7 @@ export function AppShell() {
         }
       },
     );
-  }, [chat, node]);
+  }, []);
 
   const bootedRef = useRef(false);
   useEffect(() => {
@@ -113,7 +139,7 @@ export function AppShell() {
     recordAndReadClientActivity();
     const prefs = usePreferencesStore.getState();
     if (prefs.startupPage === "home") {
-      nav.setActivePage("home");
+      setActivePage("home");
     }
     if (prefs.autoReconnectLastNode && hadPreviousNodeConnection()) {
       usePageCacheStore.getState().switchNode(useNodeStore.getState().activeNodeId);
@@ -128,7 +154,7 @@ export function AppShell() {
         })
         .catch(() => {});
     }
-  }, [handleConnect, nav]);
+  }, [handleConnect, setActivePage]);
 
   // 启动空闲期错峰预挂其余主舞台（低优先级 startTransition：用户有点击立刻让路，预挂完首次切换 0ms 瞬切）
   useEffect(() => {
@@ -174,9 +200,7 @@ export function AppShell() {
 
   // 节点连上且首屏稳定后，空闲期静默预热主页用量统计与当前会话洞察日志
   useEffect(() => {
-    if (node.status !== "connected" || !node.client) return;
-    const client = node.client;
-    const activeNodeId = node.activeNodeId;
+    if (nodeStatus !== "connected" || !client) return;
     return scheduleIdleWork(() => {
       void usePageCacheStore.getState().ensureUsageStats(client, activeNodeId);
       const sid = useChatStore.getState().activeSessionId;
@@ -184,7 +208,7 @@ export function AppShell() {
         void usePageCacheStore.getState().ensureSessionInsights(client, activeNodeId, sid);
       }
     }, 1800);
-  }, [node.status, node.client, node.activeNodeId]);
+  }, [nodeStatus, client, activeNodeId]);
 
   const handlePrefetchPage = useCallback((page: AppPage) => {
     const { client, activeNodeId } = useNodeStore.getState();
@@ -216,36 +240,32 @@ export function AppShell() {
   }, []);
 
   const scopedSessions = useMemo(
-    () => filterSessionsByWorkspace(chat.sessions, chat.workspaces, chat.activeWorkspaceId),
-    [chat.sessions, chat.workspaces, chat.activeWorkspaceId],
+    () => filterSessionsByWorkspace(sessions, workspaces, activeWorkspaceId),
+    [sessions, workspaces, activeWorkspaceId],
   );
 
-  const connected = node.status === "connected" && node.client !== null;
+  const connected = nodeStatus === "connected" && client !== null;
   const activeWorkspace =
-    chat.workspaces.find((w) => w.id === chat.activeWorkspaceId) ?? chat.workspaces[0] ?? null;
-
-  const backToChat = useCallback(() => {
-    nav.setActivePage("chat");
-  }, [nav]);
+    workspaces.find((w) => w.id === activeWorkspaceId) ?? workspaces[0] ?? null;
 
   // 中窗按比例柔和收窄侧栏（借鉴 Vercel Geist clamp 流体思想），窄窗滑出收合
   const effectiveSidebarWidth = Math.min(
     sidebarWidth,
     Math.max(SIDEBAR_MIN_W, Math.round(fluid.width * 0.24)),
   );
-  const sidebarVisible = fluid.sidebarAllowed && chat.sidebarOpen;
+  const sidebarVisible = fluid.sidebarAllowed && sidebarOpen;
 
-  const isChat = nav.activePage === "chat";
-  const isHome = nav.activePage === "home";
-  const isPets = nav.activePage === "pets";
-  const isCreation = nav.activePage === "creation";
-  const isSettings = nav.activePage === "settings";
+  const isChat = activePage === "chat";
+  const isHome = activePage === "home";
+  const isPets = activePage === "pets";
+  const isCreation = activePage === "creation";
+  const isSettings = activePage === "settings";
 
   return (
     <>
       <DesktopFolderFrame
-      activePage={nav.activePage}
-      onSelectPage={nav.setActivePage}
+      activePage={activePage}
+      onSelectPage={setActivePage}
       onPrefetchPage={handlePrefetchPage}
       fluid={fluid}
       leftSubtitle={activeWorkspace?.name}
@@ -289,44 +309,66 @@ export function AppShell() {
           >
             <div className="h-full w-full pb-2.5 pl-2.5 pr-1 pt-[calc(var(--mio-top-bar-inset,54px)+8px)]">
               <ChatSidebar
-                workspaces={chat.workspaces}
-                activeWorkspaceId={chat.activeWorkspaceId}
+                workspaces={workspaces}
+                activeWorkspaceId={activeWorkspaceId}
                 sessions={scopedSessions}
-                activeSessionId={chat.activeSessionId}
-                activePage={nav.activePage}
-                generatingSessions={chat.generatingSessions}
+                activeSessionId={activeSessionId}
+                activePage={activePage}
+                generatingSessions={generatingSessions}
                 connected={connected}
                 widthOverride={effectiveSidebarWidth}
                 onResizingChange={setSidebarResizing}
                 onSelectWorkspace={(id) => {
-                  void chat.selectWorkspace(node.client, id);
-                  nav.setActivePage("chat");
+                  void useChatStore.getState().selectWorkspace(useNodeStore.getState().client, id);
+                  setActivePage("chat");
                 }}
                 onCreateWorkspace={async (name, path) => {
-                  const err = await chat.createWorkspace(node.client, name, path);
-                  if (!err) nav.setActivePage("chat");
+                  const err = await useChatStore
+                    .getState()
+                    .createWorkspace(useNodeStore.getState().client, name, path);
+                  if (!err) setActivePage("chat");
                   return err;
                 }}
-                onRenameWorkspace={(id, name) => void chat.renameWorkspace(node.client, id, name)}
+                onRenameWorkspace={(id, name) =>
+                  void useChatStore.getState().renameWorkspace(useNodeStore.getState().client, id, name)
+                }
                 onUpdateWorkspaceAvatar={(id, avatar) =>
-                  void chat.updateWorkspaceAvatar(node.client, id, avatar)
+                  void useChatStore
+                    .getState()
+                    .updateWorkspaceAvatar(useNodeStore.getState().client, id, avatar)
                 }
-                onDeleteWorkspace={(id) => void chat.deleteWorkspace(node.client, id)}
+                onDeleteWorkspace={(id) =>
+                  void useChatStore.getState().deleteWorkspace(useNodeStore.getState().client, id)
+                }
                 onSelectSession={(id) => {
-                  void chat.selectSession(node.client, id);
-                  nav.setActivePage("chat");
+                  void useChatStore.getState().selectSession(useNodeStore.getState().client, id);
+                  setActivePage("chat");
                 }}
-                onRenameSession={(id, title) => void chat.renameSession(node.client, id, title)}
-                onTogglePin={(id, pinned) => void chat.togglePinSession(node.client, id, pinned)}
-                onBranchSession={(id) => {
-                  void chat.branchSession(node.client, id);
-                  nav.setActivePage("chat");
-                }}
-                onDeleteSession={(id) => void chat.deleteSession(node.client, id)}
-                onBatchPinSessions={(ids, pinned) =>
-                  void chat.batchPinSessions(node.client, ids, pinned)
+                onRenameSession={(id, title) =>
+                  void useChatStore.getState().renameSession(useNodeStore.getState().client, id, title)
                 }
-                onBatchDeleteSessions={(ids) => void chat.batchDeleteSessions(node.client, ids)}
+                onTogglePin={(id, pinned) =>
+                  void useChatStore
+                    .getState()
+                    .togglePinSession(useNodeStore.getState().client, id, pinned)
+                }
+                onBranchSession={(id) => {
+                  void useChatStore.getState().branchSession(useNodeStore.getState().client, id);
+                  setActivePage("chat");
+                }}
+                onDeleteSession={(id) =>
+                  void useChatStore.getState().deleteSession(useNodeStore.getState().client, id)
+                }
+                onBatchPinSessions={(ids, pinned) =>
+                  void useChatStore
+                    .getState()
+                    .batchPinSessions(useNodeStore.getState().client, ids, pinned)
+                }
+                onBatchDeleteSessions={(ids) =>
+                  void useChatStore
+                    .getState()
+                    .batchDeleteSessions(useNodeStore.getState().client, ids)
+                }
               />
             </div>
           </div>
@@ -369,7 +411,7 @@ export function AppShell() {
             aria-hidden={!isSettings}
             className={isSettings ? "flex min-h-0 min-w-0 flex-1 overflow-hidden" : "hidden"}
           >
-            <SettingsPage onBack={backToChat} onConnect={() => void handleConnect()} />
+            <SettingsPage onConnect={() => void handleConnect()} viewportWidth={fluid.width} />
           </div>
         )}
 

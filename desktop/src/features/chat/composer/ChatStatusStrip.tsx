@@ -1,3 +1,4 @@
+import { AppIcons, IconButton, Surface } from "@/designsystem";
 import { useEffect, useState } from "react";
 import type {
   LiveViewInfo,
@@ -5,8 +6,6 @@ import type {
   SessionGoalInfo,
   TodoItemInfo,
 } from "@/api/types";
-import { IconButton } from "@/designsystem/components/IconButton";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
 
 type DetailKind = "goal" | "todos" | "queue";
 
@@ -113,7 +112,7 @@ export function ChatStatusStrip({
     <div className="pointer-events-auto relative mx-auto mb-2 w-full max-w-[var(--mio-chat-column)]">
       {/* 独立悬浮详情卡：定位在胶囊条上方，展开/收起零顶起消息列表 */}
       {openDetail && (
-        <div className="mio-slot-float mio-pop-in absolute bottom-full left-0 right-0 z-30 mb-2 overflow-hidden rounded-[16px] p-3 text-[12px]">
+        <Surface slot="float" className="mio-pop-in absolute bottom-full left-0 right-0 z-30 mb-2 overflow-hidden rounded-[16px] p-3 text-[12px]">
           <div className="mb-2 flex items-center justify-between gap-2">
             <span className="font-medium text-[var(--mio-text)]">
               {openDetail === "goal"
@@ -184,9 +183,9 @@ export function ChatStatusStrip({
                   item.preview?.trim() || item.texts?.join(" ").trim() || "（附件消息）";
                 const busy = busyId === item.id;
                 return (
-                  <div
+                  <Surface
                     key={item.id}
-                    className="mio-slot-inset flex items-center justify-between gap-2 rounded-[10px] px-2.5 py-1.5"
+                    slot="inset" className="flex items-center justify-between gap-2 rounded-[10px] px-2.5 py-1.5"
                   >
                     <span className="min-w-0 flex-1 truncate text-[12px] text-[var(--mio-text)]">
                       <span className="mr-1.5 font-mono text-[11px] text-[var(--mio-text-muted)]">
@@ -229,19 +228,19 @@ export function ChatStatusStrip({
                         <AppIcons.Close className="h-3.5 w-3.5" />
                       </IconButton>
                     </div>
-                  </div>
+                  </Surface>
                 );
               })}
             </div>
           )}
-        </div>
+        </Surface>
       )}
 
       {/* 横向紧凑胶囊条（固定单行高度） */}
       <div className="mio-scroll-hidden flex items-center gap-1.5 overflow-x-auto px-0.5 py-0.5">
         {liveBanner && (
-          <span
-            className={`mio-slot-pill mio-pop-in inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium ${
+          <Surface
+            as="span" slot="pill" className={`mio-pop-in inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium ${
               liveBanner.tone === "danger"
                 ? "border-[var(--mio-danger)]/40 text-[var(--mio-danger)]"
                 : liveBanner.tone === "accent"
@@ -251,14 +250,16 @@ export function ChatStatusStrip({
           >
             <AppIcons.Loading className="h-3.5 w-3.5 shrink-0 animate-spin" />
             <span className="max-w-[240px] truncate">{liveBanner.label}</span>
-          </span>
+          </Surface>
         )}
 
         {hasQueue && (
-          <button
+          <Surface
+            as="button"
             type="button"
+            slot="pill"
             onClick={() => toggleDetail("queue")}
-            className={`mio-slot-pill mio-tactile inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
+            className={`mio-tactile inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
               openDetail === "queue"
                 ? "border-[var(--mio-accent)]/55 text-[var(--mio-accent)]"
                 : "text-[var(--mio-text)]"
@@ -266,14 +267,16 @@ export function ChatStatusStrip({
           >
             <AppIcons.Send className="h-3 w-3 text-[var(--mio-accent)]" />
             <span>我的待发 {pendingQueue.length}</span>
-          </button>
+          </Surface>
         )}
 
         {hasGoal && activeGoal && (
-          <button
+          <Surface
+            as="button"
             type="button"
+            slot="pill"
             onClick={() => toggleDetail("goal")}
-            className={`mio-slot-pill mio-tactile inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
+            className={`mio-tactile inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
               openDetail === "goal"
                 ? "border-[var(--mio-accent)]/55 text-[var(--mio-accent)]"
                 : "text-[var(--mio-text)]"
@@ -283,14 +286,16 @@ export function ChatStatusStrip({
             <span className="max-w-[160px] truncate">
               目标 · {activeGoal.title || activeGoal.description || "进行中"}
             </span>
-          </button>
+          </Surface>
         )}
 
         {hasTodos && (
-          <button
+          <Surface
+            as="button"
             type="button"
+            slot="pill"
             onClick={() => toggleDetail("todos")}
-            className={`mio-slot-pill mio-tactile inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
+            className={`mio-tactile inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
               openDetail === "todos"
                 ? "border-[var(--mio-accent)]/55 text-[var(--mio-accent)]"
                 : "text-[var(--mio-text)]"
@@ -300,7 +305,7 @@ export function ChatStatusStrip({
             <span>
               任务清单 {doneCount}/{todos.length}
             </span>
-          </button>
+          </Surface>
         )}
       </div>
     </div>

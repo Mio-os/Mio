@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import type {
   AdvancedImageProfile,
   KnowledgeBase,
@@ -7,10 +8,13 @@ import type {
   VideoProfile,
   WorkEnv,
 } from "@/api/configTypes";
-import { CardGroup } from "@/designsystem/components/CardGroup";
-import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { FIELD_CLS, FieldLabel } from "@/designsystem";
+import {
+  AppIcons,
+  CardGroup,
+  FieldLabel,
+  Select,
+  TactileSwitch,
+} from "@/designsystem";
 import { resolveEffectiveSessionConfig, useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 
@@ -24,7 +28,17 @@ interface SessionBindingTabProps {
  */
 export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
   const client = useNodeStore((s) => s.client);
-  const chat = useChatStore();
+  const chat = useChatStore(
+    useShallow((s) => ({
+      activeSessionId: s.activeSessionId,
+      sessions: s.sessions,
+      globalConfig: s.globalConfig,
+      models: s.models,
+      assistants: s.assistants,
+      updateSessionConfig: s.updateSessionConfig,
+      setSessionAssistant: s.setSessionAssistant,
+    })),
+  );
   const [presets, setPresets] = useState<TavernPreset[]>([]);
   const [regexGroups, setRegexGroups] = useState<RegexGroupWithCount[]>([]);
   const [kbs, setKbs] = useState<KnowledgeBase[]>([]);
@@ -94,13 +108,12 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
       <CardGroup title="提示词注入绑定" variant="inset" bodyClassName="flex flex-col gap-3">
 
         <FieldLabel label="角色卡（助手）">
-          <select
+          <Select
             value={selectedAssistantId}
             onChange={(e) => {
               onStatus(null, null);
               void chat.setSessionAssistant(client, e.target.value);
             }}
-            className={FIELD_CLS}
           >
             <option value="">无（纯 Agent）</option>
             {chat.assistants.map((a) => (
@@ -108,17 +121,16 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
                 {a.name || a.id}
               </option>
             ))}
-          </select>
+          </Select>
         </FieldLabel>
 
         <FieldLabel label="提示预设">
-          <select
+          <Select
             value={effectiveCfg.presetId ?? ""}
             onChange={(e) => {
               onStatus(null, null);
               void chat.updateSessionConfig(client, { presetId: e.target.value });
             }}
-            className={FIELD_CLS}
           >
             <option value="">跟随系统默认预设</option>
             {presets.map((p) => (
@@ -126,7 +138,7 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
                 {p.name || p.id}
               </option>
             ))}
-          </select>
+          </Select>
         </FieldLabel>
 
         <div className="flex items-center justify-between pt-0.5">
@@ -177,13 +189,12 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
 
       <CardGroup title="调用绑定" variant="inset" bodyClassName="flex flex-col gap-3">
         <FieldLabel label="简单生图模型">
-          <select
+          <Select
             value={effectiveCfg.imageModelId ?? ""}
             onChange={(e) => {
               onStatus(null, null);
               void chat.updateSessionConfig(client, { imageModelId: e.target.value });
             }}
-            className={FIELD_CLS}
           >
             <option value="">未绑定生图模型</option>
             {imageModels.map((m) => (
@@ -191,17 +202,16 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
                 {m.name || m.wireId}
               </option>
             ))}
-          </select>
+          </Select>
         </FieldLabel>
 
         <FieldLabel label="高级图片配置">
-          <select
+          <Select
             value={effectiveCfg.advancedImageProfileId ?? ""}
             onChange={(e) => {
               onStatus(null, null);
               void chat.updateSessionConfig(client, { advancedImageProfileId: e.target.value });
             }}
-            className={FIELD_CLS}
           >
             <option value="">未绑定高级图片配置</option>
             {imageProfiles.map((p) => (
@@ -209,17 +219,16 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
                 {p.name || p.wireId}
               </option>
             ))}
-          </select>
+          </Select>
         </FieldLabel>
 
         <FieldLabel label="视频生成配置">
-          <select
+          <Select
             value={effectiveCfg.videoProfileId ?? ""}
             onChange={(e) => {
               onStatus(null, null);
               void chat.updateSessionConfig(client, { videoProfileId: e.target.value });
             }}
-            className={FIELD_CLS}
           >
             <option value="">未绑定视频生成配置</option>
             {videoProfiles.map((p) => (
@@ -227,17 +236,16 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
                 {p.name || p.wireId}
               </option>
             ))}
-          </select>
+          </Select>
         </FieldLabel>
 
         <FieldLabel label="压缩模型">
-          <select
+          <Select
             value={effectiveCfg.compressModelId ?? ""}
             onChange={(e) => {
               onStatus(null, null);
               void chat.updateSessionConfig(client, { compressModelId: e.target.value });
             }}
-            className={FIELD_CLS}
           >
             <option value="">跟随当前聊天模型</option>
             {chatModels.map((m) => (
@@ -245,20 +253,19 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
                 {m.name || m.wireId}
               </option>
             ))}
-          </select>
+          </Select>
         </FieldLabel>
       </CardGroup>
 
       <CardGroup title="工作区与外部能力绑定" variant="inset" bodyClassName="flex flex-col gap-3">
 
         <FieldLabel label="知识库">
-          <select
+          <Select
             value={effectiveCfg.knowledgeBaseId ?? ""}
             onChange={(e) => {
               onStatus(null, null);
               void chat.updateSessionConfig(client, { knowledgeBaseId: e.target.value });
             }}
-            className={FIELD_CLS}
           >
             <option value="">未绑定知识库</option>
             {kbs.map((kb) => (
@@ -266,17 +273,16 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
                 {kb.name}
               </option>
             ))}
-          </select>
+          </Select>
         </FieldLabel>
 
         <FieldLabel label="脚本工作环境">
-          <select
+          <Select
             value={effectiveCfg.workenvId ?? ""}
             onChange={(e) => {
               onStatus(null, null);
               void chat.updateSessionConfig(client, { workenvId: e.target.value });
             }}
-            className={FIELD_CLS}
           >
             <option value="">宿主机原生环境</option>
             {workEnvs.map((w) => (
@@ -284,7 +290,7 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
                 {w.name}
               </option>
             ))}
-          </select>
+          </Select>
         </FieldLabel>
 
         <div className="flex items-center justify-between pt-0.5">

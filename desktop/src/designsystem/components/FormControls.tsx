@@ -1,12 +1,7 @@
-import type {
-  InputHTMLAttributes,
-  ReactNode,
-  SelectHTMLAttributes,
-  TextareaHTMLAttributes,
-} from "react";
+import type { ComponentPropsWithRef, ReactNode } from "react";
 import { TactileSwitch } from "./TactileSwitch";
 
-export const FIELD_CLS = "mio-field px-3 py-[7px] text-[13px] leading-[1.45]";
+const FIELD_BASE_CLS = "mio-field px-3 py-[7px] text-[var(--mio-text-base)] leading-[1.45]";
 
 /** 标准表单字段标签容器（清晰字阶与行距，杜绝表单糊成一片）。 */
 export function FieldLabel({
@@ -33,45 +28,113 @@ export function FieldLabel({
   );
 }
 
-/** 标准单行输入框（内凹低噪底色 + 聚焦主题光环）。 */
+/** 全站唯一标准单行输入框（内凹低噪底色 + 聚焦主题光环）。 */
 export function TextInput({
   mono = false,
   invalid = false,
   className = "",
   ...rest
-}: InputHTMLAttributes<HTMLInputElement> & { mono?: boolean; invalid?: boolean }) {
+}: ComponentPropsWithRef<"input"> & { mono?: boolean; invalid?: boolean }) {
   return (
     <input
-      className={`${FIELD_CLS} ${mono ? "font-mono" : ""} ${invalid ? "border-[var(--mio-danger)]" : ""} ${className}`.trim()}
+      className={`${FIELD_BASE_CLS} ${mono ? "font-mono" : ""} ${invalid ? "border-[var(--mio-danger)]" : ""} ${className}`.trim()}
       {...rest}
     />
   );
 }
 
-/** 标准多行文本域。 */
+/** 全站唯一标准多行文本域。 */
 export function TextArea({
   mono = false,
   className = "",
   ...rest
-}: TextareaHTMLAttributes<HTMLTextAreaElement> & { mono?: boolean }) {
+}: ComponentPropsWithRef<"textarea"> & { mono?: boolean }) {
   return (
     <textarea
-      className={`${FIELD_CLS} resize-y ${mono ? "font-mono" : ""} ${className}`.trim()}
+      className={`${FIELD_BASE_CLS} resize-y ${mono ? "font-mono" : ""} ${className}`.trim()}
       {...rest}
     />
   );
 }
 
-/** 标准下拉选择框（暗色原生选项同步底色与文字色）。 */
+/** 全站唯一标准下拉选择框（暗色原生选项同步底色与文字色）。 */
 export function Select({
   className = "",
   children,
   ...rest
-}: SelectHTMLAttributes<HTMLSelectElement>) {
+}: ComponentPropsWithRef<"select">) {
   return (
-    <select className={`${FIELD_CLS} ${className}`.trim()} {...rest}>
+    <select className={`${FIELD_BASE_CLS} ${className}`.trim()} {...rest}>
       {children}
     </select>
+  );
+}
+
+export interface SliderProps {
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  label?: string;
+  disabled?: boolean;
+  onChange: (value: number) => void;
+  className?: string;
+}
+
+/** 全站唯一标准滑条（统一主题强调色与键盘可访问性）。 */
+export function Slider({
+  value,
+  min,
+  max,
+  step = 1,
+  label,
+  disabled = false,
+  onChange,
+  className = "w-52",
+}: SliderProps) {
+  return (
+    <input
+      type="range"
+      aria-label={label}
+      min={min}
+      max={max}
+      step={step}
+      value={value}
+      disabled={disabled}
+      onChange={(e) => onChange(Number(e.target.value))}
+      className={`cursor-pointer accent-[var(--mio-accent)] disabled:cursor-default disabled:opacity-45 ${className}`.trim()}
+    />
+  );
+}
+
+export interface CheckboxProps {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  label?: string;
+  disabled?: boolean;
+  className?: string;
+  stopPropagation?: boolean;
+}
+
+/** 全站唯一标准复选框（统一主题强调色、尺寸与焦点表现）。 */
+export function Checkbox({
+  checked,
+  onChange,
+  label,
+  disabled = false,
+  className = "",
+  stopPropagation = false,
+}: CheckboxProps) {
+  return (
+    <input
+      type="checkbox"
+      aria-label={label}
+      checked={checked}
+      disabled={disabled}
+      onClick={stopPropagation ? (e) => e.stopPropagation() : undefined}
+      onChange={(e) => onChange(e.target.checked)}
+      className={`h-3.5 w-3.5 shrink-0 cursor-pointer rounded-[4px] accent-[var(--mio-accent)] disabled:cursor-default disabled:opacity-45 ${className}`.trim()}
+    />
   );
 }
 
@@ -94,9 +157,9 @@ export function SwitchRow({
   return (
     <div className={`flex items-center justify-between gap-4 py-1.5 ${className}`.trim()}>
       <div className="min-w-0">
-        <div className="text-[13px] font-medium text-[var(--mio-text)]">{label}</div>
+        <div className="text-[var(--mio-text-base)] font-medium text-[var(--mio-text)]">{label}</div>
         {description && (
-          <div className="mt-0.5 text-[11.5px] leading-relaxed text-[var(--mio-text-muted)]">
+          <div className="mt-0.5 text-[var(--mio-text-xs)] leading-relaxed text-[var(--mio-text-muted)]">
             {description}
           </div>
         )}
@@ -119,7 +182,7 @@ export function StatusBanner({
     <div
       role="status"
       aria-live="polite"
-      className={`rounded-[10px] px-3.5 py-2 text-[12.5px] ${
+      className={`rounded-[var(--mio-radius-sm)] px-3.5 py-2 text-[var(--mio-text-sm)] ${
         error
           ? "border border-[var(--mio-danger)]/28 bg-[var(--mio-danger-soft)]/85 text-[var(--mio-danger)]"
           : "border border-[var(--mio-accent)]/25 bg-[var(--mio-accent-soft)]/55 text-[var(--mio-accent-soft-fg)]"

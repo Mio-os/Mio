@@ -1,7 +1,13 @@
 import { useEffect, useState } from "react";
 import type { SessionLogRecord } from "@/api/configTypes";
-import { CardGroup, EmptyState, FIELD_CLS, GHOST_BTN_CLS, StatusBanner } from "@/designsystem";
-import { DisconnectedCard } from "@/shared/node/DisconnectedCard";
+import {
+  CardGroup,
+  EmptyState,
+  StatusBanner,
+  Select,
+  Button,
+} from "@/designsystem";
+import { DisconnectedCard } from "@/shared";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 
@@ -75,10 +81,10 @@ export function LogsSection() {
             title="会话运行日志"
             titleAction={
               <>
-                <select
+                <Select
                   value={targetSid}
                   onChange={(e) => setTargetSid(e.target.value)}
-                  className={`${FIELD_CLS} max-w-[240px]`}
+                  className="max-w-[240px]"
                 >
                   <option value="">选择会话</option>
                   {sessions.map((s) => (
@@ -86,15 +92,14 @@ export function LogsSection() {
                       {s.title || s.id}
                     </option>
                   ))}
-                </select>
-                <button
-                  type="button"
+                </Select>
+                <Button
                   disabled={!targetSid}
                   onClick={() => void reload(targetSid)}
-                  className={GHOST_BTN_CLS}
+                  variant="secondary"
                 >
                   刷新
-                </button>
+                </Button>
               </>
             }
           >

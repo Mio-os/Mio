@@ -1,32 +1,31 @@
 import { useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import {
+  AppIcons,
   CardGroup,
   ConfirmDialog,
+  DEFAULT_CUSTOM_SEED_HEX,
   DetailPanelHeader,
   EmptyState,
-  FIELD_CLS,
   FieldLabel,
-  GHOST_BTN_CLS,
+  GRADIENT_PRESETS,
   IconButton,
   ListRow,
-  PRIMARY_BTN_CLS,
-  SegmentedPill,
-  SwitchRow,
-  type SegmentedOption,
-} from "@/designsystem";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
-import {
   M3_VARIANT_OPTIONS,
-  previewM3Swatches,
-  type M3SchemeVariant,
-} from "@/designsystem/theme/m3Generator";
-import {
+  SegmentedPill,
+  Slider,
+  SwitchRow,
   THEME_PRESETS,
+  previewM3Swatches,
   type ColorMode,
+  type M3SchemeVariant,
+  type SegmentedOption,
   type SurfaceStyle,
-} from "@/designsystem/theme/presets";
+  TextInput,
+  Button,
+  Surface,
+} from "@/designsystem";
 import {
-  GRADIENT_PRESETS,
   resolveEffectiveBgImage,
   usePreferencesStore,
   type ChatBgMode,
@@ -69,14 +68,45 @@ export function PreferenceVisualPanel({
   creatingTheme,
   onCreatingThemeChange,
 }: PreferenceVisualPanelProps) {
-  const theme = useThemeStore();
-  const prefs = usePreferencesStore();
+  const theme = useThemeStore(
+    useShallow((s) => ({
+      presetId: s.presetId,
+      colorMode: s.colorMode,
+      resolvedMode: s.resolvedMode,
+      surfaceStyle: s.surfaceStyle,
+      customSeedHex: s.customSeedHex,
+      m3Variant: s.m3Variant,
+      savedCustomThemes: s.savedCustomThemes,
+      setPresetId: s.setPresetId,
+      setColorMode: s.setColorMode,
+      setSurfaceStyle: s.setSurfaceStyle,
+      setCustomTheme: s.setCustomTheme,
+      saveCustomTheme: s.saveCustomTheme,
+      deleteCustomTheme: s.deleteCustomTheme,
+    })),
+  );
+  const prefs = usePreferencesStore(
+    useShallow((s) => ({
+      bgMode: s.bgMode,
+      bgSolidColor: s.bgSolidColor,
+      bgGradientId: s.bgGradientId,
+      bgImageSource: s.bgImageSource,
+      bgImageUrl: s.bgImageUrl,
+      bgLocalName: s.bgLocalName,
+      bgLocalObjectUrl: s.bgLocalObjectUrl,
+      bgOpacity: s.bgOpacity,
+      avatarSurge: s.avatarSurge,
+      update: s.update,
+      setLocalWallpaper: s.setLocalWallpaper,
+      clearLocalWallpaper: s.clearLocalWallpaper,
+    })),
+  );
 
   const [deleteThemeTarget, setDeleteThemeTarget] = useState<{ id: string; name: string } | null>(
     null,
   );
   const [confirmClearBg, setConfirmClearBg] = useState(false);
-  const [seedHex, setSeedHex] = useState(theme.customSeedHex ?? "#4F6DF5");
+  const [seedHex, setSeedHex] = useState(theme.customSeedHex ?? DEFAULT_CUSTOM_SEED_HEX);
   const [variant, setVariant] = useState<M3SchemeVariant>(theme.m3Variant);
   const [customName, setCustomName] = useState("");
   const bgFileInputRef = useRef<HTMLInputElement>(null);
@@ -95,12 +125,11 @@ export function PreferenceVisualPanel({
         />
 
         <FieldLabel label="主题名称">
-          <input
+          <TextInput
             autoFocus
             value={customName}
             onChange={(e) => setCustomName(e.target.value)}
             placeholder="如：海盐蓝 / 绯樱（可选）"
-            className={FIELD_CLS}
           />
         </FieldLabel>
 
@@ -110,14 +139,14 @@ export function PreferenceVisualPanel({
             <input
               type="color"
               aria-label="选择主题种子色"
-              value={validHex ? seedHex : "#4F6DF5"}
+              value={validHex ? seedHex : DEFAULT_CUSTOM_SEED_HEX}
               onChange={(e) => setSeedHex(e.target.value.toUpperCase())}
               className="h-10 w-12 cursor-pointer rounded-[10px] border border-[var(--mio-border)] bg-transparent p-0.5"
             />
-            <input
+            <TextInput
               value={seedHex}
               onChange={(e) => setSeedHex(e.target.value)}
-              className={`${FIELD_CLS} w-[132px] font-mono uppercase`}
+              mono className="w-[132px] uppercase"
             />
             <div className="flex items-center gap-1.5">
               {swatches.map((hex, i) => (
@@ -155,24 +184,22 @@ export function PreferenceVisualPanel({
         </div>
 
         <div className="flex justify-end gap-2 border-t border-[var(--mio-hairline)] pt-3">
-          <button
-            type="button"
+          <Button
             onClick={() => onCreatingThemeChange(false)}
-            className={GHOST_BTN_CLS}
+            variant="secondary"
           >
             取消
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
             disabled={!validHex}
             onClick={() => {
               theme.saveCustomTheme(customName, seedHex, variant);
               onCreatingThemeChange(false);
             }}
-            className={PRIMARY_BTN_CLS}
+            variant="primary"
           >
             创建并应用
-          </button>
+          </Button>
         </div>
       </CardGroup>
     );
@@ -323,10 +350,10 @@ export function PreferenceVisualPanel({
               onChange={(e) => prefs.update("bgSolidColor", e.target.value)}
               className="h-9 w-11 cursor-pointer rounded-[10px] border border-[var(--mio-border)] bg-transparent p-0.5"
             />
-            <input
+            <TextInput
               value={prefs.bgSolidColor}
               onChange={(e) => prefs.update("bgSolidColor", e.target.value)}
-              className={`${FIELD_CLS} w-[120px] font-mono uppercase`}
+              mono className="w-[120px] uppercase"
             />
           </div>
         )}
@@ -335,7 +362,7 @@ export function PreferenceVisualPanel({
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {GRADIENT_PRESETS.map((g) => {
               const active = prefs.bgGradientId === g.id;
-              const isDark = document.documentElement.dataset.mode === "dark";
+              const isDark = theme.resolvedMode === "dark";
               return (
                 <button
                   key={g.id}
@@ -377,22 +404,20 @@ export function PreferenceVisualPanel({
                   }}
                 />
                 <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
+                  <Button
                     onClick={() => bgFileInputRef.current?.click()}
-                    className={`${PRIMARY_BTN_CLS} inline-flex items-center gap-1.5`}
+                    variant="primary" className="inline-flex items-center gap-1.5"
                   >
                     <AppIcons.Image className="h-3.5 w-3.5" />
                     <span>选择本地图片</span>
-                  </button>
+                  </Button>
                   {(prefs.bgLocalObjectUrl || prefs.bgImageUrl.trim()) && (
-                    <button
-                      type="button"
+                    <Button
                       onClick={() => setConfirmClearBg(true)}
-                      className={GHOST_BTN_CLS}
+                      variant="secondary"
                     >
                       清除图片
-                    </button>
+                    </Button>
                   )}
                   {prefs.bgImageSource === "local" && prefs.bgLocalName && (
                     <span className="truncate text-[12px] text-[var(--mio-text-muted)]">
@@ -415,15 +440,15 @@ export function PreferenceVisualPanel({
                       style={{ opacity: prefs.bgOpacity }}
                       className="h-full w-full object-cover"
                     />
-                    <span className="mio-slot-pill absolute bottom-2 right-2 rounded-full px-2.5 py-0.5 text-[11px] text-[var(--mio-text)]">
+                    <Surface as="span" slot="pill" className="absolute bottom-2 right-2 rounded-full px-2.5 py-0.5 text-[11px] text-[var(--mio-text)]">
                       {prefs.bgImageSource === "local" && prefs.bgLocalObjectUrl
                         ? "本地壁纸"
                         : "网络图片"}
-                    </span>
+                    </Surface>
                   </div>
                 )}
 
-                <input
+                <TextInput
                   value={prefs.bgImageUrl}
                   onChange={(e) => {
                     const val = e.target.value;
@@ -431,21 +456,20 @@ export function PreferenceVisualPanel({
                     if (val.trim()) prefs.update("bgImageSource", "url");
                   }}
                   placeholder="或填入图片链接（https://...）"
-                  className={FIELD_CLS}
                 />
 
                 <div className="flex items-center justify-between gap-3 text-[12.5px]">
                   <span className="text-[var(--mio-text-muted)]">
                     背景不透明度：{Math.round(prefs.bgOpacity * 100)}%
                   </span>
-                  <input
-                    type="range"
+                  <Slider
+                    label="背景不透明度"
                     min={0.1}
                     max={1}
                     step={0.02}
                     value={prefs.bgOpacity}
-                    onChange={(e) => prefs.update("bgOpacity", Number(e.target.value))}
-                    className="w-44 accent-[var(--mio-accent)]"
+                    onChange={(val) => prefs.update("bgOpacity", val)}
+                    className="w-44"
                   />
                 </div>
               </div>

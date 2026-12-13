@@ -3,6 +3,7 @@ import { Streamdown } from "streamdown";
 import { code } from "@streamdown/code";
 import { createMathPlugin } from "@streamdown/math";
 import { usePreferencesStore } from "@/store/preferencesStore";
+import "./markdown.css";
 
 const mathPlugin = createMathPlugin({ singleDollarTextMath: true });
 const pluginsFull = { code, math: mathPlugin };

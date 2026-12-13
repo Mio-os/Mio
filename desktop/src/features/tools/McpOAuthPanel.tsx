@@ -1,13 +1,6 @@
 import { useEffect, useState } from "react";
 import type { McpServer } from "@/api/configTypes";
-import {
-  DANGER_BTN_CLS,
-  FIELD_CLS,
-  FieldLabel,
-  GHOST_BTN_CLS,
-  PRIMARY_BTN_CLS,
-  showToast,
-} from "@/designsystem";
+import { FieldLabel, showToast, Button, TextInput } from "@/designsystem";
 import { useNodeStore } from "@/store/nodeStore";
 
 interface McpOAuthPanelProps {
@@ -62,23 +55,22 @@ export function McpOAuthPanel({
         </span>
         <div className="flex items-center gap-2">
           {isSaved && (
-            <button type="button" onClick={() => void handleStartOAuth()} className={GHOST_BTN_CLS}>
+            <Button onClick={() => void handleStartOAuth()} variant="secondary">
               生成授权链接
-            </button>
+            </Button>
           )}
           {authorized && (
-            <button
-              type="button"
+            <Button
               onClick={() =>
                 void client.clearMcpOAuth(server.id).then(() => {
                   showToast("已清除 OAuth 凭据", "info");
                   return onChanged();
                 })
               }
-              className={DANGER_BTN_CLS}
+              variant="danger"
             >
               清除凭据
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -101,14 +93,13 @@ export function McpOAuthPanel({
 
       <FieldLabel label="粘贴回调 URI（mio:// 或 http://localhost...）">
         <div className="flex gap-2">
-          <input
+          <TextInput
             value={oauthCallback}
             onChange={(e) => setOauthCallback(e.target.value)}
             placeholder="粘贴浏览器跳转后的完整回调地址"
-            className={`${FIELD_CLS} flex-1 font-mono`}
+            mono className="flex-1"
           />
-          <button
-            type="button"
+          <Button
             disabled={!oauthCallback.trim()}
             onClick={() =>
               void client
@@ -123,24 +114,23 @@ export function McpOAuthPanel({
                 })
                 .catch((e) => onError(e instanceof Error ? e.message : String(e)))
             }
-            className={PRIMARY_BTN_CLS}
+            variant="primary"
           >
             提交回调
-          </button>
+          </Button>
         </div>
       </FieldLabel>
 
       <FieldLabel label="或直接写入 Bearer Token">
         <div className="flex gap-2">
-          <input
+          <TextInput
             type="password"
             value={oauthManualToken}
             onChange={(e) => setOauthManualToken(e.target.value)}
             placeholder="输入手动 Access Token（留空提交即清除）"
-            className={`${FIELD_CLS} flex-1 font-mono`}
+            mono className="flex-1"
           />
-          <button
-            type="button"
+          <Button
             onClick={() =>
               void client
                 .setMcpOAuthToken(server.id, oauthManualToken.trim() || null)
@@ -154,10 +144,10 @@ export function McpOAuthPanel({
                 })
                 .catch((e) => onError(e instanceof Error ? e.message : String(e)))
             }
-            className={GHOST_BTN_CLS}
+            variant="secondary"
           >
             写入 Token
-          </button>
+          </Button>
         </div>
       </FieldLabel>
     </div>

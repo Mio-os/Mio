@@ -1,0 +1,56 @@
+import { useRef, type ReactNode, type RefObject } from "react";
+import { PageColumnResizeHandles } from "./PageColumnResizeHandles";
+
+export interface PageStageShellProps {
+  children: ReactNode;
+  /** 可选额外外层引用（如设置页需要在切分栏时重置滚动位置） */
+  scrollRef?: RefObject<HTMLDivElement | null>;
+  /** 滚动区外层内边距与滚动样式覆写 */
+  scrollClassName?: string;
+  /** 居中内容列追加样式（默认 `gap-5`） */
+  contentClassName?: string;
+  /** 列宽拖拽手柄容器左右内边距样式 */
+  resizePadClassName?: string;
+  /** 列宽拖拽手柄左右内边距总像素（用于对齐列外缘） */
+  resizeHorizontalPadPx?: number;
+}
+
+/**
+ * 全站标准页面滚动舞台外壳（统一承接 主页 / 创作库 / 伙伴 / 设置工作区）：
+ * 一次收口顶部避让 `--mio-top-bar-inset`、预留滚动条防抖、顶部微羽化遮罩、
+ * `--mio-page-column` 最大列宽与左右对称拖拽调宽手柄，改一处即联动四大页面。
+ */
+export function PageStageShell({
+  children,
+  scrollRef: externalScrollRef,
+  scrollClassName = "pl-7 pr-[22px] pb-8 pt-4",
+  contentClassName = "gap-5",
+  resizePadClassName = "px-7",
+  resizeHorizontalPadPx = 56,
+}: PageStageShellProps) {
+  const stageRef = useRef<HTMLDivElement>(null);
+  const internalScrollRef = useRef<HTMLDivElement>(null);
+  const effectiveScrollRef = externalScrollRef ?? internalScrollRef;
+
+  return (
+    <div ref={stageRef} className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+      <div
+        ref={effectiveScrollRef}
+        className={`mio-scroll-reserved mio-scroll-top-fade mt-[var(--mio-top-bar-inset,54px)] min-h-0 min-w-0 flex-1 ${scrollClassName}`.trim()}
+      >
+        <div
+          className={`mx-auto flex w-full max-w-[var(--mio-page-column)] flex-col ${contentClassName}`.trim()}
+        >
+          {children}
+        </div>
+      </div>
+
+      <PageColumnResizeHandles
+        stageRef={stageRef}
+        scrollElementRef={effectiveScrollRef}
+        padClassName={resizePadClassName}
+        horizontalPadPx={resizeHorizontalPadPx}
+      />
+    </div>
+  );
+}

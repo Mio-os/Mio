@@ -1,8 +1,12 @@
+import {
+  AppIcons,
+  EntityIcon,
+  IconButton,
+  Surface,
+  surfaceSlotClass,
+} from "@/designsystem";
 import { useState } from "react";
 import type { ChatMessage, ChatMessagePart } from "@/api/types";
-import { EntityIcon } from "@/designsystem/components/EntityIcon";
-import { IconButton } from "@/designsystem/components/IconButton";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useListAnchor } from "./ListAnchorContext";
 import {
   MessageDocumentAttachment,
@@ -91,7 +95,7 @@ export function UserMessageBubble({
           )}
 
           {editing ? (
-            <div className="mio-slot-float flex w-[min(480px,72vw)] flex-col gap-2 rounded-[16px] p-3">
+            <Surface slot="float" className="flex w-[min(480px,72vw)] flex-col gap-2 rounded-[16px] p-3">
               <textarea
                 autoFocus
                 rows={3}
@@ -125,7 +129,7 @@ export function UserMessageBubble({
                   {savingEdit ? "保存中…" : "保存修改"}
                 </button>
               </div>
-            </div>
+            </Surface>
           ) : (
             plain && (
               <div
@@ -136,7 +140,7 @@ export function UserMessageBubble({
                 }}
                 className={
                   showMessageBubble
-                    ? "mio-slot-user-bubble rounded-[20px] rounded-tr-[6px] px-4 py-2.5 leading-relaxed text-[var(--mio-user-bubble-fg)]"
+                    ? `${surfaceSlotClass("userBubble")} rounded-[20px] rounded-tr-[6px] px-4 py-2.5 leading-relaxed text-[var(--mio-user-bubble-fg)]`
                     : "px-1 py-1 leading-relaxed text-[var(--mio-text)]"
                 }
               >

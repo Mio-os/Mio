@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { InstalledPlugin } from "@/api/configTypes";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { AppIcons } from "@/designsystem";
 import { useNodeStore } from "@/store/nodeStore";
 
 interface PluginUiPanelProps {

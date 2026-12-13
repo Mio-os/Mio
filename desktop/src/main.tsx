@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { initKeyboardNavFocusGuard, scheduleGpuCompositorWarmup } from "@/designsystem";
-import "@/designsystem/theme/tokens.css";
+import "@/designsystem/theme/index.css";
 import { useThemeStore } from "@/store/themeStore";
 import { App } from "./App";
 

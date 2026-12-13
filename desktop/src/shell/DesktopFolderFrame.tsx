@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { AppIcons, Surface, TOP_BAR_HEIGHT_PX, Z_CLASS } from "@/designsystem";
 import { APP_ROUTES, getAppPageTitle } from "@/shell/routeRegistry";
 import { computeWindowFluid, type WindowFluidMetrics } from "@/shell/useWindowTier";
 import type { AppPage } from "@/store/navStore";
@@ -283,7 +283,7 @@ export function DesktopFolderFrame({
       <TroughAmbientBackdrop />
 
       {/* 整幅剪裁画框舞台：Layer 2 壁纸与 Layer 3 内容区共用主体剪裁从 y=0 铺满双凸耳，Layer 5 顶栏悬浮其上 */}
-      <div ref={stageRef} className="relative z-10 min-h-0 flex-1">
+      <div ref={stageRef} className={`relative ${Z_CLASS.content} min-h-0 flex-1`}>
         <ClippedCanvasStage geometry={clipGeo}>{children}</ClippedCanvasStage>
 
         {/* Layer 5：透明悬浮顶栏（绝对定位浮于双凸耳与凹槽正上方，不截断下方内容区的双凸耳显示范围） */}
@@ -294,19 +294,21 @@ export function DesktopFolderFrame({
             if ((e.target as HTMLElement).closest("button, input, select, a, [data-no-drag]")) return;
             void handleToggleMaximize();
           }}
-          className="absolute inset-x-0 top-0 z-40 flex h-[54px] w-full select-none items-end"
+          style={{ height: `${TOP_BAR_HEIGHT_PX}px` }}
+          className={`absolute inset-x-0 top-0 ${Z_CLASS.header} flex w-full select-none items-end`}
         >
           {/* 左侧凸耳交互区（宽度按窗口总宽锁死，常规/全屏严格 25%，切换页面与字数变化 0px 晃动） */}
           <div
             ref={leftEarRef}
             data-tauri-drag-region
             style={{
+              height: `${TOP_BAR_HEIGHT_PX}px`,
               width: `${fluid.leftEarWidth}px`,
               paddingLeft: `${earOuterPad}px`,
               paddingRight: `${earInnerPad}px`,
               gap: `${Math.round(6 + fluid.fluidT * 6)}px`,
             }}
-            className="flex h-[54px] shrink-0 items-center overflow-hidden"
+            className="flex shrink-0 items-center overflow-hidden"
           >
             <div className="flex min-w-0 items-center">
               <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--mio-accent)]" />
@@ -456,12 +458,13 @@ export function DesktopFolderFrame({
             ref={rightEarRef}
             data-tauri-drag-region
             style={{
+              height: `${TOP_BAR_HEIGHT_PX}px`,
               width: `${fluid.rightEarWidth}px`,
               paddingLeft: `${earInnerPad}px`,
               paddingRight: `${Math.max(10, earOuterPad - 4)}px`,
               gap: `${Math.round(6 + fluid.fluidT * 4)}px`,
             }}
-            className="flex h-[54px] shrink-0 items-center justify-end overflow-hidden"
+            className="flex shrink-0 items-center justify-end overflow-hidden"
           >
             {rightSlot && (
               <>
@@ -484,40 +487,46 @@ export function DesktopFolderFrame({
               style={{ gap: `${winGap}px` }}
               className="flex shrink-0 items-center"
             >
-              <button
+              <Surface
+                as="button"
                 type="button"
+                slot="pill"
                 onClick={() => void handleMinimize()}
                 aria-label="最小化"
                 title={isTauriDesktop() ? "最小化" : "最小化（桌面客户端生效）"}
                 style={{ width: btnPx, height: btnPx }}
-                className="mio-slot-pill mio-tactile mio-win-btn inline-flex cursor-pointer items-center justify-center rounded-full text-[var(--mio-text-muted)]"
+                className="mio-tactile mio-win-btn inline-flex cursor-pointer items-center justify-center rounded-full text-[var(--mio-text-muted)]"
               >
                 <AppIcons.Minus className="h-4 w-4" />
-              </button>
-              <button
+              </Surface>
+              <Surface
+                as="button"
                 type="button"
+                slot="pill"
                 onClick={() => void handleToggleMaximize()}
                 aria-label={maximized ? "还原窗口" : "最大化窗口"}
                 title={maximized ? "还原" : "最大化 / 全屏"}
                 style={{ width: btnPx, height: btnPx }}
-                className="mio-slot-pill mio-tactile mio-win-btn inline-flex cursor-pointer items-center justify-center rounded-full text-[var(--mio-text-muted)]"
+                className="mio-tactile mio-win-btn inline-flex cursor-pointer items-center justify-center rounded-full text-[var(--mio-text-muted)]"
               >
                 {maximized ? (
                   <AppIcons.WindowRestore className="h-3.5 w-3.5" />
                 ) : (
                   <AppIcons.WindowMaximize className="h-3.5 w-3.5" />
                 )}
-              </button>
-              <button
+              </Surface>
+              <Surface
+                as="button"
                 type="button"
+                slot="pill"
                 onClick={() => void handleClose()}
                 aria-label="关闭窗口"
                 title={isTauriDesktop() ? "关闭" : "关闭（桌面客户端生效）"}
                 style={{ width: btnPx, height: btnPx }}
-                className="mio-slot-pill mio-tactile mio-win-close inline-flex cursor-pointer items-center justify-center rounded-full"
+                className="mio-tactile mio-win-close inline-flex cursor-pointer items-center justify-center rounded-full"
               >
                 <AppIcons.Close className="h-4 w-4" />
-              </button>
+              </Surface>
             </div>
           </div>
         </header>

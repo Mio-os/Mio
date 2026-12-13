@@ -1,4 +1,5 @@
 import type { BackgroundJobSnapshot } from "@/api/configTypes";
+import { Badge, EmptyState, Surface } from "@/designsystem";
 
 export function formatShortTime(ts?: number): string {
   if (!ts) return "";
@@ -72,11 +73,7 @@ export function BackgroundJobCard({
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
-            {kindLabel && (
-              <span className="shrink-0 rounded-full bg-[var(--mio-surface-container)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--mio-text-muted)]">
-                {kindLabel}
-              </span>
-            )}
+            {kindLabel && <Badge>{kindLabel}</Badge>}
             <span className="truncate font-medium text-[var(--mio-text)]">
               {job.title || job.command || job.id}
             </span>
@@ -110,12 +107,9 @@ export function BackgroundJobCard({
           {job.artifacts && job.artifacts.length > 0 && (
             <div className="mt-1.5 flex flex-wrap gap-1">
               {job.artifacts.map((art) => (
-                <span
-                  key={art}
-                  className="max-w-full truncate rounded-md bg-[var(--mio-surface-container)] px-1.5 py-0.5 font-mono text-[10.5px] text-[var(--mio-text-muted)]"
-                >
+                <Badge key={art} pill={false} mono className="max-w-full truncate">
                   {art}
-                </span>
+                </Badge>
               ))}
             </div>
           )}
@@ -153,9 +147,19 @@ export function BackgroundJobCard({
               {loadingOutput ? "读取中…" : "刷新输出"}
             </button>
           </div>
-          <pre className="mio-slot-code-block mio-scroll-hidden m-0 max-h-[200px] select-text overflow-auto rounded-[10px] px-3 py-2 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap break-all text-[var(--mio-text)]">
-            {loadingOutput && output === undefined ? "正在读取输出…" : output || "（暂无输出）"}
-          </pre>
+          {loadingOutput && output === undefined ? (
+            <Surface as="pre" slot="codeBlock" className="mio-scroll-hidden m-0 max-h-[200px] select-text overflow-auto rounded-[10px] px-3 py-2 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap break-all text-[var(--mio-text)]">
+              正在读取输出…
+            </Surface>
+          ) : output ? (
+            <Surface as="pre" slot="codeBlock" className="mio-scroll-hidden m-0 max-h-[200px] select-text overflow-auto rounded-[10px] px-3 py-2 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap break-all text-[var(--mio-text)]">
+              {output}
+            </Surface>
+          ) : (
+            <Surface slot="codeBlock" className="rounded-[10px]">
+              <EmptyState label="暂无输出" className="py-4" />
+            </Surface>
+          )}
         </div>
       )}
     </div>

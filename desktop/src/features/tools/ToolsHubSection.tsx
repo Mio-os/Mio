@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { hasNodeCapability } from "@/api/capabilities";
 import type { ToolCatalogItem } from "@/api/configTypes";
-import { SettingsSubTabs, StatusBanner, type SegmentedOption } from "@/designsystem";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { DisconnectedCard } from "@/shared/node/DisconnectedCard";
+import { AppIcons, SettingsSubTabs, StatusBanner, type SegmentedOption } from "@/designsystem";
+import { DisconnectedCard } from "@/shared";
 import { useNavStore } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { LocalToolsCatalogPanel } from "./LocalToolsCatalogPanel";

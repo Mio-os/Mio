@@ -1,13 +1,19 @@
+import {
+  AppIcons,
+  Checkbox,
+  ConfirmDialog,
+  EmptyState,
+  IconButton,
+  ResizeHandle,
+  Surface,
+  Z_CLASS,
+} from "@/designsystem";
 import { useEffect, useMemo, useState } from "react";
 import type { ChatSession, Workspace } from "@/api/types";
-import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
-import { EmptyState } from "@/designsystem/components/EmptyState";
-import { IconButton } from "@/designsystem/components/IconButton";
-import { ResizeHandle } from "@/designsystem/components/ResizeHandle";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useLayoutStore } from "@/store/layoutStore";
 import type { AppPage } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
+import { groupSessionsByTimeline } from "./sidebarTimeline";
 import { SidebarUserMenu } from "./SidebarUserMenu";
 import {
   readCachedUserProfile,
@@ -39,87 +45,6 @@ interface ChatSidebarProps {
   onBatchDeleteSessions?: (ids: string[]) => void;
   widthOverride?: number;
   onResizingChange?: (resizing: boolean) => void;
-}
-
-interface SessionGroup {
-  key: string;
-  label: string;
-  items: ChatSession[];
-}
-
-function toLocalDayKey(ts: number): { key: string; year: number; month: number; day: number } {
-  const d = new Date(ts || Date.now());
-  const year = d.getFullYear();
-  const month = d.getMonth() + 1;
-  const day = d.getDate();
-  return {
-    key: `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`,
-    year,
-    month,
-    day,
-  };
-}
-
-function formatDateHeaderLabel(
-  dayInfo: { year: number; month: number; day: number },
-  today: Date,
-): string {
-  const tYear = today.getFullYear();
-  const tMonth = today.getMonth() + 1;
-  const tDay = today.getDate();
-  if (dayInfo.year === tYear && dayInfo.month === tMonth && dayInfo.day === tDay) {
-    return "今天";
-  }
-  const yesterday = new Date(tYear, today.getMonth(), tDay - 1);
-  if (
-    dayInfo.year === yesterday.getFullYear() &&
-    dayInfo.month === yesterday.getMonth() + 1 &&
-    dayInfo.day === yesterday.getDate()
-  ) {
-    return "昨天";
-  }
-  if (dayInfo.year === tYear) {
-    return `${dayInfo.month}月${dayInfo.day}日`;
-  }
-  return `${dayInfo.year}年${dayInfo.month}月${dayInfo.day}日`;
-}
-
-/**
- * 1:1 对齐安卓 `ChatDrawerViewModel` 会话时间线分组：
- * - 置顶分区固定置首；
- * - 其余按真实自然日（今天 / 昨天 / M月d日 / yyyy年M月d日）倒序排列，最新在最上。
- */
-function groupSessionsByTimeline(sessions: ChatSession[]): SessionGroup[] {
-  const sorted = [...sessions].sort(
-    (a, b) => (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt),
-  );
-  const pinned: ChatSession[] = [];
-  const dayBuckets = new Map<string, { label: string; items: ChatSession[] }>();
-  const today = new Date();
-
-  for (const s of sorted) {
-    if (s.pinned) {
-      pinned.push(s);
-    } else {
-      const info = toLocalDayKey(s.updatedAt || s.createdAt);
-      let bucket = dayBuckets.get(info.key);
-      if (!bucket) {
-        bucket = { label: formatDateHeaderLabel(info, today), items: [] };
-        dayBuckets.set(info.key, bucket);
-      }
-      bucket.items.push(s);
-    }
-  }
-
-  const groups: SessionGroup[] = [];
-  if (pinned.length > 0) {
-    groups.push({ key: "pinned", label: "置顶", items: pinned });
-  }
-  const orderedDays = [...dayBuckets.entries()].sort((a, b) => b[0].localeCompare(a[0]));
-  for (const [key, bucket] of orderedDays) {
-    groups.push({ key, label: bucket.label, items: bucket.items });
-  }
-  return groups;
 }
 
 /**
@@ -297,12 +222,11 @@ export function ChatSidebar({
             }`}
           >
             {batchMode && (
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={checked}
+                stopPropagation
+                label={`选择会话 ${s.title || s.id}`}
                 onChange={() => toggleSelectId(s.id)}
-                onClick={(e) => e.stopPropagation()}
-                className="h-3.5 w-3.5 shrink-0 cursor-pointer accent-[var(--mio-accent)]"
               />
             )}
             <span className="min-w-0 flex-1 truncate">{s.title || "新聊天"}</span>
@@ -371,9 +295,9 @@ export function ChatSidebar({
 
   return (
     <>
-      <aside
+      <Surface
         style={{ width: `${appliedWidth}px` }}
-        className="mio-slot-panel relative z-10 flex h-full shrink-0 select-none flex-col rounded-[18px]"
+        as="aside" slot="panel" className="relative z-10 flex h-full shrink-0 select-none flex-col rounded-[18px]"
       >
         <ResizeHandle
           side="right"
@@ -494,13 +418,14 @@ export function ChatSidebar({
           avatarUrl={avatarUrl}
           onEditProfile={() => setProfileModalOpen(true)}
         />
-      </aside>
+      </Surface>
 
       {ctxMenu && (
-        <div
+        <Surface
           style={{ left: ctxMenu.x, top: ctxMenu.y }}
           onMouseDown={(e) => e.stopPropagation()}
-          className="mio-slot-float mio-pop-in fixed z-50 flex w-[164px] flex-col gap-0.5 rounded-[14px] p-1.5 text-[12.5px]"
+          slot="float"
+          className={`mio-pop-in fixed ${Z_CLASS.modal} flex w-[164px] flex-col gap-0.5 rounded-[14px] p-1.5 text-[12.5px]`}
         >
           {(onBatchPinSessions || onBatchDeleteSessions) && (
             <button
@@ -566,7 +491,7 @@ export function ChatSidebar({
             <AppIcons.Delete className="h-3.5 w-3.5" />
             <span>删除</span>
           </button>
-        </div>
+        </Surface>
       )}
 
       <UserProfileModal

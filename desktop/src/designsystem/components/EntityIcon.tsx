@@ -1,9 +1,10 @@
+import { resolveProviderIconUrl } from "../assets/assetRegistry";
 import {
   ModelBrandIcon,
   modelFallbackLetter,
   resolveModelBrandAsset,
-} from "@/designsystem/icons/ModelBrandIcon";
-import { resolveProviderBrandAsset } from "@/designsystem/icons/providerBrandAssets";
+} from "../icons/ModelBrandIcon";
+import { resolveProviderBrandAsset } from "../icons/providerBrandAssets";
 
 export type EntityIconShape = "circle" | "rounded";
 export type EntityBrandType = "provider" | "model";
@@ -57,7 +58,7 @@ export function EntityIcon({
         width: size,
         height: size,
         fontSize,
-        boxShadow: "var(--mio-highlight-top), 0 1px 4px rgba(0,0,0,0.08)",
+        boxShadow: "var(--mio-shadow-icon)",
       }}
       className={`inline-flex shrink-0 select-none items-center justify-center overflow-hidden font-semibold leading-none ${radiusClass} ${
         accent
@@ -69,7 +70,7 @@ export function EntityIcon({
         <img src={imgSrc} alt={name} draggable={false} className="h-full w-full object-cover" />
       ) : providerAsset ? (
         <img
-          src={`/icons/provider/${providerAsset.file}`}
+          src={resolveProviderIconUrl(providerAsset.file)}
           alt={name}
           draggable={false}
           className={`h-[62%] w-[62%] select-none object-contain ${

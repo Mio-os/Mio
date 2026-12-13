@@ -6,8 +6,15 @@ import type { ChatState } from "./chatServerEvents";
 type SetState = StoreApi<ChatState>["setState"];
 type GetState = StoreApi<ChatState>["getState"];
 
+export type EffectiveSessionConfigInput = Pick<
+  ChatState,
+  "activeSessionId" | "sessions" | "globalConfig"
+> & {
+  activeWorkspaceId?: string | null;
+};
+
 /** 合并当前会话有效配置（继承 globalConfig 基线，仅覆盖当前会话修改的字段）。 */
-export function resolveEffectiveSessionConfig(state: ChatState): SessionConfig {
+export function resolveEffectiveSessionConfig(state: EffectiveSessionConfigInput): SessionConfig {
   const active = state.activeSessionId
     ? state.sessions.find((s) => s.id === state.activeSessionId)
     : null;

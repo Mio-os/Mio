@@ -1,0 +1,184 @@
+/* Markdown、Streamdown 代码块/表格与 KaTeX 精排（就近归属 shared/render/） */
+
+.mio-markdown {
+  font-family: var(--mio-chat-font-family);
+  font-size: var(--mio-chat-font-size);
+  font-weight: var(--mio-chat-font-weight);
+  line-height: 1.72;
+  color: var(--mio-text);
+  word-break: break-word;
+}
+
+.mio-markdown h1,
+.mio-markdown h2,
+.mio-markdown h3,
+.mio-markdown h4 {
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  margin-top: 1.15em;
+  margin-bottom: 0.45em;
+}
+.mio-markdown h1:first-child,
+.mio-markdown h2:first-child,
+.mio-markdown h3:first-child {
+  margin-top: 0;
+}
+
+.mio-markdown p {
+  margin: 0.55em 0;
+}
+.mio-markdown p:first-child {
+  margin-top: 0;
+}
+.mio-markdown p:last-child {
+  margin-bottom: 0;
+}
+
+.mio-markdown blockquote {
+  margin: 0.8em 0;
+  padding: 0.35em 0.9em;
+  border-left: 3px solid var(--mio-accent);
+  background: color-mix(in srgb, var(--mio-surface-elevated) 55%, transparent);
+  border-radius: 0 var(--mio-radius-sm) var(--mio-radius-sm) 0;
+  color: var(--mio-text-muted);
+}
+
+.mio-markdown code:not(pre code) {
+  padding: 0.14em 0.42em;
+  border-radius: 6px;
+  font-size: 0.88em;
+  background: var(--mio-surface-elevated);
+  color: var(--mio-accent);
+  font-family: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+}
+
+/* Streamdown 代码块与表格单层极简收口（彻底消除外框/内框/操作栏三层嵌套高对比描边） */
+.mio-markdown [data-streamdown="code-block"] {
+  margin: 0.85em 0;
+  padding: 0;
+  gap: 0;
+  border-radius: var(--mio-radius-md);
+  border: 1px solid color-mix(in srgb, var(--mio-border) 82%, transparent);
+  background: var(--mio-slot-code-block-bg, color-mix(in srgb, var(--mio-bg) 72%, transparent));
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.mio-markdown [data-streamdown="code-block-header"] {
+  height: 34px;
+  padding: 0 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--mio-border) 62%, transparent);
+  background: color-mix(in srgb, var(--mio-surface-container) 45%, transparent);
+  color: var(--mio-text-muted);
+}
+
+.mio-markdown [data-streamdown="code-block-actions"] {
+  border: none;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  padding: 0;
+}
+
+.mio-markdown [data-streamdown="code-block-body"] {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  padding: 12px 14px;
+}
+
+.mio-markdown pre {
+  border-radius: var(--mio-radius-md);
+  border: 1px solid color-mix(in srgb, var(--mio-border) 80%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  overflow-x: auto;
+}
+
+.mio-markdown [data-streamdown="code-block"] pre {
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent !important;
+}
+
+.mio-markdown .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 8px 0;
+  contain: layout style;
+}
+
+.mio-markdown [data-streamdown="table-wrapper"] {
+  margin: 0.85em 0;
+  padding: 0;
+  gap: 0;
+  border-radius: var(--mio-radius-md);
+  border: 1px solid color-mix(in srgb, var(--mio-border) 82%, transparent);
+  background: color-mix(in srgb, var(--mio-surface) 64%, transparent);
+  isolation: isolate;
+}
+
+.mio-markdown [data-streamdown="table-wrapper"] > div {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+.mio-markdown [data-streamdown="table-wrapper"] > div:first-child:not(:last-child) {
+  padding: 6px 10px;
+  border-top-left-radius: 11px;
+  border-top-right-radius: 11px;
+  border-bottom: 1px solid color-mix(in srgb, var(--mio-border) 55%, transparent);
+  background: color-mix(in srgb, var(--mio-surface-container) 36%, transparent);
+}
+
+/* 对齐安卓整表直排展开：取消 Streamdown 表格容器默认纵向限高与内嵌竖滚，仅宽表横向滚动 */
+.mio-markdown [data-streamdown="table-wrapper"] > div:last-child {
+  max-height: none !important;
+  overflow-y: visible !important;
+  overflow-x: auto;
+  border-bottom-left-radius: 11px;
+  border-bottom-right-radius: 11px;
+}
+
+.mio-markdown [data-streamdown="table-wrapper"] > div:only-child {
+  border-radius: 11px;
+}
+
+.mio-markdown table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+  margin: 10px 0;
+  font-size: 13px;
+  border: 1px solid var(--mio-border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.mio-markdown [data-streamdown="table-wrapper"] table {
+  margin: 0;
+  border: none;
+  border-radius: 0;
+}
+
+.mio-markdown th,
+.mio-markdown td {
+  border-bottom: 1px solid color-mix(in srgb, var(--mio-border) 72%, transparent);
+  border-right: 1px solid color-mix(in srgb, var(--mio-border) 55%, transparent);
+  padding: 7px 11px;
+  text-align: left;
+}
+.mio-markdown tr:last-child td {
+  border-bottom: none;
+}
+.mio-markdown th:last-child,
+.mio-markdown td:last-child {
+  border-right: none;
+}
+
+.mio-markdown th {
+  background: color-mix(in srgb, var(--mio-surface-container) 78%, transparent);
+  font-weight: 600;
+}

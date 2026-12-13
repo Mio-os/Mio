@@ -1,19 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { RegexGroupWithCount, RegexScript, TavernPreset } from "@/api/configTypes";
 import {
+  AppIcons,
+  Button,
   CardGroup,
   ConfirmDialog,
-  FIELD_CLS,
-  GHOST_BTN_CLS,
   IconButton,
   ListRow,
   MasterDetailLayout,
   SettingsSubTabs,
   StatusBanner,
+  TextInput,
   type SegmentedOption,
 } from "@/designsystem";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { DisconnectedCard } from "@/shared/node/DisconnectedCard";
+import { DisconnectedCard } from "@/shared";
 import { useNavStore } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { PresetEditorPanel } from "./PresetEditorPanel";
@@ -249,7 +249,7 @@ export function PromptsSection({
         <div className="flex flex-col gap-3.5">
           <CardGroup title={`正则分组（${regexGroups.length}）`} bodyClassName="flex flex-col gap-2.5">
             <div className="flex items-center gap-2">
-              <input
+              <TextInput
                 value={newGroupName}
                 onChange={(e) => setNewGroupName(e.target.value)}
                 onKeyDown={(e) => {
@@ -264,10 +264,9 @@ export function PromptsSection({
                   }
                 }}
                 placeholder="新建分组名称…"
-                className={`${FIELD_CLS} flex-1`}
+                className="flex-1"
               />
-              <button
-                type="button"
+              <Button
                 disabled={!newGroupName.trim()}
                 onClick={() =>
                   void client
@@ -278,10 +277,10 @@ export function PromptsSection({
                     })
                     .catch((err) => setError(String(err)))
                 }
-                className={GHOST_BTN_CLS}
+                variant="secondary"
               >
                 + 分组
-              </button>
+              </Button>
             </div>
 
             <div className="flex flex-wrap gap-1.5">
@@ -309,7 +308,7 @@ export function PromptsSection({
               </button>
               {regexGroups.map((g) =>
                 renamingGroup?.id === g.id ? (
-                  <input
+                  <TextInput
                     key={g.id}
                     autoFocus
                     value={renamingGroup.name}
@@ -325,7 +324,7 @@ export function PromptsSection({
                       if (e.key === "Enter") (e.target as HTMLInputElement).blur();
                       if (e.key === "Escape") setRenamingGroup(null);
                     }}
-                    className={`${FIELD_CLS} w-[160px] py-1 text-[12px]`}
+                    className="w-[160px] py-1 text-[12px]"
                   />
                 ) : (
                   <div

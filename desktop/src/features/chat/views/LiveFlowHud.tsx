@@ -1,10 +1,13 @@
+import {
+  AppIcons,
+  Button,
+  IconButton,
+  SegmentedPill,
+  Surface,
+} from "@/designsystem";
 import { useEffect, useState } from "react";
 import type { FlowStreamScope } from "@/api/flowTypes";
 import type { ModelInfo, SessionPermission } from "@/api/types";
-import { Button } from "@/designsystem/components/Button";
-import { IconButton } from "@/designsystem/components/IconButton";
-import { SegmentedPill } from "@/designsystem/components/SegmentedPill";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
 import type { FlowMetrics } from "@/store/flowTapStore";
 import { fmtDuration } from "./flowPatchbayLayout";
 
@@ -100,7 +103,7 @@ export function LiveFlowHud({
         : "animate-pulse bg-[var(--mio-text-muted)]";
 
   return (
-    <div className="mio-slot-card flex flex-wrap items-center justify-between gap-2.5 rounded-[14px] px-3.5 py-2">
+    <Surface slot="card" className="flex flex-wrap items-center justify-between gap-2.5 rounded-[14px] px-3.5 py-2">
       {/* 左侧：状态徽章 + 核心指标串 */}
       <div className="flex flex-wrap items-center gap-2">
         <span
@@ -116,7 +119,7 @@ export function LiveFlowHud({
                 : "活体探针在线"}
         </span>
 
-        <div className="mio-slot-inset hidden items-center divide-x divide-[var(--mio-border)]/70 rounded-full py-0.5 md:flex">
+        <Surface slot="inset" className="hidden items-center divide-x divide-[var(--mio-border)]/70 rounded-full py-0.5 md:flex">
           <HudStat label="在飞" value={String(metrics.activeCount)} highlight={metrics.activeCount > 0} />
           <HudStat label="光纤" value={String(metrics.edgeCount)} />
           <HudStat label="工具" value={String(metrics.toolCallCount)} />
@@ -126,23 +129,23 @@ export function LiveFlowHud({
             highlight={metrics.streamTokPerSec !== null}
           />
           <HudStat label="耗时" value={fmtDuration(elapsedMs)} />
-        </div>
+        </Surface>
       </div>
 
       {/* 右侧：视角切换 + 模型/权限胶囊 + 清尾迹 + 刷新 + 详情抽屉开关 */}
       <div className="flex flex-wrap items-center gap-2">
         {activeModel && (
-          <span className="mio-slot-pill hidden max-w-[180px] truncate rounded-full px-2.5 py-0.5 font-mono text-[11px] text-[var(--mio-text-muted)] xl:inline-block">
+          <Surface as="span" slot="pill" className="hidden max-w-[180px] truncate rounded-full px-2.5 py-0.5 font-mono text-[11px] text-[var(--mio-text-muted)] xl:inline-block">
             {activeModel.name}
-          </span>
+          </Surface>
         )}
-        <span className="mio-slot-pill hidden rounded-full px-2 py-0.5 text-[10.5px] text-[var(--mio-text-muted)] 2xl:inline-block">
+        <Surface as="span" slot="pill" className="hidden rounded-full px-2 py-0.5 text-[10.5px] text-[var(--mio-text-muted)] 2xl:inline-block">
           {permissionMode === "FULL"
             ? "完全授权"
             : permissionMode === "PLAN"
               ? "只读计划"
               : "受控审批"}
-        </span>
+        </Surface>
 
         <SegmentedPill<FlowStreamScope>
           size="sm"
@@ -184,6 +187,6 @@ export function LiveFlowHud({
           详情{hasSelection && !drawerOpen ? " · 已选" : ""}
         </Button>
       </div>
-    </div>
+    </Surface>
   );
 }

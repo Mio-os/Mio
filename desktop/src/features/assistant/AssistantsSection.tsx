@@ -1,31 +1,31 @@
 import { useEffect, useRef, useState } from "react";
 import type { Assistant } from "@/api/types";
 import {
+  AppIcons,
+  Button,
+  ButtonLabel,
   CardGroup,
   ConfirmDialog,
-  DANGER_BTN_CLS,
   DetailPanelHeader,
   EmptyState,
   EntityIcon,
-  FIELD_CLS,
   FieldLabel,
-  GHOST_BTN_CLS,
   IconButton,
   ListRow,
   MasterDetailLayout,
-  PRIMARY_BTN_CLS,
   SegmentedPill,
   StatusBanner,
+  TextArea,
+  TextInput,
   type SegmentedOption,
 } from "@/designsystem";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
 import {
+  DisconnectedCard,
   hasUploadedAssistantAvatar,
   invalidateAssistantAvatar,
   isDirectAvatarUrl,
   useAssistantAvatarMap,
-} from "@/shared/media/assistantAvatar";
-import { DisconnectedCard } from "@/shared/node/DisconnectedCard";
+} from "@/shared";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 
@@ -270,7 +270,7 @@ export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
                       </span>
                     </div>
                     <div className="flex items-center gap-1.5">
-                      <label className={GHOST_BTN_CLS}>
+                      <ButtonLabel variant="secondary">
                         <span>{uploadingAvatar ? "上传中…" : "上传头像"}</span>
                         <input
                           type="file"
@@ -283,75 +283,68 @@ export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
                             e.target.value = "";
                           }}
                         />
-                      </label>
+                      </ButtonLabel>
                       {hasUploadedAssistantAvatar(draft.avatar) && (
-                        <button
-                          type="button"
+                        <Button
                           onClick={() => {
                             setDraft({ ...draft, avatar: "" });
                             setAvatarPreviewUrl(null);
                           }}
-                          className={GHOST_BTN_CLS}
+                          variant="secondary"
                         >
                           清除
-                        </button>
+                        </Button>
                       )}
                     </div>
                   </div>
 
                   <FieldLabel label="助手名称">
-                    <input
+                    <TextInput
                       value={draft.name}
                       onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                      className={FIELD_CLS}
                     />
                   </FieldLabel>
 
                   <FieldLabel label="简介与设定">
-                    <textarea
+                    <TextArea
                       rows={3}
                       value={draft.description}
                       onChange={(e) => setDraft({ ...draft, description: e.target.value })}
-                      className={`${FIELD_CLS} resize-y`}
                     />
                   </FieldLabel>
 
                   <FieldLabel label="性格特征">
-                    <textarea
+                    <TextArea
                       rows={2}
                       value={draft.personality ?? ""}
                       onChange={(e) => setDraft({ ...draft, personality: e.target.value })}
-                      className={`${FIELD_CLS} resize-y`}
                     />
                   </FieldLabel>
 
                   <FieldLabel label="场景背景">
-                    <textarea
+                    <TextArea
                       rows={2}
                       value={draft.scenario ?? ""}
                       onChange={(e) => setDraft({ ...draft, scenario: e.target.value })}
-                      className={`${FIELD_CLS} resize-y`}
                     />
                   </FieldLabel>
                 </div>
               ) : (
                 <div className="flex flex-col gap-3.5">
                   <FieldLabel label="主开场白">
-                    <textarea
+                    <TextArea
                       rows={3}
                       value={draft.firstMessage ?? ""}
                       onChange={(e) => setDraft({ ...draft, firstMessage: e.target.value })}
-                      className={`${FIELD_CLS} resize-y`}
                     />
                   </FieldLabel>
 
                   <FieldLabel label="对话示例">
-                    <textarea
+                    <TextArea
                       rows={3}
                       value={draft.mesExamples ?? ""}
                       onChange={(e) => setDraft({ ...draft, mesExamples: e.target.value })}
                       placeholder="可选，用于引导助手的说话风格"
-                      className={`${FIELD_CLS} resize-y`}
                     />
                   </FieldLabel>
 
@@ -360,25 +353,24 @@ export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
                       <span className="text-[12px] text-[var(--mio-text-muted)]">
                         备用开场白（{(draft.alternateGreetings ?? []).length}）
                       </span>
-                      <button
-                        type="button"
+                      <Button
                         onClick={() =>
                           setDraft({
                             ...draft,
                             alternateGreetings: [...(draft.alternateGreetings ?? []), ""],
                           })
                         }
-                        className={GHOST_BTN_CLS}
+                        variant="secondary"
                       >
                         + 添加备用开场白
-                      </button>
+                      </Button>
                     </div>
                     {(draft.alternateGreetings ?? []).length === 0 ? (
                       <EmptyState className="py-5" />
                     ) : (
                       (draft.alternateGreetings ?? []).map((greet, idx) => (
                         <div key={idx} className="flex items-start gap-2">
-                          <textarea
+                          <TextArea
                             rows={2}
                             value={greet}
                             onChange={(e) => {
@@ -387,7 +379,7 @@ export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
                               setDraft({ ...draft, alternateGreetings: next });
                             }}
                             placeholder={`备用开场白 #${idx + 1}`}
-                            className={`${FIELD_CLS} flex-1 resize-y`}
+                            className="flex-1"
                           />
                           <IconButton
                             label="移除备用开场白"
@@ -414,24 +406,22 @@ export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--mio-border)]/60 pt-3">
                 <div>
                   {isSaved && (
-                    <button
-                      type="button"
+                    <Button
                       onClick={() => setDeleteTarget(draft)}
-                      className={DANGER_BTN_CLS}
+                      variant="danger"
                     >
                       删除助手
-                    </button>
+                    </Button>
                   )}
                 </div>
                 <div className="flex items-center gap-2">
-                  <button
-                    type="button"
+                  <Button
                     disabled={busy}
                     onClick={() => void handleSave()}
-                    className={PRIMARY_BTN_CLS}
+                    variant="primary"
                   >
                     保存助手
-                  </button>
+                  </Button>
                 </div>
               </div>
             </CardGroup>

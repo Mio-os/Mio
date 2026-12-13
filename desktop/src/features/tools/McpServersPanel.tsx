@@ -2,24 +2,24 @@ import { useEffect, useRef, useState } from "react";
 import type { McpServer, McpTransport, ToolCatalogItem } from "@/api/configTypes";
 import type { McpOAuthState, McpRuntimeSnapshot } from "@/api/runtimeTypes";
 import {
+  AppIcons,
+  Button,
   CardGroup,
   ConfirmDialog,
-  DANGER_BTN_CLS,
   DetailPanelHeader,
   EmptyState,
-  FIELD_CLS,
   FieldLabel,
-  GHOST_BTN_CLS,
   ListRow,
   MasterDetailLayout,
-  PRIMARY_BTN_CLS,
   SegmentedPill,
+  Select,
+  showToast,
   StatusBanner,
   TactileSwitch,
-  showToast,
+  TextArea,
+  TextInput,
   type SegmentedOption,
 } from "@/designsystem";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useNodeStore } from "@/store/nodeStore";
 import { McpOAuthPanel } from "./McpOAuthPanel";
 
@@ -280,63 +280,61 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
                 <>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <FieldLabel label="名称">
-                      <input
+                      <TextInput
                         value={draft.name}
                         onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                        className={FIELD_CLS}
                       />
                     </FieldLabel>
                     <FieldLabel label="传输协议">
-                      <select
+                      <Select
                         value={draft.transport}
                         onChange={(e) =>
                           setDraft({ ...draft, transport: e.target.value as McpTransport })
                         }
-                        className={FIELD_CLS}
                       >
                         <option value="HTTP">HTTP (Streamable)</option>
                         <option value="SSE">SSE</option>
                         <option value="STDIO">STDIO（本机命令）</option>
-                      </select>
+                      </Select>
                     </FieldLabel>
                   </div>
 
                   {draft.transport === "STDIO" ? (
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <FieldLabel label="启动命令">
-                        <input
+                        <TextInput
                           value={draft.command}
                           onChange={(e) => setDraft({ ...draft, command: e.target.value })}
                           placeholder="npx"
-                          className={`${FIELD_CLS} font-mono`}
+                          mono
                         />
                       </FieldLabel>
                       <FieldLabel label="命令参数（空格分隔）">
-                        <input
+                        <TextInput
                           value={argsDraft}
                           onChange={(e) => setArgsDraft(e.target.value)}
                           placeholder="-y @modelcontextprotocol/server-filesystem D:/work"
-                          className={`${FIELD_CLS} font-mono`}
+                          mono
                         />
                       </FieldLabel>
                     </div>
                   ) : (
                     <>
                       <FieldLabel label="服务 URL">
-                        <input
+                        <TextInput
                           value={draft.url}
                           onChange={(e) => setDraft({ ...draft, url: e.target.value })}
                           placeholder="http://127.0.0.1:3100/mcp"
-                          className={`${FIELD_CLS} font-mono`}
+                          mono
                         />
                       </FieldLabel>
                       <FieldLabel label="自定义请求头 JSON（可选）">
-                        <textarea
+                        <TextArea
                           rows={2}
                           value={draft.headersJson}
                           onChange={(e) => setDraft({ ...draft, headersJson: e.target.value })}
                           placeholder='{"Authorization": "Bearer ..."}'
-                          className={`${FIELD_CLS} resize-y font-mono text-[12px]`}
+                          mono className="text-[12px]"
                         />
                       </FieldLabel>
                     </>
@@ -384,34 +382,31 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
                   <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--mio-border)]/60 pt-3">
                     <div>
                       {isSaved && (
-                        <button
-                          type="button"
+                        <Button
                           onClick={() => setDeleteTarget(draft)}
-                          className={DANGER_BTN_CLS}
+                          variant="danger"
                         >
                           删除服务
-                        </button>
+                        </Button>
                       )}
                     </div>
                     <div className="flex items-center gap-2">
                       {isSaved && (
-                        <button
-                          type="button"
+                        <Button
                           disabled={checkingId === draft.id}
                           onClick={() => void handleCheckAndDiscover(draft)}
-                          className={GHOST_BTN_CLS}
+                          variant="secondary"
                         >
                           {checkingId === draft.id ? "探测中…" : "探测连通"}
-                        </button>
+                        </Button>
                       )}
-                      <button
-                        type="button"
+                      <Button
                         disabled={!draft.name.trim() || !(draft.url.trim() || draft.command.trim())}
                         onClick={() => void handleSaveServer()}
-                        className={PRIMARY_BTN_CLS}
+                        variant="primary"
                       >
                         保存配置
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 </>
@@ -424,14 +419,13 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
                       已发现工具（{discoveredTools.length}）
                     </span>
                     {isSaved && (
-                      <button
-                        type="button"
+                      <Button
                         disabled={checkingId === draft.id}
                         onClick={() => void handleCheckAndDiscover(draft)}
-                        className={GHOST_BTN_CLS}
+                        variant="secondary"
                       >
                         {checkingId === draft.id ? "拉取中…" : "重新探测拉取"}
-                      </button>
+                      </Button>
                     )}
                   </div>
                   {discoveredTools.length === 0 ? (

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ModelInfo, ModelType, Provider } from "@/api/types";
 import {
+  AppIcons,
   CardGroup,
   ConfirmDialog,
   DetailPanelHeader,
@@ -12,8 +13,7 @@ import {
   StatusBanner,
   type SegmentedOption,
 } from "@/designsystem";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { DisconnectedCard } from "@/shared/node/DisconnectedCard";
+import { DisconnectedCard } from "@/shared";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { ModelEditorPanel } from "./ModelEditorPanel";

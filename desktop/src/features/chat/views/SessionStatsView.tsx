@@ -1,7 +1,6 @@
 import { useEffect, useMemo } from "react";
 import type { ChatMessage, ModelInfo } from "@/api/types";
-import { EmptyState } from "@/designsystem/components/EmptyState";
-import { EntityCard } from "@/designsystem/components/EntityCard";
+import { EmptyState, EntityCard } from "@/designsystem";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePageCacheStore } from "@/store/pageCacheStore";
 

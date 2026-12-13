@@ -1,9 +1,7 @@
-import { useEffect, useRef, useState } from "react";
-import { SegmentedPill, type SegmentedOption } from "@/designsystem/components/SegmentedPill";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { StatusBanner } from "@/designsystem";
-import { PageColumnResizeHandles } from "@/shared/layout/PageColumnResizeHandles";
-import { DisconnectedCard } from "@/shared/node/DisconnectedCard";
+import { useEffect, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
+import { AppIcons, SegmentedPill, StatusBanner, type SegmentedOption } from "@/designsystem";
+import { DisconnectedCard, PageStageShell } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 import { CreationGallery } from "./CreationGallery";
 import { isVideoTaskActive, useCreationStore } from "./creationStore";
@@ -22,7 +20,31 @@ interface CreationPageProps {
 export function CreationPage({ visible = true }: CreationPageProps) {
   const [mode, setMode] = useState<CreationMode>("image");
   const client = useNodeStore((s) => s.client);
-  const store = useCreationStore();
+  const store = useCreationStore(
+    useShallow((s) => ({
+      imageModels: s.imageModels,
+      imageProfiles: s.imageProfiles,
+      videoProfiles: s.videoProfiles,
+      comfyJobs: s.comfyJobs,
+      videoTasks: s.videoTasks,
+      images: s.images,
+      generatingImage: s.generatingImage,
+      submittingVideo: s.submittingVideo,
+      error: s.error,
+      notice: s.notice,
+      hydrate: s.hydrate,
+      refreshWorks: s.refreshWorks,
+      clearFeedback: s.clearFeedback,
+      generateImage: s.generateImage,
+      resumeComfyJob: s.resumeComfyJob,
+      loadVideoWorkflow: s.loadVideoWorkflow,
+      submitVideo: s.submitVideo,
+      stopVideo: s.stopVideo,
+      resumeVideo: s.resumeVideo,
+      deleteVideo: s.deleteVideo,
+      deleteImage: s.deleteImage,
+    })),
+  );
 
   useEffect(() => {
     if (!visible || !client) return;
@@ -65,16 +87,8 @@ export function CreationPage({ visible = true }: CreationPageProps) {
     }
   }
 
-  const stageRef = useRef<HTMLDivElement>(null);
-  const scrollRef = useRef<HTMLDivElement>(null);
-
   return (
-    <div ref={stageRef} className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
-      <div
-        ref={scrollRef}
-        className="mio-scroll-reserved mio-scroll-top-fade mt-[var(--mio-top-bar-inset,54px)] min-h-0 flex-1 pl-7 pr-[22px] pb-8 pt-4"
-      >
-        <div className="mx-auto flex w-full max-w-[var(--mio-page-column)] flex-col gap-5">
+    <PageStageShell contentClassName="gap-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="text-[13px] font-medium text-[var(--mio-text-muted)]">图片与视频创作工作台</div>
           <SegmentedPill value={mode} options={tabs} onChange={handleModeChange} size="sm" />
@@ -122,14 +136,6 @@ export function CreationPage({ visible = true }: CreationPageProps) {
             />
           </>
         )}
-      </div>
-      </div>
-      <PageColumnResizeHandles
-        stageRef={stageRef}
-        scrollElementRef={scrollRef}
-        padClassName="px-7"
-        horizontalPadPx={56}
-      />
-    </div>
+    </PageStageShell>
   );
 }

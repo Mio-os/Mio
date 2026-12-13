@@ -1,21 +1,21 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ToolCatalogItem, ToolSettings } from "@/api/configTypes";
 import {
+  AppIcons,
+  Button,
   CardGroup,
   DetailPanelHeader,
   EmptyState,
-  FIELD_CLS,
   FieldLabel,
-  GHOST_BTN_CLS,
   IconButton,
   ListRow,
   MasterDetailLayout,
-  PRIMARY_BTN_CLS,
-  StatusBanner,
   showToast,
+  StatusBanner,
+  TextArea,
+  TextInput,
 } from "@/designsystem";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { groupLocalToolCatalog, type GroupedToolSet } from "@/shared/tools/localToolMeta";
+import { groupLocalToolCatalog, type GroupedToolSet } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 
 interface LocalToolsCatalogPanelProps {
@@ -222,12 +222,11 @@ export function LocalToolsCatalogPanel({
               {activeGroup.meta.id === "vercel_gateway" && (
                 <div className="flex flex-col gap-2 rounded-[11px] border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-3.5">
                   <FieldLabel label="Vercel Gateway API Key">
-                    <input
+                    <TextInput
                       type="password"
                       value={vercelKeyDraft}
                       onChange={(e) => setVercelKeyDraft(e.target.value)}
                       placeholder="粘贴 Vercel AI Gateway API Key（留空保存即清空）"
-                      className={FIELD_CLS}
                     />
                   </FieldLabel>
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -235,30 +234,27 @@ export function LocalToolsCatalogPanel({
                       {toolSettings?.vercelGatewayApiKey ? "已配置密钥" : "尚未配置密钥"}
                     </span>
                     <div className="flex items-center gap-2">
-                      <button
-                        type="button"
+                      <Button
                         disabled={testingVercel || !toolSettings?.vercelGatewayApiKey}
                         onClick={() => void handleTestVercel("search")}
-                        className={GHOST_BTN_CLS}
+                        variant="secondary"
                       >
                         {testingVercel ? "测试中…" : "测搜索"}
-                      </button>
-                      <button
-                        type="button"
+                      </Button>
+                      <Button
                         disabled={testingVercel || !toolSettings?.vercelGatewayApiKey}
                         onClick={() => void handleTestVercel("fetch")}
-                        className={GHOST_BTN_CLS}
+                        variant="secondary"
                       >
                         测抓取
-                      </button>
-                      <button
-                        type="button"
+                      </Button>
+                      <Button
                         disabled={savingSecret}
                         onClick={() => void handleSaveGroupSecret("vercel")}
-                        className={PRIMARY_BTN_CLS}
+                        variant="primary"
                       >
                         {savingSecret ? "保存中…" : "保存密钥"}
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 </div>
@@ -267,26 +263,25 @@ export function LocalToolsCatalogPanel({
               {activeGroup.meta.id === "hanime" && (
                 <div className="flex flex-col gap-2 rounded-[11px] border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-3.5">
                   <FieldLabel label="Hanime1 Cookie（可选，被 Cloudflare 拦截时填写）">
-                    <textarea
+                    <TextArea
                       rows={2}
                       value={hanimeCookieDraft}
                       onChange={(e) => setHanimeCookieDraft(e.target.value)}
                       placeholder="粘贴浏览器完整 Cookie 串（含 cf_clearance），留空保存即清除"
-                      className={`${FIELD_CLS} resize-y font-mono text-[11.5px]`}
+                      mono className="text-[11.5px]"
                     />
                   </FieldLabel>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11.5px] text-[var(--mio-text-muted)]">
                       {toolSettings?.hanimeCookie ? "已配置 Cookie" : "未配置 Cookie"}
                     </span>
-                    <button
-                      type="button"
+                    <Button
                       disabled={savingSecret}
                       onClick={() => void handleSaveGroupSecret("hanime")}
-                      className={PRIMARY_BTN_CLS}
+                      variant="primary"
                     >
                       {savingSecret ? "保存中…" : "保存 Cookie"}
-                    </button>
+                    </Button>
                   </div>
                 </div>
               )}
@@ -328,31 +323,28 @@ export function LocalToolsCatalogPanel({
 
                         {isEditing ? (
                           <div className="flex flex-col gap-2">
-                            <textarea
+                            <TextArea
                               rows={3}
                               value={editingTool.value}
                               onChange={(e) =>
                                 setEditingTool({ ...editingTool, value: e.target.value })
                               }
                               placeholder="留空保存可恢复默认描述"
-                              className={`${FIELD_CLS} resize-y`}
                             />
                             <div className="flex justify-end gap-2">
-                              <button
-                                type="button"
+                              <Button
                                 onClick={() => setEditingTool(null)}
-                                className={GHOST_BTN_CLS}
+                                variant="secondary"
                               >
                                 取消
-                              </button>
-                              <button
-                                type="button"
+                              </Button>
+                              <Button
                                 disabled={saving}
                                 onClick={() => void handleSaveDesc()}
-                                className={PRIMARY_BTN_CLS}
+                                variant="primary"
                               >
                                 {saving ? "保存中…" : "保存描述"}
-                              </button>
+                              </Button>
                             </div>
                           </div>
                         ) : (

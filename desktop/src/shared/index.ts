@@ -1,14 +1,28 @@
 /**
- * 跨业务共享表现层模块唯一出口（对应安卓 `:client:contentui / renderengine / hostfs`）：
- * 允许依赖 `@/designsystem`、`@/api`、`@/store`；严禁反向依赖 `shell/` 或 `features/`。
+ * 跨业务共享表现层模块唯一派发总出口（对应安卓 `:client:contentui / renderengine / hostfs`）：
+ * 允许依赖 `@/designsystem`、`@/api`、`@/store`；严禁反向依赖 `shell/` 或 `features/`；
+ * 外部模块一律从 `@/shared` 导入，禁止穿透内部子路径。
  */
 
 export { MarkdownRenderer } from "./render/MarkdownRenderer";
 export { A2uiCard } from "./render/A2uiCard";
 export { HostDirectoryBrowserPanel } from "./hostfs/HostDirectoryBrowserPanel";
+export { NodeFilePreviewModal } from "./hostfs/NodeFilePreviewModal";
 export { DisconnectedCard, formatBytes } from "./node/DisconnectedCard";
+export { PageColumnResizeHandles } from "./layout/PageColumnResizeHandles";
+export { PageStageShell, type PageStageShellProps } from "./layout/PageStageShell";
+export {
+  isDirectAvatarUrl,
+  hasUploadedAssistantAvatar,
+  purgeAssistantAvatarCache,
+  invalidateAssistantAvatar,
+  useAssistantAvatarMap,
+  type AvatarRefItem,
+} from "./media/assistantAvatar";
 export {
   LOCAL_TOOL_SECTIONS,
+  CANONICAL_LOCAL_TOOL_GROUP_IDS,
+  isCanonicalLocalToolGroup,
   resolveToolGroupId,
   getLocalToolGroupMeta,
   groupLocalToolCatalog,
@@ -17,4 +31,12 @@ export {
   type LocalToolSectionDef,
   type GroupedToolSet,
   type GroupedToolSection,
+  type GroupCatalogOptions,
 } from "./tools/localToolMeta";
+export {
+  encodeAudioBlobToWavBase64,
+  startVoiceRecording,
+  stopActiveSpeech,
+  speakMessageText,
+  type ActiveVoiceRecorder,
+} from "./voice/voiceRuntime";

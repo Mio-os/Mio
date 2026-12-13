@@ -1,6 +1,5 @@
+import { AppIcons, IconButton, Surface } from "@/designsystem";
 import { useEffect, useRef, useState } from "react";
-import { IconButton } from "@/designsystem/components/IconButton";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useThemeStore } from "@/store/themeStore";
 import { PetBehaviorEngine, type PetAgentMood } from "./core/petBehaviorEngine";
 import {
@@ -331,17 +330,19 @@ export function PetOverlayWindowApp() {
     >
       <div className="relative flex flex-col items-center">
         {speechBubble && bubble && (
-          <button
+          <Surface
+            as="button"
             type="button"
+            slot="float"
             onClick={() => {
               if (bubble.clickable) void handleFocusMainChat();
             }}
-            className={`mio-slot-float mb-1 max-w-[210px] rounded-[14px] px-2.5 py-1 text-center text-[11.5px] leading-snug text-[var(--mio-text)] ${
+            className={`mb-1 max-w-[210px] rounded-[14px] px-2.5 py-1 text-center text-[11.5px] leading-snug text-[var(--mio-text)] ${
               bubble.clickable ? "cursor-pointer" : "cursor-default"
             }`}
           >
             <span className="line-clamp-2">{bubble.text}</span>
-          </button>
+          </Surface>
         )}
 
         <canvas
@@ -380,7 +381,7 @@ export function PetOverlayWindowApp() {
         />
 
         {menuOpen && (
-          <div className="mio-slot-float mt-1 flex items-center gap-1 rounded-full p-1">
+          <Surface slot="float" className="mt-1 flex items-center gap-1 rounded-full p-1">
             <IconButton
               label="互动一下"
               size="sm"
@@ -412,7 +413,7 @@ export function PetOverlayWindowApp() {
             >
               <AppIcons.Close className="h-3.5 w-3.5" />
             </IconButton>
-          </div>
+          </Surface>
         )}
       </div>
     </div>

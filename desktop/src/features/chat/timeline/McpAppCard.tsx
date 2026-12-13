@@ -1,7 +1,7 @@
+import { AppIcons, Surface } from "@/designsystem";
 import { useEffect, useRef, useState } from "react";
 import type { McpServer } from "@/api/configTypes";
 import type { McpAppResource } from "@/api/runtimeTypes";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useNodeStore } from "@/store/nodeStore";
 
 interface McpAppCardProps {
@@ -87,7 +87,7 @@ export function McpAppCard({
   }, [client, server, resource]);
 
   return (
-    <div className="mio-slot-inset my-2 overflow-hidden rounded-[14px]">
+    <Surface slot="inset" className="my-2 overflow-hidden rounded-[14px]">
       <div className="flex items-center justify-between gap-2 border-b border-[var(--mio-border)]/60 px-3.5 py-2 text-[12px]">
         <div className="flex min-w-0 items-center gap-2">
           <AppIcons.Plugin className="h-4 w-4 shrink-0 text-[var(--mio-accent)]" />
@@ -122,11 +122,11 @@ export function McpAppCard({
         />
       ) : (
         resultJson && (
-          <pre className="mio-slot-code-block mio-scroll-hidden m-0 max-h-[160px] select-text overflow-auto px-3.5 py-2 font-mono text-[11.5px] text-[var(--mio-text-muted)]">
+          <Surface as="pre" slot="codeBlock" className="mio-scroll-hidden m-0 max-h-[160px] select-text overflow-auto px-3.5 py-2 font-mono text-[11.5px] text-[var(--mio-text-muted)]">
             {resultJson}
-          </pre>
+          </Surface>
         )
       )}
-    </div>
+    </Surface>
   );
 }

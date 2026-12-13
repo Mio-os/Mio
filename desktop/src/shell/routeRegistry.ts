@@ -1,5 +1,5 @@
 import type { NodeCapability } from "@/api/capabilities";
-import type { AppIconName } from "@/designsystem/icons/AppIcons";
+import type { AppIconName } from "@/designsystem";
 import type { AppPage, SettingsSectionId } from "@/store/navStore";
 
 /**
@@ -53,6 +53,8 @@ export interface SettingsRouteNode {
   readonly icon: AppIconName;
   readonly section?: SettingsSectionId;
   readonly requiredCapability?: NodeCapability;
+  /** 顶部是否自带 `SettingsSubTabs` 分段栏（决定 `+ 新建` 主操作挂接位置） */
+  readonly hasSubTabs?: boolean;
   /** 默认右上角 `+` 新建胶囊文案（聚合页可按当前激活子页签动态覆盖） */
   readonly createLabel?: string;
   readonly children?: readonly SettingsRouteNode[];
@@ -64,7 +66,7 @@ export const SETTINGS_ROUTE_TREE: readonly SettingsRouteNode[] = [
     label: "通用设置",
     icon: "Settings",
     children: [
-      { id: "preferences", label: "偏好设置", icon: "Preference", section: "preferences" },
+      { id: "preferences", label: "偏好设置", icon: "Preference", section: "preferences", hasSubTabs: true },
       { id: "global_config", label: "全局配置", icon: "ConfigBox", section: "global_config" },
     ],
   },
@@ -92,6 +94,7 @@ export const SETTINGS_ROUTE_TREE: readonly SettingsRouteNode[] = [
         label: "提供商",
         icon: "Model",
         section: "providers",
+        hasSubTabs: true,
         createLabel: "新建通用模型提供商",
       },
       {
@@ -99,6 +102,7 @@ export const SETTINGS_ROUTE_TREE: readonly SettingsRouteNode[] = [
         label: "提示注入",
         icon: "Preset",
         section: "prompts",
+        hasSubTabs: true,
         createLabel: "新建提示预设",
       },
     ],
@@ -113,6 +117,7 @@ export const SETTINGS_ROUTE_TREE: readonly SettingsRouteNode[] = [
         label: "工具集合",
         icon: "Tool",
         section: "tools",
+        hasSubTabs: true,
       },
       {
         id: "knowledge",
@@ -206,4 +211,8 @@ export function findSettingsSectionLabel(section: SettingsSectionId): string {
 
 export function getSettingsCreateLabel(section: SettingsSectionId): string | undefined {
   return SETTINGS_SECTION_MAP.get(section)?.createLabel;
+}
+
+export function sectionHasSubTabs(section: SettingsSectionId): boolean {
+  return Boolean(SETTINGS_SECTION_MAP.get(section)?.hasSubTabs);
 }

@@ -7,7 +7,7 @@ import {
 } from "@/api/localSidecar";
 import { HttpMioClient, type MioBackendClient } from "@/api/mioClient";
 import type { SavedNodeProfile, ServerInfoResponse } from "@/api/types";
-import { purgeAssistantAvatarCache } from "@/shared/media/assistantAvatar";
+import { purgeAssistantAvatarCache } from "@/shared";
 import { notifyNodeScopeReset, purgeNodeLocalViewState } from "./nodeScopeReset";
 import { purgeNodeSwrSnapshots } from "./pageCacheStore";
 

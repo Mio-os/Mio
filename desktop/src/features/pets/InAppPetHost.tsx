@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { IconButton } from "@/designsystem/components/IconButton";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { useShallow } from "zustand/react/shallow";
+import { AppIcons, IconButton, Z_CLASS, Surface } from "@/designsystem";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePetStore } from "@/store/petStore";
 import { PetBehaviorEngine, type PetBehaviorSnapshot } from "./core/petBehaviorEngine";
@@ -29,7 +29,18 @@ const ALPHA_HIT_THRESHOLD = 28;
  * - 支持原地快捷输入（含语音 ASR）、点击气泡就地展开任务/工具轨迹浮卡、视窗防裁切与点外部/Esc 自动收起。
  */
 export function InAppPetHost() {
-  const pet = usePetStore();
+  const pet = usePetStore(
+    useShallow((s) => ({
+      running: s.running,
+      loadedPack: s.loadedPack,
+      loadingPack: s.loadingPack,
+      sizePx: s.sizePx,
+      autoRoam: s.autoRoam,
+      speechBubble: s.speechBubble,
+      initPacks: s.initPacks,
+      updateSettings: s.updateSettings,
+    })),
+  );
   const client = useNodeStore((s) => s.client);
   const runtime = usePetAgentRuntime();
 
@@ -390,7 +401,7 @@ export function InAppPetHost() {
   } = computeAllPetPopupPlacements(snap.x, snap.y, pet.sizePx, viewSize.w, viewSize.h);
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-[35] overflow-hidden">
+    <div className={`pointer-events-none fixed inset-0 ${Z_CLASS.pet} overflow-hidden`}>
       <div
         ref={boxRef}
         style={{
@@ -402,8 +413,10 @@ export function InAppPetHost() {
       >
         {/* 头顶状态/台词气泡（可点击气泡原地展开任务浮卡，不强行跳走当前页面） */}
         {pet.speechBubble && snap.bubble && !taskCardOpen && !quickInputOpen && (
-          <button
+          <Surface
+            as="button"
             type="button"
+            slot="float"
             style={{ left: bubblePos.left, top: bubblePos.top }}
             onClick={() => {
               if (!snap.bubble?.clickable) return;
@@ -413,12 +426,12 @@ export function InAppPetHost() {
               setActionsOpen(false);
               setQuickInputOpen(false);
             }}
-            className={`mio-slot-float pointer-events-auto absolute w-[224px] rounded-[14px] px-3 py-1.5 text-center text-[12px] leading-snug text-[var(--mio-text)] ${
+            className={`pointer-events-auto absolute w-[224px] rounded-[14px] px-3 py-1.5 text-center text-[12px] leading-snug text-[var(--mio-text)] ${
               snap.bubble.clickable ? "cursor-pointer" : "cursor-default"
             }`}
           >
             <span className="line-clamp-2">{snap.bubble.text}</span>
-          </button>
+          </Surface>
         )}
 
         {/* 小宠精灵画布：默认 pointer-events-none，仅在非透明像素处由 pointermove 动态激活 */}
@@ -442,9 +455,9 @@ export function InAppPetHost() {
 
         {/* 单行紧凑快捷胶囊（4 键：快捷输入 / 点播动作 / 前往工作区 / 休眠伙伴） */}
         {menuOpen && (
-          <div
+          <Surface
             style={{ left: capsulePos.left, top: capsulePos.top }}
-            className="mio-slot-float pointer-events-auto absolute flex items-center gap-0.5 rounded-full p-1"
+            slot="float" className="pointer-events-auto absolute flex items-center gap-0.5 rounded-full p-1"
           >
             <IconButton
               label="快捷输入"
@@ -490,14 +503,14 @@ export function InAppPetHost() {
             >
               <AppIcons.Close className="h-4 w-4" />
             </IconButton>
-          </div>
+          </Surface>
         )}
 
         {/* 快捷动作芯片条（防视窗裁切） */}
         {menuOpen && actionsOpen && (
-          <div
+          <Surface
             style={{ left: actionsPos.left, top: actionsPos.top }}
-            className="mio-slot-float pointer-events-auto absolute flex w-[236px] flex-wrap justify-center gap-1 rounded-[16px] p-2"
+            slot="float" className="pointer-events-auto absolute flex w-[236px] flex-wrap justify-center gap-1 rounded-[16px] p-2"
           >
             {availableClips.map((cid) => (
               <button
@@ -514,7 +527,7 @@ export function InAppPetHost() {
                 {PET_CLIP_LABELS[cid]}
               </button>
             ))}
-          </div>
+          </Surface>
         )}
 
         {/* 原地快捷输入浮卡（含语音 ASR） */}

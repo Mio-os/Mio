@@ -4,14 +4,14 @@ import {
   CardGroup,
   ConfirmDialog,
   DetailPanelHeader,
-  GHOST_BTN_CLS,
   ListRow,
   MasterDetailLayout,
   SegmentedPill,
   StatusBanner,
   type SegmentedOption,
+  Button,
 } from "@/designsystem";
-import { DisconnectedCard, formatBytes } from "@/shared/node/DisconnectedCard";
+import { DisconnectedCard, formatBytes } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 
 type BodyTab = "response" | "request" | "headers";
@@ -103,23 +103,22 @@ export function NetcaptureSection() {
         listTitle={`网络抓包（${logs.length}）`}
         emptyIcon="Heartbeat"
         emptyAction={
-          <button type="button" onClick={() => void reload()} className={GHOST_BTN_CLS}>
+          <Button onClick={() => void reload()} variant="secondary">
             刷新
-          </button>
+          </Button>
         }
         listTitleAction={
           <div className="flex items-center gap-1.5">
-            <button type="button" onClick={() => void reload()} className={GHOST_BTN_CLS}>
+            <Button onClick={() => void reload()} variant="secondary">
               刷新
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
               disabled={logs.length === 0}
               onClick={() => setConfirmClear(true)}
-              className={GHOST_BTN_CLS}
+              variant="secondary"
             >
               清空
-            </button>
+            </Button>
           </div>
         }
         listEmpty={logs.length === 0}
@@ -154,8 +153,7 @@ export function NetcaptureSection() {
                       onChange={setBodyTab}
                       size="sm"
                     />
-                    <button
-                      type="button"
+                    <Button
                       onClick={() => {
                         const payload = JSON.stringify(
                           { ...selected, requestBody: reqBodies[selected.id] ?? null },
@@ -170,10 +168,10 @@ export function NetcaptureSection() {
                         a.click();
                         URL.revokeObjectURL(url);
                       }}
-                      className={GHOST_BTN_CLS}
+                      variant="secondary"
                     >
                       导出
-                    </button>
+                    </Button>
                   </div>
                 }
               />

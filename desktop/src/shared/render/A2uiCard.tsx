@@ -8,8 +8,7 @@ import {
 } from "@a2ui/web_core";
 import { basicCatalog as basicCatalogV09 } from "@a2ui/web_core/v0_9/basic_catalog";
 import { basicCatalog as basicCatalogV1 } from "@a2ui/web_core/catalogs/basic/v1";
-import { ContentReveal } from "@/designsystem";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { AppIcons, ContentReveal, Surface } from "@/designsystem";
 
 const OPEN_TAG = "<a2ui-json>";
 const CLOSE_TAG = "</a2ui-json>";
@@ -153,9 +152,9 @@ export const A2uiCard = memo(function A2uiCard({
         )}
 
         <ContentReveal visible={showRaw} releaseWhenClosed>
-          <pre className="mio-slot-code-block mt-3 max-h-60 overflow-auto rounded-[var(--mio-radius-sm)] p-2.5 font-mono text-[11.5px] text-[var(--mio-text-muted)]">
+          <Surface as="pre" slot="codeBlock" className="mt-3 max-h-60 overflow-auto rounded-[var(--mio-radius-sm)] p-2.5 font-mono text-[11.5px] text-[var(--mio-text-muted)]">
             {raw}
-          </pre>
+          </Surface>
         </ContentReveal>
       </div>
     </div>

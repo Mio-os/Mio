@@ -1,12 +1,9 @@
 import { useState } from "react";
 import type { HostDirectoryListing, HostDirectoryRoots } from "@/api/configTypes";
-import { HostDirectoryBrowserPanel } from "@/shared/hostfs/HostDirectoryBrowserPanel";
-import { NodeFilePreviewModal } from "@/shared/hostfs/NodeFilePreviewModal";
-import { ModalDialog } from "@/designsystem/components/ModalDialog";
-import { Popover } from "@/designsystem/components/Popover";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { HostDirectoryBrowserPanel, NodeFilePreviewModal } from "@/shared";
+import { AppIcons, ModalDialog, Popover } from "@/designsystem";
 import { useChatStore } from "@/store/chatStore";
-import type { SessionViewMode } from "@/store/navStore";
+import { SESSION_VIEW_ROUTES, type SessionViewMode } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePageCacheStore } from "@/store/pageCacheStore";
 
@@ -20,12 +17,7 @@ interface SessionViewPopoverProps {
   workspacePath: string;
 }
 
-const VIEW_ROWS: { id: SessionViewMode; label: string; Icon: typeof AppIcons.ViewChat }[] = [
-  { id: "chat", label: "对话", Icon: AppIcons.ViewChat },
-  { id: "observer", label: "实况", Icon: AppIcons.ViewObserver },
-  { id: "trace", label: "轨迹", Icon: AppIcons.ViewTrace },
-  { id: "stats", label: "统计", Icon: AppIcons.ViewStats },
-];
+const VIEW_ROWS = SESSION_VIEW_ROUTES;
 
 function compactPath(path: string): string {
   const trimmed = path.replace(/[\\/]+$/, "");
@@ -120,7 +112,8 @@ export function SessionViewPopover({
     <>
       <Popover open={open} onClose={onClose} align="left" side="bottom" widthClass="w-[232px]">
         <div className="flex flex-col gap-0.5 p-1">
-          {VIEW_ROWS.map(({ id, label, Icon }) => {
+          {VIEW_ROWS.map(({ id, label, icon }) => {
+            const Icon = AppIcons[icon];
             const active = view === id;
             return (
               <button

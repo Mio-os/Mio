@@ -1,5 +1,5 @@
 import { FLOW_PORTS, type FlowModuleId, type FlowSignal } from "@/api/flowTypes";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { AppIcons } from "@/designsystem";
 import type { ContextBusSlice } from "@/store/flowTapStore";
 import {
   extractSubagentIdFromPort,

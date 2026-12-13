@@ -1,8 +1,14 @@
 import { useEffect, useState } from "react";
 import type { AutomationTask, AutomationTrigger, TavernPreset } from "@/api/configTypes";
 import type { ChatSession, ModelInfo } from "@/api/types";
-import { FIELD_CLS, FieldLabel, GHOST_BTN_CLS, PRIMARY_BTN_CLS } from "@/designsystem";
-import { CANONICAL_LOCAL_TOOL_GROUP_IDS, getLocalToolGroupMeta } from "@/shared/tools/localToolMeta";
+import {
+  FieldLabel,
+  TextInput,
+  Select,
+  TextArea,
+  Button,
+} from "@/designsystem";
+import { CANONICAL_LOCAL_TOOL_GROUP_IDS, getLocalToolGroupMeta } from "@/shared";
 
 type TriggerKind = AutomationTrigger["type"];
 
@@ -214,25 +220,23 @@ export function AutomationEditorPanel({
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <FieldLabel label="任务标题">
-          <input
+          <TextInput
             autoFocus={isNew}
             value={draft.title}
             onChange={(e) => setDraft({ ...draft, title: e.target.value })}
-            className={FIELD_CLS}
           />
         </FieldLabel>
         <FieldLabel label="触发器类型">
-          <select
+          <Select
             value={trig.kind}
             onChange={(e) => setTrig((prev) => ({ ...prev, kind: e.target.value as TriggerKind }))}
-            className={FIELD_CLS}
           >
             {TRIGGER_LABELS.map((item) => (
               <option key={item.value} value={item.value}>
                 {item.label}
               </option>
             ))}
-          </select>
+          </Select>
         </FieldLabel>
       </div>
 
@@ -240,18 +244,18 @@ export function AutomationEditorPanel({
         <div className="flex flex-col gap-2.5 rounded-[11px] border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-3.5">
           <div className="grid grid-cols-2 gap-3">
             <FieldLabel label="触发时刻 (HH:mm)">
-              <input
+              <TextInput
                 type="time"
                 value={trig.time}
                 onChange={(e) => setTrig((p) => ({ ...p, time: e.target.value }))}
-                className={`${FIELD_CLS} font-mono`}
+                mono
               />
             </FieldLabel>
             <FieldLabel label="时区">
-              <input
+              <TextInput
                 value={trig.zone}
                 onChange={(e) => setTrig((p) => ({ ...p, zone: e.target.value }))}
-                className={`${FIELD_CLS} font-mono`}
+                mono
               />
             </FieldLabel>
           </div>
@@ -282,7 +286,7 @@ export function AutomationEditorPanel({
 
       {trig.kind === "every" && (
         <FieldLabel label="重复间隔（秒，最少 60 秒）">
-          <input
+          <TextInput
             type="number"
             min={60}
             step={60}
@@ -290,7 +294,7 @@ export function AutomationEditorPanel({
             onChange={(e) =>
               setTrig((p) => ({ ...p, intervalSeconds: Number(e.target.value) || 60 }))
             }
-            className={`${FIELD_CLS} font-mono`}
+            mono
           />
         </FieldLabel>
       )}
@@ -298,18 +302,18 @@ export function AutomationEditorPanel({
       {trig.kind === "cron" && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1.4fr_1fr]">
           <FieldLabel label="Cron 表达式（5 段）">
-            <input
+            <TextInput
               value={trig.cronExpr}
               onChange={(e) => setTrig((p) => ({ ...p, cronExpr: e.target.value }))}
               placeholder="0 9 * * 1-5"
-              className={`${FIELD_CLS} font-mono`}
+              mono
             />
           </FieldLabel>
           <FieldLabel label="时区">
-            <input
+            <TextInput
               value={trig.zone}
               onChange={(e) => setTrig((p) => ({ ...p, zone: e.target.value }))}
-              className={`${FIELD_CLS} font-mono`}
+              mono
             />
           </FieldLabel>
         </div>
@@ -317,58 +321,57 @@ export function AutomationEditorPanel({
 
       {trig.kind === "rounds" && (
         <FieldLabel label="每隔多少轮对话触发">
-          <input
+          <TextInput
             type="number"
             min={1}
             value={trig.everyNTurns}
             onChange={(e) => setTrig((p) => ({ ...p, everyNTurns: Number(e.target.value) || 1 }))}
-            className={`${FIELD_CLS} font-mono`}
+            mono
           />
         </FieldLabel>
       )}
 
       {trig.kind === "at" && (
         <FieldLabel label="指定触发时间">
-          <input
+          <TextInput
             type="datetime-local"
             value={trig.atDatetime}
             onChange={(e) => setTrig((p) => ({ ...p, atDatetime: e.target.value }))}
-            className={`${FIELD_CLS} font-mono`}
+            mono
           />
         </FieldLabel>
       )}
 
       {trig.kind === "after" && (
         <FieldLabel label="延迟秒数后单次执行">
-          <input
+          <TextInput
             type="number"
             min={10}
             step={30}
             value={trig.delaySeconds}
             onChange={(e) => setTrig((p) => ({ ...p, delaySeconds: Number(e.target.value) || 60 }))}
-            className={`${FIELD_CLS} font-mono`}
+            mono
           />
         </FieldLabel>
       )}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <FieldLabel label="执行方式">
-          <select
+          <Select
             value={draft.execution}
             onChange={(e) =>
               setDraft({ ...draft, execution: e.target.value as AutomationTask["execution"] })
             }
-            className={FIELD_CLS}
           >
             {EXECUTION_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
                 {opt.label}
               </option>
             ))}
-          </select>
+          </Select>
         </FieldLabel>
         <FieldLabel label="作用域绑定">
-          <select
+          <Select
             value={draft.anchorType === "SESSION" ? draft.anchorId : "__GLOBAL__"}
             onChange={(e) => {
               const v = e.target.value;
@@ -378,7 +381,6 @@ export function AutomationEditorPanel({
                 setDraft({ ...draft, anchorType: "SESSION", anchorId: v });
               }
             }}
-            className={FIELD_CLS}
           >
             <option value="__GLOBAL__">全局定时任务</option>
             {mainSessions.map((s) => (
@@ -386,13 +388,12 @@ export function AutomationEditorPanel({
                 会话：{s.title || s.id}
               </option>
             ))}
-          </select>
+          </Select>
         </FieldLabel>
         <FieldLabel label="覆盖模型（可选）">
-          <select
+          <Select
             value={draft.modelId}
             onChange={(e) => setDraft({ ...draft, modelId: e.target.value })}
-            className={FIELD_CLS}
           >
             <option value="">跟随默认聊天模型</option>
             {chatModels.map((m) => (
@@ -400,13 +401,12 @@ export function AutomationEditorPanel({
                 {m.name || m.wireId}
               </option>
             ))}
-          </select>
+          </Select>
         </FieldLabel>
         <FieldLabel label="覆盖预设（可选）">
-          <select
+          <Select
             value={draft.presetId}
             onChange={(e) => setDraft({ ...draft, presetId: e.target.value })}
-            className={FIELD_CLS}
           >
             <option value="">跟随默认预设</option>
             {presets.map((p) => (
@@ -414,7 +414,7 @@ export function AutomationEditorPanel({
                 {p.name || p.id}
               </option>
             ))}
-          </select>
+          </Select>
         </FieldLabel>
       </div>
 
@@ -445,28 +445,26 @@ export function AutomationEditorPanel({
       </div>
 
       <FieldLabel label="执行提示词">
-        <textarea
+        <TextArea
           rows={4}
           value={draft.prompt}
           onChange={(e) => setDraft({ ...draft, prompt: e.target.value })}
-          className={`${FIELD_CLS} resize-y`}
         />
       </FieldLabel>
 
       <div className="flex justify-end gap-2 pt-1">
         {onCancel && (
-          <button type="button" onClick={onCancel} className={GHOST_BTN_CLS}>
+          <Button onClick={onCancel} variant="secondary">
             取消
-          </button>
+          </Button>
         )}
-        <button
-          type="button"
+        <Button
           disabled={saving || !draft.title.trim()}
           onClick={() => void handleSubmit()}
-          className={PRIMARY_BTN_CLS}
+          variant="primary"
         >
           {saving ? "保存中…" : isNew ? "创建任务" : "保存任务"}
-        </button>
+        </Button>
       </div>
     </div>
   );

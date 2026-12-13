@@ -1,9 +1,13 @@
 import type { ThinkingConfig, ThinkingLevelItem } from "@/api/types";
-import { CardGroup } from "@/designsystem/components/CardGroup";
-import { IconButton } from "@/designsystem/components/IconButton";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
+import {
+  AppIcons,
+  Button,
+  CardGroup,
+  IconButton,
+  TextArea,
+  TextInput,
+} from "@/designsystem";
 import { defaultThinkingForProvider } from "@/store/chatModelHelpers";
-import { FIELD_CLS, GHOST_BTN_CLS } from "@/designsystem";
 import { renderThinkingBody } from "./providerModelHelpers";
 
 interface ModelThinkingEditorProps {
@@ -74,25 +78,24 @@ export function ModelThinkingEditor({
       <CardGroup
         title="请求体模板"
         titleAction={
-          <button
-            type="button"
+          <Button
             onClick={() => onChange({ ...normalized, template: fallback.template })}
-            className={GHOST_BTN_CLS}
+            variant="secondary"
           >
             恢复默认模板
-          </button>
+          </Button>
         }
         bodyClassName="flex flex-col gap-2.5"
       >
         <div className="text-[11px] text-[var(--mio-text-muted)]">
           使用 <code className="font-mono">$think</code> 占位，空档位值会被替换为 <code className="font-mono">null</code> 并自动移除该键
         </div>
-        <textarea
+        <TextArea
           rows={5}
           value={normalized.template}
           onChange={(e) => onChange({ ...normalized, template: e.target.value })}
           spellCheck={false}
-          className={`${FIELD_CLS} resize-y font-mono text-[12px] leading-relaxed`}
+          mono className="text-[12px] leading-relaxed"
         />
       </CardGroup>
 
@@ -100,17 +103,16 @@ export function ModelThinkingEditor({
         title={`档位映射（${normalized.levels.length}）`}
         titleAction={
           <>
-            <button
-              type="button"
+            <Button
               onClick={() => onChange({ ...normalized, levels: fallback.levels, selectedIndex: 0 })}
-              className={GHOST_BTN_CLS}
+              variant="secondary"
             >
               恢复默认档位
-            </button>
-            <button type="button" onClick={addLevel} className={GHOST_BTN_CLS}>
+            </Button>
+            <Button onClick={addLevel} variant="secondary">
               <AppIcons.Add className="h-3.5 w-3.5" />
               <span>新增档位</span>
-            </button>
+            </Button>
           </>
         }
         bodyClassName="flex flex-col gap-2"
@@ -140,17 +142,17 @@ export function ModelThinkingEditor({
               >
                 <AppIcons.Copied className="h-3.5 w-3.5" />
               </button>
-              <input
+              <TextInput
                 value={lv.label}
                 onChange={(e) => updateLevel(idx, { label: e.target.value })}
                 placeholder="档位显示名"
-                className={`${FIELD_CLS} w-[116px] shrink-0`}
+                className="w-[116px] shrink-0"
               />
-              <input
+              <TextInput
                 value={lv.value}
                 onChange={(e) => updateLevel(idx, { value: e.target.value })}
                 placeholder="留空 = null（不发送）"
-                className={`${FIELD_CLS} flex-1 font-mono`}
+                mono className="flex-1"
               />
               <IconButton
                 label="删除档位"

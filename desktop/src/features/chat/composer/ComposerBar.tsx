@@ -9,12 +9,15 @@ import type {
   TodoItemInfo,
   ToolApprovalInfo,
 } from "@/api/types";
-import { showToast } from "@/designsystem";
-import { Popover } from "@/designsystem/components/Popover";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { ModelBrandIcon } from "@/designsystem/icons/ModelBrandIcon";
+import {
+  AppIcons,
+  ModelBrandIcon,
+  Popover,
+  showToast,
+  Surface,
+} from "@/designsystem";
 import { useNodeStore } from "@/store/nodeStore";
-import { startVoiceRecording, type ActiveVoiceRecorder } from "@/shared/voice/voiceRuntime";
+import { startVoiceRecording, type ActiveVoiceRecorder } from "@/shared";
 import { ChatInteractionDock } from "./ChatInteractionDock";
 import { ChatStatusStrip } from "./ChatStatusStrip";
 import {
@@ -313,13 +316,13 @@ export function ComposerBar({
         />
       )}
 
-      <div className="mio-slot-float pointer-events-auto mx-auto w-full max-w-[var(--mio-chat-column)] rounded-[24px] p-3.5 transition-shadow focus-within:ring-2 focus-within:ring-[var(--mio-accent)]/25">
+      <Surface slot="float" className="pointer-events-auto mx-auto w-full max-w-[var(--mio-chat-column)] rounded-[24px] p-3.5 transition-shadow focus-within:ring-2 focus-within:ring-[var(--mio-accent)]/25">
         {(attachments.length > 0 || uploadingCount > 0) && (
           <div className="mb-2 flex flex-wrap items-center gap-2 px-1">
             {attachments.map((att) => (
-              <div
+              <Surface
                 key={att.id}
-                className="mio-slot-inset flex items-center gap-1.5 rounded-[12px] py-1 pl-1.5 pr-2 text-[12px]"
+                slot="inset" className="flex items-center gap-1.5 rounded-[12px] py-1 pl-1.5 pr-2 text-[12px]"
               >
                 {att.kind === "image" && att.previewUrl ? (
                   <img
@@ -341,7 +344,7 @@ export function ComposerBar({
                 >
                   <AppIcons.Close className="h-3 w-3" />
                 </button>
-              </div>
+              </Surface>
             ))}
             {uploadingCount > 0 && (
               <span className="inline-flex items-center gap-1.5 text-[11.5px] text-[var(--mio-text-muted)]">
@@ -534,7 +537,7 @@ export function ComposerBar({
                   boxShadow:
                     disabled || !hasContent || uploadingCount > 0
                       ? "none"
-                      : "inset 0 1px 0 rgba(255,255,255,0.32), 0 4px 12px -3px color-mix(in srgb, var(--mio-accent) 60%, transparent)",
+                      : "var(--mio-shadow-accent-btn)",
                 }}
                 className="mio-tactile inline-flex h-[38px] w-[38px] cursor-pointer items-center justify-center rounded-full bg-[var(--mio-accent)] text-[var(--mio-accent-fg)] disabled:cursor-default disabled:opacity-35"
                 aria-label="发送"
@@ -545,7 +548,7 @@ export function ComposerBar({
             )}
           </div>
         </div>
-      </div>
+      </Surface>
       <InAppFilesModal
         open={inAppModalOpen}
         onClose={() => setInAppModalOpen(false)}

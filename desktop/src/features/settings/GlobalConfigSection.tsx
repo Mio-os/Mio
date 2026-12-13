@@ -8,8 +8,15 @@ import type {
   WorkEnv,
 } from "@/api/configTypes";
 import type { Assistant, ModelInfo, SessionConfig } from "@/api/types";
-import { CardGroup, FIELD_CLS, FieldLabel, StatusBanner, SwitchRow } from "@/designsystem";
-import { DisconnectedCard } from "@/shared/node/DisconnectedCard";
+import {
+  CardGroup,
+  FieldLabel,
+  StatusBanner,
+  SwitchRow,
+  Select,
+  TextInput,
+} from "@/designsystem";
+import { DisconnectedCard } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 
 function normalizeGlobalConfig(cfg: SessionConfig): SessionConfig {
@@ -151,10 +158,9 @@ export function GlobalConfigSection() {
         bodyClassName="grid grid-cols-1 gap-3.5 sm:grid-cols-2"
       >
         <FieldLabel label="默认聊天模型">
-          <select
+          <Select
             value={cfg.chatModelId ?? ""}
             onChange={(e) => updateField("chatModelId", e.target.value)}
-            className={FIELD_CLS}
           >
             <option value="">不指定</option>
             {chatModels.map((m) => (
@@ -162,14 +168,13 @@ export function GlobalConfigSection() {
                 {m.name || m.wireId}
               </option>
             ))}
-          </select>
+          </Select>
         </FieldLabel>
 
         <FieldLabel label="压缩模型">
-          <select
+          <Select
             value={cfg.compressModelId ?? ""}
             onChange={(e) => updateField("compressModelId", e.target.value)}
-            className={FIELD_CLS}
           >
             <option value="">跟随聊天模型</option>
             {chatModels.map((m) => (
@@ -177,14 +182,13 @@ export function GlobalConfigSection() {
                 {m.name || m.wireId}
               </option>
             ))}
-          </select>
+          </Select>
         </FieldLabel>
 
         <FieldLabel label="默认提示预设">
-          <select
+          <Select
             value={cfg.presetId ?? ""}
             onChange={(e) => updateField("presetId", e.target.value)}
-            className={FIELD_CLS}
           >
             <option value="">默认</option>
             {presets.map((p) => (
@@ -192,14 +196,13 @@ export function GlobalConfigSection() {
                 {p.name}
               </option>
             ))}
-          </select>
+          </Select>
         </FieldLabel>
 
         <FieldLabel label="默认挂载助手">
-          <select
+          <Select
             value={cfg.defaultAssistantId ?? ""}
             onChange={(e) => updateField("defaultAssistantId", e.target.value)}
-            className={FIELD_CLS}
           >
             <option value="">无（纯 Agent）</option>
             {assistants.map((a) => (
@@ -207,17 +210,16 @@ export function GlobalConfigSection() {
                 {a.name}
               </option>
             ))}
-          </select>
+          </Select>
         </FieldLabel>
       </CardGroup>
 
       <CardGroup title="默认挂载资源" bodyClassName="flex flex-col gap-3.5">
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
           <FieldLabel label="默认知识库">
-            <select
+            <Select
               value={cfg.knowledgeBaseId ?? ""}
               onChange={(e) => updateField("knowledgeBaseId", e.target.value)}
-              className={FIELD_CLS}
             >
               <option value="">未绑定</option>
               {kbs.map((k) => (
@@ -225,14 +227,13 @@ export function GlobalConfigSection() {
                   {k.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </FieldLabel>
 
           <FieldLabel label="默认脚本容器">
-            <select
+            <Select
               value={cfg.workenvId ?? ""}
               onChange={(e) => updateField("workenvId", e.target.value)}
-              className={FIELD_CLS}
             >
               <option value="">宿主机原生环境</option>
               {workEnvs.map((w) => (
@@ -240,7 +241,7 @@ export function GlobalConfigSection() {
                   {w.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </FieldLabel>
         </div>
 
@@ -277,10 +278,9 @@ export function GlobalConfigSection() {
         bodyClassName="grid grid-cols-1 gap-3.5 sm:grid-cols-3"
       >
         <FieldLabel label="默认生图模型">
-          <select
+          <Select
             value={cfg.imageModelId ?? ""}
             onChange={(e) => updateField("imageModelId", e.target.value)}
-            className={FIELD_CLS}
           >
             <option value="">未绑定</option>
             {imageModels.map((m) => (
@@ -288,14 +288,13 @@ export function GlobalConfigSection() {
                 {m.name || m.wireId}
               </option>
             ))}
-          </select>
+          </Select>
         </FieldLabel>
 
         <FieldLabel label="默认高级图片配置">
-          <select
+          <Select
             value={cfg.advancedImageProfileId ?? ""}
             onChange={(e) => updateField("advancedImageProfileId", e.target.value)}
-            className={FIELD_CLS}
           >
             <option value="">未绑定</option>
             {imageProfiles.map((p) => (
@@ -303,14 +302,13 @@ export function GlobalConfigSection() {
                 {p.name || p.wireId}
               </option>
             ))}
-          </select>
+          </Select>
         </FieldLabel>
 
         <FieldLabel label="默认视频生成配置">
-          <select
+          <Select
             value={cfg.videoProfileId ?? ""}
             onChange={(e) => updateField("videoProfileId", e.target.value)}
-            className={FIELD_CLS}
           >
             <option value="">未绑定</option>
             {videoProfiles.map((p) => (
@@ -318,14 +316,14 @@ export function GlobalConfigSection() {
                 {p.name || p.wireId}
               </option>
             ))}
-          </select>
+          </Select>
         </FieldLabel>
       </CardGroup>
 
       <CardGroup title="上下文压缩与记忆" bodyClassName="flex flex-col gap-3.5">
         <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-4">
           <FieldLabel label="预压缩阈值 (%)" hint="0 关闭，范围 30–90">
-            <input
+            <TextInput
               type="number"
               min={0}
               max={90}
@@ -334,11 +332,10 @@ export function GlobalConfigSection() {
               onChange={(e) =>
                 updateField("compressPrecompactPercent", Number(e.target.value) || 0, 500)
               }
-              className={FIELD_CLS}
             />
           </FieldLabel>
           <FieldLabel label="触顶压缩 (%)" hint="0 关闭，范围 50–95">
-            <input
+            <TextInput
               type="number"
               min={0}
               max={95}
@@ -347,11 +344,10 @@ export function GlobalConfigSection() {
               onChange={(e) =>
                 updateField("compressTriggerPercent", Number(e.target.value) || 0, 500)
               }
-              className={FIELD_CLS}
             />
           </FieldLabel>
           <FieldLabel label="保留比例 (%)" hint="范围 5–90">
-            <input
+            <TextInput
               type="number"
               min={5}
               max={90}
@@ -360,17 +356,15 @@ export function GlobalConfigSection() {
               onChange={(e) =>
                 updateField("compressKeepPercent", Number(e.target.value) || 30, 500)
               }
-              className={FIELD_CLS}
             />
           </FieldLabel>
           <FieldLabel label="压缩比" hint="N:1，范围 2–100">
-            <input
+            <TextInput
               type="number"
               min={2}
               max={100}
               value={cfg.compressRatio ?? 4}
               onChange={(e) => updateField("compressRatio", Number(e.target.value) || 4, 500)}
-              className={FIELD_CLS}
             />
           </FieldLabel>
         </div>

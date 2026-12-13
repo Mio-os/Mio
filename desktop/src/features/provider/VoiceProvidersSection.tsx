@@ -4,19 +4,18 @@ import type { GeminiVoice } from "@/api/runtimeTypes";
 import {
   CardGroup,
   ConfirmDialog,
-  DANGER_BTN_CLS,
   DetailPanelHeader,
   EntityIcon,
-  FIELD_CLS,
   FieldLabel,
-  GHOST_BTN_CLS,
   ListRow,
   MasterDetailLayout,
-  PRIMARY_BTN_CLS,
   StatusBanner,
   TactileSwitch,
+  Button,
+  TextInput,
+  Select,
 } from "@/designsystem";
-import { DisconnectedCard } from "@/shared/node/DisconnectedCard";
+import { DisconnectedCard } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 
 const ASR_PROTOCOLS: { value: VoiceProtocol; label: string }[] = [
@@ -278,13 +277,12 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
                       label="启用此语音渠道"
                     />
                     {isSaved && (
-                      <button
-                        type="button"
+                      <Button
                         onClick={() => setDeleteTarget(draft)}
-                        className={DANGER_BTN_CLS}
+                        variant="danger"
                       >
                         删除
-                      </button>
+                      </Button>
                     )}
                   </div>
                 }
@@ -292,60 +290,58 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <FieldLabel label="名称">
-                  <input
+                  <TextInput
                     value={draft.name}
                     onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                    className={FIELD_CLS}
                   />
                 </FieldLabel>
                 <FieldLabel label="语音协议">
-                  <select
+                  <Select
                     value={draft.protocol}
                     onChange={(e) =>
                       setDraft({ ...draft, protocol: e.target.value as VoiceProtocol })
                     }
-                    className={FIELD_CLS}
                   >
                     {protocolOptions.map((p) => (
                       <option key={p.value} value={p.value}>
                         {p.label}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </FieldLabel>
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1.5fr_1fr]">
                 <FieldLabel label="Base URL（留空走协议默认）">
-                  <input
+                  <TextInput
                     value={draft.baseUrl}
                     onChange={(e) => setDraft({ ...draft, baseUrl: e.target.value })}
-                    className={`${FIELD_CLS} font-mono`}
+                    mono
                   />
                 </FieldLabel>
                 <FieldLabel label="路径（可选）">
-                  <input
+                  <TextInput
                     value={draft.path}
                     onChange={(e) => setDraft({ ...draft, path: e.target.value })}
-                    className={`${FIELD_CLS} font-mono`}
+                    mono
                   />
                 </FieldLabel>
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <FieldLabel label="模型标识">
-                  <input
+                  <TextInput
                     value={draft.model}
                     onChange={(e) => setDraft({ ...draft, model: e.target.value })}
-                    className={`${FIELD_CLS} font-mono`}
+                    mono
                   />
                 </FieldLabel>
                 <FieldLabel label="API Key">
-                  <input
+                  <TextInput
                     type="password"
                     value={draft.apiKey}
                     onChange={(e) => setDraft({ ...draft, apiKey: e.target.value })}
-                    className={`${FIELD_CLS} font-mono`}
+                    mono
                   />
                 </FieldLabel>
               </div>
@@ -354,39 +350,37 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
                 <>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <FieldLabel label="音色 ID">
-                      <input
+                      <TextInput
                         value={draft.voice}
                         onChange={(e) => setDraft({ ...draft, voice: e.target.value })}
-                        className={`${FIELD_CLS} font-mono`}
+                        mono
                       />
                     </FieldLabel>
                     <FieldLabel label="音频格式">
-                      <input
+                      <TextInput
                         value={draft.format}
                         onChange={(e) => setDraft({ ...draft, format: e.target.value })}
                         placeholder="mp3 / wav"
-                        className={`${FIELD_CLS} font-mono`}
+                        mono
                       />
                     </FieldLabel>
                     <FieldLabel label="播放模式">
-                      <select
+                      <Select
                         value={draft.ttsPlaybackMode ?? "Batch"}
                         onChange={(e) =>
                           setDraft({ ...draft, ttsPlaybackMode: e.target.value as TtsPlaybackMode })
                         }
-                        className={FIELD_CLS}
                       >
                         <option value="Batch">整段播放</option>
                         <option value="Streaming">流式播放</option>
-                      </select>
+                      </Select>
                     </FieldLabel>
                   </div>
 
                   <FieldLabel label="风格指令（可选）">
-                    <input
+                    <TextInput
                       value={draft.instruction}
                       onChange={(e) => setDraft({ ...draft, instruction: e.target.value })}
-                      className={FIELD_CLS}
                     />
                   </FieldLabel>
 
@@ -397,21 +391,19 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
                           Gemini 音色与复刻
                         </span>
                         <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
+                          <Button
                             disabled={loadingGemini}
                             onClick={() => void handleFetchGeminiVoices()}
-                            className={GHOST_BTN_CLS}
+                            variant="secondary"
                           >
                             {loadingGemini ? "拉取中…" : "拉取音色"}
-                          </button>
-                          <button
-                            type="button"
+                          </Button>
+                          <Button
                             onClick={() => setRepOpen((v) => !v)}
-                            className={GHOST_BTN_CLS}
+                            variant="secondary"
                           >
                             {repOpen ? "收起复刻" : "复刻音色"}
-                          </button>
+                          </Button>
                         </div>
                       </div>
                       {geminiVoices.length > 0 && (
@@ -444,11 +436,10 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
                       {repOpen && (
                         <div className="flex flex-col gap-2 border-t border-[var(--mio-border)]/60 pt-2.5">
                           <FieldLabel label="复刻音色名称">
-                            <input
+                            <TextInput
                               value={repName}
                               onChange={(e) => setRepName(e.target.value)}
                               placeholder="自定义音色名"
-                              className={FIELD_CLS}
                             />
                           </FieldLabel>
                           <div className="grid grid-cols-2 gap-2">
@@ -484,16 +475,15 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
                             </label>
                           </div>
                           <div className="flex justify-end">
-                            <button
-                              type="button"
+                            <Button
                               disabled={
                                 replicating || !repName.trim() || !repSampleB64 || !repConsentB64
                               }
                               onClick={() => void handleReplicateGeminiVoice()}
-                              className={PRIMARY_BTN_CLS}
+                              variant="primary"
                             >
                               {replicating ? "复刻中…" : "提交复刻"}
-                            </button>
+                            </Button>
                           </div>
                         </div>
                       )}
@@ -503,14 +493,13 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
               )}
 
               <div className="flex justify-end gap-2 border-t border-[var(--mio-border)]/60 pt-3">
-                <button
-                  type="button"
+                <Button
                   disabled={busy}
                   onClick={handleSave}
-                  className={PRIMARY_BTN_CLS}
+                  variant="primary"
                 >
                   保存语音渠道
-                </button>
+                </Button>
               </div>
             </CardGroup>
           )

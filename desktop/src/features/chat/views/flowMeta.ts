@@ -1,6 +1,6 @@
 import type { FlowModuleId, FlowSignal } from "@/api/flowTypes";
 import type { ChatSession } from "@/api/types";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { AppIcons } from "@/designsystem";
 import type {
   ContextBusChannel,
   ContextBusSlice,

@@ -1,7 +1,9 @@
+import { useShallow } from "zustand/react/shallow";
 import {
+  Button,
   CardGroup,
-  GHOST_BTN_CLS,
   SegmentedPill,
+  Slider,
   SwitchRow,
   type SegmentedOption,
 } from "@/designsystem";
@@ -36,7 +38,21 @@ const STARTUP_PAGE_OPTIONS: readonly SegmentedOption<StartupPage>[] = [
 
 /** 偏好设置 · 聊天分层：内容渲染 + 消息展示 + 聊天交互（统一发丝分隔线，清晰可扫读） */
 export function PreferenceChatPanel() {
-  const prefs = usePreferencesStore();
+  const prefs = usePreferencesStore(
+    useShallow((s) => ({
+      renderMarkdown: s.renderMarkdown,
+      renderLatex: s.renderLatex,
+      showUserAvatar: s.showUserAvatar,
+      assistantHeaderMode: s.assistantHeaderMode,
+      showMessageBubble: s.showMessageBubble,
+      showDateTime: s.showDateTime,
+      showTokenStats: s.showTokenStats,
+      autoScroll: s.autoScroll,
+      pinUserMessage: s.pinUserMessage,
+      showMessageNav: s.showMessageNav,
+      update: s.update,
+    })),
+  );
   return (
     <div className="flex flex-col gap-5">
       <CardGroup title="内容渲染" divided bodyClassName="flex flex-col">
@@ -116,25 +132,39 @@ export function PreferenceChatPanel() {
 
 /** 偏好设置 · 布局分层：侧边栏与聊天正文宽距 */
 export function PreferenceLayoutPanel() {
-  const layout = useLayoutStore();
+  const layout = useLayoutStore(
+    useShallow((s) => ({
+      sidebarWidth: s.sidebarWidth,
+      settingsNavWidth: s.settingsNavWidth,
+      chatColumnWidth: s.chatColumnWidth,
+      pageColumnWidth: s.pageColumnWidth,
+      setSidebarWidth: s.setSidebarWidth,
+      setSettingsNavWidth: s.setSettingsNavWidth,
+      setChatColumnWidth: s.setChatColumnWidth,
+      setPageColumnWidth: s.setPageColumnWidth,
+      resetSidebarWidth: s.resetSidebarWidth,
+      resetSettingsNavWidth: s.resetSettingsNavWidth,
+      resetChatColumnWidth: s.resetChatColumnWidth,
+      resetPageColumnWidth: s.resetPageColumnWidth,
+    })),
+  );
 
   return (
     <div className="flex flex-col gap-5">
       <CardGroup
         title="桌面版面宽距"
         titleAction={
-          <button
-            type="button"
+          <Button
             onClick={() => {
               layout.resetSidebarWidth();
               layout.resetSettingsNavWidth();
               layout.resetChatColumnWidth();
               layout.resetPageColumnWidth();
             }}
-            className={GHOST_BTN_CLS}
+            variant="secondary"
           >
             恢复默认宽距
-          </button>
+          </Button>
         }
         divided
         bodyClassName="flex flex-col"
@@ -146,15 +176,13 @@ export function PreferenceLayoutPanel() {
               {layout.sidebarWidth}px
             </div>
           </div>
-          <input
-            type="range"
-            aria-label="会话侧边栏宽度"
+          <Slider
+            label="会话侧边栏宽度"
             min={SIDEBAR_MIN_W}
             max={SIDEBAR_MAX_W}
             step={4}
             value={layout.sidebarWidth}
-            onChange={(e) => layout.setSidebarWidth(Number(e.target.value))}
-            className="w-52 accent-[var(--mio-accent)]"
+            onChange={layout.setSidebarWidth}
           />
         </div>
 
@@ -165,15 +193,13 @@ export function PreferenceLayoutPanel() {
               {layout.settingsNavWidth}px
             </div>
           </div>
-          <input
-            type="range"
-            aria-label="设置侧边栏宽度"
+          <Slider
+            label="设置侧边栏宽度"
             min={SETTINGS_NAV_MIN_W}
             max={SETTINGS_NAV_MAX_W}
             step={4}
             value={layout.settingsNavWidth}
-            onChange={(e) => layout.setSettingsNavWidth(Number(e.target.value))}
-            className="w-52 accent-[var(--mio-accent)]"
+            onChange={layout.setSettingsNavWidth}
           />
         </div>
 
@@ -184,15 +210,13 @@ export function PreferenceLayoutPanel() {
               {layout.chatColumnWidth ? `${layout.chatColumnWidth}px` : "自适应"}
             </div>
           </div>
-          <input
-            type="range"
-            aria-label="聊天内容区最大宽度"
+          <Slider
+            label="聊天内容区最大宽度"
             min={CHAT_COLUMN_MIN_W}
             max={Math.min(CHAT_COLUMN_MAX_W, 1440)}
             step={20}
             value={layout.chatColumnWidth ?? 860}
-            onChange={(e) => layout.setChatColumnWidth(Number(e.target.value))}
-            className="w-52 accent-[var(--mio-accent)]"
+            onChange={layout.setChatColumnWidth}
           />
         </div>
 
@@ -205,15 +229,13 @@ export function PreferenceLayoutPanel() {
               {layout.pageColumnWidth ? `${layout.pageColumnWidth}px` : "自适应"}
             </div>
           </div>
-          <input
-            type="range"
-            aria-label="设置与总览页内容宽度"
+          <Slider
+            label="设置与总览页内容宽度"
             min={PAGE_COLUMN_MIN_W}
             max={Math.min(PAGE_COLUMN_MAX_W, 1680)}
             step={20}
             value={layout.pageColumnWidth ?? 1280}
-            onChange={(e) => layout.setPageColumnWidth(Number(e.target.value))}
-            className="w-52 accent-[var(--mio-accent)]"
+            onChange={layout.setPageColumnWidth}
           />
         </div>
       </CardGroup>
@@ -223,7 +245,13 @@ export function PreferenceLayoutPanel() {
 
 /** 偏好设置 · 通用分层：桌面应用级启动行为 */
 export function PreferenceGeneralPanel() {
-  const prefs = usePreferencesStore();
+  const prefs = usePreferencesStore(
+    useShallow((s) => ({
+      startupPage: s.startupPage,
+      autoReconnectLastNode: s.autoReconnectLastNode,
+      update: s.update,
+    })),
+  );
   return (
     <CardGroup title="启动逻辑" divided bodyClassName="flex flex-col">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3">
@@ -253,35 +281,40 @@ export function PreferenceGeneralPanel() {
 /** 偏好设置 · 调试分层：快捷进入诊断视图与本地界面复位 */
 export function PreferenceDebugPanel() {
   const setSettingsSection = useNavStore((s) => s.setSettingsSection);
-  const layout = useLayoutStore();
+  const layout = useLayoutStore(
+    useShallow((s) => ({
+      resetSidebarWidth: s.resetSidebarWidth,
+      resetSettingsNavWidth: s.resetSettingsNavWidth,
+      resetInspectorWidth: s.resetInspectorWidth,
+      resetChatColumnWidth: s.resetChatColumnWidth,
+      resetPageColumnWidth: s.resetPageColumnWidth,
+    })),
+  );
   return (
     <CardGroup title="调试与复位" divided bodyClassName="flex flex-col">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3">
         <span className="text-[13px] font-medium text-[var(--mio-text)]">网络请求抓包流水</span>
-        <button
-          type="button"
+        <Button
           onClick={() => setSettingsSection("netcapture")}
-          className={GHOST_BTN_CLS}
+          variant="secondary"
         >
           打开网络抓包
-        </button>
+        </Button>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3 py-3">
         <span className="text-[13px] font-medium text-[var(--mio-text)]">内核运行日志与崩溃诊断</span>
-        <button
-          type="button"
+        <Button
           onClick={() => setSettingsSection("logs")}
-          className={GHOST_BTN_CLS}
+          variant="secondary"
         >
           打开运行日志
-        </button>
+        </Button>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3 pt-3">
         <span className="text-[13px] font-medium text-[var(--mio-text)]">
           重置本机侧边栏与列宽布局缓存
         </span>
-        <button
-          type="button"
+        <Button
           onClick={() => {
             layout.resetSidebarWidth();
             layout.resetSettingsNavWidth();
@@ -289,10 +322,10 @@ export function PreferenceDebugPanel() {
             layout.resetChatColumnWidth();
             layout.resetPageColumnWidth();
           }}
-          className={GHOST_BTN_CLS}
+          variant="secondary"
         >
           一键恢复默认
-        </button>
+        </Button>
       </div>
     </CardGroup>
   );

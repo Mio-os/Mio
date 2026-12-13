@@ -1,8 +1,7 @@
+import { AppIcons, IconButton, Surface } from "@/designsystem";
 import { useEffect, useRef, useState } from "react";
 import type { MioBackendClient } from "@/api/mioClient";
-import { IconButton } from "@/designsystem/components/IconButton";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { startVoiceRecording, type ActiveVoiceRecorder } from "@/shared/voice/voiceRuntime";
+import { startVoiceRecording, type ActiveVoiceRecorder } from "@/shared";
 import type { PetAgentMood } from "./core/petBehaviorEngine";
 import type { PetTaskSummary } from "./usePetAgentRuntime";
 
@@ -191,9 +190,9 @@ export function PetQuickInputPanel({
   }
 
   return (
-    <div
+    <Surface
       style={{ left: position.left, top: position.top }}
-      className="mio-slot-float pointer-events-auto absolute w-[268px] rounded-[16px] p-2.5"
+      slot="float" className="pointer-events-auto absolute w-[268px] rounded-[16px] p-2.5"
     >
       <div className="mb-1.5 flex items-center justify-between gap-2 px-0.5">
         <span className="truncate text-[11px] text-[var(--mio-text-muted)]">
@@ -257,7 +256,7 @@ export function PetQuickInputPanel({
       </div>
 
       {err && <div className="mt-1.5 px-1 text-[11px] text-[var(--mio-danger)]">{err}</div>}
-    </div>
+    </Surface>
   );
 }
 
@@ -285,9 +284,9 @@ export function PetTaskSummaryCard({
         : "bg-[var(--mio-accent-soft)] text-[var(--mio-accent-soft-fg)]";
 
   return (
-    <div
+    <Surface
       style={{ left: position.left, top: position.top }}
-      className="mio-slot-float pointer-events-auto absolute w-[276px] rounded-[16px] p-3"
+      slot="float" className="pointer-events-auto absolute w-[276px] rounded-[16px] p-3"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5">
@@ -351,6 +350,6 @@ export function PetTaskSummaryCard({
           <span>打开对话</span>
         </button>
       </div>
-    </div>
+    </Surface>
   );
 }

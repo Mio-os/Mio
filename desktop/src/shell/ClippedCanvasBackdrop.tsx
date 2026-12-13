@@ -1,6 +1,12 @@
 import { useId, type ReactNode } from "react";
+import { useShallow } from "zustand/react/shallow";
 import {
-  GRADIENT_PRESETS,
+  FRAME_OUTER_RADIUS_PX,
+  resolveGradientPreset,
+  TOP_BAR_HEIGHT_PX,
+  Z_CLASS,
+} from "@/designsystem";
+import {
   resolveEffectiveBgImage,
   usePreferencesStore,
 } from "@/store/preferencesStore";
@@ -23,17 +29,11 @@ export interface CanvasClipGeometry {
   navPills: readonly ClipPillRect[];
 }
 
-const OUTER_RADIUS = 20;
-const NOTCH_DEPTH = 54;
+const OUTER_RADIUS = FRAME_OUTER_RADIUS_PX;
+const NOTCH_DEPTH = TOP_BAR_HEIGHT_PX;
 
 function useIsDarkMode(): boolean {
-  const colorMode = useThemeStore((s) => s.colorMode);
-  return (
-    colorMode === "dark" ||
-    (colorMode === "system" &&
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-color-scheme: dark)").matches)
-  );
+  return useThemeStore((s) => s.resolvedMode === "dark");
 }
 
 /**
@@ -74,10 +74,18 @@ export function buildClippedCanvasPath(g: CanvasClipGeometry): string {
  * - 渐变 / 本地或网络壁纸模式：拿同一份渐变或壁纸做重度柔光模糊 + 柔和压暗，作为沉浸氛围槽底。
  */
 export function TroughAmbientBackdrop() {
-  const prefs = usePreferencesStore();
+  const prefs = usePreferencesStore(
+    useShallow((s) => ({
+      bgMode: s.bgMode,
+      bgGradientId: s.bgGradientId,
+      bgImageSource: s.bgImageSource,
+      bgLocalObjectUrl: s.bgLocalObjectUrl,
+      bgImageUrl: s.bgImageUrl,
+      bgOpacity: s.bgOpacity,
+    })),
+  );
   const isDark = useIsDarkMode();
-  const activeGradient =
-    GRADIENT_PRESETS.find((g) => g.id === prefs.bgGradientId) ?? GRADIENT_PRESETS[0];
+  const activeGradient = resolveGradientPreset(prefs.bgGradientId);
   const activeImageUrl = prefs.bgMode === "image" ? resolveEffectiveBgImage(prefs) : "";
 
   const isAmbientGradient = prefs.bgMode === "gradient";
@@ -86,7 +94,7 @@ export function TroughAmbientBackdrop() {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none absolute inset-0 z-0 select-none overflow-hidden bg-[var(--mio-folder-trough)]"
+      className={`pointer-events-none absolute inset-0 ${Z_CLASS.canvas} select-none overflow-hidden bg-[var(--mio-folder-trough)]`}
     >
       {isAmbientGradient && (
         <>
@@ -99,7 +107,7 @@ export function TroughAmbientBackdrop() {
           />
           <div
             style={{
-              background: isDark ? "rgba(0, 0, 0, 0.34)" : "rgba(24, 20, 16, 0.14)",
+              background: "var(--mio-ambient-gradient-scrim)",
             }}
             className="absolute inset-0"
           />
@@ -120,7 +128,7 @@ export function TroughAmbientBackdrop() {
           />
           <div
             style={{
-              background: isDark ? "rgba(0, 0, 0, 0.42)" : "rgba(24, 20, 16, 0.18)",
+              background: "var(--mio-ambient-image-scrim)",
             }}
             className="absolute inset-0"
           />
@@ -191,11 +199,20 @@ export function ClippedCanvasStage({ geometry, children }: ClippedCanvasStagePro
   const uid = useId().replace(/:/g, "");
   const bodyClipId = `${uid}-body`;
   const pillsClipId = `${uid}-pills`;
-  const prefs = usePreferencesStore();
+  const prefs = usePreferencesStore(
+    useShallow((s) => ({
+      bgMode: s.bgMode,
+      bgSolidColor: s.bgSolidColor,
+      bgGradientId: s.bgGradientId,
+      bgImageSource: s.bgImageSource,
+      bgLocalObjectUrl: s.bgLocalObjectUrl,
+      bgImageUrl: s.bgImageUrl,
+      bgOpacity: s.bgOpacity,
+    })),
+  );
   const isDark = useIsDarkMode();
 
-  const activeGradient =
-    GRADIENT_PRESETS.find((g) => g.id === prefs.bgGradientId) ?? GRADIENT_PRESETS[0];
+  const activeGradient = resolveGradientPreset(prefs.bgGradientId);
   const activeImageUrl = prefs.bgMode === "image" ? resolveEffectiveBgImage(prefs) : "";
 
   const clipPathD = buildClippedCanvasPath(geometry);
@@ -227,16 +244,16 @@ export function ClippedCanvasStage({ geometry, children }: ClippedCanvasStagePro
         style={{
           clipPath: hasClip ? `url(#${bodyClipId})` : undefined,
         }}
-        className={`absolute inset-0 z-10 overflow-hidden ${hasClip ? "" : "rounded-[20px]"}`}
+        className={`absolute inset-0 ${Z_CLASS.content} overflow-hidden ${hasClip ? "" : "rounded-[var(--mio-radius-xl)]"}`}
       >
         <CanvasFillLayer
           bgMode={prefs.bgMode}
           bgOpacity={prefs.bgOpacity}
           customFillStyle={customFillStyle}
           activeImageUrl={activeImageUrl}
-          zClass="z-0"
+          zClass={Z_CLASS.canvas}
         />
-        <div className="relative z-10 flex h-full w-full min-h-0 min-w-0">{children}</div>
+        <div className={`relative ${Z_CLASS.content} flex h-full w-full min-h-0 min-w-0`}>{children}</div>
       </div>
 
       {/* Layer 4：SVG 剪刀定义 + 画框外壳专属 1px 异形外框描边（由 SurfaceEngine 派发，绝不替导航按钮画线） */}
@@ -246,7 +263,7 @@ export function ClippedCanvasStage({ geometry, children }: ClippedCanvasStagePro
           width={geometry.width}
           height={geometry.height}
           viewBox={`0 0 ${geometry.width} ${geometry.height}`}
-          className="pointer-events-none absolute inset-0 z-30"
+          className={`pointer-events-none absolute inset-0 ${Z_CLASS.frame}`}
         >
           <defs>
             <clipPath id={bodyClipId} clipPathUnits="userSpaceOnUse">

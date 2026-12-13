@@ -1,7 +1,5 @@
+import { AppIcons, IconButton, ModalDialog, Surface } from "@/designsystem";
 import { useEffect, useState } from "react";
-import { IconButton } from "@/designsystem/components/IconButton";
-import { ModalDialog } from "@/designsystem/components/ModalDialog";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useNodeStore } from "@/store/nodeStore";
 import { useListAnchor } from "./ListAnchorContext";
 
@@ -52,10 +50,10 @@ export function MessageImageAttachment({ url }: { url: string }) {
 
   if (!resolvedSrc) {
     return (
-      <div className="mio-slot-inset inline-flex items-center gap-2 rounded-[12px] px-3 py-2 text-[12px] text-[var(--mio-text-muted)]">
+      <Surface slot="inset" className="inline-flex items-center gap-2 rounded-[12px] px-3 py-2 text-[12px] text-[var(--mio-text-muted)]">
         <AppIcons.Image className="h-4 w-4 shrink-0 text-[var(--mio-accent)]" />
         <span className="max-w-[240px] truncate">{url}</span>
-      </div>
+      </Surface>
     );
   }
 
@@ -110,9 +108,9 @@ export function MessageDocumentAttachment({
   const isVideo = lower.endsWith(".mp4") || lower.endsWith(".webm") || lower.endsWith(".mov");
 
   return (
-    <div
+    <Surface
       title={url}
-      className="mio-slot-inset inline-flex max-w-full items-center gap-2 rounded-[12px] px-3 py-2 text-[12px]"
+      slot="inset" className="inline-flex max-w-full items-center gap-2 rounded-[12px] px-3 py-2 text-[12px]"
     >
       {isVideo ? (
         <AppIcons.Video className="h-4 w-4 shrink-0 text-[var(--mio-accent)]" />
@@ -122,6 +120,6 @@ export function MessageDocumentAttachment({
       <span className="max-w-[240px] truncate font-medium text-[var(--mio-text)]">
         {displayName}
       </span>
-    </div>
+    </Surface>
   );
 }

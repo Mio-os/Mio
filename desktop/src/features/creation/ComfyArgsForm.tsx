@@ -1,8 +1,13 @@
 import { useState } from "react";
 import type { ComfyWorkflow } from "@/api/creationTypes";
 import type { MioBackendClient } from "@/api/mioClient";
-import { FIELD_CLS, GHOST_BTN_CLS, showToast } from "@/designsystem";
-import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
+import {
+  ButtonLabel,
+  Select,
+  showToast,
+  TactileSwitch,
+  TextInput,
+} from "@/designsystem";
 import { visibleComfyParams } from "./comfyFormUtils";
 
 interface ComfyArgsFormProps {
@@ -89,7 +94,7 @@ export function ComfyArgsForm({ workflow, fields, client, onChange }: ComfyArgsF
                 {field.required ? " *" : ""}
               </span>
               <div className="flex items-center gap-1.5">
-                <label className={`${GHOST_BTN_CLS} shrink-0`}>
+                <ButtonLabel variant="secondary">
                   <span>{uploading ? "上传中…" : "选图垫图"}</span>
                   <input
                     type="file"
@@ -102,12 +107,12 @@ export function ComfyArgsForm({ workflow, fields, client, onChange }: ComfyArgsF
                       e.target.value = "";
                     }}
                   />
-                </label>
-                <input
+                </ButtonLabel>
+                <TextInput
                   value={current}
                   onChange={(e) => setField(field.key, e.target.value)}
                   placeholder="mio-image:// 或上传"
-                  className={`${FIELD_CLS} min-w-0 flex-1 font-mono text-[11.5px]`}
+                  mono className="min-w-0 flex-1 text-[11.5px]"
                 />
               </div>
             </div>
@@ -121,10 +126,9 @@ export function ComfyArgsForm({ workflow, fields, client, onChange }: ComfyArgsF
               {field.required ? " *" : ""}
             </span>
             {field.choices && field.choices.length > 0 ? (
-              <select
+              <Select
                 value={current}
                 onChange={(e) => setField(field.key, e.target.value)}
-                className={FIELD_CLS}
               >
                 <option value="">默认</option>
                 {field.choices.map((c) => (
@@ -132,15 +136,15 @@ export function ComfyArgsForm({ workflow, fields, client, onChange }: ComfyArgsF
                     {c}
                   </option>
                 ))}
-              </select>
+              </Select>
             ) : (
-              <input
+              <TextInput
                 type={kind === "integer" || kind === "int" || kind === "number" || kind === "float" ? "number" : "text"}
                 step={kind === "number" || kind === "float" ? "any" : undefined}
                 value={current}
                 onChange={(e) => setField(field.key, e.target.value)}
                 placeholder={field.key}
-                className={`${FIELD_CLS} font-mono`}
+                mono
               />
             )}
           </label>

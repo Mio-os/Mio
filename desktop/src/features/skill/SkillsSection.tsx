@@ -1,20 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import type { BundledSkill, SkillSummary } from "@/api/configTypes";
 import {
+  AppIcons,
+  Button,
   CardGroup,
   ConfirmDialog,
-  DANGER_BTN_CLS,
   DetailPanelHeader,
-  FIELD_CLS,
   FieldLabel,
-  GHOST_BTN_CLS,
   ListRow,
   MasterDetailLayout,
-  PRIMARY_BTN_CLS,
   StatusBanner,
+  TextInput,
 } from "@/designsystem";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { DisconnectedCard } from "@/shared/node/DisconnectedCard";
+import { DisconnectedCard } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 import { SkillFilesPanel } from "./SkillFilesPanel";
 
@@ -161,31 +159,29 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
                 subtitle="创建后自动生成 SKILL.md 并可在右侧管理附属脚本与文档"
               />
               <FieldLabel label="技能名称（kebab-case）">
-                <input
+                <TextInput
                   autoFocus
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && void handleCreate()}
                   placeholder="如：sql-audit"
-                  className={`${FIELD_CLS} font-mono`}
+                  mono
                 />
               </FieldLabel>
               <div className="flex justify-end gap-2 border-t border-[var(--mio-border)]/60 pt-3">
-                <button
-                  type="button"
+                <Button
                   onClick={() => void reload(null)}
-                  className={GHOST_BTN_CLS}
+                  variant="secondary"
                 >
                   取消
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
                   disabled={!newName.trim()}
                   onClick={() => void handleCreate()}
-                  className={PRIMARY_BTN_CLS}
+                  variant="primary"
                 >
                   创建技能
-                </button>
+                </Button>
               </div>
             </CardGroup>
           ) : selection?.kind === "custom" ? (
@@ -195,13 +191,12 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
                 title={<span className="font-mono">{selection.skill.name}</span>}
                 subtitle={selection.skill.description || "自定义技能目录"}
                 actions={
-                  <button
-                    type="button"
+                  <Button
                     onClick={() => setDeleteTarget(selection.skill)}
-                    className={DANGER_BTN_CLS}
+                    variant="danger"
                   >
                     删除技能
-                  </button>
+                  </Button>
                 }
               />
               <SkillFilesPanel

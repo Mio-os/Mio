@@ -7,16 +7,24 @@ import type {
   LiveViewInfo,
   TokenUsage,
 } from "@/api/types";
-import { showToast } from "@/designsystem";
-import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
-import { EntityIcon } from "@/designsystem/components/EntityIcon";
-import { IconButton } from "@/designsystem/components/IconButton";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
+import {
+  AppIcons,
+  ConfirmDialog,
+  EntityIcon,
+  IconButton,
+  showToast,
+  Surface,
+  surfaceSlotClass,
+} from "@/designsystem";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePreferencesStore } from "@/store/preferencesStore";
-import { A2uiCard, MarkdownRenderer } from "@/shared";
-import { NodeFilePreviewModal } from "@/shared/hostfs/NodeFilePreviewModal";
-import { speakMessageText, stopActiveSpeech } from "@/shared/voice/voiceRuntime";
+import {
+  A2uiCard,
+  MarkdownRenderer,
+  NodeFilePreviewModal,
+  speakMessageText,
+  stopActiveSpeech,
+} from "@/shared";
 import { useListAnchor } from "./ListAnchorContext";
 import { McpAppCard } from "./McpAppCard";
 import {
@@ -286,7 +294,7 @@ export const MessageBubble = memo(function MessageBubble({
       <div
         className={
           showMessageBubble
-            ? "mio-slot-assistant-bubble w-full rounded-[20px] rounded-tl-[6px] px-5 py-4"
+            ? `${surfaceSlotClass("assistantBubble")} w-full rounded-[20px] rounded-tl-[6px] px-5 py-4`
             : "w-full px-1 py-1"
         }
       >
@@ -344,9 +352,9 @@ export const MessageBubble = memo(function MessageBubble({
             }
             if (part.type === "summary") {
               return (
-                <div
+                <Surface
                   key={`s-${idx}`}
-                  className="mio-slot-inset my-2 rounded-[12px] border-dashed px-3.5 py-2.5 text-[12.5px] text-[var(--mio-text-muted)]"
+                  slot="inset" className="my-2 rounded-[12px] border-dashed px-3.5 py-2.5 text-[12.5px] text-[var(--mio-text-muted)]"
                 >
                   <div className="mb-1 flex select-none items-center justify-between gap-2">
                     <span className="font-medium text-[var(--mio-text)]">上下文压缩摘要</span>
@@ -364,7 +372,7 @@ export const MessageBubble = memo(function MessageBubble({
                     )}
                   </div>
                   <div className="select-text whitespace-pre-wrap">{part.content}</div>
-                </div>
+                </Surface>
               );
             }
             if (part.type === "mcp_app") {
@@ -381,14 +389,16 @@ export const MessageBubble = memo(function MessageBubble({
             }
             if (part.type === "deliverable") {
               return (
-                <button
+                <Surface
+                  as="button"
                   key={`d-${idx}`}
                   type="button"
+                  slot="inset"
                   onClick={() => {
                     anchor.enterReading();
                     setPreviewDeliverable({ path: part.path, description: part.description });
                   }}
-                  className="mio-slot-inset mio-pressable my-2 flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-[12px] px-3.5 py-2.5 text-left text-[12.5px]"
+                  className="mio-pressable my-2 flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-[12px] px-3.5 py-2.5 text-left text-[12.5px]"
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
                     <AppIcons.Code className="h-4 w-4 shrink-0 text-[var(--mio-accent)]" />
@@ -404,16 +414,16 @@ export const MessageBubble = memo(function MessageBubble({
                   <span className="shrink-0 text-[11.5px] font-medium text-[var(--mio-accent)]">
                     预览
                   </span>
-                </button>
+                </Surface>
               );
             }
             if (part.type === "web_search") {
               const rep = part.report as { query?: string; sources?: { title?: string; url?: string }[] } | undefined;
               const sources = Array.isArray(rep?.sources) ? rep.sources : [];
               return (
-                <div
+                <Surface
                   key={`ws-${idx}`}
-                  className="mio-slot-inset my-2 flex flex-col gap-1.5 rounded-[12px] px-3.5 py-2.5 text-[12px]"
+                  slot="inset" className="my-2 flex flex-col gap-1.5 rounded-[12px] px-3.5 py-2.5 text-[12px]"
                 >
                   <div className="flex items-center gap-1.5 font-medium text-[var(--mio-text)]">
                     <AppIcons.Search className="h-3.5 w-3.5 text-[var(--mio-accent)]" />
@@ -431,7 +441,7 @@ export const MessageBubble = memo(function MessageBubble({
                       ))}
                     </div>
                   )}
-                </div>
+                </Surface>
               );
             }
             return null;
@@ -473,7 +483,7 @@ export const MessageBubble = memo(function MessageBubble({
         <div className="flex min-h-7 select-none items-center gap-1.5 px-1 text-[12px] text-[var(--mio-text-muted)]">
           {/* 多版本切换器常显（绝不藏在 hover 里，一眼可见当前版本；切换版本先锁阅读态防跳底） */}
           {!isSummaryMsg && versionList && versionIdx >= 0 && onSelectVersion && (
-            <div className="mio-slot-pill inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5">
+            <Surface slot="pill" className="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5">
               <button
                 type="button"
                 disabled={versionIdx <= 0}
@@ -501,7 +511,7 @@ export const MessageBubble = memo(function MessageBubble({
               >
                 <AppIcons.ChevronRight className="h-3.5 w-3.5" />
               </button>
-            </div>
+            </Surface>
           )}
 
           <div className="flex items-center gap-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100">

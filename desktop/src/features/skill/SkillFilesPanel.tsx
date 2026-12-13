@@ -1,14 +1,14 @@
 import { useEffect, useState } from "react";
 import type { SkillFileEntry } from "@/api/runtimeTypes";
 import {
+  AppIcons,
+  Button,
   ConfirmDialog,
   EmptyState,
-  FIELD_CLS,
   IconButton,
-  PRIMARY_BTN_CLS,
   StatusBanner,
+  TextArea,
 } from "@/designsystem";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useNodeStore } from "@/store/nodeStore";
 
 interface SkillFilesPanelProps {
@@ -279,20 +279,19 @@ export function SkillFilesPanel({ skillName, onSaved }: SkillFilesPanelProps) {
         <div className="flex h-[380px] flex-col gap-2">
           <div className="flex items-center justify-between gap-2 text-[11.5px] text-[var(--mio-text-muted)]">
             <span className="truncate font-mono">{selectedFile}</span>
-            <button
-              type="button"
+            <Button
               disabled={saving || loadingFile || !selectedFile}
               onClick={() => void handleSave()}
-              className={PRIMARY_BTN_CLS}
+              variant="primary"
             >
               {saving ? "保存中…" : "保存文件"}
-            </button>
+            </Button>
           </div>
-          <textarea
+          <TextArea
             value={loadingFile ? "加载中…" : content}
             disabled={loadingFile}
             onChange={(e) => setContent(e.target.value)}
-            className={`${FIELD_CLS} min-h-0 flex-1 resize-none font-mono text-[12.5px] leading-relaxed`}
+            mono className="min-h-0 flex-1 resize-none text-[12.5px] leading-relaxed"
           />
         </div>
       </div>

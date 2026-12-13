@@ -1,5 +1,5 @@
-import type { HTMLAttributes, ReactNode } from "react";
-import type { SurfaceSlot } from "@/designsystem/theme/surfaceEngine";
+import type { ComponentPropsWithRef, ReactNode } from "react";
+import type { SurfaceSlot } from "../theme/surfaceEngine";
 
 const SLOT_CLASS_MAP: Record<SurfaceSlot, string> = {
   panel: "mio-slot-panel",
@@ -13,23 +13,58 @@ const SLOT_CLASS_MAP: Record<SurfaceSlot, string> = {
   codeBlock: "mio-slot-code-block",
 };
 
+export type SurfaceTag =
+  | "div"
+  | "section"
+  | "aside"
+  | "header"
+  | "footer"
+  | "article"
+  | "pre"
+  | "span"
+  | "button";
+export type SurfaceRadius = "none" | "sm" | "md" | "lg" | "xl" | "pill";
+
+const RADIUS_CLASS_MAP: Record<SurfaceRadius, string> = {
+  none: "",
+  sm: "rounded-[var(--mio-radius-sm)]",
+  md: "rounded-[var(--mio-radius-md)]",
+  lg: "rounded-[var(--mio-radius-lg)]",
+  xl: "rounded-[var(--mio-radius-xl)]",
+  pill: "rounded-[var(--mio-radius-pill)]",
+};
+
 export function surfaceSlotClass(slot: SurfaceSlot): string {
   return SLOT_CLASS_MAP[slot];
 }
 
-interface SurfaceProps extends HTMLAttributes<HTMLDivElement> {
+export type SurfaceProps<T extends SurfaceTag = "div"> = {
+  as?: T;
   slot: SurfaceSlot;
-  children: ReactNode;
-}
+  radius?: SurfaceRadius;
+  children?: ReactNode;
+} & Omit<ComponentPropsWithRef<T>, "as" | "slot" | "children">;
 
 /**
  * 桌面端唯一材质容器组件（1:1 对齐安卓 `Modifier.surface(SurfaceSlot.*)`）：
- * 所有结构面板、卡片、浮层与气泡均通过本组件或 `.mio-slot-*` 认领材质槽位，自动响应全局材质包切换。
+ * 所有结构面板、卡片、浮层与气泡统一通过本组件认领材质槽位，自动响应全局材质包切换。
  */
-export function Surface({ slot, className = "", children, ...rest }: SurfaceProps) {
+export function Surface<T extends SurfaceTag = "div">({
+  as,
+  slot,
+  radius = "none",
+  className = "",
+  children,
+  ...rest
+}: SurfaceProps<T>) {
+  const Tag = (as ?? "div") as "div";
+  const rCls = RADIUS_CLASS_MAP[radius];
   return (
-    <div className={`${SLOT_CLASS_MAP[slot]} ${className}`} {...rest}>
+    <Tag
+      className={`${SLOT_CLASS_MAP[slot]} ${rCls} ${className}`.trim()}
+      {...(rest as ComponentPropsWithRef<"div">)}
+    >
       {children}
-    </div>
+    </Tag>
   );
 }

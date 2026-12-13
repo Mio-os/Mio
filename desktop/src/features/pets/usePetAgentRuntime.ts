@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { getShellCapabilities } from "@/api/capabilities";
-import { speakMessageText } from "@/shared/voice/voiceRuntime";
+import { speakMessageText } from "@/shared";
 import { useChatStore } from "@/store/chatStore";
 import { useNavStore } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
@@ -51,8 +52,38 @@ export function extractReplyPreview(
  * - 同步推送最新情绪/气泡至 Windows 独立悬浮窗，监听其主动关闭与点击回主窗事件。
  */
 export function usePetAgentRuntime() {
-  const pet = usePetStore();
-  const chat = useChatStore();
+  const pet = usePetStore(
+    useShallow((s) => ({
+      running: s.running,
+      inAppEnabled: s.inAppEnabled,
+      desktopOverlayEnabled: s.desktopOverlayEnabled,
+      selectedPackId: s.selectedPackId,
+      sizePx: s.sizePx,
+      autoRoam: s.autoRoam,
+      speechBubble: s.speechBubble,
+      ttsAutoRead: s.ttsAutoRead,
+      bindKind: s.bindKind,
+      bindId: s.bindId,
+    })),
+  );
+  const chat = useChatStore(
+    useShallow((s) => ({
+      sessions: s.sessions,
+      activeSessionId: s.activeSessionId,
+      activeWorkspaceId: s.activeWorkspaceId,
+      selectedModelId: s.selectedModelId,
+      assistants: s.assistants,
+      generatingSessions: s.generatingSessions,
+      approvalsBySession: s.approvalsBySession,
+      questionsBySession: s.questionsBySession,
+      liveView: s.liveView,
+      liveReply: s.liveReply,
+      messages: s.messages,
+      bannerError: s.bannerError,
+      selectSession: s.selectSession,
+      sendMessage: s.sendMessage,
+    })),
+  );
   const client = useNodeStore((s) => s.client);
   const setActivePage = useNavStore((s) => s.setActivePage);
   const shellCaps = getShellCapabilities();

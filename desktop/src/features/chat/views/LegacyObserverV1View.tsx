@@ -1,8 +1,6 @@
+import { AppIcons, EntityCard, IconButton, Surface } from "@/designsystem";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ChatMessage, ModelInfo, SessionPermission } from "@/api/types";
-import { EntityCard } from "@/designsystem/components/EntityCard";
-import { IconButton } from "@/designsystem/components/IconButton";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
 import type { LiveReplyOverlay } from "@/store/chatServerEvents";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
@@ -15,6 +13,7 @@ import {
   type ObserverNodeStatus,
 } from "@/store/observerStore";
 import { OBSERVER_NODE_META, ObserverNodeInspector } from "./ObserverNodeInspector";
+import "./liveFlow.css";
 
 export interface ObserverViewCommonProps {
   sessionId: string | null;
@@ -157,9 +156,9 @@ export function LegacyObserverV1View({
               {phaseLabel}
             </span>
             {activeModel && (
-              <span className="mio-slot-pill rounded-full px-2.5 py-0.5 font-mono text-[11.5px] text-[var(--mio-text-muted)]">
+              <Surface as="span" slot="pill" className="rounded-full px-2.5 py-0.5 font-mono text-[11.5px] text-[var(--mio-text-muted)]">
                 {activeModel.name}
-              </span>
+              </Surface>
             )}
           </div>
           <IconButton
@@ -210,16 +209,18 @@ export function LegacyObserverV1View({
                   const rt = telemetry.nodes[id];
                   const selected = selectedNode === id;
                   return (
-                    <button
+                    <Surface
+                      as="button"
                       key={id}
                       type="button"
+                      slot="inset"
                       onClick={() => setSelectedNode(id)}
                       style={{
                         left: `${(x / CANVAS_W) * 100}%`,
                         top: `${(y / CANVAS_H) * 100}%`,
                         width: "18.5%",
                       }}
-                      className={`mio-slot-inset mio-tactile absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer rounded-[14px] px-3 py-2.5 text-left ${
+                      className={`mio-tactile absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer rounded-[14px] px-3 py-2.5 text-left ${
                         selected
                           ? "border-[var(--mio-accent)] ring-2 ring-[var(--mio-accent)]/25"
                           : ""
@@ -234,7 +235,7 @@ export function LegacyObserverV1View({
                       <div className="mt-1 truncate text-[11px] text-[var(--mio-text-muted)]">
                         {rt.summary}
                       </div>
-                    </button>
+                    </Surface>
                   );
                 })}
               </div>

@@ -1,8 +1,12 @@
 import { useEffect, useState } from "react";
-import { EntityIcon } from "@/designsystem/components/EntityIcon";
-import { ModalDialog } from "@/designsystem/components/ModalDialog";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { GHOST_BTN_CLS, showToast } from "@/designsystem";
+import {
+  AppIcons,
+  Button,
+  ButtonLabel,
+  EntityIcon,
+  ModalDialog,
+  showToast,
+} from "@/designsystem";
 import { readNodeUserProfileRaw, writeNodeUserProfileRaw } from "@/store/nodeScopeReset";
 import { useNodeStore } from "@/store/nodeStore";
 
@@ -182,7 +186,7 @@ export function UserProfileModal({
 
           {client && (
             <div className="flex shrink-0 items-center gap-1.5">
-              <label className={GHOST_BTN_CLS}>
+              <ButtonLabel variant="secondary">
                 <span>{uploadingAvatar ? "上传中…" : "换头像"}</span>
                 <input
                   type="file"
@@ -195,16 +199,15 @@ export function UserProfileModal({
                     e.target.value = "";
                   }}
                 />
-              </label>
+              </ButtonLabel>
               {profile.hasAvatar && (
-                <button
-                  type="button"
+                <Button
                   disabled={uploadingAvatar}
                   onClick={() => void handleClearAvatar()}
-                  className={GHOST_BTN_CLS}
+                  variant="secondary"
                 >
                   清除
-                </button>
+                </Button>
               )}
             </div>
           )}

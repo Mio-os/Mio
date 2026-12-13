@@ -1,13 +1,18 @@
 import { useState } from "react";
 import type { Modality, ModelInfo, ModelType, Provider } from "@/api/types";
-import { CardGroup } from "@/designsystem/components/CardGroup";
-import { IconButton } from "@/designsystem/components/IconButton";
-import { SegmentedPill, type SegmentedOption } from "@/designsystem/components/SegmentedPill";
-import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { ModelBrandIcon } from "@/designsystem/icons/ModelBrandIcon";
+import {
+  AppIcons,
+  Button,
+  CardGroup,
+  FieldLabel,
+  IconButton,
+  ModelBrandIcon,
+  SegmentedPill,
+  TactileSwitch,
+  TextInput,
+  type SegmentedOption,
+} from "@/designsystem";
 import { ModelThinkingEditor } from "./ModelThinkingEditor";
-import { FIELD_CLS, FieldLabel, GHOST_BTN_CLS, PRIMARY_BTN_CLS } from "@/designsystem";
 import {
   availableVideoInputFormat,
   DEFAULT_CONTEXT_TOKENS,
@@ -157,11 +162,11 @@ export function ModelEditorPanel({
 
             <FieldLabel label="模型 ID">
               <div className="flex items-center gap-1.5">
-                <input
+                <TextInput
                   value={draft.wireId}
                   readOnly={!isNew}
                   onChange={(e) => setDraft({ ...draft, wireId: e.target.value })}
-                  className={`${FIELD_CLS} flex-1 font-mono ${!isNew ? "opacity-75" : ""}`}
+                  className={`flex-1 font-mono ${!isNew ? "opacity-75" : ""}`}
                 />
                 {!isNew && draft.wireId && (
                   <IconButton label="复制模型 ID" size="sm" onClick={() => void handleCopyId()}>
@@ -176,10 +181,9 @@ export function ModelEditorPanel({
             </FieldLabel>
 
             <FieldLabel label="显示名称">
-              <input
+              <TextInput
                 value={draft.name}
                 onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                className={FIELD_CLS}
               />
             </FieldLabel>
 
@@ -199,7 +203,7 @@ export function ModelEditorPanel({
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <FieldLabel label="上下文窗口（tokens）">
-                  <input
+                  <TextInput
                     type="number"
                     min={0}
                     step={1024}
@@ -209,12 +213,12 @@ export function ModelEditorPanel({
                       const v = e.target.value.replace(/\D/g, "");
                       setDraft({ ...draft, contextTokens: v ? Number(v) : 0 });
                     }}
-                    className={`${FIELD_CLS} font-mono`}
+                    mono
                   />
                 </FieldLabel>
 
                 <FieldLabel label="最大输出（max_tokens）">
-                  <input
+                  <TextInput
                     type="number"
                     min={1}
                     step={256}
@@ -228,16 +232,16 @@ export function ModelEditorPanel({
                         if (Number.isFinite(n) && n > 0) setDraft({ ...draft, maxOutputTokens: n });
                       }
                     }}
-                    className={`${FIELD_CLS} font-mono`}
+                    mono
                   />
                 </FieldLabel>
 
                 <FieldLabel label="温度（Temperature · 0 ~ 2）">
-                  <input
+                  <TextInput
                     value={tempText}
                     placeholder="留空不发送"
                     onChange={(e) => setTempText(e.target.value)}
-                    className={`${FIELD_CLS} font-mono ${tempError ? "border-[var(--mio-danger)]" : ""}`}
+                    className={`font-mono ${tempError ? "border-[var(--mio-danger)]" : ""}`}
                   />
                   {tempError && (
                     <span className="text-[11px] text-[var(--mio-danger)]">{tempError}</span>
@@ -245,11 +249,11 @@ export function ModelEditorPanel({
                 </FieldLabel>
 
                 <FieldLabel label="Top P（0 ~ 1）">
-                  <input
+                  <TextInput
                     value={topPText}
                     placeholder="留空不发送"
                     onChange={(e) => setTopPText(e.target.value)}
-                    className={`${FIELD_CLS} font-mono ${topPError ? "border-[var(--mio-danger)]" : ""}`}
+                    className={`font-mono ${topPError ? "border-[var(--mio-danger)]" : ""}`}
                   />
                   {topPError && (
                     <span className="text-[11px] text-[var(--mio-danger)]">{topPError}</span>
@@ -325,18 +329,17 @@ export function ModelEditorPanel({
       )}
 
       <div className="flex justify-end gap-2 pt-1">
-        <button type="button" onClick={onBack} className={GHOST_BTN_CLS}>
+        <Button onClick={onBack} variant="secondary">
           取消
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
           disabled={busy || Boolean(tempError) || Boolean(topPError) || !draft.wireId.trim()}
           onClick={() => void handleSubmit()}
-          className={PRIMARY_BTN_CLS}
+          variant="primary"
         >
           <AppIcons.Save className="h-3.5 w-3.5" />
           <span>{busy ? "保存中…" : "保存模型"}</span>
-        </button>
+        </Button>
       </div>
     </div>
   );

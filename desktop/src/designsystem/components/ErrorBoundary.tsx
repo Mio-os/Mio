@@ -1,5 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { AppIcons } from "../icons/AppIcons";
 
 interface ErrorBoundaryProps {
   /** 传入作用域键（如当前设置页 ID），切换页签时自动重置异常态。 */

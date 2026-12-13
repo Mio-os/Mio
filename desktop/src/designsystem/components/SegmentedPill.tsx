@@ -47,7 +47,7 @@ export function SegmentedPill<T extends string>({
             style={
               active
                 ? {
-                    boxShadow: "var(--mio-highlight-top), 0 1px 3px rgba(0,0,0,0.14)",
+                    boxShadow: "var(--mio-shadow-control)",
                   }
                 : undefined
             }

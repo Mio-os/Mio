@@ -1,0 +1,224 @@
+/* Mio 物理材质表面槽（9 语义槽位，由 surfaceEngine.ts 实时注入）与全局文字墨水槽（InkEngine） */
+
+.mio-bg-canvas {
+  background:
+    radial-gradient(
+      760px 440px at 80% 42%,
+      color-mix(in srgb, var(--mio-accent) 6%, transparent),
+      transparent 66%
+    ),
+    radial-gradient(
+      720px 440px at 18% 108%,
+      color-mix(in srgb, var(--mio-accent-soft) 28%, transparent),
+      transparent 66%
+    ),
+    var(--mio-bg);
+}
+
+:root[data-mode="dark"] .mio-bg-canvas {
+  background:
+    radial-gradient(
+      760px 440px at 80% 42%,
+      color-mix(in srgb, var(--mio-accent) 7%, transparent),
+      transparent 66%
+    ),
+    radial-gradient(
+      680px 420px at 16% 108%,
+      color-mix(in srgb, var(--mio-accent-soft) 14%, transparent),
+      transparent 64%
+    ),
+    var(--mio-bg);
+}
+
+:root[data-surface="clean"] .mio-bg-canvas {
+  background: var(--mio-bg);
+}
+
+/* 细颗粒纸纹叠层：仅在 grain 材质时启用，锁定在被剪裁的 Layer 0 画布内部 */
+:root[data-surface="grain"] .mio-bg-canvas::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.022;
+  background-repeat: repeat;
+  background-size: 160px 160px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23g)'/%3E%3C/svg%3E");
+}
+
+:root[data-mode="dark"][data-surface="grain"] .mio-bg-canvas::before {
+  opacity: 0.03;
+}
+
+/* 严禁在此处写 position: relative，以免在 Tailwind v4 中覆盖 fixed/absolute 浮层 */
+@layer components {
+  .mio-slot-panel {
+    background: var(--mio-slot-panel-bg, color-mix(in srgb, var(--mio-surface) 62%, transparent));
+    backdrop-filter: var(--mio-slot-panel-backdrop, blur(24px) saturate(160%));
+    -webkit-backdrop-filter: var(--mio-slot-panel-backdrop, blur(24px) saturate(160%));
+    border: 1px solid var(--mio-slot-panel-border, color-mix(in srgb, var(--mio-border) 82%, transparent));
+    box-shadow: var(--mio-slot-panel-shadow, var(--mio-highlight-top));
+    transition: background-color 220ms ease, border-color 180ms ease, box-shadow 200ms ease;
+  }
+
+  .mio-slot-card {
+    background: var(--mio-slot-card-bg, color-mix(in srgb, var(--mio-surface) 70%, transparent));
+    backdrop-filter: var(--mio-slot-card-backdrop, blur(20px) saturate(150%));
+    -webkit-backdrop-filter: var(--mio-slot-card-backdrop, blur(20px) saturate(150%));
+    border: 1px solid var(--mio-slot-card-border, color-mix(in srgb, var(--mio-border) 82%, transparent));
+    box-shadow: var(--mio-slot-card-shadow, var(--mio-highlight-top), var(--mio-shadow-card));
+    transition: background-color 220ms ease, border-color 180ms ease, box-shadow 200ms ease;
+  }
+
+  .mio-slot-float {
+    background: var(--mio-slot-float-bg, color-mix(in srgb, var(--mio-surface) 82%, transparent));
+    backdrop-filter: var(--mio-slot-float-backdrop, blur(26px) saturate(165%));
+    -webkit-backdrop-filter: var(--mio-slot-float-backdrop, blur(26px) saturate(165%));
+    border: 1px solid var(--mio-slot-float-border, color-mix(in srgb, var(--mio-border) 82%, transparent));
+    box-shadow: var(--mio-slot-float-shadow, var(--mio-highlight-top), var(--mio-shadow-float));
+    transition: background-color 220ms ease, border-color 180ms ease, box-shadow 200ms ease;
+  }
+
+  .mio-slot-inset {
+    background: var(--mio-slot-inset-bg, color-mix(in srgb, var(--mio-bg) 46%, transparent));
+    backdrop-filter: var(--mio-slot-inset-backdrop, none);
+    -webkit-backdrop-filter: var(--mio-slot-inset-backdrop, none);
+    border: 1px solid var(--mio-slot-inset-border, color-mix(in srgb, var(--mio-border) 84%, transparent));
+    box-shadow: var(--mio-slot-inset-shadow, none);
+  }
+
+  .mio-slot-assistant-bubble {
+    background: var(--mio-slot-assistant-bubble-bg, color-mix(in srgb, var(--mio-surface) 74%, transparent));
+    backdrop-filter: var(--mio-slot-assistant-bubble-backdrop, blur(18px) saturate(148%));
+    -webkit-backdrop-filter: var(--mio-slot-assistant-bubble-backdrop, blur(18px) saturate(148%));
+    border: 1px solid var(--mio-slot-assistant-bubble-border, color-mix(in srgb, var(--mio-border) 82%, transparent));
+    box-shadow: var(--mio-slot-assistant-bubble-shadow, var(--mio-highlight-top), var(--mio-shadow-card));
+    transition: background-color 220ms ease, border-color 180ms ease, box-shadow 200ms ease;
+  }
+
+  .mio-slot-user-bubble {
+    background: var(--mio-slot-user-bubble-bg, color-mix(in srgb, var(--mio-user-bubble) 84%, transparent));
+    backdrop-filter: var(--mio-slot-user-bubble-backdrop, blur(14px) saturate(150%));
+    -webkit-backdrop-filter: var(--mio-slot-user-bubble-backdrop, blur(14px) saturate(150%));
+    border: 1px solid var(--mio-slot-user-bubble-border, color-mix(in srgb, var(--mio-accent) 26%, transparent));
+    box-shadow: var(--mio-slot-user-bubble-shadow, var(--mio-highlight-top), var(--mio-shadow-card));
+    transition: background-color 220ms ease, border-color 180ms ease, box-shadow 200ms ease;
+  }
+
+  .mio-slot-pill {
+    background: var(--mio-slot-pill-bg, color-mix(in srgb, var(--mio-surface) 78%, transparent));
+    backdrop-filter: var(--mio-slot-pill-backdrop, blur(16px) saturate(145%));
+    -webkit-backdrop-filter: var(--mio-slot-pill-backdrop, blur(16px) saturate(145%));
+    border: 1px solid var(--mio-slot-pill-border, color-mix(in srgb, var(--mio-border) 82%, transparent));
+    box-shadow: var(--mio-slot-pill-shadow, var(--mio-highlight-top), 0 2px 10px -2px rgba(20, 18, 15, 0.08));
+  }
+
+  .mio-slot-thinking {
+    background: var(--mio-slot-thinking-bg, color-mix(in srgb, var(--mio-surface-low) 56%, transparent));
+    backdrop-filter: var(--mio-slot-thinking-backdrop, none);
+    -webkit-backdrop-filter: var(--mio-slot-thinking-backdrop, none);
+    border: 1px solid var(--mio-slot-thinking-border, color-mix(in srgb, var(--mio-border) 84%, transparent));
+    box-shadow: var(--mio-slot-thinking-shadow, none);
+  }
+
+  .mio-slot-code-block {
+    background: var(--mio-slot-code-block-bg, color-mix(in srgb, var(--mio-bg) 60%, transparent));
+    backdrop-filter: var(--mio-slot-code-block-backdrop, none);
+    -webkit-backdrop-filter: var(--mio-slot-code-block-backdrop, none);
+    border: 1px solid var(--mio-slot-code-block-border, color-mix(in srgb, var(--mio-border) 84%, transparent));
+    box-shadow: var(--mio-slot-code-block-shadow, none);
+  }
+
+  /* 细颗粒材质包专属微噪点纸纹叠层（纯 background-image 叠层，绝不干扰 fixed/absolute 布局） */
+  :root[data-surface="grain"] .mio-slot-panel,
+  :root[data-surface="grain"] .mio-slot-card,
+  :root[data-surface="grain"] .mio-slot-float,
+  :root[data-surface="grain"] .mio-slot-assistant-bubble,
+  :root[data-surface="grain"] .mio-slot-user-bubble {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23g)' opacity='0.036'/%3E%3C/svg%3E");
+    background-repeat: repeat;
+    background-size: 140px 140px;
+  }
+}
+
+/* ─── 全局文字墨水与字体渐变槽（InkEngine 派发，支持纯色与多段渐变无缝切换）─── */
+
+.mio-ink-heading {
+  color: var(--mio-ink-heading-color, var(--mio-text));
+}
+
+.mio-ink-metric {
+  color: var(--mio-ink-metric-color, var(--mio-text));
+}
+
+.mio-ink-assistant {
+  color: var(--mio-ink-assistant-color, var(--mio-text));
+}
+
+.mio-ink-thinking {
+  color: var(--mio-ink-thinking-color, var(--mio-text-muted));
+}
+
+:root[data-ink-heading-mode="gradient"] .mio-ink-heading {
+  background-image: var(--mio-ink-heading-bg);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+:root[data-ink-metric-mode="gradient"] .mio-ink-metric {
+  background-image: var(--mio-ink-metric-bg);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/*
+ * 渐变正文严禁挂在包含表格/代码块/公式的整块 Markdown 外壳上（否则 Chromium/WebView2 会出现
+ * 滚出视口的表格行无视裁剪框穿透重影的合成缺陷）；仅精准下沉到纯文本与纯正文叶子块。
+ */
+:root[data-ink-assistant-mode="gradient"] .mio-ink-assistant:not(.mio-markdown),
+:root[data-ink-assistant-mode="gradient"]
+  .mio-markdown.mio-ink-assistant
+  :is(p, h1, h2, h3, h4, h5, h6, li):not(
+    :where(
+        table,
+        pre,
+        blockquote,
+        .katex,
+        [data-streamdown="table-wrapper"],
+        [data-streamdown="code-block"]
+      )
+      *
+  ):not(:has(table, pre, [data-streamdown="table-wrapper"], [data-streamdown="code-block"])) {
+  background-image: var(--mio-ink-assistant-bg);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* 保护正文叶子块内的行内代码、链接与按钮，避免透明渐变掩盖高亮与交互控件 */
+:root[data-ink-assistant-mode="gradient"] .mio-ink-assistant :is(code, kbd, a, button),
+:root[data-ink-assistant-mode="gradient"] .mio-ink-assistant :is(code, kbd, a, button) * {
+  background-clip: border-box;
+  -webkit-background-clip: border-box;
+  -webkit-text-fill-color: currentColor;
+}
+
+:root[data-ink-thinking-mode="gradient"] .mio-ink-thinking {
+  background-image: var(--mio-ink-thinking-bg);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.mio-ink-heading::selection,
+.mio-ink-metric::selection,
+.mio-ink-assistant::selection,
+.mio-ink-assistant *::selection,
+.mio-ink-thinking::selection,
+.mio-ink-thinking *::selection {
+  -webkit-text-fill-color: var(--mio-text);
+  background: color-mix(in srgb, var(--mio-accent) 28%, transparent);
+}

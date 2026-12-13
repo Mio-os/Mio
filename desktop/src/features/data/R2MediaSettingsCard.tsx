@@ -3,11 +3,10 @@ import type { MediaSettingsDto } from "@/api/creationTypes";
 import type { MioBackendClient } from "@/api/mioClient";
 import {
   CardGroup,
-  FIELD_CLS,
   FieldLabel,
-  GHOST_BTN_CLS,
-  PRIMARY_BTN_CLS,
   TactileSwitch,
+  TextInput,
+  Button,
 } from "@/designsystem";
 
 interface R2Draft {
@@ -181,71 +180,65 @@ export function R2MediaSettingsCard({
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div className="sm:col-span-2">
             <FieldLabel label="Endpoint">
-              <input
+              <TextInput
                 type="text"
                 value={draft.endpoint}
                 disabled={working}
                 onChange={(e) => updateDraft({ endpoint: e.target.value })}
                 placeholder="https://<account-id>.r2.cloudflarestorage.com"
-                className={FIELD_CLS}
               />
             </FieldLabel>
           </div>
           <FieldLabel label="Bucket">
-            <input
+            <TextInput
               type="text"
               value={draft.bucket}
               disabled={working}
               onChange={(e) => updateDraft({ bucket: e.target.value })}
               placeholder="存储桶名称"
-              className={FIELD_CLS}
             />
           </FieldLabel>
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <FieldLabel label={settings.connected ? "Access Key ID（已保存）" : "Access Key ID"}>
-            <input
+            <TextInput
               type="text"
               value={draft.accessKey}
               disabled={working}
               onChange={(e) => updateDraft({ accessKey: e.target.value })}
               placeholder={replaceHint ?? "R2 Access Key ID"}
               autoComplete="off"
-              className={FIELD_CLS}
             />
           </FieldLabel>
           <FieldLabel label={settings.connected ? "Secret Access Key（已保存）" : "Secret Access Key"}>
-            <input
+            <TextInput
               type="password"
               value={draft.secret}
               disabled={working}
               onChange={(e) => updateDraft({ secret: e.target.value })}
               placeholder={replaceHint ?? "R2 Secret Access Key"}
               autoComplete="new-password"
-              className={FIELD_CLS}
             />
           </FieldLabel>
         </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
+        <Button
           disabled={!canConnect}
           onClick={() => void handleConnect()}
-          className={PRIMARY_BTN_CLS}
+          variant="primary"
         >
           {busyAction === "connect" ? "连接验证中…" : "连接并保存"}
-        </button>
+        </Button>
         {settings.connected && (
-          <button
-            type="button"
+          <Button
             disabled={working}
             onClick={() => void handleTest()}
-            className={GHOST_BTN_CLS}
+            variant="secondary"
           >
             {busyAction === "test" ? "测试中…" : "测试连通性"}
-          </button>
+          </Button>
         )}
       </div>
 

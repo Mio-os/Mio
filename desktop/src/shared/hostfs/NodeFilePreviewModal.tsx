@@ -1,9 +1,13 @@
 import { useEffect, useState } from "react";
 import type { NodeFileStat, NodeFileText } from "@/api/runtimeTypes";
-import { IconButton } from "@/designsystem/components/IconButton";
-import { ModalDialog } from "@/designsystem/components/ModalDialog";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { GHOST_BTN_CLS, PRIMARY_BTN_CLS, showToast } from "@/designsystem";
+import {
+  AppIcons,
+  Button,
+  IconButton,
+  ModalDialog,
+  showToast,
+  Surface,
+} from "@/designsystem";
 import { formatBytes } from "@/shared/node/DisconnectedCard";
 import { useNodeStore } from "@/store/nodeStore";
 
@@ -106,25 +110,23 @@ export function NodeFilePreviewModal({
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           {textData && (
-            <button
-              type="button"
+            <Button
               onClick={() => {
                 void navigator.clipboard.writeText(textData.text).catch(() => {});
                 showToast("已复制文件内容", "success");
               }}
-              className={GHOST_BTN_CLS}
+              variant="secondary"
             >
               复制
-            </button>
+            </Button>
           )}
-          <button
-            type="button"
+          <Button
             disabled={downloading || !client}
             onClick={() => void handleDownload()}
-            className={PRIMARY_BTN_CLS}
+            variant="primary"
           >
             {downloading ? "下载中…" : "下载"}
-          </button>
+          </Button>
           <IconButton label="关闭" size="sm" onClick={onClose}>
             <AppIcons.Close className="h-4 w-4" />
           </IconButton>
@@ -159,9 +161,9 @@ export function NodeFilePreviewModal({
                 {formatBytes(textData.totalBytes)}），点击右上角「下载」获取完整文件。
               </div>
             )}
-            <pre className="mio-slot-code-block m-0 select-text overflow-x-auto rounded-[12px] p-3.5 font-mono text-[12px] leading-relaxed whitespace-pre-wrap break-words text-[var(--mio-text)]">
+            <Surface as="pre" slot="codeBlock" className="m-0 select-text overflow-x-auto rounded-[12px] p-3.5 font-mono text-[12px] leading-relaxed whitespace-pre-wrap break-words text-[var(--mio-text)]">
               {textData.text}
-            </pre>
+            </Surface>
           </div>
         )}
 

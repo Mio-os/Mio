@@ -3,13 +3,17 @@ import type { MediaImageEntry } from "@/api/configTypes";
 import type { VideoTask } from "@/api/creationTypes";
 import type { MioBackendClient } from "@/api/mioClient";
 import type { MediaImageInfo } from "@/api/runtimeTypes";
-import { GHOST_BTN_CLS, showToast } from "@/designsystem";
-import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
-import { EmptyState } from "@/designsystem/components/EmptyState";
-import { IconButton } from "@/designsystem/components/IconButton";
-import { ModalDialog } from "@/designsystem/components/ModalDialog";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { formatBytes } from "@/shared/node/DisconnectedCard";
+import {
+  AppIcons,
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  IconButton,
+  ModalDialog,
+  showToast,
+  Surface,
+} from "@/designsystem";
+import { formatBytes } from "@/shared";
 import { extFromMime } from "./comfyFormUtils";
 import { useCreationStore } from "./creationStore";
 
@@ -64,10 +68,12 @@ function AuthImageTile({
   }, [cachedUrl, failed, client, ensureImageBlobUrl, entry.reference]);
 
   return (
-    <button
+    <Surface
+      as="button"
       type="button"
+      slot="card"
       onClick={() => cachedUrl && onOpen(cachedUrl)}
-      className="mio-slot-card mio-tactile group relative flex w-full cursor-pointer flex-col overflow-hidden rounded-[16px] text-left"
+      className="mio-tactile group relative flex w-full cursor-pointer flex-col overflow-hidden rounded-[16px] text-left"
     >
       <div className="relative aspect-square w-full overflow-hidden bg-[var(--mio-surface-container)]">
         {cachedUrl ? (
@@ -88,13 +94,13 @@ function AuthImageTile({
         )}
         {entry.creation && (
           <div className="absolute left-2 top-2 flex items-center gap-1">
-            <span className="mio-slot-pill rounded-full px-2 py-0.5 text-[10px] font-medium text-[var(--mio-text)]">
+            <Surface as="span" slot="pill" className="rounded-full px-2 py-0.5 text-[10px] font-medium text-[var(--mio-text)]">
               {entry.creation.mode === "ADVANCED" ? "高级" : "生图"}
-            </span>
+            </Surface>
             {entry.creation.origin === "TOOLCALL" && (
-              <span className="mio-slot-pill rounded-full px-2 py-0.5 text-[10px] text-[var(--mio-text-muted)]">
+              <Surface as="span" slot="pill" className="rounded-full px-2 py-0.5 text-[10px] text-[var(--mio-text-muted)]">
                 对话
-              </span>
+              </Surface>
             )}
           </div>
         )}
@@ -112,7 +118,7 @@ function AuthImageTile({
           <span className="shrink-0">{formatTime(entry.time)}</span>
         </div>
       </div>
-    </button>
+    </Surface>
   );
 }
 
@@ -125,24 +131,26 @@ function AuthVideoTile({
 }) {
   const dur = formatVideoDur(task.durationMs);
   return (
-    <button
+    <Surface
+      as="button"
       type="button"
+      slot="card"
       onClick={onOpen}
-      className="mio-slot-card mio-tactile group relative flex w-full cursor-pointer flex-col overflow-hidden rounded-[16px] text-left"
+      className="mio-tactile group relative flex w-full cursor-pointer flex-col overflow-hidden rounded-[16px] text-left"
     >
       <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden bg-[var(--mio-surface-container)]">
         <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--mio-accent-soft)] text-[var(--mio-accent)] transition-transform duration-200 group-hover:scale-105">
           <AppIcons.Video className="h-5 w-5" />
         </div>
         {task.profileName && (
-          <span className="mio-slot-pill absolute left-2.5 top-2.5 rounded-full px-2 py-0.5 text-[10.5px] text-[var(--mio-text)]">
+          <Surface as="span" slot="pill" className="absolute left-2.5 top-2.5 rounded-full px-2 py-0.5 text-[10.5px] text-[var(--mio-text)]">
             {task.profileName}
-          </span>
+          </Surface>
         )}
         {dur && (
-          <span className="mio-slot-pill absolute right-2.5 top-2.5 rounded-full px-2 py-0.5 font-mono text-[10.5px] text-[var(--mio-text)]">
+          <Surface as="span" slot="pill" className="absolute right-2.5 top-2.5 rounded-full px-2 py-0.5 font-mono text-[10.5px] text-[var(--mio-text)]">
             {dur}
-          </span>
+          </Surface>
         )}
       </div>
       <div className="flex flex-col gap-0.5 px-3 py-2.5">
@@ -156,7 +164,7 @@ function AuthVideoTile({
           <span className="shrink-0">{formatTime(task.updated)}</span>
         </div>
       </div>
-    </button>
+    </Surface>
   );
 }
 
@@ -227,9 +235,9 @@ export function CreationGallery({
       </div>
 
       {count === 0 ? (
-        <div className="mio-slot-card flex min-h-[248px] items-center justify-center rounded-[20px]">
+        <Surface slot="card" className="flex min-h-[248px] items-center justify-center rounded-[20px]">
           <EmptyState size="panel" icon={mode === "image" ? "Image" : "Video"} />
-        </div>
+        </Surface>
       ) : mode === "image" ? (
         <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-4">
           {images.map((entry) => (
@@ -275,16 +283,15 @@ export function CreationGallery({
               </span>
               <div className="flex shrink-0 items-center gap-1">
                 {effectivePrompt && (
-                  <button
-                    type="button"
+                  <Button
                     onClick={() => {
                       void navigator.clipboard.writeText(effectivePrompt).catch(() => {});
                       showToast("已复制提示词", "success");
                     }}
-                    className={GHOST_BTN_CLS}
+                    variant="secondary"
                   >
                     复制提示词
-                  </button>
+                  </Button>
                 )}
                 {preview.url && (
                   <IconButton

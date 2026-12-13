@@ -1,4 +1,4 @@
-import { ErrorBoundary } from "@/designsystem/components/ErrorBoundary";
+import { ErrorBoundary } from "@/designsystem";
 import { PetOverlayWindowApp } from "@/features/pets/PetOverlayWindowApp";
 import { AppShell } from "@/shell/AppShell";
 

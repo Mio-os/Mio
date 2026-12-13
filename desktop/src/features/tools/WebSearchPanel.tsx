@@ -6,23 +6,23 @@ import type {
 } from "@/api/configTypes";
 import type { WebSearchQueryResult } from "@/api/runtimeTypes";
 import {
+  AppIcons,
+  Button,
   CardGroup,
   ConfirmDialog,
-  DANGER_BTN_CLS,
   DetailPanelHeader,
   EmptyState,
-  FIELD_CLS,
   FieldLabel,
   ListRow,
   MasterDetailLayout,
-  PRIMARY_BTN_CLS,
   SegmentedPill,
+  Select,
+  showToast,
   StatusBanner,
   TactileSwitch,
-  showToast,
+  TextInput,
   type SegmentedOption,
 } from "@/designsystem";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { useNodeStore } from "@/store/nodeStore";
 
 const ENGINE_OPTIONS: { id: WebSearchEngine; label: string }[] = [
@@ -221,7 +221,7 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
                 <>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <FieldLabel label="显示名称">
-                      <input
+                      <TextInput
                         value={draft.service.displayName}
                         onChange={(e) =>
                           setDraft({
@@ -230,11 +230,10 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
                           })
                         }
                         placeholder="如：智谱搜索"
-                        className={FIELD_CLS}
                       />
                     </FieldLabel>
                     <FieldLabel label="工具名（供模型调用）">
-                      <input
+                      <TextInput
                         value={draft.service.toolName}
                         onChange={(e) =>
                           setDraft({
@@ -243,13 +242,13 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
                           })
                         }
                         placeholder="web_search_zhipu"
-                        className={`${FIELD_CLS} font-mono`}
+                        mono
                       />
                     </FieldLabel>
                   </div>
 
                   <FieldLabel label="搜索引擎类型">
-                    <select
+                    <Select
                       value={draft.service.connection?.engine || "ZHIPU"}
                       onChange={(e) =>
                         setDraft({
@@ -265,19 +264,18 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
                           },
                         })
                       }
-                      className={FIELD_CLS}
                     >
                       {ENGINE_OPTIONS.map((opt) => (
                         <option key={opt.id} value={opt.id}>
                           {opt.label}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   </FieldLabel>
 
                   {draft.service.connection?.engine === "SEARXNG" && (
                     <FieldLabel label="SearXNG 实例地址">
-                      <input
+                      <TextInput
                         value={draft.service.connection.instanceUrl ?? ""}
                         onChange={(e) =>
                           setDraft({
@@ -292,14 +290,14 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
                           })
                         }
                         placeholder="https://searx.example.com"
-                        className={`${FIELD_CLS} font-mono`}
+                        mono
                       />
                     </FieldLabel>
                   )}
 
                   {draft.service.connection?.engine === "ZHIPU" && (
                     <FieldLabel label="智谱搜索档位">
-                      <select
+                      <Select
                         value={draft.service.connection.zhipuEngine || "search_pro"}
                         onChange={(e) =>
                           setDraft({
@@ -313,18 +311,17 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
                             },
                           })
                         }
-                        className={FIELD_CLS}
                       >
                         <option value="search_pro">search_pro（高阶）</option>
                         <option value="search_std">search_std（标准）</option>
                         <option value="search_pro_sogou">search_pro_sogou（搜狗）</option>
                         <option value="search_pro_quark">search_pro_quark（夸克）</option>
-                      </select>
+                      </Select>
                     </FieldLabel>
                   )}
 
                   <FieldLabel label="API Key">
-                    <input
+                    <TextInput
                       type="password"
                       value={draft.service.connection?.apiKey ?? ""}
                       onChange={(e) =>
@@ -344,12 +341,11 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
                           ? "可选（公开实例留空）"
                           : "输入引擎 API Key"
                       }
-                      className={FIELD_CLS}
                     />
                   </FieldLabel>
 
                   <FieldLabel label="工具描述（可选）">
-                    <input
+                    <TextInput
                       value={draft.service.description}
                       onChange={(e) =>
                         setDraft({
@@ -358,7 +354,6 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
                         })
                       }
                       placeholder="说明该搜索服务的用途与适用范围"
-                      className={FIELD_CLS}
                     />
                   </FieldLabel>
 
@@ -385,43 +380,40 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
                   <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--mio-border)]/60 pt-3">
                     <div>
                       {!draft.creating && (
-                        <button
-                          type="button"
+                        <Button
                           onClick={() => setDeleteTarget(draft.service)}
-                          className={DANGER_BTN_CLS}
+                          variant="danger"
                         >
                           删除服务
-                        </button>
+                        </Button>
                       )}
                     </div>
-                    <button
-                      type="button"
+                    <Button
                       disabled={saving || !draft.service.displayName.trim()}
                       onClick={() => void handleSave()}
-                      className={PRIMARY_BTN_CLS}
+                      variant="primary"
                     >
                       {saving ? "保存中…" : "保存服务"}
-                    </button>
+                    </Button>
                   </div>
                 </>
               ) : (
                 <div className="flex flex-col gap-3">
                   <div className="flex items-center gap-2">
-                    <input
+                    <TextInput
                       value={testQuery}
                       onChange={(e) => setTestQuery(e.target.value)}
                       onKeyDown={(e) => e.key === "Enter" && void handleRunTest()}
                       placeholder="输入关键词测试连通性…"
-                      className={`${FIELD_CLS} flex-1`}
+                      className="flex-1"
                     />
-                    <button
-                      type="button"
+                    <Button
                       disabled={testBusy || !testQuery.trim()}
                       onClick={() => void handleRunTest()}
-                      className={PRIMARY_BTN_CLS}
+                      variant="primary"
                     >
                       {testBusy ? "检索中…" : "测试检索"}
-                    </button>
+                    </Button>
                   </div>
 
                   {testResult?.error && (

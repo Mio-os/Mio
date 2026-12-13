@@ -6,7 +6,7 @@
 
 ```powershell
 cd desktop
-pnpm check      # typecheck + 11 条架构门禁（gates）+ vitest 单测
+pnpm check      # typecheck + 17 条架构门禁（gates）+ vitest 单测
 pnpm build      # 生产构建校验
 ```
 
@@ -14,12 +14,14 @@ pnpm build      # 生产构建校验
 
 1. **单一总插座**：所有后端请求与 SSE 订阅统一走 `MioBackendClient`（优先连接本地 Sidecar `mio-server-rs`，也支持热切远端节点）；禁止在组件或 store 中裸写 `fetch`。
 2. **能力双表分离**：业务模块与工具显隐只听后端 `nodeCapabilities`；窗口标题栏、系统托盘、桌宠悬浮窗、开机自启等只听本机 `shellCapabilities`，禁止混用。
-3. **11 条架构门禁（`pnpm gates`，见 `scripts/check-gates.mjs`）**：
+3. **17 条架构门禁（`pnpm gates`，见 `scripts/check-gates.mjs`）**：
    - `designsystem/` 绝对纯净：禁引 `shell`/`store`/`features`/`api`/`shared` 及 `@tauri-apps/*`。
-   - `shared/` 禁反向依赖 `shell/` 或 `features/`。
-   - `features/<A>` 严禁跨模块引用 `features/<B>`。
+   - `shared/` 禁反向依赖 `shell/` 或 `features/`；`features/<A>` 严禁跨模块引用 `features/<B>`。
+   - **资源统一总出口**：外部模块一律从 `@/designsystem` 与 `@/shared` 总出口导入（禁穿透子路径）；静态资源路径走 `assetRegistry`；字体/渐变/层级/色板全部归口 `designsystem/theme/`。
+   - **唯一原语派发**：全站按钮、表单、材质槽统一使用 `<Button>` / `<ButtonLabel>`、`<TextInput>` / `<TextArea>` / `<Select>` / `<Slider>` / `<Checkbox>`、`<Surface>`（禁止散落旧 `*_CLS` 字符串常量或裸 `.mio-slot-*` 类名）。
+   - **状态精准订阅**：禁止无 selector 裸调 `useXxxStore()` 全量订阅（统一使用 selector 或 `useShallow`）。
    - 设置与业务模块严禁使用弹窗编辑（`ModalDialog` 仅白名单只读图片灯箱），采用主从双栏 / 就地编辑；设置导航树严格最多 2 级。
-   - 禁止硬编码黑白及历史色值（统一走 CSS Token）；单文件生产 `.ts`/`.tsx` ≤ 600 行。
+   - 禁止硬编码黑白与十六进制色值（统一走 CSS Token）；生产 `.ts`/`.tsx` 与 `.css` 单文件均 ≤ 600 行。
 4. **多节点与聊天体验**：
    - 切换或断开节点时必须彻底清空旧节点 SWR 缓存与 SSE 订阅，严禁残留旧节点数据。
    - 聊天列表保持正向布局 + 整气泡渲染 + `use-stick-to-bottom` 防跳与会话读位记忆；空态默认显示「暂无」。

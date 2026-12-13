@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { AppIcons } from "../icons/AppIcons";
 import { Button } from "./Button";
 import { IconButton } from "./IconButton";
 import { ModalDialog } from "./ModalDialog";

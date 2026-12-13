@@ -2,23 +2,24 @@ import { useEffect, useRef, useState } from "react";
 import type { MemoryCategory, MemoryFile, MemoryScope, TavernPreset } from "@/api/configTypes";
 import type { ModelInfo, SessionConfig } from "@/api/types";
 import {
+  AppIcons,
+  Button,
   CardGroup,
   ConfirmDialog,
-  DANGER_BTN_CLS,
   DetailPanelHeader,
-  FIELD_CLS,
   FieldLabel,
   IconButton,
   ListRow,
   MasterDetailLayout,
-  PRIMARY_BTN_CLS,
   SegmentedPill,
+  Select,
   StatusBanner,
   TactileSwitch,
+  TextArea,
+  TextInput,
   type SegmentedOption,
 } from "@/designsystem";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { DisconnectedCard } from "@/shared/node/DisconnectedCard";
+import { DisconnectedCard } from "@/shared";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 
@@ -178,10 +179,9 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <FieldLabel label="记忆提取模型">
-              <select
+              <Select
                 value={globalCfg.memoryExtractModelId ?? ""}
                 onChange={(e) => void patchExtractCfg({ memoryExtractModelId: e.target.value })}
-                className={FIELD_CLS}
               >
                 <option value="">跟随当前聊天模型</option>
                 {chatModels.map((m) => (
@@ -189,13 +189,12 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
                     {m.name || m.wireId}
                   </option>
                 ))}
-              </select>
+              </Select>
             </FieldLabel>
             <FieldLabel label="记忆提取预设">
-              <select
+              <Select
                 value={globalCfg.memoryExtractPresetId ?? ""}
                 onChange={(e) => void patchExtractCfg({ memoryExtractPresetId: e.target.value })}
-                className={FIELD_CLS}
               >
                 <option value="">跟随默认提取预设</option>
                 {presets.map((p) => (
@@ -203,7 +202,7 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
                     {p.name || p.id}
                   </option>
                 ))}
-              </select>
+              </Select>
             </FieldLabel>
           </div>
         </CardGroup>
@@ -320,45 +319,42 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
 
               {draft.isNew && (
                 <FieldLabel label="记忆文件名">
-                  <input
+                  <TextInput
                     autoFocus
                     value={draft.name}
                     onChange={(e) => setDraft({ ...draft, name: e.target.value })}
                     placeholder="如：coding-style.md"
-                    className={FIELD_CLS}
                   />
                 </FieldLabel>
               )}
 
               <FieldLabel label="正文内容">
-                <textarea
+                <TextArea
                   rows={12}
                   value={draft.content}
                   onChange={(e) => setDraft({ ...draft, content: e.target.value })}
-                  className={`${FIELD_CLS} resize-y text-[13px] leading-relaxed`}
+                  className="text-[13px] leading-relaxed"
                 />
               </FieldLabel>
 
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--mio-border)]/60 pt-3">
                 <div>
                   {activeFile && (
-                    <button
-                      type="button"
+                    <Button
                       onClick={() => setDeleteFileTarget(activeFile)}
-                      className={DANGER_BTN_CLS}
+                      variant="danger"
                     >
                       删除记忆
-                    </button>
+                    </Button>
                   )}
                 </div>
-                <button
-                  type="button"
+                <Button
                   disabled={!draft.name.trim()}
                   onClick={() => void handleSave()}
-                  className={PRIMARY_BTN_CLS}
+                  variant="primary"
                 >
                   {draft.isNew ? "创建并保存" : "保存记忆"}
-                </button>
+                </Button>
               </div>
             </CardGroup>
           )

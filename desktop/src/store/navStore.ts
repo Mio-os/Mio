@@ -1,8 +1,23 @@
 import { create } from "zustand";
+import type { AppIconName } from "@/designsystem";
 
 export type AppPage = "chat" | "home" | "pets" | "creation" | "settings";
 export type SessionViewMode = "chat" | "observer" | "trace" | "stats";
 export type ChatTopPopover = "view" | "config" | "bg" | null;
+
+export interface SessionViewDescriptor {
+  readonly id: SessionViewMode;
+  readonly label: string;
+  readonly icon: AppIconName;
+}
+
+/** 工作页 4 个子视图唯一元数据表（顶栏图标切换与工作视图菜单共用）。 */
+export const SESSION_VIEW_ROUTES: readonly SessionViewDescriptor[] = [
+  { id: "chat", label: "对话", icon: "ViewChat" },
+  { id: "observer", label: "实况", icon: "ViewObserver" },
+  { id: "trace", label: "轨迹", icon: "ViewTrace" },
+  { id: "stats", label: "统计", icon: "ViewStats" },
+];
 
 /**
  * 设置页唯一两级路由 ID（精炼收敛版，1:1 对齐安卓 5 大分组且剔除过薄单页）：

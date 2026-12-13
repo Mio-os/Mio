@@ -1,6 +1,4 @@
-import { EntityCard } from "@/designsystem/components/EntityCard";
-import { Button } from "@/designsystem/components/Button";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { AppIcons, Button, EntityCard } from "@/designsystem";
 import { useNavStore } from "@/store/navStore";
 
 /**
@@ -8,14 +6,14 @@ import { useNavStore } from "@/store/navStore";
  * 归属 `shared/node/`（替代旧版跨层引用的 `features/settings/sections/SocketGuard.tsx`）。
  */
 export function DisconnectedCard() {
-  const setSection = useNavStore((s) => s.setSettingsSection);
+  const openSettingsSection = useNavStore((s) => s.openSettingsSection);
   return (
     <EntityCard className="flex items-center justify-between gap-3">
       <div className="flex items-center gap-2.5 text-[13px] text-[var(--mio-text-muted)]">
         <AppIcons.Offline className="h-4 w-4 shrink-0" />
         <span>未连接节点，请先在「服务器节点」连接后端。</span>
       </div>
-      <Button variant="secondary" size="sm" onClick={() => setSection("nodes")}>
+      <Button variant="secondary" size="sm" onClick={() => openSettingsSection("nodes")}>
         去连接
       </Button>
     </EntityCard>

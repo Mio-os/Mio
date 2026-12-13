@@ -1,3 +1,4 @@
+import { Surface } from "@/designsystem";
 import type { ContextBusChannel, ContextBusSlice } from "@/store/flowTapStore";
 import {
   toneCssVar,
@@ -118,7 +119,7 @@ export function LiveFlowCard({
           : undefined;
 
   return (
-    <div
+    <Surface
       style={{
         left: card.x,
         top: card.y,
@@ -127,7 +128,7 @@ export function LiveFlowCard({
         borderColor,
         opacity: related ? 1 : 0.42,
       }}
-      className={`mio-slot-card absolute flex flex-col overflow-hidden rounded-[13px] transition-[opacity,border-color,box-shadow] duration-200 ${
+      slot="card" className={`absolute flex flex-col overflow-hidden rounded-[13px] transition-[opacity,border-color,box-shadow] duration-200 ${
         hasActive ? "shadow-[0_0_22px_-6px_var(--mio-flow-active)]" : ""
       }`}
     >
@@ -257,6 +258,6 @@ export function LiveFlowCard({
           );
         })}
       </div>
-    </div>
+    </Surface>
   );
 }

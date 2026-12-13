@@ -1,15 +1,16 @@
 import { useEffect, useState } from "react";
 import type { RegexGroupWithCount, RegexPlacement, RegexScript } from "@/api/configTypes";
 import {
+  AppIcons,
+  Button,
   CardGroup,
-  DANGER_BTN_CLS,
   DetailPanelHeader,
-  FIELD_CLS,
   FieldLabel,
-  PRIMARY_BTN_CLS,
+  Select,
   TactileSwitch,
+  TextArea,
+  TextInput,
 } from "@/designsystem";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
 
 const PLACEMENT_OPTIONS: { value: RegexPlacement; label: string }[] = [
   { value: "USER_INPUT", label: "用户输入" },
@@ -92,9 +93,9 @@ export function RegexEditorPanel({
               label="启用此正则脚本"
             />
             {!isNew && onRequestDelete && (
-              <button type="button" onClick={onRequestDelete} className={DANGER_BTN_CLS}>
+              <Button onClick={onRequestDelete} variant="danger">
                 删除
-              </button>
+              </Button>
             )}
           </div>
         }
@@ -102,17 +103,15 @@ export function RegexEditorPanel({
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <FieldLabel label="名称">
-          <input
+          <TextInput
             value={draft.name}
             onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-            className={FIELD_CLS}
           />
         </FieldLabel>
         <FieldLabel label="所属分组">
-          <select
+          <Select
             value={draft.groupId ?? ""}
             onChange={(e) => setDraft({ ...draft, groupId: e.target.value || null })}
-            className={FIELD_CLS}
           >
             <option value="">未分组</option>
             {groups.map((g) => (
@@ -120,25 +119,25 @@ export function RegexEditorPanel({
                 {g.name}
               </option>
             ))}
-          </select>
+          </Select>
         </FieldLabel>
       </div>
 
       <FieldLabel label="查找正则">
-        <input
+        <TextInput
           value={draft.findRegex}
           onChange={(e) => setDraft({ ...draft, findRegex: e.target.value })}
           placeholder="/pattern/g"
-          className={`${FIELD_CLS} font-mono`}
+          mono
         />
       </FieldLabel>
 
       <FieldLabel label="替换为">
-        <textarea
+        <TextArea
           rows={2}
           value={draft.replaceString}
           onChange={(e) => setDraft({ ...draft, replaceString: e.target.value })}
-          className={`${FIELD_CLS} resize-y font-mono`}
+          mono
         />
       </FieldLabel>
 
@@ -166,18 +165,18 @@ export function RegexEditorPanel({
       </div>
 
       <FieldLabel label="修剪词（每行一条，匹配后先剔除）">
-        <textarea
+        <TextArea
           rows={2}
           value={trimText}
           onChange={(e) => setTrimText(e.target.value)}
           placeholder="可选"
-          className={`${FIELD_CLS} resize-y font-mono text-[12px]`}
+          mono className="text-[12px]"
         />
       </FieldLabel>
 
       <div className="grid grid-cols-2 gap-3">
         <FieldLabel label="最小深度（可选）">
-          <input
+          <TextInput
             type="number"
             min={0}
             value={draft.minDepth ?? ""}
@@ -188,11 +187,10 @@ export function RegexEditorPanel({
               })
             }
             placeholder="不限"
-            className={FIELD_CLS}
           />
         </FieldLabel>
         <FieldLabel label="最大深度（可选）">
-          <input
+          <TextInput
             type="number"
             min={0}
             value={draft.maxDepth ?? ""}
@@ -203,20 +201,18 @@ export function RegexEditorPanel({
               })
             }
             placeholder="不限"
-            className={FIELD_CLS}
           />
         </FieldLabel>
       </div>
 
       <div className="flex justify-end gap-2 border-t border-[var(--mio-border)]/60 pt-3">
-        <button
-          type="button"
+        <Button
           disabled={saving || !draft.name.trim() || !draft.findRegex.trim()}
           onClick={() => void handleSubmit()}
-          className={PRIMARY_BTN_CLS}
+          variant="primary"
         >
           {saving ? "保存中…" : isNew ? "添加脚本" : "保存修改"}
-        </button>
+        </Button>
       </div>
     </CardGroup>
   );

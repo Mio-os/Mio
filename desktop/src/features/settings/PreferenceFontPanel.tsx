@@ -1,17 +1,31 @@
-import { CardGroup, GHOST_BTN_CLS } from "@/designsystem";
-import { INK_PACK_LIST } from "@/designsystem/theme/inkEngine";
+import { useShallow } from "zustand/react/shallow";
 import {
+  Button,
+  CardGroup,
+  DEFAULT_CHAT_FONT_SIZE,
+  DEFAULT_CHAT_FONT_WEIGHT,
+  DEFAULT_FONT_FAMILY_ID,
   FONT_FAMILY_PRESETS,
   FONT_WEIGHT_OPTIONS,
-  usePreferencesStore,
-} from "@/store/preferencesStore";
+  INK_PACK_LIST,
+  Slider,
+  Surface,
+} from "@/designsystem";
+import { usePreferencesStore } from "@/store/preferencesStore";
 import { useThemeStore } from "@/store/themeStore";
 
 /**
  * 偏好设置 · 外观分区子卡：字体家族、字号、字重与全局文字墨水风格（含渐变文字）。
  */
 export function PreferenceFontPanel() {
-  const prefs = usePreferencesStore();
+  const prefs = usePreferencesStore(
+    useShallow((s) => ({
+      fontFamilyId: s.fontFamilyId,
+      fontSize: s.fontSize,
+      fontWeight: s.fontWeight,
+      update: s.update,
+    })),
+  );
   const inkPackId = useThemeStore((s) => s.inkPackId);
   const setInkPackId = useThemeStore((s) => s.setInkPackId);
 
@@ -20,18 +34,17 @@ export function PreferenceFontPanel() {
       <CardGroup
         title="字体设置"
         titleAction={
-          <button
-            type="button"
+          <Button
             onClick={() => {
-              prefs.update("fontFamilyId", "system");
-              prefs.update("fontSize", 14.5);
-              prefs.update("fontWeight", 400);
+              prefs.update("fontFamilyId", DEFAULT_FONT_FAMILY_ID);
+              prefs.update("fontSize", DEFAULT_CHAT_FONT_SIZE);
+              prefs.update("fontWeight", DEFAULT_CHAT_FONT_WEIGHT);
               setInkPackId("standard");
             }}
-            className={GHOST_BTN_CLS}
+            variant="secondary"
           >
             恢复默认
-          </button>
+          </Button>
         }
         bodyClassName="flex flex-col gap-4"
       >
@@ -63,14 +76,13 @@ export function PreferenceFontPanel() {
           <span className="text-[13px] text-[var(--mio-text)]">
             字号大小：<span className="font-mono">{prefs.fontSize}px</span>
           </span>
-          <input
-            type="range"
+          <Slider
+            label="字号大小"
             min={12}
             max={22}
             step={0.5}
             value={prefs.fontSize}
-            onChange={(e) => prefs.update("fontSize", Number(e.target.value))}
-            className="w-52 accent-[var(--mio-accent)]"
+            onChange={(val) => prefs.update("fontSize", val)}
           />
         </div>
 
@@ -134,13 +146,13 @@ export function PreferenceFontPanel() {
           })}
         </div>
 
-        <div
+        <Surface
           style={{
             fontFamily: "var(--mio-chat-font-family)",
             fontSize: "var(--mio-chat-font-size)",
             fontWeight: "var(--mio-chat-font-weight)" as never,
           }}
-          className="mio-slot-inset flex flex-col gap-2.5 rounded-[14px] px-4 py-3.5"
+          slot="inset" className="flex flex-col gap-2.5 rounded-[14px] px-4 py-3.5"
         >
           <div className="flex items-baseline justify-between gap-3">
             <span className="mio-ink-heading text-[15px] font-semibold">
@@ -160,7 +172,7 @@ export function PreferenceFontPanel() {
           <div className="mio-ink-thinking text-[12.5px] leading-relaxed">
             思考流预览：正在按材质槽位与文字墨水包同步渲染全站表面…
           </div>
-        </div>
+        </Surface>
       </CardGroup>
     </div>
   );

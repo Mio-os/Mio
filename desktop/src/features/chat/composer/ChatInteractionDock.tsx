@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import type { PendingQuestionInfo, ToolApprovalInfo } from "@/api/types";
-import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { FIELD_CLS, GHOST_BTN_CLS, PRIMARY_BTN_CLS } from "@/designsystem";
+import { AppIcons, Button, Surface, TextInput } from "@/designsystem";
 
 interface ChatInteractionDockProps {
   activeSessionId?: string | null;
@@ -59,7 +58,7 @@ export function ChatInteractionDock({
     }
 
     return (
-      <div className="mio-slot-float pointer-events-auto mx-auto mb-2.5 w-full max-w-[var(--mio-chat-column)] rounded-[20px] border-[var(--mio-accent)]/35 p-4">
+      <Surface slot="float" className="pointer-events-auto mx-auto mb-2.5 w-full max-w-[var(--mio-chat-column)] rounded-[20px] border-[var(--mio-accent)]/35 p-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--mio-accent-soft)]/80 text-[var(--mio-accent)]">
@@ -90,9 +89,9 @@ export function ChatInteractionDock({
           </div>
         )}
 
-        <pre className="mio-slot-code-block mio-scroll-hidden m-0 mt-2.5 max-h-[140px] select-text overflow-auto rounded-[12px] px-3 py-2 font-mono text-[12px] leading-relaxed whitespace-pre-wrap break-all text-[var(--mio-text)]">
+        <Surface as="pre" slot="codeBlock" className="mio-scroll-hidden m-0 mt-2.5 max-h-[140px] select-text overflow-auto rounded-[12px] px-3 py-2 font-mono text-[12px] leading-relaxed whitespace-pre-wrap break-all text-[var(--mio-text)]">
           {headApproval.displayText || headApproval.toolName}
-        </pre>
+        </Surface>
 
         <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
           <button
@@ -104,26 +103,24 @@ export function ChatInteractionDock({
             拒绝
           </button>
           {remember?.pattern && (
-            <button
-              type="button"
+            <Button
               disabled={busy}
               title={remember.label}
               onClick={() => void decide(true, remember.pattern)}
-              className={GHOST_BTN_CLS}
+              variant="secondary"
             >
               本会话记住
-            </button>
+            </Button>
           )}
-          <button
-            type="button"
+          <Button
             disabled={busy}
             onClick={() => void decide(true, null)}
-            className={PRIMARY_BTN_CLS}
+            variant="primary"
           >
             {busy ? "处理中…" : "允许本次"}
-          </button>
+          </Button>
         </div>
-      </div>
+      </Surface>
     );
   }
 
@@ -146,7 +143,7 @@ export function ChatInteractionDock({
     const effectiveSubmit = customAnswer.trim() || (multi ? selected.join("、") : "");
 
     return (
-      <div className="mio-slot-float pointer-events-auto mx-auto mb-2.5 w-full max-w-[var(--mio-chat-column)] rounded-[20px] border-[var(--mio-accent)]/35 p-4">
+      <Surface slot="float" className="pointer-events-auto mx-auto mb-2.5 w-full max-w-[var(--mio-chat-column)] rounded-[20px] border-[var(--mio-accent)]/35 p-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--mio-accent-soft)]/80 text-[var(--mio-accent)]">
@@ -216,7 +213,7 @@ export function ChatInteractionDock({
         )}
 
         <div className="mt-3 flex items-center gap-2">
-          <input
+          <TextInput
             type="text"
             value={customAnswer}
             disabled={busy}
@@ -230,18 +227,17 @@ export function ChatInteractionDock({
             placeholder={
               options.length > 0 ? "或输入自定义回答…" : "输入你的回答，按 Enter 提交…"
             }
-            className={`${FIELD_CLS} flex-1`}
+            className="flex-1"
           />
-          <button
-            type="button"
+          <Button
             disabled={busy || !effectiveSubmit}
             onClick={() => void submitAnswer(effectiveSubmit)}
-            className={PRIMARY_BTN_CLS}
+            variant="primary"
           >
             {busy ? "提交中…" : "提交"}
-          </button>
+          </Button>
         </div>
-      </div>
+      </Surface>
     );
   }
 

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Surface } from "./Surface";
 
 export interface CardGroupProps {
   /** 分组标题（1:1 对齐安卓 `CardGroup.kt`：主题色高亮 + 舒适左缩进，壁纸与深浅模式下清晰分界） */
@@ -38,8 +39,7 @@ export function CardGroup({
   bodyClassName = "",
   children,
 }: CardGroupProps) {
-  const slotClass =
-    variant === "inset" ? "mio-slot-inset rounded-[12px]" : "mio-slot-card rounded-[15px]";
+  const radiusCls = variant === "inset" ? "rounded-[var(--mio-radius-md)]" : "rounded-[15px]";
   const divideClass = divided ? "divide-y divide-[var(--mio-hairline)]" : "";
 
   return (
@@ -56,9 +56,12 @@ export function CardGroup({
           {titleAction && <div className="flex shrink-0 items-center gap-1.5">{titleAction}</div>}
         </div>
       )}
-      <div className={`${slotClass} ${BODY_PAD[padding]} ${divideClass} ${bodyClassName}`.trim()}>
+      <Surface
+        slot={variant}
+        className={`${radiusCls} ${BODY_PAD[padding]} ${divideClass} ${bodyClassName}`.trim()}
+      >
         {children}
-      </div>
+      </Surface>
     </section>
   );
 }

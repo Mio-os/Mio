@@ -1,5 +1,5 @@
 import type { ToolCatalogItem } from "@/api/configTypes";
-import type { AppIconName } from "@/designsystem/icons/AppIcons";
+import type { AppIconName } from "@/designsystem";
 
 export interface LocalToolGroupMeta {
   id: string;
