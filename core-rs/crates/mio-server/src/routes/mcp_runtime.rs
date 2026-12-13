@@ -147,6 +147,7 @@ async fn mcp_oauth_start(
         .kernel
         .mcp_runtime()
         .start_oauth(&body.server, body.www_authenticate.as_deref())
+        .await
     {
         Ok(authorize_url) => Json(McpOAuthStartResponseDto { authorize_url }).into_response(),
         Err(e) => bad_request(e),
@@ -157,7 +158,11 @@ async fn mcp_oauth_callback(
     State(state): State<Arc<AppState>>,
     Json(body): Json<McpOAuthCallbackRequestDto>,
 ) -> Response {
-    let resp = state.kernel.mcp_runtime().handle_oauth_callback(&body.uri);
+    let resp = state
+        .kernel
+        .mcp_runtime()
+        .handle_oauth_callback(&body.uri)
+        .await;
     if resp.handled {
         state
             .event_bus

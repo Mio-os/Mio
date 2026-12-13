@@ -208,7 +208,7 @@ impl MemoryAutoExtractor {
                 let providers = d.list_providers()?;
                 Ok(providers
                     .into_iter()
-                    .find(|p| p.id == m.provider_id)
+                    .find(|p| p.id == m.provider_id && p.enabled)
                     .map(|p| (p, m)))
             })
             .await
@@ -235,7 +235,10 @@ impl MemoryAutoExtractor {
             .unwrap_or_default();
 
         let default_system = "你是 Mio 后台长期记忆整理器。仅从最近对话中提取值得长期保留的用户偏好、项目约定或关键事实，严禁记录闲聊。只输出严格 JSON：{\"ops\":[{\"action\":\"write|append|replace|delete\",\"category\":\"PROFILE|COMPREHENSIVE\",\"name\":\"文件名\",\"content\":\"...\",\"line\":\"...\",\"old_str\":\"...\",\"new_str\":\"...\",\"summary\":\"简述\"}]}。若无值得记住的新信息，输出 {\"ops\":[]}。";
-        let system_prompt = extract_preset_prompt.as_deref().unwrap_or(default_system);
+        let system_prompt = match extract_preset_prompt.as_deref() {
+            Some(extra) => format!("{default_system}\n\n{extra}"),
+            None => default_system.to_string(),
+        };
         let user_prompt = format!(
             "现有记忆目录：\n{}\n\n最近对话：\n{}",
             if existing_summary.is_empty() {

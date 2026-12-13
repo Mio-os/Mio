@@ -1,15 +1,25 @@
 //! 语音与创作库配置及任务存储（严格对齐 JVM `VoiceAndCreationRoutes.kt` 全部 33 个路由）。
 
+use crate::creation_http::{
+    fetch_gemini_voices, generate_advanced_image_http, replicate_gemini_voice_http,
+    verify_comfy_node_classes,
+};
+use crate::creation_workers::{
+    decrypt_profile_value, encrypt_profile_value, save_comfy_meta, spawn_comfy_job_worker,
+    spawn_video_worker, ComfyWorkerDeps, VideoWorkerDeps,
+};
+use crate::media::MediaStore;
+use crate::r2_media::R2MediaStore;
 use crate::runner::now_epoch_ms;
 use mio_db::MioDb;
 use mio_llm::multimodal::{
-    comfy_submit_prompt, generate_image, inject_comfy_placeholders, synthesize_speech,
+    comfy_submit_prompt_auth, generate_image, inject_comfy_placeholders, synthesize_speech,
     transcribe_audio,
 };
 use mio_llm::LlmClient;
 use mio_model::{
     AdvancedImageAccessDto, ComfyImageJobDto, ComfyImageJobSubmitDto, GeminiVoiceDto, Provider,
-    ProviderType, VideoAccessDto, VideoSubmitDto, VideoTaskDto,
+    ServerEvent, VideoAccessDto, VideoSubmitDto, VideoTaskDto,
 };
 use serde_json::{Map, Value};
 use std::collections::HashMap;
@@ -17,7 +27,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use tokio::sync::broadcast;
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
+
+/// 持久化 ComfyUI 任务元数据：`(base_url, enc_api_key, binding_id, prompt_text)`。
+type ComfyJobMetaMap = HashMap<String, (String, String, String, String)>;
 
 #[derive(Clone)]
 pub struct CreationProfileStore {
@@ -25,32 +40,51 @@ pub struct CreationProfileStore {
     videos_dir: PathBuf,
     db: MioDb,
     llm: LlmClient,
+    media: MediaStore,
+    r2_media: R2MediaStore,
+    events_tx: broadcast::Sender<ServerEvent>,
     voice_profiles: Arc<Mutex<Vec<Value>>>,
     image_profiles: Arc<Mutex<Vec<AdvancedImageAccessDto>>>,
     video_profiles: Arc<Mutex<Vec<VideoAccessDto>>>,
     comfy_jobs: Arc<Mutex<Vec<ComfyImageJobDto>>>,
+    comfy_meta: Arc<Mutex<ComfyJobMetaMap>>,
     video_tasks: Arc<Mutex<Vec<VideoTaskDto>>>,
+    video_cancels: Arc<Mutex<HashMap<String, CancellationToken>>>,
+    comfy_cancels: Arc<Mutex<HashMap<String, CancellationToken>>>,
 }
 
 impl CreationProfileStore {
-    pub fn open(data_dir: &Path, db: MioDb, llm: LlmClient) -> Self {
+    pub fn open(
+        data_dir: &Path,
+        db: MioDb,
+        llm: LlmClient,
+        media: MediaStore,
+        r2_media: R2MediaStore,
+        events_tx: broadcast::Sender<ServerEvent>,
+    ) -> Self {
         let root = data_dir.join("creation");
         let videos_dir = root.join("videos");
         let _ = fs::create_dir_all(&videos_dir);
-        let voice_profiles = load_db_profiles::<Value>(&db, "VOICE");
-        let image_profiles = load_db_profiles::<AdvancedImageAccessDto>(&db, "IMAGE");
-        let video_profiles = load_db_profiles::<VideoAccessDto>(&db, "VIDEO");
+        let voice_profiles = load_db_profiles_decrypted::<Value>(&db, "VOICE");
+        let image_profiles = load_db_profiles_decrypted::<AdvancedImageAccessDto>(&db, "IMAGE");
+        let video_profiles = load_db_profiles_decrypted::<VideoAccessDto>(&db, "VIDEO");
         let video_tasks = db.list_video_tasks().unwrap_or_default();
         Self {
             voice_profiles: Arc::new(Mutex::new(voice_profiles)),
             image_profiles: Arc::new(Mutex::new(image_profiles)),
             video_profiles: Arc::new(Mutex::new(video_profiles)),
             comfy_jobs: Arc::new(Mutex::new(load_json(&root.join("comfy_jobs.json")))),
+            comfy_meta: Arc::new(Mutex::new(load_json(&root.join("comfy_jobs_meta.json")))),
             video_tasks: Arc::new(Mutex::new(video_tasks)),
+            video_cancels: Arc::new(Mutex::new(HashMap::new())),
+            comfy_cancels: Arc::new(Mutex::new(HashMap::new())),
             root,
             videos_dir,
             db,
             llm,
+            media,
+            r2_media,
+            events_tx,
         }
     }
 
@@ -61,6 +95,7 @@ impl CreationProfileStore {
     }
 
     pub fn save_voice_profiles(&self, profiles: Vec<Value>) -> Result<(), String> {
+        let cipher = self.db.cipher();
         let items: Vec<(String, String)> = profiles
             .iter()
             .enumerate()
@@ -71,7 +106,9 @@ impl CreationProfileStore {
                 } else {
                     format!("voice:{raw_id}")
                 };
-                (id, serde_json::to_string(v).unwrap_or_else(|_| "{}".into()))
+                let mut enc = v.clone();
+                encrypt_profile_value(cipher, &mut enc);
+                (id, serde_json::to_string(&enc).unwrap_or_else(|_| "{}".into()))
             })
             .collect();
         self.db
@@ -130,51 +167,7 @@ impl CreationProfileStore {
     }
 
     pub async fn list_gemini_voices(&self, profile: &Value) -> Result<Vec<GeminiVoiceDto>, String> {
-        let base = gemini_effective_base(profile);
-        let key = profile.get("apiKey").and_then(Value::as_str).unwrap_or("").trim();
-        if key.is_empty() {
-            return Err("未配置 Gemini API Key".to_string());
-        }
-        let url = format!("{base}/v1beta/voices?type=replicated&type=prompted");
-        let resp = self
-            .llm
-            .http_client()
-            .get(&url)
-            .header("x-goog-api-key", key)
-            .timeout(Duration::from_secs(15))
-            .send()
-            .await
-            .map_err(|e| format!("拉取 Gemini 音色列表失败：{e}"))?;
-        if !resp.status().is_success() {
-            return Err(format!("Gemini 音色接口返回 HTTP {}", resp.status().as_u16()));
-        }
-        let v: Value = resp.json().await.unwrap_or_default();
-        let list: Vec<GeminiVoiceDto> = v
-            .get("voices")
-            .and_then(Value::as_array)
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(|item| {
-                        let id = item.get("name").or_else(|| item.get("id")).and_then(Value::as_str)?;
-                        let display = item
-                            .get("displayName")
-                            .or_else(|| item.get("display_name"))
-                            .and_then(Value::as_str)
-                            .unwrap_or(id);
-                        let vtype = item
-                            .get("type")
-                            .and_then(Value::as_str)
-                            .unwrap_or("replicated");
-                        Some(GeminiVoiceDto {
-                            id: id.to_string(),
-                            display_name: display.to_string(),
-                            voice_type: vtype.to_string(),
-                        })
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        Ok(list)
+        fetch_gemini_voices(self.llm.http_client(), profile).await
     }
 
     pub async fn replicate_gemini_voice(
@@ -184,64 +177,14 @@ impl CreationProfileStore {
         sample_bytes: &[u8],
         consent_bytes: &[u8],
     ) -> Result<GeminiVoiceDto, String> {
-        if name.trim().is_empty() || sample_bytes.is_empty() || consent_bytes.is_empty() {
-            return Err("音色名称、样本音频与授权音频均不能为空".to_string());
-        }
-        let base = gemini_effective_base(profile);
-        let key = profile
-            .get("apiKey")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .trim();
-        if key.is_empty() {
-            return Err("未配置 Gemini API Key".to_string());
-        }
-        let model = profile
-            .get("model")
-            .or_else(|| profile.get("wireId"))
-            .and_then(Value::as_str)
-            .unwrap_or("gemini-2.5-flash-preview-tts");
-        use base64::Engine;
-        let payload = serde_json::json!({
-            "store": true,
-            "voice": {
-                "model": model,
-                "type": "replicated",
-                "display_name": name,
-                "replicated": {
-                    "source_audio": base64::engine::general_purpose::STANDARD.encode(sample_bytes),
-                    "consent_audio": base64::engine::general_purpose::STANDARD.encode(consent_bytes),
-                }
-            }
-        });
-        let url = format!("{base}/v1beta/voices");
-        let resp = self
-            .llm
-            .http_client()
-            .post(&url)
-            .header("x-goog-api-key", key)
-            .timeout(Duration::from_secs(60))
-            .json(&payload)
-            .send()
-            .await
-            .map_err(|e| format!("Gemini 音色复刻请求失败：{e}"))?;
-        if !resp.status().is_success() {
-            let status = resp.status().as_u16();
-            let body = resp.text().await.unwrap_or_default();
-            return Err(format!("Gemini 音色复刻返回 HTTP {status}: {body}"));
-        }
-        let val: Value = resp.json().await.unwrap_or_default();
-        let id = val
-            .get("name")
-            .or_else(|| val.get("id"))
-            .and_then(Value::as_str)
-            .unwrap_or(name)
-            .to_string();
-        Ok(GeminiVoiceDto {
-            id,
-            display_name: name.to_string(),
-            voice_type: "replicated".to_string(),
-        })
+        replicate_gemini_voice_http(
+            self.llm.http_client(),
+            profile,
+            name,
+            sample_bytes,
+            consent_bytes,
+        )
+        .await
     }
 
     // ── Image Profiles & Generation ───────────────────────────────────────────
@@ -266,7 +209,9 @@ impl CreationProfileStore {
 
     pub fn save_image_profile(&self, access: AdvancedImageAccessDto) -> Result<(), String> {
         let id = profile_id(&access.profile);
-        let payload = serde_json::to_string(&access).map_err(|e| e.to_string())?;
+        let mut enc_val = serde_json::to_value(&access).map_err(|e| e.to_string())?;
+        encrypt_profile_value(self.db.cipher(), &mut enc_val);
+        let payload = serde_json::to_string(&enc_val).map_err(|e| e.to_string())?;
         self.db
             .upsert_media_profile(&id, "IMAGE", &payload)
             .map_err(|e| e.to_string())?;
@@ -309,64 +254,8 @@ impl CreationProfileStore {
         prompt: &str,
         aspect_ratio: &str,
     ) -> Result<Vec<u8>, String> {
-        let base_url = profile
-            .get("baseUrl")
-            .or_else(|| profile.get("endpoint"))
-            .and_then(Value::as_str)
-            .unwrap_or("https://api.openai.com/v1")
-            .to_string();
-        let model_name = profile
-            .get("wireId")
-            .or_else(|| profile.get("model"))
-            .or_else(|| profile.get("modelId"))
-            .and_then(Value::as_str)
-            .unwrap_or("gpt-image-1")
-            .to_string();
-        let path = profile
-            .get("path")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string();
-        let ptype_str = profile
-            .get("protocol")
-            .or_else(|| profile.get("type"))
-            .and_then(Value::as_str)
-            .unwrap_or("OpenAI");
-        let provider_type = if ptype_str.to_ascii_lowercase().contains("google")
-            || ptype_str.to_ascii_lowercase().contains("gemini")
-        {
-            ProviderType::Google
-        } else {
-            ProviderType::OpenAI
-        };
-        let provider = Provider {
-            id: profile_id(profile),
-            name: profile
-                .get("name")
-                .and_then(Value::as_str)
-                .unwrap_or("AdvancedImage")
-                .to_string(),
-            provider_type,
-            base_url,
-            api_key: api_key.to_string(),
-            path,
-            enabled: true,
-            kind: mio_model::ProviderKind::Model,
-            thinking_passback: false,
-        };
-        let size = match aspect_ratio.trim() {
-            "16:9" => Some("1792x1024"),
-            "9:16" => Some("1024x1792"),
-            _ => Some("1024x1024"),
-        };
-        let imgs = generate_image(self.llm.http_client(), &provider, &model_name, prompt, size, 1)
+        generate_advanced_image_http(self.llm.http_client(), profile, api_key, prompt, aspect_ratio)
             .await
-            .map_err(|e| e.to_string())?;
-        let first = imgs
-            .into_iter()
-            .next()
-            .ok_or_else(|| "上游未返回高级生图结果".to_string())?;
-        Ok(first.bytes)
     }
 
     // ── ComfyUI Definitions / Verify / Jobs ───────────────────────────────────
@@ -397,14 +286,9 @@ impl CreationProfileStore {
             return Err("ComfyUI 地址不能为空".to_string());
         }
         let defs = self.fetch_comfy_definitions(base, key).await?;
-        let node_count = graph
-            .get("nodes")
-            .and_then(Value::as_object)
-            .or_else(|| graph.as_object())
-            .map(|m| m.len())
-            .unwrap_or(0);
+        let node_count = verify_comfy_node_classes(&defs, graph)?;
         Ok(format!(
-            "连接成功（服务端提供 {} 个节点定义，工作流包含 {} 个节点）",
+            "校验通过（服务端提供 {} 个节点定义，工作流 {} 个节点均已匹配）",
             defs.len(),
             node_count
         ))
@@ -424,21 +308,34 @@ impl CreationProfileStore {
     }
 
     pub async fn submit_comfy_job(&self, req: ComfyImageJobSubmitDto) -> Result<ComfyImageJobDto, String> {
-        let binding_profile = req
+        let binding_id = req
             .source
             .get("bindingId")
             .and_then(Value::as_str)
-            .and_then(|bid| self.get_image_profile_access(bid))
-            .map(|a| a.profile);
+            .unwrap_or("")
+            .to_string();
+        let binding_access = (!binding_id.is_empty())
+            .then(|| self.get_image_profile_access(&binding_id))
+            .flatten();
+        let binding_profile = binding_access.as_ref().map(|a| &a.profile);
+        let api_key = binding_access
+            .as_ref()
+            .map(|a| a.api_key.as_str())
+            .filter(|s| !s.trim().is_empty())
+            .or_else(|| {
+                req.offer
+                    .as_ref()
+                    .and_then(|o| o.get("apiKey").and_then(Value::as_str))
+            })
+            .or_else(|| req.source.get("apiKey").and_then(Value::as_str))
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned);
         let base_url = req
             .offer
             .as_ref()
             .and_then(|o| o.get("baseUrl").and_then(Value::as_str))
-            .or_else(|| {
-                binding_profile
-                    .as_ref()
-                    .and_then(|p| p.get("baseUrl").and_then(Value::as_str))
-            })
+            .or_else(|| binding_profile.and_then(|p| p.get("baseUrl").and_then(Value::as_str)))
             .or_else(|| {
                 req.source
                     .get("baseUrl")
@@ -448,13 +345,15 @@ impl CreationProfileStore {
             .unwrap_or("")
             .trim()
             .to_string();
+        if base_url.is_empty() {
+            return Err("缺少 ComfyUI 服务地址（baseUrl）".to_string());
+        }
         let mut workflow = req
             .offer
             .as_ref()
             .and_then(|o| o.get("graph").or_else(|| o.get("workflow")).cloned())
             .or_else(|| {
                 binding_profile
-                    .as_ref()
                     .and_then(|p| p.get("workflow").or_else(|| p.get("graph")).cloned())
             })
             .or_else(|| {
@@ -472,40 +371,132 @@ impl CreationProfileStore {
                 vars.insert(k.clone(), v.to_string());
             }
         }
+        let prompt_text = vars
+            .get("prompt")
+            .cloned()
+            .unwrap_or_else(|| req.operation.clone());
         inject_comfy_placeholders(&mut workflow, &vars);
         let client_id = Uuid::new_v4().to_string();
-        let (id, state) = if !base_url.is_empty() {
-            let pid = comfy_submit_prompt(self.llm.http_client(), &base_url, &workflow, &client_id)
-                .await
-                .map_err(|e| e.to_string())?;
-            (pid, "生成中".to_string())
-        } else {
-            (client_id, "待提交".to_string())
-        };
+        let pid = comfy_submit_prompt_auth(
+            self.llm.http_client(),
+            &base_url,
+            api_key.as_deref(),
+            &workflow,
+            &client_id,
+        )
+        .await
+        .map_err(|e| e.to_string())?;
         let job = ComfyImageJobDto {
-            id,
+            id: pid.clone(),
             owner: req.owner,
-            state,
+            state: "生成中".to_string(),
             detail: req.operation,
             image: None,
         };
-        let mut g = self.comfy_jobs.lock().unwrap();
-        g.insert(0, job.clone());
-        let _ = save_json(&self.root.join("comfy_jobs.json"), &*g);
+        {
+            let mut g = self.comfy_jobs.lock().unwrap();
+            g.insert(0, job.clone());
+            let _ = save_json(&self.root.join("comfy_jobs.json"), &*g);
+        }
+        {
+            let enc_key = api_key
+                .as_deref()
+                .map(|k| self.db.cipher().encrypt(k))
+                .unwrap_or_default();
+            let mut m = self.comfy_meta.lock().unwrap();
+            m.insert(
+                pid.clone(),
+                (base_url.clone(), enc_key, binding_id.clone(), prompt_text.clone()),
+            );
+            save_comfy_meta(&self.root.join("comfy_jobs_meta.json"), &m);
+        }
+        let cancel = CancellationToken::new();
+        self.comfy_cancels
+            .lock()
+            .unwrap()
+            .insert(pid.clone(), cancel.clone());
+        spawn_comfy_job_worker(
+            self.comfy_worker_deps(),
+            pid,
+            base_url,
+            api_key,
+            binding_id,
+            prompt_text,
+            cancel,
+        );
         Ok(job)
     }
 
     pub fn resume_comfy_job(&self, id: &str, owner: &str) {
-        let mut g = self.comfy_jobs.lock().unwrap();
-        if let Some(job) = g
-            .iter_mut()
-            .find(|j| j.id == id && (owner.trim().is_empty() || j.owner == owner))
-        {
-            if job.state == "已暂停" || job.state == "失败" || job.state == "待提交" {
-                job.state = "生成中".to_string();
+        let should_spawn = {
+            let mut g = self.comfy_jobs.lock().unwrap();
+            let mut ok = false;
+            if let Some(job) = g
+                .iter_mut()
+                .find(|j| j.id == id && (owner.trim().is_empty() || j.owner == owner))
+            {
+                if job.state != "完成" {
+                    job.state = "生成中".to_string();
+                    ok = true;
+                }
             }
+            if ok {
+                let _ = save_json(&self.root.join("comfy_jobs.json"), &*g);
+            }
+            ok
+        };
+        if !should_spawn {
+            return;
         }
-        let _ = save_json(&self.root.join("comfy_jobs.json"), &*g);
+        let meta = self.comfy_meta.lock().unwrap().get(id).cloned();
+        let Some((base_url, enc_key, binding_id, prompt_text)) = meta else {
+            return;
+        };
+        if base_url.trim().is_empty() {
+            return;
+        }
+        let api_key = (!enc_key.trim().is_empty()).then(|| self.db.cipher().decrypt(&enc_key));
+        let cancel = CancellationToken::new();
+        if let Some(prev) = self
+            .comfy_cancels
+            .lock()
+            .unwrap()
+            .insert(id.to_string(), cancel.clone())
+        {
+            prev.cancel();
+        }
+        spawn_comfy_job_worker(
+            self.comfy_worker_deps(),
+            id.to_string(),
+            base_url,
+            api_key,
+            binding_id,
+            prompt_text,
+            cancel,
+        );
+    }
+
+    fn comfy_worker_deps(&self) -> ComfyWorkerDeps {
+        ComfyWorkerDeps {
+            root: self.root.clone(),
+            llm: self.llm.clone(),
+            media: self.media.clone(),
+            r2_media: self.r2_media.clone(),
+            comfy_jobs: self.comfy_jobs.clone(),
+            cancels: self.comfy_cancels.clone(),
+            events_tx: self.events_tx.clone(),
+        }
+    }
+
+    fn video_worker_deps(&self) -> VideoWorkerDeps {
+        VideoWorkerDeps {
+            db: self.db.clone(),
+            llm: self.llm.clone(),
+            videos_dir: self.videos_dir.clone(),
+            video_tasks: self.video_tasks.clone(),
+            cancels: self.video_cancels.clone(),
+            events_tx: self.events_tx.clone(),
+        }
     }
 
     // ── Video Profiles & Tasks ────────────────────────────────────────────────
@@ -530,7 +521,9 @@ impl CreationProfileStore {
 
     pub fn save_video_profile(&self, access: VideoAccessDto) -> Result<(), String> {
         let id = profile_id(&access.profile);
-        let payload = serde_json::to_string(&access).map_err(|e| e.to_string())?;
+        let mut enc_val = serde_json::to_value(&access).map_err(|e| e.to_string())?;
+        encrypt_profile_value(self.db.cipher(), &mut enc_val);
+        let payload = serde_json::to_string(&enc_val).map_err(|e| e.to_string())?;
         self.db
             .upsert_media_profile(&id, "VIDEO", &payload)
             .map_err(|e| e.to_string())?;
@@ -604,14 +597,40 @@ impl CreationProfileStore {
     }
 
     pub fn submit_video_task(&self, req: VideoSubmitDto) -> Result<VideoTaskDto, String> {
-        let profile_name = self
-            .get_video_profile_access(&req.profile_id)
-            .and_then(|a| a.profile.get("name").and_then(Value::as_str).map(ToString::to_string))
+        let Some(access) = self.get_video_profile_access(&req.profile_id) else {
+            return Err(format!("视频配置 '{}' 不存在", req.profile_id));
+        };
+        let profile_name = access
+            .profile
+            .get("name")
+            .and_then(Value::as_str)
+            .filter(|s| !s.trim().is_empty())
+            .map(ToString::to_string)
             .unwrap_or_else(|| req.profile_id.clone());
+        let duration_sec = req
+            .arguments
+            .as_ref()
+            .and_then(|a| a.get("duration").or_else(|| a.get("durationSec")))
+            .and_then(Value::as_u64)
+            .map(|n| n as u32)
+            .or_else(|| {
+                access
+                    .profile
+                    .get("duration")
+                    .or_else(|| access.profile.get("durationSec"))
+                    .and_then(Value::as_u64)
+                    .map(|n| n as u32)
+            });
+        let image_url = req
+            .arguments
+            .as_ref()
+            .and_then(|a| a.get("imageUrl").or_else(|| a.get("image_url")))
+            .and_then(Value::as_str)
+            .map(ToOwned::to_owned);
         let task = VideoTaskDto {
             id: Uuid::new_v4().to_string(),
             owner: req.owner,
-            prompt: req.prompt,
+            prompt: req.prompt.clone(),
             profile_name,
             phase: "QUEUED".to_string(),
             detail: req.operation,
@@ -623,12 +642,32 @@ impl CreationProfileStore {
         self.db
             .upsert_video_task(&task, &req.profile_id)
             .map_err(|e| e.to_string())?;
-        let mut g = self.video_tasks.lock().unwrap();
-        g.insert(0, task.clone());
+        {
+            let mut g = self.video_tasks.lock().unwrap();
+            g.insert(0, task.clone());
+        }
+        let cancel = CancellationToken::new();
+        self.video_cancels
+            .lock()
+            .unwrap()
+            .insert(task.id.clone(), cancel.clone());
+        spawn_video_worker(
+            self.video_worker_deps(),
+            task.id.clone(),
+            req.prompt,
+            access,
+            None,
+            duration_sec,
+            image_url,
+            cancel,
+        );
         Ok(task)
     }
 
     pub fn stop_video_task(&self, id: &str) {
+        if let Some(tok) = self.video_cancels.lock().unwrap().remove(id) {
+            tok.cancel();
+        }
         let mut g = self.video_tasks.lock().unwrap();
         if let Some(t) = g.iter_mut().find(|x| x.id == id) {
             t.phase = "PAUSED".to_string();
@@ -638,15 +677,50 @@ impl CreationProfileStore {
     }
 
     pub fn resume_video_task(&self, id: &str) {
-        let mut g = self.video_tasks.lock().unwrap();
-        if let Some(t) = g.iter_mut().find(|x| x.id == id) {
+        let prompt = {
+            let mut g = self.video_tasks.lock().unwrap();
+            let Some(t) = g.iter_mut().find(|x| x.id == id) else {
+                return;
+            };
+            if t.phase == "DONE" {
+                return;
+            }
             t.phase = "RUNNING".to_string();
             t.updated = now_epoch_ms();
             let _ = self.db.upsert_video_task(t, "");
+            t.prompt.clone()
+        };
+        let Ok(Some((profile_id, remote_id))) = self.db.get_video_task_meta(id) else {
+            return;
+        };
+        let Some(access) = self.get_video_profile_access(&profile_id) else {
+            return;
+        };
+        let cancel = CancellationToken::new();
+        if let Some(prev) = self
+            .video_cancels
+            .lock()
+            .unwrap()
+            .insert(id.to_string(), cancel.clone())
+        {
+            prev.cancel();
         }
+        spawn_video_worker(
+            self.video_worker_deps(),
+            id.to_string(),
+            prompt,
+            access,
+            (!remote_id.trim().is_empty()).then_some(remote_id),
+            None,
+            None,
+            cancel,
+        );
     }
 
     pub fn delete_video_task(&self, id: &str) {
+        if let Some(tok) = self.video_cancels.lock().unwrap().remove(id) {
+            tok.cancel();
+        }
         let mut g = self.video_tasks.lock().unwrap();
         g.retain(|x| x.id != id);
         let _ = self.db.delete_video_task(id);
@@ -666,24 +740,16 @@ fn profile_id(v: &Value) -> String {
         .to_string()
 }
 
-fn gemini_effective_base(profile: &Value) -> String {
-    let raw = profile
-        .get("baseUrl")
-        .and_then(Value::as_str)
-        .unwrap_or("https://generativelanguage.googleapis.com")
-        .trim()
-        .trim_end_matches('/');
-    raw.strip_suffix("/v1beta")
-        .or_else(|| raw.strip_suffix("/v1"))
-        .unwrap_or(raw)
-        .to_string()
-}
-
-fn load_db_profiles<T: serde::de::DeserializeOwned>(db: &MioDb, kind: &str) -> Vec<T> {
+fn load_db_profiles_decrypted<T: serde::de::DeserializeOwned>(db: &MioDb, kind: &str) -> Vec<T> {
+    let cipher = db.cipher();
     db.list_media_profiles(kind)
         .unwrap_or_default()
         .into_iter()
-        .filter_map(|(_, payload)| serde_json::from_str::<T>(&payload).ok())
+        .filter_map(|(_, payload)| {
+            let mut val: Value = serde_json::from_str(&payload).ok()?;
+            decrypt_profile_value(cipher, &mut val);
+            serde_json::from_value::<T>(val).ok()
+        })
         .collect()
 }
 

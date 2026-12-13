@@ -3,15 +3,15 @@
 use super::now_epoch_ms;
 use super::ports::DbChatPorts;
 use mio_agent::{AgentLoopError, AgentStepResult, HookEvent};
-use mio_llm::{ChatStreamRequest, HttpWireTrace, PromptMessage, SharedWireTrace, ToolDefinition};
+use mio_llm::{ChatStreamRequest, HttpWireTrace, PromptMessage, SharedWireTrace};
 use mio_model::{
-    classify_tool_port, flow_modules, flow_phase, flow_ports, resolve_model_thinking_extra_body,
+    flow_modules, flow_phase, flow_ports, resolve_model_thinking_extra_body,
     resolve_native_web_search, resolve_video_input, LiveViewDto, Modality, NetworkLogEntry,
-    PartPatch, RetryDto, ServerEvent, ToolAccess,
+    PartPatch, RetryDto, ServerEvent,
 };
 use mio_session::{FlowGuard, FlowMeta};
-use serde_json::{json, Map, Value};
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use serde_json::json;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -609,139 +609,6 @@ impl DbChatPorts {
             },
             wire.request_body,
         );
-    }
-
-    pub(super) fn active_tool_definitions(&self) -> Vec<ToolDefinition> {
-        let overrides = self.tool_descriptions.all();
-        let revealed = self.tool_reveal.revealed(&self.spec.session_id);
-        let mut defs = self.tools.definitions_filtered_with_revealed(
-            Some(&self.local_tools),
-            &revealed,
-            &overrides,
-        );
-        let mut seen: HashSet<String> = defs.iter().map(|d| d.name.clone()).collect();
-        for dto in self.mcp_runtime.snapshot().cached_tools {
-            let allowed = self
-                .local_tools
-                .iter()
-                .any(|g| g == &dto.group || g == &dto.name)
-                || revealed.iter().any(|r| r == &dto.name);
-            if !allowed {
-                continue;
-            }
-            if !seen.insert(dto.name.clone()) {
-                continue;
-            }
-            let description = overrides
-                .get(&dto.name)
-                .filter(|s| !s.trim().is_empty())
-                .cloned()
-                .unwrap_or(dto.description);
-            defs.push(ToolDefinition {
-                name: dto.name,
-                description,
-                input_schema: Value::Object(dto.input_schema),
-            });
-        }
-        defs
-    }
-
-    pub(super) async fn invoke_mcp_tool_if_present(
-        &self,
-        tool_name: &str,
-        args: &Map<String, Value>,
-        cancel: CancellationToken,
-    ) -> mio_tools::ToolResult {
-        let Some(dto) = self
-            .mcp_runtime
-            .snapshot()
-            .cached_tools
-            .into_iter()
-            .find(|t| t.name == tool_name)
-        else {
-            return mio_tools::ToolResult::err(format!("未找到工具：{tool_name}"));
-        };
-        let server_id = dto.group.clone();
-        let mcp_port = classify_tool_port(&format!("mcp__{server_id}__{tool_name}"));
-        let mcp_sub = format!("mcp.{server_id}");
-        let display = format!(
-            "MCP({server_id}) {tool_name} {}",
-            serde_json::to_string(args).unwrap_or_default()
-        );
-        let mut guard_flow = self.trace.flow.begin_meta(
-            flow_modules::TOOLS,
-            flow_modules::GUARD,
-            format!("权限校验 · {tool_name}"),
-            FlowMeta {
-                session_id: Some(&self.spec.session_id),
-                parent_session_id: self.parent_session_id.as_deref(),
-                run_id: Some(&self.spec.run_id),
-                from_port: Some(&mcp_port),
-                to_port: Some(flow_ports::GUARD_APPROVAL),
-                sub_target: Some("approval"),
-                ..FlowMeta::default()
-            },
-        );
-        guard_flow.mark_waiting(&format!("等待权限裁决 · {tool_name}"), None);
-        if let Err(denied) = self
-            .interactions
-            .check_and_approve(
-                &self.spec.session_id,
-                tool_name,
-                ToolAccess::Unknown,
-                display,
-                None,
-                cancel,
-            )
-            .await
-        {
-            guard_flow.finish_deny(Some(&format!("拒绝 · {tool_name}")), &denied);
-            return mio_tools::ToolResult::err(denied);
-        }
-        guard_flow.finish_ok(Some(&format!("放行 · {tool_name}")), None, None);
-        let sid_lookup = server_id.clone();
-        let server_opt = self
-            .db
-            .run_blocking(move |d| d.get_mcp_server(&sid_lookup))
-            .await
-            .ok()
-            .flatten();
-        let Some(server) = server_opt else {
-            return mio_tools::ToolResult::err(format!("MCP 服务 '{server_id}' 不存在。"));
-        };
-        let exec_flow = self.trace.flow.begin_meta(
-            flow_modules::TOOLS,
-            flow_modules::RUNTIME,
-            format!("执行 MCP · {tool_name}"),
-            FlowMeta {
-                session_id: Some(&self.spec.session_id),
-                parent_session_id: self.parent_session_id.as_deref(),
-                run_id: Some(&self.spec.run_id),
-                from_port: Some(flow_ports::TOOLS_EXEC),
-                to_port: Some(&mcp_port),
-                sub_target: Some(&mcp_sub),
-                ..FlowMeta::default()
-            },
-        );
-        match self.mcp_runtime.call_app_tool(&server, tool_name, args).await {
-            Ok(val) => {
-                let text = match val {
-                    Value::String(s) => s,
-                    other => serde_json::to_string(&other).unwrap_or_default(),
-                };
-                exec_flow.finish_ok(
-                    Some(&format!("{tool_name} 完成")),
-                    Some(text.len() as i64),
-                    None,
-                );
-                mio_tools::ToolResult::ok(text)
-            }
-            Err(err) => {
-                let msg = format!("MCP 工具调用失败：{err}");
-                exec_flow.finish_err(Some(&format!("{tool_name} 异常")), &msg);
-                mio_tools::ToolResult::err(msg)
-            }
-        }
     }
 
     pub(super) fn emit_patches(&self, patches: Vec<PartPatch>) {

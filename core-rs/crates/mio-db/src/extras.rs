@@ -54,13 +54,23 @@ pub fn upsert_automation_task(conn: &Connection, task: &AutomationTask) -> Resul
         .unwrap_or_else(|_| "{\"fields\":{}}".into());
     let baseline_json = serde_json::to_string(&meta).unwrap_or_else(|_| "{}".into());
 
+    let config_base_scope = if task.anchor_type.eq_ignore_ascii_case("SESSION") {
+        "SESSION"
+    } else {
+        "GLOBAL"
+    };
+    let config_base_owner_id = if config_base_scope == "SESSION" {
+        task.anchor_id.as_str()
+    } else {
+        ""
+    };
     let tx = conn.unchecked_transaction()?;
     tx.execute(
         "INSERT INTO automation_tasks (
             id, title, kind, enabled, triggers_json, anchor_type, anchor_id, execution,
             config_base_scope, config_base_owner_id, recurring, max_runs,
             created_at, updated_at, next_fire_at, last_run_at, run_count, consecutive_misses
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'GLOBAL', '', ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)
          ON CONFLICT(id) DO UPDATE SET
             title=excluded.title,
             kind=excluded.kind,
@@ -69,6 +79,8 @@ pub fn upsert_automation_task(conn: &Connection, task: &AutomationTask) -> Resul
             anchor_type=excluded.anchor_type,
             anchor_id=excluded.anchor_id,
             execution=excluded.execution,
+            config_base_scope=excluded.config_base_scope,
+            config_base_owner_id=excluded.config_base_owner_id,
             recurring=excluded.recurring,
             max_runs=excluded.max_runs,
             updated_at=excluded.updated_at,
@@ -85,6 +97,8 @@ pub fn upsert_automation_task(conn: &Connection, task: &AutomationTask) -> Resul
             task.anchor_type,
             task.anchor_id,
             exec_str,
+            config_base_scope,
+            config_base_owner_id,
             i64::from(task.recurring),
             task.max_runs,
             task.created_at,
@@ -340,4 +354,133 @@ pub fn upsert_video_task(
 pub fn delete_video_task(conn: &Connection, id: &str) -> Result<(), DbError> {
     conn.execute("DELETE FROM video_task WHERE id = ?1", params![id])?;
     Ok(())
+}
+
+/// 读取视频任务持久化的 `(profile_id, remote_id)`，供重启后恢复轮询或重试提交。
+pub fn get_video_task_meta(conn: &Connection, id: &str) -> Result<Option<(String, String)>, DbError> {
+    conn.query_row(
+        "SELECT profile, remote_id FROM video_task WHERE id = ?1",
+        params![id],
+        |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+    )
+    .optional()
+    .map_err(Into::into)
+}
+
+/// 更新视频任务远端句柄、阶段、尺寸与重试进度。
+#[allow(clippy::too_many_arguments)]
+pub fn update_video_task_progress(
+    conn: &Connection,
+    id: &str,
+    remote_id: Option<&str>,
+    phase: &str,
+    detail: &str,
+    updated: i64,
+    duration_ms: i64,
+    width: i32,
+    height: i32,
+    attempts: i32,
+    next_at: Option<i64>,
+) -> Result<(), DbError> {
+    conn.execute(
+        "UPDATE video_task
+         SET remote_id = COALESCE(?2, remote_id),
+             phase = ?3,
+             detail = ?4,
+             updated = ?5,
+             duration_ms = ?6,
+             width = ?7,
+             height = ?8,
+             attempts = ?9,
+             next_at = ?10
+         WHERE id = ?1",
+        params![
+            id,
+            remote_id,
+            phase,
+            detail,
+            updated,
+            duration_ms,
+            width,
+            height,
+            attempts,
+            next_at,
+        ],
+    )?;
+    Ok(())
+}
+
+// ── Automation Round Cursors (`automation_round_cursors`) ───────────────────
+
+/// 推进某自动化任务在指定会话的轮次游标；达到 `every` 轮时重置游标并返回 `true`。
+pub fn advance_automation_round_cursor(
+    conn: &Connection,
+    task_id: &str,
+    session_id: &str,
+    turn_marker: &str,
+    every: i32,
+) -> Result<bool, DbError> {
+    let threshold = every.max(1) as usize;
+    let existing: Option<String> = conn
+        .query_row(
+            "SELECT claimed_users FROM automation_round_cursors WHERE task_id = ?1 AND session_id = ?2",
+            params![task_id, session_id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let mut markers: Vec<String> = existing
+        .as_deref()
+        .and_then(|s| serde_json::from_str::<Vec<String>>(s).ok())
+        .unwrap_or_default();
+    if !turn_marker.is_empty() && !markers.iter().any(|m| m == turn_marker) {
+        markers.push(turn_marker.to_string());
+    }
+    let now = now_ms();
+    let triggered = markers.len() >= threshold;
+    let next_json = if triggered {
+        "[]".to_string()
+    } else {
+        serde_json::to_string(&markers).unwrap_or_else(|_| "[]".into())
+    };
+    conn.execute(
+        "INSERT INTO automation_round_cursors (task_id, session_id, last_claimed_turn_at, claimed_users)
+         VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT(task_id, session_id) DO UPDATE SET
+            last_claimed_turn_at=excluded.last_claimed_turn_at,
+            claimed_users=excluded.claimed_users",
+        params![task_id, session_id, now, next_json],
+    )?;
+    Ok(triggered)
+}
+
+// ── Run Terminal Persistence (`run_terminal`) ────────────────────────────────
+
+pub fn save_run_terminal(
+    conn: &Connection,
+    run: &mio_model::RunViewDto,
+) -> Result<(), DbError> {
+    let payload = serde_json::to_string(run).unwrap_or_else(|_| "{}".into());
+    conn.execute(
+        "INSERT INTO run_terminal (run_id, session_id, state, payload)
+         VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT(run_id) DO UPDATE SET
+            state=excluded.state,
+            payload=excluded.payload",
+        params![run.run_id, run.session_id, run.state, payload],
+    )?;
+    Ok(())
+}
+
+pub fn get_run_terminal(
+    conn: &Connection,
+    run_id: &str,
+) -> Result<Option<mio_model::RunViewDto>, DbError> {
+    let raw: Option<String> = conn
+        .query_row(
+            "SELECT payload FROM run_terminal WHERE run_id = ?1",
+            params![run_id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok(raw.and_then(|s| serde_json::from_str(&s).ok()))
 }

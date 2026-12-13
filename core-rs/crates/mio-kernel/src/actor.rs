@@ -1,3 +1,4 @@
+use crate::automation::AutomationStore;
 use crate::context_view_tools::{ContextViewStore, ToolOutputSpillStore};
 use crate::job_goal_tools::GoalStore;
 use crate::knowledge_ops::KnowledgePipeline;
@@ -13,10 +14,11 @@ use mio_model::{
     message_source, ChatMessagePart, PendingMessageDto, RunSource, RunViewDto, ServerEvent,
     SessionSnapshotDto,
 };
+use mio_plugin::{NodeJsSandbox, PluginStore};
 use mio_session::SessionTraceStore;
 use mio_tools::{
-    InteractionHub, SkillStore, ToolDescriptionStore, ToolRegistry, ToolRevealRegistry,
-    WorkspaceStore,
+    InteractionHub, JsSandboxBackend, SkillStore, ToolDescriptionStore, ToolRegistry,
+    ToolRevealRegistry, WorkEnvStore, WorkspaceStore,
 };
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -106,6 +108,7 @@ pub struct SessionActor {
     tool_descriptions: ToolDescriptionStore,
     interactions: Arc<InteractionHub>,
     workspaces: Arc<WorkspaceStore>,
+    workenvs: Arc<WorkEnvStore>,
     skills: Arc<SkillStore>,
     knowledge_pipeline: KnowledgePipeline,
     memory: MemoryStore,
@@ -113,6 +116,11 @@ pub struct SessionActor {
     trace: SessionTraceStore,
     hooks: AgentHookBus,
     mcp_runtime: McpRuntimeManager,
+    plugins: Arc<PluginStore>,
+    sandbox: NodeJsSandbox,
+    platform_sandbox: Option<Arc<dyn JsSandboxBackend>>,
+    automations: AutomationStore,
+    round_auto_tx: mpsc::UnboundedSender<(String, String)>,
     user_profile: UserProfileStore,
     inbox: SessionInbox,
     live_state: Arc<Mutex<ActiveReplyState>>,
@@ -137,6 +145,7 @@ impl SessionActor {
         tool_descriptions: ToolDescriptionStore,
         interactions: Arc<InteractionHub>,
         workspaces: Arc<WorkspaceStore>,
+        workenvs: Arc<WorkEnvStore>,
         skills: Arc<SkillStore>,
         knowledge_pipeline: KnowledgePipeline,
         memory: MemoryStore,
@@ -144,6 +153,11 @@ impl SessionActor {
         trace: SessionTraceStore,
         hooks: AgentHookBus,
         mcp_runtime: McpRuntimeManager,
+        plugins: Arc<PluginStore>,
+        sandbox: NodeJsSandbox,
+        platform_sandbox: Option<Arc<dyn JsSandboxBackend>>,
+        automations: AutomationStore,
+        round_auto_tx: mpsc::UnboundedSender<(String, String)>,
         user_profile: UserProfileStore,
     ) -> mpsc::Sender<SessionCommand> {
         let (tx, rx) = mpsc::channel(64);
@@ -164,6 +178,7 @@ impl SessionActor {
             tool_descriptions,
             interactions,
             workspaces,
+            workenvs,
             skills,
             knowledge_pipeline,
             memory,
@@ -171,6 +186,11 @@ impl SessionActor {
             trace,
             hooks,
             mcp_runtime,
+            plugins,
+            sandbox,
+            platform_sandbox,
+            automations,
+            round_auto_tx,
             user_profile,
             inbox: SessionInbox::new(),
             live_state: Arc::new(Mutex::new(ActiveReplyState::default())),
@@ -324,13 +344,21 @@ impl SessionActor {
                     let _ = reply.send(snap);
                 }
                 SessionCommand::RunFinished { run_id, outcome } => {
+                    let mut finished_source = RunSource::User;
+                    let mut terminal_rec: Option<RunViewDto> = None;
                     if let Ok(mut runs) = self.runs.lock() {
                         if let Some(rec) = runs.get_mut(&run_id) {
                             rec.state = outcome.state.to_string();
-                            rec.result_message_id = outcome.result_message_id;
-                            rec.failure_code = outcome.failure_code;
+                            rec.result_message_id = outcome.result_message_id.clone();
+                            rec.failure_code = outcome.failure_code.clone();
+                            finished_source = rec.source;
+                            terminal_rec = Some(rec.clone());
                         }
                     }
+                    if let Some(rec) = terminal_rec {
+                        let _ = self.db.save_run_terminal(&rec);
+                    }
+                    self.automations.clear_active_run(&self.session_id);
                     if self
                         .active_run
                         .as_ref()
@@ -338,6 +366,17 @@ impl SessionActor {
                         .unwrap_or(false)
                     {
                         self.active_run = None;
+                    }
+                    // 非定时触发回合完成时，推进所有匹配的 ROUNDS 自动化游标并派发到期任务
+                    if outcome.state == "COMPLETED" && finished_source != RunSource::Schedule {
+                        let due = self
+                            .automations
+                            .on_session_turn_completed(&self.session_id, &run_id);
+                        for task in due {
+                            let _ = self
+                                .round_auto_tx
+                                .send((task.id, self.session_id.clone()));
+                        }
                     }
 
                     // 未被用户硬停止时，优先拉起排队回合；若无排队且存在活跃长期目标则自动续跑下一轮
@@ -432,6 +471,7 @@ impl SessionActor {
             tool_descriptions: self.tool_descriptions.clone(),
             interactions: self.interactions.clone(),
             workspaces: self.workspaces.clone(),
+            workenvs: self.workenvs.clone(),
             skills: self.skills.clone(),
             knowledge_pipeline: self.knowledge_pipeline.clone(),
             memory: self.memory.clone(),
@@ -439,6 +479,9 @@ impl SessionActor {
             trace: self.trace.clone(),
             hooks: self.hooks.clone(),
             mcp_runtime: self.mcp_runtime.clone(),
+            plugins: self.plugins.clone(),
+            sandbox: self.sandbox.clone(),
+            platform_sandbox: self.platform_sandbox.clone(),
             user_profile: self.user_profile.clone(),
         };
         let self_tx = self.self_tx.clone();

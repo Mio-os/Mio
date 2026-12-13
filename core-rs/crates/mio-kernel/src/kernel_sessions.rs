@@ -155,6 +155,32 @@ impl AgentKernel {
             .ok()
             .flatten()
             .unwrap_or_else(|| serde_json::json!({}));
+        let we_id = cfg
+            .get("workenvId")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .unwrap_or("")
+            .to_string();
+        if !we_id.is_empty() {
+            if let Some(env) = self.workenvs.get(&we_id) {
+                let ext = self.workenvs.extension(&env.id).unwrap_or_default();
+                let storage = match env.kind {
+                    mio_model::WorkEnvKind::HostDirect => "SHARED",
+                    mio_model::WorkEnvKind::HostSandbox | mio_model::WorkEnvKind::AndroidProot => {
+                        "SANDBOX"
+                    }
+                }
+                .to_string();
+                return mio_model::PermissionEnvironmentDto {
+                    workspace_id: env.id.clone(),
+                    storage,
+                    external_path: env.host_path.clone(),
+                    native_shell: ext.native_shell,
+                    binding_id: env.id,
+                    workspace_path: env.host_path,
+                };
+            }
+        }
         let ws_id = cfg
             .get("workspaceId")
             .and_then(|v| v.as_str())
@@ -287,6 +313,7 @@ impl AgentKernel {
             self.tool_descriptions.clone(),
             self.interactions.clone(),
             self.workspaces.clone(),
+            self.workenvs.clone(),
             self.skills.clone(),
             self.knowledge_pipeline.clone(),
             self.memory.clone(),
@@ -294,6 +321,11 @@ impl AgentKernel {
             self.trace.clone(),
             self.hooks.clone(),
             self.mcp_runtime.clone(),
+            self.plugins.clone(),
+            self.sandbox.clone(),
+            self.platform.js_sandbox.clone(),
+            self.automations.clone(),
+            self.round_auto_tx.clone(),
             self.user_profile.clone(),
         );
         map.insert(session_id.to_string(), tx.clone());

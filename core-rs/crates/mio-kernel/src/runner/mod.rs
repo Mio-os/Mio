@@ -1,5 +1,6 @@
 //! 聊天回合执行器入口：管理回合生命周期、取消非中断半成品落盘与实时 LiveState。
 
+mod ext_tools;
 mod flow_probes;
 mod ports;
 mod stream;
@@ -22,10 +23,11 @@ use mio_model::{
     flow_modules, flow_phase, flow_ports, invalidate_scopes, message_source, ChatMessagePart,
     GenerationStats, LiveViewDto, ServerEvent, WireTokenUsage,
 };
+use mio_plugin::{NodeJsSandbox, PluginStore};
 use mio_session::{FlowMeta, SessionTraceStore};
 use mio_tools::{
-    InteractionHub, SkillStore, ToolDescriptionStore, ToolRegistry, ToolRevealRegistry,
-    WorkspaceStore,
+    InteractionHub, JsSandboxBackend, SkillStore, ToolDescriptionStore, ToolRegistry,
+    ToolRevealRegistry, WorkEnvStore, WorkspaceStore,
 };
 use ports::DbChatPorts;
 use target::resolve_turn_target;
@@ -85,6 +87,7 @@ pub struct ChatTurnRunner {
     pub tool_descriptions: ToolDescriptionStore,
     pub interactions: Arc<InteractionHub>,
     pub workspaces: Arc<WorkspaceStore>,
+    pub workenvs: Arc<WorkEnvStore>,
     pub skills: Arc<SkillStore>,
     pub knowledge_pipeline: KnowledgePipeline,
     pub memory: MemoryStore,
@@ -92,6 +95,9 @@ pub struct ChatTurnRunner {
     pub trace: SessionTraceStore,
     pub hooks: AgentHookBus,
     pub mcp_runtime: McpRuntimeManager,
+    pub plugins: Arc<PluginStore>,
+    pub sandbox: NodeJsSandbox,
+    pub platform_sandbox: Option<Arc<dyn JsSandboxBackend>>,
     pub user_profile: UserProfileStore,
 }
 
@@ -260,12 +266,35 @@ impl ChatTurnRunner {
         let shared_applier = Arc::new(Mutex::new(RoundStreamApplier::new(Vec::new())));
         let committed_message_id = Arc::new(Mutex::new(None::<String>));
 
-        let workspace_root = resolved
-            .workspace_cwd
+        // 解析 WorkEnv 绑定优先于普通 workspace，同步读取 WorkEnvExtension（nativeShell 开关）
+        let bound_workenv = resolved
+            .workenv_id
             .as_deref()
-            .filter(|p| !p.trim().is_empty() && p.trim() != "/workspace")
-            .map(std::path::PathBuf::from)
+            .and_then(|wid| self.workenvs.get(wid));
+        let native_shell_allowed = bound_workenv
+            .as_ref()
+            .map(|env| {
+                self.workenvs
+                    .extension(&env.id)
+                    .map(|ext| ext.native_shell)
+                    .unwrap_or(false)
+            })
+            .unwrap_or(true);
+        let workspace_root = bound_workenv
+            .as_ref()
+            .and_then(|env| {
+                let p = env.host_path.trim();
+                (!p.is_empty()).then(|| std::path::PathBuf::from(p))
+            })
             .filter(|p| p.is_dir())
+            .or_else(|| {
+                resolved
+                    .workspace_cwd
+                    .as_deref()
+                    .filter(|p| !p.trim().is_empty() && p.trim() != "/workspace")
+                    .map(std::path::PathBuf::from)
+                    .filter(|p| p.is_dir())
+            })
             .unwrap_or_else(|| {
                 self.workspaces
                     .resolve_dir(resolved.workspace_id.as_deref())
@@ -296,12 +325,16 @@ impl ChatTurnRunner {
             trace: self.trace.clone(),
             hooks: self.hooks.clone(),
             mcp_runtime: self.mcp_runtime.clone(),
+            plugins: self.plugins.clone(),
+            sandbox: self.sandbox.clone(),
+            platform_sandbox: self.platform_sandbox.clone(),
             user_profile: self.user_profile.clone(),
             local_tools: resolved.local_tools.clone(),
             knowledge_base_id: resolved.knowledge_base_id.clone(),
             effective_config: resolved.effective_config.clone(),
             workspace_id: resolved.workspace_id.clone(),
             workspace_root,
+            native_shell_allowed,
             applier: shared_applier.clone(),
             committed_message_id: committed_message_id.clone(),
         };

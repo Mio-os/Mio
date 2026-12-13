@@ -1,14 +1,19 @@
 //! MCP 运行时探测、缓存快照与 OAuth 2.1 协调器（严格对齐 JVM `RuntimeSyncRoutes.kt` `/mcp-runtime/*`）。
 
+use crate::mcp_oauth::{
+    build_authorize_url, discover_metadata, exchange_code, generate_pkce, register_client,
+    resolve_fresh_access_token, PendingOAuthSession,
+};
 use crate::node_stores::ToolSettingsStore;
 use mio_model::{
     McpAppResourceDto, McpOAuthCallbackResponseDto, McpOAuthStateDto, McpRuntimeSnapshotDto,
     McpServer, McpServerStatusDto, ToolAccess, ToolDefinitionDto,
 };
-use mio_tools::McpClient;
+use mio_tools::{McpCallOptions, McpClient, ToolResult};
 use serde_json::{Map, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 #[derive(Default)]
 struct McpRuntimeInner {
@@ -20,16 +25,58 @@ struct McpRuntimeInner {
 #[derive(Clone)]
 pub struct McpRuntimeManager {
     client: Arc<McpClient>,
+    http: reqwest::Client,
     tool_settings: ToolSettingsStore,
     inner: Arc<Mutex<McpRuntimeInner>>,
+    pending_oauth: Arc<Mutex<HashMap<String, PendingOAuthSession>>>,
 }
 
 impl McpRuntimeManager {
     pub fn new(client: Arc<McpClient>, tool_settings: ToolSettingsStore) -> Self {
+        let http = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(15))
+            .timeout(Duration::from_secs(20))
+            .build()
+            .expect("failed to build MCP OAuth HTTP client");
         Self {
             client,
+            http,
             tool_settings,
             inner: Arc::new(Mutex::new(McpRuntimeInner::default())),
+            pending_oauth: Arc::new(Mutex::new(HashMap::new())),
+        }
+    }
+
+    async fn call_options_for(&self, server_id: &str) -> McpCallOptions {
+        let settings = self.tool_settings.get();
+        let is_long = settings
+            .mcp_long_task_server_ids
+            .iter()
+            .any(|id| id == server_id);
+        let timeout = Some(if is_long {
+            Duration::from_secs(300)
+        } else {
+            Duration::from_secs(60)
+        });
+        let bearer_token = if let Some(raw_tok) = settings.mcp_o_auth_tokens.get(server_id) {
+            if let Some((access, maybe_updated)) =
+                resolve_fresh_access_token(&self.http, raw_tok).await
+            {
+                if let Some(updated_json) = maybe_updated {
+                    let _ = self
+                        .tool_settings
+                        .set_mcp_oauth_token(server_id, Some(&updated_json));
+                }
+                Some(access)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        McpCallOptions {
+            bearer_token,
+            timeout,
         }
     }
 
@@ -60,7 +107,8 @@ impl McpRuntimeManager {
             mio_model::McpTransport::Sse => Some("LEGACY_SSE".to_string()),
             mio_model::McpTransport::Stdio => None,
         };
-        match self.client.list_tools(server).await {
+        let opts = self.call_options_for(&server.id).await;
+        match self.client.list_tools_with_options(server, &opts).await {
             Ok(raw_tools) => {
                 let dtos: Vec<ToolDefinitionDto> = raw_tools
                     .into_iter()
@@ -97,8 +145,11 @@ impl McpRuntimeManager {
                 g.cached_tools.insert(server.id.clone(), dtos.clone());
                 Ok(dtos)
             }
-            Err(err) => {
-                let auth_required = err.contains("401") || err.to_ascii_lowercase().contains("unauthorized");
+            Err(rpc_err) => {
+                let auth_required = rpc_err.status == Some(401)
+                    || rpc_err.www_authenticate.is_some()
+                    || rpc_err.message.contains("401")
+                    || rpc_err.message.to_ascii_lowercase().contains("unauthorized");
                 let mut g = self.inner.lock().unwrap();
                 g.connection_states
                     .insert(server.id.clone(), "Failed".to_string());
@@ -110,11 +161,11 @@ impl McpRuntimeManager {
                         server_name: Some(server.name.clone()),
                         supports_tasks: false,
                         auth_required,
-                        auth_challenge: None,
-                        error_message: Some(err.clone()),
+                        auth_challenge: rpc_err.www_authenticate.clone(),
+                        error_message: Some(rpc_err.message.clone()),
                     },
                 );
-                Err(err)
+                Err(rpc_err.message)
             }
         }
     }
@@ -125,6 +176,7 @@ impl McpRuntimeManager {
     }
 
     pub fn invalidate(&self, server_id: &str) {
+        self.client.invalidate_session(server_id);
         let mut g = self.inner.lock().unwrap();
         g.connection_states.remove(server_id);
         g.server_statuses.remove(server_id);
@@ -136,7 +188,11 @@ impl McpRuntimeManager {
         server: &McpServer,
         uri: &str,
     ) -> Result<McpAppResourceDto, String> {
-        self.client.read_resource(server, uri).await
+        let opts = self.call_options_for(&server.id).await;
+        self.client
+            .read_resource_with_options(server, uri, &opts)
+            .await
+            .map_err(Into::into)
     }
 
     pub async fn call_app_tool(
@@ -145,7 +201,25 @@ impl McpRuntimeManager {
         name: &str,
         arguments: &Map<String, Value>,
     ) -> Result<Value, String> {
-        self.client.call_app_tool(server, name, arguments).await
+        let opts = self.call_options_for(&server.id).await;
+        self.client
+            .call_app_tool_with_options(server, name, arguments, &opts)
+            .await
+            .map_err(Into::into)
+    }
+
+    /// 供 Agent 主循环执行 MCP 工具：正确解析 `isError` 标志并自动注入 OAuth Bearer 与长时任务超时。
+    pub async fn call_tool(
+        &self,
+        server: &McpServer,
+        name: &str,
+        arguments: &Map<String, Value>,
+    ) -> Result<ToolResult, String> {
+        let opts = self.call_options_for(&server.id).await;
+        self.client
+            .call_tool_with_options(server, name, arguments, &opts)
+            .await
+            .map_err(Into::into)
     }
 
     pub fn oauth_state(&self) -> McpOAuthStateDto {
@@ -154,64 +228,114 @@ impl McpRuntimeManager {
         }
     }
 
-    pub fn start_oauth(&self, server: &McpServer, www_authenticate: Option<&str>) -> Result<String, String> {
+    /// RFC 9728 / RFC 8414 元数据发现 + RFC 7591 动态客户端注册 + PKCE S256 授权 URL 生成。
+    pub async fn start_oauth(
+        &self,
+        server: &McpServer,
+        www_authenticate: Option<&str>,
+    ) -> Result<String, String> {
         let base = server.url.trim().trim_end_matches('/');
         if base.is_empty() {
             return Err("MCP OAuth 需要有效的 HTTP 服务器 URL".to_string());
         }
-        let hint = www_authenticate.unwrap_or("").trim();
-        if let Some(rest) = hint.split("authorization_uri=\"").nth(1) {
-            if let Some(uri) = rest.split('"').next() {
-                if !uri.is_empty() {
-                    return Ok(uri.to_string());
-                }
-            }
-        }
-        Ok(format!("{base}/authorize?client_id=mio&state={}", server.id))
+        let meta = discover_metadata(&self.http, base, www_authenticate).await?;
+        let client_id = if let Some(ref reg_url) = meta.registration_endpoint {
+            register_client(&self.http, reg_url).await?
+        } else {
+            "mio".to_string()
+        };
+        let pkce = generate_pkce();
+        let authorize_url = build_authorize_url(&meta, &client_id, &pkce)?;
+        self.pending_oauth.lock().unwrap().insert(
+            pkce.state.clone(),
+            PendingOAuthSession {
+                server_id: server.id.clone(),
+                token_endpoint: meta.token_endpoint,
+                client_id,
+                code_verifier: pkce.verifier,
+                resource: meta.resource,
+            },
+        );
+        Ok(authorize_url)
     }
 
-    pub fn handle_oauth_callback(&self, uri: &str) -> McpOAuthCallbackResponseDto {
-        let query = uri.split_once('?').map(|(_, q)| q).unwrap_or("");
-        let mut server_id = None;
-        let mut code = None;
-        let mut error = None;
-        for pair in query.split('&') {
-            if let Some((k, v)) = pair.split_once('=') {
-                match k {
-                    "state" => server_id = Some(v.to_string()),
-                    "code" => code = Some(v.to_string()),
-                    "error" => error = Some(v.to_string()),
-                    _ => {}
-                }
+    /// 处理 OAuth 回调：校验 PKCE `state`，向 `token_endpoint` 换取真实 `access_token` 并加密落盘。
+    pub async fn handle_oauth_callback(&self, uri: &str) -> McpOAuthCallbackResponseDto {
+        let Ok(parsed) = reqwest::Url::parse(uri) else {
+            return McpOAuthCallbackResponseDto {
+                handled: false,
+                server_id: None,
+                success: false,
+                error_message: Some("无效的 OAuth 回调 URI".to_string()),
+            };
+        };
+        let mut state_param = None;
+        let mut code_param = None;
+        let mut err_param = None;
+        let mut err_desc = None;
+        for (k, v) in parsed.query_pairs() {
+            match k.as_ref() {
+                "state" => state_param = Some(v.into_owned()),
+                "code" => code_param = Some(v.into_owned()),
+                "error" => err_param = Some(v.into_owned()),
+                "error_description" => err_desc = Some(v.into_owned()),
+                _ => {}
             }
         }
-        if let Some(err) = error {
+        let pending = state_param
+            .as_deref()
+            .and_then(|st| self.pending_oauth.lock().unwrap().remove(st));
+        if let Some(err) = err_param {
+            let msg = err_desc
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or(err);
             return McpOAuthCallbackResponseDto {
                 handled: true,
-                server_id,
+                server_id: pending.map(|p| p.server_id),
                 success: false,
-                error_message: Some(err),
+                error_message: Some(msg),
             };
         }
-        if let (Some(sid), Some(tok)) = (server_id.clone(), code) {
-            let token_json = serde_json::json!({ "access_token": tok }).to_string();
-            let _ = self.tool_settings.set_mcp_oauth_token(&sid, Some(&token_json));
+        let Some(session) = pending else {
             return McpOAuthCallbackResponseDto {
                 handled: true,
-                server_id: Some(sid),
-                success: true,
-                error_message: None,
+                server_id: None,
+                success: false,
+                error_message: Some("OAuth state 无效或已过期，请重新发起授权".to_string()),
             };
-        }
-        McpOAuthCallbackResponseDto {
-            handled: false,
-            server_id: None,
-            success: false,
-            error_message: None,
+        };
+        let Some(code) = code_param.filter(|s| !s.trim().is_empty()) else {
+            return McpOAuthCallbackResponseDto {
+                handled: true,
+                server_id: Some(session.server_id),
+                success: false,
+                error_message: Some("OAuth 回调缺少授权码 code".to_string()),
+            };
+        };
+        match exchange_code(&self.http, &session, &code).await {
+            Ok(token_val) => {
+                let token_json = serde_json::to_string(&token_val).unwrap_or_default();
+                let _ = self
+                    .tool_settings
+                    .set_mcp_oauth_token(&session.server_id, Some(&token_json));
+                McpOAuthCallbackResponseDto {
+                    handled: true,
+                    server_id: Some(session.server_id),
+                    success: true,
+                    error_message: None,
+                }
+            }
+            Err(e) => McpOAuthCallbackResponseDto {
+                handled: true,
+                server_id: Some(session.server_id),
+                success: false,
+                error_message: Some(e),
+            },
         }
     }
 
     pub fn clear_oauth(&self, server_id: &str) {
+        self.client.invalidate_session(server_id);
         let _ = self.tool_settings.set_mcp_oauth_token(server_id, None);
     }
 }

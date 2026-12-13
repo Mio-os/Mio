@@ -8,16 +8,20 @@ pub mod bootstrap;
 pub mod compressor;
 pub mod context_view_tools;
 pub mod creation;
+pub mod creation_http;
 pub mod creation_profiles;
+pub mod creation_workers;
 pub mod job_goal_tools;
 mod kernel_ops;
 mod kernel_sessions;
 pub mod knowledge_ops;
+pub mod mcp_oauth;
 pub mod mcp_runtime;
 pub mod media;
 pub mod memory_extractor;
 pub mod node_helpers;
 pub mod node_stores;
+pub mod plugin_bridge;
 pub mod r2_media;
 pub mod runner;
 pub mod schedule_tools;
@@ -63,6 +67,8 @@ use std::sync::{Arc, Mutex, OnceLock, Weak};
 use tokio::sync::{broadcast, mpsc, Mutex as AsyncMutex};
 use uuid::Uuid;
 
+type RoundAutoRx = Arc<Mutex<Option<mpsc::UnboundedReceiver<(String, String)>>>>;
+
 /// 无头运行内核总控门面（零全局运行锁，所有会话各自在独立 Tokio Actor 中运行）。
 #[derive(Clone)]
 pub struct AgentKernel {
@@ -106,6 +112,8 @@ pub struct AgentKernel {
     tool_settings: ToolSettingsStore,
     attachments: AttachmentDocumentStore,
     backup_cancel: Arc<std::sync::atomic::AtomicBool>,
+    round_auto_tx: mpsc::UnboundedSender<(String, String)>,
+    round_auto_rx: RoundAutoRx,
 }
 
 impl AgentKernel {
@@ -214,6 +222,7 @@ impl AgentKernel {
             db.clone(),
             llm.clone(),
             media.clone(),
+            r2_media.clone(),
             data_dir.join("creation_tasks.json"),
         );
         let knowledge_pipeline =
@@ -241,7 +250,16 @@ impl AgentKernel {
         let tool_settings = ToolSettingsStore::open_with_cipher(&data_dir, db.cipher().clone());
         let attachments = AttachmentDocumentStore::open(&data_dir);
         let backup_cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let creation_profiles = CreationProfileStore::open(&data_dir, db.clone(), llm.clone());
+        let (round_auto_tx, round_auto_rx_raw) = mpsc::unbounded_channel();
+        let round_auto_rx = Arc::new(Mutex::new(Some(round_auto_rx_raw)));
+        let creation_profiles = CreationProfileStore::open(
+            &data_dir,
+            db.clone(),
+            llm.clone(),
+            media.clone(),
+            r2_media.clone(),
+            events_tx.clone(),
+        );
         let mcp_runtime = McpRuntimeManager::new(mcp.clone(), tool_settings.clone());
         let workenvs = Arc::new(WorkEnvStore::open(
             &data_dir,
@@ -255,6 +273,12 @@ impl AgentKernel {
         let goals = GoalStore::new(events_tx.clone());
 
         let hooks = AgentHookBus::new();
+        hooks.register(Arc::new(plugin_bridge::PluginHookDispatcher::new(
+            db.clone(),
+            plugins.clone(),
+            sandbox.clone(),
+            platform.js_sandbox.clone(),
+        )));
         {
             let hook_events_tx = events_tx.clone();
             let hook_trace = trace.clone();
@@ -377,6 +401,7 @@ impl AgentKernel {
         let reg_weak_for_search = reg_weak.clone();
         let desc_for_search = tool_descriptions.clone();
         let mcp_for_search = mcp_runtime.clone();
+        let plug_for_search = plugins.clone();
         registry.register(Arc::new(SearchToolsTool::new(
             Arc::new(move || {
                 let Some(strong) = reg_weak_for_search.get().and_then(Weak::upgrade) else {
@@ -388,6 +413,14 @@ impl AgentKernel {
                     .into_iter()
                     .zip(strong.definitions_filtered(None, &overrides))
                     .collect();
+                for dto in plugin_bridge::plugin_tool_catalog(&plug_for_search) {
+                    let def = mio_llm::ToolDefinition {
+                        name: dto.name.clone(),
+                        description: dto.description.clone(),
+                        input_schema: serde_json::Value::Object(dto.input_schema.clone()),
+                    };
+                    pairs.push((dto, def));
+                }
                 for dto in mcp_for_search.snapshot().cached_tools {
                     let def = mio_llm::ToolDefinition {
                         name: dto.name.clone(),
@@ -470,6 +503,8 @@ impl AgentKernel {
             let u_tset = tool_settings.clone();
             let u_att = attachments.clone();
             let u_bcancel = backup_cancel.clone();
+            let u_rtx = round_auto_tx.clone();
+            let u_rrx = round_auto_rx.clone();
             Arc::new(move || {
                 let tools = reg_w.get().and_then(Weak::upgrade)?;
                 Some(AgentKernel {
@@ -513,6 +548,8 @@ impl AgentKernel {
                     tool_settings: u_tset.clone(),
                     attachments: u_att.clone(),
                     backup_cancel: u_bcancel.clone(),
+                    round_auto_tx: u_rtx.clone(),
+                    round_auto_rx: u_rrx.clone(),
                 })
             })
         };
@@ -569,6 +606,8 @@ impl AgentKernel {
             tool_settings,
             attachments,
             backup_cancel,
+            round_auto_tx,
+            round_auto_rx,
         }
     }
 
@@ -732,7 +771,11 @@ impl AgentKernel {
     }
 
     pub fn get_run(&self, run_id: &str) -> Option<RunViewDto> {
-        self.runs.lock().ok().and_then(|m| m.get(run_id).cloned())
+        self.runs
+            .lock()
+            .ok()
+            .and_then(|m| m.get(run_id).cloned())
+            .or_else(|| self.db.get_run_terminal(run_id).ok().flatten())
     }
 
     pub fn next_run_id() -> String {

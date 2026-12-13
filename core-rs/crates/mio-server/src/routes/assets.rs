@@ -212,14 +212,29 @@ async fn list_regex_groups(State(state): State<Arc<AppState>>) -> Response {
     }
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CreateRegexGroupDto {
+    name: String,
+    #[serde(default)]
+    owner_assistant_id: Option<String>,
+}
+
 async fn create_regex_group(
     State(state): State<Arc<AppState>>,
-    Json(body): Json<NameDto>,
+    Json(body): Json<CreateRegexGroupDto>,
 ) -> Response {
     match state
         .kernel
         .db()
-        .run_blocking(move |db| db.create_regex_group(&body.name, None))
+        .run_blocking(move |db| {
+            let owner = body
+                .owner_assistant_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
+            db.create_regex_group(&body.name, owner)
+        })
         .await
     {
         Ok(id) => {

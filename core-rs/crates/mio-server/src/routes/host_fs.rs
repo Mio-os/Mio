@@ -131,6 +131,12 @@ fn resolve_base_dir(state: &AppState, workenv_id: &str) -> PathBuf {
     let trimmed = workenv_id.trim();
     let dir = if trimmed.is_empty() {
         state.kernel.workspaces().default_dir().to_path_buf()
+    } else if let Some(env) = state.kernel.workenvs().get(trimmed) {
+        if !env.host_path.trim().is_empty() {
+            PathBuf::from(env.host_path)
+        } else {
+            state.kernel.workspaces().resolve_dir(Some(trimmed))
+        }
     } else {
         state.kernel.workspaces().resolve_dir(Some(trimmed))
     };

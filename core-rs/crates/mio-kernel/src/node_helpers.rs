@@ -267,7 +267,8 @@ pub async fn vercel_gateway_query(
     query: Option<&str>,
     url: Option<&str>,
 ) -> VercelGatewayResponseDto {
-    if api_key.trim().is_empty() {
+    let key = api_key.trim();
+    if key.is_empty() {
         return VercelGatewayResponseDto {
             ok: false,
             text: String::new(),
@@ -275,45 +276,147 @@ pub async fn vercel_gateway_query(
             failure: Some("NOT_CONFIGURED".to_string()),
         };
     }
-    let prompt = if let Some(u) = url.filter(|s| !s.trim().is_empty()) {
-        format!("Fetch and summarize the main content of: {}", u.trim())
-    } else if let Some(q) = query.filter(|s| !s.trim().is_empty()) {
-        format!("Search the web and concisely summarize findings for: {}", q.trim())
-    } else {
+    if key.bytes().any(|b| !(b'!'..=b'~').contains(&b)) {
         return VercelGatewayResponseDto {
             ok: false,
             text: String::new(),
             source_urls: Vec::new(),
-            failure: Some("INVALID_RESPONSE".to_string()),
+            failure: Some("AUTHENTICATION".to_string()),
         };
-    };
+    }
+    // 1:1 对齐 JVM `VercelGatewayProtocol.kt`：使用 Vercel AI Gateway 的 `vercel:deepseek_search` / `vercel:deepseek_fetch` 服务端工具
+    let (tool_name, tool_type, input_key, instruction, value, is_search) =
+        if let Some(u) = url.map(str::trim).filter(|s| !s.is_empty()) {
+            (
+                "deepseek_fetch",
+                "vercel:deepseek_fetch",
+                "url",
+                "Read the provided URL and summarize the relevant page content. Preserve the source URL.",
+                u,
+                false,
+            )
+        } else if let Some(q) = query.map(str::trim).filter(|s| !s.is_empty()) {
+            (
+                "deepseek_search",
+                "vercel:deepseek_search",
+                "query",
+                "Search using the provided query. Summarize the findings and include genuine source URLs from the search results.",
+                q,
+                true,
+            )
+        } else {
+            return VercelGatewayResponseDto {
+                ok: false,
+                text: String::new(),
+                source_urls: Vec::new(),
+                failure: Some("INVALID_RESPONSE".to_string()),
+            };
+        };
 
+    let mut tool_cfg = serde_json::Map::new();
+    tool_cfg.insert(input_key.to_string(), serde_json::json!(value));
+    if is_search {
+        tool_cfg.insert("count".to_string(), serde_json::json!(5));
+    }
     let body = serde_json::json!({
-        "model": "perplexity/sonar",
-        "messages": [{ "role": "user", "content": prompt }]
+        "model": "alibaba/qwen3.7-flash",
+        "reasoning": { "effort": "none" },
+        "messages": [{
+            "role": "user",
+            "content": format!("{instruction}\n{input_key}: {value}")
+        }],
+        "tools": [{
+            "type": tool_type,
+            "config": serde_json::Value::Object(tool_cfg)
+        }],
+        "tool_choice": "required",
+        "max_tokens": 2048
     });
     match http
         .post("https://ai-gateway.vercel.sh/v1/chat/completions")
-        .bearer_auth(api_key.trim())
+        .bearer_auth(key)
         .json(&body)
-        .timeout(Duration::from_secs(20))
+        .timeout(Duration::from_secs(45))
         .send()
         .await
     {
         Ok(resp) if resp.status().is_success() => {
-            let v: serde_json::Value = resp.json().await.unwrap_or_default();
-            let text = v["choices"][0]["message"]["content"]
-                .as_str()
+            let Ok(v) = resp.json::<serde_json::Value>().await else {
+                return VercelGatewayResponseDto {
+                    ok: false,
+                    text: String::new(),
+                    source_urls: Vec::new(),
+                    failure: Some("INVALID_RESPONSE".to_string()),
+                };
+            };
+            if v.get("error").is_some_and(|e| !e.is_null()) {
+                return VercelGatewayResponseDto {
+                    ok: false,
+                    text: String::new(),
+                    source_urls: Vec::new(),
+                    failure: Some("UPSTREAM".to_string()),
+                };
+            }
+            let Some(msg) = v
+                .get("choices")
+                .and_then(|c| c.as_array())
+                .and_then(|a| a.first())
+                .and_then(|c| c.get("message"))
+            else {
+                return VercelGatewayResponseDto {
+                    ok: false,
+                    text: String::new(),
+                    source_urls: Vec::new(),
+                    failure: Some("INVALID_RESPONSE".to_string()),
+                };
+            };
+            let calls = msg.pointer("/provider_metadata/gateway/gatewayToolCalls");
+            let count = calls
+                .and_then(|c| c.as_i64())
+                .or_else(|| calls.and_then(|c| c.get(tool_name)).and_then(|n| n.as_i64()))
+                .or_else(|| calls.and_then(|c| c.get(tool_type)).and_then(|n| n.as_i64()));
+            if count.unwrap_or(0) <= 0 {
+                return VercelGatewayResponseDto {
+                    ok: false,
+                    text: String::new(),
+                    source_urls: Vec::new(),
+                    failure: Some("UNCONFIRMED_EXECUTION".to_string()),
+                };
+            }
+            let text = msg
+                .get("content")
+                .and_then(|c| c.as_str())
+                .map(str::trim)
                 .unwrap_or("")
                 .to_string();
-            let urls = v["citations"]
-                .as_array()
-                .map(|a| {
-                    a.iter()
-                        .filter_map(|x| x.as_str().map(ToString::to_string))
-                        .collect()
-                })
-                .unwrap_or_default();
+            if text.is_empty() {
+                return VercelGatewayResponseDto {
+                    ok: false,
+                    text: String::new(),
+                    source_urls: Vec::new(),
+                    failure: Some("INVALID_RESPONSE".to_string()),
+                };
+            }
+            let mut urls = Vec::new();
+            if let Some(anns) = msg.get("annotations").and_then(|a| a.as_array()) {
+                for ann in anns {
+                    if ann.get("type").and_then(|t| t.as_str()) == Some("url_citation") {
+                        if let Some(u) = ann
+                            .pointer("/url_citation/url")
+                            .and_then(|x| x.as_str())
+                            .map(str::trim)
+                            .filter(|s| {
+                                (s.starts_with("http://") || s.starts_with("https://"))
+                                    && !s.contains('@')
+                            })
+                        {
+                            if !urls.iter().any(|e| e == u) {
+                                urls.push(u.to_string());
+                            }
+                        }
+                    }
+                }
+            }
             VercelGatewayResponseDto {
                 ok: true,
                 text,

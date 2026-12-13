@@ -1,14 +1,55 @@
+use crate::mcp_transport::{
+    build_http_headers, extract_json_from_response, extract_rpc_result, extract_www_authenticate,
+    http_status_error, rpc_sse,
+};
 use crate::registry::{Tool, ToolCallContext, ToolResult};
 use async_trait::async_trait;
 use mio_llm::ToolDefinition;
 use mio_model::{McpServer, McpTransport, ToolAccess};
-use reqwest::header::{HeaderName, HeaderValue};
 use serde_json::{json, Map, Value};
+use std::collections::HashMap;
 use std::process::Stdio;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command;
+
+/// 单次 MCP 调用附加选项（OAuth Bearer 令牌与长时任务超时覆盖）。
+#[derive(Debug, Clone, Default)]
+pub struct McpCallOptions {
+    pub bearer_token: Option<String>,
+    pub timeout: Option<Duration>,
+}
+
+/// 带 HTTP 状态码与 `WWW-Authenticate` 挑战头的 MCP 错误。
+#[derive(Debug, Clone)]
+pub struct McpRpcError {
+    pub message: String,
+    pub status: Option<u16>,
+    pub www_authenticate: Option<String>,
+}
+
+impl McpRpcError {
+    pub fn plain(msg: impl Into<String>) -> Self {
+        Self {
+            message: msg.into(),
+            status: None,
+            www_authenticate: None,
+        }
+    }
+}
+
+impl std::fmt::Display for McpRpcError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl From<McpRpcError> for String {
+    fn from(e: McpRpcError) -> Self {
+        e.message
+    }
+}
 
 /// MCP 工具描述（来自 `tools/list` JSON-RPC 2.0 响应）。
 #[derive(Debug, Clone)]
@@ -18,10 +59,11 @@ pub struct McpRemoteTool {
     pub input_schema: Value,
 }
 
-/// 轻量全异步 MCP 客户端（支持 HTTP JSON-RPC 2.0 与 Stdio 子进程 JSON-RPC 2.0）。
+/// 轻量全异步 MCP 客户端（支持 Streamable HTTP、Legacy SSE 与 Stdio 子进程 JSON-RPC 2.0）。
 #[derive(Debug, Clone)]
 pub struct McpClient {
     http: reqwest::Client,
+    session_ids: Arc<Mutex<HashMap<String, String>>>,
 }
 
 impl Default for McpClient {
@@ -34,14 +76,33 @@ impl McpClient {
     pub fn new() -> Self {
         let http = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(15))
-            .timeout(Duration::from_secs(60))
+            .timeout(Duration::from_secs(300))
             .build()
             .expect("failed to build MCP HTTP client");
-        Self { http }
+        Self {
+            http,
+            session_ids: Arc::new(Mutex::new(HashMap::new())),
+        }
+    }
+
+    pub fn invalidate_session(&self, server_id: &str) {
+        if let Ok(mut g) = self.session_ids.lock() {
+            g.remove(server_id);
+        }
     }
 
     pub async fn list_tools(&self, server: &McpServer) -> Result<Vec<McpRemoteTool>, String> {
-        let resp = self.rpc(server, "tools/list", json!({})).await?;
+        self.list_tools_with_options(server, &McpCallOptions::default())
+            .await
+            .map_err(Into::into)
+    }
+
+    pub async fn list_tools_with_options(
+        &self,
+        server: &McpServer,
+        opts: &McpCallOptions,
+    ) -> Result<Vec<McpRemoteTool>, McpRpcError> {
+        let resp = self.rpc(server, "tools/list", json!({}), opts).await?;
         let arr = resp
             .get("tools")
             .and_then(Value::as_array)
@@ -79,34 +140,27 @@ impl McpClient {
         tool_name: &str,
         arguments: &Map<String, Value>,
     ) -> Result<ToolResult, String> {
+        self.call_tool_with_options(server, tool_name, arguments, &McpCallOptions::default())
+            .await
+            .map_err(Into::into)
+    }
+
+    pub async fn call_tool_with_options(
+        &self,
+        server: &McpServer,
+        tool_name: &str,
+        arguments: &Map<String, Value>,
+        opts: &McpCallOptions,
+    ) -> Result<ToolResult, McpRpcError> {
         let resp = self
             .rpc(
                 server,
                 "tools/call",
                 json!({ "name": tool_name, "arguments": Value::Object(arguments.clone()) }),
+                opts,
             )
             .await?;
-        let is_error = resp
-            .get("isError")
-            .and_then(Value::as_bool)
-            .unwrap_or(false);
-        let mut texts = Vec::new();
-        if let Some(content) = resp.get("content").and_then(Value::as_array) {
-            for part in content {
-                if let Some(t) = part.get("text").and_then(Value::as_str) {
-                    texts.push(t.to_string());
-                } else {
-                    texts.push(part.to_string());
-                }
-            }
-        } else {
-            texts.push(resp.to_string());
-        }
-        Ok(ToolResult {
-            text: texts.join("\n"),
-            is_error,
-            deliverables: Vec::new(),
-        })
+        Ok(parse_tool_call_result(&resp))
     }
 
     pub async fn read_resource(
@@ -114,8 +168,19 @@ impl McpClient {
         server: &McpServer,
         uri: &str,
     ) -> Result<mio_model::McpAppResourceDto, String> {
+        self.read_resource_with_options(server, uri, &McpCallOptions::default())
+            .await
+            .map_err(Into::into)
+    }
+
+    pub async fn read_resource_with_options(
+        &self,
+        server: &McpServer,
+        uri: &str,
+        opts: &McpCallOptions,
+    ) -> Result<mio_model::McpAppResourceDto, McpRpcError> {
         let resp = self
-            .rpc(server, "resources/read", json!({ "uri": uri }))
+            .rpc(server, "resources/read", json!({ "uri": uri }), opts)
             .await?;
         let first = resp
             .get("contents")
@@ -148,19 +213,109 @@ impl McpClient {
         name: &str,
         arguments: &Map<String, Value>,
     ) -> Result<Value, String> {
+        self.call_app_tool_with_options(server, name, arguments, &McpCallOptions::default())
+            .await
+            .map_err(Into::into)
+    }
+
+    pub async fn call_app_tool_with_options(
+        &self,
+        server: &McpServer,
+        name: &str,
+        arguments: &Map<String, Value>,
+        opts: &McpCallOptions,
+    ) -> Result<Value, McpRpcError> {
         self.rpc(
             server,
             "tools/call",
             json!({ "name": name, "arguments": Value::Object(arguments.clone()) }),
+            opts,
         )
         .await
     }
 
-    async fn rpc(&self, server: &McpServer, method: &str, params: Value) -> Result<Value, String> {
+    async fn rpc(
+        &self,
+        server: &McpServer,
+        method: &str,
+        params: Value,
+        opts: &McpCallOptions,
+    ) -> Result<Value, McpRpcError> {
         match server.transport {
-            McpTransport::Http | McpTransport::Sse => self.rpc_http(server, method, params).await,
-            McpTransport::Stdio => self.rpc_stdio(server, method, params).await,
+            McpTransport::Http => self.rpc_http(server, method, params, opts).await,
+            McpTransport::Sse => rpc_sse(&self.http, server, method, params, opts).await,
+            McpTransport::Stdio => self
+                .rpc_stdio(server, method, params, opts)
+                .await
+                .map_err(McpRpcError::plain),
         }
+    }
+
+    async fn ensure_http_initialized(
+        &self,
+        server: &McpServer,
+        opts: &McpCallOptions,
+    ) -> Result<(), McpRpcError> {
+        let has_sid = self
+            .session_ids
+            .lock()
+            .ok()
+            .map(|g| g.contains_key(&server.id))
+            .unwrap_or(false);
+        if has_sid {
+            return Ok(());
+        }
+        let init_body = json!({
+            "jsonrpc": "2.0",
+            "id": 0,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": "2025-03-26",
+                "capabilities": {},
+                "clientInfo": { "name": "mio-rs", "version": "0.1.0" }
+            }
+        });
+        let headers = build_http_headers(server, opts, None);
+        let timeout = opts.timeout.unwrap_or(Duration::from_secs(60));
+        let resp = self
+            .http
+            .post(server.url.trim())
+            .headers(headers)
+            .timeout(timeout)
+            .json(&init_body)
+            .send()
+            .await
+            .map_err(|e| McpRpcError::plain(format!("MCP HTTP 请求失败：{e}")))?;
+        let status = resp.status();
+        if status.as_u16() == 401 || status.as_u16() == 403 {
+            let www_auth = extract_www_authenticate(resp.headers());
+            let detail = resp.text().await.unwrap_or_default();
+            return Err(http_status_error(status, www_auth, &detail));
+        }
+        if status.is_success() {
+            let sid = resp
+                .headers()
+                .get("mcp-session-id")
+                .and_then(|v| v.to_str().ok())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(ToOwned::to_owned);
+            if let Some(ref s) = sid {
+                if let Ok(mut g) = self.session_ids.lock() {
+                    g.insert(server.id.clone(), s.clone());
+                }
+                let notif_headers = build_http_headers(server, opts, Some(s.as_str()));
+                let _ = self
+                    .http
+                    .post(server.url.trim())
+                    .headers(notif_headers)
+                    .timeout(Duration::from_secs(10))
+                    .json(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }))
+                    .send()
+                    .await;
+            }
+        }
+        Ok(())
     }
 
     async fn rpc_http(
@@ -168,63 +323,67 @@ impl McpClient {
         server: &McpServer,
         method: &str,
         params: Value,
-    ) -> Result<Value, String> {
+        opts: &McpCallOptions,
+    ) -> Result<Value, McpRpcError> {
         if server.url.trim().is_empty() {
-            return Err(format!("MCP 服务器「{}」未配置 URL。", server.name));
+            return Err(McpRpcError::plain(format!(
+                "MCP 服务器「{}」未配置 URL。",
+                server.name
+            )));
         }
+        if method != "initialize" {
+            self.ensure_http_initialized(server, opts).await?;
+        }
+        let session_id = self
+            .session_ids
+            .lock()
+            .ok()
+            .and_then(|g| g.get(&server.id).cloned());
         let body = json!({
             "jsonrpc": "2.0",
             "id": 1,
             "method": method,
             "params": params,
         });
-        let body_bytes = serde_json::to_vec(&body).map_err(|e| format!("MCP 请求序列化失败：{e}"))?;
-        let mut headers = reqwest::header::HeaderMap::new();
-        headers.insert(
-            reqwest::header::CONTENT_TYPE,
-            HeaderValue::from_static("application/json"),
-        );
-        headers.insert(
-            reqwest::header::ACCEPT,
-            HeaderValue::from_static("application/json, text/event-stream"),
-        );
-
-        if let Ok(Value::Object(map)) = serde_json::from_str::<Value>(&server.headers_json) {
-            for (k, v) in map {
-                if let Some(val_str) = v.as_str() {
-                    if let (Ok(hn), Ok(hv)) = (
-                        HeaderName::from_bytes(k.as_bytes()),
-                        HeaderValue::from_str(val_str),
-                    ) {
-                        headers.insert(hn, hv);
-                    }
-                }
-            }
-        }
+        let body_bytes = serde_json::to_vec(&body)
+            .map_err(|e| McpRpcError::plain(format!("MCP 请求序列化失败：{e}")))?;
+        let headers = build_http_headers(server, opts, session_id.as_deref());
+        let timeout = opts.timeout.unwrap_or(Duration::from_secs(60));
 
         let resp = self
             .http
             .post(server.url.trim())
             .headers(headers)
+            .timeout(timeout)
             .body(body_bytes)
             .send()
             .await
-            .map_err(|e| format!("MCP HTTP 请求失败：{e}"))?;
+            .map_err(|e| McpRpcError::plain(format!("MCP HTTP 请求失败：{e}")))?;
+        if let Some(sid) = resp
+            .headers()
+            .get("mcp-session-id")
+            .and_then(|v| v.to_str().ok())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            if let Ok(mut g) = self.session_ids.lock() {
+                g.insert(server.id.clone(), sid.to_string());
+            }
+        }
         if !resp.status().is_success() {
             let status = resp.status();
+            let www_auth = extract_www_authenticate(resp.headers());
             let detail = resp.text().await.unwrap_or_default();
-            let snippet: String = detail.trim().chars().take(200).collect();
-            return if snippet.is_empty() {
-                Err(format!("MCP HTTP 状态异常：{status}"))
-            } else {
-                Err(format!("MCP HTTP 状态异常：{status}（{snippet}）"))
-            };
+            return Err(http_status_error(status, www_auth, &detail));
         }
-        let text = resp.text().await.map_err(|e| e.to_string())?;
+        let text = resp
+            .text()
+            .await
+            .map_err(|e| McpRpcError::plain(e.to_string()))?;
         let json_payload = extract_json_from_response(&text);
         let parsed: Value = serde_json::from_str(json_payload)
-            .map_err(|e| format!("MCP 响应 JSON 解析失败：{e}"))?;
-        extract_rpc_result(parsed)
+            .map_err(|e| McpRpcError::plain(format!("MCP 响应 JSON 解析失败：{e}")))?;
+        extract_rpc_result(parsed).map_err(McpRpcError::plain)
     }
 
     async fn rpc_stdio(
@@ -232,6 +391,7 @@ impl McpClient {
         server: &McpServer,
         method: &str,
         params: Value,
+        opts: &McpCallOptions,
     ) -> Result<Value, String> {
         if server.command.trim().is_empty() {
             return Err(format!("MCP Stdio 服务器「{}」未配置命令。", server.name));
@@ -271,7 +431,7 @@ impl McpClient {
             .await
             .map_err(|e| e.to_string())?;
         stdin.flush().await.map_err(|e| e.to_string())?;
-        let _ = read_jsonrpc_id(&mut reader, 1).await?;
+        let _ = read_jsonrpc_id(&mut reader, 1, Duration::from_secs(30)).await?;
 
         // 2. 发送 initialized 通知
         let notif = json!({ "jsonrpc": "2.0", "method": "notifications/initialized" });
@@ -293,17 +453,45 @@ impl McpClient {
             .map_err(|e| e.to_string())?;
         stdin.flush().await.map_err(|e| e.to_string())?;
 
-        let resp = read_jsonrpc_id(&mut reader, 2).await?;
+        let resp = read_jsonrpc_id(&mut reader, 2, opts.timeout.unwrap_or(Duration::from_secs(30)))
+            .await?;
         let _ = child.kill().await;
         extract_rpc_result(resp)
+    }
+}
+
+pub fn parse_tool_call_result(resp: &Value) -> ToolResult {
+    let is_error = resp
+        .get("isError")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let mut texts = Vec::new();
+    if let Some(content) = resp.get("content").and_then(Value::as_array) {
+        for part in content {
+            if let Some(t) = part.get("text").and_then(Value::as_str) {
+                texts.push(t.to_string());
+            } else {
+                texts.push(part.to_string());
+            }
+        }
+    } else if let Some(s) = resp.as_str() {
+        texts.push(s.to_string());
+    } else {
+        texts.push(resp.to_string());
+    }
+    ToolResult {
+        text: texts.join("\n"),
+        is_error,
+        deliverables: Vec::new(),
     }
 }
 
 async fn read_jsonrpc_id(
     reader: &mut tokio::io::Lines<BufReader<tokio::process::ChildStdout>>,
     expected_id: i64,
+    timeout: Duration,
 ) -> Result<Value, String> {
-    tokio::time::timeout(Duration::from_secs(30), async {
+    tokio::time::timeout(timeout, async {
         while let Ok(Some(line)) = reader.next_line().await {
             let trimmed = line.trim();
             if trimmed.is_empty() {
@@ -319,30 +507,6 @@ async fn read_jsonrpc_id(
     })
     .await
     .map_err(|_| "MCP Stdio 响应超时。".to_string())?
-}
-
-fn extract_json_from_response(raw: &str) -> &str {
-    for line in raw.lines() {
-        let trimmed = line.trim();
-        if let Some(data) = trimmed.strip_prefix("data:") {
-            let payload = data.trim();
-            if payload.starts_with('{') {
-                return payload;
-            }
-        }
-    }
-    raw.trim()
-}
-
-fn extract_rpc_result(parsed: Value) -> Result<Value, String> {
-    if let Some(err) = parsed.get("error") {
-        let msg = err
-            .get("message")
-            .and_then(Value::as_str)
-            .unwrap_or("MCP 调用失败");
-        return Err(msg.to_string());
-    }
-    Ok(parsed.get("result").cloned().unwrap_or(Value::Null))
 }
 
 /// 把单个 MCP 远端工具桥接为通用 `Tool` 接口，接入 `ToolRegistry` 与审批门禁。

@@ -1,0 +1,448 @@
+//! MCP OAuth 2.1 网络原语（1:1 对齐 JVM `McpOAuthFlow.kt`）：
+//! RFC 9728 受保护资源发现 → RFC 8414 / OIDC 授权服务器发现 → RFC 7591 动态注册 → PKCE S256 换票/刷新。
+
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::Engine;
+use reqwest::Client;
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use uuid::Uuid;
+
+pub const OAUTH_REDIRECT_URI: &str = "mio://mcp-oauth/callback";
+const OAUTH_TIMEOUT: Duration = Duration::from_secs(20);
+
+#[derive(Debug, Clone)]
+pub struct McpAuthMetadata {
+    pub authorization_endpoint: String,
+    pub token_endpoint: String,
+    pub registration_endpoint: Option<String>,
+    pub resource: String,
+    pub scopes: Vec<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct PkcePair {
+    pub verifier: String,
+    pub challenge: String,
+    pub state: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct PendingOAuthSession {
+    pub server_id: String,
+    pub token_endpoint: String,
+    pub client_id: String,
+    pub code_verifier: String,
+    pub resource: String,
+}
+
+/// 生成 PKCE S256 对与随机 `state`。
+pub fn generate_pkce() -> PkcePair {
+    let mut verifier_bytes = Vec::with_capacity(32);
+    verifier_bytes.extend_from_slice(Uuid::new_v4().as_bytes());
+    verifier_bytes.extend_from_slice(Uuid::new_v4().as_bytes());
+    let verifier = URL_SAFE_NO_PAD.encode(&verifier_bytes);
+    let digest = Sha256::digest(verifier.as_bytes());
+    let challenge = URL_SAFE_NO_PAD.encode(digest);
+    let mut state_bytes = Vec::with_capacity(24);
+    state_bytes.extend_from_slice(Uuid::new_v4().as_bytes());
+    state_bytes.extend_from_slice(&Uuid::new_v4().as_bytes()[..8]);
+    let state = URL_SAFE_NO_PAD.encode(&state_bytes);
+    PkcePair {
+        verifier,
+        challenge,
+        state,
+    }
+}
+
+/// 解析 `WWW-Authenticate` 中的 `resource_metadata` 与 `scope` 字段。
+pub fn parse_www_authenticate(header: Option<&str>) -> (Option<String>, Option<String>) {
+    let Some(h) = header.map(str::trim).filter(|s| !s.is_empty()) else {
+        return (None, None);
+    };
+    let extract = |key: &str| -> Option<String> {
+        let needle = format!("{key}=\"");
+        let rest = h.split(&needle).nth(1)?;
+        let val = rest.split('"').next()?.trim();
+        (!val.is_empty()).then(|| val.to_string())
+    };
+    (extract("resource_metadata"), extract("scope"))
+}
+
+/// 发现授权端点与 token 端点（RFC 9728 → RFC 8414 / OIDC）。
+pub async fn discover_metadata(
+    http: &Client,
+    server_url: &str,
+    www_authenticate: Option<&str>,
+) -> Result<McpAuthMetadata, String> {
+    let parsed = reqwest::Url::parse(server_url.trim())
+        .map_err(|_| format!("无效的 MCP 服务器地址：{server_url}"))?;
+    let origin = url_origin(&parsed);
+    let (hint_meta_url, hint_scope) = parse_www_authenticate(www_authenticate);
+
+    let mut prm_candidates = Vec::new();
+    if let Some(hint) = hint_meta_url {
+        prm_candidates.push(hint);
+    }
+    let path = parsed.path().trim_end_matches('/');
+    if !path.is_empty() && path != "/" {
+        prm_candidates.push(format!("{origin}/.well-known/oauth-protected-resource{path}"));
+    }
+    prm_candidates.push(format!("{origin}/.well-known/oauth-protected-resource"));
+
+    let mut prm: Option<Value> = None;
+    for url in dedup_vec(prm_candidates) {
+        if let Some(v) = fetch_json_or_none(http, &url).await {
+            prm = Some(v);
+            break;
+        }
+    }
+
+    let auth_server = prm
+        .as_ref()
+        .and_then(|v| v.get("authorization_servers"))
+        .and_then(Value::as_array)
+        .and_then(|a| a.first())
+        .and_then(Value::as_str)
+        .map(ToOwned::to_owned)
+        .unwrap_or_else(|| origin.clone());
+    let resource = prm
+        .as_ref()
+        .and_then(|v| v.get("resource"))
+        .and_then(Value::as_str)
+        .map(ToOwned::to_owned)
+        .unwrap_or_else(|| server_url.trim().to_string());
+    let scopes: Vec<String> = if let Some(hs) = hint_scope {
+        hs.split_whitespace().map(ToOwned::to_owned).collect()
+    } else {
+        prm.as_ref()
+            .and_then(|v| v.get("scopes_supported"))
+            .and_then(Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_str().map(ToOwned::to_owned))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+
+    let as_meta = discover_auth_server(http, &auth_server)
+        .await
+        .ok_or_else(|| format!("未能发现该 MCP 服务器的 OAuth 授权配置（{auth_server}）"))?;
+    let authorization_endpoint = as_meta
+        .get("authorization_endpoint")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+        .ok_or_else(|| "授权服务器元数据缺少 authorization_endpoint".to_string())?
+        .to_string();
+    let token_endpoint = as_meta
+        .get("token_endpoint")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+        .ok_or_else(|| "授权服务器元数据缺少 token_endpoint".to_string())?
+        .to_string();
+    let registration_endpoint = as_meta
+        .get("registration_endpoint")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+        .map(ToOwned::to_owned);
+
+    Ok(McpAuthMetadata {
+        authorization_endpoint,
+        token_endpoint,
+        registration_endpoint,
+        resource,
+        scopes,
+    })
+}
+
+/// 动态客户端注册（RFC 7591 公共客户端，PKCE 无 client_secret）。
+pub async fn register_client(http: &Client, registration_endpoint: &str) -> Result<String, String> {
+    let payload = json!({
+        "client_name": "mio-rs",
+        "redirect_uris": [OAUTH_REDIRECT_URI],
+        "grant_types": ["authorization_code", "refresh_token"],
+        "response_types": ["code"],
+        "token_endpoint_auth_method": "none"
+    });
+    let resp = http
+        .post(registration_endpoint)
+        .header("Accept", "application/json")
+        .timeout(OAUTH_TIMEOUT)
+        .json(&payload)
+        .send()
+        .await
+        .map_err(|e| format!("动态客户端注册请求失败：{e}"))?;
+    let val = parse_oauth_response(resp).await?;
+    val.get("client_id")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+        .map(ToOwned::to_owned)
+        .ok_or_else(|| "动态客户端注册未返回 client_id".to_string())
+}
+
+pub fn build_authorize_url(
+    meta: &McpAuthMetadata,
+    client_id: &str,
+    pkce: &PkcePair,
+) -> Result<String, String> {
+    let mut url = reqwest::Url::parse(&meta.authorization_endpoint)
+        .map_err(|_| format!("无效的 authorization_endpoint：{}", meta.authorization_endpoint))?;
+    {
+        let mut q = url.query_pairs_mut();
+        q.append_pair("response_type", "code");
+        q.append_pair("client_id", client_id);
+        q.append_pair("redirect_uri", OAUTH_REDIRECT_URI);
+        q.append_pair("code_challenge", &pkce.challenge);
+        q.append_pair("code_challenge_method", "S256");
+        q.append_pair("state", &pkce.state);
+        q.append_pair("resource", &meta.resource);
+        if !meta.scopes.is_empty() {
+            q.append_pair("scope", &meta.scopes.join(" "));
+        }
+    }
+    Ok(url.to_string())
+}
+
+/// 用授权码 + PKCE `code_verifier` 向 `token_endpoint` 换取真实 `access_token`。
+pub async fn exchange_code(
+    http: &Client,
+    session: &PendingOAuthSession,
+    code: &str,
+) -> Result<Value, String> {
+    let form = [
+        ("grant_type", "authorization_code"),
+        ("client_id", session.client_id.as_str()),
+        ("code", code),
+        ("redirect_uri", OAUTH_REDIRECT_URI),
+        ("code_verifier", session.code_verifier.as_str()),
+        ("resource", session.resource.as_str()),
+    ];
+    let resp = http
+        .post(&session.token_endpoint)
+        .header("Accept", "application/json")
+        .timeout(OAUTH_TIMEOUT)
+        .form(&form)
+        .send()
+        .await
+        .map_err(|e| format!("OAuth 换取令牌请求失败：{e}"))?;
+    let val = parse_oauth_response(resp).await?;
+    build_stored_token(
+        &val,
+        &session.token_endpoint,
+        &session.client_id,
+        &session.resource,
+    )
+}
+
+/// 从已存储的 token JSON 中提取有效 `access_token`（若即将过期且含 `refresh_token` 则自动刷新）。
+pub async fn resolve_fresh_access_token(
+    http: &Client,
+    raw_token_json: &str,
+) -> Option<(String, Option<String>)> {
+    let val: Value = serde_json::from_str(raw_token_json).ok()?;
+    let access = val
+        .get("accessToken")
+        .or_else(|| val.get("access_token"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToOwned::to_owned)?;
+    let now_ms = now_epoch_ms();
+    let expires_at = val.get("expiresAtMs").and_then(Value::as_i64);
+    let is_expiring = expires_at.is_some_and(|exp| exp <= now_ms + 30_000);
+    if !is_expiring {
+        return Some((access, None));
+    }
+    let rt = val
+        .get("refreshToken")
+        .or_else(|| val.get("refresh_token"))
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())?;
+    let endpoint = val
+        .get("tokenEndpoint")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())?;
+    let client_id = val
+        .get("clientId")
+        .and_then(Value::as_str)
+        .unwrap_or("mio");
+    let resource = val.get("resource").and_then(Value::as_str).unwrap_or("");
+    let mut form = vec![
+        ("grant_type", "refresh_token"),
+        ("client_id", client_id),
+        ("refresh_token", rt),
+    ];
+    if !resource.is_empty() {
+        form.push(("resource", resource));
+    }
+    let Ok(resp) = http
+        .post(endpoint)
+        .header("Accept", "application/json")
+        .timeout(OAUTH_TIMEOUT)
+        .form(&form)
+        .send()
+        .await
+    else {
+        return Some((access, None));
+    };
+    let Ok(parsed) = parse_oauth_response(resp).await else {
+        return Some((access, None));
+    };
+    let Ok(mut refreshed) = build_stored_token(&parsed, endpoint, client_id, resource) else {
+        return Some((access, None));
+    };
+    if refreshed.get("refreshToken").and_then(Value::as_str).is_none() {
+        if let Some(obj) = refreshed.as_object_mut() {
+            obj.insert("refreshToken".to_string(), json!(rt));
+        }
+    }
+    let new_access = refreshed
+        .get("accessToken")
+        .and_then(Value::as_str)
+        .unwrap_or(&access)
+        .to_string();
+    let updated_json = serde_json::to_string(&refreshed).ok();
+    Some((new_access, updated_json))
+}
+
+fn build_stored_token(
+    obj: &Value,
+    token_endpoint: &str,
+    client_id: &str,
+    resource: &str,
+) -> Result<Value, String> {
+    let access = obj
+        .get("access_token")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "OAuth 响应缺少 access_token".to_string())?;
+    let expires_at = obj
+        .get("expires_in")
+        .and_then(Value::as_i64)
+        .map(|sec| now_epoch_ms() + sec * 1000);
+    Ok(json!({
+        "accessToken": access,
+        "access_token": access,
+        "refreshToken": obj.get("refresh_token").and_then(Value::as_str),
+        "expiresAtMs": expires_at,
+        "tokenEndpoint": token_endpoint,
+        "clientId": client_id,
+        "scope": obj.get("scope").and_then(Value::as_str),
+        "resource": resource,
+    }))
+}
+
+async fn discover_auth_server(http: &Client, issuer_url: &str) -> Option<Value> {
+    let parsed = reqwest::Url::parse(issuer_url).ok()?;
+    let origin = url_origin(&parsed);
+    let path = parsed.path().trim_end_matches('/');
+    let mut candidates = Vec::new();
+    if !path.is_empty() && path != "/" {
+        candidates.push(format!("{origin}/.well-known/oauth-authorization-server{path}"));
+        candidates.push(format!("{origin}/.well-known/openid-configuration{path}"));
+        candidates.push(format!("{origin}{path}/.well-known/openid-configuration"));
+    }
+    candidates.push(format!("{origin}/.well-known/oauth-authorization-server"));
+    candidates.push(format!("{origin}/.well-known/openid-configuration"));
+    for url in dedup_vec(candidates) {
+        if let Some(v) = fetch_json_or_none(http, &url).await {
+            return Some(v);
+        }
+    }
+    None
+}
+
+async fn fetch_json_or_none(http: &Client, url: &str) -> Option<Value> {
+    let resp = http
+        .get(url)
+        .header("Accept", "application/json")
+        .timeout(OAUTH_TIMEOUT)
+        .send()
+        .await
+        .ok()?;
+    parse_oauth_response(resp).await.ok()
+}
+
+async fn parse_oauth_response(resp: reqwest::Response) -> Result<Value, String> {
+    let status = resp.status();
+    let body = resp.text().await.unwrap_or_default();
+    if !status.is_success() {
+        let parsed = serde_json::from_str::<Value>(&body).ok();
+        let detail = parsed
+            .as_ref()
+            .and_then(|v| {
+                v.get("error_description")
+                    .or_else(|| v.get("error"))
+                    .and_then(Value::as_str)
+            })
+            .map(ToOwned::to_owned)
+            .unwrap_or_else(|| body.chars().take(180).collect());
+        return Err(format!("OAuth HTTP {}: {detail}", status.as_u16()));
+    }
+    serde_json::from_str::<Value>(&body).map_err(|_| "OAuth 响应不是有效的 JSON 对象".to_string())
+}
+
+fn url_origin(url: &reqwest::Url) -> String {
+    let scheme = url.scheme();
+    let host = url.host_str().unwrap_or("");
+    let default_port = if scheme == "https" { 443 } else { 80 };
+    match url.port() {
+        Some(p) if p != default_port => format!("{scheme}://{host}:{p}"),
+        _ => format!("{scheme}://{host}"),
+    }
+}
+
+fn dedup_vec(items: Vec<String>) -> Vec<String> {
+    let mut out = Vec::with_capacity(items.len());
+    for item in items {
+        if !out.contains(&item) {
+            out.push(item);
+        }
+    }
+    out
+}
+
+fn now_epoch_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pkce_www_authenticate_and_authorize_url_match_rfc() {
+        let pkce = generate_pkce();
+        assert!(pkce.verifier.len() >= 43);
+        assert_eq!(
+            pkce.challenge,
+            URL_SAFE_NO_PAD.encode(Sha256::digest(pkce.verifier.as_bytes()))
+        );
+        let (prm, scope) = parse_www_authenticate(Some(
+            r#"Bearer resource_metadata="https://mcp.example.com/.well-known/prm", scope="tools:read tools:write""#,
+        ));
+        assert_eq!(
+            prm.as_deref(),
+            Some("https://mcp.example.com/.well-known/prm")
+        );
+        assert_eq!(scope.as_deref(), Some("tools:read tools:write"));
+
+        let meta = McpAuthMetadata {
+            authorization_endpoint: "https://auth.example.com/authorize".into(),
+            token_endpoint: "https://auth.example.com/token".into(),
+            registration_endpoint: None,
+            resource: "https://mcp.example.com".into(),
+            scopes: vec!["tools:read".into()],
+        };
+        let url = build_authorize_url(&meta, "cid-1", &pkce).unwrap();
+        assert!(url.contains("code_challenge_method=S256"));
+        assert!(url.contains("client_id=cid-1"));
+        assert!(url.contains(&format!("state={}", pkce.state)));
+    }
+}

@@ -141,7 +141,12 @@ pub async fn compress_session(
                 .cloned();
             let compress_provider = compress_model
                 .as_ref()
-                .and_then(|m| providers.iter().find(|p| p.id == m.provider_id).cloned());
+                .and_then(|m| {
+                    providers
+                        .iter()
+                        .find(|p| p.id == m.provider_id && p.enabled)
+                        .cloned()
+                });
 
             let window_tokens = chat_model
                 .as_ref()

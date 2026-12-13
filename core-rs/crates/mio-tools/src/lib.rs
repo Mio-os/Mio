@@ -9,6 +9,7 @@ pub mod device_tools;
 pub mod google_tools;
 pub mod interaction;
 pub mod mcp;
+mod mcp_transport;
 pub mod patch_git;
 pub mod platform;
 pub mod process;
@@ -34,7 +35,9 @@ pub use device::{
 pub use device_tools::register_device_tools;
 pub use google_tools::register_google_tools;
 pub use interaction::{AskUserTool, InteractionHub, PresentTool, TodoReadTool, TodoWriteTool};
-pub use mcp::{McpClient, McpRemoteTool, McpToolAdapter};
+pub use mcp::{
+    parse_tool_call_result, McpCallOptions, McpClient, McpRemoteTool, McpRpcError, McpToolAdapter,
+};
 pub use patch_git::{apply_unified_patch_atomic, export_workspace_zip, WorkEnvApplyPatchTool};
 pub use platform::{
     BrowserBackend, BrowserSessionStatus, BrowserTabInfo, JsSandboxBackend, PlatformAdapters,

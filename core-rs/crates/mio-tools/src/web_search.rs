@@ -255,7 +255,7 @@ impl WebSearchStore {
         limit: usize,
     ) -> Result<Vec<WebSearchHit>, String> {
         let url = if conn.instance_url.trim().is_empty() {
-            "https://api.deepseek.com/v1/search".to_string()
+            "https://api.deepseek.com/v1/tools/search".to_string()
         } else {
             conn.instance_url.trim().to_string()
         };
@@ -271,12 +271,15 @@ impl WebSearchStore {
             return Err(format!("DeepSeek 返回异常状态：{}", resp.status()));
         }
         let body: Value = resp.json().await.map_err(|e| e.to_string())?;
+        if let Some(err) = body.get("error").filter(|v| !v.is_null()) {
+            return Err(format!("DeepSeek 搜索接口报错：{err}"));
+        }
         Ok(parse_hits(
             body.get("results").or_else(|| body.get("data")),
             "title",
             "url",
             "snippet",
-            Some("publishedAt"),
+            Some("date"),
             limit,
         ))
     }
