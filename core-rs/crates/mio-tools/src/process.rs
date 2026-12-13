@@ -18,6 +18,7 @@ use uuid::Uuid;
 const DEFAULT_WAIT_SECONDS: u64 = 15;
 const MAX_WAIT_SECONDS: u64 = 120;
 const MAX_LOG_BYTES: usize = 512 * 1024;
+const MAX_FINISHED_PROCESSES_PER_SESSION: usize = 30;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProcessStatus {
@@ -156,10 +157,11 @@ impl ProcessManager {
             done_notify: Notify::new(),
         });
 
-        self.processes
-            .lock()
-            .expect("process map lock poisoned")
-            .insert(proc_id.clone(), managed.clone());
+        {
+            let mut guard = self.processes.lock().expect("process map lock poisoned");
+            prune_finished_processes(&mut guard, session_id);
+            guard.insert(proc_id.clone(), managed.clone());
+        }
 
         if let Some(mut stdin) = child.stdin.take() {
             tokio::spawn(async move {
@@ -427,6 +429,76 @@ fn build_os_shell(command: &str) -> Command {
     }
 }
 
+fn prune_finished_processes(
+    map: &mut HashMap<String, Arc<ManagedProcess>>,
+    session_id: &str,
+) {
+    let mut finished: Vec<(String, i64)> = map
+        .iter()
+        .filter(|(_, p)| {
+            p.session_id == session_id
+                && !matches!(*p.status.lock().unwrap(), ProcessStatus::Running)
+        })
+        .map(|(id, p)| (id.clone(), p.started_at))
+        .collect();
+    if finished.len() <= MAX_FINISHED_PROCESSES_PER_SESSION {
+        return;
+    }
+    finished.sort_by_key(|(_, ts)| *ts);
+    let drop_n = finished.len() - MAX_FINISHED_PROCESSES_PER_SESSION;
+    for (id, _) in finished.into_iter().take(drop_n) {
+        map.remove(&id);
+    }
+}
+
+/// 按当前宿主 OS 与实际检测到的 Shell 生成简洁、零冗余的工具环境说明。
+pub fn shell_runtime_summary() -> String {
+    #[cfg(target_os = "windows")]
+    {
+        if detect_windows_shell().eq_ignore_ascii_case("pwsh.exe") {
+            "在工作区执行终端命令（当前环境：Windows PowerShell 7 / pwsh；读写/搜索文件优先用 workenv_read_file/grep/glob/edit_file/apply_patch；支持前台限时等待与超时自动转后台并返回 process_id）。".to_string()
+        } else {
+            "在工作区执行终端命令（当前环境：Windows PowerShell 5.1，不支持 &&/|| 串联，多条命令请用 ; 分隔并结合 $?/$LASTEXITCODE；读写/搜索文件优先用 workenv_read_file/grep/glob/edit_file/apply_patch；支持前台限时等待与超时自动转后台并返回 process_id）。".to_string()
+        }
+    }
+    #[cfg(target_os = "android")]
+    {
+        "在工作区执行终端命令（当前环境：Android /system/bin/sh；读写/搜索文件优先用 workenv_read_file/grep/glob/edit_file/apply_patch；支持前台限时等待与超时自动转后台并返回 process_id）。".to_string()
+    }
+    #[cfg(all(not(target_os = "windows"), not(target_os = "android")))]
+    {
+        "在工作区执行终端命令（当前环境：POSIX sh；读写/搜索文件优先用 workenv_read_file/grep/glob/edit_file/apply_patch；支持前台限时等待与超时自动转后台并返回 process_id）。".to_string()
+    }
+}
+
+/// 仅在 Windows PowerShell 5.1 遇到 `&&` / `||` 解析失败时附一句精确自纠提示，普通报错零噪音。
+pub fn append_shell_syntax_hint(
+    command: &str,
+    exit_code: i32,
+    output: &str,
+    is_windows_ps5: bool,
+) -> String {
+    if exit_code == 0 || !is_windows_ps5 || (!command.contains("&&") && !command.contains("||")) {
+        return output.to_string();
+    }
+    let low = output.to_ascii_lowercase();
+    let looks_like_ps5_chain_error = low.contains("invalidendofline")
+        || low.contains("parsererror")
+        || low.contains("unexpectedtoken")
+        || low.contains("not a valid statement separator")
+        || output.contains("不是有效语句分隔符")
+        || output.contains("“&&”")
+        || output.contains("'&&'")
+        || output.contains("“||”")
+        || output.contains("'||'");
+    if !looks_like_ps5_chain_error {
+        return output.to_string();
+    }
+    format!(
+        "{output}\n[提示] 当前终端为 Windows PowerShell 5.1，不支持 && / || 串联命令，请改用 ; 分隔（例如 cmd1; if ($?) {{ cmd2 }}）。"
+    )
+}
+
 // ---- workenv_shell & workenv_process ----
 
 pub struct WorkEnvShellTool {
@@ -446,7 +518,7 @@ impl Tool for WorkEnvShellTool {
     fn definition(&self) -> ToolDefinition {
         ToolDefinition {
             name: self.name().into(),
-            description: "在工作区执行终端命令（支持前台限时等待与超时自动转后台；返回输出或 process_id）。".into(),
+            description: shell_runtime_summary(),
             input_schema: json!({
                 "type": "object",
                 "properties": {
@@ -513,7 +585,12 @@ impl Tool for WorkEnvShellTool {
             .await
         {
             Ok((_id, ProcessStatus::Exited(code), out)) => {
-                let text = format!("exit_code={code}\n{out}");
+                #[cfg(target_os = "windows")]
+                let is_ps5 = !detect_windows_shell().eq_ignore_ascii_case("pwsh.exe");
+                #[cfg(not(target_os = "windows"))]
+                let is_ps5 = false;
+                let final_out = append_shell_syntax_hint(command, code, &out, is_ps5);
+                let text = format!("exit_code={code}\n{final_out}");
                 ToolResult {
                     text,
                     is_error: code != 0,
@@ -631,5 +708,26 @@ impl Tool for WorkEnvProcessTool {
             }
             other => ToolResult::err(format!("不支持的 action：{other}")),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shell_summary_mentions_runtime_and_ps5_hint_only_on_chain_parse_error() {
+        let summary = shell_runtime_summary();
+        assert!(summary.contains("当前环境："));
+
+        let ps5_err = "标记“&&”不是此版本中的有效语句分隔符。ParserError: (:) [], InvalidEndOfLine";
+        let hinted = append_shell_syntax_hint("echo a && dir", 1, ps5_err, true);
+        assert!(hinted.contains("请改用 ; 分隔"));
+
+        // 普通脚本失败（exit 1 但非 PS 5.1 解析错误）与成功命令必须零噪音
+        let normal = append_shell_syntax_hint("echo a && dir", 1, "file not found", true);
+        assert_eq!(normal, "file not found");
+        let posix = append_shell_syntax_hint("echo a && ls", 1, ps5_err, false);
+        assert_eq!(posix, ps5_err);
     }
 }

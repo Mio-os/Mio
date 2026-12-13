@@ -3,6 +3,10 @@
 //! `browser_observe`、`browser_read`、`browser_screenshot`、`browser_wait`、
 //! `browser_act`、`browser_touch`、`browser_eval`、`browser_cookies`。
 
+use crate::browser_locator::{
+    build_resolve_locator_js, extract_act_target, format_locator_miss, new_locator_marker,
+    parse_locator_outcome, ActTarget,
+};
 use crate::platform::BrowserBackend;
 use crate::registry::{arg_bool, arg_str, arg_usize, resolve_safe_path, Tool, ToolCallContext, ToolResult};
 use crate::web_grab::{apply_script_filter, apply_slice, html_to_markdown};
@@ -543,7 +547,8 @@ impl Tool for BrowserActTool {
                             "value": { "type": "string" },
                             "role": { "type": "string" },
                             "exact": { "type": "boolean" },
-                            "index": { "type": "integer" }
+                            "index": { "type": "integer" },
+                            "within": { "type": "string" }
                         }
                     },
                     "value": { "type": "string" },
@@ -559,7 +564,10 @@ impl Tool for BrowserActTool {
             return ToolResult::err("缺少参数 action。");
         };
         let tab = opt_tab(args);
-        let selector = resolve_act_selector(args);
+        let selector = match resolve_act_target_selector(self.0.as_ref(), tab, args).await {
+            Ok(sel) => sel,
+            Err(err_msg) => return ToolResult::err(err_msg),
+        };
         match action {
             "back" => map_res(self.0.back(tab).await),
             "forward" => map_res(self.0.eval_js(tab, "history.forward(); 'forward'").await),
@@ -744,23 +752,27 @@ impl Tool for BrowserCookiesTool {
     }
 }
 
-fn resolve_act_selector(args: &Map<String, Value>) -> Option<String> {
-    if let Some(loc) = args.get("locator").and_then(Value::as_object) {
-        let by = loc.get("by").and_then(Value::as_str).unwrap_or("css");
-        let val = loc.get("value").and_then(Value::as_str)?.trim();
-        if val.is_empty() {
-            return None;
+async fn resolve_act_target_selector(
+    backend: &dyn BrowserBackend,
+    tab: Option<&str>,
+    args: &Map<String, Value>,
+) -> Result<Option<String>, String> {
+    match extract_act_target(args) {
+        ActTarget::Missing => Ok(None),
+        ActTarget::DirectCss(sel) => Ok(Some(sel)),
+        ActTarget::Semantic(loc) => {
+            let marker = new_locator_marker();
+            let js = build_resolve_locator_js(&loc, &marker);
+            let raw = backend.eval_js(tab, &js).await?;
+            let outcome = parse_locator_outcome(&raw)
+                .ok_or_else(|| format!("解析页面元素定位结果失败：{raw}"))?;
+            if outcome.ok && !outcome.selector.is_empty() {
+                Ok(Some(outcome.selector))
+            } else {
+                Err(format_locator_miss(&loc, &outcome))
+            }
         }
-        return match by {
-            "css" => Some(val.to_string()),
-            "placeholder" => Some(format!("[placeholder*=\"{}\"]", val.replace('"', "\\\""))),
-            "label" => Some(format!("[aria-label*=\"{}\"]", val.replace('"', "\\\""))),
-            _ => Some(val.to_string()),
-        };
     }
-    arg_str(args, "target")
-        .or_else(|| arg_str(args, "selector"))
-        .map(ToOwned::to_owned)
 }
 
 fn map_res(res: Result<String, String>) -> ToolResult {
