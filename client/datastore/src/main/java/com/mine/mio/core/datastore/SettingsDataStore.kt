@@ -15,6 +15,8 @@ import com.mine.mio.core.model.EffectSettings
 import com.mine.mio.core.model.FontSettings
 import com.mine.mio.core.model.PageLayoutMode
 import com.mine.mio.core.model.SidebarMode
+import com.mine.mio.core.model.SurfacePackRecipe
+import com.mine.mio.core.model.SurfacePackRecipes
 import com.mine.mio.core.model.SurfaceStyleMode
 import com.mine.mio.core.model.ThemeSettings
 import com.mine.mio.core.model.UserProfile
@@ -38,6 +40,8 @@ class SettingsDataStore(
     private val keyMessageAnimation = booleanPreferencesKey("message_animation")
     private val keyScrollBounce = booleanPreferencesKey("scroll_bounce")
     private val keyStyleKitId = stringPreferencesKey("style_kit_id")
+    private val keySurfacePackId = stringPreferencesKey("surface_pack_id")
+    private val keyCustomSurfacePacks = stringPreferencesKey("custom_surface_packs")
     private val keySurfaceStyleMode = stringPreferencesKey("surface_style_mode")
     private val keySidebarMode = stringPreferencesKey("sidebar_mode")
     private val keyPageLayoutMode = stringPreferencesKey("page_layout_mode")
@@ -93,16 +97,27 @@ class SettingsDataStore(
     suspend fun deleteCustomTheme(id: String) = customThemeStore.delete(id)
 
     val effectSettings: Flow<EffectSettings> = store.data.map { prefs ->
-        val mode = prefs[keySurfaceStyleMode]
+        val legacyMode = prefs[keySurfaceStyleMode]
             ?.let { runCatching { SurfaceStyleMode.valueOf(it) }.getOrNull() }
             ?: SurfaceStyleMode.Texture
+        val customPacks = prefs[keyCustomSurfacePacks]
+            ?.let { raw ->
+                runCatching { json.decodeFromString<List<SurfacePackRecipe>>(raw) }.getOrNull()
+            }
+            ?.map { it.copy(builtIn = false).normalized() }
+            ?: emptyList()
+        val rawPackId = prefs[keySurfacePackId]?.takeIf { it.isNotBlank() }
+            ?: SurfacePackRecipes.idForMode(legacyMode)
+        val activePack = SurfacePackRecipes.resolve(rawPackId, customPacks)
         EffectSettings(
             avatarSurge = prefs[keyAvatarSurge] ?: true,
             messageAnimation = prefs[keyMessageAnimation] ?: false,
             scrollBounce = prefs[keyScrollBounce] ?: false,
             styleKitId = prefs[keyStyleKitId]?.takeIf { it.isNotBlank() }
                 ?: EffectSettings.DEFAULT_STYLE_KIT_ID,
-            surfaceStyleMode = mode,
+            surfacePackId = activePack.id,
+            customSurfacePacks = customPacks,
+            surfaceStyleMode = activePack.toSurfaceStyleMode(),
             sidebarMode = prefs[keySidebarMode]
                 ?.let { runCatching { SidebarMode.valueOf(it) }.getOrNull() }
                 ?: SidebarMode.Overlay,
@@ -131,7 +146,61 @@ class SettingsDataStore(
     }
 
     suspend fun setSurfaceStyleMode(mode: SurfaceStyleMode) {
-        store.edit { prefs -> prefs[keySurfaceStyleMode] = mode.name }
+        store.edit { prefs ->
+            prefs[keySurfaceStyleMode] = mode.name
+            prefs[keySurfacePackId] = SurfacePackRecipes.idForMode(mode)
+        }
+    }
+
+    suspend fun setSurfacePackId(id: String) {
+        store.edit { prefs ->
+            val customPacks = prefs[keyCustomSurfacePacks]
+                ?.let { raw ->
+                    runCatching { json.decodeFromString<List<SurfacePackRecipe>>(raw) }.getOrNull()
+                }
+                ?: emptyList()
+            val resolved = SurfacePackRecipes.resolve(id, customPacks)
+            prefs[keySurfacePackId] = resolved.id
+            prefs[keySurfaceStyleMode] = resolved.toSurfaceStyleMode().name
+        }
+    }
+
+    suspend fun saveCustomSurfacePack(recipe: SurfacePackRecipe) {
+        store.edit { prefs ->
+            val existing = prefs[keyCustomSurfacePacks]
+                ?.let { raw ->
+                    runCatching { json.decodeFromString<List<SurfacePackRecipe>>(raw) }.getOrNull()
+                }
+                ?: emptyList()
+            val cleanId = recipe.id.trim().takeIf { it.isNotEmpty() && !SurfacePackRecipes.isBuiltIn(it) }
+                ?: "custom-${System.currentTimeMillis()}"
+            val normalized = recipe.copy(id = cleanId, builtIn = false).normalized(cleanId)
+            val idx = existing.indexOfFirst { it.id == normalized.id }
+            val next = if (idx >= 0) {
+                existing.mapIndexed { i, item -> if (i == idx) normalized else item }
+            } else {
+                existing + normalized
+            }
+            prefs[keyCustomSurfacePacks] = json.encodeToString(next)
+            prefs[keySurfacePackId] = normalized.id
+            prefs[keySurfaceStyleMode] = normalized.toSurfaceStyleMode().name
+        }
+    }
+
+    suspend fun deleteCustomSurfacePack(id: String) {
+        store.edit { prefs ->
+            val existing = prefs[keyCustomSurfacePacks]
+                ?.let { raw ->
+                    runCatching { json.decodeFromString<List<SurfacePackRecipe>>(raw) }.getOrNull()
+                }
+                ?: emptyList()
+            val next = existing.filterNot { it.id == id }
+            prefs[keyCustomSurfacePacks] = json.encodeToString(next)
+            if (prefs[keySurfacePackId] == id) {
+                prefs[keySurfacePackId] = SurfacePackRecipes.DEFAULT_ID
+                prefs[keySurfaceStyleMode] = SurfacePackRecipes.Grain.toSurfaceStyleMode().name
+            }
+        }
     }
 
     suspend fun setSidebarMode(mode: SidebarMode) {

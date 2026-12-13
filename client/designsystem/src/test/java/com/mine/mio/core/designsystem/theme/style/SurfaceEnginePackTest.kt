@@ -1,6 +1,8 @@
 package com.mine.mio.core.designsystem.theme.style
 
 import com.mine.mio.core.model.PageLayoutMode
+import com.mine.mio.core.model.SurfaceBaseKind
+import com.mine.mio.core.model.SurfacePackRecipe
 import com.mine.mio.core.model.SurfaceStyleMode
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -70,5 +72,33 @@ class SurfaceEnginePackTest {
         val resolved = MioStyleKits.resolve(id = "unknown_id", pageLayout = PageLayoutMode.Advanced)
         assertEquals(MioStyleKits.DEFAULT_ID, resolved.id)
         assertEquals(PageLayoutMode.Advanced, resolved.pageLayout)
+    }
+
+    @Test
+    fun `自定义材质包经单轨编译器与内置包走同一合成链路`() {
+        val customGlass = SurfacePackRecipe(
+            id = "custom-frost",
+            name = "轻透冰雾",
+            baseKind = SurfaceBaseKind.Glass,
+            opacity = 0.72f,
+            blurPx = 24f,
+            grainOpacity = 0.3f, // 玻璃基底归一后自动归零无效颗粒
+            borderOpacity = 0.5f,
+        )
+        val engine = SurfaceEngine(activePack = customGlass)
+        assertTrue(engine.isGlass)
+        val bubble = engine.specFor(SurfaceSlot.AssistantBubble, hasGlassBackdrop = true)
+        val glass = bubble.effects.single() as EffectSpec.Glass
+        assertEquals(24f, glass.blurDp)
+        assertEquals(0.72f, glass.tintAlpha)
+        assertEquals(0.5f, bubble.stroke?.alpha)
+
+        val composer = engine.specFor(SurfaceSlot.Composer, hasGlassBackdrop = true)
+        assertEquals(18f, (composer.effects.single() as EffectSpec.Glass).blurDp)
+
+        // Opaque 槽位（BottomBar）保持无模糊且继承骨相 6dp 投影
+        val bar = engine.specFor(SurfaceSlot.BottomBar, hasGlassBackdrop = true)
+        assertTrue(bar.effects.none { it is EffectSpec.Glass })
+        assertEquals(6f, bar.elevationDp)
     }
 }

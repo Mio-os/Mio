@@ -14,12 +14,16 @@ internal const val GlassTintAlpha = 0.6f
 // fallbackColorEffect 兜底不透明度：无背景可糊时保证容器仍有可读底色
 private const val GlassFallbackTintAlpha = 0.85f
 
-// 毛玻璃容器样式（多彩毛玻璃）：blurRadius + 主题色 tint + 兜底 tint，随主题预设自动换色
+// 毛玻璃容器样式（多彩毛玻璃）：blurRadius + 主题色 tint + 兜底 tint，随主题预设与材质配方自动换色
 @Composable
-fun glassHazeStyle(tint: Color, blurRadius: Dp): HazeBlurStyle =
+fun glassHazeStyle(
+    tint: Color,
+    blurRadius: Dp,
+    tintAlpha: Float = GlassTintAlpha,
+): HazeBlurStyle =
     HazeBlurStyle.Material3 {
         blurRadius(blurRadius)
-        colorEffects(listOf(HazeColorEffect.tint(tint.copy(alpha = GlassTintAlpha))))
+        colorEffects(listOf(HazeColorEffect.tint(tint.copy(alpha = tintAlpha.coerceIn(0.2f, 0.98f)))))
         fallbackColorEffect(HazeColorEffect.tint(tint.copy(alpha = GlassFallbackTintAlpha)))
     }
 

@@ -15,6 +15,9 @@ import com.mine.mio.core.designsystem.theme.glassBorderColor
 import com.mine.mio.core.designsystem.theme.glassHazeStyle
 import coil3.compose.AsyncImagePainter
 import coil3.compose.rememberAsyncImagePainter
+import com.mine.mio.core.model.SurfaceBaseKind
+import com.mine.mio.core.model.SurfacePackRecipe
+import com.mine.mio.core.model.SurfacePackRecipes
 import com.mine.mio.core.model.SurfaceStyleMode
 import dev.chrisbanes.haze.HazeState
 
@@ -80,7 +83,11 @@ fun resolveSurfaceStyle(spec: SurfaceSpec): SurfaceStyle {
         when (effect) {
             is EffectSpec.Glass -> {
                 val tint = resolveColorSpec(effect.tint)
-                fill = SurfaceFill.Glass(tint, effect.blurDp.dp, glassHazeStyle(tint, effect.blurDp.dp))
+                fill = SurfaceFill.Glass(
+                    tint = tint,
+                    blurRadius = effect.blurDp.dp,
+                    hazeStyle = glassHazeStyle(tint, effect.blurDp.dp, effect.tintAlpha),
+                )
             }
             is EffectSpec.Grain -> {
                 // 颗粒只叠纯色底；渐变/图片底不叠（组合规则裁剪，§3.2）——不报错不吞填充
@@ -91,7 +98,10 @@ fun resolveSurfaceStyle(spec: SurfaceSpec): SurfaceStyle {
             }
         }
     }
-    val stroke = spec.stroke?.let { SurfaceStroke(it.widthDp.dp, resolveColorSpec(it.color)) }
+    val stroke = spec.stroke?.let {
+        val color = resolveColorSpec(it.color)
+        SurfaceStroke(it.widthDp.dp, color.copy(alpha = color.alpha * it.alpha))
+    }
     return SurfaceStyle(fill, stroke, spec.elevationDp.dp)
 }
 
@@ -113,38 +123,56 @@ private fun resolveImageFill(spec: FillSpec.Image): SurfaceFill.Image {
     )
 }
 
-// 纯函数合成器（面料光学包 × 骨相空间拓扑，与桌面端 composeSurfacePack 严格同构）：
-// 严禁出现 `if (kit == ... && mode == ...)` 特判；透光权限与投影高度完全由 styleKit.slotTopology 决定。
+// 纯函数合成器（标准材质包配方 × 骨相空间拓扑，与桌面端 composeSurfacePack 严格同构）：
+// 内置包与用户自定义包共享同一条编译与合成路径，严禁出现 `if (kit == ... && pack == ...)` 特判。
+internal fun composeSurfaceSpec(
+    slot: SurfaceSlot,
+    pack: SurfacePackRecipe,
+    hasGlassBackdrop: Boolean,
+    styleKit: MioStyleKit,
+): SurfaceSpec {
+    val topology = styleKit.topologyFor(slot)
+    val allowGlass = pack.baseKind == SurfaceBaseKind.Glass &&
+        hasGlassBackdrop &&
+        topology.translucency == SurfaceTranslucency.Full
+    return buildSurfaceSpecPack(pack, allowGlass = allowGlass)[slot]
+        .copy(elevationDp = topology.elevation.dp)
+}
+
 internal fun composeSurfaceSpec(
     slot: SurfaceSlot,
     mode: SurfaceStyleMode,
     hasGlassBackdrop: Boolean,
     styleKit: MioStyleKit,
-): SurfaceSpec {
-    val topology = styleKit.topologyFor(slot)
-    val allowGlass = mode == SurfaceStyleMode.Glass &&
-        hasGlassBackdrop &&
-        topology.translucency == SurfaceTranslucency.Full
-    val resolved = when {
-        mode == SurfaceStyleMode.Plain -> SurfaceStyleMode.Plain
-        allowGlass -> SurfaceStyleMode.Glass
-        else -> SurfaceStyleMode.Texture
-    }
-    return surfaceSpecPack(resolved)[slot].copy(elevationDp = topology.elevation.dp)
-}
+): SurfaceSpec = composeSurfaceSpec(slot, SurfacePackRecipes.forMode(mode), hasGlassBackdrop, styleKit)
 
-// 引擎本体：全局材质模式与骨相拓扑由 Activity 根注入（rememberSurfaceEngine），采样源逐调用点上报。
-// Plain = 纯色无颗粒无描边；Texture = 颗粒+发丝描边；Glass = 槽位允许透光且有采样源时走毛玻璃，否则落质感兜底。
+// 引擎本体：全局材质包配方与骨相拓扑由 Activity 根注入（rememberSurfaceEngine），采样源逐调用点上报。
 @Stable
 class SurfaceEngine(
-    val mode: SurfaceStyleMode,
+    val activePack: SurfacePackRecipe,
     val styleKit: MioStyleKit = MioStyleKits.Default,
 ) {
-    val isGlass: Boolean get() = mode == SurfaceStyleMode.Glass
+    constructor(
+        mode: SurfaceStyleMode,
+        styleKit: MioStyleKit = MioStyleKits.Default,
+    ) : this(SurfacePackRecipes.forMode(mode), styleKit)
 
-    // 槽位解析：纯函数合并面料光学配方与骨相槽位拓扑
-    internal fun specFor(slot: SurfaceSlot, hasGlassBackdrop: Boolean): SurfaceSpec =
-        composeSurfaceSpec(slot, mode, hasGlassBackdrop, styleKit)
+    val mode: SurfaceStyleMode get() = activePack.toSurfaceStyleMode()
+    val isGlass: Boolean get() = activePack.baseKind == SurfaceBaseKind.Glass
+
+    // 预编译允许透光与实底兜底两张 13 槽索引表，组合期 O(1) 零分配查询
+    private val glassAllowedPack: SurfaceSpecPack = buildSurfaceSpecPack(activePack, allowGlass = true)
+    private val opaqueFallbackPack: SurfaceSpecPack = buildSurfaceSpecPack(activePack, allowGlass = false)
+
+    // 槽位解析：纯函数合并标准材质包与骨相槽位拓扑
+    internal fun specFor(slot: SurfaceSlot, hasGlassBackdrop: Boolean): SurfaceSpec {
+        val topology = styleKit.topologyFor(slot)
+        val allowGlass = activePack.baseKind == SurfaceBaseKind.Glass &&
+            hasGlassBackdrop &&
+            topology.translucency == SurfaceTranslucency.Full
+        val pack = if (allowGlass) glassAllowedPack else opaqueFallbackPack
+        return pack[slot].copy(elevationDp = topology.elevation.dp)
+    }
 
     // 槽位解析：只解析本槽，不再整包重建；若当前已处于外层毛玻璃气泡内，嵌套槽位降级为轻量半透明玻璃底色，
     // 消除气泡内几十个代码块/详情卡各自重复做实时 hazeBlur 采样导致的滚动 GPU 掉帧。
@@ -173,8 +201,8 @@ fun solidStyle(slot: SchemeColorSlot, alpha: Float = 1f): SurfaceStyle =
 @Composable
 fun solidColor(slot: SchemeColorSlot): Color = resolveColorSpec(ColorSpec.Scheme(slot))
 
-// 默认引擎 = 质感档（@Preview / 未注入页面保持噪点颗粒 + 描边观感）
-private val DefaultEngine = SurfaceEngine(mode = SurfaceStyleMode.Texture)
+// 默认引擎 = Android 出厂默认质感包（@Preview / 未注入页面保持噪点颗粒 + 描边观感）
+private val DefaultEngine = SurfaceEngine(activePack = SurfacePackRecipes.Grain)
 
 // 嵌套玻璃作用域标识：外层气泡已对壁纸执行一次 hazeBlur 时为 true，内部嵌套卡改走半透明底色 + 发丝描边免二次模糊。
 val LocalInsideGlassSurface = staticCompositionLocalOf { false }
@@ -185,6 +213,12 @@ val LocalSurfaceEngine = staticCompositionLocalOf { DefaultEngine }
 
 @Composable
 fun rememberSurfaceEngine(
+    activePack: SurfacePackRecipe,
+    styleKit: MioStyleKit = MioStyleKits.Default,
+): SurfaceEngine = remember(activePack, styleKit) { SurfaceEngine(activePack, styleKit) }
+
+@Composable
+fun rememberSurfaceEngine(
     mode: SurfaceStyleMode,
     styleKit: MioStyleKit = MioStyleKits.Default,
-): SurfaceEngine = remember(mode, styleKit) { SurfaceEngine(mode, styleKit) }
+): SurfaceEngine = rememberSurfaceEngine(SurfacePackRecipes.forMode(mode), styleKit)
