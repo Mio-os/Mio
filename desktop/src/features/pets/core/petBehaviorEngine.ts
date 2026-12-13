@@ -149,7 +149,6 @@ export class PetBehaviorEngine {
   }
 
   setAgentMood(mood: PetAgentMood, bubbleText: string | null, clickable: boolean, nowMs: number) {
-    this.agentMood = mood;
     if (bubbleText) {
       const expiresAtMs = mood === "done" || mood === "error" ? nowMs + 6500 : null;
       this.bubble = { text: bubbleText, clickable, expiresAtMs };
@@ -160,8 +159,14 @@ export class PetBehaviorEngine {
       }
     }
 
-    if ((mood === "done" || mood === "error") && this.mode.kind !== "drag") {
-      this.mode = { kind: "agentBurst", clip: mood, untilMs: nowMs + 2200 };
+    if (mood === "done" || mood === "error") {
+      // done/error 属于一次性结算爆发动作，不占用持续态 agentMood，避免爆发结束或拖拽松手后永远卡死在最后一帧
+      this.agentMood = "idle";
+      if (this.mode.kind !== "drag") {
+        this.mode = { kind: "agentBurst", clip: mood, untilMs: nowMs + 2200 };
+      }
+    } else {
+      this.agentMood = mood;
     }
   }
 

@@ -153,13 +153,10 @@ export function InAppPetHost() {
   // 像素级透明区穿透：默认 pointer-events-none，仅当鼠标落入角色非透明像素（alpha ≥ 28）或拖拽中才启用命中
   useEffect(() => {
     if (!visible || !pack) return;
-    let lastInteractive = false;
-
     const setCanvasInteractive = (active: boolean) => {
-      if (lastInteractive === active) return;
-      lastInteractive = active;
-      if (canvasRef.current) {
-        canvasRef.current.style.pointerEvents = active ? "auto" : "none";
+      const target = active ? "auto" : "none";
+      if (canvasRef.current && canvasRef.current.style.pointerEvents !== target) {
+        canvasRef.current.style.pointerEvents = target;
       }
     };
 
@@ -367,9 +364,6 @@ export function InAppPetHost() {
     if (!d || d.pointerId !== e.pointerId) return;
     if (d.longPressTimer) window.clearTimeout(d.longPressTimer);
     dragRef.current = null;
-    if (canvasRef.current) {
-      canvasRef.current.style.pointerEvents = "none";
-    }
     if (d.moved) {
       engineRef.current?.endDrag(d.vx, d.vy, performance.now());
       const latest = engineRef.current!.snapshot();

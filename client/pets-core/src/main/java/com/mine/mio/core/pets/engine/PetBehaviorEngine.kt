@@ -130,9 +130,9 @@ class PetBehaviorEngine(
     }
 
     fun onAgentMood(mood: PetAgentMood, summary: String?, line: String?, nowMs: Long) {
-        agentMood = mood
         when (mood) {
             PetAgentMood.Done -> {
+                agentMood = PetAgentMood.Idle
                 if (mode !is Mode.Drag && mode !is Mode.Fling && mode !is Mode.Peek) {
                     mode = Mode.AgentBurst(PetClipId.Done, nowMs + AgentBurstMs)
                 }
@@ -142,6 +142,7 @@ class PetBehaviorEngine(
                 }
             }
             PetAgentMood.Error -> {
+                agentMood = PetAgentMood.Idle
                 if (mode !is Mode.Drag && mode !is Mode.Fling && mode !is Mode.Peek) {
                     mode = Mode.AgentBurst(PetClipId.Error, nowMs + AgentBurstMs)
                 }
@@ -151,16 +152,19 @@ class PetBehaviorEngine(
                 }
             }
             PetAgentMood.Waiting -> {
+                agentMood = mood
                 val text = summary ?: line ?: "待确认"
                 bubble = PetBubbleMessage(text, clickable = true, expiresAtMs = null)
             }
             PetAgentMood.Thinking, PetAgentMood.Working -> {
+                agentMood = mood
                 if (mode is Mode.Walk || mode is Mode.Climb) {
                     mode = Mode.Idle(nowMs + randomRangeMs(IdleMinMs, IdleMaxMs))
                 }
                 if (bubble?.clickable == false) bubble = null
             }
             PetAgentMood.Idle -> {
+                agentMood = mood
                 if (bubble?.expiresAtMs == null && bubble?.clickable == true) {
                     bubble = null
                 }

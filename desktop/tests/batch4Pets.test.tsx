@@ -87,6 +87,38 @@ describe("批次4：桌宠动画包解析、物理引擎与防越界布局真数
     expect(engine.snapshot().bubble).toBeNull();
   });
 
+  it("回复结束触发 done 爆发后自动回 idle 并恢复自主漫游，拖动松手不再卡死重播 done", () => {
+    const engine = new PetBehaviorEngine(() => 0.5);
+    engine.configure({
+      viewW: 1200,
+      viewH: 760,
+      size: 148,
+      autoRoam: true,
+      hasClimbClip: false,
+      hasPeekClip: false,
+      insets: { left: 0.1, top: 0.1, right: 0.1, bottom: 0.1 },
+      keepPosition: false,
+      nowMs: 1000,
+    });
+
+    engine.setAgentMood("done", "回复完毕", true, 2000);
+    expect(engine.snapshot().clipId).toBe("done");
+
+    // 2.2s 爆发结束后应自动回到 idle，不再卡死在一次性 done 最后一帧
+    engine.tick(4300);
+    expect(engine.snapshot().clipId).toBe("idle");
+
+    // 拖动松手后直接保持 idle，不再重播 done
+    engine.beginDrag();
+    engine.moveDrag(500, 300, 10);
+    engine.endDrag(0, 0, 4500);
+    expect(engine.snapshot().clipId).toBe("idle");
+
+    // 等待空闲计时器到期后应能正常恢复自主漫游
+    engine.tick(9500);
+    expect(engine.snapshot().clipId).toBe("walk");
+  });
+
   it("点播 walk 动作即使关闭自主漫游也会真实横向位移，且支持持久化位置恢复", () => {
     const engine = new PetBehaviorEngine(() => 0.5);
     engine.configure({
