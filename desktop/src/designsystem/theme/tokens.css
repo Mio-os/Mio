@@ -88,7 +88,7 @@
 
   /* 流体内容列宽（窄窗 100% 自适应不硬切，宽屏舒展并支持边缘自由拖拽调节） */
   --mio-chat-column: min(100%, clamp(600px, 82%, 1120px));
-  --mio-page-column: min(100%, clamp(520px, 90%, 1240px));
+  --mio-page-column: min(100%, clamp(640px, 95%, 1520px));
 
   /* 聊天正文排版变量（由 preferencesStore 实时同步） */
   --mio-chat-font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
@@ -800,6 +800,40 @@ select.mio-field option {
   width: 2px;
   transform: translateX(-50%);
   background: color-mix(in srgb, var(--mio-accent) 68%, transparent);
+}
+
+/* 侧边栏与主从分栏边缘拖拽手柄（平时隐形，悬停显现柔和短胶囊，拖拽时全高主题色参考线） */
+.mio-edge-resize-handle {
+  cursor: col-resize;
+  touch-action: none;
+}
+.mio-edge-resize-handle::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 3px;
+  height: 40px;
+  border-radius: 999px;
+  transform: translate(-50%, -50%) scaleY(0.7);
+  background: transparent;
+  transition:
+    background-color 150ms ease,
+    height 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.mio-edge-resize-handle:hover::before {
+  height: 68px;
+  transform: translate(-50%, -50%) scaleY(1);
+  background: color-mix(in srgb, var(--mio-accent) 46%, transparent);
+}
+.mio-edge-resize-handle[data-dragging="true"]::before {
+  top: 10px;
+  bottom: 10px;
+  height: auto;
+  width: 2px;
+  transform: translateX(-50%);
+  background: color-mix(in srgb, var(--mio-accent) 72%, transparent);
 }
 
 /* Markdown & KaTeX 精排 */

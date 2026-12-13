@@ -58,19 +58,12 @@ export function ResizeHandle({
       aria-orientation="vertical"
       aria-label={label}
       title={label}
+      data-dragging={dragging ? "true" : undefined}
       onPointerDown={handlePointerDown}
       onDoubleClick={onReset}
-      className={`group absolute inset-y-0 z-30 w-[7px] cursor-col-resize select-none ${
-        side === "right" ? "-right-[3px]" : "-left-[3px]"
+      className={`mio-edge-resize-handle absolute inset-y-0 z-30 w-[9px] select-none ${
+        side === "right" ? "-right-[4px]" : "-left-[4px]"
       }`}
-    >
-      <span
-        className={`mx-auto block h-full w-[2px] transition-colors duration-150 ${
-          dragging
-            ? "bg-[var(--mio-accent)]"
-            : "bg-transparent"
-        }`}
-      />
-    </div>
+    />
   );
 }

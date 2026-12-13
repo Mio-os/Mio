@@ -55,8 +55,6 @@ export interface SettingsRouteNode {
   readonly requiredCapability?: NodeCapability;
   /** 默认右上角 `+` 新建胶囊文案（聚合页可按当前激活子页签动态覆盖） */
   readonly createLabel?: string;
-  /** 使用主从双栏且需要更宽内容列（1060px）的二级页标记 */
-  readonly wideLayout?: boolean;
   readonly children?: readonly SettingsRouteNode[];
 }
 
@@ -81,7 +79,6 @@ export const SETTINGS_ROUTE_TREE: readonly SettingsRouteNode[] = [
         icon: "Server",
         section: "nodes",
         createLabel: "新建服务器节点",
-        wideLayout: true,
       },
       {
         id: "assistants",
@@ -89,7 +86,6 @@ export const SETTINGS_ROUTE_TREE: readonly SettingsRouteNode[] = [
         icon: "Assistant",
         section: "assistants",
         createLabel: "新建助手",
-        wideLayout: true,
       },
       {
         id: "providers",
@@ -97,7 +93,6 @@ export const SETTINGS_ROUTE_TREE: readonly SettingsRouteNode[] = [
         icon: "Model",
         section: "providers",
         createLabel: "新建通用模型提供商",
-        wideLayout: true,
       },
       {
         id: "prompts",
@@ -105,7 +100,6 @@ export const SETTINGS_ROUTE_TREE: readonly SettingsRouteNode[] = [
         icon: "Preset",
         section: "prompts",
         createLabel: "新建提示预设",
-        wideLayout: true,
       },
     ],
   },
@@ -119,7 +113,6 @@ export const SETTINGS_ROUTE_TREE: readonly SettingsRouteNode[] = [
         label: "工具集合",
         icon: "Tool",
         section: "tools",
-        wideLayout: true,
       },
       {
         id: "knowledge",
@@ -128,7 +121,6 @@ export const SETTINGS_ROUTE_TREE: readonly SettingsRouteNode[] = [
         section: "knowledge",
         requiredCapability: "knowledge",
         createLabel: "新建知识库",
-        wideLayout: true,
       },
       {
         id: "skills",
@@ -137,7 +129,6 @@ export const SETTINGS_ROUTE_TREE: readonly SettingsRouteNode[] = [
         section: "skills",
         requiredCapability: "skills",
         createLabel: "新建技能",
-        wideLayout: true,
       },
       {
         id: "memory",
@@ -146,7 +137,6 @@ export const SETTINGS_ROUTE_TREE: readonly SettingsRouteNode[] = [
         section: "memory",
         requiredCapability: "memory",
         createLabel: "新建记忆",
-        wideLayout: true,
       },
       {
         id: "automation",
@@ -155,7 +145,6 @@ export const SETTINGS_ROUTE_TREE: readonly SettingsRouteNode[] = [
         section: "automation",
         requiredCapability: "automation",
         createLabel: "新建自动化任务",
-        wideLayout: true,
       },
       {
         id: "workenv",
@@ -164,7 +153,6 @@ export const SETTINGS_ROUTE_TREE: readonly SettingsRouteNode[] = [
         section: "workenv",
         requiredCapability: "workenv",
         createLabel: "新建脚本容器",
-        wideLayout: true,
       },
     ],
   },
@@ -193,9 +181,8 @@ export const SETTINGS_ROUTE_TREE: readonly SettingsRouteNode[] = [
         label: "网络抓包",
         icon: "Heartbeat",
         section: "netcapture",
-        wideLayout: true,
       },
-      { id: "logs", label: "运行日志", icon: "Debug", section: "logs", wideLayout: true },
+      { id: "logs", label: "运行日志", icon: "Debug", section: "logs" },
     ],
   },
 ];
@@ -219,8 +206,4 @@ export function findSettingsSectionLabel(section: SettingsSectionId): string {
 
 export function getSettingsCreateLabel(section: SettingsSectionId): string | undefined {
   return SETTINGS_SECTION_MAP.get(section)?.createLabel;
-}
-
-export function isWideSettingsSection(section: SettingsSectionId): boolean {
-  return Boolean(SETTINGS_SECTION_MAP.get(section)?.wideLayout);
 }

@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SegmentedPill, type SegmentedOption } from "@/designsystem/components/SegmentedPill";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { StatusBanner } from "@/designsystem";
+import { PageColumnResizeHandles } from "@/shared/layout/PageColumnResizeHandles";
 import { DisconnectedCard } from "@/shared/node/DisconnectedCard";
 import { useNodeStore } from "@/store/nodeStore";
 import { CreationGallery } from "./CreationGallery";
@@ -64,9 +65,16 @@ export function CreationPage({ visible = true }: CreationPageProps) {
     }
   }
 
+  const stageRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+
   return (
-    <div className="mio-scroll-reserved mio-scroll-top-fade mt-[var(--mio-top-bar-inset,54px)] min-h-0 flex-1 pl-7 pr-[22px] pb-8 pt-4">
-      <div className="mx-auto flex w-full max-w-[var(--mio-page-column)] flex-col gap-5">
+    <div ref={stageRef} className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
+      <div
+        ref={scrollRef}
+        className="mio-scroll-reserved mio-scroll-top-fade mt-[var(--mio-top-bar-inset,54px)] min-h-0 flex-1 pl-7 pr-[22px] pb-8 pt-4"
+      >
+        <div className="mx-auto flex w-full max-w-[var(--mio-page-column)] flex-col gap-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="text-[13px] font-medium text-[var(--mio-text-muted)]">图片与视频创作工作台</div>
           <SegmentedPill value={mode} options={tabs} onChange={handleModeChange} size="sm" />
@@ -115,6 +123,13 @@ export function CreationPage({ visible = true }: CreationPageProps) {
           </>
         )}
       </div>
+      </div>
+      <PageColumnResizeHandles
+        stageRef={stageRef}
+        scrollElementRef={scrollRef}
+        padClassName="px-7"
+        horizontalPadPx={56}
+      />
     </div>
   );
 }

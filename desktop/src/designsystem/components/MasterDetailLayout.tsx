@@ -1,6 +1,10 @@
-import type { CSSProperties, ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import type { AppIconName } from "../icons/AppIcons";
 import { EmptyState } from "./EmptyState";
+import { ResizeHandle } from "./ResizeHandle";
+
+const MD_LEFT_MIN_W = 176;
+const MD_LEFT_MAX_W = 400;
 
 export interface MasterDetailLayoutProps {
   /** 左小栏顶部标题（内嵌于左栏顶条，与右侧 `DetailPanelHeader` 顶部基线严格平齐） */
@@ -21,7 +25,7 @@ export interface MasterDetailLayoutProps {
   emptyLabel?: string;
   /** 面板级空态下方可选克制次级操作或状态胶囊 */
   emptyAction?: ReactNode;
-  /** 左小栏宽度（px），默认 244px，窄屏自动单列上下排布 */
+  /** 左小栏宽度（px），默认 244px，宽屏支持边缘拖拽微调、双击复位，窄屏自动单列上下排布 */
   leftWidth?: number;
   /** 列表容器追加样式 */
   listBodyClassName?: string;
@@ -33,7 +37,7 @@ export interface MasterDetailLayoutProps {
  * - 列表为空且无新建/详情内容时，自动收拢为单一完整空态卡片（图标徽标 + 居中「暂无」），
  *   彻底杜绝左右两个空盒子对瞪与底边一高一矮的问题；
  * - 列表为空但正在新建第一条记录时，自动隐藏左侧空盒，让新建表单干净铺满主工作区；
- * - 列表非空时左侧固定窄栏 sticky 展示可选项，右侧原位承接详情/编辑表单，零模态编辑弹窗。
+ * - 列表非空时左侧固定窄栏 sticky 展示可选项（支持边缘拖拽调宽 + 双击复位），右侧原位承接详情/编辑表单。
  */
 export function MasterDetailLayout({
   listTitle,
@@ -49,6 +53,12 @@ export function MasterDetailLayout({
   listBodyClassName,
   className,
 }: MasterDetailLayoutProps) {
+  const [customLeftWidth, setCustomLeftWidth] = useState<number | null>(null);
+
+  useEffect(() => {
+    setCustomLeftWidth(null);
+  }, [leftWidth]);
+
   const hasDetail = detailContent !== null && detailContent !== undefined && detailContent !== false;
 
   if (listEmpty && !listTop) {
@@ -69,30 +79,45 @@ export function MasterDetailLayout({
     return <div className={`min-w-0 ${className ?? ""}`.trim()}>{detailContent}</div>;
   }
 
-  const style = { "--mio-md-left": `${leftWidth}px` } as CSSProperties;
+  const effectiveLeftWidth = customLeftWidth ?? leftWidth;
+  const style = { "--mio-md-left": `${effectiveLeftWidth}px` } as CSSProperties;
   return (
     <div
       style={style}
       className={`grid grid-cols-1 items-start gap-4 md:grid-cols-[var(--mio-md-left)_minmax(0,1fr)] ${className ?? ""}`}
     >
-      <section className="mio-slot-card flex min-w-0 flex-col overflow-hidden rounded-[15px] md:sticky md:top-0">
-        <div className="flex min-h-[42px] items-center justify-between gap-2 border-b border-[var(--mio-hairline)] px-3.5 py-2">
-          <h3 className="m-0 truncate text-[12px] font-semibold tracking-[0.01em] text-[var(--mio-text-muted)]">
-            {listTitle}
-          </h3>
-          {listTitleAction && (
-            <div className="flex shrink-0 items-center gap-1.5">{listTitleAction}</div>
+      <div className="relative min-w-0 md:sticky md:top-0">
+        <section className="mio-slot-card flex min-w-0 flex-col overflow-hidden rounded-[15px]">
+          <div className="flex min-h-[42px] items-center justify-between gap-2 border-b border-[var(--mio-hairline)] px-3.5 py-2">
+            <h3 className="m-0 truncate text-[12px] font-semibold tracking-[0.01em] text-[var(--mio-text-muted)]">
+              {listTitle}
+            </h3>
+            {listTitleAction && (
+              <div className="flex shrink-0 items-center gap-1.5">{listTitleAction}</div>
+            )}
+          </div>
+          {listTop && (
+            <div className="border-b border-[var(--mio-hairline)] px-2.5 py-2">{listTop}</div>
           )}
+          <div
+            className={`mio-scroll-hidden flex max-h-[calc(100vh-220px)] flex-col gap-0.5 overflow-y-auto p-2 ${listBodyClassName ?? ""}`}
+          >
+            {listEmpty ? <EmptyState className="py-10" /> : listContent}
+          </div>
+        </section>
+        <div className="hidden md:block">
+          <ResizeHandle
+            side="right"
+            label="拖拽调整列表栏宽度（双击复位）"
+            onResize={(dx) =>
+              setCustomLeftWidth((prev) =>
+                Math.max(MD_LEFT_MIN_W, Math.min(MD_LEFT_MAX_W, Math.round((prev ?? leftWidth) + dx))),
+              )
+            }
+            onReset={() => setCustomLeftWidth(null)}
+          />
         </div>
-        {listTop && (
-          <div className="border-b border-[var(--mio-hairline)] px-2.5 py-2">{listTop}</div>
-        )}
-        <div
-          className={`mio-scroll-hidden flex max-h-[calc(100vh-220px)] flex-col gap-0.5 overflow-y-auto p-2 ${listBodyClassName ?? ""}`}
-        >
-          {listEmpty ? <EmptyState className="py-10" /> : listContent}
-        </div>
-      </section>
+      </div>
 
       <div className="min-w-0">
         {hasDetail ? (

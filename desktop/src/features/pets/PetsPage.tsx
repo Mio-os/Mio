@@ -7,6 +7,7 @@ import { SegmentedPill, type SegmentedOption } from "@/designsystem/components/S
 import { TactileSwitch } from "@/designsystem/components/TactileSwitch";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
 import { FIELD_CLS, FieldLabel, PRIMARY_BTN_CLS, StatusBanner } from "@/designsystem";
+import { PageColumnResizeHandles } from "@/shared/layout/PageColumnResizeHandles";
 import { getShellCapabilities } from "@/api/capabilities";
 import { useChatStore } from "@/store/chatStore";
 import { usePetStore, type PetBindKind } from "@/store/petStore";
@@ -28,6 +29,8 @@ export function PetsPage({ visible = true }: PetsPageProps) {
   const [auditionPack, setAuditionPack] = useState<LoadedPetPack | null>(null);
   const [deletePackTarget, setDeletePackTarget] = useState<PetPackEntry | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
 
   const pet = usePetStore();
   const shellCaps = getShellCapabilities();
@@ -87,7 +90,11 @@ export function PetsPage({ visible = true }: PetsPageProps) {
           : "已关闭";
 
   return (
-    <div className="mio-scroll-reserved mio-scroll-top-fade mt-[var(--mio-top-bar-inset,54px)] min-h-0 flex-1 pl-7 pr-[22px] pb-8 pt-4">
+    <div ref={stageRef} className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
+      <div
+        ref={scrollRef}
+        className="mio-scroll-reserved mio-scroll-top-fade mt-[var(--mio-top-bar-inset,54px)] min-h-0 flex-1 pl-7 pr-[22px] pb-8 pt-4"
+      >
       <input
         ref={fileInputRef}
         type="file"
@@ -448,6 +455,13 @@ export function PetsPage({ visible = true }: PetsPageProps) {
           setDeletePackTarget(null);
           void pet.removePack(id);
         }}
+      />
+      </div>
+      <PageColumnResizeHandles
+        stageRef={stageRef}
+        scrollElementRef={scrollRef}
+        padClassName="px-7"
+        horizontalPadPx={56}
       />
     </div>
   );

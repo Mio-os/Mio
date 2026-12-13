@@ -8,6 +8,10 @@ import {
 import {
   CHAT_COLUMN_MAX_W,
   CHAT_COLUMN_MIN_W,
+  PAGE_COLUMN_MAX_W,
+  PAGE_COLUMN_MIN_W,
+  SETTINGS_NAV_MAX_W,
+  SETTINGS_NAV_MIN_W,
   SIDEBAR_MAX_W,
   SIDEBAR_MIN_W,
   useLayoutStore,
@@ -123,7 +127,9 @@ export function PreferenceLayoutPanel() {
             type="button"
             onClick={() => {
               layout.resetSidebarWidth();
+              layout.resetSettingsNavWidth();
               layout.resetChatColumnWidth();
+              layout.resetPageColumnWidth();
             }}
             className={GHOST_BTN_CLS}
           >
@@ -152,7 +158,26 @@ export function PreferenceLayoutPanel() {
           />
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 py-3">
+          <div>
+            <div className="text-[13px] font-medium text-[var(--mio-text)]">设置侧边栏宽度</div>
+            <div className="mt-0.5 font-mono text-[11.5px] text-[var(--mio-text-muted)]">
+              {layout.settingsNavWidth}px
+            </div>
+          </div>
+          <input
+            type="range"
+            aria-label="设置侧边栏宽度"
+            min={SETTINGS_NAV_MIN_W}
+            max={SETTINGS_NAV_MAX_W}
+            step={4}
+            value={layout.settingsNavWidth}
+            onChange={(e) => layout.setSettingsNavWidth(Number(e.target.value))}
+            className="w-52 accent-[var(--mio-accent)]"
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 py-3">
           <div>
             <div className="text-[13px] font-medium text-[var(--mio-text)]">聊天内容区最大宽度</div>
             <div className="mt-0.5 font-mono text-[11.5px] text-[var(--mio-text-muted)]">
@@ -167,6 +192,27 @@ export function PreferenceLayoutPanel() {
             step={20}
             value={layout.chatColumnWidth ?? 860}
             onChange={(e) => layout.setChatColumnWidth(Number(e.target.value))}
+            className="w-52 accent-[var(--mio-accent)]"
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-3">
+          <div>
+            <div className="text-[13px] font-medium text-[var(--mio-text)]">
+              设置与总览页内容宽度
+            </div>
+            <div className="mt-0.5 font-mono text-[11.5px] text-[var(--mio-text-muted)]">
+              {layout.pageColumnWidth ? `${layout.pageColumnWidth}px` : "自适应"}
+            </div>
+          </div>
+          <input
+            type="range"
+            aria-label="设置与总览页内容宽度"
+            min={PAGE_COLUMN_MIN_W}
+            max={Math.min(PAGE_COLUMN_MAX_W, 1680)}
+            step={20}
+            value={layout.pageColumnWidth ?? 1280}
+            onChange={(e) => layout.setPageColumnWidth(Number(e.target.value))}
             className="w-52 accent-[var(--mio-accent)]"
           />
         </div>
@@ -238,8 +284,10 @@ export function PreferenceDebugPanel() {
           type="button"
           onClick={() => {
             layout.resetSidebarWidth();
+            layout.resetSettingsNavWidth();
             layout.resetInspectorWidth();
             layout.resetChatColumnWidth();
+            layout.resetPageColumnWidth();
           }}
           className={GHOST_BTN_CLS}
         >
