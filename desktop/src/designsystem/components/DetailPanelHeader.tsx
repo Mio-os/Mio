@@ -12,13 +12,13 @@ export interface DetailPanelHeaderProps {
   /** 二级子视图返回按钮回调（提供时自动在左侧渲染统一返回按钮） */
   onBack?: () => void;
   backLabel?: string;
-  /** 右侧操作区（如 `SegmentedPill`、排序、删除/测试按钮） */
+  /** 右侧操作区（如 `SegmentedPill`、测试/删除按钮） */
   actions?: ReactNode;
   className?: string;
 }
 
 /**
- * 右主区统一顶条：用于主从双栏详情卡片与原位子视图（模型编辑、主题创建等），保证全站标题区高度与分隔线一致。
+ * 右主区统一顶条：柔和发丝分隔线 + 清晰字重对比，与 `MasterDetailLayout` 左栏顶条形成统一视觉基线。
  */
 export function DetailPanelHeader({
   leading,
@@ -31,7 +31,7 @@ export function DetailPanelHeader({
 }: DetailPanelHeaderProps) {
   return (
     <div
-      className={`flex flex-wrap items-center justify-between gap-3 border-b border-[var(--mio-border)]/65 pb-3 ${className ?? ""}`}
+      className={`flex flex-wrap items-center justify-between gap-3 border-b border-[var(--mio-hairline)] pb-3.5 ${className ?? ""}`}
     >
       <div className="flex min-w-0 items-center gap-2.5">
         {onBack && (
@@ -41,9 +41,13 @@ export function DetailPanelHeader({
         )}
         {leading && <div className="shrink-0">{leading}</div>}
         <div className="min-w-0">
-          <div className="truncate text-[14.5px] font-semibold text-[var(--mio-text)]">{title}</div>
+          <div className="truncate text-[15px] font-semibold tracking-[-0.015em] text-[var(--mio-text)]">
+            {title}
+          </div>
           {subtitle && (
-            <div className="truncate text-[11.5px] text-[var(--mio-text-muted)]">{subtitle}</div>
+            <div className="mt-0.5 truncate text-[11.5px] text-[var(--mio-text-muted)]">
+              {subtitle}
+            </div>
           )}
         </div>
       </div>

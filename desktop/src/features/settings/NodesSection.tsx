@@ -246,8 +246,8 @@ export function NodesSection({ onConnect, createSignal }: NodesSectionProps) {
         })}
         detailContent={
           !draft ? (
-            <CardGroup title="节点配置">
-              <EmptyState className="py-10" />
+            <CardGroup>
+              <EmptyState className="py-12" />
             </CardGroup>
           ) : (
             <CardGroup bodyClassName="flex flex-col gap-4">

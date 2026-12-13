@@ -237,7 +237,7 @@ export function AutomationEditorPanel({
       </div>
 
       {(trig.kind === "daily" || trig.kind === "weekly") && (
-        <div className="flex flex-col gap-2.5 rounded-[12px] border border-[var(--mio-border)]/70 p-3">
+        <div className="flex flex-col gap-2.5 rounded-[11px] border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-3.5">
           <div className="grid grid-cols-2 gap-3">
             <FieldLabel label="触发时刻 (HH:mm)">
               <input
@@ -422,7 +422,7 @@ export function AutomationEditorPanel({
         <span className="text-[12px] text-[var(--mio-text-muted)]">
           常驻启用工具组（已选 {draft.toolGroups.length}）
         </span>
-        <div className="flex flex-wrap gap-1.5 rounded-[11px] border border-[var(--mio-border)]/70 p-2.5">
+        <div className="flex flex-wrap gap-1.5 rounded-[11px] border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-2.5">
           {Array.from(CANONICAL_LOCAL_TOOL_GROUP_IDS).map((gid) => {
             const g = getLocalToolGroupMeta(gid);
             const active = draft.toolGroups.includes(g.id);
@@ -431,10 +431,10 @@ export function AutomationEditorPanel({
                 key={g.id}
                 type="button"
                 onClick={() => toggleToolGroup(g.id)}
-                className={`mio-tactile cursor-pointer rounded-full border px-2.5 py-0.5 text-[11.5px] ${
+                className={`mio-tactile mio-pressable cursor-pointer rounded-[8px] border px-2.5 py-0.5 text-[11.5px] ${
                   active
-                    ? "border-[var(--mio-accent)] bg-[var(--mio-accent-soft)]/70 font-medium text-[var(--mio-accent-soft-fg)]"
-                    : "border-[var(--mio-border)]/70 text-[var(--mio-text-muted)]"
+                    ? "border-[var(--mio-accent)]/60 bg-[var(--mio-accent-soft)]/70 font-medium text-[var(--mio-accent-soft-fg)]"
+                    : "border-[var(--mio-hairline)] text-[var(--mio-text-muted)]"
                 }`}
               >
                 {g.name}

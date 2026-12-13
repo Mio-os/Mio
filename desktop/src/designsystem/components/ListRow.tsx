@@ -13,11 +13,11 @@ export interface ListRowProps {
   trailing?: ReactNode;
   /** 点击整行回调；未传则整行不可点 */
   onClick?: () => void;
-  /** 选中态（轻柔和主题底色） */
+  /** 选中态（克制柔和主题底色） */
   active?: boolean;
   /** 停用/弱化态 */
   dimmed?: boolean;
-  /** `grouped` 融入 CardGroup 内部无独立边框；`standalone` 自带轻边框圆角 */
+  /** `grouped` 融入容器无独立边框；`standalone` 自带极淡发丝边框 */
   appearance?: "grouped" | "standalone";
   /** 点击右侧动作区时是否阻止冒泡至整行点击（含开关/删除按钮时建议开启） */
   stopTrailingPropagation?: boolean;
@@ -25,8 +25,7 @@ export interface ListRowProps {
 }
 
 /**
- * 全站唯一标准列表行（对齐安卓 `CardGroupListItem`）：
- * 统一圆角、内边距与层级；点击干脆利落直达，绝不做整行缩放晃动。
+ * 全站唯一标准列表行：统一 9px 桌面圆角、清晰悬停反馈与主从层级。
  */
 export function ListRow({
   leading,
@@ -45,22 +44,28 @@ export function ListRow({
   const surfaceCls =
     appearance === "standalone"
       ? active
-        ? "rounded-[12px] border border-[var(--mio-accent)]/55 bg-[var(--mio-accent-soft)]/48 px-3 py-2.5"
-        : "rounded-[12px] border border-[var(--mio-border)]/65 bg-[var(--mio-surface-container)]/26 px-3 py-2.5"
+        ? "rounded-[10px] border border-[var(--mio-accent)]/45 bg-[var(--mio-accent-soft)]/50 px-3 py-2"
+        : "rounded-[10px] border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-3 py-2"
       : active
-        ? "rounded-[11px] bg-[var(--mio-accent-soft)]/46 px-2.5 py-2.5"
-        : "rounded-[11px] px-2.5 py-2.5";
+        ? "rounded-[9px] bg-[var(--mio-accent-soft)]/55 px-2.5 py-2"
+        : "rounded-[9px] px-2.5 py-2";
 
   const interactiveCls = clickable ? "mio-pressable cursor-pointer" : "";
   const dimCls = dimmed ? "opacity-55" : "";
 
   const content = (
     <>
-      <div className="flex min-w-0 flex-1 items-center gap-3">
+      <div className="flex min-w-0 flex-1 items-center gap-2.5">
         {leading && <div className="shrink-0">{leading}</div>}
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <span className="truncate text-[13px] font-medium text-[var(--mio-text)]">{title}</span>
+            <span
+              className={`truncate text-[13px] font-medium ${
+                active ? "text-[var(--mio-accent-soft-fg)]" : "text-[var(--mio-text)]"
+              }`}
+            >
+              {title}
+            </span>
             {badge && <span className="shrink-0">{badge}</span>}
           </div>
           {subtitle && (

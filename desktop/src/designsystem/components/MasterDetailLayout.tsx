@@ -1,21 +1,20 @@
 import type { CSSProperties, ReactNode } from "react";
-import { CardGroup } from "./CardGroup";
 import { EmptyState } from "./EmptyState";
 
 export interface MasterDetailLayoutProps {
-  /** 左小栏标题（如 `助手（3）`、`提供商（4）`、`工具组（25）`） */
+  /** 左小栏顶部标题（内嵌于左栏顶条，与右侧 `DetailPanelHeader` 顶部基线严格平齐） */
   listTitle: string;
-  /** 左小栏标题右侧可选操作（如快捷新建或统计角标） */
+  /** 左小栏标题右侧可选操作（如刷新或计数角标） */
   listTitleAction?: ReactNode;
   /** 左小栏顶部可选筛选/搜索区 */
   listTop?: ReactNode;
-  /** 左小栏列表条目；为空时自动显示全站统一「暂无」 */
+  /** 左小栏列表条目；为空时自动显示全站居中「暂无」 */
   listContent: ReactNode;
-  /** 明确声明左小栏是否为空（true 时自动渲染 `<EmptyState />`） */
+  /** 明确声明左小栏是否为空（true 时自动渲染居中 `<EmptyState />`） */
   listEmpty?: boolean;
-  /** 右侧主工作区内容（直接铺开平级 `CardGroup`，避免双层毛玻璃套娃） */
+  /** 右侧主工作区内容 */
   detailContent: ReactNode;
-  /** 左小栏宽度（px），默认 236px，窄屏自动单列上下排布 */
+  /** 左小栏宽度（px），默认 244px，窄屏自动单列上下排布 */
   leftWidth?: number;
   /** 列表容器追加样式 */
   listBodyClassName?: string;
@@ -23,9 +22,9 @@ export interface MasterDetailLayoutProps {
 }
 
 /**
- * 全站唯一标准主从双栏骨架（对齐 Linear / Raycast / macOS Settings 双栏范式）：
- * - 左侧固定窄栏 sticky 展示可选列表；
- * - 右侧主工作区原位展示详情、表单、子页签或测试面板，彻底取代模态编辑弹窗。
+ * 全站唯一标准主从双栏骨架（对齐 Linear / macOS Settings 双栏范式）：
+ * - 左栏标题内嵌于卡片顶栏，彻底消除左右两栏高度错位；
+ * - 左侧固定窄栏 sticky 展示可选列表，右侧原位承接详情/编辑表单，零模态编辑弹窗。
  */
 export function MasterDetailLayout({
   listTitle,
@@ -34,7 +33,7 @@ export function MasterDetailLayout({
   listContent,
   listEmpty = false,
   detailContent,
-  leftWidth = 236,
+  leftWidth = 244,
   listBodyClassName,
   className,
 }: MasterDetailLayoutProps) {
@@ -44,16 +43,24 @@ export function MasterDetailLayout({
       style={style}
       className={`grid grid-cols-1 items-start gap-4 md:grid-cols-[var(--mio-md-left)_minmax(0,1fr)] ${className ?? ""}`}
     >
-      <CardGroup
-        title={listTitle}
-        titleAction={listTitleAction}
-        padding="list"
-        className="md:sticky md:top-0"
-        bodyClassName={`flex max-h-[calc(100vh-200px)] flex-col gap-1 overflow-y-auto mio-scroll-hidden ${listBodyClassName ?? ""}`}
-      >
-        {listTop && <div className="px-1.5 pb-1.5">{listTop}</div>}
-        {listEmpty ? <EmptyState className="py-8" /> : listContent}
-      </CardGroup>
+      <section className="mio-slot-card flex min-w-0 flex-col overflow-hidden rounded-[15px] md:sticky md:top-0">
+        <div className="flex min-h-[42px] items-center justify-between gap-2 border-b border-[var(--mio-hairline)] px-3.5 py-2">
+          <h3 className="m-0 truncate text-[12px] font-semibold tracking-[0.01em] text-[var(--mio-text-muted)]">
+            {listTitle}
+          </h3>
+          {listTitleAction && (
+            <div className="flex shrink-0 items-center gap-1.5">{listTitleAction}</div>
+          )}
+        </div>
+        {listTop && (
+          <div className="border-b border-[var(--mio-hairline)] px-2.5 py-2">{listTop}</div>
+        )}
+        <div
+          className={`mio-scroll-hidden flex max-h-[calc(100vh-220px)] flex-col gap-0.5 overflow-y-auto p-2 ${listBodyClassName ?? ""}`}
+        >
+          {listEmpty ? <EmptyState className="py-10" /> : listContent}
+        </div>
+      </section>
 
       <div className="min-w-0">{detailContent}</div>
     </div>

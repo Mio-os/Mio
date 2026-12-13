@@ -6,8 +6,7 @@ interface TactileSwitchProps {
 }
 
 /**
- * Pinterest 级物理触感开关（Tactile Switch）：
- * 凹槽内阴影 + 顶部高光实心滑块 + 柔和投影 + 弹簧弹性位移。
+ * 桌面级精炼触感开关（22×38px 紧凑比例 + 干练 ease-out 位移，无廉价过冲弹跳）。
  */
 export function TactileSwitch({
   checked,
@@ -25,20 +24,20 @@ export function TactileSwitch({
       onClick={() => onChange(!checked)}
       style={{
         boxShadow: checked
-          ? "inset 0 1px 2px rgba(0,0,0,0.22), 0 0 0 1px color-mix(in srgb, var(--mio-accent) 45%, transparent)"
-          : "var(--mio-shadow-inset)",
+          ? "inset 0 1px 1.5px rgba(0,0,0,0.18)"
+          : "inset 0 1px 2px rgba(0,0,0,0.22), inset 0 0 0 1px var(--mio-hairline)",
       }}
-      className={`relative inline-flex h-[24px] w-[42px] shrink-0 cursor-pointer select-none items-center rounded-full p-[3px] transition-colors duration-200 disabled:cursor-default disabled:opacity-45 ${
-        checked ? "bg-[var(--mio-accent)]" : "bg-[var(--mio-surface-hover)]"
+      className={`relative inline-flex h-[22px] w-[38px] shrink-0 cursor-pointer select-none items-center rounded-full p-[3px] transition-[background-color,box-shadow] duration-150 disabled:cursor-default disabled:opacity-45 ${
+        checked ? "bg-[var(--mio-accent)]" : "bg-[var(--mio-segment-track)]"
       }`}
     >
       <span
         style={{
-          boxShadow:
-            "0 2px 5px rgba(0,0,0,0.22), 0 1px 1px rgba(0,0,0,0.12), inset 0 1px 0 rgba(255,255,255,0.85)",
+          boxShadow: "0 1px 3px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.85)",
+          transitionTimingFunction: "var(--mio-ease-out)",
         }}
-        className={`block h-[18px] w-[18px] rounded-full bg-[var(--mio-switch-thumb)] transition-transform duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${
-          checked ? "translate-x-[18px]" : "translate-x-0"
+        className={`block h-[16px] w-[16px] rounded-full bg-[var(--mio-switch-thumb)] transition-transform duration-150 ${
+          checked ? "translate-x-[16px]" : "translate-x-0"
         }`}
       />
     </button>

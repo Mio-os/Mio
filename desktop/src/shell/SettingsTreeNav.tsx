@@ -50,10 +50,10 @@ interface SettingsTreeNavProps {
 }
 
 /**
- * 现代嵌套树形设置导航（对标参考图风格）：
- * - 可展开父节点带 `+` / `−` 指示，选中态高对比胶囊；
- * - 展开后左侧细竖引导线 + 选中项圆点 + 悬浮白底圆角胶囊；
- * - 原生递归支持二级与三级内嵌展开。
+ * 桌面端克制两级设置导航（对齐 Linear / macOS Settings 信息层级）：
+ * - 一级分组为安静可折叠标题，彻底移除高饱和实心父胶囊与装饰竖线圆点；
+ * - 主题色只留给当前唯一激活的二级页面，消除全屏色彩噪声；
+ * - 紧凑垂直节奏 + 底部安全留白，保证 5 大分组完整可视不截断。
  */
 export function SettingsTreeNav({ activeSection, onSelectSection }: SettingsTreeNavProps) {
   const serverInfo = useNodeStore((s) => s.serverInfo);
@@ -113,82 +113,77 @@ export function SettingsTreeNav({ activeSection, onSelectSection }: SettingsTree
     }
   }
 
-  function renderNodes(nodes: readonly SettingsTreeNode[], depth: number) {
-    return (
-      <div className={depth === 0 ? "flex flex-col gap-1" : "flex flex-col gap-0.5"}>
-        {nodes.map((node) => {
-          const Icon = AppIcons[node.icon];
-          const hasChildren = Boolean(node.children && node.children.length > 0);
-          const isOpen = Boolean(expanded[node.id]);
-          const isLeafActive = node.section === activeSection;
-          const isBranchActive = hasChildren && containsSection(node, activeSection);
-
-          const pillClass =
-            depth === 0
-              ? isLeafActive || (isBranchActive && isOpen)
-                ? "bg-[var(--mio-accent)] text-[var(--mio-accent-fg)] font-medium shadow-[0_6px_18px_-8px_color-mix(in_srgb,var(--mio-accent)_50%,transparent)]"
-                : "text-[var(--mio-text)]"
-              : isLeafActive
-                ? "bg-[var(--mio-accent-soft)]/80 text-[var(--mio-accent-soft-fg)] font-medium shadow-[var(--mio-highlight-top)]"
-                : isBranchActive
-                  ? "text-[var(--mio-accent)] font-medium"
-                  : "text-[var(--mio-text-muted)]";
-
-          return (
-            <div key={node.id} className="relative">
-              {/* 子节点处于激活态时，在左侧垂直引导线上点亮主题色小圆点 */}
-              {depth > 0 && (isLeafActive || (isBranchActive && !isOpen)) && (
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute -left-[14.5px] top-1/2 h-[5px] w-[5px] -translate-y-1/2 rounded-full bg-[var(--mio-accent)]"
-                />
-              )}
-
-              <button
-                type="button"
-                onClick={() => handleNodeClick(node)}
-                className={`mio-tactile flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-full px-3.5 text-left transition-colors ${
-                  depth === 0 ? "py-2.5 text-[13.5px]" : "py-2 text-[13px]"
-                } ${pillClass}`}
-              >
-                <span className="flex min-w-0 items-center gap-2.5">
-                  <Icon className="h-[18px] w-[18px] shrink-0" />
-                  <span className="truncate">{node.label}</span>
-                </span>
-                {hasChildren && (
-                  <span className="shrink-0 opacity-75">
-                    {isOpen ? (
-                      <AppIcons.Minus className="h-3.5 w-3.5" />
-                    ) : (
-                      <AppIcons.Add className="h-3.5 w-3.5" />
-                    )}
-                  </span>
-                )}
-              </button>
-
-              {hasChildren && (
-                <div
-                  className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${
-                    isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
-                  }`}
-                >
-                  <div className="overflow-hidden">
-                    <div className="relative ml-[18px] mt-1 mb-1.5 border-l border-[var(--mio-border)] pl-3">
-                      {renderNodes(node.children!, depth + 1)}
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-    );
-  }
-
   return (
-    <nav aria-label="设置导航" className="pb-6">
-      {renderNodes(visibleTree, 0)}
+    <nav aria-label="设置导航" className="flex flex-col gap-1 pb-6">
+      {visibleTree.map((group) => {
+        const GroupIcon = AppIcons[group.icon];
+        const isOpen = Boolean(expanded[group.id]);
+        const isBranchActive = containsSection(group, activeSection);
+
+        return (
+          <div key={group.id} className="flex flex-col">
+            <button
+              type="button"
+              aria-expanded={isOpen}
+              onClick={() => handleNodeClick(group)}
+              className={`mio-pressable flex w-full cursor-pointer items-center justify-between gap-2 rounded-[9px] px-2.5 py-[7px] text-left text-[12.5px] font-semibold tracking-[0.01em] ${
+                isBranchActive
+                  ? "text-[var(--mio-text)]"
+                  : "text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
+              }`}
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <GroupIcon
+                  className={`h-[15px] w-[15px] shrink-0 ${
+                    isBranchActive ? "text-[var(--mio-accent)]" : "opacity-75"
+                  }`}
+                />
+                <span className="truncate">{group.label}</span>
+              </span>
+              <AppIcons.ChevronRight
+                className={`h-3.5 w-3.5 shrink-0 opacity-60 transition-transform duration-150 ${
+                  isOpen ? "rotate-90" : ""
+                }`}
+              />
+            </button>
+
+            <div
+              className={`grid transition-[grid-template-rows,opacity] duration-150 ease-out ${
+                isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+              }`}
+            >
+              <div className="overflow-hidden">
+                <div className="flex flex-col gap-0.5 pb-1.5 pl-3 pt-0.5">
+                  {(group.children ?? []).map((child) => {
+                    const ChildIcon = AppIcons[child.icon];
+                    const active = child.section === activeSection;
+                    return (
+                      <button
+                        key={child.id}
+                        type="button"
+                        aria-current={active ? "page" : undefined}
+                        onClick={() => handleNodeClick(child)}
+                        className={`mio-pressable flex w-full cursor-pointer items-center gap-2.5 rounded-[9px] px-2.5 py-[6.5px] text-left text-[13px] ${
+                          active
+                            ? "bg-[var(--mio-accent-soft)]/70 font-medium text-[var(--mio-accent-soft-fg)]"
+                            : "text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
+                        }`}
+                      >
+                        <ChildIcon
+                          className={`h-[15px] w-[15px] shrink-0 ${
+                            active ? "text-[var(--mio-accent)]" : "opacity-75"
+                          }`}
+                        />
+                        <span className="truncate">{child.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })}
     </nav>
   );
 }

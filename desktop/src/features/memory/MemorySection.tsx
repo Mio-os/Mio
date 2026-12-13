@@ -272,8 +272,8 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
         ))}
         detailContent={
           !draft ? (
-            <CardGroup title="记忆内容">
-              <EmptyState className="py-10" />
+            <CardGroup>
+              <EmptyState className="py-12" />
             </CardGroup>
           ) : (
             <CardGroup bodyClassName="flex flex-col gap-3.5">

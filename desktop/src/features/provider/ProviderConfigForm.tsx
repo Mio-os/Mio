@@ -46,7 +46,7 @@ export function ProviderConfigForm({
                   path: tpl.path,
                 })
               }
-              className="mio-tactile cursor-pointer rounded-full border border-[var(--mio-border)] px-2.5 py-0.5 text-[11.5px] text-[var(--mio-text-muted)]"
+              className="mio-tactile mio-pressable cursor-pointer rounded-[8px] border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-2.5 py-1 text-[11.5px] text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
             >
               {tpl.label}
             </button>
@@ -115,17 +115,17 @@ export function ProviderConfigForm({
         />
       </FieldLabel>
 
-      <div className="flex flex-col gap-2.5 pt-0.5">
-        <div className="flex items-center justify-between">
-          <span className="text-[12.5px] text-[var(--mio-text)]">启用该提供商</span>
+      <div className="divide-y divide-[var(--mio-hairline)] rounded-[11px] border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-3.5">
+        <div className="flex items-center justify-between py-2.5">
+          <span className="text-[13px] font-medium text-[var(--mio-text)]">启用该提供商</span>
           <TactileSwitch
             checked={draft.enabled}
             onChange={onToggleEnabled}
             label="启用提供商"
           />
         </div>
-        <div className="flex items-center justify-between">
-          <span className="text-[12.5px] text-[var(--mio-text)]">历史轮思考内容回传</span>
+        <div className="flex items-center justify-between py-2.5">
+          <span className="text-[13px] font-medium text-[var(--mio-text)]">历史轮思考内容回传</span>
           <TactileSwitch
             checked={draft.thinkingPassback ?? true}
             onChange={(v) => onChangeDraft({ ...draft, thinkingPassback: v })}
@@ -134,7 +134,7 @@ export function ProviderConfigForm({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--mio-hairline)] pt-3">
         <div>
           {isSavedProvider && (
             <Button variant="danger" disabled={busy} onClick={onRequestDelete}>

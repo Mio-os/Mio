@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
 
 export interface CardGroupProps {
-  /** 分组特殊主题色标题（1:1 对齐安卓 `CardGroup`：始终浮在气泡外左上角，绝不塞进气泡内） */
+  /** 分组标题（沉稳中性次级字阶，把主题色留给主操作与选中态） */
   title?: ReactNode;
-  /** 标题行右侧快捷操作（如统计数、重置、刷新或立即压缩按钮） */
+  /** 标题行右侧快捷操作（如统计数、重置、刷新） */
   titleAction?: ReactNode;
-  /** 材质层级：主页面用 `card`；弹窗或面板内部嵌套分组用 `inset`（杜绝双层毛玻璃套娃） */
+  /** 材质层级：主页面用 `card`；面板内部嵌套用 `inset`（绝不双层毛玻璃套娃） */
   variant?: "card" | "inset";
   /** 内部留白：`list` 用于条目组、`sm` 紧凑表单、`md` 标准表单、`none` 零边距 */
   padding?: "none" | "sm" | "md" | "list";
@@ -18,15 +18,15 @@ export interface CardGroupProps {
 
 const BODY_PAD: Record<NonNullable<CardGroupProps["padding"]>, string> = {
   none: "",
-  sm: "p-3",
-  md: "px-4 py-3.5",
-  list: "px-2 py-1.5",
+  sm: "p-3.5",
+  md: "px-5 py-4",
+  list: "p-2",
 };
 
 /**
- * 全站唯一标准分组气泡容器（1:1 演化自安卓 `client:designsystem/.../CardGroup.kt`）：
- * - 统一以特殊主题色（`--mio-accent`）在气泡外上方展示分组标题；
- * - 主舞台自动认领 `card` 材质槽，弹窗/嵌套场景认领 `inset` 凹槽，全站观感整齐通透。
+ * 全站标准分组容器：
+ * - 克制中性分区标签 + 发丝分隔线；
+ * - 主舞台认领 `card` 槽，内部轻量分组认领 `inset` 槽，告别满屏高饱和描边。
  */
 export function CardGroup({
   title,
@@ -39,15 +39,15 @@ export function CardGroup({
   children,
 }: CardGroupProps) {
   const slotClass =
-    variant === "inset" ? "mio-slot-inset rounded-[14px]" : "mio-slot-card rounded-[16px]";
-  const divideClass = divided ? "divide-y divide-[var(--mio-border)]/55" : "";
+    variant === "inset" ? "mio-slot-inset rounded-[12px]" : "mio-slot-card rounded-[15px]";
+  const divideClass = divided ? "divide-y divide-[var(--mio-hairline)]" : "";
 
   return (
-    <section className={`flex min-w-0 flex-col gap-1.5 ${className}`.trim()}>
+    <section className={`flex min-w-0 flex-col gap-2 ${className}`.trim()}>
       {(title || titleAction) && (
-        <div className="flex items-center justify-between gap-2 px-1.5">
+        <div className="flex items-center justify-between gap-2 px-1">
           {title ? (
-            <h3 className="m-0 text-[12.5px] font-semibold tracking-tight text-[var(--mio-accent)]">
+            <h3 className="m-0 text-[12px] font-medium tracking-[0.01em] text-[var(--mio-text-muted)]">
               {title}
             </h3>
           ) : (

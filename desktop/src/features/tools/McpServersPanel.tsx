@@ -256,8 +256,8 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
         })}
         detailContent={
           !draft ? (
-            <CardGroup title="MCP 服务配置">
-              <EmptyState className="py-10" />
+            <CardGroup>
+              <EmptyState className="py-12" />
             </CardGroup>
           ) : (
             <CardGroup bodyClassName="flex flex-col gap-3.5">

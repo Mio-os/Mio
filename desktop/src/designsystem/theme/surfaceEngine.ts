@@ -52,14 +52,14 @@ const SHADOW_PILL = "var(--mio-highlight-top), 0 2px 10px -2px rgba(20, 18, 15, 
 /** 构建三套内置全局材质包（毛玻璃 Glass / 细颗粒 Grain / 极简纯色 Clean）。 */
 export function resolveSurfacePack(mode: SurfaceStyle, isDark: boolean): SurfacePack {
   const glassStroke = isDark
-    ? "rgba(255, 255, 255, 0.12)"
-    : "color-mix(in srgb, var(--mio-border) 82%, transparent)";
-  const softStroke = isDark
-    ? "rgba(255, 255, 255, 0.09)"
-    : "color-mix(in srgb, var(--mio-border) 84%, transparent)";
-  const solidStroke = isDark
     ? "rgba(255, 255, 255, 0.085)"
-    : "color-mix(in srgb, var(--mio-border) 90%, transparent)";
+    : "color-mix(in srgb, var(--mio-border) 78%, transparent)";
+  const softStroke = isDark
+    ? "rgba(255, 255, 255, 0.055)"
+    : "color-mix(in srgb, var(--mio-border) 72%, transparent)";
+  const solidStroke = isDark
+    ? "rgba(255, 255, 255, 0.075)"
+    : "color-mix(in srgb, var(--mio-border) 86%, transparent)";
 
   if (mode === "clean") {
     const cardBg = isDark ? "var(--mio-surface-container)" : "var(--mio-surface)";

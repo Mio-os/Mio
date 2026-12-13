@@ -262,8 +262,8 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
                         读取扩展配置…
                       </div>
                     ) : (
-                      <div className="flex flex-col gap-2.5">
-                        <div className="flex items-center justify-between gap-3 rounded-[12px] border border-[var(--mio-border)]/70 px-3.5 py-2.5">
+                      <div className="divide-y divide-[var(--mio-hairline)] rounded-[11px] border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-3.5">
+                        <div className="flex items-center justify-between gap-3 py-2.5">
                           <div>
                             <div className="text-[13px] font-medium text-[var(--mio-text)]">
                               全局共享容器
@@ -278,7 +278,7 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
                             label="全局共享容器"
                           />
                         </div>
-                        <div className="flex items-center justify-between gap-3 rounded-[12px] border border-[var(--mio-border)]/70 px-3.5 py-2.5">
+                        <div className="flex items-center justify-between gap-3 py-2.5">
                           <div>
                             <div className="text-[13px] font-medium text-[var(--mio-text)]">
                               宿主机原生终端
