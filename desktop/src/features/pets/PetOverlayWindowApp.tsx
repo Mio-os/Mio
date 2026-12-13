@@ -286,6 +286,9 @@ export function PetOverlayWindowApp() {
       await getCurrentWindow().startDragging();
     } catch {
       // 忽略非 Tauri 预览环境
+    } finally {
+      // Windows 原生 startDragging 会吞掉 pointerup，必须在此复位拖拽态，避免自主漫游永久锁死
+      dragStartRef.current = null;
     }
   }
 

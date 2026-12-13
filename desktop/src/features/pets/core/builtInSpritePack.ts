@@ -11,22 +11,22 @@ import {
   type PetPackEntry,
 } from "./petPackSpec";
 
-const SHEET_COLS = 6;
+const SHEET_COLS = 12;
 const SHEET_ROWS = 12;
 
 const CLIP_ROWS: readonly [PetClipId, number, number, boolean][] = [
-  ["idle", 6, 6, true],
-  ["walk", 6, 10, true],
-  ["climb", 4, 8, true],
-  ["peek", 4, 4, true],
-  ["drag", 4, 8, true],
-  ["fall", 4, 10, true],
-  ["poke", 5, 10, false],
-  ["thinking", 6, 6, true],
-  ["working", 6, 10, true],
-  ["waiting", 4, 5, true],
-  ["done", 6, 10, false],
-  ["error", 4, 8, false],
+  ["idle", 12, 10, true],
+  ["walk", 8, 12, true],
+  ["climb", 6, 10, true],
+  ["peek", 6, 6, true],
+  ["drag", 6, 10, true],
+  ["fall", 6, 10, true],
+  ["poke", 6, 12, false],
+  ["thinking", 8, 8, true],
+  ["working", 8, 12, true],
+  ["waiting", 6, 8, true],
+  ["done", 8, 12, false],
+  ["error", 6, 10, false],
 ];
 
 const NEON_CAT_LINES: Partial<Record<PetClipId, string[]>> = {

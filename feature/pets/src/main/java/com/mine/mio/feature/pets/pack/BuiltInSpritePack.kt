@@ -18,24 +18,24 @@ import java.io.InputStream
  * 基于内置高清透明 WebP 精灵图（6 列 × 12 行，每帧 192×192）的内置桌宠加载器。
  */
 internal object BuiltInSpritePack {
-    private const val SheetCols = 6
+    private const val SheetCols = 12
     private const val SheetRows = 12
 
     private data class ClipRow(val id: PetClipId, val frames: Int, val fps: Float, val loop: Boolean)
 
     private val clipRows = listOf(
-        ClipRow(PetClipId.Idle, 6, 6f, true),
-        ClipRow(PetClipId.Walk, 6, 10f, true),
-        ClipRow(PetClipId.Climb, 4, 8f, true),
-        ClipRow(PetClipId.Peek, 4, 4f, true),
-        ClipRow(PetClipId.Drag, 4, 8f, true),
-        ClipRow(PetClipId.Fall, 4, 10f, true),
-        ClipRow(PetClipId.Poke, 5, 10f, false),
-        ClipRow(PetClipId.Thinking, 6, 6f, true),
-        ClipRow(PetClipId.Working, 6, 10f, true),
-        ClipRow(PetClipId.Waiting, 4, 5f, true),
-        ClipRow(PetClipId.Done, 6, 10f, false),
-        ClipRow(PetClipId.Error, 4, 8f, false),
+        ClipRow(PetClipId.Idle, 12, 10f, true),
+        ClipRow(PetClipId.Walk, 8, 12f, true),
+        ClipRow(PetClipId.Climb, 6, 10f, true),
+        ClipRow(PetClipId.Peek, 6, 6f, true),
+        ClipRow(PetClipId.Drag, 6, 10f, true),
+        ClipRow(PetClipId.Fall, 6, 10f, true),
+        ClipRow(PetClipId.Poke, 6, 12f, false),
+        ClipRow(PetClipId.Thinking, 8, 8f, true),
+        ClipRow(PetClipId.Working, 8, 12f, true),
+        ClipRow(PetClipId.Waiting, 6, 8f, true),
+        ClipRow(PetClipId.Done, 8, 12f, false),
+        ClipRow(PetClipId.Error, 6, 10f, false),
     )
 
     private val neonCatLines = mapOf(
