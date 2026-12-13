@@ -1,5 +1,3 @@
-import { AppIcons } from "./AppIcons";
-
 interface ModelAssetInfo {
   light: string;
   dark?: string;
@@ -50,7 +48,8 @@ function modelKeyOf(raw: string): string {
   return match ? match[0].toLowerCase() : "";
 }
 
-function resolveModelAsset(wireId?: string, name?: string): ModelAssetInfo | null {
+/** 1:1 对齐安卓 `BrandIconResolver.resolve(BrandIconType.Model, ...)`。 */
+export function resolveModelBrandAsset(wireId?: string, name?: string): ModelAssetInfo | null {
   for (const candidate of [wireId, name]) {
     if (!candidate) continue;
     const key = modelKeyOf(candidate);
@@ -61,6 +60,19 @@ function resolveModelAsset(wireId?: string, name?: string): ModelAssetInfo | nul
   return null;
 }
 
+/** 1:1 对齐安卓 `BrandIconResolver.fallbackLetter(BrandIconType.Model, ...)`：剥离 `/` 前缀后取首字母/数字/汉字。 */
+export function modelFallbackLetter(wireId?: string, name?: string): string {
+  for (const candidate of [name, wireId]) {
+    if (!candidate?.trim()) continue;
+    const tail = candidate.includes("/") ? candidate.slice(candidate.lastIndexOf("/") + 1) : candidate;
+    const clean = tail.trim();
+    const hit = /[\p{L}\p{N}]/u.exec(clean);
+    if (hit) return hit[0].toUpperCase();
+    if (clean) return clean.slice(0, 1).toUpperCase();
+  }
+  return "M";
+}
+
 interface ModelBrandIconProps {
   wireId?: string;
   name?: string;
@@ -68,7 +80,8 @@ interface ModelBrandIconProps {
 }
 
 /**
- * 模型品牌图标（优先加载原版 `public/icons/model/*.svg`，未命中回退原版 `AppIcons.Model`）。
+ * 模型品牌图标（1:1 对齐安卓 `BrandIcon.kt`）：
+ * 优先加载原版 `public/icons/model/*.svg`；未命中时回落模型名首字徽标（绝不用通用方块占位）。
  * 明暗反色与双变体（如 Kimi）全部通过纯 CSS 响应 `data-mode="dark"`，在 `React.memo` 内部亦实时同步。
  */
 export function ModelBrandIcon({
@@ -76,9 +89,17 @@ export function ModelBrandIcon({
   name,
   className = "h-[18px] w-[18px]",
 }: ModelBrandIconProps) {
-  const asset = resolveModelAsset(wireId, name);
+  const asset = resolveModelBrandAsset(wireId, name);
   if (!asset) {
-    return <AppIcons.Model className={className} />;
+    const letter = modelFallbackLetter(wireId, name);
+    return (
+      <span
+        aria-hidden="true"
+        className={`inline-flex shrink-0 select-none items-center justify-center rounded-full border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/80 text-[10px] font-semibold leading-none text-[var(--mio-text)] ${className}`}
+      >
+        {letter}
+      </span>
+    );
   }
 
   if (asset.dark) {

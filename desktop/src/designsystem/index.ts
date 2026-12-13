@@ -86,5 +86,9 @@ export {
   type ColumnResizeHandlesProps,
 } from "./components/ColumnResizeHandles";
 export { AppIcons, type AppIconName } from "./icons/AppIcons";
-export { ModelBrandIcon } from "./icons/ModelBrandIcon";
+export {
+  ModelBrandIcon,
+  modelFallbackLetter,
+  resolveModelBrandAsset,
+} from "./icons/ModelBrandIcon";
 export { resolveProviderBrandAsset, type ProviderBrandAsset } from "./icons/providerBrandAssets";

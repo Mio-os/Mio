@@ -11,8 +11,11 @@ import {
   PRIMARY_BTN_CLS,
 } from "@/designsystem/components/Button";
 import { EmptyState } from "@/designsystem/components/EmptyState";
+import { EntityIcon } from "@/designsystem/components/EntityIcon";
+import { ModelBrandIcon, modelFallbackLetter } from "@/designsystem/icons/ModelBrandIcon";
 import { resolveProviderBrandAsset } from "@/designsystem/icons/providerBrandAssets";
 import { AssistantsSection } from "@/features/assistant/AssistantsSection";
+import { MessageBubble } from "@/features/chat/timeline/MessageBubble";
 import { PetBehaviorEngine } from "@/features/pets/core/petBehaviorEngine";
 import { PreferencesSection } from "@/features/settings/PreferencesSection";
 import { PluginsSection } from "@/features/tools/PluginsSection";
@@ -466,5 +469,41 @@ describe("过夜全量 UI 缺陷根治回归测试（Sweep A/B/C）", () => {
     expect(useLayoutStore.getState().settingsNavWidth).toBe(SETTINGS_NAV_MIN_W);
     store.resetSettingsNavWidth();
     expect(useLayoutStore.getState().settingsNavWidth).toBe(SETTINGS_NAV_DEFAULT_W);
+  });
+
+  it("未匹配品牌 SVG 的模型回落安卓同款首字图标，思考折叠透明融入气泡，工具间隙展示尾部等待响应态", () => {
+    expect(modelFallbackLetter("org/custom-llm-7b", "org/custom-llm-7b")).toBe("C");
+    expect(modelFallbackLetter("provider/极速模型", "极速模型")).toBe("极");
+
+    const { container: iconContainer } = render(
+      <>
+        <ModelBrandIcon wireId="acme/zeta-9b" name="zeta-9b" />
+        <EntityIcon name="zeta-9b" brandType="model" modelWireId="acme/zeta-9b" size={24} />
+      </>,
+    );
+    expect(iconContainer.querySelectorAll("svg")).toHaveLength(0);
+    expect(screen.getAllByText("Z")).toHaveLength(2);
+
+    const { container: bubbleContainer } = render(
+      <MessageBubble
+        message={{
+          id: "live-1",
+          role: "Assistant",
+          parts: [
+            { type: "thinking", content: "先查一下目录", createdAt: 1000, finishedAt: 2200 },
+            { type: "tool", name: "workenv_list_files", content: "ok", running: false },
+          ],
+          createdAt: 1000,
+        }}
+        modelLabel="zeta-9b"
+        modelWireId="acme/zeta-9b"
+        streaming
+        liveView={{ phase: "WAITING" }}
+      />,
+    );
+    // 思考折叠零独立嵌套底色盒
+    expect(bubbleContainer.querySelector(".mio-slot-thinking")).toBeNull();
+    // 工具完成等下一轮模型响应时，底部清晰显示「等待模型响应…」
+    expect(screen.getByText("等待模型响应…")).toBeInTheDocument();
   });
 });

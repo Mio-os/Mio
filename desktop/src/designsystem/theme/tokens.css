@@ -375,29 +375,35 @@ summary:focus-visible,
   -webkit-text-fill-color: transparent;
 }
 
-:root[data-ink-assistant-mode="gradient"] .mio-ink-assistant {
+/*
+ * 渐变正文严禁挂在包含表格/代码块/公式的整块 Markdown 外壳上（否则 Chromium/WebView2 会出现
+ * 滚出视口的表格行无视裁剪框穿透重影的合成缺陷）；仅精准下沉到纯文本与纯正文叶子块。
+ */
+:root[data-ink-assistant-mode="gradient"] .mio-ink-assistant:not(.mio-markdown),
+:root[data-ink-assistant-mode="gradient"]
+  .mio-markdown.mio-ink-assistant
+  :is(p, h1, h2, h3, h4, h5, h6, li):not(
+    :where(
+        table,
+        pre,
+        blockquote,
+        .katex,
+        [data-streamdown="table-wrapper"],
+        [data-streamdown="code-block"]
+      )
+      *
+  ):not(:has(table, pre, [data-streamdown="table-wrapper"], [data-streamdown="code-block"])) {
   background-image: var(--mio-ink-assistant-bg);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
 }
 
-/* 保护正文中的代码块、行内代码、表格、引用块、公式与按钮，避免透明渐变掩盖语法高亮 */
-:root[data-ink-assistant-mode="gradient"] .mio-ink-assistant pre,
-:root[data-ink-assistant-mode="gradient"] .mio-ink-assistant pre *,
-:root[data-ink-assistant-mode="gradient"] .mio-ink-assistant code,
-:root[data-ink-assistant-mode="gradient"] .mio-ink-assistant kbd,
-:root[data-ink-assistant-mode="gradient"] .mio-ink-assistant a,
-:root[data-ink-assistant-mode="gradient"] .mio-ink-assistant table,
-:root[data-ink-assistant-mode="gradient"] .mio-ink-assistant table *,
-:root[data-ink-assistant-mode="gradient"] .mio-ink-assistant blockquote,
-:root[data-ink-assistant-mode="gradient"] .mio-ink-assistant blockquote *,
-:root[data-ink-assistant-mode="gradient"] .mio-ink-assistant .katex,
-:root[data-ink-assistant-mode="gradient"] .mio-ink-assistant .katex *,
-:root[data-ink-assistant-mode="gradient"] .mio-ink-assistant [data-streamdown="code-block"],
-:root[data-ink-assistant-mode="gradient"] .mio-ink-assistant [data-streamdown="code-block"] *,
-:root[data-ink-assistant-mode="gradient"] .mio-ink-assistant button,
-:root[data-ink-assistant-mode="gradient"] .mio-ink-assistant button * {
+/* 保护正文叶子块内的行内代码、链接与按钮，避免透明渐变掩盖高亮与交互控件 */
+:root[data-ink-assistant-mode="gradient"] .mio-ink-assistant :is(code, kbd, a, button),
+:root[data-ink-assistant-mode="gradient"] .mio-ink-assistant :is(code, kbd, a, button) * {
+  background-clip: border-box;
+  -webkit-background-clip: border-box;
   -webkit-text-fill-color: currentColor;
 }
 
@@ -952,7 +958,7 @@ select.mio-field option {
   border-radius: 12px;
   border: 1px solid color-mix(in srgb, var(--mio-border) 82%, transparent);
   background: color-mix(in srgb, var(--mio-surface) 64%, transparent);
-  overflow: hidden;
+  isolation: isolate;
 }
 
 .mio-markdown [data-streamdown="table-wrapper"] > div {
@@ -963,8 +969,27 @@ select.mio-field option {
 
 .mio-markdown [data-streamdown="table-wrapper"] > div:first-child:not(:last-child) {
   padding: 6px 10px;
+  border-top-left-radius: 11px;
+  border-top-right-radius: 11px;
   border-bottom: 1px solid color-mix(in srgb, var(--mio-border) 55%, transparent);
   background: color-mix(in srgb, var(--mio-surface-container) 36%, transparent);
+}
+
+/* 对齐安卓整表直排展开：取消 Streamdown 表格容器默认纵向限高与内嵌竖滚，仅宽表横向滚动 */
+.mio-markdown [data-streamdown="table-wrapper"] > div:last-child {
+  max-height: none !important;
+  overflow-y: visible !important;
+  overflow-x: auto;
+  border-bottom-left-radius: 11px;
+  border-bottom-right-radius: 11px;
+}
+
+.mio-markdown [data-streamdown="table-wrapper"] > div:only-child {
+  border-radius: 11px;
+}
+
+.mio-markdown [data-streamdown="code-block"] {
+  isolation: isolate;
 }
 
 .mio-markdown table {

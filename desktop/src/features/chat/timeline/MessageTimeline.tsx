@@ -1,5 +1,5 @@
 import { useMemo, type MutableRefObject } from "react";
-import type { ChatMessage, LiveDisplayStats, ModelInfo } from "@/api/types";
+import type { ChatMessage, LiveDisplayStats, LiveViewInfo, ModelInfo } from "@/api/types";
 import type { LiveReplyOverlay } from "@/store/chatStore";
 import { usePreferencesStore } from "@/store/preferencesStore";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
@@ -18,6 +18,7 @@ interface MessageTimelineProps {
   versions: Record<string, string[]>;
   liveReply: LiveReplyOverlay | null;
   liveStats?: LiveDisplayStats | null;
+  liveView?: LiveViewInfo | null;
   sessionBusy?: boolean;
   loading: boolean;
   autoFollow: boolean;
@@ -50,6 +51,7 @@ export function MessageTimeline({
   versions,
   liveReply,
   liveStats = null,
+  liveView = null,
   sessionBusy = false,
   loading,
   autoFollow,
@@ -177,6 +179,7 @@ export function MessageTimeline({
                       userAvatarUrl={userAvatarUrl}
                       liveUsage={item.streaming ? liveStats?.usage : undefined}
                       liveStats={item.streaming ? liveStats?.stats : undefined}
+                      liveView={item.streaming ? liveView : undefined}
                       versions={versions[item.message.id]}
                       streaming={item.streaming}
                       sessionBusy={sessionBusy}
@@ -192,6 +195,19 @@ export function MessageTimeline({
                 </div>
               );
             })}
+
+            {sessionBusy && !liveReply && (
+              <div className="flex select-none items-center gap-2 px-1 py-2.5 text-[12.5px] font-medium text-[var(--mio-accent)]">
+                <AppIcons.Loading className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                <span className="truncate">
+                  {liveView?.retry
+                    ? `正在重试 ${liveView.retry.attempt}/${liveView.retry.maxAttempts}${liveView.retry.reason ? ` · ${liveView.retry.reason}` : ""}`
+                    : (liveView?.phase ?? "").toUpperCase() === "COMPACTING"
+                      ? "正在压缩上下文…"
+                      : "等待模型响应…"}
+                </span>
+              </div>
+            )}
           </div>
         </div>
 

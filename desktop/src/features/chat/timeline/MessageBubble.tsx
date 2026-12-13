@@ -1,12 +1,17 @@
 import { memo, useMemo, useState } from "react";
 import { hasNodeCapability } from "@/api/capabilities";
-import type { ChatMessage, ChatMessagePart, GenerationStats, TokenUsage } from "@/api/types";
+import type {
+  ChatMessage,
+  ChatMessagePart,
+  GenerationStats,
+  LiveViewInfo,
+  TokenUsage,
+} from "@/api/types";
 import { showToast } from "@/designsystem";
 import { ConfirmDialog } from "@/designsystem/components/ConfirmDialog";
 import { EntityIcon } from "@/designsystem/components/EntityIcon";
 import { IconButton } from "@/designsystem/components/IconButton";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
-import { ModelBrandIcon } from "@/designsystem/icons/ModelBrandIcon";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePreferencesStore } from "@/store/preferencesStore";
 import { A2uiCard, MarkdownRenderer } from "@/shared";
@@ -31,6 +36,7 @@ interface MessageBubbleProps {
   userAvatarUrl?: string | null;
   liveUsage?: TokenUsage | null;
   liveStats?: GenerationStats | null;
+  liveView?: LiveViewInfo | null;
   versions?: string[];
   streaming?: boolean;
   sessionBusy?: boolean;
@@ -91,6 +97,42 @@ function formatDateTime(ts?: number): string | null {
   return `${mm}/${dd} ${hh}:${mi}`;
 }
 
+function resolveStreamingTailStatus(
+  segments: RenderSegment[],
+  liveView?: LiveViewInfo | null,
+): { tone: "accent" | "muted" | "danger"; label: string } {
+  if (liveView?.retry) {
+    const { attempt, maxAttempts, reason } = liveView.retry;
+    const head = maxAttempts > 0 ? `正在重试 ${attempt}/${maxAttempts}` : "正在重试";
+    return { tone: "danger", label: reason ? `${head} · ${reason}` : head };
+  }
+  const phase = (liveView?.phase ?? "").toUpperCase();
+  if (phase === "COMPACTING") {
+    return { tone: "muted", label: "正在压缩上下文…" };
+  }
+  if (liveView?.awaitingConfirmation) {
+    return { tone: "accent", label: "等待审批确认…" };
+  }
+  const hasRunningStep = segments.some(
+    (seg) =>
+      seg.kind === "process" &&
+      seg.parts.some(
+        (p) =>
+          (p.type === "tool" && p.running) ||
+          (p.type === "hook" && p.running) ||
+          (p.type === "thinking" && !p.finishedAt),
+      ),
+  );
+  if (hasRunningStep) {
+    return { tone: "muted", label: "正在处理…" };
+  }
+  const lastSeg = segments[segments.length - 1];
+  if (segments.length === 0 || phase === "WAITING" || lastSeg?.kind === "process") {
+    return { tone: "accent", label: "等待模型响应…" };
+  }
+  return { tone: "muted", label: "正在输出…" };
+}
+
 export const MessageBubble = memo(function MessageBubble({
   message,
   modelLabel,
@@ -100,6 +142,7 @@ export const MessageBubble = memo(function MessageBubble({
   userAvatarUrl = null,
   liveUsage = null,
   liveStats = null,
+  liveView = null,
   versions,
   streaming = false,
   sessionBusy = false,
@@ -135,6 +178,10 @@ export const MessageBubble = memo(function MessageBubble({
   const isSummaryMsg = message.parts.some((p) => p.type === "summary");
   const copyableText = useMemo(() => extractCopyableText(message.parts), [message.parts]);
   const segments = useMemo(() => groupParts(message.parts), [message.parts]);
+  const tailStatus = useMemo(
+    () => (streaming ? resolveStreamingTailStatus(segments, liveView) : null),
+    [streaming, segments, liveView],
+  );
   const versionList = versions && versions.length > 1 ? versions : null;
   const versionIdx = versionList ? versionList.indexOf(message.id) : -1;
   const timeLabel = showDateTime ? formatDateTime(message.createdAt) : null;
@@ -211,18 +258,20 @@ export const MessageBubble = memo(function MessageBubble({
       {assistantHeaderMode !== "hidden" && (
         <div className="flex select-none items-center gap-2 px-1 text-[12px] text-[var(--mio-text-muted)]">
           <span
-            className={`mio-slot-pill inline-flex h-6 w-6 items-center justify-center rounded-full text-[var(--mio-accent)] ${
+            className={`inline-flex rounded-full ${
               streaming && avatarSurge ? "mio-avatar-surge" : ""
             }`}
           >
             {assistantHeaderMode === "model" ? (
-              <ModelBrandIcon
-                wireId={modelWireId}
-                name={modelLabel}
-                className="h-3.5 w-3.5"
+              <EntityIcon
+                name={modelLabel || "Mio"}
+                brandType="model"
+                modelWireId={modelWireId}
+                size={24}
+                shape="circle"
               />
             ) : (
-              <EntityIcon name={assistantName || "默认助手"} size={22} shape="circle" accent />
+              <EntityIcon name={assistantName || "默认助手"} size={24} shape="circle" accent />
             )}
           </span>
           <span className="font-medium text-[var(--mio-text)]">
@@ -242,9 +291,15 @@ export const MessageBubble = memo(function MessageBubble({
         }
       >
         {segments.length === 0 && streaming ? (
-          <div className="flex select-none items-center gap-2 text-[13px] text-[var(--mio-text-muted)]">
-            <AppIcons.Loading className="h-4 w-4 animate-spin text-[var(--mio-accent)]" />
-            <span>正在生成…</span>
+          <div
+            className={`flex select-none items-center gap-2 text-[13px] ${
+              tailStatus?.tone === "danger"
+                ? "text-[var(--mio-danger)]"
+                : "text-[var(--mio-text-muted)]"
+            }`}
+          >
+            <AppIcons.Loading className="h-4 w-4 shrink-0 animate-spin text-[var(--mio-accent)]" />
+            <span className="truncate">{tailStatus?.label || "等待模型响应…"}</span>
           </div>
         ) : (
           segments.map((seg, idx) => {
@@ -393,13 +448,27 @@ export const MessageBubble = memo(function MessageBubble({
         />
       )}
 
-      {/* 1:1 对齐安卓 §3.9 同高占位：流式期保留等高 28px 占位，落库同帧换装高度增量 = 0px */}
+      {/* 1:1 对齐安卓 TailGeneratingIndicator + §3.9 同高 28px 占位：流式期清晰展示等待/重试/压缩状态，落库同帧换装操作栏零跳动 */}
       {streaming ? (
         <div
-          aria-hidden="true"
           data-streaming-footer-placeholder="true"
-          className="pointer-events-none h-7 select-none"
-        />
+          className="flex h-7 select-none items-center gap-2 px-1 text-[12px]"
+        >
+          {segments.length > 0 && tailStatus && (
+            <span
+              className={`inline-flex items-center gap-1.5 truncate ${
+                tailStatus.tone === "danger"
+                  ? "text-[var(--mio-danger)]"
+                  : tailStatus.tone === "accent"
+                    ? "font-medium text-[var(--mio-accent)]"
+                    : "text-[var(--mio-text-muted)]"
+              }`}
+            >
+              <AppIcons.Loading className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--mio-accent)]" />
+              <span className="truncate">{tailStatus.label}</span>
+            </span>
+          )}
+        </div>
       ) : (
         <div className="flex min-h-7 select-none items-center gap-1.5 px-1 text-[12px] text-[var(--mio-text-muted)]">
           {/* 多版本切换器常显（绝不藏在 hover 里，一眼可见当前版本；切换版本先锁阅读态防跳底） */}
