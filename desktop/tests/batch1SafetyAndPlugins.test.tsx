@@ -4,10 +4,10 @@ import type { InstalledPlugin, MemoryFile, MemoryScope, TavernPreset } from "@/a
 import type { MioBackendClient } from "@/api/mioClient";
 import { parsePluginManifestJson } from "@/api/pluginAdapter";
 import type { Assistant } from "@/api/types";
-import { AssistantsSection } from "@/features/settings/sections/AssistantsSection";
+import { AssistantsSection } from "@/features/assistant/AssistantsSection";
+import { PromptsSection } from "@/features/prompts/PromptsSection";
 import { MemorySection } from "@/features/settings/sections/MemorySection";
 import { PluginsSection } from "@/features/settings/sections/PluginsSection";
-import { PromptsSection } from "@/features/settings/sections/PromptsSection";
 import { useNodeStore } from "@/store/nodeStore";
 
 describe("插件清单 Schema/UI 解析与按钮门控（Batch 1）", () => {
@@ -121,11 +121,13 @@ describe("全站破坏性删除二次确认与内置预设保护（Batch 1）", 
     render(<PromptsSection mode="presets" createSignal={0} />);
 
     await waitFor(() => expect(screen.getByText("我的预设")).toBeInTheDocument());
-    // 只有 1 个自定义预设允许出现删除按钮
-    const delBtns = screen.getAllByRole("button", { name: "删除预设" });
-    expect(delBtns).toHaveLength(1);
+    // 默认选中第一条内置预设时不允许删除
+    expect(screen.queryByRole("button", { name: "删除预设" })).not.toBeInTheDocument();
 
-    fireEvent.click(delBtns[0]);
+    // 切到自定义预设，右侧详情区显示删除按钮，点击必先弹 ConfirmDialog
+    fireEvent.click(screen.getByText("我的预设"));
+    const delBtn = await screen.findByRole("button", { name: "删除预设" });
+    fireEvent.click(delBtn);
     expect(deletePreset).not.toHaveBeenCalled();
     expect(screen.getByText("删除提示预设？")).toBeInTheDocument();
 
@@ -190,9 +192,9 @@ describe("全站破坏性删除二次确认与内置预设保护（Batch 1）", 
 
     await waitFor(() => expect(fetchAssistantAvatarBlob).toHaveBeenCalledWith("a1"));
 
-    fireEvent.click(screen.getByRole("button", { name: "删除角色卡" }));
+    fireEvent.click(screen.getByRole("button", { name: "删除助手" }));
     expect(deleteAssistant).not.toHaveBeenCalled();
-    expect(screen.getByText("删除角色卡？")).toBeInTheDocument();
+    expect(screen.getByText("删除助手？")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "删除" }));
     await waitFor(() => expect(deleteAssistant).toHaveBeenCalledWith("a1"));

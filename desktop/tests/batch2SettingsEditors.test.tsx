@@ -3,11 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AutomationTask, KnowledgeBase, RegexGroupWithCount, RegexScript } from "@/api/configTypes";
 import type { MioBackendClient } from "@/api/mioClient";
 import type { ModelInfo, Provider } from "@/api/types";
+import { PromptsSection } from "@/features/prompts/PromptsSection";
+import { ProvidersSection } from "@/features/provider/ProvidersSection";
 import { buildTriggerFromForm } from "@/features/settings/sections/AutomationEditorModal";
 import { AutomationSection, formatAutomationTrigger } from "@/features/settings/sections/AutomationSection";
 import { KnowledgeSection } from "@/features/settings/sections/KnowledgeSection";
-import { PromptsSection } from "@/features/settings/sections/PromptsSection";
-import { ProvidersSection } from "@/features/settings/sections/ProvidersSection";
 import { useNodeStore } from "@/store/nodeStore";
 
 describe("Batch 2 设置页四大核心编辑器真数据测试", () => {
@@ -103,17 +103,16 @@ describe("Batch 2 设置页四大核心编辑器真数据测试", () => {
     useNodeStore.setState({ client: mockClient, activeNodeId: "n1" });
     render(<PromptsSection mode="regex" createSignal={0} />);
 
-    await waitFor(() => expect(screen.getByText("去除思维标签")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getAllByText("去除思维标签").length).toBeGreaterThan(0));
     expect(screen.getByText("未分组脚本")).toBeInTheDocument();
 
     // 点分组芯片筛选
     fireEvent.click(screen.getByRole("button", { name: "扮演分组 (1)" }));
-    expect(screen.getByText("去除思维标签")).toBeInTheDocument();
+    expect(screen.getAllByText("去除思维标签").length).toBeGreaterThan(0);
     expect(screen.queryByText("未分组脚本")).not.toBeInTheDocument();
 
-    // 点脚本行打开编辑弹窗并勾选「思考过程」
-    fireEvent.click(screen.getByText("去除思维标签"));
-    await waitFor(() => expect(screen.getByText("编辑显示正则")).toBeInTheDocument());
+    // 主从双栏默认已在右侧原位展示第一条脚本编辑区，点击「思考过程」并保存
+    await waitFor(() => expect(screen.getByRole("button", { name: "思考过程" })).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: "思考过程" }));
     fireEvent.click(screen.getByRole("button", { name: "保存修改" }));
 

@@ -12,7 +12,7 @@ import { HomePage } from "@/features/home/HomePage";
 import { recordAndReadClientActivity } from "@/features/home/clientActivity";
 import { InAppPetHost } from "@/features/pets/InAppPetHost";
 import { PetsPage } from "@/features/pets/PetsPage";
-import { SettingsPage } from "@/features/settings/SettingsPage";
+import { SettingsPage } from "./SettingsPage";
 import { filterSessionsByWorkspace, useChatStore } from "@/store/chatStore";
 import { SIDEBAR_MIN_W, useLayoutStore } from "@/store/layoutStore";
 import { useNavStore, type AppPage } from "@/store/navStore";

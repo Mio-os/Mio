@@ -11,10 +11,10 @@ import {
   PRIMARY_BTN_CLS,
 } from "@/designsystem/components/Button";
 import { resolveProviderBrandAsset } from "@/designsystem/icons/providerBrandAssets";
+import { AssistantsSection } from "@/features/assistant/AssistantsSection";
 import { PetBehaviorEngine } from "@/features/pets/core/petBehaviorEngine";
-import { SettingsPage } from "@/features/settings/SettingsPage";
-import { AssistantsSection } from "@/features/settings/sections/AssistantsSection";
 import { PluginsSection } from "@/features/settings/sections/PluginsSection";
+import { SettingsPage } from "@/shell/SettingsPage";
 import { hasUploadedAssistantAvatar } from "@/shared/media/assistantAvatar";
 import { useChatStore } from "@/store/chatStore";
 import { mergeCommittedMessage, shouldClearLiveReplyOnCommit } from "@/store/chatTimelineMerge";
@@ -106,14 +106,8 @@ describe("过夜全量 UI 缺陷根治回归测试（Sweep A/B/C）", () => {
     render(<AssistantsSection createSignal={0} />);
 
     await waitFor(() => {
-      expect(screen.getByText("默认助手")).toBeTruthy();
+      expect(screen.getByText("未配置头像（默认首字徽章）")).toBeTruthy();
     });
-    fireEvent.click(screen.getByText("默认助手"));
-
-    await waitFor(() => {
-      expect(screen.getByText("编辑角色卡")).toBeTruthy();
-    });
-    expect(screen.getByText("未配置头像（默认首字徽章）")).toBeTruthy();
     expect(screen.queryByText("清除")).toBeNull();
     expect(screen.queryByText(/mesExamples/)).toBeNull();
     expect(fetchAvatar).not.toHaveBeenCalled();

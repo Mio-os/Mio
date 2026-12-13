@@ -1,33 +1,30 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ErrorBoundary } from "@/designsystem/components/ErrorBoundary";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
+import { AssistantsSection } from "@/features/assistant/AssistantsSection";
+import { PromptsSection } from "@/features/prompts/PromptsSection";
+import { ProviderHubSection } from "@/features/provider/ProviderHubSection";
+import { ColorModeSection } from "@/features/settings/ColorModeSection";
+import { GlobalConfigSection } from "@/features/settings/GlobalConfigSection";
+import { NodesSection } from "@/features/settings/NodesSection";
+import { PreferencesSection } from "@/features/settings/PreferencesSection";
+import { AutomationSection } from "@/features/settings/sections/AutomationSection";
+import { DataBackupSection } from "@/features/settings/sections/DataBackupSection";
+import { LogsSection, NetcaptureSection } from "@/features/settings/sections/DebugSection";
+import { KnowledgeSection } from "@/features/settings/sections/KnowledgeSection";
+import { MediaSection } from "@/features/settings/sections/MediaSection";
+import { MemorySection } from "@/features/settings/sections/MemorySection";
+import { PluginsSection } from "@/features/settings/sections/PluginsSection";
+import { SkillsSection } from "@/features/settings/sections/SkillsSection";
+import { ToolsMcpSection } from "@/features/settings/sections/ToolsMcpSection";
+import { WorkEnvSection } from "@/features/settings/sections/WorkEnvSection";
 import {
   findSettingsSectionLabel,
   getSettingsCreateLabel,
   isWideSettingsSection,
 } from "@/shell/routeRegistry";
 import { useNavStore } from "@/store/navStore";
-import { ColorModeSection } from "./ColorModeSection";
-import { GlobalConfigSection } from "./GlobalConfigSection";
-import { NodesSection } from "./NodesSection";
-import { PreferencesSection } from "./PreferencesSection";
 import { SettingsTreeNav } from "./SettingsTreeNav";
-import { AssistantsSection } from "./sections/AssistantsSection";
-import { AutomationSection } from "./sections/AutomationSection";
-import { DataBackupSection } from "./sections/DataBackupSection";
-import { LogsSection, NetcaptureSection } from "./sections/DebugSection";
-import { ImageProvidersSection } from "./sections/ImageProvidersSection";
-import { KnowledgeSection } from "./sections/KnowledgeSection";
-import { MediaSection } from "./sections/MediaSection";
-import { MemorySection } from "./sections/MemorySection";
-import { PluginsSection } from "./sections/PluginsSection";
-import { PromptsSection } from "./sections/PromptsSection";
-import { ProvidersSection } from "./sections/ProvidersSection";
-import { SkillsSection } from "./sections/SkillsSection";
-import { ToolsMcpSection } from "./sections/ToolsMcpSection";
-import { VideoProvidersSection } from "./sections/VideoProvidersSection";
-import { VoiceProvidersSection } from "./sections/VoiceProvidersSection";
-import { WorkEnvSection } from "./sections/WorkEnvSection";
 
 interface SettingsPageProps {
   onBack: () => void;
@@ -35,7 +32,8 @@ interface SettingsPageProps {
 }
 
 /**
- * 全屏覆盖页：设置外壳（严格两级左树导航 + 独立滚动右栏 + 全站统一右上角 `+` 动态新建入口）。
+ * 壳层设置总装页（归属 `shell/`，对齐安卓 `:app` 总装各平级 `feature/*` 模块）：
+ * 左侧固定两级导航树，右侧按路由分发到独立业务模块，零业务模块间横向耦合。
  */
 export function SettingsPage({ onConnect }: SettingsPageProps) {
   const section = useNavStore((s) => s.settingsSection);
@@ -64,10 +62,6 @@ export function SettingsPage({ onConnect }: SettingsPageProps) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [narrowNavOpen]);
-
-  const handleHideCreateForProviders = useCallback((hidden: boolean) => {
-    setDynamicCreateLabel(hidden ? null : "新建通用模型提供商");
-  }, []);
 
   const activeLabel = findSettingsSectionLabel(section);
   const createLabel =
@@ -101,7 +95,7 @@ export function SettingsPage({ onConnect }: SettingsPageProps) {
         </div>
       )}
 
-      {/* 右列独立滚动工作区：起于顶栏下方，宽布局页自动扩展至 1060px 支撑主从双栏 */}
+      {/* 右列独立滚动工作区：起于顶栏下方，主从双栏页自动扩展至 1060px */}
       <div
         ref={detailScrollRef}
         className="mio-scroll-reserved mio-scroll-top-fade mt-[var(--mio-top-bar-inset,54px)] min-w-0 flex-1 pb-8 pl-4 pr-[10px] pt-4 sm:pl-6 sm:pr-[18px]"
@@ -155,25 +149,16 @@ export function SettingsPage({ onConnect }: SettingsPageProps) {
               <NodesSection onConnect={onConnect} createSignal={createSignal} />
             )}
             {section === "assistants" && <AssistantsSection createSignal={createSignal} />}
-            {section === "providers" &&
-              (subTab === "image" ? (
-                <ImageProvidersSection createSignal={createSignal} />
-              ) : subTab === "asr" ? (
-                <VoiceProvidersSection kind="asr" createSignal={createSignal} />
-              ) : subTab === "tts" ? (
-                <VoiceProvidersSection kind="tts" createSignal={createSignal} />
-              ) : subTab === "video" ? (
-                <VideoProvidersSection createSignal={createSignal} />
-              ) : (
-                <ProvidersSection
-                  createSignal={createSignal}
-                  onHideCreateButtonChange={handleHideCreateForProviders}
-                />
-              ))}
+            {section === "providers" && (
+              <ProviderHubSection
+                createSignal={createSignal}
+                onCreateLabelChange={setDynamicCreateLabel}
+              />
+            )}
             {section === "prompts" && (
               <PromptsSection
-                mode={subTab === "regex" ? "regex" : "presets"}
                 createSignal={createSignal}
+                onCreateLabelChange={setDynamicCreateLabel}
               />
             )}
             {section === "tools" &&
