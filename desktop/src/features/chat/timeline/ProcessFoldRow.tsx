@@ -93,9 +93,10 @@ function buildStableStepEntries(parts: ProcessPart[]): Array<{ key: string; part
 }
 
 /**
- * 1:1 对齐安卓 Mio 过程折叠时间线（接入 `ListAnchor.onManualExpand` + `ContentReveal` 平滑揭示）：
- * - 点击展开前同步通知滚动底座暂停跟底，让内容自然向下生长、标题行纹丝不动，零两帧跳闪；
- * - 展开后相邻步骤在左侧图标槽中心以竖线两两连接，止于图标外框加呼吸间隙、绝不穿过图标。
+ * 1:1 对齐安卓 `ProcessFoldRow.kt` + `ThinkingStepRow.kt` 过程折叠时间线：
+ * - 外层折叠行与展开的思考文本完全透明直铺在助手气泡底面上，零多层嵌套底色盒与硬边框；
+ * - 展开后相邻步骤在左侧图标槽中心以极细竖线两两连接，止于图标外框加呼吸间隙、绝不穿过图标；
+ * - 点击展开前通知滚动底座暂停跟底，让内容平滑向下生长、标题行纹丝不动。
  */
 export function ProcessFoldRow({ parts, streaming = false }: ProcessFoldRowProps) {
   const [expanded, setExpanded] = useState(false);
@@ -117,12 +118,12 @@ export function ProcessFoldRow({ parts, streaming = false }: ProcessFoldRowProps
   }
 
   return (
-    <div className="mio-slot-thinking mb-3 overflow-hidden rounded-[14px]">
+    <div className="mb-2">
       <button
         type="button"
         aria-expanded={expanded}
         onClick={handleToggleOuter}
-        className={`flex w-full cursor-pointer select-none items-center justify-between gap-2 px-3.5 py-2 text-left text-[12.5px] transition-colors ${
+        className={`flex w-full cursor-pointer select-none items-center justify-between gap-2 rounded-[8px] py-1.5 text-left text-[12.5px] transition-colors ${
           isRunning
             ? "text-[var(--mio-accent)]"
             : "text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
@@ -130,23 +131,23 @@ export function ProcessFoldRow({ parts, streaming = false }: ProcessFoldRowProps
       >
         <span className={`flex items-center gap-2 truncate ${isRunning ? "animate-pulse" : ""}`}>
           {isRunning ? (
-            <AppIcons.Loading className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--mio-accent)]" />
+            <AppIcons.Loading className="h-[15px] w-[15px] shrink-0 animate-spin text-[var(--mio-accent)]" />
           ) : activity.kind === "done" && activity.thinkingCount === 0 && activity.tools > 0 ? (
-            <AppIcons.Tool className="h-3.5 w-3.5 shrink-0 text-[var(--mio-accent)]" />
+            <AppIcons.Tool className="h-[15px] w-[15px] shrink-0 text-[var(--mio-text-muted)]" />
           ) : (
-            <AppIcons.Thinking className="h-3.5 w-3.5 shrink-0 text-[var(--mio-accent)]" />
+            <AppIcons.Thinking className="h-[15px] w-[15px] shrink-0 text-[var(--mio-text-muted)]" />
           )}
           <span className="truncate font-medium">{summaryLabel}</span>
         </span>
         <AppIcons.ChevronRight
-          className={`h-3.5 w-3.5 shrink-0 opacity-75 transition-transform duration-200 ${
+          className={`h-3.5 w-3.5 shrink-0 opacity-70 transition-transform duration-200 ${
             expanded ? "rotate-90" : "rotate-0"
           }`}
         />
       </button>
 
       <ContentReveal visible={expanded} releaseWhenClosed>
-        <div className="flex flex-col border-t border-[var(--mio-border)]/70 px-3.5 py-3">
+        <div className="flex flex-col pb-1.5 pt-1">
           {stepEntries.map(({ key, part }, idx) => (
             <TimelineStepRow
               key={key}
@@ -206,12 +207,16 @@ function TimelineStepRow({
   }
 
   return (
-    <div className="flex gap-3">
-      {/* 左侧图标槽 + 居中竖线（止于图标外框加 4px 呼吸间隙，绝不穿过图标） */}
-      <div className="flex w-6 shrink-0 flex-col items-center">
+    <div className="flex gap-2.5">
+      {/* 左侧纯透明图标槽 + 极细竖线（与安卓 ThinkingStepRow 1:1，零圆底盒、不穿过图标） */}
+      <div className="flex w-5 shrink-0 flex-col items-center">
         <div
-          className={`mio-slot-inset flex h-6 w-6 items-center justify-center rounded-full ${
-            isInterrupted ? "text-[var(--mio-text-muted)]" : "text-[var(--mio-accent)]"
+          className={`flex h-5 w-5 items-center justify-center ${
+            isRunning
+              ? "text-[var(--mio-accent)]"
+              : isInterrupted
+                ? "text-[var(--mio-text-muted)]/60"
+                : "text-[var(--mio-text-muted)]"
           }`}
         >
           {isRunning ? (
@@ -225,17 +230,21 @@ function TimelineStepRow({
           )}
         </div>
         {hasNext && (
-          <div className="my-1 w-[1.5px] flex-1 rounded-full bg-[var(--mio-border)]" />
+          <div className="my-1 w-[1.5px] flex-1 rounded-full bg-[var(--mio-border)]/75" />
         )}
       </div>
 
-      {/* 右侧步骤内容 */}
-      <div className={`min-w-0 flex-1 ${hasNext ? "pb-3" : ""}`}>
+      {/* 右侧步骤内容（透明融入大气泡，无多余嵌套色块） */}
+      <div className={`min-w-0 flex-1 ${hasNext ? "pb-2.5" : ""}`}>
         <button
           type="button"
           aria-expanded={detailOpen}
           onClick={handleToggleStep}
-          className="flex h-6 w-full cursor-pointer select-none items-center justify-between gap-2 text-left text-[12.5px] font-medium text-[var(--mio-text)] hover:text-[var(--mio-accent)]"
+          className={`flex h-5 w-full cursor-pointer select-none items-center justify-between gap-2 text-left text-[12.5px] font-medium transition-colors ${
+            isRunning
+              ? "text-[var(--mio-accent)]"
+              : "text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
+          }`}
         >
           <span className="truncate font-mono">{title}</span>
           <span className="shrink-0 text-[11px] font-normal text-[var(--mio-text-muted)]">
@@ -244,11 +253,11 @@ function TimelineStepRow({
         </button>
 
         <ContentReveal visible={detailOpen} releaseWhenClosed={part.type !== "thinking"}>
-          <div className="mt-1.5 flex flex-col gap-1.5">
+          <div className="mt-1 flex flex-col gap-1.5">
             {part.type === "thinking" && (
               <div
                 onClick={handleThinkingBodyClick}
-                className="mio-slot-inset mio-ink-thinking cursor-pointer select-text whitespace-pre-wrap rounded-[10px] px-3 py-2 text-[12.5px] leading-relaxed"
+                className="mio-ink-thinking cursor-pointer select-text whitespace-pre-wrap py-0.5 text-[12.5px] leading-relaxed"
               >
                 {part.content || "…"}
               </div>
@@ -256,19 +265,19 @@ function TimelineStepRow({
             {part.type === "tool" && (
               <>
                 {part.arguments && (
-                  <pre className="mio-slot-code-block m-0 select-text overflow-x-auto rounded-[10px] px-3 py-2 font-mono text-[11.5px] text-[var(--mio-text-muted)]">
+                  <pre className="mio-slot-code-block m-0 select-text overflow-x-auto rounded-[9px] px-3 py-2 font-mono text-[11.5px] text-[var(--mio-text-muted)]">
                     {part.arguments}
                   </pre>
                 )}
                 {part.content && (
-                  <pre className="mio-slot-code-block m-0 max-h-48 select-text overflow-auto rounded-[10px] px-3 py-2 font-mono text-[11.5px] text-[var(--mio-text)]">
+                  <pre className="mio-slot-code-block m-0 max-h-56 select-text overflow-auto rounded-[9px] px-3 py-2 font-mono text-[11.5px] text-[var(--mio-text)]">
                     {part.content}
                   </pre>
                 )}
               </>
             )}
             {part.type === "hook" && part.detail && (
-              <div className="mio-slot-inset select-text rounded-[10px] px-3 py-2 text-[12px] text-[var(--mio-text-muted)]">
+              <div className="select-text py-0.5 text-[12px] text-[var(--mio-text-muted)]">
                 {part.detail}
               </div>
             )}

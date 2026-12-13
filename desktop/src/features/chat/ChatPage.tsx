@@ -227,6 +227,7 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
           versions={chat.versions}
           liveReply={chat.liveReply}
           liveStats={chat.liveStats}
+          liveView={chat.liveView}
           sessionBusy={isGeneratingCurrent}
           loading={chat.loadingTimeline}
           autoFollow={prefs.autoScroll}

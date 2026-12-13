@@ -1,4 +1,8 @@
-import { ModelBrandIcon } from "@/designsystem/icons/ModelBrandIcon";
+import {
+  ModelBrandIcon,
+  modelFallbackLetter,
+  resolveModelBrandAsset,
+} from "@/designsystem/icons/ModelBrandIcon";
 import { resolveProviderBrandAsset } from "@/designsystem/icons/providerBrandAssets";
 
 export type EntityIconShape = "circle" | "rounded";
@@ -25,7 +29,7 @@ function fallbackInitial(name: string): string {
 
 /**
  * 全站唯一实体图标派发器（1:1 对齐安卓 `client/designsystem/.../EntityIcon.kt`）：
- * 优先级：图片头像 → 提供商/模型品牌 SVG（纯 CSS 暗色反色，零 store 依赖）→ 圆形首字底盘。
+ * 优先级：图片头像 → 提供商/模型品牌 SVG（纯 CSS 暗色反色，零 store 依赖）→ 模型/实体首字底盘。
  */
 export function EntityIcon({
   name,
@@ -38,11 +42,14 @@ export function EntityIcon({
   className = "",
 }: EntityIconProps) {
   const radiusClass = shape === "circle" ? "rounded-full" : "rounded-[12px]";
-  const fontSize = Math.round(size * 0.42);
+  const fontSize = Math.round(size * 0.44);
   const imgSrc = image?.trim() || "";
   const isImageUrl = /^(https?:\/\/|data:image\/|blob:|\/)/i.test(imgSrc);
+  const isModel = Boolean(modelWireId || brandType === "model");
   const providerAsset =
     !isImageUrl && brandType === "provider" ? resolveProviderBrandAsset(name) : null;
+  const modelAsset =
+    !isImageUrl && !providerAsset && isModel ? resolveModelBrandAsset(modelWireId, name) : null;
 
   return (
     <span
@@ -52,7 +59,7 @@ export function EntityIcon({
         fontSize,
         boxShadow: "var(--mio-highlight-top), 0 1px 4px rgba(0,0,0,0.08)",
       }}
-      className={`inline-flex shrink-0 select-none items-center justify-center overflow-hidden font-semibold ${radiusClass} ${
+      className={`inline-flex shrink-0 select-none items-center justify-center overflow-hidden font-semibold leading-none ${radiusClass} ${
         accent
           ? "bg-[var(--mio-accent)] text-[var(--mio-accent-fg)]"
           : "border border-[var(--mio-border)]/75 bg-[var(--mio-surface)] text-[var(--mio-text)]"
@@ -69,10 +76,10 @@ export function EntityIcon({
             providerAsset.monochrome ? "mio-monochrome-icon" : ""
           }`}
         />
-      ) : modelWireId || brandType === "model" ? (
+      ) : modelAsset ? (
         <ModelBrandIcon wireId={modelWireId} name={name} className="h-[60%] w-[60%]" />
       ) : (
-        <span>{fallbackInitial(name)}</span>
+        <span>{isModel ? modelFallbackLetter(modelWireId, name) : fallbackInitial(name)}</span>
       )}
     </span>
   );

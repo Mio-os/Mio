@@ -25,7 +25,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
 
   if (!renderMarkdown) {
     return (
-      <div className="mio-markdown mio-ink-assistant whitespace-pre-wrap break-words">
+      <div className="mio-ink-assistant whitespace-pre-wrap break-words text-[var(--mio-chat-font-size)] leading-[1.72]">
         {content}
       </div>
     );
