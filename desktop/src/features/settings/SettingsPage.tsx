@@ -1,21 +1,25 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ErrorBoundary } from "@/designsystem/components/ErrorBoundary";
 import { AppIcons } from "@/designsystem/icons/AppIcons";
+import {
+  findSettingsSectionLabel,
+  getSettingsCreateLabel,
+  isWideSettingsSection,
+} from "@/shell/routeRegistry";
 import { useNavStore } from "@/store/navStore";
-import { findSettingsSectionLabel, getSettingsCreateLabel } from "@/shell/routeRegistry";
+import { ColorModeSection } from "./ColorModeSection";
+import { GlobalConfigSection } from "./GlobalConfigSection";
+import { NodesSection } from "./NodesSection";
+import { PreferencesSection } from "./PreferencesSection";
 import { SettingsTreeNav } from "./SettingsTreeNav";
-import { AppearanceSection } from "./sections/AppearanceSection";
 import { AssistantsSection } from "./sections/AssistantsSection";
 import { AutomationSection } from "./sections/AutomationSection";
-import { ChatPreferencesSection } from "./sections/ChatPreferencesSection";
 import { DataBackupSection } from "./sections/DataBackupSection";
 import { LogsSection, NetcaptureSection } from "./sections/DebugSection";
-import { GlobalConfigSection } from "./sections/GlobalConfigSection";
 import { ImageProvidersSection } from "./sections/ImageProvidersSection";
 import { KnowledgeSection } from "./sections/KnowledgeSection";
 import { MediaSection } from "./sections/MediaSection";
 import { MemorySection } from "./sections/MemorySection";
-import { NodesSection } from "./sections/NodesSection";
 import { PluginsSection } from "./sections/PluginsSection";
 import { PromptsSection } from "./sections/PromptsSection";
 import { ProvidersSection } from "./sections/ProvidersSection";
@@ -31,22 +35,25 @@ interface SettingsPageProps {
 }
 
 /**
- * 全屏覆盖页：设置（主题色嵌套树形左栏 + 独立滚动右栏 + 全站统一右上角 `+` 新建入口）。
+ * 全屏覆盖页：设置外壳（严格两级左树导航 + 独立滚动右栏 + 全站统一右上角 `+` 动态新建入口）。
  */
 export function SettingsPage({ onConnect }: SettingsPageProps) {
   const section = useNavStore((s) => s.settingsSection);
+  const subTab = useNavStore((s) => s.settingsSubTab);
   const setSection = useNavStore((s) => s.setSettingsSection);
   const detailScrollRef = useRef<HTMLDivElement>(null);
   const [createSignal, setCreateSignal] = useState(0);
   const [narrowNavOpen, setNarrowNavOpen] = useState(false);
-  const [hideCreateButton, setHideCreateButton] = useState(false);
+  const [dynamicCreateLabel, setDynamicCreateLabel] = useState<string | null | undefined>(
+    undefined,
+  );
 
   useEffect(() => {
     if (detailScrollRef.current) {
       detailScrollRef.current.scrollTop = 0;
     }
     setNarrowNavOpen(false);
-    setHideCreateButton(false);
+    setDynamicCreateLabel(undefined);
   }, [section]);
 
   useEffect(() => {
@@ -58,14 +65,20 @@ export function SettingsPage({ onConnect }: SettingsPageProps) {
     return () => window.removeEventListener("keydown", onKey);
   }, [narrowNavOpen]);
 
+  const handleHideCreateForProviders = useCallback((hidden: boolean) => {
+    setDynamicCreateLabel(hidden ? null : "新建通用模型提供商");
+  }, []);
+
   const activeLabel = findSettingsSectionLabel(section);
-  const createLabel = getSettingsCreateLabel(section);
+  const createLabel =
+    dynamicCreateLabel === undefined ? getSettingsCreateLabel(section) : dynamicCreateLabel;
+  const wideLayout = isWideSettingsSection(section);
 
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
-      {/* 宽窗左侧独立滚动区（≥ 768px 固定 248px）；窄窗（如 560px）自动收为按需抽屉，避免挤压内容列 */}
-      <div className="mio-scroll-hidden mb-2.5 ml-2.5 mt-[calc(var(--mio-top-bar-inset,54px)+8px)] hidden w-[248px] shrink-0 overflow-y-auto rounded-[18px] mio-slot-panel px-3.5 py-4 md:block">
-        <SettingsTreeNav activeSection={section} onSelectSection={setSection} />
+      {/* 宽窗左侧两级导航区（≥ 768px 固定 240px）；窄窗自动收为按需抽屉 */}
+      <div className="mio-scroll-hidden mio-slot-panel mb-2.5 ml-2.5 mt-[calc(var(--mio-top-bar-inset,54px)+8px)] hidden w-[240px] shrink-0 overflow-y-auto rounded-[18px] px-3.5 py-4 md:block">
+        <SettingsTreeNav activeSection={section} onSelectSection={(s) => setSection(s, null)} />
       </div>
 
       {narrowNavOpen && (
@@ -80,7 +93,7 @@ export function SettingsPage({ onConnect }: SettingsPageProps) {
             <SettingsTreeNav
               activeSection={section}
               onSelectSection={(next) => {
-                setSection(next);
+                setSection(next, null);
                 setNarrowNavOpen(false);
               }}
             />
@@ -88,14 +101,14 @@ export function SettingsPage({ onConnect }: SettingsPageProps) {
         </div>
       )}
 
-      {/* 右列独立滚动区：严格起于顶栏下方（不穿入双凸耳与窗口三键），顶部微羽化 + 隐身占位滚动轨 */}
+      {/* 右列独立滚动工作区：起于顶栏下方，宽布局页自动扩展至 1060px 支撑主从双栏 */}
       <div
         ref={detailScrollRef}
-        className="mio-scroll-reserved mio-scroll-top-fade mt-[var(--mio-top-bar-inset,54px)] min-w-0 flex-1 pl-4 pr-[10px] pb-8 pt-4 sm:pl-6 sm:pr-[18px]"
+        className="mio-scroll-reserved mio-scroll-top-fade mt-[var(--mio-top-bar-inset,54px)] min-w-0 flex-1 pb-8 pl-4 pr-[10px] pt-4 sm:pl-6 sm:pr-[18px]"
       >
         <div
           className={`mx-auto flex w-full flex-col gap-4 ${
-            section === "providers_general" ? "max-w-[1060px]" : "max-w-[var(--mio-page-column)]"
+            wideLayout ? "max-w-[1060px]" : "max-w-[var(--mio-page-column)]"
           }`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -113,7 +126,7 @@ export function SettingsPage({ onConnect }: SettingsPageProps) {
                 {activeLabel}
               </h2>
             </div>
-            {createLabel && !hideCreateButton && (
+            {createLabel && (
               <button
                 type="button"
                 onClick={() => setCreateSignal((n) => n + 1)}
@@ -128,61 +141,50 @@ export function SettingsPage({ onConnect }: SettingsPageProps) {
               </button>
             )}
           </div>
+
           <ErrorBoundary resetKey={section} compact>
-            {section === "appearance_theme" && (
-              <AppearanceSection subPage="theme" createSignal={createSignal} />
+            {section === "color_mode" && <ColorModeSection />}
+            {section === "preferences" && (
+              <PreferencesSection
+                createSignal={createSignal}
+                onCreateLabelChange={setDynamicCreateLabel}
+              />
             )}
-            {section === "appearance_surface" && (
-              <AppearanceSection subPage="surface" createSignal={0} />
-            )}
-            {section === "appearance_bg" && (
-              <AppearanceSection subPage="background" createSignal={0} />
-            )}
-            {section === "appearance_font" && (
-              <AppearanceSection subPage="font" createSignal={0} />
-            )}
-
-            {section === "chat_render" && <ChatPreferencesSection subPage="render" />}
-            {section === "chat_display" && <ChatPreferencesSection subPage="display" />}
-            {section === "chat_behavior" && <ChatPreferencesSection subPage="behavior" />}
-
             {section === "global_config" && <GlobalConfigSection />}
             {section === "nodes" && (
               <NodesSection onConnect={onConnect} createSignal={createSignal} />
             )}
-            {section === "providers_general" && (
-              <ProvidersSection
+            {section === "assistants" && <AssistantsSection createSignal={createSignal} />}
+            {section === "providers" &&
+              (subTab === "image" ? (
+                <ImageProvidersSection createSignal={createSignal} />
+              ) : subTab === "asr" ? (
+                <VoiceProvidersSection kind="asr" createSignal={createSignal} />
+              ) : subTab === "tts" ? (
+                <VoiceProvidersSection kind="tts" createSignal={createSignal} />
+              ) : subTab === "video" ? (
+                <VideoProvidersSection createSignal={createSignal} />
+              ) : (
+                <ProvidersSection
+                  createSignal={createSignal}
+                  onHideCreateButtonChange={handleHideCreateForProviders}
+                />
+              ))}
+            {section === "prompts" && (
+              <PromptsSection
+                mode={subTab === "regex" ? "regex" : "presets"}
                 createSignal={createSignal}
-                onHideCreateButtonChange={setHideCreateButton}
               />
             )}
-            {section === "providers_image" && (
-              <ImageProvidersSection createSignal={createSignal} />
-            )}
-            {section === "providers_asr" && (
-              <VoiceProvidersSection kind="asr" createSignal={createSignal} />
-            )}
-            {section === "providers_tts" && (
-              <VoiceProvidersSection kind="tts" createSignal={createSignal} />
-            )}
-            {section === "providers_video" && (
-              <VideoProvidersSection createSignal={createSignal} />
-            )}
-            {section === "assistants" && <AssistantsSection createSignal={createSignal} />}
-            {section === "prompts_presets" && (
-              <PromptsSection mode="presets" createSignal={createSignal} />
-            )}
-            {section === "prompts_regex" && (
-              <PromptsSection mode="regex" createSignal={createSignal} />
-            )}
-            {section === "tools_mcp" && (
-              <ToolsMcpSection mode="mcp" createSignal={createSignal} />
-            )}
-            {section === "tools_catalog" && <ToolsMcpSection mode="catalog" createSignal={0} />}
-            {section === "tools_search" && (
-              <ToolsMcpSection mode="search" createSignal={createSignal} />
-            )}
-            {section === "tools_plugins" && <PluginsSection createSignal={createSignal} />}
+            {section === "tools" &&
+              (subTab === "plugins" ? (
+                <PluginsSection createSignal={createSignal} />
+              ) : (
+                <ToolsMcpSection
+                  mode={subTab === "mcp" ? "mcp" : subTab === "search" ? "search" : "catalog"}
+                  createSignal={createSignal}
+                />
+              ))}
             {section === "skills" && <SkillsSection createSignal={createSignal} />}
             {section === "knowledge" && <KnowledgeSection createSignal={createSignal} />}
             {section === "memory" && <MemorySection createSignal={createSignal} />}

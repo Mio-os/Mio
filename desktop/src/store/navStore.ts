@@ -4,60 +4,98 @@ export type AppPage = "chat" | "home" | "pets" | "creation" | "settings";
 export type SessionViewMode = "chat" | "observer" | "trace" | "stats";
 export type ChatTopPopover = "view" | "config" | "bg" | null;
 
+/**
+ * 设置页唯一两级路由 ID（1:1 对齐安卓 5 大分组）：
+ * 1. 通用设置：color_mode / preferences / global_config
+ * 2. 服务配置：nodes / assistants / providers / prompts
+ * 3. 功能配置：tools / knowledge / skills / memory / automation / workenv
+ * 4. 应用数据：data_backup / media
+ * 5. 功能调试：netcapture / logs
+ */
 export type SettingsSectionId =
-  | "appearance_theme"
-  | "appearance_surface"
-  | "appearance_bg"
-  | "appearance_font"
-  | "chat_render"
-  | "chat_display"
-  | "chat_behavior"
+  | "color_mode"
+  | "preferences"
   | "global_config"
   | "nodes"
-  | "providers_general"
-  | "providers_image"
-  | "providers_asr"
-  | "providers_tts"
-  | "providers_video"
   | "assistants"
-  | "prompts_presets"
-  | "prompts_regex"
-  | "tools_mcp"
-  | "tools_catalog"
-  | "tools_search"
-  | "tools_plugins"
-  | "skills"
+  | "providers"
+  | "prompts"
+  | "tools"
   | "knowledge"
+  | "skills"
   | "memory"
-  | "workenv"
   | "automation"
+  | "workenv"
   | "data_backup"
   | "media"
   | "netcapture"
   | "logs";
 
+/** 外部页面深链跳转目标（兼容各渠道/子页签直达，自动映射到两级 section + subTab）。 */
 export type SettingsJumpTarget =
   | SettingsSectionId
   | "appearance"
+  | "appearance_theme"
+  | "appearance_surface"
+  | "appearance_bg"
+  | "appearance_font"
   | "chat_prefs"
-  | "providers"
-  | "prompts"
-  | "tools";
+  | "chat_render"
+  | "chat_display"
+  | "chat_behavior"
+  | "providers_general"
+  | "providers_image"
+  | "providers_asr"
+  | "providers_tts"
+  | "providers_video"
+  | "prompts_presets"
+  | "prompts_regex"
+  | "tools_catalog"
+  | "tools_mcp"
+  | "tools_search"
+  | "tools_plugins";
 
-function resolveSectionTarget(target: SettingsJumpTarget): SettingsSectionId {
+function resolveSectionTarget(target: SettingsJumpTarget): {
+  section: SettingsSectionId;
+  subTab: string | null;
+} {
   switch (target) {
     case "appearance":
-      return "appearance_theme";
+    case "appearance_theme":
+    case "appearance_bg":
+    case "appearance_font":
+      return { section: "preferences", subTab: "visual" };
+    case "appearance_surface":
+      return { section: "preferences", subTab: "layout" };
     case "chat_prefs":
-      return "chat_render";
-    case "providers":
-      return "providers_general";
-    case "prompts":
-      return "prompts_presets";
-    case "tools":
-      return "tools_mcp";
+    case "chat_render":
+    case "chat_display":
+    case "chat_behavior":
+      return { section: "preferences", subTab: "chat" };
+    case "providers_general":
+      return { section: "providers", subTab: "general" };
+    case "providers_image":
+      return { section: "providers", subTab: "image" };
+    case "providers_asr":
+      return { section: "providers", subTab: "asr" };
+    case "providers_tts":
+      return { section: "providers", subTab: "tts" };
+    case "providers_video":
+      return { section: "providers", subTab: "video" };
+    case "prompts_presets":
+      return { section: "prompts", subTab: "presets" };
+    case "prompts_regex":
+      return { section: "prompts", subTab: "regex" };
+    case "tools_catalog":
+      return { section: "tools", subTab: "local" };
+    case "tools_mcp":
+      return { section: "tools", subTab: "mcp" };
+    case "tools_search":
+      return { section: "tools", subTab: "search" };
+    case "tools_plugins":
+      return { section: "tools", subTab: "plugins" };
     default:
-      return target;
+      return { section: target, subTab: null };
   }
 }
 
@@ -66,11 +104,13 @@ interface NavState {
   sessionViewMode: SessionViewMode;
   chatTopPopover: ChatTopPopover;
   settingsSection: SettingsSectionId;
+  /** 二级聚合页初始/深链子页签（如 providers -> image / tools -> mcp / preferences -> visual） */
+  settingsSubTab: string | null;
   setActivePage: (page: AppPage) => void;
   setSessionViewMode: (mode: SessionViewMode) => void;
   setChatTopPopover: (popover: ChatTopPopover) => void;
   toggleDockPage: (page: Exclude<AppPage, "chat">) => void;
-  setSettingsSection: (section: SettingsSectionId) => void;
+  setSettingsSection: (section: SettingsSectionId, subTab?: string | null) => void;
   openSettingsSection: (section: SettingsJumpTarget) => void;
 }
 
@@ -78,7 +118,8 @@ export const useNavStore = create<NavState>((set) => ({
   activePage: "chat",
   sessionViewMode: "chat",
   chatTopPopover: null,
-  settingsSection: "appearance_theme",
+  settingsSection: "color_mode",
+  settingsSubTab: null,
 
   setActivePage: (activePage) => set({ activePage, chatTopPopover: null }),
 
@@ -92,12 +133,16 @@ export const useNavStore = create<NavState>((set) => ({
       chatTopPopover: null,
     })),
 
-  setSettingsSection: (settingsSection) => set({ settingsSection }),
+  setSettingsSection: (settingsSection, subTab = null) =>
+    set({ settingsSection, settingsSubTab: subTab }),
 
-  openSettingsSection: (section) =>
+  openSettingsSection: (target) => {
+    const resolved = resolveSectionTarget(target);
     set({
       activePage: "settings",
       chatTopPopover: null,
-      settingsSection: resolveSectionTarget(section),
-    }),
+      settingsSection: resolved.section,
+      settingsSubTab: resolved.subTab,
+    });
+  },
 }));

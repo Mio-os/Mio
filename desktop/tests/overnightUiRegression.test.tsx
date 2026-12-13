@@ -306,7 +306,7 @@ describe("过夜全量 UI 缺陷根治回归测试（Sweep A/B/C）", () => {
       ]),
     } as unknown as MioBackendClient;
 
-    useNavStore.setState({ settingsSection: "providers_general" });
+    useNavStore.setState({ settingsSection: "providers", settingsSubTab: "general" });
     useNodeStore.setState({ client: mockClient, activeNodeId: "n1" });
     render(<SettingsPage onBack={() => {}} onConnect={() => {}} />);
 
