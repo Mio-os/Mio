@@ -24,7 +24,8 @@ export type PlatformNodeCapability =
   | "mobile"
   | "device"
   | "workenv.proot"
-  | "local_audio";
+  | "local_audio"
+  | "sandbox";
 
 export type NodeCapability = CoreNodeCapability | PlatformNodeCapability;
 
@@ -53,6 +54,7 @@ export const NODE_CAPABILITY_LIST: readonly NodeCapabilityDescriptor[] = [
   { id: "device", group: "platform", label: "设备桥接" },
   { id: "workenv.proot", group: "platform", label: "PRoot 容器" },
   { id: "local_audio", group: "platform", label: "本机音频" },
+  { id: "sandbox", group: "platform", label: "OS 沙箱" },
 ];
 
 const CAPABILITY_MAP = new Map<string, NodeCapabilityDescriptor>(
@@ -65,7 +67,24 @@ const PLATFORM_ONLY_CAPS = new Set<string>([
   "device",
   "workenv.proot",
   "local_audio",
+  "sandbox",
 ]);
+
+const SANDBOX_BACKEND_LABELS: Record<string, string> = {
+  "windows-appcontainer": "Windows AppContainer",
+  "windows-low-il": "Windows 低权限令牌",
+  "linux-bwrap": "Linux Bubblewrap",
+  "linux-landlock": "Linux Landlock LSM",
+  "macos-seatbelt": "macOS Seatbelt",
+  "android-proot": "Android PRoot",
+};
+
+/** 将 `/api/v1/info` 下发的 `sandboxBackend` 标识转为人话名称。 */
+export function formatSandboxBackendLabel(backend?: string | null): string {
+  const key = (backend ?? "").trim().toLowerCase();
+  if (!key) return "未检测到沙箱底座";
+  return SANDBOX_BACKEND_LABELS[key] ?? backend!.trim();
+}
 
 /**
  * 判断当前已连接节点是否具备指定能力（纯契约严格匹配，零旧版兜底）：

@@ -14,22 +14,33 @@ import type {
   DataBackupInspection,
   GeminiVoice,
   McpAppResource,
+  McpDirectoryEntry,
+  McpGetPromptResult,
   McpOAuthCallbackResponse,
   McpOAuthState,
+  McpPromptItem,
+  McpReadSkillFileResult,
+  McpResourceEntry,
   McpRuntimeSnapshot,
+  McpSkillEntry,
+  McpSkillListResult,
   MediaImageInfo,
   NodeFileStat,
   NodeFileText,
   PluginRuntimeStatus,
+  RestoreCheckpointResult,
   SkillFileEntry,
   SweepOrphansResponse,
   TtsSynthesizeRequest,
+  UnifiedSkillItem,
   VercelGatewayResponse,
   WebSearchQueryResult,
   WorkEnvExtension,
   WorkEnvFileEntry,
   WorkEnvFileText,
   WorkEnvStats,
+  WorkspaceCheckpoint,
+  WorkspaceHooksStatus,
 } from "./runtimeTypes";
 
 const enc = encodeURIComponent;
@@ -376,4 +387,75 @@ export class HttpMioP1OpsClient {
     );
     return Boolean(res?.ok);
   };
+
+  // ── Wave 1 / Wave 2：工作区钩子零信任门、MCP 扩展（Prompts/Resources/SEP-2640 Skills）、统一技能目录与代码快照 ──
+  getWorkspaceHooks = (workspaceId: string): Promise<WorkspaceHooksStatus> =>
+    this.http.getOptionalJson(`/workspaces/${enc(workspaceId)}/hooks`, {
+      workspaceId,
+      exists: false,
+      trusted: false,
+      hooks: [],
+    });
+  trustWorkspaceHooks = (
+    workspaceId: string,
+    sha256?: string | null,
+  ): Promise<WorkspaceHooksStatus> =>
+    this.http.requestJson("POST", `/workspaces/${enc(workspaceId)}/hooks/trust`, {
+      ...(sha256 ? { sha256 } : {}),
+    });
+  revokeWorkspaceHooks = async (workspaceId: string): Promise<boolean> => {
+    const res = await this.http.requestJson<{ ok?: boolean }>(
+      "DELETE",
+      `/workspaces/${enc(workspaceId)}/hooks/trust`,
+    );
+    return Boolean(res?.ok);
+  };
+
+  listMcpPrompts = (server: McpServer): Promise<McpPromptItem[]> =>
+    this.http.requestJson("POST", "/mcp-runtime/list-prompts", { server });
+  getMcpPrompt = (
+    server: McpServer,
+    name: string,
+    args: Record<string, string> = {},
+  ): Promise<McpGetPromptResult> =>
+    this.http.requestJson("POST", "/mcp-runtime/get-prompt", { server, name, arguments: args });
+  listMcpResources = (server: McpServer): Promise<McpResourceEntry[]> =>
+    this.http.requestJson("POST", "/mcp-runtime/list-resources", { server });
+  listMcpSkills = (server: McpServer, cursor?: string | null): Promise<McpSkillListResult> =>
+    this.http.requestJson("POST", "/mcp-runtime/list-skills", {
+      server,
+      ...(cursor ? { cursor } : {}),
+    });
+  getMcpSkill = (server: McpServer, uri: string): Promise<McpSkillEntry> =>
+    this.http.requestJson("POST", "/mcp-runtime/get-skill", { server, uri });
+  readMcpDirectory = (server: McpServer, uri: string): Promise<McpDirectoryEntry[]> =>
+    this.http.requestJson("POST", "/mcp-runtime/read-directory", { server, uri });
+  readMcpSkillFile = (
+    server: McpServer,
+    uri: string,
+    expectedSha256?: string | null,
+  ): Promise<McpReadSkillFileResult> =>
+    this.http.requestJson("POST", "/mcp-runtime/read-skill-file", {
+      server,
+      uri,
+      ...(expectedSha256 ? { expectedSha256 } : {}),
+    });
+
+  listUnifiedSkillsCatalog = (): Promise<UnifiedSkillItem[]> =>
+    this.http.getOptionalJson("/skills/catalog", []);
+
+  listSessionCheckpoints = (sessionId: string, limit = 50): Promise<WorkspaceCheckpoint[]> =>
+    this.http.getOptionalJson(
+      `/sessions/${enc(sessionId)}/checkpoints?limit=${limit}`,
+      [],
+    );
+  restoreSessionCheckpoint = (
+    sessionId: string,
+    checkpointId: string,
+  ): Promise<RestoreCheckpointResult> =>
+    this.http.requestJson(
+      "POST",
+      `/sessions/${enc(sessionId)}/checkpoints/${enc(checkpointId)}/restore`,
+      {},
+    );
 }

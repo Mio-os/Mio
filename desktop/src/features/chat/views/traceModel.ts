@@ -116,7 +116,11 @@ export function buildTraceTurns(records: SessionLogRecord[]): TraceTurn[] {
 
     if (type === "turn/end" || type === "run/end") {
       turn.endMs = Math.max(turn.endMs, ts);
-      const reason = String(p.reason || p.status || "completed");
+      const rawReason = String(p.reason || p.status || "completed");
+      const reason =
+        rawReason === "doom_loop_tripped" || rawReason === "DOOM_LOOP_TRIPPED"
+          ? "死循环已熔断"
+          : rawReason;
       turn.reason = reason;
       if (p.error) {
         turn.spans.push({
@@ -132,6 +136,21 @@ export function buildTraceTurns(records: SessionLogRecord[]): TraceTurn[] {
         });
       }
       cur = null;
+    } else if (type === "turn/doom_loop") {
+      const action = String(p.action || "break");
+      const reason = String(p.reason || "检测到连续重复无效工具调用");
+      const isBreak = action !== "nudge";
+      turn.spans.push({
+        id: `doom-${key}`,
+        category: "other",
+        label: isBreak ? "死循环熔断 · 强制中止" : "死循环预警 · 注入纠偏",
+        sublabel: p.step !== undefined ? `步 #${String(p.step)}` : undefined,
+        startMs: ts,
+        endMs: ts + 10,
+        isError: isBreak,
+        detailText: `动作：${isBreak ? "强制熔断回合" : "注入纠偏提示"}\n原因：${reason}`,
+        raw: r,
+      });
     } else if (type === "hook/run") {
       const hookId = String(p.hookId || "hook");
       const dur = Number(p.durationMs ?? 0);

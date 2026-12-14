@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { getShellCapabilities, splitDeclaredCapabilities } from "@/api/capabilities";
+import {
+  formatSandboxBackendLabel,
+  getShellCapabilities,
+  splitDeclaredCapabilities,
+} from "@/api/capabilities";
 import { getLocalSidecarStatus, type SidecarStatus } from "@/api/localSidecar";
 import type { SavedNodeProfile } from "@/api/types";
 import {
@@ -190,6 +194,16 @@ export function NodesSection({ onConnect, createSignal }: NodesSectionProps) {
                 当前节点能力（{nodeCaps.core.length + nodeCaps.platform.length}）
               </div>
               <div className="flex flex-wrap gap-1.5">
+                {node.serverInfo?.sandboxBackend && (
+                  <Badge
+                    tone={node.serverInfo.sandboxReady ? "success" : "warning"}
+                    size="sm"
+                    title={`sandboxBackend=${node.serverInfo.sandboxBackend}`}
+                  >
+                    OS 沙箱：{formatSandboxBackendLabel(node.serverInfo.sandboxBackend)} ·{" "}
+                    {node.serverInfo.sandboxReady ? "就绪" : "未就绪"}
+                  </Badge>
+                )}
                 {nodeCaps.platform.map((cap) => (
                   <Badge key={cap.id} title={cap.id} tone="accent" size="sm">
                     {cap.label}

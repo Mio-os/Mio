@@ -12,6 +12,7 @@ import { MessageTimeline } from "./timeline/MessageTimeline";
 import { SessionObserverView } from "./views/SessionObserverView";
 import { SessionStatsView } from "./views/SessionStatsView";
 import { SessionTraceView } from "./views/SessionTraceView";
+import { WorkspaceHooksBanner } from "./WorkspaceHooksBanner";
 
 interface ChatPageProps {
   connected: boolean;
@@ -26,6 +27,7 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
   const chat = useChatStore(
     useShallow((s) => ({
       activeSessionId: s.activeSessionId,
+      activeWorkspaceId: s.activeWorkspaceId,
       sessions: s.sessions,
       models: s.models,
       selectedModelId: s.selectedModelId,
@@ -181,6 +183,8 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
   const activeMainSession = chat.activeSessionId
     ? chat.sessions.find((s) => s.id === chat.activeSessionId) ?? null
     : null;
+  const activeWorkspaceId =
+    activeMainSession?.config?.workspaceId || chat.activeWorkspaceId || null;
   const boundAssistantName = useMemo(() => {
     const aid = activeMainSession?.assistantId || chat.globalConfig?.defaultAssistantId;
     if (!aid) return undefined;
@@ -237,6 +241,19 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
             </button>
           )}
         </Surface>
+      )}
+
+      {chatViewActive && (
+        <WorkspaceHooksBanner
+          workspaceId={activeWorkspaceId}
+          topOffsetClass={
+            chat.bannerError && activeSubagentBanner
+              ? "top-[calc(var(--mio-top-bar-inset,54px)+98px)]"
+              : chat.bannerError || activeSubagentBanner
+                ? "top-[calc(var(--mio-top-bar-inset,54px)+54px)]"
+                : "top-[calc(var(--mio-top-bar-inset,54px)+10px)]"
+          }
+        />
       )}
 
       <div

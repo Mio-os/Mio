@@ -21,9 +21,10 @@ import {
   type SegmentedOption,
 } from "@/designsystem";
 import { useNodeStore } from "@/store/nodeStore";
+import { McpPromptsTab, McpResourcesTab, McpSkillsTab } from "./McpExtrasTabs";
 import { McpOAuthPanel } from "./McpOAuthPanel";
 
-type McpDetailTab = "config" | "tools" | "oauth";
+type McpDetailTab = "config" | "tools" | "prompts" | "resources" | "skills" | "oauth";
 
 interface McpServersPanelProps {
   createSignal: number;
@@ -137,8 +138,15 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
   const isSaved = Boolean(draft && servers.some((x) => x.id === draft.id));
   const detailTabs: SegmentedOption<McpDetailTab>[] = [
     { value: "config", label: "服务配置" },
-    { value: "tools", label: `工具清单（${discoveredTools.length}）` },
-    ...(draft && draft.transport !== "STDIO" ? [{ value: "oauth" as const, label: "OAuth 授权" }] : []),
+    { value: "tools", label: `工具${discoveredTools.length > 0 ? ` (${discoveredTools.length})` : ""}` },
+    ...(isSaved
+      ? [
+          { value: "prompts" as const, label: "提示模板" },
+          { value: "resources" as const, label: "资源" },
+          { value: "skills" as const, label: "技能" },
+        ]
+      : []),
+    ...(draft && draft.transport !== "STDIO" ? [{ value: "oauth" as const, label: "OAuth" }] : []),
   ];
 
   async function handleSaveServer() {
@@ -448,6 +456,18 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
                     ))
                   )}
                 </div>
+              )}
+
+              {detailTab === "prompts" && isSaved && (
+                <McpPromptsTab server={draft} onError={setError} />
+              )}
+
+              {detailTab === "resources" && isSaved && (
+                <McpResourcesTab server={draft} onError={setError} />
+              )}
+
+              {detailTab === "skills" && isSaved && (
+                <McpSkillsTab server={draft} onError={setError} />
               )}
 
               {detailTab === "oauth" && (

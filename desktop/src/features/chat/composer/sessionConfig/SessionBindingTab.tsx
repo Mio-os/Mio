@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
+import { formatSandboxBackendLabel, hasNodeCapability } from "@/api/capabilities";
 import type {
   AdvancedImageProfile,
   KnowledgeBase,
@@ -8,8 +9,11 @@ import type {
   VideoProfile,
   WorkEnv,
 } from "@/api/configTypes";
+import type { WorkspaceHooksStatus } from "@/api/runtimeTypes";
 import {
   AppIcons,
+  Badge,
+  Button,
   CardGroup,
   FieldLabel,
   Select,
@@ -28,9 +32,11 @@ interface SessionBindingTabProps {
  */
 export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
   const client = useNodeStore((s) => s.client);
+  const serverInfo = useNodeStore((s) => s.serverInfo);
   const chat = useChatStore(
     useShallow((s) => ({
       activeSessionId: s.activeSessionId,
+      activeWorkspaceId: s.activeWorkspaceId,
       sessions: s.sessions,
       globalConfig: s.globalConfig,
       models: s.models,
@@ -45,12 +51,18 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
   const [workEnvs, setWorkEnvs] = useState<WorkEnv[]>([]);
   const [imageProfiles, setImageProfiles] = useState<AdvancedImageProfile[]>([]);
   const [videoProfiles, setVideoProfiles] = useState<VideoProfile[]>([]);
+  const [hooksStatus, setHooksStatus] = useState<WorkspaceHooksStatus | null>(null);
+  const [revokingHooks, setRevokingHooks] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const activeSession = chat.activeSessionId
     ? chat.sessions.find((s) => s.id === chat.activeSessionId) ?? null
     : null;
   const effectiveCfg = resolveEffectiveSessionConfig(chat);
+  const activeWorkspaceId = effectiveCfg.workspaceId || chat.activeWorkspaceId || null;
+  const hasSandboxCap = hasNodeCapability(serverInfo, "sandbox");
+  const sandboxBackendLabel = formatSandboxBackendLabel(serverInfo?.sandboxBackend);
+  const strictSandboxOn = effectiveCfg.sandboxMode === "strict";
   const selectedAssistantId = activeSession?.assistantId ?? effectiveCfg.defaultAssistantId ?? "";
   const selectedRegexIds = effectiveCfg.regexGroupIds ?? [];
   const chatModels = chat.models.filter((m) => m.type === "CHAT");
@@ -85,6 +97,42 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
       cancelled = true;
     };
   }, [client]);
+
+  useEffect(() => {
+    if (!client || !activeWorkspaceId) {
+      setHooksStatus(null);
+      return;
+    }
+    let cancelled = false;
+    client
+      .getWorkspaceHooks(activeWorkspaceId)
+      .then((st) => {
+        if (!cancelled) setHooksStatus(st);
+      })
+      .catch(() => {
+        if (!cancelled) setHooksStatus(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [client, activeWorkspaceId]);
+
+  async function handleRevokeHooks() {
+    if (!client || !activeWorkspaceId || revokingHooks) return;
+    setRevokingHooks(true);
+    onStatus(null, null);
+    try {
+      await client.revokeWorkspaceHooks(activeWorkspaceId);
+      const next = await client.getWorkspaceHooks(activeWorkspaceId);
+      setHooksStatus(next);
+      window.dispatchEvent(new CustomEvent("mio:workspace-hooks-changed", { detail: { workspaceId: activeWorkspaceId } }));
+      onStatus("已撤销当前工作区 .mio/hooks.json 信任，下次将拦截审核");
+    } catch (e) {
+      onStatus(null, e instanceof Error ? e.message : String(e));
+    } finally {
+      setRevokingHooks(false);
+    }
+  }
 
   async function toggleRegexGroup(groupId: string) {
     const next = selectedRegexIds.includes(groupId)
@@ -306,6 +354,88 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
             label="注入工作区上下文"
           />
         </div>
+      </CardGroup>
+
+      <CardGroup title="安全沙箱与代码快照" variant="inset" bodyClassName="flex flex-col gap-3">
+        {hasSandboxCap && (
+          <>
+            <FieldLabel label={`执行沙箱模式（${sandboxBackendLabel}）`}>
+              <Select
+                value={effectiveCfg.sandboxMode === "strict" ? "strict" : "off"}
+                onChange={(e) => {
+                  onStatus(null, null);
+                  void chat.updateSessionConfig(client, {
+                    sandboxMode: e.target.value === "strict" ? "strict" : "off",
+                  });
+                }}
+              >
+                <option value="off">关闭（宿主机直通，按会话权限审批）</option>
+                <option value="strict">严格 OS 沙箱（文件锁根 + 隔离 Shell）</option>
+              </Select>
+            </FieldLabel>
+
+            {strictSandboxOn && (
+              <div className="flex items-center justify-between pt-0.5">
+                <div className="min-w-0 pr-2">
+                  <div className="text-[12.5px] text-[var(--mio-text)]">沙箱内允许联网</div>
+                  <div className="text-[11px] text-[var(--mio-text-muted)]">
+                    关闭后将在支持的 OS 沙箱中断开子进程网络
+                  </div>
+                </div>
+                <TactileSwitch
+                  checked={effectiveCfg.sandboxNetwork !== "deny"}
+                  onChange={(v) =>
+                    void chat.updateSessionConfig(client, {
+                      sandboxNetwork: v ? "inherit" : "deny",
+                    })
+                  }
+                  label="沙箱内允许联网"
+                />
+              </div>
+            )}
+          </>
+        )}
+
+        <div className="flex items-center justify-between pt-0.5">
+          <div className="min-w-0 pr-2">
+            <div className="text-[12.5px] text-[var(--mio-text)]">回合自动代码快照</div>
+            <div className="text-[11px] text-[var(--mio-text-muted)]">
+              改文件前自动拍 Shadow-Git 快照，可在右上角后台中心一键回滚
+            </div>
+          </div>
+          <TactileSwitch
+            checked={effectiveCfg.autoCheckpoints ?? false}
+            onChange={(v) => void chat.updateSessionConfig(client, { autoCheckpoints: v })}
+            label="回合自动代码快照"
+          />
+        </div>
+
+        {hooksStatus?.exists && (
+          <div className="flex items-center justify-between gap-2 border-t border-[var(--mio-hairline)] pt-2.5">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 text-[12.5px] text-[var(--mio-text)]">
+                <span>工作区钩子 (.mio/hooks.json)</span>
+                <Badge tone={hooksStatus.trusted ? "success" : "warning"}>
+                  {hooksStatus.trusted ? "已信任" : "未信任·已拦截"}
+                </Badge>
+              </div>
+              <div className="text-[11px] text-[var(--mio-text-muted)]">
+                {hooksStatus.hooks.length} 条命令规则
+                {hooksStatus.sha256 ? ` · SHA ${hooksStatus.sha256.slice(0, 10)}` : ""}
+              </div>
+            </div>
+            {hooksStatus.trusted && (
+              <Button
+                size="sm"
+                variant="danger"
+                disabled={revokingHooks}
+                onClick={() => void handleRevokeHooks()}
+              >
+                {revokingHooks ? "撤销中…" : "撤销信任"}
+              </Button>
+            )}
+          </div>
+        )}
       </CardGroup>
     </div>
   );

@@ -206,3 +206,119 @@ export interface SweepOrphansResponse {
 }
 
 export type GeminiVoiceProfileInput = VoiceProfile;
+
+// ── Wave 1 / Wave 2：工作区钩子零信任门、MCP 扩展（Prompts/Resources/SEP-2640 Skills）、统一技能目录与代码快照 ──
+
+export interface WorkspaceHookRule {
+  event: string;
+  command: string;
+  matcher?: string | null;
+  timeoutSeconds: number;
+}
+
+export interface WorkspaceHooksStatus {
+  workspaceId: string;
+  exists: boolean;
+  trusted: boolean;
+  sha256?: string | null;
+  trustedSha256?: string | null;
+  hooks: WorkspaceHookRule[];
+  parseError?: string | null;
+}
+
+export interface McpPromptArgument {
+  name: string;
+  description?: string | null;
+  required: boolean;
+}
+
+export interface McpPromptItem {
+  name: string;
+  description?: string | null;
+  arguments: McpPromptArgument[];
+}
+
+export interface McpPromptMessage {
+  role: string;
+  content: unknown;
+}
+
+export interface McpGetPromptResult {
+  description?: string | null;
+  messages: McpPromptMessage[];
+}
+
+export interface McpResourceEntry {
+  uri: string;
+  name: string;
+  description?: string | null;
+  mimeType?: string | null;
+}
+
+export interface McpSkillFileEntry {
+  path: string;
+  sha256?: string | null;
+  size?: number | null;
+  mimeType?: string | null;
+}
+
+export interface McpSkillEntry {
+  uri: string;
+  name: string;
+  description: string;
+  frontmatter: Record<string, unknown>;
+  files: McpSkillFileEntry[];
+}
+
+export interface McpSkillListResult {
+  skills: McpSkillEntry[];
+  nextCursor?: string | null;
+}
+
+export interface McpDirectoryEntry {
+  uri: string;
+  name: string;
+  isDirectory: boolean;
+  size?: number | null;
+  mimeType?: string | null;
+}
+
+export interface McpReadSkillFileResult {
+  uri: string;
+  text: string;
+  sha256: string;
+  verified: boolean;
+}
+
+export type UnifiedSkillSource = "local" | "plugin" | "mcp" | "builtin" | string;
+
+export interface UnifiedSkillItem {
+  uri: string;
+  source: UnifiedSkillSource;
+  name: string;
+  description: string;
+  groupOrServer?: string | null;
+  toolNames?: string[];
+}
+
+export interface WorkspaceCheckpoint {
+  id: string;
+  sessionId: string;
+  workspaceId: string;
+  workspaceRoot: string;
+  runId?: string | null;
+  step: number;
+  triggerTool: string;
+  label: string;
+  commitHash: string;
+  treeHash: string;
+  fileCount: number;
+  createdAt: number;
+}
+
+export interface RestoreCheckpointResult {
+  restoredCheckpointId: string;
+  safetyCheckpointId: string;
+  restoredFiles: number;
+  removedFiles: number;
+}

@@ -50,6 +50,9 @@ function resolveLiveBanner(
     };
   }
   const phase = (liveView?.phase ?? "").toUpperCase();
+  if (phase === "DOOM_LOOP_TRIPPED") {
+    return { tone: "danger", label: "检测到重复无效工具调用，已自动熔断" };
+  }
   if (phase === "COMPACTING") {
     return { tone: "accent", label: "正在压缩上下文…" };
   }

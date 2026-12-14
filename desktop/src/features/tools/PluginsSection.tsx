@@ -3,6 +3,7 @@ import type { InstalledPlugin, PluginPermissionTier, StagedPlugin } from "@/api/
 import type { PluginRuntimeStatus } from "@/api/runtimeTypes";
 import {
   AppIcons,
+  Badge,
   Button,
   CardGroup,
   Checkbox,
@@ -181,11 +182,19 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
   const needsSecondConfirm = Boolean(staged?.risk.requiresSecondConfirm);
   const activeId = activePlugin ? activePlugin.manifest?.id || activePlugin.dirPath : "";
   const activeHasUi = Boolean(activePlugin?.manifest?.ui);
+  const activeHasConfig = Boolean(
+    activePlugin?.manifest?.hasMioExtension !== false ||
+      (activePlugin?.manifest?.settings?.length ?? 0) > 0,
+  );
   const activeDetailTabs: SegmentedOption<PluginDetailTab>[] = [
     { value: "overview", label: "概览与权限" },
-    { value: "config", label: "插件配置" },
+    ...(activeHasConfig ? [{ value: "config" as const, label: "插件配置" }] : []),
     ...(activeHasUi ? [{ value: "ui" as const, label: "界面" }] : []),
   ];
+  const resolvedTab: PluginDetailTab =
+    (detailTab === "ui" && !activeHasUi) || (detailTab === "config" && !activeHasConfig)
+      ? "overview"
+      : detailTab;
 
   return (
     <div className="flex flex-col gap-3.5">
@@ -283,15 +292,30 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
               {(staged.manifest.permissions ?? []).length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
                   {staged.manifest.permissions.map((perm) => (
-                    <span
-                      key={perm}
-                      className="rounded-md bg-[var(--mio-surface-container)] px-2 py-0.5 font-mono text-[11px] text-[var(--mio-text-muted)]"
-                    >
+                    <Badge key={perm} tone="neutral" mono>
                       {perm}
-                    </span>
+                    </Badge>
                   ))}
                 </div>
               )}
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Badge tone={staged.manifest.hasMioExtension ? "accent" : "success"} size="sm">
+                  {staged.manifest.hasMioExtension
+                    ? "Mio QuickJS 扩展"
+                    : "Agent Plugins 1.0 · 纯社区包"}
+                </Badge>
+                {(staged.skillNames?.length ?? 0) > 0 && (
+                  <Badge tone="neutral" size="sm">
+                    附带 {staged.skillNames!.length} 个技能
+                  </Badge>
+                )}
+                {(staged.manifest.mcpServers?.length ?? 0) > 0 && (
+                  <Badge tone="neutral" size="sm">
+                    声明 {staged.manifest.mcpServers!.length} 个 MCP 服务
+                  </Badge>
+                )}
+              </div>
 
               {needsSecondConfirm && (
                 <label className="flex cursor-pointer items-center gap-2 text-[12.5px] text-[var(--mio-danger)]">
@@ -329,7 +353,7 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
                 subtitle={`${activeId} · v${activePlugin.manifest?.version || "1.0.0"}`}
                 actions={
                   <SegmentedPill
-                    value={detailTab === "ui" && !activeHasUi ? "overview" : detailTab}
+                    value={resolvedTab}
                     options={activeDetailTabs}
                     onChange={setDetailTab}
                     size="sm"
@@ -337,7 +361,7 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
                 }
               />
 
-              {detailTab === "overview" && (
+              {resolvedTab === "overview" && (
                 <>
                   <div className="flex flex-wrap items-center gap-2">
                     <span
@@ -345,10 +369,28 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
                     >
                       {tierMetaOf(activePlugin.risk?.tier).label}
                     </span>
+                    <Badge
+                      tone={activePlugin.manifest?.hasMioExtension ? "accent" : "success"}
+                      size="sm"
+                    >
+                      {activePlugin.manifest?.hasMioExtension
+                        ? "Mio QuickJS 扩展"
+                        : "纯社区插件 (Skills/MCP)"}
+                    </Badge>
                     {(activePlugin.manifest?.tools?.length ?? 0) > 0 && (
-                      <span className="rounded-full bg-[var(--mio-surface-container)] px-2.5 py-0.5 text-[11px] text-[var(--mio-text-muted)]">
+                      <Badge tone="neutral" size="sm">
                         {activePlugin.manifest.tools.length} 个工具
-                      </span>
+                      </Badge>
+                    )}
+                    {(activePlugin.skillNames?.length ?? 0) > 0 && (
+                      <Badge tone="neutral" size="sm">
+                        {activePlugin.skillNames!.length} 个技能
+                      </Badge>
+                    )}
+                    {(activePlugin.manifest?.mcpServers?.length ?? 0) > 0 && (
+                      <Badge tone="neutral" size="sm">
+                        {activePlugin.manifest.mcpServers!.length} 个 MCP 服务
+                      </Badge>
                     )}
                     {runtimeMap[activeId] && (() => {
                       const rt = formatRuntimeState(runtimeMap[activeId].state);
@@ -366,6 +408,36 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
                   {activePlugin.manifest?.description && (
                     <div className="text-[12.5px] leading-relaxed text-[var(--mio-text-muted)]">
                       {activePlugin.manifest.description}
+                    </div>
+                  )}
+
+                  {(activePlugin.skillNames?.length ?? 0) > 0 && (
+                    <div className="flex flex-col gap-1.5">
+                      <span className="text-[11.5px] font-medium text-[var(--mio-text-muted)]">
+                        内附技能（自动并入统一技能目录）
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {activePlugin.skillNames!.map((sn) => (
+                          <Badge key={sn} tone="accent" mono>
+                            {sn}
+                          </Badge>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {(activePlugin.manifest?.mcpServers?.length ?? 0) > 0 && (
+                    <div className="flex flex-col gap-1.5">
+                      <span className="text-[11.5px] font-medium text-[var(--mio-text-muted)]">
+                        附带 MCP 服务（mcp.json）
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {activePlugin.manifest.mcpServers!.map((srv) => (
+                          <Badge key={srv.id || srv.name} tone="neutral" mono>
+                            {srv.name} · {srv.transport}
+                          </Badge>
+                        ))}
+                      </div>
                     </div>
                   )}
 
@@ -435,18 +507,20 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
                           打开界面
                         </Button>
                       )}
-                      <Button
-                        onClick={() => setDetailTab("config")}
-                        variant="primary"
-                      >
-                        配置参数
-                      </Button>
+                      {activeHasConfig && (
+                        <Button
+                          onClick={() => setDetailTab("config")}
+                          variant="primary"
+                        >
+                          配置参数
+                        </Button>
+                      )}
                     </div>
                   </div>
                 </>
               )}
 
-              {detailTab === "config" && (
+              {resolvedTab === "config" && activeHasConfig && (
                 <PluginConfigPanel
                   plugin={activePlugin}
                   onNotice={handleNotice}
@@ -454,7 +528,7 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
                 />
               )}
 
-              {detailTab === "ui" && activeHasUi && (
+              {resolvedTab === "ui" && activeHasUi && (
                 activePlugin.uiEnabled === false ? (
                   <EmptyState className="py-8" />
                 ) : (
