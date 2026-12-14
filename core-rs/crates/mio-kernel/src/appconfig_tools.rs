@@ -131,15 +131,34 @@ impl Tool for ConfigSchemaTool {
             );
         };
         let desc = match normalize_domain(raw) {
-            "global_config" => "global_config：chatModelId, compressModelId, imageModelId, advancedImageProfileId, memoryAutoExtract(bool), memoryExtractModelId, memoryExtractPresetId, defaultAssistantId, presetId, knowledgeBaseId, workspaceId, workenvId, localTools(string[]), compressTriggerPercent(int), compressKeepPercent(int), compressPrecompactPercent(int), compressRatio(int), regexEnabled(bool) 等。",
-            "session_config" => "session_config：与 global_config 字段一致，稀疏覆盖；传 null 可清除某项覆盖恢复跟随全局，传 reset=true 一键重置。",
-            "selection" => "selection：只读，返回 modelId / assistantId / sessionId。",
-            "provider" => "provider：id, name, type(OpenAI|Claude|Google|OpenAIResponses), baseUrl, apiKey(只写脱敏), path, enabled, thinkingPassback。",
-            "model" => "model：id, providerId, wireId, name, type(CHAT|EMBEDDING|IMAGE|RERANK), contextTokens, temperature, topP, maxOutputTokens, inputModalities, thinking, capabilityConfig。",
-            "assistant" => "assistant：id, name, description, systemPrompt, firstMessage, avatar。",
-            "preset" => "preset：id, name, entries(PresetEntry[])。",
-            "regex" => "regex：id, name, findRegex, replaceString, disabled, placement。",
-            "regex_group" => "regex_group：id, name, ownerAssistantId。",
+            "global_config" => "global_config（单态，get/patch）：\n\
+                - chatModelId / compressModelId / imageModelId / advancedImageProfileId / defaultAssistantId / presetId / knowledgeBaseId / workspaceId / workenvId: string\n\
+                - localTools: string[]（工具组或工具名）\n\
+                - compressTriggerPercent / compressKeepPercent / compressPrecompactPercent / compressRatio: integer\n\
+                - memoryAutoExtract / regexEnabled: boolean\n\
+                - memoryExtractModelId / memoryExtractPresetId: string",
+            "session_config" => "session_config（单态，get/patch）：与 global_config 字段完全一致（稀疏覆盖）；传 null 可清除单项覆盖恢复跟随全局，传 reset=true 一键重置。",
+            "selection" => "selection（单态，只读 get）：返回 { modelId: string, assistantId: string, sessionId: string }。",
+            "provider" => "provider（集合，get/create/patch/delete；create 时 id 可省略自动生成 UUID）：\n\
+                - 必填：name(string), type(\"OpenAI\"|\"Claude\"|\"Google\"|\"OpenAIResponses\")\n\
+                - 可选：id(string, 省略自动生成), baseUrl(string), apiKey(string, 读时脱敏), path(string), enabled(boolean, 默认 true), thinkingPassback(boolean)\n\
+                - create 示例：{\"name\":\"Demo\",\"type\":\"OpenAI\",\"baseUrl\":\"https://api.example.com/v1\"}",
+            "model" => "model（集合，get/create/patch/delete；create 时 id 可省略自动生成 UUID）：\n\
+                - 必填：providerId(string), wireId(string), name(string)\n\
+                - 可选：id(string, 省略自动生成), type(\"CHAT\"|\"EMBEDDING\"|\"IMAGE\"|\"RERANK\", 默认 \"CHAT\"), contextTokens(int), temperature(number), topP(number), maxOutputTokens(int), inputModalities((\"TEXT\"|\"IMAGE\"|\"AUDIO\"|\"VIDEO\")[]), thinking(object), capabilityConfig(object)",
+            "assistant" => "assistant（集合，get/create/patch/delete；create 时 id 可省略自动生成 UUID）：\n\
+                - 必填：name(string)\n\
+                - 可选：id(string, 省略自动生成), description(string), personality(string), scenario(string), firstMessage(string), avatar(string), alternateGreetings(string[])",
+            "preset" => "preset（集合，get/create/patch/delete；create 时 id 可省略自动生成 UUID）：\n\
+                - 必填：name(string)\n\
+                - 可选：id(string, 省略自动生成), squashSystemMessages(boolean), entries(PresetEntry[])",
+            "regex" => "regex（集合，get/create/patch/delete；create 时 id 可省略自动生成 UUID）：\n\
+                - 必填：name(string), findRegex(string)\n\
+                - 可选：id(string, 省略自动生成), replaceString(string, 默认 \"\"), placement((\"USER_INPUT\"|\"AI_OUTPUT\"|\"REASONING\")[], 默认 []), scope(\"GLOBAL\"|\"SCOPED\", 默认 \"GLOBAL\"), disabled(boolean, 默认 false), trimStrings(string[]), ownerAssistantId(string|null), groupId(string|null), minDepth(int|null), maxDepth(int|null)\n\
+                - create 示例：{\"name\":\"脱敏\",\"findRegex\":\"foo\",\"replaceString\":\"bar\",\"placement\":[\"AI_OUTPUT\"]}",
+            "regex_group" => "regex_group（集合，get/create/delete；create 时 id 自动生成）：\n\
+                - 必填：name(string)\n\
+                - 可选：ownerAssistantId(string|null)",
             other => return ToolResult::err(format!("未知配置域：{other}")),
         };
         ToolResult::ok(desc)
@@ -301,7 +320,7 @@ impl Tool for ConfigCreateTool {
                         "enum": ["provider", "model", "assistant", "preset", "regex", "regex_group"],
                         "description": "目标配置域 id（必填）"
                     },
-                    "fields": { "type": "object", "description": "新建字段对象" }
+                    "fields": { "type": "object", "description": "新建字段对象（id 可省略，后端自动生成 UUID；写前可调 config_schema 查字段类型与枚举）" }
                 },
                 "required": ["domain", "fields"]
             }),
@@ -612,10 +631,16 @@ impl Tool for ConfigDeleteTool {
             .run_blocking(move |d| {
                 let scope = match domain.as_str() {
                     "provider" => {
+                        if d.get_provider(&key)?.is_none() {
+                            return Ok(Err(format!("未找到 provider '{key}'，未执行删除（请先通过 config_get 确认 ID）。")));
+                        }
                         d.delete_provider(&key)?;
                         invalidate_scopes::PROVIDERS
                     }
                     "model" => {
+                        if d.get_model(&key)?.is_none() {
+                            return Ok(Err(format!("未找到 model '{key}'，未执行删除（请先通过 config_get 确认 ID）。")));
+                        }
                         d.delete_model(&key)?;
                         invalidate_scopes::MODELS
                     }
@@ -623,18 +648,31 @@ impl Tool for ConfigDeleteTool {
                         if key == mio_model::DEFAULT_ASSISTANT_ID {
                             return Ok(Err("内置默认助手禁止删除。".into()));
                         }
+                        if d.get_assistant(&key)?.is_none() {
+                            return Ok(Err(format!("未找到 assistant '{key}'，未执行删除（请先通过 config_get 确认 ID）。")));
+                        }
                         d.delete_assistant(&key)?;
                         invalidate_scopes::ASSISTANTS
                     }
                     "preset" => {
+                        if d.get_preset(&key)?.is_none() {
+                            return Ok(Err(format!("未找到 preset '{key}'，未执行删除（请先通过 config_get 确认 ID）。")));
+                        }
                         d.delete_preset(&key)?;
                         invalidate_scopes::PRESETS
                     }
                     "regex" => {
+                        if d.get_regex_script(&key)?.is_none() {
+                            return Ok(Err(format!("未找到 regex '{key}'，未执行删除（请先通过 config_get 确认 ID）。")));
+                        }
                         d.delete_regex_script(&key)?;
                         invalidate_scopes::REGEX
                     }
                     "regex_group" => {
+                        let exists = d.list_regex_groups()?.into_iter().any(|g| g.id == key);
+                        if !exists {
+                            return Ok(Err(format!("未找到 regex_group '{key}'，未执行删除（请先通过 config_get 确认 ID）。")));
+                        }
                         d.delete_regex_group(&key)?;
                         invalidate_scopes::REGEX
                     }
@@ -665,5 +703,76 @@ fn merge_config_patch(base: &mut Value, patch: &Map<String, Value>) {
                 obj.insert(k.clone(), v.clone());
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio_util::sync::CancellationToken;
+
+    fn test_ctx() -> ToolCallContext {
+        ToolCallContext {
+            session_id: "s-test".into(),
+            call_id: "c-1".into(),
+            workspace_root: std::env::temp_dir(),
+            workspace_id: Some("default".into()),
+            cancel: CancellationToken::new(),
+            knowledge_base_id: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn config_create_auto_generates_id_and_delete_rejects_missing_id() {
+        let dir = std::env::temp_dir().join(format!("mio-appconfig-test-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let db = MioDb::open_with_paths(dir.join("mio.db"), &dir, &dir, None).expect("db");
+        let (tx, _rx) = broadcast::channel(16);
+        let ctx = test_ctx();
+
+        // 1. config_schema("regex") 包含 placement 数组枚举与 id 可省略提示
+        let schema_res = ConfigSchemaTool
+            .invoke(json!({ "domain": "regex" }).as_object().unwrap(), &ctx)
+            .await;
+        assert!(!schema_res.is_error);
+        assert!(schema_res.text.contains("USER_INPUT"));
+        assert!(schema_res.text.contains("自动生成"));
+
+        // 2. config_create 省略 id 也能一次成功创建 regex
+        let create = ConfigCreateTool {
+            db: db.clone(),
+            events_tx: tx.clone(),
+        };
+        let created = create
+            .invoke(
+                json!({
+                    "domain": "regex",
+                    "fields": {
+                        "name": "NoIdRegex",
+                        "findRegex": "foo",
+                        "replaceString": "bar",
+                        "placement": ["AI_OUTPUT"]
+                    }
+                })
+                .as_object()
+                .unwrap(),
+                &ctx,
+            )
+            .await;
+        assert!(!created.is_error, "create failed: {}", created.text);
+
+        // 3. config_delete 删除不存在 ID 必须返回明确错误，不再误报“已删除”
+        let delete = ConfigDeleteTool { db, events_tx: tx };
+        let missing = delete
+            .invoke(
+                json!({ "domain": "regex", "id": "does-not-exist-999" })
+                    .as_object()
+                    .unwrap(),
+                &ctx,
+            )
+            .await;
+        assert!(missing.is_error, "missing id delete must return error: {}", missing.text);
+        assert!(missing.text.contains("未找到"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

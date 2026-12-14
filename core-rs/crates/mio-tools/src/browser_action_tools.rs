@@ -115,7 +115,7 @@ impl Tool for BrowserActTool {
     fn definition(&self) -> ToolDefinition {
         ToolDefinition {
             name: self.name().into(),
-            description: "对当前页执行高级语义操作：click / fill / select / clear / hover / press_key / scroll / scroll_to / back / forward / reload。".into(),
+            description: "对当前页执行高级语义操作：click / fill / select / clear / hover / press_key / scroll / scroll_to / back / forward / reload。定位元素优先用 locator（语义定位），或用 target（纯 CSS 选择器简写）；两者二选一（同时传入时 locator 优先）。".into(),
             input_schema: json!({
                 "type": "object",
                 "properties": {
@@ -123,9 +123,9 @@ impl Tool for BrowserActTool {
                         "type": "string",
                         "enum": ["click", "fill", "select", "clear", "hover", "press_key", "scroll", "scroll_to", "back", "forward", "reload"]
                     },
-                    "target": { "type": "string", "description": "控件引用或 CSS 选择器" },
                     "locator": {
                         "type": "object",
+                        "description": "推荐：语义定位对象（与 target 二选一，同时传入时优先使用 locator）",
                         "properties": {
                             "by": { "type": "string", "enum": ["role", "text", "label", "placeholder", "css"] },
                             "value": { "type": "string" },
@@ -135,7 +135,8 @@ impl Tool for BrowserActTool {
                             "within": { "type": "string" }
                         }
                     },
-                    "value": { "type": "string" },
+                    "target": { "type": "string", "description": "简写：纯 CSS 选择器（与 locator 二选一，不确定选择器时请改用 locator）" },
+                    "value": { "type": "string", "description": "fill/select 的输入值或 press_key 的按键名" },
                     "direction": { "type": "string", "enum": ["up", "down", "top", "bottom"] },
                     "tab_id": { "type": "string" }
                 },

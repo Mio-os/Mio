@@ -73,6 +73,7 @@ impl ProviderKind {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Provider {
+    #[serde(default)]
     pub id: String,
     pub name: String,
     #[serde(rename = "type")]
@@ -212,6 +213,7 @@ impl Modality {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelInfo {
+    #[serde(default)]
     pub id: String,
     pub wire_id: String,
     pub name: String,

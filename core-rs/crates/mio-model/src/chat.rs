@@ -248,6 +248,7 @@ pub struct TimelineWindow {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Assistant {
+    #[serde(default)]
     pub id: String,
     pub name: String,
     #[serde(default)]

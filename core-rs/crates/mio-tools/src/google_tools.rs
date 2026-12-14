@@ -55,9 +55,9 @@ impl GoogleGrabber {
                     let eval_res = browser.eval_js(Some(&tab.tab_id), eval_script).await;
                     let _ = browser.close(Some(&tab.tab_id)).await;
                     if let Ok(text) = eval_res {
-                        let trimmed = text.trim();
-                        if !trimmed.is_empty() && trimmed != "[]" && trimmed != "null" {
-                            return ToolResult::ok(format!("{fallback_title}\n\n{trimmed}"));
+                        let cleaned = unwrap_eval_text(&text);
+                        if is_non_empty_serp_text(&cleaned) {
+                            return ToolResult::ok(format!("{fallback_title}\n\n{cleaned}"));
                         }
                     }
                 }
@@ -74,15 +74,17 @@ impl GoogleGrabber {
         {
             Ok(resp) if resp.status().is_success() => {
                 let html = resp.text().await.unwrap_or_default();
-                if html.contains("unusual traffic") || html.contains("/sorry/") {
+                if is_google_antibot_text(&html) {
                     return ToolResult::err(
-                        "❌ Google 触发反爬校验（需在浏览器环境或代理网络下访问）。",
+                        "❌ Google 触发反爬/人机校验（需在浏览器环境或代理网络下访问）。",
                     );
                 }
                 let md = html_to_markdown(&html);
                 let cut: String = md.chars().take(6000).collect();
                 if cut.trim().is_empty() {
-                    ToolResult::ok(format!("{fallback_title}\n（未提取到有效条目）"))
+                    ToolResult::err(format!(
+                        "❌ {fallback_title} 未提取到有效结果（页面可能需要 JS 渲染或触发地区同意页）。"
+                    ))
                 } else {
                     ToolResult::ok(format!("{fallback_title}\n\n{cut}"))
                 }
@@ -91,6 +93,163 @@ impl GoogleGrabber {
             Err(e) => ToolResult::err(format!("❌ 访问 Google 失败：{e}")),
         }
     }
+
+    async fn fetch_images(&self, url: &str, query: &str, limit: usize) -> ToolResult {
+        let mut browser_reason: Option<String> = None;
+        if let Some(ref browser) = self.browser {
+            if browser.is_available() {
+                match browser.open(url).await {
+                    Ok(tab) => {
+                        let _ = browser.wait(1800).await;
+                        let eval_res = browser
+                            .eval_js(Some(&tab.tab_id), &images_js(limit))
+                            .await;
+                        let _ = browser.close(Some(&tab.tab_id)).await;
+                        match eval_res {
+                            Ok(raw) => match format_images_payload(query, &raw) {
+                                Ok(formatted) => return ToolResult::ok(formatted),
+                                Err(reason) => browser_reason = Some(reason),
+                            },
+                            Err(e) => browser_reason = Some(format!("浏览器提取脚本失败：{e}")),
+                        }
+                    }
+                    Err(e) => browser_reason = Some(format!("浏览器打开失败：{e}")),
+                }
+            }
+        }
+        // 浏览器不可用或未提取到时回落纯 HTTP 解析原图链接；仍为空则诚实返回错误而非静默空结果
+        match self
+            .http
+            .get(url)
+            .header("User-Agent", BROWSER_UA)
+            .header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
+            .send()
+            .await
+        {
+            Ok(resp) if resp.status().is_success() => {
+                let html = resp.text().await.unwrap_or_default();
+                if is_google_antibot_text(&html) {
+                    return ToolResult::err(
+                        "❌ Google 图片触发反爬/人机校验（需在浏览器环境或代理网络下访问）。",
+                    );
+                }
+                let urls = extract_http_image_urls_from_html(&html, limit);
+                if !urls.is_empty() {
+                    let lines: Vec<String> = urls
+                        .into_iter()
+                        .enumerate()
+                        .map(|(i, u)| format!("{}. {u}", i + 1))
+                        .collect();
+                    return ToolResult::ok(format!(
+                        "🖼️ Google 图片搜索：{query}\n\n{}",
+                        lines.join("\n")
+                    ));
+                }
+                let detail = browser_reason
+                    .map(|r| format!("（{r}）"))
+                    .unwrap_or_else(|| "（页面未返回可解析的 http 图片链接，可能触发同意页或仅返回加密缩略图）".into());
+                ToolResult::err(format!("❌ Google 图片搜索「{query}」未提取到结果{detail}"))
+            }
+            Ok(resp) => ToolResult::err(format!("❌ Google 图片返回 HTTP {}", resp.status().as_u16())),
+            Err(e) => {
+                let extra = browser_reason.map(|r| format!("；浏览器：{r}")).unwrap_or_default();
+                ToolResult::err(format!("❌ 访问 Google 图片失败：{e}{extra}"))
+            }
+        }
+    }
+}
+
+fn unwrap_eval_text(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.starts_with('"') && trimmed.ends_with('"') {
+        if let Ok(s) = serde_json::from_str::<String>(trimmed) {
+            return s.trim().to_string();
+        }
+    }
+    trimmed.to_string()
+}
+
+fn is_non_empty_serp_text(cleaned: &str) -> bool {
+    !cleaned.is_empty() && cleaned != "[]" && cleaned != "null" && cleaned != "{}"
+}
+
+fn is_google_antibot_text(text: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+    lower.contains("unusual traffic")
+        || lower.contains("/sorry/")
+        || lower.contains("detected unusual traffic")
+        || lower.contains("before you continue to google")
+}
+
+fn format_images_payload(query: &str, raw: &str) -> Result<String, String> {
+    let cleaned = unwrap_eval_text(raw);
+    if !is_non_empty_serp_text(&cleaned) {
+        return Err("浏览器提取结果为空".into());
+    }
+    if let Ok(v) = serde_json::from_str::<Value>(&cleaned) {
+        if let Some(items) = v.get("results").and_then(Value::as_array) {
+            if !items.is_empty() {
+                let mut lines = Vec::with_capacity(items.len());
+                for (idx, item) in items.iter().enumerate() {
+                    let title = item
+                        .get("title")
+                        .and_then(Value::as_str)
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or("Image");
+                    let full = item.get("url").and_then(Value::as_str).unwrap_or("");
+                    let thumb = item.get("thumbnail").and_then(Value::as_str).unwrap_or("");
+                    if !full.is_empty() && !thumb.is_empty() && full != thumb {
+                        lines.push(format!("{}. {title}\n   原图：{full}\n   缩略图：{thumb}", idx + 1));
+                    } else {
+                        let link = if !full.is_empty() { full } else { thumb };
+                        lines.push(format!("{}. {title} — {link}", idx + 1));
+                    }
+                }
+                return Ok(format!("🖼️ Google 图片搜索：{query}\n\n{}", lines.join("\n")));
+            }
+        }
+        let raw_text = v.get("raw").and_then(Value::as_str).unwrap_or("");
+        if is_google_antibot_text(raw_text) {
+            return Err("Google 触发反爬校验或地区同意页".into());
+        }
+        let preview: String = raw_text.trim().chars().take(120).collect();
+        return Err(if preview.is_empty() {
+            "页面未包含可解析的图片结果".into()
+        } else {
+            format!("未匹配到图片元素（页面摘录：{preview}）")
+        });
+    }
+    Ok(format!("🖼️ Google 图片搜索：{query}\n\n{cleaned}"))
+}
+
+fn extract_http_image_urls_from_html(html: &str, limit: usize) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut rest = html;
+    while let Some(pos) = rest.find("https://") {
+        let slice = &rest[pos..];
+        let end = slice
+            .find(['"', '\'', '<', '>', ' ', '\\', ')', ']'])
+            .unwrap_or(slice.len());
+        let candidate = &slice[..end];
+        let lower = candidate.to_ascii_lowercase();
+        let is_img = lower.contains(".jpg")
+            || lower.contains(".jpeg")
+            || lower.contains(".png")
+            || lower.contains(".webp")
+            || lower.contains("encrypted-tbn0.gstatic.com/images");
+        let is_ui = lower.contains("gstatic.com/ui")
+            || lower.contains("google.com/images/branding")
+            || lower.contains("favicon");
+        if is_img && !is_ui && !out.iter().any(|x| x == candidate) {
+            out.push(candidate.to_string());
+            if out.len() >= limit {
+                break;
+            }
+        }
+        rest = &slice[end.max(8)..];
+    }
+    out
 }
 
 fn url_encode(raw: &str) -> String {
@@ -129,15 +288,46 @@ fn serp_js(limit: usize) -> String {
 fn images_js(limit: usize) -> String {
     format!(
         r#"(() => {{
-            const out = [];
-            document.querySelectorAll('img').forEach(img => {{
-                const src = img.src || img.getAttribute('data-src') || '';
-                const alt = (img.alt || '').trim();
-                if (src.startsWith('http') && !src.includes('gstatic.com/ui') && img.width >= 60) {{
-                    out.push(`${{out.length+1}}. ${{alt || 'Image'}} — ${{src}}`);
+            const out = {{ results: [], raw: '' }};
+            const seen = new Set();
+            const push = (title, thumb, full) => {{
+                const key = full || thumb;
+                if (!key || seen.has(key) || out.results.length >= {limit}) return;
+                seen.add(key);
+                out.results.push({{ title: (title || '').trim(), thumbnail: thumb || '', url: full || thumb }});
+            }};
+            // 1. 优先提取 Google 图片卡片链接（对齐 JVM GoogleScript.images：解码 /imgres?imgurl= 原图链接）
+            document.querySelectorAll('div[data-id] a[href*="/imgres"], a[href*="/imgres"]').forEach(a => {{
+                if (out.results.length >= {limit}) return;
+                const img = a.querySelector('img');
+                const thumb = img ? (img.src || img.getAttribute('data-src') || img.getAttribute('data-iurl') || '') : '';
+                let full = '';
+                try {{
+                    const u = new URL(a.href, location.origin);
+                    full = u.searchParams.get('imgurl') || '';
+                }} catch (_) {{}}
+                const httpThumb = thumb.startsWith('http') ? thumb : '';
+                if (full.startsWith('http') || httpThumb) {{
+                    push(img ? img.alt : (a.innerText || ''), httpThumb, full.startsWith('http') ? full : httpThumb);
                 }}
             }});
-            return out.slice(0, {limit}).join('\n');
+            // 2. 回退提取主图区可见 http(s) 图片（兼容 udm=2 新版 DOM）
+            if (out.results.length === 0) {{
+                document.querySelectorAll('#islrg img, #search img, #rso img, div[data-attrid] img, img').forEach(img => {{
+                    if (out.results.length >= {limit}) return;
+                    const src = img.src || img.getAttribute('data-src') || img.getAttribute('data-iurl') || '';
+                    if (!src.startsWith('http') || src.includes('gstatic.com/ui') || src.includes('google.com/images/branding')) return;
+                    const w = img.naturalWidth || img.width || 0;
+                    const h = img.naturalHeight || img.height || 0;
+                    if (w < 50 || h < 50) return;
+                    push(img.alt || '', src, src);
+                }});
+            }}
+            if (out.results.length === 0) {{
+                const main = document.querySelector('#islrg, #search, [role="main"], body');
+                if (main) out.raw = (main.innerText || '').slice(0, 600);
+            }}
+            return JSON.stringify(out);
         }})()"#
     )
 }
@@ -298,9 +488,7 @@ impl Tool for GoogleImagesTool {
             "https://www.google.com/search?q={}&udm=2",
             url_encode(query)
         );
-        self.grabber
-            .fetch_serp(&url, &images_js(num), &format!("🖼️ Google 图片搜索：{query}"))
-            .await
+        self.grabber.fetch_images(&url, query, num).await
     }
 }
 
@@ -347,5 +535,39 @@ impl Tool for GoogleLensTool {
         self.grabber
             .fetch_serp(&url, &serp_js(8), &format!("🔎 Google Lens 识图：{src}"))
             .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn format_images_payload_extracts_imgurl_and_errors_honestly_on_empty_or_blocked() {
+        let ok_raw = r#"{"results":[{"title":"Rust Logo","thumbnail":"https://encrypted-tbn0.gstatic.com/images?q=1","url":"https://example.com/rust.png"}],"raw":""}"#;
+        let out = format_images_payload("rust", ok_raw).expect("should parse valid image results");
+        assert!(out.contains("Rust Logo"));
+        assert!(out.contains("https://example.com/rust.png"));
+
+        // 双重引号空串必须判定为失败而非静默空成功
+        assert!(format_images_payload("rust", "\"\"").is_err());
+
+        // 空 results + 反爬文本必须明确报反爬错误
+        let blocked = r#"{"results":[],"raw":"Our systems have detected unusual traffic from your computer network"}"#;
+        let err = format_images_payload("rust", blocked).unwrap_err();
+        assert!(err.contains("反爬"), "unexpected error: {err}");
+    }
+
+    #[test]
+    fn html_fallback_extracts_real_images_and_skips_branding() {
+        let html = r#"<img src="https://www.google.com/images/branding/logo.png"><img src="https://encrypted-tbn0.gstatic.com/images?q=tbn:abc"><img src="https://cdn.example.com/cat.jpg">"#;
+        let urls = extract_http_image_urls_from_html(html, 5);
+        assert_eq!(
+            urls,
+            vec![
+                "https://encrypted-tbn0.gstatic.com/images?q=tbn:abc",
+                "https://cdn.example.com/cat.jpg",
+            ]
+        );
     }
 }

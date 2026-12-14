@@ -296,6 +296,7 @@ impl AgentPorts for DbChatPorts {
                 return Err(AgentLoopError::Cancelled);
             }
             let tool_started_ms = now_epoch_ms();
+            let args_preview = summarize_tool_args(&call.arguments, 320);
             self.trace.record_event_async(
                 self.spec.session_id.clone(),
                 "tool/call",
@@ -304,6 +305,7 @@ impl AgentPorts for DbChatPorts {
                     "step": step,
                     "callId": call.id,
                     "name": call.name,
+                    "args": args_preview,
                 }),
             );
             let verdict = self
@@ -436,6 +438,7 @@ impl AgentPorts for DbChatPorts {
 
             let tool_dur_ms = (now_epoch_ms() - tool_started_ms).max(0);
             total_result_bytes += tool_result.text.len() as i64;
+            let result_preview = truncate_event_preview(&tool_result.text, 320);
             self.trace.record_event_async(
                 self.spec.session_id.clone(),
                 "tool/result",
@@ -447,6 +450,7 @@ impl AgentPorts for DbChatPorts {
                     "isError": tool_result.is_error,
                     "durationMs": tool_dur_ms,
                     "resultChars": tool_result.text.len(),
+                    "preview": result_preview,
                 }),
             );
 
@@ -711,4 +715,45 @@ impl AgentPorts for DbChatPorts {
         });
         Ok(())
     }
+}
+
+fn redact_sensitive_json(val: &serde_json::Value) -> serde_json::Value {
+    match val {
+        serde_json::Value::Object(map) => {
+            let mut out = serde_json::Map::with_capacity(map.len());
+            for (k, v) in map {
+                let kl = k.to_ascii_lowercase();
+                let is_secret = kl.contains("apikey")
+                    || kl.contains("api_key")
+                    || kl.contains("token")
+                    || kl.contains("secret")
+                    || kl.contains("password")
+                    || kl.contains("cookie")
+                    || kl.contains("authorization");
+                if is_secret {
+                    out.insert(k.clone(), serde_json::Value::String("***".into()));
+                } else {
+                    out.insert(k.clone(), redact_sensitive_json(v));
+                }
+            }
+            serde_json::Value::Object(out)
+        }
+        serde_json::Value::Array(arr) => {
+            serde_json::Value::Array(arr.iter().map(redact_sensitive_json).collect())
+        }
+        other => other.clone(),
+    }
+}
+
+fn summarize_tool_args(args: &serde_json::Map<String, serde_json::Value>, max_chars: usize) -> String {
+    let sanitized = redact_sensitive_json(&serde_json::Value::Object(args.clone())).to_string();
+    truncate_event_preview(&sanitized, max_chars)
+}
+
+fn truncate_event_preview(raw: &str, max_chars: usize) -> String {
+    let mut out: String = raw.chars().take(max_chars).collect();
+    if raw.chars().count() > max_chars {
+        out.push_str("...");
+    }
+    out
 }
