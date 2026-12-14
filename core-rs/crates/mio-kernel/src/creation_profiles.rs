@@ -125,7 +125,7 @@ impl CreationProfileStore {
             "audio/wav"
         };
         transcribe_audio(
-            self.llm.http_client(),
+            &self.llm.traced_http(),
             provider,
             model_name,
             audio_bytes,
@@ -147,14 +147,14 @@ impl CreationProfileStore {
         format: &str,
     ) -> Result<Vec<u8>, String> {
         let (bytes, _mime) =
-            synthesize_speech(self.llm.http_client(), provider, model_name, text, voice, format)
+            synthesize_speech(&self.llm.traced_http(), provider, model_name, text, voice, format)
                 .await
                 .map_err(|e| e.to_string())?;
         Ok(bytes)
     }
 
     pub async fn list_gemini_voices(&self, profile: &Value) -> Result<Vec<GeminiVoiceDto>, String> {
-        fetch_gemini_voices(self.llm.http_client(), profile).await
+        fetch_gemini_voices(&self.llm.traced_http(), profile).await
     }
 
     pub async fn replicate_gemini_voice(
@@ -165,7 +165,7 @@ impl CreationProfileStore {
         consent_bytes: &[u8],
     ) -> Result<GeminiVoiceDto, String> {
         replicate_gemini_voice_http(
-            self.llm.http_client(),
+            &self.llm.traced_http(),
             profile,
             name,
             sample_bytes,
@@ -222,7 +222,7 @@ impl CreationProfileStore {
         model_name: &str,
         prompt: &str,
     ) -> Result<Vec<u8>, String> {
-        let imgs = generate_image(self.llm.http_client(), provider, model_name, prompt, None, 1)
+        let imgs = generate_image(&self.llm.traced_http(), provider, model_name, prompt, None, 1)
             .await
             .map_err(|e| e.to_string())?;
         let first = imgs
@@ -239,7 +239,7 @@ impl CreationProfileStore {
         prompt: &str,
         aspect_ratio: &str,
     ) -> Result<Vec<u8>, String> {
-        generate_advanced_image_http(self.llm.http_client(), profile, api_key, prompt, aspect_ratio)
+        generate_advanced_image_http(&self.llm.traced_http(), profile, api_key, prompt, aspect_ratio)
             .await
     }
 
@@ -247,7 +247,7 @@ impl CreationProfileStore {
 
     pub async fn fetch_comfy_definitions(&self, base: &str, key: &str) -> Result<Map<String, Value>, String> {
         let url = format!("{}/object_info", base.trim().trim_end_matches('/'));
-        let mut req = self.llm.http_client().get(&url).timeout(Duration::from_secs(20));
+        let mut req = self.llm.traced_http().get(&url).timeout(Duration::from_secs(20));
         if !key.trim().is_empty() {
             req = req.bearer_auth(key.trim());
         }
@@ -363,7 +363,7 @@ impl CreationProfileStore {
         inject_comfy_placeholders(&mut workflow, &vars);
         let client_id = Uuid::new_v4().to_string();
         let pid = comfy_submit_prompt_auth(
-            self.llm.http_client(),
+            &self.llm.traced_http(),
             &base_url,
             api_key.as_deref(),
             &workflow,

@@ -6,6 +6,7 @@ pub mod format;
 pub mod multimodal;
 pub mod multimodal_comfy;
 pub mod retry;
+pub mod traced_http;
 pub mod types;
 pub mod util;
 pub mod wire_trace;
@@ -17,11 +18,14 @@ pub use retry::{
     classify_retry, retry_reason, LlmRetryConfig, RetryDecision, DEFAULT_FIRST_BYTE_TIMEOUT,
     DEFAULT_STREAM_IDLE_TIMEOUT,
 };
+pub use traced_http::{TracedHttpClient, TracedRequestBuilder, TracedResponse};
 pub use types::{
     BlockKind, ChatStreamEvent, ChatStreamRequest, LlmError, NativeBlock, PromptImage,
     PromptMessage, PromptVideo, ReportedTokens, TokenUsage, ToolCall, ToolDefinition,
 };
-pub use wire_trace::{HttpWireTrace, SharedWireTrace, WireLogObserver};
+pub use wire_trace::{
+    is_textual_content_type, mask_sensitive_url, HttpWireTrace, SharedWireTrace, WireLogObserver,
+};
 
 pub const CRATE_NAME: &str = "mio-llm";
 

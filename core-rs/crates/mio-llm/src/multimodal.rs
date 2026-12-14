@@ -1,6 +1,7 @@
 //! 多模态纯 HTTP 管线：生图（OpenAI / Gemini Imagen / Seedream / Wanx）、ComfyUI 工作流提交与轮询、
 //! 异步视频生成任务，以及语音识别（ASR `multipart/form-data`）与语音合成（TTS）。
 
+use crate::traced_http::TracedHttpClient;
 use crate::types::LlmError;
 use crate::util::{auth_headers, http_failure_message};
 use crate::wire_trace::extract_error_detail;
@@ -38,7 +39,7 @@ pub struct VideoTaskPoll {
 
 /// 1. 通用生图（OpenAI `/images/generations` 兼容 Seedream/Wanx + Gemini `:predict`）。
 pub async fn generate_image(
-    http: &reqwest::Client,
+    http: &TracedHttpClient,
     provider: &Provider,
     model_wire_id: &str,
     prompt: &str,
@@ -112,8 +113,7 @@ pub async fn generate_image(
             let bytes = dl
                 .bytes()
                 .await
-                .map_err(|e| LlmError::Network(e.to_string()))?
-                .to_vec();
+                .map_err(|e| LlmError::Network(e.to_string()))?;
             out.push(GeneratedMedia {
                 bytes,
                 mime,
@@ -129,7 +129,7 @@ pub async fn generate_image(
 }
 
 async fn generate_image_gemini(
-    http: &reqwest::Client,
+    http: &TracedHttpClient,
     provider: &Provider,
     model_wire_id: &str,
     prompt: &str,
@@ -192,7 +192,7 @@ async fn generate_image_gemini(
 
 /// 2. 视频生成异步任务提交与轮询（兼容 OpenAI / Seedance / Wanx 异步任务接口）。
 pub async fn download_media_bytes(
-    http: &reqwest::Client,
+    http: &TracedHttpClient,
     url: &str,
     bearer_token: Option<&str>,
 ) -> Result<Vec<u8>, LlmError> {
@@ -219,11 +219,10 @@ pub async fn download_media_bytes(
     }
     resp.bytes()
         .await
-        .map(|b| b.to_vec())
         .map_err(|e| LlmError::Network(e.to_string()))
 }
 pub async fn submit_video_task(
-    http: &reqwest::Client,
+    http: &TracedHttpClient,
     provider: &Provider,
     model_wire_id: &str,
     prompt: &str,
@@ -268,7 +267,7 @@ pub async fn submit_video_task(
 }
 
 pub async fn poll_video_task(
-    http: &reqwest::Client,
+    http: &TracedHttpClient,
     provider: &Provider,
     remote_task_id: &str,
 ) -> Result<VideoTaskPoll, LlmError> {
@@ -324,7 +323,7 @@ pub async fn poll_video_task(
 /// 4. 语音识别 ASR（纯 Rust 手拼 RFC 7578 `multipart/form-data`，零额外 crate 膨胀，兼容 OpenAI Whisper / FunASR）。
 #[allow(clippy::too_many_arguments)]
 pub async fn transcribe_audio(
-    http: &reqwest::Client,
+    http: &TracedHttpClient,
     provider: &Provider,
     model_wire_id: &str,
     audio_bytes: &[u8],
@@ -411,7 +410,7 @@ pub async fn transcribe_audio(
 
 /// 5. 语音合成 TTS（兼容 OpenAI `/audio/speech` / CosyVoice / FishAudio HTTP 代理）。
 pub async fn synthesize_speech(
-    http: &reqwest::Client,
+    http: &TracedHttpClient,
     provider: &Provider,
     model_wire_id: &str,
     text: &str,
@@ -475,8 +474,7 @@ pub async fn synthesize_speech(
     let bytes = resp
         .bytes()
         .await
-        .map_err(|e| LlmError::Network(e.to_string()))?
-        .to_vec();
+        .map_err(|e| LlmError::Network(e.to_string()))?;
     Ok((bytes, mime))
 }
 
@@ -497,7 +495,7 @@ fn extract_video_url(val: &Value) -> Option<String> {
 }
 
 async fn send_json_post(
-    http: &reqwest::Client,
+    http: &TracedHttpClient,
     provider: &Provider,
     url: &str,
     body: &Value,

@@ -3,6 +3,7 @@
 use chrono::{DateTime, Utc};
 use hmac::{Hmac, Mac};
 use mio_db::ApiKeyCipher;
+use mio_llm::{TracedHttpClient, WireLogObserver};
 use mio_model::MediaSettingsDto;
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
@@ -194,7 +195,7 @@ pub fn parse_r2_endpoint_host(endpoint: &str, bucket: &str) -> Result<String, St
 pub struct R2MediaStore {
     settings_file: PathBuf,
     cipher: ApiKeyCipher,
-    http: Client,
+    http: TracedHttpClient,
     state: Arc<Mutex<PersistedR2State>>,
     /// 仅单测注入：重定向 S3 请求目标地址到本机 Mock 服务端（生产恒为 `None`）。
     test_override_origin: Arc<Mutex<Option<String>>>,
@@ -207,12 +208,14 @@ impl R2MediaStore {
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default();
-        let http = Client::builder()
-            .redirect(reqwest::redirect::Policy::none())
-            .connect_timeout(Duration::from_secs(15))
-            .timeout(Duration::from_secs(30))
-            .build()
-            .expect("failed to build R2 HTTP client");
+        let http = TracedHttpClient::from_client(
+            Client::builder()
+                .redirect(reqwest::redirect::Policy::none())
+                .connect_timeout(Duration::from_secs(15))
+                .timeout(Duration::from_secs(30))
+                .build()
+                .expect("failed to build R2 HTTP client"),
+        );
         Self {
             settings_file,
             cipher,
@@ -220,6 +223,11 @@ impl R2MediaStore {
             state: Arc::new(Mutex::new(loaded)),
             test_override_origin: Arc::new(Mutex::new(None)),
         }
+    }
+
+    pub fn with_wire_observer(mut self, observer: Option<WireLogObserver>) -> Self {
+        self.http = self.http.with_observer(observer);
+        self
     }
 
     pub fn set_test_override_origin(&self, origin: Option<String>) {
@@ -358,7 +366,6 @@ impl R2MediaStore {
         }
         resp.bytes()
             .await
-            .map(|b| b.to_vec())
             .map_err(|e| format!("读取 R2 响应体失败：{e}"))
     }
 

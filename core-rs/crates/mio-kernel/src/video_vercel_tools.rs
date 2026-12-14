@@ -254,7 +254,7 @@ impl Tool for VercelDeepseekSearchTool {
             return ToolResult::err("请输入 1–128 个字符的搜索词。");
         };
         let key = self.settings.get().vercel_gateway_api_key;
-        let res = vercel_gateway_query(self.llm.http_client(), &key, Some(q), None).await;
+        let res = vercel_gateway_query(&self.llm.traced_http(), &key, Some(q), None).await;
         format_vercel_result("vercel_deepseek_search", "query", q, res)
     }
 }
@@ -307,7 +307,7 @@ impl Tool for VercelDeepseekFetchTool {
             return ToolResult::err("请输入带主机名且无账号密码的 HTTP(S) 网址。");
         };
         let key = self.settings.get().vercel_gateway_api_key;
-        let res = vercel_gateway_query(self.llm.http_client(), &key, None, Some(raw)).await;
+        let res = vercel_gateway_query(&self.llm.traced_http(), &key, None, Some(raw)).await;
         format_vercel_result("vercel_deepseek_fetch", "url", raw, res)
     }
 }

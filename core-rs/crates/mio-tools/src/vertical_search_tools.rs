@@ -4,7 +4,7 @@
 
 use crate::registry::{arg_str, arg_usize, Tool, ToolCallContext, ToolRegistry, ToolResult};
 use async_trait::async_trait;
-use mio_llm::ToolDefinition;
+use mio_llm::{ToolDefinition, TracedHttpClient, WireLogObserver};
 use mio_model::ToolAccess;
 use regex::Regex;
 use serde_json::{json, Map, Value};
@@ -19,12 +19,23 @@ const BROWSER_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/
 pub type CookieProvider = Arc<dyn Fn() -> String + Send + Sync>;
 
 pub fn register_vertical_search_tools(registry: &mut ToolRegistry, hanime_cookie: CookieProvider) {
-    let http = reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(15))
-        .timeout(Duration::from_secs(20))
-        .redirect(reqwest::redirect::Policy::limited(6))
-        .build()
-        .expect("failed to build vertical search HTTP client");
+    register_vertical_search_tools_with_observer(registry, hanime_cookie, None);
+}
+
+pub fn register_vertical_search_tools_with_observer(
+    registry: &mut ToolRegistry,
+    hanime_cookie: CookieProvider,
+    observer: Option<WireLogObserver>,
+) {
+    let http = TracedHttpClient::new(
+        reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(15))
+            .timeout(Duration::from_secs(20))
+            .redirect(reqwest::redirect::Policy::limited(6))
+            .build()
+            .expect("failed to build vertical search HTTP client"),
+        observer,
+    );
 
     registry.register(Arc::new(MoegirlSearchTool { http: http.clone() }));
     registry.register(Arc::new(MoegirlPageTool { http: http.clone() }));
@@ -42,7 +53,7 @@ pub fn register_vertical_search_tools(registry: &mut ToolRegistry, hanime_cookie
 // ── moegirl 组（3 件）─────────────────────────────────────────────────────────
 
 struct MoegirlSearchTool {
-    http: reqwest::Client,
+    http: TracedHttpClient,
 }
 
 #[async_trait]
@@ -121,7 +132,7 @@ impl Tool for MoegirlSearchTool {
 }
 
 struct MoegirlPageTool {
-    http: reqwest::Client,
+    http: TracedHttpClient,
 }
 
 #[async_trait]
@@ -193,7 +204,7 @@ impl Tool for MoegirlPageTool {
 }
 
 struct MoegirlSectionsTool {
-    http: reqwest::Client,
+    http: TracedHttpClient,
 }
 
 #[async_trait]
@@ -313,7 +324,7 @@ impl Tool for MoegirlSectionsTool {
     }
 }
 
-async fn moegirl_get(http: &reqwest::Client, params: &[(&str, &str)]) -> Result<String, String> {
+async fn moegirl_get(http: &TracedHttpClient, params: &[(&str, &str)]) -> Result<String, String> {
     let resp = http
         .get(MOEGIRL_API_BASE)
         .query(params)
@@ -385,7 +396,7 @@ fn strip_html_tags(raw: &str) -> String {
 // ── hanime 组（2 件）──────────────────────────────────────────────────────────
 
 struct HanimeSearchTool {
-    http: reqwest::Client,
+    http: TracedHttpClient,
     cookie: CookieProvider,
 }
 
@@ -464,7 +475,7 @@ impl Tool for HanimeSearchTool {
 }
 
 struct HanimeDetailsTool {
-    http: reqwest::Client,
+    http: TracedHttpClient,
     cookie: CookieProvider,
 }
 
@@ -525,7 +536,7 @@ impl Tool for HanimeDetailsTool {
 }
 
 async fn hanime_get(
-    http: &reqwest::Client,
+    http: &TracedHttpClient,
     url: &str,
     params: &[(&str, &str)],
     cookie: &str,

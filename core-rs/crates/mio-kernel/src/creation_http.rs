@@ -1,5 +1,6 @@
 //! 语音（Gemini 音色管理/复刻）、高级生图 HTTP 与 ComfyUI 工作流节点校验辅助。
 
+use mio_llm::TracedHttpClient;
 use mio_model::{GeminiVoiceDto, Provider, ProviderKind, ProviderType};
 use serde_json::{Map, Value};
 use std::collections::BTreeSet;
@@ -60,7 +61,7 @@ pub fn gemini_effective_base(profile: &Value) -> String {
 }
 
 pub async fn fetch_gemini_voices(
-    http: &reqwest::Client,
+    http: &TracedHttpClient,
     profile: &Value,
 ) -> Result<Vec<GeminiVoiceDto>, String> {
     let base = gemini_effective_base(profile);
@@ -107,7 +108,7 @@ pub async fn fetch_gemini_voices(
 }
 
 pub async fn replicate_gemini_voice_http(
-    http: &reqwest::Client,
+    http: &TracedHttpClient,
     profile: &Value,
     name: &str,
     sample_bytes: &[u8],
@@ -168,7 +169,7 @@ pub async fn replicate_gemini_voice_http(
 }
 
 pub async fn generate_advanced_image_http(
-    http: &reqwest::Client,
+    http: &TracedHttpClient,
     profile: &Value,
     api_key: &str,
     prompt: &str,

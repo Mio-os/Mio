@@ -3,7 +3,7 @@
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
-use reqwest::Client;
+use mio_llm::{TracedHttpClient, TracedResponse};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -72,7 +72,7 @@ pub fn parse_www_authenticate(header: Option<&str>) -> (Option<String>, Option<S
 
 /// 发现授权端点与 token 端点（RFC 9728 → RFC 8414 / OIDC）。
 pub async fn discover_metadata(
-    http: &Client,
+    http: &TracedHttpClient,
     server_url: &str,
     www_authenticate: Option<&str>,
 ) -> Result<McpAuthMetadata, String> {
@@ -158,7 +158,7 @@ pub async fn discover_metadata(
 }
 
 /// 动态客户端注册（RFC 7591 公共客户端，PKCE 无 client_secret）。
-pub async fn register_client(http: &Client, registration_endpoint: &str) -> Result<String, String> {
+pub async fn register_client(http: &TracedHttpClient, registration_endpoint: &str) -> Result<String, String> {
     let payload = json!({
         "client_name": "mio-rs",
         "redirect_uris": [OAUTH_REDIRECT_URI],
@@ -207,7 +207,7 @@ pub fn build_authorize_url(
 
 /// 用授权码 + PKCE `code_verifier` 向 `token_endpoint` 换取真实 `access_token`。
 pub async fn exchange_code(
-    http: &Client,
+    http: &TracedHttpClient,
     session: &PendingOAuthSession,
     code: &str,
 ) -> Result<Value, String> {
@@ -238,7 +238,7 @@ pub async fn exchange_code(
 
 /// 从已存储的 token JSON 中提取有效 `access_token`（若即将过期且含 `refresh_token` 则自动刷新）。
 pub async fn resolve_fresh_access_token(
-    http: &Client,
+    http: &TracedHttpClient,
     raw_token_json: &str,
 ) -> Option<(String, Option<String>)> {
     let val: Value = serde_json::from_str(raw_token_json).ok()?;
@@ -335,7 +335,7 @@ fn build_stored_token(
     }))
 }
 
-async fn discover_auth_server(http: &Client, issuer_url: &str) -> Option<Value> {
+async fn discover_auth_server(http: &TracedHttpClient, issuer_url: &str) -> Option<Value> {
     let parsed = reqwest::Url::parse(issuer_url).ok()?;
     let origin = url_origin(&parsed);
     let path = parsed.path().trim_end_matches('/');
@@ -355,7 +355,7 @@ async fn discover_auth_server(http: &Client, issuer_url: &str) -> Option<Value> 
     None
 }
 
-async fn fetch_json_or_none(http: &Client, url: &str) -> Option<Value> {
+async fn fetch_json_or_none(http: &TracedHttpClient, url: &str) -> Option<Value> {
     let resp = http
         .get(url)
         .header("Accept", "application/json")
@@ -366,7 +366,7 @@ async fn fetch_json_or_none(http: &Client, url: &str) -> Option<Value> {
     parse_oauth_response(resp).await.ok()
 }
 
-async fn parse_oauth_response(resp: reqwest::Response) -> Result<Value, String> {
+async fn parse_oauth_response(resp: TracedResponse) -> Result<Value, String> {
     let status = resp.status();
     let body = resp.text().await.unwrap_or_default();
     if !status.is_success() {

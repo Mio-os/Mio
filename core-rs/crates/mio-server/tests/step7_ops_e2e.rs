@@ -1,13 +1,15 @@
 use axum::body::Body;
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, ETAG, IF_NONE_MATCH, RANGE};
 use axum::http::{Request, StatusCode};
-use axum::routing::post;
+use axum::routing::{get, post};
 use axum::Router;
 use base64::Engine;
 use http_body_util::BodyExt;
 use mio_db::MioDb;
 use mio_kernel::{AgentKernel, CronExpr};
-use mio_model::{PluginManifest, PluginToolSpec, SubagentDispatchDto};
+use mio_model::{
+    invalidate_scopes, PluginManifest, PluginToolSpec, ServerEvent, SubagentDispatchDto,
+};
 use mio_server::auth::ServerAuth;
 use mio_server::event_bus::ServerEventBus;
 use mio_server::{build_router, AppState};
@@ -420,6 +422,155 @@ async fn step7_subagent_automation_plugin_media_range_and_standard_zip_backup_e2
     let res_json: serde_json::Value =
         serde_json::from_slice(&ok_import.into_body().collect().await.unwrap().to_bytes()).unwrap();
     assert_eq!(res_json["type"], "needs_restart");
+
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+}
+
+#[tokio::test]
+async fn network_capture_records_get_models_and_emits_net_log_invalidate() {
+    let mock_upstream = Router::new()
+        .route(
+            "/v1/models",
+            get(|| async {
+                (
+                    [(CONTENT_TYPE, "application/json")],
+                    r#"{"data":[{"id":"gpt-4o-mini"},{"id":"deepseek-chat"}]}"#,
+                )
+            }),
+        )
+        .route(
+            "/v1beta/models",
+            get(|| async {
+                (
+                    [(CONTENT_TYPE, "application/json")],
+                    r#"{"models":[{"name":"models/gemini-2.5-flash","displayName":"Gemini 2.5 Flash","inputTokenLimit":1048576}]}"#,
+                )
+            }),
+        );
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let up_addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(listener, mock_upstream).await.unwrap();
+    });
+
+    let tmp_dir = std::env::temp_dir().join(format!("mio_netlog_e2e_{}", uuid::Uuid::new_v4()));
+    let (app, kernel) = build_test_app(tmp_dir.clone());
+    let mut ev_rx = kernel.subscribe_events();
+
+    // 1. 拉取 OpenAI 兼容远端模型（底层发出 GET /v1/models + Authorization 头）
+    let openai_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/providers/remote-models")
+                .header(AUTHORIZATION, "Bearer tok-s7")
+                .header(CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    serde_json::json!({
+                        "provider": {
+                            "id": "p-oa",
+                            "name": "MockOpenAI",
+                            "type": "OpenAI",
+                            "baseUrl": format!("http://{up_addr}/v1"),
+                            "apiKey": "sk-secret-key-9876",
+                            "enabled": true
+                        }
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(openai_resp.status(), StatusCode::OK);
+    let models_json: serde_json::Value = serde_json::from_slice(
+        &openai_resp.into_body().collect().await.unwrap().to_bytes(),
+    )
+    .unwrap();
+    assert_eq!(models_json.as_array().unwrap().len(), 2);
+
+    // 2. 拉取 Google 远端模型（底层发出 GET /v1beta/models?key=...）
+    let google_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/providers/remote-models")
+                .header(AUTHORIZATION, "Bearer tok-s7")
+                .header(CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    serde_json::json!({
+                        "provider": {
+                            "id": "p-gg",
+                            "name": "MockGoogle",
+                            "type": "Google",
+                            "baseUrl": format!("http://{up_addr}/v1beta"),
+                            "apiKey": "AIzaSyMockSecret5678",
+                            "enabled": true
+                        }
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(google_resp.status(), StatusCode::OK);
+
+    // 3. 查询 /api/v1/network-logs，验证两条 GET 请求全部入账且凭据脱敏
+    let logs_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/network-logs")
+                .header(AUTHORIZATION, "Bearer tok-s7")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(logs_resp.status(), StatusCode::OK);
+    let logs: Vec<serde_json::Value> = serde_json::from_slice(
+        &logs_resp.into_body().collect().await.unwrap().to_bytes(),
+    )
+    .unwrap();
+    assert_eq!(logs.len(), 2, "both GET /models calls must be captured: {logs:?}");
+
+    // NetworkLogRing push_front：最新在前（Google），次新在后（OpenAI）
+    let gg = &logs[0];
+    assert_eq!(gg["method"], "GET");
+    let gg_url = gg["url"].as_str().unwrap();
+    assert!(
+        gg_url.contains("/v1beta/models?key=••••5678") && !gg_url.contains("AIzaSyMockSecret"),
+        "Google API key query param must be masked: {gg_url}"
+    );
+    assert_eq!(gg["responseCode"], 200);
+    assert!(gg["requestBodyBytes"].is_null());
+    assert!(gg["responseBody"].as_str().unwrap().contains("gemini-2.5-flash"));
+
+    let oa = &logs[1];
+    assert_eq!(oa["method"], "GET");
+    assert!(oa["url"].as_str().unwrap().ends_with("/v1/models"));
+    assert_eq!(oa["requestHeaders"]["authorization"], "Bearer ••••9876");
+    assert!(oa["requestBodyBytes"].is_null());
+    assert_eq!(oa["responseCode"], 200);
+    assert_eq!(oa["responseBodyStatus"], "EOF");
+    assert!(oa["responseBody"].as_str().unwrap().contains("gpt-4o-mini"));
+
+    // 4. 验证发出了 SSE net_log 失效通知（让移动端/桌面端抓包页实时刷新）
+    let mut saw_net_log_invalidate = false;
+    while let Ok(ev) = ev_rx.try_recv() {
+        if let ServerEvent::Invalidate { scope, .. } = ev {
+            if scope == invalidate_scopes::NET_LOG {
+                saw_net_log_invalidate = true;
+            }
+        }
+    }
+    assert!(
+        saw_net_log_invalidate,
+        "recording network logs must emit Invalidate(net_log) so UI refreshes live"
+    );
 
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }

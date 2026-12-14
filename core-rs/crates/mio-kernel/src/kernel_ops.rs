@@ -33,7 +33,7 @@ impl AgentKernel {
         &self,
         provider: &mio_model::Provider,
     ) -> Result<Vec<mio_model::ModelInfo>, String> {
-        node_helpers::fetch_remote_models(self.llm.http_client(), provider).await
+        node_helpers::fetch_remote_models(&self.llm.traced_http(), provider).await
     }
 
     pub async fn test_provider_connection(
@@ -53,7 +53,7 @@ impl AgentKernel {
         url: Option<&str>,
     ) -> mio_model::VercelGatewayResponseDto {
         let key = self.tool_settings.get().vercel_gateway_api_key;
-        node_helpers::vercel_gateway_query(self.llm.http_client(), &key, query, url).await
+        node_helpers::vercel_gateway_query(&self.llm.traced_http(), &key, query, url).await
     }
 
     pub async fn compute_usage_stats(&self) -> Result<mio_model::UsageStats, String> {

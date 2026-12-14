@@ -22,7 +22,20 @@ const SENSITIVE_HEADERS: &[&str] = &[
     "cookie",
 ];
 
-/// 单次 LLM HTTP 请求的真实线协议快照（URL、脱敏请求头、真实 JSON 请求体、响应状态码/头/体）。
+const SENSITIVE_QUERY_KEYS: &[&str] = &[
+    "key",
+    "api_key",
+    "apikey",
+    "token",
+    "access_token",
+    "refresh_token",
+    "secret",
+    "x-amz-signature",
+    "x-amz-security-token",
+    "x-amz-credential",
+];
+
+/// 单次 LLM / 出站 HTTP 请求的真实线协议快照（URL、脱敏请求头、真实请求体、响应状态码/头/体）。
 #[derive(Debug, Clone, Default)]
 pub struct HttpWireTrace {
     pub method: String,
@@ -44,7 +57,7 @@ pub type SharedWireTrace = Arc<Mutex<HttpWireTrace>>;
 pub type WireLogObserver = Arc<dyn Fn(HttpWireTrace, i64, Option<&str>) + Send + Sync>;
 
 impl HttpWireTrace {
-    /// 开始一次新的 HTTP 尝试：重置响应字段并记录本次真实发出的线请求。
+    /// 开始一次新的 HTTP 尝试：重置响应字段并记录本次真实发出的线请求（带请求体）。
     pub fn record_request(
         &mut self,
         method: &str,
@@ -52,11 +65,31 @@ impl HttpWireTrace {
         headers: &HeaderMap,
         body_bytes: &[u8],
     ) {
+        self.record_request_opt_body(method, url, headers, Some(body_bytes));
+    }
+
+    /// 开始一次新的 HTTP 尝试：支持无请求体（如 `GET` / `HEAD` / `DELETE`）及二进制载荷摘要。
+    pub fn record_request_opt_body(
+        &mut self,
+        method: &str,
+        url: &str,
+        headers: &HeaderMap,
+        body_bytes: Option<&[u8]>,
+    ) {
         self.method = method.to_string();
-        self.url = url.to_string();
+        self.url = mask_sensitive_url(url);
         self.request_headers = mask_header_map(headers);
-        self.request_body_bytes = Some(body_bytes.len() as i64);
-        self.request_body = Some(String::from_utf8_lossy(body_bytes).into_owned());
+        let content_type = headers.get(CONTENT_TYPE).and_then(|v| v.to_str().ok());
+        match body_bytes {
+            Some(bytes) => {
+                self.request_body_bytes = Some(bytes.len() as i64);
+                self.request_body = Some(summarize_wire_body(bytes, content_type));
+            }
+            None => {
+                self.request_body_bytes = None;
+                self.request_body = None;
+            }
+        }
         self.response_code = None;
         self.response_headers.clear();
         self.response_body = None;
@@ -68,6 +101,14 @@ impl HttpWireTrace {
     pub fn record_response_head(&mut self, status_code: u16, headers: &HeaderMap) {
         self.response_code = Some(i32::from(status_code));
         self.response_headers = mask_header_map(headers);
+    }
+
+    /// 记录非文本二进制响应体元数据（对齐 JVM `NetworkDebugInterceptor`：不往正文栏灌乱码，保留真实字节数与到达时刻）。
+    pub fn record_binary_response_bytes(&mut self, len: usize) {
+        if len > 0 {
+            self.response_body_bytes += len as i64;
+            self.last_byte_at = Some(now_epoch_ms());
+        }
     }
 
     /// 追加原始响应体片段（带 256 KB 上限与 UTF-8 字符边界保护）。
@@ -166,6 +207,81 @@ pub fn extract_error_detail(body: &str) -> Option<String> {
     } else {
         Some(truncate_chars(&single_line, 240))
     }
+}
+
+/// 脱敏 URL 中的敏感查询参数（如 Google `?key=`、R2 `?X-Amz-Signature=`），保留非敏感参数原样。
+pub fn mask_sensitive_url(raw: &str) -> String {
+    let Some((before_q, rest)) = raw.split_once('?') else {
+        return raw.to_string();
+    };
+    let (query, frag) = match rest.split_once('#') {
+        Some((q, f)) => (q, Some(f)),
+        None => (rest, None),
+    };
+    let mut changed = false;
+    let masked_parts: Vec<String> = query
+        .split('&')
+        .map(|part| {
+            if let Some((k, v)) = part.split_once('=') {
+                if SENSITIVE_QUERY_KEYS.contains(&k.to_ascii_lowercase().as_str()) {
+                    changed = true;
+                    return format!("{k}={}", mask_token(v));
+                }
+            }
+            part.to_string()
+        })
+        .collect();
+    if !changed {
+        return raw.to_string();
+    }
+    let mut out = format!("{before_q}?{}", masked_parts.join("&"));
+    if let Some(f) = frag {
+        out.push('#');
+        out.push_str(f);
+    }
+    out
+}
+
+/// 判断 Content-Type 是否适合直接作为文本抓包展示（对齐 JVM `NetworkDebugInterceptor.isTextualContentType`）。
+pub fn is_textual_content_type(content_type: Option<&str>) -> bool {
+    let Some(raw) = content_type else {
+        return true;
+    };
+    let media = raw
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    if media.is_empty() {
+        return true;
+    }
+    media.starts_with("text/")
+        || media.contains("json")
+        || media.contains("xml")
+        || media.contains("javascript")
+        || media.contains("ecmascript")
+        || media.contains("x-www-form-urlencoded")
+        || media.contains("event-stream")
+}
+
+fn summarize_wire_body(bytes: &[u8], content_type: Option<&str>) -> String {
+    if bytes.is_empty() {
+        return String::new();
+    }
+    if !is_textual_content_type(content_type) {
+        let media = content_type
+            .and_then(|ct| ct.split(';').next())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("application/octet-stream");
+        return format!("<binary {media}, {} bytes>", bytes.len());
+    }
+    if bytes.len() <= MAX_WIRE_RESPONSE_BYTES {
+        return String::from_utf8_lossy(bytes).into_owned();
+    }
+    let lossy = String::from_utf8_lossy(&bytes[..MAX_WIRE_RESPONSE_BYTES]);
+    format!("{lossy}… ({} bytes total)", bytes.len())
 }
 
 fn mask_secret(value: &str) -> String {

@@ -5,6 +5,7 @@ use crate::mcp_oauth::{
     resolve_fresh_access_token, PendingOAuthSession,
 };
 use crate::node_stores::ToolSettingsStore;
+use mio_llm::{TracedHttpClient, WireLogObserver};
 use mio_model::{
     McpAppResourceDto, McpOAuthCallbackResponseDto, McpOAuthStateDto, McpRuntimeSnapshotDto,
     McpServer, McpServerStatusDto, ToolAccess, ToolDefinitionDto,
@@ -25,7 +26,7 @@ struct McpRuntimeInner {
 #[derive(Clone)]
 pub struct McpRuntimeManager {
     client: Arc<McpClient>,
-    http: reqwest::Client,
+    http: TracedHttpClient,
     tool_settings: ToolSettingsStore,
     inner: Arc<Mutex<McpRuntimeInner>>,
     pending_oauth: Arc<Mutex<HashMap<String, PendingOAuthSession>>>,
@@ -33,11 +34,13 @@ pub struct McpRuntimeManager {
 
 impl McpRuntimeManager {
     pub fn new(client: Arc<McpClient>, tool_settings: ToolSettingsStore) -> Self {
-        let http = reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(15))
-            .timeout(Duration::from_secs(20))
-            .build()
-            .expect("failed to build MCP OAuth HTTP client");
+        let http = TracedHttpClient::from_client(
+            reqwest::Client::builder()
+                .connect_timeout(Duration::from_secs(15))
+                .timeout(Duration::from_secs(20))
+                .build()
+                .expect("failed to build MCP OAuth HTTP client"),
+        );
         Self {
             client,
             http,
@@ -45,6 +48,11 @@ impl McpRuntimeManager {
             inner: Arc::new(Mutex::new(McpRuntimeInner::default())),
             pending_oauth: Arc::new(Mutex::new(HashMap::new())),
         }
+    }
+
+    pub fn with_wire_observer(mut self, observer: Option<WireLogObserver>) -> Self {
+        self.http = self.http.with_observer(observer);
+        self
     }
 
     async fn call_options_for(&self, server_id: &str) -> McpCallOptions {

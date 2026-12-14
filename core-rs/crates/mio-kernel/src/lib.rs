@@ -52,15 +52,16 @@ use mio_db::MioDb;
 use mio_knowledge::{
     register_knowledge_and_memory_tools_with_searcher, KnowledgeStore, MemoryStore,
 };
-use mio_llm::{LlmClient, LlmRetryConfig};
-use mio_model::{RunViewDto, ServerEvent, TodoItem};
+use mio_llm::{LlmClient, LlmRetryConfig, WireLogObserver};
+use mio_model::{invalidate_scopes, RunViewDto, ServerEvent, TodoItem};
 use mio_plugin::{NodeJsSandbox, PluginStore};
 use mio_session::SessionTraceStore;
 use mio_tools::{
-    build_default_registry, register_browser_tools, register_device_tools, register_google_tools,
-    register_vertical_search_tools, InteractionHub, McpClient, PlatformAdapters, ProcessManager,
-    SearchToolsTool, SkillListTool, SkillStore, SkillTool, ToolDescriptionStore, ToolRegistry,
-    ToolRevealRegistry, WebSearchStore, WebSearchTool, WorkEnvStore, WorkspaceStore,
+    build_default_registry_with_observer, register_browser_tools, register_device_tools,
+    register_google_tools_with_observer, register_vertical_search_tools_with_observer,
+    InteractionHub, McpClient, PlatformAdapters, ProcessManager, SearchToolsTool, SkillListTool,
+    SkillStore, SkillTool, ToolDescriptionStore, ToolRegistry, ToolRevealRegistry, WebSearchStore,
+    WebSearchTool, WorkEnvStore, WorkspaceStore,
 };
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -201,9 +202,10 @@ impl AgentKernel {
         trace
             .checkpoints
             .reconcile_and_prune_on_startup(now_epoch_ms(), 64);
-        let llm = {
+        let wire_observer: WireLogObserver = {
             let net_logs = trace.network_logs.clone();
-            llm.with_wire_observer(Arc::new(move |wire, dur_ms, err| {
+            let ev_tx = events_tx.clone();
+            Arc::new(move |wire, dur_ms, err| {
                 let now = now_epoch_ms();
                 let status = if err.is_some() { "FAILED" } else { "EOF" };
                 net_logs.record(
@@ -235,13 +237,23 @@ impl AgentKernel {
                     },
                     wire.request_body,
                 );
-            }))
+                let _ = ev_tx.send(ServerEvent::Invalidate {
+                    scope: invalidate_scopes::NET_LOG.to_string(),
+                    id: None,
+                    reply_id: None,
+                    message: None,
+                    versions: None,
+                });
+            })
         };
+        let llm = llm.with_wire_observer(wire_observer.clone());
         let tool_descriptions = node_stores::open_tool_descriptions_with_db(&data_dir, db.clone());
-        let web_search = node_stores::open_web_search_with_db(&data_dir, db.clone());
+        let web_search = node_stores::open_web_search_with_db(&data_dir, db.clone())
+            .with_wire_observer(Some(wire_observer.clone()));
 
         let media = MediaStore::open(data_dir.join("media"));
-        let r2_media = R2MediaStore::open(media.root(), db.cipher().clone());
+        let r2_media = R2MediaStore::open(media.root(), db.cipher().clone())
+            .with_wire_observer(Some(wire_observer.clone()));
         let creation = CreationService::open(
             db.clone(),
             llm.clone(),
@@ -264,7 +276,7 @@ impl AgentKernel {
             data_dir.join("workenv").join("default"),
         ));
         let skills = Arc::new(SkillStore::new(data_dir.join("skills")));
-        let mcp = Arc::new(McpClient::new());
+        let mcp = Arc::new(McpClient::new().with_wire_observer(Some(wire_observer.clone())));
         let subagents = SubagentManager::open(&data_dir);
         let _ = subagents.reconcile_lost_on_startup();
         let automations = AutomationStore::open(db.clone());
@@ -284,7 +296,8 @@ impl AgentKernel {
             r2_media.clone(),
             events_tx.clone(),
         );
-        let mcp_runtime = McpRuntimeManager::new(mcp.clone(), tool_settings.clone());
+        let mcp_runtime = McpRuntimeManager::new(mcp.clone(), tool_settings.clone())
+            .with_wire_observer(Some(wire_observer.clone()));
         let workenvs = Arc::new(WorkEnvStore::open(
             &data_dir,
             workspaces.default_dir().to_path_buf(),
@@ -305,7 +318,11 @@ impl AgentKernel {
         )));
         plugin_bridge::attach_hook_observer(&hooks, events_tx.clone(), trace.clone());
 
-        let mut registry = build_default_registry(processes.clone(), interactions.clone());
+        let mut registry = build_default_registry_with_observer(
+            processes.clone(),
+            interactions.clone(),
+            Some(wire_observer.clone()),
+        );
         register_knowledge_and_memory_tools_with_searcher(
             &mut registry,
             knowledge.clone(),
@@ -325,11 +342,16 @@ impl AgentKernel {
             llm.clone(),
         );
         let settings_for_hanime = tool_settings.clone();
-        register_vertical_search_tools(
+        register_vertical_search_tools_with_observer(
             &mut registry,
             Arc::new(move || settings_for_hanime.get().hanime_cookie),
+            Some(wire_observer.clone()),
         );
-        register_google_tools(&mut registry, platform.browser.clone());
+        register_google_tools_with_observer(
+            &mut registry,
+            platform.browser.clone(),
+            Some(wire_observer.clone()),
+        );
         context_view_tools::register_context_view_and_spill_tools(
             &mut registry,
             db.clone(),
