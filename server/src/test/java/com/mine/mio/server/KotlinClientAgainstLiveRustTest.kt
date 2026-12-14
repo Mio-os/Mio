@@ -1,10 +1,12 @@
 package com.mine.mio.server
 
 import com.mine.mio.core.assembly.embeddedMioClientFromKoin
+import com.mine.mio.core.domain.session.AgentDisplayEvent
 import com.mine.mio.core.domain.session.NewChat
 import com.mine.mio.core.domain.session.SendChat
 import com.mine.mio.core.domain.session.SendChatResult
 import com.mine.mio.core.model.ChatMessagePart
+import com.mine.mio.core.model.ChatRole
 import com.mine.mio.core.model.DEFAULT_ASSISTANT_ID
 import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.ModelType
@@ -26,9 +28,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.io.TempDir
@@ -308,8 +312,13 @@ class KotlinClientAgainstLiveRustTest {
                 assertNotNull(loadedSession, "JVM 应能无损读取 Rust 创建的会话（无 BaselineSource 崩溃）")
                 val timeline = client.chat.messages.getTimeline(sessionId)
                 assertTrue(
+                    timeline.messages.any { it.id == "user_req-rust-llm-1" && it.role == ChatRole.User },
+                    "Rust 落库的用户消息必须使用协议约定的 user_{requestId}，避免客户端出现双气泡: ${timeline.messages.map { it.id }}",
+                )
+                assertTrue(
                     timeline.messages.any { msg ->
-                        msg.parts.any { it is ChatMessagePart.Tool && it.name == "workenv_write_file" } &&
+                        msg.id == "req-rust-llm-1" &&
+                            msg.parts.any { it is ChatMessagePart.Tool && it.name == "workenv_write_file" } &&
                             msg.parts.any { it is ChatMessagePart.Text && it.content.contains("完成写入") }
                     },
                     "JVM 读取到的 Rust 工具回合消息不完整: ${timeline.messages}",
@@ -317,6 +326,78 @@ class KotlinClientAgainstLiveRustTest {
             }
         } finally {
             mockLlm.stop(0)
+        }
+    }
+
+    @Test
+    fun `live rust honors deterministic user_requestId and emits DisplayEnded on fast error`(@TempDir tempDir: File): Unit = runBlocking {
+        val dataDir = File(tempDir, "fast-err-data").apply { mkdirs() }
+        val filesDir = File(dataDir, "files").apply { mkdirs() }
+        val dbPath = File(dataDir, "databases/mio.db")
+        val cacheDir = File(tempDir, "cache").apply { mkdirs() }
+        val token = "kotlin-live-rust-fast-err-token"
+
+        LiveRustServerProcess.start(dataDir = filesDir, dbPath = dbPath, token = token, name = "FastErrRust").use { rust ->
+            val router = connectRouterToRust(rust, cacheDir)
+            try {
+                val socket = router.socket
+                // 不配置任何模型/服务商：发送后 Rust 在 resolve_turn_target 立即走 finish_with_error 快速报错
+                val session = socket.chat.sessionSend.create(
+                    NewChat(assistantId = DEFAULT_ASSISTANT_ID, modelId = ""),
+                )
+                val sid = session.id
+                val reqId = "req-fast-err-001"
+                val userCommitted = CompletableDeferred<String>()
+                val sawFailed = CompletableDeferred<String>()
+                val sawEnded = CompletableDeferred<String?>()
+
+                val timelineJob = launch {
+                    socket.agent.timelineUpdates.updates.collect { up ->
+                        val msg = up.committedMessage
+                        if (up.sessionId == sid && msg != null && msg.role == ChatRole.User && !userCommitted.isCompleted) {
+                            userCommitted.complete(msg.id)
+                        }
+                    }
+                }
+                val displayJob = launch {
+                    socket.agent.presentation.events.collect { ev ->
+                        if (ev.sessionId != sid) return@collect
+                        when (ev) {
+                            is AgentDisplayEvent.Failed -> if (!sawFailed.isCompleted) sawFailed.complete(ev.message)
+                            is AgentDisplayEvent.Ended -> if (!sawEnded.isCompleted) sawEnded.complete(ev.replyId)
+                            else -> Unit
+                        }
+                    }
+                }
+                // 给 SSE 订阅留短暂就绪窗口
+                delay(200L)
+                val sendRes = socket.chat.sessionSend.send(
+                    SendChat(
+                        sessionId = sid,
+                        newChat = NewChat(assistantId = DEFAULT_ASSISTANT_ID, modelId = ""),
+                        parts = listOf(ChatMessagePart.Text("快速报错测试消息")),
+                        requestId = reqId,
+                    ),
+                )
+                assertTrue(sendRes is SendChatResult.Accepted && !sendRes.queued, "快速报错用例发送应被受理: $sendRes")
+
+                withTimeout(8_000L) {
+                    assertEquals("user_$reqId", userCommitted.await(), "用户落库 SSE 必须携带 user_{requestId}")
+                    assertTrue(sawFailed.await().isNotBlank(), "快速报错应广播 DisplayFailed")
+                    assertEquals(reqId, sawEnded.await(), "快速报错必须补发带 replyId=requestId 的 DisplayEnded，防止 UI 永久卡死")
+                }
+
+                timelineJob.cancel()
+                displayJob.cancel()
+
+                // 核实库里只有唯一 1 条 user_{requestId}，且会话已恢复空闲
+                val timeline = socket.chat.messages.getTimeline(sid)
+                val userIds = timeline.messages.filter { it.role == ChatRole.User }.map { it.id }
+                assertEquals(listOf("user_$reqId"), userIds)
+                assertFalse(socket.agent.presentation.running(sid).first(), "快速报错后会话必须恢复空闲")
+            } finally {
+                runCatching { router.current.close() }
+            }
         }
     }
 }

@@ -54,6 +54,8 @@ pub struct TurnSpec {
     pub session_id: String,
     pub run_id: String,
     pub reply_id: String,
+    /// 可选客户端确定性用户消息 ID（协议约定 `user_{requestId}`），用于 0ms 原位合并乐观气泡。
+    pub user_message_id: Option<String>,
     pub user_parts: Option<Vec<ChatMessagePart>>,
     pub user_source: String,
     /// 重新生成时指向目标回复槽位 ID（同槽新增版本并切换选中）。
@@ -195,7 +197,11 @@ impl ChatTurnRunner {
             );
             let db = self.db.clone();
             let sid = session_id.clone();
-            let msg_id = Uuid::new_v4().to_string();
+            let msg_id = spec
+                .user_message_id
+                .clone()
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or_else(|| Uuid::new_v4().to_string());
             let parts_cloned = parts.clone();
             let src = if spec.user_source.is_empty() {
                 message_source::USER.to_string()
@@ -570,6 +576,10 @@ impl ChatTurnRunner {
             session_id: spec.session_id.clone(),
             message: message.clone(),
             run_id: Some(spec.run_id.clone()),
+        });
+        let _ = self.events_tx.send(ServerEvent::DisplayEnded {
+            session_id: spec.session_id.clone(),
+            reply_id: Some(spec.reply_id.clone()),
         });
         let _ = self.events_tx.send(ServerEvent::Terminal {
             session_id: spec.session_id.clone(),

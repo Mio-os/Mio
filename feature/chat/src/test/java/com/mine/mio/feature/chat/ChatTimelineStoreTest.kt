@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -235,5 +236,54 @@ class ChatTimelineStoreTest {
         store.submitParts("s-real", "r1", listOf(ChatMessagePart.Text("hello")))
         store.applyObservedTurn("s-real", running = true, live = AgentLiveView("r1", AgentLiveView.Phase.STREAMING, null, null, runId = "run-1"))
         assertFalse(store.uiState.value.awaitingFirstToken, "首字落地进入 STREAMING 后退场")
+    }
+
+    @Test
+    fun userMessageCommitReplacesOptimisticInPlaceWithoutDuplicateOrStoppingTurn() {
+        val (store, _) = storeFor("A")
+        val optimistic = ChatMessage("user_req-1", ChatRole.User, listOf(ChatMessagePart.Text("你好")), createdAt = 10L)
+        store.beginSend("A", PendingSend("req-1", optimistic, assistantId = "asst", modelId = "m1", createdAt = 10L))
+        assertEquals(listOf("user_req-1"), store.uiState.value.messages.map { it.id })
+        assertTrue(store.uiState.value.generating)
+
+        // 服务端按协议回传 user_{requestId} 落库事件：必须原位替换，绝不产生两条 user 气泡，也不能把 generating 误清为 false
+        val persisted = ChatMessage("user_req-1", ChatRole.User, listOf(ChatMessagePart.Text("你好")), slotId = "user_req-1", createdAt = 12L)
+        val committed = store.commitUserMessage("A", persisted)
+        assertNotNull(committed)
+        assertEquals(listOf("user_req-1"), store.uiState.value.messages.map { it.id })
+        assertEquals(12L, store.uiState.value.messages.single().createdAt)
+        assertTrue(store.uiState.value.generating, "用户消息落库不应提前结束回合态")
+        assertTrue(store.uiState.value.awaitingFirstToken)
+    }
+
+    @Test
+    fun fastFailureClearsPendingSendInExistingAndNewSessionRaceWithoutStuckGenerating() {
+        // 1) 已有会话：未触发 DisplayStarted 即快速报错（DisplayFailed + DisplayEnded）
+        val (store, _) = storeFor("A")
+        val u1 = ChatMessage("user_req-fast-1", ChatRole.User, listOf(ChatMessagePart.Text("boom")), createdAt = 10L)
+        store.beginSend("A", PendingSend("req-fast-1", u1, assistantId = "asst", modelId = "m1", createdAt = 10L))
+        store.commitUserMessage("A", u1.copy(createdAt = 11L))
+        store.clearPendingOnFailure("A")
+        store.finishReply("A", "req-fast-1")
+        assertFalse(store.uiState.value.generating, "快速报错后 generating 必须立即清零，不得卡死无法取消")
+        assertFalse(store.uiState.value.awaitingFirstToken)
+        assertEquals(listOf("user_req-fast-1"), store.uiState.value.messages.map { it.id })
+        // 后续重载窗口不能把已清理的 pendingSend 重新拼回第二条重复气泡
+        store.applyWindow("A", SessionCache(listOf(u1.copy(createdAt = 11L)), emptyMap()))
+        assertEquals(listOf("user_req-fast-1"), store.uiState.value.messages.map { it.id })
+
+        // 2) 全新会话竞态：POST /sessions/send 返回前 SSE 已推送用户落库 + 快速报错结束，adoptNullSession 绝不能诈尸 pendingSend
+        val (newStore, _) = storeFor(null)
+        val u2 = ChatMessage("user_req-fast-2", ChatRole.User, listOf(ChatMessagePart.Text("first")), createdAt = 20L)
+        newStore.beginSend(null, PendingSend("req-fast-2", u2, assistantId = "asst", modelId = "m1", createdAt = 20L))
+        newStore.commitUserMessage("s-new", u2.copy(createdAt = 21L))
+        newStore.clearPendingOnFailure("s-new")
+        newStore.finishReply("s-new", "req-fast-2")
+
+        val merged = newStore.adoptNullSession("s-new", listOf(u2))
+        assertEquals(listOf("user_req-fast-2"), merged.map { it.id })
+        assertEquals(listOf("user_req-fast-2"), newStore.uiState.value.messages.map { it.id })
+        assertFalse(newStore.uiState.value.generating, "新会话转正时绝不能把已结束的 pendingSend 复活")
+        assertFalse(newStore.uiState.value.awaitingFirstToken)
     }
 }
