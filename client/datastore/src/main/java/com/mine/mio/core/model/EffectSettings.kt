@@ -1,26 +1,33 @@
 package com.mine.mio.core.model
 
-// 特效与外观架构偏好聚合：头像涌动、消息动画、界面风格骨相、表面材质包、侧边栏与滚动回弹，DataStore 持久化
+// 特效与外观架构偏好聚合：
+// - UI 风格本体（styleKitId）+ 各风格独立记忆的表面材质（surfaceByStyleKit）；
+// - 交互动效与侧边栏偏好（头像涌动 / 消息动画 / 侧边栏模式 / 滚动回弹）。
 data class EffectSettings(
     // 消息生成头像涌动：生成期间助手头像轮廓为六瓣花边旋转（默认开）
     val avatarSurge: Boolean = true,
     // 消息生成周期动态动画：生成期间输入区胶囊描边「闪烁→旋转」周期（默认关）
     val messageAnimation: Boolean = false,
-    // 全局界面骨相风格包 id（内置 mio_classic 经典简洁 / mio_floating 沉浸悬浮）
+    // 全局界面骨相风格 id（内置 mio_classic 经典简洁 / mio_floating 沉浸悬浮）
     val styleKitId: String = DEFAULT_STYLE_KIT_ID,
-    // 当前激活的表面材质包 id（内置 clean / grain / glass 与自定义包共用单轨 ID）
-    val surfacePackId: String = SurfacePackRecipes.DEFAULT_ID,
-    // 用户创建的自定义材质包配方列表（与内置包数据结构完全一致）
-    val customSurfacePacks: List<SurfacePackRecipe> = emptyList(),
+    // 各 UI 风格独立记忆的表面材质微调（key = styleKitId，未登记则回落该风格出厂默认材质）
+    val surfaceByStyleKit: Map<String, SurfacePackRecipe> = emptyMap(),
     // 侧边栏模式：覆盖（滑入盖住内容）/ 挤压（内容层随抽屉进度缩小右移）
     val sidebarMode: SidebarMode = SidebarMode.Overlay,
     // 滚动回弹（默认关）：开 = 弹性回弹 + 拉伸光效，关 = 硬边界（主题层全局一闸）
     val scrollBounce: Boolean = false,
 ) {
+    /** 当前 UI 风格生效的表面材质配方（优先取本风格记忆值，否则回落该风格默认材质）。 */
     fun activeSurfacePack(): SurfacePackRecipe =
-        SurfacePackRecipes.resolve(surfacePackId, customSurfacePacks)
+        surfaceByStyleKit[styleKitId]?.normalized("$styleKitId-surface")
+            ?: SurfacePackRecipes.defaultForStyleKit(styleKitId)
+
+    /** 当前 UI 风格的表面材质是否偏离出厂默认。 */
+    fun isActiveSurfaceCustomized(): Boolean =
+        !activeSurfacePack().isOpticallyEqual(SurfacePackRecipes.defaultForStyleKit(styleKitId))
 
     companion object {
         const val DEFAULT_STYLE_KIT_ID = "mio_classic"
+        const val FLOATING_STYLE_KIT_ID = "mio_floating"
     }
 }

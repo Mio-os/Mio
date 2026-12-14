@@ -59,6 +59,14 @@ data class SurfacePackRecipe(
             borderOpacity = clampedBorder,
         )
     }
+
+    /** 比较两份材质配方的光学参数是否等价（用于判断当前 UI 风格材质是否偏离出厂默认）。 */
+    fun isOpticallyEqual(other: SurfacePackRecipe): Boolean =
+        baseKind == other.baseKind &&
+            kotlin.math.abs(opacity - other.opacity) <= 0.001f &&
+            kotlin.math.abs(blurPx - other.blurPx) <= 0.5f &&
+            kotlin.math.abs(grainOpacity - other.grainOpacity) <= 0.001f &&
+            kotlin.math.abs(borderOpacity - other.borderOpacity) <= 0.001f
 }
 
 object SurfacePackRecipes {
@@ -105,6 +113,12 @@ object SurfacePackRecipes {
     val builtIn: List<SurfacePackRecipe> = listOf(Clean, Grain, Glass)
 
     fun isBuiltIn(id: String): Boolean = id == ID_CLEAN || id == ID_GRAIN || id == ID_GLASS
+
+    /** 按 UI 风格返回出厂默认表面材质（经典简洁默认质感，沉浸悬浮默认玻璃）。 */
+    fun defaultForStyleKit(styleKitId: String): SurfacePackRecipe = when (styleKitId) {
+        EffectSettings.FLOATING_STYLE_KIT_ID -> Glass
+        else -> Grain
+    }
 
     fun resolve(
         packId: String,

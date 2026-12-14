@@ -15,7 +15,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
@@ -29,7 +28,6 @@ import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.SurfaceBaseKind
 import com.mine.mio.core.model.SurfacePackRecipe
 import com.mine.mio.core.model.SurfacePackRecipes
-import com.mine.mio.feature.settings.R
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import kotlin.math.roundToInt
@@ -42,33 +40,6 @@ private val previewCodePadH = 10.dp
 private val previewCodePadV = 6.dp
 private val previewOuterPadding = 16.dp
 private val previewRowGap = 10.dp
-
-private val BaseKindSlideOrder = listOf(
-    SurfaceBaseKind.Solid,
-    SurfaceBaseKind.Grain,
-    SurfaceBaseKind.Glass,
-)
-
-@Composable
-internal fun SurfaceBaseKindChip(
-    current: SurfaceBaseKind,
-    onSelect: (SurfaceBaseKind) -> Unit,
-) {
-    SlideSelectChip(
-        order = BaseKindSlideOrder,
-        current = current,
-        onSelect = onSelect,
-        label = { kind ->
-            stringResource(
-                when (kind) {
-                    SurfaceBaseKind.Solid -> R.string.settings_item_surface_style_plain
-                    SurfaceBaseKind.Grain -> R.string.settings_item_surface_style_texture
-                    SurfaceBaseKind.Glass -> R.string.settings_item_surface_style_glass
-                },
-            )
-        },
-    )
-}
 
 internal fun formatSurfacePackSummary(recipe: SurfacePackRecipe): String {
     val kind = when (recipe.baseKind) {

@@ -25,12 +25,12 @@ data class SettingsUiState(
     val fontWeight: Int = FontSettings.DEFAULT_FONT_WEIGHT,
     // 聊天背景外观偏好（多图切换 + 渐变 + 不透明度）
     val chatBackground: ChatBackgroundSettings = ChatBackgroundSettings(),
-    // 特效与外观架构：头像涌动 + 消息过渡动画 + 界面风格骨相 + 表面材质包 + 侧边栏模式
+    // 特效与外观架构：头像涌动 + 消息过渡动画 + UI 风格骨相 + 当前风格生效材质 + 侧边栏模式
     val avatarSurge: Boolean = true,
     val messageAnimation: Boolean = true,
     val styleKitId: String = EffectSettings.DEFAULT_STYLE_KIT_ID,
-    val surfacePackId: String = SurfacePackRecipes.DEFAULT_ID,
-    val customSurfacePacks: List<SurfacePackRecipe> = emptyList(),
+    val activeSurfaceRecipe: SurfacePackRecipe = SurfacePackRecipes.defaultForStyleKit(EffectSettings.DEFAULT_STYLE_KIT_ID),
+    val isSurfaceCustomized: Boolean = false,
     val sidebarMode: SidebarMode = SidebarMode.Overlay,
     // 滚动回弹（默认关 = 硬边界）
     val scrollBounce: Boolean = false,

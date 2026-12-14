@@ -80,16 +80,16 @@ class SettingsRepositoryImpl(
         settingsDataStore.setStyleKitId(id)
     }
 
-    override suspend fun setSurfacePackId(id: String) {
-        settingsDataStore.setSurfacePackId(id)
+    override suspend fun selectStyleSurfacePreset(presetId: String) {
+        settingsDataStore.selectStyleSurfacePreset(presetId)
     }
 
-    override suspend fun saveCustomSurfacePack(recipe: SurfacePackRecipe) {
-        settingsDataStore.saveCustomSurfacePack(recipe)
+    override suspend fun updateStyleSurface(recipe: SurfacePackRecipe) {
+        settingsDataStore.updateStyleSurface(recipe)
     }
 
-    override suspend fun deleteCustomSurfacePack(id: String) {
-        settingsDataStore.deleteCustomSurfacePack(id)
+    override suspend fun resetStyleSurface() {
+        settingsDataStore.resetStyleSurface()
     }
 
     override suspend fun setSidebarMode(mode: SidebarMode) {

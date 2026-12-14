@@ -38,8 +38,7 @@ class SettingsDataStore(
     private val keyMessageAnimation = booleanPreferencesKey("message_animation")
     private val keyScrollBounce = booleanPreferencesKey("scroll_bounce")
     private val keyStyleKitId = stringPreferencesKey("style_kit_id")
-    private val keySurfacePackId = stringPreferencesKey("surface_pack_id")
-    private val keyCustomSurfacePacks = stringPreferencesKey("custom_surface_packs")
+    private val keySurfaceByStyle = stringPreferencesKey("surface_by_style_v2")
     private val keySidebarMode = stringPreferencesKey("sidebar_mode")
     private val keyProfileName = stringPreferencesKey("user_name")
     private val keyProfileAvatar = stringPreferencesKey("user_avatar_ref")
@@ -93,23 +92,14 @@ class SettingsDataStore(
     suspend fun deleteCustomTheme(id: String) = customThemeStore.delete(id)
 
     val effectSettings: Flow<EffectSettings> = store.data.map { prefs ->
-        val customPacks = prefs[keyCustomSurfacePacks]
-            ?.let { raw ->
-                runCatching { json.decodeFromString<List<SurfacePackRecipe>>(raw) }.getOrNull()
-            }
-            ?.map { it.copy(builtIn = false).normalized() }
-            ?: emptyList()
-        val rawPackId = prefs[keySurfacePackId]?.takeIf { it.isNotBlank() }
-            ?: SurfacePackRecipes.DEFAULT_ID
-        val activePack = SurfacePackRecipes.resolve(rawPackId, customPacks)
+        val surfaceByStyle = decodeSurfaceByStyle(prefs[keySurfaceByStyle])
         EffectSettings(
             avatarSurge = prefs[keyAvatarSurge] ?: true,
             messageAnimation = prefs[keyMessageAnimation] ?: false,
             scrollBounce = prefs[keyScrollBounce] ?: false,
             styleKitId = prefs[keyStyleKitId]?.takeIf { it.isNotBlank() }
                 ?: EffectSettings.DEFAULT_STYLE_KIT_ID,
-            surfacePackId = activePack.id,
-            customSurfacePacks = customPacks,
+            surfaceByStyleKit = surfaceByStyle,
             sidebarMode = prefs[keySidebarMode]
                 ?.let { runCatching { SidebarMode.valueOf(it) }.getOrNull() }
                 ?: SidebarMode.Overlay,
@@ -134,53 +124,43 @@ class SettingsDataStore(
         store.edit { prefs -> prefs[keyStyleKitId] = id }
     }
 
-    suspend fun setSurfacePackId(id: String) {
-        store.edit { prefs ->
-            val customPacks = prefs[keyCustomSurfacePacks]
-                ?.let { raw ->
-                    runCatching { json.decodeFromString<List<SurfacePackRecipe>>(raw) }.getOrNull()
-                }
-                ?: emptyList()
-            val resolved = SurfacePackRecipes.resolve(id, customPacks)
-            prefs[keySurfacePackId] = resolved.id
-        }
+    suspend fun selectStyleSurfacePreset(presetId: String) {
+        val preset = SurfacePackRecipes.builtIn.firstOrNull { it.id == presetId } ?: return
+        updateStyleSurface(preset)
     }
 
-    suspend fun saveCustomSurfacePack(recipe: SurfacePackRecipe) {
+    suspend fun updateStyleSurface(recipe: SurfacePackRecipe) {
         store.edit { prefs ->
-            val existing = prefs[keyCustomSurfacePacks]
-                ?.let { raw ->
-                    runCatching { json.decodeFromString<List<SurfacePackRecipe>>(raw) }.getOrNull()
-                }
-                ?: emptyList()
-            val cleanId = recipe.id.trim().takeIf { it.isNotEmpty() && !SurfacePackRecipes.isBuiltIn(it) }
-                ?: "custom-${System.currentTimeMillis()}"
-            val normalized = recipe.copy(id = cleanId, builtIn = false).normalized(cleanId)
-            val idx = existing.indexOfFirst { it.id == normalized.id }
-            val next = if (idx >= 0) {
-                existing.mapIndexed { i, item -> if (i == idx) normalized else item }
+            val kitId = prefs[keyStyleKitId]?.takeIf { it.isNotBlank() }
+                ?: EffectSettings.DEFAULT_STYLE_KIT_ID
+            val defaultRecipe = SurfacePackRecipes.defaultForStyleKit(kitId)
+            val normalized = recipe.copy(id = "$kitId-surface", builtIn = false).normalized("$kitId-surface")
+            val next = decodeSurfaceByStyle(prefs[keySurfaceByStyle]).toMutableMap()
+            if (normalized.isOpticallyEqual(defaultRecipe)) {
+                next.remove(kitId)
             } else {
-                existing + normalized
+                next[kitId] = normalized
             }
-            prefs[keyCustomSurfacePacks] = json.encodeToString(next)
-            prefs[keySurfacePackId] = normalized.id
+            prefs[keySurfaceByStyle] = json.encodeToString(next)
         }
     }
 
-    suspend fun deleteCustomSurfacePack(id: String) {
+    suspend fun resetStyleSurface() {
         store.edit { prefs ->
-            val existing = prefs[keyCustomSurfacePacks]
-                ?.let { raw ->
-                    runCatching { json.decodeFromString<List<SurfacePackRecipe>>(raw) }.getOrNull()
-                }
-                ?: emptyList()
-            val next = existing.filterNot { it.id == id }
-            prefs[keyCustomSurfacePacks] = json.encodeToString(next)
-            if (prefs[keySurfacePackId] == id) {
-                prefs[keySurfacePackId] = SurfacePackRecipes.DEFAULT_ID
-            }
+            val kitId = prefs[keyStyleKitId]?.takeIf { it.isNotBlank() }
+                ?: EffectSettings.DEFAULT_STYLE_KIT_ID
+            val next = decodeSurfaceByStyle(prefs[keySurfaceByStyle]).toMutableMap()
+            next.remove(kitId)
+            prefs[keySurfaceByStyle] = json.encodeToString(next)
         }
     }
+
+    private fun decodeSurfaceByStyle(raw: String?): Map<String, SurfacePackRecipe> =
+        raw?.let {
+            runCatching { json.decodeFromString<Map<String, SurfacePackRecipe>>(it) }.getOrNull()
+        }?.mapValues { (kitId, recipe) ->
+            recipe.copy(id = "$kitId-surface", builtIn = false).normalized("$kitId-surface")
+        } ?: emptyMap()
 
     suspend fun setSidebarMode(mode: SidebarMode) {
         store.edit { prefs -> prefs[keySidebarMode] = mode.name }
