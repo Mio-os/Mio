@@ -1,4 +1,6 @@
-//! Agent 全生命周期事件钩子总线（10 个标准钩子点），供插件拦截、审计、改写参数与后台扩展监听。
+//! Agent 全生命周期事件钩子总线（28 个全平台标准钩子点，1:1 对齐 JVM `PluginSignalEvents`），
+//! 同时支持标准点分信号名（`turn.before` / `output.ready`）与旧下划线别名（`turn_before`），
+//! 供插件拦截、审计、改写参数、后台守护订阅与 `.mio/hooks.json` 工作区钩子监听。
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
@@ -6,7 +8,7 @@ use serde_json::Value;
 use std::sync::{Arc, RwLock};
 use std::time::Instant;
 
-/// Agent 生命周期 10 处标准钩子事件。
+/// Agent 生命周期 28 处全量标准钩子事件。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "hook", rename_all = "snake_case")]
 pub enum HookEvent {
@@ -19,15 +21,47 @@ pub enum HookEvent {
         run_id: String,
         state: String,
     },
+    TurnStopping {
+        session_id: String,
+        run_id: String,
+        reason: String,
+    },
     TurnCommitted {
         session_id: String,
         run_id: String,
         message_id: String,
     },
+    TurnError {
+        session_id: String,
+        run_id: String,
+        error: String,
+    },
     StepBefore {
         session_id: String,
         run_id: String,
         step: u32,
+    },
+    StepAfter {
+        session_id: String,
+        run_id: String,
+        step: u32,
+        tool_call_count: usize,
+    },
+    PromptTransform {
+        session_id: String,
+        run_id: String,
+        step: u32,
+        payload: Value,
+    },
+    PromptPrefixRevision {
+        session_id: String,
+        run_id: String,
+        prefix: String,
+    },
+    PromptMacros {
+        session_id: String,
+        run_id: String,
+        macros: Value,
     },
     RequestBefore {
         session_id: String,
@@ -35,6 +69,21 @@ pub enum HookEvent {
         step: u32,
         model_id: String,
         message_count: usize,
+    },
+    RequestAfter {
+        session_id: String,
+        run_id: String,
+        step: u32,
+        model_id: String,
+        text_chars: usize,
+        tool_calls: usize,
+    },
+    RequestError {
+        session_id: String,
+        run_id: String,
+        step: u32,
+        model_id: String,
+        error: String,
     },
     ToolBefore {
         session_id: String,
@@ -51,9 +100,27 @@ pub enum HookEvent {
         is_error: bool,
         output_preview: String,
     },
+    ToolError {
+        session_id: String,
+        run_id: String,
+        call_id: String,
+        tool_name: String,
+        error: String,
+    },
+    PermissionRequest {
+        session_id: String,
+        run_id: String,
+        tool_name: String,
+        display: String,
+    },
     CompactBefore {
         session_id: String,
         estimated_tokens: usize,
+    },
+    CompactAfter {
+        session_id: String,
+        folded_count: usize,
+        freed_tokens: i32,
     },
     SubagentStart {
         parent_session_id: String,
@@ -66,34 +133,136 @@ pub enum HookEvent {
         agent_id: String,
         status: String,
     },
+    OutputReady {
+        session_id: String,
+        run_id: String,
+        output_id: String,
+        text: String,
+        artifacts: Value,
+    },
+    SessionCreated {
+        session_id: String,
+    },
+    SessionUpdated {
+        session_id: String,
+    },
+    SessionDeleted {
+        session_id: String,
+    },
+    SessionStartup {
+        session_id: String,
+    },
+    SessionResume {
+        session_id: String,
+    },
+    SessionCompact {
+        session_id: String,
+    },
 }
 
 impl HookEvent {
+    /// 旧下划线事件名（兼容历史钩子声明）。
     pub fn event_name(&self) -> &'static str {
         match self {
             Self::TurnBefore { .. } => "turn_before",
             Self::TurnAfter { .. } => "turn_after",
+            Self::TurnStopping { .. } => "turn_stopping",
             Self::TurnCommitted { .. } => "turn_committed",
+            Self::TurnError { .. } => "turn_error",
             Self::StepBefore { .. } => "step_before",
+            Self::StepAfter { .. } => "step_after",
+            Self::PromptTransform { .. } => "prompt_transform",
+            Self::PromptPrefixRevision { .. } => "prompt_prefix_revision",
+            Self::PromptMacros { .. } => "prompt_macros",
             Self::RequestBefore { .. } => "request_before",
+            Self::RequestAfter { .. } => "request_after",
+            Self::RequestError { .. } => "request_error",
             Self::ToolBefore { .. } => "tool_before",
             Self::ToolAfter { .. } => "tool_after",
+            Self::ToolError { .. } => "tool_error",
+            Self::PermissionRequest { .. } => "permission_request",
             Self::CompactBefore { .. } => "compact_before",
+            Self::CompactAfter { .. } => "compact_after",
             Self::SubagentStart { .. } => "subagent_start",
             Self::SubagentEnd { .. } => "subagent_end",
+            Self::OutputReady { .. } => "output_ready",
+            Self::SessionCreated { .. } => "session_created",
+            Self::SessionUpdated { .. } => "session_updated",
+            Self::SessionDeleted { .. } => "session_deleted",
+            Self::SessionStartup { .. } => "session_startup",
+            Self::SessionResume { .. } => "session_resume",
+            Self::SessionCompact { .. } => "session_compact",
         }
+    }
+
+    /// JVM 统一信号灯标准点分名（如 `turn.before` / `output.ready` / `tool.before`）。
+    pub fn signal_name(&self) -> &'static str {
+        match self {
+            Self::TurnBefore { .. } => "turn.before",
+            Self::TurnAfter { .. } => "turn.after",
+            Self::TurnStopping { .. } => "turn.stopping",
+            Self::TurnCommitted { .. } => "turn.committed",
+            Self::TurnError { .. } => "turn.error",
+            Self::StepBefore { .. } => "step.before",
+            Self::StepAfter { .. } => "step.after",
+            Self::PromptTransform { .. } => "prompt.transform",
+            Self::PromptPrefixRevision { .. } => "prompt.prefix_revision",
+            Self::PromptMacros { .. } => "prompt.macros",
+            Self::RequestBefore { .. } => "request.before",
+            Self::RequestAfter { .. } => "request.after",
+            Self::RequestError { .. } => "request.error",
+            Self::ToolBefore { .. } => "tool.before",
+            Self::ToolAfter { .. } => "tool.after",
+            Self::ToolError { .. } => "tool.error",
+            Self::PermissionRequest { .. } => "permission.request",
+            Self::CompactBefore { .. } => "compact.before",
+            Self::CompactAfter { .. } => "compact.after",
+            Self::SubagentStart { .. } => "subagent.start",
+            Self::SubagentEnd { .. } => "subagent.end",
+            Self::OutputReady { .. } => "output.ready",
+            Self::SessionCreated { .. } => "session.created",
+            Self::SessionUpdated { .. } => "session.updated",
+            Self::SessionDeleted { .. } => "session.deleted",
+            Self::SessionStartup { .. } => "session.startup",
+            Self::SessionResume { .. } => "session.resume",
+            Self::SessionCompact { .. } => "session.compact",
+        }
+    }
+
+    /// 归一化匹配任意事件声明（同时兼容 `"turn.before"` 与 `"turn_before"`）。
+    pub fn matches_declared(&self, declared: &str) -> bool {
+        let d = declared.trim();
+        d.eq_ignore_ascii_case(self.signal_name()) || d.eq_ignore_ascii_case(self.event_name())
     }
 
     pub fn session_id(&self) -> &str {
         match self {
             Self::TurnBefore { session_id, .. }
             | Self::TurnAfter { session_id, .. }
+            | Self::TurnStopping { session_id, .. }
             | Self::TurnCommitted { session_id, .. }
+            | Self::TurnError { session_id, .. }
             | Self::StepBefore { session_id, .. }
+            | Self::StepAfter { session_id, .. }
+            | Self::PromptTransform { session_id, .. }
+            | Self::PromptPrefixRevision { session_id, .. }
+            | Self::PromptMacros { session_id, .. }
             | Self::RequestBefore { session_id, .. }
+            | Self::RequestAfter { session_id, .. }
+            | Self::RequestError { session_id, .. }
             | Self::ToolBefore { session_id, .. }
             | Self::ToolAfter { session_id, .. }
-            | Self::CompactBefore { session_id, .. } => session_id.as_str(),
+            | Self::ToolError { session_id, .. }
+            | Self::PermissionRequest { session_id, .. }
+            | Self::CompactBefore { session_id, .. }
+            | Self::CompactAfter { session_id, .. }
+            | Self::OutputReady { session_id, .. }
+            | Self::SessionCreated { session_id }
+            | Self::SessionUpdated { session_id }
+            | Self::SessionDeleted { session_id }
+            | Self::SessionStartup { session_id }
+            | Self::SessionResume { session_id }
+            | Self::SessionCompact { session_id } => session_id.as_str(),
             Self::SubagentStart {
                 parent_session_id, ..
             }
@@ -107,21 +276,39 @@ impl HookEvent {
         match self {
             Self::TurnBefore { run_id, .. }
             | Self::TurnAfter { run_id, .. }
+            | Self::TurnStopping { run_id, .. }
             | Self::TurnCommitted { run_id, .. }
+            | Self::TurnError { run_id, .. }
             | Self::StepBefore { run_id, .. }
+            | Self::StepAfter { run_id, .. }
+            | Self::PromptTransform { run_id, .. }
+            | Self::PromptPrefixRevision { run_id, .. }
+            | Self::PromptMacros { run_id, .. }
             | Self::RequestBefore { run_id, .. }
+            | Self::RequestAfter { run_id, .. }
+            | Self::RequestError { run_id, .. }
             | Self::ToolBefore { run_id, .. }
-            | Self::ToolAfter { run_id, .. } => Some(run_id.as_str()),
+            | Self::ToolAfter { run_id, .. }
+            | Self::ToolError { run_id, .. }
+            | Self::PermissionRequest { run_id, .. }
+            | Self::OutputReady { run_id, .. } => Some(run_id.as_str()),
             Self::CompactBefore { .. }
+            | Self::CompactAfter { .. }
             | Self::SubagentStart { .. }
-            | Self::SubagentEnd { .. } => None,
+            | Self::SubagentEnd { .. }
+            | Self::SessionCreated { .. }
+            | Self::SessionUpdated { .. }
+            | Self::SessionDeleted { .. }
+            | Self::SessionStartup { .. }
+            | Self::SessionResume { .. }
+            | Self::SessionCompact { .. } => None,
         }
     }
 }
 
 pub type HookObserver = Arc<dyn Fn(&str, &HookEvent, &HookVerdict, i64) + Send + Sync>;
 
-/// 钩子裁决：放行、改写载荷或阻断（仅拦截点如 `ToolBefore` 生效）。
+/// 钩子裁决：放行、改写载荷或阻断（拦截点如 `ToolBefore` / `PromptTransform` 生效）。
 #[derive(Debug, Clone, PartialEq)]
 pub enum HookVerdict {
     Allow,

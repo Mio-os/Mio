@@ -191,16 +191,27 @@ impl AgentKernel {
             .file_name()
             .and_then(|s| s.to_str())
             .unwrap_or("unknown");
+        let perms = self
+            .plugins
+            .list()
+            .into_iter()
+            .find_map(|p| {
+                p.manifest
+                    .filter(|m| m.id == plugin_id)
+                    .map(|m| m.permissions)
+            })
+            .unwrap_or_default();
         crate::plugin_bridge::invoke_plugin_with_tracking(
             &self.plugins,
-            &self.sandbox,
-            self.platform.js_sandbox.as_ref(),
+            &self.plugin_runtime.quickjs,
             plugin_id,
+            &perms,
             plugin_dir,
             entry_rel,
             handler,
             args,
             config,
+            None,
         )
         .await
     }

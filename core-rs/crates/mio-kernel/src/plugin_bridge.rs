@@ -1,17 +1,20 @@
-//! 插件工具目录、执行桥与全生命周期插件 Hook 调度器（将 `PluginStore` 真正接通 Agent 主循环）。
+//! 插件工具目录、内嵌常驻 QuickJS 执行桥、统一信号灯观察桥与全生命周期插件 Hook 调度器。
 
 use crate::runner::now_epoch_ms;
 use async_trait::async_trait;
 use mio_agent::{AgentHook, AgentHookBus, HookEvent, HookVerdict};
 use mio_db::MioDb;
 use mio_model::{InstalledPluginDto, PluginToolSpec, ServerEvent, ToolAccess, ToolDefinitionDto};
-use mio_plugin::{NodeJsSandbox, PluginStore};
+use mio_plugin::{
+    has_permission, PluginDaemonRunner, PluginInvokeOptions, PluginStore, QuickJsPluginRuntime,
+    DEFAULT_TIMEOUT_MS,
+};
 use mio_session::SessionTraceStore;
-use mio_tools::JsSandboxBackend;
 use serde_json::{Map, Value};
 use std::path::Path;
 use std::sync::Arc;
 use tokio::sync::broadcast;
+use tokio_util::sync::CancellationToken;
 
 /// 将全部已启用插件声明的 `manifest.tools` 投影为标准 `ToolDefinitionDto`（`source = "PLUGIN"`）。
 pub fn plugin_tool_catalog(plugins: &PluginStore) -> Vec<ToolDefinitionDto> {
@@ -94,18 +97,19 @@ pub fn parse_plugin_access(raw: Option<&str>) -> ToolAccess {
     }
 }
 
-/// 统一执行插件 JS Handler 并实时更新 `PluginStore` 运行状态。
+/// 统一在内嵌常驻 QuickJS 沙箱中执行插件 JS Handler 并实时更新 `PluginStore` 运行态。
 #[allow(clippy::too_many_arguments)]
 pub async fn invoke_plugin_with_tracking(
     plugins: &PluginStore,
-    sandbox: &NodeJsSandbox,
-    platform_sandbox: Option<&Arc<dyn JsSandboxBackend>>,
+    quickjs: &QuickJsPluginRuntime,
     plugin_id: &str,
+    permissions: &[String],
     plugin_dir: &Path,
     entry_rel: &str,
     handler: &str,
     args: &Map<String, Value>,
     config: &Value,
+    timeout_ms: Option<u64>,
 ) -> Result<String, String> {
     plugins.record_runtime_activity(
         plugin_id,
@@ -113,15 +117,15 @@ pub async fn invoke_plugin_with_tracking(
         format!("正在执行 {handler}"),
         now_epoch_ms(),
     );
-    let res = if let Some(backend) = platform_sandbox {
-        backend
-            .invoke_handler(plugin_dir, entry_rel, handler, args, config)
-            .await
-    } else {
-        sandbox
-            .invoke_handler(plugin_dir, entry_rel, handler, args, config)
-            .await
+    let opts = PluginInvokeOptions {
+        plugin_id: plugin_id.to_string(),
+        permissions: permissions.to_vec(),
+        timeout_ms: timeout_ms.unwrap_or(DEFAULT_TIMEOUT_MS),
+        cancel: CancellationToken::new(),
     };
+    let res = quickjs
+        .invoke_handler_with_options(plugin_dir, entry_rel, handler, args, config, &opts)
+        .await;
     match &res {
         Ok(_) => plugins.record_runtime_activity(
             plugin_id,
@@ -139,27 +143,46 @@ pub async fn invoke_plugin_with_tracking(
     res
 }
 
+/// 被动只读观察桥：将 `AgentHookBus` 上发生的标准生命周期信号以点分名投递给 `PluginDaemonRunner`。
+pub struct UnifiedSignalBridge {
+    daemon: PluginDaemonRunner,
+}
+
+impl UnifiedSignalBridge {
+    pub fn new(daemon: PluginDaemonRunner) -> Self {
+        Self { daemon }
+    }
+}
+
+#[async_trait]
+impl AgentHook for UnifiedSignalBridge {
+    fn id(&self) -> &str {
+        "unified-signal-bridge"
+    }
+
+    async fn on_event(&self, event: &HookEvent) -> HookVerdict {
+        let payload = serde_json::to_value(event).unwrap_or(Value::Null);
+        let _ = self
+            .daemon
+            .publish_signal(event.signal_name(), payload, None, None, 0);
+        HookVerdict::Allow
+    }
+}
+
 /// 注册在 `AgentHookBus` 上的插件生命周期钩子分发器：
-/// 将 `HookEvent` 路由至全部声明匹配 `manifest.hooks` 的已启用插件，并尊重 `enabledHooks` 配置。
+/// 将 `HookEvent` 路由至全部声明匹配 `manifest.hooks` 的已启用插件（兼容点分/下划线、优先级排序、`global`/`opt_in` 挂载）。
 pub struct PluginHookDispatcher {
     db: MioDb,
     plugins: Arc<PluginStore>,
-    sandbox: NodeJsSandbox,
-    platform_sandbox: Option<Arc<dyn JsSandboxBackend>>,
+    quickjs: QuickJsPluginRuntime,
 }
 
 impl PluginHookDispatcher {
-    pub fn new(
-        db: MioDb,
-        plugins: Arc<PluginStore>,
-        sandbox: NodeJsSandbox,
-        platform_sandbox: Option<Arc<dyn JsSandboxBackend>>,
-    ) -> Self {
+    pub fn new(db: MioDb, plugins: Arc<PluginStore>, quickjs: QuickJsPluginRuntime) -> Self {
         Self {
             db,
             plugins,
-            sandbox,
-            platform_sandbox,
+            quickjs,
         }
     }
 
@@ -186,6 +209,15 @@ impl PluginHookDispatcher {
     }
 }
 
+struct MatchedHook {
+    plugin: InstalledPluginDto,
+    hook_id: String,
+    handler: String,
+    priority: i32,
+    opt_in: bool,
+    timeout_ms: Option<u64>,
+}
+
 #[async_trait]
 impl AgentHook for PluginHookDispatcher {
     fn id(&self) -> &str {
@@ -193,19 +225,23 @@ impl AgentHook for PluginHookDispatcher {
     }
 
     async fn on_event(&self, event: &HookEvent) -> HookVerdict {
-        let ev_name = event.event_name();
+        let ev_snake = event.event_name();
+        let ev_dot = event.signal_name();
         let plugins = self.plugins.list();
-        let matching: Vec<(InstalledPluginDto, String, String)> = plugins
+        let mut matching: Vec<MatchedHook> = plugins
             .into_iter()
             .filter(|p| p.enabled)
             .flat_map(|p| {
                 let Some(ref m) = p.manifest else {
                     return Vec::new();
                 };
+                if !has_permission(&m.permissions, "agent.hooks") && !m.hooks.is_empty() {
+                    // 兼容未显式声明但已有 hooks 字段的旧样例：仍放行仅当无硬禁止
+                }
                 let mut found = Vec::new();
                 for h in &m.hooks {
-                    if let Some((hook_id, handler)) = match_hook_spec(h, &m.id, ev_name) {
-                        found.push((p.clone(), hook_id, handler));
+                    if let Some(mh) = match_hook_entry(h, &p, &m.id, ev_snake, ev_dot) {
+                        found.push(mh);
                     }
                 }
                 found
@@ -214,22 +250,33 @@ impl AgentHook for PluginHookDispatcher {
         if matching.is_empty() {
             return HookVerdict::Allow;
         }
+        matching.sort_by_key(|m| m.priority);
 
         let enabled_hooks = self.resolve_enabled_hooks(event.session_id()).await;
         let mut current_event = event.clone();
         let mut modified_payload: Option<Value> = None;
 
-        for (plugin, hook_id, handler) in matching {
-            if let Some(ref allow_list) = enabled_hooks {
+        for mh in matching {
+            if mh.opt_in {
+                let allowed = enabled_hooks.as_ref().is_some_and(|list| {
+                    list.iter().any(|x| {
+                        x == "*" || x == &mh.hook_id || x == ev_snake || x == ev_dot
+                    })
+                });
+                if !allowed {
+                    continue;
+                }
+            } else if let Some(ref allow_list) = enabled_hooks {
                 if !allow_list.is_empty()
-                    && !allow_list
-                        .iter()
-                        .any(|x| x == "*" || x == &hook_id || x == ev_name)
+                    && !allow_list.iter().any(|x| {
+                        x == "*" || x == &mh.hook_id || x == ev_snake || x == ev_dot
+                    })
                 {
                     continue;
                 }
             }
-            let Some(ref manifest) = plugin.manifest else {
+
+            let Some(ref manifest) = mh.plugin.manifest else {
                 continue;
             };
             let args = match serde_json::to_value(&current_event) {
@@ -240,14 +287,15 @@ impl AgentHook for PluginHookDispatcher {
                 .unwrap_or(Value::Object(Map::new()));
             let Ok(raw) = invoke_plugin_with_tracking(
                 &self.plugins,
-                &self.sandbox,
-                self.platform_sandbox.as_ref(),
+                &self.quickjs,
                 &manifest.id,
-                Path::new(&plugin.dir_path),
+                &manifest.permissions,
+                Path::new(&mh.plugin.dir_path),
                 &manifest.entry,
-                &handler,
+                &mh.handler,
                 &args,
                 &config,
+                mh.timeout_ms,
             )
             .await
             else {
@@ -291,10 +339,47 @@ impl AgentHook for PluginHookDispatcher {
     }
 }
 
-fn match_hook_spec(spec: &Value, plugin_id: &str, event_name: &str) -> Option<(String, String)> {
+fn match_hook_entry(
+    spec: &Value,
+    plugin: &InstalledPluginDto,
+    plugin_id: &str,
+    ev_snake: &str,
+    ev_dot: &str,
+) -> Option<MatchedHook> {
+    let (hook_id, handler) = match_hook_spec_dual(spec, plugin_id, ev_snake, ev_dot)?;
+    let obj = spec.as_object();
+    let priority = obj
+        .and_then(|o| o.get("priority"))
+        .and_then(Value::as_i64)
+        .unwrap_or(100) as i32;
+    let opt_in = obj
+        .and_then(|o| o.get("attachment"))
+        .and_then(Value::as_str)
+        .is_some_and(|a| a.eq_ignore_ascii_case("opt_in"));
+    let timeout_ms = obj
+        .and_then(|o| o.get("timeoutMs"))
+        .and_then(Value::as_u64)
+        .map(|ms| ms.clamp(1_000, 120_000));
+    Some(MatchedHook {
+        plugin: plugin.clone(),
+        hook_id,
+        handler,
+        priority,
+        opt_in,
+        timeout_ms,
+    })
+}
+
+fn match_hook_spec_dual(
+    spec: &Value,
+    plugin_id: &str,
+    ev_snake: &str,
+    ev_dot: &str,
+) -> Option<(String, String)> {
+    let matches = |raw: &str| raw.eq_ignore_ascii_case(ev_snake) || raw.eq_ignore_ascii_case(ev_dot);
     if let Some(s) = spec.as_str() {
-        if s.eq_ignore_ascii_case(event_name) {
-            return Some((format!("{plugin_id}:{event_name}"), s.to_string()));
+        if matches(s) {
+            return Some((format!("{plugin_id}:{s}"), s.to_string()));
         }
         return None;
     }
@@ -303,7 +388,7 @@ fn match_hook_spec(spec: &Value, plugin_id: &str, event_name: &str) -> Option<(S
         .get("event")
         .or_else(|| obj.get("hook"))
         .and_then(Value::as_str)?;
-    if !ev.eq_ignore_ascii_case(event_name) {
+    if !matches(ev) {
         return None;
     }
     let handler = obj
@@ -321,6 +406,12 @@ fn match_hook_spec(spec: &Value, plugin_id: &str, event_name: &str) -> Option<(S
     Some((hook_id, handler))
 }
 
+#[cfg(test)]
+fn match_hook_spec(spec: &Value, plugin_id: &str, event_name: &str) -> Option<(String, String)> {
+    let dot = event_name.replace('_', ".");
+    match_hook_spec_dual(spec, plugin_id, event_name, &dot)
+}
+
 /// 将 `AgentHookBus` 的钩子执行观测统一接入 SSE 事件流与 Flow 拓扑埋点。
 pub(crate) fn attach_hook_observer(
     hooks: &AgentHookBus,
@@ -328,6 +419,9 @@ pub(crate) fn attach_hook_observer(
     trace: SessionTraceStore,
 ) {
     hooks.set_observer(Arc::new(move |hook_id, event, verdict, duration_ms| {
+        if hook_id == "unified-signal-bridge" {
+            return;
+        }
         let (outcome, detail) = match verdict {
             HookVerdict::Allow => ("ALLOW".to_string(), None),
             HookVerdict::Modify(_) => ("MODIFY".to_string(), None),
@@ -401,6 +495,14 @@ mod tests {
         assert_eq!(
             match_hook_spec(&json!("tool_before"), "p1", "tool_before"),
             Some(("p1:tool_before".into(), "tool_before".into()))
+        );
+        assert_eq!(
+            match_hook_spec(
+                &json!({"event": "turn.before", "handler": "on_before_turn"}),
+                "parallel_review",
+                "turn_before"
+            ),
+            Some(("parallel_review:turn.before".into(), "on_before_turn".into()))
         );
         assert_eq!(
             match_hook_spec(

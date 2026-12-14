@@ -109,6 +109,7 @@ async fn install_plugin(
                 .as_ref()
                 .map(|m| m.id.clone())
                 .unwrap_or_default();
+            state.kernel.reconcile_plugins();
             state
                 .event_bus
                 .invalidate(invalidate_scopes::PLUGINS, Some(pid));
@@ -144,6 +145,11 @@ async fn toggle_plugin_enabled(
     if !ok {
         return not_found(format!("Plugin '{id}' not found"));
     }
+    if body.enabled {
+        state.kernel.reconcile_plugins();
+    } else {
+        state.kernel.stop_plugin(&id);
+    }
     state
         .event_bus
         .invalidate(invalidate_scopes::PLUGINS, Some(id));
@@ -169,6 +175,7 @@ async fn uninstall_plugin(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
 ) -> Response {
+    state.kernel.stop_plugin(&id);
     match state.kernel.plugins().uninstall(&id) {
         Ok(_) => {
             state
@@ -198,6 +205,7 @@ async fn set_plugin_config(
 ) -> Response {
     match state.kernel.plugins().set_config_value(&id, &key, body.value) {
         Ok(()) => {
+            state.kernel.restart_plugin(&id);
             state
                 .event_bus
                 .invalidate(invalidate_scopes::PLUGINS, Some(id));

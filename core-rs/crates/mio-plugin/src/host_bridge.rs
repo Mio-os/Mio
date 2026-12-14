@@ -1,0 +1,629 @@
+//! 插件宿主桥公共协议、细粒度域名白名单、私有 KV 仓库、HTTP 执行器与单源 `mio.*` JS 异步代理代码。
+
+use async_trait::async_trait;
+use base64::Engine;
+use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::Duration;
+
+pub const MAX_KV_TOTAL_BYTES: usize = 512 * 1024;
+pub const MAX_HTTP_BODY_BYTES: usize = 2 * 1024 * 1024;
+pub const DEFAULT_HTTP_TIMEOUT_MS: u64 = 20_000;
+pub const MIN_HTTP_TIMEOUT_MS: u64 = 1_000;
+pub const MAX_HTTP_TIMEOUT_MS: u64 = 60_000;
+
+/// 判断权限集合是否授予某项能力（兼容裸键如 `"http"` 与细粒度作用域键如 `"http:api.telegram.org"`）。
+pub fn has_permission(permissions: &[String], key: &str) -> bool {
+    let target = key.trim().to_ascii_lowercase();
+    let prefix = format!("{target}:");
+    permissions.iter().any(|p| {
+        let norm = p.trim().to_ascii_lowercase();
+        norm == target || norm.starts_with(&prefix)
+    })
+}
+
+/// 校验 HTTP/WS 目标 URL 是否满足权限声明与可选域名白名单：
+/// - 声明 `"http"`（无冒号）→ 放行任意合法 `http://` / `https://`；
+/// - 仅声明 `"http:api.telegram.org"` 或 `"http:*.qq.com"` → 仅放行匹配主机名，其余域名硬拦截。
+pub fn validate_url_permission(
+    permissions: &[String],
+    perm_key: &str,
+    raw_url: &str,
+    allowed_schemes: &[&str],
+) -> Result<reqwest::Url, String> {
+    let parsed = reqwest::Url::parse(raw_url.trim())
+        .map_err(|e| format!("URL 格式非法（{raw_url}）：{e}"))?;
+    let scheme = parsed.scheme().to_ascii_lowercase();
+    if !allowed_schemes.iter().any(|s| *s == scheme) {
+        return Err(format!("不允许的协议：{scheme}"));
+    }
+    let host = parsed
+        .host_str()
+        .ok_or_else(|| format!("URL 缺少主机名：{raw_url}"))?
+        .to_ascii_lowercase();
+
+    let key_low = perm_key.trim().to_ascii_lowercase();
+    let prefix = format!("{key_low}:");
+    let mut wildcard_all = false;
+    let mut allowlist = Vec::new();
+    for p in permissions {
+        let norm = p.trim().to_ascii_lowercase();
+        if norm == key_low {
+            wildcard_all = true;
+            break;
+        }
+        if let Some(domain) = norm.strip_prefix(&prefix) {
+            let d = domain.trim();
+            if !d.is_empty() {
+                allowlist.push(d.to_string());
+            }
+        }
+    }
+    if wildcard_all {
+        return Ok(parsed);
+    }
+    if allowlist.is_empty() {
+        return Err(format!("插件未声明 {perm_key} 权限"));
+    }
+    let matched = allowlist.iter().any(|pattern| {
+        if let Some(suffix) = pattern.strip_prefix("*.") {
+            host == suffix || host.ends_with(&format!(".{suffix}"))
+        } else {
+            host == *pattern
+        }
+    });
+    if !matched {
+        return Err(format!(
+            "域名「{host}」不在插件 {perm_key} 白名单中（允许：{}）",
+            allowlist.join(", ")
+        ));
+    }
+    Ok(parsed)
+}
+
+/// 根据插件声明权限，单源生成允许访问的底层桥名白名单（未声明权限在 JS 中一律 `undefined`）。
+pub fn granted_bridge_names(permissions: &[String]) -> BTreeSet<String> {
+    let mut set = BTreeSet::new();
+    // 私有内置（始终可用，按 pluginId 隔离）
+    for name in [
+        "__mio_config_get",
+        "__mio_config_all",
+        "__mio_kv_get",
+        "__mio_kv_set",
+        "__mio_kv_remove",
+        "__mio_kv_keys",
+        "__mio_log",
+    ] {
+        set.insert(name.to_string());
+    }
+
+    let table: &[(&[&str], &[&str])] = &[
+        (&["http"], &["__mio_http_request"]),
+        (
+            &["ws"],
+            &[
+                "__mio_ws_connect",
+                "__mio_ws_send",
+                "__mio_ws_close",
+                "__mio_ws_status",
+                "__mio_ws_list",
+            ],
+        ),
+        (&["runtime", "agent.hooks"], &["__mio_events_emit"]),
+        (&["agent.hooks"], &["__mio_turn_report_activity"]),
+        (
+            &["agent.send"],
+            &[
+                "__mio_agent_send",
+                "__mio_agent_stop",
+                "__mio_agent_status",
+                "__mio_agent_steer",
+                "__mio_agent_regenerate",
+                "__mio_agent_compact",
+            ],
+        ),
+        (&["agent.run_task"], &["__mio_agent_run_task"]),
+        (&["llm.complete"], &["__mio_llm_complete"]),
+        (
+            &["sessions.read"],
+            &[
+                "__mio_sessions_list",
+                "__mio_sessions_get",
+                "__mio_sessions_get_config",
+            ],
+        ),
+        (
+            &["sessions.write"],
+            &[
+                "__mio_sessions_create",
+                "__mio_sessions_update",
+                "__mio_sessions_update_config",
+                "__mio_sessions_delete",
+            ],
+        ),
+        (&["sessions.fork"], &["__mio_sessions_fork"]),
+        (
+            &["messages.read"],
+            &["__mio_messages_list", "__mio_messages_get"],
+        ),
+        (
+            &["messages.write"],
+            &["__mio_messages_append", "__mio_messages_delete"],
+        ),
+        (
+            &["assistants.read"],
+            &[
+                "__mio_assistants_list",
+                "__mio_assistants_get",
+                "__mio_assistants_default",
+                "__mio_assistants_config",
+            ],
+        ),
+        (
+            &["assistants.write"],
+            &[
+                "__mio_assistants_create",
+                "__mio_assistants_update",
+                "__mio_assistants_delete",
+            ],
+        ),
+        (
+            &["models.read"],
+            &["__mio_models_list", "__mio_models_default"],
+        ),
+        (
+            &["media.read"],
+            &[
+                "__mio_media_info",
+                "__mio_media_outbound_url",
+                "__mio_media_to_base64",
+            ],
+        ),
+        (
+            &["media.read", "media.write"],
+            &[
+                "__mio_media_file_info",
+                "__mio_media_file_digest",
+                "__mio_media_video_info",
+                "__mio_media_video_to_base64",
+            ],
+        ),
+        (
+            &["media.write"],
+            &["__mio_media_import_image", "__mio_media_delete"],
+        ),
+        (
+            &["voice"],
+            &["__mio_voice_profiles", "__mio_voice_tts", "__mio_voice_asr"],
+        ),
+        (&["tools.invoke"], &["__mio_tools_list", "__mio_tools_call"]),
+        (
+            &["memory.read"],
+            &["__mio_memory_list", "__mio_memory_read"],
+        ),
+        (
+            &["memory.write"],
+            &["__mio_memory_write", "__mio_memory_delete"],
+        ),
+        (
+            &["knowledge.read"],
+            &[
+                "__mio_knowledge_list",
+                "__mio_knowledge_search",
+                "__mio_knowledge_list_docs",
+            ],
+        ),
+        (
+            &["knowledge.write"],
+            &[
+                "__mio_knowledge_create_base",
+                "__mio_knowledge_delete_base",
+                "__mio_knowledge_import_text",
+                "__mio_knowledge_delete_doc",
+            ],
+        ),
+        (
+            &["presets.read"],
+            &["__mio_presets_list", "__mio_presets_get"],
+        ),
+        (
+            &["presets.write"],
+            &["__mio_presets_upsert", "__mio_presets_delete"],
+        ),
+        (&["workenv.read"], &["__mio_workenv_list", "__mio_workenv_read"]),
+        (&["workenv.write"], &["__mio_workenv_write", "__mio_workenv_delete"]),
+        (&["automation.read"], &["__mio_automation_list"]),
+        (&["automation.write"], &["__mio_automation_upsert", "__mio_automation_delete"]),
+        (&["skills.read"], &["__mio_skills_list", "__mio_skills_read"]),
+        (&["settings.read"], &["__mio_settings_get"]),
+        (&["settings.write"], &["__mio_settings_update"]),
+        (&["stats.read"], &["__mio_stats_summary"]),
+        (&["providers.read"], &["__mio_providers_list"]),
+        (&["mcp.read"], &["__mio_mcp_list"]),
+    ];
+
+    for (any_perms, bridges) in table {
+        if any_perms.iter().any(|p| has_permission(permissions, p)) {
+            for b in *bridges {
+                set.insert((*b).to_string());
+            }
+        }
+    }
+    set
+}
+
+/// 宿主异步 RPC 分发器（由 `mio-kernel` 实现并注入 `QuickJsPluginRuntime`）。
+#[async_trait]
+pub trait PluginHostDispatcher: Send + Sync {
+    async fn call_bridge(
+        &self,
+        plugin_id: &str,
+        permissions: &[String],
+        bridge_name: &str,
+        args: Vec<String>,
+    ) -> Result<Option<String>, String>;
+}
+
+/// 仅含私有 KV / Config / Log / HTTP 的轻量内置分发器（适合单测与无内核最小运行态）。
+pub struct StandalonePluginDispatcher {
+    kv: PluginKvStore,
+    http: PluginHttpClient,
+    configs: Mutex<HashMap<String, BTreeMap<String, String>>>,
+}
+
+impl StandalonePluginDispatcher {
+    pub fn open(data_root: impl Into<PathBuf>) -> Self {
+        Self {
+            kv: PluginKvStore::open(data_root),
+            http: PluginHttpClient::new(),
+            configs: Mutex::new(HashMap::new()),
+        }
+    }
+
+    pub fn set_config(&self, plugin_id: &str, values: BTreeMap<String, String>) {
+        if let Ok(mut g) = self.configs.lock() {
+            g.insert(plugin_id.to_string(), values);
+        }
+    }
+
+    pub fn kv(&self) -> &PluginKvStore {
+        &self.kv
+    }
+}
+
+#[async_trait]
+impl PluginHostDispatcher for StandalonePluginDispatcher {
+    async fn call_bridge(
+        &self,
+        plugin_id: &str,
+        permissions: &[String],
+        bridge_name: &str,
+        args: Vec<String>,
+    ) -> Result<Option<String>, String> {
+        match bridge_name {
+            "__mio_config_get" => {
+                let k = args.first().map(String::as_str).unwrap_or("");
+                let val = self
+                    .configs
+                    .lock()
+                    .ok()
+                    .and_then(|g| g.get(plugin_id).and_then(|m| m.get(k)).cloned())
+                    .unwrap_or_default();
+                Ok(Some(val))
+            }
+            "__mio_config_all" => {
+                let map = self
+                    .configs
+                    .lock()
+                    .ok()
+                    .and_then(|g| g.get(plugin_id).cloned())
+                    .unwrap_or_default();
+                Ok(Some(serde_json::to_string(&map).unwrap_or_else(|_| "{}".into())))
+            }
+            "__mio_kv_get" => {
+                let k = args.first().map(String::as_str).unwrap_or("");
+                Ok(self.kv.get(plugin_id, k))
+            }
+            "__mio_kv_set" => {
+                let k = args.first().map(String::as_str).unwrap_or("");
+                let v = args.get(1).map(String::as_str).unwrap_or("");
+                self.kv.set(plugin_id, k, v)?;
+                Ok(Some("ok".to_string()))
+            }
+            "__mio_kv_remove" => {
+                let k = args.first().map(String::as_str).unwrap_or("");
+                self.kv.remove(plugin_id, k)?;
+                Ok(Some("ok".to_string()))
+            }
+            "__mio_kv_keys" => {
+                let keys = self.kv.keys(plugin_id);
+                Ok(Some(serde_json::to_string(&keys).unwrap_or_else(|_| "[]".into())))
+            }
+            "__mio_log" => {
+                let level = args.first().map(String::as_str).unwrap_or("info");
+                let msg = args.get(1).map(String::as_str).unwrap_or("");
+                tracing::info!(plugin = %plugin_id, level = %level, "{msg}");
+                Ok(Some("ok".to_string()))
+            }
+            "__mio_http_request" => {
+                let raw = args.first().map(String::as_str).unwrap_or("{}");
+                let resp = self.http.execute_json(permissions, raw, None).await?;
+                Ok(Some(serde_json::to_string(&resp).map_err(|e| e.to_string())?))
+            }
+            "__mio_turn_report_activity" => Ok(Some("ok".to_string())),
+            other => Err(format!("桥接方法不可用或未注册：{other}")),
+        }
+    }
+}
+
+/// 按 `pluginId` 严格隔离的持久化 KV 存储（单插件 512 KiB 总限额，原子落盘）。
+pub struct PluginKvStore {
+    data_root: PathBuf,
+    lock: Mutex<()>,
+}
+
+impl PluginKvStore {
+    pub fn open(data_root: impl Into<PathBuf>) -> Self {
+        let data_root = data_root.into();
+        let _ = fs::create_dir_all(&data_root);
+        Self {
+            data_root,
+            lock: Mutex::new(()),
+        }
+    }
+
+    fn kv_path(&self, plugin_id: &str) -> PathBuf {
+        self.data_root.join(plugin_id).join("kv.json")
+    }
+
+    fn load_map(&self, plugin_id: &str) -> BTreeMap<String, String> {
+        let p = self.kv_path(plugin_id);
+        fs::read_to_string(&p)
+            .ok()
+            .and_then(|raw| serde_json::from_str(&raw).ok())
+            .unwrap_or_default()
+    }
+
+    fn save_map(&self, plugin_id: &str, map: &BTreeMap<String, String>) -> Result<(), String> {
+        let encoded = serde_json::to_string(map).map_err(|e| e.to_string())?;
+        if encoded.len() > MAX_KV_TOTAL_BYTES {
+            return Err(format!(
+                "插件 KV 存储超出上限（{} > {} 字节）",
+                encoded.len(),
+                MAX_KV_TOTAL_BYTES
+            ));
+        }
+        let p = self.kv_path(plugin_id);
+        if let Some(parent) = p.parent() {
+            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        let tmp = p.with_extension("json.tmp");
+        fs::write(&tmp, encoded.as_bytes()).map_err(|e| e.to_string())?;
+        fs::rename(&tmp, &p).map_err(|e| e.to_string())
+    }
+
+    pub fn get(&self, plugin_id: &str, key: &str) -> Option<String> {
+        let _g = self.lock.lock().ok()?;
+        self.load_map(plugin_id).get(key).cloned()
+    }
+
+    pub fn set(&self, plugin_id: &str, key: &str, value: &str) -> Result<(), String> {
+        let _g = self.lock.lock().map_err(|_| "kv lock poisoned".to_string())?;
+        let mut map = self.load_map(plugin_id);
+        map.insert(key.to_string(), value.to_string());
+        self.save_map(plugin_id, &map)
+    }
+
+    pub fn remove(&self, plugin_id: &str, key: &str) -> Result<(), String> {
+        let _g = self.lock.lock().map_err(|_| "kv lock poisoned".to_string())?;
+        let mut map = self.load_map(plugin_id);
+        map.remove(key);
+        self.save_map(plugin_id, &map)
+    }
+
+    pub fn keys(&self, plugin_id: &str) -> Vec<String> {
+        let Ok(_g) = self.lock.lock() else {
+            return Vec::new();
+        };
+        self.load_map(plugin_id).keys().cloned().collect()
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginHttpBodyMedia {
+    pub reference: String,
+    #[serde(default)]
+    pub offset: u64,
+    pub length: Option<u64>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginHttpMultipartPart {
+    pub name: String,
+    #[serde(default)]
+    pub value: Option<String>,
+    #[serde(default)]
+    pub base64: Option<String>,
+    #[serde(default)]
+    pub file_name: Option<String>,
+    #[serde(default)]
+    pub content_type: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginHttpRequest {
+    pub url: String,
+    #[serde(default = "default_get")]
+    pub method: String,
+    #[serde(default)]
+    pub headers: BTreeMap<String, String>,
+    #[serde(default)]
+    pub body: Option<String>,
+    #[serde(default)]
+    pub response_type: Option<String>,
+    #[serde(default)]
+    pub multipart: Option<Vec<PluginHttpMultipartPart>>,
+    #[serde(default)]
+    pub body_media: Option<PluginHttpBodyMedia>,
+    #[serde(default)]
+    pub timeout_ms: Option<u64>,
+}
+
+fn default_get() -> String {
+    "GET".to_string()
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginHttpResponse {
+    pub ok: bool,
+    pub status: u16,
+    pub headers: BTreeMap<String, String>,
+    pub body: String,
+}
+
+/// 插件安全 HTTP 执行器（强制校验 `http` 权限与域名白名单、60s 硬超时、支持 `base64`/`multipart`/`bodyMedia`）。
+#[derive(Clone)]
+pub struct PluginHttpClient {
+    client: reqwest::Client,
+}
+
+impl Default for PluginHttpClient {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl PluginHttpClient {
+    pub fn new() -> Self {
+        let client = reqwest::Client::builder()
+            .user_agent("Mio-Plugin-Host/1.0")
+            .build()
+            .expect("reqwest client build");
+        Self { client }
+    }
+
+    pub async fn execute_json(
+        &self,
+        permissions: &[String],
+        raw_json: &str,
+        resolved_media_body: Option<(Vec<u8>, Option<String>)>,
+    ) -> Result<PluginHttpResponse, String> {
+        let req: PluginHttpRequest =
+            serde_json::from_str(raw_json).map_err(|e| format!("mio.http.request 参数非法：{e}"))?;
+        let url = validate_url_permission(permissions, "http", &req.url, &["http", "https"])?;
+        let method = reqwest::Method::from_bytes(req.method.trim().to_ascii_uppercase().as_bytes())
+            .map_err(|_| format!("不支持的 HTTP 方法：{}", req.method))?;
+        let timeout = Duration::from_millis(
+            req.timeout_ms
+                .unwrap_or(DEFAULT_HTTP_TIMEOUT_MS)
+                .clamp(MIN_HTTP_TIMEOUT_MS, MAX_HTTP_TIMEOUT_MS),
+        );
+
+        let mut hmap = HeaderMap::new();
+        for (k, v) in &req.headers {
+            if let (Ok(hn), Ok(hv)) = (
+                HeaderName::from_bytes(k.as_bytes()),
+                HeaderValue::from_str(v),
+            ) {
+                hmap.insert(hn, hv);
+            }
+        }
+
+        let mut builder = self.client.request(method, url).headers(hmap).timeout(timeout);
+        if let Some((bytes, mime)) = resolved_media_body {
+            if let Some(ct) = mime {
+                builder = builder.header(reqwest::header::CONTENT_TYPE, ct);
+            }
+            builder = builder.body(bytes);
+        } else if let Some(parts) = req.multipart {
+            let mut form = reqwest::multipart::Form::new();
+            for p in parts {
+                if let Some(b64) = p.base64 {
+                    let data = base64::engine::general_purpose::STANDARD
+                        .decode(b64.trim())
+                        .map_err(|e| format!("multipart base64 解码失败：{e}"))?;
+                    let mut part = reqwest::multipart::Part::bytes(data)
+                        .file_name(p.file_name.unwrap_or_else(|| "file.bin".to_string()));
+                    if let Some(ct) = p.content_type {
+                        part = part
+                            .mime_str(&ct)
+                            .map_err(|e| format!("multipart MIME 非法：{e}"))?;
+                    }
+                    form = form.part(p.name, part);
+                } else {
+                    form = form.text(p.name, p.value.unwrap_or_default());
+                }
+            }
+            builder = builder.multipart(form);
+        } else if let Some(body) = req.body {
+            builder = builder.body(body);
+        }
+
+        let resp = builder
+            .send()
+            .await
+            .map_err(|e| format!("HTTP 请求失败：{e}"))?;
+        let status = resp.status().as_u16();
+        let ok = resp.status().is_success();
+        let mut resp_headers = BTreeMap::new();
+        for (k, v) in resp.headers() {
+            if let Ok(s) = v.to_str() {
+                resp_headers.insert(k.as_str().to_string(), s.to_string());
+            }
+        }
+        let raw_bytes = resp
+            .bytes()
+            .await
+            .map_err(|e| format!("读取 HTTP 响应体失败：{e}"))?;
+        let body = if req
+            .response_type
+            .as_deref()
+            .is_some_and(|t| t.eq_ignore_ascii_case("base64"))
+        {
+            base64::engine::general_purpose::STANDARD.encode(&raw_bytes)
+        } else {
+            let slice = if raw_bytes.len() > MAX_HTTP_BODY_BYTES {
+                &raw_bytes[..MAX_HTTP_BODY_BYTES]
+            } else {
+                &raw_bytes[..]
+            };
+            String::from_utf8_lossy(slice).to_string()
+        };
+        Ok(PluginHttpResponse {
+            ok,
+            status,
+            headers: resp_headers,
+            body,
+        })
+    }
+}
+
+pub fn safe_plugin_entry(plugin_dir: &Path, entry_rel: &str) -> Result<PathBuf, String> {
+    let trimmed = entry_rel.trim();
+    if trimmed.is_empty()
+        || trimmed.starts_with('/')
+        || trimmed.contains('\\')
+        || trimmed.contains("..")
+    {
+        return Err(format!("非法的插件入口路径：{entry_rel}"));
+    }
+    let full = plugin_dir.join(trimmed);
+    if !full.is_file() {
+        return Err(format!("插件入口脚本不存在：{}", full.display()));
+    }
+    Ok(full)
+}
+
+#[allow(dead_code)]
+pub fn error_json(msg: &str) -> Value {
+    json!({ "error": msg })
+}

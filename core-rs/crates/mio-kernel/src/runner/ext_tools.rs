@@ -162,14 +162,15 @@ impl DbChatPorts {
         );
         match invoke_plugin_with_tracking(
             &self.plugins,
-            &self.sandbox,
-            self.platform_sandbox.as_ref(),
+            &self.quickjs,
             &manifest.id,
+            &manifest.permissions,
             Path::new(&plugin.dir_path),
             &manifest.entry,
             handler,
             args,
             &config,
+            spec.timeout_ms.map(|ms| ms as u64),
         )
         .await
         {

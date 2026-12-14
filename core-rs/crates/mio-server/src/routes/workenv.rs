@@ -41,6 +41,11 @@ pub fn workenv_routes() -> Router<Arc<AppState>> {
         )
         .route("/workspaces/{id}/name", patch(rename_workspace))
         .route("/workspaces/{id}/avatar", patch(update_workspace_avatar))
+        .route("/workspaces/{id}/hooks", get(get_workspace_hooks))
+        .route(
+            "/workspaces/{id}/hooks/trust",
+            post(trust_workspace_hooks).delete(revoke_workspace_hooks),
+        )
 }
 
 // ── MCP Servers ───────────────────────────────────────────────────────────────
@@ -336,12 +341,56 @@ async fn delete_workspace(
     match state.kernel.workspaces().delete(&id) {
         Ok(ok) => {
             if ok {
+                let _ = state.kernel.workspace_hooks().revoke(&id);
                 state
                     .event_bus
                     .invalidate(invalidate_scopes::WORKSPACE, Some(id));
             }
             Json(BoolResponseDto { ok }).into_response()
         }
+        Err(e) => internal_error(e),
+    }
+}
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct TrustHooksReq {
+    #[serde(default)]
+    sha256: Option<String>,
+}
+
+async fn get_workspace_hooks(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Response {
+    let root = state.kernel.workspaces().resolve_dir(Some(&id));
+    let status = state.kernel.workspace_hooks().inspect(&id, &root);
+    Json(status).into_response()
+}
+
+async fn trust_workspace_hooks(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    body: Option<Json<TrustHooksReq>>,
+) -> Response {
+    let root = state.kernel.workspaces().resolve_dir(Some(&id));
+    let expected = body.and_then(|Json(b)| b.sha256);
+    match state
+        .kernel
+        .workspace_hooks()
+        .trust(&id, &root, expected.as_deref())
+    {
+        Ok(status) => Json(status).into_response(),
+        Err(e) => bad_request(e),
+    }
+}
+
+async fn revoke_workspace_hooks(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Response {
+    match state.kernel.workspace_hooks().revoke(&id) {
+        Ok(ok) => Json(BoolResponseDto { ok }).into_response(),
         Err(e) => internal_error(e),
     }
 }

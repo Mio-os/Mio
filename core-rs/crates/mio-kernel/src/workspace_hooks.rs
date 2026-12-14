@@ -1,0 +1,369 @@
+//! 工作区 `.mio/hooks.json` 零信任门与受控命令钩子执行器：
+//! - 读取 `<workspace_root>/.mio/hooks.json` 并计算内容 SHA-256 指纹；
+//! - 默认零信任（Fail-Closed）：未信任或文件 SHA-256 发生任何变化时拒绝执行，
+//!   待用户经 `/api/v1/workspaces/{id}/hooks/trust` 显式确认指纹后放行；
+//! - 已信任的工作区钩子在 `SandboxMode::Strict` 下同样走 `ProcessManager` OS 沙箱执行。
+
+use async_trait::async_trait;
+use mio_agent::{AgentHook, HookEvent, HookVerdict};
+use mio_db::MioDb;
+use mio_model::SandboxMode;
+use mio_tools::{ProcessManager, ProcessStatus, SandboxExecSpec, WorkspaceStore};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceHookRule {
+    pub event: String,
+    pub command: String,
+    #[serde(default)]
+    pub matcher: Option<String>,
+    #[serde(default = "default_timeout_secs")]
+    pub timeout_seconds: u64,
+}
+
+fn default_timeout_secs() -> u64 {
+    15
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceHooksFile {
+    #[serde(default)]
+    pub hooks: Vec<WorkspaceHookRule>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceHooksStatusDto {
+    pub workspace_id: String,
+    pub exists: bool,
+    pub trusted: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha256: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trusted_sha256: Option<String>,
+    #[serde(default)]
+    pub hooks: Vec<WorkspaceHookRule>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parse_error: Option<String>,
+}
+
+/// 持久化管理每个工作区 `.mio/hooks.json` 的信任指纹（零信任防供应链攻击）。
+#[derive(Clone)]
+pub struct WorkspaceHooksManager {
+    trust_file: PathBuf,
+    trusted: Arc<Mutex<BTreeMap<String, String>>>,
+}
+
+impl WorkspaceHooksManager {
+    pub fn open(data_dir: &Path) -> Self {
+        let trust_file = data_dir.join("trusted_workspace_hooks.json");
+        let loaded = fs::read_to_string(&trust_file)
+            .ok()
+            .and_then(|raw| serde_json::from_str::<BTreeMap<String, String>>(&raw).ok())
+            .unwrap_or_default();
+        Self {
+            trust_file,
+            trusted: Arc::new(Mutex::new(loaded)),
+        }
+    }
+
+    fn save(&self, map: &BTreeMap<String, String>) -> Result<(), String> {
+        if let Some(p) = self.trust_file.parent() {
+            let _ = fs::create_dir_all(p);
+        }
+        let body = serde_json::to_string_pretty(map).map_err(|e| e.to_string())?;
+        fs::write(&self.trust_file, body).map_err(|e| e.to_string())
+    }
+
+    pub fn inspect(&self, workspace_id: &str, workspace_root: &Path) -> WorkspaceHooksStatusDto {
+        let hooks_path = workspace_root.join(".mio").join("hooks.json");
+        let trusted_sha = self
+            .trusted
+            .lock()
+            .ok()
+            .and_then(|g| g.get(workspace_id).cloned());
+        let Ok(raw) = fs::read_to_string(&hooks_path) else {
+            return WorkspaceHooksStatusDto {
+                workspace_id: workspace_id.to_string(),
+                exists: false,
+                trusted: false,
+                sha256: None,
+                trusted_sha256: trusted_sha,
+                hooks: Vec::new(),
+                parse_error: None,
+            };
+        };
+        let hash = sha256_hex(raw.as_bytes());
+        let is_trusted = trusted_sha.as_deref() == Some(hash.as_str());
+        match serde_json::from_str::<WorkspaceHooksFile>(&raw) {
+            Ok(file) => WorkspaceHooksStatusDto {
+                workspace_id: workspace_id.to_string(),
+                exists: true,
+                trusted: is_trusted,
+                sha256: Some(hash),
+                trusted_sha256: trusted_sha,
+                hooks: file.hooks,
+                parse_error: None,
+            },
+            Err(e) => WorkspaceHooksStatusDto {
+                workspace_id: workspace_id.to_string(),
+                exists: true,
+                trusted: false,
+                sha256: Some(hash),
+                trusted_sha256: trusted_sha,
+                hooks: Vec::new(),
+                parse_error: Some(format!(".mio/hooks.json 解析失败：{e}")),
+            },
+        }
+    }
+
+    /// 显式信任当前工作区的 `.mio/hooks.json` 指纹（可选校验调用方传入的 expected_sha256 防止 TOCTOU 竞态）。
+    pub fn trust(
+        &self,
+        workspace_id: &str,
+        workspace_root: &Path,
+        expected_sha256: Option<&str>,
+    ) -> Result<WorkspaceHooksStatusDto, String> {
+        let status = self.inspect(workspace_id, workspace_root);
+        if !status.exists {
+            return Err("当前工作区不存在 .mio/hooks.json".to_string());
+        }
+        if let Some(err) = status.parse_error {
+            return Err(err);
+        }
+        let current_sha = status
+            .sha256
+            .clone()
+            .ok_or_else(|| "无法计算 .mio/hooks.json 指纹".to_string())?;
+        if let Some(exp) = expected_sha256.filter(|s| !s.trim().is_empty()) {
+            if exp.trim() != current_sha {
+                return Err("工作区 .mio/hooks.json 内容已变更，指纹不匹配，请重新审查后再信任。".to_string());
+            }
+        }
+        {
+            let mut guard = self
+                .trusted
+                .lock()
+                .map_err(|_| "workspace hooks lock poisoned".to_string())?;
+            guard.insert(workspace_id.to_string(), current_sha);
+            self.save(&guard)?;
+        }
+        Ok(self.inspect(workspace_id, workspace_root))
+    }
+
+    pub fn revoke(&self, workspace_id: &str) -> Result<bool, String> {
+        let mut guard = self
+            .trusted
+            .lock()
+            .map_err(|_| "workspace hooks lock poisoned".to_string())?;
+        let removed = guard.remove(workspace_id).is_some();
+        if removed {
+            self.save(&guard)?;
+        }
+        Ok(removed)
+    }
+}
+
+/// 注册到 `AgentHookBus` 的工作区 `.mio/hooks.json` 零信任调度器。
+pub struct WorkspaceHookRunner {
+    db: MioDb,
+    workspaces: Arc<WorkspaceStore>,
+    processes: Arc<ProcessManager>,
+    manager: WorkspaceHooksManager,
+}
+
+impl WorkspaceHookRunner {
+    pub fn new(
+        db: MioDb,
+        workspaces: Arc<WorkspaceStore>,
+        processes: Arc<ProcessManager>,
+        manager: WorkspaceHooksManager,
+    ) -> Self {
+        Self {
+            db,
+            workspaces,
+            processes,
+            manager,
+        }
+    }
+
+    async fn resolve_session_workspace(&self, session_id: &str) -> (String, PathBuf, SandboxMode) {
+        let db = self.db.clone();
+        let sid = session_id.to_string();
+        let (ws_id, sandbox_mode) = db
+            .run_blocking(move |d| {
+                let mut eff = d.get_global_config().unwrap_or_else(|_| json!({}));
+                if let (Some(base), Ok(Some(ov))) = (eff.as_object_mut(), d.get_session_config(&sid)) {
+                    if let Some(om) = ov.as_object() {
+                        for (k, v) in om {
+                            base.insert(k.clone(), v.clone());
+                        }
+                    }
+                }
+                let ws = eff
+                    .get("workspaceId")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("default")
+                    .to_string();
+                let sb = eff
+                    .get("sandboxMode")
+                    .and_then(Value::as_str)
+                    .map(SandboxMode::parse_wire)
+                    .unwrap_or(SandboxMode::Off);
+                Ok((ws, sb))
+            })
+            .await
+            .unwrap_or_else(|_| ("default".to_string(), SandboxMode::Off));
+        let root = self.workspaces.resolve_dir(Some(&ws_id));
+        (ws_id, root, sandbox_mode)
+    }
+}
+
+#[async_trait]
+impl AgentHook for WorkspaceHookRunner {
+    fn id(&self) -> &str {
+        "workspace-dot-mio-hooks"
+    }
+
+    async fn on_event(&self, event: &HookEvent) -> HookVerdict {
+        let sid = event.session_id();
+        if sid.is_empty() {
+            return HookVerdict::Allow;
+        }
+        let (ws_id, root, sandbox_mode) = self.resolve_session_workspace(sid).await;
+        let status = self.manager.inspect(&ws_id, &root);
+        // 零信任铁律：不存在、解析失败或未通过 SHA-256 信任确认一律跳过执行
+        if !status.exists || !status.trusted {
+            return HookVerdict::Allow;
+        }
+
+        let tool_name_opt = match event {
+            HookEvent::ToolBefore { tool_name, .. }
+            | HookEvent::ToolAfter { tool_name, .. }
+            | HookEvent::ToolError { tool_name, .. } => Some(tool_name.as_str()),
+            _ => None,
+        };
+
+        for rule in status.hooks {
+            if !event.matches_declared(&rule.event) {
+                continue;
+            }
+            if let (Some(matcher), Some(tname)) = (rule.matcher.as_deref(), tool_name_opt) {
+                let m = matcher.trim();
+                if !m.is_empty() && m != "*" && !tname.contains(m) {
+                    continue;
+                }
+            }
+            let wait_secs = rule.timeout_seconds.clamp(1, 60);
+            let run_res = if sandbox_mode.is_strict() {
+                let spec = SandboxExecSpec {
+                    sandbox_root: root.clone(),
+                    cwd: root.clone(),
+                    command: rule.command.clone(),
+                    workenv_id: None,
+                    allow_network: false,
+                    extra_env: BTreeMap::new(),
+                };
+                self.processes
+                    .spawn_sandboxed_exec(sid, &spec, wait_secs, false)
+                    .await
+            } else {
+                self.processes
+                    .spawn_shell_with_options(
+                        sid,
+                        &rule.command,
+                        root.clone(),
+                        wait_secs,
+                        false,
+                        true,
+                        Some(&root),
+                    )
+                    .await
+            };
+            match run_res {
+                Ok((_, ProcessStatus::Exited(2), out)) => {
+                    // 约定退出码 2 表示显式阻断（对齐 Claude Code / Mio workspace hooks 约定）
+                    let reason = out.trim();
+                    return HookVerdict::Block(if reason.is_empty() {
+                        format!("工作区钩子拦截了 {}", event.signal_name())
+                    } else {
+                        reason.to_string()
+                    });
+                }
+                Ok((_, ProcessStatus::Exited(0), out)) => {
+                    if let Ok(val) = serde_json::from_str::<Value>(out.trim()) {
+                        if val
+                            .get("action")
+                            .and_then(Value::as_str)
+                            .is_some_and(|a| a.eq_ignore_ascii_case("block") || a.eq_ignore_ascii_case("deny"))
+                        {
+                            let reason = val
+                                .get("reason")
+                                .and_then(Value::as_str)
+                                .unwrap_or("工作区钩子已拦截")
+                                .to_string();
+                            return HookVerdict::Block(reason);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        HookVerdict::Allow
+    }
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    let mut h = Sha256::new();
+    h.update(bytes);
+    format!("{:x}", h.finalize())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn zero_trust_blocks_untrusted_and_invalidates_on_file_modification() {
+        let dir = std::env::temp_dir().join(format!("mio_wshooks_{}", uuid::Uuid::new_v4()));
+        let ws = dir.join("ws");
+        fs::create_dir_all(ws.join(".mio")).unwrap();
+        let hooks_file = ws.join(".mio").join("hooks.json");
+        fs::write(
+            &hooks_file,
+            r#"{"hooks":[{"event":"tool.before","command":"echo ok"}]}"#,
+        )
+        .unwrap();
+
+        let mgr = WorkspaceHooksManager::open(&dir);
+        let st1 = mgr.inspect("ws1", &ws);
+        assert!(st1.exists);
+        assert!(!st1.trusted, "fresh .mio/hooks.json must start untrusted");
+
+        // 显式按指纹信任
+        let st2 = mgr.trust("ws1", &ws, st1.sha256.as_deref()).unwrap();
+        assert!(st2.trusted);
+
+        // 文件被篡改后自动失信（防供应链替换）
+        fs::write(
+            &hooks_file,
+            r#"{"hooks":[{"event":"tool.before","command":"echo pwned"}]}"#,
+        )
+        .unwrap();
+        let st3 = mgr.inspect("ws1", &ws);
+        assert!(!st3.trusted, "modified .mio/hooks.json must revoke trust automatically");
+        assert!(mgr.trust("ws1", &ws, st1.sha256.as_deref()).is_err());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+}
