@@ -136,12 +136,7 @@ impl AgentKernel {
 
     /// 停止并回收会话 Actor 后删除会话，避免在飞流式任务继续写回已删除会话。
     pub async fn delete_session_clean(&self, session_id: &str) -> Result<(), String> {
-        self.teardown_session_runtime(session_id).await;
-        let ids = vec![session_id.to_string()];
-        self.db
-            .run_blocking(move |db| db.delete_sessions(&ids))
-            .await
-            .map_err(|e| e.to_string())
+        self.delete_sessions_clean(&[session_id.to_string()]).await
     }
 
     pub async fn delete_sessions_clean(&self, ids: &[String]) -> Result<(), String> {
@@ -149,10 +144,21 @@ impl AgentKernel {
             self.teardown_session_runtime(id).await;
         }
         let owned = ids.to_vec();
-        self.db
+        let res = self
+            .db
             .run_blocking(move |db| db.delete_sessions(&owned))
             .await
-            .map_err(|e| e.to_string())
+            .map_err(|e| e.to_string());
+        if res.is_ok() {
+            for id in ids {
+                self.hooks
+                    .emit(mio_agent::HookEvent::SessionDeleted {
+                        session_id: id.clone(),
+                    })
+                    .await;
+            }
+        }
+        res
     }
 
     async fn teardown_session_runtime(&self, session_id: &str) {
@@ -434,8 +440,7 @@ impl AgentKernel {
             self.hooks.clone(),
             self.mcp_runtime.clone(),
             self.plugins.clone(),
-            self.sandbox.clone(),
-            self.platform.js_sandbox.clone(),
+            self.plugin_runtime.quickjs.clone(),
             self.automations.clone(),
             self.round_auto_tx.clone(),
             self.user_profile.clone(),

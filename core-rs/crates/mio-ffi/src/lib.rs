@@ -134,6 +134,7 @@ impl EmbeddedMioServer {
 
         let actual_port = rt.block_on(async move {
             kernel.spawn_automation_scheduler();
+            kernel.reconcile_plugins();
             let app = build_router(state);
             let listener = tokio::net::TcpListener::bind(addr).await?;
             let bound_port = listener.local_addr()?.port();

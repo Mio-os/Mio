@@ -14,11 +14,11 @@ use mio_model::{
     message_source, ChatMessagePart, PendingMessageDto, RunSource, RunViewDto, ServerEvent,
     SessionSnapshotDto,
 };
-use mio_plugin::{NodeJsSandbox, PluginStore};
+use mio_plugin::{PluginStore, QuickJsPluginRuntime};
 use mio_session::SessionTraceStore;
 use mio_tools::{
-    InteractionHub, JsSandboxBackend, SkillStore, ToolDescriptionStore, ToolRegistry,
-    ToolRevealRegistry, WorkEnvStore, WorkspaceStore,
+    InteractionHub, SkillStore, ToolDescriptionStore, ToolRegistry, ToolRevealRegistry,
+    WorkEnvStore, WorkspaceStore,
 };
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -122,8 +122,7 @@ pub struct SessionActor {
     hooks: AgentHookBus,
     mcp_runtime: McpRuntimeManager,
     plugins: Arc<PluginStore>,
-    sandbox: NodeJsSandbox,
-    platform_sandbox: Option<Arc<dyn JsSandboxBackend>>,
+    quickjs: QuickJsPluginRuntime,
     automations: AutomationStore,
     round_auto_tx: mpsc::UnboundedSender<(String, String)>,
     user_profile: UserProfileStore,
@@ -159,8 +158,7 @@ impl SessionActor {
         hooks: AgentHookBus,
         mcp_runtime: McpRuntimeManager,
         plugins: Arc<PluginStore>,
-        sandbox: NodeJsSandbox,
-        platform_sandbox: Option<Arc<dyn JsSandboxBackend>>,
+        quickjs: QuickJsPluginRuntime,
         automations: AutomationStore,
         round_auto_tx: mpsc::UnboundedSender<(String, String)>,
         user_profile: UserProfileStore,
@@ -192,8 +190,7 @@ impl SessionActor {
             hooks,
             mcp_runtime,
             plugins,
-            sandbox,
-            platform_sandbox,
+            quickjs,
             automations,
             round_auto_tx,
             user_profile,
@@ -513,8 +510,7 @@ impl SessionActor {
             hooks: self.hooks.clone(),
             mcp_runtime: self.mcp_runtime.clone(),
             plugins: self.plugins.clone(),
-            sandbox: self.sandbox.clone(),
-            platform_sandbox: self.platform_sandbox.clone(),
+            quickjs: self.quickjs.clone(),
             user_profile: self.user_profile.clone(),
         };
         let self_tx = self.self_tx.clone();

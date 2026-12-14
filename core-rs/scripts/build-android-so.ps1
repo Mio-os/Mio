@@ -35,6 +35,29 @@ $env:CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER = $clang
 $env:CARGO_TARGET_AARCH64_LINUX_ANDROID_AR = $ar
 $env:CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS = "-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384"
 
+# rquickjs-sys 未预打包 aarch64-linux-android.rs，但其 LP64 AArch64 C ABI 与 linux-gnu / linux-musl 完全一致；
+# 若本机未装 libclang 走 bindgen，则校验 gnu==musl 后自动补齐 aarch64-linux-android.rs 绑定文件。
+$cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $HOME ".cargo" }
+$registrySrc = Join-Path $cargoHome "registry\src"
+if (Test-Path $registrySrc) {
+    Get-ChildItem -Path $registrySrc -Directory | ForEach-Object {
+        Get-ChildItem -Path $_.FullName -Directory -Filter "rquickjs-sys-*" | ForEach-Object {
+            $bDir = Join-Path $_.FullName "src\bindings"
+            $dst = Join-Path $bDir "aarch64-linux-android.rs"
+            $gnu = Join-Path $bDir "aarch64-unknown-linux-gnu.rs"
+            $musl = Join-Path $bDir "aarch64-unknown-linux-musl.rs"
+            if (-not (Test-Path $dst) -and (Test-Path $gnu) -and (Test-Path $musl)) {
+                $h1 = (Get-FileHash $gnu -Algorithm SHA256).Hash
+                $h2 = (Get-FileHash $musl -Algorithm SHA256).Hash
+                if ($h1 -eq $h2) {
+                    Copy-Item -Force $gnu $dst
+                    Write-Host "[mio-android-so] Seeded LP64 AArch64 QuickJS binding: $dst"
+                }
+            }
+        }
+    }
+}
+
 $argsList = @("build", "--manifest-path", (Join-Path $coreRs "Cargo.toml"), "-p", "mio-ffi", "--target", "aarch64-linux-android")
 if ($Profile -eq "release") { $argsList += "--release" }
 

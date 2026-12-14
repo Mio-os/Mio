@@ -404,15 +404,44 @@ impl PluginStore {
         Ok(existed)
     }
 
-    pub fn config_values(&self, id: &str) -> HashMap<String, String> {
-        if validate_plugin_id(id).is_err() {
-            return HashMap::new();
-        }
+    fn raw_config_values(&self, id: &str) -> HashMap<String, String> {
         let path = self.data_root.join(id).join("config.json");
         fs::read_to_string(path)
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default()
+    }
+
+    /// 读取插件生效配置（先铺入 `manifest.settings[].default`，再覆盖用户持久化值，对齐 JVM `PluginConfigRepository`）。
+    pub fn config_values(&self, id: &str) -> HashMap<String, String> {
+        if validate_plugin_id(id).is_err() {
+            return HashMap::new();
+        }
+        let mut out = HashMap::new();
+        if let Ok(raw_manifest) = fs::read_to_string(self.root.join(id).join("manifest.json")) {
+            if let Ok(manifest) = serde_json::from_str::<PluginManifest>(&raw_manifest) {
+                for item in manifest.settings {
+                    let Some(key) = item.get("key").and_then(|v| v.as_str()).map(str::trim) else {
+                        continue;
+                    };
+                    if key.is_empty() {
+                        continue;
+                    }
+                    if let Some(def_val) = item.get("default") {
+                        let def_str = match def_val {
+                            serde_json::Value::String(s) => s.clone(),
+                            serde_json::Value::Null => continue,
+                            other => other.to_string(),
+                        };
+                        out.insert(key.to_string(), def_str);
+                    }
+                }
+            }
+        }
+        for (k, v) in self.raw_config_values(id) {
+            out.insert(k, v);
+        }
+        out
     }
 
     pub fn set_config_value(&self, id: &str, key: &str, value: String) -> Result<(), String> {
@@ -423,7 +452,7 @@ impl PluginStore {
         let _guard = self.config_lock.lock().expect("plugin config lock poisoned");
         let dir = self.data_root.join(id);
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        let mut map = self.config_values(id);
+        let mut map = self.raw_config_values(id);
         map.insert(key.to_string(), value);
         let json = serde_json::to_string_pretty(&map).map_err(|e| e.to_string())?;
         fs::write(dir.join("config.json"), json).map_err(|e| e.to_string())

@@ -23,11 +23,14 @@ pub mod memory_extractor;
 pub mod node_helpers;
 pub mod node_stores;
 pub mod plugin_bridge;
+pub mod plugin_host;
+pub mod plugin_host_helpers;
 pub mod r2_media;
 pub mod runner;
 pub mod schedule_tools;
 pub mod subagent;
 pub mod video_vercel_tools;
+pub mod workspace_hooks;
 
 pub use actor::{SessionActor, SessionCommand, SubmitReply};
 pub use automation::{AutomationStore, CronExpr};
@@ -54,7 +57,7 @@ use mio_knowledge::{
 };
 use mio_llm::{LlmClient, LlmRetryConfig, WireLogObserver};
 use mio_model::{invalidate_scopes, RunViewDto, ServerEvent, TodoItem};
-use mio_plugin::{NodeJsSandbox, PluginStore};
+use mio_plugin::PluginStore;
 use mio_session::SessionTraceStore;
 use mio_tools::{
     build_default_registry_with_observer, register_browser_tools, register_device_tools,
@@ -105,7 +108,7 @@ pub struct AgentKernel {
     creation_profiles: CreationProfileStore,
     mcp_runtime: McpRuntimeManager,
     plugins: Arc<PluginStore>,
-    sandbox: NodeJsSandbox,
+    plugin_runtime: plugin_host::PluginRuntimeBundle,
     tool_descriptions: ToolDescriptionStore,
     web_search: WebSearchStore,
     platform: PlatformAdapters,
@@ -283,7 +286,7 @@ impl AgentKernel {
         let _ = subagents.reconcile_lost_on_startup();
         let automations = AutomationStore::open(db.clone());
         let plugins = Arc::new(PluginStore::open(data_dir.join("plugins")));
-        let sandbox = NodeJsSandbox::default();
+        let plugin_runtime = plugin_host::PluginRuntimeBundle::open(&data_dir, plugins.clone());
         let user_profile = UserProfileStore::open_with_db(&data_dir, db.clone());
         let tool_settings = ToolSettingsStore::open_with_db(&data_dir, db.clone());
         let attachments = AttachmentDocumentStore::open(&data_dir);
@@ -312,11 +315,19 @@ impl AgentKernel {
         let goals = GoalStore::new(events_tx.clone());
 
         let hooks = AgentHookBus::new();
+        hooks.register(Arc::new(plugin_bridge::UnifiedSignalBridge::new(
+            plugin_runtime.daemon.clone(),
+        )));
         hooks.register(Arc::new(plugin_bridge::PluginHookDispatcher::new(
             db.clone(),
             plugins.clone(),
-            sandbox.clone(),
-            platform.js_sandbox.clone(),
+            plugin_runtime.quickjs.clone(),
+        )));
+        hooks.register(Arc::new(workspace_hooks::WorkspaceHookRunner::new(
+            db.clone(),
+            workspaces.clone(),
+            processes.clone(),
+            plugin_runtime.workspace_hooks.clone(),
         )));
         plugin_bridge::attach_hook_observer(&hooks, events_tx.clone(), trace.clone());
 
@@ -475,7 +486,7 @@ impl AgentKernel {
             let u_crep = creation_profiles.clone();
             let u_mcpr = mcp_runtime.clone();
             let u_plug = plugins.clone();
-            let u_sbx = sandbox.clone();
+            let u_prt = plugin_runtime.clone();
             let u_tdesc = tool_descriptions.clone();
             let u_wsearch = web_search.clone();
             let u_plat = platform.clone();
@@ -520,7 +531,7 @@ impl AgentKernel {
                     creation_profiles: u_crep.clone(),
                     mcp_runtime: u_mcpr.clone(),
                     plugins: u_plug.clone(),
-                    sandbox: u_sbx.clone(),
+                    plugin_runtime: u_prt.clone(),
                     tool_descriptions: u_tdesc.clone(),
                     web_search: u_wsearch.clone(),
                     platform: u_plat.clone(),
@@ -534,6 +545,7 @@ impl AgentKernel {
                 })
             })
         };
+        plugin_runtime.bind_upgrader(kernel_upgrader.clone());
         agent_tools::register_agent_and_session_tools(
             &mut registry,
             db.clone(),
@@ -578,7 +590,7 @@ impl AgentKernel {
             creation_profiles,
             mcp_runtime,
             plugins,
-            sandbox,
+            plugin_runtime,
             tool_descriptions,
             web_search,
             platform,
@@ -700,8 +712,28 @@ impl AgentKernel {
         &self.plugins
     }
 
-    pub fn sandbox(&self) -> &NodeJsSandbox {
-        &self.sandbox
+    pub fn plugin_runtime(&self) -> &plugin_host::PluginRuntimeBundle {
+        &self.plugin_runtime
+    }
+
+    pub fn workspace_hooks(&self) -> &workspace_hooks::WorkspaceHooksManager {
+        &self.plugin_runtime.workspace_hooks
+    }
+
+    pub fn reconcile_plugins(&self) {
+        self.plugin_runtime.daemon.reconcile();
+    }
+
+    pub fn stop_plugin(&self, plugin_id: &str) {
+        self.plugin_runtime.daemon.stop_plugin(plugin_id);
+    }
+
+    pub fn restart_plugin(&self, plugin_id: &str) {
+        self.plugin_runtime.daemon.restart_plugin(plugin_id);
+    }
+
+    pub fn events_sender(&self) -> &broadcast::Sender<ServerEvent> {
+        &self.events_tx
     }
 
     pub fn tool_descriptions(&self) -> &ToolDescriptionStore {

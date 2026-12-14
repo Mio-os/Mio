@@ -217,3 +217,31 @@ pub fn apply_scrubbed_env(cmd: &mut tokio::process::Command, sandbox_root: &Path
     cmd.env("MIO_SANDBOX_ROOT", sandbox_root);
     cmd.env("MIO_SANDBOX", mode_tag);
 }
+
+/// 仅在 Windows PowerShell 5.1 遇到 `&&` / `||` 解析失败时附一句精确自纠提示，普通报错零噪音。
+pub fn append_shell_syntax_hint(
+    command: &str,
+    exit_code: i32,
+    output: &str,
+    is_windows_ps5: bool,
+) -> String {
+    if exit_code == 0 || !is_windows_ps5 || (!command.contains("&&") && !command.contains("||")) {
+        return output.to_string();
+    }
+    let low = output.to_ascii_lowercase();
+    let looks_like_ps5_chain_error = low.contains("invalidendofline")
+        || low.contains("parsererror")
+        || low.contains("unexpectedtoken")
+        || low.contains("not a valid statement separator")
+        || output.contains("不是有效语句分隔符")
+        || output.contains("“&&”")
+        || output.contains("'&&'")
+        || output.contains("“||”")
+        || output.contains("'||'");
+    if !looks_like_ps5_chain_error {
+        return output.to_string();
+    }
+    format!(
+        "{output}\n[提示] 当前终端为 Windows PowerShell 5.1，不支持 && / || 串联命令，请改用 ; 分隔（例如 cmd1; if ($?) {{ cmd2 }}）。"
+    )
+}

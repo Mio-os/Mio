@@ -1,0 +1,427 @@
+//! 统一信号灯插件守护调度器（`PluginDaemonRunner`，对齐 JVM `PluginDaemonRunner` + `UnifiedSignalBridge`）：
+//! - 管理所有声明了 `manifest.runtime` 的已启用插件（`onStart` / `onPoll` ≥500ms / `onEvent`）；
+//! - 每插件独立 FIFO 队列严格串行派发事件，防止并发写脏 `mio.kv`，不同插件间完全并行；
+//! - 严格隐私隔离：无 `messages.read` 权限的插件仅接收 `initiated_by_self == true` 的回合/输出信号；
+//!   `ws.*` 仅定向发给所属插件；`session.*` 要求 `sessions.read`/`sessions.write`；
+//!   `custom.*` 广播受最大嵌套深度 4 防环护栏保护。
+
+use crate::host_bridge::has_permission;
+use crate::quickjs_engine::{PluginInvokeOptions, QuickJsPluginRuntime, DEFAULT_TIMEOUT_MS, MAX_TIMEOUT_MS};
+use crate::store::PluginStore;
+use crate::ws_hub::{PluginWebSocketHub, PluginWsEvent};
+use mio_model::InstalledPluginDto;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Map, Value};
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
+
+pub const MAX_CUSTOM_EVENT_DEPTH: u8 = 4;
+pub const MIN_POLL_INTERVAL_MS: u64 = 500;
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginRuntimeSpec {
+    #[serde(default)]
+    pub on_start: Option<String>,
+    #[serde(default)]
+    pub on_poll: Option<String>,
+    #[serde(default)]
+    pub poll_interval_ms: Option<u64>,
+    #[serde(default)]
+    pub on_event: Option<String>,
+    #[serde(default)]
+    pub events: Vec<String>,
+}
+
+/// 统一轻信号事件信封（与 JVM `PluginSignalEvents` 字段语义一致）。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginSignalEvent {
+    pub seq: u64,
+    pub timestamp: i64,
+    pub event: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_plugin_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub initiated_by_plugin_id: Option<String>,
+    #[serde(default)]
+    pub depth: u8,
+    pub payload: Value,
+}
+
+/// 检查信号名是否匹配订阅规则（支持精确灯号、前缀通配如 `turn.*` / `ws.*` / `custom.order.*` 以及 `*`）。
+pub fn matches_signal_pattern(pattern: &str, event_name: &str) -> bool {
+    let p = pattern.trim();
+    if p.is_empty() {
+        return false;
+    }
+    if p == "*" || p == event_name {
+        return true;
+    }
+    if let Some(prefix) = p.strip_suffix(".*") {
+        return event_name == prefix || event_name.starts_with(&format!("{prefix}."));
+    }
+    if let Some(prefix) = p.strip_suffix('*') {
+        return event_name.starts_with(prefix);
+    }
+    false
+}
+
+/// 隐私隔离门禁：决定指定插件是否有权接收某条信号。
+pub fn plugin_can_receive_signal(
+    plugin_id: &str,
+    permissions: &[String],
+    subscriptions: &[String],
+    signal: &PluginSignalEvent,
+) -> bool {
+    if !subscriptions
+        .iter()
+        .any(|pat| matches_signal_pattern(pat, &signal.event))
+    {
+        return false;
+    }
+    if let Some(target) = signal.target_plugin_id.as_deref() {
+        if target != plugin_id {
+            return false;
+        }
+    }
+    if signal.event.starts_with("ws.") {
+        return has_permission(permissions, "ws")
+            && signal.target_plugin_id.as_deref() == Some(plugin_id);
+    }
+    if signal.event.starts_with("session.") {
+        return has_permission(permissions, "sessions.read")
+            || has_permission(permissions, "sessions.write");
+    }
+    if signal.event.starts_with("custom.") {
+        return signal.depth <= MAX_CUSTOM_EVENT_DEPTH;
+    }
+    // 回合/工具/输出信号：未授权 messages.read 时仅接收本插件发起的请求信号
+    let initiated_by_self = signal.initiated_by_plugin_id.as_deref() == Some(plugin_id);
+    if !initiated_by_self && !has_permission(permissions, "messages.read") {
+        return false;
+    }
+    true
+}
+
+struct RunningPluginWorker {
+    cancel: CancellationToken,
+    event_tx: mpsc::UnboundedSender<PluginSignalEvent>,
+    permissions: Vec<String>,
+    subscriptions: Vec<String>,
+}
+
+/// 插件后台守护与事件队列总控器。
+#[derive(Clone)]
+pub struct PluginDaemonRunner {
+    store: Arc<PluginStore>,
+    runtime: QuickJsPluginRuntime,
+    ws_hub: PluginWebSocketHub,
+    workers: Arc<Mutex<HashMap<String, RunningPluginWorker>>>,
+    ws_rx_slot: Arc<Mutex<Option<mpsc::UnboundedReceiver<PluginWsEvent>>>>,
+    seq: Arc<AtomicU64>,
+}
+
+impl PluginDaemonRunner {
+    pub fn new(
+        store: Arc<PluginStore>,
+        runtime: QuickJsPluginRuntime,
+        ws_hub: PluginWebSocketHub,
+    ) -> Self {
+        let (ws_tx, ws_rx) = mpsc::unbounded_channel::<PluginWsEvent>();
+        ws_hub.set_event_sink(ws_tx);
+        let runner = Self {
+            store,
+            runtime,
+            ws_hub,
+            workers: Arc::new(Mutex::new(HashMap::new())),
+            ws_rx_slot: Arc::new(Mutex::new(Some(ws_rx))),
+            seq: Arc::new(AtomicU64::new(1)),
+        };
+        runner.ensure_ws_forwarder();
+        runner
+    }
+
+    fn ensure_ws_forwarder(&self) {
+        let Ok(handle) = tokio::runtime::Handle::try_current() else {
+            return;
+        };
+        let maybe_rx = self
+            .ws_rx_slot
+            .lock()
+            .expect("plugin daemon ws_rx lock poisoned")
+            .take();
+        if let Some(mut ws_rx) = maybe_rx {
+            let r_clone = self.clone();
+            handle.spawn(async move {
+                while let Some(ev) = ws_rx.recv().await {
+                    r_clone.publish_ws_event(ev);
+                }
+            });
+        }
+    }
+
+    pub fn ws_hub(&self) -> &PluginWebSocketHub {
+        &self.ws_hub
+    }
+
+    fn next_seq(&self) -> u64 {
+        self.seq.fetch_add(1, Ordering::Relaxed)
+    }
+
+    fn now_ms() -> i64 {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(0)
+    }
+
+    /// 广播统一信号灯事件至所有匹配且通过隐私隔离门禁的插件 FIFO 队列。
+    pub fn publish_signal(
+        &self,
+        event_name: impl Into<String>,
+        payload: Value,
+        initiated_by_plugin_id: Option<String>,
+        target_plugin_id: Option<String>,
+        depth: u8,
+    ) -> Result<u64, String> {
+        let ev_name = event_name.into();
+        if ev_name.starts_with("custom.") && depth > MAX_CUSTOM_EVENT_DEPTH {
+            return Err(format!(
+                "custom.* 事件嵌套深度超过上限（{MAX_CUSTOM_EVENT_DEPTH}），已阻断防环"
+            ));
+        }
+        let seq = self.next_seq();
+        let signal = PluginSignalEvent {
+            seq,
+            timestamp: Self::now_ms(),
+            event: ev_name,
+            target_plugin_id,
+            initiated_by_plugin_id,
+            depth,
+            payload,
+        };
+        let guard = self.workers.lock().expect("plugin daemon lock poisoned");
+        for (pid, worker) in guard.iter() {
+            if plugin_can_receive_signal(pid, &worker.permissions, &worker.subscriptions, &signal) {
+                let _ = worker.event_tx.send(signal.clone());
+            }
+        }
+        Ok(seq)
+    }
+
+    fn publish_ws_event(&self, ev: PluginWsEvent) {
+        let _ = self.publish_signal(
+            ev.event_name,
+            ev.payload,
+            Some(ev.plugin_id.clone()),
+            Some(ev.plugin_id),
+            0,
+        );
+    }
+
+    /// 同步所有已安装插件的守护工作协程：启动新启用且声明 `runtime` 的插件，停止已停用/卸载的插件。
+    pub fn reconcile(&self) {
+        self.ensure_ws_forwarder();
+        let installed = self.store.list();
+        let mut desired: HashMap<String, (InstalledPluginDto, PluginRuntimeSpec)> = HashMap::new();
+        for p in installed {
+            if !p.enabled {
+                continue;
+            }
+            let Some(ref m) = p.manifest else {
+                continue;
+            };
+            if !has_permission(&m.permissions, "runtime") {
+                continue;
+            }
+            let Some(ref rt_val) = m.runtime else {
+                continue;
+            };
+            if let Ok(spec) = serde_json::from_value::<PluginRuntimeSpec>(rt_val.clone()) {
+                desired.insert(m.id.clone(), (p, spec));
+            }
+        }
+
+        let to_stop: Vec<String> = {
+            let guard = self.workers.lock().expect("plugin daemon lock poisoned");
+            guard
+                .keys()
+                .filter(|pid| !desired.contains_key(*pid))
+                .cloned()
+                .collect()
+        };
+        for pid in to_stop {
+            self.stop_plugin(&pid);
+        }
+
+        for (pid, (plugin, spec)) in desired {
+            let already_running = self
+                .workers
+                .lock()
+                .expect("plugin daemon lock poisoned")
+                .contains_key(&pid);
+            if !already_running {
+                self.start_plugin(plugin, spec);
+            }
+        }
+    }
+
+    pub fn stop_plugin(&self, plugin_id: &str) {
+        let removed = self
+            .workers
+            .lock()
+            .expect("plugin daemon lock poisoned")
+            .remove(plugin_id);
+        if let Some(worker) = removed {
+            worker.cancel.cancel();
+        }
+        self.ws_hub.disconnect_all(plugin_id);
+        self.runtime.evict(plugin_id);
+    }
+
+    pub fn restart_plugin(&self, plugin_id: &str) {
+        self.stop_plugin(plugin_id);
+        self.reconcile();
+    }
+
+    fn start_plugin(&self, plugin: InstalledPluginDto, spec: PluginRuntimeSpec) {
+        let Some(manifest) = plugin.manifest.clone() else {
+            return;
+        };
+        let pid = manifest.id.clone();
+        let perms = manifest.permissions.clone();
+        let entry = manifest.entry.clone();
+        let dir = PathBuf::from(&plugin.dir_path);
+        let cancel = CancellationToken::new();
+        let (event_tx, mut event_rx) = mpsc::unbounded_channel::<PluginSignalEvent>();
+
+        {
+            let mut guard = self.workers.lock().expect("plugin daemon lock poisoned");
+            guard.insert(
+                pid.clone(),
+                RunningPluginWorker {
+                    cancel: cancel.clone(),
+                    event_tx,
+                    permissions: perms.clone(),
+                    subscriptions: spec.events.clone(),
+                },
+            );
+        }
+
+        let store = Arc::clone(&self.store);
+        let runtime = self.runtime.clone();
+        let cancel_worker = cancel.clone();
+
+        tokio::spawn(async move {
+            let invoke_once = |handler: String, args: Map<String, Value>, timeout_ms: u64| {
+                let store_c = Arc::clone(&store);
+                let runtime_c = runtime.clone();
+                let pid_c = pid.clone();
+                let perms_c = perms.clone();
+                let dir_c = dir.clone();
+                let entry_c = entry.clone();
+                let cancel_c = cancel_worker.clone();
+                async move {
+                    let cfg = serde_json::to_value(store_c.config_values(&pid_c))
+                        .unwrap_or(Value::Object(Map::new()));
+                    let opts = PluginInvokeOptions {
+                        plugin_id: pid_c.clone(),
+                        permissions: perms_c,
+                        timeout_ms,
+                        cancel: cancel_c,
+                    };
+                    store_c.record_runtime_activity(
+                        &pid_c,
+                        "RUNNING",
+                        format!("runtime:{handler}"),
+                        Self::now_ms(),
+                    );
+                    let res = runtime_c
+                        .invoke_handler_with_options(&dir_c, &entry_c, &handler, &args, &cfg, &opts)
+                        .await;
+                    match &res {
+                        Ok(_) => store_c.record_runtime_activity(
+                            &pid_c,
+                            "IDLE",
+                            format!("完成 runtime:{handler}"),
+                            Self::now_ms(),
+                        ),
+                        Err(e) => store_c.record_runtime_activity(
+                            &pid_c,
+                            "ERROR",
+                            e.chars().take(200).collect::<String>(),
+                            Self::now_ms(),
+                        ),
+                    }
+                    res
+                }
+            };
+
+            if let Some(ref on_start) = spec.on_start {
+                if !on_start.trim().is_empty() {
+                    let _ = invoke_once(on_start.clone(), Map::new(), DEFAULT_TIMEOUT_MS).await;
+                }
+            }
+
+            let poll_interval = spec
+                .on_poll
+                .as_deref()
+                .filter(|s| !s.trim().is_empty())
+                .map(|_| Duration::from_millis(spec.poll_interval_ms.unwrap_or(5000).max(MIN_POLL_INTERVAL_MS)));
+
+            let mut poll_ticker = poll_interval.map(tokio::time::interval);
+            if let Some(ref mut t) = poll_ticker {
+                t.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+                t.tick().await; // 跳过首拍，避免与 onStart 重叠
+            }
+
+            loop {
+                tokio::select! {
+                    _ = cancel_worker.cancelled() => break,
+                    maybe_sig = event_rx.recv() => {
+                        let Some(sig) = maybe_sig else { break; };
+                        if let Some(ref on_event) = spec.on_event {
+                            if !on_event.trim().is_empty() {
+                                let mut ev_args = Map::new();
+                                ev_args.insert("seq".into(), json!(sig.seq));
+                                ev_args.insert("timestamp".into(), json!(sig.timestamp));
+                                ev_args.insert("event".into(), json!(sig.event));
+                                ev_args.insert("type".into(), json!(sig.event));
+                                ev_args.insert("payload".into(), sig.payload.clone());
+                                if let Value::Object(pm) = sig.payload {
+                                    for (k, v) in pm {
+                                        ev_args.entry(k).or_insert(v);
+                                    }
+                                }
+                                // 带成品的 output.ready 上限 300s，其余普通事件 35s
+                                let timeout_ms = if sig.event == "output.ready" {
+                                    MAX_TIMEOUT_MS
+                                } else {
+                                    DEFAULT_TIMEOUT_MS
+                                };
+                                let _ = invoke_once(on_event.clone(), ev_args, timeout_ms).await;
+                            }
+                        }
+                    }
+                    _ = async {
+                        if let Some(ref mut t) = poll_ticker {
+                            t.tick().await;
+                        } else {
+                            std::future::pending::<()>().await;
+                        }
+                    } => {
+                        if let Some(ref on_poll) = spec.on_poll {
+                            let _ = invoke_once(on_poll.clone(), Map::new(), DEFAULT_TIMEOUT_MS).await;
+                        }
+                    }
+                }
+            }
+        });
+    }
+}

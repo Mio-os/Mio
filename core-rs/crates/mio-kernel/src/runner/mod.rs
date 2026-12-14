@@ -23,11 +23,11 @@ use mio_model::{
     flow_modules, flow_phase, flow_ports, invalidate_scopes, message_source, ChatMessagePart,
     GenerationStats, LiveViewDto, ServerEvent, WireTokenUsage,
 };
-use mio_plugin::{NodeJsSandbox, PluginStore};
+use mio_plugin::{PluginStore, QuickJsPluginRuntime};
 use mio_session::{FlowMeta, SessionTraceStore};
 use mio_tools::{
-    InteractionHub, JsSandboxBackend, SkillStore, ToolDescriptionStore, ToolRegistry,
-    ToolRevealRegistry, WorkEnvStore, WorkspaceStore,
+    InteractionHub, SkillStore, ToolDescriptionStore, ToolRegistry, ToolRevealRegistry,
+    WorkEnvStore, WorkspaceStore,
 };
 use ports::DbChatPorts;
 use target::resolve_turn_target;
@@ -98,8 +98,7 @@ pub struct ChatTurnRunner {
     pub hooks: AgentHookBus,
     pub mcp_runtime: McpRuntimeManager,
     pub plugins: Arc<PluginStore>,
-    pub sandbox: NodeJsSandbox,
-    pub platform_sandbox: Option<Arc<dyn JsSandboxBackend>>,
+    pub quickjs: QuickJsPluginRuntime,
     pub user_profile: UserProfileStore,
 }
 
@@ -332,8 +331,7 @@ impl ChatTurnRunner {
             hooks: self.hooks.clone(),
             mcp_runtime: self.mcp_runtime.clone(),
             plugins: self.plugins.clone(),
-            sandbox: self.sandbox.clone(),
-            platform_sandbox: self.platform_sandbox.clone(),
+            quickjs: self.quickjs.clone(),
             user_profile: self.user_profile.clone(),
             local_tools: resolved.local_tools.clone(),
             knowledge_base_id: resolved.knowledge_base_id.clone(),
@@ -497,6 +495,13 @@ impl ChatTurnRunner {
                     reply_id: Some(reply_id),
                     message: Some(msg.clone()),
                 });
+                self.hooks
+                    .emit(HookEvent::TurnError {
+                        session_id: session_id.clone(),
+                        run_id: run_id.clone(),
+                        error: msg.clone(),
+                    })
+                    .await;
                 self.hooks
                     .emit(HookEvent::TurnAfter {
                         session_id,

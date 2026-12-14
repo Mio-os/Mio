@@ -475,6 +475,27 @@ impl DbChatPorts {
             "EOF",
             None,
         );
+        self.hooks
+            .emit(HookEvent::RequestAfter {
+                session_id: self.spec.session_id.clone(),
+                run_id: self.spec.run_id.clone(),
+                step,
+                model_id: self.model.wire_id.clone(),
+                text_chars: step_text.len(),
+                tool_calls: step_calls.len(),
+            })
+            .await;
+        if self.parent_session_id.is_none() && !step_text.trim().is_empty() {
+            self.hooks
+                .emit(HookEvent::OutputReady {
+                    session_id: self.spec.session_id.clone(),
+                    run_id: self.spec.run_id.clone(),
+                    output_id: Uuid::new_v4().to_string(),
+                    text: step_text.clone(),
+                    artifacts: json!([]),
+                })
+                .await;
+        }
 
         Ok(AgentStepResult {
             text: step_text,
