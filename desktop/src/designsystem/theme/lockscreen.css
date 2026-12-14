@@ -56,31 +56,31 @@
   opacity: 0.28;
 }
 
-/* 第一态：竖向全圆角毛玻璃胶囊（同心圆几何） */
+/* 第一态：修长竖向全圆角毛玻璃胶囊（严格同心圆几何，比例 ~1:2.2） */
 .mio-lock-capsule {
   position: relative;
   z-index: 10;
-  width: min(260px, calc(100vw - 44px));
-  min-height: 448px;
+  width: min(214px, calc(100vw - 56px));
+  min-height: 468px;
   border-radius: 9999px;
-  padding: 15px 15px 28px;
+  padding: 12px 12px 26px;
   display: flex;
   flex-direction: column;
   align-items: center;
   background: linear-gradient(
     180deg,
-    color-mix(in srgb, var(--mio-surface) 58%, transparent) 0%,
-    color-mix(in srgb, var(--mio-surface) 38%, transparent) 52%,
-    color-mix(in srgb, var(--mio-surface) 54%, transparent) 100%
+    color-mix(in srgb, var(--mio-surface) 48%, transparent) 0%,
+    color-mix(in srgb, var(--mio-surface) 28%, transparent) 50%,
+    color-mix(in srgb, var(--mio-surface) 44%, transparent) 100%
   );
-  backdrop-filter: blur(28px) saturate(165%);
-  -webkit-backdrop-filter: blur(28px) saturate(165%);
-  border: 1px solid color-mix(in srgb, var(--mio-surface) 64%, var(--mio-border) 36%);
+  backdrop-filter: blur(32px) saturate(175%);
+  -webkit-backdrop-filter: blur(32px) saturate(175%);
+  border: 1px solid color-mix(in srgb, var(--mio-surface) 58%, var(--mio-border) 42%);
   box-shadow:
-    inset 0 1px 1px color-mix(in srgb, var(--mio-surface) 78%, transparent),
-    inset 0 -1px 1px color-mix(in srgb, var(--mio-text) 6%, transparent),
-    0 24px 60px -18px color-mix(in srgb, var(--mio-text) 20%, transparent),
-    0 6px 20px -8px color-mix(in srgb, var(--mio-text) 10%, transparent);
+    inset 0 1px 1px color-mix(in srgb, var(--mio-surface) 74%, transparent),
+    inset 0 -1px 1px color-mix(in srgb, var(--mio-text) 5%, transparent),
+    0 24px 60px -18px color-mix(in srgb, var(--mio-text) 18%, transparent),
+    0 6px 20px -8px color-mix(in srgb, var(--mio-text) 8%, transparent);
   transition:
     transform 260ms cubic-bezier(0.23, 1, 0.32, 1),
     opacity 220ms ease,
@@ -90,15 +90,15 @@
 :root[data-mode="dark"] .mio-lock-capsule {
   background: linear-gradient(
     180deg,
-    color-mix(in srgb, var(--mio-surface) 66%, transparent) 0%,
-    color-mix(in srgb, var(--mio-surface) 44%, transparent) 52%,
-    color-mix(in srgb, var(--mio-surface) 62%, transparent) 100%
+    color-mix(in srgb, var(--mio-surface) 52%, transparent) 0%,
+    color-mix(in srgb, var(--mio-surface) 30%, transparent) 52%,
+    color-mix(in srgb, var(--mio-surface) 48%, transparent) 100%
   );
-  border-color: color-mix(in srgb, var(--mio-border) 74%, transparent);
+  border-color: color-mix(in srgb, var(--mio-border) 64%, transparent);
   box-shadow:
     inset 0 1px 0.5px color-mix(in srgb, var(--mio-text) 14%, transparent),
-    0 28px 68px -18px rgba(0, 0, 0, 0.56),
-    0 8px 24px -8px rgba(0, 0, 0, 0.36);
+    0 28px 68px -18px rgba(0, 0, 0, 0.52),
+    0 8px 24px -8px rgba(0, 0, 0, 0.32);
 }
 
 .mio-lock-capsule[data-recessed="true"] {
@@ -131,17 +131,17 @@
   border-color: color-mix(in srgb, var(--mio-text) 16%, transparent);
 }
 
-/* 底部高对比主胶囊按钮（替代参考图底部按钮位置，严格跟随主题前背景反转） */
+/* 底部高对比主胶囊按钮（修长精巧比例，与竖胶囊底部圆弧保持舒适留白） */
 .mio-lock-cta {
-  height: 44px;
-  min-width: 172px;
-  padding: 0 24px;
+  height: 40px;
+  min-width: 148px;
+  padding: 0 22px;
   border-radius: 9999px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  font-size: 13.5px;
+  gap: 7px;
+  font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.02em;
   background: var(--mio-text);
