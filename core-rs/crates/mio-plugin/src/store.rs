@@ -19,6 +19,7 @@ pub struct PluginStore {
     state_lock: Mutex<HashMap<String, bool>>,
     ui_state_lock: Mutex<HashMap<String, bool>>,
     runtime_lock: Mutex<HashMap<String, PluginRuntimeStatusDto>>,
+    config_lock: Mutex<()>,
 }
 
 impl PluginStore {
@@ -39,6 +40,7 @@ impl PluginStore {
             state_lock: Mutex::new(enabled_map),
             ui_state_lock: Mutex::new(ui_enabled_map),
             runtime_lock: Mutex::new(HashMap::new()),
+            config_lock: Mutex::new(()),
         }
     }
 
@@ -140,14 +142,24 @@ impl PluginStore {
             if pid.is_empty() {
                 continue;
             }
-            let status = tracked.get(&pid).cloned().unwrap_or_else(|| {
+            let status = if !p.enabled {
                 PluginRuntimeStatusDto {
                     plugin_id: pid.clone(),
-                    state: if p.enabled { "IDLE" } else { "DISABLED" }.to_string(),
+                    state: "DISABLED".to_string(),
                     detail: String::new(),
-                    last_activity_at: 0,
+                    last_activity_at: tracked.get(&pid).map(|t| t.last_activity_at).unwrap_or(0),
                 }
-            });
+            } else {
+                tracked
+                    .get(&pid)
+                    .cloned()
+                    .unwrap_or_else(|| PluginRuntimeStatusDto {
+                        plugin_id: pid.clone(),
+                        state: "IDLE".to_string(),
+                        detail: String::new(),
+                        last_activity_at: 0,
+                    })
+            };
             map.insert(pid, status);
         }
         map
@@ -200,20 +212,27 @@ impl PluginStore {
         let stage_dir = self.staging_root.join(Uuid::new_v4().to_string());
         fs::create_dir_all(&stage_dir).map_err(|e| e.to_string())?;
 
-        for i in 0..archive.len() {
-            let mut file = archive.by_index(i).map_err(|e| e.to_string())?;
-            let rel = file.name().to_string();
-            let dest = safe_join(&stage_dir, &rel)?;
-            if file.is_dir() {
-                fs::create_dir_all(&dest).map_err(|e| e.to_string())?;
-            } else {
-                if let Some(parent) = dest.parent() {
-                    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        let extract_res = (|| -> Result<(), String> {
+            for i in 0..archive.len() {
+                let mut file = archive.by_index(i).map_err(|e| e.to_string())?;
+                let rel = file.name().to_string();
+                let dest = safe_join(&stage_dir, &rel)?;
+                if file.is_dir() {
+                    fs::create_dir_all(&dest).map_err(|e| e.to_string())?;
+                } else {
+                    if let Some(parent) = dest.parent() {
+                        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+                    }
+                    let mut buf = Vec::new();
+                    file.read_to_end(&mut buf).map_err(|e| e.to_string())?;
+                    fs::write(&dest, &buf).map_err(|e| e.to_string())?;
                 }
-                let mut buf = Vec::new();
-                file.read_to_end(&mut buf).map_err(|e| e.to_string())?;
-                fs::write(&dest, &buf).map_err(|e| e.to_string())?;
             }
+            Ok(())
+        })();
+        if let Err(e) = extract_res {
+            let _ = fs::remove_dir_all(&stage_dir);
+            return Err(e);
         }
 
         let (manifest, manifest_json) = match read_manifest_from_dir(&stage_dir) {
@@ -293,10 +312,26 @@ impl PluginStore {
             }
         }
 
-        if target_dir.exists() {
-            fs::remove_dir_all(&target_dir).map_err(|e| e.to_string())?;
+        // 先拷贝到同目录临时 .installing 目录，成功后再替换目标，杜绝源目标相同或拷贝半途失败时删毁插件
+        let install_tmp = self.staging_root.join(format!(".install_{}", Uuid::new_v4()));
+        if let Err(e) = copy_dir_recursive(&canon_target, &install_tmp) {
+            let _ = fs::remove_dir_all(&install_tmp);
+            return Err(e);
         }
-        copy_dir_recursive(&canon_target, &target_dir)?;
+        if target_dir.exists() {
+            if let Err(e) = fs::remove_dir_all(&target_dir) {
+                let _ = fs::remove_dir_all(&install_tmp);
+                return Err(e.to_string());
+            }
+        }
+        if let Err(e) = fs::rename(&install_tmp, &target_dir).or_else(|_| {
+            copy_dir_recursive(&install_tmp, &target_dir)?;
+            let _ = fs::remove_dir_all(&install_tmp);
+            Ok::<(), String>(())
+        }) {
+            let _ = fs::remove_dir_all(&install_tmp);
+            return Err(e);
+        }
         if remove_source {
             // 仅允许清理 staging_root 下的暂存目录，严防任意宿主机路径被删
             self.cancel_staged(&canon_target);
@@ -307,6 +342,10 @@ impl PluginStore {
             guard.insert(manifest.id.clone(), true);
             save_bool_map(&self.root.join("enabled.json"), &guard);
         }
+        let ui_enabled = {
+            let uig = self.ui_state_lock.lock().expect("plugin ui lock poisoned");
+            *uig.get(&manifest.id).unwrap_or(&true)
+        };
         let script = fs::read_to_string(target_dir.join(&manifest.entry)).unwrap_or_default();
         let skill_names = scan_plugin_skills(&target_dir);
 
@@ -316,7 +355,7 @@ impl PluginStore {
             enabled: true,
             dir_path: target_dir.to_string_lossy().to_string(),
             skill_names,
-            ui_enabled: true,
+            ui_enabled,
             manifest: Some(manifest),
             risk: Some(risk),
         })
@@ -359,6 +398,9 @@ impl PluginStore {
         let mut uig = self.ui_state_lock.lock().expect("plugin ui lock poisoned");
         uig.remove(id);
         save_bool_map(&self.root.join("ui_enabled.json"), &uig);
+        if let Ok(mut rt) = self.runtime_lock.lock() {
+            rt.remove(id);
+        }
         Ok(existed)
     }
 
@@ -375,6 +417,10 @@ impl PluginStore {
 
     pub fn set_config_value(&self, id: &str, key: &str, value: String) -> Result<(), String> {
         validate_plugin_id(id)?;
+        if !self.root.join(id).is_dir() {
+            return Err(format!("插件 '{id}' 不存在。"));
+        }
+        let _guard = self.config_lock.lock().expect("plugin config lock poisoned");
         let dir = self.data_root.join(id);
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let mut map = self.config_values(id);
@@ -463,7 +509,16 @@ fn save_bool_map(path: &Path, map: &HashMap<String, bool>) {
 
 fn validate_plugin_id(id: &str) -> Result<(), String> {
     let t = id.trim();
-    if t.is_empty() || t == "." || t == ".." || t.contains('/') || t.contains('\\') || t.contains("..") {
+    if t.is_empty()
+        || t == "."
+        || t == ".."
+        || t.starts_with('.')
+        || t.contains('/')
+        || t.contains('\\')
+        || t.contains("..")
+        || t.contains(':')
+        || t.contains('\0')
+    {
         return Err("非法插件 ID".to_string());
     }
     Ok(())

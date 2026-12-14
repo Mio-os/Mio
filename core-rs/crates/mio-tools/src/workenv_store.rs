@@ -216,13 +216,19 @@ impl WorkEnvStore {
     }
 
     pub fn rename(&self, id: &str, name: &str) -> Result<bool, String> {
+        let trimmed = name.trim();
+        if trimmed.is_empty() {
+            return Err("工作环境名称不能为空".to_string());
+        }
         let mut g = self.state.lock().expect("workenv lock poisoned");
-        let Some(meta) = g.get_mut(id) else {
+        let Some(existing) = g.get(id) else {
             return Ok(false);
         };
-        meta.name = name.trim().to_string();
-        meta.updated_at = now_ms();
-        write_meta_atomic(&self.root.join(id).join("meta.json"), meta)?;
+        let mut next = existing.clone();
+        next.name = trimmed.to_string();
+        next.updated_at = now_ms();
+        write_meta_atomic(&self.root.join(id).join("meta.json"), &next)?;
+        g.insert(id.to_string(), next);
         Ok(true)
     }
 
@@ -249,13 +255,15 @@ impl WorkEnvStore {
 
     pub fn set_extension(&self, id: &str, ext: WorkEnvExtension) -> Result<bool, String> {
         let mut g = self.state.lock().expect("workenv lock poisoned");
-        let Some(meta) = g.get_mut(id) else {
+        let Some(existing) = g.get(id) else {
             return Ok(false);
         };
-        meta.ext_global = ext.global;
-        meta.ext_native_shell = ext.native_shell;
-        meta.updated_at = now_ms();
-        write_meta_atomic(&self.root.join(id).join("meta.json"), meta)?;
+        let mut next = existing.clone();
+        next.ext_global = ext.global;
+        next.ext_native_shell = ext.native_shell;
+        next.updated_at = now_ms();
+        write_meta_atomic(&self.root.join(id).join("meta.json"), &next)?;
+        g.insert(id.to_string(), next);
         Ok(true)
     }
 
@@ -274,21 +282,32 @@ impl WorkEnvStore {
         Some(p)
     }
 
-    pub fn resolve_work_directory(&self, id: &str, raw_path: &str) -> String {
-        let base = self
-            .root_dir(id)
-            .unwrap_or_else(|| self.default_dir.clone());
+    pub fn resolve_work_directory(&self, id: &str, raw_path: &str) -> Option<String> {
+        let base = self.root_dir(id)?;
         let trimmed = raw_path.trim();
         if trimmed.is_empty() {
-            return base.to_string_lossy().to_string();
+            return Some(base.to_string_lossy().to_string());
         }
+        let is_direct = self
+            .get(id)
+            .map(|e| matches!(e.kind, WorkEnvKind::HostDirect))
+            .unwrap_or(false);
         let cand = Path::new(trimmed);
         let resolved = if cand.is_absolute() {
-            cand.to_path_buf()
+            if !is_direct {
+                let canon_base = fs::canonicalize(&base).unwrap_or_else(|_| base.clone());
+                let canon_cand = fs::canonicalize(cand).ok()?;
+                if !canon_cand.starts_with(&canon_base) {
+                    return None;
+                }
+                canon_cand
+            } else {
+                cand.to_path_buf()
+            }
         } else {
-            resolve_safe_path(&base, trimmed).unwrap_or_else(|_| base.clone())
+            resolve_safe_path(&base, trimmed).ok()?
         };
-        resolved.to_string_lossy().to_string()
+        Some(resolved.to_string_lossy().to_string())
     }
 
     pub fn capabilities(&self) -> WorkEnvCapability {
@@ -380,27 +399,33 @@ impl WorkEnvStore {
     }
 
     pub fn read_text(&self, id: &str, rel_path: &str, max_bytes: usize) -> Option<WorkEnvFileText> {
+        use std::io::Read;
         let root = self.root_dir(id)?;
         let target = resolve_safe_path(&root, rel_path).ok()?;
-        if !target.is_file() {
+        let meta = fs::metadata(&target).ok()?;
+        if !meta.is_file() {
             return None;
         }
-        let raw = fs::read(&target).ok()?;
-        let total_bytes = raw.len() as i64;
-        let cap = max_bytes.max(1024);
-        let truncated = raw.len() > cap;
-        let slice = if truncated { &raw[..cap] } else { &raw[..] };
-        let is_binary = looks_binary(slice);
-        if is_binary {
+        let total_bytes = meta.len() as i64;
+        let cap = max_bytes.max(1);
+        let file = fs::File::open(&target).ok()?;
+        let mut buf = Vec::new();
+        file.take((cap as u64).saturating_add(1))
+            .read_to_end(&mut buf)
+            .ok()?;
+        let truncated = buf.len() > cap;
+        let raw_slice = if truncated { &buf[..cap] } else { &buf[..] };
+        if looks_binary(raw_slice) {
             return Some(WorkEnvFileText {
                 text: String::new(),
-                truncated,
+                truncated: false,
                 total_bytes,
                 binary: true,
                 encoding: "BINARY".to_string(),
             });
         }
-        let text = String::from_utf8_lossy(slice).to_string();
+        let aligned = trim_incomplete_utf8_tail(raw_slice);
+        let text = String::from_utf8_lossy(aligned).to_string();
         Some(WorkEnvFileText {
             text,
             truncated,
@@ -436,7 +461,14 @@ impl WorkEnvStore {
             return false;
         };
         let clean = name.trim();
-        if clean.is_empty() || clean.contains('/') || clean.contains('\\') || clean == ".." {
+        if clean.is_empty()
+            || clean == "."
+            || clean == ".."
+            || clean.contains('/')
+            || clean.contains('\\')
+            || clean.contains(':')
+            || clean.contains('\0')
+        {
             return false;
         }
         let joined = if rel_dir.trim().is_empty() {
@@ -447,36 +479,73 @@ impl WorkEnvStore {
         let Ok(target) = resolve_safe_path(&root, &joined) else {
             return false;
         };
+        if target == root || fs::symlink_metadata(&target).is_ok() {
+            return false;
+        }
         if is_directory {
             fs::create_dir_all(target).is_ok()
         } else {
             if let Some(p) = target.parent() {
-                let _ = fs::create_dir_all(p);
+                if fs::create_dir_all(p).is_err() {
+                    return false;
+                }
             }
-            fs::write(target, b"").is_ok()
+            fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(target)
+                .is_ok()
         }
     }
 
     pub fn import_file(&self, id: &str, rel_dir: &str, name: &str, bytes: &[u8]) -> Option<String> {
         let root = self.root_dir(id)?;
-        let clean = Path::new(name)
-            .file_name()
-            .and_then(|s| s.to_str())?
-            .trim();
-        if clean.is_empty() {
+        let raw_name = name.trim();
+        if raw_name.is_empty()
+            || raw_name == "."
+            || raw_name == ".."
+            || raw_name.contains('/')
+            || raw_name.contains('\\')
+            || raw_name.contains(':')
+            || raw_name.contains('\0')
+        {
             return None;
         }
-        let joined = if rel_dir.trim().is_empty() {
-            clean.to_string()
+        let dir_prefix = rel_dir.trim().trim_matches('/');
+        let parent_dir = if dir_prefix.is_empty() {
+            root.clone()
         } else {
-            format!("{}/{}", rel_dir.trim_end_matches('/'), clean)
+            resolve_safe_path(&root, dir_prefix).ok()?
         };
-        let target = resolve_safe_path(&root, &joined).ok()?;
-        if let Some(p) = target.parent() {
-            fs::create_dir_all(p).ok()?;
+        fs::create_dir_all(&parent_dir).ok()?;
+
+        // 若目标已存在则自动去重命名（foo.txt -> foo (1).txt），避免静默覆盖已有文件
+        let (stem, ext) = match raw_name.rsplit_once('.') {
+            Some((s, e)) if !s.is_empty() => (s, Some(e)),
+            _ => (raw_name, None),
+        };
+        let mut final_name = raw_name.to_string();
+        let mut idx = 1u32;
+        loop {
+            let candidate_rel = if dir_prefix.is_empty() {
+                final_name.clone()
+            } else {
+                format!("{dir_prefix}/{final_name}")
+            };
+            let target = resolve_safe_path(&root, &candidate_rel).ok()?;
+            if fs::symlink_metadata(&target).is_err() {
+                fs::write(&target, bytes).ok()?;
+                return Some(candidate_rel);
+            }
+            final_name = match ext {
+                Some(e) => format!("{stem} ({idx}).{e}"),
+                None => format!("{stem} ({idx})"),
+            };
+            idx = idx.saturating_add(1);
+            if idx > 9999 {
+                return None;
+            }
         }
-        fs::write(&target, bytes).ok()?;
-        Some(target.to_string_lossy().to_string())
     }
 
     pub fn delete_file(&self, id: &str, rel_path: &str) -> bool {
@@ -489,10 +558,13 @@ impl WorkEnvStore {
         let Ok(target) = resolve_safe_path(&root, rel_path) else {
             return false;
         };
-        if target == root || !target.exists() {
+        let Ok(meta) = fs::symlink_metadata(&target) else {
+            return false;
+        };
+        if target == root {
             return false;
         }
-        if target.is_dir() {
+        if meta.file_type().is_dir() {
             fs::remove_dir_all(target).is_ok()
         } else {
             fs::remove_file(target).is_ok()
@@ -595,6 +667,14 @@ fn write_meta_atomic(path: &Path, meta: &WorkEnvMetaFile) -> Result<(), String> 
 fn looks_binary(bytes: &[u8]) -> bool {
     let sample = &bytes[..bytes.len().min(4096)];
     sample.contains(&0)
+}
+
+fn trim_incomplete_utf8_tail(bytes: &[u8]) -> &[u8] {
+    match std::str::from_utf8(bytes) {
+        Ok(_) => bytes,
+        Err(e) if e.error_len().is_none() => &bytes[..e.valid_up_to()],
+        Err(_) => bytes,
+    }
 }
 
 fn which_exists(cmd: &str) -> bool {

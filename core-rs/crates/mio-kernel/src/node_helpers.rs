@@ -24,15 +24,20 @@ pub async fn fetch_remote_models(
     let base = provider.request_base_url();
     let key = provider.api_key.trim();
 
-    let (url, req_builder) = match provider.provider_type {
+    let (display_url, req_builder) = match provider.provider_type {
         ProviderType::Google => {
-            let sep = if base.contains('?') { "&" } else { "?" };
-            let url = if key.is_empty() {
-                format!("{base}/models")
-            } else {
-                format!("{base}/models{sep}key={key}")
+            let (base_path, existing_query) = match base.split_once('?') {
+                Some((p, q)) => (p.trim_end_matches('/'), Some(q)),
+                None => (base.trim_end_matches('/'), None),
             };
-            (url.clone(), http.get(&url))
+            let display_url = format!("{base_path}/models");
+            let req_url = match (existing_query, key.is_empty()) {
+                (Some(q), false) => format!("{base_path}/models?{q}&key={key}"),
+                (Some(q), true) => format!("{base_path}/models?{q}"),
+                (None, false) => format!("{base_path}/models?key={key}"),
+                (None, true) => format!("{base_path}/models"),
+            };
+            (display_url, http.get(&req_url))
         }
         ProviderType::Claude => {
             let url = format!("{base}/models");
@@ -56,7 +61,7 @@ pub async fn fetch_remote_models(
         .timeout(Duration::from_secs(20))
         .send()
         .await
-        .map_err(|e| format!("请求 {url} 失败：{e}"))?;
+        .map_err(|e| format!("请求 {display_url} 失败：{e}"))?;
     let status = resp.status();
     let body_text = resp.text().await.unwrap_or_default();
     if !status.is_success() {
@@ -531,10 +536,11 @@ where
             let p = e.path();
             let name = e.file_name().to_string_lossy().to_string();
             if p.is_file() && name.ends_with(".jsonl") {
-                let sid = name.trim_end_matches(".jsonl");
-                if !sid.is_empty() && !session_exists(sid) {
-                    log_n += 1;
-                    log_b += e.metadata().map(|m| m.len() as i64).unwrap_or(0);
+                if let Some(sid) = extract_log_session_id(&name) {
+                    if !session_exists(sid) {
+                        log_n += 1;
+                        log_b += e.metadata().map(|m| m.len() as i64).unwrap_or(0);
+                    }
                 }
             }
         }
@@ -628,12 +634,13 @@ where
                 let p = e.path();
                 let name = e.file_name().to_string_lossy().to_string();
                 if p.is_file() && name.ends_with(".jsonl") {
-                    let sid = name.trim_end_matches(".jsonl");
-                    if !sid.is_empty() && !session_exists(sid) {
-                        let len = e.metadata().map(|m| m.len() as i64).unwrap_or(0);
-                        if fs::remove_file(&p).is_ok() {
-                            deleted_items += 1;
-                            freed_bytes += len;
+                    if let Some(sid) = extract_log_session_id(&name) {
+                        if !session_exists(sid) {
+                            let len = e.metadata().map(|m| m.len() as i64).unwrap_or(0);
+                            if fs::remove_file(&p).is_ok() {
+                                deleted_items += 1;
+                                freed_bytes += len;
+                            }
                         }
                     }
                 }
@@ -645,6 +652,23 @@ where
         deleted_items,
         freed_bytes,
     }
+}
+
+/// 从会话 JSONL 文件名（`{sid}.jsonl` 或轮转文件 `{sid}.{n}.jsonl`）剥离后缀还原真实 `session_id`，
+/// 防止活跃会话的历史轮转日志被存储清理器误判为孤儿并删除。
+fn extract_log_session_id(file_name: &str) -> Option<&str> {
+    let stem = file_name.strip_suffix(".jsonl")?;
+    let base = match stem.rsplit_once('.') {
+        Some((prefix, suffix))
+            if !prefix.is_empty()
+                && !suffix.is_empty()
+                && suffix.bytes().all(|b| b.is_ascii_digit()) =>
+        {
+            prefix
+        }
+        _ => stem,
+    };
+    (!base.is_empty()).then_some(base)
 }
 
 fn count_dir_files(dir: &Path) -> (i32, i64) {

@@ -106,7 +106,10 @@ impl JsonlSessionLog {
                 }
             }
         }
-        if limit > 0 && all.len() > limit {
+        if limit == 0 {
+            return Vec::new();
+        }
+        if all.len() > limit {
             all.drain(0..(all.len() - limit));
         }
         all
@@ -176,34 +179,46 @@ impl JsonlSessionLog {
                 .collect(),
             None => all,
         };
-        let cap = limit.max(1);
-        if filtered.len() > cap {
-            filtered[filtered.len() - cap..].to_vec()
+        if limit == 0 {
+            return Vec::new();
+        }
+        if filtered.len() > limit {
+            filtered[filtered.len() - limit..].to_vec()
         } else {
             filtered
         }
     }
 
-    /// 按 `(segment, offset, bytes)` 精确读取单条完整会话事件详情（找不到时按 `seq` 兜底定位）。
+    /// 按 `(segment, offset, bytes)` 精确读取单条完整会话事件详情（校验长度上限与 `seq` 一致性，找不到或轮转漂移时按 `seq` 兜底定位）。
     pub fn read_detail(
         &self,
         session_id: &str,
         entry: &mio_model::IndexedSessionEventDto,
     ) -> Option<SessionEvent> {
+        const MAX_DETAIL_BYTES: u64 = 4 * 1024 * 1024;
         let safe_id = sanitize_session_id(session_id)?;
-        let path = if entry.segment == 0 {
-            self.root.join(format!("{safe_id}.jsonl"))
-        } else {
-            self.root.join(format!("{safe_id}.{}.jsonl", entry.segment))
-        };
-        if entry.bytes > 0 && entry.offset >= 0 {
-            if let Ok(mut file) = File::open(&path) {
-                if file.seek(SeekFrom::Start(entry.offset as u64)).is_ok() {
-                    let mut buf = vec![0u8; entry.bytes as usize];
-                    if file.read_exact(&mut buf).is_ok() {
-                        if let Ok(text) = std::str::from_utf8(&buf) {
-                            if let Ok(ev) = serde_json::from_str::<SessionEvent>(text.trim()) {
-                                return Some(ev);
+        if entry.segment >= 0 && entry.bytes > 0 && entry.offset >= 0 {
+            let wanted = entry.bytes as u64;
+            let offset = entry.offset as u64;
+            if wanted <= MAX_DETAIL_BYTES {
+                let path = if entry.segment == 0 {
+                    self.root.join(format!("{safe_id}.jsonl"))
+                } else {
+                    self.root.join(format!("{safe_id}.{}.jsonl", entry.segment))
+                };
+                if let Ok(mut file) = File::open(&path) {
+                    let file_len = file.metadata().map(|m| m.len()).unwrap_or(0);
+                    if offset.checked_add(wanted).is_some_and(|end| end <= file_len)
+                        && file.seek(SeekFrom::Start(offset)).is_ok()
+                    {
+                        let mut buf = vec![0u8; wanted as usize];
+                        if file.read_exact(&mut buf).is_ok() {
+                            if let Ok(text) = std::str::from_utf8(&buf) {
+                                if let Ok(ev) = serde_json::from_str::<SessionEvent>(text.trim()) {
+                                    if ev.seq == entry.event.seq {
+                                        return Some(ev);
+                                    }
+                                }
                             }
                         }
                     }
@@ -307,9 +322,14 @@ fn last_seq_in_file(path: &Path) -> i64 {
 fn sanitize_session_id(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
     if trimmed.is_empty()
+        || trimmed == "."
+        || trimmed == ".."
         || trimmed.contains('/')
         || trimmed.contains('\\')
         || trimmed.contains("..")
+        || trimmed.contains(':')
+        || trimmed.contains('.')
+        || trimmed.contains('\0')
     {
         return None;
     }

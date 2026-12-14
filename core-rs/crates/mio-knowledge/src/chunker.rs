@@ -87,9 +87,10 @@ pub fn tokenize_for_fts(text: &str) -> String {
         if run.is_empty() {
             return;
         }
-        if run.len() == 1 {
-            out.push(run[0].to_string());
-        } else {
+        for &c in run.iter() {
+            out.push(c.to_string());
+        }
+        if run.len() >= 2 {
             for win in run.windows(2) {
                 let mut bg = String::with_capacity(6);
                 bg.push(win[0]);

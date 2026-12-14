@@ -432,6 +432,11 @@ impl KnowledgeStore {
         drop(conn);
         if let Some(kb) = kb_id {
             let _ = self.rebuild_base(&kb)?;
+            let conn = self.conn.lock().expect("knowledge db lock poisoned");
+            conn.execute(
+                "UPDATE knowledge_document SET status = 'READY', fail_reason = '' WHERE id = ?1",
+                params![doc_id],
+            )?;
         }
         Ok(())
     }
@@ -448,7 +453,7 @@ impl KnowledgeStore {
         let count: i32 = match kb.dimensions {
             Some(dim) => conn.query_row(
                 "SELECT COUNT(*) FROM knowledge_chunk
-                 WHERE kb_id = ?1 AND (embedding IS NULL OR model IS NULL OR model != ?2 OR dim != ?3)",
+                 WHERE kb_id = ?1 AND (embedding IS NULL OR model IS NULL OR model != ?2 OR dim IS NULL OR dim != ?3)",
                 params![kb_id, kb.embedding_model_id, dim],
                 |r| r.get(0),
             )?,

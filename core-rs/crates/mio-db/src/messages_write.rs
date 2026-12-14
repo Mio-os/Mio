@@ -268,6 +268,10 @@ pub fn select_version(conn: &Connection, message_id: &str) -> Result<bool, DbErr
         "UPDATE message SET is_selected = 1 WHERE id = ?1",
         params![message_id],
     )?;
+    tx.execute(
+        "UPDATE session SET updated_at = ?1 WHERE id = ?2",
+        params![now_ms(), row.session_id],
+    )?;
     tx.commit()?;
     Ok(true)
 }
@@ -361,6 +365,10 @@ pub fn delete_message(conn: &Connection, message_id: &str) -> Result<(), DbError
             )?;
         }
     }
+    tx.execute(
+        "UPDATE session SET updated_at = ?1 WHERE id = ?2",
+        params![now_ms(), row.session_id],
+    )?;
     tx.commit()?;
     Ok(())
 }
@@ -369,10 +377,16 @@ pub fn reset_after(conn: &Connection, message_id: &str) -> Result<(), DbError> {
     let Some(row) = load_row_by_id(conn, message_id)? else {
         return Ok(());
     };
-    conn.execute(
+    let tx = conn.unchecked_transaction()?;
+    tx.execute(
         "DELETE FROM message WHERE session_id = ?1 AND slot_order > ?2",
         params![row.session_id, row.slot_order],
     )?;
+    tx.execute(
+        "UPDATE session SET updated_at = ?1 WHERE id = ?2",
+        params![now_ms(), row.session_id],
+    )?;
+    tx.commit()?;
     Ok(())
 }
 

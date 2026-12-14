@@ -225,7 +225,7 @@ pub async fn compress_session(
         CompressDecision::Skip(reason) => {
             return Ok(CompressResponseDto {
                 outcome: if pruned_calls > 0 {
-                    "PRECOMPACTED".to_string()
+                    "PRUNED".to_string()
                 } else {
                     "SKIPPED".to_string()
                 },
@@ -242,7 +242,7 @@ pub async fn compress_session(
     let (Some(model), Some(provider)) = (compress_model_opt, compress_provider_opt) else {
         return Ok(CompressResponseDto {
             outcome: if pruned_calls > 0 {
-                "PRECOMPACTED".to_string()
+                "PRUNED".to_string()
             } else {
                 "SKIPPED".to_string()
             },

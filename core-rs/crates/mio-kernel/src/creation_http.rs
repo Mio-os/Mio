@@ -36,6 +36,9 @@ pub fn verify_comfy_node_classes(
             }
         }
     }
+    if node_count == 0 {
+        return Err("ComfyUI 工作流不包含任何有效节点（缺少 class_type）".to_string());
+    }
     if !missing.is_empty() {
         let list: Vec<String> = missing.into_iter().collect();
         return Err(format!(
@@ -47,12 +50,20 @@ pub fn verify_comfy_node_classes(
     Ok(node_count)
 }
 
+fn non_empty_str<'a>(val: &'a Value, keys: &[&str]) -> Option<&'a str> {
+    for k in keys {
+        if let Some(s) = val.get(*k).and_then(Value::as_str).map(str::trim) {
+            if !s.is_empty() {
+                return Some(s);
+            }
+        }
+    }
+    None
+}
+
 pub fn gemini_effective_base(profile: &Value) -> String {
-    let raw = profile
-        .get("baseUrl")
-        .and_then(Value::as_str)
+    let raw = non_empty_str(profile, &["baseUrl", "endpoint"])
         .unwrap_or("https://generativelanguage.googleapis.com")
-        .trim()
         .trim_end_matches('/');
     raw.strip_suffix("/v1beta")
         .or_else(|| raw.strip_suffix("/v1"))
@@ -122,10 +133,7 @@ pub async fn replicate_gemini_voice_http(
     if key.is_empty() {
         return Err("未配置 Gemini API Key".to_string());
     }
-    let model = profile
-        .get("model")
-        .or_else(|| profile.get("wireId"))
-        .and_then(Value::as_str)
+    let model = non_empty_str(profile, &["model", "wireId"])
         .unwrap_or("gemini-2.5-flash-preview-tts");
     use base64::Engine;
     let payload = serde_json::json!({
@@ -175,17 +183,10 @@ pub async fn generate_advanced_image_http(
     prompt: &str,
     aspect_ratio: &str,
 ) -> Result<Vec<u8>, String> {
-    let base_url = profile
-        .get("baseUrl")
-        .or_else(|| profile.get("endpoint"))
-        .and_then(Value::as_str)
+    let base_url = non_empty_str(profile, &["baseUrl", "endpoint"])
         .unwrap_or("https://api.openai.com/v1")
         .to_string();
-    let model_name = profile
-        .get("wireId")
-        .or_else(|| profile.get("model"))
-        .or_else(|| profile.get("modelId"))
-        .and_then(Value::as_str)
+    let model_name = non_empty_str(profile, &["wireId", "model", "modelId"])
         .unwrap_or("gpt-image-1")
         .to_string();
     let path = profile
@@ -193,11 +194,7 @@ pub async fn generate_advanced_image_http(
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_string();
-    let ptype_str = profile
-        .get("protocol")
-        .or_else(|| profile.get("type"))
-        .and_then(Value::as_str)
-        .unwrap_or("OpenAI");
+    let ptype_str = non_empty_str(profile, &["protocol", "type"]).unwrap_or("OpenAI");
     let provider_type = if ptype_str.to_ascii_lowercase().contains("google")
         || ptype_str.to_ascii_lowercase().contains("gemini")
     {

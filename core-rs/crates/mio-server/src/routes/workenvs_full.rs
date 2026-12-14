@@ -170,12 +170,14 @@ async fn resolve_workenv_dir(
     Path(id): Path<String>,
     Query(q): Query<RelPathQuery>,
 ) -> Response {
-    let dir = state
+    match state
         .kernel
         .workenvs()
         .resolve_work_directory(&id, &q.path)
-        .replace('\\', "/");
-    Json(StringValueDto::some(dir)).into_response()
+    {
+        Some(dir) => Json(StringValueDto::some(dir.replace('\\', "/"))).into_response(),
+        None => Json(StringValueDto::none()).into_response(),
+    }
 }
 
 async fn workenv_stats(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
@@ -336,21 +338,45 @@ async fn inspect_workspace_sources(
         .config
         .get("workspaceId")
         .and_then(|v| v.as_str())
+        .map(str::trim)
         .unwrap_or("");
-    let root = if !ws_id.is_empty() {
+    let we_id = body
+        .config
+        .get("workenvId")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .unwrap_or("");
+    let cfg_cwd = body
+        .config
+        .get("workspaceCwd")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .unwrap_or("");
+    let root: Option<PathBuf> = if !ws_id.is_empty() {
         state
             .kernel
             .workspaces()
             .get(ws_id)
             .map(|w| PathBuf::from(w.path))
             .or_else(|| state.kernel.workenvs().root_dir(ws_id))
-            .unwrap_or_else(|| state.kernel.workspaces().default_dir().to_path_buf())
+    } else if !we_id.is_empty() {
+        state.kernel.workenvs().root_dir(we_id)
+    } else if !cfg_cwd.is_empty() {
+        Some(PathBuf::from(cfg_cwd))
     } else if !body.session_id.trim().is_empty() {
         let env = state.kernel.permission_env(&body.session_id).await;
-        PathBuf::from(env.workspace_path)
+        (!env.workspace_path.trim().is_empty()).then(|| PathBuf::from(env.workspace_path))
     } else {
-        state.kernel.workspaces().default_dir().to_path_buf()
+        Some(state.kernel.workspaces().default_dir().to_path_buf())
     };
-    let res = state.kernel.workenvs().inspect_workspace_sources(&root);
+    let res = match root {
+        Some(r) => state.kernel.workenvs().inspect_workspace_sources(&r),
+        None => mio_model::WorkspaceSourcesResponseDto {
+            available: false,
+            instructions: Vec::new(),
+            skills: Vec::new(),
+            notices: Vec::new(),
+        },
+    };
     Json(res).into_response()
 }

@@ -351,6 +351,9 @@ impl ProcessManager {
     pub fn cancel_job(&self, job_id: &str) -> bool {
         let guard = self.processes.lock().expect("process map lock poisoned");
         if let Some(proc) = guard.get(job_id) {
+            if !matches!(*proc.status.lock().unwrap(), ProcessStatus::Running) {
+                return false;
+            }
             if let Some(tx) = proc.kill_tx.lock().unwrap().take() {
                 let _ = tx.send(());
                 return true;

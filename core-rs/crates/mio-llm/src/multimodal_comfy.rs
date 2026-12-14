@@ -231,9 +231,18 @@ pub async fn comfy_poll_history_auth(
                         .and_then(Value::as_str)
                         .unwrap_or("");
                     let kind = img.get("type").and_then(Value::as_str).unwrap_or("output");
-                    let view_url = format!(
-                        "{base}/view?filename={filename}&subfolder={subfolder}&type={kind}"
-                    );
+                    let view_url = match reqwest::Url::parse(&format!("{base}/view")) {
+                        Ok(mut u) => {
+                            u.query_pairs_mut()
+                                .append_pair("filename", filename)
+                                .append_pair("subfolder", subfolder)
+                                .append_pair("type", kind);
+                            u.to_string()
+                        }
+                        Err(_) => format!(
+                            "{base}/view?filename={filename}&subfolder={subfolder}&type={kind}"
+                        ),
+                    };
                     let mut dl_req = http.get(&view_url).timeout(COMFY_HTTP_TIMEOUT);
                     if let Some(k) = key_clean {
                         dl_req = dl_req.bearer_auth(k);

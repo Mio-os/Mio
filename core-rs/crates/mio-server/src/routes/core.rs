@@ -101,6 +101,7 @@ async fn delete_provider(State(state): State<Arc<AppState>>, Path(id): Path<Stri
             state
                 .event_bus
                 .invalidate(invalidate_scopes::PROVIDERS, Some(id));
+            state.event_bus.invalidate(invalidate_scopes::MODELS, None);
             Json(BoolResponseDto { ok: true }).into_response()
         }
         Err(mio_db::DbError::Rejected(msg)) => bad_request(msg),
@@ -292,6 +293,7 @@ async fn delete_assistant(State(state): State<Arc<AppState>>, Path(id): Path<Str
                 .event_bus
                 .invalidate(invalidate_scopes::ASSISTANTS, Some(id));
             state.event_bus.invalidate(invalidate_scopes::SESSIONS, None);
+            state.event_bus.invalidate(invalidate_scopes::REGEX, None);
             Json(BoolResponseDto { ok: true }).into_response()
         }
         Err(mio_db::DbError::Rejected(msg)) => bad_request(msg),

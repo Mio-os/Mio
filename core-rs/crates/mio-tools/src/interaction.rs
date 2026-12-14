@@ -68,8 +68,13 @@ impl InteractionHub {
             {
                 entry.permission.challenge_id = Some(Uuid::new_v4().to_string());
             } else {
+                let prev = entry.permission.mode;
                 entry.permission.mode = target;
                 entry.permission.challenge_id = None;
+                // 权限降级时清空本次会话记住的放行白名单，防止低权限档位绕过审批
+                if permission_rank(target) < permission_rank(prev) {
+                    entry.remembered_patterns.clear();
+                }
             }
             entry.permission.clone()
         };
@@ -85,20 +90,33 @@ impl InteractionHub {
         session_id: &str,
         challenge_id: &str,
     ) -> SessionPermissionState {
-        let state = {
+        self.confirm_permission_change_checked(session_id, challenge_id)
+            .0
+    }
+
+    pub fn confirm_permission_change_checked(
+        &self,
+        session_id: &str,
+        challenge_id: &str,
+    ) -> (SessionPermissionState, bool) {
+        let (state, confirmed) = {
             let mut guard = self.sessions.lock().expect("interaction lock poisoned");
             let entry = guard.entry(session_id.to_string()).or_default();
-            if entry.permission.challenge_id.as_deref() == Some(challenge_id) {
+            let matched = !challenge_id.trim().is_empty()
+                && entry.permission.challenge_id.as_deref() == Some(challenge_id);
+            if matched {
                 entry.permission.mode = SessionPermission::Full;
                 entry.permission.challenge_id = None;
             }
-            entry.permission.clone()
+            (entry.permission.clone(), matched)
         };
-        let _ = self.events_tx.send(ServerEvent::PermissionState {
-            session_id: session_id.to_string(),
-            state: state.clone(),
-        });
-        state
+        if confirmed {
+            let _ = self.events_tx.send(ServerEvent::PermissionState {
+                session_id: session_id.to_string(),
+                state: state.clone(),
+            });
+        }
+        (state, confirmed)
     }
 
     pub fn cancel_permission_change(
@@ -106,19 +124,30 @@ impl InteractionHub {
         session_id: &str,
         challenge_id: &str,
     ) -> SessionPermissionState {
-        let state = {
+        let (state, changed) = {
             let mut guard = self.sessions.lock().expect("interaction lock poisoned");
             let entry = guard.entry(session_id.to_string()).or_default();
-            if entry.permission.challenge_id.as_deref() == Some(challenge_id) {
+            let matched = !challenge_id.trim().is_empty()
+                && entry.permission.challenge_id.as_deref() == Some(challenge_id);
+            if matched {
                 entry.permission.challenge_id = None;
             }
-            entry.permission.clone()
+            (entry.permission.clone(), matched)
         };
-        let _ = self.events_tx.send(ServerEvent::PermissionState {
-            session_id: session_id.to_string(),
-            state: state.clone(),
-        });
+        if changed {
+            let _ = self.events_tx.send(ServerEvent::PermissionState {
+                session_id: session_id.to_string(),
+                state: state.clone(),
+            });
+        }
         state
+    }
+
+    pub fn set_permission_silent(&self, session_id: &str, mode: SessionPermission) {
+        let mut guard = self.sessions.lock().expect("interaction lock poisoned");
+        let entry = guard.entry(session_id.to_string()).or_default();
+        entry.permission.mode = mode;
+        entry.permission.challenge_id = None;
     }
 
     pub fn set_permission_direct(&self, session_id: &str, mode: SessionPermission) {
@@ -133,6 +162,12 @@ impl InteractionHub {
             session_id: session_id.to_string(),
             state,
         });
+    }
+
+    pub fn clear_session(&self, session_id: &str) {
+        if let Ok(mut guard) = self.sessions.lock() {
+            guard.remove(session_id);
+        }
     }
 
     /// 按会话权限档位判定工具是否放行、直接拒绝或挂起等待用户审批。
@@ -225,14 +260,14 @@ impl InteractionHub {
             let Some(entry) = guard.get_mut(session_id) else {
                 return false;
             };
+            let Some(pos) = entry.approvals.iter().position(|a| a.dto.id == request_id) else {
+                return false;
+            };
             if allow {
                 if let Some(pat) = remember_pattern.filter(|s| !s.trim().is_empty()) {
                     entry.remembered_patterns.insert(pat);
                 }
             }
-            let Some(pos) = entry.approvals.iter().position(|a| a.dto.id == request_id) else {
-                return false;
-            };
             entry.approvals.remove(pos).responder
         };
         self.publish_interactions(session_id);
@@ -353,6 +388,14 @@ impl InteractionHub {
             approvals,
             questions,
         });
+    }
+}
+
+fn permission_rank(mode: SessionPermission) -> u8 {
+    match mode {
+        SessionPermission::Plan => 0,
+        SessionPermission::Guarded => 1,
+        SessionPermission::Full => 2,
     }
 }
 

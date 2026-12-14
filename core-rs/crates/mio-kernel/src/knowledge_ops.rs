@@ -312,10 +312,13 @@ impl KnowledgePipeline {
                             }
                         }
                         if !reordered.is_empty() {
+                            reordered.truncate(top_k);
                             result.best_score = Some(reordered[0].score);
                             result.hits = reordered;
                         } else {
-                            result.hits = old_hits;
+                            let mut fallback = old_hits;
+                            fallback.truncate(top_k);
+                            result.hits = fallback;
                         }
                     }
                     Err(e) => {

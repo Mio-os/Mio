@@ -124,7 +124,10 @@ fn parse_field(raw: &str, min: u32, max: u32) -> Result<BTreeSet<u32>, String> {
         let mut cur = start;
         while cur <= end {
             set.insert(cur);
-            cur += step;
+            match cur.checked_add(step) {
+                Some(next) => cur = next,
+                None => break,
+            }
         }
     }
     if set.is_empty() {
@@ -247,15 +250,22 @@ impl AutomationStore {
         &self,
         mut task: AutomationTask,
         overrides: serde_json::Value,
-    ) -> Result<&'static str, String> {
+    ) -> Result<(&'static str, String), String> {
         if task.id.trim().is_empty() {
             task.id = Uuid::new_v4().to_string();
         }
-        if !overrides.is_null() && overrides != serde_json::json!({}) {
-            task.binding_overrides = overrides;
+        let normalized_ov = normalize_binding_overrides(&overrides);
+        let ov_non_empty = normalized_ov
+            .get("fields")
+            .and_then(|v| v.as_object())
+            .is_some_and(|m| !m.is_empty());
+        if ov_non_empty {
+            task.binding_overrides = normalized_ov;
+        } else {
+            task.binding_overrides = normalize_binding_overrides(&task.binding_overrides);
         }
-        self.upsert(task)?;
-        Ok("CREATED")
+        let saved = self.upsert(task)?;
+        Ok(("CREATED", saved.id))
     }
 
     pub fn upsert(&self, mut task: AutomationTask) -> Result<AutomationTask, String> {
@@ -263,6 +273,11 @@ impl AutomationStore {
         if task.created_at == 0 {
             task.created_at = now;
         }
+        if !task.anchor_type.eq_ignore_ascii_case("SESSION") {
+            task.anchor_id.clear();
+        }
+        task.binding_overrides = normalize_binding_overrides(&task.binding_overrides);
+        sync_task_fields_with_overrides(&mut task);
         task.updated_at = now;
         task.next_fire_at = compute_next_fire(&task, now)?;
 
@@ -284,6 +299,7 @@ impl AutomationStore {
         };
         let now = now_epoch_ms();
         task.id = Uuid::new_v4().to_string();
+        task.kind = mio_model::AutomationKind::User;
         task.title = if new_title.trim().is_empty() {
             format!("{}（副本）", task.title)
         } else {
@@ -295,22 +311,28 @@ impl AutomationStore {
         task.next_fire_at = None;
         task.last_run_at = None;
         task.run_count = 0;
+        task.consecutive_misses = 0;
         self.upsert(task)?;
         Ok(true)
     }
 
     pub fn set_scope(&self, id: &str, anchor_type: &str, anchor_id: &str) -> Result<&'static str, String> {
         let mut guard = self.tasks.lock().expect("automation lock poisoned");
-        let Some(task) = guard.iter_mut().find(|t| t.id == id) else {
+        let Some(pos) = guard.iter().position(|t| t.id == id) else {
             return Ok("MISSING_TASK");
         };
-        task.anchor_type = anchor_type.to_string();
-        task.anchor_id = anchor_id.to_string();
-        task.updated_at = now_epoch_ms();
-        let updated = task.clone();
+        let mut updated = guard[pos].clone();
+        updated.anchor_type = anchor_type.to_string();
+        updated.anchor_id = if anchor_type.eq_ignore_ascii_case("SESSION") {
+            anchor_id.to_string()
+        } else {
+            String::new()
+        };
+        updated.updated_at = now_epoch_ms();
         self.db
             .upsert_automation_task(&updated)
             .map_err(|e| e.to_string())?;
+        guard[pos] = updated;
         Ok("APPLIED")
     }
 
@@ -320,38 +342,66 @@ impl AutomationStore {
         field_name: &str,
         values: Option<serde_json::Value>,
     ) -> Result<bool, String> {
+        let key = field_name.trim();
+        if key.is_empty() {
+            return Err("INVALID_BINDING: fieldName 不能为空".to_string());
+        }
         let mut guard = self.tasks.lock().expect("automation lock poisoned");
-        let Some(task) = guard.iter_mut().find(|t| t.id == id) else {
+        let Some(pos) = guard.iter().position(|t| t.id == id) else {
             return Ok(false);
         };
-        if !task.binding_overrides.is_object() {
-            task.binding_overrides = serde_json::json!({ "fields": {} });
-        }
-        let root = task.binding_overrides.as_object_mut().unwrap();
-        if !root.get("fields").is_some_and(serde_json::Value::is_object) {
-            root.insert("fields".to_string(), serde_json::json!({}));
-        }
-        if let Some(fields) = root.get_mut("fields").and_then(serde_json::Value::as_object_mut) {
-            match values {
-                Some(v) => {
-                    // JVM sends `values: SessionConfig?`; extract `values[fieldName]` if present, else store value directly.
-                    let extracted = v
-                        .as_object()
-                        .and_then(|m| m.get(field_name).cloned())
-                        .unwrap_or(v);
-                    fields.insert(field_name.to_string(), extracted);
-                }
-                None => {
-                    fields.remove(field_name);
-                }
+        let mut updated = guard[pos].clone();
+        updated.binding_overrides = normalize_binding_overrides(&updated.binding_overrides);
+        let fields = updated
+            .binding_overrides
+            .as_object_mut()
+            .and_then(|root| root.get_mut("fields"))
+            .and_then(serde_json::Value::as_object_mut)
+            .unwrap();
+        match values {
+            Some(v) => {
+                // JVM 传 `values: SessionConfig?` 对象（含 fieldName 键）或直接传标量值；
+                // 若传入 JSON 对象但缺少对应 `fieldName` 键则拒绝，防止整包误写进单字段。
+                let extracted = if let Some(map) = v.as_object() {
+                    map.get(key).cloned().ok_or_else(|| {
+                        format!("INVALID_BINDING: values 对象缺少字段 '{key}'")
+                    })?
+                } else {
+                    v
+                };
+                fields.insert(key.to_string(), extracted);
+            }
+            None => {
+                fields.remove(key);
             }
         }
-        task.updated_at = now_epoch_ms();
-        let updated = task.clone();
+        sync_overrides_to_task_fields(&mut updated, key);
+        updated.updated_at = now_epoch_ms();
         self.db
             .upsert_automation_task(&updated)
             .map_err(|e| e.to_string())?;
+        guard[pos] = updated;
         Ok(true)
+    }
+
+    pub fn increment_manual_run(&self, id: &str) {
+        let now = now_epoch_ms();
+        let mut guard = self.tasks.lock().expect("automation lock poisoned");
+        if let Some(task) = guard.iter_mut().find(|t| t.id == id) {
+            task.last_run_at = Some(now);
+            task.run_count += 1;
+            if task.max_runs.is_some_and(|m| m > 0 && task.run_count >= m) {
+                task.enabled = false;
+                task.next_fire_at = None;
+            }
+            let _ = self.db.upsert_automation_task(task);
+        }
+    }
+
+    pub fn record_session_error(&self, session_id: &str, error: String) {
+        if let Ok(mut errs) = self.execution_errors.lock() {
+            errs.insert(session_id.to_string(), error);
+        }
     }
 
     pub fn delete(&self, id: &str) -> Result<bool, String> {
@@ -390,16 +440,13 @@ impl AutomationStore {
             if next <= now_ms {
                 task.last_run_at = Some(now_ms);
                 task.run_count += 1;
-                let reached_limit = task.max_runs.is_some_and(|m| m > 0 && task.run_count >= m);
+                let reached_limit = !task.recurring
+                    || task.max_runs.is_some_and(|m| m > 0 && task.run_count >= m);
                 if reached_limit {
                     task.enabled = false;
                     task.next_fire_at = None;
                 } else {
-                    task.next_fire_at = if task.recurring {
-                        compute_next_fire(task, now_ms).ok().flatten()
-                    } else {
-                        None
-                    };
+                    task.next_fire_at = compute_next_fire(task, now_ms).ok().flatten();
                 }
                 due.push(task.clone());
                 dirty = true;
@@ -456,44 +503,44 @@ fn compute_next_fire(task: &AutomationTask, from_ms: i64) -> Result<Option<i64>,
             AutomationTrigger::At { instant } => (*instant > from_ms).then_some(*instant),
             AutomationTrigger::After { delay_seconds } => {
                 let sec = (*delay_seconds).max(1);
-                Some(from_ms + sec * 1000)
+                Some(from_ms.saturating_add(sec.saturating_mul(1000)))
             }
             AutomationTrigger::Every { interval_seconds } => {
                 let sec = (*interval_seconds).max(10);
-                Some(from_ms + sec * 1000)
+                Some(from_ms.saturating_add(sec.saturating_mul(1000)))
             }
             AutomationTrigger::Cron { expression, zone } => {
                 let expr = CronExpr::parse(expression)?;
                 expr.next_match_ms_in_zone(from_ms, zone)
             }
             AutomationTrigger::Daily { time, zone } => {
-                if let Some((h, m)) = parse_hh_mm(time) {
-                    let expr = CronExpr::parse(&format!("{m} {h} * * *"))?;
-                    expr.next_match_ms_in_zone(from_ms, zone)
-                } else {
-                    None
-                }
+                let (h, m) = parse_hh_mm(time)
+                    .ok_or_else(|| format!("非法 Daily 时间格式（需 HH:MM）：{time}"))?;
+                let expr = CronExpr::parse(&format!("{m} {h} * * *"))?;
+                expr.next_match_ms_in_zone(from_ms, zone)
             }
             AutomationTrigger::Weekly {
                 time,
                 weekdays,
                 zone,
             } => {
-                if let Some((h, m)) = parse_hh_mm(time) {
-                    if weekdays.is_empty() {
-                        None
-                    } else {
-                        // ISO 1=Mon..7=Sun -> Vixie 0=Sun..6=Sat
-                        let days: Vec<String> = weekdays
-                            .iter()
-                            .map(|d| (d % 7).to_string())
-                            .collect();
-                        let expr = CronExpr::parse(&format!("{m} {h} * * {}", days.join(",")))?;
-                        expr.next_match_ms_in_zone(from_ms, zone)
-                    }
-                } else {
-                    None
+                let (h, m) = parse_hh_mm(time)
+                    .ok_or_else(|| format!("非法 Weekly 时间格式（需 HH:MM）：{time}"))?;
+                if weekdays.is_empty() {
+                    return Err("Weekly 触发器必须至少指定一个星期（1..=7）".to_string());
                 }
+                for d in weekdays {
+                    if !(1..=7).contains(d) {
+                        return Err(format!("非法 Weekly 星期值（需 1..=7）：{d}"));
+                    }
+                }
+                // ISO 1=Mon..7=Sun -> Vixie 0=Sun..6=Sat
+                let days: Vec<String> = weekdays
+                    .iter()
+                    .map(|d| (d % 7).to_string())
+                    .collect();
+                let expr = CronExpr::parse(&format!("{m} {h} * * {}", days.join(",")))?;
+                expr.next_match_ms_in_zone(from_ms, zone)
             }
             AutomationTrigger::Rounds { .. } => None,
         };
@@ -559,6 +606,79 @@ fn parse_zone_offset(raw: &str) -> Option<FixedOffset> {
             FixedOffset::west_opt(-s)
         }
     })
+}
+
+fn normalize_binding_overrides(raw: &serde_json::Value) -> serde_json::Value {
+    if let Some(obj) = raw.as_object() {
+        if obj.len() == 1 {
+            if let Some(inner) = obj.get("fields").filter(|v| v.is_object()) {
+                return serde_json::json!({ "fields": inner.clone() });
+            }
+        }
+        return serde_json::json!({ "fields": serde_json::Value::Object(obj.clone()) });
+    }
+    serde_json::json!({ "fields": {} })
+}
+
+fn sync_task_fields_with_overrides(task: &mut AutomationTask) {
+    if let Some(fields) = task
+        .binding_overrides
+        .as_object_mut()
+        .and_then(|r| r.get_mut("fields"))
+        .and_then(serde_json::Value::as_object_mut)
+    {
+        if !task.model_id.trim().is_empty() {
+            fields
+                .entry("chatModelId".to_string())
+                .or_insert_with(|| serde_json::json!(task.model_id.trim()));
+        } else if let Some(v) = fields.get("chatModelId").and_then(|v| v.as_str()) {
+            task.model_id = v.to_string();
+        }
+        if !task.preset_id.trim().is_empty() {
+            fields
+                .entry("presetId".to_string())
+                .or_insert_with(|| serde_json::json!(task.preset_id.trim()));
+        } else if let Some(v) = fields.get("presetId").and_then(|v| v.as_str()) {
+            task.preset_id = v.to_string();
+        }
+        if !task.tool_groups.is_empty() {
+            fields
+                .entry("localTools".to_string())
+                .or_insert_with(|| serde_json::json!(task.tool_groups));
+        } else if let Some(arr) = fields.get("localTools") {
+            if let Ok(list) = serde_json::from_value::<Vec<String>>(arr.clone()) {
+                task.tool_groups = list;
+            }
+        }
+    }
+}
+
+fn sync_overrides_to_task_fields(task: &mut AutomationTask, key: &str) {
+    let field_val = task
+        .binding_overrides
+        .get("fields")
+        .and_then(|v| v.as_object())
+        .and_then(|m| m.get(key));
+    match key {
+        "chatModelId" => {
+            task.model_id = field_val
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+        }
+        "presetId" => {
+            task.preset_id = field_val
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+        }
+        "localTools" => {
+            task.tool_groups = field_val
+                .and_then(|v| serde_json::from_value::<Vec<String>>(v.clone()).ok())
+                .unwrap_or_default();
+        }
+        _ => {}
+    }
 }
 
 fn parse_hh_mm(raw: &str) -> Option<(u32, u32)> {

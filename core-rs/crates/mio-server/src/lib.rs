@@ -83,6 +83,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .merge(routes::mcp_runtime::mcp_runtime_routes())
         .merge(routes::runtime::runtime_routes())
         .merge(routes::sync::sync_routes())
+        .layer(axum::extract::DefaultBodyLimit::max(64 * 1024 * 1024))
         .layer(middleware::from_fn_with_state(
             state.clone(),
             bearer_auth_middleware,
@@ -155,7 +156,7 @@ async fn bearer_auth_middleware(
     resp
 }
 
-/// 将 Axum 内置 `Json`/`Query`/`Path` 提取器产生的 `text/plain` 400/415/422 拒绝统一转为 JVM 同款 `400 + ApiError JSON`。
+/// 将 Axum 内置 `Json`/`Query`/`Path`/`DefaultBodyLimit` 提取器产生的 `text/plain` 拒绝统一转为标准 `ApiError JSON`。
 async fn normalize_extractor_error(resp: Response) -> Response {
     let status = resp.status();
     if !matches!(
@@ -163,6 +164,7 @@ async fn normalize_extractor_error(resp: Response) -> Response {
         StatusCode::BAD_REQUEST
             | StatusCode::UNPROCESSABLE_ENTITY
             | StatusCode::UNSUPPORTED_MEDIA_TYPE
+            | StatusCode::PAYLOAD_TOO_LARGE
     ) {
         return resp;
     }
@@ -184,6 +186,13 @@ async fn normalize_extractor_error(resp: Response) -> Response {
     } else {
         msg
     };
+    if status == StatusCode::PAYLOAD_TOO_LARGE {
+        return (
+            StatusCode::PAYLOAD_TOO_LARGE,
+            Json(ApiError::new("PAYLOAD_TOO_LARGE", message)),
+        )
+            .into_response();
+    }
     (
         StatusCode::BAD_REQUEST,
         Json(ApiError::new(error_codes::BAD_REQUEST, message)),

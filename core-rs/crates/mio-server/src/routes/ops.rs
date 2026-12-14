@@ -254,6 +254,9 @@ async fn serve_media_content(
             .into_response();
     }
 
+    let content_type_val = axum::http::HeaderValue::from_str(&meta.mime)
+        .unwrap_or_else(|_| axum::http::HeaderValue::from_static("application/octet-stream"));
+
     if let Some(range_header) = headers
         .get(RANGE)
         .and_then(|v| v.to_str().ok())
@@ -282,7 +285,7 @@ async fn serve_media_content(
         {
             Ok(Ok(buf)) => axum::response::Response::builder()
                 .status(StatusCode::PARTIAL_CONTENT)
-                .header(CONTENT_TYPE, meta.mime)
+                .header(CONTENT_TYPE, content_type_val)
                 .header(ACCEPT_RANGES, "bytes")
                 .header(ETAG, &etag)
                 .header(CONTENT_RANGE, format!("bytes {start}-{end}/{total_len}"))
@@ -297,7 +300,7 @@ async fn serve_media_content(
         match tokio::fs::read(&path).await {
             Ok(bytes) => axum::response::Response::builder()
                 .status(StatusCode::OK)
-                .header(CONTENT_TYPE, meta.mime)
+                .header(CONTENT_TYPE, content_type_val)
                 .header(ACCEPT_RANGES, "bytes")
                 .header(ETAG, &etag)
                 .header(CONTENT_LENGTH, bytes.len().to_string())
@@ -380,6 +383,11 @@ async fn export_backup(State(state): State<Arc<AppState>>) -> Response {
             .body(axum::body::Body::from(bytes))
             .unwrap()
             .into_response(),
+        Ok(Err(e)) if e.contains("已取消") => (
+            StatusCode::BAD_REQUEST,
+            Json(ApiError::new("BACKUP_ERROR", e)),
+        )
+            .into_response(),
         Ok(Err(e)) => internal_error(e),
         Err(e) => internal_error(e.to_string()),
     }
@@ -458,6 +466,7 @@ async fn save_web_search_service(
                 .invalidate(invalidate_scopes::WEB_SEARCH, Some(saved.id));
             Json(BoolResponseDto { ok: true }).into_response()
         }
+        Err(e) if e.starts_with("INVALID_WEB_SEARCH:") => bad_request(e),
         Err(e) => internal_error(e),
     }
 }

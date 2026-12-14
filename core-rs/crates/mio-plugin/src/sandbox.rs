@@ -140,7 +140,8 @@ const fs = require('fs');
     const raw = fs.readFileSync(0, 'utf8');
     const req = JSON.parse(raw);
     const mod = require(req.entry);
-    const fn = mod[req.handler] || (typeof mod === 'function' ? mod : mod.default);
+    const hasOwn = mod != null && Object.prototype.hasOwnProperty.call(mod, req.handler);
+    const fn = hasOwn ? mod[req.handler] : (typeof mod === 'function' && (!req.handler || req.handler === 'default') ? mod : undefined);
     if (typeof fn !== 'function') {
       throw new Error('Handler not found: ' + req.handler);
     }

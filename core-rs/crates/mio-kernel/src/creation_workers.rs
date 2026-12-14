@@ -59,23 +59,17 @@ fn transform_secret_fields(val: &mut Value, f: &dyn Fn(&str) -> String) {
 /// 从 `VideoAccessDto` 提取用于调用多模态视频接口的 `(Provider, model_wire_id)`。
 pub fn build_video_provider(access: &VideoAccessDto) -> Result<(Provider, String), String> {
     let p = &access.profile;
-    let base_url = p
-        .get("baseUrl")
-        .or_else(|| p.get("endpoint"))
-        .and_then(Value::as_str)
-        .map(str::trim)
+    let base_url = ["baseUrl", "endpoint"]
+        .iter()
+        .find_map(|k| p.get(*k).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()))
         .unwrap_or("")
         .to_string();
     if base_url.is_empty() {
         return Err("视频配置缺少有效的 baseUrl / endpoint".to_string());
     }
-    let model_wire_id = p
-        .get("wireId")
-        .or_else(|| p.get("model"))
-        .or_else(|| p.get("modelId"))
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
+    let model_wire_id = ["wireId", "model", "modelId"]
+        .iter()
+        .find_map(|k| p.get(*k).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()))
         .unwrap_or("sora-2")
         .to_string();
     let api_key = if !access.api_key.trim().is_empty() {
@@ -132,7 +126,7 @@ pub struct VideoWorkerDeps {
     pub llm: LlmClient,
     pub videos_dir: PathBuf,
     pub video_tasks: Arc<Mutex<Vec<VideoTaskDto>>>,
-    pub cancels: Arc<Mutex<HashMap<String, CancellationToken>>>,
+    pub cancels: Arc<Mutex<HashMap<String, Arc<CancellationToken>>>>,
     pub events_tx: broadcast::Sender<ServerEvent>,
 }
 
@@ -146,14 +140,16 @@ pub fn spawn_video_worker(
     existing_remote_id: Option<String>,
     duration_sec: Option<u32>,
     image_url: Option<String>,
-    cancel: CancellationToken,
+    cancel: Arc<CancellationToken>,
 ) {
     tokio::spawn(async move {
         let (provider, model_wire_id) = match build_video_provider(&access) {
             Ok(v) => v,
             Err(e) => {
-                update_video_state(&deps, &task_id, None, "FAILED", &e, 0, 0, 0, 1);
-                remove_cancel(&deps.cancels, &task_id);
+                if is_current_cancel(&deps.cancels, &task_id, &cancel) {
+                    update_video_state(&deps, &task_id, None, "FAILED", &e, 0, 0, 0, 1);
+                }
+                remove_cancel_if_current(&deps.cancels, &task_id, &cancel);
                 return;
             }
         };
@@ -165,8 +161,10 @@ pub fn spawn_video_worker(
             let submitted = tokio::select! {
                 biased;
                 _ = cancel.cancelled() => {
-                    update_video_state(&deps, &task_id, None, "PAUSED", "已暂停", 0, 0, 0, 0);
-                    remove_cancel(&deps.cancels, &task_id);
+                    if is_current_cancel(&deps.cancels, &task_id, &cancel) {
+                        update_video_state(&deps, &task_id, None, "PAUSED", "已暂停", 0, 0, 0, 0);
+                    }
+                    remove_cancel_if_current(&deps.cancels, &task_id, &cancel);
                     return;
                 }
                 res = submit_video_task(
@@ -182,14 +180,16 @@ pub fn spawn_video_worker(
                 Ok(poll) => {
                     remote_id = poll.remote_task_id.clone();
                     if let Some(url) = poll.video_url {
-                        finish_video_download(&deps, &task_id, &remote_id, &url, &provider.api_key).await;
-                        remove_cancel(&deps.cancels, &task_id);
+                        finish_video_download(&deps, &task_id, &remote_id, &url, &provider.api_key, &cancel).await;
+                        remove_cancel_if_current(&deps.cancels, &task_id, &cancel);
                         return;
                     }
                     if is_terminal_failure(&poll.status) {
                         let msg = poll.error.unwrap_or_else(|| format!("上游任务失败（{}）", poll.status));
-                        update_video_state(&deps, &task_id, Some(&remote_id), "FAILED", &msg, 0, 0, 0, 1);
-                        remove_cancel(&deps.cancels, &task_id);
+                        if is_current_cancel(&deps.cancels, &task_id, &cancel) {
+                            update_video_state(&deps, &task_id, Some(&remote_id), "FAILED", &msg, 0, 0, 0, 1);
+                        }
+                        remove_cancel_if_current(&deps.cancels, &task_id, &cancel);
                         return;
                     }
                     update_video_state(
@@ -205,8 +205,10 @@ pub fn spawn_video_worker(
                     );
                 }
                 Err(e) => {
-                    update_video_state(&deps, &task_id, None, "FAILED", &e.to_string(), 0, 0, 0, 1);
-                    remove_cancel(&deps.cancels, &task_id);
+                    if is_current_cancel(&deps.cancels, &task_id, &cancel) {
+                        update_video_state(&deps, &task_id, None, "FAILED", &e.to_string(), 0, 0, 0, 1);
+                    }
+                    remove_cancel_if_current(&deps.cancels, &task_id, &cancel);
                     return;
                 }
             }
@@ -235,8 +237,10 @@ pub fn spawn_video_worker(
             tokio::select! {
                 biased;
                 _ = cancel.cancelled() => {
-                    update_video_state(&deps, &task_id, Some(&remote_id), "PAUSED", "已暂停", 0, 0, 0, attempt);
-                    remove_cancel(&deps.cancels, &task_id);
+                    if is_current_cancel(&deps.cancels, &task_id, &cancel) {
+                        update_video_state(&deps, &task_id, Some(&remote_id), "PAUSED", "已暂停", 0, 0, 0, attempt);
+                    }
+                    remove_cancel_if_current(&deps.cancels, &task_id, &cancel);
                     return;
                 }
                 _ = tokio::time::sleep(Duration::from_millis(sleep_ms)) => {}
@@ -245,8 +249,10 @@ pub fn spawn_video_worker(
             let polled = tokio::select! {
                 biased;
                 _ = cancel.cancelled() => {
-                    update_video_state(&deps, &task_id, Some(&remote_id), "PAUSED", "已暂停", 0, 0, 0, attempt);
-                    remove_cancel(&deps.cancels, &task_id);
+                    if is_current_cancel(&deps.cancels, &task_id, &cancel) {
+                        update_video_state(&deps, &task_id, Some(&remote_id), "PAUSED", "已暂停", 0, 0, 0, attempt);
+                    }
+                    remove_cancel_if_current(&deps.cancels, &task_id, &cancel);
                     return;
                 }
                 res = poll_video_task(&http, &provider, &remote_id) => res,
@@ -254,29 +260,33 @@ pub fn spawn_video_worker(
             match polled {
                 Ok(p) => {
                     if let Some(url) = p.video_url.filter(|u| !u.trim().is_empty()) {
-                        finish_video_download(&deps, &task_id, &remote_id, &url, &provider.api_key).await;
-                        remove_cancel(&deps.cancels, &task_id);
+                        finish_video_download(&deps, &task_id, &remote_id, &url, &provider.api_key, &cancel).await;
+                        remove_cancel_if_current(&deps.cancels, &task_id, &cancel);
                         return;
                     }
                     if is_terminal_failure(&p.status) {
                         let msg = p.error.unwrap_or_else(|| format!("视频生成失败（{}）", p.status));
-                        update_video_state(&deps, &task_id, Some(&remote_id), "FAILED", &msg, 0, 0, 0, attempt);
-                        remove_cancel(&deps.cancels, &task_id);
+                        if is_current_cancel(&deps.cancels, &task_id, &cancel) {
+                            update_video_state(&deps, &task_id, Some(&remote_id), "FAILED", &msg, 0, 0, 0, attempt);
+                        }
+                        remove_cancel_if_current(&deps.cancels, &task_id, &cancel);
                         return;
                     }
                     if is_terminal_success(&p.status) {
-                        update_video_state(
-                            &deps,
-                            &task_id,
-                            Some(&remote_id),
-                            "FAILED",
-                            "远端任务已完成但未返回视频下载地址",
-                            0,
-                            0,
-                            0,
-                            attempt,
-                        );
-                        remove_cancel(&deps.cancels, &task_id);
+                        if is_current_cancel(&deps.cancels, &task_id, &cancel) {
+                            update_video_state(
+                                &deps,
+                                &task_id,
+                                Some(&remote_id),
+                                "FAILED",
+                                "远端任务已完成但未返回视频下载地址",
+                                0,
+                                0,
+                                0,
+                                attempt,
+                            );
+                        }
+                        remove_cancel_if_current(&deps.cancels, &task_id, &cancel);
                         return;
                     }
                     update_video_state(
@@ -292,35 +302,39 @@ pub fn spawn_video_worker(
                     );
                 }
                 Err(e) if attempt >= 6 => {
-                    update_video_state(
-                        &deps,
-                        &task_id,
-                        Some(&remote_id),
-                        "FAILED",
-                        &format!("视频轮询失败：{e}"),
-                        0,
-                        0,
-                        0,
-                        attempt,
-                    );
-                    remove_cancel(&deps.cancels, &task_id);
+                    if is_current_cancel(&deps.cancels, &task_id, &cancel) {
+                        update_video_state(
+                            &deps,
+                            &task_id,
+                            Some(&remote_id),
+                            "FAILED",
+                            &format!("视频轮询失败：{e}"),
+                            0,
+                            0,
+                            0,
+                            attempt,
+                        );
+                    }
+                    remove_cancel_if_current(&deps.cancels, &task_id, &cancel);
                     return;
                 }
                 Err(_) => {}
             }
         }
-        update_video_state(
-            &deps,
-            &task_id,
-            Some(&remote_id),
-            "FAILED",
-            "视频任务轮询超时",
-            0,
-            0,
-            0,
-            max_attempts,
-        );
-        remove_cancel(&deps.cancels, &task_id);
+        if is_current_cancel(&deps.cancels, &task_id, &cancel) {
+            update_video_state(
+                &deps,
+                &task_id,
+                Some(&remote_id),
+                "FAILED",
+                "视频任务轮询超时",
+                0,
+                0,
+                0,
+                max_attempts,
+            );
+        }
+        remove_cancel_if_current(&deps.cancels, &task_id, &cancel);
     });
 }
 
@@ -330,9 +344,24 @@ async fn finish_video_download(
     remote_id: &str,
     url: &str,
     api_key: &str,
+    cancel: &Arc<CancellationToken>,
 ) {
     let bearer = (!api_key.trim().is_empty()).then_some(api_key.trim());
-    match download_media_bytes(&deps.llm.traced_http(), url, bearer).await {
+    let http = deps.llm.traced_http();
+    let downloaded = tokio::select! {
+        biased;
+        _ = cancel.cancelled() => {
+            if is_current_cancel(&deps.cancels, task_id, cancel) {
+                update_video_state(deps, task_id, Some(remote_id), "PAUSED", "已暂停", 0, 0, 0, 1);
+            }
+            return;
+        }
+        res = download_media_bytes(&http, url, bearer) => res,
+    };
+    if !is_current_cancel(&deps.cancels, task_id, cancel) {
+        return;
+    }
+    match downloaded {
         Ok(bytes) if !bytes.is_empty() => {
             let _ = fs::create_dir_all(&deps.videos_dir);
             let out_path = deps.videos_dir.join(format!("{task_id}.mp4"));
@@ -445,7 +474,7 @@ pub struct ComfyWorkerDeps {
     pub media: MediaStore,
     pub r2_media: R2MediaStore,
     pub comfy_jobs: Arc<Mutex<Vec<ComfyImageJobDto>>>,
-    pub cancels: Arc<Mutex<HashMap<String, CancellationToken>>>,
+    pub cancels: Arc<Mutex<HashMap<String, Arc<CancellationToken>>>>,
     pub events_tx: broadcast::Sender<ServerEvent>,
 }
 
@@ -457,7 +486,7 @@ pub fn spawn_comfy_job_worker(
     api_key: Option<String>,
     binding_id: String,
     prompt_text: String,
-    cancel: CancellationToken,
+    cancel: Arc<CancellationToken>,
 ) {
     tokio::spawn(async move {
         let max_attempts = 180usize;
@@ -466,8 +495,10 @@ pub fn spawn_comfy_job_worker(
             tokio::select! {
                 biased;
                 _ = cancel.cancelled() => {
-                    update_comfy_job(&deps, &job_id, "已暂停", None, None);
-                    remove_cancel(&deps.cancels, &job_id);
+                    if is_current_cancel(&deps.cancels, &job_id, &cancel) {
+                        update_comfy_job(&deps, &job_id, "已暂停", None, None);
+                    }
+                    remove_cancel_if_current(&deps.cancels, &job_id, &cancel);
                     return;
                 }
                 _ = tokio::time::sleep(Duration::from_millis(sleep_ms)) => {}
@@ -477,8 +508,10 @@ pub fn spawn_comfy_job_worker(
             let polled = tokio::select! {
                 biased;
                 _ = cancel.cancelled() => {
-                    update_comfy_job(&deps, &job_id, "已暂停", None, None);
-                    remove_cancel(&deps.cancels, &job_id);
+                    if is_current_cancel(&deps.cancels, &job_id, &cancel) {
+                        update_comfy_job(&deps, &job_id, "已暂停", None, None);
+                    }
+                    remove_cancel_if_current(&deps.cancels, &job_id, &cancel);
                     return;
                 }
                 res = comfy_poll_history_auth(
@@ -491,11 +524,16 @@ pub fn spawn_comfy_job_worker(
             match polled {
                 Ok(p) if p.failed => {
                     let msg = p.error.unwrap_or_else(|| "ComfyUI 工作流执行失败".to_string());
-                    update_comfy_job(&deps, &job_id, "失败", Some(msg), None);
-                    remove_cancel(&deps.cancels, &job_id);
+                    if is_current_cancel(&deps.cancels, &job_id, &cancel) {
+                        update_comfy_job(&deps, &job_id, "失败", Some(msg), None);
+                    }
+                    remove_cancel_if_current(&deps.cancels, &job_id, &cancel);
                     return;
                 }
                 Ok(p) if p.done => {
+                    if !is_current_cancel(&deps.cancels, &job_id, &cancel) {
+                        return;
+                    }
                     let mut saved_ref = None;
                     for img in p.images {
                         let r2_key = format!("creations/{}", uuid::Uuid::new_v4());
@@ -534,20 +572,24 @@ pub fn spawn_comfy_job_worker(
                             None,
                         );
                     }
-                    remove_cancel(&deps.cancels, &job_id);
+                    remove_cancel_if_current(&deps.cancels, &job_id, &cancel);
                     return;
                 }
                 Ok(_) => {}
                 Err(e) if attempt >= 6 => {
-                    update_comfy_job(&deps, &job_id, "失败", Some(e.to_string()), None);
-                    remove_cancel(&deps.cancels, &job_id);
+                    if is_current_cancel(&deps.cancels, &job_id, &cancel) {
+                        update_comfy_job(&deps, &job_id, "失败", Some(e.to_string()), None);
+                    }
+                    remove_cancel_if_current(&deps.cancels, &job_id, &cancel);
                     return;
                 }
                 Err(_) => {}
             }
         }
-        update_comfy_job(&deps, &job_id, "失败", Some("ComfyUI 轮询超时".to_string()), None);
-        remove_cancel(&deps.cancels, &job_id);
+        if is_current_cancel(&deps.cancels, &job_id, &cancel) {
+            update_comfy_job(&deps, &job_id, "失败", Some("ComfyUI 轮询超时".to_string()), None);
+        }
+        remove_cancel_if_current(&deps.cancels, &job_id, &cancel);
     });
 }
 
@@ -576,17 +618,43 @@ fn update_comfy_job(
         let _ = fs::write(path, text);
     }
     let _ = deps.events_tx.send(ServerEvent::Invalidate {
-        scope: invalidate_scopes::MEDIA.to_string(),
-        id: image.or_else(|| Some(job_id.to_string())),
+        scope: invalidate_scopes::IMAGE_GEN.to_string(),
+        id: Some(job_id.to_string()),
         reply_id: None,
         message: None,
         versions: None,
     });
+    if let Some(img_ref) = image {
+        let _ = deps.events_tx.send(ServerEvent::Invalidate {
+            scope: invalidate_scopes::MEDIA.to_string(),
+            id: Some(img_ref),
+            reply_id: None,
+            message: None,
+            versions: None,
+        });
+    }
 }
 
-fn remove_cancel(map: &Arc<Mutex<HashMap<String, CancellationToken>>>, id: &str) {
+fn is_current_cancel(
+    map: &Arc<Mutex<HashMap<String, Arc<CancellationToken>>>>,
+    id: &str,
+    mine: &Arc<CancellationToken>,
+) -> bool {
+    map.lock()
+        .ok()
+        .and_then(|g| g.get(id).map(|cur| Arc::ptr_eq(cur, mine)))
+        .unwrap_or(false)
+}
+
+fn remove_cancel_if_current(
+    map: &Arc<Mutex<HashMap<String, Arc<CancellationToken>>>>,
+    id: &str,
+    mine: &Arc<CancellationToken>,
+) {
     if let Ok(mut g) = map.lock() {
-        g.remove(id);
+        if g.get(id).is_some_and(|cur| Arc::ptr_eq(cur, mine)) {
+            g.remove(id);
+        }
     }
 }
 

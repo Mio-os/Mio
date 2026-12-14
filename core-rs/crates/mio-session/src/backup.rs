@@ -283,10 +283,12 @@ impl BackupEngine {
         let mut archive = ZipArchive::new(Cursor::new(zip_bytes))
             .map_err(|e| format!("打开 ZIP 备份包失败：{e}"))?;
 
+        static STAGE_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let stage_dir = target_dir.join(format!(
-            ".backup_import_stage_{}_{}",
+            ".backup_import_stage_{}_{}_{}",
             std::process::id(),
-            now_epoch_ms()
+            now_epoch_ms(),
+            STAGE_SEQ.fetch_add(1, Ordering::Relaxed)
         ));
         fs::create_dir_all(&stage_dir).map_err(|e| format!("创建导入暂存目录失败：{e}"))?;
 
@@ -311,10 +313,14 @@ impl BackupEngine {
                 entry.read_to_end(&mut buf).map_err(|e| e.to_string())?;
                 let file_sha = sha256_hex(&buf);
 
-                if let Some(fname) = Path::new(&raw_name).file_name().and_then(|s| s.to_str()) {
-                    if let Some(want) = expected_db_hashes.get(fname) {
-                        if !want.is_empty() && file_sha != *want {
-                            return Err(format!("数据库文件校验失败（SHA-256 不匹配）：{raw_name}"));
+                if let Some(fname) = raw_name.strip_prefix("databases/") {
+                    if !fname.contains('/') {
+                        if let Some(want) = expected_db_hashes.get(fname) {
+                            if !want.is_empty() && file_sha != *want {
+                                return Err(format!(
+                                    "数据库文件校验失败（SHA-256 不匹配）：{raw_name}"
+                                ));
+                            }
                         }
                     }
                 }

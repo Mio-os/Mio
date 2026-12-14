@@ -131,10 +131,14 @@ fn compute_usage_stats_as_of(conn: &Connection, today_date: NaiveDate) -> Result
             } else {
                 None
             };
-            let is_today = day.as_deref().is_some_and(|d| d >= today_key.as_str());
+            let is_today = day.as_deref() == Some(today_key.as_str());
             let is_7d = day.as_deref().is_some_and(|d| d >= d7_key.as_str());
             let is_30d = day.as_deref().is_some_and(|d| d >= d30_key.as_str());
             let is_user = role.eq_ignore_ascii_case("User");
+            let is_assistant = role.eq_ignore_ascii_case("Assistant");
+            if !is_user && !is_assistant {
+                continue;
+            }
             let parsed = parse_stats_row(&stats_json);
 
             accumulate_metrics(&mut total, is_user, &parsed);

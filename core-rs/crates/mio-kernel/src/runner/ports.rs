@@ -135,7 +135,8 @@ impl AgentPorts for DbChatPorts {
         for msg in &timeline.messages {
             if let Some(target_slot) = &self.spec.target_slot_id {
                 if msg.slot_id.as_deref() == Some(target_slot.as_str()) {
-                    continue;
+                    // 重新生成某条历史助手消息时，上下文必须停在该槽位之前，严禁把后续回合泄露进本轮提示词
+                    break;
                 }
             }
             filtered.push(msg.clone());

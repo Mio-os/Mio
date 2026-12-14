@@ -71,6 +71,7 @@ pub fn validate_manifest(manifest: &PluginManifest) -> Result<(), String> {
     let id = manifest.id.trim();
     if id.is_empty()
         || id.len() > 64
+        || id.starts_with('.')
         || !id
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')

@@ -51,8 +51,8 @@ pub struct CreationProfileStore {
     comfy_jobs: Arc<Mutex<Vec<ComfyImageJobDto>>>,
     comfy_meta: Arc<Mutex<ComfyJobMetaMap>>,
     video_tasks: Arc<Mutex<Vec<VideoTaskDto>>>,
-    video_cancels: Arc<Mutex<HashMap<String, CancellationToken>>>,
-    comfy_cancels: Arc<Mutex<HashMap<String, CancellationToken>>>,
+    video_cancels: Arc<Mutex<HashMap<String, Arc<CancellationToken>>>>,
+    comfy_cancels: Arc<Mutex<HashMap<String, Arc<CancellationToken>>>>,
 }
 
 impl CreationProfileStore {
@@ -196,6 +196,9 @@ impl CreationProfileStore {
 
     pub fn save_image_profile(&self, access: AdvancedImageAccessDto) -> Result<(), String> {
         let id = profile_id(&access.profile);
+        if id.trim().is_empty() {
+            return Err("图片配置缺少有效的 id".to_string());
+        }
         let payload = encode_flat_media_profile(&self.db, &access.profile, &access.api_key)?;
         self.db
             .upsert_media_profile(&id, "IMAGE", &payload)
@@ -210,7 +213,9 @@ impl CreationProfileStore {
     }
 
     pub fn delete_image_profile(&self, id: &str) -> Result<(), String> {
-        self.db.delete_media_profile(id).map_err(|e| e.to_string())?;
+        self.db
+            .delete_media_profile_of_kind(id, "IMAGE")
+            .map_err(|e| e.to_string())?;
         let mut g = self.image_profiles.lock().unwrap();
         g.retain(|a| profile_id(&a.profile) != id);
         Ok(())
@@ -395,7 +400,7 @@ impl CreationProfileStore {
             );
             save_comfy_meta(&self.root.join("comfy_jobs_meta.json"), &m);
         }
-        let cancel = CancellationToken::new();
+        let cancel = Arc::new(CancellationToken::new());
         self.comfy_cancels
             .lock()
             .unwrap()
@@ -413,6 +418,13 @@ impl CreationProfileStore {
     }
 
     pub fn resume_comfy_job(&self, id: &str, owner: &str) {
+        let meta = self.comfy_meta.lock().unwrap().get(id).cloned();
+        let Some((base_url, enc_key, binding_id, prompt_text)) = meta else {
+            return;
+        };
+        if base_url.trim().is_empty() {
+            return;
+        }
         let should_spawn = {
             let mut g = self.comfy_jobs.lock().unwrap();
             let mut ok = false;
@@ -433,15 +445,8 @@ impl CreationProfileStore {
         if !should_spawn {
             return;
         }
-        let meta = self.comfy_meta.lock().unwrap().get(id).cloned();
-        let Some((base_url, enc_key, binding_id, prompt_text)) = meta else {
-            return;
-        };
-        if base_url.trim().is_empty() {
-            return;
-        }
         let api_key = (!enc_key.trim().is_empty()).then(|| self.db.cipher().decrypt(&enc_key));
-        let cancel = CancellationToken::new();
+        let cancel = Arc::new(CancellationToken::new());
         if let Some(prev) = self
             .comfy_cancels
             .lock()
@@ -506,6 +511,9 @@ impl CreationProfileStore {
 
     pub fn save_video_profile(&self, access: VideoAccessDto) -> Result<(), String> {
         let id = profile_id(&access.profile);
+        if id.trim().is_empty() {
+            return Err("视频配置缺少有效的 id".to_string());
+        }
         let payload = encode_flat_media_profile(&self.db, &access.profile, &access.api_key)?;
         self.db
             .upsert_media_profile(&id, "VIDEO", &payload)
@@ -520,7 +528,9 @@ impl CreationProfileStore {
     }
 
     pub fn delete_video_profile(&self, id: &str) -> Result<(), String> {
-        self.db.delete_media_profile(id).map_err(|e| e.to_string())?;
+        self.db
+            .delete_media_profile_of_kind(id, "VIDEO")
+            .map_err(|e| e.to_string())?;
         let mut g = self.video_profiles.lock().unwrap();
         g.retain(|a| profile_id(&a.profile) != id);
         Ok(())
@@ -629,7 +639,7 @@ impl CreationProfileStore {
             let mut g = self.video_tasks.lock().unwrap();
             g.insert(0, task.clone());
         }
-        let cancel = CancellationToken::new();
+        let cancel = Arc::new(CancellationToken::new());
         self.video_cancels
             .lock()
             .unwrap()
@@ -660,6 +670,12 @@ impl CreationProfileStore {
     }
 
     pub fn resume_video_task(&self, id: &str) {
+        let Ok(Some((profile_id, remote_id))) = self.db.get_video_task_meta(id) else {
+            return;
+        };
+        let Some(access) = self.get_video_profile_access(&profile_id) else {
+            return;
+        };
         let prompt = {
             let mut g = self.video_tasks.lock().unwrap();
             let Some(t) = g.iter_mut().find(|x| x.id == id) else {
@@ -673,13 +689,7 @@ impl CreationProfileStore {
             let _ = self.db.upsert_video_task(t, "");
             t.prompt.clone()
         };
-        let Ok(Some((profile_id, remote_id))) = self.db.get_video_task_meta(id) else {
-            return;
-        };
-        let Some(access) = self.get_video_profile_access(&profile_id) else {
-            return;
-        };
-        let cancel = CancellationToken::new();
+        let cancel = Arc::new(CancellationToken::new());
         if let Some(prev) = self
             .video_cancels
             .lock()
@@ -707,13 +717,28 @@ impl CreationProfileStore {
         let mut g = self.video_tasks.lock().unwrap();
         g.retain(|x| x.id != id);
         let _ = self.db.delete_video_task(id);
-        let _ = fs::remove_file(self.videos_dir.join(format!("{id}.mp4")));
+        if is_safe_video_id(id) {
+            let _ = fs::remove_file(self.videos_dir.join(format!("{id}.mp4")));
+        }
     }
 
     pub fn video_file_path(&self, id: &str) -> Option<PathBuf> {
+        if !is_safe_video_id(id) {
+            return None;
+        }
         let p = self.videos_dir.join(format!("{id}.mp4"));
         p.is_file().then_some(p)
     }
+}
+
+fn is_safe_video_id(id: &str) -> bool {
+    let t = id.trim();
+    !t.is_empty()
+        && t == id
+        && !t.contains('/')
+        && !t.contains('\\')
+        && !t.contains("..")
+        && !t.contains('\0')
 }
 
 fn profile_id(v: &Value) -> String {

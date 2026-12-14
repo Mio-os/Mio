@@ -75,8 +75,9 @@ impl MediaStore {
         source: ImageCreationSource,
         has_cloud_object: bool,
     ) -> Result<MediaRecord, String> {
+        let fname = format!("creation.{}", extension_for("", mime));
         self.store_inner(
-            "creation.png",
+            &fname,
             mime,
             bytes,
             Some(source),
@@ -93,8 +94,9 @@ impl MediaStore {
         r2_key: Option<String>,
     ) -> Result<MediaRecord, String> {
         let has_cloud = r2_key.is_some();
+        let fname = format!("creation.{}", extension_for("", mime));
         self.store_inner(
-            "creation.png",
+            &fname,
             mime,
             bytes,
             Some(source),
@@ -120,6 +122,13 @@ impl MediaStore {
         fs::write(&target, bytes).map_err(|e| e.to_string())?;
 
         let (width, height) = probe_image_dimensions(bytes);
+        let mut guard = self.entries.lock().expect("media lock poisoned");
+        let existing = guard.get(&reference).cloned();
+        let merged_creation = creation.or_else(|| existing.as_ref().and_then(|e| e.creation.clone()));
+        let merged_r2_key = r2_key.or_else(|| existing.as_ref().and_then(|e| e.r2_key.clone()));
+        let merged_cloud = has_cloud_object
+            || existing.as_ref().is_some_and(|e| e.has_cloud_object)
+            || merged_r2_key.is_some();
         let record = MediaRecord {
             reference: reference.clone(),
             name: if name.trim().is_empty() {
@@ -136,12 +145,11 @@ impl MediaStore {
             time: now_epoch_ms(),
             width,
             height,
-            creation,
-            has_cloud_object,
-            r2_key,
+            creation: merged_creation,
+            has_cloud_object: merged_cloud,
+            r2_key: merged_r2_key,
         };
 
-        let mut guard = self.entries.lock().expect("media lock poisoned");
         guard.insert(reference, record.clone());
         let _ = persist_index(&self.meta_file, &guard);
         Ok(record)
@@ -254,28 +262,47 @@ impl MediaStore {
     }
 
     pub fn info(&self, reference: &str) -> Option<MediaImageInfoDto> {
-        let (meta, path) = self.get(reference)?;
-        let bytes = fs::read(&path).ok()?;
-        let sha = sha256_hex(&bytes);
-        let (width, height) = if meta.width.is_some() || meta.height.is_some() {
-            (meta.width, meta.height)
-        } else {
-            probe_image_dimensions(&bytes)
-        };
-        Some(MediaImageInfoDto {
-            title: meta.name.clone(),
-            sha256: Some(sha),
-            mime: Some(meta.mime),
-            size_bytes: Some(bytes.len() as i64),
-            width,
-            height,
-            time: Some(meta.time),
-            description: meta.creation.as_ref().map(|c| c.prompt.clone()),
-            has_cloud_object: meta.has_cloud_object,
-            source_url: None,
-            deleted: false,
-            original_file_name: Some(meta.name),
-        })
+        let meta = self.get_record(reference)?;
+        let path = self.root.join(reference);
+        if let Ok(bytes) = fs::read(&path) {
+            let sha = sha256_hex(&bytes);
+            let (width, height) = if meta.width.is_some() || meta.height.is_some() {
+                (meta.width, meta.height)
+            } else {
+                probe_image_dimensions(&bytes)
+            };
+            return Some(MediaImageInfoDto {
+                title: meta.name.clone(),
+                sha256: Some(sha),
+                mime: Some(meta.mime),
+                size_bytes: Some(bytes.len() as i64),
+                width,
+                height,
+                time: Some(meta.time),
+                description: meta.creation.as_ref().map(|c| c.prompt.clone()),
+                has_cloud_object: meta.has_cloud_object,
+                source_url: None,
+                deleted: false,
+                original_file_name: Some(meta.name),
+            });
+        }
+        if meta.has_cloud_object || meta.r2_key.as_deref().is_some_and(|s| !s.trim().is_empty()) {
+            return Some(MediaImageInfoDto {
+                title: meta.name.clone(),
+                sha256: None,
+                mime: Some(meta.mime),
+                size_bytes: Some(meta.size_bytes as i64),
+                width: meta.width,
+                height: meta.height,
+                time: Some(meta.time),
+                description: meta.creation.as_ref().map(|c| c.prompt.clone()),
+                has_cloud_object: true,
+                source_url: None,
+                deleted: false,
+                original_file_name: Some(meta.name),
+            });
+        }
+        None
     }
 
     pub fn root(&self) -> &Path {

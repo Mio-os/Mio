@@ -270,7 +270,7 @@ pub fn branch_session(conn: &Connection, source_id: &str) -> Result<Option<Strin
     // 复制消息及分片（为每条消息及 slot 分配新 ID 避免主键冲突）
     type RawMessageRow = (
         String, String, String, i64, i32, i64, String,
-        Option<String>, Option<String>, Option<String>, i64, Option<i64>, String,
+        Option<String>, Option<String>, Option<String>, i64, Option<i64>, Option<String>,
     );
     type RawPartRow = (
         String, i32, String, Option<String>, Option<i64>, Option<i64>,
@@ -280,7 +280,7 @@ pub fn branch_session(conn: &Connection, source_id: &str) -> Result<Option<Strin
     let mut msg_rows: Vec<RawMessageRow> = Vec::new();
     {
         let mut stmt = tx.prepare(
-            "SELECT id, role, slot_id, slot_order, version_index, is_selected, preview, source, receipt_placement, model_id, created_at, finished_at, COALESCE(stats_json, '')
+            "SELECT id, role, slot_id, slot_order, version_index, is_selected, preview, source, receipt_placement, model_id, created_at, finished_at, stats_json
              FROM message WHERE session_id = ?1 ORDER BY slot_order ASC, version_index ASC",
         )?;
         let rows = stmt.query_map(params![source_id], |r| {

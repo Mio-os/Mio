@@ -161,6 +161,7 @@ impl McpRuntimeManager {
                 let mut g = self.inner.lock().unwrap();
                 g.connection_states
                     .insert(server.id.clone(), "Failed".to_string());
+                g.cached_tools.remove(&server.id);
                 g.server_statuses.insert(
                     server.id.clone(),
                     McpServerStatusDto {
@@ -277,6 +278,18 @@ impl McpRuntimeManager {
                 error_message: Some("无效的 OAuth 回调 URI".to_string()),
             };
         };
+        if !parsed.scheme().eq_ignore_ascii_case("mio")
+            || !parsed
+                .host_str()
+                .is_some_and(|h| h.eq_ignore_ascii_case("mcp-oauth"))
+        {
+            return McpOAuthCallbackResponseDto {
+                handled: false,
+                server_id: None,
+                success: false,
+                error_message: None,
+            };
+        }
         let mut state_param = None;
         let mut code_param = None;
         let mut err_param = None;

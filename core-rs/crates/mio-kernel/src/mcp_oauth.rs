@@ -255,15 +255,21 @@ pub async fn resolve_fresh_access_token(
     if !is_expiring {
         return Some((access, None));
     }
-    let rt = val
+    let Some(rt) = val
         .get("refreshToken")
         .or_else(|| val.get("refresh_token"))
         .and_then(Value::as_str)
-        .filter(|s| !s.trim().is_empty())?;
-    let endpoint = val
+        .filter(|s| !s.trim().is_empty())
+    else {
+        return Some((access, None));
+    };
+    let Some(endpoint) = val
         .get("tokenEndpoint")
         .and_then(Value::as_str)
-        .filter(|s| !s.trim().is_empty())?;
+        .filter(|s| !s.trim().is_empty())
+    else {
+        return Some((access, None));
+    };
     let client_id = val
         .get("clientId")
         .and_then(Value::as_str)
