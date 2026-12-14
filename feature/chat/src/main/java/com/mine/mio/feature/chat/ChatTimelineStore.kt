@@ -1,43 +1,14 @@
 package com.mine.mio.feature.chat
 
 import com.mine.mio.core.domain.session.AgentLiveView
-import com.mine.mio.core.domain.session.AgentRetry
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
-import com.mine.mio.core.model.ChatRole
 import com.mine.mio.core.model.GenerationStats
 import com.mine.mio.core.model.TokenUsage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-
-internal data class PendingSend(
-    val requestId: String,
-    val userMessage: ChatMessage,
-    val assistantId: String,
-    val modelId: String?,
-    val createdAt: Long,
-)
-
-internal data class PendingRegenerate(
-    val replyId: String,
-    val replacedId: String?,
-    val slotId: String?,
-    val assistantId: String,
-    val modelId: String?,
-    val createdAt: Long,
-)
-
-internal data class ObservedTurn(
-    val running: Boolean = false,
-    val replyId: String? = null,
-    val runId: String? = null,
-    val phase: AgentLiveView.Phase? = null,
-    val flowNode: String? = null,
-    val activityLabel: String? = null,
-    val retry: AgentRetry? = null,
-)
 
 // 单源消息时间线 Store（全主线程 Main.immediate 单写入器）：
 // - 彻底取代旧 _uiState + _live + running + live 四流 combine 与 withLive 叠加层；
@@ -51,55 +22,6 @@ internal class ChatTimelineStore(
         _uiState: MutableStateFlow<ChatUiState>,
         scheduleFlush: (block: () -> Unit) -> Unit,
     ) : this(_uiState, { _, block -> scheduleFlush(block) })
-    private class ActiveReply(
-        val replyId: String,
-        val replacedId: String? = null,
-        val slotId: String? = null,
-        val assistantId: String = "",
-        val modelId: String? = null,
-        val createdAt: Long = System.currentTimeMillis(),
-        var parts: List<ChatMessagePart> = emptyList(),
-        var usage: TokenUsage? = null,
-        var stats: GenerationStats? = null,
-        var hasBubble: Boolean = false,
-    ) {
-        fun toMessage(overrideParts: List<ChatMessagePart> = parts): ChatMessage = ChatMessage(
-            id = replyId,
-            role = ChatRole.Assistant,
-            parts = overrideParts,
-            slotId = slotId ?: replyId,
-            createdAt = createdAt,
-            modelId = modelId,
-            usage = usage,
-            stats = stats,
-        )
-    }
-
-    private class SessionTimeline {
-        var messages: List<ChatMessage> = emptyList()
-        var versions: Map<String, List<String>> = emptyMap()
-        var hasOlder: Boolean = false
-        var newerCount: Int = 0
-        var loadingOlder: Boolean = false
-        var sessionLoading: Boolean = false
-        var pendingSend: PendingSend? = null
-        var pendingRegenerate: PendingRegenerate? = null
-        var activeReply: ActiveReply? = null
-        var turn: ObservedTurn = ObservedTurn()
-        val settledReplyIds = LinkedHashSet<String>()
-
-        fun isGenerating(): Boolean =
-            pendingSend != null || pendingRegenerate != null || activeReply != null || turn.running
-
-        fun recordSettled(replyId: String) {
-            settledReplyIds.remove(replyId)
-            settledReplyIds.add(replyId)
-            while (settledReplyIds.size > MAX_SETTLED_IDS) {
-                val oldest = settledReplyIds.iterator().next()
-                settledReplyIds.remove(oldest)
-            }
-        }
-    }
 
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
 
@@ -156,24 +78,37 @@ internal class ChatTimelineStore(
         }
     }
 
-    fun adoptNullSession(realSessionId: String, optimistic: List<ChatMessage>) {
+    fun adoptNullSession(realSessionId: String, optimistic: List<ChatMessage>): List<ChatMessage> {
         val draftTimeline = sessions.remove(NULL_SESSION_KEY)
         val st = timelineOf(realSessionId)
-        val ids = optimistic.mapTo(HashSet()) { it.id }
-        st.messages = optimistic
-        st.versions = _uiState.value.versions.filterKeys { it in ids }
+        val merged = mergeAdoptedMessages(optimistic, st.messages)
+        val ids = merged.mapTo(HashSet()) { it.id }
+        st.messages = merged
+        st.versions = (_uiState.value.versions + st.versions).filterKeys { it in ids }
         st.hasOlder = false
         st.newerCount = 0
         st.loadingOlder = false
         st.sessionLoading = false
         if (draftTimeline != null) {
-            st.pendingSend = draftTimeline.pendingSend
-            st.pendingRegenerate = draftTimeline.pendingRegenerate
-            if (draftTimeline.activeReply != null) {
+            st.settledReplyIds.addAll(draftTimeline.settledReplyIds)
+            val draftPending = draftTimeline.pendingSend
+            val turnAlreadyEnded = st.turn.phase == AgentLiveView.Phase.FAILED ||
+                st.turn.phase == AgentLiveView.Phase.COMPLETED
+            if (draftPending != null &&
+                st.pendingSend == null &&
+                st.activeReply == null &&
+                draftPending.requestId !in st.settledReplyIds &&
+                !turnAlreadyEnded
+            ) {
+                st.pendingSend = draftPending
+            }
+            if (st.pendingRegenerate == null) {
+                st.pendingRegenerate = draftTimeline.pendingRegenerate
+            }
+            if (st.activeReply == null && draftTimeline.activeReply != null) {
                 st.activeReply = draftTimeline.activeReply
                 replyToSession[draftTimeline.activeReply!!.replyId] = realSessionId
             }
-            st.settledReplyIds.addAll(draftTimeline.settledReplyIds)
         }
         _uiState.update { cur ->
             applyProjection(
@@ -186,6 +121,7 @@ internal class ChatTimelineStore(
                 st,
             )
         }
+        return st.messages
     }
 
     fun rollbackSend(sessionId: String?, requestId: String, restoreDraft: String? = null, restoreAttachments: List<ChatMessagePart> = emptyList()) {
@@ -322,6 +258,37 @@ internal class ChatTimelineStore(
         return committed
     }
 
+    // 非助手消息落库原位合并（例如用户消息落库 SSE）：只按 ID 原位更新气泡，不干扰本轮运行态/activeReply/settledReplyIds。
+    fun commitUserMessage(
+        sessionId: String,
+        message: ChatMessage,
+        slotVersions: List<String>? = null,
+        baseCache: SessionCache? = null,
+    ): SessionCache? {
+        val st = timelineOf(sessionId)
+        val base = when {
+            st.newerCount == 0 && st.messages.isNotEmpty() ->
+                SessionCache(st.messages, st.versions, st.hasOlder, st.newerCount)
+            baseCache != null -> baseCache
+            else -> {
+                if (st.newerCount == 0) {
+                    st.messages = upsertMessage(st.messages, message)
+                    publishIfActive(sessionId, st)
+                }
+                return null
+            }
+        }
+        if (base.newerCount > 0) return null
+        val committed = base.withCommittedMessage(message, slotVersions)
+        st.messages = committed.messages
+        st.versions = committed.versions
+        st.hasOlder = committed.hasOlder
+        st.newerCount = committed.newerCount
+        st.sessionLoading = false
+        publishIfActive(sessionId, st)
+        return committed
+    }
+
     fun finishReply(sessionId: String, replyId: String?) {
         val st = sessions[sessionId] ?: return
         val rid = replyId ?: st.activeReply?.replyId
@@ -330,11 +297,25 @@ internal class ChatTimelineStore(
             replyToSession.remove(rid)
             st.recordSettled(rid)
             if (st.activeReply?.replyId == rid) st.activeReply = null
-            if (st.pendingSend?.requestId == rid) st.pendingSend = null
-            if (st.pendingRegenerate?.replyId == rid) st.pendingRegenerate = null
+            if (st.pendingSend?.requestId == rid || st.activeReply == null) st.pendingSend = null
+            if (st.pendingRegenerate?.replyId == rid || st.activeReply == null) st.pendingRegenerate = null
             if (st.turn.replyId == null || st.turn.replyId == rid) {
                 st.turn = st.turn.copy(running = false, phase = null, replyId = null)
             }
+        } else if (st.activeReply == null) {
+            st.pendingSend = null
+            st.pendingRegenerate = null
+            st.turn = ObservedTurn()
+        }
+        publishIfActive(sessionId, st)
+    }
+
+    fun clearPendingOnFailure(sessionId: String) {
+        val st = sessions[sessionId] ?: return
+        st.pendingSend = null
+        st.pendingRegenerate = null
+        if (st.activeReply == null) {
+            st.turn = st.turn.copy(running = false, phase = AgentLiveView.Phase.FAILED, replyId = null)
         }
         publishIfActive(sessionId, st)
     }
@@ -579,7 +560,6 @@ internal class ChatTimelineStore(
 
     internal companion object {
         private const val NULL_SESSION_KEY = ""
-        private const val MAX_SETTLED_IDS = 64
 
         fun upsertMessage(list: List<ChatMessage>, message: ChatMessage, replacedId: String? = null): List<ChatMessage> {
             val last = list.lastIndex

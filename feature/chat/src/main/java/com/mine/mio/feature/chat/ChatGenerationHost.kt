@@ -231,6 +231,20 @@ internal class ChatGenerationHost(
                 val replyId = update.replyId
                 val committed = update.committedMessage
                 if (committed != null) {
+                    if (committed.role != com.mine.mio.core.model.ChatRole.Assistant) {
+                        // 用户消息落库原位合并：绝不误触发助手终态升格、运行态归零或完成通知。
+                        val merged = sessions.commitUserMessage(update.sessionId, committed, update.slotVersions)
+                        if (!merged && _uiState.value.sessionId == update.sessionId) {
+                            scope.launch {
+                                runCatching { sessions.reload(update.sessionId) }
+                                    .onFailure { err ->
+                                        if (err is CancellationException) throw err
+                                        MineLog.w("ChatGenerationHost", "未缓存会话用户消息重载失败", err)
+                                    }
+                            }
+                        }
+                        return@collect
+                    }
                     // 单轨原位升格（0ms 同步原子事务）：原位落定权威终态并清 activeReply/running，后台静默写 .mdpack 与通知。
                     val promoted = sessions.commitLiveReply(update.sessionId, committed, update.slotVersions)
                     if (!promoted) {

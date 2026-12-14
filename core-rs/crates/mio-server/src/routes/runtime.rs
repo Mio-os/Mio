@@ -82,9 +82,16 @@ async fn send_chat(
     State(state): State<Arc<AppState>>,
     Json(body): Json<SendChatDto>,
 ) -> Response {
+    let request_id = (!body.request_id.trim().is_empty()).then_some(body.request_id);
     match state
         .kernel
-        .send_chat(body.session_id, &body.new_chat, body.parts, message_source::USER)
+        .send_chat_with_request_id(
+            body.session_id,
+            &body.new_chat,
+            body.parts,
+            message_source::USER,
+            request_id,
+        )
         .await
     {
         Ok((session_id, reply)) => {

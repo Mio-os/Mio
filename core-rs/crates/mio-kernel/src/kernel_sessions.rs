@@ -416,6 +416,19 @@ impl AgentKernel {
         parts: Vec<ChatMessagePart>,
         source: &str,
     ) -> Result<(String, SubmitReply), String> {
+        self.send_chat_with_request_id(session_id, new_chat, parts, source, None)
+            .await
+    }
+
+    /// 带客户端确定性 `request_id` 的发送入口（对齐 JVM `SendChat` 协议：`user_{requestId}` / `replyId = requestId`）。
+    pub async fn send_chat_with_request_id(
+        &self,
+        session_id: Option<String>,
+        new_chat: &NewChatDto,
+        parts: Vec<ChatMessagePart>,
+        source: &str,
+        request_id: Option<String>,
+    ) -> Result<(String, SubmitReply), String> {
         if parts.is_empty() {
             return Err("消息内容不能为空".to_string());
         }
@@ -433,6 +446,7 @@ impl AgentKernel {
                 } else {
                     source.to_string()
                 },
+                request_id,
                 reply: reply_tx,
             })
             .await

@@ -35,6 +35,7 @@ pub enum SessionCommand {
     Send {
         parts: Vec<ChatMessagePart>,
         source: String,
+        request_id: Option<String>,
         reply: oneshot::Sender<SubmitReply>,
     },
     Regenerate {
@@ -210,6 +211,7 @@ impl SessionActor {
                 SessionCommand::Send {
                     parts,
                     source,
+                    request_id,
                     reply,
                 } => {
                     self.hard_stopped = false;
@@ -222,13 +224,20 @@ impl SessionActor {
                         });
                     } else {
                         let run_id = Uuid::new_v4().to_string();
-                        let reply_id = Uuid::new_v4().to_string();
+                        let clean_req = request_id
+                            .map(|s| s.trim().to_string())
+                            .filter(|s| !s.is_empty());
+                        let reply_id = clean_req
+                            .clone()
+                            .unwrap_or_else(|| Uuid::new_v4().to_string());
+                        let user_message_id = clean_req.map(|r| format!("user_{r}"));
                         let run_source = RunSource::parse_wire(&source);
                         self.start_turn(
                             TurnSpec {
                                 session_id: self.session_id.clone(),
                                 run_id: run_id.clone(),
                                 reply_id,
+                                user_message_id,
                                 user_parts: Some(parts),
                                 user_source: source,
                                 target_slot_id: None,
@@ -264,6 +273,7 @@ impl SessionActor {
                             session_id: self.session_id.clone(),
                             run_id: run_id.clone(),
                             reply_id: rid,
+                            user_message_id: None,
                             user_parts: None,
                             user_source: "user".to_string(),
                             target_slot_id,
@@ -391,6 +401,7 @@ impl SessionActor {
                                     session_id: self.session_id.clone(),
                                     run_id: next_run_id,
                                     reply_id: next_reply_id,
+                                    user_message_id: None,
                                     user_parts: Some(next.parts),
                                     user_source: next.source,
                                     target_slot_id: None,
@@ -413,6 +424,7 @@ impl SessionActor {
                                         session_id: self.session_id.clone(),
                                         run_id: next_run_id,
                                         reply_id: next_reply_id,
+                                        user_message_id: None,
                                         user_parts: Some(vec![ChatMessagePart::Text { content: prompt }]),
                                         user_source: message_source::GOAL.to_string(),
                                         target_slot_id: None,

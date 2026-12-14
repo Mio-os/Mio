@@ -245,6 +245,19 @@ internal class ChatSessionManager(
         return true
     }
 
+    fun commitUserMessage(
+        sessionId: String,
+        message: ChatMessage,
+        slotVersions: List<String>? = null,
+    ): Boolean {
+        if (sessionId in deletedSessions) return true
+        nextEpoch(sessionId)
+        val committed = store.commitUserMessage(sessionId, message, slotVersions, baseCache = cacheBySession[sessionId])
+            ?: return false
+        cacheBySession[sessionId] = committed
+        return true
+    }
+
     private fun edge(sid: String, cache: SessionCache, older: Boolean): SessionPageEdge? {
         if (older && !cache.hasOlder || !older && cache.newerCount == 0) return null
         val message = if (older) cache.messages.firstOrNull() else cache.messages.lastOrNull()
@@ -335,15 +348,15 @@ internal class ChatSessionManager(
     // 首发收养新会话：立即置 sessionId 并用乐观现场覆盖消息列表 + 种入切换缓存——
     // 防在飞 switchSession(null) 的迟到清屏抹掉乐观气泡，且随后的切壳命中缓存占位、转场零闪变。
     fun adoptSession(sessionId: String, optimistic: List<ChatMessage>) {
-        val ids = optimistic.mapTo(HashSet()) { it.id }
-        // 新会话首发：链才两三条，未分页态（链长过一页时 toCache 会自己开始分页）
-        cacheBySession[sessionId] = SessionCache(
-            messages = optimistic,
-            versions = _uiState.value.versions.filterKeys { it in ids },
-        )
         // 与 switchSession 同理：新聊天槽位 → 真实会话的切壳也要通知寄存体（否则新会话期间滚动位置不落盘）
         savedScrolls.switchTo(sessionId)
-        store.adoptNullSession(sessionId, optimistic)
+        val adopted = store.adoptNullSession(sessionId, optimistic)
+        val ids = adopted.mapTo(HashSet()) { it.id }
+        // 新会话首发：链才两三条，未分页态（链长过一页时 toCache 会自己开始分页）
+        cacheBySession[sessionId] = SessionCache(
+            messages = adopted,
+            versions = _uiState.value.versions.filterKeys { it in ids },
+        )
     }
     private companion object {
         // 驻留快照缓存容量：与远端 12 会话尾页 SWR 配额对齐；当前会话每帧被读 ⇒ LRU 保活永不被驱逐。
