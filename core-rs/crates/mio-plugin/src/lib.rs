@@ -1,6 +1,7 @@
 //! 插件清单校验、三档安装围栏（常规/隐私/高敏二次确认）、内嵌常驻 QuickJS 沙箱、托管 WebSocket 与统一信号灯守护。
 
 pub mod agent_plugin;
+pub mod code_mode;
 pub mod daemon;
 pub mod host_bridge;
 pub mod manifest;
@@ -13,6 +14,10 @@ pub mod ws_hub;
 
 pub use agent_plugin::{
     normalize_extracted_plugin_dir, read_agent_plugin_from_dir, read_extension_permissions,
+};
+pub use code_mode::{
+    run_code_mode_script, CodeModeOutput, CodeModeToolInvoker, CODE_MODE_DEFAULT_TIMEOUT_MS,
+    CODE_MODE_MAX_TIMEOUT_MS,
 };
 
 pub use daemon::{

@@ -2,7 +2,112 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
-// ── MCP Prompts & Resources 扩展 DTO ──────────────────────────────────────────
+// ── MCP Prompts, Resources & Skills over MCP (SEP-2640) 扩展 DTO ──────────────
+
+/// MCP 官方 Skills 扩展能力 ID（SEP-2640）。
+pub const MCP_SKILLS_EXTENSION_ID: &str = "io.modelcontextprotocol/skills";
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct McpSkillFileEntryDto {
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha256: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mime_type: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct McpSkillEntryDto {
+    pub uri: String,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub frontmatter: Value,
+    #[serde(default)]
+    pub files: Vec<McpSkillFileEntryDto>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct McpSkillListResultDto {
+    #[serde(default)]
+    pub skills: Vec<McpSkillEntryDto>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_cursor: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpListSkillsRequestDto {
+    pub server: crate::McpServer,
+    #[serde(default)]
+    pub cursor: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpGetSkillRequestDto {
+    pub server: crate::McpServer,
+    pub uri: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpReadDirectoryRequestDto {
+    pub server: crate::McpServer,
+    pub uri: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct McpDirectoryEntryDto {
+    pub uri: String,
+    pub name: String,
+    #[serde(default)]
+    pub is_directory: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mime_type: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpReadSkillFileRequestDto {
+    pub server: crate::McpServer,
+    pub uri: String,
+    #[serde(default)]
+    pub expected_sha256: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct McpReadSkillFileResponseDto {
+    pub uri: String,
+    pub text: String,
+    pub sha256: String,
+    pub verified: bool,
+}
+
+/// 统一渐进式技能目录项（覆盖内置 25 组 `builtin` + 本地 `local` + Agent Plugin `plugin` + 远端 SEP-2640 `mcp`）。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct UnifiedSkillItemDto {
+    pub uri: String,
+    pub source: String,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group_or_server: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tool_names: Vec<String>,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]

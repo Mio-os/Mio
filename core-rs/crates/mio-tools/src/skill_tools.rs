@@ -193,7 +193,7 @@ impl SkillTool {
     }
 }
 
-fn parse_allowed_tools(raw: &str) -> Vec<String> {
+pub fn parse_allowed_tools(raw: &str) -> Vec<String> {
     let trimmed = raw.trim_start();
     let Some(rest) = trimmed.strip_prefix("---") else {
         return Vec::new();

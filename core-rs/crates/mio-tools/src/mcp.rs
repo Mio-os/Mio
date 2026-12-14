@@ -381,7 +381,7 @@ impl McpClient {
         Ok(out)
     }
 
-    async fn rpc(
+    pub(crate) async fn rpc(
         &self,
         server: &McpServer,
         method: &str,
@@ -418,7 +418,12 @@ impl McpClient {
             "method": "initialize",
             "params": {
                 "protocolVersion": "2025-03-26",
-                "capabilities": {},
+                "capabilities": {
+                    "resources": {},
+                    "extensions": {
+                        mio_model::MCP_SKILLS_EXTENSION_ID: {}
+                    }
+                },
                 "clientInfo": { "name": "mio-rs", "version": "0.1.0" }
             }
         });
@@ -562,14 +567,19 @@ impl McpClient {
             .ok_or_else(|| "无法获取 MCP Stdio stdout".to_string())?;
         let mut reader = BufReader::new(stdout).lines();
 
-        // 1. MCP initialize 握手
+        // 1. MCP initialize 握手（声明 SEP-2640 io.modelcontextprotocol/skills 能力）
         let init_req = json!({
             "jsonrpc": "2.0",
             "id": 1,
             "method": "initialize",
             "params": {
-                "protocolVersion": "2024-11-05",
-                "capabilities": {},
+                "protocolVersion": "2025-03-26",
+                "capabilities": {
+                    "resources": {},
+                    "extensions": {
+                        mio_model::MCP_SKILLS_EXTENSION_ID: {}
+                    }
+                },
                 "clientInfo": { "name": "mio-rs", "version": "0.1.0" }
             }
         });

@@ -10,6 +10,7 @@ pub mod device_tools;
 pub mod google_tools;
 pub mod interaction;
 pub mod mcp;
+mod mcp_skills;
 mod mcp_transport;
 pub mod patch_git;
 pub mod platform;
@@ -62,7 +63,7 @@ pub use sandbox::{
 };
 pub use search::{WorkEnvGlobTool, WorkEnvGrepTool};
 pub use search_tools::{CatalogLookup, SearchToolsTool};
-pub use skill_tools::{SkillAllowedToolLookup, SkillListTool, SkillTool};
+pub use skill_tools::{parse_allowed_tools, SkillAllowedToolLookup, SkillListTool, SkillTool};
 pub use skills::{parse_skill_frontmatter, SkillStore};
 pub use vertical_search_tools::{
     register_vertical_search_tools, register_vertical_search_tools_with_observer, CookieProvider,

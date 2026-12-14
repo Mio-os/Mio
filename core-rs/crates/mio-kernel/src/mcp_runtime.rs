@@ -21,6 +21,8 @@ struct McpRuntimeInner {
     connection_states: BTreeMap<String, String>,
     server_statuses: BTreeMap<String, McpServerStatusDto>,
     cached_tools: BTreeMap<String, Vec<ToolDefinitionDto>>,
+    cached_skills: BTreeMap<String, Vec<mio_model::McpSkillEntryDto>>,
+    cached_servers: BTreeMap<String, McpServer>,
 }
 
 #[derive(Clone)]
@@ -135,22 +137,36 @@ impl McpRuntimeManager {
                         hidden_from_model_catalog: false,
                     })
                     .collect();
-                let mut g = self.inner.lock().unwrap();
-                g.connection_states
-                    .insert(server.id.clone(), "Connected".to_string());
-                g.server_statuses.insert(
-                    server.id.clone(),
-                    McpServerStatusDto {
-                        protocol_version: Some("2025-03-26".to_string()),
-                        mode: wire_mode,
-                        server_name: Some(server.name.clone()),
-                        supports_tasks: false,
-                        auth_required: false,
-                        auth_challenge: None,
-                        error_message: None,
-                    },
-                );
-                g.cached_tools.insert(server.id.clone(), dtos.clone());
+                {
+                    let mut g = self.inner.lock().unwrap();
+                    g.connection_states
+                        .insert(server.id.clone(), "Connected".to_string());
+                    g.server_statuses.insert(
+                        server.id.clone(),
+                        McpServerStatusDto {
+                            protocol_version: Some("2025-03-26".to_string()),
+                            mode: wire_mode,
+                            server_name: Some(server.name.clone()),
+                            supports_tasks: false,
+                            auth_required: false,
+                            auth_challenge: None,
+                            error_message: None,
+                        },
+                    );
+                    g.cached_tools.insert(server.id.clone(), dtos.clone());
+                    g.cached_servers.insert(server.id.clone(), server.clone());
+                }
+                // 自动尝试探测 SEP-2640 skills/list（不支持该扩展的旧 MCP 服务静默忽略）
+                if let Ok(skill_page) = self
+                    .client
+                    .list_skills_with_options(server, None, &opts)
+                    .await
+                {
+                    if let Ok(mut g) = self.inner.lock() {
+                        g.cached_skills
+                            .insert(server.id.clone(), skill_page.skills);
+                    }
+                }
                 Ok(dtos)
             }
             Err(rpc_err) => {
@@ -190,6 +206,94 @@ impl McpRuntimeManager {
         g.connection_states.remove(server_id);
         g.server_statuses.remove(server_id);
         g.cached_tools.remove(server_id);
+        g.cached_skills.remove(server_id);
+        g.cached_servers.remove(server_id);
+    }
+
+    pub fn cached_skills_all(&self) -> Vec<(String, mio_model::McpSkillEntryDto)> {
+        let g = self.inner.lock().expect("mcp runtime lock poisoned");
+        let mut out = Vec::new();
+        for (sid, list) in &g.cached_skills {
+            for item in list {
+                out.push((sid.clone(), item.clone()));
+            }
+        }
+        out
+    }
+
+    pub fn cached_server(&self, server_id: &str) -> Option<McpServer> {
+        self.inner
+            .lock()
+            .ok()
+            .and_then(|g| g.cached_servers.get(server_id).cloned())
+    }
+
+    pub async fn list_skills(
+        &self,
+        server: &McpServer,
+        cursor: Option<&str>,
+    ) -> Result<mio_model::McpSkillListResultDto, String> {
+        let opts = self.call_options_for(&server.id).await;
+        let res = self
+            .client
+            .list_skills_with_options(server, cursor, &opts)
+            .await
+            .map_err(String::from)?;
+        if let Ok(mut g) = self.inner.lock() {
+            g.cached_servers.insert(server.id.clone(), server.clone());
+            if cursor.is_none() {
+                g.cached_skills
+                    .insert(server.id.clone(), res.skills.clone());
+            } else {
+                g.cached_skills
+                    .entry(server.id.clone())
+                    .or_default()
+                    .extend(res.skills.clone());
+            }
+        }
+        Ok(res)
+    }
+
+    pub async fn get_skill(
+        &self,
+        server: &McpServer,
+        uri: &str,
+    ) -> Result<mio_model::McpSkillEntryDto, String> {
+        let opts = self.call_options_for(&server.id).await;
+        let entry = self
+            .client
+            .get_skill_with_options(server, uri, &opts)
+            .await
+            .map_err(String::from)?;
+        if let Ok(mut g) = self.inner.lock() {
+            g.cached_servers.insert(server.id.clone(), server.clone());
+        }
+        Ok(entry)
+    }
+
+    pub async fn read_directory(
+        &self,
+        server: &McpServer,
+        uri: &str,
+    ) -> Result<Vec<mio_model::McpDirectoryEntryDto>, String> {
+        let opts = self.call_options_for(&server.id).await;
+        self.client
+            .read_directory_with_options(server, uri, &opts)
+            .await
+            .map_err(Into::into)
+    }
+
+    pub async fn read_skill_file_verified(
+        &self,
+        server: &McpServer,
+        uri: &str,
+        expected_sha256: Option<&str>,
+    ) -> Result<mio_model::McpReadSkillFileResponseDto, String> {
+        let opts = self.call_options_for(&server.id).await;
+        self.client
+            .read_skill_file_verified_with_options(server, uri, expected_sha256, &opts)
+            .await
+            .map_err(Into::into)
     }
 
     pub async fn read_resource(

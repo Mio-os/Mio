@@ -406,6 +406,7 @@ fn infer_default_catalog_meta(name: &str) -> ToolCatalogMeta {
         "agent_list" => (g::AGENT, "子代理", "列出子代理"),
         "agent_send" => (g::AGENT, "子代理", "向子代理发指令"),
         "agent_interrupt" => (g::AGENT, "子代理", "停止子代理"),
+        "code_exec" => (g::AGENT, "子代理", "QuickJS 代码编排执行"),
         "session_search" => (g::SESSION, "会话检索", "检索历史消息与事件"),
         "read_tool_output" => (g::SESSION, "会话检索", "分段回查超长工具输出"),
         "context_manage" => (g::CONTEXT_VIEW, "无损上下文", "操控无损上下文视图"),
