@@ -92,39 +92,47 @@ describe("桌面端三层正交 UI 架构（骨相 StyleKit × 面料 SurfacePac
     }
   });
 
-  it("统一 UI 风格包支持一键切换四层（形态/材质/配色/墨水）与子项微调还原，且不覆写独立明暗模式", () => {
+  it("4 层正交独立：切换当前 UI 风格材质与微调不覆写外置配色/明暗，切配色不覆写 UI 风格与材质", () => {
     useThemeStore.getState().setColorMode("dark");
-    render(<PreferenceVisualPanel />);
+    useThemeStore.getState().selectPresetColor("pine_ink");
+    useThemeStore.getState().setInkPackId("jade_ink");
 
-    // 一键点击「松烟绿」整套切换：细颗粒材质 + 松烟绿配色 + 松烟青岚墨水，同时保留深色模式
-    const pineBtn = screen.getByRole("button", { name: "Pine Ink（松烟绿）" });
-    fireEvent.click(pineBtn);
+    render(<PreferenceVisualPanel />);
+    expect(screen.getByText("UI 风格")).toBeTruthy();
+    expect(screen.getByText("Mio 流体画框")).toBeTruthy();
+    expect(screen.getByText("主题配色")).toBeTruthy();
+
+    // 在「UI 风格」内部切换材质为「纯色」，并展开「微调」直接改描边：完全不覆写外置配色与明暗
+    const surfaceLabel = screen.getByText("表面材质");
+    const surfaceBar = surfaceLabel.parentElement?.parentElement?.parentElement;
+    expect(surfaceBar).toBeTruthy();
+    fireEvent.click(within(surfaceBar!).getByRole("tab", { name: "纯色" }));
 
     let state = useThemeStore.getState();
-    expect(state.activeStylePackId).toBe("pine_ink");
-    expect(state.effectiveStylePack.surface.baseKind).toBe("grain");
-    expect(state.effectiveStylePack.color).toEqual({ kind: "preset", presetId: "pine_ink" });
-    expect(state.effectiveStylePack.inkPackId).toBe("jade_ink");
+    expect(state.styleKitId).toBe("mio_fluid");
+    expect(state.activeSurfaceRecipe.baseKind).toBe("solid");
+    expect(state.isSurfaceCustomized).toBe(true);
+    expect(state.presetId).toBe("pine_ink");
+    expect(state.inkPackId).toBe("jade_ink");
     expect(state.colorMode).toBe("dark");
-    expect(state.isStyleModified).toBe(false);
 
-    // 展开「子项微调」单改材质为「纯色」：不切基础包，标记已微调；点「还原」回归基础包
-    fireEvent.click(screen.getByRole("button", { name: "子项微调" }));
-    const surfaceLabel = screen.getByText("表面材质");
-    const surfaceRow = surfaceLabel.parentElement;
-    expect(surfaceRow).toBeTruthy();
-    fireEvent.click(within(surfaceRow!).getByRole("tab", { name: "纯色" }));
+    // 展开内联微调并验证实时预览区无模态弹窗
+    fireEvent.click(within(surfaceBar!).getByRole("button", { name: "微调" }));
+    expect(screen.getByTestId("style-surface-live-preview")).toBeTruthy();
+    expect(document.querySelector(".mio-modal-backdrop")).toBeNull();
 
+    // 持久化重载后仍保留当前风格的材质微调与外置配色
+    useThemeStore.getState().reloadFromStorage();
+    expect(useThemeStore.getState().activeSurfaceRecipe.baseKind).toBe("solid");
+    expect(useThemeStore.getState().presetId).toBe("pine_ink");
+
+    // 一键「恢复默认」仅还原当前 UI 风格材质，外置配色与明暗不受影响
+    fireEvent.click(within(surfaceBar!).getByRole("button", { name: "恢复默认" }));
     state = useThemeStore.getState();
-    expect(state.activeStylePackId).toBe("pine_ink");
-    expect(state.isStyleModified).toBe(true);
-    expect(state.effectiveStylePack.surface.baseKind).toBe("solid");
-    expect(state.effectiveStylePack.inkPackId).toBe("jade_ink");
-
-    fireEvent.click(screen.getByRole("button", { name: "还原" }));
-    state = useThemeStore.getState();
-    expect(state.isStyleModified).toBe(false);
-    expect(state.effectiveStylePack.surface.baseKind).toBe("grain");
+    expect(state.isSurfaceCustomized).toBe(false);
+    expect(state.activeSurfaceRecipe.baseKind).toBe("glass");
+    expect(state.presetId).toBe("pine_ink");
+    expect(state.colorMode).toBe("dark");
   });
 
   it("ShellFrameHost 按当前骨相 shellVariant 真实派发外壳并渲染子舞台", () => {
@@ -136,7 +144,7 @@ describe("桌面端三层正交 UI 架构（骨相 StyleKit × 面料 SurfacePac
     expect(screen.getByTestId("shell-stage-child").textContent).toBe("主舞台内容");
   });
 
-  it("统一风格工坊单轨新建/应用/持久化/删除自定义 UI 风格包，且内嵌槽强制零模糊", () => {
+  it("自定义材质光学边界锁定内嵌零模糊，且外置「我的配色」支持原位新建/持久化/删除（零弹窗）", () => {
     const customRecipe: SurfacePackRecipe = {
       id: "custom-frost",
       name: "轻透冰雾",
@@ -156,35 +164,32 @@ describe("桌面端三层正交 UI 架构（骨相 StyleKit × 面料 SurfacePac
       expect(composed.slots[slot].shadow).toBe("none");
     }
 
-    // 通过原位统一「风格工坊」新建并应用（零弹窗）
+    // 外置主题配色原位新建 M3 自定义配色（零弹窗）
     render(<PreferenceVisualPanel />);
-    fireEvent.click(screen.getByRole("button", { name: "新建 UI 风格" }));
-    expect(screen.getByText("新建 UI 风格")).toBeTruthy();
-    expect(screen.getByTestId("style-pack-live-preview")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "新建配色" }));
+    expect(screen.getByText("种子颜色（Google M3 HCT）")).toBeTruthy();
     expect(document.querySelector(".mio-modal-backdrop")).toBeNull();
 
-    const nameInput = screen.getByPlaceholderText("如：海盐琉璃 / 宣纸青岚");
-    fireEvent.change(nameInput, { target: { value: "宣纸青岚" } });
-    fireEvent.click(screen.getByRole("tab", { name: "M3 种子色" }));
-    fireEvent.click(screen.getByRole("button", { name: "保存并应用" }));
+    const nameInput = screen.getByPlaceholderText("如：Holst / 海盐蓝（可选）");
+    fireEvent.change(nameInput, { target: { value: "海盐蓝" } });
+    fireEvent.click(screen.getByRole("button", { name: "创建并应用" }));
 
     const state = useThemeStore.getState();
-    expect(state.savedStylePacks).toHaveLength(1);
-    expect(state.savedStylePacks[0].name).toBe("宣纸青岚");
-    expect(state.savedStylePacks[0].color.kind).toBe("m3");
-    expect(state.activeStylePackId).toBe(state.savedStylePacks[0].id);
+    expect(state.savedColorThemes).toHaveLength(1);
+    expect(state.savedColorThemes[0].name).toBe("海盐蓝");
+    expect(state.activeCustomColorId).toBe(state.savedColorThemes[0].id);
 
-    // 刷新存储重载后仍选中同一自定义风格包
+    // 刷新存储重载后仍选中同一自定义配色
     useThemeStore.getState().reloadFromStorage();
-    expect(useThemeStore.getState().activeStylePackId).toBe(state.savedStylePacks[0].id);
+    expect(useThemeStore.getState().activeCustomColorId).toBe(state.savedColorThemes[0].id);
 
-    // 删除当前激活的自定义风格包后自动回退至默认 Claude
-    useThemeStore.getState().deleteStylePack(state.savedStylePacks[0].id);
-    expect(useThemeStore.getState().savedStylePacks).toHaveLength(0);
-    expect(useThemeStore.getState().activeStylePackId).toBe("claude");
+    // 删除当前激活的自定义配色后自动回退至外置默认预设色板
+    useThemeStore.getState().deleteCustomColor(state.savedColorThemes[0].id);
+    expect(useThemeStore.getState().savedColorThemes).toHaveLength(0);
+    expect(useThemeStore.getState().activeCustomColorId).toBeNull();
   });
 
-  it("主题配色 7 层实体层叠色卡具备反向渐变底、自动反色色号与底部主色高亮选中态", () => {
+  it("外置主题配色 7 层实体层叠色卡具备反向渐变底、自动反色色号与底部主色高亮选中态", () => {
     for (const preset of THEME_PRESET_LIST) {
       const deck = buildPresetSwatchDeck(preset);
       expect(deck.layers).toHaveLength(7);
@@ -207,7 +212,8 @@ describe("桌面端三层正交 UI 架构（骨相 StyleKit × 面料 SurfacePac
       getHexLuminance(holstDeck.backdropBottom),
     );
 
-    // 交互验证：点击色卡后一键切换整套 UI 风格并仅通过底部艺术字高亮标记选中态
+    // 交互验证：点击外置色卡仅切换配色，不动 UI 风格与表面材质
+    useThemeStore.getState().selectStyleSurfacePreset("grain");
     render(<PreferenceVisualPanel />);
     const claudeBtn = screen.getByRole("button", { name: "Claude" });
     const macaronBtn = screen.getByRole("button", { name: "Macaron（马卡龙）" });
@@ -217,8 +223,8 @@ describe("桌面端三层正交 UI 架构（骨相 StyleKit × 面料 SurfacePac
     expect(within(macaronBtn).getAllByText(/^#[0-9A-F]{6}$/)).toHaveLength(7);
 
     fireEvent.click(macaronBtn);
-    expect(useThemeStore.getState().activeStylePackId).toBe("macaron");
-    expect(useThemeStore.getState().effectiveStylePack.inkPackId).toBe("sunset_silk");
+    expect(useThemeStore.getState().presetId).toBe("macaron");
+    expect(useThemeStore.getState().activeSurfaceRecipe.baseKind).toBe("grain");
     expect(macaronBtn.getAttribute("data-active")).toBe("true");
     expect(claudeBtn.getAttribute("data-active")).toBe("false");
   });

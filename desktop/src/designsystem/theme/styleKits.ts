@@ -1,5 +1,11 @@
 import { FRAME_OUTER_RADIUS_PX, TOP_BAR_HEIGHT_PX } from "./layers";
-import type { SurfaceSlot } from "./surfaceEngine";
+import {
+  BUILTIN_SURFACE_RECIPES,
+  type BuiltinSurfacePackId,
+  type SurfaceBaseKind,
+  type SurfacePackRecipe,
+  type SurfaceSlot,
+} from "./surfaceEngine";
 
 /**
  * 桌面端全局界面骨相（StyleKit）唯一注册表（三层正交架构第 1 层：骨相 × 面料 × 色彩）：
@@ -40,6 +46,12 @@ export interface StyleKitMotion {
   viewFadeDurationMs: number;
 }
 
+/** 该 UI 风格所支持的表面材质契约（不同风格各自声明默认材质与允许微调的基底类型）。 */
+export interface StyleKitSurfaceCapabilities {
+  defaultPresetId: BuiltinSurfacePackId;
+  supportedKinds: readonly SurfaceBaseKind[];
+}
+
 export interface StyleKitDefinition {
   id: StyleKitId;
   label: string;
@@ -48,6 +60,7 @@ export interface StyleKitDefinition {
   chrome: StyleKitChrome;
   radii: StyleKitRadii;
   motion: StyleKitMotion;
+  surfaceCapabilities: StyleKitSurfaceCapabilities;
   slotTopology: Record<SurfaceSlot, SlotTopology>;
 }
 
@@ -77,6 +90,10 @@ export const STYLE_KITS: Record<StyleKitId, StyleKitDefinition> = {
       pressScale: 0.97,
       viewFadeDurationMs: 165,
     },
+    surfaceCapabilities: {
+      defaultPresetId: "glass",
+      supportedKinds: ["glass", "grain", "solid"],
+    },
     slotTopology: {
       panel: { elevation: "subtle", translucency: "full" },
       card: { elevation: "card", translucency: "full" },
@@ -100,6 +117,12 @@ export function isStyleKitId(value: string | null | undefined): value is StyleKi
 export function resolveStyleKit(id: string | null | undefined): StyleKitDefinition {
   if (isStyleKitId(id)) return STYLE_KITS[id];
   return STYLE_KITS[DEFAULT_STYLE_KIT_ID];
+}
+
+/** 获取指定 UI 风格的出厂默认表面材质配方。 */
+export function defaultSurfaceRecipeForStyleKit(kit: StyleKitDefinition): SurfacePackRecipe {
+  const found = BUILTIN_SURFACE_RECIPES.find((r) => r.id === kit.surfaceCapabilities.defaultPresetId);
+  return { ...(found ?? BUILTIN_SURFACE_RECIPES[0]) };
 }
 
 /** 将骨相几何与动效刻度编译派发为 `:root` CSS 变量，全站原语即时响应。 */

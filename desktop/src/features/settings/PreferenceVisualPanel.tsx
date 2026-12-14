@@ -1,43 +1,35 @@
 import { useState } from "react";
-import type { UiStylePack } from "@/designsystem";
-import { useThemeStore } from "@/store/themeStore";
+import type { SavedCustomTheme } from "@/designsystem";
 import { PreferenceBackgroundCard } from "./PreferenceBackgroundCard";
+import { PreferenceColorCard, PreferenceColorEditor } from "./PreferenceColorCard";
 import { PreferenceFontPanel } from "./PreferenceFontPanel";
-import { PreferenceStylePackCard } from "./PreferenceStylePackCard";
-import { PreferenceStylePackEditor } from "./PreferenceStylePackEditor";
+import { PreferenceUiStyleCard } from "./PreferenceUiStyleCard";
 
 /**
- * 偏好设置 · 外观分区（极简 3 卡结构）：
- * 1. 明暗 + UI 风格包总控（一键整套切换形态/材质/配色/墨水 + 子项快捷微调 + 统一风格工坊）；
- * 2. 聊天背景（默认单行收拢，独立于 UI 风格）；
- * 3. 字体排版（家族 / 字号 / 字重，独立于 UI 风格）。
+ * 偏好设置 · 外观分区（严格 4 层正交层次：独立归风格，共用归外置）：
+ * 1. UI 风格（含顶右独立明暗开关 + 迷你骨架预览 + 当前风格专属材质子级微调）；
+ * 2. 主题配色（外置全风格共用：7 层实体层叠色卡 + 唯一「我的配色」收藏 + 文字墨水）；
+ * 3. 聊天背景（外置个人画布，默认单行收拢）；
+ * 4. 字体排版（外置个人阅读习惯：家族 / 字号 / 字重）。
  */
 export function PreferenceVisualPanel() {
-  const saveStylePack = useThemeStore((s) => s.saveStylePack);
-  const [editorDraft, setEditorDraft] = useState<{
-    pack: UiStylePack;
-    isEditing: boolean;
-  } | null>(null);
+  const [colorEditor, setColorEditor] = useState<{ item: SavedCustomTheme | null } | null>(null);
 
-  if (editorDraft) {
+  if (colorEditor) {
     return (
-      <PreferenceStylePackEditor
-        initialPack={editorDraft.pack}
-        isEditing={editorDraft.isEditing}
-        onCancel={() => setEditorDraft(null)}
-        onSave={(pack) => {
-          saveStylePack(pack);
-          setEditorDraft(null);
-        }}
+      <PreferenceColorEditor
+        initialTheme={colorEditor.item}
+        onDone={() => setColorEditor(null)}
       />
     );
   }
 
   return (
     <div className="flex flex-col gap-5">
-      <PreferenceStylePackCard
-        onCreatePack={(template) => setEditorDraft({ pack: template, isEditing: false })}
-        onEditPack={(pack) => setEditorDraft({ pack, isEditing: true })}
+      <PreferenceUiStyleCard />
+      <PreferenceColorCard
+        onCreateColor={() => setColorEditor({ item: null })}
+        onEditColor={(item) => setColorEditor({ item })}
       />
       <PreferenceBackgroundCard />
       <PreferenceFontPanel />

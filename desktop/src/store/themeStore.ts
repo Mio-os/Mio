@@ -1,59 +1,44 @@
 import { create } from "zustand";
 import {
-  applyUiStylePackToDocument,
-  DEFAULT_UI_STYLE_PACK_ID,
-  isBuiltinUiStylePackId,
-  isUiStylePackEffectivelyEqual,
-  normalizeUiStylePack,
-  resolveUiStylePack,
+  applyMioThemeToDocument,
+  BUILTIN_SURFACE_RECIPES,
+  DEFAULT_STYLE_KIT_ID,
+  defaultSurfaceRecipeForStyleKit,
+  INK_PACK_MAP,
+  isStyleKitId,
+  isSurfaceRecipeEqual,
+  normalizeSurfacePackRecipe,
+  resolveStyleKit,
+  type BuiltinSurfacePackId,
   type ColorMode,
+  type InkPackId,
+  type M3SchemeVariant,
+  type SavedCustomTheme,
   type StyleKitId,
-  type UiStylePack,
+  type SurfacePackRecipe,
+  type ThemePresetId,
 } from "@/designsystem";
 
+/**
+ * 桌面端 4 层正交外观状态仓库（严格分离「风格独立」与「外置共用」）：
+ * 1. 环境态（全局共用）：colorMode（跟随系统 / 浅色 / 深色）；
+ * 2. UI 风格本体（各自独立）：styleKitId + surfaceByStyleKit（每套风格各自独立记忆其材质档位与光学微调）；
+ * 3. 色彩系统（外置全风格共用）：presetId / activeCustomColorId / savedColorThemes / inkPackId；
+ * 4. 个人习惯（壁纸与字体，独立存于 preferencesStore）。
+ */
+
 const KEY_MODE = "mio.desktop.theme.mode";
-const KEY_ACTIVE_PACK = "mio.desktop.theme.activeStylePack.v2";
-const KEY_ACTIVE_OVERRIDE = "mio.desktop.theme.activeStyleOverride.v2";
-const KEY_SAVED_PACKS = "mio.desktop.theme.savedStylePacks.v2";
+const KEY_STYLE_KIT = "mio.desktop.theme.styleKit.v3";
+const KEY_SURFACE_BY_STYLE = "mio.desktop.theme.surfaceByStyle.v3";
+const KEY_COLOR_PRESET = "mio.desktop.theme.colorPreset.v3";
+const KEY_ACTIVE_CUSTOM_COLOR = "mio.desktop.theme.activeCustomColor.v3";
+const KEY_SAVED_COLORS = "mio.desktop.theme.savedColors.v3";
+const KEY_INK_PACK = "mio.desktop.theme.inkPack.v3";
 
 function readMode(): ColorMode {
   const v = localStorage.getItem(KEY_MODE);
   if (v === "system" || v === "light" || v === "dark") return v;
   return "system";
-}
-
-function readSavedStylePacks(): UiStylePack[] {
-  try {
-    const raw = localStorage.getItem(KEY_SAVED_PACKS);
-    if (!raw) return [];
-    const arr = JSON.parse(raw);
-    if (!Array.isArray(arr)) return [];
-    return arr
-      .filter((item): item is Partial<UiStylePack> => Boolean(item && typeof item === "object"))
-      .map((item) => normalizeUiStylePack({ ...item, builtIn: false }));
-  } catch {
-    return [];
-  }
-}
-
-function readActivePackId(savedPacks: readonly UiStylePack[]): string {
-  const v = localStorage.getItem(KEY_ACTIVE_PACK);
-  if (!v) return DEFAULT_UI_STYLE_PACK_ID;
-  if (isBuiltinUiStylePackId(v) || savedPacks.some((p) => p.id === v)) return v;
-  return DEFAULT_UI_STYLE_PACK_ID;
-}
-
-function readActiveOverride(basePack: UiStylePack): UiStylePack | null {
-  try {
-    const raw = localStorage.getItem(KEY_ACTIVE_OVERRIDE);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object") return null;
-    const normalized = normalizeUiStylePack({ ...parsed, id: basePack.id, builtIn: basePack.builtIn });
-    return isUiStylePackEffectivelyEqual(normalized, basePack) ? null : normalized;
-  } catch {
-    return null;
-  }
 }
 
 function resolveColorMode(mode: ColorMode): "light" | "dark" {
@@ -65,182 +50,336 @@ function resolveColorMode(mode: ColorMode): "light" | "dark" {
   return "light";
 }
 
-export type UiStylePackPatch = Partial<
-  Pick<UiStylePack, "styleKitId" | "surface" | "color" | "inkPackId">
+function readStyleKit(): StyleKitId {
+  const v = localStorage.getItem(KEY_STYLE_KIT);
+  return isStyleKitId(v) ? v : DEFAULT_STYLE_KIT_ID;
+}
+
+function readSurfaceByStyle(): Partial<Record<StyleKitId, SurfacePackRecipe>> {
+  try {
+    const raw = localStorage.getItem(KEY_SURFACE_BY_STYLE);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return {};
+    const out: Partial<Record<StyleKitId, SurfacePackRecipe>> = {};
+    for (const [key, val] of Object.entries(parsed as Record<string, unknown>)) {
+      if (!isStyleKitId(key) || !val || typeof val !== "object") continue;
+      out[key] = normalizeSurfacePackRecipe({
+        ...(val as SurfacePackRecipe),
+        id: `${key}-surface`,
+      });
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function readPresetId(): ThemePresetId {
+  const v = localStorage.getItem(KEY_COLOR_PRESET);
+  if (v === "claude" || v === "macaron" || v === "pine_ink" || v === "inkstone") return v;
+  return "claude";
+}
+
+function readSavedColors(): SavedCustomTheme[] {
+  try {
+    const raw = localStorage.getItem(KEY_SAVED_COLORS);
+    if (!raw) return [];
+    const arr = JSON.parse(raw);
+    if (!Array.isArray(arr)) return [];
+    return arr.filter(
+      (item): item is SavedCustomTheme =>
+        Boolean(
+          item &&
+            typeof item === "object" &&
+            typeof item.id === "string" &&
+            typeof item.name === "string" &&
+            typeof item.seedHex === "string" &&
+            /^#[0-9a-fA-F]{6}$/.test(item.seedHex),
+        ),
+    );
+  } catch {
+    return [];
+  }
+}
+
+function readActiveCustomColorId(saved: readonly SavedCustomTheme[]): string | null {
+  const id = localStorage.getItem(KEY_ACTIVE_CUSTOM_COLOR);
+  if (!id) return null;
+  return saved.some((t) => t.id === id) ? id : null;
+}
+
+function readInkPack(): InkPackId {
+  const v = localStorage.getItem(KEY_INK_PACK);
+  if (v && INK_PACK_MAP.has(v as InkPackId)) return v as InkPackId;
+  return "standard";
+}
+
+export type SurfaceTuningPatch = Partial<
+  Pick<SurfacePackRecipe, "baseKind" | "opacity" | "blurPx" | "grainOpacity" | "borderOpacity">
 >;
 
 interface ThemeState {
-  /** 独立外观明暗模式（跟随系统 / 浅色 / 深色） */
+  // 第 1 层：环境态（全局共用）
   colorMode: ColorMode;
   resolvedMode: "light" | "dark";
-  /** 当前选中的 UI 风格包 ID（内置 4 套与用户自建包单轨统一） */
-  activeStylePackId: string;
-  /** 用户保存的自建 UI 风格包列表（唯一自定义风格列表） */
-  savedStylePacks: UiStylePack[];
-  /** 用户在当前风格包基础上做的临时子项微调（未微调时为 null） */
-  activeStyleOverride: UiStylePack | null;
-  /** 当前实际生效的完整 UI 风格包（有子项微调时为微调态，否则等于所选基础包） */
-  effectiveStylePack: UiStylePack;
-  /** 派发给外壳层的当前生效形态骨相 ID */
-  styleKitId: StyleKitId;
-  /** 当前生效参数是否偏离所选基础风格包 */
-  isStyleModified: boolean;
 
+  // 第 2 层：UI 风格本体（按风格独立记忆材质）
+  styleKitId: StyleKitId;
+  surfaceByStyleKit: Partial<Record<StyleKitId, SurfacePackRecipe>>;
+  activeSurfaceRecipe: SurfacePackRecipe;
+  isSurfaceCustomized: boolean;
+
+  // 第 3 层：外置色彩系统（跨所有 UI 风格共用）
+  presetId: ThemePresetId;
+  activeCustomColorId: string | null;
+  savedColorThemes: SavedCustomTheme[];
+  inkPackId: InkPackId;
+
+  // 第 1 层操作
   setColorMode: (mode: ColorMode) => void;
-  selectStylePack: (packId: string) => void;
-  patchActiveStyle: (patch: UiStylePackPatch) => void;
-  resetActiveStyleOverride: () => void;
-  saveStylePack: (pack: UiStylePack) => UiStylePack;
-  deleteStylePack: (packId: string) => void;
+
+  // 第 2 层操作（仅影响当前 UI 风格，绝不改配色与明暗）
+  setStyleKitId: (id: StyleKitId) => void;
+  selectStyleSurfacePreset: (presetId: BuiltinSurfacePackId) => void;
+  patchStyleSurface: (patch: SurfaceTuningPatch) => void;
+  resetStyleSurface: () => void;
+
+  // 第 3 层操作（全风格共用，绝不改 UI 风格与材质）
+  selectPresetColor: (presetId: ThemePresetId) => void;
+  selectCustomColor: (id: string) => void;
+  saveCustomColor: (entry: {
+    id?: string;
+    name: string;
+    seedHex: string;
+    variant: M3SchemeVariant;
+  }) => SavedCustomTheme;
+  deleteCustomColor: (id: string) => void;
+  setInkPackId: (inkPackId: InkPackId) => void;
+
   syncDocument: () => void;
   reloadFromStorage: () => void;
 }
 
-function buildDerivedState(
-  colorMode: ColorMode,
-  activeStylePackId: string,
-  savedStylePacks: UiStylePack[],
-  activeStyleOverride: UiStylePack | null,
-) {
-  const basePack = resolveUiStylePack(activeStylePackId, savedStylePacks);
-  const effectiveStylePack = activeStyleOverride ?? basePack;
+interface CoreThemeSnapshot {
+  colorMode: ColorMode;
+  styleKitId: StyleKitId;
+  surfaceByStyleKit: Partial<Record<StyleKitId, SurfacePackRecipe>>;
+  presetId: ThemePresetId;
+  activeCustomColorId: string | null;
+  savedColorThemes: SavedCustomTheme[];
+  inkPackId: InkPackId;
+}
+
+function buildDerived(snap: CoreThemeSnapshot) {
+  const kit = resolveStyleKit(snap.styleKitId);
+  const defaultRecipe = defaultSurfaceRecipeForStyleKit(kit);
+  const scopedRecipe = snap.surfaceByStyleKit[kit.id];
+  const activeSurfaceRecipe = scopedRecipe ?? defaultRecipe;
+  const isSurfaceCustomized = !isSurfaceRecipeEqual(activeSurfaceRecipe, defaultRecipe);
   return {
-    colorMode,
-    resolvedMode: resolveColorMode(colorMode),
-    activeStylePackId: basePack.id,
-    savedStylePacks,
-    activeStyleOverride,
-    effectiveStylePack,
-    styleKitId: effectiveStylePack.styleKitId,
-    isStyleModified: activeStyleOverride !== null,
+    ...snap,
+    resolvedMode: resolveColorMode(snap.colorMode),
+    activeSurfaceRecipe,
+    isSurfaceCustomized,
   };
 }
 
-function loadInitialState() {
-  const colorMode = readMode();
-  const savedStylePacks = readSavedStylePacks();
-  const activeStylePackId = readActivePackId(savedStylePacks);
-  const basePack = resolveUiStylePack(activeStylePackId, savedStylePacks);
-  const activeStyleOverride = readActiveOverride(basePack);
-  return buildDerivedState(colorMode, basePack.id, savedStylePacks, activeStyleOverride);
+function syncDom(state: ReturnType<typeof buildDerived>) {
+  const activeCustom = state.activeCustomColorId
+    ? state.savedColorThemes.find((t) => t.id === state.activeCustomColorId) ?? null
+    : null;
+
+  applyMioThemeToDocument(
+    state.presetId,
+    state.colorMode,
+    state.activeSurfaceRecipe.id,
+    activeCustom ? activeCustom.seedHex : null,
+    activeCustom ? activeCustom.variant : "tonal_spot",
+    state.inkPackId,
+    state.styleKitId,
+    [state.activeSurfaceRecipe],
+  );
+}
+
+function loadInitial() {
+  const savedColorThemes = readSavedColors();
+  return buildDerived({
+    colorMode: readMode(),
+    styleKitId: readStyleKit(),
+    surfaceByStyleKit: readSurfaceByStyle(),
+    presetId: readPresetId(),
+    activeCustomColorId: readActiveCustomColorId(savedColorThemes),
+    savedColorThemes,
+    inkPackId: readInkPack(),
+  });
+}
+
+function persistSurfaceMap(map: Partial<Record<StyleKitId, SurfacePackRecipe>>) {
+  localStorage.setItem(KEY_SURFACE_BY_STYLE, JSON.stringify(map));
 }
 
 export const useThemeStore = create<ThemeState>((set, get) => {
-  const initial = loadInitialState();
+  const initial = loadInitial();
 
   return {
     ...initial,
 
     setColorMode(colorMode) {
       localStorage.setItem(KEY_MODE, colorMode);
-      const next = buildDerivedState(
-        colorMode,
-        get().activeStylePackId,
-        get().savedStylePacks,
-        get().activeStyleOverride,
-      );
+      const next = buildDerived({ ...get(), colorMode });
       set(next);
-      applyUiStylePackToDocument(next.effectiveStylePack, next.colorMode);
+      syncDom(next);
     },
 
-    selectStylePack(packId) {
-      const saved = get().savedStylePacks;
-      const basePack = resolveUiStylePack(packId, saved);
-      localStorage.setItem(KEY_ACTIVE_PACK, basePack.id);
-      localStorage.removeItem(KEY_ACTIVE_OVERRIDE);
-      const next = buildDerivedState(get().colorMode, basePack.id, saved, null);
+    setStyleKitId(styleKitId) {
+      const kit = resolveStyleKit(styleKitId);
+      localStorage.setItem(KEY_STYLE_KIT, kit.id);
+      const next = buildDerived({ ...get(), styleKitId: kit.id });
       set(next);
-      applyUiStylePackToDocument(next.effectiveStylePack, next.colorMode);
+      syncDom(next);
     },
 
-    patchActiveStyle(patch) {
+    selectStyleSurfacePreset(presetId) {
       const s = get();
-      const basePack = resolveUiStylePack(s.activeStylePackId, s.savedStylePacks);
-      const merged = normalizeUiStylePack({
-        ...s.effectiveStylePack,
-        ...patch,
-        id: basePack.id,
-        name: basePack.name,
-        label: basePack.label,
-        builtIn: basePack.builtIn,
-      });
-      const isModified = !isUiStylePackEffectivelyEqual(merged, basePack);
-      const nextOverride = isModified ? merged : null;
-      if (nextOverride) {
-        localStorage.setItem(KEY_ACTIVE_OVERRIDE, JSON.stringify(nextOverride));
+      const kit = resolveStyleKit(s.styleKitId);
+      const preset = BUILTIN_SURFACE_RECIPES.find((r) => r.id === presetId);
+      if (!preset) return;
+      if (!kit.surfaceCapabilities.supportedKinds.includes(preset.baseKind)) return;
+
+      const defaultRecipe = defaultSurfaceRecipeForStyleKit(kit);
+      const nextMap = { ...s.surfaceByStyleKit };
+      if (isSurfaceRecipeEqual(preset, defaultRecipe)) {
+        delete nextMap[kit.id];
       } else {
-        localStorage.removeItem(KEY_ACTIVE_OVERRIDE);
+        nextMap[kit.id] = { ...preset, id: `${kit.id}-surface`, builtIn: false };
       }
-      const next = buildDerivedState(s.colorMode, basePack.id, s.savedStylePacks, nextOverride);
+      persistSurfaceMap(nextMap);
+      const next = buildDerived({ ...s, surfaceByStyleKit: nextMap });
       set(next);
-      applyUiStylePackToDocument(next.effectiveStylePack, next.colorMode);
+      syncDom(next);
     },
 
-    resetActiveStyleOverride() {
+    patchStyleSurface(patch) {
       const s = get();
-      localStorage.removeItem(KEY_ACTIVE_OVERRIDE);
-      const next = buildDerivedState(s.colorMode, s.activeStylePackId, s.savedStylePacks, null);
-      set(next);
-      applyUiStylePackToDocument(next.effectiveStylePack, next.colorMode);
-    },
+      const kit = resolveStyleKit(s.styleKitId);
+      const baseKind = patch.baseKind ?? s.activeSurfaceRecipe.baseKind;
+      if (!kit.surfaceCapabilities.supportedKinds.includes(baseKind)) return;
 
-    saveStylePack(rawPack) {
-      const normalized = normalizeUiStylePack({
-        ...rawPack,
-        id:
-          rawPack.id.trim() && !isBuiltinUiStylePackId(rawPack.id)
-            ? rawPack.id
-            : `style-${Date.now()}`,
+      const merged = normalizeSurfacePackRecipe({
+        ...s.activeSurfaceRecipe,
+        ...patch,
+        id: `${kit.id}-surface`,
+        name: `${kit.label} · 材质`,
         builtIn: false,
       });
-      const existing = get().savedStylePacks;
-      const idx = existing.findIndex((p) => p.id === normalized.id);
-      const nextSaved =
-        idx >= 0
-          ? existing.map((p, i) => (i === idx ? normalized : p))
-          : [...existing, normalized];
-
-      localStorage.setItem(KEY_SAVED_PACKS, JSON.stringify(nextSaved));
-      localStorage.setItem(KEY_ACTIVE_PACK, normalized.id);
-      localStorage.removeItem(KEY_ACTIVE_OVERRIDE);
-
-      const next = buildDerivedState(get().colorMode, normalized.id, nextSaved, null);
+      const defaultRecipe = defaultSurfaceRecipeForStyleKit(kit);
+      const nextMap = { ...s.surfaceByStyleKit };
+      if (isSurfaceRecipeEqual(merged, defaultRecipe)) {
+        delete nextMap[kit.id];
+      } else {
+        nextMap[kit.id] = merged;
+      }
+      persistSurfaceMap(nextMap);
+      const next = buildDerived({ ...s, surfaceByStyleKit: nextMap });
       set(next);
-      applyUiStylePackToDocument(next.effectiveStylePack, next.colorMode);
-      return normalized;
+      syncDom(next);
     },
 
-    deleteStylePack(packId) {
+    resetStyleSurface() {
       const s = get();
-      const nextSaved = s.savedStylePacks.filter((p) => p.id !== packId);
-      const wasActive = s.activeStylePackId === packId;
-      const nextActiveId = wasActive ? DEFAULT_UI_STYLE_PACK_ID : s.activeStylePackId;
-      const nextOverride = wasActive ? null : s.activeStyleOverride;
-
-      localStorage.setItem(KEY_SAVED_PACKS, JSON.stringify(nextSaved));
-      localStorage.setItem(KEY_ACTIVE_PACK, nextActiveId);
-      if (wasActive) {
-        localStorage.removeItem(KEY_ACTIVE_OVERRIDE);
-      }
-
-      const next = buildDerivedState(s.colorMode, nextActiveId, nextSaved, nextOverride);
+      const nextMap = { ...s.surfaceByStyleKit };
+      delete nextMap[s.styleKitId];
+      persistSurfaceMap(nextMap);
+      const next = buildDerived({ ...s, surfaceByStyleKit: nextMap });
       set(next);
-      applyUiStylePackToDocument(next.effectiveStylePack, next.colorMode);
+      syncDom(next);
+    },
+
+    selectPresetColor(presetId) {
+      localStorage.setItem(KEY_COLOR_PRESET, presetId);
+      localStorage.removeItem(KEY_ACTIVE_CUSTOM_COLOR);
+      const next = buildDerived({ ...get(), presetId, activeCustomColorId: null });
+      set(next);
+      syncDom(next);
+    },
+
+    selectCustomColor(id) {
+      const s = get();
+      if (!s.savedColorThemes.some((t) => t.id === id)) return;
+      localStorage.setItem(KEY_ACTIVE_CUSTOM_COLOR, id);
+      const next = buildDerived({ ...s, activeCustomColorId: id });
+      set(next);
+      syncDom(next);
+    },
+
+    saveCustomColor({ id, name, seedHex, variant }) {
+      const s = get();
+      const upperHex = seedHex.toUpperCase();
+      const trimmedName = name.trim() || upperHex;
+      const existingIdx = id ? s.savedColorThemes.findIndex((t) => t.id === id) : -1;
+      const entry: SavedCustomTheme = {
+        id: existingIdx >= 0 ? s.savedColorThemes[existingIdx].id : `m3-${Date.now()}`,
+        name: trimmedName,
+        seedHex: upperHex,
+        variant,
+      };
+      const nextSaved =
+        existingIdx >= 0
+          ? s.savedColorThemes.map((t, i) => (i === existingIdx ? entry : t))
+          : [...s.savedColorThemes, entry];
+
+      localStorage.setItem(KEY_SAVED_COLORS, JSON.stringify(nextSaved));
+      localStorage.setItem(KEY_ACTIVE_CUSTOM_COLOR, entry.id);
+
+      const next = buildDerived({
+        ...s,
+        savedColorThemes: nextSaved,
+        activeCustomColorId: entry.id,
+      });
+      set(next);
+      syncDom(next);
+      return entry;
+    },
+
+    deleteCustomColor(id) {
+      const s = get();
+      const nextSaved = s.savedColorThemes.filter((t) => t.id !== id);
+      const nextActiveCustomId = s.activeCustomColorId === id ? null : s.activeCustomColorId;
+      localStorage.setItem(KEY_SAVED_COLORS, JSON.stringify(nextSaved));
+      if (nextActiveCustomId) {
+        localStorage.setItem(KEY_ACTIVE_CUSTOM_COLOR, nextActiveCustomId);
+      } else {
+        localStorage.removeItem(KEY_ACTIVE_CUSTOM_COLOR);
+      }
+      const next = buildDerived({
+        ...s,
+        savedColorThemes: nextSaved,
+        activeCustomColorId: nextActiveCustomId,
+      });
+      set(next);
+      syncDom(next);
+    },
+
+    setInkPackId(inkPackId) {
+      localStorage.setItem(KEY_INK_PACK, inkPackId);
+      const next = buildDerived({ ...get(), inkPackId });
+      set(next);
+      syncDom(next);
     },
 
     syncDocument() {
-      const s = get();
-      const resolvedMode = resolveColorMode(s.colorMode);
-      if (s.resolvedMode !== resolvedMode) {
-        set({ resolvedMode });
+      const next = buildDerived({ ...get() });
+      if (next.resolvedMode !== get().resolvedMode) {
+        set({ resolvedMode: next.resolvedMode });
       }
-      applyUiStylePackToDocument(s.effectiveStylePack, s.colorMode);
+      syncDom(next);
     },
 
     reloadFromStorage() {
-      const next = loadInitialState();
+      const next = loadInitial();
       set(next);
-      applyUiStylePackToDocument(next.effectiveStylePack, next.colorMode);
+      syncDom(next);
     },
   };
 });

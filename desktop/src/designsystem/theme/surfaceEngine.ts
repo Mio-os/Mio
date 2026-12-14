@@ -166,6 +166,17 @@ export function isBuiltinSurfacePackId(value: string | null | undefined): value 
   return value === "glass" || value === "grain" || value === "clean";
 }
 
+/** 比较两份材质配方的光学参数是否等价（用于判断当前 UI 风格材质是否偏离默认）。 */
+export function isSurfaceRecipeEqual(a: SurfacePackRecipe, b: SurfacePackRecipe): boolean {
+  return (
+    a.baseKind === b.baseKind &&
+    Math.abs(a.opacity - b.opacity) <= 0.001 &&
+    a.blurPx === b.blurPx &&
+    Math.abs(a.grainOpacity - b.grainOpacity) <= 0.0005 &&
+    Math.abs(a.borderOpacity - b.borderOpacity) <= 0.001
+  );
+}
+
 export function resolveSurfacePackRecipe(
   packId: string | null | undefined,
   customPacks: readonly SurfacePackRecipe[] = [],
