@@ -19,6 +19,7 @@ import {
   type SavedCustomTheme,
 } from "@/designsystem";
 import { useThemeStore } from "@/store/themeStore";
+import { InkSwatchCard } from "./InkSwatchCard";
 import { ThemeSwatchCard } from "./ThemeSwatchCard";
 
 const PRESET_DECKS = THEME_PRESET_LIST.map((preset) => ({
@@ -53,7 +54,7 @@ export function PreferenceColorEditor({ initialTheme, onDone }: PreferenceColorE
         backLabel="返回外观"
       />
 
-      <div className="grid grid-cols-1 items-start gap-5 sm:grid-cols-[minmax(0,1fr)_minmax(240px,0.92fr)]">
+      <div className="grid grid-cols-1 items-start gap-5 sm:grid-cols-[minmax(0,1fr)_236px]">
         <div className="flex flex-col gap-4">
           <FieldLabel label="配色名称">
             <TextInput
@@ -109,7 +110,9 @@ export function PreferenceColorEditor({ initialTheme, onDone }: PreferenceColorE
           </div>
         </div>
 
-        <ThemeSwatchCard deck={previewDeck} active />
+        <div className="w-full max-w-[236px]">
+          <ThemeSwatchCard deck={previewDeck} active />
+        </div>
       </div>
 
       <div className="flex justify-end gap-2 border-t border-[var(--mio-hairline)] pt-3">
@@ -164,7 +167,7 @@ export function PreferenceColorCard({ onCreateColor, onEditColor }: PreferenceCo
   return (
     <>
       <CardGroup title="主题配色" bodyClassName="flex flex-col gap-4">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="mio-swatch-grid">
           {PRESET_DECKS.map(({ preset, deck }) => {
             const active = theme.activeCustomColorId === null && preset.id === theme.presetId;
             return (
@@ -199,7 +202,7 @@ export function PreferenceColorCard({ onCreateColor, onEditColor }: PreferenceCo
           {theme.savedColorThemes.length === 0 ? (
             <EmptyState className="py-5" />
           ) : (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="mio-swatch-grid">
               {theme.savedColorThemes.map((item) => {
                 const deck = buildM3SwatchDeck(item.seedHex, item.variant, item.name);
                 return (
@@ -219,38 +222,23 @@ export function PreferenceColorCard({ onCreateColor, onEditColor }: PreferenceCo
           )}
         </div>
 
-        {/* 文字墨水（归属色彩层，一行紧凑切换） */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-[var(--mio-hairline)] pt-3">
+        {/* 文字墨水（同家族迷你单渐变实体色卡，展示单枚渐变胶囊及组成色标） */}
+        <div className="flex flex-col gap-3 border-t border-[var(--mio-hairline)] pt-3">
           <div>
             <div className="text-[13px] font-medium text-[var(--mio-text)]">文字墨水</div>
             <div className="mt-0.5 text-[11.5px] text-[var(--mio-text-muted)]">
               为标题、指标与正文切换纯色或渐变文字效果
             </div>
           </div>
-          <div className="flex flex-wrap gap-1.5">
-            {INK_PACK_LIST.map((ink) => {
-              const active = theme.inkPackId === ink.id;
-              return (
-                <button
-                  key={ink.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => theme.setInkPackId(ink.id)}
-                  className={`mio-tactile inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] ${
-                    active
-                      ? "border-[var(--mio-accent)] bg-[var(--mio-accent-soft)]/70 font-medium text-[var(--mio-accent-soft-fg)]"
-                      : "border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
-                  }`}
-                >
-                  <span
-                    aria-hidden="true"
-                    style={{ background: ink.previewCss }}
-                    className="h-2 w-4 rounded-full"
-                  />
-                  <span>{ink.label}</span>
-                </button>
-              );
-            })}
+          <div className="mio-ink-grid">
+            {INK_PACK_LIST.map((ink) => (
+              <InkSwatchCard
+                key={ink.id}
+                pack={ink}
+                active={theme.inkPackId === ink.id}
+                onSelect={() => theme.setInkPackId(ink.id)}
+              />
+            ))}
           </div>
         </div>
       </CardGroup>
