@@ -47,7 +47,7 @@ export function ThemeSwatchCard({
   } as CSSProperties;
 
   const content = (
-    <>
+    <div className="mio-swatch-inner">
       <div className="mio-swatch-stack" aria-hidden="true">
         {deck.layers.map((layer, idx) => {
           const fanOffset = SWATCH_FAN_OFFSETS_PX[idx] ?? 0;
@@ -78,7 +78,7 @@ export function ThemeSwatchCard({
           <span className="mio-swatch-star-line mio-swatch-star-line--right" />
         </div>
       </div>
-    </>
+    </div>
   );
 
   if (!onSelect) {
