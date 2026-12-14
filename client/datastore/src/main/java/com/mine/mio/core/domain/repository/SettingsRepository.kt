@@ -73,17 +73,17 @@ interface SettingsRepository : UserProfileRepository {
     // 设置消息生成周期动态动画开关
     suspend fun setMessageAnimation(enabled: Boolean)
 
-    // 设置全局界面骨相风格包 id
+    // 设置全局界面骨相风格 id（切换风格自动载入该风格各自记忆的材质配置）
     suspend fun setStyleKitId(id: String) = Unit
 
-    // 设置当前激活的表面材质包 id（内置与自定义包共用单轨 ID）
-    suspend fun setSurfacePackId(id: String) = Unit
+    // 为当前 UI 风格选择内置表面材质档位（clean / grain / glass）
+    suspend fun selectStyleSurfacePreset(presetId: String) = Unit
 
-    // 新建或更新用户自定义材质包并立即应用
-    suspend fun saveCustomSurfacePack(recipe: SurfacePackRecipe) = Unit
+    // 为当前 UI 风格实时微调并独立保存表面材质参数
+    suspend fun updateStyleSurface(recipe: SurfacePackRecipe) = Unit
 
-    // 删除用户自定义材质包（若正在使用则自动回落至默认内置包）
-    suspend fun deleteCustomSurfacePack(id: String) = Unit
+    // 将当前 UI 风格的表面材质恢复为出厂默认
+    suspend fun resetStyleSurface() = Unit
 
     // 设置侧边栏模式（覆盖 Overlay / 挤压 Push）
     suspend fun setSidebarMode(mode: SidebarMode)

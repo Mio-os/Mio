@@ -61,14 +61,3 @@ data class SettingsThemeCreateRoute(val colorMode: ThemeColorMode) : NavKey
 
 @Serializable
 data class SettingsThemeEditRoute(val themeId: String) : NavKey
-
-/** 表面材质包管理（内置 3 包 + 自定义材质包列表） */
-@Serializable
-data object SettingsSurfacePackConfigRoute : NavKey
-
-/** 新建 / 复制改版 / 编辑自定义材质包；packId 非空为编辑已有包，templateId 非空为复制模板新建 */
-@Serializable
-data class SettingsSurfacePackEditRoute(
-    val packId: String? = null,
-    val templateId: String? = null,
-) : NavKey

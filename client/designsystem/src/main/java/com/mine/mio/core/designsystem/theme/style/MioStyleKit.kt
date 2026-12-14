@@ -10,6 +10,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.model.EffectSettings
+import com.mine.mio.core.model.SurfaceBaseKind
+import com.mine.mio.core.model.SurfacePackRecipes
 
 // 全局界面骨相（StyleKit · 三层正交架构第 1 层：骨相 × 面料 × 色彩，与桌面端 styleKits.ts 契约同构）：
 // 骨相完整接管页面骨架形态（经典折叠顶栏 vs 透明悬浮大标题）、圆角/分组几何与 13 槽空间拓扑（投影 + 透光权限）。
@@ -59,12 +61,19 @@ data class MioStyleShapes(
 }
 
 @Immutable
+data class MioStyleSurfaceCapabilities(
+    val defaultPresetId: String,
+    val supportedKinds: List<SurfaceBaseKind>,
+)
+
+@Immutable
 data class MioStyleKit(
     val id: String,
     val label: String,
     val description: String,
     val pageChrome: MioPageChrome,
     val shapes: MioStyleShapes,
+    val surfaceCapabilities: MioStyleSurfaceCapabilities,
     val slotTopology: Map<SurfaceSlot, SurfaceSlotTopology>,
 ) {
     fun topologyFor(slot: SurfaceSlot): SurfaceSlotTopology =
@@ -98,8 +107,14 @@ private val DefaultShapes = MioStyleShapes(
 
 object MioStyleKits {
     const val ID_CLASSIC: String = EffectSettings.DEFAULT_STYLE_KIT_ID
-    const val ID_FLOATING: String = "mio_floating"
+    const val ID_FLOATING: String = EffectSettings.FLOATING_STYLE_KIT_ID
     const val DEFAULT_ID: String = ID_CLASSIC
+
+    private val AllSurfaceKinds = listOf(
+        SurfaceBaseKind.Solid,
+        SurfaceBaseKind.Grain,
+        SurfaceBaseKind.Glass,
+    )
 
     val Classic: MioStyleKit = MioStyleKit(
         id = ID_CLASSIC,
@@ -107,6 +122,10 @@ object MioStyleKits {
         description = "经典折叠顶栏、拼合圆角分组与分层投影",
         pageChrome = MioPageChrome.Classic,
         shapes = DefaultShapes,
+        surfaceCapabilities = MioStyleSurfaceCapabilities(
+            defaultPresetId = SurfacePackRecipes.ID_GRAIN,
+            supportedKinds = AllSurfaceKinds,
+        ),
         slotTopology = DefaultSlotTopology,
     )
 
@@ -116,6 +135,10 @@ object MioStyleKits {
         description = "透明悬浮大标题、全出血穿行顶栏与分层投影",
         pageChrome = MioPageChrome.Floating,
         shapes = DefaultShapes,
+        surfaceCapabilities = MioStyleSurfaceCapabilities(
+            defaultPresetId = SurfacePackRecipes.ID_GLASS,
+            supportedKinds = AllSurfaceKinds,
+        ),
         slotTopology = DefaultSlotTopology,
     )
 

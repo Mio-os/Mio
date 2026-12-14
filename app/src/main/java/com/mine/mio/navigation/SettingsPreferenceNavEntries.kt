@@ -12,8 +12,6 @@ import com.mine.mio.feature.settings.SettingsBackgroundScreen
 import com.mine.mio.feature.settings.SettingsFontConfigScreen
 import com.mine.mio.feature.settings.SettingsFontCreateScreen
 import com.mine.mio.feature.settings.SettingsPreferencesScreen
-import com.mine.mio.feature.settings.SettingsSurfacePackConfigScreen
-import com.mine.mio.feature.settings.SettingsSurfacePackEditScreen
 import com.mine.mio.feature.settings.SettingsThemeConfigScreen
 import com.mine.mio.feature.settings.SettingsThemeCreateScreen
 import com.mine.mio.feature.settings.SettingsThemeEditScreen
@@ -26,8 +24,6 @@ import com.mine.mio.feature.settings.navigation.SettingsBackgroundRoute
 import com.mine.mio.feature.settings.navigation.SettingsFontConfigRoute
 import com.mine.mio.feature.settings.navigation.SettingsFontCreateRoute
 import com.mine.mio.feature.settings.navigation.SettingsPreferencesRoute
-import com.mine.mio.feature.settings.navigation.SettingsSurfacePackConfigRoute
-import com.mine.mio.feature.settings.navigation.SettingsSurfacePackEditRoute
 import com.mine.mio.feature.settings.navigation.SettingsThemeConfigRoute
 import com.mine.mio.feature.settings.navigation.SettingsThemeCreateRoute
 import com.mine.mio.feature.settings.navigation.SettingsThemeEditRoute
@@ -47,7 +43,6 @@ internal fun EntryProviderScope<NavKey>.preferenceEntries(backStack: NavBackStac
     entry<PreferenceVisualRoute> {
         PreferenceVisualScreen(
             onBack = { backStack.removeLastOrNull() },
-            onSurfacePackClick = { backStack.add(SettingsSurfacePackConfigRoute) },
             onThemeConfigClick = { backStack.add(SettingsThemeConfigRoute) },
             onFontConfigClick = { backStack.add(SettingsFontConfigRoute) },
             onBackgroundClick = { backStack.add(SettingsBackgroundRoute) },
@@ -61,24 +56,6 @@ internal fun EntryProviderScope<NavKey>.preferenceEntries(backStack: NavBackStac
     }
     entry<PreferenceLayoutRoute> {
         PreferenceLayoutScreen(onBack = { backStack.removeLastOrNull() })
-    }
-    entry<SettingsSurfacePackConfigRoute> {
-        SettingsSurfacePackConfigScreen(
-            onBack = { backStack.removeLastOrNull() },
-            onCreateClick = { templateId ->
-                backStack.add(SettingsSurfacePackEditRoute(templateId = templateId))
-            },
-            onEditClick = { packId ->
-                backStack.add(SettingsSurfacePackEditRoute(packId = packId))
-            },
-        )
-    }
-    entry<SettingsSurfacePackEditRoute> { key ->
-        SettingsSurfacePackEditScreen(
-            packId = key.packId,
-            templateId = key.templateId,
-            onBack = { backStack.removeLastOrNull() },
-        )
     }
     entry<PreferenceGeneralRoute> {
         PreferenceGeneralScreen(onBack = { backStack.removeLastOrNull() })

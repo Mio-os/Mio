@@ -61,8 +61,8 @@ class SettingsViewModel(
             avatarSurge = effect.avatarSurge,
             messageAnimation = effect.messageAnimation,
             styleKitId = effect.styleKitId,
-            surfacePackId = effect.surfacePackId,
-            customSurfacePacks = effect.customSurfacePacks,
+            activeSurfaceRecipe = effect.activeSurfacePack(),
+            isSurfaceCustomized = effect.isActiveSurfaceCustomized(),
             sidebarMode = effect.sidebarMode,
             scrollBounce = effect.scrollBounce,
             markdown = preference.markdown,
@@ -155,21 +155,21 @@ class SettingsViewModel(
         }
     }
 
-    fun onSurfacePackSelect(id: String) {
+    fun onStyleSurfacePresetSelect(presetId: String) {
         viewModelScope.launch {
-            settingsRepository.setSurfacePackId(id)
+            settingsRepository.selectStyleSurfacePreset(presetId)
         }
     }
 
-    fun onSaveCustomSurfacePack(recipe: SurfacePackRecipe) {
+    fun onUpdateStyleSurface(recipe: SurfacePackRecipe) {
         viewModelScope.launch {
-            settingsRepository.saveCustomSurfacePack(recipe)
+            settingsRepository.updateStyleSurface(recipe)
         }
     }
 
-    fun onDeleteCustomSurfacePack(id: String) {
+    fun onResetStyleSurface() {
         viewModelScope.launch {
-            settingsRepository.deleteCustomSurfacePack(id)
+            settingsRepository.resetStyleSurface()
         }
     }
 
