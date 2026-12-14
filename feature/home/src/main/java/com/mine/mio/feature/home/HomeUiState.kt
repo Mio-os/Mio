@@ -6,6 +6,8 @@ import com.mine.mio.core.model.DailyUsagePoint
 import com.mine.mio.core.model.ModelUsageSummary
 import com.mine.mio.core.model.UsageMetrics
 import com.mine.mio.core.model.UsageStats
+import java.time.LocalDate
+import java.time.ZoneId
 
 enum class HomeRange { Today, Days7, Days30, All }
 
@@ -53,5 +55,45 @@ data class HomeUiState(
         }
 
     val visibleDailyPoints: List<DailyUsagePoint>
-        get() = stats.dailySeries.takeLast(trendWindow.days)
+        get() = normalizeDailySeries(stats.dailySeries, trendWindow.days)
+}
+
+// 统一补齐连续 windowDays 自然日窗口：即使节点仅返回 1 天或稀疏日期，也向前补足完整 7/30 天并填 0。
+internal fun normalizeDailySeries(
+    raw: List<DailyUsagePoint>,
+    windowDays: Int,
+    today: LocalDate = LocalDate.now(ZoneId.systemDefault()),
+): List<DailyUsagePoint> {
+    if (windowDays <= 0 || raw.isEmpty()) return emptyList()
+    if (raw.none { it.totalTokens > 0L || it.totalMessages > 0L }) return emptyList()
+
+    val byDay = LinkedHashMap<String, DailyUsagePoint>(raw.size)
+    var latestDate: LocalDate? = null
+    for (pt in raw) {
+        val parsed = runCatching { LocalDate.parse(pt.day) }.getOrNull()
+        if (parsed != null && (latestDate == null || parsed.isAfter(latestDate))) {
+            latestDate = parsed
+        }
+        val prev = byDay[pt.day]
+        byDay[pt.day] = if (prev == null) pt else DailyUsagePoint(
+            day = pt.day,
+            promptTokens = prev.promptTokens + pt.promptTokens,
+            completionTokens = prev.completionTokens + pt.completionTokens,
+            cachedTokens = prev.cachedTokens + pt.cachedTokens,
+            userMessages = prev.userMessages + pt.userMessages,
+            assistantMessages = prev.assistantMessages + pt.assistantMessages,
+            requestCount = prev.requestCount + pt.requestCount,
+        )
+    }
+
+    val endDate = when {
+        latestDate == null -> return raw.takeLast(windowDays)
+        !latestDate.isBefore(today.minusDays((windowDays - 1).toLong())) -> maxOf(today, latestDate)
+        else -> latestDate
+    }
+
+    return (windowDays - 1 downTo 0).map { offset ->
+        val day = endDate.minusDays(offset.toLong()).toString()
+        byDay[day] ?: DailyUsagePoint(day = day)
+    }
 }

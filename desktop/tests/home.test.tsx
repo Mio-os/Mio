@@ -16,6 +16,7 @@ import {
   calcTrendWindowSummary,
   formatCompactCount,
   formatDurationCompact,
+  normalizeDailySeries,
 } from "@/features/home/homeMetrics";
 import { HomePage } from "@/features/home/HomePage";
 import { HomeTrendChart } from "@/features/home/HomeTrendChart";
@@ -96,6 +97,19 @@ describe("主页核心公式与本机活跃统计（真数据校验）", () => {
     expect(sum.cachedTokens).toBe(240);
     expect(sum.requests).toBe(3);
     expect(sum.dailyAverageTokens).toBe(300);
+  });
+
+  it("normalizeDailySeries 面对单日或稀疏节点数据自动向前补齐连续 7/30 自然日", () => {
+    const today = new Date(2026, 11, 14);
+    const oneDay: DailyUsagePoint[] = [
+      { day: "2026-12-14", promptTokens: 1200, completionTokens: 300, cachedTokens: 0, userMessages: 2, assistantMessages: 2, requestCount: 2 },
+    ];
+    const s7 = normalizeDailySeries(oneDay, 7, today);
+    expect(s7).toHaveLength(7);
+    expect(s7[0].day).toBe("2026-12-08");
+    expect(s7[6].day).toBe("2026-12-14");
+    expect(s7.slice(0, 6).every((p) => p.promptTokens === 0)).toBe(true);
+    expect(s7[6].promptTokens).toBe(1200);
   });
 });
 

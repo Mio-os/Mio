@@ -1,7 +1,7 @@
 import { AppIcons, EmptyState, Surface } from "@/designsystem";
 import { useEffect, useMemo, useState } from "react";
 import type { DailyUsagePoint } from "@/api/configTypes";
-import { calcTrendWindowSummary, formatCompactCount } from "./homeMetrics";
+import { calcTrendWindowSummary, formatCompactCount, normalizeDailySeries } from "./homeMetrics";
 
 export type HomeTrendMetric = "tokens" | "messages";
 export type HomeTrendWindow = 7 | 30;
@@ -32,7 +32,10 @@ export function HomeTrendChart({
   trendWindow,
   nodeId,
 }: HomeTrendChartProps) {
-  const visible = useMemo(() => dailySeries.slice(-trendWindow), [dailySeries, trendWindow]);
+  const visible = useMemo(
+    () => normalizeDailySeries(dailySeries, trendWindow),
+    [dailySeries, trendWindow],
+  );
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
 
   const firstDay = visible[0]?.day ?? "";
