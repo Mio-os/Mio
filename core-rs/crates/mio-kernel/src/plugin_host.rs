@@ -17,7 +17,7 @@ use serde_json::{json, Value};
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
-/// 收纳所有插件运行态底座（单字段挂载在 `AgentKernel` 上，避免 `lib.rs` 字段膨胀）。
+/// 收纳所有插件与工作区护栏运行态底座（单字段挂载在 `AgentKernel` 上，避免 `lib.rs` 字段膨胀）。
 #[derive(Clone)]
 pub struct PluginRuntimeBundle {
     pub quickjs: QuickJsPluginRuntime,
@@ -25,6 +25,7 @@ pub struct PluginRuntimeBundle {
     pub daemon: PluginDaemonRunner,
     pub kv: Arc<PluginKvStore>,
     pub workspace_hooks: WorkspaceHooksManager,
+    pub shadow_checkpoints: Option<mio_tools::ShadowGitCheckpointManager>,
     pub upgrader_slot: Arc<OnceLock<KernelUpgrader>>,
 }
 
@@ -43,12 +44,14 @@ impl PluginRuntimeBundle {
         let quickjs = QuickJsPluginRuntime::new(host);
         let daemon = PluginDaemonRunner::new(plugins, quickjs.clone(), ws_hub.clone());
         let workspace_hooks = WorkspaceHooksManager::open(data_dir);
+        let shadow_checkpoints = mio_tools::ShadowGitCheckpointManager::open(data_dir).ok();
         Self {
             quickjs,
             ws_hub,
             daemon,
             kv,
             workspace_hooks,
+            shadow_checkpoints,
             upgrader_slot,
         }
     }

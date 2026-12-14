@@ -9,6 +9,7 @@ pub enum AgentStatus {
     Completed,
     Aborted,
     Failed,
+    DoomLoopTripped,
 }
 
 #[derive(Debug, Clone)]
@@ -110,6 +111,16 @@ pub trait AgentPorts: Send + Sync {
         _messages: &[PromptMessage],
     ) -> Result<Option<Vec<PromptMessage>>, AgentLoopError> {
         Ok(None)
+    }
+
+    /// 死循环熔断器命中回调：`nudged_only == true` 表示首次注入纠偏提示，`false` 表示熔断收口。
+    async fn on_doom_loop(
+        &self,
+        _step: u32,
+        _nudged_only: bool,
+        _reason: &str,
+    ) -> Result<(), AgentLoopError> {
+        Ok(())
     }
 
     /// 正常收口落库回调。

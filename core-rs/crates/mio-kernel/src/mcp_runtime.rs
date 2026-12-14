@@ -204,6 +204,41 @@ impl McpRuntimeManager {
             .map_err(Into::into)
     }
 
+    pub async fn list_prompts(
+        &self,
+        server: &McpServer,
+    ) -> Result<Vec<mio_model::McpPromptDto>, String> {
+        let opts = self.call_options_for(&server.id).await;
+        self.client
+            .list_prompts_with_options(server, &opts)
+            .await
+            .map_err(Into::into)
+    }
+
+    pub async fn get_prompt(
+        &self,
+        server: &McpServer,
+        name: &str,
+        arguments: &BTreeMap<String, String>,
+    ) -> Result<mio_model::McpGetPromptResultDto, String> {
+        let opts = self.call_options_for(&server.id).await;
+        self.client
+            .get_prompt_with_options(server, name, arguments, &opts)
+            .await
+            .map_err(Into::into)
+    }
+
+    pub async fn list_resources(
+        &self,
+        server: &McpServer,
+    ) -> Result<Vec<mio_model::McpResourceEntryDto>, String> {
+        let opts = self.call_options_for(&server.id).await;
+        self.client
+            .list_resources_with_options(server, &opts)
+            .await
+            .map_err(Into::into)
+    }
+
     pub async fn call_app_tool(
         &self,
         server: &McpServer,

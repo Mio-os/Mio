@@ -2,6 +2,7 @@
 
 pub mod backup;
 pub mod checkpoint;
+pub mod eval;
 pub mod flow_hub;
 pub mod jsonl_log;
 pub mod network_log;

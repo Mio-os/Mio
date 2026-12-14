@@ -241,6 +241,146 @@ impl McpClient {
         .await
     }
 
+    pub async fn list_prompts(
+        &self,
+        server: &McpServer,
+    ) -> Result<Vec<mio_model::McpPromptDto>, String> {
+        self.list_prompts_with_options(server, &McpCallOptions::default())
+            .await
+            .map_err(Into::into)
+    }
+
+    pub async fn list_prompts_with_options(
+        &self,
+        server: &McpServer,
+        opts: &McpCallOptions,
+    ) -> Result<Vec<mio_model::McpPromptDto>, McpRpcError> {
+        let resp = self.rpc(server, "prompts/list", json!({}), opts).await?;
+        let arr = resp
+            .get("prompts")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        let mut out = Vec::with_capacity(arr.len());
+        for item in arr {
+            let Some(obj) = item.as_object() else { continue };
+            let Some(name) = obj.get("name").and_then(Value::as_str) else { continue };
+            let description = obj
+                .get("description")
+                .and_then(Value::as_str)
+                .map(ToOwned::to_owned);
+            let arguments = obj
+                .get("arguments")
+                .and_then(Value::as_array)
+                .map(|list| {
+                    list.iter()
+                        .filter_map(|a| {
+                            let ao = a.as_object()?;
+                            let aname = ao.get("name").and_then(Value::as_str)?;
+                            Some(mio_model::McpPromptArgumentDto {
+                                name: aname.to_string(),
+                                description: ao
+                                    .get("description")
+                                    .and_then(Value::as_str)
+                                    .map(ToOwned::to_owned),
+                                required: ao
+                                    .get("required")
+                                    .and_then(Value::as_bool)
+                                    .unwrap_or(false),
+                            })
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            out.push(mio_model::McpPromptDto {
+                name: name.to_string(),
+                description,
+                arguments,
+            });
+        }
+        Ok(out)
+    }
+
+    pub async fn get_prompt_with_options(
+        &self,
+        server: &McpServer,
+        name: &str,
+        arguments: &std::collections::BTreeMap<String, String>,
+        opts: &McpCallOptions,
+    ) -> Result<mio_model::McpGetPromptResultDto, McpRpcError> {
+        let resp = self
+            .rpc(
+                server,
+                "prompts/get",
+                json!({ "name": name, "arguments": arguments }),
+                opts,
+            )
+            .await?;
+        let description = resp
+            .get("description")
+            .and_then(Value::as_str)
+            .map(ToOwned::to_owned);
+        let messages = resp
+            .get("messages")
+            .and_then(Value::as_array)
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|m| {
+                        let mo = m.as_object()?;
+                        Some(mio_model::McpPromptMessageDto {
+                            role: mo
+                                .get("role")
+                                .and_then(Value::as_str)
+                                .unwrap_or("user")
+                                .to_string(),
+                            content: mo.get("content").cloned().unwrap_or(Value::Null),
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        Ok(mio_model::McpGetPromptResultDto {
+            description,
+            messages,
+        })
+    }
+
+    pub async fn list_resources_with_options(
+        &self,
+        server: &McpServer,
+        opts: &McpCallOptions,
+    ) -> Result<Vec<mio_model::McpResourceEntryDto>, McpRpcError> {
+        let resp = self.rpc(server, "resources/list", json!({}), opts).await?;
+        let arr = resp
+            .get("resources")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        let mut out = Vec::with_capacity(arr.len());
+        for item in arr {
+            let Some(obj) = item.as_object() else { continue };
+            let Some(uri) = obj.get("uri").and_then(Value::as_str) else { continue };
+            let name = obj
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or(uri)
+                .to_string();
+            out.push(mio_model::McpResourceEntryDto {
+                uri: uri.to_string(),
+                name,
+                description: obj
+                    .get("description")
+                    .and_then(Value::as_str)
+                    .map(ToOwned::to_owned),
+                mime_type: obj
+                    .get("mimeType")
+                    .and_then(Value::as_str)
+                    .map(ToOwned::to_owned),
+            });
+        }
+        Ok(out)
+    }
+
     async fn rpc(
         &self,
         server: &McpServer,

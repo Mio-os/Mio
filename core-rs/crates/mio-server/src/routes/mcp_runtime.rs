@@ -8,8 +8,8 @@ use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use mio_model::{
     error_codes, invalidate_scopes, ApiError, BoolResponseDto, IdListDto, McpCallAppToolDto,
-    McpCallAppToolResponseDto, McpOAuthCallbackRequestDto, McpOAuthStartRequestDto,
-    McpOAuthStartResponseDto, McpReadResourceDto, McpServerActionDto,
+    McpCallAppToolResponseDto, McpGetPromptRequestDto, McpOAuthCallbackRequestDto,
+    McpOAuthStartRequestDto, McpOAuthStartResponseDto, McpReadResourceDto, McpServerActionDto,
 };
 use std::sync::Arc;
 
@@ -21,6 +21,9 @@ pub fn mcp_runtime_routes() -> Router<Arc<AppState>> {
         .route("/mcp-runtime/check", post(mcp_check))
         .route("/mcp-runtime/invalidate/{serverId}", post(mcp_invalidate))
         .route("/mcp-runtime/read-resource", post(mcp_read_resource))
+        .route("/mcp-runtime/list-resources", post(mcp_list_resources))
+        .route("/mcp-runtime/list-prompts", post(mcp_list_prompts))
+        .route("/mcp-runtime/get-prompt", post(mcp_get_prompt))
         .route("/mcp-runtime/call-app-tool", post(mcp_call_app_tool))
         .route("/mcp-runtime/oauth/state", get(mcp_oauth_state))
         .route("/mcp-runtime/oauth/start", post(mcp_oauth_start))
@@ -105,6 +108,53 @@ async fn mcp_read_resource(
         .kernel
         .mcp_runtime()
         .read_resource(&body.server, &body.uri)
+        .await
+    {
+        Ok(res) => Json(res).into_response(),
+        Err(e) => (
+            StatusCode::BAD_GATEWAY,
+            Json(ApiError::new(error_codes::INTERNAL_ERROR, e)),
+        )
+            .into_response(),
+    }
+}
+
+async fn mcp_list_resources(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<McpServerActionDto>,
+) -> Response {
+    match state.kernel.mcp_runtime().list_resources(&body.server).await {
+        Ok(items) => Json(items).into_response(),
+        Err(e) => (
+            StatusCode::BAD_GATEWAY,
+            Json(ApiError::new(error_codes::INTERNAL_ERROR, e)),
+        )
+            .into_response(),
+    }
+}
+
+async fn mcp_list_prompts(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<McpServerActionDto>,
+) -> Response {
+    match state.kernel.mcp_runtime().list_prompts(&body.server).await {
+        Ok(items) => Json(items).into_response(),
+        Err(e) => (
+            StatusCode::BAD_GATEWAY,
+            Json(ApiError::new(error_codes::INTERNAL_ERROR, e)),
+        )
+            .into_response(),
+    }
+}
+
+async fn mcp_get_prompt(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<McpGetPromptRequestDto>,
+) -> Response {
+    match state
+        .kernel
+        .mcp_runtime()
+        .get_prompt(&body.server, &body.name, &body.arguments)
         .await
     {
         Ok(res) => Json(res).into_response(),

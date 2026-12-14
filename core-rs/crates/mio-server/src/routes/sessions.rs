@@ -31,6 +31,11 @@ pub fn session_message_routes() -> Router<Arc<AppState>> {
         .route("/sessions/{id}/config/reset", post(reset_session_config))
         .route("/sessions/{id}/touch", post(touch_session))
         .route("/sessions/{id}/branch", post(branch_session))
+        .route("/sessions/{id}/checkpoints", get(list_session_checkpoints))
+        .route(
+            "/sessions/{id}/checkpoints/{checkpointId}/restore",
+            post(restore_session_checkpoint),
+        )
         .route("/sessions/{id}/messages", get(get_timeline))
         .route("/sessions/{id}/messages/window", post(get_window))
         .route("/sessions/{id}/messages/exists", get(has_any_message))
@@ -477,5 +482,46 @@ async fn is_attachment_referenced(
     {
         Ok(ok) => Json(BoolResponseDto { ok }).into_response(),
         Err(err) => internal_error(err.to_string()),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct CheckpointsQuery {
+    #[serde(default = "default_checkpoints_limit")]
+    limit: usize,
+}
+
+fn default_checkpoints_limit() -> usize {
+    50
+}
+
+async fn list_session_checkpoints(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Query(q): Query<CheckpointsQuery>,
+) -> Response {
+    let Some(mgr) = state.kernel.shadow_checkpoints().cloned() else {
+        return Json(Vec::<mio_model::WorkspaceCheckpointDto>::new()).into_response();
+    };
+    let limit = q.limit;
+    match tokio::task::spawn_blocking(move || mgr.list_for_session(&id, limit)).await {
+        Ok(Ok(list)) => Json(list).into_response(),
+        Ok(Err(e)) => internal_error(e),
+        Err(e) => internal_error(e.to_string()),
+    }
+}
+
+async fn restore_session_checkpoint(
+    State(state): State<Arc<AppState>>,
+    Path((id, checkpoint_id)): Path<(String, String)>,
+) -> Response {
+    let Some(mgr) = state.kernel.shadow_checkpoints().cloned() else {
+        return not_found("当前节点未启用 Shadow-Git 工作区快照".to_string());
+    };
+    match tokio::task::spawn_blocking(move || mgr.restore(&id, &checkpoint_id)).await {
+        Ok(Ok(res)) => Json(res).into_response(),
+        Ok(Err(e)) if e.contains("不存在") => not_found(e),
+        Ok(Err(e)) => internal_error(e),
+        Err(e) => internal_error(e.to_string()),
     }
 }

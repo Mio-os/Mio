@@ -60,7 +60,8 @@ pub(super) struct DbChatPorts {
     pub hooks: AgentHookBus,
     pub mcp_runtime: McpRuntimeManager,
     pub plugins: Arc<mio_plugin::PluginStore>,
-    pub quickjs: mio_plugin::QuickJsPluginRuntime,
+    pub plugin_runtime: crate::plugin_host::PluginRuntimeBundle,
+    pub turn_checkpoint_taken: std::sync::atomic::AtomicBool,
     pub user_profile: UserProfileStore,
     pub local_tools: Vec<String>,
     pub knowledge_base_id: Option<String>,
@@ -422,6 +423,7 @@ impl AgentPorts for DbChatPorts {
                                     cancel: cancel.clone(),
                                     knowledge_base_id: self.knowledge_base_id.clone(),
                                 };
+                                self.maybe_capture_turn_checkpoint(step, &call.name).await;
                                 let res = tool.invoke(&effective_args, &ctx).await;
                                 if res.is_error {
                                     exec_flow.finish_err(
@@ -731,6 +733,15 @@ impl AgentPorts for DbChatPorts {
             message: Some(saved),
             versions: Some(versions),
         });
+        Ok(())
+    }
+    async fn on_doom_loop(
+        &self,
+        step: u32,
+        nudged_only: bool,
+        reason: &str,
+    ) -> Result<(), AgentLoopError> {
+        self.record_doom_loop(step, nudged_only, reason);
         Ok(())
     }
 }
