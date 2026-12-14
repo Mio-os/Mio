@@ -95,3 +95,91 @@ export function calcTrendWindowSummary(visible: readonly DailyUsagePoint[]): Tre
     dailyAverageMessages: Number((totalMessages / days).toFixed(1)),
   };
 }
+
+function formatLocalYmd(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function parseYmd(day: string): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const dom = Number(match[3]);
+  const date = new Date(year, month - 1, dom);
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== dom) {
+    return null;
+  }
+  return date;
+}
+
+/**
+ * 补齐连续 windowDays 自然日窗口：即使远端节点仅返回 1 天或稀疏日期，也向前补满 7/30 天并填 0；
+ * 全 0 数据保持返回原切片，由图表按 hasAny === false 正常落入「暂无」空态。
+ */
+export function normalizeDailySeries(
+  raw: readonly DailyUsagePoint[],
+  windowDays: number,
+  today: Date = new Date(),
+): DailyUsagePoint[] {
+  if (windowDays <= 0 || raw.length === 0) return [];
+  const hasAny = raw.some(
+    (p) => p.promptTokens + p.completionTokens > 0 || p.userMessages + p.assistantMessages > 0,
+  );
+  if (!hasAny) return [];
+
+  const byDay = new Map<string, DailyUsagePoint>();
+  let latest: Date | null = null;
+  for (const pt of raw) {
+    const parsed = parseYmd(pt.day);
+    if (parsed && (!latest || parsed.getTime() > latest.getTime())) {
+      latest = parsed;
+    }
+    const prev = byDay.get(pt.day);
+    byDay.set(
+      pt.day,
+      prev
+        ? {
+            day: pt.day,
+            promptTokens: prev.promptTokens + pt.promptTokens,
+            completionTokens: prev.completionTokens + pt.completionTokens,
+            cachedTokens: prev.cachedTokens + pt.cachedTokens,
+            userMessages: prev.userMessages + pt.userMessages,
+            assistantMessages: prev.assistantMessages + pt.assistantMessages,
+            requestCount: prev.requestCount + pt.requestCount,
+          }
+        : pt,
+    );
+  }
+  if (!latest) return raw.slice(-windowDays);
+
+  const todayMidnight = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const windowStart = new Date(todayMidnight);
+  windowStart.setDate(windowStart.getDate() - (windowDays - 1));
+  const endDate =
+    latest.getTime() >= windowStart.getTime()
+      ? new Date(Math.max(todayMidnight.getTime(), latest.getTime()))
+      : latest;
+
+  const out: DailyUsagePoint[] = [];
+  for (let offset = windowDays - 1; offset >= 0; offset--) {
+    const d = new Date(endDate);
+    d.setDate(d.getDate() - offset);
+    const key = formatLocalYmd(d);
+    out.push(
+      byDay.get(key) ?? {
+        day: key,
+        promptTokens: 0,
+        completionTokens: 0,
+        cachedTokens: 0,
+        userMessages: 0,
+        assistantMessages: 0,
+        requestCount: 0,
+      },
+    );
+  }
+  return out;
+}

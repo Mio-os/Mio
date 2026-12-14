@@ -1,22 +1,20 @@
 use crate::DbError;
+use chrono::{Duration, Local, NaiveDate, TimeZone};
 use mio_model::{
     AssistantUsage, AssistantUsageSummary, DailyUsagePoint, ModelUsageSummary, StorageStats,
     UsageMetrics, UsageNodeProfile, UsageStats,
 };
 use rusqlite::Connection;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::time::{SystemTime, UNIX_EPOCH};
-
-const MS_PER_DAY: i64 = 86_400_000;
 
 pub fn compute_usage_stats(conn: &Connection) -> Result<UsageStats, DbError> {
-    let now_ms = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0);
-    let today_start = (now_ms / MS_PER_DAY) * MS_PER_DAY;
-    let d7_start = today_start - 6 * MS_PER_DAY;
-    let d30_start = today_start - 29 * MS_PER_DAY;
+    compute_usage_stats_as_of(conn, Local::now().date_naive())
+}
+
+fn compute_usage_stats_as_of(conn: &Connection, today_date: NaiveDate) -> Result<UsageStats, DbError> {
+    let today_key = today_date.format("%Y-%m-%d").to_string();
+    let d7_key = (today_date - Duration::days(6)).format("%Y-%m-%d").to_string();
+    let d30_key = (today_date - Duration::days(29)).format("%Y-%m-%d").to_string();
 
     let mut assistants: HashMap<String, (String, String)> = HashMap::new();
     {
@@ -126,40 +124,48 @@ pub fn compute_usage_stats(conn: &Connection) -> Result<UsageStats, DbError> {
             if created_at > 0 {
                 first_used_at = first_used_at.min(created_at);
             }
-            let day = epoch_ms_to_ymd(created_at);
-            if created_at > 0 {
-                active_days.insert(day.clone());
-            }
+            let day = if created_at > 0 {
+                let d = epoch_ms_to_local_ymd(created_at);
+                active_days.insert(d.clone());
+                Some(d)
+            } else {
+                None
+            };
+            let is_today = day.as_deref().is_some_and(|d| d >= today_key.as_str());
+            let is_7d = day.as_deref().is_some_and(|d| d >= d7_key.as_str());
+            let is_30d = day.as_deref().is_some_and(|d| d >= d30_key.as_str());
             let is_user = role.eq_ignore_ascii_case("User");
             let parsed = parse_stats_row(&stats_json);
 
             accumulate_metrics(&mut total, is_user, &parsed);
-            if created_at >= today_start {
+            if is_today {
                 accumulate_metrics(&mut today, is_user, &parsed);
             }
-            if created_at >= d7_start {
+            if is_7d {
                 accumulate_metrics(&mut last7, is_user, &parsed);
             }
-            if created_at >= d30_start {
+            if is_30d {
                 accumulate_metrics(&mut last30, is_user, &parsed);
             }
 
-            if created_at >= d30_start {
-                let dp = daily_map
-                    .entry(day.clone())
-                    .or_insert_with(|| DailyUsagePoint {
-                        day: day.clone(),
-                        ..Default::default()
-                    });
-                dp.prompt_tokens += parsed.prompt_tokens;
-                dp.completion_tokens += parsed.completion_tokens;
-                dp.cached_tokens += parsed.cached_tokens;
-                if is_user {
-                    dp.user_messages += 1;
-                } else {
-                    dp.assistant_messages += 1;
+            if is_30d {
+                if let Some(day_key) = day.as_ref() {
+                    let dp = daily_map
+                        .entry(day_key.clone())
+                        .or_insert_with(|| DailyUsagePoint {
+                            day: day_key.clone(),
+                            ..Default::default()
+                        });
+                    dp.prompt_tokens += parsed.prompt_tokens;
+                    dp.completion_tokens += parsed.completion_tokens;
+                    dp.cached_tokens += parsed.cached_tokens;
+                    if is_user {
+                        dp.user_messages += 1;
+                    } else {
+                        dp.assistant_messages += 1;
+                    }
+                    dp.request_count += parsed.request_count;
                 }
-                dp.request_count += parsed.request_count;
             }
 
             let aid = session_assistant.get(&sid).cloned().unwrap_or_default();
@@ -170,13 +176,13 @@ pub fn compute_usage_stats(conn: &Connection) -> Result<UsageStats, DbError> {
                     .unwrap_or_else(|| (aid.clone(), String::new()));
                 let scount = assistant_session_counts.get(&aid).copied().unwrap_or(0);
                 accumulate_assistant(&mut by_asst_total, &aid, &aname, &aavatar, scount, is_user, &parsed);
-                if created_at >= today_start {
+                if is_today {
                     accumulate_assistant(&mut by_asst_today, &aid, &aname, &aavatar, scount, is_user, &parsed);
                 }
-                if created_at >= d7_start {
+                if is_7d {
                     accumulate_assistant(&mut by_asst_7d, &aid, &aname, &aavatar, scount, is_user, &parsed);
                 }
-                if created_at >= d30_start {
+                if is_30d {
                     accumulate_assistant(&mut by_asst_30d, &aid, &aname, &aavatar, scount, is_user, &parsed);
                 }
             }
@@ -188,19 +194,33 @@ pub fn compute_usage_stats(conn: &Connection) -> Result<UsageStats, DbError> {
                         .cloned()
                         .unwrap_or_else(|| (mid.clone(), mid.clone(), String::new()));
                     accumulate_model(&mut by_model_total, &wire_id, &display_name, &provider_type, &parsed);
-                    if created_at >= today_start {
+                    if is_today {
                         accumulate_model(&mut by_model_today, &wire_id, &display_name, &provider_type, &parsed);
                     }
-                    if created_at >= d7_start {
+                    if is_7d {
                         accumulate_model(&mut by_model_7d, &wire_id, &display_name, &provider_type, &parsed);
                     }
-                    if created_at >= d30_start {
+                    if is_30d {
                         accumulate_model(&mut by_model_30d, &wire_id, &display_name, &provider_type, &parsed);
                     }
                 }
             }
         }
     }
+
+    // 1:1 对齐 JVM UsageStatsRepositoryImpl：始终补齐近 30 个连续自然日，无数据日填 0。
+    let daily_series: Vec<DailyUsagePoint> = (0..30)
+        .rev()
+        .map(|offset| {
+            let d = (today_date - Duration::days(offset))
+                .format("%Y-%m-%d")
+                .to_string();
+            daily_map.remove(&d).unwrap_or(DailyUsagePoint {
+                day: d,
+                ..Default::default()
+            })
+        })
+        .collect();
 
     let node_profile = UsageNodeProfile {
         first_used_at: if first_used_at == i64::MAX { 0 } else { first_used_at },
@@ -218,7 +238,7 @@ pub fn compute_usage_stats(conn: &Connection) -> Result<UsageStats, DbError> {
         last7_days: last7,
         last30_days: last30,
         total,
-        daily_series: daily_map.into_values().collect(),
+        daily_series,
         by_assistant: sort_assistants(by_asst_total),
         by_model: sort_models(by_model_total),
         by_assistant_today: sort_assistants(by_asst_today),
@@ -417,17 +437,86 @@ fn sort_models(map: HashMap<String, ModelUsageSummary>) -> Vec<ModelUsageSummary
     v
 }
 
-/// Howard Hinnant 无依赖公历转换：`epoch_ms -> "YYYY-MM-DD"` (UTC)。
-fn epoch_ms_to_ymd(epoch_ms: i64) -> String {
-    let z = epoch_ms.div_euclid(MS_PER_DAY) + 719_468;
-    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
-    let doe = (z - era * 146_097) as u64;
-    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
-    let y = (yoe as i64) + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = if m <= 2 { y + 1 } else { y };
-    format!("{y:04}-{m:02}-{d:02}")
+/// 本地时区日期转换：`epoch_ms -> "YYYY-MM-DD"`（对齐 JVM `ZoneId.systemDefault()`）。
+fn epoch_ms_to_local_ymd(epoch_ms: i64) -> String {
+    match Local.timestamp_millis_opt(epoch_ms).single() {
+        Some(dt) => dt.format("%Y-%m-%d").to_string(),
+        None => chrono::DateTime::from_timestamp_millis(epoch_ms)
+            .map(|dt| dt.format("%Y-%m-%d").to_string())
+            .unwrap_or_else(|| "1970-01-01".to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::schema::ensure_core_schema;
+
+    fn local_noon_ms(date: NaiveDate) -> i64 {
+        let naive = date.and_hms_opt(12, 0, 0).unwrap();
+        Local
+            .from_local_datetime(&naive)
+            .earliest()
+            .expect("valid local datetime")
+            .timestamp_millis()
+    }
+
+    #[test]
+    fn daily_series_always_backfills_30_consecutive_days_even_for_single_day_usage() {
+        let conn = Connection::open_in_memory().unwrap();
+        ensure_core_schema(&conn).unwrap();
+
+        let today = NaiveDate::from_ymd_opt(2026, 12, 14).unwrap();
+        let today_ms = local_noon_ms(today);
+        let four_days_ago_ms = local_noon_ms(today - Duration::days(4));
+
+        // 空库同样输出 30 个连续自然日（全 0）
+        let empty = compute_usage_stats_as_of(&conn, today).unwrap();
+        assert_eq!(empty.daily_series.len(), 30);
+        assert_eq!(empty.daily_series.first().unwrap().day, "2026-11-15");
+        assert_eq!(empty.daily_series.last().unwrap().day, "2026-12-14");
+        assert!(empty.daily_series.iter().all(|p| p.prompt_tokens == 0 && p.user_messages == 0));
+
+        // 仅写入「今天」1 天数据，也必须补齐前 29 天为 0
+        conn.execute(
+            "INSERT INTO session(id, title, created_at, updated_at, pinned, session_type, depth, workspace_cwd, workspace_binding_id) \
+             VALUES('s1', 'test', ?1, ?1, 0, 'MAIN', 0, '', '')",
+            [today_ms],
+        )
+        .unwrap();
+        let stats_json = r#"{"usage":{"promptTokens":1200,"completionTokens":300,"cachedTokens":200},"stats":{"requestCount":1}}"#;
+        conn.execute(
+            "INSERT INTO message(id, session_id, role, slot_id, slot_order, version_index, is_selected, preview, created_at, stats_json) \
+             VALUES('m1', 's1', 'Assistant', 'slot1', 0, 0, 1, 'hi', ?1, ?2)",
+            rusqlite::params![today_ms, stats_json],
+        )
+        .unwrap();
+
+        let single_day = compute_usage_stats_as_of(&conn, today).unwrap();
+        assert_eq!(single_day.daily_series.len(), 30);
+        assert_eq!(single_day.daily_series[29].day, "2026-12-14");
+        assert_eq!(single_day.daily_series[29].prompt_tokens, 1200);
+        assert_eq!(single_day.daily_series[29].completion_tokens, 300);
+        assert_eq!(single_day.daily_series[29].assistant_messages, 1);
+        assert!(single_day.daily_series[..29]
+            .iter()
+            .all(|p| p.prompt_tokens == 0 && p.completion_tokens == 0));
+
+        // 再插入 4 天前稀疏数据，中间空白日仍保持连续补 0
+        conn.execute(
+            "INSERT INTO message(id, session_id, role, slot_id, slot_order, version_index, is_selected, preview, created_at, stats_json) \
+             VALUES('m2', 's1', 'User', 'slot2', 1, 0, 1, 'hello', ?1, '')",
+            rusqlite::params![four_days_ago_ms],
+        )
+        .unwrap();
+
+        let sparse = compute_usage_stats_as_of(&conn, today).unwrap();
+        assert_eq!(sparse.daily_series.len(), 30);
+        assert_eq!(sparse.daily_series[25].day, "2026-12-10");
+        assert_eq!(sparse.daily_series[25].user_messages, 1);
+        assert_eq!(sparse.daily_series[26].day, "2026-12-11");
+        assert_eq!(sparse.daily_series[26].user_messages, 0);
+        assert_eq!(sparse.last7_days.user_messages, 1);
+        assert_eq!(sparse.last7_days.assistant_messages, 1);
+    }
 }

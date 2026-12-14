@@ -38,6 +38,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -58,6 +59,8 @@ private val chartCardPad = 16.dp
 private val chartSectionGap = 10.dp
 private val chartCanvasHeight = 136.dp
 private val chartBarMinHeight = 3.dp
+private val chartBarMinWidth = 3.dp
+private val chartBarMaxWidth = 24.dp
 private val chartBarCorner = 5.dp
 private val chartBorderWidth = 1.dp
 private val chartTopPad = 10.dp
@@ -85,7 +88,9 @@ internal fun HomeDailyChartCard(
     val defaultIndex = remember(points, values) {
         values.indexOfLast { it > 0L }.takeIf { it >= 0 } ?: (points.lastIndex.coerceAtLeast(0))
     }
-    var selectedIndex by remember(points.size, window) { mutableIntStateOf(defaultIndex) }
+    var selectedIndex by remember(points.firstOrNull()?.day, points.lastOrNull()?.day, points.size, window) {
+        mutableIntStateOf(defaultIndex)
+    }
     val safeIndex = selectedIndex.coerceIn(0, (points.lastIndex).coerceAtLeast(0))
     val activePoint = points.getOrNull(safeIndex)
     val activeValue = values.getOrNull(safeIndex) ?: 0L
@@ -211,8 +216,12 @@ internal fun HomeDailyChartCard(
                     val topPadPx = chartTopPad.toPx()
                     val plotHeight = (size.height - topPadPx).coerceAtLeast(1f)
                     val slotW = size.width / count.toFloat()
-                    val gap = (slotW * if (count <= 7) 0.34f else 0.28f).coerceAtLeast(2f)
-                    val barW = (slotW - gap).coerceAtLeast(3f)
+                    val barW = computeChartBarWidth(
+                        canvasWidthPx = size.width,
+                        count = count,
+                        minBarWidthPx = chartBarMinWidth.toPx(),
+                        maxBarWidthPx = chartBarMaxWidth.toPx(),
+                    )
                     val minBarH = chartBarMinHeight.toPx()
                     val radius = CornerRadius(chartBarCorner.toPx(), chartBarCorner.toPx())
                     val dotR = chartDotRadius.toPx()
@@ -271,11 +280,24 @@ internal fun HomeDailyChartCard(
 
 @Composable
 private fun ChartAxisLabels(points: List<DailyUsagePoint>) {
-    val labelIndices = remember(points.size) {
-        when {
-            points.size <= 7 -> points.indices.toList()
-            else -> listOf(0, points.size / 3, (points.size * 2) / 3, points.lastIndex).distinct()
+    if (points.size <= 7) {
+        Row(modifier = Modifier.fillMaxWidth()) {
+            points.forEach { pt ->
+                Text(
+                    text = shortDayLabel(pt.day),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.textColors.tertiary,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
+        return
+    }
+    val labelIndices = remember(points.size) {
+        listOf(0, points.size / 3, (points.size * 2) / 3, points.lastIndex).distinct()
     }
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -290,6 +312,19 @@ private fun ChartAxisLabels(points: List<DailyUsagePoint>) {
             )
         }
     }
+}
+
+// 单柱宽度计算：保底最小可见宽、强制上限防单日或宽屏下柱条过度膨胀。
+internal fun computeChartBarWidth(
+    canvasWidthPx: Float,
+    count: Int,
+    minBarWidthPx: Float,
+    maxBarWidthPx: Float,
+): Float {
+    if (canvasWidthPx <= 0f || count <= 0) return minBarWidthPx
+    val slotW = canvasWidthPx / count.toFloat()
+    val gap = (slotW * if (count <= 7) 0.34f else 0.28f).coerceAtLeast(2f)
+    return (slotW - gap).coerceIn(minBarWidthPx, maxBarWidthPx.coerceAtLeast(minBarWidthPx))
 }
 
 @Composable
