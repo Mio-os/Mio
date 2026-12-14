@@ -10,6 +10,7 @@ export {
   STYLE_KIT_LIST,
   isStyleKitId,
   resolveStyleKit,
+  defaultSurfaceRecipeForStyleKit,
   applyStyleKitToDocument,
   type StyleKitId,
   type ShellVariant,
@@ -19,6 +20,7 @@ export {
   type StyleKitChrome,
   type StyleKitRadii,
   type StyleKitMotion,
+  type StyleKitSurfaceCapabilities,
   type StyleKitDefinition,
 } from "./theme/styleKits";
 
@@ -31,6 +33,7 @@ export {
   isBuiltinSurfacePackId,
   normalizeSurfacePackRecipe,
   resolveSurfacePackRecipe,
+  isSurfaceRecipeEqual,
   buildSurfaceMaterialPack,
   resolveSurfaceMaterialPack,
   composeSurfacePack,
@@ -58,22 +61,6 @@ export {
   type InkFill,
   type InkPackDefinition,
 } from "./theme/inkEngine";
-
-export {
-  DEFAULT_UI_STYLE_PACK_ID,
-  BUILTIN_UI_STYLE_PACKS,
-  isBuiltinUiStylePackId,
-  normalizeUiStylePack,
-  resolveUiStylePack,
-  isUiStylePackEffectivelyEqual,
-  buildUiStyleSwatchDeck,
-  describeUiStyleColor,
-  describeUiStyleInk,
-  applyUiStylePackToDocument,
-  buildUiStylePreviewCssVars,
-  type UiStyleColorSpec,
-  type UiStylePack,
-} from "./theme/uiStylePacks";
 
 export {
   THEME_PRESETS,

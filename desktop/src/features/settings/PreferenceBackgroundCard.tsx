@@ -20,7 +20,7 @@ import {
 import { useThemeStore } from "@/store/themeStore";
 
 const BG_MODE_OPTIONS: readonly SegmentedOption<ChatBgMode>[] = [
-  { value: "default", label: "跟随风格" },
+  { value: "default", label: "跟随配色" },
   { value: "solid", label: "纯色" },
   { value: "gradient", label: "渐变" },
   { value: "image", label: "图片" },

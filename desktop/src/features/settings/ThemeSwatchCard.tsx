@@ -32,9 +32,9 @@ export function ThemeSwatchCard({
   active,
   onSelect,
   onEdit,
-  editLabel = "编辑 UI 风格",
+  editLabel = "编辑配色",
   onDelete,
-  deleteLabel = "删除 UI 风格",
+  deleteLabel = "删除配色",
 }: ThemeSwatchCardProps) {
   const hasCjk = CJK_RE.test(deck.scriptName);
   const accessibleName =

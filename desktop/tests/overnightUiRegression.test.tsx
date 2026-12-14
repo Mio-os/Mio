@@ -365,7 +365,7 @@ describe("过夜全量 UI 缺陷根治回归测试（Sweep A/B/C）", () => {
     }
   });
 
-  it("偏好设置收口为 3 栏（外观/聊天/通用与布局），UI 风格统一单口新建且零弹窗", async () => {
+  it("偏好设置收口为 3 栏（外观/聊天/通用与布局），UI 风格与外置主题配色层次分明且零弹窗", async () => {
     useNavStore.setState({ settingsSection: "preferences", settingsSubTab: null });
     const { container } = render(<PreferencesSection />);
 
@@ -374,23 +374,26 @@ describe("过夜全量 UI 缺陷根治回归测试（Sweep A/B/C）", () => {
     }
     expect(screen.queryByRole("tab", { name: "调试" })).not.toBeInTheDocument();
     expect(screen.getByText("UI 风格")).toBeInTheDocument();
+    expect(screen.getByText("Mio 流体画框")).toBeInTheDocument();
+    expect(screen.getByText("主题配色")).toBeInTheDocument();
+    expect(screen.getByText("文字墨水")).toBeInTheDocument();
     expect(screen.getByText("聊天背景")).toBeInTheDocument();
     expect(screen.getByText("字体排版")).toBeInTheDocument();
 
-    // 顶部分段栏保持纯净，新建风格按钮就近位于「我的风格」小节旁
+    // 顶部分段栏保持纯净，新建配色按钮就近位于外置「我的配色」小节旁
     const tablist = screen.getAllByRole("tablist")[0];
-    expect(tablist.parentElement?.querySelector("button[aria-label='新建 UI 风格']")).toBeNull();
+    expect(tablist.parentElement?.querySelector("button[aria-label='新建配色']")).toBeNull();
 
-    const createStyleBtn = screen.getByRole("button", { name: "新建 UI 风格" });
-    expect(createStyleBtn).toBeInTheDocument();
-    fireEvent.click(createStyleBtn);
+    const createColorBtn = screen.getByRole("button", { name: "新建配色" });
+    expect(createColorBtn).toBeInTheDocument();
+    fireEvent.click(createColorBtn);
 
-    await waitFor(() => expect(screen.getByTestId("style-pack-live-preview")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("种子颜色（Google M3 HCT）")).toBeInTheDocument());
     expect(container.querySelector(".mio-modal-backdrop")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "返回外观" }));
     await waitFor(() =>
-      expect(screen.queryByTestId("style-pack-live-preview")).not.toBeInTheDocument(),
+      expect(screen.queryByText("种子颜色（Google M3 HCT）")).not.toBeInTheDocument(),
     );
 
     // 头像涌动已收纳至「聊天 → 消息展示」，启动逻辑与桌面版面宽距合并在「通用与布局」
