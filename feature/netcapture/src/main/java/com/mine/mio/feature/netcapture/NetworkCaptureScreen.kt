@@ -2,7 +2,7 @@ package com.mine.mio.feature.netcapture
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,6 +51,7 @@ private fun NetworkCaptureContent(
     SettingsPage(
         title = stringResource(R.string.netcapture_title),
         onBack = onBack,
+        contentScrollable = entries.isNotEmpty(),
         topBarActions = {
             IconButton(onClick = onClearClick) {
                 Icon(
@@ -65,7 +66,7 @@ private fun NetworkCaptureContent(
         if (entries.isEmpty()) {
             EmptyStateHint(
                 text = stringResource(DesignR.string.common_empty),
-                modifier = Modifier.padding(vertical = Dimens.spacingXl),
+                modifier = Modifier.fillMaxSize(),
             )
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {

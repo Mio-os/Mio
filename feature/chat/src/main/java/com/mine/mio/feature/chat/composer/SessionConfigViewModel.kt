@@ -2,16 +2,21 @@ package com.mine.mio.feature.chat.composer
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mine.mio.core.domain.remote.ActiveServerState
+import com.mine.mio.core.domain.remote.ServerNodesController
 import com.mine.mio.core.domain.repository.AssistantRepository
 import com.mine.mio.core.domain.repository.PresetRepository
 import com.mine.mio.core.domain.repository.RegexGroupRepository
 import com.mine.mio.core.domain.repository.SessionRepository
+import com.mine.mio.core.domain.repository.WorkspaceRepository
 import com.mine.mio.core.domain.session.SessionConfigAccess
 import com.mine.mio.core.domain.session.SessionConfigOwner
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.RegexGroup
 import com.mine.mio.core.model.TavernPreset
+import com.mine.mio.core.model.WorkspaceHooksStatus
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -25,7 +30,12 @@ internal class SessionConfigViewModel(
     private val sessionRepo: SessionRepository,
     presetRepo: PresetRepository,
     regexRepo: RegexGroupRepository,
+    private val workspaceRepo: WorkspaceRepository? = null,
+    serverNodes: ServerNodesController? = null,
 ) : ViewModel() {
+
+    val activeServerState: StateFlow<ActiveServerState> =
+        serverNodes?.activeState ?: MutableStateFlow(ActiveServerState())
 
     val assistants: StateFlow<List<Assistant>> = assistantRepo.assistants
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -73,4 +83,28 @@ internal class SessionConfigViewModel(
 
     fun resetToGlobal(owner: SessionConfigOwner) =
         viewModelScope.launch { configs.resetToGlobal(owner) }
+
+    fun setSandboxMode(owner: SessionConfigOwner, strict: Boolean) =
+        viewModelScope.launch { configs.setSandboxMode(owner, if (strict) "strict" else "off") }
+
+    fun setSandboxNetwork(owner: SessionConfigOwner, allowNetwork: Boolean) =
+        viewModelScope.launch { configs.setSandboxNetwork(owner, if (allowNetwork) "inherit" else "deny") }
+
+    fun setAutoCheckpoints(owner: SessionConfigOwner, enabled: Boolean) =
+        viewModelScope.launch { configs.setAutoCheckpoints(owner, enabled) }
+
+    suspend fun inspectWorkspaceHooks(workspaceId: String): WorkspaceHooksStatus? {
+        val repo = workspaceRepo ?: return null
+        if (workspaceId.isBlank()) return null
+        return runCatching { repo.inspectHooks(workspaceId) }.getOrNull()
+    }
+
+    suspend fun revokeWorkspaceHooks(workspaceId: String): WorkspaceHooksStatus? {
+        val repo = workspaceRepo ?: return null
+        if (workspaceId.isBlank()) return null
+        return runCatching {
+            repo.revokeHooks(workspaceId)
+            repo.inspectHooks(workspaceId)
+        }.getOrNull()
+    }
 }

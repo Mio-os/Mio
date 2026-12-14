@@ -1,6 +1,7 @@
 package com.mine.mio.core.domain.repository
 
 import com.mine.mio.core.model.Workspace
+import com.mine.mio.core.model.WorkspaceHooksStatus
 import kotlinx.coroutines.flow.Flow
 
 // 工作区仓库：管理侧边栏工作区（名称 + 真实目录路径），与工作环境（容器工具链）完全解耦。
@@ -19,4 +20,15 @@ interface WorkspaceRepository {
 
     // 删除工作区登记（绝不删除磁盘上的真实目录）
     suspend fun delete(id: String)
+
+    // 检查工作区 `.mio/hooks.json` 零信任状态与 SHA-256 指纹
+    suspend fun inspectHooks(workspaceId: String): WorkspaceHooksStatus =
+        WorkspaceHooksStatus(workspaceId = workspaceId, exists = false, trusted = false)
+
+    // 显式信任当前工作区 `.mio/hooks.json` 指纹
+    suspend fun trustHooks(workspaceId: String, sha256: String? = null): WorkspaceHooksStatus =
+        throw UnsupportedOperationException("当前节点不支持工作区钩子信任管理")
+
+    // 撤销当前工作区 `.mio/hooks.json` 信任
+    suspend fun revokeHooks(workspaceId: String): Boolean = false
 }

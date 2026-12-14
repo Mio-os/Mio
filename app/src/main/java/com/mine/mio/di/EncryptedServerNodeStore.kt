@@ -242,6 +242,8 @@ internal class ServerNodesControllerImpl(
         },
         remoteOsName = remoteInfo?.osName ?: profile.lastOsName,
         capabilities = remoteInfo?.capabilities ?: profile.lastCapabilities,
+        sandboxBackend = remoteInfo?.sandboxBackend,
+        sandboxReady = remoteInfo?.sandboxReady == true,
         errorMessage = errorMessage,
     )
 }

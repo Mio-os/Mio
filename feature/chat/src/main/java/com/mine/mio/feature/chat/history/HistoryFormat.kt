@@ -41,11 +41,17 @@ internal fun stateName(value: String?): String = when (value) {
     "running" -> "运行中"
     "queued" -> "排队"
     "interrupted" -> "中断"
+    "doom_loop_tripped", "DOOM_LOOP_TRIPPED" -> "死循环已熔断"
     else -> value ?: "—"
 }
 
 internal fun isErrorStatus(status: String?): Boolean =
-    status == "failed" || status == "cancelled" || status == "aborted" || status == "interrupted"
+    status == "failed" ||
+        status == "cancelled" ||
+        status == "aborted" ||
+        status == "interrupted" ||
+        status == "doom_loop_tripped" ||
+        status == "DOOM_LOOP_TRIPPED"
 
 internal fun TraceActor.displayLabel(): String = when (this) {
     TraceActor.User -> "用户"
@@ -80,6 +86,7 @@ internal fun SessionEvent.eventTitle(): String = when (type) {
     "run/record" -> "历史运行"
     "turn/start" -> "回合开始"
     "turn/end" -> "回合结束"
+    "turn/doom_loop" -> if (field("action") == "nudge") "死循环预警 · 注入纠偏" else "死循环熔断 · 强制中止"
     "step/start" -> "步骤开始"
     "step/end" -> "步骤结束"
     "node/start" -> "流程节点开始"

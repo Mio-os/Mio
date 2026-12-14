@@ -46,6 +46,12 @@ data class SessionConfig(
     val videoProfileId: String = "",
     // 按需挂载的 opt_in 钩子有序列表（元素为 "pluginId:handler" 或 "pluginId"，顺序即执行顺序）。
     val enabledHooks: List<String> = emptyList(),
+    // 执行沙箱模式（"off" 宿主机直通 / "strict" 强制 OS 级沙箱，默认 "off"）。
+    val sandboxMode: String = "off",
+    // 严格沙箱网络策略（"inherit" 允许联网 / "deny" 断网，默认 "inherit"）。
+    val sandboxNetwork: String = "inherit",
+    // 是否在写入工作区文件前自动拍摄 Shadow-Git 回合快照（默认关闭）。
+    val autoCheckpoints: Boolean = false,
 )
 
 fun List<String>.toggleGroupBinding(id: String, keepLast: Boolean = false): List<String> = when {

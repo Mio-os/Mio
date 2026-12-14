@@ -27,17 +27,31 @@ private val PermissionChipCorner = 8.dp
 private val PermissionChipPaddingH = 10.dp
 private val PermissionChipPaddingV = 4.dp
 
-// 插件元数据分组：版本、随包技能 + 三档语义着色权限标签卡。
+// 插件元数据分组：形态、版本、随包技能、附带 MCP 服务 + 三档语义着色权限标签卡。
 @Composable
 internal fun PluginInfoSection(
     version: String,
     skillNames: List<String>,
     permissionKeys: List<String>,
     modifier: Modifier = Modifier,
+    hasMioExtension: Boolean = true,
+    mcpServerNames: List<String> = emptyList(),
 ) {
-    val permissions = PluginPermission.resolveAll(permissionKeys)
+    val resolvedKeys = permissionKeys.mapNotNull { key ->
+        PluginPermission.fromKey(key)?.let { perm -> key to perm }
+    }.distinctBy { it.first }
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Dimens.spacingM)) {
         CardGroup(title = { Text(stringResource(R.string.tools_plugin_section_info)) }) {
+            item(
+                headlineContent = { Text("插件形态") },
+                trailingContent = {
+                    Text(
+                        text = if (hasMioExtension) "Mio QuickJS 扩展" else "纯社区插件 (Skills/MCP)",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.textColors.secondary,
+                    )
+                },
+            )
             item(
                 headlineContent = { Text(stringResource(R.string.tools_plugin_version_label)) },
                 trailingContent = {
@@ -60,7 +74,19 @@ internal fun PluginInfoSection(
                     },
                 )
             }
-            if (permissions.isEmpty()) {
+            if (mcpServerNames.isNotEmpty()) {
+                item(
+                    headlineContent = { Text("附带 MCP 服务") },
+                    trailingContent = {
+                        Text(
+                            text = mcpServerNames.joinToString(" · "),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.textColors.secondary,
+                        )
+                    },
+                )
+            }
+            if (resolvedKeys.isEmpty()) {
                 item(
                     headlineContent = { Text(stringResource(R.string.tools_plugin_install_permissions_label)) },
                     trailingContent = {
@@ -73,15 +99,15 @@ internal fun PluginInfoSection(
                 )
             }
         }
-        if (permissions.isNotEmpty()) {
-            PluginPermissionsCard(permissions)
+        if (resolvedKeys.isNotEmpty()) {
+            PluginPermissionsCard(resolvedKeys)
         }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PluginPermissionsCard(permissions: List<PluginPermission>) {
+private fun PluginPermissionsCard(permissions: List<Pair<String, PluginPermission>>) {
     // 权限标签直接以分组标题 + 流式胶囊呈现，不套独立暗色气泡
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -90,7 +116,7 @@ private fun PluginPermissionsCard(permissions: List<PluginPermission>) {
         Text(
             text = stringResource(R.string.tools_plugin_install_permissions_label),
             style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
+            color = MaterialTheme.textColors.link,
             modifier = Modifier.padding(start = Dimens.cardGroupTitleStart),
         )
         FlowRow(
@@ -98,14 +124,16 @@ private fun PluginPermissionsCard(permissions: List<PluginPermission>) {
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
             modifier = Modifier.padding(horizontal = Dimens.cardGroupTitleStart),
         ) {
-            permissions.forEach { perm -> PermissionTierPill(perm) }
+            permissions.forEach { (rawKey, perm) ->
+                PermissionTierPill(label = PluginPermission.displayLabel(rawKey), tier = perm.tier)
+            }
         }
     }
 }
 
 @Composable
-private fun PermissionTierPill(permission: PluginPermission) {
-    val (bg, fg) = when (permission.tier) {
+private fun PermissionTierPill(label: String, tier: PluginPermissionTier) {
+    val (bg, fg) = when (tier) {
         PluginPermissionTier.HIGH_RISK ->
             MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
         PluginPermissionTier.PRIVACY ->
@@ -118,7 +146,7 @@ private fun PermissionTierPill(permission: PluginPermission) {
         color = bg,
     ) {
         Text(
-            text = permission.title,
+            text = label,
             style = MaterialTheme.typography.labelMedium,
             color = fg,
             modifier = Modifier.padding(horizontal = PermissionChipPaddingH, vertical = PermissionChipPaddingV),

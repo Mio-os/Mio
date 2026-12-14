@@ -4,6 +4,7 @@ import com.mine.mio.core.domain.repository.ListSkillResult
 import com.mine.mio.core.domain.repository.SkillRepository
 import com.mine.mio.core.model.SkillFileEntry
 import com.mine.mio.core.model.SkillSummary
+import com.mine.mio.core.model.UnifiedSkillItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -92,6 +93,22 @@ class SkillListViewModelTest {
         assertTrue(vm.uiState.value.summaries.isEmpty())
         assertEquals("a", repo.deletedName)
     }
+
+    @Test
+    fun unifiedCatalogLoadsNonLocalSourcesAndExcludesLocalDuplicates() = runTest(dispatcher) {
+        repo.unified = listOf(
+            UnifiedSkillItem("skill://local/a", "local", "a", "本地重复项"),
+            UnifiedSkillItem("skill://plugin/demo/helper", "plugin", "helper", "插件技能", groupOrServer = "demo"),
+            UnifiedSkillItem("skill://mcp/srv1/guide", "mcp", "guide", "MCP 远端技能", groupOrServer = "srv1"),
+            UnifiedSkillItem("skill://tool-group/workenv", "tool_group", "workenv", "工作环境工具组", toolNames = listOf("workenv_shell")),
+        )
+        val vm = SkillListViewModel(repo)
+        advanceUntilIdle()
+        val items = vm.uiState.value.catalog
+        assertEquals(3, items.size)
+        assertTrue(items.none { it.source == "local" })
+        assertEquals(listOf("plugin", "mcp", "tool_group"), items.map { it.source })
+    }
 }
 
 // 测试假仓库：内存态 + 可注入失败
@@ -99,6 +116,7 @@ private class FakeRepo : SkillRepository {
     var createdName: String? = null
     var deletedName: String? = null
     var failCreate = false
+    var unified: List<UnifiedSkillItem> = emptyList()
 
     private val summaries = mutableListOf(
         SkillSummary(name = "a", description = "描述", fileCount = 1, hasSkillMd = true, lastModifiedMillis = 0),
@@ -128,4 +146,5 @@ private class FakeRepo : SkillRepository {
     override suspend fun writeText(name: String, relPath: String, content: String): Boolean = true
     override suspend fun createFolder(name: String, relPath: String): Boolean = true
     override suspend fun deleteEntry(name: String, relPath: String): Boolean = true
+    override suspend fun listUnifiedCatalog(): List<UnifiedSkillItem> = unified
 }

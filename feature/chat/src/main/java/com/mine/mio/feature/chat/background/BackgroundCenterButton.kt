@@ -17,11 +17,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.mine.mio.core.model.WorkspaceCheckpoint
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -45,7 +47,7 @@ import kotlinx.coroutines.flow.StateFlow
 import org.koin.androidx.compose.koinViewModel
 
 // 后台中心二级弹窗路由
-internal enum class BackgroundDialog { Subagents, Jobs }
+internal enum class BackgroundDialog { Subagents, Jobs, Checkpoints }
 
 // 全局共享浏览器入口槽（app 壳注入稳定柄，状态只在后台中心槽叶节点订阅，避免浏览器进度刷新触发整页 ChatScreen 重组）。
 data class GlobalBrowserStatus(
@@ -92,8 +94,14 @@ internal fun BackgroundCenterPillSlot(
     val jobs by remember(viewModel, sessionId) { viewModel.jobsFor(sessionId) }
         .collectAsStateWithLifecycle(initialValue = viewModel.currentJobsFor(sessionId))
     var dialog by remember { mutableStateOf<BackgroundDialog?>(null) }
+    var checkpoints by remember(sessionId) { mutableStateOf<List<WorkspaceCheckpoint>>(emptyList()) }
     // 锚点浮层收口：菜单开合/拦截层/返回键归属统一走 AppPopover（二次点入口 = 收）
     val popover = rememberAppPopoverState()
+    LaunchedEffect(sessionId, popover.expanded, dialog) {
+        if (popover.expanded || dialog == BackgroundDialog.Checkpoints) {
+            checkpoints = viewModel.loadCheckpoints(sessionId)
+        }
+    }
     // 无焦点弹窗收不到返回键：开着时由本件兜「先关」（否则返回会直接 pop 聊天页）
     BackHandler(enabled = dialog != null) { dialog = null }
 
@@ -148,6 +156,11 @@ internal fun BackgroundCenterPillSlot(
                 title = stringResource(R.string.chat_background_jobs),
                 status = jobsMenuLine(jobs.size, runningJobs),
             ) { popover.dismiss(); dialog = BackgroundDialog.Jobs }
+            MenuRow(
+                icon = AppIcons.History,
+                title = "代码快照",
+                status = if (checkpoints.isNotEmpty()) "${checkpoints.size} 个" else "",
+            ) { popover.dismiss(); dialog = BackgroundDialog.Checkpoints }
             if (browserEntry != null) {
                 HorizontalDivider(
                     modifier = Modifier.padding(horizontal = MenuRowStartPadding),
@@ -168,10 +181,17 @@ internal fun BackgroundCenterPillSlot(
             children = children,
             runningSubagentIds = runningIds,
             jobs = jobs,
+            checkpoints = checkpoints,
             onOpenSubagent = onOpenSubagent,
             onDeleteSubagent = viewModel::deleteSubagent,
             onCancelJob = viewModel::cancelJob,
             readJobOutput = viewModel::readJobOutput,
+            onRestoreCheckpoint = { cp ->
+                val sid = sessionId.orEmpty()
+                viewModel.restoreCheckpoint(sid, cp.id).also { res ->
+                    if (res.isSuccess) checkpoints = viewModel.loadCheckpoints(sessionId)
+                }
+            },
             onDismiss = { dialog = null },
         )
     }

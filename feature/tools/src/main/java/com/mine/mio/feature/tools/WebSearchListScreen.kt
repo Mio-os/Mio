@@ -2,7 +2,7 @@ package com.mine.mio.feature.tools
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -59,6 +59,7 @@ private fun WebSearchListContent(
     SettingsPage(
         title = stringResource(R.string.tools_web_search_config),
         onBack = onBack,
+        contentScrollable = services.isNotEmpty(),
         topBarActions = {
             IconButton(onClick = { add = true }, enabled = settings != null) {
                 Icon(AppIcons.Add, addLabel, Modifier.size(Dimens.iconMedium))
@@ -69,7 +70,7 @@ private fun WebSearchListContent(
             if (services.isEmpty()) {
                 EmptyStateHint(
                     text = stringResource(R.string.tools_web_search_empty),
-                    modifier = Modifier.padding(vertical = Dimens.spacingXl),
+                    modifier = Modifier.fillMaxSize(),
                 )
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {

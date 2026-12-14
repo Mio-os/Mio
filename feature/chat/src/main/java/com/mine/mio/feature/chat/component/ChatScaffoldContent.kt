@@ -212,6 +212,14 @@ internal fun ChatScaffoldContent(
                             // 状态栏（edge-to-edge）让位：悬浮顶栏必须自己躲开刘海/状态栏
                             .windowInsetsPadding(WindowInsets.statusBars),
                     )
+                    if (view == SessionView.Chat) {
+                        WorkspaceHooksGateHost(
+                            workspaceId = effectiveConfig?.workspaceId,
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = statusBarTop + floatingTopBarSpace),
+                        )
+                    }
                 }
             }
             // 独立上层悬浮层：承载 5 类任务展开卡与斜杠命令面板，锚定在输入栏与小胶囊条正上方，

@@ -178,13 +178,17 @@ data class PluginCommandSpec(
     val handler: String,
 )
 
-// manifest.json 数据模型（kotlinx-serialization 解析；未知键由 ignoreUnknownKeys 静默容忍）。
+// manifest.json / Agent Plugins 1.0.0 plugin.json 数据模型（未知键由 ignoreUnknownKeys 静默容忍）。
 @Serializable
 data class PluginManifest(
     val id: String,
     val name: String,
     val version: String,
     val description: String = "",
+    val schema: String? = null,
+    val entry: String = "",
+    val hasMioExtension: Boolean = true,
+    val mcpServers: List<com.mine.mio.core.model.McpServer> = emptyList(),
     val permissions: List<String> = emptyList(),
     val settings: List<PluginSettingSpec> = emptyList(),
     val tools: List<PluginToolSpec> = emptyList(),
@@ -229,7 +233,7 @@ object PluginManifestParser {
         if (manifest.name.isBlank()) throw PluginException("插件 name 不能为空")
         if (manifest.version.isBlank()) throw PluginException("插件 version 不能为空")
         manifest.permissions.forEach { p ->
-            if (p !in KNOWN_PERMISSIONS) {
+            if (PluginPermission.fromKey(p) == null) {
                 throw PluginException("未知权限「$p」——已知权限：${KNOWN_PERMISSIONS.sorted().joinToString(" / ")}")
             }
         }

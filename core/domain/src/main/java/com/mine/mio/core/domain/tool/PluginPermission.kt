@@ -275,9 +275,22 @@ enum class PluginPermission(
         private val byKey: Map<String, PluginPermission> = entries.associateBy { it.key }
         val KNOWN_KEYS: Set<String> = byKey.keys
 
-        fun fromKey(key: String): PluginPermission? = byKey[key]
+        fun fromKey(key: String): PluginPermission? {
+            val clean = key.trim()
+            byKey[clean]?.let { return it }
+            val base = clean.substringBefore(':')
+            return if (base != clean) byKey[base] else null
+        }
 
         fun resolveAll(keys: Collection<String>): List<PluginPermission> =
-            keys.mapNotNull { byKey[it] }.distinct()
+            keys.mapNotNull { fromKey(it) }.distinct()
+
+        /** 将含细粒度域名白名单的权限键（如 `http:api.telegram.org`）格式化为可读展示名。 */
+        fun displayLabel(rawKey: String): String {
+            val clean = rawKey.trim()
+            val perm = fromKey(clean) ?: return clean
+            val scope = clean.substringAfter(':', "")
+            return if (scope.isNotBlank()) "${perm.title} ($scope)" else perm.title
+        }
     }
 }

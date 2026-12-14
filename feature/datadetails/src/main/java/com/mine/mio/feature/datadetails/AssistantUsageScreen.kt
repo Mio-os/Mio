@@ -1,6 +1,6 @@
 package com.mine.mio.feature.datadetails
 
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,11 +33,15 @@ private fun AssistantUsageScreenContent(
     usages: List<AssistantUsage>,
     onBack: () -> Unit,
 ) {
-    SettingsPage(title = stringResource(R.string.datadetails_assistant_usage), onBack = onBack) {
+    SettingsPage(
+        title = stringResource(R.string.datadetails_assistant_usage),
+        onBack = onBack,
+        contentScrollable = usages.isNotEmpty(),
+    ) {
         if (usages.isEmpty()) {
             EmptyStateHint(
                 text = stringResource(R.string.datadetails_no_assistant),
-                modifier = Modifier.padding(vertical = Dimens.spacingXl),
+                modifier = Modifier.fillMaxSize(),
             )
         } else {
             CardGroup {

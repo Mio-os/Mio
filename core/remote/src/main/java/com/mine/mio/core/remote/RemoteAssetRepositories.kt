@@ -31,6 +31,7 @@ import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.SkillFileEntry
 import com.mine.mio.core.model.StorageStats
 import com.mine.mio.core.model.TavernPreset
+import com.mine.mio.core.model.UnifiedSkillItem
 import com.mine.mio.core.model.UsageStats
 import com.mine.mio.core.model.WorkEnv
 import com.mine.mio.core.model.WorkEnvCapability
@@ -39,6 +40,7 @@ import com.mine.mio.core.model.WorkEnvFileEntry
 import com.mine.mio.core.model.WorkEnvFileText
 import com.mine.mio.core.model.WorkEnvStats
 import com.mine.mio.core.model.Workspace
+import com.mine.mio.core.model.WorkspaceHooksStatus
 import com.mine.mio.core.model.text.FileWindowedTextSource
 import com.mine.mio.core.model.text.WindowedTextSource
 import com.mine.mio.core.server.api.AutomationManualRunDto
@@ -54,6 +56,7 @@ import com.mine.mio.core.server.api.SkillPathDto
 import com.mine.mio.core.server.api.HostDirectoryCreateDto
 import com.mine.mio.core.server.api.SkillTextWriteDto
 import com.mine.mio.core.server.api.StringValueDto
+import com.mine.mio.core.server.api.TrustWorkspaceHooksRequestDto
 import com.mine.mio.core.server.api.WorkEnvCreateEntryDto
 import com.mine.mio.core.server.api.WorkEnvImportDto
 import com.mine.mio.core.server.api.WorkEnvWriteTextDto
@@ -122,6 +125,13 @@ internal class RemoteWorkspaceRepository(
     override suspend fun delete(id: String) {
         client.delete<BoolResponseDto>("/workspaces/${enc(id)}")
     }
+    override suspend fun inspectHooks(workspaceId: String): WorkspaceHooksStatus =
+        client.getOrNull<WorkspaceHooksStatus>("/workspaces/${enc(workspaceId)}/hooks")
+            ?: WorkspaceHooksStatus(workspaceId = workspaceId, exists = false, trusted = false)
+    override suspend fun trustHooks(workspaceId: String, sha256: String?): WorkspaceHooksStatus =
+        client.post("/workspaces/${enc(workspaceId)}/hooks/trust", TrustWorkspaceHooksRequestDto(sha256))
+    override suspend fun revokeHooks(workspaceId: String): Boolean =
+        runCatching { client.delete<BoolResponseDto>("/workspaces/${enc(workspaceId)}/hooks/trust").ok }.getOrDefault(false)
 }
 
 internal class RemoteWorkEnvFileRepository(
@@ -271,6 +281,8 @@ internal class RemoteSkillRepository(
         }.getOrDefault(emptyList())
     override suspend fun readBundled(id: String): String? =
         client.getOrNull<StringValueDto>("/skills/bundled/${enc(id)}")?.value
+    override suspend fun listUnifiedCatalog(): List<UnifiedSkillItem> =
+        runCatching { client.get<List<UnifiedSkillItem>>("/skills/catalog") }.getOrDefault(emptyList())
 }
 
 internal class RemoteMcpServerRepository(

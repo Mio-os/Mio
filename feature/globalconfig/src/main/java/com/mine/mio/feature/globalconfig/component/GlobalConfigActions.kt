@@ -35,4 +35,7 @@ internal class GlobalConfigActions(
     val writeAdvancedImage: (String) -> Unit = {},
     val writeVideo: (String) -> Unit = {},
     val writeImageModel: (String) -> Unit = {},
+    val writeSandboxMode: (Boolean) -> Unit = {},
+    val writeSandboxNetwork: (Boolean) -> Unit = {},
+    val writeAutoCheckpoints: (Boolean) -> Unit = {},
 )

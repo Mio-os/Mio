@@ -1,6 +1,7 @@
 package com.mine.mio.feature.imagegen
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -68,16 +69,16 @@ fun AdvancedImageProfileEditScreen(route: ImageProfileEditRoute, onBack: () -> U
             })
         return
     }
-    SettingsPage(title = "", onBack = onBack) {
+    SettingsPage(title = "", onBack = onBack, contentScrollable = false) {
         when {
-            entry == null -> CenteredLoadingIndicator(modifier = Modifier.padding(vertical = Dimens.spacingXl))
+            entry == null -> CenteredLoadingIndicator(modifier = Modifier.fillMaxSize())
             entry?.isFailure == true -> EmptyStateHint(
                 text = "无法读取图片配置，请返回后重试",
-                modifier = Modifier.padding(vertical = Dimens.spacingXl),
+                modifier = Modifier.fillMaxSize(),
             )
             else -> EmptyStateHint(
                 text = "该配置已删除",
-                modifier = Modifier.padding(vertical = Dimens.spacingXl),
+                modifier = Modifier.fillMaxSize(),
             )
         }
     }

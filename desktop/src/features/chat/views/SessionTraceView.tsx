@@ -93,8 +93,8 @@ export function SessionTraceView({
   }, [turns, filter]);
 
   return (
-    <div className="mio-scroll-reserved mio-scroll-top-fade mt-[var(--mio-top-bar-inset,54px)] min-h-0 flex-1 pl-6 pr-[18px] pb-8 pt-4">
-      <div className="mx-auto flex w-full max-w-[1060px] flex-col gap-4">
+    <div className="mio-scroll-reserved mio-scroll-top-fade mt-[var(--mio-top-bar-inset,54px)] flex min-h-0 flex-1 flex-col pl-6 pr-[18px] pb-8 pt-4">
+      <div className="mx-auto flex min-h-full w-full max-w-[1060px] flex-1 flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
             <span className="text-[15px] font-semibold text-[var(--mio-text)]">会话轨迹</span>
@@ -135,8 +135,8 @@ export function SessionTraceView({
           </div>
         ) : source === "network" ? (
           netLogs.length === 0 ? (
-            <EntityCard className="py-10">
-              <EmptyState />
+            <EntityCard className="flex flex-1 items-center justify-center py-12">
+              <EmptyState size="panel" icon="Heartbeat" />
             </EntityCard>
           ) : (
             <div className="flex flex-col gap-2">
@@ -180,8 +180,8 @@ export function SessionTraceView({
             </div>
           )
         ) : filteredTurns.length === 0 ? (
-          <EntityCard className="py-10">
-            <EmptyState />
+          <EntityCard className="flex flex-1 items-center justify-center py-12">
+            <EmptyState size="panel" icon="ViewTrace" />
           </EntityCard>
         ) : (
           filteredTurns.map((turn) => {

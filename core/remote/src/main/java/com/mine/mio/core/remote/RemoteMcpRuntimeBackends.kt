@@ -8,18 +8,26 @@ import com.mine.mio.core.domain.tool.McpProtocolMode
 import com.mine.mio.core.domain.tool.McpServerStatus
 import com.mine.mio.core.domain.tool.McpToolRegistry
 import com.mine.mio.core.domain.tool.Tool
+import com.mine.mio.core.model.McpPromptInfo
+import com.mine.mio.core.model.McpPromptResult
+import com.mine.mio.core.model.McpReadSkillFileResult
+import com.mine.mio.core.model.McpResourceInfo
 import com.mine.mio.core.model.McpServer
+import com.mine.mio.core.model.McpSkillListPage
 import com.mine.mio.core.server.api.BoolResponseDto
 import com.mine.mio.core.server.api.InvalidateScopes
 import com.mine.mio.core.server.api.McpAppResourceDto
 import com.mine.mio.core.server.api.McpCallAppToolDto
 import com.mine.mio.core.server.api.McpCallAppToolResponseDto
+import com.mine.mio.core.server.api.McpGetPromptRequestDto
+import com.mine.mio.core.server.api.McpListSkillsRequestDto
 import com.mine.mio.core.server.api.McpOAuthCallbackRequestDto
 import com.mine.mio.core.server.api.McpOAuthCallbackResponseDto
 import com.mine.mio.core.server.api.McpOAuthStartRequestDto
 import com.mine.mio.core.server.api.McpOAuthStartResponseDto
 import com.mine.mio.core.server.api.McpOAuthStateDto
 import com.mine.mio.core.server.api.McpReadResourceDto
+import com.mine.mio.core.server.api.McpReadSkillFileRequestDto
 import com.mine.mio.core.server.api.McpRuntimeSnapshotDto
 import com.mine.mio.core.server.api.McpServerActionDto
 import com.mine.mio.core.server.api.McpServerStatusDto
@@ -119,6 +127,29 @@ internal class RemoteMcpToolRegistry(
             "/mcp-runtime/call-app-tool",
             McpCallAppToolDto(server, name, arguments),
         ).result
+
+    override suspend fun listPrompts(server: McpServer): List<McpPromptInfo> =
+        client.post("/mcp-runtime/list-prompts", McpServerActionDto(server))
+
+    override suspend fun getPrompt(
+        server: McpServer,
+        name: String,
+        arguments: Map<String, String>,
+    ): McpPromptResult =
+        client.post("/mcp-runtime/get-prompt", McpGetPromptRequestDto(server, name, arguments))
+
+    override suspend fun listResources(server: McpServer): List<McpResourceInfo> =
+        client.post("/mcp-runtime/list-resources", McpServerActionDto(server))
+
+    override suspend fun listSkills(server: McpServer, cursor: String?): McpSkillListPage =
+        client.post("/mcp-runtime/list-skills", McpListSkillsRequestDto(server, cursor))
+
+    override suspend fun readSkillFile(
+        server: McpServer,
+        uri: String,
+        expectedSha256: String?,
+    ): McpReadSkillFileResult =
+        client.post("/mcp-runtime/read-skill-file", McpReadSkillFileRequestDto(server, uri, expectedSha256))
 
     private fun applyMeta(snap: McpRuntimeSnapshotDto) {
         latestCounts.set(snap.cachedToolCounts)

@@ -2,6 +2,8 @@ package com.mine.mio.feature.globalconfig
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mine.mio.core.domain.remote.ActiveServerState
+import com.mine.mio.core.domain.remote.ServerNodesController
 import com.mine.mio.core.domain.repository.AssistantRepository
 import com.mine.mio.core.domain.repository.ConfigRepository
 import com.mine.mio.core.domain.repository.KnowledgeBaseRepository
@@ -14,6 +16,7 @@ import com.mine.mio.core.model.SessionConfig
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -32,7 +35,10 @@ class GlobalConfigViewModel(
     modelRepository: ModelRepository,
     videos: com.mine.mio.core.domain.repository.VideoProfileRepository,
     advanced: com.mine.mio.core.domain.repository.AdvancedImageProfileRepository,
+    serverNodes: ServerNodesController? = null,
 ) : ViewModel() {
+
+    private val serverStateFlow = serverNodes?.activeState ?: flowOf(ActiveServerState())
 
     val uiState: StateFlow<GlobalConfigUiState> = combine(
         combine(configRepository.observeGlobal(), assistantRepository.assistants, presetRepository.presets, ::Triple),
@@ -42,8 +48,8 @@ class GlobalConfigViewModel(
             ::Pair,
         ),
         combine(workEnvRepository.workEnvs, modelRepository.models, ::Pair),
-        combine(advanced.profiles, videos.profiles, ::Pair),
-    ) { (config, assistants, presets), (regexScripts, knowledgeBases), (workEnvs, models), (advancedProfiles, videoProfiles) ->
+        combine(advanced.profiles, videos.profiles, serverStateFlow, ::Triple),
+    ) { (config, assistants, presets), (regexScripts, knowledgeBases), (workEnvs, models), (advancedProfiles, videoProfiles, server) ->
         GlobalConfigUiState(
             config = config,
             assistants = assistants,
@@ -54,6 +60,9 @@ class GlobalConfigViewModel(
             models = models,
             advancedProfiles = advancedProfiles,
             videoProfiles = videoProfiles,
+            sandboxBackend = server.sandboxBackend,
+            sandboxReady = server.sandboxReady,
+            hasSandboxCap = server.hasCapability("sandbox"),
         )
     }.stateIn(
         scope = viewModelScope,
@@ -94,6 +103,12 @@ class GlobalConfigViewModel(
     fun onAdvancedImageSelect(id: String) = write { it.copy(advancedImageProfileId = id) }
     fun onVideoSelect(id: String) = write { it.copy(videoProfileId = id) }
     fun onImageModelSelect(id: String) = write { it.copy(imageModelId = id) }
+
+    fun onSandboxModeChange(strict: Boolean) = write { it.copy(sandboxMode = if (strict) "strict" else "off") }
+    fun onSandboxNetworkChange(allowNetwork: Boolean) = write {
+        it.copy(sandboxNetwork = if (allowNetwork) "inherit" else "deny")
+    }
+    fun onAutoCheckpointsChange(enabled: Boolean) = write { it.copy(autoCheckpoints = enabled) }
 
     private fun write(transform: (SessionConfig) -> SessionConfig) {
         viewModelScope.launch { configRepository.updateGlobal(transform) }

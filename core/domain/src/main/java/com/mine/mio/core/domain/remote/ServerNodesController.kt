@@ -30,6 +30,8 @@ data class ActiveServerState(
     val status: ActiveServerStatus = ActiveServerStatus.LOCAL,
     val remoteOsName: String = "",
     val capabilities: Set<String> = emptySet(),
+    val sandboxBackend: String? = null,
+    val sandboxReady: Boolean = false,
     val errorMessage: String? = null,
 ) {
     val isRemote: Boolean get() = activeNodeId != LOCAL_SERVER_NODE_ID && status == ActiveServerStatus.CONNECTED

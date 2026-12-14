@@ -62,4 +62,13 @@ class SessionConfigAccess(
         update(owner) { it.withCompressRatio(ratio) }
     suspend fun setCompressParams(owner: SessionConfigOwner, ratio: Int, keep: Int) =
         update(owner) { it.withCompressParams(ratio, keep) }
+
+    suspend fun setSandboxMode(owner: SessionConfigOwner, mode: String) =
+        update(owner) { it.copy(sandboxMode = if (mode == "strict") "strict" else "off") }
+
+    suspend fun setSandboxNetwork(owner: SessionConfigOwner, policy: String) =
+        update(owner) { it.copy(sandboxNetwork = if (policy == "deny") "deny" else "inherit") }
+
+    suspend fun setAutoCheckpoints(owner: SessionConfigOwner, enabled: Boolean) =
+        update(owner) { it.copy(autoCheckpoints = enabled) }
 }

@@ -12,6 +12,8 @@ import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatSession
+import com.mine.mio.core.model.RestoreCheckpointResult
+import com.mine.mio.core.model.WorkspaceCheckpoint
 import com.mine.mio.core.model.GenerationStats
 import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.Provider
@@ -299,6 +301,12 @@ internal class RemoteSessionRepository(
     override suspend fun sweepOrphanChildren() = Unit
     override suspend fun sweepDerivedSessions(cutoff: Long): Int = 0
     override suspend fun sweepEmptySessions(keep: Collection<String>, graceMs: Long) = Unit
+    override suspend fun listCheckpoints(sessionId: String, limit: Int): List<WorkspaceCheckpoint> =
+        runCatching {
+            client.get<List<WorkspaceCheckpoint>>("/sessions/${enc(sessionId)}/checkpoints?limit=$limit")
+        }.getOrDefault(emptyList())
+    override suspend fun restoreCheckpoint(sessionId: String, checkpointId: String): RestoreCheckpointResult =
+        client.postEmpty("/sessions/${enc(sessionId)}/checkpoints/${enc(checkpointId)}/restore")
 }
 
 internal class RemoteMessageRepository(
