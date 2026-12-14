@@ -15,9 +15,13 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
 pub const CHECKPOINTS_SCHEMA_VERSION: i32 = 1;
+/// 单文件体积硬上限（5 MiB）：超过此体积的二进制/大文件自动写入影子排除表，绝不拖慢或撑爆快照库。
+pub const MAX_CHECKPOINT_FILE_BYTES: u64 = 5 * 1024 * 1024;
+/// 单工作区最多保留的快照数：超出自动淘汰最旧记录并回收影子引用。
+pub const MAX_CHECKPOINTS_PER_WORKSPACE: usize = 30;
 
 const SHADOW_EXCLUDE_RULES: &str = "\
-# Mio Shadow-Git automatic exclusions (never touch user repo or heavy build caches)
+# Mio Shadow-Git automatic exclusions (never touch user repo, heavy build caches, or large binaries)
 .git/
 .git
 target/
@@ -26,6 +30,33 @@ node_modules/
 build/
 .mio-sandbox-tmp/
 .DS_Store
+*.mp4
+*.mov
+*.mkv
+*.avi
+*.wav
+*.flac
+*.mp3
+*.zip
+*.7z
+*.tar
+*.gz
+*.rar
+*.apk
+*.ipa
+*.dmg
+*.iso
+*.exe
+*.dll
+*.so
+*.dylib
+*.bin
+*.gguf
+*.safetensors
+*.onnx
+*.pt
+*.pth
+*.psd
 ";
 
 /// 判断工具调用是否会修改工作区文件（决定是否自动触发回合前代码快照）。
@@ -141,6 +172,7 @@ impl ShadowGitCheckpointManager {
         }
         let _guard = self.lock.lock().expect("shadow git lock poisoned");
         let repo_dir = self.ensure_shadow_repo(&req.workspace_id)?;
+        refresh_dynamic_oversize_excludes(&repo_dir, &req.workspace_root);
         let temp_idx = TempIndexGuard::new(&self.root_dir);
 
         // 1. 将当前工作区文件（遵循影子 info/exclude，完全忽略 .git/）写入临时索引
@@ -247,6 +279,8 @@ impl ShadowGitCheckpointManager {
         )
         .map_err(|e| format!("写入快照索引失败：{e}"))?;
 
+        prune_excess_checkpoints(&conn, &repo_dir, &req.workspace_id, MAX_CHECKPOINTS_PER_WORKSPACE);
+
         Ok(dto)
     }
 
@@ -326,6 +360,7 @@ impl ShadowGitCheckpointManager {
 
         let _guard = self.lock.lock().expect("shadow git lock poisoned");
         let repo_dir = self.ensure_shadow_repo(&target.workspace_id)?;
+        refresh_dynamic_oversize_excludes(&repo_dir, &workspace_root);
         let temp_idx = TempIndexGuard::new(&self.root_dir);
 
         // 2. 列出目标树包含的全部安全相对路径
@@ -545,6 +580,90 @@ fn now_epoch_ms() -> i64 {
         .unwrap_or(0)
 }
 
+/// 扫描工作区中超过 `MAX_CHECKPOINT_FILE_BYTES`（5 MiB）的大文件，追加到影子 `info/exclude`，避免大文件拖垮快照。
+fn refresh_dynamic_oversize_excludes(repo_dir: &Path, workspace_root: &Path) {
+    let mut oversized = Vec::new();
+    collect_oversize_files(workspace_root, workspace_root, 0, &mut oversized);
+    let mut rules = String::from(SHADOW_EXCLUDE_RULES);
+    if !oversized.is_empty() {
+        rules.push_str("# Dynamic oversized file exclusions (>5 MiB)\n");
+        for rel in oversized {
+            rules.push('/');
+            rules.push_str(&rel);
+            rules.push('\n');
+        }
+    }
+    let exclude_file = repo_dir.join("info").join("exclude");
+    let _ = fs::write(&exclude_file, rules);
+}
+
+fn collect_oversize_files(root: &Path, dir: &Path, depth: usize, out: &mut Vec<String>) {
+    if depth > 6 || out.len() >= 256 {
+        return;
+    }
+    let Ok(rd) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in rd.flatten() {
+        let name = entry.file_name();
+        let name_s = name.to_string_lossy();
+        if matches!(
+            name_s.as_ref(),
+            ".git" | "target" | "node_modules" | ".gradle" | "build" | ".mio-sandbox-tmp"
+        ) {
+            continue;
+        }
+        let path = entry.path();
+        let Ok(meta) = fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if meta.file_type().is_symlink() {
+            continue;
+        }
+        if meta.is_dir() {
+            collect_oversize_files(root, &path, depth + 1, out);
+        } else if meta.len() > MAX_CHECKPOINT_FILE_BYTES {
+            if let Ok(rel) = path.strip_prefix(root) {
+                out.push(rel.to_string_lossy().replace('\\', "/"));
+            }
+        }
+    }
+}
+
+/// 自动淘汰超出上限的最旧快照并清理影子 ref（定期触发轻量化 `git gc --auto`）。
+fn prune_excess_checkpoints(conn: &Connection, repo_dir: &Path, workspace_id: &str, keep: usize) {
+    let Ok(mut stmt) = conn.prepare(
+        "SELECT id FROM workspace_checkpoints
+         WHERE workspace_id = ?1
+         ORDER BY created_at DESC, rowid DESC
+         LIMIT -1 OFFSET ?2",
+    ) else {
+        return;
+    };
+    let old_ids: Vec<String> = stmt
+        .query_map(params![workspace_id, keep as i64], |r| r.get(0))
+        .ok()
+        .map(|rows| rows.flatten().collect())
+        .unwrap_or_default();
+    if old_ids.is_empty() {
+        return;
+    }
+    for id in &old_ids {
+        let _ = conn.execute("DELETE FROM workspace_checkpoints WHERE id = ?1", params![id]);
+        let ref_name = format!("refs/mio/checkpoints/{id}");
+        let _ = git_command()
+            .arg("--git-dir")
+            .arg(repo_dir)
+            .args(["update-ref", "-d", &ref_name])
+            .output();
+    }
+    let _ = git_command()
+        .arg("--git-dir")
+        .arg(repo_dir)
+        .args(["gc", "--auto", "--quiet"])
+        .output();
+}
+
 struct TempIndexGuard {
     path: PathBuf,
 }
@@ -646,10 +765,32 @@ mod tests {
         assert_eq!(list[0].id, restored.safety_checkpoint_id);
         assert_eq!(list[0].trigger_tool, "pre_restore");
 
+        // 5. 验证 >5 MiB 大文件与常见二进制扩展名被自动跳过，且不拖垮快照
+        fs::write(ws.join("huge.dat"), vec![b'A'; (MAX_CHECKPOINT_FILE_BYTES as usize) + 1024]).unwrap();
+        fs::write(ws.join("movie.mp4"), b"fake-mp4-bytes").unwrap();
+        let cp_after_big = mgr
+            .capture(&CaptureCheckpointRequest {
+                session_id: "s-1".into(),
+                workspace_id: "ws-1".into(),
+                workspace_root: ws.clone(),
+                run_id: None,
+                step: 2,
+                trigger_tool: "workenv_write_file".into(),
+                label: "skip huge".into(),
+            })
+            .unwrap();
+        assert_eq!(
+            cp_after_big.file_count, 2,
+            "oversized >5MiB file and .mp4 must be excluded from shadow snapshot"
+        );
+
         let undo = mgr.restore("s-1", &restored.safety_checkpoint_id).unwrap();
         assert_eq!(undo.restored_checkpoint_id, restored.safety_checkpoint_id);
         assert_eq!(fs::read_to_string(ws.join("main.rs")).unwrap(), "BROKEN SYNTAX");
         assert!(ws.join("extra/junk.txt").exists());
+        // 被排除的 huge.dat 与 movie.mp4 绝不会被误删
+        assert!(ws.join("huge.dat").exists());
+        assert!(ws.join("movie.mp4").exists());
 
         let _ = fs::remove_dir_all(&root);
     }

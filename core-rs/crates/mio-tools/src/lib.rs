@@ -27,11 +27,14 @@ pub mod web_search;
 pub mod workenv_files;
 pub mod workenv_store;
 pub mod workspace;
+pub mod worktree;
 
 pub use browser_tools::register_browser_tools;
 pub use checkpoint::{
     is_workspace_mutating_tool, CaptureCheckpointRequest, ShadowGitCheckpointManager,
+    MAX_CHECKPOINTS_PER_WORKSPACE, MAX_CHECKPOINT_FILE_BYTES,
 };
+pub use worktree::{SubagentWorktreeManager, WorktreeLease, WorktreeSummary};
 pub use device::{
     escape_xml_attr, format_device_hits, match_text, text_overlap_score, DeviceAppEntry,
     DeviceBackend, DeviceCapabilities, DeviceElementHit, DeviceFindOutcome, DeviceForegroundApp,
