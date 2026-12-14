@@ -232,14 +232,20 @@ mod tests {
         let o1 = out("1", "workenv_shell", "exit 1: syntax error", true);
         let o2 = out("2", "workenv_shell", "exit 1: syntax error", true);
 
-        assert_eq!(det.observe_batch(&[c1.clone()], &[o1.clone()]), DoomLoopAction::Continue);
-        assert_eq!(det.observe_batch(&[c2.clone()], &[o2.clone()]), DoomLoopAction::Continue);
+        assert_eq!(
+            det.observe_batch(std::slice::from_ref(&c1), std::slice::from_ref(&o1)),
+            DoomLoopAction::Continue
+        );
+        assert_eq!(
+            det.observe_batch(std::slice::from_ref(&c2), std::slice::from_ref(&o2)),
+            DoomLoopAction::Continue
+        );
         assert!(matches!(
-            det.observe_batch(&[c1.clone()], &[o1.clone()]),
+            det.observe_batch(std::slice::from_ref(&c1), std::slice::from_ref(&o1)),
             DoomLoopAction::Nudge { .. }
         ));
         assert!(matches!(
-            det.observe_batch(&[c2], &[o2]),
+            det.observe_batch(std::slice::from_ref(&c2), std::slice::from_ref(&o2)),
             DoomLoopAction::Break { .. }
         ));
     }
@@ -252,11 +258,20 @@ mod tests {
         let oa = out("a", "workenv_read_file", "same A", false);
         let ob = out("b", "workenv_read_file", "same B", false);
 
-        assert_eq!(det.observe_batch(&[a.clone()], &[oa.clone()]), DoomLoopAction::Continue);
-        assert_eq!(det.observe_batch(&[b.clone()], &[ob.clone()]), DoomLoopAction::Continue);
-        assert_eq!(det.observe_batch(&[a.clone()], &[oa.clone()]), DoomLoopAction::Continue);
+        assert_eq!(
+            det.observe_batch(std::slice::from_ref(&a), std::slice::from_ref(&oa)),
+            DoomLoopAction::Continue
+        );
+        assert_eq!(
+            det.observe_batch(std::slice::from_ref(&b), std::slice::from_ref(&ob)),
+            DoomLoopAction::Continue
+        );
+        assert_eq!(
+            det.observe_batch(std::slice::from_ref(&a), std::slice::from_ref(&oa)),
+            DoomLoopAction::Continue
+        );
         assert!(matches!(
-            det.observe_batch(&[b.clone()], &[ob.clone()]),
+            det.observe_batch(std::slice::from_ref(&b), std::slice::from_ref(&ob)),
             DoomLoopAction::Nudge { .. }
         ));
 

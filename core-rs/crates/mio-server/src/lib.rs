@@ -162,22 +162,22 @@ async fn bearer_auth_middleware(
         || path == "/media/content")
         && verify_signed_media_query(auth_state.app.auth.secret_token(), req.uri().query());
 
-    if !is_health && !is_signed_media {
-        if !auth_state
+    if !is_health
+        && !is_signed_media
+        && !auth_state
             .web_auth
             .is_request_authenticated(&auth_state.app.auth, req.headers())
-        {
-            let mut resp = (
-                StatusCode::UNAUTHORIZED,
-                Json(ApiError::new(
-                    error_codes::UNAUTHORIZED,
-                    "Missing or invalid credentials",
-                )),
-            )
-                .into_response();
-            attach_protocol_header(&mut resp);
-            return resp;
-        }
+    {
+        let mut resp = (
+            StatusCode::UNAUTHORIZED,
+            Json(ApiError::new(
+                error_codes::UNAUTHORIZED,
+                "Missing or invalid credentials",
+            )),
+        )
+            .into_response();
+        attach_protocol_header(&mut resp);
+        return resp;
     }
 
     let resp = next.run(req).await;

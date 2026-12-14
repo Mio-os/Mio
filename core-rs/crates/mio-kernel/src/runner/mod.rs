@@ -381,18 +381,6 @@ impl ChatTurnRunner {
                 self.trace
                     .checkpoints
                     .mark_terminal(&run_id, cp_status, now_epoch_ms());
-                self.clear_live_reply(&session_id);
-                let _ = self.events_tx.send(ServerEvent::DisplayEnded {
-                    session_id: session_id.clone(),
-                    reply_id: Some(reply_id.clone()),
-                });
-                let _ = self.events_tx.send(ServerEvent::Terminal {
-                    session_id: session_id.clone(),
-                    run_id: run_id.clone(),
-                    kind: mio_model::terminal_kind::COMPLETED.to_string(),
-                    reply_id: Some(reply_id),
-                    message: None,
-                });
                 if let Some(ref mid) = msg_id {
                     self.hooks
                         .emit(HookEvent::TurnCommitted {
@@ -411,11 +399,23 @@ impl ChatTurnRunner {
                 }
                 self.hooks
                     .emit(HookEvent::TurnAfter {
-                        session_id,
-                        run_id,
+                        session_id: session_id.clone(),
+                        run_id: run_id.clone(),
                         state: "COMPLETED".to_string(),
                     })
                     .await;
+                self.clear_live_reply(&session_id);
+                let _ = self.events_tx.send(ServerEvent::DisplayEnded {
+                    session_id: session_id.clone(),
+                    reply_id: Some(reply_id.clone()),
+                });
+                let _ = self.events_tx.send(ServerEvent::Terminal {
+                    session_id,
+                    run_id,
+                    kind: mio_model::terminal_kind::COMPLETED.to_string(),
+                    reply_id: Some(reply_id),
+                    message: None,
+                });
                 TurnOutcome {
                     state: "COMPLETED",
                     result_message_id: msg_id,

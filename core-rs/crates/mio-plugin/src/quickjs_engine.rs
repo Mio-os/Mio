@@ -241,6 +241,8 @@ var module = {{ exports: {{}} }};
 var exports = module.exports;
 globalThis.module = module;
 globalThis.exports = exports;
+const __mio_builtin_globals = new Set(Object.getOwnPropertyNames(globalThis));
+globalThis.__mio_builtin_globals = __mio_builtin_globals;
 "#
                 );
                 ctx.eval::<(), _>(bootstrap)
@@ -293,6 +295,9 @@ globalThis.exports = exports;
         config: &Value,
         opts: &PluginInvokeOptions,
     ) -> Result<String, String> {
+        if is_forbidden_handler_name(handler) {
+            return Err(format!("禁止调用原型链或内置保留函数名：{handler}"));
+        }
         let isolate = self
             .get_or_create_isolate(&opts.plugin_id, script, &opts.permissions)
             .await?;
@@ -326,14 +331,25 @@ globalThis.exports = exports;
             serde_json::to_string(&Value::Object(args.clone())).map_err(|e| e.to_string())?;
         let cfg_json = serde_json::to_string(config).map_err(|e| e.to_string())?;
 
-        // 同时兼容 CommonJS `module.exports[handler]` 与顶层函数声明 `globalThis[handler]`（对齐 qq_bot / telegram_bot / parallel_review）。
+        // 同时兼容 CommonJS `module.exports[handler]` 与顶层函数声明 `globalThis[handler]`，
+        // 但严格校验 `hasOwnProperty` 且排除加载前的内置全局符号，彻底封死原型链（如 `toString` / `constructor`）调用。
         let invoke_js = format!(
             r#"(async () => {{
   try {{
     const __name = {handler_json};
-    const __mod = (globalThis.module && globalThis.module.exports) || {{}};
-    let __fn = (typeof __mod === "function") ? __mod : __mod[__name];
-    if (typeof __fn !== "function") __fn = globalThis[__name];
+    const __hasOwn = Object.prototype.hasOwnProperty;
+    const __mod = (globalThis.module && globalThis.module.exports) || null;
+    let __fn = undefined;
+    if (typeof __mod === "function") {{
+      __fn = __mod;
+    }} else if (__mod && typeof __mod === "object" && __hasOwn.call(__mod, __name)) {{
+      __fn = __mod[__name];
+    }}
+    if (typeof __fn !== "function"
+        && __hasOwn.call(globalThis, __name)
+        && (!globalThis.__mio_builtin_globals || !globalThis.__mio_builtin_globals.has(__name))) {{
+      __fn = globalThis[__name];
+    }}
     if (typeof __fn !== "function") {{
       return JSON.stringify({{ ok: false, error: "插件缺少导出函数：" + __name }});
     }}
@@ -471,6 +487,31 @@ fn read_manifest_permissions(plugin_dir: &Path) -> Vec<String> {
             })
         })
         .unwrap_or_default()
+}
+
+fn is_forbidden_handler_name(name: &str) -> bool {
+    let trimmed = name.trim();
+    trimmed.is_empty()
+        || matches!(
+            trimmed,
+            "__proto__"
+                | "constructor"
+                | "prototype"
+                | "toString"
+                | "valueOf"
+                | "hasOwnProperty"
+                | "isPrototypeOf"
+                | "propertyIsEnumerable"
+                | "toLocaleString"
+                | "eval"
+                | "Function"
+                | "globalThis"
+                | "mio"
+                | "__mio_call"
+                | "__mio_call_raw"
+                | "__mio_has"
+                | "__mio_builtin_globals"
+        )
 }
 
 fn compute_fingerprint(script: &str, granted: &BTreeSet<String>) -> String {

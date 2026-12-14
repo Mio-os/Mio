@@ -103,10 +103,7 @@ pub fn plugin_can_receive_signal(
     }
     // 回合/工具/输出信号：未授权 messages.read 时仅接收本插件发起的请求信号
     let initiated_by_self = signal.initiated_by_plugin_id.as_deref() == Some(plugin_id);
-    if !initiated_by_self && !has_permission(permissions, "messages.read") {
-        return false;
-    }
-    true
+    initiated_by_self || has_permission(permissions, "messages.read")
 }
 
 struct RunningPluginWorker {
