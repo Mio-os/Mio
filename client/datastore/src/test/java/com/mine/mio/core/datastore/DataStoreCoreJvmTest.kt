@@ -124,4 +124,26 @@ class DataStoreCoreJvmTest {
             app2.close()
         }
     }
+
+    @Test
+    fun `legacy macaron themeId migrates transparently to holst across datastore and startup mirror`(@TempDir root: File) = runBlocking {
+        val dsDir = File(root, "datastore")
+        val mirrorDir = File(root, "mirrors")
+        val mirrorPrefs = PropertiesSyncMirrorPrefs(mirrorDir)
+        mirrorPrefs.edit(UI_STARTUP_MIRROR_FILE, commit = true) {
+            putString("theme_id", "macaron")
+        }
+
+        val app = koinApplication {
+            modules(dataStoreCoreModule(dir = { dsDir }, mirrors = { mirrorPrefs }))
+        }
+        try {
+            val settings = app.koin.get<SettingsDataStore>()
+            assertEquals("holst", settings.themeSettingsSnapshot().themeId)
+            settings.setThemeId("macaron")
+            assertEquals("holst", settings.themeSettings.first().themeId)
+        } finally {
+            app.close()
+        }
+    }
 }

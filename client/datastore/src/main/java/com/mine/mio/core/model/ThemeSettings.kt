@@ -13,5 +13,12 @@ data class ThemeSettings(
     companion object {
         // 默认主题 id，对应 app 端 ClaudePreset（Claude）
         const val DEFAULT_THEME_ID = "claude"
+
+        // 入口兼容：旧「马卡龙」已双端升级替换为 Holst（暮紫），静默承接旧本地存档
+        fun normalizeThemeId(raw: String?): String = when (raw) {
+            null -> DEFAULT_THEME_ID
+            "macaron" -> "holst"
+            else -> raw
+        }
     }
 }

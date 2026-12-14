@@ -26,7 +26,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.preset.ClaudePreset
-import com.mine.mio.core.designsystem.theme.preset.MacaronPreset
+import com.mine.mio.core.designsystem.theme.preset.HolstPreset
+import com.mine.mio.core.designsystem.theme.preset.IndigoPreset
 import com.mine.mio.core.designsystem.theme.preset.PineInkPreset
 import com.mine.mio.core.designsystem.theme.toArgbList
 import com.mine.mio.core.designsystem.theme.withBakedSchemes
@@ -155,17 +156,23 @@ class SettingsThemeConfigScreenLayoutTest {
         compose.waitForIdle()
         assertEquals(ClaudePreset.standardLight.primary, observedPrimary)
 
-        compose.runOnIdle { currentThemeId.value = MacaronPreset.id }
+        compose.runOnIdle { currentThemeId.value = HolstPreset.id }
         compose.mainClock.advanceTimeBy(500L)
         compose.waitForIdle()
-        assertEquals(MacaronPreset.standardLight.primary, observedPrimary)
-        assertEquals(MacaronPreset.standardLight.surfaceContainer, observedSurfaceContainer)
+        assertEquals(HolstPreset.standardLight.primary, observedPrimary)
+        assertEquals(HolstPreset.standardLight.surfaceContainer, observedSurfaceContainer)
 
         compose.runOnIdle { currentThemeId.value = PineInkPreset.id }
         compose.mainClock.advanceTimeBy(500L)
         compose.waitForIdle()
         assertEquals(PineInkPreset.standardLight.primary, observedPrimary)
         assertEquals(PineInkPreset.standardLight.surfaceContainer, observedSurfaceContainer)
+
+        compose.runOnIdle { currentThemeId.value = IndigoPreset.id }
+        compose.mainClock.advanceTimeBy(500L)
+        compose.waitForIdle()
+        assertEquals(IndigoPreset.standardLight.primary, observedPrimary)
+        assertEquals(IndigoPreset.standardLight.surfaceContainer, observedSurfaceContainer)
     }
 
     @Test
