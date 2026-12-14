@@ -443,20 +443,23 @@ async fn batch5_desktop_cdp_browser_hooks_and_plugin_ui_ws_e2e() {
     assert!(recorded.contains(&"turn_committed".to_string()));
     assert!(recorded.contains(&"turn_after:COMPLETED".to_string()));
 
-    // 6. 验证插件静态 UI 资源直出 + 防目录穿越 + WebSocket 桥接
+    // 6. 验证插件静态 UI 资源直出 + 防目录穿越 + WebSocket 桥接（Agent Plugins 1.0.0）
     let mut zip_buf = Cursor::new(Vec::new());
     {
         let mut zw = ZipWriter::new(&mut zip_buf);
         let opts = SimpleFileOptions::default();
-        zw.start_file("manifest.json", opts).unwrap();
+        zw.start_file("plugin.json", opts).unwrap();
         zw.write_all(
-            br#"{"id":"ui-demo","name":"UI Demo","version":"1.0.0","entry":"index.js","permissions":[]}"#,
+            br#"{"$schema":"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json","name":"UI Demo","version":"1.0.0"}"#,
         )
         .unwrap();
-        zw.start_file("index.js", opts).unwrap();
+        zw.start_file("com.mine.mio/extension.json", opts).unwrap();
+        zw.write_all(br#"{"id":"ui-demo","entry":"index.js","permissions":[]}"#)
+            .unwrap();
+        zw.start_file("com.mine.mio/index.js", opts).unwrap();
         zw.write_all(b"module.exports = { greet: async (a) => 'hi ' + (a.who || 'mio') };")
             .unwrap();
-        zw.start_file("ui/index.html", opts).unwrap();
+        zw.start_file("com.mine.mio/ui/index.html", opts).unwrap();
         zw.write_all(b"<html><body><h1>Plugin UI</h1></body></html>")
             .unwrap();
         zw.finish().unwrap();

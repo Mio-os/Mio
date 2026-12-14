@@ -269,7 +269,8 @@ async fn invoke_plugin_ui_action(
         .manifest
         .as_ref()
         .map(|m| m.entry.clone())
-        .unwrap_or_else(|| "main.js".to_string());
+        .filter(|e| !e.trim().is_empty())
+        .unwrap_or_else(|| "com.mine.mio/main.js".to_string());
     let config = serde_json::to_value(state.kernel.plugins().config_values(&id))
         .unwrap_or(Value::Object(Map::new()));
     match state

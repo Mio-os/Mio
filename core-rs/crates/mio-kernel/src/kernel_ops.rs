@@ -18,36 +18,41 @@ use uuid::Uuid;
 
 impl AgentKernel {
     pub async fn refresh_mcp_catalog(&self, server_ids: &[String]) -> Vec<mio_model::ToolDefinitionDto> {
-        if let Ok(servers) = self.db.run_blocking(|db| db.list_mcp_servers()).await {
-            let filter_all = server_ids.is_empty();
-            let active_ids: std::collections::HashSet<String> = servers
-                .iter()
-                .filter(|s| s.enabled)
-                .map(|s| s.id.clone())
-                .collect();
-            let cached_ids: Vec<String> = self
-                .mcp_runtime
-                .snapshot()
-                .connection_states
-                .keys()
-                .cloned()
-                .collect();
-            for cid in cached_ids {
-                if !active_ids.contains(&cid)
-                    && (filter_all || server_ids.iter().any(|id| id == &cid))
-                {
-                    self.mcp_runtime.invalidate(&cid);
-                }
+        let mut servers = self
+            .db
+            .run_blocking(|db| db.list_mcp_servers())
+            .await
+            .unwrap_or_default();
+        servers.extend(self.plugins.enabled_plugin_mcp_servers());
+
+        let filter_all = server_ids.is_empty();
+        let active_ids: std::collections::HashSet<String> = servers
+            .iter()
+            .filter(|s| s.enabled)
+            .map(|s| s.id.clone())
+            .collect();
+        let cached_ids: Vec<String> = self
+            .mcp_runtime
+            .snapshot()
+            .connection_states
+            .keys()
+            .cloned()
+            .collect();
+        for cid in cached_ids {
+            if !active_ids.contains(&cid)
+                && (filter_all || server_ids.iter().any(|id| id == &cid))
+            {
+                self.mcp_runtime.invalidate(&cid);
             }
-            for s in servers {
-                if !filter_all && !server_ids.iter().any(|id| id == &s.id) {
-                    continue;
-                }
-                if s.enabled {
-                    let _ = self.mcp_runtime.list_tools(&s).await;
-                } else {
-                    self.mcp_runtime.invalidate(&s.id);
-                }
+        }
+        for s in servers {
+            if !filter_all && !server_ids.iter().any(|id| id == &s.id) {
+                continue;
+            }
+            if s.enabled {
+                let _ = self.mcp_runtime.list_tools(&s).await;
+            } else {
+                self.mcp_runtime.invalidate(&s.id);
             }
         }
         self.tool_catalog()

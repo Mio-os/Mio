@@ -57,20 +57,26 @@ fn build_plugin_zip(plugin_id: &str) -> Vec<u8> {
     {
         let mut zip = zip::ZipWriter::new(&mut buf);
         let opts = zip::write::SimpleFileOptions::default();
-        zip.start_file("manifest.json", opts).unwrap();
-        let manifest = json!({
-            "id": plugin_id,
+        zip.start_file("plugin.json", opts).unwrap();
+        let plugin_json = json!({
+            "$schema": mio_model::AGENT_PLUGINS_SCHEMA_V1,
             "name": "Demo Plugin",
             "version": "1.0.0",
+            "description": "Demo Agent Plugin 1.0.0"
+        });
+        zip.write_all(plugin_json.to_string().as_bytes()).unwrap();
+        zip.start_file("com.mine.mio/extension.json", opts).unwrap();
+        let ext = json!({
+            "id": plugin_id,
             "entry": "main.js",
             "ui": { "entry": "ui/index.html" },
             "settings": [{ "key": "greeting", "label": "Greeting", "type": "string", "default": "hi" }]
         });
-        zip.write_all(manifest.to_string().as_bytes()).unwrap();
-        zip.start_file("main.js", opts).unwrap();
+        zip.write_all(ext.to_string().as_bytes()).unwrap();
+        zip.start_file("com.mine.mio/main.js", opts).unwrap();
         zip.write_all(b"exports.ping = function(args, cfg) { return { ok: true, cfg: cfg }; };")
             .unwrap();
-        zip.start_file("ui/index.html", opts).unwrap();
+        zip.start_file("com.mine.mio/ui/index.html", opts).unwrap();
         zip.write_all(b"<html><body>Plugin UI</body></html>").unwrap();
         zip.finish().unwrap();
     }

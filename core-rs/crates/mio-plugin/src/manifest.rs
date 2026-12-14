@@ -1,4 +1,4 @@
-use mio_model::{PluginManifest, PluginPermissionTier, PluginRiskReport};
+use mio_model::{McpTransport, PluginManifest, PluginPermissionTier, PluginRiskReport};
 use std::collections::HashSet;
 
 /// 三级高敏权限（完整对齐 JVM `PluginPermission.kt` 全部 HIGH_RISK 键 + 兼容通用别名）。
@@ -83,7 +83,14 @@ pub fn validate_manifest(manifest: &PluginManifest) -> Result<(), String> {
         return Err("插件名称不能为空。".to_string());
     }
     let entry = manifest.entry.trim();
-    if entry.is_empty() || entry.starts_with('/') || entry.contains('\\') || entry.contains("..") {
+    let needs_js =
+        !manifest.tools.is_empty() || !manifest.hooks.is_empty() || manifest.runtime.is_some();
+    if needs_js && entry.is_empty() {
+        return Err("插件声明了工具/钩子/守护运行时，但缺少 com.mine.mio 入口脚本。".to_string());
+    }
+    if !entry.is_empty()
+        && (entry.starts_with('/') || entry.contains('\\') || entry.contains(".."))
+    {
         return Err(format!("插件入口路径不安全：{entry}"));
     }
 
@@ -100,7 +107,7 @@ pub fn validate_manifest(manifest: &PluginManifest) -> Result<(), String> {
     Ok(())
 }
 
-/// 三档安装期风险围栏评估（一级常规 / 二级隐私提醒 / 三级高敏强制二次确认，1:1 对齐 JVM `PluginPermission`）。
+/// 三档安装期风险围栏评估（一级常规 / 二级隐私提醒 / 三级高敏强制二次确认，覆盖权限与 `mcp.json` 服务器）。
 pub fn classify_risk(manifest: &PluginManifest) -> PluginRiskReport {
     let mut tier = PluginPermissionTier::Tier1Routine;
     let mut warnings = Vec::new();
@@ -123,6 +130,25 @@ pub fn classify_risk(manifest: &PluginManifest) -> PluginRiskReport {
             warnings.push(format!(
                 "隐私权限「{perm}」：可能读取会话、记忆、知识库或媒体资产。"
             ));
+        }
+    }
+
+    for srv in &manifest.mcp_servers {
+        match srv.transport {
+            McpTransport::Stdio => {
+                tier = tier.max(PluginPermissionTier::Tier3HighRisk);
+                warnings.push(format!(
+                    "本地 MCP 子进程「{}」（{}）：将在宿主机启动外部进程，必须二次确认。",
+                    srv.name, srv.command
+                ));
+            }
+            McpTransport::Http | McpTransport::Sse => {
+                tier = tier.max(PluginPermissionTier::Tier2Privacy);
+                warnings.push(format!(
+                    "远端 MCP 服务器「{}」（{}）：将向外部服务端发送上下文与工具参数。",
+                    srv.name, srv.url
+                ));
+            }
         }
     }
 

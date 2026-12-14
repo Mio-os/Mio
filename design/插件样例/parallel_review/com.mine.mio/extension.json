@@ -1,8 +1,7 @@
 {
   "id": "parallel_review",
-  "name": "多路并行分析与审校",
-  "version": "1.0.0",
-  "description": "官方编排样例：回合前并行提取要点与风险（Promise.all + mio.llm.complete / mio.agent.runTask），回合后自动审校回复质量；全端（Android / Linux / Windows）通跑。",
+  "displayName": "多路并行分析与审校",
+  "entry": "main.js",
   "permissions": [
     "agent.hooks",
     "llm.complete",

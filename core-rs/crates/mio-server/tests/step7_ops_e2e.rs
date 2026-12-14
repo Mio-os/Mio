@@ -168,13 +168,13 @@ async fn step7_subagent_automation_plugin_media_range_and_standard_zip_backup_e2
         .unwrap();
     assert_eq!(trigger_auto.status(), StatusCode::OK);
 
-    // 4. 插件三档围栏 + JVM 标准返回体 + Node --permission 沙箱真执行（ui-action）
+    // 4. 插件三档围栏 + Agent Plugins 1.0.0 + QuickJS 沙箱真执行（ui-action）
     let manifest = PluginManifest {
         id: "e2e.hello".into(),
         name: "E2E Hello".into(),
         version: "1.0.0".into(),
         description: "Says hello".into(),
-        entry: "main.js".into(),
+        entry: "com.mine.mio/main.js".into(),
         permissions: vec!["agent.hooks".into()],
         tools: vec![PluginToolSpec {
             name: "e2e_greet".into(),
@@ -189,10 +189,31 @@ async fn step7_subagent_automation_plugin_media_range_and_standard_zip_backup_e2
     {
         let mut zw = ZipWriter::new(&mut zip_buf);
         let opts = SimpleFileOptions::default();
-        zw.start_file("manifest.json", opts).unwrap();
-        zw.write_all(&serde_json::to_vec(&manifest).unwrap())
-            .unwrap();
-        zw.start_file("main.js", opts).unwrap();
+        zw.start_file("plugin.json", opts).unwrap();
+        zw.write_all(
+            serde_json::to_vec(&serde_json::json!({
+                "$schema": mio_model::AGENT_PLUGINS_SCHEMA_V1,
+                "name": manifest.name,
+                "version": manifest.version,
+                "description": manifest.description
+            }))
+            .unwrap()
+            .as_slice(),
+        )
+        .unwrap();
+        zw.start_file("com.mine.mio/extension.json", opts).unwrap();
+        zw.write_all(
+            serde_json::to_vec(&serde_json::json!({
+                "id": manifest.id,
+                "entry": "main.js",
+                "permissions": manifest.permissions,
+                "tools": manifest.tools
+            }))
+            .unwrap()
+            .as_slice(),
+        )
+        .unwrap();
+        zw.start_file("com.mine.mio/main.js", opts).unwrap();
         zw.write_all(br#"module.exports = { greet: (a) => "Hello, " + a.who };"#)
             .unwrap();
         zw.finish().unwrap();
