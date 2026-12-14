@@ -8,6 +8,8 @@ import com.mine.mio.core.domain.session.AgentPresentation
 import com.mine.mio.core.domain.tool.BackgroundJobCenter
 import com.mine.mio.core.domain.tool.BackgroundJobSnapshot
 import com.mine.mio.core.model.ChatSession
+import com.mine.mio.core.model.RestoreCheckpointResult
+import com.mine.mio.core.model.WorkspaceCheckpoint
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -64,6 +66,14 @@ class BackgroundCenterViewModel internal constructor(
         if (id.isBlank()) return
         sessionDeletion.delete(listOf(id))
     }
+
+    suspend fun loadCheckpoints(sessionId: String?): List<WorkspaceCheckpoint> {
+        if (sessionId.isNullOrBlank()) return emptyList()
+        return runCatching { sessions.listCheckpoints(sessionId, limit = 50) }.getOrDefault(emptyList())
+    }
+
+    suspend fun restoreCheckpoint(sessionId: String, checkpointId: String): Result<RestoreCheckpointResult> =
+        runCatching { sessions.restoreCheckpoint(sessionId, checkpointId) }
 }
 
 // 纯会话作用域查询器：按显式 sessionId 严格收敛直属子代理、运行态与后台作业。

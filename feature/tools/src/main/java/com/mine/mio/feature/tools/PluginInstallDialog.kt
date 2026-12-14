@@ -112,6 +112,10 @@ private fun PluginInstallDialogContent(staged: StagedPlugin) {
         modifier = Modifier.verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
     ) {
+        Text(
+            text = if (m.hasMioExtension) "形态：Mio QuickJS 扩展" else "形态：Agent Plugins 1.0 · 纯社区包 (Skills/MCP)",
+            style = MaterialTheme.typography.bodySmall,
+        )
         Text(stringResource(R.string.tools_plugin_install_version, m.version))
         if (resolved.isEmpty()) {
             Text(stringResource(R.string.tools_plugin_install_permissions, stringResource(R.string.tools_plugin_no_permission)))
@@ -139,6 +143,9 @@ private fun PluginInstallDialogContent(staged: StagedPlugin) {
         if (m.settings.isNotEmpty()) Text(stringResource(R.string.tools_plugin_install_settings, m.settings.size))
         if (staged.skillNames.isNotEmpty()) {
             Text(stringResource(R.string.tools_plugin_install_skills, staged.skillNames.joinToString(" · ")))
+        }
+        if (m.mcpServers.isNotEmpty()) {
+            Text("附带 MCP 服务：${m.mcpServers.joinToString(" · ") { it.name.ifBlank { it.id } }}")
         }
         if (m.tools.isNotEmpty()) {
             Text(stringResource(R.string.tools_plugin_install_tools))

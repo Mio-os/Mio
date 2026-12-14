@@ -22,6 +22,9 @@ data class GlobalConfigUiState(
     val advancedProfiles: List<com.mine.mio.core.model.generation.AdvancedImageProfile> = emptyList(),
     val videoProfiles: List<com.mine.mio.core.model.generation.VideoProfile> = emptyList(),
     val models: List<ModelInfo> = emptyList(),
+    val sandboxBackend: String? = null,
+    val sandboxReady: Boolean = false,
+    val hasSandboxCap: Boolean = true,
     val loaded: Boolean = true,
 ) {
     // 压缩模型候选（只留 CHAT）。

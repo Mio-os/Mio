@@ -212,3 +212,35 @@ data class McpOAuthCallbackResponseDto(
     val success: Boolean = false,
     val errorMessage: String? = null,
 )
+
+// Wave 1 / Wave 2 请求载荷（工作区钩子信任 + MCP Prompts / SEP-2640 Skills）
+@Serializable
+data class TrustWorkspaceHooksRequestDto(
+    val sha256: String? = null,
+)
+
+@Serializable
+data class McpGetPromptRequestDto(
+    val server: McpServer,
+    val name: String,
+    val arguments: Map<String, String> = emptyMap(),
+)
+
+@Serializable
+data class McpListSkillsRequestDto(
+    val server: McpServer,
+    val cursor: String? = null,
+)
+
+@Serializable
+data class McpGetSkillRequestDto(
+    val server: McpServer,
+    val uri: String,
+)
+
+@Serializable
+data class McpReadSkillFileRequestDto(
+    val server: McpServer,
+    val uri: String,
+    val expectedSha256: String? = null,
+)

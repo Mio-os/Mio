@@ -196,6 +196,8 @@ val chatModule = module {
             sessionRepo = api.chat.sessions,
             presetRepo = api.assets.presets,
             regexRepo = api.assets.regexGroups,
+            workspaceRepo = api.assets.workspaces,
+            serverNodes = getOrNull(),
         )
     }
     viewModel { ChatFileViewerViewModel(nodeFiles = get<MioApi>().assets.nodeFiles) }

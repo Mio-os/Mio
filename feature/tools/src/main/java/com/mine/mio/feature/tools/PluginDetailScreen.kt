@@ -132,6 +132,8 @@ private fun PluginDetailBody(
             version = plugin.manifest.version,
             skillNames = plugin.skillNames,
             permissionKeys = plugin.manifest.permissions,
+            hasMioExtension = plugin.manifest.hasMioExtension,
+            mcpServerNames = plugin.manifest.mcpServers.map { it.name.ifBlank { it.id } },
         )
     }
 }

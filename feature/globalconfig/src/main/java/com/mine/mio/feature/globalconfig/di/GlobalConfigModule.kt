@@ -18,6 +18,7 @@ val globalConfigModule = module {
             modelRepository = api.chat.models,
             videos = api.media.videoProfiles,
             advanced = api.media.advancedImageProfiles,
+            serverNodes = getOrNull(),
         )
     }
 }

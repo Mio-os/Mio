@@ -3,8 +3,14 @@ package com.mine.mio.feature.skill
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -12,18 +18,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.ConfirmDeleteDialog
-import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.EntityActionSheet
 import com.mine.mio.core.designsystem.component.EntityCard
+import com.mine.mio.core.designsystem.component.SectionLabel
 import com.mine.mio.core.designsystem.component.SheetAction
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.SkillSummary
+import com.mine.mio.core.model.UnifiedSkillItem
 import com.mine.mio.feature.skill.component.SkillCreateDialog
 import org.koin.androidx.compose.koinViewModel
 
@@ -62,6 +71,7 @@ private fun SkillListScreenContent(
     onDeleteConfirm: () -> Unit,
 ) {
     var menuFor by remember { mutableStateOf<SkillSummary?>(null) }
+    var inspectCatalog by remember { mutableStateOf<UnifiedSkillItem?>(null) }
     SettingsPage(
         title = stringResource(R.string.skill_title),
         onBack = onBack,
@@ -73,13 +83,17 @@ private fun SkillListScreenContent(
                 )
             }
         },
-        contentScrollable = uiState.summaries.isNotEmpty(),
+        contentScrollable = uiState.hasAnySkill,
     ) {
         SkillListBody(
             uiState = uiState,
             onSkillClick = onSkillClick,
             onMoreClick = { menuFor = it },
+            onCatalogClick = { inspectCatalog = it },
         )
+    }
+    inspectCatalog?.let { item ->
+        CatalogSkillDetailDialog(item = item, onDismiss = { inspectCatalog = null })
     }
     menuFor?.let { target ->
         EntityActionSheet(
@@ -108,29 +122,120 @@ private fun SkillListScreenContent(
     )
 }
 
-// 列表体：空态 / 技能卡列（副题 = 描述 + 文件数）
+// 列表体：空态 / 4 合 1 统一技能目录（自定义可编辑 + 插件 / MCP / 内置工具组只读渐进式技能）
 @Composable
 private fun SkillListBody(
     uiState: SkillListUiState,
     onSkillClick: (SkillSummary) -> Unit,
     onMoreClick: (SkillSummary) -> Unit,
+    onCatalogClick: (UnifiedSkillItem) -> Unit,
 ) {
+    val pluginSkills = uiState.catalog.filter { it.source.equals("plugin", ignoreCase = true) }
+    val mcpSkills = uiState.catalog.filter { it.source.equals("mcp", ignoreCase = true) }
+    val builtinSkills = uiState.catalog.filter { it.source.equals("builtin", ignoreCase = true) }
+
     com.mine.mio.core.designsystem.component.LoadableListContent(
-        loaded = !uiState.loading || uiState.summaries.isNotEmpty(),
-        isEmpty = uiState.summaries.isEmpty(),
+        loaded = !uiState.loading || uiState.hasAnySkill,
+        isEmpty = !uiState.hasAnySkill,
         emptyText = stringResource(R.string.skill_empty),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-            uiState.summaries.forEach { summary ->
-                EntityCard(
-                    title = summary.name,
-                    subtitle = skillSubtitle(summary),
-                    onClick = { onSkillClick(summary) },
-                    onMore = { onMoreClick(summary) },
-                )
+        Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingM)) {
+            if (uiState.summaries.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+                    if (uiState.catalog.isNotEmpty()) {
+                        SectionLabel(text = "自定义技能 (${uiState.summaries.size})")
+                    }
+                    uiState.summaries.forEach { summary ->
+                        EntityCard(
+                            title = summary.name,
+                            subtitle = skillSubtitle(summary),
+                            onClick = { onSkillClick(summary) },
+                            onMore = { onMoreClick(summary) },
+                        )
+                    }
+                }
             }
+            CatalogSkillGroup(title = "插件附带技能", items = pluginSkills, onClick = onCatalogClick)
+            CatalogSkillGroup(title = "MCP 远端技能", items = mcpSkills, onClick = onCatalogClick)
+            CatalogSkillGroup(title = "内置工具组技能", items = builtinSkills, onClick = onCatalogClick)
         }
     }
+}
+
+@Composable
+private fun CatalogSkillGroup(
+    title: String,
+    items: List<UnifiedSkillItem>,
+    onClick: (UnifiedSkillItem) -> Unit,
+) {
+    if (items.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+        SectionLabel(text = "$title (${items.size})")
+        items.forEach { item ->
+            val sub = listOfNotNull(
+                item.groupOrServer?.takeIf(String::isNotBlank),
+                item.description.takeIf(String::isNotBlank),
+            ).joinToString(" · ")
+            EntityCard(
+                title = item.name,
+                subtitle = sub.ifBlank { item.uri },
+                onClick = { onClick(item) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun CatalogSkillDetailDialog(
+    item: UnifiedSkillItem,
+    onDismiss: () -> Unit,
+) {
+    val sourceLabel = when (item.source.lowercase()) {
+        "plugin" -> "插件附带技能"
+        "mcp" -> "MCP 远端技能 (SEP-2640)"
+        "builtin" -> "内置工具组技能"
+        else -> item.source
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(item.name) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+            ) {
+                Text(
+                    text = sourceLabel + (item.groupOrServer?.let { " · $it" } ?: ""),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.textColors.link,
+                )
+                Text(
+                    text = item.uri,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.textColors.tertiary,
+                )
+                if (item.description.isNotBlank()) {
+                    Text(
+                        text = item.description,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.textColors.primary,
+                    )
+                }
+                if (item.toolNames.isNotEmpty()) {
+                    Text(
+                        text = "按需揭示工具（${item.toolNames.size}）：\n${item.toolNames.joinToString(", ")}",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.textColors.secondary,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("关闭") }
+        },
+    )
 }
 
 // 弹窗组：新建（仅名称——目录即技能，SKILL.md 详情页自建）+ 删除确认

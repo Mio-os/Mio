@@ -2,6 +2,7 @@ package com.mine.mio.core.domain.repository
 
 import com.mine.mio.core.model.SkillFileEntry
 import com.mine.mio.core.model.SkillSummary
+import com.mine.mio.core.model.UnifiedSkillItem
 
 // 技能仓库（用户侧管理面 + AI 工具面共用实现，实现住 core:skill）：
 // 技能 = 全局文件资产（filesDir/skills/<name>/SKILL.md + 附属文件），文件系统即真相，无 Room。
@@ -42,6 +43,9 @@ interface SkillRepository {
 
     // 按 id 读取随包技能 SKILL.md 全文；null = 不存在或已停用。
     suspend fun readBundled(id: String): String? = null
+
+    // 4 合 1 统一渐进式技能目录（local / plugin / mcp / builtin）。
+    suspend fun listUnifiedCatalog(): List<UnifiedSkillItem> = emptyList()
 }
 
 // 随包技能摘要（来源可为已启用插件包等只读资产）。

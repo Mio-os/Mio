@@ -40,6 +40,9 @@ fun GlobalConfigScreen(
             writeAdvancedImage = viewModel::onAdvancedImageSelect,
             writeVideo = viewModel::onVideoSelect,
             writeImageModel = viewModel::onImageModelSelect,
+            writeSandboxMode = viewModel::onSandboxModeChange,
+            writeSandboxNetwork = viewModel::onSandboxNetworkChange,
+            writeAutoCheckpoints = viewModel::onAutoCheckpointsChange,
         )
     }
 

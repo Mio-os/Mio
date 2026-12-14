@@ -11,7 +11,12 @@ import com.mine.mio.core.domain.tool.McpOAuthResult
 import com.mine.mio.core.domain.tool.McpServerStatus
 import com.mine.mio.core.domain.tool.McpToolRegistry
 import com.mine.mio.core.domain.tool.Tool
+import com.mine.mio.core.model.McpPromptInfo
+import com.mine.mio.core.model.McpPromptResult
+import com.mine.mio.core.model.McpReadSkillFileResult
+import com.mine.mio.core.model.McpResourceInfo
 import com.mine.mio.core.model.McpServer
+import com.mine.mio.core.model.McpSkillInfo
 import com.mine.mio.core.model.McpTransport
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -51,6 +56,21 @@ class McpServerDetailViewModel(
 
     private val _launchAuthUrl = MutableSharedFlow<String>(extraBufferCapacity = 1)
     val launchAuthUrl: SharedFlow<String> = _launchAuthUrl.asSharedFlow()
+
+    private val _prompts = MutableStateFlow<List<McpPromptInfo>>(emptyList())
+    val prompts: StateFlow<List<McpPromptInfo>> = _prompts.asStateFlow()
+
+    private val _resources = MutableStateFlow<List<McpResourceInfo>>(emptyList())
+    val resources: StateFlow<List<McpResourceInfo>> = _resources.asStateFlow()
+
+    private val _skills = MutableStateFlow<List<McpSkillInfo>>(emptyList())
+    val skills: StateFlow<List<McpSkillInfo>> = _skills.asStateFlow()
+
+    private val _extrasLoading = MutableStateFlow(false)
+    val extrasLoading: StateFlow<Boolean> = _extrasLoading.asStateFlow()
+
+    private val _extrasError = MutableStateFlow<String?>(null)
+    val extrasError: StateFlow<String?> = _extrasError.asStateFlow()
 
     private var saveJob: Job? = null
     private var seeded = false
@@ -157,6 +177,52 @@ class McpServerDetailViewModel(
         if (id.isBlank()) return
         registry.invalidate(id)
         refreshTools()
+    }
+
+    fun refreshExtras() {
+        val id = _uiState.value.serverId
+        if (id.isBlank()) return
+        viewModelScope.launch {
+            val server = mcpServerRepo.getById(id) ?: return@launch
+            if (!server.enabled) {
+                _prompts.value = emptyList()
+                _resources.value = emptyList()
+                _skills.value = emptyList()
+                return@launch
+            }
+            _extrasLoading.value = true
+            _extrasError.value = null
+            val errors = mutableListOf<String>()
+            runCatching { registry.listPrompts(server) }
+                .onSuccess { _prompts.value = it }
+                .onFailure { _prompts.value = emptyList(); it.message?.let { m -> errors += "提示模板：$m" } }
+            runCatching { registry.listResources(server) }
+                .onSuccess { _resources.value = it }
+                .onFailure { _resources.value = emptyList(); it.message?.let { m -> errors += "资源：$m" } }
+            runCatching { registry.listSkills(server) }
+                .onSuccess { _skills.value = it.skills }
+                .onFailure { _skills.value = emptyList(); it.message?.let { m -> errors += "技能：$m" } }
+            _extrasError.value = errors.takeIf { it.isNotEmpty() }?.joinToString("；")
+            _extrasLoading.value = false
+        }
+    }
+
+    suspend fun renderPrompt(name: String, args: Map<String, String>): Result<McpPromptResult> {
+        val id = _uiState.value.serverId
+        val server = mcpServerRepo.getById(id) ?: return Result.failure(IllegalStateException("MCP 服务不存在"))
+        return runCatching { registry.getPrompt(server, name, args) }
+    }
+
+    suspend fun readResourcePreview(uri: String): Result<String> {
+        val id = _uiState.value.serverId
+        val server = mcpServerRepo.getById(id) ?: return Result.failure(IllegalStateException("MCP 服务不存在"))
+        return runCatching { registry.readResource(server, uri).html }
+    }
+
+    suspend fun readSkillFileVerified(uri: String, expectedSha256: String?): Result<McpReadSkillFileResult> {
+        val id = _uiState.value.serverId
+        val server = mcpServerRepo.getById(id) ?: return Result.failure(IllegalStateException("MCP 服务不存在"))
+        return runCatching { registry.readSkillFile(server, uri, expectedSha256) }
     }
 
     fun onNameChange(value: String) = _uiState.update { it.copy(name = value) }

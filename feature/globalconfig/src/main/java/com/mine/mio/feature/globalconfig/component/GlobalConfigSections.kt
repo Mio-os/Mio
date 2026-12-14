@@ -2,6 +2,8 @@ package com.mine.mio.feature.globalconfig.component
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -18,7 +20,9 @@ import com.mine.mio.core.designsystem.component.rememberConfigurationBindingPick
 import com.mine.mio.core.designsystem.component.rememberConfigurationModelBinding
 import com.mine.mio.core.designsystem.component.rememberModelBinding
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.SessionConfig
+import com.mine.mio.core.model.formatSandboxBackendLabel
 import com.mine.mio.feature.globalconfig.GlobalConfigUiState
 import com.mine.mio.feature.globalconfig.R
 
@@ -42,6 +46,61 @@ internal fun GlobalModelTab(state: GlobalConfigUiState, actions: GlobalConfigAct
             chatModel()
         }
         GlobalCompressSection(config = config, actions = actions)
+        GlobalSandboxSection(state = state, actions = actions)
+    }
+}
+
+// 「安全沙箱与代码快照」分区：严格 OS 沙箱开关、沙箱联网策略与 Shadow-Git 回合快照。
+@Composable
+private fun GlobalSandboxSection(state: GlobalConfigUiState, actions: GlobalConfigActions) {
+    val config = state.config
+    val strictOn = config.sandboxMode.equals("strict", ignoreCase = true)
+    val backendDesc = state.sandboxBackend?.takeIf(String::isNotBlank)?.let {
+        val status = if (state.sandboxReady) "就绪" else "未就绪"
+        "${formatSandboxBackendLabel(it)} · $status"
+    }
+    CardGroup(title = { Text("安全沙箱与代码快照") }) {
+        if (state.hasSandboxCap) {
+            item(
+                onClick = { actions.writeSandboxMode(!strictOn) },
+                headlineContent = { Text("严格 OS 沙箱（Strict）") },
+                supportingContent = {
+                    Text(
+                        text = buildString {
+                            append("文件工具锁死工作区根目录，Shell 强制经由系统沙箱隔离执行")
+                            if (backendDesc != null) append("（$backendDesc）")
+                        },
+                        color = if (strictOn && backendDesc != null && !state.sandboxReady) {
+                            MaterialTheme.textColors.danger
+                        } else {
+                            MaterialTheme.textColors.secondary
+                        },
+                    )
+                },
+                trailingContent = {
+                    Switch(checked = strictOn, onCheckedChange = actions.writeSandboxMode)
+                },
+            )
+            if (strictOn) {
+                val allowNet = !config.sandboxNetwork.equals("deny", ignoreCase = true)
+                item(
+                    onClick = { actions.writeSandboxNetwork(!allowNet) },
+                    headlineContent = { Text("沙箱内允许联网") },
+                    supportingContent = { Text("关闭后将在支持的系统沙箱中断开子进程网络访问") },
+                    trailingContent = {
+                        Switch(checked = allowNet, onCheckedChange = actions.writeSandboxNetwork)
+                    },
+                )
+            }
+        }
+        item(
+            onClick = { actions.writeAutoCheckpoints(!config.autoCheckpoints) },
+            headlineContent = { Text("回合自动代码快照（Shadow-Git）") },
+            supportingContent = { Text("写入文件前自动拍轻量快照以便回滚（跳过 >5 MB 文件，保留 30 条）") },
+            trailingContent = {
+                Switch(checked = config.autoCheckpoints, onCheckedChange = actions.writeAutoCheckpoints)
+            },
+        )
     }
 }
 

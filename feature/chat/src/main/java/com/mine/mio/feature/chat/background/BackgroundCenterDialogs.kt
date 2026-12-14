@@ -20,6 +20,8 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.tool.BackgroundJobSnapshot
 import com.mine.mio.core.model.ChatSession
+import com.mine.mio.core.model.RestoreCheckpointResult
+import com.mine.mio.core.model.WorkspaceCheckpoint
 import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.component.FocuslessScrimDialog
 
@@ -34,10 +36,14 @@ internal fun BackgroundCenterDialogHost(
     children: List<ChatSession>,
     runningSubagentIds: Set<String>,
     jobs: List<BackgroundJobSnapshot>,
+    checkpoints: List<WorkspaceCheckpoint> = emptyList(),
     onOpenSubagent: (String) -> Unit,
     onDeleteSubagent: (String) -> Unit,
     onCancelJob: (String) -> Unit,
     readJobOutput: suspend (String) -> String,
+    onRestoreCheckpoint: suspend (WorkspaceCheckpoint) -> Result<RestoreCheckpointResult> = {
+        Result.failure(UnsupportedOperationException())
+    },
     onDismiss: () -> Unit,
 ) {
     when (dialog) {
@@ -52,6 +58,11 @@ internal fun BackgroundCenterDialogHost(
             jobs = jobs,
             onCancel = onCancelJob,
             readOutput = readJobOutput,
+            onDismiss = onDismiss,
+        )
+        BackgroundDialog.Checkpoints -> BackgroundCheckpointsDialog(
+            checkpoints = checkpoints,
+            onRestore = onRestoreCheckpoint,
             onDismiss = onDismiss,
         )
     }

@@ -25,7 +25,17 @@ class SkillListViewModel(
     fun refresh() {
         viewModelScope.launch {
             val result = repo.list()
-            _uiState.update { it.copy(summaries = result.summaries, loading = false, error = result.errorMessage) }
+            val unified = runCatching { repo.listUnifiedCatalog() }
+                .getOrDefault(emptyList())
+                .filterNot { it.source.equals("local", ignoreCase = true) }
+            _uiState.update {
+                it.copy(
+                    summaries = result.summaries,
+                    catalog = unified,
+                    loading = false,
+                    error = result.errorMessage,
+                )
+            }
         }
     }
 

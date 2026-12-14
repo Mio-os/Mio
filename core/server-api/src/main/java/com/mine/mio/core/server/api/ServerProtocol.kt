@@ -42,6 +42,7 @@ object ServerCapabilities {
     const val DEVICE = "device"
     const val WORKENV_PROOT = "workenv.proot"
     const val LOCAL_AUDIO = "local_audio"
+    const val SANDBOX = "sandbox"
 }
 
 object ApiErrorCodes {
@@ -76,4 +77,6 @@ data class ServerInfoResponse(
     val capabilities: Set<String> = emptySet(),
     val platform: String = "",
     val runtimeMode: String = "server",
+    val sandboxBackend: String? = null,
+    val sandboxReady: Boolean = false,
 )

@@ -1,6 +1,11 @@
 package com.mine.mio.core.domain.tool
 
+import com.mine.mio.core.model.McpPromptInfo
+import com.mine.mio.core.model.McpPromptResult
+import com.mine.mio.core.model.McpReadSkillFileResult
+import com.mine.mio.core.model.McpResourceInfo
 import com.mine.mio.core.model.McpServer
+import com.mine.mio.core.model.McpSkillListPage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.JsonElement
@@ -66,4 +71,27 @@ interface McpToolRegistry {
     // 代 MCP App 页面向同服务器发起 tools/call，返回原始 JSON-RPC result（供页面按 MCP Apps 协议接收）。
     suspend fun callAppTool(server: McpServer, name: String, arguments: JsonObject): JsonElement =
         throw UnsupportedOperationException("当前注册表不支持应用内工具调用：$name")
+
+    // 拉取 MCP 服务器暴露的提示模板列表（prompts/list）。
+    suspend fun listPrompts(server: McpServer): List<McpPromptInfo> = emptyList()
+
+    // 渲染单个 MCP 提示模板（prompts/get）。
+    suspend fun getPrompt(
+        server: McpServer,
+        name: String,
+        arguments: Map<String, String> = emptyMap(),
+    ): McpPromptResult = throw UnsupportedOperationException("当前节点不支持 MCP 提示模板渲染")
+
+    // 拉取 MCP 服务器暴露的资源清单（resources/list）。
+    suspend fun listResources(server: McpServer): List<McpResourceInfo> = emptyList()
+
+    // 拉取 MCP 服务器暴露的 SEP-2640 远端技能列表（skills/list）。
+    suspend fun listSkills(server: McpServer, cursor: String? = null): McpSkillListPage = McpSkillListPage()
+
+    // 校验 SHA-256 并读取远端 MCP 技能文件（resources/read）。
+    suspend fun readSkillFile(
+        server: McpServer,
+        uri: String,
+        expectedSha256: String? = null,
+    ): McpReadSkillFileResult = throw UnsupportedOperationException("当前节点不支持 SEP-2640 技能文件校验读取")
 }

@@ -22,13 +22,19 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.domain.tool.McpConnectionState
 import com.mine.mio.core.domain.tool.McpServerStatus
 import com.mine.mio.core.domain.tool.Tool
+import com.mine.mio.core.model.McpPromptInfo
+import com.mine.mio.core.model.McpPromptResult
+import com.mine.mio.core.model.McpReadSkillFileResult
+import com.mine.mio.core.model.McpResourceInfo
 import com.mine.mio.core.model.McpServer
+import com.mine.mio.core.model.McpSkillInfo
 import com.mine.mio.core.model.McpTransport
 import com.mine.mio.feature.tools.component.McpServerConfigContent
+import com.mine.mio.feature.tools.component.McpServerExtrasContent
 import com.mine.mio.feature.tools.component.McpServerToolsContent
 import org.koin.androidx.compose.koinViewModel
 
-// MCP 服务器编辑页：SettingsTabsPage 两页签「配置 / 工具」；配置页签右上「保存」，工具页签右上「刷新」。
+// MCP 服务器编辑页：SettingsTabsPage 三页签「配置 / 工具 / 扩展」；配置页签右上「保存」，工具与扩展页签右上「刷新」。
 @Composable
 fun McpServerDetailScreen(
     serverId: String,
@@ -42,11 +48,21 @@ fun McpServerDetailScreen(
     val overrides by viewModel.overrides.collectAsStateWithLifecycle()
     val connectionState by viewModel.connectionState.collectAsStateWithLifecycle()
     val serverStatus by viewModel.serverStatus.collectAsStateWithLifecycle()
+    val prompts by viewModel.prompts.collectAsStateWithLifecycle()
+    val resources by viewModel.resources.collectAsStateWithLifecycle()
+    val skills by viewModel.skills.collectAsStateWithLifecycle()
+    val extrasLoading by viewModel.extrasLoading.collectAsStateWithLifecycle()
+    val extrasError by viewModel.extrasError.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var selectedTab by rememberSaveable { mutableStateOf(0) }
 
     LaunchedEffect(serverId) { viewModel.load(serverId) }
-    LaunchedEffect(selectedTab) { if (selectedTab == 1) viewModel.refreshTools() }
+    LaunchedEffect(selectedTab) {
+        when (selectedTab) {
+            1 -> viewModel.refreshTools()
+            2 -> viewModel.refreshExtras()
+        }
+    }
     LaunchedEffect(viewModel) {
         viewModel.launchAuthUrl.collect { authUrl ->
             runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(authUrl))) }
@@ -59,6 +75,11 @@ fun McpServerDetailScreen(
         overrides = overrides,
         connectionState = connectionState,
         serverStatus = serverStatus,
+        prompts = prompts,
+        resources = resources,
+        skills = skills,
+        extrasLoading = extrasLoading,
+        extrasError = extrasError,
         selectedTab = selectedTab,
         onTabSelect = { selectedTab = it },
         onBack = onBack,
@@ -74,8 +95,11 @@ fun McpServerDetailScreen(
         onAuthorizeClick = viewModel::onAuthorizeClick,
         onClearAuthClick = viewModel::onClearAuthClick,
         onSave = { viewModel.onSave() },
-        onRefresh = viewModel::forceRefreshTools,
+        onRefresh = { if (selectedTab == 2) viewModel.refreshExtras() else viewModel.forceRefreshTools() },
         onDescriptionChange = viewModel::onDescriptionChange,
+        onRenderPrompt = viewModel::renderPrompt,
+        onReadResource = viewModel::readResourcePreview,
+        onReadSkillFile = viewModel::readSkillFileVerified,
     )
 }
 
@@ -86,6 +110,11 @@ private fun McpServerDetailContent(
     overrides: Map<String, String>,
     connectionState: McpConnectionState,
     serverStatus: McpServerStatus?,
+    prompts: List<McpPromptInfo> = emptyList(),
+    resources: List<McpResourceInfo> = emptyList(),
+    skills: List<McpSkillInfo> = emptyList(),
+    extrasLoading: Boolean = false,
+    extrasError: String? = null,
     selectedTab: Int,
     onTabSelect: (Int) -> Unit,
     onBack: () -> Unit,
@@ -103,11 +132,22 @@ private fun McpServerDetailContent(
     onSave: () -> Unit,
     onRefresh: () -> Unit,
     onDescriptionChange: (String, String) -> Unit,
+    onRenderPrompt: suspend (String, Map<String, String>) -> Result<McpPromptResult> = { _, _ ->
+        Result.failure(UnsupportedOperationException())
+    },
+    onReadResource: suspend (String) -> Result<String> = { Result.failure(UnsupportedOperationException()) },
+    onReadSkillFile: suspend (String, String?) -> Result<McpReadSkillFileResult> = { _, _ ->
+        Result.failure(UnsupportedOperationException())
+    },
 ) {
     SettingsTabsPage(
         title = uiState.name.ifBlank { stringResource(R.string.tools_mcp_title) },
         onBack = onBack,
-        tabs = listOf(stringResource(R.string.tools_mcp_tab_config), stringResource(R.string.tools_mcp_tab_tools)),
+        tabs = listOf(
+            stringResource(R.string.tools_mcp_tab_config),
+            stringResource(R.string.tools_mcp_tab_tools),
+            "扩展",
+        ),
         selectedTab = selectedTab,
         onTabSelect = onTabSelect,
         topBarActions = {
@@ -116,13 +156,13 @@ private fun McpServerDetailContent(
             } else if (uiState.enabled) {
                 TextButton(
                     onClick = onRefresh,
-                    enabled = connectionState != McpConnectionState.Checking,
+                    enabled = if (selectedTab == 2) !extrasLoading else connectionState != McpConnectionState.Checking,
                 ) { Text(stringResource(R.string.tools_mcp_refresh)) }
             }
         },
     ) { animatedTab ->
-        if (animatedTab == 0) {
-            McpServerConfigContent(
+        when (animatedTab) {
+            0 -> McpServerConfigContent(
                 uiState = uiState,
                 serverStatus = serverStatus,
                 onTransportChange = onTransportChange,
@@ -138,8 +178,7 @@ private fun McpServerDetailContent(
                 onClearAuthClick = onClearAuthClick,
                 modifier = Modifier.fillMaxSize(),
             )
-        } else {
-            McpServerToolsContent(
+            1 -> McpServerToolsContent(
                 tools = tools,
                 overrides = overrides,
                 connectionState = connectionState,
@@ -147,6 +186,18 @@ private fun McpServerDetailContent(
                 onDescriptionChange = onDescriptionChange,
                 serverStatus = serverStatus,
                 onAuthorizeClick = onAuthorizeClick,
+            )
+            else -> McpServerExtrasContent(
+                enabled = uiState.enabled,
+                loading = extrasLoading,
+                error = extrasError,
+                prompts = prompts,
+                resources = resources,
+                skills = skills,
+                onRenderPrompt = onRenderPrompt,
+                onReadResource = onReadResource,
+                onReadSkillFile = onReadSkillFile,
+                modifier = Modifier.fillMaxSize(),
             )
         }
     }

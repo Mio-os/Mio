@@ -5,8 +5,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
+import com.mine.mio.core.model.WorkspaceHooksStatus
+import com.mine.mio.feature.chat.composer.SessionSandboxSection
+import kotlinx.coroutines.launch
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.designsystem.component.CardGroupScope
@@ -75,7 +81,15 @@ private fun InjectPageHost(
         .collectAsStateWithLifecycle(initialValue = owner.assistantId)
     val presets by vm.presets.collectAsStateWithLifecycle()
     val regexes by vm.regexScripts.collectAsStateWithLifecycle()
+    val serverState by vm.activeServerState.collectAsStateWithLifecycle()
     val shown = config ?: fallbackConfig
+    val activeWorkspaceId = shown?.workspaceId.orEmpty()
+    var hooksStatus by remember(activeWorkspaceId) { mutableStateOf<WorkspaceHooksStatus?>(null) }
+    var revokingHooks by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(activeWorkspaceId) {
+        hooksStatus = if (activeWorkspaceId.isNotBlank()) vm.inspectWorkspaceHooks(activeWorkspaceId) else null
+    }
     val modelRepo: ModelRepository = koinInject()
     val models by modelRepo.models.collectAsStateWithLifecycle(
         initialValue = remember(modelRepo) { modelRepo.modelsSnapshot() },
@@ -111,6 +125,27 @@ private fun InjectPageHost(
             vm.selectCompressModel(owner, it)
         }
         resourceBindings(shown, callItem) {}
+        SessionSandboxSection(
+            config = shown,
+            hasSandboxCap = serverState.hasCapability("sandbox"),
+            sandboxBackend = serverState.sandboxBackend,
+            sandboxReady = serverState.sandboxReady,
+            hooksStatus = hooksStatus,
+            revokingHooks = revokingHooks,
+            onSandboxModeChange = { vm.setSandboxMode(owner, it) },
+            onSandboxNetworkChange = { vm.setSandboxNetwork(owner, it) },
+            onAutoCheckpointsChange = { vm.setAutoCheckpoints(owner, it) },
+            onRevokeHooks = {
+                if (activeWorkspaceId.isNotBlank() && !revokingHooks) {
+                    scope.launch {
+                        revokingHooks = true
+                        hooksStatus = vm.revokeWorkspaceHooks(activeWorkspaceId)
+                        revokingHooks = false
+                        snackbar.show("已撤销当前工作区钩子信任", AppSnackbarType.Success)
+                    }
+                }
+            },
+        )
     }
 }
 

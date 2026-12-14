@@ -4,7 +4,9 @@ import com.mine.mio.core.model.AgentConfigBaseline
 import com.mine.mio.core.model.AgentConfigScope
 import com.mine.mio.core.model.AgentConfigSource
 import com.mine.mio.core.model.ChatSession
+import com.mine.mio.core.model.RestoreCheckpointResult
 import com.mine.mio.core.model.SessionConfig
+import com.mine.mio.core.model.WorkspaceCheckpoint
 import kotlinx.coroutines.flow.Flow
 
 // 会话仓库接口（实现在 data 模块）：管理归属于某助手的会话
@@ -83,4 +85,11 @@ interface SessionRepository {
 
     // 空行扫除：删除零消息的 MAIN 会话行（keep=保活 id，graceMs=宽限线）
     suspend fun sweepEmptySessions(keep: Collection<String> = emptyList(), graceMs: Long = 60_000)
+
+    // 列出本会话的 Shadow-Git 回合级代码快照。
+    suspend fun listCheckpoints(sessionId: String, limit: Int = 50): List<WorkspaceCheckpoint> = emptyList()
+
+    // 回滚工作区到指定代码快照（后端回滚前会自动拍一份 pre_restore 安全快照）。
+    suspend fun restoreCheckpoint(sessionId: String, checkpointId: String): RestoreCheckpointResult =
+        throw UnsupportedOperationException("当前节点不支持回合代码快照回滚")
 }

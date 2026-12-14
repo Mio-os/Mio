@@ -36,6 +36,7 @@ import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.remote.ActiveServerState
 import com.mine.mio.core.domain.remote.LOCAL_SERVER_NODE_ID
 import com.mine.mio.core.domain.remote.RemoteServerNode
+import com.mine.mio.core.model.formatSandboxBackendLabel
 import com.mine.mio.feature.settings.component.LocalNodeServerCard
 import com.mine.mio.feature.settings.component.LocalServerPortDialog
 import com.mine.mio.feature.settings.component.ServerNodeCard
@@ -114,9 +115,13 @@ internal fun ServerNodesScreenContent(
     val isLocalActive = uiState.activeState.activeNodeId == LOCAL_SERVER_NODE_ID
     var actionNode by remember { mutableStateOf<RemoteServerNode?>(null) }
     val localTitle = stringResource(R.string.settings_server_node_local)
+    val sandboxSuffix = uiState.activeState.sandboxBackend?.takeIf(String::isNotBlank)?.let { backend ->
+        val ready = if (uiState.activeState.sandboxReady) "就绪" else "未就绪"
+        " · ${formatSandboxBackendLabel(backend)} ($ready)"
+    }.orEmpty()
     val localSubtitle = when {
-        uiState.localServer.isServerMode -> uiState.localServer.loopbackUrl
-        isLocalActive -> stringResource(R.string.settings_server_node_active)
+        uiState.localServer.isServerMode -> uiState.localServer.loopbackUrl + if (isLocalActive) sandboxSuffix else ""
+        isLocalActive -> stringResource(R.string.settings_server_node_active) + sandboxSuffix
         else -> stringResource(R.string.settings_server_node_local_desc)
     }
     SettingsPage(
