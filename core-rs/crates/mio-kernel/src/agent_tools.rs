@@ -77,6 +77,11 @@ impl Tool for AgentRunTool {
                         "type": "string",
                         "enum": ["plan", "guarded", "full"],
                         "description": "可选权限收窄档位（只收不放，不得宽于父会话当前权限；默认直接继承父会话权限）"
+                    },
+                    "isolation": {
+                        "type": "string",
+                        "enum": ["inherit", "worktree"],
+                        "description": "工作区隔离模式：inherit（默认共用工作区）或 worktree（创建独立 Git Worktree 与临时分支并行隔离，互不踩脚）"
                     }
                 },
                 "required": ["task"]
@@ -119,6 +124,12 @@ impl Tool for AgentRunTool {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(ToOwned::to_owned);
+        let isolation = args
+            .get("isolation")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned);
 
         let Some(kernel) = (self.upgrade_kernel)() else {
             return ToolResult::err("❌ 运行内核已停止，无法派遣子代理。");
@@ -131,6 +142,7 @@ impl Tool for AgentRunTool {
                 model_id,
                 require_result,
                 permission_mode,
+                isolation,
             })
             .await
         {
@@ -553,6 +565,80 @@ impl Tool for SessionSearchTool {
         }
         ToolResult::ok(format!("命中 {} 条：\n{}", hits.len(), hits.join("\n")))
     }
+}
+
+/// 根据 `isolation="worktree"` 为子代理创建独立 Git Worktree 并覆写子会话工作区配置。
+pub(crate) async fn prepare_subagent_worktree(
+    kernel: &AgentKernel,
+    isolation: Option<&str>,
+    parent_config: Option<&Value>,
+    agent_id: &str,
+) -> Result<(Option<mio_tools::WorktreeLease>, Option<Value>), String> {
+    let want_wt = isolation
+        .map(str::trim)
+        .is_some_and(|s| s.eq_ignore_ascii_case("worktree"));
+    if !want_wt {
+        return Ok((None, parent_config.cloned()));
+    }
+    let ws_id = parent_config
+        .and_then(|v| v.get("workspaceId"))
+        .and_then(Value::as_str);
+    let we_id = parent_config
+        .and_then(|v| v.get("workenvId"))
+        .and_then(Value::as_str);
+    let explicit_cwd = parent_config
+        .and_then(|v| v.get("workspaceCwd"))
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty() && s.trim() != "/workspace")
+        .map(std::path::PathBuf::from)
+        .filter(|p| p.is_dir());
+    let source_dir = we_id
+        .and_then(|id| kernel.workenvs().get(id))
+        .and_then(|env| {
+            let p = env.host_path.trim();
+            (!p.is_empty()).then(|| std::path::PathBuf::from(p))
+        })
+        .filter(|p| p.is_dir())
+        .or(explicit_cwd)
+        .unwrap_or_else(|| kernel.workspaces().resolve_dir(ws_id));
+
+    let mgr = mio_tools::SubagentWorktreeManager::open(kernel.data_dir());
+    let aid = agent_id.to_string();
+    let lease = tokio::task::spawn_blocking(move || mgr.create_for_subagent(&source_dir, &aid))
+        .await
+        .map_err(|e| format!("创建 worktree 线程异常：{e}"))??;
+
+    let mut cfg_obj = parent_config
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    cfg_obj.insert(
+        "workspaceCwd".to_string(),
+        Value::String(lease.worktree_dir.to_string_lossy().to_string()),
+    );
+    // 清除 workenvId 以确保子会话直接落在独立 worktree 目录而非父宿主路径
+    cfg_obj.remove("workenvId");
+    Ok((Some(lease), Some(Value::Object(cfg_obj))))
+}
+
+/// 子代理结束后汇总并按需回收隔离 worktree（无改动自动清理，有改动保留分支并把 diff 拼入回执）。
+pub(crate) async fn finalize_subagent_worktree(
+    lease: Option<mio_tools::WorktreeLease>,
+    summary: Option<String>,
+) -> Option<String> {
+    let Some(wt) = lease else {
+        return summary;
+    };
+    let footer = tokio::task::spawn_blocking(move || {
+        let (ws_sum, cleaned) = mio_tools::SubagentWorktreeManager::finalize_lease(&wt, true);
+        mio_tools::SubagentWorktreeManager::format_receipt_footer(&wt, &ws_sum, cleaned)
+    })
+    .await
+    .ok()
+    .unwrap_or_default();
+    let mut base = summary.unwrap_or_default();
+    base.push_str(&footer);
+    Some(base)
 }
 
 #[cfg(test)]

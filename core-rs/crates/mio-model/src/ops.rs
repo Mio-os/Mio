@@ -42,6 +42,9 @@ pub struct SubagentDispatchDto {
     /// 可选权限收窄档位（`"plan"` / `"guarded"` / `"full"`），只收不放、不得宽于父会话当前权限。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub permission_mode: Option<String>,
+    /// 工作区隔离模式：`"inherit"`（默认共用父工作区）或 `"worktree"`（创建独立 Git Worktree 并行防踩脚）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub isolation: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

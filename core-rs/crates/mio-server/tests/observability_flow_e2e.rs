@@ -581,6 +581,7 @@ async fn plain_text_reply_and_subagent_lineage_emit_port_pinned_flows() {
             model_id: Some("m-sub".to_string()),
             require_result: true,
             permission_mode: None,
+            isolation: None,
         })
         .await
         .unwrap();

@@ -288,9 +288,15 @@ impl DbChatPorts {
         }
     }
 
-    /// 首次遇到工作区写/改/补丁/Shell 工具前，静默拍摄 Shadow-Git 代码快照（每回合最多一次，失败不阻断工具）。
+    /// 首次遇到工作区写/改/补丁/Shell 工具前，按配置开关拍摄 Shadow-Git 代码快照：
+    /// 默认关闭（`autoCheckpoints = false`），仅在会话/全局配置显式开启时自动拍，平时零开销。
     pub(super) async fn maybe_capture_turn_checkpoint(&self, step: u32, tool_name: &str) {
-        if !mio_tools::is_workspace_mutating_tool(tool_name) {
+        let auto_enabled = self
+            .effective_config
+            .get("autoCheckpoints")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        if !auto_enabled || !mio_tools::is_workspace_mutating_tool(tool_name) {
             return;
         }
         let Some(mgr) = self.plugin_runtime.shadow_checkpoints.clone() else {

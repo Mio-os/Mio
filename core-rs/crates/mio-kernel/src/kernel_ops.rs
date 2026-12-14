@@ -241,11 +241,16 @@ impl AgentKernel {
             .as_ref()
             .map(|s| s.assistant_id.clone())
             .unwrap_or_default();
-        let config = parent_opt.as_ref().and_then(|s| s.config.clone());
-
         let now = now_epoch_ms();
         let child_id = Uuid::new_v4().to_string();
         let agent_id = Uuid::new_v4().to_string();
+        let (worktree_lease, config) = crate::agent_tools::prepare_subagent_worktree(
+            self,
+            req.isolation.as_deref(),
+            parent_opt.as_ref().and_then(|s| s.config.as_ref()),
+            &agent_id,
+        )
+        .await?;
         let child_session = ChatSession {
             id: child_id.clone(),
             title: if req.title.trim().is_empty() {
@@ -405,6 +410,8 @@ impl AgentKernel {
                             })
                     })
             };
+            let summary =
+                crate::agent_tools::finalize_subagent_worktree(worktree_lease, summary).await;
             let summary_bytes = summary.as_ref().map(|s| s.len() as i64);
 
             let status = match terminal_kind.to_ascii_uppercase().as_str() {
