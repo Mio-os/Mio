@@ -286,4 +286,14 @@ class ChatTimelineStoreTest {
         assertFalse(newStore.uiState.value.generating, "新会话转正时绝不能把已结束的 pendingSend 复活")
         assertFalse(newStore.uiState.value.awaitingFirstToken)
     }
+
+    @Test
+    fun clearSessionLoadingResetsStuckSkeletonFlagOnFetchFailure() {
+        val (store, _) = storeFor(null)
+        store.applySessionSwitchPlaceholder("S1", placeholder = null, draft = "", coldRestore = false, keepSentId = false)
+        assertTrue(store.uiState.value.sessionLoading, "无占位切换进入会话时应置 sessionLoading=true")
+
+        store.clearSessionLoading("S1")
+        assertFalse(store.uiState.value.sessionLoading, "拉窗失败兜底清理后 sessionLoading 必须归 false，避免永久卡骨架")
+    }
 }

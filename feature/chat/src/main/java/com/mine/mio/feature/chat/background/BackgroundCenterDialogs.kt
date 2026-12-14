@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -16,6 +15,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.component.AppDialogSurface
+import com.mine.mio.core.designsystem.component.FocuslessScrimDialog
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.tool.BackgroundJobSnapshot
@@ -23,7 +24,6 @@ import com.mine.mio.core.model.ChatSession
 import com.mine.mio.core.model.RestoreCheckpointResult
 import com.mine.mio.core.model.WorkspaceCheckpoint
 import com.mine.mio.feature.chat.R
-import com.mine.mio.feature.chat.component.FocuslessScrimDialog
 
 // 二级弹窗高度帽：列表超长在弹窗内滚动，不铺满全屏
 private val dialogMaxHeight = 420.dp
@@ -78,9 +78,7 @@ internal fun BackgroundDialogScaffold(
     content: @Composable () -> Unit,
 ) {
     FocuslessScrimDialog(onDismiss = onDismiss) {
-        Surface(
-            shape = MaterialTheme.shapes.large,
-            tonalElevation = 6.dp,
+        AppDialogSurface(
             modifier = Modifier.fillMaxWidth(0.8f),
         ) {
             Column(modifier = Modifier.padding(dialogContentPadding)) {

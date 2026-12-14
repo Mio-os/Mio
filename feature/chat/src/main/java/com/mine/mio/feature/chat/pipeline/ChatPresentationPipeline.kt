@@ -64,6 +64,8 @@ internal class ChatPresentationPipeline(
     private val slots = LinkedHashMap<String, SessionSlot>(maxSessions + 1, 0.75f, true)
     private val _pages = MutableStateFlow<Map<String, PreparedChatContent>>(emptyMap())
     val pages: StateFlow<Map<String, PreparedChatContent>> = _pages.asStateFlow()
+    private val _clearRevision = MutableStateFlow(0L)
+    val clearRevision: StateFlow<Long> = _clearRevision.asStateFlow()
 
     fun current(sessionId: String?): PreparedChatContent? = _pages.value[sessionId.orEmpty()]
 
@@ -124,6 +126,7 @@ internal class ChatPresentationPipeline(
             slots.values.forEach(SessionSlot::cancel)
             slots.clear()
             _pages.value = emptyMap()
+            _clearRevision.value = _clearRevision.value + 1L
         }
     }
 

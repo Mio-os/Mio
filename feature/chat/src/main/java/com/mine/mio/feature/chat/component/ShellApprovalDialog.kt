@@ -28,6 +28,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.component.AppDialogSurface
+import com.mine.mio.core.designsystem.component.FocuslessScrimDialog
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
@@ -64,13 +66,11 @@ private fun ShellApprovalCard(
     request: ToolApprovalRequest,
     onDecision: (allow: Boolean, rememberPattern: String?) -> Unit,
 ) {
-    Surface(
+    AppDialogSurface(
         modifier = Modifier
             .fillMaxWidth(ApprovalCardWidthFraction)
             .widthIn(max = ApprovalCardMaxWidth),
         shape = RoundedCornerShape(ApprovalCardCorner),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        tonalElevation = 6.dp,
     ) {
         Column(
             modifier = Modifier

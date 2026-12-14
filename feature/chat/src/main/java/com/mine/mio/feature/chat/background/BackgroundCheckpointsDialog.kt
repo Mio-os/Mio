@@ -122,7 +122,7 @@ private fun CheckpointRow(
 ) {
     Surface(
         shape = RoundedCornerShape(CheckpointRowCorner),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(

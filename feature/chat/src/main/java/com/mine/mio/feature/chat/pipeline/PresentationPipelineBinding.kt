@@ -4,6 +4,7 @@ import com.mine.mio.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.mio.feature.chat.ChatScreenShellState
 import com.mine.mio.feature.chat.ChatUiState
 import com.mine.mio.feature.chat.viewstate.SavedScrollStore
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
@@ -23,6 +24,7 @@ internal fun bindPresentationPipeline(
     uiState: StateFlow<ChatUiState>,
     shellState: StateFlow<ChatScreenShellState>,
     macroEvaluator: DisplayMacroEvaluator,
+    dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
 ) {
     var shownSessionId: String? = null
     var shownInputs: MarkdownDisplayInputs? = null
@@ -80,9 +82,10 @@ internal fun bindPresentationPipeline(
     // 首帧同步预填，确保冷启动与切页重入第 0 帧即命中 preparedPages，零空白闪烁。
     submitSnapshot(uiState.value, shellState.value)
 
-    scope.launch(Dispatchers.Main.immediate) {
+    scope.launch(dispatcher) {
         try {
-            combine(uiState, shellState) { ui, shell -> ui to shell }
+            // 同步监听 pipeline.clearRevision：Rust 回环就绪/切节点清场后即便 uiState 与 shellState 结构相等，也必重投当前页防骨架永驻。
+            combine(uiState, shellState, pipeline.clearRevision) { ui, shell, _ -> ui to shell }
                 .collect { (ui, shell) -> submitSnapshot(ui, shell) }
         } finally {
             val prevSid = shownSessionId
