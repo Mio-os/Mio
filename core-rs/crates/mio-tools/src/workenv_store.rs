@@ -15,42 +15,115 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
-struct PersistedWorkEnvs {
+struct LegacyPersistedWorkEnvs {
     #[serde(default)]
     envs: Vec<WorkEnv>,
     #[serde(default)]
     extensions: HashMap<String, WorkEnvExtension>,
 }
 
-/// 节点级 WorkEnv 元数据与文件引擎（`<data_dir>/workenvs/`）。
+fn default_meta_format_version() -> i32 {
+    1
+}
+
+/// 严格对齐 JVM `WorkEnvMeta.kt`（`<filesDir>/workenv/envs/<id>/meta.json`）。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkEnvMetaFile {
+    #[serde(default = "default_meta_format_version")]
+    format_version: i32,
+    id: String,
+    name: String,
+    #[serde(default)]
+    created_at: i64,
+    #[serde(default)]
+    updated_at: i64,
+    #[serde(default)]
+    ext_global: bool,
+    #[serde(default)]
+    ext_native_shell: bool,
+    #[serde(default)]
+    kind: WorkEnvKind,
+    #[serde(default)]
+    host_path: String,
+}
+
+impl WorkEnvMetaFile {
+    fn to_domain(&self) -> WorkEnv {
+        WorkEnv {
+            id: self.id.clone(),
+            name: self.name.clone(),
+            created_at: self.created_at,
+            updated_at: self.updated_at,
+            kind: self.kind,
+            host_path: self.host_path.clone(),
+        }
+    }
+
+    fn extension(&self) -> WorkEnvExtension {
+        WorkEnvExtension {
+            global: self.ext_global,
+            native_shell: self.ext_native_shell,
+        }
+    }
+}
+
+/// 节点级 WorkEnv 元数据与文件引擎（严格对齐 JVM `<data_dir>/workenv/envs/<id>/{meta.json, files/}`）。
 #[derive(Clone)]
 pub struct WorkEnvStore {
     root: PathBuf,
     default_dir: PathBuf,
-    index_file: PathBuf,
-    state: Arc<Mutex<PersistedWorkEnvs>>,
+    state: Arc<Mutex<HashMap<String, WorkEnvMetaFile>>>,
 }
 
 impl WorkEnvStore {
     pub fn open(data_dir: &Path, default_dir: PathBuf) -> Self {
-        let root = data_dir.join("workenvs");
+        let root = data_dir.join("workenv").join("envs");
         let _ = fs::create_dir_all(&root);
-        let index_file = root.join("index.json");
-        let loaded: PersistedWorkEnvs = fs::read_to_string(&index_file)
-            .ok()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default();
+        let mut loaded = scan_envs_dir(&root);
+        // 兼容旧版 Rust `<data_dir>/workenvs/index.json`，一次性迁入标准 `workenv/envs/<id>/meta.json`
+        let legacy_index = data_dir.join("workenvs").join("index.json");
+        if let Ok(raw) = fs::read_to_string(&legacy_index) {
+            if let Ok(legacy) = serde_json::from_str::<LegacyPersistedWorkEnvs>(&raw) {
+                for env in legacy.envs {
+                    if loaded.contains_key(&env.id) {
+                        continue;
+                    }
+                    let ext = legacy.extensions.get(&env.id).cloned().unwrap_or_default();
+                    let meta = WorkEnvMetaFile {
+                        format_version: 1,
+                        id: env.id.clone(),
+                        name: env.name,
+                        created_at: env.created_at,
+                        updated_at: env.updated_at,
+                        ext_global: ext.global,
+                        ext_native_shell: ext.native_shell,
+                        kind: env.kind,
+                        host_path: env.host_path,
+                    };
+                    let env_dir = root.join(&meta.id);
+                    let _ = fs::create_dir_all(env_dir.join("files"));
+                    let _ = write_meta_atomic(&env_dir.join("meta.json"), &meta);
+                    loaded.insert(meta.id.clone(), meta);
+                }
+            }
+        }
         Self {
             root,
             default_dir,
-            index_file,
             state: Arc::new(Mutex::new(loaded)),
         }
     }
 
     pub fn list(&self) -> Vec<WorkEnv> {
-        let mut envs = self.state.lock().expect("workenv lock poisoned").envs.clone();
-        envs.sort_by_key(|e| std::cmp::Reverse(e.updated_at));
+        let mut envs: Vec<WorkEnv> = self
+            .state
+            .lock()
+            .expect("workenv lock poisoned")
+            .values()
+            .map(WorkEnvMetaFile::to_domain)
+            .collect();
+        envs.sort_by_key(|e| e.created_at);
         envs
     }
 
@@ -58,31 +131,35 @@ impl WorkEnvStore {
         self.state
             .lock()
             .expect("workenv lock poisoned")
-            .envs
-            .iter()
-            .find(|e| e.id == id)
-            .cloned()
+            .get(id)
+            .map(WorkEnvMetaFile::to_domain)
     }
 
     pub fn create(&self, name: &str) -> Result<WorkEnv, String> {
         let clean = name.trim();
         let display = if clean.is_empty() { "新工作环境" } else { clean };
         let id = Uuid::new_v4().to_string();
-        let dir = self.root.join(&id);
-        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let env_dir = self.root.join(&id);
+        let files_dir = env_dir.join("files");
+        fs::create_dir_all(&files_dir).map_err(|e| e.to_string())?;
         let now = now_ms();
-        let env = WorkEnv {
+        let meta = WorkEnvMetaFile {
+            format_version: 1,
             id: id.clone(),
             name: display.to_string(),
             created_at: now,
             updated_at: now,
+            ext_global: true,
+            ext_native_shell: true,
             kind: WorkEnvKind::HostSandbox,
-            host_path: dir.to_string_lossy().to_string(),
+            host_path: String::new(),
         };
-        let mut g = self.state.lock().expect("workenv lock poisoned");
-        g.envs.push(env.clone());
-        g.extensions.entry(id).or_default();
-        self.persist_locked(&g)?;
+        write_meta_atomic(&env_dir.join("meta.json"), &meta)?;
+        let env = meta.to_domain();
+        self.state
+            .lock()
+            .expect("workenv lock poisoned")
+            .insert(id, meta);
         Ok(env)
     }
 
@@ -111,12 +188,17 @@ impl WorkEnvStore {
             clean_name.to_string()
         };
         let id = Uuid::new_v4().to_string();
+        let env_dir = self.root.join(&id);
+        fs::create_dir_all(env_dir.join("files")).map_err(|e| e.to_string())?;
         let now = now_ms();
-        let env = WorkEnv {
+        let meta = WorkEnvMetaFile {
+            format_version: 1,
             id: id.clone(),
             name: display,
             created_at: now,
             updated_at: now,
+            ext_global: direct_access,
+            ext_native_shell: direct_access,
             kind: if direct_access {
                 WorkEnvKind::HostDirect
             } else {
@@ -124,62 +206,56 @@ impl WorkEnvStore {
             },
             host_path: path_buf.to_string_lossy().to_string(),
         };
-        let mut g = self.state.lock().expect("workenv lock poisoned");
-        g.envs.push(env.clone());
-        g.extensions.insert(
-            id,
-            WorkEnvExtension {
-                global: direct_access,
-                native_shell: direct_access,
-            },
-        );
-        self.persist_locked(&g)?;
+        write_meta_atomic(&env_dir.join("meta.json"), &meta)?;
+        let env = meta.to_domain();
+        self.state
+            .lock()
+            .expect("workenv lock poisoned")
+            .insert(id, meta);
         Ok(env)
     }
 
     pub fn rename(&self, id: &str, name: &str) -> Result<bool, String> {
         let mut g = self.state.lock().expect("workenv lock poisoned");
-        let Some(env) = g.envs.iter_mut().find(|e| e.id == id) else {
+        let Some(meta) = g.get_mut(id) else {
             return Ok(false);
         };
-        env.name = name.trim().to_string();
-        env.updated_at = now_ms();
-        self.persist_locked(&g)?;
+        meta.name = name.trim().to_string();
+        meta.updated_at = now_ms();
+        write_meta_atomic(&self.root.join(id).join("meta.json"), meta)?;
         Ok(true)
     }
 
     pub fn delete(&self, id: &str) -> Result<bool, String> {
         let mut g = self.state.lock().expect("workenv lock poisoned");
-        let before = g.envs.len();
-        g.envs.retain(|e| e.id != id);
-        g.extensions.remove(id);
-        let removed = g.envs.len() < before;
+        let removed = g.remove(id).is_some();
         if removed {
-            // 仅删除受控沙箱目录，绝不删除用户绑定宿主机目录
+            // 仅删除受控环境目录 workenv/envs/<id>/，绝不删除用户绑定宿主机真实目录
             let managed = self.root.join(id);
             if managed.is_dir() {
                 let _ = fs::remove_dir_all(&managed);
             }
-            self.persist_locked(&g)?;
         }
         Ok(removed)
     }
 
     pub fn extension(&self, id: &str) -> Option<WorkEnvExtension> {
-        let g = self.state.lock().expect("workenv lock poisoned");
-        if !g.envs.iter().any(|e| e.id == id) {
-            return None;
-        }
-        Some(g.extensions.get(id).cloned().unwrap_or_default())
+        self.state
+            .lock()
+            .expect("workenv lock poisoned")
+            .get(id)
+            .map(WorkEnvMetaFile::extension)
     }
 
     pub fn set_extension(&self, id: &str, ext: WorkEnvExtension) -> Result<bool, String> {
         let mut g = self.state.lock().expect("workenv lock poisoned");
-        if !g.envs.iter().any(|e| e.id == id) {
+        let Some(meta) = g.get_mut(id) else {
             return Ok(false);
-        }
-        g.extensions.insert(id.to_string(), ext);
-        self.persist_locked(&g)?;
+        };
+        meta.ext_global = ext.global;
+        meta.ext_native_shell = ext.native_shell;
+        meta.updated_at = now_ms();
+        write_meta_atomic(&self.root.join(id).join("meta.json"), meta)?;
         Ok(true)
     }
 
@@ -189,7 +265,9 @@ impl WorkEnvStore {
         }
         let env = self.get(id)?;
         let p = if env.host_path.trim().is_empty() {
-            self.root.join(&env.id)
+            let files_dir = self.root.join(&env.id).join("files");
+            let _ = fs::create_dir_all(&files_dir);
+            files_dir
         } else {
             PathBuf::from(&env.host_path)
         };
@@ -469,19 +547,49 @@ impl WorkEnvStore {
     pub fn all_root_dirs(&self) -> Vec<PathBuf> {
         let mut roots = vec![self.default_dir.clone(), self.root.clone()];
         let g = self.state.lock().expect("workenv lock poisoned");
-        for e in &g.envs {
+        for e in g.values() {
             if !e.host_path.trim().is_empty() {
                 roots.push(PathBuf::from(&e.host_path));
             }
         }
         roots
     }
+}
 
-    fn persist_locked(&self, state: &PersistedWorkEnvs) -> Result<(), String> {
-        fs::create_dir_all(&self.root).map_err(|e| e.to_string())?;
-        let text = serde_json::to_string_pretty(state).map_err(|e| e.to_string())?;
-        fs::write(&self.index_file, text).map_err(|e| e.to_string())
+fn scan_envs_dir(root: &Path) -> HashMap<String, WorkEnvMetaFile> {
+    let mut out = HashMap::new();
+    let Ok(rd) = fs::read_dir(root) else {
+        return out;
+    };
+    for entry in rd.flatten() {
+        let dir = entry.path();
+        if !dir.is_dir() {
+            continue;
+        }
+        let meta_path = dir.join("meta.json");
+        let Ok(raw) = fs::read_to_string(&meta_path) else {
+            continue;
+        };
+        if let Ok(meta) = serde_json::from_str::<WorkEnvMetaFile>(&raw) {
+            if !meta.id.trim().is_empty() {
+                out.insert(meta.id.clone(), meta);
+            }
+        }
     }
+    out
+}
+
+fn write_meta_atomic(path: &Path, meta: &WorkEnvMetaFile) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let text = serde_json::to_string_pretty(meta).map_err(|e| e.to_string())?;
+    let tmp = path.with_extension("json.tmp");
+    fs::write(&tmp, text).map_err(|e| e.to_string())?;
+    fs::rename(&tmp, path).or_else(|_| {
+        let _ = fs::remove_file(path);
+        fs::rename(&tmp, path)
+    }).map_err(|e| e.to_string())
 }
 
 fn looks_binary(bytes: &[u8]) -> bool {

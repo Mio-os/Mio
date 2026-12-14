@@ -21,6 +21,7 @@ pub fn list_providers(conn: &Connection, cipher: &ApiKeyCipher) -> Result<Vec<Pr
         "SELECT id, name, provider_type, base_url, api_key, path,
                 enabled, provider_kind, thinking_passback
          FROM provider
+         WHERE provider_kind = 'MODEL'
          ORDER BY sort_order ASC, id ASC",
     )?;
     let rows = stmt.query_map([], |row| map_provider_row(row, cipher))?;

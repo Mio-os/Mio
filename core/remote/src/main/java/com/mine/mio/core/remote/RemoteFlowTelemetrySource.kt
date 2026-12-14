@@ -25,14 +25,14 @@ internal class RemoteFlowTelemetrySource(
 
     override suspend fun snapshot(sessionId: String?): FlowSnapshot {
         val query = sessionId?.takeIf { it.isNotBlank() }?.let {
-            "?sessionId=${URLEncoder.encode(it, Charsets.UTF_8)}"
+            "?sessionId=${URLEncoder.encode(it, "UTF-8")}"
         }.orEmpty()
         return http.get("/flow/snapshot$query")
     }
 
     override fun observe(sessionId: String?): Flow<FlowStreamEvent> = callbackFlow {
         val query = sessionId?.takeIf { it.isNotBlank() }?.let {
-            "?sessionId=${URLEncoder.encode(it, Charsets.UTF_8)}"
+            "?sessionId=${URLEncoder.encode(it, "UTF-8")}"
         }.orEmpty()
         val callRef = java.util.concurrent.atomic.AtomicReference<okhttp3.Call?>(null)
         val job = launch(Dispatchers.IO) {

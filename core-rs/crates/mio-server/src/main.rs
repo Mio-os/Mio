@@ -26,6 +26,10 @@ async fn main() -> Result<()> {
 
     let identity = options.resolve_identity()?;
     let db_path = options.resolved_db_path();
+    let databases_dir = db_path
+        .parent()
+        .map(std::path::Path::to_path_buf)
+        .unwrap_or_else(|| options.data_dir.join("databases"));
     #[cfg(not(target_os = "android"))]
     let (db, adapters) = {
         let db =
@@ -39,7 +43,8 @@ async fn main() -> Result<()> {
         let adapters = mio_tools::PlatformAdapters::minimal("android");
         (db, adapters)
     };
-    let kernel = AgentKernel::with_adapters(db, options.data_dir.clone(), adapters);
+    let kernel =
+        AgentKernel::with_adapters_and_db_dir(db, options.data_dir.clone(), databases_dir, adapters);
     kernel.spawn_automation_scheduler();
 
     let state = Arc::new(AppState {

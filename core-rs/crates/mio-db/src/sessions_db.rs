@@ -416,13 +416,13 @@ pub fn put_agent_config(
     value: &serde_json::Value,
 ) -> Result<(), DbError> {
     let json = serde_json::to_string(value).unwrap_or_else(|_| "{}".to_string());
+    // 严格对齐 JVM AgentConfigRows：普通 GLOBAL/SESSION 配置的 baseline_json 与 baseline_source_json 必须为 NULL；
+    // 更新已有行时保留原有冻结基线列，绝不用 '{}' 覆盖导致 JVM 反序列化 BaselineSource 崩溃。
     conn.execute(
         "INSERT INTO agent_config (scope, owner_id, overrides_json, baseline_json, baseline_source_json, updated_at)
-         VALUES (?1, ?2, ?3, '{}', '{}', ?4)
+         VALUES (?1, ?2, ?3, NULL, NULL, ?4)
          ON CONFLICT(scope, owner_id) DO UPDATE SET
            overrides_json=excluded.overrides_json,
-           baseline_json='{}',
-           baseline_source_json='{}',
            updated_at=excluded.updated_at",
         params![scope, owner_id, json, now_ms()],
     )?;

@@ -101,7 +101,7 @@ class RemoteHttpClient(
 
     suspend fun signedMediaUrl(ref: String): String {
         val ready = resolveReadyProfile()
-        val encoded = URLEncoder.encode(ref, Charsets.UTF_8)
+        val encoded = URLEncoder.encode(ref, "UTF-8")
         val dto: SignedMediaUrlDto = get("/media/sign?ref=$encoded")
         return "${ready.normalizedBaseUrl()}${dto.path}"
     }
