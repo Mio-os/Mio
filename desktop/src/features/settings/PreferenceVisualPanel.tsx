@@ -1,45 +1,33 @@
 import { useState } from "react";
-import { useShallow } from "zustand/react/shallow";
-import { CardGroup, SwitchRow, type SurfacePackRecipe } from "@/designsystem";
-import { usePreferencesStore } from "@/store/preferencesStore";
+import type { UiStylePack } from "@/designsystem";
 import { useThemeStore } from "@/store/themeStore";
 import { PreferenceBackgroundCard } from "./PreferenceBackgroundCard";
 import { PreferenceFontPanel } from "./PreferenceFontPanel";
-import { PreferenceStyleCard } from "./PreferenceStyleCard";
-import { PreferenceSurfaceEditor } from "./PreferenceSurfaceEditor";
-import { PreferenceThemeCard, PreferenceThemeCreatePanel } from "./PreferenceThemeCard";
+import { PreferenceStylePackCard } from "./PreferenceStylePackCard";
+import { PreferenceStylePackEditor } from "./PreferenceStylePackEditor";
 
 /**
- * 偏好设置 · 外观分区（三层正交结构：界面风格骨相 × 表面材质包面料 × 主题配色与墨水）：
- * 自定义主题与自定义材质包均从各自小节标题旁原位进入编辑子视图，严格零模态弹窗。
+ * 偏好设置 · 外观分区（极简 3 卡结构）：
+ * 1. 明暗 + UI 风格包总控（一键整套切换形态/材质/配色/墨水 + 子项快捷微调 + 统一风格工坊）；
+ * 2. 聊天背景（默认单行收拢，独立于 UI 风格）；
+ * 3. 字体排版（家族 / 字号 / 字重，独立于 UI 风格）。
  */
 export function PreferenceVisualPanel() {
-  const prefs = usePreferencesStore(
-    useShallow((s) => ({
-      avatarSurge: s.avatarSurge,
-      update: s.update,
-    })),
-  );
-  const saveCustomSurfacePack = useThemeStore((s) => s.saveCustomSurfacePack);
-  const [creatingTheme, setCreatingTheme] = useState(false);
-  const [surfaceDraft, setSurfaceDraft] = useState<{
-    recipe: SurfacePackRecipe;
+  const saveStylePack = useThemeStore((s) => s.saveStylePack);
+  const [editorDraft, setEditorDraft] = useState<{
+    pack: UiStylePack;
     isEditing: boolean;
   } | null>(null);
 
-  if (creatingTheme) {
-    return <PreferenceThemeCreatePanel onDone={() => setCreatingTheme(false)} />;
-  }
-
-  if (surfaceDraft) {
+  if (editorDraft) {
     return (
-      <PreferenceSurfaceEditor
-        initialRecipe={surfaceDraft.recipe}
-        isEditing={surfaceDraft.isEditing}
-        onCancel={() => setSurfaceDraft(null)}
-        onSave={(recipe) => {
-          saveCustomSurfacePack(recipe);
-          setSurfaceDraft(null);
+      <PreferenceStylePackEditor
+        initialPack={editorDraft.pack}
+        isEditing={editorDraft.isEditing}
+        onCancel={() => setEditorDraft(null)}
+        onSave={(pack) => {
+          saveStylePack(pack);
+          setEditorDraft(null);
         }}
       />
     );
@@ -47,22 +35,12 @@ export function PreferenceVisualPanel() {
 
   return (
     <div className="flex flex-col gap-5">
-      <PreferenceStyleCard
-        onCreateSurfacePack={(template) =>
-          setSurfaceDraft({ recipe: template, isEditing: false })
-        }
-        onEditSurfacePack={(recipe) => setSurfaceDraft({ recipe, isEditing: true })}
+      <PreferenceStylePackCard
+        onCreatePack={(template) => setEditorDraft({ pack: template, isEditing: false })}
+        onEditPack={(pack) => setEditorDraft({ pack, isEditing: true })}
       />
-      <PreferenceThemeCard onCreateTheme={() => setCreatingTheme(true)} />
       <PreferenceBackgroundCard />
       <PreferenceFontPanel />
-      <CardGroup title="界面动效" bodyClassName="flex flex-col gap-3">
-        <SwitchRow
-          label="消息生成时的头像涌动"
-          checked={prefs.avatarSurge}
-          onChange={(v) => prefs.update("avatarSurge", v)}
-        />
-      </CardGroup>
     </div>
   );
 }

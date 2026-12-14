@@ -20,13 +20,13 @@ import {
 import { useThemeStore } from "@/store/themeStore";
 
 const BG_MODE_OPTIONS: readonly SegmentedOption<ChatBgMode>[] = [
-  { value: "default", label: "主题默认" },
+  { value: "default", label: "跟随风格" },
   { value: "solid", label: "纯色" },
   { value: "gradient", label: "渐变" },
   { value: "image", label: "图片" },
 ];
 
-/** 外观设置 · 聊天背景卡片（主题默认 / 纯色 / 渐变 / 本地或网络壁纸）。 */
+/** 外观设置 · 聊天背景卡片（默认收拢为紧凑单行，仅切换纯色/渐变/图片时展开详情控件）。 */
 export function PreferenceBackgroundCard() {
   const resolvedMode = useThemeStore((s) => s.resolvedMode);
   const prefs = usePreferencesStore(
@@ -52,20 +52,24 @@ export function PreferenceBackgroundCard() {
 
   return (
     <>
-      <CardGroup
-        title="聊天背景"
-        titleAction={
+      <CardGroup title="聊天背景" bodyClassName="flex flex-col gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="text-[13px] font-medium text-[var(--mio-text)]">背景画布</div>
+            <div className="mt-0.5 text-[11.5px] text-[var(--mio-text-muted)]">
+              独立于 UI 风格保存，切风格不会清空你的私人壁纸
+            </div>
+          </div>
           <SegmentedPill
             value={prefs.bgMode}
             options={BG_MODE_OPTIONS}
             onChange={(v) => prefs.update("bgMode", v)}
             size="sm"
           />
-        }
-        bodyClassName="flex flex-col gap-4"
-      >
+        </div>
+
         {prefs.bgMode === "solid" && (
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 border-t border-[var(--mio-hairline)] pt-3.5">
             <input
               type="color"
               aria-label="聊天纯色背景"
@@ -83,7 +87,7 @@ export function PreferenceBackgroundCard() {
         )}
 
         {prefs.bgMode === "gradient" && (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 border-t border-[var(--mio-hairline)] pt-3.5 sm:grid-cols-4">
             {GRADIENT_PRESETS.map((g) => {
               const active = prefs.bgGradientId === g.id;
               const isDark = resolvedMode === "dark";
@@ -110,7 +114,7 @@ export function PreferenceBackgroundCard() {
         )}
 
         {prefs.bgMode === "image" && (
-          <div className="flex flex-col gap-3.5">
+          <div className="flex flex-col gap-3.5 border-t border-[var(--mio-hairline)] pt-3.5">
             <input
               ref={bgFileInputRef}
               type="file"

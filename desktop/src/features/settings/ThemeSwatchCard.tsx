@@ -11,9 +11,12 @@ const CJK_RE = /[\u3400-\u9FFF]/;
 interface ThemeSwatchCardProps {
   deck: ThemeSwatchDeck;
   active: boolean;
-  /** 省略时渲染为只读实时预览卡（用于新建自定义主题面板）。 */
+  /** 省略时渲染为只读实时预览卡（用于风格工坊）。 */
   onSelect?: () => void;
-  /** 仅自定义主题传入，悬停/聚焦时于右上角淡入删除钮，常态保持画面纯净。 */
+  /** 仅自建风格传入，悬停/聚焦时于右上角淡入编辑钮。 */
+  onEdit?: () => void;
+  editLabel?: string;
+  /** 仅自建风格传入，悬停/聚焦时于右上角淡入删除钮，常态保持画面纯净。 */
   onDelete?: () => void;
   deleteLabel?: string;
 }
@@ -28,8 +31,10 @@ export function ThemeSwatchCard({
   deck,
   active,
   onSelect,
+  onEdit,
+  editLabel = "编辑 UI 风格",
   onDelete,
-  deleteLabel = "删除自定义主题",
+  deleteLabel = "删除 UI 风格",
 }: ThemeSwatchCardProps) {
   const hasCjk = CJK_RE.test(deck.scriptName);
   const accessibleName =
@@ -105,15 +110,22 @@ export function ThemeSwatchCard({
     </button>
   );
 
-  if (!onDelete) return buttonNode;
+  if (!onEdit && !onDelete) return buttonNode;
 
   return (
     <div className="mio-swatch-card-wrap relative">
       {buttonNode}
-      <div className="mio-swatch-delete">
-        <IconButton label={deleteLabel} size="sm" danger onClick={onDelete}>
-          <AppIcons.Delete className="h-3.5 w-3.5" />
-        </IconButton>
+      <div className="mio-swatch-actions">
+        {onEdit && (
+          <IconButton label={editLabel} size="sm" onClick={onEdit}>
+            <AppIcons.Edit className="h-3.5 w-3.5" />
+          </IconButton>
+        )}
+        {onDelete && (
+          <IconButton label={deleteLabel} size="sm" danger onClick={onDelete}>
+            <AppIcons.Delete className="h-3.5 w-3.5" />
+          </IconButton>
+        )}
       </div>
     </div>
   );

@@ -18,7 +18,6 @@ import {
   SIDEBAR_MIN_W,
   useLayoutStore,
 } from "@/store/layoutStore";
-import { useNavStore } from "@/store/navStore";
 import {
   usePreferencesStore,
   type AssistantHeaderMode,
@@ -36,13 +35,14 @@ const STARTUP_PAGE_OPTIONS: readonly SegmentedOption<StartupPage>[] = [
   { value: "home", label: "主页" },
 ];
 
-/** 偏好设置 · 聊天分层：内容渲染 + 消息展示 + 聊天交互（统一发丝分隔线，清晰可扫读） */
+/** 偏好设置 · 聊天分层：内容渲染 + 消息展示（含头像涌动）+ 聊天交互 */
 export function PreferenceChatPanel() {
   const prefs = usePreferencesStore(
     useShallow((s) => ({
       renderMarkdown: s.renderMarkdown,
       renderLatex: s.renderLatex,
       showUserAvatar: s.showUserAvatar,
+      avatarSurge: s.avatarSurge,
       assistantHeaderMode: s.assistantHeaderMode,
       showMessageBubble: s.showMessageBubble,
       showDateTime: s.showDateTime,
@@ -76,6 +76,12 @@ export function PreferenceChatPanel() {
           checked={prefs.showUserAvatar}
           onChange={(v) => prefs.update("showUserAvatar", v)}
           className="pb-2.5 pt-0.5"
+        />
+        <SwitchRow
+          label="消息生成时的头像涌动"
+          checked={prefs.avatarSurge}
+          onChange={(v) => prefs.update("avatarSurge", v)}
+          className="py-2.5"
         />
         <div className="flex flex-wrap items-center justify-between gap-3 py-2.5">
           <span className="text-[13px] font-medium text-[var(--mio-text)]">助手头标样式</span>
@@ -130,8 +136,15 @@ export function PreferenceChatPanel() {
   );
 }
 
-/** 偏好设置 · 布局分层：侧边栏与聊天正文宽距 */
-export function PreferenceLayoutPanel() {
+/** 偏好设置 · 通用与布局分层：合并启动行为与桌面版面宽距，消除稀疏分页与重复调试入口 */
+export function PreferenceGeneralLayoutPanel() {
+  const prefs = usePreferencesStore(
+    useShallow((s) => ({
+      startupPage: s.startupPage,
+      autoReconnectLastNode: s.autoReconnectLastNode,
+      update: s.update,
+    })),
+  );
   const layout = useLayoutStore(
     useShallow((s) => ({
       sidebarWidth: s.sidebarWidth,
@@ -144,6 +157,7 @@ export function PreferenceLayoutPanel() {
       setPageColumnWidth: s.setPageColumnWidth,
       resetSidebarWidth: s.resetSidebarWidth,
       resetSettingsNavWidth: s.resetSettingsNavWidth,
+      resetInspectorWidth: s.resetInspectorWidth,
       resetChatColumnWidth: s.resetChatColumnWidth,
       resetPageColumnWidth: s.resetPageColumnWidth,
     })),
@@ -151,13 +165,38 @@ export function PreferenceLayoutPanel() {
 
   return (
     <div className="flex flex-col gap-5">
+      <CardGroup title="启动逻辑" divided bodyClassName="flex flex-col">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3">
+          <div>
+            <div className="text-[13px] font-medium text-[var(--mio-text)]">启动默认打开页面</div>
+            <div className="mt-0.5 text-[11.5px] text-[var(--mio-text-muted)]">
+              冷启动桌面端时进入的首屏视图
+            </div>
+          </div>
+          <SegmentedPill
+            value={prefs.startupPage}
+            options={STARTUP_PAGE_OPTIONS}
+            onChange={(v) => prefs.update("startupPage", v)}
+            size="sm"
+          />
+        </div>
+        <SwitchRow
+          label="启动时自动连接上次节点"
+          checked={prefs.autoReconnectLastNode}
+          onChange={(v) => prefs.update("autoReconnectLastNode", v)}
+          className="pt-2.5"
+        />
+      </CardGroup>
+
       <CardGroup
         title="桌面版面宽距"
         titleAction={
           <Button
+            size="xs"
             onClick={() => {
               layout.resetSidebarWidth();
               layout.resetSettingsNavWidth();
+              layout.resetInspectorWidth();
               layout.resetChatColumnWidth();
               layout.resetPageColumnWidth();
             }}
@@ -240,93 +279,5 @@ export function PreferenceLayoutPanel() {
         </div>
       </CardGroup>
     </div>
-  );
-}
-
-/** 偏好设置 · 通用分层：桌面应用级启动行为 */
-export function PreferenceGeneralPanel() {
-  const prefs = usePreferencesStore(
-    useShallow((s) => ({
-      startupPage: s.startupPage,
-      autoReconnectLastNode: s.autoReconnectLastNode,
-      update: s.update,
-    })),
-  );
-  return (
-    <CardGroup title="启动逻辑" divided bodyClassName="flex flex-col">
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3">
-        <div>
-          <div className="text-[13px] font-medium text-[var(--mio-text)]">启动默认打开页面</div>
-          <div className="mt-0.5 text-[11.5px] text-[var(--mio-text-muted)]">
-            冷启动桌面端时进入的首屏视图
-          </div>
-        </div>
-        <SegmentedPill
-          value={prefs.startupPage}
-          options={STARTUP_PAGE_OPTIONS}
-          onChange={(v) => prefs.update("startupPage", v)}
-          size="sm"
-        />
-      </div>
-      <SwitchRow
-        label="启动时自动连接上次节点"
-        checked={prefs.autoReconnectLastNode}
-        onChange={(v) => prefs.update("autoReconnectLastNode", v)}
-        className="pt-2.5"
-      />
-    </CardGroup>
-  );
-}
-
-/** 偏好设置 · 调试分层：快捷进入诊断视图与本地界面复位 */
-export function PreferenceDebugPanel() {
-  const setSettingsSection = useNavStore((s) => s.setSettingsSection);
-  const layout = useLayoutStore(
-    useShallow((s) => ({
-      resetSidebarWidth: s.resetSidebarWidth,
-      resetSettingsNavWidth: s.resetSettingsNavWidth,
-      resetInspectorWidth: s.resetInspectorWidth,
-      resetChatColumnWidth: s.resetChatColumnWidth,
-      resetPageColumnWidth: s.resetPageColumnWidth,
-    })),
-  );
-  return (
-    <CardGroup title="调试与复位" divided bodyClassName="flex flex-col">
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3">
-        <span className="text-[13px] font-medium text-[var(--mio-text)]">网络请求抓包流水</span>
-        <Button
-          onClick={() => setSettingsSection("netcapture")}
-          variant="secondary"
-        >
-          打开网络抓包
-        </Button>
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-3 py-3">
-        <span className="text-[13px] font-medium text-[var(--mio-text)]">内核运行日志与崩溃诊断</span>
-        <Button
-          onClick={() => setSettingsSection("logs")}
-          variant="secondary"
-        >
-          打开运行日志
-        </Button>
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-3">
-        <span className="text-[13px] font-medium text-[var(--mio-text)]">
-          重置本机侧边栏与列宽布局缓存
-        </span>
-        <Button
-          onClick={() => {
-            layout.resetSidebarWidth();
-            layout.resetSettingsNavWidth();
-            layout.resetInspectorWidth();
-            layout.resetChatColumnWidth();
-            layout.resetPageColumnWidth();
-          }}
-          variant="secondary"
-        >
-          一键恢复默认
-        </Button>
-      </div>
-    </CardGroup>
   );
 }
