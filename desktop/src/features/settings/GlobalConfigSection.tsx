@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { formatSandboxBackendLabel, hasNodeCapability } from "@/api/capabilities";
 import type {
   AdvancedImageProfile,
   KnowledgeBase,
@@ -9,6 +10,7 @@ import type {
 } from "@/api/configTypes";
 import type { Assistant, ModelInfo, SessionConfig } from "@/api/types";
 import {
+  Badge,
   CardGroup,
   FieldLabel,
   StatusBanner,
@@ -38,6 +40,7 @@ function normalizeGlobalConfig(cfg: SessionConfig): SessionConfig {
  */
 export function GlobalConfigSection() {
   const client = useNodeStore((s) => s.client);
+  const serverInfo = useNodeStore((s) => s.serverInfo);
   const [cfg, setCfg] = useState<SessionConfig>({});
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [assistants, setAssistants] = useState<Assistant[]>([]);
@@ -134,6 +137,10 @@ export function GlobalConfigSection() {
   const chatModels = models.filter((m) => m.type === "CHAT");
   const imageModels = models.filter((m) => m.type === "IMAGE");
   const selectedRegexIds = cfg.regexGroupIds ?? [];
+  const hasSandboxCap = hasNodeCapability(serverInfo, "sandbox");
+  const sandboxBackendLabel = formatSandboxBackendLabel(serverInfo?.sandboxBackend);
+  const sandboxReady = Boolean(serverInfo?.sandboxReady);
+  const strictSandboxOn = cfg.sandboxMode === "strict";
 
   function toggleRegexGroup(id: string) {
     const nextIds = selectedRegexIds.includes(id)
@@ -381,6 +388,50 @@ export function GlobalConfigSection() {
             onChange={(v) => updateField("memoryAutoExtract", v, 150)}
           />
         </div>
+      </CardGroup>
+
+      <CardGroup
+        title="安全沙箱与代码快照"
+        titleAction={
+          hasSandboxCap ? (
+            <Badge tone={sandboxReady ? "success" : "warning"} size="sm">
+              {sandboxBackendLabel} · {sandboxReady ? "就绪" : "未就绪"}
+            </Badge>
+          ) : undefined
+        }
+        bodyClassName="flex flex-col gap-3"
+      >
+        <div className="divide-y divide-[var(--mio-hairline)]">
+          {hasSandboxCap && (
+            <>
+              <SwitchRow
+                label="严格 OS 沙箱（Strict）"
+                description={`文件工具锁死工作区根目录，Shell 强制经由 ${sandboxBackendLabel} 隔离执行且绝不降级裸跑`}
+                checked={strictSandboxOn}
+                onChange={(v) => updateField("sandboxMode", v ? "strict" : "off", 150)}
+              />
+              {strictSandboxOn && (
+                <SwitchRow
+                  label="沙箱内允许联网"
+                  description="关闭后将在支持的系统沙箱（如 AppContainer / Bubblewrap）中断开子进程网络访问"
+                  checked={cfg.sandboxNetwork !== "deny"}
+                  onChange={(v) => updateField("sandboxNetwork", v ? "inherit" : "deny", 150)}
+                />
+              )}
+            </>
+          )}
+          <SwitchRow
+            label="回合自动代码快照（Shadow-Git）"
+            description="AI 修改工作区文件前自动拍摄轻量快照以便一键回滚（自动跳过 >5 MiB 大文件，单工作区保留 30 条）"
+            checked={cfg.autoCheckpoints ?? false}
+            onChange={(v) => updateField("autoCheckpoints", v, 150)}
+          />
+        </div>
+        {hasSandboxCap && strictSandboxOn && !sandboxReady && (
+          <div className="rounded-[10px] border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 py-2 text-[12px] text-[var(--mio-danger)]">
+            当前节点的 OS 沙箱底座（{sandboxBackendLabel}）尚未就绪；严格模式下将按 Fail-Closed 原则直接拒绝执行 Shell 命令。
+          </div>
+        )}
       </CardGroup>
     </div>
   );

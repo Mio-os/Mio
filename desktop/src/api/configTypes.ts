@@ -226,11 +226,14 @@ export interface PluginUiSpec {
 }
 
 export interface PluginManifest {
+  schema?: string | null;
   id: string;
   name: string;
   version: string;
   description: string;
   entry: string;
+  hasMioExtension?: boolean;
+  mcpServers?: McpServer[];
   permissions: string[];
   tools: PluginToolSpec[];
   /** 兼容双核对象数组 `PluginHookSpec[]` 与旧字符串写法。 */

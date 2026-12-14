@@ -12,6 +12,8 @@ export interface ServerInfoResponse {
   capabilities: string[];
   platform: string;
   runtimeMode: string;
+  sandboxBackend?: string | null;
+  sandboxReady?: boolean;
 }
 
 /** 侧边栏主角：真实宿主机工作区（对齐 `core/model/Workspace.kt`）。 */
@@ -63,6 +65,12 @@ export interface SessionConfig {
   memoryExtractPresetId?: string;
   videoProfileId?: string;
   enabledHooks?: string[];
+  /** 执行沙箱模式（`"off"` 宿主机直通 / `"strict"` 强制 OS 级沙箱，默认 `"off"`）。 */
+  sandboxMode?: "off" | "strict";
+  /** 严格沙箱网络策略（`"inherit"` 允许联网 / `"deny"` 断网，默认 `"inherit"`）。 */
+  sandboxNetwork?: "inherit" | "deny";
+  /** 是否在写入文件前自动拍摄 Shadow-Git 回合快照（默认关闭）。 */
+  autoCheckpoints?: boolean;
 }
 
 export interface ChatSession {

@@ -1,5 +1,6 @@
 import type {
   InstalledPlugin,
+  McpServer,
   PluginManifest,
   PluginPermissionTier,
   PluginRiskReport,
@@ -27,7 +28,7 @@ const TIER2_KEYS = new Set([
   "memory.read", "knowledge.read", "presets.read", "media.read",
   "voice", "workenv.read", "automation.read", "skills.read",
   "settings.read", "stats.read", "llm.complete",
-  "network", "websocket", "clipboard", "chat.read", "notifications", "fs.read",
+  "network", "http", "https", "ws", "wss", "websocket", "clipboard", "chat.read", "notifications", "fs.read",
 ]);
 
 function matchesPermSet(perm: string, set: Set<string>): boolean {
@@ -136,12 +137,31 @@ export function parsePluginManifestJson(
   const ui = normalizeUiSpec(src.ui);
   const runtime = normalizeRuntimeSpec(src.runtime);
 
+  const entry = typeof src.entry === "string" ? src.entry : "";
+  const mcpServers = Array.isArray(src.mcpServers)
+    ? (src.mcpServers.filter((m) => m && typeof m === "object") as McpServer[])
+    : [];
+  const hasMioExtension =
+    typeof src.hasMioExtension === "boolean"
+      ? src.hasMioExtension
+      : Boolean(
+          entry.trim() ||
+            tools.length > 0 ||
+            hooks.length > 0 ||
+            settings.length > 0 ||
+            ui ||
+            runtime,
+        );
+
   return {
+    schema: typeof src.schema === "string" ? src.schema : null,
     id: String(src.id ?? ""),
     name: String(src.name ?? src.id ?? ""),
     version: String(src.version ?? "1.0.0"),
     description: String(src.description ?? ""),
-    entry: String(src.entry ?? "main.js"),
+    entry,
+    hasMioExtension,
+    mcpServers,
     permissions,
     tools,
     hooks,

@@ -17,22 +17,33 @@ import type {
   DataBackupInspection,
   GeminiVoice,
   McpAppResource,
+  McpDirectoryEntry,
+  McpGetPromptResult,
   McpOAuthCallbackResponse,
   McpOAuthState,
+  McpPromptItem,
+  McpReadSkillFileResult,
+  McpResourceEntry,
   McpRuntimeSnapshot,
+  McpSkillEntry,
+  McpSkillListResult,
   MediaImageInfo,
   NodeFileStat,
   NodeFileText,
   PluginRuntimeStatus,
+  RestoreCheckpointResult,
   SkillFileEntry,
   SweepOrphansResponse,
   TtsSynthesizeRequest,
+  UnifiedSkillItem,
   VercelGatewayResponse,
   WebSearchQueryResult,
   WorkEnvExtension,
   WorkEnvFileEntry,
   WorkEnvFileText,
   WorkEnvStats,
+  WorkspaceCheckpoint,
+  WorkspaceHooksStatus,
 } from "./runtimeTypes";
 import type {
   ActiveBackgroundRun,
@@ -125,6 +136,9 @@ export interface MioBackendClient {
   renameWorkspace(workspaceId: string, name: string): Promise<void>;
   updateWorkspaceAvatar(workspaceId: string, avatar: string): Promise<void>;
   deleteWorkspace(workspaceId: string): Promise<void>;
+  getWorkspaceHooks(workspaceId: string): Promise<WorkspaceHooksStatus>;
+  trustWorkspaceHooks(workspaceId: string, sha256?: string | null): Promise<WorkspaceHooksStatus>;
+  revokeWorkspaceHooks(workspaceId: string): Promise<boolean>;
   listSessions(): Promise<ChatSession[]>;
   getTimeline(sessionId: string): Promise<SessionTimeline>;
   createSession(workspaceId?: string, modelId?: string): Promise<ChatSession>;
@@ -239,6 +253,21 @@ export interface MioBackendClient {
   refreshMcpCatalog(ids?: string[]): Promise<ToolCatalogItem[]>;
   invalidateMcpServer(serverId: string): Promise<void>;
   readMcpResource(server: McpServer, uri: string): Promise<McpAppResource>;
+  listMcpPrompts(server: McpServer): Promise<McpPromptItem[]>;
+  getMcpPrompt(
+    server: McpServer,
+    name: string,
+    args?: Record<string, string>,
+  ): Promise<McpGetPromptResult>;
+  listMcpResources(server: McpServer): Promise<McpResourceEntry[]>;
+  listMcpSkills(server: McpServer, cursor?: string | null): Promise<McpSkillListResult>;
+  getMcpSkill(server: McpServer, uri: string): Promise<McpSkillEntry>;
+  readMcpDirectory(server: McpServer, uri: string): Promise<McpDirectoryEntry[]>;
+  readMcpSkillFile(
+    server: McpServer,
+    uri: string,
+    expectedSha256?: string | null,
+  ): Promise<McpReadSkillFileResult>;
   callMcpAppTool(server: McpServer, name: string, args?: Record<string, unknown>): Promise<unknown>;
   getMcpOAuthState(): Promise<McpOAuthState>;
   startMcpOAuth(server: McpServer, wwwAuthenticate?: string | null): Promise<string>;
@@ -292,6 +321,7 @@ export interface MioBackendClient {
 
   // ── 9. 技能 ──
   listSkills(): Promise<{ summaries: SkillSummary[]; errorMessage?: string | null }>;
+  listUnifiedSkillsCatalog(): Promise<UnifiedSkillItem[]>;
   listBundledSkills(): Promise<BundledSkill[]>;
   readBundledSkill(id: string): Promise<string>;
   createSkill(name: string): Promise<boolean>;
@@ -417,4 +447,6 @@ export interface MioBackendClient {
   readBackgroundJobOutput(jobId: string): Promise<string>;
   cancelBackgroundJob(jobId: string): Promise<void>;
   listActiveAutomations(): Promise<ActiveBackgroundRun[]>;
+  listSessionCheckpoints(sessionId: string, limit?: number): Promise<WorkspaceCheckpoint[]>;
+  restoreSessionCheckpoint(sessionId: string, checkpointId: string): Promise<RestoreCheckpointResult>;
 }

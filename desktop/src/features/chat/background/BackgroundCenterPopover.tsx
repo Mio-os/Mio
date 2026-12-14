@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { hasNodeCapability } from "@/api/capabilities";
 import type { ActiveBackgroundRun, BackgroundJobSnapshot } from "@/api/configTypes";
+import type { WorkspaceCheckpoint } from "@/api/runtimeTypes";
 import type { ChatSession } from "@/api/types";
 import {
   AppIcons,
@@ -14,6 +15,7 @@ import {
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { BackgroundJobCard, formatShortTime } from "./BackgroundJobCard";
+import { SessionCheckpointsDialog } from "./SessionCheckpointsDialog";
 
 interface BackgroundCenterPopoverProps {
   open: boolean;
@@ -24,7 +26,7 @@ interface BackgroundCenterPopoverProps {
   onActiveCountChange?: (count: number) => void;
 }
 
-type DetailDialog = null | "subagents" | "jobs";
+type DetailDialog = null | "subagents" | "jobs" | "checkpoints";
 
 /**
  * 右上角后台中心（1:1 对齐安卓 `BackgroundCenterButton.kt`）：
@@ -53,6 +55,7 @@ export function BackgroundCenterPopover({
   const [subagents, setSubagents] = useState<ChatSession[]>([]);
   const [jobs, setJobs] = useState<BackgroundJobSnapshot[]>([]);
   const [automations, setAutomations] = useState<ActiveBackgroundRun[]>([]);
+  const [checkpoints, setCheckpoints] = useState<WorkspaceCheckpoint[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<DetailDialog>(null);
@@ -74,16 +77,18 @@ export function BackgroundCenterPopover({
       setSubagents([]);
       setJobs([]);
       setAutomations([]);
+      setCheckpoints([]);
       setLoadError(null);
       setLoading(false);
       return;
     }
     setLoading(true);
     const errors: string[] = [];
-    const [subsRes, jobsRes, autoRes] = await Promise.allSettled([
+    const [subsRes, jobsRes, autoRes, cpRes] = await Promise.allSettled([
       parentSessionId ? client.listSubagentSessions(parentSessionId) : Promise.resolve([]),
       client.listBackgroundJobs(),
       client.listActiveAutomations(),
+      parentSessionId ? client.listSessionCheckpoints(parentSessionId, 50) : Promise.resolve([]),
     ]);
     if (seq !== refreshSeqRef.current) return;
 
@@ -107,6 +112,12 @@ export function BackgroundCenterPopover({
       setAutomations(autoRes.value);
     } else {
       setAutomations([]);
+    }
+
+    if (cpRes.status === "fulfilled") {
+      setCheckpoints(cpRes.value);
+    } else {
+      setCheckpoints([]);
     }
 
     setLoadError(errors.length > 0 ? errors.join("；") : null);
@@ -198,6 +209,23 @@ export function BackgroundCenterPopover({
                 : jobs.length > 0
                   ? `${jobs.length} 项`
                   : "暂无"}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              setDialog("checkpoints");
+            }}
+            className="mio-pressable flex w-full cursor-pointer items-center justify-between gap-2 rounded-[11px] px-3 py-2 text-left text-[13px] text-[var(--mio-text)]"
+          >
+            <span className="flex items-center gap-2.5">
+              <AppIcons.ResetAfter className="h-[18px] w-[18px] text-[var(--mio-text-muted)]" />
+              <span className="font-medium">代码快照</span>
+            </span>
+            <span className="text-[12px] text-[var(--mio-text-muted)]">
+              {checkpoints.length > 0 ? `${checkpoints.length} 个` : "暂无"}
             </span>
           </button>
 
@@ -439,6 +467,15 @@ export function BackgroundCenterPopover({
           )}
         </div>
       </ModalDialog>
+
+      <SessionCheckpointsDialog
+        open={dialog === "checkpoints"}
+        onClose={() => setDialog(null)}
+        sessionId={parentSessionId}
+        checkpoints={checkpoints}
+        loading={loading}
+        onRefresh={() => void refresh()}
+      />
 
       <ConfirmDialog
         open={deleteSubTarget !== null}

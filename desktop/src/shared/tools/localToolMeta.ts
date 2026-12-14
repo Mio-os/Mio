@@ -255,7 +255,7 @@ export function resolveToolGroupId(item: ToolCatalogItem): string {
   if (n.startsWith("generate_video") || n.startsWith("get_video_task")) return "video_generation";
   if (n.startsWith("memory_")) return "memory";
   if (n.startsWith("skill")) return "skill";
-  if (n.startsWith("agent_")) return "agent";
+  if (n.startsWith("agent_") || n === "code_exec") return "agent";
   if (n.startsWith("session_")) return "session";
   if (n.startsWith("context_") || n.startsWith("read_tool_output")) return "context_view";
   if (n.startsWith("job_")) return "job";
