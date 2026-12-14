@@ -4,7 +4,7 @@ use crate::mcp_transport::{
 };
 use crate::registry::{Tool, ToolCallContext, ToolResult};
 use async_trait::async_trait;
-use mio_llm::ToolDefinition;
+use mio_llm::{ToolDefinition, TracedHttpClient, WireLogObserver};
 use mio_model::{McpServer, McpTransport, ToolAccess};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
@@ -62,7 +62,7 @@ pub struct McpRemoteTool {
 /// 轻量全异步 MCP 客户端（支持 Streamable HTTP、Legacy SSE 与 Stdio 子进程 JSON-RPC 2.0）。
 #[derive(Debug, Clone)]
 pub struct McpClient {
-    http: reqwest::Client,
+    http: TracedHttpClient,
     session_ids: Arc<Mutex<HashMap<String, String>>>,
 }
 
@@ -74,15 +74,22 @@ impl Default for McpClient {
 
 impl McpClient {
     pub fn new() -> Self {
-        let http = reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(15))
-            .timeout(Duration::from_secs(300))
-            .build()
-            .expect("failed to build MCP HTTP client");
+        let http = TracedHttpClient::from_client(
+            reqwest::Client::builder()
+                .connect_timeout(Duration::from_secs(15))
+                .timeout(Duration::from_secs(300))
+                .build()
+                .expect("failed to build MCP HTTP client"),
+        );
         Self {
             http,
             session_ids: Arc::new(Mutex::new(HashMap::new())),
         }
+    }
+
+    pub fn with_wire_observer(mut self, observer: Option<WireLogObserver>) -> Self {
+        self.http = self.http.with_observer(observer);
+        self
     }
 
     pub fn invalidate_session(&self, server_id: &str) {

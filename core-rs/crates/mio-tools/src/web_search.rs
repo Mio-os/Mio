@@ -1,6 +1,6 @@
 use crate::registry::{arg_str, arg_usize, Tool, ToolCallContext, ToolResult};
 use async_trait::async_trait;
-use mio_llm::ToolDefinition;
+use mio_llm::{ToolDefinition, TracedHttpClient, WireLogObserver};
 use mio_model::{
     ToolAccess, WebSearchConnection, WebSearchEngine, WebSearchHit, WebSearchQueryResult,
     WebSearchService, WebSearchSettings,
@@ -19,7 +19,7 @@ type WebSearchPersistFn = Arc<dyn Fn(&[WebSearchService]) -> Result<(), String> 
 pub struct WebSearchStore {
     file_path: Option<PathBuf>,
     on_save: Option<WebSearchPersistFn>,
-    http: reqwest::Client,
+    http: TracedHttpClient,
     services: Arc<Mutex<Vec<WebSearchService>>>,
 }
 
@@ -45,17 +45,24 @@ impl WebSearchStore {
         on_save: Option<WebSearchPersistFn>,
         list: Vec<WebSearchService>,
     ) -> Self {
-        let http = reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(12))
-            .timeout(Duration::from_secs(25))
-            .build()
-            .expect("failed to build web search HTTP client");
+        let http = TracedHttpClient::from_client(
+            reqwest::Client::builder()
+                .connect_timeout(Duration::from_secs(12))
+                .timeout(Duration::from_secs(25))
+                .build()
+                .expect("failed to build web search HTTP client"),
+        );
         Self {
             file_path,
             on_save,
             http,
             services: Arc::new(Mutex::new(list)),
         }
+    }
+
+    pub fn with_wire_observer(mut self, observer: Option<WireLogObserver>) -> Self {
+        self.http = self.http.with_observer(observer);
+        self
     }
 
     fn save_locked(&self, list: &[WebSearchService]) -> Result<(), String> {

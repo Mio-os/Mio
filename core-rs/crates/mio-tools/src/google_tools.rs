@@ -6,7 +6,7 @@ use crate::platform::BrowserBackend;
 use crate::registry::{arg_str, arg_usize, Tool, ToolCallContext, ToolRegistry, ToolResult};
 use crate::web_grab::html_to_markdown;
 use async_trait::async_trait;
-use mio_llm::ToolDefinition;
+use mio_llm::{ToolDefinition, TracedHttpClient, WireLogObserver};
 use mio_model::ToolAccess;
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
@@ -18,7 +18,15 @@ pub fn register_google_tools(
     registry: &mut ToolRegistry,
     browser: Option<Arc<dyn BrowserBackend>>,
 ) {
-    let grabber = Arc::new(GoogleGrabber::new(browser));
+    register_google_tools_with_observer(registry, browser, None);
+}
+
+pub fn register_google_tools_with_observer(
+    registry: &mut ToolRegistry,
+    browser: Option<Arc<dyn BrowserBackend>>,
+    observer: Option<WireLogObserver>,
+) {
+    let grabber = Arc::new(GoogleGrabber::new(browser, observer));
     registry.register(Arc::new(GoogleSearchTool {
         grabber: grabber.clone(),
     }));
@@ -33,17 +41,20 @@ pub fn register_google_tools(
 
 struct GoogleGrabber {
     browser: Option<Arc<dyn BrowserBackend>>,
-    http: reqwest::Client,
+    http: TracedHttpClient,
 }
 
 impl GoogleGrabber {
-    fn new(browser: Option<Arc<dyn BrowserBackend>>) -> Self {
-        let http = reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(12))
-            .timeout(Duration::from_secs(25))
-            .redirect(reqwest::redirect::Policy::limited(6))
-            .build()
-            .expect("failed to build google HTTP client");
+    fn new(browser: Option<Arc<dyn BrowserBackend>>, observer: Option<WireLogObserver>) -> Self {
+        let http = TracedHttpClient::new(
+            reqwest::Client::builder()
+                .connect_timeout(Duration::from_secs(12))
+                .timeout(Duration::from_secs(25))
+                .redirect(reqwest::redirect::Policy::limited(6))
+                .build()
+                .expect("failed to build google HTTP client"),
+            observer,
+        );
         Self { browser, http }
     }
 

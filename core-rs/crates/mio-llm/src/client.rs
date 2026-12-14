@@ -83,6 +83,11 @@ impl LlmClient {
         &self.http
     }
 
+    /// 返回绑定同一连接池与全局线抓包观察器的统一出站 HTTP 客户端。
+    pub fn traced_http(&self) -> crate::traced_http::TracedHttpClient {
+        crate::traced_http::TracedHttpClient::new(self.http.clone(), self.wire_observer.clone())
+    }
+
     /// 远端批量文本向量嵌入（OpenAI `/embeddings` 与 Gemini `batchEmbedContents`）。
     pub async fn embed_texts(
         &self,

@@ -1,6 +1,7 @@
 //! ComfyUI 工作流占位符注入、任务提交（支持可选 Bearer 鉴权）与历史结果拉取。
 
 use crate::multimodal::detect_image_mime;
+use crate::traced_http::TracedHttpClient;
 use crate::types::LlmError;
 use crate::wire_trace::extract_error_detail;
 use serde::{Deserialize, Serialize};
@@ -75,7 +76,7 @@ pub fn inject_comfy_placeholders(workflow: &mut Value, vars: &HashMap<String, St
 
 /// 提交 ComfyUI 工作流到 `POST {base_url}/prompt`，返回 `prompt_id`（无鉴权便捷包装）。
 pub async fn comfy_submit_prompt(
-    http: &reqwest::Client,
+    http: &TracedHttpClient,
     base_url: &str,
     workflow: &Value,
     client_id: &str,
@@ -85,7 +86,7 @@ pub async fn comfy_submit_prompt(
 
 /// 提交 ComfyUI 工作流（可选 Bearer API Key）。
 pub async fn comfy_submit_prompt_auth(
-    http: &reqwest::Client,
+    http: &TracedHttpClient,
     base_url: &str,
     api_key: Option<&str>,
     workflow: &Value,
@@ -130,7 +131,7 @@ pub async fn comfy_submit_prompt_auth(
 
 /// 轮询 ComfyUI `/history/{prompt_id}` 并拉回生成图片字节（无鉴权便捷包装）。
 pub async fn comfy_poll_history(
-    http: &reqwest::Client,
+    http: &TracedHttpClient,
     base_url: &str,
     prompt_id: &str,
 ) -> Result<ComfyPollResult, LlmError> {
@@ -139,7 +140,7 @@ pub async fn comfy_poll_history(
 
 /// 轮询 ComfyUI `/history/{prompt_id}` 并拉回生成图片字节（可选 Bearer API Key）。
 pub async fn comfy_poll_history_auth(
-    http: &reqwest::Client,
+    http: &TracedHttpClient,
     base_url: &str,
     api_key: Option<&str>,
     prompt_id: &str,
@@ -239,8 +240,7 @@ pub async fn comfy_poll_history_auth(
                     }
                     match dl_req.send().await {
                         Ok(dl) if dl.status().is_success() => match dl.bytes().await {
-                            Ok(raw) => {
-                                let bytes = raw.to_vec();
+                            Ok(bytes) => {
                                 let mime = detect_image_mime(&bytes).to_string();
                                 images.push(ComfyOutputImage {
                                     filename: filename.to_string(),

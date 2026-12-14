@@ -183,7 +183,7 @@ impl CreationService {
             .resolve_model_by_hint(model_id, None, Some(ModelType::Image))
             .await?;
         let generated = generate_image(
-            self.llm.http_client(),
+            &self.llm.traced_http(),
             &provider,
             &model.wire_id,
             prompt,
@@ -243,7 +243,7 @@ impl CreationService {
         inject_comfy_placeholders(&mut workflow, vars);
         let client_id = Uuid::new_v4().to_string();
         let prompt_id = comfy_submit_prompt_auth(
-            self.llm.http_client(),
+            &self.llm.traced_http(),
             base_url,
             None,
             &workflow,
@@ -288,7 +288,7 @@ impl CreationService {
             .clone()
             .ok_or_else(|| "缺少 ComfyUI prompt_id".to_string())?;
 
-        let polled = comfy_poll_history_auth(self.llm.http_client(), &base_url, None, &prompt_id)
+        let polled = comfy_poll_history_auth(&self.llm.traced_http(), &base_url, None, &prompt_id)
             .await
             .map_err(|e| e.to_string())?;
         if polled.failed {

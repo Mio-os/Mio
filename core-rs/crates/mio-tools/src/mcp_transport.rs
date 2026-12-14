@@ -108,7 +108,7 @@ pub(crate) fn extract_rpc_result(parsed: Value) -> Result<Value, String> {
 
 /// Legacy SSE 传输（2024-11-05 协议）：GET SSE 建立流 → 读取 `endpoint` 事件 → POST JSON-RPC → 从 SSE 流读取匹配 `id` 响应。
 pub(crate) async fn rpc_sse(
-    http: &reqwest::Client,
+    http: &mio_llm::TracedHttpClient,
     server: &McpServer,
     method: &str,
     params: Value,

@@ -1,7 +1,9 @@
 //! 节点级外联探测、网关查询与存储孤儿扫描/清理辅助函数。
 
 use crate::node_stores::{now_ms, path_to_file_uri};
-use mio_llm::{ChatStreamEvent, ChatStreamRequest, LlmClient, LlmRetryConfig, PromptMessage};
+use mio_llm::{
+    ChatStreamEvent, ChatStreamRequest, LlmClient, LlmRetryConfig, PromptMessage, TracedHttpClient,
+};
 use mio_model::{
     Modality, ModelInfo, ModelType, OrphanCategoryReportDto, OrphanCleanResultDto,
     OrphanScanReportDto, Provider, ProviderTestResponseDto, ProviderType, VercelGatewayResponseDto,
@@ -16,7 +18,7 @@ use tokio_util::sync::CancellationToken;
 // ── Provider Remote Models & Connection Test ──────────────────────────────────
 
 pub async fn fetch_remote_models(
-    http: &reqwest::Client,
+    http: &TracedHttpClient,
     provider: &Provider,
 ) -> Result<Vec<ModelInfo>, String> {
     let base = provider.request_base_url();
@@ -262,7 +264,7 @@ pub async fn test_provider_connection(
 // ── Vercel Gateway Helper ─────────────────────────────────────────────────────
 
 pub async fn vercel_gateway_query(
-    http: &reqwest::Client,
+    http: &TracedHttpClient,
     api_key: &str,
     query: Option<&str>,
     url: Option<&str>,

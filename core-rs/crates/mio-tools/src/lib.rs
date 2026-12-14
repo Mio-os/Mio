@@ -33,7 +33,7 @@ pub use device::{
     DeviceScreenshot,
 };
 pub use device_tools::register_device_tools;
-pub use google_tools::register_google_tools;
+pub use google_tools::{register_google_tools, register_google_tools_with_observer};
 pub use interaction::{AskUserTool, InteractionHub, PresentTool, TodoReadTool, TodoWriteTool};
 pub use mcp::{
     parse_tool_call_result, McpCallOptions, McpClient, McpRemoteTool, McpRpcError, McpToolAdapter,
@@ -52,7 +52,9 @@ pub use search::{WorkEnvGlobTool, WorkEnvGrepTool};
 pub use search_tools::{CatalogLookup, SearchToolsTool};
 pub use skill_tools::{SkillAllowedToolLookup, SkillListTool, SkillTool};
 pub use skills::{parse_skill_frontmatter, SkillStore};
-pub use vertical_search_tools::{register_vertical_search_tools, CookieProvider};
+pub use vertical_search_tools::{
+    register_vertical_search_tools, register_vertical_search_tools_with_observer, CookieProvider,
+};
 pub use web_grab::{
     html_to_markdown, html_to_plain_text, normalize_web_url, WebGrabClient, WebGrabTool,
 };
@@ -72,6 +74,15 @@ pub const CRATE_NAME: &str = "mio-tools";
 pub fn build_default_registry(
     processes: Arc<ProcessManager>,
     interactions: Arc<InteractionHub>,
+) -> ToolRegistry {
+    build_default_registry_with_observer(processes, interactions, None)
+}
+
+/// 构建内置全套核心工具注册表并绑定全局出站 HTTP 线抓包观察器。
+pub fn build_default_registry_with_observer(
+    processes: Arc<ProcessManager>,
+    interactions: Arc<InteractionHub>,
+    observer: Option<mio_llm::WireLogObserver>,
 ) -> ToolRegistry {
     let mut reg = ToolRegistry::new();
     reg.register(Arc::new(WorkEnvListFilesTool));
@@ -96,7 +107,7 @@ pub fn build_default_registry(
     reg.register(Arc::new(AskUserTool { hub: interactions }));
     reg.register(Arc::new(PresentTool));
     reg.register(Arc::new(WebGrabTool {
-        client: WebGrabClient::new(),
+        client: WebGrabClient::new().with_wire_observer(observer),
     }));
     reg
 }

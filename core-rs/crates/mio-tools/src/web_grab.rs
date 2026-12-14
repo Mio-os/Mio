@@ -1,6 +1,6 @@
 use crate::registry::{arg_str, arg_usize, Tool, ToolCallContext, ToolResult};
 use async_trait::async_trait;
-use mio_llm::ToolDefinition;
+use mio_llm::{ToolDefinition, TracedHttpClient, WireLogObserver};
 use mio_model::ToolAccess;
 use regex::Regex;
 use serde_json::{json, Map, Value};
@@ -14,7 +14,7 @@ const DEFAULT_MAX_CHARS: usize = 16_000;
 /// 全平台公共网页抓取与正文 Markdown 提取客户端（对齐 JVM `WebGrab` URL 闸门 + 403/429/503 预热重试）。
 #[derive(Clone)]
 pub struct WebGrabClient {
-    http: reqwest::Client,
+    http: TracedHttpClient,
 }
 
 impl Default for WebGrabClient {
@@ -25,13 +25,20 @@ impl Default for WebGrabClient {
 
 impl WebGrabClient {
     pub fn new() -> Self {
-        let http = reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(12))
-            .timeout(Duration::from_secs(25))
-            .redirect(reqwest::redirect::Policy::limited(6))
-            .build()
-            .expect("failed to build web grab HTTP client");
+        let http = TracedHttpClient::from_client(
+            reqwest::Client::builder()
+                .connect_timeout(Duration::from_secs(12))
+                .timeout(Duration::from_secs(25))
+                .redirect(reqwest::redirect::Policy::limited(6))
+                .build()
+                .expect("failed to build web grab HTTP client"),
+        );
         Self { http }
+    }
+
+    pub fn with_wire_observer(mut self, observer: Option<WireLogObserver>) -> Self {
+        self.http = self.http.with_observer(observer);
+        self
     }
 
     /// 抓取指定 URL 并按 format（`markdown`/`html`/`text`）返回正文（若遇 403/429/503 自动先访站点根拿 Cookie 重试一次）。

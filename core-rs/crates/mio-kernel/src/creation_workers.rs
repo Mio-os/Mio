@@ -158,6 +158,7 @@ pub fn spawn_video_worker(
             }
         };
 
+        let http = deps.llm.traced_http();
         let mut remote_id = existing_remote_id.unwrap_or_default();
         if remote_id.trim().is_empty() {
             update_video_state(&deps, &task_id, None, "RUNNING", "正在提交视频生成任务...", 0, 0, 0, 0);
@@ -169,7 +170,7 @@ pub fn spawn_video_worker(
                     return;
                 }
                 res = submit_video_task(
-                    deps.llm.http_client(),
+                    &http,
                     &provider,
                     &model_wire_id,
                     &prompt,
@@ -248,7 +249,7 @@ pub fn spawn_video_worker(
                     remove_cancel(&deps.cancels, &task_id);
                     return;
                 }
-                res = poll_video_task(deps.llm.http_client(), &provider, &remote_id) => res,
+                res = poll_video_task(&http, &provider, &remote_id) => res,
             };
             match polled {
                 Ok(p) => {
@@ -331,7 +332,7 @@ async fn finish_video_download(
     api_key: &str,
 ) {
     let bearer = (!api_key.trim().is_empty()).then_some(api_key.trim());
-    match download_media_bytes(deps.llm.http_client(), url, bearer).await {
+    match download_media_bytes(&deps.llm.traced_http(), url, bearer).await {
         Ok(bytes) if !bytes.is_empty() => {
             let _ = fs::create_dir_all(&deps.videos_dir);
             let out_path = deps.videos_dir.join(format!("{task_id}.mp4"));
@@ -472,6 +473,7 @@ pub fn spawn_comfy_job_worker(
                 _ = tokio::time::sleep(Duration::from_millis(sleep_ms)) => {}
             }
 
+            let http = deps.llm.traced_http();
             let polled = tokio::select! {
                 biased;
                 _ = cancel.cancelled() => {
@@ -480,7 +482,7 @@ pub fn spawn_comfy_job_worker(
                     return;
                 }
                 res = comfy_poll_history_auth(
-                    deps.llm.http_client(),
+                    &http,
                     &base_url,
                     api_key.as_deref(),
                     &job_id,

@@ -609,6 +609,13 @@ impl DbChatPorts {
             },
             wire.request_body,
         );
+        let _ = self.events_tx.send(ServerEvent::Invalidate {
+            scope: mio_model::invalidate_scopes::NET_LOG.to_string(),
+            id: None,
+            reply_id: None,
+            message: None,
+            versions: None,
+        });
     }
 
     pub(super) fn emit_patches(&self, patches: Vec<PartPatch>) {
