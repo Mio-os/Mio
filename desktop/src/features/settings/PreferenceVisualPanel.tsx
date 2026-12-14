@@ -9,20 +9,11 @@ import { PreferenceStyleCard } from "./PreferenceStyleCard";
 import { PreferenceSurfaceEditor } from "./PreferenceSurfaceEditor";
 import { PreferenceThemeCard, PreferenceThemeCreatePanel } from "./PreferenceThemeCard";
 
-interface PreferenceVisualPanelProps {
-  /** 是否处于右侧原位「创建自定义主题」子视图 */
-  creatingTheme: boolean;
-  onCreatingThemeChange: (creating: boolean) => void;
-}
-
 /**
  * 偏好设置 · 外观分区（三层正交结构：界面风格骨相 × 表面材质包面料 × 主题配色与墨水）：
- * 全部采用原位子视图，严格零模态弹窗。
+ * 自定义主题与自定义材质包均从各自小节标题旁原位进入编辑子视图，严格零模态弹窗。
  */
-export function PreferenceVisualPanel({
-  creatingTheme,
-  onCreatingThemeChange,
-}: PreferenceVisualPanelProps) {
+export function PreferenceVisualPanel() {
   const prefs = usePreferencesStore(
     useShallow((s) => ({
       avatarSurge: s.avatarSurge,
@@ -30,13 +21,14 @@ export function PreferenceVisualPanel({
     })),
   );
   const saveCustomSurfacePack = useThemeStore((s) => s.saveCustomSurfacePack);
+  const [creatingTheme, setCreatingTheme] = useState(false);
   const [surfaceDraft, setSurfaceDraft] = useState<{
     recipe: SurfacePackRecipe;
     isEditing: boolean;
   } | null>(null);
 
   if (creatingTheme) {
-    return <PreferenceThemeCreatePanel onDone={() => onCreatingThemeChange(false)} />;
+    return <PreferenceThemeCreatePanel onDone={() => setCreatingTheme(false)} />;
   }
 
   if (surfaceDraft) {
@@ -61,7 +53,7 @@ export function PreferenceVisualPanel({
         }
         onEditSurfacePack={(recipe) => setSurfaceDraft({ recipe, isEditing: true })}
       />
-      <PreferenceThemeCard />
+      <PreferenceThemeCard onCreateTheme={() => setCreatingTheme(true)} />
       <PreferenceBackgroundCard />
       <PreferenceFontPanel />
       <CardGroup title="界面动效" bodyClassName="flex flex-col gap-3">

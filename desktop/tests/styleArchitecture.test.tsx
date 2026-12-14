@@ -95,7 +95,7 @@ describe("桌面端三层正交 UI 架构（骨相 StyleKit × 面料 SurfacePac
     expect(useThemeStore.getState().styleKitId).toBe("mio_fluid");
     expect(useThemeStore.getState().surfacePackId).toBe("grain");
 
-    render(<PreferenceVisualPanel creatingTheme={false} onCreatingThemeChange={() => {}} />);
+    render(<PreferenceVisualPanel />);
     expect(screen.getByText("界面风格")).toBeTruthy();
     expect(screen.getByText("Mio 流体画框")).toBeTruthy();
     expect(screen.getByText("表面材质包")).toBeTruthy();
@@ -139,7 +139,7 @@ describe("桌面端三层正交 UI 架构（骨相 StyleKit × 面料 SurfacePac
     }
 
     // 通过原位编辑器新建并应用（零弹窗）
-    render(<PreferenceVisualPanel creatingTheme={false} onCreatingThemeChange={() => {}} />);
+    render(<PreferenceVisualPanel />);
     fireEvent.click(screen.getByRole("button", { name: "新建材质包" }));
     expect(screen.getByText("新建自定义材质包")).toBeTruthy();
     expect(screen.getByTestId("surface-pack-live-preview")).toBeTruthy();

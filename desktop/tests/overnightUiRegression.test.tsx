@@ -325,16 +325,22 @@ describe("过夜全量 UI 缺陷根治回归测试（Sweep A/B/C）", () => {
     useNodeStore.setState({ client: mockClient, activeNodeId: "n1" });
     render(<SettingsPage onConnect={() => {}} />);
 
-    await waitFor(() => expect(screen.getByText("新建通用模型提供商")).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "新建通用模型提供商" })).toBeInTheDocument(),
+    );
     await waitFor(() => expect(screen.getByRole("tab", { name: "模型列表" })).toBeInTheDocument());
     fireEvent.click(screen.getByRole("tab", { name: "模型列表" }));
 
     await waitFor(() => expect(screen.getByText("Nemotron 3.5")).toBeInTheDocument());
     fireEvent.click(screen.getByText("Nemotron 3.5"));
 
-    await waitFor(() => expect(screen.queryByText("新建通用模型提供商")).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "新建通用模型提供商" })).not.toBeInTheDocument(),
+    );
     fireEvent.click(screen.getByRole("button", { name: /返回/ }));
-    await waitFor(() => expect(screen.getByText("新建通用模型提供商")).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "新建通用模型提供商" })).toBeInTheDocument(),
+    );
   });
 
   it("设置路由树严格保持安卓 5 大顶层分组且深度 ≤ 2，通用设置精炼收口为偏好设置与全局配置", () => {
@@ -359,12 +365,9 @@ describe("过夜全量 UI 缺陷根治回归测试（Sweep A/B/C）", () => {
     }
   });
 
-  it("偏好设置内联展示明暗与材质 + 安卓 5 大分层，创建自定义主题在右侧原位展开且零弹窗", async () => {
+  it("偏好设置内联展示明暗与材质 + 安卓 5 大分层，新建主题就近置于自定义主题旁且零弹窗", async () => {
     useNavStore.setState({ settingsSection: "preferences", settingsSubTab: null });
-    const onCreateLabelChange = vi.fn();
-    const { rerender, container } = render(
-      <PreferencesSection createSignal={0} onCreateLabelChange={onCreateLabelChange} />,
-    );
+    const { container } = render(<PreferencesSection />);
 
     for (const label of ["外观", "聊天", "布局", "通用", "调试"]) {
       expect(screen.getByRole("tab", { name: label })).toBeInTheDocument();
@@ -372,16 +375,51 @@ describe("过夜全量 UI 缺陷根治回归测试（Sweep A/B/C）", () => {
     expect(screen.getByText("界面风格")).toBeInTheDocument();
     expect(screen.getByText("外观明暗")).toBeInTheDocument();
     expect(screen.getByText("表面材质包")).toBeInTheDocument();
-    expect(onCreateLabelChange).toHaveBeenCalledWith("新建自定义主题");
 
-    // 触发新建信号 -> 原位展开自定义主题表单，不渲染模态背景层
-    rerender(<PreferencesSection createSignal={1} onCreateLabelChange={onCreateLabelChange} />);
-    await waitFor(() => expect(screen.getByText("新建自定义主题")).toBeInTheDocument());
+    // 顶部分段栏保持纯净，新建主题按钮就近位于自定义主题小节旁
+    const tablist = screen.getAllByRole("tablist")[0];
+    expect(tablist.parentElement?.querySelector("button[aria-label='新建自定义主题']")).toBeNull();
+
+    const createThemeBtn = screen.getByRole("button", { name: "新建自定义主题" });
+    expect(createThemeBtn).toBeInTheDocument();
+    fireEvent.click(createThemeBtn);
+
+    await waitFor(() => expect(screen.getByText("种子颜色（Google M3 HCT）")).toBeInTheDocument());
     expect(container.querySelector(".mio-modal-backdrop")).toBeNull();
-    expect(onCreateLabelChange).toHaveBeenLastCalledWith(null);
 
     fireEvent.click(screen.getByRole("button", { name: "返回外观" }));
     await waitFor(() => expect(screen.queryByText("种子颜色（Google M3 HCT）")).not.toBeInTheDocument());
+  });
+
+  it("设置侧边栏支持一键收折为极简图标窄条，窄条内可直接切换分组与二级页", async () => {
+    useNavStore.setState({ settingsSection: "preferences", settingsSubTab: null });
+    render(<SettingsPage onConnect={() => {}} />);
+
+    const nav = screen.getByRole("navigation", { name: "设置导航" });
+    expect(nav.getAttribute("data-collapsed")).toBe("false");
+
+    fireEvent.click(screen.getByRole("button", { name: "收起设置导航" }));
+    await waitFor(() =>
+      expect(
+        screen.getByRole("navigation", { name: "设置导航" }).getAttribute("data-collapsed"),
+      ).toBe("true"),
+    );
+
+    // 窄条态点击当前分组下的二级图标「全局配置」可直接切换
+    fireEvent.click(screen.getByRole("button", { name: "全局配置" }));
+    await waitFor(() => expect(useNavStore.getState().settingsSection).toBe("global_config"));
+
+    // 窄条态点击其他顶层分组「服务配置」自动进入其首个二级页「服务器节点」
+    fireEvent.click(screen.getByRole("button", { name: "服务配置" }));
+    await waitFor(() => expect(useNavStore.getState().settingsSection).toBe("nodes"));
+
+    // 再次展开回完整树形目录
+    fireEvent.click(screen.getByRole("button", { name: "展开设置导航" }));
+    await waitFor(() =>
+      expect(
+        screen.getByRole("navigation", { name: "设置导航" }).getAttribute("data-collapsed"),
+      ).toBe("false"),
+    );
   });
 
   it("工具集合 4 大分段均在右侧二次分栏（左可选列表 + 右主工作区），零弹窗切换", async () => {

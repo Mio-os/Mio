@@ -129,8 +129,12 @@ export function PreferenceThemeCreatePanel({ onDone }: PreferenceThemeCreatePane
   );
 }
 
-/** 外观设置第 3 层：内置 4 套主题配色 + 已保存自定义 M3 主题。 */
-export function PreferenceThemeCard() {
+interface PreferenceThemeCardProps {
+  onCreateTheme: () => void;
+}
+
+/** 外观设置第 3 层：内置 4 套主题配色 + 已保存自定义 M3 主题（新建入口就近置于自定义主题标题旁）。 */
+export function PreferenceThemeCard({ onCreateTheme }: PreferenceThemeCardProps) {
   const theme = useThemeStore(
     useShallow((s) => ({
       presetId: s.presetId,
@@ -182,8 +186,20 @@ export function PreferenceThemeCard() {
         </div>
 
         <div className="flex flex-col gap-1 border-t border-[var(--mio-hairline)] pt-3">
-          <div className="mb-1 text-[12px] font-medium text-[var(--mio-text-muted)]">
-            自定义主题（{theme.savedCustomThemes.length}）
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[12px] font-medium text-[var(--mio-text-muted)]">
+              自定义主题（{theme.savedCustomThemes.length}）
+            </span>
+            <Button
+              variant="secondary"
+              size="xs"
+              aria-label="新建自定义主题"
+              title="新建自定义主题"
+              onClick={onCreateTheme}
+            >
+              <AppIcons.Add className="h-3 w-3" />
+              <span>新建主题</span>
+            </Button>
           </div>
           {theme.savedCustomThemes.length === 0 ? (
             <EmptyState className="py-5" />

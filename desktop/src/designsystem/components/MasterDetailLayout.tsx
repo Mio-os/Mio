@@ -10,6 +10,11 @@ import { Surface } from "./Surface";
 const MD_LEFT_MIN_W = 176;
 const MD_LEFT_MAX_W = 400;
 
+function compactCreateLabel(label: string): string {
+  if (label.startsWith("安装")) return "安装";
+  return "新建";
+}
+
 export interface MasterDetailLayoutProps {
   /** 左小栏顶部标题（内嵌于左栏顶条，与右侧 `DetailPanelHeader` 顶部基线严格平齐） */
   listTitle: string;
@@ -58,7 +63,7 @@ export function MasterDetailLayout({
   className,
 }: MasterDetailLayoutProps) {
   const [customLeftWidth, setCustomLeftWidth] = useState<number | null>(null);
-  const createAction = useSettingsCreateAction("masterdetail");
+  const createAction = useSettingsCreateAction();
 
   useEffect(() => {
     setCustomLeftWidth(null);
@@ -107,10 +112,10 @@ export function MasterDetailLayout({
       style={style}
       className={`grid grid-cols-1 items-start gap-4 md:grid-cols-[var(--mio-md-left)_minmax(0,1fr)] ${className ?? ""}`}
     >
-      <div className="relative min-w-0 md:sticky md:top-0">
+      <div className="relative min-w-0 md:sticky md:top-[var(--mio-settings-sticky-top,0px)]">
         <Surface as="section" slot="card" radius="lg" className="flex min-w-0 flex-col overflow-hidden">
-          <div className="flex min-h-[42px] items-center justify-between gap-2 border-b border-[var(--mio-hairline)] px-3.5 py-2">
-            <h3 className="m-0 truncate text-[12px] font-semibold tracking-[0.01em] text-[var(--mio-text-muted)]">
+          <div className="flex min-h-[44px] items-center justify-between gap-2 border-b border-[var(--mio-hairline)] px-3.5 py-2">
+            <h3 className="m-0 truncate text-[12.5px] font-semibold tracking-[0.01em] text-[var(--mio-text)]">
               {listTitle}
             </h3>
             {(listTitleAction || createAction) && (
@@ -125,7 +130,7 @@ export function MasterDetailLayout({
                     onClick={createAction.onClick}
                   >
                     <AppIcon name="Add" size="xs" className="h-3 w-3" />
-                    <span>新建</span>
+                    <span>{compactCreateLabel(createAction.label)}</span>
                   </Button>
                 )}
               </div>
@@ -135,7 +140,7 @@ export function MasterDetailLayout({
             <div className="border-b border-[var(--mio-hairline)] px-2.5 py-2">{listTop}</div>
           )}
           <div
-            className={`mio-scroll-hidden flex max-h-[calc(100vh-220px)] flex-col gap-0.5 overflow-y-auto p-2 ${listBodyClassName ?? ""}`}
+            className={`mio-scroll-hidden flex max-h-[calc(100vh-220px-var(--mio-settings-sticky-top,0px))] flex-col gap-0.5 overflow-y-auto p-2 ${listBodyClassName ?? ""}`}
           >
             {listEmpty ? <EmptyState className="py-10" /> : listContent}
           </div>

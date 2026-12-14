@@ -5,6 +5,10 @@ export interface PageStageShellProps {
   children: ReactNode;
   /** 可选额外外层引用（如设置页需要在切分栏时重置滚动位置） */
   scrollRef?: RefObject<HTMLDivElement | null>;
+  /** 滚动区顶部避让样式（默认避让 `--mio-top-bar-inset`） */
+  scrollMarginTopClassName?: string;
+  /** 是否启用顶部 14px 滚动羽化遮罩（含吸顶栏的页面可关闭以免遮罩裁切吸顶条上边） */
+  topFade?: boolean;
   /** 滚动区外层内边距与滚动样式覆写 */
   scrollClassName?: string;
   /** 居中内容列追加样式（默认 `gap-5`） */
@@ -23,6 +27,8 @@ export interface PageStageShellProps {
 export function PageStageShell({
   children,
   scrollRef: externalScrollRef,
+  scrollMarginTopClassName = "mt-[var(--mio-top-bar-inset,54px)]",
+  topFade = true,
   scrollClassName = "pl-7 pr-[22px] pb-8 pt-4",
   contentClassName = "gap-5",
   resizePadClassName = "px-7",
@@ -36,7 +42,7 @@ export function PageStageShell({
     <div ref={stageRef} className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       <div
         ref={effectiveScrollRef}
-        className={`mio-scroll-reserved mio-scroll-top-fade mt-[var(--mio-top-bar-inset,54px)] min-h-0 min-w-0 flex-1 ${scrollClassName}`.trim()}
+        className={`mio-scroll-reserved ${topFade ? "mio-scroll-top-fade" : ""} ${scrollMarginTopClassName} min-h-0 min-w-0 flex-1 ${scrollClassName}`.trim()}
       >
         <div
           className={`mx-auto flex w-full max-w-[var(--mio-page-column)] flex-col ${contentClassName}`.trim()}

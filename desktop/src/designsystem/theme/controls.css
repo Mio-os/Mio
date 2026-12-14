@@ -112,6 +112,9 @@ select.mio-field option {
   .mio-icon-btn:hover:not(:disabled) {
     background: var(--mio-hover-fill-strong);
   }
+  .mio-nav-parent-active:hover:not(:disabled) {
+    filter: brightness(1.04);
+  }
 }
 
 /* 居中弹窗遮罩（走语义遮罩变量，杜绝硬编码 bg-black 与内联 backdrop-blur） */
