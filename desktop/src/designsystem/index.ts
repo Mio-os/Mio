@@ -73,9 +73,19 @@ export {
   M3_VARIANT_OPTIONS,
   generateM3Palette,
   previewM3Swatches,
+  buildM3ChromaticRamp,
   type M3SchemeVariant,
   type SavedCustomTheme,
 } from "./theme/m3Generator";
+
+export {
+  SWATCH_FAN_OFFSETS_PX,
+  getHexLuminance,
+  buildPresetSwatchDeck,
+  buildM3SwatchDeck,
+  type ThemeSwatchLayer,
+  type ThemeSwatchDeck,
+} from "./theme/swatchDeck";
 
 export {
   FONT_FAMILY_PRESETS,
