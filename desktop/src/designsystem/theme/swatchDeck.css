@@ -1,13 +1,31 @@
 /* 桌面端主题配色：3:4 竖版 7 层等弧胶囊实体色卡 + 迷你单渐变墨水色卡 */
 
-/* 锁死单卡最大宽度，防止在宽屏设置列下被拉伸变扁；常规 PC 窗口 4 卡自然成行 */
+/* 容器查询宿主：常规 PC 宽度下 5 张内置色卡刚好 1 排等分铺满、右侧零留白，窄窗自动折 3 列 / 2 列 */
+.mio-swatch-grid-host {
+  container-type: inline-size;
+  width: 100%;
+}
+
 .mio-swatch-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 196px), 236px));
-  gap: 16px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
+}
+
+@container (max-width: 739px) {
+  .mio-swatch-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 479px) {
+  .mio-swatch-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .mio-swatch-card {
+  container-type: inline-size;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -17,7 +35,7 @@
   overflow: hidden;
   border-radius: var(--mio-radius-lg);
   border: 1px solid rgba(255, 255, 255, 0.11);
-  padding: 24px 12px 18px;
+  padding: 10cqi 5.5cqi 7.5cqi;
   cursor: pointer;
   min-width: 0;
   box-shadow: 0 6px 20px -6px rgba(0, 0, 0, 0.22);
@@ -44,16 +62,14 @@
   justify-content: center;
 }
 
-/* 7 片完全等高、等圆角半径的胶囊卡片（宽约外卡 56%，左右对称留白约各占余幅一半） */
+/* 7 片等高、等圆角半径胶囊卡片：全部按卡片宽度 cqi 等比例缩放，一排 5 张与大屏均保黄金比例 */
 .mio-swatch-pill {
   position: relative;
   display: flex;
   align-items: flex-start;
   width: 56%;
-  min-width: 108px;
-  max-width: 148px;
-  height: 44px;
-  padding: 5.5px 10px 0 18px;
+  height: 19.5cqi;
+  padding: 2.5cqi 4cqi 0 8.5cqi;
   border-radius: 9999px;
   transition: transform 240ms var(--mio-ease-out);
   box-shadow:
@@ -64,7 +80,7 @@
 }
 
 .mio-swatch-pill:not(:first-child) {
-  margin-top: -21px;
+  margin-top: -9.5cqi;
 }
 
 .mio-swatch-pill:first-child {
@@ -82,9 +98,9 @@
 
 .mio-swatch-hex {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 9.5px;
+  font-size: clamp(7.5px, 4.3cqi, 10px);
   line-height: 1;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.035em;
   font-weight: 500;
   opacity: 0.78;
   transition: opacity 180ms ease;
@@ -93,12 +109,12 @@
 }
 
 .mio-swatch-signature {
-  margin-top: 12px;
+  margin-top: 4cqi;
   display: flex;
   width: 100%;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 2.5cqi;
   color: var(--mio-swatch-idle-wordmark);
   opacity: 0.48;
   transition:
@@ -119,7 +135,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  padding: 0 6px;
+  padding: 0 3cqi;
   font-family:
     "Edwardian Script ITC",
     "Snell Roundhand",
@@ -135,7 +151,7 @@
     serif;
   font-style: italic;
   font-weight: 400;
-  font-size: 34px;
+  font-size: clamp(22px, 15.5cqi, 36px);
   line-height: 0.96;
   letter-spacing: 0.02em;
   text-shadow: 0 1px 6px rgba(0, 0, 0, 0.24);
@@ -144,7 +160,7 @@
 
 .mio-swatch-wordmark[data-cjk="true"] {
   font-style: normal;
-  font-size: 19px;
+  font-size: clamp(14px, 8.6cqi, 20px);
   line-height: 1.24;
   letter-spacing: 0.12em;
 }
