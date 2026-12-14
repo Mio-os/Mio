@@ -4,9 +4,11 @@ use crate::creation_http::{
     fetch_gemini_voices, generate_advanced_image_http, replicate_gemini_voice_http,
     verify_comfy_node_classes,
 };
+use crate::creation_profile_io::{
+    encode_flat_media_profile, load_image_profiles_from_db, load_video_profiles_from_db,
+};
 use crate::creation_workers::{
-    decrypt_profile_value, encrypt_profile_value, save_comfy_meta, spawn_comfy_job_worker,
-    spawn_video_worker, ComfyWorkerDeps, VideoWorkerDeps,
+    save_comfy_meta, spawn_comfy_job_worker, spawn_video_worker, ComfyWorkerDeps, VideoWorkerDeps,
 };
 use crate::media::MediaStore;
 use crate::r2_media::R2MediaStore;
@@ -65,9 +67,9 @@ impl CreationProfileStore {
         let root = data_dir.join("creation");
         let videos_dir = root.join("videos");
         let _ = fs::create_dir_all(&videos_dir);
-        let voice_profiles = load_db_profiles_decrypted::<Value>(&db, "VOICE");
-        let image_profiles = load_db_profiles_decrypted::<AdvancedImageAccessDto>(&db, "IMAGE");
-        let video_profiles = load_db_profiles_decrypted::<VideoAccessDto>(&db, "VIDEO");
+        let voice_profiles = db.list_voice_profiles().unwrap_or_default();
+        let image_profiles = load_image_profiles_from_db(&db);
+        let video_profiles = load_video_profiles_from_db(&db);
         let video_tasks = db.list_video_tasks().unwrap_or_default();
         Self {
             voice_profiles: Arc::new(Mutex::new(voice_profiles)),
@@ -95,27 +97,12 @@ impl CreationProfileStore {
     }
 
     pub fn save_voice_profiles(&self, profiles: Vec<Value>) -> Result<(), String> {
-        let cipher = self.db.cipher();
-        let items: Vec<(String, String)> = profiles
-            .iter()
-            .enumerate()
-            .map(|(idx, v)| {
-                let raw_id = profile_id(v);
-                let id = if raw_id.is_empty() {
-                    format!("voice_{idx}")
-                } else {
-                    format!("voice:{raw_id}")
-                };
-                let mut enc = v.clone();
-                encrypt_profile_value(cipher, &mut enc);
-                (id, serde_json::to_string(&enc).unwrap_or_else(|_| "{}".into()))
-            })
-            .collect();
         self.db
-            .replace_media_profiles_of_kind("VOICE", &items)
+            .replace_voice_profiles(&profiles)
             .map_err(|e| e.to_string())?;
+        let reloaded = self.db.list_voice_profiles().unwrap_or(profiles);
         let mut g = self.voice_profiles.lock().unwrap();
-        *g = profiles;
+        *g = reloaded;
         Ok(())
     }
 
@@ -209,9 +196,7 @@ impl CreationProfileStore {
 
     pub fn save_image_profile(&self, access: AdvancedImageAccessDto) -> Result<(), String> {
         let id = profile_id(&access.profile);
-        let mut enc_val = serde_json::to_value(&access).map_err(|e| e.to_string())?;
-        encrypt_profile_value(self.db.cipher(), &mut enc_val);
-        let payload = serde_json::to_string(&enc_val).map_err(|e| e.to_string())?;
+        let payload = encode_flat_media_profile(&self.db, &access.profile, &access.api_key)?;
         self.db
             .upsert_media_profile(&id, "IMAGE", &payload)
             .map_err(|e| e.to_string())?;
@@ -521,9 +506,7 @@ impl CreationProfileStore {
 
     pub fn save_video_profile(&self, access: VideoAccessDto) -> Result<(), String> {
         let id = profile_id(&access.profile);
-        let mut enc_val = serde_json::to_value(&access).map_err(|e| e.to_string())?;
-        encrypt_profile_value(self.db.cipher(), &mut enc_val);
-        let payload = serde_json::to_string(&enc_val).map_err(|e| e.to_string())?;
+        let payload = encode_flat_media_profile(&self.db, &access.profile, &access.api_key)?;
         self.db
             .upsert_media_profile(&id, "VIDEO", &payload)
             .map_err(|e| e.to_string())?;
@@ -738,19 +721,6 @@ fn profile_id(v: &Value) -> String {
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_string()
-}
-
-fn load_db_profiles_decrypted<T: serde::de::DeserializeOwned>(db: &MioDb, kind: &str) -> Vec<T> {
-    let cipher = db.cipher();
-    db.list_media_profiles(kind)
-        .unwrap_or_default()
-        .into_iter()
-        .filter_map(|(_, payload)| {
-            let mut val: Value = serde_json::from_str(&payload).ok()?;
-            decrypt_profile_value(cipher, &mut val);
-            serde_json::from_value::<T>(val).ok()
-        })
-        .collect()
 }
 
 fn load_json<T: serde::de::DeserializeOwned + Default>(path: &Path) -> T {

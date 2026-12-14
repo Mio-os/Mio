@@ -9,6 +9,7 @@ pub mod schema;
 mod sessions_db;
 mod stats;
 mod tools;
+mod voice_profiles_db;
 
 pub use cipher::{ApiKeyCipher, KeyProtector};
 pub use schema::{ROOM_IDENTITY_HASH, ROOM_SCHEMA_VERSION};
@@ -506,6 +507,12 @@ impl MioDb {
         items: &[(String, String)],
     ) -> Result<(), DbError> {
         self.with_conn(|c| extras::replace_media_profiles_of_kind(c, kind, items))
+    }
+    pub fn list_voice_profiles(&self) -> Result<Vec<serde_json::Value>, DbError> {
+        self.with_conn(|c| voice_profiles_db::list_voice_profiles(c, &self.cipher))
+    }
+    pub fn replace_voice_profiles(&self, profiles: &[serde_json::Value]) -> Result<(), DbError> {
+        self.with_conn(|c| voice_profiles_db::replace_voice_profiles(c, &self.cipher, profiles))
     }
     pub fn list_video_tasks(&self) -> Result<Vec<VideoTaskDto>, DbError> {
         self.with_conn(extras::list_video_tasks)

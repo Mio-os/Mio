@@ -26,7 +26,35 @@ pub fn list_automation_tasks(conn: &Connection) -> Result<Vec<AutomationTask>, D
 }
 
 pub fn upsert_automation_task(conn: &Connection, task: &AutomationTask) -> Result<(), DbError> {
-    let triggers_json = serde_json::to_string(&task.triggers).unwrap_or_else(|_| "[]".into());
+    // 严格对齐 JVM AutomationTaskSettings.kt：triggers_json 存完整 TaskSettings 对象，
+    // agent_config (scope='AUTOMATION') 只存扁平 overrides_json，baseline_json / baseline_source_json 恒 NULL。
+    let mut settings_obj = serde_json::Map::new();
+    settings_obj.insert(
+        "triggers".into(),
+        serde_json::to_value(&task.triggers).unwrap_or_else(|_| Value::Array(Vec::new())),
+    );
+    settings_obj.insert(
+        "action".into(),
+        serde_json::to_value(task.action).unwrap_or_else(|_| Value::String("PROMPT".into())),
+    );
+    settings_obj.insert(
+        "position".into(),
+        serde_json::to_value(task.position)
+            .unwrap_or_else(|_| Value::String("AFTER_REPLY".into())),
+    );
+    settings_obj.insert("returnResult".into(), Value::Bool(task.return_result));
+    if let Some(ref recipe) = task.recipe {
+        settings_obj.insert("recipe".into(), recipe.clone());
+        settings_obj.insert("version".into(), Value::Number(3.into()));
+    } else {
+        settings_obj.insert("version".into(), Value::Number(1.into()));
+    }
+    settings_obj.insert("prompt".into(), Value::String(task.prompt.clone()));
+    if let Some(ref cancel_id) = task.cancel_on_job_id {
+        settings_obj.insert("cancelOnJobId".into(), Value::String(cancel_id.clone()));
+    }
+    let triggers_json = serde_json::to_string(&Value::Object(settings_obj))
+        .unwrap_or_else(|_| r#"{"triggers":[]}"#.into());
     let kind_str = match task.kind {
         AutomationKind::System => "SYSTEM",
         AutomationKind::User => "USER",
@@ -36,23 +64,8 @@ pub fn upsert_automation_task(conn: &Connection, task: &AutomationTask) -> Resul
         ExecutionKind::Child => "CHILD",
         ExecutionKind::Inject => "INJECT",
     };
-    let meta = serde_json::json!({
-        "modelId": task.model_id,
-        "presetId": task.preset_id,
-        "toolGroups": task.tool_groups,
-        "action": task.action,
-        "position": task.position,
-        "returnResult": task.return_result,
-        "presetBindingRequired": task.preset_binding_required,
-        "resolvedConfig": task.resolved_config,
-        "scopeAvailable": task.scope_available,
-        "recipe": task.recipe,
-        "prompt": task.prompt,
-        "cancelOnJobId": task.cancel_on_job_id,
-    });
-    let overrides_json = serde_json::to_string(&task.binding_overrides)
-        .unwrap_or_else(|_| "{\"fields\":{}}".into());
-    let baseline_json = serde_json::to_string(&meta).unwrap_or_else(|_| "{}".into());
+    let flat_overrides = unwrap_override_fields(&task.binding_overrides);
+    let overrides_json = serde_json::to_string(&flat_overrides).unwrap_or_else(|_| "{}".into());
 
     let config_base_scope = if task.anchor_type.eq_ignore_ascii_case("SESSION") {
         "SESSION"
@@ -109,15 +122,26 @@ pub fn upsert_automation_task(conn: &Connection, task: &AutomationTask) -> Resul
             task.consecutive_misses,
         ],
     )?;
-    tx.execute(
-        "INSERT INTO agent_config (scope, owner_id, overrides_json, baseline_json, baseline_source_json, updated_at)
-         VALUES ('AUTOMATION', ?1, ?2, ?3, NULL, ?4)
-         ON CONFLICT(scope, owner_id) DO UPDATE SET
-            overrides_json=excluded.overrides_json,
-            baseline_json=excluded.baseline_json,
-            updated_at=excluded.updated_at",
-        params![task.id, overrides_json, baseline_json, task.updated_at],
-    )?;
+    if flat_overrides
+        .as_object()
+        .is_some_and(|m| !m.is_empty())
+    {
+        tx.execute(
+            "INSERT INTO agent_config (scope, owner_id, overrides_json, baseline_json, baseline_source_json, updated_at)
+             VALUES ('AUTOMATION', ?1, ?2, NULL, NULL, ?3)
+             ON CONFLICT(scope, owner_id) DO UPDATE SET
+                overrides_json=excluded.overrides_json,
+                baseline_json=NULL,
+                baseline_source_json=NULL,
+                updated_at=excluded.updated_at",
+            params![task.id, overrides_json, task.updated_at],
+        )?;
+    } else {
+        tx.execute(
+            "DELETE FROM agent_config WHERE scope = 'AUTOMATION' AND owner_id = ?1",
+            params![task.id],
+        )?;
+    }
     tx.commit()?;
     Ok(())
 }
@@ -133,6 +157,23 @@ pub fn delete_automation_task(conn: &Connection, id: &str) -> Result<bool, DbErr
     Ok(n > 0)
 }
 
+fn unwrap_override_fields(raw: &Value) -> Value {
+    if let Some(obj) = raw.as_object() {
+        if obj.len() == 1 {
+            if let Some(inner) = obj.get("fields").filter(|v| v.is_object()) {
+                return inner.clone();
+            }
+        }
+        return Value::Object(obj.clone());
+    }
+    serde_json::json!({})
+}
+
+fn wrap_override_fields(raw: &Value) -> Value {
+    let flat = unwrap_override_fields(raw);
+    serde_json::json!({ "fields": flat })
+}
+
 fn map_automation_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<AutomationTask> {
     let kind_raw: String = r.get(2)?;
     let triggers_raw: String = r.get(4)?;
@@ -140,10 +181,26 @@ fn map_automation_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<AutomationTask>
     let overrides_raw: String = r.get(16)?;
     let meta_raw: String = r.get(17)?;
 
-    let triggers: Vec<AutomationTrigger> = serde_json::from_str(&triggers_raw).unwrap_or_default();
-    let binding_overrides: Value = serde_json::from_str(&overrides_raw)
-        .unwrap_or_else(|_| serde_json::json!({ "fields": {} }));
-    let meta: Value = serde_json::from_str(&meta_raw).unwrap_or_else(|_| serde_json::json!({}));
+    let parsed_triggers = serde_json::from_str::<Value>(&triggers_raw).unwrap_or(Value::Null);
+    let legacy_meta: Value =
+        serde_json::from_str(&meta_raw).unwrap_or_else(|_| serde_json::json!({}));
+    // 同时兼容 JVM/新 Rust 的 TaskSettings 对象格式与旧版 Rust 裸数组格式
+    let (triggers, settings_src) = if parsed_triggers.is_object() {
+        let list = parsed_triggers
+            .get("triggers")
+            .and_then(|v| serde_json::from_value::<Vec<AutomationTrigger>>(v.clone()).ok())
+            .unwrap_or_default();
+        (list, &parsed_triggers)
+    } else {
+        let list = serde_json::from_value::<Vec<AutomationTrigger>>(parsed_triggers)
+            .unwrap_or_default();
+        (list, &legacy_meta)
+    };
+
+    let raw_overrides: Value =
+        serde_json::from_str(&overrides_raw).unwrap_or_else(|_| serde_json::json!({}));
+    let flat_overrides = unwrap_override_fields(&raw_overrides);
+    let binding_overrides = wrap_override_fields(&flat_overrides);
 
     let kind = if kind_raw.eq_ignore_ascii_case("SYSTEM") {
         AutomationKind::System
@@ -155,18 +212,33 @@ fn map_automation_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<AutomationTask>
         "INJECT" => ExecutionKind::Inject,
         _ => ExecutionKind::Child,
     };
-    let action = meta
+    let action = settings_src
         .get("action")
+        .or_else(|| legacy_meta.get("action"))
         .and_then(|v| serde_json::from_value::<AutomationAction>(v.clone()).ok())
         .unwrap_or_default();
-    let position = meta
+    let position = settings_src
         .get("position")
+        .or_else(|| legacy_meta.get("position"))
         .and_then(|v| serde_json::from_value::<AutomationPosition>(v.clone()).ok())
         .unwrap_or_default();
-    let tool_groups = meta
-        .get("toolGroups")
+    let tool_groups = flat_overrides
+        .get("localTools")
+        .or_else(|| legacy_meta.get("toolGroups"))
         .and_then(|v| serde_json::from_value::<Vec<String>>(v.clone()).ok())
         .unwrap_or_default();
+    let model_id = flat_overrides
+        .get("chatModelId")
+        .and_then(Value::as_str)
+        .or_else(|| legacy_meta.get("modelId").and_then(Value::as_str))
+        .unwrap_or("")
+        .to_string();
+    let preset_id = flat_overrides
+        .get("presetId")
+        .and_then(Value::as_str)
+        .or_else(|| legacy_meta.get("presetId").and_then(Value::as_str))
+        .unwrap_or("")
+        .to_string();
 
     Ok(AutomationTask {
         id: r.get(0)?,
@@ -177,16 +249,8 @@ fn map_automation_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<AutomationTask>
         anchor_type: r.get(5)?,
         anchor_id: r.get(6)?,
         execution,
-        model_id: meta
-            .get("modelId")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string(),
-        preset_id: meta
-            .get("presetId")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string(),
+        model_id,
+        preset_id,
         tool_groups,
         recurring: r.get::<_, i64>(8)? != 0,
         max_runs: r.get(9)?,
@@ -198,28 +262,38 @@ fn map_automation_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<AutomationTask>
         consecutive_misses: r.get(15)?,
         action,
         position,
-        return_result: meta
+        return_result: settings_src
             .get("returnResult")
+            .or_else(|| legacy_meta.get("returnResult"))
             .and_then(Value::as_bool)
             .unwrap_or(false),
-        preset_binding_required: meta
+        preset_binding_required: legacy_meta
             .get("presetBindingRequired")
             .and_then(Value::as_bool)
             .unwrap_or(false),
         binding_overrides,
-        resolved_config: meta.get("resolvedConfig").filter(|v| !v.is_null()).cloned(),
-        scope_available: meta
+        resolved_config: legacy_meta
+            .get("resolvedConfig")
+            .filter(|v| !v.is_null())
+            .cloned(),
+        scope_available: legacy_meta
             .get("scopeAvailable")
             .and_then(Value::as_bool)
             .unwrap_or(true),
-        recipe: meta.get("recipe").filter(|v| !v.is_null()).cloned(),
-        prompt: meta
+        recipe: settings_src
+            .get("recipe")
+            .or_else(|| legacy_meta.get("recipe"))
+            .filter(|v| !v.is_null())
+            .cloned(),
+        prompt: settings_src
             .get("prompt")
+            .or_else(|| legacy_meta.get("prompt"))
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_string(),
-        cancel_on_job_id: meta
+        cancel_on_job_id: settings_src
             .get("cancelOnJobId")
+            .or_else(|| legacy_meta.get("cancelOnJobId"))
             .and_then(Value::as_str)
             .map(ToString::to_string),
     })
@@ -459,7 +533,16 @@ pub fn save_run_terminal(
     conn: &Connection,
     run: &mio_model::RunViewDto,
 ) -> Result<(), DbError> {
-    let payload = serde_json::to_string(run).unwrap_or_else(|_| "{}".into());
+    // 严格对齐 JVM KernelRunRecordWire：payload 必须携带 turn / step，确保切回 JVM 时 FileKernelStore 零崩溃。
+    let mut obj = serde_json::to_value(run)
+        .ok()
+        .and_then(|v| v.as_object().cloned())
+        .unwrap_or_default();
+    obj.entry("turn".to_string())
+        .or_insert_with(|| Value::Number(0.into()));
+    obj.entry("step".to_string())
+        .or_insert_with(|| Value::Number(0.into()));
+    let payload = serde_json::to_string(&Value::Object(obj)).unwrap_or_else(|_| "{}".into());
     conn.execute(
         "INSERT INTO run_terminal (run_id, session_id, state, payload)
          VALUES (?1, ?2, ?3, ?4)

@@ -44,7 +44,23 @@ fun databaseCoreModule(
         mioBuilder()
             .setDriver(driver)
             .setQueryCoroutineContext(Dispatchers.IO)
-            .addCallback(standardPragmaCallback(onOpenLog = onOpenLog, onDestructiveLog = onDestructiveLog))
+            .addCallback(
+                standardPragmaCallback(
+                    onOpenLog = { conn ->
+                        // 幂等清理旧版 Rust 误写入的空对象占位（'{}'），防止切回 JVM 时反序列化 BaselineSource 崩溃
+                        conn.prepare(
+                            "UPDATE agent_config SET baseline_json = NULL, baseline_source_json = NULL " +
+                                "WHERE baseline_json = '{}' AND (baseline_source_json IS NULL OR baseline_source_json = '{}')",
+                        ).use { it.step() }
+                        conn.prepare(
+                            "UPDATE agent_config SET baseline_json = NULL " +
+                                "WHERE scope = 'AUTOMATION' AND baseline_source_json IS NULL",
+                        ).use { it.step() }
+                        onOpenLog?.invoke(conn)
+                    },
+                    onDestructiveLog = onDestructiveLog,
+                ),
+            )
             .build()
     }
     single { get<MioDatabase>().providerDao() }

@@ -320,5 +320,18 @@ pub fn ensure_core_schema(conn: &Connection) -> Result<(), DbError> {
         )?;
         conn.execute_batch(&format!("PRAGMA user_version = {ROOM_SCHEMA_VERSION};"))?;
     }
+    // 幂等修复旧版 Rust 误写入 agent_config 的空对象占位（'{}'），恢复为 JVM 约定的 NULL 语义
+    let _ = conn.execute(
+        "UPDATE agent_config
+         SET baseline_json = NULL, baseline_source_json = NULL
+         WHERE baseline_json = '{}' AND (baseline_source_json IS NULL OR baseline_source_json = '{}')",
+        [],
+    );
+    let _ = conn.execute(
+        "UPDATE agent_config
+         SET baseline_json = NULL
+         WHERE scope = 'AUTOMATION' AND baseline_source_json IS NULL",
+        [],
+    );
     Ok(())
 }

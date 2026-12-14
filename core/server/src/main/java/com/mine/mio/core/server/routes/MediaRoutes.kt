@@ -214,8 +214,8 @@ internal fun Route.installMediaRoutes(
 private fun buildSignedMediaPath(auth: ServerAuth, ref: String): SignedMediaUrlDto {
     val exp = (System.currentTimeMillis() / 1000L) + MEDIA_SIGN_TTL_SEC
     val sig = auth.signMediaToken(ref, exp)
-    val encodedRef = URLEncoder.encode(ref, Charsets.UTF_8)
-    val encodedSig = URLEncoder.encode(sig, Charsets.UTF_8)
+    val encodedRef = URLEncoder.encode(ref, "UTF-8")
+    val encodedSig = URLEncoder.encode(sig, "UTF-8")
     return SignedMediaUrlDto(
         path = "${ServerProtocol.API_PREFIX}/media/content?ref=$encodedRef&sig=$encodedSig",
         expiresAtEpochSec = exp,

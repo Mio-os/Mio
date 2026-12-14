@@ -9,6 +9,7 @@ pub mod compressor;
 pub mod context_view_tools;
 pub mod creation;
 pub mod creation_http;
+mod creation_profile_io;
 pub mod creation_profiles;
 pub mod creation_workers;
 pub mod job_goal_tools;

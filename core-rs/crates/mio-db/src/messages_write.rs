@@ -282,20 +282,62 @@ pub fn edit_message(
         return Ok(None);
     };
     let tx = conn.unchecked_transaction()?;
+    let max_version: i32 = tx
+        .query_row(
+            "SELECT COALESCE(MAX(version_index), -1) FROM message WHERE slot_id = ?1",
+            params![row.slot_id],
+            |r| r.get(0),
+        )?;
+    let next_version = max_version + 1;
+    let new_id = uuid::Uuid::new_v4().to_string();
+    let now = now_ms();
     let preview = ChatMessagePart::preview_text(parts);
     tx.execute(
-        "UPDATE message SET preview = ?1 WHERE id = ?2",
-        params![preview, message_id],
+        "UPDATE message SET is_selected = 0 WHERE slot_id = ?1",
+        params![row.slot_id],
     )?;
-    persist_parts(&tx, message_id, parts, blob_store)?;
+    tx.execute(
+        "INSERT INTO message (id, session_id, role, slot_id, slot_order, version_index, is_selected,
+                              preview, source, receipt_placement, model_id, created_at, finished_at, stats_json)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1, ?7, ?8, NULL, ?9, ?10, NULL, '')",
+        params![
+            new_id,
+            row.session_id,
+            row.role,
+            row.slot_id,
+            row.slot_order,
+            next_version,
+            preview,
+            row.source,
+            row.model_id,
+            now,
+        ],
+    )?;
+    persist_parts(&tx, &new_id, parts, blob_store)?;
     tx.execute(
         "UPDATE session SET updated_at = ?1 WHERE id = ?2",
-        params![now_ms(), row.session_id],
+        params![now, row.session_id],
     )?;
     tx.commit()?;
+    let created = MessageRow {
+        id: new_id.clone(),
+        session_id: row.session_id,
+        role: row.role,
+        slot_id: row.slot_id,
+        slot_order: row.slot_order,
+        version_index: next_version,
+        is_selected: true,
+        preview,
+        source: row.source,
+        receipt_placement: None,
+        model_id: row.model_id,
+        created_at: now,
+        finished_at: None,
+        stats_json: String::new(),
+    };
     let mut map = HashMap::new();
-    map.insert(message_id.to_string(), parts.to_vec());
-    Ok(Some(row_to_domain(row, &map)))
+    map.insert(new_id, parts.to_vec());
+    Ok(Some(row_to_domain(created, &map)))
 }
 
 pub fn delete_message(conn: &Connection, message_id: &str) -> Result<(), DbError> {
