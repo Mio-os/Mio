@@ -23,6 +23,7 @@ pub fn workenv_routes() -> Router<Arc<AppState>> {
         )
         // Skills
         .route("/skills", get(list_skills).post(create_skill))
+        .route("/skills/catalog", get(list_unified_skill_catalog))
         .route("/skills/bundled", get(list_bundled_skills))
         .route("/skills/bundled/{id}", get(read_bundled_skill))
         .route("/skills/{name}", delete(delete_skill))
@@ -158,6 +159,10 @@ async fn create_skill(
         }
         Err(e) => bad_request(e),
     }
+}
+
+async fn list_unified_skill_catalog(State(state): State<Arc<AppState>>) -> Response {
+    Json(state.kernel.unified_skill_catalog()).into_response()
 }
 
 async fn delete_skill(

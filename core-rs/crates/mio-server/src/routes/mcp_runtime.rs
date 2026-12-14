@@ -8,8 +8,10 @@ use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use mio_model::{
     error_codes, invalidate_scopes, ApiError, BoolResponseDto, IdListDto, McpCallAppToolDto,
-    McpCallAppToolResponseDto, McpGetPromptRequestDto, McpOAuthCallbackRequestDto,
-    McpOAuthStartRequestDto, McpOAuthStartResponseDto, McpReadResourceDto, McpServerActionDto,
+    McpCallAppToolResponseDto, McpGetPromptRequestDto, McpGetSkillRequestDto,
+    McpListSkillsRequestDto, McpOAuthCallbackRequestDto, McpOAuthStartRequestDto,
+    McpOAuthStartResponseDto, McpReadDirectoryRequestDto, McpReadResourceDto,
+    McpReadSkillFileRequestDto, McpServerActionDto,
 };
 use std::sync::Arc;
 
@@ -22,6 +24,10 @@ pub fn mcp_runtime_routes() -> Router<Arc<AppState>> {
         .route("/mcp-runtime/invalidate/{serverId}", post(mcp_invalidate))
         .route("/mcp-runtime/read-resource", post(mcp_read_resource))
         .route("/mcp-runtime/list-resources", post(mcp_list_resources))
+        .route("/mcp-runtime/read-directory", post(mcp_read_directory))
+        .route("/mcp-runtime/list-skills", post(mcp_list_skills))
+        .route("/mcp-runtime/get-skill", post(mcp_get_skill))
+        .route("/mcp-runtime/read-skill-file", post(mcp_read_skill_file))
         .route("/mcp-runtime/list-prompts", post(mcp_list_prompts))
         .route("/mcp-runtime/get-prompt", post(mcp_get_prompt))
         .route("/mcp-runtime/call-app-tool", post(mcp_call_app_tool))
@@ -125,6 +131,87 @@ async fn mcp_list_resources(
 ) -> Response {
     match state.kernel.mcp_runtime().list_resources(&body.server).await {
         Ok(items) => Json(items).into_response(),
+        Err(e) => (
+            StatusCode::BAD_GATEWAY,
+            Json(ApiError::new(error_codes::INTERNAL_ERROR, e)),
+        )
+            .into_response(),
+    }
+}
+
+async fn mcp_read_directory(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<McpReadDirectoryRequestDto>,
+) -> Response {
+    match state
+        .kernel
+        .mcp_runtime()
+        .read_directory(&body.server, &body.uri)
+        .await
+    {
+        Ok(items) => Json(items).into_response(),
+        Err(e) => (
+            StatusCode::BAD_GATEWAY,
+            Json(ApiError::new(error_codes::INTERNAL_ERROR, e)),
+        )
+            .into_response(),
+    }
+}
+
+async fn mcp_list_skills(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<McpListSkillsRequestDto>,
+) -> Response {
+    match state
+        .kernel
+        .mcp_runtime()
+        .list_skills(&body.server, body.cursor.as_deref())
+        .await
+    {
+        Ok(page) => {
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::MCP_RUNTIME, Some(body.server.id));
+            Json(page).into_response()
+        }
+        Err(e) => (
+            StatusCode::BAD_GATEWAY,
+            Json(ApiError::new(error_codes::INTERNAL_ERROR, e)),
+        )
+            .into_response(),
+    }
+}
+
+async fn mcp_get_skill(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<McpGetSkillRequestDto>,
+) -> Response {
+    match state
+        .kernel
+        .mcp_runtime()
+        .get_skill(&body.server, &body.uri)
+        .await
+    {
+        Ok(item) => Json(item).into_response(),
+        Err(e) => (
+            StatusCode::BAD_GATEWAY,
+            Json(ApiError::new(error_codes::INTERNAL_ERROR, e)),
+        )
+            .into_response(),
+    }
+}
+
+async fn mcp_read_skill_file(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<McpReadSkillFileRequestDto>,
+) -> Response {
+    match state
+        .kernel
+        .mcp_runtime()
+        .read_skill_file_verified(&body.server, &body.uri, body.expected_sha256.as_deref())
+        .await
+    {
+        Ok(file) => Json(file).into_response(),
         Err(e) => (
             StatusCode::BAD_GATEWAY,
             Json(ApiError::new(error_codes::INTERNAL_ERROR, e)),

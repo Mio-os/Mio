@@ -5,6 +5,7 @@ pub mod agent_tools;
 pub mod appconfig_tools;
 pub mod automation;
 pub mod bootstrap;
+pub mod code_mode_tool;
 pub mod compressor;
 pub mod context_view_tools;
 pub mod creation;
@@ -29,6 +30,7 @@ pub mod r2_media;
 pub mod runner;
 pub mod schedule_tools;
 pub mod subagent;
+pub mod unified_skills;
 pub mod video_vercel_tools;
 pub mod workspace_hooks;
 
@@ -62,9 +64,9 @@ use mio_session::SessionTraceStore;
 use mio_tools::{
     build_default_registry_with_observer, register_browser_tools, register_device_tools,
     register_google_tools_with_observer, register_vertical_search_tools_with_observer,
-    InteractionHub, McpClient, PlatformAdapters, ProcessManager, SearchToolsTool, SkillListTool,
-    SkillStore, SkillTool, ToolDescriptionStore, ToolRegistry, ToolRevealRegistry, WebSearchStore,
-    WebSearchTool, WorkEnvStore, WorkspaceStore,
+    InteractionHub, McpClient, PlatformAdapters, ProcessManager, SearchToolsTool, SkillStore,
+    ToolDescriptionStore, ToolRegistry, ToolRevealRegistry, WebSearchStore, WebSearchTool,
+    WorkEnvStore, WorkspaceStore,
 };
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -426,32 +428,23 @@ impl AgentKernel {
             tool_reveal.clone(),
         )));
 
-        let reg_weak_for_skill = reg_weak.clone();
-        let mcp_for_skill = mcp_runtime.clone();
-        registry.register(Arc::new(SkillListTool {
-            store: skills.clone(),
-        }));
-        registry.register(Arc::new(SkillTool {
-            store: skills.clone(),
-            reveal: tool_reveal.clone(),
-            available_tools: Arc::new(move || {
-                let mut names: Vec<String> = reg_weak_for_skill
-                    .get()
-                    .and_then(Weak::upgrade)
-                    .map(|strong| {
-                        strong
-                            .definitions()
-                            .into_iter()
-                            .map(|d| d.name)
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                for dto in mcp_for_skill.snapshot().cached_tools {
-                    names.push(dto.name);
-                }
-                names
-            }),
-        }));
+        unified_skills::register_unified_skill_tools(
+            &mut registry,
+            skills.clone(),
+            plugins.clone(),
+            mcp_runtime.clone(),
+            tool_reveal.clone(),
+            reg_weak.clone(),
+        );
+        code_mode_tool::register_code_mode_tool(
+            &mut registry,
+            db.clone(),
+            interactions.clone(),
+            plugins.clone(),
+            plugin_runtime.quickjs.clone(),
+            mcp_runtime.clone(),
+            reg_weak.clone(),
+        );
 
         // 零引用环内核升级器：仅持 Weak<ToolRegistry>，供 agent_run / agent_send / agent_interrupt 安全复原 AgentKernel
         let kernel_upgrader: agent_tools::KernelUpgrader = {
@@ -658,6 +651,16 @@ impl AgentKernel {
 
     pub fn skills(&self) -> &Arc<SkillStore> {
         &self.skills
+    }
+
+    /// 导出 4 合 1 统一渐进式技能目录（`local` + `plugin` + `mcp` SEP-2640 + `builtin` 25 工具组）。
+    pub fn unified_skill_catalog(&self) -> Vec<mio_model::UnifiedSkillItemDto> {
+        unified_skills::build_unified_skill_catalog(
+            &self.skills,
+            &self.plugins,
+            &self.mcp_runtime,
+            Some(&self.tools),
+        )
     }
 
     pub fn mcp(&self) -> &Arc<McpClient> {
