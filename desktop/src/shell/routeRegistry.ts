@@ -53,9 +53,9 @@ export interface SettingsRouteNode {
   readonly icon: AppIconName;
   readonly section?: SettingsSectionId;
   readonly requiredCapability?: NodeCapability;
-  /** 顶部是否自带 `SettingsSubTabs` 分段栏（决定 `+ 新建` 主操作挂接位置） */
+  /** 顶部是否自带吸顶 `SettingsSubTabs` 分段栏（用于同步下方主从列表吸顶偏移） */
   readonly hasSubTabs?: boolean;
-  /** 默认右上角 `+` 新建胶囊文案（聚合页可按当前激活子页签动态覆盖） */
+  /** 默认列表头 `+ 新建` / `+ 安装` 语义文案（聚合页可按当前激活子页签动态覆盖，就近呈现于列表头或空态卡） */
   readonly createLabel?: string;
   readonly children?: readonly SettingsRouteNode[];
 }

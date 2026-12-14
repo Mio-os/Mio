@@ -1,21 +1,20 @@
 import type { ReactNode } from "react";
-import { AppIcon } from "../icons/AppIcon";
-import { Button } from "./Button";
-import { SegmentedPill, type SegmentedOption } from "./SegmentedPill";
-import { useSettingsCreateAction } from "./SettingsActionContext";
+import type { SegmentedOption } from "./SegmentedPill";
+import { Surface } from "./Surface";
 
 export interface SettingsSubTabsProps<T extends string> {
   value: T;
   options: readonly SegmentedOption<T>[];
   onChange: (value: T) => void;
-  /** 右侧可选摘要或辅助操作（未传时自动承接设置壳层派发的 `+ 新建` 主操作） */
+  /** 右侧仅用于真正属于整栏全局的摘要或辅助操作（局部卡片/列表新建严禁上浮至此） */
   trailing?: ReactNode;
   className?: string;
 }
 
 /**
- * 设置二级页顶部分段栏（用于偏好设置 5 分层、提供商 5 渠道、提示注入 2 页签、工具集合 4 分段）：
- * 左侧紧凑分段胶囊 + 右侧主操作按钮同排平齐，彻底消灭多余的重复页头大标题。
+ * 设置二级页吸顶胶囊分段栏（用于偏好设置 5 分层、提供商 5 渠道、提示注入 2 页签、工具集合 4 分段）：
+ * - 44px 视觉高度与左侧设置侧栏顶条严格齐平，滚动时平滑吸顶且消费全局 `pill` 材质槽；
+ * - 选中页签采用与左侧导航激活项同源的浮起圆角胶囊语言，右侧保持纯净不杂糅局部新建按钮。
  */
 export function SettingsSubTabs<T extends string>({
   value,
@@ -24,24 +23,48 @@ export function SettingsSubTabs<T extends string>({
   trailing,
   className,
 }: SettingsSubTabsProps<T>) {
-  const createAction = useSettingsCreateAction("subtabs");
-  const rightSlot =
-    trailing || createAction ? (
-      <div className="flex shrink-0 items-center gap-2">
-        {trailing}
-        {createAction && (
-          <Button variant="primary" onClick={createAction.onClick}>
-            <AppIcon name="Add" size="xs" />
-            <span>{createAction.label}</span>
-          </Button>
-        )}
-      </div>
-    ) : null;
-
   return (
-    <div className={`flex flex-wrap items-center justify-between gap-2.5 ${className ?? ""}`}>
-      <SegmentedPill value={value} options={options} onChange={onChange} size="md" />
-      {rightSlot}
+    <div
+      className={`sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2.5 pb-1 ${className ?? ""}`.trim()}
+    >
+      <Surface
+        slot="pill"
+        radius="pill"
+        role="tablist"
+        className="mio-scroll-hidden inline-flex h-[44px] max-w-full items-center gap-1 overflow-x-auto p-[5px]"
+      >
+        {options.map((opt) => {
+          const active = opt.value === value;
+          return (
+            <button
+              key={opt.value}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => onChange(opt.value)}
+              style={active ? { boxShadow: "var(--mio-shadow-nav-child)" } : undefined}
+              className={`inline-flex h-[34px] shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-[12.5px] font-medium ${
+                active
+                  ? "mio-tactile border-[var(--mio-nav-active-border)] bg-[var(--mio-nav-active-bg)] text-[var(--mio-text)]"
+                  : "mio-pressable border-transparent text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
+              }`}
+            >
+              {opt.icon && (
+                <span
+                  className={`inline-flex shrink-0 items-center ${
+                    active ? "text-[var(--mio-accent)]" : "opacity-75"
+                  }`}
+                >
+                  {opt.icon}
+                </span>
+              )}
+              <span>{opt.label}</span>
+            </button>
+          );
+        })}
+      </Surface>
+
+      {trailing && <div className="flex shrink-0 items-center gap-2">{trailing}</div>}
     </div>
   );
 }

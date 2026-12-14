@@ -1,16 +1,10 @@
 import { createContext, useContext, type ReactNode } from "react";
 
 export interface SettingsCreateActionPayload {
-  /** 完整操作文案（用于空态主按钮、分段栏右侧主按钮与悬停提示） */
+  /** 完整操作文案（用于空态主按钮、列表顶栏无障碍标签与悬停提示） */
   label: string;
-  /** 触发新建回调 */
+  /** 触发新建或安装回调 */
   onClick: () => void;
-  /**
-   * 承接位置：
-   * - `subtabs`：由 `SettingsSubTabs` 或页内顶部工具条在右侧承载；
-   * - `masterdetail`：由 `MasterDetailLayout` 在列表顶栏（非空态）或中心空态卡（空态）承载。
-   */
-  target: "subtabs" | "masterdetail";
 }
 
 const SettingsCreateActionContext = createContext<SettingsCreateActionPayload | null>(null);
@@ -29,11 +23,7 @@ export function SettingsCreateActionProvider({
   );
 }
 
-export function useSettingsCreateAction(
-  expectedTarget?: SettingsCreateActionPayload["target"],
-): SettingsCreateActionPayload | null {
-  const ctx = useContext(SettingsCreateActionContext);
-  if (!ctx) return null;
-  if (expectedTarget && ctx.target !== expectedTarget) return null;
-  return ctx;
+/** 由就近承载实体列表的 `MasterDetailLayout` 消费，绝不由整栏顶部分段条截流。 */
+export function useSettingsCreateAction(): SettingsCreateActionPayload | null {
+  return useContext(SettingsCreateActionContext);
 }

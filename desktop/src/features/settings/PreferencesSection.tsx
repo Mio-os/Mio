@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { AppIcons, SettingsSubTabs, type SegmentedOption } from "@/designsystem";
 import { useNavStore } from "@/store/navStore";
 import {
@@ -19,64 +19,29 @@ const PREF_TABS: readonly SegmentedOption<PreferenceTabId>[] = [
   { value: "debug", label: "调试", icon: <AppIcons.Debug className="h-3.5 w-3.5" /> },
 ];
 
-interface PreferencesSectionProps {
-  createSignal: number;
-  onCreateLabelChange?: (label: string | null) => void;
-}
-
 /**
  * 通用设置 · 第二项：偏好设置（严格对齐安卓 5 大分层：外观 / 聊天 / 布局 / 通用 / 调试）。
- * 左侧导航树停在二级，5 大分层在右侧顶部以统一分段栏原地切换，零弹窗。
+ * 顶部分段栏仅承载分层切换，自定义主题与自定义材质包的新建入口就近归位于各自卡片小节旁。
  */
-export function PreferencesSection({
-  createSignal,
-  onCreateLabelChange,
-}: PreferencesSectionProps) {
+export function PreferencesSection() {
   const initialSubTab = useNavStore((s) => s.settingsSubTab);
   const [tab, setTab] = useState<PreferenceTabId>(() =>
     PREF_TABS.some((t) => t.value === initialSubTab)
       ? (initialSubTab as PreferenceTabId)
       : "visual",
   );
-  const [creatingTheme, setCreatingTheme] = useState(false);
-  const lastSignalRef = useRef(createSignal);
 
   useEffect(() => {
     if (initialSubTab && PREF_TABS.some((t) => t.value === initialSubTab)) {
       setTab(initialSubTab as PreferenceTabId);
-      setCreatingTheme(false);
     }
   }, [initialSubTab]);
 
-  useEffect(() => {
-    if (createSignal > lastSignalRef.current && tab === "visual") {
-      setCreatingTheme(true);
-    }
-    lastSignalRef.current = createSignal;
-  }, [createSignal, tab]);
-
-  useEffect(() => {
-    onCreateLabelChange?.(tab === "visual" && !creatingTheme ? "新建自定义主题" : null);
-    return () => onCreateLabelChange?.(null);
-  }, [tab, creatingTheme, onCreateLabelChange]);
-
   return (
     <div className="flex flex-col gap-4">
-      <SettingsSubTabs
-        value={tab}
-        options={PREF_TABS}
-        onChange={(next) => {
-          setTab(next);
-          setCreatingTheme(false);
-        }}
-      />
+      <SettingsSubTabs value={tab} options={PREF_TABS} onChange={setTab} />
 
-      {tab === "visual" && (
-        <PreferenceVisualPanel
-          creatingTheme={creatingTheme}
-          onCreatingThemeChange={setCreatingTheme}
-        />
-      )}
+      {tab === "visual" && <PreferenceVisualPanel />}
       {tab === "chat" && <PreferenceChatPanel />}
       {tab === "layout" && <PreferenceLayoutPanel />}
       {tab === "general" && <PreferenceGeneralPanel />}
