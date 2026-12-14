@@ -1,3 +1,4 @@
+use crate::doom_loop::{DoomLoopAction, DoomLoopDetector};
 use crate::inbox::SessionInbox;
 use crate::ports::{
     AgentLoopError, AgentPorts, AgentRunResult, AgentSessionInfo, AgentStatus, AgentStepResult,
@@ -49,6 +50,7 @@ impl<P: AgentPorts> AgentLoop<P> {
         let mut prefix_len = messages.len();
         let mut prefix_frozen = false;
         let mut defer_steer = false;
+        let mut doom_loop = DoomLoopDetector::new();
 
         loop {
             if cancel.is_cancelled() {
@@ -150,6 +152,23 @@ impl<P: AgentPorts> AgentLoop<P> {
 
             messages.push(assistant_message(&step_result));
             messages.extend(tool_batch.messages);
+
+            match doom_loop.observe_batch(&step_result.tool_calls, &tool_batch.outcomes) {
+                DoomLoopAction::Continue => {}
+                DoomLoopAction::Nudge { reason, prompt } => {
+                    self.ports.on_doom_loop(step, true, &reason).await?;
+                    messages.push(PromptMessage::text("user", prompt));
+                }
+                DoomLoopAction::Break { reason } => {
+                    self.ports.on_doom_loop(step, false, &reason).await?;
+                    let done = AgentRunResult {
+                        status: AgentStatus::DoomLoopTripped,
+                        steps: step,
+                    };
+                    self.ports.finish(&done).await?;
+                    return Ok(done);
+                }
+            }
 
             if let Some(shrunk) = self.ports.before_next_step(step, &messages).await? {
                 messages = shrunk;

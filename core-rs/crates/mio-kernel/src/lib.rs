@@ -712,25 +712,14 @@ impl AgentKernel {
         &self.plugins
     }
 
-    pub fn plugin_runtime(&self) -> &plugin_host::PluginRuntimeBundle {
-        &self.plugin_runtime
+    pub fn plugin_runtime(&self) -> &plugin_host::PluginRuntimeBundle { &self.plugin_runtime }
+    pub fn workspace_hooks(&self) -> &workspace_hooks::WorkspaceHooksManager { &self.plugin_runtime.workspace_hooks }
+    pub fn shadow_checkpoints(&self) -> Option<&mio_tools::ShadowGitCheckpointManager> {
+        self.plugin_runtime.shadow_checkpoints.as_ref()
     }
-
-    pub fn workspace_hooks(&self) -> &workspace_hooks::WorkspaceHooksManager {
-        &self.plugin_runtime.workspace_hooks
-    }
-
-    pub fn reconcile_plugins(&self) {
-        self.plugin_runtime.daemon.reconcile();
-    }
-
-    pub fn stop_plugin(&self, plugin_id: &str) {
-        self.plugin_runtime.daemon.stop_plugin(plugin_id);
-    }
-
-    pub fn restart_plugin(&self, plugin_id: &str) {
-        self.plugin_runtime.daemon.restart_plugin(plugin_id);
-    }
+    pub fn reconcile_plugins(&self) { self.plugin_runtime.daemon.reconcile(); }
+    pub fn stop_plugin(&self, plugin_id: &str) { self.plugin_runtime.daemon.stop_plugin(plugin_id); }
+    pub fn restart_plugin(&self, plugin_id: &str) { self.plugin_runtime.daemon.restart_plugin(plugin_id); }
 
     pub fn events_sender(&self) -> &broadcast::Sender<ServerEvent> {
         &self.events_tx

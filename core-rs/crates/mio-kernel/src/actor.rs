@@ -14,7 +14,8 @@ use mio_model::{
     message_source, ChatMessagePart, PendingMessageDto, RunSource, RunViewDto, ServerEvent,
     SessionSnapshotDto,
 };
-use mio_plugin::{PluginStore, QuickJsPluginRuntime};
+use crate::plugin_host::PluginRuntimeBundle;
+use mio_plugin::PluginStore;
 use mio_session::SessionTraceStore;
 use mio_tools::{
     InteractionHub, SkillStore, ToolDescriptionStore, ToolRegistry, ToolRevealRegistry,
@@ -122,7 +123,7 @@ pub struct SessionActor {
     hooks: AgentHookBus,
     mcp_runtime: McpRuntimeManager,
     plugins: Arc<PluginStore>,
-    quickjs: QuickJsPluginRuntime,
+    plugin_runtime: PluginRuntimeBundle,
     automations: AutomationStore,
     round_auto_tx: mpsc::UnboundedSender<(String, String)>,
     user_profile: UserProfileStore,
@@ -158,7 +159,7 @@ impl SessionActor {
         hooks: AgentHookBus,
         mcp_runtime: McpRuntimeManager,
         plugins: Arc<PluginStore>,
-        quickjs: QuickJsPluginRuntime,
+        plugin_runtime: PluginRuntimeBundle,
         automations: AutomationStore,
         round_auto_tx: mpsc::UnboundedSender<(String, String)>,
         user_profile: UserProfileStore,
@@ -190,7 +191,7 @@ impl SessionActor {
             hooks,
             mcp_runtime,
             plugins,
-            quickjs,
+            plugin_runtime,
             automations,
             round_auto_tx,
             user_profile,
@@ -510,7 +511,7 @@ impl SessionActor {
             hooks: self.hooks.clone(),
             mcp_runtime: self.mcp_runtime.clone(),
             plugins: self.plugins.clone(),
-            quickjs: self.quickjs.clone(),
+            plugin_runtime: self.plugin_runtime.clone(),
             user_profile: self.user_profile.clone(),
         };
         let self_tx = self.self_tx.clone();

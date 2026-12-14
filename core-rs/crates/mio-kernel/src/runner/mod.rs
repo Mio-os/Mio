@@ -23,7 +23,8 @@ use mio_model::{
     flow_modules, flow_phase, flow_ports, invalidate_scopes, message_source, ChatMessagePart,
     GenerationStats, LiveViewDto, ServerEvent, WireTokenUsage,
 };
-use mio_plugin::{PluginStore, QuickJsPluginRuntime};
+use crate::plugin_host::PluginRuntimeBundle;
+use mio_plugin::PluginStore;
 use mio_session::{FlowMeta, SessionTraceStore};
 use mio_tools::{
     InteractionHub, SkillStore, ToolDescriptionStore, ToolRegistry, ToolRevealRegistry,
@@ -98,7 +99,7 @@ pub struct ChatTurnRunner {
     pub hooks: AgentHookBus,
     pub mcp_runtime: McpRuntimeManager,
     pub plugins: Arc<PluginStore>,
-    pub quickjs: QuickJsPluginRuntime,
+    pub plugin_runtime: PluginRuntimeBundle,
     pub user_profile: UserProfileStore,
 }
 
@@ -331,7 +332,8 @@ impl ChatTurnRunner {
             hooks: self.hooks.clone(),
             mcp_runtime: self.mcp_runtime.clone(),
             plugins: self.plugins.clone(),
-            quickjs: self.quickjs.clone(),
+            plugin_runtime: self.plugin_runtime.clone(),
+            turn_checkpoint_taken: std::sync::atomic::AtomicBool::new(false),
             user_profile: self.user_profile.clone(),
             local_tools: resolved.local_tools.clone(),
             knowledge_base_id: resolved.knowledge_base_id.clone(),
@@ -359,12 +361,18 @@ impl ChatTurnRunner {
             Ok(run_result) => {
                 let msg_id = committed_message_id.lock().unwrap().clone();
                 let dur_ms = (now_epoch_ms() - turn_started_ms).max(0);
+                let (reason, cp_status) =
+                    if run_result.status == mio_agent::AgentStatus::DoomLoopTripped {
+                        ("doom_loop_tripped", "DOOM_LOOP_TRIPPED")
+                    } else {
+                        ("completed", "COMPLETED")
+                    };
                 self.trace.record_event_async(
                     session_id.clone(),
                     "turn/end",
                     json!({
                         "runId": run_id,
-                        "reason": "completed",
+                        "reason": reason,
                         "steps": run_result.steps,
                         "durationMs": dur_ms,
                         "messageId": msg_id,
@@ -372,7 +380,7 @@ impl ChatTurnRunner {
                 );
                 self.trace
                     .checkpoints
-                    .mark_terminal(&run_id, "COMPLETED", now_epoch_ms());
+                    .mark_terminal(&run_id, cp_status, now_epoch_ms());
                 self.clear_live_reply(&session_id);
                 let _ = self.events_tx.send(ServerEvent::DisplayEnded {
                     session_id: session_id.clone(),

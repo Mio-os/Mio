@@ -440,7 +440,7 @@ impl AgentKernel {
             self.hooks.clone(),
             self.mcp_runtime.clone(),
             self.plugins.clone(),
-            self.plugin_runtime.quickjs.clone(),
+            self.plugin_runtime.clone(),
             self.automations.clone(),
             self.round_auto_tx.clone(),
             self.user_profile.clone(),

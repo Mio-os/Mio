@@ -4,6 +4,7 @@ pub mod browser_action_tools;
 pub mod browser_helpers;
 pub mod browser_locator;
 pub mod browser_tools;
+pub mod checkpoint;
 pub mod device;
 pub mod device_tools;
 pub mod google_tools;
@@ -28,6 +29,9 @@ pub mod workenv_store;
 pub mod workspace;
 
 pub use browser_tools::register_browser_tools;
+pub use checkpoint::{
+    is_workspace_mutating_tool, CaptureCheckpointRequest, ShadowGitCheckpointManager,
+};
 pub use device::{
     escape_xml_attr, format_device_hits, match_text, text_overlap_score, DeviceAppEntry,
     DeviceBackend, DeviceCapabilities, DeviceElementHit, DeviceFindOutcome, DeviceForegroundApp,

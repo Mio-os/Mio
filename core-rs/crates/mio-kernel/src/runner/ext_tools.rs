@@ -162,7 +162,7 @@ impl DbChatPorts {
         );
         match invoke_plugin_with_tracking(
             &self.plugins,
-            &self.quickjs,
+            &self.plugin_runtime.quickjs,
             &manifest.id,
             &manifest.permissions,
             Path::new(&plugin.dir_path),
@@ -286,5 +286,77 @@ impl DbChatPorts {
                 ToolResult::err(msg)
             }
         }
+    }
+
+    /// 首次遇到工作区写/改/补丁/Shell 工具前，静默拍摄 Shadow-Git 代码快照（每回合最多一次，失败不阻断工具）。
+    pub(super) async fn maybe_capture_turn_checkpoint(&self, step: u32, tool_name: &str) {
+        if !mio_tools::is_workspace_mutating_tool(tool_name) {
+            return;
+        }
+        let Some(mgr) = self.plugin_runtime.shadow_checkpoints.clone() else {
+            return;
+        };
+        if self
+            .turn_checkpoint_taken
+            .swap(true, std::sync::atomic::Ordering::SeqCst)
+        {
+            return;
+        }
+        let req = mio_tools::CaptureCheckpointRequest {
+            session_id: self.spec.session_id.clone(),
+            workspace_id: self
+                .workspace_id
+                .clone()
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or_else(|| "default".to_string()),
+            workspace_root: self.workspace_root.clone(),
+            run_id: Some(self.spec.run_id.clone()),
+            step,
+            trigger_tool: tool_name.to_string(),
+            label: format!("step {step} · before {tool_name}"),
+        };
+        let trace = self.trace.clone();
+        let sid = self.spec.session_id.clone();
+        let run_id = self.spec.run_id.clone();
+        let tool = tool_name.to_string();
+        match tokio::task::spawn_blocking(move || mgr.capture(&req)).await {
+            Ok(Ok(cp)) => {
+                trace.record_event_async(
+                    sid,
+                    "workspace/checkpoint",
+                    serde_json::json!({
+                        "runId": run_id,
+                        "step": step,
+                        "checkpointId": cp.id,
+                        "triggerTool": tool,
+                        "commitHash": cp.commit_hash,
+                        "fileCount": cp.file_count,
+                    }),
+                );
+            }
+            Ok(Err(err)) => {
+                tracing::debug!(error = %err, "Shadow-Git 自动快照跳过");
+            }
+            Err(err) => {
+                tracing::debug!(error = %err, "Shadow-Git 快照线程异常");
+            }
+        }
+    }
+
+    pub(super) fn record_doom_loop(&self, step: u32, nudged_only: bool, reason: &str) {
+        self.trace.record_event_async(
+            self.spec.session_id.clone(),
+            "turn/doom_loop",
+            serde_json::json!({
+                "runId": self.spec.run_id,
+                "step": step,
+                "action": if nudged_only { "nudge" } else { "break" },
+                "reason": reason,
+            }),
+        );
+        self.push_live_phase(
+            if nudged_only { "RETRYING" } else { "DOOM_LOOP_TRIPPED" },
+            Some(reason),
+        );
     }
 }
