@@ -98,3 +98,28 @@ export function previewM3Swatches(
   const light = generateM3Palette(seedHex, false, variant);
   return [light.primary, light.primaryContainer, light.bg, light.secondaryContainer];
 }
+
+/**
+ * 基于 Google M3 HCT 真实主色调色板，返回不含死黑中性底的 7 阶彩色阶（由深到浅），
+ * 供桌面端实体层叠色卡直接展示。
+ */
+export function buildM3ChromaticRamp(
+  seedHex: string,
+  variant: M3SchemeVariant = "tonal_spot",
+): readonly [string, string, string, string, string, string, string] {
+  const safeHex = normalizeHex(seedHex);
+  const hct = Hct.fromInt(argbFromHex(safeHex));
+  const lightScheme = buildScheme(hct, false, variant);
+  const light = generateM3Palette(safeHex, false, variant);
+  const dark = generateM3Palette(safeHex, true, variant);
+  const midPrimary = hexFromArgb(lightScheme.primaryPalette.tone(60)).toUpperCase();
+  return [
+    dark.onPrimary.toUpperCase(),
+    dark.primaryContainer.toUpperCase(),
+    light.primary.toUpperCase(),
+    midPrimary,
+    dark.primary.toUpperCase(),
+    light.primaryContainer.toUpperCase(),
+    light.bg.toUpperCase(),
+  ];
+}

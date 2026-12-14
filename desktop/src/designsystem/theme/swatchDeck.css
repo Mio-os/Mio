@@ -1,0 +1,211 @@
+/* 桌面端主题配色：7 层等弧胶囊实体色卡 + 反向渐变底 + 底部手写艺术字主色高亮 */
+
+.mio-swatch-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  overflow: hidden;
+  border-radius: var(--mio-radius-lg);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  padding: 22px 16px 16px;
+  cursor: pointer;
+  min-width: 0;
+  box-shadow: 0 6px 20px -6px rgba(0, 0, 0, 0.22);
+  transition:
+    transform var(--mio-press-duration, 160ms) var(--mio-ease-out),
+    box-shadow 220ms var(--mio-ease-out);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mio-swatch-card:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.mio-swatch-card:focus-visible {
+  outline: 2px solid var(--mio-accent);
+  outline-offset: 2px;
+}
+
+.mio-swatch-stack {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 7 片完全等高、等圆角半径的胶囊卡片，叠加后呈现一致的实体色扇弧线 */
+.mio-swatch-pill {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  width: 56%;
+  min-width: 122px;
+  max-width: 240px;
+  height: 46px;
+  padding: 5.5px 12px 0 21px;
+  border-radius: 9999px;
+  transition: transform 240ms var(--mio-ease-out);
+  box-shadow:
+    0 -4px 12px rgba(0, 0, 0, 0.19),
+    0 6px 14px rgba(0, 0, 0, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.17);
+  will-change: transform;
+}
+
+.mio-swatch-pill:not(:first-child) {
+  margin-top: -25px;
+}
+
+.mio-swatch-pill:first-child {
+  box-shadow:
+    0 8px 20px rgba(0, 0, 0, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.mio-swatch-pill:last-child {
+  box-shadow:
+    0 -4px 12px rgba(0, 0, 0, 0.16),
+    0 14px 26px rgba(0, 0, 0, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.34);
+}
+
+.mio-swatch-hex {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 9.5px;
+  line-height: 1;
+  letter-spacing: 0.045em;
+  font-weight: 500;
+  opacity: 0.78;
+  transition: opacity 180ms ease;
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.mio-swatch-signature {
+  margin-top: 15px;
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  color: var(--mio-swatch-idle-wordmark);
+  opacity: 0.48;
+  transition:
+    color 200ms ease,
+    opacity 200ms ease,
+    text-shadow 220ms ease,
+    transform 240ms var(--mio-ease-out);
+}
+
+/* 选中态不加外框繁杂装饰，直接用主题主色点亮底部艺术字与四芒星细线 */
+.mio-swatch-card[data-active="true"] .mio-swatch-signature {
+  color: var(--mio-swatch-active-wordmark);
+  opacity: 1;
+}
+
+.mio-swatch-wordmark {
+  max-width: 90%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 6px;
+  font-family:
+    "Edwardian Script ITC",
+    "Snell Roundhand",
+    "French Script MT",
+    "Palace Script MT",
+    "Gabriola",
+    "Apple Chancery",
+    "STKaiti",
+    "KaiTi",
+    "Kaiti SC",
+    "Palatino Linotype",
+    Georgia,
+    serif;
+  font-style: italic;
+  font-weight: 400;
+  font-size: 38px;
+  line-height: 0.96;
+  letter-spacing: 0.02em;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.24);
+  user-select: none;
+}
+
+.mio-swatch-wordmark[data-cjk="true"] {
+  font-style: normal;
+  font-size: 20px;
+  line-height: 1.24;
+  letter-spacing: 0.12em;
+}
+
+.mio-swatch-card[data-active="true"] .mio-swatch-wordmark {
+  text-shadow:
+    0 0 18px color-mix(in srgb, var(--mio-swatch-active-wordmark) 58%, transparent),
+    0 1px 8px rgba(0, 0, 0, 0.34);
+}
+
+.mio-swatch-star-rule {
+  display: flex;
+  width: 42%;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+}
+
+.mio-swatch-star-line {
+  height: 1px;
+  flex: 1;
+}
+
+.mio-swatch-star-line--left {
+  background: linear-gradient(90deg, transparent 0%, currentColor 100%);
+}
+
+.mio-swatch-star-line--right {
+  background: linear-gradient(270deg, transparent 0%, currentColor 100%);
+}
+
+.mio-swatch-delete {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 12;
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.mio-swatch-card-wrap:hover .mio-swatch-delete,
+.mio-swatch-card-wrap:focus-within .mio-swatch-delete {
+  opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mio-swatch-card:hover .mio-swatch-pill {
+    transform: translateY(var(--mio-swatch-fan-y, 0px)) scale(1.016);
+  }
+
+  .mio-swatch-card:hover .mio-swatch-hex {
+    opacity: 1;
+  }
+
+  .mio-swatch-card[data-active="false"]:hover .mio-swatch-signature {
+    opacity: 0.76;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mio-swatch-card,
+  .mio-swatch-pill,
+  .mio-swatch-hex,
+  .mio-swatch-signature,
+  .mio-swatch-delete {
+    transition-duration: 0.01ms !important;
+  }
+  .mio-swatch-card:hover .mio-swatch-pill,
+  .mio-swatch-card:active:not(:disabled) {
+    transform: none !important;
+  }
+}

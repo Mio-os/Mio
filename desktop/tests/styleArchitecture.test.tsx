@@ -2,12 +2,16 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   applyMioThemeToDocument,
+  buildM3SwatchDeck,
+  buildPresetSwatchDeck,
   buildSurfaceMaterialPack,
   composeSurfacePack,
   DEFAULT_STYLE_KIT_ID,
+  getHexLuminance,
   resolveStyleKit,
   resolveSurfaceMaterialPack,
   SURFACE_SLOTS,
+  THEME_PRESET_LIST,
   type StyleKitDefinition,
   type SurfacePackRecipe,
 } from "@/designsystem";
@@ -162,5 +166,43 @@ describe("桌面端三层正交 UI 架构（骨相 StyleKit × 面料 SurfacePac
     useThemeStore.getState().deleteCustomSurfacePack(state.savedCustomSurfacePacks[0].id);
     expect(useThemeStore.getState().savedCustomSurfacePacks).toHaveLength(0);
     expect(useThemeStore.getState().surfacePackId).toBe("glass");
+  });
+
+  it("主题配色 7 层实体层叠色卡具备反向渐变底、自动反色色号与底部主色高亮选中态", () => {
+    for (const preset of THEME_PRESET_LIST) {
+      const deck = buildPresetSwatchDeck(preset);
+      expect(deck.layers).toHaveLength(7);
+      expect(deck.scriptName).toBe(preset.scriptName);
+      expect(deck.activeWordmarkHex).toBe(preset.dark.primary.toUpperCase());
+      // 反向渐变底：顶部浅雾亮度显著高于底部深色基底
+      expect(getHexLuminance(deck.backdropTop)).toBeGreaterThan(
+        getHexLuminance(deck.backdropBottom),
+      );
+      // 最深顶片与最浅底片各自匹配高对比墨色
+      expect(getHexLuminance(deck.layers[0].inkHex)).toBeGreaterThan(0.8);
+      expect(getHexLuminance(deck.layers[6].inkHex)).toBeLessThan(0.45);
+    }
+
+    // 自定义 M3 主题同样输出 7 层彩色阶与反向渐变底
+    const holstDeck = buildM3SwatchDeck("#6D5284", "tonal_spot", "Holst");
+    expect(holstDeck.layers).toHaveLength(7);
+    expect(holstDeck.scriptName).toBe("Holst");
+    expect(getHexLuminance(holstDeck.backdropTop)).toBeGreaterThan(
+      getHexLuminance(holstDeck.backdropBottom),
+    );
+
+    // 交互验证：点击色卡后切换主题并仅通过底部艺术字高亮标记选中态
+    render(<PreferenceVisualPanel />);
+    const claudeBtn = screen.getByRole("button", { name: "Claude" });
+    const macaronBtn = screen.getByRole("button", { name: "Macaron（马卡龙）" });
+
+    expect(claudeBtn.getAttribute("data-active")).toBe("true");
+    expect(macaronBtn.getAttribute("data-active")).toBe("false");
+    expect(within(macaronBtn).getAllByText(/^#[0-9A-F]{6}$/)).toHaveLength(7);
+
+    fireEvent.click(macaronBtn);
+    expect(useThemeStore.getState().presetId).toBe("macaron");
+    expect(macaronBtn.getAttribute("data-active")).toBe("true");
+    expect(claudeBtn.getAttribute("data-active")).toBe("false");
   });
 });

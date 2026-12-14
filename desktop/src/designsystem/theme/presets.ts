@@ -43,6 +43,8 @@ export interface MioPalette {
 export interface ThemePresetDefinition {
   id: ThemePresetId;
   label: string;
+  /** 实体色卡底部英文手写标识（与主题色彩一并构成色板签章） */
+  scriptName: string;
   swatches: [string, string, string, string];
   light: MioPalette;
   dark: MioPalette;
@@ -55,6 +57,7 @@ export const THEME_PRESETS: Record<ThemePresetId, ThemePresetDefinition> = {
   claude: {
     id: "claude",
     label: "Claude",
+    scriptName: "Claude",
     swatches: ["#C96442", "#F7E3D9", "#FAF9F5", "#6F675C"],
     light: {
       bg: "#FAF9F5",
@@ -104,6 +107,7 @@ export const THEME_PRESETS: Record<ThemePresetId, ThemePresetDefinition> = {
   macaron: {
     id: "macaron",
     label: "马卡龙",
+    scriptName: "Macaron",
     swatches: ["#BA4577", "#F8C8DC", "#B5EAD7", "#D8B4E2"],
     light: {
       bg: "#FFF9FB",
@@ -153,6 +157,7 @@ export const THEME_PRESETS: Record<ThemePresetId, ThemePresetDefinition> = {
   pine_ink: {
     id: "pine_ink",
     label: "松烟绿",
+    scriptName: "Pine Ink",
     swatches: ["#2E6F5E", "#D2ECE3", "#F6F9F7", "#4A6375"],
     light: {
       bg: "#F6F9F7",
@@ -202,6 +207,7 @@ export const THEME_PRESETS: Record<ThemePresetId, ThemePresetDefinition> = {
   inkstone: {
     id: "inkstone",
     label: "墨岩",
+    scriptName: "Inkstone",
     swatches: ["#22252A", "#DCE0E7", "#F8F8F9", "#565B64"],
     light: {
       bg: "#F8F8F9",
