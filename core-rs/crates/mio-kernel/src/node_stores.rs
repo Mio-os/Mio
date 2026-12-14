@@ -617,7 +617,7 @@ impl AttachmentDocumentStore {
         let cutoff = now_ms().saturating_sub(keep_younger_than_ms.max(0));
         let mut deleted = 0i32;
         for doc in self.list_documents() {
-            if doc.last_modified >= cutoff {
+            if keep_younger_than_ms > 0 && doc.last_modified >= cutoff {
                 continue;
             }
             let local_path = file_uri_to_path(&doc.url);

@@ -210,6 +210,16 @@ pub fn is_attachment_referenced(conn: &Connection, path: &str) -> Result<bool, D
     Ok(exists != 0)
 }
 
+pub fn get_message_session_id(conn: &Connection, message_id: &str) -> Result<Option<String>, DbError> {
+    conn.query_row(
+        "SELECT session_id FROM message WHERE id = ?1",
+        params![message_id],
+        |r| r.get(0),
+    )
+    .optional()
+    .map_err(Into::into)
+}
+
 // ---- 内部辅助：线性槽位读取与 11 种分片解码 ----
 
 pub(super) fn load_row_by_id(conn: &Connection, id: &str) -> Result<Option<MessageRow>, DbError> {

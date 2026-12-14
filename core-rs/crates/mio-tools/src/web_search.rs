@@ -82,16 +82,21 @@ impl WebSearchStore {
     }
 
     pub fn save(&self, mut svc: WebSearchService) -> Result<WebSearchService, String> {
+        if svc.display_name.trim().is_empty() && svc.tool_name.trim().is_empty() {
+            return Err("INVALID_WEB_SEARCH: 搜索服务名称与工具名不能同时为空".to_string());
+        }
         if svc.id.trim().is_empty() {
             svc.id = uuid::Uuid::new_v4().to_string();
         }
         let mut guard = self.services.lock().expect("web search lock poisoned");
-        if let Some(existing) = guard.iter_mut().find(|s| s.id == svc.id) {
+        let mut next = guard.clone();
+        if let Some(existing) = next.iter_mut().find(|s| s.id == svc.id) {
             *existing = svc.clone();
         } else {
-            guard.push(svc.clone());
+            next.push(svc.clone());
         }
-        self.save_locked(&guard)?;
+        self.save_locked(&next)?;
+        *guard = next;
         Ok(svc)
     }
 
@@ -256,7 +261,12 @@ impl WebSearchStore {
         let url = if conn.instance_url.trim().is_empty() {
             "https://api.exa.ai/search".to_string()
         } else {
-            format!("{}/search", conn.instance_url.trim().trim_end_matches('/'))
+            let trimmed = conn.instance_url.trim().trim_end_matches('/');
+            if trimmed.ends_with("/search") {
+                trimmed.to_string()
+            } else {
+                format!("{trimmed}/search")
+            }
         };
         let resp = self
             .http
@@ -329,7 +339,12 @@ impl WebSearchStore {
         if conn.instance_url.trim().is_empty() {
             return Err("SearXNG 服务未配置 instanceUrl。".to_string());
         }
-        let url = format!("{}/search", conn.instance_url.trim().trim_end_matches('/'));
+        let trimmed = conn.instance_url.trim().trim_end_matches('/');
+        let url = if trimmed.ends_with("/search") {
+            trimmed.to_string()
+        } else {
+            format!("{trimmed}/search")
+        };
         let resp = self
             .http
             .get(&url)

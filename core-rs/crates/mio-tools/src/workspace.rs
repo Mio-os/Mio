@@ -20,12 +20,13 @@ impl WorkspaceStore {
         let default_dir = default_dir.into();
         let _ = fs::create_dir_all(&default_dir);
 
+        let meta_existed = meta_file.exists();
         let mut list: Vec<Workspace> = fs::read_to_string(&meta_file)
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default();
 
-        if list.is_empty() {
+        if !meta_existed && list.is_empty() {
             let now = now_ms();
             list.push(Workspace {
                 id: DEFAULT_WORKSPACE_ID.to_string(),
@@ -99,34 +100,44 @@ impl WorkspaceStore {
     }
 
     pub fn rename(&self, id: &str, name: &str) -> Result<bool, String> {
-        let mut guard = self.lock.lock().expect("workspace lock poisoned");
-        if let Some(ws) = guard.iter_mut().find(|w| w.id == id) {
-            ws.name = name.trim().to_string();
-            ws.updated_at = now_ms();
-            persist_list(&self.meta_file, &guard)?;
-            return Ok(true);
+        let trimmed = name.trim();
+        if trimmed.is_empty() {
+            return Err("工作区名称不能为空".to_string());
         }
-        Ok(false)
+        let mut guard = self.lock.lock().expect("workspace lock poisoned");
+        let Some(idx) = guard.iter().position(|w| w.id == id) else {
+            return Ok(false);
+        };
+        let mut next = guard.clone();
+        next[idx].name = trimmed.to_string();
+        next[idx].updated_at = now_ms();
+        persist_list(&self.meta_file, &next)?;
+        *guard = next;
+        Ok(true)
     }
 
     pub fn update_avatar(&self, id: &str, avatar: &str) -> Result<bool, String> {
         let mut guard = self.lock.lock().expect("workspace lock poisoned");
-        if let Some(ws) = guard.iter_mut().find(|w| w.id == id) {
-            ws.avatar = avatar.to_string();
-            ws.updated_at = now_ms();
-            persist_list(&self.meta_file, &guard)?;
-            return Ok(true);
-        }
-        Ok(false)
+        let Some(idx) = guard.iter().position(|w| w.id == id) else {
+            return Ok(false);
+        };
+        let mut next = guard.clone();
+        next[idx].avatar = avatar.to_string();
+        next[idx].updated_at = now_ms();
+        persist_list(&self.meta_file, &next)?;
+        *guard = next;
+        Ok(true)
     }
 
     /// 仅移除工作区元数据记录，绝不删除宿主机磁盘目录。
     pub fn delete(&self, id: &str) -> Result<bool, String> {
         let mut guard = self.lock.lock().expect("workspace lock poisoned");
-        let before = guard.len();
-        guard.retain(|w| w.id != id);
-        if guard.len() != before {
-            persist_list(&self.meta_file, &guard)?;
+        let mut next = guard.clone();
+        let before = next.len();
+        next.retain(|w| w.id != id);
+        if next.len() != before {
+            persist_list(&self.meta_file, &next)?;
+            *guard = next;
             return Ok(true);
         }
         Ok(false)

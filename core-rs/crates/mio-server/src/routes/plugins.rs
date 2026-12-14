@@ -1,6 +1,6 @@
 //! 插件管理、三档安装围栏、配置与 UI 资产/动作桥路由（1:1 对齐 JVM `OpsAndPluginRoutes.kt`）。
 
-use crate::{internal_error, not_found, AppState};
+use crate::{bad_request, internal_error, not_found, AppState};
 use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
 use axum::http::header::{CONTENT_LENGTH, CONTENT_TYPE};
@@ -80,6 +80,16 @@ async fn install_plugin(
 ) -> Response {
     let store = state.kernel.plugins().clone();
     let mut existing: HashSet<String> = state.kernel.tools().names().into_iter().collect();
+    for p in store.list() {
+        if let Some(m) = p.manifest {
+            for t in m.tools {
+                existing.insert(t.name);
+            }
+        }
+    }
+    for t in state.kernel.mcp_runtime().snapshot().cached_tools {
+        existing.insert(t.name);
+    }
     for name in body.existing_tool_names {
         existing.insert(name);
     }
@@ -193,6 +203,8 @@ async fn set_plugin_config(
                 .invalidate(invalidate_scopes::PLUGINS, Some(id));
             Json(BoolResponseDto { ok: true }).into_response()
         }
+        Err(e) if e.contains("不存在") => not_found(e),
+        Err(e) if e.contains("非法插件 ID") => bad_request(e),
         Err(e) => internal_error(e),
     }
 }

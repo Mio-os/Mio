@@ -52,8 +52,14 @@ async fn automation_config_base(
     State(state): State<Arc<AppState>>,
     Query(q): Query<ConfigBaseQuery>,
 ) -> Response {
-    let anchor_type = q.anchor_type;
-    let anchor_id = q.anchor_id;
+    let anchor_type = q.anchor_type.trim().to_string();
+    let anchor_id = q.anchor_id.trim().to_string();
+    if !anchor_type.is_empty()
+        && !anchor_type.eq_ignore_ascii_case("GLOBAL")
+        && !anchor_type.eq_ignore_ascii_case("SESSION")
+    {
+        return Json(AutomationConfigBaseResponseDto { baseline: None }).into_response();
+    }
     let baseline = state
         .kernel
         .db()
@@ -62,26 +68,36 @@ async fn automation_config_base(
             let mut sources = serde_json::Map::new();
             if let Some(obj) = merged.as_object() {
                 for k in obj.keys() {
-                    sources.insert(k.clone(), serde_json::json!("GLOBAL"));
+                    sources.insert(
+                        k.clone(),
+                        serde_json::json!({ "scope": "GLOBAL", "ownerId": "" }),
+                    );
                 }
             }
-            if anchor_type.eq_ignore_ascii_case("SESSION") && !anchor_id.trim().is_empty() {
+            if anchor_type.eq_ignore_ascii_case("SESSION") {
+                if anchor_id.is_empty() || db.get_session(&anchor_id)?.is_none() {
+                    return Ok(None);
+                }
                 if let Some(sess_cfg) = db.get_session_config(&anchor_id)? {
                     if let (Some(base), Some(ov)) = (merged.as_object_mut(), sess_cfg.as_object()) {
                         for (k, v) in ov {
                             base.insert(k.clone(), v.clone());
-                            sources.insert(k.clone(), serde_json::json!("SESSION"));
+                            sources.insert(
+                                k.clone(),
+                                serde_json::json!({ "scope": "SESSION", "ownerId": anchor_id }),
+                            );
                         }
                     }
                 }
             }
-            Ok(serde_json::json!({
+            Ok(Some(serde_json::json!({
                 "values": merged,
                 "sources": serde_json::Value::Object(sources),
-            }))
+            })))
         })
         .await
-        .ok();
+        .ok()
+        .flatten();
     Json(AutomationConfigBaseResponseDto { baseline }).into_response()
 }
 
@@ -97,17 +113,16 @@ async fn create_automation(
     State(state): State<Arc<AppState>>,
     Json(body): Json<AutomationCreateDto>,
 ) -> Response {
-    let task_id = body.task.id.clone();
     match state
         .kernel
         .automations()
         .create_with_bindings(body.task, body.overrides)
     {
-        Ok(result_name) => {
+        Ok((result_name, created_id)) => {
             if result_name == "CREATED" {
                 state
                     .event_bus
-                    .invalidate(invalidate_scopes::AUTOMATIONS, Some(task_id));
+                    .invalidate(invalidate_scopes::AUTOMATIONS, Some(created_id));
             }
             Json(StringValueDto::some(result_name)).into_response()
         }
@@ -148,12 +163,13 @@ async fn copy_automation(
     Json(body): Json<NameDto>,
 ) -> Response {
     match state.kernel.automations().copy_task(&id, &body.name) {
-        Ok(_) => {
+        Ok(true) => {
             state
                 .event_bus
                 .invalidate(invalidate_scopes::AUTOMATIONS, None);
             Json(BoolResponseDto { ok: true }).into_response()
         }
+        Ok(false) => not_found(format!("Automation '{id}' not found")),
         Err(e) => internal_error(e),
     }
 }
@@ -166,18 +182,24 @@ async fn set_automation_scope(
     if body.anchor_type != "GLOBAL" && body.anchor_type != "SESSION" {
         return bad_request(format!("Unknown anchorType '{}'", body.anchor_type));
     }
+    if state.kernel.automations().get(&id).is_none() {
+        return Json(StringValueDto::some("MISSING_TASK")).into_response();
+    }
     if body.anchor_type == "SESSION" {
         let sid = body.anchor_id.clone();
-        let exists = state
+        let sess = state
             .kernel
             .db()
             .run_blocking(move |db| db.get_session(&sid))
             .await
             .ok()
-            .flatten()
-            .is_some();
-        if !exists {
-            return Json(StringValueDto::some("MISSING_SESSION")).into_response();
+            .flatten();
+        match sess {
+            None => return Json(StringValueDto::some("MISSING_SESSION")).into_response(),
+            Some(s) if s.session_type == mio_model::SessionType::Subagent => {
+                return bad_request("不能将自动化任务锚定到子代理会话");
+            }
+            Some(_) => {}
         }
     }
     match state
@@ -207,12 +229,14 @@ async fn patch_automation_binding(
         .automations()
         .patch_binding_field(&id, &body.field_name, body.values)
     {
-        Ok(_) => {
+        Ok(true) => {
             state
                 .event_bus
                 .invalidate(invalidate_scopes::AUTOMATIONS, Some(id));
             Json(BoolResponseDto { ok: true }).into_response()
         }
+        Ok(false) => not_found(format!("Automation '{id}' not found")),
+        Err(e) if e.starts_with("INVALID_BINDING:") => bad_request(e),
         Err(e) => internal_error(e),
     }
 }
@@ -240,6 +264,7 @@ async fn run_automation_now(
     let sid = (!body.session_id.trim().is_empty()).then_some(body.session_id);
     match state.kernel.trigger_automation(&id, sid).await {
         Ok(child_session_id) => {
+            state.kernel.automations().increment_manual_run(&id);
             state
                 .event_bus
                 .invalidate(invalidate_scopes::AUTOMATIONS, Some(id));

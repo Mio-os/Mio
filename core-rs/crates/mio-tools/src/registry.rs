@@ -458,9 +458,12 @@ fn infer_default_catalog_meta(name: &str) -> ToolCatalogMeta {
     }
 }
 
-/// 把用户相对路径安全解析到 `workspace_root` 内部，拒绝 `..` 路径逃逸。
+/// 把用户相对路径安全解析到 `workspace_root` 内部，拒绝 `..` 及符号链接逃逸。
 pub fn resolve_safe_path(root: &Path, raw: &str) -> Result<PathBuf, String> {
     let trimmed = raw.trim();
+    if trimmed.contains('\0') {
+        return Err(format!("路径包含非法空字符：{raw}"));
+    }
     if trimmed.is_empty() || trimmed == "." || trimmed == "/" {
         return Ok(root.to_path_buf());
     }
@@ -481,7 +484,24 @@ pub fn resolve_safe_path(root: &Path, raw: &str) -> Result<PathBuf, String> {
             }
         }
     }
-    Ok(root.join(normalized))
+    let joined = root.join(normalized);
+    // 符号链接逃逸守卫：若根目录存在，校验目标或其最近已存在祖先规范化后仍位于 canonical_root 内
+    if let Ok(canon_root) = std::fs::canonicalize(root) {
+        let mut probe = joined.as_path();
+        loop {
+            if let Ok(canon_probe) = std::fs::canonicalize(probe) {
+                if !canon_probe.starts_with(&canon_root) {
+                    return Err(format!("符号链接越界，禁止访问工作区外目录：{raw}"));
+                }
+                break;
+            }
+            match probe.parent() {
+                Some(p) if p != probe => probe = p,
+                _ => break,
+            }
+        }
+    }
+    Ok(joined)
 }
 
 pub fn arg_str<'a>(args: &'a Map<String, Value>, key: &str) -> Option<&'a str> {

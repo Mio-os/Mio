@@ -70,6 +70,10 @@ pub enum SessionCommand {
         pending_id: String,
         reply: oneshot::Sender<Option<Vec<ChatMessagePart>>>,
     },
+    TakePendingItem {
+        pending_id: String,
+        reply: oneshot::Sender<Option<(Vec<ChatMessagePart>, String)>>,
+    },
     Snapshot {
         reply: oneshot::Sender<SessionSnapshotDto>,
     },
@@ -331,6 +335,16 @@ impl SessionActor {
                     }
                     let _ = reply.send(taken);
                 }
+                SessionCommand::TakePendingItem { pending_id, reply } => {
+                    let taken = self
+                        .inbox
+                        .take_by_id(&pending_id)
+                        .map(|i| (i.parts, i.source));
+                    if taken.is_some() {
+                        self.publish_pending_queue();
+                    }
+                    let _ = reply.send(taken);
+                }
                 SessionCommand::Snapshot { reply } => {
                     let live = self.live_state.lock().expect("live_state lock poisoned").clone();
                     let (approvals, questions) =
@@ -367,6 +381,13 @@ impl SessionActor {
                     }
                     if let Some(rec) = terminal_rec {
                         let _ = self.db.save_run_terminal(&rec);
+                    }
+                    if finished_source == RunSource::Schedule && outcome.state == "FAILED" {
+                        let reason = outcome
+                            .failure_code
+                            .clone()
+                            .unwrap_or_else(|| "自动化执行失败".to_string());
+                        self.automations.record_session_error(&self.session_id, reason);
                     }
                     self.automations.clear_active_run(&self.session_id);
                     if self

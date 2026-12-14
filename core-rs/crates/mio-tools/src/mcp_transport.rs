@@ -83,16 +83,26 @@ pub(crate) fn http_status_error(
 }
 
 pub(crate) fn extract_json_from_response(raw: &str) -> &str {
+    let mut fallback: Option<&str> = None;
     for line in raw.lines() {
         let trimmed = line.trim();
         if let Some(data) = trimmed.strip_prefix("data:") {
             let payload = data.trim();
             if payload.starts_with('{') {
-                return payload;
+                if let Ok(val) = serde_json::from_str::<Value>(payload) {
+                    if val.get("id").is_some()
+                        && (val.get("result").is_some() || val.get("error").is_some())
+                    {
+                        return payload;
+                    }
+                }
+                if fallback.is_none() {
+                    fallback = Some(payload);
+                }
             }
         }
     }
-    raw.trim()
+    fallback.unwrap_or_else(|| raw.trim())
 }
 
 pub(crate) fn extract_rpc_result(parsed: Value) -> Result<Value, String> {

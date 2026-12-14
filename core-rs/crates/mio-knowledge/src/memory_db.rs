@@ -1,4 +1,9 @@
 use crate::knowledge_db::KnowledgeError;
+pub use crate::memory_format::{
+    compose_memory_content, parse_memory_frontmatter, MEMORY_ROOM_IDENTITY_HASH,
+    MEMORY_ROOM_SCHEMA_VERSION,
+};
+use crate::memory_format::{build_memory_file, render_pinned_pool, MEMORY_SCHEMA_SQL};
 use mio_model::{
     MemoryCategory, MemoryFile, MemoryScope, MemoryScopeType, MemoryWriteResult,
     MEMORY_FILE_MAX_BYTES,
@@ -86,15 +91,7 @@ impl MemoryStore {
     ) -> Result<Option<MemoryFile>, KnowledgeError> {
         let norm = scope.normalized();
         let conn = self.conn.lock().expect("memory db lock poisoned");
-        conn.query_row(
-            "SELECT category, name, content, updated_at, pinned, sort_order
-             FROM memory_file
-             WHERE scope_type = ?1 AND scope_id = ?2 AND category = ?3 AND name = ?4",
-            params![norm.scope_type.as_db_str(), norm.id, category.as_db_str(), name.trim()],
-            row_to_memory_file,
-        )
-        .optional()
-        .map_err(Into::into)
+        get_file_locked(&conn, &norm, category, name.trim())
     }
 
     pub fn list_non_global_scopes(&self) -> Result<Vec<MemoryScope>, KnowledgeError> {
@@ -141,7 +138,8 @@ impl MemoryStore {
         }
 
         let norm = scope.normalized();
-        let current = self.get_file(&norm, category, trimmed_name)?;
+        let conn = self.conn.lock().expect("memory db lock poisoned");
+        let current = get_file_locked(&conn, &norm, category, trimmed_name)?;
         if let Some(expected) = if_version.map(str::trim).filter(|s| !s.is_empty()) {
             if expected.eq_ignore_ascii_case("new") {
                 if current.is_some() {
@@ -159,10 +157,9 @@ impl MemoryStore {
         let pinned = current.as_ref().map(|f| f.pinned).unwrap_or(false);
         let sort_order = match current.as_ref() {
             Some(c) => c.sort_order,
-            None => self.next_sort_order(&norm, category)?,
+            None => next_sort_order_locked(&conn, &norm, category)?,
         };
 
-        let conn = self.conn.lock().expect("memory db lock poisoned");
         conn.execute(
             "INSERT OR REPLACE INTO memory_file
              (scope_type, scope_id, category, name, content, updated_at, pinned, sort_order)
@@ -198,12 +195,13 @@ impl MemoryStore {
                 reason: "old_str 不能为空。".to_string(),
             });
         }
-        let Some(current) = self.get_file(scope, category, name)? else {
-            return Ok(MemoryWriteResult::Rejected {
-                reason: format!("记忆文件「{name}」不存在。"),
-            });
+        let norm = scope.normalized();
+        let trimmed_name = name.trim();
+        let conn = self.conn.lock().expect("memory db lock poisoned");
+        let Some(current) = get_file_locked(&conn, &norm, category, trimmed_name)? else {
+            return Ok(MemoryWriteResult::Conflict { current: None });
         };
-        if let Some(expected) = if_version.filter(|s| !s.trim().is_empty()) {
+        if let Some(expected) = if_version.map(str::trim).filter(|s| !s.is_empty()) {
             if current.version != expected {
                 return Ok(MemoryWriteResult::Conflict {
                     current: Some(current),
@@ -222,7 +220,33 @@ impl MemoryStore {
             });
         }
         let next = current.content.replacen(old_str, new_str, 1);
-        self.write_file(scope, category, name, &next, Some(&current.version))
+        if next.len() > MEMORY_FILE_MAX_BYTES {
+            return Ok(MemoryWriteResult::Rejected {
+                reason: format!("单文件超过 {}KB 上限。", MEMORY_FILE_MAX_BYTES / 1024),
+            });
+        }
+        let now = now_epoch_ms();
+        conn.execute(
+            "UPDATE memory_file SET content = ?1, updated_at = ?2
+             WHERE scope_type = ?3 AND scope_id = ?4 AND category = ?5 AND name = ?6",
+            params![
+                next,
+                now,
+                norm.scope_type.as_db_str(),
+                norm.id,
+                category.as_db_str(),
+                trimmed_name,
+            ],
+        )?;
+        let saved = build_memory_file(
+            category,
+            trimmed_name,
+            &next,
+            now,
+            current.pinned,
+            current.sort_order,
+        );
+        Ok(MemoryWriteResult::Success { file: Some(saved) })
     }
 
     pub fn append_to_file(
@@ -233,11 +257,25 @@ impl MemoryStore {
         line: &str,
         if_version: Option<&str>,
     ) -> Result<MemoryWriteResult, KnowledgeError> {
-        let current = self.get_file(scope, category, name)?;
-        if let Some(expected) = if_version.filter(|s| !s.trim().is_empty()) {
-            let actual = current.as_ref().map(|f| f.version.as_str());
-            if actual != Some(expected) {
-                return Ok(MemoryWriteResult::Conflict { current });
+        let norm = scope.normalized();
+        let trimmed_name = name.trim();
+        if trimmed_name.is_empty() {
+            return Ok(MemoryWriteResult::Rejected {
+                reason: "记忆文件名不能为空。".to_string(),
+            });
+        }
+        let conn = self.conn.lock().expect("memory db lock poisoned");
+        let current = get_file_locked(&conn, &norm, category, trimmed_name)?;
+        if let Some(expected) = if_version.map(str::trim).filter(|s| !s.is_empty()) {
+            if expected.eq_ignore_ascii_case("new") {
+                if current.is_some() {
+                    return Ok(MemoryWriteResult::Conflict { current });
+                }
+            } else {
+                let actual = current.as_ref().map(|f| f.version.as_str());
+                if actual != Some(expected) {
+                    return Ok(MemoryWriteResult::Conflict { current });
+                }
             }
         }
         let next = match &current {
@@ -250,13 +288,34 @@ impl MemoryStore {
             }
             _ => line.to_string(),
         };
-        self.write_file(
-            scope,
-            category,
-            name,
-            &next,
-            current.as_ref().map(|f| f.version.as_str()),
-        )
+        if next.len() > MEMORY_FILE_MAX_BYTES {
+            return Ok(MemoryWriteResult::Rejected {
+                reason: format!("单文件超过 {}KB 上限。", MEMORY_FILE_MAX_BYTES / 1024),
+            });
+        }
+        let now = now_epoch_ms();
+        let pinned = current.as_ref().map(|f| f.pinned).unwrap_or(false);
+        let sort_order = match current.as_ref() {
+            Some(c) => c.sort_order,
+            None => next_sort_order_locked(&conn, &norm, category)?,
+        };
+        conn.execute(
+            "INSERT OR REPLACE INTO memory_file
+             (scope_type, scope_id, category, name, content, updated_at, pinned, sort_order)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                norm.scope_type.as_db_str(),
+                norm.id,
+                category.as_db_str(),
+                trimmed_name,
+                next,
+                now,
+                i32::from(pinned),
+                sort_order,
+            ],
+        )?;
+        let saved = build_memory_file(category, trimmed_name, &next, now, pinned, sort_order);
+        Ok(MemoryWriteResult::Success { file: Some(saved) })
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -270,17 +329,77 @@ impl MemoryStore {
         aliases: &[String],
         body: &str,
     ) -> Result<MemoryWriteResult, KnowledgeError> {
+        let src_name = name.trim();
         let target_name = if new_name.trim().is_empty() {
-            name.trim()
+            src_name
         } else {
             new_name.trim()
         };
-        let composed = compose_memory_content(description, aliases, body);
-        let res = self.write_file(scope, category, target_name, &composed, None)?;
-        if matches!(res, MemoryWriteResult::Success { .. }) && target_name != name.trim() {
-            let _ = self.delete_file(scope, category, name, None);
+        if src_name.is_empty() || target_name.is_empty() {
+            return Ok(MemoryWriteResult::Rejected {
+                reason: "记忆文件名不能为空。".to_string(),
+            });
         }
-        Ok(res)
+        let composed = compose_memory_content(description, aliases, body);
+        if composed.len() > MEMORY_FILE_MAX_BYTES {
+            return Ok(MemoryWriteResult::Rejected {
+                reason: format!("单文件超过 {}KB 上限。", MEMORY_FILE_MAX_BYTES / 1024),
+            });
+        }
+        let norm = scope.normalized();
+        let conn = self.conn.lock().expect("memory db lock poisoned");
+        let Some(existing) = get_file_locked(&conn, &norm, category, src_name)? else {
+            return Ok(MemoryWriteResult::Rejected {
+                reason: format!("记忆文件「{src_name}」不存在。"),
+            });
+        };
+        if target_name != src_name
+            && get_file_locked(&conn, &norm, category, target_name)?.is_some()
+        {
+            return Ok(MemoryWriteResult::Rejected {
+                reason: format!("目标记忆文件「{target_name}」已存在，拒绝覆盖。"),
+            });
+        }
+        let now = now_epoch_ms();
+        let tx = conn.unchecked_transaction()?;
+        if target_name != src_name {
+            tx.execute(
+                "UPDATE memory_file SET name = ?1, content = ?2, updated_at = ?3
+                 WHERE scope_type = ?4 AND scope_id = ?5 AND category = ?6 AND name = ?7",
+                params![
+                    target_name,
+                    composed,
+                    now,
+                    norm.scope_type.as_db_str(),
+                    norm.id,
+                    category.as_db_str(),
+                    src_name,
+                ],
+            )?;
+        } else {
+            tx.execute(
+                "UPDATE memory_file SET content = ?1, updated_at = ?2
+                 WHERE scope_type = ?3 AND scope_id = ?4 AND category = ?5 AND name = ?6",
+                params![
+                    composed,
+                    now,
+                    norm.scope_type.as_db_str(),
+                    norm.id,
+                    category.as_db_str(),
+                    src_name,
+                ],
+            )?;
+        }
+        tx.commit()?;
+        let saved = build_memory_file(
+            category,
+            target_name,
+            &composed,
+            now,
+            existing.pinned,
+            existing.sort_order,
+        );
+        Ok(MemoryWriteResult::Success { file: Some(saved) })
     }
 
     pub fn delete_file(
@@ -291,18 +410,22 @@ impl MemoryStore {
         if_version: Option<&str>,
     ) -> Result<MemoryWriteResult, KnowledgeError> {
         let norm = scope.normalized();
-        let current = self.get_file(&norm, category, name)?;
-        if let Some(expected) = if_version.filter(|s| !s.trim().is_empty()) {
+        let trimmed_name = name.trim();
+        let conn = self.conn.lock().expect("memory db lock poisoned");
+        let current = get_file_locked(&conn, &norm, category, trimmed_name)?;
+        if let Some(expected) = if_version.map(str::trim).filter(|s| !s.is_empty()) {
             let actual = current.as_ref().map(|f| f.version.as_str());
             if actual != Some(expected) {
                 return Ok(MemoryWriteResult::Conflict { current });
             }
         }
-        let conn = self.conn.lock().expect("memory db lock poisoned");
+        if current.is_none() {
+            return Ok(MemoryWriteResult::Conflict { current: None });
+        }
         conn.execute(
             "DELETE FROM memory_file
              WHERE scope_type = ?1 AND scope_id = ?2 AND category = ?3 AND name = ?4",
-            params![norm.scope_type.as_db_str(), norm.id, category.as_db_str(), name.trim()],
+            params![norm.scope_type.as_db_str(), norm.id, category.as_db_str(), trimmed_name],
         )?;
         Ok(MemoryWriteResult::Success { file: None })
     }
@@ -310,10 +433,20 @@ impl MemoryStore {
     pub fn delete_scope_files(&self, scope: &MemoryScope) -> Result<(), KnowledgeError> {
         let norm = scope.normalized();
         let conn = self.conn.lock().expect("memory db lock poisoned");
-        conn.execute(
+        let tx = conn.unchecked_transaction()?;
+        tx.execute(
             "DELETE FROM memory_file WHERE scope_type = ?1 AND scope_id = ?2",
             params![norm.scope_type.as_db_str(), norm.id],
         )?;
+        let _ = tx.execute(
+            "DELETE FROM memory_changes WHERE scope_type = ?1 AND scope_id = ?2",
+            params![norm.scope_type.as_db_str(), norm.id],
+        );
+        let _ = tx.execute(
+            "DELETE FROM memory_progress WHERE scope_type = ?1 AND scope_id = ?2",
+            params![norm.scope_type.as_db_str(), norm.id],
+        );
+        tx.commit()?;
         Ok(())
     }
 
@@ -494,35 +627,42 @@ impl MemoryStore {
         map
     }
 
-    fn next_sort_order(
-        &self,
-        scope: &MemoryScope,
-        category: MemoryCategory,
-    ) -> Result<i32, KnowledgeError> {
-        let conn = self.conn.lock().expect("memory db lock poisoned");
-        let max_val: Option<i32> = conn.query_row(
-            "SELECT MAX(sort_order) FROM memory_file
-             WHERE scope_type = ?1 AND scope_id = ?2 AND category = ?3",
-            params![scope.scope_type.as_db_str(), scope.id, category.as_db_str()],
-            |r| r.get(0),
-        )?;
-        Ok(max_val.map_or(0, |m| m + 1))
-    }
 }
 
-fn render_pinned_pool(files: &[MemoryFile], category: MemoryCategory) -> String {
-    let mut blocks = Vec::new();
-    for f in files {
-        if f.category == category && f.pinned && !f.content.trim().is_empty() {
-            let text = if f.body.trim().is_empty() {
-                f.content.trim()
-            } else {
-                f.body.trim()
-            };
-            blocks.push(format!("### {}\n{}", f.name, text));
-        }
-    }
-    blocks.join("\n\n")
+fn get_file_locked(
+    conn: &Connection,
+    norm: &MemoryScope,
+    category: MemoryCategory,
+    trimmed_name: &str,
+) -> Result<Option<MemoryFile>, KnowledgeError> {
+    conn.query_row(
+        "SELECT category, name, content, updated_at, pinned, sort_order
+         FROM memory_file
+         WHERE scope_type = ?1 AND scope_id = ?2 AND category = ?3 AND name = ?4",
+        params![
+            norm.scope_type.as_db_str(),
+            norm.id,
+            category.as_db_str(),
+            trimmed_name
+        ],
+        row_to_memory_file,
+    )
+    .optional()
+    .map_err(Into::into)
+}
+
+fn next_sort_order_locked(
+    conn: &Connection,
+    norm: &MemoryScope,
+    category: MemoryCategory,
+) -> Result<i32, KnowledgeError> {
+    let max_val: Option<i32> = conn.query_row(
+        "SELECT MAX(sort_order) FROM memory_file
+         WHERE scope_type = ?1 AND scope_id = ?2 AND category = ?3",
+        params![norm.scope_type.as_db_str(), norm.id, category.as_db_str()],
+        |r| r.get(0),
+    )?;
+    Ok(max_val.map_or(0, |m| m + 1))
 }
 
 fn row_to_memory_file(row: &rusqlite::Row<'_>) -> rusqlite::Result<MemoryFile> {
@@ -542,134 +682,9 @@ fn row_to_memory_file(row: &rusqlite::Row<'_>) -> rusqlite::Result<MemoryFile> {
     ))
 }
 
-fn build_memory_file(
-    category: MemoryCategory,
-    name: &str,
-    content: &str,
-    updated_at: i64,
-    pinned: bool,
-    sort_order: i32,
-) -> MemoryFile {
-    let (description, aliases, body) = parse_memory_frontmatter(content);
-    MemoryFile {
-        category,
-        name: name.to_string(),
-        content: content.to_string(),
-        description,
-        aliases,
-        body,
-        updated_at,
-        pinned,
-        sort_order,
-        version: MemoryFile::version_of(content),
-    }
-}
-
-pub fn parse_memory_frontmatter(raw: &str) -> (String, Vec<String>, String) {
-    let trimmed = raw.trim_start();
-    if let Some(rest) = trimmed.strip_prefix("---") {
-        if let Some(end) = rest.find("\n---") {
-            let header = &rest[..end];
-            let body = rest[end + 4..].trim_start_matches(['\r', '\n']).to_string();
-            let mut description = String::new();
-            let mut aliases = Vec::new();
-            for line in header.lines() {
-                if let Some((k, v)) = line.split_once(':') {
-                    let key = k.trim().to_ascii_lowercase();
-                    let val = v.trim().trim_matches('"').trim_matches('\'');
-                    if key == "description" {
-                        description = val.to_string();
-                    } else if key == "aliases" {
-                        let inner = val.trim_start_matches('[').trim_end_matches(']');
-                        aliases = inner
-                            .split(',')
-                            .map(|s| s.trim().trim_matches('"').trim_matches('\'').to_string())
-                            .filter(|s| !s.is_empty())
-                            .collect();
-                    }
-                }
-            }
-            return (description, aliases, body);
-        }
-    }
-    (String::new(), Vec::new(), raw.to_string())
-}
-
-pub fn compose_memory_content(description: &str, aliases: &[String], body: &str) -> String {
-    let desc = description.trim();
-    let clean_aliases: Vec<&str> = aliases
-        .iter()
-        .map(|s| s.trim())
-        .filter(|s| !s.is_empty())
-        .collect();
-    if desc.is_empty() && clean_aliases.is_empty() {
-        return body.to_string();
-    }
-    let mut header = vec!["---".to_string()];
-    if !desc.is_empty() {
-        header.push(format!("description: {desc}"));
-    }
-    if !clean_aliases.is_empty() {
-        header.push(format!("aliases: [{}]", clean_aliases.join(", ")));
-    }
-    header.push("---".to_string());
-    format!("{}\n\n{}", header.join("\n"), body)
-}
-
 fn now_epoch_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
 }
-
-pub const MEMORY_ROOM_SCHEMA_VERSION: i32 = 1;
-pub const MEMORY_ROOM_IDENTITY_HASH: &str = "aedad88187980872d9b3e9e7e093e89e";
-
-const MEMORY_SCHEMA_SQL: &str = r#"
-CREATE TABLE IF NOT EXISTS `memory_file` (
-    `scope_type` TEXT NOT NULL,
-    `scope_id` TEXT NOT NULL,
-    `category` TEXT NOT NULL,
-    `name` TEXT NOT NULL,
-    `content` TEXT NOT NULL,
-    `updated_at` INTEGER NOT NULL,
-    `pinned` INTEGER NOT NULL DEFAULT 0,
-    `sort_order` INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY(`scope_type`, `scope_id`, `category`, `name`)
-);
-
-CREATE TABLE IF NOT EXISTS `memory_progress` (
-    `scope_type` TEXT NOT NULL,
-    `scope_id` TEXT NOT NULL,
-    `message_id` TEXT NOT NULL,
-    `consolidated_at` INTEGER NOT NULL,
-    PRIMARY KEY(`scope_type`, `scope_id`, `message_id`)
-);
-
-CREATE TABLE IF NOT EXISTS `memory_changes` (
-    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-    `run_id` TEXT NOT NULL,
-    `at` INTEGER NOT NULL,
-    `scope_type` TEXT NOT NULL,
-    `scope_id` TEXT NOT NULL,
-    `category` TEXT NOT NULL,
-    `file_name` TEXT NOT NULL,
-    `operation` TEXT NOT NULL,
-    `summary` TEXT NOT NULL,
-    `fact_key` TEXT NOT NULL,
-    `source_session` TEXT NOT NULL,
-    `source_message` TEXT NOT NULL,
-    `source_file` TEXT NOT NULL,
-    `lineage` TEXT NOT NULL,
-    `source_at` INTEGER NOT NULL,
-    `forgotten` INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS `index_memory_changes_scope_type_scope_id_at` ON `memory_changes` (`scope_type`, `scope_id`, `at`);
-CREATE INDEX IF NOT EXISTS `index_memory_changes_run_id` ON `memory_changes` (`run_id`);
-CREATE INDEX IF NOT EXISTS `index_memory_changes_lineage` ON `memory_changes` (`lineage`);
-CREATE INDEX IF NOT EXISTS `index_memory_changes_source_session_source_message` ON `memory_changes` (`source_session`, `source_message`);
-CREATE INDEX IF NOT EXISTS `index_memory_changes_scope_type_scope_id_category_file_name_fact_key` ON `memory_changes` (`scope_type`, `scope_id`, `category`, `file_name`, `fact_key`);
-
-CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY, identity_hash TEXT);
-"#;

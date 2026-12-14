@@ -159,6 +159,16 @@ async fn upload_document(
                 .invalidate(invalidate_scopes::KNOWLEDGE, Some(id));
             (StatusCode::CREATED, Json(BoolResponseDto { ok: true })).into_response()
         }
+        Err(e) if e.contains("not found") => not_found(e),
+        Err(e)
+            if e.contains("不支持")
+                || e.contains("为空")
+                || e.contains("非有效 UTF-8")
+                || e.contains("损坏")
+                || e.contains("二进制") =>
+        {
+            bad_request(e)
+        }
         Err(e) => internal_error(e),
     }
 }
@@ -367,7 +377,7 @@ async fn write_memory_file(
     State(state): State<Arc<AppState>>,
     Json(body): Json<MemoryWriteDto>,
 ) -> Response {
-    let scope_id = body.scope.id.clone();
+    let scope_id = body.scope.normalized().id;
     match state
         .kernel
         .memory()
@@ -383,9 +393,11 @@ async fn write_memory_file(
         .await
     {
         Ok(res) => {
-            state
-                .event_bus
-                .invalidate(invalidate_scopes::MEMORY, Some(scope_id));
+            if matches!(res, mio_model::MemoryWriteResult::Success { .. }) {
+                state
+                    .event_bus
+                    .invalidate(invalidate_scopes::MEMORY, Some(scope_id));
+            }
             Json(res).into_response()
         }
         Err(e) => internal_error(e.to_string()),
@@ -396,7 +408,7 @@ async fn replace_memory_file(
     State(state): State<Arc<AppState>>,
     Json(body): Json<MemoryReplaceDto>,
 ) -> Response {
-    let scope_id = body.scope.id.clone();
+    let scope_id = body.scope.normalized().id;
     match state
         .kernel
         .memory()
@@ -413,9 +425,11 @@ async fn replace_memory_file(
         .await
     {
         Ok(res) => {
-            state
-                .event_bus
-                .invalidate(invalidate_scopes::MEMORY, Some(scope_id));
+            if matches!(res, mio_model::MemoryWriteResult::Success { .. }) {
+                state
+                    .event_bus
+                    .invalidate(invalidate_scopes::MEMORY, Some(scope_id));
+            }
             Json(res).into_response()
         }
         Err(e) => internal_error(e.to_string()),
@@ -426,7 +440,7 @@ async fn append_memory_file(
     State(state): State<Arc<AppState>>,
     Json(body): Json<MemoryAppendDto>,
 ) -> Response {
-    let scope_id = body.scope.id.clone();
+    let scope_id = body.scope.normalized().id;
     match state
         .kernel
         .memory()
@@ -442,9 +456,11 @@ async fn append_memory_file(
         .await
     {
         Ok(res) => {
-            state
-                .event_bus
-                .invalidate(invalidate_scopes::MEMORY, Some(scope_id));
+            if matches!(res, mio_model::MemoryWriteResult::Success { .. }) {
+                state
+                    .event_bus
+                    .invalidate(invalidate_scopes::MEMORY, Some(scope_id));
+            }
             Json(res).into_response()
         }
         Err(e) => internal_error(e.to_string()),
@@ -455,7 +471,7 @@ async fn update_memory_fields(
     State(state): State<Arc<AppState>>,
     Json(body): Json<MemoryFieldsDto>,
 ) -> Response {
-    let scope_id = body.scope.id.clone();
+    let scope_id = body.scope.normalized().id;
     match state
         .kernel
         .memory()
@@ -473,9 +489,11 @@ async fn update_memory_fields(
         .await
     {
         Ok(res) => {
-            state
-                .event_bus
-                .invalidate(invalidate_scopes::MEMORY, Some(scope_id));
+            if matches!(res, mio_model::MemoryWriteResult::Success { .. }) {
+                state
+                    .event_bus
+                    .invalidate(invalidate_scopes::MEMORY, Some(scope_id));
+            }
             Json(res).into_response()
         }
         Err(e) => internal_error(e.to_string()),
@@ -486,7 +504,7 @@ async fn delete_memory_file(
     State(state): State<Arc<AppState>>,
     Json(body): Json<MemoryDeleteDto>,
 ) -> Response {
-    let scope_id = body.scope.id.clone();
+    let scope_id = body.scope.normalized().id;
     match state
         .kernel
         .memory()
@@ -501,9 +519,11 @@ async fn delete_memory_file(
         .await
     {
         Ok(res) => {
-            state
-                .event_bus
-                .invalidate(invalidate_scopes::MEMORY, Some(scope_id));
+            if matches!(res, mio_model::MemoryWriteResult::Success { .. }) {
+                state
+                    .event_bus
+                    .invalidate(invalidate_scopes::MEMORY, Some(scope_id));
+            }
             Json(res).into_response()
         }
         Err(e) => internal_error(e.to_string()),
@@ -514,7 +534,7 @@ async fn delete_memory_scope(
     State(state): State<Arc<AppState>>,
     Json(scope): Json<MemoryScope>,
 ) -> Response {
-    let scope_id = scope.id.clone();
+    let scope_id = scope.normalized().id;
     match state
         .kernel
         .memory()
@@ -535,7 +555,7 @@ async fn pin_memory_file(
     State(state): State<Arc<AppState>>,
     Json(body): Json<MemoryPinDto>,
 ) -> Response {
-    let scope_id = body.scope.id.clone();
+    let scope_id = body.scope.normalized().id;
     match state
         .kernel
         .memory()
@@ -556,7 +576,7 @@ async fn reorder_memory_files(
     State(state): State<Arc<AppState>>,
     Json(body): Json<MemoryReorderDto>,
 ) -> Response {
-    let scope_id = body.scope.id.clone();
+    let scope_id = body.scope.normalized().id;
     match state
         .kernel
         .memory()

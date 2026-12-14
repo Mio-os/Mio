@@ -255,6 +255,50 @@ pub fn get_regex_script(conn: &Connection, id: &str) -> Result<Option<RegexScrip
 
 pub fn upsert_regex_script(conn: &Connection, script: &RegexScript) -> Result<(), DbError> {
     let now = now_ms();
+    // 1:1 对齐 JVM RegexRepositoryImpl.groupFor：
+    // 角色私有正则自动归入/创建 assistant-regex:{ownerId}（「私有正则」）；
+    // 全局正则未指定 groupId 时自动归入 builtin-regex-shared（「未分类」），避免丢失归属或游离于组外。
+    let resolved_group_id: Option<String> = if let Some(owner_id) = script
+        .owner_assistant_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        let existing_gid: Option<String> = conn
+            .query_row(
+                "SELECT id FROM regex_groups WHERE owner_assistant_id = ?1 LIMIT 1",
+                params![owner_id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        match existing_gid {
+            Some(gid) => Some(gid),
+            None => {
+                let gid = format!("assistant-regex:{owner_id}");
+                conn.execute(
+                    "INSERT OR IGNORE INTO regex_groups (id, name, owner_assistant_id, created_at, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?4)",
+                    params![gid, "私有正则", owner_id, now],
+                )?;
+                Some(gid)
+            }
+        }
+    } else if let Some(gid) = script
+        .group_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(gid.to_string())
+    } else {
+        let gid = "builtin-regex-shared";
+        conn.execute(
+            "INSERT OR IGNORE INTO regex_groups (id, name, owner_assistant_id, created_at, updated_at)
+             VALUES (?1, ?2, NULL, ?3, ?3)",
+            params![gid, "未分类", now],
+        )?;
+        Some(gid.to_string())
+    };
     let trim_json = serde_json::to_string(&script.trim_strings).unwrap_or_else(|_| "[]".into());
     let placement_codes: Vec<i32> = script.placement.iter().map(|p| p.code()).collect();
     let placement_json = serde_json::to_string(&placement_codes).unwrap_or_else(|_| "[]".into());
@@ -279,7 +323,7 @@ pub fn upsert_regex_script(conn: &Connection, script: &RegexScript) -> Result<()
         params![
             script.id,
             script.name,
-            script.group_id,
+            resolved_group_id,
             script.sort_order,
             script.find_regex,
             script.replace_string,

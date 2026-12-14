@@ -64,7 +64,27 @@ pub fn upsert_automation_task(conn: &Connection, task: &AutomationTask) -> Resul
         ExecutionKind::Child => "CHILD",
         ExecutionKind::Inject => "INJECT",
     };
-    let flat_overrides = unwrap_override_fields(&task.binding_overrides);
+    let mut flat_overrides = unwrap_override_fields(&task.binding_overrides);
+    if let Some(obj) = flat_overrides.as_object_mut() {
+        if !task.model_id.trim().is_empty() && !obj.contains_key("chatModelId") {
+            obj.insert(
+                "chatModelId".into(),
+                Value::String(task.model_id.trim().to_string()),
+            );
+        }
+        if !task.preset_id.trim().is_empty() && !obj.contains_key("presetId") {
+            obj.insert(
+                "presetId".into(),
+                Value::String(task.preset_id.trim().to_string()),
+            );
+        }
+        if !task.tool_groups.is_empty() && !obj.contains_key("localTools") {
+            obj.insert(
+                "localTools".into(),
+                serde_json::to_value(&task.tool_groups).unwrap_or(Value::Array(Vec::new())),
+            );
+        }
+    }
     let overrides_json = serde_json::to_string(&flat_overrides).unwrap_or_else(|_| "{}".into());
 
     let config_base_scope = if task.anchor_type.eq_ignore_ascii_case("SESSION") {
@@ -332,6 +352,18 @@ pub fn upsert_media_profile(
 pub fn delete_media_profile(conn: &Connection, id: &str) -> Result<(), DbError> {
     conn.execute("DELETE FROM media_profile WHERE id = ?1", params![id])?;
     Ok(())
+}
+
+pub fn delete_media_profile_of_kind(
+    conn: &Connection,
+    id: &str,
+    kind: &str,
+) -> Result<bool, DbError> {
+    let n = conn.execute(
+        "DELETE FROM media_profile WHERE id = ?1 AND kind = ?2",
+        params![id, kind],
+    )?;
+    Ok(n > 0)
 }
 
 pub fn replace_media_profiles_of_kind(

@@ -118,10 +118,13 @@ impl SkillStore {
             return Ok(false);
         }
         let target = resolve_safe_path(&base, rel_path)?;
-        if target == base || !target.exists() {
+        if target == base || fs::symlink_metadata(&target).is_err() {
             return Ok(false);
         }
-        if target.is_dir() {
+        if fs::symlink_metadata(&target)
+            .map(|m| m.file_type().is_dir())
+            .unwrap_or(false)
+        {
             fs::remove_dir_all(target).map_err(|e| e.to_string())?;
         } else {
             fs::remove_file(target).map_err(|e| e.to_string())?;
@@ -166,6 +169,9 @@ impl SkillStore {
     pub fn write_text(&self, name: &str, rel_path: &str, content: &str) -> Result<bool, String> {
         let safe = sanitize_skill_name(name)?;
         let base = self.root.join(safe);
+        if !base.is_dir() {
+            return Ok(false);
+        }
         let rel = if rel_path.trim().is_empty() {
             "SKILL.md"
         } else {
@@ -229,9 +235,15 @@ fn scan_skill_dir_stats(dir: &Path) -> (i32, i64) {
 fn sanitize_skill_name(raw: &str) -> Result<String, String> {
     let trimmed = raw.trim();
     if trimmed.is_empty()
+        || trimmed == "."
+        || trimmed == ".."
+        || trimmed.starts_with('.')
+        || trimmed.eq_ignore_ascii_case("bundled")
         || trimmed.contains('/')
         || trimmed.contains('\\')
         || trimmed.contains("..")
+        || trimmed.contains(':')
+        || trimmed.contains('\0')
     {
         return Err(format!("非法技能名：{raw}"));
     }

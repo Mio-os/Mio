@@ -131,12 +131,8 @@ fn resolve_base_dir(state: &AppState, workenv_id: &str) -> PathBuf {
     let trimmed = workenv_id.trim();
     let dir = if trimmed.is_empty() {
         state.kernel.workspaces().default_dir().to_path_buf()
-    } else if let Some(env) = state.kernel.workenvs().get(trimmed) {
-        if !env.host_path.trim().is_empty() {
-            PathBuf::from(env.host_path)
-        } else {
-            state.kernel.workspaces().resolve_dir(Some(trimmed))
-        }
+    } else if let Some(root) = state.kernel.workenvs().root_dir(trimmed) {
+        root
     } else {
         state.kernel.workspaces().resolve_dir(Some(trimmed))
     };
@@ -265,7 +261,12 @@ fn build_directory_listing(
     let target = if trimmed.is_empty() {
         default_dir.to_path_buf()
     } else {
-        normalize_input_path(trimmed)
+        let p = normalize_input_path(trimmed);
+        if p.is_absolute() {
+            p
+        } else {
+            default_dir.join(p)
+        }
     };
 
     let canon = match fs::canonicalize(&target) {
@@ -315,7 +316,7 @@ fn build_directory_listing(
     let mut collected: Vec<HostDirectoryEntry> = Vec::new();
     for entry in rd.flatten() {
         let path = entry.path();
-        let Ok(meta) = entry.metadata() else {
+        let Ok(meta) = fs::metadata(&path) else {
             continue;
         };
         let is_dir = meta.is_dir();
@@ -378,7 +379,12 @@ fn create_host_directory(default_dir: &Path, parent_path: &str, name: &str) -> O
     let parent = if parent_trimmed.is_empty() {
         default_dir.to_path_buf()
     } else {
-        normalize_input_path(parent_trimmed)
+        let p = normalize_input_path(parent_trimmed);
+        if p.is_absolute() {
+            p
+        } else {
+            default_dir.join(p)
+        }
     };
     let canon_parent = fs::canonicalize(&parent).ok()?;
     if !canon_parent.is_dir() {
@@ -452,7 +458,11 @@ fn canonical_or_normalized(path: &Path) -> String {
 
 fn normalize_display_path(path: &Path) -> String {
     let raw = path.to_string_lossy();
-    let stripped = raw.strip_prefix(r"\\?\").unwrap_or(&raw);
+    let stripped = if let Some(unc) = raw.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{unc}")
+    } else {
+        raw.strip_prefix(r"\\?\").unwrap_or(&raw).to_string()
+    };
     let forward = stripped.replace('\\', "/");
     // 保留根路径 `/` 与 Windows 盘符根 `C:/`，其余去掉尾斜杠
     if forward == "/" {

@@ -52,31 +52,50 @@ async fn file_stat(State(state): State<Arc<AppState>>, Query(q): Query<FileQuery
 }
 
 async fn file_text(State(state): State<Arc<AppState>>, Query(q): Query<FileQuery>) -> Response {
+    use std::io::Read;
     if q.path.trim().is_empty() {
         return bad_request("Missing query param 'path'");
     }
     let Some(file) = resolve_authorized_file(&state, &q.path) else {
         return not_found(format!("Text file not accessible: {}", q.path));
     };
-    let max_bytes = q.max_bytes.unwrap_or(NODE_FILE_READ_MAX_BYTES).max(1024);
-    let Ok(raw) = tokio::fs::read(&file).await else {
+    let Some(stat) = build_stat(&file) else {
         return not_found(format!("Text file not accessible: {}", q.path));
     };
-    let total_bytes = raw.len() as i64;
-    let truncated = raw.len() > max_bytes;
-    let slice = if truncated { &raw[..max_bytes] } else { &raw[..] };
-    let name = file
-        .file_name()
-        .and_then(|s| s.to_str())
-        .unwrap_or("")
-        .to_string();
-    let text = String::from_utf8_lossy(slice).to_string();
+    let max_bytes = q.max_bytes.unwrap_or(NODE_FILE_READ_MAX_BYTES).max(1);
+    let file_clone = file.clone();
+    let Ok(Ok((buf, truncated))) = tokio::task::spawn_blocking(move || -> std::io::Result<(Vec<u8>, bool)> {
+        let f = fs::File::open(&file_clone)?;
+        let mut raw = Vec::new();
+        f.take((max_bytes as u64).saturating_add(1)).read_to_end(&mut raw)?;
+        let trunc = raw.len() > max_bytes;
+        if trunc {
+            raw.truncate(max_bytes);
+        }
+        Ok((raw, trunc))
+    })
+    .await
+    else {
+        return not_found(format!("Text file not accessible: {}", q.path));
+    };
+    let check_len = buf.len().min(8192);
+    if (!stat.is_text && buf[..check_len].contains(&0))
+        || buf[..check_len].contains(&0)
+        || (stat.mime_type.starts_with("image/") && stat.mime_type != "image/svg+xml")
+        || stat.mime_type.starts_with("audio/")
+        || stat.mime_type.starts_with("video/")
+        || matches!(stat.mime_type.as_str(), "application/pdf" | "application/zip")
+    {
+        return not_found(format!("Text file not accessible: {}", q.path));
+    }
+    let aligned = trim_utf8_tail(&buf);
+    let text = String::from_utf8_lossy(aligned).to_string();
     Json(NodeFileText {
-        path: file.to_string_lossy().to_string(),
-        name,
+        path: clean_display_path(&file),
+        name: stat.name,
         text,
         encoding: "UTF-8".to_string(),
-        total_bytes,
+        total_bytes: stat.size_bytes,
         truncated,
     })
     .into_response()
@@ -244,13 +263,8 @@ async fn get_assistant_asset(
     if assistant.avatar.trim().is_empty() {
         return not_found(format!("Assistant {kind} not set"));
     }
-    let raw_avatar = assistant
-        .avatar
-        .trim()
-        .strip_prefix("file:///")
-        .or_else(|| assistant.avatar.trim().strip_prefix("file://"))
-        .unwrap_or(assistant.avatar.trim());
-    let Ok(resolved) = fs::canonicalize(PathBuf::from(raw_avatar)) else {
+    let raw_avatar = parse_file_uri_or_path(&assistant.avatar);
+    let Ok(resolved) = fs::canonicalize(raw_avatar) else {
         return not_found(format!("Assistant {kind} file missing"));
     };
     let data_dir = state.kernel.data_dir();
@@ -264,12 +278,15 @@ async fn get_assistant_asset(
             .map(|cr| resolved.starts_with(&cr))
             .unwrap_or(false)
     });
-    if !allowed || !resolved.is_file() {
+    if !allowed {
         return (
             StatusCode::FORBIDDEN,
             Json(ApiError::new("FORBIDDEN", "Avatar path outside allowed asset directories")),
         )
             .into_response();
+    }
+    if !resolved.is_file() {
+        return not_found(format!("Assistant {kind} file missing"));
     }
     let mime = guess_mime(&resolved);
     match tokio::fs::read(&resolved).await {
@@ -286,8 +303,7 @@ async fn get_assistant_asset(
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 fn resolve_authorized_file(state: &AppState, raw: &str) -> Option<PathBuf> {
-    let trimmed = raw.trim().strip_prefix("file://").unwrap_or(raw.trim());
-    let candidate = PathBuf::from(trimmed);
+    let candidate = parse_file_uri_or_path(raw);
     let resolved = if candidate.is_absolute() {
         fs::canonicalize(&candidate).ok()?
     } else {
@@ -346,7 +362,7 @@ fn build_stat(file: &FsPath) -> Option<NodeFileStat> {
         .unwrap_or("")
         .to_string();
     Some(NodeFileStat {
-        path: file.to_string_lossy().to_string(),
+        path: clean_display_path(file),
         name,
         size_bytes,
         mime_type,
@@ -354,6 +370,72 @@ fn build_stat(file: &FsPath) -> Option<NodeFileStat> {
         last_modified,
         etag: format!("\"{last_modified}-{size_bytes}\""),
     })
+}
+
+fn parse_file_uri_or_path(raw: &str) -> PathBuf {
+    let trimmed = raw.trim();
+    let unescaped = if trimmed.starts_with("file://") {
+        percent_decode_utf8(trimmed)
+    } else {
+        trimmed.to_string()
+    };
+    if let Some(rest) = unescaped.strip_prefix("file:///") {
+        let bytes = rest.as_bytes();
+        if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
+            return PathBuf::from(rest);
+        }
+        return PathBuf::from(format!("/{rest}"));
+    }
+    if let Some(rest) = unescaped.strip_prefix("file://") {
+        return PathBuf::from(rest);
+    }
+    PathBuf::from(unescaped)
+}
+
+fn percent_decode_utf8(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let (Some(h), Some(l)) = (hex_val(bytes[i + 1]), hex_val(bytes[i + 2])) {
+                out.push((h << 4) | l);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8(out).unwrap_or_else(|_| input.to_string())
+}
+
+fn hex_val(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn clean_display_path(path: &FsPath) -> String {
+    let raw = path.to_string_lossy();
+    if let Some(unc) = raw.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{unc}")
+    } else if let Some(stripped) = raw.strip_prefix(r"\\?\") {
+        stripped.to_string()
+    } else {
+        raw.into_owned()
+    }
+}
+
+fn trim_utf8_tail(bytes: &[u8]) -> &[u8] {
+    match std::str::from_utf8(bytes) {
+        Ok(_) => bytes,
+        Err(e) if e.error_len().is_none() => &bytes[..e.valid_up_to()],
+        Err(_) => bytes,
+    }
 }
 
 pub(crate) fn guess_mime(path: &FsPath) -> &'static str {
@@ -369,7 +451,8 @@ pub(crate) fn guess_mime(path: &FsPath) -> &'static str {
         Some("css") => "text/css; charset=utf-8",
         Some("js" | "mjs") => "application/javascript",
         Some("json") => "application/json",
-        Some("xml" | "svg") => "application/xml",
+        Some("xml") => "application/xml",
+        Some("svg") => "image/svg+xml",
         Some("toml") => "application/toml",
         Some("png") => "image/png",
         Some("jpg" | "jpeg") => "image/jpeg",

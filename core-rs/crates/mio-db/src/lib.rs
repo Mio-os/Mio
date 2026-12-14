@@ -321,6 +321,9 @@ impl MioDb {
         let bs = self.blob_store.as_ref();
         self.with_conn(|c| messages::get_message(c, message_id, bs))
     }
+    pub fn get_message_session_id(&self, message_id: &str) -> Result<Option<String>, DbError> {
+        self.with_conn(|c| messages::get_message_session_id(c, message_id))
+    }
     #[allow(clippy::too_many_arguments)]
     pub fn save_assistant_reply(
         &self,
@@ -500,6 +503,9 @@ impl MioDb {
     }
     pub fn delete_media_profile(&self, id: &str) -> Result<(), DbError> {
         self.with_conn(|c| extras::delete_media_profile(c, id))
+    }
+    pub fn delete_media_profile_of_kind(&self, id: &str, kind: &str) -> Result<bool, DbError> {
+        self.with_conn(|c| extras::delete_media_profile_of_kind(c, id, kind))
     }
     pub fn replace_media_profiles_of_kind(
         &self,

@@ -206,12 +206,24 @@ async fn scan_storage_orphans(State(state): State<Arc<AppState>>) -> Response {
     Json(state.kernel.scan_storage_orphans().await).into_response()
 }
 
+fn parse_optional_json<T: serde::de::DeserializeOwned + Default>(
+    bytes: &Bytes,
+) -> Result<T, String> {
+    if bytes.iter().all(|b| b.is_ascii_whitespace()) {
+        return Ok(T::default());
+    }
+    serde_json::from_slice(bytes).map_err(|e| format!("Invalid JSON body: {e}"))
+}
+
 async fn clean_storage_orphans(
     State(state): State<Arc<AppState>>,
-    body: Option<Json<OrphanCleanRequestDto>>,
+    body: Bytes,
 ) -> Response {
-    let cats = body.map(|j| j.0.categories).unwrap_or_default();
-    let res = state.kernel.clean_storage_orphans(cats).await;
+    let payload: OrphanCleanRequestDto = match parse_optional_json(&body) {
+        Ok(v) => v,
+        Err(e) => return bad_request(e),
+    };
+    let res = state.kernel.clean_storage_orphans(payload.categories).await;
     state.event_bus.invalidate(invalidate_scopes::MEDIA, None);
     Json(res).into_response()
 }
@@ -380,12 +392,16 @@ struct RetainAttachmentsBody {
 
 async fn retain_attachments(
     State(state): State<Arc<AppState>>,
-    body: Option<Json<RetainAttachmentsBody>>,
+    body: Bytes,
 ) -> Response {
-    if let Some(Json(payload)) = body {
-        let mut all = payload.urls;
-        all.extend(payload.paths);
-        all.extend(payload.ids);
+    let payload: RetainAttachmentsBody = match parse_optional_json(&body) {
+        Ok(v) => v,
+        Err(e) => return bad_request(e),
+    };
+    let mut all = payload.urls;
+    all.extend(payload.paths);
+    all.extend(payload.ids);
+    if !all.is_empty() {
         state.kernel.attachments().retain(&all);
     }
     Json(BoolResponseDto { ok: true }).into_response()
@@ -393,11 +409,16 @@ async fn retain_attachments(
 
 async fn sweep_attachments(
     State(state): State<Arc<AppState>>,
-    body: Option<Json<SweepOrphansRequestDto>>,
+    body: Bytes,
 ) -> Response {
-    let keep_ms = body
-        .map(|j| j.0.keep_younger_than_ms)
-        .unwrap_or(5 * 60 * 1000);
+    let keep_ms = if body.iter().all(|b| b.is_ascii_whitespace()) {
+        5 * 60 * 1000
+    } else {
+        match serde_json::from_slice::<SweepOrphansRequestDto>(&body) {
+            Ok(v) => v.keep_younger_than_ms,
+            Err(e) => return bad_request(format!("Invalid JSON body: {e}")),
+        }
+    };
     let deleted = state.kernel.sweep_attachment_orphans(keep_ms).await;
     Json(SweepOrphansResponseDto { deleted }).into_response()
 }

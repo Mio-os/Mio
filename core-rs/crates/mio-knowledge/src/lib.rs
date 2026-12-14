@@ -3,11 +3,13 @@
 pub mod chunker;
 pub mod knowledge_db;
 pub mod memory_db;
+pub mod memory_format;
 pub mod tools;
 
 pub use chunker::{chunk_text, cosine_similarity, decode_embedding, encode_embedding};
 pub use knowledge_db::{KnowledgeError, KnowledgeStore};
-pub use memory_db::{compose_memory_content, parse_memory_frontmatter, MemoryStore};
+pub use memory_db::MemoryStore;
+pub use memory_format::{compose_memory_content, parse_memory_frontmatter};
 pub use tools::{
     register_knowledge_and_memory_tools, register_knowledge_and_memory_tools_with_searcher,
     KnowledgeSearcher, MemoryDeleteTool, MemoryEditTool, MemoryReadTool, MemoryWriteTool,

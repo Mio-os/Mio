@@ -20,9 +20,33 @@ impl AgentKernel {
     pub async fn refresh_mcp_catalog(&self, server_ids: &[String]) -> Vec<mio_model::ToolDefinitionDto> {
         if let Ok(servers) = self.db.run_blocking(|db| db.list_mcp_servers()).await {
             let filter_all = server_ids.is_empty();
+            let active_ids: std::collections::HashSet<String> = servers
+                .iter()
+                .filter(|s| s.enabled)
+                .map(|s| s.id.clone())
+                .collect();
+            let cached_ids: Vec<String> = self
+                .mcp_runtime
+                .snapshot()
+                .connection_states
+                .keys()
+                .cloned()
+                .collect();
+            for cid in cached_ids {
+                if !active_ids.contains(&cid)
+                    && (filter_all || server_ids.iter().any(|id| id == &cid))
+                {
+                    self.mcp_runtime.invalidate(&cid);
+                }
+            }
             for s in servers {
-                if s.enabled && (filter_all || server_ids.iter().any(|id| id == &s.id)) {
+                if !filter_all && !server_ids.iter().any(|id| id == &s.id) {
+                    continue;
+                }
+                if s.enabled {
                     let _ = self.mcp_runtime.list_tools(&s).await;
+                } else {
+                    self.mcp_runtime.invalidate(&s.id);
                 }
             }
         }
@@ -473,6 +497,13 @@ impl AgentKernel {
             if !still_running {
                 task.enabled = false;
                 let _ = self.automations.upsert(task);
+                let _ = self.events_tx.send(ServerEvent::Invalidate {
+                    scope: invalidate_scopes::AUTOMATIONS.to_string(),
+                    id: Some(task_id.to_string()),
+                    reply_id: None,
+                    message: None,
+                    versions: None,
+                });
                 return Err(format!("关联后台任务 '{watch_job}' 已结束，自动化任务已自动停用。"));
             }
         }
@@ -556,6 +587,11 @@ impl AgentKernel {
 
         let create_child_session = |parent_id: Option<String>, cfg: serde_json::Value| {
             let now = now_epoch_ms();
+            let session_type = if parent_id.is_some() {
+                SessionType::Subagent
+            } else {
+                SessionType::Main
+            };
             ChatSession {
                 id: Uuid::new_v4().to_string(),
                 title: format!("自动任务 · {}", task.title),
@@ -567,7 +603,7 @@ impl AgentKernel {
                 parent_session_id: parent_id,
                 origin_message_id: None,
                 config: Some(cfg),
-                session_type: SessionType::Subagent,
+                session_type,
                 depth: 0,
                 dispatched_by_automation: true,
             }
@@ -585,7 +621,22 @@ impl AgentKernel {
             }
             mio_model::ExecutionKind::SessionWake | mio_model::ExecutionKind::Inject => {
                 match anchor_sid {
-                    Some(sid) => sid,
+                    Some(sid) => {
+                        let check_sid = sid.clone();
+                        let exists = self
+                            .db
+                            .run_blocking(move |d| d.get_session(&check_sid))
+                            .await
+                            .map_err(|e| e.to_string())?
+                            .is_some();
+                        if !exists {
+                            let err = format!("自动化目标会话 '{sid}' 不存在。");
+                            self.automations
+                                .record_outcome(task_id, Some(&sid), Some(err.clone()));
+                            return Err(err);
+                        }
+                        sid
+                    }
                     None => {
                         let s = create_child_session(None, merged_cfg);
                         let to_save = s.clone();
@@ -660,6 +711,13 @@ impl AgentKernel {
                 ticker.tick().await;
                 let due = kernel.automations.claim_due(now_epoch_ms());
                 for task in due {
+                    let _ = kernel.events_tx.send(ServerEvent::Invalidate {
+                        scope: invalidate_scopes::AUTOMATIONS.to_string(),
+                        id: Some(task.id.clone()),
+                        reply_id: None,
+                        message: None,
+                        versions: None,
+                    });
                     let k = kernel.clone();
                     tokio::spawn(async move {
                         let _ = k.trigger_automation(&task.id, None).await;

@@ -1,4 +1,4 @@
-use crate::{internal_error, not_found, AppState};
+use crate::{bad_request, internal_error, not_found, AppState};
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::sse::{Event, KeepAlive, Sse};
@@ -7,11 +7,11 @@ use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use futures_util::stream::{self, Stream};
 use mio_model::{
-    invalidate_scopes, message_source, ApprovalResolveDto, BoolResponseDto, ChatMessagePart,
-    ChooseModelDto, DeleteMessageDto, EditMessageDto, NewChatDto, PermissionChallengeDto,
-    PermissionChangeRequestDto, QuestionAnswerDto, RegenerateDto, RegenerateResponseDto,
-    RunIdResponseDto, SelectVersionDto, SendChatDto, SendChatResponseDto, ServerEvent,
-    ServerEventEnvelope, StopAndSendPendingDto, SubmitCardDto, SubmitExternalDto,
+    error_codes, invalidate_scopes, message_source, ApiError, ApprovalResolveDto, BoolResponseDto,
+    ChatMessagePart, ChooseModelDto, DeleteMessageDto, EditMessageDto, NewChatDto,
+    PermissionChallengeDto, PermissionChangeRequestDto, QuestionAnswerDto, RegenerateDto,
+    RegenerateResponseDto, RunIdResponseDto, SelectVersionDto, SendChatDto, SendChatResponseDto,
+    ServerEvent, ServerEventEnvelope, StopAndSendPendingDto, SubmitCardDto, SubmitExternalDto,
     TakePendingResponseDto,
 };
 use std::convert::Infallible;
@@ -177,6 +177,9 @@ async fn submit_external(
     Path(id): Path<String>,
     Json(body): Json<SubmitExternalDto>,
 ) -> Response {
+    if body.parts.is_empty() {
+        return bad_request("消息内容不能为空");
+    }
     match state
         .kernel
         .send_chat(Some(id), &NewChatDto::default(), body.parts, message_source::EXTERNAL)
@@ -186,6 +189,7 @@ async fn submit_external(
             run_id: reply.run_id,
         })
         .into_response(),
+        Err(e) if e.starts_with("SESSION_NOT_FOUND:") => not_found("Session not found"),
         Err(e) => internal_error(e),
     }
 }
@@ -207,12 +211,26 @@ async fn edit_session_message(
     Path(id): Path<String>,
     Json(body): Json<EditMessageDto>,
 ) -> Response {
+    if state.kernel.is_session_running(&id).await {
+        return (
+            StatusCode::CONFLICT,
+            Json(ApiError::new(error_codes::CONFLICT, "会话正在运行中，无法编辑消息")),
+        )
+            .into_response();
+    }
     let mid = body.message_id;
     let new_text = body.text;
+    let expected_sid = id.clone();
     match state
         .kernel
         .db()
         .run_blocking(move |db| {
+            let Some(owner) = db.get_message_session_id(&mid)? else {
+                return Ok(None);
+            };
+            if owner != expected_sid {
+                return Ok(None);
+            }
             let Some(existing) = db.get_message(&mid)? else {
                 return Ok(None);
             };
@@ -253,19 +271,37 @@ async fn delete_session_message(
     Path(id): Path<String>,
     Json(body): Json<DeleteMessageDto>,
 ) -> Response {
+    if state.kernel.is_session_running(&id).await {
+        return (
+            StatusCode::CONFLICT,
+            Json(ApiError::new(error_codes::CONFLICT, "会话正在运行中，无法删除消息")),
+        )
+            .into_response();
+    }
     let mid = body.message_id;
+    let expected_sid = id.clone();
     match state
         .kernel
         .db()
-        .run_blocking(move |db| db.delete_message(&mid))
+        .run_blocking(move |db| {
+            let Some(owner) = db.get_message_session_id(&mid)? else {
+                return Ok(false);
+            };
+            if owner != expected_sid {
+                return Ok(false);
+            }
+            db.delete_message(&mid)?;
+            Ok(true)
+        })
         .await
     {
-        Ok(()) => {
+        Ok(true) => {
             state
                 .event_bus
                 .invalidate(invalidate_scopes::MESSAGES, Some(id));
             Json(BoolResponseDto { ok: true }).into_response()
         }
+        Ok(false) => not_found("Message not found"),
         Err(e) => internal_error(e.to_string()),
     }
 }
@@ -275,11 +311,27 @@ async fn select_session_version(
     Path(id): Path<String>,
     Json(body): Json<SelectVersionDto>,
 ) -> Response {
+    if state.kernel.is_session_running(&id).await {
+        return (
+            StatusCode::CONFLICT,
+            Json(ApiError::new(error_codes::CONFLICT, "会话正在运行中，无法切换版本")),
+        )
+            .into_response();
+    }
     let vid = body.version_id;
+    let expected_sid = id.clone();
     match state
         .kernel
         .db()
-        .run_blocking(move |db| db.select_version(&vid))
+        .run_blocking(move |db| {
+            let Some(owner) = db.get_message_session_id(&vid)? else {
+                return Ok(false);
+            };
+            if owner != expected_sid {
+                return Ok(false);
+            }
+            db.select_version(&vid)
+        })
         .await
     {
         Ok(true) => {
@@ -348,6 +400,7 @@ async fn submit_card(
                 .invalidate(invalidate_scopes::MESSAGES, Some(id));
             Json(BoolResponseDto { ok: true }).into_response()
         }
+        Err(e) if e.starts_with("SESSION_NOT_FOUND:") => not_found("Session not found"),
         Err(e) => internal_error(e),
     }
 }
@@ -382,16 +435,21 @@ async fn choose_model(
                     .event_bus
                     .invalidate(invalidate_scopes::ASSISTANTS, Some(body.assistant_id));
             }
-            if let Some(sid) = body.session_id {
+            if let Some(sid) = body.session_id.filter(|s| !s.trim().is_empty()) {
                 state
                     .event_bus
                     .invalidate(invalidate_scopes::SESSIONS, Some(sid));
+            } else {
+                state
+                    .event_bus
+                    .invalidate(invalidate_scopes::CONFIG, None);
             }
             state
                 .event_bus
                 .invalidate(invalidate_scopes::SELECTION, None);
             Json(BoolResponseDto { ok: true }).into_response()
         }
+        Err(e) if e.starts_with("SESSION_NOT_FOUND:") => not_found("Session not found"),
         Err(e) => internal_error(e),
     }
 }
@@ -400,8 +458,9 @@ async fn session_stream(
     State(state): State<Arc<AppState>>,
     Path(session_id): Path<String>,
 ) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
-    let initial_snap = state.kernel.snapshot(&session_id).await;
+    // 先订阅事件总线再拍快照，防止订阅前瞬间产生的新增量事件丢失
     let (_, _, rx) = state.event_bus.subscribe(None);
+    let initial_snap = state.kernel.snapshot(&session_id).await;
 
     let snap_env = ServerEventEnvelope {
         seq: 0,
