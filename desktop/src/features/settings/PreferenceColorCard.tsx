@@ -146,7 +146,7 @@ interface PreferenceColorCardProps {
 
 /**
  * 外观设置第 2 块（外置色彩系统 · 跨所有 UI 风格共用）：
- * - 4 套出厂 7 层实体层叠色卡 + 唯一自建收藏列表「我的配色（N）」；
+ * - 5 套出厂 7 层实体层叠色卡 + 唯一自建收藏列表「我的配色（N）」；
  * - 底部一行紧凑收纳「文字墨水」（纯色 / 渐变文字），与配色同源归口。
  */
 export function PreferenceColorCard({ onCreateColor, onEditColor }: PreferenceColorCardProps) {

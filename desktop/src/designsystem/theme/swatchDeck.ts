@@ -128,17 +128,27 @@ function extractPresetRamp(
         light.secondaryContainer,
         light.bg,
       ];
-    case "macaron":
+    case "holst":
       return [
-        dark.onPrimary,
+        dark.primaryContainer,
+        light.primary,
+        dark.outline,
+        swatches[3],
+        dark.primary,
+        light.primaryContainer,
+        light.surfaceContainer,
+      ];
+    case "pine_ink":
+      return [
+        light.onPrimaryContainer,
         dark.primaryContainer,
         light.primary,
         swatches[3],
+        dark.primary,
         light.primaryContainer,
-        light.secondaryContainer,
         light.bg,
       ];
-    case "pine_ink":
+    case "indigo":
       return [
         light.onPrimaryContainer,
         dark.primaryContainer,
@@ -162,7 +172,7 @@ function extractPresetRamp(
   }
 }
 
-/** 为内置 4 套主题构建 7 层真实彩色阶与反向渐变实体色卡模型。 */
+/** 为内置 5 套主题构建 7 层真实彩色阶与反向渐变实体色卡模型。 */
 export function buildPresetSwatchDeck(preset: ThemePresetDefinition): ThemeSwatchDeck {
   return buildDeckFromRamp(
     preset.scriptName,

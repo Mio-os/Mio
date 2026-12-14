@@ -77,7 +77,11 @@ function readSurfaceByStyle(): Partial<Record<StyleKitId, SurfacePackRecipe>> {
 
 function readPresetId(): ThemePresetId {
   const v = localStorage.getItem(KEY_COLOR_PRESET);
-  if (v === "claude" || v === "macaron" || v === "pine_ink" || v === "inkstone") return v;
+  // 旧「马卡龙」已升级替换为「Holst 暮紫」，静默承接旧本地存档避免丢失选择
+  if (v === "macaron") return "holst";
+  if (v === "claude" || v === "holst" || v === "pine_ink" || v === "inkstone" || v === "indigo") {
+    return v;
+  }
   return "claude";
 }
 

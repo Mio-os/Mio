@@ -213,21 +213,42 @@ describe("桌面端三层正交 UI 架构（骨相 StyleKit × 面料 SurfacePac
       getHexLuminance(holstDeck.backdropBottom),
     );
 
-    // 交互验证：点击外置色卡仅切换配色，不动 UI 风格与表面材质
+    // 交互验证：点击外置色卡仅切换配色，不动 UI 风格与表面材质（涵盖 Holst 暮紫与新增第 5 套 Indigo 靛蓝）
+    expect(THEME_PRESET_LIST.map((p) => p.id)).toEqual([
+      "claude",
+      "holst",
+      "pine_ink",
+      "inkstone",
+      "indigo",
+    ]);
+
+    // 兼容旧本地存档：历史 macaron 静默迁移至 holst
+    localStorage.setItem("mio.desktop.theme.colorPreset.v3", "macaron");
+    useThemeStore.getState().reloadFromStorage();
+    expect(useThemeStore.getState().presetId).toBe("holst");
+    useThemeStore.getState().selectPresetColor("claude");
+
     useThemeStore.getState().selectStyleSurfacePreset("grain");
     render(<PreferenceVisualPanel />);
     const claudeBtn = screen.getByRole("button", { name: "Claude" });
-    const macaronBtn = screen.getByRole("button", { name: "Macaron（马卡龙）" });
+    const holstBtn = screen.getByRole("button", { name: "Holst（暮紫）" });
+    const indigoBtn = screen.getByRole("button", { name: "Indigo（靛蓝）" });
 
     expect(claudeBtn.getAttribute("data-active")).toBe("true");
-    expect(macaronBtn.getAttribute("data-active")).toBe("false");
-    expect(within(macaronBtn).getAllByText(/^#[0-9A-F]{6}$/)).toHaveLength(7);
+    expect(holstBtn.getAttribute("data-active")).toBe("false");
+    expect(within(holstBtn).getAllByText(/^#[0-9A-F]{6}$/)).toHaveLength(7);
+    expect(within(indigoBtn).getAllByText(/^#[0-9A-F]{6}$/)).toHaveLength(7);
 
-    fireEvent.click(macaronBtn);
-    expect(useThemeStore.getState().presetId).toBe("macaron");
+    fireEvent.click(holstBtn);
+    expect(useThemeStore.getState().presetId).toBe("holst");
     expect(useThemeStore.getState().activeSurfaceRecipe.baseKind).toBe("grain");
-    expect(macaronBtn.getAttribute("data-active")).toBe("true");
+    expect(holstBtn.getAttribute("data-active")).toBe("true");
     expect(claudeBtn.getAttribute("data-active")).toBe("false");
+
+    fireEvent.click(indigoBtn);
+    expect(useThemeStore.getState().presetId).toBe("indigo");
+    expect(indigoBtn.getAttribute("data-active")).toBe("true");
+    expect(holstBtn.getAttribute("data-active")).toBe("false");
 
     // 文字墨水迷你单渐变色卡：渐变墨水均提供 3 色标与反向底板，点击可切换激活态
     for (const pack of INK_PACK_LIST) {
