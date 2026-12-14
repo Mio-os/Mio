@@ -8,6 +8,7 @@ import {
   composeSurfacePack,
   DEFAULT_STYLE_KIT_ID,
   getHexLuminance,
+  INK_PACK_LIST,
   resolveStyleKit,
   resolveSurfaceMaterialPack,
   SURFACE_SLOTS,
@@ -227,5 +228,25 @@ describe("桌面端三层正交 UI 架构（骨相 StyleKit × 面料 SurfacePac
     expect(useThemeStore.getState().activeSurfaceRecipe.baseKind).toBe("grain");
     expect(macaronBtn.getAttribute("data-active")).toBe("true");
     expect(claudeBtn.getAttribute("data-active")).toBe("false");
+
+    // 文字墨水迷你单渐变色卡：渐变墨水均提供 3 色标与反向底板，点击可切换激活态
+    for (const pack of INK_PACK_LIST) {
+      if (pack.id === "standard") {
+        expect(pack.stops).toHaveLength(0);
+      } else {
+        expect(pack.stops).toHaveLength(3);
+        expect(pack.backdrop).not.toBeNull();
+        expect(getHexLuminance(pack.backdrop!.top)).toBeGreaterThan(
+          getHexLuminance(pack.backdrop!.bottom),
+        );
+      }
+    }
+    const sunsetBtn = screen.getByRole("button", { name: "Sunset Silk（落日绯金）" });
+    expect(sunsetBtn.getAttribute("data-active")).toBe("false");
+    expect(within(sunsetBtn).getAllByText(/^#[0-9A-F]{6}$/)).toHaveLength(3);
+
+    fireEvent.click(sunsetBtn);
+    expect(useThemeStore.getState().inkPackId).toBe("sunset_silk");
+    expect(sunsetBtn.getAttribute("data-active")).toBe("true");
   });
 });

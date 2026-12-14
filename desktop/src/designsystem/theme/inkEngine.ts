@@ -15,7 +15,18 @@ export type InkFill =
 export interface InkPackDefinition {
   id: InkPackId;
   label: string;
+  /** 迷你墨水色卡底部英文艺术字标识 */
+  scriptName: string;
+  /** 组成该文字渐变的真实色标（纯色模式为空数组，表示跟随当前主题单色） */
+  stops: readonly string[];
+  /** 迷你墨水卡内单枚胶囊的渐变/纯色填充 */
   previewCss: string;
+  /** 底部艺术字启用高亮时的渐变文字填充（纯色模式为 null，走主题主色 var(--mio-accent)） */
+  textGradientCss: string | null;
+  /** 选中时四芒星细线的高亮色（纯色模式为 null，走 var(--mio-accent)） */
+  starAccentHex: string | null;
+  /** 迷你墨水卡反向渐变底板（纯色模式为 null，走自适应语义中性底） */
+  backdrop: { top: string; mid: string; bottom: string } | null;
   light: Record<InkSlot, InkFill>;
   dark: Record<InkSlot, InkFill>;
 }
@@ -31,14 +42,24 @@ export const INK_PACK_LIST: readonly InkPackDefinition[] = [
   {
     id: "standard",
     label: "主题纯色",
-    previewCss: "linear-gradient(120deg, var(--mio-text) 0%, var(--mio-text-muted) 100%)",
+    scriptName: "Standard",
+    stops: [],
+    previewCss: "linear-gradient(90deg, var(--mio-text) 0%, var(--mio-text-muted) 100%)",
+    textGradientCss: null,
+    starAccentHex: null,
+    backdrop: null,
     light: SOLID_STANDARD,
     dark: SOLID_STANDARD,
   },
   {
     id: "sunset_silk",
     label: "落日绯金",
-    previewCss: "linear-gradient(120deg, #E4906E 0%, #F4C08E 52%, #E58BA6 100%)",
+    scriptName: "Sunset Silk",
+    stops: ["#E4906E", "#F4C08E", "#E58BA6"],
+    previewCss: "linear-gradient(90deg, #E4906E 0%, #F4C08E 52%, #E58BA6 100%)",
+    textGradientCss: "linear-gradient(110deg, #F4A582 0%, #FAD0A0 52%, #F39BB7 100%)",
+    starAccentHex: "#F4C08E",
+    backdrop: { top: "#D9B0A6", mid: "#8B4D4E", bottom: "#421D27" },
     light: {
       heading: { kind: "gradient", css: "linear-gradient(110deg, #A34525 0%, #C96442 55%, #A63B68 100%)", fallback: "#262624" },
       metric: { kind: "gradient", css: "linear-gradient(120deg, #B84A27 0%, #D97943 58%, #B2406E 100%)", fallback: "#262624" },
@@ -55,7 +76,12 @@ export const INK_PACK_LIST: readonly InkPackDefinition[] = [
   {
     id: "aurora_mist",
     label: "极光流彩",
-    previewCss: "linear-gradient(120deg, #7CB8F7 0%, #B49DF8 52%, #8CE2C8 100%)",
+    scriptName: "Aurora Mist",
+    stops: ["#7CB8F7", "#B49DF8", "#8CE2C8"],
+    previewCss: "linear-gradient(90deg, #7CB8F7 0%, #B49DF8 52%, #8CE2C8 100%)",
+    textGradientCss: "linear-gradient(110deg, #91C6FF 0%, #C5B2FF 52%, #9AF0D6 100%)",
+    starAccentHex: "#B49DF8",
+    backdrop: { top: "#9EB7D8", mid: "#4F4A84", bottom: "#211E44" },
     light: {
       heading: { kind: "gradient", css: "linear-gradient(110deg, #2457A7 0%, #6346B5 55%, #1E7A6C 100%)", fallback: "#262624" },
       metric: { kind: "gradient", css: "linear-gradient(120deg, #2A63BC 0%, #714BC6 55%, #1E8271 100%)", fallback: "#262624" },
@@ -72,7 +98,12 @@ export const INK_PACK_LIST: readonly InkPackDefinition[] = [
   {
     id: "jade_ink",
     label: "松烟青岚",
-    previewCss: "linear-gradient(120deg, #4D9E86 0%, #86C5B2 55%, #A6C8E2 100%)",
+    scriptName: "Jade Ink",
+    stops: ["#4D9E86", "#86C5B2", "#A6C8E2"],
+    previewCss: "linear-gradient(90deg, #4D9E86 0%, #86C5B2 55%, #A6C8E2 100%)",
+    textGradientCss: "linear-gradient(110deg, #69C2A8 0%, #9EE0CB 55%, #B4D7F2 100%)",
+    starAccentHex: "#86C5B2",
+    backdrop: { top: "#98C4BF", mid: "#3B6B6B", bottom: "#173438" },
     light: {
       heading: { kind: "gradient", css: "linear-gradient(110deg, #1E5D4B 0%, #2E7D68 56%, #2F6086 100%)", fallback: "#262624" },
       metric: { kind: "gradient", css: "linear-gradient(120deg, #1B6852 0%, #378A72 58%, #2E6A94 100%)", fallback: "#262624" },
