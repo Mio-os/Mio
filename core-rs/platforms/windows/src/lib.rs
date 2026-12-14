@@ -3,6 +3,7 @@
 //!   STA `IUIAutomation` 控件树、`SendInput` 键鼠/组合键、窗口与进程管理、无损剪贴板及 DPAPI 密钥封装；
 //! - 非 Windows 目标自动编译为空壳，确保 Linux / macOS 交叉编译零报错。
 
+pub mod appcontainer;
 pub mod apps;
 pub mod background;
 pub mod clipboard;
