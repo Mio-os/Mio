@@ -167,18 +167,20 @@ export function PreferenceColorCard({ onCreateColor, onEditColor }: PreferenceCo
   return (
     <>
       <CardGroup title="主题配色" bodyClassName="flex flex-col gap-4">
-        <div className="mio-swatch-grid">
-          {PRESET_DECKS.map(({ preset, deck }) => {
-            const active = theme.activeCustomColorId === null && preset.id === theme.presetId;
-            return (
-              <ThemeSwatchCard
-                key={preset.id}
-                deck={deck}
-                active={active}
-                onSelect={() => theme.selectPresetColor(preset.id)}
-              />
-            );
-          })}
+        <div className="mio-swatch-grid-host">
+          <div className="mio-swatch-grid">
+            {PRESET_DECKS.map(({ preset, deck }) => {
+              const active = theme.activeCustomColorId === null && preset.id === theme.presetId;
+              return (
+                <ThemeSwatchCard
+                  key={preset.id}
+                  deck={deck}
+                  active={active}
+                  onSelect={() => theme.selectPresetColor(preset.id)}
+                />
+              );
+            })}
+          </div>
         </div>
 
         {/* 全站唯一自定义配色列表 */}
@@ -202,22 +204,24 @@ export function PreferenceColorCard({ onCreateColor, onEditColor }: PreferenceCo
           {theme.savedColorThemes.length === 0 ? (
             <EmptyState className="py-5" />
           ) : (
-            <div className="mio-swatch-grid">
-              {theme.savedColorThemes.map((item) => {
-                const deck = buildM3SwatchDeck(item.seedHex, item.variant, item.name);
-                return (
-                  <ThemeSwatchCard
-                    key={item.id}
-                    deck={deck}
-                    active={theme.activeCustomColorId === item.id}
-                    onSelect={() => theme.selectCustomColor(item.id)}
-                    onEdit={() => onEditColor(item)}
-                    editLabel="编辑配色"
-                    onDelete={() => setDeleteTarget({ id: item.id, name: item.name })}
-                    deleteLabel="删除配色"
-                  />
-                );
-              })}
+            <div className="mio-swatch-grid-host">
+              <div className="mio-swatch-grid">
+                {theme.savedColorThemes.map((item) => {
+                  const deck = buildM3SwatchDeck(item.seedHex, item.variant, item.name);
+                  return (
+                    <ThemeSwatchCard
+                      key={item.id}
+                      deck={deck}
+                      active={theme.activeCustomColorId === item.id}
+                      onSelect={() => theme.selectCustomColor(item.id)}
+                      onEdit={() => onEditColor(item)}
+                      editLabel="编辑配色"
+                      onDelete={() => setDeleteTarget({ id: item.id, name: item.name })}
+                      deleteLabel="删除配色"
+                    />
+                  );
+                })}
+              </div>
             </div>
           )}
         </div>
