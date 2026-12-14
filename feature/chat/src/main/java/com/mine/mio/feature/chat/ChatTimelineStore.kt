@@ -439,6 +439,14 @@ internal class ChatTimelineStore(
         }
     }
 
+    fun clearSessionLoading(sessionId: String?) {
+        val key = keyOf(sessionId)
+        val st = sessions[key] ?: return
+        if (!st.sessionLoading) return
+        st.sessionLoading = false
+        publishIfActive(key, st)
+    }
+
     // 虚拟开场白投影：经单源表统一维护，确保首发 beginSend 时不丢虚拟开场白预览。
     fun applyVirtualGreeting(
         isVirtual: (String) -> Boolean,

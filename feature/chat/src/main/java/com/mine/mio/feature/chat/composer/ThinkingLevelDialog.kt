@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -15,10 +14,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.component.AppDialogSurface
+import com.mine.mio.core.designsystem.component.FocuslessScrimDialog
 import com.mine.mio.core.designsystem.component.ThinkingLevelSlider
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.feature.chat.R
-import com.mine.mio.feature.chat.component.FocuslessScrimDialog
 
 // 卡片宽（滑条内部 fillMaxWidth，需定宽）与内衬（对齐 M3 AlertDialog 默认 24dp）
 private val thinkingCardWidth = 320.dp
@@ -35,9 +35,7 @@ internal fun ThinkingLevelDialog(
     onDismiss: () -> Unit,
 ) {
     FocuslessScrimDialog(onDismiss = onDismiss) {
-        Surface(
-            shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        AppDialogSurface(
             modifier = Modifier.width(thinkingCardWidth),
         ) {
             Column(modifier = Modifier.padding(thinkingCardPadding)) {

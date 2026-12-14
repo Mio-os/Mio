@@ -1,18 +1,28 @@
-package com.mine.mio.feature.chat.component
+package com.mine.mio.core.designsystem.component
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import androidx.compose.foundation.layout.imePadding
+import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.MioTheme
 
 // 弹窗遮罩浓度（对齐 M3 Dialog 默认 scrim 量级）
 private const val ScrimAlpha = 0.32f
@@ -21,7 +31,7 @@ private const val ScrimAlpha = 0.32f
 // 代价：① 返回键收不到——宿主需自兜（BackHandler）；
 // ② 外点关闭走遮罩 clickable（dismissOnScrimClick = false 时吞掉外点，强迫点按钮表态）。
 @Composable
-internal fun FocuslessScrimDialog(
+fun FocuslessScrimDialog(
     onDismiss: () -> Unit,
     dismissOnScrimClick: Boolean = true,
     content: @Composable () -> Unit,
@@ -53,6 +63,35 @@ internal fun FocuslessScrimDialog(
                 ),
             ) {
                 content()
+            }
+        }
+    }
+}
+
+// 公共弹窗表面收口：严格对齐 M3 AlertDialogDefaults.containerColor（surfaceContainerHigh）与 extraLarge 圆角，
+// 零 tonalElevation 脏染色，保证所有自定义/无焦点弹窗与标准 AlertDialog 视觉一致。
+@Composable
+fun AppDialogSurface(
+    modifier: Modifier = Modifier,
+    shape: Shape = MaterialTheme.shapes.extraLarge,
+    content: @Composable () -> Unit,
+) {
+    Surface(
+        modifier = modifier,
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        content = content,
+    )
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun AppDialogSurfacePreview() {
+    MioTheme {
+        AppDialogSurface(modifier = Modifier.width(280.dp)) {
+            Column(modifier = Modifier.padding(Dimens.spacingL)) {
+                Text("弹窗标题", style = MaterialTheme.typography.titleMedium)
+                Text("标准弹窗内容示例", style = MaterialTheme.typography.bodyMedium)
             }
         }
     }

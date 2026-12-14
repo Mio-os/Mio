@@ -124,6 +124,7 @@ internal class ChatSessionManager(
                 com.mine.mio.core.model.log.MineLog.w("ChatSessionManager", "远端拉窗失败，保留 SWR 缓存视图: $sid", error)
                 return
             }
+            store.clearSessionLoading(sid)
             throw error
         }
         val cache = SessionCache.from(window)
