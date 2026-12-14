@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import {
   AppIcons,
   ErrorBoundary,
@@ -145,27 +146,35 @@ export function SettingsPage({ onConnect, viewportWidth }: SettingsPageProps) {
         )}
       </div>
 
-      {narrowNavOpen && (
-        <div
-          className={`mio-modal-backdrop fixed inset-0 ${Z_CLASS.drawer} md:hidden`}
-          onClick={() => setNarrowNavOpen(false)}
-        >
-          <Surface
-            onClick={(e) => e.stopPropagation()}
-            slot="float"
-            radius="xl"
-            className="mio-drawer-in absolute bottom-2.5 left-2.5 top-[calc(var(--mio-top-bar-inset,54px)+8px)] flex w-[min(256px,calc(100vw-24px))] flex-col overflow-hidden"
+      {narrowNavOpen &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            data-testid="mobile-settings-drawer"
+            className={`mio-modal-backdrop fixed inset-0 ${Z_CLASS.modal} md:hidden`}
+            onClick={() => setNarrowNavOpen(false)}
           >
-            <SettingsTreeNav
-              activeSection={section}
-              onSelectSection={(next) => {
-                setSection(next, null);
-                setNarrowNavOpen(false);
+            <Surface
+              onClick={(e) => e.stopPropagation()}
+              slot="float"
+              radius="xl"
+              style={{
+                top: "max(12px, env(safe-area-inset-top))",
+                bottom: "max(12px, env(safe-area-inset-bottom))",
               }}
-            />
-          </Surface>
-        </div>
-      )}
+              className="mio-drawer-in-left absolute left-3 flex w-[min(276px,calc(100vw-32px))] flex-col overflow-hidden"
+            >
+              <SettingsTreeNav
+                activeSection={section}
+                onSelectSection={(next) => {
+                  setSection(next, null);
+                  setNarrowNavOpen(false);
+                }}
+              />
+            </Surface>
+          </div>,
+          document.body,
+        )}
 
       {/* 右列独立滚动工作区：顶边与左导航栏严丝合缝平齐（+8px），吸顶分段栏与侧栏头同高呼应 */}
       <PageStageShell

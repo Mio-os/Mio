@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { getShellCapabilities } from "@/api/capabilities";
 import {
   LOCAL_SIDECAR_NODE_ID,
   startLocalSidecar,
@@ -12,6 +13,7 @@ import { notifyNodeScopeReset, purgeNodeLocalViewState } from "./nodeScopeReset"
 import { purgeNodeSwrSnapshots } from "./pageCacheStore";
 
 export { LOCAL_SIDECAR_NODE_ID };
+export const WEB_ORIGIN_NODE_ID = "web-origin-node";
 
 const STORAGE_NODES_KEY = "mio.desktop.nodes.v1";
 const STORAGE_ACTIVE_KEY = "mio.desktop.activeNodeId.v1";
@@ -21,12 +23,29 @@ export function hadPreviousNodeConnection(): boolean {
   return localStorage.getItem(STORAGE_AUTO_CONNECT_KEY) === "1";
 }
 
-const DEFAULT_NODE: SavedNodeProfile = {
-  id: "local-default",
-  name: "本机服务",
-  baseUrl: "http://127.0.0.1:8765",
-  token: "",
-};
+function buildDefaultNode(): SavedNodeProfile {
+  if (
+    typeof window !== "undefined" &&
+    !getShellCapabilities().isTauri &&
+    /^https?:$/i.test(window.location.protocol) &&
+    import.meta.env?.MODE !== "test"
+  ) {
+    return {
+      id: WEB_ORIGIN_NODE_ID,
+      name: "当前服务",
+      baseUrl: window.location.origin,
+      token: "",
+    };
+  }
+  return {
+    id: "local-default",
+    name: "本机服务",
+    baseUrl: "http://127.0.0.1:8765",
+    token: "",
+  };
+}
+
+const DEFAULT_NODE: SavedNodeProfile = buildDefaultNode();
 
 function loadSavedNodes(): SavedNodeProfile[] {
   try {
@@ -57,6 +76,7 @@ interface NodeState {
   sidecarInfo: SidecarSessionInfo | null;
 
   upsertNode: (profile: SavedNodeProfile) => void;
+  ensureWebOriginNode: (displayName?: string) => string;
   removeNode: (id: string) => void;
   selectNode: (id: string) => void;
   setHeartbeat: (ms: number) => void;
@@ -157,6 +177,28 @@ export const useNodeStore = create<NodeState>((set, get) => {
         : [...prev, profile];
       persistNodes(next);
       set({ nodes: next });
+    },
+
+    ensureWebOriginNode(displayName) {
+      const origin =
+        typeof window !== "undefined" && /^https?:$/i.test(window.location.protocol)
+          ? window.location.origin
+          : "http://127.0.0.1:8765";
+      const profile: SavedNodeProfile = {
+        id: WEB_ORIGIN_NODE_ID,
+        name: displayName?.trim() || "当前服务",
+        baseUrl: origin,
+        token: "",
+      };
+      const prev = get().nodes;
+      const exists = prev.some((n) => n.id === WEB_ORIGIN_NODE_ID);
+      const next = exists
+        ? prev.map((n) => (n.id === WEB_ORIGIN_NODE_ID ? profile : n))
+        : [profile, ...prev];
+      persistNodes(next);
+      localStorage.setItem(STORAGE_ACTIVE_KEY, WEB_ORIGIN_NODE_ID);
+      set({ nodes: next, activeNodeId: WEB_ORIGIN_NODE_ID });
+      return WEB_ORIGIN_NODE_ID;
     },
 
     removeNode(id) {

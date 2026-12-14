@@ -7,6 +7,7 @@ import {
   Z_CLASS,
   type StyleKitChrome,
 } from "@/designsystem";
+import { getShellCapabilities } from "@/api/capabilities";
 import { APP_ROUTES, getAppPageTitle } from "@/shell/routeRegistry";
 import { computeWindowFluid, type WindowFluidMetrics } from "@/shell/useWindowTier";
 import type { AppPage } from "@/store/navStore";
@@ -28,6 +29,7 @@ export interface ShellFrameProps {
   leftSubtitle?: string;
   leftSlot?: ReactNode;
   rightSlot?: ReactNode;
+  onLockSession?: () => void;
   children: ReactNode;
 }
 
@@ -70,8 +72,10 @@ export function DesktopFolderFrame({
   leftSubtitle,
   leftSlot,
   rightSlot,
+  onLockSession,
   children,
 }: ShellFrameProps) {
+  const showWindowControls = getShellCapabilities().framelessWindow;
   const [maximized, setMaximized] = useState(false);
   const hoverPrefetchTimerRef = useRef<number | null>(null);
   const petRunning = usePetStore((s) => s.running);
@@ -497,59 +501,81 @@ export function DesktopFolderFrame({
                 >
                   {rightSlot}
                 </div>
-                <span
-                  aria-hidden="true"
-                  className="h-4 w-px shrink-0 bg-[var(--mio-border)]/75"
-                />
+                {(showWindowControls || onLockSession) && (
+                  <span
+                    aria-hidden="true"
+                    className="h-4 w-px shrink-0 bg-[var(--mio-border)]/75"
+                  />
+                )}
               </>
             )}
 
-            <div
-              data-no-drag
-              style={{ gap: `${winGap}px` }}
-              className="flex shrink-0 items-center"
-            >
-              <Surface
-                as="button"
-                type="button"
-                slot="pill"
-                onClick={() => void handleMinimize()}
-                aria-label="最小化"
-                title={isTauriDesktop() ? "最小化" : "最小化（桌面客户端生效）"}
-                style={{ width: btnPx, height: btnPx }}
-                className="mio-tactile mio-win-btn inline-flex cursor-pointer items-center justify-center rounded-full text-[var(--mio-text-muted)]"
+            {(onLockSession || showWindowControls) && (
+              <div
+                data-no-drag
+                style={{ gap: `${winGap}px` }}
+                className="flex shrink-0 items-center"
               >
-                <AppIcons.Minus className="h-4 w-4" />
-              </Surface>
-              <Surface
-                as="button"
-                type="button"
-                slot="pill"
-                onClick={() => void handleToggleMaximize()}
-                aria-label={maximized ? "还原窗口" : "最大化窗口"}
-                title={maximized ? "还原" : "最大化 / 全屏"}
-                style={{ width: btnPx, height: btnPx }}
-                className="mio-tactile mio-win-btn inline-flex cursor-pointer items-center justify-center rounded-full text-[var(--mio-text-muted)]"
-              >
-                {maximized ? (
-                  <AppIcons.WindowRestore className="h-3.5 w-3.5" />
-                ) : (
-                  <AppIcons.WindowMaximize className="h-3.5 w-3.5" />
+                {onLockSession && (
+                  <Surface
+                    as="button"
+                    type="button"
+                    slot="pill"
+                    onClick={onLockSession}
+                    aria-label="锁屏"
+                    title="立即锁屏 / 退出登录"
+                    style={{ width: btnPx, height: btnPx }}
+                    className="mio-tactile mio-win-btn inline-flex cursor-pointer items-center justify-center rounded-full text-[var(--mio-text-muted)]"
+                  >
+                    <AppIcons.Lock className="h-3.5 w-3.5" />
+                  </Surface>
                 )}
-              </Surface>
-              <Surface
-                as="button"
-                type="button"
-                slot="pill"
-                onClick={() => void handleClose()}
-                aria-label="关闭窗口"
-                title={isTauriDesktop() ? "关闭" : "关闭（桌面客户端生效）"}
-                style={{ width: btnPx, height: btnPx }}
-                className="mio-tactile mio-win-close inline-flex cursor-pointer items-center justify-center rounded-full"
-              >
-                <AppIcons.Close className="h-4 w-4" />
-              </Surface>
-            </div>
+                {showWindowControls && (
+                  <>
+                    <Surface
+                      as="button"
+                      type="button"
+                      slot="pill"
+                      onClick={() => void handleMinimize()}
+                      aria-label="最小化"
+                      title="最小化"
+                      style={{ width: btnPx, height: btnPx }}
+                      className="mio-tactile mio-win-btn inline-flex cursor-pointer items-center justify-center rounded-full text-[var(--mio-text-muted)]"
+                    >
+                      <AppIcons.Minus className="h-4 w-4" />
+                    </Surface>
+                    <Surface
+                      as="button"
+                      type="button"
+                      slot="pill"
+                      onClick={() => void handleToggleMaximize()}
+                      aria-label={maximized ? "还原窗口" : "最大化窗口"}
+                      title={maximized ? "还原" : "最大化 / 全屏"}
+                      style={{ width: btnPx, height: btnPx }}
+                      className="mio-tactile mio-win-btn inline-flex cursor-pointer items-center justify-center rounded-full text-[var(--mio-text-muted)]"
+                    >
+                      {maximized ? (
+                        <AppIcons.WindowRestore className="h-3.5 w-3.5" />
+                      ) : (
+                        <AppIcons.WindowMaximize className="h-3.5 w-3.5" />
+                      )}
+                    </Surface>
+                    <Surface
+                      as="button"
+                      type="button"
+                      slot="pill"
+                      onClick={() => void handleClose()}
+                      aria-label="关闭窗口"
+                      title="关闭"
+                      style={{ width: btnPx, height: btnPx }}
+                      className="mio-tactile mio-win-close inline-flex cursor-pointer items-center justify-center rounded-full"
+                    >
+                      <AppIcons.Close className="h-4 w-4" />
+                    </Surface>
+                  </>
+                )}
+              </div>
+            )}
           </div>
         </header>
       </div>
