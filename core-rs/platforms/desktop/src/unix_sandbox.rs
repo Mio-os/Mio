@@ -1,7 +1,8 @@
-//! Linux（Bubblewrap `bwrap`）与 macOS（Seatbelt `sandbox-exec`）OS 级执行沙箱插头：
-//! - 纯参数构造器（`build_bwrap_args`、`build_seatbelt_profile`）全平台编译并单测验证；
-//! - 严格遵循 Fail-Closed 铁律：未安装 `bwrap` 或缺少 `/usr/bin/sandbox-exec` 时一律返回 `BackendUnavailable`，
-//!   绝不静默退回宿主机原生裸 Shell。
+//! Linux（优先 Bubblewrap `bwrap`，缺省自动采用内核原生 **Landlock LSM** 零外部依赖）
+//! 与 macOS（Seatbelt `sandbox-exec`）OS 级执行沙箱插头：
+//! - 纯规则构造器（`build_bwrap_args`、`LinuxLandlockPolicy::build`、`build_seatbelt_profile`）全平台编译并单测验证；
+//! - 严格遵循 Fail-Closed 铁律：既无 `bwrap` 且内核不支持 Landlock，或缺少 `/usr/bin/sandbox-exec` 时，
+//!   一律返回 `BackendUnavailable`，绝不静默退回宿主机原生裸 Shell。
 
 use async_trait::async_trait;
 use mio_tools::{
@@ -129,10 +130,108 @@ fn current_home_dir() -> Option<PathBuf> {
         .filter(|p| p.is_dir())
 }
 
-/// Linux Bubblewrap (`bwrap`) 隔离沙箱执行器。
+/// Linux 内核原生 Landlock LSM 沙箱策略（全平台可测；运行时由 `pre_exec` 在 Linux 5.13+ 内核中直接强制执行，零外部依赖）：
+/// - 只读放行标准系统目录（`/usr`, `/bin`, `/sbin`, `/lib`, `/lib64`, `/etc`, `/dev`, `/proc`），
+///   **隐式拒绝** 读取或写入 `$HOME` 下任何沙箱外敏感文件（如 `~/.ssh`、`~/.aws`、`~/.gnupg`）；
+/// - 仅对 `sandbox_root` 与 `/tmp` 授读写权限；
+/// - `deny_network == true` 时在 Landlock ABI v4+ 上拦截出站 TCP 连接。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LinuxLandlockPolicy {
+    pub read_only_paths: Vec<String>,
+    pub read_write_paths: Vec<String>,
+    pub deny_network: bool,
+}
+
+impl LinuxLandlockPolicy {
+    pub fn build(sandbox_root: &Path, allow_network: bool) -> Self {
+        let root_s = posix_path_str(sandbox_root);
+        let read_only_paths = vec![
+            "/usr".to_string(),
+            "/bin".to_string(),
+            "/sbin".to_string(),
+            "/lib".to_string(),
+            "/lib64".to_string(),
+            "/etc".to_string(),
+            "/dev".to_string(),
+            "/proc".to_string(),
+        ];
+        let mut read_write_paths = vec![root_s, "/tmp".to_string()];
+        read_write_paths.dedup();
+        Self {
+            read_only_paths,
+            read_write_paths,
+            deny_network: !allow_network,
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn probe_linux_landlock_supported() -> bool {
+    use landlock::{Access, AccessFs, Ruleset, RulesetAttr, ABI};
+    let abi = ABI::V5;
+    Ruleset::default()
+        .handle_access(AccessFs::from_all(abi))
+        .and_then(|r| r.create())
+        .is_ok()
+}
+
+#[cfg(not(target_os = "linux"))]
+fn probe_linux_landlock_supported() -> bool {
+    false
+}
+
+#[cfg(target_os = "linux")]
+fn apply_linux_landlock(policy: &LinuxLandlockPolicy) -> std::io::Result<()> {
+    use landlock::{
+        path_beneath_rules, Access, AccessFs, AccessNet, Ruleset, RulesetAttr,
+        RulesetCreatedAttr, RulesetStatus, ABI,
+    };
+    let abi = ABI::V5;
+    let mut ruleset = Ruleset::default()
+        .handle_access(AccessFs::from_all(abi))
+        .map_err(|e| std::io::Error::other(format!("landlock handle fs failed: {e}")))?;
+    if policy.deny_network {
+        ruleset = ruleset
+            .handle_access(AccessNet::from_all(abi))
+            .map_err(|e| std::io::Error::other(format!("landlock handle net failed: {e}")))?;
+    }
+    let ro_access = AccessFs::from_read(abi);
+    let rw_access = AccessFs::from_all(abi);
+    let ro_existing: Vec<&str> = policy
+        .read_only_paths
+        .iter()
+        .map(String::as_str)
+        .filter(|p| Path::new(p).exists())
+        .collect();
+    let rw_existing: Vec<&str> = policy
+        .read_write_paths
+        .iter()
+        .map(String::as_str)
+        .filter(|p| Path::new(p).exists())
+        .collect();
+    let status = ruleset
+        .create()
+        .map_err(|e| std::io::Error::other(format!("landlock create failed: {e}")))?
+        .add_rules(path_beneath_rules(ro_existing, ro_access))
+        .map_err(|e| std::io::Error::other(format!("landlock ro rules failed: {e}")))?
+        .add_rules(path_beneath_rules(rw_existing, rw_access))
+        .map_err(|e| std::io::Error::other(format!("landlock rw rules failed: {e}")))?
+        .restrict_self()
+        .map_err(|e| std::io::Error::other(format!("landlock restrict_self failed: {e}")))?;
+    if matches!(status.ruleset, RulesetStatus::NotEnforced) {
+        return Err(std::io::Error::other(
+            "Linux 内核未启用 Landlock LSM，拒绝降级执行",
+        ));
+    }
+    Ok(())
+}
+
+/// Linux 隔离沙箱执行器：优先 Bubblewrap (`bwrap`)，若未安装则自动采用内核原生 Landlock LSM（零外部依赖）；
+/// 二者均不可用时严格 Fail-Closed。
 #[derive(Debug, Clone)]
 pub struct LinuxBwrapSandboxExecutor {
     bwrap_bin: Option<PathBuf>,
+    landlock_supported: bool,
 }
 
 impl Default for LinuxBwrapSandboxExecutor {
@@ -145,69 +244,119 @@ impl LinuxBwrapSandboxExecutor {
     pub fn detect() -> Self {
         Self {
             bwrap_bin: find_in_path("bwrap", &["/usr/bin/bwrap", "/bin/bwrap"]),
+            landlock_supported: probe_linux_landlock_supported(),
         }
     }
 
     pub fn with_binary(bin: Option<PathBuf>) -> Self {
-        Self { bwrap_bin: bin }
+        Self {
+            bwrap_bin: bin,
+            landlock_supported: false,
+        }
+    }
+
+    pub fn with_capabilities(bwrap_bin: Option<PathBuf>, landlock_supported: bool) -> Self {
+        Self {
+            bwrap_bin,
+            landlock_supported,
+        }
     }
 }
 
 #[async_trait]
 impl SandboxExecutor for LinuxBwrapSandboxExecutor {
     fn backend_name(&self) -> &str {
-        "linux-bwrap"
+        if self.bwrap_bin.is_some() {
+            "linux-bwrap"
+        } else if self.landlock_supported {
+            "linux-landlock"
+        } else {
+            "linux-bwrap"
+        }
     }
 
     fn is_ready(&self) -> bool {
-        self.bwrap_bin.is_some()
+        self.bwrap_bin.is_some() || self.landlock_supported
     }
 
     fn unavailable_reason(&self) -> Option<String> {
-        if self.bwrap_bin.is_some() {
+        if self.is_ready() {
             None
         } else {
-            Some("宿主机未安装 bubblewrap (bwrap)，请执行 apt/dnf/pacman install bubblewrap 后重试。".to_string())
+            Some("宿主机未安装 bubblewrap (bwrap) 且内核未启用 Landlock LSM（需 Linux 5.13+），请安装 bubblewrap 或升级内核后重试。".to_string())
         }
     }
 
     fn shell_summary(&self) -> Option<String> {
-        Some("在工作区执行终端命令（当前环境：Linux POSIX sh，支持 Bubblewrap bwrap 内核命名空间沙箱；读写/搜索文件优先用 workenv_read_file/grep/glob/edit_file/apply_patch；支持前台限时等待与超时自动转后台并返回 process_id）。".to_string())
+        let mode = if self.bwrap_bin.is_some() {
+            "Bubblewrap bwrap 内核命名空间沙箱"
+        } else {
+            "Linux Landlock LSM 原生内核沙箱"
+        };
+        Some(format!("在工作区执行终端命令（当前环境：Linux POSIX sh，支持 {mode}；读写/搜索文件优先用 workenv_read_file/grep/glob/edit_file/apply_patch；支持前台限时等待与超时自动转后台并返回 process_id）。"))
     }
 
     async fn spawn_sandboxed(&self, spec: &SandboxExecSpec) -> Result<SandboxSpawned, SandboxError> {
-        let Some(bwrap) = self.bwrap_bin.as_ref() else {
-            return Err(SandboxError::BackendUnavailable {
-                backend: self.backend_name().to_string(),
-                reason: self.unavailable_reason().unwrap_or_default(),
-            });
-        };
         let (root_canon, cwd_canon) = verify_contained_cwd(&spec.sandbox_root, &spec.cwd)?;
-        let home = current_home_dir();
-        let args = build_bwrap_args(
-            &root_canon,
-            &cwd_canon,
-            &spec.command,
-            home.as_deref(),
-            spec.allow_network,
-        );
-        let mut cmd = Command::new(bwrap);
-        cmd.args(&args)
-            .current_dir(&cwd_canon)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .kill_on_drop(true);
-        apply_scrubbed_env(&mut cmd, &root_canon, "linux_bwrap");
-        for (k, v) in &spec.extra_env {
-            if !SENSITIVE_ENV_VARS.iter().any(|s| s.eq_ignore_ascii_case(k)) {
-                cmd.env(k, v);
+        if let Some(bwrap) = self.bwrap_bin.as_ref() {
+            let home = current_home_dir();
+            let args = build_bwrap_args(
+                &root_canon,
+                &cwd_canon,
+                &spec.command,
+                home.as_deref(),
+                spec.allow_network,
+            );
+            let mut cmd = Command::new(bwrap);
+            cmd.args(&args)
+                .current_dir(&cwd_canon)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .kill_on_drop(true);
+            apply_scrubbed_env(&mut cmd, &root_canon, "linux_bwrap");
+            for (k, v) in &spec.extra_env {
+                if !SENSITIVE_ENV_VARS.iter().any(|s| s.eq_ignore_ascii_case(k)) {
+                    cmd.env(k, v);
+                }
+            }
+            let child = cmd
+                .spawn()
+                .map_err(|e| SandboxError::LaunchFailed(format!("启动 bwrap 沙箱失败：{e}")))?;
+            return Ok(SandboxSpawned::from_tokio_child(child, None));
+        }
+
+        if self.landlock_supported {
+            #[cfg(target_os = "linux")]
+            {
+                let policy = LinuxLandlockPolicy::build(&root_canon, spec.allow_network);
+                let mut cmd = Command::new("sh");
+                cmd.args(["-c", &spec.command])
+                    .current_dir(&cwd_canon)
+                    .stdin(Stdio::piped())
+                    .stdout(Stdio::piped())
+                    .stderr(Stdio::piped())
+                    .kill_on_drop(true);
+                apply_scrubbed_env(&mut cmd, &root_canon, "linux_landlock");
+                for (k, v) in &spec.extra_env {
+                    if !SENSITIVE_ENV_VARS.iter().any(|s| s.eq_ignore_ascii_case(k)) {
+                        cmd.env(k, v);
+                    }
+                }
+                unsafe {
+                    cmd.pre_exec(move || apply_linux_landlock(&policy));
+                }
+                let child = cmd.spawn().map_err(|e| {
+                    SandboxError::LaunchFailed(format!("启动 Landlock 原生沙箱失败：{e}"))
+                })?;
+                return Ok(SandboxSpawned::from_tokio_child(child, None));
             }
         }
-        let child = cmd
-            .spawn()
-            .map_err(|e| SandboxError::LaunchFailed(format!("启动 bwrap 沙箱失败：{e}")))?;
-        Ok(SandboxSpawned::from_tokio_child(child, None))
+
+        Err(SandboxError::BackendUnavailable {
+            backend: self.backend_name().to_string(),
+            reason: self.unavailable_reason().unwrap_or_default(),
+        })
     }
 }
 
@@ -322,6 +471,19 @@ mod tests {
         assert!(profile.contains("(allow file-write* (subpath \"/Users/dev/project\")"));
         assert!(profile.contains("(deny network*)"));
         assert!(profile.contains("(deny file-read* (subpath \"/Users/dev/.ssh\"))"));
+    }
+
+    #[test]
+    fn landlock_policy_allows_system_ro_sandbox_rw_and_omits_home_secrets() {
+        let policy = LinuxLandlockPolicy::build(Path::new("/srv/mio/ws1"), false);
+        assert!(policy.read_only_paths.iter().any(|p| p == "/usr"));
+        assert!(policy.read_write_paths.iter().any(|p| p == "/srv/mio/ws1"));
+        assert!(!policy.read_only_paths.iter().any(|p| p.contains("home")));
+        assert!(policy.deny_network);
+
+        let ll_exec = LinuxBwrapSandboxExecutor::with_capabilities(None, true);
+        assert_eq!(ll_exec.backend_name(), "linux-landlock");
+        assert!(ll_exec.is_ready());
     }
 
     #[tokio::test]

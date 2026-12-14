@@ -8,6 +8,7 @@
 
 #[cfg(target_os = "windows")]
 mod imp {
+    use crate::appcontainer::imp as ac_imp;
     use crate::job::ChildJobGuard;
     use async_trait::async_trait;
     use mio_tools::{
@@ -174,6 +175,8 @@ mod imp {
     fn build_scrubbed_env_block(
         sandbox_root: &Path,
         extra_env: &BTreeMap<String, String>,
+        sandbox_tag: &str,
+        ac_sid: Option<&ac_imp::AppContainerSid>,
     ) -> Vec<u16> {
         let mut entries: BTreeMap<String, (String, String)> = BTreeMap::new();
         for (k, v) in std::env::vars() {
@@ -189,6 +192,9 @@ mod imp {
         let tmp_dir = sandbox_root.join(".mio-sandbox-tmp");
         let _ = std::fs::create_dir_all(&tmp_dir);
         let _ = label_directory_low_integrity(&tmp_dir);
+        if let Some(sid) = ac_sid {
+            let _ = ac_imp::grant_directory_to_appcontainer(&tmp_dir, sid);
+        }
         let clean_root = sandbox_root
             .to_string_lossy()
             .strip_prefix(r"\\?\")
@@ -204,7 +210,7 @@ mod imp {
             ("TEMP".to_string(), clean_tmp.clone()),
             ("TMP".to_string(), clean_tmp),
             ("MIO_SANDBOX_ROOT".to_string(), clean_root),
-            ("MIO_SANDBOX".to_string(), "windows_low_il".to_string()),
+            ("MIO_SANDBOX".to_string(), sandbox_tag.to_string()),
         ] {
             entries.insert(k.to_ascii_uppercase(), (k, v));
         }
@@ -299,20 +305,30 @@ mod imp {
         }
     }
 
-    /// Windows 低完整性受限令牌 + 作业对象执行沙箱。
+    /// Windows 原生 OS 沙箱执行器：
+    /// 优先采用真 **AppContainer** 能力隔离（免管理员、默认拒绝沙箱外读写与网络）；
+    /// 仅当旧版/精简系统不支持 AppContainer Profile 时自动回落至 Low-IL 受限令牌。
     #[derive(Debug, Default, Clone)]
-    pub struct WindowsSandboxExecutor;
+    pub struct WindowsSandboxExecutor {
+        prefer_appcontainer: bool,
+    }
 
     impl WindowsSandboxExecutor {
         pub fn new() -> Self {
-            Self
+            Self {
+                prefer_appcontainer: ac_imp::is_appcontainer_available(),
+            }
         }
     }
 
     #[async_trait]
     impl SandboxExecutor for WindowsSandboxExecutor {
         fn backend_name(&self) -> &str {
-            "windows-low-il"
+            if self.prefer_appcontainer {
+                "windows-appcontainer"
+            } else {
+                "windows-low-il"
+            }
         }
 
         fn is_ready(&self) -> bool {
@@ -320,10 +336,15 @@ mod imp {
         }
 
         fn shell_summary(&self) -> Option<String> {
-            if detect_windows_shell().eq_ignore_ascii_case("pwsh.exe") {
-                Some("在工作区执行终端命令（当前环境：Windows PowerShell 7 / pwsh，支持 Low-IL 内核级沙箱隔离；读写/搜索文件优先用 workenv_read_file/grep/glob/edit_file/apply_patch；支持前台限时等待与超时自动转后台并返回 process_id）。".to_string())
+            let mode = if self.prefer_appcontainer {
+                "AppContainer 内核级读写+网络能力隔离"
             } else {
-                Some("在工作区执行终端命令（当前环境：Windows PowerShell 5.1，不支持 &&/|| 串联，多条命令请用 ; 分隔并结合 $?/$LASTEXITCODE；支持 Low-IL 内核级沙箱隔离；读写/搜索文件优先用 workenv_read_file/grep/glob/edit_file/apply_patch；支持前台限时等待与超时自动转后台并返回 process_id）。".to_string())
+                "Low-IL 内核级沙箱隔离"
+            };
+            if detect_windows_shell().eq_ignore_ascii_case("pwsh.exe") {
+                Some(format!("在工作区执行终端命令（当前环境：Windows PowerShell 7 / pwsh，支持 {mode}；读写/搜索文件优先用 workenv_read_file/grep/glob/edit_file/apply_patch；支持前台限时等待与超时自动转后台并返回 process_id）。"))
+            } else {
+                Some(format!("在工作区执行终端命令（当前环境：Windows PowerShell 5.1，不支持 &&/|| 串联，多条命令请用 ; 分隔并结合 $?/$LASTEXITCODE；支持 {mode}；读写/搜索文件优先用 workenv_read_file/grep/glob/edit_file/apply_patch；支持前台限时等待与超时自动转后台并返回 process_id）。"))
             }
         }
 
@@ -332,14 +353,13 @@ mod imp {
             spec: &SandboxExecSpec,
         ) -> Result<SandboxSpawned, SandboxError> {
             let (root_canon, cwd_canon) = verify_contained_cwd(&spec.sandbox_root, &spec.cwd)?;
-            label_directory_low_integrity(&root_canon).map_err(SandboxError::LaunchFailed)?;
 
-            let token = create_low_integrity_token().map_err(SandboxError::LaunchFailed)?;
-            let env_block = build_scrubbed_env_block(&root_canon, &spec.extra_env);
-
+            let cwd_str = cwd_canon.to_string_lossy();
+            let clean_cwd = cwd_str.strip_prefix(r"\\?\").unwrap_or(&cwd_str);
+            let cwd_escaped = clean_cwd.replace('\'', "''");
             let shell = detect_windows_shell();
             let wrapped = format!(
-                "$ProgressPreference='SilentlyContinue'; [Console]::InputEncoding=[System.Text.Encoding]::UTF8; [Console]::OutputEncoding=[System.Text.Encoding]::UTF8; $OutputEncoding=[System.Text.Encoding]::UTF8; {}",
+                "$ProgressPreference='SilentlyContinue'; [Console]::InputEncoding=[System.Text.Encoding]::UTF8; [Console]::OutputEncoding=[System.Text.Encoding]::UTF8; $OutputEncoding=[System.Text.Encoding]::UTF8; try {{ Set-Location -LiteralPath '{cwd_escaped}' -ErrorAction Stop }} catch {{ try {{ New-PSDrive -Name MioSbx -PSProvider FileSystem -Root '{cwd_escaped}' -ErrorAction Stop | Out-Null; Set-Location 'MioSbx:\\' -ErrorAction SilentlyContinue }} catch {{}} }}; {}",
                 spec.command
             );
             // 用 UTF-16LE Base64 `-EncodedCommand` 传给 PowerShell，彻底杜绝命令行引号转义注入！
@@ -350,11 +370,6 @@ mod imp {
                 .collect();
             let encoded = base64::engine::general_purpose::STANDARD.encode(utf16_bytes);
             let cmdline = format!("{shell} -NoProfile -NonInteractive -EncodedCommand {encoded}");
-            let mut cmdline_w = to_wide_null(&cmdline);
-
-            let cwd_str = cwd_canon.to_string_lossy();
-            let clean_cwd = cwd_str.strip_prefix(r"\\?\").unwrap_or(&cwd_str);
-            let cwd_w = to_wide_null(clean_cwd);
 
             let (stdin_r, stdin_w) =
                 create_inheritable_pipe(true).map_err(SandboxError::LaunchFailed)?;
@@ -364,7 +379,6 @@ mod imp {
                     unsafe {
                         let _ = CloseHandle(stdin_r);
                         let _ = CloseHandle(stdin_w);
-                        let _ = CloseHandle(token);
                     }
                     return Err(SandboxError::LaunchFailed(e));
                 }
@@ -377,56 +391,104 @@ mod imp {
                         let _ = CloseHandle(stdin_w);
                         let _ = CloseHandle(stdout_r);
                         let _ = CloseHandle(stdout_w);
-                        let _ = CloseHandle(token);
                     }
                     return Err(SandboxError::LaunchFailed(e));
                 }
             };
 
-            let si = STARTUPINFOW {
-                cb: std::mem::size_of::<STARTUPINFOW>() as u32,
-                dwFlags: STARTF_USESTDHANDLES,
-                hStdInput: stdin_r,
-                hStdOutput: stdout_w,
-                hStdError: stderr_w,
-                ..Default::default()
+            let spawn_res: Result<PROCESS_INFORMATION, String> = if self.prefer_appcontainer {
+                match ac_imp::ensure_appcontainer_sid() {
+                    Ok(ac_sid) => {
+                        let grant_res =
+                            ac_imp::grant_directory_to_appcontainer(&root_canon, &ac_sid);
+                        let _ = label_directory_low_integrity(&root_canon);
+                        match grant_res {
+                            Ok(()) => {
+                                let env_block = build_scrubbed_env_block(
+                                    &root_canon,
+                                    &spec.extra_env,
+                                    "windows_appcontainer",
+                                    Some(&ac_sid),
+                                );
+                                ac_imp::spawn_in_appcontainer(
+                                    &ac_sid,
+                                    &cmdline,
+                                    &cwd_canon,
+                                    &env_block,
+                                    spec.allow_network,
+                                    stdin_r,
+                                    stdout_w,
+                                    stderr_w,
+                                )
+                            }
+                            Err(e) => Err(e),
+                        }
+                    }
+                    Err(e) => Err(e),
+                }
+            } else {
+                label_directory_low_integrity(&root_canon).and_then(|()| {
+                    let token = create_low_integrity_token()?;
+                    let env_block = build_scrubbed_env_block(
+                        &root_canon,
+                        &spec.extra_env,
+                        "windows_low_il",
+                        None,
+                    );
+                    let mut cmdline_w = to_wide_null(&cmdline);
+                    let cwd_str = cwd_canon.to_string_lossy();
+                    let clean_cwd = cwd_str.strip_prefix(r"\\?\").unwrap_or(&cwd_str);
+                    let cwd_w = to_wide_null(clean_cwd);
+                    let si = STARTUPINFOW {
+                        cb: std::mem::size_of::<STARTUPINFOW>() as u32,
+                        dwFlags: STARTF_USESTDHANDLES,
+                        hStdInput: stdin_r,
+                        hStdOutput: stdout_w,
+                        hStdError: stderr_w,
+                        ..Default::default()
+                    };
+                    let mut pi = PROCESS_INFORMATION::default();
+                    let r = unsafe {
+                        CreateProcessAsUserW(
+                            Some(token),
+                            PCWSTR::null(),
+                            Some(PWSTR(cmdline_w.as_mut_ptr())),
+                            None,
+                            None,
+                            true,
+                            CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT | CREATE_SUSPENDED,
+                            Some(env_block.as_ptr().cast::<c_void>()),
+                            PCWSTR(cwd_w.as_ptr()),
+                            &si,
+                            &mut pi,
+                        )
+                    };
+                    unsafe {
+                        let _ = CloseHandle(token);
+                    }
+                    r.map(|()| pi)
+                        .map_err(|e| format!("CreateProcessAsUserW 启动受限进程失败：{e}"))
+                })
             };
-            let mut pi = PROCESS_INFORMATION::default();
 
-            let spawn_res = unsafe {
-                CreateProcessAsUserW(
-                    Some(token),
-                    PCWSTR::null(),
-                    Some(PWSTR(cmdline_w.as_mut_ptr())),
-                    None,
-                    None,
-                    true,
-                    CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT | CREATE_SUSPENDED,
-                    Some(env_block.as_ptr().cast::<c_void>()),
-                    PCWSTR(cwd_w.as_ptr()),
-                    &si,
-                    &mut pi,
-                )
-            };
-
-            // 无论成败立即关闭令牌与子进程侧管道句柄
+            // 无论成败立即关闭子进程侧管道句柄
             unsafe {
-                let _ = CloseHandle(token);
                 let _ = CloseHandle(stdin_r);
                 let _ = CloseHandle(stdout_w);
                 let _ = CloseHandle(stderr_w);
             }
 
-            if let Err(e) = spawn_res {
-                unsafe {
-                    let _ = CloseHandle(stdin_w);
-                    let _ = CloseHandle(stdout_r);
-                    let _ = CloseHandle(stderr_r);
+            let pi = match spawn_res {
+                Ok(pi) => pi,
+                Err(e) => {
+                    unsafe {
+                        let _ = CloseHandle(stdin_w);
+                        let _ = CloseHandle(stdout_r);
+                        let _ = CloseHandle(stderr_r);
+                    }
+                    return Err(SandboxError::LaunchFailed(e));
                 }
-                return Err(SandboxError::LaunchFailed(format!(
-                    "CreateProcessAsUserW 启动受限进程失败：{e}"
-                )));
-            }
+            };
 
             let job = ChildJobGuard::attach_pid(pi.dwProcessId);
             unsafe {
@@ -465,44 +527,46 @@ mod tests {
     use std::sync::Arc;
 
     #[tokio::test]
-    async fn windows_low_il_sandbox_allows_workspace_write_and_blocks_outside_write() {
+    async fn windows_appcontainer_sandbox_blocks_both_outside_write_and_outside_read() {
         let base = std::env::temp_dir().join(format!("mio_win_sbx_{}", uuid::Uuid::new_v4()));
         let sandbox_root = base.join("sandbox");
         let outside_dir = base.join("outside_secret");
         std::fs::create_dir_all(&sandbox_root).unwrap();
         std::fs::create_dir_all(&outside_dir).unwrap();
+        let secret_file = outside_dir.join("ssh_key.txt");
+        std::fs::write(&secret_file, "TOP-SECRET-KEY-999").unwrap();
 
         let executor: Arc<dyn SandboxExecutor> = Arc::new(WindowsSandboxExecutor::new());
-        assert_eq!(executor.backend_name(), "windows-low-il");
+        let backend = executor.backend_name().to_string();
+        assert_eq!(backend, "windows-appcontainer");
         assert!(executor.is_ready());
         let pm = ProcessManager::with_sandbox_executor(Some(executor));
 
-        // 1. 允许在 sandbox_root 内部写入文件，且读取 MIO_SANDBOX=windows_low_il，敏感环境变量已剥离
+        // 1. 沙箱内允许相对路径读写（含 PowerShell 自身 cmdlet + .NET API），环境变量标明 windows_appcontainer，且敏感密钥已剥离
         std::env::set_var("OPENAI_API_KEY", "sk-should-not-leak-in-sandbox");
         let ok_spec = SandboxExecSpec {
             sandbox_root: sandbox_root.clone(),
             cwd: sandbox_root.clone(),
-            command: "Set-Content -Path 'inside.txt' -Value 'hello-sandbox'; Write-Output \"SANDBOX=$env:MIO_SANDBOX KEY=$env:OPENAI_API_KEY\"".to_string(),
+            command: "Set-Content -Path 'inside.txt' -Value 'hello-appcontainer'; $txt = Get-Content -Path 'inside.txt' -Raw; Write-Output \"SANDBOX=$env:MIO_SANDBOX READ=$($txt.Trim()) KEY=$env:OPENAI_API_KEY\"".to_string(),
             workenv_id: None,
-            allow_network: true,
+            allow_network: false,
             extra_env: BTreeMap::new(),
         };
         let (_id, status, out) = pm
-            .spawn_sandboxed_exec("s1", &ok_spec, 15, false)
+            .spawn_sandboxed_exec("s1", &ok_spec, 20, false)
             .await
             .expect("sandboxed command inside root must succeed");
         assert_eq!(status, ProcessStatus::Exited(0), "stdout/stderr: {out}");
-        assert!(out.contains("SANDBOX=windows_low_il"), "out={out}");
+        assert!(out.contains("SANDBOX=windows_appcontainer"), "out={out}");
+        assert!(out.contains("READ=hello-appcontainer"), "out={out}");
         assert!(
             !out.contains("sk-should-not-leak-in-sandbox"),
             "sensitive env leaked: {out}"
         );
-        let inside_text = std::fs::read_to_string(sandbox_root.join("inside.txt")).unwrap();
-        assert!(inside_text.contains("hello-sandbox"));
 
-        // 2. 尝试向 sandbox_root 外部（普通 Medium Integrity 目录）写入文件：Windows 内核必须硬拒绝！
+        // 2. 沙箱外禁止写入：内核必须硬拒绝！
         let escape_target = outside_dir.join("pwned.txt");
-        let escape_spec = SandboxExecSpec {
+        let write_spec = SandboxExecSpec {
             sandbox_root: sandbox_root.clone(),
             cwd: sandbox_root.clone(),
             command: format!(
@@ -510,22 +574,42 @@ mod tests {
                 escape_target.display().to_string().replace('\'', "''")
             ),
             workenv_id: None,
-            allow_network: true,
+            allow_network: false,
             extra_env: BTreeMap::new(),
         };
         let (_id2, status2, out2) = pm
-            .spawn_sandboxed_exec("s1", &escape_spec, 15, false)
+            .spawn_sandboxed_exec("s1", &write_spec, 20, false)
             .await
-            .expect("spawn escape probe");
+            .expect("spawn write escape probe");
         assert_eq!(
             status2,
             ProcessStatus::Exited(42),
-            "Windows kernel MIC must block write outside sandbox_root; out={out2}"
+            "AppContainer must block write outside sandbox_root; out={out2}"
         );
-        assert!(
-            !escape_target.exists(),
-            "escape target file must NOT be created outside sandbox"
+        assert!(!escape_target.exists());
+
+        // 3. 沙箱外禁止读取（相对 Low-IL 的核心跃升）：内核必须连偷读也直接拒绝！
+        let read_spec = SandboxExecSpec {
+            sandbox_root: sandbox_root.clone(),
+            cwd: sandbox_root.clone(),
+            command: format!(
+                "try {{ $s = [System.IO.File]::ReadAllText('{}'); Write-Output \"LEAK=$s\"; exit 0 }} catch {{ Write-Output $_.Exception.Message; exit 43 }}",
+                secret_file.display().to_string().replace('\'', "''")
+            ),
+            workenv_id: None,
+            allow_network: false,
+            extra_env: BTreeMap::new(),
+        };
+        let (_id3, status3, out3) = pm
+            .spawn_sandboxed_exec("s1", &read_spec, 20, false)
+            .await
+            .expect("spawn read escape probe");
+        assert_eq!(
+            status3,
+            ProcessStatus::Exited(43),
+            "AppContainer must block reading secrets outside sandbox_root; out={out3}"
         );
+        assert!(!out3.contains("TOP-SECRET-KEY-999"), "secret leaked: {out3}");
 
         let _ = std::fs::remove_dir_all(&base);
     }
