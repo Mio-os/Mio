@@ -932,9 +932,8 @@ mod tests {
             session_id: "s1".into(),
             call_id: "c1".into(),
             workspace_root: std::env::temp_dir(),
-            workspace_id: None,
             cancel: CancellationToken::new(),
-            knowledge_base_id: None,
+            ..ToolCallContext::default()
         };
 
         let shot = reg

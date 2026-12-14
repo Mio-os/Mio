@@ -45,6 +45,7 @@ class ShellExecutor(
     private val farm = HostBinFarm(farmDir, locator, symlinker)
 
     // 产出 proot 容器直写启动规格（前置核对容器、挂载、工具农场与五修），供 ProcessSessionManager 启动受管进程。
+    // 当 sandboxStrict=true 时，彻底剥离共享外部存储（/sdcard）与外部技能挂载，仅锁死容器/沙箱目录本身。
     fun prepareAuthorizedLaunch(
         envId: String,
         command: String,
@@ -52,8 +53,9 @@ class ShellExecutor(
         external: File?,
         project: File,
         cwdFile: File? = null,
+        sandboxStrict: Boolean = false,
     ): ShellLaunchSpec {
-        val prep = prepare(envId, cwd, external, project, cwdFile)
+        val prep = prepare(envId, cwd, external, project, cwdFile, sandboxStrict)
         return ShellLaunchSpec(
             argv = argv(prep, ProotCommand.oneshotTail(prep.cwd, command)),
             env = env(prep),
@@ -103,6 +105,7 @@ class ShellExecutor(
         external: File? = externalRoot(envId),
         workspace: File? = workspaceRoot(envId),
         cwdFile: File? = null,
+        sandboxStrict: Boolean = false,
     ): Prep {
         if (workspace == null || !workspace.isDirectory || !workspace.canRead()) {
             throw WorkEnvShellException("工作目录不存在或无访问权限，请检查工作区目录配置或系统文件权限")
@@ -129,9 +132,21 @@ class ShellExecutor(
         val tmpDir = File(baseDir, TMP_DIR_NAME).apply { mkdirs() }
         farm.ensure()
         RootfsPatcher.patch(rootDir)
-        val skills = skillsRoot()
-        val hostBinds = collectHostBinds(rootDir, workspace, external, skills, cwdFile)
-        val effectiveCwd = resolveEffectiveCwd(rawCwd, workspace, cwdFile, hostBinds)
+        val effectiveExternal = if (sandboxStrict) null else external
+        val skills = if (sandboxStrict) null else skillsRoot()
+        val effectiveCwdFile = if (sandboxStrict && cwdFile != null) {
+            val wsCanon = runCatching { workspace.canonicalFile }.getOrDefault(workspace)
+            val cwdCanon = runCatching { cwdFile.canonicalFile }.getOrNull()
+            if (cwdCanon != null && (cwdCanon == wsCanon || PathGuard.isInside(wsCanon, cwdCanon))) {
+                cwdCanon
+            } else {
+                throw WorkEnvShellException("严格沙箱模式拒绝越出沙箱根目录的工作目录：${cwdFile.path}")
+            }
+        } else {
+            cwdFile
+        }
+        val hostBinds = collectHostBinds(rootDir, workspace, effectiveExternal, skills, effectiveCwdFile)
+        val effectiveCwd = resolveEffectiveCwd(rawCwd, workspace, effectiveCwdFile, hostBinds)
         return Prep(
             envId = envId,
             imageId = imageId,
@@ -142,7 +157,7 @@ class ShellExecutor(
             prootLoader = prootLoader,
             tmpDir = tmpDir,
             cwd = effectiveCwd,
-            externalDir = external,
+            externalDir = effectiveExternal,
             skillsDir = skills,
             extraHostBinds = hostBinds,
         )

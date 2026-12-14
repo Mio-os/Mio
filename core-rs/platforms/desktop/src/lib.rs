@@ -9,13 +9,20 @@ pub mod cdp_cursor;
 pub mod cdp_guard;
 pub mod cdp_ops;
 pub mod cdp_process;
+pub mod unix_sandbox;
 
 pub use cdp_browser::CdpBrowserBackend;
 pub use cdp_process::detect_chrome_binary;
+pub use unix_sandbox::{
+    build_bwrap_args, build_seatbelt_profile, LinuxBwrapSandboxExecutor,
+    MacOsSeatbeltSandboxExecutor,
+};
 
 use async_trait::async_trait;
 use mio_plugin::NodeJsSandbox;
-use mio_tools::{BrowserBackend, DeviceBackend, JsSandboxBackend, PlatformAdapters};
+use mio_tools::{
+    BrowserBackend, DeviceBackend, JsSandboxBackend, PlatformAdapters, SandboxExecutor,
+};
 use serde_json::{Map, Value};
 use std::path::Path;
 use std::sync::Arc;
@@ -59,6 +66,22 @@ fn default_device_backend() -> Option<Arc<dyn DeviceBackend>> {
     }
 }
 
+/// 返回本平台 OS 级执行沙箱插头（Windows = Low-IL 受限令牌；Linux = `bwrap`；macOS = Seatbelt）。
+pub fn default_sandbox_executor() -> Option<Arc<dyn SandboxExecutor>> {
+    #[cfg(target_os = "windows")]
+    {
+        Some(Arc::new(mio_platform_windows::WindowsSandboxExecutor::new()))
+    }
+    #[cfg(target_os = "macos")]
+    {
+        Some(Arc::new(MacOsSeatbeltSandboxExecutor::detect()))
+    }
+    #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+    {
+        Some(Arc::new(LinuxBwrapSandboxExecutor::detect()))
+    }
+}
+
 /// 返回本平台主密钥保护器：Windows 自动使用原生 DPAPI（`CryptProtectData`），其他平台返回 `None`（回退 0600 文件）。
 pub fn default_key_protector() -> Option<Arc<dyn mio_db::KeyProtector>> {
     #[cfg(target_os = "windows")]
@@ -95,6 +118,7 @@ pub fn desktop_adapters_with_data_dir(data_dir: &Path) -> PlatformAdapters {
         browser,
         device: default_device_backend(),
         js_sandbox: Some(Arc::new(DesktopNodeJsSandbox::default())),
+        sandbox_executor: default_sandbox_executor(),
         extra_tools: Vec::new(),
         extra_capabilities: Vec::new(),
     }
@@ -113,6 +137,7 @@ pub fn desktop_adapters() -> PlatformAdapters {
         browser,
         device: default_device_backend(),
         js_sandbox: Some(Arc::new(DesktopNodeJsSandbox::default())),
+        sandbox_executor: default_sandbox_executor(),
         extra_tools: Vec::new(),
         extra_capabilities: Vec::new(),
     }
@@ -125,6 +150,7 @@ pub fn desktop_adapters_with_cdp_url(debug_base_url: impl Into<String>) -> Platf
         browser: Some(Arc::new(CdpBrowserBackend::with_debug_url(debug_base_url))),
         device: default_device_backend(),
         js_sandbox: Some(Arc::new(DesktopNodeJsSandbox::default())),
+        sandbox_executor: default_sandbox_executor(),
         extra_tools: Vec::new(),
         extra_capabilities: Vec::new(),
     }

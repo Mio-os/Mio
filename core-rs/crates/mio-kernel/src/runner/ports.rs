@@ -68,7 +68,10 @@ pub(super) struct DbChatPorts {
     #[allow(dead_code)]
     pub effective_config: serde_json::Value,
     pub workspace_id: Option<String>,
+    pub workenv_id: Option<String>,
     pub workspace_root: PathBuf,
+    pub sandbox_mode: mio_model::SandboxMode,
+    pub sandbox_allow_network: bool,
     pub native_shell_allowed: bool,
     pub applier: Arc<Mutex<RoundStreamApplier>>,
     pub committed_message_id: Arc<Mutex<Option<String>>>,
@@ -175,10 +178,19 @@ impl AgentPorts for DbChatPorts {
         extra_macros.insert(
             "executionEnvironment".to_string(),
             format!(
-                "Host OS: {} ({}) | Workspace: {}",
+                "Host OS: {} ({}) | Workspace: {} | Sandbox: {}",
                 std::env::consts::OS,
                 std::env::consts::ARCH,
-                self.workspace_root.display()
+                self.workspace_root.display(),
+                if self.sandbox_mode.is_strict() {
+                    if self.sandbox_allow_network {
+                        "strict (isolated to workspace)"
+                    } else {
+                        "strict (isolated to workspace, offline)"
+                    }
+                } else {
+                    "off (host)"
+                },
             ),
         );
         if let Some(proj) = read_project_instructions(&self.workspace_root) {
@@ -327,7 +339,10 @@ impl AgentPorts for DbChatPorts {
                     HookVerdict::Modify(serde_json::Value::Object(m)) => m,
                     _ => call.arguments.clone(),
                 };
-                if call.name == "workenv_shell" && !self.native_shell_allowed {
+                if call.name == "workenv_shell"
+                    && !self.sandbox_mode.is_strict()
+                    && !self.native_shell_allowed
+                {
                     mio_tools::ToolResult::err(
                         "当前绑定的工作环境已禁用宿主机原生 Shell（nativeShell=false）。",
                     )
@@ -402,6 +417,9 @@ impl AgentPorts for DbChatPorts {
                                     call_id: call.id.clone(),
                                     workspace_root: self.workspace_root.clone(),
                                     workspace_id: self.workspace_id.clone(),
+                                    workenv_id: self.workenv_id.clone(),
+                                    sandbox_mode: self.sandbox_mode,
+                                    sandbox_allow_network: self.sandbox_allow_network,
                                     cancel: cancel.clone(),
                                     knowledge_base_id: self.knowledge_base_id.clone(),
                                 };

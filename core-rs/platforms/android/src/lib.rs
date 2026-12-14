@@ -10,8 +10,10 @@
 //! 非 Android 宿主机同样完整编译本 crate 并运行全套 Mock 单元测试，确保协议零漂移。
 
 mod device_bridge;
+mod sandbox_bridge;
 
 pub use device_bridge::AndroidDeviceBridge;
+pub use sandbox_bridge::AndroidProotSandboxExecutor;
 
 use async_trait::async_trait;
 use base64::Engine;
@@ -360,6 +362,10 @@ pub fn android_adapters(dispatcher: Arc<dyn AndroidBridgeDispatcher>) -> Platfor
     let probed: Vec<String> =
         call_bridge_sync(dispatcher.as_ref(), "workenv", "capabilities", "{}").unwrap_or_default();
     let device_bridge = Arc::new(AndroidDeviceBridge::new(Arc::clone(&dispatcher)));
+    let sandbox_exec = Arc::new(AndroidProotSandboxExecutor::new(
+        Arc::clone(&dispatcher),
+        &probed,
+    ));
     let mut extra_capabilities = Vec::new();
     if !device_bridge.capabilities().headless {
         extra_capabilities.push(mio_model::capabilities::MOBILE.to_string());
@@ -374,6 +380,7 @@ pub fn android_adapters(dispatcher: Arc<dyn AndroidBridgeDispatcher>) -> Platfor
         browser: Some(Arc::new(AndroidBrowserBridge::new(Arc::clone(&dispatcher)))),
         device: Some(device_bridge),
         js_sandbox: Some(Arc::new(AndroidJsSandboxBridge::new(dispatcher))),
+        sandbox_executor: Some(sandbox_exec),
         extra_tools: Vec::new(),
         extra_capabilities,
     }
@@ -429,6 +436,25 @@ mod tests {
                 ("device", "dump_ui") => json!("<hierarchy><node text=\"OK\"/></hierarchy>"),
                 ("sandbox", "invoke") => json!(format!("v8:{}", v["handler"].as_str().unwrap_or(""))),
                 ("workenv", "capabilities") => json!(["workenv.proot"]),
+                ("workenv", "proot_launch_spec") => {
+                    let strict = v["sandboxStrict"].as_bool().unwrap_or(false);
+                    if v["workenvId"].as_str() == Some("missing-env") {
+                        return Ok(json!({
+                            "ok": false,
+                            "error": "容器未安装（请到设置 → 工作环境安装 Linux 容器）"
+                        })
+                        .to_string());
+                    }
+                    json!({
+                        "argv": if strict {
+                            vec!["/bin/proot", "--strict-no-sdcard", "-r", "/rootfs", "sh", "-c", "echo ok"]
+                        } else {
+                            vec!["/bin/proot", "-b", "/sdcard:/sdcard", "-r", "/rootfs", "sh", "-c", "echo ok"]
+                        },
+                        "env": { "PROOT_LOADER": "/lib/libproot_loader.so" },
+                        "workingDirectory": null
+                    })
+                }
                 _ => return Ok(json!({ "ok": false, "error": format!("unknown {domain}/{op}") }).to_string()),
             };
             Ok(json!({ "ok": true, "data": data }).to_string())
@@ -452,6 +478,29 @@ mod tests {
         assert!(caps.contains(&"device".to_string()));
         assert!(caps.contains(&"mobile".to_string()));
         assert!(caps.contains(&"workenv.proot".to_string()));
+        assert!(caps.contains(&"sandbox".to_string()));
+
+        // 验证 Android PRoot 沙箱插头在容器未安装时严格 Fail-Closed
+        let sandbox = adapters.sandbox_executor.as_ref().expect("android sandbox executor");
+        assert_eq!(sandbox.backend_name(), "android-proot");
+        assert!(sandbox.is_ready());
+        let missing_spec = mio_tools::SandboxExecSpec {
+            sandbox_root: std::env::temp_dir(),
+            cwd: std::env::temp_dir(),
+            command: "id".to_string(),
+            workenv_id: Some("missing-env".to_string()),
+            allow_network: true,
+            extra_env: Default::default(),
+        };
+        let missing_err = sandbox
+            .spawn_sandboxed(&missing_spec)
+            .await
+            .err()
+            .expect("missing rootfs must fail closed");
+        assert!(
+            matches!(missing_err, mio_tools::SandboxError::BackendUnavailable { .. }),
+            "expected BackendUnavailable, got {missing_err}"
+        );
 
         let tab = adapters.browser.as_ref().unwrap().open("https://mio.dev").await.unwrap();
         assert_eq!(tab.tab_id, "t1");

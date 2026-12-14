@@ -32,6 +32,60 @@ pub mod capabilities {
     pub const DEVICE: &str = "device";
     pub const WORKENV_PROOT: &str = "workenv.proot";
     pub const LOCAL_AUDIO: &str = "local_audio";
+    pub const SANDBOX: &str = "sandbox";
+}
+
+/// 全平台统一执行沙箱模式（公共核唯一真相，四端按此决定是否强制走隔离插头）：
+/// - `Off`：宿主机直通（按 PLAN / GUARDED / FULL 会话权限审批）；
+/// - `Strict`：严格沙箱（文件工具硬锁 `sandbox_root`，`workenv_shell` 强制走平台隔离底座、拒绝降级原生裸 Shell）。
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum SandboxMode {
+    #[default]
+    Off,
+    Strict,
+}
+
+impl SandboxMode {
+    pub fn parse_wire(raw: &str) -> Self {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "strict" | "on" | "true" | "sandbox" | "container_only" => Self::Strict,
+            _ => Self::Off,
+        }
+    }
+
+    pub fn is_strict(self) -> bool {
+        matches!(self, Self::Strict)
+    }
+
+    pub fn as_wire_str(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Strict => "strict",
+        }
+    }
+}
+
+/// 严格沙箱模式下的网络策略（`Inherit` 允许联网，`Deny` 在支持的底座上断网）。
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum SandboxNetworkPolicy {
+    #[default]
+    Inherit,
+    Deny,
+}
+
+impl SandboxNetworkPolicy {
+    pub fn parse_wire(raw: &str) -> Self {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "deny" | "off" | "none" | "disabled" => Self::Deny,
+            _ => Self::Inherit,
+        }
+    }
+
+    pub fn allows_network(self) -> bool {
+        matches!(self, Self::Inherit)
+    }
 }
 
 pub mod invalidate_scopes {
@@ -175,6 +229,10 @@ pub struct ServerInfoResponse {
     pub platform: String,
     #[serde(default = "default_runtime_mode")]
     pub runtime_mode: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sandbox_backend: Option<String>,
+    #[serde(default)]
+    pub sandbox_ready: bool,
 }
 
 fn default_runtime_mode() -> String {

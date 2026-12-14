@@ -47,15 +47,34 @@ pub struct ToolCatalogMeta {
     pub source: String,
 }
 
-/// 工具调用上下文（按会话、当前工作区根目录与会话绑定知识库隔离）。
+/// 工具调用上下文（按会话、当前工作区根目录、沙箱模式与会话绑定知识库隔离）。
 #[derive(Debug, Clone)]
 pub struct ToolCallContext {
     pub session_id: String,
     pub call_id: String,
     pub workspace_root: PathBuf,
     pub workspace_id: Option<String>,
+    pub workenv_id: Option<String>,
+    pub sandbox_mode: mio_model::SandboxMode,
+    pub sandbox_allow_network: bool,
     pub cancel: CancellationToken,
     pub knowledge_base_id: Option<String>,
+}
+
+impl Default for ToolCallContext {
+    fn default() -> Self {
+        Self {
+            session_id: String::new(),
+            call_id: String::new(),
+            workspace_root: PathBuf::new(),
+            workspace_id: None,
+            workenv_id: None,
+            sandbox_mode: mio_model::SandboxMode::Off,
+            sandbox_allow_network: true,
+            cancel: CancellationToken::new(),
+            knowledge_base_id: None,
+        }
+    }
 }
 
 /// 单次工具执行产物（可选携带 `deliverables` 交付卡片列表，对齐 JVM `ToolResultContent.deliverables`）。

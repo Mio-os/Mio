@@ -718,7 +718,7 @@ mod tests {
             workspace_root: std::env::temp_dir(),
             workspace_id: Some("default".into()),
             cancel: CancellationToken::new(),
-            knowledge_base_id: None,
+            ..ToolCallContext::default()
         }
     }
 

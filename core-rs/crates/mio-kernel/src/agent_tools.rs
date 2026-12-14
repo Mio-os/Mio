@@ -583,7 +583,7 @@ mod tests {
             workspace_root: dir.clone(),
             workspace_id: Some("default".into()),
             cancel: CancellationToken::new(),
-            knowledge_base_id: None,
+            ..ToolCallContext::default()
         };
 
         let by_arg = tool

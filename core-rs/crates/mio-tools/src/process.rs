@@ -1,11 +1,14 @@
 use crate::registry::{
     arg_bool, arg_raw_str, arg_str, arg_usize, resolve_safe_path, Tool, ToolCallContext, ToolResult,
 };
+use crate::sandbox::{
+    apply_scrubbed_env, SandboxExecSpec, SandboxExecutor, SandboxSpawned,
+};
 use async_trait::async_trait;
 use mio_llm::ToolDefinition;
-use mio_model::ToolAccess;
+use mio_model::{SandboxMode, ToolAccess};
 use serde_json::{json, Map, Value};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
@@ -80,15 +83,27 @@ impl ManagedProcess {
     }
 }
 
-/// 跨平台异步终端进程管理器（Windows PowerShell / Unix `sh`，支持前台限时等待 + 自动后台晋升）。
+/// 跨平台异步终端进程管理器（支持宿主机原生终端 + 统一平台沙箱插头 `SandboxExecutor`，前台限时等待 + 自动后台晋升）。
 #[derive(Default)]
 pub struct ProcessManager {
     processes: Mutex<HashMap<String, Arc<ManagedProcess>>>,
+    sandbox_executor: Option<Arc<dyn SandboxExecutor>>,
 }
 
 impl ProcessManager {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn with_sandbox_executor(executor: Option<Arc<dyn SandboxExecutor>>) -> Self {
+        Self {
+            processes: Mutex::new(HashMap::new()),
+            sandbox_executor: executor,
+        }
+    }
+
+    pub fn sandbox_executor(&self) -> Option<&Arc<dyn SandboxExecutor>> {
+        self.sandbox_executor.as_ref()
     }
 
     pub async fn spawn_shell(
@@ -129,13 +144,79 @@ impl ProcessManager {
             .stderr(Stdio::piped())
             .kill_on_drop(true);
         if sandboxed {
-            apply_sandbox_env(&mut cmd, workspace_root.unwrap_or(&cwd));
+            apply_scrubbed_env(&mut cmd, workspace_root.unwrap_or(&cwd), "env_scrubbed");
         }
 
-        let mut child = cmd
+        let child = cmd
             .spawn()
             .map_err(|e| format!("启动命令失败：{e}"))?;
+        let spawned = SandboxSpawned::from_tokio_child(child, None);
+        self.attach_spawned(session_id, command, spawned, wait_seconds, run_in_background)
+            .await
+    }
 
+    /// 严格沙箱执行（Fail-Closed：未注入底座或底座未就绪时直接报错，绝不降级原生裸 Shell）。
+    pub async fn spawn_sandboxed_exec(
+        &self,
+        session_id: &str,
+        spec: &SandboxExecSpec,
+        wait_seconds: u64,
+        run_in_background: bool,
+    ) -> Result<(String, ProcessStatus, String), String> {
+        let Some(executor) = self.sandbox_executor.as_ref() else {
+            return Err(
+                "当前节点未启用操作系统级沙箱执行器（Fail-Closed 已阻止降级原生 Shell）。".to_string(),
+            );
+        };
+        let spawned = executor
+            .spawn_sandboxed(spec)
+            .await
+            .map_err(|e| e.to_string())?;
+        self.attach_spawned(
+            session_id,
+            &spec.command,
+            spawned,
+            wait_seconds,
+            run_in_background,
+        )
+        .await
+    }
+
+    /// 显式容器执行（如非严格模式下 `target="container"` 进入 Android PRoot）。
+    pub async fn spawn_container_exec(
+        &self,
+        session_id: &str,
+        spec: &SandboxExecSpec,
+        wait_seconds: u64,
+        run_in_background: bool,
+    ) -> Result<(String, ProcessStatus, String), String> {
+        let Some(executor) = self.sandbox_executor.as_ref() else {
+            return Err(
+                "当前宿主机未启用容器执行器（container）；如需强隔离请开启会话沙箱模式或使用 target=\"sandbox\"。".to_string(),
+            );
+        };
+        let spawned = executor
+            .spawn_container(spec)
+            .await
+            .map_err(|e| e.to_string())?;
+        self.attach_spawned(
+            session_id,
+            &spec.command,
+            spawned,
+            wait_seconds,
+            run_in_background,
+        )
+        .await
+    }
+
+    async fn attach_spawned(
+        &self,
+        session_id: &str,
+        command: &str,
+        mut spawned: SandboxSpawned,
+        wait_seconds: u64,
+        run_in_background: bool,
+    ) -> Result<(String, ProcessStatus, String), String> {
         let proc_id = format!("proc_{}", &Uuid::new_v4().to_string()[..8]);
         let (stdin_tx, mut stdin_rx) = tokio::sync::mpsc::channel::<Vec<u8>>(32);
         let (kill_tx, mut kill_rx) = tokio::sync::oneshot::channel::<()>();
@@ -163,7 +244,7 @@ impl ProcessManager {
             guard.insert(proc_id.clone(), managed.clone());
         }
 
-        if let Some(mut stdin) = child.stdin.take() {
+        if let Some(mut stdin) = spawned.stdin.take() {
             tokio::spawn(async move {
                 while let Some(bytes) = stdin_rx.recv().await {
                     if stdin.write_all(&bytes).await.is_err() {
@@ -174,7 +255,7 @@ impl ProcessManager {
             });
         }
 
-        if let Some(mut stdout) = child.stdout.take() {
+        if let Some(mut stdout) = spawned.stdout.take() {
             let m = managed.clone();
             tokio::spawn(async move {
                 let mut buf = [0u8; 4096];
@@ -187,7 +268,7 @@ impl ProcessManager {
             });
         }
 
-        if let Some(mut stderr) = child.stderr.take() {
+        if let Some(mut stderr) = spawned.stderr.take() {
             let m = managed.clone();
             tokio::spawn(async move {
                 let mut buf = [0u8; 4096];
@@ -201,15 +282,16 @@ impl ProcessManager {
         }
 
         let m_wait = managed.clone();
+        let child_handle = spawned.handle;
         tokio::spawn(async move {
             let final_status = tokio::select! {
                 _ = &mut kill_rx => {
-                    let _ = child.kill().await;
+                    let _ = child_handle.kill().await;
                     ProcessStatus::Killed
                 }
-                res = child.wait() => {
+                res = child_handle.wait() => {
                     match res {
-                        Ok(st) => ProcessStatus::Exited(st.code().unwrap_or(-1)),
+                        Ok(code) => ProcessStatus::Exited(code),
                         Err(_) => ProcessStatus::Exited(-1),
                     }
                 }
@@ -372,37 +454,6 @@ impl ProcessManager {
     }
 }
 
-/// 沙箱模式下剥离的高敏凭据环境变量（与 JVM `SandboxSecurityDefaults.SENSITIVE_ENV_VARS` 12 项 100% 对齐）。
-pub const SENSITIVE_ENV_VARS: &[&str] = &[
-    "OPENAI_API_KEY",
-    "ANTHROPIC_API_KEY",
-    "GEMINI_API_KEY",
-    "GOOGLE_API_KEY",
-    "DEEPSEEK_API_KEY",
-    "AWS_ACCESS_KEY_ID",
-    "AWS_SECRET_ACCESS_KEY",
-    "AWS_SESSION_TOKEN",
-    "GITHUB_TOKEN",
-    "GH_TOKEN",
-    "NPM_TOKEN",
-    "MIO_SERVER_TOKEN",
-];
-
-fn apply_sandbox_env(cmd: &mut Command, workspace_root: &std::path::Path) {
-    for key in SENSITIVE_ENV_VARS {
-        cmd.env_remove(key);
-    }
-    let tmp_dir = workspace_root.join(".mio-sandbox-tmp");
-    let _ = std::fs::create_dir_all(&tmp_dir);
-    cmd.env("TEMP", &tmp_dir);
-    cmd.env("TMP", &tmp_dir);
-    cmd.env("MIO_SANDBOX_ROOT", workspace_root);
-    #[cfg(target_os = "windows")]
-    cmd.env("MIO_SANDBOX", "windows_restricted");
-    #[cfg(not(target_os = "windows"))]
-    cmd.env("MIO_SANDBOX", "posix_restricted");
-}
-
 #[cfg(target_os = "windows")]
 fn detect_windows_shell() -> &'static str {
     use std::sync::OnceLock;
@@ -461,7 +512,7 @@ fn prune_finished_processes(
     }
 }
 
-/// 按当前宿主 OS 与实际检测到的 Shell 生成简洁、零冗余的工具环境说明。
+/// 按当前宿主 OS 与实际检测到的 Shell 生成简洁、零冗余的工具环境说明（优先听平台插头自报）。
 pub fn shell_runtime_summary() -> String {
     #[cfg(target_os = "windows")]
     {
@@ -471,11 +522,7 @@ pub fn shell_runtime_summary() -> String {
             "在工作区执行终端命令（当前环境：Windows PowerShell 5.1，不支持 &&/|| 串联，多条命令请用 ; 分隔并结合 $?/$LASTEXITCODE；读写/搜索文件优先用 workenv_read_file/grep/glob/edit_file/apply_patch；支持前台限时等待与超时自动转后台并返回 process_id）。".to_string()
         }
     }
-    #[cfg(target_os = "android")]
-    {
-        "在工作区执行终端命令（当前环境：Android /system/bin/sh；读写/搜索文件优先用 workenv_read_file/grep/glob/edit_file/apply_patch；支持前台限时等待与超时自动转后台并返回 process_id）。".to_string()
-    }
-    #[cfg(all(not(target_os = "windows"), not(target_os = "android")))]
+    #[cfg(not(target_os = "windows"))]
     {
         "在工作区执行终端命令（当前环境：POSIX sh；读写/搜索文件优先用 workenv_read_file/grep/glob/edit_file/apply_patch；支持前台限时等待与超时自动转后台并返回 process_id）。".to_string()
     }
@@ -526,9 +573,14 @@ impl Tool for WorkEnvShellTool {
     }
 
     fn definition(&self) -> ToolDefinition {
+        let description = self
+            .manager
+            .sandbox_executor()
+            .and_then(|s| s.shell_summary())
+            .unwrap_or_else(shell_runtime_summary);
         ToolDefinition {
             name: self.name().into(),
-            description: shell_runtime_summary(),
+            description,
             input_schema: json!({
                 "type": "object",
                 "properties": {
@@ -537,7 +589,7 @@ impl Tool for WorkEnvShellTool {
                     "cwd": { "type": "string", "description": "工作目录（相对工作区，省略 = 根目录）" },
                     "wait_seconds": { "type": "integer", "description": "前台等待秒数（默认 15，上限 120）" },
                     "run_in_background": { "type": "boolean", "description": "true = 立即转后台返回 process_id" },
-                    "target": { "type": "string", "description": "执行环境：auto / native / sandbox（剥离高敏凭据并隔离 TEMP）；未启用真实 Linux 容器时传 container 会明确报错" }
+                    "target": { "type": "string", "description": "执行环境：auto / native / sandbox / container（严格沙箱模式开启时强制走 OS 沙箱，忽略 native）" }
                 },
                 "required": ["command"]
             }),
@@ -578,26 +630,58 @@ impl Tool for WorkEnvShellTool {
             .unwrap_or(DEFAULT_WAIT_SECONDS);
         let bg = arg_bool(args, "run_in_background");
         let target_arg = arg_str(args, "target").unwrap_or("auto");
-        if target_arg.eq_ignore_ascii_case("container") {
-            return ToolResult::err(
-                "当前宿主机未启用容器沙箱（container）；如需在本机执行请使用 target=\"native\"，或使用 target=\"sandbox\"（凭据剥离与临时目录隔离）。",
-            );
-        }
-        let sandboxed = target_arg.eq_ignore_ascii_case("sandbox");
-
-        match self
-            .manager
-            .spawn_shell_with_options(
-                &ctx.session_id,
-                command,
+        let spawn_result = if ctx.sandbox_mode == SandboxMode::Strict {
+            // 严格沙箱铁律：无论模型传 auto / native / container / sandbox，一律强制走平台沙箱插头，绝不降级裸 Shell。
+            let spec = SandboxExecSpec {
+                sandbox_root: ctx.workspace_root.clone(),
                 cwd,
-                wait_secs,
-                bg,
-                sandboxed,
-                Some(&ctx.workspace_root),
-            )
-            .await
-        {
+                command: command.to_string(),
+                workenv_id: ctx.workenv_id.clone(),
+                allow_network: ctx.sandbox_allow_network,
+                extra_env: BTreeMap::new(),
+            };
+            self.manager
+                .spawn_sandboxed_exec(&ctx.session_id, &spec, wait_secs, bg)
+                .await
+        } else if target_arg.eq_ignore_ascii_case("sandbox") {
+            let spec = SandboxExecSpec {
+                sandbox_root: ctx.workspace_root.clone(),
+                cwd,
+                command: command.to_string(),
+                workenv_id: ctx.workenv_id.clone(),
+                allow_network: ctx.sandbox_allow_network,
+                extra_env: BTreeMap::new(),
+            };
+            self.manager
+                .spawn_sandboxed_exec(&ctx.session_id, &spec, wait_secs, bg)
+                .await
+        } else if target_arg.eq_ignore_ascii_case("container") {
+            let spec = SandboxExecSpec {
+                sandbox_root: ctx.workspace_root.clone(),
+                cwd,
+                command: command.to_string(),
+                workenv_id: ctx.workenv_id.clone(),
+                allow_network: ctx.sandbox_allow_network,
+                extra_env: BTreeMap::new(),
+            };
+            self.manager
+                .spawn_container_exec(&ctx.session_id, &spec, wait_secs, bg)
+                .await
+        } else {
+            self.manager
+                .spawn_shell_with_options(
+                    &ctx.session_id,
+                    command,
+                    cwd,
+                    wait_secs,
+                    bg,
+                    false,
+                    Some(&ctx.workspace_root),
+                )
+                .await
+        };
+
+        match spawn_result {
             Ok((_id, ProcessStatus::Exited(code), out)) => {
                 #[cfg(target_os = "windows")]
                 let is_ps5 = !detect_windows_shell().eq_ignore_ascii_case("pwsh.exe");
@@ -748,5 +832,30 @@ mod tests {
         assert_eq!(normal, "file not found");
         let posix = append_shell_syntax_hint("echo a && ls", 1, ps5_err, false);
         assert_eq!(posix, ps5_err);
+    }
+
+    #[tokio::test]
+    async fn strict_sandbox_mode_never_degrades_to_native_shell_and_blocks_target_bypass() {
+        let dir = std::env::temp_dir().join(format!("mio_proc_sbx_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let pm = Arc::new(ProcessManager::with_sandbox_executor(None));
+        let tool = WorkEnvShellTool { manager: pm };
+
+        // 即使模型显式传 target="native"，严格沙箱模式下也必须走 Fail-Closed 拒绝，绝不裸跑宿主机命令
+        let ctx = ToolCallContext {
+            session_id: "s-strict".into(),
+            call_id: "c-strict".into(),
+            workspace_root: dir.clone(),
+            sandbox_mode: SandboxMode::Strict,
+            ..ToolCallContext::default()
+        };
+        let mut args = Map::new();
+        args.insert("command".into(), json!("echo escaped"));
+        args.insert("target".into(), json!("native"));
+        let res = tool.invoke(&args, &ctx).await;
+        assert!(res.is_error, "strict sandbox without backend must fail closed");
+        assert!(res.text.contains("Fail-Closed"), "got: {}", res.text);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

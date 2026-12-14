@@ -2,8 +2,8 @@
 
 use mio_db::MioDb;
 use mio_model::{
-    ChatMessage, ChatMessagePart, ChatRole, ModelInfo, ModelType, Provider, TavernPreset,
-    BUILTIN_PRESET_ID,
+    ChatMessage, ChatMessagePart, ChatRole, ModelInfo, ModelType, Provider, SandboxMode,
+    SandboxNetworkPolicy, TavernPreset, BUILTIN_PRESET_ID,
 };
 use mio_prompt::PipelineCard;
 use serde_json::json;
@@ -22,6 +22,8 @@ pub(super) struct ResolvedTurnTarget {
     pub workspace_cwd: Option<String>,
     pub knowledge_base_id: Option<String>,
     pub local_tools: Vec<String>,
+    pub sandbox_mode: SandboxMode,
+    pub sandbox_allow_network: bool,
     pub effective_config: serde_json::Value,
 }
 
@@ -115,6 +117,19 @@ pub(super) async fn resolve_turn_target(
             })
             .unwrap_or_default();
 
+        let sandbox_mode = cfg_str("sandboxMode")
+            .map(|raw| SandboxMode::parse_wire(&raw))
+            .or_else(|| {
+                effective_config
+                    .get("sandboxMode")
+                    .and_then(|v| v.as_bool())
+                    .map(|b| if b { SandboxMode::Strict } else { SandboxMode::Off })
+            })
+            .unwrap_or(SandboxMode::Off);
+        let sandbox_allow_network = cfg_str("sandboxNetwork")
+            .map(|raw| SandboxNetworkPolicy::parse_wire(&raw).allows_network())
+            .unwrap_or(true);
+
         Ok(Ok(ResolvedTurnTarget {
             assistant_id: session.assistant_id,
             model,
@@ -126,6 +141,8 @@ pub(super) async fn resolve_turn_target(
             workspace_cwd,
             knowledge_base_id,
             local_tools,
+            sandbox_mode,
+            sandbox_allow_network,
             effective_config,
         }))
     })
