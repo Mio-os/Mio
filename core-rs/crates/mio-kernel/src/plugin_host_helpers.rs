@@ -102,10 +102,8 @@ pub async fn run_llm_complete(kernel: &AgentKernel, input: &Value) -> Result<Val
     while let Some(ev) = rx.recv().await {
         match ev {
             ChatStreamEvent::TextDelta(chunk) => text.push_str(&chunk),
-            ChatStreamEvent::Done { usage, .. } => {
-                if let Some(u) = usage {
-                    usage_val = serde_json::to_value(u).unwrap_or(Value::Null);
-                }
+            ChatStreamEvent::Done { usage: Some(u), .. } => {
+                usage_val = serde_json::to_value(u).unwrap_or(Value::Null);
             }
             ChatStreamEvent::Failed { message, .. } => {
                 stream_err = Some(message);
@@ -376,7 +374,7 @@ pub fn md5_hex(data: &[u8]) -> String {
 
     let (mut a0, mut b0, mut c0, mut d0): (u32, u32, u32, u32) =
         (0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476);
-    for chunk in msg.chunks_exact(64) {
+    for chunk in msg.as_chunks::<64>().0 {
         let mut m = [0u32; 16];
         for (i, w) in m.iter_mut().enumerate() {
             *w = u32::from_le_bytes([
@@ -433,7 +431,7 @@ pub fn sha1_hex(data: &[u8]) -> String {
     let (mut h0, mut h1, mut h2, mut h3, mut h4): (u32, u32, u32, u32, u32) = (
         0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476, 0xc3d2e1f0,
     );
-    for chunk in msg.chunks_exact(64) {
+    for chunk in msg.as_chunks::<64>().0 {
         let mut w = [0u32; 80];
         for i in 0..16 {
             w[i] = u32::from_be_bytes([

@@ -108,7 +108,16 @@ val appModule = module {
             },
             sandboxProvider = { koin.getOrNull<PluginJsEngine>() },
             workenvCapsProvider = {
-                if (File(ctx.filesDir, "linux_env/rootfs").isDirectory) listOf("workenv.proot") else emptyList()
+                com.mine.mio.server.AndroidProotSandboxResolver.workenvCapabilities(
+                    engine = koin.get(),
+                    filesDir = ctx.filesDir,
+                )
+            },
+            prootLaunchSpecProvider = { req ->
+                com.mine.mio.server.AndroidProotSandboxResolver.resolveProotLaunchSpec(
+                    engine = koin.get(),
+                    req = req,
+                )
             },
         )
     }

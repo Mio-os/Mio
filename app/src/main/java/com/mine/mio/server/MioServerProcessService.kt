@@ -247,6 +247,12 @@ class MioServerProcessService : Service() {
             privilegedShell = privShell,
             virtualDisplay = VirtualDisplayController(applicationContext),
         )
+        val workEnvEngine = com.mine.mio.core.workenv.android.AndroidWorkEnvFactory.create(
+            context = applicationContext,
+            adbExecutor = adb,
+            rootBackend = rootBackend,
+            privilegeGateway = privMgr,
+        )
         val databasesDir = getDatabasePath(BackupPaths.MAIN_DB).parentFile
             ?: File(filesDir.parentFile, "databases")
         val res = rt.start(
@@ -261,8 +267,10 @@ class MioServerProcessService : Service() {
                 deviceProvider = { deviceBackend },
                 sandboxProvider = { jsSandbox },
                 workenvCapsProvider = {
-                    val prootReady = File(filesDir, "linux_env/rootfs").isDirectory
-                    if (prootReady) listOf("workenv.proot") else emptyList()
+                    AndroidProotSandboxResolver.workenvCapabilities(workEnvEngine, filesDir)
+                },
+                prootLaunchSpecProvider = { req ->
+                    AndroidProotSandboxResolver.resolveProotLaunchSpec(workEnvEngine, req)
                 },
             ),
         ).getOrThrow()

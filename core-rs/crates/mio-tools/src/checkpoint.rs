@@ -356,11 +356,9 @@ impl ShadowGitCheckpointManager {
         for rel in current_paths {
             if !target_paths.contains(&rel) && is_safe_shadow_rel_path(&rel) {
                 let full = workspace_root.join(&rel);
-                if full.is_file() || full.is_symlink() {
-                    if fs::remove_file(&full).is_ok() {
-                        removed_files += 1;
-                        prune_empty_parents(&workspace_root, full.parent());
-                    }
+                if (full.is_file() || full.is_symlink()) && fs::remove_file(&full).is_ok() {
+                    removed_files += 1;
+                    prune_empty_parents(&workspace_root, full.parent());
                 }
             }
         }
@@ -448,6 +446,7 @@ fn row_to_dto(r: &rusqlite::Row<'_>) -> rusqlite::Result<WorkspaceCheckpointDto>
 }
 
 fn git_command() -> Command {
+    #[allow(unused_mut)]
     let mut cmd = Command::new("git");
     #[cfg(target_os = "windows")]
     {
