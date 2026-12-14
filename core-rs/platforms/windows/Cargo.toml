@@ -5,6 +5,7 @@ edition.workspace = true
 
 [dependencies]
 async-trait.workspace = true
+base64.workspace = true
 mio-tools.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -16,12 +17,15 @@ image = { version = "0.25", default-features = false, features = ["jpeg"] }
 windows = { version = "0.62", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_Security_Authorization",
     "Win32_Security_Cryptography",
     "Win32_Storage_Xps",
     "Win32_System_Com",
     "Win32_System_DataExchange",
     "Win32_System_JobObjects",
     "Win32_System_Memory",
+    "Win32_System_Pipes",
     "Win32_System_Threading",
     "Win32_UI_Accessibility",
     "Win32_UI_HiDpi",

@@ -190,7 +190,9 @@ impl AgentKernel {
     ) -> Self {
         bootstrap::seed_builtin_defaults(&db);
         let (events_tx, _) = broadcast::channel(1024);
-        let processes = Arc::new(ProcessManager::new());
+        let processes = Arc::new(ProcessManager::with_sandbox_executor(
+            platform.sandbox_executor.clone(),
+        ));
         let interactions = Arc::new(InteractionHub::new(events_tx.clone()));
         let knowledge = KnowledgeStore::open(databases_dir.join("knowledge.db"))
             .unwrap_or_else(|_| {

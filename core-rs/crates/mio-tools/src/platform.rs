@@ -6,6 +6,7 @@
 
 use crate::device::DeviceBackend;
 use crate::registry::Tool;
+use crate::sandbox::SandboxExecutor;
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -166,6 +167,7 @@ pub struct PlatformAdapters {
     pub browser: Option<Arc<dyn BrowserBackend>>,
     pub device: Option<Arc<dyn DeviceBackend>>,
     pub js_sandbox: Option<Arc<dyn JsSandboxBackend>>,
+    pub sandbox_executor: Option<Arc<dyn SandboxExecutor>>,
     pub extra_tools: Vec<Arc<dyn Tool>>,
     pub extra_capabilities: Vec<String>,
 }
@@ -191,6 +193,11 @@ impl PlatformAdapters {
                 && !caps.iter().any(|c| c == mio_model::capabilities::DEVICE)
             {
                 caps.push(mio_model::capabilities::DEVICE.to_string());
+            }
+        }
+        if let Some(sandbox) = &self.sandbox_executor {
+            if sandbox.is_ready() && !caps.iter().any(|c| c == mio_model::capabilities::SANDBOX) {
+                caps.push(mio_model::capabilities::SANDBOX.to_string());
             }
         }
         caps

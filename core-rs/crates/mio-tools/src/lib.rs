@@ -15,6 +15,7 @@ pub mod platform;
 pub mod process;
 pub mod registry;
 pub mod reveal;
+pub mod sandbox;
 pub mod search;
 pub mod search_tools;
 pub mod skill_tools;
@@ -48,6 +49,10 @@ pub use registry::{
     ToolRegistry, ToolResult,
 };
 pub use reveal::ToolRevealRegistry;
+pub use sandbox::{
+    apply_scrubbed_env, verify_contained_cwd, SandboxChildHandle, SandboxError, SandboxExecSpec,
+    SandboxExecutor, SandboxSpawned, SENSITIVE_ENV_VARS, SENSITIVE_HOME_DIRS,
+};
 pub use search::{WorkEnvGlobTool, WorkEnvGrepTool};
 pub use search_tools::{CatalogLookup, SearchToolsTool};
 pub use skill_tools::{SkillAllowedToolLookup, SkillListTool, SkillTool};
@@ -133,7 +138,7 @@ mod tests {
             workspace_root: root,
             workspace_id: Some("ws-test".into()),
             cancel: CancellationToken::new(),
-            knowledge_base_id: None,
+            ..ToolCallContext::default()
         }
     }
 
@@ -195,25 +200,24 @@ mod tests {
         assert!(!res.is_error, "{}", res.text);
         assert!(res.text.contains("hello_from_rust_shell"));
 
-        // 验证 UTF-8 中文输出与 sandbox 凭据剥离隔离（TEMP 重定向 + MIO_SANDBOX 注入）
-        let mut sb_args = Map::new();
+        // 验证 UTF-8 中文输出正常
+        let mut utf8_args = Map::new();
         #[cfg(target_os = "windows")]
-        sb_args.insert(
-            "command".into(),
-            json!("Write-Output \"UTF8:你好Mio|SB:$env:MIO_SANDBOX|TMP:$env:TEMP\""),
-        );
+        utf8_args.insert("command".into(), json!("Write-Output 'UTF8:你好Mio'"));
         #[cfg(not(target_os = "windows"))]
-        sb_args.insert(
-            "command".into(),
-            json!("echo \"UTF8:你好Mio|SB:$MIO_SANDBOX|TMP:$TEMP\""),
-        );
+        utf8_args.insert("command".into(), json!("echo 'UTF8:你好Mio'"));
+        let utf8_res = tool.invoke(&utf8_args, &ctx).await;
+        assert!(!utf8_res.is_error, "{}", utf8_res.text);
+        assert!(utf8_res.text.contains("你好Mio"), "UTF-8 garbled: {}", utf8_res.text);
+
+        // 未注入真实 OS 沙箱执行器时，target="sandbox" 与 target="container" 一律 Fail-Closed 拒跑，绝不静默降级裸 Shell
+        let mut sb_args = Map::new();
+        sb_args.insert("command".into(), json!("echo hi"));
         sb_args.insert("target".into(), json!("sandbox"));
         let sb_res = tool.invoke(&sb_args, &ctx).await;
-        assert!(!sb_res.is_error, "{}", sb_res.text);
-        assert!(sb_res.text.contains("你好Mio"), "UTF-8 garbled: {}", sb_res.text);
-        assert!(sb_res.text.contains(".mio-sandbox-tmp"), "TEMP not isolated: {}", sb_res.text);
+        assert!(sb_res.is_error, "expected Fail-Closed sandbox rejection, got: {}", sb_res.text);
+        assert!(sb_res.text.contains("Fail-Closed"), "got: {}", sb_res.text);
 
-        // 未启用真实容器运行时，target="container" 必须诚实报错而非静默冒充容器
         let mut ct_args = Map::new();
         ct_args.insert("command".into(), json!("echo hi"));
         ct_args.insert("target".into(), json!("container"));

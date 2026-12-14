@@ -48,6 +48,7 @@ class AndroidRustHostBridge(
     private val deviceProvider: () -> DeviceBackend? = { null },
     private val sandboxProvider: () -> PluginJsEngine? = { null },
     private val workenvCapsProvider: () -> List<String> = { emptyList() },
+    private val prootLaunchSpecProvider: ((ProotLaunchRequest) -> ProotLaunchSpecResult)? = null,
     private val keystoreProtector: AndroidKeystoreProtector = AndroidKeystoreProtector(),
     private val fieldCipher: AndroidFieldCipher = AndroidSharedKeystoreFieldCipher(),
 ) {
@@ -65,7 +66,7 @@ class AndroidRustHostBridge(
             "browser" -> runBlocking { handleBrowser(op, payload) }
             "device" -> runBlocking { handleDevice(op, payload) }
             "sandbox" -> runBlocking { handleSandbox(op, payload) }
-            "workenv" -> handleWorkenv(op)
+            "workenv" -> handleWorkenv(op, payload)
             else -> return errJson("未知桥接域：$domain/$op")
         }
         okJson(data)
@@ -409,8 +410,9 @@ class AndroidRustHostBridge(
         return JsonPrimitive(out.orEmpty())
     }
 
-    private fun handleWorkenv(op: String): JsonElement = when (op) {
+    private fun handleWorkenv(op: String, payload: JsonObject): JsonElement = when (op) {
         "capabilities" -> buildJsonArray { workenvCapsProvider().forEach { add(JsonPrimitive(it)) } }
+        "proot_launch_spec" -> AndroidProotSandboxBridge.handleProotLaunchSpec(payload, prootLaunchSpecProvider)
         else -> error("未知 workenv 操作：$op")
     }
 

@@ -1,0 +1,149 @@
+//! Android PRoot 严格沙箱执行器插头：
+//! - 通过 `AndroidBridgeDispatcher("workenv", "proot_launch_spec", ...)` 向宿主请求 PRoot 启动规格；
+//! - 严格模式（`sandboxStrict: true`）强制禁止挂载 `/storage/emulated/0` 与所有外部手机存储，仅锁死容器/沙箱工作目录；
+//! - 若手机未下载/安装 PRoot 镜像，直接返回 `SandboxError::BackendUnavailable`（Fail-Closed，绝不降级 Android 原生 Shell）。
+
+use crate::{call_bridge, call_bridge_sync, AndroidBridgeDispatcher};
+use async_trait::async_trait;
+use mio_tools::{
+    verify_contained_cwd, SandboxError, SandboxExecSpec, SandboxExecutor, SandboxSpawned,
+    SENSITIVE_ENV_VARS,
+};
+use serde::Deserialize;
+use serde_json::json;
+use std::collections::BTreeMap;
+use std::process::Stdio;
+use std::sync::Arc;
+use tokio::process::Command;
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ProotLaunchSpecDto {
+    argv: Vec<String>,
+    #[serde(default)]
+    env: BTreeMap<String, String>,
+    #[serde(default)]
+    working_directory: Option<String>,
+}
+
+pub struct AndroidProotSandboxExecutor {
+    dispatcher: Arc<dyn AndroidBridgeDispatcher>,
+    proot_ready: bool,
+}
+
+impl AndroidProotSandboxExecutor {
+    pub fn new(dispatcher: Arc<dyn AndroidBridgeDispatcher>, probed_caps: &[String]) -> Self {
+        let proot_ready = probed_caps.iter().any(|c| c == mio_model::capabilities::WORKENV_PROOT);
+        Self {
+            dispatcher,
+            proot_ready,
+        }
+    }
+
+    async fn spawn_proot(
+        &self,
+        spec: &SandboxExecSpec,
+        sandbox_strict: bool,
+    ) -> Result<SandboxSpawned, SandboxError> {
+        let (root_canon, cwd_canon) = verify_contained_cwd(&spec.sandbox_root, &spec.cwd)?;
+        let payload = json!({
+            "workenvId": spec.workenv_id,
+            "sandboxRoot": root_canon.to_string_lossy(),
+            "cwd": cwd_canon.to_string_lossy(),
+            "command": spec.command,
+            "sandboxStrict": sandbox_strict,
+            "allowNetwork": spec.allow_network,
+        });
+        let launch: ProotLaunchSpecDto =
+            call_bridge(&self.dispatcher, "workenv", "proot_launch_spec", payload)
+                .await
+                .map_err(|reason| SandboxError::BackendUnavailable {
+                    backend: self.backend_name().to_string(),
+                    reason,
+                })?;
+
+        let Some((program, rest_args)) = launch.argv.split_first() else {
+            return Err(SandboxError::LaunchFailed(
+                "Android PRoot 启动规格缺少可执行程序路径。".to_string(),
+            ));
+        };
+
+        let mut cmd = Command::new(program);
+        cmd.args(rest_args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true);
+        if let Some(wd) = launch
+            .working_directory
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+        {
+            cmd.current_dir(wd);
+        }
+        for key in SENSITIVE_ENV_VARS {
+            cmd.env_remove(key);
+        }
+        for (k, v) in launch.env {
+            cmd.env(k, v);
+        }
+        for (k, v) in &spec.extra_env {
+            if !SENSITIVE_ENV_VARS.iter().any(|s| s.eq_ignore_ascii_case(k)) {
+                cmd.env(k, v);
+            }
+        }
+        cmd.env("MIO_SANDBOX_ROOT", &root_canon);
+        cmd.env(
+            "MIO_SANDBOX",
+            if sandbox_strict {
+                "android_proot_strict"
+            } else {
+                "android_proot"
+            },
+        );
+
+        let child = cmd
+            .spawn()
+            .map_err(|e| SandboxError::LaunchFailed(format!("启动 Android PRoot 进程失败：{e}")))?;
+        Ok(SandboxSpawned::from_tokio_child(child, None))
+    }
+
+    pub fn probe_ready_live(&self) -> bool {
+        let caps: Vec<String> =
+            call_bridge_sync(self.dispatcher.as_ref(), "workenv", "capabilities", "{}")
+                .unwrap_or_default();
+        caps.iter()
+            .any(|c| c == mio_model::capabilities::WORKENV_PROOT)
+    }
+}
+
+#[async_trait]
+impl SandboxExecutor for AndroidProotSandboxExecutor {
+    fn backend_name(&self) -> &str {
+        "android-proot"
+    }
+
+    fn is_ready(&self) -> bool {
+        self.proot_ready
+    }
+
+    fn unavailable_reason(&self) -> Option<String> {
+        if self.proot_ready {
+            None
+        } else {
+            Some("手机端尚未安装 PRoot Linux 容器，请先到「设置 → 工作环境」安装容器后再启用沙箱模式。".to_string())
+        }
+    }
+
+    fn shell_summary(&self) -> Option<String> {
+        Some("在工作区执行终端命令（当前环境：Android Shell / PRoot 容器；开启严格沙箱模式时强制锁定 PRoot 容器且禁止访问手机外部存储；读写/搜索文件优先用 workenv_read_file/grep/glob/edit_file/apply_patch）。".to_string())
+    }
+
+    async fn spawn_sandboxed(&self, spec: &SandboxExecSpec) -> Result<SandboxSpawned, SandboxError> {
+        self.spawn_proot(spec, true).await
+    }
+
+    async fn spawn_container(&self, spec: &SandboxExecSpec) -> Result<SandboxSpawned, SandboxError> {
+        self.spawn_proot(spec, false).await
+    }
+}

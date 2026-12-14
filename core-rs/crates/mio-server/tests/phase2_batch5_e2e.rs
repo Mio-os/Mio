@@ -304,9 +304,8 @@ async fn batch5_desktop_cdp_browser_hooks_and_plugin_ui_ws_e2e() {
         session_id: "s-b5".into(),
         call_id: "c-b5".into(),
         workspace_root: tmp_dir.clone(),
-        workspace_id: None,
         cancel: CancellationToken::new(),
-        knowledge_base_id: None,
+        ..ToolCallContext::default()
     };
     let mut open_args = Map::new();
     open_args.insert("url".into(), json!("https://mio.dev"));

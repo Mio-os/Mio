@@ -1,0 +1,219 @@
+//! 全平台统一执行沙箱插座（公共核零 OS 分支）：
+//! - 公共核仅定义 `SandboxExecSpec` / `SandboxExecutor` / `SandboxSpawned` 与凭据清洗规则；
+//! - 各平台（Android 无外挂 PRoot / Windows Low-IL 受限令牌 + Job Object / Linux `bwrap` / macOS Seatbelt）
+//!   各自在 `core-rs/platforms/*` 实现 `SandboxExecutor` 并在启动时经 `PlatformAdapters` 注入。
+//! - 铁律（Fail-Closed）：开启 `SandboxMode::Strict` 时，底座不可用一律返回 `SandboxError::BackendUnavailable`，
+//!   绝不允许静默降级为宿主机原生裸 Shell。
+
+use async_trait::async_trait;
+use std::collections::BTreeMap;
+use std::fmt;
+use std::path::{Path, PathBuf};
+use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::sync::Mutex as AsyncMutex;
+
+/// 沙箱与受限子进程一律剥离的高敏凭据环境变量（单源权威）。
+pub const SENSITIVE_ENV_VARS: &[&str] = &[
+    "OPENAI_API_KEY",
+    "ANTHROPIC_API_KEY",
+    "GEMINI_API_KEY",
+    "GOOGLE_API_KEY",
+    "DEEPSEEK_API_KEY",
+    "AWS_ACCESS_KEY_ID",
+    "AWS_SECRET_ACCESS_KEY",
+    "AWS_SESSION_TOKEN",
+    "GITHUB_TOKEN",
+    "GH_TOKEN",
+    "NPM_TOKEN",
+    "MIO_SERVER_TOKEN",
+];
+
+/// Linux / macOS 沙箱需遮蔽的高敏用户家目录子路径（单源权威）。
+pub const SENSITIVE_HOME_DIRS: &[&str] = &[".ssh", ".aws", ".gnupg", ".kube", ".docker"];
+
+/// 单次受限命令启动规格（由公共层校验路径后传给平台插头）。
+#[derive(Debug, Clone)]
+pub struct SandboxExecSpec {
+    /// 沙箱唯一允许读写的根目录（已由 `PathGuard` 规范化并确认存在）。
+    pub sandbox_root: PathBuf,
+    /// 命令启动工作目录（必位于 `sandbox_root` 内部）。
+    pub cwd: PathBuf,
+    /// 原始 Shell 命令文本。
+    pub command: String,
+    /// 可选绑定的工作环境 / 容器 ID（如 Android PRoot 环境 ID）。
+    pub workenv_id: Option<String>,
+    /// 是否允许外网访问（`false` 时在支持的底座上断网）。
+    pub allow_network: bool,
+    /// 附加上下文环境变量（绝不含高敏凭据）。
+    pub extra_env: BTreeMap<String, String>,
+}
+
+/// 沙箱启动失败分类（严格区分“底座未就绪/未安装”与“运行时拉起错误”）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SandboxError {
+    BackendUnavailable { backend: String, reason: String },
+    LaunchFailed(String),
+}
+
+impl fmt::Display for SandboxError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::BackendUnavailable { backend, reason } => {
+                write!(f, "沙箱底座不可用（{backend}）：{reason}")
+            }
+            Self::LaunchFailed(msg) => write!(f, "沙箱进程启动失败：{msg}"),
+        }
+    }
+}
+
+impl std::error::Error for SandboxError {}
+
+/// 跨平台沙箱子进程生命周期句柄（屏蔽 `tokio::process::Child` 与 Win32 `CreateProcessAsUserW` 句柄差异）。
+#[async_trait]
+pub trait SandboxChildHandle: Send + Sync {
+    async fn wait(&self) -> Result<i32, String>;
+    async fn kill(&self) -> Result<(), String>;
+}
+
+/// 由平台沙箱插头成功拉起的受管子进程。
+pub struct SandboxSpawned {
+    pub stdin: Option<Box<dyn AsyncWrite + Unpin + Send>>,
+    pub stdout: Option<Box<dyn AsyncRead + Unpin + Send>>,
+    pub stderr: Option<Box<dyn AsyncRead + Unpin + Send>>,
+    pub handle: Box<dyn SandboxChildHandle>,
+}
+
+struct TokioChildHandle {
+    child: AsyncMutex<tokio::process::Child>,
+    _guard: Option<Box<dyn Send + Sync>>,
+}
+
+#[async_trait]
+impl SandboxChildHandle for TokioChildHandle {
+    async fn wait(&self) -> Result<i32, String> {
+        let mut child = self.child.lock().await;
+        let status = child
+            .wait()
+            .await
+            .map_err(|e| format!("等待子进程退出失败：{e}"))?;
+        Ok(status.code().unwrap_or(-1))
+    }
+
+    async fn kill(&self) -> Result<(), String> {
+        let mut child = self.child.lock().await;
+        child
+            .kill()
+            .await
+            .map_err(|e| format!("终止子进程失败：{e}"))
+    }
+}
+
+impl SandboxSpawned {
+    /// 将标准 `tokio::process::Child`（及可选 OS 资源守卫）包装为统一的 `SandboxSpawned`。
+    pub fn from_tokio_child(
+        mut child: tokio::process::Child,
+        guard: Option<Box<dyn Send + Sync>>,
+    ) -> Self {
+        let stdin = child
+            .stdin
+            .take()
+            .map(|s| Box::new(s) as Box<dyn AsyncWrite + Unpin + Send>);
+        let stdout = child
+            .stdout
+            .take()
+            .map(|s| Box::new(s) as Box<dyn AsyncRead + Unpin + Send>);
+        let stderr = child
+            .stderr
+            .take()
+            .map(|s| Box::new(s) as Box<dyn AsyncRead + Unpin + Send>);
+        Self {
+            stdin,
+            stdout,
+            stderr,
+            handle: Box::new(TokioChildHandle {
+                child: AsyncMutex::new(child),
+                _guard: guard,
+            }),
+        }
+    }
+}
+
+/// 全平台统一隔离执行器插座（由各平台 `core-rs/platforms/*` 实现并在启动时注入）。
+#[async_trait]
+pub trait SandboxExecutor: Send + Sync {
+    /// 底座标识（如 `android-proot` / `windows-low-il` / `linux-bwrap` / `macos-seatbelt`）。
+    fn backend_name(&self) -> &str;
+
+    /// 检测底座当前是否具备执行条件（只读探测，绝不触发重型副作用）。
+    fn is_ready(&self) -> bool;
+
+    /// 当 `is_ready() == false` 时给出可读修复指引。
+    fn unavailable_reason(&self) -> Option<String> {
+        None
+    }
+
+    /// 可选：当前平台面向模型展示的终端环境摘要（替代公共核内 OS 分支）。
+    fn shell_summary(&self) -> Option<String> {
+        None
+    }
+
+    /// 以严格隔离模式拉起命令（只放行 `spec.sandbox_root` 读写，屏蔽外部宿主机目录与高敏凭据）。
+    async fn spawn_sandboxed(&self, spec: &SandboxExecSpec) -> Result<SandboxSpawned, SandboxError>;
+
+    /// 可选：非严格沙箱下显式 `target="container"` 的容器启动（如 Android PRoot 常规模式）。
+    async fn spawn_container(&self, _spec: &SandboxExecSpec) -> Result<SandboxSpawned, SandboxError> {
+        Err(SandboxError::BackendUnavailable {
+            backend: self.backend_name().to_string(),
+            reason: "当前平台未配置独立容器执行器；如需强隔离请开启会话沙箱模式或使用 target=\"sandbox\"。".to_string(),
+        })
+    }
+}
+
+/// 校验 `cwd` 必须真实位于 `sandbox_root` 内部（含规范化与符号链接逃逸拦截）。
+pub fn verify_contained_cwd(sandbox_root: &Path, cwd: &Path) -> Result<(PathBuf, PathBuf), SandboxError> {
+    let root_canon = std::fs::canonicalize(sandbox_root).map_err(|e| {
+        SandboxError::LaunchFailed(format!(
+            "沙箱根目录不存在或无法访问（{}）：{e}",
+            sandbox_root.display()
+        ))
+    })?;
+    if !root_canon.is_dir() {
+        return Err(SandboxError::LaunchFailed(format!(
+            "沙箱根目录不是有效目录：{}",
+            root_canon.display()
+        )));
+    }
+    let cwd_canon = std::fs::canonicalize(cwd).map_err(|e| {
+        SandboxError::LaunchFailed(format!(
+            "沙箱工作目录不存在或无法访问（{}）：{e}",
+            cwd.display()
+        ))
+    })?;
+    if !cwd_canon.is_dir() {
+        return Err(SandboxError::LaunchFailed(format!(
+            "沙箱工作目录不是有效目录：{}",
+            cwd_canon.display()
+        )));
+    }
+    if cwd_canon != root_canon && !cwd_canon.starts_with(&root_canon) {
+        return Err(SandboxError::LaunchFailed(format!(
+            "沙箱拒绝越出边界的工作目录：{}（根：{}）",
+            cwd_canon.display(),
+            root_canon.display()
+        )));
+    }
+    Ok((root_canon, cwd_canon))
+}
+
+/// 对标准 `tokio::process::Command` 统一剥离高敏凭据并隔离临时目录。
+pub fn apply_scrubbed_env(cmd: &mut tokio::process::Command, sandbox_root: &Path, mode_tag: &str) {
+    for key in SENSITIVE_ENV_VARS {
+        cmd.env_remove(key);
+    }
+    let tmp_dir = sandbox_root.join(".mio-sandbox-tmp");
+    let _ = std::fs::create_dir_all(&tmp_dir);
+    cmd.env("TEMP", &tmp_dir);
+    cmd.env("TMP", &tmp_dir);
+    cmd.env("MIO_SANDBOX_ROOT", sandbox_root);
+    cmd.env("MIO_SANDBOX", mode_tag);
+}

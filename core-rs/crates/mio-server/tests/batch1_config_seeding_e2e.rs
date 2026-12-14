@@ -388,9 +388,9 @@ async fn batch1_seeding_global_config_thinking_modalities_and_tool_filter_e2e() 
         session_id: sid,
         call_id: "c-kb".into(),
         workspace_root: std::env::temp_dir(),
-        workspace_id: None,
         cancel: CancellationToken::new(),
         knowledge_base_id: Some(kb2.id.clone()),
+        ..ToolCallContext::default()
     };
     let res = kernel
         .tools()

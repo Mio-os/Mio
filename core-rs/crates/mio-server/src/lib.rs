@@ -273,12 +273,22 @@ async fn health_handler() -> Json<HealthResponse> {
 }
 
 async fn info_handler(State(state): State<Arc<AppState>>) -> Json<ServerInfoResponse> {
-    let p = &state.kernel.platform().platform_name;
+    let platform_adapters = state.kernel.platform();
+    let p = &platform_adapters.platform_name;
     let platform = if p.trim().is_empty() {
         std::env::consts::OS.to_string()
     } else {
         p.clone()
     };
+    let sandbox_backend = platform_adapters
+        .sandbox_executor
+        .as_ref()
+        .map(|s| s.backend_name().to_string());
+    let sandbox_ready = platform_adapters
+        .sandbox_executor
+        .as_ref()
+        .map(|s| s.is_ready())
+        .unwrap_or(false);
     Json(ServerInfoResponse {
         node_id: state.node_id.clone(),
         name: state.node_name.clone(),
@@ -288,6 +298,8 @@ async fn info_handler(State(state): State<Arc<AppState>>) -> Json<ServerInfoResp
         capabilities: state.capabilities(),
         platform,
         runtime_mode: "server".to_string(),
+        sandbox_backend,
+        sandbox_ready,
     })
 }
 
