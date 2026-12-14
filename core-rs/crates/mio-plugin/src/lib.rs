@@ -1,5 +1,6 @@
 //! 插件清单校验、三档安装围栏（常规/隐私/高敏二次确认）、内嵌常驻 QuickJS 沙箱、托管 WebSocket 与统一信号灯守护。
 
+pub mod agent_plugin;
 pub mod daemon;
 pub mod host_bridge;
 pub mod manifest;
@@ -9,6 +10,10 @@ pub mod sandbox;
 pub mod store;
 pub mod ws_bridge;
 pub mod ws_hub;
+
+pub use agent_plugin::{
+    normalize_extracted_plugin_dir, read_agent_plugin_from_dir, read_extension_permissions,
+};
 
 pub use daemon::{
     matches_signal_pattern, plugin_can_receive_signal, PluginDaemonRunner, PluginRuntimeSpec,
@@ -50,10 +55,30 @@ mod tests {
         {
             let mut zip = ZipWriter::new(&mut buf);
             let opts = SimpleFileOptions::default();
-            zip.start_file("manifest.json", opts).unwrap();
-            zip.write_all(&serde_json::to_vec_pretty(manifest).unwrap())
+            let plugin_json = json!({
+                "$schema": mio_model::AGENT_PLUGINS_SCHEMA_V1,
+                "name": manifest.name,
+                "version": manifest.version,
+                "description": manifest.description,
+            });
+            zip.start_file("plugin.json", opts).unwrap();
+            zip.write_all(&serde_json::to_vec_pretty(&plugin_json).unwrap())
                 .unwrap();
-            zip.start_file(&manifest.entry, opts).unwrap();
+
+            let ext_json = json!({
+                "id": manifest.id,
+                "entry": "main.js",
+                "permissions": manifest.permissions,
+                "tools": manifest.tools,
+                "hooks": manifest.hooks,
+                "settings": manifest.settings,
+                "runtime": manifest.runtime,
+                "ui": manifest.ui,
+            });
+            zip.start_file("com.mine.mio/extension.json", opts).unwrap();
+            zip.write_all(&serde_json::to_vec_pretty(&ext_json).unwrap())
+                .unwrap();
+            zip.start_file("com.mine.mio/main.js", opts).unwrap();
             zip.write_all(script.as_bytes()).unwrap();
             zip.finish().unwrap();
         }
@@ -125,7 +150,7 @@ mod tests {
         let out = sandbox
             .invoke_handler(
                 std::path::Path::new(&installed.dir_path),
-                "main.js",
+                "com.mine.mio/main.js",
                 "add",
                 &args,
                 &json!({}),
@@ -134,8 +159,84 @@ mod tests {
             .expect("node sandbox should execute demo.math");
         assert_eq!(out, "sum=42");
 
-        // 5. 卸载彻底清理
+        // 5. 纯开放标准社区 Agent Plugin（无 com.mine.mio / 无 JS，仅 plugin.json + skills/ + mcp.json）可免 JS 直接安装
+        let mut comm_buf = Cursor::new(Vec::new());
+        {
+            let mut zip = ZipWriter::new(&mut comm_buf);
+            let opts = SimpleFileOptions::default();
+            zip.start_file("my-community-pkg/plugin.json", opts).unwrap();
+            zip.write_all(
+                serde_json::to_vec_pretty(&json!({
+                    "$schema": mio_model::AGENT_PLUGINS_SCHEMA_V1,
+                    "name": "community-docs-kit",
+                    "version": "1.2.0",
+                    "description": "Pure Agent Plugin 1.0.0 with skills and remote MCP"
+                }))
+                .unwrap()
+                .as_slice(),
+            )
+            .unwrap();
+            zip.start_file("my-community-pkg/skills/api_guide/SKILL.md", opts)
+                .unwrap();
+            zip.write_all(b"---\nname: api_guide\ndescription: API guide\n---\nUse v1 API.")
+                .unwrap();
+            zip.start_file("my-community-pkg/mcp.json", opts).unwrap();
+            zip.write_all(
+                serde_json::to_vec_pretty(&json!({
+                    "mcpServers": {
+                        "docs": { "url": "https://docs.example.com/mcp", "transport": "http" }
+                    }
+                }))
+                .unwrap()
+                .as_slice(),
+            )
+            .unwrap();
+            zip.finish().unwrap();
+        }
+        let comm_staged = store.stage_zip(&comm_buf.into_inner()).unwrap();
+        let comm_manifest = comm_staged.manifest.as_ref().unwrap();
+        assert_eq!(comm_manifest.id, "community-docs-kit");
+        assert!(!comm_manifest.has_mio_extension);
+        assert!(comm_manifest.entry.is_empty());
+        assert_eq!(comm_manifest.mcp_servers.len(), 1);
+        assert_eq!(comm_staged.skill_names, vec!["api_guide".to_string()]);
+        assert_eq!(
+            comm_staged.risk.as_ref().unwrap().tier,
+            PluginPermissionTier::Tier2Privacy
+        );
+        let comm_installed = store
+            .install_from_staging(
+                std::path::Path::new(&comm_staged.staging_path),
+                None,
+                &HashSet::new(),
+                true,
+            )
+            .unwrap();
+        assert_eq!(comm_installed.manifest.as_ref().unwrap().id, "community-docs-kit");
+        assert_eq!(store.enabled_plugin_mcp_servers().len(), 1);
+        assert_eq!(store.enabled_plugin_skill_dirs().len(), 1);
+
+        // 6. 旧版 manifest.json 包必须被彻底拒绝（零旧格式兼容）
+        let mut legacy_buf = Cursor::new(Vec::new());
+        {
+            let mut zip = ZipWriter::new(&mut legacy_buf);
+            let opts = SimpleFileOptions::default();
+            zip.start_file("manifest.json", opts).unwrap();
+            zip.write_all(br#"{"id":"old_pkg","name":"Old","version":"1.0.0"}"#)
+                .unwrap();
+            zip.finish().unwrap();
+        }
+        let legacy_err = store
+            .stage_zip(&legacy_buf.into_inner())
+            .expect_err("legacy manifest.json must be rejected");
+        assert!(
+            legacy_err.contains("Agent Plugins 1.0.0") || legacy_err.contains("manifest.json"),
+            "unexpected err: {legacy_err}"
+        );
+
+        // 7. 卸载彻底清理
         assert!(store.uninstall("demo.math").unwrap());
+        assert!(store.uninstall("community-docs-kit").unwrap());
         assert!(store.list().is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }

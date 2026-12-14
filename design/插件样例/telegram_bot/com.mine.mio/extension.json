@@ -1,8 +1,7 @@
 {
   "id": "telegram_bot",
-  "name": "Telegram Bot",
-  "version": "4.0.0",
-  "description": "Telegram 全能远程终端：统一信号灯驱动，支持私聊/群聊/话题、绑定会话自动化回复自动回推、运行中智能插话、远程控制指令、引用回复与多图相册、识图/文档/语音转写与语音条回复（TTS），以及 AI 主动推送工具。",
+  "displayName": "Telegram Bot",
+  "entry": "main.js",
   "permissions": [
     "http",
     "runtime",

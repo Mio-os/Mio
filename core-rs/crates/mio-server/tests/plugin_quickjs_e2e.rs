@@ -85,11 +85,17 @@ fn build_ws_daemon_plugin_zip(ws_url: &str) -> Vec<u8> {
     {
         let mut zip = zip::ZipWriter::new(&mut buf);
         let opts = zip::write::SimpleFileOptions::default();
-        zip.start_file("manifest.json", opts).unwrap();
-        let manifest = json!({
-            "id": "ws_echo_daemon",
+        zip.start_file("plugin.json", opts).unwrap();
+        let plugin_json = json!({
+            "$schema": mio_model::AGENT_PLUGINS_SCHEMA_V1,
             "name": "WS Echo Daemon",
             "version": "1.0.0",
+            "description": "WebSocket echo daemon plugin"
+        });
+        zip.write_all(plugin_json.to_string().as_bytes()).unwrap();
+        zip.start_file("com.mine.mio/extension.json", opts).unwrap();
+        let ext = json!({
+            "id": "ws_echo_daemon",
             "entry": "main.js",
             "permissions": ["ws:127.0.0.1", "runtime"],
             "settings": [
@@ -109,8 +115,8 @@ fn build_ws_daemon_plugin_zip(ws_url: &str) -> Vec<u8> {
                 }
             ]
         });
-        zip.write_all(manifest.to_string().as_bytes()).unwrap();
-        zip.start_file("main.js", opts).unwrap();
+        zip.write_all(ext.to_string().as_bytes()).unwrap();
+        zip.start_file("com.mine.mio/main.js", opts).unwrap();
         let js = r#"
 async function on_start() {
   const url = await mio.config.get("ws_url");
@@ -262,7 +268,7 @@ async fn real_sample_plugins_run_in_embedded_quickjs_without_nodejs() {
             .kernel
             .invoke_plugin_handler(
                 std::path::Path::new(&plugin.dir_path),
-                "main.js",
+                &plugin.manifest.as_ref().unwrap().entry,
                 fn_name,
                 &Map::new(),
                 &json!({}),
@@ -292,7 +298,7 @@ async fn real_sample_plugins_run_in_embedded_quickjs_without_nodejs() {
         .kernel
         .invoke_plugin_handler(
             std::path::Path::new(&pr.dir_path),
-            "main.js",
+            &pr.manifest.as_ref().unwrap().entry,
             "on_before_turn",
             &before_args,
             &json!({}),
@@ -315,7 +321,7 @@ async fn real_sample_plugins_run_in_embedded_quickjs_without_nodejs() {
         .kernel
         .invoke_plugin_handler(
             std::path::Path::new(&pr.dir_path),
-            "main.js",
+            &pr.manifest.as_ref().unwrap().entry,
             "on_after_turn",
             &after_args,
             &json!({}),
@@ -358,7 +364,7 @@ async fn daemon_plugin_websocket_roundtrip_and_workspace_hooks_zero_trust() {
             .kernel
             .invoke_plugin_handler(
                 std::path::Path::new(&plugin.dir_path),
-                "main.js",
+                &plugin.manifest.as_ref().unwrap().entry,
                 "ws_echo_state",
                 &Map::new(),
                 &json!({}),

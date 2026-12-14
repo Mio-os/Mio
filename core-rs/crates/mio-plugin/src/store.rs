@@ -1,7 +1,8 @@
+use crate::agent_plugin::{normalize_extracted_plugin_dir, read_agent_plugin_from_dir};
 use crate::manifest::{classify_risk, validate_manifest};
 use mio_model::{
-    BrokenPluginDto, DevPluginDto, InstalledPluginDto, PluginListResponseDto, PluginManifest,
-    PluginRuntimeStatusDto, StagedPluginDto,
+    BrokenPluginDto, DevPluginDto, InstalledPluginDto, McpServer, PluginListResponseDto,
+    PluginRuntimeStatusDto, StagedPluginDto, MIO_PLUGIN_NAMESPACE,
 };
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
@@ -64,12 +65,16 @@ impl PluginStore {
             if !dir.is_dir() || name.starts_with('.') {
                 continue;
             }
-            match read_manifest_from_dir(&dir) {
+            match read_agent_plugin_from_dir(&dir) {
                 Ok((manifest, manifest_json)) => {
                     let risk = classify_risk(&manifest);
                     let enabled = *enabled_map.get(&manifest.id).unwrap_or(&true);
                     let ui_enabled = *ui_enabled_map.get(&manifest.id).unwrap_or(&true);
-                    let script = fs::read_to_string(dir.join(&manifest.entry)).unwrap_or_default();
+                    let script = if manifest.entry.trim().is_empty() {
+                        String::new()
+                    } else {
+                        fs::read_to_string(dir.join(&manifest.entry)).unwrap_or_default()
+                    };
                     let skill_names = scan_plugin_skills(&dir);
                     plugins.push(InstalledPluginDto {
                         manifest_json,
@@ -169,7 +174,7 @@ impl PluginStore {
         self.scan_dev_plugins_in(&[])
     }
 
-    /// 扫描工作区 `plugins/` 子目录下的本地开发插件（包含有效 `manifest.json` 的目录）。
+    /// 扫描工作区 `plugins/` 子目录下的本地开发插件（符合 Agent Plugins 1.0.0 `plugin.json` 规范）。
     pub fn scan_dev_plugins_in(&self, env_roots: &[(String, PathBuf)]) -> Vec<DevPluginDto> {
         let mut out = Vec::new();
         let mut seen = HashSet::new();
@@ -188,7 +193,7 @@ impl PluginStore {
                 if !seen.insert(canon.clone()) {
                     continue;
                 }
-                if let Ok((manifest, manifest_json)) = read_manifest_from_dir(&canon) {
+                if let Ok((manifest, manifest_json)) = read_agent_plugin_from_dir(&canon) {
                     if validate_manifest(&manifest).is_ok() {
                         let skill_names = scan_plugin_skills(&canon);
                         out.push(DevPluginDto {
@@ -202,6 +207,41 @@ impl PluginStore {
             }
         }
         out.sort_by(|a, b| a.dir_path.cmp(&b.dir_path));
+        out
+    }
+
+    /// 汇总全部已启用 Agent Plugin 通过 `mcp.json` 声明的 MCP 服务器（自动并入内核 MCP 运行时）。
+    pub fn enabled_plugin_mcp_servers(&self) -> Vec<McpServer> {
+        let mut out = Vec::new();
+        for p in self.list() {
+            if !p.enabled {
+                continue;
+            }
+            if let Some(m) = p.manifest {
+                out.extend(m.mcp_servers);
+            }
+        }
+        out
+    }
+
+    /// 汇总全部已启用 Agent Plugin 自带 `skills/<name>/` 目录，返回 `(plugin_id, skill_name, skill_dir)`。
+    pub fn enabled_plugin_skill_dirs(&self) -> Vec<(String, String, PathBuf)> {
+        let mut out = Vec::new();
+        for p in self.list() {
+            if !p.enabled {
+                continue;
+            }
+            let Some(m) = p.manifest else {
+                continue;
+            };
+            let skills_root = Path::new(&p.dir_path).join("skills");
+            for skill_name in p.skill_names {
+                let sdir = skills_root.join(&skill_name);
+                if sdir.is_dir() {
+                    out.push((m.id.clone(), skill_name, sdir));
+                }
+            }
+        }
         out
     }
 
@@ -230,12 +270,12 @@ impl PluginStore {
             }
             Ok(())
         })();
-        if let Err(e) = extract_res {
+        if let Err(e) = extract_res.and_then(|()| normalize_extracted_plugin_dir(&stage_dir)) {
             let _ = fs::remove_dir_all(&stage_dir);
             return Err(e);
         }
 
-        let (manifest, manifest_json) = match read_manifest_from_dir(&stage_dir) {
+        let (manifest, manifest_json) = match read_agent_plugin_from_dir(&stage_dir) {
             Ok(v) => v,
             Err(e) => {
                 let _ = fs::remove_dir_all(&stage_dir);
@@ -286,7 +326,7 @@ impl PluginStore {
                 return Err("非法暂存路径：仅允许从插件暂存区安装。".to_string());
             }
         }
-        let (manifest, manifest_json) = read_manifest_from_dir(&canon_target)?;
+        let (manifest, manifest_json) = read_agent_plugin_from_dir(&canon_target)?;
         validate_manifest(&manifest)?;
         validate_plugin_id(&manifest.id)?;
         let risk = classify_risk(&manifest);
@@ -301,7 +341,7 @@ impl PluginStore {
 
         let target_dir = self.root.join(&manifest.id);
         // 升级覆盖同名插件时排除其自身既有工具名（对齐 JVM `PluginManager.kt`）
-        let own_existing_tools: HashSet<String> = read_manifest_from_dir(&target_dir)
+        let own_existing_tools: HashSet<String> = read_agent_plugin_from_dir(&target_dir)
             .ok()
             .map(|(old_m, _)| old_m.tools.into_iter().map(|t| t.name).collect())
             .unwrap_or_default();
@@ -346,7 +386,11 @@ impl PluginStore {
             let uig = self.ui_state_lock.lock().expect("plugin ui lock poisoned");
             *uig.get(&manifest.id).unwrap_or(&true)
         };
-        let script = fs::read_to_string(target_dir.join(&manifest.entry)).unwrap_or_default();
+        let script = if manifest.entry.trim().is_empty() {
+            String::new()
+        } else {
+            fs::read_to_string(target_dir.join(&manifest.entry)).unwrap_or_default()
+        };
         let skill_names = scan_plugin_skills(&target_dir);
 
         Ok(InstalledPluginDto {
@@ -412,29 +456,27 @@ impl PluginStore {
             .unwrap_or_default()
     }
 
-    /// 读取插件生效配置（先铺入 `manifest.settings[].default`，再覆盖用户持久化值，对齐 JVM `PluginConfigRepository`）。
+    /// 读取插件生效配置（先铺入 `com.mine.mio/extension.json` 中 `settings[].default`，再覆盖用户持久化值）。
     pub fn config_values(&self, id: &str) -> HashMap<String, String> {
         if validate_plugin_id(id).is_err() {
             return HashMap::new();
         }
         let mut out = HashMap::new();
-        if let Ok(raw_manifest) = fs::read_to_string(self.root.join(id).join("manifest.json")) {
-            if let Ok(manifest) = serde_json::from_str::<PluginManifest>(&raw_manifest) {
-                for item in manifest.settings {
-                    let Some(key) = item.get("key").and_then(|v| v.as_str()).map(str::trim) else {
-                        continue;
+        if let Ok((manifest, _)) = read_agent_plugin_from_dir(&self.root.join(id)) {
+            for item in manifest.settings {
+                let Some(key) = item.get("key").and_then(|v| v.as_str()).map(str::trim) else {
+                    continue;
+                };
+                if key.is_empty() {
+                    continue;
+                }
+                if let Some(def_val) = item.get("default") {
+                    let def_str = match def_val {
+                        serde_json::Value::String(s) => s.clone(),
+                        serde_json::Value::Null => continue,
+                        other => other.to_string(),
                     };
-                    if key.is_empty() {
-                        continue;
-                    }
-                    if let Some(def_val) = item.get("default") {
-                        let def_str = match def_val {
-                            serde_json::Value::String(s) => s.clone(),
-                            serde_json::Value::Null => continue,
-                            other => other.to_string(),
-                        };
-                        out.insert(key.to_string(), def_str);
-                    }
+                    out.insert(key.to_string(), def_str);
                 }
             }
         }
@@ -466,16 +508,15 @@ impl PluginStore {
         }
         let clean = rel_path.trim().trim_start_matches('/');
         let rel = if clean.is_empty() { "ui/index.html" } else { clean };
-        let candidate = safe_join(&plugin_dir, rel)?;
-        let target = if candidate.is_file() {
-            candidate
-        } else {
-            let under_ui = safe_join(&plugin_dir.join("ui"), rel)?;
-            if under_ui.is_file() {
-                under_ui
-            } else {
-                return Err(format!("插件静态资源不存在：{rel}"));
-            }
+        let ns_dir = plugin_dir.join(MIO_PLUGIN_NAMESPACE);
+        let candidates = [
+            safe_join(&ns_dir, rel)?,
+            safe_join(&ns_dir.join("ui"), rel)?,
+            safe_join(&plugin_dir, rel)?,
+            safe_join(&plugin_dir.join("ui"), rel)?,
+        ];
+        let Some(target) = candidates.into_iter().find(|p| p.is_file()) else {
+            return Err(format!("插件静态资源不存在：{rel}"));
         };
         let bytes = fs::read(&target).map_err(|e| e.to_string())?;
         let mime = match target
@@ -497,15 +538,6 @@ impl PluginStore {
         };
         Ok((bytes, mime))
     }
-}
-
-fn read_manifest_from_dir(dir: &Path) -> Result<(PluginManifest, String), String> {
-    let raw = fs::read_to_string(dir.join("manifest.json"))
-        .map_err(|_| "插件包缺少 manifest.json。".to_string())?;
-    let manifest: PluginManifest =
-        serde_json::from_str(&raw).map_err(|e| format!("manifest.json 解析失败：{e}"))?;
-    // 无损保留原始 manifest.json 原文（避免重序列化丢弃 JVM 扩展字段）
-    Ok((manifest, raw))
 }
 
 fn scan_plugin_skills(dir: &Path) -> Vec<String> {

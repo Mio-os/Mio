@@ -1,8 +1,7 @@
 {
   "id": "qq_bot",
-  "name": "QQ 官方 Bot",
-  "version": "3.0.0",
-  "description": "QQ 私聊与群聊远程终端：统一信号灯驱动，支持绑定会话自动化回复自动回推（被动窗内复用 msg_id、超窗自动切主动消息）、运行中智能插话、远程操控指令、识图/文本文件/语音转写与图片/视频成品回发，以及 AI 主动推送工具。",
+  "displayName": "QQ 官方 Bot",
+  "entry": "main.js",
   "permissions": [
     "http",
     "ws",

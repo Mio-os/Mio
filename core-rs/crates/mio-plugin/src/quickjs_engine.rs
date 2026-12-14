@@ -477,16 +477,7 @@ impl JsSandboxBackend for QuickJsPluginRuntime {
 }
 
 fn read_manifest_permissions(plugin_dir: &Path) -> Vec<String> {
-    let raw = std::fs::read_to_string(plugin_dir.join("manifest.json")).ok();
-    raw.and_then(|s| serde_json::from_str::<Value>(&s).ok())
-        .and_then(|v| {
-            v.get("permissions").and_then(Value::as_array).map(|arr| {
-                arr.iter()
-                    .filter_map(|x| x.as_str().map(ToOwned::to_owned))
-                    .collect()
-            })
-        })
-        .unwrap_or_default()
+    crate::agent_plugin::read_extension_permissions(plugin_dir)
 }
 
 fn is_forbidden_handler_name(name: &str) -> bool {

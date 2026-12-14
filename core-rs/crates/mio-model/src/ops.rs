@@ -235,7 +235,14 @@ pub struct AutomationManualRunDto {
     pub session_id: String,
 }
 
-// ── Plugins & 3-Tier Installation Fence (aligned with JVM `PlatformDtos.kt`) ─
+// ── Plugins & 3-Tier Installation Fence (Agent Plugins 1.0.0 + Mio `com.mine.mio/` extension) ─
+
+/// 官方开放标准 Agent Plugins 1.0.0 Schema URL（2026-08 规范）。
+pub const AGENT_PLUGINS_SCHEMA_V1: &str =
+    "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json";
+
+/// Mio 官方反向域名扩展命名空间（存放 `extension.json` / `main.js` / `ui/`）。
+pub const MIO_PLUGIN_NAMESPACE: &str = "com.mine.mio";
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Default)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
@@ -273,19 +280,27 @@ fn default_tool_schema() -> serde_json::Value {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginManifest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schema: Option<String>,
     pub id: String,
     pub name: String,
     #[serde(default = "default_version")]
     pub version: String,
     #[serde(default)]
     pub description: String,
-    #[serde(default = "default_entry")]
+    /// `com.mine.mio/` 扩展入口（如 `com.mine.mio/main.js`）；纯社区 Agent Plugin（仅 `skills/` + `mcp.json`）为空串。
+    #[serde(default)]
     pub entry: String,
+    /// 是否包含 Mio 专属 QuickJS 扩展命名空间 `com.mine.mio/`。
+    #[serde(default)]
+    pub has_mio_extension: bool,
+    /// 来自标准 `mcp.json` 的 MCP 服务器声明（启用插件后自动并入 MCP 运行时）。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mcp_servers: Vec<crate::McpServer>,
     #[serde(default)]
     pub permissions: Vec<String>,
     #[serde(default)]
     pub tools: Vec<PluginToolSpec>,
-    /// 兼容 JVM `List<PluginHookSpec>` 对象数组及旧字符串写法，无损透传。
     #[serde(default)]
     pub hooks: Vec<serde_json::Value>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -302,10 +317,6 @@ pub struct PluginManifest {
 
 fn default_version() -> String {
     "1.0.0".to_string()
-}
-
-fn default_entry() -> String {
-    "main.js".to_string()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

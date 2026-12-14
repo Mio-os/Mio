@@ -249,7 +249,13 @@ impl DbChatPorts {
             .run_blocking(move |d| d.get_mcp_server(&sid_lookup))
             .await
             .ok()
-            .flatten();
+            .flatten()
+            .or_else(|| {
+                self.plugins
+                    .enabled_plugin_mcp_servers()
+                    .into_iter()
+                    .find(|s| s.id == server_id)
+            });
         let Some(server) = server_opt else {
             return ToolResult::err(format!("MCP 服务 '{server_id}' 不存在。"));
         };

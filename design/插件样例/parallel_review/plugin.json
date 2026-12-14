@@ -1,0 +1,6 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "parallel-review",
+  "version": "1.0.0",
+  "description": "官方编排样例：回合前并行提取要点与风险（Promise.all + mio.llm.complete / mio.agent.runTask），回合后自动审校回复质量；全端（Android / Linux / Windows）通跑。"
+}
