@@ -6,6 +6,23 @@ function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
+type UnauthorizedListener = () => void;
+let unauthorizedListener: UnauthorizedListener | null = null;
+
+/** 注册同源 Web 会话 401 失效监听（由 `AuthLockGate` 挂载，触发后立即锁屏清空内存态）。 */
+export function setTransportUnauthorizedListener(listener: UnauthorizedListener | null) {
+  unauthorizedListener = listener;
+}
+
+function isSameOriginUrl(url: string): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return new URL(url, window.location.origin).origin === window.location.origin;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * 桌面端唯一底层网络收发传输层（Single Transport）。
  * 铁律：全站除本文件外，严禁任何页面、Store 或组件直接调用 `fetch()`。
@@ -49,18 +66,27 @@ export class HttpTransport {
     return out;
   }
 
+  private notifyIfUnauthorized(url: string, status: number) {
+    if (status === 401 && !isTauriRuntime() && isSameOriginUrl(url)) {
+      unauthorizedListener?.();
+    }
+  }
+
   async requestJson<T>(
     method: string,
     path: string,
     body?: unknown,
     withAuth = true,
   ): Promise<T> {
-    const resp = await fetch(this.resolveUrl(path), {
+    const url = this.resolveUrl(path);
+    const resp = await fetch(url, {
       method,
+      credentials: "same-origin",
       headers: this.headers(withAuth, body !== undefined ? "application/json" : undefined),
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
     if (!resp.ok) {
+      this.notifyIfUnauthorized(url, resp.status);
       const text = await resp.text().catch(() => "");
       throw new Error(`HTTP ${resp.status}: ${text || resp.statusText}`);
     }
@@ -77,12 +103,15 @@ export class HttpTransport {
   }
 
   async postBinaryJson<T>(path: string, data: Blob | ArrayBuffer): Promise<T> {
-    const resp = await fetch(this.resolveUrl(path), {
+    const url = this.resolveUrl(path);
+    const resp = await fetch(url, {
       method: "POST",
+      credentials: "same-origin",
       headers: this.headers(true, "application/octet-stream"),
       body: data,
     });
     if (!resp.ok) {
+      this.notifyIfUnauthorized(url, resp.status);
       const text = await resp.text().catch(() => "");
       throw new Error(`HTTP ${resp.status}: ${text || resp.statusText}`);
     }
@@ -90,11 +119,14 @@ export class HttpTransport {
   }
 
   async postDownloadBlob(path: string): Promise<Blob> {
-    const resp = await fetch(this.resolveUrl(path), {
+    const url = this.resolveUrl(path);
+    const resp = await fetch(url, {
       method: "POST",
+      credentials: "same-origin",
       headers: this.headers(true, undefined, "*/*"),
     });
     if (!resp.ok) {
+      this.notifyIfUnauthorized(url, resp.status);
       const text = await resp.text().catch(() => "");
       throw new Error(`HTTP ${resp.status}: ${text || resp.statusText}`);
     }
@@ -102,11 +134,14 @@ export class HttpTransport {
   }
 
   async getBlob(path: string): Promise<Blob> {
-    const resp = await fetch(this.resolveUrl(path), {
+    const url = this.resolveUrl(path);
+    const resp = await fetch(url, {
       method: "GET",
+      credentials: "same-origin",
       headers: this.headers(true, undefined, "*/*"),
     });
     if (!resp.ok) {
+      this.notifyIfUnauthorized(url, resp.status);
       const text = await resp.text().catch(() => "");
       throw new Error(`HTTP ${resp.status}: ${text || resp.statusText}`);
     }
@@ -114,12 +149,15 @@ export class HttpTransport {
   }
 
   async postJsonBlob(path: string, body: unknown): Promise<Blob> {
-    const resp = await fetch(this.resolveUrl(path), {
+    const url = this.resolveUrl(path);
+    const resp = await fetch(url, {
       method: "POST",
+      credentials: "same-origin",
       headers: this.headers(true, "application/json", "*/*"),
       body: JSON.stringify(body),
     });
     if (!resp.ok) {
+      this.notifyIfUnauthorized(url, resp.status);
       const text = await resp.text().catch(() => "");
       throw new Error(`HTTP ${resp.status}: ${text || resp.statusText}`);
     }
@@ -140,12 +178,15 @@ export class HttpTransport {
           const headers = this.headers(true, undefined, "text/event-stream");
           if (lastSeq > 0) headers["Last-Event-ID"] = String(lastSeq);
 
-          const resp = await fetch(this.resolveUrl(path), {
+          const url = this.resolveUrl(path);
+          const resp = await fetch(url, {
             method: "GET",
+            credentials: "same-origin",
             headers,
             signal: controller.signal,
           });
           if (!resp.ok || !resp.body) {
+            this.notifyIfUnauthorized(url, resp.status);
             throw new Error(`SSE HTTP ${resp.status}`);
           }
 
@@ -205,12 +246,15 @@ export class HttpTransport {
     (async () => {
       while (!controller.signal.aborted) {
         try {
-          const resp = await fetch(this.resolveUrl(path), {
+          const url = this.resolveUrl(path);
+          const resp = await fetch(url, {
             method: "GET",
+            credentials: "same-origin",
             headers: this.headers(true, undefined, "text/event-stream"),
             signal: controller.signal,
           });
           if (!resp.ok || !resp.body) {
+            this.notifyIfUnauthorized(url, resp.status);
             throw new Error(`Flow SSE HTTP ${resp.status}`);
           }
 

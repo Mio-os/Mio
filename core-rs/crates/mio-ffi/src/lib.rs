@@ -104,6 +104,10 @@ impl EmbeddedMioServer {
             explicit_token: cfg.explicit_token,
             explicit_name: cfg.node_name,
             ready_json: false,
+            web_dir: None,
+            disable_web: true,
+            web_password: None,
+            hide_lock_profile: false,
         };
         let identity = options.resolve_identity()?;
         let db_path = options.resolved_db_path();

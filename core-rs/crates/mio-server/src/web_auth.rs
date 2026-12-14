@@ -1,0 +1,616 @@
+use crate::auth::ServerAuth;
+use crate::event_bus::now_epoch_ms;
+use crate::{attach_protocol_header, not_found, AppState};
+use axum::extract::{Query, State};
+use axum::http::header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, COOKIE, SET_COOKIE};
+use axum::http::{HeaderMap, HeaderValue, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::Engine;
+use mio_model::{error_codes, ApiError};
+use rand::RngCore;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use subtle::ConstantTimeEq;
+
+/// 浏览器 Web 会话 Cookie 名称（HttpOnly + SameSite=Lax）。
+pub const SESSION_COOKIE_NAME: &str = "mio_session";
+
+/// 勾选「保持登录」后的会话有效期（7 天）。
+pub const REMEMBER_SESSION_TTL_SECS: u64 = 7 * 24 * 60 * 60;
+
+/// 未勾选「保持登录」时的服务端兜底有效期（12 小时；浏览器关闭同时清理会话 Cookie）。
+pub const EPHEMERAL_SESSION_TTL_SECS: u64 = 12 * 60 * 60;
+
+/// 防爆破阈值：同一来源连续失败 5 次后触发锁定，初始 60 秒并逐级加倍封顶 900 秒。
+const MAX_FAILED_ATTEMPTS: u32 = 5;
+const BASE_LOCKOUT_SECS: u64 = 60;
+const MAX_LOCKOUT_SECS: u64 = 900;
+const MAX_SESSIONS: usize = 256;
+
+/// 服务端外置 Web UI 与锁屏会话运行时配置。
+#[derive(Debug, Clone, Default)]
+pub struct WebRuntimeConfig {
+    /// 外置静态 Web UI 目录（含 `index.html`），为空时纯无头 API 模式。
+    pub web_dir: Option<PathBuf>,
+    /// 可选 Web 专用登录密码；为空时直接复用服务端 `--token` 解锁。
+    pub web_password: Option<String>,
+    /// 是否在未登录锁屏界面隐藏用户头像与昵称（公网隐身部署开关）。
+    pub hide_lock_profile: bool,
+}
+
+#[derive(Debug, Clone)]
+struct SessionRecord {
+    expires_at_ms: i64,
+}
+
+#[derive(Debug, Clone, Default)]
+struct RateLimitRecord {
+    failures: u32,
+    lockout_level: u32,
+    locked_until_ms: i64,
+}
+
+/// 统一管理 Web Cookie 会话表、口令校验与防爆破限流。
+pub struct WebAuthManager {
+    web_password: Option<String>,
+    hide_lock_profile: bool,
+    web_ui_enabled: bool,
+    sessions: Mutex<HashMap<String, SessionRecord>>,
+    rate_limits: Mutex<HashMap<String, RateLimitRecord>>,
+}
+
+impl WebAuthManager {
+    pub fn from_config(cfg: &WebRuntimeConfig) -> Self {
+        let web_password = cfg
+            .web_password
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned);
+        Self {
+            web_password,
+            hide_lock_profile: cfg.hide_lock_profile,
+            web_ui_enabled: cfg.web_dir.is_some(),
+            sessions: Mutex::new(HashMap::new()),
+            rate_limits: Mutex::new(HashMap::new()),
+        }
+    }
+
+    pub fn is_web_ui_enabled(&self) -> bool {
+        self.web_ui_enabled
+    }
+
+    pub fn hide_lock_profile(&self) -> bool {
+        self.hide_lock_profile
+    }
+
+    pub fn is_auth_required(&self, auth: &ServerAuth) -> bool {
+        auth.is_token_required() || self.web_password.is_some()
+    }
+
+    /// 恒定时间校验口令：若配置了 `--web-password`，同时接受该密码与服务端 `--token`；否则校验 `--token`。
+    pub fn verify_passphrase(&self, auth: &ServerAuth, provided: &str) -> bool {
+        let candidate = provided.trim();
+        if !self.is_auth_required(auth) {
+            return true;
+        }
+        if candidate.is_empty() {
+            return false;
+        }
+        if let Some(pwd) = &self.web_password {
+            if constant_time_str_eq(pwd, candidate) {
+                return true;
+            }
+        }
+        auth.is_token_required() && auth.constant_time_equals(candidate)
+    }
+
+    pub fn create_session(&self, remember: bool) -> (String, Option<u64>) {
+        let mut bytes = [0u8; 32];
+        rand::rng().fill_bytes(&mut bytes);
+        let session_id = URL_SAFE_NO_PAD.encode(bytes);
+        let ttl_secs = if remember {
+            REMEMBER_SESSION_TTL_SECS
+        } else {
+            EPHEMERAL_SESSION_TTL_SECS
+        };
+        let now_ms = now_epoch_ms();
+        let expires_at_ms = now_ms + (ttl_secs as i64) * 1000;
+
+        if let Ok(mut map) = self.sessions.lock() {
+            map.retain(|_, rec| rec.expires_at_ms > now_ms);
+            if map.len() >= MAX_SESSIONS {
+                if let Some(oldest_key) = map
+                    .iter()
+                    .min_by_key(|(_, rec)| rec.expires_at_ms)
+                    .map(|(k, _)| k.clone())
+                {
+                    map.remove(&oldest_key);
+                }
+            }
+            map.insert(session_id.clone(), SessionRecord { expires_at_ms });
+        }
+
+        let cookie_max_age = if remember { Some(ttl_secs) } else { None };
+        (session_id, cookie_max_age)
+    }
+
+    pub fn validate_session(&self, session_id: &str) -> bool {
+        let trimmed = session_id.trim();
+        if trimmed.is_empty() {
+            return false;
+        }
+        let now_ms = now_epoch_ms();
+        let Ok(mut map) = self.sessions.lock() else {
+            return false;
+        };
+        let Some(rec) = map.get(trimmed) else {
+            return false;
+        };
+        if rec.expires_at_ms <= now_ms {
+            map.remove(trimmed);
+            return false;
+        }
+        true
+    }
+
+    pub fn revoke_session(&self, session_id: &str) {
+        if let Ok(mut map) = self.sessions.lock() {
+            map.remove(session_id.trim());
+        }
+    }
+
+    pub fn revoke_all_sessions(&self) {
+        if let Ok(mut map) = self.sessions.lock() {
+            map.clear();
+        }
+    }
+
+    pub fn check_rate_limit(&self, client_key: &str) -> Result<(), u64> {
+        let now_ms = now_epoch_ms();
+        let Ok(map) = self.rate_limits.lock() else {
+            return Ok(());
+        };
+        if let Some(rec) = map.get(client_key) {
+            if rec.locked_until_ms > now_ms {
+                let remaining_ms = rec.locked_until_ms - now_ms;
+                let secs = ((remaining_ms + 999) / 1000).max(1) as u64;
+                return Err(secs);
+            }
+        }
+        Ok(())
+    }
+
+    pub fn record_failure(&self, client_key: &str) -> Option<u64> {
+        let now_ms = now_epoch_ms();
+        let Ok(mut map) = self.rate_limits.lock() else {
+            return None;
+        };
+        let entry = map.entry(client_key.to_string()).or_default();
+        if entry.locked_until_ms > now_ms {
+            let secs = (((entry.locked_until_ms - now_ms) + 999) / 1000).max(1) as u64;
+            return Some(secs);
+        }
+        entry.failures += 1;
+        if entry.failures >= MAX_FAILED_ATTEMPTS {
+            let shift = entry.lockout_level.min(4);
+            let lockout_secs = (BASE_LOCKOUT_SECS << shift).min(MAX_LOCKOUT_SECS);
+            entry.lockout_level = entry.lockout_level.saturating_add(1);
+            entry.failures = 0;
+            entry.locked_until_ms = now_ms + (lockout_secs as i64) * 1000;
+            return Some(lockout_secs);
+        }
+        None
+    }
+
+    pub fn clear_failures(&self, client_key: &str) {
+        if let Ok(mut map) = self.rate_limits.lock() {
+            map.remove(client_key);
+        }
+    }
+
+    pub fn is_request_authenticated(&self, auth: &ServerAuth, headers: &HeaderMap) -> bool {
+        if !self.is_auth_required(auth) {
+            return true;
+        }
+        let bearer = headers.get(AUTHORIZATION).and_then(|v| v.to_str().ok());
+        if auth.is_token_required() && auth.verify_bearer_header(bearer) {
+            return true;
+        }
+        if let Some(sid) = extract_session_cookie(headers) {
+            if self.validate_session(&sid) {
+                return true;
+            }
+        }
+        false
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct AuthRouterState {
+    pub app: Arc<AppState>,
+    pub web_auth: Arc<WebAuthManager>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebAuthStatusResponse {
+    pub auth_required: bool,
+    pub authenticated: bool,
+    pub node_id: String,
+    pub node_name: String,
+    pub display_name: String,
+    pub has_avatar: bool,
+    pub avatar_url: Option<String>,
+    pub web_mode: bool,
+    pub has_custom_password: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct UnlockRequest {
+    passphrase: String,
+    #[serde(default)]
+    remember: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UnlockSuccessResponse {
+    authenticated: bool,
+    node_id: String,
+    node_name: String,
+    remember: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UnlockErrorResponse {
+    error: ApiError,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    retry_after_seconds: Option<u64>,
+}
+
+#[derive(Debug, Deserialize, Default)]
+struct LogoutQuery {
+    #[serde(default)]
+    all: bool,
+}
+
+#[derive(Debug, Serialize)]
+struct LogoutResponse {
+    ok: bool,
+}
+
+pub(crate) fn auth_routes(state: AuthRouterState) -> Router {
+    Router::new()
+        .route("/auth/status", get(auth_status_handler))
+        .route("/auth/unlock", post(auth_unlock_handler))
+        .route("/auth/logout", post(auth_logout_handler))
+        .route("/auth/lock-avatar", get(auth_lock_avatar_handler))
+        .with_state(state)
+}
+
+async fn auth_status_handler(
+    State(st): State<AuthRouterState>,
+    headers: HeaderMap,
+) -> Response {
+    let authenticated = st
+        .web_auth
+        .is_request_authenticated(&st.app.auth, &headers);
+    let (display_name, has_avatar, avatar_url) = if st.web_auth.hide_lock_profile() {
+        ("Mio".to_string(), false, None)
+    } else {
+        let profile = st.app.kernel.user_profile().get();
+        let name = if profile.name.trim().is_empty() {
+            "Mio".to_string()
+        } else {
+            profile.name.trim().to_string()
+        };
+        let has_av = profile.has_avatar && st.app.kernel.user_profile().read_avatar_bytes().is_some();
+        let av_url = if has_av {
+            Some(format!(
+                "/api/v1/auth/lock-avatar?v={}",
+                if profile.avatar_version.is_empty() {
+                    "1"
+                } else {
+                    profile.avatar_version.as_str()
+                }
+            ))
+        } else {
+            None
+        };
+        (name, has_av, av_url)
+    };
+
+    let mut resp = Json(WebAuthStatusResponse {
+        auth_required: st.web_auth.is_auth_required(&st.app.auth),
+        authenticated,
+        node_id: st.app.node_id.clone(),
+        node_name: st.app.node_name.clone(),
+        display_name,
+        has_avatar,
+        avatar_url,
+        web_mode: st.web_auth.is_web_ui_enabled(),
+        has_custom_password: st.web_auth.web_password.is_some(),
+    })
+    .into_response();
+    resp.headers_mut()
+        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    attach_protocol_header(&mut resp);
+    resp
+}
+
+async fn auth_lock_avatar_handler(State(st): State<AuthRouterState>) -> Response {
+    if st.web_auth.hide_lock_profile() {
+        return not_found("Lock profile avatar is hidden");
+    }
+    match st.app.kernel.user_profile().read_avatar_bytes() {
+        Some(bytes) => {
+            let mime = detect_image_mime(&bytes);
+            let mut resp = axum::response::Response::builder()
+                .status(StatusCode::OK)
+                .header(CONTENT_TYPE, mime)
+                .header(CACHE_CONTROL, "no-cache")
+                .body(axum::body::Body::from(bytes))
+                .unwrap()
+                .into_response();
+            attach_protocol_header(&mut resp);
+            resp
+        }
+        None => not_found("User avatar not set"),
+    }
+}
+
+async fn auth_unlock_handler(
+    State(st): State<AuthRouterState>,
+    headers: HeaderMap,
+    Json(body): Json<UnlockRequest>,
+) -> Response {
+    let client_key = resolve_rate_limit_key(&headers);
+    if let Err(retry_secs) = st.web_auth.check_rate_limit(&client_key) {
+        let mut resp = (
+            StatusCode::TOO_MANY_REQUESTS,
+            Json(UnlockErrorResponse {
+                error: ApiError::new(
+                    "RATE_LIMITED",
+                    format!("尝试次数过多，请 {retry_secs} 秒后再试"),
+                ),
+                retry_after_seconds: Some(retry_secs),
+            }),
+        )
+            .into_response();
+        attach_protocol_header(&mut resp);
+        return resp;
+    }
+
+    if !st
+        .web_auth
+        .verify_passphrase(&st.app.auth, &body.passphrase)
+    {
+        let retry_secs = st.web_auth.record_failure(&client_key);
+        let (status, code, msg) = match retry_secs {
+            Some(secs) => (
+                StatusCode::TOO_MANY_REQUESTS,
+                "RATE_LIMITED",
+                format!("口令连续错误，请 {secs} 秒后再试"),
+            ),
+            None => (
+                StatusCode::UNAUTHORIZED,
+                error_codes::UNAUTHORIZED,
+                "口令不正确，请重试".to_string(),
+            ),
+        };
+        let mut resp = (
+            status,
+            Json(UnlockErrorResponse {
+                error: ApiError::new(code, msg),
+                retry_after_seconds: retry_secs,
+            }),
+        )
+            .into_response();
+        attach_protocol_header(&mut resp);
+        return resp;
+    }
+
+    st.web_auth.clear_failures(&client_key);
+    let (session_id, max_age) = st.web_auth.create_session(body.remember);
+    let secure = is_secure_request(&headers);
+    let cookie_val = build_set_cookie(&session_id, max_age, secure);
+
+    let mut resp = Json(UnlockSuccessResponse {
+        authenticated: true,
+        node_id: st.app.node_id.clone(),
+        node_name: st.app.node_name.clone(),
+        remember: body.remember,
+    })
+    .into_response();
+    if let Ok(val) = HeaderValue::from_str(&cookie_val) {
+        resp.headers_mut().append(SET_COOKIE, val);
+    }
+    resp.headers_mut()
+        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    attach_protocol_header(&mut resp);
+    resp
+}
+
+async fn auth_logout_handler(
+    State(st): State<AuthRouterState>,
+    headers: HeaderMap,
+    Query(query): Query<LogoutQuery>,
+) -> Response {
+    if query.all {
+        st.web_auth.revoke_all_sessions();
+    } else if let Some(sid) = extract_session_cookie(&headers) {
+        st.web_auth.revoke_session(&sid);
+    }
+    let secure = is_secure_request(&headers);
+    let clear_val = build_clear_cookie(secure);
+    let mut resp = Json(LogoutResponse { ok: true }).into_response();
+    if let Ok(val) = HeaderValue::from_str(&clear_val) {
+        resp.headers_mut().append(SET_COOKIE, val);
+    }
+    resp.headers_mut()
+        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    attach_protocol_header(&mut resp);
+    resp
+}
+
+pub fn extract_session_cookie(headers: &HeaderMap) -> Option<String> {
+    for raw in headers.get_all(COOKIE) {
+        let Ok(text) = raw.to_str() else { continue };
+        for pair in text.split(';') {
+            let Some((name, value)) = pair.trim().split_once('=') else {
+                continue;
+            };
+            if name.trim() == SESSION_COOKIE_NAME {
+                let v = value.trim();
+                if !v.is_empty() {
+                    return Some(v.to_string());
+                }
+            }
+        }
+    }
+    None
+}
+
+pub fn is_secure_request(headers: &HeaderMap) -> bool {
+    if let Some(proto) = headers
+        .get("x-forwarded-proto")
+        .and_then(|v| v.to_str().ok())
+    {
+        if proto
+            .split(',')
+            .next()
+            .map(str::trim)
+            .is_some_and(|p| p.eq_ignore_ascii_case("https"))
+        {
+            return true;
+        }
+    }
+    if let Some(fwd) = headers.get("forwarded").and_then(|v| v.to_str().ok()) {
+        if fwd.to_ascii_lowercase().contains("proto=https") {
+            return true;
+        }
+    }
+    false
+}
+
+pub fn build_set_cookie(session_id: &str, max_age_secs: Option<u64>, secure: bool) -> String {
+    let mut parts = vec![
+        format!("{SESSION_COOKIE_NAME}={session_id}"),
+        "Path=/".to_string(),
+        "HttpOnly".to_string(),
+        "SameSite=Lax".to_string(),
+    ];
+    if let Some(secs) = max_age_secs {
+        parts.push(format!("Max-Age={secs}"));
+    }
+    if secure {
+        parts.push("Secure".to_string());
+    }
+    parts.join("; ")
+}
+
+pub fn build_clear_cookie(secure: bool) -> String {
+    let mut parts = vec![
+        format!("{SESSION_COOKIE_NAME}="),
+        "Path=/".to_string(),
+        "HttpOnly".to_string(),
+        "SameSite=Lax".to_string(),
+        "Max-Age=0".to_string(),
+    ];
+    if secure {
+        parts.push("Secure".to_string());
+    }
+    parts.join("; ")
+}
+
+fn resolve_rate_limit_key(headers: &HeaderMap) -> String {
+    if let Some(xff) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()) {
+        if let Some(first) = xff.split(',').next().map(str::trim).filter(|s| !s.is_empty()) {
+            return first.to_string();
+        }
+    }
+    if let Some(real_ip) = headers.get("x-real-ip").and_then(|v| v.to_str().ok()) {
+        let trimmed = real_ip.trim();
+        if !trimmed.is_empty() {
+            return trimmed.to_string();
+        }
+    }
+    "local".to_string()
+}
+
+fn constant_time_str_eq(expected: &str, actual: &str) -> bool {
+    let a = expected.as_bytes();
+    let b = actual.as_bytes();
+    a.len() == b.len() && bool::from(a.ct_eq(b))
+}
+
+fn detect_image_mime(bytes: &[u8]) -> &'static str {
+    if bytes.starts_with(&[0x89, 0x50, 0x4E, 0x47]) {
+        "image/png"
+    } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
+        "image/webp"
+    } else if bytes.starts_with(b"GIF8") {
+        "image/gif"
+    } else {
+        "image/jpeg"
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cookie_flags_respect_lan_http_and_https_proxy() {
+        let http_cookie = build_set_cookie("abc", Some(3600), false);
+        assert!(http_cookie.contains("mio_session=abc"));
+        assert!(http_cookie.contains("HttpOnly"));
+        assert!(http_cookie.contains("SameSite=Lax"));
+        assert!(http_cookie.contains("Max-Age=3600"));
+        assert!(!http_cookie.contains("Secure"));
+
+        let https_cookie = build_set_cookie("abc", None, true);
+        assert!(https_cookie.contains("Secure"));
+        assert!(!https_cookie.contains("Max-Age="));
+    }
+
+    #[test]
+    fn passphrase_accepts_web_password_or_bearer_token() {
+        let auth = ServerAuth::new("server-token-xyz");
+        let mgr = WebAuthManager::from_config(&WebRuntimeConfig {
+            web_dir: None,
+            web_password: Some("my-pin-888".to_string()),
+            hide_lock_profile: false,
+        });
+        assert!(mgr.verify_passphrase(&auth, "my-pin-888"));
+        assert!(mgr.verify_passphrase(&auth, "server-token-xyz"));
+        assert!(!mgr.verify_passphrase(&auth, "wrong"));
+    }
+
+    #[test]
+    fn session_lifecycle_and_rate_limiter_work() {
+        let mgr = WebAuthManager::from_config(&WebRuntimeConfig::default());
+        let (sid, max_age) = mgr.create_session(true);
+        assert_eq!(max_age, Some(REMEMBER_SESSION_TTL_SECS));
+        assert!(mgr.validate_session(&sid));
+        mgr.revoke_session(&sid);
+        assert!(!mgr.validate_session(&sid));
+
+        for _ in 0..4 {
+            assert!(mgr.record_failure("10.0.0.9").is_none());
+        }
+        let locked = mgr.record_failure("10.0.0.9");
+        assert_eq!(locked, Some(BASE_LOCKOUT_SECS));
+        assert!(mgr.check_rate_limit("10.0.0.9").is_err());
+        mgr.clear_failures("10.0.0.9");
+        assert!(mgr.check_rate_limit("10.0.0.9").is_ok());
+    }
+}

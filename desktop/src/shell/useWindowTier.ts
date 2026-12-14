@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
  *   - 窄窗段（560px ~ 1030px）：统一以「工作页」满载容量为全站唯一几何底线平滑收紧，切页 0px 晃动。
  */
 export const SIDEBAR_UNLOCK_MIN_WIDTH = 900;
+export const MOBILE_BREAKPOINT_PX = 768;
 
 function clamp01(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v;
@@ -32,6 +33,10 @@ function round1(v: number): number {
 
 export interface WindowFluidMetrics {
   width: number;
+  /** 真实视口宽度（不经桌面最小 480px 钳位，用于移动/桌面外壳精确分流） */
+  viewportWidth: number;
+  /** 是否命中移动窄屏壳（< 768px） */
+  isMobile: boolean;
   /** 全局流体进度 0 (560px) -> 1 (1260px) */
   fluidT: number;
   /** 中间 5 枚导航胶囊文字的连续展开进度 0 (1060px) -> 1 (1320px)，确保 25% 双耳下零碰撞 */
@@ -61,6 +66,8 @@ export interface WindowFluidMetrics {
 }
 
 export function computeWindowFluid(width: number): WindowFluidMetrics {
+  const viewportWidth = Math.max(0, Math.round(width));
+  const isMobile = viewportWidth < MOBILE_BREAKPOINT_PX;
   const w = Math.max(480, width);
   const fluidT = progress(w, 560, 1260);
   const labelT = progress(w, 1060, 1320);
@@ -83,6 +90,8 @@ export function computeWindowFluid(width: number): WindowFluidMetrics {
 
   return {
     width: w,
+    viewportWidth,
+    isMobile,
     fluidT,
     labelT,
     labelOpacity,
@@ -113,7 +122,9 @@ export function useWindowFluid(): WindowFluidMetrics {
       rafId = window.requestAnimationFrame(() => {
         rafId = 0;
         const nextWidth = window.innerWidth;
-        setMetrics((prev) => (prev.width === nextWidth ? prev : computeWindowFluid(nextWidth)));
+        setMetrics((prev) =>
+          prev.viewportWidth === Math.round(nextWidth) ? prev : computeWindowFluid(nextWidth),
+        );
       });
     }
     window.addEventListener("resize", schedule, { passive: true });

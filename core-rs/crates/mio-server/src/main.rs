@@ -4,7 +4,9 @@ use mio_kernel::AgentKernel;
 use mio_server::auth::ServerAuth;
 use mio_server::config::{LaunchOptions, ReadyAnnouncement};
 use mio_server::event_bus::ServerEventBus;
-use mio_server::{build_router, AppState};
+use mio_server::web_auth::WebRuntimeConfig;
+use mio_server::web_static::StaticWebDir;
+use mio_server::{build_router_with_web, AppState};
 use std::io::Write;
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -46,6 +48,7 @@ async fn main() -> Result<()> {
     let kernel =
         AgentKernel::with_adapters_and_db_dir(db, options.data_dir.clone(), databases_dir, adapters);
     kernel.spawn_automation_scheduler();
+    kernel.reconcile_plugins();
 
     let state = Arc::new(AppState {
         node_id: identity.state.node_id.clone(),
@@ -55,7 +58,27 @@ async fn main() -> Result<()> {
         event_bus: ServerEventBus::new(),
     });
 
-    let app = build_router(state);
+    let resolved_web_dir = options.resolved_web_dir();
+    if let Some(ref dir) = resolved_web_dir {
+        if StaticWebDir::new(dir).is_none() {
+            tracing::warn!(
+                path = %dir.display(),
+                "Configured --web-dir does not exist or lacks index.html; running in headless API mode"
+            );
+        }
+    }
+    let active_web_dir = resolved_web_dir
+        .as_deref()
+        .and_then(StaticWebDir::new)
+        .map(|w| w.root().to_path_buf());
+
+    let web_cfg = WebRuntimeConfig {
+        web_dir: active_web_dir.clone(),
+        web_password: options.web_password.clone(),
+        hide_lock_profile: options.hide_lock_profile,
+    };
+
+    let app = build_router_with_web(state, web_cfg);
     let addr: SocketAddr = format!("{}:{}", options.host, options.port).parse()?;
     let listener = tokio::net::TcpListener::bind(addr).await?;
     let bound_addr = listener.local_addr()?;
@@ -71,6 +94,14 @@ async fn main() -> Result<()> {
         println!("  Node Name : {}", identity.state.name);
         println!("  Database  : {}", db_path.display());
         println!("  State File: {}", identity.state_file.display());
+        if let Some(dir) = &active_web_dir {
+            println!("  Web UI    : http://{bound_addr}/ (static dir: {})", dir.display());
+            if options.web_password.is_some() {
+                println!("  Web Auth  : Custom web password + Bearer token enabled");
+            } else {
+                println!("  Web Auth  : Lock screen enabled (unlock with server token)");
+            }
+        }
         if identity.generated_now {
             println!("  Token     : {} (auto-generated)", identity.state.token);
         }

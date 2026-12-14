@@ -1,8 +1,9 @@
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useShallow } from "zustand/react/shallow";
 import { getShellCapabilities } from "@/api/capabilities";
 import { getLocalSidecarStatus } from "@/api/localSidecar";
-import { ToastHost } from "@/designsystem";
+import { AppIcons, IconButton, ToastHost, Z_CLASS } from "@/designsystem";
 import { ShellFrameHost } from "./ShellFrameHost";
 import { ChatPage } from "@/features/chat/ChatPage";
 import { ChatTopBarLeftActions, ChatTopBarRightActions } from "@/features/chat/ChatTopBarActions";
@@ -26,6 +27,7 @@ import { usePageCacheStore } from "@/store/pageCacheStore";
 import { usePetStore } from "@/store/petStore";
 import { usePreferencesStore } from "@/store/preferencesStore";
 import { useThemeStore } from "@/store/themeStore";
+import { useWebAuthStore } from "@/store/webAuthStore";
 import { useWindowFluid } from "./useWindowTier";
 
 function scheduleIdleWork(fn: () => void, timeout = 1800): () => void {
@@ -72,6 +74,9 @@ export function AppShell() {
   const setActivePage = useNavStore((s) => s.setActivePage);
   const sidebarWidth = useLayoutStore((s) => s.sidebarWidth);
   const [sidebarResizing, setSidebarResizing] = useState(false);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const webAuthPhase = useWebAuthStore((s) => s.phase);
+  const webAuthRequired = useWebAuthStore((s) => Boolean(s.status?.authRequired));
   const [visitedPages, setVisitedPages] = useState<ReadonlySet<AppPage>>(
     () => new Set<AppPage>(["chat", activePage]),
   );
@@ -141,7 +146,12 @@ export function AppShell() {
     if (prefs.startupPage === "home") {
       setActivePage("home");
     }
-    if (prefs.autoReconnectLastNode && hadPreviousNodeConnection()) {
+    const webAuth = useWebAuthStore.getState();
+    if (webAuth.phase === "authenticated" && webAuth.status?.webMode) {
+      const originNodeId = useNodeStore.getState().ensureWebOriginNode(webAuth.status.nodeName);
+      usePageCacheStore.getState().switchNode(originNodeId);
+      void handleConnect();
+    } else if (prefs.autoReconnectLastNode && hadPreviousNodeConnection()) {
       usePageCacheStore.getState().switchNode(useNodeStore.getState().activeNodeId);
       void handleConnect();
     } else if (getShellCapabilities().sidecarSupported) {
@@ -155,6 +165,21 @@ export function AppShell() {
         .catch(() => {});
     }
   }, [handleConnect, setActivePage]);
+
+  const handleLockSession = useCallback(() => {
+    setMobileSidebarOpen(false);
+    useNodeStore.getState().disconnect();
+    useChatStore.getState().resetForNodeSwitch();
+    useCreationStore.getState().resetForNodeSwitch();
+    usePageCacheStore.getState().switchNode("");
+    void useWebAuthStore.getState().lockNow();
+  }, []);
+
+  useEffect(() => {
+    if (!fluid.isMobile && mobileSidebarOpen) {
+      setMobileSidebarOpen(false);
+    }
+  }, [fluid.isMobile, mobileSidebarOpen]);
 
   // 启动空闲期错峰预挂其余主舞台（低优先级 startTransition：用户有点击立刻让路，预挂完首次切换 0ms 瞬切）
   useEffect(() => {
@@ -253,13 +278,81 @@ export function AppShell() {
     sidebarWidth,
     Math.max(SIDEBAR_MIN_W, Math.round(fluid.width * 0.24)),
   );
-  const sidebarVisible = fluid.sidebarAllowed && sidebarOpen;
+  const sidebarVisible = !fluid.isMobile && fluid.sidebarAllowed && sidebarOpen;
+  const canLockWebSession = webAuthPhase === "authenticated" && webAuthRequired;
 
   const isChat = activePage === "chat";
   const isHome = activePage === "home";
   const isPets = activePage === "pets";
   const isCreation = activePage === "creation";
   const isSettings = activePage === "settings";
+
+  const chatSidebarElement = (
+    <ChatSidebar
+      workspaces={workspaces}
+      activeWorkspaceId={activeWorkspaceId}
+      sessions={scopedSessions}
+      activeSessionId={activeSessionId}
+      activePage={activePage}
+      generatingSessions={generatingSessions}
+      connected={connected}
+      widthOverride={fluid.isMobile ? 280 : effectiveSidebarWidth}
+      onResizingChange={setSidebarResizing}
+      onSelectWorkspace={(id) => {
+        void useChatStore.getState().selectWorkspace(useNodeStore.getState().client, id);
+        setActivePage("chat");
+        setMobileSidebarOpen(false);
+      }}
+      onCreateWorkspace={async (name, path) => {
+        const err = await useChatStore
+          .getState()
+          .createWorkspace(useNodeStore.getState().client, name, path);
+        if (!err) {
+          setActivePage("chat");
+          setMobileSidebarOpen(false);
+        }
+        return err;
+      }}
+      onRenameWorkspace={(id, name) =>
+        void useChatStore.getState().renameWorkspace(useNodeStore.getState().client, id, name)
+      }
+      onUpdateWorkspaceAvatar={(id, avatar) =>
+        void useChatStore
+          .getState()
+          .updateWorkspaceAvatar(useNodeStore.getState().client, id, avatar)
+      }
+      onDeleteWorkspace={(id) =>
+        void useChatStore.getState().deleteWorkspace(useNodeStore.getState().client, id)
+      }
+      onSelectSession={(id) => {
+        void useChatStore.getState().selectSession(useNodeStore.getState().client, id);
+        setActivePage("chat");
+        setMobileSidebarOpen(false);
+      }}
+      onRenameSession={(id, title) =>
+        void useChatStore.getState().renameSession(useNodeStore.getState().client, id, title)
+      }
+      onTogglePin={(id, pinned) =>
+        void useChatStore.getState().togglePinSession(useNodeStore.getState().client, id, pinned)
+      }
+      onBranchSession={(id) => {
+        void useChatStore.getState().branchSession(useNodeStore.getState().client, id);
+        setActivePage("chat");
+        setMobileSidebarOpen(false);
+      }}
+      onDeleteSession={(id) =>
+        void useChatStore.getState().deleteSession(useNodeStore.getState().client, id)
+      }
+      onBatchPinSessions={(ids, pinned) =>
+        void useChatStore
+          .getState()
+          .batchPinSessions(useNodeStore.getState().client, ids, pinned)
+      }
+      onBatchDeleteSessions={(ids) =>
+        void useChatStore.getState().batchDeleteSessions(useNodeStore.getState().client, ids)
+      }
+    />
+  );
 
   return (
     <>
@@ -269,109 +362,86 @@ export function AppShell() {
       onPrefetchPage={handlePrefetchPage}
       fluid={fluid}
       leftSubtitle={activeWorkspace?.name}
+      onLockSession={canLockWebSession ? handleLockSession : undefined}
       leftSlot={
         isChat ? (
-          <ChatTopBarLeftActions
-            sidebarAllowed={fluid.sidebarAllowed}
-            buttonSize={fluid.buttonSize}
-            iconSize={fluid.iconSize}
-          />
+          fluid.isMobile ? (
+            <IconButton
+              label="展开会话列表"
+              size="md"
+              onClick={() => setMobileSidebarOpen((v) => !v)}
+              className="h-8 w-8 rounded-full"
+            >
+              <AppIcons.SidebarToggle className="h-[18px] w-[18px]" />
+            </IconButton>
+          ) : (
+            <ChatTopBarLeftActions
+              sidebarAllowed={fluid.sidebarAllowed}
+              buttonSize={fluid.buttonSize}
+              iconSize={fluid.iconSize}
+            />
+          )
         ) : undefined
       }
       rightSlot={
         isChat ? (
           <ChatTopBarRightActions
             connected={connected}
-            buttonSize={fluid.buttonSize}
-            iconSize={fluid.iconSize}
+            buttonSize={fluid.isMobile ? 32 : fluid.buttonSize}
+            iconSize={fluid.isMobile ? 17 : fluid.iconSize}
           />
         ) : undefined
       }
     >
       <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden text-[var(--mio-text)]">
-        {/* 1. 工作主舞台（含悬浮侧栏 + 对话/实况/轨迹/统计） */}
+        {/* 1. 工作主舞台（桌面为常驻可折叠侧栏，移动端为左滑抽屉侧栏） */}
         <div
           aria-hidden={!isChat}
-          className={isChat ? "flex min-h-0 min-w-0 flex-1 overflow-hidden" : "hidden"}
+          className={isChat ? "relative flex min-h-0 min-w-0 flex-1 overflow-hidden" : "hidden"}
         >
-          <div
-            aria-hidden={!sidebarVisible}
-            style={{
-              width: sidebarVisible ? `${effectiveSidebarWidth + 14}px` : "0px",
-              opacity: sidebarVisible ? 1 : 0,
-              transform: sidebarVisible ? "translateX(0)" : "translateX(-14px)",
-            }}
-            className={`h-full shrink-0 overflow-hidden ${
-              sidebarResizing
-                ? ""
-                : "transition-[width,opacity,transform] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]"
-            } ${sidebarVisible ? "pointer-events-auto" : "pointer-events-none"}`}
-          >
-            <div className="h-full w-full pb-2.5 pl-2.5 pr-1 pt-[calc(var(--mio-top-bar-inset,54px)+8px)]">
-              <ChatSidebar
-                workspaces={workspaces}
-                activeWorkspaceId={activeWorkspaceId}
-                sessions={scopedSessions}
-                activeSessionId={activeSessionId}
-                activePage={activePage}
-                generatingSessions={generatingSessions}
-                connected={connected}
-                widthOverride={effectiveSidebarWidth}
-                onResizingChange={setSidebarResizing}
-                onSelectWorkspace={(id) => {
-                  void useChatStore.getState().selectWorkspace(useNodeStore.getState().client, id);
-                  setActivePage("chat");
-                }}
-                onCreateWorkspace={async (name, path) => {
-                  const err = await useChatStore
-                    .getState()
-                    .createWorkspace(useNodeStore.getState().client, name, path);
-                  if (!err) setActivePage("chat");
-                  return err;
-                }}
-                onRenameWorkspace={(id, name) =>
-                  void useChatStore.getState().renameWorkspace(useNodeStore.getState().client, id, name)
-                }
-                onUpdateWorkspaceAvatar={(id, avatar) =>
-                  void useChatStore
-                    .getState()
-                    .updateWorkspaceAvatar(useNodeStore.getState().client, id, avatar)
-                }
-                onDeleteWorkspace={(id) =>
-                  void useChatStore.getState().deleteWorkspace(useNodeStore.getState().client, id)
-                }
-                onSelectSession={(id) => {
-                  void useChatStore.getState().selectSession(useNodeStore.getState().client, id);
-                  setActivePage("chat");
-                }}
-                onRenameSession={(id, title) =>
-                  void useChatStore.getState().renameSession(useNodeStore.getState().client, id, title)
-                }
-                onTogglePin={(id, pinned) =>
-                  void useChatStore
-                    .getState()
-                    .togglePinSession(useNodeStore.getState().client, id, pinned)
-                }
-                onBranchSession={(id) => {
-                  void useChatStore.getState().branchSession(useNodeStore.getState().client, id);
-                  setActivePage("chat");
-                }}
-                onDeleteSession={(id) =>
-                  void useChatStore.getState().deleteSession(useNodeStore.getState().client, id)
-                }
-                onBatchPinSessions={(ids, pinned) =>
-                  void useChatStore
-                    .getState()
-                    .batchPinSessions(useNodeStore.getState().client, ids, pinned)
-                }
-                onBatchDeleteSessions={(ids) =>
-                  void useChatStore
-                    .getState()
-                    .batchDeleteSessions(useNodeStore.getState().client, ids)
-                }
-              />
+          {!fluid.isMobile && (
+            <div
+              aria-hidden={!sidebarVisible}
+              style={{
+                width: sidebarVisible ? `${effectiveSidebarWidth + 14}px` : "0px",
+                opacity: sidebarVisible ? 1 : 0,
+                transform: sidebarVisible ? "translateX(0)" : "translateX(-14px)",
+              }}
+              className={`h-full shrink-0 overflow-hidden ${
+                sidebarResizing
+                  ? ""
+                  : "transition-[width,opacity,transform] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]"
+              } ${sidebarVisible ? "pointer-events-auto" : "pointer-events-none"}`}
+            >
+              <div className="h-full w-full pb-2.5 pl-2.5 pr-1 pt-[calc(var(--mio-top-bar-inset,54px)+8px)]">
+                {chatSidebarElement}
+              </div>
             </div>
-          </div>
+          )}
+
+          {fluid.isMobile &&
+            mobileSidebarOpen &&
+            typeof document !== "undefined" &&
+            createPortal(
+              <div
+                data-testid="mobile-chat-drawer"
+                className={`mio-modal-backdrop fixed inset-0 ${Z_CLASS.modal}`}
+                onClick={() => setMobileSidebarOpen(false)}
+              >
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  style={{
+                    top: "max(12px, env(safe-area-inset-top))",
+                    bottom: "max(12px, env(safe-area-inset-bottom))",
+                  }}
+                  className="mio-drawer-in-left absolute left-3 flex w-[min(292px,calc(100vw-32px))] flex-col overflow-hidden"
+                >
+                  {chatSidebarElement}
+                </div>
+              </div>,
+              document.body,
+            )}
+
           <ChatPage connected={connected} visible={isChat} />
         </div>
 
@@ -411,7 +481,7 @@ export function AppShell() {
             aria-hidden={!isSettings}
             className={isSettings ? "flex min-h-0 min-w-0 flex-1 overflow-hidden" : "hidden"}
           >
-            <SettingsPage onConnect={() => void handleConnect()} viewportWidth={fluid.width} />
+            <SettingsPage onConnect={() => void handleConnect()} viewportWidth={fluid.viewportWidth} />
           </div>
         )}
 

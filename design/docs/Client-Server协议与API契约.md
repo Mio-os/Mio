@@ -62,6 +62,20 @@ JVM（[ServerProtocol.kt](../../core/server-api/src/main/java/com/mine/mio/core/
 - **一键构建 Sidecar 二进制**：执行 `powershell -NoProfile -ExecutionPolicy Bypass -File .\core-rs\scripts\build-sidecar.ps1`（默认输出至 `out/sidecar/mio-server-rs-<target-triple>.exe`，加 `-OutDir` 可直接落入桌面端 `src-tauri/binaries/`）。
 - **宿主接管流程**：`src-tauri` 读取到以 `MIO_READY ` 开头的首行 → 解析 `baseUrl`（配合宿主自持的 `token`）→ 注入前端唯一插座 `MioBackendClient` → 后续全链路与连接远端服务器 100% 一致；窗口退出时向子进程发送终止信号优雅停机。
 
+### 1.3 外置 Web UI 同端口托管与 Cookie 锁屏会话契约
+
+`mio-server-rs` 保持无头源码纯粹性，通过外置目录挂载 `desktop/dist` 静态产物，与 `/api/v1/*` 同端口运行：
+
+- **启动参数与环境变量**：
+  - `--web-dir <path>` / `MIO_WEB_DIR`：外置静态 Web UI 根目录（非 Sidecar 模式下未显式传参时亦自动探测可执行文件同级 `./web/index.html`；`--no-web` 可显式关闭）；Vite hashed `/assets/*` 返回 `immutable` 强缓存，`index.html` / `manifest.webmanifest` 返回 `no-cache` 支持不停服热替换，非 `/api/` SPA 路径自动回退 `index.html`，严格拦截路径穿越。
+  - `--web-password <pwd>` / `MIO_WEB_PASSWORD`：可选 Web 专用登录口令；缺省时直接复用服务端 `--token` 解锁（常量时间比对）。
+  - `--hide-lock-profile` / `MIO_HIDE_LOCK_PROFILE=1`：可选公网隐身开关，未登录锁屏态隐藏用户头像与昵称。
+- **Web 锁屏会话端点（`/api/v1/auth/*`，与原有 `Authorization: Bearer` 鉴权并存）**：
+  - `GET /api/v1/auth/status`（免鉴权）：仅返回 `{ authRequired, authenticated, nodeId, nodeName, displayName, hasAvatar, avatarUrl, webMode, hasCustomPassword }`，未认证前严禁泄露任何业务数据。
+  - `GET /api/v1/auth/lock-avatar`（免鉴权）：未启用 `--hide-lock-profile` 时返回用户头像字节流（`no-cache`），否则返回 404。
+  - `POST /api/v1/auth/unlock`（免鉴权，内置按 IP 连续错 5 次锁 60s 指数退避防爆破限流）：接受 `{ passphrase, remember }`，校验通过后签发 `mio_session=<32B-rand>; Path=/; HttpOnly; SameSite=Lax`（勾选 `remember` 追加 `Max-Age=604800`，识别 `X-Forwarded-Proto: https` 自动附加 `Secure`，兼容局域网纯 HTTP 与反代 HTTPS）。
+  - `POST /api/v1/auth/logout`（支持 `?all=1` 撤销全部设备）：服务端销毁会话记录并下发 `Max-Age=0` 清除 Cookie。
+
 ---
 
 ## 2. HTTP REST 路由总览（前缀 `/api/v1`，JVM 与 Rust 301/301 全量对齐）

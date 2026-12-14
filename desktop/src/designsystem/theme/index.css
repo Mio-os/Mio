@@ -5,6 +5,7 @@
 @import "./surfaces.css";
 @import "./controls.css";
 @import "./swatchDeck.css";
+@import "./lockscreen.css";
 
 /* 绑定 Tailwind v4 dark: 变体到 Mio 手动明暗属性，保证 Shiki 代码高亮与主题即时同步 */
 @custom-variant dark (&:where([data-mode="dark"], [data-mode="dark"] *));

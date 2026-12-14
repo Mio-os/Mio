@@ -19,6 +19,7 @@ export type SurfaceTag =
   | "aside"
   | "header"
   | "footer"
+  | "nav"
   | "article"
   | "pre"
   | "span"

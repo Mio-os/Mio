@@ -2,11 +2,15 @@ pub mod auth;
 pub mod config;
 pub mod event_bus;
 pub mod routes;
+pub mod web_auth;
+pub mod web_static;
 
 use crate::auth::ServerAuth;
 use crate::event_bus::{now_epoch_ms, ServerEventBus};
+use crate::web_auth::{AuthRouterState, WebAuthManager, WebRuntimeConfig};
+use crate::web_static::{serve_web_fallback, StaticWebDir};
 use axum::extract::{Query, Request, State};
-use axum::http::header::{HeaderName, AUTHORIZATION};
+use axum::http::header::HeaderName;
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::sse::{Event, KeepAlive, Sse};
@@ -61,9 +65,28 @@ impl AppState {
 }
 
 pub fn build_router(state: Arc<AppState>) -> Router {
+    build_router_with_web(state, WebRuntimeConfig::default())
+}
+
+pub fn build_router_with_web(state: Arc<AppState>, web_cfg: WebRuntimeConfig) -> Router {
     spawn_kernel_event_bridge(&state.kernel, &state.event_bus);
 
-    let api = Router::new()
+    let static_web = web_cfg
+        .web_dir
+        .as_deref()
+        .and_then(StaticWebDir::new);
+    let effective_cfg = WebRuntimeConfig {
+        web_dir: static_web.as_ref().map(|w| w.root().to_path_buf()),
+        web_password: web_cfg.web_password,
+        hide_lock_profile: web_cfg.hide_lock_profile,
+    };
+    let web_auth = Arc::new(WebAuthManager::from_config(&effective_cfg));
+    let auth_state = AuthRouterState {
+        app: state.clone(),
+        web_auth,
+    };
+
+    let protected_api = Router::new()
         .route("/health", get(health_handler))
         .route("/info", get(info_handler))
         .route("/events", get(events_handler))
@@ -83,22 +106,30 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .merge(routes::mcp_runtime::mcp_runtime_routes())
         .merge(routes::runtime::runtime_routes())
         .merge(routes::sync::sync_routes())
+        .with_state(state)
         .layer(axum::extract::DefaultBodyLimit::max(64 * 1024 * 1024))
         .layer(middleware::from_fn_with_state(
-            state.clone(),
+            auth_state.clone(),
             bearer_auth_middleware,
         ));
 
-    Router::new()
-        .nest(API_PREFIX, api)
-        .with_state(state)
-        .layer(
-            CorsLayer::new()
-                .allow_origin(Any)
-                .allow_methods(Any)
-                .allow_headers(Any),
-        )
-        .layer(TraceLayer::new_for_http())
+    let api = Router::new()
+        .merge(web_auth::auth_routes(auth_state))
+        .merge(protected_api);
+
+    let mut root = Router::new().nest(API_PREFIX, api);
+    if let Some(web_dir) = static_web {
+        let static_router = Router::new().fallback(serve_web_fallback).with_state(web_dir);
+        root = root.fallback_service(static_router);
+    }
+
+    root.layer(
+        CorsLayer::new()
+            .allow_origin(Any)
+            .allow_methods(Any)
+            .allow_headers(Any),
+    )
+    .layer(TraceLayer::new_for_http())
 }
 
 /// 将 `AgentKernel` 发出的所有实时流式事件桥接到统一的 `ServerEventBus`（`/api/v1/events`）。
@@ -121,7 +152,7 @@ fn spawn_kernel_event_bridge(kernel: &AgentKernel, event_bus: &ServerEventBus) {
 }
 
 async fn bearer_auth_middleware(
-    State(state): State<Arc<AppState>>,
+    State(auth_state): State<AuthRouterState>,
     req: Request,
     next: Next,
 ) -> Response {
@@ -129,19 +160,18 @@ async fn bearer_auth_middleware(
     let is_health = path == format!("{API_PREFIX}/health") || path == "/health";
     let is_signed_media = (path == format!("{API_PREFIX}/media/content")
         || path == "/media/content")
-        && verify_signed_media_query(state.auth.secret_token(), req.uri().query());
+        && verify_signed_media_query(auth_state.app.auth.secret_token(), req.uri().query());
 
     if !is_health && !is_signed_media {
-        let header_val = req
-            .headers()
-            .get(AUTHORIZATION)
-            .and_then(|v| v.to_str().ok());
-        if !state.auth.verify_bearer_header(header_val) {
+        if !auth_state
+            .web_auth
+            .is_request_authenticated(&auth_state.app.auth, req.headers())
+        {
             let mut resp = (
                 StatusCode::UNAUTHORIZED,
                 Json(ApiError::new(
                     error_codes::UNAUTHORIZED,
-                    "Missing or invalid Bearer token",
+                    "Missing or invalid credentials",
                 )),
             )
                 .into_response();
@@ -200,7 +230,7 @@ async fn normalize_extractor_error(resp: Response) -> Response {
         .into_response()
 }
 
-fn attach_protocol_header(resp: &mut Response) {
+pub(crate) fn attach_protocol_header(resp: &mut Response) {
     let name = HeaderName::from_static("x-mio-protocol");
     debug_assert_eq!(name.as_str(), HEADER_PROTOCOL.to_ascii_lowercase());
     if let Ok(val) = HeaderValue::from_str(&PROTOCOL_VERSION.to_string()) {
@@ -442,7 +472,7 @@ pub(crate) fn internal_error(msg: String) -> Response {
 mod tests {
     use super::*;
     use axum::body::Body;
-    use axum::http::header::CONTENT_TYPE;
+    use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
     use http_body_util::BodyExt;
     use mio_db::MioDb;
     use tower::ServiceExt;

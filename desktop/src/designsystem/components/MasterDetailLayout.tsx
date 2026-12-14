@@ -10,6 +10,26 @@ import { Surface } from "./Surface";
 const MD_LEFT_MIN_W = 176;
 const MD_LEFT_MAX_W = 400;
 
+function useIsNarrowMasterDetail(): boolean {
+  const [narrow, setNarrow] = useState(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return false;
+    }
+    return window.matchMedia("(max-width: 767px)").matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(max-width: 767px)");
+    const onChange = () => setNarrow(mq.matches);
+    onChange();
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
+  return narrow;
+}
+
 function compactCreateLabel(label: string): string {
   if (label.startsWith("安装")) return "安装";
   return "新建";
@@ -63,6 +83,8 @@ export function MasterDetailLayout({
   className,
 }: MasterDetailLayoutProps) {
   const [customLeftWidth, setCustomLeftWidth] = useState<number | null>(null);
+  const [mobilePane, setMobilePane] = useState<"list" | "detail">("list");
+  const isNarrow = useIsNarrowMasterDetail();
   const createAction = useSettingsCreateAction();
 
   useEffect(() => {
@@ -70,6 +92,17 @@ export function MasterDetailLayout({
   }, [leftWidth]);
 
   const hasDetail = detailContent !== null && detailContent !== undefined && detailContent !== false;
+
+  useEffect(() => {
+    if (!hasDetail && mobilePane === "detail") {
+      setMobilePane("list");
+    }
+  }, [hasDetail, mobilePane]);
+
+  const triggerCreate = () => {
+    createAction?.onClick();
+    if (isNarrow) setMobilePane("detail");
+  };
 
   if (listEmpty && !listTop) {
     if (!hasDetail) {
@@ -107,67 +140,96 @@ export function MasterDetailLayout({
 
   const effectiveLeftWidth = customLeftWidth ?? leftWidth;
   const style = { "--mio-md-left": `${effectiveLeftWidth}px` } as CSSProperties;
+  const showListPane = !isNarrow || !hasDetail || mobilePane === "list";
+  const showDetailPane = !isNarrow || (hasDetail && mobilePane === "detail");
+
   return (
     <div
       style={style}
       className={`grid grid-cols-1 items-start gap-4 md:grid-cols-[var(--mio-md-left)_minmax(0,1fr)] ${className ?? ""}`}
     >
-      <div className="relative min-w-0 md:sticky md:top-[var(--mio-settings-sticky-top,0px)]">
-        <Surface as="section" slot="card" radius="lg" className="flex min-w-0 flex-col overflow-hidden">
-          <div className="flex min-h-[44px] items-center justify-between gap-2 border-b border-[var(--mio-hairline)] px-3.5 py-2">
-            <h3 className="m-0 truncate text-[12.5px] font-semibold tracking-[0.01em] text-[var(--mio-text)]">
-              {listTitle}
-            </h3>
-            {(listTitleAction || createAction) && (
-              <div className="flex shrink-0 items-center gap-1.5">
-                {listTitleAction}
-                {createAction && (
-                  <Button
-                    variant="primary"
-                    size="xs"
-                    aria-label={createAction.label}
-                    title={createAction.label}
-                    onClick={createAction.onClick}
-                  >
-                    <AppIcon name="Add" size="xs" className="h-3 w-3" />
-                    <span>{compactCreateLabel(createAction.label)}</span>
-                  </Button>
-                )}
-              </div>
+      {showListPane && (
+        <div className="relative min-w-0 md:sticky md:top-[var(--mio-settings-sticky-top,0px)]">
+          <Surface as="section" slot="card" radius="lg" className="flex min-w-0 flex-col overflow-hidden">
+            <div className="flex min-h-[44px] items-center justify-between gap-2 border-b border-[var(--mio-hairline)] px-3.5 py-2">
+              <h3 className="m-0 truncate text-[12.5px] font-semibold tracking-[0.01em] text-[var(--mio-text)]">
+                {listTitle}
+              </h3>
+              {(listTitleAction || createAction) && (
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {listTitleAction}
+                  {createAction && (
+                    <Button
+                      variant="primary"
+                      size="xs"
+                      aria-label={createAction.label}
+                      title={createAction.label}
+                      onClick={triggerCreate}
+                    >
+                      <AppIcon name="Add" size="xs" className="h-3 w-3" />
+                      <span>{compactCreateLabel(createAction.label)}</span>
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
+            {listTop && (
+              <div className="border-b border-[var(--mio-hairline)] px-2.5 py-2">{listTop}</div>
             )}
-          </div>
-          {listTop && (
-            <div className="border-b border-[var(--mio-hairline)] px-2.5 py-2">{listTop}</div>
-          )}
-          <div
-            className={`mio-scroll-hidden flex max-h-[calc(100vh-220px-var(--mio-settings-sticky-top,0px))] flex-col gap-0.5 overflow-y-auto p-2 ${listBodyClassName ?? ""}`}
-          >
-            {listEmpty ? <EmptyState className="py-10" /> : listContent}
-          </div>
-        </Surface>
-        <div className="hidden md:block">
-          <ResizeHandle
-            side="right"
-            label="拖拽调整列表栏宽度（双击复位）"
-            onResize={(dx) =>
-              setCustomLeftWidth((prev) =>
-                Math.max(MD_LEFT_MIN_W, Math.min(MD_LEFT_MAX_W, Math.round((prev ?? leftWidth) + dx))),
-              )
-            }
-            onReset={() => setCustomLeftWidth(null)}
-          />
-        </div>
-      </div>
-
-      <div className="min-w-0">
-        {hasDetail ? (
-          detailContent
-        ) : (
-          <Surface as="section" slot="card" radius="lg" className="flex min-h-[260px] w-full flex-col overflow-hidden">
-            <EmptyState size="panel" icon={emptyIcon} label={emptyLabel} />
+            <div
+              onClickCapture={(e) => {
+                if (!isNarrow) return;
+                const target = e.target as HTMLElement | null;
+                if (target?.closest("button, [role='button']")) {
+                  setMobilePane("detail");
+                }
+              }}
+              className={`mio-scroll-hidden flex max-h-[calc(100vh-220px-var(--mio-settings-sticky-top,0px))] flex-col gap-0.5 overflow-y-auto p-2 ${listBodyClassName ?? ""}`}
+            >
+              {listEmpty ? <EmptyState className="py-10" /> : listContent}
+            </div>
           </Surface>
-        )}
-      </div>
+          <div className="hidden md:block">
+            <ResizeHandle
+              side="right"
+              label="拖拽调整列表栏宽度（双击复位）"
+              onResize={(dx) =>
+                setCustomLeftWidth((prev) =>
+                  Math.max(MD_LEFT_MIN_W, Math.min(MD_LEFT_MAX_W, Math.round((prev ?? leftWidth) + dx))),
+                )
+              }
+              onReset={() => setCustomLeftWidth(null)}
+            />
+          </div>
+        </div>
+      )}
+
+      {showDetailPane && (
+        <div className="min-w-0">
+          {isNarrow && hasDetail && (
+            <div className="mb-2.5 flex items-center">
+              <Surface
+                as="button"
+                type="button"
+                slot="pill"
+                radius="pill"
+                onClick={() => setMobilePane("list")}
+                className="mio-tactile inline-flex h-8 cursor-pointer items-center gap-1.5 px-3 text-[12px] font-medium text-[var(--mio-text)]"
+              >
+                <AppIcon name="Back" size="xs" className="h-3.5 w-3.5" />
+                <span>返回{listTitle}</span>
+              </Surface>
+            </div>
+          )}
+          {hasDetail ? (
+            detailContent
+          ) : (
+            <Surface as="section" slot="card" radius="lg" className="flex min-h-[260px] w-full flex-col overflow-hidden">
+              <EmptyState size="panel" icon={emptyIcon} label={emptyLabel} />
+            </Surface>
+          )}
+        </div>
+      )}
     </div>
   );
 }

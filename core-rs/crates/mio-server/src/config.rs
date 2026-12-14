@@ -20,6 +20,10 @@ pub struct LaunchOptions {
     pub explicit_token: Option<String>,
     pub explicit_name: Option<String>,
     pub ready_json: bool,
+    pub web_dir: Option<PathBuf>,
+    pub disable_web: bool,
+    pub web_password: Option<String>,
+    pub hide_lock_profile: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -92,6 +96,17 @@ impl LaunchOptions {
             .ok()
             .filter(|s| !s.trim().is_empty());
         let mut ready_json = false;
+        let mut web_dir = std::env::var("MIO_WEB_DIR")
+            .ok()
+            .filter(|s| !s.trim().is_empty())
+            .map(PathBuf::from);
+        let mut disable_web = false;
+        let mut web_password = std::env::var("MIO_WEB_PASSWORD")
+            .ok()
+            .filter(|s| !s.trim().is_empty());
+        let mut hide_lock_profile = std::env::var("MIO_HIDE_LOCK_PROFILE")
+            .ok()
+            .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"));
 
         let mut iter = args.into_iter();
         while let Some(arg) = iter.next() {
@@ -123,6 +138,18 @@ impl LaunchOptions {
                 "--ready-json" => {
                     ready_json = true;
                 }
+                "--web-dir" => {
+                    web_dir = Some(PathBuf::from(require_value(&mut iter, "--web-dir")?));
+                }
+                "--no-web" => {
+                    disable_web = true;
+                }
+                "--web-password" => {
+                    web_password = Some(require_value(&mut iter, "--web-password")?);
+                }
+                "--hide-lock-profile" => {
+                    hide_lock_profile = true;
+                }
                 "--help" | "-h" => {
                     println!("{USAGE}");
                     std::process::exit(0);
@@ -141,7 +168,33 @@ impl LaunchOptions {
             explicit_token,
             explicit_name,
             ready_json,
+            web_dir,
+            disable_web,
+            web_password,
+            hide_lock_profile,
         })
+    }
+
+    /// 解析生效的外置 Web UI 目录：
+    /// 1. Sidecar 模式（`--ready-json`）或 `--no-web` 强制关闭外置 Web；
+    /// 2. 显式 `--web-dir` / `MIO_WEB_DIR` 优先；
+    /// 3. 否则自动探测可执行文件同级 `web/index.html`，存在则自动启用。
+    pub fn resolved_web_dir(&self) -> Option<PathBuf> {
+        if self.disable_web || self.ready_json {
+            return None;
+        }
+        if let Some(dir) = &self.web_dir {
+            return Some(dir.clone());
+        }
+        let exe_web = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(|d| d.join("web")));
+        if let Some(candidate) = exe_web {
+            if candidate.join("index.html").is_file() {
+                return Some(candidate);
+            }
+        }
+        None
     }
 
     pub fn resolved_db_path(&self) -> PathBuf {
@@ -239,6 +292,10 @@ pub const USAGE: &str = "Usage: mio-server-rs [options]
   --port <port>          Bind port (0 = ephemeral OS port; default: 8765 or MIO_PORT)
   --token <token>        Bearer token (default: MIO_SERVER_TOKEN or auto-generated in server.json)
   --name <name>          Display name for this node (or MIO_NODE_NAME)
+  --web-dir <path>       Serve external static Web UI directory at `/` (or MIO_WEB_DIR; auto-detects ./web)
+  --no-web               Disable static Web UI auto-detection
+  --web-password <pwd>   Optional password for Web lock screen (default: reuses --token; or MIO_WEB_PASSWORD)
+  --hide-lock-profile    Hide user avatar & nickname on unauthenticated Web lock screen
   --ready-json           Sidecar mode: route logs to stderr and flush one `MIO_READY <json>` line to stdout";
 
 #[cfg(test)]

@@ -1,6 +1,7 @@
 import { ErrorBoundary } from "@/designsystem";
 import { PetOverlayWindowApp } from "@/features/pets/PetOverlayWindowApp";
 import { AppShell } from "@/shell/AppShell";
+import { AuthLockGate } from "@/shell/AuthLockGate";
 
 function isPetOverlayWindow(): boolean {
   if (typeof window === "undefined") return false;
@@ -10,7 +11,13 @@ function isPetOverlayWindow(): boolean {
 export function App() {
   return (
     <ErrorBoundary>
-      {isPetOverlayWindow() ? <PetOverlayWindowApp /> : <AppShell />}
+      {isPetOverlayWindow() ? (
+        <PetOverlayWindowApp />
+      ) : (
+        <AuthLockGate>
+          <AppShell />
+        </AuthLockGate>
+      )}
     </ErrorBoundary>
   );
 }
