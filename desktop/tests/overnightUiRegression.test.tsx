@@ -365,30 +365,41 @@ describe("过夜全量 UI 缺陷根治回归测试（Sweep A/B/C）", () => {
     }
   });
 
-  it("偏好设置内联展示明暗与材质 + 安卓 5 大分层，新建主题就近置于自定义主题旁且零弹窗", async () => {
+  it("偏好设置收口为 3 栏（外观/聊天/通用与布局），UI 风格统一单口新建且零弹窗", async () => {
     useNavStore.setState({ settingsSection: "preferences", settingsSubTab: null });
     const { container } = render(<PreferencesSection />);
 
-    for (const label of ["外观", "聊天", "布局", "通用", "调试"]) {
+    for (const label of ["外观", "聊天", "通用与布局"]) {
       expect(screen.getByRole("tab", { name: label })).toBeInTheDocument();
     }
-    expect(screen.getByText("界面风格")).toBeInTheDocument();
-    expect(screen.getByText("外观明暗")).toBeInTheDocument();
-    expect(screen.getByText("表面材质包")).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "调试" })).not.toBeInTheDocument();
+    expect(screen.getByText("UI 风格")).toBeInTheDocument();
+    expect(screen.getByText("聊天背景")).toBeInTheDocument();
+    expect(screen.getByText("字体排版")).toBeInTheDocument();
 
-    // 顶部分段栏保持纯净，新建主题按钮就近位于自定义主题小节旁
+    // 顶部分段栏保持纯净，新建风格按钮就近位于「我的风格」小节旁
     const tablist = screen.getAllByRole("tablist")[0];
-    expect(tablist.parentElement?.querySelector("button[aria-label='新建自定义主题']")).toBeNull();
+    expect(tablist.parentElement?.querySelector("button[aria-label='新建 UI 风格']")).toBeNull();
 
-    const createThemeBtn = screen.getByRole("button", { name: "新建自定义主题" });
-    expect(createThemeBtn).toBeInTheDocument();
-    fireEvent.click(createThemeBtn);
+    const createStyleBtn = screen.getByRole("button", { name: "新建 UI 风格" });
+    expect(createStyleBtn).toBeInTheDocument();
+    fireEvent.click(createStyleBtn);
 
-    await waitFor(() => expect(screen.getByText("种子颜色（Google M3 HCT）")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId("style-pack-live-preview")).toBeInTheDocument());
     expect(container.querySelector(".mio-modal-backdrop")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "返回外观" }));
-    await waitFor(() => expect(screen.queryByText("种子颜色（Google M3 HCT）")).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.queryByTestId("style-pack-live-preview")).not.toBeInTheDocument(),
+    );
+
+    // 头像涌动已收纳至「聊天 → 消息展示」，启动逻辑与桌面版面宽距合并在「通用与布局」
+    fireEvent.click(screen.getByRole("tab", { name: "聊天" }));
+    await waitFor(() => expect(screen.getByText("消息生成时的头像涌动")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole("tab", { name: "通用与布局" }));
+    await waitFor(() => expect(screen.getByText("启动逻辑")).toBeInTheDocument());
+    expect(screen.getByText("桌面版面宽距")).toBeInTheDocument();
   });
 
   it("设置侧边栏支持一键收折为极简图标窄条，窄条内可直接切换分组与二级页", async () => {
