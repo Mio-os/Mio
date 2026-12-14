@@ -154,46 +154,76 @@ class AndroidRustHostBridge(
                 JsonPrimitive(text)
             }
             "click" -> {
+                val sel = payload.str("selector")
                 val cmd = buildJsonObject {
                     put("action", "click")
-                    put("selector", payload.str("selector"))
+                    put(
+                        "locator",
+                        buildJsonObject {
+                            put("by", "css")
+                            put("value", sel)
+                        },
+                    )
                 }
                 val res = backend.act(sid, cmd, waitText = "", trace = null)
-                JsonPrimitive(res.text ?: res.status)
+                JsonPrimitive(ensureActSucceeded("click", sel, res.status, res.text))
             }
             "type_text" -> {
+                val sel = payload.str("selector")
+                val text = payload.str("text")
                 val cmd = buildJsonObject {
-                    put("action", "type")
-                    put("selector", payload.str("selector"))
-                    put("text", payload.str("text"))
+                    put("action", "fill")
+                    put(
+                        "locator",
+                        buildJsonObject {
+                            put("by", "css")
+                            put("value", sel)
+                        },
+                    )
+                    put("value", text)
                 }
                 val res = backend.act(sid, cmd, waitText = "", trace = null)
-                JsonPrimitive(res.text ?: res.status)
+                JsonPrimitive(ensureActSucceeded("fill", sel, res.status, res.text))
             }
             "scroll" -> {
                 val dy = payload.optInt("deltaY") ?: 480
+                val direction = when {
+                    dy <= -50_000 -> "top"
+                    dy >= 50_000 -> "bottom"
+                    dy >= 0 -> "down"
+                    else -> "up"
+                }
                 val cmd = buildJsonObject {
                     put("action", "scroll")
-                    put("direction", if (dy >= 0) "down" else "up")
+                    put("direction", direction)
                 }
                 val res = backend.act(sid, cmd, waitText = "", trace = null)
-                JsonPrimitive(res.text ?: res.status)
+                JsonPrimitive(ensureActSucceeded("scroll", direction, res.status, res.text))
             }
             "eval_js" -> {
                 val res = backend.evalJs(sid, payload.str("script"), timeoutMs = 15_000L)
-                val value = res["value"]
-                val text = when {
-                    value == null || value is JsonNull -> res["result"]?.toString() ?: "null"
-                    value is JsonPrimitive -> value.content
-                    else -> value.toString()
+                val status = res.optStr("status").orEmpty()
+                if (status.isNotEmpty() && status != "ok") {
+                    val detail = res.optStr("error")?.takeIf { it.isNotBlank() } ?: status
+                    error("页面脚本执行失败（$status）：$detail")
                 }
-                JsonPrimitive(text)
+                val raw = res["value"] ?: res["result"]
+                JsonPrimitive(unwrapEvalJsResult(raw))
             }
             "screenshot" -> {
-                val (_, path) = backend.captureScreenshot(sid, grid = false, numbers = false, quality = 80)
-                val file = path?.let(::File)?.takeIf { it.isFile }
-                    ?: error("Android WebView 截图文件不存在")
-                JsonPrimitive(Base64.encodeToString(file.readBytes(), Base64.NO_WRAP))
+                val (meta, rawPath) = backend.captureScreenshot(sid, grid = false, numbers = false, quality = 80)
+                val filePath = rawPath?.let(::stripFileScheme)
+                val file = filePath?.let(::File)?.takeIf { it.isFile }
+                    ?: run {
+                        val status = meta.optStr("status")?.takeIf { it.isNotBlank() }
+                        val hint = when (status) {
+                            "needs_visible_page" -> "（needs_visible_page：请先调用 browser_session(action=\"start\", reveal=true) 展开可见页面后再截图）"
+                            null -> ""
+                            else -> "（status=$status）"
+                        }
+                        error("Android WebView 截图失败$hint")
+                    }
+                JsonPrimitive(java.util.Base64.getEncoder().encodeToString(file.readBytes()))
             }
             "activate_tab" -> {
                 val tabId = payload.str("tabId")

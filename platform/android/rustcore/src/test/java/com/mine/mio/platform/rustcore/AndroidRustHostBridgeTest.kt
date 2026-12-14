@@ -1,17 +1,54 @@
 package com.mine.mio.platform.rustcore
 
+import com.mine.mio.core.browser.BrowserBackend
+import com.mine.mio.core.browser.BrowserHistoryAction
+import com.mine.mio.core.browser.BrowserReadOutcome
+import com.mine.mio.core.browser.BrowserReadRequest
+import com.mine.mio.core.browser.BrowserResult
+import com.mine.mio.core.browser.BrowserTraceCall
+import com.mine.mio.core.model.HostPlatform
+import java.io.File
+import java.util.Base64
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 
 class AndroidRustHostBridgeTest {
     private val json = Json { ignoreUnknownKeys = true }
+
+    private open class FakeBrowserBackend : BrowserBackend {
+        override val platform: HostPlatform = HostPlatform.ANDROID
+        override suspend fun sessionStatus(): JsonObject = buildJsonObject {}
+        override suspend fun sessionStart(sessionId: String, rawUrl: String?, desktop: Boolean?, reveal: Boolean): JsonObject = buildJsonObject {}
+        override suspend fun sessionClose(): JsonObject = buildJsonObject {}
+        override suspend fun tabsList(): JsonObject = buildJsonObject {}
+        override suspend fun tabNew(sessionId: String, rawUrl: String?, desktop: Boolean?): BrowserResult = BrowserResult("ready")
+        override suspend fun tabSwitch(tabId: String): JsonObject = buildJsonObject {}
+        override suspend fun tabClose(tabId: String): JsonObject = buildJsonObject {}
+        override suspend fun open(sessionId: String, rawUrl: String, newTab: Boolean, desktop: Boolean?, trace: BrowserTraceCall?): BrowserResult = BrowserResult("ready")
+        override suspend fun observe(sessionId: String, arguments: JsonObject, trace: BrowserTraceCall?): BrowserResult = BrowserResult("ready")
+        override suspend fun readPageContent(sessionId: String, request: BrowserReadRequest): Pair<String, BrowserReadOutcome> = error("unused")
+        override suspend fun captureScreenshot(sessionId: String, grid: Boolean, numbers: Boolean, quality: Int): Pair<JsonObject, String?> = buildJsonObject {} to null
+        override suspend fun waitFor(sessionId: String, condition: String, value: String, timeoutMs: Long): JsonObject = buildJsonObject {}
+        override suspend fun act(sessionId: String, command: JsonObject, waitText: String, trace: BrowserTraceCall?): BrowserResult = BrowserResult("dispatched")
+        override suspend fun navigate(sessionId: String, action: BrowserHistoryAction, trace: BrowserTraceCall?): BrowserResult = BrowserResult("dispatched")
+        override suspend fun pressKey(sessionId: String, keyName: String): JsonObject = buildJsonObject {}
+        override suspend fun touch(sessionId: String, action: String, x: Int?, y: Int?, fromX: Int?, fromY: Int?, toX: Int?, toY: Int?, durationMs: Long?): JsonObject = buildJsonObject {}
+        override suspend fun evalJs(sessionId: String, expression: String, timeoutMs: Long): JsonObject = buildJsonObject { put("status", "ok"); put("result", "null") }
+        override suspend fun cookies(sessionId: String, action: String, domain: String?): JsonObject = buildJsonObject {}
+        override suspend fun handoff(sessionId: String, reason: String, kind: String): JsonObject = buildJsonObject {}
+    }
 
     @Test
     fun `workenv capabilities and browser availability dispatch return structured JSON`() {
@@ -57,5 +94,103 @@ class AndroidRustHostBridgeTest {
         ).jsonObject
         assertTrue(decResp["ok"]!!.jsonPrimitive.boolean)
         assertEquals("sk-shared-key", decResp["data"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `browser eval_js unwraps JSON result cleanly without double escaping and surfaces errors`() {
+        val responses = ArrayDeque<JsonObject>(
+            listOf(
+                // JS boolean `true` -> JSON.stringify(true) == "true"
+                buildJsonObject { put("status", "ok"); put("result", "true") },
+                // JS string '{"ok":true,"selector":"#q"}' -> JSON.stringify(str) == "\"{\\\"ok\\\":true,\\\"selector\\\":\\\"#q\\\"}\""
+                buildJsonObject { put("status", "ok"); put("result", "\"{\\\"ok\\\":true,\\\"selector\\\":\\\"#q\\\"}\"") },
+                // JS empty string "" -> JSON.stringify("") == "\"\""
+                buildJsonObject { put("status", "ok"); put("result", "\"\"") },
+                // JS error status
+                buildJsonObject { put("status", "eval_error"); put("error", "ReferenceError: x is not defined") },
+            ),
+        )
+        val bridge = AndroidRustHostBridge(
+            browserProvider = {
+                object : FakeBrowserBackend() {
+                    override suspend fun evalJs(sessionId: String, expression: String, timeoutMs: Long): JsonObject =
+                        responses.removeFirst()
+                }
+            },
+        )
+
+        val boolResp = json.parseToJsonElement(bridge.dispatch("browser", "eval_js", """{"script":"true"}""")).jsonObject
+        assertTrue(boolResp["ok"]!!.jsonPrimitive.boolean)
+        assertEquals("true", boolResp["data"]!!.jsonPrimitive.content)
+
+        val jsonStrResp = json.parseToJsonElement(bridge.dispatch("browser", "eval_js", """{"script":"JSON.stringify({ok:true})"}""")).jsonObject
+        assertTrue(jsonStrResp["ok"]!!.jsonPrimitive.boolean)
+        assertEquals("""{"ok":true,"selector":"#q"}""", jsonStrResp["data"]!!.jsonPrimitive.content)
+
+        val emptyResp = json.parseToJsonElement(bridge.dispatch("browser", "eval_js", """{"script":"''"}""")).jsonObject
+        assertTrue(emptyResp["ok"]!!.jsonPrimitive.boolean)
+        assertEquals("", emptyResp["data"]!!.jsonPrimitive.content)
+
+        val errResp = json.parseToJsonElement(bridge.dispatch("browser", "eval_js", """{"script":"x"}""")).jsonObject
+        assertFalse(errResp["ok"]!!.jsonPrimitive.boolean)
+        assertTrue(errResp["error"]!!.jsonPrimitive.content.contains("ReferenceError"))
+    }
+
+    @Test
+    fun `browser click and fill send browser-use locator protocol and fail loudly on unconfirmed`() {
+        val captured = mutableListOf<JsonObject>()
+        val statuses = ArrayDeque(listOf("dispatched", "form_value_confirmed", "result_unconfirmed", "needs_visible_page"))
+        val bridge = AndroidRustHostBridge(
+            browserProvider = {
+                object : FakeBrowserBackend() {
+                    override suspend fun act(sessionId: String, command: JsonObject, waitText: String, trace: BrowserTraceCall?): BrowserResult {
+                        captured += command
+                        return BrowserResult(statuses.removeFirst())
+                    }
+                }
+            },
+        )
+
+        val clickOk = json.parseToJsonElement(bridge.dispatch("browser", "click", """{"selector":"#submit"}""")).jsonObject
+        assertTrue(clickOk["ok"]!!.jsonPrimitive.boolean)
+        assertEquals("click", captured[0]["action"]!!.jsonPrimitive.content)
+        assertEquals("css", captured[0]["locator"]!!.jsonObject["by"]!!.jsonPrimitive.content)
+        assertEquals("#submit", captured[0]["locator"]!!.jsonObject["value"]!!.jsonPrimitive.content)
+
+        val fillOk = json.parseToJsonElement(bridge.dispatch("browser", "type_text", """{"selector":"#name","text":"Mio"}""")).jsonObject
+        assertTrue(fillOk["ok"]!!.jsonPrimitive.boolean)
+        assertEquals("fill", captured[1]["action"]!!.jsonPrimitive.content)
+        assertEquals("css", captured[1]["locator"]!!.jsonObject["by"]!!.jsonPrimitive.content)
+        assertEquals("#name", captured[1]["locator"]!!.jsonObject["value"]!!.jsonPrimitive.content)
+        assertEquals("Mio", captured[1]["value"]!!.jsonPrimitive.content)
+
+        val unconfirmed = json.parseToJsonElement(bridge.dispatch("browser", "click", """{"selector":"#ghost"}""")).jsonObject
+        assertFalse(unconfirmed["ok"]!!.jsonPrimitive.boolean)
+        assertTrue(unconfirmed["error"]!!.jsonPrimitive.content.contains("result_unconfirmed"))
+
+        val hidden = json.parseToJsonElement(bridge.dispatch("browser", "type_text", """{"selector":"#name","text":"x"}""")).jsonObject
+        assertFalse(hidden["ok"]!!.jsonPrimitive.boolean)
+        assertTrue(hidden["error"]!!.jsonPrimitive.content.contains("reveal=true"))
+    }
+
+    @Test
+    fun `browser screenshot strips file scheme URI and decodes real image bytes`(@TempDir tempDir: File) {
+        val shotFile = File(tempDir, "webview shot.png")
+        val pngBytes = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 1, 2, 3, 4)
+        shotFile.writeBytes(pngBytes)
+        val fileUri = shotFile.toURI().toString() // file:/... with %20
+        val bridge = AndroidRustHostBridge(
+            browserProvider = {
+                object : FakeBrowserBackend() {
+                    override suspend fun captureScreenshot(sessionId: String, grid: Boolean, numbers: Boolean, quality: Int): Pair<JsonObject, String?> =
+                        buildJsonObject { put("status", "ready") } to fileUri
+                }
+            },
+        )
+
+        val resp = json.parseToJsonElement(bridge.dispatch("browser", "screenshot", "{}")).jsonObject
+        assertTrue(resp["ok"]!!.jsonPrimitive.boolean, "Screenshot failed: $resp")
+        val decoded = Base64.getDecoder().decode(resp["data"]!!.jsonPrimitive.content)
+        assertArrayEquals(pngBytes, decoded)
     }
 }

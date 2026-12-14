@@ -469,16 +469,20 @@ impl Tool for SessionSearchTool {
             let Some(sid) = sid else {
                 return ToolResult::err("❌ 事件检索需要会话上下文。");
             };
+            let q_norm = q_lower.replace('_', "/");
             let events = self.trace.read_tail(&sid, 500);
             let mut matched: Vec<String> = events
                 .into_iter()
                 .filter(|ev| {
-                    let payload_str = ev.payload.to_string();
-                    ev.event_type.to_ascii_lowercase().contains(&q_lower)
-                        || payload_str.to_ascii_lowercase().contains(&q_lower)
+                    let ev_type = ev.event_type.to_ascii_lowercase();
+                    let payload_str = ev.payload.to_string().to_ascii_lowercase();
+                    ev_type.contains(&q_lower)
+                        || ev_type.contains(&q_norm)
+                        || ev_type.replace('/', "_").contains(&q_lower)
+                        || payload_str.contains(&q_lower)
                 })
                 .map(|ev| {
-                    let preview: String = ev.payload.to_string().chars().take(180).collect();
+                    let preview: String = ev.payload.to_string().chars().take(240).collect();
                     format!("· #{} [{}] {}", ev.seq, ev.event_type, preview)
                 })
                 .collect();
@@ -548,5 +552,49 @@ impl Tool for SessionSearchTool {
             return ToolResult::ok(format!("没有搜到包含「{query}」的消息。"));
         }
         ToolResult::ok(format!("命中 {} 条：\n{}", hits.len(), hits.join("\n")))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio_util::sync::CancellationToken;
+
+    #[tokio::test]
+    async fn session_search_events_matches_tool_type_and_args_preview() {
+        let dir = std::env::temp_dir().join(format!("mio-ssearch-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let db = MioDb::open_with_paths(dir.join("mio.db"), &dir, &dir, None).expect("db");
+        let trace = SessionTraceStore::open(dir.join("session_logs"));
+        trace.log.append(
+            "sess-ev-1",
+            "tool/call",
+            json!({ "name": "workenv_write_file", "args": "{\"path\":\"hello_needle.txt\"}" }),
+        );
+        trace.log.append(
+            "sess-ev-1",
+            "tool/result",
+            json!({ "name": "workenv_write_file", "preview": "写入成功 42 bytes" }),
+        );
+        let tool = SessionSearchTool { db, trace };
+        let ctx = ToolCallContext {
+            session_id: "sess-ev-1".into(),
+            call_id: "c1".into(),
+            workspace_root: dir.clone(),
+            workspace_id: Some("default".into()),
+            cancel: CancellationToken::new(),
+            knowledge_base_id: None,
+        };
+
+        let by_arg = tool
+            .invoke(json!({ "query": "hello_needle", "in_events": true }).as_object().unwrap(), &ctx)
+            .await;
+        assert!(!by_arg.is_error && by_arg.text.contains("hello_needle.txt"), "got: {}", by_arg.text);
+
+        let by_underscore = tool
+            .invoke(json!({ "query": "tool_call", "in_events": true }).as_object().unwrap(), &ctx)
+            .await;
+        assert!(!by_underscore.is_error && by_underscore.text.contains("tool/call"), "got: {}", by_underscore.text);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -20,6 +20,7 @@ pub fn is_builtin_preset_id(id: &str) -> bool {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct TavernPreset {
+    #[serde(default)]
     pub id: String,
     pub name: String,
     #[serde(default)]
@@ -144,6 +145,7 @@ pub struct RegexGroup {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct RegexScript {
+    #[serde(default)]
     pub id: String,
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
