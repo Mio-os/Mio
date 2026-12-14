@@ -29,13 +29,11 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: space-between;
   aspect-ratio: 3 / 4;
   overflow: hidden;
   border-radius: var(--mio-radius-lg);
   border: 1px solid rgba(255, 255, 255, 0.11);
-  padding: 10cqi 5.5cqi 7.5cqi;
+  padding: 0;
   cursor: pointer;
   min-width: 0;
   box-shadow: 0 6px 20px -6px rgba(0, 0, 0, 0.22);
@@ -43,6 +41,17 @@
     transform var(--mio-press-duration, 160ms) var(--mio-ease-out),
     box-shadow 220ms var(--mio-ease-out);
   -webkit-tap-highlight-color: transparent;
+}
+
+/* 内层子容器消费单张卡片自身的 100cqi，避免容器自身 padding 误读父级整排宽度 */
+.mio-swatch-inner {
+  display: flex;
+  flex: 1;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10cqi 5cqi 7.5cqi;
 }
 
 .mio-swatch-card:active:not(:disabled) {
@@ -62,12 +71,12 @@
   justify-content: center;
 }
 
-/* 7 片等高、等圆角半径胶囊卡片：全部按卡片宽度 cqi 等比例缩放，一排 5 张与大屏均保黄金比例 */
+/* 7 片等高、等圆角半径胶囊卡片：全部按单张卡片宽度 cqi 等比例缩放 */
 .mio-swatch-pill {
   position: relative;
   display: flex;
   align-items: flex-start;
-  width: 56%;
+  width: 56cqi;
   height: 19.5cqi;
   padding: 2.5cqi 4cqi 0 8.5cqi;
   border-radius: 9999px;
