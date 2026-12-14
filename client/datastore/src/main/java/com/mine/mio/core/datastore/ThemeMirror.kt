@@ -34,7 +34,7 @@ internal class ThemeMirror(private val prefs: SyncMirrorPrefs) {
         colorMode = prefs.getString(FILE_NAME, KEY_COLOR_MODE, null)
             ?.let { runCatching { ColorMode.valueOf(it) }.getOrNull() }
             ?: ColorMode.System,
-        themeId = prefs.getString(FILE_NAME, KEY_THEME_ID, null) ?: ThemeSettings.DEFAULT_THEME_ID,
+        themeId = ThemeSettings.normalizeThemeId(prefs.getString(FILE_NAME, KEY_THEME_ID, null)),
         dynamicColor = prefs.getBoolean(FILE_NAME, KEY_DYNAMIC_COLOR, false),
         customThemes = prefs.getString(FILE_NAME, KEY_CUSTOM_THEMES, null)
             ?.let { runCatching { json.decodeFromString<List<CustomTheme>>(it) }.getOrNull() }

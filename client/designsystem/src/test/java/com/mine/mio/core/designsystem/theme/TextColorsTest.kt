@@ -4,8 +4,9 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import com.mine.mio.core.designsystem.theme.preset.ClaudePreset
+import com.mine.mio.core.designsystem.theme.preset.HolstPreset
+import com.mine.mio.core.designsystem.theme.preset.IndigoPreset
 import com.mine.mio.core.designsystem.theme.preset.InkstonePreset
-import com.mine.mio.core.designsystem.theme.preset.MacaronPreset
 import com.mine.mio.core.designsystem.theme.preset.PineInkPreset
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
@@ -50,7 +51,7 @@ class TextColorsTest {
 
     @Test
     fun `全量内置预设明暗两套角色映射直通且关键文字对比度达标`() {
-        val presets = listOf(ClaudePreset, MacaronPreset, PineInkPreset, InkstonePreset)
+        val presets = listOf(ClaudePreset, HolstPreset, PineInkPreset, InkstonePreset, IndigoPreset)
         assertEquals(presets.map { it.id }, PresetThemes.map { it.id })
         presets.forEach { preset ->
             assertRoles(preset.standardLight, lightExtendColors())

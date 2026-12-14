@@ -65,7 +65,7 @@ class SettingsDataStore(
             colorMode = prefs[keyColorMode]
                 ?.let { runCatching { ColorMode.valueOf(it) }.getOrNull() }
                 ?: ColorMode.System,
-            themeId = prefs[themeIdKey] ?: ThemeSettings.DEFAULT_THEME_ID,
+            themeId = ThemeSettings.normalizeThemeId(prefs[themeIdKey]),
             dynamicColor = prefs[keyDynamicColor] ?: false,
             customThemes = runCatching { customThemeStore.read(prefs) }.getOrDefault(emptyList()),
         )

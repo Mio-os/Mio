@@ -23,9 +23,10 @@
 
     <!-- 预设主题名称 -->
     <string name="theme_name_claude">Claude</string>
-    <string name="theme_name_macaron">马卡龙</string>
+    <string name="theme_name_holst">暮紫</string>
     <string name="theme_name_pine_ink">松烟绿</string>
     <string name="theme_name_inkstone">墨岩</string>
+    <string name="theme_name_indigo">靛蓝</string>
 
     <!-- 预设字体名称 -->
     <string name="font_name_default">系统默认</string>
