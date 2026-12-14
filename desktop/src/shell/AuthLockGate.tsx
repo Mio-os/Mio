@@ -5,7 +5,6 @@ import {
   AppIcons,
   Button,
   Checkbox,
-  resolveFaviconUrl,
   resolveGradientPreset,
   Surface,
   TextInput,
@@ -76,6 +75,30 @@ function LockScreenThemeBackdrop() {
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * 满幅默认用户头像（未上传真实头像时使用：人像剪影贴合圆形底弧铺满，绝不用小图标留大片空白）。
+ */
+function DefaultUserPortraitAvatar({ className = "h-full w-full" }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 200 200"
+      aria-hidden="true"
+      className={`${className} block select-none`}
+    >
+      <circle
+        cx="100"
+        cy="78"
+        r="37"
+        style={{ fill: "color-mix(in srgb, var(--mio-text) 24%, var(--mio-accent-soft) 76%)" }}
+      />
+      <path
+        d="M18 212 C24 146, 58 122, 100 122 C142 122, 176 146, 182 212 Z"
+        style={{ fill: "color-mix(in srgb, var(--mio-text) 20%, var(--mio-accent-soft) 80%)" }}
+      />
+    </svg>
   );
 }
 
@@ -244,28 +267,21 @@ export function AuthLockGate({ children }: AuthLockGateProps) {
               className="h-full w-full select-none object-cover"
             />
           ) : (
-            <div className="flex h-full w-full flex-col items-center justify-center gap-2">
-              <img
-                src={resolveFaviconUrl()}
-                alt="Mio"
-                draggable={false}
-                className="h-20 w-20 select-none opacity-90 drop-shadow-sm"
-              />
-            </div>
+            <DefaultUserPortraitAvatar />
           )}
         </div>
 
-        <div className="mt-5 flex w-full flex-1 flex-col items-center px-3 text-center">
-          <span className="max-w-full truncate text-[10.5px] font-medium uppercase tracking-[0.16em] text-[var(--mio-text-muted)]">
+        <div className="mt-5 flex w-full flex-1 flex-col items-center px-2 text-center">
+          <span className="max-w-full truncate text-[10px] font-medium uppercase tracking-[0.15em] text-[var(--mio-text-muted)]">
             {nodeName}
           </span>
-          <h1 className="mt-1.5 max-w-full truncate text-[30px] font-light leading-tight tracking-[-0.025em] text-[var(--mio-text)]">
+          <h1 className="mt-1.5 max-w-full truncate text-[26px] font-light leading-tight tracking-[-0.025em] text-[var(--mio-text)]">
             {displayName}
           </h1>
-          <p className="mt-2 font-mono text-[12px] text-[var(--mio-text-muted)]">{clockLabel}</p>
+          <p className="mt-2 font-mono text-[11.5px] text-[var(--mio-text-muted)]">{clockLabel}</p>
         </div>
 
-        <div className="mt-6 flex flex-col items-center gap-2.5">
+        <div className="mt-5 flex flex-col items-center gap-2">
           <button
             type="button"
             data-testid="lock-open-login-btn"
@@ -278,8 +294,8 @@ export function AuthLockGate({ children }: AuthLockGateProps) {
             <AppIcons.Lock className="h-3.5 w-3.5" />
             <span>登录</span>
           </button>
-          <span className="text-[11px] text-[var(--mio-text-muted)]/85">
-            受口令保护 · 安全 Cookie 会话
+          <span className="text-[10.5px] text-[var(--mio-text-muted)]/75">
+            安全锁屏
           </span>
         </div>
       </section>
@@ -311,11 +327,7 @@ export function AuthLockGate({ children }: AuthLockGateProps) {
                       className="h-full w-full object-cover"
                     />
                   ) : (
-                    <img
-                      src={resolveFaviconUrl()}
-                      alt="Mio"
-                      className="h-6 w-6 opacity-90"
-                    />
+                    <DefaultUserPortraitAvatar />
                   )}
                 </div>
                 <div className="min-w-0">
