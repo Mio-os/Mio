@@ -54,8 +54,8 @@ import java.util.Base64
 class BotV4UnifiedSignalUpgradeTest {
 
     private fun locateZip(name: String): File = listOf(
-        File("design/插件样例/$name"),
-        File("../../design/插件样例/$name"),
+        File("examples/plugins/$name"),
+        File("../../examples/plugins/$name"),
     ).firstOrNull(File::isFile) ?: error("找不到打包产物 $name")
 
     @Test

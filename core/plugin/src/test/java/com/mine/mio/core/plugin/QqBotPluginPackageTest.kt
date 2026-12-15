@@ -39,14 +39,14 @@ import org.junit.jupiter.api.Test
 import java.io.File
 import java.nio.file.Files
 
-// 验证打包产物 design/插件样例/qq_bot.zip (v2.2.1) 全链路闭环：
+// 验证打包产物 examples/plugins/qq_bot.zip (v2.2.1) 全链路闭环：
 // Gateway 握手 → 纯图/图文收发 → R2 URL 与本地分片回发图片(msg_type=7) → 好友/群生命周期事件 → 断线 Resume。
 class QqBotPluginPackageTest {
 
     private fun locateZip(): File {
         val candidates = listOf(
-            File("design/插件样例/qq_bot.zip"),
-            File("../../design/插件样例/qq_bot.zip"),
+            File("examples/plugins/qq_bot.zip"),
+            File("../../examples/plugins/qq_bot.zip"),
         )
         return candidates.firstOrNull { it.isFile }
             ?: error("找不到打包产物 qq_bot.zip，当前工作目录：${File(".").absolutePath}")

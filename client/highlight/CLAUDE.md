@@ -1,7 +1,7 @@
 # client:highlight — 模块铁律（进入本目录自动加载）
 
 > 代码语法高亮引擎：**自研轻量词法扫描器**（2026-10-05 起零 vendored 代码；前身的 vendored
-> 移植链与退役登记 = 本目录 `NOTICE.md` ②）。模块详述 = `design/claude/architecture.md`。
+> 移植链与退役登记 = 本目录 `NOTICE.md` ②）。模块详述 = `docs/guides/architecture-rules.md`。
 
 1. **包名统一铁律**：本模块全部源码一律 `com.mine.mio.core.highlight.*`
    （子包 `…highlight.core` = 规则模型与引擎，`…highlight.languages` = 语言定义与注册表）。
@@ -34,8 +34,7 @@
    的注册区加一行 `register(XXX)`——引擎与规则模型对语言一无所知，其余什么都不用动。
    注册顺序**无关**（没有自动检测）。模板串 / f-string 内文这类「内部语法」不进注册表，
    登记在同一文件的 `internalSyntaxes` 表。
-6. **行数规范**：本模块全部文件受常规行数门约束（详版 → `design/claude/ui-rules.md` §3.3；自研模块无豁免——vendored 时代的豁免
-   随树退役，`ops.md` §4 豁免名册已同步删除本模块条目）。
+6. **行数规范**：本模块全部文件受常规行数门约束（详版 → `docs/guides/ops-and-build.md`；自研模块无豁免）。
 7. **退化是预期基线，不是 bug**：现收录 16 门语言（15 门通用编程语言 + 专供抓包的 `sse`）+ 若干有意取舍（JS 正则字面量不着色等）。行状态机模式下，流式未闭合跨行注释/多行串/模板串/`<script>`/`<style>` 可实时着色；全量 `highlight()` 兼容入口保持原 golden 行为。
 8. **回归门**：`./gradlew :client:highlight:test`（30 例：原 25 例 golden/并发/前缀契约 + `LineHighlightEngineTest` 5 例行状态机/跨行/增量复用/SSE/性能）。动引擎或语言文件后必须跑；消费侧回归 `:client:contentui:testDebugUnitTest`、`:client:editor:testDebugUnitTest`、`:feature:netcapture:testDebugUnitTest` 与 `:feature:chat:testDebugUnitTest`。
 9. 消费方 = `client:contentui`（主聊天 / 轨迹 / 工具结果 / 富内容 / 全屏查看器）+ `client:editor`（高级文本编辑器可见块着色）+ `feature:netcapture`（网络抓包 SSE/JSON 原始查看器）。

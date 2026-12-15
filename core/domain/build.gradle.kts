@@ -46,6 +46,6 @@ tasks.register<Test>("derive") {
     testLogging { showStandardStreams = true }
     outputs.upToDateWhen { false }
     val caseDir = (findProperty("deriveDir") as? String)?.let { file(it) }
-        ?: rootProject.projectDir.resolve("design/testcases/pipeline")
+        ?: rootProject.projectDir.resolve("docs/plans/pipeline")
     systemProperty("derive.dir", caseDir.absolutePath)
 }

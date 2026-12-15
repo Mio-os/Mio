@@ -73,8 +73,8 @@ class RemotePluginCloudE2eTest {
             assertTrue("search_tools" in serverToolNames)
 
             // 2. Upload real qq_bot.zip through RemotePluginStore -> Server -> ManagedNodeRuntime precheck.
-            val qqZipFile = File("../design/插件样例/qq_bot.zip").takeIf { it.isFile }
-                ?: File("design/插件样例/qq_bot.zip").takeIf { it.isFile }
+            val qqZipFile = File("../examples/plugins/qq_bot.zip").takeIf { it.isFile }
+                ?: File("examples/plugins/qq_bot.zip").takeIf { it.isFile }
             val qqZipBytes = qqZipFile?.readBytes() ?: buildMinimalBotPluginZip("qq_bot_e2e")
             val staged = plugins.stageFromZip(qqZipBytes)
             val manifest = plugins.installFrom(

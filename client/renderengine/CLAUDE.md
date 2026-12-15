@@ -1,6 +1,6 @@
 # client:renderengine — 模块铁律（进入本目录自动加载）
 
-> 渲染引擎：vendored markdown + 公式适配层。权威溯源/改动清单/rebase 流程 = 本目录 `NOTICE.md`；模块详述 = `design/claude/architecture.md` §8。
+> 渲染引擎：vendored markdown + 公式适配层。权威溯源/改动清单/rebase 流程 = 本目录 `NOTICE.md`；架构边界 = `docs/guides/architecture-rules.md`。
 
 1. **包名分界铁律**：`org.intellij.markdown.*` = vendored 外来源码（JetBrains/markdown，固定基线以 NOTICE.md 为准，可对上游 rebase）；`com.mine.mio.core.renderengine` = 自研适配层。**自研代码禁止混进原包名树，vendored 代码禁止改原包名。**
 2. vendored 树内一切改动必须带 `[Mio patch]` / `[Mio vendored]` 行内标记。

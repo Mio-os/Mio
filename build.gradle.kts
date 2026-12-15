@@ -95,14 +95,14 @@ subprojects {
 }
 
 /**
- * 行数门**机械校验**（规则权威 = `design/claude/ui-rules.md` §3.3；豁免名册 = `design/claude/ops.md` §4.1）。
+ * 行数门**机械校验**（规则权威 = `docs/guides/ops-and-build.md`）。
  *
  * 统计原始总行数，按源码目录区分生产与测试并分两档处理：
  * - **硬门（超即构建失败）**：生产 `.kt` **600** 行（含 `XxxScreen.kt`）；测试目录 `.kt` **800** 行；
  * - **提醒（超出需审查，只告警不阻断）**：生产 `.kt` **400** 行、`XxxScreen.kt` **250** 行（不重复告警）。
  * 单函数 / Composable 60 行同为审查提醒，需解析函数体、不做机械判定（保持任务无依赖、可裸跑）。
  *
- * 扫描面 = `app/`、`feature/`、`core/` 三个代码区（跳过 `build/`、`.gradle/`；`design/` 不进编译面故不扫）。
+ * 扫描面 = `app/`、`feature/`、`core/` 三个代码区（跳过 `build/`、`.gradle/`；`docs/` 不进编译面故不扫）。
  * 测试识别 = 按源码目录（`src/test*`、`src/androidTest*` 及 `app/baselineprofile/`），不按文件名。
  * 豁免 = ops.md §4.1 名册（renderengine vendored 原包名树、MCU 色彩移植树整树）。
  *
@@ -209,7 +209,7 @@ tasks.register("lineGate") {
 }
 
 /**
- * 浮层收口**机械校验**（规则权威 = `design/claude/ui-rules.md` §3.12「浮层语义」）。
+ * 浮层收口**机械校验**（规则权威 = `docs/guides/ui-rules.md`）。
  *
  * 判据：任何一处 `DropdownMenu(` 都必须与 `AppPopover` 出现在同一文件里 —— 菜单只负责面板外观，
  * 开合/无焦点/拦截层/返回键归属四件事必须挂在收口件上（2026-11-13「只开不收」事故的根因就是漏掉这层）。
@@ -340,6 +340,20 @@ tasks.register("architectureBoundaryGate") {
     dependsOn("agentBoundaryGate")
 }
 
+val pyExe = if (System.getProperty("os.name").lowercase().contains("win")) "python" else "python3"
+
+tasks.register<Exec>("docGate") {
+    group = "verification"
+    description = "权威文档门禁：目录洁净、标准头、索引覆盖与源码锚点零断链（tools/check_docs_and_contracts.py --docs）"
+    commandLine(pyExe, rootProject.file("tools/check_docs_and_contracts.py").absolutePath, "--docs")
+}
+
+tasks.register<Exec>("contractGate") {
+    group = "verification"
+    description = "跨端协议契约门禁：机械校验 Rust / Kotlin / Desktop 能力词典、SSE 作用域与线协议枚举一致性"
+    commandLine(pyExe, rootProject.file("tools/check_docs_and_contracts.py").absolutePath, "--contracts")
+}
+
 /**
  * 质量门（P1-3）：一条命令跑完 `lineGate` + **全模块 lint** + **全模块单测**。
  *
@@ -366,6 +380,8 @@ gradle.projectsEvaluated {
         dependsOn("lineGate")
         dependsOn("popoverGate")
         dependsOn("agentBoundaryGate")
+        dependsOn("docGate")
+        dependsOn("contractGate")
         dependsOn(lintTasks)
         dependsOn(testTasks)
     }

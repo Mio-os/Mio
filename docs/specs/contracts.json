@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "protocolVersion": 1,
+  "apiPrefix": "/api/v1",
+  "protocolHeader": "X-Mio-Protocol",
+  "nodeCapabilities": {
+    "core": [
+      "core.chat",
+      "workenv",
+      "knowledge",
+      "memory",
+      "skills",
+      "plugins",
+      "automation",
+      "media",
+      "stats",
+      "web_search",
+      "voice",
+      "creation",
+      "observability.flow"
+    ],
+    "platform": [
+      "browser",
+      "mobile",
+      "device",
+      "workenv.proot",
+      "local_audio",
+      "sandbox"
+    ]
+  },
+  "invalidateScopes": [
+    "all",
+    "providers",
+    "models",
+    "assistants",
+    "sessions",
+    "messages",
+    "config",
+    "selection",
+    "workenv",
+    "workspace",
+    "knowledge",
+    "memory",
+    "presets",
+    "regex",
+    "skills",
+    "mcp",
+    "automations",
+    "automation_deliveries",
+    "plugins",
+    "media",
+    "tools",
+    "web_search",
+    "linux_env",
+    "net_log",
+    "voice",
+    "image_gen",
+    "video_gen",
+    "background_jobs",
+    "active_automations",
+    "user_profile",
+    "mcp_runtime",
+    "tool_catalog"
+  ],
+  "errorCodes": [
+    "UNAUTHORIZED",
+    "NOT_FOUND",
+    "BAD_REQUEST",
+    "CONFLICT",
+    "NOT_IMPLEMENTED",
+    "INTERNAL_ERROR"
+  ],
+  "wireEnums": {
+    "sandboxMode": ["off", "strict"],
+    "sandboxNetwork": ["inherit", "deny"],
+    "sandboxBackend": [
+      "windows-appcontainer",
+      "windows-low-il",
+      "linux-bwrap",
+      "linux-landlock",
+      "macos-seatbelt",
+      "android-proot"
+    ],
+    "backgroundJobState": ["running", "finished", "failed", "cancelled"],
+    "sessionStorageAccess": ["NONE", "SHARED", "SHARED_UNAVAILABLE"],
+    "toolApproval": ["ALLOW", "ASK", "DENY"],
+    "terminalKind": ["COMPLETED", "FAILED", "CANCELLED", "INTERRUPTED"],
+    "runSource": ["USER", "SCHEDULE", "JOB", "SUBAGENT", "EXTERNAL", "GOAL", "MEMORY"]
+  }
+}
