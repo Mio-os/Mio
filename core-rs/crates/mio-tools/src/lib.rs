@@ -49,7 +49,8 @@ pub use mcp::{
 };
 pub use patch_git::{apply_unified_patch_atomic, export_workspace_zip, WorkEnvApplyPatchTool};
 pub use platform::{
-    BrowserBackend, BrowserSessionStatus, BrowserTabInfo, JsSandboxBackend, PlatformAdapters,
+    BrowserBackend, BrowserSessionStatus, BrowserTabInfo, JsSandboxBackend, LinuxEnvBackend,
+    PlatformAdapters,
 };
 pub use process::{ProcessManager, ProcessStatus, WorkEnvProcessTool, WorkEnvShellTool};
 pub use registry::{

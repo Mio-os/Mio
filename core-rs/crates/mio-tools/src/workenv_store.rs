@@ -136,6 +136,10 @@ impl WorkEnvStore {
     }
 
     pub fn create(&self, name: &str) -> Result<WorkEnv, String> {
+        self.create_with_kind(name, WorkEnvKind::HostSandbox)
+    }
+
+    pub fn create_with_kind(&self, name: &str, kind: WorkEnvKind) -> Result<WorkEnv, String> {
         let clean = name.trim();
         let display = if clean.is_empty() { "新工作环境" } else { clean };
         let id = Uuid::new_v4().to_string();
@@ -151,7 +155,7 @@ impl WorkEnvStore {
             updated_at: now,
             ext_global: true,
             ext_native_shell: true,
-            kind: WorkEnvKind::HostSandbox,
+            kind,
             host_path: String::new(),
         };
         write_meta_atomic(&env_dir.join("meta.json"), &meta)?;

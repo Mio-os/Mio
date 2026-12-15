@@ -160,6 +160,24 @@ pub trait JsSandboxBackend: Send + Sync {
     ) -> Result<String, String>;
 }
 
+/// 可选宿主机 Linux/PRoot 容器生命周期管理插座（Android 端注入真实 `LinuxEnvRepository`，桌面与无头服务端保持 `None` 返回 501）。
+#[async_trait]
+pub trait LinuxEnvBackend: Send + Sync {
+    /// 宿主机真实工作环境能力（如 Android PRoot、ripgrep、toybox、supportsContainer）。
+    fn workenv_capability(&self) -> Option<mio_model::WorkEnvCapability> {
+        None
+    }
+
+    async fn snapshot(&self, env_ids: &[String]) -> Result<mio_model::LinuxEnvSnapshotDto, String>;
+    async fn install(&self, env_id: &str, url: &str) -> Result<Option<String>, String>;
+    async fn start_install(&self, env_id: &str, url: &str) -> Result<bool, String>;
+    async fn reinstall(&self, env_id: &str, url: &str) -> Result<Option<String>, String>;
+    async fn uninstall(&self, env_id: &str) -> Result<Option<String>, String>;
+    async fn image_info(&self, env_id: &str) -> Result<Option<Value>, String>;
+    async fn container_path(&self, env_id: &str) -> Result<String, String>;
+    async fn clear_install_failure(&self, env_id: &str) -> Result<(), String>;
+}
+
 /// 启动时由发行壳一次性注入的平台适配插头包。
 #[derive(Clone, Default)]
 pub struct PlatformAdapters {
@@ -168,6 +186,7 @@ pub struct PlatformAdapters {
     pub device: Option<Arc<dyn DeviceBackend>>,
     pub js_sandbox: Option<Arc<dyn JsSandboxBackend>>,
     pub sandbox_executor: Option<Arc<dyn SandboxExecutor>>,
+    pub linux_env: Option<Arc<dyn LinuxEnvBackend>>,
     pub extra_tools: Vec<Arc<dyn Tool>>,
     pub extra_capabilities: Vec<String>,
 }

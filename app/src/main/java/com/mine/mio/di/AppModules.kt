@@ -119,6 +119,8 @@ val appModule = module {
                     req = req,
                 )
             },
+            linuxEnvProvider = { koin.get<com.mine.mio.core.workenv.WorkEnvEngine>().linuxEnv },
+            workenvCapabilityDetailProvider = { koin.get<com.mine.mio.core.workenv.WorkEnvEngine>().probe.get() },
         )
     }
     // 后台流体云（Android 16 原生 Live Updates + 就地工具审批，聊天与桌宠统一覆盖）

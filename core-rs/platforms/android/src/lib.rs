@@ -10,9 +10,11 @@
 //! 非 Android 宿主机同样完整编译本 crate 并运行全套 Mock 单元测试，确保协议零漂移。
 
 mod device_bridge;
+mod linux_env_bridge;
 mod sandbox_bridge;
 
 pub use device_bridge::AndroidDeviceBridge;
+pub use linux_env_bridge::AndroidLinuxEnvBridge;
 pub use sandbox_bridge::AndroidProotSandboxExecutor;
 
 use async_trait::async_trait;
@@ -375,12 +377,19 @@ pub fn android_adapters(dispatcher: Arc<dyn AndroidBridgeDispatcher>) -> Platfor
             extra_capabilities.push(cap);
         }
     }
+    let linux_env: Option<Arc<dyn mio_tools::LinuxEnvBackend>> =
+        if AndroidLinuxEnvBridge::is_available(dispatcher.as_ref()) {
+            Some(Arc::new(AndroidLinuxEnvBridge::new(Arc::clone(&dispatcher))))
+        } else {
+            None
+        };
     PlatformAdapters {
         platform_name: "android".to_string(),
         browser: Some(Arc::new(AndroidBrowserBridge::new(Arc::clone(&dispatcher)))),
         device: Some(device_bridge),
         js_sandbox: Some(Arc::new(AndroidJsSandboxBridge::new(dispatcher))),
         sandbox_executor: Some(sandbox_exec),
+        linux_env,
         extra_tools: Vec::new(),
         extra_capabilities,
     }
@@ -436,6 +445,26 @@ mod tests {
                 ("device", "dump_ui") => json!("<hierarchy><node text=\"OK\"/></hierarchy>"),
                 ("sandbox", "invoke") => json!(format!("v8:{}", v["handler"].as_str().unwrap_or(""))),
                 ("workenv", "capabilities") => json!(["workenv.proot"]),
+                ("workenv", "capability_detail") => json!({
+                    "abi": "arm64-v8a",
+                    "ripgrep": true,
+                    "toybox": true,
+                    "detail": "Android PRoot",
+                    "proot": true,
+                    "rootfsStatus": "Alpine 3.21（按工作环境安装）",
+                    "osName": "Android",
+                    "shellName": "/system/bin/sh",
+                    "supportsContainer": true
+                }),
+                ("linux_env", "available") => json!(true),
+                ("linux_env", "snapshot") => json!({
+                    "defaultContainerUrl": "https://example.invalid/rootfs.tar.gz",
+                    "statuses": { "env-1": { "type": "not_installed" } },
+                    "installFailures": {}
+                }),
+                ("linux_env", "start_install") => json!(true),
+                ("linux_env", "container_path") => json!("/data/user/0/com.mine.mio/files/workenv/envs/env-1/rootfs"),
+                ("linux_env", "clear_failure") => json!(true),
                 ("workenv", "proot_launch_spec") => {
                     let strict = v["sandboxStrict"].as_bool().unwrap_or(false);
                     if v["workenvId"].as_str() == Some("missing-env") {
@@ -517,5 +546,18 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(js, "v8:runTool");
+
+        let le = adapters
+            .linux_env
+            .as_ref()
+            .expect("android linux_env bridge attached");
+        let cap = le.workenv_capability().expect("android workenv capability detail");
+        assert!(cap.supports_container);
+        assert!(cap.proot);
+        assert_eq!(cap.os_name, "Android");
+        let snap = le.snapshot(&["env-1".to_string()]).await.unwrap();
+        assert_eq!(snap.statuses["env-1"]["type"], "not_installed");
+        assert!(le.start_install("env-1", "").await.unwrap());
+        assert!(le.container_path("env-1").await.unwrap().ends_with("rootfs"));
     }
 }
