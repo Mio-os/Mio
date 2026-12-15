@@ -110,11 +110,11 @@ class AndroidRustHostBridgeTest {
     fun `browser eval_js unwraps JSON result cleanly without double escaping and surfaces errors`() {
         val responses = ArrayDeque<JsonObject>(
             listOf(
-                // JS boolean `true` -> JSON.stringify(true) == "true"
-                buildJsonObject { put("status", "ok"); put("result", "true") },
+                // Real BrowserInteractiveOps.evalJs returns status = "ready"
+                buildJsonObject { put("status", "ready"); put("result", "true") },
                 // JS string '{"ok":true,"selector":"#q"}' -> JSON.stringify(str) == "\"{\\\"ok\\\":true,\\\"selector\\\":\\\"#q\\\"}\""
-                buildJsonObject { put("status", "ok"); put("result", "\"{\\\"ok\\\":true,\\\"selector\\\":\\\"#q\\\"}\"") },
-                // JS empty string "" -> JSON.stringify("") == "\"\""
+                buildJsonObject { put("status", "ready"); put("result", "\"{\\\"ok\\\":true,\\\"selector\\\":\\\"#q\\\"}\"") },
+                // Legacy/mock status = "ok" still accepted
                 buildJsonObject { put("status", "ok"); put("result", "\"\"") },
                 // JS error status
                 buildJsonObject { put("status", "eval_error"); put("error", "ReferenceError: x is not defined") },
@@ -184,24 +184,126 @@ class AndroidRustHostBridgeTest {
     }
 
     @Test
-    fun `browser screenshot strips file scheme URI and decodes real image bytes`(@TempDir tempDir: File) {
-        val shotFile = File(tempDir, "webview shot.png")
-        val pngBytes = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 1, 2, 3, 4)
-        shotFile.writeBytes(pngBytes)
+    fun `browser screenshot strips file scheme URI, forwards options, and detects real image ext`(@TempDir tempDir: File) {
+        val shotFile = File(tempDir, "webview shot.jpg")
+        val jpgBytes = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 1, 2, 3, 4)
+        shotFile.writeBytes(jpgBytes)
         val fileUri = shotFile.toURI().toString() // file:/... with %20
+        var seenGrid = false
+        var seenNumbers = false
+        var seenQuality = 0
         val bridge = AndroidRustHostBridge(
             browserProvider = {
                 object : FakeBrowserBackend() {
-                    override suspend fun captureScreenshot(sessionId: String, grid: Boolean, numbers: Boolean, quality: Int): Pair<JsonObject, String?> =
-                        buildJsonObject { put("status", "ready") } to fileUri
+                    override suspend fun captureScreenshot(sessionId: String, grid: Boolean, numbers: Boolean, quality: Int): Pair<JsonObject, String?> {
+                        seenGrid = grid
+                        seenNumbers = numbers
+                        seenQuality = quality
+                        return buildJsonObject { put("status", "ready") } to fileUri
+                    }
                 }
             },
         )
 
-        val resp = json.parseToJsonElement(bridge.dispatch("browser", "screenshot", "{}")).jsonObject
+        val resp = json.parseToJsonElement(
+            bridge.dispatch("browser", "screenshot", """{"grid":true,"numbers":true,"quality":65}"""),
+        ).jsonObject
         assertTrue(resp["ok"]!!.jsonPrimitive.boolean, "Screenshot failed: $resp")
-        val decoded = Base64.getDecoder().decode(resp["data"]!!.jsonPrimitive.content)
-        assertArrayEquals(pngBytes, decoded)
+        val data = resp["data"]!!.jsonObject
+        assertEquals("jpg", data["ext"]!!.jsonPrimitive.content)
+        val decoded = Base64.getDecoder().decode(data["base64"]!!.jsonPrimitive.content)
+        assertArrayEquals(jpgBytes, decoded)
+        assertTrue(seenGrid)
+        assertTrue(seenNumbers)
+        assertEquals(65, seenQuality)
+    }
+
+    @Test
+    fun `browser snapshot returns outcome text instead of url, tracks real tabId, and bridges handoff and cookies`() {
+        var closedTabId: String? = null
+        var handoffReason: String? = null
+        var readShouldFail = false
+        val bridge = AndroidRustHostBridge(
+            browserProvider = {
+                object : FakeBrowserBackend() {
+                    override suspend fun sessionStart(sessionId: String, rawUrl: String?, desktop: Boolean?, reveal: Boolean): JsonObject =
+                        buildJsonObject {
+                            put("status", "ready")
+                            put("active_tab_id", "tab-2")
+                            put("url", rawUrl ?: "about:blank")
+                            put("title", "Demo Page")
+                        }
+
+                    override suspend fun tabsList(): JsonObject = buildJsonObject {
+                        put(
+                            "tabs",
+                            kotlinx.serialization.json.buildJsonArray {
+                                add(buildJsonObject { put("tab_id", "tab-1"); put("active", false); put("url", "https://a.test") })
+                                add(buildJsonObject { put("tab_id", "tab-2"); put("active", true); put("url", "https://b.test") })
+                            },
+                        )
+                    }
+
+                    override suspend fun readPageContent(sessionId: String, request: BrowserReadRequest): Pair<String, BrowserReadOutcome> =
+                        if (readShouldFail) {
+                            "" to BrowserReadOutcome.Fail("needs_foreground", "needs_foreground")
+                        } else {
+                            "https://b.test" to BrowserReadOutcome.Ok("# Real Markdown Body", 19, false)
+                        }
+
+                    override suspend fun tabClose(tabId: String): JsonObject {
+                        closedTabId = tabId
+                        return buildJsonObject { put("status", "ready") }
+                    }
+
+                    override suspend fun handoff(sessionId: String, reason: String, kind: String): JsonObject {
+                        handoffReason = "$kind:$reason"
+                        return buildJsonObject {
+                            put("status", "handoff_requested")
+                            put("kind", kind)
+                            put("reason", reason)
+                            put("visible", true)
+                        }
+                    }
+
+                    override suspend fun cookies(sessionId: String, action: String, domain: String?): JsonObject =
+                        buildJsonObject {
+                            put("status", "ready")
+                            put("domain", domain ?: "b.test")
+                            put("count", 2)
+                        }
+                }
+            },
+        )
+
+        val started = json.parseToJsonElement(bridge.dispatch("browser", "start", """{"url":"https://b.test"}""")).jsonObject
+        assertTrue(started["ok"]!!.jsonPrimitive.boolean)
+        assertEquals("tab-2", started["data"]!!.jsonObject["tabId"]!!.jsonPrimitive.content)
+
+        val snap = json.parseToJsonElement(bridge.dispatch("browser", "snapshot", "{}")).jsonObject
+        assertTrue(snap["ok"]!!.jsonPrimitive.boolean)
+        assertEquals("# Real Markdown Body", snap["data"]!!.jsonPrimitive.content)
+
+        readShouldFail = true
+        val snapErr = json.parseToJsonElement(bridge.dispatch("browser", "snapshot", "{}")).jsonObject
+        assertFalse(snapErr["ok"]!!.jsonPrimitive.boolean)
+        assertTrue(snapErr["error"]!!.jsonPrimitive.content.contains("needs_foreground"))
+
+        val handoff = json.parseToJsonElement(
+            bridge.dispatch("browser", "handoff", """{"reason":"请完成登录","kind":"login"}"""),
+        ).jsonObject
+        assertTrue(handoff["ok"]!!.jsonPrimitive.boolean)
+        assertEquals("login:请完成登录", handoffReason)
+
+        val cookies = json.parseToJsonElement(
+            bridge.dispatch("browser", "cookies", """{"action":"list","domain":"b.test"}"""),
+        ).jsonObject
+        assertTrue(cookies["ok"]!!.jsonPrimitive.boolean)
+        assertEquals("b.test", cookies["data"]!!.jsonObject["domain"]!!.jsonPrimitive.content)
+
+        val closeActive = json.parseToJsonElement(bridge.dispatch("browser", "close", """{"tabId":"active"}""")).jsonObject
+        assertTrue(closeActive["ok"]!!.jsonPrimitive.boolean)
+        assertEquals("tab-2", closedTabId)
     }
 
     @Test

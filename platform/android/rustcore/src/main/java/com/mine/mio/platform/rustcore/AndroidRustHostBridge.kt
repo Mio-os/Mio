@@ -1,27 +1,16 @@
 package com.mine.mio.platform.rustcore
 
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.annotation.Keep
 import com.mine.mio.core.browser.BrowserBackend
-import com.mine.mio.core.browser.BrowserHistoryAction
-import com.mine.mio.core.browser.BrowserReadRequest
 import com.mine.mio.core.device.DeviceBackend
 import com.mine.mio.core.device.DeviceOpResult
 import com.mine.mio.core.domain.repository.LinuxEnvRepository
 import com.mine.mio.core.model.WorkEnvCapability
 import com.mine.mio.core.plugin.PluginJsEngine
-import com.mine.mio.core.tools.local.webgrab.WebGrabTextFormat
 import java.io.File
-import java.security.KeyStore
-import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -70,7 +59,7 @@ class AndroidRustHostBridge(
         }
         val data: JsonElement = when (domain) {
             "keystore" -> handleKeystore(op, payload)
-            "browser" -> runBlocking { handleBrowser(op, payload) }
+            "browser" -> runBlocking { AndroidBrowserHostBridge.handleBrowser(op, payload, browserProvider) }
             "device" -> runBlocking { handleDevice(op, payload) }
             "sandbox" -> runBlocking { handleSandbox(op, payload) }
             "workenv" -> runBlocking { handleWorkenv(op, payload) }
@@ -99,165 +88,6 @@ class AndroidRustHostBridge(
         "encrypt_field" -> JsonPrimitive(fieldCipher.encrypt(payload.str("plain")))
         "decrypt_field" -> JsonPrimitive(fieldCipher.decrypt(payload.str("stored")))
         else -> error("未知 keystore 操作：$op")
-    }
-
-    private suspend fun handleBrowser(op: String, payload: JsonObject): JsonElement {
-        val backend = browserProvider()
-        if (op == "available") return JsonPrimitive(backend != null)
-        if (backend == null) error("Android WebView 浏览器后端未注入")
-        val sid = "rust-ffi"
-        return when (op) {
-            "status" -> {
-                val raw = backend.sessionStatus()
-                val tabs = normalizeTabsArray(raw["tabs"] as? JsonArray)
-                buildJsonObject {
-                    put("running", raw["running"]?.jsonPrimitive?.booleanOrNull ?: false)
-                    put("visible", raw["visible"]?.jsonPrimitive?.booleanOrNull ?: false)
-                    put("desktopMode", raw["desktop"]?.jsonPrimitive?.booleanOrNull ?: false)
-                    put("backend", "android-webview")
-                    put("available", true)
-                    put("tabs", tabs)
-                }
-            }
-            "start" -> {
-                val res = backend.sessionStart(
-                    sessionId = sid,
-                    rawUrl = payload.optStr("url"),
-                    desktop = payload.optBool("desktop"),
-                    reveal = payload.optBool("reveal") ?: false,
-                )
-                tabFromJson(res, payload.optStr("url").orEmpty())
-            }
-            "close_session" -> {
-                backend.sessionClose()
-                JsonPrimitive("已关闭 Android WebView 浏览器会话。")
-            }
-            "open" -> {
-                val url = payload.str("url")
-                val res = backend.open(sid, url, newTab = true, desktop = payload.optBool("desktop"), trace = null)
-                tabInfoJson(
-                    id = "active",
-                    title = res.snapshot?.title.orEmpty(),
-                    url = res.url ?: res.snapshot?.url ?: url,
-                    active = true,
-                )
-            }
-            "navigate" -> {
-                val url = payload.str("url")
-                val res = backend.open(sid, url, newTab = false, desktop = payload.optBool("desktop"), trace = null)
-                tabInfoJson(
-                    id = payload.optStr("tabId") ?: "active",
-                    title = res.snapshot?.title.orEmpty(),
-                    url = res.url ?: res.snapshot?.url ?: url,
-                    active = true,
-                )
-            }
-            "snapshot" -> {
-                val (text, _) = backend.readPageContent(
-                    sid,
-                    BrowserReadRequest(
-                        format = WebGrabTextFormat.MARKDOWN,
-                        selector = null,
-                        slice = null,
-                        script = null,
-                        maxChars = 16_000,
-                    ),
-                )
-                JsonPrimitive(text)
-            }
-            "click" -> {
-                val sel = payload.str("selector")
-                val cmd = buildJsonObject {
-                    put("action", "click")
-                    put(
-                        "locator",
-                        buildJsonObject {
-                            put("by", "css")
-                            put("value", sel)
-                        },
-                    )
-                }
-                val res = backend.act(sid, cmd, waitText = "", trace = null)
-                JsonPrimitive(ensureActSucceeded("click", sel, res.status, res.text))
-            }
-            "type_text" -> {
-                val sel = payload.str("selector")
-                val text = payload.str("text")
-                val cmd = buildJsonObject {
-                    put("action", "fill")
-                    put(
-                        "locator",
-                        buildJsonObject {
-                            put("by", "css")
-                            put("value", sel)
-                        },
-                    )
-                    put("value", text)
-                }
-                val res = backend.act(sid, cmd, waitText = "", trace = null)
-                JsonPrimitive(ensureActSucceeded("fill", sel, res.status, res.text))
-            }
-            "scroll" -> {
-                val dy = payload.optInt("deltaY") ?: 480
-                val direction = when {
-                    dy <= -50_000 -> "top"
-                    dy >= 50_000 -> "bottom"
-                    dy >= 0 -> "down"
-                    else -> "up"
-                }
-                val cmd = buildJsonObject {
-                    put("action", "scroll")
-                    put("direction", direction)
-                }
-                val res = backend.act(sid, cmd, waitText = "", trace = null)
-                JsonPrimitive(ensureActSucceeded("scroll", direction, res.status, res.text))
-            }
-            "eval_js" -> {
-                val res = backend.evalJs(sid, payload.str("script"), timeoutMs = 15_000L)
-                val status = res.optStr("status").orEmpty()
-                if (status.isNotEmpty() && status != "ok") {
-                    val detail = res.optStr("error")?.takeIf { it.isNotBlank() } ?: status
-                    error("页面脚本执行失败（$status）：$detail")
-                }
-                val raw = res["value"] ?: res["result"]
-                JsonPrimitive(unwrapEvalJsResult(raw))
-            }
-            "screenshot" -> {
-                val (meta, rawPath) = backend.captureScreenshot(sid, grid = false, numbers = false, quality = 80)
-                val filePath = rawPath?.let(::stripFileScheme)
-                val file = filePath?.let(::File)?.takeIf { it.isFile }
-                    ?: run {
-                        val status = meta.optStr("status")?.takeIf { it.isNotBlank() }
-                        val hint = when (status) {
-                            "needs_visible_page" -> "（needs_visible_page：请先调用 browser_session(action=\"start\", reveal=true) 展开可见页面后再截图）"
-                            null -> ""
-                            else -> "（status=$status）"
-                        }
-                        error("Android WebView 截图失败$hint")
-                    }
-                JsonPrimitive(java.util.Base64.getEncoder().encodeToString(file.readBytes()))
-            }
-            "activate_tab" -> {
-                val tabId = payload.str("tabId")
-                if (tabId.isBlank()) error("缺少 tabId")
-                backend.tabSwitch(tabId)
-                JsonPrimitive("已切换并激活标签页 $tabId。")
-            }
-            "list_tabs" -> {
-                val raw = backend.tabsList()
-                normalizeTabsArray(raw["tabs"] as? JsonArray)
-            }
-            "back" -> {
-                val res = backend.navigate(sid, BrowserHistoryAction.Back, trace = null)
-                JsonPrimitive(res.text ?: res.status)
-            }
-            "close" -> {
-                val tabId = payload.optStr("tabId").orEmpty()
-                if (tabId.isNotBlank()) backend.tabClose(tabId) else backend.sessionClose()
-                JsonPrimitive("已关闭标签页。")
-            }
-            else -> error("未知 browser 操作：$op")
-        }
     }
 
     private suspend fun handleDevice(op: String, payload: JsonObject): JsonElement {
@@ -451,40 +281,6 @@ class AndroidRustHostBridge(
         put("scrollable", h.scrollable)
     }
 
-    private fun normalizeTabsArray(rawTabs: JsonArray?): JsonArray = buildJsonArray {
-        rawTabs?.forEach { elem ->
-            val obj = elem as? JsonObject ?: return@forEach
-            val id = obj["tabId"]?.jsonPrimitive?.content
-                ?: obj["tab_id"]?.jsonPrimitive?.content
-                ?: obj["id"]?.jsonPrimitive?.content
-                ?: return@forEach
-            add(
-                tabInfoJson(
-                    id = id,
-                    title = obj["title"]?.jsonPrimitive?.content.orEmpty(),
-                    url = obj["url"]?.jsonPrimitive?.content.orEmpty(),
-                    active = obj["active"]?.jsonPrimitive?.booleanOrNull ?: false,
-                ),
-            )
-        }
-    }
-
-    private fun tabFromJson(raw: JsonObject, fallbackUrl: String): JsonObject = tabInfoJson(
-        id = raw["tabId"]?.jsonPrimitive?.content
-            ?: raw["tab_id"]?.jsonPrimitive?.content
-            ?: "active",
-        title = raw["title"]?.jsonPrimitive?.content.orEmpty(),
-        url = raw["url"]?.jsonPrimitive?.content ?: fallbackUrl,
-        active = true,
-    )
-
-    private fun tabInfoJson(id: String, title: String, url: String, active: Boolean) = buildJsonObject {
-        put("tabId", id)
-        put("title", title)
-        put("url", url)
-        put("active", active)
-    }
-
     private fun okJson(data: JsonElement): String =
         buildJsonObject {
             put("ok", true)
@@ -508,87 +304,4 @@ class AndroidRustHostBridge(
         this[key]?.takeIf { it !is JsonNull }?.jsonPrimitive?.longOrNull
     private fun JsonObject.optDouble(key: String): Double? =
         this[key]?.takeIf { it !is JsonNull }?.jsonPrimitive?.doubleOrNull
-}
-
-/**
- * 基于 Android Keystore（TEE 硬件托管 AES-256-GCM）保护 Rust `mio-db` 主密钥。
- */
-class AndroidKeystoreProtector(
-    private val keyAlias: String = "mio.rust.master_key.v1",
-) {
-    fun protect(plain: ByteArray): ByteArray {
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
-        return cipher.iv + cipher.doFinal(plain)
-    }
-
-    fun unprotect(blob: ByteArray): ByteArray {
-        require(blob.size > IV_SIZE) { "Android Keystore 密文长度非法" }
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_BITS, blob, 0, IV_SIZE))
-        return cipher.doFinal(blob, IV_SIZE, blob.size - IV_SIZE)
-    }
-
-    private fun getOrCreateKey(): SecretKey {
-        val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        (ks.getKey(keyAlias, null) as? SecretKey)?.let { return it }
-        synchronized(LOCK) {
-            val again = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-            (again.getKey(keyAlias, null) as? SecretKey)?.let { return it }
-            val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
-            gen.init(
-                KeyGenParameterSpec.Builder(
-                    keyAlias,
-                    KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
-                )
-                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                    .setKeySize(256)
-                    .build(),
-            )
-            return gen.generateKey()
-        }
-    }
-
-    private companion object {
-        const val ANDROID_KEYSTORE = "AndroidKeyStore"
-        const val TRANSFORMATION = "AES/GCM/NoPadding"
-        const val IV_SIZE = 12
-        const val TAG_BITS = 128
-        val LOCK = Any()
-    }
-}
-
-interface AndroidFieldCipher {
-    fun encrypt(plain: String): String
-    fun decrypt(stored: String): String
-}
-
-/**
- * 与 Android JVM `KeystoreApiKeyCipher` 100% 字节级互通的字段加解密器：
- * 共用同一把 Android Keystore 硬件密钥别名 `mio.provider.api_key.v1` 与 `enc:v1:<base64(iv12||ct||tag16)>` 格式，
- * 确保 JVM 与 Rust 双向热切时所有 Provider API Key 与 OAuth 令牌无损互通。
- */
-class AndroidSharedKeystoreFieldCipher(
-    private val protector: AndroidKeystoreProtector = AndroidKeystoreProtector(keyAlias = SHARED_KEY_ALIAS),
-) : AndroidFieldCipher {
-    override fun encrypt(plain: String): String {
-        if (plain.isEmpty() || plain.startsWith(PREFIX)) return plain
-        val sealed = protector.protect(plain.toByteArray(Charsets.UTF_8))
-        return PREFIX + Base64.encodeToString(sealed, Base64.NO_WRAP)
-    }
-
-    override fun decrypt(stored: String): String {
-        if (stored.isEmpty()) return ""
-        if (!stored.startsWith(PREFIX)) return stored
-        return runCatching {
-            val raw = Base64.decode(stored.removePrefix(PREFIX), Base64.NO_WRAP)
-            String(protector.unprotect(raw), Charsets.UTF_8)
-        }.getOrDefault("")
-    }
-
-    private companion object {
-        const val PREFIX = "enc:v1:"
-        const val SHARED_KEY_ALIAS = "mio.provider.api_key.v1"
-    }
 }

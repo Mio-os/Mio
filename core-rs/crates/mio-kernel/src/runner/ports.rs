@@ -1,7 +1,10 @@
 //! `AgentPorts` 适配器实现：回合目标解析、提示词组装、工具批执行、插话落盘与终态定稿。
 
 use super::flow_probes::{emit_context_source_probes, ContextProbeInput};
-use super::target::{latest_user_query, read_project_instructions};
+use super::target::{
+    build_tool_image_message, latest_user_query, read_project_instructions, summarize_tool_args,
+    truncate_event_preview,
+};
 use super::{encode_stats_json, now_epoch_ms, ActiveReplyState, TurnSpec};
 use crate::context_view_tools::{ContextViewStore, ToolOutputSpillStore};
 use crate::job_goal_tools::GoalStore;
@@ -301,6 +304,11 @@ impl AgentPorts for DbChatPorts {
         );
         let mut outcomes = Vec::with_capacity(calls.len());
         let mut messages = Vec::with_capacity(calls.len());
+        let mut pending_image_messages: Vec<PromptMessage> = Vec::new();
+        let supports_image_input = self
+            .model
+            .input_modalities
+            .contains(&mio_model::Modality::Image);
         let mut total_result_bytes: i64 = 0;
 
         for call in calls {
@@ -505,7 +513,15 @@ impl AgentPorts for DbChatPorts {
                 call.name.clone(),
                 tool_result.text,
             ));
+            if supports_image_input && !tool_result.model_images.is_empty() {
+                if let Some(img_msg) =
+                    build_tool_image_message(&call.name, tool_result.model_images)
+                {
+                    pending_image_messages.push(img_msg);
+                }
+            }
         }
+        messages.extend(pending_image_messages);
 
         batch_flow.finish_ok(
             Some("工具批执行完成"),
@@ -735,45 +751,4 @@ impl AgentPorts for DbChatPorts {
         self.record_doom_loop(step, nudged_only, reason);
         Ok(())
     }
-}
-
-fn redact_sensitive_json(val: &serde_json::Value) -> serde_json::Value {
-    match val {
-        serde_json::Value::Object(map) => {
-            let mut out = serde_json::Map::with_capacity(map.len());
-            for (k, v) in map {
-                let kl = k.to_ascii_lowercase();
-                let is_secret = kl.contains("apikey")
-                    || kl.contains("api_key")
-                    || kl.contains("token")
-                    || kl.contains("secret")
-                    || kl.contains("password")
-                    || kl.contains("cookie")
-                    || kl.contains("authorization");
-                if is_secret {
-                    out.insert(k.clone(), serde_json::Value::String("***".into()));
-                } else {
-                    out.insert(k.clone(), redact_sensitive_json(v));
-                }
-            }
-            serde_json::Value::Object(out)
-        }
-        serde_json::Value::Array(arr) => {
-            serde_json::Value::Array(arr.iter().map(redact_sensitive_json).collect())
-        }
-        other => other.clone(),
-    }
-}
-
-fn summarize_tool_args(args: &serde_json::Map<String, serde_json::Value>, max_chars: usize) -> String {
-    let sanitized = redact_sensitive_json(&serde_json::Value::Object(args.clone())).to_string();
-    truncate_event_preview(&sanitized, max_chars)
-}
-
-fn truncate_event_preview(raw: &str, max_chars: usize) -> String {
-    let mut out: String = raw.chars().take(max_chars).collect();
-    if raw.chars().count() > max_chars {
-        out.push_str("...");
-    }
-    out
 }

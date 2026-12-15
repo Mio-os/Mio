@@ -623,8 +623,21 @@ pub fn parse_tool_call_result(resp: &Value) -> ToolResult {
         .and_then(Value::as_bool)
         .unwrap_or(false);
     let mut texts = Vec::new();
+    let mut model_images = Vec::new();
     if let Some(content) = resp.get("content").and_then(Value::as_array) {
         for part in content {
+            if part.get("type").and_then(Value::as_str) == Some("image") {
+                if let Some(b64) = part.get("data").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+                    let mime = part
+                        .get("mimeType")
+                        .and_then(Value::as_str)
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or("image/png");
+                    model_images.push(format!("data:{mime};base64,{b64}"));
+                    texts.push(format!("[image: {mime}]"));
+                    continue;
+                }
+            }
             if let Some(t) = part.get("text").and_then(Value::as_str) {
                 texts.push(t.to_string());
             } else {
@@ -640,6 +653,7 @@ pub fn parse_tool_call_result(resp: &Value) -> ToolResult {
         text: texts.join("\n"),
         is_error,
         deliverables: Vec::new(),
+        model_images,
     }
 }
 

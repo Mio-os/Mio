@@ -275,13 +275,109 @@ impl BrowserBackend for AndroidBrowserBridge {
         .await
     }
 
+    async fn handoff(&self, reason: &str, kind: &str) -> Result<Value, String> {
+        call_bridge(
+            &self.dispatcher,
+            "browser",
+            "handoff",
+            json!({ "reason": reason, "kind": kind }),
+        )
+        .await
+    }
+
+    fn supports_native_screenshot_overlay(&self) -> bool {
+        true
+    }
+
     async fn screenshot(&self, tab_id: Option<&str>) -> Result<Vec<u8>, String> {
-        let b64: String =
-            call_bridge(&self.dispatcher, "browser", "screenshot", json!({ "tabId": tab_id }))
-                .await?;
-        base64::engine::general_purpose::STANDARD
+        let (bytes, _) = self.screenshot_captured(tab_id, false, false, None).await?;
+        Ok(bytes)
+    }
+
+    async fn screenshot_with_options(
+        &self,
+        tab_id: Option<&str>,
+        quality: Option<u8>,
+    ) -> Result<(Vec<u8>, &'static str), String> {
+        self.screenshot_captured(tab_id, false, false, quality).await
+    }
+
+    async fn screenshot_captured(
+        &self,
+        tab_id: Option<&str>,
+        grid: bool,
+        numbers: bool,
+        quality: Option<u8>,
+    ) -> Result<(Vec<u8>, &'static str), String> {
+        let val: Value = call_bridge(
+            &self.dispatcher,
+            "browser",
+            "screenshot",
+            json!({
+                "tabId": tab_id,
+                "grid": grid,
+                "numbers": numbers,
+                "quality": quality,
+            }),
+        )
+        .await?;
+        let (b64, hint_ext) = if let Some(s) = val.as_str() {
+            (s.to_string(), None)
+        } else {
+            let b64 = val
+                .get("base64")
+                .and_then(Value::as_str)
+                .ok_or_else(|| "Android browser screenshot missing base64 field".to_string())?
+                .to_string();
+            let ext = val.get("ext").and_then(Value::as_str).map(str::to_string);
+            (b64, ext)
+        };
+        let bytes = base64::engine::general_purpose::STANDARD
             .decode(b64.trim())
-            .map_err(|e| format!("Android browser screenshot base64 decode failed: {e}"))
+            .map_err(|e| format!("Android browser screenshot base64 decode failed: {e}"))?;
+        let ext: &'static str = if bytes.len() >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 {
+            "jpg"
+        } else if bytes.len() >= 8 && &bytes[0..8] == b"\x89PNG\r\n\x1a\n" {
+            "png"
+        } else if hint_ext
+            .as_deref()
+            .is_some_and(|e| e.eq_ignore_ascii_case("jpg") || e.eq_ignore_ascii_case("jpeg"))
+        {
+            "jpg"
+        } else {
+            "png"
+        };
+        Ok((bytes, ext))
+    }
+
+    async fn list_cookies(
+        &self,
+        tab_id: Option<&str>,
+        domain: Option<&str>,
+    ) -> Result<String, String> {
+        let v: Value = call_bridge(
+            &self.dispatcher,
+            "browser",
+            "cookies",
+            json!({ "tabId": tab_id, "action": "list", "domain": domain }),
+        )
+        .await?;
+        Ok(serde_json::to_string_pretty(&v).unwrap_or_else(|_| v.to_string()))
+    }
+
+    async fn clear_cookies(
+        &self,
+        tab_id: Option<&str>,
+        domain: Option<&str>,
+    ) -> Result<String, String> {
+        let v: Value = call_bridge(
+            &self.dispatcher,
+            "browser",
+            "cookies",
+            json!({ "tabId": tab_id, "action": "clear_domain", "domain": domain }),
+        )
+        .await?;
+        Ok(serde_json::to_string_pretty(&v).unwrap_or_else(|_| v.to_string()))
     }
 
     async fn activate_tab(&self, tab_id: &str) -> Result<String, String> {
