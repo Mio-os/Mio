@@ -8,7 +8,9 @@ use crate::browser_helpers::{
     build_observe_js, build_screenshot_overlay_js, SCREENSHOT_OVERLAY_REMOVE_JS,
 };
 use crate::platform::BrowserBackend;
-use crate::registry::{arg_bool, arg_str, arg_usize, resolve_safe_path, Tool, ToolCallContext, ToolResult};
+use crate::registry::{
+    arg_bool, arg_str, opt_positive_usize, resolve_safe_path, Tool, ToolCallContext, ToolResult,
+};
 use crate::web_grab::{apply_script_filter, apply_slice, html_to_markdown, html_to_plain_text};
 use async_trait::async_trait;
 use mio_llm::ToolDefinition;
@@ -405,7 +407,9 @@ impl Tool for BrowserReadTool {
             },
             None => sliced,
         };
-        let max_chars = arg_usize(args, "max_chars").unwrap_or(24_000).clamp(500, 80_000);
+        let max_chars = opt_positive_usize(args, "max_chars")
+            .unwrap_or(24_000)
+            .clamp(500, 80_000);
         let out: String = filtered.chars().take(max_chars).collect();
         ToolResult::ok(out)
     }

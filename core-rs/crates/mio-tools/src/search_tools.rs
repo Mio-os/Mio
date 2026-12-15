@@ -1,7 +1,7 @@
 //! `search_tools`：按关键词、中文二元组或 `select:a,b` 搜索工具池，并将命中工具记入本会话揭示激活集
 //! （1:1 对齐 JVM `SearchToolsTool.kt`：下一轮起正式声明进 `tools` 列表，绝不破坏顶层 KV 缓存前缀）。
 
-use crate::registry::{Tool, ToolCallContext, ToolResult};
+use crate::registry::{opt_positive_usize, Tool, ToolCallContext, ToolResult};
 use crate::reveal::ToolRevealRegistry;
 use async_trait::async_trait;
 use mio_llm::ToolDefinition;
@@ -60,11 +60,12 @@ impl Tool for SearchToolsTool {
             .and_then(Value::as_str)
             .unwrap_or("")
             .trim();
-        let limit = args
-            .get("limit")
-            .and_then(Value::as_u64)
-            .unwrap_or(5)
-            .clamp(1, 10) as usize;
+        if raw_query.is_empty() {
+            return ToolResult::err(
+                "缺少搜索关键词 query（可传工具名、用途，或 select:toolA,toolB）。",
+            );
+        }
+        let limit = opt_positive_usize(args, "limit").unwrap_or(5).clamp(1, 10);
 
         let all = (self.lookup)();
         let lower_q = raw_query.to_ascii_lowercase();
@@ -80,10 +81,6 @@ impl Tool for SearchToolsTool {
                 if wanted.contains(&meta.name.to_ascii_lowercase()) {
                     scored.push((100, meta, def));
                 }
-            }
-        } else if raw_query.is_empty() {
-            for (meta, def) in &all {
-                scored.push((1, meta, def));
             }
         } else {
             for (meta, def) in &all {

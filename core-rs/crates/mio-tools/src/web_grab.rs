@@ -1,5 +1,5 @@
 use crate::platform::WebGrabBackend;
-use crate::registry::{arg_str, arg_usize, Tool, ToolCallContext, ToolResult};
+use crate::registry::{arg_str, opt_positive_usize, Tool, ToolCallContext, ToolResult};
 use async_trait::async_trait;
 use mio_llm::{ToolDefinition, TracedHttpClient, WireLogObserver};
 use mio_model::ToolAccess;
@@ -417,7 +417,7 @@ impl Tool for WebGrabTool {
         if !matches!(format.to_ascii_lowercase().as_str(), "markdown" | "html" | "text") {
             return ToolResult::err(format!("format 只支持 markdown / html / text，收到：{format}"));
         }
-        let max_chars = arg_usize(args, "max_chars").unwrap_or(DEFAULT_MAX_CHARS);
+        let max_chars = opt_positive_usize(args, "max_chars").unwrap_or(DEFAULT_MAX_CHARS);
         let raw = if let Some(ref backend) = self.backend {
             let normalized = normalize_web_url(url)
                 .ok_or_else(|| format!("非法或不支持的网页地址（仅允许 http/https）：{url}"));

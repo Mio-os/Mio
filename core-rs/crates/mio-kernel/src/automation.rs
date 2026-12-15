@@ -15,6 +15,27 @@ pub const MAX_CONCURRENT_AUTOMATIONS: usize = 4;
 /// 每任务/运行错误历史留存上限。
 pub const MAX_AUTOMATION_HISTORY_RECORDS: usize = 200;
 
+/// RAII 自动化并发占位守卫：提交对话前中途出错或提前返回时由 `Drop` 自动归还活跃槽位，
+/// 仅在成功移交至会话运行后调用 `disarm()`。
+pub struct AutomationRunGuard {
+    store: AutomationStore,
+    session_id: Option<String>,
+}
+
+impl AutomationRunGuard {
+    pub fn disarm(&mut self) {
+        self.session_id = None;
+    }
+}
+
+impl Drop for AutomationRunGuard {
+    fn drop(&mut self) {
+        if let Some(sid) = self.session_id.take() {
+            self.store.clear_active_run(&sid);
+        }
+    }
+}
+
 /// 自动化任务持久化仓库（直写 `mio.db` `automation_tasks` + `agent_config`，1:1 对齐 JVM Room）。
 #[derive(Clone)]
 pub struct AutomationStore {
@@ -97,6 +118,19 @@ impl AutomationStore {
 
     pub fn register_active_run(&self, session_id: &str, title: &str) {
         self.register_active_task_run("", session_id, title);
+    }
+
+    pub fn register_active_task_run_guarded(
+        &self,
+        task_id: &str,
+        session_id: &str,
+        title: &str,
+    ) -> AutomationRunGuard {
+        self.register_active_task_run(task_id, session_id, title);
+        AutomationRunGuard {
+            store: self.clone(),
+            session_id: Some(session_id.to_string()),
+        }
     }
 
     pub fn register_active_task_run(&self, task_id: &str, session_id: &str, title: &str) {
@@ -574,5 +608,25 @@ mod tests {
         store.clear_active_run("s1");
         assert!(store.check_dispatch_slot("t1").is_ok());
         assert!(store.check_dispatch_slot("t5").is_ok());
+    }
+
+    #[test]
+    fn run_guard_auto_clears_on_early_drop_and_persists_after_disarm() {
+        let db = MioDb::open_in_memory().unwrap();
+        let store = AutomationStore::open(db);
+
+        {
+            let _guard = store.register_active_task_run_guarded("t1", "s-early", "auto 1");
+            assert!(store.check_dispatch_slot("t1").is_err());
+        }
+        assert!(store.check_dispatch_slot("t1").is_ok(), "early drop must free active slot");
+
+        {
+            let mut guard = store.register_active_task_run_guarded("t2", "s-ok", "auto 2");
+            guard.disarm();
+        }
+        assert!(store.check_dispatch_slot("t2").is_err(), "disarmed guard must keep slot active");
+        store.clear_active_run("s-ok");
+        assert!(store.check_dispatch_slot("t2").is_ok());
     }
 }

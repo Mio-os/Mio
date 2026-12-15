@@ -489,7 +489,7 @@ def main() -> int:
         if errs:
             all_errors.extend(errs)
         else:
-            print("hygieneGate ✓ Kotlin 零静默吞错、Rust 核心 crate 零丢弃子进程 stderr 校验通过")
+            print("hygieneGate ✓ Kotlin 零静默吞错、Rust 核心与平台插头零丢弃子进程 stderr 校验通过")
 
     if all_errors:
         for e in all_errors:

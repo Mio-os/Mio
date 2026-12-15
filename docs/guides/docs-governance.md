@@ -52,6 +52,6 @@ python tools/check_docs_and_contracts.py
   2. 禁止 Kotlin 生产代码中出现无日志且无说明注释的空 `catch (e: Type) {}`；
   3. 禁止 Rust 核心与平台插头（`core-rs/crates/`、`core-rs/platforms/`）使用 `.stderr(Stdio::null())` 丢弃外部子进程崩溃诊断（确属尽力而为进程清理需标注 `// best-effort: <原因>`）；
   4. 逐 `combine(...)` 块检查 Android `feature/**/*ViewModel.kt`，禁止未兜底的辅助 Repository 流接入含 `loaded = false` 骨架屏的 `combine(...)`（防止单流异常拖死整页）；
-  5. 禁止桌面端 `src/api/` 与 `src/store/` 出现无原因注释的裸空 `catch {}`；`pre-commit` 同步禁止暂存 `keystore/`、`__pycache__/`、`*.pyc` 与 `*.tsbuildinfo`。
+  5. 禁止桌面端 `src/api/` 与 `src/store/` 出现无原因注释的裸空 `catch {}`；`pre-commit` 同步禁止暂存 `keystore/`、`__pycache__/`、`*.pyc` 与 `*.tsbuildinfo`，对超 85% 行数阈值（`.rs > 680` / `.kt,.ts,.tsx,.css > 510`）发出提前黄灯预警，并在改动 `tools/*.py` 时自动执行 [tools/test_gates.py](../../tools/test_gates.py) 正反例自测。
 - **真边界跨端契约与双核互认测试**（零 Mock，详见 [engineering-standards.md](engineering-standards.md)）：
   - Android/JVM [RustServerWireContractTest.kt](../../core/remote/src/test/java/com/mine/mio/core/remote/RustServerWireContractTest.kt)、[DualCoreSqlitePingPongTest.kt](../../core/database/src/jvmTest/kotlin/com/mine/mio/core/database/DualCoreSqlitePingPongTest.kt) 与桌面端 [sidecarWireContract.test.ts](../../desktop/tests/sidecarWireContract.test.ts) 均自动拉起本机**最新编译**的真实 `mio-server-rs`，全量验真跨语言严格解码、脏数据与双向 SQLite 互通。

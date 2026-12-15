@@ -1,0 +1,212 @@
+#!/usr/bin/env python3
+"""Positive & negative (counterexample) self-tests for Mio's mechanical gates.
+
+Prevents "placebo gates" (rules documented in comments but omitted in code, overly broad
+file-wide keyword matches, or missed directory roots like `core-rs/platforms/`).
+"""
+
+from __future__ import annotations
+
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+TOOLS_DIR = Path(__file__).resolve().parent
+REPO_ROOT = TOOLS_DIR.parent
+if str(TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(TOOLS_DIR))
+
+import hygiene_gate as hg
+import pre_commit_check as pc
+import schema_contract_gate as scg
+
+
+class PreCommitGateTests(unittest.TestCase):
+    def test_forbidden_paths_blocks_secrets_bytecode_and_tsbuildinfo(self) -> None:
+        errors: list[str] = []
+        pc.check_forbidden_paths(
+            [
+                "keystore/mio-release.jks",
+                "sub/keystore/secret.pem",
+                "tools/__pycache__/hygiene_gate.cpython-313.pyc",
+                "desktop/tsconfig.tsbuildinfo",
+                "core-rs/crates/mio-kernel/src/lib.rs",
+            ],
+            errors,
+        )
+        self.assertEqual(len(errors), 4, f"expected 4 blocked paths, got: {errors}")
+        self.assertTrue(any("keystore" in e for e in errors))
+        self.assertTrue(any("pyc" in e or "__pycache__" in e for e in errors))
+        self.assertTrue(any("tsbuildinfo" in e for e in errors))
+
+    def test_line_limits_enforce_hard_cap_and_emit_85_percent_warnings(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "core-rs" / "crates" / "demo" / "src").mkdir(parents=True)
+            (root / "feature" / "demo").mkdir(parents=True)
+
+            # 1. Production Rust 700 lines + 200 test lines -> allowed, emits 85% warning
+            rs_warn = root / "core-rs/crates/demo/src/warn.rs"
+            rs_warn.write_text(
+                "\n".join(["fn a() {}"] * 700 + ["#[cfg(test)]", "mod tests {"] + ["// t"] * 200),
+                encoding="utf-8",
+            )
+            # 2. Production Rust 805 lines -> hard error
+            rs_fail = root / "core-rs/crates/demo/src/fail.rs"
+            rs_fail.write_text("\n".join(["fn a() {}"] * 805), encoding="utf-8")
+            # 3. Production Kotlin 530 lines -> allowed, emits 85% warning
+            kt_warn = root / "feature/demo/Warn.kt"
+            kt_warn.write_text("\n".join(["val x = 1"] * 530), encoding="utf-8")
+            # 4. Production Kotlin 605 lines -> hard error
+            kt_fail = root / "feature/demo/Fail.kt"
+            kt_fail.write_text("\n".join(["val x = 1"] * 605), encoding="utf-8")
+
+            errors: list[str] = []
+            warnings: list[str] = []
+            pc.check_staged_line_limits(
+                [
+                    "core-rs/crates/demo/src/warn.rs",
+                    "core-rs/crates/demo/src/fail.rs",
+                    "feature/demo/Warn.kt",
+                    "feature/demo/Fail.kt",
+                ],
+                errors,
+                warnings,
+                root=root,
+            )
+            self.assertEqual(len(errors), 2, f"expected 2 hard cap errors, got: {errors}")
+            self.assertEqual(len(warnings), 2, f"expected 2 early warnings, got: {warnings}")
+            self.assertTrue(any("warn.rs" in w and "85%" in w for w in warnings))
+            self.assertTrue(any("Warn.kt" in w and "85%" in w for w in warnings))
+
+
+class HygieneGateTests(unittest.TestCase):
+    def test_h1_catches_silent_run_catching_and_allows_handled_or_best_effort(self) -> None:
+        bad = "fun f() { runCatching { risky() }.onSuccess { use(it) } }\n"
+        good_handled = "fun f() { runCatching { risky() }.onSuccess { use(it) }.onFailure { log(it) } }\n"
+        good_comment = "// best-effort: 缓存清理可忽略\nfun f() { runCatching { risky() }.onSuccess { use(it) } }\n"
+
+        errs_bad: list[str] = []
+        hg._check_kotlin_run_catching("core/demo/Bad.kt", bad, errs_bad)
+        self.assertEqual(len(errs_bad), 1)
+
+        errs_good: list[str] = []
+        hg._check_kotlin_run_catching("core/demo/Good1.kt", good_handled, errs_good)
+        hg._check_kotlin_run_catching("core/demo/Good2.kt", good_comment, errs_good)
+        self.assertEqual(errs_good, [])
+
+    def test_h2_catches_typed_empty_catch(self) -> None:
+        bad = "fun f() { try { go() } catch (e: IOException) {} }\n"
+        good = "fun f() { try { go() } catch (e: IOException) { MineLog.w(\"t\", e.message) } }\n"
+        errs_bad: list[str] = []
+        hg._check_kotlin_empty_catch("core/demo/Bad.kt", bad, errs_bad)
+        self.assertEqual(len(errs_bad), 1)
+
+        errs_good: list[str] = []
+        hg._check_kotlin_empty_catch("core/demo/Good.kt", good, errs_good)
+        self.assertEqual(errs_good, [])
+
+    def test_h3_scans_both_crates_and_platforms_while_ignoring_cfg_test(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            crate_file = root / "core-rs/crates/demo/src/lib.rs"
+            plat_file = root / "core-rs/platforms/desktop/src/guard.rs"
+            test_only_file = root / "core-rs/platforms/windows/src/job.rs"
+            crate_file.parent.mkdir(parents=True)
+            plat_file.parent.mkdir(parents=True)
+            test_only_file.parent.mkdir(parents=True)
+
+            crate_file.write_text("fn a() { cmd.stderr(Stdio::null()); }\n", encoding="utf-8")
+            plat_file.write_text(
+                "fn b() { cmd.stderr(Stdio::null()); }\n"
+                "fn ok() { cmd.stderr(Stdio::null()); // best-effort: 清理信号可忽略\n}\n",
+                encoding="utf-8",
+            )
+            test_only_file.write_text(
+                "fn prod() {}\n#[cfg(all(test, target_os = \"windows\"))]\n"
+                "mod tests { fn t() { cmd.stderr(Stdio::null()); } }\n",
+                encoding="utf-8",
+            )
+
+            errors: list[str] = []
+            hg._check_rust_stderr_null(root, errors)
+            self.assertEqual(len(errors), 2, f"expected 2 H3 violations, got: {errors}")
+            self.assertTrue(any("crates/demo/src/lib.rs" in e for e in errors))
+            self.assertTrue(any("platforms/desktop/src/guard.rs" in e for e in errors))
+
+    def test_h4_checks_per_combine_block_and_flatmap_nested_aux_flows(self) -> None:
+        # Counterexample 1: file has `.onStart` elsewhere, yet `combine(...)` itself is unguarded!
+        bad_multi = """
+        class DemoViewModel(
+            private val aRepo: AlphaRepository,
+            private val bRepo: BetaRepository,
+        ) {
+            val unrelated = aRepo.items.onStart { emit(emptyList()) }
+            val uiState = combine(aRepo.items, bRepo.items) { a, b ->
+                UiState(loaded = false)
+            }
+        }
+        """
+        errs1: list[str] = []
+        hg._check_viewmodel_skeleton_combine("feature/demo/DemoViewModel.kt", bad_multi, errs1)
+        self.assertEqual(len(errs1), 1, f"H4 must reject unguarded combine: {errs1}")
+
+        # Counterexample 2: single unguarded auxiliary flow inside flatMapLatest (WorkEnv 501 deadlock)
+        bad_flatmap = """
+        class WorkEnvBadViewModel(
+            private val workEnvRepo: WorkEnvRepository,
+            private val linuxEnvRepo: LinuxEnvRepository,
+        ) {
+            private val statuses = linuxEnvRepo.status
+            private val summaries = workEnvRepo.workEnvs.flatMapLatest { envs ->
+                combine(flowOf(envs), statuses) { l, s -> l }
+            }
+            val uiState = combine(summaries, overlay) { s, o -> UiState(loaded = false) }
+        }
+        """
+        errs2: list[str] = []
+        hg._check_viewmodel_skeleton_combine("feature/workenv/WorkEnvBadViewModel.kt", bad_flatmap, errs2)
+        self.assertEqual(len(errs2), 1, f"H4 must reject flatMapLatest-nested unguarded flow: {errs2}")
+
+        # Positive example: every auxiliary Repository flow has `.onStart` / `.catch`
+        good_vm = """
+        class GoodViewModel(
+            private val workEnvRepo: WorkEnvRepository,
+            private val linuxEnvRepo: LinuxEnvRepository,
+        ) {
+            private val statuses = linuxEnvRepo.status.onStart { emit(emptyMap()) }
+            private val summaries = workEnvRepo.workEnvs.flatMapLatest { envs ->
+                combine(flowOf(envs), statuses) { l, s -> l }
+            }
+            val uiState = combine(summaries, overlay) { s, o -> UiState(loaded = false) }
+        }
+        """
+        errs3: list[str] = []
+        hg._check_viewmodel_skeleton_combine("feature/workenv/GoodViewModel.kt", good_vm, errs3)
+        self.assertEqual(errs3, [], f"H4 must allow guarded flows, got: {errs3}")
+
+
+class LiveSchemaContractWiringTests(unittest.TestCase):
+    def test_live_repo_schema_and_dto_contracts_green_and_catches_column_drift(self) -> None:
+        import json
+
+        contracts = json.loads((REPO_ROOT / "docs" / "specs" / "contracts.json").read_text(encoding="utf-8"))
+        errors: list[str] = []
+        scg.verify_core_dto_fields(REPO_ROOT, contracts["coreDtoFields"], errors)
+        scg.verify_sqlite_column_golden(REPO_ROOT, errors)
+        self.assertEqual(errors, [], f"live schema contract failed: {errors}")
+
+        # Negative counterexample: NOT NULL drift on `agent_config.baseline_json` must be flagged
+        drift_errs: list[str] = []
+        expected = {"agent_config": {"baseline_json": {"type": "TEXT", "notNull": False, "pk": False}}}
+        actual = {"agent_config": {"baseline_json": {"type": "TEXT", "notNull": True, "pk": False}}}
+        scg._compare_db_columns("Rust(mio.db)", expected, actual, drift_errs)
+        self.assertEqual(len(drift_errs), 1)
+        self.assertIn("baseline_json", drift_errs[0])
+
+
+if __name__ == "__main__":
+    suite = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])
+    result = unittest.TextTestRunner(verbosity=2).run(suite)
+    raise SystemExit(0 if result.wasSuccessful() else 1)

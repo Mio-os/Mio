@@ -1,5 +1,6 @@
 use crate::registry::{
-    arg_bool, arg_str, arg_usize, resolve_safe_path, Tool, ToolCallContext, ToolResult,
+    arg_bool, arg_str, arg_usize, opt_positive_usize, resolve_safe_path, Tool, ToolCallContext,
+    ToolResult,
 };
 use crate::workenv_files::is_likely_binary;
 use async_trait::async_trait;
@@ -61,7 +62,7 @@ impl Tool for WorkEnvGlobTool {
         };
         let include_hidden = arg_bool(args, "hidden");
         let no_ignore = arg_bool(args, "no_ignore");
-        let head_limit = arg_usize(args, "head_limit")
+        let head_limit = opt_positive_usize(args, "head_limit")
             .unwrap_or(DEFAULT_HEAD_LIMIT)
             .clamp(1, HARD_CAP);
         let offset = arg_usize(args, "offset").unwrap_or(0);
@@ -181,7 +182,7 @@ impl Tool for WorkEnvGrepTool {
         let case_insensitive = arg_bool(args, "case_insensitive");
         let fixed_strings = arg_bool(args, "fixed_strings");
         let output_mode = arg_str(args, "output_mode").unwrap_or("content").to_string();
-        let head_limit = arg_usize(args, "head_limit")
+        let head_limit = opt_positive_usize(args, "head_limit")
             .unwrap_or(DEFAULT_HEAD_LIMIT)
             .clamp(1, HARD_CAP);
         let pat_str = if fixed_strings {

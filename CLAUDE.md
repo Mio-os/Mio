@@ -6,7 +6,7 @@
 
 | 范围 | 构建与测试 | 机械门禁 |
 |---|---|---|
-| **文档、契约与卫生** | `python tools/check_docs_and_contracts.py` | `./gradlew docGate contractGate hygieneGate`（`pre-commit` 自动跑） |
+| **文档、契约与卫生** | `python tools/check_docs_and_contracts.py` · `python tools/test_gates.py` | `./gradlew docGate contractGate hygieneGate`（`pre-commit` 自动跑） |
 | **Rust 真核** | `cd core-rs; cargo test --workspace` | `cargo clippy --workspace --all-targets -- -D warnings` |
 | **Android / JVM** | `./gradlew :app:compileDebugKotlin :server:compileKotlin :core:remote:test` | `./gradlew lineGate architectureBoundaryGate popoverGate` |
 | **桌面端** | `cd desktop; pnpm test; pnpm build` | `cd desktop; pnpm check`（18 项门禁 + 真 Sidecar 契约互测） |
@@ -20,7 +20,7 @@
 5. **代码与交付纪律**：
    - 纯本地 `main` 开发（不建/不推远端，`keystore/` 绝不入库）；指令即授权，一次做到产物落地 + 机器验证 + 文档同步 + 本地提交（破坏性操作或需拍板处停手）；解释一律**大白话 + 具体例子**，空态默认「暂无」。
    - UI 改动默认交付代码、机器验证与简明验收清单，仅在用户明确要求时接管实测；主聊天列表永远正向 + 一条消息一气泡。
-   - 复杂新设计先上网查行业实践；同问题连打 3 补丁未根治即作废重设计；守卫只设入口一道，属底座缺口直修底座并扫全仓同类；修 Bug 必须遵循 [标准开发与质量工程手册](docs/guides/engineering-standards.md)（复现红测 + 扫同类 + 沉门禁，禁静默吞错、禁丢子进程 `stderr`）。
+   - 复杂新设计先上网查行业实践；同问题连打 3 补丁未根治即作废重设计；守卫只设入口一道，属底座缺口直修底座并扫全仓同类；**发现真实 Bug 或复核缺陷一律默认自动闭环**（复现红测 + 扫全仓同类 + 补反例测试/门禁 + 合并归档进 [踩坑防呆手册](docs/guides/pitfalls.md)，**严禁反问用户“要不要登记”**），禁静默吞错、禁丢子进程 `stderr`，详见 [标准开发手册](docs/guides/engineering-standards.md)。
    - 行数硬门：生产 `.kt` / `.ts` / `.tsx` / `.css` ≤ **600**（`.kt` 400 提醒、`*Screen.kt` 250 提醒）；生产 `.rs` ≤ **800**（600 提醒，不含 `#[cfg(test)]`）；测试 ≤ **800**。
 
 ## 3. 仓库领地
@@ -39,5 +39,5 @@
 - 全局架构总图：[ARCHITECTURE.md](ARCHITECTURE.md)
 - 权威文档总入口与达成现状：[docs/README.md](docs/README.md)
 - 权威协议与机器契约：[docs/specs/api-and-protocol.md](docs/specs/api-and-protocol.md)、[docs/specs/contracts.json](docs/specs/contracts.json)
-- 工程指南：[标准开发手册](docs/guides/engineering-standards.md) · [架构规则](docs/guides/architecture-rules.md) · [UI 规范](docs/guides/ui-rules.md) · [构建与运维](docs/guides/ops-and-build.md) · [文档治理](docs/guides/docs-governance.md)
+- 工程指南：[标准开发手册](docs/guides/engineering-standards.md) · [踩坑防呆手册](docs/guides/pitfalls.md) · [架构规则](docs/guides/architecture-rules.md) · [UI 规范](docs/guides/ui-rules.md) · [构建与运维](docs/guides/ops-and-build.md) · [文档治理](docs/guides/docs-governance.md)
 - 子领地规约：[core-rs/AGENTS.md](core-rs/AGENTS.md) · [desktop/AGENTS.md](desktop/AGENTS.md) · `client/{renderengine,highlight}/CLAUDE.md` · `core/{knowledge,workenv}/CLAUDE.md`

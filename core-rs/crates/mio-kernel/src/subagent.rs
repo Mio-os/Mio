@@ -16,6 +16,36 @@ struct ActiveSubagent {
 
 type ActiveSubagentMap = HashMap<String, Vec<(String, ActiveSubagent)>>;
 
+/// RAII 子代理并发槽位守卫：凡提前返回、`?` 出错或 Panic 未移交给后台监视器（未调用 `disarm()`），
+/// `Drop` 时自动将子代理置为 `Failed` 并归还并发槽位，从编译期彻底杜绝槽位泄漏。
+pub struct SubagentSlotGuard {
+    manager: SubagentManager,
+    agent_id: Option<String>,
+    failure_reason: String,
+}
+
+impl SubagentSlotGuard {
+    pub fn set_failure_reason(&mut self, reason: impl Into<String>) {
+        self.failure_reason = reason.into();
+    }
+
+    pub fn disarm(&mut self) {
+        self.agent_id = None;
+    }
+}
+
+impl Drop for SubagentSlotGuard {
+    fn drop(&mut self) {
+        if let Some(id) = self.agent_id.take() {
+            self.manager.mark_terminal(
+                &id,
+                SubagentStatus::Failed,
+                Some(self.failure_reason.clone()),
+            );
+        }
+    }
+}
+
 /// 子代理生命周期监督器：
 /// 1. 维护父子会话取消树（父停止/取消时一键级联中断所有存活子代理）；
 /// 2. 持久化每条 `SubagentSnapshot`（冷启动自动对账未终态任务为 `LOST`）。
@@ -70,6 +100,31 @@ impl SubagentManager {
             ));
         }
         Ok(())
+    }
+
+    pub fn register_running_guarded(
+        &self,
+        agent_id: String,
+        parent_session_id: String,
+        child_session_id: String,
+        title: String,
+        require_result: bool,
+        cancel: CancellationToken,
+    ) -> (SubagentSnapshot, SubagentSlotGuard) {
+        let snap = self.register_running(
+            agent_id.clone(),
+            parent_session_id,
+            child_session_id,
+            title,
+            require_result,
+            cancel,
+        );
+        let guard = SubagentSlotGuard {
+            manager: self.clone(),
+            agent_id: Some(agent_id),
+            failure_reason: "子代理派发中途异常退出，槽位已由 RAII 守卫自动回滚".to_string(),
+        };
+        (snap, guard)
     }
 
     pub fn register_running(
@@ -252,6 +307,46 @@ mod tests {
         assert!(mgr.check_dispatch_capacity("p2").is_ok(), "other parent unaffected");
         mgr.mark_terminal("a-0", SubagentStatus::Completed, None);
         assert!(mgr.check_dispatch_capacity("p1").is_ok(), "slot released after terminal");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn slot_guard_auto_releases_on_early_drop_and_stays_alive_after_disarm() {
+        let dir = std::env::temp_dir().join(format!("mio-subagent-raii-{}", uuid::Uuid::new_v4()));
+        let mgr = SubagentManager::open(&dir);
+
+        // 1. 未 disarm 提前离开作用域（模拟任意 `?` 提前返回）必须自动归还槽位并置 Failed
+        {
+            let (_snap, mut guard) = mgr.register_running_guarded(
+                "ag-early".into(),
+                "p1".into(),
+                "c-early".into(),
+                "early fail".into(),
+                false,
+                CancellationToken::new(),
+            );
+            guard.set_failure_reason("模拟 Actor 发送失败");
+            assert_eq!(mgr.active_count_for_parent("p1"), 1);
+        }
+        assert_eq!(mgr.active_count_for_parent("p1"), 0);
+        let failed = mgr.get("ag-early").expect("snapshot");
+        assert_eq!(failed.status, SubagentStatus::Failed);
+        assert_eq!(failed.result_summary.as_deref(), Some("模拟 Actor 发送失败"));
+
+        // 2. disarm 后离开作用域（模拟成功移交给后台 monitor）必须保持 Running
+        {
+            let (_snap, mut guard) = mgr.register_running_guarded(
+                "ag-ok".into(),
+                "p1".into(),
+                "c-ok".into(),
+                "running ok".into(),
+                false,
+                CancellationToken::new(),
+            );
+            guard.disarm();
+        }
+        assert_eq!(mgr.active_count_for_parent("p1"), 1);
+        assert_eq!(mgr.get("ag-ok").unwrap().status, SubagentStatus::Running);
         let _ = fs::remove_dir_all(&dir);
     }
 }

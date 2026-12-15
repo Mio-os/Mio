@@ -25,9 +25,9 @@
 4. **若改动 Rust 生产代码**：发包或交付前必须同步重编最新 `mio-server-rs` 与 16KB 对齐 Release [libmio_ffi.so](../../platform/android/rustcore/src/main/jniLibs/arm64-v8a/libmio_ffi.so)，杜绝测旧包/打旧包。
 
 ### 2.2 新增或修改 Agent 工具（Rust / JVM 通用）
-1. **入参强类型化**：优先定义 `#[derive(Deserialize)]` 入参结构体（禁止把声明在 Schema 里的参数漏解析成“假参数”），配合 `clippy -D warnings` 让未使用字段在编译期暴露；
+1. **入参强类型化与四件套防呆**：入参结构体必须加 `#[serde(deny_unknown_fields)]`、可选字段使用 `Option<T>` 宽容显式 `null`，正整数可选参数统一走 `opt_positive_usize()`（`<= 0` 视同 `None`），并必须通过「LLM 脏入参四件套」（省略、全 `null`、`0`/空串、未知探测字段）契约测试；
 2. **统一入场膜与活性超时**：严禁在单个工具里私自写小截断或拍脑袋总超时，统一遵循 [agent-limits.md](../specs/agent-limits.md)（32K 外置、尾多头少、Shell 30s 无缝转后台）；
-3. **子进程诊断必保**：任何外部子进程（Chrome CDP、MCP Stdio、PRoot、Hook、沙箱命令）禁止 `.stderr(Stdio::null())`，必须捕获有界尾部 `stderr` 并在非零退出或超时时附入报错。
+3. **子进程诊断与资源 RAII 守卫**：任何外部子进程（Chrome CDP、MCP Stdio、PRoot、Hook、沙箱命令）禁止 `.stderr(Stdio::null())`，必须捕获有界尾部 `stderr` 并在非零退出或超时时附入报错；并发槽位/租约类成对资源一律采用 RAII `Drop` 守卫自动回滚。
 
 ### 2.3 新增或修改 Android ViewModel / 桌面端 Store
 1. **防死等 `combine`**：Android `ViewModel` 使用 `combine(...)` 合并远端仓库流时，任何非致命辅流（如容器状态、正则分组、统计）必须带初值或降级兜底，严禁一条辅流 404/501/异常拖死整页卡在冷白骨架；
@@ -49,13 +49,14 @@
 
 ---
 
-## 4. Bug 闭环飞轮（Definition of Done）
+## 4. Bug 闭环飞轮（Definition of Done，默认自动执行、禁止反问）
 
-修复任何一个细节 Bug，**同时满足以下 4 条才算修完**：
+修复任何一个细节 Bug，**同时满足以下 5 条才算修完（全部默认自动落盘，绝不再请示用户“要不要登记”）**：
 1. **先写必红复现测试**：复现用例在修复前必红、修复后必绿（优先补进真实边界测试而非只改 Mock）；
 2. **修根因不打补丁**：若属公共底座缺陷，直接修底座而非在单个调用点特判；
 3. **扫全仓同类一次清零**：用正则/AST 全仓搜索同类写法，绝不“只修报错的那一处”；
-4. **沉淀为永久门禁**：若该错属于容易再犯的编码坏模式（如吞错、漂移常量、假参数），同提交把规则加进 `hygieneGate` / `contractGate` / `check-gates.mjs`。
+4. **沉淀为永久门禁并配反例自测**：若该错属于容易再犯的编码坏模式（如吞错、漂移常量、假参数），同提交把规则加进 `hygieneGate` / `contractGate` / `check-gates.mjs`，并在 [tools/test_gates.py](../../tools/test_gates.py) 补正反例自测；
+5. **自动归档进防坑手册**：默认同提交合并登记进 [docs/guides/pitfalls.md](pitfalls.md) 对应错因家族（附同类变体与机械锁点，不写流水账）。
 
 ---
 
@@ -64,6 +65,6 @@
 - **托管路径**：[tools/git-hooks/pre-commit](../../tools/git-hooks/pre-commit)，通过 `python tools/install_git_hooks.py`（即 `git config core.hooksPath tools/git-hooks`）启用。
 - **每次提交自动秒级拦截**：
   1. 强制运行 `python tools/check_docs_and_contracts.py`（`docGate` + `contractGate` + `hygieneGate`）；
-  2. 对本次暂存的 `.kt` / `.rs` / `.ts` / `.tsx` / `.css` 秒级校验硬行数红线（600 / 800）与禁入库敏感目录（`keystore/`、`__pycache__/`、`*.pyc`）；
-  3. 凡改动 `desktop/src/` 自动运行 `node desktop/scripts/check-gates.mjs`（18 项架构门禁）。
+  2. 对本次暂存的 `.kt` / `.rs` / `.ts` / `.tsx` / `.css` 秒级校验硬行数红线（600 / 800）、超 85% 阈值（510 / 680）提前黄灯提醒，并拦截敏感/缓存路径（`keystore/`、`__pycache__/`、`*.pyc`、`*.tsbuildinfo`）；
+  3. 凡改动 `tools/` 自动运行 [tools/test_gates.py](../../tools/test_gates.py) 门禁正反例自测；凡改动 `desktop/src/` 自动运行 `node desktop/scripts/check-gates.mjs`（18 项架构门禁）。
 - **发包防旧包红线**：构建 Windows 便携包（[build-portable.ps1](../../desktop/scripts/build-portable.ps1)）与 Android 16KB `.so`（[build-android-so.ps1](../../core-rs/scripts/build-android-so.ps1)）时自动校验并写入 Git Commit 戳，拒绝静默打包过期旧二进制。

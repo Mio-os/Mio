@@ -3,21 +3,26 @@
 
 Enforces:
   1. Never stage secrets/cache (`keystore/`, `__pycache__/`, `*.pyc`, `desktop/tsconfig.tsbuildinfo`).
-  2. Hard line limits on staged source files:
-     - prod .kt/.ts/.tsx/.css <= 600
-     - prod .rs <= 800 (excluding #[cfg(test)])
+  2. Hard line limits + 85% early yellow warnings on staged source files:
+     - prod .kt/.ts/.tsx/.css <= 600 (warn > 510)
+     - prod .rs <= 800 excluding #[cfg(test)] (warn > 680)
      - test files <= 800
   3. Full `docGate` + `contractGate` + `hygieneGate`.
-  4. Desktop 18 architecture gates when any `desktop/src/` file is staged.
+  4. Gate self-tests (`tools/test_gates.py`) when any `tools/*.py` file is staged.
+  5. Desktop 18 architecture gates when any `desktop/src/` file is staged.
 """
 
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+RUST_TEST_MOD_RE = re.compile(r"#\[cfg\((?:test|all\([^)]*\btest\b[^)]*\))\)\]")
+PROD_RS_WARN_THRESHOLD = 680   # 85% of 800
+PROD_UI_WARN_THRESHOLD = 510   # 85% of 600
 LINE_EXEMPT_PREFIXES = (
     "client/renderengine/src/main/java/org/intellij/markdown/",
     "client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/color/",
@@ -46,17 +51,23 @@ def check_forbidden_paths(files: list[str], errors: list[str]) -> None:
             errors.append(f"pre-commit: 禁止将 TypeScript 增量构建缓存 `{rel}` 提交入库")
 
 
-def check_staged_line_limits(files: list[str], errors: list[str]) -> None:
+def check_staged_line_limits(
+    files: list[str],
+    errors: list[str],
+    warnings: list[str] | None = None,
+    root: Path = ROOT,
+) -> None:
     for rel in files:
         if any(rel.startswith(p) for p in LINE_EXEMPT_PREFIXES):
             continue
-        path = ROOT / rel
+        path = root / rel
         if not path.is_file():
             continue
         suffix = path.suffix.lower()
         if suffix not in (".kt", ".rs", ".ts", ".tsx", ".css"):
             continue
-        lines = path.read_text(encoding="utf-8", errors="ignore").splitlines()
+        raw = path.read_text(encoding="utf-8", errors="ignore")
+        lines = raw.splitlines()
         is_test = (
             "/test/" in rel
             or "/tests/" in rel
@@ -71,15 +82,23 @@ def check_staged_line_limits(files: list[str], errors: list[str]) -> None:
             else:
                 prod_lines = len(lines)
                 for idx, line in enumerate(lines):
-                    if "#[cfg(test)]" in line:
+                    if RUST_TEST_MOD_RE.search(line):
                         prod_lines = idx
                         break
                 if prod_lines > 800:
                     errors.append(f"pre-commit[lineGate]: 生产 .rs 超 800 行硬门 ({prod_lines}): {rel}")
+                elif prod_lines > PROD_RS_WARN_THRESHOLD and warnings is not None:
+                    warnings.append(
+                        f"pre-commit[lineWarn]: 生产 .rs 已达 {prod_lines}/800 行（超 85% 预警线，建议尽早按职责拆分）: {rel}"
+                    )
         else:
             limit = 800 if is_test else 600
             if len(lines) > limit:
                 errors.append(f"pre-commit[lineGate]: `{rel}` 超 {limit} 行硬门 ({len(lines)})")
+            elif not is_test and len(lines) > PROD_UI_WARN_THRESHOLD and warnings is not None:
+                warnings.append(
+                    f"pre-commit[lineWarn]: `{rel}` 已达 {len(lines)}/600 行（超 85% 预警线，建议尽早拆分）"
+                )
 
 
 def main() -> int:
@@ -88,8 +107,12 @@ def main() -> int:
         return 0
 
     errors: list[str] = []
+    warnings: list[str] = []
     check_forbidden_paths(files, errors)
-    check_staged_line_limits(files, errors)
+    check_staged_line_limits(files, errors, warnings)
+
+    for w in warnings:
+        print(f"⚠ {w}", file=sys.stderr)
 
     if errors:
         for e in errors:
@@ -103,6 +126,15 @@ def main() -> int:
     )
     if res.returncode != 0:
         return res.returncode
+
+    # If any gate/tool script changed, run positive & negative gate self-tests (~0.2s)
+    if any(f.startswith("tools/") and f.endswith(".py") for f in files):
+        res_tests = subprocess.run(
+            [sys.executable, str(ROOT / "tools" / "test_gates.py")],
+            cwd=ROOT,
+        )
+        if res_tests.returncode != 0:
+            return res_tests.returncode
 
     # If desktop/src/ changed, run Desktop 18 architecture gates (~0.3s)
     if any(f.startswith("desktop/src/") for f in files):

@@ -382,10 +382,16 @@ def _check_viewmodel_skeleton_combine(rel: str, text: str, errors: list[str]) ->
 
         if not unguarded_flows:
             continue
-        # Look backwards briefly to see whether this `combine(...)` is nested inside `flatMapLatest`
-        # (meaning it runs AFTER a primary stream emitted, so ANY unguarded auxiliary repo flow deadlocks skeleton).
-        prefix = text[max(0, m.start() - 400) : m.start()]
-        in_flatmap = "flatMapLatest" in prefix
+        # Check whether this `combine(...)` is genuinely nested inside an open `flatMapLatest { ... }` block
+        # (so a sibling property declared after `flatMapLatest { ... }` closes is NOT misclassified).
+        in_flatmap = False
+        fm_idx = text.rfind("flatMapLatest", max(0, m.start() - 800), m.start())
+        while fm_idx >= 0:
+            between = text[fm_idx : m.start()]
+            if between.count("{") > between.count("}"):
+                in_flatmap = True
+                break
+            fm_idx = text.rfind("flatMapLatest", max(0, m.start() - 800), fm_idx)
         if len(unguarded_flows) >= 2 or (in_flatmap and len(unguarded_flows) >= 1):
             ln = text[: m.start()].count("\n") + 1
             sample = ", ".join(unguarded_flows[:3])

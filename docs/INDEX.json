@@ -119,6 +119,17 @@
         "core/remote",
         "desktop/scripts"
       ]
+    },
+    {
+      "path": "docs/guides/pitfalls.md",
+      "domain": "踩坑与同类防呆手册（默认自动归档的错因家族账本）",
+      "codePrefixes": [
+        "tools",
+        "core-rs/crates/mio-llm",
+        "core-rs/crates/mio-tools",
+        "core-rs/crates/mio-kernel",
+        "core/remote"
+      ]
     }
   ]
 }

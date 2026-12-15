@@ -109,7 +109,7 @@ impl AgentKernel {
         });
 
         let cancel = CancellationToken::new();
-        let snap = self.subagents.register_running(
+        let (snap, mut slot_guard) = self.subagents.register_running_guarded(
             agent_id.clone(),
             req.parent_session_id.clone(),
             child_id.clone(),
@@ -158,6 +158,8 @@ impl AgentKernel {
             Err(e) => Err(e),
         };
         if let Err(err) = submit_res {
+            slot_guard.set_failure_reason(err.clone());
+            drop(slot_guard);
             self.rollback_failed_subagent_dispatch(
                 &agent_id,
                 &req.parent_session_id,
@@ -170,6 +172,9 @@ impl AgentKernel {
             .await;
             return Err(err);
         }
+
+        // 提交已受理，将并发槽位生命周期正式移交给下方后台监视器
+        slot_guard.disarm();
 
         self.hooks
             .emit(HookEvent::SubagentStart {
