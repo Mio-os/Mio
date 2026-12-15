@@ -103,6 +103,12 @@ impl ProcessManager {
         self.sandbox_executor.as_ref()
     }
 
+    pub fn default_shell_track(&self) -> Option<String> {
+        self.sandbox_executor
+            .as_ref()
+            .and_then(|s| s.default_shell_track())
+    }
+
     pub async fn spawn_shell(
         &self,
         session_id: &str,

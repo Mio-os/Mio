@@ -242,9 +242,34 @@ pub fn granted_bridge_names(permissions: &[String]) -> BTreeSet<String> {
         (&["skills.read"], &["__mio_skills_list", "__mio_skills_read"]),
         (&["settings.read"], &["__mio_settings_get"]),
         (&["settings.write"], &["__mio_settings_update"]),
-        (&["stats.read"], &["__mio_stats_summary"]),
+        (&["stats.read"], &["__mio_stats_summary", "__mio_stats_storage"]),
         (&["providers.read"], &["__mio_providers_list"]),
         (&["mcp.read"], &["__mio_mcp_list"]),
+        (
+            &["backup.manage"],
+            &["__mio_backup_summary", "__mio_backup_export"],
+        ),
+        (
+            &["storage.clean"],
+            &["__mio_storage_scan", "__mio_storage_clean"],
+        ),
+        (
+            &["debug.read"],
+            &[
+                "__mio_debug_netlogs",
+                "__mio_debug_clear_netlogs",
+                "__mio_debug_logcat",
+            ],
+        ),
+        (
+            &["device.control"],
+            &[
+                "__mio_device_permissions",
+                "__mio_device_mobile",
+                "__mio_device_pet",
+                "__mio_device_update_pet",
+            ],
+        ),
     ];
 
     for (any_perms, bridges) in table {

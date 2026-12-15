@@ -487,4 +487,60 @@ class AndroidRustHostBridgeTest {
         bridge.dispatch("system", "schedule_wakeup", """{"nextFireAtMs":null}""")
         assertEquals(null, scheduledMs)
     }
+
+    @Test
+    fun `privileged host_fs and default_shell_track bridges roundtrip cleanly`() {
+        var written: ByteArray? = null
+        var moved: Pair<String, String>? = null
+        var deleted: String? = null
+        val bridge = AndroidRustHostBridge(
+            defaultShellTrackProvider = { "root" },
+            hostFsProvider = {
+                object : AndroidHostFsDelegate {
+                    override fun defaultWorkspaceDir(): String = "/storage/emulated/0/Mio"
+                    override suspend fun browseRoots(workenvId: String) =
+                        com.mine.mio.core.model.HostDirectoryRoots(osName = "Android", roots = emptyList())
+                    override suspend fun listDirectories(workenvId: String, path: String, includeFiles: Boolean) =
+                        com.mine.mio.core.model.HostDirectoryListing(currentPath = path, entries = emptyList())
+                    override suspend fun createDirectory(workenvId: String, parentPath: String, name: String): String? = null
+                    override suspend fun resolveDefaultDir(rawPath: String): String? = rawPath
+                    override fun privilegedIsActive(): Boolean = true
+                    override suspend fun privilegedListDir(path: String, maxEntries: Int) =
+                        listOf(PrivilegedDirItem("hosts", isDir = false, size = 12))
+                    override suspend fun privilegedReadBytes(path: String, maxBytes: Int) =
+                        "127.0.0.1".toByteArray() to 9L
+                    override suspend fun privilegedWriteBytes(path: String, bytes: ByteArray) { written = bytes }
+                    override suspend fun privilegedDelete(path: String): Int { deleted = path; return 1 }
+                    override suspend fun privilegedMove(sourcePath: String, destPath: String) { moved = sourcePath to destPath }
+                }
+            },
+        )
+
+        val track = json.parseToJsonElement(bridge.dispatch("workenv", "default_shell_track", "{}")).jsonObject
+        assertEquals("root", track["data"]!!.jsonPrimitive.content)
+
+        val active = json.parseToJsonElement(bridge.dispatch("host_fs", "priv_active", "{}")).jsonObject
+        assertTrue(active["data"]!!.jsonPrimitive.boolean)
+
+        val list = json.parseToJsonElement(
+            bridge.dispatch("host_fs", "priv_list_dir", """{"path":"/data/adb","maxEntries":20}"""),
+        ).jsonObject
+        assertEquals("hosts", list["data"]!!.jsonArray[0].jsonObject["name"]!!.jsonPrimitive.content)
+
+        val read = json.parseToJsonElement(
+            bridge.dispatch("host_fs", "priv_read_bytes", """{"path":"/data/adb/hosts","maxBytes":1024}"""),
+        ).jsonObject
+        val decoded = String(Base64.getDecoder().decode(read["data"]!!.jsonObject["bytesBase64"]!!.jsonPrimitive.content))
+        assertEquals("127.0.0.1", decoded)
+
+        val b64 = Base64.getEncoder().encodeToString("hello".toByteArray())
+        bridge.dispatch("host_fs", "priv_write_bytes", """{"path":"/data/adb/a","bytesBase64":"$b64"}""")
+        assertEquals("hello", written?.decodeToString())
+
+        bridge.dispatch("host_fs", "priv_move", """{"source":"/data/adb/a","dest":"/data/adb/b"}""")
+        assertEquals("/data/adb/a" to "/data/adb/b", moved)
+
+        bridge.dispatch("host_fs", "priv_delete", """{"path":"/data/adb/b"}""")
+        assertEquals("/data/adb/b", deleted)
+    }
 }

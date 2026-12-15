@@ -8,6 +8,7 @@ use crate::host_bridge::{
     granted_bridge_names, safe_plugin_entry, PluginHostDispatcher, StandalonePluginDispatcher,
 };
 use crate::preamble::MIO_JS_PREAMBLE;
+use crate::web_polyfills::WEB_API_POLYFILLS;
 use async_trait::async_trait;
 use mio_tools::JsSandboxBackend;
 use rquickjs::function::Async as JsAsync;
@@ -236,6 +237,7 @@ const __mio_call = async (name, args) => {{
   return env.v;
 }};
 globalThis.__mio_call = __mio_call;
+{WEB_API_POLYFILLS}
 {MIO_JS_PREAMBLE}
 var module = {{ exports: {{}} }};
 var exports = module.exports;

@@ -41,6 +41,7 @@ class AndroidRustHostBridge(
     private val workenvCapsProvider: () -> List<String> = { emptyList() },
     private val prootLaunchSpecProvider: ((ProotLaunchRequest) -> ProotLaunchSpecResult)? = null,
     private val privilegedExecProvider: (suspend (PrivilegedExecRequest) -> PrivilegedExecResult)? = null,
+    private val defaultShellTrackProvider: () -> String? = { null },
     private val linuxEnvProvider: () -> LinuxEnvRepository? = { null },
     private val rootfsDirProvider: ((String) -> String?)? = null,
     private val hostFsProvider: () -> AndroidHostFsDelegate? = { null },
@@ -295,6 +296,7 @@ class AndroidRustHostBridge(
         "capability_detail" -> AndroidLinuxEnvBridge.handleCapabilityDetail(workenvCapabilityDetailProvider)
         "proot_launch_spec" -> AndroidProotSandboxBridge.handleProotLaunchSpec(payload, prootLaunchSpecProvider)
         "privileged_exec" -> AndroidProotSandboxBridge.handlePrivilegedExec(payload, privilegedExecProvider)
+        "default_shell_track" -> defaultShellTrackProvider()?.takeIf(String::isNotBlank)?.let(::JsonPrimitive) ?: JsonNull
         else -> error("未知 workenv 操作：$op")
     }
 

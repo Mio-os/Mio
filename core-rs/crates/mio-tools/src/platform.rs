@@ -255,6 +255,28 @@ pub trait HostFsBackend: Send + Sync {
     async fn resolve_default_dir(&self, raw_path: &str) -> Result<Option<String>, String>;
 }
 
+/// 跨 UID 特权文件目录项（供 Android Shizuku/Root 文件桥透明返回）。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PrivilegedDirEntry {
+    pub name: String,
+    pub is_dir: bool,
+    #[serde(default)]
+    pub size: u64,
+}
+
+/// 可选宿主机跨 UID 特权文件通道插座（Android 注入 `AndroidPrivilegedFileBridge`）：
+/// 仅在非严格沙箱且 App UID 本地文件 IO 无权访问时按需回退，绝不干扰普通工作区零开销直读直写。
+#[async_trait]
+pub trait PrivilegedFileBackend: Send + Sync {
+    fn is_active(&self) -> bool;
+    async fn list_dir(&self, path: &str, max_entries: usize) -> Result<Vec<PrivilegedDirEntry>, String>;
+    async fn read_bytes(&self, path: &str, max_bytes: usize) -> Result<(Vec<u8>, u64), String>;
+    async fn write_bytes(&self, path: &str, bytes: &[u8]) -> Result<(), String>;
+    async fn delete_path(&self, path: &str) -> Result<(), String>;
+    async fn move_path(&self, src: &str, dst: &str) -> Result<(), String>;
+}
+
 /// 宿主机视频探测结果（供视频产物校验与时长/宽高元数据回填）。
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -304,6 +326,7 @@ pub struct PlatformAdapters {
     pub sandbox_executor: Option<Arc<dyn SandboxExecutor>>,
     pub linux_env: Option<Arc<dyn LinuxEnvBackend>>,
     pub host_fs: Option<Arc<dyn HostFsBackend>>,
+    pub privileged_files: Option<Arc<dyn PrivilegedFileBackend>>,
     pub media_codec: Option<Arc<dyn HostMediaCodecBackend>>,
     pub web_grab: Option<Arc<dyn WebGrabBackend>>,
     pub wakeup_scheduler: Option<Arc<dyn WakeupSchedulerBackend>>,
@@ -337,6 +360,11 @@ impl PlatformAdapters {
         if let Some(sandbox) = &self.sandbox_executor {
             if sandbox.is_ready() && !caps.iter().any(|c| c == mio_model::capabilities::SANDBOX) {
                 caps.push(mio_model::capabilities::SANDBOX.to_string());
+            }
+            for live_cap in sandbox.live_capabilities() {
+                if !caps.iter().any(|c| c == &live_cap) {
+                    caps.push(live_cap);
+                }
             }
         }
         caps

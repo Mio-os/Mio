@@ -9,6 +9,7 @@ pub mod preamble;
 pub mod quickjs_engine;
 pub mod sandbox;
 pub mod store;
+pub mod web_polyfills;
 pub mod ws_bridge;
 pub mod ws_hub;
 
@@ -30,6 +31,7 @@ pub use host_bridge::{
     StandalonePluginDispatcher,
 };
 pub use preamble::MIO_JS_PREAMBLE;
+pub use web_polyfills::WEB_API_POLYFILLS;
 pub use manifest::{classify_risk, validate_manifest};
 pub use quickjs_engine::{
     PluginInvokeOptions, QuickJsPluginRuntime, DEFAULT_MEMORY_LIMIT_BYTES,

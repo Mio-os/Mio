@@ -78,18 +78,41 @@ impl Tool for WorkEnvShellTool {
         let Some(command) = arg_str(args, "command") else {
             return ToolResult::err("缺少命令参数 command。");
         };
+        let wait_secs = arg_usize(args, "wait_seconds")
+            .map(|v| v as u64)
+            .unwrap_or(DEFAULT_WAIT_SECONDS);
+        let bg = arg_bool(args, "run_in_background");
+        let target_arg = arg_str(args, "target").unwrap_or("auto");
+
+        let effective_target = if ctx.sandbox_mode == SandboxMode::Strict {
+            "sandbox".to_string()
+        } else if target_arg.eq_ignore_ascii_case("auto") {
+            match self
+                .manager
+                .default_shell_track()
+                .map(|s| s.trim().to_ascii_lowercase())
+                .as_deref()
+            {
+                Some("adb") => "adb".to_string(),
+                Some("root") => "root".to_string(),
+                _ => "native".to_string(),
+            }
+        } else {
+            target_arg.trim().to_ascii_lowercase()
+        };
+
+        let is_privileged_track =
+            ctx.sandbox_mode != SandboxMode::Strict && matches!(effective_target.as_str(), "adb" | "root");
         let cwd = match arg_str(args, "cwd") {
+            Some(rel) if is_privileged_track && std::path::Path::new(rel.trim()).is_absolute() => {
+                std::path::PathBuf::from(rel.trim())
+            }
             Some(rel) => match resolve_safe_path(&ctx.workspace_root, rel) {
                 Ok(p) => p,
                 Err(e) => return ToolResult::err(e),
             },
             None => ctx.workspace_root.clone(),
         };
-        let wait_secs = arg_usize(args, "wait_seconds")
-            .map(|v| v as u64)
-            .unwrap_or(DEFAULT_WAIT_SECONDS);
-        let bg = arg_bool(args, "run_in_background");
-        let target_arg = arg_str(args, "target").unwrap_or("auto");
 
         let make_spec = || SandboxExecSpec {
             sandbox_root: ctx.workspace_root.clone(),
@@ -101,7 +124,7 @@ impl Tool for WorkEnvShellTool {
         };
 
         // 严格沙箱铁律：无论模型传 auto / native / container / sandbox / adb / root，一律强制走平台沙箱插头，绝不降级。
-        if ctx.sandbox_mode == SandboxMode::Strict {
+        if ctx.sandbox_mode == SandboxMode::Strict || effective_target == "sandbox" {
             let spec = make_spec();
             return format_spawn_result(
                 command,
@@ -111,17 +134,7 @@ impl Tool for WorkEnvShellTool {
             );
         }
 
-        if target_arg.eq_ignore_ascii_case("sandbox") {
-            let spec = make_spec();
-            return format_spawn_result(
-                command,
-                self.manager
-                    .spawn_sandboxed_exec(&ctx.session_id, &spec, wait_secs, bg)
-                    .await,
-            );
-        }
-
-        if target_arg.eq_ignore_ascii_case("container") {
+        if effective_target == "container" {
             // 1:1 对齐 JVM ShellBackendRouter：未绑定工作环境（容器）时必须明确报错，严禁偷偷抓取其他容器串台。
             let has_bound_env = ctx
                 .workenv_id
@@ -142,8 +155,8 @@ impl Tool for WorkEnvShellTool {
             );
         }
 
-        if target_arg.eq_ignore_ascii_case("adb") || target_arg.eq_ignore_ascii_case("root") {
-            let track = if target_arg.eq_ignore_ascii_case("root") {
+        if is_privileged_track {
+            let track = if effective_target == "root" {
                 "root"
             } else {
                 "adb"

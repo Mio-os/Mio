@@ -125,6 +125,9 @@ val appModule = module {
                     req = req,
                 )
             },
+            defaultShellTrackProvider = {
+                com.mine.mio.server.AndroidProotSandboxResolver.defaultShellTrack(koin.get())
+            },
             linuxEnvProvider = { koin.get<com.mine.mio.core.workenv.WorkEnvEngine>().linuxEnv },
             rootfsDirProvider = { envId ->
                 com.mine.mio.server.AndroidProotSandboxResolver.resolveContainerRootfsDir(

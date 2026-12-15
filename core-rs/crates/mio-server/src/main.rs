@@ -48,6 +48,7 @@ async fn main() -> Result<()> {
     let kernel =
         AgentKernel::with_adapters_and_db_dir(db, options.data_dir.clone(), databases_dir, adapters);
     kernel.spawn_automation_scheduler();
+    kernel.spawn_startup_housekeeping();
     kernel.reconcile_plugins();
 
     let state = Arc::new(AppState {

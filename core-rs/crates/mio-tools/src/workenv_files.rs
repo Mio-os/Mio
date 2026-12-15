@@ -1,4 +1,8 @@
-use crate::registry::{arg_bool, arg_raw_str, arg_str, arg_usize, resolve_safe_path, Tool, ToolCallContext, ToolResult};
+use crate::registry::{arg_bool, arg_raw_str, arg_str, arg_usize, Tool, ToolCallContext, ToolResult};
+use crate::workenv_priv::{
+    active_privileged, priv_edit_file, priv_list_files, priv_read_file, priv_write_file,
+    resolve_tool_path,
+};
 use async_trait::async_trait;
 use mio_llm::ToolDefinition;
 use mio_model::ToolAccess;
@@ -42,16 +46,15 @@ impl Tool for WorkEnvListFilesTool {
 
     async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
         let rel = arg_str(args, "path").unwrap_or("").to_string();
-        let target = match resolve_safe_path(&ctx.workspace_root, &rel) {
+        let target = match resolve_tool_path(ctx, &rel) {
             Ok(p) => p,
             Err(e) => return ToolResult::err(e),
         };
         let root = ctx.workspace_root.clone();
-        tokio::task::spawn_blocking(move || {
-            let rd = match fs::read_dir(&target) {
-                Ok(r) => r,
-                Err(e) => return ToolResult::err(format!("无法读取目录：{e}")),
-            };
+        let target_bg = target.clone();
+        let rel_bg = rel.clone();
+        let local = tokio::task::spawn_blocking(move || {
+            let rd = fs::read_dir(&target_bg)?;
             let mut entries = Vec::new();
             for item in rd.flatten() {
                 let meta = item.metadata().ok();
@@ -69,12 +72,12 @@ impl Tool for WorkEnvListFilesTool {
             let truncated = entries.len() > LIST_MAX_ENTRIES;
             entries.truncate(LIST_MAX_ENTRIES);
             if entries.is_empty() {
-                return ToolResult::ok(format!("（目录为空：{}）", if rel.is_empty() { "/" } else { &rel }));
+                return Ok(ToolResult::ok(format!("（目录为空：{}）", if rel_bg.is_empty() { "/" } else { &rel_bg })));
             }
             let mut lines = Vec::with_capacity(entries.len() + 1);
             lines.push(format!(
                 "目录 {} 共 {} 条{}",
-                if rel.is_empty() { "/" } else { &rel },
+                if rel_bg.is_empty() { "/" } else { &rel_bg },
                 entries.len(),
                 if truncated { "（已截断）" } else { "" }
             ));
@@ -85,10 +88,19 @@ impl Tool for WorkEnvListFilesTool {
                     lines.push(format!("{p} ({})", fmt_bytes(size)));
                 }
             }
-            ToolResult::ok(lines.join("\n"))
+            Ok::<ToolResult, std::io::Error>(ToolResult::ok(lines.join("\n")))
         })
-        .await
-        .unwrap_or_else(|e| ToolResult::err(e.to_string()))
+        .await;
+        match local {
+            Ok(Ok(res)) => res,
+            Ok(Err(e)) => {
+                if let Some(priv_fs) = active_privileged(ctx) {
+                    return priv_list_files(priv_fs.as_ref(), &target, &rel, LIST_MAX_ENTRIES).await;
+                }
+                ToolResult::err(format!("无法读取目录：{e}"))
+            }
+            Err(e) => ToolResult::err(e.to_string()),
+        }
     }
 }
 
@@ -126,19 +138,17 @@ impl Tool for WorkEnvReadFileTool {
         let Some(rel) = arg_str(args, "path") else {
             return ToolResult::err("缺少路径参数 path。");
         };
-        let target = match resolve_safe_path(&ctx.workspace_root, rel) {
+        let target = match resolve_tool_path(ctx, rel) {
             Ok(p) => p,
             Err(e) => return ToolResult::err(e),
         };
         let offset = arg_usize(args, "offset");
         let limit = arg_usize(args, "limit");
+        let target_bg = target.clone();
 
-        tokio::task::spawn_blocking(move || {
+        let local = tokio::task::spawn_blocking(move || -> Result<ToolResult, std::io::Error> {
             if offset.is_some() || limit.is_some() {
-                let file = match File::open(&target) {
-                    Ok(f) => f,
-                    Err(e) => return ToolResult::err(format!("读取文件失败：{e}")),
-                };
+                let file = File::open(&target_bg)?;
                 let mut reader = BufReader::new(file);
                 let start_line = offset.unwrap_or(1).max(1);
                 let max_lines = limit.unwrap_or(200).max(1);
@@ -149,28 +159,25 @@ impl Tool for WorkEnvReadFileTool {
                 let mut byte_capped = false;
                 loop {
                     raw_buf.clear();
-                    match reader.read_until(b'\n', &mut raw_buf) {
-                        Ok(0) => break,
-                        Ok(_) => {
-                            line_no += 1;
-                            if line_no < start_line {
-                                continue;
-                            }
-                            if collected < max_lines && !byte_capped {
-                                while matches!(raw_buf.last(), Some(b'\n' | b'\r')) {
-                                    raw_buf.pop();
-                                }
-                                let line_str = String::from_utf8_lossy(&raw_buf);
-                                let formatted = format!("{line_no}: {line_str}\n");
-                                if out.len() + formatted.len() > READ_MAX_BYTES {
-                                    byte_capped = true;
-                                } else {
-                                    out.push_str(&formatted);
-                                    collected += 1;
-                                }
-                            }
+                    if reader.read_until(b'\n', &mut raw_buf)? == 0 {
+                        break;
+                    }
+                    line_no += 1;
+                    if line_no < start_line {
+                        continue;
+                    }
+                    if collected < max_lines && !byte_capped {
+                        while matches!(raw_buf.last(), Some(b'\n' | b'\r')) {
+                            raw_buf.pop();
                         }
-                        Err(e) => return ToolResult::err(format!("读取文件失败：{e}")),
+                        let line_str = String::from_utf8_lossy(&raw_buf);
+                        let formatted = format!("{line_no}: {line_str}\n");
+                        if out.len() + formatted.len() > READ_MAX_BYTES {
+                            byte_capped = true;
+                        } else {
+                            out.push_str(&formatted);
+                            collected += 1;
+                        }
                     }
                 }
                 let shown_start = start_line;
@@ -184,18 +191,13 @@ impl Tool for WorkEnvReadFileTool {
                         "（显示第 {shown_start}-{shown_end} 行，共 {line_no} 行）"
                     ));
                 }
-                return ToolResult::ok(out);
+                return Ok(ToolResult::ok(out));
             }
 
-            let file = match File::open(&target) {
-                Ok(f) => f,
-                Err(e) => return ToolResult::err(format!("读取文件失败：{e}")),
-            };
+            let file = File::open(&target_bg)?;
             let total_bytes = file.metadata().map(|m| m.len() as usize).unwrap_or(0);
             let mut buf = Vec::with_capacity(total_bytes.min(READ_MAX_BYTES + 1));
-            if let Err(e) = file.take((READ_MAX_BYTES + 1) as u64).read_to_end(&mut buf) {
-                return ToolResult::err(format!("读取文件失败：{e}"));
-            }
+            file.take((READ_MAX_BYTES + 1) as u64).read_to_end(&mut buf)?;
             let truncated = buf.len() > READ_MAX_BYTES;
             if truncated {
                 buf.truncate(READ_MAX_BYTES);
@@ -203,15 +205,25 @@ impl Tool for WorkEnvReadFileTool {
             let text = String::from_utf8_lossy(&buf);
             if truncated {
                 let remain = total_bytes.saturating_sub(READ_MAX_BYTES);
-                ToolResult::ok(format!(
+                Ok(ToolResult::ok(format!(
                     "{text}\n\n（文件过大，已截断至 512KB，剩余约 {remain} 字节；请用 offset/limit 分段读取）"
-                ))
+                )))
             } else {
-                ToolResult::ok(text.into_owned())
+                Ok(ToolResult::ok(text.into_owned()))
             }
         })
-        .await
-        .unwrap_or_else(|e| ToolResult::err(e.to_string()))
+        .await;
+        match local {
+            Ok(Ok(res)) => res,
+            Ok(Err(e)) => {
+                if let Some(priv_fs) = active_privileged(ctx) {
+                    return priv_read_file(priv_fs.as_ref(), &target, offset, limit, READ_MAX_BYTES)
+                        .await;
+                }
+                ToolResult::err(format!("读取文件失败：{e}"))
+            }
+            Err(e) => ToolResult::err(e.to_string()),
+        }
     }
 }
 
@@ -265,40 +277,53 @@ impl Tool for WorkEnvWriteFileTool {
         if content.len() > WRITE_MAX_BYTES {
             return ToolResult::err("写入内容超过 2MB 上限。");
         }
-        let target = match resolve_safe_path(&ctx.workspace_root, rel) {
+        let target = match resolve_tool_path(ctx, rel) {
             Ok(p) => p,
             Err(e) => return ToolResult::err(e),
         };
         let append = arg_bool(args, "append");
         let content_owned = content.to_string();
         let rel_owned = rel.to_string();
+        let target_bg = target.clone();
 
-        tokio::task::spawn_blocking(move || {
-            if let Some(parent) = target.parent() {
-                if let Err(e) = fs::create_dir_all(parent) {
-                    return ToolResult::err(format!("创建父目录失败：{e}"));
-                }
+        let local = tokio::task::spawn_blocking(move || -> Result<ToolResult, std::io::Error> {
+            if let Some(parent) = target_bg.parent() {
+                fs::create_dir_all(parent)?;
             }
-            let res = if append {
+            if append {
                 OpenOptions::new()
                     .create(true)
                     .append(true)
-                    .open(&target)
-                    .and_then(|mut f| f.write_all(content_owned.as_bytes()))
+                    .open(&target_bg)?
+                    .write_all(content_owned.as_bytes())?;
             } else {
-                fs::write(&target, content_owned.as_bytes())
-            };
-            match res {
-                Ok(()) => ToolResult::ok(format!(
-                    "已{} {rel_owned}（{}）",
-                    if append { "追加写入" } else { "写入" },
-                    fmt_bytes(content_owned.len() as u64)
-                )),
-                Err(e) => ToolResult::err(format!("写入失败：{e}")),
+                fs::write(&target_bg, content_owned.as_bytes())?;
             }
+            Ok(ToolResult::ok(format!(
+                "已{} {rel_owned}（{}）",
+                if append { "追加写入" } else { "写入" },
+                fmt_bytes(content_owned.len() as u64)
+            )))
         })
-        .await
-        .unwrap_or_else(|e| ToolResult::err(e.to_string()))
+        .await;
+        match local {
+            Ok(Ok(res)) => res,
+            Ok(Err(e)) => {
+                if let Some(priv_fs) = active_privileged(ctx) {
+                    return priv_write_file(
+                        priv_fs.as_ref(),
+                        &target,
+                        rel,
+                        content,
+                        append,
+                        WRITE_MAX_BYTES,
+                    )
+                    .await;
+                }
+                ToolResult::err(format!("写入失败：{e}"))
+            }
+            Err(e) => ToolResult::err(e.to_string()),
+        }
     }
 }
 
@@ -350,7 +375,7 @@ impl Tool for WorkEnvEditFileTool {
         if old_s.is_empty() {
             return ToolResult::err("old_string 不能为空。");
         }
-        let target = match resolve_safe_path(&ctx.workspace_root, rel) {
+        let target = match resolve_tool_path(ctx, rel) {
             Ok(p) => p,
             Err(e) => return ToolResult::err(e),
         };
@@ -358,36 +383,52 @@ impl Tool for WorkEnvEditFileTool {
         let old_owned = old_s.to_string();
         let new_owned = new_s.to_string();
         let rel_owned = rel.to_string();
+        let target_bg = target.clone();
 
-        tokio::task::spawn_blocking(move || {
-            let content = match fs::read_to_string(&target) {
-                Ok(s) => s,
-                Err(e) => return ToolResult::err(format!("读取文件失败：{e}")),
-            };
+        let local = tokio::task::spawn_blocking(move || -> Result<ToolResult, std::io::Error> {
+            let content = fs::read_to_string(&target_bg)?;
             let matches = content.matches(&old_owned).count();
             if matches == 0 {
-                return ToolResult::err(format!("在 {rel_owned} 中未找到匹配的 old_string。"));
+                return Ok(ToolResult::err(format!(
+                    "在 {rel_owned} 中未找到匹配的 old_string。"
+                )));
             }
             if matches > 1 && !replace_all {
-                return ToolResult::err(format!(
+                return Ok(ToolResult::err(format!(
                     "在 {rel_owned} 中找到 {matches} 处匹配，请提供更长上下文或传 replace_all=true。"
-                ));
+                )));
             }
             let updated = if replace_all {
                 content.replace(&old_owned, &new_owned)
             } else {
                 content.replacen(&old_owned, &new_owned, 1)
             };
-            match fs::write(&target, updated.as_bytes()) {
-                Ok(()) => ToolResult::ok(format!(
-                    "已更新 {rel_owned}（替换 {} 处）",
-                    if replace_all { matches } else { 1 }
-                )),
-                Err(e) => ToolResult::err(format!("写入更新失败：{e}")),
-            }
+            fs::write(&target_bg, updated.as_bytes())?;
+            Ok(ToolResult::ok(format!(
+                "已更新 {rel_owned}（替换 {} 处）",
+                if replace_all { matches } else { 1 }
+            )))
         })
-        .await
-        .unwrap_or_else(|e| ToolResult::err(e.to_string()))
+        .await;
+        match local {
+            Ok(Ok(res)) => res,
+            Ok(Err(e)) => {
+                if let Some(priv_fs) = active_privileged(ctx) {
+                    return priv_edit_file(
+                        priv_fs.as_ref(),
+                        &target,
+                        rel,
+                        old_s,
+                        new_s,
+                        replace_all,
+                        WRITE_MAX_BYTES,
+                    )
+                    .await;
+                }
+                ToolResult::err(format!("编辑文件失败：{e}"))
+            }
+            Err(e) => ToolResult::err(e.to_string()),
+        }
     }
 }
 
@@ -427,7 +468,7 @@ impl Tool for WorkEnvDeleteFileTool {
         let Some(rel) = arg_str(args, "path") else {
             return ToolResult::err("缺少路径参数 path。");
         };
-        let target = match resolve_safe_path(&ctx.workspace_root, rel) {
+        let target = match resolve_tool_path(ctx, rel) {
             Ok(p) => p,
             Err(e) => return ToolResult::err(e),
         };
@@ -435,19 +476,29 @@ impl Tool for WorkEnvDeleteFileTool {
             return ToolResult::err("禁止删除工作区根目录。");
         }
         let rel_owned = rel.to_string();
-        tokio::task::spawn_blocking(move || {
-            let res = if target.is_dir() {
-                fs::remove_dir_all(&target)
+        let target_bg = target.clone();
+        let local = tokio::task::spawn_blocking(move || -> Result<ToolResult, std::io::Error> {
+            if target_bg.is_dir() {
+                fs::remove_dir_all(&target_bg)?;
             } else {
-                fs::remove_file(&target)
-            };
-            match res {
-                Ok(()) => ToolResult::ok(format!("已删除 {rel_owned}")),
-                Err(e) => ToolResult::err(format!("删除失败：{e}")),
+                fs::remove_file(&target_bg)?;
             }
+            Ok(ToolResult::ok(format!("已删除 {rel_owned}")))
         })
-        .await
-        .unwrap_or_else(|e| ToolResult::err(e.to_string()))
+        .await;
+        match local {
+            Ok(Ok(res)) => res,
+            Ok(Err(e)) => {
+                if let Some(priv_fs) = active_privileged(ctx) {
+                    return match priv_fs.delete_path(&target.to_string_lossy()).await {
+                        Ok(()) => ToolResult::ok(format!("已删除 {rel}（特权通道）")),
+                        Err(pe) => ToolResult::err(format!("特权删除失败：{pe}")),
+                    };
+                }
+                ToolResult::err(format!("删除失败：{e}"))
+            }
+            Err(e) => ToolResult::err(e.to_string()),
+        }
     }
 }
 
@@ -493,32 +544,50 @@ impl Tool for WorkEnvMoveFileTool {
         let Some(dst_rel) = arg_str(args, "destination") else {
             return ToolResult::err("缺少目标路径 destination。");
         };
-        let src = match resolve_safe_path(&ctx.workspace_root, src_rel) {
+        let src = match resolve_tool_path(ctx, src_rel) {
             Ok(p) => p,
             Err(e) => return ToolResult::err(e),
         };
-        let dst = match resolve_safe_path(&ctx.workspace_root, dst_rel) {
+        let dst = match resolve_tool_path(ctx, dst_rel) {
             Ok(p) => p,
             Err(e) => return ToolResult::err(e),
         };
         let msg_ok = format!("已移动 {src_rel} -> {dst_rel}");
-        tokio::task::spawn_blocking(move || {
-            if !src.exists() {
-                return ToolResult::err("源路径不存在。");
+        let src_bg = src.clone();
+        let dst_bg = dst.clone();
+        let local = tokio::task::spawn_blocking(move || -> Result<ToolResult, std::io::Error> {
+            if !src_bg.exists() {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    "源路径不存在。",
+                ));
             }
-            if dst.exists() {
-                return ToolResult::err("目标路径已存在，已拒绝覆盖。");
+            if dst_bg.exists() {
+                return Ok(ToolResult::err("目标路径已存在，已拒绝覆盖。"));
             }
-            if let Some(parent) = dst.parent() {
+            if let Some(parent) = dst_bg.parent() {
                 let _ = fs::create_dir_all(parent);
             }
-            match fs::rename(&src, &dst) {
-                Ok(()) => ToolResult::ok(msg_ok),
-                Err(e) => ToolResult::err(format!("移动失败：{e}")),
-            }
+            fs::rename(&src_bg, &dst_bg)?;
+            Ok(ToolResult::ok(msg_ok))
         })
-        .await
-        .unwrap_or_else(|e| ToolResult::err(e.to_string()))
+        .await;
+        match local {
+            Ok(Ok(res)) => res,
+            Ok(Err(e)) => {
+                if let Some(priv_fs) = active_privileged(ctx) {
+                    return match priv_fs
+                        .move_path(&src.to_string_lossy(), &dst.to_string_lossy())
+                        .await
+                    {
+                        Ok(()) => ToolResult::ok(format!("已移动 {src_rel} -> {dst_rel}（特权通道）")),
+                        Err(pe) => ToolResult::err(format!("特权移动失败：{pe}")),
+                    };
+                }
+                ToolResult::err(format!("移动失败：{e}"))
+            }
+            Err(e) => ToolResult::err(e.to_string()),
+        }
     }
 }
 
