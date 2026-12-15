@@ -167,8 +167,8 @@ export const useCreationStore = create<CreationState>((set, get) => ({
       try {
         const [models, providers, imageProfiles, videoProfiles, images, comfyJobs, videoTasks] =
           await Promise.all([
-            client.listModels(),
-            client.listProviders(),
+            client.listModels().catch(() => []),
+            client.listProviders().catch(() => []),
             client.listImageProfiles(),
             client.listVideoProfiles(),
             client.listMediaImages(),

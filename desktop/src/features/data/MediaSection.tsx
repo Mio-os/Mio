@@ -14,6 +14,7 @@ import {
 } from "@/designsystem";
 import { DisconnectedCard, formatBytes } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
+import { useScopeRevision } from "@/store/pageCacheStore";
 import { R2MediaSettingsCard } from "./R2MediaSettingsCard";
 
 /**
@@ -22,6 +23,7 @@ import { R2MediaSettingsCard } from "./R2MediaSettingsCard";
 export function MediaSection() {
   const client = useNodeStore((s) => s.client);
   const activeNodeId = useNodeStore((s) => s.activeNodeId);
+  const scopeRev = useScopeRevision("media");
   const [storage, setStorage] = useState<GalleryImageStorage | null>(null);
   const [images, setImages] = useState<MediaImageEntry[]>([]);
   const [previewTarget, setPreviewTarget] = useState<MediaImageEntry | null>(null);
@@ -42,7 +44,7 @@ export function MediaSection() {
   useEffect(() => {
     if (!client) return;
     reload().catch((e) => setError(String(e)));
-  }, [client]);
+  }, [client, scopeRev]);
 
   useEffect(() => {
     if (!client || !previewTarget) {

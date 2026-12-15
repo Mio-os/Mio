@@ -28,6 +28,7 @@ import {
 } from "@/shared";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
+import { useScopeRevision } from "@/store/pageCacheStore";
 
 type AssistantDetailTab = "profile" | "greetings";
 
@@ -58,6 +59,7 @@ export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const lastSignalRef = useRef(createSignal);
+  const scopeRev = useScopeRevision("assistants");
   const avatarMap = useAssistantAvatarMap(client, activeNodeId, list);
 
   async function reload(preferId?: string | null) {
@@ -82,7 +84,7 @@ export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
   useEffect(() => {
     if (!client) return;
     reload().catch((e) => setError(String(e)));
-  }, [client]);
+  }, [client, scopeRev]);
 
   useEffect(() => {
     if (createSignal > lastSignalRef.current) {

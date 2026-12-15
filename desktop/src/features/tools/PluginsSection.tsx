@@ -19,6 +19,7 @@ import {
 } from "@/designsystem";
 import { DisconnectedCard } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
+import { useScopeRevision } from "@/store/pageCacheStore";
 import { PluginConfigPanel } from "./PluginConfigPanel";
 import { PluginUiPanel } from "./PluginUiPanel";
 
@@ -80,6 +81,7 @@ function formatRuntimeState(state: string): { label: string; cls: string } {
  */
 export function PluginsSection({ createSignal }: PluginsSectionProps) {
   const client = useNodeStore((s) => s.client);
+  const scopeRev = useScopeRevision("plugins");
   const [plugins, setPlugins] = useState<InstalledPlugin[]>([]);
   const [runtimeMap, setRuntimeMap] = useState<Record<string, PluginRuntimeStatus>>({});
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -126,6 +128,11 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
     if (!client) return;
     reload(null).catch((e) => setError(e instanceof Error ? e.message : String(e)));
   }, [client]);
+
+  useEffect(() => {
+    if (!client || scopeRev === 0) return;
+    reload().catch((e) => setError(e instanceof Error ? e.message : String(e)));
+  }, [scopeRev]);
 
   useEffect(() => {
     if (createSignal > lastSignalRef.current) {

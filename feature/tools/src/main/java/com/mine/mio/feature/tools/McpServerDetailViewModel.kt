@@ -127,7 +127,10 @@ class McpServerDetailViewModel(
 
     fun load(serverId: String) {
         viewModelScope.launch {
-            val server = mcpServerRepo.getById(serverId) ?: return@launch
+            val server = runCatching { mcpServerRepo.getById(serverId) }.getOrNull() ?: return@launch
+            val longTaskIds = runCatching {
+                kotlinx.coroutines.withTimeoutOrNull(5_000L) { toolSettingsRepo.mcpLongTaskServerIds.first() }
+            }.getOrNull().orEmpty()
             _uiState.value = McpServerDetailUiState(
                 serverId = server.id,
                 name = server.name,
@@ -136,11 +139,13 @@ class McpServerDetailViewModel(
                 headersJson = server.headersJson,
                 headers = McpHeaderCodec.parse(server.headersJson, ::allocateHeaderId),
                 enabled = server.enabled,
-                longTask = server.id in toolSettingsRepo.mcpLongTaskServerIds.first(),
+                longTask = server.id in longTaskIds,
                 oauthAuthorized = server.id in oauth.authorizedServerIds.value,
             )
             _serverStatus.value = registry.serverStatuses.value[server.id]
-            _overrides.value = descriptionRepo.overrides.first()
+            _overrides.value = runCatching {
+                kotlinx.coroutines.withTimeoutOrNull(5_000L) { descriptionRepo.overrides.first() }
+            }.getOrNull().orEmpty()
             if (server.enabled) refreshTools()
         }
     }

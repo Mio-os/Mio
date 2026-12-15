@@ -180,6 +180,7 @@ data class PluginInstallRequestDto(
     val stagingPath: String,
     val existingToolNames: Set<String> = emptySet(),
     val removeSource: Boolean = true,
+    val confirmHighRisk: Boolean = false,
 )
 
 @Serializable

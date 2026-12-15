@@ -12,6 +12,7 @@ object ServerProtocol {
         ignoreUnknownKeys = true
         encodeDefaults = true
         explicitNulls = false
+        coerceInputValues = true
         classDiscriminator = "type"
     }
 }

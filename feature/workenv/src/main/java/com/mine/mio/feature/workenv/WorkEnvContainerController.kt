@@ -47,12 +47,14 @@ internal class WorkEnvContainerController(
         val isReinstall = current.installIsReinstall
         update { it.copy(showInstallDialog = false, containerBusy = true, containerError = null) }
         scope.launch {
-            val error = if (isReinstall) {
-                repo.reinstall(envId, url)
-            } else {
-                repo.startInstall(envId, url)
-                null
-            }
+            val error = runCatching {
+                if (isReinstall) {
+                    repo.reinstall(envId, url)
+                } else {
+                    repo.startInstall(envId, url)
+                    null
+                }
+            }.getOrElse { it.message ?: "容器操作失败" }
             update { it.copy(containerBusy = false, containerError = error) }
             if (isReinstall && error == null) onContainerChanged()
         }
@@ -79,7 +81,7 @@ internal class WorkEnvContainerController(
         val envId = current.envId
         update { it.copy(containerBusy = true) }
         scope.launch {
-            val error = repo.uninstall(envId)
+            val error = runCatching { repo.uninstall(envId) }.getOrElse { it.message ?: "容器卸载失败" }
             update { it.copy(containerBusy = false, containerError = error) }
             if (error == null) onContainerChanged()
         }

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { AppIcons } from "../icons/AppIcons";
 import { Button } from "./Button";
 import { IconButton } from "./IconButton";
@@ -12,13 +12,13 @@ export interface ConfirmDialogProps {
   cancelLabel?: string;
   danger?: boolean;
   busy?: boolean;
-  onConfirm: () => void;
+  onConfirm: () => void | Promise<void>;
   onClose: () => void;
 }
 
 /**
  * 全站唯一二次确认弹窗（对齐安卓 `ConfirmDialog` / `ConfirmDeleteDialog`）：
- * 高危删除、重置与卸载操作统一复用此弹窗，杜绝误点直删。
+ * 高危删除、重置与卸载操作统一复用此弹窗，杜绝误点直删与未捕获异步异常。
  */
 export function ConfirmDialog({
   open,
@@ -31,6 +31,34 @@ export function ConfirmDialog({
   onConfirm,
   onClose,
 }: ConfirmDialogProps) {
+  const [submitting, setSubmitting] = useState(false);
+  const [errorText, setErrorText] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) {
+      setSubmitting(false);
+      setErrorText(null);
+    }
+  }, [open]);
+
+  const effectiveBusy = busy || submitting;
+
+  async function handleConfirm() {
+    if (effectiveBusy) return;
+    setErrorText(null);
+    try {
+      const maybePromise = onConfirm();
+      if (maybePromise && typeof (maybePromise as Promise<void>).then === "function") {
+        setSubmitting(true);
+        await maybePromise;
+      }
+    } catch (err) {
+      setErrorText(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   return (
     <ModalDialog open={open} onClose={onClose} maxWidthClass="max-w-[400px]">
       <div className="flex h-[52px] items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
@@ -45,16 +73,21 @@ export function ConfirmDialog({
             {description}
           </div>
         )}
+        {errorText && (
+          <div className="rounded-lg border border-[var(--mio-danger)]/35 bg-[var(--mio-danger)]/10 px-3 py-2 text-[12px] text-[var(--mio-danger)]">
+            {errorText}
+          </div>
+        )}
         <div className="flex justify-end gap-2">
-          <Button variant="secondary" disabled={busy} onClick={onClose}>
+          <Button variant="secondary" disabled={effectiveBusy} onClick={onClose}>
             {cancelLabel}
           </Button>
           <Button
             variant={danger ? "danger-solid" : "primary"}
-            disabled={busy}
-            onClick={onConfirm}
+            disabled={effectiveBusy}
+            onClick={() => void handleConfirm()}
           >
-            {busy ? "处理中…" : confirmLabel}
+            {effectiveBusy ? "处理中…" : confirmLabel}
           </Button>
         </div>
       </div>

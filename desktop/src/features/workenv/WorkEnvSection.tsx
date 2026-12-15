@@ -20,6 +20,7 @@ import {
 } from "@/designsystem";
 import { DisconnectedCard } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
+import { useScopeRevision } from "@/store/pageCacheStore";
 import { WorkEnvFilesPanel } from "./WorkEnvFilesPanel";
 
 type WorkEnvDetailTab = "config" | "files";
@@ -38,6 +39,7 @@ interface WorkEnvSectionProps {
  */
 export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
   const client = useNodeStore((s) => s.client);
+  const scopeRev = useScopeRevision("workenv");
   const serverInfo = useNodeStore((s) => s.serverInfo);
   const hasProot = hasNodeCapability(serverInfo, "workenv.proot");
   const [list, setList] = useState<WorkEnv[]>([]);
@@ -77,7 +79,7 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
   useEffect(() => {
     if (!client) return;
     reload().catch((e) => setError(String(e)));
-  }, [client]);
+  }, [client, scopeRev]);
 
   useEffect(() => {
     if (createSignal > lastSignalRef.current) {

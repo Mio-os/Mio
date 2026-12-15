@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlin.reflect.KProperty1
 
@@ -34,8 +35,14 @@ class AutomationBindingsViewModel(
     videos: com.mine.mio.core.domain.repository.VideoProfileRepository,
     advanced: com.mine.mio.core.domain.repository.AdvancedImageProfileRepository,
 ) : ViewModel() {
-    private val presets = presets.presets
-    private val resources = combine(knowledge.knowledgeBases, models.models, workspaces.workEnvs, advanced.profiles, videos.profiles) {
+    private val presets = presets.presets.onStart { emit(emptyList()) }
+    private val resources = combine(
+        knowledge.knowledgeBases.onStart { emit(emptyList()) },
+        models.models.onStart { emit(emptyList()) },
+        workspaces.workEnvs.onStart { emit(emptyList()) },
+        advanced.profiles.onStart { emit(emptyList()) },
+        videos.profiles.onStart { emit(emptyList()) },
+    ) {
         bases, candidates, environments, profiles, videoProfiles ->
         AutomationBindingResources(
             knowledge = bases,
@@ -59,13 +66,17 @@ class AutomationBindingsViewModel(
     private fun groups(task: Flow<AutomationTask?>) = task.map { it?.let { task -> task.anchorType to task.anchorId } }
         .distinctUntilChanged().flatMapLatest { anchor ->
             when (anchor?.first) {
-                "SESSION" -> sessions.observeById(anchor.second).map { it?.assistantId?.takeIf { id -> id.isNotBlank() } }
+                "SESSION" -> sessions.observeById(anchor.second)
+                    .map { it?.assistantId?.takeIf { id -> id.isNotBlank() } }
+                    .onStart { emit(null) }
                 else -> flowOf(null)
             }
         }.distinctUntilChanged().flatMapLatest { assistantId ->
-            regexes.groupsWithCount.map { groups ->
-                AutomationBindingGroups(groups.filter { it.ownerAssistantId == null || it.ownerAssistantId == assistantId })
-            }
+            regexes.groupsWithCount
+                .map { groups ->
+                    AutomationBindingGroups(groups.filter { it.ownerAssistantId == null || it.ownerAssistantId == assistantId })
+                }
+                .onStart { emit(AutomationBindingGroups()) }
         }
 
     fun write(id: String, field: KProperty1<SessionConfig, *>, transform: ((SessionConfig) -> SessionConfig)? = null) {

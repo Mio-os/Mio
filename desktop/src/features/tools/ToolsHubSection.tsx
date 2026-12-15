@@ -5,6 +5,7 @@ import { AppIcons, SettingsSubTabs, StatusBanner, type SegmentedOption } from "@
 import { DisconnectedCard } from "@/shared";
 import { useNavStore } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
+import { useScopeRevision } from "@/store/pageCacheStore";
 import { LocalToolsCatalogPanel } from "./LocalToolsCatalogPanel";
 import { McpServersPanel } from "./McpServersPanel";
 import { PluginsSection } from "./PluginsSection";
@@ -38,6 +39,7 @@ export function ToolsHubSection({
   const initialSubTab = useNavStore((s) => s.settingsSubTab);
   const [catalog, setCatalog] = useState<ToolCatalogItem[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const catalogRev = useScopeRevision("tool_catalog", "tools", "mcp", "mcp_runtime", "plugins", "web_search");
 
   const visibleTabs = useMemo(() => {
     const out: SegmentedOption<ToolsHubTab>[] = [
@@ -89,7 +91,7 @@ export function ToolsHubSection({
   useEffect(() => {
     if (!client) return;
     void reloadCatalog();
-  }, [client, reloadCatalog]);
+  }, [client, reloadCatalog, catalogRev]);
 
   if (!client) return <DisconnectedCard />;
 

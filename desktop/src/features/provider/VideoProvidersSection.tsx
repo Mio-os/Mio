@@ -16,6 +16,7 @@ import {
 } from "@/designsystem";
 import { DisconnectedCard } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
+import { useScopeRevision } from "@/store/pageCacheStore";
 import { ComfyWorkflowFieldset, parseComfyWorkflowOrFallback } from "./ComfyWorkflowFieldset";
 
 const VIDEO_PROTOCOLS: {
@@ -49,6 +50,7 @@ interface VideoProvidersSectionProps {
 /** 提供商分栏 5：视频生成渠道（主从双栏原位编辑，彻底取消模态弹窗）。 */
 export function VideoProvidersSection({ createSignal }: VideoProvidersSectionProps) {
   const client = useNodeStore((s) => s.client);
+  const scopeRev = useScopeRevision("video_gen");
   const [list, setList] = useState<VideoProfile[]>([]);
   const [draft, setDraft] = useState<{ profile: VideoProfile; apiKey: string } | null>(null);
   const [comfyGraphJson, setComfyGraphJson] = useState("{}");
@@ -89,6 +91,11 @@ export function VideoProvidersSection({ createSignal }: VideoProvidersSectionPro
     if (!client) return;
     reload(null).catch((e) => setError(String(e)));
   }, [client]);
+
+  useEffect(() => {
+    if (!client || scopeRev === 0) return;
+    reload().catch((e) => setError(String(e)));
+  }, [scopeRev]);
 
   useEffect(() => {
     if (createSignal > lastSignalRef.current) {

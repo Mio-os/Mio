@@ -66,7 +66,7 @@ internal class WorkEnvBrowseController(
         navJob?.cancel()
         val envId = state().envId
         navJob = scope.launch {
-            val entries = fileRepo.listDir(envId, targetPath)
+            val entries = runCatching { fileRepo.listDir(envId, targetPath) }.getOrNull()
             update {
                 if (entries == null) {
                     it.copy(currentPath = targetPath, entries = emptyList(), entriesLoaded = true, errorText = R.string.workenv_list_failed)
@@ -135,7 +135,7 @@ internal class WorkEnvBrowseController(
     // 刷新当前目录：容器未安装时直接落空列表不误报错误；其他失败落空列表 + 一次性提示。
     suspend fun refreshDir() {
         val current = state()
-        val entries = fileRepo.listDir(current.envId, current.currentPath)
+        val entries = runCatching { fileRepo.listDir(current.envId, current.currentPath) }.getOrNull()
         update {
             if (entries == null) {
                 val awaitingContainer = it.capability?.supportsContainer == true && !it.containerReady
@@ -151,7 +151,7 @@ internal class WorkEnvBrowseController(
     }
 
     suspend fun refreshStats() {
-        val stats = fileRepo.stats(state().envId)
+        val stats = runCatching { fileRepo.stats(state().envId) }.getOrNull() ?: return
         update { it.copy(stats = stats) }
     }
 }

@@ -56,7 +56,10 @@ export function SessionAutomationTab({ onStatus }: SessionAutomationTabProps) {
   }
 
   useEffect(() => {
-    if (!client) return;
+    if (!client) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     reload()
       .catch((e) => onStatus(null, e instanceof Error ? e.message : String(e)))

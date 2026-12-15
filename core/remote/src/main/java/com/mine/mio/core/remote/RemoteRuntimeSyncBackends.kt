@@ -141,7 +141,7 @@ internal class RemoteUserProfileRepository(
         if (cachedAvatarVersion.get() == dto.avatarVersion && prevPath.isNotBlank() && File(prevPath).isFile) {
             return prevPath
         }
-        val bytes = client.getBytesOrNull("/user-profile/avatar") ?: return ""
+        val bytes = runCatching { client.getBytesOrNull("/user-profile/avatar") }.getOrNull() ?: return ""
         val out = withContext(Dispatchers.IO) {
             avatarCacheDir.mkdirs()
             val safeVer = dto.avatarVersion.replace(Regex("[^a-zA-Z0-9._-]"), "_")
@@ -164,6 +164,8 @@ internal class RemoteToolCatalog(
         remoteObservedFlow(
             stream,
             InvalidateScopes.TOOL_CATALOG,
+            InvalidateScopes.TOOLS,
+            InvalidateScopes.MCP,
             InvalidateScopes.PLUGINS,
             InvalidateScopes.MCP_RUNTIME,
             InvalidateScopes.WEB_SEARCH,
@@ -223,7 +225,12 @@ internal class RemotePermissionEnvironmentSource(
     private val flowRegistry: RemoteFlowRegistry = RemoteFlowRegistry(stream),
 ) : PermissionEnvironmentSource {
     override fun observe(sessionId: String): Flow<PermissionEnvironment> =
-        flowRegistry.getOrCreate("permEnv:$sessionId", InvalidateScopes.SESSIONS, InvalidateScopes.WORKENV) {
+        flowRegistry.getOrCreate(
+            "permEnv:$sessionId",
+            InvalidateScopes.SESSIONS,
+            InvalidateScopes.WORKENV,
+            InvalidateScopes.WORKSPACE,
+        ) {
             get(sessionId)
         }
 

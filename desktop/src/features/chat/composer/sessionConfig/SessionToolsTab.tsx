@@ -39,7 +39,10 @@ export function SessionToolsTab({ onStatus }: SessionToolsTabProps) {
   const isNewChatScope = !chat.activeSessionId;
 
   useEffect(() => {
-    if (!client) return;
+    if (!client) {
+      setLoading(false);
+      return;
+    }
     let cancelled = false;
     setLoading(true);
     client

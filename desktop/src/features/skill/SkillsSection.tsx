@@ -16,6 +16,7 @@ import {
 } from "@/designsystem";
 import { DisconnectedCard } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
+import { useScopeRevision } from "@/store/pageCacheStore";
 import { SkillFilesPanel } from "./SkillFilesPanel";
 
 type ActiveSkillSelection =
@@ -40,6 +41,7 @@ interface SkillsSectionProps {
  */
 export function SkillsSection({ createSignal }: SkillsSectionProps) {
   const client = useNodeStore((s) => s.client);
+  const scopeRev = useScopeRevision("skills", "plugins", "mcp_runtime");
   const [skills, setSkills] = useState<SkillSummary[]>([]);
   const [bundled, setBundled] = useState<BundledSkill[]>([]);
   const [unifiedCatalog, setUnifiedCatalog] = useState<UnifiedSkillItem[]>([]);
@@ -94,6 +96,11 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
     if (!client) return;
     reload(null).catch((e) => setError(String(e)));
   }, [client]);
+
+  useEffect(() => {
+    if (!client || scopeRev === 0) return;
+    reload().catch((e) => setError(String(e)));
+  }, [scopeRev]);
 
   useEffect(() => {
     if (createSignal > lastSignalRef.current) {

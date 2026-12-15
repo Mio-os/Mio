@@ -16,6 +16,7 @@ import {
 import { DisconnectedCard } from "@/shared";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
+import { useScopeRevision } from "@/store/pageCacheStore";
 import { AutomationEditorPanel } from "./AutomationEditorPanel";
 
 const WEEK_TEXT: Record<number, string> = {
@@ -83,6 +84,7 @@ interface AutomationSectionProps {
  */
 export function AutomationSection({ createSignal }: AutomationSectionProps) {
   const client = useNodeStore((s) => s.client);
+  const scopeRev = useScopeRevision("automations", "active_automations");
   const activeSessionId = useChatStore((s) => s.activeSessionId);
   const sessions = useChatStore((s) => s.sessions);
   const [tasks, setTasks] = useState<AutomationTask[]>([]);
@@ -116,7 +118,7 @@ export function AutomationSection({ createSignal }: AutomationSectionProps) {
   useEffect(() => {
     if (!client) return;
     reload().catch((e) => setError(String(e)));
-  }, [client]);
+  }, [client, scopeRev]);
 
   useEffect(() => {
     if (createSignal > lastSignalRef.current) {

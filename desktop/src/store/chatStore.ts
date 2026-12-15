@@ -139,13 +139,13 @@ export const useChatStore = create<ChatState>((set, get) => ({
     const epoch = chatEpoch;
     const [workspaces, assistants, sessions, providers, models, selection, globalConfig] =
       await Promise.all([
-        client.listWorkspaces(),
-        client.listAssistants(),
+        client.listWorkspaces().catch(() => []),
+        client.listAssistants().catch(() => []),
         client.listSessions(),
-        client.listProviders(),
-        client.listModels(),
-        client.getSelection(),
-        client.getGlobalConfig(),
+        client.listProviders().catch(() => []),
+        client.listModels().catch(() => []),
+        client.getSelection().catch(() => ({ modelId: "", assistantId: "", sessionId: "", restoreLastSession: true })),
+        client.getGlobalConfig().catch(() => ({})),
       ]);
     if (epoch !== chatEpoch) return;
 

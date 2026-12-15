@@ -16,6 +16,7 @@ import {
 import { DisconnectedCard } from "@/shared";
 import { useNavStore } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
+import { useScopeRevision } from "@/store/pageCacheStore";
 import { PresetEditorPanel } from "./PresetEditorPanel";
 import { RegexEditorPanel } from "./RegexEditorPanel";
 
@@ -50,6 +51,7 @@ export function PromptsSection({
   onCreateLabelChange,
 }: PromptsSectionProps) {
   const client = useNodeStore((s) => s.client);
+  const scopeRev = useScopeRevision("presets", "regex");
   const initialSubTab = useNavStore((s) => s.settingsSubTab);
   const [innerTab, setInnerTab] = useState<PromptsTab>(() =>
     fixedMode ?? (initialSubTab === "regex" ? "regex" : "presets"),
@@ -112,6 +114,11 @@ export function PromptsSection({
     if (!client) return;
     reload(null, null).catch((e) => setError(String(e)));
   }, [client]);
+
+  useEffect(() => {
+    if (!client || scopeRev === 0) return;
+    reload().catch((e) => setError(String(e)));
+  }, [scopeRev]);
 
   useEffect(() => {
     if (createSignal > lastSignalRef.current) {

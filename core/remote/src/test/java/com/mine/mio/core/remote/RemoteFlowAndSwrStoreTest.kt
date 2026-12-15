@@ -154,4 +154,81 @@ class RemoteFlowAndSwrStoreTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun flowRegistryPreservesActiveCollectorUnderLruPressure() = runBlocking {
+        val stream = ServerEventStream(
+            RemoteHttpClient(ServerNodeProfile("n3", "Cloud", "http://127.0.0.1:1")),
+            autoStart = false,
+        )
+        try {
+            val registry = RemoteFlowRegistry(stream, maxEntries = 2)
+            val active = registry.getOrCreate("active:1", InvalidateScopes.SESSIONS) { "ok" }
+            val ready = CompletableDeferred<String>()
+            val collectorJob = launch {
+                active.collect { value ->
+                    if (!ready.isCompleted) ready.complete(value)
+                }
+            }
+            assertEquals("ok", ready.await())
+            assertTrue(active.hasActiveCollectors(), "活跃订阅流必须被记账保护")
+
+            registry.getOrCreate("idle:2", InvalidateScopes.SESSIONS) { "2" }
+            registry.getOrCreate("idle:3", InvalidateScopes.SESSIONS) { "3" }
+            // active:1 正在被订阅，LRU 只能淘汰空闲的 idle:2，绝不能强杀 active:1
+            assertSame(active, registry.getOrCreate("active:1", InvalidateScopes.SESSIONS) { "new" })
+            collectorJob.cancel()
+        } finally {
+            stream.close()
+        }
+    }
+
+    @Test
+    fun remoteCachedFlowRetriesRevalidationAfterTransientFailure() = runBlocking {
+        val dir = Files.createTempDirectory("mio-swr-retry").toFile()
+        val store = RemoteNodeSnapshotStore(swrDir = dir, asyncWrites = false)
+        val stream = ServerEventStream(
+            RemoteHttpClient(ServerNodeProfile("n4", "Cloud", "http://127.0.0.1:1")),
+            autoStart = false,
+        )
+        try {
+            val slot = store.metadataSlot("providers", ListSerializer(Provider.serializer()))
+            val stale = listOf(Provider(id = "p1", name = "Stale", type = ProviderType.entries.first()))
+            val fresh = listOf(Provider(id = "p1", name = "Fresh", type = ProviderType.entries.first()))
+            slot.writeCached(stale)
+
+            val calls = AtomicInteger(0)
+            val flow = remoteObservedFlow(stream, InvalidateScopes.PROVIDERS, diskSlot = slot) {
+                if (calls.incrementAndGet() == 1) throw java.io.IOException("transient boot blip")
+                fresh
+            }
+            // 首次订阅先拿到磁盘旧值，后台首次校对失败后 revalidatedOnce 不应被锁死
+            val firstList = flow.take(1).toList()
+            assertEquals(listOf(stale), firstList)
+            kotlinx.coroutines.delay(50)
+            assertEquals(1, calls.get())
+
+            // 二次重进页面必须再次触发后台校对并成功拿到新值
+            val secondList = flow.take(2).toList()
+            assertEquals(listOf(stale, fresh), secondList)
+            assertEquals(2, calls.get())
+        } finally {
+            stream.close()
+            store.close()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun serverProtocolJsonCoercesNullBindingFieldsInSessionConfig() {
+        val raw = """{"presetId":null,"knowledgeBaseId":null,"workenvId":null,"chatModelId":"m1"}"""
+        val decoded = com.mine.mio.core.server.api.ServerProtocol.json.decodeFromString(
+            com.mine.mio.core.model.SessionConfig.serializer(),
+            raw,
+        )
+        assertEquals("", decoded.presetId)
+        assertEquals("", decoded.knowledgeBaseId)
+        assertEquals("", decoded.workenvId)
+        assertEquals("m1", decoded.chatModelId)
+    }
 }

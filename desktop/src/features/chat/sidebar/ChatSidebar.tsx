@@ -13,6 +13,7 @@ import type { ChatSession, Workspace } from "@/api/types";
 import { useLayoutStore } from "@/store/layoutStore";
 import type { AppPage } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
+import { usePageCacheStore } from "@/store/pageCacheStore";
 import { groupSessionsByTimeline } from "./sidebarTimeline";
 import { SidebarUserMenu } from "./SidebarUserMenu";
 import {
@@ -93,8 +94,16 @@ export function ChatSidebar({
   const setSidebarWidth = useLayoutStore((s) => s.setSidebarWidth);
   const resetSidebarWidth = useLayoutStore((s) => s.resetSidebarWidth);
 
+  const profileRev = usePageCacheStore(
+    (s) => (s.scopeRevisions.user_profile ?? 0) + (s.scopeRevisions.all ?? 0),
+  );
+
   useEffect(() => {
-    if (!client) return;
+    if (!client) {
+      setProfile({ name: "Mio 用户", persona: "", hasAvatar: false, avatarVersion: "" });
+      setAvatarUrl(null);
+      return;
+    }
     let cancelled = false;
     client
       .getUserProfile()
@@ -109,11 +118,15 @@ export function ChatSidebar({
         setProfile(next);
         writeCachedUserProfile(next);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) {
+          setProfile({ name: "Mio 用户", persona: "", hasAvatar: false, avatarVersion: "" });
+        }
+      });
     return () => {
       cancelled = true;
     };
-  }, [client]);
+  }, [client, profileRev]);
 
   useEffect(() => {
     if (!client || !profile.hasAvatar) {

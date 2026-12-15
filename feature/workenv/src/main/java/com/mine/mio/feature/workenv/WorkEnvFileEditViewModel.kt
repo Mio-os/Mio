@@ -59,8 +59,10 @@ class WorkEnvFileEditViewModel(
 
     fun load(envId: String, relPath: String) = viewModelScope.launch {
         _uiState.update { it.copy(loading = true) }
-        val entry = fileRepo.listDir(envId, relPath.substringBeforeLast('/', ""))
-            ?.firstOrNull { it.relPath == relPath }
+        val entry = runCatching {
+            fileRepo.listDir(envId, relPath.substringBeforeLast('/', ""))
+                ?.firstOrNull { it.relPath == relPath }
+        }.getOrNull()
         val name = relPath.substringAfterLast('/')
         // 用文件真实字节数判定容量档；列表查不到就按 0 估（此时 readText 会给出真值）
         val bytes = entry?.sizeBytes ?: 0L
@@ -90,7 +92,7 @@ class WorkEnvFileEditViewModel(
         }
         // 读上限必须按本机可编辑档给出：用仓库缺省的 512KB 会让 1MB 文件一打开就截断 = 被迫只读。
         val editableCap = EditorLimits.editableBytes(heap).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-        val read = fileRepo.readText(envId, relPath, maxBytes = editableCap)
+        val read = runCatching { fileRepo.readText(envId, relPath, maxBytes = editableCap) }.getOrNull()
         if (read == null) {
             clearReadOnly()
             _uiState.update {
@@ -231,8 +233,10 @@ class WorkEnvFileEditViewModel(
             // 任一缺失就跳过守卫——把「能打开、改完存不进去」变成常态是更确定的损失。
             val baseSize = loadedSize
             val baseMtime = loadedMtime
-            val current = fileRepo.listDir(envId, state.relPath.substringBeforeLast('/', ""))
-                ?.firstOrNull { it.relPath == state.relPath }
+            val current = runCatching {
+                fileRepo.listDir(envId, state.relPath.substringBeforeLast('/', ""))
+                    ?.firstOrNull { it.relPath == state.relPath }
+            }.getOrNull()
             val changed = current != null && baseSize != null && baseMtime != null &&
                 (current.sizeBytes != baseSize || current.lastModified != baseMtime)
             if (changed) {
@@ -240,19 +244,23 @@ class WorkEnvFileEditViewModel(
                 _uiState.update { it.copy(saving = false, snackbar = AppSnackbarNotice("磁盘文件已被改动，请返回重新打开后再编辑", AppSnackbarType.Error)) }
                 return@launch
             }
-            val ok = fileRepo.writeText(
-                envId = envId,
-                relPath = state.relPath,
-                content = doc.text(),
-                encodingName = state.encodingName,
-            )
+            val ok = runCatching {
+                fileRepo.writeText(
+                    envId = envId,
+                    relPath = state.relPath,
+                    content = doc.text(),
+                    encodingName = state.encodingName,
+                )
+            }.getOrDefault(false)
             if (ok) {
                 doc.markSaved()
                 // 写完刷新磁盘基线：否则连存两次会被守卫③误判「磁盘已变」。
                 // 注意 mtime 可能因文件系统精度不变、size 一定变——两个都取，取不到就置 -1
                 // 让下一次把它当「无基线」而非「已变化」（宁可放过一次误判，也不误拒正常保存）。
-                val after = fileRepo.listDir(envId, state.relPath.substringBeforeLast('/', ""))
-                    ?.firstOrNull { it.relPath == state.relPath }
+                val after = runCatching {
+                    fileRepo.listDir(envId, state.relPath.substringBeforeLast('/', ""))
+                        ?.firstOrNull { it.relPath == state.relPath }
+                }.getOrNull()
                 loadedSize = after?.sizeBytes
                 loadedMtime = after?.lastModified
                 _uiState.update { it.copy(saving = false, snackbar = AppSnackbarNotice("已保存", AppSnackbarType.Success), dirty = false) }

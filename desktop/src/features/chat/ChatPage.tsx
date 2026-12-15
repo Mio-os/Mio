@@ -4,6 +4,7 @@ import { useShallow } from "zustand/react/shallow";
 import { useChatStore } from "@/store/chatStore";
 import { useNavStore, type SessionViewMode } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
+import { usePageCacheStore } from "@/store/pageCacheStore";
 import { usePreferencesStore } from "@/store/preferencesStore";
 import { ChatColumnResizeHandles } from "./ChatColumnResizeHandles";
 import { ComposerBar } from "./composer/ComposerBar";
@@ -123,8 +124,16 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
   const [userProfile, setUserProfile] = useState(() => readCachedUserProfile());
   const [userAvatarUrl, setUserAvatarUrl] = useState<string | null>(null);
 
+  const profileRev = usePageCacheStore(
+    (s) => (s.scopeRevisions.user_profile ?? 0) + (s.scopeRevisions.all ?? 0),
+  );
+
   useEffect(() => {
-    if (!client) return;
+    if (!client) {
+      setUserProfile({ name: "Mio 用户", persona: "", hasAvatar: false, avatarVersion: "" });
+      setUserAvatarUrl(null);
+      return;
+    }
     let cancelled = false;
     client
       .getUserProfile()
@@ -137,7 +146,11 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
           avatarVersion: p.avatarVersion ?? "",
         });
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) {
+          setUserProfile({ name: "Mio 用户", persona: "", hasAvatar: false, avatarVersion: "" });
+        }
+      });
     const onProfileUpdated = (ev: Event) => {
       const detail = (ev as CustomEvent<{ name: string; persona: string; hasAvatar?: boolean; avatarVersion?: string }>).detail;
       if (detail) setUserProfile(detail);
@@ -147,7 +160,7 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
       cancelled = true;
       window.removeEventListener("mio:user-profile-updated", onProfileUpdated);
     };
-  }, [client]);
+  }, [client, profileRev]);
 
   useEffect(() => {
     if (!client || !userProfile.hasAvatar) {

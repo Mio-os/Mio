@@ -47,7 +47,7 @@ class RegexDetailViewModel(
             _uiState.update { it.copy(loaded = true) }
             return@launch
         }
-        val script = regexRepo.getById(scriptId)
+        val script = runCatching { regexRepo.getById(scriptId) }.getOrNull()
         if (script == null) {
             _uiState.update { it.copy(loaded = true) }
             return@launch

@@ -17,6 +17,7 @@ import {
 } from "@/designsystem";
 import { groupLocalToolCatalog, type GroupedToolSet } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
+import { useScopeRevision } from "@/store/pageCacheStore";
 
 interface LocalToolsCatalogPanelProps {
   catalog: ToolCatalogItem[];
@@ -32,6 +33,7 @@ export function LocalToolsCatalogPanel({
   onCatalogChanged,
 }: LocalToolsCatalogPanelProps) {
   const client = useNodeStore((s) => s.client);
+  const scopeRev = useScopeRevision("tools", "tool_catalog", "mcp", "mcp_runtime", "plugins", "web_search");
   const sections = useMemo(
     () => groupLocalToolCatalog(catalog, { includeAllCanonical: true }),
     [catalog],
@@ -78,7 +80,7 @@ export function LocalToolsCatalogPanel({
     return () => {
       cancelled = true;
     };
-  }, [client]);
+  }, [client, scopeRev]);
 
   async function handleSaveDesc() {
     if (!client || !editingTool) return;

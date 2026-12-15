@@ -21,6 +21,7 @@ import {
   type SegmentedOption,
 } from "@/designsystem";
 import { useNodeStore } from "@/store/nodeStore";
+import { useScopeRevision } from "@/store/pageCacheStore";
 import { McpPromptsTab, McpResourcesTab, McpSkillsTab } from "./McpExtrasTabs";
 import { McpOAuthPanel } from "./McpOAuthPanel";
 
@@ -50,6 +51,7 @@ function statusPillStyle(state: string): { label: string; cls: string } {
  */
 export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProps) {
   const client = useNodeStore((s) => s.client);
+  const scopeRev = useScopeRevision("mcp", "mcp_runtime", "tools");
   const [servers, setServers] = useState<McpServer[]>([]);
   const [snapshot, setSnapshot] = useState<McpRuntimeSnapshot>({
     connectionStates: {},
@@ -111,6 +113,11 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
     if (!client) return;
     reload(null).catch((e) => setError(String(e)));
   }, [client]);
+
+  useEffect(() => {
+    if (!client || scopeRev === 0) return;
+    reload().catch((e) => setError(String(e)));
+  }, [scopeRev]);
 
   useEffect(() => {
     if (createSignal > lastSignalRef.current) {

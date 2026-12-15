@@ -13,6 +13,7 @@ import {
 } from "@/designsystem";
 import { DisconnectedCard, formatBytes } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
+import { useScopeRevision } from "@/store/pageCacheStore";
 
 type BodyTab = "response" | "request" | "headers";
 
@@ -43,6 +44,7 @@ function prettyBody(raw: string): string {
  */
 export function NetcaptureSection() {
   const client = useNodeStore((s) => s.client);
+  const scopeRev = useScopeRevision("net_log");
   const [logs, setLogs] = useState<NetworkLogEntry[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [bodyTab, setBodyTab] = useState<BodyTab>("response");
@@ -62,7 +64,7 @@ export function NetcaptureSection() {
   useEffect(() => {
     if (!client) return;
     reload().catch((e) => setError(String(e)));
-  }, [client]);
+  }, [client, scopeRev]);
 
   useEffect(() => {
     if (!client || bodyTab !== "request" || !selectedId || selectedId in reqBodies) return;

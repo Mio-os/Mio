@@ -24,6 +24,7 @@ import {
   type SegmentedOption,
 } from "@/designsystem";
 import { useNodeStore } from "@/store/nodeStore";
+import { useScopeRevision } from "@/store/pageCacheStore";
 
 const ENGINE_OPTIONS: { id: WebSearchEngine; label: string }[] = [
   { id: "ZHIPU", label: "智谱搜索 (Zhipu)" },
@@ -65,6 +66,7 @@ interface WebSearchPanelProps {
  */
 export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps) {
   const client = useNodeStore((s) => s.client);
+  const scopeRev = useScopeRevision("web_search");
   const [services, setServices] = useState<WebSearchServiceConfig[]>([]);
   const [draft, setDraft] = useState<{ service: WebSearchServiceConfig; creating: boolean } | null>(
     null,
@@ -97,6 +99,11 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
     if (!client) return;
     reload(null).catch((e) => setError(String(e)));
   }, [client]);
+
+  useEffect(() => {
+    if (!client || scopeRev === 0) return;
+    reload().catch((e) => setError(String(e)));
+  }, [scopeRev]);
 
   useEffect(() => {
     if (createSignal > lastSignalRef.current) {

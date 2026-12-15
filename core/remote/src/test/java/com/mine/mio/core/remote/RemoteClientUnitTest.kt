@@ -18,6 +18,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -220,10 +221,87 @@ class RemoteClientUnitTest {
             assertEquals(emptyMap(), failures)
             assertEquals(1, snapshotCalls.get())
             assertEquals("", repo.containerPath("env-1"), "已识别 501 后 containerPath 直接返回空串不发死请求")
+            assertEquals(null, repo.imageInfo("env-1"), "已识别 501 后 imageInfo 直接返回 null 不抛异常")
             assertEquals(0, pathCalls.get())
         } finally {
             stream.close()
             server.stop(0)
+        }
+    }
+
+    @Test
+    fun `remote assistant list survives single 403 avatar and selection store updates flow immediately`() = runBlocking {
+        val pluginInstallBody = java.util.concurrent.atomic.AtomicReference("")
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/api/v1/assistants") { exchange ->
+            val path = exchange.requestURI.path
+            if (path.endsWith("/asset/avatar")) {
+                val bytes = """{"code":"FORBIDDEN","message":"outside root"}""".toByteArray(Charsets.UTF_8)
+                exchange.responseHeaders.add("Content-Type", "application/json")
+                exchange.sendResponseHeaders(403, bytes.size.toLong())
+                exchange.responseBody.use { it.write(bytes) }
+            } else {
+                val bytes = """[{"id":"a1","name":"助手1","avatar":"/etc/outside.png"}]""".toByteArray(Charsets.UTF_8)
+                exchange.responseHeaders.add("Content-Type", "application/json")
+                exchange.sendResponseHeaders(200, bytes.size.toLong())
+                exchange.responseBody.use { it.write(bytes) }
+            }
+        }
+        server.createContext("/api/v1/selection") { exchange ->
+            val bytes = if (exchange.requestMethod == "PUT") {
+                """{"ok":true}""".toByteArray(Charsets.UTF_8)
+            } else {
+                """{"modelId":"m0","assistantId":"a1","sessionId":"s1","restoreLastSession":true}""".toByteArray(Charsets.UTF_8)
+            }
+            exchange.responseHeaders.add("Content-Type", "application/json")
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.createContext("/api/v1/plugins") { exchange ->
+            val path = exchange.requestURI.path
+            if (path.endsWith("/install")) {
+                pluginInstallBody.set(exchange.requestBody.readBytes().toString(Charsets.UTF_8))
+                val manifest = """{"id":"p1","name":"P1","version":"1.0.0"}"""
+                val escaped = ServerProtocol.json.encodeToString(
+                    com.mine.mio.core.server.api.StringValueDto.serializer(),
+                    com.mine.mio.core.server.api.StringValueDto(manifest),
+                )
+                val bytes = escaped.toByteArray(Charsets.UTF_8)
+                exchange.responseHeaders.add("Content-Type", "application/json")
+                exchange.sendResponseHeaders(200, bytes.size.toLong())
+                exchange.responseBody.use { it.write(bytes) }
+            } else {
+                val bytes = """{"plugins":[],"broken":[]}""".toByteArray(Charsets.UTF_8)
+                exchange.responseHeaders.add("Content-Type", "application/json")
+                exchange.sendResponseHeaders(200, bytes.size.toLong())
+                exchange.responseBody.use { it.write(bytes) }
+            }
+        }
+        server.start()
+        val client = RemoteHttpClient(
+            ServerNodeProfile(id = "resilience", name = "Res", baseUrl = "http://127.0.0.1:${server.address.port}"),
+        )
+        val stream = ServerEventStream(client, autoStart = false)
+        val repoScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+        val tmpDir = java.nio.file.Files.createTempDirectory("mio-remote-test").toFile()
+        try {
+            val assistantRepo = RemoteAssistantRepository(client, stream, assetCacheDir = tmpDir)
+            val assistants = withTimeout(2_000) { assistantRepo.assistants.first() }
+            assertEquals(listOf("a1"), assistants.map { it.id }, "单个助手头像 403 绝不可拖死整个助手列表")
+
+            val selectionStore = RemoteSelectionStore(client, stream)
+            assertEquals("m0", withTimeout(2_000) { selectionStore.modelId.first() })
+            selectionStore.setModelId("m2")
+            assertEquals("m2", withTimeout(2_000) { selectionStore.modelId.first() }, "本地选模型必须立刻推给订阅者，不依赖 SSE")
+
+            val pluginStore = RemotePluginStore(client, stream, tmpDir, repoScope)
+            pluginStore.installFrom(tmpDir, emptySet(), removeSource = true, confirmHighRisk = true)
+            assertTrue(pluginInstallBody.get().contains("\"confirmHighRisk\":true"), "必须透传 confirmHighRisk=true")
+        } finally {
+            repoScope.cancel()
+            stream.close()
+            server.stop(0)
+            tmpDir.deleteRecursively()
         }
     }
 

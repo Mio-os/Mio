@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -40,7 +41,12 @@ internal class PetConfiguration(
     private val packs = MutableStateFlow<List<PetPackEntry>?>(null)
     private val packAccess = Mutex()
 
-    val catalog = combine(preferences.settings, assistants.assistants, sessions.observeMainSessions(), packs) {
+    val catalog = combine(
+        preferences.settings,
+        assistants.assistants.onStart { emit(emptyList()) },
+        sessions.observeMainSessions().onStart { emit(emptyList()) },
+        packs,
+    ) {
         settings, availableAssistants, availableSessions, installed ->
         PetsCatalog(settings, availableAssistants, availableSessions, installed != null, installed.orEmpty())
     }.stateIn(scope, SharingStarted.Eagerly, PetsCatalog())

@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.runningReduce
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.emitAll
@@ -56,8 +57,12 @@ class SessionHistoryQuery(private val logs: SessionLogSource, private val messag
     }.flowOn(Dispatchers.Default)
 
     private fun fullHistory(id: String) = combine(
-        logs.observe(id).runningReduce { acc, batch -> acc + batch },
-        messages.observe(id), runs.observe(id), sessions.observeById(id).map { it?.createdAt }.distinctUntilChanged(),
+        logs.observe(id)
+            .runningReduce { acc, batch -> (acc + batch).distinctBy { it.offset to it.event.seq } }
+            .onStart { emit(emptyList()) },
+        messages.observe(id),
+        runs.observe(id),
+        sessions.observeById(id).map { it?.createdAt }.distinctUntilChanged().onStart { emit(null) },
     ) { entries, stored, kernel, created -> projectHistory(id, entries, stored, kernel, created) }.flowOn(Dispatchers.Default)
 
     suspend fun inspect(id: String, record: TraceRecord): TraceInspection = withContext(Dispatchers.IO) {

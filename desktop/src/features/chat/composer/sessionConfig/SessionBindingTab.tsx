@@ -69,15 +69,18 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
   const imageModels = chat.models.filter((m) => m.type === "IMAGE");
 
   useEffect(() => {
-    if (!client) return;
+    if (!client) {
+      setLoading(false);
+      return;
+    }
     let cancelled = false;
     setLoading(true);
     Promise.all([
-      client.listAssistants(),
-      client.listPresets(),
-      client.listRegexGroups(),
-      client.listKnowledgeBases(),
-      client.listWorkEnvs(),
+      client.listAssistants().catch(() => useChatStore.getState().assistants),
+      client.listPresets().catch(() => []),
+      client.listRegexGroups().catch(() => []),
+      client.listKnowledgeBases().catch(() => []),
+      client.listWorkEnvs().catch(() => []),
       client.listImageProfiles().catch(() => [] as AdvancedImageProfile[]),
       client.listVideoProfiles().catch(() => [] as VideoProfile[]),
     ])

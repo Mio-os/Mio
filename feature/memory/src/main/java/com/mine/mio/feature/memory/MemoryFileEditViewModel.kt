@@ -72,7 +72,9 @@ class MemoryFileEditViewModel(
         if (_uiState.value.loaded) return
         viewModelScope.launch {
             val fileCategory = categoryOf(category)
-            val file = memoryRepo.getFile(fileScope(scope, workspaceId), fileCategory, name)
+            val file = runCatching {
+                memoryRepo.getFile(fileScope(scope, workspaceId), fileCategory, name)
+            }.getOrNull()
             if (file == null) {
                 _uiState.value = UiState(
                     loaded = true, scope = scope, workspaceId = workspaceId,
@@ -127,15 +129,23 @@ class MemoryFileEditViewModel(
             saveLock.withLock {
                 _uiState.value = _uiState.value.copy(saving = true, saved = false, error = null)
                 val state = _uiState.value
-                val result = memoryRepo.updateFileFields(
-                    scope = fileScope(state.scope, state.workspaceId),
-                    category = state.category,
-                    name = state.key,
-                    newName = state.name,
-                    description = state.description,
-                    aliases = state.aliases.split('，', ',').map { it.trim() }.filter { it.isNotEmpty() },
-                    body = state.body,
-                )
+                val result = runCatching {
+                    memoryRepo.updateFileFields(
+                        scope = fileScope(state.scope, state.workspaceId),
+                        category = state.category,
+                        name = state.key,
+                        newName = state.name,
+                        description = state.description,
+                        aliases = state.aliases.split('，', ',').map { it.trim() }.filter { it.isNotEmpty() },
+                        body = state.body,
+                    )
+                }.getOrElse { err ->
+                    _uiState.value = _uiState.value.copy(
+                        saving = false,
+                        error = err.message ?: "保存失败，请重试",
+                    )
+                    return@withLock
+                }
                 _uiState.value = when (result) {
                     is MemoryWriteResult.Success -> _uiState.value.copy(
                         saving = false,
