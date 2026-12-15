@@ -58,7 +58,16 @@ async fn list_mcp_servers(State(state): State<Arc<AppState>>) -> Response {
         .run_blocking(|db| db.list_mcp_servers())
         .await
     {
-        Ok(list) => Json(list).into_response(),
+        Ok(mut list) => {
+            let mut seen: std::collections::HashSet<String> =
+                list.iter().map(|s| s.id.clone()).collect();
+            for ps in state.kernel.plugins().enabled_plugin_mcp_servers() {
+                if seen.insert(ps.id.clone()) {
+                    list.push(ps);
+                }
+            }
+            Json(list).into_response()
+        }
         Err(e) => internal_error(e.to_string()),
     }
 }

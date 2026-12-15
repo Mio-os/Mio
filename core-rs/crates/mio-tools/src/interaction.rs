@@ -744,20 +744,13 @@ impl Tool for PresentTool {
         let Some(description) = arg_str(args, "description") else {
             return ToolResult::err("❌ 缺少参数 description。");
         };
-        let resolved = resolve_deliverable_path(raw_path, &ctx.workspace_root);
+        let resolved = resolve_deliverable_path(raw_path, &ctx.workspace_root, ctx.sandbox_mode.is_strict());
         let Some(file_path) = resolved else {
-            return ToolResult::err(format!(
-                "❌ 文件不存在：{raw_path}（工作区相对路径、file:// URI 或绝对路径）"
-            ));
+            return ToolResult::err(format!("❌ 文件不存在或越出沙箱：{raw_path}"));
         };
-        let file_name = file_path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or(raw_path);
-        let uri = format!(
-            "file://{}",
-            file_path.to_string_lossy().replace('\\', "/")
-        );
+        let file_name = file_path.file_name().and_then(|n| n.to_str()).unwrap_or(raw_path);
+        let norm = file_path.to_string_lossy().replace('\\', "/");
+        let uri = if norm.starts_with('/') { format!("file://{norm}") } else { format!("file:///{norm}") };
         ToolResult::with_deliverable(
             format!("✅ 已交付：{file_name}（{description}）——交付卡已展示给用户，可点开查看。"),
             uri,
@@ -766,27 +759,18 @@ impl Tool for PresentTool {
     }
 }
 
-fn resolve_deliverable_path(raw: &str, workspace_root: &std::path::Path) -> Option<std::path::PathBuf> {
+fn resolve_deliverable_path(raw: &str, ws: &std::path::Path, strict: bool) -> Option<std::path::PathBuf> {
     let trimmed = raw.trim();
-    if let Some(stripped) = trimmed.strip_prefix("file://") {
-        let candidate = std::path::PathBuf::from(stripped.trim_start_matches('/'));
-        if candidate.is_file() {
-            return candidate.canonicalize().ok().or(Some(candidate));
-        }
-        let raw_abs = std::path::PathBuf::from(stripped);
-        if raw_abs.is_file() {
-            return raw_abs.canonicalize().ok().or(Some(raw_abs));
-        }
-    }
-    let direct = std::path::PathBuf::from(trimmed);
-    if direct.is_absolute() && direct.is_file() {
-        return direct.canonicalize().ok().or(Some(direct));
-    }
-    let rel = crate::registry::resolve_safe_path(workspace_root, trimmed).ok()?;
-    if rel.is_file() {
-        return rel.canonicalize().ok().or(Some(rel));
-    }
-    None
+    let cand = if strict {
+        crate::registry::resolve_safe_path(ws, trimmed).ok()?
+    } else if let Some(s) = trimmed.strip_prefix("file://") {
+        let p = std::path::PathBuf::from(s.trim_start_matches('/'));
+        if p.is_file() { p } else { std::path::PathBuf::from(s) }
+    } else {
+        let d = std::path::PathBuf::from(trimmed);
+        if d.is_absolute() && d.is_file() { d } else { crate::registry::resolve_safe_path(ws, trimmed).ok()? }
+    };
+    cand.is_file().then(|| cand.canonicalize().ok().unwrap_or(cand))
 }
 
 fn now_ms() -> i64 {

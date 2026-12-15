@@ -148,9 +148,19 @@ impl RoundStreamApplier {
         }
     }
 
-    /// 分段落库后重置可视化 parts 缓冲区，为插话后的新回复段做准备。
+    /// 分段落库后重置可视化 parts 与全部累计文本/工具/思维缓冲，为插话后的新回复段做准备。
     pub fn take_segment_parts(&mut self) -> Vec<ChatMessagePart> {
         self.close_open_thinking(now_ms());
+        self.texts.clear();
+        self.thinking.clear();
+        self.tool_calls.clear();
+        self.native_blocks.clear();
+        self.block_order.clear();
+        self.step_texts_start = 0;
+        self.step_thinking_start = 0;
+        self.step_native_blocks_start = 0;
+        self.step_block_order.clear();
+        self.started_at_ms = now_ms();
         std::mem::take(&mut self.parts)
     }
 

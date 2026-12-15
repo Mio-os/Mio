@@ -284,7 +284,9 @@ pub fn parse_qwen_audio_url(raw: &str) -> Result<String, String> {
         if !is_official_oss {
             return Err("Qwen 返回了不支持的明文音频链接".to_string());
         }
-        let _ = parsed.set_scheme("https");
+        parsed
+            .set_scheme("https")
+            .map_err(|_| "Qwen 音频链接升级 HTTPS 失败".to_string())?;
     }
     Ok(parsed.to_string())
 }

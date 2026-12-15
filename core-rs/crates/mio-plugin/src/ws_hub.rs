@@ -167,7 +167,7 @@ impl PluginWebSocketHub {
                 ActiveConn {
                     generation: gen,
                     url: url_str.clone(),
-                    state: "OPEN".to_string(),
+                    state: "open".to_string(),
                     connected: true,
                     last_error: None,
                     cmd_tx,
@@ -262,7 +262,7 @@ impl PluginWebSocketHub {
                 {
                     if let Some(c) = guard.get_mut(&(pid_owned.clone(), cid_owned.clone())) {
                         c.connected = false;
-                        c.state = "CLOSED".to_string();
+                        c.state = "closed".to_string();
                         c.last_error = err_msg.clone();
                     }
                     true
@@ -300,7 +300,7 @@ impl PluginWebSocketHub {
             connection_id: conn_id,
             url: url_str,
             connected: true,
-            state: "OPEN".to_string(),
+            state: "open".to_string(),
             last_error: None,
         })
     }
@@ -381,7 +381,7 @@ impl PluginWebSocketHub {
                 connection_id: cid.to_string(),
                 url: String::new(),
                 connected: false,
-                state: "CLOSED".to_string(),
+                state: "closed".to_string(),
                 last_error: None,
             })
     }

@@ -2,8 +2,8 @@
 
 use super::flow_probes::{emit_context_source_probes, ContextProbeInput};
 use super::target::{
-    build_tool_image_message, latest_user_query, read_project_instructions, summarize_tool_args,
-    truncate_event_preview,
+    build_tool_image_message, latest_user_query, prune_step_tool_messages,
+    read_project_instructions, summarize_tool_args, truncate_event_preview,
 };
 use super::{encode_stats_json, now_epoch_ms, ActiveReplyState, TurnSpec};
 use crate::context_view_tools::{ContextViewStore, ToolOutputSpillStore};
@@ -77,6 +77,18 @@ pub(super) struct DbChatPorts {
     pub sandbox_allow_network: bool,
     pub applier: Arc<Mutex<RoundStreamApplier>>,
     pub committed_message_id: Arc<Mutex<Option<String>>>,
+    pub turn_cancel: CancellationToken,
+    pub hook_prompt_additions: Vec<String>,
+    pub current_reply_id: Arc<Mutex<String>>,
+}
+
+impl DbChatPorts {
+    pub(super) fn active_reply_id(&self) -> String {
+        self.current_reply_id
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or_else(|_| self.spec.reply_id.clone())
+    }
 }
 
 #[async_trait]
@@ -96,7 +108,7 @@ impl AgentPorts for DbChatPorts {
                 flow: &self.trace.flow,
                 context_views: &self.context_views,
                 hooks: &self.hooks,
-                cancel: CancellationToken::new(),
+                cancel: self.turn_cancel.clone(),
                 user_name: &profile.name,
             };
             if let Err(err) = crate::compressor::compress_session(
@@ -254,7 +266,13 @@ impl AgentPorts for DbChatPorts {
             ..PipelineConfig::default()
         };
         let built = PromptBuilder::build(&self.card, self.preset.as_ref(), &history_lines, &cfg);
-        let prompt_msgs = built.to_prompt_messages();
+        let mut prompt_msgs = built.to_prompt_messages();
+        if !self.hook_prompt_additions.is_empty() {
+            prompt_msgs.insert(
+                0,
+                PromptMessage::text("system", self.hook_prompt_additions.join("\n\n")),
+            );
+        }
         assemble_flow.finish_ok(
             Some("上下文组装完成"),
             None,
@@ -305,10 +323,11 @@ impl AgentPorts for DbChatPorts {
         let mut outcomes = Vec::with_capacity(calls.len());
         let mut messages = Vec::with_capacity(calls.len());
         let mut pending_image_messages: Vec<PromptMessage> = Vec::new();
-        let supports_image_input = self
-            .model
-            .input_modalities
-            .contains(&mio_model::Modality::Image);
+        let supports_image_input = self.model.input_modalities.is_empty()
+            || self
+                .model
+                .input_modalities
+                .contains(&mio_model::Modality::Image);
         let mut total_result_bytes: i64 = 0;
 
         for call in calls {
@@ -572,7 +591,8 @@ impl AgentPorts for DbChatPorts {
             )
         };
         let finished_at = Some(now_epoch_ms());
-        let seg_id = Uuid::new_v4().to_string();
+        let seg_id = self.active_reply_id();
+        let next_reply_id = Uuid::new_v4().to_string();
         let db = self.db.clone();
         let sid = self.spec.session_id.clone();
         let mid = self.model.id.clone();
@@ -592,16 +612,31 @@ impl AgentPorts for DbChatPorts {
             })
             .await
             .map_err(|e| AgentLoopError::Failed(format!("插话前分段落库失败：{e}")))?;
+        if let Ok(mut rid_guard) = self.current_reply_id.lock() {
+            *rid_guard = next_reply_id.clone();
+        }
         if let Ok(mut live) = self.live_state.lock() {
             live.parts.clear();
+            live.reply_id = Some(next_reply_id.clone());
+            if let Some(ref mut view) = live.live {
+                view.reply_id = Some(next_reply_id.clone());
+            }
             live.rev += 1;
         }
+        let _ = self.events_tx.send(ServerEvent::DisplayEnded {
+            session_id: self.spec.session_id.clone(),
+            reply_id: Some(seg_id.clone()),
+        });
         let _ = self.events_tx.send(ServerEvent::Invalidate {
             scope: invalidate_scopes::MESSAGES.to_string(),
             id: Some(self.spec.session_id.clone()),
             reply_id: Some(seg_id),
             message: Some(saved),
             versions: Some(versions),
+        });
+        let _ = self.events_tx.send(ServerEvent::DisplayStarted {
+            session_id: self.spec.session_id.clone(),
+            reply_id: Some(next_reply_id),
         });
         Ok(())
     }
@@ -635,39 +670,11 @@ impl AgentPorts for DbChatPorts {
         _step: u32,
         messages: &[PromptMessage],
     ) -> Result<Option<Vec<PromptMessage>>, AgentLoopError> {
-        if self.model.context_tokens <= 0 || messages.len() <= 6 {
-            return Ok(None);
-        }
-        let trigger_pct = self
-            .effective_config
-            .get("compressTriggerPercent")
-            .and_then(|v| v.as_i64())
-            .unwrap_or(75)
-            .clamp(30, 95) as usize;
-        let est_tokens: usize = messages
-            .iter()
-            .map(|m| m.texts.iter().map(|t| t.len() / 3 + 4).sum::<usize>())
-            .sum();
-        let budget_limit = (self.model.context_tokens as usize).saturating_mul(trigger_pct) / 100;
-        if est_tokens < budget_limit {
-            return Ok(None);
-        }
-        let keep_tail = 4usize;
-        let prune_end = messages.len().saturating_sub(keep_tail);
-        let mut next = messages.to_vec();
-        let mut changed = false;
-        for msg in &mut next[..prune_end] {
-            if msg.role == "tool" {
-                for t in &mut msg.texts {
-                    if t.chars().count() > 2_000 {
-                        let head: String = t.chars().take(320).collect();
-                        *t = format!("{head}\n...[步间上下文瘦身：原工具输出已裁剪]");
-                        changed = true;
-                    }
-                }
-            }
-        }
-        Ok(changed.then_some(next))
+        Ok(prune_step_tool_messages(
+            self.model.context_tokens,
+            &self.effective_config,
+            messages,
+        ))
     }
 
     async fn finish(&self, _result: &AgentRunResult) -> Result<(), AgentLoopError> {
@@ -687,9 +694,10 @@ impl AgentPorts for DbChatPorts {
         let finished_at = Some(now_epoch_ms());
         let db = self.db.clone();
         let sid = self.spec.session_id.clone();
-        let rid = self.spec.reply_id.clone();
+        let rid = self.active_reply_id();
         let mid = self.model.id.clone();
         let slot = self.spec.target_slot_id.clone();
+        let rid_event = rid.clone();
 
         let store_flow = self.trace.flow.begin_meta(
             flow_modules::LLM,
@@ -737,7 +745,7 @@ impl AgentPorts for DbChatPorts {
         let _ = self.events_tx.send(ServerEvent::Invalidate {
             scope: invalidate_scopes::MESSAGES.to_string(),
             id: Some(self.spec.session_id.clone()),
-            reply_id: Some(self.spec.reply_id.clone()),
+            reply_id: Some(rid_event),
             message: Some(saved),
             versions: Some(versions),
         });

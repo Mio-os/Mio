@@ -214,23 +214,31 @@ impl PluginHostDispatcher for KernelPluginHost {
                     .get(1)
                     .and_then(|s| serde_json::from_str(s).ok())
                     .unwrap_or(Value::Null);
+                let depth = kernel
+                    .plugin_runtime()
+                    .daemon
+                    .current_event_depth(plugin_id)
+                    .saturating_add(1);
                 let seq = kernel.plugin_runtime().daemon.publish_signal(
                     ev_name.to_string(),
                     payload,
                     Some(plugin_id.to_string()),
                     None,
-                    1,
+                    depth,
                 )?;
                 Ok(Some(json!({ "ok": true, "seq": seq }).to_string()))
             }
             "__mio_turn_report_activity" => {
                 let label = args.first().cloned().unwrap_or_default();
-                tracing::debug!(plugin = %plugin_id, activity = %label, "plugin reported turn activity");
+                crate::plugin_host_domain::project_turn_activity(&kernel, &label);
                 Ok(Some("ok".to_string()))
             }
             _ if crate::plugin_host_extra::is_system_extra_bridge(bridge_name) => {
                 crate::plugin_host_extra::handle_system_extra_bridges(&kernel, bridge_name, &args)
                     .await
+            }
+            _ if crate::plugin_host_domain::is_domain_bridge(bridge_name) => {
+                crate::plugin_host_domain::handle_domain_bridges(&kernel, bridge_name, &args).await
             }
             _ if bridge_name.starts_with("__mio_sessions_")
                 || bridge_name.starts_with("__mio_messages_")
@@ -653,7 +661,7 @@ async fn handle_db_bridges(
 
 async fn handle_agent_llm_bridges(
     kernel: &AgentKernel,
-    _plugin_id: &str,
+    plugin_id: &str,
     permissions: &[String],
     bridge_name: &str,
     args: &[String],
@@ -665,7 +673,7 @@ async fn handle_agent_llm_bridges(
                 .get(1)
                 .and_then(|s| serde_json::from_str(s).ok())
                 .unwrap_or_else(|| json!({}));
-            let parts = parse_send_parts(&input)?;
+            let parts = crate::plugin_host_domain::parse_agent_send_parts(&input)?;
             let new_chat = NewChatDto {
                 assistant_id: String::new(),
                 model_id: String::new(),
@@ -674,6 +682,7 @@ async fn handle_agent_llm_bridges(
             let (resolved_sid, reply) = kernel
                 .send_chat(Some(sid), &new_chat, parts, "external")
                 .await?;
+            crate::plugin_host_domain::record_plugin_run_owner(&reply.run_id, plugin_id);
             Ok(Some(
                 json!({
                     "ok": true,
@@ -700,9 +709,9 @@ async fn handle_agent_llm_bridges(
                 .get(1)
                 .and_then(|s| serde_json::from_str(s).ok())
                 .unwrap_or_else(|| json!({}));
-            let parts = parse_send_parts(&input)?;
+            let parts = crate::plugin_host_domain::parse_agent_send_parts(&input)?;
             let pid = kernel.enqueue_steer(&sid, parts, "external").await;
-            Ok(Some(json!({ "ok": true, "pendingId": pid }).to_string()))
+            Ok(Some(json!({ "ok": true, "queued": true, "pendingId": pid }).to_string()))
         }
         "__mio_agent_regenerate" => {
             let sid = req_arg(args, 0, "sessionId")?;
@@ -730,12 +739,24 @@ async fn handle_agent_llm_bridges(
             };
             let reply_id = uuid::Uuid::new_v4().to_string();
             let run_id = kernel.regenerate(&sid, &target_mid, &reply_id).await?;
-            Ok(Some(json!({ "ok": true, "runId": run_id }).to_string()))
+            if let Some(ref rid) = run_id {
+                crate::plugin_host_domain::record_plugin_run_owner(rid, plugin_id);
+            }
+            Ok(Some(json!({ "ok": true, "started": true, "runId": run_id }).to_string()))
         }
         "__mio_agent_compact" => {
             let sid = req_arg(args, 0, "sessionId")?;
             let res = kernel.compress_session(&sid).await?;
-            Ok(Some(serde_json::to_string(&res).map_err(|e| e.to_string())?))
+            let mut val = serde_json::to_value(&res).map_err(|e| e.to_string())?;
+            if let Some(obj) = val.as_object_mut() {
+                let compacted = obj
+                    .get("foldedCount")
+                    .and_then(Value::as_i64)
+                    .unwrap_or(0)
+                    > 0;
+                obj.entry("compacted".to_string()).or_insert(json!(compacted));
+            }
+            Ok(Some(val.to_string()))
         }
         "__mio_agent_run_task" => {
             let input: Value = args
@@ -764,25 +785,4 @@ pub(crate) fn req_arg(args: &[String], idx: usize, name: &str) -> Result<String,
         .filter(|s| !s.is_empty())
         .map(ToOwned::to_owned)
         .ok_or_else(|| format!("缺少必填参数 {name}"))
-}
-
-fn parse_send_parts(input: &Value) -> Result<Vec<ChatMessagePart>, String> {
-    if let Some(parts_val) = input.get("parts") {
-        if let Ok(parts) = serde_json::from_value::<Vec<ChatMessagePart>>(parts_val.clone()) {
-            if !parts.is_empty() {
-                return Ok(parts);
-            }
-        }
-    }
-    let text = input
-        .get("text")
-        .or_else(|| input.get("content"))
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .trim()
-        .to_string();
-    if text.is_empty() {
-        return Err("发送消息内容不能为空".to_string());
-    }
-    Ok(vec![ChatMessagePart::Text { content: text }])
 }

@@ -198,7 +198,7 @@ impl WorkspaceHookRunner {
     async fn resolve_session_workspace(&self, session_id: &str) -> (String, PathBuf, SandboxMode) {
         let db = self.db.clone();
         let sid = session_id.to_string();
-        let (ws_id, sandbox_mode) = db
+        let (ws_id, explicit_cwd, sandbox_mode) = db
             .run_blocking(move |d| {
                 let mut eff = d.get_global_config().unwrap_or_else(|_| json!({}));
                 if let (Some(base), Ok(Some(ov))) = (eff.as_object_mut(), d.get_session_config(&sid)) {
@@ -215,16 +215,23 @@ impl WorkspaceHookRunner {
                     .filter(|s| !s.is_empty())
                     .unwrap_or("default")
                     .to_string();
+                let explicit_cwd = eff
+                    .get("workspaceCwd")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty() && *s != "/workspace")
+                    .map(PathBuf::from)
+                    .filter(|p| p.is_dir());
                 let sb = eff
                     .get("sandboxMode")
                     .and_then(Value::as_str)
                     .map(SandboxMode::parse_wire)
                     .unwrap_or(SandboxMode::Off);
-                Ok((ws, sb))
+                Ok((ws, explicit_cwd, sb))
             })
             .await
-            .unwrap_or_else(|_| ("default".to_string(), SandboxMode::Off));
-        let root = self.workspaces.resolve_dir(Some(&ws_id));
+            .unwrap_or_else(|_| ("default".to_string(), None, SandboxMode::Off));
+        let root = explicit_cwd.unwrap_or_else(|| self.workspaces.resolve_dir(Some(&ws_id)));
         (ws_id, root, sandbox_mode)
     }
 }
@@ -265,6 +272,13 @@ impl AgentHook for WorkspaceHookRunner {
                 }
             }
             let wait_secs = rule.timeout_seconds.clamp(1, 60);
+            let event_json = serde_json::to_string(event).unwrap_or_else(|_| "{}".to_string());
+            let mut extra_env = BTreeMap::new();
+            extra_env.insert("MIO_HOOK_EVENT".to_string(), event.signal_name().to_string());
+            extra_env.insert("MIO_HOOK_PAYLOAD".to_string(), event_json);
+            if let Some(tname) = tool_name_opt {
+                extra_env.insert("MIO_HOOK_TOOL".to_string(), tname.to_string());
+            }
             let run_res = if sandbox_mode.is_strict() {
                 let spec = SandboxExecSpec {
                     sandbox_root: root.clone(),
@@ -272,7 +286,7 @@ impl AgentHook for WorkspaceHookRunner {
                     command: rule.command.clone(),
                     workenv_id: None,
                     allow_network: false,
-                    extra_env: BTreeMap::new(),
+                    extra_env,
                 };
                 self.processes
                     .spawn_sandboxed_exec(sid, &spec, wait_secs, false)

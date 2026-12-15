@@ -179,29 +179,23 @@ async fn embed_batch_openai(
         body["input_type"] = json!(role.as_openai_str());
         body["truncate"] = json!("END");
         true
-    } else if let Some(role) = input_type {
-        body["input_type"] = json!(role.as_openai_str());
-        true
     } else {
         false
     };
     let resp = match send_json_post(http, provider, &url, &body, EMBEDDING_TIMEOUT, observer).await {
         Ok(r) => r,
         Err(LlmError::HttpStatus {
-            status_code: 400,
+            status_code: 400 | 422,
             ref message,
             ..
-        }) if sent_input_type
-            && !proactive_asymmetric
-            && message.to_ascii_lowercase().contains("input_type") =>
-        {
+        }) if sent_input_type && message.to_ascii_lowercase().contains("input_type") => {
             if let Some(obj) = body.as_object_mut() {
                 obj.remove("input_type");
             }
             send_json_post(http, provider, &url, &body, EMBEDDING_TIMEOUT, observer).await?
         }
         Err(LlmError::HttpStatus {
-            status_code: 400,
+            status_code: 400 | 422,
             ref message,
             ..
         }) if !sent_input_type && message.to_ascii_lowercase().contains("input_type") => {

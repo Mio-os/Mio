@@ -10,7 +10,7 @@ use mio_plugin::{
     DEFAULT_TIMEOUT_MS,
 };
 use mio_session::SessionTraceStore;
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 use std::path::Path;
 use std::sync::Arc;
 use tokio::sync::broadcast;
@@ -162,9 +162,15 @@ impl AgentHook for UnifiedSignalBridge {
 
     async fn on_event(&self, event: &HookEvent) -> HookVerdict {
         let payload = serde_json::to_value(event).unwrap_or(Value::Null);
+        let run_id = payload
+            .get("originRunId")
+            .or_else(|| payload.get("runId"))
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        let initiated_by = crate::plugin_host_domain::lookup_plugin_run_owner(run_id);
         let _ = self
             .daemon
-            .publish_signal(event.signal_name(), payload, None, None, 0);
+            .publish_signal(event.signal_name(), payload, initiated_by, None, 0);
         HookVerdict::Allow
     }
 }
@@ -259,6 +265,8 @@ impl AgentHook for PluginHookDispatcher {
         let enabled_hooks = self.resolve_enabled_hooks(event.session_id()).await;
         let mut current_event = event.clone();
         let mut modified_payload: Option<Value> = None;
+        let mut prompt_additions: Vec<String> = Vec::new();
+        let mut turn_after_mod: Option<(String, String)> = None;
 
         for mh in matching {
             if mh.opt_in {
@@ -333,9 +341,46 @@ impl AgentHook for PluginHookDispatcher {
                         modified_payload = Some(next_val);
                     }
                 }
+                if let Some(arr) = val.get("promptAdditions").and_then(Value::as_array) {
+                    for item in arr {
+                        if let Some(s) = item.as_str().map(str::trim).filter(|s| !s.is_empty()) {
+                            prompt_additions.push(s.to_string());
+                        }
+                    }
+                }
+                if matches!(current_event, HookEvent::TurnAfter { .. })
+                    && (action == "append" || action == "replace")
+                {
+                    if let Some(text) = val.get("text").and_then(Value::as_str) {
+                        if !text.is_empty() {
+                            if action == "replace" {
+                                turn_after_mod = Some(("replace".to_string(), text.to_string()));
+                            } else {
+                                match &mut turn_after_mod {
+                                    Some((mode, existing)) if mode == "append" => {
+                                        existing.push_str(text);
+                                    }
+                                    Some((mode, existing)) if mode == "replace" => {
+                                        existing.push_str(text);
+                                    }
+                                    _ => {
+                                        turn_after_mod =
+                                            Some(("append".to_string(), text.to_string()));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 
+        if !prompt_additions.is_empty() {
+            return HookVerdict::Modify(json!({ "promptAdditions": prompt_additions }));
+        }
+        if let Some((action, text)) = turn_after_mod {
+            return HookVerdict::Modify(json!({ "action": action, "text": text }));
+        }
         match modified_payload {
             Some(v) => HookVerdict::Modify(v),
             None => HookVerdict::Allow,

@@ -573,6 +573,7 @@ async fn delete_video_task(
 async fn get_video_task_file(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
+    headers: axum::http::HeaderMap,
 ) -> Response {
     if state.kernel.creation_profiles().get_video_task(&id).is_none() {
         return not_found(format!("Video task '{id}' not found"));
@@ -580,8 +581,87 @@ async fn get_video_task_file(
     let Some(path) = state.kernel.creation_profiles().video_file_path(&id) else {
         return not_found("Video file not ready");
     };
+    let Ok(meta) = tokio::fs::metadata(&path).await else {
+        return not_found("Video file not ready");
+    };
+    let total_len = meta.len();
+    if let Some(range_raw) = headers
+        .get(axum::http::header::RANGE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.strip_prefix("bytes="))
+    {
+        let first = range_raw.split(',').next().unwrap_or("").trim();
+        let parsed = if let Some((s, e)) = first.split_once('-') {
+            if s.is_empty() {
+                e.parse::<u64>()
+                    .ok()
+                    .filter(|&n| n > 0 && total_len > 0)
+                    .map(|n| (total_len.saturating_sub(n), total_len - 1))
+            } else if let Ok(start) = s.parse::<u64>() {
+                if start >= total_len {
+                    None
+                } else if e.is_empty() {
+                    Some((start, total_len - 1))
+                } else {
+                    e.parse::<u64>()
+                        .ok()
+                        .filter(|&end| end >= start)
+                        .map(|end| (start, end.min(total_len - 1)))
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        let Some((start, end)) = parsed else {
+            return axum::response::Response::builder()
+                .status(StatusCode::RANGE_NOT_SATISFIABLE)
+                .header(axum::http::header::ACCEPT_RANGES, "bytes")
+                .header(
+                    axum::http::header::CONTENT_RANGE,
+                    format!("bytes */{total_len}"),
+                )
+                .body(axum::body::Body::empty())
+                .unwrap()
+                .into_response();
+        };
+        let len = (end - start + 1) as usize;
+        let path_c = path.clone();
+        return match tokio::task::spawn_blocking(move || -> std::io::Result<Vec<u8>> {
+            use std::io::{Read, Seek, SeekFrom};
+            let mut f = std::fs::File::open(path_c)?;
+            f.seek(SeekFrom::Start(start))?;
+            let mut buf = vec![0u8; len];
+            f.read_exact(&mut buf)?;
+            Ok(buf)
+        })
+        .await
+        {
+            Ok(Ok(buf)) => axum::response::Response::builder()
+                .status(StatusCode::PARTIAL_CONTENT)
+                .header(CONTENT_TYPE, "video/mp4")
+                .header(axum::http::header::ACCEPT_RANGES, "bytes")
+                .header(
+                    axum::http::header::CONTENT_RANGE,
+                    format!("bytes {start}-{end}/{total_len}"),
+                )
+                .header(axum::http::header::CONTENT_LENGTH, buf.len().to_string())
+                .body(axum::body::Body::from(buf))
+                .unwrap()
+                .into_response(),
+            _ => not_found("Video file not ready"),
+        };
+    }
     match tokio::fs::read(&path).await {
-        Ok(bytes) => ([(CONTENT_TYPE, "video/mp4")], bytes).into_response(),
+        Ok(bytes) => axum::response::Response::builder()
+            .status(StatusCode::OK)
+            .header(CONTENT_TYPE, "video/mp4")
+            .header(axum::http::header::ACCEPT_RANGES, "bytes")
+            .header(axum::http::header::CONTENT_LENGTH, bytes.len().to_string())
+            .body(axum::body::Body::from(bytes))
+            .unwrap()
+            .into_response(),
         Err(_) => not_found("Video file not ready"),
     }
 }

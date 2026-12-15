@@ -279,7 +279,9 @@ impl ShadowGitCheckpointManager {
         )
         .map_err(|e| format!("写入快照索引失败：{e}"))?;
 
-        prune_excess_checkpoints(&conn, &repo_dir, &req.workspace_id, MAX_CHECKPOINTS_PER_WORKSPACE);
+        if req.trigger_tool != "pre_restore" {
+            prune_excess_checkpoints(&conn, &repo_dir, &req.workspace_id, MAX_CHECKPOINTS_PER_WORKSPACE);
+        }
 
         Ok(dto)
     }

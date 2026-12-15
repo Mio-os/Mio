@@ -189,6 +189,8 @@ impl ChatStreamFormat for OpenAiFormat {
                 .or_else(|| json_str(obj, "name"));
             if let Some(name) = name.filter(|s| !s.is_empty()) {
                 match &mut slot.name {
+                    // 部分兼容网关会在每个增量分片重复携带完整 function.name；相同名去重，分段碎片仍正常拼接
+                    Some(existing) if existing == name => {}
                     Some(existing) if !existing.is_empty() => existing.push_str(name),
                     _ => slot.name = Some(name.to_string()),
                 }

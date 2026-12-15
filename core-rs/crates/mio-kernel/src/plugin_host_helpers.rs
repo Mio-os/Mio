@@ -310,11 +310,13 @@ pub fn media_file_info_json(kernel: &AgentKernel, reference: &str) -> Result<Val
     Ok(json!({
         "reference": reference,
         "fileName": name,
+        "mime": mime,
         "mimeType": mime,
         "sizeBytes": size,
         "md5": md5,
         "sha1": sha1,
         "firstPartMd5": first_part_md5,
+        "md5First10m": first_part_md5,
     }))
 }
 
@@ -345,6 +347,7 @@ pub fn media_to_base64_json(kernel: &AgentKernel, reference: &str) -> Result<Val
     Ok(json!({
         "reference": reference,
         "fileName": name,
+        "mime": mime,
         "mimeType": mime,
         "sizeBytes": size,
         "base64": b64,
@@ -769,7 +772,15 @@ pub(crate) fn emit_plugin_write_invalidate(
         "__mio_media_import_image" | "__mio_media_delete" => {
             send(invalidate_scopes::MEDIA, first_id);
         }
-        "__mio_workenv_write" => send(invalidate_scopes::WORKSPACE, None),
+        "__mio_workenv_write" | "__mio_workenv_delete" => send(invalidate_scopes::WORKSPACE, None),
+        "__mio_memory_write" | "__mio_memory_delete" => send(invalidate_scopes::MEMORY, None),
+        "__mio_knowledge_create_base"
+        | "__mio_knowledge_delete_base"
+        | "__mio_knowledge_import_text"
+        | "__mio_knowledge_delete_doc" => send(invalidate_scopes::KNOWLEDGE, first_id),
+        "__mio_automation_upsert" | "__mio_automation_delete" => {
+            send(invalidate_scopes::AUTOMATIONS, first_id);
+        }
         _ => {}
     }
 }

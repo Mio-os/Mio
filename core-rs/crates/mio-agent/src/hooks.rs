@@ -8,18 +8,22 @@ use serde_json::Value;
 use std::sync::{Arc, RwLock};
 use std::time::Instant;
 
-/// Agent 生命周期 28 处全量标准钩子事件。
+/// Agent 生命周期 28 处全量标准钩子事件（字段统一序列化为 camelCase，与官方插件契约对齐）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(tag = "hook", rename_all = "snake_case")]
+#[serde(tag = "hook", rename_all = "snake_case", rename_all_fields = "camelCase")]
 pub enum HookEvent {
     TurnBefore {
         session_id: String,
         run_id: String,
+        #[serde(default)]
+        input_text: String,
     },
     TurnAfter {
         session_id: String,
         run_id: String,
         state: String,
+        #[serde(default)]
+        candidate_text: String,
     },
     TurnStopping {
         session_id: String,
@@ -136,6 +140,8 @@ pub enum HookEvent {
     OutputReady {
         session_id: String,
         run_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        origin_run_id: Option<String>,
         output_id: String,
         text: String,
         artifacts: Value,

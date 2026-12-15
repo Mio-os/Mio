@@ -55,8 +55,11 @@ pub async fn generate_image(
         "model": model_wire_id,
         "prompt": prompt,
         "n": n.clamp(1, 4),
-        "response_format": "b64_json",
     });
+    // OpenAI gpt-image-* 系列默认返回 b64_json 且传 response_format 会报 400
+    if !model_wire_id.trim().to_ascii_lowercase().starts_with("gpt-image-") {
+        body["response_format"] = json!("b64_json");
+    }
     if let Some(s) = size.filter(|v| !v.trim().is_empty()) {
         body["size"] = json!(s.trim());
     }

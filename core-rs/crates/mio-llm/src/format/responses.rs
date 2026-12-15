@@ -57,9 +57,15 @@ impl ChatStreamFormat for OpenAiResponsesFormat {
             body.insert("tools".into(), Value::Array(tools));
         }
 
+        let videos_map = crate::util::encode_videos_for_format(
+            &request.messages,
+            mio_model::VideoInputFormat::ChatVideoUrl,
+            request.video_input_format,
+        );
         let mut input = Vec::new();
-        for msg in &request.messages {
-            push_input_items(&mut input, msg);
+        for (idx, msg) in request.messages.iter().enumerate() {
+            let clips = videos_map.get(&idx).map(Vec::as_slice).unwrap_or(&[]);
+            push_input_items(&mut input, msg, clips);
         }
         body.insert("input".into(), Value::Array(input));
 
@@ -253,7 +259,7 @@ impl ChatStreamFormat for OpenAiResponsesFormat {
     }
 }
 
-fn push_input_items(out: &mut Vec<Value>, msg: &PromptMessage) {
+fn push_input_items(out: &mut Vec<Value>, msg: &PromptMessage, video_clips: &[String]) {
     match msg.role.as_str() {
         "tool" => {
             out.push(json!({
@@ -291,7 +297,7 @@ fn push_input_items(out: &mut Vec<Value>, msg: &PromptMessage) {
                 .iter()
                 .filter_map(image_url_for_openai)
                 .collect();
-            if images.is_empty() && msg.texts.len() <= 1 {
+            if images.is_empty() && video_clips.is_empty() && msg.texts.len() <= 1 {
                 out.push(json!({
                     "role": msg.role,
                     "content": msg.texts.first().map(String::as_str).unwrap_or(""),
@@ -303,6 +309,12 @@ fn push_input_items(out: &mut Vec<Value>, msg: &PromptMessage) {
                 }
                 for img in images {
                     content.push(json!({ "type": "input_image", "image_url": img }));
+                }
+                for clip in video_clips {
+                    content.push(json!({
+                        "type": "input_video",
+                        "video_url": format!("data:video/mp4;base64,{clip}"),
+                    }));
                 }
                 out.push(json!({
                     "role": msg.role,

@@ -313,20 +313,51 @@ fn read_inline_video(video: &PromptVideo, remaining: usize) -> Option<Vec<u8>> {
     std::fs::read(path).ok()
 }
 
-/// 跨平台剥离 `file://` URI（Windows `file:///D:/a` -> `D:/a`，POSIX `file:///tmp/a` -> `/tmp/a`）。
+/// 跨平台剥离 `file://` URI 并解码 `%XX` 百分号转义（Windows `file:///D:/My%20File` -> `D:/My File`）。
 pub fn strip_file_uri(raw: &str) -> String {
     let trimmed = raw.trim();
     if let Some(rest) = trimmed.strip_prefix("file:///") {
-        let b = rest.as_bytes();
+        let decoded = percent_decode_path(rest);
+        let b = decoded.as_bytes();
         if b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':' {
-            return rest.to_string();
+            return decoded;
         }
-        return format!("/{rest}");
+        return format!("/{decoded}");
     }
     if let Some(rest) = trimmed.strip_prefix("file://") {
-        return rest.to_string();
+        return percent_decode_path(rest);
     }
     trimmed.to_string()
+}
+
+fn percent_decode_path(s: &str) -> String {
+    if !s.contains('%') {
+        return s.to_string();
+    }
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let (Some(hi), Some(lo)) = (hex_val(bytes[i + 1]), hex_val(bytes[i + 2])) {
+                out.push((hi << 4) | lo);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8(out).unwrap_or_else(|_| s.to_string())
+}
+
+fn hex_val(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
 }
 
 fn guess_image_mime(path: &std::path::Path) -> String {

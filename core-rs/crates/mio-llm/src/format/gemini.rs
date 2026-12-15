@@ -236,10 +236,18 @@ impl ChatStreamFormat for GeminiFormat {
 
     fn parse_usage(&self, frame: &Map<String, Value>) -> Option<TokenUsage> {
         let u = frame.get("usageMetadata")?.as_object()?;
+        let candidates = json_i64(u, "candidatesTokenCount");
+        let thoughts = json_i64(u, "thoughtsTokenCount");
+        let output = match (candidates, thoughts) {
+            (Some(c), Some(t)) => Some(c.saturating_add(t)),
+            (Some(c), None) => Some(c),
+            (None, Some(t)) => Some(t),
+            (None, None) => None,
+        };
         Some(
             ReportedTokens {
                 input: json_i64(u, "promptTokenCount"),
-                output: json_i64(u, "candidatesTokenCount"),
+                output,
                 read: json_i64(u, "cachedContentTokenCount"),
                 write: None,
                 exclusive_input: false,
