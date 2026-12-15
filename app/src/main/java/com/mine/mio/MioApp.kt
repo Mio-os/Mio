@@ -149,6 +149,9 @@ class MioApp : Application() {
             androidContext(this@MioApp)
             modules(appModule, repositoryModule, backendRouterModule)
         }
+        com.mine.mio.feature.datamanage.AppRestartHooks.beforeRestart = {
+            runCatching { GlobalContext.getOrNull()?.get<com.mine.mio.platform.rustcore.RustEmbeddedRuntime>()?.stop() }
+        }
         if (runtimeMode.isServer) {
             // 双进程 Server 模式：UI 首帧前同步预挂 127.0.0.1 回环句柄，绝不触碰主进程 localBackendLazy/Room；
             // 由 :mio_server 独占数据库/内核/插件/自动化/媒体任务（按配置运行 JVM 或 Rust）。

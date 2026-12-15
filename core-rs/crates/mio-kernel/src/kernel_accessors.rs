@@ -1,0 +1,245 @@
+//! `AgentKernel` 只读门面与轻量访问器（自 `lib.rs` 拆出，保持主装配入口简洁）。
+
+use crate::{
+    automation::AutomationStore,
+    context_view_tools::{ContextViewStore, ToolOutputSpillStore},
+    creation::CreationService,
+    creation_profiles::CreationProfileStore,
+    job_goal_tools::GoalStore,
+    knowledge_ops::KnowledgePipeline,
+    mcp_runtime::McpRuntimeManager,
+    media::MediaStore,
+    node_stores::{AttachmentDocumentStore, ToolSettingsStore, UserProfileStore},
+    plugin_host,
+    r2_media::R2MediaStore,
+    subagent::SubagentManager,
+    unified_skills, workspace_hooks, AgentKernel,
+};
+use mio_agent::AgentHookBus;
+use mio_db::MioDb;
+use mio_knowledge::{KnowledgeStore, MemoryStore};
+use mio_llm::LlmClient;
+use mio_model::{RunViewDto, ServerEvent, TodoItem};
+use mio_plugin::PluginStore;
+use mio_session::SessionTraceStore;
+use mio_tools::{
+    InteractionHub, McpClient, PlatformAdapters, ProcessManager, SkillStore, ToolDescriptionStore,
+    ToolRegistry, WebSearchStore, WorkEnvStore, WorkspaceStore,
+};
+use std::path::Path;
+use std::sync::Arc;
+use tokio::sync::broadcast;
+use uuid::Uuid;
+
+impl AgentKernel {
+    pub fn backup_cancel_flag(&self) -> Arc<std::sync::atomic::AtomicBool> {
+        self.backup_cancel.clone()
+    }
+
+    pub fn reset_backup_cancel(&self) {
+        self.backup_cancel
+            .store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    pub fn cancel_backup(&self) {
+        self.backup_cancel
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    pub fn data_dir(&self) -> &Path {
+        &self.data_dir
+    }
+
+    pub fn databases_dir(&self) -> &Path {
+        &self.databases_dir
+    }
+
+    pub fn db(&self) -> &MioDb {
+        &self.db
+    }
+
+    pub fn processes(&self) -> &Arc<ProcessManager> {
+        &self.processes
+    }
+
+    pub fn interactions(&self) -> &Arc<InteractionHub> {
+        &self.interactions
+    }
+
+    pub fn tools(&self) -> &Arc<ToolRegistry> {
+        &self.tools
+    }
+
+    pub fn context_views(&self) -> &ContextViewStore {
+        &self.context_views
+    }
+
+    pub fn tool_spills(&self) -> &ToolOutputSpillStore {
+        &self.tool_spills
+    }
+
+    pub fn goals(&self) -> &GoalStore {
+        &self.goals
+    }
+
+    pub fn workspaces(&self) -> &Arc<WorkspaceStore> {
+        &self.workspaces
+    }
+
+    pub fn workenvs(&self) -> &Arc<WorkEnvStore> {
+        &self.workenvs
+    }
+
+    pub fn skills(&self) -> &Arc<SkillStore> {
+        &self.skills
+    }
+
+    /// 导出 4 合 1 统一渐进式技能目录（`local` + `plugin` + `mcp` SEP-2640 + `builtin` 25 工具组）。
+    pub fn unified_skill_catalog(&self) -> Vec<mio_model::UnifiedSkillItemDto> {
+        unified_skills::build_unified_skill_catalog(
+            &self.skills,
+            &self.plugins,
+            &self.mcp_runtime,
+            Some(&self.tools),
+        )
+    }
+
+    pub fn mcp(&self) -> &Arc<McpClient> {
+        &self.mcp
+    }
+
+    pub fn knowledge(&self) -> &KnowledgeStore {
+        &self.knowledge
+    }
+
+    pub fn knowledge_pipeline(&self) -> &KnowledgePipeline {
+        &self.knowledge_pipeline
+    }
+
+    pub fn memory(&self) -> &MemoryStore {
+        &self.memory
+    }
+
+    pub fn trace(&self) -> &SessionTraceStore {
+        &self.trace
+    }
+
+    pub fn subagents(&self) -> &SubagentManager {
+        &self.subagents
+    }
+
+    pub fn automations(&self) -> &AutomationStore {
+        &self.automations
+    }
+
+    pub fn media(&self) -> &MediaStore {
+        &self.media
+    }
+
+    pub fn r2_media(&self) -> &R2MediaStore {
+        &self.r2_media
+    }
+
+    pub fn creation(&self) -> &CreationService {
+        &self.creation
+    }
+
+    pub fn creation_profiles(&self) -> &CreationProfileStore {
+        &self.creation_profiles
+    }
+
+    pub fn mcp_runtime(&self) -> &McpRuntimeManager {
+        &self.mcp_runtime
+    }
+
+    pub fn plugins(&self) -> &Arc<PluginStore> {
+        &self.plugins
+    }
+
+    pub fn plugin_runtime(&self) -> &plugin_host::PluginRuntimeBundle {
+        &self.plugin_runtime
+    }
+
+    pub fn workspace_hooks(&self) -> &workspace_hooks::WorkspaceHooksManager {
+        &self.plugin_runtime.workspace_hooks
+    }
+
+    pub fn shadow_checkpoints(&self) -> Option<&mio_tools::ShadowGitCheckpointManager> {
+        self.plugin_runtime.shadow_checkpoints.as_ref()
+    }
+
+    pub fn reconcile_plugins(&self) {
+        self.plugin_runtime.daemon.reconcile();
+    }
+
+    pub fn stop_plugin(&self, plugin_id: &str) {
+        self.plugin_runtime.daemon.stop_plugin(plugin_id);
+    }
+
+    pub fn restart_plugin(&self, plugin_id: &str) {
+        self.plugin_runtime.daemon.restart_plugin(plugin_id);
+    }
+
+    pub fn events_sender(&self) -> &broadcast::Sender<ServerEvent> {
+        &self.events_tx
+    }
+
+    pub fn tool_descriptions(&self) -> &ToolDescriptionStore {
+        &self.tool_descriptions
+    }
+
+    pub fn web_search(&self) -> &WebSearchStore {
+        &self.web_search
+    }
+
+    pub fn platform(&self) -> &PlatformAdapters {
+        &self.platform
+    }
+
+    pub fn hooks(&self) -> &AgentHookBus {
+        &self.hooks
+    }
+
+    pub fn user_profile(&self) -> &UserProfileStore {
+        &self.user_profile
+    }
+
+    pub fn tool_settings(&self) -> &ToolSettingsStore {
+        &self.tool_settings
+    }
+
+    pub fn attachments(&self) -> &AttachmentDocumentStore {
+        &self.attachments
+    }
+
+    pub fn llm(&self) -> &LlmClient {
+        &self.llm
+    }
+
+    pub fn subscribe_events(&self) -> broadcast::Receiver<ServerEvent> {
+        self.events_tx.subscribe()
+    }
+
+    pub fn todos(&self, session_id: &str) -> Vec<TodoItem> {
+        self.interactions.todos(session_id)
+    }
+
+    pub fn runs(&self) -> Vec<RunViewDto> {
+        self.runs
+            .lock()
+            .map(|m| m.values().cloned().collect())
+            .unwrap_or_default()
+    }
+
+    pub fn get_run(&self, run_id: &str) -> Option<RunViewDto> {
+        self.runs
+            .lock()
+            .ok()
+            .and_then(|m| m.get(run_id).cloned())
+            .or_else(|| self.db.get_run_terminal(run_id).ok().flatten())
+    }
+
+    pub fn next_run_id() -> String {
+        Uuid::new_v4().to_string()
+    }
+}

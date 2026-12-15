@@ -39,8 +39,8 @@ val repositoryModule: Module = module {
                 )
             },
             cipher = { KeystoreApiKeyCipher() },
-            imageProfileKeys = { AndroidProfileKeyVaults.imageProfileKeys() },
-            videoProfileKeys = { AndroidProfileKeyVaults.videoProfileKeys() },
+            imageProfileKeys = { AndroidProfileKeyVaults.imageProfileKeys(sharedCipher = get()) },
+            videoProfileKeys = { AndroidProfileKeyVaults.videoProfileKeys(sharedCipher = get()) },
             locationSource = { AndroidCoarseLocationSource(androidContext()) },
             mediaContentReader = { androidMediaContentReader(androidContext()) },
             imageBoundsDecoder = { androidImageBoundsDecoder },
