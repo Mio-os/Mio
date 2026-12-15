@@ -1,7 +1,7 @@
 use crate::registry::{arg_bool, arg_raw_str, arg_str, arg_usize, Tool, ToolCallContext, ToolResult};
 use crate::workenv_priv::{
-    active_privileged, priv_edit_file, priv_list_files, priv_read_file, priv_write_file,
-    resolve_tool_path,
+    active_privileged, is_protected_delete_root, priv_edit_file, priv_list_files, priv_read_file,
+    priv_write_file, resolve_tool_path,
 };
 use async_trait::async_trait;
 use mio_llm::ToolDefinition;
@@ -472,8 +472,8 @@ impl Tool for WorkEnvDeleteFileTool {
             Ok(p) => p,
             Err(e) => return ToolResult::err(e),
         };
-        if target == ctx.workspace_root {
-            return ToolResult::err("禁止删除工作区根目录。");
+        if is_protected_delete_root(&target, &ctx.workspace_root) {
+            return ToolResult::err("禁止删除工作区根目录或系统关键根目录。");
         }
         let rel_owned = rel.to_string();
         let target_bg = target.clone();

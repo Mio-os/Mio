@@ -276,7 +276,7 @@ impl ProcessManager {
             });
         }
 
-        if let Some(mut stdout) = spawned.stdout.take() {
+        let stdout_task = spawned.stdout.take().map(|mut stdout| {
             let m = managed.clone();
             tokio::spawn(async move {
                 let mut buf = [0u8; 4096];
@@ -286,10 +286,10 @@ impl ProcessManager {
                     }
                     m.append_output(&String::from_utf8_lossy(&buf[..n]));
                 }
-            });
-        }
+            })
+        });
 
-        if let Some(mut stderr) = spawned.stderr.take() {
+        let stderr_task = spawned.stderr.take().map(|mut stderr| {
             let m = managed.clone();
             tokio::spawn(async move {
                 let mut buf = [0u8; 4096];
@@ -299,8 +299,13 @@ impl ProcessManager {
                     }
                     m.append_output(&String::from_utf8_lossy(&buf[..n]));
                 }
-            });
-        }
+            })
+        });
+
+        // 必须在 spawn 等待协程前注册 Notify 监听，彻底消除极快命令（<1ms）先退出导致的丢唤醒卡死竞态。
+        let done_fut = managed.done_notify.notified();
+        tokio::pin!(done_fut);
+        done_fut.as_mut().enable();
 
         let m_wait = managed.clone();
         let child_handle = spawned.handle;
@@ -318,6 +323,13 @@ impl ProcessManager {
                     }
                 }
             };
+            // 等待 stdout/stderr 管道读尽（有上限保护防子进程孙进程遗留句柄卡死）
+            if let Some(h) = stdout_task {
+                let _ = tokio::time::timeout(Duration::from_millis(250), h).await;
+            }
+            if let Some(h) = stderr_task {
+                let _ = tokio::time::timeout(Duration::from_millis(250), h).await;
+            }
             *m_wait.status.lock().unwrap() = final_status;
             *m_wait.finished_at.lock().unwrap() = Some(
                 std::time::SystemTime::now()
@@ -331,13 +343,17 @@ impl ProcessManager {
         });
 
         if !run_in_background && wait_seconds > 0 {
-            let _ = tokio::time::timeout(
-                Duration::from_secs(wait_seconds.min(MAX_WAIT_SECONDS)),
-                managed.done_notify.notified(),
-            )
-            .await;
-            // 给 stdout/stderr 收集协程一点收尾时间
-            tokio::time::sleep(Duration::from_millis(25)).await;
+            let already_done = !matches!(
+                *managed.status.lock().unwrap(),
+                ProcessStatus::Running
+            );
+            if !already_done {
+                let _ = tokio::time::timeout(
+                    Duration::from_secs(wait_seconds.min(MAX_WAIT_SECONDS)),
+                    done_fut,
+                )
+                .await;
+            }
         }
 
         let status = managed.status.lock().unwrap().clone();

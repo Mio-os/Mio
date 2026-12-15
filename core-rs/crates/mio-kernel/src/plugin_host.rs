@@ -628,17 +628,23 @@ async fn handle_db_bridges(
             Ok(Some(serde_json::to_string(&st).map_err(|e| e.to_string())?))
         }
         "__mio_providers_list" => {
-            let list = db
+            let mut list = db
                 .run_blocking(|d| d.list_providers())
                 .await
                 .map_err(|e| e.to_string())?;
+            for p in &mut list {
+                p.api_key.clear();
+            }
             Ok(Some(serde_json::to_string(&list).map_err(|e| e.to_string())?))
         }
         "__mio_mcp_list" => {
-            let list = db
+            let mut list = db
                 .run_blocking(|d| d.list_mcp_servers())
                 .await
                 .map_err(|e| e.to_string())?;
+            for s in &mut list {
+                s.headers_json = "{}".to_string();
+            }
             Ok(Some(serde_json::to_string(&list).map_err(|e| e.to_string())?))
         }
         other => Err(format!("未知数据库桥接方法：{other}")),

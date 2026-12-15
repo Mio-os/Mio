@@ -187,12 +187,10 @@ impl MediaStore {
     }
 
     pub fn get(&self, reference: &str) -> Option<(MediaRecord, PathBuf)> {
-        if !is_safe_ref(reference) {
-            return None;
-        }
+        let key = normalize_media_ref(reference)?;
         let guard = self.entries.lock().expect("media lock poisoned");
-        let meta = guard.get(reference)?.clone();
-        let path = self.root.join(reference);
+        let meta = guard.get(key)?.clone();
+        let path = self.root.join(key);
         if path.is_file() {
             Some((meta, path))
         } else {
@@ -201,21 +199,17 @@ impl MediaStore {
     }
 
     pub fn get_record(&self, reference: &str) -> Option<MediaRecord> {
-        if !is_safe_ref(reference) {
-            return None;
-        }
+        let key = normalize_media_ref(reference)?;
         self.entries
             .lock()
             .expect("media lock poisoned")
-            .get(reference)
+            .get(key)
             .cloned()
     }
 
     pub fn restore_local_bytes(&self, reference: &str, bytes: &[u8]) -> Result<PathBuf, String> {
-        if !is_safe_ref(reference) {
-            return Err("非法媒体引用".to_string());
-        }
-        let target = self.root.join(reference);
+        let key = normalize_media_ref(reference).ok_or_else(|| "非法媒体引用".to_string())?;
+        let target = self.root.join(key);
         fs::create_dir_all(&self.root).map_err(|e| e.to_string())?;
         fs::write(&target, bytes).map_err(|e| e.to_string())?;
         Ok(target)
@@ -230,11 +224,11 @@ impl MediaStore {
         let mut count = 0;
         let mut r2_keys = Vec::new();
         for r in refs {
-            if !is_safe_ref(r) {
+            let Some(key) = normalize_media_ref(r) else {
                 continue;
-            }
-            if let Some(removed) = guard.remove(r) {
-                let _ = fs::remove_file(self.root.join(r));
+            };
+            if let Some(removed) = guard.remove(key) {
+                let _ = fs::remove_file(self.root.join(key));
                 if let Some(k) = removed.r2_key.filter(|s| !s.trim().is_empty()) {
                     r2_keys.push(k);
                 }
@@ -262,8 +256,9 @@ impl MediaStore {
     }
 
     pub fn info(&self, reference: &str) -> Option<MediaImageInfoDto> {
-        let meta = self.get_record(reference)?;
-        let path = self.root.join(reference);
+        let key = normalize_media_ref(reference)?;
+        let meta = self.get_record(key)?;
+        let path = self.root.join(key);
         if let Ok(bytes) = fs::read(&path) {
             let sha = sha256_hex(&bytes);
             let (width, height) = if meta.width.is_some() || meta.height.is_some() {
@@ -374,6 +369,11 @@ pub fn parse_single_byte_range(header: &str, total_len: u64) -> Option<(u64, u64
     } else {
         None
     }
+}
+
+fn normalize_media_ref(r: &str) -> Option<&str> {
+    let key = r.trim().strip_prefix("mio-image://v1/").unwrap_or(r.trim());
+    is_safe_ref(key).then_some(key)
 }
 
 fn is_safe_ref(r: &str) -> bool {

@@ -24,13 +24,12 @@ impl DbChatPorts {
         );
         let mut seen: HashSet<String> = defs.iter().map(|d| d.name.clone()).collect();
 
-        // 1. 已启用插件声明的自定义工具（当 localTools 包含该插件 ID/工具名，或经 search_tools 揭示，或未限制 localTools 时直接暴露）
+        // 1. 已启用插件声明的自定义工具（仅当 localTools 包含该插件 ID/工具名/"plugins"，或经 search_tools 揭示时暴露）
         for dto in plugin_tool_catalog(&self.plugins) {
-            let allowed = self.local_tools.is_empty()
-                || self
-                    .local_tools
-                    .iter()
-                    .any(|g| g == &dto.group || g == &dto.name || g == "plugins")
+            let allowed = self
+                .local_tools
+                .iter()
+                .any(|g| g == &dto.group || g == &dto.name || g == "plugins")
                 || revealed.iter().any(|r| r == &dto.name);
             if !allowed || !seen.insert(dto.name.clone()) {
                 continue;

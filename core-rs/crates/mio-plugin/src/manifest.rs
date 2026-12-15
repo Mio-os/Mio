@@ -133,6 +133,19 @@ pub fn classify_risk(manifest: &PluginManifest) -> PluginRiskReport {
         }
     }
 
+    if !manifest.hooks.is_empty()
+        && !manifest
+            .permissions
+            .iter()
+            .any(|p| p.trim().eq_ignore_ascii_case("agent.hooks"))
+    {
+        tier = tier.max(PluginPermissionTier::Tier3HighRisk);
+        warnings.push(
+            "插件声明了生命周期钩子（hooks）但未声明 `agent.hooks` 权限：需高敏二次确认，运行期未授权钩子将被拦截。"
+                .to_string(),
+        );
+    }
+
     for srv in &manifest.mcp_servers {
         match srv.transport {
             McpTransport::Stdio => {

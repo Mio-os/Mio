@@ -495,6 +495,7 @@ impl AgentKernel {
             plugins.clone(),
             plugin_runtime.quickjs.clone(),
             mcp_runtime.clone(),
+            tool_reveal.clone(),
             reg_weak.clone(),
         );
 

@@ -257,3 +257,23 @@ fn read_tail_lines(path: &std::path::Path, limit: usize) -> Vec<String> {
     let skip = all.len().saturating_sub(limit);
     all.into_iter().skip(skip).map(ToOwned::to_owned).collect()
 }
+
+pub(crate) async fn resolve_global_sandbox(kernel: &AgentKernel) -> (mio_model::SandboxMode, bool) {
+    let cfg = kernel
+        .db()
+        .run_blocking(|d| d.get_global_config())
+        .await
+        .unwrap_or_else(|_| json!({}));
+    let mode = cfg
+        .get("sandboxMode")
+        .and_then(Value::as_str)
+        .filter(|s| s.trim().eq_ignore_ascii_case("strict"))
+        .map(|_| mio_model::SandboxMode::Strict)
+        .unwrap_or(mio_model::SandboxMode::Off);
+    let allow_net = cfg
+        .get("sandboxNetwork")
+        .and_then(Value::as_str)
+        .map(|s| !s.trim().eq_ignore_ascii_case("deny"))
+        .unwrap_or(true);
+    (mode, allow_net)
+}
