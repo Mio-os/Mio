@@ -39,7 +39,7 @@ import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 
-// 验证官方多路并行编排样例包 design/插件样例/parallel_review.zip：
+// 验证官方多路并行编排样例包 examples/plugins/parallel_review.zip：
 // 1. 导入校验通过，两个钩子均为 opt_in，未勾选时不触发；
 // 2. 启用 enabledHooks 后：turn.before 并行调用两路分析 + 上报实时活动；
 // 3. 启用 use_run_task 后第二路切走 mio.agent.runTask；
@@ -48,8 +48,8 @@ class ParallelReviewPluginPackageTest {
 
     private fun locateZip(): File {
         val candidates = listOf(
-            File("design/插件样例/parallel_review.zip"),
-            File("../../design/插件样例/parallel_review.zip"),
+            File("examples/plugins/parallel_review.zip"),
+            File("../../examples/plugins/parallel_review.zip"),
         )
         return candidates.firstOrNull { it.isFile }
             ?: error("找不到打包产物 parallel_review.zip，当前工作目录：${File(".").absolutePath}")

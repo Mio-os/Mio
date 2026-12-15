@@ -73,7 +73,7 @@ internal class QqBotTestFixture : AutoCloseable {
     override fun close() { scope.cancel(); directory.deleteRecursively() }
 
     companion object {
-        fun zip(): File = listOf(File("design/插件样例/qq_bot.zip"), File("../../design/插件样例/qq_bot.zip"))
+        fun zip(): File = listOf(File("examples/plugins/qq_bot.zip"), File("../../examples/plugins/qq_bot.zip"))
             .firstOrNull(File::isFile) ?: error("找不到 qq_bot.zip")
 
         fun success(request: PluginHttpRequest): PluginHttpResponse = PluginHttpResponse(200, true, body = when {

@@ -20,8 +20,8 @@ use tokio_tungstenite::tungstenite::Message as WsMsg;
 fn sample_plugin_zip(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../..")
-        .join("design")
-        .join("插件样例")
+        .join("examples")
+        .join("plugins")
         .join(name)
 }
 

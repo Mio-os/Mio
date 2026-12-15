@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 1,
+  "canonicalDocs": [
+    {
+      "path": "docs/architecture/system-overview.md",
+      "domain": "系统总览与运行时主线",
+      "codePrefixes": [
+        "core-rs/crates/mio-agent",
+        "core-rs/crates/mio-kernel",
+        "core-rs/crates/mio-ffi",
+        "core/domain",
+        "core/agent",
+        "core/kernel",
+        "feature/chat",
+        "desktop/src/store"
+      ]
+    },
+    {
+      "path": "docs/architecture/workspace-and-workenv.md",
+      "domain": "工作区、工作环境与 OS 级沙箱",
+      "codePrefixes": [
+        "core-rs/crates/mio-tools",
+        "core-rs/platforms",
+        "core/workenv",
+        "platform/android/workenv-android",
+        "feature/workenv",
+        "desktop/src/features/workenv"
+      ]
+    },
+    {
+      "path": "docs/architecture/storage-and-multi-node.md",
+      "domain": "存储基线与多节点隔离架构",
+      "codePrefixes": [
+        "core-rs/crates/mio-db",
+        "core-rs/crates/mio-knowledge",
+        "core/database",
+        "core/knowledge",
+        "core/memory",
+        "core/remote",
+        "core/backup"
+      ]
+    },
+    {
+      "path": "docs/architecture/plugins-and-skills.md",
+      "domain": "插件、技能与 MCP 扩展体系",
+      "codePrefixes": [
+        "core-rs/crates/mio-plugin",
+        "core/plugin",
+        "core/skill",
+        "examples/plugins"
+      ]
+    },
+    {
+      "path": "docs/specs/api-and-protocol.md",
+      "domain": "Client-Server 协议与 API 契约",
+      "codePrefixes": [
+        "core-rs/crates/mio-model",
+        "core-rs/crates/mio-server",
+        "core/server-api",
+        "core/server",
+        "desktop/src/api"
+      ]
+    },
+    {
+      "path": "docs/guides/architecture-rules.md",
+      "domain": "架构边界与存储规则",
+      "codePrefixes": [
+        "settings.gradle.kts",
+        "core-rs/Cargo.toml",
+        "build.gradle.kts"
+      ]
+    },
+    {
+      "path": "docs/guides/ui-rules.md",
+      "domain": "UI 开发规范",
+      "codePrefixes": [
+        "client/designsystem",
+        "desktop/src/designsystem"
+      ]
+    },
+    {
+      "path": "docs/guides/ops-and-build.md",
+      "domain": "构建、门禁与运维手册",
+      "codePrefixes": [
+        "core-rs/scripts",
+        "desktop/scripts",
+        "app/build.gradle.kts"
+      ]
+    },
+    {
+      "path": "docs/guides/docs-governance.md",
+      "domain": "文档治理与防漂移规约",
+      "codePrefixes": [
+        "tools",
+        "docs/INDEX.json"
+      ]
+    }
+  ]
+}

@@ -49,8 +49,8 @@ import java.util.zip.ZipFile
 class TelegramBotPluginPackageTest {
 
     private fun locateZip(): File = listOf(
-        File("design/插件样例/telegram_bot.zip"),
-        File("../../design/插件样例/telegram_bot.zip"),
+        File("examples/plugins/telegram_bot.zip"),
+        File("../../examples/plugins/telegram_bot.zip"),
     ).firstOrNull { it.isFile } ?: error("找不到打包产物 telegram_bot.zip")
 
     @Test

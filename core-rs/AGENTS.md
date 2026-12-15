@@ -19,4 +19,4 @@ cargo test -p <crate-name>
    - 桌面端（Win/macOS/Linux）：优先作为 Tauri 2 Sidecar 独立进程拉起 `mio-server-rs --host 127.0.0.1 --port 0 --token <rand> --ready-json`；
    - 移动端（Android/iOS/HarmonyOS）：经 `crates/mio-ffi`（C-ABI / JNI `.so`）同进程直嵌。
 4. **行数门禁**：生产 `.rs` 600 行提醒 / **800 行硬门**（不含 `#[cfg(test)]`：跨多域必拆，单职责稳定文件可整留）；测试 `.rs` 800 行硬门。
-5. **契约同步**：改动协议路由、SSE 事件或表结构时，同任务更新 `design/docs/Client-Server协议与API契约.md` 与对应活文档。
+5. **契约同步**：改动协议路由、能力表、SSE 事件或表结构时，同提交更新 `docs/specs/` 与对应权威文档并通过 `docGate` / `contractGate`。
