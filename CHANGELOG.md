@@ -32,6 +32,12 @@
   - **实时 `proot_ready`、特权文件桥、QuickJS Polyfill 与启动自维护**：容器装卸后 `/api/v1/info` 与 `sandboxReady` 实时刷新免重启；接通 Android 跨 UID 特权文件桥与默认执行轨（严格沙箱下 Fail-Closed 禁止绕过）；QuickJS 补齐 `atob`/`btoa`/`TextEncoder`/`TextDecoder`/`URL`/`URLSearchParams` 与 `mio.{backup,storage,debug,device}` / `mio.stats.storage` 系统桥；内核启动自动清扫孤儿上传附件并续跑未完成视频/ComfyUI 队列。
 
 ### Fixed
+- **复核缺陷 5 项全闭环与物理门禁再收紧**：
+  - **双核软着陆协议与步骤对齐**：Rust 与 JVM 全部 4 套 LLM 协议（Claude / OpenAI Chat / OpenAI Responses / Gemini）软着陆时保留 `tools` 列表不变，改由协议级 `tool_choice: none`（`{"type":"none"}` / `"none"` / `toolConfig.functionCallingConfig.mode = "NONE"`）禁调工具，避免破坏 KV-Cache 及 Claude 历史含 `tool_use` 时 400 拒收，并统一双核软着陆返回 `steps = limit`；
+  - **全仓 `tail_chars=0` 越界夹断修复**：修复 Rust（`tool_spills.rs` / `job_goal_tools.rs` / `process.rs` / `shell_tools.rs`）与 JVM（`ToolOutputSpillStore.kt` / `JobControlTools.kt`）将 `tail_chars=0` 误夹为 `1` 仅返末尾 1 字符的缺陷并补回归单测；
+  - **工具强类型入参防误伤显式 `null` 且真拦未知参数**：`workenv_shell` / `browser_session` / `agent_run` 结构体启用 `#[serde(deny_unknown_fields)]`、可选字段改为 `Option<T>` 宽容显式 JSON `null`，遇未知字段时返回带合法参数清单的可执行报错；
+  - **门禁缝隙收严与构建缓存止脏**：`pre-commit` 与 `.gitignore` 封禁 `*.tsbuildinfo` 并解除 `desktop/tsconfig.tsbuildinfo` 追踪；`hygieneGate[H3]` 扩扫 `core-rs/platforms/`（同步改为捕获 `cdp_guard.rs` PowerShell 探测 `stderr`）；`hygieneGate[H4]` 升级为逐 `combine(...)` 块校验每条 Repository 流；
+  - **子代理失败槽位回滚与贴线大文件拆分**：修复 `dispatch_subagent` 提交失败时的并发槽位/Worktree 泄漏并补单测；拆出 `kernel_subagent_ops.rs` 与 `automation_schedule.rs`（`kernel_ops.rs` 797→482 行、`automation.rs` 798→477 行），并同步重编 Release 16KB 对齐 Android `libmio_ffi.so`。
 - **全仓四路深度审计缺陷清零（批次 A1 / A2 / B1 / B2 / B3+C）**：
   - **Rust 核心与安全加固（A1）**：修复 Android JNI `BridgeEnvelope` `JsonNull` 反序列化、`ProcessManager::attach_spawned` 竞态、技能路径穿越、特权文件桥防空字节/删根/超 2MB 防护、`code_exec` 会话白名单与 `ToolRevealRegistry` 围栏、纯聊天插件工具泄漏、插件子代理审批/沙箱绕过、密钥脱敏、Tier-3 `agent.hooks` 强拦截、`MediaStore` 路径归一化、`web_auth` 真实对端 IP 限流与 `logout?all=true` 鉴权、在线备份恢复原子落盘及 `mio-db` 主密钥落盘失败保护；
   - **Android 与桌面端 P0 崩溃清零（A2）**：清零残留 Koin 直漏（`RepositoryAndroidModule` / `AgentRuntimeModule` / `MioApp`）、修复 `stream-pcm` 偶字节对齐、`VideoTaskCard` 异步下载、`MobileBridge` 主线程剪贴板、远端节点防误重启、`202 VOICE_UNCONFIRMED` 双端显式提示与 SSE `seq` 归零、桌面 `BackgroundJobCard` React #31、Gemini TTS 载体类型、`PluginUiPanel` 资源内联与 `window.mioApp.invoke`、Tauri `sidecar_start` 互斥锁与 `Drop` 回收；

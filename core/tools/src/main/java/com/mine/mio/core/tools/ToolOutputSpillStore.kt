@@ -82,7 +82,7 @@ class ToolOutputSpillStore(
             val text = runCatching { fileCanon.readText(Charsets.UTF_8) }.getOrNull() ?: return@synchronized null
             val totalChars = text.length
             val totalLines = countLines(text)
-            if (tailChars != null) {
+            if (tailChars != null && tailChars > 0) {
                 val take = tailChars.coerceIn(1, MAX_READ_LIMIT)
                 val start = (totalChars - take).coerceAtLeast(0)
                 val slice = text.substring(start)

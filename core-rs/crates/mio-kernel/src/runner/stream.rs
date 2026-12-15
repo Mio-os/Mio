@@ -135,17 +135,14 @@ impl DbChatPorts {
             model_id: self.model.wire_id.clone(),
             provider: self.provider.clone(),
             max_tokens: self.model.max_output_tokens,
-            tools: if allow_tools {
-                self.active_tool_definitions()
-            } else {
-                Vec::new()
-            },
+            tools: self.active_tool_definitions(),
             temperature: self.model.temperature,
             top_p: self.model.top_p,
             extra_body: resolve_model_thinking_extra_body(&self.model, &self.provider),
             extra_headers: BTreeMap::new(),
             video_input_format,
             native_web_search,
+            disable_tool_calls: !allow_tools,
         };
 
         let prev_tool_count = self.applier.lock().unwrap().tool_calls().len();

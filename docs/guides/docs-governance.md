@@ -50,8 +50,8 @@ python tools/check_docs_and_contracts.py
 - **`hygieneGate` 校验**（[tools/hygiene_gate.py](../../tools/hygiene_gate.py) + 桌面端第 18 项门禁 `silentCatchLeaks`）：
   1. 禁止 Kotlin 生产代码中出现无 `.onFailure` / 无诊断日志且未声明 `// best-effort:` 的 `runCatching { ... }.onSuccess` 静默吞错；
   2. 禁止 Kotlin 生产代码中出现无日志且无说明注释的空 `catch (e: Type) {}`；
-  3. 禁止 Rust 核心 crate（`core-rs/crates/`）使用 `.stderr(Stdio::null())` 丢弃外部子进程崩溃诊断；
-  4. 禁止 Android `feature/**/*ViewModel.kt` 将 Repository 流接入含 `loaded = false` 骨架屏的 `combine(...)` 却缺 `.catch` / `.onStart` / resilient 兜底；
-  5. 禁止桌面端 `src/api/` 与 `src/store/` 出现无原因注释的裸空 `catch {}`。
+  3. 禁止 Rust 核心与平台插头（`core-rs/crates/`、`core-rs/platforms/`）使用 `.stderr(Stdio::null())` 丢弃外部子进程崩溃诊断（确属尽力而为进程清理需标注 `// best-effort: <原因>`）；
+  4. 逐 `combine(...)` 块检查 Android `feature/**/*ViewModel.kt`，禁止未兜底的辅助 Repository 流接入含 `loaded = false` 骨架屏的 `combine(...)`（防止单流异常拖死整页）；
+  5. 禁止桌面端 `src/api/` 与 `src/store/` 出现无原因注释的裸空 `catch {}`；`pre-commit` 同步禁止暂存 `keystore/`、`__pycache__/`、`*.pyc` 与 `*.tsbuildinfo`。
 - **真边界跨端契约与双核互认测试**（零 Mock，详见 [engineering-standards.md](engineering-standards.md)）：
   - Android/JVM [RustServerWireContractTest.kt](../../core/remote/src/test/java/com/mine/mio/core/remote/RustServerWireContractTest.kt)、[DualCoreSqlitePingPongTest.kt](../../core/database/src/jvmTest/kotlin/com/mine/mio/core/database/DualCoreSqlitePingPongTest.kt) 与桌面端 [sidecarWireContract.test.ts](../../desktop/tests/sidecarWireContract.test.ts) 均自动拉起本机**最新编译**的真实 `mio-server-rs`，全量验真跨语言严格解码、脏数据与双向 SQLite 互通。

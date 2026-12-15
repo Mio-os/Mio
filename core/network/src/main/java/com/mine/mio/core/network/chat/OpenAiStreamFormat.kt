@@ -54,6 +54,9 @@ internal object OpenAiStreamFormat : ChatStreamFormat {
                     })
                 }
             })
+            if (request.disableToolCalls) {
+                put("tool_choice", "none")
+            }
         }
         val videos = request.encodeVideos(VideoInputFormat.ChatVideoUrl)
         put("messages", buildJsonArray {

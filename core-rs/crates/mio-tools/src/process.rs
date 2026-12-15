@@ -410,7 +410,7 @@ impl ProcessManager {
     ) -> Result<(ProcessStatus, String, usize), String> {
         let proc = self.find(session_id, proc_id)?;
         let status = proc.status.lock().unwrap().clone();
-        if let Some(tail) = tail_chars {
+        if let Some(tail) = tail_chars.filter(|&v| v > 0) {
             let text = proc.snapshot_tail(tail.min(20_000));
             let next = proc.output.lock().unwrap().len();
             return Ok((status, text, next));

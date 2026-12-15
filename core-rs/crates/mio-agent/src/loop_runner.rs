@@ -129,7 +129,7 @@ impl<P: AgentPorts> AgentLoop<P> {
                         .await?;
                     let done = AgentRunResult {
                         status: AgentStatus::Completed,
-                        steps: step,
+                        steps: limit,
                     };
                     self.ports.finish(&done).await?;
                     return Ok(done);

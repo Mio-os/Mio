@@ -22,8 +22,14 @@ internal suspend fun applyRequestOverrides(
         if (resolved != null) cur.copy(model = resolved.first, provider = resolved.second)
         else cur.copy(model = cur.model.copy(wireId = targetModelId))
     } else cur
-    val tools = if (allowTools) effectiveTurn.toolDefinitions else emptyList()
-    val base = effectiveTurn.model.chatRequest(effectiveTurn.provider, outgoing, tools)
+    // 软着陆（allowTools=false）仍保留原 tools 声明不变（保护 KV-Cache 且兼容 Claude 历史 tool_use），
+    // 改由各协议下发 tool_choice=none / functionCallingConfig.mode=NONE 禁止本步再调工具。
+    val base = effectiveTurn.model.chatRequest(
+        provider = effectiveTurn.provider,
+        messages = outgoing,
+        tools = effectiveTurn.toolDefinitions,
+        disableToolCalls = !allowTools,
+    )
     if (!gate.hasModifications) return effectiveTurn to base
     val mergedExtraBody = gate.extraBodyPatch?.let { patch ->
         buildJsonObject {

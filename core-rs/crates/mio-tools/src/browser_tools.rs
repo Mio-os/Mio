@@ -37,15 +37,16 @@ fn opt_tab(args: &Map<String, Value>) -> Option<&str> {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct BrowserSessionArgs {
     #[serde(default)]
-    action: String,
+    action: Option<String>,
     #[serde(default)]
     url: Option<String>,
     #[serde(default)]
     desktop: Option<bool>,
     #[serde(default)]
-    reveal: bool,
+    reveal: Option<bool>,
 }
 
 // 1. browser_session
@@ -77,10 +78,15 @@ impl Tool for BrowserSessionTool {
     async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
         let parsed: BrowserSessionArgs = match serde_json::from_value(Value::Object(args.clone())) {
             Ok(v) => v,
-            Err(e) => return ToolResult::err(format!("browser_session 参数格式错误：{e}")),
+            Err(e) => {
+                return ToolResult::err(format!(
+                    "browser_session 参数格式错误：{e}（支持参数：action, url, desktop, reveal）"
+                ))
+            }
         };
         let url = parsed.url.as_deref().map(str::trim).filter(|s| !s.is_empty());
-        match parsed.action.trim() {
+        let reveal = parsed.reveal.unwrap_or(false);
+        match parsed.action.as_deref().unwrap_or("").trim() {
             "status" => match self.0.session_status().await {
                 Ok(st) => ToolResult::ok(
                     serde_json::to_string_pretty(&json!({
@@ -97,11 +103,11 @@ impl Tool for BrowserSessionTool {
                 Err(e) => ToolResult::err(e),
             },
             "start" => {
-                match self.0.start_session(url, parsed.desktop, parsed.reveal).await {
+                match self.0.start_session(url, parsed.desktop, reveal).await {
                     Ok(tab) => ToolResult::ok(
                         serde_json::to_string_pretty(&json!({
                             "status": "started",
-                            "visible": parsed.reveal,
+                            "visible": reveal,
                             "tab": tab,
                         }))
                         .unwrap_or_default(),
@@ -497,5 +503,30 @@ fn map_res(res: Result<String, String>) -> ToolResult {
     match res {
         Ok(s) => ToolResult::ok(s),
         Err(e) => ToolResult::err(e),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn browser_session_args_accepts_explicit_nulls_and_rejects_unknown_fields() {
+        let ok: BrowserSessionArgs = serde_json::from_value(json!({
+            "action": "start",
+            "url": null,
+            "desktop": null,
+            "reveal": null
+        }))
+        .expect("explicit null on optional fields must deserialize cleanly");
+        assert_eq!(ok.action.as_deref(), Some("start"));
+        assert_eq!(ok.reveal, None);
+
+        let err = serde_json::from_value::<BrowserSessionArgs>(json!({
+            "action": "start",
+            "headless": false
+        }))
+        .expect_err("unknown field must be rejected");
+        assert!(err.to_string().contains("unknown field `headless`"), "got: {err}");
     }
 }

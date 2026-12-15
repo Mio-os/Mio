@@ -50,15 +50,16 @@ pub fn register_agent_and_session_tools(
 // ── agent 组（4 件）───────────────────────────────────────────────────────────
 
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct AgentRunArgs {
     #[serde(default)]
-    task: String,
+    task: Option<String>,
     #[serde(default)]
     title: Option<String>,
     #[serde(default)]
     model_id: Option<String>,
     #[serde(default)]
-    require_result: bool,
+    require_result: Option<bool>,
     #[serde(default)]
     permission_mode: Option<String>,
     #[serde(default)]
@@ -118,9 +119,13 @@ impl Tool for AgentRunTool {
         }
         let parsed: AgentRunArgs = match serde_json::from_value(Value::Object(args.clone())) {
             Ok(v) => v,
-            Err(e) => return ToolResult::err(format!("❌ agent_run 参数格式错误：{e}")),
+            Err(e) => {
+                return ToolResult::err(format!(
+                    "❌ agent_run 参数格式错误：{e}（支持参数：task, title, model_id, require_result, permission_mode, isolation, max_steps）"
+                ))
+            }
         };
-        let task = parsed.task.trim();
+        let task = parsed.task.as_deref().unwrap_or("").trim();
         if task.is_empty() {
             return ToolResult::err("❌ 子代理任务为空（task 必填）。");
         }
@@ -130,7 +135,7 @@ impl Tool for AgentRunTool {
         };
         let title = non_empty(parsed.title).unwrap_or_else(|| task.chars().take(24).collect());
         let model_id = non_empty(parsed.model_id);
-        let require_result = parsed.require_result;
+        let require_result = parsed.require_result.unwrap_or(false);
         let permission_mode = non_empty(parsed.permission_mode);
         let isolation = non_empty(parsed.isolation);
         let max_steps = match parsed.max_steps {
@@ -683,5 +688,28 @@ mod tests {
             .await;
         assert!(!by_underscore.is_error && by_underscore.text.contains("tool/call"), "got: {}", by_underscore.text);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn agent_run_args_accepts_explicit_nulls_and_rejects_unknown_fields() {
+        let ok: AgentRunArgs = serde_json::from_value(json!({
+            "task": "audit module",
+            "title": null,
+            "model_id": null,
+            "require_result": null,
+            "permission_mode": null,
+            "isolation": null,
+            "max_steps": null
+        }))
+        .expect("explicit null on optional fields must deserialize cleanly");
+        assert_eq!(ok.task.as_deref(), Some("audit module"));
+        assert_eq!(ok.require_result, None);
+
+        let err = serde_json::from_value::<AgentRunArgs>(json!({
+            "task": "audit module",
+            "timeout": 120
+        }))
+        .expect_err("unknown field must be rejected");
+        assert!(err.to_string().contains("unknown field `timeout`"), "got: {err}");
     }
 }

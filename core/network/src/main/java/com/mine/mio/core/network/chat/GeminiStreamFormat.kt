@@ -72,9 +72,14 @@ internal object GeminiStreamFormat : ChatStreamFormat {
                 })
             })
         }
-        if (useSearch && hasTools) {
+        val includeServerSide = useSearch && hasTools
+        val disableFc = request.disableToolCalls && (useSearch || hasTools)
+        if (includeServerSide || disableFc) {
             put("toolConfig", buildJsonObject {
-                put("includeServerSideToolInvocations", true)
+                if (includeServerSide) put("includeServerSideToolInvocations", true)
+                if (disableFc) {
+                    put("functionCallingConfig", buildJsonObject { put("mode", "NONE") })
+                }
             })
         }
         val isGemini3Plus = Gemini3PlusPattern.containsMatchIn(request.modelId)

@@ -113,7 +113,7 @@ pub fn kill_process_tree(pid: u32) {
             .args(["/PID", &pid.to_string(), "/T", "/F"])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stderr(Stdio::null()) // best-effort: 进程可能已退出，taskkill 失败属常态
             .creation_flags(CREATE_NO_WINDOW)
             .status();
     }
@@ -125,19 +125,19 @@ pub fn kill_process_tree(pid: u32) {
             .args(["-9", "-P", &pid_s])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stderr(Stdio::null()) // best-effort: 子进程可能已全部退出
             .status();
         let _ = std::process::Command::new("kill")
             .args(["-9", &format!("-{pid_s}")])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stderr(Stdio::null()) // best-effort: 进程组可能已退出
             .status();
         let _ = std::process::Command::new("kill")
             .args(["-9", &pid_s])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stderr(Stdio::null()) // best-effort: 主进程可能已退出
             .status();
     }
 }
@@ -164,10 +164,21 @@ Get-CimInstance Win32_Process -Filter "Name='chrome.exe' OR Name='msedge.exe'" |
             .env("MIO_PROFILE_NEEDLE", &needle)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(Stdio::piped())
             .creation_flags(CREATE_NO_WINDOW)
             .output()
         {
+            if !out.status.success() {
+                let err_tail = String::from_utf8_lossy(&out.stderr);
+                let trimmed = err_tail.trim();
+                if !trimmed.is_empty() {
+                    tracing::warn!(
+                        profile = %needle,
+                        stderr = %trimmed.chars().take(240).collect::<String>(),
+                        "查询孤儿浏览器进程失败"
+                    );
+                }
+            }
             let text = String::from_utf8_lossy(&out.stdout);
             for line in text.lines() {
                 if let Ok(pid) = line.trim().parse::<u32>() {
@@ -189,7 +200,7 @@ Get-CimInstance Win32_Process -Filter "Name='chrome.exe' OR Name='msedge.exe'" |
             .args(["-f", &format!("--user-data-dir={needle}")])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stderr(Stdio::null()) // best-effort: 无匹配孤儿进程时 pkill 返回非零属常态
             .status();
     }
 }

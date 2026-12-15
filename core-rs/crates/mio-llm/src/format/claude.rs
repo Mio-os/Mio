@@ -90,6 +90,9 @@ impl ChatStreamFormat for ClaudeFormat {
                 })
             }));
             body.insert("tools".into(), Value::Array(tools));
+            if request.disable_tool_calls {
+                body.insert("tool_choice".into(), json!({ "type": "none" }));
+            }
         }
 
         body.insert(

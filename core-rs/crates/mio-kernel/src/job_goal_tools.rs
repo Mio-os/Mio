@@ -394,6 +394,7 @@ impl Tool for JobOutputTool {
         let tail = args
             .get("tail_chars")
             .and_then(Value::as_u64)
+            .filter(|&v| v > 0)
             .map(|v| v.clamp(1, MAX_OUTPUT_LIMIT as u64) as usize);
         let wait_secs = args
             .get("wait_seconds")

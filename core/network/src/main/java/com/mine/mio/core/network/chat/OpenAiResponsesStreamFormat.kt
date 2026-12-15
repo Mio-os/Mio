@@ -60,6 +60,9 @@ internal object OpenAiResponsesStreamFormat : ChatStreamFormat {
                     })
                 }
             })
+            if (request.disableToolCalls) {
+                put("tool_choice", "none")
+            }
         }
         put("input", buildJsonArray { request.messages.forEach { addInputItem(this, it) } })
     }.deepMerge(request.extraBody?.withoutReservedKeys()).toString()

@@ -93,6 +93,7 @@ class JobOutputTool(private val center: BackgroundJobCenter) : Tool {
         val limit = ((arguments["limit"] as? JsonPrimitive)?.intOrNull ?: DEFAULT_OUTPUT_LIMIT)
             .coerceIn(1, MAX_OUTPUT_LIMIT)
         val tailChars = (arguments["tail_chars"] as? JsonPrimitive)?.intOrNull
+            ?.takeIf { it > 0 }
             ?.coerceIn(1, MAX_OUTPUT_LIMIT)
         val full = center.readOutput(id)
         if (full.isEmpty()) {

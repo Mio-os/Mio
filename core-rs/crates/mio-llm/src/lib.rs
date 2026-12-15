@@ -88,6 +88,7 @@ mod tests {
             extra_headers: BTreeMap::new(),
             video_input_format: None,
             native_web_search: None,
+            disable_tool_calls: false,
         }
     }
 
@@ -706,5 +707,35 @@ data: {"type":"message_stop"}
         assert_eq!(hist_kept[0], "file:///shot_4.png");
         assert_eq!(hist_kept[5], "file:///shot_9.png");
         assert!(out[0].texts.iter().any(|t| t.contains("历史图片已卸载")));
+    }
+
+    #[test]
+    fn disable_tool_calls_preserves_tools_and_sets_protocol_tool_choice_none() {
+        let mut claude_req = sample_request(ProviderType::Claude, "claude-sonnet-4-5");
+        claude_req.disable_tool_calls = true;
+        let claude_spec = format_for(ProviderType::Claude).build_request(&claude_req);
+        assert!(claude_spec.body["tools"].as_array().is_some_and(|a| !a.is_empty()));
+        assert_eq!(claude_spec.body["tool_choice"], json!({ "type": "none" }));
+
+        let mut openai_req = sample_request(ProviderType::OpenAI, "gpt-4o");
+        openai_req.disable_tool_calls = true;
+        let openai_spec = format_for(ProviderType::OpenAI).build_request(&openai_req);
+        assert!(openai_spec.body["tools"].as_array().is_some_and(|a| !a.is_empty()));
+        assert_eq!(openai_spec.body["tool_choice"], json!("none"));
+
+        let mut resp_req = sample_request(ProviderType::OpenAIResponses, "gpt-5");
+        resp_req.disable_tool_calls = true;
+        let resp_spec = format_for(ProviderType::OpenAIResponses).build_request(&resp_req);
+        assert!(resp_spec.body["tools"].as_array().is_some_and(|a| !a.is_empty()));
+        assert_eq!(resp_spec.body["tool_choice"], json!("none"));
+
+        let mut gem_req = sample_request(ProviderType::Google, "gemini-2.5-pro");
+        gem_req.disable_tool_calls = true;
+        let gem_spec = format_for(ProviderType::Google).build_request(&gem_req);
+        assert!(gem_spec.body["tools"].as_array().is_some_and(|a| !a.is_empty()));
+        assert_eq!(
+            gem_spec.body["toolConfig"]["functionCallingConfig"]["mode"],
+            json!("NONE")
+        );
     }
 }

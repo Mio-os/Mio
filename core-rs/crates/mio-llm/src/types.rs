@@ -190,6 +190,10 @@ pub struct ChatStreamRequest {
     /// 原生联网搜索通道（OpenAI Responses / Gemini / Claude）。
     #[serde(default)]
     pub native_web_search: Option<NativeWebSearch>,
+    /// 软着陆禁调标志：保留 `tools` 声明不动以保护 KV-Cache 且兼容 Claude 历史 `tool_use` 校验，
+    /// 由各协议分别下发 `tool_choice: none` / `functionCallingConfig.mode = NONE`。
+    #[serde(default)]
+    pub disable_tool_calls: bool,
 }
 
 /// 通用流式补全事件（四协议归一化输出）。

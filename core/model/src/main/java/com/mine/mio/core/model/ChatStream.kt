@@ -62,12 +62,15 @@ data class ChatStreamRequest(
     val modelKey: String = "",
     // 请求级钩子附加的自定义 HTTP 头（由四个流式格式化器透传）。
     val extraHeaders: Map<String, String> = emptyMap(),
+    // 软着陆禁调标志：保留 tools 声明以保护 KV-Cache 且满足 Claude 历史 tool_use 校验，改由协议下发 tool_choice=none。
+    val disableToolCalls: Boolean = false,
 )
 
 fun ModelInfo.chatRequest(
     provider: Provider,
     messages: List<PromptMessage>,
     tools: List<ToolDefinition> = emptyList(),
+    disableToolCalls: Boolean = false,
 ): ChatStreamRequest = ChatStreamRequest(
     messages = messages,
     modelId = wireId,
@@ -81,6 +84,7 @@ fun ModelInfo.chatRequest(
     videoInputFormat = if (messages.any { it.videos.isNotEmpty() }) provider.resolveVideoInput(this) else null,
     nativeWebSearch = resolveNativeWebSearch(provider),
     modelKey = id,
+    disableToolCalls = disableToolCalls,
 )
 
 // 流式事件（累积器据此逐字拼装正文/思考/工具调用）

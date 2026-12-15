@@ -16,9 +16,10 @@ use std::sync::Arc;
 const DEFAULT_WAIT_SECONDS: u64 = 30;
 
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct WorkEnvShellArgs {
     #[serde(default)]
-    command: String,
+    command: Option<String>,
     #[serde(default)]
     description: Option<String>,
     #[serde(default)]
@@ -26,7 +27,7 @@ struct WorkEnvShellArgs {
     #[serde(default)]
     wait_seconds: Option<u64>,
     #[serde(default)]
-    run_in_background: bool,
+    run_in_background: Option<bool>,
     #[serde(default)]
     target: Option<String>,
 }
@@ -75,7 +76,7 @@ impl Tool for WorkEnvShellTool {
 
     fn approval_display(&self, args: &Map<String, Value>) -> String {
         if let Ok(parsed) = serde_json::from_value::<WorkEnvShellArgs>(Value::Object(args.clone())) {
-            let cmd = parsed.command.trim();
+            let cmd = parsed.command.as_deref().unwrap_or("").trim();
             if let Some(desc) = parsed.description.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
                 return format!("{desc}\n$ {cmd}");
             }
@@ -96,15 +97,19 @@ impl Tool for WorkEnvShellTool {
     async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
         let parsed: WorkEnvShellArgs = match serde_json::from_value(Value::Object(args.clone())) {
             Ok(v) => v,
-            Err(e) => return ToolResult::err(format!("workenv_shell 参数格式错误：{e}")),
+            Err(e) => {
+                return ToolResult::err(format!(
+                    "workenv_shell 参数格式错误：{e}（支持参数：command, description, cwd, wait_seconds, run_in_background, target）"
+                ))
+            }
         };
-        let command = parsed.command.trim();
+        let command = parsed.command.as_deref().unwrap_or("").trim();
         if command.is_empty() {
             return ToolResult::err("缺少命令参数 command。");
         }
         let _desc_present = parsed.description.as_deref();
         let wait_secs = parsed.wait_seconds.unwrap_or(DEFAULT_WAIT_SECONDS);
-        let bg = parsed.run_in_background;
+        let bg = parsed.run_in_background.unwrap_or(false);
         let target_arg = parsed
             .target
             .as_deref()
@@ -308,7 +313,7 @@ impl Tool for WorkEnvProcessTool {
                     return ToolResult::err("缺少 process_id。");
                 };
                 let offset = arg_usize(args, "offset").unwrap_or(0);
-                let tail = arg_usize(args, "tail_chars");
+                let tail = arg_usize(args, "tail_chars").filter(|&v| v > 0);
                 let limit = arg_usize(args, "limit").unwrap_or(8000);
                 match self
                     .manager
@@ -358,5 +363,32 @@ impl Tool for WorkEnvProcessTool {
             }
             other => ToolResult::err(format!("不支持的 action：{other}")),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn workenv_shell_args_accepts_explicit_nulls_and_rejects_unknown_fields() {
+        let ok: WorkEnvShellArgs = serde_json::from_value(json!({
+            "command": "echo hi",
+            "description": null,
+            "cwd": null,
+            "wait_seconds": null,
+            "run_in_background": null,
+            "target": null
+        }))
+        .expect("explicit null on optional fields must deserialize cleanly");
+        assert_eq!(ok.command.as_deref(), Some("echo hi"));
+        assert_eq!(ok.run_in_background, None);
+
+        let err = serde_json::from_value::<WorkEnvShellArgs>(json!({
+            "command": "echo hi",
+            "timeout": 60
+        }))
+        .expect_err("unknown field must be rejected");
+        assert!(err.to_string().contains("unknown field `timeout`"), "got: {err}");
     }
 }
