@@ -30,6 +30,7 @@ class LocalNodeServerConfigStoreTest {
 
         val initial = store.readOrInit()
         assertEquals(NodeRuntimeMode.EMBEDDED, initial.mode)
+        assertTrue(initial.useRustEngine)
         assertEquals(8765, initial.port)
         assertFalse(initial.exposeLan)
         assertEquals("127.0.0.1", initial.bindHost)

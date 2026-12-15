@@ -122,12 +122,13 @@ class ServerNodesScreenLayoutTest {
         rule.onNodeWithText("本机内核").assertDoesNotExist()
         rule.onNodeWithText("远端节点").performScrollTo().assertExists()
 
-        // 本机分区内部顺序：1. 运行引擎 → 2. 独立 Server 模式 → 3. 选用本机
+        // 本机分区内部顺序：1. 运行引擎 → 2. 允许局域网连接 → 3. 选用本机
         val engineTop = rule.onNodeWithText("运行引擎").getUnclippedBoundsInRoot().top
-        val serverModeTop = rule.onNodeWithText("独立 Server 模式").getUnclippedBoundsInRoot().top
+        val lanModeTop = rule.onNodeWithText("允许局域网连接").getUnclippedBoundsInRoot().top
         val localCardTop = rule.onNodeWithContentDescription("切换本机").getUnclippedBoundsInRoot().top
-        assertTrue("运行引擎应排在独立 Server 模式上方", engineTop < serverModeTop)
-        assertTrue("独立 Server 模式应排在本机节点卡上方", serverModeTop < localCardTop)
+        assertTrue("运行引擎应排在允许局域网连接上方", engineTop < lanModeTop)
+        assertTrue("允许局域网连接应排在本机节点卡上方", lanModeTop < localCardTop)
+        rule.onNodeWithText("独立 Server 模式").assertDoesNotExist()
 
         // 运行引擎副标题始终只显示「数据相互共用」
         rule.onNodeWithText("数据相互共用").assertExists()
@@ -189,16 +190,16 @@ class ServerNodesScreenLayoutTest {
     }
 
     @Test
-    fun localServerCardTogglesModeAndDisplaysRunningDetails() {
-        var toggledTo: Boolean? = null
+    fun localServerCardDisplaysEmbeddedRustLanDetailsAndCopiesAddress() {
+        var copiedUrl: String? = null
         rule.setContent {
             MioTheme {
                 ServerNodesScreenContent(
                     uiState = ServerNodesUiState(
                         activeState = ActiveServerState(),
                         localServer = LocalNodeServerState(
-                            mode = NodeRuntimeMode.SERVER,
-                            useRustEngine = false,
+                            mode = NodeRuntimeMode.EMBEDDED,
+                            useRustEngine = true,
                             rustEngineAvailable = true,
                             running = true,
                             port = 8765,
@@ -215,7 +216,7 @@ class ServerNodesScreenLayoutTest {
                     onSwitchLocal = {},
                     onSwitchNode = {},
                     onDeleteNode = {},
-                    onToggleLocalServerMode = { toggledTo = it },
+                    onCopyLocalAddress = { copiedUrl = it },
                     onEditorNameChange = {},
                     onEditorUrlChange = {},
                     onEditorTokenChange = {},
@@ -226,10 +227,10 @@ class ServerNodesScreenLayoutTest {
             }
         }
 
-        rule.onNodeWithText("运行中 · PID 7788 · http://127.0.0.1:8765").performScrollTo().assertExists()
-        rule.onNodeWithText("http://192.168.1.9:8765").performScrollTo().assertExists()
-        rule.onNodeWithText("独立 Server 模式").performScrollTo().performClick()
-        assertEquals(false, toggledTo)
-        rule.onNodeWithText("Rust 内核").assertDoesNotExist()
+        rule.onNodeWithText("独立 Server 模式").assertDoesNotExist()
+        rule.onNodeWithText("http://192.168.1.9:8765").performScrollTo().performClick()
+        assertEquals("http://192.168.1.9:8765", copiedUrl)
+        rule.onNodeWithText("8765").performScrollTo().assertExists()
+        rule.onNodeWithText("••••••••987654").performScrollTo().assertExists()
     }
 }

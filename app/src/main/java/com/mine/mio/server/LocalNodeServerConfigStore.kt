@@ -28,7 +28,7 @@ internal data class StoredLocalServerConfig(
     val nodeId: String = "",
     val nodeName: String = "",
     val encryptedToken: String = "",
-    val useRustEngine: Boolean = false,
+    val useRustEngine: Boolean = true,
 )
 
 @Serializable
@@ -48,7 +48,7 @@ internal data class ResolvedLocalServerConfig(
     val nodeId: String,
     val nodeName: String,
     val token: String,
-    val useRustEngine: Boolean = false,
+    val useRustEngine: Boolean = true,
 ) {
     val bindHost: String get() = if (exposeLan) "0.0.0.0" else "127.0.0.1"
     val loopbackUrl: String get() = "http://127.0.0.1:$port"
@@ -64,9 +64,9 @@ internal data class ResolvedLocalServerConfig(
 }
 
 /**
- * Android 本机 Server 配置与跨进程运行态快照存储：
- * 配置文件落在 `noBackupFilesDir/local_node_server.json`，访问令牌经同 UID 共享的 Android Keystore 加密，
- * 主 UI 进程与独立 `:mio_server` 进程通过原子替换读写同一权威文件。
+ * Android 本机内核与局域网服务配置存储：
+ * 配置文件落在 `noBackupFilesDir/local_node_server.json`，访问令牌经 Android Keystore 加密，
+ * 通过原子替换安全落盘。
  */
 internal class LocalNodeServerConfigStore(
     private val configFile: File,
@@ -98,7 +98,7 @@ internal class LocalNodeServerConfigStore(
             nodeId = nodeId,
             nodeName = nodeName,
             token = token,
-            useRustEngine = raw?.useRustEngine ?: false,
+            useRustEngine = raw?.useRustEngine ?: true,
         )
         if (raw == null || raw.nodeId.isBlank() || raw.nodeName.isBlank() || existingToken == null) {
             writeConfig(resolved)
@@ -187,36 +187,43 @@ internal class LocalNodeServerConfigStore(
         }
 
         /**
-         * 启动最早期免 Koin / 免 Keystore 快速读取内核引擎选择（默认 `false` = JVM，开启后使用 Rust）。
+         * 启动最早期免 Koin / 免 Keystore 快速读取内核引擎选择（Android 默认 `true` = 主进程 Rust；
+         * 无原生 `.so` 或用户手动切回 JVM 时返回 `false`）。
          */
         fun readUseRustEngineFast(context: Context): Boolean {
+            val file = configFile(context)
+            if (!file.isFile) return true
+            val stored = runCatching {
+                ServerProtocol.json.decodeFromString<StoredLocalServerConfig>(file.readText())
+            }.getOrNull()
+            return stored?.useRustEngine ?: true
+        }
+
+        /** 快速读取是否启用主进程 Rust 局域网开放（供开机自启与保活服务免 Koin 判定）。 */
+        fun readExposeLanFast(context: Context): Boolean {
+            if (!isEmbeddedRustFast(context)) return false
             val file = configFile(context)
             if (!file.isFile) return false
             val stored = runCatching {
                 ServerProtocol.json.decodeFromString<StoredLocalServerConfig>(file.readText())
             }.getOrNull()
-            return stored?.useRustEngine == true
+            return stored?.exposeLan == true
         }
 
         /**
          * 当前主进程是否运行「单进程 JVM 内核」——后台广播与 Job 唯一守卫，
-         * 处于 Rust 核或独立 Server 模式时严禁触碰主进程 JVM `AgentRuntime` / Room 5 库。
+         * 处于主进程 Rust 核时严禁触碰 JVM `AgentRuntime` / Room 5 库。
          */
         fun isJvmLocalKernelFast(context: Context): Boolean {
-            val mode = readModeFast(context)
-            if (mode.isServer) return false
             val useRust = readUseRustEngineFast(context) &&
                 com.mine.mio.platform.rustcore.MioRustNative.isAvailable()
             return !useRust
         }
 
         /** 当前主进程是否运行「单进程直嵌 Rust 内核」。 */
-        fun isEmbeddedRustFast(context: Context): Boolean {
-            val mode = readModeFast(context)
-            return mode.isEmbedded &&
-                readUseRustEngineFast(context) &&
+        fun isEmbeddedRustFast(context: Context): Boolean =
+            readUseRustEngineFast(context) &&
                 com.mine.mio.platform.rustcore.MioRustNative.isAvailable()
-        }
 
         fun generateSecureToken(): String {
             val bytes = ByteArray(32)

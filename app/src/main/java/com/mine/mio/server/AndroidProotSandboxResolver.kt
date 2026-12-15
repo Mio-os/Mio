@@ -16,7 +16,7 @@ import com.mine.mio.platform.rustcore.ProotLaunchSpecResult
 import java.io.File
 
 /**
- * 供 Android 嵌入式与独立 `:mio_server` Rust 核共用的 WorkEnv 宿主机解析桥：
+ * 供 Android 主进程 Rust 核使用的 WorkEnv 宿主机解析桥：
  * - `workenvCapabilities(engine)`：探测是否已安装至少一个可用 Linux 容器，决定是否上报 `workenv.proot`；
  * - `resolveContainerRootfsDir(engine, envId)`：与 JVM `WorkEnvFileRepositoryImpl` 1:1 对齐，仅返回已安装容器的 `rootfs/`；
  * - `resolveProotLaunchSpec(engine, req)`：

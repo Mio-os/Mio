@@ -33,6 +33,15 @@ class BrowserSession {
 
     fun close() = core.release()
 
+    /**
+     * 后台低内存回收专用：仅在无工具占用、非人工接管且主界面不在前台时释放 WebView 内存，避免误杀后台 `browser_*` 任务。
+     */
+    fun closeIfIdle(): Boolean {
+        if (operations.isLocked || core.manual || core.foreground || core.tabs.isEmpty()) return false
+        core.release()
+        return true
+    }
+
     fun setNumbers(enabled: Boolean) {
         if (core.tabs.isEmpty()) return
         core.numbers = enabled

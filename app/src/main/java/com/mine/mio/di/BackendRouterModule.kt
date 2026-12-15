@@ -80,24 +80,22 @@ internal val backendRouterModule = module {
             },
             loopbackServerProfileProvider = {
                 val cfg = koin.get<LocalNodeServerConfigStore>().readOrInit()
-                when {
-                    cfg.mode.isServer -> cfg.toLoopbackProfile()
-                    cfg.useRustEngine -> {
-                        val rt = koin.get<RustEmbeddedRuntime>()
-                        val info = rt.currentInfo
-                        if (rt.isRunning && info != null && info.baseUrl.isNotBlank()) {
-                            ServerNodeProfile(
-                                id = LOCAL_NODE_ID,
-                                name = info.nodeName.ifBlank { cfg.nodeName },
-                                baseUrl = info.baseUrl,
-                                token = info.token,
-                                lastNodeId = info.nodeId,
-                            )
-                        } else {
-                            cfg.toLoopbackProfile()
-                        }
+                if (cfg.useRustEngine && com.mine.mio.platform.rustcore.MioRustNative.isAvailable()) {
+                    val rt = koin.get<RustEmbeddedRuntime>()
+                    val info = rt.currentInfo
+                    if (rt.isRunning && info != null && info.baseUrl.isNotBlank()) {
+                        ServerNodeProfile(
+                            id = LOCAL_NODE_ID,
+                            name = info.nodeName.ifBlank { cfg.nodeName },
+                            baseUrl = info.baseUrl,
+                            token = info.token,
+                            lastNodeId = info.nodeId,
+                        )
+                    } else {
+                        cfg.toLoopbackProfile()
                     }
-                    else -> null
+                } else {
+                    null
                 }
             },
             nodeCacheRegistry = get(),

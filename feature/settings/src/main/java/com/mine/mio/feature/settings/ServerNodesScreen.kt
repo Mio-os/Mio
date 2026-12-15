@@ -120,7 +120,8 @@ internal fun ServerNodesScreenContent(
         " · ${formatSandboxBackendLabel(backend)} ($ready)"
     }.orEmpty()
     val localSubtitle = when {
-        uiState.localServer.isServerMode -> uiState.localServer.loopbackUrl + if (isLocalActive) sandboxSuffix else ""
+        uiState.localServer.useRustEngine && uiState.localServer.loopbackUrl.isNotBlank() ->
+            uiState.localServer.loopbackUrl + if (isLocalActive) sandboxSuffix else ""
         isLocalActive -> stringResource(R.string.settings_server_node_active) + sandboxSuffix
         else -> stringResource(R.string.settings_server_node_local_desc)
     }

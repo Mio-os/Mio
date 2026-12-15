@@ -111,29 +111,41 @@ class AgentLiveUpdateCoordinator internal constructor(
     }
 
     fun handleApprovalAction(sessionId: String, requestId: String, allow: Boolean, rememberPattern: String?) {
-        scope.launch {
-            val resolved = mutex.withLock {
-                val track = tracks[sessionId] ?: return@withLock false
-                val client = track.interactionClient ?: return@withLock false
-                runCatching {
-                    client.resolveApproval(requestId, allow, rememberPattern)
-                    true
-                }.onFailure { MineLog.w(TAG, "流体云审批回传失败 sessionId=$sessionId", it) }.getOrDefault(false)
-            }
-            if (resolved) {
-                mutex.withLock {
-                    // 乐观清理已处理项，立刻切回进行中流体云（若审批队列另有下一项，Flow 会紧接着刷新）
-                    tracks[sessionId]?.let { t ->
-                        t.approvals = t.approvals.filterNot { it.id == requestId }
-                    }
-                    scheduleRenderLocked(forceImmediate = true)
+        scope.launch { handleApprovalActionSuspend(sessionId, requestId, allow, rememberPattern) }
+    }
+
+    suspend fun handleApprovalActionSuspend(
+        sessionId: String,
+        requestId: String,
+        allow: Boolean,
+        rememberPattern: String?,
+    ) {
+        val resolved = mutex.withLock {
+            val track = tracks[sessionId] ?: return@withLock false
+            val client = track.interactionClient ?: return@withLock false
+            runCatching {
+                client.resolveApproval(requestId, allow, rememberPattern)
+                true
+            }.onFailure { MineLog.w(TAG, "流体云审批回传失败 sessionId=$sessionId", it) }.getOrDefault(false)
+        }
+        if (resolved) {
+            mutex.withLock {
+                // 乐观清理已处理项，立刻切回进行中流体云（若审批队列另有下一项，Flow 会紧接着刷新）
+                tracks[sessionId]?.let { t ->
+                    t.approvals = t.approvals.filterNot { it.id == requestId }
                 }
+                scheduleRenderLocked(forceImmediate = true)
             }
         }
     }
 
     fun handleStopAction(sessionId: String) {
         commands.stopSession(sessionId)
+    }
+
+    suspend fun handleStopActionSuspend(sessionId: String) {
+        runCatching { commands.cancelSession(sessionId) }
+            .onFailure { commands.stopSession(sessionId) }
     }
 
     // 用户手动划掉通知：若仍在后台且挂着审批，立刻释放审批宿主引用避免永久挂起。
