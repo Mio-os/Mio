@@ -33,13 +33,11 @@
 
 ## 3. 当前双核真实达成状态（防幻觉核对表）
 
-| 能力项 | JVM 核 | Rust 核 | 关键源码与已知待对齐差距 |
+| 能力项 | JVM 核 | Rust 核 | 权威源码落点 |
 |---|---|---|---|
-| **OS 严格沙箱（Win / Linux / macOS / Android PRoot）** | Android PRoot 已接 | **已全平台落地** | [process.rs](../../core-rs/crates/mio-tools/src/process.rs) · [platforms/windows](../../core-rs/platforms/windows/src/lib.rs) · [platforms/desktop](../../core-rs/platforms/desktop/src/lib.rs) |
-| **`/api/v1/linux-env*` 容器装卸与 SSE 进度** | 已对齐 | **已通过 `LinuxEnvBackend` 接通** | [platform.rs](../../core-rs/crates/mio-tools/src/platform.rs) · [platforms/android](../../core-rs/platforms/android/src/lib.rs) |
-| **WorkEnv 文件浏览指向容器 `rootfs/`** | **已对齐**（[WorkEnvFileRepositoryImpl.kt](../../core/workenv/src/main/java/com/mine/mio/core/workenv/WorkEnvFileRepositoryImpl.kt)） | ⚠️ **待对齐** | [workenv_store.rs](../../core-rs/crates/mio-tools/src/workenv_store.rs) 当前 `root_dir` 仍指 `files/` 且统计/列目录未用 `symlink_metadata` |
-| **目录优先级（Workspace 优先）& 清理废弃 `nativeShell`** | **已对齐** | ⚠️ **待对齐** | [runner/mod.rs](../../core-rs/crates/mio-kernel/src/runner/mod.rs) 仍以 `workenv.host_path` 优先，[runner/ports.rs](../../core-rs/crates/mio-kernel/src/runner/ports.rs) 仍存在旧 `native_shell_allowed` 拦截 |
-| **Android 默认工作目录 & `/workenvs/fs/*` 根适配** | **已对齐** | ⚠️ **待对齐** | [mio-kernel/src/lib.rs](../../core-rs/crates/mio-kernel/src/lib.rs) 固定用私有目录，`host_fs.rs` 未接 Android 根目录插头 |
-| **Android `adb` / `root` 特权轨 & 未绑 `workenvId` 调 `target="container"` 报错** | **已对齐**（[ShellBackendRouter.kt](../../core/workenv/src/main/java/com/mine/mio/core/workenv/env/ShellBackendRouter.kt)） | ⚠️ **待对齐** | [process.rs](../../core-rs/crates/mio-tools/src/process.rs) 缺 `adb`/`root` 平台插头；Android 桥在 `sandboxStrict=false` 时需强校验 `workenvId` 非空 |
-
-> 上表 `⚠️ 待对齐` 项为当前真实源码差距；完成修复后必须在同提交中将对应行更新为 `已对齐`。
+| **OS 严格沙箱（Win / Linux / macOS / Android PRoot）** | Android PRoot 已接 | ✅ **已全平台对齐** | [process.rs](../../core-rs/crates/mio-tools/src/process.rs) · [shell_tools.rs](../../core-rs/crates/mio-tools/src/shell_tools.rs) · [platforms/windows](../../core-rs/platforms/windows/src/lib.rs) · [platforms/desktop](../../core-rs/platforms/desktop/src/lib.rs) |
+| **`/api/v1/linux-env*` 容器装卸与 SSE 进度** | 已对齐 | ✅ **已通过 `LinuxEnvBackend` 对齐** | [platform.rs](../../core-rs/crates/mio-tools/src/platform.rs) · [platforms/android](../../core-rs/platforms/android/src/lib.rs) |
+| **WorkEnv 文件浏览指向容器 `rootfs/` + 软链防护** | 已对齐（[WorkEnvFileRepositoryImpl.kt](../../core/workenv/src/main/java/com/mine/mio/core/workenv/WorkEnvFileRepositoryImpl.kt)） | ✅ **已对齐** | [workenv_store.rs](../../core-rs/crates/mio-tools/src/workenv_store.rs)（`LinuxEnvBackend::container_rootfs_dir`、未安装返 404/0 统计、`symlink_metadata` 不穿透软链） |
+| **目录优先级（Workspace 优先）& 清理废弃 `nativeShell`** | 已对齐 | ✅ **已对齐** | [runner/mod.rs](../../core-rs/crates/mio-kernel/src/runner/mod.rs) · [runner/ports.rs](../../core-rs/crates/mio-kernel/src/runner/ports.rs) |
+| **Android 默认工作目录 & `/workenvs/fs/*` 根适配** | 已对齐 | ✅ **已通过 `HostFsBackend` 对齐** | [platform.rs](../../core-rs/crates/mio-tools/src/platform.rs) · [host_fs.rs](../../core-rs/crates/mio-server/src/routes/host_fs.rs) · [host_fs_bridge.rs](../../core-rs/platforms/android/src/host_fs_bridge.rs) |
+| **Android `adb` / `root` 特权轨 & 未绑 `workenvId` 调 `target="container"` 报错** | 已对齐（[ShellBackendRouter.kt](../../core/workenv/src/main/java/com/mine/mio/core/workenv/env/ShellBackendRouter.kt)） | ✅ **已对齐** | [shell_tools.rs](../../core-rs/crates/mio-tools/src/shell_tools.rs) · [sandbox_bridge.rs](../../core-rs/platforms/android/src/sandbox_bridge.rs) · [AndroidProotSandboxResolver.kt](../../app/src/main/java/com/mine/mio/server/AndroidProotSandboxResolver.kt) |

@@ -6,8 +6,8 @@
 use crate::{call_bridge, call_bridge_sync, AndroidBridgeDispatcher};
 use async_trait::async_trait;
 use mio_tools::{
-    verify_contained_cwd, SandboxError, SandboxExecSpec, SandboxExecutor, SandboxSpawned,
-    SENSITIVE_ENV_VARS,
+    verify_contained_cwd, PrivilegedExecOutcome, SandboxError, SandboxExecSpec, SandboxExecutor,
+    SandboxSpawned, SENSITIVE_ENV_VARS,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -24,6 +24,16 @@ struct ProotLaunchSpecDto {
     env: BTreeMap<String, String>,
     #[serde(default)]
     working_directory: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PrivilegedExecOutcomeDto {
+    exit_code: i32,
+    #[serde(default)]
+    output: String,
+    #[serde(default)]
+    timed_out: bool,
 }
 
 pub struct AndroidProotSandboxExecutor {
@@ -136,7 +146,7 @@ impl SandboxExecutor for AndroidProotSandboxExecutor {
     }
 
     fn shell_summary(&self) -> Option<String> {
-        Some("在工作区执行终端命令（当前环境：Android Shell / PRoot 容器；开启严格沙箱模式时强制锁定 PRoot 容器且禁止访问手机外部存储；读写/搜索文件优先用 workenv_read_file/grep/glob/edit_file/apply_patch）。".to_string())
+        Some("在工作区执行终端命令（当前环境：Android Shell / PRoot 容器 / 可选 Shizuku ADB 与 Root 特权轨；开启严格沙箱模式时强制锁定 PRoot 容器且禁止访问手机外部存储；读写/搜索文件优先用 workenv_read_file/grep/glob/edit_file/apply_patch）。".to_string())
     }
 
     async fn spawn_sandboxed(&self, spec: &SandboxExecSpec) -> Result<SandboxSpawned, SandboxError> {
@@ -145,5 +155,33 @@ impl SandboxExecutor for AndroidProotSandboxExecutor {
 
     async fn spawn_container(&self, spec: &SandboxExecSpec) -> Result<SandboxSpawned, SandboxError> {
         self.spawn_proot(spec, false).await
+    }
+
+    async fn exec_privileged(
+        &self,
+        target: &str,
+        spec: &SandboxExecSpec,
+        timeout_secs: u64,
+    ) -> Result<PrivilegedExecOutcome, SandboxError> {
+        let payload = json!({
+            "target": target,
+            "workenvId": spec.workenv_id,
+            "sandboxRoot": spec.sandbox_root.to_string_lossy(),
+            "cwd": spec.cwd.to_string_lossy(),
+            "command": spec.command,
+            "timeoutMs": timeout_secs.saturating_mul(1000),
+        });
+        let dto: PrivilegedExecOutcomeDto =
+            call_bridge(&self.dispatcher, "workenv", "privileged_exec", payload)
+                .await
+                .map_err(|reason| SandboxError::BackendUnavailable {
+                    backend: format!("android-{target}"),
+                    reason,
+                })?;
+        Ok(PrivilegedExecOutcome {
+            exit_code: dto.exit_code,
+            output: dto.output,
+            timed_out: dto.timed_out,
+        })
     }
 }

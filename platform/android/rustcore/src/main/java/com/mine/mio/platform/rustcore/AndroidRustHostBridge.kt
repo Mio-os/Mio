@@ -51,7 +51,10 @@ class AndroidRustHostBridge(
     private val sandboxProvider: () -> PluginJsEngine? = { null },
     private val workenvCapsProvider: () -> List<String> = { emptyList() },
     private val prootLaunchSpecProvider: ((ProotLaunchRequest) -> ProotLaunchSpecResult)? = null,
+    private val privilegedExecProvider: (suspend (PrivilegedExecRequest) -> PrivilegedExecResult)? = null,
     private val linuxEnvProvider: () -> LinuxEnvRepository? = { null },
+    private val rootfsDirProvider: ((String) -> String?)? = null,
+    private val hostFsProvider: () -> AndroidHostFsDelegate? = { null },
     private val workenvCapabilityDetailProvider: () -> WorkEnvCapability? = { null },
     private val keystoreProtector: AndroidKeystoreProtector = AndroidKeystoreProtector(),
     private val fieldCipher: AndroidFieldCipher = AndroidSharedKeystoreFieldCipher(),
@@ -70,8 +73,11 @@ class AndroidRustHostBridge(
             "browser" -> runBlocking { handleBrowser(op, payload) }
             "device" -> runBlocking { handleDevice(op, payload) }
             "sandbox" -> runBlocking { handleSandbox(op, payload) }
-            "workenv" -> handleWorkenv(op, payload)
-            "linux_env" -> runBlocking { AndroidLinuxEnvBridge.handleLinuxEnv(op, payload, linuxEnvProvider) }
+            "workenv" -> runBlocking { handleWorkenv(op, payload) }
+            "linux_env" -> runBlocking {
+                AndroidLinuxEnvBridge.handleLinuxEnv(op, payload, linuxEnvProvider, rootfsDirProvider)
+            }
+            "host_fs" -> runBlocking { AndroidHostFsBridge.handleHostFs(op, payload, hostFsProvider) }
             else -> return errJson("未知桥接域：$domain/$op")
         }
         okJson(data)
@@ -415,10 +421,11 @@ class AndroidRustHostBridge(
         return JsonPrimitive(out.orEmpty())
     }
 
-    private fun handleWorkenv(op: String, payload: JsonObject): JsonElement = when (op) {
+    private suspend fun handleWorkenv(op: String, payload: JsonObject): JsonElement = when (op) {
         "capabilities" -> buildJsonArray { workenvCapsProvider().forEach { add(JsonPrimitive(it)) } }
         "capability_detail" -> AndroidLinuxEnvBridge.handleCapabilityDetail(workenvCapabilityDetailProvider)
         "proot_launch_spec" -> AndroidProotSandboxBridge.handleProotLaunchSpec(payload, prootLaunchSpecProvider)
+        "privileged_exec" -> AndroidProotSandboxBridge.handlePrivilegedExec(payload, privilegedExecProvider)
         else -> error("未知 workenv 操作：$op")
     }
 

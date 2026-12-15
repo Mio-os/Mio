@@ -272,7 +272,14 @@ class MioServerProcessService : Service() {
                 prootLaunchSpecProvider = { req ->
                     AndroidProotSandboxResolver.resolveProotLaunchSpec(workEnvEngine, req)
                 },
+                privilegedExecProvider = { req ->
+                    AndroidProotSandboxResolver.executePrivilegedShell(workEnvEngine, req)
+                },
                 linuxEnvProvider = { workEnvEngine.linuxEnv },
+                rootfsDirProvider = { envId ->
+                    AndroidProotSandboxResolver.resolveContainerRootfsDir(workEnvEngine, envId)
+                },
+                hostFsProvider = { AndroidProotSandboxResolver.createHostFsDelegate(workEnvEngine) },
                 workenvCapabilityDetailProvider = { workEnvEngine.probe.get() },
             ),
         ).getOrThrow()

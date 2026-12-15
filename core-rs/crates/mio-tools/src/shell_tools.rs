@@ -1,0 +1,319 @@
+//! `workenv_shell` 与 `workenv_process` 终端工具实现（支持 native / container / sandbox / adb / root 多轨路由与严格沙箱 Fail-Closed）。
+
+use crate::process::{shell_runtime_summary, ProcessManager, ProcessStatus};
+use crate::registry::{
+    arg_bool, arg_raw_str, arg_str, arg_usize, resolve_safe_path, Tool, ToolCallContext, ToolResult,
+};
+use crate::sandbox::{append_shell_syntax_hint, SandboxExecSpec};
+use async_trait::async_trait;
+use mio_llm::ToolDefinition;
+use mio_model::{SandboxMode, ToolAccess};
+use serde_json::{json, Map, Value};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+const DEFAULT_WAIT_SECONDS: u64 = 15;
+
+pub struct WorkEnvShellTool {
+    pub manager: Arc<ProcessManager>,
+}
+
+#[async_trait]
+impl Tool for WorkEnvShellTool {
+    fn name(&self) -> &str {
+        "workenv_shell"
+    }
+
+    fn access(&self) -> ToolAccess {
+        ToolAccess::Shell
+    }
+
+    fn definition(&self) -> ToolDefinition {
+        let description = self
+            .manager
+            .sandbox_executor()
+            .and_then(|s| s.shell_summary())
+            .unwrap_or_else(shell_runtime_summary);
+        ToolDefinition {
+            name: self.name().into(),
+            description,
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "command": { "type": "string", "description": "要执行的命令文本" },
+                    "description": { "type": "string", "description": "简短说明（审批卡片展示用）" },
+                    "cwd": { "type": "string", "description": "工作目录（相对工作区，省略 = 根目录）" },
+                    "wait_seconds": { "type": "integer", "description": "前台等待秒数（默认 15，上限 120）" },
+                    "run_in_background": { "type": "boolean", "description": "true = 立即转后台返回 process_id" },
+                    "target": {
+                        "type": "string",
+                        "enum": ["auto", "native", "sandbox", "container", "adb", "root"],
+                        "description": "执行轨：auto / native / sandbox / container / adb / root（严格沙箱开启时强制走 OS 沙箱，忽略 native/adb/root）"
+                    }
+                },
+                "required": ["command"]
+            }),
+        }
+    }
+
+    fn approval_display(&self, args: &Map<String, Value>) -> String {
+        let cmd = arg_str(args, "command").unwrap_or("");
+        if let Some(desc) = arg_str(args, "description") {
+            format!("{desc}\n$ {cmd}")
+        } else {
+            cmd.to_string()
+        }
+    }
+
+    fn remember_pattern(&self, args: &Map<String, Value>) -> Option<(String, String)> {
+        let cmd = arg_str(args, "command")?;
+        let first_word = cmd.split_whitespace().next()?;
+        Some((
+            format!("shell:{first_word}"),
+            format!("本会话允许执行 {first_word} 命令"),
+        ))
+    }
+
+    async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
+        let Some(command) = arg_str(args, "command") else {
+            return ToolResult::err("缺少命令参数 command。");
+        };
+        let cwd = match arg_str(args, "cwd") {
+            Some(rel) => match resolve_safe_path(&ctx.workspace_root, rel) {
+                Ok(p) => p,
+                Err(e) => return ToolResult::err(e),
+            },
+            None => ctx.workspace_root.clone(),
+        };
+        let wait_secs = arg_usize(args, "wait_seconds")
+            .map(|v| v as u64)
+            .unwrap_or(DEFAULT_WAIT_SECONDS);
+        let bg = arg_bool(args, "run_in_background");
+        let target_arg = arg_str(args, "target").unwrap_or("auto");
+
+        let make_spec = || SandboxExecSpec {
+            sandbox_root: ctx.workspace_root.clone(),
+            cwd: cwd.clone(),
+            command: command.to_string(),
+            workenv_id: ctx.workenv_id.clone(),
+            allow_network: ctx.sandbox_allow_network,
+            extra_env: BTreeMap::new(),
+        };
+
+        // 严格沙箱铁律：无论模型传 auto / native / container / sandbox / adb / root，一律强制走平台沙箱插头，绝不降级。
+        if ctx.sandbox_mode == SandboxMode::Strict {
+            let spec = make_spec();
+            return format_spawn_result(
+                command,
+                self.manager
+                    .spawn_sandboxed_exec(&ctx.session_id, &spec, wait_secs, bg)
+                    .await,
+            );
+        }
+
+        if target_arg.eq_ignore_ascii_case("sandbox") {
+            let spec = make_spec();
+            return format_spawn_result(
+                command,
+                self.manager
+                    .spawn_sandboxed_exec(&ctx.session_id, &spec, wait_secs, bg)
+                    .await,
+            );
+        }
+
+        if target_arg.eq_ignore_ascii_case("container") {
+            // 1:1 对齐 JVM ShellBackendRouter：未绑定工作环境（容器）时必须明确报错，严禁偷偷抓取其他容器串台。
+            let has_bound_env = ctx
+                .workenv_id
+                .as_deref()
+                .map(|s| !s.trim().is_empty())
+                .unwrap_or(false);
+            if !has_bound_env {
+                return ToolResult::err(
+                    "当前会话未绑定工作环境（容器），请先在「绑定」页选择工作环境（或使用 target=native 运行原生 Shell）。",
+                );
+            }
+            let spec = make_spec();
+            return format_spawn_result(
+                command,
+                self.manager
+                    .spawn_container_exec(&ctx.session_id, &spec, wait_secs, bg)
+                    .await,
+            );
+        }
+
+        if target_arg.eq_ignore_ascii_case("adb") || target_arg.eq_ignore_ascii_case("root") {
+            let track = if target_arg.eq_ignore_ascii_case("root") {
+                "root"
+            } else {
+                "adb"
+            };
+            let spec = make_spec();
+            return match self
+                .manager
+                .exec_privileged(track, &spec, wait_secs)
+                .await
+            {
+                Ok(out) => {
+                    let suffix = if out.timed_out { "\n[提示] 特权命令执行超时。" } else { "" };
+                    ToolResult {
+                        text: format!("exit_code={}\n{}{suffix}", out.exit_code, out.output),
+                        is_error: out.exit_code != 0 || out.timed_out,
+                        deliverables: Vec::new(),
+                    }
+                }
+                Err(e) => ToolResult::err(e),
+            };
+        }
+
+        format_spawn_result(
+            command,
+            self.manager
+                .spawn_shell_with_options(
+                    &ctx.session_id,
+                    command,
+                    cwd,
+                    wait_secs,
+                    bg,
+                    false,
+                    Some(&ctx.workspace_root),
+                )
+                .await,
+        )
+    }
+}
+
+fn format_spawn_result(
+    command: &str,
+    spawn_result: Result<(String, ProcessStatus, String), String>,
+) -> ToolResult {
+    match spawn_result {
+        Ok((_id, ProcessStatus::Exited(code), out)) => {
+            #[cfg(target_os = "windows")]
+            let is_ps5 = !crate::process::detect_windows_shell().eq_ignore_ascii_case("pwsh.exe");
+            #[cfg(not(target_os = "windows"))]
+            let is_ps5 = false;
+            let final_out = append_shell_syntax_hint(command, code, &out, is_ps5);
+            ToolResult {
+                text: format!("exit_code={code}\n{final_out}"),
+                is_error: code != 0,
+                deliverables: Vec::new(),
+            }
+        }
+        Ok((id, ProcessStatus::Running, tail)) => ToolResult::ok(format!(
+            "命令已转后台运行：process_id={id}（可用 workenv_process read/input/stop 控制）\n当前输出：\n{tail}"
+        )),
+        Ok((id, ProcessStatus::Killed, tail)) => {
+            ToolResult::err(format!("进程 {id} 已终止。\n{tail}"))
+        }
+        Err(e) => ToolResult::err(e),
+    }
+}
+
+pub struct WorkEnvProcessTool {
+    pub manager: Arc<ProcessManager>,
+}
+
+#[async_trait]
+impl Tool for WorkEnvProcessTool {
+    fn name(&self) -> &str {
+        "workenv_process"
+    }
+
+    fn access(&self) -> ToolAccess {
+        ToolAccess::Write
+    }
+
+    fn definition(&self) -> ToolDefinition {
+        ToolDefinition {
+            name: self.name().into(),
+            description: "控制后台进程：list（列进程）/ read（读日志）/ input（发 stdin 或 ctrl_c/eof）/ stop（终止）。".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "action": { "type": "string", "enum": ["list", "read", "input", "stop"] },
+                    "process_id": { "type": "string" },
+                    "offset": { "type": "integer" },
+                    "tail_chars": { "type": "integer" },
+                    "limit": { "type": "integer" },
+                    "input": { "type": "string" },
+                    "signal": { "type": "string", "enum": ["ctrl_c", "eof"] }
+                },
+                "required": ["action"]
+            }),
+        }
+    }
+
+    async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
+        let Some(action) = arg_str(args, "action") else {
+            return ToolResult::err("缺少参数 action。");
+        };
+        match action {
+            "list" => {
+                let list = self.manager.list_for_session(&ctx.session_id);
+                if list.is_empty() {
+                    return ToolResult::ok("当前会话无托管进程。");
+                }
+                let lines: Vec<String> = list
+                    .into_iter()
+                    .map(|(id, cmd, st)| format!("{id} [{st:?}] $ {cmd}"))
+                    .collect();
+                ToolResult::ok(lines.join("\n"))
+            }
+            "read" => {
+                let Some(pid) = arg_str(args, "process_id") else {
+                    return ToolResult::err("缺少 process_id。");
+                };
+                let offset = arg_usize(args, "offset").unwrap_or(0);
+                let tail = arg_usize(args, "tail_chars");
+                let limit = arg_usize(args, "limit").unwrap_or(8000);
+                match self
+                    .manager
+                    .read_log(&ctx.session_id, pid, offset, tail, limit)
+                {
+                    Ok((st, chunk, next)) => {
+                        ToolResult::ok(format!("status={st:?} nextOffset={next}\n{chunk}"))
+                    }
+                    Err(e) => ToolResult::err(e),
+                }
+            }
+            "input" => {
+                let Some(pid) = arg_str(args, "process_id") else {
+                    return ToolResult::err("缺少 process_id。");
+                };
+                let sig = arg_str(args, "signal");
+                if sig == Some("ctrl_c") {
+                    return match self.manager.stop(&ctx.session_id, pid) {
+                        Ok(()) => ToolResult::ok(format!("已向进程 {pid} 发送中断/终止信号。")),
+                        Err(e) => ToolResult::err(e),
+                    };
+                }
+                let (bytes, close) = match sig {
+                    Some("eof") => (Vec::new(), true),
+                    _ => {
+                        let raw = arg_raw_str(args, "input").unwrap_or("");
+                        (format!("{raw}\n").into_bytes(), false)
+                    }
+                };
+                match self
+                    .manager
+                    .send_input(&ctx.session_id, pid, bytes, close)
+                    .await
+                {
+                    Ok(()) => ToolResult::ok("已向进程发送输入。"),
+                    Err(e) => ToolResult::err(e),
+                }
+            }
+            "stop" => {
+                let Some(pid) = arg_str(args, "process_id") else {
+                    return ToolResult::err("缺少 process_id。");
+                };
+                match self.manager.stop(&ctx.session_id, pid) {
+                    Ok(()) => ToolResult::ok(format!("已发送终止信号给进程 {pid}。")),
+                    Err(e) => ToolResult::err(e),
+                }
+            }
+            other => ToolResult::err(format!("不支持的 action：{other}")),
+        }
+    }
+}

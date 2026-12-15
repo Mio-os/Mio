@@ -20,6 +20,7 @@ pub mod reveal;
 pub mod sandbox;
 pub mod search;
 pub mod search_tools;
+pub mod shell_tools;
 pub mod skill_tools;
 pub mod skills;
 pub mod vertical_search_tools;
@@ -49,8 +50,8 @@ pub use mcp::{
 };
 pub use patch_git::{apply_unified_patch_atomic, export_workspace_zip, WorkEnvApplyPatchTool};
 pub use platform::{
-    BrowserBackend, BrowserSessionStatus, BrowserTabInfo, JsSandboxBackend, LinuxEnvBackend,
-    PlatformAdapters,
+    BrowserBackend, BrowserSessionStatus, BrowserTabInfo, HostFsBackend, JsSandboxBackend,
+    LinuxEnvBackend, PlatformAdapters,
 };
 pub use process::{ProcessManager, ProcessStatus, WorkEnvProcessTool, WorkEnvShellTool};
 pub use registry::{
@@ -59,8 +60,9 @@ pub use registry::{
 };
 pub use reveal::ToolRevealRegistry;
 pub use sandbox::{
-    apply_scrubbed_env, verify_contained_cwd, SandboxChildHandle, SandboxError, SandboxExecSpec,
-    SandboxExecutor, SandboxSpawned, SENSITIVE_ENV_VARS, SENSITIVE_HOME_DIRS,
+    apply_scrubbed_env, verify_contained_cwd, PrivilegedExecOutcome, SandboxChildHandle,
+    SandboxError, SandboxExecSpec, SandboxExecutor, SandboxSpawned, SENSITIVE_ENV_VARS,
+    SENSITIVE_HOME_DIRS,
 };
 pub use search::{WorkEnvGlobTool, WorkEnvGrepTool};
 pub use search_tools::{CatalogLookup, SearchToolsTool};

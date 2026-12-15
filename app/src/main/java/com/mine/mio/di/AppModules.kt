@@ -119,7 +119,24 @@ val appModule = module {
                     req = req,
                 )
             },
+            privilegedExecProvider = { req ->
+                com.mine.mio.server.AndroidProotSandboxResolver.executePrivilegedShell(
+                    engine = koin.get(),
+                    req = req,
+                )
+            },
             linuxEnvProvider = { koin.get<com.mine.mio.core.workenv.WorkEnvEngine>().linuxEnv },
+            rootfsDirProvider = { envId ->
+                com.mine.mio.server.AndroidProotSandboxResolver.resolveContainerRootfsDir(
+                    engine = koin.get(),
+                    envId = envId,
+                )
+            },
+            hostFsProvider = {
+                com.mine.mio.server.AndroidProotSandboxResolver.createHostFsDelegate(
+                    engine = koin.get(),
+                )
+            },
             workenvCapabilityDetailProvider = { koin.get<com.mine.mio.core.workenv.WorkEnvEngine>().probe.get() },
         )
     }

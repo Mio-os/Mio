@@ -8,6 +8,10 @@ import com.mine.mio.core.browser.BrowserResult
 import com.mine.mio.core.browser.BrowserTraceCall
 import com.mine.mio.core.domain.repository.LinuxEnvRepository
 import com.mine.mio.core.model.HostPlatform
+import com.mine.mio.core.model.HostDirectoryEntry
+import com.mine.mio.core.model.HostDirectoryListing
+import com.mine.mio.core.model.HostDirectoryRoot
+import com.mine.mio.core.model.HostDirectoryRoots
 import com.mine.mio.core.model.LinuxEnvStatus
 import com.mine.mio.core.model.RootfsImageInfo
 import com.mine.mio.core.model.WorkEnvCapability
@@ -275,5 +279,67 @@ class AndroidRustHostBridgeTest {
         ).jsonObject
         assertTrue(clear["ok"]!!.jsonPrimitive.boolean)
         assertTrue(failureFlow.value.isEmpty())
+    }
+
+    @Test
+    fun `rootfs_dir host_fs and privileged_exec bridges roundtrip cleanly`() {
+        val fakeHostFs = object : AndroidHostFsDelegate {
+            override fun defaultWorkspaceDir(): String = "/storage/emulated/0/Mio"
+            override suspend fun browseRoots(workenvId: String) = HostDirectoryRoots(
+                osName = "Android",
+                defaultPath = "/storage/emulated/0/Mio",
+                roots = listOf(HostDirectoryRoot("android_storage", "手机存储", "/storage/emulated/0")),
+                hostAccessGranted = true,
+            )
+            override suspend fun listDirectories(workenvId: String, path: String, includeFiles: Boolean) =
+                HostDirectoryListing(
+                    currentPath = path,
+                    parentPath = "/storage/emulated/0",
+                    entries = listOf(HostDirectoryEntry("Demo", "$path/Demo", isDirectory = true)),
+                    canCreate = true,
+                )
+            override suspend fun createDirectory(workenvId: String, parentPath: String, name: String) =
+                "$parentPath/$name"
+            override suspend fun resolveDefaultDir(rawPath: String) = "/storage/emulated/0/Mio/$rawPath"
+        }
+        val bridge = AndroidRustHostBridge(
+            rootfsDirProvider = { envId -> if (envId == "env-ok") "/data/envs/env-ok/rootfs" else null },
+            hostFsProvider = { fakeHostFs },
+            privilegedExecProvider = { req ->
+                PrivilegedExecResult(exitCode = 0, output = "priv:${req.target}:${req.command}", timedOut = false)
+            },
+        )
+
+        val rootfsOk = json.parseToJsonElement(
+            bridge.dispatch("linux_env", "rootfs_dir", """{"envId":"env-ok"}"""),
+        ).jsonObject
+        assertTrue(rootfsOk["ok"]!!.jsonPrimitive.boolean)
+        assertEquals("/data/envs/env-ok/rootfs", rootfsOk["data"]!!.jsonPrimitive.content)
+
+        val rootfsMiss = json.parseToJsonElement(
+            bridge.dispatch("linux_env", "rootfs_dir", """{"envId":"env-none"}"""),
+        ).jsonObject
+        assertTrue(rootfsMiss["ok"]!!.jsonPrimitive.boolean)
+        assertEquals("null", rootfsMiss["data"].toString())
+
+        val defDir = json.parseToJsonElement(
+            bridge.dispatch("host_fs", "default_workspace_dir", "{}"),
+        ).jsonObject
+        assertEquals("/storage/emulated/0/Mio", defDir["data"]!!.jsonPrimitive.content)
+
+        val roots = json.parseToJsonElement(
+            bridge.dispatch("host_fs", "browse_roots", """{"workenvId":""}"""),
+        ).jsonObject
+        assertEquals("Android", roots["data"]!!.jsonObject["osName"]!!.jsonPrimitive.content)
+
+        val priv = json.parseToJsonElement(
+            bridge.dispatch(
+                "workenv",
+                "privileged_exec",
+                """{"target":"adb","sandboxRoot":"/storage/emulated/0/Mio","cwd":"/storage/emulated/0/Mio","command":"id","timeoutMs":5000}""",
+            ),
+        ).jsonObject
+        assertTrue(priv["ok"]!!.jsonPrimitive.boolean)
+        assertEquals("priv:adb:id", priv["data"]!!.jsonObject["output"]!!.jsonPrimitive.content)
     }
 }

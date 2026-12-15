@@ -6,6 +6,7 @@ use async_trait::async_trait;
 use mio_model::{LinuxEnvSnapshotDto, WorkEnvCapability};
 use mio_tools::LinuxEnvBackend;
 use serde_json::{json, Value};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 pub struct AndroidLinuxEnvBridge {
@@ -33,6 +34,19 @@ impl LinuxEnvBackend for AndroidLinuxEnvBridge {
         )
         .ok()
         .flatten()
+    }
+
+    fn container_rootfs_dir(&self, env_id: &str) -> Option<PathBuf> {
+        call_bridge_sync::<Option<String>>(
+            self.dispatcher.as_ref(),
+            "linux_env",
+            "rootfs_dir",
+            &json!({ "envId": env_id }).to_string(),
+        )
+        .ok()
+        .flatten()
+        .filter(|s| !s.trim().is_empty())
+        .map(PathBuf::from)
     }
 
     async fn snapshot(&self, env_ids: &[String]) -> Result<LinuxEnvSnapshotDto, String> {

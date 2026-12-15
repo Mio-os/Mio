@@ -280,9 +280,14 @@ impl AgentKernel {
             events_tx.clone(),
             trace.flow.clone(),
         );
+        let default_ws_dir = platform
+            .host_fs
+            .as_ref()
+            .and_then(|h| h.default_workspace_dir())
+            .unwrap_or_else(|| data_dir.join("workenv").join("default"));
         let workspaces = Arc::new(WorkspaceStore::open(
             data_dir.join("workenv").join("workspaces").join("workspaces.json"),
-            data_dir.join("workenv").join("default"),
+            default_ws_dir,
         ));
         let skills = Arc::new(SkillStore::new(data_dir.join("skills")));
         let mcp = Arc::new(McpClient::new().with_wire_observer(Some(wire_observer.clone())));
@@ -308,10 +313,10 @@ impl AgentKernel {
         );
         let mcp_runtime = McpRuntimeManager::new(mcp.clone(), tool_settings.clone())
             .with_wire_observer(Some(wire_observer.clone()));
-        let workenvs = Arc::new(WorkEnvStore::open(
-            &data_dir,
-            workspaces.default_dir().to_path_buf(),
-        ));
+        let workenvs = Arc::new(
+            WorkEnvStore::open(&data_dir, workspaces.default_dir().to_path_buf())
+                .with_linux_env(platform.linux_env.clone()),
+        );
         let runs = Arc::new(Mutex::new(HashMap::new()));
         let sessions = Arc::new(AsyncMutex::new(HashMap::new()));
         let tool_reveal = ToolRevealRegistry::new();

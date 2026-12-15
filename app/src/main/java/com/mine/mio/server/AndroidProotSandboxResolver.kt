@@ -1,18 +1,29 @@
 package com.mine.mio.server
 
+import com.mine.mio.core.model.HostDirectoryListing
+import com.mine.mio.core.model.HostDirectoryRoots
 import com.mine.mio.core.model.LinuxEnvStatus
 import com.mine.mio.core.workenv.WorkEnvEngine
+import com.mine.mio.core.workenv.WorkEnvRepositoryImpl
+import com.mine.mio.core.workenv.env.ShellExecRequest
+import com.mine.mio.core.workenv.env.ShellTarget
 import com.mine.mio.core.workenv.linuxenv.RootfsDoctor
+import com.mine.mio.platform.rustcore.AndroidHostFsDelegate
+import com.mine.mio.platform.rustcore.PrivilegedExecRequest
+import com.mine.mio.platform.rustcore.PrivilegedExecResult
 import com.mine.mio.platform.rustcore.ProotLaunchRequest
 import com.mine.mio.platform.rustcore.ProotLaunchSpecResult
 import java.io.File
 
 /**
- * 供 Android 嵌入式与独立 `:mio_server` Rust 核共用的 PRoot 沙箱启动规格解析器：
- * - `workenvCapabilities(engine)`：探测是否已安装至少一个可用 Linux 容器，决定是否上报 `workenv.proot` 能力；
- * - `resolveProotLaunchSpec(engine, req)`：委托 `ShellExecutor.prepareAuthorizedLaunch(..., sandboxStrict)` 生成
- *   严格锁定在容器/沙箱内的 PRoot 启动参数；`sandboxStrict = true` 时强制剥离 `/sdcard` 外部存储与技能挂载，
- *   无可用容器时显式报错（Fail-Closed，绝不降级宿主机原生 Shell）。
+ * 供 Android 嵌入式与独立 `:mio_server` Rust 核共用的 WorkEnv 宿主机解析桥：
+ * - `workenvCapabilities(engine)`：探测是否已安装至少一个可用 Linux 容器，决定是否上报 `workenv.proot`；
+ * - `resolveContainerRootfsDir(engine, envId)`：与 JVM `WorkEnvFileRepositoryImpl` 1:1 对齐，仅返回已安装容器的 `rootfs/`；
+ * - `resolveProotLaunchSpec(engine, req)`：
+ *   - `sandboxStrict = false`（显式 `target="container"`）：强校验已绑定 `workenvId`，绝不乱抓其他容器串台；
+ *   - `sandboxStrict = true`（严格 OS 沙箱）：优先用绑定容器，纯工作区未绑容器时回退首个已装 PRoot 底座并剥离 `/sdcard`；
+ * - `executePrivilegedShell(engine, req)`：委托 `engine.shellRouter` 执行 `adb`（Shizuku）/ `root`（su）并过授权与防变砖护栏；
+ * - `createHostFsDelegate(engine)`：委托 `WorkEnvRepositoryImpl` 与 `engine.defaultNativeDir` 提供手机存储/特权目录根列表。
  */
 internal object AndroidProotSandboxResolver {
 
@@ -22,13 +33,26 @@ internal object AndroidProotSandboxResolver {
         return if (legacyReady || installedEnv) listOf("workenv.proot") else emptyList()
     }
 
+    fun resolveContainerRootfsDir(engine: WorkEnvEngine, envId: String): String? {
+        if (envId.isBlank()) return null
+        val envDir = engine.envDirFor(envId) ?: return null
+        if (RootfsDoctor.check(envDir) !is LinuxEnvStatus.Installed) return null
+        return RootfsDoctor.envRootTree(envDir).takeIf { it.isDirectory }?.absolutePath
+    }
+
     fun resolveProotLaunchSpec(
         engine: WorkEnvEngine,
         req: ProotLaunchRequest,
     ): ProotLaunchSpecResult {
-        val envId = req.workenvId?.takeIf { it.isNotBlank() }
-            ?: findFirstInstalledEnvId(engine)
-            ?: error("手机端未安装可用的 Linux 容器，无法进入严格 PRoot 沙箱；请先到「设置 → 工作环境」安装 Linux 容器。")
+        val boundEnvId = req.workenvId?.takeIf { it.isNotBlank() }
+        val envId = if (req.sandboxStrict) {
+            boundEnvId
+                ?: findFirstInstalledEnvId(engine)
+                ?: error("手机端未安装可用的 Linux 容器，无法进入严格 PRoot 沙箱；请先到「设置 → 工作环境」安装 Linux 容器。")
+        } else {
+            boundEnvId
+                ?: error("当前会话未绑定工作环境（容器），请先在「绑定」页选择工作环境（或使用 target=native 运行原生 Shell）。")
+        }
 
         val sandboxDir = req.sandboxRoot.takeIf { it.isNotBlank() }?.let(::File)
             ?: engine.rootFor(envId)
@@ -54,6 +78,66 @@ internal object AndroidProotSandboxResolver {
             env = spec.env,
             workingDirectory = spec.workingDirectory?.absolutePath,
         )
+    }
+
+    suspend fun executePrivilegedShell(
+        engine: WorkEnvEngine,
+        req: PrivilegedExecRequest,
+    ): PrivilegedExecResult {
+        val target = when (req.target.trim().lowercase()) {
+            "adb" -> ShellTarget.ADB
+            "root" -> ShellTarget.ROOT
+            else -> error("不支持的特权执行轨：${req.target}")
+        }
+        val workspaceDir = req.sandboxRoot.takeIf { it.isNotBlank() }?.let(::File)
+            ?.takeIf { it.isDirectory }
+            ?: engine.defaultNativeDir
+        val cwdFile = req.cwd.takeIf { it.isNotBlank() }?.let(::File)?.takeIf { it.isAbsolute }
+            ?: workspaceDir
+        val result = engine.shellRouter.execute(
+            ShellExecRequest(
+                envId = req.workenvId.orEmpty(),
+                command = req.command,
+                cwd = req.cwd.ifBlank { workspaceDir.absolutePath },
+                cwdFile = cwdFile,
+                timeoutMs = req.timeoutMs.coerceIn(1_000L, 120_000L),
+                workspaceDir = workspaceDir,
+                externalDir = engine.defaultNativeRoots().external,
+                skillsDir = engine.skillsDir,
+                allowHostDirect = true,
+                target = target,
+            ),
+        )
+        return PrivilegedExecResult(
+            exitCode = result.exit,
+            output = result.output,
+            timedOut = result.timedOut,
+        )
+    }
+
+    fun createHostFsDelegate(engine: WorkEnvEngine): AndroidHostFsDelegate {
+        val repo = WorkEnvRepositoryImpl(engine)
+        return object : AndroidHostFsDelegate {
+            override fun defaultWorkspaceDir(): String = engine.defaultNativeDir.absolutePath
+
+            override suspend fun browseRoots(workenvId: String): HostDirectoryRoots =
+                repo.browseRoots(workenvId)
+
+            override suspend fun listDirectories(
+                workenvId: String,
+                path: String,
+                includeFiles: Boolean,
+            ): HostDirectoryListing = repo.listDirectories(workenvId, path, includeFiles)
+
+            override suspend fun createDirectory(
+                workenvId: String,
+                parentPath: String,
+                name: String,
+            ): String? = repo.createDirectory(workenvId, parentPath, name)
+
+            override suspend fun resolveDefaultDir(rawPath: String): String? =
+                repo.resolveWorkDirectory("", rawPath)
+        }
     }
 
     private fun findFirstInstalledEnvId(engine: WorkEnvEngine): String? {

@@ -56,6 +56,12 @@ async fn browse_roots(
     State(state): State<Arc<AppState>>,
     Query(query): Query<RootsQuery>,
 ) -> Response {
+    if let Some(host_fs) = state.kernel.platform().host_fs.clone() {
+        return match host_fs.browse_roots(&query.workenv_id).await {
+            Ok(roots) => Json(roots).into_response(),
+            Err(e) => crate::internal_error(e),
+        };
+    }
     let default_dir = resolve_base_dir(&state, &query.workenv_id);
     let workspaces = state.kernel.workspaces().list();
     let workenv_id = query.workenv_id;
@@ -73,6 +79,22 @@ async fn list_directories(
     State(state): State<Arc<AppState>>,
     Query(query): Query<DirsQuery>,
 ) -> Response {
+    if let Some(host_fs) = state.kernel.platform().host_fs.clone() {
+        return match host_fs
+            .list_directories(&query.workenv_id, &query.path, query.include_files)
+            .await
+        {
+            Ok(listing) => Json(listing).into_response(),
+            Err(e) => Json(HostDirectoryListing {
+                current_path: query.path,
+                parent_path: None,
+                entries: Vec::new(),
+                can_create: false,
+                error: Some(e),
+            })
+            .into_response(),
+        };
+    }
     let default_dir = resolve_base_dir(&state, &query.workenv_id);
     let raw_path = query.path;
     let include_files = query.include_files;
@@ -94,6 +116,15 @@ async fn create_directory(
     State(state): State<Arc<AppState>>,
     Json(body): Json<HostDirectoryCreateDto>,
 ) -> Response {
+    if let Some(host_fs) = state.kernel.platform().host_fs.clone() {
+        return match host_fs
+            .create_directory(&body.workenv_id, &body.parent_path, &body.name)
+            .await
+        {
+            Ok(Some(path)) => Json(StringValueDto::some(path)).into_response(),
+            _ => Json(StringValueDto::none()).into_response(),
+        };
+    }
     let default_dir = resolve_base_dir(&state, &body.workenv_id);
     let created = tokio::task::spawn_blocking(move || {
         create_host_directory(&default_dir, &body.parent_path, &body.name)
@@ -111,6 +142,13 @@ async fn resolve_default_dir(
     State(state): State<Arc<AppState>>,
     Query(query): Query<ResolveDirQuery>,
 ) -> Response {
+    if let Some(host_fs) = state.kernel.platform().host_fs.clone() {
+        return match host_fs.resolve_default_dir(&query.path).await {
+            Ok(Some(display)) => Json(StringValueDto::some(display)).into_response(),
+            Ok(None) => Json(StringValueDto::none()).into_response(),
+            Err(e) => crate::internal_error(e),
+        };
+    }
     let base = state.kernel.workspaces().default_dir().to_path_buf();
     let trimmed = query.path.trim();
     let target = if trimmed.is_empty() {
@@ -131,10 +169,12 @@ fn resolve_base_dir(state: &AppState, workenv_id: &str) -> PathBuf {
     let trimmed = workenv_id.trim();
     let dir = if trimmed.is_empty() {
         state.kernel.workspaces().default_dir().to_path_buf()
+    } else if state.kernel.workspaces().get(trimmed).is_some() {
+        state.kernel.workspaces().resolve_dir(Some(trimmed))
     } else if let Some(root) = state.kernel.workenvs().root_dir(trimmed) {
         root
     } else {
-        state.kernel.workspaces().resolve_dir(Some(trimmed))
+        state.kernel.workspaces().default_dir().to_path_buf()
     };
     let _ = fs::create_dir_all(&dir);
     dir

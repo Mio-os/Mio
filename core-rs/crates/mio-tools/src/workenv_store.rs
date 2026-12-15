@@ -1,6 +1,7 @@
 //! WorkEnv 工作环境仓库（严格对齐 JVM `WorkEnvRoutes.kt` 全 23 路由）。
 
 use crate::patch_git::export_workspace_zip;
+use crate::platform::LinuxEnvBackend;
 use crate::registry::resolve_safe_path;
 use mio_model::{
     WorkEnv, WorkEnvCapability, WorkEnvExtension, WorkEnvFileEntry, WorkEnvFileText, WorkEnvKind,
@@ -68,12 +69,13 @@ impl WorkEnvMetaFile {
     }
 }
 
-/// 节点级 WorkEnv 元数据与文件引擎（严格对齐 JVM `<data_dir>/workenv/envs/<id>/{meta.json, files/}`）。
+/// 节点级 WorkEnv 元数据与文件引擎（容器节点文件视野严格限定为已安装容器的 `envs/<id>/rootfs/`）。
 #[derive(Clone)]
 pub struct WorkEnvStore {
     root: PathBuf,
     default_dir: PathBuf,
     state: Arc<Mutex<HashMap<String, WorkEnvMetaFile>>>,
+    linux_env: Option<Arc<dyn LinuxEnvBackend>>,
 }
 
 impl WorkEnvStore {
@@ -112,7 +114,13 @@ impl WorkEnvStore {
             root,
             default_dir,
             state: Arc::new(Mutex::new(loaded)),
+            linux_env: None,
         }
+    }
+
+    pub fn with_linux_env(mut self, linux_env: Option<Arc<dyn LinuxEnvBackend>>) -> Self {
+        self.linux_env = linux_env;
+        self
     }
 
     pub fn list(&self) -> Vec<WorkEnv> {
@@ -144,8 +152,11 @@ impl WorkEnvStore {
         let display = if clean.is_empty() { "新工作环境" } else { clean };
         let id = Uuid::new_v4().to_string();
         let env_dir = self.root.join(&id);
-        let files_dir = env_dir.join("files");
-        fs::create_dir_all(&files_dir).map_err(|e| e.to_string())?;
+        if matches!(kind, WorkEnvKind::AndroidProot) {
+            fs::create_dir_all(&env_dir).map_err(|e| e.to_string())?;
+        } else {
+            fs::create_dir_all(env_dir.join("files")).map_err(|e| e.to_string())?;
+        }
         let now = now_ms();
         let meta = WorkEnvMetaFile {
             format_version: 1,
@@ -276,14 +287,20 @@ impl WorkEnvStore {
             return Some(self.default_dir.clone());
         }
         let env = self.get(id)?;
-        let p = if env.host_path.trim().is_empty() {
-            let files_dir = self.root.join(&env.id).join("files");
-            let _ = fs::create_dir_all(&files_dir);
-            files_dir
-        } else {
-            PathBuf::from(&env.host_path)
-        };
-        Some(p)
+        if !env.host_path.trim().is_empty() {
+            return Some(PathBuf::from(&env.host_path));
+        }
+        // 容器节点（Android PRoot）严格只展示已安装容器的 envs/<id>/rootfs/，未安装返 None（绝不落去空 files/）
+        if let Some(backend) = &self.linux_env {
+            return backend.container_rootfs_dir(&env.id).filter(|p| p.is_dir());
+        }
+        if matches!(env.kind, WorkEnvKind::AndroidProot) {
+            let rootfs = self.root.join(&env.id).join("rootfs");
+            return rootfs.is_dir().then_some(rootfs);
+        }
+        let files_dir = self.root.join(&env.id).join("files");
+        let _ = fs::create_dir_all(&files_dir);
+        Some(files_dir)
     }
 
     pub fn resolve_work_directory(&self, id: &str, raw_path: &str) -> Option<String> {
@@ -348,8 +365,9 @@ impl WorkEnvStore {
             let Ok(rd) = fs::read_dir(&dir) else { continue };
             for item in rd.flatten() {
                 let p = item.path();
-                if let Ok(m) = item.metadata() {
-                    if m.is_dir() {
+                if let Ok(m) = fs::symlink_metadata(&p) {
+                    let ft = m.file_type();
+                    if !ft.is_symlink() && ft.is_dir() {
                         if item.file_name() != ".git" && item.file_name() != "node_modules" {
                             stack.push(p);
                         }
@@ -375,11 +393,32 @@ impl WorkEnvStore {
         let Ok(rd) = fs::read_dir(&target) else {
             return Some(Vec::new());
         };
+        let canon_root = fs::canonicalize(&root).unwrap_or_else(|_| root.clone());
         let mut out = Vec::new();
         for item in rd.flatten() {
             let path = item.path();
-            let Ok(meta) = item.metadata() else { continue };
-            let is_directory = meta.is_dir();
+            let Ok(meta) = fs::symlink_metadata(&path) else {
+                continue;
+            };
+            let ft = meta.file_type();
+            let (is_directory, size_bytes) = if ft.is_symlink() {
+                // 容器内软链不越界追踪：仅当规范化后仍在 root 内且为目录才标目录，悬空/绝对软链按只读条目展示
+                match fs::canonicalize(&path) {
+                    Ok(real) if real.starts_with(&canon_root) => {
+                        let real_is_dir = real.is_dir();
+                        let sz = if real_is_dir {
+                            0
+                        } else {
+                            fs::metadata(&real).map(|m| m.len() as i64).unwrap_or(0)
+                        };
+                        (real_is_dir, sz)
+                    }
+                    _ => (false, meta.len() as i64),
+                }
+            } else {
+                let is_dir = ft.is_dir();
+                (is_dir, if is_dir { 0 } else { meta.len() as i64 })
+            };
             let rel = path
                 .strip_prefix(&root)
                 .map(|p| p.to_string_lossy().replace('\\', "/"))
@@ -394,7 +433,7 @@ impl WorkEnvStore {
                 name: item.file_name().to_string_lossy().to_string(),
                 rel_path: rel,
                 is_directory,
-                size_bytes: if is_directory { 0 } else { meta.len() as i64 },
+                size_bytes,
                 last_modified,
             });
         }

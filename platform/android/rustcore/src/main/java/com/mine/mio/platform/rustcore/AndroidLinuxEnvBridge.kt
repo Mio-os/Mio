@@ -43,9 +43,14 @@ internal object AndroidLinuxEnvBridge {
         op: String,
         payload: JsonObject,
         provider: () -> LinuxEnvRepository?,
+        rootfsDirProvider: ((String) -> String?)? = null,
     ): JsonElement {
         val repo = provider()
         if (op == "available") return JsonPrimitive(repo != null)
+        if (op == "rootfs_dir") {
+            val dir = rootfsDirProvider?.invoke(payload.str("envId"))?.takeIf(String::isNotBlank)
+            return if (dir == null) JsonNull else JsonPrimitive(dir)
+        }
         if (repo == null) error("Android LinuxEnvRepository 未注入")
         return when (op) {
             "snapshot" -> {
