@@ -4,9 +4,13 @@ use sidecar::{current_portable_root, SidecarManager, SidecarSessionInfo, Sidecar
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 const PET_OVERLAY_LABEL: &str = "pet_overlay";
+
+#[derive(Default)]
+struct AppExitFlag(AtomicBool);
 
 fn diag_log_path(file_name: &str) -> PathBuf {
     if let Some(root) = current_portable_root() {
@@ -139,7 +143,9 @@ fn pet_open_overlay(app: AppHandle, size_px: Option<f64>) -> Result<(), String> 
     let app_for_overlay = app.clone();
     overlay_win.on_window_event(move |event| {
         if matches!(event, WindowEvent::Destroyed) {
-            let _ = app_for_overlay.emit("mio-pet-overlay-closed", serde_json::json!({}));
+            if !app_for_overlay.state::<AppExitFlag>().0.load(Ordering::SeqCst) {
+                let _ = app_for_overlay.emit("mio-pet-overlay-closed", serde_json::json!({}));
+            }
         }
     });
     Ok(())
@@ -191,6 +197,7 @@ pub fn run() {
 
     let builder_result = tauri::Builder::default()
         .manage(SidecarManager::default())
+        .manage(AppExitFlag::default())
         .setup(|app| {
             append_diag_line("mio-startup.log", "[3] setup() entered");
             let win_cfg = app
@@ -213,6 +220,7 @@ pub fn run() {
             let app_for_main = app.handle().clone();
             win.on_window_event(move |event| {
                 if matches!(event, WindowEvent::CloseRequested { .. } | WindowEvent::Destroyed) {
+                    app_for_main.state::<AppExitFlag>().0.store(true, Ordering::SeqCst);
                     if let Some(overlay) = app_for_main.get_webview_window(PET_OVERLAY_LABEL) {
                         let _ = overlay.close();
                     }

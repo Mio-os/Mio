@@ -118,7 +118,7 @@ export async function startVoiceRecording(client: MioBackendClient): Promise<Act
       const audioBase64 = await encodeAudioBlobToWavBase64(blob);
       return await client.transcribeAsr({
         provider: voiceProfileToProvider(asr),
-        modelName: asr.model || "whisper-1",
+        modelName: asr.model || (asr.protocol === "OpenAICompat" ? "whisper-1" : ""),
         audioBase64,
         fileName: "recording.wav",
         protocol: asr.protocol || "OpenAICompat",
@@ -127,20 +127,141 @@ export async function startVoiceRecording(client: MioBackendClient): Promise<Act
   };
 }
 
-let activeAudio: { audio: HTMLAudioElement; url: string; onEnd?: () => void } | null = null;
+interface ActiveSpeechHandle {
+  stop: () => void;
+  onEnd?: () => void;
+}
+
+let activeSpeech: ActiveSpeechHandle | null = null;
 let speechGen = 0;
 
 export function stopActiveSpeech() {
   speechGen += 1;
-  if (!activeAudio) return;
-  activeAudio.audio.pause();
-  URL.revokeObjectURL(activeAudio.url);
-  const cb = activeAudio.onEnd;
-  activeAudio = null;
-  cb?.();
+  if (!activeSpeech) return;
+  const handle = activeSpeech;
+  activeSpeech = null;
+  handle.stop();
+  handle.onEnd?.();
 }
 
-/** 朗读文本（使用当前启用的 TTS 渠道合成音频并在本机播放）。 */
+const STREAM_PCM_PROTOCOLS = new Set(["MiMo", "Gemini", "OpenAICompat"]);
+const STREAM_PCM_RATE = 24_000;
+
+function audioMimeForFormat(fmt: string): string {
+  switch (fmt.trim().toLowerCase()) {
+    case "wav":
+      return "audio/wav";
+    case "opus":
+      return "audio/opus";
+    case "flac":
+      return "audio/flac";
+    case "aac":
+      return "audio/aac";
+    case "ogg":
+      return "audio/ogg";
+    default:
+      return "audio/mpeg";
+  }
+}
+
+async function playStreamingPcm(
+  stream: ReadableStream<Uint8Array>,
+  controller: AbortController,
+  gen: number,
+  onEnd?: () => void,
+): Promise<boolean> {
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+  if (!AudioCtx) return false;
+  const ctx = new AudioCtx({ sampleRate: STREAM_PCM_RATE });
+  const reader = stream.getReader();
+  const sources: AudioBufferSourceNode[] = [];
+  let stopped = false;
+  let scheduledAny = false;
+  let nextStart = 0;
+  let leftoverByte: number | null = null;
+
+  activeSpeech = {
+    onEnd,
+    stop: () => {
+      stopped = true;
+      controller.abort();
+      void reader.cancel().catch(() => {});
+      for (const s of sources) {
+        try {
+          s.stop();
+        } catch {
+          // ignore already stopped source
+        }
+      }
+      void ctx.close().catch(() => {});
+    },
+  };
+
+  try {
+    let lastSource: AudioBufferSourceNode | null = null;
+    while (!stopped && gen === speechGen) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+      let bytes = value;
+      if (leftoverByte !== null) {
+        const merged = new Uint8Array(value.byteLength + 1);
+        merged[0] = leftoverByte;
+        merged.set(value, 1);
+        bytes = merged;
+        leftoverByte = null;
+      }
+      if (bytes.byteLength % 2 === 1) {
+        leftoverByte = bytes[bytes.byteLength - 1];
+        bytes = bytes.subarray(0, bytes.byteLength - 1);
+      }
+      const sampleCount = bytes.byteLength / 2;
+      if (sampleCount === 0) continue;
+      const buf = ctx.createBuffer(1, sampleCount, STREAM_PCM_RATE);
+      const ch = buf.getChannelData(0);
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      for (let i = 0; i < sampleCount; i++) {
+        ch[i] = view.getInt16(i * 2, true) / 32768;
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(ctx.destination);
+      const startAt = Math.max(ctx.currentTime + 0.02, nextStart);
+      src.start(startAt);
+      nextStart = startAt + buf.duration;
+      sources.push(src);
+      lastSource = src;
+      scheduledAny = true;
+    }
+    if (!scheduledAny) {
+      if (gen === speechGen) {
+        activeSpeech = null;
+        await ctx.close().catch(() => {});
+      }
+      return false;
+    }
+    if (lastSource && !stopped && gen === speechGen) {
+      lastSource.onended = () => {
+        if (gen === speechGen) stopActiveSpeech();
+      };
+    } else if (gen === speechGen) {
+      stopActiveSpeech();
+    }
+    return true;
+  } catch {
+    if (!scheduledAny && gen === speechGen) {
+      activeSpeech = null;
+      await ctx.close().catch(() => {});
+      return false;
+    }
+    if (gen === speechGen) stopActiveSpeech();
+    return scheduledAny;
+  }
+}
+
+/** 朗读文本（使用当前启用的 TTS 渠道合成音频并在本机播放；支持流式 PCM 低延迟播报）。 */
 export async function speakMessageText(
   client: MioBackendClient,
   text: string,
@@ -156,22 +277,50 @@ export async function speakMessageText(
   if (!tts) {
     throw new Error("尚未启用语音合成（TTS）渠道，请先在「设置 → 提供商 → 语音合成」中配置并启用。");
   }
+  const protocol = tts.protocol || "OpenAICompat";
   const fmt = tts.format || "mp3";
-  const blob = await client.synthesizeTts({
+  const req = {
     provider: voiceProfileToProvider(tts),
-    modelName: tts.model || "tts-1",
-    voice: tts.voice || "alloy",
+    modelName: tts.model || (protocol === "OpenAICompat" ? "tts-1" : ""),
+    voice: tts.voice || (protocol === "OpenAICompat" ? "alloy" : ""),
     text: cleaned.slice(0, tts.maxCharsPerSegment || 3000),
     responseFormat: fmt,
-    protocol: tts.protocol || "OpenAICompat",
+    protocol,
     instruction: tts.instruction || "",
-  });
+  };
+
+  if (tts.ttsPlaybackMode === "Streaming" && STREAM_PCM_PROTOCOLS.has(protocol)) {
+    const controller = new AbortController();
+    try {
+      const stream = await client.streamTtsPcm(req, controller.signal);
+      if (gen !== speechGen) {
+        controller.abort();
+        return;
+      }
+      if (stream) {
+        const played = await playStreamingPcm(stream, controller, gen, onEnd);
+        if (played || gen !== speechGen) return;
+      }
+    } catch {
+      if (gen !== speechGen) return;
+      // 回退至整段合成播报
+    }
+  }
+
+  const blob = await client.synthesizeTts(req);
   if (gen !== speechGen) return;
-  const mime = fmt === "wav" ? "audio/wav" : fmt === "ogg" ? "audio/ogg" : "audio/mpeg";
-  const typedBlob = blob.type && blob.type !== "application/octet-stream" ? blob : new Blob([blob], { type: mime });
+  const mime = audioMimeForFormat(fmt);
+  const typedBlob =
+    blob.type && blob.type !== "application/octet-stream" ? blob : new Blob([blob], { type: mime });
   const url = URL.createObjectURL(typedBlob);
   const audio = new Audio(url);
-  activeAudio = { audio, url, onEnd };
+  activeSpeech = {
+    onEnd,
+    stop: () => {
+      audio.pause();
+      URL.revokeObjectURL(url);
+    },
+  };
   audio.onended = () => {
     if (gen === speechGen) stopActiveSpeech();
   };

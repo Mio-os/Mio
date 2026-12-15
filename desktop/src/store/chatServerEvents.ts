@@ -164,7 +164,10 @@ export function dispatchServerEvent(
   client: MioBackendClient | null,
   env: ServerEventEnvelope,
   onHeartbeat: (ms: number) => void,
+  getEpoch?: () => number,
 ) {
+  const evEpoch = getEpoch?.() ?? 0;
+  const isStale = () => getEpoch !== undefined && getEpoch() !== evEpoch;
   useObserverStore.getState().ingestServerEvent(env);
   const ev = env.event;
   switch (ev.type) {
@@ -263,7 +266,7 @@ export function dispatchServerEvent(
         client
           .watchSession(sid)
           .then((snap) => {
-            if (get().activeSessionId === sid) {
+            if (!isStale() && get().activeSessionId === sid) {
               set((s) => applySnapshotPatch(s, sid, snap));
             }
           })
@@ -458,7 +461,7 @@ export function dispatchServerEvent(
           client
             .getTimeline(activeSid)
             .then((tl) => {
-              if (get().activeSessionId === activeSid) {
+              if (!isStale() && get().activeSessionId === activeSid) {
                 set({ messages: tl.messages, versions: tl.versions });
               }
             })
@@ -473,7 +476,9 @@ export function dispatchServerEvent(
         set((s) => ({ backgroundRevision: s.backgroundRevision + 1 }));
         client
           .listSessions()
-          .then((sessions) => set({ sessions }))
+          .then((sessions) => {
+            if (!isStale()) set({ sessions });
+          })
           .catch(() => {});
         void get().refreshSubagents(client);
       } else if (scope === "background_jobs" || scope === "active_automations") {
@@ -482,23 +487,31 @@ export function dispatchServerEvent(
       } else if (scope === "providers" && client) {
         client
           .listProviders()
-          .then((providers) => set({ providers }))
+          .then((providers) => {
+            if (!isStale()) set({ providers });
+          })
           .catch(() => {});
       } else if (scope === "assistants" && client) {
         client
           .listAssistants()
-          .then((assistants) => set({ assistants }))
+          .then((assistants) => {
+            if (!isStale()) set({ assistants });
+          })
           .catch(() => {});
       } else if (scope === "models" && client) {
         useCreationStore.getState().invalidateProfiles();
         client
           .listModels()
-          .then((models) => set({ models }))
+          .then((models) => {
+            if (!isStale()) set({ models });
+          })
           .catch(() => {});
       } else if (scope === "config" && client) {
         client
           .getGlobalConfig()
-          .then((globalConfig) => set({ globalConfig }))
+          .then((globalConfig) => {
+            if (!isStale()) set({ globalConfig });
+          })
           .catch(() => {});
       } else if (
         (scope === "image_gen" || scope === "video_gen" || scope === "media") &&
@@ -514,6 +527,7 @@ export function dispatchServerEvent(
         client
           .listWorkspaces()
           .then((workspaces) => {
+            if (isStale()) return;
             const cur = get().activeWorkspaceId;
             const nextActive =
               workspaces.some((w) => w.id === cur) ? cur : (workspaces[0]?.id ?? null);

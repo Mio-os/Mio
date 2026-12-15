@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AutomationTask, AutomationTrigger, TavernPreset } from "@/api/configTypes";
 import type { ChatSession, ModelInfo } from "@/api/types";
 import {
@@ -164,8 +164,11 @@ export function AutomationEditorPanel({
   }));
   const [trig, setTrig] = useState<TriggerFormState>(() => initTriggerForm(task.triggers[0]));
   const [saving, setSaving] = useState(false);
+  const lastTaskIdRef = useRef(task.id);
 
   useEffect(() => {
+    if (lastTaskIdRef.current === task.id) return;
+    lastTaskIdRef.current = task.id;
     setDraft({ ...task, toolGroups: [...(task.toolGroups ?? [])] });
     setTrig(initTriggerForm(task.triggers[0]));
   }, [task]);
@@ -196,12 +199,13 @@ export function AutomationEditorPanel({
     setSaving(true);
     try {
       const built = buildTriggerFromForm(trig);
-      const isOneShot = built.type === "at" || built.type === "after";
+      const nextTriggers = [built, ...draft.triggers.slice(1)];
+      const isOneShot = nextTriggers.every((t) => t.type === "at" || t.type === "after");
       await onSave({
         ...draft,
         title: draft.title.trim(),
         prompt: draft.prompt.trim(),
-        triggers: [built],
+        triggers: nextTriggers,
         recurring: !isOneShot,
         updatedAt: Date.now(),
       });

@@ -100,6 +100,7 @@ export function usePetAgentRuntime() {
 
   const prevRunningRef = useRef(false);
   const lastSpokenRef = useRef("");
+  const lastLiveReplyTextRef = useRef("");
 
   // 监听主窗口焦点与最小化状态，驱动单宿主前后台互斥交接
   useEffect(() => {
@@ -184,6 +185,16 @@ export function usePetAgentRuntime() {
     return lastAssistant ? extractReplyPreview(lastAssistant.parts, 140) : "";
   }, [liveParts, isActiveSession, chat.messages]);
 
+  useEffect(() => {
+    lastLiveReplyTextRef.current = "";
+  }, [targetSid]);
+
+  useEffect(() => {
+    if (!liveParts || liveParts.length === 0) return;
+    const text = extractReplyPreview(liveParts, 48);
+    if (text) lastLiveReplyTextRef.current = text;
+  }, [liveParts]);
+
   // 驱动 6 态情绪信号（含 waiting 待确认态与可选 TTS 自动播报）
   useEffect(() => {
     if (!pet.running) {
@@ -246,12 +257,16 @@ export function usePetAgentRuntime() {
           seq: prev.seq + 1,
         }));
       } else {
-        const summary = isActiveSession
+        const committedSummary = isActiveSession
           ? extractReplyPreview(
               [...chat.messages].reverse().find((m) => m.role === "Assistant")?.parts ?? [],
               48,
             )
           : "后台任务已完成";
+        const summary = isActiveSession
+          ? committedSummary || lastLiveReplyTextRef.current
+          : committedSummary;
+        lastLiveReplyTextRef.current = "";
         const bubbleText = summary || "搞定啦！";
         setSignal((prev) => ({
           mood: "done",
@@ -302,6 +317,22 @@ export function usePetAgentRuntime() {
     return "当前对话";
   }, [targetSession, pet.bindKind, pet.bindId, chat.assistants]);
 
+  const latestOverlayPayload = useMemo(
+    () => ({
+      packId: pet.selectedPackId,
+      sizePx: pet.sizePx,
+      autoRoam: pet.autoRoam,
+      speechBubble: pet.speechBubble,
+      mood: signal.mood,
+      bubbleText: signal.bubbleText,
+      clickable: signal.clickable,
+      sessionTitle,
+    }),
+    [pet.selectedPackId, pet.sizePx, pet.autoRoam, pet.speechBubble, signal, sessionTitle],
+  );
+  const overlaySyncRef = useRef({ showOverlay, payload: latestOverlayPayload });
+  overlaySyncRef.current = { showOverlay, payload: latestOverlayPayload };
+
   // 同步 Windows 独立悬浮窗显隐与最新状态
   useEffect(() => {
     if (!overlaySupported) return;
@@ -313,68 +344,49 @@ export function usePetAgentRuntime() {
       void syncDesktopOverlayWindow("hide");
       return;
     }
-    void syncDesktopOverlayWindow("open", {
-      packId: pet.selectedPackId,
-      sizePx: pet.sizePx,
-      autoRoam: pet.autoRoam,
-      speechBubble: pet.speechBubble,
-      mood: signal.mood,
-      bubbleText: signal.bubbleText,
-      clickable: signal.clickable,
-      sessionTitle,
-    });
-  }, [
-    overlaySupported,
-    pet.running,
-    pet.desktopOverlayEnabled,
-    pet.selectedPackId,
-    pet.sizePx,
-    pet.autoRoam,
-    pet.speechBubble,
-    showOverlay,
-    signal,
-    sessionTitle,
-  ]);
+    void syncDesktopOverlayWindow("open", latestOverlayPayload);
+  }, [overlaySupported, pet.running, pet.desktopOverlayEnabled, showOverlay, latestOverlayPayload]);
 
   const targetSidRef = useRef(targetSid);
   targetSidRef.current = targetSid;
 
-  // 监听独立悬浮窗主动关闭与点击回主窗事件（挂一次、卸载带 disposed 守卫，切换会话不泄漏重复监听）
+  // 监听独立悬浮窗就绪握手、主动关闭与点击回主窗事件（挂一次、卸载带 disposed 守卫）
   useEffect(() => {
     if (!isTauriDesktop()) return;
     let disposed = false;
-    let unlistenClosed: (() => void) | null = null;
-    let unlistenFocus: (() => void) | null = null;
+    const unlisteners: Array<() => void> = [];
     void import("@tauri-apps/api/event")
       .then(async ({ listen }) => {
-        const fnClosed = await listen("mio-pet-overlay-closed", () => {
-          usePetStore.getState().handleOverlayClosedByUser();
-        });
+        const pairs = await Promise.all([
+          listen("mio-pet-overlay-closed", () => {
+            usePetStore.getState().handleOverlayClosedByUser();
+          }),
+          listen("mio-pet-overlay-focus-chat", () => {
+            const sid = targetSidRef.current;
+            const curClient = useNodeStore.getState().client;
+            const curChat = useChatStore.getState();
+            if (sid && curClient && sid !== curChat.activeSessionId) {
+              void curChat.selectSession(curClient, sid);
+            }
+            useNavStore.getState().setActivePage("chat");
+          }),
+          listen("mio-pet-overlay-ready", () => {
+            const cur = overlaySyncRef.current;
+            if (cur.showOverlay) {
+              void syncDesktopOverlayWindow("open", cur.payload);
+            }
+          }),
+        ]);
         if (disposed) {
-          fnClosed();
+          for (const fn of pairs) fn();
           return;
         }
-        unlistenClosed = fnClosed;
-        const fnFocus = await listen("mio-pet-overlay-focus-chat", () => {
-          const sid = targetSidRef.current;
-          const curClient = useNodeStore.getState().client;
-          const curChat = useChatStore.getState();
-          if (sid && curClient && sid !== curChat.activeSessionId) {
-            void curChat.selectSession(curClient, sid);
-          }
-          useNavStore.getState().setActivePage("chat");
-        });
-        if (disposed) {
-          fnFocus();
-          return;
-        }
-        unlistenFocus = fnFocus;
+        unlisteners.push(...pairs);
       })
       .catch(() => {});
     return () => {
       disposed = true;
-      unlistenClosed?.();
-      unlistenFocus?.();
+      for (const fn of unlisteners) fn();
     };
   }, []);
 

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ClipboardEvent } from "react";
+import { hasNodeCapability } from "@/api/capabilities";
 import type {
   ChatMessagePart,
   LiveViewInfo,
@@ -90,7 +91,9 @@ export function ComposerBar({
   onAnswerQuestion,
 }: ComposerBarProps) {
   const client = useNodeStore((s) => s.client);
+  const serverInfo = useNodeStore((s) => s.serverInfo);
   const activeNodeId = useNodeStore((s) => s.activeNodeId);
+  const voiceSupported = !serverInfo || hasNodeCapability(serverInfo, "voice");
   const [draft, setDraft] = useState("");
   const [attachments, setAttachments] = useState<StagedAttachment[]>([]);
   const [uploadingCount, setUploadingCount] = useState(0);
@@ -437,26 +440,28 @@ export function ComposerBar({
               </button>
             )}
 
-            <button
-              type="button"
-              disabled={disabled || transcribing}
-              onClick={() => void toggleVoiceInput()}
-              aria-label={recording ? "停止录音并转写" : "语音输入（ASR）"}
-              title={recording ? "点击停止并转写文字" : transcribing ? "正在识别语音…" : "语音输入"}
-              className={`mio-tactile inline-flex h-[38px] w-[38px] cursor-pointer items-center justify-center rounded-full transition-colors disabled:opacity-40 ${
-                recording
-                  ? "animate-pulse bg-[var(--mio-danger)] text-[var(--mio-danger-fg)]"
-                  : "bg-[var(--mio-surface-elevated)]/90 text-[var(--mio-text-muted)]"
-              }`}
-            >
-              {transcribing ? (
-                <AppIcons.Loading className="h-[18px] w-[18px] animate-spin text-[var(--mio-accent)]" />
-              ) : recording ? (
-                <AppIcons.MicOff className="h-[18px] w-[18px]" />
-              ) : (
-                <AppIcons.Mic className="h-[18px] w-[18px]" />
-              )}
-            </button>
+            {voiceSupported && (
+              <button
+                type="button"
+                disabled={disabled || transcribing}
+                onClick={() => void toggleVoiceInput()}
+                aria-label={recording ? "停止录音并转写" : "语音输入（ASR）"}
+                title={recording ? "点击停止并转写文字" : transcribing ? "正在识别语音…" : "语音输入"}
+                className={`mio-tactile inline-flex h-[38px] w-[38px] cursor-pointer items-center justify-center rounded-full transition-colors disabled:opacity-40 ${
+                  recording
+                    ? "animate-pulse bg-[var(--mio-danger)] text-[var(--mio-danger-fg)]"
+                    : "bg-[var(--mio-surface-elevated)]/90 text-[var(--mio-text-muted)]"
+                }`}
+              >
+                {transcribing ? (
+                  <AppIcons.Loading className="h-[18px] w-[18px] animate-spin text-[var(--mio-accent)]" />
+                ) : recording ? (
+                  <AppIcons.MicOff className="h-[18px] w-[18px]" />
+                ) : (
+                  <AppIcons.Mic className="h-[18px] w-[18px]" />
+                )}
+              </button>
+            )}
 
             <div className="relative">
               <button

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { getShellCapabilities } from "@/api/capabilities";
+import { getShellCapabilities, hasNodeCapability } from "@/api/capabilities";
 import {
   AppIcons,
   Badge,
@@ -22,6 +22,7 @@ import {
 } from "@/designsystem";
 import { PageStageShell } from "@/shared";
 import { useChatStore } from "@/store/chatStore";
+import { useNodeStore } from "@/store/nodeStore";
 import { usePetStore, type PetBindKind } from "@/store/petStore";
 import { PET_FORMAT_LABELS, type PetPackEntry } from "./core/petPackSpec";
 import { PetCanvasStage } from "./PetCanvasStage";
@@ -68,6 +69,8 @@ export function PetsPage({ visible = true }: PetsPageProps) {
     })),
   );
   const shellCaps = getShellCapabilities();
+  const serverInfo = useNodeStore((s) => s.serverInfo);
+  const voiceSupported = !serverInfo || hasNodeCapability(serverInfo, "voice");
   const sessions = useChatStore((s) => s.sessions);
   const assistants = useChatStore((s) => s.assistants);
 
@@ -243,13 +246,15 @@ export function PetsPage({ visible = true }: PetsPageProps) {
                     onChange={(v) => pet.updateSettings({ speechBubble: v })}
                     className="py-2.5"
                   />
-                  <SwitchRow
-                    label="任务完成语音播报"
-                    description="使用已启用的 TTS 渠道朗读任务完成摘要"
-                    checked={pet.ttsAutoRead}
-                    onChange={(v) => pet.updateSettings({ ttsAutoRead: v })}
-                    className="pt-2.5"
-                  />
+                  {voiceSupported && (
+                    <SwitchRow
+                      label="任务完成语音播报"
+                      description="使用已启用的 TTS 渠道朗读任务完成摘要"
+                      checked={pet.ttsAutoRead}
+                      onChange={(v) => pet.updateSettings({ ttsAutoRead: v })}
+                      className="pt-2.5"
+                    />
+                  )}
                 </CardGroup>
               </div>
             </div>

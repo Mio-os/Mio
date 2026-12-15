@@ -70,8 +70,14 @@ export class HttpMioClient extends HttpMioMediaOpsClient implements MioBackendCl
   };
   updateSessionConfig = (sid: string, config: SessionConfig): Promise<SessionConfig> =>
     this.http.requestJson("PUT", `/sessions/${enc(sid)}/config`, config);
-  resetSessionConfig = (sid: string): Promise<SessionConfig> =>
-    this.http.requestJson("POST", `/sessions/${enc(sid)}/config/reset`, {});
+  resetSessionConfig = async (sid: string): Promise<SessionConfig> => {
+    await this.http.requestJson("POST", `/sessions/${enc(sid)}/config/reset`, {});
+    const refreshed = await this.http.getOptionalJson<ChatSession | null>(
+      `/sessions/${enc(sid)}`,
+      null,
+    );
+    return refreshed?.config ?? {};
+  };
   compressSession = (sid: string): Promise<CompressResponse> =>
     this.http.requestJson("POST", `/sessions/${enc(sid)}/compress`, {});
   setPinned = async (sid: string, pinned: boolean): Promise<void> => {
@@ -430,7 +436,17 @@ export class HttpMioClient extends HttpMioMediaOpsClient implements MioBackendCl
     name: string,
     content: string,
   ): Promise<void> => {
-    await this.http.requestJson("POST", "/memory/write", { scope, category, name, content });
+    const res = await this.http.requestJson<{ type?: string; reason?: string }>(
+      "POST",
+      "/memory/write",
+      { scope, category, name, content },
+    );
+    if (res?.type === "rejected") {
+      throw new Error(res.reason || "记忆写入被拒绝");
+    }
+    if (res?.type === "conflict") {
+      throw new Error("记忆版本冲突，请刷新后重试");
+    }
   };
   setMemoryPinned = async (
     scope: MemoryScope,
@@ -445,7 +461,17 @@ export class HttpMioClient extends HttpMioMediaOpsClient implements MioBackendCl
     category: MemoryCategory,
     name: string,
   ): Promise<void> => {
-    await this.http.requestJson("POST", "/memory/delete", { scope, category, name });
+    const res = await this.http.requestJson<{ type?: string; reason?: string }>(
+      "POST",
+      "/memory/delete",
+      { scope, category, name },
+    );
+    if (res?.type === "rejected") {
+      throw new Error(res.reason || "记忆删除被拒绝");
+    }
+    if (res?.type === "conflict") {
+      throw new Error("记忆版本冲突，请刷新后重试");
+    }
   };
 
   // ── 11. 工作环境（WorkEnv）与宿主机目录浏览 ──

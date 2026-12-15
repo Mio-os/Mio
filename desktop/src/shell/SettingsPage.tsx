@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
+import { hasNodeCapability } from "@/api/capabilities";
 import {
   AppIcons,
   ErrorBoundary,
@@ -29,6 +30,7 @@ import { WorkEnvSection } from "@/features/workenv/WorkEnvSection";
 import { PageStageShell } from "@/shared";
 import {
   findSettingsSectionLabel,
+  findSettingsSectionMeta,
   getSettingsCreateLabel,
   sectionHasSubTabs,
 } from "@/shell/routeRegistry";
@@ -38,6 +40,7 @@ import {
   useLayoutStore,
 } from "@/store/layoutStore";
 import { useNavStore } from "@/store/navStore";
+import { useNodeStore } from "@/store/nodeStore";
 import { SettingsTreeNav } from "./SettingsTreeNav";
 
 interface SettingsPageProps {
@@ -54,6 +57,7 @@ interface SettingsPageProps {
 export function SettingsPage({ onConnect, viewportWidth }: SettingsPageProps) {
   const section = useNavStore((s) => s.settingsSection);
   const setSection = useNavStore((s) => s.setSettingsSection);
+  const serverInfo = useNodeStore((s) => s.serverInfo);
   const settingsNavWidth = useLayoutStore((s) => s.settingsNavWidth);
   const settingsNavCollapsed = useLayoutStore((s) => s.settingsNavCollapsed);
   const setSettingsNavWidth = useLayoutStore((s) => s.setSettingsNavWidth);
@@ -69,6 +73,14 @@ export function SettingsPage({ onConnect, viewportWidth }: SettingsPageProps) {
   );
 
   const viewportW = viewportWidth ?? (typeof window !== "undefined" ? window.innerWidth : 1280);
+
+  useEffect(() => {
+    if (!serverInfo) return;
+    const meta = findSettingsSectionMeta(section);
+    if (meta?.requiredCapability && !hasNodeCapability(serverInfo, meta.requiredCapability)) {
+      setSection("global_config", null);
+    }
+  }, [section, serverInfo, setSection]);
 
   useEffect(() => {
     if (detailScrollRef.current) {

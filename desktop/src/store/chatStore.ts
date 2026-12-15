@@ -137,7 +137,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   async hydrateFromClient(client) {
     const epoch = chatEpoch;
-    const [workspaces, assistants, sessions, providers, models, selection, globalConfig] =
+    const [workspaces, assistants, sessions, providers, models, selection, globalConfig, runs] =
       await Promise.all([
         client.listWorkspaces().catch(() => []),
         client.listAssistants().catch(() => []),
@@ -146,57 +146,46 @@ export const useChatStore = create<ChatState>((set, get) => ({
         client.listModels().catch(() => []),
         client.getSelection().catch(() => ({ modelId: "", assistantId: "", sessionId: "", restoreLastSession: true })),
         client.getGlobalConfig().catch(() => ({})),
+        client.listRuns().catch(() => []),
       ]);
     if (epoch !== chatEpoch) return;
 
-    const savedWsId = readNodeLastWorkspaceId(chatNodeScopeId);
+    const prevState = get();
+    const savedWsId = prevState.activeWorkspaceId ?? readNodeLastWorkspaceId(chatNodeScopeId);
     const activeWorkspaceId =
       (savedWsId && workspaces.some((w) => w.id === savedWsId) ? savedWsId : null) ??
-      workspaces[0]?.id ??
-      null;
+      workspaces[0]?.id ?? null;
     const scopedSessions = filterSessionsByWorkspace(sessions, workspaces, activeWorkspaceId);
-    const preferredSession =
+    const keptSub = prevState.viewedSubagent;
+    const keptMain = prevState.activeSessionId
+      ? scopedSessions.find((s) => s.id === prevState.activeSessionId) ?? null
+      : null;
+    const preferredSession = keptMain ??
       (selection.restoreLastSession !== false && selection.sessionId
         ? scopedSessions.find((s) => s.id === selection.sessionId)
         : undefined) ?? scopedSessions[0] ?? null;
+    const targetSession = keptSub ?? preferredSession;
+    const activeGen: Record<string, boolean> = {};
+    for (const r of runs) {
+      const st = String(r.state || "").toUpperCase();
+      if (st === "RUNNING" || st === "QUEUED") activeGen[r.sessionId] = true;
+    }
 
-    const effectiveModel = resolveEffectiveModelId(
-      preferredSession,
-      globalConfig,
-      selection.modelId,
-      models,
-    );
-
+    const effectiveModel = resolveEffectiveModelId(targetSession, globalConfig, selection.modelId, models);
     set({
-      workspaces,
-      activeWorkspaceId,
-      assistants,
-      sessions,
-      activeSubagents: [],
-      viewedSubagent: null,
-      providers,
-      models,
-      globalConfig,
+      workspaces, activeWorkspaceId, assistants, sessions,
+      activeSubagents: keptSub ? prevState.activeSubagents : [],
+      viewedSubagent: keptSub,
+      providers, models, globalConfig,
       selectedModelId: effectiveModel,
-      activeSessionId: preferredSession?.id ?? null,
-      activeRunId: null,
-      messages: [],
-      versions: {},
-      liveReply: null,
-      liveView: null,
-      liveStats: null,
-      activeGoal: null,
-      todos: [],
-      pendingQueue: [],
-      approvalsBySession: {},
-      questionsBySession: {},
-      pendingApprovals: [],
-      pendingQuestions: [],
-      bannerError: null,
+      activeSessionId: targetSession?.id ?? null,
+      activeRunId: null, messages: [], versions: {},
+      liveReply: null, liveView: null, liveStats: null, activeGoal: null,
+      todos: [], pendingQueue: [], approvalsBySession: {}, questionsBySession: {},
+      pendingApprovals: [], pendingQuestions: [], generatingSessions: activeGen, bannerError: null,
     });
-
-    if (preferredSession) {
-      await get().selectSession(client, preferredSession.id);
+    if (targetSession) {
+      await get().selectSession(client, targetSession.id, keptSub);
     }
   },
 
@@ -583,7 +572,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   compressSession: (client) => runCompressSession(set, get, client),
 
   handleServerEvent(client, env, onHeartbeat) {
-    dispatchServerEvent(set, get, client, env, onHeartbeat);
+    dispatchServerEvent(set, get, client, env, onHeartbeat, () => chatEpoch);
   },
 }));
 

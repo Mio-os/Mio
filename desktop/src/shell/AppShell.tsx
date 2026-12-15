@@ -1,7 +1,7 @@
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useShallow } from "zustand/react/shallow";
-import { getShellCapabilities } from "@/api/capabilities";
+import { getShellCapabilities, hasNodeCapability } from "@/api/capabilities";
 import { getLocalSidecarStatus } from "@/api/localSidecar";
 import { AppIcons, IconButton, ToastHost, Z_CLASS } from "@/designsystem";
 import { ShellFrameHost } from "./ShellFrameHost";
@@ -46,11 +46,12 @@ function scheduleIdleWork(fn: () => void, timeout = 1800): () => void {
  * - 鼠标悬停顶部导航胶囊 55ms 提前预取目标页数据，点击瞬间即刻出图。
  */
 export function AppShell() {
-  const { activeNodeId, nodeStatus, client } = useNodeStore(
+  const { activeNodeId, nodeStatus, client, serverInfo } = useNodeStore(
     useShallow((s) => ({
       activeNodeId: s.activeNodeId,
       nodeStatus: s.status,
       client: s.client,
+      serverInfo: s.serverInfo,
     })),
   );
   const {
@@ -83,6 +84,12 @@ export function AppShell() {
   const fluid = useWindowFluid();
   const sidebarAllowedRef = useRef(fluid.sidebarAllowed);
   sidebarAllowedRef.current = fluid.sidebarAllowed;
+
+  useEffect(() => {
+    if (activePage === "creation" && serverInfo && !hasNodeCapability(serverInfo, "creation")) {
+      setActivePage("chat");
+    }
+  }, [activePage, serverInfo, setActivePage]);
 
   useEffect(() => {
     setVisitedPages((prev) => {
@@ -253,7 +260,9 @@ export function AppShell() {
         // 窄窗下锁定侧栏，必须放大窗口后才可展开
         if (!sidebarAllowedRef.current) return;
         useChatStore.getState().setSidebarOpen(!useChatStore.getState().sidebarOpen);
-      } else if (e.key === "Escape") {
+      } else if (e.key === "Escape" && !e.defaultPrevented) {
+        if (useNavStore.getState().activePage !== "chat") return;
+        if (document.querySelector('[role="dialog"], [data-mio-modal], .mio-modal-backdrop')) return;
         const s = useChatStore.getState();
         if (s.activeSessionId && s.generatingSessions[s.activeSessionId]) {
           void s.stopCurrent(useNodeStore.getState().client);

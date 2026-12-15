@@ -140,7 +140,10 @@ export function ChatInteractionDock({
       }
     }
 
-    const effectiveSubmit = customAnswer.trim() || (multi ? selected.join("、") : "");
+    const trimmedCustom = customAnswer.trim();
+    const effectiveSubmit = multi
+      ? [...selected, trimmedCustom].filter(Boolean).join("、")
+      : trimmedCustom;
 
     return (
       <Surface slot="float" className="pointer-events-auto mx-auto mb-2.5 w-full max-w-[var(--mio-chat-column)] rounded-[20px] border-[var(--mio-accent)]/35 p-4">

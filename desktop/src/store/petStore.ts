@@ -12,6 +12,11 @@ import {
   listPetPacks,
   loadPetPack,
 } from "@/features/pets/core/petPackStorage";
+import {
+  readNodePetBinding,
+  registerNodeScopeReset,
+  writeNodePetBinding,
+} from "./nodeScopeReset";
 
 const SETTINGS_KEY = "mio.desktop.petSettings.v1";
 
@@ -119,9 +124,20 @@ interface PetStoreState extends PetSettings {
 }
 
 let inflightInitPacks: Promise<void> | null = null;
+let petNodeScopeId = (() => {
+  try {
+    return localStorage.getItem("mio.desktop.activeNodeId.v1") || "";
+  } catch {
+    return "";
+  }
+})();
 
 export const usePetStore = create<PetStoreState>((set, get) => {
-  const initial = loadSavedSettings();
+  const initialRaw = loadSavedSettings();
+  const scopedInitialBinding = readNodePetBinding(petNodeScopeId);
+  const initial: PetSettings = scopedInitialBinding
+    ? { ...initialRaw, bindKind: scopedInitialBinding.bindKind, bindId: scopedInitialBinding.bindId }
+    : initialRaw;
 
   function persist(patch: Partial<PetSettings>): PetSettings {
     const cur = get();
@@ -146,6 +162,9 @@ export const usePetStore = create<PetStoreState>((set, get) => {
       next.running = false;
     }
     saveSettings(next);
+    if (petNodeScopeId && (patch.bindKind !== undefined || patch.bindId !== undefined)) {
+      writeNodePetBinding(petNodeScopeId, { bindKind: next.bindKind, bindId: next.bindId });
+    }
     if (!next.running || !next.desktopOverlayEnabled) {
       void syncDesktopOverlayWindow("close");
     }
@@ -298,4 +317,13 @@ export const usePetStore = create<PetStoreState>((set, get) => {
       set({ ...next, notice: next.running ? "已关闭桌面悬浮窗，保留应用内伙伴" : "桌面伙伴已关闭" });
     },
   };
+});
+
+registerNodeScopeReset((nextNodeId) => {
+  petNodeScopeId = nextNodeId;
+  const scoped = readNodePetBinding(nextNodeId);
+  usePetStore.setState({
+    bindKind: scoped?.bindKind ?? "active",
+    bindId: scoped?.bindId ?? "",
+  });
 });

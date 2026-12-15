@@ -67,6 +67,10 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const lastSignalRef = useRef(createSignal);
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const allVoicesRef = useRef(allVoices);
+  allVoicesRef.current = allVoices;
 
   const targetVoiceKind = kind === "asr" ? "ASR" : "TTS";
   const protocolOptions = kind === "asr" ? ASR_PROTOCOLS : TTS_PROTOCOLS;
@@ -97,12 +101,20 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
     reader.readAsDataURL(file);
   }
 
-  async function reload(preferId?: string | null) {
+  async function reload(preferId?: string | null, preserveDirty = false) {
     if (!client) return;
     const list = await client.listVoiceProfiles();
+    const curDraft = draftRef.current;
+    const prevSaved = curDraft
+      ? allVoicesRef.current.find((v) => v.id === curDraft.id) ?? null
+      : null;
+    const isDirty = Boolean(
+      curDraft && (!prevSaved || JSON.stringify(prevSaved) !== JSON.stringify(curDraft)),
+    );
     setAllVoices(list);
+    if (preserveDirty && isDirty) return;
     const scoped = list.filter((v) => v.kind === targetVoiceKind);
-    const targetId = preferId === undefined ? draft?.id : preferId;
+    const targetId = preferId === undefined ? curDraft?.id : preferId;
     const matched = scoped.find((v) => v.id === targetId) ?? scoped[0] ?? null;
     openDraft(matched ? { ...matched } : null);
   }
@@ -116,7 +128,7 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
 
   useEffect(() => {
     if (!client || scopeRev === 0) return;
-    reload().catch((e) => setError(String(e)));
+    reload(undefined, true).catch((e) => setError(String(e)));
   }, [scopeRev]);
 
   useEffect(() => {
@@ -172,9 +184,15 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
       name: draft.name.trim() || draft.model.trim() || draft.protocol,
     };
     const exists = allVoices.some((v) => v.id === cleaned.id);
-    const nextAll = exists
+    const merged = exists
       ? allVoices.map((v) => (v.id === cleaned.id ? cleaned : v))
       : [...allVoices, cleaned];
+    // 同通道互斥：启用新/改渠道时自动关闭同类型其余渠道
+    const nextAll = cleaned.enabled
+      ? merged.map((v) =>
+          v.kind === targetVoiceKind && v.id !== cleaned.id ? { ...v, enabled: false } : v,
+        )
+      : merged;
     void persistVoices(
       nextAll,
       cleaned.id,

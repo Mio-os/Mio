@@ -26,6 +26,7 @@ interface ComfyWorkflowFieldsetProps {
   title: string;
   placeholder: string;
   showFetchDefinitions?: boolean;
+  video?: boolean;
   value: string;
   onChange: (next: string) => void;
   onError: (err: string | null) => void;
@@ -39,6 +40,7 @@ export function ComfyWorkflowFieldset({
   title,
   placeholder,
   showFetchDefinitions = false,
+  video = false,
   value,
   onChange,
   onError,
@@ -77,7 +79,7 @@ export function ComfyWorkflowFieldset({
     setMsg(null);
     onError(null);
     try {
-      const res = await client.verifyComfyProfile(baseUrl, apiKey, graph);
+      const res = await client.verifyComfyProfile(baseUrl, apiKey, graph, {}, video);
       const summary =
         typeof res === "string"
           ? res

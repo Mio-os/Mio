@@ -90,19 +90,27 @@ export function SessionMemoryTab({
   async function handleCreate() {
     if (!client || !newName.trim()) return;
     const name = newName.trim();
-    await client.writeMemoryFile(scope, category, name, "");
-    setNewName("");
-    setCreating(false);
-    await reload();
-    onStatus(`已新建工作区记忆：${name}`);
+    try {
+      await client.writeMemoryFile(scope, category, name, "");
+      setNewName("");
+      setCreating(false);
+      await reload();
+      onStatus(`已新建工作区记忆：${name}`);
+    } catch (e) {
+      onStatus(null, e instanceof Error ? e.message : String(e));
+    }
   }
 
   async function handleSaveEdit() {
     if (!client || !editing) return;
-    await client.writeMemoryFile(scope, category, editing.name, editing.content);
-    setEditing(null);
-    await reload();
-    onStatus("工作区记忆已保存");
+    try {
+      await client.writeMemoryFile(scope, category, editing.name, editing.content);
+      setEditing(null);
+      await reload();
+      onStatus("工作区记忆已保存");
+    } catch (e) {
+      onStatus(null, e instanceof Error ? e.message : String(e));
+    }
   }
 
   async function handleConfirmDelete() {
@@ -264,6 +272,7 @@ export function SessionMemoryTab({
                         void client
                           .setMemoryPinned(scope, category, f.name, !f.pinned)
                           .then(() => reload())
+                          .catch((e) => onStatus(null, e instanceof Error ? e.message : String(e)))
                       }
                     >
                       {f.pinned ? (

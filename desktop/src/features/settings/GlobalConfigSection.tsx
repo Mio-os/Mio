@@ -70,6 +70,9 @@ export function GlobalConfigSection() {
   );
   const saveTimerRef = useRef<number | null>(null);
   const savedFadeRef = useRef<number | null>(null);
+  const syncStateRef = useRef(syncState);
+  syncStateRef.current = syncState;
+  const loadedClientRef = useRef(client);
 
   useEffect(() => {
     return () => {
@@ -97,7 +100,13 @@ export function GlobalConfigSection() {
     ])
       .then(([c, m, a, p, k, w, imgs, vids, rgs]) => {
         if (cancelled) return;
-        setCfg(c);
+        const clientChanged = loadedClientRef.current !== client;
+        loadedClientRef.current = client;
+        const editingInFlight =
+          !clientChanged && (saveTimerRef.current !== null || syncStateRef.current === "saving");
+        if (!editingInFlight) {
+          setCfg(c);
+        }
         setCfgLoaded(true);
         setError(null);
         setModels(m);
@@ -166,6 +175,8 @@ export function GlobalConfigSection() {
   const sandboxBackendLabel = formatSandboxBackendLabel(serverInfo?.sandboxBackend);
   const sandboxReady = Boolean(serverInfo?.sandboxReady);
   const strictSandboxOn = cfg.sandboxMode === "strict";
+  const showSandboxControls =
+    hasSandboxCap || Boolean(serverInfo?.sandboxBackend) || strictSandboxOn;
 
   function toggleRegexGroup(id: string) {
     const nextIds = selectedRegexIds.includes(id)
@@ -418,7 +429,7 @@ export function GlobalConfigSection() {
       <CardGroup
         title="安全沙箱与代码快照"
         titleAction={
-          hasSandboxCap ? (
+          showSandboxControls ? (
             <Badge tone={sandboxReady ? "success" : "warning"} size="sm">
               {sandboxBackendLabel} · {sandboxReady ? "就绪" : "未就绪"}
             </Badge>
@@ -427,7 +438,7 @@ export function GlobalConfigSection() {
         bodyClassName="flex flex-col gap-3"
       >
         <div className="divide-y divide-[var(--mio-hairline)]">
-          {hasSandboxCap && (
+          {showSandboxControls && (
             <>
               <SwitchRow
                 label="严格 OS 沙箱（Strict）"
@@ -452,7 +463,7 @@ export function GlobalConfigSection() {
             onChange={(v) => updateField("autoCheckpoints", v, 150)}
           />
         </div>
-        {hasSandboxCap && strictSandboxOn && !sandboxReady && (
+        {showSandboxControls && strictSandboxOn && !sandboxReady && (
           <div className="rounded-[10px] border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 py-2 text-[12px] text-[var(--mio-danger)]">
             当前节点的 OS 沙箱底座（{sandboxBackendLabel}）尚未就绪；严格模式下将按 Fail-Closed 原则直接拒绝执行 Shell 命令。
           </div>

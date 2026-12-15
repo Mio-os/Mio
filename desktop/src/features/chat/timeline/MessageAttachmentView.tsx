@@ -1,4 +1,5 @@
 import { AppIcons, IconButton, ModalDialog, Surface } from "@/designsystem";
+import { NodeFilePreviewModal } from "@/shared";
 import { useEffect, useState } from "react";
 import { useNodeStore } from "@/store/nodeStore";
 import { useListAnchor } from "./ListAnchorContext";
@@ -10,6 +11,17 @@ function isDirectImageSrc(url: string): boolean {
     url.startsWith("https://") ||
     url.startsWith("blob:")
   );
+}
+
+function fileUriToNodePath(raw: string): string {
+  if (!raw.startsWith("file://")) return raw;
+  let rest = raw.slice("file://".length);
+  if (/^\/[A-Za-z]:/.test(rest)) rest = rest.slice(1);
+  try {
+    return decodeURIComponent(rest);
+  } catch {
+    return rest;
+  }
 }
 
 /** 渲染消息内的图片分片：直连 data/http URL，media_* 引用经总插座拉 Blob 转 ObjectURL，并支持点击放大预览。 */
@@ -26,14 +38,16 @@ export function MessageImageAttachment({ url }: { url: string }) {
       setResolvedSrc(url);
       return;
     }
-    if (!client || !url.trim() || url.startsWith("file://")) {
+    if (!client || !url.trim()) {
       setResolvedSrc(null);
       return;
     }
     let revoked = false;
     let objectUrl: string | null = null;
-    client
-      .fetchMediaBlob(url)
+    const loader = url.startsWith("file://")
+      ? client.fetchNodeFileRaw(fileUriToNodePath(url))
+      : client.fetchMediaBlob(url);
+    loader
       .then((blob) => {
         if (revoked) return;
         objectUrl = URL.createObjectURL(blob);
@@ -95,7 +109,7 @@ export function MessageImageAttachment({ url }: { url: string }) {
   );
 }
 
-/** 渲染消息内的文档 / MP4 视频附件卡片。 */
+/** 渲染消息内的文档 / MP4 视频附件卡片，支持点击预览文档或在线播放视频。 */
 export function MessageDocumentAttachment({
   url,
   fileName,
@@ -103,23 +117,100 @@ export function MessageDocumentAttachment({
   url: string;
   fileName: string;
 }) {
+  const client = useNodeStore((s) => s.client);
+  const anchor = useListAnchor();
   const displayName = fileName?.trim() || url.split(/[\\/]/).pop() || "附件文件";
   const lower = displayName.toLowerCase();
   const isVideo = lower.endsWith(".mp4") || lower.endsWith(".webm") || lower.endsWith(".mov");
+  const nodePath = fileUriToNodePath(url);
+  const [open, setOpen] = useState(false);
+  const [videoSrc, setVideoSrc] = useState<string | null>(null);
+  const [videoErr, setVideoErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open || !isVideo) return;
+    if (isDirectImageSrc(url)) {
+      setVideoSrc(url);
+      setVideoErr(null);
+      return;
+    }
+    if (!client || !nodePath) {
+      setVideoErr("未连接节点，无法加载视频");
+      return;
+    }
+    let revoked = false;
+    let objectUrl: string | null = null;
+    setVideoSrc(null);
+    setVideoErr(null);
+    client
+      .fetchNodeFileRaw(nodePath)
+      .then((blob) => {
+        if (revoked) return;
+        objectUrl = URL.createObjectURL(blob);
+        setVideoSrc(objectUrl);
+      })
+      .catch((e) => {
+        if (!revoked) setVideoErr(e instanceof Error ? e.message : String(e));
+      });
+    return () => {
+      revoked = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [open, isVideo, client, url, nodePath]);
 
   return (
-    <Surface
-      title={url}
-      slot="inset" className="inline-flex max-w-full items-center gap-2 rounded-[12px] px-3 py-2 text-[12px]"
-    >
+    <>
+      <Surface
+        as="button"
+        type="button"
+        title={url}
+        onClick={() => {
+          anchor.enterReading();
+          setOpen(true);
+        }}
+        slot="inset"
+        className="mio-tactile inline-flex max-w-full cursor-pointer items-center gap-2 rounded-[12px] px-3 py-2 text-[12px]"
+      >
+        {isVideo ? (
+          <AppIcons.Video className="h-4 w-4 shrink-0 text-[var(--mio-accent)]" />
+        ) : (
+          <AppIcons.Code className="h-4 w-4 shrink-0 text-[var(--mio-accent)]" />
+        )}
+        <span className="max-w-[240px] truncate font-medium text-[var(--mio-text)]">
+          {displayName}
+        </span>
+      </Surface>
+
       {isVideo ? (
-        <AppIcons.Video className="h-4 w-4 shrink-0 text-[var(--mio-accent)]" />
+        <ModalDialog
+          open={open}
+          onClose={() => setOpen(false)}
+          maxWidthClass="max-w-[min(860px,calc(100vw-48px))]"
+        >
+          <div className="flex items-center justify-between border-b border-[var(--mio-border)]/60 px-4 py-2.5">
+            <span className="truncate text-[13px] font-medium">{displayName}</span>
+            <IconButton label="关闭预览" size="sm" onClick={() => setOpen(false)}>
+              <AppIcons.Close className="h-4 w-4" />
+            </IconButton>
+          </div>
+          <div className="flex max-h-[75vh] min-h-[200px] items-center justify-center p-4">
+            {videoErr ? (
+              <span className="text-[12.5px] text-[var(--mio-danger)]">{videoErr}</span>
+            ) : videoSrc ? (
+              <video src={videoSrc} controls autoPlay className="max-h-[68vh] max-w-full rounded-[10px]" />
+            ) : (
+              <AppIcons.Loading className="h-5 w-5 animate-spin text-[var(--mio-accent)]" />
+            )}
+          </div>
+        </ModalDialog>
       ) : (
-        <AppIcons.Code className="h-4 w-4 shrink-0 text-[var(--mio-accent)]" />
+        <NodeFilePreviewModal
+          open={open}
+          path={nodePath}
+          title={displayName}
+          onClose={() => setOpen(false)}
+        />
       )}
-      <span className="max-w-[240px] truncate font-medium text-[var(--mio-text)]">
-        {displayName}
-      </span>
-    </Surface>
+    </>
   );
 }
