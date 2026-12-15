@@ -120,6 +120,7 @@ pub struct PluginDaemonRunner {
     runtime: QuickJsPluginRuntime,
     ws_hub: PluginWebSocketHub,
     workers: Arc<Mutex<HashMap<String, RunningPluginWorker>>>,
+    current_depths: Arc<Mutex<HashMap<String, u8>>>,
     ws_rx_slot: Arc<Mutex<Option<mpsc::UnboundedReceiver<PluginWsEvent>>>>,
     seq: Arc<AtomicU64>,
 }
@@ -137,6 +138,7 @@ impl PluginDaemonRunner {
             runtime,
             ws_hub,
             workers: Arc::new(Mutex::new(HashMap::new())),
+            current_depths: Arc::new(Mutex::new(HashMap::new())),
             ws_rx_slot: Arc::new(Mutex::new(Some(ws_rx))),
             seq: Arc::new(AtomicU64::new(1)),
         };
@@ -165,6 +167,14 @@ impl PluginDaemonRunner {
 
     pub fn ws_hub(&self) -> &PluginWebSocketHub {
         &self.ws_hub
+    }
+
+    pub fn current_event_depth(&self, plugin_id: &str) -> u8 {
+        self.current_depths
+            .lock()
+            .ok()
+            .and_then(|m| m.get(plugin_id).copied())
+            .unwrap_or(0)
     }
 
     fn next_seq(&self) -> u64 {
@@ -313,6 +323,7 @@ impl PluginDaemonRunner {
 
         let store = Arc::clone(&self.store);
         let runtime = self.runtime.clone();
+        let current_depths = Arc::clone(&self.current_depths);
         let cancel_worker = cancel.clone();
 
         tokio::spawn(async move {
@@ -390,6 +401,11 @@ impl PluginDaemonRunner {
                                 ev_args.insert("timestamp".into(), json!(sig.timestamp));
                                 ev_args.insert("event".into(), json!(sig.event));
                                 ev_args.insert("type".into(), json!(sig.event));
+                                let initiated_by_self = sig
+                                    .initiated_by_plugin_id
+                                    .as_deref()
+                                    == Some(pid.as_str());
+                                ev_args.insert("initiatedBySelf".into(), json!(initiated_by_self));
                                 ev_args.insert("payload".into(), sig.payload.clone());
                                 if let Value::Object(pm) = sig.payload {
                                     for (k, v) in pm {
@@ -402,7 +418,13 @@ impl PluginDaemonRunner {
                                 } else {
                                     DEFAULT_TIMEOUT_MS
                                 };
+                                if let Ok(mut d) = current_depths.lock() {
+                                    d.insert(pid.clone(), sig.depth);
+                                }
                                 let _ = invoke_once(on_event.clone(), ev_args, timeout_ms).await;
+                                if let Ok(mut d) = current_depths.lock() {
+                                    d.remove(&pid);
+                                }
                             }
                         }
                     }

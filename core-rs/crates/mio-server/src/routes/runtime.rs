@@ -185,10 +185,15 @@ async fn submit_external(
         .send_chat(Some(id), &NewChatDto::default(), body.parts, message_source::EXTERNAL)
         .await
     {
-        Ok((_sid, reply)) => Json(RunIdResponseDto {
-            run_id: reply.run_id,
-        })
-        .into_response(),
+        Ok((sid, reply)) => {
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::SESSIONS, Some(sid));
+            Json(RunIdResponseDto {
+                run_id: reply.run_id,
+            })
+            .into_response()
+        }
         Err(e) if e.starts_with("SESSION_NOT_FOUND:") => not_found("Session not found"),
         Err(e) => internal_error(e),
     }

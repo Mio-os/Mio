@@ -583,24 +583,14 @@ pub(crate) async fn prepare_subagent_worktree(
     let ws_id = parent_config
         .and_then(|v| v.get("workspaceId"))
         .and_then(Value::as_str);
-    let we_id = parent_config
-        .and_then(|v| v.get("workenvId"))
-        .and_then(Value::as_str);
     let explicit_cwd = parent_config
         .and_then(|v| v.get("workspaceCwd"))
         .and_then(Value::as_str)
         .filter(|s| !s.trim().is_empty() && s.trim() != "/workspace")
         .map(std::path::PathBuf::from)
         .filter(|p| p.is_dir());
-    let source_dir = we_id
-        .and_then(|id| kernel.workenvs().get(id))
-        .and_then(|env| {
-            let p = env.host_path.trim();
-            (!p.is_empty()).then(|| std::path::PathBuf::from(p))
-        })
-        .filter(|p| p.is_dir())
-        .or(explicit_cwd)
-        .unwrap_or_else(|| kernel.workspaces().resolve_dir(ws_id));
+    // ADR-0003 工作区优先原则：子代理 worktree 优先基于会话当前工作区（workspaceCwd / workspaceId）派生
+    let source_dir = explicit_cwd.unwrap_or_else(|| kernel.workspaces().resolve_dir(ws_id));
 
     let mgr = mio_tools::SubagentWorktreeManager::open(kernel.data_dir());
     let aid = agent_id.to_string();

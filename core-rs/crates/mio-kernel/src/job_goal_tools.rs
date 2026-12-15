@@ -45,6 +45,7 @@ impl SessionGoal {
 #[derive(Clone)]
 pub struct GoalStore {
     by_session: Arc<Mutex<HashMap<String, SessionGoal>>>,
+    active_live: Arc<Mutex<HashMap<String, mio_model::LiveViewDto>>>,
     events_tx: broadcast::Sender<ServerEvent>,
 }
 
@@ -52,7 +53,52 @@ impl GoalStore {
     pub fn new(events_tx: broadcast::Sender<ServerEvent>) -> Self {
         Self {
             by_session: Arc::new(Mutex::new(HashMap::new())),
+            active_live: Arc::new(Mutex::new(HashMap::new())),
             events_tx,
+        }
+    }
+
+    pub fn update_live_view(&self, session_id: &str, view: Option<mio_model::LiveViewDto>) {
+        if let Ok(mut map) = self.active_live.lock() {
+            match view {
+                Some(v) => {
+                    map.insert(session_id.to_string(), v);
+                }
+                None => {
+                    map.remove(session_id);
+                }
+            }
+        }
+    }
+
+    pub fn report_activity(&self, label: &str) {
+        let trimmed = label.trim();
+        let updates: Vec<(String, mio_model::LiveViewDto)> = {
+            let Ok(mut map) = self.active_live.lock() else {
+                return;
+            };
+            map.iter_mut()
+                .map(|(sid, view)| {
+                    view.activity = if trimmed.is_empty() {
+                        None
+                    } else {
+                        Some(mio_model::ActivityDto {
+                            hook_id: "plugin.turn".to_string(),
+                            stage: view.phase.clone(),
+                            label: trimmed.to_string(),
+                        })
+                    };
+                    (sid.clone(), view.clone())
+                })
+                .collect()
+        };
+        for (sid, live_view) in updates {
+            let _ = self.events_tx.send(ServerEvent::LiveState {
+                session_id: sid.clone(),
+                running: true,
+                live: Some(live_view),
+                goal: self.get(&sid).map(|g| g.to_json()),
+            });
         }
     }
 
@@ -136,10 +182,16 @@ impl GoalStore {
     }
 
     fn broadcast(&self, session_id: &str, goal: Option<&SessionGoal>) {
+        let live = self
+            .active_live
+            .lock()
+            .ok()
+            .and_then(|m| m.get(session_id).cloned());
+        let running = live.is_some() || goal.is_some_and(SessionGoal::should_continue);
         let _ = self.events_tx.send(ServerEvent::LiveState {
             session_id: session_id.to_string(),
-            running: goal.is_some_and(SessionGoal::should_continue),
-            live: None,
+            running,
+            live,
             goal: goal.map(SessionGoal::to_json),
         });
     }

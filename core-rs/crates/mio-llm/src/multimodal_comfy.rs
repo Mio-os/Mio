@@ -182,10 +182,21 @@ pub async fn comfy_poll_history_auth(
         });
     };
 
+    let completed = entry
+        .pointer("/status/completed")
+        .and_then(Value::as_bool);
     let status_str = entry
         .pointer("/status/status_str")
         .and_then(Value::as_str)
         .unwrap_or("success");
+    if completed == Some(false) && !status_str.eq_ignore_ascii_case("error") {
+        return Ok(ComfyPollResult {
+            done: false,
+            failed: false,
+            error: None,
+            images: Vec::new(),
+        });
+    }
     if status_str.eq_ignore_ascii_case("error") {
         let err_detail = entry
             .pointer("/status/messages")
@@ -220,7 +231,10 @@ pub async fn comfy_poll_history_auth(
     let mut last_dl_error: Option<String> = None;
     if let Some(outputs) = entry.get("outputs").and_then(Value::as_object) {
         for node_out in outputs.values() {
-            if let Some(arr) = node_out.get("images").and_then(Value::as_array) {
+            for media_key in ["images", "gifs", "videos"] {
+                let Some(arr) = node_out.get(media_key).and_then(Value::as_array) else {
+                    continue;
+                };
                 for img in arr {
                     let Some(filename) = img.get("filename").and_then(Value::as_str) else {
                         continue;

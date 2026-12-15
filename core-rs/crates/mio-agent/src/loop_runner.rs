@@ -78,6 +78,8 @@ impl<P: AgentPorts> AgentLoop<P> {
                     for item in &steers {
                         messages.push(item.message.clone());
                     }
+                    // 分段落库与插话均已写入持久化历史；推进 prefix_len 防止后续重拼前缀时将同一批已落库消息重复追加进 tail
+                    prefix_len = messages.len();
                 } else if step == 0 {
                     defer_steer = true;
                     continue;

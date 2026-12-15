@@ -99,10 +99,23 @@ impl ChatStreamFormat for ClaudeFormat {
 
         let filtered = request.extra_body.as_ref().map(without_reserved_keys);
         let mut merged = deep_merge_json(body, filtered.as_ref());
-        // Anthropic 规定启用 thinking 时不得同时携带 temperature/top_p（否则 400）
-        if merged.get("thinking").is_some_and(|v| !v.is_null()) {
-            merged.remove("temperature");
-            merged.remove("top_p");
+        // Anthropic 规定仅在 thinking.type 为 enabled / adaptive 时不得携带 temperature/top_p，且 max_tokens 须大于 budget_tokens
+        let thinking_obj = merged.get("thinking").and_then(Value::as_object).cloned();
+        if let Some(ref th) = thinking_obj {
+            let mode = th.get("type").and_then(Value::as_str).unwrap_or("enabled");
+            if !mode.eq_ignore_ascii_case("disabled") {
+                merged.remove("temperature");
+                merged.remove("top_p");
+                if let Some(budget) = th.get("budget_tokens").and_then(Value::as_i64) {
+                    let cur_max = merged
+                        .get("max_tokens")
+                        .and_then(Value::as_i64)
+                        .unwrap_or(FALLBACK_MAX_TOKENS as i64);
+                    if cur_max <= budget {
+                        merged.insert("max_tokens".into(), json!(budget.saturating_add(1024)));
+                    }
+                }
+            }
         }
 
         HttpRequestSpec {

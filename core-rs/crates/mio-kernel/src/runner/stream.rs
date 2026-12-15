@@ -153,7 +153,7 @@ impl DbChatPorts {
         let live_state = self.live_state.clone();
         let session_id = self.spec.session_id.clone();
         let parent_session_id_retry = self.parent_session_id.clone();
-        let reply_id = self.spec.reply_id.clone();
+        let reply_id = self.active_reply_id();
         let run_id = self.spec.run_id.clone();
         let retry_flow_hub = self.trace.flow.clone();
         let wire_trace: SharedWireTrace = Arc::new(Mutex::new(HttpWireTrace::default()));
@@ -349,7 +349,7 @@ impl DbChatPorts {
                     if let Some((usage, stats)) = delta.stats_update {
                         let _ = self.events_tx.send(ServerEvent::DisplayStats {
                             session_id: self.spec.session_id.clone(),
-                            reply_id: Some(self.spec.reply_id.clone()),
+                            reply_id: Some(self.active_reply_id()),
                             usage,
                             stats,
                         });
@@ -485,16 +485,25 @@ impl DbChatPorts {
                 tool_calls: step_calls.len(),
             })
             .await;
-        if self.parent_session_id.is_none() && !step_text.trim().is_empty() {
-            self.hooks
-                .emit(HookEvent::OutputReady {
-                    session_id: self.spec.session_id.clone(),
-                    run_id: self.spec.run_id.clone(),
-                    output_id: Uuid::new_v4().to_string(),
-                    text: step_text.clone(),
-                    artifacts: json!([]),
-                })
-                .await;
+        if self.parent_session_id.is_none() {
+            let artifacts = self
+                .applier
+                .lock()
+                .map(|a| super::target::extract_output_artifacts(a.parts()))
+                .unwrap_or_else(|_| json!([]));
+            let has_artifacts = artifacts.as_array().is_some_and(|a| !a.is_empty());
+            if !step_text.trim().is_empty() || has_artifacts {
+                self.hooks
+                    .emit(HookEvent::OutputReady {
+                        session_id: self.spec.session_id.clone(),
+                        run_id: self.spec.run_id.clone(),
+                        origin_run_id: Some(self.spec.run_id.clone()),
+                        output_id: Uuid::new_v4().to_string(),
+                        text: step_text.clone(),
+                        artifacts,
+                    })
+                    .await;
+            }
         }
 
         Ok(AgentStepResult {
@@ -510,7 +519,7 @@ impl DbChatPorts {
 
     pub(super) fn push_live_phase(&self, phase: &str, output: Option<&str>) {
         let live = LiveViewDto {
-            reply_id: Some(self.spec.reply_id.clone()),
+            reply_id: Some(self.active_reply_id()),
             phase: phase.to_string(),
             flow_node: None,
             retry: None,
@@ -522,6 +531,8 @@ impl DbChatPorts {
         if let Ok(mut guard) = self.live_state.lock() {
             guard.live = Some(live.clone());
         }
+        self.goals
+            .update_live_view(&self.spec.session_id, Some(live.clone()));
         let _ = self.events_tx.send(ServerEvent::LiveState {
             session_id: self.spec.session_id.clone(),
             running: true,
@@ -649,7 +660,7 @@ impl DbChatPorts {
         };
         let _ = self.events_tx.send(ServerEvent::DisplayPartsDelta {
             session_id: self.spec.session_id.clone(),
-            reply_id: Some(self.spec.reply_id.clone()),
+            reply_id: Some(self.active_reply_id()),
             base_rev,
             rev,
             ops: patches,

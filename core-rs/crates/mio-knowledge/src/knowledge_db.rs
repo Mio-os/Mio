@@ -552,52 +552,48 @@ impl KnowledgeStore {
             }
         }
 
-        // 3. 向量余弦路（仅当调用方传入了 query_embedding）
-        let mut embedded_count = 0i32;
+        // 3. 向量余弦路（无 query_embedding 时仅做轻计数，跳过全表 BLOB 扫描；有向量时下推 SQL WHERE 过滤）
+        let embedded_count: i32 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM knowledge_chunk WHERE kb_id = ?1 AND embedding IS NOT NULL",
+                params![kb_id],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
         let mut candidate_count = 0i32;
         let mut best_vec_score: Option<f32> = None;
         let mut vec_scored: Vec<(String, f32)> = Vec::new();
 
-        {
+        if let Some(q_vec) = query_embedding {
+            let expected_model = if kb.embedding_model_id.is_empty() {
+                None
+            } else {
+                Some(kb.embedding_model_id.as_str())
+            };
             let mut stmt = conn.prepare(
-                "SELECT id, doc_id, text, embedding, model, dim FROM knowledge_chunk WHERE kb_id = ?1",
+                "SELECT id, doc_id, text, embedding FROM knowledge_chunk
+                 WHERE kb_id = ?1 AND embedding IS NOT NULL
+                   AND (?2 IS NULL OR model = ?2)
+                   AND (?3 IS NULL OR dim = ?3)",
             )?;
-            let rows = stmt.query_map(params![kb_id], |r| {
+            let rows = stmt.query_map(params![kb_id, expected_model, kb.dimensions], |r| {
                 Ok((
                     r.get::<_, String>(0)?,
                     r.get::<_, String>(1)?,
                     r.get::<_, String>(2)?,
-                    r.get::<_, Option<Vec<u8>>>(3)?,
-                    r.get::<_, Option<String>>(4)?,
-                    r.get::<_, Option<i32>>(5)?,
+                    r.get::<_, Vec<u8>>(3)?,
                 ))
             })?;
             for row in rows.flatten() {
-                let (cid, doc_id, text, emb_opt, model_opt, dim_opt) = row;
-                let Some(emb_bytes) = emb_opt else {
-                    continue;
-                };
-                embedded_count += 1;
-                if let Some(q_vec) = query_embedding {
-                    if !kb.embedding_model_id.is_empty()
-                        && model_opt.as_deref() != Some(kb.embedding_model_id.as_str())
-                    {
-                        continue;
-                    }
-                    if let Some(expected_dim) = kb.dimensions {
-                        if dim_opt != Some(expected_dim) {
-                            continue;
-                        }
-                    }
-                    if let Some(vec) = decode_embedding(&emb_bytes) {
-                        if vec.len() == q_vec.len() {
-                            candidate_count += 1;
-                            let sim = cosine_similarity(q_vec, &vec);
-                            best_vec_score = Some(best_vec_score.map_or(sim, |b| b.max(sim)));
-                            if sim >= kb.threshold {
-                                vec_scored.push((cid.clone(), sim));
-                                chunk_cache.entry(cid).or_insert((doc_id, text));
-                            }
+                let (cid, doc_id, text, emb_bytes) = row;
+                if let Some(vec) = decode_embedding(&emb_bytes) {
+                    if vec.len() == q_vec.len() {
+                        candidate_count += 1;
+                        let sim = cosine_similarity(q_vec, &vec);
+                        best_vec_score = Some(best_vec_score.map_or(sim, |b| b.max(sim)));
+                        if sim >= kb.threshold {
+                            vec_scored.push((cid.clone(), sim));
+                            chunk_cache.entry(cid).or_insert((doc_id, text));
                         }
                     }
                 }

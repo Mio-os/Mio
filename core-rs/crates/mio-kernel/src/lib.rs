@@ -26,6 +26,7 @@ pub mod node_helpers;
 pub mod node_stores;
 pub mod plugin_bridge;
 pub mod plugin_host;
+mod plugin_host_domain;
 mod plugin_host_extra;
 pub mod plugin_host_helpers;
 pub mod r2_media;

@@ -113,6 +113,15 @@ async fn install_plugin(
             state
                 .event_bus
                 .invalidate(invalidate_scopes::PLUGINS, Some(pid));
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::TOOLS, None);
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::SKILLS, None);
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::MCP, None);
             Json(StringValueDto::some(installed.manifest_json)).into_response()
         }
         Ok(Err(e)) => (
@@ -153,6 +162,15 @@ async fn toggle_plugin_enabled(
     state
         .event_bus
         .invalidate(invalidate_scopes::PLUGINS, Some(id));
+    state
+        .event_bus
+        .invalidate(invalidate_scopes::TOOLS, None);
+    state
+        .event_bus
+        .invalidate(invalidate_scopes::SKILLS, None);
+    state
+        .event_bus
+        .invalidate(invalidate_scopes::MCP, None);
     Json(BoolResponseDto { ok: true }).into_response()
 }
 
@@ -181,6 +199,15 @@ async fn uninstall_plugin(
             state
                 .event_bus
                 .invalidate(invalidate_scopes::PLUGINS, Some(id));
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::TOOLS, None);
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::SKILLS, None);
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::MCP, None);
             Json(BoolResponseDto { ok: true }).into_response()
         }
         Err(e) => (
@@ -209,6 +236,15 @@ async fn set_plugin_config(
             state
                 .event_bus
                 .invalidate(invalidate_scopes::PLUGINS, Some(id));
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::TOOLS, None);
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::SKILLS, None);
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::MCP, None);
             Json(BoolResponseDto { ok: true }).into_response()
         }
         Err(e) if e.contains("不存在") => not_found(e),

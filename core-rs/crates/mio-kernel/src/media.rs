@@ -167,7 +167,7 @@ impl MediaStore {
         records
             .into_iter()
             .map(|r| {
-                let (w, h) = if r.width.is_some() || r.height.is_some() {
+                let (w, h) = if r.width.is_some() || r.height.is_some() || !r.mime.starts_with("image/") {
                     (r.width, r.height)
                 } else {
                     fs::read(self.root.join(&r.reference))

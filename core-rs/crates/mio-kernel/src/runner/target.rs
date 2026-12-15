@@ -194,6 +194,106 @@ pub(super) fn latest_user_query(messages: &[ChatMessage]) -> Option<String> {
     None
 }
 
+/// 从本步/本回合助手输出碎片中提取标准化成品清单（图片 / 视频 / 交付文件），供 `output.ready` 信号投递外部渠道。
+pub(super) fn extract_output_artifacts(parts: &[ChatMessagePart]) -> serde_json::Value {
+    let mut out = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for part in parts {
+        match part {
+            ChatMessagePart::Image { url } => {
+                let u = url.trim();
+                if !u.is_empty() && seen.insert(u.to_string()) {
+                    let kind = if u.starts_with("mio-video://v1/") {
+                        "video"
+                    } else {
+                        "image"
+                    };
+                    out.push(serde_json::json!({
+                        "kind": kind,
+                        "reference": u,
+                        "label": "",
+                    }));
+                }
+            }
+            ChatMessagePart::Deliverable { path, description } => {
+                let p = path.trim();
+                if !p.is_empty() && seen.insert(p.to_string()) {
+                    out.push(serde_json::json!({
+                        "kind": "file",
+                        "reference": p,
+                        "label": description,
+                    }));
+                }
+            }
+            ChatMessagePart::Tool { name, content, .. } => {
+                for token in content.split_whitespace() {
+                    let clean = token.trim_matches(|c: char| {
+                        matches!(c, '"' | '\'' | ',' | ')' | ']' | '`' | '>' | '<')
+                    });
+                    if (clean.starts_with("mio-image://v1/")
+                        || clean.starts_with("mio-video://v1/"))
+                        && seen.insert(clean.to_string())
+                    {
+                        let kind = if clean.starts_with("mio-video://v1/") {
+                            "video"
+                        } else if name.contains("advanced") {
+                            "advanced_image"
+                        } else {
+                            "image"
+                        };
+                        out.push(serde_json::json!({
+                            "kind": kind,
+                            "reference": clean,
+                            "label": name,
+                        }));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    serde_json::Value::Array(out)
+}
+
+/// 步间工具输出超预算瘦身（保留尾部最近 4 条消息，裁剪更早 >2000 字符的工具结果）。
+pub(super) fn prune_step_tool_messages(
+    context_tokens: i32,
+    effective_config: &serde_json::Value,
+    messages: &[mio_llm::PromptMessage],
+) -> Option<Vec<mio_llm::PromptMessage>> {
+    if context_tokens <= 0 || messages.len() <= 6 {
+        return None;
+    }
+    let trigger_pct = effective_config
+        .get("compressTriggerPercent")
+        .and_then(|v| v.as_i64())
+        .unwrap_or(75)
+        .clamp(30, 95) as usize;
+    let est_tokens: usize = messages
+        .iter()
+        .map(|m| m.texts.iter().map(|t| t.len() / 3 + 4).sum::<usize>())
+        .sum();
+    let budget_limit = (context_tokens as usize).saturating_mul(trigger_pct) / 100;
+    if est_tokens < budget_limit {
+        return None;
+    }
+    let prune_end = messages.len().saturating_sub(4);
+    let mut next = messages.to_vec();
+    let mut changed = false;
+    for msg in &mut next[..prune_end] {
+        if msg.role == "tool" {
+            for t in &mut msg.texts {
+                if t.chars().count() > 2_000 {
+                    let head: String = t.chars().take(320).collect();
+                    *t = format!("{head}\n...[步间上下文瘦身：原工具输出已裁剪]");
+                    changed = true;
+                }
+            }
+        }
+    }
+    changed.then_some(next)
+}
+
 pub(super) fn build_tool_image_message(
     tool_name: &str,
     model_images: Vec<String>,

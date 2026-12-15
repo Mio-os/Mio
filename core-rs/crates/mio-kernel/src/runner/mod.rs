@@ -156,12 +156,43 @@ impl ChatTurnRunner {
             },
         );
 
-        self.hooks
-            .emit(HookEvent::TurnBefore {
+        let input_text = spec
+            .user_parts
+            .as_ref()
+            .map(|parts| {
+                parts
+                    .iter()
+                    .filter_map(|p| match p {
+                        ChatMessagePart::Text { content } => Some(content.trim()),
+                        _ => None,
+                    })
+                    .filter(|s| !s.is_empty())
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            })
+            .unwrap_or_default();
+        let turn_before_verdict = self
+            .hooks
+            .dispatch_intercept(HookEvent::TurnBefore {
                 session_id: session_id.clone(),
                 run_id: run_id.clone(),
+                input_text,
             })
             .await;
+        let mut hook_prompt_additions = Vec::new();
+        if let mio_agent::HookVerdict::Block(reason) = turn_before_verdict {
+            return self
+                .finish_with_error(&spec, format!("插件钩子拦截了本次回合：{reason}"))
+                .await;
+        } else if let mio_agent::HookVerdict::Modify(val) = turn_before_verdict {
+            if let Some(arr) = val.get("promptAdditions").and_then(|v| v.as_array()) {
+                for item in arr {
+                    if let Some(s) = item.as_str().map(str::trim).filter(|s| !s.is_empty()) {
+                        hook_prompt_additions.push(s.to_string());
+                    }
+                }
+            }
+        }
 
         self.set_live_phase(
             &session_id,
@@ -305,6 +336,7 @@ impl ChatTurnRunner {
             self.workspaces.default_dir().to_path_buf()
         };
 
+        let current_reply_id = Arc::new(Mutex::new(reply_id.clone()));
         let ports = DbChatPorts {
             db: self.db.clone(),
             llm: self.llm.clone(),
@@ -344,6 +376,9 @@ impl ChatTurnRunner {
             sandbox_allow_network: resolved.sandbox_allow_network,
             applier: shared_applier.clone(),
             committed_message_id: committed_message_id.clone(),
+            turn_cancel: cancel.clone(),
+            hook_prompt_additions,
+            current_reply_id: current_reply_id.clone(),
         };
 
         let info = AgentSessionInfo {
@@ -357,14 +392,80 @@ impl ChatTurnRunner {
 
         match result {
             Ok(run_result) => {
+                let final_reply_id = current_reply_id
+                    .lock()
+                    .map(|g| g.clone())
+                    .unwrap_or_else(|_| reply_id.clone());
                 let msg_id = committed_message_id.lock().unwrap().clone();
                 let dur_ms = (now_epoch_ms() - turn_started_ms).max(0);
-                let (reason, cp_status) =
-                    if run_result.status == mio_agent::AgentStatus::DoomLoopTripped {
-                        ("doom_loop_tripped", "DOOM_LOOP_TRIPPED")
-                    } else {
-                        ("completed", "COMPLETED")
-                    };
+                let doom_tripped = run_result.status == mio_agent::AgentStatus::DoomLoopTripped;
+                let (reason, cp_status) = if doom_tripped {
+                    ("doom_loop_tripped", "DOOM_LOOP_TRIPPED")
+                } else {
+                    ("completed", "COMPLETED")
+                };
+                let candidate_text = shared_applier
+                    .lock()
+                    .map(|a| a.text())
+                    .unwrap_or_default();
+                if !doom_tripped {
+                    let after_verdict = self
+                        .hooks
+                        .dispatch_intercept(HookEvent::TurnAfter {
+                            session_id: session_id.clone(),
+                            run_id: run_id.clone(),
+                            state: cp_status.to_string(),
+                            candidate_text: candidate_text.clone(),
+                        })
+                        .await;
+                    if let (Some(ref mid), mio_agent::HookVerdict::Modify(val)) =
+                        (&msg_id, after_verdict)
+                    {
+                        let action = val.get("action").and_then(|v| v.as_str()).unwrap_or("");
+                        let extra = val.get("text").and_then(|v| v.as_str()).unwrap_or("");
+                        if !extra.is_empty() && (action == "append" || action == "replace") {
+                            let db = self.db.clone();
+                            let sid_c = session_id.clone();
+                            let mid_c = mid.clone();
+                            let extra_c = extra.to_string();
+                            let is_replace = action == "replace";
+                            if let Ok(Some(updated_msg)) = db
+                                .run_blocking(move |d| {
+                                    let tl = d.get_timeline(&sid_c)?;
+                                    let Some(mut msg) =
+                                        tl.messages.into_iter().find(|m| m.id == mid_c)
+                                    else {
+                                        return Ok(None);
+                                    };
+                                    if is_replace {
+                                        msg.parts = vec![ChatMessagePart::Text { content: extra_c }];
+                                    } else {
+                                        msg.parts.push(ChatMessagePart::Text { content: extra_c });
+                                    }
+                                    d.edit_message(&mid_c, &msg.parts)
+                                })
+                                .await
+                            {
+                                let _ = self.events_tx.send(ServerEvent::Invalidate {
+                                    scope: invalidate_scopes::MESSAGES.to_string(),
+                                    id: Some(session_id.clone()),
+                                    reply_id: Some(final_reply_id.clone()),
+                                    message: Some(updated_msg),
+                                    versions: None,
+                                });
+                            }
+                        }
+                    }
+                } else {
+                    self.hooks
+                        .emit(HookEvent::TurnAfter {
+                            session_id: session_id.clone(),
+                            run_id: run_id.clone(),
+                            state: cp_status.to_string(),
+                            candidate_text,
+                        })
+                        .await;
+                }
                 self.trace.record_event_async(
                     session_id.clone(),
                     "turn/end",
@@ -387,37 +488,37 @@ impl ChatTurnRunner {
                             message_id: mid.clone(),
                         })
                         .await;
-                    self.memory_extractor.spawn_after_turn(
-                        session_id.clone(),
-                        mid.clone(),
-                        resolved.workspace_id.clone(),
-                        resolved.provider.clone(),
-                        resolved.model.clone(),
-                    );
+                    if !doom_tripped {
+                        self.memory_extractor.spawn_after_turn(
+                            session_id.clone(),
+                            mid.clone(),
+                            resolved.workspace_id.clone(),
+                            resolved.provider.clone(),
+                            resolved.model.clone(),
+                        );
+                    }
                 }
-                self.hooks
-                    .emit(HookEvent::TurnAfter {
-                        session_id: session_id.clone(),
-                        run_id: run_id.clone(),
-                        state: "COMPLETED".to_string(),
-                    })
-                    .await;
                 self.clear_live_reply(&session_id);
                 let _ = self.events_tx.send(ServerEvent::DisplayEnded {
                     session_id: session_id.clone(),
-                    reply_id: Some(reply_id.clone()),
+                    reply_id: Some(final_reply_id.clone()),
                 });
+                let term_kind = if doom_tripped {
+                    mio_model::terminal_kind::FAILED.to_string()
+                } else {
+                    mio_model::terminal_kind::COMPLETED.to_string()
+                };
                 let _ = self.events_tx.send(ServerEvent::Terminal {
                     session_id,
                     run_id,
-                    kind: mio_model::terminal_kind::COMPLETED.to_string(),
-                    reply_id: Some(reply_id),
-                    message: None,
+                    kind: term_kind,
+                    reply_id: Some(final_reply_id),
+                    message: doom_tripped.then(|| "检测到重复失败循环，已安全熔断".to_string()),
                 });
                 TurnOutcome {
-                    state: "COMPLETED",
+                    state: cp_status,
                     result_message_id: msg_id,
-                    failure_code: None,
+                    failure_code: doom_tripped.then(|| "doom_loop_tripped".to_string()),
                 }
             }
             Err(AgentLoopError::Cancelled) => {
@@ -456,6 +557,7 @@ impl ChatTurnRunner {
                         session_id,
                         run_id,
                         state: "CANCELLED".to_string(),
+                        candidate_text: String::new(),
                     })
                     .await;
                 TurnOutcome {
@@ -513,6 +615,7 @@ impl ChatTurnRunner {
                         session_id,
                         run_id,
                         state: "FAILED".to_string(),
+                        candidate_text: String::new(),
                     })
                     .await;
                 TurnOutcome {
@@ -607,6 +710,7 @@ impl ChatTurnRunner {
                 session_id: spec.session_id.clone(),
                 run_id: spec.run_id.clone(),
                 state: "FAILED".to_string(),
+                candidate_text: String::new(),
             })
             .await;
         TurnOutcome {
@@ -635,6 +739,7 @@ impl ChatTurnRunner {
                 }
             }
         }
+        self.goals.update_live_view(session_id, live.clone());
         let _ = self.events_tx.send(ServerEvent::LiveState {
             session_id: session_id.to_string(),
             running,
@@ -652,6 +757,7 @@ impl ChatTurnRunner {
             guard.parts.clear();
             guard.rev = 0;
         }
+        self.goals.update_live_view(session_id, None);
         let _ = self.events_tx.send(ServerEvent::LiveState {
             session_id: session_id.to_string(),
             running: false,

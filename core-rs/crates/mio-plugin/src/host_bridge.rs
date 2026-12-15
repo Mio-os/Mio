@@ -476,7 +476,7 @@ pub struct PluginHttpMultipartPart {
     pub value: Option<String>,
     #[serde(default)]
     pub base64: Option<String>,
-    #[serde(default)]
+    #[serde(default, alias = "filename")]
     pub file_name: Option<String>,
     #[serde(default)]
     pub content_type: Option<String>,

@@ -204,7 +204,18 @@ fn build_tts_request(
             if voice.trim().is_empty() {
                 return Err("ElevenLabs 未填音色 ID".to_string());
             }
-            url = url.replace("{voice_id}", voice.trim());
+            let encoded_voice: String = voice
+                .trim()
+                .bytes()
+                .flat_map(|b| {
+                    if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+                        vec![b as char]
+                    } else {
+                        format!("%{b:02X}").chars().collect()
+                    }
+                })
+                .collect();
+            url = url.replace("{voice_id}", &encoded_voice);
             let sep = if url.contains('?') { '&' } else { '?' };
             url.push_str(&format!("{sep}output_format=mp3_44100_128"));
             headers.push(("xi-api-key".into(), api_key.into()));
