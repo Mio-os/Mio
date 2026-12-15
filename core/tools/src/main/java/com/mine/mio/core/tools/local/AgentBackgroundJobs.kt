@@ -176,6 +176,6 @@ internal class AgentBackgroundJobs(internal val deps: AgentToolDeps) {
     private fun reason(e: Throwable): String = e.message ?: e.javaClass.simpleName
 
     companion object {
-        const val MAX_ACTIVE_PER_SESSION = 5
+        const val MAX_ACTIVE_PER_SESSION = 12
     }
 }

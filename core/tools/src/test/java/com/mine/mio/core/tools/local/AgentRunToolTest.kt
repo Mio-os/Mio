@@ -109,8 +109,8 @@ class AgentRunToolTest {
         assertEquals(null, request.requiredParentSessionId)
         assertEquals("分析一下世界设定", (request.input.single() as ChatMessagePart.Text).content)
         assertEquals("m1", request.modelId)
-        // 子会话快照继承父会话并扣掉 agent 组（不勾的组沉池子靠搜索揭示）
-        assertEquals(listOf("moegirl"), child.config?.localTools)
+        // 子会话（depth=1 < MAX_DEPTH=3）完整继承父工具组（到达 MAX_DEPTH=3 时才会扣掉 agent 组）
+        assertEquals(listOf("moegirl", "agent"), child.config?.localTools)
     }
 
     @Test
@@ -168,16 +168,26 @@ class AgentRunToolTest {
         assertEquals("m2", fakes.turns.requests.single().modelId)
     }
 
-    // 会话快照继承：父会话覆盖的工具组原样下沉；agent 组始终扣除。
+    // 会话快照继承：父会话覆盖的工具组原样下沉；到达 MAX_DEPTH（第 3 层）时扣除 agent 组。
     @Test
-    fun `子会话继承父会话快照并扣 agent 组`() = runBlocking {
+    fun `子会话继承父会话快照并在到顶层扣 agent 组`() = runBlocking {
         val fakes = fakesWithContext()
-        fakes.sessions.byId["s1"] = fakes.sessions.byId.getValue("s1").copy(
-            config = SessionConfig(localTools = listOf("knowledge", "agent", "memory")),
+        fakes.sessions.add(
+            ChatSession(
+                id = "s-d2",
+                title = "二层子代理",
+                assistantId = "a1",
+                modelId = "m1",
+                parentSessionId = "s1",
+                sessionType = SessionType.SUBAGENT,
+                depth = AgentToolCore.MAX_DEPTH - 1,
+                config = SessionConfig(chatModelId = "m1", localTools = listOf("knowledge", "agent", "memory")),
+            ),
         )
-        val result = tool(fakes).invokeWith(taskArgs())
+        val result = tool(fakes).invokeWith(taskArgs(), sessionId = "s-d2")
         assertFalse(result.isError)
         val child = fakes.sessions.byId.getValue(jobIdOf(result))
+        assertEquals(AgentToolCore.MAX_DEPTH, child.depth)
         assertEquals(listOf("knowledge", "memory"), child.config?.localTools)
     }
 
@@ -210,20 +220,20 @@ class AgentRunToolTest {
         assertEquals(0, fakes.sessions.byId.values.count { it.parentSessionId == "s1" })
     }
 
-    // 后台满额拒发（每会话活跃上限 5）：第 6 个可读错误，不排队。
+    // 后台满额拒发（每会话活跃上限 12）：第 13 个可读错误，不排队。
     @Test
     fun `后台满额拒发`() = runBlocking {
         val fakes = fakesWithContext()
         // 永不收尾 = 持续占用活跃计数
         fakes.turns.resultFor = null
         val agentRun = tool(fakes)
-        repeat(5) { i ->
+        repeat(AgentBackgroundJobs.MAX_ACTIVE_PER_SESSION) { i ->
             val r = agentRun.invokeWith(taskArgs("任务$i"))
             assertFalse(r.isError, "第 ${i + 1} 个应启动：${r.text}")
         }
-        val sixth = agentRun.invokeWith(taskArgs("任务5-溢出"))
-        assertTrue(sixth.isError)
-        assertTrue("已达上限" in sixth.text)
+        val overflow = agentRun.invokeWith(taskArgs("任务-溢出"))
+        assertTrue(overflow.isError)
+        assertTrue("已达上限" in overflow.text)
     }
 
     // 生成服务缺失 = 可读「启动失败」，不是「已达上限」；子行撤回，不留孤儿。
@@ -248,21 +258,21 @@ class AgentRunToolTest {
         assertEquals(0, fakes.sessions.byId.values.count { it.parentSessionId == "s1" })
     }
 
-    // depth 到顶：子代理会话（depth=1）不能再派孙代。
+    // depth 到顶：到达 MAX_DEPTH（3 层）的子代理会话不能再派发下一层。
     @Test
     fun `子代理深度到顶拒派`() = runBlocking {
         val fakes = fakesWithContext()
         fakes.sessions.add(
             ChatSession(
-                id = "c1",
-                title = "子代理",
+                id = "c3",
+                title = "三层子代理",
                 assistantId = "a1",
                 parentSessionId = "s1",
                 sessionType = SessionType.SUBAGENT,
-                depth = 1,
+                depth = AgentToolCore.MAX_DEPTH,
             ),
         )
-        val result = tool(fakes).invokeWith(taskArgs(), sessionId = "c1")
+        val result = tool(fakes).invokeWith(taskArgs(), sessionId = "c3")
         assertTrue(result.isError)
         assertTrue("深度已达上限" in result.text)
     }

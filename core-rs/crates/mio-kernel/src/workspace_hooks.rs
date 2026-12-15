@@ -17,6 +17,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+pub const MAX_HOOK_TIMEOUT_SECS: u64 = 120;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkspaceHookRule {
@@ -26,6 +28,8 @@ pub struct WorkspaceHookRule {
     pub matcher: Option<String>,
     #[serde(default = "default_timeout_secs")]
     pub timeout_seconds: u64,
+    #[serde(default)]
+    pub on_error: Option<String>,
 }
 
 fn default_timeout_secs() -> u64 {
@@ -271,7 +275,11 @@ impl AgentHook for WorkspaceHookRunner {
                     continue;
                 }
             }
-            let wait_secs = rule.timeout_seconds.clamp(1, 60);
+            let wait_secs = rule.timeout_seconds.clamp(1, MAX_HOOK_TIMEOUT_SECS);
+            let deny_on_error = rule
+                .on_error
+                .as_deref()
+                .is_some_and(|v| v.eq_ignore_ascii_case("deny") || v.eq_ignore_ascii_case("block"));
             let event_json = serde_json::to_string(event).unwrap_or_else(|_| "{}".to_string());
             let mut extra_env = BTreeMap::new();
             extra_env.insert("MIO_HOOK_EVENT".to_string(), event.signal_name().to_string());
@@ -329,6 +337,18 @@ impl AgentHook for WorkspaceHookRunner {
                             return HookVerdict::Block(reason);
                         }
                     }
+                }
+                Ok((pid, ProcessStatus::Running, _)) => {
+                    // 超时必须立刻强杀，绝不让挂起的工作区钩子泄漏到后台继续跑
+                    let _ = self.processes.stop(sid, &pid);
+                    if deny_on_error {
+                        return HookVerdict::Block(format!(
+                            "工作区钩子执行超时（>{wait_secs}s），已强杀并按 onError 阻断"
+                        ));
+                    }
+                }
+                Err(err) if deny_on_error => {
+                    return HookVerdict::Block(format!("工作区钩子执行异常：{err}"));
                 }
                 _ => {}
             }

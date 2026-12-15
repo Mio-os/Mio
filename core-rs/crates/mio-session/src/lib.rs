@@ -144,6 +144,32 @@ mod tests {
     }
 
     #[test]
+    fn jsonl_log_retains_at_most_5_rotated_segments() {
+        let dir = std::env::temp_dir().join(format!(
+            "mio_session_log_cap_{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let log = JsonlSessionLog::with_max_bytes(&dir, 1024);
+        let big = "y".repeat(900);
+        for i in 0..16 {
+            log.append("s-cap", "ev", json!({"i": i, "d": big})).unwrap();
+        }
+        let rotated_count = std::fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .filter(|e| {
+                let n = e.file_name().to_string_lossy().to_string();
+                n.starts_with("s-cap.") && n.ends_with(".jsonl") && n != "s-cap.jsonl"
+            })
+            .count();
+        assert!(rotated_count <= 5, "expected <= 5 rotated segments, got {rotated_count}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn prompt_snapshot_store_handles_plain_and_gzip_dedup() {
         let dir = std::env::temp_dir().join(format!(
             "mio_session_snap_{}",

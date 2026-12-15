@@ -283,6 +283,20 @@ mod tests {
         let second = inbox.take_next_turn().expect("receipt second");
         assert_eq!(second.kind, PendingKind::Receipt);
         assert_eq!(second.id, "rc-1");
+
+        // 队列 64 条上限测试：满 64 条后 try_offer_turn 显式拒绝
+        for i in 0..inbox::MAX_INBOX_ITEMS {
+            assert!(
+                inbox
+                    .try_offer_turn(vec![ChatMessagePart::Text { content: format!("m-{i}") }], "user")
+                    .is_ok()
+            );
+        }
+        assert!(
+            inbox
+                .try_offer_turn(vec![ChatMessagePart::Text { content: "overflow".into() }], "user")
+                .is_err()
+        );
     }
 
     #[tokio::test]

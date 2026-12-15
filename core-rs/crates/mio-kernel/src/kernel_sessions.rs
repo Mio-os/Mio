@@ -582,9 +582,7 @@ impl AgentKernel {
             })
             .await
             .map_err(|_| "会话 Actor 不可用".to_string())?;
-        let res = reply_rx
-            .await
-            .map_err(|_| "会话 Actor 未响应".to_string())?;
+        let res = reply_rx.await.map_err(|_| "会话 Actor 未响应".to_string())??;
         Ok((sid, res))
     }
 

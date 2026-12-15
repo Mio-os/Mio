@@ -149,6 +149,7 @@ mod imp {
 
             fs::create_dir_all(shot_dir)
                 .map_err(|e| format!("无法创建截图目录: {e}"))?;
+            crate::screenshot::prune_old_shots(shot_dir, crate::screenshot::MAX_KEEP);
             let ts = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map(|d| d.as_millis())

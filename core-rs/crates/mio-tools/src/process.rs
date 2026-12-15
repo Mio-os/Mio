@@ -16,6 +16,8 @@ pub use crate::shell_tools::{WorkEnvProcessTool, WorkEnvShellTool};
 const MAX_WAIT_SECONDS: u64 = 300;
 const MAX_LOG_BYTES: usize = 4 * 1024 * 1024;
 const MAX_FINISHED_PROCESSES_PER_SESSION: usize = 30;
+pub const MAX_RUNNING_PROCESSES_PER_SESSION: usize = 16;
+pub const MAX_RUNNING_PROCESSES_GLOBAL: usize = 32;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProcessStatus {
@@ -99,6 +101,31 @@ impl ProcessManager {
         self
     }
 
+    pub fn check_running_capacity(&self, session_id: &str) -> Result<(), String> {
+        let guard = self.processes.lock().expect("process map lock poisoned");
+        let mut global_running = 0usize;
+        let mut session_running = 0usize;
+        for proc in guard.values() {
+            if *proc.status.lock().unwrap() == ProcessStatus::Running {
+                global_running += 1;
+                if proc.session_id == session_id {
+                    session_running += 1;
+                }
+            }
+        }
+        if session_running >= MAX_RUNNING_PROCESSES_PER_SESSION {
+            return Err(format!(
+                "当前会话运行中的后台进程已达上限（{session_running}/{MAX_RUNNING_PROCESSES_PER_SESSION}），请先用 workenv_process 停止旧进程。"
+            ));
+        }
+        if global_running >= MAX_RUNNING_PROCESSES_GLOBAL {
+            return Err(format!(
+                "节点运行中的后台进程已达全局上限（{global_running}/{MAX_RUNNING_PROCESSES_GLOBAL}），请先停止不需要的进程。"
+            ));
+        }
+        Ok(())
+    }
+
     pub fn sandbox_executor(&self) -> Option<&Arc<dyn SandboxExecutor>> {
         self.sandbox_executor.as_ref()
     }
@@ -140,6 +167,7 @@ impl ProcessManager {
         sandboxed: bool,
         workspace_root: Option<&std::path::Path>,
     ) -> Result<(String, ProcessStatus, String), String> {
+        self.check_running_capacity(session_id)?;
         let mut cmd = build_os_shell(command);
         cmd.current_dir(&cwd)
             .stdin(Stdio::piped())
@@ -166,6 +194,7 @@ impl ProcessManager {
         wait_seconds: u64,
         run_in_background: bool,
     ) -> Result<(String, ProcessStatus, String), String> {
+        self.check_running_capacity(session_id)?;
         let Some(executor) = self.sandbox_executor.as_ref() else {
             return Err(
                 "当前节点未启用操作系统级沙箱执行器（Fail-Closed 已阻止降级原生 Shell）。".to_string(),
@@ -193,6 +222,7 @@ impl ProcessManager {
         wait_seconds: u64,
         run_in_background: bool,
     ) -> Result<(String, ProcessStatus, String), String> {
+        self.check_running_capacity(session_id)?;
         let Some(executor) = self.sandbox_executor.as_ref() else {
             return Err(
                 "当前宿主机未启用容器执行器（container）；如需强隔离请开启会话沙箱模式或使用 target=\"sandbox\"。".to_string(),

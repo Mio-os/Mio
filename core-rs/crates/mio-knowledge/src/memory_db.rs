@@ -3,7 +3,10 @@ pub use crate::memory_format::{
     compose_memory_content, parse_memory_frontmatter, MEMORY_ROOM_IDENTITY_HASH,
     MEMORY_ROOM_SCHEMA_VERSION,
 };
-use crate::memory_format::{build_memory_file, render_pinned_pool, MEMORY_SCHEMA_SQL};
+use crate::memory_format::{
+    build_memory_file, render_pinned_pool_budgeted, MAX_PINNED_MEMORY_INJECTION_BYTES,
+    MEMORY_SCHEMA_SQL,
+};
 use mio_model::{
     MemoryCategory, MemoryFile, MemoryScope, MemoryScopeType, MemoryWriteResult,
     MEMORY_FILE_MAX_BYTES,
@@ -598,23 +601,23 @@ impl MemoryStore {
         Ok(())
     }
 
-    /// 拼装 4 个标准记忆宏（`memory_global`、`profile_global`、`memory_workspace`、`profile_workspace` 及驼峰别名）。
+    /// 拼装 4 个标准记忆宏（共享 48 KiB 常驻注入总预算，工作区优先，超限附 `memory_read` 索引）。
     pub fn build_prompt_macros(&self, workspace_id: Option<&str>) -> HashMap<String, String> {
         let mut map = HashMap::new();
-        let global_files = self.get_files(&MemoryScope::global()).unwrap_or_default();
-        let g_mem = render_pinned_pool(&global_files, MemoryCategory::Comprehensive);
-        let g_prof = render_pinned_pool(&global_files, MemoryCategory::Profile);
-
+        let mut remaining = MAX_PINNED_MEMORY_INJECTION_BYTES;
         let (w_mem, w_prof) = match workspace_id.filter(|s| !s.trim().is_empty()) {
             Some(wid) => {
                 let ws_files = self.get_files(&MemoryScope::workspace(wid)).unwrap_or_default();
                 (
-                    render_pinned_pool(&ws_files, MemoryCategory::Comprehensive),
-                    render_pinned_pool(&ws_files, MemoryCategory::Profile),
+                    render_pinned_pool_budgeted(&ws_files, MemoryCategory::Comprehensive, &mut remaining),
+                    render_pinned_pool_budgeted(&ws_files, MemoryCategory::Profile, &mut remaining),
                 )
             }
             None => (String::new(), String::new()),
         };
+        let global_files = self.get_files(&MemoryScope::global()).unwrap_or_default();
+        let g_mem = render_pinned_pool_budgeted(&global_files, MemoryCategory::Comprehensive, &mut remaining);
+        let g_prof = render_pinned_pool_budgeted(&global_files, MemoryCategory::Profile, &mut remaining);
 
         map.insert("memory_global".into(), g_mem.clone());
         map.insert("memoryGlobal".into(), g_mem);

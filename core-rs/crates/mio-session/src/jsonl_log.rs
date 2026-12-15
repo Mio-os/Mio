@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const DEFAULT_MAX_BYTES: u64 = 16 * 1024 * 1024;
+const MAX_ROTATED_SEGMENTS: usize = 5;
 const TAIL_BYTES: u64 = 64 * 1024;
 
 /// Append-only 会话轨迹 JSONL 账本：支持重启续号、16MB 自动滚动分片（不重置 seq）与安全尾读。
@@ -255,7 +256,17 @@ impl JsonlSessionLog {
             .unwrap_or(0)
             + 1;
         let rotated = self.root.join(format!("{safe_id}.{next_idx}.jsonl"));
-        fs::rename(active, rotated)
+        fs::rename(active, rotated)?;
+        // 仅保留最新 5 个归档分片，防止超长会话 JSONL 无限写爆磁盘
+        let mut segs = self.segments(safe_id);
+        if segs.len() > MAX_ROTATED_SEGMENTS {
+            segs.sort_by_key(|(_, n)| *n);
+            let drop_n = segs.len() - MAX_ROTATED_SEGMENTS;
+            for (p, _) in segs.into_iter().take(drop_n) {
+                let _ = fs::remove_file(p);
+            }
+        }
+        Ok(())
     }
 
     fn segments(&self, safe_id: &str) -> Vec<(PathBuf, u64)> {
