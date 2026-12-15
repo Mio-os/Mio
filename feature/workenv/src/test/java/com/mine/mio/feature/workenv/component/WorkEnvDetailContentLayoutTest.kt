@@ -1,7 +1,13 @@
 package com.mine.mio.feature.workenv.component
 
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithText
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.model.WorkEnvCapability
 import com.mine.mio.core.model.WorkEnvFileEntry
 import com.mine.mio.feature.workenv.WorkEnvDetailUiState
 import org.junit.Rule
@@ -72,5 +78,44 @@ class WorkEnvDetailContentLayoutTest {
     @Test
     fun `工作环境详情文件页容器根能完成布局`() {
         content(WorkEnvDetailUiState(tab = 1, currentPath = ""))
+    }
+
+    // 非容器节点（桌面/云端 supportsContainer=false）：隐藏 Android 专属容器安装与路径行。
+    @Test
+    fun `工作环境详情配置页在非容器节点隐藏容器装卸行`() {
+        content(
+            WorkEnvDetailUiState(
+                name = "桌面工作环境",
+                capability = WorkEnvCapability(
+                    abi = "x86_64",
+                    ripgrep = true,
+                    toybox = false,
+                    supportsContainer = false,
+                ),
+            ),
+        )
+        compose.onNodeWithText("工作环境").assertIsDisplayed()
+        compose.onAllNodesWithText("名称").onFirst().assertIsDisplayed()
+        compose.onAllNodesWithText("容器状态").assertCountEquals(0)
+        compose.onAllNodesWithText("容器路径").assertCountEquals(0)
+    }
+
+    // 支持容器的节点（Android JVM / Android Rust）：完整展示容器状态与路径行。
+    @Test
+    fun `工作环境详情配置页在容器节点展示容器装卸行`() {
+        content(
+            WorkEnvDetailUiState(
+                name = "手机容器",
+                capability = WorkEnvCapability(
+                    abi = "arm64-v8a",
+                    ripgrep = true,
+                    toybox = true,
+                    proot = true,
+                    supportsContainer = true,
+                ),
+            ),
+        )
+        compose.onNodeWithText("容器状态").assertIsDisplayed()
+        compose.onNodeWithText("容器路径").assertIsDisplayed()
     }
 }

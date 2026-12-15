@@ -188,4 +188,75 @@ class RemoteClientUnitTest {
             stream.close()
         }
     }
+
+    @Test
+    fun `remote linuxEnv degrades 501 to empty snapshot without deadlocking combine and caches unsupported`() = runBlocking {
+        val snapshotCalls = AtomicInteger(0)
+        val pathCalls = AtomicInteger(0)
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/api/v1/linux-env") { exchange ->
+            val path = exchange.requestURI.path
+            if (path.endsWith("/path")) {
+                pathCalls.incrementAndGet()
+            } else {
+                snapshotCalls.incrementAndGet()
+            }
+            val bytes = """{"code":"NOT_IMPLEMENTED","message":"linuxEnv is not implemented"}"""
+                .toByteArray(Charsets.UTF_8)
+            exchange.responseHeaders.add("Content-Type", "application/json")
+            exchange.sendResponseHeaders(501, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        val client = RemoteHttpClient(
+            ServerNodeProfile(id = "headless", name = "Headless", baseUrl = "http://127.0.0.1:${server.address.port}"),
+        )
+        val stream = ServerEventStream(client, autoStart = false)
+        try {
+            val repo = RemoteLinuxEnvRepository(client, stream, this)
+            val statuses = withTimeout(2_000) { repo.status.first() }
+            val failures = withTimeout(2_000) { repo.installFailures.first() }
+            assertEquals(emptyMap(), statuses, "501 必须收口为空映射而非永不发射导致上游 combine 死锁")
+            assertEquals(emptyMap(), failures)
+            assertEquals(1, snapshotCalls.get())
+            assertEquals("", repo.containerPath("env-1"), "已识别 501 后 containerPath 直接返回空串不发死请求")
+            assertEquals(0, pathCalls.get())
+        } finally {
+            stream.close()
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun `remote workEnv create immediately refreshes list without waiting for sse`() = runBlocking {
+        val stored = CopyOnWriteArrayList<String>()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/api/v1/workenvs") { exchange ->
+            val bytes = if (exchange.requestMethod == "POST") {
+                val created = """{"id":"we-1","name":"Python","createdAt":100,"updatedAt":100,"kind":"HOST_SANDBOX","hostPath":""}"""
+                stored += created
+                created.toByteArray(Charsets.UTF_8)
+            } else {
+                "[${stored.joinToString(",")}]".toByteArray(Charsets.UTF_8)
+            }
+            exchange.responseHeaders.add("Content-Type", "application/json")
+            exchange.sendResponseHeaders(if (exchange.requestMethod == "POST") 201 else 200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        val client = RemoteHttpClient(
+            ServerNodeProfile(id = "we-node", name = "Node", baseUrl = "http://127.0.0.1:${server.address.port}"),
+        )
+        val stream = ServerEventStream(client, autoStart = false)
+        try {
+            val repo = RemoteWorkEnvRepository(client, stream)
+            assertEquals(emptyList(), withTimeout(2_000) { repo.workEnvs.first() })
+            repo.create("Python")
+            val updated = withTimeout(2_000) { repo.workEnvs.first { it.isNotEmpty() } }
+            assertEquals(listOf("we-1"), updated.map { it.id })
+        } finally {
+            stream.close()
+            server.stop(0)
+        }
+    }
 }

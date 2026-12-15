@@ -91,10 +91,21 @@ internal class RemoteLinuxEnvRepository(
 ) : LinuxEnvRepository {
     private val latestSnapshot = AtomicReference(LinuxEnvSnapshotDto())
     private val containerPaths = ConcurrentHashMap<String, String>()
+    @Volatile
+    private var unsupported: Boolean = false
 
     internal val snapshotFlow: RemoteCachedFlow<LinuxEnvSnapshotDto> =
         remoteObservedFlow(stream, InvalidateScopes.LINUX_ENV) {
-            val snap: LinuxEnvSnapshotDto = client.get("/linux-env")
+            val snap: LinuxEnvSnapshotDto = try {
+                client.get<LinuxEnvSnapshotDto>("/linux-env").also { unsupported = false }
+            } catch (e: RemoteApiException) {
+                if (e.statusCode == 501) {
+                    unsupported = true
+                    LinuxEnvSnapshotDto()
+                } else {
+                    throw e
+                }
+            }
             latestSnapshot.set(snap)
             snap
         }
@@ -108,19 +119,24 @@ internal class RemoteLinuxEnvRepository(
     override val installFailures: Flow<Map<String, String>> =
         snapshotFlow.map { it.installFailures }
 
-    override suspend fun install(envId: String, url: String): String? =
-        client.post<LinuxEnvActionRequestDto, LinuxEnvActionResponseDto>(
+    override suspend fun install(envId: String, url: String): String? {
+        containerPaths.remove(envId)
+        return client.post<LinuxEnvActionRequestDto, LinuxEnvActionResponseDto>(
             "/linux-env/${enc(envId)}/install",
             LinuxEnvActionRequestDto(url),
         ).error
+    }
 
-    override fun startInstall(envId: String, url: String): Boolean = runBlocking(Dispatchers.IO) {
-        runCatching {
-            client.post<LinuxEnvActionRequestDto, LinuxEnvActionResponseDto>(
-                "/linux-env/${enc(envId)}/start-install",
-                LinuxEnvActionRequestDto(url),
-            ).accepted
-        }.getOrDefault(false)
+    override fun startInstall(envId: String, url: String): Boolean {
+        containerPaths.remove(envId)
+        return runBlocking(Dispatchers.IO) {
+            runCatching {
+                client.post<LinuxEnvActionRequestDto, LinuxEnvActionResponseDto>(
+                    "/linux-env/${enc(envId)}/start-install",
+                    LinuxEnvActionRequestDto(url),
+                ).accepted
+            }.getOrDefault(false)
+        }
     }
 
     override fun clearInstallFailure(envId: String) {
@@ -129,14 +145,18 @@ internal class RemoteLinuxEnvRepository(
         }
     }
 
-    override suspend fun reinstall(envId: String, url: String): String? =
-        client.post<LinuxEnvActionRequestDto, LinuxEnvActionResponseDto>(
+    override suspend fun reinstall(envId: String, url: String): String? {
+        containerPaths.remove(envId)
+        return client.post<LinuxEnvActionRequestDto, LinuxEnvActionResponseDto>(
             "/linux-env/${enc(envId)}/reinstall",
             LinuxEnvActionRequestDto(url),
         ).error
+    }
 
-    override suspend fun uninstall(envId: String): String? =
-        client.delete<LinuxEnvActionResponseDto>("/linux-env/${enc(envId)}").error
+    override suspend fun uninstall(envId: String): String? {
+        containerPaths.remove(envId)
+        return client.delete<LinuxEnvActionResponseDto>("/linux-env/${enc(envId)}").error
+    }
 
     override suspend fun imageInfo(envId: String): RootfsImageInfo? =
         client.get<LinuxEnvActionResponseDto>("/linux-env/${enc(envId)}/image").imageInfo
@@ -144,12 +164,19 @@ internal class RemoteLinuxEnvRepository(
     override fun statusOf(envId: String): LinuxEnvStatus =
         latestSnapshot.get().statuses[envId] ?: LinuxEnvStatus.NotInstalled
 
-    override fun containerPath(envId: String): String =
-        containerPaths[envId] ?: runBlocking(Dispatchers.IO) {
-            runCatching {
+    override fun containerPath(envId: String): String {
+        if (unsupported) return ""
+        return containerPaths[envId] ?: runBlocking(Dispatchers.IO) {
+            try {
                 client.get<LinuxEnvActionResponseDto>("/linux-env/${enc(envId)}/path").path
-            }.getOrDefault("").also { if (it.isNotEmpty()) containerPaths[envId] = it }
+            } catch (e: RemoteApiException) {
+                if (e.statusCode == 501) unsupported = true
+                ""
+            } catch (_: Throwable) {
+                ""
+            }.also { if (it.isNotEmpty()) containerPaths[envId] = it }
         }
+    }
 }
 
 internal class RemoteDataBackupRepository(

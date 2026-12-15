@@ -71,17 +71,25 @@ internal class RemoteWorkEnvRepository(
     private val stream: ServerEventStream,
     diskSlot: SwrDiskSlot<List<WorkEnv>>? = null,
 ) : WorkEnvRepository {
-    override val workEnvs: Flow<List<WorkEnv>> =
+    private val workEnvsFlow: RemoteCachedFlow<List<WorkEnv>> =
         remoteObservedFlow(stream, InvalidateScopes.WORKENV, diskSlot = diskSlot) { client.get("/workenvs") }
+
+    override val workEnvs: Flow<List<WorkEnv>> = workEnvsFlow
     override suspend fun getById(id: String): WorkEnv? = client.getOrNull("/workenvs/${enc(id)}")
-    override suspend fun create(name: String): WorkEnv = client.post("/workenvs", NameDto(name))
+    override suspend fun create(name: String): WorkEnv =
+        client.post<NameDto, WorkEnv>("/workenvs", NameDto(name)).also { workEnvsFlow.refreshNow() }
     override suspend fun createHost(name: String, hostPath: String, directAccess: Boolean): WorkEnv =
-        client.post("/workenvs/host", CreateHostWorkEnvDto(name, hostPath, directAccess))
+        client.post<CreateHostWorkEnvDto, WorkEnv>(
+            "/workenvs/host",
+            CreateHostWorkEnvDto(name, hostPath, directAccess),
+        ).also { workEnvsFlow.refreshNow() }
     override suspend fun rename(id: String, name: String) {
         client.patch<NameDto, BoolResponseDto>("/workenvs/${enc(id)}/name", NameDto(name))
+        workEnvsFlow.refreshNow()
     }
     override suspend fun delete(id: String) {
         client.delete<BoolResponseDto>("/workenvs/${enc(id)}")
+        workEnvsFlow.refreshNow()
     }
     override suspend fun extension(id: String): WorkEnvExtension? = client.getOrNull("/workenvs/${enc(id)}/extension")
     override suspend fun setExtension(id: String, extension: WorkEnvExtension) {
