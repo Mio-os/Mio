@@ -348,7 +348,12 @@ fn build_signed_media(state: &AppState, reference: &str) -> SignedMediaUrlDto {
 
 async fn estimate_backup(State(state): State<Arc<AppState>>) -> Response {
     let data_dir = state.kernel.data_dir().to_path_buf();
-    match tokio::task::spawn_blocking(move || BackupEngine::estimate(&data_dir)).await {
+    let databases_dir = state.kernel.databases_dir().to_path_buf();
+    match tokio::task::spawn_blocking(move || {
+        BackupEngine::estimate_with_db_dir(&data_dir, &databases_dir)
+    })
+    .await
+    {
         Ok(est) => Json(est).into_response(),
         Err(e) => internal_error(e.to_string()),
     }
@@ -370,9 +375,10 @@ async fn export_backup(State(state): State<Arc<AppState>>) -> Response {
     state.kernel.reset_backup_cancel();
     let cancel = state.kernel.backup_cancel_flag();
     let data_dir = state.kernel.data_dir().to_path_buf();
+    let databases_dir = state.kernel.databases_dir().to_path_buf();
     let device = state.node_name.clone();
     match tokio::task::spawn_blocking(move || {
-        BackupEngine::export_cancellable(&data_dir, &device, &cancel)
+        BackupEngine::export_with_db_dir(&data_dir, &databases_dir, &device, &cancel)
     })
     .await
     {
@@ -397,8 +403,9 @@ async fn import_backup(State(state): State<Arc<AppState>>, body: Bytes) -> Respo
     state.kernel.reset_backup_cancel();
     let cancel = state.kernel.backup_cancel_flag();
     let target_dir = state.kernel.data_dir().to_path_buf();
+    let databases_dir = state.kernel.databases_dir().to_path_buf();
     match tokio::task::spawn_blocking(move || {
-        BackupEngine::import_cancellable(&body, &target_dir, &cancel)
+        BackupEngine::import_with_db_dir(&body, &target_dir, &databases_dir, &cancel)
     })
     .await
     {

@@ -68,8 +68,8 @@ impl CreationProfileStore {
         let videos_dir = root.join("videos");
         let _ = fs::create_dir_all(&videos_dir);
         let voice_profiles = db.list_voice_profiles().unwrap_or_default();
-        let image_profiles = load_image_profiles_from_db(&db);
-        let video_profiles = load_video_profiles_from_db(&db);
+        let image_profiles = load_image_profiles_from_db(&db, data_dir);
+        let video_profiles = load_video_profiles_from_db(&db, data_dir);
         let video_tasks = db.list_video_tasks().unwrap_or_default();
         Self {
             voice_profiles: Arc::new(Mutex::new(voice_profiles)),

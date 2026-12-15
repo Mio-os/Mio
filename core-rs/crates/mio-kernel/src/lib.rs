@@ -14,6 +14,7 @@ mod creation_profile_io;
 pub mod creation_profiles;
 pub mod creation_workers;
 pub mod job_goal_tools;
+mod kernel_accessors;
 mod kernel_ops;
 mod kernel_sessions;
 pub mod knowledge_ops;
@@ -58,7 +59,7 @@ use mio_knowledge::{
     register_knowledge_and_memory_tools_with_searcher, KnowledgeStore, MemoryStore,
 };
 use mio_llm::{LlmClient, LlmRetryConfig, WireLogObserver};
-use mio_model::{invalidate_scopes, RunViewDto, ServerEvent, TodoItem};
+use mio_model::{invalidate_scopes, RunViewDto, ServerEvent};
 use mio_plugin::PluginStore;
 use mio_session::SessionTraceStore;
 use mio_tools::{
@@ -69,7 +70,7 @@ use mio_tools::{
     WorkEnvStore, WorkspaceStore,
 };
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use tokio::sync::{broadcast, mpsc, Mutex as AsyncMutex};
 use uuid::Uuid;
@@ -80,6 +81,7 @@ type RoundAutoRx = Arc<Mutex<Option<mpsc::UnboundedReceiver<(String, String)>>>>
 #[derive(Clone)]
 pub struct AgentKernel {
     data_dir: PathBuf,
+    databases_dir: PathBuf,
     db: MioDb,
     llm: LlmClient,
     retry_config: LlmRetryConfig,
@@ -458,6 +460,7 @@ impl AgentKernel {
         let kernel_upgrader: agent_tools::KernelUpgrader = {
             let reg_w = reg_weak.clone();
             let u_data_dir = data_dir.clone();
+            let u_databases_dir = databases_dir.clone();
             let u_db = db.clone();
             let u_llm = llm.clone();
             let u_retry = retry_config.clone();
@@ -502,6 +505,7 @@ impl AgentKernel {
                 let tools = reg_w.get().and_then(Weak::upgrade)?;
                 Some(AgentKernel {
                     data_dir: u_data_dir.clone(),
+                    databases_dir: u_databases_dir.clone(),
                     db: u_db.clone(),
                     llm: u_llm.clone(),
                     retry_config: u_retry.clone(),
@@ -561,6 +565,7 @@ impl AgentKernel {
 
         Self {
             data_dir,
+            databases_dir,
             db,
             llm,
             retry_config,
@@ -603,196 +608,6 @@ impl AgentKernel {
             round_auto_tx,
             round_auto_rx,
         }
-    }
-
-    pub fn backup_cancel_flag(&self) -> Arc<std::sync::atomic::AtomicBool> {
-        self.backup_cancel.clone()
-    }
-
-    pub fn reset_backup_cancel(&self) {
-        self.backup_cancel.store(false, std::sync::atomic::Ordering::SeqCst);
-    }
-
-    pub fn cancel_backup(&self) {
-        self.backup_cancel.store(true, std::sync::atomic::Ordering::SeqCst);
-    }
-
-    pub fn data_dir(&self) -> &Path {
-        &self.data_dir
-    }
-
-    pub fn db(&self) -> &MioDb {
-        &self.db
-    }
-
-    pub fn processes(&self) -> &Arc<ProcessManager> {
-        &self.processes
-    }
-
-    pub fn interactions(&self) -> &Arc<InteractionHub> {
-        &self.interactions
-    }
-
-    pub fn tools(&self) -> &Arc<ToolRegistry> {
-        &self.tools
-    }
-
-    pub fn context_views(&self) -> &ContextViewStore {
-        &self.context_views
-    }
-
-    pub fn tool_spills(&self) -> &ToolOutputSpillStore {
-        &self.tool_spills
-    }
-
-    pub fn goals(&self) -> &GoalStore {
-        &self.goals
-    }
-
-    pub fn workspaces(&self) -> &Arc<WorkspaceStore> {
-        &self.workspaces
-    }
-
-    pub fn workenvs(&self) -> &Arc<WorkEnvStore> {
-        &self.workenvs
-    }
-
-    pub fn skills(&self) -> &Arc<SkillStore> {
-        &self.skills
-    }
-
-    /// 导出 4 合 1 统一渐进式技能目录（`local` + `plugin` + `mcp` SEP-2640 + `builtin` 25 工具组）。
-    pub fn unified_skill_catalog(&self) -> Vec<mio_model::UnifiedSkillItemDto> {
-        unified_skills::build_unified_skill_catalog(
-            &self.skills,
-            &self.plugins,
-            &self.mcp_runtime,
-            Some(&self.tools),
-        )
-    }
-
-    pub fn mcp(&self) -> &Arc<McpClient> {
-        &self.mcp
-    }
-
-    pub fn knowledge(&self) -> &KnowledgeStore {
-        &self.knowledge
-    }
-
-    pub fn knowledge_pipeline(&self) -> &KnowledgePipeline {
-        &self.knowledge_pipeline
-    }
-
-    pub fn memory(&self) -> &MemoryStore {
-        &self.memory
-    }
-
-    pub fn trace(&self) -> &SessionTraceStore {
-        &self.trace
-    }
-
-    pub fn subagents(&self) -> &SubagentManager {
-        &self.subagents
-    }
-
-    pub fn automations(&self) -> &AutomationStore {
-        &self.automations
-    }
-
-    pub fn media(&self) -> &MediaStore {
-        &self.media
-    }
-
-    pub fn r2_media(&self) -> &R2MediaStore {
-        &self.r2_media
-    }
-
-    pub fn creation(&self) -> &CreationService {
-        &self.creation
-    }
-
-    pub fn creation_profiles(&self) -> &CreationProfileStore {
-        &self.creation_profiles
-    }
-
-    pub fn mcp_runtime(&self) -> &McpRuntimeManager {
-        &self.mcp_runtime
-    }
-
-    pub fn plugins(&self) -> &Arc<PluginStore> {
-        &self.plugins
-    }
-
-    pub fn plugin_runtime(&self) -> &plugin_host::PluginRuntimeBundle { &self.plugin_runtime }
-    pub fn workspace_hooks(&self) -> &workspace_hooks::WorkspaceHooksManager { &self.plugin_runtime.workspace_hooks }
-    pub fn shadow_checkpoints(&self) -> Option<&mio_tools::ShadowGitCheckpointManager> {
-        self.plugin_runtime.shadow_checkpoints.as_ref()
-    }
-    pub fn reconcile_plugins(&self) { self.plugin_runtime.daemon.reconcile(); }
-    pub fn stop_plugin(&self, plugin_id: &str) { self.plugin_runtime.daemon.stop_plugin(plugin_id); }
-    pub fn restart_plugin(&self, plugin_id: &str) { self.plugin_runtime.daemon.restart_plugin(plugin_id); }
-
-    pub fn events_sender(&self) -> &broadcast::Sender<ServerEvent> {
-        &self.events_tx
-    }
-
-    pub fn tool_descriptions(&self) -> &ToolDescriptionStore {
-        &self.tool_descriptions
-    }
-
-    pub fn web_search(&self) -> &WebSearchStore {
-        &self.web_search
-    }
-
-    pub fn platform(&self) -> &PlatformAdapters {
-        &self.platform
-    }
-
-    pub fn hooks(&self) -> &AgentHookBus {
-        &self.hooks
-    }
-
-    pub fn user_profile(&self) -> &UserProfileStore {
-        &self.user_profile
-    }
-
-    pub fn tool_settings(&self) -> &ToolSettingsStore {
-        &self.tool_settings
-    }
-
-    pub fn attachments(&self) -> &AttachmentDocumentStore {
-        &self.attachments
-    }
-
-    pub fn llm(&self) -> &LlmClient {
-        &self.llm
-    }
-
-    pub fn subscribe_events(&self) -> broadcast::Receiver<ServerEvent> {
-        self.events_tx.subscribe()
-    }
-
-    pub fn todos(&self, session_id: &str) -> Vec<TodoItem> {
-        self.interactions.todos(session_id)
-    }
-
-    pub fn runs(&self) -> Vec<RunViewDto> {
-        self.runs
-            .lock()
-            .map(|m| m.values().cloned().collect())
-            .unwrap_or_default()
-    }
-
-    pub fn get_run(&self, run_id: &str) -> Option<RunViewDto> {
-        self.runs
-            .lock()
-            .ok()
-            .and_then(|m| m.get(run_id).cloned())
-            .or_else(|| self.db.get_run_terminal(run_id).ok().flatten())
-    }
-
-    pub fn next_run_id() -> String {
-        Uuid::new_v4().to_string()
     }
 }
 

@@ -131,10 +131,10 @@ fun repositoryCoreModule(
         LocalFileAesKeyCipher(File(p.noBackupDir, "keys/provider-api.key"))
     },
     imageProfileKeys: Scope.(RepositoryPaths) -> ImageProfileKeys = { p ->
-        ImageProfileKeys.fromFile(File(p.noBackupDir, "keys/advanced-image.key"))
+        ImageProfileKeys.fromFile(File(p.noBackupDir, "keys/advanced-image.key"), sharedCipher = getOrNull())
     },
     videoProfileKeys: Scope.(RepositoryPaths) -> VideoProfileKeys = { p ->
-        VideoProfileKeys.fromFile(File(p.noBackupDir, "keys/video-profile.key"))
+        VideoProfileKeys.fromFile(File(p.noBackupDir, "keys/video-profile.key"), sharedCipher = getOrNull())
     },
     locationSource: Scope.() -> CoarseLocationSource = { NoOpCoarseLocationSource },
     mediaContentReader: Scope.() -> MediaContentReader = { NoOpMediaContentReader },

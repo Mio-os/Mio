@@ -25,6 +25,13 @@ const BACKUP_DIRS: &[&str] = &[
     "avatars",
     "assistant_assets",
     "creation",
+    "comfy-workflows",
+    "comfy-image-jobs",
+    "videos",
+    "session-log",
+    "context-views",
+    "subagents",
+    "todo",
     "workenv",
     "workenvs",
     "attachments",
@@ -42,13 +49,24 @@ pub struct BackupEngine;
 impl BackupEngine {
     /// 导出前体积预估（对齐 `GET /api/v1/backup/estimate`）。
     pub fn estimate(data_dir: &Path) -> DataBackupEstimate {
+        Self::estimate_with_db_dir(data_dir, &data_dir.join("databases"))
+    }
+
+    /// 导出前体积预估（支持 Android `files/` 与同级 `databases/` 分离目录布局）。
+    pub fn estimate_with_db_dir(data_dir: &Path, databases_dir: &Path) -> DataBackupEstimate {
         let mut sections = Vec::new();
         let mut total_bytes = 0i64;
         for dir_name in BACKUP_DIRS {
-            let full = data_dir.join(dir_name);
             let mut files = Vec::new();
-            if full.is_dir() {
-                let _ = collect_files(data_dir, &full, &mut files);
+            if *dir_name == "databases" {
+                if databases_dir.is_dir() {
+                    let _ = collect_files_prefixed(databases_dir, databases_dir, "databases", &mut files);
+                }
+            } else {
+                let full = data_dir.join(dir_name);
+                if full.is_dir() {
+                    let _ = collect_files(data_dir, &full, &mut files);
+                }
             }
             let filtered: Vec<_> = files
                 .into_iter()
@@ -138,19 +156,35 @@ impl BackupEngine {
         device: &str,
         cancel: &AtomicBool,
     ) -> Result<(Vec<u8>, DataBackupManifest), String> {
+        Self::export_with_db_dir(data_dir, &data_dir.join("databases"), device, cancel)
+    }
+
+    /// 支持分离 `databases_dir`（Android `/data/user/0/<pkg>/databases`）的 ZIP v3 导出。
+    pub fn export_with_db_dir(
+        data_dir: &Path,
+        databases_dir: &Path,
+        device: &str,
+        cancel: &AtomicBool,
+    ) -> Result<(Vec<u8>, DataBackupManifest), String> {
         let mut section_groups: BTreeMap<String, Vec<(String, PathBuf)>> = BTreeMap::new();
         for dir_name in BACKUP_DIRS {
             if cancel.load(Ordering::Relaxed) {
                 return Err("备份导出已取消。".to_string());
             }
-            let full = data_dir.join(dir_name);
-            if full.is_dir() {
-                let mut collected = Vec::new();
-                collect_files(data_dir, &full, &mut collected)?;
-                collected.sort_by(|a, b| a.0.cmp(&b.0));
-                if !collected.is_empty() {
-                    section_groups.insert((*dir_name).to_string(), collected);
+            let mut collected = Vec::new();
+            if *dir_name == "databases" {
+                if databases_dir.is_dir() {
+                    collect_files_prefixed(databases_dir, databases_dir, "databases", &mut collected)?;
                 }
+            } else {
+                let full = data_dir.join(dir_name);
+                if full.is_dir() {
+                    collect_files(data_dir, &full, &mut collected)?;
+                }
+            }
+            collected.sort_by(|a, b| a.0.cmp(&b.0));
+            if !collected.is_empty() {
+                section_groups.insert((*dir_name).to_string(), collected);
             }
         }
         let mut top_cfg = Vec::new();
@@ -265,6 +299,16 @@ impl BackupEngine {
         target_dir: &Path,
         cancel: &AtomicBool,
     ) -> Result<DataBackupResult, String> {
+        Self::import_with_db_dir(zip_bytes, target_dir, &target_dir.join("databases"), cancel)
+    }
+
+    /// 支持分离 `databases_dir` 与 JVM ZIP 布局（`db/*.db`、`files/<section>/...`）的双向互通导入。
+    pub fn import_with_db_dir(
+        zip_bytes: &[u8],
+        target_dir: &Path,
+        databases_dir: &Path,
+        cancel: &AtomicBool,
+    ) -> Result<DataBackupResult, String> {
         let inspection = Self::inspect(zip_bytes)?;
         let expected_db_hashes: BTreeMap<String, String> = inspection
             .manifest
@@ -294,7 +338,8 @@ impl BackupEngine {
 
         let outcome = (|| -> Result<usize, String> {
             let mut staged_rel_paths: Vec<String> = Vec::new();
-            let mut section_entries: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
+            let mut section_entries: BTreeMap<String, Vec<(String, String, PathBuf)>> =
+                BTreeMap::new();
 
             for idx in 1..archive.len() {
                 if cancel.load(Ordering::Relaxed) {
@@ -307,13 +352,16 @@ impl BackupEngine {
                 }
                 let stage_dest = safe_join(&stage_dir, &raw_name)?;
                 // 同步校验目标路径合法性，提前拦截 Zip-Slip
-                let _ = safe_join(target_dir, &raw_name)?;
+                let _ = resolve_restore_destination(target_dir, databases_dir, &raw_name)?;
 
                 let mut buf = Vec::new();
                 entry.read_to_end(&mut buf).map_err(|e| e.to_string())?;
                 let file_sha = sha256_hex(&buf);
 
-                if let Some(fname) = raw_name.strip_prefix("databases/") {
+                if let Some(fname) = raw_name
+                    .strip_prefix("databases/")
+                    .or_else(|| raw_name.strip_prefix("db/"))
+                {
                     if !fname.contains('/') {
                         if let Some(want) = expected_db_hashes.get(fname) {
                             if !want.is_empty() && file_sha != *want {
@@ -330,39 +378,55 @@ impl BackupEngine {
                 }
                 fs::write(&stage_dest, &buf).map_err(|e| e.to_string())?;
 
-                if raw_name.starts_with("databases/") && raw_name.ends_with(".db") {
+                if (raw_name.starts_with("databases/") || raw_name.starts_with("db/"))
+                    && raw_name.ends_with(".db")
+                {
                     verify_sqlite_file(&stage_dest, &raw_name)?;
                 }
 
                 let sec_name = classify_backup_section(&raw_name);
-                section_entries
-                    .entry(sec_name)
-                    .or_default()
-                    .push((raw_name.clone(), file_sha));
+                section_entries.entry(sec_name).or_default().push((
+                    raw_name.clone(),
+                    file_sha,
+                    stage_dest,
+                ));
                 staged_rel_paths.push(raw_name);
             }
 
-            // 严格核验 manifest.sections 全部分段 SHA-256（防非数据库文件静默篡改或缺失）
+            // 严格核验 manifest.sections 全部分段 SHA-256（兼容 Rust 段哈希与 JVM SectionHasher 双算法）
             for (sec_name, want_sha) in &expected_section_hashes {
                 let Some(mut entries) = section_entries.remove(sec_name) else {
                     return Err(format!("备份分段缺失：{sec_name}"));
                 };
                 entries.sort_by(|a, b| a.0.cmp(&b.0));
-                let mut hasher = Sha256::new();
-                for (rel, fsha) in entries {
-                    hasher.update(rel.as_bytes());
-                    hasher.update(fsha.as_bytes());
+                let mut rust_hasher = Sha256::new();
+                for (rel, fsha, _) in &entries {
+                    rust_hasher.update(rel.as_bytes());
+                    rust_hasher.update(fsha.as_bytes());
                 }
-                let got = hex_lower(&hasher.finalize());
-                if got != *want_sha {
-                    return Err(format!("备份分段完整性校验失败（SHA-256 不匹配）：{sec_name}"));
+                let got_rust = hex_lower(&rust_hasher.finalize());
+                if got_rust != *want_sha {
+                    let mut jvm_hasher = Sha256::new();
+                    for (rel, _, staged_path) in &entries {
+                        let raw = fs::read(staged_path).map_err(|e| e.to_string())?;
+                        jvm_hasher.update(rel.as_bytes());
+                        jvm_hasher.update([0u8]);
+                        jvm_hasher.update((raw.len() as u64).to_be_bytes());
+                        jvm_hasher.update(&raw);
+                    }
+                    let got_jvm = hex_lower(&jvm_hasher.finalize());
+                    if got_jvm != *want_sha {
+                        return Err(format!(
+                            "备份分段完整性校验失败（SHA-256 不匹配）：{sec_name}"
+                        ));
+                    }
                 }
             }
 
             // 全量校验通过后才写入目标目录；替换 .db 时必须清理现存 -wal/-shm 防旧事务污染新库
             for rel in &staged_rel_paths {
                 let src = safe_join(&stage_dir, rel)?;
-                let dst = safe_join(target_dir, rel)?;
+                let dst = resolve_restore_destination(target_dir, databases_dir, rel)?;
                 if let Some(parent) = dst.parent() {
                     fs::create_dir_all(parent).map_err(|e| e.to_string())?;
                 }
@@ -388,12 +452,63 @@ impl BackupEngine {
 }
 
 fn classify_backup_section(rel: &str) -> String {
+    if rel.starts_with("db/") {
+        return "db".to_string();
+    }
+    if rel.starts_with("datastore/") {
+        return "datastore".to_string();
+    }
+    if rel.starts_with("shared_prefs/") {
+        return "shared_prefs".to_string();
+    }
+    if let Some(rest) = rel.strip_prefix("files/") {
+        if let Some((sub, _)) = rest.split_once('/') {
+            return format!("files/{sub}");
+        }
+    }
     if let Some((first, _)) = rel.split_once('/') {
         if BACKUP_DIRS.contains(&first) {
             return first.to_string();
         }
     }
     "config".to_string()
+}
+
+fn resolve_restore_destination(
+    target_dir: &Path,
+    databases_dir: &Path,
+    rel: &str,
+) -> Result<PathBuf, String> {
+    if let Some(rest) = rel.strip_prefix("databases/").or_else(|| rel.strip_prefix("db/")) {
+        return safe_join(databases_dir, rest);
+    }
+    if let Some(rest) = rel.strip_prefix("files/") {
+        return safe_join(target_dir, rest);
+    }
+    safe_join(target_dir, rel)
+}
+
+fn collect_files_prefixed(
+    base: &Path,
+    dir: &Path,
+    prefix: &str,
+    out: &mut Vec<(String, PathBuf)>,
+) -> Result<(), String> {
+    let rd = fs::read_dir(dir)
+        .map_err(|e| format!("读取备份目录 {} 失败：{e}", dir.display()))?;
+    for entry in rd {
+        let entry = entry.map_err(|e| format!("遍历备份目录 {} 失败：{e}", dir.display()))?;
+        let path = entry.path();
+        if path.is_dir() {
+            collect_files_prefixed(base, &path, prefix, out)?;
+        } else if path.is_file() {
+            if let Ok(rel) = path.strip_prefix(base) {
+                let norm = format!("{prefix}/{}", rel.to_string_lossy().replace('\\', "/"));
+                out.push((norm, path));
+            }
+        }
+    }
+    Ok(())
 }
 
 fn verify_sqlite_file(path: &Path, label: &str) -> Result<(), String> {
@@ -577,6 +692,44 @@ mod tests {
 
         drop(check_conn);
         drop(live_conn);
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn android_split_files_and_databases_dir_roundtrip() {
+        let base = std::env::temp_dir().join(format!("mio-backup-android-split-{}", now_epoch_ms()));
+        let files_dir = base.join("files");
+        let db_dir = base.join("databases");
+        fs::create_dir_all(files_dir.join("skills")).unwrap();
+        fs::create_dir_all(&db_dir).unwrap();
+        fs::write(files_dir.join("skills").join("hello.md"), "# Skill").unwrap();
+        let conn = rusqlite::Connection::open(db_dir.join("mio.db")).unwrap();
+        conn.execute_batch("CREATE TABLE t (x TEXT); INSERT INTO t VALUES ('ok');")
+            .unwrap();
+        drop(conn);
+
+        let est = BackupEngine::estimate_with_db_dir(&files_dir, &db_dir);
+        assert!(est.sections.iter().any(|s| s.name == "databases" && s.file_count == 1));
+        assert!(est.sections.iter().any(|s| s.name == "skills" && s.file_count == 1));
+
+        let (zip_bytes, manifest) =
+            BackupEngine::export_with_db_dir(&files_dir, &db_dir, "AndroidTest", &AtomicBool::new(false))
+                .unwrap();
+        assert_eq!(manifest.databases.len(), 1);
+        assert_eq!(manifest.databases[0].name, "mio.db");
+
+        let dst_files = base.join("restored_files");
+        let dst_dbs = base.join("restored_databases");
+        BackupEngine::import_with_db_dir(&zip_bytes, &dst_files, &dst_dbs, &AtomicBool::new(false))
+            .unwrap();
+        assert_eq!(
+            fs::read_to_string(dst_files.join("skills").join("hello.md")).unwrap(),
+            "# Skill"
+        );
+        let check = rusqlite::Connection::open(dst_dbs.join("mio.db")).unwrap();
+        let val: String = check.query_row("SELECT x FROM t", [], |r| r.get(0)).unwrap();
+        assert_eq!(val, "ok");
+        drop(check);
         let _ = fs::remove_dir_all(&base);
     }
 }
