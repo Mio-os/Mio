@@ -62,7 +62,10 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
   const activeWorkspaceId = effectiveCfg.workspaceId || chat.activeWorkspaceId || null;
   const hasSandboxCap = hasNodeCapability(serverInfo, "sandbox");
   const sandboxBackendLabel = formatSandboxBackendLabel(serverInfo?.sandboxBackend);
+  const sandboxReady = Boolean(serverInfo?.sandboxReady);
   const strictSandboxOn = effectiveCfg.sandboxMode === "strict";
+  const showSandboxControls =
+    hasSandboxCap || Boolean(serverInfo?.sandboxBackend) || strictSandboxOn;
   const selectedAssistantId = activeSession?.assistantId ?? effectiveCfg.defaultAssistantId ?? "";
   const selectedRegexIds = effectiveCfg.regexGroupIds ?? [];
   const chatModels = chat.models.filter((m) => m.type === "CHAT");
@@ -360,7 +363,7 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
       </CardGroup>
 
       <CardGroup title="安全沙箱与代码快照" variant="inset" bodyClassName="flex flex-col gap-3">
-        {hasSandboxCap && (
+        {showSandboxControls && (
           <>
             <FieldLabel label={`执行沙箱模式（${sandboxBackendLabel}）`}>
               <Select
@@ -394,6 +397,12 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
                   }
                   label="沙箱内允许联网"
                 />
+              </div>
+            )}
+
+            {strictSandboxOn && !sandboxReady && (
+              <div className="rounded-[10px] border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 py-2 text-[11.5px] text-[var(--mio-danger)]">
+                当前节点沙箱（{sandboxBackendLabel}）尚未就绪；严格模式下将按 Fail-Closed 拒绝执行 Shell 命令。
               </div>
             )}
           </>

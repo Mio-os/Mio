@@ -8,9 +8,10 @@ import {
   type StyleKitChrome,
 } from "@/designsystem";
 import { getShellCapabilities } from "@/api/capabilities";
-import { APP_ROUTES, getAppPageTitle } from "@/shell/routeRegistry";
+import { getAppPageTitle, getVisibleAppRoutes } from "@/shell/routeRegistry";
 import { computeWindowFluid, type WindowFluidMetrics } from "@/shell/useWindowTier";
 import type { AppPage } from "@/store/navStore";
+import { useNodeStore } from "@/store/nodeStore";
 import { isTauriDesktop, usePetStore } from "@/store/petStore";
 import { resolveEffectiveBgImage, usePreferencesStore } from "@/store/preferencesStore";
 import {
@@ -76,6 +77,10 @@ export function DesktopFolderFrame({
   children,
 }: ShellFrameProps) {
   const showWindowControls = getShellCapabilities().framelessWindow;
+  const serverInfo = useNodeStore((s) => s.serverInfo);
+  const visibleRoutes = getVisibleAppRoutes(serverInfo);
+  const visibleCountRef = useRef(visibleRoutes.length);
+  visibleCountRef.current = visibleRoutes.length;
   const [maximized, setMaximized] = useState(false);
   const hoverPrefetchTimerRef = useRef<number | null>(null);
   const petRunning = usePetStore((s) => s.running);
@@ -123,7 +128,7 @@ export function DesktopFolderFrame({
     const lr = leftEar.getBoundingClientRect();
     const rr = rightEar.getBoundingClientRect();
     const navPills: ClipPillRect[] = [];
-    for (let i = 0; i < APP_ROUTES.length; i++) {
+    for (let i = 0; i < visibleCountRef.current; i++) {
       const el = navPillRefs.current[i];
       if (!el) continue;
       const pr = el.getBoundingClientRect();
@@ -194,6 +199,7 @@ export function DesktopFolderFrame({
   }, [
     cw,
     activePage,
+    visibleRoutes.length,
     fluid.width,
     fluid.leftEarWidth,
     fluid.rightEarWidth,
@@ -391,7 +397,7 @@ export function DesktopFolderFrame({
               style={{ gap: `${fluid.navGap}px` }}
               className="flex items-center justify-center"
             >
-              {APP_ROUTES.map((route, idx) => {
+              {visibleRoutes.map((route, idx) => {
                 const { id, navLabel: label, labelWidthPx, icon, isCenterHome, tooltip } = route;
                 const Icon = AppIcons[icon];
                 const active = activePage === id;

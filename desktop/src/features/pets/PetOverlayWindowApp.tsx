@@ -85,8 +85,8 @@ export function PetOverlayWindowApp() {
     let disposed = false;
     let unlisten: (() => void) | null = null;
     void import("@tauri-apps/api/event")
-      .then(({ listen }) =>
-        listen<OverlaySyncPayload>("mio-pet-state", (ev) => {
+      .then(async ({ emit, listen }) => {
+        const fn = await listen<OverlaySyncPayload>("mio-pet-state", (ev) => {
           if (disposed) return;
           const p = ev.payload;
           if (p.packId) setPackId(p.packId);
@@ -101,14 +101,14 @@ export function PetOverlayWindowApp() {
               performance.now(),
             );
           }
-        }),
-      )
-      .then((fn) => {
+        });
         if (disposed) {
           fn();
           return;
         }
         unlisten = fn;
+        // 监听就绪后主动握手请求主窗补发最新状态，杜绝新建窗口漏接首帧
+        void emit("mio-pet-overlay-ready", {}).catch(() => {});
       })
       .catch(() => {});
 

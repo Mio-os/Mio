@@ -190,7 +190,8 @@ impl ApiKeyCipher {
         let mut key = [0u8; KEY_LEN];
         rand::rng().fill_bytes(&mut key);
         if let Some(ref dir) = st.key_dir {
-            let _ = fs::create_dir_all(dir);
+            fs::create_dir_all(dir)
+                .map_err(|e| format!("create cipher key dir failed: {e}"))?;
             let mut saved_protected = false;
             if let Some(ref prot) = st.protector {
                 if let Ok(blob) = prot.protect(&key) {
@@ -201,7 +202,8 @@ impl ApiKeyCipher {
             }
             if !saved_protected {
                 let raw_path = dir.join(RAW_KEY_FILE);
-                let _ = fs::write(&raw_path, key);
+                fs::write(&raw_path, key)
+                    .map_err(|e| format!("persist cipher key failed: {e}"))?;
                 #[cfg(unix)]
                 {
                     use std::os::unix::fs::PermissionsExt;
@@ -282,5 +284,15 @@ mod tests {
         assert_eq!(cipher.decrypt(&enc), "sk-android-shared");
         assert_eq!(cipher.decrypt("sk-plain"), "sk-plain");
         assert!(!dir.exists(), "direct field cipher must not create local key files");
+    }
+
+    #[test]
+    fn load_or_create_key_errors_when_key_cannot_be_persisted() {
+        let blocker = std::env::temp_dir().join(format!("mio-cipher-file-{}", uuid::Uuid::new_v4()));
+        fs::write(&blocker, b"not-a-directory").unwrap();
+        let cipher = ApiKeyCipher::open(blocker.clone(), None);
+        let res = cipher.try_encrypt("sk-should-fail");
+        assert!(res.is_err(), "must fail instead of returning ephemeral in-memory key");
+        let _ = fs::remove_file(&blocker);
     }
 }

@@ -53,6 +53,7 @@ export function BackgroundCenterPopover({
   const parentSessionId = viewedSubagent?.parentSessionId || sessionId;
 
   const [subagents, setSubagents] = useState<ChatSession[]>([]);
+  const [activeRunIds, setActiveRunIds] = useState<ReadonlySet<string>>(() => new Set());
   const [jobs, setJobs] = useState<BackgroundJobSnapshot[]>([]);
   const [automations, setAutomations] = useState<ActiveBackgroundRun[]>([]);
   const [checkpoints, setCheckpoints] = useState<WorkspaceCheckpoint[]>([]);
@@ -75,6 +76,7 @@ export function BackgroundCenterPopover({
     const seq = ++refreshSeqRef.current;
     if (!client) {
       setSubagents([]);
+      setActiveRunIds(new Set());
       setJobs([]);
       setAutomations([]);
       setCheckpoints([]);
@@ -84,8 +86,9 @@ export function BackgroundCenterPopover({
     }
     setLoading(true);
     const errors: string[] = [];
-    const [subsRes, jobsRes, autoRes, cpRes] = await Promise.allSettled([
+    const [subsRes, runsRes, jobsRes, autoRes, cpRes] = await Promise.allSettled([
       parentSessionId ? client.listSubagentSessions(parentSessionId) : Promise.resolve([]),
+      client.listRuns(),
       client.listBackgroundJobs(),
       client.listActiveAutomations(),
       parentSessionId ? client.listSessionCheckpoints(parentSessionId, 50) : Promise.resolve([]),
@@ -96,6 +99,15 @@ export function BackgroundCenterPopover({
       setSubagents(subsRes.value);
     } else {
       errors.push(`子代理：${subsRes.reason instanceof Error ? subsRes.reason.message : String(subsRes.reason)}`);
+    }
+
+    if (runsRes.status === "fulfilled") {
+      const nextIds = new Set<string>();
+      for (const r of runsRes.value) {
+        const st = String(r.state || "").toUpperCase();
+        if (st === "RUNNING" || st === "QUEUED") nextIds.add(r.sessionId);
+      }
+      setActiveRunIds(nextIds);
     }
 
     if (jobsRes.status === "fulfilled") {
@@ -128,7 +140,8 @@ export function BackgroundCenterPopover({
     void refresh();
   }, [refresh, backgroundRevision, open, dialog]);
 
-  const runningSubagents = subagents.filter((sub) => Boolean(generatingSessions[sub.id])).length;
+  const isSubRunning = (id: string) => Boolean(generatingSessions[id]) || activeRunIds.has(id);
+  const runningSubagents = subagents.filter((sub) => isSubRunning(sub.id)).length;
   const runningJobsList = jobs.filter((j) => j.state.toLowerCase() === "running");
   const finishedJobsList = jobs.filter((j) => j.state.toLowerCase() !== "running");
   const runningJobs = runningJobsList.length;
@@ -291,7 +304,7 @@ export function BackgroundCenterPopover({
           ) : (
             <div className="flex flex-col gap-1.5">
               {subagents.map((sub) => {
-                const running = Boolean(generatingSessions[sub.id]);
+                const running = isSubRunning(sub.id);
                 return (
                   <div
                     key={sub.id}

@@ -163,6 +163,23 @@ export class HttpTransport {
     return await resp.blob();
   }
 
+  async postJsonStream(
+    path: string,
+    body: unknown,
+    signal?: AbortSignal,
+  ): Promise<ReadableStream<Uint8Array> | null> {
+    const url = this.resolveUrl(path);
+    const resp = await fetch(url, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: this.headers(true, "application/json", "*/*"),
+      body: JSON.stringify(body),
+      signal,
+    });
+    if (!resp.ok || resp.status === 202) await this.throwHttpError(url, resp);
+    return resp.body;
+  }
+
   subscribeSse(
     path: string,
     onEvent: (env: ServerEventEnvelope) => void,

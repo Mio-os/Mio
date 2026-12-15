@@ -57,6 +57,10 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const lastSignalRef = useRef(createSignal);
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const filesRef = useRef(files);
+  filesRef.current = files;
 
   function scopeLabel(s: MemoryScope): string {
     if (s.type === "GLOBAL") return "全局记忆";
@@ -64,16 +68,23 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
     return ws ? `工作区 · ${ws.name}` : `工作区 · ${s.id.slice(0, 8)}`;
   }
 
-  async function reload(targetScope = scope, preferName?: string | null) {
+  async function reload(targetScope = scope, preferName?: string | null, preserveDirty = false) {
     if (!client) return;
     const [all, nonGlobal] = await Promise.all([
       client.listMemoryFiles(targetScope),
       client.listNonGlobalMemoryScopes(),
     ]);
     const list = all.filter((f) => f.category === category);
+    const curDraft = draftRef.current;
+    const prevFile =
+      curDraft && !curDraft.isNew ? filesRef.current.find((f) => f.name === curDraft.name) : null;
+    const isDirty = Boolean(
+      curDraft && (curDraft.isNew || (prevFile && curDraft.content !== prevFile.content)),
+    );
     setFiles(list);
     setExtraScopes(nonGlobal);
-    const targetName = preferName === undefined ? draft?.name : preferName;
+    if (preserveDirty && isDirty) return;
+    const targetName = preferName === undefined ? curDraft?.name : preferName;
     const matched = list.find((f) => f.name === targetName) ?? list[0] ?? null;
     setDraft(matched ? { name: matched.name, content: matched.content, isNew: false } : null);
   }
@@ -98,7 +109,7 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
 
   useEffect(() => {
     if (!client || scopeRev === 0) return;
-    reload(scope).catch((e) => setError(String(e)));
+    reload(scope, undefined, true).catch((e) => setError(String(e)));
   }, [scopeRev]);
 
   useEffect(() => {
@@ -118,9 +129,14 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
   async function handleSave() {
     if (!client || !draft || !draft.name.trim()) return;
     const name = draft.name.trim();
-    await client.writeMemoryFile(scope, category, name, draft.content);
-    await reload(scope, name);
-    setNotice(draft.isNew ? `已新建记忆：${name}` : "记忆已保存");
+    setError(null);
+    try {
+      await client.writeMemoryFile(scope, category, name, draft.content);
+      await reload(scope, name);
+      setNotice(draft.isNew ? `已新建记忆：${name}` : "记忆已保存");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
   }
 
   async function handleMove(index: number, delta: -1 | 1) {
@@ -311,6 +327,7 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
                           void client
                             .setMemoryPinned(scope, category, activeFile.name, !activeFile.pinned)
                             .then(() => reload(scope, activeFile.name))
+                            .catch((e) => setError(e instanceof Error ? e.message : String(e)))
                         }
                       >
                         {activeFile.pinned ? (
@@ -396,9 +413,14 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
           if (!client || !deleteFileTarget) return;
           const name = deleteFileTarget.name;
           setDeleteFileTarget(null);
-          await client.deleteMemoryFile(scope, category, name);
-          await reload(scope, null);
-          setNotice(`已删除记忆：${name}`);
+          setError(null);
+          try {
+            await client.deleteMemoryFile(scope, category, name);
+            await reload(scope, null);
+            setNotice(`已删除记忆：${name}`);
+          } catch (e) {
+            setError(e instanceof Error ? e.message : String(e));
+          }
         }}
       />
     </div>

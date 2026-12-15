@@ -280,6 +280,11 @@ export class HttpMioP1OpsClient {
   };
   synthesizeTts = (req: TtsSynthesizeRequest): Promise<Blob> =>
     this.http.postJsonBlob("/voice/tts/synthesize", req);
+  streamTtsPcm = (
+    req: TtsSynthesizeRequest,
+    signal?: AbortSignal,
+  ): Promise<ReadableStream<Uint8Array> | null> =>
+    this.http.postJsonStream("/voice/tts/stream-pcm", req, signal);
   listGeminiVoices = (profile: VoiceProfile): Promise<GeminiVoice[]> =>
     this.http.requestJson("POST", "/voice/gemini/list", { profile });
   replicateGeminiVoice = (

@@ -25,6 +25,40 @@ export function notifyNodeScopeReset(nextNodeId: string): void {
 
 const LAST_WS_PREFIX = "mio.desktop.lastWorkspaceId.v2:";
 const USER_PROFILE_PREFIX = "mio.desktop.user.profile.v2:";
+const PET_BINDING_PREFIX = "mio.desktop.petBinding.v1:";
+
+export interface NodePetBinding {
+  bindKind: "active" | "session" | "assistant";
+  bindId: string;
+}
+
+export function readNodePetBinding(nodeId: string): NodePetBinding | null {
+  if (!nodeId) return null;
+  try {
+    const raw = localStorage.getItem(`${PET_BINDING_PREFIX}${nodeId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<NodePetBinding>;
+    if (
+      parsed.bindKind === "active" ||
+      parsed.bindKind === "session" ||
+      parsed.bindKind === "assistant"
+    ) {
+      return { bindKind: parsed.bindKind, bindId: typeof parsed.bindId === "string" ? parsed.bindId : "" };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeNodePetBinding(nodeId: string, binding: NodePetBinding): void {
+  if (!nodeId) return;
+  try {
+    localStorage.setItem(`${PET_BINDING_PREFIX}${nodeId}`, JSON.stringify(binding));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export function readNodeLastWorkspaceId(nodeId: string): string | null {
   if (!nodeId) return null;
@@ -69,6 +103,7 @@ export function purgeNodeLocalViewState(nodeId: string): void {
   try {
     localStorage.removeItem(`${LAST_WS_PREFIX}${nodeId}`);
     localStorage.removeItem(`${USER_PROFILE_PREFIX}${nodeId}`);
+    localStorage.removeItem(`${PET_BINDING_PREFIX}${nodeId}`);
   } catch {
     // ignore storage errors
   }

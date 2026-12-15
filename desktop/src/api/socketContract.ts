@@ -209,6 +209,10 @@ export interface MioBackendClient {
   saveVoiceProfiles(profiles: VoiceProfile[]): Promise<void>;
   transcribeAsr(req: AsrTranscribeRequest): Promise<string>;
   synthesizeTts(req: TtsSynthesizeRequest): Promise<Blob>;
+  streamTtsPcm(
+    req: TtsSynthesizeRequest,
+    signal?: AbortSignal,
+  ): Promise<ReadableStream<Uint8Array> | null>;
   listGeminiVoices(profile: VoiceProfile): Promise<GeminiVoice[]>;
   replicateGeminiVoice(
     profile: VoiceProfile,
@@ -451,6 +455,7 @@ export interface MioBackendClient {
   getFlowSnapshot(sessionId?: string | null): Promise<FlowSnapshot | null>;
   subscribeFlowStream(sessionId: string | null, handlers: FlowStreamHandlers): () => void;
   listSubagentSessions(parentSessionId: string): Promise<ChatSession[]>;
+  listRuns(): Promise<Array<{ runId: string; sessionId: string; state: string }>>;
   listBackgroundJobs(): Promise<BackgroundJobSnapshot[]>;
   readBackgroundJobOutput(jobId: string): Promise<string>;
   cancelBackgroundJob(jobId: string): Promise<void>;

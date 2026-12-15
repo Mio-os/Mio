@@ -10,6 +10,7 @@ import {
   Surface,
 } from "@/designsystem";
 import { useNodeStore } from "@/store/nodeStore";
+import { useScopeRevision } from "@/store/pageCacheStore";
 
 interface WorkspaceHooksBannerProps {
   workspaceId: string | null;
@@ -26,6 +27,7 @@ export function WorkspaceHooksBanner({
   topOffsetClass = "top-[calc(var(--mio-top-bar-inset,54px)+10px)]",
 }: WorkspaceHooksBannerProps) {
   const client = useNodeStore((s) => s.client);
+  const workspaceRev = useScopeRevision("workspace");
   const [status, setStatus] = useState<WorkspaceHooksStatus | null>(null);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -46,7 +48,7 @@ export function WorkspaceHooksBanner({
 
   useEffect(() => {
     void loadHooks();
-  }, [loadHooks]);
+  }, [loadHooks, workspaceRev]);
 
   useEffect(() => {
     const onChanged = (ev: Event) => {

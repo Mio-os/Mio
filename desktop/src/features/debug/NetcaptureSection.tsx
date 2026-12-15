@@ -156,9 +156,18 @@ export function NetcaptureSection() {
                       size="sm"
                     />
                     <Button
-                      onClick={() => {
+                      onClick={async () => {
+                        let reqBody: string | null = reqBodies[selected.id] ?? null;
+                        if (!(selected.id in reqBodies)) {
+                          reqBody = await client
+                            .fetchNetworkRequestBody(selected.id)
+                            .catch(() => null);
+                          if (reqBody !== null) {
+                            setReqBodies((prev) => ({ ...prev, [selected.id]: reqBody! }));
+                          }
+                        }
                         const payload = JSON.stringify(
-                          { ...selected, requestBody: reqBodies[selected.id] ?? null },
+                          { ...selected, requestBody: reqBody },
                           null,
                           2,
                         );

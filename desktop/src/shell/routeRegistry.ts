@@ -1,4 +1,5 @@
-import type { NodeCapability } from "@/api/capabilities";
+import { hasNodeCapability, type NodeCapability } from "@/api/capabilities";
+import type { ServerInfoResponse } from "@/api/types";
 import type { AppIconName } from "@/designsystem";
 import type { AppPage, SettingsSectionId } from "@/store/navStore";
 
@@ -15,6 +16,7 @@ export interface AppRouteDescriptor {
   readonly labelWidthPx: number;
   readonly isCenterHome?: boolean;
   readonly tooltip?: string;
+  readonly requiredCapability?: NodeCapability;
 }
 
 export const APP_ROUTES: readonly AppRouteDescriptor[] = [
@@ -28,9 +30,23 @@ export const APP_ROUTES: readonly AppRouteDescriptor[] = [
     tooltip: "伙伴（左键打开 · 右键一键启停）",
   },
   { id: "home", navLabel: "主页", title: "主页", icon: "Home", labelWidthPx: 30, isCenterHome: true },
-  { id: "creation", navLabel: "创作库", title: "创作库", icon: "Creation", labelWidthPx: 44 },
+  {
+    id: "creation",
+    navLabel: "创作库",
+    title: "创作库",
+    icon: "Creation",
+    labelWidthPx: 44,
+    requiredCapability: "creation",
+  },
   { id: "settings", navLabel: "设置", title: "设置", icon: "Settings", labelWidthPx: 30 },
 ];
+
+export function getVisibleAppRoutes(serverInfo: ServerInfoResponse | null): readonly AppRouteDescriptor[] {
+  if (!serverInfo) return APP_ROUTES;
+  return APP_ROUTES.filter(
+    (r) => !r.requiredCapability || hasNodeCapability(serverInfo, r.requiredCapability),
+  );
+}
 
 const APP_ROUTE_MAP = new Map<AppPage, AppRouteDescriptor>(APP_ROUTES.map((r) => [r.id, r]));
 

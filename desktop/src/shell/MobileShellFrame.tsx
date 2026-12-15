@@ -1,7 +1,8 @@
 import type { CSSProperties } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { AppIcons, resolveGradientPreset, Surface, Z_CLASS } from "@/designsystem";
-import { APP_ROUTES, getAppPageTitle } from "@/shell/routeRegistry";
+import { getAppPageTitle, getVisibleAppRoutes } from "@/shell/routeRegistry";
+import { useNodeStore } from "@/store/nodeStore";
 import { usePetStore } from "@/store/petStore";
 import { resolveEffectiveBgImage, usePreferencesStore } from "@/store/preferencesStore";
 import { useThemeStore } from "@/store/themeStore";
@@ -24,6 +25,8 @@ export function MobileShellFrame({
   onLockSession,
   children,
 }: ShellFrameProps) {
+  const serverInfo = useNodeStore((s) => s.serverInfo);
+  const visibleRoutes = getVisibleAppRoutes(serverInfo);
   const petRunning = usePetStore((s) => s.running);
   const prefs = usePreferencesStore(
     useShallow((s) => ({
@@ -134,7 +137,7 @@ export function MobileShellFrame({
           radius="pill"
           className="flex w-full max-w-[420px] items-center justify-around gap-1 px-1.5 py-1.5"
         >
-          {APP_ROUTES.map(({ id, navLabel, icon }) => {
+          {visibleRoutes.map(({ id, navLabel, icon }) => {
             const Icon = AppIcons[icon];
             const active = activePage === id;
             return (

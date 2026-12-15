@@ -349,6 +349,7 @@ export function VideoProvidersSection({ createSignal }: VideoProvidersSectionPro
                   client={client}
                   baseUrl={draft.profile.baseUrl}
                   apiKey={draft.apiKey}
+                  video
                   title="ComfyUI 视频工作流 JSON"
                   placeholder='{"output":"9","parameters":[...]}'
                   value={comfyGraphJson}

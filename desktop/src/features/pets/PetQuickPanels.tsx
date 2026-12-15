@@ -1,7 +1,9 @@
 import { AppIcons, IconButton, Surface } from "@/designsystem";
 import { useEffect, useRef, useState } from "react";
+import { hasNodeCapability } from "@/api/capabilities";
 import type { MioBackendClient } from "@/api/mioClient";
 import { startVoiceRecording, type ActiveVoiceRecorder } from "@/shared";
+import { useNodeStore } from "@/store/nodeStore";
 import type { PetAgentMood } from "./core/petBehaviorEngine";
 import type { PetTaskSummary } from "./usePetAgentRuntime";
 
@@ -125,6 +127,8 @@ export function PetQuickInputPanel({
   onSend,
   onClose,
 }: PetQuickInputPanelProps) {
+  const serverInfo = useNodeStore((s) => s.serverInfo);
+  const voiceSupported = !serverInfo || hasNodeCapability(serverInfo, "voice");
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [recording, setRecording] = useState(false);
@@ -223,22 +227,24 @@ export function PetQuickInputPanel({
           className="h-8 min-w-0 flex-1 rounded-full border border-[var(--mio-border)] bg-[var(--mio-surface-container)]/75 px-3 text-[12px] text-[var(--mio-text)] outline-none placeholder:text-[var(--mio-text-muted)] focus:border-[var(--mio-accent)]"
         />
 
-        <IconButton
-          label={recording ? "结束录音并转写" : "语音输入"}
-          size="sm"
-          danger={recording}
-          disabled={sending || transcribing}
-          onClick={() => void toggleMic()}
-          className="rounded-full"
-        >
-          {transcribing ? (
-            <AppIcons.Loading className="h-3.5 w-3.5 animate-spin" />
-          ) : recording ? (
-            <AppIcons.MicOff className="h-3.5 w-3.5" />
-          ) : (
-            <AppIcons.Mic className="h-3.5 w-3.5" />
-          )}
-        </IconButton>
+        {voiceSupported && (
+          <IconButton
+            label={recording ? "结束录音并转写" : "语音输入"}
+            size="sm"
+            danger={recording}
+            disabled={sending || transcribing}
+            onClick={() => void toggleMic()}
+            className="rounded-full"
+          >
+            {transcribing ? (
+              <AppIcons.Loading className="h-3.5 w-3.5 animate-spin" />
+            ) : recording ? (
+              <AppIcons.MicOff className="h-3.5 w-3.5" />
+            ) : (
+              <AppIcons.Mic className="h-3.5 w-3.5" />
+            )}
+          </IconButton>
+        )}
 
         <button
           type="button"

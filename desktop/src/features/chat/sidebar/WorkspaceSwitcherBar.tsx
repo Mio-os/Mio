@@ -331,16 +331,27 @@ export function WorkspaceSwitcherBar({
                     {!isEditing && (
                       <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
                         {onUpdateWorkspaceAvatar && (
-                          <IconButton
-                            label={ws.avatar ? "更换或清除头像" : "设置工作区头像"}
-                            size="sm"
-                            onClick={() => {
-                              setAvatarTargetId(ws.id);
-                              avatarInputRef.current?.click();
-                            }}
-                          >
-                            <AppIcons.Image className="h-3.5 w-3.5" />
-                          </IconButton>
+                          <>
+                            <IconButton
+                              label={ws.avatar ? "更换头像" : "设置工作区头像"}
+                              size="sm"
+                              onClick={() => {
+                                setAvatarTargetId(ws.id);
+                                avatarInputRef.current?.click();
+                              }}
+                            >
+                              <AppIcons.Image className="h-3.5 w-3.5" />
+                            </IconButton>
+                            {ws.avatar && (
+                              <IconButton
+                                label="清除工作区头像"
+                                size="sm"
+                                onClick={() => onUpdateWorkspaceAvatar(ws.id, null)}
+                              >
+                                <AppIcons.Close className="h-3.5 w-3.5" />
+                              </IconButton>
+                            )}
+                          </>
                         )}
                         <IconButton
                           label="重命名工作区"

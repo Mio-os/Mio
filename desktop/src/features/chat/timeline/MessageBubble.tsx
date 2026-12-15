@@ -434,14 +434,29 @@ export const MessageBubble = memo(function MessageBubble({
                   </div>
                   {sources.length > 0 && (
                     <div className="flex flex-wrap gap-1.5">
-                      {sources.slice(0, 8).map((s, si) => (
-                        <span
-                          key={si}
-                          className="max-w-[220px] truncate rounded-full bg-[var(--mio-surface)] px-2 py-0.5 text-[11px] text-[var(--mio-text-muted)]"
-                        >
-                          {s.title || s.url || `来源 ${si + 1}`}
-                        </span>
-                      ))}
+                      {sources.slice(0, 8).map((s, si) => {
+                        const label = s.title || s.url || `来源 ${si + 1}`;
+                        const isLink = Boolean(s.url && /^https?:\/\//i.test(s.url));
+                        return isLink ? (
+                          <a
+                            key={si}
+                            href={s.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title={s.url}
+                            className="max-w-[220px] truncate rounded-full bg-[var(--mio-surface)] px-2 py-0.5 text-[11px] text-[var(--mio-accent)] underline-offset-2 hover:underline"
+                          >
+                            {label}
+                          </a>
+                        ) : (
+                          <span
+                            key={si}
+                            className="max-w-[220px] truncate rounded-full bg-[var(--mio-surface)] px-2 py-0.5 text-[11px] text-[var(--mio-text-muted)]"
+                          >
+                            {label}
+                          </span>
+                        );
+                      })}
                     </div>
                   )}
                 </Surface>

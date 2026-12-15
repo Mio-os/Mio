@@ -125,7 +125,7 @@ export const useCreationStore = create<CreationState>((set, get) => ({
   error: null,
 
   clearFeedback: () => set({ notice: null, error: null }),
-  invalidateProfiles: () => set({ hydratedAt: 0 }),
+  invalidateProfiles: () => set({ hydratedAt: 0, videoWorkflows: {} }),
 
   resetForNodeSwitch() {
     creationEpoch += 1;
