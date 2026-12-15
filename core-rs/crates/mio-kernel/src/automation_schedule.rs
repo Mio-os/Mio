@@ -1,0 +1,336 @@
+//! 自动化任务 Cron 解析、时区偏移、下次触发时间计算与绑定覆盖字段同步辅助模块。
+
+use chrono::{
+    DateTime, Datelike, Duration as ChronoDuration, FixedOffset, Local, TimeZone, Timelike,
+};
+use mio_model::{AutomationTask, AutomationTrigger};
+use std::collections::BTreeSet;
+
+/// 纯 Rust 5 段 Unix Cron 解析器（分/时/日/月/周，支持 `*`、`*/n`、`a-b`、`a-b/n`、逗号列表）。
+#[derive(Debug, Clone)]
+pub struct CronExpr {
+    minutes: BTreeSet<u32>,
+    hours: BTreeSet<u32>,
+    days: BTreeSet<u32>,
+    months: BTreeSet<u32>,
+    weekdays: BTreeSet<u32>,
+    either_day: bool,
+}
+
+impl CronExpr {
+    pub fn parse(expr: &str) -> Result<Self, String> {
+        let parts: Vec<&str> = expr.split_whitespace().collect();
+        if parts.len() != 5 {
+            return Err(format!("Cron 表达式必须是 5 段（分 时 日 月 周）：{expr}"));
+        }
+        Ok(Self {
+            minutes: parse_field(parts[0], 0, 59)?,
+            hours: parse_field(parts[1], 0, 23)?,
+            days: parse_field(parts[2], 1, 31)?,
+            months: parse_field(parts[3], 1, 12)?,
+            weekdays: parse_field(parts[4], 0, 7)?,
+            either_day: !parts[2].starts_with('*') && !parts[4].starts_with('*'),
+        })
+    }
+
+    pub fn next_match_ms(&self, from_ms: i64) -> Option<i64> {
+        self.next_match_ms_in_zone(from_ms, "")
+    }
+
+    pub fn next_match_ms_in_zone(&self, from_ms: i64, zone: &str) -> Option<i64> {
+        if let Some(offset) = parse_zone_offset(zone) {
+            return self.next_match_with_tz(from_ms, offset);
+        }
+        self.next_match_with_tz(from_ms, Local)
+    }
+
+    fn next_match_with_tz<Tz: TimeZone>(&self, from_ms: i64, tz: Tz) -> Option<i64> {
+        let base = tz.timestamp_millis_opt(from_ms).single()?;
+        let mut cursor: DateTime<Tz> =
+            base.with_second(0)?.with_nanosecond(0)? + ChronoDuration::minutes(1);
+
+        let max_iters = 4 * 366 * 24 * 60;
+        for _ in 0..max_iters {
+            if !self.months.contains(&cursor.month()) {
+                cursor += ChronoDuration::days(1);
+                cursor = cursor.with_hour(0)?.with_minute(0)?;
+                continue;
+            }
+            if !self.matches_day(&cursor) {
+                cursor += ChronoDuration::days(1);
+                cursor = cursor.with_hour(0)?.with_minute(0)?;
+                continue;
+            }
+            if !self.hours.contains(&cursor.hour()) {
+                cursor += ChronoDuration::hours(1);
+                cursor = cursor.with_minute(0)?;
+                continue;
+            }
+            if self.minutes.contains(&cursor.minute()) {
+                return Some(cursor.timestamp_millis());
+            }
+            cursor += ChronoDuration::minutes(1);
+        }
+        None
+    }
+
+    fn matches_day<Tz: TimeZone>(&self, dt: &DateTime<Tz>) -> bool {
+        let dom = self.days.contains(&dt.day());
+        let dow_num = dt.weekday().num_days_from_sunday();
+        let dow =
+            self.weekdays.contains(&dow_num) || (dow_num == 0 && self.weekdays.contains(&7));
+        if self.either_day {
+            dom || dow
+        } else {
+            dom && dow
+        }
+    }
+}
+
+fn parse_field(raw: &str, min: u32, max: u32) -> Result<BTreeSet<u32>, String> {
+    let mut set = BTreeSet::new();
+    for segment in raw.split(',') {
+        let seg = segment.trim();
+        let (range_part, step) = match seg.split_once('/') {
+            Some((lhs, rhs)) => {
+                let s: u32 = rhs
+                    .parse()
+                    .ok()
+                    .filter(|&v| v > 0)
+                    .ok_or_else(|| format!("非法 Cron 步长：{seg}"))?;
+                (lhs, s)
+            }
+            None => (seg, 1),
+        };
+        let (start, end) = if range_part == "*" {
+            (min, max)
+        } else if let Some((a, b)) = range_part.split_once('-') {
+            let sa: u32 = a.parse().map_err(|_| format!("非法 Cron 起始值：{seg}"))?;
+            let eb: u32 = b.parse().map_err(|_| format!("非法 Cron 结束值：{seg}"))?;
+            (sa, eb)
+        } else {
+            let v: u32 = range_part
+                .parse()
+                .map_err(|_| format!("非法 Cron 数值：{seg}"))?;
+            if seg.contains('/') {
+                (v, max)
+            } else {
+                (v, v)
+            }
+        };
+        if start < min || end > max || start > end {
+            return Err(format!("Cron 值越界 [{min}..{max}]：{seg}"));
+        }
+        let mut cur = start;
+        while cur <= end {
+            set.insert(cur);
+            match cur.checked_add(step) {
+                Some(next) => cur = next,
+                None => break,
+            }
+        }
+    }
+    if set.is_empty() {
+        return Err(format!("Cron 字段为空：{raw}"));
+    }
+    Ok(set)
+}
+
+pub(crate) fn compute_next_fire(task: &AutomationTask, from_ms: i64) -> Result<Option<i64>, String> {
+    if !task.enabled {
+        return Ok(None);
+    }
+    let mut earliest: Option<i64> = None;
+    for trigger in &task.triggers {
+        let cand = match trigger {
+            AutomationTrigger::At { instant } => (*instant > from_ms).then_some(*instant),
+            AutomationTrigger::After { delay_seconds } => {
+                let sec = (*delay_seconds).max(1);
+                Some(from_ms.saturating_add(sec.saturating_mul(1000)))
+            }
+            AutomationTrigger::Every { interval_seconds } => {
+                let sec = (*interval_seconds).max(10);
+                Some(from_ms.saturating_add(sec.saturating_mul(1000)))
+            }
+            AutomationTrigger::Cron { expression, zone } => {
+                let expr = CronExpr::parse(expression)?;
+                expr.next_match_ms_in_zone(from_ms, zone)
+            }
+            AutomationTrigger::Daily { time, zone } => {
+                let (h, m) = parse_hh_mm(time)
+                    .ok_or_else(|| format!("非法 Daily 时间格式（需 HH:MM）：{time}"))?;
+                let expr = CronExpr::parse(&format!("{m} {h} * * *"))?;
+                expr.next_match_ms_in_zone(from_ms, zone)
+            }
+            AutomationTrigger::Weekly {
+                time,
+                weekdays,
+                zone,
+            } => {
+                let (h, m) = parse_hh_mm(time)
+                    .ok_or_else(|| format!("非法 Weekly 时间格式（需 HH:MM）：{time}"))?;
+                if weekdays.is_empty() {
+                    return Err("Weekly 触发器必须至少指定一个星期（1..=7）".to_string());
+                }
+                for d in weekdays {
+                    if !(1..=7).contains(d) {
+                        return Err(format!("非法 Weekly 星期值（需 1..=7）：{d}"));
+                    }
+                }
+                // ISO 1=Mon..7=Sun -> Vixie 0=Sun..6=Sat
+                let days: Vec<String> = weekdays.iter().map(|d| (d % 7).to_string()).collect();
+                let expr = CronExpr::parse(&format!("{m} {h} * * {}", days.join(",")))?;
+                expr.next_match_ms_in_zone(from_ms, zone)
+            }
+            AutomationTrigger::Rounds { .. } => None,
+        };
+        if let Some(ts) = cand {
+            earliest = Some(earliest.map_or(ts, |e| e.min(ts)));
+        }
+    }
+    Ok(earliest)
+}
+
+pub(crate) fn parse_zone_offset(raw: &str) -> Option<FixedOffset> {
+    let t = raw.trim();
+    if t.is_empty() || t.eq_ignore_ascii_case("local") {
+        return None;
+    }
+    if matches!(
+        t.to_ascii_uppercase().as_str(),
+        "UTC" | "GMT" | "Z" | "ETC/UTC"
+    ) {
+        return FixedOffset::east_opt(0);
+    }
+    let normalized = t
+        .strip_prefix("UTC")
+        .or_else(|| t.strip_prefix("GMT"))
+        .or_else(|| t.strip_prefix("utc"))
+        .or_else(|| t.strip_prefix("gmt"))
+        .unwrap_or(t)
+        .trim();
+    if let Some(sign) = normalized
+        .bytes()
+        .next()
+        .filter(|&b| b == b'+' || b == b'-')
+    {
+        let rest = &normalized[1..];
+        let (h_str, m_str) = rest.split_once(':').unwrap_or((rest, "0"));
+        if let (Ok(h), Ok(m)) = (h_str.parse::<i32>(), m_str.parse::<i32>()) {
+            if h <= 14 && m < 60 {
+                let secs = h * 3600 + m * 60;
+                return if sign == b'+' {
+                    FixedOffset::east_opt(secs)
+                } else {
+                    FixedOffset::west_opt(secs)
+                };
+            }
+        }
+    }
+    // 常用 IANA 时区标准偏移映射（零重依赖）
+    let hours: Option<i32> = match t {
+        "Asia/Shanghai" | "Asia/Chongqing" | "Asia/Hong_Kong" | "Asia/Taipei"
+        | "Asia/Singapore" | "Asia/Macau" => Some(8 * 3600),
+        "Asia/Tokyo" | "Asia/Seoul" => Some(9 * 3600),
+        "Asia/Bangkok" | "Asia/Ho_Chi_Minh" | "Asia/Jakarta" => Some(7 * 3600),
+        "Asia/Kolkata" | "Asia/Calcutta" => Some(5 * 3600 + 1800),
+        "Asia/Dubai" => Some(4 * 3600),
+        "Europe/London" => Some(0),
+        "Europe/Berlin" | "Europe/Paris" | "Europe/Madrid" | "Europe/Rome" => Some(3600),
+        "Europe/Moscow" => Some(3 * 3600),
+        "America/New_York" | "America/Toronto" => Some(-5 * 3600),
+        "America/Chicago" => Some(-6 * 3600),
+        "America/Denver" => Some(-7 * 3600),
+        "America/Los_Angeles" | "America/Vancouver" => Some(-8 * 3600),
+        "Australia/Sydney" => Some(10 * 3600),
+        "Pacific/Auckland" => Some(12 * 3600),
+        _ => None,
+    };
+    hours.and_then(|s| {
+        if s >= 0 {
+            FixedOffset::east_opt(s)
+        } else {
+            FixedOffset::west_opt(-s)
+        }
+    })
+}
+
+pub(crate) fn normalize_binding_overrides(raw: &serde_json::Value) -> serde_json::Value {
+    if let Some(obj) = raw.as_object() {
+        if obj.len() == 1 {
+            if let Some(inner) = obj.get("fields").filter(|v| v.is_object()) {
+                return serde_json::json!({ "fields": inner.clone() });
+            }
+        }
+        return serde_json::json!({ "fields": serde_json::Value::Object(obj.clone()) });
+    }
+    serde_json::json!({ "fields": {} })
+}
+
+pub(crate) fn sync_task_fields_with_overrides(task: &mut AutomationTask) {
+    if let Some(fields) = task
+        .binding_overrides
+        .as_object_mut()
+        .and_then(|r| r.get_mut("fields"))
+        .and_then(serde_json::Value::as_object_mut)
+    {
+        if !task.model_id.trim().is_empty() {
+            fields
+                .entry("chatModelId".to_string())
+                .or_insert_with(|| serde_json::json!(task.model_id.trim()));
+        } else if let Some(v) = fields.get("chatModelId").and_then(|v| v.as_str()) {
+            task.model_id = v.to_string();
+        }
+        if !task.preset_id.trim().is_empty() {
+            fields
+                .entry("presetId".to_string())
+                .or_insert_with(|| serde_json::json!(task.preset_id.trim()));
+        } else if let Some(v) = fields.get("presetId").and_then(|v| v.as_str()) {
+            task.preset_id = v.to_string();
+        }
+        if !task.tool_groups.is_empty() {
+            fields
+                .entry("localTools".to_string())
+                .or_insert_with(|| serde_json::json!(task.tool_groups));
+        } else if let Some(arr) = fields.get("localTools") {
+            if let Ok(list) = serde_json::from_value::<Vec<String>>(arr.clone()) {
+                task.tool_groups = list;
+            }
+        }
+    }
+}
+
+pub(crate) fn sync_overrides_to_task_fields(task: &mut AutomationTask, key: &str) {
+    let field_val = task
+        .binding_overrides
+        .get("fields")
+        .and_then(|v| v.as_object())
+        .and_then(|m| m.get(key));
+    match key {
+        "chatModelId" => {
+            task.model_id = field_val
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+        }
+        "presetId" => {
+            task.preset_id = field_val
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+        }
+        "localTools" => {
+            task.tool_groups = field_val
+                .and_then(|v| serde_json::from_value::<Vec<String>>(v.clone()).ok())
+                .unwrap_or_default();
+        }
+        _ => {}
+    }
+}
+
+fn parse_hh_mm(raw: &str) -> Option<(u32, u32)> {
+    let (h, m) = raw.trim().split_once(':')?;
+    let hh: u32 = h.trim().parse().ok()?;
+    let mm: u32 = m.trim().parse().ok()?;
+    (hh <= 23 && mm <= 59).then_some((hh, mm))
+}

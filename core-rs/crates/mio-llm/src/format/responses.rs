@@ -55,6 +55,9 @@ impl ChatStreamFormat for OpenAiResponsesFormat {
                 })
             }));
             body.insert("tools".into(), Value::Array(tools));
+            if request.disable_tool_calls {
+                body.insert("tool_choice".into(), Value::String("none".into()));
+            }
         }
 
         let videos_map = crate::util::encode_videos_for_format(

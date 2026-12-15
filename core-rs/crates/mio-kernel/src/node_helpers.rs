@@ -189,6 +189,7 @@ pub async fn test_provider_connection(
         extra_headers: BTreeMap::new(),
         video_input_format: None,
         native_web_search: None,
+        disable_tool_calls: false,
     };
     let cancel = CancellationToken::new();
     let cancel_child = cancel.clone();

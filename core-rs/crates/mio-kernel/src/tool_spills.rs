@@ -154,7 +154,7 @@ impl ToolOutputSpillStore {
         let chars: Vec<char> = raw.chars().collect();
         let total_chars = chars.len();
         let total_lines = raw.lines().count();
-        let (start, end) = if let Some(tail) = tail_chars {
+        let (start, end) = if let Some(tail) = tail_chars.filter(|&v| v > 0) {
             let s = total_chars.saturating_sub(tail);
             (s, total_chars)
         } else {
@@ -246,6 +246,7 @@ impl Tool for ReadToolOutputTool {
         let tail = args
             .get("tail_chars")
             .and_then(Value::as_u64)
+            .filter(|&v| v > 0)
             .map(|v| v.clamp(1, MAX_READ_LIMIT as u64) as usize);
 
         let Some(slice) = self
@@ -320,6 +321,37 @@ mod tests {
             .filter_map(|e| e.metadata().ok().map(|m| m.len()))
             .sum();
         assert!(total_bytes <= 120_000, "global LRU cap exceeded: {total_bytes}");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn read_tool_output_tail_chars_zero_falls_back_to_forward_offset_read() {
+        let root = std::env::temp_dir().join(format!("mio-spill-tail0-{}", Uuid::new_v4()));
+        let store = ToolOutputSpillStore::open(&root);
+        let payload = format!("HEADER_START_1234567890{}TAIL_END", "x".repeat(33_000));
+        let (spill_id, _) = store.maybe_spill("s1", "shell", &payload).expect("should spill");
+
+        // 直接调用 store.read(..., Some(0)) 应视同未开启尾读，从 offset=0 顺序读取
+        let slice = store.read("s1", &spill_id, 0, 23, Some(0)).expect("readable");
+        assert_eq!(slice.offset_chars, 0);
+        assert_eq!(slice.content, "HEADER_START_1234567890");
+
+        // 经工具入口传 tail_chars=0 也必须按正向 offset=0, limit=23 返回头部，而非返回末尾 1 字符
+        let tool = ReadToolOutputTool { spills: store };
+        let args = json!({
+            "spill_id": spill_id,
+            "offset": 0,
+            "limit": 23,
+            "tail_chars": 0
+        });
+        let ctx = ToolCallContext {
+            session_id: "s1".into(),
+            ..ToolCallContext::default()
+        };
+        let res = tool.invoke(args.as_object().unwrap(), &ctx).await;
+        assert!(!res.is_error, "unexpected error: {}", res.text);
+        assert!(res.text.contains("chars 0..23"), "got: {}", res.text);
+        assert!(res.text.contains("HEADER_START_1234567890"), "got: {}", res.text);
         let _ = fs::remove_dir_all(&root);
     }
 }

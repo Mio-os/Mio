@@ -92,6 +92,7 @@ pub async fn run_llm_complete(kernel: &AgentKernel, input: &Value) -> Result<Val
         extra_headers: BTreeMap::new(),
         video_input_format: None,
         native_web_search: None,
+        disable_tool_calls: false,
     };
 
     let cancel = CancellationToken::new();
@@ -197,6 +198,7 @@ pub async fn run_isolated_agent_task(
                 extra_headers: BTreeMap::new(),
                 video_input_format: None,
                 native_web_search: None,
+                disable_tool_calls: false,
             };
             let mut rx = kernel
                 .llm()

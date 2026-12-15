@@ -221,9 +221,11 @@ class DualCoreSqlitePingPongTest {
             proc.destroyForcibly()
             proc.waitFor(2, TimeUnit.SECONDS)
         }
-        // Windows TerminateProcess 后内核句柄释放存在数毫秒异步窗口：主动探测 mio.db / -wal 独占锁释放，彻底消除 WAL 截断竞态
+        // Windows TerminateProcess 后内核句柄释放与杀毒扫描存在短暂异步窗口：
+        // 先等待文件句柄解锁，再用单连接完成一次 WAL 恢复检查点（重试瞬态 Windows SQLITE_IOERR_TRUNCATE=1546），
+        // 避免 Room 连接池首次 configureJournalMode 撞上残余 -wal/-shm 截断竞态。
         val targets = listOf(dbFile, File("${dbFile.absolutePath}-wal"), File("${dbFile.absolutePath}-shm"))
-        val deadline = System.currentTimeMillis() + 3_000L
+        val deadline = System.currentTimeMillis() + 5_000L
         while (System.currentTimeMillis() < deadline) {
             val allFree = targets.all { f ->
                 if (!f.exists()) true
@@ -236,7 +238,30 @@ class DualCoreSqlitePingPongTest {
                 }.getOrDefault(false)
             }
             if (allFree) break
-            Thread.sleep(25)
+            Thread.sleep(50)
+        }
+        if (dbFile.isFile) {
+            val driver = BundledSQLiteDriver()
+            var lastErr: Throwable? = null
+            for (attempt in 1..15) {
+                val ok = runCatching {
+                    val conn = driver.open(dbFile.absolutePath)
+                    try {
+                        conn.prepare("PRAGMA busy_timeout = 5000").use { it.step() }
+                        conn.prepare("PRAGMA wal_checkpoint(TRUNCATE)").use { it.step() }
+                    } finally {
+                        conn.close()
+                    }
+                }.onFailure { lastErr = it }.isSuccess
+                if (ok) {
+                    lastErr = null
+                    break
+                }
+                Thread.sleep(100L * attempt.coerceAtMost(5))
+            }
+            lastErr?.let { err ->
+                throw IllegalStateException("停服后 WAL 检查点恢复失败: ${err.message}", err)
+            }
         }
     }
 

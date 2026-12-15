@@ -127,13 +127,40 @@ class RustServerWireContractTest {
         if (this::mioClient.isInitialized) {
             runCatching { mioClient.close() }
         }
+        if (this::httpClient.isInitialized) {
+            runCatching { httpClient.connectionPool.evictAll() }
+        }
         serverProcess?.let { proc ->
+            proc.descendants().forEach { runCatching { it.destroyForcibly() } }
             proc.destroy()
             if (!proc.waitFor(3, TimeUnit.SECONDS)) {
                 proc.destroyForcibly()
+                proc.waitFor(5, TimeUnit.SECONDS)
             }
         }
         serverProcess = null
+        // Windows 下等待 OS 释放已终止子进程持有的 SQLite/WAL 句柄，避免 JUnit @TempDir 清理竞态失败
+        if (this::dataDir.isInitialized) {
+            val dbFiles = listOf(
+                File(dataDir, "databases/mio.db"),
+                File(dataDir, "databases/mio.db-wal"),
+                File(dataDir, "databases/mio.db-shm"),
+            )
+            val deadline = System.currentTimeMillis() + 3_000L
+            while (System.currentTimeMillis() < deadline) {
+                val allFree = dbFiles.all { f ->
+                    !f.exists() || runCatching {
+                        java.io.RandomAccessFile(f, "rw").use { raf ->
+                            val lock = raf.channel.tryLock() ?: return@use false
+                            lock.release()
+                            true
+                        }
+                    }.getOrDefault(false)
+                }
+                if (allFree) break
+                Thread.sleep(25)
+            }
+        }
     }
 
     @Test

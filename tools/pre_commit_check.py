@@ -42,6 +42,8 @@ def check_forbidden_paths(files: list[str], errors: list[str]) -> None:
             errors.append(f"pre-commit: 严禁将密钥目录 `{rel}` 提交入库！")
         if "__pycache__/" in rel or rel.endswith(".pyc"):
             errors.append(f"pre-commit: 禁止将 Python 字节码缓存 `{rel}` 提交入库")
+        if rel.endswith(".tsbuildinfo"):
+            errors.append(f"pre-commit: 禁止将 TypeScript 增量构建缓存 `{rel}` 提交入库")
 
 
 def check_staged_line_limits(files: list[str], errors: list[str]) -> None:

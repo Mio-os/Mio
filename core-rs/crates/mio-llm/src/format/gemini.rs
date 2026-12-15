@@ -73,11 +73,18 @@ impl ChatStreamFormat for GeminiFormat {
             }
             body.insert("tools".into(), Value::Array(tools_arr));
         }
+        let mut tool_cfg = Map::new();
         if use_search && has_tools {
-            body.insert(
-                "toolConfig".into(),
-                json!({ "includeServerSideToolInvocations": true }),
+            tool_cfg.insert("includeServerSideToolInvocations".into(), json!(true));
+        }
+        if request.disable_tool_calls && (use_search || has_tools) {
+            tool_cfg.insert(
+                "functionCallingConfig".into(),
+                json!({ "mode": "NONE" }),
             );
+        }
+        if !tool_cfg.is_empty() {
+            body.insert("toolConfig".into(), Value::Object(tool_cfg));
         }
 
         let is_gemini3_plus = is_gemini_3_or_newer(&request.model_id);

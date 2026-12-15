@@ -527,6 +527,7 @@ fn build_summary_request(
         extra_headers: BTreeMap::new(),
         video_input_format: None,
         native_web_search: None,
+        disable_tool_calls: false,
     }
 }
 

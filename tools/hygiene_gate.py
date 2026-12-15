@@ -5,9 +5,11 @@ Prevents recurring small detail regressions across Rust & Kotlin:
   H1. Kotlin `runCatching { ... }.onSuccess { ... }` without `.onFailure` / `.getOr*` / `.exceptionOrNull()`
       or explicit `// best-effort:` rationale (prevents silent error swallowing).
   H2. Kotlin typed empty `catch (x: Type) {}` with neither handling nor rationale comment.
-  H3. Rust `core-rs/crates/` production `.stderr(Stdio::null())` dropping subprocess crash diagnostics.
+  H3. Rust `core-rs/crates/` & `core-rs/platforms/` production `.stderr(Stdio::null())` dropping
+      subprocess crash diagnostics (unless marked `// best-effort: <reason>`).
   H4. Android `feature/**/*ViewModel.kt` combining Repository flows into `loaded = false` skeleton state
-      without `.catch` / `.onStart` / resilient fallback.
+      must guard each auxiliary Repository flow per `combine(...)` block with `.catch` / `.onStart` /
+      resilient fallback (or `// combine-guarded: <reason>`).
 """
 
 from __future__ import annotations
@@ -169,42 +171,249 @@ def _check_kotlin_empty_catch(rel: str, text: str, errors: list[str]) -> None:
         )
 
 
-def _check_rust_stderr_null(root: Path, errors: list[str]) -> None:
-    crates_dir = root / "core-rs" / "crates"
-    if not crates_dir.is_dir():
-        return
-    for p in sorted(crates_dir.rglob("*.rs")):
-        if "target" in p.parts or "tests" in p.parts:
+RUST_TEST_MOD_RE = re.compile(r"#\[cfg\((?:test|all\([^)]*\btest\b[^)]*\))\)\]")
+REPO_PARAM_RE = re.compile(
+    r"\b(?:private\s+|internal\s+)?(?:val\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(?:[A-Za-z0-9_.]*\.)?[A-Za-z0-9_]*Repository\b"
+)
+LOCAL_FLOW_VAL_RE = re.compile(
+    r"\b(?:private\s+)?val\s+([A-Za-z_][A-Za-z0-9_]*)(?:\s*:[^=\n]+)?\s*=\s*(.+?)(?=\n\s*(?:private\s+|internal\s+|override\s+|val\s+|var\s+|fun\s+|init\b|\}))",
+    re.S,
+)
+
+
+def _find_matching_delim(text: str, open_pos: int, open_ch: str, close_ch: str) -> int:
+    depth = 0
+    in_str: str | None = None
+    in_line_comment = False
+    in_block_comment = False
+    i = open_pos
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        nxt = text[i + 1] if i + 1 < n else ""
+        if in_line_comment:
+            if ch == "\n":
+                in_line_comment = False
+            i += 1
             continue
-        raw = p.read_text(encoding="utf-8")
-        prod = raw.split("#[cfg(test)]", 1)[0]
-        rel = p.relative_to(root).as_posix()
-        for m in RS_STDERR_NULL_RE.finditer(prod):
-            line_start = prod.rfind("\n", 0, m.start()) + 1
-            line_end = prod.find("\n", m.end())
-            line = prod[line_start : (line_end if line_end >= 0 else len(prod))]
-            if "best-effort:" in line:
+        if in_block_comment:
+            if ch == "*" and nxt == "/":
+                in_block_comment = False
+                i += 2
                 continue
-            ln = prod[: m.start()].count("\n") + 1
-            errors.append(
-                f"hygieneGate[H3]: {rel}:{ln} 核心 crate 禁止 `.stderr(Stdio::null())` 丢弃子进程错误输出（请捕获有界 stderr 附入诊断）"
-            )
+            i += 1
+            continue
+        if in_str:
+            if ch == "\\":
+                i += 2
+                continue
+            if ch == in_str:
+                in_str = None
+            i += 1
+            continue
+        if ch == "/" and nxt == "/":
+            in_line_comment = True
+            i += 2
+            continue
+        if ch == "/" and nxt == "*":
+            in_block_comment = True
+            i += 2
+            continue
+        if ch in ('"', "'"):
+            in_str = ch
+            i += 1
+            continue
+        if ch == open_ch:
+            depth += 1
+        elif ch == close_ch:
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    return -1
+
+
+def _split_top_level_args(arg_text: str) -> list[str]:
+    parts: list[str] = []
+    cur_start = 0
+    p_depth = b_depth = s_depth = 0
+    in_str: str | None = None
+    in_line = False
+    in_blk = False
+    i = 0
+    n = len(arg_text)
+    while i < n:
+        ch = arg_text[i]
+        nxt = arg_text[i + 1] if i + 1 < n else ""
+        if in_line:
+            if ch == "\n":
+                in_line = False
+            i += 1
+            continue
+        if in_blk:
+            if ch == "*" and nxt == "/":
+                in_blk = False
+                i += 2
+                continue
+            i += 1
+            continue
+        if in_str:
+            if ch == "\\":
+                i += 2
+                continue
+            if ch == in_str:
+                in_str = None
+            i += 1
+            continue
+        if ch == "/" and nxt == "/":
+            in_line = True
+            i += 2
+            continue
+        if ch == "/" and nxt == "*":
+            in_blk = True
+            i += 2
+            continue
+        if ch in ('"', "'"):
+            in_str = ch
+            i += 1
+            continue
+        if ch == "(":
+            p_depth += 1
+        elif ch == ")":
+            p_depth -= 1
+        elif ch == "{":
+            b_depth += 1
+        elif ch == "}":
+            b_depth -= 1
+        elif ch == "[":
+            s_depth += 1
+        elif ch == "]":
+            s_depth -= 1
+        elif ch == "," and p_depth == 0 and b_depth == 0 and s_depth == 0:
+            part = arg_text[cur_start:i].strip()
+            if part:
+                parts.append(part)
+            cur_start = i + 1
+        i += 1
+    tail = arg_text[cur_start:].strip()
+    if tail:
+        parts.append(tail)
+    return parts
+
+
+def _check_rust_stderr_null(root: Path, errors: list[str]) -> None:
+    for sub in ("crates", "platforms"):
+        scan_dir = root / "core-rs" / sub
+        if not scan_dir.is_dir():
+            continue
+        for p in sorted(scan_dir.rglob("*.rs")):
+            if "target" in p.parts or "tests" in p.parts:
+                continue
+            raw = p.read_text(encoding="utf-8")
+            prod = RUST_TEST_MOD_RE.split(raw, maxsplit=1)[0]
+            rel = p.relative_to(root).as_posix()
+            for m in RS_STDERR_NULL_RE.finditer(prod):
+                line_start = prod.rfind("\n", 0, m.start()) + 1
+                line_end = prod.find("\n", m.end())
+                line = prod[line_start : (line_end if line_end >= 0 else len(prod))]
+                if "best-effort:" in line:
+                    continue
+                ln = prod[: m.start()].count("\n") + 1
+                errors.append(
+                    f"hygieneGate[H3]: {rel}:{ln} 禁止 `.stderr(Stdio::null())` 丢弃子进程错误输出（请捕获有界 stderr 附入诊断；确属尽力而为清理请标注 `// best-effort: <原因>`）"
+                )
+
+
+def _has_flow_guard(snippet: str) -> bool:
+    return (
+        ".onStart" in snippet
+        or ".catch" in snippet
+        or "resilient" in snippet.lower()
+        or "combine-guarded:" in snippet
+    )
 
 
 def _check_viewmodel_skeleton_combine(rel: str, text: str, errors: list[str]) -> None:
     if not (rel.startswith("feature/") and rel.endswith("ViewModel.kt")):
         return
-    if "combine(" in text and "loaded = false" in text and re.search(r"\b\w*Repo\.", text):
-        has_guard = (
-            ".onStart" in text
-            or ".catch" in text
-            or "resilient" in text.lower()
-            or "combine-guarded:" in text
-        )
-        if not has_guard:
+    if "loaded = false" not in text or "combine(" not in text:
+        return
+
+    repo_names = set(REPO_PARAM_RE.findall(text))
+    # Also include any explicit `*Repo` / `*Repository` identifier referenced via dot access.
+    repo_names.update(re.findall(r"\b(\w*(?:Repo|Repository))\s*\??\.", text))
+    if not repo_names:
+        return
+    repo_access_re = re.compile(
+        r"\b(?:" + "|".join(re.escape(n) for n in sorted(repo_names)) + r")\s*\??\."
+    )
+
+    # Map local flow val names to their initializer expressions so `combine(a, containerStatuses)` resolves.
+    local_vals: dict[str, str] = {}
+    for m in LOCAL_FLOW_VAL_RE.finditer(text):
+        val_name, init_expr = m.group(1), m.group(2)
+        if val_name not in ("uiState",):
+            local_vals[val_name] = init_expr
+
+    # Inspect every `combine(...)` invocation individually rather than file-wide keyword matching.
+    for m in re.finditer(r"\bcombine\s*\(", text):
+        open_paren = m.end() - 1
+        close_paren = _find_matching_delim(text, open_paren, "(", ")")
+        if close_paren < 0:
+            continue
+        arg_slice = text[open_paren + 1 : close_paren]
+        args = _split_top_level_args(arg_slice)
+        # Skip outer aggregator `combine(combine(...), combine(...))` whose direct children are nested combines.
+        unguarded_flows: list[str] = []
+        guarded_count = 0
+        for arg in args:
+            # Skip transform function references like `::Pair` / `::Triple` or nested `combine(...)`.
+            if arg.startswith("::") or re.match(r"^combine\s*\(", arg):
+                continue
+            resolved = arg
+            if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", arg) and arg in local_vals:
+                resolved = local_vals[arg]
+            if not repo_access_re.search(resolved):
+                continue
+            if _has_flow_guard(arg) or _has_flow_guard(resolved):
+                guarded_count += 1
+            else:
+                unguarded_flows.append(arg.splitlines()[0].strip())
+
+        if not unguarded_flows:
+            continue
+        # Look backwards briefly to see whether this `combine(...)` is nested inside `flatMapLatest`
+        # (meaning it runs AFTER a primary stream emitted, so ANY unguarded auxiliary repo flow deadlocks skeleton).
+        prefix = text[max(0, m.start() - 400) : m.start()]
+        in_flatmap = "flatMapLatest" in prefix
+        if len(unguarded_flows) >= 2 or (in_flatmap and len(unguarded_flows) >= 1):
+            ln = text[: m.start()].count("\n") + 1
+            sample = ", ".join(unguarded_flows[:3])
             errors.append(
-                f"hygieneGate[H4]: {rel} 将远端 Repository 流接入含 `loaded = false` 骨架屏的 `combine(...)` 却未设置 `.catch` / `.onStart` / resilient 兜底（防止单流异常拖死整页）"
+                f"hygieneGate[H4]: {rel}:{ln} `combine(...)` 块内存在未兜底的 Repository 流（{sample}），可能拖死 `loaded = false` 骨架屏（请为每条辅流添加 `.onStart` / `.catch` / resilient 兜底或 `// combine-guarded: <原因>`）"
             )
+        elif guarded_count == 0 and len(unguarded_flows) == 1:
+            # Check if the surrounding block has a `// combine-guarded:` comment; if this combine mixes
+            # a single unguarded repo flow with other non-StateFlow streams without guard, still flag it
+            # unless the single repo flow is the primary stream alongside pure local StateFlow/flowOf.
+            line_start = text.rfind("\n", 0, m.start()) + 1
+            prev_start = text.rfind("\n", 0, max(0, line_start - 1)) + 1
+            if "combine-guarded:" in text[prev_start:close_paren]:
+                continue
+            # Single primary flow inside `combine(primaryRepoFlow, auxGuarded...)` is allowed only if
+            # there is at least one guarded flow or only local MutableStateFlow/flowOf peers.
+            non_repo_args = [
+                a for a in args
+                if not a.startswith("::")
+                and not re.match(r"^combine\s*\(", a)
+                and not repo_access_re.search(local_vals.get(a, a))
+            ]
+            # If any peer is an arbitrary method call (not flowOf / local val), flag it.
+            if any("(" in a and not a.startswith("flowOf(") for a in non_repo_args):
+                ln = text[: m.start()].count("\n") + 1
+                errors.append(
+                    f"hygieneGate[H4]: {rel}:{ln} `combine(...)` 块内的 Repository 流（{unguarded_flows[0]}）缺少 `.catch` / `.onStart` 兜底"
+                )
 
 
 def run_hygiene_gate(root: Path) -> list[str]:

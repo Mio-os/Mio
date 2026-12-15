@@ -496,6 +496,7 @@ mod tests {
         .with_max_steps(2);
         let res = loop_runner.run(CancellationToken::new()).await.unwrap();
         assert_eq!(res.status, AgentStatus::Completed);
+        assert_eq!(res.steps, 2, "软着陆返回步数应与 JVM 统一为 limit");
         assert_eq!(final_called.load(Ordering::SeqCst), 1);
         assert_eq!(finished.load(Ordering::SeqCst), 1);
     }

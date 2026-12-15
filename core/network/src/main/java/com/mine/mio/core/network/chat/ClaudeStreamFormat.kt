@@ -79,6 +79,9 @@ internal object ClaudeStreamFormat : ChatStreamFormat {
                     })
                 }
             })
+            if (request.disableToolCalls) {
+                put("tool_choice", buildJsonObject { put("type", "none") })
+            }
         }
         val messages = partitioned.conversation.map { it.message }
         put("messages", messagesJson(if (search) messages else messages.map(::withoutSearchReplay)))

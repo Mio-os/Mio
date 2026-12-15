@@ -14,7 +14,7 @@
 
 | 能力项 | 设计口径 | 撞线 / 终止机制 | 权威源码落点 |
 |---|---|---|---|
-| **主循环最大步数** | 默认 `None`（**无硬上限**）；仅调用方显式指定可选 `max_steps` 时生效 | 自然终止（模型不再调用工具）/ 死循环熔断 / 用户中断；显式指定 `max_steps` 到达最后一步时**软着陆**（撤掉工具让模型纯文字汇报进度与待办，不再直接 `FAILED`） | [loop_runner.rs](../../core-rs/crates/mio-agent/src/loop_runner.rs) · [AgentLoop.kt](../../core/agent/src/main/java/com/mine/mio/core/agent/AgentLoop.kt) |
+| **主循环最大步数** | 默认 `None`（**无硬上限**）；仅调用方显式指定可选 `max_steps` 时生效 | 自然终止（模型不再调用工具）/ 死循环熔断 / 用户中断；显式指定 `max_steps` 到达最后一步时**软着陆**（保留 `tools` 列表并通过各协议 `tool_choice: none` / `functionCallingConfig.mode = "NONE"` 禁调工具，保护 KV-Cache 且兼容 Claude 历史 `tool_use` 校验，双核统一返回 `steps = limit`） | [loop_runner.rs](../../core-rs/crates/mio-agent/src/loop_runner.rs) · [AgentLoop.kt](../../core/agent/src/main/java/com/mine/mio/core/agent/AgentLoop.kt) |
 | **子代理最大步数** | 默认 `None`（**无硬上限**）；允许 `agent_run` 传任意正整数 `max_steps`（取消 1–64 死锁） | 同主循环：自然收尾 / 死循环熔断 / 可选上限软着陆 | [agent_tools.rs](../../core-rs/crates/mio-kernel/src/agent_tools.rs) · [AgentRunTool.kt](../../core/tools/src/main/java/com/mine/mio/core/tools/local/AgentRunTool.kt) |
 | **长期目标（`Goal.max_turns`）** | 默认无硬上限（`0` / `None` = 持续推演至达成）；可选设正整数（取消 1–20 硬封顶） | 目标完成标记 / 死循环熔断 / 用户停止 / 可选轮次软停 | [job_goal_tools.rs](../../core-rs/crates/mio-kernel/src/job_goal_tools.rs) · [GoalTools.kt](../../core/tools/src/main/java/com/mine/mio/core/tools/local/GoalTools.kt) |
 | **健康构建与流式推理总时长** | **无总时长硬上限** | Shell 前台默认等 **30s**（可调 `1..300s`），超时**自动无缝转后台**不杀健康进程；LLM 仅测真实活性（首字节 **180s**、流空闲 **180s**，瞬时错误重试 **5** 次，Claude 兜底 `max_tokens = 16384`）；MCP 普通调用 **120s**、长任务 **300s** | [shell_tools.rs](../../core-rs/crates/mio-tools/src/shell_tools.rs) · [retry.rs](../../core-rs/crates/mio-llm/src/retry.rs) · [mcp_runtime.rs](../../core-rs/crates/mio-kernel/src/mcp_runtime.rs) |
@@ -40,7 +40,7 @@
 | 类别 | 护栏项 | 统一标准值 | 撞线行为 | 权威源码落点 |
 |---|---|---|---|---|
 | **防跑飞** | 死循环熔断（`DoomLoop`） | 滑窗 `8`；连续 `3` 次同错/零进展或 `2` 周期 A↔B 震荡 | 第 1 次注入纠偏提醒，第 2 次终止回合（`DoomLoopTripped`） | [doom_loop.rs](../../core-rs/crates/mio-agent/src/doom_loop.rs) |
-| **防爆炸** | 子代理嵌套与并发 | 最大深度 **3** 层；每父会话最大并发 **12** 个；`require_result` 遇广播 `Lagged` 主动查快照 | 拒绝越界/超并发派发并提示等待空位；永不因广播丢失死等 | [subagent.rs](../../core-rs/crates/mio-kernel/src/subagent.rs) · [kernel_ops.rs](../../core-rs/crates/mio-kernel/src/kernel_ops.rs) |
+| **防爆炸** | 子代理嵌套与并发 | 最大深度 **3** 层；每父会话最大并发 **12** 个；`require_result` 遇广播 `Lagged` 主动查快照 | 拒绝越界/超并发派发并提示等待空位；派发提交失败立即回滚槽位与 Worktree；永不因广播丢失死等 | [subagent.rs](../../core-rs/crates/mio-kernel/src/subagent.rs) · [kernel_subagent_ops.rs](../../core-rs/crates/mio-kernel/src/kernel_subagent_ops.rs) |
 | **防重入** | 自动化并发与历史 | 同任务单飞互斥；全局最大并发 **4** 个；每任务保留最近 **200** 条记录 | 运行中跳过重叠触发；超并发顺延至下一调度拍 | [automation.rs](../../core-rs/crates/mio-kernel/src/automation.rs) · [kernel_ops.rs](../../core-rs/crates/mio-kernel/src/kernel_ops.rs) |
 | **防堆爆** | 进程与排队队列 | `SessionInbox` 上限 **64** 条；后台运行进程 **16/会话、32/全局**；Rust 日志环 **4 MiB**，保留 **30** 条已完成记录 | 超上限拒绝入队/启动并返回明确报错；环形淘汰旧输出 | [inbox.rs](../../core-rs/crates/mio-agent/src/inbox.rs) · [process.rs](../../core-rs/crates/mio-tools/src/process.rs) |
 | **防注爆** | 规范与记忆注入预算 | 项目规范（`AGENTS.md`/`CLAUDE.md`）**48 KiB**；单记忆文件 **48 KiB**；常驻（Pinned）记忆总预算 **48 KiB** | 超预算按排序截断并附 `memory_read` 索引提示，不静默撑爆系统提示 | [runner/target.rs](../../core-rs/crates/mio-kernel/src/runner/target.rs) · [memory_format.rs](../../core-rs/crates/mio-knowledge/src/memory_format.rs) · [MemoryPoolBuilder.kt](../../core/domain/src/main/java/com/mine/mio/core/domain/prompt/memory/MemoryPoolBuilder.kt) |

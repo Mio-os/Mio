@@ -60,6 +60,9 @@ impl ChatStreamFormat for OpenAiFormat {
                 })
                 .collect();
             body.insert("tools".into(), Value::Array(tools));
+            if request.disable_tool_calls {
+                body.insert("tool_choice".into(), Value::String("none".into()));
+            }
         }
 
         let videos = encode_videos_for_format(
