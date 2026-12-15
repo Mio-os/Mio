@@ -97,7 +97,7 @@ fun sharedPluginAndSkillModule(
             macroProviders = getOrNull(),
         )
     }
-    single { com.mine.mio.core.plugin.PluginSlashCommandBridge(get(), get(), get<MioCoreScopes>().runtimeScope) }
+    single { com.mine.mio.core.plugin.PluginSlashCommandBridge(get(), get(localQualifier), get<MioCoreScopes>().runtimeScope) }
     single {
         PluginDaemonRunner(
             adapter = get(),
@@ -219,7 +219,7 @@ fun sharedPluginAndSkillModule(
                 koin.get<SessionLifecycleCommands>(localQualifier).deleteSessions(listOf(sessionId))
             },
             deleteAssistantCascade = { assistantId ->
-                koin.get<AssistantDeletion>().delete(assistantId)
+                koin.get<AssistantDeletion>(localQualifier).delete(assistantId)
             },
             extended = get(),
             media = get(),

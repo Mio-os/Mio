@@ -18,10 +18,7 @@ import androidx.compose.ui.Modifier
 import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.domain.ChatSelection
-import com.mine.mio.core.domain.repository.AssistantRepository
-import com.mine.mio.core.domain.repository.AutomationRepository
-import com.mine.mio.core.domain.repository.RegexRepository
-import com.mine.mio.core.domain.repository.SessionRepository
+import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.model.ChatSession
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.StartupSnapshot
@@ -45,13 +42,14 @@ fun SubagentChatScreen(
     onOpenTraceDetail: (String, com.mine.mio.core.domain.session.TraceRecord) -> Unit = { _, _ -> },
     browserPane: (@Composable (String, Modifier, (String) -> Unit, (Boolean) -> Unit) -> Unit)? = null,
 ) {
-    val sessions: SessionRepository = koinInject()
-    val assistantRepo: AssistantRepository = koinInject()
-    val regexRepo: RegexRepository = koinInject()
+    val api: MioApi = koinInject()
+    val sessions = api.chat.sessions
+    val assistantRepo = api.chat.assistants
+    val regexRepo = api.assets.regexes
     val globalSelection: ChatSelection = koinInject()
     val factories: ChatScopedHostFactory = koinInject()
     val koin = getKoin()
-    val voiceProfiles: com.mine.mio.core.domain.repository.VoiceProfilesRepository = koinInject()
+    val voiceProfiles = api.media.voiceProfiles
     val scope = rememberCoroutineScope()
 
     val session by produceState<ChatSession?>(null, subagentId) {
@@ -68,7 +66,7 @@ fun SubagentChatScreen(
     }
 
     if (current.dispatchedByAutomation) {
-        val automation: AutomationRepository = koinInject()
+        val automation = api.automation.automations
         val snackbar = rememberAppSnackbarState()
         LaunchedEffect(current.id) {
             automation.observeExecutionError(current.id).distinctUntilChanged().collect { reason ->
@@ -97,7 +95,7 @@ fun SubagentChatScreen(
     LaunchedEffect(current.id) { host.reloadDisplayed() }
     val activeSelection = scopedHost.selection
     val displayScripts = remember(activeSelection) {
-        ChatDisplayScripts(activeSelection, assistantRepo, regexRepo, sessions, koin.getOrNull())
+        ChatDisplayScripts(activeSelection, assistantRepo, regexRepo, sessions, api.chat.config)
     }
     // 页面级 ViewModelStore 托管：退出子代理页时触发 onCleared()，取消 viewModelScope 内全部常驻协程，杜绝泄漏。
     val vmStore = remember(host, voiceProfiles, displayScripts) { ViewModelStore() }

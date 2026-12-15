@@ -207,6 +207,9 @@ fun sharedAgentRuntimeModule(
         )
     }
     single { buildDefaultSlashCommandRegistry(getKoin(), localQualifier) }
+    if (localQualifier != null) {
+        single(localQualifier) { buildDefaultSlashCommandRegistry(getKoin(), localQualifier) }
+    }
     single { buildDefaultHarnessContext(getKoin(), localQualifier, harnessManifest) }
     single { get<com.mine.mio.core.domain.harness.HarnessContext>().pipelineRegistry }
     single { get<com.mine.mio.core.domain.harness.HarnessContext>().events }
@@ -319,6 +322,19 @@ fun sharedAgentRuntimeModule(
             selection = get(localQualifier),
             withCascadeStopped = get<SessionLifecycle>()::withStoppedAssistantSessions,
         )
+    }
+    if (localQualifier != null) {
+        single(localQualifier) {
+            AssistantDeletion(
+                assistantRepo = get(localQualifier),
+                memoryRepo = get(localQualifier),
+                sessionRepo = get(localQualifier),
+                automation = get(localQualifier),
+                todos = get(),
+                selection = get(localQualifier),
+                withCascadeStopped = get<SessionLifecycle>()::withStoppedAssistantSessions,
+            )
+        }
     }
     single {
         WorkspaceBindingService(

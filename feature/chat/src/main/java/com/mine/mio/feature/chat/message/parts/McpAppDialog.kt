@@ -77,8 +77,8 @@ private sealed interface McpAppLoadState {
 internal fun McpAppFullscreenDialog(
     part: ChatMessagePart.McpApp,
     onDismiss: () -> Unit,
-    serverRepo: McpServerRepository = koinInject(),
-    registry: McpToolRegistry = koinInject(),
+    serverRepo: McpServerRepository = koinInject<com.mine.mio.core.domain.api.MioApi>().tools.mcpServers,
+    registry: McpToolRegistry = koinInject<com.mine.mio.core.domain.api.MioApi>().tools.mcpToolRegistry,
 ) {
     var reloadNonce by remember(part.serverId, part.resourceUri) { mutableIntStateOf(0) }
     var loadState by remember(part.serverId, part.resourceUri, reloadNonce) {

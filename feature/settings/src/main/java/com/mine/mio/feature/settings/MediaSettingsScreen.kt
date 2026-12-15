@@ -21,7 +21,10 @@ import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
 @Composable
-fun MediaSettingsRouteContent(onBack: () -> Unit, repository: MediaRepository = koinInject()) {
+fun MediaSettingsRouteContent(
+    onBack: () -> Unit,
+    repository: MediaRepository = koinInject<com.mine.mio.core.domain.api.MioApi>().media.library,
+) {
     val settings by repository.settings.collectAsStateWithLifecycle()
     val snackbar = rememberAppSnackbarState()
     val context = LocalContext.current

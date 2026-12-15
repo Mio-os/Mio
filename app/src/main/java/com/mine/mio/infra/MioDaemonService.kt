@@ -52,7 +52,9 @@ class MioDaemonService : Service() {
             publishNotification(activeCount.coerceAtLeast(1))
             acquireWakeLock()
             _state.value = DaemonState(running = true, lastError = null)
-            GlobalContext.getOrNull()?.get<PluginDaemonRunner>()
+            if (com.mine.mio.server.LocalNodeServerConfigStore.isJvmLocalKernelFast(this)) {
+                GlobalContext.getOrNull()?.get<PluginDaemonRunner>()
+            }
         } catch (e: Throwable) {
             val msg = "${e.javaClass.simpleName}: ${e.message ?: "启动失败"}"
             MineLog.w("MioDaemon", "启动后台保活通知失败：$msg", e)

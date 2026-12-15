@@ -12,6 +12,7 @@ import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.runtime.AgentRuntime
 import com.mine.mio.core.runtime.PluginDaemonRunner
 import com.mine.mio.server.LocalNodeServerConfigStore
+import com.mine.mio.server.LocalNodeServerControllerImpl
 import com.mine.mio.server.MioServerProcessService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -59,7 +60,13 @@ class DaemonBootReceiver : BroadcastReceiver() {
                 MioDaemonService.startSafe(context)
                 DaemonWatchdogScheduler.schedule(context)
                 withTimeoutOrNull(30_000L) {
+                    val appCtx = context.applicationContext
                     val koin = GlobalContext.getOrNull() ?: return@withTimeoutOrNull
+                    if (LocalNodeServerConfigStore.isEmbeddedRustFast(appCtx)) {
+                        koin.get<LocalNodeServerControllerImpl>().bootstrapOnAppStart()
+                        return@withTimeoutOrNull
+                    }
+                    if (!LocalNodeServerConfigStore.isJvmLocalKernelFast(appCtx)) return@withTimeoutOrNull
                     koin.get<AgentRuntime>().awaitReady()
                     koin.get<PluginDaemonRunner>()
                 }
@@ -96,7 +103,13 @@ class DaemonWatchdogJob : JobService() {
                     MioDaemonService.startSafe(applicationContext)
                 }
                 withTimeoutOrNull(30_000L) {
+                    val appCtx = applicationContext
                     val koin = GlobalContext.getOrNull() ?: return@withTimeoutOrNull
+                    if (LocalNodeServerConfigStore.isEmbeddedRustFast(appCtx)) {
+                        koin.get<LocalNodeServerControllerImpl>().bootstrapOnAppStart()
+                        return@withTimeoutOrNull
+                    }
+                    if (!LocalNodeServerConfigStore.isJvmLocalKernelFast(appCtx)) return@withTimeoutOrNull
                     koin.get<AgentRuntime>().awaitReady()
                     koin.get<PluginDaemonRunner>()
                 }

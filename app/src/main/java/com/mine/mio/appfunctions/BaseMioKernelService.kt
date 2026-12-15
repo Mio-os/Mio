@@ -5,14 +5,15 @@ import androidx.appfunctions.AppFunctionDeclaration
 import androidx.appfunctions.AppFunctionService
 import androidx.appfunctions.AppFunctionServiceEntryPoint
 import com.mine.mio.core.domain.api.MioApi
-import com.mine.mio.core.kernel.AgentKernel
 import com.mine.mio.core.model.ChatMessagePart
+import com.mine.mio.core.model.ChatSession
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.koin.core.context.GlobalContext
 
 // Mio 内核的 AppFunctions 服务：系统代理/其他 app/语音助手经平台 API 发现并调用，不开 UI；
-// 所有操作经内核完成，与 UI 消费同一份内核（create_chat_session → send_message → 订阅 events/await(runId)）
+// 全部操作统一经 MioApi 单总插座路由至当前活动内核（主进程 Rust / JVM / 远端节点），严禁偷碰 JVM AgentRuntime。
 @RequiresApi(36)
 @AppFunctionServiceEntryPoint(
     serviceName = "MioKernelService",
@@ -20,9 +21,9 @@ import org.koin.core.context.GlobalContext
 )
 abstract class BaseMioKernelService : AppFunctionService() {
 
-    private suspend fun runtimeKernel(): AgentKernel {
+    private fun api(): MioApi {
         val koin = GlobalContext.getOrNull() ?: error("Koin not initialized")
-        return koin.get<com.mine.mio.core.runtime.AgentRuntime>().awaitReady()
+        return koin.get<MioApi>()
     }
 
     /**
@@ -34,8 +35,22 @@ abstract class BaseMioKernelService : AppFunctionService() {
      */
     @AppFunctionDeclaration(isDescribedByKDoc = true)
     internal suspend fun create_chat_session(assistantId: String): String = withContext(Dispatchers.IO) {
-        runtimeKernel().createSession(assistantId)
-            ?: throw IllegalArgumentException("Assistant not found: $assistantId")
+        val mio = api()
+        val normalizedId = assistantId.trim()
+        val assistant = if (normalizedId.isBlank()) null else mio.chat.assistants.getById(normalizedId)
+        if (normalizedId.isNotBlank() && assistant == null) {
+            throw IllegalArgumentException("Assistant not found: $assistantId")
+        }
+        val globalCfg = runCatching { mio.chat.config.global() }.getOrNull()
+        val created = mio.chat.sessions.createSession(
+            ChatSession(
+                id = UUID.randomUUID().toString(),
+                title = assistant?.name?.take(24).orEmpty(),
+                assistantId = assistant?.id.orEmpty(),
+                modelId = globalCfg?.chatModelId?.ifBlank { null },
+            ),
+        ) { it }
+        created.id
     }
 
     /**
@@ -48,7 +63,7 @@ abstract class BaseMioKernelService : AppFunctionService() {
      */
     @AppFunctionDeclaration(isDescribedByKDoc = true)
     internal suspend fun send_message(sessionId: String, text: String): String = withContext(Dispatchers.IO) {
-        GlobalContext.get().get<MioApi>().agent.commands
+        api().agent.commands
             .submitExternal(sessionId, listOf(ChatMessagePart.Text(text)))
     }
 
@@ -60,6 +75,6 @@ abstract class BaseMioKernelService : AppFunctionService() {
      */
     @AppFunctionDeclaration(isDescribedByKDoc = true)
     internal suspend fun cancel_generation(sessionId: String): Boolean = withContext(Dispatchers.IO) {
-        GlobalContext.get().get<MioApi>().agent.commands.cancelSession(sessionId)
+        api().agent.commands.cancelSession(sessionId)
     }
 }

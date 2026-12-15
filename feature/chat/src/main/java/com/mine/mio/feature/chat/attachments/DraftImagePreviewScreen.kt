@@ -30,7 +30,7 @@ fun DraftImagePreviewScreen(
     route: DraftImagePreviewRoute,
     snapshot: DraftImagePreviewSnapshot?,
     onBack: () -> Unit,
-    repository: MediaRepository = koinInject(),
+    repository: MediaRepository = koinInject<com.mine.mio.core.domain.api.MioApi>().media.library,
 ) {
     val file = AttachmentPaths.localPathOf(route.reference)?.let(::File)
     MediaImagePreviewContent(

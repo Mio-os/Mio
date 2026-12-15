@@ -5,7 +5,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.domain.ChatSelection
-import com.mine.mio.core.domain.repository.AssistantRepository
+import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.model.log.MineLog
 import org.koin.compose.koinInject
 
@@ -13,7 +13,7 @@ import org.koin.compose.koinInject
 @Composable
 internal fun SelectionRepairEffect() {
     val selection: ChatSelection = koinInject()
-    val assistantRepo: AssistantRepository = koinInject()
+    val assistantRepo = koinInject<MioApi>().chat.assistants
     val assistants by assistantRepo.assistants.collectAsStateWithLifecycle(
         initialValue = assistantRepo.assistantsSnapshot(),
     )

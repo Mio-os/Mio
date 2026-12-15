@@ -12,7 +12,7 @@ internal fun ImagePreviewDialog(
     src: String,
     onDismiss: () -> Unit,
     showGalleryDownload: Boolean = true,
-    repository: MediaRepository = koinInject(),
+    repository: MediaRepository = koinInject<com.mine.mio.core.domain.api.MioApi>().media.library,
     initialImageSize: MediaImageSize? = null,
 ) {
     ReadingOnEntry()

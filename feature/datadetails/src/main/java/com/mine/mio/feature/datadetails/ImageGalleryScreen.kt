@@ -144,7 +144,7 @@ fun GalleryImagePreviewScreen(
     reference: String,
     snapshot: GalleryImagePreviewSnapshot?,
     onBack: () -> Unit,
-    repository: MediaRepository = koinInject(),
+    repository: MediaRepository = koinInject<com.mine.mio.core.domain.api.MioApi>().media.library,
 ) {
     MediaImagePreviewContent(
         repository = repository,

@@ -98,9 +98,10 @@ internal fun rememberComposerTaskBarState(
     canPromote: Boolean,
 ): ComposerTaskBarState? {
     val sid = sessionId?.takeIf { it.isNotBlank() } ?: return null
-    val todos: SessionTodoSource = koinInject()
+    val api = koinInject<com.mine.mio.core.domain.api.MioApi>()
+    val todos: SessionTodoSource = api.agent.todos
     // 目标工具把主会话和子代理目标都按会话 ID 写入应用内核。
-    val presentation: AgentPresentation = koinInject()
+    val presentation: AgentPresentation = api.agent.presentation
     return key(sid) {
         val pending by remember(viewModel, sid) { viewModel.pendingOf(sid) }.collectAsStateWithLifecycle(initialValue = emptyList())
         val goal by remember(presentation, sid) { presentation.observeGoal(sid) }.collectAsStateWithLifecycle()

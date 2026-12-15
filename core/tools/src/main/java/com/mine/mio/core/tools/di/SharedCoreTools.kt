@@ -76,7 +76,7 @@ fun Scope.buildSharedToolCatalog(
                     regexGroups = get(localQualifier),
                     models = get(localQualifier),
                     config = get(localQualifier),
-                    deleteAssistant = { id -> get<AssistantDeletion>().delete(id) },
+                    deleteAssistant = { id -> get<AssistantDeletion>(localQualifier).delete(id) },
                     cardImport = get(localQualifier),
                     selection = get(localQualifier),
                     providers = getOrNull(localQualifier),

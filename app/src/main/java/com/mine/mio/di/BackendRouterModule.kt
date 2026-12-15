@@ -31,6 +31,15 @@ import org.koin.dsl.module
 internal val backendRouterModule = module {
     includes(mioClientPortBindingsModule(localQualifier = named("local_backend")))
 
+    single {
+        val api = get<com.mine.mio.core.domain.api.MioApi>()
+        com.mine.mio.core.domain.voice.SpeechService(
+            tts = api.media.tts,
+            asr = api.media.asr,
+            cache = com.mine.mio.core.repository.SpeechSoundCacheImpl(androidContext().cacheDir),
+        )
+    }
+
     single<SettingsRepository> { ClientSwitchableSettingsRepository(get(named("local_backend")), get()) }
 
     single {

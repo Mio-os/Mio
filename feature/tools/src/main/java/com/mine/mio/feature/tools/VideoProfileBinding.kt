@@ -10,7 +10,7 @@ import org.koin.compose.koinInject
 
 @Composable
 internal fun videoProfileBinding(id: String, select: (String) -> Unit): CardGroupScope.() -> Unit {
-    val repo: VideoProfileRepository = koinInject()
+    val repo: VideoProfileRepository = koinInject<com.mine.mio.core.domain.api.MioApi>().media.videoProfiles
     val profiles by repo.profiles.collectAsStateWithLifecycle(emptyList())
     return rememberConfigurationBindingPicker(ConfigurationBinding.Video, id,
         remember(profiles) { profiles.map { OptionPickerItem(it.id, it.name) } }, select)

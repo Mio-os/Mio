@@ -198,6 +198,26 @@ internal class LocalNodeServerConfigStore(
             return stored?.useRustEngine == true
         }
 
+        /**
+         * 当前主进程是否运行「单进程 JVM 内核」——后台广播与 Job 唯一守卫，
+         * 处于 Rust 核或独立 Server 模式时严禁触碰主进程 JVM `AgentRuntime` / Room 5 库。
+         */
+        fun isJvmLocalKernelFast(context: Context): Boolean {
+            val mode = readModeFast(context)
+            if (mode.isServer) return false
+            val useRust = readUseRustEngineFast(context) &&
+                com.mine.mio.platform.rustcore.MioRustNative.isAvailable()
+            return !useRust
+        }
+
+        /** 当前主进程是否运行「单进程直嵌 Rust 内核」。 */
+        fun isEmbeddedRustFast(context: Context): Boolean {
+            val mode = readModeFast(context)
+            return mode.isEmbedded &&
+                readUseRustEngineFast(context) &&
+                com.mine.mio.platform.rustcore.MioRustNative.isAvailable()
+        }
+
         fun generateSecureToken(): String {
             val bytes = ByteArray(32)
             SecureRandom().nextBytes(bytes)

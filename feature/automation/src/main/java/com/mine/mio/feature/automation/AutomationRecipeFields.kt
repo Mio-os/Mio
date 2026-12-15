@@ -11,7 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.mio.core.domain.repository.SessionRepository
+import com.mine.mio.core.domain.api.MioApi
 import org.koin.compose.koinInject
 import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.component.SegmentedChoiceRow
@@ -50,7 +50,7 @@ internal fun AutomationRecipeFields(
             keyboardType = KeyboardType.Number, maxLines = 1)
     }
     if (task.hasTimeTrigger() && task.anchorType != "SESSION") {
-        val sessions: SessionRepository = koinInject()
+        val sessions = koinInject<MioApi>().chat.sessions
         val name = if (recipe.timerSessionId.isBlank()) "选择" else remember(recipe.timerSessionId) {
             sessions.observeById(recipe.timerSessionId)
         }.collectAsStateWithLifecycle(null).value?.title ?: "会话不可用"
