@@ -12,7 +12,7 @@
   - `plugin.json`：标准插件元数据、可选内置 `skills/` 目录与随包 `mcpServers` 声明；
   - `com.mine.mio/extension.json` + `com.mine.mio/main.js`：可选 Mio 扩展脚本、钩子、工具、常驻守护进程与独立 UI 声明。
 - **沙箱运行时**：
-  - **Rust 核**（[mio-plugin/src/lib.rs](../../core-rs/crates/mio-plugin/src/lib.rs)）：直接内嵌常驻 **QuickJS (`rquickjs`)**，零外部 Node.js 依赖，完整打通 `mio.*` 异步宿主桥（HTTP/WS/KV/LLM/Agent/Sessions/Media 等）、常驻 Daemon 信号灯与 WebSocket 托管；
+  - **Rust 核**（[mio-plugin/src/lib.rs](../../core-rs/crates/mio-plugin/src/lib.rs)）：直接内嵌常驻 **QuickJS (`rquickjs`)**，零外部 Node.js 依赖，内置轻量 Web API Polyfill（`atob` / `btoa` / `TextEncoder` / `TextDecoder` / `URL` / `URLSearchParams`，见 [web_polyfills.rs](../../core-rs/crates/mio-plugin/src/web_polyfills.rs)），完整打通 `mio.*` 异步宿主桥（HTTP/WS/KV/LLM/Agent/Sessions/Media/Backup/Storage/Debug/Device 等，见 [plugin_host.rs](../../core-rs/crates/mio-kernel/src/plugin_host.rs) · [plugin_host_extra.rs](../../core-rs/crates/mio-kernel/src/plugin_host_extra.rs)）、常驻 Daemon 信号灯与 WebSocket 托管；
   - **JVM 核**：桌面/服务端走 `NodeJsSandboxEngine`（`node --permission`），Android 走 Jetpack `JavaScriptEngine`（V8）。
 - **三档安全围栏与细粒度权限**：
   - 支持 `http:<domain>` 与 `ws:<domain>` 域名白名单；
