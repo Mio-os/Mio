@@ -68,11 +68,7 @@ pub fn list_sessions(
                 .unwrap_or_else(|_| serde_json::json!({}));
             let overrides = serde_json::from_str::<serde_json::Value>(&ov_raw)
                 .unwrap_or_else(|_| serde_json::json!({}));
-            if let (Some(b), Some(o)) = (base.as_object_mut(), overrides.as_object()) {
-                for (k, v) in o {
-                    b.insert(k.clone(), v.clone());
-                }
-            }
+            merge_agent_config_json(&mut base, &overrides, false);
             cfg_map.insert(oid, base);
         }
         for s in &mut rows {
@@ -401,11 +397,7 @@ pub fn get_agent_config(
         .unwrap_or_else(|_| serde_json::json!({}));
     let overrides = serde_json::from_str::<serde_json::Value>(&overrides_raw)
         .unwrap_or_else(|_| serde_json::json!({}));
-    if let (Some(b), Some(o)) = (base.as_object_mut(), overrides.as_object()) {
-        for (k, v) in o {
-            b.insert(k.clone(), v.clone());
-        }
-    }
+    merge_agent_config_json(&mut base, &overrides, false);
     Ok(Some(base))
 }
 
@@ -457,13 +449,33 @@ pub fn get_global_config(conn: &Connection) -> Result<serde_json::Value, DbError
         "enabledHooks": []
     });
     if let Some(saved) = get_agent_config(conn, "GLOBAL", "")? {
-        if let (Some(d), Some(s)) = (defaults.as_object_mut(), saved.as_object()) {
-            for (k, v) in s {
-                d.insert(k.clone(), v.clone());
+        merge_agent_config_json(&mut defaults, &saved, true);
+    }
+    Ok(defaults)
+}
+
+/// 合并 `agent_config` 覆盖项并彻底剥离 `Value::Null`（JVM 清空绑定会写 `{"presetId": null}`，
+/// 若原样透出会导致 Kotlin 非空 `SessionConfig` 字段 `JsonDecodingException` 锁死远端流）。
+fn merge_agent_config_json(
+    target: &mut serde_json::Value,
+    patch: &serde_json::Value,
+    preserve_defaults: bool,
+) {
+    let Some(t) = target.as_object_mut() else {
+        return;
+    };
+    t.retain(|_, v| !v.is_null());
+    if let Some(p) = patch.as_object() {
+        for (k, v) in p {
+            if v.is_null() {
+                if !preserve_defaults {
+                    t.remove(k);
+                }
+            } else {
+                t.insert(k.clone(), v.clone());
             }
         }
     }
-    Ok(defaults)
 }
 
 pub fn get_selection(conn: &Connection) -> Result<SelectionDto, DbError> {

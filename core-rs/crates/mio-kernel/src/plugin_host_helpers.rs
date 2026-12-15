@@ -689,6 +689,51 @@ pub(crate) async fn handle_media_voice_tools_data(
     }
 }
 
+/// 插件 JS 宿主桥写操作成功后的统一 `ServerEvent::Invalidate` 广播（覆盖会话/消息/助手/预设/设置/媒体/工作区）。
+pub(crate) fn emit_plugin_write_invalidate(
+    kernel: &AgentKernel,
+    bridge_name: &str,
+    args: &[String],
+) {
+    let first_id = args
+        .first()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty() && !s.starts_with('{'))
+        .map(ToOwned::to_owned);
+    let send = |scope: &str, id: Option<String>| {
+        let _ = kernel.events_sender().send(ServerEvent::Invalidate {
+            scope: scope.to_string(),
+            id,
+            reply_id: None,
+            message: None,
+            versions: None,
+        });
+    };
+    match bridge_name {
+        "__mio_sessions_create"
+        | "__mio_sessions_update"
+        | "__mio_sessions_update_config"
+        | "__mio_sessions_delete"
+        | "__mio_sessions_fork" => send(invalidate_scopes::SESSIONS, first_id),
+        "__mio_messages_append" | "__mio_messages_delete" => {
+            send(invalidate_scopes::MESSAGES, first_id);
+            send(invalidate_scopes::SESSIONS, None);
+        }
+        "__mio_assistants_create" | "__mio_assistants_update" | "__mio_assistants_delete" => {
+            send(invalidate_scopes::ASSISTANTS, first_id);
+        }
+        "__mio_presets_upsert" | "__mio_presets_delete" => {
+            send(invalidate_scopes::PRESETS, first_id);
+        }
+        "__mio_settings_update" => send(invalidate_scopes::CONFIG, None),
+        "__mio_media_import_image" | "__mio_media_delete" => {
+            send(invalidate_scopes::MEDIA, first_id);
+        }
+        "__mio_workenv_write" => send(invalidate_scopes::WORKSPACE, None),
+        _ => {}
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

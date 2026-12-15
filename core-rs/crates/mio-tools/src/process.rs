@@ -83,23 +83,26 @@ impl ManagedProcess {
     }
 }
 
+type ProcessChangeCb = Arc<dyn Fn() + Send + Sync>;
+
 /// 跨平台异步终端进程管理器（支持宿主机原生终端 + 统一平台沙箱插头 `SandboxExecutor`，前台限时等待 + 自动后台晋升）。
 #[derive(Default)]
 pub struct ProcessManager {
     processes: Mutex<HashMap<String, Arc<ManagedProcess>>>,
     sandbox_executor: Option<Arc<dyn SandboxExecutor>>,
+    on_change: Option<ProcessChangeCb>,
 }
 
 impl ProcessManager {
-    pub fn new() -> Self {
-        Self::default()
-    }
+    pub fn new() -> Self { Self::default() }
 
     pub fn with_sandbox_executor(executor: Option<Arc<dyn SandboxExecutor>>) -> Self {
-        Self {
-            processes: Mutex::new(HashMap::new()),
-            sandbox_executor: executor,
-        }
+        Self { processes: Mutex::new(HashMap::new()), sandbox_executor: executor, on_change: None }
+    }
+
+    pub fn with_on_change(mut self, cb: ProcessChangeCb) -> Self {
+        self.on_change = Some(cb);
+        self
     }
 
     pub fn sandbox_executor(&self) -> Option<&Arc<dyn SandboxExecutor>> {
@@ -243,6 +246,7 @@ impl ProcessManager {
             prune_finished_processes(&mut guard, session_id);
             guard.insert(proc_id.clone(), managed.clone());
         }
+        if let Some(cb) = &self.on_change { cb(); }
 
         if let Some(mut stdin) = spawned.stdin.take() {
             tokio::spawn(async move {
@@ -283,6 +287,7 @@ impl ProcessManager {
 
         let m_wait = managed.clone();
         let child_handle = spawned.handle;
+        let on_change = self.on_change.clone();
         tokio::spawn(async move {
             let final_status = tokio::select! {
                 _ = &mut kill_rx => {
@@ -305,6 +310,7 @@ impl ProcessManager {
             );
             *m_wait.stdin_tx.lock().unwrap() = None;
             m_wait.done_notify.notify_waiters();
+            if let Some(cb) = on_change { cb(); }
         });
 
         if !run_in_background && wait_seconds > 0 {
@@ -395,10 +401,10 @@ impl ProcessManager {
             .map(|p| {
                 let st = p.status.lock().unwrap().clone();
                 let (state, exit) = match st {
-                    ProcessStatus::Running => ("RUNNING".to_string(), None),
-                    ProcessStatus::Exited(0) => ("COMPLETED".to_string(), Some(0)),
-                    ProcessStatus::Exited(code) => ("FAILED".to_string(), Some(code)),
-                    ProcessStatus::Killed => ("CANCELLED".to_string(), None),
+                    ProcessStatus::Running => ("running".to_string(), None),
+                    ProcessStatus::Exited(0) => ("finished".to_string(), Some(0)),
+                    ProcessStatus::Exited(code) => ("failed".to_string(), Some(code)),
+                    ProcessStatus::Killed => ("cancelled".to_string(), None),
                 };
                 mio_model::BackgroundJobSnapshotDto {
                     id: p.id.clone(),

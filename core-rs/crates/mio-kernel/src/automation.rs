@@ -143,6 +143,7 @@ pub struct AutomationStore {
     tasks: Arc<Mutex<Vec<AutomationTask>>>,
     execution_errors: Arc<Mutex<HashMap<String, String>>>,
     active_runs: Arc<Mutex<HashMap<String, String>>>,
+    events_tx: Option<tokio::sync::broadcast::Sender<mio_model::ServerEvent>>,
 }
 
 impl AutomationStore {
@@ -153,6 +154,27 @@ impl AutomationStore {
             tasks: Arc::new(Mutex::new(list)),
             execution_errors: Arc::new(Mutex::new(HashMap::new())),
             active_runs: Arc::new(Mutex::new(HashMap::new())),
+            events_tx: None,
+        }
+    }
+
+    pub fn with_events(
+        mut self,
+        events_tx: tokio::sync::broadcast::Sender<mio_model::ServerEvent>,
+    ) -> Self {
+        self.events_tx = Some(events_tx);
+        self
+    }
+
+    fn emit_invalidate(&self, scope: &str, id: Option<String>) {
+        if let Some(tx) = &self.events_tx {
+            let _ = tx.send(mio_model::ServerEvent::Invalidate {
+                scope: scope.to_string(),
+                id,
+                reply_id: None,
+                message: None,
+                versions: None,
+            });
         }
     }
 
@@ -160,11 +182,24 @@ impl AutomationStore {
         if let Ok(mut g) = self.active_runs.lock() {
             g.insert(session_id.to_string(), title.to_string());
         }
+        self.emit_invalidate(
+            mio_model::invalidate_scopes::ACTIVE_AUTOMATIONS,
+            Some(session_id.to_string()),
+        );
     }
 
     pub fn clear_active_run(&self, session_id: &str) {
-        if let Ok(mut g) = self.active_runs.lock() {
-            g.remove(session_id);
+        let removed = self
+            .active_runs
+            .lock()
+            .ok()
+            .and_then(|mut g| g.remove(session_id))
+            .is_some();
+        if removed {
+            self.emit_invalidate(
+                mio_model::invalidate_scopes::ACTIVE_AUTOMATIONS,
+                Some(session_id.to_string()),
+            );
         }
     }
 
@@ -290,6 +325,8 @@ impl AutomationStore {
         } else {
             guard.push(task.clone());
         }
+        drop(guard);
+        self.emit_invalidate(mio_model::invalidate_scopes::AUTOMATIONS, Some(task.id.clone()));
         Ok(task)
     }
 
@@ -412,6 +449,8 @@ impl AutomationStore {
             self.db
                 .delete_automation_task(id)
                 .map_err(|e| e.to_string())?;
+            drop(guard);
+            self.emit_invalidate(mio_model::invalidate_scopes::AUTOMATIONS, Some(id.to_string()));
             return Ok(true);
         }
         Ok(false)
@@ -482,6 +521,15 @@ impl AutomationStore {
                 }
             }
         }
+        drop(guard);
+        self.emit_invalidate(
+            mio_model::invalidate_scopes::AUTOMATION_DELIVERIES,
+            Some(id.to_string()),
+        );
+        self.emit_invalidate(
+            mio_model::invalidate_scopes::AUTOMATIONS,
+            Some(id.to_string()),
+        );
     }
 
     pub fn execution_error(&self, session_id: &str) -> Option<String> {

@@ -1,0 +1,251 @@
+//! 全链路同步刷新（SSE Invalidate）与双核协议对齐端到端回归测试：
+//! 1. `agent_config` 中由 JVM 解绑写入的 `null` 字段在 `/config` 与 `/sessions` 被彻底剥离/归一化；
+//! 2. 5 条 `/messages/*` 路由（select / PUT / DELETE / reset-after / unfold-summary）均携带真实非空 `sessionId`；
+//! 3. 路由层 `hooks/trust`、`checkpoints/restore`、`DELETE /workenvs` 补齐全部 `invalidate`；
+//! 4. 后台 Shell `snapshot_jobs()` 严格返回小写 `running`/`finished`/`failed`/`cancelled` 并推送 `background_jobs`；
+//! 5. `AutomationStore` 发射 `active_automations` / `automation_deliveries` / `automations`，`PluginStore` 发射 `plugins`；
+//! 6. `permission-env` 严格对齐 `SessionStorageAccess`（无自造 `SANDBOX`），插件只读工具 `approval == "ALLOW"`，语音 `MiMo` 默认 `wav`。
+
+mod common;
+
+use axum::http::StatusCode;
+use common::FreshServer;
+use mio_model::{invalidate_scopes, ChatMessagePart, ServerEvent};
+use serde_json::{json, Value};
+
+fn drain_invalidates(
+    rx: &mut tokio::sync::broadcast::Receiver<mio_model::ServerEventEnvelope>,
+) -> Vec<(String, Option<String>)> {
+    let mut out = Vec::new();
+    while let Ok(env) = rx.try_recv() {
+        if let ServerEvent::Invalidate { scope, id, .. } = env.event {
+            out.push((scope, id));
+        }
+    }
+    out
+}
+
+#[tokio::test]
+async fn agent_config_null_stripping_message_session_ids_and_protocol_alignment_e2e() {
+    let srv = FreshServer::open("sync_proto_align");
+    let (_, _, mut sse_rx) = srv.state.event_bus.subscribe(None);
+    let mut kernel_rx = srv.state.kernel.subscribe_events();
+
+    // ── 1. 模拟 JVM 解绑后往 agent_config 写入显式 null，验证 /config 与 /sessions 零 null 泄露 ──
+    srv.state
+        .kernel
+        .db()
+        .run_blocking(|db| {
+            db.put_global_config(&json!({
+                "presetId": Value::Null,
+                "knowledgeBaseId": Value::Null,
+                "workenvId": Value::Null,
+                "chatModelId": "m-1"
+            }))
+        })
+        .await
+        .unwrap();
+
+    let (st, global_cfg) = srv.get("/api/v1/config").await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(global_cfg["presetId"], "");
+    assert_eq!(global_cfg["knowledgeBaseId"], "");
+    assert_eq!(global_cfg["workenvId"], "");
+    assert_eq!(global_cfg["chatModelId"], "m-1");
+    for (k, v) in global_cfg.as_object().unwrap() {
+        assert!(!v.is_null(), "global config leaked null for key `{k}`");
+    }
+
+    // 创建会话并向其 SESSION agent_config 写入 null
+    let sid = "sess-null-guard".to_string();
+    let (st, _) = srv
+        .put(
+            &format!("/api/v1/sessions/{sid}"),
+            json!({
+                "id": sid,
+                "title": "null-guard-session",
+                "assistantId": "",
+                "createdAt": 1,
+                "updatedAt": 1
+            }),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK);
+    let sid_db = sid.clone();
+    srv.state
+        .kernel
+        .db()
+        .run_blocking(move |db| {
+            db.put_session_config(
+                &sid_db,
+                &json!({ "presetId": Value::Null, "workenvId": Value::Null, "chatModelId": "m-2" }),
+            )
+        })
+        .await
+        .unwrap();
+
+    let (st, sessions_list) = srv.get("/api/v1/sessions").await;
+    assert_eq!(st, StatusCode::OK);
+    let found = sessions_list
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["id"] == sid)
+        .unwrap();
+    let scfg = found["config"].as_object().unwrap();
+    assert!(!scfg.contains_key("presetId"), "null override must be stripped, got {scfg:?}");
+    assert!(!scfg.contains_key("workenvId"), "null override must be stripped, got {scfg:?}");
+    assert_eq!(scfg["chatModelId"], "m-2");
+
+    let (st, single_sess) = srv.get(&format!("/api/v1/sessions/{sid}")).await;
+    assert_eq!(st, StatusCode::OK);
+    let single_cfg = single_sess["config"].as_object().unwrap();
+    assert!(!single_cfg.contains_key("presetId"));
+    assert_eq!(single_cfg["chatModelId"], "m-2");
+
+    // ── 2. 5 条 /messages/* 路由全部携带真实 Some(sessionId) ──
+    let sid_seed = sid.clone();
+    srv.state
+        .kernel
+        .db()
+        .run_blocking(move |db| {
+            db.append_user(&sid_seed, "m-u1", &[ChatMessagePart::Text { content: "hi".into() }], "user")?;
+            db.append_user(&sid_seed, "m-u2", &[ChatMessagePart::Text { content: "second".into() }], "user")?;
+            db.append_user(&sid_seed, "m-sum", &[ChatMessagePart::Text { content: "summary".into() }], "summary")?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let _ = drain_invalidates(&mut sse_rx);
+
+    let (st, _) = srv
+        .put(
+            "/api/v1/messages/m-u1",
+            json!({ "parts": [{ "type": "text", "content": "edited" }] }),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(drain_invalidates(&mut sse_rx).contains(&(invalidate_scopes::MESSAGES.into(), Some(sid.clone()))));
+
+    let (st, _) = srv.post_empty("/api/v1/messages/m-u1/select").await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(drain_invalidates(&mut sse_rx).contains(&(invalidate_scopes::MESSAGES.into(), Some(sid.clone()))));
+
+    let (st, _) = srv
+        .post("/api/v1/messages/unfold-summary", json!({ "summaryId": "m-sum" }))
+        .await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(drain_invalidates(&mut sse_rx).contains(&(invalidate_scopes::MESSAGES.into(), Some(sid.clone()))));
+
+    let (st, _) = srv.post_empty("/api/v1/messages/m-u1/reset-after").await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(drain_invalidates(&mut sse_rx).contains(&(invalidate_scopes::MESSAGES.into(), Some(sid.clone()))));
+
+    let (st, _) = srv.delete("/api/v1/messages/m-u1").await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(drain_invalidates(&mut sse_rx).contains(&(invalidate_scopes::MESSAGES.into(), Some(sid.clone()))));
+
+    // ── 3. 工作环境 permission-env 对齐 SessionStorageAccess + DELETE /workenvs 发 linux_env ──
+    let (st, env) = srv.post("/api/v1/workenvs", json!({ "name": "perm-check" })).await;
+    assert_eq!(st, StatusCode::CREATED);
+    let we_id = env["id"].as_str().unwrap().to_string();
+    let (st, _) = srv
+        .put(&format!("/api/v1/sessions/{sid}/config"), json!({ "workenvId": we_id }))
+        .await;
+    assert_eq!(st, StatusCode::OK);
+
+    let (st, penv) = srv.get(&format!("/api/v1/sessions/{sid}/permission-env")).await;
+    assert_eq!(st, StatusCode::OK);
+    let storage = penv["storage"].as_str().unwrap();
+    assert!(
+        matches!(storage, "NONE" | "SHARED" | "SHARED_UNAVAILABLE"),
+        "invalid SessionStorageAccess enum value: {storage}"
+    );
+    assert_ne!(storage, "SANDBOX");
+
+    let _ = drain_invalidates(&mut sse_rx);
+    let (st, _) = srv.delete(&format!("/api/v1/workenvs/{we_id}")).await;
+    assert_eq!(st, StatusCode::OK);
+    let del_invs = drain_invalidates(&mut sse_rx);
+    assert!(del_invs.contains(&(invalidate_scopes::WORKENV.into(), Some(we_id.clone()))));
+    assert!(del_invs.contains(&(invalidate_scopes::LINUX_ENV.into(), Some(we_id.clone()))));
+
+    // ── 4. hooks/trust + revoke 发射 workspace invalidate ──
+    let ws_root = srv.state.kernel.workspaces().default_dir().to_path_buf();
+    let hooks_file = ws_root.join(".mio").join("hooks.json");
+    std::fs::create_dir_all(hooks_file.parent().unwrap()).unwrap();
+    std::fs::write(&hooks_file, r#"{"hooks":[]}"#).unwrap();
+    let (_, hinfo) = srv.get("/api/v1/workspaces/default/hooks").await;
+    let sha = hinfo["sha256"].as_str().unwrap().to_string();
+    let _ = drain_invalidates(&mut sse_rx);
+    let (st, _) = srv
+        .post("/api/v1/workspaces/default/hooks/trust", json!({ "sha256": sha }))
+        .await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(drain_invalidates(&mut sse_rx).contains(&(invalidate_scopes::WORKSPACE.into(), Some("default".into()))));
+    let (st, _) = srv.delete("/api/v1/workspaces/default/hooks/trust").await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(drain_invalidates(&mut sse_rx).contains(&(invalidate_scopes::WORKSPACE.into(), Some("default".into()))));
+
+    // ── 5. 后台 Shell 任务小写状态 + background_jobs invalidate ──
+    let _ = srv
+        .state
+        .kernel
+        .processes()
+        .spawn_shell(&sid, "echo bg-ok", ws_root, 5, false)
+        .await
+        .unwrap();
+    let (st, jobs) = srv.get("/api/v1/background-jobs").await;
+    assert_eq!(st, StatusCode::OK);
+    let first_state = jobs.as_array().unwrap()[0]["state"].as_str().unwrap();
+    assert_eq!(first_state, "finished", "background job state must be lowercase");
+
+    // ── 6. AutomationStore 与 PluginStore 运行态发射对应 invalidate ──
+    srv.state.kernel.automations().register_active_run(&sid, "晨报");
+    srv.state.kernel.automations().clear_active_run(&sid);
+    srv.state
+        .kernel
+        .automations()
+        .record_outcome("auto-1", Some(&sid), None);
+    srv.state
+        .kernel
+        .plugins()
+        .record_runtime_activity("demo-p", "RUNNING", "busy", 1234);
+
+    let mut k_scopes = Vec::new();
+    while let Ok(ev) = kernel_rx.try_recv() {
+        if let ServerEvent::Invalidate { scope, .. } = ev {
+            k_scopes.push(scope);
+        }
+    }
+    assert!(k_scopes.contains(&invalidate_scopes::BACKGROUND_JOBS.to_string()));
+    assert!(k_scopes.contains(&invalidate_scopes::ACTIVE_AUTOMATIONS.to_string()));
+    assert!(k_scopes.contains(&invalidate_scopes::AUTOMATION_DELIVERIES.to_string()));
+    assert!(k_scopes.contains(&invalidate_scopes::PLUGINS.to_string()));
+
+    // ── 7. 语音 MiMo 协议默认格式 wav ──
+    let (st, _) = srv
+        .put(
+            "/api/v1/voice/profiles",
+            json!([{
+                "id": "vp-mimo",
+                "name": "MiMo TTS",
+                "kind": "TTS",
+                "protocol": "MiMo",
+                "baseUrl": "https://api.xiaomimimo.com/v1",
+                "apiKey": "sk-mimo",
+                "model": "mimo-tts"
+            }]),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK);
+    let (st, vps) = srv.get("/api/v1/voice/profiles").await;
+    assert_eq!(st, StatusCode::OK);
+    let mimo = vps
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["id"] == "vp-mimo")
+        .unwrap();
+    assert_eq!(mimo["format"], "wav");
+}

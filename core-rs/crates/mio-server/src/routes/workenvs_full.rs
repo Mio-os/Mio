@@ -142,7 +142,10 @@ async fn delete_workenv(State(state): State<Arc<AppState>>, Path(id): Path<Strin
             if ok {
                 state
                     .event_bus
-                    .invalidate(invalidate_scopes::WORKENV, Some(id));
+                    .invalidate(invalidate_scopes::WORKENV, Some(id.clone()));
+                state
+                    .event_bus
+                    .invalidate(invalidate_scopes::LINUX_ENV, Some(id));
             }
             Json(BoolResponseDto { ok }).into_response()
         }

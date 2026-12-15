@@ -84,7 +84,7 @@ fn query_voice_profiles(
             .unwrap_or("")
             .to_string();
         let format = if format_raw.is_empty() {
-            if protocol == "XiaomiMiMo" {
+            if protocol == "MiMo" || protocol == "XiaomiMiMo" {
                 "wav".to_string()
             } else {
                 "mp3".to_string()
