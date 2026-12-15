@@ -22,6 +22,7 @@ import {
 } from "@/designsystem";
 import { DisconnectedCard } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
+import { useScopeRevision } from "@/store/pageCacheStore";
 
 type KbDetailTab = "docs" | "config";
 const DETAIL_TABS: readonly SegmentedOption<KbDetailTab>[] = [
@@ -38,6 +39,7 @@ interface KnowledgeSectionProps {
  */
 export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
   const client = useNodeStore((s) => s.client);
+  const scopeRev = useScopeRevision("knowledge");
   const [bases, setBases] = useState<KnowledgeBase[]>([]);
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [activeBase, setActiveBase] = useState<KnowledgeBase | null>(null);
@@ -101,6 +103,11 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
     if (!client) return;
     reload(null).catch((e) => setError(String(e)));
   }, [client]);
+
+  useEffect(() => {
+    if (!client || scopeRev === 0) return;
+    reload().catch((e) => setError(String(e)));
+  }, [scopeRev]);
 
   useEffect(() => {
     if (createSignal > lastSignalRef.current) {

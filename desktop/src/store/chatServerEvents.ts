@@ -4,6 +4,7 @@ import { useCreationStore } from "@/features/creation/creationStore";
 import type { ChatState } from "./chatStateTypes";
 import { mergeCommittedMessage, shouldClearLiveReplyOnCommit } from "./chatTimelineMerge";
 import { useObserverStore } from "./observerStore";
+import { usePageCacheStore } from "./pageCacheStore";
 import type {
   ChatMessage,
   ChatMessagePart,
@@ -407,14 +408,21 @@ export function dispatchServerEvent(
     case "invalidate": {
       const scope = String(ev.scope || "");
       const targetId = ev.id ? String(ev.id) : null;
+      const pageCache = usePageCacheStore.getState();
+      if (scope) pageCache.bumpScope(scope);
 
       if (scope === "all" && client) {
-        void get().hydrateFromClient(client);
+        pageCache.markUsageStale();
+        pageCache.markSessionLogsStale(null);
+        useCreationStore.getState().invalidateProfiles();
+        void get().hydrateFromClient(client).catch(() => {});
         break;
       }
 
       const activeSid = get().activeSessionId;
       if (scope === "messages" && activeSid && (!targetId || activeSid === targetId)) {
+        pageCache.markUsageStale();
+        pageCache.markSessionLogsStale(activeSid);
         const committed = ev.message as ChatMessage | null | undefined;
         if (committed && committed.id && targetId === activeSid) {
           set((s) => {
@@ -456,16 +464,33 @@ export function dispatchServerEvent(
             })
             .catch(() => {});
         }
+      } else if (scope === "messages") {
+        pageCache.markUsageStale();
+        pageCache.markSessionLogsStale(targetId);
       } else if (scope === "sessions" && client) {
+        pageCache.markUsageStale();
+        pageCache.markSessionLogsStale(targetId ?? activeSid);
         set((s) => ({ backgroundRevision: s.backgroundRevision + 1 }));
         client
           .listSessions()
           .then((sessions) => set({ sessions }))
           .catch(() => {});
         void get().refreshSubagents(client);
-      } else if (scope === "background_jobs") {
+      } else if (scope === "background_jobs" || scope === "active_automations") {
+        pageCache.markSessionLogsStale(activeSid);
         set((s) => ({ backgroundRevision: s.backgroundRevision + 1 }));
+      } else if (scope === "providers" && client) {
+        client
+          .listProviders()
+          .then((providers) => set({ providers }))
+          .catch(() => {});
+      } else if (scope === "assistants" && client) {
+        client
+          .listAssistants()
+          .then((assistants) => set({ assistants }))
+          .catch(() => {});
       } else if (scope === "models" && client) {
+        useCreationStore.getState().invalidateProfiles();
         client
           .listModels()
           .then((models) => set({ models }))

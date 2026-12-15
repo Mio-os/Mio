@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 
@@ -79,9 +80,9 @@ class ChatDisplayScripts(
                 if (!cfg.regexEnabled) flowOf(emptyList())
                 else {
                     val sharedFlow = if (cfg.regexGroupIds.isEmpty()) flowOf(emptyList())
-                    else regexRepo.observeByGroups(cfg.regexGroupIds, assistant?.id)
+                    else regexRepo.observeByGroups(cfg.regexGroupIds, assistant?.id).onStart { emit(emptyList()) }
                     val privateFlow = if (assistant == null) flowOf(emptyList())
-                    else regexRepo.observeByOwner(assistant.id)
+                    else regexRepo.observeByOwner(assistant.id).onStart { emit(emptyList()) }
                     combine(sharedFlow, privateFlow) { shared, priv ->
                         (shared + priv).distinctBy { it.id }
                     }
@@ -91,7 +92,7 @@ class ChatDisplayScripts(
 
     // 当前助手实体流（助手表任何变化实时重发射；未选中 → null）。
     private fun currentAssistant(): Flow<Assistant?> =
-        combine(selection.currentAssistantId, assistantRepo.assistants) { id, list ->
+        combine(selection.currentAssistantId, assistantRepo.assistants.onStart { emit(emptyList()) }) { id, list ->
             list.firstOrNull { it.id == id }
         }.distinctUntilChanged()
 

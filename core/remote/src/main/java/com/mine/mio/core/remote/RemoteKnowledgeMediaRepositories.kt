@@ -66,14 +66,19 @@ internal class RemoteKnowledgeBaseRepository(
     private val stream: ServerEventStream,
     diskSlot: SwrDiskSlot<List<KnowledgeBase>>? = null,
 ) : KnowledgeBaseRepository {
-    override val knowledgeBases: Flow<List<KnowledgeBase>> =
-        remoteObservedFlow(stream, InvalidateScopes.KNOWLEDGE, diskSlot = diskSlot) { client.get("/knowledge/bases") }
+    private val knowledgeBasesFlow =
+        remoteObservedFlow(stream, InvalidateScopes.KNOWLEDGE, diskSlot = diskSlot) {
+            client.get<List<KnowledgeBase>>("/knowledge/bases")
+        }
+    override val knowledgeBases: Flow<List<KnowledgeBase>> = knowledgeBasesFlow
     override suspend fun getById(id: String): KnowledgeBase? = client.getOrNull("/knowledge/bases/${enc(id)}")
     override suspend fun upsert(knowledgeBase: KnowledgeBase) {
         client.put<KnowledgeBase, KnowledgeBase>("/knowledge/bases/${enc(knowledgeBase.id)}", knowledgeBase)
+        knowledgeBasesFlow.refreshNow()
     }
     override suspend fun delete(id: String) {
         client.delete<BoolResponseDto>("/knowledge/bases/${enc(id)}")
+        knowledgeBasesFlow.refreshNow()
     }
 }
 
@@ -91,23 +96,28 @@ internal class RemoteKnowledgeIndexRepository(
             ?.let { KnowledgeDocumentSource(it.name, it.text) }
     override suspend fun renameDocument(docId: String, name: String) {
         client.patch<NameDto, BoolResponseDto>("/knowledge/documents/${enc(docId)}/name", NameDto(name))
+        flowRegistry.refreshByScope(InvalidateScopes.KNOWLEDGE)
     }
     override suspend fun importFile(kbId: String, fileName: String, mime: String, bytes: ByteArray) {
         client.post<KnowledgeUploadDto, BoolResponseDto>(
             "/knowledge/bases/${enc(kbId)}/documents",
             KnowledgeUploadDto(fileName, mime, Base64.getEncoder().encodeToString(bytes)),
         )
+        flowRegistry.refreshByScope(InvalidateScopes.KNOWLEDGE)
     }
     override suspend fun retryDocument(docId: String) {
         client.postEmpty<BoolResponseDto>("/knowledge/documents/${enc(docId)}/retry")
+        flowRegistry.refreshByScope(InvalidateScopes.KNOWLEDGE)
     }
     override suspend fun deleteDocument(docId: String) {
         client.delete<BoolResponseDto>("/knowledge/documents/${enc(docId)}")
+        flowRegistry.refreshByScope(InvalidateScopes.KNOWLEDGE)
     }
     override suspend fun search(kbId: String, query: String): KnowledgeSearchResult =
         client.post("/knowledge/bases/${enc(kbId)}/search", KnowledgeSearchQueryDto(query))
     override suspend fun rebuild(kbId: String) {
         client.postEmpty<BoolResponseDto>("/knowledge/bases/${enc(kbId)}/rebuild")
+        flowRegistry.refreshByScope(InvalidateScopes.KNOWLEDGE)
     }
     override suspend fun staleCount(kbId: String): Int =
         client.get<IntValueDto>("/knowledge/bases/${enc(kbId)}/stale-count").value
@@ -129,23 +139,31 @@ internal class RemoteMemoryRepository(
             "/memory/file?scopeType=${scope.type.name}&scopeId=${enc(scope.id)}&category=${category.name}&name=${enc(name)}",
         )
     override suspend fun writeFile(scope: MemoryScope, category: MemoryCategory, name: String, content: String, ifVersion: String?): MemoryWriteResult =
-        client.post("/memory/write", MemoryWriteDto(scope, category, name, content, ifVersion))
+        client.post<MemoryWriteDto, MemoryWriteResult>("/memory/write", MemoryWriteDto(scope, category, name, content, ifVersion))
+            .also { flowRegistry.refreshByScope(InvalidateScopes.MEMORY) }
     override suspend fun replaceInFile(scope: MemoryScope, category: MemoryCategory, name: String, oldStr: String, newStr: String, ifVersion: String?): MemoryWriteResult =
-        client.post("/memory/replace", MemoryReplaceDto(scope, category, name, oldStr, newStr, ifVersion))
+        client.post<MemoryReplaceDto, MemoryWriteResult>("/memory/replace", MemoryReplaceDto(scope, category, name, oldStr, newStr, ifVersion))
+            .also { flowRegistry.refreshByScope(InvalidateScopes.MEMORY) }
     override suspend fun appendToFile(scope: MemoryScope, category: MemoryCategory, name: String, line: String, ifVersion: String?): MemoryWriteResult =
-        client.post("/memory/append", MemoryAppendDto(scope, category, name, line, ifVersion))
+        client.post<MemoryAppendDto, MemoryWriteResult>("/memory/append", MemoryAppendDto(scope, category, name, line, ifVersion))
+            .also { flowRegistry.refreshByScope(InvalidateScopes.MEMORY) }
     override suspend fun deleteFile(scope: MemoryScope, category: MemoryCategory, name: String, ifVersion: String?): MemoryWriteResult =
-        client.post("/memory/delete", MemoryDeleteDto(scope, category, name, ifVersion))
+        client.post<MemoryDeleteDto, MemoryWriteResult>("/memory/delete", MemoryDeleteDto(scope, category, name, ifVersion))
+            .also { flowRegistry.refreshByScope(InvalidateScopes.MEMORY) }
     override suspend fun updateFileFields(scope: MemoryScope, category: MemoryCategory, name: String, newName: String, description: String, aliases: List<String>, body: String): MemoryWriteResult =
-        client.post("/memory/fields", MemoryFieldsDto(scope, category, name, newName, description, aliases, body))
+        client.post<MemoryFieldsDto, MemoryWriteResult>("/memory/fields", MemoryFieldsDto(scope, category, name, newName, description, aliases, body))
+            .also { flowRegistry.refreshByScope(InvalidateScopes.MEMORY) }
     override suspend fun deleteScopeFiles(scope: MemoryScope) {
         client.post<MemoryScope, BoolResponseDto>("/memory/delete-scope", scope)
+        flowRegistry.refreshByScope(InvalidateScopes.MEMORY)
     }
     override suspend fun setPinned(scope: MemoryScope, category: MemoryCategory, name: String, pinned: Boolean) {
         client.post<MemoryPinDto, BoolResponseDto>("/memory/pin", MemoryPinDto(scope, category, name, pinned))
+        flowRegistry.refreshByScope(InvalidateScopes.MEMORY)
     }
     override suspend fun reorder(scope: MemoryScope, category: MemoryCategory, orderedNames: List<String>) {
         client.post<MemoryReorderDto, BoolResponseDto>("/memory/reorder", MemoryReorderDto(scope, category, orderedNames))
+        flowRegistry.refreshByScope(InvalidateScopes.MEMORY)
     }
     override suspend fun listNonGlobalScopes(): List<MemoryScope> = client.get("/memory/non-global-scopes")
 }
@@ -208,6 +226,7 @@ internal class RemoteMediaRepository(
             MediaPublishCreationDto(base64 = b64, mime = "image/png", source = source),
         )
         val cached = cacheLocalBytes(resp.reference, raw)
+        refreshMediaLists()
         return StoredMediaImage(resp.reference, cached ?: saveLocal(resp.reference))
     }
 
@@ -243,6 +262,7 @@ internal class RemoteMediaRepository(
             if (target.exists()) target.delete()
             if (!tmp.renameTo(target)) tmp.delete()
         }
+        refreshMediaLists()
         return resp.reference
     }
 
@@ -256,16 +276,22 @@ internal class RemoteMediaRepository(
 
     override suspend fun deleteImages(references: Set<String>): Int =
         client.post<IdListDto, IntValueDto>("/media/images/delete", IdListDto(references.toList())).value
+            .also { refreshMediaLists() }
 
-    private val imagesFlow: Flow<List<MediaImageEntry>> = remoteObservedFlow(stream, InvalidateScopes.MEDIA) {
+    private val imagesFlow: RemoteCachedFlow<List<MediaImageEntry>> = remoteObservedFlow(stream, InvalidateScopes.MEDIA) {
         client.get<List<MediaImageEntryDto>>("/media/images").map {
             MediaImageEntry(it.reference, it.time, MediaImageSize.from(it.width, it.height), it.creation)
         }
     }
 
-    private val imageStorageFlow: Flow<GalleryImageStorage> = remoteObservedFlow(stream, InvalidateScopes.MEDIA) {
+    private val imageStorageFlow: RemoteCachedFlow<GalleryImageStorage> = remoteObservedFlow(stream, InvalidateScopes.MEDIA) {
         val dto = client.get<GalleryImageStorageDto>("/media/images/storage")
         GalleryImageStorage(dto.count, dto.localBytes)
+    }
+
+    private suspend fun refreshMediaLists() {
+        imagesFlow.refreshNow()
+        imageStorageFlow.refreshNow()
     }
 
     override fun images(): Flow<List<MediaImageEntry>> = imagesFlow

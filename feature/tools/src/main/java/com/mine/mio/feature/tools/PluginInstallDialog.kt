@@ -31,7 +31,7 @@ import com.mine.mio.core.plugin.StagedPlugin
 @Composable
 internal fun PluginInstallDialog(
     staged: StagedPlugin,
-    onConfirm: () -> Unit,
+    onConfirm: (confirmHighRisk: Boolean) -> Unit,
     onCancel: () -> Unit,
 ) {
     val m = staged.manifest
@@ -65,7 +65,7 @@ internal fun PluginInstallDialog(
                 }
             },
             confirmButton = {
-                TextButton(onClick = onConfirm) {
+                TextButton(onClick = { onConfirm(true) }) {
                     Text(
                         text = stringResource(R.string.tools_plugin_high_risk_confirm_action),
                         color = MaterialTheme.colorScheme.error,
@@ -90,7 +90,7 @@ internal fun PluginInstallDialog(
         confirmButton = {
             TextButton(
                 onClick = {
-                    if (highRisk.isNotEmpty()) confirmingHighRisk = true else onConfirm()
+                    if (highRisk.isNotEmpty()) confirmingHighRisk = true else onConfirm(false)
                 },
             ) { Text(stringResource(R.string.tools_plugin_install_confirm)) }
         },
@@ -187,7 +187,7 @@ private fun PluginInstallDialogPreview() {
                 ),
                 stagingDir = java.io.File("."),
             ),
-            onConfirm = {},
+            onConfirm = { _ -> },
             onCancel = {},
         )
     }

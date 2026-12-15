@@ -124,7 +124,7 @@ internal class RemoteLinuxEnvRepository(
         return client.post<LinuxEnvActionRequestDto, LinuxEnvActionResponseDto>(
             "/linux-env/${enc(envId)}/install",
             LinuxEnvActionRequestDto(url),
-        ).error
+        ).error.also { snapshotFlow.refreshNow() }
     }
 
     override fun startInstall(envId: String, url: String): Boolean {
@@ -136,12 +136,15 @@ internal class RemoteLinuxEnvRepository(
                     LinuxEnvActionRequestDto(url),
                 ).accepted
             }.getOrDefault(false)
+        }.also { accepted ->
+            if (accepted) scope.launch { snapshotFlow.refreshNow() }
         }
     }
 
     override fun clearInstallFailure(envId: String) {
         scope.launch {
             runCatching { client.delete<BoolResponseDto>("/linux-env/${enc(envId)}/failure") }
+            snapshotFlow.refreshNow()
         }
     }
 
@@ -150,16 +153,28 @@ internal class RemoteLinuxEnvRepository(
         return client.post<LinuxEnvActionRequestDto, LinuxEnvActionResponseDto>(
             "/linux-env/${enc(envId)}/reinstall",
             LinuxEnvActionRequestDto(url),
-        ).error
+        ).error.also { snapshotFlow.refreshNow() }
     }
 
     override suspend fun uninstall(envId: String): String? {
         containerPaths.remove(envId)
         return client.delete<LinuxEnvActionResponseDto>("/linux-env/${enc(envId)}").error
+            .also { snapshotFlow.refreshNow() }
     }
 
-    override suspend fun imageInfo(envId: String): RootfsImageInfo? =
-        client.get<LinuxEnvActionResponseDto>("/linux-env/${enc(envId)}/image").imageInfo
+    override suspend fun imageInfo(envId: String): RootfsImageInfo? {
+        if (unsupported) return null
+        return try {
+            client.get<LinuxEnvActionResponseDto>("/linux-env/${enc(envId)}/image").imageInfo
+        } catch (e: RemoteApiException) {
+            if (e.statusCode == 501) {
+                unsupported = true
+                null
+            } else {
+                throw e
+            }
+        }
+    }
 
     override fun statusOf(envId: String): LinuxEnvStatus =
         latestSnapshot.get().statuses[envId] ?: LinuxEnvStatus.NotInstalled

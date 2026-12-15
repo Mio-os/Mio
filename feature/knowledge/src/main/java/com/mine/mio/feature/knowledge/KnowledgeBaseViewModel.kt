@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -30,22 +31,28 @@ class KnowledgeBaseViewModel(
 
     private val dialog = MutableStateFlow(DialogState())
 
-    // 知识库列表 → 每库文档流合并为摘要（空列表直接给空，避免 combine 空参崩溃）
+    // 知识库列表 → 每库文档流合并为摘要（空列表直接给空，单库文档慢/失败不阻塞整页骨架与弹窗）
     @OptIn(ExperimentalCoroutinesApi::class)
-    private val summaries = knowledgeBaseRepo.knowledgeBases.flatMapLatest { kbs ->
+    private val summaries: StateFlow<List<KnowledgeSummary>?> = knowledgeBaseRepo.knowledgeBases.flatMapLatest { kbs ->
         if (kbs.isEmpty()) {
             flowOf(emptyList())
         } else {
-            combine(kbs.map { kb -> indexRepo.documents(kb.id).map { docs -> kb to docs } }) { pairs ->
+            combine(
+                kbs.map { kb ->
+                    indexRepo.documents(kb.id)
+                        .onStart { emit(emptyList()) }
+                        .map { docs -> kb to docs }
+                },
+            ) { pairs ->
                 pairs.map { (kb, docs) -> kb.toSummary(docs.map { it.status }) }
             }
         }
-    }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val uiState: StateFlow<KnowledgeBaseUiState> = combine(summaries, dialog) { list, d ->
         KnowledgeBaseUiState(
-            summaries = list,
-            loaded = true,
+            summaries = list.orEmpty(),
+            loaded = list != null,
             showCreateDialog = d.showCreate,
             createName = d.createName,
             deleteTarget = d.deleteTarget,

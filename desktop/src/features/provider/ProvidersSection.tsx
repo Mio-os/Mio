@@ -16,6 +16,7 @@ import {
 import { DisconnectedCard } from "@/shared";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
+import { useScopeRevision } from "@/store/pageCacheStore";
 import { ModelEditorPanel } from "./ModelEditorPanel";
 import { ProviderConfigForm } from "./ProviderConfigForm";
 import { ProviderModelsTab } from "./ProviderModelsTab";
@@ -41,6 +42,7 @@ export function ProvidersSection({
   onHideCreateButtonChange,
 }: ProvidersSectionProps) {
   const client = useNodeStore((s) => s.client);
+  const scopeRev = useScopeRevision("providers", "models");
   const [providers, setProviders] = useState<Provider[]>([]);
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -83,7 +85,7 @@ export function ProvidersSection({
   useEffect(() => {
     if (!client) return;
     reload().catch((e) => setError(String(e)));
-  }, [client]);
+  }, [client, scopeRev]);
 
   useEffect(() => {
     if (createSignal > lastSignalRef.current) {

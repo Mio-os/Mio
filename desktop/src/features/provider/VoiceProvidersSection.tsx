@@ -17,6 +17,7 @@ import {
 } from "@/designsystem";
 import { DisconnectedCard } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
+import { useScopeRevision } from "@/store/pageCacheStore";
 
 const ASR_PROTOCOLS: { value: VoiceProtocol; label: string }[] = [
   { value: "OpenAICompat", label: "OpenAI 兼容" },
@@ -49,6 +50,7 @@ interface VoiceProvidersSectionProps {
 /** 提供商分栏 3 & 4：语音识别 (ASR) / 语音合成 (TTS)（主从双栏原位编辑，彻底取消弹窗）。 */
 export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSectionProps) {
   const client = useNodeStore((s) => s.client);
+  const scopeRev = useScopeRevision("voice");
   const [allVoices, setAllVoices] = useState<VoiceProfile[]>([]);
   const [draft, setDraft] = useState<VoiceProfile | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<VoiceProfile | null>(null);
@@ -111,6 +113,11 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
     if (!client) return;
     reload(null).catch((e) => setError(String(e)));
   }, [client, kind]);
+
+  useEffect(() => {
+    if (!client || scopeRev === 0) return;
+    reload().catch((e) => setError(String(e)));
+  }, [scopeRev]);
 
   useEffect(() => {
     if (createSignal > lastSignalRef.current) {

@@ -62,7 +62,15 @@ class VoiceDetailViewModel(
         if (profileId == loadedId) return
         loadedId = profileId
         viewModelScope.launch {
-            val found = repo.profiles.first().firstOrNull { it.id == profileId }
+            val profiles = runCatching {
+                kotlinx.coroutines.withTimeoutOrNull(5_000L) { repo.profiles.first() }
+            }.getOrNull()
+            if (profiles == null) {
+                loadedId = ""
+                _uiState.value = VoiceDetailUiState(loaded = true, notFound = true)
+                return@launch
+            }
+            val found = profiles.firstOrNull { it.id == profileId }
             if (found == null) {
                 _uiState.value = VoiceDetailUiState(loaded = true, notFound = true)
                 return@launch
@@ -74,7 +82,7 @@ class VoiceDetailViewModel(
             )
             _uiState.value = VoiceDetailUiState(draft = filled, savedName = filled.name, loaded = true)
             if (filled != found) {
-                repo.save(repo.profiles.first().map { if (it.id == filled.id) filled else it })
+                runCatching { repo.save(profiles.map { if (it.id == filled.id) filled else it }) }
             }
         }
     }

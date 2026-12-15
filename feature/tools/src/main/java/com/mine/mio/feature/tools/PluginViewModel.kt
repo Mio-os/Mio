@@ -64,7 +64,7 @@ class PluginViewModel(
     }
 
     // 授权安装（D6 门的最后一下 = 用户点了确认）：撞现役工具名在安装门内 fail-closed（覆盖升级同名插件会自动排除自身旧工具）。
-    fun confirmInstall() {
+    fun confirmInstall(confirmHighRisk: Boolean = false) {
         val staged = _staged.value ?: return
         viewModelScope.launch {
             try {
@@ -73,6 +73,7 @@ class PluginViewModel(
                         staged.stagingDir,
                         catalog.all().map { it.definition.name }.toSet(),
                         removeSource = !staged.keepSource,
+                        confirmHighRisk = confirmHighRisk,
                     )
                 }
             } catch (e: PluginException) {

@@ -26,7 +26,8 @@ class SkillFileEditViewModel(
         val name = relPath.substringAfterLast('/')
         _uiState.update { it.copy(loading = true) }
         viewModelScope.launch {
-            val text = repo.readText(skillName, relPath)
+            val readResult = runCatching { repo.readText(skillName, relPath) }
+            val text = readResult.getOrNull()
             if (text == null) {
                 _uiState.update {
                     it.copy(
@@ -35,7 +36,7 @@ class SkillFileEditViewModel(
                         dirty = false,
                         title = name,
                         relPath = relPath,
-                        errorText = repo.errorMessage ?: "文件不存在",
+                        errorText = readResult.exceptionOrNull()?.message ?: repo.errorMessage ?: "文件不存在",
                     )
                 }
                 return@launch
@@ -70,7 +71,7 @@ class SkillFileEditViewModel(
         if (state.readOnly || state.saving || !state.dirty) return
         viewModelScope.launch {
             _uiState.update { it.copy(saving = true) }
-            val ok = repo.writeText(skillName, state.relPath, doc.text())
+            val ok = runCatching { repo.writeText(skillName, state.relPath, doc.text()) }.getOrDefault(false)
             if (ok) {
                 doc.markSaved()
                 _uiState.update { it.copy(saving = false, dirty = false, snackbar = AppSnackbarNotice("已保存", AppSnackbarType.Success)) }

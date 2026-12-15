@@ -20,6 +20,7 @@ import {
 } from "@/designsystem";
 import { DisconnectedCard } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
+import { usePageCacheStore } from "@/store/pageCacheStore";
 
 function normalizeGlobalConfig(cfg: SessionConfig): SessionConfig {
   const pre = Math.round(cfg.compressPrecompactPercent ?? 50);
@@ -53,6 +54,20 @@ export function GlobalConfigSection() {
   const [syncState, setSyncState] = useState<"idle" | "saving" | "saved">("idle");
   const [error, setError] = useState<string | null>(null);
 
+  const [cfgLoaded, setCfgLoaded] = useState(false);
+  const scopeRev = usePageCacheStore(
+    (s) =>
+      (s.scopeRevisions.config ?? 0) +
+      (s.scopeRevisions.models ?? 0) +
+      (s.scopeRevisions.assistants ?? 0) +
+      (s.scopeRevisions.presets ?? 0) +
+      (s.scopeRevisions.knowledge ?? 0) +
+      (s.scopeRevisions.workenv ?? 0) +
+      (s.scopeRevisions.regex ?? 0) +
+      (s.scopeRevisions.image_gen ?? 0) +
+      (s.scopeRevisions.video_gen ?? 0) +
+      (s.scopeRevisions.all ?? 0),
+  );
   const saveTimerRef = useRef<number | null>(null);
   const savedFadeRef = useRef<number | null>(null);
 
@@ -64,15 +79,18 @@ export function GlobalConfigSection() {
   }, []);
 
   useEffect(() => {
-    if (!client) return;
+    if (!client) {
+      setCfgLoaded(false);
+      return;
+    }
     let cancelled = false;
     Promise.all([
       client.getGlobalConfig(),
-      client.listModels(),
-      client.listAssistants(),
-      client.listPresets(),
-      client.listKnowledgeBases(),
-      client.listWorkEnvs(),
+      client.listModels().catch(() => [] as ModelInfo[]),
+      client.listAssistants().catch(() => [] as Assistant[]),
+      client.listPresets().catch(() => [] as TavernPreset[]),
+      client.listKnowledgeBases().catch(() => [] as KnowledgeBase[]),
+      client.listWorkEnvs().catch(() => [] as WorkEnv[]),
       client.listImageProfiles().catch(() => [] as AdvancedImageProfile[]),
       client.listVideoProfiles().catch(() => [] as VideoProfile[]),
       client.listRegexGroups().catch(() => [] as RegexGroupWithCount[]),
@@ -80,6 +98,8 @@ export function GlobalConfigSection() {
       .then(([c, m, a, p, k, w, imgs, vids, rgs]) => {
         if (cancelled) return;
         setCfg(c);
+        setCfgLoaded(true);
+        setError(null);
         setModels(m);
         setAssistants(a);
         setPresets(p);
@@ -89,15 +109,19 @@ export function GlobalConfigSection() {
         setVideoProfiles(vids);
         setRegexGroups(rgs);
       })
-      .catch((e) => !cancelled && setError(String(e)));
+      .catch((e) => {
+        if (cancelled) return;
+        setCfgLoaded(false);
+        setError(String(e));
+      });
     return () => {
       cancelled = true;
     };
-  }, [client]);
+  }, [client, scopeRev]);
 
   const scheduleAutoSave = useCallback(
     (nextCfg: SessionConfig, delayMs = 350) => {
-      if (!client) return;
+      if (!client || !cfgLoaded) return;
       if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
       if (savedFadeRef.current) window.clearTimeout(savedFadeRef.current);
       setSyncState("saving");
@@ -117,7 +141,7 @@ export function GlobalConfigSection() {
           });
       }, delayMs);
     },
-    [client],
+    [client, cfgLoaded],
   );
 
   function updateField<K extends keyof SessionConfig>(
@@ -125,6 +149,7 @@ export function GlobalConfigSection() {
     value: SessionConfig[K],
     delayMs = 260,
   ) {
+    if (!cfgLoaded) return;
     setCfg((prev) => {
       const next = { ...prev, [key]: value };
       scheduleAutoSave(next, delayMs);

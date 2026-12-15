@@ -22,6 +22,7 @@ import {
 import { DisconnectedCard } from "@/shared";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
+import { useScopeRevision } from "@/store/pageCacheStore";
 
 const CAT_OPTS: readonly SegmentedOption<MemoryCategory>[] = [
   { value: "PROFILE", label: "用户画像" },
@@ -39,6 +40,7 @@ interface MemorySectionProps {
  */
 export function MemorySection({ createSignal }: MemorySectionProps) {
   const client = useNodeStore((s) => s.client);
+  const scopeRev = useScopeRevision("memory");
   const workspaces = useChatStore((s) => s.workspaces);
   const [scope, setScope] = useState<MemoryScope>(GLOBAL_MEMORY_SCOPE);
   const [extraScopes, setExtraScopes] = useState<MemoryScope[]>([]);
@@ -93,6 +95,11 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
     if (!client) return;
     reload(scope, null).catch((e) => setError(String(e)));
   }, [client, category, scope.type, scope.id]);
+
+  useEffect(() => {
+    if (!client || scopeRev === 0) return;
+    reload(scope).catch((e) => setError(String(e)));
+  }, [scopeRev]);
 
   useEffect(() => {
     if (createSignal > lastSignalRef.current) {

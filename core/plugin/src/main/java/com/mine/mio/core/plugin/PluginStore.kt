@@ -15,7 +15,12 @@ interface PluginStore {
     suspend fun setConfigValue(pluginId: String, key: String, value: String)
     suspend fun stageFromZip(zipBytes: ByteArray): StagedPlugin
     suspend fun scanDevPlugins(): List<DevPlugin>
-    suspend fun installFrom(stagingDir: File, existingToolNames: Set<String>, removeSource: Boolean = true): PluginManifest
+    suspend fun installFrom(
+        stagingDir: File,
+        existingToolNames: Set<String>,
+        removeSource: Boolean = true,
+        confirmHighRisk: Boolean = false,
+    ): PluginManifest
     fun cancelStaged(staged: StagedPlugin) {
         if (!staged.keepSource) staged.stagingDir.deleteRecursively()
     }

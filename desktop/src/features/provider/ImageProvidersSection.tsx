@@ -16,6 +16,7 @@ import {
 } from "@/designsystem";
 import { DisconnectedCard } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
+import { useScopeRevision } from "@/store/pageCacheStore";
 import { ComfyWorkflowFieldset, parseComfyWorkflowOrFallback } from "./ComfyWorkflowFieldset";
 
 const IMAGE_PROTOCOLS: {
@@ -63,6 +64,7 @@ interface ImageProvidersSectionProps {
 /** 提供商分栏 2：图像生成渠道（主从双栏原位编辑，彻底取消模态弹窗）。 */
 export function ImageProvidersSection({ createSignal }: ImageProvidersSectionProps) {
   const client = useNodeStore((s) => s.client);
+  const scopeRev = useScopeRevision("image_gen");
   const [list, setList] = useState<AdvancedImageProfile[]>([]);
   const [draft, setDraft] = useState<{ profile: AdvancedImageProfile; apiKey: string } | null>(null);
   const [comfyGraphJson, setComfyGraphJson] = useState("{}");
@@ -103,6 +105,11 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
     if (!client) return;
     reload(null).catch((e) => setError(String(e)));
   }, [client]);
+
+  useEffect(() => {
+    if (!client || scopeRev === 0) return;
+    reload().catch((e) => setError(String(e)));
+  }, [scopeRev]);
 
   useEffect(() => {
     if (createSignal > lastSignalRef.current) {

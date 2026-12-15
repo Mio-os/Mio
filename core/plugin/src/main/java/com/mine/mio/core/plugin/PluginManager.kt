@@ -154,7 +154,12 @@ class PluginManager(
 
     // 授权安装（D6 安装门后的落地）：预检 → 原子换位 → 重扫。
     // existingToolNames = 现役工具名；同名插件覆盖升级时自动排除旧版本自身的工具名，但仍拦截与其他工具撞名。
-    override suspend fun installFrom(stagingDir: File, existingToolNames: Set<String>, removeSource: Boolean): PluginManifest {
+    override suspend fun installFrom(
+        stagingDir: File,
+        existingToolNames: Set<String>,
+        removeSource: Boolean,
+        confirmHighRisk: Boolean,
+    ): PluginManifest {
         val manifest = precheck(stagingDir)
         val ownOldTools = _plugins.value.firstOrNull { it.manifest.id == manifest.id }
             ?.manifest?.tools?.map { it.name }?.toSet().orEmpty()

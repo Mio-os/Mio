@@ -36,7 +36,9 @@ class WebSearchSettingsViewModel(
     fun load(id: String?, engine: WebSearchEngine?) {
         if (!mutableState.value.loading) return
         viewModelScope.launch {
-            val services = repository.settings.first().services
+            val services = runCatching {
+                kotlinx.coroutines.withTimeoutOrNull(5_000L) { repository.settings.first().services }
+            }.getOrNull().orEmpty()
             val draft = if (id != null) services.firstOrNull { it.id == id } else engine?.let {
                 val prefix = "${it.name.lowercase()}_search"
                 val used = services.mapTo(hashSetOf()) { service -> service.toolName }

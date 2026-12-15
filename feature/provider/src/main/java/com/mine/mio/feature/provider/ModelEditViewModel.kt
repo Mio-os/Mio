@@ -63,7 +63,7 @@ class ModelEditViewModel(
     fun load(providerId: String, modelId: String?) {
         viewModelScope.launch {
             displayNameEdited = false
-            val provider = providerRepo.getById(providerId)
+            val provider = runCatching { providerRepo.getById(providerId) }.getOrNull()
             val providerType = provider?.type
             val providerKind = provider?.kind ?: ProviderKind.MODEL
             if (modelId.isNullOrBlank()) {
@@ -79,7 +79,7 @@ class ModelEditViewModel(
                 )
                 return@launch
             }
-            val model = modelRepo.getById(modelId)
+            val model = runCatching { modelRepo.getById(modelId) }.getOrNull()
             if (model == null) {
                 original = null
                 _uiState.value = ModelEditUiState(
@@ -95,7 +95,8 @@ class ModelEditViewModel(
                 return@launch
             }
             original = model
-            originalUseImageUrls = provider != null && media?.usesImageUrls(provider, model.id, model.wireId) == true
+            originalUseImageUrls = provider != null &&
+                runCatching { media?.usesImageUrls(provider, model.id, model.wireId) == true }.getOrDefault(false)
             _uiState.value = ModelEditUiState(
                 providerId = providerId,
                 modelId = modelId,

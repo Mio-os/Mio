@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -41,7 +42,9 @@ internal class PetConfigViewModel(
     voiceProfiles: VoiceProfilesRepository,
 ) : ViewModel() {
     private val error = MutableStateFlow<String?>(null)
-    private val ttsProfiles = voiceProfiles.profiles.map { entries -> entries.filter { it.kind == VoiceKind.TTS && it.ready } }
+    private val ttsProfiles = voiceProfiles.profiles
+        .map { entries -> entries.filter { it.kind == VoiceKind.TTS && it.ready } }
+        .onStart { emit(emptyList()) }
     val state = combine(configuration.catalog, ttsProfiles, error, ::PetConfigUiState)
         .stateIn(viewModelScope, SharingStarted.Eagerly, PetConfigUiState())
 

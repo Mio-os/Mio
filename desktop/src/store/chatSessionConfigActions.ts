@@ -39,11 +39,13 @@ export async function runUpdateSessionConfig(
   patch: Partial<SessionConfig>,
 ): Promise<SessionConfig | null> {
   if (!client) return null;
+  const prevGlobal = get().globalConfig;
+  const prevSessions = get().sessions;
   try {
     const sid = get().activeSessionId;
     if (!sid) {
       const mergedGlobal: SessionConfig = {
-        ...(get().globalConfig ?? {}),
+        ...(prevGlobal ?? {}),
         ...patch,
       };
       set({ globalConfig: mergedGlobal, bannerError: null });
@@ -71,6 +73,8 @@ export async function runUpdateSessionConfig(
     return saved;
   } catch (err) {
     set({
+      globalConfig: prevGlobal,
+      sessions: prevSessions,
       bannerError: `保存配置失败：${err instanceof Error ? err.message : String(err)}`,
     });
     return null;
@@ -108,11 +112,13 @@ export async function runSetSessionAssistant(
   assistantId: string,
 ): Promise<void> {
   if (!client) return;
+  const prevGlobal = get().globalConfig;
+  const prevSessions = get().sessions;
   try {
     const sid = get().activeSessionId;
     if (!sid) {
       const mergedGlobal: SessionConfig = {
-        ...(get().globalConfig ?? {}),
+        ...(prevGlobal ?? {}),
         defaultAssistantId: assistantId,
       };
       set({ globalConfig: mergedGlobal, bannerError: null });
@@ -129,6 +135,8 @@ export async function runSetSessionAssistant(
     await client.setSessionAssistant(sid, assistantId);
   } catch (err) {
     set({
+      globalConfig: prevGlobal,
+      sessions: prevSessions,
       bannerError: `切换会话助手失败：${err instanceof Error ? err.message : String(err)}`,
     });
   }

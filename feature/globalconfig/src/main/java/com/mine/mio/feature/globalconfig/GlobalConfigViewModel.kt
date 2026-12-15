@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -41,14 +42,30 @@ class GlobalConfigViewModel(
     private val serverStateFlow = serverNodes?.activeState ?: flowOf(ActiveServerState())
 
     val uiState: StateFlow<GlobalConfigUiState> = combine(
-        combine(configRepository.observeGlobal(), assistantRepository.assistants, presetRepository.presets, ::Triple),
         combine(
-            regexRepository.groupsWithCount.map { groups -> groups.filter { it.ownerAssistantId == null } },
-            knowledgeBaseRepository.knowledgeBases,
+            configRepository.observeGlobal(),
+            assistantRepository.assistants.onStart { emit(emptyList()) },
+            presetRepository.presets.onStart { emit(emptyList()) },
+            ::Triple,
+        ),
+        combine(
+            regexRepository.groupsWithCount
+                .map { groups -> groups.filter { it.ownerAssistantId == null } }
+                .onStart { emit(emptyList()) },
+            knowledgeBaseRepository.knowledgeBases.onStart { emit(emptyList()) },
             ::Pair,
         ),
-        combine(workEnvRepository.workEnvs, modelRepository.models, ::Pair),
-        combine(advanced.profiles, videos.profiles, serverStateFlow, ::Triple),
+        combine(
+            workEnvRepository.workEnvs.onStart { emit(emptyList()) },
+            modelRepository.models.onStart { emit(emptyList()) },
+            ::Pair,
+        ),
+        combine(
+            advanced.profiles.onStart { emit(emptyList()) },
+            videos.profiles.onStart { emit(emptyList()) },
+            serverStateFlow,
+            ::Triple,
+        ),
     ) { (config, assistants, presets), (regexScripts, knowledgeBases), (workEnvs, models), (advancedProfiles, videoProfiles, server) ->
         GlobalConfigUiState(
             config = config,

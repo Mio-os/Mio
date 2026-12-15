@@ -246,9 +246,26 @@ internal class RemotePluginStore(
     suspend fun refreshNow() {
         runCatching {
             val dto: PluginListResponseDto = client.get("/plugins")
-            _plugins.value = dto.plugins.map { p ->
-                InstalledPlugin(
-                    manifest = ServerProtocol.json.decodeFromString(PluginManifest.serializer(), p.manifestJson),
+            val parsed = mutableListOf<InstalledPlugin>()
+            val broken = dto.broken.mapTo(mutableListOf()) { b ->
+                BrokenPlugin(id = b.id, dir = File(b.dirPath), reason = b.reason)
+            }
+            for (p in dto.plugins) {
+                val manifest = runCatching {
+                    ServerProtocol.json.decodeFromString(PluginManifest.serializer(), p.manifestJson)
+                }.onFailure { err ->
+                    com.mine.mio.core.model.log.MineLog.w(
+                        "RemotePluginStore",
+                        "解析远端插件清单失败 (${p.dirPath}): ${err.message}",
+                    )
+                    broken += BrokenPlugin(
+                        id = File(p.dirPath).name.ifBlank { "unknown" },
+                        dir = File(p.dirPath),
+                        reason = err.message ?: "清单格式无效",
+                    )
+                }.getOrNull() ?: continue
+                parsed += InstalledPlugin(
+                    manifest = manifest,
                     script = p.script,
                     enabled = p.enabled,
                     dir = File(p.dirPath),
@@ -256,9 +273,13 @@ internal class RemotePluginStore(
                     uiEnabled = p.uiEnabled,
                 )
             }
-            _brokenPlugins.value = dto.broken.map { b ->
-                BrokenPlugin(id = b.id, dir = File(b.dirPath), reason = b.reason)
-            }
+            _plugins.value = parsed
+            _brokenPlugins.value = broken
+        }.onFailure { err ->
+            com.mine.mio.core.model.log.MineLog.w(
+                "RemotePluginStore",
+                "刷新远端插件列表失败: ${err.javaClass.simpleName}: ${err.message}",
+            )
         }
     }
 
@@ -272,6 +293,7 @@ internal class RemotePluginStore(
             "/plugins/${enc(pluginId)}/config/${enc(key)}",
             PluginConfigValueDto(value),
         )
+        refreshNow()
     }
 
     override suspend fun stageFromZip(zipBytes: ByteArray): StagedPlugin = try {
@@ -298,7 +320,12 @@ internal class RemotePluginStore(
             }
         }.getOrDefault(emptyList())
 
-    override suspend fun installFrom(stagingDir: File, existingToolNames: Set<String>, removeSource: Boolean): PluginManifest =
+    override suspend fun installFrom(
+        stagingDir: File,
+        existingToolNames: Set<String>,
+        removeSource: Boolean,
+        confirmHighRisk: Boolean,
+    ): PluginManifest =
         try {
             val res: StringValueDto = client.post(
                 "/plugins/install",
@@ -306,6 +333,7 @@ internal class RemotePluginStore(
                     stagingPath = stagingDir.path,
                     existingToolNames = existingToolNames,
                     removeSource = removeSource,
+                    confirmHighRisk = confirmHighRisk,
                 ),
             )
             refreshNow()
@@ -403,6 +431,11 @@ internal class RemotePluginRuntimeStatusProvider(
                     lastActivityAt = dto.lastActivityAt,
                 )
             }
+        }.onFailure { err ->
+            com.mine.mio.core.model.log.MineLog.w(
+                "RemotePluginRuntimeStatus",
+                "刷新插件运行态失败: ${err.javaClass.simpleName}: ${err.message}",
+            )
         }
     }
 }

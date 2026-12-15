@@ -44,7 +44,7 @@ class PresetEntryViewModel(
     // 加载条目草稿；先重置再填充，防旧草稿残留
     fun load(presetId: String, entryIndex: Int) = viewModelScope.launch {
         _uiState.value = PresetEntryUiState(presetId = presetId, entryIndex = entryIndex)
-        val full = repository.getById(presetId)
+        val full = runCatching { repository.getById(presetId) }.getOrNull()
         val entry = full?.entries?.firstOrNull { it.entryIndex == entryIndex }
         if (entry == null) {
             _uiState.update { it.copy(loaded = true, exists = false) }

@@ -53,18 +53,23 @@ internal class RemoteProviderRepository(
     private val stream: ServerEventStream,
     diskSlot: SwrDiskSlot<List<Provider>>? = null,
 ) : ProviderRepository {
-    override val providers: Flow<List<Provider>> =
-        remoteObservedFlow(stream, InvalidateScopes.PROVIDERS, diskSlot = diskSlot) { client.get("/providers") }
+    private val providersFlow =
+        remoteObservedFlow(stream, InvalidateScopes.PROVIDERS, diskSlot = diskSlot) { client.get<List<Provider>>("/providers") }
+
+    override val providers: Flow<List<Provider>> = providersFlow
 
     override suspend fun getById(id: String): Provider? = client.getOrNull("/providers/${enc(id)}")
     override suspend fun upsert(provider: Provider) {
         client.put<Provider, Provider>("/providers/${enc(provider.id)}", provider)
+        providersFlow.refreshNow()
     }
     override suspend fun delete(id: String) {
         client.delete<BoolResponseDto>("/providers/${enc(id)}")
+        providersFlow.refreshNow()
     }
     override suspend fun reorder(orderedIds: List<String>) {
         client.post<IdListDto, BoolResponseDto>("/providers/reorder", IdListDto(orderedIds))
+        providersFlow.refreshNow()
     }
 }
 
@@ -198,7 +203,9 @@ internal class RemoteAssistantRepository(
             cachedToServerPath[target.absolutePath] = serverPath
             return target.absolutePath
         }
-        val bytes = client.getBytesOrNull("/assistants/${enc(assistantId)}/asset/$kind") ?: return serverPath
+        val bytes = runCatching {
+            client.getBytesOrNull("/assistants/${enc(assistantId)}/asset/$kind")
+        }.getOrNull() ?: return serverPath
         if (bytes.isEmpty()) return serverPath
         return cacheAssetBytes(assistantId, kind, serverPath, bytes) ?: serverPath
     }
@@ -262,41 +269,55 @@ internal class RemoteSessionRepository(
         flowRegistry.getOrCreate("sessions:byId:$id", InvalidateScopes.SESSIONS) { getById(id) }
     override suspend fun latestWithMessages(assistantId: String): ChatSession? =
         client.get<List<ChatSession>>("/sessions?assistantId=${enc(assistantId)}").firstOrNull()
+    private suspend fun refreshSessions() {
+        mainSessionsFlow.refreshNow()
+        flowRegistry.refreshByScope(InvalidateScopes.SESSIONS)
+    }
     override suspend fun upsert(session: ChatSession) {
         client.put<ChatSession, ChatSession>("/sessions/${enc(session.id)}", session)
+        refreshSessions()
     }
     override suspend fun updateConfig(sessionId: String, transform: (SessionConfig?) -> SessionConfig) {
         val existing = getById(sessionId) ?: return
         val next = transform(existing.config)
         if (next != existing.config) {
             client.put<SessionConfig, SessionConfig>("/sessions/${enc(sessionId)}/config", next)
+            refreshSessions()
         }
     }
     override suspend fun resetConfigToGlobal(sessionId: String) {
         client.postEmpty<BoolResponseDto>("/sessions/${enc(sessionId)}/config/reset")
+        refreshSessions()
     }
     override suspend fun delete(id: String) {
         client.delete<BoolResponseDto>("/sessions/${enc(id)}")
         snapshotStore?.removeSessionWindow(id)
+        refreshSessions()
     }
     override suspend fun delete(ids: List<String>) {
         client.post<IdListDto, BoolResponseDto>("/sessions/batch-delete", IdListDto(ids))
         ids.forEach { snapshotStore?.removeSessionWindow(it) }
+        refreshSessions()
     }
     override suspend fun setPinned(id: String, pinned: Boolean) {
         client.patch<SetPinnedDto, BoolResponseDto>("/sessions/${enc(id)}/pinned", SetPinnedDto(pinned))
+        refreshSessions()
     }
     override suspend fun setPinned(ids: List<String>, pinned: Boolean) {
         client.post<BatchPinnedDto, BoolResponseDto>("/sessions/batch-pin", BatchPinnedDto(ids, pinned))
+        refreshSessions()
     }
     override suspend fun rename(id: String, title: String) {
         client.patch<RenameDto, BoolResponseDto>("/sessions/${enc(id)}/title", RenameDto(title))
+        refreshSessions()
     }
     override suspend fun setAssistant(id: String, assistantId: String?) {
         client.patch<NameDto, BoolResponseDto>("/sessions/${enc(id)}/assistant", NameDto(assistantId.orEmpty()))
+        refreshSessions()
     }
     override suspend fun touch(id: String) {
         client.postEmpty<BoolResponseDto>("/sessions/${enc(id)}/touch")
+        refreshSessions()
     }
     override suspend fun sweepOrphanChildren() = Unit
     override suspend fun sweepDerivedSessions(cutoff: Long): Int = 0
@@ -306,7 +327,8 @@ internal class RemoteSessionRepository(
             client.get<List<WorkspaceCheckpoint>>("/sessions/${enc(sessionId)}/checkpoints?limit=$limit")
         }.getOrDefault(emptyList())
     override suspend fun restoreCheckpoint(sessionId: String, checkpointId: String): RestoreCheckpointResult =
-        client.postEmpty("/sessions/${enc(sessionId)}/checkpoints/${enc(checkpointId)}/restore")
+        client.postEmpty<RestoreCheckpointResult>("/sessions/${enc(sessionId)}/checkpoints/${enc(checkpointId)}/restore")
+            .also { refreshSessions() }
 }
 
 internal class RemoteMessageRepository(
@@ -372,7 +394,10 @@ internal class RemoteConfigRepository(
     override suspend fun updateGlobal(transform: (SessionConfig) -> SessionConfig) {
         val current = global()
         val next = transform(current)
-        if (next != current) client.put<SessionConfig, SessionConfig>("/config", next)
+        if (next != current) {
+            client.put<SessionConfig, SessionConfig>("/config", next)
+            globalFlow.refreshNow()
+        }
     }
 }
 
@@ -426,7 +451,7 @@ internal class RemoteSelectionStore(
 
     private fun updateCached(next: StartupSnapshot) {
         cached.value = next
-        diskSlot?.writeCached(next)
+        observedFlow.updateLocal(next)
     }
 }
 

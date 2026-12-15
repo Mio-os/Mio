@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -117,8 +118,8 @@ class ScopedMemoryViewModel(
 
     val extractionSettings: StateFlow<MemoryExtractionSettingsUiState?> = combine(
         scopedConfig,
-        modelRepo?.models ?: flowOf(emptyList()),
-        presetRepo?.presets ?: flowOf(emptyList()),
+        modelRepo?.models?.onStart { emit(emptyList()) } ?: flowOf(emptyList()),
+        presetRepo?.presets?.onStart { emit(emptyList()) } ?: flowOf(emptyList()),
     ) { config, models, presets ->
         config?.let {
             val chatModels = models.chatSelectable()

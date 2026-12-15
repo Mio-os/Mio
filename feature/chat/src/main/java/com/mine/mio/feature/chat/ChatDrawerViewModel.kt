@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -82,8 +83,8 @@ class ChatDrawerViewModel internal constructor(
 
     val items: StateFlow<List<SessionListItem>> = combine(
         sessionRepo.observeMainSessions(),
-        workspaceRepo.workspaces,
-        assistantRepo.assistants,
+        workspaceRepo.workspaces.onStart { emit(emptyList()) },
+        assistantRepo.assistants.onStart { emit(emptyList()) },
         selection.currentWorkspaceId,
     ) { sessions, list, assistants, workspaceId ->
         filterSessionsForWorkspace(sessions, list, assistants, workspaceId)

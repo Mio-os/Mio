@@ -23,8 +23,12 @@ class VercelSettingsViewModel(
     init {
         viewModelScope.launch {
             mutableState.value = try {
-                val key = settings.vercelGatewayApiKey.first()
-                VercelSettingsUiState(draft = key, savedKey = key, loading = false)
+                val key = kotlinx.coroutines.withTimeoutOrNull(5_000L) { settings.vercelGatewayApiKey.first() }
+                if (key == null) {
+                    VercelSettingsUiState(loading = false, status = R.string.tools_vercel_read_failed)
+                } else {
+                    VercelSettingsUiState(draft = key, savedKey = key, loading = false)
+                }
             } catch (_: IOException) {
                 VercelSettingsUiState(loading = false, status = R.string.tools_vercel_read_failed)
             }

@@ -41,7 +41,7 @@ class PresetDetailViewModel(
         if (_uiState.value.presetId != presetId) {
             _uiState.value = PresetDetailUiState(presetId = presetId)
         }
-        val full = repository.getById(presetId) ?: return@launch
+        val full = runCatching { repository.getById(presetId) }.getOrNull() ?: return@launch
         _uiState.value = PresetDetailUiState(
             presetId = full.id,
             name = full.name,

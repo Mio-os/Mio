@@ -82,8 +82,13 @@ class SkillDetailViewModel(
         directoryRead?.cancel()
         val skillName = _uiState.value.skillName
         directoryRead = viewModelScope.launch {
-            val entries = repo.tree(skillName, targetPath)
-            val error = if (entries == null) repo.errorMessage ?: "目录不存在或已被删除" else null
+            val result = runCatching { repo.tree(skillName, targetPath) }
+            val entries = result.getOrNull()
+            val error = when {
+                result.isFailure -> result.exceptionOrNull()?.message ?: "目录读取失败"
+                entries == null -> repo.errorMessage ?: "目录不存在或已被删除"
+                else -> null
+            }
             _uiState.update {
                 it.copy(
                     currentPath = targetPath,

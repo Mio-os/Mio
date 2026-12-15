@@ -94,6 +94,7 @@ internal class RemoteWorkEnvRepository(
     override suspend fun extension(id: String): WorkEnvExtension? = client.getOrNull("/workenvs/${enc(id)}/extension")
     override suspend fun setExtension(id: String, extension: WorkEnvExtension) {
         client.put<WorkEnvExtension, BoolResponseDto>("/workenvs/${enc(id)}/extension", extension)
+        workEnvsFlow.refreshNow()
     }
     override suspend fun resolveWorkDirectory(id: String, path: String): String? =
         if (id.isBlank()) {
@@ -119,27 +120,37 @@ internal class RemoteWorkspaceRepository(
     private val stream: ServerEventStream,
     diskSlot: SwrDiskSlot<List<Workspace>>? = null,
 ) : WorkspaceRepository {
-    override val workspaces: Flow<List<Workspace>> =
-        remoteObservedFlow(stream, InvalidateScopes.WORKSPACE, diskSlot = diskSlot) { client.get("/workspaces") }
+    private val workspacesFlow =
+        remoteObservedFlow(stream, InvalidateScopes.WORKSPACE, diskSlot = diskSlot) { client.get<List<Workspace>>("/workspaces") }
+    override val workspaces: Flow<List<Workspace>> = workspacesFlow
     override suspend fun getById(id: String): Workspace? = client.getOrNull("/workspaces/${enc(id)}")
     override suspend fun create(name: String, path: String): Workspace =
-        client.post("/workspaces", CreateWorkspaceDto(name, path))
+        client.post<CreateWorkspaceDto, Workspace>("/workspaces", CreateWorkspaceDto(name, path))
+            .also { workspacesFlow.refreshNow() }
     override suspend fun rename(id: String, name: String) {
         client.patch<NameDto, BoolResponseDto>("/workspaces/${enc(id)}/name", NameDto(name))
+        workspacesFlow.refreshNow()
     }
     override suspend fun updateAvatar(id: String, avatar: String) {
         client.patch<StringValueDto, BoolResponseDto>("/workspaces/${enc(id)}/avatar", StringValueDto(avatar))
+        workspacesFlow.refreshNow()
     }
     override suspend fun delete(id: String) {
         client.delete<BoolResponseDto>("/workspaces/${enc(id)}")
+        workspacesFlow.refreshNow()
     }
     override suspend fun inspectHooks(workspaceId: String): WorkspaceHooksStatus =
         client.getOrNull<WorkspaceHooksStatus>("/workspaces/${enc(workspaceId)}/hooks")
             ?: WorkspaceHooksStatus(workspaceId = workspaceId, exists = false, trusted = false)
     override suspend fun trustHooks(workspaceId: String, sha256: String?): WorkspaceHooksStatus =
-        client.post("/workspaces/${enc(workspaceId)}/hooks/trust", TrustWorkspaceHooksRequestDto(sha256))
+        client.post<TrustWorkspaceHooksRequestDto, WorkspaceHooksStatus>(
+            "/workspaces/${enc(workspaceId)}/hooks/trust",
+            TrustWorkspaceHooksRequestDto(sha256),
+        ).also { workspacesFlow.refreshNow() }
     override suspend fun revokeHooks(workspaceId: String): Boolean =
-        runCatching { client.delete<BoolResponseDto>("/workspaces/${enc(workspaceId)}/hooks/trust").ok }.getOrDefault(false)
+        runCatching { client.delete<BoolResponseDto>("/workspaces/${enc(workspaceId)}/hooks/trust").ok }
+            .getOrDefault(false)
+            .also { if (it) workspacesFlow.refreshNow() }
 }
 
 internal class RemoteWorkEnvFileRepository(
@@ -194,14 +205,17 @@ internal class RemotePresetRepository(
     private val stream: ServerEventStream,
     diskSlot: SwrDiskSlot<List<TavernPreset>>? = null,
 ) : PresetRepository {
-    override val presets: Flow<List<TavernPreset>> =
-        remoteObservedFlow(stream, InvalidateScopes.PRESETS, diskSlot = diskSlot) { client.get("/presets") }
+    private val presetsFlow =
+        remoteObservedFlow(stream, InvalidateScopes.PRESETS, diskSlot = diskSlot) { client.get<List<TavernPreset>>("/presets") }
+    override val presets: Flow<List<TavernPreset>> = presetsFlow
     override suspend fun getById(id: String): TavernPreset? = client.getOrNull("/presets/${enc(id)}")
     override suspend fun upsert(preset: TavernPreset) {
         client.put<TavernPreset, TavernPreset>("/presets/${enc(preset.id)}", preset)
+        presetsFlow.refreshNow()
     }
     override suspend fun delete(id: String) {
         client.delete<BoolResponseDto>("/presets/${enc(id)}")
+        presetsFlow.refreshNow()
     }
 }
 
@@ -210,8 +224,9 @@ internal class RemoteRegexRepository(
     private val stream: ServerEventStream,
     private val flowRegistry: RemoteFlowRegistry = RemoteFlowRegistry(stream),
 ) : RegexRepository {
-    override val globalScripts: Flow<List<RegexScript>> =
-        remoteObservedFlow(stream, InvalidateScopes.REGEX) { client.get("/regex") }
+    private val globalScriptsFlow =
+        remoteObservedFlow(stream, InvalidateScopes.REGEX) { client.get<List<RegexScript>>("/regex") }
+    override val globalScripts: Flow<List<RegexScript>> = globalScriptsFlow
     override fun observeByOwner(assistantId: String): Flow<List<RegexScript>> =
         flowRegistry.getOrCreate("regex:owner:$assistantId", InvalidateScopes.REGEX) { getPrivateForAssistant(assistantId) }
     override fun observeByGroup(groupId: String): Flow<List<RegexScript>> =
@@ -222,9 +237,13 @@ internal class RemoteRegexRepository(
         client.get("/regex?assistantId=${enc(assistantId)}")
     override suspend fun upsert(script: RegexScript) {
         client.put<RegexScript, RegexScript>("/regex/${enc(script.id)}", script)
+        globalScriptsFlow.refreshNow()
+        flowRegistry.refreshByScope(InvalidateScopes.REGEX)
     }
     override suspend fun delete(id: String) {
         client.delete<BoolResponseDto>("/regex/${enc(id)}")
+        globalScriptsFlow.refreshNow()
+        flowRegistry.refreshByScope(InvalidateScopes.REGEX)
     }
 }
 
@@ -233,17 +252,21 @@ internal class RemoteRegexGroupRepository(
     private val stream: ServerEventStream,
     diskSlot: SwrDiskSlot<List<RegexGroup>>? = null,
 ) : RegexGroupRepository {
-    override val groupsWithCount: Flow<List<RegexGroup>> =
-        remoteObservedFlow(stream, InvalidateScopes.REGEX, diskSlot = diskSlot) { client.get("/regex-groups") }
+    private val groupsFlow =
+        remoteObservedFlow(stream, InvalidateScopes.REGEX, diskSlot = diskSlot) { client.get<List<RegexGroup>>("/regex-groups") }
+    override val groupsWithCount: Flow<List<RegexGroup>> = groupsFlow
     override suspend fun getById(id: String): RegexGroup? =
         client.get<List<RegexGroup>>("/regex-groups").firstOrNull { it.id == id }
     override suspend fun create(name: String): String =
         client.post<NameDto, StringValueDto>("/regex-groups", NameDto(name)).value.orEmpty()
+            .also { groupsFlow.refreshNow() }
     override suspend fun rename(id: String, name: String) {
         client.patch<NameDto, BoolResponseDto>("/regex-groups/${enc(id)}/name", NameDto(name))
+        groupsFlow.refreshNow()
     }
     override suspend fun delete(id: String) {
         client.delete<BoolResponseDto>("/regex-groups/${enc(id)}")
+        groupsFlow.refreshNow()
     }
 }
 
@@ -298,14 +321,17 @@ internal class RemoteMcpServerRepository(
     private val stream: ServerEventStream,
     diskSlot: SwrDiskSlot<List<McpServer>>? = null,
 ) : McpServerRepository {
-    override val servers: Flow<List<McpServer>> =
-        remoteObservedFlow(stream, InvalidateScopes.MCP, diskSlot = diskSlot) { client.get("/mcp-servers") }
+    private val serversFlow =
+        remoteObservedFlow(stream, InvalidateScopes.MCP, diskSlot = diskSlot) { client.get<List<McpServer>>("/mcp-servers") }
+    override val servers: Flow<List<McpServer>> = serversFlow
     override suspend fun getById(id: String): McpServer? = client.getOrNull("/mcp-servers/${enc(id)}")
     override suspend fun upsert(server: McpServer) {
         client.put<McpServer, McpServer>("/mcp-servers/${enc(server.id)}", server)
+        serversFlow.refreshNow()
     }
     override suspend fun delete(id: String) {
         client.delete<BoolResponseDto>("/mcp-servers/${enc(id)}")
+        serversFlow.refreshNow()
     }
 }
 
@@ -315,18 +341,31 @@ internal class RemoteAutomationRepository(
     private val flowRegistry: RemoteFlowRegistry = RemoteFlowRegistry(stream),
     tasksDiskSlot: SwrDiskSlot<List<AutomationTask>>? = null,
 ) : AutomationRepository {
-    override val tasks: Flow<List<AutomationTask>> =
-        remoteObservedFlow(stream, InvalidateScopes.AUTOMATIONS, diskSlot = tasksDiskSlot) { client.get("/automations") }
+    private val tasksFlow =
+        remoteObservedFlow(stream, InvalidateScopes.AUTOMATIONS, diskSlot = tasksDiskSlot) {
+            client.get<List<AutomationTask>>("/automations")
+        }
+    override val tasks: Flow<List<AutomationTask>> = tasksFlow
+
+    private suspend fun refreshAutomations() {
+        tasksFlow.refreshNow()
+        flowRegistry.refreshByScope(InvalidateScopes.AUTOMATIONS)
+    }
 
     override suspend fun getById(id: String): AutomationTask? = client.getOrNull("/automations/${enc(id)}")
 
     override suspend fun upsert(task: AutomationTask) {
         client.put<AutomationTask, AutomationTask>("/automations/${enc(task.id)}", task)
+        refreshAutomations()
     }
 
     override fun observeConfigBase(anchorType: String, anchorId: String): Flow<AgentConfigBaseline?> {
         if (anchorType.isBlank()) return flowOf(null)
-        return flowRegistry.getOrCreate("automation:configBase:$anchorType:$anchorId", InvalidateScopes.CONFIG) {
+        return flowRegistry.getOrCreate(
+            "automation:configBase:$anchorType:$anchorId",
+            InvalidateScopes.CONFIG,
+            InvalidateScopes.SESSIONS,
+        ) {
             client.get<com.mine.mio.core.server.api.AutomationConfigBaseResponseDto>(
                 "/automations/config-base?anchorType=${enc(anchorType)}&anchorId=${enc(anchorId)}",
             ).baseline
@@ -343,12 +382,14 @@ internal class RemoteAutomationRepository(
             "/automations/create",
             dto,
         ).value
+        refreshAutomations()
         return raw?.let { runCatching { AutomationCreateResult.valueOf(it) }.getOrNull() }
             ?: AutomationCreateResult.CREATED
     }
 
     override suspend fun copyTask(id: String, title: String) {
         client.post<NameDto, BoolResponseDto>("/automations/${enc(id)}/copy", NameDto(title))
+        refreshAutomations()
     }
 
     override suspend fun setScope(id: String, target: AutomationTarget): AutomationScopeResult {
@@ -358,6 +399,7 @@ internal class RemoteAutomationRepository(
             "/automations/${enc(id)}/scope",
             dto,
         ).value
+        refreshAutomations()
         return raw?.let { runCatching { AutomationScopeResult.valueOf(it) }.getOrNull() }
             ?: AutomationScopeResult.APPLIED
     }
@@ -379,6 +421,7 @@ internal class RemoteAutomationRepository(
             "/automations/${enc(id)}/binding",
             com.mine.mio.core.server.api.AutomationBindingPatchDto(fieldName, values),
         )
+        refreshAutomations()
     }
 
     override suspend fun claimRounds(task: AutomationTask, sessionId: String, turns: List<Long>, threshold: Int) = false
@@ -387,6 +430,7 @@ internal class RemoteAutomationRepository(
 
     override suspend fun delete(id: String) {
         client.delete<BoolResponseDto>("/automations/${enc(id)}")
+        refreshAutomations()
     }
 
     override fun observeExecutionError(sessionId: String): Flow<String?> =
@@ -424,7 +468,13 @@ internal class RemoteUsageStatsRepository(
     private val stream: ServerEventStream,
 ) : UsageStatsRepository {
     internal val statsFlow: Flow<UsageStats> =
-        remoteObservedFlow(stream, InvalidateScopes.MESSAGES) { load() }
+        remoteObservedFlow(
+            stream,
+            InvalidateScopes.MESSAGES,
+            InvalidateScopes.SESSIONS,
+            InvalidateScopes.MODELS,
+            InvalidateScopes.PROVIDERS,
+        ) { load() }
 
     override suspend fun load(): UsageStats = client.get("/stats/usage")
 
@@ -436,7 +486,18 @@ internal class RemoteStorageStatsRepository(
     private val stream: ServerEventStream,
 ) : StorageStatsRepository {
     private val statsFlow: Flow<StorageStats> =
-        remoteObservedFlow(stream, InvalidateScopes.ALL) { computeStats() }
+        remoteObservedFlow(
+            stream,
+            InvalidateScopes.ALL,
+            InvalidateScopes.MESSAGES,
+            InvalidateScopes.SESSIONS,
+            InvalidateScopes.MEDIA,
+            InvalidateScopes.KNOWLEDGE,
+            InvalidateScopes.MEMORY,
+            InvalidateScopes.WORKENV,
+            InvalidateScopes.IMAGE_GEN,
+            InvalidateScopes.VIDEO_GEN,
+        ) { computeStats() }
     override fun observeStats(): Flow<StorageStats> = statsFlow
     override suspend fun computeStats(): StorageStats = client.get("/stats/storage")
 }

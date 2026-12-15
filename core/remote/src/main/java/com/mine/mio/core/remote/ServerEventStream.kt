@@ -196,6 +196,11 @@ class ServerEventStream(
                     readSseLines(it.body.source()) { payload ->
                         val decoded = runCatching {
                             ServerProtocol.json.decodeFromString<ServerEventEnvelope>(payload)
+                        }.onFailure { err ->
+                            MineLog.w(
+                                TAG,
+                                "SSE 事件解码失败，已跳过 (${err.javaClass.simpleName}: ${err.message}): ${payload.take(240)}",
+                            )
                         }.getOrNull() ?: return@readSseLines
                         pendingResume = dispatchFromNetwork(decoded, pendingResume)
                     }

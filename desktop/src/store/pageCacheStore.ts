@@ -86,6 +86,8 @@ interface PageCacheState {
   backgroundJobsUpdatedAt: number;
   networkLogs: NetworkLogEntry[];
   networkLogsUpdatedAt: number;
+  /** 按服务端 InvalidateScopes 递增的刷新版本号（切节点自动清零，驱动保活设置页按需重载）。 */
+  scopeRevisions: Record<string, number>;
 
   /** 切换或初始化节点句柄：清空旧节点内存态，并 0ms 同步水合新节点磁盘 SWR 底稿。 */
   switchNode: (nodeId: string) => void;
@@ -111,6 +113,8 @@ interface PageCacheState {
   markSessionLogsStale: (sessionId?: string | null) => void;
   /** 收到用量变化信号后标记统计过期（不清空旧画面，避免闪回 0）。 */
   markUsageStale: () => void;
+  /** 收到 SSE invalidate 后递增对应域版本号（供保活设置/业务子页订阅自刷）。 */
+  bumpScope: (scope: string) => void;
 }
 
 export const usePageCacheStore = create<PageCacheState>((set, get) => ({
@@ -124,6 +128,7 @@ export const usePageCacheStore = create<PageCacheState>((set, get) => ({
   backgroundJobsUpdatedAt: 0,
   networkLogs: [],
   networkLogsUpdatedAt: 0,
+  scopeRevisions: {},
 
   switchNode(nodeId) {
     const cur = get();
@@ -149,6 +154,7 @@ export const usePageCacheStore = create<PageCacheState>((set, get) => ({
       backgroundJobsUpdatedAt: 0,
       networkLogs: [],
       networkLogsUpdatedAt: 0,
+      scopeRevisions: {},
     });
   },
 
@@ -163,6 +169,7 @@ export const usePageCacheStore = create<PageCacheState>((set, get) => ({
       return cur.usageStats;
     }
     if (!client) {
+      if (cur.usageLoading) set({ usageLoading: false });
       return cur.usageStats;
     }
     return dedupe(`usage:${nodeId}`, async () => {
@@ -171,12 +178,18 @@ export const usePageCacheStore = create<PageCacheState>((set, get) => ({
       }
       try {
         const fresh = await client.getUsageStats();
-        if (!fresh || get().nodeId !== nodeId) return get().usageStats;
+        if (get().nodeId !== nodeId) return get().usageStats;
+        if (!fresh) {
+          set({ usageLoading: false });
+          return get().usageStats;
+        }
         writeUsageSnapshot(nodeId, fresh);
         set({ usageStats: fresh, usageUpdatedAt: Date.now(), usageLoading: false });
         return fresh;
       } catch {
-        set({ usageLoading: false });
+        if (get().nodeId === nodeId) {
+          set({ usageLoading: false });
+        }
         return get().usageStats;
       }
     });
@@ -303,8 +316,29 @@ export const usePageCacheStore = create<PageCacheState>((set, get) => ({
   markUsageStale() {
     set({ usageUpdatedAt: 0 });
   },
+
+  bumpScope(scope) {
+    if (!scope) return;
+    set((s) => ({
+      scopeRevisions: {
+        ...s.scopeRevisions,
+        [scope]: (s.scopeRevisions[scope] ?? 0) + 1,
+      },
+    }));
+  },
 }));
 
 registerNodeScopeReset((nextNodeId) => {
   usePageCacheStore.getState().switchNode(nextNodeId);
 });
+
+/** 订阅一个或多个服务端 InvalidateScopes（含 `all`）的聚合版本号，用于保活设置/业务子页收到 SSE 后无感刷新。 */
+export function useScopeRevision(...scopes: string[]): number {
+  return usePageCacheStore((s) => {
+    let total = s.scopeRevisions.all ?? 0;
+    for (const scope of scopes) {
+      total += s.scopeRevisions[scope] ?? 0;
+    }
+    return total;
+  });
+}

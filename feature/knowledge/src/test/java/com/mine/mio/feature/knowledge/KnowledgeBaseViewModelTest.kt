@@ -157,4 +157,29 @@ class KnowledgeBaseViewModelTest {
         vm.onDeleteConfirm() // 无暂存目标 → 不再删
         assertEquals(1, kbRepo.deletes.size)
     }
+
+    @Test
+    fun `单库文档流未发射时不阻塞列表首帧与新建弹窗`() = runTest {
+        val kbRepo = FakeKnowledgeBaseRepository().apply {
+            knowledgeBases.value = listOf(kb("kb1"))
+        }
+        val silentIndex = object : KnowledgeIndexRepository {
+            override fun documents(kbId: String): Flow<List<KnowledgeDocument>> =
+                kotlinx.coroutines.flow.flow { kotlinx.coroutines.awaitCancellation() }
+            override suspend fun importFile(kbId: String, fileName: String, mime: String, bytes: ByteArray) = Unit
+            override suspend fun retryDocument(docId: String) = Unit
+            override suspend fun readDocumentSource(docId: String) = null
+            override suspend fun renameDocument(docId: String, name: String) = Unit
+            override suspend fun deleteDocument(docId: String) = Unit
+            override suspend fun search(kbId: String, query: String): KnowledgeSearchResult = TODO()
+            override suspend fun rebuild(kbId: String) = Unit
+            override suspend fun staleCount(kbId: String): Int = 0
+        }
+        val vm = KnowledgeBaseViewModel(kbRepo, silentIndex)
+        subscribe(vm)
+        assertTrue(vm.uiState.value.loaded, "单库文档流卡住也不得拖死整页骨架")
+        assertEquals(listOf("kb1"), vm.uiState.value.summaries.map { it.knowledgeBase.id })
+        vm.onCreateClick()
+        assertTrue(vm.uiState.value.showCreateDialog, "新建弹窗必须正常打开")
+    }
 }

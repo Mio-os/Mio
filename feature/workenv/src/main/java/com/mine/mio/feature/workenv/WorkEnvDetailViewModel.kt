@@ -75,7 +75,7 @@ class WorkEnvDetailViewModel(
 
     fun load(envId: String) {
         viewModelScope.launch {
-            val env = workEnvRepo.getById(envId) ?: return@launch
+            val env = runCatching { workEnvRepo.getById(envId) }.getOrNull() ?: return@launch
             val status = linuxEnvRepo?.statusOf(env.id) ?: LinuxEnvStatus.NotInstalled
             val path = linuxEnvRepo?.containerPath(env.id).orEmpty()
             _uiState.update {
