@@ -16,6 +16,8 @@ import type {
   AsrTranscribeRequest,
   DataBackupInspection,
   GeminiVoice,
+  LinuxEnvActionResponse,
+  LinuxEnvSnapshot,
   McpAppResource,
   McpDirectoryEntry,
   McpGetPromptResult,
@@ -379,6 +381,12 @@ export interface MioBackendClient {
   importWorkEnvFile(id: string, relDir: string, name: string, base64: string): Promise<string | null>;
   deleteWorkEnvFile(id: string, path: string): Promise<boolean>;
   exportWorkEnvZip(id: string): Promise<Blob>;
+  getLinuxEnvSnapshot(): Promise<LinuxEnvSnapshot | null>;
+  startInstallLinuxEnv(envId: string, url?: string): Promise<LinuxEnvActionResponse>;
+  reinstallLinuxEnv(envId: string, url?: string): Promise<LinuxEnvActionResponse>;
+  uninstallLinuxEnv(envId: string): Promise<LinuxEnvActionResponse>;
+  getLinuxEnvPath(envId: string): Promise<string>;
+  clearLinuxEnvFailure(envId: string): Promise<boolean>;
 
   // ── 12. 自动化 ──
   listAutomations(): Promise<AutomationTask[]>;
