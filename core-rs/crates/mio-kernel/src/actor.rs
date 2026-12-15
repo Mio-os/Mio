@@ -37,6 +37,7 @@ pub enum SessionCommand {
         parts: Vec<ChatMessagePart>,
         source: String,
         request_id: Option<String>,
+        max_steps: Option<u32>,
         reply: oneshot::Sender<SubmitReply>,
     },
     Regenerate {
@@ -214,6 +215,7 @@ impl SessionActor {
                     parts,
                     source,
                     request_id,
+                    max_steps,
                     reply,
                 } => {
                     self.hard_stopped = false;
@@ -244,6 +246,7 @@ impl SessionActor {
                                 user_source: source,
                                 target_slot_id: None,
                                 truncate_after_message_id: None,
+                                max_steps,
                             },
                             run_source,
                         );
@@ -280,6 +283,7 @@ impl SessionActor {
                             user_source: "user".to_string(),
                             target_slot_id,
                             truncate_after_message_id,
+                            max_steps: None,
                         },
                         RunSource::User,
                     );
@@ -425,6 +429,7 @@ impl SessionActor {
                                     user_source: next.source,
                                     target_slot_id: None,
                                     truncate_after_message_id: None,
+                                    max_steps: None,
                                 },
                                 next_source,
                             );
@@ -432,10 +437,13 @@ impl SessionActor {
                             if let Some(next_goal) = self.goals.advance_for_next_turn(&self.session_id) {
                                 let next_run_id = Uuid::new_v4().to_string();
                                 let next_reply_id = Uuid::new_v4().to_string();
+                                let turn_label = if next_goal.max_turns > 0 {
+                                    format!("第 {}/{} 轮", next_goal.turn_count + 1, next_goal.max_turns)
+                                } else {
+                                    format!("第 {} 轮", next_goal.turn_count + 1)
+                                };
                                 let prompt = format!(
-                                    "继续推进当前目标（第 {}/{} 轮）：{}\n若已完成全部验证与交付，请调用 `goal_complete` 收尾。",
-                                    next_goal.turn_count + 1,
-                                    next_goal.max_turns,
+                                    "继续推进当前目标（{turn_label}）：{}\n若已完成全部验证与交付，请调用 `goal_complete` 收尾。",
                                     next_goal.text
                                 );
                                 self.start_turn(
@@ -448,6 +456,7 @@ impl SessionActor {
                                         user_source: message_source::GOAL.to_string(),
                                         target_slot_id: None,
                                         truncate_after_message_id: None,
+                                        max_steps: None,
                                     },
                                     RunSource::Goal,
                                 );

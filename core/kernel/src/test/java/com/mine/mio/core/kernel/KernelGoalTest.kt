@@ -134,6 +134,7 @@ class KernelGoalTest {
 
     @Test
     fun `Goal shouldContinue 判定`() {
+        assertTrue(Goal(text = "t", turnCount = 99, maxTurns = 0).shouldContinue, "maxTurns=0 表示不限轮次")
         assertTrue(Goal(text = "t", turnCount = 0, maxTurns = 5).shouldContinue)
         assertTrue(Goal(text = "t", turnCount = 4, maxTurns = 5).shouldContinue)
         assertFalse(Goal(text = "t", turnCount = 5, maxTurns = 5).shouldContinue)

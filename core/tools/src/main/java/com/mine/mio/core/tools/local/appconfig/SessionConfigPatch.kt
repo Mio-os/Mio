@@ -33,6 +33,9 @@ internal object SessionConfigPatch {
         FieldSpec("memory_extract_model_id", "string", "记忆提取模型 id（\"\" = 复用当前聊天模型）", refDomain = "model"),
         FieldSpec("memory_extract_preset_id", "string", "记忆提取预设 id（默认 builtin_memory）", refDomain = "preset"),
         FieldSpec("enabled_hooks", "string[]", "按需挂载的 opt_in 钩子有序列表（\"pluginId:handler\" 或 \"pluginId\"）", refDomain = "hook"),
+        FieldSpec("sandbox_mode", "string", "执行沙箱模式（\"off\" 宿主机直通 / \"strict\" 强制 OS 级沙箱）"),
+        FieldSpec("sandbox_network", "string", "严格沙箱网络策略（\"inherit\" 允许联网 / \"deny\" 断网）"),
+        FieldSpec("auto_checkpoints", "boolean", "是否在写入工作区文件前自动拍摄 Shadow-Git 回合快照"),
     )
 
     val KEYS: Set<String> = FIELDS.map { it.name }.toSet()
@@ -82,6 +85,9 @@ internal object SessionConfigPatch {
         str("memory_extract_model_id") { next.copy(memoryExtractModelId = it) }
         str("memory_extract_preset_id") { next.copy(memoryExtractPresetId = it) }
         list("enabled_hooks") { next.copy(enabledHooks = it.distinct()) }
+        str("sandbox_mode") { next.copy(sandboxMode = it.trim().lowercase().ifEmpty { "off" }) }
+        str("sandbox_network") { next.copy(sandboxNetwork = it.trim().lowercase().ifEmpty { "inherit" }) }
+        bool("auto_checkpoints") { next.copy(autoCheckpoints = it) }
 
         return Applied(next, changed)
     }
@@ -121,5 +127,6 @@ internal object SessionConfigPatch {
                 " preset=${cfg.memoryExtractPresetId.ifBlank { "（未绑定）" }}",
         )
         appendLine("· enabled_hooks: ${cfg.enabledHooks.ifEmpty { listOf("（无）") }.joinToString(", ")}")
+        appendLine("· sandbox: mode=${cfg.sandboxMode} network=${cfg.sandboxNetwork} · auto_checkpoints=${cfg.autoCheckpoints}")
     }
 }

@@ -82,6 +82,10 @@ impl Tool for AgentRunTool {
                         "type": "string",
                         "enum": ["inherit", "worktree"],
                         "description": "工作区隔离模式：inherit（默认共用工作区）或 worktree（创建独立 Git Worktree 与临时分支并行隔离，互不踩脚）"
+                    },
+                    "max_steps": {
+                        "type": "integer",
+                        "description": "可选步数上限（正整数；省略表示无硬上限，达限时自动禁用工具做文字软着陆总结）"
                     }
                 },
                 "required": ["task"]
@@ -130,6 +134,13 @@ impl Tool for AgentRunTool {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(ToOwned::to_owned);
+        let max_steps = match args.get("max_steps") {
+            None | Some(Value::Null) => None,
+            Some(v) => match v.as_u64() {
+                Some(n) if n >= 1 => Some(n.min(u32::MAX as u64) as u32),
+                _ => return ToolResult::err("❌ max_steps 须为大于等于 1 的正整数。"),
+            },
+        };
 
         let Some(kernel) = (self.upgrade_kernel)() else {
             return ToolResult::err("❌ 运行内核已停止，无法派遣子代理。");
@@ -143,6 +154,7 @@ impl Tool for AgentRunTool {
                 require_result,
                 permission_mode,
                 isolation,
+                max_steps,
             })
             .await
         {

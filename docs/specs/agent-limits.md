@@ -1,0 +1,49 @@
+# Agent 运行限制、上下文漏斗与物理安全底座契约
+
+> **状态**：CANONICAL · **最后核对**：2026-12-15 · **覆盖范围**：Rust / JVM / Android / Desktop
+
+本规范是 Mio 全仓 Agent 限制与护栏策略的**唯一权威真相源**。设计遵循三项第一性原则，吸收业界实践（Claude Code、Codex CLI、OpenCode、Gemini CLI）与学术实证研究（Chroma *Context Rot*、NVIDIA *RULER*、*NoLiMa*、JetBrains Research NeurIPS *The Complexity Trap*、Manus *Context Engineering*）：
+
+1. **不限正常干活的总量，只限原地打转与单机物理红线**——拔除「拍脑袋假上限」，绝不用把 64 改 120 敷衍了事；
+2. **可逆外置优先、先遮蔽后摘要、严格保 KV-Cache**——能落盘回读或软着陆，绝不粗暴报错强杀；
+3. **一份真相、双核共守**——凡调整以下任一限值，必须同提交更新本文件并通过 `docGate`。
+
+---
+
+## 1. 底层彻底取消的「非物理限制」（Unbounded by Design）
+
+| 能力项 | 设计口径 | 撞线 / 终止机制 | 权威源码落点 |
+|---|---|---|---|
+| **主循环最大步数** | 默认 `None`（**无硬上限**）；仅调用方显式指定可选 `max_steps` 时生效 | 自然终止（模型不再调用工具）/ 死循环熔断 / 用户中断；显式指定 `max_steps` 到达最后一步时**软着陆**（撤掉工具让模型纯文字汇报进度与待办，不再直接 `FAILED`） | [loop_runner.rs](../../core-rs/crates/mio-agent/src/loop_runner.rs) · [AgentLoop.kt](../../core/agent/src/main/java/com/mine/mio/core/agent/AgentLoop.kt) |
+| **子代理最大步数** | 默认 `None`（**无硬上限**）；允许 `agent_run` 传任意正整数 `max_steps`（取消 1–64 死锁） | 同主循环：自然收尾 / 死循环熔断 / 可选上限软着陆 | [agent_tools.rs](../../core-rs/crates/mio-kernel/src/agent_tools.rs) · [AgentRunTool.kt](../../core/tools/src/main/java/com/mine/mio/core/tools/local/AgentRunTool.kt) |
+| **长期目标（`Goal.max_turns`）** | 默认无硬上限（`0` / `None` = 持续推演至达成）；可选设正整数（取消 1–20 硬封顶） | 目标完成标记 / 死循环熔断 / 用户停止 / 可选轮次软停 | [job_goal_tools.rs](../../core-rs/crates/mio-kernel/src/job_goal_tools.rs) · [GoalTools.kt](../../core/tools/src/main/java/com/mine/mio/core/tools/local/GoalTools.kt) |
+| **健康构建与流式推理总时长** | **无总时长硬上限** | Shell 前台默认等 **30s**（可调 `1..300s`），超时**自动无缝转后台**不杀健康进程；LLM 仅测真实活性（首字节 **180s**、流空闲 **180s**，瞬时错误重试 **5** 次，Claude 兜底 `max_tokens = 16384`）；MCP 普通调用 **120s**、长任务 **300s** | [shell_tools.rs](../../core-rs/crates/mio-tools/src/shell_tools.rs) · [retry.rs](../../core-rs/crates/mio-llm/src/retry.rs) · [mcp_runtime.rs](../../core-rs/crates/mio-kernel/src/mcp_runtime.rs) |
+
+---
+
+## 2. 学术实证驱动的「三层上下文漏斗」（400K 防腐软顶）
+
+依据 *The Complexity Trap*（84% 上下文为工具输出；先观察遮蔽再摘要更省更准）、*Context Rot* / *RULER* / *NoLiMa*（标称 1M 窗口在 400K 后注意力显著腐烂）与 *Manus*（KV-Cache 要求平时严格 Append-Only），Mio 收口为统一三层漏斗：
+
+| 层级 | 名称与定位 | 默认参数与触发条件 | 行为与不变量 | 权威源码落点 |
+|---|---|---|---|---|
+| **L1** | **唯一入场外置膜（Offloading Membrane）** | 工具输出 `> 32,000` 字符触发落盘；内联留 **8,000 头 + 16,000 尾**（尾多头少保报错）；`read_tool_output` 单次默认 `8,000`、上限 `20,000`；`workenv_read_file` 默认分页 **400** 行、单行截断 **4,000** 字符 | 所有工具统一走此唯一关卡，取消各工具随意小截断；落盘目录受磁盘 LRU 约束（**32 份/会话、32 MiB 全局**），超限自动清理最旧文件 | [context_view_tools.rs](../../core-rs/crates/mio-kernel/src/context_view_tools.rs) · [workenv_files.rs](../../core-rs/crates/mio-tools/src/workenv_files.rs) · [ToolOutputSpillHook.kt](../../core/tools/src/main/java/com/mine/mio/core/tools/ToolOutputSpillHook.kt) |
+| **L2** | **批量观察遮蔽（Batch Observation Masking，对应「预压缩」）** | 有效窗口 = `min(model_window, 400_000)`（未配窗口保守兜底 `128,000`）；默认在有效窗口 **55%**（`compressPrecompactPercent`）触发 | 平时严格 **Append-Only** 绝不逐微步改写历史（彻底移除步内逐次裁剪 `prune_step_tool_messages`）；跨过 L2 线后**一次性批量遮蔽**早期非置顶工具原始输出（保留最近 4 条消息原文及全部推理/动作），零 LLM 成本，KV-Cache 仅重建一次 | [compressor.rs](../../core-rs/crates/mio-kernel/src/compressor.rs) · [runner/target.rs](../../core-rs/crates/mio-kernel/src/runner/target.rs) |
+| **L3** | **有效窗口 LLM 摘要（Compaction，对应「触顶压缩」）** | 经 L2 遮蔽后仍超过 `effective_window × 75%`（`compressTriggerPercent`，`effective_window <= 400K`）触发；摘要超时 **120s**、单片 **256** 条、保留最近 **30%** | 仅作 L2 兜底；内置**连续失败 3 次会话熔断器**防止无限重试压缩；同步执行**历史旧图窗口逐出**（单请求仅保留最近 **6** 张非当前轮图片，超限自动卸载早期图片防视觉 Token 爆炸） | [compressor.rs](../../core-rs/crates/mio-kernel/src/compressor.rs) · [mio-llm/src/util.rs](../../core-rs/crates/mio-llm/src/util.rs) · [CompactionBreaker.kt](../../core/domain/src/main/java/com/mine/mio/core/domain/task/CompactionBreaker.kt) |
+
+---
+
+## 3. 极简物理安全底座（双核共守红线）
+
+仅保留真正防止 OOM、写爆磁盘、指数级派发与安全绕过的物理红线：
+
+| 类别 | 护栏项 | 统一标准值 | 撞线行为 | 权威源码落点 |
+|---|---|---|---|---|
+| **防跑飞** | 死循环熔断（`DoomLoop`） | 滑窗 `8`；连续 `3` 次同错/零进展或 `2` 周期 A↔B 震荡 | 第 1 次注入纠偏提醒，第 2 次终止回合（`DoomLoopTripped`） | [doom_loop.rs](../../core-rs/crates/mio-agent/src/doom_loop.rs) |
+| **防爆炸** | 子代理嵌套与并发 | 最大深度 **3** 层；每父会话最大并发 **12** 个；`require_result` 遇广播 `Lagged` 主动查快照 | 拒绝越界/超并发派发并提示等待空位；永不因广播丢失死等 | [subagent.rs](../../core-rs/crates/mio-kernel/src/subagent.rs) · [kernel_ops.rs](../../core-rs/crates/mio-kernel/src/kernel_ops.rs) |
+| **防重入** | 自动化并发与历史 | 同任务单飞互斥；全局最大并发 **4** 个；每任务保留最近 **200** 条记录 | 运行中跳过重叠触发；超并发顺延至下一调度拍 | [automation.rs](../../core-rs/crates/mio-kernel/src/automation.rs) · [kernel_ops.rs](../../core-rs/crates/mio-kernel/src/kernel_ops.rs) |
+| **防堆爆** | 进程与排队队列 | `SessionInbox` 上限 **64** 条；后台运行进程 **16/会话、32/全局**；Rust 日志环 **4 MiB**，保留 **30** 条已完成记录 | 超上限拒绝入队/启动并返回明确报错；环形淘汰旧输出 | [inbox.rs](../../core-rs/crates/mio-agent/src/inbox.rs) · [process.rs](../../core-rs/crates/mio-tools/src/process.rs) |
+| **防注爆** | 规范与记忆注入预算 | 项目规范（`AGENTS.md`/`CLAUDE.md`）**48 KiB**；单记忆文件 **48 KiB**；常驻（Pinned）记忆总预算 **48 KiB** | 超预算按排序截断并附 `memory_read` 索引提示，不静默撑爆系统提示 | [runner/target.rs](../../core-rs/crates/mio-kernel/src/runner/target.rs) · [memory_format.rs](../../core-rs/crates/mio-knowledge/src/memory_format.rs) |
+| **防 OOM** | 文件 / 搜索 / 下载 / 插件 / 浏览器 | 写/改/补丁单文件 **2 MiB**；Grep 跳过 `> 16 MiB` 单文件且单行截 **500** 字；`web_grab` 下载上限 **10 MiB**；QuickJS **64 MiB 堆 / 256 KiB 栈**；插件 KV **512 KiB**、WS **4 连接**、HTTP 文本 **2 MiB** / `base64` 二进制 **10 MiB**；`browser_eval` **16,000** 字符、`browser_wait` **15s**、浏览器最大 **12** 标签页；HTTP 请求体 **64 MiB** | 显式拒绝或安全截断，严禁无界缓冲 | [workenv_files.rs](../../core-rs/crates/mio-tools/src/workenv_files.rs) · [search.rs](../../core-rs/crates/mio-tools/src/search.rs) · [web_grab.rs](../../core-rs/crates/mio-tools/src/web_grab.rs) · [host_bridge.rs](../../core-rs/crates/mio-plugin/src/host_bridge.rs) · [cdp_browser.rs](../../core-rs/platforms/desktop/src/cdp_browser.rs) |
+| **防盘爆** | 磁盘 LRU 留存 | Spill **32 份/会话、32 MiB 全局**；Shadow-Git 单文件 **5 MiB**、**30** 快照；截屏前后台统一保留 **16** 张；JSONL 单段 **16 MiB** 最多留 **5** 段 | 自动按时间淘汰最旧文件 | [context_view_tools.rs](../../core-rs/crates/mio-kernel/src/context_view_tools.rs) · [checkpoint.rs](../../core-rs/crates/mio-tools/src/checkpoint.rs) · [jsonl_log.rs](../../core-rs/crates/mio-session/src/jsonl_log.rs) |
+| **防逃逸** | 鉴权与工作区钩子 | 登录失败 **5** 次指数锁定 `60→900s`；`.mio/hooks.json` 超时上限 **120s** 且**超时必立刻强杀进程**再按 `onError` 裁决 | 返回 `429`；绝不把超时钩子遗留在后台或默认放行 | [web_auth.rs](../../core-rs/crates/mio-server/src/web_auth.rs) · [workspace_hooks.rs](../../core-rs/crates/mio-kernel/src/workspace_hooks.rs) |

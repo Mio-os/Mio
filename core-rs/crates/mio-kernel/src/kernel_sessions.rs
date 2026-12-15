@@ -578,8 +578,7 @@ impl AgentKernel {
                 } else {
                     source.to_string()
                 },
-                request_id,
-                reply: reply_tx,
+                request_id, max_steps: None, reply: reply_tx,
             })
             .await
             .map_err(|_| "会话 Actor 不可用".to_string())?;

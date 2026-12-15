@@ -29,6 +29,7 @@ internal class FakePorts(
     // 分段收尾次数（立即插话打断本段）。
     var segments = 0
     var toolsExecuted = 0
+    var finalSummaries = 0
     // 领到的插话（轮内注入时）。
     var claimedSteers: List<PendingInput>? = null
 
@@ -56,6 +57,11 @@ internal class FakePorts(
         val shrunk = messages.filter { it.role == "user" }
         requestedMessages[requestedMessages.lastIndex] = shrunk
         return base.copy(assistant = assistantOverride, rewritten = shrunk)
+    }
+
+    override suspend fun requestFinalSummary(step: Int, messages: List<PromptMessage>): AgentStepResult {
+        finalSummaries++
+        return request(step, messages, 0)
     }
 
     override suspend fun executeTools(step: Int, calls: List<ToolCall>): AgentToolsResult {

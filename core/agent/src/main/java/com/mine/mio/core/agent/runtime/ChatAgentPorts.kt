@@ -140,13 +140,21 @@ class ChatAgentPorts(
     override suspend fun prefixRevision(): Any? = prefixRevisionProvider?.invoke()
 
     override suspend fun request(step: Int, messages: List<PromptMessage>, keepTailMessages: Int): AgentStepResult =
-        request(step, messages, keepTailMessages, requestGate = null)
+        runRequest(step, messages, keepTailMessages, null, allowTools = true)
 
     override suspend fun request(
         step: Int,
         messages: List<PromptMessage>,
         keepTailMessages: Int,
         requestGate: com.mine.mio.core.domain.tool.RequestGateOutcome?,
+    ): AgentStepResult = runRequest(step, messages, keepTailMessages, requestGate, allowTools = true)
+
+    override suspend fun requestFinalSummary(step: Int, messages: List<PromptMessage>): AgentStepResult =
+        runRequest(step, messages, 0, null, allowTools = false)
+
+    private suspend fun runRequest(
+        step: Int, messages: List<PromptMessage>, keepTailMessages: Int,
+        requestGate: com.mine.mio.core.domain.tool.RequestGateOutcome?, allowTools: Boolean,
     ): AgentStepResult {
         streamStarted = false
         sawRoundContent = false
@@ -162,7 +170,7 @@ class ChatAgentPorts(
                 val number = ++attempt
                 val preEvaluatedGate = if (number == 1 && fallbackModelId == null) requestGate else null
                 return withTraceFields({ put("step", step); put("attempt", number) }) {
-                    streamOnce(step, activeMessages, activeRewritten, prepared ?: resolveTurn(), fallbackModelId, preEvaluatedGate)
+                    streamOnce(step, activeMessages, activeRewritten, prepared ?: resolveTurn(), fallbackModelId, preEvaluatedGate, allowTools)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -235,6 +243,7 @@ class ChatAgentPorts(
         cur: ResolvedTurn,
         fallbackModelId: String? = null,
         preEvaluatedGate: com.mine.mio.core.domain.tool.RequestGateOutcome? = null,
+        allowTools: Boolean = true,
     ): AgentStepResult {
         val curId = currentIdentity()
         val gate = preEvaluatedGate ?: hooks.evaluateRequest(
@@ -305,12 +314,13 @@ class ChatAgentPorts(
         lastModelId = cur.model.id
         comfyOffers = cur.comfyOffers
         offeredConfig = cur.sessionConfig
-        offeredTools = cur.toolDefinitions.mapTo(hashSetOf()) { it.name }
-        offeredParallelTools = cur.toolDefinitions.asSequence()
+        val offered = if (allowTools) cur.toolDefinitions else emptyList()
+        offeredTools = offered.mapTo(hashSetOf()) { it.name }
+        offeredParallelTools = offered.asSequence()
             .filter { it.effectiveExecutionMode() == com.mine.mio.core.model.ToolExecutionMode.PARALLEL }
             .map { it.name }.toSet()
         val outgoing = workspacePrompt?.render(activeMessages, offeredTools.orEmpty(), cur.windowTokens) ?: activeMessages
-        val (effectiveTurn, request) = applyRequestOverrides(cur, outgoing, gate, fallbackModelId, resolveModelById)
+        val (effectiveTurn, request) = applyRequestOverrides(cur, outgoing, gate, fallbackModelId, resolveModelById, allowTools)
         lastModelId = effectiveTurn.model.id
         offeredMediaCapabilities = com.mine.mio.core.model.ModelMediaCapabilities(
             supportsImageInput = com.mine.mio.core.model.Modality.IMAGE in effectiveTurn.model.inputModalities,

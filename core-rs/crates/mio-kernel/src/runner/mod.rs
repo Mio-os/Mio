@@ -63,6 +63,8 @@ pub struct TurnSpec {
     pub target_slot_id: Option<String>,
     /// 若重新生成指定了截止用户消息 ID，则构建上下文时截断至该消息。
     pub truncate_after_message_id: Option<String>,
+    /// 可选步数上限（默认 `None` 无硬上限；达限禁用工具执行软着陆总结）。
+    pub max_steps: Option<u32>,
 }
 
 /// 单个回合执行完后的收口结果。
@@ -387,7 +389,8 @@ impl ChatTurnRunner {
             assistant_id: resolved.assistant_id.clone(),
             model_wire_id: resolved.model.wire_id.clone(),
         };
-        let agent_loop = AgentLoop::new(ports, info, self.inbox.clone());
+        let agent_loop =
+            AgentLoop::new(ports, info, self.inbox.clone()).with_optional_max_steps(spec.max_steps);
         let result = agent_loop.run(cancel).await;
 
         match result {

@@ -14,6 +14,7 @@ internal suspend fun applyRequestOverrides(
     gate: RequestGateOutcome,
     fallbackModelId: String?,
     resolveModelById: (suspend (String) -> Pair<ModelInfo, Provider>?)?,
+    allowTools: Boolean = true,
 ): Pair<ResolvedTurn, ChatStreamRequest> {
     val targetModelId = gate.modelIdOverride ?: fallbackModelId
     val effectiveTurn = if (!targetModelId.isNullOrBlank() && targetModelId != cur.model.id && targetModelId != cur.model.wireId) {
@@ -21,7 +22,8 @@ internal suspend fun applyRequestOverrides(
         if (resolved != null) cur.copy(model = resolved.first, provider = resolved.second)
         else cur.copy(model = cur.model.copy(wireId = targetModelId))
     } else cur
-    val base = effectiveTurn.model.chatRequest(effectiveTurn.provider, outgoing, effectiveTurn.toolDefinitions)
+    val tools = if (allowTools) effectiveTurn.toolDefinitions else emptyList()
+    val base = effectiveTurn.model.chatRequest(effectiveTurn.provider, outgoing, tools)
     if (!gate.hasModifications) return effectiveTurn to base
     val mergedExtraBody = gate.extraBodyPatch?.let { patch ->
         buildJsonObject {

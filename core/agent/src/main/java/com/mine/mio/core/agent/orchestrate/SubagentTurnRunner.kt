@@ -53,8 +53,8 @@ interface SubagentLifecycleObserver {
 // 子代理回合管线（服务化方案 T9.3 SubagentPipeline，自 feature:chat HeadlessTurnRunner 管线本体随迁）：
 // 子代理执行策略配置：支持经 HarnessContext.services 热覆写默认步数上限与嵌套代理策略。
 data class SubagentExecutionConfig(
-    val defaultMaxSteps: Int = ChatGenerationRunner.DEFAULT_SUBAGENT_MAX_STEPS,
-    val maxStepsCeiling: Int = ChatGenerationRunner.DEFAULT_MAIN_MAX_STEPS,
+    val defaultMaxSteps: Int? = ChatGenerationRunner.DEFAULT_SUBAGENT_MAX_STEPS,
+    val maxStepsCeiling: Int? = ChatGenerationRunner.DEFAULT_MAIN_MAX_STEPS,
     val allowNestedAgent: Boolean = false,
 ) {
     companion object {
@@ -313,8 +313,11 @@ class SubagentTurnRunner(
         }
         try {
             val execConfig = executionConfigProvider() ?: SubagentExecutionConfig()
-            val effectiveMaxSteps = effectiveRequestedMaxSteps?.coerceIn(1, execConfig.maxStepsCeiling.coerceAtLeast(1))
-                ?: execConfig.defaultMaxSteps.coerceIn(1, execConfig.maxStepsCeiling.coerceAtLeast(1))
+            val requestedSteps = effectiveRequestedMaxSteps ?: execConfig.defaultMaxSteps
+            val effectiveMaxSteps = requestedSteps?.let { raw ->
+                val minOne = raw.coerceAtLeast(1)
+                execConfig.maxStepsCeiling?.coerceAtLeast(1)?.let { minOne.coerceAtMost(it) } ?: minOne
+            }
             val effectiveLocalTools = if (execConfig.allowNestedAgent) {
                 config.localTools
             } else {

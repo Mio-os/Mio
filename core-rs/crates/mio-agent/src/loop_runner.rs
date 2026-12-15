@@ -6,18 +6,17 @@ use crate::ports::{
 use mio_llm::PromptMessage;
 use tokio_util::sync::CancellationToken;
 
-pub const DEFAULT_MAX_STEPS: u32 = 64;
-
-/// 异步 Rust Agent 主循环（1:1 对齐 JVM `AgentLoop.kt`）：
+/// 异步 Rust Agent 主循环（对齐 `docs/specs/agent-limits.md`）：
 /// - 单回合 KV 静态前缀锁定（仅当 `prefix_revision` 变化且未被结构改写冻结时才重拼前缀）
 /// - 步边界两段式 `Steer` 插话注入（先落库再确认移除，断电/异常不丢用户输入）
-/// - 工具调用闭环 + `max_steps` 硬上限
+/// - 默认无硬步数上限（`max_steps = None`），由模型自然收口、死循环熔断或用户取消终止；
+///   若调用方显式指定可选 `max_steps`，达限时禁用工具执行纯文字软着陆总结而不抛错中断
 /// - `CancellationToken` 协作取消（中断后清晰返回 `Err(AgentLoopError::Cancelled)`，由宿主走非取消落盘路径保存半成品）
 pub struct AgentLoop<P: AgentPorts> {
     ports: P,
     info: AgentSessionInfo,
     inbox: SessionInbox,
-    max_steps: u32,
+    max_steps: Option<u32>,
 }
 
 impl<P: AgentPorts> AgentLoop<P> {
@@ -26,12 +25,17 @@ impl<P: AgentPorts> AgentLoop<P> {
             ports,
             info,
             inbox,
-            max_steps: DEFAULT_MAX_STEPS,
+            max_steps: None,
         }
     }
 
     pub fn with_max_steps(mut self, max_steps: u32) -> Self {
-        self.max_steps = max_steps.max(1);
+        self.max_steps = Some(max_steps.max(1));
+        self
+    }
+
+    pub fn with_optional_max_steps(mut self, max_steps: Option<u32>) -> Self {
+        self.max_steps = max_steps.map(|n| n.max(1));
         self
     }
 
@@ -111,8 +115,25 @@ impl<P: AgentPorts> AgentLoop<P> {
             }
 
             step += 1;
-            if step > self.max_steps {
-                return Err(AgentLoopError::MaxStepsExceeded(self.max_steps));
+            if let Some(limit) = self.max_steps {
+                if step > limit {
+                    messages.push(PromptMessage::text(
+                        "user",
+                        format!(
+                            "[系统软着陆提示] 本次任务已达到设定的可选步数上限（{limit} 步）。工具调用已暂停，请直接用纯文字总结已完成进展、关键发现、未完成项与下一步建议。"
+                        ),
+                    ));
+                    let _ = self
+                        .ports
+                        .request_final_summary(step, &messages, cancel.clone())
+                        .await?;
+                    let done = AgentRunResult {
+                        status: AgentStatus::Completed,
+                        steps: step,
+                    };
+                    self.ports.finish(&done).await?;
+                    return Ok(done);
+                }
             }
 
             // 3. 发起一步流式模型请求

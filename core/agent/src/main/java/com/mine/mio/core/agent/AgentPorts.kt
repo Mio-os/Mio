@@ -75,6 +75,10 @@ interface AgentPorts<I> {
         requestGate: com.mine.mio.core.domain.tool.RequestGateOutcome?,
     ): AgentStepResult = request(step, messages, keepTailMessages)
 
+    // 达到显式可选 maxSteps 上限时的软着陆汇总请求：撤掉工具定义，仅让模型用纯文字汇报进度与待办。
+    suspend fun requestFinalSummary(step: Int, messages: List<PromptMessage>): AgentStepResult =
+        request(step, messages, 0, null)
+
     // 执行本步的工具调用；返回回填消息 + 逐调用结果。
     suspend fun executeTools(step: Int, calls: List<ToolCall>): AgentToolsResult
 

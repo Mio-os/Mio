@@ -118,6 +118,7 @@ async fn step7_subagent_automation_plugin_media_range_and_standard_zip_backup_e2
             require_result: true,
             permission_mode: None,
             isolation: None,
+            max_steps: None,
         })
         .await
         .unwrap();

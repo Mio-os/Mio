@@ -45,7 +45,7 @@ suspend fun ChatGenerationRunner.generateWithPresenter(
     regenerateTargetId: String? = null,
     allowSteer: Boolean = true,
     isMainSession: Boolean = true,
-    maxSteps: Int = ChatGenerationRunner.DEFAULT_MAIN_MAX_STEPS,
+    maxSteps: Int? = ChatGenerationRunner.DEFAULT_MAIN_MAX_STEPS,
 ) {
     var persisted = false
     var segReplyId = replyId

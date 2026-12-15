@@ -62,6 +62,21 @@
       ]
     },
     {
+      "path": "docs/specs/agent-limits.md",
+      "domain": "Agent 运行限制、上下文漏斗与物理安全底座契约",
+      "codePrefixes": [
+        "core-rs/crates/mio-agent",
+        "core-rs/crates/mio-kernel",
+        "core-rs/crates/mio-tools",
+        "core-rs/crates/mio-llm",
+        "core-rs/crates/mio-plugin",
+        "core-rs/crates/mio-knowledge",
+        "core-rs/crates/mio-session",
+        "core/agent",
+        "core/tools"
+      ]
+    },
+    {
       "path": "docs/guides/architecture-rules.md",
       "domain": "架构边界与存储规则",
       "codePrefixes": [

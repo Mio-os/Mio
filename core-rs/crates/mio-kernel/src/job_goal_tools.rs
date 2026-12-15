@@ -34,7 +34,7 @@ pub struct SessionGoal {
 
 impl SessionGoal {
     pub fn should_continue(&self) -> bool {
-        self.status == "ACTIVE" && self.turn_count < self.max_turns
+        self.status == "ACTIVE" && (self.max_turns <= 0 || self.turn_count < self.max_turns)
     }
 
     pub fn to_json(&self) -> Value {
@@ -115,7 +115,8 @@ impl GoalStore {
             text,
             status: "ACTIVE".to_string(),
             turn_count: 0,
-            max_turns: max_turns.clamp(1, 20),
+            // 0 表示无硬上限（由 goal_complete / 死循环熔断 / 用户停止结束），正数按指定轮次上限运行
+            max_turns: max_turns.max(0),
             completed_at: None,
         };
         {
@@ -163,7 +164,7 @@ impl GoalStore {
                 return None;
             }
             cur.turn_count += 1;
-            if cur.turn_count >= cur.max_turns {
+            if cur.max_turns > 0 && cur.turn_count >= cur.max_turns {
                 cur.status = "EXHAUSTED".to_string();
                 cur.completed_at = Some(now_epoch_ms());
                 (None, cur.clone())
@@ -522,7 +523,7 @@ impl Tool for GoalSetTool {
                 "type": "object",
                 "properties": {
                     "text": { "type": "string", "description": "目标描述（一句话；下一轮会作为输入回给你）" },
-                    "max_turns": { "type": "integer", "description": "最大自动续跑轮次（1..20，缺省 10）" }
+                    "max_turns": { "type": "integer", "description": "可选最大自动续跑轮次（正整数；省略或传 0 表示无硬上限，直至调用 goal_complete 或用户停止）" }
                 },
                 "required": ["text"]
             }),
@@ -544,14 +545,19 @@ impl Tool for GoalSetTool {
         let max_turns = args
             .get("max_turns")
             .and_then(Value::as_i64)
-            .map(|n| n.clamp(1, 20) as i32)
-            .unwrap_or(10);
+            .map(|n| n.clamp(0, i32::MAX as i64) as i32)
+            .unwrap_or(0);
         let goal = self
             .goals
             .set_active(&ctx.session_id, text.to_string(), max_turns);
+        let limit_desc = if goal.max_turns > 0 {
+            format!("最多自动续跑 {} 轮", goal.max_turns)
+        } else {
+            "无轮次硬上限，直至完成或人工停止".to_string()
+        };
         ToolResult::ok(format!(
-            "✅ 目标已设定（最多自动续跑 {} 轮）：{}\n目标保持活跃时，本轮结束后自动续跑。完成后调用 goal_complete。",
-            goal.max_turns, goal.text
+            "✅ 目标已设定（{limit_desc}）：{}\n目标保持活跃时，本轮结束后自动续跑。完成后调用 goal_complete。",
+            goal.text
         ))
     }
 }

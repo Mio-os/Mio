@@ -235,15 +235,30 @@ class AgentLoopTest {
     }
 
     @Test
-    fun `步数闸：超过上限按失败收尾`() = runTest {
+    fun `步数闸：默认不设硬上限可超过64步自然收口`() = runTest {
         val rec = RecordingRecorder()
-        val many = List(5) { step("", listOf(call("c$it"))) }
+        val steps = List(70) { step("", listOf(call("c$it"))) } + step("71步自然完成")
+        val ports = FakePorts(steps)
+
+        val result = AgentLoop(ports, info, rec).run(userInput)
+        assertEquals(AgentStatus.COMPLETED, result.status)
+        assertEquals(71, result.steps)
+        assertEquals("completed", rec.turnEndReason)
+        assertEquals(71, ports.requestedMessages.size)
+    }
+
+    @Test
+    fun `步数闸：显式指定可选上限时到达后软着陆汇报并完成`() = runTest {
+        val rec = RecordingRecorder()
+        val many = List(3) { step("", listOf(call("c$it"))) } + step("最终进度总结")
         val ports = FakePorts(many)
 
-        val thrown = runCatching { AgentLoop(ports, info, rec, maxSteps = 3).run(userInput) }.exceptionOrNull()
-        assertTrue(thrown is IllegalStateException, "超步应失败")
-        assertEquals("failed", rec.turnEndReason)
-        assertEquals(3, ports.requestedMessages.size)
+        val result = AgentLoop(ports, info, rec, maxSteps = 3).run(userInput)
+        assertEquals(AgentStatus.COMPLETED, result.status, "到达可选步数上限应软着陆 COMPLETED，而非抛错 FAILED")
+        assertEquals(3, result.steps)
+        assertEquals("completed", rec.turnEndReason)
+        assertEquals(1, ports.finalSummaries)
+        assertEquals(1, ports.finished.size)
     }
 
     @Test

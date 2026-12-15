@@ -17,8 +17,8 @@ class AgentLoop<I>(
     private val info: AgentSessionInfo,
     private val recorder: SessionRecorder = SessionRecorder.Noop,
     private val inbox: AgentInbox<I> = AgentInbox(),
-    // 单回合步数闸（防模型永不收口）；超限 = 失败收尾。
-    private val maxSteps: Int = DEFAULT_MAX_STEPS,
+    // 可选单回合步数上限：默认 null（不限，依赖死循环熔断与用户中断）；显式指定时到达上限后软着陆汇报进度。
+    private val maxSteps: Int? = DEFAULT_MAX_STEPS,
     // 回合/步边界上报口；默认零成本。
     private val listener: AgentLoopListener = AgentLoopListener.None,
     // 四闸与续跑扩展点：pre-step / request / turn-stopping 在循环里执行；默认空 = 全放行。
@@ -84,7 +84,8 @@ class AgentLoop<I>(
                     else -> inbox.peekSteers().takeWhile(::acceptsSteer)
                 }
                 deferSteer = false
-                val receipts = if (step in 1 until maxSteps && (afterTools || waitingForReceipts || steers.isNotEmpty())) {
+                val withinLimit = maxSteps == null || step < maxSteps
+                val receipts = if (step >= 1 && withinLimit && (afterTools || waitingForReceipts || steers.isNotEmpty())) {
                     ports.receiptContext(steers.lastOrNull())?.let { inbox.claimStepReceipts(it, requiredReceipts) }.orEmpty()
                 } else emptyList()
                 val inputs = if (receipts.isEmpty()) steers else steers + receipts
@@ -137,7 +138,36 @@ class AgentLoop<I>(
                     }
                 }
                 step++
-                check(step <= maxSteps) { "步数超过上限 $maxSteps" }
+                val limit = maxSteps
+                if (limit != null && step > limit) {
+                    val softLanding = messages + PromptMessage(
+                        role = "user",
+                        texts = listOf(
+                            "已达到本次预设的最大执行步数（$limit 步），工具调用已暂停。" +
+                                "请不要再调用任何工具，直接用纯文字向用户简明总结当前已完成的工作、关键发现以及剩余待办事项。",
+                        ),
+                    )
+                    recorder.stepStart(info.sessionId, step)
+                    recorder.promptAssembled(info.sessionId, step, info.modelWireId, softLanding)
+                    listener.onStepStart(TURN, step)
+                    val summary = ports.requestFinalSummary(step, softLanding)
+                    recorder.assistantMessage(info.sessionId, step, summary.text, emptyList())
+                    recorder.stepEnd(info.sessionId, step, summary.usage)
+                    listener.onStepEnd(TURN, step)
+                    if (summary.text.isNotBlank()) listener.onOutputReady(text = summary.text)
+                    val done = AgentRunResult(AgentStatus.COMPLETED, limit)
+                    ports.finish(done)
+                    listener.afterTerminal { status ->
+                        val reason = when (status) {
+                            AgentStatus.COMPLETED -> TurnEndReason.COMPLETED
+                            AgentStatus.ABORTED -> TurnEndReason.ABORTED
+                            AgentStatus.FAILED -> TurnEndReason.FAILED
+                        }
+                        recorder.turnEnd(info.sessionId, reason, null)
+                        if (status == AgentStatus.COMPLETED) listener.onCompleted(done)
+                    }
+                    return done
+                }
                 val activeAssistantId = info.assistantId.takeIf { it.isNotBlank() }
                 val preStep = hooks.evaluatePreStep(step, messages, info.sessionId, activeAssistantId, info.runId)
                 preStep.rejectedReason?.let { error("pre-step 被拒绝：$it") }
@@ -192,13 +222,13 @@ class AgentLoop<I>(
                     // 文本可作为进度留在当前 run，等待被唤醒后再领取输入。
                     waitingForReceipts = requiredReceipts.isNotEmpty()
                     if (waitingForReceipts || inbox.hasSteer()) {
-                        check(!waitingForReceipts || step < maxSteps) { "达到步数上限，尚有必需的子代理回执未读" }
+                        check(!waitingForReceipts || maxSteps == null || step < maxSteps) { "达到步数上限，尚有必需的子代理回执未读" }
                         afterTools = false
                         messages = messages + (result.assistant ?: assistantMessage(result))
                         continue
                     }
                     // 对齐 DsHerness agent/turn-stopping 与 ZCode Stop hook：收口前允许插件同轮注入续跑指令。
-                    if (!result.concludesTurn && stopContinuations < maxStopContinuations && step < maxSteps) {
+                    if (!result.concludesTurn && stopContinuations < maxStopContinuations && (maxSteps == null || step < maxSteps)) {
                         val stopDecision = hooks.turnStopping(
                             com.mine.mio.core.domain.tool.TurnStoppingContext(
                                 sessionId = info.sessionId,
@@ -289,7 +319,8 @@ class AgentLoop<I>(
     )
 
     companion object {
-        const val DEFAULT_MAX_STEPS = 64
+        // 默认不设步数硬上限（对齐 docs/specs/agent-limits.md）；调用方可显式传入可选上限触发软着陆。
+        val DEFAULT_MAX_STEPS: Int? = null
         const val DEFAULT_MAX_STOP_CONTINUATIONS = 3
         // 一次 run = 一个回合（多回合由宿主逐条 submit）。
         private const val TURN = 1

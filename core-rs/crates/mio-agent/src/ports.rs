@@ -85,6 +85,16 @@ pub trait AgentPorts: Send + Sync {
         cancel: CancellationToken,
     ) -> Result<AgentStepResult, AgentLoopError>;
 
+    /// 可选步数上限命中时的软着陆收尾请求（禁用工具调用，让模型用纯文字汇报进度与下一步建议）。
+    async fn request_final_summary(
+        &self,
+        step: u32,
+        messages: &[PromptMessage],
+        cancel: CancellationToken,
+    ) -> Result<AgentStepResult, AgentLoopError> {
+        self.request(step, messages, cancel).await
+    }
+
     /// 并行或顺序执行本步工具调用，返回回填给下一轮的消息列表。
     async fn execute_tools(
         &self,
