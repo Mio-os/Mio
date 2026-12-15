@@ -1,4 +1,6 @@
-use crate::registry::{arg_bool, arg_raw_str, arg_str, arg_usize, Tool, ToolCallContext, ToolResult};
+use crate::registry::{
+    arg_bool, arg_raw_str, arg_str, opt_positive_usize, Tool, ToolCallContext, ToolResult,
+};
 use crate::workenv_priv::{
     active_privileged, is_protected_delete_root, priv_edit_file, priv_list_files, priv_read_file,
     priv_write_file, resolve_tool_path,
@@ -155,8 +157,8 @@ impl Tool for WorkEnvReadFileTool {
             Ok(p) => p,
             Err(e) => return ToolResult::err(e),
         };
-        let offset = arg_usize(args, "offset");
-        let limit = arg_usize(args, "limit");
+        let offset = opt_positive_usize(args, "offset");
+        let limit = opt_positive_usize(args, "limit");
         let target_bg = target.clone();
 
         let local = tokio::task::spawn_blocking(move || -> Result<ToolResult, std::io::Error> {

@@ -2,7 +2,8 @@
 
 use crate::process::{shell_runtime_summary, ProcessManager, ProcessStatus};
 use crate::registry::{
-    arg_raw_str, arg_str, arg_usize, resolve_safe_path, Tool, ToolCallContext, ToolResult,
+    arg_raw_str, arg_str, arg_usize, opt_positive_usize, resolve_safe_path, Tool, ToolCallContext,
+    ToolResult,
 };
 use crate::sandbox::{append_shell_syntax_hint, SandboxExecSpec};
 use async_trait::async_trait;
@@ -313,8 +314,8 @@ impl Tool for WorkEnvProcessTool {
                     return ToolResult::err("缺少 process_id。");
                 };
                 let offset = arg_usize(args, "offset").unwrap_or(0);
-                let tail = arg_usize(args, "tail_chars").filter(|&v| v > 0);
-                let limit = arg_usize(args, "limit").unwrap_or(8000);
+                let tail = opt_positive_usize(args, "tail_chars");
+                let limit = opt_positive_usize(args, "limit").unwrap_or(8000);
                 match self
                     .manager
                     .read_log(&ctx.session_id, pid, offset, tail, limit)

@@ -386,16 +386,11 @@ impl Tool for JobOutputTool {
             return ToolResult::err("缺少参数 job_id。");
         };
         let offset = args.get("offset").and_then(Value::as_u64).unwrap_or(0) as usize;
-        let limit = args
-            .get("limit")
-            .and_then(Value::as_u64)
-            .unwrap_or(DEFAULT_OUTPUT_LIMIT as u64)
-            .clamp(1, MAX_OUTPUT_LIMIT as u64) as usize;
-        let tail = args
-            .get("tail_chars")
-            .and_then(Value::as_u64)
-            .filter(|&v| v > 0)
-            .map(|v| v.clamp(1, MAX_OUTPUT_LIMIT as u64) as usize);
+        let limit = mio_tools::opt_positive_usize(args, "limit")
+            .unwrap_or(DEFAULT_OUTPUT_LIMIT)
+            .clamp(1, MAX_OUTPUT_LIMIT);
+        let tail = mio_tools::opt_positive_usize(args, "tail_chars")
+            .map(|v| v.clamp(1, MAX_OUTPUT_LIMIT));
         let wait_secs = args
             .get("wait_seconds")
             .and_then(Value::as_u64)

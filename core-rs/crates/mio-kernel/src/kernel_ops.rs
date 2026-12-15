@@ -410,13 +410,16 @@ impl AgentKernel {
         let parts = vec![ChatMessagePart::Text {
             content: prompt_text,
         }];
-        self.automations.register_active_task_run(task_id, &session_id, &task.title);
+        let mut active_guard = self
+            .automations
+            .register_active_task_run_guarded(task_id, &session_id, &task.title);
 
         if task.execution == mio_model::ExecutionKind::Inject
             && self
                 .enqueue_steer(&session_id, parts.clone(), message_source::SCHEDULE)
                 .await
         {
+            active_guard.disarm();
             self.automations
                 .record_outcome(task_id, Some(&session_id), None);
             return Ok(session_id);
@@ -432,11 +435,12 @@ impl AgentKernel {
             .await
         {
             Ok((sid, _)) => {
+                active_guard.disarm();
                 self.automations.record_outcome(task_id, Some(&sid), None);
                 Ok(sid)
             }
             Err(e) => {
-                self.automations.clear_active_run(&session_id);
+                drop(active_guard);
                 self.automations
                     .record_outcome(task_id, Some(&session_id), Some(e.clone()));
                 Err(e)

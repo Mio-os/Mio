@@ -583,6 +583,12 @@ pub fn arg_usize(args: &Map<String, Value>, key: &str) -> Option<usize> {
         .and_then(|v| usize::try_from(v).ok())
 }
 
+/// 解析可选正整数参数：`null`、省略、`0`、负数或非整数一律视同 `None`，
+/// 防止模型把“不启用该可选项”填成 `0` 后被 `.clamp(1, MAX)` 误夹为 `1`。
+pub fn opt_positive_usize(args: &Map<String, Value>, key: &str) -> Option<usize> {
+    arg_usize(args, key).filter(|&v| v > 0)
+}
+
 pub fn arg_bool(args: &Map<String, Value>, key: &str) -> bool {
     args.get(key).and_then(Value::as_bool).unwrap_or(false)
 }

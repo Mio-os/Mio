@@ -61,8 +61,8 @@ pub use platform::{
 };
 pub use process::{ProcessManager, ProcessStatus, WorkEnvProcessTool, WorkEnvShellTool};
 pub use registry::{
-    resolve_safe_path, tool_groups, Tool, ToolCallContext, ToolCatalogMeta, ToolDescriptionStore,
-    ToolRegistry, ToolResult,
+    opt_positive_usize, resolve_safe_path, tool_groups, Tool, ToolCallContext, ToolCatalogMeta,
+    ToolDescriptionStore, ToolRegistry, ToolResult,
 };
 pub use reveal::ToolRevealRegistry;
 pub use sandbox::{

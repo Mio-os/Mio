@@ -1,4 +1,4 @@
-use crate::registry::{arg_str, arg_usize, Tool, ToolCallContext, ToolResult};
+use crate::registry::{arg_str, opt_positive_usize, Tool, ToolCallContext, ToolResult};
 use async_trait::async_trait;
 use mio_llm::{ToolDefinition, TracedHttpClient, WireLogObserver};
 use mio_model::{
@@ -459,7 +459,7 @@ impl Tool for WebSearchTool {
         let Some(query) = arg_str(args, "query") else {
             return ToolResult::err("缺少搜索关键词 query。");
         };
-        let limit = arg_usize(args, "limit").unwrap_or(5);
+        let limit = opt_positive_usize(args, "limit").unwrap_or(5);
         let svc_id = arg_str(args, "service_id");
 
         match self.store.search_by_service(svc_id, query, limit).await {

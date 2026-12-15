@@ -3,7 +3,9 @@
 //! 桌面端存在 CDP 无头浏览器时优先走真浏览器页面提取（绕过静态 HTML 空白），否则自动回落纯 HTTP 抓取。
 
 use crate::platform::{BrowserBackend, WebGrabBackend};
-use crate::registry::{arg_str, arg_usize, Tool, ToolCallContext, ToolRegistry, ToolResult};
+use crate::registry::{
+    arg_str, opt_positive_usize, Tool, ToolCallContext, ToolRegistry, ToolResult,
+};
 use crate::web_grab::html_to_markdown;
 use async_trait::async_trait;
 use base64::Engine;
@@ -400,8 +402,8 @@ impl Tool for GoogleSearchTool {
         let Some(query) = arg_str(args, "query") else {
             return ToolResult::err("❌ 未提供 query");
         };
-        let num = arg_usize(args, "num_results").unwrap_or(5).clamp(1, 10);
-        let page = arg_usize(args, "page").unwrap_or(1).clamp(1, 10);
+        let num = opt_positive_usize(args, "num_results").unwrap_or(5).clamp(1, 10);
+        let page = opt_positive_usize(args, "page").unwrap_or(1).clamp(1, 10);
         let effective_q = match arg_str(args, "site") {
             Some(site) => format!("site:{site} {query}"),
             None => query.to_string(),
@@ -469,7 +471,7 @@ impl Tool for GoogleNewsTool {
         let Some(query) = arg_str(args, "query") else {
             return ToolResult::err("❌ 未提供 query");
         };
-        let num = arg_usize(args, "num_results").unwrap_or(5).clamp(1, 10);
+        let num = opt_positive_usize(args, "num_results").unwrap_or(5).clamp(1, 10);
         let url = format!(
             "https://www.google.com/search?q={}&tbm=nws&num={num}",
             url_encode(query)
@@ -513,7 +515,7 @@ impl Tool for GoogleImagesTool {
         let Some(query) = arg_str(args, "query") else {
             return ToolResult::err("❌ 未提供 query");
         };
-        let num = arg_usize(args, "num_results").unwrap_or(5).clamp(1, 10);
+        let num = opt_positive_usize(args, "num_results").unwrap_or(5).clamp(1, 10);
         let url = format!(
             "https://www.google.com/search?q={}&udm=2",
             url_encode(query)
