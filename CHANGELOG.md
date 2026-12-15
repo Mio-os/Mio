@@ -5,6 +5,14 @@
 ## [Unreleased]
 
 ### Added
+- **Agent 运行限制连根重构与 400K 三层上下文漏斗（双核共守，[docs/specs/agent-limits.md](docs/specs/agent-limits.md)）**：
+  - **拔除一切非物理硬锁**：Rust 与 JVM 主循环、子代理 `agent_run` 及长期目标 `Goal.max_turns` 默认均取消硬步数/轮数上限（`None`/`0`），并在显式传可选上限撞线时撤掉工具执行纯文字**软着陆**，不再粗暴中断；
+  - **统一三层上下文漏斗（400K 防腐软顶）**：
+    - **L1 唯一入场外置膜**：双核统一 `32,000` 字符外置阈值与 `8,000` 头 + `16,000` 尾（含错误输出），Rust 独立出 `tool_spills.rs` 补齐 `32 份/会话 + 32 MiB 全局` 磁盘 LRU 清理；
+    - **L2 KV-Cache 友好批量遮蔽**：预压缩默认阈值双核与桌面端统一至 `55%`（基于有效窗口 `min(model_window, 400_000)`），移除步内逐微步裁剪改为跨线后一次性批量观察遮蔽；项目规范注入上限提升至 `48 KiB`；
+    - **L3 有效窗口触顶摘要**：统一 `120s` 摘要超时、`256` 条单片与 `100` 压缩比，Rust 新增每会话连续失败 3 次压缩熔断器，双核新增历史旧图窗口逐出（仅留当前轮 + 最近 6 张历史图片）；
+  - **活性超时与工具截断对齐**：LLM 统一 `180s` 首字节/`180s` 流空闲、`5` 次重试与 Claude `16,384` 兜底 `max_tokens`；Shell 前台默认 `30s`（可调 `1..300s`）超时无缝转后台与 `4 MiB` 日志环；MCP 普通调用 `120s`/长任务 `300s`；统一文件读写/补丁 `2 MiB`、分页 `400` 行/单行 `4,000` 字、Grep `16 MiB`/单行 `500` 字、`web_grab` `24,000` 字与 `10 MiB` 流式下载上限、`browser_eval` `16,000` 字、`browser_wait` `15s` 与最多 `12` 标签页；
+  - **物理安全底座全量闭环**：双核对齐子代理最大深度 `3` 层 / 每父会话 `12` 并发与 `Lagged` 快照防死等；自动化同任务单飞互斥 / 全局 `4` 并发 / `200` 条历史留存；`SessionInbox` 上限 `64` 条；后台进程并发上限 `16/会话、32/全局`；双核常驻（Pinned）记忆总注入预算 `48 KiB` 含 `memory_read` 溢出索引；插件 HTTP `base64` 二进制 `10 MiB` 上限；Windows 前后台截屏统一留存 `16` 张；JSONL 轮转最多留 `5` 段；工作区 `.mio/hooks.json` 超时上限 `120s` 且超时立刻强杀进程再按 `onError` 裁决；重编 16KB ELF 对齐 Release 版 Android `libmio_ffi.so`。
 - **Android 单进程默认主进程 Rust 与全量私有层收口**：
   - **单进程架构收口**：Android 默认切至主进程直嵌 Rust（`libmio_ffi.so`，16KB ELF 对齐），平时监听 `127.0.0.1:0`，开启「允许局域网连接」时同进程热切 `0.0.0.0:<port>` 并协同 `MioDaemonService` 前台保活；下线旧 `:mio_server` 独立进程（移除 `MioServerProcessService` / `AndroidServerNodeAssembly`），补齐 `MioApp.onTrimMemory` 缓存与空闲 WebView 回收及虚拟副屏重启防泄漏释放；
   - **DI 泄漏与后台守卫全收口**：全部 19 处 UI/导航 Koin 仓库直漏收口走 `MioApi`，守护后台广播接收器与 `JobService` 在 Rust 模式下严禁冷醒 JVM Room 争锁；
