@@ -95,8 +95,8 @@ internal class SubagentRunStore(
 // 子代理工具共享纯函数。
 internal object AgentToolCore {
 
-    // 子代理最大层数：主会话 0，直接子代理 1；只允许一层（不能再派孙代）。
-    const val MAX_DEPTH = 1
+    // 子代理最大层数：主会话 0，最多 3 层子代理（对齐 docs/specs/agent-limits.md）。
+    const val MAX_DEPTH = 3
 
     // 模型可用性（可读错误；null = 可用）。走主聊天同一解析口径。
     suspend fun modelError(models: ModelRepository, providers: ProviderRepository, modelId: String?): String? {

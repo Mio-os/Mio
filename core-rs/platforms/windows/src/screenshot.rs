@@ -18,7 +18,7 @@ mod imp {
     };
 
     const MAX_EDGE: u32 = 1280;
-    const MAX_KEEP: usize = 8;
+    pub(crate) const MAX_KEEP: usize = 16;
 
     struct DcGuard(HDC);
     impl Drop for DcGuard {
@@ -167,7 +167,7 @@ mod imp {
         }
     }
 
-    fn prune_old_shots(dir: &Path, keep: usize) {
+    pub(crate) fn prune_old_shots(dir: &Path, keep: usize) {
         let Ok(rd) = fs::read_dir(dir) else {
             return;
         };
@@ -176,7 +176,7 @@ mod imp {
             .filter(|e| {
                 e.file_name()
                     .to_str()
-                    .map(|n| n.starts_with("shot_") && n.ends_with(".jpg"))
+                    .map(|n| (n.starts_with("shot_") || n.starts_with("win_")) && n.ends_with(".jpg"))
                     .unwrap_or(false)
             })
             .collect();
@@ -197,3 +197,5 @@ mod imp {
 
 #[cfg(target_os = "windows")]
 pub use imp::capture_screen_jpeg;
+#[cfg(target_os = "windows")]
+pub(crate) use imp::{prune_old_shots, MAX_KEEP};

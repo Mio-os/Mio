@@ -48,6 +48,9 @@ impl PendingInput {
     }
 }
 
+/// 单会话待处理队列物理上限（防堆爆，对齐 `docs/specs/agent-limits.md`）。
+pub const MAX_INBOX_ITEMS: usize = 64;
+
 /// 会话级共享收件箱（跨 run 存活，由 `SessionActor` 与在飞 `AgentLoop` 共享）。
 #[derive(Debug, Clone, Default)]
 pub struct SessionInbox {
@@ -59,7 +62,25 @@ impl SessionInbox {
         Self::default()
     }
 
-    /// 投递一条立即插话（当前回合步边界生效）。
+    /// 尝试投递一条立即插话（队列满 64 条时显式拒绝）。
+    pub fn try_offer_steer(
+        &self,
+        parts: Vec<ChatMessagePart>,
+        source: impl Into<String>,
+    ) -> Result<PendingInput, String> {
+        self.try_offer(PendingKind::Steer, parts, source.into(), None)
+    }
+
+    /// 尝试投递一条排队消息（队列满 64 条时显式拒绝）。
+    pub fn try_offer_turn(
+        &self,
+        parts: Vec<ChatMessagePart>,
+        source: impl Into<String>,
+    ) -> Result<PendingInput, String> {
+        self.try_offer(PendingKind::Turn, parts, source.into(), None)
+    }
+
+    /// 投递一条立即插话（当前回合步边界生效；超 64 条上限时淘汰最旧非回执项）。
     pub fn offer_steer(
         &self,
         parts: Vec<ChatMessagePart>,
@@ -68,7 +89,7 @@ impl SessionInbox {
         self.offer(PendingKind::Steer, parts, source.into(), None)
     }
 
-    /// 投递一条排队消息（本轮结束后作为新回合送出）。
+    /// 投递一条排队消息（本轮结束后作为新回合送出；超 64 条上限时淘汰最旧非回执项）。
     pub fn offer_turn(
         &self,
         parts: Vec<ChatMessagePart>,
@@ -85,6 +106,33 @@ impl SessionInbox {
         source: impl Into<String>,
     ) -> PendingInput {
         self.offer(PendingKind::Receipt, parts, source.into(), Some(receipt_id))
+    }
+
+    fn try_offer(
+        &self,
+        kind: PendingKind,
+        parts: Vec<ChatMessagePart>,
+        source: String,
+        explicit_id: Option<String>,
+    ) -> Result<PendingInput, String> {
+        let mut q = self.inner.lock().expect("session inbox lock poisoned");
+        if q.len() >= MAX_INBOX_ITEMS {
+            return Err(format!(
+                "当前会话待处理队列已满（上限 {MAX_INBOX_ITEMS} 条），请等待或撤回部分排队消息后再发送。"
+            ));
+        }
+        let preview = ChatMessagePart::preview_text(&parts);
+        let message = build_prompt_message(&parts);
+        let item = PendingInput {
+            id: explicit_id.unwrap_or_else(|| Uuid::new_v4().to_string()),
+            kind,
+            source,
+            preview,
+            message,
+            parts,
+        };
+        q.push_back(item.clone());
+        Ok(item)
     }
 
     fn offer(
@@ -105,6 +153,13 @@ impl SessionInbox {
             parts,
         };
         let mut q = self.inner.lock().expect("session inbox lock poisoned");
+        while q.len() >= MAX_INBOX_ITEMS {
+            if let Some(pos) = q.iter().position(|i| i.kind != PendingKind::Receipt) {
+                q.remove(pos);
+            } else {
+                q.pop_front();
+            }
+        }
         q.push_back(item.clone());
         item
     }

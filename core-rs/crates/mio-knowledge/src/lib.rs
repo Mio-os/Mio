@@ -154,6 +154,16 @@ mod tests {
             .write_file(&g, MemoryCategory::Comprehensive, "fresh", "重复新建", Some("new"))
             .unwrap();
         assert!(matches!(new_dup, MemoryWriteResult::Conflict { current: Some(_) }));
+
+        // 6. 常驻记忆总预算 48 KiB 拦截并生成 memory_read 索引提示
+        let chunk_20k = "A".repeat(20 * 1024);
+        for name in ["big1", "big2", "big3"] {
+            store.write_file(&g, MemoryCategory::Comprehensive, name, &chunk_20k, None).unwrap();
+            store.set_pinned(&g, MemoryCategory::Comprehensive, name, true).unwrap();
+        }
+        let budgeted = store.build_prompt_macros(Some("ws-alpha"));
+        assert!(budgeted["memory_global"].len() < 52 * 1024);
+        assert!(budgeted["memory_global"].contains("memory_read"));
     }
 
     #[test]

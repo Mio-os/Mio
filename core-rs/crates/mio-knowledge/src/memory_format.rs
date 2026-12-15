@@ -51,17 +51,47 @@ CREATE INDEX IF NOT EXISTS `index_memory_changes_scope_type_scope_id_category_fi
 CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY, identity_hash TEXT);
 "#;
 
-pub(crate) fn render_pinned_pool(files: &[MemoryFile], category: MemoryCategory) -> String {
+/// 常驻（Pinned）记忆跨池注入总预算（48 KiB，对齐 `docs/specs/agent-limits.md`）。
+pub const MAX_PINNED_MEMORY_INJECTION_BYTES: usize = 48 * 1024;
+
+pub(crate) fn render_pinned_pool_budgeted(
+    files: &[MemoryFile],
+    category: MemoryCategory,
+    remaining_bytes: &mut usize,
+) -> String {
     let mut blocks = Vec::new();
+    let mut omitted_names = Vec::new();
     for f in files {
-        if f.category == category && f.pinned && !f.content.trim().is_empty() {
-            let text = if f.body.trim().is_empty() {
-                f.content.trim()
-            } else {
-                f.body.trim()
-            };
-            blocks.push(format!("### {}\n{}", f.name, text));
+        if f.category != category || !f.pinned || f.content.trim().is_empty() {
+            continue;
         }
+        let text = if f.body.trim().is_empty() {
+            f.content.trim()
+        } else {
+            f.body.trim()
+        };
+        let block = format!("### {}\n{}", f.name, text);
+        let sep = if blocks.is_empty() { 0 } else { 2 };
+        let needed = block.len().saturating_add(sep);
+        if needed <= *remaining_bytes {
+            *remaining_bytes -= needed;
+            blocks.push(block);
+        } else if *remaining_bytes > 256 && blocks.is_empty() {
+            let mut cut = (*remaining_bytes).saturating_sub(64).min(block.len());
+            while cut > 0 && !block.is_char_boundary(cut) {
+                cut -= 1;
+            }
+            blocks.push(format!("{}...(已截断，完整内容请调用 memory_read)", &block[..cut]));
+            *remaining_bytes = 0;
+        } else {
+            omitted_names.push(f.name.clone());
+        }
+    }
+    if !omitted_names.is_empty() {
+        blocks.push(format!(
+            "（常驻记忆已达 48 KiB 注入预算上限，以下常驻文件未内联，请按需调用 memory_read 查看：{}）",
+            omitted_names.join("、")
+        ));
     }
     blocks.join("\n\n")
 }

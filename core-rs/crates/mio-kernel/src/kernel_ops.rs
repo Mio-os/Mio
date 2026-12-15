@@ -236,6 +236,7 @@ impl AgentKernel {
         if parent_depth >= MAX_SUBAGENT_DEPTH {
             return Err(format!("子代理嵌套深度超过上限（{MAX_SUBAGENT_DEPTH}）。"));
         }
+        self.subagents.check_dispatch_capacity(&req.parent_session_id)?;
 
         let model_id = req
             .model_id
@@ -348,9 +349,7 @@ impl AgentKernel {
             })
             .await
             .map_err(|_| "子代理会话 Actor 不可用".to_string())?;
-        let _ = reply_rx
-            .await
-            .map_err(|_| "子代理会话调度通道已关闭".to_string())?;
+        let _ = reply_rx.await.map_err(|_| "子代理会话调度通道已关闭".to_string())??;
 
         self.hooks
             .emit(HookEvent::SubagentStart {
@@ -382,7 +381,11 @@ impl AgentKernel {
                                 break kind;
                             }
                             Ok(_) => {}
-                            Err(broadcast::error::RecvError::Lagged(_)) => {}
+                            Err(broadcast::error::RecvError::Lagged(_)) => {
+                                if !kernel_bg.is_session_running(&child_bg).await {
+                                    break mio_model::terminal_kind::COMPLETED.to_string();
+                                }
+                            }
                             Err(broadcast::error::RecvError::Closed) => break mio_model::terminal_kind::FAILED.to_string(),
                         }
                     }
@@ -507,10 +510,8 @@ impl AgentKernel {
         task_id: &str,
         override_session_id: Option<String>,
     ) -> Result<String, String> {
-        let mut task = self
-            .automations
-            .get(task_id)
-            .ok_or_else(|| format!("自动化任务 '{task_id}' 不存在。"))?;
+        self.automations.check_dispatch_slot(task_id)?;
+        let mut task = self.automations.get(task_id).ok_or_else(|| format!("自动化任务 '{task_id}' 不存在。"))?;
 
         if let Some(watch_job) = task
             .cancel_on_job_id
@@ -697,8 +698,7 @@ impl AgentKernel {
         let parts = vec![ChatMessagePart::Text {
             content: prompt_text,
         }];
-        self.automations
-            .register_active_run(&session_id, &task.title);
+        self.automations.register_active_task_run(task_id, &session_id, &task.title);
 
         if task.execution == mio_model::ExecutionKind::Inject
             && self

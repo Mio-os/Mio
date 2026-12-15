@@ -605,15 +605,36 @@ impl PluginHttpClient {
                 resp_headers.insert(k.as_str().to_string(), s.to_string());
             }
         }
+        const MAX_BINARY_HTTP_BODY_BYTES: usize = 10 * 1024 * 1024;
+        let want_base64 = req
+            .response_type
+            .as_deref()
+            .is_some_and(|t| t.eq_ignore_ascii_case("base64"));
+        if want_base64 {
+            if let Some(cl) = resp
+                .headers()
+                .get(reqwest::header::CONTENT_LENGTH)
+                .and_then(|v| v.to_str().ok())
+                .and_then(|s| s.trim().parse::<usize>().ok())
+            {
+                if cl > MAX_BINARY_HTTP_BODY_BYTES {
+                    return Err(format!(
+                        "插件 HTTP 二进制响应过大（{cl} 字节，超过 10 MiB 上限）"
+                    ));
+                }
+            }
+        }
         let raw_bytes = resp
             .bytes()
             .await
             .map_err(|e| format!("读取 HTTP 响应体失败：{e}"))?;
-        let body = if req
-            .response_type
-            .as_deref()
-            .is_some_and(|t| t.eq_ignore_ascii_case("base64"))
-        {
+        let body = if want_base64 {
+            if raw_bytes.len() > MAX_BINARY_HTTP_BODY_BYTES {
+                return Err(format!(
+                    "插件 HTTP 二进制响应过大（{} 字节，超过 10 MiB 上限）",
+                    raw_bytes.len()
+                ));
+            }
             base64::engine::general_purpose::STANDARD.encode(&raw_bytes)
         } else {
             let slice = if raw_bytes.len() > MAX_HTTP_BODY_BYTES {

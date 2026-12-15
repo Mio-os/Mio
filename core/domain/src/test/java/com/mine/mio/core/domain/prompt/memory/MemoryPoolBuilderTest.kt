@@ -130,6 +130,20 @@ class MemoryPoolBuilderTest {
         assertEquals("- A\n\n- B", pools.global, "空正文不占位、不产生三重换行")
     }
 
+    @Test
+    fun `常驻记忆跨池共享 48KiB 预算并附 memory_read 索引`() = runBlocking {
+        val block20k = "A".repeat(20 * 1024)
+        val pools = builder(
+            file(workspace, "ws_big", body = block20k, pinned = true, sortOrder = 0),
+            file(global, "g1", body = block20k, pinned = true, sortOrder = 0),
+            file(global, "g2", body = block20k, pinned = true, sortOrder = 1),
+        ).build("w1")
+        assertEquals(block20k, pools.workspace)
+        assertTrue(pools.global.contains("memory_read"), "超 48KiB 预算应附 memory_read 索引提示")
+        assertTrue(pools.global.contains("g2"), "被省略的常驻文件名应在索引提示中列出")
+        assertTrue(pools.workspace.toByteArray().size + pools.global.toByteArray().size < 52 * 1024)
+    }
+
     // 只真实现 getFiles（池装配唯一消费面）。
     private class FakeRepo(private val rows: List<Pair<MemoryScope, MemoryFile>>) : MemoryRepository {
         override fun filesFlow(scope: MemoryScope): Flow<List<MemoryFile>> = flowOf(getFilesSync(scope))

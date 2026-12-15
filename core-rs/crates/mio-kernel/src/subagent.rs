@@ -6,7 +6,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio_util::sync::CancellationToken;
 
-pub const MAX_SUBAGENT_DEPTH: i32 = 4;
+pub const MAX_SUBAGENT_DEPTH: i32 = 3;
+pub const MAX_CONCURRENT_SUBAGENTS_PER_PARENT: usize = 12;
 
 struct ActiveSubagent {
     child_session_id: String,
@@ -51,6 +52,24 @@ impl SubagentManager {
             }
         }
         lost
+    }
+
+    pub fn active_count_for_parent(&self, parent_session_id: &str) -> usize {
+        self.active_by_parent
+            .lock()
+            .ok()
+            .and_then(|m| m.get(parent_session_id).map(Vec::len))
+            .unwrap_or(0)
+    }
+
+    pub fn check_dispatch_capacity(&self, parent_session_id: &str) -> Result<(), String> {
+        let active = self.active_count_for_parent(parent_session_id);
+        if active >= MAX_CONCURRENT_SUBAGENTS_PER_PARENT {
+            return Err(format!(
+                "当前父会话活跃子代理已达并发上限（{active}/{MAX_CONCURRENT_SUBAGENTS_PER_PARENT}），请等待已有子代理完成或取消后再派发。"
+            ));
+        }
+        Ok(())
     }
 
     pub fn register_running(
@@ -208,4 +227,31 @@ fn now_epoch_ms() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn enforces_max_12_concurrent_subagents_per_parent() {
+        let dir = std::env::temp_dir().join(format!("mio-subagent-cap-{}", uuid::Uuid::new_v4()));
+        let mgr = SubagentManager::open(&dir);
+        for i in 0..MAX_CONCURRENT_SUBAGENTS_PER_PARENT {
+            assert!(mgr.check_dispatch_capacity("p1").is_ok());
+            mgr.register_running(
+                format!("a-{i}"),
+                "p1".into(),
+                format!("c-{i}"),
+                format!("task {i}"),
+                false,
+                CancellationToken::new(),
+            );
+        }
+        assert!(mgr.check_dispatch_capacity("p1").is_err(), "13th must be rejected");
+        assert!(mgr.check_dispatch_capacity("p2").is_ok(), "other parent unaffected");
+        mgr.mark_terminal("a-0", SubagentStatus::Completed, None);
+        assert!(mgr.check_dispatch_capacity("p1").is_ok(), "slot released after terminal");
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

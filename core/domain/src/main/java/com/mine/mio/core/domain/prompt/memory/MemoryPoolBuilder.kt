@@ -15,25 +15,53 @@ class MemoryPoolBuilder(private val repo: MemoryRepository) {
         return build(owner?.workspaceId)
     }
 
-    // 两层（工作区 + 全局）× 两栏一次查齐。
+    // 两层（工作区 + 全局）× 两栏一次查齐；共享 48 KiB 常驻注入总预算（工作区优先，超限附 memory_read 索引）。
     suspend fun build(workspaceId: String?): MemoryPools {
         val workspace = workspaceId?.takeIf { it.isNotBlank() }?.let { MemoryScope.workspace(it) }
         val global = MemoryScope.global()
+        val budget = intArrayOf(MAX_PINNED_MEMORY_INJECTION_BYTES)
+        val wsMem = poolOf(workspace, MemoryCategory.COMPREHENSIVE, budget)
+        val wsProf = poolOf(workspace, MemoryCategory.PROFILE, budget)
+        val glMem = poolOf(global, MemoryCategory.COMPREHENSIVE, budget)
+        val glProf = poolOf(global, MemoryCategory.PROFILE, budget)
         return MemoryPools(
-            workspace = poolOf(workspace, MemoryCategory.COMPREHENSIVE),
-            global = poolOf(global, MemoryCategory.COMPREHENSIVE),
-            profileWorkspace = poolOf(workspace, MemoryCategory.PROFILE),
-            profileGlobal = poolOf(global, MemoryCategory.PROFILE),
+            workspace = wsMem,
+            global = glMem,
+            profileWorkspace = wsProf,
+            profileGlobal = glProf,
         )
     }
 
-    // 一个池：该级该栏常驻文件的正文按序拼接（空则空串）。
-    private suspend fun poolOf(scope: MemoryScope?, category: MemoryCategory): String {
+    // 一个池：该级该栏常驻文件的正文按序拼接（共享总字节预算；超限按排序截断并附 memory_read 索引）。
+    private suspend fun poolOf(scope: MemoryScope?, category: MemoryCategory, remaining: IntArray): String {
         if (scope == null) return ""
-        return repo.getFiles(scope)
+        val pinned = repo.getFiles(scope)
             .filter { it.category == category && it.pinned }
             .sortedWith(compareBy({ it.sortOrder }, { it.name }))
-            .mapNotNull { it.body.trim().ifEmpty { null } }
-            .joinToString("\n\n")
+        val blocks = ArrayList<String>()
+        val omitted = ArrayList<String>()
+        for (file in pinned) {
+            val text = file.body.trim().ifEmpty { continue }
+            val bytes = text.toByteArray(Charsets.UTF_8).size
+            val sep = if (blocks.isEmpty()) 0 else 2
+            if (bytes + sep <= remaining[0]) {
+                remaining[0] -= (bytes + sep)
+                blocks += text
+            } else if (remaining[0] > 256 && blocks.isEmpty()) {
+                val maxChars = (remaining[0] - 64).coerceAtLeast(1)
+                blocks += text.take(maxChars) + "...(已截断，完整内容请调用 memory_read)"
+                remaining[0] = 0
+            } else {
+                omitted += file.name
+            }
+        }
+        if (omitted.isNotEmpty()) {
+            blocks += "（常驻记忆已达 48 KiB 注入预算上限，以下常驻文件未内联，请按需调用 memory_read 查看：${omitted.joinToString("、")}）"
+        }
+        return blocks.joinToString("\n\n")
+    }
+
+    companion object {
+        const val MAX_PINNED_MEMORY_INJECTION_BYTES = 48 * 1024
     }
 }

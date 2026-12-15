@@ -38,7 +38,7 @@ pub enum SessionCommand {
         source: String,
         request_id: Option<String>,
         max_steps: Option<u32>,
-        reply: oneshot::Sender<SubmitReply>,
+        reply: oneshot::Sender<Result<SubmitReply, String>>,
     },
     Regenerate {
         target_slot_id: Option<String>,
@@ -220,12 +220,18 @@ impl SessionActor {
                 } => {
                     self.hard_stopped = false;
                     if self.active_run.is_some() {
-                        let item = self.inbox.offer_turn(parts, source);
-                        self.publish_pending_queue();
-                        let _ = reply.send(SubmitReply {
-                            run_id: item.id,
-                            queued: true,
-                        });
+                        match self.inbox.try_offer_turn(parts, source) {
+                            Ok(item) => {
+                                self.publish_pending_queue();
+                                let _ = reply.send(Ok(SubmitReply {
+                                    run_id: item.id,
+                                    queued: true,
+                                }));
+                            }
+                            Err(err) => {
+                                let _ = reply.send(Err(err));
+                            }
+                        }
                     } else {
                         let run_id = Uuid::new_v4().to_string();
                         let clean_req = request_id
@@ -250,10 +256,10 @@ impl SessionActor {
                             },
                             run_source,
                         );
-                        let _ = reply.send(SubmitReply {
+                        let _ = reply.send(Ok(SubmitReply {
                             run_id,
                             queued: false,
-                        });
+                        }));
                     }
                 }
                 SessionCommand::Regenerate {
@@ -309,9 +315,12 @@ impl SessionActor {
                         let _ = reply.send(false);
                         continue;
                     }
-                    self.inbox.offer_steer(parts, source);
-                    self.publish_pending_queue();
-                    let _ = reply.send(true);
+                    if self.inbox.try_offer_steer(parts, source).is_ok() {
+                        self.publish_pending_queue();
+                        let _ = reply.send(true);
+                    } else {
+                        let _ = reply.send(false);
+                    }
                 }
                 SessionCommand::PendingList { reply } => {
                     let _ = reply.send(self.inbox.snapshot_dtos());
