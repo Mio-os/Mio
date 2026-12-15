@@ -8,7 +8,8 @@ use crate::creation_profile_io::{
     encode_flat_media_profile, load_image_profiles_from_db, load_video_profiles_from_db,
 };
 use crate::creation_workers::{
-    save_comfy_meta, spawn_comfy_job_worker, spawn_video_worker, ComfyWorkerDeps, VideoWorkerDeps,
+    prune_comfy_history, prune_video_history, save_comfy_meta, spawn_comfy_job_worker,
+    spawn_video_worker, ComfyWorkerDeps, VideoWorkerDeps, MAX_TERMINAL_CREATION_HISTORY,
 };
 use crate::media::MediaStore;
 use crate::r2_media::R2MediaStore;
@@ -72,13 +73,17 @@ impl CreationProfileStore {
         let voice_profiles = db.list_voice_profiles().unwrap_or_default();
         let image_profiles = load_image_profiles_from_db(&db, data_dir);
         let video_profiles = load_video_profiles_from_db(&db, data_dir);
-        let video_tasks = db.list_video_tasks().unwrap_or_default();
+        let mut video_tasks = db.list_video_tasks().unwrap_or_default();
+        prune_video_history(&mut video_tasks, MAX_TERMINAL_CREATION_HISTORY);
+        let mut comfy_jobs: Vec<ComfyImageJobDto> = load_json(&root.join("comfy_jobs.json"));
+        let mut comfy_meta: ComfyJobMetaMap = load_json(&root.join("comfy_jobs_meta.json"));
+        prune_comfy_history(&mut comfy_jobs, &mut comfy_meta, MAX_TERMINAL_CREATION_HISTORY);
         Self {
             voice_profiles: Arc::new(Mutex::new(voice_profiles)),
             image_profiles: Arc::new(Mutex::new(image_profiles)),
             video_profiles: Arc::new(Mutex::new(video_profiles)),
-            comfy_jobs: Arc::new(Mutex::new(load_json(&root.join("comfy_jobs.json")))),
-            comfy_meta: Arc::new(Mutex::new(load_json(&root.join("comfy_jobs_meta.json")))),
+            comfy_jobs: Arc::new(Mutex::new(comfy_jobs)),
+            comfy_meta: Arc::new(Mutex::new(comfy_meta)),
             video_tasks: Arc::new(Mutex::new(video_tasks)),
             video_cancels: Arc::new(Mutex::new(HashMap::new())),
             comfy_cancels: Arc::new(Mutex::new(HashMap::new())),
@@ -417,20 +422,13 @@ impl CreationProfileStore {
             image: None,
         };
         {
+            let enc_key = api_key.as_deref().map(|k| self.db.cipher().encrypt(k)).unwrap_or_default();
             let mut g = self.comfy_jobs.lock().unwrap();
-            g.insert(0, job.clone());
-            let _ = save_json(&self.root.join("comfy_jobs.json"), &*g);
-        }
-        {
-            let enc_key = api_key
-                .as_deref()
-                .map(|k| self.db.cipher().encrypt(k))
-                .unwrap_or_default();
             let mut m = self.comfy_meta.lock().unwrap();
-            m.insert(
-                pid.clone(),
-                (base_url.clone(), enc_key, binding_id.clone(), prompt_text.clone()),
-            );
+            g.insert(0, job.clone());
+            m.insert(pid.clone(), (base_url.clone(), enc_key, binding_id.clone(), prompt_text.clone()));
+            prune_comfy_history(&mut g, &mut m, MAX_TERMINAL_CREATION_HISTORY);
+            let _ = save_json(&self.root.join("comfy_jobs.json"), &*g);
             save_comfy_meta(&self.root.join("comfy_jobs_meta.json"), &m);
         }
         let cancel = Arc::new(CancellationToken::new());
@@ -672,6 +670,7 @@ impl CreationProfileStore {
         {
             let mut g = self.video_tasks.lock().unwrap();
             g.insert(0, task.clone());
+            prune_video_history(&mut g, MAX_TERMINAL_CREATION_HISTORY);
         }
         let cancel = Arc::new(CancellationToken::new());
         self.video_cancels

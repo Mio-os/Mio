@@ -7,7 +7,6 @@ pub mod host_bridge;
 pub mod manifest;
 pub mod preamble;
 pub mod quickjs_engine;
-pub mod sandbox;
 pub mod store;
 pub mod web_polyfills;
 pub mod ws_bridge;
@@ -37,7 +36,6 @@ pub use quickjs_engine::{
     PluginInvokeOptions, QuickJsPluginRuntime, DEFAULT_MEMORY_LIMIT_BYTES,
     DEFAULT_STACK_LIMIT_BYTES, DEFAULT_TIMEOUT_MS, MAX_TIMEOUT_MS,
 };
-pub use sandbox::{NodeJsSandbox, PluginToolAdapter};
 pub use store::PluginStore;
 pub use ws_bridge::ws_exchange;
 pub use ws_hub::{
@@ -93,7 +91,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn three_tier_fence_blocks_unconfirmed_high_risk_and_node_sandbox_executes_tool() {
+    async fn three_tier_fence_blocks_unconfirmed_high_risk_and_quickjs_executes_tool() {
         let dir = std::env::temp_dir().join(format!("mio_plugin_test_{}", uuid::Uuid::new_v4()));
         let store = PluginStore::open(&dir);
 
@@ -149,21 +147,24 @@ mod tests {
             .unwrap();
         assert_eq!(store.list().len(), 1);
 
-        // 4. 在真实 Node --permission 沙箱中执行插件工具
-        let sandbox = NodeJsSandbox::default();
+        // 4. 在内嵌常驻 QuickJS 沙箱中执行插件工具（零外部 Node 依赖）
+        let runtime = QuickJsPluginRuntime::standalone(&dir);
         let mut args = Map::new();
         args.insert("a".into(), json!(19));
         args.insert("b".into(), json!(23));
-        let out = sandbox
-            .invoke_handler(
+        let m = installed.manifest.as_ref().expect("manifest present");
+        let opts = PluginInvokeOptions::basic(&m.id, m.permissions.clone());
+        let out = runtime
+            .invoke_handler_with_options(
                 std::path::Path::new(&installed.dir_path),
                 "com.mine.mio/main.js",
                 "add",
                 &args,
                 &json!({}),
+                &opts,
             )
             .await
-            .expect("node sandbox should execute demo.math");
+            .expect("quickjs runtime should execute demo.math");
         assert_eq!(out, "sum=42");
 
         // 5. 纯开放标准社区 Agent Plugin（无 com.mine.mio / 无 JS，仅 plugin.json + skills/ + mcp.json）可免 JS 直接安装

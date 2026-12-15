@@ -56,6 +56,13 @@ class RustEmbeddedRuntime {
         }
     }
 
+    fun trimMemory(aggressive: Boolean) {
+        val h = activeHandle
+        if (h > 0L) {
+            MioRustNative.trimMemory(h, aggressive)
+        }
+    }
+
     fun stop() = synchronized(lock) {
         val h = activeHandle
         activeHandle = 0L

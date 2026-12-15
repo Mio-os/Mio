@@ -22,10 +22,44 @@ use mio_tools::{
     WorkEnvStore, WorkspaceStore,
 };
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
-use tokio::sync::{broadcast, mpsc, oneshot};
+use std::sync::{Arc, Mutex, Weak};
+use std::time::Duration;
+use tokio::sync::{broadcast, mpsc, oneshot, Mutex as AsyncMutex};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
+
+/// 内存中保留的终态 Run 记录上限（活跃 `RUNNING` 永不淘汰；更早终态已落盘 SQLite，`get_run` 会自动回查）。
+pub const MAX_TERMINAL_RUNS_IN_MEMORY: usize = 256;
+
+/// 会话 Actor 无活跃任务且收件箱为空时的空闲卸载超时（超时自动安全注销，下次请求透明懒重建）。
+pub const SESSION_ACTOR_IDLE_TTL: Duration = Duration::from_secs(600);
+
+/// 裁剪内存中超限的终态 Run（严格保留全部 `RUNNING` 状态，按 `started_at` 淘汰最旧终态）。
+pub(crate) fn prune_terminal_runs(runs: &mut HashMap<String, RunViewDto>, max_terminal: usize) {
+    let mut terminal: Vec<(String, i64)> = runs
+        .iter()
+        .filter(|(_, v)| v.state != "RUNNING")
+        .map(|(k, v)| (k.clone(), v.started_at))
+        .collect();
+    if terminal.len() <= max_terminal {
+        return;
+    }
+    terminal.sort_by_key(|(_, ts)| *ts);
+    let excess = terminal.len() - max_terminal;
+    for (id, _) in terminal.into_iter().take(excess) {
+        runs.remove(&id);
+    }
+}
+
+/// 删除会话时同步移除该会话在内存 `runs` 表中的记录，防止孤儿条目常驻。
+pub(crate) fn remove_runs_for_session(
+    runs: &Arc<Mutex<HashMap<String, RunViewDto>>>,
+    session_id: &str,
+) {
+    if let Ok(mut guard) = runs.lock() {
+        guard.retain(|_, v| v.session_id != session_id);
+    }
+}
 
 /// 单个会话 Actor 受理的全部异步指令（严格串行处理本会话状态机，零全局锁）。
 #[derive(Debug)]
@@ -132,6 +166,8 @@ pub struct SessionActor {
     live_state: Arc<Mutex<ActiveReplyState>>,
     active_run: Option<ActiveRun>,
     hard_stopped: bool,
+    sessions: Weak<AsyncMutex<HashMap<String, mpsc::Sender<SessionCommand>>>>,
+    idle_ttl: Duration,
 }
 
 impl SessionActor {
@@ -143,6 +179,72 @@ impl SessionActor {
         retry_config: LlmRetryConfig,
         events_tx: broadcast::Sender<ServerEvent>,
         runs: Arc<Mutex<HashMap<String, RunViewDto>>>,
+        sessions: Weak<AsyncMutex<HashMap<String, mpsc::Sender<SessionCommand>>>>,
+        tools: Arc<ToolRegistry>,
+        tool_reveal: ToolRevealRegistry,
+        context_views: ContextViewStore,
+        tool_spills: ToolOutputSpillStore,
+        goals: GoalStore,
+        tool_descriptions: ToolDescriptionStore,
+        interactions: Arc<InteractionHub>,
+        workspaces: Arc<WorkspaceStore>,
+        workenvs: Arc<WorkEnvStore>,
+        skills: Arc<SkillStore>,
+        knowledge_pipeline: KnowledgePipeline,
+        memory: MemoryStore,
+        memory_extractor: MemoryAutoExtractor,
+        trace: SessionTraceStore,
+        hooks: AgentHookBus,
+        mcp_runtime: McpRuntimeManager,
+        plugins: Arc<PluginStore>,
+        plugin_runtime: PluginRuntimeBundle,
+        automations: AutomationStore,
+        round_auto_tx: mpsc::UnboundedSender<(String, String)>,
+        user_profile: UserProfileStore,
+    ) -> mpsc::Sender<SessionCommand> {
+        Self::spawn_with_idle_ttl(
+            session_id,
+            db,
+            llm,
+            retry_config,
+            events_tx,
+            runs,
+            sessions,
+            SESSION_ACTOR_IDLE_TTL,
+            tools,
+            tool_reveal,
+            context_views,
+            tool_spills,
+            goals,
+            tool_descriptions,
+            interactions,
+            workspaces,
+            workenvs,
+            skills,
+            knowledge_pipeline,
+            memory,
+            memory_extractor,
+            trace,
+            hooks,
+            mcp_runtime,
+            plugins,
+            plugin_runtime,
+            automations,
+            round_auto_tx,
+            user_profile,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn spawn_with_idle_ttl(
+        session_id: String,
+        db: MioDb,
+        llm: LlmClient,
+        retry_config: LlmRetryConfig,
+        events_tx: broadcast::Sender<ServerEvent>,
+        runs: Arc<Mutex<HashMap<String, RunViewDto>>>,
+        sessions: Weak<AsyncMutex<HashMap<String, mpsc::Sender<SessionCommand>>>>,
+        idle_ttl: Duration,
         tools: Arc<ToolRegistry>,
         tool_reveal: ToolRevealRegistry,
         context_views: ContextViewStore,
@@ -200,13 +302,57 @@ impl SessionActor {
             live_state: Arc::new(Mutex::new(ActiveReplyState::default())),
             active_run: None,
             hard_stopped: false,
+            sessions,
+            idle_ttl: idle_ttl.max(Duration::from_millis(10)),
         };
         tokio::spawn(actor.run_loop());
         tx
     }
 
+    async fn try_idle_evict(&mut self) -> bool {
+        let Some(sessions) = self.sessions.upgrade() else {
+            return false;
+        };
+        let mut map = sessions.lock().await;
+        if self.active_run.is_some()
+            || !self.inbox.snapshot_dtos().is_empty()
+            || !self.rx.is_empty()
+        {
+            return false;
+        }
+        // strong_count() <= 2 表示仅剩 self.self_tx 与 sessions 表内句柄，无任何在途外部调用者，摘除绝对零竞态。
+        if self.self_tx.strong_count() > 2 {
+            return false;
+        }
+        if map
+            .get(&self.session_id)
+            .is_some_and(|tx| tx.same_channel(&self.self_tx))
+        {
+            map.remove(&self.session_id);
+            self.rx.close();
+            return true;
+        }
+        false
+    }
+
     async fn run_loop(mut self) {
-        while let Some(cmd) = self.rx.recv().await {
+        loop {
+            let next_cmd = if self.active_run.is_none() && self.inbox.snapshot_dtos().is_empty() {
+                match tokio::time::timeout(self.idle_ttl, self.rx.recv()).await {
+                    Ok(cmd) => cmd,
+                    Err(_) => {
+                        if self.try_idle_evict().await {
+                            break;
+                        }
+                        continue;
+                    }
+                }
+            } else {
+                self.rx.recv().await
+            };
+            let Some(cmd) = next_cmd else {
+                break;
+            };
             match cmd {
                 SessionCommand::Ping { reply } => {
                     let _ = reply.send(format!("actor:{}:alive", self.session_id));
@@ -389,6 +535,7 @@ impl SessionActor {
                             finished_source = rec.source;
                             terminal_rec = Some(rec.clone());
                         }
+                        prune_terminal_runs(&mut runs, MAX_TERMINAL_RUNS_IN_MEMORY);
                     }
                     if let Some(rec) = terminal_rec {
                         let _ = self.db.save_run_terminal(&rec);
@@ -552,5 +699,70 @@ impl SessionActor {
             session_id: self.session_id.clone(),
             items: self.inbox.snapshot_dtos(),
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mio_model::RunSource;
+
+    fn make_run(id: &str, session_id: &str, state: &str, started_at: i64) -> RunViewDto {
+        RunViewDto {
+            run_id: id.into(),
+            session_id: session_id.into(),
+            source: RunSource::User,
+            state: state.into(),
+            result_message_id: None,
+            failure_code: None,
+            started_at,
+        }
+    }
+
+    #[test]
+    fn prune_terminal_runs_caps_terminal_and_preserves_running() {
+        let mut runs = HashMap::new();
+        runs.insert("r-live".into(), make_run("r-live", "s1", "RUNNING", 1));
+        for i in 0..6 {
+            let id = format!("r-done-{i}");
+            runs.insert(id.clone(), make_run(&id, "s1", "COMPLETED", 100 + i));
+        }
+        prune_terminal_runs(&mut runs, 3);
+        assert!(runs.contains_key("r-live"), "RUNNING 状态不可被淘汰");
+        assert_eq!(runs.len(), 4);
+        assert!(runs.contains_key("r-done-3") && runs.contains_key("r-done-4") && runs.contains_key("r-done-5"));
+        assert!(!runs.contains_key("r-done-0"));
+
+        let shared = Arc::new(Mutex::new(runs));
+        remove_runs_for_session(&shared, "s1");
+        assert!(shared.lock().unwrap().is_empty(), "删会话必须清掉该会话全部 run 记录");
+    }
+
+    #[tokio::test]
+    async fn idle_session_actor_evicts_itself_without_leaking_map_entry() {
+        let kernel = crate::AgentKernel::new(MioDb::open_in_memory().unwrap());
+        let tx = kernel
+            .spawn_actor_with_idle_ttl("s-idle", Duration::from_millis(30))
+            .await;
+
+        // 1. 外部持有 tx 时（strong_count == 3），即使超 TTL 也不得驱逐（零竞态反例）
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        assert!(kernel.has_session_actor("s-idle").await);
+        let (ptx, prx) = oneshot::channel();
+        tx.send(SessionCommand::Ping { reply: ptx }).await.unwrap();
+        assert_eq!(prx.await.unwrap(), "actor:s-idle:alive");
+
+        // 2. 释放外部句柄后，空闲超过 TTL 自动安全卸载并移除 map 条目
+        drop(tx);
+        for _ in 0..20 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            if !kernel.has_session_actor("s-idle").await {
+                break;
+            }
+        }
+        assert!(
+            !kernel.has_session_actor("s-idle").await,
+            "空闲 SessionActor 应在超时后自动注销释放内存"
+        );
     }
 }

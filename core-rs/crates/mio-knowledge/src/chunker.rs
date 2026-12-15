@@ -189,3 +189,27 @@ pub fn cosine_similarity(a: &[f32], b: &[f32]) -> f32 {
         (dot / denom) as f32
     }
 }
+
+/// 零堆分配余弦相似度：直接对 SQLite 借出的小端 `f32` BLOB 切片计算，消除大知识库检索瞬时内存尖刺。
+pub fn cosine_similarity_le_bytes(query: &[f32], blob: &[u8]) -> Option<f32> {
+    let expected_bytes = query.len().checked_mul(4)?;
+    if query.is_empty() || blob.len() != expected_bytes {
+        return None;
+    }
+    let mut dot = 0.0f64;
+    let mut na = 0.0f64;
+    let mut nb = 0.0f64;
+    for (&q, chunk) in query.iter().zip(blob.as_chunks::<4>().0) {
+        let a = q as f64;
+        let b = f32::from_le_bytes(*chunk) as f64;
+        dot += a * b;
+        na += a * a;
+        nb += b * b;
+    }
+    let denom = na.sqrt() * nb.sqrt();
+    if denom <= 1e-12 {
+        Some(0.0)
+    } else {
+        Some((dot / denom) as f32)
+    }
+}

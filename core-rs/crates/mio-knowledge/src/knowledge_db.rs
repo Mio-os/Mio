@@ -1,6 +1,6 @@
 use crate::chunker::{
-    build_fts_query, chunk_text, cosine_similarity, decode_embedding, encode_embedding,
-    tokenize_for_fts, DEFAULT_CHUNK_CHARS, DEFAULT_CHUNK_OVERLAP,
+    build_fts_query, chunk_text, cosine_similarity_le_bytes, encode_embedding, tokenize_for_fts,
+    DEFAULT_CHUNK_CHARS, DEFAULT_CHUNK_OVERLAP,
 };
 use mio_model::{
     KnowledgeBase, KnowledgeDocSourceDto, KnowledgeDocument, KnowledgeDocumentStatus,
@@ -85,6 +85,13 @@ impl KnowledgeStore {
         tokio::task::spawn_blocking(move || f(&this))
             .await
             .map_err(|e| KnowledgeError::Join(e.to_string()))?
+    }
+
+    /// 主动释放 SQLite 页缓存（供 Android `onTrimMemory` 与低内存压力下调用）。
+    pub fn shrink_memory(&self) {
+        if let Ok(conn) = self.conn.lock() {
+            let _ = conn.execute_batch("PRAGMA shrink_memory;");
+        }
     }
 
     // ── Knowledge Bases ───────────────────────────────────────────────────────
@@ -562,7 +569,10 @@ impl KnowledgeStore {
             .unwrap_or(0);
         let mut candidate_count = 0i32;
         let mut best_vec_score: Option<f32> = None;
-        let mut vec_scored: Vec<(String, f32)> = Vec::new();
+        // 流式 Top-K 有界容器：仅扫描 `(id, embedding)`，零堆分配直接对 BLOB 切片算余弦，
+        // 只保留前 `top_k * 4` 个命中 ID，彻底消除大知识库检索把全表文本/向量拉进内存的峰值尖刺。
+        let vec_limit = (top_k * 4).max(1);
+        let mut vec_top: Vec<(String, f32)> = Vec::with_capacity(vec_limit);
 
         if let Some(q_vec) = query_embedding {
             let expected_model = if kb.embedding_model_id.is_empty() {
@@ -571,38 +581,54 @@ impl KnowledgeStore {
                 Some(kb.embedding_model_id.as_str())
             };
             let mut stmt = conn.prepare(
-                "SELECT id, doc_id, text, embedding FROM knowledge_chunk
+                "SELECT id, embedding FROM knowledge_chunk
                  WHERE kb_id = ?1 AND embedding IS NOT NULL
                    AND (?2 IS NULL OR model = ?2)
                    AND (?3 IS NULL OR dim = ?3)",
             )?;
-            let rows = stmt.query_map(params![kb_id, expected_model, kb.dimensions], |r| {
-                Ok((
-                    r.get::<_, String>(0)?,
-                    r.get::<_, String>(1)?,
-                    r.get::<_, String>(2)?,
-                    r.get::<_, Vec<u8>>(3)?,
-                ))
-            })?;
-            for row in rows.flatten() {
-                let (cid, doc_id, text, emb_bytes) = row;
-                if let Some(vec) = decode_embedding(&emb_bytes) {
-                    if vec.len() == q_vec.len() {
-                        candidate_count += 1;
-                        let sim = cosine_similarity(q_vec, &vec);
-                        best_vec_score = Some(best_vec_score.map_or(sim, |b| b.max(sim)));
-                        if sim >= kb.threshold {
-                            vec_scored.push((cid.clone(), sim));
-                            chunk_cache.entry(cid).or_insert((doc_id, text));
+            let mut rows = stmt.query(params![kb_id, expected_model, kb.dimensions])?;
+            while let Some(row) = rows.next()? {
+                let Ok(emb_bytes) = row.get_ref(1)?.as_blob() else {
+                    continue;
+                };
+                let Some(sim) = cosine_similarity_le_bytes(q_vec, emb_bytes) else {
+                    continue;
+                };
+                candidate_count += 1;
+                best_vec_score = Some(best_vec_score.map_or(sim, |b| b.max(sim)));
+                if sim < kb.threshold {
+                    continue;
+                }
+                if vec_top.len() < vec_limit {
+                    if let Ok(cid) = row.get_ref(0)?.as_str() {
+                        vec_top.push((cid.to_string(), sim));
+                    }
+                } else if let Some((min_idx, &(_, min_sim))) = vec_top
+                    .iter()
+                    .enumerate()
+                    .min_by(|a, b| a.1 .1.total_cmp(&b.1 .1))
+                {
+                    if sim > min_sim {
+                        if let Ok(cid) = row.get_ref(0)?.as_str() {
+                            vec_top[min_idx] = (cid.to_string(), sim);
                         }
                     }
                 }
             }
         }
 
-        vec_scored.sort_by(|a, b| b.1.total_cmp(&a.1));
+        vec_top.sort_by(|a, b| b.1.total_cmp(&a.1));
         let mut vec_ranks: HashMap<String, (usize, f32)> = HashMap::new();
-        for (idx, (cid, sim)) in vec_scored.into_iter().take(top_k * 4).enumerate() {
+        // 仅对真正入围 Top-K 且 FTS 未缓存的少量 chunk 回表取 `doc_id` 与 `text`
+        let mut fetch_chunk = conn.prepare("SELECT doc_id, text FROM knowledge_chunk WHERE id = ?1")?;
+        for (idx, (cid, sim)) in vec_top.into_iter().enumerate() {
+            if !chunk_cache.contains_key(&cid) {
+                if let Ok((doc_id, text)) = fetch_chunk.query_row(params![&cid], |r| {
+                    Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+                }) {
+                    chunk_cache.insert(cid.clone(), (doc_id, text));
+                }
+            }
             vec_ranks.insert(cid, (idx + 1, sim));
         }
 

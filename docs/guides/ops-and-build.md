@@ -1,6 +1,6 @@
 # 构建、门禁与运维手册
 
-> **状态**：CANONICAL · **最后核对**：2026-12-15 · **覆盖范围**：Android / JVM / Rust / Desktop
+> **状态**：CANONICAL · **最后核对**：2026-12-16 · **覆盖范围**：Android / JVM / Rust / Desktop
 
 ---
 
@@ -25,8 +25,8 @@
 
 - **纯本地 Git**：全仓在 `main` 本地提交，不建/不推远端；`core.autocrlf = false`；**`keystore/` 绝不入库**。
 - **Android Release 签名**：配置在 `keystore/keystore.properties`（键名全大写：`STORE_FILE`、`STORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD`），缺失自动回退 debug 签名。
-- **Android Rust 动态库（16KB 对齐）**：执行 `powershell -ExecutionPolicy Bypass -File core-rs\scripts\build-android-so.ps1 -Profile release`，输出至 `platform/android/rustcore/src/main/jniLibs/arm64-v8a/libmio_ffi.so`。
-- **桌面端便携包**：执行 `desktop/scripts/build-portable.ps1`（含 `mio-server-rs.exe` Sidecar，保留既有 `data\` 目录）。
+- **Android Rust 动态库（16KB 对齐 + 瘦身）**：执行 `powershell -ExecutionPolicy Bypass -File core-rs\scripts\build-android-so.ps1 -Profile release`（开启 `opt-level = "z"` + `lto = "fat"` + 关闭 Rust/C 废 `.eh_frame` 展开表），输出至 `platform/android/rustcore/src/main/jniLibs/arm64-v8a/libmio_ffi.so`。
+- **桌面端便携包**：执行 `desktop/scripts/build-portable.ps1`（含 `mio-server-rs.exe` Sidecar 与已瘦身 `Mio.exe`：`src-tauri` Release LTO/strip + Vite 构建期裁剪 Shiki 至 48 常用语言与双主题，保留既有 `data\` 目录）。
 - **Android 静态资源与原生二进制**：
   - 品牌 SVG 放 `client/designsystem/src/main/assets/icons/{provider,model,tools}/`；`drawable` 前缀为 `ic_` / `bg_` / `divider_` / `selector_` / `img_`。
   - Android 10+ W^X 限制下第三方可执行文件须以 `lib*.so` 放入对应平台模块 `src/main/jniLibs/arm64-v8a/`，`app/build.gradle.kts` 保留 `useLegacyPackaging = true`，新增/替换须同步登记该模块 `NOTICE.md`。

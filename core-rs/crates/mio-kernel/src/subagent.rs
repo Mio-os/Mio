@@ -46,25 +46,35 @@ impl Drop for SubagentSlotGuard {
     }
 }
 
+/// 子代理内存中保留的终态快照上限（活跃 `Running` 永不淘汰；更早终态保留在磁盘，按需经 `get()` 回查）。
+pub const MAX_TERMINAL_SNAPSHOTS_IN_MEMORY: usize = 200;
+
 /// 子代理生命周期监督器：
 /// 1. 维护父子会话取消树（父停止/取消时一键级联中断所有存活子代理）；
-/// 2. 持久化每条 `SubagentSnapshot`（冷启动自动对账未终态任务为 `LOST`）。
+/// 2. 持久化每条 `SubagentSnapshot`（冷启动自动对账未终态任务为 `LOST`，终态内存受上限约束）。
 #[derive(Clone)]
 pub struct SubagentManager {
     dir: PathBuf,
     snapshots: Arc<Mutex<HashMap<String, SubagentSnapshot>>>,
     active_by_parent: Arc<Mutex<ActiveSubagentMap>>,
+    max_terminal_snapshots: usize,
 }
 
 impl SubagentManager {
     pub fn open(root: impl AsRef<Path>) -> Self {
+        Self::open_with_cap(root, MAX_TERMINAL_SNAPSHOTS_IN_MEMORY)
+    }
+
+    pub fn open_with_cap(root: impl AsRef<Path>, max_terminal_snapshots: usize) -> Self {
         let dir = root.as_ref().join("subagents");
         let _ = fs::create_dir_all(&dir);
-        let loaded = load_all_snapshots(&dir);
+        let mut loaded = load_all_snapshots(&dir);
+        prune_terminal_snapshots(&mut loaded, max_terminal_snapshots);
         Self {
             dir,
             snapshots: Arc::new(Mutex::new(loaded)),
             active_by_parent: Arc::new(Mutex::new(HashMap::new())),
+            max_terminal_snapshots,
         }
     }
 
@@ -183,7 +193,9 @@ impl SubagentManager {
             snap.finished_at = Some(now_epoch_ms());
             snap.result_summary = result_summary;
             self.persist_snapshot(snap);
-            snap.parent_session_id.clone()
+            let parent = snap.parent_session_id.clone();
+            prune_terminal_snapshots(&mut guard, self.max_terminal_snapshots);
+            parent
         };
         if let Ok(mut active) = self.active_by_parent.lock() {
             if let Some(children) = active.get_mut(&parent_id) {
@@ -242,11 +254,31 @@ impl SubagentManager {
     }
 
     pub fn get(&self, agent_id: &str) -> Option<SubagentSnapshot> {
-        self.snapshots
+        if let Some(hit) = self
+            .snapshots
             .lock()
             .expect("subagent lock poisoned")
             .get(agent_id)
             .cloned()
+        {
+            return Some(hit);
+        }
+        if is_safe_agent_id(agent_id) {
+            let path = self.dir.join(format!("{agent_id}.json"));
+            if let Ok(raw) = fs::read_to_string(path) {
+                if let Ok(snap) = serde_json::from_str::<SubagentSnapshot>(&raw) {
+                    return Some(snap);
+                }
+            }
+        }
+        None
+    }
+
+    pub fn in_memory_snapshot_count(&self) -> usize {
+        self.snapshots
+            .lock()
+            .expect("subagent lock poisoned")
+            .len()
     }
 
     fn persist_snapshot(&self, snap: &SubagentSnapshot) {
@@ -256,6 +288,35 @@ impl SubagentManager {
             let _ = fs::write(path, text);
         }
     }
+}
+
+fn prune_terminal_snapshots(
+    map: &mut HashMap<String, SubagentSnapshot>,
+    max_terminal: usize,
+) {
+    let mut terminal: Vec<(String, i64)> = map
+        .iter()
+        .filter(|(_, s)| s.status != SubagentStatus::Running)
+        .map(|(k, s)| (k.clone(), s.finished_at.unwrap_or(s.started_at)))
+        .collect();
+    if terminal.len() <= max_terminal {
+        return;
+    }
+    terminal.sort_by_key(|(_, ts)| *ts);
+    let excess = terminal.len() - max_terminal;
+    for (id, _) in terminal.into_iter().take(excess) {
+        map.remove(&id);
+    }
+}
+
+fn is_safe_agent_id(id: &str) -> bool {
+    let t = id.trim();
+    !t.is_empty()
+        && t == id
+        && !t.contains('/')
+        && !t.contains('\\')
+        && !t.contains("..")
+        && !t.contains('\0')
 }
 
 fn load_all_snapshots(dir: &Path) -> HashMap<String, SubagentSnapshot> {
@@ -347,6 +408,28 @@ mod tests {
         }
         assert_eq!(mgr.active_count_for_parent("p1"), 1);
         assert_eq!(mgr.get("ag-ok").unwrap().status, SubagentStatus::Running);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn terminal_snapshots_cap_evicts_oldest_from_ram_but_keeps_running_and_disk_fallback() {
+        let dir = std::env::temp_dir().join(format!("mio-subagent-cap-{}", uuid::Uuid::new_v4()));
+        let mgr = SubagentManager::open_with_cap(&dir, 2);
+
+        mgr.register_running("ag-live".into(), "p1".into(), "c-live".into(), "live".into(), false, CancellationToken::new());
+        for i in 0..4 {
+            let id = format!("ag-done-{i}");
+            mgr.register_running(id.clone(), "p1".into(), format!("c-{i}"), id.clone(), false, CancellationToken::new());
+            std::thread::sleep(std::time::Duration::from_millis(2));
+            mgr.mark_terminal(&id, SubagentStatus::Completed, Some(format!("ok-{i}")));
+        }
+        assert_eq!(mgr.in_memory_snapshot_count(), 3, "内存仅留 1 个 Running + 2 个最新终态");
+        assert_eq!(mgr.get("ag-live").unwrap().status, SubagentStatus::Running);
+        // 被从内存淘汰的早期终态仍可通过 get() 从磁盘无损回查
+        let evicted = mgr.get("ag-done-0").expect("disk fallback must load evicted snapshot");
+        assert_eq!(evicted.result_summary.as_deref(), Some("ok-0"));
+        // 反例：非法路径穿越 agent_id 必须拒收
+        assert!(mgr.get("../evil").is_none());
         let _ = fs::remove_dir_all(&dir);
     }
 }

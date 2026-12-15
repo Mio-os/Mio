@@ -1,7 +1,7 @@
 //! 平台私有适配插座（核心铁律：公共核只定插座，具体实现由各平台启动时注入）。
 //!
-//! - Windows / macOS / Linux：`mio-platform-desktop` 注入 Chrome/Edge CDP 浏览器与 Node `--permission` JS 沙箱；
-//! - Android（后续切核）：`mio-platform-android` 通过 `mio-ffi` 反向回调 WebView / V8 / 无障碍 / proot；
+//! - Windows / macOS / Linux：`mio-platform-desktop` 注入 Chrome/Edge CDP 浏览器与 OS 级沙箱（Low-IL / bwrap / Seatbelt）；
+//! - Android：`mio-platform-android` 通过 `mio-ffi` 反向回调 Keystore / WebView / 无障碍 / PRoot / 宿主媒体与目录能力（插件 JS 统一由核心内嵌 QuickJS 执行，无需宿主机 JS 沙箱）；
 //! - 无头小鸡服务器：按探测结果决定是否宣告 `browser` 能力，绝不在公共核写 `if windows / if android`。
 
 use crate::device::DeviceBackend;
@@ -261,21 +261,6 @@ pub trait BrowserBackend: Send + Sync {
     async fn wait(&self, ms: u64) -> Result<String, String>;
 }
 
-/// 统一插件 JS 沙箱执行插座（桌面端 = Node `--permission`；安卓端 = Jetpack V8）。
-#[async_trait]
-pub trait JsSandboxBackend: Send + Sync {
-    fn engine_name(&self) -> &str;
-
-    async fn invoke_handler(
-        &self,
-        plugin_dir: &Path,
-        entry_rel: &str,
-        handler: &str,
-        args: &Map<String, Value>,
-        config: &Value,
-    ) -> Result<String, String>;
-}
-
 /// 可选宿主机 Linux/PRoot 容器生命周期管理插座（Android 端注入真实 `LinuxEnvRepository`，桌面与无头服务端保持 `None` 返回 501）。
 #[async_trait]
 pub trait LinuxEnvBackend: Send + Sync {
@@ -390,7 +375,6 @@ pub struct PlatformAdapters {
     pub platform_name: String,
     pub browser: Option<Arc<dyn BrowserBackend>>,
     pub device: Option<Arc<dyn DeviceBackend>>,
-    pub js_sandbox: Option<Arc<dyn JsSandboxBackend>>,
     pub sandbox_executor: Option<Arc<dyn SandboxExecutor>>,
     pub linux_env: Option<Arc<dyn LinuxEnvBackend>>,
     pub host_fs: Option<Arc<dyn HostFsBackend>>,

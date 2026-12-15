@@ -33,7 +33,13 @@ $env:CC_aarch64_linux_android = $clang
 $env:AR_aarch64_linux_android = $ar
 $env:CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER = $clang
 $env:CARGO_TARGET_AARCH64_LINUX_ANDROID_AR = $ar
-$env:CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS = "-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384"
+$rustFlags = "-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384"
+if ($Profile -eq "release") {
+    # Release 已启用 panic = "abort"，显式关闭 Rust 与内嵌 C 库（SQLite / QuickJS）的异常展开表，消除 ~2.1 MB 废 .eh_frame
+    $rustFlags += " -C force-unwind-tables=no"
+    $env:CFLAGS_aarch64_linux_android = "-Oz -fno-asynchronous-unwind-tables -fno-unwind-tables"
+}
+$env:CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS = $rustFlags
 
 # rquickjs-sys 未预打包 aarch64-linux-android.rs，但其 LP64 AArch64 C ABI 与 linux-gnu / linux-musl 完全一致；
 # 若本机未装 libclang 走 bindgen，则校验 gnu==musl 后自动补齐 aarch64-linux-android.rs 绑定文件。

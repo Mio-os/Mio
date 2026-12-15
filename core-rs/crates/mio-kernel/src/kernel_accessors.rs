@@ -184,6 +184,25 @@ impl AgentKernel {
         self.plugin_runtime.daemon.stop_all();
     }
 
+    /// 响应宿主机低内存压力（如 Android `onTrimMemory`）：
+    /// 1. 收缩 `mio.db` / `knowledge.db` / `memory.db` SQLite 页缓存；
+    /// 2. 驱逐空闲 QuickJS 插件 Isolate（`aggressive=true` 时立即驱逐全部未在执行的 Isolate）；
+    /// 3. 收紧内存中终态 Run 缓存。
+    pub fn shrink_memory(&self, aggressive: bool) {
+        self.db.shrink_memory();
+        self.knowledge.shrink_memory();
+        self.memory.shrink_memory();
+        if aggressive {
+            let _ = self.plugin_runtime.quickjs.evict_all_idle();
+        } else {
+            let _ = self.plugin_runtime.quickjs.evict_idle();
+        }
+        if let Ok(mut runs) = self.runs.lock() {
+            let cap = if aggressive { 32 } else { crate::actor::MAX_TERMINAL_RUNS_IN_MEMORY };
+            crate::actor::prune_terminal_runs(&mut runs, cap);
+        }
+    }
+
     /// 立即扫描并派发已到期的定时自动化任务（供 Android Doze/Alarm 唤醒后立即触发，免等 5s 轮询周期）。
     pub fn tick_due_automations_now(&self) -> usize {
         let now = crate::runner::now_epoch_ms();
@@ -287,5 +306,54 @@ impl AgentKernel {
 
     pub fn next_run_id() -> String {
         Uuid::new_v4().to_string()
+    }
+
+    #[cfg(test)]
+    pub(crate) async fn spawn_actor_with_idle_ttl(
+        &self,
+        session_id: &str,
+        idle_ttl: std::time::Duration,
+    ) -> tokio::sync::mpsc::Sender<crate::actor::SessionCommand> {
+        let tx = crate::actor::SessionActor::spawn_with_idle_ttl(
+            session_id.to_string(),
+            self.db.clone(),
+            self.llm.clone(),
+            self.retry_config.clone(),
+            self.events_tx.clone(),
+            self.runs.clone(),
+            std::sync::Arc::downgrade(&self.sessions),
+            idle_ttl,
+            self.tools.clone(),
+            self.tool_reveal.clone(),
+            self.context_views.clone(),
+            self.tool_spills.clone(),
+            self.goals.clone(),
+            self.tool_descriptions.clone(),
+            self.interactions.clone(),
+            self.workspaces.clone(),
+            self.workenvs.clone(),
+            self.skills.clone(),
+            self.knowledge_pipeline.clone(),
+            self.memory.clone(),
+            self.memory_extractor.clone(),
+            self.trace.clone(),
+            self.hooks.clone(),
+            self.mcp_runtime.clone(),
+            self.plugins.clone(),
+            self.plugin_runtime.clone(),
+            self.automations.clone(),
+            self.round_auto_tx.clone(),
+            self.user_profile.clone(),
+        );
+        self.sessions
+            .lock()
+            .await
+            .insert(session_id.to_string(), tx.clone());
+        tx
+    }
+
+    #[cfg(test)]
+    pub(crate) async fn has_session_actor(&self, session_id: &str) -> bool {
+        self.sessions.lock().await.contains_key(session_id)
     }
 }

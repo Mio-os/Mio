@@ -46,6 +46,9 @@ pub struct CreationTaskDto {
     pub updated_at: i64,
 }
 
+/// 创作任务内存中保留的终态记录上限（进行中任务永不淘汰，避免 `tasks.json` 无限增长与写放大）。
+pub const MAX_TERMINAL_CREATION_TASKS: usize = 200;
+
 #[derive(Clone)]
 pub struct CreationService {
     db: MioDb,
@@ -65,10 +68,11 @@ impl CreationService {
         r2_media: R2MediaStore,
         tasks_file: PathBuf,
     ) -> Self {
-        let loaded: HashMap<String, CreationTaskDto> = fs::read_to_string(&tasks_file)
+        let mut loaded: HashMap<String, CreationTaskDto> = fs::read_to_string(&tasks_file)
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default();
+        prune_terminal_creation_tasks(&mut loaded, MAX_TERMINAL_CREATION_TASKS);
         Self {
             db,
             llm,
@@ -111,6 +115,7 @@ impl CreationService {
     fn save_task(&self, task: CreationTaskDto) -> CreationTaskDto {
         let mut guard = self.tasks.lock().expect("creation tasks lock poisoned");
         guard.insert(task.task_id.clone(), task.clone());
+        prune_terminal_creation_tasks(&mut guard, MAX_TERMINAL_CREATION_TASKS);
         if let Some(parent) = self.tasks_file.parent() {
             let _ = fs::create_dir_all(parent);
         }
@@ -561,5 +566,68 @@ impl Tool for GetImageTaskTool {
             ),
             Err(e) => ToolResult::err(format!("查询任务失败：{e}")),
         }
+    }
+}
+
+fn is_terminal_creation_status(status: &str) -> bool {
+    matches!(
+        status.trim().to_ascii_uppercase().as_str(),
+        "COMPLETED" | "DONE" | "FAILED" | "ERROR" | "CANCELLED" | "CANCELED"
+    )
+}
+
+fn prune_terminal_creation_tasks(
+    map: &mut HashMap<String, CreationTaskDto>,
+    max_terminal: usize,
+) {
+    let mut terminal: Vec<(String, i64)> = map
+        .iter()
+        .filter(|(_, t)| is_terminal_creation_status(&t.status))
+        .map(|(k, t)| (k.clone(), t.updated_at))
+        .collect();
+    if terminal.len() <= max_terminal {
+        return;
+    }
+    terminal.sort_by_key(|(_, ts)| *ts);
+    let excess = terminal.len() - max_terminal;
+    for (id, _) in terminal.into_iter().take(excess) {
+        map.remove(&id);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn make_task(id: &str, status: &str, updated_at: i64) -> CreationTaskDto {
+        CreationTaskDto {
+            task_id: id.into(),
+            kind: "image".into(),
+            status: status.into(),
+            prompt: "p".into(),
+            media_refs: Vec::new(),
+            remote_task_id: None,
+            remote_base_url: None,
+            provider_id: None,
+            video_url: None,
+            error: None,
+            created_at: updated_at,
+            updated_at,
+        }
+    }
+
+    #[test]
+    fn prune_terminal_tasks_evicts_oldest_terminal_but_preserves_active() {
+        let mut map = HashMap::new();
+        map.insert("active-1".into(), make_task("active-1", "RUNNING", 1));
+        for i in 0..5 {
+            let id = format!("done-{i}");
+            map.insert(id.clone(), make_task(&id, "COMPLETED", 100 + i));
+        }
+        prune_terminal_creation_tasks(&mut map, 2);
+        assert!(map.contains_key("active-1"), "活跃任务绝不可被淘汰");
+        assert_eq!(map.len(), 3);
+        assert!(map.contains_key("done-3") && map.contains_key("done-4"));
+        assert!(!map.contains_key("done-0") && !map.contains_key("done-1") && !map.contains_key("done-2"));
     }
 }

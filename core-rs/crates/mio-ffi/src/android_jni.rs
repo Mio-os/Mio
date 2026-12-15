@@ -4,7 +4,7 @@
 
 use crate::{core_protocol_version, EmbeddedConfig, EmbeddedMioServer};
 use jni::objects::{GlobalRef, JClass, JObject, JString, JValue};
-use jni::sys::{jint, jlong, jstring};
+use jni::sys::{jboolean, jint, jlong, jstring};
 use jni::{JNIEnv, JavaVM};
 use mio_platform_android::{android_adapters, android_key_protector, AndroidBridgeDispatcher};
 use serde_json::json;
@@ -209,6 +209,24 @@ pub extern "system" fn Java_com_mine_mio_platform_rustcore_MioRustNative_nativeS
                 .and_then(|mut guard| guard.remove(&handle));
             if let Some(server) = removed {
                 server.shutdown();
+            }
+        }
+    }));
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_mine_mio_platform_rustcore_MioRustNative_nativeTrimMemory(
+    _env: JNIEnv<'_>,
+    _class: JClass<'_>,
+    handle: jlong,
+    aggressive: jboolean,
+) {
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if handle > 0 {
+            if let Ok(guard) = server_registry().lock() {
+                if let Some(server) = guard.get(&handle) {
+                    server.trim_memory(aggressive != 0);
+                }
             }
         }
     }));

@@ -76,6 +76,12 @@ object MioRustNative {
         nativeStopServer(handle)
     }
 
+    fun trimMemory(handle: Long, aggressive: Boolean) {
+        if (handle <= 0L || !loaded) return
+        runCatching { nativeTrimMemory(handle, aggressive) }
+            .onFailure { MineLog.w(TAG, "Rust 内核内存收缩调用忽略：${it.message}") }
+    }
+
     @JvmStatic
     private external fun nativeProtocolVersion(): Int
 
@@ -92,4 +98,7 @@ object MioRustNative {
 
     @JvmStatic
     private external fun nativeStopServer(handle: Long)
+
+    @JvmStatic
+    private external fun nativeTrimMemory(handle: Long, aggressive: Boolean)
 }
