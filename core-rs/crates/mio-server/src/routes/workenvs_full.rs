@@ -10,7 +10,7 @@ use axum::{Json, Router};
 use base64::Engine;
 use mio_model::{
     invalidate_scopes, BoolResponseDto, CreateHostWorkEnvDto, NameDto, StringValueDto,
-    WorkEnvCreateEntryDto, WorkEnvExtension, WorkEnvImportDto, WorkEnvWriteTextDto,
+    WorkEnvCreateEntryDto, WorkEnvExtension, WorkEnvImportDto, WorkEnvKind, WorkEnvWriteTextDto,
     WorkspaceSourcesRequestDto, WORKENV_READ_MAX_BYTES,
 };
 use serde::Deserialize;
@@ -51,9 +51,15 @@ async fn list_workenvs(State(state): State<Arc<AppState>>) -> Response {
 
 async fn workenv_capabilities(State(state): State<Arc<AppState>>) -> Response {
     let store = state.kernel.workenvs().clone();
-    let caps = tokio::task::spawn_blocking(move || store.capabilities())
-        .await
-        .unwrap_or_else(|_| state.kernel.workenvs().capabilities());
+    let linux_env = state.kernel.platform().linux_env.clone();
+    let caps = tokio::task::spawn_blocking(move || {
+        linux_env
+            .as_ref()
+            .and_then(|backend| backend.workenv_capability())
+            .unwrap_or_else(|| store.capabilities())
+    })
+    .await
+    .unwrap_or_else(|_| state.kernel.workenvs().capabilities());
     Json(caps).into_response()
 }
 
@@ -61,11 +67,25 @@ async fn create_workenv(
     State(state): State<Arc<AppState>>,
     Json(body): Json<NameDto>,
 ) -> Response {
-    match state.kernel.workenvs().create(&body.name) {
+    let default_kind = if state.kernel.platform().linux_env.is_some() {
+        WorkEnvKind::AndroidProot
+    } else {
+        WorkEnvKind::HostSandbox
+    };
+    match state
+        .kernel
+        .workenvs()
+        .create_with_kind(&body.name, default_kind)
+    {
         Ok(env) => {
             state
                 .event_bus
                 .invalidate(invalidate_scopes::WORKENV, Some(env.id.clone()));
+            if state.kernel.platform().linux_env.is_some() {
+                state
+                    .event_bus
+                    .invalidate(invalidate_scopes::LINUX_ENV, Some(env.id.clone()));
+            }
             (StatusCode::CREATED, Json(env)).into_response()
         }
         Err(e) => bad_request(e),

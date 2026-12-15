@@ -6,9 +6,15 @@ import com.mine.mio.core.browser.BrowserReadOutcome
 import com.mine.mio.core.browser.BrowserReadRequest
 import com.mine.mio.core.browser.BrowserResult
 import com.mine.mio.core.browser.BrowserTraceCall
+import com.mine.mio.core.domain.repository.LinuxEnvRepository
 import com.mine.mio.core.model.HostPlatform
+import com.mine.mio.core.model.LinuxEnvStatus
+import com.mine.mio.core.model.RootfsImageInfo
+import com.mine.mio.core.model.WorkEnvCapability
 import java.io.File
 import java.util.Base64
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
@@ -192,5 +198,82 @@ class AndroidRustHostBridgeTest {
         assertTrue(resp["ok"]!!.jsonPrimitive.boolean, "Screenshot failed: $resp")
         val decoded = Base64.getDecoder().decode(resp["data"]!!.jsonPrimitive.content)
         assertArrayEquals(pngBytes, decoded)
+    }
+
+    @Test
+    fun `linux_env and workenv capability_detail bridge matches ServerProtocol wire format`() {
+        val statusFlow = MutableStateFlow<Map<String, LinuxEnvStatus>>(
+            mapOf("env-live" to LinuxEnvStatus.Downloading(45)),
+        )
+        val failureFlow = MutableStateFlow(mapOf("env-err" to "网络超时"))
+        val fakeRepo = object : LinuxEnvRepository {
+            override val defaultContainerUrl: String = "https://mirror.example/alpine-arm64.tar.gz"
+            override val status: Flow<Map<String, LinuxEnvStatus>> = statusFlow
+            override val installFailures: Flow<Map<String, String>> = failureFlow
+            override suspend fun install(envId: String, url: String): String? = null
+            override fun startInstall(envId: String, url: String): Boolean = true
+            override fun clearInstallFailure(envId: String) {
+                failureFlow.value = failureFlow.value - envId
+            }
+            override suspend fun reinstall(envId: String, url: String): String? = null
+            override suspend fun uninstall(envId: String): String? = null
+            override suspend fun imageInfo(envId: String): RootfsImageInfo = RootfsImageInfo(
+                imageId = "alpine-3.21",
+                displayName = "Alpine 3.21",
+                version = "3.21.0",
+                abi = "arm64-v8a",
+            )
+            override fun statusOf(envId: String): LinuxEnvStatus = when (envId) {
+                "env-disk" -> LinuxEnvStatus.Installed(
+                    RootfsImageInfo("alpine-3.21", "Alpine 3.21", "3.21.0", "arm64-v8a"),
+                )
+                else -> LinuxEnvStatus.NotInstalled
+            }
+            override fun containerPath(envId: String): String = "/data/user/0/com.mine.mio/files/workenv/envs/$envId/rootfs"
+        }
+        val bridge = AndroidRustHostBridge(
+            linuxEnvProvider = { fakeRepo },
+            workenvCapabilityDetailProvider = {
+                WorkEnvCapability(
+                    abi = "arm64-v8a",
+                    ripgrep = true,
+                    toybox = true,
+                    detail = "Android PRoot",
+                    proot = true,
+                    rootfsStatus = "Alpine 3.21（按工作环境安装）",
+                    osName = "Android",
+                    shellName = "/system/bin/sh",
+                    supportsContainer = true,
+                )
+            },
+        )
+
+        val avail = json.parseToJsonElement(bridge.dispatch("linux_env", "available", "{}")).jsonObject
+        assertTrue(avail["ok"]!!.jsonPrimitive.boolean)
+        assertTrue(avail["data"]!!.jsonPrimitive.boolean)
+
+        val cap = json.parseToJsonElement(bridge.dispatch("workenv", "capability_detail", "{}")).jsonObject
+        assertTrue(cap["ok"]!!.jsonPrimitive.boolean)
+        assertTrue(cap["data"]!!.jsonObject["supportsContainer"]!!.jsonPrimitive.boolean)
+        assertTrue(cap["data"]!!.jsonObject["proot"]!!.jsonPrimitive.boolean)
+
+        val snap = json.parseToJsonElement(
+            bridge.dispatch("linux_env", "snapshot", """{"envIds":["env-live","env-disk","env-new"]}"""),
+        ).jsonObject
+        assertTrue(snap["ok"]!!.jsonPrimitive.boolean)
+        val snapData = snap["data"]!!.jsonObject
+        assertEquals("https://mirror.example/alpine-arm64.tar.gz", snapData["defaultContainerUrl"]!!.jsonPrimitive.content)
+        val statuses = snapData["statuses"]!!.jsonObject
+        assertEquals("downloading", statuses["env-live"]!!.jsonObject["type"]!!.jsonPrimitive.content)
+        assertEquals("45", statuses["env-live"]!!.jsonObject["percent"]!!.jsonPrimitive.content)
+        assertEquals("installed", statuses["env-disk"]!!.jsonObject["type"]!!.jsonPrimitive.content)
+        assertEquals("not_installed", statuses["env-new"]!!.jsonObject["type"]!!.jsonPrimitive.content)
+        assertEquals("网络超时", snapData["installFailures"]!!.jsonObject["env-err"]!!.jsonPrimitive.content)
+
+        val clear = json.parseToJsonElement(
+            bridge.dispatch("linux_env", "clear_failure", """{"envId":"env-err"}"""),
+        ).jsonObject
+        assertTrue(clear["ok"]!!.jsonPrimitive.boolean)
+        assertTrue(failureFlow.value.isEmpty())
     }
 }

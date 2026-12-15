@@ -272,6 +272,8 @@ class MioServerProcessService : Service() {
                 prootLaunchSpecProvider = { req ->
                     AndroidProotSandboxResolver.resolveProotLaunchSpec(workEnvEngine, req)
                 },
+                linuxEnvProvider = { workEnvEngine.linuxEnv },
+                workenvCapabilityDetailProvider = { workEnvEngine.probe.get() },
             ),
         ).getOrThrow()
         rustJsSandbox = jsSandbox

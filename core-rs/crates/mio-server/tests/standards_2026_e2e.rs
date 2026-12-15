@@ -480,3 +480,223 @@ return { hasReadTool: tools.includes("workenv_read_file"), lines: String(content
     let hang_res = code_exec.invoke(&hang_args, &ctx).await;
     assert!(hang_res.is_error, "Infinite loop in code_exec must time out");
 }
+
+struct MockAndroidLinuxEnv {
+    state: Arc<std::sync::Mutex<std::collections::BTreeMap<String, Value>>>,
+    failures: Arc<std::sync::Mutex<std::collections::BTreeMap<String, String>>>,
+}
+
+#[async_trait::async_trait]
+impl mio_tools::LinuxEnvBackend for MockAndroidLinuxEnv {
+    fn workenv_capability(&self) -> Option<mio_model::WorkEnvCapability> {
+        Some(mio_model::WorkEnvCapability {
+            abi: "arm64-v8a".into(),
+            ripgrep: true,
+            toybox: true,
+            detail: "Android PRoot".into(),
+            proot: true,
+            rootfs_status: "Alpine 3.21（按工作环境安装）".into(),
+            os_name: "Android".into(),
+            shell_name: "/system/bin/sh".into(),
+            supports_container: true,
+        })
+    }
+
+    async fn snapshot(&self, env_ids: &[String]) -> Result<mio_model::LinuxEnvSnapshotDto, String> {
+        let mut statuses = self.state.lock().unwrap().clone();
+        for id in env_ids {
+            statuses
+                .entry(id.clone())
+                .or_insert_with(|| json!({ "type": "not_installed" }));
+        }
+        Ok(mio_model::LinuxEnvSnapshotDto {
+            default_container_url: "https://mirror.example/alpine.tar.gz".into(),
+            statuses,
+            install_failures: self.failures.lock().unwrap().clone(),
+        })
+    }
+
+    async fn install(&self, env_id: &str, _url: &str) -> Result<Option<String>, String> {
+        self.state.lock().unwrap().insert(
+            env_id.to_string(),
+            json!({
+                "type": "installed",
+                "image": { "imageId": "alpine-3.21", "displayName": "Alpine 3.21", "version": "3.21.0", "abi": "arm64-v8a" }
+            }),
+        );
+        Ok(None)
+    }
+
+    async fn start_install(&self, env_id: &str, _url: &str) -> Result<bool, String> {
+        let st = self.state.clone();
+        let eid = env_id.to_string();
+        st.lock()
+            .unwrap()
+            .insert(eid.clone(), json!({ "type": "downloading", "percent": 50 }));
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+            st.lock().unwrap().insert(
+                eid,
+                json!({
+                    "type": "installed",
+                    "image": { "imageId": "alpine-3.21", "displayName": "Alpine 3.21", "version": "3.21.0", "abi": "arm64-v8a" }
+                }),
+            );
+        });
+        Ok(true)
+    }
+
+    async fn reinstall(&self, env_id: &str, url: &str) -> Result<Option<String>, String> {
+        self.install(env_id, url).await
+    }
+
+    async fn uninstall(&self, env_id: &str) -> Result<Option<String>, String> {
+        self.state
+            .lock()
+            .unwrap()
+            .insert(env_id.to_string(), json!({ "type": "not_installed" }));
+        Ok(None)
+    }
+
+    async fn image_info(&self, _env_id: &str) -> Result<Option<Value>, String> {
+        Ok(Some(json!({
+            "imageId": "alpine-3.21",
+            "displayName": "Alpine 3.21",
+            "version": "3.21.0",
+            "abi": "arm64-v8a"
+        })))
+    }
+
+    async fn container_path(&self, env_id: &str) -> Result<String, String> {
+        Ok(format!("/data/user/0/com.mine.mio/files/workenv/envs/{env_id}/rootfs"))
+    }
+
+    async fn clear_install_failure(&self, env_id: &str) -> Result<(), String> {
+        self.failures.lock().unwrap().remove(env_id);
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn linux_env_platform_plug_wires_routes_capabilities_and_sse_progress() {
+    use axum::body::Body;
+    use axum::http::Request;
+    use tower::ServiceExt;
+
+    // 1. 默认桌面/无头服务端无 linux_env 插头：/linux-env 返回 501 且 supportsContainer = false
+    let desktop = FreshServer::open("linux_env_desktop");
+    let (st501, _) = desktop.get("/api/v1/linux-env").await;
+    assert_eq!(st501, StatusCode::NOT_IMPLEMENTED);
+    let (st_cap, cap) = desktop.get("/api/v1/workenvs/capabilities").await;
+    assert_eq!(st_cap, StatusCode::OK);
+    assert_eq!(cap["supportsContainer"], false);
+
+    // 2. 注入 Android LinuxEnvBackend 插头后：8 条路由 + 真实能力 + ANDROID_PROOT + 进度 SSE 全通
+    let data_dir = std::env::temp_dir().join(format!("mio_le_plug_{}", uuid::Uuid::new_v4()));
+    let mut adapters = mio_tools::PlatformAdapters::minimal("android");
+    let failures = Arc::new(std::sync::Mutex::new(std::collections::BTreeMap::from([(
+        "env-err".to_string(),
+        "旧错误".to_string(),
+    )])));
+    adapters.linux_env = Some(Arc::new(MockAndroidLinuxEnv {
+        state: Arc::new(std::sync::Mutex::new(std::collections::BTreeMap::new())),
+        failures,
+    }));
+    let kernel = mio_kernel::AgentKernel::with_adapters(
+        mio_db::MioDb::open_in_memory().unwrap(),
+        data_dir.clone(),
+        adapters,
+    );
+    let event_bus = mio_server::event_bus::ServerEventBus::new();
+    let (_, _, mut sse_rx) = event_bus.subscribe(None);
+    let app = mio_server::build_router(Arc::new(mio_server::AppState {
+        node_id: "android-node".into(),
+        node_name: "AndroidRust".into(),
+        auth: mio_server::auth::ServerAuth::new("tok-le"),
+        kernel,
+        event_bus,
+    }));
+
+    let req_json = |method: Method, uri: &str, body: Option<Value>| {
+        let app = app.clone();
+        let uri = uri.to_string();
+        async move {
+            let b = body
+                .map(|v| Body::from(v.to_string()))
+                .unwrap_or_else(Body::empty);
+            let req = Request::builder()
+                .method(method)
+                .uri(&uri)
+                .header("authorization", "Bearer tok-le")
+                .header("content-type", "application/json")
+                .body(b)
+                .unwrap();
+            let resp = app.oneshot(req).await.unwrap();
+            let st = resp.status();
+            let bytes = axum::body::to_bytes(resp.into_body(), 1024 * 1024)
+                .await
+                .unwrap();
+            let val = serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null);
+            (st, val)
+        }
+    };
+
+    let (st, caps) = req_json(Method::GET, "/api/v1/workenvs/capabilities", None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(caps["supportsContainer"], true);
+    assert_eq!(caps["proot"], true);
+    assert_eq!(caps["osName"], "Android");
+
+    let (st, created) = req_json(Method::POST, "/api/v1/workenvs", Some(json!({ "name": "手机项目" }))).await;
+    assert_eq!(st, StatusCode::CREATED);
+    assert_eq!(created["kind"], "ANDROID_PROOT");
+    let env_id = created["id"].as_str().unwrap().to_string();
+
+    let (st, snap) = req_json(Method::GET, "/api/v1/linux-env", None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(snap["statuses"][&env_id]["type"], "not_installed");
+    assert_eq!(snap["installFailures"]["env-err"], "旧错误");
+
+    let (st, started) = req_json(
+        Method::POST,
+        &format!("/api/v1/linux-env/{env_id}/start-install"),
+        Some(json!({ "url": "" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(started["accepted"], true);
+
+    // 等待异步安装看护协程观测到 downloading -> installed 并推 linux_env invalidate
+    tokio::time::sleep(std::time::Duration::from_millis(1_300)).await;
+    let (st, snap2) = req_json(Method::GET, "/api/v1/linux-env", None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(snap2["statuses"][&env_id]["type"], "installed");
+
+    let mut saw_linux_env_inv = 0usize;
+    while let Ok(env) = sse_rx.try_recv() {
+        if let mio_model::ServerEvent::Invalidate { scope, .. } = env.event {
+            if scope == mio_model::invalidate_scopes::LINUX_ENV {
+                saw_linux_env_inv += 1;
+            }
+        }
+    }
+    assert!(saw_linux_env_inv >= 2, "expected >=2 linux_env SSE invalidates during install, got {saw_linux_env_inv}");
+
+    let (st, img) = req_json(Method::GET, &format!("/api/v1/linux-env/{env_id}/image"), None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(img["imageInfo"]["imageId"], "alpine-3.21");
+
+    let (st, path) = req_json(Method::GET, &format!("/api/v1/linux-env/{env_id}/path"), None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(path["path"].as_str().unwrap().ends_with("/rootfs"));
+
+    let (st, clr) = req_json(Method::DELETE, "/api/v1/linux-env/env-err/failure", None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(clr["ok"], true);
+
+    let (st, uninst) = req_json(Method::DELETE, &format!("/api/v1/linux-env/{env_id}"), None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(uninst.get("error").is_none());
+
+    let _ = std::fs::remove_dir_all(&data_dir);
+}

@@ -9,6 +9,8 @@ import com.mine.mio.core.browser.BrowserHistoryAction
 import com.mine.mio.core.browser.BrowserReadRequest
 import com.mine.mio.core.device.DeviceBackend
 import com.mine.mio.core.device.DeviceOpResult
+import com.mine.mio.core.domain.repository.LinuxEnvRepository
+import com.mine.mio.core.model.WorkEnvCapability
 import com.mine.mio.core.plugin.PluginJsEngine
 import com.mine.mio.core.tools.local.webgrab.WebGrabTextFormat
 import java.io.File
@@ -49,6 +51,8 @@ class AndroidRustHostBridge(
     private val sandboxProvider: () -> PluginJsEngine? = { null },
     private val workenvCapsProvider: () -> List<String> = { emptyList() },
     private val prootLaunchSpecProvider: ((ProotLaunchRequest) -> ProotLaunchSpecResult)? = null,
+    private val linuxEnvProvider: () -> LinuxEnvRepository? = { null },
+    private val workenvCapabilityDetailProvider: () -> WorkEnvCapability? = { null },
     private val keystoreProtector: AndroidKeystoreProtector = AndroidKeystoreProtector(),
     private val fieldCipher: AndroidFieldCipher = AndroidSharedKeystoreFieldCipher(),
 ) {
@@ -67,6 +71,7 @@ class AndroidRustHostBridge(
             "device" -> runBlocking { handleDevice(op, payload) }
             "sandbox" -> runBlocking { handleSandbox(op, payload) }
             "workenv" -> handleWorkenv(op, payload)
+            "linux_env" -> runBlocking { AndroidLinuxEnvBridge.handleLinuxEnv(op, payload, linuxEnvProvider) }
             else -> return errJson("未知桥接域：$domain/$op")
         }
         okJson(data)
@@ -412,6 +417,7 @@ class AndroidRustHostBridge(
 
     private fun handleWorkenv(op: String, payload: JsonObject): JsonElement = when (op) {
         "capabilities" -> buildJsonArray { workenvCapsProvider().forEach { add(JsonPrimitive(it)) } }
+        "capability_detail" -> AndroidLinuxEnvBridge.handleCapabilityDetail(workenvCapabilityDetailProvider)
         "proot_launch_spec" -> AndroidProotSandboxBridge.handleProotLaunchSpec(payload, prootLaunchSpecProvider)
         else -> error("未知 workenv 操作：$op")
     }

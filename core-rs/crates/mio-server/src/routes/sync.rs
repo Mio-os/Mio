@@ -9,9 +9,10 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use mio_model::{
-    invalidate_scopes, ApiError, BoolResponseDto, McpLongTaskToggleDto, McpOAuthTokenDto,
-    OrphanCleanRequestDto, ProviderTestRequestDto, RemoteModelsRequestDto, StringValueDto,
-    SweepOrphansRequestDto, SweepOrphansResponseDto, UserProfilePatchDto, VercelGatewayRequestDto,
+    invalidate_scopes, ApiError, BoolResponseDto, LinuxEnvActionRequestDto,
+    LinuxEnvActionResponseDto, McpLongTaskToggleDto, McpOAuthTokenDto, OrphanCleanRequestDto,
+    ProviderTestRequestDto, RemoteModelsRequestDto, StringValueDto, SweepOrphansRequestDto,
+    SweepOrphansResponseDto, UserProfilePatchDto, VercelGatewayRequestDto,
 };
 use serde::Deserialize;
 use std::sync::Arc;
@@ -56,15 +57,15 @@ pub fn sync_routes() -> Router<Arc<AppState>> {
         .route("/attachments/sweep", post(sweep_attachments))
         .route("/attachments/documents/upload", post(upload_attachment_document))
         .route("/attachments/documents", get(list_attachment_documents))
-        // PRoot Linux Env (Android-only capability: 501 NOT_IMPLEMENTED on desktop/server nodes, 1:1 with JVM HeadlessMioServer)
-        .route("/linux-env", get(linux_env_not_implemented))
-        .route("/linux-env/{envId}/install", post(linux_env_not_implemented))
-        .route("/linux-env/{envId}/start-install", post(linux_env_not_implemented))
-        .route("/linux-env/{envId}/reinstall", post(linux_env_not_implemented))
-        .route("/linux-env/{envId}", delete(linux_env_not_implemented))
-        .route("/linux-env/{envId}/image", get(linux_env_not_implemented))
-        .route("/linux-env/{envId}/path", get(linux_env_not_implemented))
-        .route("/linux-env/{envId}/failure", delete(linux_env_not_implemented))
+        // PRoot Linux Env (delegated to platform plug when attached, e.g. Android PRoot; 501 on desktop/headless nodes)
+        .route("/linux-env", get(get_linux_env_snapshot))
+        .route("/linux-env/{envId}/install", post(install_linux_env))
+        .route("/linux-env/{envId}/start-install", post(start_install_linux_env))
+        .route("/linux-env/{envId}/reinstall", post(reinstall_linux_env))
+        .route("/linux-env/{envId}", delete(uninstall_linux_env))
+        .route("/linux-env/{envId}/image", get(get_linux_env_image))
+        .route("/linux-env/{envId}/path", get(get_linux_env_path))
+        .route("/linux-env/{envId}/failure", delete(clear_linux_env_failure))
 }
 
 // ── Provider Network Helpers ──────────────────────────────────────────────────
@@ -449,8 +450,231 @@ async fn list_attachment_documents(State(state): State<Arc<AppState>>) -> Respon
     Json(state.kernel.attachments().list_documents()).into_response()
 }
 
-// ── PRoot Linux Env (501 on non-PRoot nodes) ──────────────────────────────────
+// ── PRoot Linux Env (platform plug on Android; 501 on non-PRoot nodes) ────────
 
-async fn linux_env_not_implemented() -> Response {
-    not_implemented("linuxEnv")
+async fn get_linux_env_snapshot(State(state): State<Arc<AppState>>) -> Response {
+    let Some(backend) = state.kernel.platform().linux_env.as_ref() else {
+        return not_implemented("linuxEnv");
+    };
+    let env_ids: Vec<String> = state
+        .kernel
+        .workenvs()
+        .list()
+        .into_iter()
+        .map(|e| e.id)
+        .collect();
+    match backend.snapshot(&env_ids).await {
+        Ok(snap) => Json(snap).into_response(),
+        Err(e) => internal_error(e),
+    }
+}
+
+async fn install_linux_env(
+    State(state): State<Arc<AppState>>,
+    Path(env_id): Path<String>,
+    body: Bytes,
+) -> Response {
+    let Some(backend) = state.kernel.platform().linux_env.as_ref() else {
+        return not_implemented("linuxEnv");
+    };
+    let req: LinuxEnvActionRequestDto = match parse_optional_json(&body) {
+        Ok(v) => v,
+        Err(e) => return bad_request(e),
+    };
+    match backend.install(&env_id, &req.url).await {
+        Ok(err) => {
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::LINUX_ENV, Some(env_id.clone()));
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::WORKENV, Some(env_id));
+            Json(LinuxEnvActionResponseDto {
+                error: err,
+                ..Default::default()
+            })
+            .into_response()
+        }
+        Err(e) => internal_error(e),
+    }
+}
+
+async fn start_install_linux_env(
+    State(state): State<Arc<AppState>>,
+    Path(env_id): Path<String>,
+    body: Bytes,
+) -> Response {
+    let Some(backend) = state.kernel.platform().linux_env.clone() else {
+        return not_implemented("linuxEnv");
+    };
+    let req: LinuxEnvActionRequestDto = match parse_optional_json(&body) {
+        Ok(v) => v,
+        Err(e) => return bad_request(e),
+    };
+    match backend.start_install(&env_id, &req.url).await {
+        Ok(accepted) => {
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::LINUX_ENV, Some(env_id.clone()));
+            if accepted {
+                spawn_linux_env_install_watcher(state.clone(), backend, env_id);
+            }
+            Json(LinuxEnvActionResponseDto {
+                accepted,
+                ..Default::default()
+            })
+            .into_response()
+        }
+        Err(e) => internal_error(e),
+    }
+}
+
+async fn reinstall_linux_env(
+    State(state): State<Arc<AppState>>,
+    Path(env_id): Path<String>,
+    body: Bytes,
+) -> Response {
+    let Some(backend) = state.kernel.platform().linux_env.as_ref() else {
+        return not_implemented("linuxEnv");
+    };
+    let req: LinuxEnvActionRequestDto = match parse_optional_json(&body) {
+        Ok(v) => v,
+        Err(e) => return bad_request(e),
+    };
+    match backend.reinstall(&env_id, &req.url).await {
+        Ok(err) => {
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::LINUX_ENV, Some(env_id.clone()));
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::WORKENV, Some(env_id));
+            Json(LinuxEnvActionResponseDto {
+                error: err,
+                ..Default::default()
+            })
+            .into_response()
+        }
+        Err(e) => internal_error(e),
+    }
+}
+
+async fn uninstall_linux_env(
+    State(state): State<Arc<AppState>>,
+    Path(env_id): Path<String>,
+) -> Response {
+    let Some(backend) = state.kernel.platform().linux_env.as_ref() else {
+        return not_implemented("linuxEnv");
+    };
+    match backend.uninstall(&env_id).await {
+        Ok(err) => {
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::LINUX_ENV, Some(env_id.clone()));
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::WORKENV, Some(env_id));
+            Json(LinuxEnvActionResponseDto {
+                error: err,
+                ..Default::default()
+            })
+            .into_response()
+        }
+        Err(e) => internal_error(e),
+    }
+}
+
+async fn get_linux_env_image(
+    State(state): State<Arc<AppState>>,
+    Path(env_id): Path<String>,
+) -> Response {
+    let Some(backend) = state.kernel.platform().linux_env.as_ref() else {
+        return not_implemented("linuxEnv");
+    };
+    match backend.image_info(&env_id).await {
+        Ok(image_info) => Json(LinuxEnvActionResponseDto {
+            image_info,
+            ..Default::default()
+        })
+        .into_response(),
+        Err(e) => internal_error(e),
+    }
+}
+
+async fn get_linux_env_path(
+    State(state): State<Arc<AppState>>,
+    Path(env_id): Path<String>,
+) -> Response {
+    let Some(backend) = state.kernel.platform().linux_env.as_ref() else {
+        return not_implemented("linuxEnv");
+    };
+    match backend.container_path(&env_id).await {
+        Ok(path) => Json(LinuxEnvActionResponseDto {
+            path,
+            ..Default::default()
+        })
+        .into_response(),
+        Err(e) => internal_error(e),
+    }
+}
+
+async fn clear_linux_env_failure(
+    State(state): State<Arc<AppState>>,
+    Path(env_id): Path<String>,
+) -> Response {
+    let Some(backend) = state.kernel.platform().linux_env.as_ref() else {
+        return not_implemented("linuxEnv");
+    };
+    match backend.clear_install_failure(&env_id).await {
+        Ok(()) => {
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::LINUX_ENV, Some(env_id));
+            Json(BoolResponseDto { ok: true }).into_response()
+        }
+        Err(e) => internal_error(e),
+    }
+}
+
+/// 异步安装容器期间轮询宿主机状态机，每当下载百分比/解压条目/终态变化时通过 SSE 推送 `invalidate(linux_env)`，
+/// 避免客户端进度条卡死；最长看护 10 分钟或终态自动退出。
+fn spawn_linux_env_install_watcher(
+    state: Arc<AppState>,
+    backend: Arc<dyn mio_tools::LinuxEnvBackend>,
+    env_id: String,
+) {
+    tokio::spawn(async move {
+        let ids = vec![env_id.clone()];
+        let mut last_sig = String::new();
+        let mut seen_in_progress = false;
+        for tick in 0..1_200u32 {
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+            let Ok(snap) = backend.snapshot(&ids).await else {
+                break;
+            };
+            let st_val = snap.statuses.get(&env_id);
+            let fail_val = snap.install_failures.get(&env_id);
+            let sig = format!("{:?}|{:?}", st_val, fail_val);
+            let st_type = st_val
+                .and_then(|v| v.get("type"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            let in_progress = st_type == "downloading" || st_type == "extracting";
+            if in_progress {
+                seen_in_progress = true;
+            }
+            if sig != last_sig {
+                last_sig = sig;
+                state
+                    .event_bus
+                    .invalidate(invalidate_scopes::LINUX_ENV, Some(env_id.clone()));
+            }
+            if !in_progress && (seen_in_progress || fail_val.is_some() || st_type == "installed" || tick >= 6) {
+                state
+                    .event_bus
+                    .invalidate(invalidate_scopes::WORKENV, Some(env_id.clone()));
+                break;
+            }
+        }
+    });
 }

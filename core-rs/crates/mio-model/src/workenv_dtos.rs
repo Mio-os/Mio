@@ -158,3 +158,36 @@ pub struct NodeFileText {
     #[serde(default)]
     pub truncated: bool,
 }
+
+// ── PRoot Linux 容器管理 DTO（1:1 对齐 Kotlin `PlatformDtos.kt`）────────────────
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct LinuxEnvSnapshotDto {
+    #[serde(default)]
+    pub default_container_url: String,
+    #[serde(default)]
+    pub statuses: std::collections::BTreeMap<String, serde_json::Value>,
+    #[serde(default)]
+    pub install_failures: std::collections::BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct LinuxEnvActionRequestDto {
+    #[serde(default)]
+    pub url: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct LinuxEnvActionResponseDto {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    #[serde(default)]
+    pub accepted: bool,
+    #[serde(default)]
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_info: Option<serde_json::Value>,
+}
