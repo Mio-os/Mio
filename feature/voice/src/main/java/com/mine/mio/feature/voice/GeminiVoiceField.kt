@@ -15,7 +15,7 @@ import org.koin.compose.koinInject
 internal fun GeminiVoiceField(
     profile: VoiceProfile,
     select: suspend (VoiceProfile, GeminiVoice) -> Boolean,
-    repository: GeminiVoicesRepository = koinInject(),
+    repository: GeminiVoicesRepository = koinInject<com.mine.mio.core.domain.api.MioApi>().media.geminiVoices,
 ) = key(profile.id, profile.effectiveBaseUrl, profile.apiKey) {
     val scope = rememberCoroutineScope()
     val library = remember { GeminiVoiceLibrary(scope, repository, profile, select) }

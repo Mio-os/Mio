@@ -43,6 +43,48 @@ object BuiltinSlashCommands {
         if (workspaceTrust != null) add(registry.register(trustCommand(workspaceTrust)))
     }
 
+    /**
+     * 面向 UI / `MioApi` 单总插座的内置斜杠命令注册：零本地 Room 与 JVM `ContextBudget` 依赖，
+     * 所有读写与 `/compact` 压缩统一经 `MioApi` 路由至当前活动节点（主进程 Rust、远端节点或 JVM 核）。
+     */
+    fun registerForClient(
+        registry: SlashCommandRegistry,
+        models: ModelRepository,
+        messages: MessageRepository,
+        permissions: SessionPermissions,
+        skills: SkillRepository,
+        compressSession: suspend (String) -> BudgetOutcome?,
+        enabledPluginCount: () -> Int = { 0 },
+    ): List<SlashCommandRegistration> = buildList {
+        add(registry.register(helpCommand(registry)))
+        add(registry.register(statusCommand(registry, models, messages, permissions, enabledPluginCount)))
+        add(registry.register(modeCommand(permissions)))
+        add(registry.register(remoteCompactCommand(compressSession)))
+        add(registry.register(skillsCommand(skills)))
+    }
+
+    private fun remoteCompactCommand(
+        compressSession: suspend (String) -> BudgetOutcome?,
+    ) = SlashCommand(
+        name = "compact",
+        description = "手动触发一次当前会话上下文压缩",
+        usage = "/compact [补充要求]",
+        source = SlashCommandSource.BUILTIN,
+        ownerId = OWNER_ID,
+        execute = { ctx ->
+            when (val out = compressSession(ctx.sessionId)) {
+                is BudgetOutcome.Compressed ->
+                    SlashCommandResult.Reply("上下文压缩完成：已折叠 ${out.foldedCount} 条历史消息。")
+                is BudgetOutcome.Skipped ->
+                    SlashCommandResult.Reply("本次未触发压缩：${skipReasonText(out.reason)}。")
+                is BudgetOutcome.Failed ->
+                    SlashCommandResult.Reply("上下文压缩失败：${out.reason?.ifBlank { null } ?: "未知原因"}。")
+                null ->
+                    SlashCommandResult.Reply("当前会话无需压缩。")
+            }
+        },
+    )
+
     private fun helpCommand(registry: SlashCommandRegistry) = SlashCommand(
         name = "help",
         description = "列出当前可用的全部斜杠命令（内置 / 插件 / 技能）",

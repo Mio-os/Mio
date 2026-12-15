@@ -90,7 +90,7 @@ private fun InjectPageHost(
     LaunchedEffect(activeWorkspaceId) {
         hooksStatus = if (activeWorkspaceId.isNotBlank()) vm.inspectWorkspaceHooks(activeWorkspaceId) else null
     }
-    val modelRepo: ModelRepository = koinInject()
+    val modelRepo = koinInject<com.mine.mio.core.domain.api.MioApi>().chat.models
     val models by modelRepo.models.collectAsStateWithLifecycle(
         initialValue = remember(modelRepo) { modelRepo.modelsSnapshot() },
     )

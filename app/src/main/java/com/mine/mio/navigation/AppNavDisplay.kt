@@ -22,8 +22,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.scene.SinglePaneSceneStrategy
 import androidx.navigation3.ui.NavDisplay
 import com.mine.mio.core.domain.ChatSelection
-import com.mine.mio.core.domain.repository.SessionRepository
-import com.mine.mio.core.domain.repository.WorkspaceRepository
+import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.domain.session.resolveMemoryOwner
 import kotlinx.coroutines.flow.first
 import com.mine.mio.core.editor.source.EditorSessionRegistry
@@ -71,10 +70,11 @@ internal fun AppNavDisplay(
     // 详情页首帧兜底快照槽（全局铺开，2026-11-10）：各列表点击先写值再 push，entry 读值送屏
     val automationScope = rememberAutomationScopeNavigation(backStack)
     val slots = remember(automationScope) { DetailSnapshotSlots(automationScope) }
+    val api: MioApi = koinInject()
     val navigator: ChatSessionNavigator = koinInject()
-    val sessions: SessionRepository = koinInject()
+    val sessions = api.chat.sessions
     val selection: ChatSelection = koinInject()
-    val workspaces: WorkspaceRepository = koinInject()
+    val workspaces = api.assets.workspaces
     val navigationScope = rememberCoroutineScope()
     val openSessionAutomation: (String) -> Unit = { sessionId -> backStack.add(AutomationRoute(sessionId)) }
     val openSessionMemory: (String) -> Unit = { sessionId ->

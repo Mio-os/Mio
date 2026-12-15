@@ -1,5 +1,6 @@
 package com.mine.mio.core.assembly
 
+import com.mine.mio.core.domain.ChatSelection
 import com.mine.mio.core.domain.api.MioAgentPorts
 import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.domain.api.MioAssetPorts
@@ -8,7 +9,17 @@ import com.mine.mio.core.domain.api.MioChatPorts
 import com.mine.mio.core.domain.api.MioDomainToolPorts
 import com.mine.mio.core.domain.api.MioMediaPorts
 import com.mine.mio.core.domain.api.MioSystemPorts
+import com.mine.mio.core.domain.assistant.AssistantDeletion
+import com.mine.mio.core.domain.command.SlashCommandRegistry
+import com.mine.mio.core.domain.generation.AdvancedImageGenerationService
+import com.mine.mio.core.domain.generation.SimpleImageGenerationService
+import com.mine.mio.core.domain.greeting.GreetingSeeder
+import com.mine.mio.core.domain.session.HistoryMessages
+import com.mine.mio.core.domain.session.HistoryRuns
+import com.mine.mio.core.domain.session.SessionConfigAccess
+import com.mine.mio.core.domain.session.SessionHistoryQuery
 import com.mine.mio.core.domain.workspace.WorkspaceRebinder
+import com.mine.mio.core.plugin.PluginStore
 import com.mine.mio.core.remote.BackendRouter
 import com.mine.mio.core.remote.MioClient
 import com.mine.mio.core.remote.SwitchableWorkspaceRebinder
@@ -18,9 +29,10 @@ import org.koin.core.qualifier.named
 import org.koin.dsl.module
 
 /**
- * 全端唯一单总插座的精简 Koin 出口（已清除全部 69 条零散仓储兼容胶水）：
- * - 全部 UI 页面与外部宿主统一只注入 [MioApi]（或 7 大领域子门面 / [MioClient]），严禁回退散落仓储注入；
- * - 底层由 [BackendRouter.socket] 承接同进程 JVM、本机 Rust FFI 或远端 HTTP/SSE 节点热切。
+ * 全端唯一单总插座的 Koin 出口（零散落本机仓储与 JVM Room 漏口）：
+ * - 全部 UI 页面与外部宿主统一只注入 [MioApi]（或 7 大领域子门面 / [MioClient]）；
+ * - 面向 UI 的组合用例（选型、会话配置、开场白、删助手、生图、历史轨迹、插件仓、斜杠命令）统一以 [MioApi]/[MioClient] 装配，
+ *   严禁在 Rust 主进程直嵌或远端模式下唤醒主进程 JVM Room 5 库或 `AgentRuntime`。
  */
 fun mioClientPortBindingsModule(
     localQualifier: Qualifier = named("local_backend"),
@@ -34,5 +46,40 @@ fun mioClientPortBindingsModule(
     single<MioDomainToolPorts> { get<BackendRouter>().socket.tools }
     single<MioMediaPorts> { get<BackendRouter>().socket.media }
     single<MioSystemPorts> { get<BackendRouter>().socket.system }
-    single<WorkspaceRebinder> { SwitchableWorkspaceRebinder(get(), get(localQualifier)) }
+    single<PluginStore> { get<MioClient>().tools.plugins }
+    single {
+        val api = get<MioApi>()
+        ChatSelection(api.chat.selection, api.chat.sessions)
+    }
+    single {
+        val api = get<MioApi>()
+        SessionConfigAccess(api.chat.sessions, api.chat.config)
+    }
+    single {
+        val api = get<MioApi>()
+        SimpleImageGenerationService(api.chat.models, api.chat.providers, api.media.imageGeneration)
+    }
+    single {
+        val api = get<MioApi>()
+        AdvancedImageGenerationService(api.media.advancedImageProfiles, api.media.advancedImageGeneration)
+    }
+    single {
+        val api = get<MioApi>()
+        GreetingSeeder(api.system.userProfile, api.chat.messages)
+    }
+    single {
+        val api = get<MioApi>()
+        AssistantDeletion(assistantRepo = api.chat.assistants, selection = get())
+    }
+    single<HistoryRuns> { MioApiHistoryRuns(get()) }
+    single<HistoryMessages> { MioApiHistoryMessages(get()) }
+    single {
+        val api = get<MioApi>()
+        SessionHistoryQuery(api.agent.sessionLogs, get(), get(), api.chat.sessions, api.chat.messages)
+    }
+    single<SlashCommandRegistry> { buildMioApiSlashCommandRegistry(get()) }
+    single<WorkspaceRebinder> {
+        val koin = getKoin()
+        SwitchableWorkspaceRebinder(get()) { koin.get(localQualifier) }
+    }
 }

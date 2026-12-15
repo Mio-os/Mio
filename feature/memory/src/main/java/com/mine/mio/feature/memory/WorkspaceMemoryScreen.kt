@@ -27,7 +27,7 @@ fun WorkspaceMemoryScreen(
     onBack: () -> Unit = {},
     onFileClick: (MemoryFile) -> Unit,
 ) {
-    val workspaceRepo: WorkspaceRepository = koinInject()
+    val workspaceRepo: WorkspaceRepository = koinInject<com.mine.mio.core.domain.api.MioApi>().assets.workspaces
     val workspaces by workspaceRepo.workspaces.collectAsStateWithLifecycle(emptyList())
     val workspaceName = workspaces.firstOrNull { it.id == workspaceId }?.name?.takeIf { it.isNotBlank() }
     val pageTitle = workspaceName?.let { stringResource(R.string.memory_title_workspace_named, it) }

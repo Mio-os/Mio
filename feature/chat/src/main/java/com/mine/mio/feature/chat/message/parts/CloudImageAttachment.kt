@@ -37,7 +37,7 @@ internal fun CloudImageAttachment(
     modifier: Modifier,
     userAttachment: Boolean,
     savedSize: MediaImageSize?,
-    media: MediaRepository = koinInject(),
+    media: MediaRepository = koinInject<com.mine.mio.core.domain.api.MioApi>().media.library,
 ) {
     var revision by remember(reference) { mutableIntStateOf(0) }
     var preview by remember(reference) { mutableStateOf(false) }

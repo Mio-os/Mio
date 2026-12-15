@@ -49,6 +49,9 @@ internal object VideoQueue {
 class VideoQueueJob : JobService() {
     private var wait: Job? = null
     override fun onStartJob(params: JobParameters): Boolean {
+        if (!com.mine.mio.server.LocalNodeServerConfigStore.isJvmLocalKernelFast(applicationContext)) {
+            return false
+        }
         wait = CoroutineScope(Dispatchers.Main).launch {
             withTimeoutOrNull(120000) { GlobalContext.get().get<VideoTasks>().next.first { it == null } }
             jobFinished(params, false)

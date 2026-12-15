@@ -120,7 +120,7 @@ private fun SessionViewMainRows(
         }
         HorizontalDivider()
         val selection: ChatSelection = koinInject()
-        val workspaceRepo: WorkspaceRepository = koinInject()
+        val workspaceRepo: WorkspaceRepository = koinInject<com.mine.mio.core.domain.api.MioApi>().assets.workspaces
         val workspaces by workspaceRepo.workspaces.collectAsStateWithLifecycle(emptyList())
         val activeWsId by selection.currentWorkspaceId.collectAsStateWithLifecycle()
         val targetWsId = config?.workspaceId?.takeIf { it.isNotBlank() } ?: activeWsId

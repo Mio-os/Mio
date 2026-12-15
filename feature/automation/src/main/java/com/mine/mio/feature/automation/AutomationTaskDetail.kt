@@ -107,7 +107,7 @@ private fun SavedTaskFeedback(task: AutomationTask) {
 
 @Composable
 private fun RunSessionTask(task: AutomationTask, sessionId: String, onOpenChild: (String) -> Unit) {
-    val manual: ManualAutomation = koinInject()
+    val manual = koinInject<com.mine.mio.core.domain.api.MioApi>().automation.manualAutomation
     val scope = rememberCoroutineScope()
     val snackbar = rememberAppSnackbarState()
     val dispatchFailed = stringResource(R.string.automation_dispatch_failed)

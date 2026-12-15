@@ -13,6 +13,8 @@ import android.content.Intent
 import com.mine.mio.core.automation.trigger.TimeTriggerEngine
 import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.runtime.AgentRuntime
+import com.mine.mio.server.LocalNodeServerConfigStore
+import com.mine.mio.server.LocalNodeServerControllerImpl
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -88,10 +90,16 @@ class AutomationWakeupReceiver : BroadcastReceiver() {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 withTimeoutOrNull(45_000L) {
+                    val appCtx = context.applicationContext
                     val koin = GlobalContext.getOrNull() ?: return@withTimeoutOrNull
+                    if (LocalNodeServerConfigStore.isEmbeddedRustFast(appCtx)) {
+                        koin.get<LocalNodeServerControllerImpl>().bootstrapOnAppStart()
+                        return@withTimeoutOrNull
+                    }
+                    if (!LocalNodeServerConfigStore.isJvmLocalKernelFast(appCtx)) return@withTimeoutOrNull
                     koin.get<AgentRuntime>().awaitReady()
                     val next = koin.get<TimeTriggerEngine>().tickNow()
-                    AutomationWakeupScheduler.schedule(context.applicationContext, next)
+                    AutomationWakeupScheduler.schedule(appCtx, next)
                 }
             } catch (e: Exception) {
                 MineLog.w("AutomationWakeup", "唤醒执行异常", e)
@@ -110,10 +118,16 @@ class AutomationWakeupJob : JobService() {
         job = CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 withTimeoutOrNull(60_000L) {
+                    val appCtx = applicationContext
                     val koin = GlobalContext.getOrNull() ?: return@withTimeoutOrNull
+                    if (LocalNodeServerConfigStore.isEmbeddedRustFast(appCtx)) {
+                        koin.get<LocalNodeServerControllerImpl>().bootstrapOnAppStart()
+                        return@withTimeoutOrNull
+                    }
+                    if (!LocalNodeServerConfigStore.isJvmLocalKernelFast(appCtx)) return@withTimeoutOrNull
                     koin.get<AgentRuntime>().awaitReady()
                     val next = koin.get<TimeTriggerEngine>().tickNow()
-                    AutomationWakeupScheduler.schedule(applicationContext, next)
+                    AutomationWakeupScheduler.schedule(appCtx, next)
                 }
             } catch (e: Exception) {
                 MineLog.w("AutomationWakeup", "Job 唤醒执行异常", e)

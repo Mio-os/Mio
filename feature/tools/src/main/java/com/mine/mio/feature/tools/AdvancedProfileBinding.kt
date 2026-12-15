@@ -10,7 +10,7 @@ import org.koin.compose.koinInject
 
 @Composable
 internal fun advancedProfileBinding(id: String, select: (String) -> Unit): CardGroupScope.() -> Unit {
-    val repo: AdvancedImageProfileRepository = koinInject()
+    val repo: AdvancedImageProfileRepository = koinInject<com.mine.mio.core.domain.api.MioApi>().media.advancedImageProfiles
     val profiles by repo.profiles.collectAsStateWithLifecycle(emptyList())
     return rememberConfigurationBindingPicker(ConfigurationBinding.AdvancedImage, id,
         remember(profiles) { profiles.map { OptionPickerItem(it.id, it.name) } }, select)
