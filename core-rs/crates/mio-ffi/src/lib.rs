@@ -111,6 +111,12 @@ impl EmbeddedMioServer {
         };
         let identity = options.resolve_identity()?;
         let db_path = options.resolved_db_path();
+        if let Err(e) = mio_session::BackupEngine::apply_pending_restore_before_open(
+            &options.data_dir,
+            &resolved_databases_dir,
+        ) {
+            tracing::error!(error = %e, "Failed to apply pending backup restore before opening Android DB");
+        }
         let blob_root = options.data_dir.join(mio_db::blob_store::DIR_NAME);
         let key_dir = options.data_dir.join("no-backup");
         let db = MioDb::open_with_paths(&db_path, &blob_root, &key_dir, key_protector)?;

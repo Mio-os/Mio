@@ -45,7 +45,7 @@ pub trait AndroidBridgeDispatcher: Send + Sync {
 struct BridgeEnvelope {
     ok: bool,
     #[serde(default)]
-    data: Option<Value>,
+    data: Value,
     #[serde(default)]
     error: Option<String>,
 }
@@ -80,10 +80,7 @@ pub(crate) fn call_bridge_sync<T: DeserializeOwned>(
             .error
             .unwrap_or_else(|| format!("Android bridge error ({domain}/{op})")));
     }
-    let val = env
-        .data
-        .ok_or_else(|| format!("Android bridge missing data ({domain}/{op})"))?;
-    serde_json::from_value(val)
+    serde_json::from_value(env.data)
         .map_err(|e| format!("Android bridge decode data failed ({domain}/{op}): {e}"))
 }
 
@@ -733,5 +730,21 @@ mod tests {
         let caps = adapters.resolved_capabilities();
         assert!(caps.contains(&"workenv.proot".to_string()));
         assert!(caps.contains(&"sandbox".to_string()));
+    }
+
+    #[test]
+    fn json_null_data_envelope_decodes_cleanly_as_option_none() {
+        struct NullDataHost;
+        impl AndroidBridgeDispatcher for NullDataHost {
+            fn call(&self, _domain: &str, _op: &str, _payload: &str) -> Result<String, String> {
+                Ok(r#"{"ok":true,"data":null}"#.to_string())
+            }
+        }
+        let res_str: Option<String> =
+            call_bridge_sync(&NullDataHost, "linux_env", "uninstall", "{}").unwrap();
+        assert!(res_str.is_none());
+        let res_val: Option<Value> =
+            call_bridge_sync(&NullDataHost, "linux_env", "image_info", "{}").unwrap();
+        assert!(res_val.is_none());
     }
 }

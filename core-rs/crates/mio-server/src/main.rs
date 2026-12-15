@@ -32,6 +32,11 @@ async fn main() -> Result<()> {
         .parent()
         .map(std::path::Path::to_path_buf)
         .unwrap_or_else(|| options.data_dir.join("databases"));
+    if let Err(e) =
+        mio_session::BackupEngine::apply_pending_restore_before_open(&options.data_dir, &databases_dir)
+    {
+        tracing::error!(error = %e, "Failed to apply pending backup restore before opening DB");
+    }
     #[cfg(not(target_os = "android"))]
     let (db, adapters) = {
         let db =
@@ -108,9 +113,12 @@ async fn main() -> Result<()> {
         }
     }
 
-    axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
-        .await?;
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal())
+    .await?;
     Ok(())
 }
 

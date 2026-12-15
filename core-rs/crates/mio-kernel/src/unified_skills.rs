@@ -293,18 +293,19 @@ impl Tool for UnifiedSkillTool {
             return self.load_plugin_skill(rest, rel_file, ctx);
         }
 
-        // 4. 项目工作区技能（`.agents/skills/` 或 `skills/`）
+        // 4. 项目工作区技能（`.agents/skills/` 或 `skills/`，严格经 resolve_safe_path 防绝对路径与 `..` 穿越）
         if !raw_name.starts_with("global:") && !raw_name.starts_with("skill://local/") {
             let rel = raw_name
                 .strip_prefix("project:")
                 .or_else(|| raw_name.strip_prefix("skill://project/"))
-                .unwrap_or(raw_name);
-            let candidates = [
-                ctx.workspace_root.join(rel),
-                ctx.workspace_root.join(".agents").join("skills").join(rel),
-                ctx.workspace_root.join("skills").join(rel),
+                .unwrap_or(raw_name)
+                .trim();
+            let candidate_bases = [
+                resolve_safe_path(&ctx.workspace_root, rel),
+                resolve_safe_path(&ctx.workspace_root, &format!(".agents/skills/{rel}")),
+                resolve_safe_path(&ctx.workspace_root, &format!("skills/{rel}")),
             ];
-            for base in candidates {
+            for base in candidate_bases.into_iter().flatten() {
                 if let Ok(path) = resolve_safe_path(&base, rel_file) {
                     if path.is_file() {
                         if let Ok(text) = fs::read_to_string(&path) {

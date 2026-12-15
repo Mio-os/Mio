@@ -29,6 +29,7 @@ const BACKUP_DIRS: &[&str] = &[
     "comfy-image-jobs",
     "videos",
     "session-log",
+    "session_logs",
     "context-views",
     "subagents",
     "todo",
@@ -302,31 +303,79 @@ impl BackupEngine {
         Self::import_with_db_dir(zip_bytes, target_dir, &target_dir.join("databases"), cancel)
     }
 
-    /// 支持分离 `databases_dir` 与 JVM ZIP 布局（`db/*.db`、`files/<section>/...`）的双向互通导入。
+    /// 在线安全导入：全量校验 ZIP、数据库 `PRAGMA quick_check` 与分段 SHA-256，
+    /// 写入 `<target_dir>/.pending_restore/` 待重启应用，绝不覆写运行中已打开的 SQLite WAL 文件。
+    pub fn stage_pending_import_with_db_dir(
+        zip_bytes: &[u8],
+        target_dir: &Path,
+        databases_dir: &Path,
+        cancel: &AtomicBool,
+    ) -> Result<DataBackupResult, String> {
+        let pending_root = target_dir.join(".pending_restore");
+        let payload_dir = pending_root.join("payload");
+        let _ = fs::remove_dir_all(&pending_root);
+        fs::create_dir_all(&payload_dir).map_err(|e| format!("创建待恢复暂存目录失败：{e}"))?;
+        let staged = match unpack_and_verify_to_dir(
+            zip_bytes,
+            target_dir,
+            databases_dir,
+            &payload_dir,
+            cancel,
+        ) {
+            Ok(list) => list,
+            Err(e) => {
+                let _ = fs::remove_dir_all(&pending_root);
+                return Err(e);
+            }
+        };
+        let ready_json = serde_json::to_vec(&staged).map_err(|e| e.to_string())?;
+        fs::write(pending_root.join("ready.json"), ready_json)
+            .map_err(|e| format!("写入待恢复标记失败：{e}"))?;
+        Ok(DataBackupResult::NeedsRestart {
+            message: Some(format!(
+                "已完成全量校验并暂存 {} 个备份文件（未触碰在线数据库），重启后将自动原子恢复",
+                staged.len()
+            )),
+        })
+    }
+
+    /// 开库前调用（零 SQLite 句柄打开时）：将 `.pending_restore/` 原子落盘并清理旧 WAL/SHM。
+    pub fn apply_pending_restore_before_open(
+        target_dir: &Path,
+        databases_dir: &Path,
+    ) -> Result<usize, String> {
+        let pending_root = target_dir.join(".pending_restore");
+        let ready_file = pending_root.join("ready.json");
+        if !ready_file.is_file() {
+            return Ok(0);
+        }
+        let payload_dir = pending_root.join("payload");
+        let raw = fs::read(&ready_file).map_err(|e| format!("读取待恢复清单失败：{e}"))?;
+        let rel_paths: Vec<String> =
+            serde_json::from_slice(&raw).map_err(|e| format!("解析待恢复清单失败：{e}"))?;
+        for rel in &rel_paths {
+            let src = safe_join(&payload_dir, rel)?;
+            let dst = resolve_restore_destination(target_dir, databases_dir, rel)?;
+            if let Some(parent) = dst.parent() {
+                fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            }
+            if rel.ends_with(".db") {
+                let _ = fs::remove_file(PathBuf::from(format!("{}-wal", dst.display())));
+                let _ = fs::remove_file(PathBuf::from(format!("{}-shm", dst.display())));
+            }
+            fs::copy(&src, &dst).map_err(|e| format!("应用待恢复文件 {rel} 失败：{e}"))?;
+        }
+        let _ = fs::remove_dir_all(&pending_root);
+        Ok(rel_paths.len())
+    }
+
+    /// 支持分离 `databases_dir` 与 JVM ZIP 布局（`db/*.db`、`files/<section>/...`）的双向互通导入（离线直写）。
     pub fn import_with_db_dir(
         zip_bytes: &[u8],
         target_dir: &Path,
         databases_dir: &Path,
         cancel: &AtomicBool,
     ) -> Result<DataBackupResult, String> {
-        let inspection = Self::inspect(zip_bytes)?;
-        let expected_db_hashes: BTreeMap<String, String> = inspection
-            .manifest
-            .databases
-            .iter()
-            .map(|d| (d.name.clone(), d.sha256.clone()))
-            .collect();
-        let expected_section_hashes: BTreeMap<String, String> = inspection
-            .manifest
-            .sections
-            .iter()
-            .filter(|s| !s.sha256.is_empty())
-            .map(|s| (s.name.clone(), s.sha256.clone()))
-            .collect();
-
-        let mut archive = ZipArchive::new(Cursor::new(zip_bytes))
-            .map_err(|e| format!("打开 ZIP 备份包失败：{e}"))?;
-
         static STAGE_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let stage_dir = target_dir.join(format!(
             ".backup_import_stage_{}_{}_{}",
@@ -337,93 +386,13 @@ impl BackupEngine {
         fs::create_dir_all(&stage_dir).map_err(|e| format!("创建导入暂存目录失败：{e}"))?;
 
         let outcome = (|| -> Result<usize, String> {
-            let mut staged_rel_paths: Vec<String> = Vec::new();
-            let mut section_entries: BTreeMap<String, Vec<(String, String, PathBuf)>> =
-                BTreeMap::new();
-
-            for idx in 1..archive.len() {
-                if cancel.load(Ordering::Relaxed) {
-                    return Err("备份导入已取消。".to_string());
-                }
-                let mut entry = archive.by_index(idx).map_err(|e| e.to_string())?;
-                let raw_name = entry.name().replace('\\', "/");
-                if entry.is_dir() {
-                    continue;
-                }
-                let stage_dest = safe_join(&stage_dir, &raw_name)?;
-                // 同步校验目标路径合法性，提前拦截 Zip-Slip
-                let _ = resolve_restore_destination(target_dir, databases_dir, &raw_name)?;
-
-                let mut buf = Vec::new();
-                entry.read_to_end(&mut buf).map_err(|e| e.to_string())?;
-                let file_sha = sha256_hex(&buf);
-
-                if let Some(fname) = raw_name
-                    .strip_prefix("databases/")
-                    .or_else(|| raw_name.strip_prefix("db/"))
-                {
-                    if !fname.contains('/') {
-                        if let Some(want) = expected_db_hashes.get(fname) {
-                            if !want.is_empty() && file_sha != *want {
-                                return Err(format!(
-                                    "数据库文件校验失败（SHA-256 不匹配）：{raw_name}"
-                                ));
-                            }
-                        }
-                    }
-                }
-
-                if let Some(parent) = stage_dest.parent() {
-                    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-                }
-                fs::write(&stage_dest, &buf).map_err(|e| e.to_string())?;
-
-                if (raw_name.starts_with("databases/") || raw_name.starts_with("db/"))
-                    && raw_name.ends_with(".db")
-                {
-                    verify_sqlite_file(&stage_dest, &raw_name)?;
-                }
-
-                let sec_name = classify_backup_section(&raw_name);
-                section_entries.entry(sec_name).or_default().push((
-                    raw_name.clone(),
-                    file_sha,
-                    stage_dest,
-                ));
-                staged_rel_paths.push(raw_name);
-            }
-
-            // 严格核验 manifest.sections 全部分段 SHA-256（兼容 Rust 段哈希与 JVM SectionHasher 双算法）
-            for (sec_name, want_sha) in &expected_section_hashes {
-                let Some(mut entries) = section_entries.remove(sec_name) else {
-                    return Err(format!("备份分段缺失：{sec_name}"));
-                };
-                entries.sort_by(|a, b| a.0.cmp(&b.0));
-                let mut rust_hasher = Sha256::new();
-                for (rel, fsha, _) in &entries {
-                    rust_hasher.update(rel.as_bytes());
-                    rust_hasher.update(fsha.as_bytes());
-                }
-                let got_rust = hex_lower(&rust_hasher.finalize());
-                if got_rust != *want_sha {
-                    let mut jvm_hasher = Sha256::new();
-                    for (rel, _, staged_path) in &entries {
-                        let raw = fs::read(staged_path).map_err(|e| e.to_string())?;
-                        jvm_hasher.update(rel.as_bytes());
-                        jvm_hasher.update([0u8]);
-                        jvm_hasher.update((raw.len() as u64).to_be_bytes());
-                        jvm_hasher.update(&raw);
-                    }
-                    let got_jvm = hex_lower(&jvm_hasher.finalize());
-                    if got_jvm != *want_sha {
-                        return Err(format!(
-                            "备份分段完整性校验失败（SHA-256 不匹配）：{sec_name}"
-                        ));
-                    }
-                }
-            }
-
-            // 全量校验通过后才写入目标目录；替换 .db 时必须清理现存 -wal/-shm 防旧事务污染新库
+            let staged_rel_paths = unpack_and_verify_to_dir(
+                zip_bytes,
+                target_dir,
+                databases_dir,
+                &stage_dir,
+                cancel,
+            )?;
             for rel in &staged_rel_paths {
                 let src = safe_join(&stage_dir, rel)?;
                 let dst = resolve_restore_destination(target_dir, databases_dir, rel)?;
@@ -431,10 +400,8 @@ impl BackupEngine {
                     fs::create_dir_all(parent).map_err(|e| e.to_string())?;
                 }
                 if rel.ends_with(".db") {
-                    let wal = PathBuf::from(format!("{}-wal", dst.display()));
-                    let shm = PathBuf::from(format!("{}-shm", dst.display()));
-                    let _ = fs::remove_file(&wal);
-                    let _ = fs::remove_file(&shm);
+                    let _ = fs::remove_file(PathBuf::from(format!("{}-wal", dst.display())));
+                    let _ = fs::remove_file(PathBuf::from(format!("{}-shm", dst.display())));
                 }
                 fs::copy(&src, &dst).map_err(|e| format!("还原文件 {rel} 失败：{e}"))?;
             }
@@ -445,10 +412,115 @@ impl BackupEngine {
         let restored = outcome?;
         Ok(DataBackupResult::NeedsRestart {
             message: Some(format!(
-                "远端节点已完成校验并覆盖恢复（共还原 {restored} 个文件，已清理旧 WAL），请重启远端服务端进程使新数据生效"
+                "已完成校验并恢复（共还原 {restored} 个文件，已清理旧 WAL），请重启服务使新数据生效"
             )),
         })
     }
+}
+
+fn unpack_and_verify_to_dir(
+    zip_bytes: &[u8],
+    target_dir: &Path,
+    databases_dir: &Path,
+    stage_dir: &Path,
+    cancel: &AtomicBool,
+) -> Result<Vec<String>, String> {
+    let inspection = BackupEngine::inspect(zip_bytes)?;
+    let expected_db_hashes: BTreeMap<String, String> = inspection
+        .manifest
+        .databases
+        .iter()
+        .map(|d| (d.name.clone(), d.sha256.clone()))
+        .collect();
+    let expected_section_hashes: BTreeMap<String, String> = inspection
+        .manifest
+        .sections
+        .iter()
+        .filter(|s| !s.sha256.is_empty())
+        .map(|s| (s.name.clone(), s.sha256.clone()))
+        .collect();
+
+    let mut archive = ZipArchive::new(Cursor::new(zip_bytes))
+        .map_err(|e| format!("打开 ZIP 备份包失败：{e}"))?;
+    let mut staged_rel_paths: Vec<String> = Vec::new();
+    let mut section_entries: BTreeMap<String, Vec<(String, String, PathBuf)>> = BTreeMap::new();
+
+    for idx in 1..archive.len() {
+        if cancel.load(Ordering::Relaxed) {
+            return Err("备份导入已取消。".to_string());
+        }
+        let mut entry = archive.by_index(idx).map_err(|e| e.to_string())?;
+        let raw_name = entry.name().replace('\\', "/");
+        if entry.is_dir() {
+            continue;
+        }
+        let stage_dest = safe_join(stage_dir, &raw_name)?;
+        let _ = resolve_restore_destination(target_dir, databases_dir, &raw_name)?;
+
+        let mut buf = Vec::new();
+        entry.read_to_end(&mut buf).map_err(|e| e.to_string())?;
+        let file_sha = sha256_hex(&buf);
+
+        if let Some(fname) = raw_name
+            .strip_prefix("databases/")
+            .or_else(|| raw_name.strip_prefix("db/"))
+        {
+            if !fname.contains('/') {
+                if let Some(want) = expected_db_hashes.get(fname) {
+                    if !want.is_empty() && file_sha != *want {
+                        return Err(format!("数据库文件校验失败（SHA-256 不匹配）：{raw_name}"));
+                    }
+                }
+            }
+        }
+
+        if let Some(parent) = stage_dest.parent() {
+            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        fs::write(&stage_dest, &buf).map_err(|e| e.to_string())?;
+
+        if (raw_name.starts_with("databases/") || raw_name.starts_with("db/"))
+            && raw_name.ends_with(".db")
+        {
+            verify_sqlite_file(&stage_dest, &raw_name)?;
+        }
+
+        let sec_name = classify_backup_section(&raw_name);
+        section_entries
+            .entry(sec_name)
+            .or_default()
+            .push((raw_name.clone(), file_sha, stage_dest));
+        staged_rel_paths.push(raw_name);
+    }
+
+    for (sec_name, want_sha) in &expected_section_hashes {
+        let Some(mut entries) = section_entries.remove(sec_name) else {
+            return Err(format!("备份分段缺失：{sec_name}"));
+        };
+        entries.sort_by(|a, b| a.0.cmp(&b.0));
+        let mut rust_hasher = Sha256::new();
+        for (rel, fsha, _) in &entries {
+            rust_hasher.update(rel.as_bytes());
+            rust_hasher.update(fsha.as_bytes());
+        }
+        let got_rust = hex_lower(&rust_hasher.finalize());
+        if got_rust != *want_sha {
+            let mut jvm_hasher = Sha256::new();
+            for (rel, _, staged_path) in &entries {
+                let raw = fs::read(staged_path).map_err(|e| e.to_string())?;
+                jvm_hasher.update(rel.as_bytes());
+                jvm_hasher.update([0u8]);
+                jvm_hasher.update((raw.len() as u64).to_be_bytes());
+                jvm_hasher.update(&raw);
+            }
+            let got_jvm = hex_lower(&jvm_hasher.finalize());
+            if got_jvm != *want_sha {
+                return Err(format!("备份分段完整性校验失败（SHA-256 不匹配）：{sec_name}"));
+            }
+        }
+    }
+
+    Ok(staged_rel_paths)
 }
 
 fn classify_backup_section(rel: &str) -> String {

@@ -2,6 +2,7 @@
 //! 媒体文件读取与 MD5/SHA-1 分片摘要（兼容 QQ Bot 官方分片上传）及云端语音 TTS/ASR。
 
 use crate::plugin_host::req_arg;
+use crate::plugin_host_extra::resolve_global_sandbox;
 use crate::AgentKernel;
 use base64::Engine;
 use mio_knowledge::KnowledgeSearcher;
@@ -225,15 +226,20 @@ pub async fn run_isolated_agent_task(
             assistant_msg.tool_calls = calls.clone();
             messages.push(assistant_msg);
 
+            let (sandbox_mode, sandbox_allow_network) = resolve_global_sandbox(kernel).await;
             for tc in calls {
                 let result_text = if let Some(tool) = kernel.tools().get(&tc.name) {
                     if tool.catalog_meta().group_id == mio_tools::tool_groups::AGENT {
                         "安全护栏：隔离任务禁止递归调用 agent 组工具。".to_string()
+                    } else if tool.access() != mio_model::ToolAccess::Read {
+                        "安全护栏：隔离插件任务仅允许只读工具，写入/终端操作已被拦截。".to_string()
                     } else {
                         let ctx = ToolCallContext {
                             session_id: "plugin-run-task".into(),
                             call_id: tc.id.clone(),
                             workspace_root: kernel.workspaces().default_dir().to_path_buf(),
+                            sandbox_mode,
+                            sandbox_allow_network,
                             cancel: cancel.clone(),
                             ..ToolCallContext::default()
                         };
@@ -557,11 +563,26 @@ pub(crate) async fn handle_media_voice_tools_data(
             Ok(Some(deleted.to_string()))
         }
         "__mio_voice_profiles" => {
-            let list = kernel
+            let mut list = kernel
                 .db()
                 .run_blocking(|d| d.list_voice_profiles())
                 .await
                 .map_err(|e| e.to_string())?;
+            for item in &mut list {
+                if let Some(obj) = item.as_object_mut() {
+                    let enabled = obj.get("enabled").and_then(Value::as_bool).unwrap_or(false);
+                    let has_key = obj
+                        .get("apiKey")
+                        .and_then(Value::as_str)
+                        .is_some_and(|s| !s.trim().is_empty());
+                    let has_model = obj
+                        .get("model")
+                        .and_then(Value::as_str)
+                        .is_some_and(|s| !s.trim().is_empty());
+                    obj.insert("ready".to_string(), json!(enabled && has_key && has_model));
+                    obj.insert("apiKey".to_string(), json!(""));
+                }
+            }
             Ok(Some(serde_json::to_string(&list).map_err(|e| e.to_string())?))
         }
         "__mio_tools_list" => {
@@ -585,10 +606,29 @@ pub(crate) async fn handle_media_voice_tools_data(
                 .filter(|s| !s.is_empty())
                 .unwrap_or("plugin-tool-call")
                 .to_string();
+            let access = tool.access();
+            if access != mio_model::ToolAccess::Read {
+                let display = format!("[plugin] {}", tool.approval_display(&map));
+                kernel
+                    .interactions()
+                    .check_and_approve(
+                        &sid,
+                        &name,
+                        access,
+                        display,
+                        None,
+                        CancellationToken::new(),
+                    )
+                    .await?;
+            }
+            let (sandbox_mode, sandbox_allow_network) = resolve_global_sandbox(kernel).await;
             let ctx = ToolCallContext {
                 session_id: sid,
                 call_id: uuid::Uuid::new_v4().to_string(),
                 workspace_root: kernel.workspaces().default_dir().to_path_buf(),
+                sandbox_mode,
+                sandbox_allow_network,
+                privileged_files: kernel.tools().privileged_files(),
                 ..ToolCallContext::default()
             };
             let res = tool.invoke(&map, &ctx).await;

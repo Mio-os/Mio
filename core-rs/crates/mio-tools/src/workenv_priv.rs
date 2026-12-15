@@ -20,6 +20,9 @@ pub(crate) fn active_privileged(ctx: &ToolCallContext) -> Option<Arc<dyn Privile
 
 pub(crate) fn resolve_tool_path(ctx: &ToolCallContext, rel: &str) -> Result<PathBuf, String> {
     let trimmed = rel.trim();
+    if trimmed.contains('\0') {
+        return Err("路径包含非法空字节。".to_string());
+    }
     if active_privileged(ctx).is_some() && !trimmed.is_empty() {
         let p = Path::new(trimmed);
         if p.is_absolute() {
@@ -27,6 +30,36 @@ pub(crate) fn resolve_tool_path(ctx: &ToolCallContext, rel: &str) -> Result<Path
         }
     }
     resolve_safe_path(&ctx.workspace_root, rel)
+}
+
+pub(crate) fn is_protected_delete_root(target: &Path, workspace_root: &Path) -> bool {
+    if target == workspace_root || target.parent().is_none() {
+        return true;
+    }
+    let norm = target
+        .to_string_lossy()
+        .replace('\\', "/")
+        .trim_end_matches('/')
+        .to_string();
+    matches!(
+        norm.as_str(),
+        "" | "/"
+            | "/system"
+            | "/vendor"
+            | "/product"
+            | "/data"
+            | "/data/data"
+            | "/data/user"
+            | "/data/user/0"
+            | "/proc"
+            | "/dev"
+            | "/sys"
+            | "/etc"
+            | "/sdcard"
+            | "/storage"
+            | "/storage/emulated"
+            | "/storage/emulated/0"
+    )
 }
 
 pub(crate) async fn priv_list_files(
@@ -138,11 +171,26 @@ pub(crate) async fn priv_write_file(
 ) -> ToolResult {
     let path_str = target.to_string_lossy();
     let final_bytes = if append {
-        let mut existing = backend
-            .read_bytes(&path_str, max_bytes)
-            .await
-            .map(|(b, _)| b)
-            .unwrap_or_default();
+        let mut existing = match backend.read_bytes(&path_str, max_bytes).await {
+            Ok((b, total)) => {
+                if total > max_bytes as u64 || b.len() as u64 != total {
+                    return ToolResult::err(format!(
+                        "目标文件已超过特权追加上限（{} > {}），已拒绝防截断覆盖。",
+                        fmt_bytes(total),
+                        fmt_bytes(max_bytes as u64)
+                    ));
+                }
+                b
+            }
+            Err(e) => {
+                let low = e.to_ascii_lowercase();
+                if low.contains("not found") || low.contains("no such file") || low.contains("不存在") {
+                    Vec::new()
+                } else {
+                    return ToolResult::err(format!("追加前特权读取原文件失败（已中止防覆盖）：{e}"));
+                }
+            }
+        };
         if existing.len() + content.len() > max_bytes {
             return ToolResult::err("追加后超过 2MB 上限。");
         }
@@ -171,10 +219,17 @@ pub(crate) async fn priv_edit_file(
     max_bytes: usize,
 ) -> ToolResult {
     let path_str = target.to_string_lossy();
-    let (bytes, _) = match backend.read_bytes(&path_str, max_bytes).await {
+    let (bytes, total) = match backend.read_bytes(&path_str, max_bytes).await {
         Ok(pair) => pair,
         Err(e) => return ToolResult::err(format!("特权读取文件失败：{e}")),
     };
+    if total > max_bytes as u64 || bytes.len() as u64 != total {
+        return ToolResult::err(format!(
+            "文件 {rel} 体积（{}）超过特权编辑上限（{}），已拒绝写入防止截断毁坏原文件。",
+            fmt_bytes(total),
+            fmt_bytes(max_bytes as u64)
+        ));
+    }
     let content = String::from_utf8_lossy(&bytes).into_owned();
     let matches = content.matches(old_s).count();
     if matches == 0 {
@@ -259,6 +314,10 @@ mod tests {
         };
         let blocked = tool.invoke(&args, &ctx_strict).await;
         assert!(blocked.is_error, "strict sandbox must never invoke privileged fallback");
+        assert!(is_protected_delete_root(Path::new("/"), &dir));
+        assert!(is_protected_delete_root(Path::new("/data"), &dir));
+        assert!(is_protected_delete_root(Path::new("/sdcard"), &dir));
+        assert!(!is_protected_delete_root(&dir.join("note.txt"), &dir));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

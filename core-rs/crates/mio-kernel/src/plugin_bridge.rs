@@ -236,7 +236,11 @@ impl AgentHook for PluginHookDispatcher {
                     return Vec::new();
                 };
                 if !has_permission(&m.permissions, "agent.hooks") && !m.hooks.is_empty() {
-                    // 兼容未显式声明但已有 hooks 字段的旧样例：仍放行仅当无硬禁止
+                    tracing::warn!(
+                        plugin = %m.id,
+                        "blocked plugin lifecycle hook execution without required `agent.hooks` permission"
+                    );
+                    return Vec::new();
                 }
                 let mut found = Vec::new();
                 for h in &m.hooks {

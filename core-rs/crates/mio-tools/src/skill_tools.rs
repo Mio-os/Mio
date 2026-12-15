@@ -121,15 +121,21 @@ impl Tool for SkillTool {
             return ToolResult::err("❌ 缺少参数 name。");
         };
 
-        // 1. 若位于项目工作区 `.agents/skills/<name>/SKILL.md` 或 `skills/<name>/SKILL.md` 且未强制 global:，优先检查项目技能
+        // 1. 若位于项目工作区 `.agents/skills/<name>/SKILL.md` 或 `skills/<name>/SKILL.md` 且未强制 global:，优先检查项目技能（严禁路径穿越）
         if !raw_name.starts_with("global:") && !raw_name.starts_with("plugin:") {
-            let rel = raw_name.strip_prefix("project:").unwrap_or(raw_name);
+            let rel = raw_name.strip_prefix("project:").unwrap_or(raw_name).trim();
             let candidates = [
-                ctx.workspace_root.join(rel).join("SKILL.md"),
-                ctx.workspace_root.join(".agents").join("skills").join(rel).join("SKILL.md"),
-                ctx.workspace_root.join("skills").join(rel).join("SKILL.md"),
+                crate::registry::resolve_safe_path(&ctx.workspace_root, &format!("{rel}/SKILL.md")),
+                crate::registry::resolve_safe_path(
+                    &ctx.workspace_root,
+                    &format!(".agents/skills/{rel}/SKILL.md"),
+                ),
+                crate::registry::resolve_safe_path(
+                    &ctx.workspace_root,
+                    &format!("skills/{rel}/SKILL.md"),
+                ),
             ];
-            for path in candidates {
+            for path in candidates.into_iter().flatten() {
                 if path.is_file() {
                     if let Ok(text) = std::fs::read_to_string(&path) {
                         let note = self.reveal_allowed_tools(&text, ctx);

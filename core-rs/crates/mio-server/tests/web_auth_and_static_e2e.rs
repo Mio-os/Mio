@@ -102,21 +102,18 @@ async fn web_static_and_cookie_auth_full_lifecycle() {
         .unwrap();
     assert_eq!(blocked.status(), StatusCode::UNAUTHORIZED);
 
-    // 3. Wrong password returns 401; 5 failures from same IP triggers 429 rate limit
+    // 3. Wrong password returns 401; 5 failures from same real peer IP triggers 429 rate limit
+    let bad_peer = axum::extract::ConnectInfo(std::net::SocketAddr::from(([192, 168, 1, 44], 12345)));
     for attempt in 1..=5 {
-        let bad = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .method("POST")
-                    .uri("/api/v1/auth/unlock")
-                    .header(CONTENT_TYPE, "application/json")
-                    .header("x-real-ip", "192.168.1.44")
-                    .body(Body::from(r#"{"passphrase":"wrong","remember":false}"#))
-                    .unwrap(),
-            )
-            .await
+        let mut req = Request::builder()
+            .method("POST")
+            .uri("/api/v1/auth/unlock")
+            .header(CONTENT_TYPE, "application/json")
+            .header("x-real-ip", format!("10.0.0.{attempt}"))
+            .body(Body::from(r#"{"passphrase":"wrong","remember":false}"#))
             .unwrap();
+        req.extensions_mut().insert(bad_peer);
+        let bad = app.clone().oneshot(req).await.unwrap();
         if attempt < 5 {
             assert_eq!(bad.status(), StatusCode::UNAUTHORIZED);
         } else {
@@ -124,21 +121,29 @@ async fn web_static_and_cookie_auth_full_lifecycle() {
         }
     }
 
-    // 4. Unlock from clean IP succeeds and issues HttpOnly Cookie (with Secure on HTTPS proxy)
-    let unlock = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/v1/auth/unlock")
-                .header(CONTENT_TYPE, "application/json")
-                .header("x-real-ip", "192.168.1.50")
-                .header("x-forwarded-proto", "https")
-                .body(Body::from(r#"{"passphrase":"pin-2026","remember":true}"#))
-                .unwrap(),
-        )
-        .await
+    // 3b. Spoofing X-Forwarded-For / X-Real-Ip on the same peer IP must NOT bypass 429
+    let mut spoof_req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/auth/unlock")
+        .header(CONTENT_TYPE, "application/json")
+        .header("x-forwarded-for", "10.20.30.40")
+        .body(Body::from(r#"{"passphrase":"pin-2026","remember":false}"#))
         .unwrap();
+    spoof_req.extensions_mut().insert(bad_peer);
+    let spoofed = app.clone().oneshot(spoof_req).await.unwrap();
+    assert_eq!(spoofed.status(), StatusCode::TOO_MANY_REQUESTS);
+
+    // 4. Unlock from clean peer IP succeeds and issues HttpOnly Cookie (with Secure on HTTPS proxy)
+    let clean_peer = axum::extract::ConnectInfo(std::net::SocketAddr::from(([192, 168, 1, 50], 12346)));
+    let mut unlock_req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/auth/unlock")
+        .header(CONTENT_TYPE, "application/json")
+        .header("x-forwarded-proto", "https")
+        .body(Body::from(r#"{"passphrase":"pin-2026","remember":true}"#))
+        .unwrap();
+    unlock_req.extensions_mut().insert(clean_peer);
+    let unlock = app.clone().oneshot(unlock_req).await.unwrap();
     assert_eq!(unlock.status(), StatusCode::OK);
     let set_cookie = unlock
         .headers()
@@ -167,6 +172,32 @@ async fn web_static_and_cookie_auth_full_lifecycle() {
         .await
         .unwrap();
     assert_eq!(info_ok.status(), StatusCode::OK);
+
+    // 5b. Unauthenticated `logout?all=true` must return 401 and NOT revoke active sessions
+    let unauth_logout_all = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/auth/logout?all=true")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(unauth_logout_all.status(), StatusCode::UNAUTHORIZED);
+    let still_ok = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/info")
+                .header(COOKIE, &cookie_pair)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(still_ok.status(), StatusCode::OK);
 
     // 6. Logout revokes session server-side; replaying old cookie fails with 401
     let logout = app

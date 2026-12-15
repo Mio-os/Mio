@@ -405,14 +405,11 @@ async fn import_backup(State(state): State<Arc<AppState>>, body: Bytes) -> Respo
     let target_dir = state.kernel.data_dir().to_path_buf();
     let databases_dir = state.kernel.databases_dir().to_path_buf();
     match tokio::task::spawn_blocking(move || {
-        BackupEngine::import_with_db_dir(&body, &target_dir, &databases_dir, &cancel)
+        BackupEngine::stage_pending_import_with_db_dir(&body, &target_dir, &databases_dir, &cancel)
     })
     .await
     {
-        Ok(Ok(result)) => {
-            state.event_bus.invalidate(invalidate_scopes::ALL, None);
-            Json(result).into_response()
-        }
+        Ok(Ok(result)) => Json(result).into_response(),
         Ok(Err(e)) => (
             StatusCode::BAD_REQUEST,
             Json(ApiError::new("BACKUP_ERROR", e)),

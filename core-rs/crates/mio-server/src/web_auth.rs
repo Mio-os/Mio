@@ -191,6 +191,12 @@ impl WebAuthManager {
         let Ok(mut map) = self.rate_limits.lock() else {
             return None;
         };
+        if map.len() >= 1024 {
+            map.retain(|_, rec| rec.locked_until_ms > now_ms || rec.failures > 0);
+            if map.len() >= 1024 {
+                map.clear();
+            }
+        }
         let entry = map.entry(client_key.to_string()).or_default();
         if entry.locked_until_ms > now_ms {
             let secs = (((entry.locked_until_ms - now_ms) + 999) / 1000).max(1) as u64;
@@ -370,9 +376,13 @@ async fn auth_lock_avatar_handler(State(st): State<AuthRouterState>) -> Response
 async fn auth_unlock_handler(
     State(st): State<AuthRouterState>,
     headers: HeaderMap,
+    extensions: axum::http::Extensions,
     Json(body): Json<UnlockRequest>,
 ) -> Response {
-    let client_key = resolve_rate_limit_key(&headers);
+    let peer_ip = extensions
+        .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+        .map(|ci| ci.0.ip().to_string());
+    let client_key = resolve_rate_limit_key(&headers, peer_ip.as_deref());
     if let Err(retry_secs) = st.web_auth.check_rate_limit(&client_key) {
         let mut resp = (
             StatusCode::TOO_MANY_REQUESTS,
@@ -445,6 +455,18 @@ async fn auth_logout_handler(
     Query(query): Query<LogoutQuery>,
 ) -> Response {
     if query.all {
+        if !st.web_auth.is_request_authenticated(&st.app.auth, &headers) {
+            let mut resp = (
+                StatusCode::UNAUTHORIZED,
+                Json(ApiError::new(
+                    error_codes::UNAUTHORIZED,
+                    "Authentication required to revoke all sessions",
+                )),
+            )
+                .into_response();
+            attach_protocol_header(&mut resp);
+            return resp;
+        }
         st.web_auth.revoke_all_sessions();
     } else if let Some(sid) = extract_session_cookie(&headers) {
         st.web_auth.revoke_session(&sid);
@@ -531,19 +553,24 @@ pub fn build_clear_cookie(secure: bool) -> String {
     parts.join("; ")
 }
 
-fn resolve_rate_limit_key(headers: &HeaderMap) -> String {
-    if let Some(xff) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()) {
-        if let Some(first) = xff.split(',').next().map(str::trim).filter(|s| !s.is_empty()) {
-            return first.to_string();
+fn resolve_rate_limit_key(headers: &HeaderMap, peer_ip: Option<&str>) -> String {
+    let trust_proxy = std::env::var("MIO_TRUST_PROXY")
+        .map(|v| matches!(v.trim(), "1" | "true" | "TRUE" | "yes"))
+        .unwrap_or(false);
+    if trust_proxy {
+        if let Some(xff) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()) {
+            if let Some(first) = xff.split(',').next().map(str::trim).filter(|s| !s.is_empty()) {
+                return first.to_string();
+            }
+        }
+        if let Some(real_ip) = headers.get("x-real-ip").and_then(|v| v.to_str().ok()) {
+            let trimmed = real_ip.trim();
+            if !trimmed.is_empty() {
+                return trimmed.to_string();
+            }
         }
     }
-    if let Some(real_ip) = headers.get("x-real-ip").and_then(|v| v.to_str().ok()) {
-        let trimmed = real_ip.trim();
-        if !trimmed.is_empty() {
-            return trimmed.to_string();
-        }
-    }
-    "local".to_string()
+    peer_ip.unwrap_or("local").to_string()
 }
 
 fn constant_time_str_eq(expected: &str, actual: &str) -> bool {
