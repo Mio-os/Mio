@@ -10,7 +10,7 @@ use crate::sandbox::SandboxExecutor;
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// 浏览器标签页摘要（桌面 CDP 与安卓 WebView 共用同一返回结构）。
@@ -168,6 +168,11 @@ pub trait LinuxEnvBackend: Send + Sync {
         None
     }
 
+    /// 返回已安装容器自身的 `rootfs/` 根目录；未安装返回 `None`。
+    fn container_rootfs_dir(&self, _env_id: &str) -> Option<PathBuf> {
+        None
+    }
+
     async fn snapshot(&self, env_ids: &[String]) -> Result<mio_model::LinuxEnvSnapshotDto, String>;
     async fn install(&self, env_id: &str, url: &str) -> Result<Option<String>, String>;
     async fn start_install(&self, env_id: &str, url: &str) -> Result<bool, String>;
@@ -176,6 +181,30 @@ pub trait LinuxEnvBackend: Send + Sync {
     async fn image_info(&self, env_id: &str) -> Result<Option<Value>, String>;
     async fn container_path(&self, env_id: &str) -> Result<String, String>;
     async fn clear_install_failure(&self, env_id: &str) -> Result<(), String>;
+}
+
+/// 可选宿主机目录浏览与默认工作目录插座（Android 注入外部存储/Shizuku/Root 根目录感知；桌面/云端保持 `None` 走原生实现）。
+#[async_trait]
+pub trait HostFsBackend: Send + Sync {
+    /// 宿主机首选默认工作目录（如 Android 授权后的 `/storage/emulated/0/Mio`；无覆盖返回 `None`）。
+    fn default_workspace_dir(&self) -> Option<PathBuf> {
+        None
+    }
+
+    async fn browse_roots(&self, workenv_id: &str) -> Result<mio_model::HostDirectoryRoots, String>;
+    async fn list_directories(
+        &self,
+        workenv_id: &str,
+        path: &str,
+        include_files: bool,
+    ) -> Result<mio_model::HostDirectoryListing, String>;
+    async fn create_directory(
+        &self,
+        workenv_id: &str,
+        parent_path: &str,
+        name: &str,
+    ) -> Result<Option<String>, String>;
+    async fn resolve_default_dir(&self, raw_path: &str) -> Result<Option<String>, String>;
 }
 
 /// 启动时由发行壳一次性注入的平台适配插头包。
@@ -187,6 +216,7 @@ pub struct PlatformAdapters {
     pub js_sandbox: Option<Arc<dyn JsSandboxBackend>>,
     pub sandbox_executor: Option<Arc<dyn SandboxExecutor>>,
     pub linux_env: Option<Arc<dyn LinuxEnvBackend>>,
+    pub host_fs: Option<Arc<dyn HostFsBackend>>,
     pub extra_tools: Vec<Arc<dyn Tool>>,
     pub extra_capabilities: Vec<String>,
 }

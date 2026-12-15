@@ -11,7 +11,7 @@
 |---|---|---|
 | **系统总览与运行时** | [system-overview.md](architecture/system-overview.md) | ✅ 双核同协议 + 三端 UI 共集底座 + Android FFI / Desktop Sidecar 已落地 |
 | **Client-Server 协议与契约** | [api-and-protocol.md](specs/api-and-protocol.md) · [contracts.json](specs/contracts.json) | ✅ 19 项节点能力、32 项 SSE `invalidate` 作用域与线协议枚举三方机器锁死 |
-| **工作区、工作环境与 OS 沙箱** | [workspace-and-workenv.md](architecture/workspace-and-workenv.md) | 🚧 OS 沙箱与 Android PRoot 装卸已通；Rust 侧 4 项 WorkEnv 对齐差距见文档 §3 |
+| **工作区、工作环境与 OS 沙箱** | [workspace-and-workenv.md](architecture/workspace-and-workenv.md) | ✅ 双核全量对齐：OS 沙箱、PRoot `rootfs/` 视图、`HostFsBackend` 与四轨 Shell 已闭环 |
 | **存储基线与多节点隔离** | [storage-and-multi-node.md](architecture/storage-and-multi-node.md) | ✅ 5 库 SQLite 字节级互通 + L0–L3 多节点隔离 + 远端流防死锁已落地 |
 | **插件、技能与 MCP 扩展** | [plugins-and-skills.md](architecture/plugins-and-skills.md) | ✅ Agent Plugins 1.0.0 + 内嵌 QuickJS + SEP-2640 4 合 1 技能目录 + 零信任钩子已落地 |
 

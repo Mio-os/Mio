@@ -120,6 +120,7 @@ pub fn desktop_adapters_with_data_dir(data_dir: &Path) -> PlatformAdapters {
         js_sandbox: Some(Arc::new(DesktopNodeJsSandbox::default())),
         sandbox_executor: default_sandbox_executor(),
         linux_env: None,
+        host_fs: None,
         extra_tools: Vec::new(),
         extra_capabilities: Vec::new(),
     }
@@ -140,6 +141,7 @@ pub fn desktop_adapters() -> PlatformAdapters {
         js_sandbox: Some(Arc::new(DesktopNodeJsSandbox::default())),
         sandbox_executor: default_sandbox_executor(),
         linux_env: None,
+        host_fs: None,
         extra_tools: Vec::new(),
         extra_capabilities: Vec::new(),
     }
@@ -154,6 +156,7 @@ pub fn desktop_adapters_with_cdp_url(debug_base_url: impl Into<String>) -> Platf
         js_sandbox: Some(Arc::new(DesktopNodeJsSandbox::default())),
         sandbox_executor: default_sandbox_executor(),
         linux_env: None,
+        host_fs: None,
         extra_tools: Vec::new(),
         extra_capabilities: Vec::new(),
     }

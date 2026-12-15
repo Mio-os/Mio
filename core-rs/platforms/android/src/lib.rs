@@ -10,10 +10,12 @@
 //! 非 Android 宿主机同样完整编译本 crate 并运行全套 Mock 单元测试，确保协议零漂移。
 
 mod device_bridge;
+mod host_fs_bridge;
 mod linux_env_bridge;
 mod sandbox_bridge;
 
 pub use device_bridge::AndroidDeviceBridge;
+pub use host_fs_bridge::AndroidHostFsBridge;
 pub use linux_env_bridge::AndroidLinuxEnvBridge;
 pub use sandbox_bridge::AndroidProotSandboxExecutor;
 
@@ -383,6 +385,12 @@ pub fn android_adapters(dispatcher: Arc<dyn AndroidBridgeDispatcher>) -> Platfor
         } else {
             None
         };
+    let host_fs: Option<Arc<dyn mio_tools::HostFsBackend>> =
+        if AndroidHostFsBridge::is_available(dispatcher.as_ref()) {
+            Some(Arc::new(AndroidHostFsBridge::new(Arc::clone(&dispatcher))))
+        } else {
+            None
+        };
     PlatformAdapters {
         platform_name: "android".to_string(),
         browser: Some(Arc::new(AndroidBrowserBridge::new(Arc::clone(&dispatcher)))),
@@ -390,6 +398,7 @@ pub fn android_adapters(dispatcher: Arc<dyn AndroidBridgeDispatcher>) -> Platfor
         js_sandbox: Some(Arc::new(AndroidJsSandboxBridge::new(dispatcher))),
         sandbox_executor: Some(sandbox_exec),
         linux_env,
+        host_fs,
         extra_tools: Vec::new(),
         extra_capabilities,
     }

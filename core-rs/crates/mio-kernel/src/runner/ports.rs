@@ -72,7 +72,6 @@ pub(super) struct DbChatPorts {
     pub workspace_root: PathBuf,
     pub sandbox_mode: mio_model::SandboxMode,
     pub sandbox_allow_network: bool,
-    pub native_shell_allowed: bool,
     pub applier: Arc<Mutex<RoundStreamApplier>>,
     pub committed_message_id: Arc<Mutex<Option<String>>>,
 }
@@ -339,20 +338,12 @@ impl AgentPorts for DbChatPorts {
                     HookVerdict::Modify(serde_json::Value::Object(m)) => m,
                     _ => call.arguments.clone(),
                 };
-                if call.name == "workenv_shell"
-                    && !self.sandbox_mode.is_strict()
-                    && !self.native_shell_allowed
-                {
-                    mio_tools::ToolResult::err(
-                        "当前绑定的工作环境已禁用宿主机原生 Shell（nativeShell=false）。",
-                    )
-                } else {
-                    match self.tools.get(&call.name) {
-                        None => {
-                            self.invoke_external_tool(&call.name, &effective_args, cancel.clone())
-                                .await
-                        }
-                        Some(tool) => {
+                match self.tools.get(&call.name) {
+                    None => {
+                        self.invoke_external_tool(&call.name, &effective_args, cancel.clone())
+                            .await
+                    }
+                    Some(tool) => {
                         let display = tool.approval_display(&effective_args);
                         let remember = tool.remember_pattern(&effective_args);
                         let tool_port = classify_tool_port(&call.name);
@@ -441,7 +432,6 @@ impl AgentPorts for DbChatPorts {
                             }
                         }
                     }
-                }
                 }
             };
 

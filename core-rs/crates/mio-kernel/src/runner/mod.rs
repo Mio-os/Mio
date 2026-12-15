@@ -272,39 +272,38 @@ impl ChatTurnRunner {
         let shared_applier = Arc::new(Mutex::new(RoundStreamApplier::new(Vec::new())));
         let committed_message_id = Arc::new(Mutex::new(None::<String>));
 
-        // 解析 WorkEnv 绑定优先于普通 workspace，同步读取 WorkEnvExtension（nativeShell 开关）
+        // 严格对齐 ADR-0003 与 JVM WorkEnvToolContext：工作区（workspaceCwd / workspaceId）永远优先于工作环境容器（workenvId），
+        // 绑工作环境仅提供工具链与 target="container"，绝不覆盖工作区目录；已废除旧 nativeShell 拦截开关。
         let bound_workenv = resolved
             .workenv_id
             .as_deref()
             .and_then(|wid| self.workenvs.get(wid));
-        let native_shell_allowed = bound_workenv
-            .as_ref()
-            .map(|env| {
-                self.workenvs
-                    .extension(&env.id)
-                    .map(|ext| ext.native_shell)
-                    .unwrap_or(false)
-            })
-            .unwrap_or(true);
-        let workspace_root = bound_workenv
+        let explicit_cwd = resolved
+            .workspace_cwd
+            .as_deref()
+            .filter(|p| !p.trim().is_empty() && p.trim() != "/workspace")
+            .map(std::path::PathBuf::from)
+            .filter(|p| p.is_dir());
+        let workspace_root = if let Some(cwd) = explicit_cwd {
+            cwd
+        } else if let Some(ws_id) = resolved
+            .workspace_id
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+        {
+            self.workspaces.resolve_dir(Some(ws_id))
+        } else if let Some(host_dir) = bound_workenv
             .as_ref()
             .and_then(|env| {
                 let p = env.host_path.trim();
                 (!p.is_empty()).then(|| std::path::PathBuf::from(p))
             })
             .filter(|p| p.is_dir())
-            .or_else(|| {
-                resolved
-                    .workspace_cwd
-                    .as_deref()
-                    .filter(|p| !p.trim().is_empty() && p.trim() != "/workspace")
-                    .map(std::path::PathBuf::from)
-                    .filter(|p| p.is_dir())
-            })
-            .unwrap_or_else(|| {
-                self.workspaces
-                    .resolve_dir(resolved.workspace_id.as_deref())
-            });
+        {
+            host_dir
+        } else {
+            self.workspaces.default_dir().to_path_buf()
+        };
 
         let ports = DbChatPorts {
             db: self.db.clone(),
@@ -343,7 +342,6 @@ impl ChatTurnRunner {
             workspace_root,
             sandbox_mode: resolved.sandbox_mode,
             sandbox_allow_network: resolved.sandbox_allow_network,
-            native_shell_allowed,
             applier: shared_applier.clone(),
             committed_message_id: committed_message_id.clone(),
         };

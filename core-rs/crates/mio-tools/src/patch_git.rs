@@ -380,13 +380,15 @@ pub fn export_workspace_zip(root: &Path) -> Result<Vec<u8>, String> {
 
     for entry in walker.flatten() {
         let path = entry.path();
-        if !path.is_file() {
+        let Ok(meta) = fs::symlink_metadata(path) else {
+            continue;
+        };
+        if meta.file_type().is_symlink() || !meta.is_file() {
             continue;
         }
         let Ok(rel) = path.strip_prefix(root) else {
             continue;
         };
-        let meta = fs::metadata(path).map_err(|e| e.to_string())?;
         total_bytes = total_bytes.saturating_add(meta.len());
         if total_bytes > MAX_EXPORT_ZIP_BYTES {
             return Err(format!(

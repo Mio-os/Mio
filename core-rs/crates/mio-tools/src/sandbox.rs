@@ -48,6 +48,14 @@ pub struct SandboxExecSpec {
     pub extra_env: BTreeMap<String, String>,
 }
 
+/// 平台特权 Shell（Android ADB / Root）单次执行结果。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PrivilegedExecOutcome {
+    pub exit_code: i32,
+    pub output: String,
+    pub timed_out: bool,
+}
+
 /// 沙箱启动失败分类（严格区分“底座未就绪/未安装”与“运行时拉起错误”）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SandboxError {
@@ -165,6 +173,19 @@ pub trait SandboxExecutor: Send + Sync {
         Err(SandboxError::BackendUnavailable {
             backend: self.backend_name().to_string(),
             reason: "当前平台未配置独立容器执行器；如需强隔离请开启会话沙箱模式或使用 target=\"sandbox\"。".to_string(),
+        })
+    }
+
+    /// 可选：平台特权执行轨（`target = "adb"` 或 `"root"`，由 Android 平台插头接入 Shizuku / su 与防变砖护栏）。
+    async fn exec_privileged(
+        &self,
+        target: &str,
+        _spec: &SandboxExecSpec,
+        _timeout_secs: u64,
+    ) -> Result<PrivilegedExecOutcome, SandboxError> {
+        Err(SandboxError::BackendUnavailable {
+            backend: self.backend_name().to_string(),
+            reason: format!("当前平台不支持 target=\"{target}\" 特权执行轨。"),
         })
     }
 }
