@@ -66,7 +66,7 @@ impl McpRuntimeManager {
         let timeout = Some(if is_long {
             Duration::from_secs(300)
         } else {
-            Duration::from_secs(60)
+            Duration::from_secs(120)
         });
         let bearer_token = if let Some(raw_tok) = settings.mcp_o_auth_tokens.get(server_id) {
             if let Some((access, maybe_updated)) =

@@ -2,9 +2,9 @@ use crate::types::LlmError;
 use rand::Rng;
 use std::time::Duration;
 
-/// 默认停滞看门狗阈值：首字节前放宽到 120s，进流后收窄为 60s。
-pub const DEFAULT_FIRST_BYTE_TIMEOUT: Duration = Duration::from_secs(120);
-pub const DEFAULT_STREAM_IDLE_TIMEOUT: Duration = Duration::from_secs(60);
+/// 默认停滞看门狗阈值：首字节与流空闲统一 180s（仅测真实活性，对齐 `docs/specs/agent-limits.md`）。
+pub const DEFAULT_FIRST_BYTE_TIMEOUT: Duration = Duration::from_secs(180);
+pub const DEFAULT_STREAM_IDLE_TIMEOUT: Duration = Duration::from_secs(180);
 
 /// LLM 瞬态重试策略配置。
 #[derive(Debug, Clone)]
@@ -19,7 +19,7 @@ pub struct LlmRetryConfig {
 impl Default for LlmRetryConfig {
     fn default() -> Self {
         Self {
-            max_retries: 3,
+            max_retries: 5,
             backoff_base_ms: 1_000,
             backoff_cap_ms: 30_000,
             transient_keywords: vec![

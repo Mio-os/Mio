@@ -453,7 +453,15 @@ impl BrowserBackend for CdpBrowserBackend {
     }
 
     async fn open(&self, url: &str) -> Result<BrowserTabInfo, String> {
+        const MAX_OPEN_TABS: usize = 12;
         let base = self.ensure_debug_url(None).await?;
+        let existing = self.fetch_targets_from_base(&base).await.unwrap_or_default();
+        if existing.len() >= MAX_OPEN_TABS {
+            return Err(format!(
+                "浏览器已打开 {} 个标签页（上限 {MAX_OPEN_TABS}），请先关闭不需要的标签页后再新建。",
+                existing.len()
+            ));
+        }
         // 统一先建空白页再经 CDP `Page.navigate` 跳转目标 URL，彻底避开 `/json/new?{url}` 在 `#`/`&`/`%`/非 ASCII 时的编码截断
         let resp = self
             .http
@@ -759,7 +767,7 @@ impl BrowserBackend for CdpBrowserBackend {
     }
 
     async fn wait(&self, ms: u64) -> Result<String, String> {
-        let clamped = ms.min(10_000);
+        let clamped = ms.min(15_000);
         tokio::time::sleep(Duration::from_millis(clamped)).await;
         Ok(format!("已等待 {clamped}ms。"))
     }

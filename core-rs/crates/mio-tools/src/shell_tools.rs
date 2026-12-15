@@ -12,7 +12,7 @@ use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-const DEFAULT_WAIT_SECONDS: u64 = 15;
+const DEFAULT_WAIT_SECONDS: u64 = 30;
 
 pub struct WorkEnvShellTool {
     pub manager: Arc<ProcessManager>,
@@ -43,7 +43,7 @@ impl Tool for WorkEnvShellTool {
                     "command": { "type": "string", "description": "要执行的命令文本" },
                     "description": { "type": "string", "description": "简短说明（审批卡片展示用）" },
                     "cwd": { "type": "string", "description": "工作目录（相对工作区，省略 = 根目录）" },
-                    "wait_seconds": { "type": "integer", "description": "前台等待秒数（默认 15，上限 120）" },
+                    "wait_seconds": { "type": "integer", "description": "前台等待秒数（默认 30，上限 300；超时自动转后台不杀进程）" },
                     "run_in_background": { "type": "boolean", "description": "true = 立即转后台返回 process_id" },
                     "target": {
                         "type": "string",

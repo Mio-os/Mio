@@ -423,7 +423,7 @@ pub(crate) async fn handle_domain_bridges(
                     .unwrap_or("")
                     .to_string(),
                 top_k: q.get("topK").and_then(Value::as_i64).unwrap_or(5) as i32,
-                threshold: q.get("threshold").and_then(Value::as_f64).unwrap_or(0.25) as f32,
+                threshold: q.get("threshold").and_then(Value::as_f64).unwrap_or(0.5) as f32,
                 dimensions: q.get("dimensions").and_then(Value::as_i64).map(|v| v as i32),
                 created_at: crate::runner::now_epoch_ms(),
             };

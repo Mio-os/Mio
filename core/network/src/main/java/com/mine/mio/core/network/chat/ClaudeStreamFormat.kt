@@ -28,8 +28,8 @@ private val SuccessfulStopReasons = setOf("end_turn", "stop_sequence", "tool_use
 // Claude 原生格式：POST {base}{path}（默认 /messages，SSE，message_stop 结束）
 internal object ClaudeStreamFormat : ChatStreamFormat {
 
-    // Anthropic max_tokens 必填：合并链全都没给时的最后兜底
-    private const val FALLBACK_MAX_TOKENS = 8192
+    // Anthropic max_tokens 必填：合并链全都没给时的最后兜底（对齐 docs/specs/agent-limits.md）
+    private const val FALLBACK_MAX_TOKENS = 16_384
 
     override fun wrapStream(
         request: ChatStreamRequest,

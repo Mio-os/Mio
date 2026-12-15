@@ -13,7 +13,20 @@ use std::path::Path;
 
 const LIST_MAX_ENTRIES: usize = 500;
 const READ_MAX_BYTES: usize = 512 * 1024;
+const READ_DEFAULT_LIMIT_LINES: usize = 400;
+const READ_MAX_LINE_CHARS: usize = 4_000;
 const WRITE_MAX_BYTES: usize = 2 * 1024 * 1024;
+
+fn truncate_long_line(line: &str) -> std::borrow::Cow<'_, str> {
+    if line.len() <= READ_MAX_LINE_CHARS || line.chars().count() <= READ_MAX_LINE_CHARS {
+        return std::borrow::Cow::Borrowed(line);
+    }
+    let total = line.chars().count();
+    let head: String = line.chars().take(READ_MAX_LINE_CHARS).collect();
+    std::borrow::Cow::Owned(format!(
+        "{head}...（本行共 {total} 字符，已截断至 {READ_MAX_LINE_CHARS} 字符）"
+    ))
+}
 
 // ---- 1. workenv_list_files ----
 
@@ -121,7 +134,7 @@ impl Tool for WorkEnvReadFileTool {
     fn definition(&self) -> ToolDefinition {
         ToolDefinition {
             name: self.name().into(),
-            description: "读取工作区文本文件（支持按行 offset/limit 分段读取并带行号；单次上限 512KB）。".into(),
+            description: "读取工作区文本文件（支持按行 offset/limit 分段读取并带行号；默认每页 400 行、单行截断 4000 字符、单次上限 512KB）。".into(),
             input_schema: json!({
                 "type": "object",
                 "properties": {
@@ -151,7 +164,7 @@ impl Tool for WorkEnvReadFileTool {
                 let file = File::open(&target_bg)?;
                 let mut reader = BufReader::new(file);
                 let start_line = offset.unwrap_or(1).max(1);
-                let max_lines = limit.unwrap_or(200).max(1);
+                let max_lines = limit.unwrap_or(READ_DEFAULT_LIMIT_LINES).max(1);
                 let mut line_no = 0usize;
                 let mut collected = 0usize;
                 let mut out = String::new();
@@ -171,7 +184,8 @@ impl Tool for WorkEnvReadFileTool {
                             raw_buf.pop();
                         }
                         let line_str = String::from_utf8_lossy(&raw_buf);
-                        let formatted = format!("{line_no}: {line_str}\n");
+                        let safe_line = truncate_long_line(&line_str);
+                        let formatted = format!("{line_no}: {safe_line}\n");
                         if out.len() + formatted.len() > READ_MAX_BYTES {
                             byte_capped = true;
                         } else {
@@ -202,14 +216,23 @@ impl Tool for WorkEnvReadFileTool {
             if truncated {
                 buf.truncate(READ_MAX_BYTES);
             }
-            let text = String::from_utf8_lossy(&buf);
+            let raw_text = String::from_utf8_lossy(&buf);
+            let text = if raw_text.lines().any(|l| l.len() > READ_MAX_LINE_CHARS) {
+                raw_text
+                    .split('\n')
+                    .map(|l| truncate_long_line(l.trim_end_matches('\r')).into_owned())
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            } else {
+                raw_text.into_owned()
+            };
             if truncated {
                 let remain = total_bytes.saturating_sub(READ_MAX_BYTES);
                 Ok(ToolResult::ok(format!(
                     "{text}\n\n（文件过大，已截断至 512KB，剩余约 {remain} 字节；请用 offset/limit 分段读取）"
                 )))
             } else {
-                Ok(ToolResult::ok(text.into_owned()))
+                Ok(ToolResult::ok(text))
             }
         })
         .await;
@@ -403,6 +426,9 @@ impl Tool for WorkEnvEditFileTool {
             } else {
                 content.replacen(&old_owned, &new_owned, 1)
             };
+            if updated.len() > WRITE_MAX_BYTES {
+                return Ok(ToolResult::err("编辑后文件超过 2MB 上限。"));
+            }
             fs::write(&target_bg, updated.as_bytes())?;
             Ok(ToolResult::ok(format!(
                 "已更新 {rel_owned}（替换 {} 处）",

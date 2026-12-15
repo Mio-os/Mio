@@ -30,9 +30,9 @@ import kotlinx.coroutines.launch
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-// 停滞看门狗阈值（秒）：首字节前放宽，进流后收窄为字节间隔上限
-private const val IdleTimeoutBeforeFirstByteSeconds = 120L
-private const val IdleTimeoutStreamingSeconds = 60L
+// 停滞看门狗阈值（秒）：首字节与流空闲统一 180s（仅测真实活性，对齐 docs/specs/agent-limits.md）
+private const val IdleTimeoutBeforeFirstByteSeconds = 180L
+private const val IdleTimeoutStreamingSeconds = 180L
 
 // 通用流式补全客户端：按 ChatProtocolRegistry 分派协议实现并经 HarnessEvents.LLM_STREAM 开放洋葱中间件；零厂商特判。
 class ChatStreamRepositoryImpl(
