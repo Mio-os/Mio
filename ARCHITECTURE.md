@@ -44,7 +44,7 @@ flowchart LR
 ### 关键不变量
 
 1. **UI 共集原则**：任一客户端外壳均可连接任一平台节点（Android / Windows / macOS / Linux 云端），按该节点 `/api/v1/info` 上报的 `nodeCapabilities` 动态展示业务能力；外壳本机能力归 `shellCapabilities`，二者绝不混用。详见 [ADR-0002](docs/adr/0002-union-ui-and-dual-capability-tables.md)。
-2. **双核同协议与字节级存储互通**：Rust `mio-server-rs`（独立服务 / Tauri Sidecar / Android `mio-ffi` 直嵌）与 JVM `core:server`（独立 `:server` / Android `:mio_server` / 直连 `EmbeddedMioClient`）严格共用 `/api/v1/*` 协议、`enc:v1:` AES-256-GCM 密文格式与 5 库 Room v1 SQLite 结构。详见 [ADR-0001](docs/adr/0001-dual-kernel-shared-protocol.md)。
+2. **双核同协议与字节级存储互通**：Rust `mio-server-rs`（独立服务 / Tauri Sidecar / Android 主进程 `mio-ffi` 直嵌并支持同进程热开关局域网）与 JVM `core:server`（独立 `:server` / Android 主进程回退 `EmbeddedMioClient`）严格共用 `/api/v1/*` 协议、`enc:v1:` AES-256-GCM 密文格式与 5 库 Room v1 SQLite 结构。详见 [ADR-0001](docs/adr/0001-dual-kernel-shared-protocol.md)。
 3. **逻辑三层 × 配置二层**：组织维度为 `全局 → 工作区 (Workspace) → 会话 (Session)`，配置维度为 `全局配置 → 会话增量覆盖`。工作区（项目目录）与工作环境（独立容器工具链）严格解耦。详见 [docs/architecture/workspace-and-workenv.md](docs/architecture/workspace-and-workenv.md)。
 
 ## 2. 依赖方向红线（机械门禁保护）

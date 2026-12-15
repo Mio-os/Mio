@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+### Added
+- **Android 单进程默认主进程 Rust 与全量私有层收口**：
+  - **单进程架构收口**：Android 默认切至主进程直嵌 Rust（`libmio_ffi.so`，16KB ELF 对齐），平时监听 `127.0.0.1:0`，开启「允许局域网连接」时同进程热切 `0.0.0.0:<port>` 并协同 `MioDaemonService` 前台保活；下线旧 `:mio_server` 独立进程（移除 `MioServerProcessService` / `AndroidServerNodeAssembly`），补齐 `MioApp.onTrimMemory` 缓存与空闲 WebView 回收及虚拟副屏重启防泄漏释放；
+  - **DI 泄漏与后台守卫全收口**：全部 19 处 UI/导航 Koin 仓库直漏收口走 `MioApi`，守护后台广播接收器与 `JobService` 在 Rust 模式下严禁冷醒 JVM Room 争锁；
+  - **浏览器桥与视觉回灌闭环**：修复 Android WebView 浏览器桥 6 处契约缺陷（`"ready"` 状态、`snapshot` 正文提取、真实 `tabId`、`handoff`、截图参数/扩展名、`cookies`），并打通 `ToolResult.model_images`（`device_screenshot` / `browser_screenshot` / MCP 图像）自动回灌模型上下文；
+  - **备份与加密互通**：支持 Android 分离 `files/` + `databases/` 双向 ZIP v3 导入导出与并发快照无冲突，统一图像/视频配置走共享 Android Keystore `enc:v1:` 加密并水合 JVM `ComfyWorkflowStore`；
+  - **全协议语音与手机端原生能力桥接**：Rust 完整实现 11 种 TTS 协议（含 MiMo/Gemini/OpenAI 真流式 PCM）与 6 种 ASR 协议、手机端 `device_read_notifications` / `device_read_toast` / `device_adb_shell` 与 `via_adb`，并经 JNI 桥接 `AndroidMediaCodec`（EXIF 纠偏/缩放/HEIC 转码与 MP4 探测）、`WebGrabEngine`、`GoogleLensUploader` 与 `AlarmManager` 穿透 Doze 唤醒；
+  - **实时 `proot_ready`、特权文件桥、QuickJS Polyfill 与启动自维护**：容器装卸后 `/api/v1/info` 与 `sandboxReady` 实时刷新免重启；接通 Android 跨 UID 特权文件桥与默认执行轨（严格沙箱下 Fail-Closed 禁止绕过）；QuickJS 补齐 `atob`/`btoa`/`TextEncoder`/`TextDecoder`/`URL`/`URLSearchParams` 与 `mio.{backup,storage,debug,device}` / `mio.stats.storage` 系统桥；内核启动自动清扫孤儿上传附件并续跑未完成视频/ComfyUI 队列。
+
 ### Fixed
 - **桌面端工作环境对齐 ADR-0003 与跨端 Linux 容器管理**：
   - `WorkEnvSection` 彻底移除已废弃的「全局共享容器 / 宿主机原生终端」死开关，改按节点 `WorkEnvCapability.supportsContainer` 动态展示宿主机能力档案或完整 Linux 容器状态；

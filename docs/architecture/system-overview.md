@@ -12,8 +12,8 @@ Mio 采用 **双核同协议无头核 + 平台插头 + 三端全能力共集外�
 
 | 形态 | 运行内核 | 连接方式 | 核心入口 |
 |---|---|---|---|
-| **Android 本机（默认）** | JVM 嵌入式核（`core/*`） | 同进程直连 `MioApi` | [MioApi.kt](../../core/domain/src/main/java/com/mine/mio/core/domain/api/MioApi.kt) |
-| **Android 本机（Rust 独立服）** | Rust `mio-ffi`（`libmio_ffi.so`） | `:mio_server` 回环 `/api/v1/*` | [MioServerProcessService.kt](../../app/src/main/java/com/mine/mio/server/MioServerProcessService.kt) · [mio-ffi/src/lib.rs](../../core-rs/crates/mio-ffi/src/lib.rs) |
+| **Android 本机（默认 · 单进程直嵌 Rust）** | Rust `mio-ffi`（16KB 对齐 `libmio_ffi.so`） | 同进程回环 `127.0.0.1:0`（开放局域网时热切 `0.0.0.0:<port>` + `MioDaemonService` 保活，全插头零跨进程代理） | [LocalNodeServerControllerImpl.kt](../../app/src/main/java/com/mine/mio/server/LocalNodeServerControllerImpl.kt) · [mio-ffi/src/lib.rs](../../core-rs/crates/mio-ffi/src/lib.rs) |
+| **Android 本机（JVM 回退）** | JVM 嵌入式核（`core/*`） | 同进程直连 `MioApi`（切换引擎时经 `:restart` 洁净重启，已下线旧 `:mio_server` 独立子进程） | [MioApi.kt](../../core/domain/src/main/java/com/mine/mio/core/domain/api/MioApi.kt) |
 | **Desktop（Win / macOS / Linux）** | Rust `mio-server-rs` Sidecar | 本机回环 `/api/v1/*` + SSE | [desktop/src-tauri/src/lib.rs](../../desktop/src-tauri/src/lib.rs) · [httpMioClient.ts](../../desktop/src/api/httpMioClient.ts) |
 | **无头服务器 + 外置 Web UI** | Rust `mio-server-rs` / JVM `:server` | 同端口 `/api/v1/*` + 静态 `dist` | [mio-server/src/lib.rs](../../core-rs/crates/mio-server/src/lib.rs) |
 
