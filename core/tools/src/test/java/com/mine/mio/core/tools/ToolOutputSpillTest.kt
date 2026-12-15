@@ -43,7 +43,7 @@ class ToolOutputSpillTest {
             val spillStore = ToolOutputSpillStore(dir)
             val reveals = ToolRevealRegistry()
             val middleMarker = "MIDDLE_PAYLOAD_42"
-            val huge = "H".repeat(20_000) + middleMarker + "M".repeat(9_000) + "T".repeat(4_000)
+            val huge = "H".repeat(8_000) + middleMarker + "M".repeat(9_000) + "T".repeat(16_000)
             val hugeTool = FakeTool(
                 ToolDefinition("dump", "dump", JsonObject(emptyMap()), ToolSource.LOCAL),
                 huge,
@@ -62,8 +62,8 @@ class ToolOutputSpillTest {
                 callId = "call-1",
             )
             assertFalse(out.isError)
-            assertTrue(out.text.startsWith("H".repeat(20_000)))
-            assertTrue(out.text.endsWith("T".repeat(4_000)))
+            assertTrue(out.text.startsWith("H".repeat(8_000)))
+            assertTrue(out.text.endsWith("T".repeat(16_000)))
             assertFalse(out.text.contains(middleMarker))
             assertTrue(out.text.contains("完整输出已落盘"))
             assertTrue(ReadToolOutputTool.TOOL_NAME in reveals.revealed("sess-A"))
@@ -75,7 +75,7 @@ class ToolOutputSpillTest {
                 name = ReadToolOutputTool.TOOL_NAME,
                 arguments = buildJsonObject {
                     put("spill_id", JsonPrimitive(spillId))
-                    put("offset", 20_000)
+                    put("offset", 8_000)
                     put("limit", 100)
                 },
                 identity = TurnIdentity(sessionId = "sess-A"),

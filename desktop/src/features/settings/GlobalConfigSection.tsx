@@ -23,7 +23,7 @@ import { useNodeStore } from "@/store/nodeStore";
 import { usePageCacheStore } from "@/store/pageCacheStore";
 
 function normalizeGlobalConfig(cfg: SessionConfig): SessionConfig {
-  const pre = Math.round(cfg.compressPrecompactPercent ?? 50);
+  const pre = Math.round(cfg.compressPrecompactPercent ?? 55);
   const trig = Math.round(cfg.compressTriggerPercent ?? 75);
   return {
     ...cfg,
@@ -371,7 +371,7 @@ export function GlobalConfigSection() {
               min={0}
               max={90}
               step={5}
-              value={cfg.compressPrecompactPercent ?? 50}
+              value={cfg.compressPrecompactPercent ?? 55}
               onChange={(e) =>
                 updateField("compressPrecompactPercent", Number(e.target.value) || 0, 500)
               }

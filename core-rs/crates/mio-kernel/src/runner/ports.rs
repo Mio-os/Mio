@@ -2,7 +2,7 @@
 
 use super::flow_probes::{emit_context_source_probes, ContextProbeInput};
 use super::target::{
-    build_tool_image_message, latest_user_query, prune_step_tool_messages,
+    batch_mask_tool_messages, build_tool_image_message, latest_user_query,
     read_project_instructions, summarize_tool_args, truncate_event_preview,
 };
 use super::{encode_stats_json, now_epoch_ms, ActiveReplyState, TurnSpec};
@@ -474,7 +474,7 @@ impl AgentPorts for DbChatPorts {
                 }
             };
 
-            if !tool_result.is_error && call.name != "read_tool_output" {
+            if call.name != "read_tool_output" {
                 if let Some((_spill_id, notice)) =
                     self.tool_spills
                         .maybe_spill(&self.spec.session_id, &call.name, &tool_result.text)
@@ -681,7 +681,7 @@ impl AgentPorts for DbChatPorts {
         _step: u32,
         messages: &[PromptMessage],
     ) -> Result<Option<Vec<PromptMessage>>, AgentLoopError> {
-        Ok(prune_step_tool_messages(
+        Ok(batch_mask_tool_messages(
             self.model.context_tokens,
             &self.effective_config,
             messages,

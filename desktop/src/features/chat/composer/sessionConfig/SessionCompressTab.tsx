@@ -34,7 +34,7 @@ export function SessionCompressTab({ onStatus }: SessionCompressTabProps) {
   const effectiveCfg = resolveEffectiveSessionConfig(chat);
 
   const [compressModelId, setCompressModelId] = useState(effectiveCfg.compressModelId ?? "");
-  const [precompact, setPrecompact] = useState(effectiveCfg.compressPrecompactPercent ?? 50);
+  const [precompact, setPrecompact] = useState(effectiveCfg.compressPrecompactPercent ?? 55);
   const [trigger, setTrigger] = useState(effectiveCfg.compressTriggerPercent ?? 75);
   const [keep, setKeep] = useState(effectiveCfg.compressKeepPercent ?? 30);
   const [ratio, setRatio] = useState(effectiveCfg.compressRatio ?? 4);
@@ -44,7 +44,7 @@ export function SessionCompressTab({ onStatus }: SessionCompressTabProps) {
   // 点击顶部「跟随全局」或切换会话后同步表单数值
   useEffect(() => {
     setCompressModelId(effectiveCfg.compressModelId ?? "");
-    setPrecompact(effectiveCfg.compressPrecompactPercent ?? 50);
+    setPrecompact(effectiveCfg.compressPrecompactPercent ?? 55);
     setTrigger(effectiveCfg.compressTriggerPercent ?? 75);
     setKeep(effectiveCfg.compressKeepPercent ?? 30);
     setRatio(effectiveCfg.compressRatio ?? 4);

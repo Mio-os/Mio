@@ -116,7 +116,7 @@ class ToolOutputSpillAndPermissionHookTest {
             )
         }
         val dispatcher = ToolDispatcherImpl(
-            catalog = FakeCatalog(FakeTool(def("dump"), ToolResultContent("H".repeat(20_000) + "M".repeat(6_000) + "T".repeat(4_000)))),
+            catalog = FakeCatalog(FakeTool(def("dump"), ToolResultContent("H".repeat(8_000) + "M".repeat(10_000) + "T".repeat(16_000)))),
             hooks = registry.stepHookBus,
             spillStore = spillStore,
             revealRegistry = revealRegistry,

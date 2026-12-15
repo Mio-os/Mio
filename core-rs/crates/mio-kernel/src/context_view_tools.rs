@@ -3,6 +3,11 @@
 //! - `ToolOutputSpillStore`：单次工具输出超 16,000 字符自动落盘并返回首尾摘要 + `spill_id`；
 //! - `context_view` 组：`context_manage`、`context_export_file`；`session` 组：`read_tool_output`。
 
+use crate::tool_spills::ReadToolOutputTool;
+pub use crate::tool_spills::{
+    SpillSlice, ToolOutputSpillStore, SPILL_MAX_FILES_PER_SESSION, SPILL_MAX_TOTAL_BYTES,
+    SPILL_THRESHOLD_CHARS,
+};
 use async_trait::async_trait;
 use mio_db::MioDb;
 use mio_llm::ToolDefinition;
@@ -12,15 +17,9 @@ use mio_tools::{resolve_safe_path, Tool, ToolCallContext, ToolRegistry, ToolResu
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
-use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use uuid::Uuid;
 
-pub const SPILL_THRESHOLD_CHARS: usize = 16_000;
-const SPILL_HEAD_CHARS: usize = 4_000;
-const SPILL_TAIL_CHARS: usize = 2_000;
-const DEFAULT_READ_LIMIT: usize = 8_000;
-const MAX_READ_LIMIT: usize = 20_000;
+const COMPACTION_BREAKER_THRESHOLD: u32 = 3;
 const MAX_EXPORT_BYTES: usize = 4 * 1024 * 1024;
 
 // ── ContextViewStore ──────────────────────────────────────────────────────────
@@ -45,11 +44,34 @@ pub struct ContextViewState {
 #[derive(Clone, Default)]
 pub struct ContextViewStore {
     by_session: Arc<Mutex<HashMap<String, ContextViewState>>>,
+    compaction_failures: Arc<Mutex<HashMap<String, u32>>>,
 }
 
 impl ContextViewStore {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn is_compaction_breaker_open(&self, session_id: &str) -> bool {
+        self.compaction_failures
+            .lock()
+            .ok()
+            .and_then(|g| g.get(session_id).copied())
+            .unwrap_or(0)
+            >= COMPACTION_BREAKER_THRESHOLD
+    }
+
+    pub fn record_compaction_failure(&self, session_id: &str) -> u32 {
+        let mut guard = self.compaction_failures.lock().expect("compaction breaker lock poisoned");
+        let count = guard.entry(session_id.to_string()).or_insert(0);
+        *count = count.saturating_add(1);
+        *count
+    }
+
+    pub fn record_compaction_success(&self, session_id: &str) {
+        if let Ok(mut guard) = self.compaction_failures.lock() {
+            guard.remove(session_id);
+        }
     }
 
     pub fn get(&self, session_id: &str) -> ContextViewState {
@@ -74,6 +96,9 @@ impl ContextViewStore {
 
     pub fn clear_session(&self, session_id: &str) {
         if let Ok(mut guard) = self.by_session.lock() {
+            guard.remove(session_id);
+        }
+        if let Ok(mut guard) = self.compaction_failures.lock() {
             guard.remove(session_id);
         }
     }
@@ -137,100 +162,6 @@ impl ContextViewStore {
     }
 }
 
-// ── ToolOutputSpillStore ──────────────────────────────────────────────────────
-
-#[derive(Clone)]
-pub struct ToolOutputSpillStore {
-    root: PathBuf,
-}
-
-impl ToolOutputSpillStore {
-    pub fn open(data_dir: &Path) -> Self {
-        Self {
-            root: data_dir.join("tool_spills"),
-        }
-    }
-
-    /// 若文本超过阈值则落盘并返回 `(spill_id, 截断提示正文)`；未超阈返回 `None`。
-    pub fn maybe_spill(&self, session_id: &str, tool_name: &str, text: &str) -> Option<(String, String)> {
-        let total_chars = text.chars().count();
-        if total_chars <= SPILL_THRESHOLD_CHARS || session_id.trim().is_empty() {
-            return None;
-        }
-        let spill_id = format!("sp_{}", &Uuid::new_v4().simple().to_string()[..12]);
-        let dir = self.root.join(sanitize_seg(session_id));
-        fs::create_dir_all(&dir).ok()?;
-        fs::write(dir.join(format!("{spill_id}.txt")), text.as_bytes()).ok()?;
-
-        let head: String = text.chars().take(SPILL_HEAD_CHARS).collect();
-        let tail: String = text
-            .chars()
-            .skip(total_chars.saturating_sub(SPILL_TAIL_CHARS))
-            .collect();
-        let notice = format!(
-            "{head}\n\n... [工具 `{tool_name}` 输出共 {total_chars} 字符，已外置落盘 spill_id={spill_id}；可调用 `read_tool_output(spill_id=\"{spill_id}\", offset=..., limit=...)` 分段回查完整原文] ...\n\n{tail}"
-        );
-        Some((spill_id, notice))
-    }
-
-    pub fn read(
-        &self,
-        session_id: &str,
-        spill_id: &str,
-        offset_chars: usize,
-        limit_chars: usize,
-        tail_chars: Option<usize>,
-    ) -> Option<SpillSlice> {
-        let safe_sid = sanitize_seg(session_id);
-        let safe_id = sanitize_seg(spill_id);
-        let path = self.root.join(safe_sid).join(format!("{safe_id}.txt"));
-        let raw = fs::read_to_string(path).ok()?;
-        let chars: Vec<char> = raw.chars().collect();
-        let total_chars = chars.len();
-        let total_lines = raw.lines().count();
-        let (start, end) = if let Some(tail) = tail_chars {
-            let s = total_chars.saturating_sub(tail);
-            (s, total_chars)
-        } else {
-            let s = offset_chars.min(total_chars);
-            let e = (s + limit_chars).min(total_chars);
-            (s, e)
-        };
-        let content: String = chars[start..end].iter().collect();
-        Some(SpillSlice {
-            spill_id: spill_id.to_string(),
-            offset_chars: start,
-            returned_chars: end - start,
-            total_chars,
-            total_lines,
-            has_more: end < total_chars,
-            content,
-        })
-    }
-}
-
-pub struct SpillSlice {
-    pub spill_id: String,
-    pub offset_chars: usize,
-    pub returned_chars: usize,
-    pub total_chars: usize,
-    pub total_lines: usize,
-    pub has_more: bool,
-    pub content: String,
-}
-
-fn sanitize_seg(raw: &str) -> String {
-    raw.chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect()
-}
-
 pub fn register_context_view_and_spill_tools(
     registry: &mut ToolRegistry,
     db: MioDb,
@@ -243,86 +174,6 @@ pub fn register_context_view_and_spill_tools(
         views,
     }));
     registry.register(Arc::new(ContextExportFileTool { db }));
-}
-
-// ── read_tool_output（session 组）─────────────────────────────────────────────
-
-struct ReadToolOutputTool {
-    spills: ToolOutputSpillStore,
-}
-
-#[async_trait]
-impl Tool for ReadToolOutputTool {
-    fn name(&self) -> &str {
-        "read_tool_output"
-    }
-
-    fn access(&self) -> ToolAccess {
-        ToolAccess::Read
-    }
-
-    fn definition(&self) -> ToolDefinition {
-        ToolDefinition {
-            name: self.name().into(),
-            description: "按 spill_id 分段回查当前会话中因超长而被落盘外置的工具输出原文。支持 offset+limit 切片或 tail_chars 尾读。".into(),
-            input_schema: json!({
-                "type": "object",
-                "properties": {
-                    "spill_id": { "type": "string", "description": "截断提示里返回的 spill_id" },
-                    "offset": { "type": "integer", "description": "起始字符偏移（默认 0）" },
-                    "limit": { "type": "integer", "description": "返回字符上限（1..20000，默认 8000）" },
-                    "tail_chars": { "type": "integer", "description": "可选：直接读取末尾 N 字符（1..20000；设置后忽略 offset/limit）" }
-                },
-                "required": ["spill_id"]
-            }),
-        }
-    }
-
-    async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
-        let Some(spill_id) = args
-            .get("spill_id")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        else {
-            return ToolResult::err("❌ 缺少参数 spill_id。");
-        };
-        let offset = args.get("offset").and_then(Value::as_u64).unwrap_or(0) as usize;
-        let limit = args
-            .get("limit")
-            .and_then(Value::as_u64)
-            .unwrap_or(DEFAULT_READ_LIMIT as u64)
-            .clamp(1, MAX_READ_LIMIT as u64) as usize;
-        let tail = args
-            .get("tail_chars")
-            .and_then(Value::as_u64)
-            .map(|v| v.clamp(1, MAX_READ_LIMIT as u64) as usize);
-
-        let Some(slice) = self
-            .spills
-            .read(&ctx.session_id, spill_id, offset, limit, tail)
-        else {
-            return ToolResult::err(format!(
-                "❌ 未找到当前会话下的工具输出记录 '{spill_id}'（可能已被清理或不属于当前会话）。"
-            ));
-        };
-        let end = slice.offset_chars + slice.returned_chars;
-        let more = if slice.has_more {
-            format!(" | next_offset={end}")
-        } else {
-            String::new()
-        };
-        ToolResult::ok(format!(
-            "[spill_id={} | chars {}..{} / {} | lines={}{}]\n{}",
-            slice.spill_id,
-            slice.offset_chars,
-            end,
-            slice.total_chars,
-            slice.total_lines,
-            more,
-            slice.content
-        ))
-    }
 }
 
 // ── context_manage（context_view 组）──────────────────────────────────────────
@@ -703,4 +554,24 @@ fn collapsed_id_set(window: &[ChatMessage], view: &ContextViewState) -> HashSet<
         }
     }
     set
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compaction_breaker_opens_after_3_failures_and_resets_on_success() {
+        let store = ContextViewStore::new();
+        assert!(!store.is_compaction_breaker_open("s1"));
+        assert_eq!(store.record_compaction_failure("s1"), 1);
+        assert_eq!(store.record_compaction_failure("s1"), 2);
+        assert!(!store.is_compaction_breaker_open("s1"));
+        assert_eq!(store.record_compaction_failure("s1"), 3);
+        assert!(store.is_compaction_breaker_open("s1"));
+        assert!(!store.is_compaction_breaker_open("s2"));
+
+        store.record_compaction_success("s1");
+        assert!(!store.is_compaction_breaker_open("s1"));
+    }
 }

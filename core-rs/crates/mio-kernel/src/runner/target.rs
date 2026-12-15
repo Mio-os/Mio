@@ -9,7 +9,10 @@ use mio_prompt::PipelineCard;
 use serde_json::json;
 use std::path::Path;
 
-const MAX_PROJECT_INSTRUCTIONS_BYTES: usize = 16 * 1024;
+const MAX_PROJECT_INSTRUCTIONS_BYTES: usize = 48 * 1024;
+/// L2 批量观察遮蔽最小累积新工具输出阈值（字符），避免越线后每步微改历史击穿 KV-Cache。
+const L2_BATCH_MASK_MIN_CHARS: usize = 16_000;
+const L2_MASK_MARKER: &str = "[批量观察遮蔽：原工具输出已折叠]";
 
 pub(super) struct ResolvedTurnTarget {
     pub assistant_id: String,
@@ -255,37 +258,76 @@ pub(super) fn extract_output_artifacts(parts: &[ChatMessagePart]) -> serde_json:
     serde_json::Value::Array(out)
 }
 
-/// 步间工具输出超预算瘦身（保留尾部最近 4 条消息，裁剪更早 >2000 字符的工具结果）。
-pub(super) fn prune_step_tool_messages(
+/// L2 批量观察遮蔽（KV-Cache 友好）：平时严格 Append-Only 绝不改历史；
+/// 仅当估算 Token 跨过有效窗口 `min(context_tokens, 400K)` 的 L2 线（默认 55%）且待遮蔽早期工具输出累积够批（≥16K 字符，或已逼近 L3 75% 线）时，
+/// 一次性批量折叠早期（除尾部最近 4 条外）超 2000 字符的工具输出，保证 KV-Cache 只重建一次。
+pub(super) fn batch_mask_tool_messages(
     context_tokens: i32,
     effective_config: &serde_json::Value,
     messages: &[mio_llm::PromptMessage],
 ) -> Option<Vec<mio_llm::PromptMessage>> {
-    if context_tokens <= 0 || messages.len() <= 6 {
+    if messages.len() <= 6 {
         return None;
     }
+    let raw_window = if context_tokens > 0 {
+        context_tokens
+    } else {
+        mio_prompt::FALLBACK_CONTEXT_WINDOW_TOKENS
+    };
+    let eff_window = mio_prompt::effective_context_window(raw_window) as usize;
+    if eff_window == 0 {
+        return None;
+    }
+    let precompact_pct = effective_config
+        .get("compressPrecompactPercent")
+        .and_then(|v| v.as_i64())
+        .unwrap_or(55)
+        .clamp(0, 90) as usize;
     let trigger_pct = effective_config
         .get("compressTriggerPercent")
         .and_then(|v| v.as_i64())
         .unwrap_or(75)
-        .clamp(30, 95) as usize;
+        .clamp(0, 95) as usize;
+    let l2_pct = if precompact_pct > 0 {
+        precompact_pct
+    } else if trigger_pct > 0 {
+        trigger_pct
+    } else {
+        return None;
+    };
     let est_tokens: usize = messages
         .iter()
         .map(|m| m.texts.iter().map(|t| t.len() / 3 + 4).sum::<usize>())
         .sum();
-    let budget_limit = (context_tokens as usize).saturating_mul(trigger_pct) / 100;
-    if est_tokens < budget_limit {
+    let l2_limit = eff_window.saturating_mul(l2_pct) / 100;
+    if est_tokens < l2_limit {
         return None;
     }
+    let l3_limit = if trigger_pct > 0 {
+        eff_window.saturating_mul(trigger_pct) / 100
+    } else {
+        usize::MAX
+    };
     let prune_end = messages.len().saturating_sub(4);
+    let maskable_chars: usize = messages[..prune_end]
+        .iter()
+        .filter(|m| m.role == "tool")
+        .flat_map(|m| m.texts.iter())
+        .filter(|t| !t.contains(L2_MASK_MARKER) && t.chars().count() > 2_000)
+        .map(|t| t.chars().count())
+        .sum();
+    if maskable_chars == 0 || (maskable_chars < L2_BATCH_MASK_MIN_CHARS && est_tokens < l3_limit) {
+        return None;
+    }
     let mut next = messages.to_vec();
     let mut changed = false;
     for msg in &mut next[..prune_end] {
         if msg.role == "tool" {
             for t in &mut msg.texts {
-                if t.chars().count() > 2_000 {
+                if !t.contains(L2_MASK_MARKER) && t.chars().count() > 2_000 {
                     let head: String = t.chars().take(320).collect();
-                    *t = format!("{head}\n...[步间上下文瘦身：原工具输出已裁剪]");
+                    let orig_len = t.chars().count();
+                    *t = format!("{head}\n...{L2_MASK_MARKER}（原 {orig_len} 字符）");
                     changed = true;
                 }
             }

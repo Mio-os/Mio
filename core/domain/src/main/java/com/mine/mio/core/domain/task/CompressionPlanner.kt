@@ -24,8 +24,15 @@ data class CompressConfig(
 // 折叠规划器：纯函数，历史 + 预算 → 折叠边界；所有门禁收在 decide 一处
 object CompressionPlanner {
 
+    // 有效上下文防腐软顶（400K tokens）：基于 Context Rot / RULER / NoLiMa 实证，
+    // 标称 1M+ 窗口在 400K 后注意力退化，统一以 min(window, 400K) 作为 L2/L3 触发分母。
+    const val EFFECTIVE_CONTEXT_CEILING_TOKENS = 400_000
+
+    fun effectiveWindowTokens(windowTokens: Int): Int =
+        if (windowTokens <= 0) 0 else minOf(windowTokens, EFFECTIVE_CONTEXT_CEILING_TOKENS)
+
     // 值 × 百分比 / 100，乘法在前避免整除丢精度
-    fun rulerTokens(value: Int, percent: Int): Int = value * percent / 100
+    fun rulerTokens(value: Int, percent: Int): Int = (value.toLong() * percent.toLong() / 100L).toInt()
 
     // 一次判定：chain = 完整链，函数自己找折叠缝；budgetTokens = CompressionBudget.historyTokens 的结果；
     // pinnedMessageIds = 被无损上下文视图钉选保护的消息 ID（折叠边界收缩至首个钉选消息之前，不吞掉关键约束）。
@@ -39,7 +46,8 @@ object CompressionPlanner {
         if (config.modelId.isBlank()) return Decision.Skip(SkipReason.ModelNotConfigured)
         if (config.windowTokens <= 0) return Decision.Skip(SkipReason.WindowNotConfigured)
 
-        val line = rulerTokens(config.windowTokens, config.triggerPercent)
+        val effectiveWindow = effectiveWindowTokens(config.windowTokens)
+        val line = rulerTokens(effectiveWindow, config.triggerPercent)
         if (trigger == Trigger.Auto) {
             if (config.triggerPercent <= 0) return Decision.Skip(SkipReason.AutoOff)
             if (budgetTokens <= line) return Decision.Skip(SkipReason.BelowThreshold)

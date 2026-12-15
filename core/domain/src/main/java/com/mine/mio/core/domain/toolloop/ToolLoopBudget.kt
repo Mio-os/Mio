@@ -30,10 +30,12 @@ object ToolLoopBudget {
     fun estimateFallback(messages: List<PromptMessage>, toolDefsChars: Int): Int =
         (messages.sumOf(::promptChars) + toolDefsChars) / CHARS_PER_TOKEN + GUARD_TOKENS
 
-    fun triggerLine(windowTokens: Int): Int = (windowTokens * TRIGGER_RATIO).toInt()
+    fun triggerLine(windowTokens: Int): Int =
+        (com.mine.mio.core.domain.task.CompressionPlanner.effectiveWindowTokens(windowTokens) * TRIGGER_RATIO).toInt()
 
     // 压缩后尾部逐字保留的 token 预算
-    fun retainTokens(windowTokens: Int): Int = (windowTokens * RETAIN_RATIO).toInt()
+    fun retainTokens(windowTokens: Int): Int =
+        (com.mine.mio.core.domain.task.CompressionPlanner.effectiveWindowTokens(windowTokens) * RETAIN_RATIO).toInt()
 
     // 单条消息 token 估算（与兜底同一把尺子）
     fun messageTokens(m: PromptMessage): Int = promptChars(m) / CHARS_PER_TOKEN

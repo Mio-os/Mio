@@ -12,8 +12,9 @@ pub use builtin_presets::{
     builtin_seed_presets, create_default_builtin_preset, create_memory_preset, create_zcode_preset,
 };
 pub use compression::{
-    ChainWindow, CompressConfig, CompressDecision, CompressTrigger, CompressionBudget,
-    CompressionPlanner, FoldPlan, SkipReason,
+    effective_context_window, ChainWindow, CompressConfig, CompressDecision, CompressTrigger,
+    CompressionBudget, CompressionPlanner, FoldPlan, SkipReason, COMPRESS_CHUNK_MAX_MESSAGES,
+    EFFECTIVE_CONTEXT_CEILING_TOKENS, FALLBACK_CONTEXT_WINDOW_TOKENS,
 };
 pub use macro_engine::{MacroChatMessage, MacroContext, MacroEngine};
 pub use preset::{
@@ -255,6 +256,37 @@ mod tests {
         assert!(CompressionBudget::is_usage_stale_after_summary(
             &post_chain,
             &post_chain[1]
+        ));
+    }
+
+    #[test]
+    fn effective_context_ceiling_caps_1m_models_at_400k_and_preserves_smaller_windows() {
+        assert_eq!(effective_context_window(0), 0);
+        assert_eq!(effective_context_window(128_000), 128_000);
+        assert_eq!(effective_context_window(200_000), 200_000);
+        assert_eq!(effective_context_window(1_000_000), EFFECTIVE_CONTEXT_CEILING_TOKENS);
+
+        let chain: Vec<ChatMessage> = (0..10)
+            .map(|i| {
+                let role = if i % 2 == 0 { ChatRole::User } else { ChatRole::Assistant };
+                make_msg(&format!("m{i}"), role, &"字".repeat(400), (i as i64 + 1) * 100)
+            })
+            .collect();
+        let cfg = CompressConfig {
+            model_id: "m-1m".into(),
+            window_tokens: 1_000_000,
+            trigger_percent: 75,
+            keep_percent: 20,
+            ratio: 4,
+        };
+        // 1M 窗口按 400K 有效软顶计算，75% 触发线 = 300_000（而非 750_000）
+        assert!(matches!(
+            CompressionPlanner::decide(&chain, &cfg, CompressTrigger::Auto, 300_000, &HashSet::new()),
+            CompressDecision::Skip(SkipReason::BelowThreshold)
+        ));
+        assert!(matches!(
+            CompressionPlanner::decide(&chain, &cfg, CompressTrigger::Auto, 300_001, &HashSet::new()),
+            CompressDecision::Compress(_)
         ));
     }
 }

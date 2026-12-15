@@ -71,7 +71,7 @@ class ContextBudgetImpl(
         // 自动档前置快速判定：未配/未开/未越触顶线直接跳过，绝不阻塞前台，也不打扰后台正在跑的预压缩。
         if (trigger == Trigger.Auto) {
             val budget = CompressionBudget.historyTokens(chain, pendingInput)
-            val line = CompressionPlanner.rulerTokens(config.windowTokens, config.triggerPercent)
+            val line = CompressionPlanner.rulerTokens(CompressionPlanner.effectiveWindowTokens(config.windowTokens), config.triggerPercent)
             if (config.modelId.isBlank()) return BudgetOutcome.Skipped(SkipReason.ModelNotConfigured)
             if (config.windowTokens <= 0) return BudgetOutcome.Skipped(SkipReason.WindowNotConfigured)
             if (config.triggerPercent <= 0) return BudgetOutcome.Skipped(SkipReason.AutoOff)
@@ -158,7 +158,7 @@ class ContextBudgetImpl(
                         return waited.copy(chain = if (latest.isNotEmpty()) latest else waited.chain)
                     }
                     val newBudget = CompressionBudget.historyTokens(activeChain, pendingInput)
-                    val line = CompressionPlanner.rulerTokens(config.windowTokens, config.triggerPercent)
+                    val line = CompressionPlanner.rulerTokens(CompressionPlanner.effectiveWindowTokens(config.windowTokens), config.triggerPercent)
                     if (newBudget <= line) {
                         return waited.copy(chain = if (latest.isNotEmpty()) latest else waited.chain)
                     }

@@ -15,8 +15,8 @@ object TaskDefinitions {
     // 并行块数上限
     const val COMPRESS_CONCURRENCY = 4
 
-    // 压缩整体超时；超时 = 失败降级放行（不落摘要、原历史照常发送）
-    const val COMPRESS_TIMEOUT_MS = 60_000L
+    // 压缩整体超时（120s，对齐 docs/specs/agent-limits.md）；超时 = 失败降级放行（不落摘要、原历史照常发送）
+    const val COMPRESS_TIMEOUT_MS = 120_000L
 
     // 模板占位符：摘要目标 token（直接子串替换，非宏）
     const val PLACEHOLDER_TARGET_TOKENS = "{{target_tokens}}"

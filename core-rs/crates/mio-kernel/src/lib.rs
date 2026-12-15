@@ -33,6 +33,7 @@ pub mod r2_media;
 pub mod runner;
 pub mod schedule_tools;
 pub mod subagent;
+pub mod tool_spills;
 pub mod unified_skills;
 pub mod video_vercel_tools;
 pub mod workspace_hooks;

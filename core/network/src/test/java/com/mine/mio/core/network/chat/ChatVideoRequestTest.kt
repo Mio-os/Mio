@@ -118,4 +118,23 @@ class ChatVideoRequestTest {
         val imagesAllowed = req.copy(inputModalities = setOf(Modality.IMAGE))
         assertEquals(messages.last().images, imagesAllowed.withImageCapability().messages.last().images)
     }
+
+    @Test
+    fun `historical image eviction retains current turn and latest 6 historical images`() {
+        val history = (0 until 9).flatMap { i ->
+            listOf(
+                PromptMessage("user", listOf("turn $i"), images = listOf(PromptImage("file:///h_$i.png"))),
+                PromptMessage("assistant", listOf("ack $i")),
+            )
+        } + PromptMessage(
+            "user",
+            listOf("current"),
+            images = listOf(PromptImage("file:///c1.png"), PromptImage("file:///c2.png")),
+        )
+        val evicted = history.evictHistoricalImages()
+        assertEquals(2, evicted.last().images.size)
+        val keptHist = evicted.dropLast(1).flatMap { it.images }.map { it.url }
+        assertEquals((3 until 9).map { "file:///h_$it.png" }, keptHist)
+        assertTrue(evicted.first().texts.any { it.contains("历史图片已卸载") })
+    }
 }

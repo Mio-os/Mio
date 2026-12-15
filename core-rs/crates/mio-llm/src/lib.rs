@@ -26,6 +26,7 @@ pub use types::{
     BlockKind, ChatStreamEvent, ChatStreamRequest, LlmError, NativeBlock, PromptImage,
     PromptMessage, PromptVideo, ReportedTokens, TokenUsage, ToolCall, ToolDefinition,
 };
+pub use util::{evict_historical_images, MAX_HISTORICAL_IMAGES};
 pub use wire_trace::{
     is_textual_content_type, mask_sensitive_url, HttpWireTrace, SharedWireTrace, WireLogObserver,
 };
@@ -674,5 +675,36 @@ data: {"type":"message_stop"}
             events.last(),
             Some(ChatStreamEvent::Done { paused: true, .. })
         ));
+    }
+
+    #[test]
+    fn evict_historical_images_keeps_current_turn_and_latest_6_historical() {
+        let mut msgs = Vec::new();
+        for i in 0..10 {
+            let mut m = PromptMessage::text("user", format!("turn {i}"));
+            m.images.push(PromptImage {
+                url: format!("file:///shot_{i}.png"),
+                mime_type: Some("image/png".into()),
+                base64_data: None,
+            });
+            msgs.push(m);
+            msgs.push(PromptMessage::text("assistant", format!("ack {i}")));
+        }
+        // 最新一条 user 消息含 2 张当前轮图片（应无条件全保留）
+        let mut cur = PromptMessage::text("user", "current");
+        cur.images.push(PromptImage { url: "file:///cur_1.png".into(), mime_type: None, base64_data: None });
+        cur.images.push(PromptImage { url: "file:///cur_2.png".into(), mime_type: None, base64_data: None });
+        msgs.push(cur);
+
+        let out = evict_historical_images(&msgs, MAX_HISTORICAL_IMAGES);
+        assert_eq!(out.last().unwrap().images.len(), 2, "current turn images preserved");
+        let hist_kept: Vec<&str> = out[..out.len() - 1]
+            .iter()
+            .flat_map(|m| m.images.iter().map(|i| i.url.as_str()))
+            .collect();
+        assert_eq!(hist_kept.len(), MAX_HISTORICAL_IMAGES);
+        assert_eq!(hist_kept[0], "file:///shot_4.png");
+        assert_eq!(hist_kept[5], "file:///shot_9.png");
+        assert!(out[0].texts.iter().any(|t| t.contains("历史图片已卸载")));
     }
 }
