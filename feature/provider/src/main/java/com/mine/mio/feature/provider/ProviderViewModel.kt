@@ -3,11 +3,13 @@ package com.mine.mio.feature.provider
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.mio.core.model.Provider
+import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.domain.repository.ProviderRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
@@ -33,7 +35,12 @@ class ProviderViewModel(private val providerRepo: ProviderRepository) : ViewMode
     init {
         // Room 回流驱动内存序；拖拽中/写库中忽略回流，等待终序确认（若发生增删则直接放行）。
         viewModelScope.launch {
-            providerRepo.providers.collect { incoming ->
+            providerRepo.providers
+                .catch { err ->
+                    MineLog.w("ProviderViewModel", "拉取提供商列表失败: ${err.message}")
+                    if (_providers.value == null) _providers.value = emptyList()
+                }
+                .collect { incoming ->
                 if (dragging || pendingReorders > 0) return@collect
                 val expected = pendingOrder
                 if (expected != null) {

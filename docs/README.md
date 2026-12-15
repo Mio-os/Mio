@@ -35,6 +35,7 @@
 - [ADR 总索引（0001–0006）](adr/README.md)
 
 ### 工程与治理指南（`docs/guides/`）
+- [标准开发与质量工程手册](guides/engineering-standards.md)
 - [架构边界与存储规则](guides/architecture-rules.md)
 - [UI 开发规范](guides/ui-rules.md)
 - [构建、门禁与运维手册](guides/ops-and-build.md)

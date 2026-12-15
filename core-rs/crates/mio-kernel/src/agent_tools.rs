@@ -13,6 +13,7 @@ use mio_model::{
 };
 use mio_session::SessionTraceStore;
 use mio_tools::{Tool, ToolCallContext, ToolRegistry, ToolResult};
+use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
 
@@ -47,6 +48,24 @@ pub fn register_agent_and_session_tools(
 }
 
 // ── agent 组（4 件）───────────────────────────────────────────────────────────
+
+#[derive(Debug, Deserialize)]
+struct AgentRunArgs {
+    #[serde(default)]
+    task: String,
+    #[serde(default)]
+    title: Option<String>,
+    #[serde(default)]
+    model_id: Option<String>,
+    #[serde(default)]
+    require_result: bool,
+    #[serde(default)]
+    permission_mode: Option<String>,
+    #[serde(default)]
+    isolation: Option<String>,
+    #[serde(default)]
+    max_steps: Option<Value>,
+}
 
 struct AgentRunTool {
     upgrade_kernel: KernelUpgrader,
@@ -97,44 +116,24 @@ impl Tool for AgentRunTool {
         if ctx.session_id.trim().is_empty() {
             return ToolResult::err("❌ 子代理缺少会话上下文。");
         }
-        let Some(task) = args
-            .get("task")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        else {
-            return ToolResult::err("❌ 子代理任务为空（task 必填）。");
+        let parsed: AgentRunArgs = match serde_json::from_value(Value::Object(args.clone())) {
+            Ok(v) => v,
+            Err(e) => return ToolResult::err(format!("❌ agent_run 参数格式错误：{e}")),
         };
-        let title = args
-            .get("title")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(ToOwned::to_owned)
-            .unwrap_or_else(|| task.chars().take(24).collect());
-        let model_id = args
-            .get("model_id")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(ToOwned::to_owned);
-        let require_result = args
-            .get("require_result")
-            .and_then(Value::as_bool)
-            .unwrap_or(false);
-        let permission_mode = args
-            .get("permission_mode")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(ToOwned::to_owned);
-        let isolation = args
-            .get("isolation")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(ToOwned::to_owned);
-        let max_steps = match args.get("max_steps") {
+        let task = parsed.task.trim();
+        if task.is_empty() {
+            return ToolResult::err("❌ 子代理任务为空（task 必填）。");
+        }
+        let non_empty = |opt: Option<String>| {
+            opt.map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+        };
+        let title = non_empty(parsed.title).unwrap_or_else(|| task.chars().take(24).collect());
+        let model_id = non_empty(parsed.model_id);
+        let require_result = parsed.require_result;
+        let permission_mode = non_empty(parsed.permission_mode);
+        let isolation = non_empty(parsed.isolation);
+        let max_steps = match parsed.max_steps {
             None | Some(Value::Null) => None,
             Some(v) => match v.as_u64() {
                 Some(n) if n >= 1 => Some(n.min(u32::MAX as u64) as u32),

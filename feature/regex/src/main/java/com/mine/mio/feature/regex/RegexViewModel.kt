@@ -7,11 +7,13 @@ import com.mine.mio.core.domain.repository.RegexGroupRepository
 import com.mine.mio.core.domain.repository.RegexRepository
 import com.mine.mio.core.model.RegexScope
 import com.mine.mio.core.model.RegexScript
+import com.mine.mio.core.model.log.MineLog
 import java.util.UUID
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
@@ -41,7 +43,12 @@ class RegexViewModel(
                 own.ownerAssistantId != null -> regexRepo.observeByOwner(own.ownerAssistantId)
                 else -> regexRepo.globalScripts
             }
-            source.map { it to levelOf(own) }
+            source
+                .catch { err ->
+                    MineLog.w("RegexViewModel", "加载显示正则流失败: ${err.message}")
+                    emit(emptyList())
+                }
+                .map { it to levelOf(own) }
         },
         groupName,
     ) { (scripts, level), name ->

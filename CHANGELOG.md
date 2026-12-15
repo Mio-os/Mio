@@ -5,6 +5,12 @@
 ## [Unreleased]
 
 ### Added
+- **永久《标准开发与质量工程手册》与全套大厂级物理防呆约束体系**：
+  - **永久标准手册与自动路由**：新增权威手册 [docs/guides/engineering-standards.md](docs/guides/engineering-standards.md)（登记进 `docs/INDEX.json`、`docs/README.md` 与每次会话自动加载的 `CLAUDE.md`），固化 Poka-Yoke 防呆原则、跨端改动 SOP、测试金字塔、Bug 闭环飞轮与发包纪律；
+  - **本地 Git `pre-commit` 物理卡口与防旧包硬拦截**：落地 [tools/git-hooks/pre-commit](tools/git-hooks/pre-commit) + [tools/pre_commit_check.py](tools/pre_commit_check.py)（绑定 `core.hooksPath`），每次提交自动秒级跑 `docGate`/`contractGate`/`hygieneGate`、暂存文件行数红线、敏感目录拦截与桌面 18 项门禁；升级 [build-portable.ps1](desktop/scripts/build-portable.ps1) 与 [build-android-so.ps1](core-rs/scripts/build-android-so.ps1)，拒绝静默打入过期旧二进制、自动写入 `build-stamp.json` 并硬拦截 16KB ELF 对齐退化；
+  - **字段级 DTO + 列级 SQLite 黄金契约**：新增 [docs/specs/sqlite_columns_golden.json](docs/specs/sqlite_columns_golden.json) 与 [tools/schema_contract_gate.py](tools/schema_contract_gate.py)，将 `contractGate` 升级至 7 大核心 DTO 共 99 字段三端对账 + 3 库 26 表 238 列（列名/类型/`NOT NULL`/主键）Room `1.json` ↔ Rust DDL 真 SQLite 校验；
+  - **类型级防呆与 `ViewModel` 防死等护栏**：`browser_session` / `agent_run` / `workenv_shell` 入参全部改为编译期强类型反序列化（彻底杜绝假参数），`hygieneGate` 新增 `H4` 拦住 Android `ViewModel` 裸 `combine` 拖死骨架屏，并补齐 `RegexViewModel` / `ProviderViewModel` 流异常兜底；
+  - **属性模糊测试（PBT）+ 黄金快照 + 零 Mock 业务真链测试**：新增 1,400 轮固定种子 PBT（脏配置 `null` 归一化、路径防穿越围栏、Spill UTF-8/LRU、历史旧图逐出）、实时 `PRAGMA table_info` 黄金快照测试、父会话 `FULL` 权限派发子代理真实写文件零死锁 E2E，以及 [DualCoreSqlitePingPongTest.kt](core/database/src/jvmTest/kotlin/com/mine/mio/core/database/DualCoreSqlitePingPongTest.kt)（真 Rust ↔ 真 Kotlin Room 双向读写同一份 `mio.db` 互认测试）。
 - **防细节回归工程护栏体系（单源契约 + 反静默吞错卫生门禁 + 零 Mock 跨端真载荷互测）**：
   - **扩展 `contractGate`**：在 [docs/specs/contracts.json](docs/specs/contracts.json) 新增 `agentLimits`（13 项跨 Rust/Kotlin/Desktop 单源限值常量）与 `sqliteTables`（`mio.db` 19 表、`knowledge.db` 4 表、`memory.db` 3 表 Rust DDL ↔ Kotlin Room `@Entity` 逐表对账）；
   - **新增 `hygieneGate`（`tools/hygiene_gate.py` + Gradle `hygieneGate` + 桌面端第 18 项 `silentCatchLeaks`）**：机械封杀 Kotlin 无 `.onFailure` 的 `runCatching.onSuccess` 吞错、空 `catch` 块、桌面 `api/`/`store/` 裸空 `catch` 及 Rust 核心 crate `.stderr(Stdio::null())`，并当场清零扫出的 13 处隐患（含补齐 `mio-tools/src/mcp.rs` MCP Stdio 4 KiB 尾部 `stderr` 诊断与 `RegexDialogs`/`LocalTools*ViewModel`/`SelectionWriter` 失败日志）；

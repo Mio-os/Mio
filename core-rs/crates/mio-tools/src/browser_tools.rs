@@ -13,6 +13,7 @@ use crate::web_grab::{apply_script_filter, apply_slice, html_to_markdown, html_t
 use async_trait::async_trait;
 use mio_llm::ToolDefinition;
 use mio_model::ToolAccess;
+use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
 
@@ -33,6 +34,18 @@ pub fn register_browser_tools(
 
 fn opt_tab(args: &Map<String, Value>) -> Option<&str> {
     arg_str(args, "tab_id")
+}
+
+#[derive(Debug, Deserialize)]
+struct BrowserSessionArgs {
+    #[serde(default)]
+    action: String,
+    #[serde(default)]
+    url: Option<String>,
+    #[serde(default)]
+    desktop: Option<bool>,
+    #[serde(default)]
+    reveal: bool,
 }
 
 // 1. browser_session
@@ -62,8 +75,13 @@ impl Tool for BrowserSessionTool {
         }
     }
     async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
-        match arg_str(args, "action") {
-            Some("status") => match self.0.session_status().await {
+        let parsed: BrowserSessionArgs = match serde_json::from_value(Value::Object(args.clone())) {
+            Ok(v) => v,
+            Err(e) => return ToolResult::err(format!("browser_session 参数格式错误：{e}")),
+        };
+        let url = parsed.url.as_deref().map(str::trim).filter(|s| !s.is_empty());
+        match parsed.action.trim() {
+            "status" => match self.0.session_status().await {
                 Ok(st) => ToolResult::ok(
                     serde_json::to_string_pretty(&json!({
                         "status": if st.running { "ready" } else { "stopped" },
@@ -78,14 +96,12 @@ impl Tool for BrowserSessionTool {
                 ),
                 Err(e) => ToolResult::err(e),
             },
-            Some("start") => {
-                let desktop = args.get("desktop").and_then(Value::as_bool);
-                let reveal = arg_bool(args, "reveal");
-                match self.0.start_session(arg_str(args, "url"), desktop, reveal).await {
+            "start" => {
+                match self.0.start_session(url, parsed.desktop, parsed.reveal).await {
                     Ok(tab) => ToolResult::ok(
                         serde_json::to_string_pretty(&json!({
                             "status": "started",
-                            "visible": reveal,
+                            "visible": parsed.reveal,
                             "tab": tab,
                         }))
                         .unwrap_or_default(),
@@ -93,7 +109,7 @@ impl Tool for BrowserSessionTool {
                     Err(e) => ToolResult::err(e),
                 }
             }
-            Some("close") => match self.0.close_session().await {
+            "close" => match self.0.close_session().await {
                 Ok(msg) => ToolResult::ok(msg),
                 Err(e) => ToolResult::err(e),
             },
