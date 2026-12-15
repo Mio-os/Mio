@@ -14,8 +14,9 @@ use mio_model::{
     CompressResponseDto, ModelInfo, ModelType, ServerEvent,
 };
 use mio_prompt::{
-    CompressConfig, CompressDecision, CompressTrigger, CompressionBudget, CompressionPlanner,
-    FoldPlan, SkipReason,
+    effective_context_window, CompressConfig, CompressDecision, CompressTrigger, CompressionBudget,
+    CompressionPlanner, FoldPlan, SkipReason, COMPRESS_CHUNK_MAX_MESSAGES,
+    FALLBACK_CONTEXT_WINDOW_TOKENS,
 };
 use mio_session::{FlowMeta, FlowTelemetryHub};
 use std::collections::{BTreeMap, HashSet};
@@ -24,8 +25,7 @@ use tokio::sync::broadcast;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-const COMPRESS_TIMEOUT: Duration = Duration::from_secs(60);
-const COMPRESS_CHUNK_MAX_MESSAGES: usize = 256;
+const COMPRESS_TIMEOUT: Duration = Duration::from_secs(120);
 const DEFAULT_LOCALE: &str = "zh-CN";
 
 const COMPRESS_PROMPT_TEMPLATE: &str = r#"你是一个对话历史压缩器。把接下来提供的「待压缩对话历史」写成一份简洁的摘要，它将取代这段历史，作为已经发生过的事实供后续对话继续使用。
@@ -153,23 +153,21 @@ pub async fn compress_session(
                 .map(|m| {
                     if m.context_tokens > 0 {
                         m.context_tokens
-                    } else if trigger == CompressTrigger::Manual {
-                        128_000
                     } else {
-                        0
+                        FALLBACK_CONTEXT_WINDOW_TOKENS
                     }
                 })
                 .unwrap_or(0);
-            let precompact_percent = read_percent(&eff, "compressPrecompactPercent", 60);
+            let precompact_percent = read_percent(&eff, "compressPrecompactPercent", 55).clamp(0, 90);
             let cfg = CompressConfig {
                 model_id: compress_model
                     .as_ref()
                     .map(|m| m.id.clone())
                     .unwrap_or_default(),
                 window_tokens,
-                trigger_percent: read_percent(&eff, "compressTriggerPercent", 75),
-                keep_percent: read_percent(&eff, "compressKeepPercent", 30),
-                ratio: read_ratio(&eff, "compressRatio", 4),
+                trigger_percent: read_percent(&eff, "compressTriggerPercent", 75).clamp(0, 95),
+                keep_percent: read_percent(&eff, "compressKeepPercent", 30).clamp(5, 90),
+                ratio: read_ratio(&eff, "compressRatio", 4).clamp(2, 100),
             };
             Ok((
                 timeline.messages,
@@ -189,15 +187,16 @@ pub async fn compress_session(
     let pinned_ids: HashSet<String> = view_state.pinned_ids.iter().cloned().collect();
     let projected = deps.context_views.project(session_id, &messages);
 
-    // 预压缩裁剪：若启用了 precompact 百分比（且小于 trigger），优先无损裁剪早期冗长工具输出
+    // L2 批量观察遮蔽（对应「预压缩」）：按有效窗口 min(model_window, 400K) 判定，零 LLM 成本
     let mut pruned_calls: i32 = 0;
     let mut precompact_freed: i32 = 0;
     let mut effective_messages = projected;
     let initial_tokens = CompressionBudget::history_tokens(&effective_messages, "");
-    if cfg.window_tokens > 0
+    let effective_window = effective_context_window(cfg.window_tokens);
+    if effective_window > 0
         && precompact_percent > 0
         && (trigger == CompressTrigger::Manual
-            || initial_tokens as i64 * 100 >= cfg.window_tokens as i64 * precompact_percent as i64)
+            || initial_tokens as i64 * 100 >= effective_window as i64 * precompact_percent as i64)
     {
         let (calls, freed) = precompact_prune_tool_outputs(
             deps.context_views,
@@ -238,6 +237,21 @@ pub async fn compress_session(
         }
         CompressDecision::Compress(p) => p,
     };
+
+    if trigger == CompressTrigger::Auto && deps.context_views.is_compaction_breaker_open(session_id) {
+        return Ok(CompressResponseDto {
+            outcome: if pruned_calls > 0 {
+                "PRUNED".to_string()
+            } else {
+                "SKIPPED".to_string()
+            },
+            folded_count: 0,
+            reason: Some("CircuitOpen".to_string()),
+            chain: messages,
+            pruned_calls,
+            freed_tokens: precompact_freed,
+        });
+    }
 
     let (Some(model), Some(provider)) = (compress_model_opt, compress_provider_opt) else {
         return Ok(CompressResponseDto {
@@ -297,17 +311,29 @@ pub async fn compress_session(
     )
     .await
     {
-        Ok(Ok(text)) if !text.trim().is_empty() => text.trim().to_string(),
+        Ok(Ok(text)) if !text.trim().is_empty() => {
+            deps.context_views.record_compaction_success(session_id);
+            text.trim().to_string()
+        }
         Ok(Ok(_)) => {
+            if trigger == CompressTrigger::Auto {
+                deps.context_views.record_compaction_failure(session_id);
+            }
             flow_guard.finish_err(Some("压缩返回空"), "压缩模型没有返回内容");
             return Err("压缩模型没有返回内容".to_string());
         }
         Ok(Err(err)) => {
+            if trigger == CompressTrigger::Auto {
+                deps.context_views.record_compaction_failure(session_id);
+            }
             flow_guard.finish_err(Some("压缩失败"), &err);
             return Err(err);
         }
         Err(_) => {
             llm_cancel.cancel();
+            if trigger == CompressTrigger::Auto {
+                deps.context_views.record_compaction_failure(session_id);
+            }
             let msg = format!("压缩超时（超过 {} 秒）", COMPRESS_TIMEOUT.as_secs());
             flow_guard.finish_err(Some("压缩超时"), &msg);
             return Err(msg);

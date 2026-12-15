@@ -54,6 +54,16 @@ class CompressionPlannerTest {
         assertIs<Decision.Compress>(CompressionPlanner.decide(chain, config, Trigger.Auto, 7501))
     }
 
+    @Test
+    fun `400K 有效窗口软顶：1M 标称模型在 300K 触顶压缩且小窗口不受影响`() {
+        assertEquals(128_000, CompressionPlanner.effectiveWindowTokens(128_000))
+        assertEquals(400_000, CompressionPlanner.effectiveWindowTokens(1_000_000))
+        val chain = chainOf(100)
+        val oneMillion = plannerConfig(window = 1_000_000, triggerPercent = 75, keepPercent = 10)
+        assertEquals(SkipReason.BelowThreshold, plannerSkip(chain, oneMillion, Trigger.Auto, 300_000))
+        assertIs<Decision.Compress>(CompressionPlanner.decide(chain, oneMillion, Trigger.Auto, 300_001))
+    }
+
     // 手动档不受「自动档开关 + 触发线」约束；其余门禁照旧全拦。
     @Test
     fun `手动档不受自动档开关与触发线约束`() {

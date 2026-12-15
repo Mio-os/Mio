@@ -26,6 +26,47 @@ fn try_host_encode_image(path: &Path) -> Option<(String, Vec<u8>)> {
 
 /// 单次请求内联原始 MP4 体积预算（4 MB，最新用户轮优先，与 JVM `ChatRequestMedia.kt` 1:1 对齐）。
 const MAX_INLINE_VIDEO_BYTES: usize = 4 * 1024 * 1024;
+/// 单次请求最多保留的历史非当前轮图片数量（防浏览器/设备长循环视觉 Token 爆炸，见 `docs/specs/agent-limits.md`）。
+pub const MAX_HISTORICAL_IMAGES: usize = 6;
+const EVICTED_IMAGE_PLACEHOLDER: &str = "[历史图片已卸载：如需查看请重新截屏或读取原文件]";
+
+/// 历史旧图窗口逐出：无条件保留最新一条用户消息里的全部图片，其余更早消息仅从新到旧保留最近 `max_historical` 张，
+/// 超出部分原地替换为紧凑中文占位，避免长程多模态循环视觉 Token 爆炸。
+pub fn evict_historical_images(
+    messages: &[PromptMessage],
+    max_historical: usize,
+) -> Vec<PromptMessage> {
+    let last_user_idx = messages.iter().rposition(|m| m.role == "user");
+    let historical_total: usize = messages
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| Some(*i) != last_user_idx)
+        .map(|(_, m)| m.images.len())
+        .sum();
+    if historical_total <= max_historical {
+        return messages.to_vec();
+    }
+    let mut keep_budget = max_historical;
+    let mut out = messages.to_vec();
+    for idx in (0..out.len()).rev() {
+        if Some(idx) == last_user_idx || out[idx].images.is_empty() {
+            continue;
+        }
+        let img_count = out[idx].images.len();
+        if keep_budget >= img_count {
+            keep_budget -= img_count;
+            continue;
+        }
+        let drop_count = img_count - keep_budget;
+        let kept = out[idx].images.split_off(drop_count);
+        out[idx].images = kept;
+        keep_budget = 0;
+        for _ in 0..drop_count {
+            out[idx].texts.push(EVICTED_IMAGE_PLACEHOLDER.to_string());
+        }
+    }
+    out
+}
 
 /// Anthropic API 版本号：唯一权威常量。
 pub const ANTHROPIC_VERSION: &str = "2023-06-01";

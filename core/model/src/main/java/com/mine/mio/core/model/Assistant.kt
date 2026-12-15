@@ -11,8 +11,8 @@ const val COMPRESS_PRECOMPACT_PERCENT_MIN = 30
 const val COMPRESS_PRECOMPACT_PERCENT_MAX = 90
 const val COMPRESS_PRECOMPACT_PERCENT_STEP = 5
 
-// 预压缩默认档位（50%）
-const val DEFAULT_COMPRESS_PRECOMPACT_PERCENT = 50
+// 预压缩默认档位（55%，对应三层上下文漏斗 L2 批量观察遮蔽）
+const val DEFAULT_COMPRESS_PRECOMPACT_PERCENT = 55
 
 // 触顶压缩·触发比例的可选范围与档位（前台同步阻塞压；0 = 关闭，各面共用口径，不得自写数字）
 const val COMPRESS_TRIGGER_PERCENT_OFF = 0

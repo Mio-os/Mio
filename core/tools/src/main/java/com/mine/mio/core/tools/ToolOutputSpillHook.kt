@@ -57,8 +57,8 @@ class ToolOutputSpillHook(
     companion object {
         const val HOOK_ID = "builtin.tool_output_spill"
         const val DEFAULT_PRIORITY = 900
-        const val OUTPUT_CAP_CHARS = 24_000
-        const val OUTPUT_HEAD_CHARS = 20_000
-        const val OUTPUT_TAIL_CHARS = 4_000
+        const val OUTPUT_CAP_CHARS = 32_000
+        const val OUTPUT_HEAD_CHARS = 8_000
+        const val OUTPUT_TAIL_CHARS = 16_000
     }
 }
