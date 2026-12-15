@@ -104,10 +104,15 @@ pub fn build_observe_js(args: &Map<String, Value>) -> String {
     const r = el.getBoundingClientRect();
     const cx = Math.round((r.left + r.width / 2) * 1000 / Math.max(1, window.innerWidth));
     const cy = Math.round((r.top + r.height / 2) * 1000 / Math.max(1, window.innerHeight));
+    const cssHint = el.id
+      ? '#' + CSS.escape(el.id)
+      : (el.name ? (el.tagName.toLowerCase() + '[name="' + String(el.name).replace(/"/g, '\\"') + '"]')
+        : (el.getAttribute('data-testid') ? '[data-testid="' + String(el.getAttribute('data-testid')).replace(/"/g, '\\"') + '"]' : ''));
     controls.push({{
       kind: k,
       label,
       id: el.id || '',
+      selector: cssHint,
       href: href.slice(0, 100),
       value: val,
       pos: [cx, cy]

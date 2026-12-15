@@ -2,6 +2,7 @@ package com.mine.mio.core.browser
 
 import android.app.Activity
 import android.webkit.WebSettings
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -29,10 +30,20 @@ internal suspend fun BrowserSession.sessionStart(
     if (desktop != null && tab.desktopMode != desktop) applyDesktopSetting(tab, desktop)
     if (targetUrl != null) {
         val navResult = loadInTab(tab, owner, targetUrl)
+        if (reveal) awaitPanelLaidOut(tab)
         return@runSerialized buildSessionPayload(status = navResult.status)
     }
     core.publishState()
+    if (reveal) awaitPanelLaidOut(tab)
     buildSessionPayload(status = "ready")
+}
+
+private suspend fun BrowserSession.awaitPanelLaidOut(tab: BrowserTabRuntime) {
+    repeat(12) {
+        val v = tab.view
+        if (core.pauseGate.isPanelVisible && v != null && v.width > 0 && v.height > 0) return
+        delay(25L)
+    }
 }
 
 internal suspend fun BrowserSession.sessionClose(): JsonObject = runSerialized {
@@ -160,6 +171,8 @@ private fun BrowserSession.buildSessionPayload(status: String): JsonObject {
         put("status", status)
         put("browser_id", DEFAULT_BROWSER_ID)
         put("running", core.tabs.isNotEmpty())
+        val viewSized = active?.view?.let { it.width > 0 && it.height > 0 } == true
+        put("visible", core.tabs.isNotEmpty() && core.pauseGate.isPanelVisible && viewSized)
         put("tab_count", core.tabs.size)
         active?.let {
             put("active_tab_id", it.id)

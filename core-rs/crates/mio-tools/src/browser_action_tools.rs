@@ -6,7 +6,7 @@ use crate::browser_locator::{
     parse_locator_outcome, ActTarget,
 };
 use crate::platform::BrowserBackend;
-use crate::registry::{arg_str, Tool, ToolCallContext, ToolRegistry, ToolResult};
+use crate::registry::{arg_str, opt_positive_usize, Tool, ToolCallContext, ToolRegistry, ToolResult};
 use async_trait::async_trait;
 use mio_llm::ToolDefinition;
 use mio_model::ToolAccess;
@@ -66,18 +66,23 @@ impl Tool for BrowserWaitTool {
     }
     async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
         let cond = arg_str(args, "condition").unwrap_or("ms");
-        let timeout = args
-            .get("timeout_ms")
-            .or_else(|| args.get("ms"))
-            .and_then(Value::as_u64)
+        let timeout = opt_positive_usize(args, "timeout_ms")
+            .or_else(|| opt_positive_usize(args, "ms"))
+            .map(|v| v as u64)
             .unwrap_or(if cond == "ms" { 1000 } else { 5000 })
             .clamp(50, 15_000);
+        let tab = opt_tab(args);
+        let val = arg_str(args, "value");
+        if cond != "ms" && val.is_none() {
+            return ToolResult::err("条件等待缺少参数 value。");
+        }
+        if let Some(res) = self.0.native_wait(tab, cond, val, timeout).await {
+            return map_res(res);
+        }
         if cond == "ms" {
             return map_res(self.0.wait(timeout).await);
         }
-        let Some(val) = arg_str(args, "value") else {
-            return ToolResult::err("条件等待缺少参数 value。");
-        };
+        let val = val.expect("validated above");
         let deadline = std::time::Instant::now() + std::time::Duration::from_millis(timeout);
         let val_json = serde_json::to_string(val).unwrap_or_else(|_| "\"\"".into());
         let check_js = match cond {
@@ -135,9 +140,10 @@ impl Tool for BrowserActTool {
                             "within": { "type": "string" }
                         }
                     },
-                    "target": { "type": "string", "description": "简写：纯 CSS 选择器（与 locator 二选一，不确定选择器时请改用 locator）" },
+                    "target": { "type": "string", "description": "简写：browser_observe 返回的控件引用（documentId:id）或纯 CSS 选择器（与 locator 二选一）" },
                     "value": { "type": "string", "description": "fill/select 的输入值或 press_key 的按键名" },
                     "direction": { "type": "string", "enum": ["up", "down", "top", "bottom"] },
+                    "wait_text": { "type": "string", "description": "可选：动作执行后等待新出现的页面文字" },
                     "tab_id": { "type": "string" }
                 },
                 "required": ["action"]
@@ -149,6 +155,9 @@ impl Tool for BrowserActTool {
             return ToolResult::err("缺少参数 action。");
         };
         let tab = opt_tab(args);
+        if let Some(res) = self.0.native_act(tab, args).await {
+            return map_res(res);
+        }
         let selector = match resolve_act_target_selector(self.0.as_ref(), tab, args).await {
             Ok(sel) => sel,
             Err(err_msg) => return ToolResult::err(err_msg),
@@ -265,6 +274,9 @@ impl Tool for BrowserTouchTool {
         let Some(action) = arg_str(args, "action") else {
             return ToolResult::err("缺少参数 action。");
         };
+        if let Some(res) = self.0.native_touch(opt_tab(args), args).await {
+            return map_res(res);
+        }
         let js = match build_touch_js(action, args) {
             Ok(s) => s,
             Err(e) => return ToolResult::err(e),

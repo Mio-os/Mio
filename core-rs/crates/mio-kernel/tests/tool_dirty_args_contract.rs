@@ -86,7 +86,7 @@ async fn all_registered_tools_have_valid_schema_and_survive_empty_and_null_optio
             name,
             "ask_user_question" | "present" | "web_search" | "google_search" | "google_news"
                 | "google_images" | "google_lens" | "web_grab" | "image_generate"
-                | "video_generate" | "video_status"
+                | "video_generate" | "video_status" | "hanime_search"
         ) && required.is_empty();
         if skip_live_invoke {
             continue;

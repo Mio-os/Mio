@@ -260,6 +260,7 @@ class BrowserPauseGate<V : Any>(
     private var loading = false
 
     val isPaused: Boolean get() = paused
+    val isPanelVisible: Boolean get() = panelVisible
 
     fun attach(view: V) {
         target = view
