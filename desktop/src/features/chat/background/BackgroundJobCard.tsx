@@ -106,11 +106,25 @@ export function BackgroundJobCard({
           )}
           {job.artifacts && job.artifacts.length > 0 && (
             <div className="mt-1.5 flex flex-wrap gap-1">
-              {job.artifacts.map((art) => (
-                <Badge key={art} pill={false} mono className="max-w-full truncate">
-                  {art}
-                </Badge>
-              ))}
+              {job.artifacts.map((art, idx) => {
+                const label =
+                  typeof art === "string"
+                    ? art
+                    : art?.label?.trim() || art?.uri?.trim() || art?.kind?.trim() || `产物 ${idx + 1}`;
+                const title =
+                  typeof art === "string" ? art : [art?.kind, art?.uri].filter(Boolean).join(" · ");
+                return (
+                  <Badge
+                    key={`${idx}-${typeof art === "string" ? art : art?.uri || art?.label || art?.kind || idx}`}
+                    pill={false}
+                    mono
+                    className="max-w-full truncate"
+                    title={title || label}
+                  >
+                    {label}
+                  </Badge>
+                );
+              })}
             </div>
           )}
         </div>

@@ -184,6 +184,22 @@ class MioApp : Application() {
                 koin.get<LocalNodeServerControllerImpl>().bootstrapOnAppStart()
                 koin.get<com.mine.mio.feature.chat.notify.ChatRunNotificationRouter>().ensureStarted()
                 koin.get<com.mine.mio.notify.AgentLiveUpdateCoordinator>().ensureStarted()
+                launch {
+                    val api = koin.get<com.mine.mio.core.domain.api.MioApi>()
+                    var lastCount = -1
+                    api.tools.pluginRuntimeStatus.statuses.collect { map ->
+                        if (router.nodeStore.activeNodeId.value != com.mine.mio.core.server.api.LOCAL_NODE_ID) {
+                            return@collect
+                        }
+                        val running = map.values.count {
+                            it.state == com.mine.mio.core.domain.tool.PluginRuntimeStatus.State.RUNNING
+                        }
+                        if (running != lastCount) {
+                            lastCount = running
+                            com.mine.mio.infra.MioDaemonService.sync(this@MioApp, running)
+                        }
+                    }
+                }
             }
         } else {
             val koin = GlobalContext.get()

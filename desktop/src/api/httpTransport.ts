@@ -72,6 +72,25 @@ export class HttpTransport {
     }
   }
 
+  private async throwHttpError(url: string, resp: Response): Promise<never> {
+    this.notifyIfUnauthorized(url, resp.status);
+    const text = await resp.text().catch(() => "");
+    if (resp.status === 202) {
+      try {
+        const parsed = JSON.parse(text) as { code?: string; message?: string };
+        if (parsed?.code === "VOICE_UNCONFIRMED") {
+          throw new Error(
+            parsed.message || "复刻结果尚未确认，请先点击「获取云端音色」核对是否已生成",
+          );
+        }
+        if (parsed?.message) throw new Error(parsed.message);
+      } catch (err) {
+        if (err instanceof Error && !err.message.includes("JSON")) throw err;
+      }
+    }
+    throw new Error(`HTTP ${resp.status}: ${text || resp.statusText}`);
+  }
+
   async requestJson<T>(
     method: string,
     path: string,
@@ -85,11 +104,7 @@ export class HttpTransport {
       headers: this.headers(withAuth, body !== undefined ? "application/json" : undefined),
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
-    if (!resp.ok) {
-      this.notifyIfUnauthorized(url, resp.status);
-      const text = await resp.text().catch(() => "");
-      throw new Error(`HTTP ${resp.status}: ${text || resp.statusText}`);
-    }
+    if (!resp.ok || resp.status === 202) await this.throwHttpError(url, resp);
     return (await resp.json()) as T;
   }
 
@@ -110,11 +125,7 @@ export class HttpTransport {
       headers: this.headers(true, "application/octet-stream"),
       body: data,
     });
-    if (!resp.ok) {
-      this.notifyIfUnauthorized(url, resp.status);
-      const text = await resp.text().catch(() => "");
-      throw new Error(`HTTP ${resp.status}: ${text || resp.statusText}`);
-    }
+    if (!resp.ok || resp.status === 202) await this.throwHttpError(url, resp);
     return (await resp.json()) as T;
   }
 
@@ -125,11 +136,7 @@ export class HttpTransport {
       credentials: "same-origin",
       headers: this.headers(true, undefined, "*/*"),
     });
-    if (!resp.ok) {
-      this.notifyIfUnauthorized(url, resp.status);
-      const text = await resp.text().catch(() => "");
-      throw new Error(`HTTP ${resp.status}: ${text || resp.statusText}`);
-    }
+    if (!resp.ok || resp.status === 202) await this.throwHttpError(url, resp);
     return await resp.blob();
   }
 
@@ -140,11 +147,7 @@ export class HttpTransport {
       credentials: "same-origin",
       headers: this.headers(true, undefined, "*/*"),
     });
-    if (!resp.ok) {
-      this.notifyIfUnauthorized(url, resp.status);
-      const text = await resp.text().catch(() => "");
-      throw new Error(`HTTP ${resp.status}: ${text || resp.statusText}`);
-    }
+    if (!resp.ok || resp.status === 202) await this.throwHttpError(url, resp);
     return await resp.blob();
   }
 
@@ -156,11 +159,7 @@ export class HttpTransport {
       headers: this.headers(true, "application/json", "*/*"),
       body: JSON.stringify(body),
     });
-    if (!resp.ok) {
-      this.notifyIfUnauthorized(url, resp.status);
-      const text = await resp.text().catch(() => "");
-      throw new Error(`HTTP ${resp.status}: ${text || resp.statusText}`);
-    }
+    if (!resp.ok || resp.status === 202) await this.throwHttpError(url, resp);
     return await resp.blob();
   }
 
@@ -208,8 +207,8 @@ export class HttpTransport {
               if (dataLines.length === 0) continue;
               try {
                 const env = JSON.parse(dataLines.join("\n")) as ServerEventEnvelope;
-                // 对齐服务端 SSE 契约（3ca134d83）：服务端重启后 seq 从 1 重计并下发 Invalidate(all)，水位必须同步回落
-                if (typeof env.seq === "number" && env.seq > 0) {
+                // 对齐服务端 SSE 契约（3ca134d83）：服务端重启后 seq 从 0/1 重计并下发 Invalidate(all)，水位必须同步回落
+                if (typeof env.seq === "number" && env.seq >= 0) {
                   lastSeq = env.seq;
                 }
                 onEvent(env);

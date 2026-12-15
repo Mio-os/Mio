@@ -167,6 +167,12 @@ export interface SessionLogRecord {
   [key: string]: unknown;
 }
 
+export interface BackgroundJobArtifact {
+  kind?: string;
+  uri?: string;
+  label?: string;
+}
+
 export interface BackgroundJobSnapshot {
   id: string;
   envId?: string;
@@ -181,7 +187,7 @@ export interface BackgroundJobSnapshot {
   startedAt?: number;
   finishedAt?: number | null;
   cancelAction?: string;
-  artifacts?: string[];
+  artifacts?: Array<string | BackgroundJobArtifact>;
 }
 
 export interface ActiveBackgroundRun {

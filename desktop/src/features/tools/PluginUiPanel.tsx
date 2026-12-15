@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { InstalledPlugin } from "@/api/configTypes";
+import type { MioBackendClient } from "@/api/mioClient";
 import { AppIcons } from "@/designsystem";
 import { useNodeStore } from "@/store/nodeStore";
 
@@ -7,9 +8,169 @@ interface PluginUiPanelProps {
   plugin: InstalledPlugin;
 }
 
+const THEME_VARS = [
+  "--mio-bg",
+  "--mio-surface",
+  "--mio-surface-2",
+  "--mio-border",
+  "--mio-text",
+  "--mio-text-muted",
+  "--mio-accent",
+  "--mio-accent-soft",
+  "--mio-danger",
+  "--mio-danger-soft",
+  "--mio-success",
+];
+
+const PLUGIN_UI_BRIDGE_SHIM = `<script id="mio-plugin-bridge">(function(){
+if(window.mioApp)return;
+var pending={},seq=0;
+window.addEventListener("message",function(ev){
+  var d=ev.data;
+  if(typeof d==="string"){try{d=JSON.parse(d);}catch(_){return;}}
+  if(!d||typeof d!=="object")return;
+  if(d.kind==="bridge-reply"&&d.reqId&&pending[d.reqId]){
+    var p=pending[d.reqId];delete pending[d.reqId];
+    if(d.ok)p.resolve(d.result);else p.reject(new Error(d.error||d.code||"bridge error"));
+  }else if(d.id!=null&&pending[String(d.id)]){
+    var p2=pending[String(d.id)];delete pending[String(d.id)];
+    if(d.ok)p2.resolve(d.result);else p2.reject(new Error(d.error||"plugin action error"));
+  }
+});
+window.mioApp={
+  invoke:function(fn,args){
+    return new Promise(function(resolve,reject){
+      var id="p_"+(++seq);
+      pending[id]={resolve:resolve,reject:reject};
+      window.parent.postMessage({kind:"bridge-call",reqId:id,cmd:"invoke",args:{fn:String(fn||""),args:args||{}}},"*");
+    });
+  }
+};
+})();</script>`;
+
+function isRelativeAssetPath(raw: string): boolean {
+  const s = raw.trim();
+  if (!s || s.startsWith("#") || s.startsWith("//")) return false;
+  return !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(s);
+}
+
+function resolveRelativePath(entryPath: string, ref: string): string {
+  const cleanRef = ref.split("?")[0].split("#")[0].trim();
+  const baseParts = entryPath.replace(/\\/g, "/").split("/");
+  baseParts.pop();
+  const merged = cleanRef.startsWith("/")
+    ? cleanRef.replace(/^\/+/, "").split("/")
+    : [...baseParts, ...cleanRef.split("/")];
+  const out: string[] = [];
+  for (const part of merged) {
+    if (!part || part === ".") continue;
+    if (part === "..") {
+      out.pop();
+    } else {
+      out.push(part);
+    }
+  }
+  return out.join("/");
+}
+
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(reader.error || new Error("read blob failed"));
+    reader.readAsDataURL(blob);
+  });
+}
+
+function buildThemeStyleTag(): string {
+  if (typeof window === "undefined" || typeof document === "undefined") return "";
+  const computed = getComputedStyle(document.documentElement);
+  const rules = THEME_VARS.map((v) => {
+    const val = computed.getPropertyValue(v).trim();
+    return val ? `${v}:${val};` : "";
+  })
+    .filter(Boolean)
+    .join("");
+  const scheme = document.documentElement.classList.contains("dark") ? "dark" : "light";
+  return `<style id="mio-plugin-theme">:root{color-scheme:${scheme};${rules}}body{color:var(--mio-text);background:transparent;}</style>`;
+}
+
+function injectIntoHead(html: string, snippet: string): string {
+  if (/<head[\s>]/i.test(html)) {
+    return html.replace(/<head([^>]*)>/i, `<head$1>${snippet}`);
+  }
+  if (/<html[\s>]/i.test(html)) {
+    return html.replace(/<html([^>]*)>/i, `<html$1><head>${snippet}</head>`);
+  }
+  return `<!doctype html><html><head>${snippet}</head><body>${html}</body></html>`;
+}
+
+async function bundlePluginHtml(
+  client: MioBackendClient,
+  pluginId: string,
+  entryPath: string,
+  rawHtml: string,
+): Promise<string> {
+  if (typeof DOMParser === "undefined") {
+    return injectIntoHead(rawHtml, `${buildThemeStyleTag()}${PLUGIN_UI_BRIDGE_SHIM}`);
+  }
+  const doc = new DOMParser().parseFromString(rawHtml, "text/html");
+
+  // 1. 内联相对样式表（含 CSS 内相对 url(...) 仅做尽力保底）
+  const links = Array.from(doc.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"][href]'));
+  for (const link of links) {
+    const href = link.getAttribute("href") || "";
+    if (!isRelativeAssetPath(href)) continue;
+    const rel = resolveRelativePath(entryPath, href);
+    try {
+      const css = await (await client.fetchPluginUiAsset(pluginId, rel)).text();
+      const style = doc.createElement("style");
+      style.textContent = css;
+      link.replaceWith(style);
+    } catch {
+      // 保留原节点以免掩盖静态资源问题
+    }
+  }
+
+  // 2. 内联相对脚本
+  const scripts = Array.from(doc.querySelectorAll<HTMLScriptElement>("script[src]"));
+  for (const script of scripts) {
+    const src = script.getAttribute("src") || "";
+    if (!isRelativeAssetPath(src)) continue;
+    const rel = resolveRelativePath(entryPath, src);
+    try {
+      const code = await (await client.fetchPluginUiAsset(pluginId, rel)).text();
+      const inline = doc.createElement("script");
+      const type = script.getAttribute("type");
+      if (type) inline.setAttribute("type", type);
+      inline.textContent = code;
+      script.replaceWith(inline);
+    } catch {
+      // 忽略缺失脚本
+    }
+  }
+
+  // 3. 将相对图片转为 data: URL（在严格无 allow-same-origin 沙箱中同样可正常渲染）
+  const imgs = Array.from(doc.querySelectorAll<HTMLImageElement>("img[src]"));
+  for (const img of imgs) {
+    const src = img.getAttribute("src") || "";
+    if (!isRelativeAssetPath(src)) continue;
+    const rel = resolveRelativePath(entryPath, src);
+    try {
+      const blob = await client.fetchPluginUiAsset(pluginId, rel);
+      img.setAttribute("src", await blobToDataUrl(blob));
+    } catch {
+      // 忽略单张图片加载失败
+    }
+  }
+
+  const serialized = `<!doctype html>\n${doc.documentElement.outerHTML}`;
+  return injectIntoHead(serialized, `${buildThemeStyleTag()}${PLUGIN_UI_BRIDGE_SHIM}`);
+}
+
 /**
- * 插件自定义 UI 右侧原位沙箱容器（替代旧 `PluginUiModal`）：
- * 从 `/api/v1/plugins/{id}/ui-asset?path=index.html` 拉取 HTML 并在沙箱 `<iframe>` 原位渲染，零弹窗。
+ * 插件自定义 UI 右侧原位沙箱容器：
+ * 按 `manifest.ui.entry` 拉取入口 HTML、内联相对资源并注入官方 `window.mioApp.invoke` 协议桥。
  */
 export function PluginUiPanel({ plugin }: PluginUiPanelProps) {
   const client = useNodeStore((s) => s.client);
@@ -20,6 +181,7 @@ export function PluginUiPanel({ plugin }: PluginUiPanelProps) {
 
   const pluginId = plugin.manifest.id;
   const pluginName = plugin.manifest.name || pluginId;
+  const entryPath = plugin.manifest.ui?.entry?.trim().replace(/^\/+/, "") || "index.html";
 
   useEffect(() => {
     if (!pluginId || !client) return;
@@ -28,14 +190,15 @@ export function PluginUiPanel({ plugin }: PluginUiPanelProps) {
     setError(null);
     setHtml(null);
     client
-      .fetchPluginUiAsset(pluginId, "index.html")
+      .fetchPluginUiAsset(pluginId, entryPath)
       .then((blob) => blob.text())
-      .then((text) => {
-        if (!cancelled) setHtml(text);
+      .then((text) => bundlePluginHtml(client, pluginId, entryPath, text))
+      .then((bundled) => {
+        if (!cancelled) setHtml(bundled);
       })
       .catch((e) => {
         if (!cancelled) {
-          setError(e instanceof Error ? e.message : "该插件未提供 index.html UI 入口");
+          setError(e instanceof Error ? e.message : `该插件未提供 ${entryPath} UI 入口`);
         }
       })
       .finally(() => {
@@ -44,30 +207,78 @@ export function PluginUiPanel({ plugin }: PluginUiPanelProps) {
     return () => {
       cancelled = true;
     };
-  }, [pluginId, client]);
+  }, [pluginId, entryPath, client]);
 
   useEffect(() => {
     if (!pluginId || !client || !html) return;
     function onMessage(ev: MessageEvent) {
       if (ev.source !== iframeRef.current?.contentWindow) return;
-      const msg = ev.data as {
-        id?: string | number;
-        type?: string;
-        fn?: string;
-        args?: Record<string, unknown>;
-      } | null;
-      if (!msg || msg.type !== "plugin:action" || !msg.fn || !client) return;
-      void client
-        .invokePluginUiAction(pluginId, msg.fn, msg.args ?? {})
-        .then((result) => {
-          iframeRef.current?.contentWindow?.postMessage({ id: msg.id, ok: true, result }, "*");
-        })
-        .catch((err) => {
+      let raw = ev.data;
+      if (typeof raw === "string") {
+        try {
+          raw = JSON.parse(raw);
+        } catch {
+          return;
+        }
+      }
+      if (!raw || typeof raw !== "object" || !client) return;
+      const msg = raw as Record<string, unknown>;
+
+      // 1. 官方 Mio SandboxBridgeProtocol (`window.mioApp.invoke`)
+      if (msg.kind === "bridge-call" && msg.cmd === "invoke" && typeof msg.reqId === "string") {
+        const reqId = msg.reqId;
+        const callArgs = (msg.args ?? {}) as Record<string, unknown>;
+        const fn = typeof callArgs.fn === "string" ? callArgs.fn.trim() : "";
+        const fnArgs =
+          callArgs.args && typeof callArgs.args === "object"
+            ? (callArgs.args as Record<string, unknown>)
+            : {};
+        if (!fn) {
           iframeRef.current?.contentWindow?.postMessage(
-            { id: msg.id, ok: false, error: err instanceof Error ? err.message : String(err) },
+            { kind: "bridge-reply", reqId, ok: false, code: "bad-args", error: "缺少 fn 参数" },
             "*",
           );
-        });
+          return;
+        }
+        void client
+          .invokePluginUiAction(pluginId, fn, fnArgs)
+          .then((result) => {
+            iframeRef.current?.contentWindow?.postMessage(
+              { kind: "bridge-reply", reqId, ok: true, result },
+              "*",
+            );
+          })
+          .catch((err) => {
+            iframeRef.current?.contentWindow?.postMessage(
+              {
+                kind: "bridge-reply",
+                reqId,
+                ok: false,
+                code: "engine-rejected",
+                error: err instanceof Error ? err.message : String(err),
+              },
+              "*",
+            );
+          });
+        return;
+      }
+
+      // 2. 兼容旧版 `{ type: "plugin:action", id, fn, args }` 消息
+      if (msg.type === "plugin:action" && typeof msg.fn === "string" && msg.fn.trim()) {
+        const fnArgs =
+          msg.args && typeof msg.args === "object" ? (msg.args as Record<string, unknown>) : {};
+        void client
+          .invokePluginUiAction(pluginId, msg.fn.trim(), fnArgs)
+          .then((result) => {
+            iframeRef.current?.contentWindow?.postMessage({ id: msg.id, ok: true, result }, "*");
+          })
+          .catch((err) => {
+            iframeRef.current?.contentWindow?.postMessage(
+              { id: msg.id, ok: false, error: err instanceof Error ? err.message : String(err) },
+              "*",
+            );
+          });
+      }
     }
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
@@ -93,7 +304,7 @@ export function PluginUiPanel({ plugin }: PluginUiPanelProps) {
     <iframe
       ref={iframeRef}
       title={pluginName}
-      sandbox="allow-scripts"
+      sandbox="allow-scripts allow-forms"
       srcDoc={html}
       className="h-[460px] w-full rounded-[12px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface)]"
     />

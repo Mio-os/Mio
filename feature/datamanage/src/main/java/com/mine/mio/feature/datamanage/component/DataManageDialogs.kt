@@ -133,6 +133,7 @@ fun ProgressDialog(
 @Composable
 fun RestartDialog(
     message: String?,
+    canRestartLocalApp: Boolean = true,
     onConfirm: () -> Unit,
 ) {
     AlertDialog(
@@ -140,7 +141,9 @@ fun RestartDialog(
         title = { Text(stringResource(R.string.datamanage_restart_title)) },
         text = { Text(message ?: stringResource(R.string.datamanage_restart_message)) },
         confirmButton = {
-            TextButton(onClick = onConfirm) { Text(stringResource(R.string.datamanage_restart_action)) }
+            TextButton(onClick = onConfirm) {
+                Text(if (canRestartLocalApp) stringResource(R.string.datamanage_restart_action) else "知道了")
+            }
         },
     )
 }

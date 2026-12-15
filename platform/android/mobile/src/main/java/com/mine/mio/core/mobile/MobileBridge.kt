@@ -197,18 +197,37 @@ class MobileBridge(private val appContext: Context) {
     fun globalAction(action: Int): Boolean =
         service?.performGlobalAction(action) ?: false
 
-    // ---- 剪贴板（系统族能力，不依赖无障碍） ----
+    // ---- 剪贴板（系统族能力，不依赖无障碍；强制切主线程执行，避免无 Looper 后台线程 / Rust JNI 线程抛异常） ----
     // 读取注意：Android 10+ 只有前台应用/默认输入法可读——Agent 后台操作其他 App 时读取会被系统拦
-    fun clipboardText(): String? = runCatching {
+    fun clipboardText(): String? = runOnMainSync(defaultValue = null) {
         clipboardManager().primaryClip
             ?.takeIf { it.itemCount > 0 }
             ?.getItemAt(0)
             ?.text
             ?.toString()
-    }.getOrNull()
+    }
 
     fun setClipboardText(text: String) {
-        clipboardManager().setPrimaryClip(ClipData.newPlainText("mio", text))
+        runOnMainSync(defaultValue = Unit) {
+            clipboardManager().setPrimaryClip(ClipData.newPlainText("mio", text))
+        }
+    }
+
+    private fun <T> runOnMainSync(defaultValue: T, block: () -> T): T {
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            return runCatching(block).getOrDefault(defaultValue)
+        }
+        val ref = java.util.concurrent.atomic.AtomicReference(defaultValue)
+        val latch = java.util.concurrent.CountDownLatch(1)
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            try {
+                ref.set(runCatching(block).getOrDefault(defaultValue))
+            } finally {
+                latch.countDown()
+            }
+        }
+        runCatching { latch.await(3_000L, java.util.concurrent.TimeUnit.MILLISECONDS) }
+        return ref.get()
     }
 
     private fun clipboardManager() =

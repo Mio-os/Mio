@@ -105,7 +105,14 @@ fun DataManageScreen(
 
         DataManageMode.Restart -> RestartDialog(
             message = state.restartMessage,
-            onConfirm = { AppRestart.restart(context) },
+            canRestartLocalApp = state.canRestartLocalApp,
+            onConfirm = {
+                if (state.canRestartLocalApp) {
+                    AppRestart.restart(context)
+                } else {
+                    viewModel.dismissDialog()
+                }
+            },
         )
 
         DataManageMode.Idle -> Unit

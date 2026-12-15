@@ -140,7 +140,7 @@ class RemoteHttpClient(
         val resp = httpClient.newCall(awaitRequestBuilder(path).get().build()).awaitResponse()
         resp.use {
             if (it.code == 404) return@withContext null
-            if (!it.isSuccessful) throw parseError(it)
+            if (!it.isSuccessful || it.code == 202) throw parseError(it)
             it.body.bytes()
         }
     }
@@ -197,7 +197,7 @@ class RemoteHttpClient(
         }.build()
         val resp = streamClient.newCall(req).awaitResponse()
         resp.use {
-            if (!it.isSuccessful) throw parseError(it)
+            if (!it.isSuccessful || it.code == 202) throw parseError(it)
             val body = it.body
             val contentLength = body.contentLength()
             var total = 0L
@@ -224,7 +224,7 @@ class RemoteHttpClient(
     suspend fun executeBytes(request: Request): ByteArray = withContext(Dispatchers.IO) {
         val resp = streamClient.newCall(request).awaitResponse()
         resp.use {
-            if (!it.isSuccessful) throw parseError(it)
+            if (!it.isSuccessful || it.code == 202) throw parseError(it)
             it.body.bytes()
         }
     }
@@ -244,7 +244,7 @@ class RemoteHttpClient(
                 304 -> return@withContext RemoteFileDownloadResult.NotModified
                 404, 403 -> return@withContext RemoteFileDownloadResult.NotFound
             }
-            if (!it.isSuccessful) throw parseError(it)
+            if (!it.isSuccessful || it.code == 202) throw parseError(it)
             dest.parentFile?.mkdirs()
             val tmp = java.io.File(dest.parentFile, ".tmp_${dest.name}_${System.nanoTime()}")
             var total = 0L
@@ -289,7 +289,7 @@ class RemoteHttpClient(
             try {
                 val resp = withContext(Dispatchers.IO) { call.awaitResponse() }
                 resp.use {
-                    if (!it.isSuccessful) throw parseError(it)
+                    if (!it.isSuccessful || it.code == 202) throw parseError(it)
                     val input = it.body.byteStream()
                     val buf = ByteArray(4096)
                     while (true) {
@@ -345,7 +345,7 @@ class RemoteHttpClient(
                     message = "Server protocol v$proto is incompatible with client v${ServerProtocol.VERSION}",
                 )
             }
-            if (!it.isSuccessful) throw parseError(it)
+            if (!it.isSuccessful || it.code == 202) throw parseError(it)
             val text = it.body.string()
             ServerProtocol.json.decodeFromString(deserializer, text)
         }

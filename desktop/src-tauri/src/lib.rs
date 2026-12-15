@@ -72,13 +72,15 @@ fn desktop_runtime_info() -> serde_json::Value {
     })
 }
 
-/// 启动或复用本机 Rust 内核 Sidecar（`mio-server-rs --port 0 --ready-json`）。
+/// 启动或复用本机 Rust 内核 Sidecar（`mio-server-rs --port 0 --ready-json`），在后台阻塞线程池执行以免卡死 IPC 线程。
 #[tauri::command]
-fn sidecar_start(
-    app: AppHandle,
-    manager: State<'_, SidecarManager>,
-) -> Result<SidecarSessionInfo, String> {
-    manager.start(&app)
+async fn sidecar_start(app: AppHandle) -> Result<SidecarSessionInfo, String> {
+    let app_cloned = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        app_cloned.state::<SidecarManager>().start(&app_cloned)
+    })
+    .await
+    .map_err(|e| format!("Sidecar 启动线程异常: {e}"))?
 }
 
 /// 优雅关闭本机 Rust 内核 Sidecar 进程。
