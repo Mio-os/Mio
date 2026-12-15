@@ -38,7 +38,8 @@ pub fn register_device_tools(
     registry.register(Arc::new(DeviceGetAppInfoTool(backend.clone())));
     registry.register(Arc::new(DeviceOpenUrlTool(backend.clone())));
     registry.register(Arc::new(DeviceClipboardGetTool(backend.clone())));
-    registry.register(Arc::new(DeviceClipboardSetTool(backend)));
+    registry.register(Arc::new(DeviceClipboardSetTool(backend.clone())));
+    crate::device_extra_tools::register_extra_device_tools(registry, backend);
 }
 
 fn opt_i32(args: &Map<String, Value>, key: &str) -> Option<i32> {
@@ -116,22 +117,36 @@ impl Tool for DeviceDumpUiTool {
         ToolAccess::Read
     }
     fn definition(&self) -> ToolDefinition {
-        let os = self.0.capabilities().platform_name;
+        let caps = self.0.capabilities();
+        let os = caps.platform_name;
+        let mut props = Map::new();
+        props.insert(
+            "full".into(),
+            json!({ "type": "boolean", "description": "true = 不过滤全部节点；缺省 false" }),
+        );
+        if caps.supports_adb_shell {
+            props.insert(
+                "via_adb".into(),
+                json!({ "type": "boolean", "description": "true = Android 经 uiautomator dump 采集（需 ADB 已授权）；缺省 false" }),
+            );
+        }
         ToolDefinition {
             name: self.name().into(),
             description: format!(
-                "读取当前{os}前台窗口的界面控件树，返回精简 XML（文本/控件 id/类型/物理像素坐标/交互标志）。"
+                "读取当前{os}屏幕或前台窗口的界面控件树，返回精简 XML（文本/控件 id/类型/物理像素坐标/交互标志）。"
             ),
             input_schema: json!({
                 "type": "object",
-                "properties": {
-                    "full": { "type": "boolean", "description": "true = 不过滤全部节点；缺省 false" }
-                }
+                "properties": Value::Object(props)
             }),
         }
     }
     async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
-        to_res(self.0.dump_ui(arg_bool(args, "full")).await)
+        to_res(
+            self.0
+                .dump_ui_with_adb(arg_bool(args, "full"), arg_bool(args, "via_adb"))
+                .await,
+        )
     }
 }
 
@@ -534,11 +549,11 @@ impl Tool for DeviceLaunchAppTool {
     fn definition(&self) -> ToolDefinition {
         ToolDefinition {
             name: self.name().into(),
-            description: "激活已打开窗口或启动指定应用（Windows 传进程名/可执行名如 notepad 或完整路径）。".into(),
+            description: "打开或激活指定应用（Android 传包名，Windows 传进程名/可执行名如 notepad 或完整路径）。".into(),
             input_schema: json!({
                 "type": "object",
                 "properties": {
-                    "package": { "type": "string", "description": "目标应用标识/可执行名/路径" }
+                    "package": { "type": "string", "description": "目标应用标识（包名/进程名/路径）" }
                 },
                 "required": ["package"]
             }),
@@ -652,11 +667,11 @@ impl Tool for DeviceGetAppInfoTool {
     fn definition(&self) -> ToolDefinition {
         ToolDefinition {
             name: self.name().into(),
-            description: "查询指定应用或窗口的进程详情（PID、可执行路径、标题、响应状态）。".into(),
+            description: "查询指定应用的详细信息（Android 传包名，Windows 传进程名或窗口标题关键词）。".into(),
             input_schema: json!({
                 "type": "object",
                 "properties": {
-                    "package": { "type": "string", "description": "进程名或窗口标题关键词" }
+                    "package": { "type": "string", "description": "目标应用标识（包名或进程名）" }
                 },
                 "required": ["package"]
             }),

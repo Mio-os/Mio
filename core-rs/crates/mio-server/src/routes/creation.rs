@@ -133,6 +133,7 @@ async fn asr_transcribe(
             &body.file_name,
             &body.language,
             &body.prompt,
+            &body.protocol,
         )
         .await
     {
@@ -154,6 +155,8 @@ async fn tts_synthesize(
             &body.voice,
             &body.text,
             &body.response_format,
+            &body.protocol,
+            &body.instruction,
         )
         .await
     {
@@ -169,16 +172,29 @@ async fn tts_stream_pcm(
     match state
         .kernel
         .creation_profiles()
-        .synthesize_tts(
+        .stream_tts_pcm(
             &body.provider,
             &body.model_name,
             &body.voice,
             &body.text,
-            "pcm",
+            &body.protocol,
+            &body.instruction,
         )
         .await
     {
-        Ok(bytes) => ([(CONTENT_TYPE, "application/octet-stream")], bytes).into_response(),
+        Ok(rx) => {
+            let stream = futures_util::stream::unfold(rx, |mut r| async move {
+                r.recv().await.map(|item| {
+                    let mapped = item.map_err(std::io::Error::other);
+                    (mapped, r)
+                })
+            });
+            (
+                [(CONTENT_TYPE, "application/octet-stream")],
+                axum::body::Body::from_stream(stream),
+            )
+                .into_response()
+        }
         Err(e) => bad_gateway("TTS_FAILED", e),
     }
 }
@@ -216,7 +232,17 @@ async fn gemini_replicate_voice(
         .await
     {
         Ok(created) => Json(created).into_response(),
-        Err(e) => bad_gateway("GEMINI_REPLICATE_FAILED", e),
+        Err(mio_kernel::creation_http::GeminiReplicateError::Unconfirmed) => (
+            StatusCode::ACCEPTED,
+            Json(ApiError::new(
+                "VOICE_UNCONFIRMED",
+                "复刻结果未知，请先获取云端音色并核对",
+            )),
+        )
+            .into_response(),
+        Err(mio_kernel::creation_http::GeminiReplicateError::Failed(e)) => {
+            bad_gateway("GEMINI_REPLICATE_FAILED", e)
+        }
     }
 }
 

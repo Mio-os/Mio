@@ -1,10 +1,11 @@
+use crate::platform::WebGrabBackend;
 use crate::registry::{arg_str, arg_usize, Tool, ToolCallContext, ToolResult};
 use async_trait::async_trait;
 use mio_llm::{ToolDefinition, TracedHttpClient, WireLogObserver};
 use mio_model::ToolAccess;
 use regex::Regex;
 use serde_json::{json, Map, Value};
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 const DEFAULT_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36";
@@ -338,9 +339,10 @@ fn decode_entities(s: &str) -> String {
         .replace("&apos;", "'")
 }
 
-/// 公共网页抓正文工具 `url_content`（1:1 对齐 JVM `WebPageFetcher.kt`）。
+/// 公共网页抓正文工具 `url_content`（1:1 对齐 JVM `WebPageFetcher.kt`；注入宿主机离屏浏览器抓取后端时优先走真 JS 渲染）。
 pub struct WebGrabTool {
     pub client: WebGrabClient,
+    pub backend: Option<Arc<dyn WebGrabBackend>>,
 }
 
 #[async_trait]
@@ -389,9 +391,34 @@ impl Tool for WebGrabTool {
             return ToolResult::err(format!("format 只支持 markdown / html / text，收到：{format}"));
         }
         let max_chars = arg_usize(args, "max_chars").unwrap_or(DEFAULT_MAX_CHARS);
-        let raw = match self.client.fetch_formatted(url, format, max_chars).await {
-            Ok(t) => t,
-            Err(e) => return ToolResult::err(e),
+        let raw = if let Some(ref backend) = self.backend {
+            let normalized = normalize_web_url(url)
+                .ok_or_else(|| format!("非法或不支持的网页地址（仅允许 http/https）：{url}"));
+            let url_ok = match normalized {
+                Ok(u) => u,
+                Err(e) => return ToolResult::err(e),
+            };
+            match backend.fetch_page(&url_ok, format).await {
+                Ok(rendered) if !rendered.trim().is_empty() => {
+                    let limit = max_chars.clamp(500, 64_000);
+                    let count = rendered.chars().count();
+                    if count > limit {
+                        let truncated: String = rendered.chars().take(limit).collect();
+                        format!("{truncated}\n\n...（正文共 {count} 字符，已按上限 {limit} 字符截断）")
+                    } else {
+                        rendered
+                    }
+                }
+                _ => match self.client.fetch_formatted(url, format, max_chars).await {
+                    Ok(t) => t,
+                    Err(e) => return ToolResult::err(e),
+                },
+            }
+        } else {
+            match self.client.fetch_formatted(url, format, max_chars).await {
+                Ok(t) => t,
+                Err(e) => return ToolResult::err(e),
+            }
         };
         let sliced = match arg_str(args, "slice") {
             Some(spec) => match apply_slice(&raw, spec) {

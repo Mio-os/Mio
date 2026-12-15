@@ -71,6 +71,64 @@ pub fn gemini_effective_base(profile: &Value) -> String {
         .to_string()
 }
 
+#[derive(Debug, Clone)]
+pub enum GeminiReplicateError {
+    Unconfirmed,
+    Failed(String),
+}
+
+fn parse_gemini_voice_obj(obj: &Map<String, Value>) -> Result<GeminiVoiceDto, String> {
+    let id = obj
+        .get("id")
+        .or_else(|| obj.get("name"))
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    if !id.starts_with("voice_") && !id.starts_with("voices/") {
+        return Err("Gemini 缺少云端音色 ID".to_string());
+    }
+    let display = obj
+        .get("display_name")
+        .or_else(|| obj.get("displayName"))
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or(id);
+    let vtype = obj
+        .get("type")
+        .and_then(Value::as_str)
+        .unwrap_or("replicated");
+    Ok(GeminiVoiceDto {
+        id: id.to_string(),
+        display_name: display.to_string(),
+        voice_type: vtype.to_string(),
+    })
+}
+
+fn gemini_voice_failure_message(code: u16, body: &str, creating: bool) -> String {
+    let reason = body.to_ascii_lowercase();
+    let detail = match code {
+        400 | 422 => {
+            if reason.contains("consent") {
+                "授权录音校验未通过，请由本人重新朗读声明"
+            } else if reason.contains("audio") || reason.contains("sample") {
+                "声音样本校验未通过"
+            } else {
+                "请检查请求参数"
+            }
+        }
+        401 => "请检查 API Key",
+        402 | 403 => {
+            if creating {
+                "请检查项目权限及 Paid Tier 1 资格"
+            } else {
+                "当前项目无权读取音色"
+            }
+        }
+        429 => "项目配额已用尽或请求过于频繁",
+        _ => "音色服务拒绝请求",
+    };
+    format!("Gemini HTTP {code}，{detail}")
+}
+
 pub async fn fetch_gemini_voices(
     http: &TracedHttpClient,
     profile: &Value,
@@ -78,44 +136,75 @@ pub async fn fetch_gemini_voices(
     let base = gemini_effective_base(profile);
     let key = profile.get("apiKey").and_then(Value::as_str).unwrap_or("").trim();
     if key.is_empty() {
-        return Err("未配置 Gemini API Key".to_string());
+        return Err("请填写 API Key".to_string());
     }
-    let url = format!("{base}/v1beta/voices?type=replicated&type=prompted");
-    let resp = http
-        .get(&url)
-        .header("x-goog-api-key", key)
-        .timeout(Duration::from_secs(15))
-        .send()
-        .await
-        .map_err(|e| format!("拉取 Gemini 音色列表失败：{e}"))?;
-    if !resp.status().is_success() {
-        return Err(format!("Gemini 音色接口返回 HTTP {}", resp.status().as_u16()));
+    let mut ordered_ids: Vec<String> = Vec::new();
+    let mut by_id: std::collections::HashMap<String, GeminiVoiceDto> =
+        std::collections::HashMap::new();
+    let mut seen_tokens: BTreeSet<String> = BTreeSet::new();
+    let mut page_token = String::new();
+
+    loop {
+        let mut parsed = reqwest::Url::parse(&format!("{base}/v1beta/voices"))
+            .map_err(|e| format!("无效的 Gemini 音色地址：{e}"))?;
+        {
+            let mut pairs = parsed.query_pairs_mut();
+            pairs.append_pair("type", "replicated");
+            pairs.append_pair("type", "prompted");
+            if !page_token.is_empty() {
+                pairs.append_pair("page_token", &page_token);
+            }
+        }
+        let resp = http
+            .inner()
+            .get(parsed)
+            .header("x-goog-api-key", key)
+            .timeout(Duration::from_secs(120))
+            .send()
+            .await
+            .map_err(|_| "无法连接 Gemini 音色服务".to_string())?;
+        if !resp.status().is_success() {
+            let code = resp.status().as_u16();
+            let body = resp.text().await.unwrap_or_default();
+            return Err(gemini_voice_failure_message(code, &body, false));
+        }
+        let page: Value = resp
+            .json()
+            .await
+            .map_err(|_| "Gemini 音色响应不完整".to_string())?;
+        if let Some(arr) = page.get("voices").and_then(Value::as_array) {
+            for entry in arr {
+                let Some(obj) = entry.as_object() else {
+                    continue;
+                };
+                let vtype = obj.get("type").and_then(Value::as_str).unwrap_or("");
+                if !matches!(vtype, "replicated" | "prompted") {
+                    continue;
+                }
+                let voice = parse_gemini_voice_obj(obj)?;
+                if !by_id.contains_key(&voice.id) {
+                    ordered_ids.push(voice.id.clone());
+                }
+                by_id.insert(voice.id.clone(), voice);
+            }
+        }
+        page_token = page
+            .get("next_page_token")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        if page_token.is_empty() {
+            break;
+        }
+        if !seen_tokens.insert(page_token.clone()) {
+            return Err("Gemini 音色列表返回重复分页".to_string());
+        }
     }
-    let v: Value = resp.json().await.unwrap_or_default();
-    Ok(v.get("voices")
-        .and_then(Value::as_array)
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|item| {
-                    let id = item.get("name").or_else(|| item.get("id")).and_then(Value::as_str)?;
-                    let display = item
-                        .get("displayName")
-                        .or_else(|| item.get("display_name"))
-                        .and_then(Value::as_str)
-                        .unwrap_or(id);
-                    let vtype = item
-                        .get("type")
-                        .and_then(Value::as_str)
-                        .unwrap_or("replicated");
-                    Some(GeminiVoiceDto {
-                        id: id.to_string(),
-                        display_name: display.to_string(),
-                        voice_type: vtype.to_string(),
-                    })
-                })
-                .collect()
-        })
-        .unwrap_or_default())
+
+    Ok(ordered_ids
+        .into_iter()
+        .filter_map(|id| by_id.remove(&id))
+        .collect())
 }
 
 pub async fn replicate_gemini_voice_http(
@@ -124,56 +213,70 @@ pub async fn replicate_gemini_voice_http(
     name: &str,
     sample_bytes: &[u8],
     consent_bytes: &[u8],
-) -> Result<GeminiVoiceDto, String> {
-    if name.trim().is_empty() || sample_bytes.is_empty() || consent_bytes.is_empty() {
-        return Err("音色名称、样本音频与授权音频均不能为空".to_string());
+) -> Result<GeminiVoiceDto, GeminiReplicateError> {
+    let trimmed_name = name.trim();
+    if trimmed_name.is_empty() || sample_bytes.is_empty() || consent_bytes.is_empty() {
+        return Err(GeminiReplicateError::Failed(
+            "请填写名称并提供两段录音".to_string(),
+        ));
     }
     let base = gemini_effective_base(profile);
     let key = profile.get("apiKey").and_then(Value::as_str).unwrap_or("").trim();
     if key.is_empty() {
-        return Err("未配置 Gemini API Key".to_string());
+        return Err(GeminiReplicateError::Failed("请填写 API Key".to_string()));
     }
-    let model = non_empty_str(profile, &["model", "wireId"])
-        .unwrap_or("gemini-2.5-flash-preview-tts");
     use base64::Engine;
     let payload = serde_json::json!({
         "store": true,
         "voice": {
-            "model": model,
+            "model": "gemini-3.8-flash-tts",
             "type": "replicated",
-            "display_name": name,
+            "display_name": trimmed_name,
             "replicated": {
-                "source_audio": base64::engine::general_purpose::STANDARD.encode(sample_bytes),
-                "consent_audio": base64::engine::general_purpose::STANDARD.encode(consent_bytes),
+                "source_audio": {
+                    "mime_type": "audio/wav",
+                    "data": base64::engine::general_purpose::STANDARD.encode(sample_bytes),
+                },
+                "consent_audio": {
+                    "mime_type": "audio/wav",
+                    "data": base64::engine::general_purpose::STANDARD.encode(consent_bytes),
+                },
             }
         }
     });
     let url = format!("{base}/v1beta/voices");
     let resp = http
+        .inner()
         .post(&url)
         .header("x-goog-api-key", key)
-        .timeout(Duration::from_secs(60))
+        .timeout(Duration::from_secs(120))
         .json(&payload)
         .send()
         .await
-        .map_err(|e| format!("Gemini 音色复刻请求失败：{e}"))?;
-    if !resp.status().is_success() {
-        let status = resp.status().as_u16();
-        let body = resp.text().await.unwrap_or_default();
-        return Err(format!("Gemini 音色复刻返回 HTTP {status}: {body}"));
+        .map_err(|_| GeminiReplicateError::Unconfirmed)?;
+    let status = resp.status();
+    let code = status.as_u16();
+    if code >= 500 || code == 408 {
+        return Err(GeminiReplicateError::Unconfirmed);
     }
-    let val: Value = resp.json().await.unwrap_or_default();
-    let id = val
-        .get("name")
-        .or_else(|| val.get("id"))
+    let body = resp.text().await.unwrap_or_default();
+    if !status.is_success() {
+        return Err(GeminiReplicateError::Failed(gemini_voice_failure_message(
+            code, &body, true,
+        )));
+    }
+    let val: Value = serde_json::from_str(&body).map_err(|_| GeminiReplicateError::Unconfirmed)?;
+    let obj = val.as_object().ok_or(GeminiReplicateError::Unconfirmed)?;
+    let mut voice = parse_gemini_voice_obj(obj).map_err(|_| GeminiReplicateError::Unconfirmed)?;
+    if obj
+        .get("display_name")
         .and_then(Value::as_str)
-        .unwrap_or(name)
-        .to_string();
-    Ok(GeminiVoiceDto {
-        id,
-        display_name: name.to_string(),
-        voice_type: "replicated".to_string(),
-    })
+        .map(str::trim)
+        .is_none_or(str::is_empty)
+    {
+        voice.display_name = trimmed_name.to_string();
+    }
+    Ok(voice)
 }
 
 pub async fn generate_advanced_image_http(

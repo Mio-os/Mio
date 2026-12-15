@@ -3,6 +3,26 @@ use base64::Engine;
 use mio_model::{Provider, ProviderType, VideoInputFormat};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashMap};
+use std::path::Path;
+use std::sync::{Arc, RwLock};
+
+/// 可选宿主机图片编解码回调（如 Android `AndroidMediaCodec`：EXIF 纠偏 + 1568px/2MP 缩放 + HEIC→JPEG）。
+pub type HostImageEncoderFn =
+    Arc<dyn Fn(&Path, u32, u64, u8) -> Option<(String, Vec<u8>)> + Send + Sync>;
+
+static HOST_IMAGE_ENCODER: RwLock<Option<HostImageEncoderFn>> = RwLock::new(None);
+
+/// 供宿主平台启动时注册可选图片转码/缩放钩子（零平台分支）。
+pub fn install_host_image_encoder(encoder: Option<HostImageEncoderFn>) {
+    if let Ok(mut guard) = HOST_IMAGE_ENCODER.write() {
+        *guard = encoder;
+    }
+}
+
+fn try_host_encode_image(path: &Path) -> Option<(String, Vec<u8>)> {
+    let encoder = HOST_IMAGE_ENCODER.read().ok()?.as_ref().cloned()?;
+    encoder(path, 1568, 2_000_000, 85)
+}
 
 /// 单次请求内联原始 MP4 体积预算（4 MB，最新用户轮优先，与 JVM `ChatRequestMedia.kt` 1:1 对齐）。
 const MAX_INLINE_VIDEO_BYTES: usize = 4 * 1024 * 1024;
@@ -198,10 +218,16 @@ pub fn encode_image_inline(img: &PromptImage) -> Option<(String, String)> {
             return Some((mime.to_string(), data.to_string()));
         }
     }
-    // 若为本地文件路径（支持 `file:///` 与裸路径），尝试读取并 Base64 编码
+    // 若为本地文件路径（支持 `file:///` 与裸路径），优先走宿主机编解码器（EXIF 纠偏 + 缩放 + HEIC→JPEG），回落原始读取
     let local_str = strip_file_uri(&img.url);
     let path = std::path::Path::new(&local_str);
     if path.is_file() {
+        if let Some((mime, encoded)) = try_host_encode_image(path) {
+            if !encoded.is_empty() {
+                let b64 = base64::engine::general_purpose::STANDARD.encode(encoded);
+                return Some((mime, b64));
+            }
+        }
         if let Ok(bytes) = std::fs::read(path) {
             let mime = img
                 .mime_type

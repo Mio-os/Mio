@@ -465,6 +465,9 @@ fn infer_default_catalog_meta(name: &str) -> ToolCatalogMeta {
         "device_open_url" => (g::DEVICE, "设备操控", "默认应用打开链接"),
         "device_clipboard_get" => (g::DEVICE, "设备操控", "读取剪贴板"),
         "device_clipboard_set" => (g::DEVICE, "设备操控", "写入剪贴板"),
+        "device_read_notifications" => (g::DEVICE, "设备操控", "读取系统通知"),
+        "device_read_toast" => (g::DEVICE, "设备操控", "读取 Toast 提示"),
+        "device_adb_shell" => (g::DEVICE, "设备操控", "执行 ADB Shell"),
         // 10. 配置管理（1 组，严格 5 件对齐 JVM）
         "config_schema" => (g::APPCONFIG, "应用配置", "查询配置说明书"),
         "config_get" => (g::APPCONFIG, "应用配置", "读取配置详情"),

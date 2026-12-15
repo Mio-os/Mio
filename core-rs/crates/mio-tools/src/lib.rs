@@ -6,6 +6,7 @@ pub mod browser_locator;
 pub mod browser_tools;
 pub mod checkpoint;
 pub mod device;
+pub mod device_extra_tools;
 pub mod device_tools;
 pub mod google_tools;
 pub mod interaction;
@@ -40,18 +41,22 @@ pub use worktree::{SubagentWorktreeManager, WorktreeLease, WorktreeSummary};
 pub use device::{
     escape_xml_attr, format_device_hits, match_text, text_overlap_score, DeviceAppEntry,
     DeviceBackend, DeviceCapabilities, DeviceElementHit, DeviceFindOutcome, DeviceForegroundApp,
-    DeviceScreenshot,
+    DeviceNotification, DeviceScreenshot, DeviceShellResult,
 };
 pub use device_tools::register_device_tools;
-pub use google_tools::{register_google_tools, register_google_tools_with_observer};
+pub use google_tools::{
+    register_google_tools, register_google_tools_with_backends, register_google_tools_with_observer,
+    LensImageResolver,
+};
 pub use interaction::{AskUserTool, InteractionHub, PresentTool, TodoReadTool, TodoWriteTool};
 pub use mcp::{
     parse_tool_call_result, McpCallOptions, McpClient, McpRemoteTool, McpRpcError, McpToolAdapter,
 };
 pub use patch_git::{apply_unified_patch_atomic, export_workspace_zip, WorkEnvApplyPatchTool};
 pub use platform::{
-    BrowserBackend, BrowserSessionStatus, BrowserTabInfo, HostFsBackend, JsSandboxBackend,
-    LinuxEnvBackend, PlatformAdapters,
+    BrowserBackend, BrowserSessionStatus, BrowserTabInfo, HostFsBackend, HostMediaCodecBackend,
+    JsSandboxBackend, LinuxEnvBackend, PlatformAdapters, VideoInspection, WakeupSchedulerBackend,
+    WebGrabBackend,
 };
 pub use process::{ProcessManager, ProcessStatus, WorkEnvProcessTool, WorkEnvShellTool};
 pub use registry::{
@@ -100,6 +105,16 @@ pub fn build_default_registry_with_observer(
     interactions: Arc<InteractionHub>,
     observer: Option<mio_llm::WireLogObserver>,
 ) -> ToolRegistry {
+    build_default_registry_with_platform(processes, interactions, observer, None)
+}
+
+/// 构建内置全套核心工具注册表并绑定出站抓包观察器与可选宿主机 WebView 网页抓取后端。
+pub fn build_default_registry_with_platform(
+    processes: Arc<ProcessManager>,
+    interactions: Arc<InteractionHub>,
+    observer: Option<mio_llm::WireLogObserver>,
+    web_grab_backend: Option<Arc<dyn WebGrabBackend>>,
+) -> ToolRegistry {
     let mut reg = ToolRegistry::new();
     reg.register(Arc::new(WorkEnvListFilesTool));
     reg.register(Arc::new(WorkEnvReadFileTool));
@@ -124,6 +139,7 @@ pub fn build_default_registry_with_observer(
     reg.register(Arc::new(PresentTool));
     reg.register(Arc::new(WebGrabTool {
         client: WebGrabClient::new().with_wire_observer(observer),
+        backend: web_grab_backend,
     }));
     reg
 }

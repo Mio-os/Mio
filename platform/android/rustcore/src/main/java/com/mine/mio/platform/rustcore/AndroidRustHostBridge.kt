@@ -45,6 +45,10 @@ class AndroidRustHostBridge(
     private val rootfsDirProvider: ((String) -> String?)? = null,
     private val hostFsProvider: () -> AndroidHostFsDelegate? = { null },
     private val workenvCapabilityDetailProvider: () -> WorkEnvCapability? = { null },
+    private val mediaCodecProvider: () -> com.mine.mio.core.domain.media.PlatformMediaCodec? = { null },
+    private val webGrabPageFetcher: (suspend (url: String, format: String) -> Result<String>)? = null,
+    private val googleLensUploader: (suspend (ByteArray) -> Result<String>)? = null,
+    private val wakeupScheduler: ((Long?) -> Unit)? = null,
     private val keystoreProtector: AndroidKeystoreProtector = AndroidKeystoreProtector(),
     private val fieldCipher: AndroidFieldCipher = AndroidSharedKeystoreFieldCipher(),
 ) {
@@ -67,6 +71,11 @@ class AndroidRustHostBridge(
                 AndroidLinuxEnvBridge.handleLinuxEnv(op, payload, linuxEnvProvider, rootfsDirProvider)
             }
             "host_fs" -> runBlocking { AndroidHostFsBridge.handleHostFs(op, payload, hostFsProvider) }
+            "media" -> AndroidMediaAndToolsHostBridge.handleMedia(op, payload, mediaCodecProvider)
+            "webgrab" -> runBlocking {
+                AndroidMediaAndToolsHostBridge.handleWebGrab(op, payload, webGrabPageFetcher, googleLensUploader)
+            }
+            "system" -> AndroidMediaAndToolsHostBridge.handleSystem(op, payload, wakeupScheduler)
             else -> return errJson("未知桥接域：$domain/$op")
         }
         okJson(data)
@@ -107,7 +116,12 @@ class AndroidRustHostBridge(
         }
         if (backend == null) error("Android 设备后端未注入")
         return when (op) {
-            "dump_ui" -> JsonPrimitive(backend.dumpUi(full = payload.optBool("full") ?: false).unwrap())
+            "dump_ui" -> JsonPrimitive(
+                backend.dumpUi(
+                    full = payload.optBool("full") ?: false,
+                    viaAdb = payload.optBool("viaAdb") ?: false,
+                ).unwrap(),
+            )
             "find_elements" -> {
                 val (hits, near) = backend.findElements(
                     text = payload.optStr("text"),
@@ -221,6 +235,31 @@ class AndroidRustHostBridge(
                     timeoutMs = payload.optInt("timeoutMs") ?: 5_000,
                 ).unwrap(),
             )
+            "read_notifications" -> {
+                val items = backend.readNotifications(
+                    limit = payload.optInt("limit") ?: 10,
+                    onlyToast = payload.optBool("onlyToast") ?: false,
+                ).unwrap()
+                buildJsonArray {
+                    items.forEach { n ->
+                        add(buildJsonObject {
+                            put("timestamp", n.timestamp)
+                            put("source", n.source)
+                            put("text", n.text)
+                        })
+                    }
+                }
+            }
+            "run_adb_shell" -> {
+                val res = backend.runAdbShell(
+                    command = payload.str("command"),
+                    timeoutMs = payload.optLong("timeoutMs") ?: 15_000L,
+                ).unwrap()
+                buildJsonObject {
+                    put("exitCode", res.exitCode)
+                    put("output", res.output)
+                }
+            }
             else -> error("未知 device 操作：$op")
         }
     }

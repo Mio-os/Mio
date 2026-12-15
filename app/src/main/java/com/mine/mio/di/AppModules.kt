@@ -138,6 +138,16 @@ val appModule = module {
                 )
             },
             workenvCapabilityDetailProvider = { koin.get<com.mine.mio.core.workenv.WorkEnvEngine>().probe.get() },
+            mediaCodecProvider = { com.mine.mio.core.tools.android.AndroidMediaCodec },
+            webGrabPageFetcher = { url, format ->
+                com.mine.mio.core.tools.android.AndroidToolsBridge.fetchPage(ctx, url, format)
+            },
+            googleLensUploader = { bytes ->
+                com.mine.mio.core.tools.android.AndroidToolsBridge.uploadGoogleLens(ctx, bytes)
+            },
+            wakeupScheduler = { nextFireAtMs ->
+                com.mine.mio.infra.AutomationWakeupScheduler.schedule(ctx, nextFireAtMs)
+            },
         )
     }
     // 后台流体云（Android 16 原生 Live Updates + 就地工具审批，聊天与桌宠统一覆盖）
