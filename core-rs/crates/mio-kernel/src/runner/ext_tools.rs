@@ -371,4 +371,37 @@ impl DbChatPorts {
             Some(reason),
         );
     }
+
+    /// 内置写工具执行成功后统一广播对应 `ServerEvent::Invalidate`（记忆 / 工作区 / 媒体），确保客户端实时刷新。
+    pub(super) fn emit_tool_mutation_invalidate(&self, tool_name: &str, is_error: bool) {
+        if is_error {
+            return;
+        }
+        let send = |scope: &str| {
+            let _ = self.events_tx.send(mio_model::ServerEvent::Invalidate {
+                scope: scope.to_string(),
+                id: None,
+                reply_id: None,
+                message: None,
+                versions: None,
+            });
+        };
+        match tool_name {
+            "memory_write" | "memory_edit" | "memory_delete" => {
+                send(mio_model::invalidate_scopes::MEMORY);
+            }
+            "workenv_write_file"
+            | "workenv_edit_file"
+            | "workenv_delete_file"
+            | "workenv_move_file"
+            | "workenv_apply_patch" => {
+                send(mio_model::invalidate_scopes::WORKENV);
+                send(mio_model::invalidate_scopes::WORKSPACE);
+            }
+            "generate_image" | "generate_image_advanced" | "generate_video" => {
+                send(mio_model::invalidate_scopes::MEDIA);
+            }
+            _ => {}
+        }
+    }
 }

@@ -177,7 +177,7 @@ impl PluginHostDispatcher for KernelPluginHost {
         }
 
         let kernel = self.kernel()?;
-        match bridge_name {
+        let res = match bridge_name {
             "__mio_http_request" => {
                 let raw = args.first().map(String::as_str).unwrap_or("{}");
                 let parsed_req: Value = serde_json::from_str(raw).unwrap_or_else(|_| json!({}));
@@ -244,7 +244,11 @@ impl PluginHostDispatcher for KernelPluginHost {
                 handle_agent_llm_bridges(&kernel, plugin_id, permissions, bridge_name, &args).await
             }
             _ => handle_media_voice_tools_data(&kernel, bridge_name, &args).await,
+        };
+        if res.is_ok() {
+            crate::plugin_host_helpers::emit_plugin_write_invalidate(&kernel, bridge_name, &args);
         }
+        res
     }
 }
 

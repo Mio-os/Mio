@@ -195,9 +195,10 @@ impl AgentKernel {
     ) -> Self {
         bootstrap::seed_builtin_defaults(&db);
         let (events_tx, _) = broadcast::channel(1024);
-        let processes = Arc::new(ProcessManager::with_sandbox_executor(
-            platform.sandbox_executor.clone(),
-        ));
+        let processes = Arc::new(
+            ProcessManager::with_sandbox_executor(platform.sandbox_executor.clone())
+                .with_on_change(plugin_bridge::make_bg_job_hook(events_tx.clone())),
+        );
         let interactions = Arc::new(InteractionHub::new(events_tx.clone()));
         let knowledge = KnowledgeStore::open(databases_dir.join("knowledge.db"))
             .unwrap_or_else(|_| {
@@ -267,7 +268,8 @@ impl AgentKernel {
             media.clone(),
             r2_media.clone(),
             data_dir.join("creation_tasks.json"),
-        );
+        )
+        .with_events(events_tx.clone());
         let knowledge_pipeline =
             KnowledgePipeline::new(db.clone(), llm.clone(), knowledge.clone(), trace.flow.clone());
         let memory_extractor = MemoryAutoExtractor::new(
@@ -286,8 +288,9 @@ impl AgentKernel {
         let mcp = Arc::new(McpClient::new().with_wire_observer(Some(wire_observer.clone())));
         let subagents = SubagentManager::open(&data_dir);
         let _ = subagents.reconcile_lost_on_startup();
-        let automations = AutomationStore::open(db.clone());
+        let automations = AutomationStore::open(db.clone()).with_events(events_tx.clone());
         let plugins = Arc::new(PluginStore::open(data_dir.join("plugins")));
+        plugin_bridge::attach_plugin_runtime_hook(&plugins, events_tx.clone());
         let plugin_runtime = plugin_host::PluginRuntimeBundle::open(&data_dir, plugins.clone());
         let user_profile = UserProfileStore::open_with_db(&data_dir, db.clone());
         let tool_settings = ToolSettingsStore::open_with_db(&data_dir, db.clone());

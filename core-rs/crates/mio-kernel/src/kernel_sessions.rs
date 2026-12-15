@@ -255,13 +255,6 @@ impl AgentKernel {
         if !we_id.is_empty() {
             if let Some(env) = self.workenvs.get(&we_id) {
                 let ext = self.workenvs.extension(&env.id).unwrap_or_default();
-                let storage = match env.kind {
-                    mio_model::WorkEnvKind::HostDirect => "SHARED",
-                    mio_model::WorkEnvKind::HostSandbox | mio_model::WorkEnvKind::AndroidProot => {
-                        "SANDBOX"
-                    }
-                }
-                .to_string();
                 let resolved_path = if env.host_path.trim().is_empty() {
                     self.workenvs
                         .root_dir(&env.id)
@@ -270,6 +263,17 @@ impl AgentKernel {
                 } else {
                     env.host_path.clone()
                 };
+                // 严格对齐 Kotlin `SessionStorageAccess` 枚举（NONE / SHARED / SHARED_UNAVAILABLE）
+                let storage = if ext.global {
+                    if !resolved_path.is_empty() && std::path::Path::new(&resolved_path).is_dir() {
+                        "SHARED"
+                    } else {
+                        "SHARED_UNAVAILABLE"
+                    }
+                } else {
+                    "NONE"
+                }
+                .to_string();
                 return mio_model::PermissionEnvironmentDto {
                     workspace_id: env.id.clone(),
                     storage,

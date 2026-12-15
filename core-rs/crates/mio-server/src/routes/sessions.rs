@@ -391,11 +391,15 @@ async fn select_version(State(state): State<Arc<AppState>>, Path(id): Path<Strin
     match state
         .kernel
         .db()
-        .run_blocking(move |db| db.select_version(&id))
+        .run_blocking(move |db| {
+            let sid = db.get_message_session_id(&id).ok().flatten();
+            let ok = db.select_version(&id)?;
+            Ok((ok, sid))
+        })
         .await
     {
-        Ok(ok) => {
-            state.event_bus.invalidate(invalidate_scopes::MESSAGES, None);
+        Ok((ok, sid)) => {
+            state.event_bus.invalidate(invalidate_scopes::MESSAGES, sid);
             Json(BoolResponseDto { ok }).into_response()
         }
         Err(err) => internal_error(err.to_string()),
@@ -410,14 +414,18 @@ async fn edit_message(
     match state
         .kernel
         .db()
-        .run_blocking(move |db| db.edit_message(&id, &body.parts))
+        .run_blocking(move |db| {
+            let sid = db.get_message_session_id(&id).ok().flatten();
+            let updated = db.edit_message(&id, &body.parts)?;
+            Ok((updated, sid))
+        })
         .await
     {
-        Ok(Some(updated)) => {
-            state.event_bus.invalidate(invalidate_scopes::MESSAGES, None);
+        Ok((Some(updated), sid)) => {
+            state.event_bus.invalidate(invalidate_scopes::MESSAGES, sid);
             Json(updated).into_response()
         }
-        Ok(None) => not_found("Message not found"),
+        Ok((None, _)) => not_found("Message not found"),
         Err(err) => internal_error(err.to_string()),
     }
 }
@@ -426,11 +434,15 @@ async fn delete_message(State(state): State<Arc<AppState>>, Path(id): Path<Strin
     match state
         .kernel
         .db()
-        .run_blocking(move |db| db.delete_message(&id))
+        .run_blocking(move |db| {
+            let sid = db.get_message_session_id(&id).ok().flatten();
+            db.delete_message(&id)?;
+            Ok(sid)
+        })
         .await
     {
-        Ok(()) => {
-            state.event_bus.invalidate(invalidate_scopes::MESSAGES, None);
+        Ok(sid) => {
+            state.event_bus.invalidate(invalidate_scopes::MESSAGES, sid);
             Json(BoolResponseDto { ok: true }).into_response()
         }
         Err(err) => internal_error(err.to_string()),
@@ -441,11 +453,15 @@ async fn reset_after(State(state): State<Arc<AppState>>, Path(id): Path<String>)
     match state
         .kernel
         .db()
-        .run_blocking(move |db| db.reset_after(&id))
+        .run_blocking(move |db| {
+            let sid = db.get_message_session_id(&id).ok().flatten();
+            db.reset_after(&id)?;
+            Ok(sid)
+        })
         .await
     {
-        Ok(()) => {
-            state.event_bus.invalidate(invalidate_scopes::MESSAGES, None);
+        Ok(sid) => {
+            state.event_bus.invalidate(invalidate_scopes::MESSAGES, sid);
             Json(BoolResponseDto { ok: true }).into_response()
         }
         Err(err) => internal_error(err.to_string()),
@@ -459,11 +475,15 @@ async fn unfold_summary(
     match state
         .kernel
         .db()
-        .run_blocking(move |db| db.unfold_summary(&body.summary_id))
+        .run_blocking(move |db| {
+            let sid = db.get_message_session_id(&body.summary_id).ok().flatten();
+            db.unfold_summary(&body.summary_id)?;
+            Ok(sid)
+        })
         .await
     {
-        Ok(()) => {
-            state.event_bus.invalidate(invalidate_scopes::MESSAGES, None);
+        Ok(sid) => {
+            state.event_bus.invalidate(invalidate_scopes::MESSAGES, sid);
             Json(BoolResponseDto { ok: true }).into_response()
         }
         Err(err) => internal_error(err.to_string()),
@@ -519,7 +539,15 @@ async fn restore_session_checkpoint(
         return not_found("当前节点未启用 Shadow-Git 工作区快照".to_string());
     };
     match tokio::task::spawn_blocking(move || mgr.restore(&id, &checkpoint_id)).await {
-        Ok(Ok(res)) => Json(res).into_response(),
+        Ok(Ok(res)) => {
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::WORKENV, None);
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::WORKSPACE, None);
+            Json(res).into_response()
+        }
         Ok(Err(e)) if e.contains("不存在") => not_found(e),
         Ok(Err(e)) => internal_error(e),
         Err(e) => internal_error(e.to_string()),

@@ -503,6 +503,7 @@ impl AgentPorts for DbChatPorts {
                 self.emit_patches(patches);
             }
 
+            self.emit_tool_mutation_invalidate(&call.name, tool_result.is_error);
             outcomes.push(ToolOutcome {
                 call_id: call.id.clone(),
                 tool_name: call.name.clone(),

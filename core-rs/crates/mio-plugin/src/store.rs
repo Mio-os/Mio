@@ -8,9 +8,11 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::io::{Cursor, Read};
 use std::path::{Component, Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 use zip::ZipArchive;
+
+type PluginRuntimeHook = Arc<dyn Fn(&str) + Send + Sync>;
 
 /// 插件持久化仓库：管理 `<root>/<plugin_id>/`、暂存目录、三档安装围栏、启停态与每插件私有配置（1:1 对齐 JVM `OpsAndPluginRoutes.kt`）。
 pub struct PluginStore {
@@ -20,6 +22,7 @@ pub struct PluginStore {
     state_lock: Mutex<HashMap<String, bool>>,
     ui_state_lock: Mutex<HashMap<String, bool>>,
     runtime_lock: Mutex<HashMap<String, PluginRuntimeStatusDto>>,
+    runtime_hook: Mutex<Option<PluginRuntimeHook>>,
     config_lock: Mutex<()>,
 }
 
@@ -41,7 +44,14 @@ impl PluginStore {
             state_lock: Mutex::new(enabled_map),
             ui_state_lock: Mutex::new(ui_enabled_map),
             runtime_lock: Mutex::new(HashMap::new()),
+            runtime_hook: Mutex::new(None),
             config_lock: Mutex::new(()),
+        }
+    }
+
+    pub fn set_runtime_change_hook(&self, cb: PluginRuntimeHook) {
+        if let Ok(mut g) = self.runtime_hook.lock() {
+            *g = Some(cb);
         }
     }
 
@@ -129,6 +139,11 @@ impl PluginStore {
                 last_activity_at: now_ms,
             },
         );
+        drop(guard);
+        let cb = self.runtime_hook.lock().ok().and_then(|g| g.clone());
+        if let Some(cb) = cb {
+            cb(plugin_id);
+        }
     }
 
     pub fn runtime_statuses(&self) -> BTreeMap<String, PluginRuntimeStatusDto> {

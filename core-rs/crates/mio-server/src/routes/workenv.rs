@@ -385,7 +385,12 @@ async fn trust_workspace_hooks(
         .workspace_hooks()
         .trust(&id, &root, expected.as_deref())
     {
-        Ok(status) => Json(status).into_response(),
+        Ok(status) => {
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::WORKSPACE, Some(id));
+            Json(status).into_response()
+        }
         Err(e) => bad_request(e),
     }
 }
@@ -395,7 +400,14 @@ async fn revoke_workspace_hooks(
     Path(id): Path<String>,
 ) -> Response {
     match state.kernel.workspace_hooks().revoke(&id) {
-        Ok(ok) => Json(BoolResponseDto { ok }).into_response(),
+        Ok(ok) => {
+            if ok {
+                state
+                    .event_bus
+                    .invalidate(invalidate_scopes::WORKSPACE, Some(id));
+            }
+            Json(BoolResponseDto { ok }).into_response()
+        }
         Err(e) => internal_error(e),
     }
 }

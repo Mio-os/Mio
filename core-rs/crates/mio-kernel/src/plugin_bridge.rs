@@ -47,7 +47,7 @@ pub fn plugin_tool_catalog(plugins: &PluginStore) -> Vec<ToolDefinitionDto> {
                 source: "PLUGIN".to_string(),
                 group: manifest.id.clone(),
                 approval: if access == ToolAccess::Read {
-                    "AUTO".to_string()
+                    "ALLOW".to_string()
                 } else {
                     "ASK".to_string()
                 },
@@ -482,6 +482,37 @@ pub(crate) fn attach_hook_observer(
                 ..mio_session::FlowMeta::default()
             },
         );
+    }));
+}
+
+/// 构造后台终端作业变更回调：在 Shell 进程启停/退出时自动发射 `invalidate(background_jobs)`。
+pub(crate) fn make_bg_job_hook(
+    events_tx: broadcast::Sender<ServerEvent>,
+) -> Arc<dyn Fn() + Send + Sync> {
+    Arc::new(move || {
+        let _ = events_tx.send(ServerEvent::Invalidate {
+            scope: mio_model::invalidate_scopes::BACKGROUND_JOBS.to_string(),
+            id: None,
+            reply_id: None,
+            message: None,
+            versions: None,
+        });
+    })
+}
+
+/// 绑定插件运行态变更回调：`record_runtime_activity` 状态更新时自动推送 `invalidate(plugins)`。
+pub(crate) fn attach_plugin_runtime_hook(
+    plugins: &PluginStore,
+    events_tx: broadcast::Sender<ServerEvent>,
+) {
+    plugins.set_runtime_change_hook(Arc::new(move |plugin_id: &str| {
+        let _ = events_tx.send(ServerEvent::Invalidate {
+            scope: mio_model::invalidate_scopes::PLUGINS.to_string(),
+            id: Some(plugin_id.to_string()),
+            reply_id: None,
+            message: None,
+            versions: None,
+        });
     }));
 }
 

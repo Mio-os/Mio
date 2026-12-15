@@ -54,6 +54,7 @@ pub struct CreationService {
     r2_media: R2MediaStore,
     tasks_file: PathBuf,
     tasks: Arc<Mutex<HashMap<String, CreationTaskDto>>>,
+    events_tx: Option<tokio::sync::broadcast::Sender<mio_model::ServerEvent>>,
 }
 
 impl CreationService {
@@ -75,6 +76,27 @@ impl CreationService {
             r2_media,
             tasks_file,
             tasks: Arc::new(Mutex::new(loaded)),
+            events_tx: None,
+        }
+    }
+
+    pub fn with_events(
+        mut self,
+        events_tx: tokio::sync::broadcast::Sender<mio_model::ServerEvent>,
+    ) -> Self {
+        self.events_tx = Some(events_tx);
+        self
+    }
+
+    fn emit_media_invalidate(&self) {
+        if let Some(tx) = &self.events_tx {
+            let _ = tx.send(mio_model::ServerEvent::Invalidate {
+                scope: mio_model::invalidate_scopes::MEDIA.to_string(),
+                id: None,
+                reply_id: None,
+                message: None,
+                versions: None,
+            });
         }
     }
 
@@ -217,6 +239,9 @@ impl CreationService {
             )?;
             refs.push(entry.reference);
         }
+        if !refs.is_empty() {
+            self.emit_media_invalidate();
+        }
         let now = now_epoch_ms();
         Ok(self.save_task(CreationTaskDto {
             task_id: Uuid::new_v4().to_string(),
@@ -321,6 +346,9 @@ impl CreationService {
                     uploaded.then_some(r2_key),
                 )?;
                 refs.push(saved.reference);
+            }
+            if !refs.is_empty() {
+                self.emit_media_invalidate();
             }
             task.media_refs = refs;
             task.status = "completed".into();
