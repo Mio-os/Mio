@@ -78,6 +78,7 @@ object CharacterCardJsonParser {
                 "zTXt" -> if (cdata.count { it == 0.toByte() } >= 2) {
                     val z = cdata.indexOf(0)
                     val rest = cdata.sliceArray((z + 1) until cdata.size)
+                    // best-effort: 跳过损坏的可选 PNG zTXt 块，继续尝试后续文本块
                     if (rest.isNotEmpty()) runCatching {
                         String(inflater(rest, 1), Charsets.UTF_8)
                     }.onSuccess { out += String(cdata, 0, z, Charsets.ISO_8859_1) to it }
@@ -85,6 +86,7 @@ object CharacterCardJsonParser {
                 // iTXt: kw \x00 flag \x00 method \x00 lang \x00 translatedKw \x00 text；flag=1 → zlib 压缩
                 "iTXt" -> if (cdata.count { it == 0.toByte() } >= 5) {
                     val parts = splitZeros(cdata, 5)
+                    // best-effort: 跳过损坏的可选 PNG iTXt 块，继续尝试后续文本块
                     if (parts.size == 6) runCatching {
                         val body = if (parts[1].contentEquals(byteArrayOf(1))) inflater(parts[5], 0) else parts[5]
                         String(body, Charsets.UTF_8)

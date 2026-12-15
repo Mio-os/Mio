@@ -86,5 +86,54 @@
     "toolApproval": ["ALLOW", "ASK", "DENY"],
     "terminalKind": ["COMPLETED", "FAILED", "CANCELLED", "INTERRUPTED"],
     "runSource": ["USER", "SCHEDULE", "JOB", "SUBAGENT", "EXTERNAL", "GOAL", "MEMORY"]
+  },
+  "agentLimits": {
+    "effectiveContextCeilingTokens": 400000,
+    "defaultPrecompactPercent": 55,
+    "spillThresholdChars": 32000,
+    "spillHeadChars": 8000,
+    "spillTailChars": 16000,
+    "maxSubagentDepth": 3,
+    "maxConcurrentSubagentsPerParent": 12,
+    "pinnedMemoryTotalBudgetBytes": 49152,
+    "llmFirstByteTimeoutSecs": 180,
+    "llmStreamIdleTimeoutSecs": 180,
+    "llmMaxRetries": 5,
+    "claudeFallbackMaxTokens": 16384,
+    "grepMaxLineChars": 500
+  },
+  "sqliteTables": {
+    "mio": [
+      "agent_config",
+      "assistant",
+      "automation_round_cursors",
+      "automation_tasks",
+      "mcp_server",
+      "media_profile",
+      "message",
+      "message_part",
+      "model",
+      "preset_entries",
+      "presets",
+      "provider",
+      "regex_groups",
+      "regex_scripts",
+      "run_terminal",
+      "server_setting",
+      "session",
+      "session_permission",
+      "video_task"
+    ],
+    "knowledge": [
+      "knowledge_base",
+      "knowledge_chunk",
+      "knowledge_document",
+      "knowledge_document_source"
+    ],
+    "memory": [
+      "memory_changes",
+      "memory_file",
+      "memory_progress"
+    ]
   }
 }

@@ -1,5 +1,6 @@
 package com.mine.mio.feature.regex.component
 
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -10,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.mine.mio.core.designsystem.component.CreateImportDialog
+import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.feature.regex.R
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -37,6 +39,9 @@ internal fun RegexCreateDialogHost(
             }.onSuccess { root ->
                 onImport(root, createName)
                 onDismiss()
+            }.onFailure { err ->
+                MineLog.w("RegexDialogs", "导入显示正则失败: ${err.message}")
+                Toast.makeText(context, "导入失败：${err.message ?: "无效的 JSON 文件"}", Toast.LENGTH_SHORT).show()
             }
         }
     }

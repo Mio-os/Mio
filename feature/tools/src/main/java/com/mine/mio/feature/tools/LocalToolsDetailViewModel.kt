@@ -6,6 +6,7 @@ import com.mine.mio.core.domain.repository.ToolDescriptionRepository
 import com.mine.mio.core.domain.tool.Tool
 import com.mine.mio.core.domain.tool.ToolCatalog
 import com.mine.mio.core.model.ToolSource
+import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -44,9 +45,11 @@ class LocalToolsDetailViewModel(
     fun load(groupId: String) {
         _tools.value = catalog.all().filter { it.definition.source == ToolSource.LOCAL && it.definition.group == groupId }
         viewModelScope.launch {
-            runCatching { catalog.currentTools() }.onSuccess { latest ->
-                _tools.value = latest.filter { it.definition.source == ToolSource.LOCAL && it.definition.group == groupId }
-            }
+            runCatching { catalog.currentTools() }
+                .onSuccess { latest ->
+                    _tools.value = latest.filter { it.definition.source == ToolSource.LOCAL && it.definition.group == groupId }
+                }
+                .onFailure { err -> MineLog.w("LocalToolsDetailVM", "刷新工具组 $groupId 失败: ${err.message}") }
         }
     }
 

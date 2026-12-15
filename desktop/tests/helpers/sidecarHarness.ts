@@ -7,14 +7,40 @@ import { HttpMioClient } from "@/api/httpMioClient";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DESKTOP_ROOT = path.resolve(__dirname, "..", "..");
 const REPO_ROOT = path.resolve(DESKTOP_ROOT, "..");
-const SIDECAR_BIN = path.join(
-  REPO_ROOT,
-  "out",
-  "sidecar",
-  process.platform === "win32"
-    ? "mio-server-rs-x86_64-pc-windows-msvc.exe"
-    : "mio-server-rs",
-);
+
+function resolveNewestSidecarBin(): string | null {
+  const override = process.env.MIO_SIDECAR_BIN?.trim();
+  if (override && fs.existsSync(override)) {
+    return override;
+  }
+  const exe = process.platform === "win32" ? "mio-server-rs.exe" : "mio-server-rs";
+  const sidecarName =
+    process.platform === "win32"
+      ? "mio-server-rs-x86_64-pc-windows-msvc.exe"
+      : "mio-server-rs";
+  const targetDir = process.env.CARGO_TARGET_DIR?.trim();
+  const candidates = [
+    ...(targetDir ? [path.join(targetDir, "debug", exe), path.join(targetDir, "release", exe)] : []),
+    path.join(REPO_ROOT, "core-rs", "target", "debug", exe),
+    path.join(REPO_ROOT, "core-rs", "target", "release", exe),
+    path.join(REPO_ROOT, "out", "sidecar", sidecarName),
+  ];
+
+  let bestPath: string | null = null;
+  let bestMtime = -1;
+  for (const candidate of candidates) {
+    try {
+      const stat = fs.statSync(candidate);
+      if (stat.isFile() && stat.mtimeMs > bestMtime) {
+        bestMtime = stat.mtimeMs;
+        bestPath = candidate;
+      }
+    } catch {
+      // candidate absent
+    }
+  }
+  return bestPath;
+}
 
 export interface RealSidecarInstance {
   baseUrl: string;
@@ -26,16 +52,17 @@ export interface RealSidecarInstance {
 }
 
 export function isRealSidecarAvailable(): boolean {
-  return fs.existsSync(SIDECAR_BIN);
+  return resolveNewestSidecarBin() !== null;
 }
 
 /**
- * 在临时数据目录拉起真实 `mio-server-rs` Sidecar 进程，返回直连该真实内核的 `HttpMioClient`。
- * 纯后台无窗口运行，结束后自动强杀进程并清理临时目录。
+ * 在临时数据目录拉起最新编译的真实 `mio-server-rs` Sidecar 进程，返回直连该真实内核的 `HttpMioClient`。
+ * 优先选择最新修改时间的二进制（避免跑在过期旧包上）；纯后台无窗口运行，结束后自动强杀进程并清理临时目录。
  */
 export async function startRealSidecar(): Promise<RealSidecarInstance> {
-  if (!isRealSidecarAvailable()) {
-    throw new Error(`未找到本地 Sidecar 二进制：${SIDECAR_BIN}`);
+  const sidecarBin = resolveNewestSidecarBin();
+  if (!sidecarBin) {
+    throw new Error("未找到本地 mio-server-rs 二进制（请先编译 core-rs 或设置 MIO_SIDECAR_BIN）");
   }
 
   const cacheRoot = path.join(DESKTOP_ROOT, "node_modules", ".cache", "vitest-sidecar");
@@ -47,7 +74,7 @@ export async function startRealSidecar(): Promise<RealSidecarInstance> {
   try {
     const ready = await new Promise<{ baseUrl: string; nodeId: string }>((resolve, reject) => {
       const proc = spawn(
-        SIDECAR_BIN,
+        sidecarBin,
         [
           "--host",
           "127.0.0.1",

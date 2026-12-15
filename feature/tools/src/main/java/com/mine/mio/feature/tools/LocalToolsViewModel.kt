@@ -6,6 +6,7 @@ import com.mine.mio.core.domain.remote.ServerNodesController
 import com.mine.mio.core.domain.tool.Tool
 import com.mine.mio.core.domain.tool.ToolCatalog
 import com.mine.mio.core.model.ToolSource
+import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -33,12 +34,14 @@ class LocalToolsViewModel(
         viewModelScope.launch {
             runCatching { catalog.currentTools() }
                 .onSuccess { latest -> _toolSetsFlow.value = buildToolSets(latest) }
+                .onFailure { err -> MineLog.w("LocalToolsViewModel", "拉取工具目录失败: ${err.message}") }
         }
         serverNodes?.let { ctrl ->
             viewModelScope.launch {
                 ctrl.activeState.collect {
                     runCatching { catalog.currentTools() }
                         .onSuccess { latest -> _toolSetsFlow.value = buildToolSets(latest) }
+                        .onFailure { err -> MineLog.w("LocalToolsViewModel", "切节点刷新工具目录失败: ${err.message}") }
                 }
             }
         }

@@ -13,7 +13,7 @@ data class SessionConfig(
     val regexGroupIds: List<String> = emptyList(),
     // ---- 压缩配置（快照后互不相扰） ----
     val compressModelId: String = "",
-    // 预压缩比例（后台静默压，0 = 关闭，默认 50%）
+    // 预压缩比例（后台静默遮蔽，0 = 关闭，默认 55%）
     val compressPrecompactPercent: Int = DEFAULT_COMPRESS_PRECOMPACT_PERCENT,
     // 触顶压缩比例（前台同步阻塞压，0 = 关闭，默认 75%）
     val compressTriggerPercent: Int = DEFAULT_COMPRESS_TRIGGER_PERCENT,

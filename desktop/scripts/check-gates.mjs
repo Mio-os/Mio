@@ -20,6 +20,7 @@ const LEGACY_CLS_RE =
 const RAW_SLOT_CLASS_RE = /(?<!var\(--)\bmio-slot-(?:panel|card|float|inset|assistant-bubble|user-bubble|pill|thinking|code-block)\b/;
 const WHOLE_STORE_RE = /\buse[A-Z][A-Za-z]+Store\s*\(\s*\)/;
 const HARDCODED_ASSET_PATH_RE = /["'`]\/(?:icons|pet_packs)\//;
+const SILENT_CATCH_RE = /\bcatch\s*(?:\([^)]*\))?\s*\{\s*\}/;
 
 const SETTINGS_MODAL_MODULES = new Set([
   "settings",
@@ -56,6 +57,7 @@ const results = {
   legacyDispatchLeaks: [],
   wholeStoreLeaks: [],
   assetPathLeaks: [],
+  silentCatchLeaks: [],
 };
 
 /**
@@ -255,6 +257,10 @@ function walk(dir) {
     if (!rel.startsWith("designsystem/assets/") && HARDCODED_ASSET_PATH_RE.test(code)) {
       results.assetPathLeaks.push(rel);
     }
+    // 18. api/ 与 store/ 禁止无原因注释且无处理的裸空 catch {} 静默吞错
+    if ((rel.startsWith("api/") || rel.startsWith("store/")) && SILENT_CATCH_RE.test(text)) {
+      results.silentCatchLeaks.push(rel);
+    }
   }
 }
 
@@ -270,4 +276,4 @@ if (failed) {
   console.error("DESKTOP ARCHITECTURE GATES FAILED");
   process.exit(1);
 }
-console.log("ALL 17 DESKTOP ARCHITECTURE GATES PASSED");
+console.log("ALL 18 DESKTOP ARCHITECTURE GATES PASSED");

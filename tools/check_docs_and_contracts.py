@@ -2,9 +2,10 @@
 """Deterministic docGate + contractGate for Mio repository.
 
 Usage:
-    python tools/check_docs_and_contracts.py            # run both gates
+    python tools/check_docs_and_contracts.py            # run all gates (doc + contract + hygiene)
     python tools/check_docs_and_contracts.py --docs     # docGate only
     python tools/check_docs_and_contracts.py --contracts # contractGate only
+    python tools/check_docs_and_contracts.py --hygiene  # hygieneGate only
 """
 
 from __future__ import annotations
@@ -14,6 +15,8 @@ import json
 import re
 import sys
 from pathlib import Path
+
+from hygiene_gate import run_hygiene_gate
 
 ROOT = Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs"
@@ -271,16 +274,193 @@ def run_contract_gate() -> list[str]:
         errors,
     )
 
+    # 5. Single-source agentLimits constants across Rust / JVM / Desktop
+    _verify_agent_limits(spec.get("agentLimits", {}), errors)
+
+    # 6. Core SQLite table parity across Rust DDL and Kotlin Room @Entity
+    _verify_sqlite_tables(spec.get("sqliteTables", {}), errors)
+
     return errors
+
+
+def _parse_int_expr(expr: str) -> int | None:
+    cleaned = expr.strip().replace("_", "").rstrip("LlUu")
+    if re.fullmatch(r"\d+", cleaned):
+        return int(cleaned)
+    m = re.fullmatch(r"(\d+)\s*\*\s*(\d+)", cleaned)
+    if m:
+        return int(m.group(1)) * int(m.group(2))
+    return None
+
+
+def _assert_const(
+    label: str,
+    rel_path: str,
+    pattern: str,
+    expected: int,
+    errors: list[str],
+) -> None:
+    path = ROOT / rel_path
+    if not path.is_file():
+        errors.append(f"contractGate: 限值锚点文件缺失 `{rel_path}` ({label})")
+        return
+    txt = path.read_text(encoding="utf-8")
+    m = re.search(pattern, txt)
+    if not m:
+        errors.append(f"contractGate: `{rel_path}` 未找到限值定义 `{label}`")
+        return
+    actual = _parse_int_expr(m.group(1))
+    if actual != expected:
+        errors.append(
+            f"contractGate: 限值漂移 `{label}` ({rel_path}) — 期望 {expected}，实际 {actual}"
+        )
+
+
+def _verify_agent_limits(limits: dict[str, int], errors: list[str]) -> None:
+    if not limits:
+        errors.append("contractGate: `docs/specs/contracts.json` 缺少 `agentLimits` 段")
+        return
+    checks = [
+        ("Rust EFFECTIVE_CONTEXT_CEILING_TOKENS", "core-rs/crates/mio-prompt/src/compression.rs", r"EFFECTIVE_CONTEXT_CEILING_TOKENS:\s*i32\s*=\s*([0-9_]+)", limits["effectiveContextCeilingTokens"]),
+        ("Kotlin EFFECTIVE_CONTEXT_CEILING_TOKENS", "core/domain/src/main/java/com/mine/mio/core/domain/task/CompressionPlanner.kt", r"const val EFFECTIVE_CONTEXT_CEILING_TOKENS\s*=\s*([0-9_]+)", limits["effectiveContextCeilingTokens"]),
+        ("Rust compressor defaultPrecompactPercent", "core-rs/crates/mio-kernel/src/compressor.rs", r'compressPrecompactPercent",\s*([0-9_]+)\)', limits["defaultPrecompactPercent"]),
+        ("Rust sessions_db defaultPrecompactPercent", "core-rs/crates/mio-db/src/sessions_db.rs", r'"compressPrecompactPercent":\s*([0-9_]+)', limits["defaultPrecompactPercent"]),
+        ("Kotlin DEFAULT_COMPRESS_PRECOMPACT_PERCENT", "core/model/src/main/java/com/mine/mio/core/model/Assistant.kt", r"const val DEFAULT_COMPRESS_PRECOMPACT_PERCENT\s*=\s*([0-9_]+)", limits["defaultPrecompactPercent"]),
+        ("Desktop GlobalConfig precompact default", "desktop/src/features/settings/GlobalConfigSection.tsx", r"compressPrecompactPercent\s*\?\?\s*([0-9_]+)", limits["defaultPrecompactPercent"]),
+        ("Desktop SessionCompressTab precompact default", "desktop/src/features/chat/composer/sessionConfig/SessionCompressTab.tsx", r"compressPrecompactPercent\s*\?\?\s*([0-9_]+)", limits["defaultPrecompactPercent"]),
+        ("Rust SPILL_THRESHOLD_CHARS", "core-rs/crates/mio-kernel/src/tool_spills.rs", r"SPILL_THRESHOLD_CHARS:\s*usize\s*=\s*([0-9_]+)", limits["spillThresholdChars"]),
+        ("Kotlin OUTPUT_CAP_CHARS", "core/tools/src/main/java/com/mine/mio/core/tools/ToolOutputSpillHook.kt", r"const val OUTPUT_CAP_CHARS\s*=\s*([0-9_]+)", limits["spillThresholdChars"]),
+        ("Rust SPILL_HEAD_CHARS", "core-rs/crates/mio-kernel/src/tool_spills.rs", r"SPILL_HEAD_CHARS:\s*usize\s*=\s*([0-9_]+)", limits["spillHeadChars"]),
+        ("Kotlin OUTPUT_HEAD_CHARS", "core/tools/src/main/java/com/mine/mio/core/tools/ToolOutputSpillHook.kt", r"const val OUTPUT_HEAD_CHARS\s*=\s*([0-9_]+)", limits["spillHeadChars"]),
+        ("Rust SPILL_TAIL_CHARS", "core-rs/crates/mio-kernel/src/tool_spills.rs", r"SPILL_TAIL_CHARS:\s*usize\s*=\s*([0-9_]+)", limits["spillTailChars"]),
+        ("Kotlin OUTPUT_TAIL_CHARS", "core/tools/src/main/java/com/mine/mio/core/tools/ToolOutputSpillHook.kt", r"const val OUTPUT_TAIL_CHARS\s*=\s*([0-9_]+)", limits["spillTailChars"]),
+        ("Rust MAX_SUBAGENT_DEPTH", "core-rs/crates/mio-kernel/src/subagent.rs", r"MAX_SUBAGENT_DEPTH:\s*i32\s*=\s*([0-9_]+)", limits["maxSubagentDepth"]),
+        ("Kotlin AgentToolCore.MAX_DEPTH", "core/tools/src/main/java/com/mine/mio/core/tools/local/AgentToolCore.kt", r"const val MAX_DEPTH\s*=\s*([0-9_]+)", limits["maxSubagentDepth"]),
+        ("Rust MAX_CONCURRENT_SUBAGENTS_PER_PARENT", "core-rs/crates/mio-kernel/src/subagent.rs", r"MAX_CONCURRENT_SUBAGENTS_PER_PARENT:\s*usize\s*=\s*([0-9_]+)", limits["maxConcurrentSubagentsPerParent"]),
+        ("Kotlin AgentBackgroundJobs.MAX_ACTIVE_PER_SESSION", "core/tools/src/main/java/com/mine/mio/core/tools/local/AgentBackgroundJobs.kt", r"const val MAX_ACTIVE_PER_SESSION\s*=\s*([0-9_]+)", limits["maxConcurrentSubagentsPerParent"]),
+        ("Rust MAX_PINNED_MEMORY_INJECTION_BYTES", "core-rs/crates/mio-knowledge/src/memory_format.rs", r"MAX_PINNED_MEMORY_INJECTION_BYTES:\s*usize\s*=\s*([0-9_*\s]+);", limits["pinnedMemoryTotalBudgetBytes"]),
+        ("Kotlin MAX_PINNED_MEMORY_INJECTION_BYTES", "core/domain/src/main/java/com/mine/mio/core/domain/prompt/memory/MemoryPoolBuilder.kt", r"const val MAX_PINNED_MEMORY_INJECTION_BYTES\s*=\s*([0-9_*\s]+)", limits["pinnedMemoryTotalBudgetBytes"]),
+        ("Rust DEFAULT_FIRST_BYTE_TIMEOUT", "core-rs/crates/mio-llm/src/retry.rs", r"DEFAULT_FIRST_BYTE_TIMEOUT:\s*Duration\s*=\s*Duration::from_secs\(([0-9_]+)\)", limits["llmFirstByteTimeoutSecs"]),
+        ("Rust DEFAULT_STREAM_IDLE_TIMEOUT", "core-rs/crates/mio-llm/src/retry.rs", r"DEFAULT_STREAM_IDLE_TIMEOUT:\s*Duration\s*=\s*Duration::from_secs\(([0-9_]+)\)", limits["llmStreamIdleTimeoutSecs"]),
+        ("Rust RetryPolicy.max_retries", "core-rs/crates/mio-llm/src/retry.rs", r"max_retries:\s*([0-9_]+),", limits["llmMaxRetries"]),
+        ("Kotlin LlmRetryPolicy.MAX_RETRIES", "core/agent/src/main/java/com/mine/mio/core/agent/runtime/LlmRetryPolicy.kt", r"const val MAX_RETRIES\s*=\s*([0-9_]+)", limits["llmMaxRetries"]),
+        ("Rust Claude FALLBACK_MAX_TOKENS", "core-rs/crates/mio-llm/src/format/claude.rs", r"FALLBACK_MAX_TOKENS:\s*i32\s*=\s*([0-9_]+)", limits["claudeFallbackMaxTokens"]),
+        ("Kotlin Claude FALLBACK_MAX_TOKENS", "core/network/src/main/java/com/mine/mio/core/network/chat/ClaudeStreamFormat.kt", r"const val FALLBACK_MAX_TOKENS\s*=\s*([0-9_]+)", limits["claudeFallbackMaxTokens"]),
+        ("Rust MAX_GREP_LINE_CHARS", "core-rs/crates/mio-tools/src/search.rs", r"MAX_GREP_LINE_CHARS:\s*usize\s*=\s*([0-9_]+)", limits["grepMaxLineChars"]),
+        ("Kotlin WorkEnvLimits.MAX_LINE_CHARS", "core/workenv/src/main/java/com/mine/mio/core/workenv/filecore/WorkEnvLimits.kt", r"const val MAX_LINE_CHARS:\s*Int\s*=\s*([0-9_]+)", limits["grepMaxLineChars"]),
+    ]
+    for label, rel, pat, expected in checks:
+        _assert_const(label, rel, pat, expected, errors)
+
+
+def _extract_rs_tables(rel_path: str) -> set[str]:
+    txt = (ROOT / rel_path).read_text(encoding="utf-8").split("#[cfg(test)]", 1)[0]
+    raw = set(
+        re.findall(
+            r"CREATE TABLE(?:\s+IF NOT EXISTS)?\s+[`\"]?([a-zA-Z0-9_]+)[`\"]?",
+            txt,
+            re.I,
+        )
+    )
+    return {t for t in raw if t != "room_master_table" and not t.startswith("_mio_mig_")}
+
+
+def _find_matching_paren(text: str, open_pos: int) -> int:
+    depth = 0
+    in_str = False
+    i = open_pos
+    while i < len(text):
+        ch = text[i]
+        if in_str:
+            if ch == "\\":
+                i += 2
+                continue
+            if ch == '"':
+                in_str = False
+        else:
+            if ch == '"':
+                in_str = True
+            elif ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth == 0:
+                    return i
+        i += 1
+    return -1
+
+
+def _extract_kotlin_entity_tables(dir_rel: str, class_filter: set[str] | None = None) -> set[str]:
+    out: set[str] = set()
+    for p in sorted((ROOT / dir_rel).rglob("*.kt")):
+        txt = p.read_text(encoding="utf-8")
+        idx = 0
+        while True:
+            pos = txt.find("@Entity", idx)
+            if pos < 0:
+                break
+            idx = pos + 7
+            open_p = txt.find("(", idx)
+            if open_p < 0 or txt[idx:open_p].strip():
+                continue
+            close_p = _find_matching_paren(txt, open_p)
+            if close_p < 0:
+                continue
+            ann = txt[open_p + 1 : close_p]
+            m_tbl = re.search(r'tableName\s*=\s*"([^"]+)"', ann)
+            m_cls = re.search(
+                r"\bdata\s+class\s+([A-Za-z0-9_]+)", txt[close_p + 1 : close_p + 160]
+            )
+            if m_tbl and m_cls:
+                table, cls = m_tbl.group(1), m_cls.group(1)
+                if class_filter is None or cls in class_filter:
+                    out.add(table)
+    return out
+
+
+def _verify_sqlite_tables(tables_spec: dict[str, list[str]], errors: list[str]) -> None:
+    if not tables_spec:
+        errors.append("contractGate: `docs/specs/contracts.json` 缺少 `sqliteTables` 段")
+        return
+
+    # mio.db: Rust schema.rs vs Kotlin MioDatabase @Database(entities = [...])
+    mio_db_txt = (
+        ROOT / "core/database/src/commonMain/kotlin/com/mine/mio/core/database/db/MioDatabase.kt"
+    ).read_text(encoding="utf-8")
+    m_ent = re.search(r"entities\s*=\s*\[([^\]]+)\]", mio_db_txt, re.S)
+    mio_classes = set(re.findall(r"([A-Za-z0-9_]+)::class", m_ent.group(1))) if m_ent else set()
+
+    compare_sets("Rust mio.db tables", set(tables_spec["mio"]), _extract_rs_tables("core-rs/crates/mio-db/src/schema.rs"), errors)
+    compare_sets(
+        "Kotlin MioDatabase tables",
+        set(tables_spec["mio"]),
+        _extract_kotlin_entity_tables("core/database/src/commonMain/kotlin/com/mine/mio/core/database", mio_classes),
+        errors,
+    )
+    compare_sets("Rust knowledge.db tables", set(tables_spec["knowledge"]), _extract_rs_tables("core-rs/crates/mio-knowledge/src/knowledge_db.rs"), errors)
+    compare_sets(
+        "Kotlin knowledge.db tables",
+        set(tables_spec["knowledge"]),
+        _extract_kotlin_entity_tables("core/knowledge/src/commonMain/kotlin/com/mine/mio/core/knowledge/entity"),
+        errors,
+    )
+    compare_sets("Rust memory.db tables", set(tables_spec["memory"]), _extract_rs_tables("core-rs/crates/mio-knowledge/src/memory_format.rs"), errors)
+    compare_sets(
+        "Kotlin memory.db tables",
+        set(tables_spec["memory"]),
+        _extract_kotlin_entity_tables("core/memory/src/commonMain/kotlin/com/mine/mio/core/memory/entity"),
+        errors,
+    )
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--docs", action="store_true", help="Run docGate only")
     parser.add_argument("--contracts", action="store_true", help="Run contractGate only")
+    parser.add_argument("--hygiene", action="store_true", help="Run hygieneGate only")
     args = parser.parse_args()
 
-    run_all = not args.docs and not args.contracts
+    run_all = not args.docs and not args.contracts and not args.hygiene
     all_errors: list[str] = []
 
     if run_all or args.docs:
@@ -296,8 +476,15 @@ def main() -> int:
             all_errors.extend(errs)
         else:
             print(
-                "contractGate ✓ Rust / Kotlin / Desktop 能力词典、SSE 作用域、错误码与线协议枚举 100% 对齐"
+                "contractGate ✓ Rust / Kotlin / Desktop 能力词典、SSE 作用域、错误码、线协议枚举、单源限值与 3 库 SQLite 表 100% 对齐"
             )
+
+    if run_all or args.hygiene:
+        errs = run_hygiene_gate(ROOT)
+        if errs:
+            all_errors.extend(errs)
+        else:
+            print("hygieneGate ✓ Kotlin 零静默吞错、Rust 核心 crate 零丢弃子进程 stderr 校验通过")
 
     if all_errors:
         for e in all_errors:

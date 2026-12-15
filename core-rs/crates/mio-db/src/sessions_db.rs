@@ -428,7 +428,7 @@ pub fn get_global_config(conn: &Connection) -> Result<serde_json::Value, DbError
         "regexEnabled": true,
         "regexGroupIds": [],
         "compressModelId": "",
-        "compressPrecompactPercent": 50,
+        "compressPrecompactPercent": 55,
         "compressTriggerPercent": 75,
         "compressKeepPercent": 30,
         "compressRatio": 4,
@@ -446,7 +446,10 @@ pub fn get_global_config(conn: &Connection) -> Result<serde_json::Value, DbError
         "memoryExtractModelId": "",
         "memoryExtractPresetId": mio_model::MEMORY_PRESET_ID,
         "videoProfileId": "",
-        "enabledHooks": []
+        "enabledHooks": [],
+        "sandboxMode": "off",
+        "sandboxNetwork": "inherit",
+        "autoCheckpoints": false
     });
     if let Some(saved) = get_agent_config(conn, "GLOBAL", "")? {
         merge_agent_config_json(&mut defaults, &saved, true);

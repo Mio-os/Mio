@@ -8,10 +8,10 @@
 
 | 范围 | 构建与测试 | 机械门禁 |
 |---|---|---|
-| **文档与跨端契约** | `python tools/check_docs_and_contracts.py` | `./gradlew docGate contractGate` |
+| **文档、契约与卫生** | `python tools/check_docs_and_contracts.py` | `./gradlew docGate contractGate hygieneGate` |
 | **Rust 真核** | `cd core-rs; cargo check --workspace; cargo test --workspace` | `cargo clippy --workspace --all-targets -- -D warnings` |
-| **Android / JVM** | `./gradlew :app:compileDebugKotlin :server:compileKotlin` | `./gradlew lineGate architectureBoundaryGate popoverGate` |
-| **桌面端** | `cd desktop; pnpm test; pnpm build` | `cd desktop; pnpm check` |
+| **Android / JVM** | `./gradlew :app:compileDebugKotlin :server:compileKotlin :core:remote:test` | `./gradlew lineGate architectureBoundaryGate popoverGate` |
+| **桌面端** | `cd desktop; pnpm test; pnpm build` | `cd desktop; pnpm check`（含 18 项门禁与真实最新 Sidecar 契约互测） |
 
 ### `lineGate` 外来源码豁免名册（唯一权威源）
 | 名册 | 路径 | 纪律 |

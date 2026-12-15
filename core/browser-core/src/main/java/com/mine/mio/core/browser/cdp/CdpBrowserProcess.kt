@@ -109,7 +109,10 @@ class CdpBrowserProcessManager(
                             }
                         }
                     }
-                } catch (_: Throwable) {
+                } catch (err: Throwable) {
+                    if (stderrBuffer.length < 4096) {
+                        stderrBuffer.append("[stderr reader] ").append(err.message ?: err.javaClass.simpleName).append('\n')
+                    }
                 } finally {
                     if (!wsDeferred.isCompleted) {
                         wsDeferred.completeExceptionally(

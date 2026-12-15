@@ -262,6 +262,7 @@ private fun Route.installMcpRuntimeRoutes(services: MioServerServices, eventBus:
                 val body = call.receive<McpOAuthCallbackRequestDto>()
                 val captured = CompletableDeferred<McpOAuthResult>()
                 val collector = call.launch(start = CoroutineStart.UNDISPATCHED) {
+                    // best-effort: OAuth 回调未立即产生结果时会被下方 collector.cancel() 主动取消
                     runCatching { oauth.results.first() }.onSuccess { captured.complete(it) }
                 }
                 val handled = oauth.handleCallback(body.uri)

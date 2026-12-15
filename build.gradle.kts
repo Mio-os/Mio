@@ -350,8 +350,14 @@ tasks.register<Exec>("docGate") {
 
 tasks.register<Exec>("contractGate") {
     group = "verification"
-    description = "跨端协议契约门禁：机械校验 Rust / Kotlin / Desktop 能力词典、SSE 作用域与线协议枚举一致性"
+    description = "跨端协议契约门禁：机械校验 Rust / Kotlin / Desktop 能力词典、SSE 作用域、线协议枚举、单源限值与 SQLite 核心表一致性"
     commandLine(pyExe, rootProject.file("tools/check_docs_and_contracts.py").absolutePath, "--contracts")
+}
+
+tasks.register<Exec>("hygieneGate") {
+    group = "verification"
+    description = "反静默吞错与诊断卫生门禁：禁止无 .onFailure 吞错、空 catch 块及核心 crate 丢弃子进程 stderr"
+    commandLine(pyExe, rootProject.file("tools/check_docs_and_contracts.py").absolutePath, "--hygiene")
 }
 
 /**
@@ -382,6 +388,7 @@ gradle.projectsEvaluated {
         dependsOn("agentBoundaryGate")
         dependsOn("docGate")
         dependsOn("contractGate")
+        dependsOn("hygieneGate")
         dependsOn(lintTasks)
         dependsOn(testTasks)
     }
