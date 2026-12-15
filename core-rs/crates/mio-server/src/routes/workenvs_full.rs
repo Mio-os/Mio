@@ -263,10 +263,12 @@ async fn write_workenv_file_text(
     Path(id): Path<String>,
     Json(body): Json<WorkEnvWriteTextDto>,
 ) -> Response {
-    let ok = state
-        .kernel
-        .workenvs()
-        .write_text(&id, &body.rel_path, &body.content);
+    let ok = state.kernel.workenvs().write_text_with_encoding(
+        &id,
+        &body.rel_path,
+        &body.content,
+        &body.encoding_name,
+    );
     if ok {
         state
             .event_bus

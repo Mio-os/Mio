@@ -55,11 +55,11 @@ internal object AndroidProotSandboxBridge {
                 ?.takeIf { it !is JsonNull }
                 ?.jsonPrimitive?.content
                 ?.takeIf { it.isNotBlank() },
-            sandboxRoot = payload["sandboxRoot"]?.jsonPrimitive?.content.orEmpty(),
-            cwd = payload["cwd"]?.jsonPrimitive?.content.orEmpty(),
-            command = payload["command"]?.jsonPrimitive?.content.orEmpty(),
-            sandboxStrict = payload["sandboxStrict"]?.jsonPrimitive?.booleanOrNull ?: true,
-            allowNetwork = payload["allowNetwork"]?.jsonPrimitive?.booleanOrNull ?: true,
+            sandboxRoot = payload.safeStr("sandboxRoot"),
+            cwd = payload.safeStr("cwd"),
+            command = payload.safeStr("command"),
+            sandboxStrict = payload["sandboxStrict"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.booleanOrNull ?: true,
+            allowNetwork = payload["allowNetwork"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.booleanOrNull ?: true,
         )
         val spec = fn(req)
         return buildJsonObject {
@@ -77,15 +77,15 @@ internal object AndroidProotSandboxBridge {
     ): JsonElement {
         val fn = provider ?: error("当前节点未注入 Android 特权 Shell 执行器（ADB / Root）。")
         val req = PrivilegedExecRequest(
-            target = payload["target"]?.jsonPrimitive?.content.orEmpty(),
+            target = payload.safeStr("target"),
             workenvId = payload["workenvId"]
                 ?.takeIf { it !is JsonNull }
                 ?.jsonPrimitive?.content
                 ?.takeIf { it.isNotBlank() },
-            sandboxRoot = payload["sandboxRoot"]?.jsonPrimitive?.content.orEmpty(),
-            cwd = payload["cwd"]?.jsonPrimitive?.content.orEmpty(),
-            command = payload["command"]?.jsonPrimitive?.content.orEmpty(),
-            timeoutMs = payload["timeoutMs"]?.jsonPrimitive?.longOrNull ?: 15_000L,
+            sandboxRoot = payload.safeStr("sandboxRoot"),
+            cwd = payload.safeStr("cwd"),
+            command = payload.safeStr("command"),
+            timeoutMs = payload["timeoutMs"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.longOrNull ?: 15_000L,
         )
         val out = fn(req)
         return buildJsonObject {
@@ -94,4 +94,7 @@ internal object AndroidProotSandboxBridge {
             put("timedOut", out.timedOut)
         }
     }
+
+    private fun JsonObject.safeStr(key: String): String =
+        (this[key] as? JsonPrimitive)?.takeUnless { it is JsonNull }?.content.orEmpty()
 }

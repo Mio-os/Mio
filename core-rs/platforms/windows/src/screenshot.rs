@@ -91,8 +91,11 @@ mod imp {
             .map_err(|e| format!("截图 JPEG 编码失败: {e}"))?;
 
         let uri = format!(
-            "file://{}",
-            out_file.to_string_lossy().replace('\\', "/")
+            "file:///{}",
+            out_file
+                .to_string_lossy()
+                .replace('\\', "/")
+                .trim_start_matches('/')
         );
         Ok(DeviceScreenshot {
             file_uri: uri,

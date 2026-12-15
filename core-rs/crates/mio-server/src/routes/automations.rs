@@ -9,7 +9,7 @@ use axum::{Json, Router};
 use mio_model::{
     error_codes, invalidate_scopes, ApiError, AutomationBindingPatchDto,
     AutomationConfigBaseResponseDto, AutomationCreateDto, AutomationManualRunDto,
-    AutomationScopeDto, AutomationTask, BoolResponseDto, NameDto, StringValueDto,
+    AutomationScopeDto, AutomationTask, BoolResponseDto, IntValueDto, NameDto, StringValueDto,
 };
 use serde::Deserialize;
 use std::sync::Arc;
@@ -23,6 +23,7 @@ pub fn automation_routes() -> Router<Arc<AppState>> {
             get(automation_execution_error),
         )
         .route("/automations/create", post(create_automation))
+        .route("/automations/tick", post(tick_automations_now))
         .route(
             "/automations/{id}",
             get(get_automation)
@@ -254,6 +255,11 @@ async fn delete_automation(
         }
         Err(e) => internal_error(e),
     }
+}
+
+async fn tick_automations_now(State(state): State<Arc<AppState>>) -> Response {
+    let triggered = state.kernel.tick_due_automations_now() as i32;
+    Json(IntValueDto { value: triggered }).into_response()
 }
 
 async fn run_automation_now(

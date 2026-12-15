@@ -119,8 +119,22 @@ pub fn kill_process_tree(pid: u32) {
     }
     #[cfg(not(target_os = "windows"))]
     {
+        let pid_s = pid.to_string();
+        // 先清直接子进程（GPU/Renderer/Crashpad）再清进程组与主进程，避免孤儿残留锁死 SingletonLock
+        let _ = std::process::Command::new("pkill")
+            .args(["-9", "-P", &pid_s])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
         let _ = std::process::Command::new("kill")
-            .args(["-9", &pid.to_string()])
+            .args(["-9", &format!("-{pid_s}")])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        let _ = std::process::Command::new("kill")
+            .args(["-9", &pid_s])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())

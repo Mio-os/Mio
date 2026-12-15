@@ -34,12 +34,17 @@ class MobileBridge(private val appContext: Context) {
     private val _enabled = MutableStateFlow(false)
     val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
 
-    // 无障碍事件流（mobile_wait_for 的驱动源；溢出丢最旧——等元素只关心最新状态）
-    private val _events = MutableSharedFlow<AccessibilityEvent>(
+    // 无障碍事件快照流（mobile_wait_for 的驱动源；使用不可变快照避免读取已被框架回收复用的 AccessibilityEvent）
+    data class AccessibilityEventSnapshot(
+        val eventType: Int,
+        val packageName: String?,
+    )
+
+    private val _events = MutableSharedFlow<AccessibilityEventSnapshot>(
         extraBufferCapacity = EVENT_BUFFER,
         onBufferOverflow = BufferOverflow.DROP_OLDEST,
     )
-    val events: SharedFlow<AccessibilityEvent> = _events.asSharedFlow()
+    val events: SharedFlow<AccessibilityEventSnapshot> = _events.asSharedFlow()
 
     // 前台窗口快照（TYPE_WINDOW_STATE_CHANGED 维护；进程刚起时为空，首个事件后有效）
     @Volatile
@@ -118,7 +123,12 @@ class MobileBridge(private val appContext: Context) {
             }
             AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED -> recordNotification(event)
         }
-        _events.tryEmit(event)
+        _events.tryEmit(
+            AccessibilityEventSnapshot(
+                eventType = event.eventType,
+                packageName = event.packageName?.toString(),
+            ),
+        )
     }
 
     private fun recordNotification(event: AccessibilityEvent) {

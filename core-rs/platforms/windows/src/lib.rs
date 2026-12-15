@@ -479,7 +479,8 @@ mod tests {
         if let Ok(shot) = backend.screenshot().await {
             assert!(shot.screen_width > 0 && shot.screen_height > 0);
             assert!(shot.image_width <= 1280 && shot.image_height <= 1280);
-            let local_path = shot.file_uri.trim_start_matches("file://");
+            assert!(shot.file_uri.starts_with("file:///"), "uri={}", shot.file_uri);
+            let local_path = shot.file_uri.trim_start_matches("file:///");
             let bytes = std::fs::read(local_path).expect("read screenshot jpg");
             assert!(bytes.len() > 100 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF);
         }
@@ -489,7 +490,8 @@ mod tests {
         if fg_hwnd != 0 {
             if let Ok(win_shot) = background::capture_window_jpeg(fg_hwnd, &shot_dir) {
                 assert!(win_shot.image_width > 0 && win_shot.image_height > 0);
-                let p = win_shot.file_uri.trim_start_matches("file://");
+                assert!(win_shot.file_uri.starts_with("file:///"), "uri={}", win_shot.file_uri);
+                let p = win_shot.file_uri.trim_start_matches("file:///");
                 let bytes = std::fs::read(p).expect("read PrintWindow jpg");
                 assert!(bytes.len() > 100 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF);
             }

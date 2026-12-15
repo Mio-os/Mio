@@ -123,7 +123,8 @@ internal object AndroidMediaAndToolsHostBridge {
         }
     }
 
-    private fun JsonObject.str(key: String): String = this[key]?.jsonPrimitive?.content.orEmpty()
+    private fun JsonObject.str(key: String): String =
+        (this[key] as? JsonPrimitive)?.takeUnless { it is JsonNull }?.content.orEmpty()
     private fun JsonObject.optInt(key: String): Int? =
         this[key]?.takeIf { it !is JsonNull }?.jsonPrimitive?.intOrNull
     private fun JsonObject.optLong(key: String): Long? =

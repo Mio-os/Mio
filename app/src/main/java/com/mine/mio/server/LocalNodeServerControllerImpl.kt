@@ -119,13 +119,25 @@ internal class LocalNodeServerControllerImpl(
 
     override suspend fun updateConfig(port: Int, exposeLan: Boolean): Result<LocalNodeServerState> = mutex.withLock {
         runCatching {
+            val prev = withContext(Dispatchers.IO) { configStore.readOrInit() }
             val updated = withContext(Dispatchers.IO) { configStore.updateNetwork(port, exposeLan) }
             if (!updated.useRustEngine || !MioRustNative.isAvailable()) {
                 val snap = buildState(updated, starting = false)
                 _state.value = snap
                 return@runCatching snap
             }
-            reloadEmbeddedRustLocked(updated).getOrThrow()
+            val reloaded = reloadEmbeddedRustLocked(updated)
+            if (reloaded.isFailure) {
+                val err = reloaded.exceptionOrNull() ?: IllegalStateException("本机服务重载失败")
+                MineLog.w(TAG, "局域网/端口重载失败（port=${updated.port}, lan=${updated.exposeLan}），回滚至先前可用配置", err)
+                val rolled = withContext(Dispatchers.IO) { configStore.updateNetwork(prev.port, prev.exposeLan) }
+                val recover = startAndConnectEmbeddedRust(rolled, timeoutMs = RELOAD_WAIT_TIMEOUT_MS)
+                if (recover.isFailure && rolled.exposeLan) {
+                    val safeLocal = withContext(Dispatchers.IO) { configStore.updateNetwork(rolled.port, false) }
+                    startAndConnectEmbeddedRust(safeLocal, timeoutMs = RELOAD_WAIT_TIMEOUT_MS)
+                }
+                throw err
+            }
             _state.value
         }
     }
@@ -167,6 +179,9 @@ internal class LocalNodeServerControllerImpl(
 
     private suspend fun reloadEmbeddedRustLocked(cfg: ResolvedLocalServerConfig): Result<Unit> {
         _state.value = buildState(cfg, starting = true, errorOverride = null)
+        if (router.nodeStore.activeNodeId.value == LOCAL_NODE_ID || router.state.value.profile.isLocal) {
+            router.primeLoopbackServer(cfg.toLoopbackProfile())
+        }
         if (rustRuntime.isRunning) {
             withContext(Dispatchers.IO) { rustRuntime.stop() }
         }

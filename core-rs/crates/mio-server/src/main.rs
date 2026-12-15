@@ -55,6 +55,7 @@ async fn main() -> Result<()> {
     kernel.spawn_automation_scheduler();
     kernel.spawn_startup_housekeeping();
     kernel.reconcile_plugins();
+    let kernel_for_shutdown = kernel.clone();
 
     let state = Arc::new(AppState {
         node_id: identity.state.node_id.clone(),
@@ -119,6 +120,7 @@ async fn main() -> Result<()> {
     )
     .with_graceful_shutdown(shutdown_signal())
     .await?;
+    kernel_for_shutdown.stop_all_plugins();
     Ok(())
 }
 

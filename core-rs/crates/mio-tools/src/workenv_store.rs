@@ -485,6 +485,16 @@ impl WorkEnvStore {
     }
 
     pub fn write_text(&self, id: &str, rel_path: &str, content: &str) -> bool {
+        self.write_text_with_encoding(id, rel_path, content, "UTF-8")
+    }
+
+    pub fn write_text_with_encoding(
+        &self,
+        id: &str,
+        rel_path: &str,
+        content: &str,
+        encoding_name: &str,
+    ) -> bool {
         let Some(root) = self.root_dir(id) else {
             return false;
         };
@@ -496,7 +506,8 @@ impl WorkEnvStore {
                 return false;
             }
         }
-        fs::write(target, content.as_bytes()).is_ok()
+        let encoded = encode_text_bytes(content, encoding_name);
+        fs::write(target, encoded).is_ok()
     }
 
     pub fn create_entry(&self, id: &str, rel_dir: &str, name: &str, is_directory: bool) -> bool {
@@ -734,6 +745,39 @@ fn which_exists(cmd: &str) -> bool {
         }
     }
     false
+}
+
+fn encode_text_bytes(content: &str, encoding_name: &str) -> Vec<u8> {
+    let norm = encoding_name.trim().to_ascii_uppercase().replace('_', "-");
+    match norm.as_str() {
+        "UTF-8-BOM" | "UTF8-BOM" => {
+            let mut out = Vec::with_capacity(3 + content.len());
+            out.extend_from_slice(&[0xEF, 0xBB, 0xBF]);
+            out.extend_from_slice(content.as_bytes());
+            out
+        }
+        "UTF-16LE" | "UTF-16" => {
+            let mut out = Vec::with_capacity(2 + content.len() * 2);
+            out.extend_from_slice(&[0xFF, 0xFE]);
+            for u in content.encode_utf16() {
+                out.extend_from_slice(&u.to_le_bytes());
+            }
+            out
+        }
+        "UTF-16BE" => {
+            let mut out = Vec::with_capacity(2 + content.len() * 2);
+            out.extend_from_slice(&[0xFE, 0xFF]);
+            for u in content.encode_utf16() {
+                out.extend_from_slice(&u.to_be_bytes());
+            }
+            out
+        }
+        "ISO-8859-1" | "LATIN1" | "LATIN-1" => content
+            .chars()
+            .map(|c| if (c as u32) <= 0xFF { c as u8 } else { b'?' })
+            .collect(),
+        _ => content.as_bytes().to_vec(),
+    }
 }
 
 fn now_ms() -> i64 {

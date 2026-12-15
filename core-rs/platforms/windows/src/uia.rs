@@ -7,6 +7,10 @@ mod imp {
     use mio_tools::DeviceElementHit;
     use std::sync::mpsc::{self, Sender};
     use std::sync::OnceLock;
+    use std::time::Duration;
+
+    const UIA_CALL_TIMEOUT: Duration = Duration::from_secs(5);
+    const MAX_UIA_VISITED: usize = 1_500;
     use windows::core::BSTR;
     use windows::Win32::System::Com::{
         CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_APARTMENTTHREADED,
@@ -175,8 +179,8 @@ mod imp {
         worker()
             .send(UiaRequest::ScanForeground { full, reply: tx })
             .map_err(|_| "UIA 工作线程已退出".to_string())?;
-        rx.recv()
-            .map_err(|_| "UIA 扫描无响应".to_string())?
+        rx.recv_timeout(UIA_CALL_TIMEOUT)
+            .map_err(|_| "UIA 扫描超时或无响应（目标窗口可能处于卡死状态）".to_string())?
     }
 
     pub fn try_set_focused_value(text: &str) -> bool {
@@ -190,7 +194,7 @@ mod imp {
         {
             return false;
         }
-        rx.recv().unwrap_or(false)
+        rx.recv_timeout(UIA_CALL_TIMEOUT).unwrap_or(false)
     }
 
     /// 非抢占式 UIA 控件触发：优先通过 `InvokePattern` / `TogglePattern` / `SelectionItemPattern`
@@ -211,7 +215,8 @@ mod imp {
                 reply: tx,
             })
             .map_err(|_| "UIA 工作线程已退出".to_string())?;
-        rx.recv().map_err(|_| "UIA 调用无响应".to_string())?
+        rx.recv_timeout(UIA_CALL_TIMEOUT)
+            .map_err(|_| "UIA 调用超时或无响应".to_string())?
     }
 
     /// 非抢占式 UIA 输入框直写：无需点击抢焦点，直接通过 `ValuePattern::SetValue` 写入目标控件。
@@ -234,7 +239,7 @@ mod imp {
         {
             return false;
         }
-        rx.recv().unwrap_or(false)
+        rx.recv_timeout(UIA_CALL_TIMEOUT).unwrap_or(false)
     }
 
     fn scan_foreground_inner(uia: &IUIAutomation, full: bool) -> Result<Vec<UiaNode>, String> {
@@ -252,7 +257,8 @@ mod imp {
 
             let max_nodes = if full { 260 } else { 140 };
             let mut results = Vec::with_capacity(64);
-            walk_node(&walker, &root, 0, full, max_nodes, &mut results);
+            let mut visited = 0usize;
+            walk_node(&walker, &root, 0, full, max_nodes, &mut visited, &mut results);
             Ok(results)
         }
     }
@@ -263,11 +269,13 @@ mod imp {
         depth: usize,
         full: bool,
         max_nodes: usize,
+        visited: &mut usize,
         results: &mut Vec<UiaNode>,
     ) {
-        if depth > 8 || results.len() >= max_nodes {
+        if depth > 8 || results.len() >= max_nodes || *visited >= MAX_UIA_VISITED {
             return;
         }
+        *visited += 1;
 
         let offscreen = el.CurrentIsOffscreen().map(|b| b.as_bool()).unwrap_or(false);
         if !offscreen {
@@ -329,8 +337,8 @@ mod imp {
         }
 
         if let Ok(mut child) = walker.GetFirstChildElement(el) {
-            while results.len() < max_nodes {
-                walk_node(walker, &child, depth + 1, full, max_nodes, results);
+            while results.len() < max_nodes && *visited < MAX_UIA_VISITED {
+                walk_node(walker, &child, depth + 1, full, max_nodes, visited, results);
                 match walker.GetNextSiblingElement(&child) {
                     Ok(next) => child = next,
                     Err(_) => break,
@@ -374,8 +382,9 @@ mod imp {
             let walker = uia
                 .ControlViewWalker()
                 .map_err(|e| format!("无法获取 UIA ControlViewWalker: {e}"))?;
+            let mut visited = 0usize;
             let Some((el, label, cx, cy)) =
-                find_first_element(&walker, &root, 0, text, id, desc, exact)
+                find_first_element(&walker, &root, 0, text, id, desc, exact, &mut visited)
             else {
                 return Ok(NonHijackInvokeOutcome::NotFound);
             };
@@ -433,9 +442,17 @@ mod imp {
             let Ok(walker) = uia.ControlViewWalker() else {
                 return false;
             };
-            let Some((el, _, _, _)) =
-                find_first_element(&walker, &root, 0, target_text, target_id, target_desc, false)
-            else {
+            let mut visited = 0usize;
+            let Some((el, _, _, _)) = find_first_element(
+                &walker,
+                &root,
+                0,
+                target_text,
+                target_id,
+                target_desc,
+                false,
+                &mut visited,
+            ) else {
                 return false;
             };
             let Ok(vp) = el.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)
@@ -449,6 +466,7 @@ mod imp {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     unsafe fn find_first_element(
         walker: &IUIAutomationTreeWalker,
         el: &IUIAutomationElement,
@@ -457,10 +475,12 @@ mod imp {
         id: Option<&str>,
         desc: Option<&str>,
         exact: bool,
+        visited: &mut usize,
     ) -> Option<(IUIAutomationElement, String, i32, i32)> {
-        if depth > 8 {
+        if depth > 8 || *visited >= MAX_UIA_VISITED {
             return None;
         }
+        *visited += 1;
         let offscreen = el.CurrentIsOffscreen().map(|b| b.as_bool()).unwrap_or(false);
         if !offscreen {
             if let Ok(rect) = el.CurrentBoundingRectangle() {
@@ -500,9 +520,9 @@ mod imp {
             }
         }
         if let Ok(mut child) = walker.GetFirstChildElement(el) {
-            loop {
+            while *visited < MAX_UIA_VISITED {
                 if let Some(found) =
-                    find_first_element(walker, &child, depth + 1, text, id, desc, exact)
+                    find_first_element(walker, &child, depth + 1, text, id, desc, exact, visited)
                 {
                     return Some(found);
                 }

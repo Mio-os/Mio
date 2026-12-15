@@ -13,14 +13,20 @@ import android.content.Intent
 import com.mine.mio.core.automation.trigger.TimeTriggerEngine
 import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.runtime.AgentRuntime
+import com.mine.mio.platform.rustcore.RustEmbeddedRuntime
 import com.mine.mio.server.LocalNodeServerConfigStore
 import com.mine.mio.server.LocalNodeServerControllerImpl
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.koin.core.Koin
 import org.koin.core.context.GlobalContext
 
 // 自动化系统级唤醒调度器：AlarmManager（Doze 可穿透）+ 持久化 JobScheduler（跨重启兜底）。
@@ -70,6 +76,27 @@ internal object AutomationWakeupScheduler {
         }.onFailure { MineLog.w("AutomationWakeup", "JobScheduler 调度失败", it) }
     }
 
+    internal suspend fun triggerRustWakeup(koin: Koin) {
+        koin.get<LocalNodeServerControllerImpl>().bootstrapOnAppStart()
+        val info = koin.get<RustEmbeddedRuntime>().currentInfo ?: return
+        if (info.baseUrl.isBlank()) return
+        val http = koin.get<OkHttpClient>()
+        val req = Request.Builder()
+            .url("${info.baseUrl.trimEnd('/')}/api/v1/automations/tick")
+            .header("Authorization", "Bearer ${info.token}")
+            .post(ByteArray(0).toRequestBody(null))
+            .build()
+        runCatching {
+            http.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    MineLog.w("AutomationWakeup", "Rust 自动化唤醒 tick 返回 HTTP ${resp.code}")
+                }
+            }
+        }.onFailure { MineLog.w("AutomationWakeup", "Rust 自动化唤醒 tick 调用失败", it) }
+        // 留出短暂窗口让刚派发的后台协程进入调度，防止系统立即重入 Doze
+        delay(500L)
+    }
+
     private fun alarmPendingIntent(context: Context): PendingIntent {
         val intent = Intent(context, AutomationWakeupReceiver::class.java).setAction(ACTION_WAKEUP)
         return PendingIntent.getBroadcast(
@@ -93,7 +120,7 @@ class AutomationWakeupReceiver : BroadcastReceiver() {
                     val appCtx = context.applicationContext
                     val koin = GlobalContext.getOrNull() ?: return@withTimeoutOrNull
                     if (LocalNodeServerConfigStore.isEmbeddedRustFast(appCtx)) {
-                        koin.get<LocalNodeServerControllerImpl>().bootstrapOnAppStart()
+                        AutomationWakeupScheduler.triggerRustWakeup(koin)
                         return@withTimeoutOrNull
                     }
                     if (!LocalNodeServerConfigStore.isJvmLocalKernelFast(appCtx)) return@withTimeoutOrNull
@@ -121,7 +148,7 @@ class AutomationWakeupJob : JobService() {
                     val appCtx = applicationContext
                     val koin = GlobalContext.getOrNull() ?: return@withTimeoutOrNull
                     if (LocalNodeServerConfigStore.isEmbeddedRustFast(appCtx)) {
-                        koin.get<LocalNodeServerControllerImpl>().bootstrapOnAppStart()
+                        AutomationWakeupScheduler.triggerRustWakeup(koin)
                         return@withTimeoutOrNull
                     }
                     if (!LocalNodeServerConfigStore.isJvmLocalKernelFast(appCtx)) return@withTimeoutOrNull

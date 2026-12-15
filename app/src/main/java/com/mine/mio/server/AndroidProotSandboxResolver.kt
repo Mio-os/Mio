@@ -32,7 +32,9 @@ import kotlinx.coroutines.withContext
 internal object AndroidProotSandboxResolver {
 
     fun workenvCapabilities(engine: WorkEnvEngine, filesDir: File): List<String> {
-        val legacyReady = File(filesDir, "linux_env/rootfs").isDirectory
+        val legacyDir = File(filesDir, "linux_env")
+        val legacyReady = File(legacyDir, "rootfs/bin/sh").isFile ||
+            RootfsDoctor.check(legacyDir) is LinuxEnvStatus.Installed
         val installedEnv = findFirstInstalledEnvId(engine) != null
         return if (legacyReady || installedEnv) listOf("workenv.proot") else emptyList()
     }
@@ -76,6 +78,7 @@ internal object AndroidProotSandboxResolver {
             project = sandboxDir,
             cwdFile = cwdFile,
             sandboxStrict = req.sandboxStrict,
+            allowNetwork = req.allowNetwork,
         )
         return ProotLaunchSpecResult(
             argv = spec.argv,

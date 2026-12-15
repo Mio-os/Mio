@@ -15,6 +15,7 @@ import com.mine.mio.core.model.Goal
 import com.mine.mio.platform.rustcore.AndroidRustHostBridge
 import com.mine.mio.platform.rustcore.MioRustNative
 import com.mine.mio.platform.rustcore.RustEmbeddedRuntime
+import com.mine.mio.server.LocalNodeServerConfigStore
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -83,6 +84,19 @@ class KernelDebugReceiver : BroadcastReceiver() {
                 }
                 if (action == "com.mine.mio.DEBUG_VIRTUAL_DISPLAY_SMOKE") {
                     runVirtualDisplaySmoke(context)
+                    return@launch
+                }
+                if (action == "com.mine.mio.DEBUG_SEND_MESSAGE") {
+                    val sessionId = intent.getStringExtra("sessionId") ?: ""
+                    val text = intent.getStringExtra("text") ?: ""
+                    if (sessionId.isBlank() || text.isBlank()) { Log.e(TAG, "❌ 缺少 sessionId 或 text"); return@launch }
+                    val runId = GlobalContext.get().get<MioApi>().agent.commands
+                        .submitExternal(sessionId, listOf(ChatMessagePart.Text(text)))
+                    Log.i(TAG, "✅ SEND_MESSAGE runId=$runId")
+                    return@launch
+                }
+                if (!LocalNodeServerConfigStore.isJvmLocalKernelFast(context)) {
+                    Log.w(TAG, "⚠️ 当前运行在嵌入式 Rust 核，跳过仅支持 JVM AgentRuntime 的调试广播：$action")
                     return@launch
                 }
                 val kernel = GlobalContext.get().get<com.mine.mio.core.runtime.AgentRuntime>().awaitReady()

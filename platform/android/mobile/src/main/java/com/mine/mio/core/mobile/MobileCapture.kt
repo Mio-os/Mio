@@ -9,6 +9,7 @@ import android.hardware.display.VirtualDisplay
 import android.media.Image
 import android.media.ImageReader
 import android.media.projection.MediaProjection
+import android.os.Build
 import android.util.DisplayMetrics
 import android.view.Display
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -85,20 +86,30 @@ class MobileCapture {
         }
     }
 
-    // 重建虚拟屏 + 采集画布（保留投影；授权时与旋转后共用此路径）
+    // 重建虚拟屏 + 采集画布（保留投影；Android 14+ 禁止对同一 MediaProjection 重复 createVirtualDisplay，
+    // 旋转时直接原地 resize + 切换新 surface 再关闭旧 ImageReader）
     private fun rebuildSurface(projection: MediaProjection, w: Int, h: Int, dpi: Int) {
-        runCatching { display?.release() }
-        runCatching { reader?.close() }
+        val oldReader = reader
+        val existingDisplay = display
         cached = null
         screenWidth = w
         screenHeight = h
         val newReader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, READER_BUFFER)
-        display = projection.createVirtualDisplay(
-            "mobile-capture", w, h, dpi,
-            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-            newReader.surface, null, null,
-        )
-        reader = newReader
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && existingDisplay != null) {
+            existingDisplay.resize(w, h, dpi)
+            existingDisplay.surface = newReader.surface
+            reader = newReader
+            runCatching { oldReader?.close() }
+        } else {
+            runCatching { existingDisplay?.release() }
+            runCatching { oldReader?.close() }
+            display = projection.createVirtualDisplay(
+                "mobile-capture", w, h, dpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                newReader.surface, null, null,
+            )
+            reader = newReader
+        }
     }
 
     @Synchronized

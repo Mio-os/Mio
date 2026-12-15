@@ -7,10 +7,13 @@ import com.mine.mio.core.domain.workenv.AndroidPrivilegeRepository
 import com.mine.mio.core.model.AndroidPrivilegeStatus
 import com.mine.mio.core.model.AndroidPrivilegeTier
 import com.mine.mio.core.workenv.env.HostPrivilegeGateway
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 // Android 三层特权管理器（唯一真相源）：
@@ -33,14 +36,25 @@ class AndroidPrivilegeManager(
         configured,
     )
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _status = MutableStateFlow(buildStatus(probeRoot = false))
     override val status: StateFlow<AndroidPrivilegeStatus> = _status.asStateFlow()
+
+    init {
+        // 已配置高特权档位时在冷启动后台自动执行一次轻量探测，避免用户未访问权限页前一直冻结在 STANDARD
+        if (configured != AndroidPrivilegeTier.STANDARD) {
+            scope.launch { runCatching { refreshPassive() } }
+        }
+    }
 
     override fun configuredTier(): AndroidPrivilegeTier = configured
 
     override fun defaultShellTrack(): AndroidPrivilegeTier = clampTrack(defaultTrack, configured)
 
-    override fun effectiveTier(): AndroidPrivilegeTier = _status.value.effectiveTier
+    override fun effectiveTier(): AndroidPrivilegeTier {
+        syncLiveAdbStateIfChanged()
+        return _status.value.effectiveTier
+    }
 
     override fun isAdbReady(): Boolean = configured.atLeast(AndroidPrivilegeTier.ADB) && adbExecutor?.ready == true
 
@@ -49,7 +63,19 @@ class AndroidPrivilegeManager(
         return rootBackend.isAvailable("") || adbExecutor?.isRootUid == true
     }
 
-    override fun currentStatus(): AndroidPrivilegeStatus = _status.value
+    override fun currentStatus(): AndroidPrivilegeStatus {
+        syncLiveAdbStateIfChanged()
+        return _status.value
+    }
+
+    private fun syncLiveAdbStateIfChanged() {
+        val adbReadyNow = adbExecutor?.ready == true
+        val adbRootNow = adbExecutor?.isRootUid == true
+        val cur = _status.value
+        if (cur.adbReady != adbReadyNow || cur.adbIsRoot != adbRootNow) {
+            _status.value = buildStatus(probeRoot = false)
+        }
+    }
 
     override suspend fun refresh(): AndroidPrivilegeStatus = withContext(Dispatchers.IO) {
         rootBackend.invalidateProbe()

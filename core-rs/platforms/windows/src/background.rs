@@ -162,7 +162,13 @@ mod imp {
                 .map_err(|e| format!("窗口截图编码失败: {e}"))?;
 
             Ok(DeviceScreenshot {
-                file_uri: format!("file://{}", out_file.to_string_lossy().replace('\\', "/")),
+                file_uri: format!(
+                    "file:///{}",
+                    out_file
+                        .to_string_lossy()
+                        .replace('\\', "/")
+                        .trim_start_matches('/')
+                ),
                 screen_width: w,
                 screen_height: h,
                 image_width: out_w,

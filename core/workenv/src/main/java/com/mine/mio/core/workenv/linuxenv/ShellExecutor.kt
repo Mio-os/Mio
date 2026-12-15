@@ -54,8 +54,9 @@ class ShellExecutor(
         project: File,
         cwdFile: File? = null,
         sandboxStrict: Boolean = false,
+        allowNetwork: Boolean = true,
     ): ShellLaunchSpec {
-        val prep = prepare(envId, cwd, external, project, cwdFile, sandboxStrict)
+        val prep = prepare(envId, cwd, external, project, cwdFile, sandboxStrict, allowNetwork)
         return ShellLaunchSpec(
             argv = argv(prep, ProotCommand.oneshotTail(prep.cwd, command)),
             env = env(prep),
@@ -97,6 +98,7 @@ class ShellExecutor(
         val externalDir: File?,
         val skillsDir: File?,
         val extraHostBinds: List<File>,
+        val offlineResolvFile: File?,
     )
 
     private fun prepare(
@@ -106,6 +108,7 @@ class ShellExecutor(
         workspace: File? = workspaceRoot(envId),
         cwdFile: File? = null,
         sandboxStrict: Boolean = false,
+        allowNetwork: Boolean = true,
     ): Prep {
         if (workspace == null || !workspace.isDirectory || !workspace.canRead()) {
             throw WorkEnvShellException("工作目录不存在或无访问权限，请检查工作区目录配置或系统文件权限")
@@ -147,6 +150,11 @@ class ShellExecutor(
         }
         val hostBinds = collectHostBinds(rootDir, workspace, effectiveExternal, skills, effectiveCwdFile)
         val effectiveCwd = resolveEffectiveCwd(rawCwd, workspace, effectiveCwdFile, hostBinds)
+        val offlineResolvFile = if (!allowNetwork) {
+            File(envTmpDir, ".mio-offline-resolv.conf").apply { writeBytes(ByteArray(0)) }
+        } else {
+            null
+        }
         return Prep(
             envId = envId,
             imageId = imageId,
@@ -160,6 +168,7 @@ class ShellExecutor(
             externalDir = effectiveExternal,
             skillsDir = skills,
             extraHostBinds = hostBinds,
+            offlineResolvFile = offlineResolvFile,
         )
     }
 
@@ -243,6 +252,7 @@ class ShellExecutor(
         tail = tail,
         skillsDir = prep.skillsDir,
         hostBinds = prep.extraHostBinds,
+        offlineResolvFile = prep.offlineResolvFile,
     )
 
     private fun env(prep: Prep): Map<String, String> = ProotCommand.env(prep.prootLoader, prep.tmpDir)

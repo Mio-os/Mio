@@ -9,7 +9,7 @@ mod imp {
     use windows::Win32::System::JobObjects::{
         AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
         SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
-        JOB_OBJECT_LIMIT_BREAKAWAY_OK, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+        JOB_OBJECT_LIMIT, JOB_OBJECT_LIMIT_BREAKAWAY_OK, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
     };
     use windows::Win32::System::Threading::{
         OpenProcess, PROCESS_SET_QUOTA, PROCESS_TERMINATE,
@@ -26,11 +26,22 @@ mod imp {
     impl ChildJobGuard {
         /// 创建作业对象并将指定子进程绑定入内；设置 `BREAKAWAY_OK` 兼容 Chromium 嵌套沙箱。
         pub fn attach_pid(pid: u32) -> Option<Self> {
+            Self::attach_pid_with_flags(
+                pid,
+                JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_BREAKAWAY_OK,
+            )
+        }
+
+        /// 严格作业对象绑定（不含 `BREAKAWAY_OK`），供沙箱执行器防止子进程逃逸出作业树。
+        pub fn attach_pid_strict(pid: u32) -> Option<Self> {
+            Self::attach_pid_with_flags(pid, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE)
+        }
+
+        fn attach_pid_with_flags(pid: u32, flags: JOB_OBJECT_LIMIT) -> Option<Self> {
             unsafe {
                 let job = CreateJobObjectW(None, None).ok()?;
                 let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-                info.BasicLimitInformation.LimitFlags =
-                    JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_BREAKAWAY_OK;
+                info.BasicLimitInformation.LimitFlags = flags;
                 let set_ok = SetInformationJobObject(
                     job,
                     JobObjectExtendedLimitInformation,
@@ -73,6 +84,10 @@ mod imp {
 
     impl ChildJobGuard {
         pub fn attach_pid(_pid: u32) -> Option<Self> {
+            None
+        }
+
+        pub fn attach_pid_strict(_pid: u32) -> Option<Self> {
             None
         }
     }

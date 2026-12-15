@@ -34,6 +34,7 @@ struct BrowserProcState {
 
 pub struct CdpBrowserBackend {
     chrome_path: Option<PathBuf>,
+    has_external_url: bool,
     profile_dir: PathBuf,
     http: reqwest::Client,
     state: Arc<Mutex<BrowserProcState>>,
@@ -46,6 +47,7 @@ impl CdpBrowserBackend {
     pub fn auto_detect_with_profile_dir(profile_dir: impl Into<PathBuf>) -> Self {
         Self {
             chrome_path: detect_chrome_binary(),
+            has_external_url: false,
             profile_dir: profile_dir.into(),
             http: build_cdp_http_client(),
             state: Arc::new(Mutex::new(BrowserProcState {
@@ -71,6 +73,7 @@ impl CdpBrowserBackend {
     pub fn with_debug_url(debug_base_url: impl Into<String>) -> Self {
         Self {
             chrome_path: None,
+            has_external_url: true,
             profile_dir: PathBuf::new(),
             http: build_cdp_http_client(),
             state: Arc::new(Mutex::new(BrowserProcState {
@@ -325,13 +328,7 @@ impl CdpBrowserBackend {
 #[async_trait]
 impl BrowserBackend for CdpBrowserBackend {
     fn is_available(&self) -> bool {
-        if self.chrome_path.is_some() {
-            return true;
-        }
-        self.state
-            .try_lock()
-            .map(|s| s.proc.is_some())
-            .unwrap_or(false)
+        self.chrome_path.is_some() || self.has_external_url
     }
 
     fn backend_name(&self) -> &str {
@@ -457,10 +454,10 @@ impl BrowserBackend for CdpBrowserBackend {
 
     async fn open(&self, url: &str) -> Result<BrowserTabInfo, String> {
         let base = self.ensure_debug_url(None).await?;
-        let encoded = url.replace(' ', "%20");
+        // 统一先建空白页再经 CDP `Page.navigate` 跳转目标 URL，彻底避开 `/json/new?{url}` 在 `#`/`&`/`%`/非 ASCII 时的编码截断
         let resp = self
             .http
-            .put(format!("{base}/json/new?{encoded}"))
+            .put(format!("{base}/json/new?about:blank"))
             .send()
             .await
             .map_err(|e| format!("新建标签页失败：{e}"))?;
@@ -468,7 +465,7 @@ impl BrowserBackend for CdpBrowserBackend {
             resp.json().await.map_err(|e| e.to_string())?
         } else {
             self.http
-                .get(format!("{base}/json/new?{encoded}"))
+                .get(format!("{base}/json/new?about:blank"))
                 .send()
                 .await
                 .map_err(|e| e.to_string())?
@@ -479,18 +476,11 @@ impl BrowserBackend for CdpBrowserBackend {
         let tab_id = val["id"].as_str().unwrap_or("").to_string();
         self.state.lock().await.active_tab_id = Some(tab_id.clone());
         if !tab_id.is_empty() && url != "about:blank" {
-            self.wait_page_settled(&tab_id).await;
+            return self.navigate(Some(&tab_id), url).await;
         }
-        let title = if tab_id.is_empty() || url == "about:blank" {
-            val["title"].as_str().unwrap_or("").to_string()
-        } else {
-            self.eval_string(Some(&tab_id), "document.title || ''")
-                .await
-                .unwrap_or_else(|_| val["title"].as_str().unwrap_or("").to_string())
-        };
         Ok(BrowserTabInfo {
             tab_id,
-            title,
+            title: val["title"].as_str().unwrap_or("").to_string(),
             url: val["url"].as_str().unwrap_or(url).to_string(),
             active: true,
         })

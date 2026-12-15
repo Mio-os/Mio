@@ -246,18 +246,20 @@ class AndroidDeviceBackend(
         maxSwipes: Int,
     ): DeviceOpResult<String> {
         requireService()?.let { return it }
+        val textQuery = text.takeIf { it.isNotBlank() }
+        val label = textQuery ?: id?.takeIf { it.isNotBlank() } ?: desc?.takeIf { it.isNotBlank() } ?: "目标元素"
         var swipes = 0
         while (true) {
             val roots = bridge.allRoots()
-            if (roots.isNotEmpty() && MobileNodeFinder.find(roots, text, id, desc, false, 1).isNotEmpty()) {
-                return DeviceOpResult.Ok(if (swipes == 0) "目标已在当前屏幕：「$text」" else "已滚动 $swipes 次找到「$text」")
+            if (roots.isNotEmpty() && MobileNodeFinder.find(roots, textQuery, id, desc, false, 1).isNotEmpty()) {
+                return DeviceOpResult.Ok(if (swipes == 0) "目标已在当前屏幕：「$label」" else "已滚动 $swipes 次找到「$label」")
             }
             if (swipes >= maxSwipes) break
             if (!bridge.swipe(direction, 0.5f)) return DeviceOpResult.Err("滚动失败（方向不合法或手势被取消）")
             swipes++
             delay(450L)
         }
-        return DeviceOpResult.Ok("滚动 $swipes 次未见「$text」：可能不在列表里，或试试反方向（direction=${if (direction == "up") "down" else "up"}）")
+        return DeviceOpResult.Ok("滚动 $swipes 次未见「$label」：可能不在列表里，或试试反方向（direction=${if (direction == "up") "down" else "up"}）")
     }
 
     override suspend fun getCurrentApp(): DeviceOpResult<DeviceForegroundApp> {
@@ -334,7 +336,7 @@ class AndroidDeviceBackend(
             if (bridge.currentPackage == appId) return DeviceOpResult.Ok("已在前台：$appId")
             val got = withTimeoutOrNull(timeoutMs.toLong()) {
                 bridge.events.first {
-                    it.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && it.packageName?.toString() == appId
+                    it.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && it.packageName == appId
                 }
             }
             return DeviceOpResult.Ok(

@@ -228,8 +228,15 @@ internal class RemoteAgentCommands(
     override fun pending(sessionId: String): Flow<List<PendingMessage>> = hub.observePending(sessionId)
 
     override suspend fun enqueue(sessionId: String, parts: List<ChatMessagePart>): Boolean {
-        val ok = client.post<SubmitExternalDto, BoolResponseDto>("/sessions/${enc(sessionId)}/enqueue", SubmitExternalDto(parts)).ok
-        if (ok) scope.launch { hub.refreshSnapshot(sessionId) }
+        val (uploaded, drafts) = uploadLocalDraftImages(parts, media)
+        val ok = client.post<SubmitExternalDto, BoolResponseDto>(
+            "/sessions/${enc(sessionId)}/enqueue",
+            SubmitExternalDto(uploaded),
+        ).ok
+        if (ok) {
+            drafts.forEach { runCatching { it.delete() } }
+            scope.launch { hub.refreshSnapshot(sessionId) }
+        }
         return ok
     }
 
