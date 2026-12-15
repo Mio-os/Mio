@@ -1,7 +1,10 @@
 package com.mine.mio.feature.workenv
 
+import com.mine.mio.core.domain.repository.LinuxEnvRepository
 import com.mine.mio.core.domain.repository.WorkEnvFileRepository
 import com.mine.mio.core.domain.repository.WorkEnvRepository
+import com.mine.mio.core.model.LinuxEnvStatus
+import com.mine.mio.core.model.RootfsImageInfo
 import com.mine.mio.core.model.WorkEnv
 import com.mine.mio.core.model.WorkEnvCapability
 import com.mine.mio.core.model.WorkEnvFileEntry
@@ -9,7 +12,10 @@ import com.mine.mio.core.model.WorkEnvFileText
 import com.mine.mio.core.model.WorkEnvStats
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -144,5 +150,33 @@ class WorkEnvViewModelTest {
         assertEquals(listOf("a"), repo.deletes, "删的是暂存目标 id")
         val s = vm.uiState.value
         assertNull(s.deleteTarget, "确认后弹窗态整体复位（删除弹窗可见性即 deleteTarget 非空派生态）")
+    }
+
+    @Test
+    fun `容器状态流尚未发射时不阻塞列表首帧与新建刷新`() = runTest {
+        val silentLinuxEnv = object : LinuxEnvRepository {
+            override val defaultContainerUrl: String = ""
+            override val status: Flow<Map<String, LinuxEnvStatus>> = flow { kotlinx.coroutines.awaitCancellation() }
+            override val installFailures: Flow<Map<String, String>> = emptyFlow()
+            override suspend fun install(envId: String, url: String): String? = null
+            override fun startInstall(envId: String, url: String): Boolean = false
+            override fun clearInstallFailure(envId: String) = Unit
+            override suspend fun reinstall(envId: String, url: String): String? = null
+            override suspend fun uninstall(envId: String): String? = null
+            override suspend fun imageInfo(envId: String): RootfsImageInfo? = null
+            override fun statusOf(envId: String): LinuxEnvStatus = LinuxEnvStatus.NotInstalled
+            override fun containerPath(envId: String): String = ""
+        }
+        val repo = FakeWorkEnvRepository().apply { workEnvs.value = listOf(env("existing")) }
+        val vm = WorkEnvViewModel(repo, FakeWorkEnvFileRepository(), silentLinuxEnv)
+        subscribe(vm)
+
+        assertTrue(vm.uiState.value.loaded, "即便 linuxEnvRepo.status 未发射首帧，列表也绝不可卡骨架占位")
+        assertEquals(listOf("existing"), vm.uiState.value.summaries.map { it.workEnv.id })
+
+        vm.onCreateClick()
+        vm.onCreateNameChange("Rust新建")
+        vm.onCreateConfirm()
+        assertEquals(listOf("existing", "new-1"), vm.uiState.value.summaries.map { it.workEnv.id })
     }
 }

@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -39,7 +40,9 @@ class WorkEnvViewModel(
     private val loadedStats = MutableStateFlow<Map<String, WorkEnvStats>>(emptyMap())
     private val requested = mutableSetOf<String>()
 
-    private val containerStatuses = linuxEnvRepo?.status ?: flowOf(emptyMap())
+    private val containerStatuses = linuxEnvRepo?.status
+        ?.onStart { emit(emptyMap()) }
+        ?: flowOf(emptyMap())
 
     private val summaries: StateFlow<List<WorkEnvSummary>?> = workEnvRepo.workEnvs.flatMapLatest { envs ->
         if (envs.isEmpty()) {

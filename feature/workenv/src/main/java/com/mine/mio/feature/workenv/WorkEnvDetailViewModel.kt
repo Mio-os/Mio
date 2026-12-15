@@ -92,7 +92,7 @@ class WorkEnvDetailViewModel(
             browseController.refreshStats()
         }
         viewModelScope.launch {
-            val capability = fileRepo.capabilities()
+            val capability = runCatching { fileRepo.capabilities() }.getOrNull() ?: return@launch
             _uiState.update { it.copy(capability = capability) }
         }
     }

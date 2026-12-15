@@ -48,7 +48,16 @@ internal fun WorkEnvConfigTab(
             .padding(top = topInset + Dimens.spacingM, bottom = Dimens.segmentTabClearance),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
     ) {
-        CardGroup(title = { Text(stringResource(R.string.workenv_config_section)) }) {
+        val supportsContainer = uiState.capability?.supportsContainer != false
+        CardGroup(
+            title = {
+                Text(
+                    stringResource(
+                        if (supportsContainer) R.string.workenv_config_section else R.string.workenv_title,
+                    ),
+                )
+            },
+        ) {
             item(
                 headlineContent = { Text(stringResource(R.string.workenv_name_label)) },
                 supportingContent = {
@@ -59,63 +68,65 @@ internal fun WorkEnvConfigTab(
                     )
                 },
             )
-            item(
-                headlineContent = { Text(stringResource(R.string.workenv_config_container_status)) },
-                supportingContent = {
-                    Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
-                        val capsuleModifier = Modifier.combinedClickable(
-                            enabled = !uiState.containerBusy && !uiState.containerInstalling,
-                            onClick = { if (!uiState.containerReady) onInstallClick() },
-                            onLongClick = { if (uiState.containerReady) onReinstallClick() else onInstallClick() },
-                        )
-                        WideCapsule(
-                            text = if (uiState.containerStatus is LinuxEnvStatus.NotInstalled) {
-                                null
-                            } else {
-                                containerStatusText(uiState.containerStatus)
-                            },
-                            noneText = stringResource(R.string.workenv_config_install),
-                            leadingIcon = AppIcons.Workenv_Shell,
-                            modifier = capsuleModifier,
-                        )
-                        if (uiState.containerInstalling) {
-                            val status = uiState.containerStatus
-                            if (status is LinuxEnvStatus.Downloading && status.percent in 0..100) {
-                                LinearProgressIndicator(
-                                    progress = { status.percent / 100f },
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            } else {
-                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            if (supportsContainer) {
+                item(
+                    headlineContent = { Text(stringResource(R.string.workenv_config_container_status)) },
+                    supportingContent = {
+                        Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
+                            val capsuleModifier = Modifier.combinedClickable(
+                                enabled = !uiState.containerBusy && !uiState.containerInstalling,
+                                onClick = { if (!uiState.containerReady) onInstallClick() },
+                                onLongClick = { if (uiState.containerReady) onReinstallClick() else onInstallClick() },
+                            )
+                            WideCapsule(
+                                text = if (uiState.containerStatus is LinuxEnvStatus.NotInstalled) {
+                                    null
+                                } else {
+                                    containerStatusText(uiState.containerStatus)
+                                },
+                                noneText = stringResource(R.string.workenv_config_install),
+                                leadingIcon = AppIcons.Workenv_Shell,
+                                modifier = capsuleModifier,
+                            )
+                            if (uiState.containerInstalling) {
+                                val status = uiState.containerStatus
+                                if (status is LinuxEnvStatus.Downloading && status.percent in 0..100) {
+                                    LinearProgressIndicator(
+                                        progress = { status.percent / 100f },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                } else {
+                                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                }
                             }
+                            val hintText = when {
+                                !uiState.containerError.isNullOrBlank() -> uiState.containerError
+                                uiState.containerReady -> stringResource(R.string.workenv_container_ready_hint)
+                                else -> stringResource(R.string.workenv_container_install_hint)
+                            }
+                            Text(
+                                text = hintText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (!uiState.containerError.isNullOrBlank()) {
+                                    MaterialTheme.textColors.danger
+                                } else {
+                                    MaterialTheme.textColors.secondary
+                                },
+                            )
                         }
-                        val hintText = when {
-                            !uiState.containerError.isNullOrBlank() -> uiState.containerError
-                            uiState.containerReady -> stringResource(R.string.workenv_container_ready_hint)
-                            else -> stringResource(R.string.workenv_container_install_hint)
-                        }
-                        Text(
-                            text = hintText,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (!uiState.containerError.isNullOrBlank()) {
-                                MaterialTheme.textColors.danger
-                            } else {
-                                MaterialTheme.textColors.secondary
-                            },
+                    },
+                )
+                item(
+                    headlineContent = { Text(stringResource(R.string.workenv_config_path_label)) },
+                    supportingContent = {
+                        WideCapsule(
+                            text = uiState.containerPath.takeIf { it.isNotBlank() && it != "-" },
+                            noneText = stringResource(R.string.workenv_config_not_created),
+                            leadingIcon = AppIcons.Settings_WorkEnv,
                         )
-                    }
-                },
-            )
-            item(
-                headlineContent = { Text(stringResource(R.string.workenv_config_path_label)) },
-                supportingContent = {
-                    WideCapsule(
-                        text = uiState.containerPath.takeIf { it.isNotBlank() && it != "-" },
-                        noneText = stringResource(R.string.workenv_config_not_created),
-                        leadingIcon = AppIcons.Settings_WorkEnv,
-                    )
-                },
-            )
+                    },
+                )
+            }
         }
     }
 }
