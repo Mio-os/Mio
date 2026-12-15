@@ -12,7 +12,7 @@
 - **鉴权机制**：
   - 常规 API / SSE：`Authorization: Bearer <token>`（常量时间比对）；
   - 媒体直链：`GET /api/v1/media/sign?ref=...` 签发短时 HMAC-SHA256 签名路径，`GET /api/v1/media/content` 支持 `ETag`（304）与单段 `Range`（206 / 416）；
-  - 外置 Web UI 锁屏会话（`/api/v1/auth/{status,lock-avatar,unlock,logout}`）：`HttpOnly; SameSite=Lax` Cookie + 防爆破限流。
+  - 外置 Web UI 锁屏会话（`/api/v1/auth/{status,lock-avatar,unlock,logout}`）：`HttpOnly; SameSite=Lax` Cookie + 按真实对端 IP 防爆破限流（`logout?all=true` 需校验已认证会话或 Bearer Token）。
 - **节点探测**：
   - `GET /api/v1/health`（免鉴权）：`{ ok, protocolVersion }`；
   - `GET /api/v1/info`（鉴权）：返回 `nodeId`、`name`、`osName`、`arch`、`protocolVersion`、`capabilities`（`nodeCapabilities`）、`platform`、`runtimeMode`、`sandboxBackend`、`sandboxReady`。
@@ -51,11 +51,11 @@
 |---|---|---|
 | 健康 / 节点 / 鉴权 / 事件 | [core.rs](../../core-rs/crates/mio-server/src/routes/core.rs) | `/health`、`/info`、`/events`、`/auth/*`、`/providers/*`、`/models/*`、`/config`、`/selection` |
 | 会话 / 消息树 / 快照 | [sessions.rs](../../core-rs/crates/mio-server/src/routes/sessions.rs) | `/sessions/*`、`/messages/*`、`/sessions/{id}/checkpoints*` |
-| 运行时与交互 | [runtime.rs](../../core-rs/crates/mio-server/src/routes/runtime.rs) | `/sessions/{send,watch,snapshot,permission,pending,todos,stop,cancel,compress}`、`/approvals/*`、`/questions/*` |
+| 运行时与交互 | [runtime.rs](../../core-rs/crates/mio-server/src/routes/runtime.rs) | `/sessions/{send,watch,snapshot,permission,pending,todos,stop,cancel,compress}`、`/runs*`、`/approvals/*`、`/questions/*` |
 | 运行时同步 / Linux 容器 | [sync.rs](../../core-rs/crates/mio-server/src/routes/sync.rs) | `/background-jobs*`、`/runs/active-automations`、`/user-profile*`、`/tools/catalog*`、`/linux-env*` |
 | 工作区 / 工作环境 / 宿主机 FS | [workenv.rs](../../core-rs/crates/mio-server/src/routes/workenv.rs) · [workenvs_full.rs](../../core-rs/crates/mio-server/src/routes/workenvs_full.rs) · [host_fs.rs](../../core-rs/crates/mio-server/src/routes/host_fs.rs) | `/workspaces/*`（含 `hooks/trust`）、`/workenvs/*`、`/workenvs/fs/*` |
 | 资产 / 知识 / 记忆 / 技能 | [assets.rs](../../core-rs/crates/mio-server/src/routes/assets.rs) · [knowledge_memory.rs](../../core-rs/crates/mio-server/src/routes/knowledge_memory.rs) | `/assistants/*`、`/presets/*`、`/regex/*`、`/skills/*`（含 `/skills/catalog`）、`/knowledge/*`、`/memory/*` |
-| MCP / 插件 / 自动化 | [mcp_runtime.rs](../../core-rs/crates/mio-server/src/routes/mcp_runtime.rs) · [plugins.rs](../../core-rs/crates/mio-server/src/routes/plugins.rs) · [automations.rs](../../core-rs/crates/mio-server/src/routes/automations.rs) | `/mcp-runtime/*`（Tools / Prompts / Resources / Skills / OAuth）、`/plugins/*`、`/automations/*` |
+| MCP / 插件 / 自动化 | [mcp_runtime.rs](../../core-rs/crates/mio-server/src/routes/mcp_runtime.rs) · [plugins.rs](../../core-rs/crates/mio-server/src/routes/plugins.rs) · [automations.rs](../../core-rs/crates/mio-server/src/routes/automations.rs) | `/mcp-runtime/*`（Tools / Prompts / Resources / Skills / OAuth）、`/plugins/*`、`/automations/*`（含 `/automations/tick` Doze 即刻触发） |
 | 创作 / 语音 / 媒体 / 运维 | [creation.rs](../../core-rs/crates/mio-server/src/routes/creation.rs) · [files.rs](../../core-rs/crates/mio-server/src/routes/files.rs) · [ops.rs](../../core-rs/crates/mio-server/src/routes/ops.rs) · [observability.rs](../../core-rs/crates/mio-server/src/routes/observability.rs) | `/voice/*`、`/creation/*`、`/media/*`、`/stats/*`、`/backup/*`、`/net-log/*`、`/flow/*` |
 
 ---

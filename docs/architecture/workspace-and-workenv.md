@@ -20,10 +20,10 @@
 
 | 平台 | `SandboxExecutor` 隔离底座 | `sandboxBackend` 标识 | Shell 执行轨 |
 |---|---|---|---|
-| **Windows** | AppContainer（主）/ 低权限令牌（退） | `windows-appcontainer` / `windows-low-il` | `native` / `sandbox` |
-| **Linux** | Landlock LSM / Bubblewrap | `linux-landlock` / `linux-bwrap` | `native` / `sandbox` |
+| **Windows** | AppContainer 按工作区独立 SID（主）/ 低权限令牌（退）+ 严格 Job Object | `windows-appcontainer` / `windows-low-il` | `native` / `sandbox` |
+| **Linux** | Landlock LSM（断网 Fail-Closed）/ Bubblewrap（动态跳过缺失敏感目录） | `linux-landlock` / `linux-bwrap` | `native` / `sandbox` |
 | **macOS** | Seatbelt (`sandbox-exec`) | `macos-seatbelt` | `native` / `sandbox` |
-| **Android** | PRoot 容器（`strict` 剥离 `/sdcard`） | `android-proot` | `native` / `container` / `adb` / `root`（`sandbox` 复用 PRoot） |
+| **Android** | PRoot 容器（`strict` 剥离 `/sdcard`、断网空绑 `/etc/resolv.conf` 与 `RootfsDoctor` 校验） | `android-proot` | `native` / `container` / `adb` / `root`（`sandbox` 复用 PRoot） |
 
 - **代码快照与并行隔离**：
   - 子代理支持 `isolation = "worktree"`（独立 Git worktree 分支作业，避免并行改同一仓库互相覆盖）；

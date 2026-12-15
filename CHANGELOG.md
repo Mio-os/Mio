@@ -14,6 +14,12 @@
   - **实时 `proot_ready`、特权文件桥、QuickJS Polyfill 与启动自维护**：容器装卸后 `/api/v1/info` 与 `sandboxReady` 实时刷新免重启；接通 Android 跨 UID 特权文件桥与默认执行轨（严格沙箱下 Fail-Closed 禁止绕过）；QuickJS 补齐 `atob`/`btoa`/`TextEncoder`/`TextDecoder`/`URL`/`URLSearchParams` 与 `mio.{backup,storage,debug,device}` / `mio.stats.storage` 系统桥；内核启动自动清扫孤儿上传附件并续跑未完成视频/ComfyUI 队列。
 
 ### Fixed
+- **全仓四路深度审计缺陷清零（批次 A1 / A2 / B1 / B2 / B3+C）**：
+  - **Rust 核心与安全加固（A1）**：修复 Android JNI `BridgeEnvelope` `JsonNull` 反序列化、`ProcessManager::attach_spawned` 竞态、技能路径穿越、特权文件桥防空字节/删根/超 2MB 防护、`code_exec` 会话白名单与 `ToolRevealRegistry` 围栏、纯聊天插件工具泄漏、插件子代理审批/沙箱绕过、密钥脱敏、Tier-3 `agent.hooks` 强拦截、`MediaStore` 路径归一化、`web_auth` 真实对端 IP 限流与 `logout?all=true` 鉴权、在线备份恢复原子落盘及 `mio-db` 主密钥落盘失败保护；
+  - **Android 与桌面端 P0 崩溃清零（A2）**：清零残留 Koin 直漏（`RepositoryAndroidModule` / `AgentRuntimeModule` / `MioApp`）、修复 `stream-pcm` 偶字节对齐、`VideoTaskCard` 异步下载、`MobileBridge` 主线程剪贴板、远端节点防误重启、`202 VOICE_UNCONFIRMED` 双端显式提示与 SSE `seq` 归零、桌面 `BackgroundJobCard` React #31、Gemini TTS 载体类型、`PluginUiPanel` 资源内联与 `window.mioApp.invoke`、Tauri `sidecar_start` 互斥锁与 `Drop` 回收；
+  - **官方插件与 Rust 核全量闭环（B1）**：新增 `plugin_host_domain.rs` 补齐 14 项 `mio.*` 领域桥，全面对齐 `qq_bot` / `telegram_bot` / `parallel_review` 契约，修复回合中 `steer` 切段去重、`DoomLoopTripped`、目标广播、自动压缩取消信号、`supports_image_input` 与多协议 LLM / 知识库 / 创作库 / 语音长尾缺陷；
+  - **多平台沙箱、`mio-ffi` 与 Android 插头加固（B2）**：落地 Windows 按工作区独立 AppContainer SID 与严格 Job Object、Linux `bwrap` 缺目录跳过与 Landlock 断网 Fail-Closed、桌面 CDP `about:blank` + `Page.navigate` 与进程树回收、`mio-ffi` 4 线程/插件停机/`ConnectInfo`/`catch_unwind`、新增 `/api/v1/automations/tick` 供 Android Doze 唤醒即时触发、Android PRoot 断网空绑 `resolv.conf` 与 `RootfsDoctor` 校验、`BackendRouter` `/api/v1/info` 动态刷新、Android 14+ 截屏热缩放与特权冷启同步；
+  - **桌面端交互闭环与长尾清理（B3+C）**：修复 `resetSessionConfig` 与记忆拒绝/冲突报错、Union UI `creation`/`voice` 能力门控、SSE 切节点 `epoch` 防竞态与重连保活当前会话、`GET /runs` 子代理运行态补全、WebAudio 真流式 PCM TTS 播放、`file://` 图片与文档/视频附件点击预览、Tauri 退出保护与桌宠悬浮窗就绪握手、桌宠绑定按 `nodeId` 物理隔离、`Escape` 仅限聊天无弹窗态、多选+自定义合并提交与抓包自动拉取请求体导出。
 - **桌面端工作环境对齐 ADR-0003 与跨端 Linux 容器管理**：
   - `WorkEnvSection` 彻底移除已废弃的「全局共享容器 / 宿主机原生终端」死开关，改按节点 `WorkEnvCapability.supportsContainer` 动态展示宿主机能力档案或完整 Linux 容器状态；
   - `MioBackendClient` 补齐 6 个 `/api/v1/linux-env*` 客户端方法并新增内联容器管理面板（`WorkEnvContainerPanel`），桌面端连接手机节点时可直接查看镜像/路径/实时进度并就地安装、重装或卸载 PRoot 容器；
