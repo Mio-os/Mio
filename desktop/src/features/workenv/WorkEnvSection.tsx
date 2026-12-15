@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { hasNodeCapability } from "@/api/capabilities";
-import type { WorkEnv } from "@/api/configTypes";
-import type { WorkEnvExtension } from "@/api/runtimeTypes";
+import type { WorkEnv, WorkEnvCapability } from "@/api/configTypes";
+import type { LinuxEnvSnapshot } from "@/api/runtimeTypes";
 import {
   AppIcons,
   Button,
@@ -14,20 +14,23 @@ import {
   MasterDetailLayout,
   SegmentedPill,
   StatusBanner,
-  TactileSwitch,
   TextInput,
   type SegmentedOption,
 } from "@/designsystem";
 import { DisconnectedCard } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 import { useScopeRevision } from "@/store/pageCacheStore";
+import {
+  formatLinuxEnvStatus,
+  WorkEnvContainerPanel,
+} from "./WorkEnvContainerPanel";
 import { WorkEnvFilesPanel } from "./WorkEnvFilesPanel";
 
 type WorkEnvDetailTab = "config" | "files";
 
 const WORKENV_TABS: readonly SegmentedOption<WorkEnvDetailTab>[] = [
-  { value: "config", label: "基础与扩展" },
-  { value: "files", label: "容器文件" },
+  { value: "config", label: "配置" },
+  { value: "files", label: "文件" },
 ];
 
 interface WorkEnvSectionProps {
@@ -35,15 +38,18 @@ interface WorkEnvSectionProps {
 }
 
 /**
- * 设置模块：工作环境（主从双栏直出，零编辑弹窗；左侧容器列表，右侧基础/扩展设置与内联文件浏览）。
+ * 设置模块：工作环境（主从双栏直出，零编辑弹窗；对齐 ADR-0003，已移除废弃拓展开关，
+ * 容器节点展示独立 Linux rootfs 状态/装卸与容器内部文件，非容器节点展示宿主机能力与隔离目录）。
  */
 export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
   const client = useNodeStore((s) => s.client);
-  const scopeRev = useScopeRevision("workenv");
+  const scopeRev = useScopeRevision("workenv", "linux_env");
   const serverInfo = useNodeStore((s) => s.serverInfo);
   const hasProot = hasNodeCapability(serverInfo, "workenv.proot");
   const [list, setList] = useState<WorkEnv[]>([]);
-  const [supportsContainer, setSupportsContainer] = useState<boolean | null>(null);
+  const [capability, setCapability] = useState<WorkEnvCapability | null>(null);
+  const [linuxEnvSnapshot, setLinuxEnvSnapshot] = useState<LinuxEnvSnapshot | null>(null);
+  const [containerPath, setContainerPath] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detailTab, setDetailTab] = useState<WorkEnvDetailTab>("config");
 
@@ -52,9 +58,7 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
   const [creating, setCreating] = useState(false);
 
   const [editName, setEditName] = useState("");
-  const [extValue, setExtValue] = useState<WorkEnvExtension>({ global: false, nativeShell: false });
-  const [loadingExt, setLoadingExt] = useState(false);
-  const [savingConfig, setSavingConfig] = useState(false);
+  const [savingName, setSavingName] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<WorkEnv | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -68,7 +72,13 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
     ]);
     const filtered = envs.filter((e) => e.kind !== "HOST_DIRECT");
     setList(filtered);
-    setSupportsContainer(cap ? cap.supportsContainer : null);
+    setCapability(cap);
+    if (cap?.supportsContainer) {
+      const snap = await client.getLinuxEnvSnapshot().catch(() => null);
+      setLinuxEnvSnapshot(snap);
+    } else {
+      setLinuxEnvSnapshot(null);
+    }
     setSelectedId((prev) => {
       const target = preferId !== undefined ? preferId : prev;
       if (target && filtered.some((w) => w.id === target)) return target;
@@ -90,32 +100,44 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
   }, [createSignal]);
 
   const selected = list.find((w) => w.id === selectedId) ?? null;
+  const supportsContainer = capability ? capability.supportsContainer : null;
+  const selectedStatus = selected
+    ? (linuxEnvSnapshot?.statuses[selected.id] ?? { type: "not_installed" as const })
+    : null;
+  const selectedContainerReady = selectedStatus?.type === "installed";
 
   useEffect(() => {
-    if (!client || creatingMode || !selected) return;
+    if (!client || creatingMode || !selected) {
+      setContainerPath("");
+      return;
+    }
     setEditName(selected.name);
-    setLoadingExt(true);
-    setError(null);
+    if (!supportsContainer) {
+      setContainerPath("");
+      return;
+    }
     let cancelled = false;
     void client
-      .getWorkEnvExtension(selected.id)
-      .then((ext) => {
-        if (!cancelled) setExtValue(ext);
+      .getLinuxEnvPath(selected.id)
+      .then((path) => {
+        if (!cancelled) setContainerPath(path);
       })
-      .catch((e) => {
-        if (!cancelled) {
-          setError(`读取容器扩展配置失败：${e instanceof Error ? e.message : String(e)}`);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingExt(false);
+      .catch(() => {
+        if (!cancelled) setContainerPath("");
       });
     return () => {
       cancelled = true;
     };
-  }, [client, creatingMode, selected?.id]);
+  }, [client, creatingMode, selected?.id, supportsContainer, selectedContainerReady]);
 
   if (!client) return <DisconnectedCard />;
+
+  const capabilityBadge =
+    supportsContainer !== null ? (
+      <span className="rounded-full bg-[var(--mio-surface-container)] px-2.5 py-0.5 text-[10.5px] text-[var(--mio-text-muted)]">
+        {hasProot ? "PRoot 容器" : supportsContainer ? "容器就绪" : "宿主机环境"}
+      </span>
+    ) : undefined;
 
   async function handleCreate() {
     if (!client || !newName.trim()) return;
@@ -128,7 +150,7 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
       setNewName("");
       await reload(created?.id ?? null);
       setDetailTab("config");
-      setNotice("已新建脚本容器环境");
+      setNotice("已新建工作环境");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -136,23 +158,21 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
     }
   }
 
-  async function handleSaveConfig() {
+  async function handleSaveName() {
     if (!client || !selected || !editName.trim()) return;
-    setSavingConfig(true);
+    setSavingName(true);
     setError(null);
     setNotice(null);
     try {
       if (editName.trim() !== selected.name) {
         await client.renameWorkEnv(selected.id, editName.trim());
+        await reload(selected.id);
       }
-      const ok = await client.putWorkEnvExtension(selected.id, extValue);
-      if (!ok) throw new Error("保存扩展选项失败");
-      await reload(selected.id);
-      setNotice(`已保存容器「${editName.trim()}」的配置`);
+      setNotice(`已保存工作环境「${editName.trim()}」`);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
-      setSavingConfig(false);
+      setSavingName(false);
     }
   }
 
@@ -162,25 +182,14 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
 
       <MasterDetailLayout
         leftWidth={256}
-        listTitle={`脚本容器（${list.length}）`}
+        listTitle={`工作环境（${list.length}）`}
         emptyIcon="WorkEnv"
-        emptyAction={
-          supportsContainer !== null ? (
-            <span className="rounded-full bg-[var(--mio-surface-container)] px-2.5 py-0.5 text-[11px] text-[var(--mio-text-muted)]">
-              {hasProot ? "PRoot" : supportsContainer ? "容器就绪" : "隔离目录"}
-            </span>
-          ) : undefined
-        }
-        listTitleAction={
-          supportsContainer !== null ? (
-            <span className="rounded-full bg-[var(--mio-surface-container)] px-2 py-0.5 text-[10.5px] text-[var(--mio-text-muted)]">
-              {hasProot ? "PRoot" : supportsContainer ? "容器就绪" : "隔离目录"}
-            </span>
-          ) : undefined
-        }
+        emptyAction={capabilityBadge}
+        listTitleAction={capabilityBadge}
         listEmpty={list.length === 0}
         listContent={list.map((w) => {
           const active = !creatingMode && w.id === selected?.id;
+          const rowStatus = supportsContainer ? linuxEnvSnapshot?.statuses[w.id] : null;
           return (
             <ListRow
               key={w.id}
@@ -192,29 +201,32 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
               }}
               leading={<AppIcons.WorkEnv className="h-4 w-4 shrink-0 text-[var(--mio-accent)]" />}
               title={w.name}
-              subtitle={<span className="font-mono">{w.id}</span>}
+              subtitle={
+                rowStatus ? (
+                  <span>{formatLinuxEnvStatus(rowStatus)}</span>
+                ) : (
+                  <span className="font-mono">{w.id}</span>
+                )
+              }
             />
           );
         })}
         detailContent={
           creatingMode ? (
             <CardGroup>
-              <DetailPanelHeader title="新建脚本容器" subtitle="独立的脚本运行隔离目录与环境" />
+              <DetailPanelHeader title="新建工作环境" subtitle="独立容器与运行环境" />
               <div className="mt-4 flex flex-col gap-4">
-                <FieldLabel label="容器名称">
+                <FieldLabel label="环境名称">
                   <TextInput
                     autoFocus
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
                     onKeyDown={(e) => e.key === "Enter" && void handleCreate()}
-                    placeholder="如：python-sandbox"
+                    placeholder="如：Python 容器"
                   />
                 </FieldLabel>
                 <div className="flex justify-end gap-2">
-                  <Button
-                    onClick={() => setCreatingMode(false)}
-                    variant="secondary"
-                  >
+                  <Button onClick={() => setCreatingMode(false)} variant="secondary">
                     取消
                   </Button>
                   <Button
@@ -222,7 +234,7 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
                     onClick={() => void handleCreate()}
                     variant="primary"
                   >
-                    {creating ? "创建中…" : "创建容器"}
+                    {creating ? "创建中…" : "创建"}
                   </Button>
                 </div>
               </div>
@@ -241,7 +253,7 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
                       size="sm"
                     />
                     <IconButton
-                      label="删除容器"
+                      label="删除工作环境"
                       size="sm"
                       danger
                       onClick={() => setDeleteTarget(selected)}
@@ -255,62 +267,45 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
               <div className="mt-4">
                 {detailTab === "config" ? (
                   <div className="flex flex-col gap-4">
-                    <FieldLabel label="容器名称">
-                      <TextInput
-                        value={editName}
-                        onChange={(e) => setEditName(e.target.value)}
-                      />
+                    <FieldLabel label="名称">
+                      <div className="flex items-center gap-2">
+                        <TextInput
+                          value={editName}
+                          onChange={(e) => setEditName(e.target.value)}
+                          onKeyDown={(e) => e.key === "Enter" && void handleSaveName()}
+                          className="flex-1"
+                        />
+                        <Button
+                          disabled={
+                            !editName.trim() ||
+                            editName.trim() === selected.name ||
+                            savingName
+                          }
+                          onClick={() => void handleSaveName()}
+                          variant="primary"
+                        >
+                          {savingName ? "保存中…" : "保存"}
+                        </Button>
+                      </div>
                     </FieldLabel>
-                    {loadingExt ? (
-                      <div className="py-4 text-center text-[12.5px] text-[var(--mio-text-muted)]">
-                        读取扩展配置…
-                      </div>
-                    ) : (
-                      <div className="divide-y divide-[var(--mio-hairline)] rounded-[11px] border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-3.5">
-                        <div className="flex items-center justify-between gap-3 py-2.5">
-                          <div>
-                            <div className="text-[13px] font-medium text-[var(--mio-text)]">
-                              全局共享容器
-                            </div>
-                            <div className="text-[11.5px] text-[var(--mio-text-muted)]">
-                              允许跨工作区复用该脚本容器环境
-                            </div>
-                          </div>
-                          <TactileSwitch
-                            checked={extValue.global}
-                            onChange={(global) => setExtValue((v) => ({ ...v, global }))}
-                            label="全局共享容器"
-                          />
-                        </div>
-                        <div className="flex items-center justify-between gap-3 py-2.5">
-                          <div>
-                            <div className="text-[13px] font-medium text-[var(--mio-text)]">
-                              宿主机原生终端
-                            </div>
-                            <div className="text-[11.5px] text-[var(--mio-text-muted)]">
-                              优先使用宿主机原生 Shell 执行命令
-                            </div>
-                          </div>
-                          <TactileSwitch
-                            checked={extValue.nativeShell}
-                            onChange={(nativeShell) => setExtValue((v) => ({ ...v, nativeShell }))}
-                            label="宿主机原生终端"
-                          />
-                        </div>
-                      </div>
-                    )}
-                    <div className="flex justify-end">
-                      <Button
-                        disabled={!editName.trim() || loadingExt || savingConfig}
-                        onClick={() => void handleSaveConfig()}
-                        variant="primary"
-                      >
-                        {savingConfig ? "保存中…" : "保存配置"}
-                      </Button>
-                    </div>
+
+                    <WorkEnvContainerPanel
+                      workEnvId={selected.id}
+                      workEnvName={selected.name}
+                      capability={capability}
+                      linuxEnvSnapshot={linuxEnvSnapshot}
+                      containerPath={containerPath}
+                      onChanged={() => reload(selected.id)}
+                      onNotice={setNotice}
+                      onError={setError}
+                    />
                   </div>
                 ) : (
-                  <WorkEnvFilesPanel workEnv={selected} />
+                  <WorkEnvFilesPanel
+                    workEnv={selected}
+                    supportsContainer={supportsContainer}
+                    containerReady={selectedContainerReady}
+                  />
                 )}
               </div>
             </CardGroup>
@@ -320,10 +315,10 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
 
       <ConfirmDialog
         open={deleteTarget !== null}
-        title="删除脚本容器？"
+        title="删除工作环境？"
         description={
           deleteTarget
-            ? `确定删除脚本容器「${deleteTarget.name}」及其内部隔离文件？此操作不可撤销。`
+            ? `确定删除工作环境「${deleteTarget.name}」及其内部容器文件？此操作不可撤销。`
             : undefined
         }
         confirmLabel="删除"
@@ -335,7 +330,7 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
           setDeleteTarget(null);
           await client.deleteWorkEnv(target.id);
           await reload(selectedId === target.id ? null : selectedId);
-          setNotice(`已删除脚本容器：${target.name}`);
+          setNotice(`已删除工作环境：${target.name}`);
         }}
       />
     </div>

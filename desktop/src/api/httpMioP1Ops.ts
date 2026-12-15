@@ -13,6 +13,8 @@ import type {
   AsrTranscribeRequest,
   DataBackupInspection,
   GeminiVoice,
+  LinuxEnvActionResponse,
+  LinuxEnvSnapshot,
   McpAppResource,
   McpDirectoryEntry,
   McpGetPromptResult,
@@ -458,4 +460,28 @@ export class HttpMioP1OpsClient {
       `/sessions/${enc(sessionId)}/checkpoints/${enc(checkpointId)}/restore`,
       {},
     );
+
+  // ── PRoot Linux 容器管理（Android 容器节点可用；无容器节点 501 降级为 null） ──
+  getLinuxEnvSnapshot = (): Promise<LinuxEnvSnapshot | null> =>
+    this.http.getOptionalJson<LinuxEnvSnapshot | null>("/linux-env", null);
+  startInstallLinuxEnv = (envId: string, url = ""): Promise<LinuxEnvActionResponse> =>
+    this.http.requestJson("POST", `/linux-env/${enc(envId)}/start-install`, { url });
+  reinstallLinuxEnv = (envId: string, url = ""): Promise<LinuxEnvActionResponse> =>
+    this.http.requestJson("POST", `/linux-env/${enc(envId)}/reinstall`, { url });
+  uninstallLinuxEnv = (envId: string): Promise<LinuxEnvActionResponse> =>
+    this.http.requestJson("DELETE", `/linux-env/${enc(envId)}`);
+  getLinuxEnvPath = async (envId: string): Promise<string> => {
+    const res = await this.http.getOptionalJson<LinuxEnvActionResponse | null>(
+      `/linux-env/${enc(envId)}/path`,
+      null,
+    );
+    return res?.path ?? "";
+  };
+  clearLinuxEnvFailure = async (envId: string): Promise<boolean> => {
+    const res = await this.http.requestJson<{ ok?: boolean }>(
+      "DELETE",
+      `/linux-env/${enc(envId)}/failure`,
+    );
+    return Boolean(res?.ok);
+  };
 }

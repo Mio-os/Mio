@@ -322,3 +322,33 @@ export interface RestoreCheckpointResult {
   restoredFiles: number;
   removedFiles: number;
 }
+
+export interface RootfsImageInfo {
+  imageId: string;
+  displayName: string;
+  version: string;
+  abi: string;
+  sha256?: string;
+  sizeBytes?: number;
+  installedAt?: number;
+}
+
+export type LinuxEnvStatus =
+  | { type: "not_installed" }
+  | { type: "downloading"; percent: number }
+  | { type: "extracting"; entries: number }
+  | { type: "installed"; image: RootfsImageInfo }
+  | { type: "broken"; reason: string };
+
+export interface LinuxEnvSnapshot {
+  defaultContainerUrl: string;
+  statuses: Record<string, LinuxEnvStatus>;
+  installFailures: Record<string, string>;
+}
+
+export interface LinuxEnvActionResponse {
+  error?: string | null;
+  accepted?: boolean;
+  path?: string;
+  imageInfo?: RootfsImageInfo | null;
+}

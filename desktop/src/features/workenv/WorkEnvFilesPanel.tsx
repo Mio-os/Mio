@@ -15,9 +15,17 @@ import {
 } from "@/designsystem";
 import { formatBytes } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
+import { useScopeRevision } from "@/store/pageCacheStore";
 
 interface WorkEnvFilesPanelProps {
   workEnv: WorkEnv;
+  supportsContainer?: boolean | null;
+  containerReady?: boolean;
+}
+
+function isNotFoundError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return /\bHTTP 404\b/i.test(msg);
 }
 
 function parentRelPath(p: string): string {
@@ -31,8 +39,14 @@ function parentRelPath(p: string): string {
  * WorkEnv 容器内联文件浏览器（零弹窗）：
  * 目录浏览、文本就地编辑保存、新建文件/文件夹、上传导入、删除、单文件下载与整库 ZIP 导出。
  */
-export function WorkEnvFilesPanel({ workEnv }: WorkEnvFilesPanelProps) {
+export function WorkEnvFilesPanel({
+  workEnv,
+  supportsContainer = null,
+  containerReady = true,
+}: WorkEnvFilesPanelProps) {
   const client = useNodeStore((s) => s.client);
+  const scopeRev = useScopeRevision("workenv", "linux_env");
+  const awaitingContainer = supportsContainer === true && !containerReady;
   const [relPath, setRelPath] = useState("");
   const [entries, setEntries] = useState<WorkEnvFileEntry[]>([]);
   const [stats, setStats] = useState<WorkEnvStats | null>(null);
@@ -51,6 +65,13 @@ export function WorkEnvFilesPanel({ workEnv }: WorkEnvFilesPanelProps) {
 
   async function loadDir(targetPath: string) {
     if (!client) return;
+    if (awaitingContainer) {
+      setEntries([]);
+      setStats({ fileCount: 0, totalBytes: 0 });
+      setRelPath("");
+      setError(null);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -62,7 +83,14 @@ export function WorkEnvFilesPanel({ workEnv }: WorkEnvFilesPanelProps) {
       setStats(st);
       setRelPath(targetPath);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (supportsContainer === true && targetPath === "" && isNotFoundError(e)) {
+        setEntries([]);
+        setStats({ fileCount: 0, totalBytes: 0 });
+        setRelPath("");
+        setError(null);
+      } else {
+        setError(e instanceof Error ? e.message : String(e));
+      }
     } finally {
       setLoading(false);
     }
@@ -73,7 +101,13 @@ export function WorkEnvFilesPanel({ workEnv }: WorkEnvFilesPanelProps) {
     setCreatingKind(null);
     setNewEntryName("");
     void loadDir("");
-  }, [workEnv.id, client]);
+  }, [workEnv.id, client, awaitingContainer]);
+
+  useEffect(() => {
+    if (scopeRev > 0 && !editingFile && !awaitingContainer) {
+      void loadDir(relPath);
+    }
+  }, [scopeRev]);
 
   if (!client) return null;
 
@@ -191,7 +225,7 @@ export function WorkEnvFilesPanel({ workEnv }: WorkEnvFilesPanelProps) {
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           <Button
-            disabled={busy}
+            disabled={busy || awaitingContainer}
             onClick={() => void handleExportZip()}
             variant="secondary"
           >
@@ -249,38 +283,40 @@ export function WorkEnvFilesPanel({ workEnv }: WorkEnvFilesPanelProps) {
                 </Button>
               )}
             </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Button
-                onClick={() => {
-                  setCreatingKind("file");
-                  setNewEntryName("");
-                }}
-                variant="secondary"
-              >
-                + 文件
-              </Button>
-              <Button
-                onClick={() => {
-                  setCreatingKind("dir");
-                  setNewEntryName("");
-                }}
-                variant="secondary"
-              >
-                + 文件夹
-              </Button>
-              <ButtonLabel variant="secondary">
-                <span>导入文件</span>
-                <input
-                  type="file"
-                  className="hidden"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) void handleImportFile(f);
-                    e.target.value = "";
+            {!awaitingContainer && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Button
+                  onClick={() => {
+                    setCreatingKind("file");
+                    setNewEntryName("");
                   }}
-                />
-              </ButtonLabel>
-            </div>
+                  variant="secondary"
+                >
+                  + 文件
+                </Button>
+                <Button
+                  onClick={() => {
+                    setCreatingKind("dir");
+                    setNewEntryName("");
+                  }}
+                  variant="secondary"
+                >
+                  + 文件夹
+                </Button>
+                <ButtonLabel variant="secondary">
+                  <span>导入文件</span>
+                  <input
+                    type="file"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) void handleImportFile(f);
+                      e.target.value = "";
+                    }}
+                  />
+                </ButtonLabel>
+              </div>
+            )}
           </div>
 
           {creatingKind && (
@@ -309,7 +345,7 @@ export function WorkEnvFilesPanel({ workEnv }: WorkEnvFilesPanelProps) {
           )}
 
           {entries.length === 0 ? (
-            <EmptyState label="当前目录为空" className="py-8" />
+            <EmptyState label="暂无" className="py-8" />
           ) : (
             <div className="divide-y divide-[var(--mio-border)]/60 rounded-[12px] border border-[var(--mio-border)]/70">
               {entries.map((entry) => (

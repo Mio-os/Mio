@@ -5,6 +5,10 @@
 ## [Unreleased]
 
 ### Fixed
+- **桌面端工作环境对齐 ADR-0003 与跨端 Linux 容器管理**：
+  - `WorkEnvSection` 彻底移除已废弃的「全局共享容器 / 宿主机原生终端」死开关，改按节点 `WorkEnvCapability.supportsContainer` 动态展示宿主机能力档案或完整 Linux 容器状态；
+  - `MioBackendClient` 补齐 6 个 `/api/v1/linux-env*` 客户端方法并新增内联容器管理面板（`WorkEnvContainerPanel`），桌面端连接手机节点时可直接查看镜像/路径/实时进度并就地安装、重装或卸载 PRoot 容器；
+  - `WorkEnvFilesPanel` 订阅 `workenv`/`linux_env` SSE 刷新，未安装容器收到 404 时静默落「暂无」空态并收起文件写入口。
 - **Rust 核 WorkEnv 全量对齐（4 项差距闭环）**：
   - 容器节点 `WorkEnvStore` 文件视图（列表/读取/统计/导出 ZIP）经 `LinuxEnvBackend::container_rootfs_dir` 严格指向已安装容器的 `envs/<id>/rootfs/`（未安装返 404/0 统计，绝不回落空 `files/`），并全线改用 `symlink_metadata` 防软链越界与目录环；
   - `runner/mod.rs` 目录优先级改回 `Workspace` 永远优先于 `WorkEnv`，彻底移除 `runner/ports.rs` 中误杀 `workenv_shell` 的废弃 `nativeShell=false` 拦截；
