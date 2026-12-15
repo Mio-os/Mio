@@ -98,7 +98,7 @@ class AgentRunTool(private val deps: AgentToolDeps) : Tool {
                         "max_steps",
                         buildJsonObject {
                             put("type", "integer")
-                            put("description", "可选子代理最大步数（1–64，默认 32）")
+                            put("description", "可选子代理最大步数（默认不限，传正整数则到达上限后软着陆汇报进度）")
                         },
                     )
                     put(
@@ -170,8 +170,8 @@ class AgentRunTool(private val deps: AgentToolDeps) : Tool {
         val rolePrompt = arguments["role_prompt"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
         val maxSteps = arguments["max_steps"]?.let { value ->
             val n = (value as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
-                ?: return ToolResultContent("❌ max_steps 须为 1–64 之间的整数。", isError = true)
-            if (n !in 1..64) return ToolResultContent("❌ max_steps 须在 1–64 之间（收到 $n）。", isError = true)
+                ?: return ToolResultContent("❌ max_steps 须为正整数。", isError = true)
+            if (n < 1) return ToolResultContent("❌ max_steps 须为正整数（收到 $n）。", isError = true)
             n
         }
         val requestedPermission = arguments["permission_mode"]?.let { value ->

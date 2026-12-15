@@ -99,7 +99,7 @@ class ChatGenerationRunner(
         systemPromptOverride: String = "",
         isolatedInbox: Boolean = false,
         toolsEnabled: Boolean = true,
-        maxSteps: Int = DEFAULT_MAIN_MAX_STEPS,
+        maxSteps: Int? = DEFAULT_MAIN_MAX_STEPS,
         recordingSessionId: String? = null,
         receiptMessages: List<com.mine.mio.core.model.PromptMessage> = emptyList(),
         sessionReminders: List<com.mine.mio.core.model.PromptMessage> = emptyList(),
@@ -413,8 +413,8 @@ class ChatGenerationRunner(
     }
 
     companion object {
-        const val DEFAULT_MAIN_MAX_STEPS = AgentLoop.DEFAULT_MAX_STEPS
-        const val DEFAULT_SUBAGENT_MAX_STEPS = 32
+        val DEFAULT_MAIN_MAX_STEPS: Int? = AgentLoop.DEFAULT_MAX_STEPS
+        val DEFAULT_SUBAGENT_MAX_STEPS: Int? = null
     }
 }
 

@@ -45,6 +45,9 @@ pub struct SubagentDispatchDto {
     /// 工作区隔离模式：`"inherit"`（默认共用父工作区）或 `"worktree"`（创建独立 Git Worktree 并行防踩脚）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub isolation: Option<String>,
+    /// 可选步数上限（缺省 `None` = 无硬上限；指定正整数时达限自动禁用工具并文字软着陆）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_steps: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

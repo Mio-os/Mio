@@ -10,7 +10,7 @@ pub mod stream_applier;
 pub use doom_loop::{DoomLoopAction, DoomLoopDetector};
 pub use hooks::{AgentHook, AgentHookBus, HookEvent, HookVerdict};
 pub use inbox::{PendingInput, PendingKind, SessionInbox};
-pub use loop_runner::{AgentLoop, DEFAULT_MAX_STEPS};
+pub use loop_runner::AgentLoop;
 pub use ports::{
     AgentLoopError, AgentPorts, AgentRunResult, AgentSessionInfo, AgentStatus, AgentStepResult,
     ToolBatchOutput, ToolOutcome,
@@ -326,5 +326,163 @@ mod tests {
             }
             other => panic!("expected chained Modify, got {other:?}"),
         }
+    }
+
+    #[tokio::test]
+    async fn agent_loop_runs_past_64_steps_by_default_without_hard_cap() {
+        struct ManyStepPorts {
+            steps: Arc<AtomicU32>,
+        }
+        #[async_trait]
+        impl AgentPorts for ManyStepPorts {
+            async fn assemble(&self, _step: u32) -> Result<Vec<PromptMessage>, AgentLoopError> {
+                Ok(vec![PromptMessage::text("user", "long task")])
+            }
+            fn prefix_revision(&self) -> Option<u64> {
+                Some(1)
+            }
+            async fn request(
+                &self,
+                step: u32,
+                _messages: &[PromptMessage],
+                _cancel: CancellationToken,
+            ) -> Result<AgentStepResult, AgentLoopError> {
+                self.steps.fetch_add(1, Ordering::SeqCst);
+                if step <= 70 {
+                    let mut args = Map::new();
+                    args.insert("idx".into(), json!(step));
+                    return Ok(AgentStepResult {
+                        tool_calls: vec![ToolCall {
+                            id: format!("c-{step}"),
+                            name: "work".into(),
+                            arguments: args,
+                            thought_signature: None,
+                        }],
+                        ..Default::default()
+                    });
+                }
+                Ok(AgentStepResult {
+                    text: "all 70 steps done".into(),
+                    ..Default::default()
+                })
+            }
+            async fn execute_tools(
+                &self,
+                step: u32,
+                calls: &[ToolCall],
+                _cancel: CancellationToken,
+            ) -> Result<ToolBatchOutput, AgentLoopError> {
+                Ok(ToolBatchOutput {
+                    outcomes: vec![ToolOutcome {
+                        call_id: calls[0].id.clone(),
+                        tool_name: calls[0].name.clone(),
+                        text: format!("ok-{step}"),
+                        is_error: false,
+                    }],
+                    messages: vec![PromptMessage::tool_result(&calls[0].id, &calls[0].name, format!("ok-{step}"))],
+                })
+            }
+        }
+        let steps = Arc::new(AtomicU32::new(0));
+        let loop_runner = AgentLoop::new(
+            ManyStepPorts { steps: steps.clone() },
+            AgentSessionInfo {
+                session_id: "s-long".into(),
+                run_id: "r-long".into(),
+                assistant_id: String::new(),
+                model_wire_id: "m".into(),
+            },
+            SessionInbox::new(),
+        );
+        let res = loop_runner.run(CancellationToken::new()).await.unwrap();
+        assert_eq!(res.status, AgentStatus::Completed);
+        assert_eq!(res.steps, 71);
+        assert_eq!(steps.load(Ordering::SeqCst), 71);
+    }
+
+    #[tokio::test]
+    async fn agent_loop_soft_lands_with_final_summary_when_optional_max_steps_reached() {
+        struct SoftLandPorts {
+            final_called: Arc<AtomicU32>,
+            finished: Arc<AtomicU32>,
+        }
+        #[async_trait]
+        impl AgentPorts for SoftLandPorts {
+            async fn assemble(&self, _step: u32) -> Result<Vec<PromptMessage>, AgentLoopError> {
+                Ok(vec![PromptMessage::text("user", "bounded task")])
+            }
+            async fn request(
+                &self,
+                step: u32,
+                _messages: &[PromptMessage],
+                _cancel: CancellationToken,
+            ) -> Result<AgentStepResult, AgentLoopError> {
+                let mut args = Map::new();
+                args.insert("i".into(), json!(step));
+                Ok(AgentStepResult {
+                    tool_calls: vec![ToolCall {
+                        id: format!("tc-{step}"),
+                        name: "step_tool".into(),
+                        arguments: args,
+                        thought_signature: None,
+                    }],
+                    ..Default::default()
+                })
+            }
+            async fn request_final_summary(
+                &self,
+                _step: u32,
+                messages: &[PromptMessage],
+                _cancel: CancellationToken,
+            ) -> Result<AgentStepResult, AgentLoopError> {
+                self.final_called.fetch_add(1, Ordering::SeqCst);
+                let last_text = messages.last().and_then(|m| m.texts.first()).cloned().unwrap_or_default();
+                assert!(last_text.contains("软着陆"));
+                Ok(AgentStepResult {
+                    text: "总结进展".into(),
+                    ..Default::default()
+                })
+            }
+            async fn execute_tools(
+                &self,
+                step: u32,
+                calls: &[ToolCall],
+                _cancel: CancellationToken,
+            ) -> Result<ToolBatchOutput, AgentLoopError> {
+                Ok(ToolBatchOutput {
+                    outcomes: vec![ToolOutcome {
+                        call_id: calls[0].id.clone(),
+                        tool_name: calls[0].name.clone(),
+                        text: format!("res-{step}"),
+                        is_error: false,
+                    }],
+                    messages: vec![PromptMessage::tool_result(&calls[0].id, &calls[0].name, format!("res-{step}"))],
+                })
+            }
+            async fn finish(&self, _result: &AgentRunResult) -> Result<(), AgentLoopError> {
+                self.finished.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            }
+        }
+        let final_called = Arc::new(AtomicU32::new(0));
+        let finished = Arc::new(AtomicU32::new(0));
+        let loop_runner = AgentLoop::new(
+            SoftLandPorts {
+                final_called: final_called.clone(),
+                finished: finished.clone(),
+            },
+            AgentSessionInfo {
+                session_id: "s-soft".into(),
+                run_id: "r-soft".into(),
+                assistant_id: String::new(),
+                model_wire_id: "m".into(),
+            },
+            SessionInbox::new(),
+        )
+        .with_max_steps(2);
+        let res = loop_runner.run(CancellationToken::new()).await.unwrap();
+        assert_eq!(res.status, AgentStatus::Completed);
+        assert_eq!(final_called.load(Ordering::SeqCst), 1);
+        assert_eq!(finished.load(Ordering::SeqCst), 1);
     }
 }

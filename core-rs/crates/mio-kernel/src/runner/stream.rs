@@ -18,11 +18,12 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 impl DbChatPorts {
-    pub(super) async fn run_llm_request(
+    pub(super) async fn run_llm_request_with_tools(
         &self,
         step: u32,
         messages: &[PromptMessage],
         cancel: CancellationToken,
+        allow_tools: bool,
     ) -> Result<AgentStepResult, AgentLoopError> {
         {
             let mut guard = self.applier.lock().expect("applier lock poisoned");
@@ -132,7 +133,11 @@ impl DbChatPorts {
             model_id: self.model.wire_id.clone(),
             provider: self.provider.clone(),
             max_tokens: self.model.max_output_tokens,
-            tools: self.active_tool_definitions(),
+            tools: if allow_tools {
+                self.active_tool_definitions()
+            } else {
+                Vec::new()
+            },
             temperature: self.model.temperature,
             top_p: self.model.top_p,
             extra_body: resolve_model_thinking_extra_body(&self.model, &self.provider),

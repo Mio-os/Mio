@@ -61,8 +61,13 @@ internal fun GoalDetails(goal: Goal) {
         Goal.Status.EXHAUSTED -> R.string.chat_goal_exhausted
     }
     Text(goal.text, style = MaterialTheme.typography.bodyMedium)
+    val progressText = if (goal.maxTurns > 0) {
+        stringResource(R.string.chat_goal_progress, stringResource(status), goal.turnCount.coerceAtMost(goal.maxTurns), goal.maxTurns)
+    } else {
+        stringResource(R.string.chat_goal_progress_unbounded, stringResource(status), goal.turnCount)
+    }
     Text(
-        stringResource(R.string.chat_goal_progress, stringResource(status), goal.turnCount.coerceAtMost(goal.maxTurns), goal.maxTurns),
+        progressText,
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

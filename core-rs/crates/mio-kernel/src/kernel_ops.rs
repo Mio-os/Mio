@@ -334,16 +334,23 @@ impl AgentKernel {
         );
 
         let mut events_rx = self.events_tx.subscribe();
-        let _ = self
-            .send_chat(
-                Some(child_id.clone()),
-                &NewChatDto::default(),
-                vec![ChatMessagePart::Text {
+        let actor = self.ensure_session_actor(&child_id).await;
+        let (reply_tx, reply_rx) = tokio::sync::oneshot::channel();
+        actor
+            .send(crate::actor::SessionCommand::Send {
+                parts: vec![ChatMessagePart::Text {
                     content: req.prompt,
                 }],
-                "subagent",
-            )
-            .await?;
+                source: "subagent".to_string(),
+                request_id: None,
+                max_steps: req.max_steps,
+                reply: reply_tx,
+            })
+            .await
+            .map_err(|_| "子代理会话 Actor 不可用".to_string())?;
+        let _ = reply_rx
+            .await
+            .map_err(|_| "子代理会话调度通道已关闭".to_string())?;
 
         self.hooks
             .emit(HookEvent::SubagentStart {

@@ -9,7 +9,7 @@ data class GoalRoundDriverConfig(
 ) {
     companion object {
         val DEFAULT_FORMATTER: (Int, Int, String) -> String = { next, max, text ->
-            "[目标继续 $next/$max] $text"
+            if (max <= 0) "[目标继续 第 $next 轮] $text" else "[目标继续 $next/$max] $text"
         }
     }
 }
@@ -45,7 +45,7 @@ class GoalRoundDriverPlugin(
 
             val context = access.context(sessionId) ?: return
             val next = goal.turnCount + 1
-            if (next > goal.maxTurns) {
+            if (goal.maxTurns > 0 && next > goal.maxTurns) {
                 access.compareAndSet(sessionId, goal, goal.copy(status = Goal.Status.EXHAUSTED, turnCount = next))
                 return
             }

@@ -582,6 +582,7 @@ async fn plain_text_reply_and_subagent_lineage_emit_port_pinned_flows() {
             require_result: true,
             permission_mode: None,
             isolation: None,
+            max_steps: None,
         })
         .await
         .unwrap();

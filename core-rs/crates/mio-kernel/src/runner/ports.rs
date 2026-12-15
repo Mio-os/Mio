@@ -291,7 +291,18 @@ impl AgentPorts for DbChatPorts {
         messages: &[PromptMessage],
         cancel: CancellationToken,
     ) -> Result<AgentStepResult, AgentLoopError> {
-        self.run_llm_request(step, messages, cancel).await
+        self.run_llm_request_with_tools(step, messages, cancel, true)
+            .await
+    }
+
+    async fn request_final_summary(
+        &self,
+        step: u32,
+        messages: &[PromptMessage],
+        cancel: CancellationToken,
+    ) -> Result<AgentStepResult, AgentLoopError> {
+        self.run_llm_request_with_tools(step, messages, cancel, false)
+            .await
     }
 
     async fn execute_tools(
