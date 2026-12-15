@@ -6,7 +6,8 @@ function voiceProfileToProvider(profile: VoiceProfile): Provider {
   return {
     id: profile.id,
     name: profile.name || profile.protocol,
-    type: profile.protocol === "Gemini" ? "Google" : "OpenAI",
+    // 专用语音渠道的 Provider 均按标准 OpenAI 载体封装（实际协议由 protocol 字段路由，避免 Gemini 被后端误判为普通 Google 聊天源）
+    type: "OpenAI",
     baseUrl: profile.baseUrl || "",
     apiKey: profile.apiKey || "",
     path: profile.path || "",

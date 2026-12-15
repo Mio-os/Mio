@@ -6,5 +6,11 @@ import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 
 val dataManageModule = module {
-    viewModel { DataManageViewModel(repository = get<MioApi>().system.dataBackup) }
+    viewModel {
+        val api = get<MioApi>()
+        DataManageViewModel(
+            repository = api.system.dataBackup,
+            isLocalNode = { !api.isRemote || api.nodeId == "local" },
+        )
+    }
 }

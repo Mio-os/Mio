@@ -220,6 +220,9 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
         repSampleB64,
         repConsentB64,
       );
+      if (!created?.id) {
+        throw new Error("音色复刻结果未确认，请先点击「获取云端音色」核对");
+      }
       setGeminiVoices((prev) => [created, ...prev.filter((v) => v.id !== created.id)]);
       setDraft({ ...draft, voice: created.id, voiceDisplayName: created.displayName });
       setRepOpen(false);

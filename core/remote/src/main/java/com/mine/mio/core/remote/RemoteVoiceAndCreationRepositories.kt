@@ -50,6 +50,7 @@ import java.io.File
 import java.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
@@ -118,10 +119,33 @@ internal class RemoteTtsRepository(
         text: String,
         protocol: VoiceProtocol,
         instruction: String,
-    ): Flow<ByteArray> = client.postJsonForChunkFlow(
-        "/voice/tts/stream-pcm",
-        TtsSynthesizeRequestDto(provider, modelName, voice, text, "pcm", protocol, instruction),
-    )
+    ): Flow<ByteArray> = flow {
+        // 16-bit mono PCM 每采样帧占 2 字节；HTTP 分块可能截出奇数长度，这里做 1 字节余数拼接对齐，避免播放器崩溃。
+        var carry: Byte? = null
+        client.postJsonForChunkFlow(
+            "/voice/tts/stream-pcm",
+            TtsSynthesizeRequestDto(provider, modelName, voice, text, "pcm", protocol, instruction),
+        ).collect { raw ->
+            if (raw.isEmpty()) return@collect
+            val combined = if (carry != null) {
+                ByteArray(raw.size + 1).also { out ->
+                    out[0] = carry!!
+                    raw.copyInto(out, destinationOffset = 1)
+                }
+            } else {
+                raw
+            }
+            if (combined.size % 2 == 1) {
+                carry = combined[combined.lastIndex]
+                if (combined.size > 1) {
+                    emit(combined.copyOf(combined.size - 1))
+                }
+            } else {
+                carry = null
+                emit(combined)
+            }
+        }
+    }
 }
 
 internal class RemoteGeminiVoicesRepository(

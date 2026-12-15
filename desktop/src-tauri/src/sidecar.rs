@@ -52,7 +52,15 @@ struct RunningSidecar {
     info: SidecarSessionInfo,
 }
 
+impl Drop for RunningSidecar {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
 pub struct SidecarManager {
+    start_lock: Mutex<()>,
     inner: Mutex<Option<RunningSidecar>>,
     logs: Arc<Mutex<VecDeque<String>>>,
 }
@@ -60,6 +68,7 @@ pub struct SidecarManager {
 impl Default for SidecarManager {
     fn default() -> Self {
         Self {
+            start_lock: Mutex::new(()),
             inner: Mutex::new(None),
             logs: Arc::new(Mutex::new(VecDeque::with_capacity(MAX_LOG_LINES))),
         }
@@ -104,12 +113,17 @@ fn binary_candidates_names() -> Vec<&'static str> {
     {
         vec!["mio-server-rs-x86_64-unknown-linux-gnu", "mio-server-rs"]
     }
+    #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+    {
+        vec!["mio-server-rs-aarch64-unknown-linux-gnu", "mio-server-rs"]
+    }
     #[cfg(not(any(
         all(target_os = "windows", target_arch = "x86_64"),
         all(target_os = "windows", target_arch = "aarch64"),
         all(target_os = "macos", target_arch = "aarch64"),
         all(target_os = "macos", target_arch = "x86_64"),
         all(target_os = "linux", target_arch = "x86_64"),
+        all(target_os = "linux", target_arch = "aarch64"),
     )))]
     {
         vec!["mio-server-rs"]
@@ -267,6 +281,10 @@ impl SidecarManager {
     }
 
     pub fn start(&self, app: &AppHandle) -> Result<SidecarSessionInfo, String> {
+        let _start_guard = self
+            .start_lock
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         {
             let mut guard = self.inner.lock().map_err(|_| "Sidecar 状态锁异常".to_string())?;
             if let Some(running) = guard.as_mut() {

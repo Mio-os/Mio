@@ -1,10 +1,10 @@
 package com.mine.mio.di
 
 import com.mine.mio.core.assembly.sharedAgentRuntimeModule
+import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.domain.repository.SystemPermissionGateway
 import com.mine.mio.core.domain.tool.KeepAliveControl
 import com.mine.mio.core.domain.tool.PluginRuntimeStatus
-import com.mine.mio.core.domain.tool.PluginRuntimeStatusProvider
 import com.mine.mio.infra.KeepAliveControlImpl
 import com.mine.mio.infra.SystemPermissionGatewayImpl
 import org.koin.android.ext.koin.androidContext
@@ -17,7 +17,7 @@ internal fun agentRuntimeModule(localQualifier: Qualifier? = null): Module = mod
     includes(sharedAgentRuntimeModule(filesDir = { androidContext().filesDir }, localQualifier = localQualifier))
     single {
         KeepAliveControlImpl(androidContext()) {
-            get<PluginRuntimeStatusProvider>(localQualifier)
+            get<MioApi>().tools.pluginRuntimeStatus
                 .statuses.value.values.count { it.state == PluginRuntimeStatus.State.RUNNING }
         }
     }

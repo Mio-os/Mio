@@ -19,6 +19,7 @@ import kotlinx.coroutines.withContext
 
 class DataManageViewModel(
     private val repository: DataBackupRepository,
+    private val isLocalNode: () -> Boolean = { true },
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(DataManageUiState())
@@ -162,12 +163,19 @@ class DataManageViewModel(
             }
             when (result) {
                 is DataBackupResult.NeedsRestart -> {
+                    val local = isLocalNode()
                     _uiState.update {
                         it.copy(
                             mode = DataManageMode.Restart,
                             operation = DataManageOperation.None,
                             progress = null,
-                            restartMessage = result.message,
+                            canRestartLocalApp = local,
+                            restartMessage = if (local) {
+                                result.message
+                            } else {
+                                result.message?.takeIf { it.isNotBlank() }
+                                    ?: "远端节点已完成备份暂存，请在服务端重启 Mio 服务以完成恢复（无需重启本机应用）。"
+                            },
                         )
                     }
                 }

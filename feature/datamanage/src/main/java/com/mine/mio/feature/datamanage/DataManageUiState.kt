@@ -27,4 +27,5 @@ data class DataManageUiState(
     val error: String? = null,
     val exportedBytes: Long? = null,
     val restartMessage: String? = null,
+    val canRestartLocalApp: Boolean = true,
 )
