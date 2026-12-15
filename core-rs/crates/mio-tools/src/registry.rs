@@ -48,7 +48,7 @@ pub struct ToolCatalogMeta {
 }
 
 /// 工具调用上下文（按会话、当前工作区根目录、沙箱模式与会话绑定知识库隔离）。
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct ToolCallContext {
     pub session_id: String,
     pub call_id: String,
@@ -59,6 +59,23 @@ pub struct ToolCallContext {
     pub sandbox_allow_network: bool,
     pub cancel: CancellationToken,
     pub knowledge_base_id: Option<String>,
+    pub privileged_files: Option<Arc<dyn crate::platform::PrivilegedFileBackend>>,
+}
+
+impl std::fmt::Debug for ToolCallContext {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ToolCallContext")
+            .field("session_id", &self.session_id)
+            .field("call_id", &self.call_id)
+            .field("workspace_root", &self.workspace_root)
+            .field("workspace_id", &self.workspace_id)
+            .field("workenv_id", &self.workenv_id)
+            .field("sandbox_mode", &self.sandbox_mode)
+            .field("sandbox_allow_network", &self.sandbox_allow_network)
+            .field("knowledge_base_id", &self.knowledge_base_id)
+            .field("has_privileged_files", &self.privileged_files.is_some())
+            .finish()
+    }
 }
 
 impl Default for ToolCallContext {
@@ -73,6 +90,7 @@ impl Default for ToolCallContext {
             sandbox_allow_network: true,
             cancel: CancellationToken::new(),
             knowledge_base_id: None,
+            privileged_files: None,
         }
     }
 }
@@ -157,11 +175,23 @@ pub trait Tool: Send + Sync {
 #[derive(Default)]
 pub struct ToolRegistry {
     tools: BTreeMap<String, Arc<dyn Tool>>,
+    privileged_files: Option<Arc<dyn crate::platform::PrivilegedFileBackend>>,
 }
 
 impl ToolRegistry {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn set_privileged_files(
+        &mut self,
+        backend: Option<Arc<dyn crate::platform::PrivilegedFileBackend>>,
+    ) {
+        self.privileged_files = backend;
+    }
+
+    pub fn privileged_files(&self) -> Option<Arc<dyn crate::platform::PrivilegedFileBackend>> {
+        self.privileged_files.clone()
     }
 
     pub fn register(&mut self, tool: Arc<dyn Tool>) {

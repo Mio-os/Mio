@@ -1,0 +1,265 @@
+//! 工作区文件工具的跨 UID 特权文件桥透明回退层：
+//! - 严格沙箱（`SandboxMode::Strict`）下永不放行外部路径或特权通道（Fail-Closed）；
+//! - 非严格沙箱下普通工作区文件 100% 走原生 `std::fs` 零开销直通；
+//! - 仅当本地 IO 失败（权限不足 / 跨 UID 路径不可见）且宿主机已激活 `PrivilegedFileBackend` 时自动走特权通道。
+
+use crate::platform::PrivilegedFileBackend;
+use crate::registry::{resolve_safe_path, ToolCallContext, ToolResult};
+use crate::workenv_files::fmt_bytes;
+use mio_model::SandboxMode;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+pub(crate) fn active_privileged(ctx: &ToolCallContext) -> Option<Arc<dyn PrivilegedFileBackend>> {
+    if ctx.sandbox_mode == SandboxMode::Strict {
+        return None;
+    }
+    let backend = ctx.privileged_files.as_ref()?;
+    backend.is_active().then(|| Arc::clone(backend))
+}
+
+pub(crate) fn resolve_tool_path(ctx: &ToolCallContext, rel: &str) -> Result<PathBuf, String> {
+    let trimmed = rel.trim();
+    if active_privileged(ctx).is_some() && !trimmed.is_empty() {
+        let p = Path::new(trimmed);
+        if p.is_absolute() {
+            return Ok(p.to_path_buf());
+        }
+    }
+    resolve_safe_path(&ctx.workspace_root, rel)
+}
+
+pub(crate) async fn priv_list_files(
+    backend: &dyn PrivilegedFileBackend,
+    target: &Path,
+    rel: &str,
+    max_entries: usize,
+) -> ToolResult {
+    let path_str = target.to_string_lossy();
+    match backend.list_dir(&path_str, max_entries + 1).await {
+        Ok(mut entries) => {
+            entries.sort_by(|a, b| b.is_dir.cmp(&a.is_dir).then_with(|| a.name.cmp(&b.name)));
+            let truncated = entries.len() > max_entries;
+            entries.truncate(max_entries);
+            if entries.is_empty() {
+                return ToolResult::ok(format!(
+                    "（目录为空：{}）",
+                    if rel.is_empty() { "/" } else { rel }
+                ));
+            }
+            let prefix = rel.trim().replace('\\', "/").trim_matches('/').to_string();
+            let mut lines = Vec::with_capacity(entries.len() + 1);
+            lines.push(format!(
+                "目录 {} 共 {} 条{}（特权通道）",
+                if rel.is_empty() { "/" } else { rel },
+                entries.len(),
+                if truncated { "（已截断）" } else { "" }
+            ));
+            for e in entries {
+                let display = if prefix.is_empty() {
+                    e.name
+                } else {
+                    format!("{prefix}/{}", e.name)
+                };
+                if e.is_dir {
+                    lines.push(format!("{display}/"));
+                } else {
+                    lines.push(format!("{display} ({})", fmt_bytes(e.size)));
+                }
+            }
+            ToolResult::ok(lines.join("\n"))
+        }
+        Err(e) => ToolResult::err(format!("特权读取目录失败：{e}")),
+    }
+}
+
+pub(crate) async fn priv_read_file(
+    backend: &dyn PrivilegedFileBackend,
+    target: &Path,
+    offset: Option<usize>,
+    limit: Option<usize>,
+    max_bytes: usize,
+) -> ToolResult {
+    let path_str = target.to_string_lossy();
+    let (bytes, total) = match backend.read_bytes(&path_str, max_bytes + 1).await {
+        Ok(pair) => pair,
+        Err(e) => return ToolResult::err(format!("特权读取文件失败：{e}")),
+    };
+    let text = String::from_utf8_lossy(&bytes);
+    if offset.is_some() || limit.is_some() {
+        let start_line = offset.unwrap_or(1).max(1);
+        let max_lines = limit.unwrap_or(200).max(1);
+        let all_lines: Vec<&str> = text.lines().collect();
+        let total_lines = all_lines.len();
+        let mut out = String::new();
+        let mut collected = 0usize;
+        for (idx, line) in all_lines.iter().enumerate() {
+            let line_no = idx + 1;
+            if line_no < start_line {
+                continue;
+            }
+            if collected >= max_lines {
+                break;
+            }
+            let formatted = format!("{line_no}: {line}\n");
+            if out.len() + formatted.len() > max_bytes {
+                break;
+            }
+            out.push_str(&formatted);
+            collected += 1;
+        }
+        let shown_end = start_line.saturating_add(collected).saturating_sub(1);
+        out.push_str(&format!(
+            "（显示第 {start_line}-{shown_end} 行，共 {total_lines} 行，特权通道）"
+        ));
+        return ToolResult::ok(out);
+    }
+
+    let truncated = bytes.len() > max_bytes || total > max_bytes as u64;
+    if truncated {
+        let slice = &bytes[..bytes.len().min(max_bytes)];
+        let remain = total.saturating_sub(max_bytes as u64);
+        ToolResult::ok(format!(
+            "{}\n\n（文件过大，已截断至 512KB，剩余约 {remain} 字节；请用 offset/limit 分段读取）",
+            String::from_utf8_lossy(slice)
+        ))
+    } else {
+        ToolResult::ok(text.into_owned())
+    }
+}
+
+pub(crate) async fn priv_write_file(
+    backend: &dyn PrivilegedFileBackend,
+    target: &Path,
+    rel: &str,
+    content: &str,
+    append: bool,
+    max_bytes: usize,
+) -> ToolResult {
+    let path_str = target.to_string_lossy();
+    let final_bytes = if append {
+        let mut existing = backend
+            .read_bytes(&path_str, max_bytes)
+            .await
+            .map(|(b, _)| b)
+            .unwrap_or_default();
+        if existing.len() + content.len() > max_bytes {
+            return ToolResult::err("追加后超过 2MB 上限。");
+        }
+        existing.extend_from_slice(content.as_bytes());
+        existing
+    } else {
+        content.as_bytes().to_vec()
+    };
+    match backend.write_bytes(&path_str, &final_bytes).await {
+        Ok(()) => ToolResult::ok(format!(
+            "已{} {rel}（{}，特权通道）",
+            if append { "追加写入" } else { "写入" },
+            fmt_bytes(content.len() as u64)
+        )),
+        Err(e) => ToolResult::err(format!("特权写入失败：{e}")),
+    }
+}
+
+pub(crate) async fn priv_edit_file(
+    backend: &dyn PrivilegedFileBackend,
+    target: &Path,
+    rel: &str,
+    old_s: &str,
+    new_s: &str,
+    replace_all: bool,
+    max_bytes: usize,
+) -> ToolResult {
+    let path_str = target.to_string_lossy();
+    let (bytes, _) = match backend.read_bytes(&path_str, max_bytes).await {
+        Ok(pair) => pair,
+        Err(e) => return ToolResult::err(format!("特权读取文件失败：{e}")),
+    };
+    let content = String::from_utf8_lossy(&bytes).into_owned();
+    let matches = content.matches(old_s).count();
+    if matches == 0 {
+        return ToolResult::err(format!("在 {rel} 中未找到匹配的 old_string。"));
+    }
+    if matches > 1 && !replace_all {
+        return ToolResult::err(format!(
+            "在 {rel} 中找到 {matches} 处匹配，请提供更长上下文或传 replace_all=true。"
+        ));
+    }
+    let updated = if replace_all {
+        content.replace(old_s, new_s)
+    } else {
+        content.replacen(old_s, new_s, 1)
+    };
+    match backend.write_bytes(&path_str, updated.as_bytes()).await {
+        Ok(()) => ToolResult::ok(format!(
+            "已更新 {rel}（替换 {} 处，特权通道）",
+            if replace_all { matches } else { 1 }
+        )),
+        Err(e) => ToolResult::err(format!("特权写入更新失败：{e}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::platform::PrivilegedDirEntry;
+    use crate::registry::Tool;
+    use crate::workenv_files::WorkEnvReadFileTool;
+    use async_trait::async_trait;
+    use serde_json::{json, Map};
+
+    struct MockPrivFs;
+    #[async_trait]
+    impl PrivilegedFileBackend for MockPrivFs {
+        fn is_active(&self) -> bool {
+            true
+        }
+        async fn list_dir(&self, _: &str, _: usize) -> Result<Vec<PrivilegedDirEntry>, String> {
+            Ok(vec![])
+        }
+        async fn read_bytes(&self, path: &str, _: usize) -> Result<(Vec<u8>, u64), String> {
+            let s = format!("priv:{path}");
+            let len = s.len() as u64;
+            Ok((s.into_bytes(), len))
+        }
+        async fn write_bytes(&self, _: &str, _: &[u8]) -> Result<(), String> {
+            Ok(())
+        }
+        async fn delete_path(&self, _: &str) -> Result<(), String> {
+            Ok(())
+        }
+        async fn move_path(&self, _: &str, _: &str) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn privileged_fallback_works_when_off_and_blocks_in_strict_sandbox() {
+        let dir = std::env::temp_dir().join(format!("mio-priv-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let tool = WorkEnvReadFileTool;
+        let mut args = Map::new();
+        args.insert("path".into(), json!("missing_cross_uid.txt"));
+
+        let ctx_off = ToolCallContext {
+            workspace_root: dir.clone(),
+            sandbox_mode: SandboxMode::Off,
+            privileged_files: Some(Arc::new(MockPrivFs)),
+            ..ToolCallContext::default()
+        };
+        let ok = tool.invoke(&args, &ctx_off).await;
+        assert!(!ok.is_error, "expected priv fallback ok, got: {}", ok.text);
+        assert!(ok.text.contains("priv:"));
+
+        let ctx_strict = ToolCallContext {
+            workspace_root: dir.clone(),
+            sandbox_mode: SandboxMode::Strict,
+            privileged_files: Some(Arc::new(MockPrivFs)),
+            ..ToolCallContext::default()
+        };
+        let blocked = tool.invoke(&args, &ctx_strict).await;
+        assert!(blocked.is_error, "strict sandbox must never invoke privileged fallback");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+

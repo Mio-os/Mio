@@ -4,8 +4,10 @@
 
 use crate::{call_bridge, call_bridge_sync, AndroidBridgeDispatcher};
 use async_trait::async_trait;
+use base64::Engine;
 use mio_model::{HostDirectoryListing, HostDirectoryRoots};
-use mio_tools::HostFsBackend;
+use mio_tools::{HostFsBackend, PrivilegedDirEntry, PrivilegedFileBackend};
+use serde::Deserialize;
 use serde_json::json;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -95,5 +97,84 @@ impl HostFsBackend for AndroidHostFsBridge {
             json!({ "path": raw_path }),
         )
         .await
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PrivReadResponse {
+    bytes_base64: String,
+    #[serde(default)]
+    total_bytes: u64,
+}
+
+#[async_trait]
+impl PrivilegedFileBackend for AndroidHostFsBridge {
+    fn is_active(&self) -> bool {
+        call_bridge_sync::<bool>(self.dispatcher.as_ref(), "host_fs", "priv_active", "{}")
+            .unwrap_or(false)
+    }
+
+    async fn list_dir(
+        &self,
+        path: &str,
+        max_entries: usize,
+    ) -> Result<Vec<PrivilegedDirEntry>, String> {
+        call_bridge(
+            &self.dispatcher,
+            "host_fs",
+            "priv_list_dir",
+            json!({ "path": path, "maxEntries": max_entries }),
+        )
+        .await
+    }
+
+    async fn read_bytes(&self, path: &str, max_bytes: usize) -> Result<(Vec<u8>, u64), String> {
+        let resp: PrivReadResponse = call_bridge(
+            &self.dispatcher,
+            "host_fs",
+            "priv_read_bytes",
+            json!({ "path": path, "maxBytes": max_bytes }),
+        )
+        .await?;
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(resp.bytes_base64.trim())
+            .map_err(|e| format!("特权文件 Base64 解码失败：{e}"))?;
+        let total = resp.total_bytes.max(bytes.len() as u64);
+        Ok((bytes, total))
+    }
+
+    async fn write_bytes(&self, path: &str, bytes: &[u8]) -> Result<(), String> {
+        let b64 = base64::engine::general_purpose::STANDARD.encode(bytes);
+        let _: serde_json::Value = call_bridge(
+            &self.dispatcher,
+            "host_fs",
+            "priv_write_bytes",
+            json!({ "path": path, "bytesBase64": b64 }),
+        )
+        .await?;
+        Ok(())
+    }
+
+    async fn delete_path(&self, path: &str) -> Result<(), String> {
+        let _: serde_json::Value = call_bridge(
+            &self.dispatcher,
+            "host_fs",
+            "priv_delete",
+            json!({ "path": path }),
+        )
+        .await?;
+        Ok(())
+    }
+
+    async fn move_path(&self, src: &str, dst: &str) -> Result<(), String> {
+        let _: serde_json::Value = call_bridge(
+            &self.dispatcher,
+            "host_fs",
+            "priv_move",
+            json!({ "source": src, "dest": dst }),
+        )
+        .await?;
+        Ok(())
     }
 }

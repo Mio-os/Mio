@@ -228,6 +228,10 @@ impl PluginHostDispatcher for KernelPluginHost {
                 tracing::debug!(plugin = %plugin_id, activity = %label, "plugin reported turn activity");
                 Ok(Some("ok".to_string()))
             }
+            _ if crate::plugin_host_extra::is_system_extra_bridge(bridge_name) => {
+                crate::plugin_host_extra::handle_system_extra_bridges(&kernel, bridge_name, &args)
+                    .await
+            }
             _ if bridge_name.starts_with("__mio_sessions_")
                 || bridge_name.starts_with("__mio_messages_")
                 || bridge_name.starts_with("__mio_assistants_")

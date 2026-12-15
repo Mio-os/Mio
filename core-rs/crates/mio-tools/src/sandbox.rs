@@ -165,6 +165,16 @@ pub trait SandboxExecutor: Send + Sync {
         None
     }
 
+    /// 可选：当前宿主机配置的默认 Shell 执行轨（如 Android 特权设置下的 `"adb"` / `"root"`；`None` 表示原生轨）。
+    fn default_shell_track(&self) -> Option<String> {
+        None
+    }
+
+    /// 可选：实时探测到的沙箱/容器附加能力标签（如安装或卸载容器后实时刷新 `workenv.proot`，不依赖冷启动快照）。
+    fn live_capabilities(&self) -> Vec<String> {
+        Vec::new()
+    }
+
     /// 以严格隔离模式拉起命令（只放行 `spec.sandbox_root` 读写，屏蔽外部宿主机目录与高敏凭据）。
     async fn spawn_sandboxed(&self, spec: &SandboxExecSpec) -> Result<SandboxSpawned, SandboxError>;
 

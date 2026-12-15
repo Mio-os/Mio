@@ -421,6 +421,7 @@ impl AgentPorts for DbChatPorts {
                                     sandbox_allow_network: self.sandbox_allow_network,
                                     cancel: cancel.clone(),
                                     knowledge_base_id: self.knowledge_base_id.clone(),
+                                    privileged_files: self.tools.privileged_files(),
                                 };
                                 self.maybe_capture_turn_checkpoint(step, &call.name).await;
                                 let res = tool.invoke(&effective_args, &ctx).await;

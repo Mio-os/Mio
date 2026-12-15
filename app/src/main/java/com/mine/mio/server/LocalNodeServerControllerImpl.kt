@@ -101,6 +101,13 @@ internal class LocalNodeServerControllerImpl(
             if (rustRuntime.isRunning) {
                 withContext(Dispatchers.IO) { rustRuntime.stop() }
             }
+            runCatching {
+                kotlinx.coroutines.withTimeoutOrNull(1_500L) {
+                    org.koin.core.context.GlobalContext.getOrNull()
+                        ?.getOrNull<com.mine.mio.core.mobile.VirtualDisplayController>()
+                        ?.release()
+                }
+            }
             MioDaemonService.reconcile(context)
 
             val next = buildState(updated, starting = true, errorOverride = null)

@@ -473,7 +473,8 @@ pub fn android_adapters(dispatcher: Arc<dyn AndroidBridgeDispatcher>) -> Platfor
         extra_capabilities.push(mio_model::capabilities::MOBILE.to_string());
     }
     for cap in probed {
-        if !extra_capabilities.contains(&cap) {
+        // `workenv.proot` 由 `sandbox_exec.live_capabilities()` 实时探测注入，不固化在冷启动静态集合中。
+        if cap != mio_model::capabilities::WORKENV_PROOT && !extra_capabilities.contains(&cap) {
             extra_capabilities.push(cap);
         }
     }
@@ -483,12 +484,17 @@ pub fn android_adapters(dispatcher: Arc<dyn AndroidBridgeDispatcher>) -> Platfor
         } else {
             None
         };
-    let host_fs: Option<Arc<dyn mio_tools::HostFsBackend>> =
+    let host_fs_bridge: Option<Arc<AndroidHostFsBridge>> =
         if AndroidHostFsBridge::is_available(dispatcher.as_ref()) {
             Some(Arc::new(AndroidHostFsBridge::new(Arc::clone(&dispatcher))))
         } else {
             None
         };
+    let host_fs: Option<Arc<dyn mio_tools::HostFsBackend>> = host_fs_bridge
+        .as_ref()
+        .map(|b| Arc::clone(b) as Arc<dyn mio_tools::HostFsBackend>);
+    let privileged_files: Option<Arc<dyn mio_tools::PrivilegedFileBackend>> = host_fs_bridge
+        .map(|b| b as Arc<dyn mio_tools::PrivilegedFileBackend>);
     let media_codec: Option<Arc<dyn mio_tools::HostMediaCodecBackend>> =
         if AndroidMediaCodecBridge::is_available(dispatcher.as_ref()) {
             Some(Arc::new(AndroidMediaCodecBridge::new(Arc::clone(
@@ -517,6 +523,7 @@ pub fn android_adapters(dispatcher: Arc<dyn AndroidBridgeDispatcher>) -> Platfor
         sandbox_executor: Some(sandbox_exec),
         linux_env,
         host_fs,
+        privileged_files,
         media_codec,
         web_grab,
         wakeup_scheduler,
@@ -689,5 +696,42 @@ mod tests {
         assert_eq!(snap.statuses["env-1"]["type"], "not_installed");
         assert!(le.start_install("env-1", "").await.unwrap());
         assert!(le.container_path("env-1").await.unwrap().ends_with("rootfs"));
+    }
+
+    #[test]
+    fn proot_ready_and_capabilities_reflect_live_install_without_restart() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        struct ToggleHost(AtomicBool);
+        impl AndroidBridgeDispatcher for ToggleHost {
+            fn call(&self, domain: &str, op: &str, _payload_json: &str) -> Result<String, String> {
+                let data = match (domain, op) {
+                    ("device", "capabilities") => json!({ "headless": true }),
+                    ("workenv", "capabilities") => {
+                        if self.0.load(Ordering::Relaxed) {
+                            json!(["workenv.proot"])
+                        } else {
+                            json!([])
+                        }
+                    }
+                    ("workenv", "default_shell_track") => json!("root"),
+                    _ => json!(false),
+                };
+                Ok(json!({ "ok": true, "data": data }).to_string())
+            }
+        }
+        let host = Arc::new(ToggleHost(AtomicBool::new(false)));
+        let adapters = android_adapters(host.clone());
+        let sandbox = adapters.sandbox_executor.as_ref().unwrap();
+        assert!(!sandbox.is_ready());
+        assert!(!adapters
+            .resolved_capabilities()
+            .contains(&"workenv.proot".to_string()));
+        assert_eq!(sandbox.default_shell_track().as_deref(), Some("root"));
+
+        host.0.store(true, Ordering::Relaxed);
+        assert!(sandbox.is_ready());
+        let caps = adapters.resolved_capabilities();
+        assert!(caps.contains(&"workenv.proot".to_string()));
+        assert!(caps.contains(&"sandbox".to_string()));
     }
 }

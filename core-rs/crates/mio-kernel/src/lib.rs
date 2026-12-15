@@ -26,6 +26,7 @@ pub mod node_helpers;
 pub mod node_stores;
 pub mod plugin_bridge;
 pub mod plugin_host;
+mod plugin_host_extra;
 pub mod plugin_host_helpers;
 pub mod r2_media;
 pub mod runner;
@@ -359,6 +360,7 @@ impl AgentKernel {
             Some(wire_observer.clone()),
             platform.web_grab.clone(),
         );
+        registry.set_privileged_files(platform.privileged_files.clone());
         register_knowledge_and_memory_tools_with_searcher(
             &mut registry,
             knowledge.clone(),

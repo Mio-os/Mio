@@ -28,6 +28,7 @@ pub mod vertical_search_tools;
 pub mod web_grab;
 pub mod web_search;
 pub mod workenv_files;
+mod workenv_priv;
 pub mod workenv_store;
 pub mod workspace;
 pub mod worktree;
@@ -55,8 +56,8 @@ pub use mcp::{
 pub use patch_git::{apply_unified_patch_atomic, export_workspace_zip, WorkEnvApplyPatchTool};
 pub use platform::{
     BrowserBackend, BrowserSessionStatus, BrowserTabInfo, HostFsBackend, HostMediaCodecBackend,
-    JsSandboxBackend, LinuxEnvBackend, PlatformAdapters, VideoInspection, WakeupSchedulerBackend,
-    WebGrabBackend,
+    JsSandboxBackend, LinuxEnvBackend, PlatformAdapters, PrivilegedDirEntry, PrivilegedFileBackend,
+    VideoInspection, WakeupSchedulerBackend, WebGrabBackend,
 };
 pub use process::{ProcessManager, ProcessStatus, WorkEnvProcessTool, WorkEnvShellTool};
 pub use registry::{

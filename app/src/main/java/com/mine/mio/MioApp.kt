@@ -146,6 +146,13 @@ class MioApp : Application() {
             modules(appModule, repositoryModule, backendRouterModule)
         }
         com.mine.mio.feature.datamanage.AppRestartHooks.beforeRestart = {
+            runCatching {
+                kotlinx.coroutines.runBlocking {
+                    kotlinx.coroutines.withTimeoutOrNull(1_500L) {
+                        GlobalContext.getOrNull()?.getOrNull<com.mine.mio.core.mobile.VirtualDisplayController>()?.release()
+                    }
+                }
+            }
             runCatching { GlobalContext.getOrNull()?.get<com.mine.mio.platform.rustcore.RustEmbeddedRuntime>()?.stop() }
         }
         if (useEmbeddedRust) {

@@ -180,6 +180,26 @@ impl AgentKernel {
         self.plugin_runtime.daemon.restart_plugin(plugin_id);
     }
 
+    /// 冷启动后台自维护（非阻塞，1:1 对齐 JVM `MioApp` 首帧后收尾任务）：
+    /// 1. 清扫超过 10 分钟且未被任何消息引用的孤儿上传附件；
+    /// 2. 自动续跑上次进程退出时仍停留在 `QUEUED`/`RUNNING` 的视频生成任务与未完成 ComfyUI 队列作业。
+    pub fn spawn_startup_housekeeping(&self) {
+        let kernel = self.clone();
+        tokio::spawn(async move {
+            let _ = kernel.sweep_attachment_orphans(10 * 60 * 1000).await;
+            for task in kernel.creation_profiles.list_video_tasks() {
+                if matches!(task.phase.as_str(), "QUEUED" | "RUNNING") {
+                    kernel.creation_profiles.resume_video_task(&task.id);
+                }
+            }
+            for job in kernel.creation_profiles.list_comfy_jobs() {
+                if matches!(job.state.as_str(), "排队中" | "生成中" | "QUEUED" | "RUNNING") {
+                    kernel.creation_profiles.resume_comfy_job(&job.id, &job.owner);
+                }
+            }
+        });
+    }
+
     pub fn events_sender(&self) -> &broadcast::Sender<ServerEvent> {
         &self.events_tx
     }

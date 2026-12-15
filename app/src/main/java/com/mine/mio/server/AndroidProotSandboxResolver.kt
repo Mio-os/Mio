@@ -1,5 +1,6 @@
 package com.mine.mio.server
 
+import com.mine.mio.core.model.AndroidPrivilegeTier
 import com.mine.mio.core.model.HostDirectoryListing
 import com.mine.mio.core.model.HostDirectoryRoots
 import com.mine.mio.core.model.LinuxEnvStatus
@@ -9,11 +10,14 @@ import com.mine.mio.core.workenv.env.ShellExecRequest
 import com.mine.mio.core.workenv.env.ShellTarget
 import com.mine.mio.core.workenv.linuxenv.RootfsDoctor
 import com.mine.mio.platform.rustcore.AndroidHostFsDelegate
+import com.mine.mio.platform.rustcore.PrivilegedDirItem
 import com.mine.mio.platform.rustcore.PrivilegedExecRequest
 import com.mine.mio.platform.rustcore.PrivilegedExecResult
 import com.mine.mio.platform.rustcore.ProotLaunchRequest
 import com.mine.mio.platform.rustcore.ProotLaunchSpecResult
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * 供 Android 主进程 Rust 核使用的 WorkEnv 宿主机解析桥：
@@ -115,8 +119,16 @@ internal object AndroidProotSandboxResolver {
         )
     }
 
+    fun defaultShellTrack(engine: WorkEnvEngine): String? =
+        when (engine.privilegeGateway?.defaultShellTrack()) {
+            AndroidPrivilegeTier.ROOT -> "root"
+            AndroidPrivilegeTier.ADB -> "adb"
+            else -> null
+        }
+
     fun createHostFsDelegate(engine: WorkEnvEngine): AndroidHostFsDelegate {
         val repo = WorkEnvRepositoryImpl(engine)
+        val priv = engine.privilegedFileBridge
         return object : AndroidHostFsDelegate {
             override fun defaultWorkspaceDir(): String = engine.defaultNativeDir.absolutePath
 
@@ -137,6 +149,42 @@ internal object AndroidProotSandboxResolver {
 
             override suspend fun resolveDefaultDir(rawPath: String): String? =
                 repo.resolveWorkDirectory("", rawPath)
+
+            override fun privilegedIsActive(): Boolean = priv?.isActive() == true
+
+            override suspend fun privilegedListDir(path: String, maxEntries: Int): List<PrivilegedDirItem> =
+                withContext(Dispatchers.IO) {
+                    val bridge = priv?.takeIf { it.isActive() } ?: error("Android 特权文件通道未就绪")
+                    bridge.listDir(path, maxEntries).map { e ->
+                        PrivilegedDirItem(name = e.name, isDir = e.isDirectory, size = e.sizeBytes)
+                    }
+                }
+
+            override suspend fun privilegedReadBytes(path: String, maxBytes: Int): Pair<ByteArray, Long> =
+                withContext(Dispatchers.IO) {
+                    val bridge = priv?.takeIf { it.isActive() } ?: error("Android 特权文件通道未就绪")
+                    bridge.readBytes(path, maxBytes)
+                }
+
+            override suspend fun privilegedWriteBytes(path: String, bytes: ByteArray) {
+                withContext(Dispatchers.IO) {
+                    val bridge = priv?.takeIf { it.isActive() } ?: error("Android 特权文件通道未就绪")
+                    bridge.writeBytes(path, bytes)
+                }
+            }
+
+            override suspend fun privilegedDelete(path: String): Int =
+                withContext(Dispatchers.IO) {
+                    val bridge = priv?.takeIf { it.isActive() } ?: error("Android 特权文件通道未就绪")
+                    bridge.delete(path)
+                }
+
+            override suspend fun privilegedMove(sourcePath: String, destPath: String) {
+                withContext(Dispatchers.IO) {
+                    val bridge = priv?.takeIf { it.isActive() } ?: error("Android 特权文件通道未就绪")
+                    bridge.move(sourcePath, destPath)
+                }
+            }
         }
     }
 

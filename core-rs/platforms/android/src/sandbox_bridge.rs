@@ -38,16 +38,11 @@ struct PrivilegedExecOutcomeDto {
 
 pub struct AndroidProotSandboxExecutor {
     dispatcher: Arc<dyn AndroidBridgeDispatcher>,
-    proot_ready: bool,
 }
 
 impl AndroidProotSandboxExecutor {
-    pub fn new(dispatcher: Arc<dyn AndroidBridgeDispatcher>, probed_caps: &[String]) -> Self {
-        let proot_ready = probed_caps.iter().any(|c| c == mio_model::capabilities::WORKENV_PROOT);
-        Self {
-            dispatcher,
-            proot_ready,
-        }
+    pub fn new(dispatcher: Arc<dyn AndroidBridgeDispatcher>, _probed_caps: &[String]) -> Self {
+        Self { dispatcher }
     }
 
     async fn spawn_proot(
@@ -134,15 +129,33 @@ impl SandboxExecutor for AndroidProotSandboxExecutor {
     }
 
     fn is_ready(&self) -> bool {
-        self.proot_ready
+        self.probe_ready_live()
     }
 
     fn unavailable_reason(&self) -> Option<String> {
-        if self.proot_ready {
+        if self.is_ready() {
             None
         } else {
             Some("手机端尚未安装 PRoot Linux 容器，请先到「设置 → 工作环境」安装容器后再启用沙箱模式。".to_string())
         }
+    }
+
+    fn default_shell_track(&self) -> Option<String> {
+        call_bridge_sync::<Option<String>>(
+            self.dispatcher.as_ref(),
+            "workenv",
+            "default_shell_track",
+            "{}",
+        )
+        .ok()
+        .flatten()
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| matches!(s.as_str(), "adb" | "root"))
+    }
+
+    fn live_capabilities(&self) -> Vec<String> {
+        call_bridge_sync(self.dispatcher.as_ref(), "workenv", "capabilities", "{}")
+            .unwrap_or_default()
     }
 
     fn shell_summary(&self) -> Option<String> {
