@@ -160,6 +160,7 @@ impl Tool for WorkEnvShellTool {
                         text: format!("exit_code={}\n{}{suffix}", out.exit_code, out.output),
                         is_error: out.exit_code != 0 || out.timed_out,
                         deliverables: Vec::new(),
+                        model_images: Vec::new(),
                     }
                 }
                 Err(e) => ToolResult::err(e),
@@ -198,6 +199,7 @@ fn format_spawn_result(
                 text: format!("exit_code={code}\n{final_out}"),
                 is_error: code != 0,
                 deliverables: Vec::new(),
+                model_images: Vec::new(),
             }
         }
         Ok((id, ProcessStatus::Running, tail)) => ToolResult::ok(format!(

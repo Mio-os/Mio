@@ -104,6 +104,45 @@ pub trait BrowserBackend: Send + Sync {
     ) -> Result<String, String>;
     async fn scroll(&self, tab_id: Option<&str>, delta_y: i32) -> Result<String, String>;
     async fn eval_js(&self, tab_id: Option<&str>, script: &str) -> Result<String, String>;
+    /// 人工接管（登录/验证码/支付确认）：保留当前页面状态切换可见并置手动控制标志；默认回退弹出可见窗口。
+    async fn handoff(&self, reason: &str, kind: &str) -> Result<Value, String> {
+        let mut st = self.session_status().await.ok();
+        let active_url = st
+            .as_ref()
+            .and_then(|s| s.tabs.iter().find(|t| t.active).or_else(|| s.tabs.first()))
+            .map(|t| t.url.clone())
+            .filter(|u| !u.is_empty());
+        let mut visible = st.as_ref().is_some_and(|s| s.visible);
+        if !visible
+            && self
+                .start_session(active_url.as_deref(), None, true)
+                .await
+                .is_ok()
+        {
+            st = self.session_status().await.ok();
+            visible = st.as_ref().is_some_and(|s| s.visible);
+        }
+        let url_out = active_url.unwrap_or_default();
+        let hint = if visible {
+            format!("已切换并展示可见浏览器窗口，请由用户手动完成（{kind}）：{reason}")
+        } else {
+            format!("请由用户手动完成（{kind}）：{reason}（当前后端未弹出可见窗口）")
+        };
+        Ok(serde_json::json!({
+            "status": "handoff_requested",
+            "kind": kind,
+            "reason": reason,
+            "url": url_out,
+            "visible": visible,
+            "message": hint,
+        }))
+    }
+
+    /// 后端是否原生绘制截图网格/编号叠层（为 true 时跳过前端 JS 注入叠层，直接传参给 `screenshot_captured`）。
+    fn supports_native_screenshot_overlay(&self) -> bool {
+        false
+    }
+
     async fn screenshot(&self, tab_id: Option<&str>) -> Result<Vec<u8>, String>;
     async fn screenshot_with_options(
         &self,
@@ -112,6 +151,15 @@ pub trait BrowserBackend: Send + Sync {
     ) -> Result<(Vec<u8>, &'static str), String> {
         let bytes = self.screenshot(tab_id).await?;
         Ok((bytes, "png"))
+    }
+    async fn screenshot_captured(
+        &self,
+        tab_id: Option<&str>,
+        _grid: bool,
+        _numbers: bool,
+        quality: Option<u8>,
+    ) -> Result<(Vec<u8>, &'static str), String> {
+        self.screenshot_with_options(tab_id, quality).await
     }
     async fn activate_tab(&self, tab_id: &str) -> Result<String, String> {
         let _ = self.snapshot(Some(tab_id)).await?;

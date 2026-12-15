@@ -84,18 +84,22 @@ impl Tool for DeviceScreenshotTool {
     }
     async fn invoke(&self, _args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
         match self.0.screenshot().await {
-            Ok(shot) => ToolResult::ok(format!(
-                "✅ 已截图（屏幕 {}×{}，图片 {}×{}）：{}\n坐标换算：x_tap = x_img × {} ÷ {}，y_tap = y_img × {} ÷ {}",
-                shot.screen_width,
-                shot.screen_height,
-                shot.image_width,
-                shot.image_height,
-                shot.file_uri,
-                shot.screen_width,
-                shot.image_width,
-                shot.screen_height,
-                shot.image_height
-            )),
+            Ok(shot) => {
+                let uri = shot.file_uri.clone();
+                ToolResult::ok(format!(
+                    "✅ 已截图（屏幕 {}×{}，图片 {}×{}）：{}\n坐标换算：x_tap = x_img × {} ÷ {}，y_tap = y_img × {} ÷ {}",
+                    shot.screen_width,
+                    shot.screen_height,
+                    shot.image_width,
+                    shot.image_height,
+                    shot.file_uri,
+                    shot.screen_width,
+                    shot.image_width,
+                    shot.screen_height,
+                    shot.image_height
+                ))
+                .with_model_images(if uri.is_empty() { Vec::new() } else { vec![uri] })
+            }
             Err(e) => ToolResult::err(format!("❌ {e}")),
         }
     }
@@ -942,6 +946,7 @@ mod tests {
             .invoke(&Map::new(), &ctx)
             .await;
         assert!(!shot.is_error);
+        assert_eq!(shot.model_images, vec!["file:///tmp/shot.jpg".to_string()]);
         assert!(shot.text.contains("2560×1440"));
         assert!(shot.text.contains("1280×720"));
 

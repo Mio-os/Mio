@@ -77,12 +77,13 @@ impl Default for ToolCallContext {
     }
 }
 
-/// 单次工具执行产物（可选携带 `deliverables` 交付卡片列表，对齐 JVM `ToolResultContent.deliverables`）。
+/// 单次工具执行产物（可选携带 `deliverables` 交付卡片列表与 `model_images` 视觉回灌图片路径，对齐 JVM `ToolResultContent`）。
 #[derive(Debug, Clone)]
 pub struct ToolResult {
     pub text: String,
     pub is_error: bool,
     pub deliverables: Vec<(String, String)>,
+    pub model_images: Vec<String>,
 }
 
 impl ToolResult {
@@ -91,6 +92,7 @@ impl ToolResult {
             text: text.into(),
             is_error: false,
             deliverables: Vec::new(),
+            model_images: Vec::new(),
         }
     }
 
@@ -103,7 +105,13 @@ impl ToolResult {
             text: text.into(),
             is_error: false,
             deliverables: vec![(path.into(), description.into())],
+            model_images: Vec::new(),
         }
+    }
+
+    pub fn with_model_images(mut self, images: Vec<String>) -> Self {
+        self.model_images = images;
+        self
     }
 
     pub fn err(text: impl Into<String>) -> Self {
@@ -111,6 +119,7 @@ impl ToolResult {
             text: text.into(),
             is_error: true,
             deliverables: Vec::new(),
+            model_images: Vec::new(),
         }
     }
 }

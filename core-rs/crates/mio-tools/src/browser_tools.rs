@@ -246,40 +246,10 @@ impl Tool for BrowserHandoffTool {
             return ToolResult::err("缺少参数 reason。");
         };
         let kind = arg_str(args, "kind").unwrap_or("other");
-        let mut st = self.0.session_status().await.ok();
-        let active_url = st
-            .as_ref()
-            .and_then(|s| s.tabs.iter().find(|t| t.active).or_else(|| s.tabs.first()))
-            .map(|t| t.url.clone())
-            .filter(|u| !u.is_empty());
-        let mut visible = st.as_ref().is_some_and(|s| s.visible);
-        if !visible
-            && self
-                .0
-                .start_session(active_url.as_deref(), None, true)
-                .await
-                .is_ok()
-        {
-            st = self.0.session_status().await.ok();
-            visible = st.as_ref().is_some_and(|s| s.visible);
+        match self.0.handoff(reason, kind).await {
+            Ok(payload) => ToolResult::ok(serde_json::to_string_pretty(&payload).unwrap_or_default()),
+            Err(e) => ToolResult::err(e),
         }
-        let url_out = active_url.unwrap_or_default();
-        let hint = if visible {
-            format!("已切换并展示可见浏览器窗口，请由用户手动完成（{kind}）：{reason}")
-        } else {
-            format!("请由用户手动完成（{kind}）：{reason}（当前后端未弹出可见窗口）")
-        };
-        ToolResult::ok(
-            serde_json::to_string_pretty(&json!({
-                "status": "handoff_requested",
-                "kind": kind,
-                "reason": reason,
-                "url": url_out,
-                "visible": visible,
-                "message": hint,
-            }))
-            .unwrap_or_default(),
-        )
     }
 }
 
@@ -453,16 +423,21 @@ impl Tool for BrowserScreenshotTool {
             .get("quality")
             .and_then(Value::as_u64)
             .map(|q| q.clamp(10, 100) as u8);
-        if grid || numbers {
-            let _ = self
-                .0
-                .eval_js(tab, &build_screenshot_overlay_js(grid, numbers))
-                .await;
-        }
-        let shot_res = self.0.screenshot_with_options(tab, quality).await;
-        if grid || numbers {
-            let _ = self.0.eval_js(tab, SCREENSHOT_OVERLAY_REMOVE_JS).await;
-        }
+        let shot_res = if self.0.supports_native_screenshot_overlay() {
+            self.0.screenshot_captured(tab, grid, numbers, quality).await
+        } else {
+            if grid || numbers {
+                let _ = self
+                    .0
+                    .eval_js(tab, &build_screenshot_overlay_js(grid, numbers))
+                    .await;
+            }
+            let res = self.0.screenshot_with_options(tab, quality).await;
+            if grid || numbers {
+                let _ = self.0.eval_js(tab, SCREENSHOT_OVERLAY_REMOVE_JS).await;
+            }
+            res
+        };
         match shot_res {
             Ok((bytes, ext)) => {
                 let rel_path = arg_str(args, "save_path")
@@ -482,15 +457,17 @@ impl Tool for BrowserScreenshotTool {
                         if let Err(e) = std::fs::write(&dest, &bytes) {
                             return ToolResult::err(format!("保存截图失败：{e}"));
                         }
+                        let dest_str = dest.to_string_lossy().to_string();
                         ToolResult::with_deliverable(
                             format!(
                                 "已保存页面截图至 {rel_path}（{}，{} 字节）。",
                                 ext.to_ascii_uppercase(),
                                 bytes.len()
                             ),
-                            dest.to_string_lossy().to_string(),
+                            dest_str.clone(),
                             format!("浏览器截图 ({rel_path})"),
                         )
+                        .with_model_images(vec![dest_str])
                     }
                     Err(e) => ToolResult::err(e),
                 }

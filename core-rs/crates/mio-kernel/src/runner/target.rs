@@ -193,3 +193,71 @@ pub(super) fn latest_user_query(messages: &[ChatMessage]) -> Option<String> {
     }
     None
 }
+
+pub(super) fn build_tool_image_message(
+    tool_name: &str,
+    model_images: Vec<String>,
+) -> Option<mio_llm::PromptMessage> {
+    let images: Vec<mio_llm::PromptImage> = model_images
+        .into_iter()
+        .filter(|u| !u.trim().is_empty())
+        .map(|url| mio_llm::PromptImage {
+            url,
+            mime_type: None,
+            base64_data: None,
+        })
+        .collect();
+    if images.is_empty() {
+        return None;
+    }
+    Some(mio_llm::PromptMessage {
+        role: "user".to_string(),
+        texts: vec![format!("（{tool_name} 返回的图片）")],
+        images,
+        ..mio_llm::PromptMessage::default()
+    })
+}
+
+pub(super) fn redact_sensitive_json(val: &serde_json::Value) -> serde_json::Value {
+    match val {
+        serde_json::Value::Object(map) => {
+            let mut out = serde_json::Map::with_capacity(map.len());
+            for (k, v) in map {
+                let kl = k.to_ascii_lowercase();
+                let is_secret = kl.contains("apikey")
+                    || kl.contains("api_key")
+                    || kl.contains("token")
+                    || kl.contains("secret")
+                    || kl.contains("password")
+                    || kl.contains("cookie")
+                    || kl.contains("authorization");
+                if is_secret {
+                    out.insert(k.clone(), serde_json::Value::String("***".into()));
+                } else {
+                    out.insert(k.clone(), redact_sensitive_json(v));
+                }
+            }
+            serde_json::Value::Object(out)
+        }
+        serde_json::Value::Array(arr) => {
+            serde_json::Value::Array(arr.iter().map(redact_sensitive_json).collect())
+        }
+        other => other.clone(),
+    }
+}
+
+pub(super) fn summarize_tool_args(
+    args: &serde_json::Map<String, serde_json::Value>,
+    max_chars: usize,
+) -> String {
+    let sanitized = redact_sensitive_json(&serde_json::Value::Object(args.clone())).to_string();
+    truncate_event_preview(&sanitized, max_chars)
+}
+
+pub(super) fn truncate_event_preview(raw: &str, max_chars: usize) -> String {
+    let mut out: String = raw.chars().take(max_chars).collect();
+    if raw.chars().count() > max_chars {
+        out.push_str("...");
+    }
+    out
+}

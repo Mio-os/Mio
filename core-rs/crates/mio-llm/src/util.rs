@@ -203,10 +203,31 @@ pub fn encode_image_inline(img: &PromptImage) -> Option<(String, String)> {
     let path = std::path::Path::new(&local_str);
     if path.is_file() {
         if let Ok(bytes) = std::fs::read(path) {
-            let mime = img.mime_type.clone().unwrap_or_else(|| guess_image_mime(path));
+            let mime = img
+                .mime_type
+                .clone()
+                .filter(|s| !s.is_empty())
+                .or_else(|| sniff_image_mime(&bytes))
+                .unwrap_or_else(|| guess_image_mime(path));
             let b64 = base64::engine::general_purpose::STANDARD.encode(bytes);
             return Some((mime, b64));
         }
+    }
+    None
+}
+
+fn sniff_image_mime(bytes: &[u8]) -> Option<String> {
+    if bytes.len() >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF {
+        return Some("image/jpeg".to_string());
+    }
+    if bytes.len() >= 8 && &bytes[0..8] == b"\x89PNG\r\n\x1a\n" {
+        return Some("image/png".to_string());
+    }
+    if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        return Some("image/webp".to_string());
+    }
+    if bytes.len() >= 6 && (&bytes[0..6] == b"GIF87a" || &bytes[0..6] == b"GIF89a") {
+        return Some("image/gif".to_string());
     }
     None
 }
