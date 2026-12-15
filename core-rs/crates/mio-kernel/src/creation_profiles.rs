@@ -2,7 +2,7 @@
 
 use crate::creation_http::{
     fetch_gemini_voices, generate_advanced_image_http, replicate_gemini_voice_http,
-    verify_comfy_node_classes,
+    verify_comfy_node_classes, GeminiReplicateError,
 };
 use crate::creation_profile_io::{
     encode_flat_media_profile, load_image_profiles_from_db, load_video_profiles_from_db,
@@ -15,9 +15,10 @@ use crate::r2_media::R2MediaStore;
 use crate::runner::now_epoch_ms;
 use mio_db::MioDb;
 use mio_llm::multimodal::{
-    comfy_submit_prompt_auth, generate_image, inject_comfy_placeholders, synthesize_speech,
-    transcribe_audio,
+    comfy_submit_prompt_auth, generate_image, inject_comfy_placeholders,
 };
+use mio_llm::voice_asr::transcribe_asr_protocol;
+use mio_llm::voice_tts::{stream_tts_pcm_protocol, synthesize_tts_protocol};
 use mio_llm::LlmClient;
 use mio_model::{
     AdvancedImageAccessDto, ComfyImageJobDto, ComfyImageJobSubmitDto, GeminiVoiceDto, Provider,
@@ -53,6 +54,7 @@ pub struct CreationProfileStore {
     video_tasks: Arc<Mutex<Vec<VideoTaskDto>>>,
     video_cancels: Arc<Mutex<HashMap<String, Arc<CancellationToken>>>>,
     comfy_cancels: Arc<Mutex<HashMap<String, Arc<CancellationToken>>>>,
+    media_codec: Option<Arc<dyn mio_tools::HostMediaCodecBackend>>,
 }
 
 impl CreationProfileStore {
@@ -80,6 +82,7 @@ impl CreationProfileStore {
             video_tasks: Arc::new(Mutex::new(video_tasks)),
             video_cancels: Arc::new(Mutex::new(HashMap::new())),
             comfy_cancels: Arc::new(Mutex::new(HashMap::new())),
+            media_codec: None,
             root,
             videos_dir,
             db,
@@ -88,6 +91,14 @@ impl CreationProfileStore {
             r2_media,
             events_tx,
         }
+    }
+
+    pub fn with_media_codec(
+        mut self,
+        codec: Option<Arc<dyn mio_tools::HostMediaCodecBackend>>,
+    ) -> Self {
+        self.media_codec = codec;
+        self
     }
 
     // ── Voice Profiles & Operations ───────────────────────────────────────────
@@ -106,6 +117,7 @@ impl CreationProfileStore {
         Ok(())
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub async fn transcribe_asr(
         &self,
         provider: &Provider,
@@ -114,30 +126,22 @@ impl CreationProfileStore {
         file_name: &str,
         language: &str,
         prompt: &str,
+        protocol: &str,
     ) -> Result<String, String> {
-        let lang = (!language.trim().is_empty()).then_some(language);
-        let pr = (!prompt.trim().is_empty()).then_some(prompt);
-        let mime = if file_name.ends_with(".mp3") {
-            "audio/mpeg"
-        } else if file_name.ends_with(".m4a") {
-            "audio/mp4"
-        } else {
-            "audio/wav"
-        };
-        transcribe_audio(
+        transcribe_asr_protocol(
             &self.llm.traced_http(),
             provider,
+            protocol,
             model_name,
             audio_bytes,
             file_name,
-            mime,
-            lang,
-            pr,
+            language,
+            prompt,
         )
         .await
-        .map_err(|e| e.to_string())
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub async fn synthesize_tts(
         &self,
         provider: &Provider,
@@ -145,12 +149,41 @@ impl CreationProfileStore {
         voice: &str,
         text: &str,
         format: &str,
+        protocol: &str,
+        instruction: &str,
     ) -> Result<Vec<u8>, String> {
-        let (bytes, _mime) =
-            synthesize_speech(&self.llm.traced_http(), provider, model_name, text, voice, format)
-                .await
-                .map_err(|e| e.to_string())?;
-        Ok(bytes)
+        synthesize_tts_protocol(
+            &self.llm.traced_http(),
+            provider,
+            protocol,
+            model_name,
+            voice,
+            text,
+            format,
+            instruction,
+        )
+        .await
+    }
+
+    pub async fn stream_tts_pcm(
+        &self,
+        provider: &Provider,
+        model_name: &str,
+        voice: &str,
+        text: &str,
+        protocol: &str,
+        instruction: &str,
+    ) -> Result<tokio::sync::mpsc::Receiver<Result<Vec<u8>, String>>, String> {
+        stream_tts_pcm_protocol(
+            &self.llm.traced_http(),
+            provider,
+            protocol,
+            model_name,
+            voice,
+            text,
+            instruction,
+        )
+        .await
     }
 
     pub async fn list_gemini_voices(&self, profile: &Value) -> Result<Vec<GeminiVoiceDto>, String> {
@@ -163,7 +196,7 @@ impl CreationProfileStore {
         name: &str,
         sample_bytes: &[u8],
         consent_bytes: &[u8],
-    ) -> Result<GeminiVoiceDto, String> {
+    ) -> Result<GeminiVoiceDto, GeminiReplicateError> {
         replicate_gemini_voice_http(
             &self.llm.traced_http(),
             profile,
@@ -486,6 +519,7 @@ impl CreationProfileStore {
             video_tasks: self.video_tasks.clone(),
             cancels: self.video_cancels.clone(),
             events_tx: self.events_tx.clone(),
+            media_codec: self.media_codec.clone(),
         }
     }
 

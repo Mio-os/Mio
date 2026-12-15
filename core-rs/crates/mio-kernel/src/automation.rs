@@ -144,6 +144,7 @@ pub struct AutomationStore {
     execution_errors: Arc<Mutex<HashMap<String, String>>>,
     active_runs: Arc<Mutex<HashMap<String, String>>>,
     events_tx: Option<tokio::sync::broadcast::Sender<mio_model::ServerEvent>>,
+    wakeup_scheduler: Option<Arc<dyn mio_tools::WakeupSchedulerBackend>>,
 }
 
 impl AutomationStore {
@@ -155,6 +156,7 @@ impl AutomationStore {
             execution_errors: Arc::new(Mutex::new(HashMap::new())),
             active_runs: Arc::new(Mutex::new(HashMap::new())),
             events_tx: None,
+            wakeup_scheduler: None,
         }
     }
 
@@ -164,6 +166,27 @@ impl AutomationStore {
     ) -> Self {
         self.events_tx = Some(events_tx);
         self
+    }
+
+    pub fn with_wakeup_scheduler(
+        mut self,
+        scheduler: Option<Arc<dyn mio_tools::WakeupSchedulerBackend>>,
+    ) -> Self {
+        self.wakeup_scheduler = scheduler;
+        self.sync_next_wakeup();
+        self
+    }
+
+    pub fn sync_next_wakeup(&self) {
+        let Some(ref sched) = self.wakeup_scheduler else {
+            return;
+        };
+        let earliest = self
+            .tasks
+            .lock()
+            .ok()
+            .and_then(|g| g.iter().filter(|t| t.enabled).filter_map(|t| t.next_fire_at).min());
+        sched.schedule_wakeup(earliest);
     }
 
     fn emit_invalidate(&self, scope: &str, id: Option<String>) {
@@ -326,6 +349,7 @@ impl AutomationStore {
             guard.push(task.clone());
         }
         drop(guard);
+        self.sync_next_wakeup();
         self.emit_invalidate(mio_model::invalidate_scopes::AUTOMATIONS, Some(task.id.clone()));
         Ok(task)
     }
@@ -450,6 +474,7 @@ impl AutomationStore {
                 .delete_automation_task(id)
                 .map_err(|e| e.to_string())?;
             drop(guard);
+            self.sync_next_wakeup();
             self.emit_invalidate(mio_model::invalidate_scopes::AUTOMATIONS, Some(id.to_string()));
             return Ok(true);
         }
@@ -495,6 +520,8 @@ impl AutomationStore {
             for t in guard.iter() {
                 let _ = self.db.upsert_automation_task(t);
             }
+            drop(guard);
+            self.sync_next_wakeup();
         }
         due
     }

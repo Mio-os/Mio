@@ -84,10 +84,11 @@ fn query_voice_profiles(
             .unwrap_or("")
             .to_string();
         let format = if format_raw.is_empty() {
-            if protocol == "MiMo" || protocol == "XiaomiMiMo" {
-                "wav".to_string()
-            } else {
-                "mp3".to_string()
+            match protocol.as_str() {
+                "MiMo" | "XiaomiMiMo" | "Gemini" | "DeepSeek" | "Qwen" | "StepFun" => {
+                    "wav".to_string()
+                }
+                _ => "mp3".to_string(),
             }
         } else {
             format_raw
@@ -96,7 +97,7 @@ fn query_voice_profiles(
             .get("maxCharsPerSegment")
             .and_then(Value::as_i64)
             .filter(|&n| n > 0)
-            .unwrap_or(500);
+            .unwrap_or(3000);
         let kind = if model_type.eq_ignore_ascii_case("ASR") {
             "ASR"
         } else {
@@ -277,7 +278,8 @@ pub fn replace_voice_profiles(
         let max_chars = p
             .get("maxCharsPerSegment")
             .and_then(Value::as_i64)
-            .unwrap_or(500);
+            .filter(|&n| n > 0)
+            .unwrap_or(3000);
         cap.insert("maxCharsPerSegment".into(), Value::Number(max_chars.into()));
         if kind_str == "TTS" {
             let mode = p

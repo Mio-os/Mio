@@ -255,6 +255,45 @@ pub trait HostFsBackend: Send + Sync {
     async fn resolve_default_dir(&self, raw_path: &str) -> Result<Option<String>, String>;
 }
 
+/// 宿主机视频探测结果（供视频产物校验与时长/宽高元数据回填）。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoInspection {
+    pub readable: bool,
+    #[serde(default)]
+    pub duration_ms: i64,
+    #[serde(default)]
+    pub width: i32,
+    #[serde(default)]
+    pub height: i32,
+}
+
+/// 可选宿主机多模态编解码插座（Android 注入 `AndroidMediaCodec` + `MediaMetadataRetriever`，
+/// 实现 EXIF 旋转纠偏、大图缩放、HEIC→JPEG 转码与 MP4 时长/宽高校验）。
+pub trait HostMediaCodecBackend: Send + Sync {
+    fn encode_image_for_llm(
+        &self,
+        path: &Path,
+        max_edge: u32,
+        max_pixels: u64,
+        quality: u8,
+    ) -> Option<(String, Vec<u8>)>;
+
+    fn inspect_video(&self, path: &Path) -> Option<VideoInspection>;
+}
+
+/// 可选宿主机离屏浏览器抓取与 Google Lens 上传插座（Android 注入 `WebGrabEngine` + `GoogleLensUploader`）。
+#[async_trait]
+pub trait WebGrabBackend: Send + Sync {
+    async fn fetch_page(&self, url: &str, format: &str) -> Result<String, String>;
+    async fn google_lens_upload(&self, image_bytes: &[u8]) -> Result<String, String>;
+}
+
+/// 可选宿主机系统级定时唤醒调度插座（Android 注入 `AlarmManager` + 持久化 `JobScheduler` 穿透 Doze）。
+pub trait WakeupSchedulerBackend: Send + Sync {
+    fn schedule_wakeup(&self, next_fire_at_ms: Option<i64>);
+}
+
 /// 启动时由发行壳一次性注入的平台适配插头包。
 #[derive(Clone, Default)]
 pub struct PlatformAdapters {
@@ -265,6 +304,9 @@ pub struct PlatformAdapters {
     pub sandbox_executor: Option<Arc<dyn SandboxExecutor>>,
     pub linux_env: Option<Arc<dyn LinuxEnvBackend>>,
     pub host_fs: Option<Arc<dyn HostFsBackend>>,
+    pub media_codec: Option<Arc<dyn HostMediaCodecBackend>>,
+    pub web_grab: Option<Arc<dyn WebGrabBackend>>,
+    pub wakeup_scheduler: Option<Arc<dyn WakeupSchedulerBackend>>,
     pub extra_tools: Vec<Arc<dyn Tool>>,
     pub extra_capabilities: Vec<String>,
 }

@@ -590,10 +590,12 @@ fn snapshot_sqlite_database(source: &Path) -> Result<SqliteSnapshot, String> {
         .file_name()
         .and_then(|s| s.to_str())
         .unwrap_or("database.db");
+    static SNAP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     let snap_path = std::env::temp_dir().join(format!(
-        "mio-backup-snap-{}-{}-{fname}",
+        "mio-backup-snap-{}-{}-{}-{fname}",
         std::process::id(),
-        now_epoch_ms()
+        now_epoch_ms(),
+        SNAP_SEQ.fetch_add(1, Ordering::Relaxed)
     ));
     let _ = fs::remove_file(&snap_path);
 

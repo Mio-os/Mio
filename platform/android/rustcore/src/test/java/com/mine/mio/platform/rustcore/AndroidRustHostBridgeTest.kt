@@ -444,4 +444,47 @@ class AndroidRustHostBridgeTest {
         assertTrue(priv["ok"]!!.jsonPrimitive.boolean)
         assertEquals("priv:adb:id", priv["data"]!!.jsonObject["output"]!!.jsonPrimitive.content)
     }
+
+    @Test
+    fun `webgrab google_lens_upload and system wakeup bridges roundtrip cleanly`() {
+        var scheduledMs: Long? = -1L
+        var lensBytesSize = 0
+        val bridge = AndroidRustHostBridge(
+            webGrabPageFetcher = { url, format -> Result.success("rendered:$format:$url") },
+            googleLensUploader = { bytes ->
+                lensBytesSize = bytes.size
+                Result.success("lens_ok:${bytes.size}")
+            },
+            wakeupScheduler = { scheduledMs = it },
+        )
+
+        val wgAvail = json.parseToJsonElement(bridge.dispatch("webgrab", "available", "{}")).jsonObject
+        assertTrue(wgAvail["data"]!!.jsonPrimitive.boolean)
+
+        val page = json.parseToJsonElement(
+            bridge.dispatch("webgrab", "fetch_page", """{"url":"https://spa.test","format":"markdown"}"""),
+        ).jsonObject
+        assertTrue(page["ok"]!!.jsonPrimitive.boolean)
+        assertEquals("rendered:markdown:https://spa.test", page["data"]!!.jsonPrimitive.content)
+
+        val b64 = Base64.getEncoder().encodeToString(byteArrayOf(1, 2, 3, 4, 5))
+        val lens = json.parseToJsonElement(
+            bridge.dispatch("webgrab", "google_lens_upload", """{"imageBase64":"$b64"}"""),
+        ).jsonObject
+        assertTrue(lens["ok"]!!.jsonPrimitive.boolean)
+        assertEquals(5, lensBytesSize)
+        assertEquals("lens_ok:5", lens["data"]!!.jsonPrimitive.content)
+
+        val wakeAvail = json.parseToJsonElement(bridge.dispatch("system", "wakeup_available", "{}")).jsonObject
+        assertTrue(wakeAvail["data"]!!.jsonPrimitive.boolean)
+
+        val wake = json.parseToJsonElement(
+            bridge.dispatch("system", "schedule_wakeup", """{"nextFireAtMs":1700000000000}"""),
+        ).jsonObject
+        assertTrue(wake["ok"]!!.jsonPrimitive.boolean)
+        assertEquals(1700000000000L, scheduledMs)
+
+        bridge.dispatch("system", "schedule_wakeup", """{"nextFireAtMs":null}""")
+        assertEquals(null, scheduledMs)
+    }
 }

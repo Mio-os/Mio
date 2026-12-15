@@ -2,7 +2,7 @@ use crate::{call_bridge, call_bridge_sync, AndroidBridgeDispatcher};
 use async_trait::async_trait;
 use mio_tools::{
     DeviceAppEntry, DeviceBackend, DeviceCapabilities, DeviceElementHit, DeviceFindOutcome,
-    DeviceForegroundApp, DeviceScreenshot,
+    DeviceForegroundApp, DeviceNotification, DeviceScreenshot, DeviceShellResult,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -46,7 +46,45 @@ impl DeviceBackend for AndroidDeviceBridge {
     }
 
     async fn dump_ui(&self, full: bool) -> Result<String, String> {
-        call_bridge(&self.dispatcher, "device", "dump_ui", json!({ "full": full })).await
+        self.dump_ui_with_adb(full, false).await
+    }
+
+    async fn dump_ui_with_adb(&self, full: bool, via_adb: bool) -> Result<String, String> {
+        call_bridge(
+            &self.dispatcher,
+            "device",
+            "dump_ui",
+            json!({ "full": full, "viaAdb": via_adb }),
+        )
+        .await
+    }
+
+    async fn read_notifications(
+        &self,
+        limit: usize,
+        only_toast: bool,
+    ) -> Result<Vec<DeviceNotification>, String> {
+        call_bridge(
+            &self.dispatcher,
+            "device",
+            "read_notifications",
+            json!({ "limit": limit, "onlyToast": only_toast }),
+        )
+        .await
+    }
+
+    async fn run_adb_shell(
+        &self,
+        command: &str,
+        timeout_ms: u64,
+    ) -> Result<DeviceShellResult, String> {
+        call_bridge(
+            &self.dispatcher,
+            "device",
+            "run_adb_shell",
+            json!({ "command": command, "timeoutMs": timeout_ms }),
+        )
+        .await
     }
 
     async fn find_elements(

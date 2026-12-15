@@ -2,15 +2,20 @@
 //! `google` 组：`google_search`、`google_news`、`google_images`、`google_lens`。
 //! 桌面端存在 CDP 无头浏览器时优先走真浏览器页面提取（绕过静态 HTML 空白），否则自动回落纯 HTTP 抓取。
 
-use crate::platform::BrowserBackend;
+use crate::platform::{BrowserBackend, WebGrabBackend};
 use crate::registry::{arg_str, arg_usize, Tool, ToolCallContext, ToolRegistry, ToolResult};
 use crate::web_grab::html_to_markdown;
 use async_trait::async_trait;
+use base64::Engine;
 use mio_llm::{ToolDefinition, TracedHttpClient, WireLogObserver};
 use mio_model::ToolAccess;
 use serde_json::{json, Map, Value};
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
+
+/// 按会话 ID 与来源标识解析本地/图库/会话最新图片字节（供 `google_lens` 上传本地图）。
+pub type LensImageResolver = Arc<dyn Fn(&str, &str) -> Option<Vec<u8>> + Send + Sync>;
 
 const BROWSER_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36";
 
@@ -18,12 +23,22 @@ pub fn register_google_tools(
     registry: &mut ToolRegistry,
     browser: Option<Arc<dyn BrowserBackend>>,
 ) {
-    register_google_tools_with_observer(registry, browser, None);
+    register_google_tools_with_backends(registry, browser, None, None, None);
 }
 
 pub fn register_google_tools_with_observer(
     registry: &mut ToolRegistry,
     browser: Option<Arc<dyn BrowserBackend>>,
+    observer: Option<WireLogObserver>,
+) {
+    register_google_tools_with_backends(registry, browser, None, None, observer);
+}
+
+pub fn register_google_tools_with_backends(
+    registry: &mut ToolRegistry,
+    browser: Option<Arc<dyn BrowserBackend>>,
+    web_grab: Option<Arc<dyn WebGrabBackend>>,
+    image_resolver: Option<LensImageResolver>,
     observer: Option<WireLogObserver>,
 ) {
     let grabber = Arc::new(GoogleGrabber::new(browser, observer));
@@ -36,7 +51,11 @@ pub fn register_google_tools_with_observer(
     registry.register(Arc::new(GoogleImagesTool {
         grabber: grabber.clone(),
     }));
-    registry.register(Arc::new(GoogleLensTool { grabber }));
+    registry.register(Arc::new(GoogleLensTool {
+        grabber,
+        web_grab,
+        image_resolver,
+    }));
 }
 
 struct GoogleGrabber {
@@ -505,6 +524,8 @@ impl Tool for GoogleImagesTool {
 
 struct GoogleLensTool {
     grabber: Arc<GoogleGrabber>,
+    web_grab: Option<Arc<dyn WebGrabBackend>>,
+    image_resolver: Option<LensImageResolver>,
 }
 
 #[async_trait]
@@ -518,35 +539,109 @@ impl Tool for GoogleLensTool {
     }
 
     fn definition(&self) -> ToolDefinition {
+        let supports_upload = self.web_grab.is_some();
+        let desc = if supports_upload {
+            "使用 Google Lens 以图搜索，返回图像概览、视觉匹配和商品结果（支持公网图片 URL、latest 会话最新图、图库引用、本地路径或 data:image Base64）。"
+        } else {
+            "使用 Google Lens 以图搜索，返回图像概览、视觉匹配和商品结果（支持公网图片 URL）。"
+        };
         ToolDefinition {
             name: self.name().into(),
-            description: "使用 Google Lens 以图搜索，返回图像概览、视觉匹配和商品结果（支持公网图片 URL）。".into(),
+            description: desc.into(),
             input_schema: json!({
                 "type": "object",
                 "properties": {
                     "image_source": {
                         "type": "string",
-                        "description": "公网图片 URL（http/https）"
+                        "description": if supports_upload {
+                            "图片源：公网 http(s) URL、latest（当前会话最新图片）、图库引用、本地路径或 data:image Base64（省略默认为 latest）"
+                        } else {
+                            "公网图片 URL（http/https）"
+                        }
                     }
                 }
             }),
         }
     }
 
-    async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
-        let Some(src) = arg_str(args, "image_source") else {
-            return ToolResult::err("❌ 请提供公网图片 URL（image_source）。");
-        };
-        if !src.starts_with("http://") && !src.starts_with("https://") {
-            return ToolResult::err(format!(
-                "❌ 当前节点 google_lens 需提供公网 http(s) 图片链接，收到：{src}"
-            ));
+    async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
+        let raw_src = arg_str(args, "image_source").unwrap_or("latest");
+        if raw_src.starts_with("http://") || raw_src.starts_with("https://") {
+            let url = format!(
+                "https://lens.google.com/uploadbyurl?url={}",
+                url_encode(raw_src)
+            );
+            return self
+                .grabber
+                .fetch_serp(&url, &serp_js(8), &format!("🔎 Google Lens 识图：{raw_src}"))
+                .await;
         }
-        let url = format!("https://lens.google.com/uploadbyurl?url={}", url_encode(src));
-        self.grabber
-            .fetch_serp(&url, &serp_js(8), &format!("🔎 Google Lens 识图：{src}"))
-            .await
+        let Some(ref uploader) = self.web_grab else {
+            return ToolResult::err(format!(
+                "❌ 当前节点 google_lens 需提供公网 http(s) 图片链接，收到：{raw_src}"
+            ));
+        };
+        let bytes = match resolve_lens_image_bytes(
+            raw_src,
+            ctx,
+            self.image_resolver.as_ref(),
+        ) {
+            Ok(b) => b,
+            Err(e) => return ToolResult::err(format!("❌ {e}")),
+        };
+        match uploader.google_lens_upload(&bytes).await {
+            Ok(text) if !text.trim().is_empty() => {
+                ToolResult::ok(format!("🔎 Google Lens 识图（{raw_src}）：\n\n{text}"))
+            }
+            Ok(_) => ToolResult::ok("🔎 Google Lens 未返回可识别结果。"),
+            Err(e) => ToolResult::err(format!("❌ Google Lens 上传识图失败：{e}")),
+        }
     }
+}
+
+fn resolve_lens_image_bytes(
+    src: &str,
+    ctx: &ToolCallContext,
+    resolver: Option<&LensImageResolver>,
+) -> Result<Vec<u8>, String> {
+    const MAX_BYTES: usize = 8 * 1024 * 1024;
+    if let Some(rest) = src.strip_prefix("data:") {
+        let (_, b64) = rest
+            .split_once(";base64,")
+            .ok_or_else(|| "data: URI 缺少 ;base64, 段".to_string())?;
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(b64.trim())
+            .map_err(|e| format!("图片 Base64 解码失败：{e}"))?;
+        if bytes.is_empty() || bytes.len() > MAX_BYTES {
+            return Err("图片大小不合法或超过 8MB 上限".to_string());
+        }
+        return Ok(bytes);
+    }
+    if let Some(res) = resolver {
+        if let Some(bytes) = res(&ctx.session_id, src) {
+            if !bytes.is_empty() && bytes.len() <= MAX_BYTES {
+                return Ok(bytes);
+            }
+        }
+    }
+    let stripped = mio_llm::util::strip_file_uri(src);
+    let direct = Path::new(&stripped);
+    let candidate = if direct.is_file() {
+        direct.to_path_buf()
+    } else {
+        ctx.workspace_root.join(&stripped)
+    };
+    if candidate.is_file() {
+        let bytes = std::fs::read(&candidate)
+            .map_err(|e| format!("读取本地图片失败：{e}"))?;
+        if bytes.is_empty() || bytes.len() > MAX_BYTES {
+            return Err("本地图片为空或超过 8MB 上限".to_string());
+        }
+        return Ok(bytes);
+    }
+    Err(format!(
+        "无法解析图片来源「{src}」（支持公网 URL、latest、图库引用、本地路径或 data:image Base64）"
+    ))
 }
 
 #[cfg(test)]

@@ -13,11 +13,13 @@ mod device_bridge;
 mod host_fs_bridge;
 mod linux_env_bridge;
 mod sandbox_bridge;
+mod tools_bridge;
 
 pub use device_bridge::AndroidDeviceBridge;
 pub use host_fs_bridge::AndroidHostFsBridge;
 pub use linux_env_bridge::AndroidLinuxEnvBridge;
 pub use sandbox_bridge::AndroidProotSandboxExecutor;
+pub use tools_bridge::{AndroidMediaCodecBridge, AndroidWakeupBridge, AndroidWebGrabBridge};
 
 use async_trait::async_trait;
 use base64::Engine;
@@ -487,6 +489,26 @@ pub fn android_adapters(dispatcher: Arc<dyn AndroidBridgeDispatcher>) -> Platfor
         } else {
             None
         };
+    let media_codec: Option<Arc<dyn mio_tools::HostMediaCodecBackend>> =
+        if AndroidMediaCodecBridge::is_available(dispatcher.as_ref()) {
+            Some(Arc::new(AndroidMediaCodecBridge::new(Arc::clone(
+                &dispatcher,
+            ))))
+        } else {
+            None
+        };
+    let web_grab: Option<Arc<dyn mio_tools::WebGrabBackend>> =
+        if AndroidWebGrabBridge::is_available(dispatcher.as_ref()) {
+            Some(Arc::new(AndroidWebGrabBridge::new(Arc::clone(&dispatcher))))
+        } else {
+            None
+        };
+    let wakeup_scheduler: Option<Arc<dyn mio_tools::WakeupSchedulerBackend>> =
+        if AndroidWakeupBridge::is_available(dispatcher.as_ref()) {
+            Some(Arc::new(AndroidWakeupBridge::new(Arc::clone(&dispatcher))))
+        } else {
+            None
+        };
     PlatformAdapters {
         platform_name: "android".to_string(),
         browser: Some(Arc::new(AndroidBrowserBridge::new(Arc::clone(&dispatcher)))),
@@ -495,6 +517,9 @@ pub fn android_adapters(dispatcher: Arc<dyn AndroidBridgeDispatcher>) -> Platfor
         sandbox_executor: Some(sandbox_exec),
         linux_env,
         host_fs,
+        media_codec,
+        web_grab,
+        wakeup_scheduler,
         extra_tools: Vec::new(),
         extra_capabilities,
     }

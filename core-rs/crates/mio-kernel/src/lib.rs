@@ -63,8 +63,7 @@ use mio_model::{invalidate_scopes, RunViewDto, ServerEvent};
 use mio_plugin::PluginStore;
 use mio_session::SessionTraceStore;
 use mio_tools::{
-    build_default_registry_with_observer, register_browser_tools, register_device_tools,
-    register_google_tools_with_observer, register_vertical_search_tools_with_observer,
+    register_browser_tools, register_device_tools, register_vertical_search_tools_with_observer,
     InteractionHub, McpClient, PlatformAdapters, ProcessManager, SearchToolsTool, SkillStore,
     ToolDescriptionStore, ToolRegistry, ToolRevealRegistry, WebSearchStore, WebSearchTool,
     WorkEnvStore, WorkspaceStore,
@@ -295,7 +294,9 @@ impl AgentKernel {
         let mcp = Arc::new(McpClient::new().with_wire_observer(Some(wire_observer.clone())));
         let subagents = SubagentManager::open(&data_dir);
         let _ = subagents.reconcile_lost_on_startup();
-        let automations = AutomationStore::open(db.clone()).with_events(events_tx.clone());
+        let automations = AutomationStore::open(db.clone())
+            .with_events(events_tx.clone())
+            .with_wakeup_scheduler(platform.wakeup_scheduler.clone());
         let plugins = Arc::new(PluginStore::open(data_dir.join("plugins")));
         plugin_bridge::attach_plugin_runtime_hook(&plugins, events_tx.clone());
         let plugin_runtime = plugin_host::PluginRuntimeBundle::open(&data_dir, plugins.clone());
@@ -305,6 +306,14 @@ impl AgentKernel {
         let backup_cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let (round_auto_tx, round_auto_rx_raw) = mpsc::unbounded_channel();
         let round_auto_rx = Arc::new(Mutex::new(Some(round_auto_rx_raw)));
+        if let Some(ref codec) = platform.media_codec {
+            let codec_ref = Arc::clone(codec);
+            mio_llm::util::install_host_image_encoder(Some(Arc::new(
+                move |path, max_edge, max_pixels, quality| {
+                    codec_ref.encode_image_for_llm(path, max_edge, max_pixels, quality)
+                },
+            )));
+        }
         let creation_profiles = CreationProfileStore::open(
             &data_dir,
             db.clone(),
@@ -312,7 +321,8 @@ impl AgentKernel {
             media.clone(),
             r2_media.clone(),
             events_tx.clone(),
-        );
+        )
+        .with_media_codec(platform.media_codec.clone());
         let mcp_runtime = McpRuntimeManager::new(mcp.clone(), tool_settings.clone())
             .with_wire_observer(Some(wire_observer.clone()));
         let workenvs = Arc::new(
@@ -343,10 +353,11 @@ impl AgentKernel {
         )));
         plugin_bridge::attach_hook_observer(&hooks, events_tx.clone(), trace.clone());
 
-        let mut registry = build_default_registry_with_observer(
+        let mut registry = mio_tools::build_default_registry_with_platform(
             processes.clone(),
             interactions.clone(),
             Some(wire_observer.clone()),
+            platform.web_grab.clone(),
         );
         register_knowledge_and_memory_tools_with_searcher(
             &mut registry,
@@ -372,9 +383,38 @@ impl AgentKernel {
             Arc::new(move || settings_for_hanime.get().hanime_cookie),
             Some(wire_observer.clone()),
         );
-        register_google_tools_with_observer(
+        let lens_db = db.clone();
+        let lens_media = media.clone();
+        let lens_resolver: mio_tools::LensImageResolver = Arc::new(move |session_id, src| {
+            if let Some((_, path)) = lens_media.get(src) {
+                return std::fs::read(path).ok();
+            }
+            if src.eq_ignore_ascii_case("latest") {
+                if let Ok(tl) = lens_db.get_timeline(session_id) {
+                    for msg in tl.messages.iter().rev() {
+                        for part in msg.parts.iter().rev() {
+                            if let mio_model::ChatMessagePart::Image { url, .. } = part {
+                                let clean = mio_llm::util::strip_file_uri(url);
+                                if let Ok(bytes) = std::fs::read(&clean) {
+                                    return Some(bytes);
+                                }
+                                if let Some((_, p)) = lens_media.get(url) {
+                                    if let Ok(bytes) = std::fs::read(p) {
+                                        return Some(bytes);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            None
+        });
+        mio_tools::register_google_tools_with_backends(
             &mut registry,
             platform.browser.clone(),
+            platform.web_grab.clone(),
+            Some(lens_resolver),
             Some(wire_observer.clone()),
         );
         context_view_tools::register_context_view_and_spill_tools(

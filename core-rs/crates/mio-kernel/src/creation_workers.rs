@@ -128,6 +128,7 @@ pub struct VideoWorkerDeps {
     pub video_tasks: Arc<Mutex<Vec<VideoTaskDto>>>,
     pub cancels: Arc<Mutex<HashMap<String, Arc<CancellationToken>>>>,
     pub events_tx: broadcast::Sender<ServerEvent>,
+    pub media_codec: Option<Arc<dyn mio_tools::HostMediaCodecBackend>>,
 }
 
 /// 在后台真正执行视频任务提交、指数退避轮询与 MP4 落盘（支持中途取消/暂停/续跑）。
@@ -379,15 +380,55 @@ async fn finish_video_download(
                 );
                 return;
             }
+            let (duration_ms, width, height) = if let Some(ref codec) = deps.media_codec {
+                match codec.inspect_video(&out_path) {
+                    Some(info) if !info.readable => {
+                        let _ = fs::remove_file(&out_path);
+                        update_video_state(
+                            deps,
+                            task_id,
+                            Some(remote_id),
+                            "FAILED",
+                            "下载的视频文件不可解码或已损坏",
+                            0,
+                            0,
+                            0,
+                            1,
+                        );
+                        return;
+                    }
+                    Some(info) => (info.duration_ms, info.width, info.height),
+                    None => (0, 0, 0),
+                }
+            } else {
+                // 无宿主机探测插件时校验基础 MP4 ISO BMFF `ftyp` 头，拦下误落的 HTML 错误页
+                let looks_mp4 = bytes.len() >= 12 && &bytes[4..8] == b"ftyp";
+                if !looks_mp4 && bytes.starts_with(b"<") {
+                    let _ = fs::remove_file(&out_path);
+                    update_video_state(
+                        deps,
+                        task_id,
+                        Some(remote_id),
+                        "FAILED",
+                        "下载的内容不是有效 MP4 视频（收到非媒体响应）",
+                        0,
+                        0,
+                        0,
+                        1,
+                    );
+                    return;
+                }
+                (0, 0, 0)
+            };
             update_video_state(
                 deps,
                 task_id,
                 Some(remote_id),
                 "DONE",
                 &format!("已完成（{} KB）", (bytes.len() / 1024).max(1)),
-                0,
-                0,
-                0,
+                duration_ms,
+                width,
+                height,
                 1,
             );
         }

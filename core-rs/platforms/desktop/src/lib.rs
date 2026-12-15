@@ -121,8 +121,7 @@ pub fn desktop_adapters_with_data_dir(data_dir: &Path) -> PlatformAdapters {
         sandbox_executor: default_sandbox_executor(),
         linux_env: None,
         host_fs: None,
-        extra_tools: Vec::new(),
-        extra_capabilities: Vec::new(),
+        ..PlatformAdapters::default()
     }
 }
 
@@ -142,8 +141,7 @@ pub fn desktop_adapters() -> PlatformAdapters {
         sandbox_executor: default_sandbox_executor(),
         linux_env: None,
         host_fs: None,
-        extra_tools: Vec::new(),
-        extra_capabilities: Vec::new(),
+        ..PlatformAdapters::default()
     }
 }
 
@@ -157,8 +155,7 @@ pub fn desktop_adapters_with_cdp_url(debug_base_url: impl Into<String>) -> Platf
         sandbox_executor: default_sandbox_executor(),
         linux_env: None,
         host_fs: None,
-        extra_tools: Vec::new(),
-        extra_capabilities: Vec::new(),
+        ..PlatformAdapters::default()
     }
 }
 

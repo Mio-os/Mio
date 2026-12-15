@@ -120,12 +120,50 @@ pub struct DeviceFindOutcome {
     pub near: Vec<DeviceElementHit>,
 }
 
+/// 捕获到的系统通知或 Toast 条目（Android 专属能力）。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceNotification {
+    pub timestamp: i64,
+    pub source: String,
+    pub text: String,
+}
+
+/// ADB Shell 执行结果（Android 专属能力）。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceShellResult {
+    pub exit_code: i32,
+    pub output: String,
+}
+
 /// 跨平台设备操控统一后端 trait。
 #[async_trait]
 pub trait DeviceBackend: Send + Sync {
     fn capabilities(&self) -> DeviceCapabilities;
 
     async fn dump_ui(&self, full: bool) -> Result<String, String>;
+
+    /// 支持可选 `via_adb`（如 Android `uiautomator dump` 兜底）；默认平台直接走 `dump_ui(full)`。
+    async fn dump_ui_with_adb(&self, full: bool, _via_adb: bool) -> Result<String, String> {
+        self.dump_ui(full).await
+    }
+
+    async fn read_notifications(
+        &self,
+        _limit: usize,
+        _only_toast: bool,
+    ) -> Result<Vec<DeviceNotification>, String> {
+        Err("当前平台不支持系统通知/Toast 读取".to_string())
+    }
+
+    async fn run_adb_shell(
+        &self,
+        _command: &str,
+        _timeout_ms: u64,
+    ) -> Result<DeviceShellResult, String> {
+        Err("当前平台不支持 ADB Shell 命令".to_string())
+    }
 
     async fn find_elements(
         &self,

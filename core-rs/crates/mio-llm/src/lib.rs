@@ -9,6 +9,9 @@ pub mod retry;
 pub mod traced_http;
 pub mod types;
 pub mod util;
+pub mod voice_asr;
+pub mod voice_tts;
+pub mod voice_tts_parse;
 pub mod wire_trace;
 
 pub use client::LlmClient;
