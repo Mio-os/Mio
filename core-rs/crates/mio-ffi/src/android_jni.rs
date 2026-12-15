@@ -119,73 +119,79 @@ pub extern "system" fn Java_com_mine_mio_platform_rustcore_MioRustNative_nativeS
     port: jint,
     bridge_obj: JObject<'_>,
 ) -> jstring {
-    let Some(dir_str) = read_opt_jstring(&mut env, data_dir) else {
-        return return_json(&mut env, json!({ "ok": false, "error": "dataDir 不能为空" }));
-    };
-    let db_dir_opt = read_opt_jstring(&mut env, databases_dir).map(PathBuf::from);
-    let name_opt = read_opt_jstring(&mut env, node_name);
-    let token_opt = read_opt_jstring(&mut env, explicit_token);
-    let host_opt = read_opt_jstring(&mut env, host);
-    let bind_port = u16::try_from(port.max(0)).unwrap_or(0);
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let Some(dir_str) = read_opt_jstring(&mut env, data_dir) else {
+            return return_json(&mut env, json!({ "ok": false, "error": "dataDir 不能为空" }));
+        };
+        let db_dir_opt = read_opt_jstring(&mut env, databases_dir).map(PathBuf::from);
+        let name_opt = read_opt_jstring(&mut env, node_name);
+        let token_opt = read_opt_jstring(&mut env, explicit_token);
+        let host_opt = read_opt_jstring(&mut env, host);
+        let bind_port = u16::try_from(port.max(0)).unwrap_or(0);
 
-    let cfg = EmbeddedConfig {
-        data_dir: PathBuf::from(dir_str),
-        databases_dir: db_dir_opt,
-        node_name: name_opt,
-        explicit_token: token_opt,
-        host: host_opt,
-        port: bind_port,
-    };
+        let cfg = EmbeddedConfig {
+            data_dir: PathBuf::from(dir_str),
+            databases_dir: db_dir_opt,
+            node_name: name_opt,
+            explicit_token: token_opt,
+            host: host_opt,
+            port: bind_port,
+        };
 
-    let start_res = if !bridge_obj.is_null() {
-        match env.get_java_vm().and_then(|vm| {
-            env.new_global_ref(bridge_obj)
-                .map(|bridge| (vm, bridge))
-        }) {
-            Ok((vm, bridge)) => {
-                let dispatcher: Arc<dyn AndroidBridgeDispatcher> =
-                    Arc::new(JniBridgeDispatcher { vm, bridge });
-                let protector = Some(android_key_protector(Arc::clone(&dispatcher)));
-                let adapters = android_adapters(dispatcher);
-                EmbeddedMioServer::start_with_platform(cfg, protector, adapters)
+        let start_res = if !bridge_obj.is_null() {
+            match env.get_java_vm().and_then(|vm| {
+                env.new_global_ref(bridge_obj)
+                    .map(|bridge| (vm, bridge))
+            }) {
+                Ok((vm, bridge)) => {
+                    let dispatcher: Arc<dyn AndroidBridgeDispatcher> =
+                        Arc::new(JniBridgeDispatcher { vm, bridge });
+                    let protector = Some(android_key_protector(Arc::clone(&dispatcher)));
+                    let adapters = android_adapters(dispatcher);
+                    EmbeddedMioServer::start_with_platform(cfg, protector, adapters)
+                }
+                Err(e) => Err(anyhow::anyhow!("初始化 Android JNI 回调桥失败：{e}")),
             }
-            Err(e) => Err(anyhow::anyhow!("初始化 Android JNI 回调桥失败：{e}")),
-        }
-    } else {
-        EmbeddedMioServer::start(cfg)
-    };
+        } else {
+            EmbeddedMioServer::start(cfg)
+        };
 
-    match start_res {
-        Ok(server) => {
-            let base_url = server.base_url.clone();
-            let token = server.token.clone();
-            let actual_port = server.port;
-            let node_id = server.node_id.clone();
-            let resolved_name = server.node_name.clone();
-            let handle = NEXT_SERVER_HANDLE.fetch_add(1, Ordering::Relaxed);
-            if let Ok(mut guard) = server_registry().lock() {
-                guard.insert(handle, server);
-            } else {
-                server.shutdown();
-                return return_json(
+        match start_res {
+            Ok(server) => {
+                let base_url = server.base_url.clone();
+                let token = server.token.clone();
+                let actual_port = server.port;
+                let node_id = server.node_id.clone();
+                let resolved_name = server.node_name.clone();
+                let handle = NEXT_SERVER_HANDLE.fetch_add(1, Ordering::Relaxed);
+                if let Ok(mut guard) = server_registry().lock() {
+                    guard.insert(handle, server);
+                } else {
+                    server.shutdown();
+                    return return_json(
+                        &mut env,
+                        json!({ "ok": false, "error": "Rust 句柄注册表锁异常" }),
+                    );
+                }
+                return_json(
                     &mut env,
-                    json!({ "ok": false, "error": "Rust 句柄注册表锁异常" }),
-                );
+                    json!({
+                        "ok": true,
+                        "handle": handle,
+                        "baseUrl": base_url,
+                        "token": token,
+                        "port": actual_port,
+                        "nodeId": node_id,
+                        "nodeName": resolved_name,
+                    }),
+                )
             }
-            return_json(
-                &mut env,
-                json!({
-                    "ok": true,
-                    "handle": handle,
-                    "baseUrl": base_url,
-                    "token": token,
-                    "port": actual_port,
-                    "nodeId": node_id,
-                    "nodeName": resolved_name,
-                }),
-            )
+            Err(err) => return_json(&mut env, json!({ "ok": false, "error": err.to_string() })),
         }
-        Err(err) => return_json(&mut env, json!({ "ok": false, "error": err.to_string() })),
+    }));
+    match result {
+        Ok(ptr) => ptr,
+        Err(_) => std::ptr::null_mut(),
     }
 }
 
@@ -195,13 +201,15 @@ pub extern "system" fn Java_com_mine_mio_platform_rustcore_MioRustNative_nativeS
     _class: JClass<'_>,
     handle: jlong,
 ) {
-    if handle > 0 {
-        let removed = server_registry()
-            .lock()
-            .ok()
-            .and_then(|mut guard| guard.remove(&handle));
-        if let Some(server) = removed {
-            server.shutdown();
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if handle > 0 {
+            let removed = server_registry()
+                .lock()
+                .ok()
+                .and_then(|mut guard| guard.remove(&handle));
+            if let Some(server) = removed {
+                server.shutdown();
+            }
         }
-    }
+    }));
 }

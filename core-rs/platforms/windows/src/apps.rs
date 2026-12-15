@@ -209,8 +209,11 @@ mod imp {
 
     pub fn open_url(url: &str) -> Result<String, String> {
         let trimmed = url.trim();
-        if trimmed.is_empty() || !trimmed.contains("://") {
-            return Err(format!("无效链接（需含协议头如 https://）：{url}"));
+        let lower = trimmed.to_ascii_lowercase();
+        if !lower.starts_with("http://") && !lower.starts_with("https://") {
+            return Err(format!(
+                "安全限制：仅允许打开 http:// 或 https:// 网页链接，收到：{url}"
+            ));
         }
         shell_execute_open(trimmed)?;
         Ok(format!("已用默认应用打开：{trimmed}"))

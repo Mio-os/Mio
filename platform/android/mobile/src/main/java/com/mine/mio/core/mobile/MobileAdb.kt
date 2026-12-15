@@ -117,10 +117,12 @@ class MobileAdb(private val appContext: Context) : AdbShellExecutor {
                 object : ServiceConnection {
                     override fun onServiceConnected(name: ComponentName, service: IBinder) {
                         shell = IMobileShellService.Stub.asInterface(service)
+                        binding = false
                     }
 
                     override fun onServiceDisconnected(name: ComponentName) {
                         shell = null
+                        binding = false
                     }
                 },
             )

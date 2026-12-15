@@ -50,6 +50,8 @@ object ProotCommand {
         skillsDir: File? = null,
         // 宿主机真实目录 1:1 透传挂载（工作区真实路径、外部存储等），绝不做 /workspace 或 /ext 虚拟路径映射
         hostBinds: List<File> = emptyList(),
+        // 断网模式（allowNetwork=false）下将空文件只读遮蔽挂载到 /etc/resolv.conf 以阻断容器内 DNS 外部解析
+        offlineResolvFile: File? = null,
     ): List<String> {
         val command = mutableListOf(
             prootExec.absolutePath,
@@ -61,6 +63,7 @@ object ProotCommand {
             "-b", "${nativeLibraryDir.absolutePath}:${nativeLibraryDir.absolutePath}",
         )
         skillsDir?.let { command += listOf("-b", "${it.absolutePath}:$SKILLS_DIR") }
+        offlineResolvFile?.let { command += listOf("-b", "${it.absolutePath}:/etc/resolv.conf") }
         val reservedTargets = setOf(
             "/", TMP_DIR, FARM_DIR, SKILLS_DIR,
             nativeLibraryDir.absolutePath, rootDir.absolutePath,
@@ -85,6 +88,9 @@ object ProotCommand {
             "LANG=C.UTF-8",
             "LC_ALL=C.UTF-8",
         )
+        if (offlineResolvFile != null) {
+            command += "MIO_SANDBOX_OFFLINE=1"
+        }
         command += tail
         return command
     }

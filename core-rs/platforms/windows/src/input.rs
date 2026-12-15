@@ -150,13 +150,27 @@ mod imp {
         if keys.is_empty() {
             return Err("空的组合键".to_string());
         }
+        let mut pressed: Vec<u16> = Vec::with_capacity(keys.len());
+        let mut first_err: Option<String> = None;
         for &vk in &keys {
-            send_key(vk, false)?;
+            if let Err(e) = send_key(vk, false) {
+                first_err = Some(e);
+                break;
+            }
+            pressed.push(vk);
             std::thread::sleep(Duration::from_millis(12));
         }
-        for &vk in keys.iter().rev() {
-            send_key(vk, true)?;
+        // 无论按下阶段是否中途失败，都按逆序释放所有已按下键，杜绝 Ctrl/Alt/Win 卡死
+        for &vk in pressed.iter().rev() {
+            if let Err(e) = send_key(vk, true) {
+                if first_err.is_none() {
+                    first_err = Some(e);
+                }
+            }
             std::thread::sleep(Duration::from_millis(12));
+        }
+        if let Some(e) = first_err {
+            return Err(e);
         }
         Ok(format!("已执行组合键：{combo}"))
     }
@@ -166,11 +180,17 @@ mod imp {
         const VK_V: u16 = 0x56;
         send_key(VK_CONTROL, false)?;
         std::thread::sleep(Duration::from_millis(12));
-        send_key(VK_V, false)?;
+        let v_down = send_key(VK_V, false);
+        if let Err(e) = v_down {
+            let _ = send_key(VK_CONTROL, true);
+            return Err(e);
+        }
         std::thread::sleep(Duration::from_millis(20));
-        send_key(VK_V, true)?;
+        let v_up = send_key(VK_V, true);
         std::thread::sleep(Duration::from_millis(12));
-        send_key(VK_CONTROL, true)?;
+        let ctrl_up = send_key(VK_CONTROL, true);
+        v_up?;
+        ctrl_up?;
         Ok(())
     }
 

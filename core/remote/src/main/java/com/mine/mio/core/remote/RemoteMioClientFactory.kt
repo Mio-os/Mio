@@ -17,6 +17,8 @@ import com.mine.mio.core.model.WorkEnv
 import com.mine.mio.core.model.Workspace
 import com.mine.mio.core.model.generation.AdvancedImageProfile
 import com.mine.mio.core.model.generation.VideoProfile
+import com.mine.mio.core.server.api.InvalidateScopes
+import com.mine.mio.core.server.api.ServerEvent
 import com.mine.mio.core.server.api.ServerNodeProfile
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -24,6 +26,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import kotlinx.serialization.builtins.ListSerializer
 import okhttp3.OkHttpClient
@@ -37,8 +40,15 @@ internal object RemoteMioClientFactory {
         profile: ServerNodeProfile,
         cacheRoot: File,
         httpClient: OkHttpClient,
+        onCapabilitiesChanged: (suspend () -> Unit)? = null,
     ): MioClient {
-        val client = build(profile, cacheRoot, httpClient, prewarmNow = true)
+        val client = build(
+            profile = profile,
+            cacheRoot = cacheRoot,
+            httpClient = httpClient,
+            prewarmNow = true,
+            onCapabilitiesChanged = onCapabilitiesChanged,
+        )
         prewarmBlockingCore(client)
         return client
     }
@@ -89,10 +99,24 @@ internal object RemoteMioClientFactory {
         prewarmNow: Boolean,
         autoStartStream: Boolean = true,
         awaitReadyProfile: (suspend () -> ServerNodeProfile)? = null,
+        onCapabilitiesChanged: (suspend () -> Unit)? = null,
     ): MioClient {
         val http = RemoteHttpClient(profile, httpClient, awaitReadyProfile = awaitReadyProfile)
         val stream = ServerEventStream(http, autoStart = autoStartStream)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        if (onCapabilitiesChanged != null) {
+            scope.launch {
+                stream.events
+                    .filter { env ->
+                        val ev = env.event
+                        ev is ServerEvent.Invalidate &&
+                            (ev.scope == InvalidateScopes.LINUX_ENV || ev.scope == InvalidateScopes.WORKENV)
+                    }
+                    .collect {
+                        runCatching { onCapabilitiesChanged() }
+                    }
+            }
+        }
         val flowRegistry = RemoteFlowRegistry(stream)
         val sessionHub = RemoteSessionHub(http, stream)
         val safeNodeDir = NodeStorageLayout.safeNodeId(profile.id)

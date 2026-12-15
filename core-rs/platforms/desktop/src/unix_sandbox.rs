@@ -18,12 +18,14 @@ fn posix_path_str(p: &Path) -> String {
 }
 
 /// 构造 Linux `bwrap` 隔离参数表：只读挂载系统根，仅放行 `sandbox_root` 读写，遮蔽高敏用户目录与凭据，支持一键断网。
-pub fn build_bwrap_args(
+/// `check_exists == true` 时仅对宿主机上实际存在的高敏目录加 `--tmpfs` 遮蔽，避免只读 `/` 下 `mkdir` 失败。
+pub fn build_bwrap_args_checked(
     sandbox_root: &Path,
     cwd: &Path,
     command: &str,
     home_dir: Option<&Path>,
     allow_network: bool,
+    check_exists: bool,
 ) -> Vec<String> {
     let root_s = posix_path_str(sandbox_root);
     let cwd_s = posix_path_str(cwd);
@@ -51,7 +53,10 @@ pub fn build_bwrap_args(
     if let Some(home) = home_dir {
         for rel in SENSITIVE_HOME_DIRS {
             let target = home.join(rel);
-            if target != sandbox_root && !target.starts_with(sandbox_root) {
+            if target != sandbox_root
+                && !target.starts_with(sandbox_root)
+                && (!check_exists || target.exists())
+            {
                 args.push("--tmpfs".to_string());
                 args.push(posix_path_str(&target));
             }
@@ -70,6 +75,17 @@ pub fn build_bwrap_args(
     args.push("-c".to_string());
     args.push(command.to_string());
     args
+}
+
+/// 构造 Linux `bwrap` 隔离参数表（纯规则构造器，不检查宿主机目录存在性）。
+pub fn build_bwrap_args(
+    sandbox_root: &Path,
+    cwd: &Path,
+    command: &str,
+    home_dir: Option<&Path>,
+    allow_network: bool,
+) -> Vec<String> {
+    build_bwrap_args_checked(sandbox_root, cwd, command, home_dir, allow_network, false)
 }
 
 /// 构造 macOS Seatbelt（`.sbpl`）策略：默认禁写全盘，仅放行 `sandbox_root` 与 `/tmp`，屏蔽敏感用户凭据目录，可选断网。
@@ -155,7 +171,7 @@ impl LinuxLandlockPolicy {
             "/dev".to_string(),
             "/proc".to_string(),
         ];
-        let mut read_write_paths = vec![root_s, "/tmp".to_string()];
+        let mut read_write_paths = vec![root_s, "/tmp".to_string(), "/dev/null".to_string()];
         read_write_paths.dedup();
         Self {
             read_only_paths,
@@ -196,31 +212,43 @@ fn apply_linux_landlock(policy: &LinuxLandlockPolicy) -> std::io::Result<()> {
             .map_err(|e| std::io::Error::other(format!("landlock handle net failed: {e}")))?;
     }
     let ro_access = AccessFs::from_read(abi);
-    let rw_access = AccessFs::from_all(abi);
+    let rw_dir_access = AccessFs::from_all(abi);
+    let rw_file_access = AccessFs::ReadFile | AccessFs::WriteFile;
     let ro_existing: Vec<&str> = policy
         .read_only_paths
         .iter()
         .map(String::as_str)
         .filter(|p| Path::new(p).exists())
         .collect();
-    let rw_existing: Vec<&str> = policy
-        .read_write_paths
-        .iter()
-        .map(String::as_str)
-        .filter(|p| Path::new(p).exists())
-        .collect();
+    let mut rw_dirs: Vec<&str> = Vec::new();
+    let mut rw_files: Vec<&str> = Vec::new();
+    for p in policy.read_write_paths.iter().map(String::as_str) {
+        let path = Path::new(p);
+        if path.is_dir() {
+            rw_dirs.push(p);
+        } else if path.exists() {
+            rw_files.push(p);
+        }
+    }
     let status = ruleset
         .create()
         .map_err(|e| std::io::Error::other(format!("landlock create failed: {e}")))?
         .add_rules(path_beneath_rules(ro_existing, ro_access))
         .map_err(|e| std::io::Error::other(format!("landlock ro rules failed: {e}")))?
-        .add_rules(path_beneath_rules(rw_existing, rw_access))
-        .map_err(|e| std::io::Error::other(format!("landlock rw rules failed: {e}")))?
+        .add_rules(path_beneath_rules(rw_dirs, rw_dir_access))
+        .map_err(|e| std::io::Error::other(format!("landlock rw dir rules failed: {e}")))?
+        .add_rules(path_beneath_rules(rw_files, rw_file_access))
+        .map_err(|e| std::io::Error::other(format!("landlock rw file rules failed: {e}")))?
         .restrict_self()
         .map_err(|e| std::io::Error::other(format!("landlock restrict_self failed: {e}")))?;
     if matches!(status.ruleset, RulesetStatus::NotEnforced) {
         return Err(std::io::Error::other(
             "Linux 内核未启用 Landlock LSM，拒绝降级执行",
+        ));
+    }
+    if policy.deny_network && matches!(status.ruleset, RulesetStatus::PartiallyEnforced) {
+        return Err(std::io::Error::other(
+            "Linux 内核 Landlock 版本不支持断网隔离（需 ABI v4+ / Linux 6.7+），拒绝降级放行联网",
         ));
     }
     Ok(())
@@ -300,12 +328,13 @@ impl SandboxExecutor for LinuxBwrapSandboxExecutor {
         let (root_canon, cwd_canon) = verify_contained_cwd(&spec.sandbox_root, &spec.cwd)?;
         if let Some(bwrap) = self.bwrap_bin.as_ref() {
             let home = current_home_dir();
-            let args = build_bwrap_args(
+            let args = build_bwrap_args_checked(
                 &root_canon,
                 &cwd_canon,
                 &spec.command,
                 home.as_deref(),
                 spec.allow_network,
+                true,
             );
             let mut cmd = Command::new(bwrap);
             cmd.args(&args)
@@ -478,8 +507,23 @@ mod tests {
         let policy = LinuxLandlockPolicy::build(Path::new("/srv/mio/ws1"), false);
         assert!(policy.read_only_paths.iter().any(|p| p == "/usr"));
         assert!(policy.read_write_paths.iter().any(|p| p == "/srv/mio/ws1"));
+        assert!(policy.read_write_paths.iter().any(|p| p == "/dev/null"));
         assert!(!policy.read_only_paths.iter().any(|p| p.contains("home")));
         assert!(policy.deny_network);
+
+        let missing_home = std::env::temp_dir().join(format!("mio_bwrap_missing_{}", std::process::id()));
+        let checked = build_bwrap_args_checked(
+            Path::new("/srv/mio/ws1"),
+            Path::new("/srv/mio/ws1"),
+            "echo ok",
+            Some(&missing_home),
+            true,
+            true,
+        );
+        assert!(
+            !checked.iter().any(|a| a.contains(".ssh")),
+            "check_exists=true must skip non-existent sensitive dirs under read-only root"
+        );
 
         let ll_exec = LinuxBwrapSandboxExecutor::with_capabilities(None, true);
         assert_eq!(ll_exec.backend_name(), "linux-landlock");

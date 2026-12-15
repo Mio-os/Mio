@@ -396,37 +396,7 @@ mod imp {
                 }
             };
 
-            let spawn_res: Result<PROCESS_INFORMATION, String> = if self.prefer_appcontainer {
-                match ac_imp::ensure_appcontainer_sid() {
-                    Ok(ac_sid) => {
-                        let grant_res =
-                            ac_imp::grant_directory_to_appcontainer(&root_canon, &ac_sid);
-                        let _ = label_directory_low_integrity(&root_canon);
-                        match grant_res {
-                            Ok(()) => {
-                                let env_block = build_scrubbed_env_block(
-                                    &root_canon,
-                                    &spec.extra_env,
-                                    "windows_appcontainer",
-                                    Some(&ac_sid),
-                                );
-                                ac_imp::spawn_in_appcontainer(
-                                    &ac_sid,
-                                    &cmdline,
-                                    &cwd_canon,
-                                    &env_block,
-                                    spec.allow_network,
-                                    stdin_r,
-                                    stdout_w,
-                                    stderr_w,
-                                )
-                            }
-                            Err(e) => Err(e),
-                        }
-                    }
-                    Err(e) => Err(e),
-                }
-            } else {
+            let spawn_low_il = || -> Result<PROCESS_INFORMATION, String> {
                 label_directory_low_integrity(&root_canon).and_then(|()| {
                     let token = create_low_integrity_token()?;
                     let env_block = build_scrubbed_env_block(
@@ -471,6 +441,46 @@ mod imp {
                 })
             };
 
+            let spawn_res: Result<PROCESS_INFORMATION, String> = if self.prefer_appcontainer {
+                match ac_imp::ensure_appcontainer_sid_for_root(&root_canon) {
+                    Ok(ac_sid) => {
+                        let grant_res =
+                            ac_imp::grant_directory_to_appcontainer(&root_canon, &ac_sid);
+                        let _ = label_directory_low_integrity(&root_canon);
+                        match grant_res {
+                            Ok(()) => {
+                                let env_block = build_scrubbed_env_block(
+                                    &root_canon,
+                                    &spec.extra_env,
+                                    "windows_appcontainer",
+                                    Some(&ac_sid),
+                                );
+                                ac_imp::spawn_in_appcontainer(
+                                    &ac_sid,
+                                    &cmdline,
+                                    &cwd_canon,
+                                    &env_block,
+                                    spec.allow_network,
+                                    stdin_r,
+                                    stdout_w,
+                                    stderr_w,
+                                )
+                            }
+                            Err(e) if spec.allow_network => spawn_low_il().map_err(|low_e| {
+                                format!("AppContainer 授权失败（{e}），且 Low-IL 回退失败（{low_e}）")
+                            }),
+                            Err(e) => Err(e),
+                        }
+                    }
+                    Err(e) if spec.allow_network => spawn_low_il().map_err(|low_e| {
+                        format!("AppContainer 初始化失败（{e}），且 Low-IL 回退失败（{low_e}）")
+                    }),
+                    Err(e) => Err(e),
+                }
+            } else {
+                spawn_low_il()
+            };
+
             // 无论成败立即关闭子进程侧管道句柄
             unsafe {
                 let _ = CloseHandle(stdin_r);
@@ -490,7 +500,7 @@ mod imp {
                 }
             };
 
-            let job = ChildJobGuard::attach_pid(pi.dwProcessId);
+            let job = ChildJobGuard::attach_pid_strict(pi.dwProcessId);
             unsafe {
                 let _ = ResumeThread(pi.hThread);
                 let _ = CloseHandle(pi.hThread);
@@ -611,6 +621,9 @@ mod tests {
         );
         assert!(!out3.contains("TOP-SECRET-KEY-999"), "secret leaked: {out3}");
 
+        if let Ok(canon) = std::fs::canonicalize(&sandbox_root) {
+            crate::appcontainer::imp::delete_appcontainer_profile_for_root(&canon);
+        }
         let _ = std::fs::remove_dir_all(&base);
     }
 }

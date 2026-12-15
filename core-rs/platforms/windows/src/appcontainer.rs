@@ -19,7 +19,8 @@ pub mod imp {
         TRUSTEE_W,
     };
     use windows::Win32::Security::Isolation::{
-        CreateAppContainerProfile, DeriveAppContainerSidFromAppContainerName,
+        CreateAppContainerProfile, DeleteAppContainerProfile,
+        DeriveAppContainerSidFromAppContainerName,
     };
     use windows::Win32::Security::{
         FreeSid, ACL, DACL_SECURITY_INFORMATION, PSID, PSECURITY_DESCRIPTOR, SECURITY_CAPABILITIES,
@@ -69,9 +70,25 @@ pub mod imp {
         }
     }
 
-    /// 获取或创建幂等的 Mio AppContainer Profile SID（非管理员即可执行）。
-    pub fn ensure_appcontainer_sid() -> Result<AppContainerSid, String> {
-        let name_w = to_wide_null(APPCONTAINER_PROFILE_NAME);
+    fn fnv1a_64(bytes: &[u8], seed: u64) -> u64 {
+        let mut h = seed;
+        for &b in bytes {
+            h ^= b as u64;
+            h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        h
+    }
+
+    /// 按工作区规范化路径生成唯一且稳定的 AppContainer Profile 名，彻底隔离不同工作区的 ACL 权限域。
+    pub fn profile_name_for_root(dir: &Path) -> String {
+        let norm = clean_win_path(dir).to_ascii_lowercase().replace('/', "\\");
+        let h1 = fnv1a_64(norm.as_bytes(), 0xcbf2_9ce4_8422_2325);
+        let h2 = fnv1a_64(norm.as_bytes(), 0x8422_2325_cbf2_9ce4);
+        format!("Mio.Agent.Sbx.{h1:016x}{:08x}", (h2 & 0xffff_ffff) as u32)
+    }
+
+    fn ensure_appcontainer_sid_named(profile_name: &str) -> Result<AppContainerSid, String> {
+        let name_w = to_wide_null(profile_name);
         let disp_w = to_wide_null(APPCONTAINER_DISPLAY_NAME);
         let desc_w = to_wide_null(APPCONTAINER_DESCRIPTION);
         unsafe {
@@ -94,6 +111,25 @@ pub mod imp {
                     }
                 }
             }
+        }
+    }
+
+    /// 获取或创建幂等的 Mio AppContainer 探测 Profile SID（非管理员即可执行）。
+    pub fn ensure_appcontainer_sid() -> Result<AppContainerSid, String> {
+        ensure_appcontainer_sid_named(APPCONTAINER_PROFILE_NAME)
+    }
+
+    /// 获取或创建与目标工作区根目录一对一绑定的独立 AppContainer SID，防止跨工作区越权读写。
+    pub fn ensure_appcontainer_sid_for_root(dir: &Path) -> Result<AppContainerSid, String> {
+        let name = profile_name_for_root(dir);
+        ensure_appcontainer_sid_named(&name)
+    }
+
+    /// 删除指定工作区对应的临时 AppContainer Profile（供测试清理使用）。
+    pub fn delete_appcontainer_profile_for_root(dir: &Path) {
+        let name_w = to_wide_null(&profile_name_for_root(dir));
+        unsafe {
+            let _ = DeleteAppContainerProfile(PCWSTR(name_w.as_ptr()));
         }
     }
 

@@ -176,7 +176,12 @@ class BackendRouter(
             lastOsName = info.osName,
             lastCapabilities = info.capabilities,
         )
-        val newRemote = RemoteMioClientFactory.createAndPrewarm(enriched, cacheRoot, httpClientProvider())
+        val newRemote = RemoteMioClientFactory.createAndPrewarm(
+            profile = enriched,
+            cacheRoot = cacheRoot,
+            httpClient = httpClientProvider(),
+            onCapabilitiesChanged = { refreshActiveCapabilities(LOCAL_NODE_ID) },
+        )
         val previous = _activeRemote.value
         _activeRemote.value = newRemote
         val next = ActiveBackendState(
@@ -200,6 +205,23 @@ class BackendRouter(
         RemoteHttpClient(profile, httpClientProvider()).probeInfo()
     }
 
+    private suspend fun refreshActiveCapabilities(expectedNodeId: String) {
+        val current = _state.value
+        if (current.profile.id != expectedNodeId || current.status != BackendStatus.CONNECTED) return
+        val info = probe(current.profile).getOrNull() ?: return
+        val latest = _state.value
+        if (latest.profile.id != expectedNodeId || latest.status != BackendStatus.CONNECTED) return
+        val updatedProfile = latest.profile.copy(
+            lastNodeId = info.nodeId,
+            lastOsName = info.osName,
+            lastCapabilities = info.capabilities,
+        )
+        _state.value = latest.copy(profile = updatedProfile, remoteInfo = info)
+        if (!updatedProfile.isLocal) {
+            runCatching { nodeStore.upsert(updatedProfile) }
+        }
+    }
+
     /**
      * 冷启动无缝恢复远端节点（零网络阻塞）：首帧前同步挂载从 L2 磁盘 SWR 注水的远端插销，
      * 立即呈现缓存会话与列表，随后由 [reconnectPrimedRemote] 在后台建连校对。
@@ -213,6 +235,7 @@ class BackendRouter(
             cacheRoot = cacheRoot,
             httpClient = httpClientProvider(),
             prewarmNow = false,
+            onCapabilitiesChanged = { refreshActiveCapabilities(profile.id) },
         )
         _state.value = ActiveBackendState(profile = profile, status = BackendStatus.CONNECTING)
         if (previous != null) runCatching { previous.close() }
@@ -246,7 +269,12 @@ class BackendRouter(
             RemoteMioClientFactory.prewarmBlockingCore(active)
             active
         } else {
-            RemoteMioClientFactory.createAndPrewarm(enrichedProfile, cacheRoot, httpClientProvider()).also {
+            RemoteMioClientFactory.createAndPrewarm(
+                profile = enrichedProfile,
+                cacheRoot = cacheRoot,
+                httpClient = httpClientProvider(),
+                onCapabilitiesChanged = { refreshActiveCapabilities(enrichedProfile.id) },
+            ).also {
                 _activeRemote.value = it
                 if (active != null) runCatching { active.close() }
             }
@@ -301,7 +329,12 @@ class BackendRouter(
                 lastOsName = info.osName,
                 lastCapabilities = info.capabilities,
             )
-            val newRemote = RemoteMioClientFactory.createAndPrewarm(enrichedProfile, cacheRoot, httpClientProvider())
+            val newRemote = RemoteMioClientFactory.createAndPrewarm(
+                profile = enrichedProfile,
+                cacheRoot = cacheRoot,
+                httpClient = httpClientProvider(),
+                onCapabilitiesChanged = { refreshActiveCapabilities(enrichedProfile.id) },
+            )
             val previous = _activeRemote.value
             _activeRemote.value = newRemote
             val next = ActiveBackendState(

@@ -180,9 +180,9 @@ internal class RemoteMediaRepository(
     init {
         scope.launch {
             remoteObservedFlow(stream, InvalidateScopes.MEDIA) {
-                runCatching { client.get<MediaSettingsDto>("/media/settings").toDomain() }.getOrNull()
+                client.get<MediaSettingsDto>("/media/settings").toDomain()
             }.collect { fetched ->
-                if (fetched != null) _settings.value = fetched
+                _settings.value = fetched
             }
         }
     }

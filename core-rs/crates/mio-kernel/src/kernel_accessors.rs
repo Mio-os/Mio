@@ -180,6 +180,32 @@ impl AgentKernel {
         self.plugin_runtime.daemon.restart_plugin(plugin_id);
     }
 
+    pub fn stop_all_plugins(&self) {
+        self.plugin_runtime.daemon.stop_all();
+    }
+
+    /// 立即扫描并派发已到期的定时自动化任务（供 Android Doze/Alarm 唤醒后立即触发，免等 5s 轮询周期）。
+    pub fn tick_due_automations_now(&self) -> usize {
+        let now = crate::runner::now_epoch_ms();
+        let due = self.automations.claim_due(now);
+        let count = due.len();
+        for task in due {
+            let _ = self.events_tx.send(ServerEvent::Invalidate {
+                scope: mio_model::invalidate_scopes::AUTOMATIONS.to_string(),
+                id: Some(task.id.clone()),
+                reply_id: None,
+                message: None,
+                versions: None,
+            });
+            let k = self.clone();
+            tokio::spawn(async move {
+                let _ = k.trigger_automation(&task.id, None).await;
+            });
+        }
+        self.automations.sync_next_wakeup();
+        count
+    }
+
     /// 冷启动后台自维护（非阻塞，1:1 对齐 JVM `MioApp` 首帧后收尾任务）：
     /// 1. 清扫超过 10 分钟且未被任何消息引用的孤儿上传附件；
     /// 2. 自动续跑上次进程退出时仍停留在 `QUEUED`/`RUNNING` 的视频生成任务与未完成 ComfyUI 队列作业。

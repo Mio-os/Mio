@@ -375,7 +375,8 @@ internal class RemoteVideoGenerationService(
 
     override suspend fun removeWork(id: String) {
         client.delete<BoolResponseDto>("/creation/videos/${enc(id)}")
-        File(videoCacheDir, "$id.mp4").delete()
+        val safeId = id.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        File(videoCacheDir, "$safeId.mp4").delete()
         tasksFlow.refreshNow()
     }
 

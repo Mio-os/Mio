@@ -334,7 +334,8 @@ class AndroidRustHostBridge(
             put("error", msg)
         }.toString()
 
-    private fun JsonObject.str(key: String): String = this[key]?.jsonPrimitive?.content.orEmpty()
+    private fun JsonObject.str(key: String): String =
+        (this[key] as? JsonPrimitive)?.takeUnless { it is JsonNull }?.content.orEmpty()
     private fun JsonObject.optStr(key: String): String? =
         this[key]?.takeIf { it !is JsonNull }?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
     private fun JsonObject.optBool(key: String): Boolean? =

@@ -297,6 +297,18 @@ impl PluginDaemonRunner {
         self.reconcile();
     }
 
+    /// 优雅停止全部运行中的插件守护任务并释放对应 WebSocket 与 QuickJS 上下文。
+    pub fn stop_all(&self) {
+        let ids: Vec<String> = self
+            .workers
+            .lock()
+            .map(|g| g.keys().cloned().collect())
+            .unwrap_or_default();
+        for pid in ids {
+            self.stop_plugin(&pid);
+        }
+    }
+
     fn start_plugin(&self, plugin: InstalledPluginDto, spec: PluginRuntimeSpec) {
         let Some(manifest) = plugin.manifest.clone() else {
             return;

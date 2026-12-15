@@ -55,6 +55,7 @@ pub struct EmbeddedMioServer {
     pub node_id: String,
     pub node_name: String,
     pub port: u16,
+    kernel: Option<AgentKernel>,
     shutdown_tx: Option<oneshot::Sender<()>>,
     runtime: Option<tokio::runtime::Runtime>,
 }
@@ -79,7 +80,7 @@ impl EmbeddedMioServer {
         adapters: PlatformAdapters,
     ) -> Result<Self> {
         let rt = tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(2)
+            .worker_threads(4)
             .enable_all()
             .build()?;
 
@@ -137,20 +138,24 @@ impl EmbeddedMioServer {
 
         let (shutdown_tx, shutdown_rx) = oneshot::channel::<()>();
         let addr: SocketAddr = format!("{bind_host}:{}", cfg.port).parse()?;
+        let kernel_for_boot = kernel.clone();
 
         let actual_port = rt.block_on(async move {
-            kernel.spawn_automation_scheduler();
-            kernel.spawn_startup_housekeeping();
-            kernel.reconcile_plugins();
+            kernel_for_boot.spawn_automation_scheduler();
+            kernel_for_boot.spawn_startup_housekeeping();
+            kernel_for_boot.reconcile_plugins();
             let app = build_router(state);
             let listener = tokio::net::TcpListener::bind(addr).await?;
             let bound_port = listener.local_addr()?.port();
             tokio::spawn(async move {
-                let _ = axum::serve(listener, app)
-                    .with_graceful_shutdown(async move {
-                        let _ = shutdown_rx.await;
-                    })
-                    .await;
+                let _ = axum::serve(
+                    listener,
+                    app.into_make_service_with_connect_info::<SocketAddr>(),
+                )
+                .with_graceful_shutdown(async move {
+                    let _ = shutdown_rx.await;
+                })
+                .await;
             });
             Ok::<u16, anyhow::Error>(bound_port)
         })?;
@@ -161,6 +166,7 @@ impl EmbeddedMioServer {
             node_id: identity.state.node_id,
             node_name: identity.state.name,
             port: actual_port,
+            kernel: Some(kernel),
             shutdown_tx: Some(shutdown_tx),
             runtime: Some(rt),
         })
@@ -172,6 +178,9 @@ impl EmbeddedMioServer {
     }
 
     fn stop_inner(&mut self) {
+        if let Some(kernel) = self.kernel.take() {
+            kernel.stop_all_plugins();
+        }
         if let Some(tx) = self.shutdown_tx.take() {
             let _ = tx.send(());
         }
@@ -199,33 +208,36 @@ pub unsafe extern "C" fn mio_embedded_start(
     node_name_utf8: *const c_char,
     port: u16,
 ) -> *mut EmbeddedMioServer {
-    if data_dir_utf8.is_null() {
-        return std::ptr::null_mut();
-    }
-    let Ok(dir_str) = CStr::from_ptr(data_dir_utf8).to_str() else {
-        return std::ptr::null_mut();
-    };
-    let node_name = if node_name_utf8.is_null() {
-        None
-    } else {
-        CStr::from_ptr(node_name_utf8)
-            .to_str()
-            .ok()
-            .filter(|s| !s.trim().is_empty())
-            .map(str::to_string)
-    };
-    let cfg = EmbeddedConfig {
-        data_dir: PathBuf::from(dir_str),
-        databases_dir: None,
-        node_name,
-        explicit_token: None,
-        host: None,
-        port,
-    };
-    match EmbeddedMioServer::start(cfg) {
-        Ok(server) => Box::into_raw(Box::new(server)),
-        Err(_) => std::ptr::null_mut(),
-    }
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if data_dir_utf8.is_null() {
+            return std::ptr::null_mut();
+        }
+        let Ok(dir_str) = CStr::from_ptr(data_dir_utf8).to_str() else {
+            return std::ptr::null_mut();
+        };
+        let node_name = if node_name_utf8.is_null() {
+            None
+        } else {
+            CStr::from_ptr(node_name_utf8)
+                .to_str()
+                .ok()
+                .filter(|s| !s.trim().is_empty())
+                .map(str::to_string)
+        };
+        let cfg = EmbeddedConfig {
+            data_dir: PathBuf::from(dir_str),
+            databases_dir: None,
+            node_name,
+            explicit_token: None,
+            host: None,
+            port,
+        };
+        match EmbeddedMioServer::start(cfg) {
+            Ok(server) => Box::into_raw(Box::new(server)),
+            Err(_) => std::ptr::null_mut(),
+        }
+    }))
+    .unwrap_or(std::ptr::null_mut())
 }
 
 /// 获取内嵌服务的本机 `baseUrl`（调用方使用后必须传给 `mio_string_free` 释放）。
@@ -234,12 +246,15 @@ pub unsafe extern "C" fn mio_embedded_start(
 /// `handle` 必须由 `mio_embedded_start` 返回且尚未释放。
 #[no_mangle]
 pub unsafe extern "C" fn mio_embedded_base_url(handle: *const EmbeddedMioServer) -> *mut c_char {
-    let Some(srv) = handle.as_ref() else {
-        return std::ptr::null_mut();
-    };
-    CString::new(srv.base_url.as_str())
-        .map(CString::into_raw)
-        .unwrap_or(std::ptr::null_mut())
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let Some(srv) = handle.as_ref() else {
+            return std::ptr::null_mut();
+        };
+        CString::new(srv.base_url.as_str())
+            .map(CString::into_raw)
+            .unwrap_or(std::ptr::null_mut())
+    }))
+    .unwrap_or(std::ptr::null_mut())
 }
 
 /// 获取内嵌服务的 Bearer `token`（调用方使用后必须传给 `mio_string_free` 释放）。
@@ -248,12 +263,15 @@ pub unsafe extern "C" fn mio_embedded_base_url(handle: *const EmbeddedMioServer)
 /// `handle` 必须由 `mio_embedded_start` 返回且尚未释放。
 #[no_mangle]
 pub unsafe extern "C" fn mio_embedded_token(handle: *const EmbeddedMioServer) -> *mut c_char {
-    let Some(srv) = handle.as_ref() else {
-        return std::ptr::null_mut();
-    };
-    CString::new(srv.token.as_str())
-        .map(CString::into_raw)
-        .unwrap_or(std::ptr::null_mut())
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let Some(srv) = handle.as_ref() else {
+            return std::ptr::null_mut();
+        };
+        CString::new(srv.token.as_str())
+            .map(CString::into_raw)
+            .unwrap_or(std::ptr::null_mut())
+    }))
+    .unwrap_or(std::ptr::null_mut())
 }
 
 /// 停止并销毁内嵌 Mio 内核句柄。
@@ -262,9 +280,11 @@ pub unsafe extern "C" fn mio_embedded_token(handle: *const EmbeddedMioServer) ->
 /// `handle` 必须由 `mio_embedded_start` 返回且仅可释放一次。
 #[no_mangle]
 pub unsafe extern "C" fn mio_embedded_stop(handle: *mut EmbeddedMioServer) {
-    if !handle.is_null() {
-        drop(Box::from_raw(handle));
-    }
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if !handle.is_null() {
+            drop(Box::from_raw(handle));
+        }
+    }));
 }
 
 /// 释放由 `mio_embedded_*` 返回的 C 字符串。
@@ -273,9 +293,11 @@ pub unsafe extern "C" fn mio_embedded_stop(handle: *mut EmbeddedMioServer) {
 /// `ptr` 必须由本库返回且仅可释放一次。
 #[no_mangle]
 pub unsafe extern "C" fn mio_string_free(ptr: *mut c_char) {
-    if !ptr.is_null() {
-        drop(CString::from_raw(ptr));
-    }
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if !ptr.is_null() {
+            drop(CString::from_raw(ptr));
+        }
+    }));
 }
 
 #[cfg(test)]
