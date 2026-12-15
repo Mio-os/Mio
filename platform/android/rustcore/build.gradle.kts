@@ -26,7 +26,6 @@ dependencies {
     implementation(project(":core:device"))
     implementation(project(":core:browser-core"))
     implementation(project(":core:tools"))
-    implementation(project(":core:plugin"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)

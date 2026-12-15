@@ -1,11 +1,12 @@
 //! Android 平台私有适配插头包（`mio-platform-android`）：
 //!
-//! 统一通过单通道 `AndroidBridgeDispatcher` 回调 Android 宿主 5 大原生插头：
+//! 统一通过单通道 `AndroidBridgeDispatcher` 回调 Android 宿主原生插头：
 //! 1. `AndroidKeyProtector`：Android Keystore hardware-backed AES-256-GCM 主密钥加解密；
 //! 2. `AndroidBrowserBridge`：`platform/android/browser` 多标签 WebView 浏览器后端；
 //! 3. `AndroidDeviceBridge`：`platform/android/mobile` 无障碍 / Shizuku / VirtualDisplay 设备操控后端；
-//! 4. `AndroidJsSandboxBridge`：`platform/android/plugin-android` Jetpack 独立进程 V8 JS 沙箱；
-//! 5. `workenv/capabilities`：PRoot / Root Shell / 移动端能力探测。
+//! 4. `workenv` / `linux_env` / `host_fs` / `media` / `webgrab` / `system`：PRoot / Root Shell / 媒体编解码与唤醒能力。
+//!
+//! 插件 JS 运行时统一由核心内嵌 QuickJS 承担，无需宿主机 JS 沙箱桥。
 //!
 //! 非 Android 宿主机同样完整编译本 crate 并运行全套 Mock 单元测试，确保协议零漂移。
 
@@ -23,14 +24,12 @@ pub use linux_env_bridge::AndroidLinuxEnvBridge;
 pub use sandbox_bridge::AndroidProotSandboxExecutor;
 pub use tools_bridge::{AndroidMediaCodecBridge, AndroidWakeupBridge, AndroidWebGrabBridge};
 
-use async_trait::async_trait;
 use base64::Engine;
 use mio_db::KeyProtector;
-use mio_tools::{DeviceBackend, JsSandboxBackend, PlatformAdapters};
+use mio_tools::{DeviceBackend, PlatformAdapters};
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
-use serde_json::{json, Map, Value};
-use std::path::Path;
+use serde_json::{json, Value};
 use std::sync::Arc;
 
 /// 跨语言单通道桥接分发器：由 `mio-ffi` 的 Android JNI 层或单测 Mock 实现。
@@ -141,48 +140,6 @@ impl KeyProtector for AndroidKeyProtector {
     }
 }
 
-// ── Plug 4: Android Jetpack V8 JsSandboxBackend ──────────────────────────────
-
-pub struct AndroidJsSandboxBridge {
-    dispatcher: Arc<dyn AndroidBridgeDispatcher>,
-}
-
-impl AndroidJsSandboxBridge {
-    pub fn new(dispatcher: Arc<dyn AndroidBridgeDispatcher>) -> Self {
-        Self { dispatcher }
-    }
-}
-
-#[async_trait]
-impl JsSandboxBackend for AndroidJsSandboxBridge {
-    fn engine_name(&self) -> &str {
-        "android-jetpack-v8"
-    }
-
-    async fn invoke_handler(
-        &self,
-        plugin_dir: &Path,
-        entry_rel: &str,
-        handler: &str,
-        args: &Map<String, Value>,
-        config: &Value,
-    ) -> Result<String, String> {
-        call_bridge(
-            &self.dispatcher,
-            "sandbox",
-            "invoke",
-            json!({
-                "pluginDir": plugin_dir.to_string_lossy(),
-                "entryRel": entry_rel,
-                "handler": handler,
-                "args": args,
-                "config": config,
-            }),
-        )
-        .await
-    }
-}
-
 // ── Assembler: build full Android PlatformAdapters + KeyProtector ────────────
 
 pub fn android_key_protector(
@@ -250,7 +207,6 @@ pub fn android_adapters(dispatcher: Arc<dyn AndroidBridgeDispatcher>) -> Platfor
         platform_name: "android".to_string(),
         browser: Some(Arc::new(AndroidBrowserBridge::new(Arc::clone(&dispatcher)))),
         device: Some(device_bridge),
-        js_sandbox: Some(Arc::new(AndroidJsSandboxBridge::new(dispatcher))),
         sandbox_executor: Some(sandbox_exec),
         linux_env,
         host_fs,
@@ -266,6 +222,8 @@ pub fn android_adapters(dispatcher: Arc<dyn AndroidBridgeDispatcher>) -> Platfor
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::Map;
+    use std::path::Path;
 
     struct MockAndroidHost;
 
@@ -321,7 +279,6 @@ mod tests {
                 }),
                 ("device", "capabilities") => json!(mio_tools::DeviceCapabilities::android()),
                 ("device", "dump_ui") => json!("<hierarchy><node text=\"OK\"/></hierarchy>"),
-                ("sandbox", "invoke") => json!(format!("v8:{}", v["handler"].as_str().unwrap_or(""))),
                 ("workenv", "capabilities") => json!(["workenv.proot"]),
                 ("workenv", "capability_detail") => json!({
                     "abi": "arm64-v8a",
@@ -435,15 +392,6 @@ mod tests {
 
         let xml = adapters.device.as_ref().unwrap().dump_ui(false).await.unwrap();
         assert!(xml.contains("OK"));
-
-        let js = adapters
-            .js_sandbox
-            .as_ref()
-            .unwrap()
-            .invoke_handler(Path::new("/tmp/p"), "index.js", "runTool", &Map::new(), &json!({}))
-            .await
-            .unwrap();
-        assert_eq!(js, "v8:runTool");
 
         let le = adapters
             .linux_env

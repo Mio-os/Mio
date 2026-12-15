@@ -96,3 +96,17 @@
   - **同类变体**：`workenv_files` 已接特权桥而 `workenv_grep`/`workenv_glob`/`workenv_apply_patch` 仍裸跑 `resolve_safe_path` + `std::fs`；`walker.build().flatten()` 把目录不存在或 `Permission denied` 静默吞成「未找到匹配内容」；Android FUSE/SELinux 下 Java `File.canWrite()` 返回 `true` 却拒建 `.tmp-*` 临时文件未捕获回退特权桥。
   - **硬禁令**：所有工作区文件/搜索/补丁工具统一走 `resolve_tool_path` + 非严格沙箱特权桥回退（严格沙箱严禁放行）；严禁遍历用 `.flatten()` 吞掉 `io::Error`，不可读/不存在必显式报错或附告警；JVM `PrivilegedFileOps.write` 本地写失败时在特权桥就绪下自动回退。
   - **机械锁点**：[search.rs](../../core-rs/crates/mio-tools/src/search.rs) · [patch_git.rs](../../core-rs/crates/mio-tools/src/patch_git.rs) · [PrivilegedFileBridge.kt](../../core/workenv/src/main/java/com/mine/mio/core/workenv/env/PrivilegedFileBridge.kt) · [browser_and_workenv_contract.rs](../../core-rs/crates/mio-tools/tests/browser_and_workenv_contract.rs)
+
+---
+
+## 8. 二进制体积膨胀与运行时无界内存池防呆
+
+- **开了 `panic = "abort"` 仍残留 MB 级 `.eh_frame` + 子壳漏配 `[profile.release]` + 前端误打全量 Shiki 语法包**
+  - **同类变体**：`core-rs` 设 `panic = "abort"` 但未给 Android Rust/C 工具链关 unwind tables（导致 `libmio_ffi.so` 白背 2.16 MB `.eh_frame`）；独立子 Crate（如 `desktop/src-tauri/Cargo.toml`）漏写 `[profile.release]` 退化为默认未 strip/未 LTO 构建；`@streamdown/code` 默认拉入 Shiki 全量 242 语言 + 65 主题 + 未使用 `shiki/wasm`（净增 ~6.8 MB）；功能迁至新引擎后遗留旧沙箱死代码与空挂依赖（如 `sandbox.rs` / `JsSandboxBackend` / 空 `Cargo.toml` 依赖）误导排查。
+  - **硬禁令**：Android Release 构筑必须带 `-C force-unwind-tables=no` + C `-Oz -fno-asynchronous-unwind-tables -fno-unwind-tables` 并启用 `opt-level = "z"` + `lto = "fat"`；每个独立 Rust 发布入口均须显式配置 `[profile.release]`；前端高亮构建期必须经 `mioSlimShikiPlugin` 裁剪语言/主题并剔除未用 WASM；替换旧引擎时必须同批删除旧接口链与空依赖。
+  - **机械锁点**：[core-rs/Cargo.toml](../../core-rs/Cargo.toml) · [build-android-so.ps1](../../core-rs/scripts/build-android-so.ps1) · [desktop/src-tauri/Cargo.toml](../../desktop/src-tauri/Cargo.toml) · [shikiSlim.test.ts](../../desktop/tests/shikiSlim.test.ts)
+
+- **常驻 `HashMap` / Actor / Isolate / 向量查询只进不出、无空闲淘汰或全表进内存**
+  - **同类变体**：`AgentKernel.runs` / `SubagentManager.snapshots` / `CreationService.tasks` / `CreationProfileStore.comfy_jobs` 只插不删；`SessionActor` 仅删会话才关、永不空闲卸载；`QuickJsPluginRuntime.isolates` 单隔离区虽有 64 MiB 堆限但无池上限与空闲 TTL；知识库向量搜索把全表 `(doc_id, text, embedding)` 整批读进内存再截断 Top-K。
+  - **硬禁令**：凡长驻内存表/对象池必须自带**终态上限或 LRU + 空闲 TTL**（淘汰活跃项前须持锁核验 `strong_count` / `try_lock` 保证零竞态）；向量检索严禁全表物化文本与 `Vec<f32>`，一律走借用 BLOB 切片零分配流式 Top-K；Android `onTrimMemory` 必经 JNI 转发 `shrink_memory` 收缩 SQLite 页缓存并驱逐空闲 Isolate。
+  - **机械锁点**：[actor.rs](../../core-rs/crates/mio-kernel/src/actor.rs) · [quickjs_engine.rs](../../core-rs/crates/mio-plugin/src/quickjs_engine.rs) · [subagent.rs](../../core-rs/crates/mio-kernel/src/subagent.rs) · [knowledge_db.rs](../../core-rs/crates/mio-knowledge/src/knowledge_db.rs) · [MioApp.kt](../../app/src/main/java/com/mine/mio/MioApp.kt)

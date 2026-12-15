@@ -170,6 +170,7 @@ impl AgentKernel {
         self.tool_reveal.clear_session(session_id);
         self.context_views.clear_session(session_id);
         self.goals.clear_session(session_id);
+        crate::actor::remove_runs_for_session(&self.runs, session_id);
     }
 
     pub async fn submit_card(&self, session_id: &str, text: &str) -> Result<(), String> {
@@ -427,6 +428,7 @@ impl AgentKernel {
             self.retry_config.clone(),
             self.events_tx.clone(),
             self.runs.clone(),
+            std::sync::Arc::downgrade(&self.sessions),
             self.tools.clone(),
             self.tool_reveal.clone(),
             self.context_views.clone(),

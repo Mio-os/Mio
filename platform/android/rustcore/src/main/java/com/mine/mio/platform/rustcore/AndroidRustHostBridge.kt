@@ -7,8 +7,6 @@ import com.mine.mio.core.device.DeviceBackend
 import com.mine.mio.core.device.DeviceOpResult
 import com.mine.mio.core.domain.repository.LinuxEnvRepository
 import com.mine.mio.core.model.WorkEnvCapability
-import com.mine.mio.core.plugin.PluginJsEngine
-import java.io.File
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -26,18 +24,17 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 /**
- * Android 宿主 5 大原生插头统一回调桥（供 Rust `mio-platform-android` 经 JNI 反向调用）：
+ * Android 宿主原生插头统一回调桥（供 Rust `mio-platform-android` 经 JNI 反向调用）：
  * 1. `keystore`：Android Keystore hardware-backed AES-256-GCM 密钥保护；
  * 2. `browser`：`platform/android/browser` 多标签 WebView；
  * 3. `device`：`platform/android/mobile` 无障碍 / Shizuku / VirtualDisplay；
- * 4. `sandbox`：`platform/android/plugin-android` Jetpack 独立进程 V8；
- * 5. `workenv`：PRoot / 宿主机能力探测。
+ * 4. `workenv` / `linux_env` / `host_fs` / `media` / `webgrab` / `system`：PRoot / 宿主机能力与唤醒。
+ * （插件 JS 统一由 Rust 核内嵌 QuickJS 运行，无需回调宿主机 V8。）
  */
 @Keep
 class AndroidRustHostBridge(
     private val browserProvider: () -> BrowserBackend? = { null },
     private val deviceProvider: () -> DeviceBackend? = { null },
-    private val sandboxProvider: () -> PluginJsEngine? = { null },
     private val workenvCapsProvider: () -> List<String> = { emptyList() },
     private val prootLaunchSpecProvider: ((ProotLaunchRequest) -> ProotLaunchSpecResult)? = null,
     private val privilegedExecProvider: (suspend (PrivilegedExecRequest) -> PrivilegedExecResult)? = null,
@@ -66,7 +63,6 @@ class AndroidRustHostBridge(
             "keystore" -> handleKeystore(op, payload)
             "browser" -> runBlocking { AndroidBrowserHostBridge.handleBrowser(op, payload, browserProvider) }
             "device" -> runBlocking { handleDevice(op, payload) }
-            "sandbox" -> runBlocking { handleSandbox(op, payload) }
             "workenv" -> runBlocking { handleWorkenv(op, payload) }
             "linux_env" -> runBlocking {
                 AndroidLinuxEnvBridge.handleLinuxEnv(op, payload, linuxEnvProvider, rootfsDirProvider)
@@ -263,32 +259,6 @@ class AndroidRustHostBridge(
             }
             else -> error("未知 device 操作：$op")
         }
-    }
-
-    private suspend fun handleSandbox(op: String, payload: JsonObject): JsonElement {
-        if (op != "invoke") error("未知 sandbox 操作：$op")
-        val engine = sandboxProvider() ?: error("Android Jetpack V8 沙箱引擎未注入")
-        val pluginDir = File(payload.str("pluginDir"))
-        val entryRel = payload.str("entryRel")
-        val handler = payload.str("handler")
-        val scriptFile = File(pluginDir, entryRel)
-        if (!scriptFile.isFile) error("插件入口脚本不存在：${scriptFile.absolutePath}")
-        val script = scriptFile.readText(Charsets.UTF_8)
-        val argsJson = payload["args"]?.toString() ?: "{}"
-        val configJson = payload["config"]?.toString() ?: "{}"
-        val entryExpr = "(async () => { const fn = globalThis[${JsonPrimitive(handler)}]; " +
-            "if (typeof fn !== 'function') throw new Error('missing handler ' + ${JsonPrimitive(handler)}); " +
-            "const r = await fn($argsJson, { config: $configJson }); " +
-            "return typeof r === 'string' ? r : JSON.stringify(r ?? ''); })()"
-        val out = engine.execute(
-            script = script,
-            scriptName = entryRel,
-            bridges = emptyMap(),
-            preamble = null,
-            entryExpression = entryExpr,
-            timeoutMs = 30_000L,
-        )
-        return JsonPrimitive(out.orEmpty())
     }
 
     private suspend fun handleWorkenv(op: String, payload: JsonObject): JsonElement = when (op) {

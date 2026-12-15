@@ -14,7 +14,6 @@ import com.mine.mio.core.mobile.AndroidDeviceBackend
 import com.mine.mio.core.mobile.di.mobileModule
 import com.mine.mio.core.mobile.tool.mobileTools
 import com.mine.mio.core.model.HostPlatform
-import com.mine.mio.core.plugin.PluginJsEngine
 import com.mine.mio.platform.rustcore.AndroidRustHostBridge
 import com.mine.mio.platform.rustcore.RustEmbeddedRuntime
 import com.mine.mio.core.tools.android.toolAndroidModule
@@ -89,7 +88,7 @@ val appModule = module {
     viewModel { VideoProfilesViewModel(repository = get<MioApi>().media.videoProfiles) }
     // Android WebView 浏览器会话（工具面经 platformTools 接入）
     single { BrowserSession() }
-    // Android 原生内嵌 Rust 内核运行时与 5 大平台插头回调桥
+    // Android 原生内嵌 Rust 内核运行时与宿主平台插头回调桥
     single { RustEmbeddedRuntime() }
     single {
         val ctx = androidContext()
@@ -106,7 +105,6 @@ val appModule = module {
                     virtualDisplay = koin.getOrNull(),
                 )
             },
-            sandboxProvider = { koin.getOrNull<PluginJsEngine>() },
             workenvCapsProvider = {
                 com.mine.mio.server.AndroidProotSandboxResolver.workenvCapabilities(
                     engine = koin.get(),

@@ -58,9 +58,8 @@ pub use mcp::{
 pub use patch_git::{apply_unified_patch_atomic, export_workspace_zip, WorkEnvApplyPatchTool};
 pub use platform::{
     BrowserBackend, BrowserScreenshotCapture, BrowserSessionStatus, BrowserTabInfo, HostFsBackend,
-    HostMediaCodecBackend, JsSandboxBackend, LinuxEnvBackend, PlatformAdapters,
-    PrivilegedDirEntry, PrivilegedFileBackend, VideoInspection, WakeupSchedulerBackend,
-    WebGrabBackend,
+    HostMediaCodecBackend, LinuxEnvBackend, PlatformAdapters, PrivilegedDirEntry,
+    PrivilegedFileBackend, VideoInspection, WakeupSchedulerBackend, WebGrabBackend,
 };
 pub use process::{ProcessManager, ProcessStatus, WorkEnvProcessTool, WorkEnvShellTool};
 pub use registry::{
@@ -94,23 +93,6 @@ pub use workspace::{WorkspaceStore, DEFAULT_WORKSPACE_ID};
 use std::sync::Arc;
 
 pub const CRATE_NAME: &str = "mio-tools";
-
-/// 构建内置全套核心工具注册表（文件八件套 + 高速检索 + 终端进程 + 待办 + 提问）。
-pub fn build_default_registry(
-    processes: Arc<ProcessManager>,
-    interactions: Arc<InteractionHub>,
-) -> ToolRegistry {
-    build_default_registry_with_observer(processes, interactions, None)
-}
-
-/// 构建内置全套核心工具注册表并绑定全局出站 HTTP 线抓包观察器。
-pub fn build_default_registry_with_observer(
-    processes: Arc<ProcessManager>,
-    interactions: Arc<InteractionHub>,
-    observer: Option<mio_llm::WireLogObserver>,
-) -> ToolRegistry {
-    build_default_registry_with_platform(processes, interactions, observer, None)
-}
 
 /// 构建内置全套核心工具注册表并绑定出站抓包观察器与可选宿主机 WebView 网页抓取后端。
 pub fn build_default_registry_with_platform(

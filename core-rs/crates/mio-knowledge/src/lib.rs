@@ -6,7 +6,9 @@ pub mod memory_db;
 pub mod memory_format;
 pub mod tools;
 
-pub use chunker::{chunk_text, cosine_similarity, decode_embedding, encode_embedding};
+pub use chunker::{
+    chunk_text, cosine_similarity, cosine_similarity_le_bytes, decode_embedding, encode_embedding,
+};
 pub use knowledge_db::{KnowledgeError, KnowledgeStore};
 pub use memory_db::MemoryStore;
 pub use memory_format::{compose_memory_content, parse_memory_frontmatter};
@@ -235,5 +237,58 @@ mod tests {
         }
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn streaming_top_k_vector_search_matches_exact_ranking_and_rejects_bad_blobs() {
+        // 1. 零分配字节余弦正反例：合法维度与 decode_embedding 路径完全一致，畸形长度/错维返 None
+        let q = [1.0f32, 0.0, 0.0];
+        let good = encode_embedding(&[0.8, 0.6, 0.0]);
+        let sim_bytes = cosine_similarity_le_bytes(&q, &good).expect("valid blob");
+        let sim_vec = cosine_similarity(&q, &decode_embedding(&good).unwrap());
+        assert!((sim_bytes - sim_vec).abs() < 1e-6);
+        assert!(cosine_similarity_le_bytes(&q, &[1, 2, 3]).is_none(), "非 4 字节对齐畸形 BLOB 必须拒绝");
+        assert!(cosine_similarity_le_bytes(&q, &encode_embedding(&[1.0, 0.0])).is_none(), "维度不匹配必须拒绝");
+
+        // 2. 60 段向量流式 Top-K（top_k=3）：最高分 Top 3 必须精准入围且排序无误
+        let store = KnowledgeStore::open_in_memory().unwrap();
+        let kb = KnowledgeBase {
+            id: "kb-stream".into(),
+            name: "Stream TopK".into(),
+            embedding_model_id: "m1".into(),
+            rerank_model_id: String::new(),
+            top_k: 3,
+            threshold: 0.1,
+            dimensions: Some(2),
+            created_at: 1,
+        };
+        store.upsert_base(&kb).unwrap();
+        for i in 0..60 {
+            let angle = (i as f32) * 0.025; // i=0 夹角 0 (cos=1.0) 最优，依次递减
+            let emb = vec![angle.cos(), angle.sin()];
+            let text = format!("unique_chunk_{i:02} body payload");
+            let embedder = |chunks: &[String]| -> Vec<Vec<f32>> {
+                vec![emb.clone(); chunks.len()]
+            };
+            store
+                .import_document_with_embeddings(
+                    "kb-stream",
+                    &format!("d{i}.txt"),
+                    "text/plain",
+                    text.as_bytes(),
+                    Some(("m1", &embedder)),
+                )
+                .unwrap();
+        }
+        let res = store.search("kb-stream", "unmatched_lexical_token", Some(&[1.0, 0.0])).unwrap();
+        assert_eq!(res.candidate_count, 60);
+        assert_eq!(res.hits.len(), 3);
+        assert!(res.hits[0].text.contains("unique_chunk_00"));
+        assert!(res.hits[1].text.contains("unique_chunk_01"));
+        assert!(res.hits[2].text.contains("unique_chunk_02"));
+        assert!(res.hits[0].score >= res.hits[1].score && res.hits[1].score >= res.hits[2].score);
+        // shrink_memory 可重复安全调用
+        store.shrink_memory();
+        MemoryStore::open_in_memory().unwrap().shrink_memory();
     }
 }

@@ -1,7 +1,7 @@
 //! Windows / macOS / Linux 桌面与服务端平台私有插头包。
 //!
 //! 职责边界：
-//! - 向公共真核 `mio-kernel` 注入本平台专属适配器（Node `--permission` JS 沙箱、本机 Chrome/Edge CDP 浏览器等）；
+//! - 向公共真核 `mio-kernel` 注入本平台专属适配器（本机 Chrome/Edge CDP 浏览器、OS 级执行沙箱、Windows UIA/DPAPI 等）；
 //! - 公共核绝不反向依赖本 Crate，确保 Android / iOS 等其它宿主可无痛替换为各自的平台插头。
 
 pub mod cdp_browser;
@@ -18,40 +18,9 @@ pub use unix_sandbox::{
     MacOsSeatbeltSandboxExecutor,
 };
 
-use async_trait::async_trait;
-use mio_plugin::NodeJsSandbox;
-use mio_tools::{
-    BrowserBackend, DeviceBackend, JsSandboxBackend, PlatformAdapters, SandboxExecutor,
-};
-use serde_json::{Map, Value};
+use mio_tools::{BrowserBackend, DeviceBackend, PlatformAdapters, SandboxExecutor};
 use std::path::Path;
 use std::sync::Arc;
-
-/// 桌面端 Node `--permission` JS 沙箱插座实现。
-#[derive(Default)]
-pub struct DesktopNodeJsSandbox {
-    inner: NodeJsSandbox,
-}
-
-#[async_trait]
-impl JsSandboxBackend for DesktopNodeJsSandbox {
-    fn engine_name(&self) -> &str {
-        "node-permission"
-    }
-
-    async fn invoke_handler(
-        &self,
-        plugin_dir: &Path,
-        entry_rel: &str,
-        handler: &str,
-        args: &Map<String, Value>,
-        config: &Value,
-    ) -> Result<String, String> {
-        self.inner
-            .invoke_handler(plugin_dir, entry_rel, handler, args, config)
-            .await
-    }
-}
 
 fn default_device_backend() -> Option<Arc<dyn DeviceBackend>> {
     #[cfg(target_os = "windows")]
@@ -117,7 +86,6 @@ pub fn desktop_adapters_with_data_dir(data_dir: &Path) -> PlatformAdapters {
         platform_name: format!("desktop-{}", std::env::consts::OS),
         browser,
         device: default_device_backend(),
-        js_sandbox: Some(Arc::new(DesktopNodeJsSandbox::default())),
         sandbox_executor: default_sandbox_executor(),
         linux_env: None,
         host_fs: None,
@@ -137,7 +105,6 @@ pub fn desktop_adapters() -> PlatformAdapters {
         platform_name: format!("desktop-{}", std::env::consts::OS),
         browser,
         device: default_device_backend(),
-        js_sandbox: Some(Arc::new(DesktopNodeJsSandbox::default())),
         sandbox_executor: default_sandbox_executor(),
         linux_env: None,
         host_fs: None,
@@ -151,7 +118,6 @@ pub fn desktop_adapters_with_cdp_url(debug_base_url: impl Into<String>) -> Platf
         platform_name: format!("desktop-{}", std::env::consts::OS),
         browser: Some(Arc::new(CdpBrowserBackend::with_debug_url(debug_base_url))),
         device: default_device_backend(),
-        js_sandbox: Some(Arc::new(DesktopNodeJsSandbox::default())),
         sandbox_executor: default_sandbox_executor(),
         linux_env: None,
         host_fs: None,
@@ -164,12 +130,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn desktop_adapters_provides_node_js_sandbox() {
+    fn desktop_adapters_provides_platform_name_and_os_sandbox() {
         let adapters = desktop_adapters();
         assert!(adapters.platform_name.starts_with("desktop-"));
-        assert_eq!(
-            adapters.js_sandbox.as_ref().unwrap().engine_name(),
-            "node-permission"
-        );
+        assert!(adapters.sandbox_executor.is_some());
     }
 }

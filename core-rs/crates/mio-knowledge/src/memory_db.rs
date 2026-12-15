@@ -71,6 +71,13 @@ impl MemoryStore {
             .map_err(|e| KnowledgeError::Join(e.to_string()))?
     }
 
+    /// 主动释放 SQLite 页缓存（供 Android `onTrimMemory` 与低内存压力下调用）。
+    pub fn shrink_memory(&self) {
+        if let Ok(conn) = self.conn.lock() {
+            let _ = conn.execute_batch("PRAGMA shrink_memory;");
+        }
+    }
+
     pub fn get_files(&self, scope: &MemoryScope) -> Result<Vec<MemoryFile>, KnowledgeError> {
         let norm = scope.normalized();
         let conn = self.conn.lock().expect("memory db lock poisoned");

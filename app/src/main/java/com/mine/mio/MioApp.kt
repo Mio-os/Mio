@@ -318,6 +318,13 @@ class MioApp : Application() {
             runCatching {
                 GlobalContext.getOrNull()?.getOrNull<com.mine.mio.core.browser.BrowserSession>()?.closeIfIdle()
             }
+            val aggressive = level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
+            appScope.launch(Dispatchers.IO) {
+                runCatching {
+                    GlobalContext.getOrNull()?.getOrNull<com.mine.mio.platform.rustcore.RustEmbeddedRuntime>()
+                        ?.trimMemory(aggressive)
+                }
+            }
         }
     }
 

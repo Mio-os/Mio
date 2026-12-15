@@ -118,6 +118,13 @@ impl MioDb {
         &self.cipher
     }
 
+    /// 主动释放 SQLite 页缓存（供 Android `onTrimMemory` 与内存压力回收调用）。
+    pub fn shrink_memory(&self) {
+        if let Ok(conn) = self.conn.lock() {
+            let _ = conn.execute_batch("PRAGMA shrink_memory;");
+        }
+    }
+
     pub fn path(&self) -> &Path {
         &self.path
     }

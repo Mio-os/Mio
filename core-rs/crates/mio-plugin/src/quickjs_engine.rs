@@ -9,8 +9,6 @@ use crate::host_bridge::{
 };
 use crate::preamble::MIO_JS_PREAMBLE;
 use crate::web_polyfills::WEB_API_POLYFILLS;
-use async_trait::async_trait;
-use mio_tools::JsSandboxBackend;
 use rquickjs::function::Async as JsAsync;
 use rquickjs::{AsyncContext, AsyncRuntime, Function, Promise};
 use serde_json::{json, Map, Value};
@@ -27,6 +25,10 @@ pub const DEFAULT_MEMORY_LIMIT_BYTES: usize = 64 * 1024 * 1024;
 pub const DEFAULT_STACK_LIMIT_BYTES: usize = 256 * 1024;
 pub const DEFAULT_TIMEOUT_MS: u64 = 35_000;
 pub const MAX_TIMEOUT_MS: u64 = 300_000;
+/// 内存中最多热驻留的 QuickJS Isolate 数（超出按 LRU 淘汰最久未用的空闲实例，防止多插件叠加吃光手机 RAM）。
+pub const DEFAULT_MAX_CACHED_ISOLATES: usize = 6;
+/// 空闲 Isolate 自动回收超时（默认 5 分钟；下次调用时按指纹毫秒级重建）。
+pub const DEFAULT_IDLE_ISOLATE_TTL: Duration = Duration::from_secs(300);
 
 /// 单次插件函数调用选项。
 #[derive(Clone)]
@@ -54,6 +56,8 @@ struct CachedIsolate {
     runtime: AsyncRuntime,
     context: AsyncContext,
     created_at: Instant,
+    /// 最近使用时间（相对 `QuickJsPluginRuntime::epoch` 的单调毫秒数），用于 LRU + 空闲 TTL 驱逐。
+    last_used_ms: AtomicU64,
     /// 相对 `created_at` 的截止毫秒数（`u64::MAX` 表示无截止）；由 QuickJS 字节码循环直接检查，零线程依赖、永不饿死。
     deadline_rel_ms: Arc<AtomicU64>,
     abort_flag: Arc<AtomicBool>,
@@ -66,8 +70,11 @@ struct CachedIsolate {
 pub struct QuickJsPluginRuntime {
     isolates: Arc<Mutex<HashMap<String, Arc<CachedIsolate>>>>,
     dispatcher: Arc<Mutex<Arc<dyn PluginHostDispatcher>>>,
+    epoch: Instant,
     memory_limit: usize,
     stack_limit: usize,
+    max_isolates: usize,
+    idle_ttl: Duration,
 }
 
 impl QuickJsPluginRuntime {
@@ -75,8 +82,11 @@ impl QuickJsPluginRuntime {
         Self {
             isolates: Arc::new(Mutex::new(HashMap::new())),
             dispatcher: Arc::new(Mutex::new(dispatcher)),
+            epoch: Instant::now(),
             memory_limit: DEFAULT_MEMORY_LIMIT_BYTES,
             stack_limit: DEFAULT_STACK_LIMIT_BYTES,
+            max_isolates: DEFAULT_MAX_CACHED_ISOLATES,
+            idle_ttl: DEFAULT_IDLE_ISOLATE_TTL,
         }
     }
 
@@ -87,6 +97,72 @@ impl QuickJsPluginRuntime {
     pub fn with_memory_limit(mut self, bytes: usize) -> Self {
         self.memory_limit = bytes;
         self
+    }
+
+    pub fn with_max_isolates(mut self, max_isolates: usize) -> Self {
+        self.max_isolates = max_isolates.max(1);
+        self
+    }
+
+    pub fn with_idle_ttl(mut self, ttl: Duration) -> Self {
+        self.idle_ttl = ttl;
+        self
+    }
+
+    fn now_rel_ms(&self) -> u64 {
+        self.epoch.elapsed().as_millis() as u64
+    }
+
+    pub fn cached_isolate_count(&self) -> usize {
+        self.isolates.lock().map(|g| g.len()).unwrap_or(0)
+    }
+
+    /// 驱逐全部超过 `idle_ttl` 且当前未在执行中的空闲 Isolate，返回回收个数。
+    pub fn evict_idle(&self) -> usize {
+        let ttl_ms = self.idle_ttl.as_millis() as u64;
+        if ttl_ms == 0 {
+            return 0;
+        }
+        let now_ms = self.now_rel_ms();
+        let Ok(mut guard) = self.isolates.lock() else {
+            return 0;
+        };
+        let stale_keys: Vec<String> = guard
+            .iter()
+            .filter(|(_, iso)| {
+                let last = iso.last_used_ms.load(Ordering::Relaxed);
+                now_ms.saturating_sub(last) >= ttl_ms && iso.exec_lock.try_lock().is_ok()
+            })
+            .map(|(k, _)| k.clone())
+            .collect();
+        let mut evicted = 0;
+        for key in stale_keys {
+            if let Some(old) = guard.remove(&key) {
+                old.abort_flag.store(true, Ordering::Relaxed);
+                evicted += 1;
+            }
+        }
+        evicted
+    }
+
+    /// 内存紧迫压力下（如 Android `onTrimMemory`）立即驱逐全部当前未在执行的空闲 Isolate，返回回收个数。
+    pub fn evict_all_idle(&self) -> usize {
+        let Ok(mut guard) = self.isolates.lock() else {
+            return 0;
+        };
+        let idle_keys: Vec<String> = guard
+            .iter()
+            .filter(|(_, iso)| iso.exec_lock.try_lock().is_ok())
+            .map(|(k, _)| k.clone())
+            .collect();
+        let mut evicted = 0;
+        for key in idle_keys {
+            if let Some(old) = guard.remove(&key) {
+                old.abort_flag.store(true, Ordering::Relaxed);
+                evicted += 1;
+            }
+        }
+        evicted
     }
 
     /// 启动后可热替换完整宿主分发器（例如 `AgentKernel` 完成自举后注入全量领域桥）。
@@ -127,12 +203,15 @@ impl QuickJsPluginRuntime {
         script: &str,
         permissions: &[String],
     ) -> Result<Arc<CachedIsolate>, String> {
+        let _ = self.evict_idle();
         let granted = granted_bridge_names(permissions);
         let fp = compute_fingerprint(script, &granted);
+        let now_ms = self.now_rel_ms();
 
         if let Ok(guard) = self.isolates.lock() {
             if let Some(existing) = guard.get(plugin_id) {
                 if existing.fingerprint == fp && !existing.abort_flag.load(Ordering::Relaxed) {
+                    existing.last_used_ms.store(now_ms, Ordering::Relaxed);
                     return Ok(Arc::clone(existing));
                 }
             }
@@ -143,6 +222,19 @@ impl QuickJsPluginRuntime {
             .await?;
         let arc = Arc::new(created);
         if let Ok(mut guard) = self.isolates.lock() {
+            while guard.len() >= self.max_isolates && !guard.contains_key(plugin_id) {
+                let lru_key = guard
+                    .iter()
+                    .filter(|(k, iso)| k.as_str() != plugin_id && iso.exec_lock.try_lock().is_ok())
+                    .min_by_key(|(_, iso)| iso.last_used_ms.load(Ordering::Relaxed))
+                    .map(|(k, _)| k.clone());
+                let Some(key) = lru_key else {
+                    break;
+                };
+                if let Some(old) = guard.remove(&key) {
+                    old.abort_flag.store(true, Ordering::Relaxed);
+                }
+            }
             guard.insert(plugin_id.to_string(), Arc::clone(&arc));
         }
         Ok(arc)
@@ -265,6 +357,7 @@ globalThis.__mio_builtin_globals = __mio_builtin_globals;
             runtime,
             context,
             created_at,
+            last_used_ms: AtomicU64::new(self.now_rel_ms()),
             deadline_rel_ms,
             abort_flag,
             exec_lock: AsyncMutex::new(()),
@@ -405,6 +498,9 @@ globalThis.__mio_builtin_globals = __mio_builtin_globals;
         watchdog.abort();
         let hit_deadline = (isolate.created_at.elapsed().as_millis() as u64) >= call_deadline_rel;
         isolate.deadline_rel_ms.store(u64::MAX, Ordering::Relaxed);
+        isolate
+            .last_used_ms
+            .store(self.now_rel_ms(), Ordering::Relaxed);
 
         if cancelled.load(Ordering::Relaxed) {
             drop(_serial_guard);
@@ -450,36 +546,6 @@ globalThis.__mio_builtin_globals = __mio_builtin_globals;
             Err(err)
         }
     }
-}
-
-#[async_trait]
-impl JsSandboxBackend for QuickJsPluginRuntime {
-    fn engine_name(&self) -> &str {
-        "quickjs-embedded"
-    }
-
-    async fn invoke_handler(
-        &self,
-        plugin_dir: &Path,
-        entry_rel: &str,
-        handler: &str,
-        args: &Map<String, Value>,
-        config: &Value,
-    ) -> Result<String, String> {
-        let plugin_id = plugin_dir
-            .file_name()
-            .and_then(|s| s.to_str())
-            .unwrap_or("plugin")
-            .to_string();
-        let perms = read_manifest_permissions(plugin_dir);
-        let opts = PluginInvokeOptions::basic(plugin_id, perms);
-        self.invoke_handler_with_options(plugin_dir, entry_rel, handler, args, config, &opts)
-            .await
-    }
-}
-
-fn read_manifest_permissions(plugin_dir: &Path) -> Vec<String> {
-    crate::agent_plugin::read_extension_permissions(plugin_dir)
 }
 
 fn is_forbidden_handler_name(name: &str) -> bool {
@@ -537,4 +603,47 @@ fn format_js_error(ctx: &rquickjs::Ctx<'_>, prefix: &str, err: rquickjs::Error) 
         }
     }
     format!("{prefix}：{err}")
+}
+
+#[cfg(test)]
+mod pool_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn lru_cap_and_idle_ttl_evict_isolates_and_rebuild_cleanly() {
+        let dir = std::env::temp_dir().join(format!("mio-qjs-pool-{}", uuid::Uuid::new_v4()));
+        let rt = QuickJsPluginRuntime::standalone(&dir)
+            .with_max_isolates(2)
+            .with_idle_ttl(Duration::from_millis(40));
+        let script = r#"module.exports = { ping: (args) => "pong:" + (args.id || "") };"#;
+
+        for id in ["p1", "p2", "p3"] {
+            let mut args = Map::new();
+            args.insert("id".into(), json!(id));
+            let out = rt
+                .invoke_script_handler(script, "ping", &args, &json!({}), &PluginInvokeOptions::basic(id, vec![]))
+                .await
+                .unwrap();
+            assert_eq!(out, format!("pong:{id}"));
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert_eq!(rt.cached_isolate_count(), 2, "超过 max_isolates=2 必须按 LRU 淘汰最旧 Isolate");
+
+        // 1. 超过 idle_ttl 后调用 evict_idle 必须释放全部空闲 Isolate
+        tokio::time::sleep(Duration::from_millis(55)).await;
+        let evicted = rt.evict_idle();
+        assert_eq!(evicted, 2);
+        assert_eq!(rt.cached_isolate_count(), 0);
+
+        // 2. 驱逐后再次调用同一插件应透明重建并正确返回
+        let mut args = Map::new();
+        args.insert("id".into(), json!("p1-reborn"));
+        let out = rt
+            .invoke_script_handler(script, "ping", &args, &json!({}), &PluginInvokeOptions::basic("p1", vec![]))
+            .await
+            .unwrap();
+        assert_eq!(out, "pong:p1-reborn");
+        assert_eq!(rt.cached_isolate_count(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

@@ -4,6 +4,12 @@ import path from "node:path";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import {
+  filterShikiInfoArray,
+  SHIKI_ALLOWED_LANGS,
+  SHIKI_ALLOWED_THEMES,
+  stripUnusedOnigurumaWasm,
+} from "./src/shared/render/shikiSlim";
 
 const host = process.env.TAURI_DEV_HOST;
 const PROXY_PREFIX = "/__mio_proxy";
@@ -90,8 +96,35 @@ function mioDevProxyPlugin(): Plugin {
   };
 }
 
+/**
+ * 构建期裁剪 `@streamdown/code` 间接引入的 Shiki 全量语法包（242 → 48 种常用语言）、65 套主题（→ 2 套）与未使用 WASM。
+ */
+function mioSlimShikiPlugin(): Plugin {
+  return {
+    name: "mio-slim-shiki",
+    enforce: "pre",
+    transform(code, id) {
+      const norm = id.replace(/\\/g, "/");
+      if (!norm.includes("/shiki/dist/")) return null;
+      if (/\/shiki\/dist\/themes\.mjs$/.test(norm)) {
+        const next = filterShikiInfoArray(code, "bundledThemesInfo", SHIKI_ALLOWED_THEMES);
+        return next === code ? null : { code: next, map: null };
+      }
+      if (/\/shiki\/dist\/langs-bundle-full[^/]*\.mjs$/.test(norm)) {
+        const next = filterShikiInfoArray(code, "bundledLanguagesInfo", SHIKI_ALLOWED_LANGS);
+        return next === code ? null : { code: next, map: null };
+      }
+      if (/\/shiki\/dist\/bundle-full\.mjs$/.test(norm)) {
+        const next = stripUnusedOnigurumaWasm(code);
+        return next === code ? null : { code: next, map: null };
+      }
+      return null;
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), mioDevProxyPlugin()],
+  plugins: [react(), tailwindcss(), mioDevProxyPlugin(), mioSlimShikiPlugin()],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

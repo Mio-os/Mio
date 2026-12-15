@@ -2,7 +2,7 @@
 //!
 //! 宿主机只需调用 `EmbeddedMioServer::start(...)`（或 Android JNI `MioRustNative.nativeStartServer`），
 //! 即可在同进程内拉起完整 Mio Rust 内核并绑定 `host:port`（默认 `127.0.0.1:0`），同时在 Android 端经
-//! `mio-platform-android` 反向回调 Keystore / WebView / Device / Jetpack V8 / PRoot 五大平台插头。
+//! `mio-platform-android` 反向回调 Keystore / WebView / Device / PRoot / 宿主媒体与唤醒等平台插头。
 
 #[cfg(target_os = "android")]
 mod android_jni;
@@ -170,6 +170,13 @@ impl EmbeddedMioServer {
             shutdown_tx: Some(shutdown_tx),
             runtime: Some(rt),
         })
+    }
+
+    /// 响应宿主机低内存信号，收缩 SQLite 页缓存并驱逐空闲 QuickJS 插件 Isolate。
+    pub fn trim_memory(&self, aggressive: bool) {
+        if let Some(kernel) = &self.kernel {
+            kernel.shrink_memory(aggressive);
+        }
     }
 
     /// 优雅关闭内嵌服务并释放运行时线程。

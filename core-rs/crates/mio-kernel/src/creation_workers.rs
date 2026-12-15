@@ -486,6 +486,7 @@ fn update_video_state(
                 t.height = height;
             }
         }
+        prune_video_history(&mut g, MAX_TERMINAL_CREATION_HISTORY);
     }
     let _ = deps.db.update_video_task_progress(
         task_id,
@@ -652,6 +653,7 @@ fn update_comfy_job(
                 j.image = Some(img);
             }
         }
+        prune_comfy_jobs_only(&mut g, MAX_TERMINAL_CREATION_HISTORY);
         g.clone()
     };
     let path = deps.root.join("comfy_jobs.json");
@@ -719,5 +721,87 @@ pub fn save_comfy_meta(path: &Path, map: &HashMap<String, (String, String, Strin
     }
     if let Ok(text) = serde_json::to_string_pretty(map) {
         let _ = fs::write(path, text);
+    }
+}
+
+/// ComfyUI / 视频生成历史记录在内存中的终态上限（活跃任务永不裁剪）。
+pub(crate) const MAX_TERMINAL_CREATION_HISTORY: usize = 200;
+
+fn is_active_comfy_state(state: &str) -> bool {
+    let s = state.trim();
+    s == "生成中" || s.eq_ignore_ascii_case("RUNNING") || s.eq_ignore_ascii_case("QUEUED")
+}
+
+fn is_active_video_phase(phase: &str) -> bool {
+    matches!(
+        phase.trim().to_ascii_uppercase().as_str(),
+        "QUEUED" | "RUNNING" | "PAUSED"
+    )
+}
+
+pub(crate) fn prune_comfy_jobs_only(jobs: &mut Vec<ComfyImageJobDto>, max_terminal: usize) {
+    let mut terminal_seen = 0usize;
+    jobs.retain(|j| {
+        if is_active_comfy_state(&j.state) {
+            true
+        } else {
+            terminal_seen += 1;
+            terminal_seen <= max_terminal
+        }
+    });
+}
+
+pub(crate) fn prune_comfy_history(
+    jobs: &mut Vec<ComfyImageJobDto>,
+    meta: &mut HashMap<String, (String, String, String, String)>,
+    max_terminal: usize,
+) {
+    prune_comfy_jobs_only(jobs, max_terminal);
+    let live_ids: std::collections::HashSet<&str> = jobs.iter().map(|j| j.id.as_str()).collect();
+    meta.retain(|id, _| live_ids.contains(id.as_str()));
+}
+
+pub(crate) fn prune_video_history(tasks: &mut Vec<VideoTaskDto>, max_terminal: usize) {
+    let mut terminal_seen = 0usize;
+    tasks.retain(|t| {
+        if is_active_video_phase(&t.phase) {
+            true
+        } else {
+            terminal_seen += 1;
+            terminal_seen <= max_terminal
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prune_comfy_and_video_history_preserve_active_and_drop_orphaned_meta() {
+        let mut jobs = vec![
+            ComfyImageJobDto { id: "c-live".into(), owner: "o".into(), state: "生成中".into(), detail: "".into(), image: None },
+            ComfyImageJobDto { id: "c-new".into(), owner: "o".into(), state: "完成".into(), detail: "".into(), image: None },
+            ComfyImageJobDto { id: "c-old1".into(), owner: "o".into(), state: "失败".into(), detail: "".into(), image: None },
+            ComfyImageJobDto { id: "c-old2".into(), owner: "o".into(), state: "完成".into(), detail: "".into(), image: None },
+        ];
+        let mut meta = HashMap::new();
+        for j in &jobs {
+            meta.insert(j.id.clone(), ("http://x".into(), "".into(), "".into(), "".into()));
+        }
+        prune_comfy_history(&mut jobs, &mut meta, 1);
+        let ids: Vec<&str> = jobs.iter().map(|j| j.id.as_str()).collect();
+        assert_eq!(ids, vec!["c-live", "c-new"]);
+        assert!(meta.contains_key("c-live") && meta.contains_key("c-new"));
+        assert!(!meta.contains_key("c-old1") && !meta.contains_key("c-old2"));
+
+        let mut vtasks = vec![
+            VideoTaskDto { id: "v-run".into(), owner: "o".into(), prompt: "p".into(), profile_name: "p".into(), phase: "RUNNING".into(), detail: "".into(), updated: 10, duration_ms: 0, width: 0, height: 0 },
+            VideoTaskDto { id: "v-done1".into(), owner: "o".into(), prompt: "p".into(), profile_name: "p".into(), phase: "DONE".into(), detail: "".into(), updated: 9, duration_ms: 0, width: 0, height: 0 },
+            VideoTaskDto { id: "v-done2".into(), owner: "o".into(), prompt: "p".into(), profile_name: "p".into(), phase: "FAILED".into(), detail: "".into(), updated: 8, duration_ms: 0, width: 0, height: 0 },
+        ];
+        prune_video_history(&mut vtasks, 1);
+        let vids: Vec<&str> = vtasks.iter().map(|t| t.id.as_str()).collect();
+        assert_eq!(vids, vec!["v-run", "v-done1"]);
     }
 }
