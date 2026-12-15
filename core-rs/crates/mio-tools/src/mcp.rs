@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command;
 
 /// 单次 MCP 调用附加选项（OAuth Bearer 令牌与长时任务超时覆盖）。
@@ -552,10 +552,49 @@ impl McpClient {
             .args(&server.args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(Stdio::piped())
             .kill_on_drop(true)
             .spawn()
             .map_err(|e| format!("启动 MCP Stdio 进程失败：{e}"))?;
+
+        let stderr_tail = Arc::new(Mutex::new(String::new()));
+        let stderr_task = child.stderr.take().map(|mut err_pipe| {
+            let tail = Arc::clone(&stderr_tail);
+            tokio::spawn(async move {
+                let mut buf = [0u8; 1024];
+                while let Ok(n) = err_pipe.read(&mut buf).await {
+                    if n == 0 {
+                        break;
+                    }
+                    let chunk = String::from_utf8_lossy(&buf[..n]);
+                    if let Ok(mut guard) = tail.lock() {
+                        guard.push_str(&chunk);
+                        if guard.len() > 4096 {
+                            let cut = guard.len() - 4096;
+                            let safe = guard
+                                .char_indices()
+                                .find(|(i, _)| *i >= cut)
+                                .map(|(i, _)| i)
+                                .unwrap_or(guard.len());
+                            guard.drain(..safe);
+                        }
+                    }
+                }
+            })
+        });
+
+        let attach_stderr = |msg: String, tail: &Arc<Mutex<String>>| -> String {
+            let diag = tail
+                .lock()
+                .ok()
+                .map(|g| g.trim().to_string())
+                .unwrap_or_default();
+            if diag.is_empty() {
+                msg
+            } else {
+                format!("{msg}（stderr: {diag}）")
+            }
+        };
 
         let mut stdin = child
             .stdin
@@ -567,53 +606,60 @@ impl McpClient {
             .ok_or_else(|| "无法获取 MCP Stdio stdout".to_string())?;
         let mut reader = BufReader::new(stdout).lines();
 
-        // 1. MCP initialize 握手（声明 SEP-2640 io.modelcontextprotocol/skills 能力）
-        let init_req = json!({
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "initialize",
-            "params": {
-                "protocolVersion": "2025-03-26",
-                "capabilities": {
-                    "resources": {},
-                    "extensions": {
-                        mio_model::MCP_SKILLS_EXTENSION_ID: {}
-                    }
-                },
-                "clientInfo": { "name": "mio-rs", "version": "0.1.0" }
-            }
-        });
-        stdin
-            .write_all(format!("{init_req}\n").as_bytes())
-            .await
-            .map_err(|e| e.to_string())?;
-        stdin.flush().await.map_err(|e| e.to_string())?;
-        let _ = read_jsonrpc_id(&mut reader, 1, Duration::from_secs(30)).await?;
+        let step_res: Result<Value, String> = async {
+            // 1. MCP initialize 握手（声明 SEP-2640 io.modelcontextprotocol/skills 能力）
+            let init_req = json!({
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2025-03-26",
+                    "capabilities": {
+                        "resources": {},
+                        "extensions": {
+                            mio_model::MCP_SKILLS_EXTENSION_ID: {}
+                        }
+                    },
+                    "clientInfo": { "name": "mio-rs", "version": "0.1.0" }
+                }
+            });
+            stdin
+                .write_all(format!("{init_req}\n").as_bytes())
+                .await
+                .map_err(|e| e.to_string())?;
+            stdin.flush().await.map_err(|e| e.to_string())?;
+            let _ = read_jsonrpc_id(&mut reader, 1, Duration::from_secs(30)).await?;
 
-        // 2. 发送 initialized 通知
-        let notif = json!({ "jsonrpc": "2.0", "method": "notifications/initialized" });
-        stdin
-            .write_all(format!("{notif}\n").as_bytes())
-            .await
-            .map_err(|e| e.to_string())?;
+            // 2. 发送 initialized 通知
+            let notif = json!({ "jsonrpc": "2.0", "method": "notifications/initialized" });
+            stdin
+                .write_all(format!("{notif}\n").as_bytes())
+                .await
+                .map_err(|e| e.to_string())?;
 
-        // 3. 发送目标 RPC
-        let call_req = json!({
-            "jsonrpc": "2.0",
-            "id": 2,
-            "method": method,
-            "params": params,
-        });
-        stdin
-            .write_all(format!("{call_req}\n").as_bytes())
-            .await
-            .map_err(|e| e.to_string())?;
-        stdin.flush().await.map_err(|e| e.to_string())?;
+            // 3. 发送目标 RPC
+            let call_req = json!({
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": method,
+                "params": params,
+            });
+            stdin
+                .write_all(format!("{call_req}\n").as_bytes())
+                .await
+                .map_err(|e| e.to_string())?;
+            stdin.flush().await.map_err(|e| e.to_string())?;
 
-        let resp = read_jsonrpc_id(&mut reader, 2, opts.timeout.unwrap_or(Duration::from_secs(30)))
-            .await?;
+            read_jsonrpc_id(&mut reader, 2, opts.timeout.unwrap_or(Duration::from_secs(30))).await
+        }
+        .await;
+
         let _ = child.kill().await;
-        extract_rpc_result(resp)
+        if let Some(handle) = stderr_task {
+            let _ = tokio::time::timeout(Duration::from_millis(120), handle).await;
+        }
+        let resp = step_res.map_err(|e| attach_stderr(e, &stderr_tail))?;
+        extract_rpc_result(resp).map_err(|e| attach_stderr(e, &stderr_tail))
     }
 }
 
@@ -715,5 +761,50 @@ impl Tool for McpToolAdapter {
             Ok(res) => res,
             Err(e) => ToolResult::err(e),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn stdio_failure_preserves_subprocess_stderr_diagnostics() {
+        let client = McpClient::new();
+        let (cmd, args) = if cfg!(windows) {
+            (
+                "cmd".to_string(),
+                vec![
+                    "/C".to_string(),
+                    "echo MIO_STDIO_BOOM_DIAG 1>&2 & exit /B 1".to_string(),
+                ],
+            )
+        } else {
+            (
+                "sh".to_string(),
+                vec![
+                    "-c".to_string(),
+                    "echo MIO_STDIO_BOOM_DIAG >&2; exit 1".to_string(),
+                ],
+            )
+        };
+        let server = McpServer {
+            id: "s1".to_string(),
+            name: "BrokenStdio".to_string(),
+            transport: McpTransport::Stdio,
+            url: String::new(),
+            command: cmd,
+            args,
+            headers_json: String::new(),
+            enabled: true,
+        };
+        let err = client
+            .rpc_stdio(&server, "tools/list", json!({}), &McpCallOptions::default())
+            .await
+            .expect_err("broken stdio server must error");
+        assert!(
+            err.contains("MIO_STDIO_BOOM_DIAG"),
+            "expected stderr diagnostics in error, got: {err}"
+        );
     }
 }

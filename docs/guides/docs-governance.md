@@ -34,7 +34,7 @@
 ```powershell
 python tools/check_docs_and_contracts.py
 # 或
-./gradlew docGate contractGate
+./gradlew docGate contractGate hygieneGate
 ```
 
 - **`docGate` 校验**：
@@ -45,4 +45,12 @@ python tools/check_docs_and_contracts.py
 - **`contractGate` 校验**：
   1. 以 [docs/specs/contracts.json](../specs/contracts.json) 为唯一机器契约真相；
   2. 机械提取并三方逐字比对 **Rust `mio-model/src/protocol.rs`**、**Kotlin `core/server-api/.../ServerProtocol.kt` & `ServerEvents.kt`** 与 **Desktop `desktop/src/api/capabilities.ts`** 的全部 `nodeCapabilities`（19 项）、`invalidate_scopes`（32 项）、`error_codes`（6 项）与协议版本；
-  3. 任意一端私增/删/拼错一个字面量，门禁当场报错。
+  3. 机械比对 `agentLimits`（13 项跨端单源限值常量）及 `sqliteTables`（`mio.db` 19 表、`knowledge.db` 4 表、`memory.db` 3 表在 Rust DDL 与 Kotlin Room `@Entity` 间的逐表一致）；
+  4. 任意一端私增/删/拼错一个字面量或改漂移限值，门禁当场报错。
+- **`hygieneGate` 校验**（[tools/hygiene_gate.py](../../tools/hygiene_gate.py) + 桌面端第 18 项门禁 `silentCatchLeaks`）：
+  1. 禁止 Kotlin 生产代码中出现无 `.onFailure` / 无诊断日志且未声明 `// best-effort:` 的 `runCatching { ... }.onSuccess` 静默吞错；
+  2. 禁止 Kotlin 生产代码中出现无日志且无说明注释的空 `catch (e: Type) {}`；
+  3. 禁止 Rust 核心 crate（`core-rs/crates/`）使用 `.stderr(Stdio::null())` 丢弃外部子进程崩溃诊断；
+  4. 禁止桌面端 `src/api/` 与 `src/store/` 出现无原因注释的裸空 `catch {}`。
+- **真边界跨端契约互测**（零 Mock）：
+  - Android/JVM [RustServerWireContractTest.kt](../../core/remote/src/test/java/com/mine/mio/core/remote/RustServerWireContractTest.kt) 与桌面端 [sidecarWireContract.test.ts](../../desktop/tests/sidecarWireContract.test.ts) 均自动拉起本机**最新编译**的真实 `mio-server-rs`，全量验真 22+ 生产接口严格解码、空库改全局配置、显式 JSON `null` 解绑、CRUD 与标准错误信封。

@@ -2,6 +2,7 @@ package com.mine.mio.core.domain
 
 import com.mine.mio.core.domain.repository.SelectionStore
 import com.mine.mio.core.domain.repository.SessionRepository
+import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
@@ -53,7 +54,8 @@ internal class SelectionWriter(
                 applyWrite(cmd)
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Throwable) {
+            } catch (err: Throwable) {
+                MineLog.w("SelectionWriter", "选中态落盘失败 ($cmd): ${err.message}")
             }
         }
     }

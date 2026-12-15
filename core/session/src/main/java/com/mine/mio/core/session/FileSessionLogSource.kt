@@ -44,6 +44,7 @@ class FileSessionLogSource(private val root: File) : SessionLogSource {
             file.bufferedReader(Charsets.UTF_8).useLines { lines ->
                 lines.forEach { line ->
                     if (line.isBlank()) return@forEach
+                    // best-effort: 跳过单条损坏的 JSONL 日志行，不中断其余历史事件读取
                     runCatching { json.decodeFromString(SessionEvent.serializer(), line) }
                         .onSuccess { add(it) }
                 }

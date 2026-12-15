@@ -87,7 +87,8 @@ object VirtualDisplayBridgeMain {
                             old.recycle()
                         }
                     }
-                } catch (_: Throwable) {
+                } catch (err: Throwable) {
+                    System.err.println("[mio-vd] acquireLatestImage failed: ${err.message}")
                 } finally {
                     runCatching { img?.close() }
                 }
@@ -131,7 +132,8 @@ object VirtualDisplayBridgeMain {
                             else -> emitRes(JSONObject().put("ok", false).put("error", "UNKNOWN_CMD"))
                         }
                     }
-                } catch (_: Throwable) {
+                } catch (err: Throwable) {
+                    System.err.println("[mio-vd] command loop terminated: ${err.message}")
                 } finally {
                     mainHandler.post {
                         cleanup()

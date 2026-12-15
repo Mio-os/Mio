@@ -5,6 +5,10 @@
 ## [Unreleased]
 
 ### Added
+- **防细节回归工程护栏体系（单源契约 + 反静默吞错卫生门禁 + 零 Mock 跨端真载荷互测）**：
+  - **扩展 `contractGate`**：在 [docs/specs/contracts.json](docs/specs/contracts.json) 新增 `agentLimits`（13 项跨 Rust/Kotlin/Desktop 单源限值常量）与 `sqliteTables`（`mio.db` 19 表、`knowledge.db` 4 表、`memory.db` 3 表 Rust DDL ↔ Kotlin Room `@Entity` 逐表对账）；
+  - **新增 `hygieneGate`（`tools/hygiene_gate.py` + Gradle `hygieneGate` + 桌面端第 18 项 `silentCatchLeaks`）**：机械封杀 Kotlin 无 `.onFailure` 的 `runCatching.onSuccess` 吞错、空 `catch` 块、桌面 `api/`/`store/` 裸空 `catch` 及 Rust 核心 crate `.stderr(Stdio::null())`，并当场清零扫出的 13 处隐患（含补齐 `mio-tools/src/mcp.rs` MCP Stdio 4 KiB 尾部 `stderr` 诊断与 `RegexDialogs`/`LocalTools*ViewModel`/`SelectionWriter` 失败日志）；
+  - **落地真实跨语言线协议契约互测**：修复桌面端 `sidecarHarness.ts` 优先选用最新编译的 `mio-server-rs` 避免测过期包，新增 Kotlin [RustServerWireContractTest.kt](core/remote/src/test/java/com/mine/mio/core/remote/RustServerWireContractTest.kt) 与桌面端 [sidecarWireContract.test.ts](desktop/tests/sidecarWireContract.test.ts) 直连真实最新 Rust 服务端验真 22+ 生产接口、空库改全局配置、显式 JSON `null` 解绑与标准错误信封，首跑即捕获并修复 `mio-db/src/sessions_db.rs` `get_global_config` 遗留的 `50`→`55` 与缺默认沙箱三字段漂移，并同步重编 Release 16KB `libmio_ffi.so`。
 - **Agent 运行限制连根重构与 400K 三层上下文漏斗（双核共守，[docs/specs/agent-limits.md](docs/specs/agent-limits.md)）**：
   - **拔除一切非物理硬锁**：Rust 与 JVM 主循环、子代理 `agent_run` 及长期目标 `Goal.max_turns` 默认均取消硬步数/轮数上限（`None`/`0`），并在显式传可选上限撞线时撤掉工具执行纯文字**软着陆**，不再粗暴中断；
   - **统一三层上下文漏斗（400K 防腐软顶）**：
