@@ -82,3 +82,17 @@
   - **同类变体**：照搬 Linux “`kill` 完立即可开/可删 SQLite 文件”的假设；打便携包或 Android `.so` 误打入过期旧二进制或丢 16KB ELF 对齐。
   - **硬禁令**：Windows 测试停服后须 `destroyForcibly().waitFor()` + 等待句柄解锁 + 单连接 `wal_checkpoint(TRUNCATE)` 恢复；改 Rust 生产代码交付前必重编最新 `mio-server-rs` 与 16KB 对齐 Release `libmio_ffi.so`。
   - **机械锁点**：[DualCoreSqlitePingPongTest.kt](../../core/database/src/jvmTest/kotlin/com/mine/mio/core/database/DualCoreSqlitePingPongTest.kt) · [build-android-so.ps1](../../core-rs/scripts/build-android-so.ps1) · [build-portable.ps1](../../desktop/scripts/build-portable.ps1)
+
+---
+
+## 7. 跨宿主桥协议与工具暴露层防呆
+
+- **跨宿主桥漏关键分发字段（`op: "act"`）+ 双世界割裂 + 截屏误挂外部交付卡**
+  - **同类变体**：桥接 Mock 测试未断言完整协议头致真机 100% 静默丢包超时；公共工具壳绕过宿主原生隔离世界/`MotionEvent` 退化为不可信 JS 事件或撞 16KB `eval_js` 截断；`browser_open` 吞错降级掩盖 `load_failed`；只读截图工具误调 `ToolResult::with_deliverable` 把过程截图暴露为聊天底部交付文件卡；Android 误把 `std::env::temp_dir()`（`/data/local/tmp`）当可写缓存目录。
+  - **硬禁令**：桥接协议组装收口单一纯函数（`buildAndroidActCommand`）并单测断言必带 `"op": "act"`；公共核通过 `BrowserBackend` 可选原生钩子直通宿主（严禁公共核写平台分支）；截图类工具优先复用宿主 `cacheDir`、**无论是否传 `save_path` 一律禁挂 `deliverable`**，仅通过 `with_model_images` 回填视觉模型。
+  - **机械锁点**：[AndroidBrowserBridgeHelpers.kt](../../platform/android/rustcore/src/main/java/com/mine/mio/platform/rustcore/AndroidBrowserBridgeHelpers.kt) · [AndroidRustHostBridgeTest.kt](../../platform/android/rustcore/src/test/java/com/mine/mio/platform/rustcore/AndroidRustHostBridgeTest.kt) · [browser_and_workenv_contract.rs](../../core-rs/crates/mio-tools/tests/browser_and_workenv_contract.rs)
+
+- **工作区检索/补丁工具 `.flatten()` 静默吞错谎报「未找到」+ 漏接跨 UID 特权桥**
+  - **同类变体**：`workenv_files` 已接特权桥而 `workenv_grep`/`workenv_glob`/`workenv_apply_patch` 仍裸跑 `resolve_safe_path` + `std::fs`；`walker.build().flatten()` 把目录不存在或 `Permission denied` 静默吞成「未找到匹配内容」；Android FUSE/SELinux 下 Java `File.canWrite()` 返回 `true` 却拒建 `.tmp-*` 临时文件未捕获回退特权桥。
+  - **硬禁令**：所有工作区文件/搜索/补丁工具统一走 `resolve_tool_path` + 非严格沙箱特权桥回退（严格沙箱严禁放行）；严禁遍历用 `.flatten()` 吞掉 `io::Error`，不可读/不存在必显式报错或附告警；JVM `PrivilegedFileOps.write` 本地写失败时在特权桥就绪下自动回退。
+  - **机械锁点**：[search.rs](../../core-rs/crates/mio-tools/src/search.rs) · [patch_git.rs](../../core-rs/crates/mio-tools/src/patch_git.rs) · [PrivilegedFileBridge.kt](../../core/workenv/src/main/java/com/mine/mio/core/workenv/env/PrivilegedFileBridge.kt) · [browser_and_workenv_contract.rs](../../core-rs/crates/mio-tools/tests/browser_and_workenv_contract.rs)

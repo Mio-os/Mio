@@ -9,12 +9,14 @@
 //!
 //! 非 Android 宿主机同样完整编译本 crate 并运行全套 Mock 单元测试，确保协议零漂移。
 
+mod browser_bridge;
 mod device_bridge;
 mod host_fs_bridge;
 mod linux_env_bridge;
 mod sandbox_bridge;
 mod tools_bridge;
 
+pub use browser_bridge::AndroidBrowserBridge;
 pub use device_bridge::AndroidDeviceBridge;
 pub use host_fs_bridge::AndroidHostFsBridge;
 pub use linux_env_bridge::AndroidLinuxEnvBridge;
@@ -24,10 +26,7 @@ pub use tools_bridge::{AndroidMediaCodecBridge, AndroidWakeupBridge, AndroidWebG
 use async_trait::async_trait;
 use base64::Engine;
 use mio_db::KeyProtector;
-use mio_tools::{
-    BrowserBackend, BrowserSessionStatus, BrowserTabInfo, DeviceBackend, JsSandboxBackend,
-    PlatformAdapters,
-};
+use mio_tools::{DeviceBackend, JsSandboxBackend, PlatformAdapters};
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
@@ -139,271 +138,6 @@ impl KeyProtector for AndroidKeyProtector {
             "decrypt_field",
             &json!({ "stored": stored }).to_string(),
         ))
-    }
-}
-
-// ── Plug 2: Android WebView BrowserBackend ───────────────────────────────────
-
-pub struct AndroidBrowserBridge {
-    dispatcher: Arc<dyn AndroidBridgeDispatcher>,
-}
-
-impl AndroidBrowserBridge {
-    pub fn new(dispatcher: Arc<dyn AndroidBridgeDispatcher>) -> Self {
-        Self { dispatcher }
-    }
-}
-
-#[async_trait]
-impl BrowserBackend for AndroidBrowserBridge {
-    fn is_available(&self) -> bool {
-        call_bridge_sync::<bool>(self.dispatcher.as_ref(), "browser", "available", "{}")
-            .unwrap_or(false)
-    }
-
-    fn backend_name(&self) -> &str {
-        "android-webview"
-    }
-
-    async fn session_status(&self) -> Result<BrowserSessionStatus, String> {
-        call_bridge(&self.dispatcher, "browser", "status", json!({})).await
-    }
-
-    async fn start_session(
-        &self,
-        url: Option<&str>,
-        desktop: Option<bool>,
-        reveal: bool,
-    ) -> Result<BrowserTabInfo, String> {
-        call_bridge(
-            &self.dispatcher,
-            "browser",
-            "start",
-            json!({ "url": url, "desktop": desktop, "reveal": reveal }),
-        )
-        .await
-    }
-
-    async fn close_session(&self) -> Result<String, String> {
-        call_bridge(&self.dispatcher, "browser", "close_session", json!({})).await
-    }
-
-    async fn open(&self, url: &str) -> Result<BrowserTabInfo, String> {
-        self.open_with_options(url, None).await
-    }
-
-    async fn open_with_options(
-        &self,
-        url: &str,
-        desktop: Option<bool>,
-    ) -> Result<BrowserTabInfo, String> {
-        call_bridge(
-            &self.dispatcher,
-            "browser",
-            "open",
-            json!({ "url": url, "desktop": desktop }),
-        )
-        .await
-    }
-
-    async fn navigate(&self, tab_id: Option<&str>, url: &str) -> Result<BrowserTabInfo, String> {
-        self.navigate_with_options(tab_id, url, None).await
-    }
-
-    async fn navigate_with_options(
-        &self,
-        tab_id: Option<&str>,
-        url: &str,
-        desktop: Option<bool>,
-    ) -> Result<BrowserTabInfo, String> {
-        call_bridge(
-            &self.dispatcher,
-            "browser",
-            "navigate",
-            json!({ "tabId": tab_id, "url": url, "desktop": desktop }),
-        )
-        .await
-    }
-
-    async fn snapshot(&self, tab_id: Option<&str>) -> Result<String, String> {
-        call_bridge(&self.dispatcher, "browser", "snapshot", json!({ "tabId": tab_id })).await
-    }
-
-    async fn click(&self, tab_id: Option<&str>, selector: &str) -> Result<String, String> {
-        call_bridge(
-            &self.dispatcher,
-            "browser",
-            "click",
-            json!({ "tabId": tab_id, "selector": selector }),
-        )
-        .await
-    }
-
-    async fn type_text(
-        &self,
-        tab_id: Option<&str>,
-        selector: &str,
-        text: &str,
-    ) -> Result<String, String> {
-        call_bridge(
-            &self.dispatcher,
-            "browser",
-            "type_text",
-            json!({ "tabId": tab_id, "selector": selector, "text": text }),
-        )
-        .await
-    }
-
-    async fn scroll(&self, tab_id: Option<&str>, delta_y: i32) -> Result<String, String> {
-        call_bridge(
-            &self.dispatcher,
-            "browser",
-            "scroll",
-            json!({ "tabId": tab_id, "deltaY": delta_y }),
-        )
-        .await
-    }
-
-    async fn eval_js(&self, tab_id: Option<&str>, script: &str) -> Result<String, String> {
-        call_bridge(
-            &self.dispatcher,
-            "browser",
-            "eval_js",
-            json!({ "tabId": tab_id, "script": script }),
-        )
-        .await
-    }
-
-    async fn handoff(&self, reason: &str, kind: &str) -> Result<Value, String> {
-        call_bridge(
-            &self.dispatcher,
-            "browser",
-            "handoff",
-            json!({ "reason": reason, "kind": kind }),
-        )
-        .await
-    }
-
-    fn supports_native_screenshot_overlay(&self) -> bool {
-        true
-    }
-
-    async fn screenshot(&self, tab_id: Option<&str>) -> Result<Vec<u8>, String> {
-        let (bytes, _) = self.screenshot_captured(tab_id, false, false, None).await?;
-        Ok(bytes)
-    }
-
-    async fn screenshot_with_options(
-        &self,
-        tab_id: Option<&str>,
-        quality: Option<u8>,
-    ) -> Result<(Vec<u8>, &'static str), String> {
-        self.screenshot_captured(tab_id, false, false, quality).await
-    }
-
-    async fn screenshot_captured(
-        &self,
-        tab_id: Option<&str>,
-        grid: bool,
-        numbers: bool,
-        quality: Option<u8>,
-    ) -> Result<(Vec<u8>, &'static str), String> {
-        let val: Value = call_bridge(
-            &self.dispatcher,
-            "browser",
-            "screenshot",
-            json!({
-                "tabId": tab_id,
-                "grid": grid,
-                "numbers": numbers,
-                "quality": quality,
-            }),
-        )
-        .await?;
-        let (b64, hint_ext) = if let Some(s) = val.as_str() {
-            (s.to_string(), None)
-        } else {
-            let b64 = val
-                .get("base64")
-                .and_then(Value::as_str)
-                .ok_or_else(|| "Android browser screenshot missing base64 field".to_string())?
-                .to_string();
-            let ext = val.get("ext").and_then(Value::as_str).map(str::to_string);
-            (b64, ext)
-        };
-        let bytes = base64::engine::general_purpose::STANDARD
-            .decode(b64.trim())
-            .map_err(|e| format!("Android browser screenshot base64 decode failed: {e}"))?;
-        let ext: &'static str = if bytes.len() >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 {
-            "jpg"
-        } else if bytes.len() >= 8 && &bytes[0..8] == b"\x89PNG\r\n\x1a\n" {
-            "png"
-        } else if hint_ext
-            .as_deref()
-            .is_some_and(|e| e.eq_ignore_ascii_case("jpg") || e.eq_ignore_ascii_case("jpeg"))
-        {
-            "jpg"
-        } else {
-            "png"
-        };
-        Ok((bytes, ext))
-    }
-
-    async fn list_cookies(
-        &self,
-        tab_id: Option<&str>,
-        domain: Option<&str>,
-    ) -> Result<String, String> {
-        let v: Value = call_bridge(
-            &self.dispatcher,
-            "browser",
-            "cookies",
-            json!({ "tabId": tab_id, "action": "list", "domain": domain }),
-        )
-        .await?;
-        Ok(serde_json::to_string_pretty(&v).unwrap_or_else(|_| v.to_string()))
-    }
-
-    async fn clear_cookies(
-        &self,
-        tab_id: Option<&str>,
-        domain: Option<&str>,
-    ) -> Result<String, String> {
-        let v: Value = call_bridge(
-            &self.dispatcher,
-            "browser",
-            "cookies",
-            json!({ "tabId": tab_id, "action": "clear_domain", "domain": domain }),
-        )
-        .await?;
-        Ok(serde_json::to_string_pretty(&v).unwrap_or_else(|_| v.to_string()))
-    }
-
-    async fn activate_tab(&self, tab_id: &str) -> Result<String, String> {
-        call_bridge(
-            &self.dispatcher,
-            "browser",
-            "activate_tab",
-            json!({ "tabId": tab_id }),
-        )
-        .await
-    }
-
-    async fn list_tabs(&self) -> Result<Vec<BrowserTabInfo>, String> {
-        call_bridge(&self.dispatcher, "browser", "list_tabs", json!({})).await
-    }
-
-    async fn back(&self, tab_id: Option<&str>) -> Result<String, String> {
-        call_bridge(&self.dispatcher, "browser", "back", json!({ "tabId": tab_id })).await
-    }
-
-    async fn close(&self, tab_id: Option<&str>) -> Result<String, String> {
-        call_bridge(&self.dispatcher, "browser", "close", json!({ "tabId": tab_id })).await
-    }
-
-    async fn wait(&self, ms: u64) -> Result<String, String> {
-        tokio::time::sleep(std::time::Duration::from_millis(ms.min(15_000))).await;
-        Ok(format!("已等待 {ms}ms"))
     }
 }
 
@@ -575,6 +309,16 @@ mod tests {
                     "url": v["url"].as_str().unwrap_or(""),
                     "active": true
                 }),
+                ("browser", "observe") => json!(r#"{"status":"ready","elements":[{"target":"doc1:1"}]}"#),
+                ("browser", "read") => json!(r#"{"status":"ready","content":"full android body"}"#),
+                ("browser", "wait") => json!(r#"{"status":"condition_met"}"#),
+                ("browser", "act") => json!(format!(r#"{{"status":"dispatched","action":"{}"}}"#, v["action"].as_str().unwrap_or(""))),
+                ("browser", "touch") => json!(r#"{"status":"dispatched","action":"tap"}"#),
+                ("browser", "screenshot") => json!({
+                    "base64": base64::engine::general_purpose::STANDARD.encode(b"\x89PNG\r\n\x1a\n12"),
+                    "ext": "png",
+                    "path": "/data/user/0/com.mine.mio/cache/browser-shots/shot_1.png"
+                }),
                 ("device", "capabilities") => json!(mio_tools::DeviceCapabilities::android()),
                 ("device", "dump_ui") => json!("<hierarchy><node text=\"OK\"/></hierarchy>"),
                 ("sandbox", "invoke") => json!(format!("v8:{}", v["handler"].as_str().unwrap_or(""))),
@@ -668,6 +412,26 @@ mod tests {
         let tab = adapters.browser.as_ref().unwrap().open("https://mio.dev").await.unwrap();
         assert_eq!(tab.tab_id, "t1");
         assert_eq!(tab.url, "https://mio.dev");
+
+        let browser = adapters.browser.as_ref().unwrap();
+        let obs = browser.native_observe(None, &Map::new()).await.unwrap().unwrap();
+        assert!(obs.contains("doc1:1"));
+        let read = browser.native_read(None, &Map::new()).await.unwrap().unwrap();
+        assert!(read.contains("full android body"));
+        let waited = browser.native_wait(None, "text_appear", Some("OK"), 3000).await.unwrap().unwrap();
+        assert!(waited.contains("condition_met"));
+        let mut act_args = Map::new();
+        act_args.insert("action".into(), json!("click"));
+        let acted = browser.native_act(None, &act_args).await.unwrap().unwrap();
+        assert!(acted.contains("click"));
+        let touched = browser.native_touch(None, &Map::new()).await.unwrap().unwrap();
+        assert!(touched.contains("tap"));
+        let shot = browser.screenshot_captured_to_file(None, true, false, Some(80)).await.unwrap();
+        assert_eq!(shot.ext, "png");
+        assert_eq!(
+            shot.cached_path.as_deref(),
+            Some(Path::new("/data/user/0/com.mine.mio/cache/browser-shots/shot_1.png"))
+        );
 
         let xml = adapters.device.as_ref().unwrap().dump_ui(false).await.unwrap();
         assert!(xml.contains("OK"));

@@ -1,24 +1,30 @@
 use crate::registry::{
-    arg_bool, arg_str, arg_usize, opt_positive_usize, resolve_safe_path, Tool, ToolCallContext,
-    ToolResult,
+    arg_bool, arg_str, arg_usize, opt_positive_usize, Tool, ToolCallContext, ToolResult,
+};
+use crate::search_priv::{
+    compile_glob_matcher, format_glob_result, format_grep_result, format_rel_display,
+    grep_text_into, matches_type_filter, priv_glob, priv_grep, type_filter_extensions, GrepConfig,
+    GrepOutcome, HARD_CAP,
 };
 use crate::workenv_files::is_likely_binary;
+use crate::workenv_priv::{active_privileged, resolve_tool_path};
 use async_trait::async_trait;
-use globset::GlobBuilder;
+use globset::GlobMatcher;
 use ignore::WalkBuilder;
 use mio_llm::ToolDefinition;
 use mio_model::ToolAccess;
-use regex::RegexBuilder;
+use regex::{Regex, RegexBuilder};
 use serde_json::{json, Map, Value};
 use std::fs;
+use std::io::ErrorKind;
+use std::path::Path;
 use std::time::SystemTime;
 
 const DEFAULT_HEAD_LIMIT: usize = 200;
-const HARD_CAP: usize = 1000;
 const MAX_GREP_FILE_BYTES: u64 = 16 * 1024 * 1024;
-const MAX_GREP_LINE_CHARS: usize = 500;
+pub(crate) const MAX_GREP_LINE_CHARS: usize = 500;
 
-// ---- workenv_glob（基于 ripgrep 同源 ignore + globset）----
+// ---- workenv_glob（基于 ripgrep 同源 ignore + globset，带权限报错透传与特权桥回退）----
 
 pub struct WorkEnvGlobTool;
 
@@ -56,7 +62,7 @@ impl Tool for WorkEnvGlobTool {
             return ToolResult::err("缺少模式参数 pattern。");
         };
         let rel = arg_str(args, "path").unwrap_or("");
-        let start_dir = match resolve_safe_path(&ctx.workspace_root, rel) {
+        let start_dir = match resolve_tool_path(ctx, rel) {
             Ok(p) => p,
             Err(e) => return ToolResult::err(e),
         };
@@ -66,25 +72,22 @@ impl Tool for WorkEnvGlobTool {
             .unwrap_or(DEFAULT_HEAD_LIMIT)
             .clamp(1, HARD_CAP);
         let offset = arg_usize(args, "offset").unwrap_or(0);
+        let matcher = match compile_glob_matcher(pattern) {
+            Ok(m) => m,
+            Err(e) => return ToolResult::err(e),
+        };
         let pat_owned = pattern.to_string();
         let root = ctx.workspace_root.clone();
+        let start_bg = start_dir.clone();
+        let matcher_bg = matcher.clone();
 
-        tokio::task::spawn_blocking(move || {
-            let match_full = pat_owned.contains('/');
-            let glob_pattern = if match_full {
-                pat_owned.clone()
-            } else {
-                format!("**/{pat_owned}")
-            };
-            let matcher = match GlobBuilder::new(&glob_pattern)
-                .literal_separator(false)
-                .build()
-            {
-                Ok(g) => g.compile_matcher(),
-                Err(e) => return ToolResult::err(format!("无效的 glob 模式：{e}")),
-            };
-
-            let mut walker = WalkBuilder::new(&start_dir);
+        let local = tokio::task::spawn_blocking(move || -> Result<GlobOutcome, String> {
+            let meta = fs::metadata(&start_bg)
+                .map_err(|e| format!("无法访问目录：{}（{e}）", start_bg.display()))?;
+            if !meta.is_dir() {
+                return Err(format!("目标路径不是目录：{}", start_bg.display()));
+            }
+            let mut walker = WalkBuilder::new(&start_bg);
             walker
                 .hidden(!include_hidden)
                 .git_ignore(!no_ignore)
@@ -93,17 +96,26 @@ impl Tool for WorkEnvGlobTool {
                 .filter_entry(|e| e.file_name().to_str() != Some(".git"));
 
             let mut hits: Vec<(String, SystemTime)> = Vec::new();
-            for entry in walker.build().flatten() {
+            let mut io_errors = 0usize;
+            let mut first_err: Option<String> = None;
+            let mut visited_files = 0usize;
+            for entry_res in walker.build() {
+                let entry = match entry_res {
+                    Ok(e) => e,
+                    Err(e) => {
+                        io_errors += 1;
+                        if first_err.is_none() {
+                            first_err = Some(e.to_string());
+                        }
+                        continue;
+                    }
+                };
                 if !entry.file_type().map(|t| t.is_file()).unwrap_or(false) {
                     continue;
                 }
-                let rel_path = entry
-                    .path()
-                    .strip_prefix(&root)
-                    .unwrap_or(entry.path())
-                    .to_string_lossy()
-                    .replace('\\', "/");
-                if matcher.is_match(&rel_path) {
+                visited_files += 1;
+                let rel_path = format_rel_display(entry.path(), &root);
+                if matcher_bg.is_match(&rel_path) {
                     let mtime = entry
                         .metadata()
                         .ok()
@@ -112,30 +124,76 @@ impl Tool for WorkEnvGlobTool {
                     hits.push((rel_path, mtime));
                 }
             }
-            hits.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-            let total = hits.len();
-            if total == 0 {
-                return ToolResult::ok(format!("未找到匹配 `{pat_owned}` 的文件。"));
-            }
-            let page: Vec<String> = hits
-                .into_iter()
-                .skip(offset)
-                .take(head_limit)
-                .map(|(p, _)| p)
-                .collect();
-            ToolResult::ok(format!(
-                "共命中 {total} 个文件（显示 {}-{}）：\n{}",
-                offset + 1,
-                offset + page.len(),
-                page.join("\n")
-            ))
+            Ok(GlobOutcome {
+                hits,
+                io_errors,
+                first_err,
+                visited_files,
+            })
         })
-        .await
-        .unwrap_or_else(|e| ToolResult::err(e.to_string()))
+        .await;
+
+        match local {
+            Ok(Ok(outcome)) => {
+                if outcome.hits.is_empty() && outcome.visited_files == 0 && outcome.io_errors > 0 {
+                    if let Some(priv_fs) = active_privileged(ctx) {
+                        return priv_glob(
+                            priv_fs.as_ref(),
+                            &start_dir,
+                            &ctx.workspace_root,
+                            &matcher,
+                            &pat_owned,
+                            include_hidden,
+                            offset,
+                            head_limit,
+                        )
+                        .await;
+                    }
+                    return ToolResult::err(format!(
+                        "扫描目录失败（共 {} 处权限/IO 异常，首错：{}）。",
+                        outcome.io_errors,
+                        outcome.first_err.unwrap_or_default()
+                    ));
+                }
+                format_glob_result(
+                    outcome.hits,
+                    &pat_owned,
+                    offset,
+                    head_limit,
+                    outcome.io_errors,
+                    outcome.first_err.as_deref(),
+                    false,
+                )
+            }
+            Ok(Err(err_msg)) => {
+                if let Some(priv_fs) = active_privileged(ctx) {
+                    return priv_glob(
+                        priv_fs.as_ref(),
+                        &start_dir,
+                        &ctx.workspace_root,
+                        &matcher,
+                        &pat_owned,
+                        include_hidden,
+                        offset,
+                        head_limit,
+                    )
+                    .await;
+                }
+                ToolResult::err(err_msg)
+            }
+            Err(e) => ToolResult::err(e.to_string()),
+        }
     }
 }
 
-// ---- workenv_grep（基于 ignore + regex 的高速内容检索）----
+struct GlobOutcome {
+    hits: Vec<(String, SystemTime)>,
+    io_errors: usize,
+    first_err: Option<String>,
+    visited_files: usize,
+}
+
+// ---- workenv_grep（基于 ignore + regex，对齐 JVM 参数集 + 权限显式报错 + 特权桥回退）----
 
 pub struct WorkEnvGrepTool;
 
@@ -152,17 +210,27 @@ impl Tool for WorkEnvGrepTool {
     fn definition(&self) -> ToolDefinition {
         ToolDefinition {
             name: self.name().into(),
-            description: "在工作区文本文件中高速搜索内容（遵循 .gitignore、自动跳过二进制与 .git，支持正则/大小写不敏感/glob 过滤）。".into(),
+            description: "在工作区文本文件中高速搜索内容（遵循 .gitignore、自动跳过二进制与 .git；支持单文件或目录、正则/字面量、大小写不敏感、多行匹配、上下文行、语言类型与 glob 过滤）。".into(),
             input_schema: json!({
                 "type": "object",
                 "properties": {
                     "pattern": { "type": "string", "description": "搜索正则或字面量" },
-                    "path": { "type": "string", "description": "起始目录或文件（相对工作区）" },
-                    "glob": { "type": "string", "description": "限定文件 glob，如 *.rs" },
-                    "case_insensitive": { "type": "boolean", "description": "是否忽略大小写" },
-                    "fixed_strings": { "type": "boolean", "description": "是否按字面量匹配" },
+                    "path": { "type": "string", "description": "起始目录或单文件路径（相对工作区，省略 = 根目录）" },
+                    "glob": { "type": "string", "description": "限定文件 glob，如 *.rs、*.kt" },
+                    "type": { "type": "string", "description": "按语言类型过滤，如 rs / kt / java / ts / py / json / md" },
+                    "ignore_case": { "type": "boolean", "description": "是否忽略大小写（默认 false）" },
+                    "case_insensitive": { "type": "boolean", "description": "ignore_case 兼容别名" },
+                    "fixed_strings": { "type": "boolean", "description": "是否按纯字面量匹配（默认 false）" },
+                    "multiline": { "type": "boolean", "description": "是否启用跨行正则匹配（默认 false）" },
+                    "hidden": { "type": "boolean", "description": "是否包含隐藏文件/目录（默认 false，始终跳过 .git）" },
+                    "no_ignore": { "type": "boolean", "description": "是否忽略 .gitignore（默认 false，始终跳过 .git）" },
                     "output_mode": { "type": "string", "enum": ["content", "files_with_matches", "count"] },
-                    "head_limit": { "type": "integer", "description": "最多返回条数（默认 200）" }
+                    "context": { "type": "integer", "description": "content 模式前后各附带 N 行上下文" },
+                    "context_before": { "type": "integer", "description": "content 模式前附带 N 行上下文" },
+                    "context_after": { "type": "integer", "description": "content 模式后附带 N 行上下文" },
+                    "show_line_numbers": { "type": "boolean", "description": "content 模式是否显示行号（默认 true）" },
+                    "head_limit": { "type": "integer", "description": "最多返回条数（默认 200，上限 1000）" },
+                    "offset": { "type": "integer", "description": "跳过前 N 条匹配结果（翻页，默认 0）" }
                 },
                 "required": ["pattern"]
             }),
@@ -174,114 +242,206 @@ impl Tool for WorkEnvGrepTool {
             return ToolResult::err("缺少搜索参数 pattern。");
         };
         let rel = arg_str(args, "path").unwrap_or("");
-        let start = match resolve_safe_path(&ctx.workspace_root, rel) {
+        let start = match resolve_tool_path(ctx, rel) {
             Ok(p) => p,
             Err(e) => return ToolResult::err(e),
         };
-        let glob_filter = arg_str(args, "glob").map(ToOwned::to_owned);
-        let case_insensitive = arg_bool(args, "case_insensitive");
+        let glob_matcher = match arg_str(args, "glob") {
+            Some(g) => match compile_glob_matcher(g) {
+                Ok(m) => Some(m),
+                Err(e) => return ToolResult::err(e),
+            },
+            None => None,
+        };
+        let type_exts = match arg_str(args, "type") {
+            Some(t) => match type_filter_extensions(t) {
+                Some(exts) => Some(exts),
+                None => return ToolResult::err(format!("不支持的文件类型过滤 type={t}（支持 rs/kt/java/ts/js/py/json/md/toml/yaml/xml/html/css/sh/c/cpp/go/sql）。")),
+            },
+            None => None,
+        };
+        let ignore_case = arg_bool(args, "ignore_case") || arg_bool(args, "case_insensitive");
         let fixed_strings = arg_bool(args, "fixed_strings");
-        let output_mode = arg_str(args, "output_mode").unwrap_or("content").to_string();
-        let head_limit = opt_positive_usize(args, "head_limit")
-            .unwrap_or(DEFAULT_HEAD_LIMIT)
-            .clamp(1, HARD_CAP);
+        let multiline = arg_bool(args, "multiline");
+        let ctx_both = arg_usize(args, "context").unwrap_or(0).min(10);
+        let cfg = GrepConfig {
+            output_mode: arg_str(args, "output_mode").unwrap_or("content").to_string(),
+            multiline,
+            include_hidden: arg_bool(args, "hidden"),
+            no_ignore: arg_bool(args, "no_ignore"),
+            show_line_numbers: args
+                .get("show_line_numbers")
+                .and_then(Value::as_bool)
+                .unwrap_or(true),
+            ctx_before: arg_usize(args, "context_before").unwrap_or(ctx_both).min(10),
+            ctx_after: arg_usize(args, "context_after").unwrap_or(ctx_both).min(10),
+            head_limit: opt_positive_usize(args, "head_limit")
+                .unwrap_or(DEFAULT_HEAD_LIMIT)
+                .clamp(1, HARD_CAP),
+            offset: arg_usize(args, "offset").unwrap_or(0),
+            type_exts,
+        };
         let pat_str = if fixed_strings {
             regex::escape(pattern)
         } else {
             pattern.to_string()
         };
+        let rx = match RegexBuilder::new(&pat_str)
+            .case_insensitive(ignore_case)
+            .multi_line(multiline)
+            .dot_matches_new_line(multiline)
+            .build()
+        {
+            Ok(r) => r,
+            Err(e) => return ToolResult::err(format!("无效的搜索正则：{e}")),
+        };
+
         let root = ctx.workspace_root.clone();
+        let start_bg = start.clone();
+        let rx_bg = rx.clone();
+        let glob_bg = glob_matcher.clone();
+        let cfg_bg = cfg.clone();
 
-        tokio::task::spawn_blocking(move || {
-            let rx = match RegexBuilder::new(&pat_str)
-                .case_insensitive(case_insensitive)
-                .build()
-            {
-                Ok(r) => r,
-                Err(e) => return ToolResult::err(format!("无效的搜索正则：{e}")),
-            };
-            let glob_matcher = match glob_filter {
-                Some(g) => {
-                    let full = if g.contains('/') { g } else { format!("**/{g}") };
-                    match GlobBuilder::new(&full).literal_separator(false).build() {
-                        Ok(compiled) => Some(compiled.compile_matcher()),
-                        Err(e) => return ToolResult::err(format!("无效的 glob 过滤：{e}")),
-                    }
-                }
-                None => None,
-            };
-
-            let mut walker = WalkBuilder::new(&start);
-            walker
-                .hidden(true)
-                .git_ignore(true)
-                .filter_entry(|e| e.file_name().to_str() != Some(".git"));
-
-            let mut out = Vec::new();
-            for entry in walker.build().flatten() {
-                if out.len() >= head_limit {
-                    break;
-                }
-                if !entry.file_type().map(|t| t.is_file()).unwrap_or(false) {
-                    continue;
-                }
-                let p = entry.path();
-                if entry.metadata().map(|m| m.len()).unwrap_or(0) > MAX_GREP_FILE_BYTES {
-                    continue;
-                }
-                let rel_path = p
-                    .strip_prefix(&root)
-                    .unwrap_or(p)
-                    .to_string_lossy()
-                    .replace('\\', "/");
-                if let Some(ref m) = glob_matcher {
-                    if !m.is_match(&rel_path) {
-                        continue;
-                    }
-                }
-                if is_likely_binary(p) {
-                    continue;
-                }
-                let Ok(text) = fs::read_to_string(p) else {
-                    continue;
-                };
-                match output_mode.as_str() {
-                    "files_with_matches" => {
-                        if rx.is_match(&text) {
-                            out.push(rel_path);
-                        }
-                    }
-                    "count" => {
-                        let c = text.lines().filter(|l| rx.is_match(l)).count();
-                        if c > 0 {
-                            out.push(format!("{rel_path}: {c}"));
-                        }
-                    }
-                    _ => {
-                        for (idx, line) in text.lines().enumerate() {
-                            if rx.is_match(line) {
-                                let shown = if line.chars().count() > MAX_GREP_LINE_CHARS {
-                                    let head: String = line.chars().take(MAX_GREP_LINE_CHARS).collect();
-                                    format!("{head}...（行截断）")
-                                } else {
-                                    line.to_string()
-                                };
-                                out.push(format!("{rel_path}:{}: {shown}", idx + 1));
-                                if out.len() >= head_limit {
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            if out.is_empty() {
-                ToolResult::ok("未找到匹配内容。")
-            } else {
-                ToolResult::ok(out.join("\n"))
-            }
+        let local = tokio::task::spawn_blocking(move || -> Result<GrepOutcome, String> {
+            run_local_grep(&start_bg, &root, &rx_bg, glob_bg.as_ref(), &cfg_bg)
         })
-        .await
-        .unwrap_or_else(|e| ToolResult::err(e.to_string()))
+        .await;
+
+        match local {
+            Ok(Ok(outcome)) => {
+                if outcome.results.is_empty() && outcome.files_scanned == 0 && outcome.io_errors > 0
+                {
+                    if let Some(priv_fs) = active_privileged(ctx) {
+                        return priv_grep(
+                            priv_fs.as_ref(),
+                            &start,
+                            &ctx.workspace_root,
+                            &rx,
+                            glob_matcher.as_ref(),
+                            &cfg,
+                        )
+                        .await;
+                    }
+                    return ToolResult::err(format!(
+                        "搜索路径读取失败（共 {} 处权限/IO 异常，首错：{}）。",
+                        outcome.io_errors,
+                        outcome.first_err.unwrap_or_default()
+                    ));
+                }
+                format_grep_result(outcome, &cfg, false)
+            }
+            Ok(Err(err_msg)) => {
+                if let Some(priv_fs) = active_privileged(ctx) {
+                    return priv_grep(
+                        priv_fs.as_ref(),
+                        &start,
+                        &ctx.workspace_root,
+                        &rx,
+                        glob_matcher.as_ref(),
+                        &cfg,
+                    )
+                    .await;
+                }
+                ToolResult::err(err_msg)
+            }
+            Err(e) => ToolResult::err(e.to_string()),
+        }
     }
+}
+
+fn run_local_grep(
+    start: &Path,
+    root: &Path,
+    rx: &Regex,
+    glob_matcher: Option<&GlobMatcher>,
+    cfg: &GrepConfig,
+) -> Result<GrepOutcome, String> {
+    let meta = fs::metadata(start)
+        .map_err(|e| format!("无法访问搜索路径：{}（{e}）", start.display()))?;
+    let mut out = GrepOutcome {
+        results: Vec::new(),
+        io_errors: 0,
+        first_err: None,
+        skipped_large: Vec::new(),
+        files_scanned: 0,
+    };
+    let collect_cap = cfg.offset.saturating_add(cfg.head_limit).min(HARD_CAP);
+
+    if meta.is_file() {
+        let rel_path = format_rel_display(start, root);
+        if meta.len() > MAX_GREP_FILE_BYTES {
+            out.skipped_large.push(rel_path);
+            return Ok(out);
+        }
+        if is_likely_binary(start) {
+            return Ok(out);
+        }
+        match fs::read_to_string(start) {
+            Ok(text) => {
+                out.files_scanned = 1;
+                grep_text_into(&rel_path, &text, rx, cfg, collect_cap, &mut out.results);
+            }
+            Err(e) if e.kind() == ErrorKind::InvalidData => {}
+            Err(e) => return Err(format!("读取文件失败：{}（{e}）", start.display())),
+        }
+        return Ok(out);
+    }
+
+    let mut walker = WalkBuilder::new(start);
+    walker
+        .hidden(!cfg.include_hidden)
+        .git_ignore(!cfg.no_ignore)
+        .git_global(!cfg.no_ignore)
+        .git_exclude(!cfg.no_ignore)
+        .filter_entry(|e| e.file_name().to_str() != Some(".git"));
+
+    for entry_res in walker.build() {
+        if out.results.len() >= collect_cap {
+            break;
+        }
+        let entry = match entry_res {
+            Ok(e) => e,
+            Err(e) => {
+                out.io_errors += 1;
+                if out.first_err.is_none() {
+                    out.first_err = Some(e.to_string());
+                }
+                continue;
+            }
+        };
+        if !entry.file_type().map(|t| t.is_file()).unwrap_or(false) {
+            continue;
+        }
+        let p = entry.path();
+        if !matches_type_filter(p, cfg.type_exts) {
+            continue;
+        }
+        let rel_path = format_rel_display(p, root);
+        if let Some(m) = glob_matcher {
+            if !m.is_match(&rel_path) {
+                continue;
+            }
+        }
+        if entry.metadata().map(|m| m.len()).unwrap_or(0) > MAX_GREP_FILE_BYTES {
+            out.skipped_large.push(rel_path);
+            continue;
+        }
+        if is_likely_binary(p) {
+            continue;
+        }
+        match fs::read_to_string(p) {
+            Ok(text) => {
+                out.files_scanned += 1;
+                grep_text_into(&rel_path, &text, rx, cfg, collect_cap, &mut out.results);
+            }
+            Err(e) if e.kind() == ErrorKind::InvalidData => {}
+            Err(e) => {
+                out.io_errors += 1;
+                if out.first_err.is_none() {
+                    out.first_err = Some(format!("{rel_path}: {e}"));
+                }
+            }
+        }
+    }
+    Ok(out)
 }

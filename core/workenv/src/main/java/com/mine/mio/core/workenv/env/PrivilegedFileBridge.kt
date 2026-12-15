@@ -167,8 +167,12 @@ object PrivilegedFileOps {
         }
         val target = FileOps.resolveOrThrow(root, relPath)
         if (isLocallyWritable(target)) {
-            FileOps.write(root, relPath, content)
-            return
+            try {
+                FileOps.write(root, relPath, content)
+                return
+            } catch (localErr: WorkEnvFileException) {
+                if (bridge?.isActive() != true) throw localErr
+            }
         }
         if (bridge?.isActive() != true) {
             FileOps.write(root, relPath, content)

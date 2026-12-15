@@ -9,9 +9,10 @@ use crate::browser_helpers::{
 };
 use crate::platform::BrowserBackend;
 use crate::registry::{
-    arg_bool, arg_str, opt_positive_usize, resolve_safe_path, Tool, ToolCallContext, ToolResult,
+    arg_bool, arg_str, opt_positive_usize, Tool, ToolCallContext, ToolResult,
 };
 use crate::web_grab::{apply_script_filter, apply_slice, html_to_markdown, html_to_plain_text};
+use crate::workenv_priv::{active_privileged, resolve_tool_path};
 use async_trait::async_trait;
 use mio_llm::ToolDefinition;
 use mio_model::ToolAccess;
@@ -215,7 +216,8 @@ impl Tool for BrowserOpenTool {
                 "properties": {
                     "url": { "type": "string", "description": "网页地址" },
                     "new_tab": { "type": "boolean", "description": "设为 true 在新标签页打开" },
-                    "desktop": { "type": "boolean" }
+                    "desktop": { "type": "boolean" },
+                    "tab_id": { "type": "string", "description": "可选目标标签页 ID（new_tab=false 时生效）" }
                 },
                 "required": ["url"]
             }),
@@ -226,12 +228,16 @@ impl Tool for BrowserOpenTool {
             return ToolResult::err("缺少参数 url。");
         };
         let desktop = args.get("desktop").and_then(Value::as_bool);
+        let tab = opt_tab(args);
         let res = if arg_bool(args, "new_tab") {
             self.0.open_with_options(url, desktop).await
         } else {
-            match self.0.navigate_with_options(opt_tab(args), url, desktop).await {
-                Ok(tab) => Ok(tab),
-                Err(_) => self.0.open_with_options(url, desktop).await,
+            match self.0.navigate_with_options(tab, url, desktop).await {
+                Ok(tab_info) => Ok(tab_info),
+                Err(e) if tab.is_none() && should_fallback_open_new_tab(&e) => {
+                    self.0.open_with_options(url, desktop).await
+                }
+                Err(e) => Err(e),
             }
         };
         match res {
@@ -306,6 +312,9 @@ impl Tool for BrowserObserveTool {
         }
     }
     async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
+        if let Some(res) = self.0.native_observe(opt_tab(args), args).await {
+            return map_res(res);
+        }
         let js = build_observe_js(args);
         match self.0.eval_js(opt_tab(args), &js).await {
             Ok(raw) => match serde_json::from_str::<Value>(&raw) {
@@ -364,6 +373,9 @@ impl Tool for BrowserReadTool {
         }
     }
     async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
+        if let Some(res) = self.0.native_read(opt_tab(args), args).await {
+            return map_res(res);
+        }
         let format = arg_str(args, "format").unwrap_or("markdown");
         let selector = arg_str(args, "selector");
         let js = if let Some(sel) = selector {
@@ -428,14 +440,14 @@ impl Tool for BrowserScreenshotTool {
     fn definition(&self) -> ToolDefinition {
         ToolDefinition {
             name: self.name().into(),
-            description: "截取当前浏览器可视画面并保存（可配合 browser_touch 按坐标定位操作）。".into(),
+            description: "截取当前浏览器可视画面并回填给视觉模型（可配合 browser_touch 按坐标定位操作；可选 save_path 仅将截图另存到指定路径，不生成外部交付卡）。".into(),
             input_schema: json!({
                 "type": "object",
                 "properties": {
                     "grid": { "type": "boolean" },
                     "numbers": { "type": "boolean" },
                     "quality": { "type": "integer" },
-                    "save_path": { "type": "string", "description": "可选工作区相对保存路径" },
+                    "save_path": { "type": "string", "description": "可选保存路径（仅落盘保存，不对外暴露交付卡）" },
                     "tab_id": { "type": "string" }
                 }
             }),
@@ -445,12 +457,11 @@ impl Tool for BrowserScreenshotTool {
         let tab = opt_tab(args);
         let grid = arg_bool(args, "grid");
         let numbers = arg_bool(args, "numbers");
-        let quality = args
-            .get("quality")
-            .and_then(Value::as_u64)
-            .map(|q| q.clamp(10, 100) as u8);
+        let quality = opt_positive_usize(args, "quality").map(|q| q.clamp(10, 100) as u8);
         let shot_res = if self.0.supports_native_screenshot_overlay() {
-            self.0.screenshot_captured(tab, grid, numbers, quality).await
+            self.0
+                .screenshot_captured_to_file(tab, grid, numbers, quality)
+                .await
         } else {
             if grid || numbers {
                 let _ = self
@@ -458,49 +469,101 @@ impl Tool for BrowserScreenshotTool {
                     .eval_js(tab, &build_screenshot_overlay_js(grid, numbers))
                     .await;
             }
-            let res = self.0.screenshot_with_options(tab, quality).await;
+            let res = self
+                .0
+                .screenshot_captured_to_file(tab, false, false, quality)
+                .await;
             if grid || numbers {
                 let _ = self.0.eval_js(tab, SCREENSHOT_OVERLAY_REMOVE_JS).await;
             }
             res
         };
-        match shot_res {
-            Ok((bytes, ext)) => {
-                let rel_path = arg_str(args, "save_path")
-                    .map(ToOwned::to_owned)
-                    .unwrap_or_else(|| {
-                        let ts = std::time::SystemTime::now()
-                            .duration_since(std::time::UNIX_EPOCH)
-                            .map(|d| d.as_millis())
-                            .unwrap_or(0);
-                        format!(".mio-screenshots/browser_{ts}.{ext}")
-                    });
-                match resolve_safe_path(&ctx.workspace_root, &rel_path) {
-                    Ok(dest) => {
-                        if let Some(p) = dest.parent() {
-                            let _ = std::fs::create_dir_all(p);
-                        }
-                        if let Err(e) = std::fs::write(&dest, &bytes) {
-                            return ToolResult::err(format!("保存截图失败：{e}"));
-                        }
-                        let dest_str = dest.to_string_lossy().to_string();
-                        ToolResult::with_deliverable(
-                            format!(
-                                "已保存页面截图至 {rel_path}（{}，{} 字节）。",
-                                ext.to_ascii_uppercase(),
-                                bytes.len()
-                            ),
-                            dest_str.clone(),
-                            format!("浏览器截图 ({rel_path})"),
-                        )
-                        .with_model_images(vec![dest_str])
+        let cap = match shot_res {
+            Ok(c) => c,
+            Err(e) => return ToolResult::err(e),
+        };
+        let ext_upper = cap.ext.to_ascii_uppercase();
+        let byte_len = cap.bytes.len();
+        if let Some(save_path) = arg_str(args, "save_path") {
+            let dest = match resolve_tool_path(ctx, save_path) {
+                Ok(p) => p,
+                Err(e) => return ToolResult::err(e),
+            };
+            let local_err = dest
+                .parent()
+                .map(std::fs::create_dir_all)
+                .transpose()
+                .and_then(|_| std::fs::write(&dest, &cap.bytes))
+                .err();
+            if let Some(err) = local_err {
+                if let Some(priv_fs) = active_privileged(ctx) {
+                    if let Err(pe) = priv_fs
+                        .write_bytes(&dest.to_string_lossy(), &cap.bytes)
+                        .await
+                    {
+                        return ToolResult::err(format!("保存截图失败（特权通道亦失败）：{pe}"));
                     }
-                    Err(e) => ToolResult::err(e),
+                } else {
+                    return ToolResult::err(format!("保存截图至 {save_path} 失败：{err}"));
                 }
             }
-            Err(e) => ToolResult::err(e),
+            let dest_str = dest.to_string_lossy().to_string();
+            return ToolResult::ok(format!(
+                "已截取当前页面并保存至 {save_path}（{ext_upper}，{byte_len} 字节）。"
+            ))
+            .with_model_images(vec![dest_str]);
+        }
+
+        let img_path = if let Some(cached) = cap.cached_path.filter(|p| p.is_file()) {
+            cached
+        } else {
+            match write_ephemeral_browser_screenshot(&cap.bytes, cap.ext) {
+                Ok(p) => p,
+                Err(e) => return ToolResult::err(format!("缓存页面截图失败：{e}")),
+            }
+        };
+        ToolResult::ok(format!("已截取当前页面（{ext_upper}，{byte_len} 字节）。"))
+            .with_model_images(vec![img_path.to_string_lossy().to_string()])
+    }
+}
+
+fn should_fallback_open_new_tab(err: &str) -> bool {
+    let low = err.to_ascii_lowercase();
+    low.contains("no_page")
+        || low.contains("没有可用的浏览器标签页")
+        || low.contains("no active tab")
+}
+
+fn write_ephemeral_browser_screenshot(bytes: &[u8], ext: &str) -> std::io::Result<std::path::PathBuf> {
+    const MAX_KEEP: usize = 20;
+    let dir = std::env::temp_dir().join("mio-browser-shots");
+    std::fs::create_dir_all(&dir)?;
+    if let Ok(entries) = std::fs::read_dir(&dir) {
+        let mut files: Vec<(std::path::PathBuf, std::time::SystemTime)> = entries
+            .flatten()
+            .filter_map(|e| {
+                let p = e.path();
+                let m = e.metadata().ok()?;
+                if !m.is_file() {
+                    return None;
+                }
+                Some((p, m.modified().unwrap_or(std::time::SystemTime::UNIX_EPOCH)))
+            })
+            .collect();
+        if files.len() >= MAX_KEEP {
+            files.sort_by_key(|a| std::cmp::Reverse(a.1));
+            for (old, _) in files.into_iter().skip(MAX_KEEP - 1) {
+                let _ = std::fs::remove_file(old);
+            }
         }
     }
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let dest = dir.join(format!("browser_{ts}.{ext}"));
+    std::fs::write(&dest, bytes)?;
+    Ok(dest)
 }
 
 fn map_res(res: Result<String, String>) -> ToolResult {

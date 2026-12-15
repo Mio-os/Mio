@@ -1,6 +1,10 @@
-//! 工作区补丁与导出：`workenv_apply_patch`（多文件 Unified Diff 原子应用与零脏写回滚）与工作区 ZIP 打包导出（20MB 护栏）。
+//! 工作区补丁与导出：`workenv_apply_patch`（支持 Unified Diff 与 `*** Begin Patch` 多文件原子应用、
+//! 跨 UID 特权文件桥回退与零脏写回滚）与工作区 ZIP 打包导出（20MB 护栏）。
 
+use crate::patch_parser::{apply_hunks, parse_any_patch, FilePatch};
+use crate::platform::PrivilegedFileBackend;
 use crate::registry::{resolve_safe_path, Tool, ToolCallContext, ToolResult};
+use crate::workenv_priv::{active_privileged, is_protected_delete_root, resolve_tool_path};
 use async_trait::async_trait;
 use ignore::WalkBuilder;
 use mio_llm::ToolDefinition;
@@ -15,32 +19,23 @@ use zip::ZipWriter;
 const MAX_EXPORT_ZIP_BYTES: u64 = 20 * 1024 * 1024;
 const MAX_PATCH_FILE_BYTES: usize = 2 * 1024 * 1024;
 
-#[derive(Debug, Clone)]
-struct FilePatch {
-    old_path: Option<String>,
-    new_path: Option<String>,
-    hunks: Vec<Hunk>,
-}
-
-#[derive(Debug, Clone)]
-struct Hunk {
-    old_start: usize,
-    lines: Vec<DiffLine>,
-}
-
-#[derive(Debug, Clone)]
-enum DiffLine {
-    Context(String),
-    Remove(String),
-    Add(String),
-}
-
 enum PlannedWrite {
     Write(PathBuf, String),
+    MoveWrite {
+        src: PathBuf,
+        dst: PathBuf,
+        content: String,
+    },
     Delete(PathBuf),
 }
 
-/// 多文件 Unified Diff 原子补丁工具：全部 hunk 先在内存中严格校验并演算，任一文件冲突即全盘拒绝、零半成品落盘。
+struct PatchBackup {
+    path: PathBuf,
+    prev: Option<String>,
+    via_priv: bool,
+}
+
+/// 多文件原子补丁工具：兼容标准 Unified Diff 与 `*** Begin Patch`，全量内存校验后原子落盘并支持特权通道回退与回滚。
 pub struct WorkEnvApplyPatchTool;
 
 #[async_trait]
@@ -56,13 +51,13 @@ impl Tool for WorkEnvApplyPatchTool {
     fn definition(&self) -> ToolDefinition {
         ToolDefinition {
             name: self.name().into(),
-            description: "将标准 Unified Diff（支持多文件新增/修改/删除）原子应用到工作区；任一 hunk 上下文不匹配时整批回滚拒绝。".into(),
+            description: "将标准 Unified Diff 或 `*** Begin Patch`（支持多文件新增/修改/移动/删除）原子应用到工作区；任一 hunk 上下文不匹配或写入失败时整批回滚拒绝。".into(),
             input_schema: json!({
                 "type": "object",
                 "properties": {
                     "patch": {
                         "type": "string",
-                        "description": "标准 unified diff 文本（含 --- a/...、+++ b/... 与 @@ -x,y +a,b @@ 块）"
+                        "description": "标准 unified diff（--- a/...、+++ b/...、@@ -x,y +a,b @@）或 `*** Begin Patch` 补丁文本"
                     }
                 },
                 "required": ["patch"]
@@ -71,62 +66,380 @@ impl Tool for WorkEnvApplyPatchTool {
     }
 
     async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
-        let Some(raw) = args.get("patch").and_then(Value::as_str).filter(|s| !s.trim().is_empty())
+        let Some(raw) = args
+            .get("patch")
+            .and_then(Value::as_str)
+            .filter(|s| !s.trim().is_empty())
         else {
             return ToolResult::err("缺少参数 patch。");
         };
-        match apply_unified_patch_atomic(&ctx.workspace_root, raw) {
+        match apply_patch_with_ctx(ctx, raw).await {
             Ok(summary) => ToolResult::ok(summary),
             Err(e) => ToolResult::err(format!("应用补丁失败（已保持工作区原状）：{e}")),
         }
     }
 }
 
+/// 同步便捷入口（本地工作区直写，无特权回退）。
 pub fn apply_unified_patch_atomic(workspace_root: &Path, raw: &str) -> Result<String, String> {
-    let file_patches = parse_unified_diff(raw)?;
+    let file_patches = parse_any_patch(raw)?;
     if file_patches.is_empty() {
-        return Err("未解析到任何有效的文件补丁块（需要 --- / +++ 与 @@ hunk）。".into());
+        return Err("未解析到任何有效的文件补丁块（需要 --- / +++ 与 @@ hunk，或 *** Begin Patch）。".into());
     }
+    let mut plans: Vec<(String, PlannedWrite)> = Vec::with_capacity(file_patches.len());
+    for fp in file_patches {
+        plans.push(plan_single_patch_sync(workspace_root, fp)?);
+    }
+    commit_plans_sync(plans)
+}
+
+async fn apply_patch_with_ctx(ctx: &ToolCallContext, raw: &str) -> Result<String, String> {
+    let file_patches = parse_any_patch(raw)?;
+    if file_patches.is_empty() {
+        return Err("未解析到任何有效的文件补丁块（需要 --- / +++ 与 @@ hunk，或 *** Begin Patch）。".into());
+    }
+    let priv_fs = active_privileged(ctx);
+    let mut plans: Vec<(String, PlannedWrite)> = Vec::with_capacity(file_patches.len());
 
     // 阶段 1：全量内存校验与演算，绝不提前改写磁盘
-    let mut plans: Vec<(String, PlannedWrite)> = Vec::with_capacity(file_patches.len());
     for fp in file_patches {
         let is_delete = fp.new_path.is_none();
         let is_create = fp.old_path.is_none();
-        let target_rel = fp
-            .new_path
+        let is_move =
+            !is_delete && !is_create && fp.old_path.as_deref() != fp.new_path.as_deref();
+        let src_rel = fp
+            .old_path
             .as_deref()
-            .or(fp.old_path.as_deref())
+            .or(fp.new_path.as_deref())
             .ok_or_else(|| "补丁缺少文件路径。".to_string())?;
-        let resolved = resolve_safe_path(workspace_root, target_rel)?;
+        let dst_rel = fp.new_path.as_deref().unwrap_or(src_rel);
+        let src_resolved = resolve_tool_path(ctx, src_rel)?;
+        let dst_resolved = resolve_tool_path(ctx, dst_rel)?;
 
         if is_delete {
-            if !resolved.exists() {
-                return Err(format!("待删除文件不存在：{target_rel}"));
+            if is_protected_delete_root(&src_resolved, &ctx.workspace_root) {
+                return Err(format!("拒绝删除受保护目录/根路径：{src_rel}"));
             }
-            let original = fs::read_to_string(&resolved)
-                .map_err(|e| format!("读取 {target_rel} 失败：{e}"))?;
-            let _ = apply_hunks(&original, &fp.hunks, target_rel)?;
-            plans.push((format!("D {target_rel}"), PlannedWrite::Delete(resolved)));
+            let original = read_text_with_priv(&src_resolved, src_rel, priv_fs.as_deref()).await?;
+            if !fp.hunks.is_empty() {
+                let _ = apply_hunks(&original, &fp.hunks, src_rel)?;
+            }
+            plans.push((format!("D {src_rel}"), PlannedWrite::Delete(src_resolved)));
         } else if is_create {
-            let next = apply_hunks("", &fp.hunks, target_rel)?;
+            let next = apply_hunks("", &fp.hunks, dst_rel)?;
             if next.len() > MAX_PATCH_FILE_BYTES {
-                return Err(format!("补丁产物 {target_rel} 超过单文件 2MB 上限。"));
+                return Err(format!("补丁产物 {dst_rel} 超过单文件 2MB 上限。"));
             }
-            plans.push((format!("A {target_rel}"), PlannedWrite::Write(resolved, next)));
+            plans.push((
+                format!("A {dst_rel}"),
+                PlannedWrite::Write(dst_resolved, next),
+            ));
         } else {
-            let original = fs::read_to_string(&resolved)
-                .map_err(|e| format!("读取 {target_rel} 失败：{e}"))?;
-            let next = apply_hunks(&original, &fp.hunks, target_rel)?;
+            let original = read_text_with_priv(&src_resolved, src_rel, priv_fs.as_deref()).await?;
+            let next = apply_hunks(&original, &fp.hunks, src_rel)?;
             if next.len() > MAX_PATCH_FILE_BYTES {
-                return Err(format!("补丁产物 {target_rel} 超过单文件 2MB 上限。"));
+                return Err(format!("补丁产物 {dst_rel} 超过单文件 2MB 上限。"));
             }
-            plans.push((format!("M {target_rel}"), PlannedWrite::Write(resolved, next)));
+            if is_move {
+                if is_protected_delete_root(&src_resolved, &ctx.workspace_root) {
+                    return Err(format!("拒绝移走受保护目录/根路径：{src_rel}"));
+                }
+                plans.push((
+                    format!("R {src_rel} -> {dst_rel}"),
+                    PlannedWrite::MoveWrite {
+                        src: src_resolved,
+                        dst: dst_resolved,
+                        content: next,
+                    },
+                ));
+            } else {
+                plans.push((
+                    format!("M {dst_rel}"),
+                    PlannedWrite::Write(dst_resolved, next),
+                ));
+            }
         }
     }
 
-    // 阶段 2：备份原始内容并落盘，若磁盘写入报错立即恢复
-    let mut backups: Vec<(PathBuf, Option<String>)> = Vec::with_capacity(plans.len());
+    // 阶段 2：备份原始内容并落盘，任一失败立即按原通道回滚
+    let mut backups: Vec<PatchBackup> = Vec::with_capacity(plans.len() * 2);
+    let mut report = Vec::with_capacity(plans.len());
+    let mut used_priv_any = false;
+
+    for (label, action) in plans {
+        match action {
+            PlannedWrite::Write(path, content) => {
+                let (prev, _) = read_optional_with_priv(&path, priv_fs.as_deref()).await;
+                let via_priv = match write_text_with_priv(&path, &content, priv_fs.as_deref()).await
+                {
+                    Ok(p) => p,
+                    Err(e) => {
+                        rollback_backups_async(&backups, priv_fs.as_deref()).await;
+                        return Err(e);
+                    }
+                };
+                used_priv_any |= via_priv;
+                backups.push(PatchBackup {
+                    path,
+                    prev,
+                    via_priv,
+                });
+            }
+            PlannedWrite::MoveWrite { src, dst, content } => {
+                let (prev_dst, _) = read_optional_with_priv(&dst, priv_fs.as_deref()).await;
+                let dst_priv = match write_text_with_priv(&dst, &content, priv_fs.as_deref()).await
+                {
+                    Ok(p) => p,
+                    Err(e) => {
+                        rollback_backups_async(&backups, priv_fs.as_deref()).await;
+                        return Err(e);
+                    }
+                };
+                used_priv_any |= dst_priv;
+                backups.push(PatchBackup {
+                    path: dst,
+                    prev: prev_dst,
+                    via_priv: dst_priv,
+                });
+                let (prev_src, _) = read_optional_with_priv(&src, priv_fs.as_deref()).await;
+                let src_priv = match delete_file_with_priv(&src, priv_fs.as_deref()).await {
+                    Ok(p) => p,
+                    Err(e) => {
+                        rollback_backups_async(&backups, priv_fs.as_deref()).await;
+                        return Err(e);
+                    }
+                };
+                used_priv_any |= src_priv;
+                backups.push(PatchBackup {
+                    path: src,
+                    prev: prev_src,
+                    via_priv: src_priv,
+                });
+            }
+            PlannedWrite::Delete(path) => {
+                let (prev, _) = read_optional_with_priv(&path, priv_fs.as_deref()).await;
+                let via_priv = match delete_file_with_priv(&path, priv_fs.as_deref()).await {
+                    Ok(p) => p,
+                    Err(e) => {
+                        rollback_backups_async(&backups, priv_fs.as_deref()).await;
+                        return Err(e);
+                    }
+                };
+                used_priv_any |= via_priv;
+                backups.push(PatchBackup {
+                    path,
+                    prev,
+                    via_priv,
+                });
+            }
+        }
+        report.push(label);
+    }
+
+    let suffix = if used_priv_any { "（含特权通道）" } else { "" };
+    Ok(format!(
+        "已原子应用 {} 处文件补丁{suffix}：\n{}",
+        report.len(),
+        report.join("\n")
+    ))
+}
+
+async fn read_text_with_priv(
+    path: &Path,
+    display: &str,
+    priv_fs: Option<&dyn PrivilegedFileBackend>,
+) -> Result<String, String> {
+    match fs::read_to_string(path) {
+        Ok(s) => Ok(s),
+        Err(local_err) => {
+            if let Some(backend) = priv_fs {
+                let path_str = path.to_string_lossy();
+                let (bytes, total) = backend
+                    .read_bytes(&path_str, MAX_PATCH_FILE_BYTES)
+                    .await
+                    .map_err(|pe| format!("读取 {display} 失败（本地：{local_err}；特权通道：{pe}）"))?;
+                if total > MAX_PATCH_FILE_BYTES as u64 || bytes.len() as u64 != total {
+                    return Err(format!("文件 {display} 超过 2MB 补丁上限，拒绝处理。"));
+                }
+                return String::from_utf8(bytes)
+                    .map_err(|_| format!("文件 {display} 不是有效 UTF-8 文本，无法应用补丁。"));
+            }
+            Err(format!("读取 {display} 失败（{}）：{local_err}", path.display()))
+        }
+    }
+}
+
+async fn read_optional_with_priv(
+    path: &Path,
+    priv_fs: Option<&dyn PrivilegedFileBackend>,
+) -> (Option<String>, bool) {
+    if let Ok(s) = fs::read_to_string(path) {
+        return (Some(s), false);
+    }
+    if let Some(backend) = priv_fs {
+        if let Ok((bytes, total)) = backend
+            .read_bytes(&path.to_string_lossy(), MAX_PATCH_FILE_BYTES)
+            .await
+        {
+            if total <= MAX_PATCH_FILE_BYTES as u64 && bytes.len() as u64 == total {
+                if let Ok(s) = String::from_utf8(bytes) {
+                    return (Some(s), true);
+                }
+            }
+        }
+    }
+    (None, false)
+}
+
+async fn write_text_with_priv(
+    path: &Path,
+    content: &str,
+    priv_fs: Option<&dyn PrivilegedFileBackend>,
+) -> Result<bool, String> {
+    let local_err = path
+        .parent()
+        .map(fs::create_dir_all)
+        .transpose()
+        .and_then(|_| fs::write(path, content))
+        .err();
+    let Some(err) = local_err else {
+        return Ok(false);
+    };
+    if let Some(backend) = priv_fs {
+        backend
+            .write_bytes(&path.to_string_lossy(), content.as_bytes())
+            .await
+            .map_err(|pe| {
+                format!(
+                    "写入文件 {} 失败（本地：{err}；特权通道：{pe}）",
+                    path.display()
+                )
+            })?;
+        return Ok(true);
+    }
+    Err(format!(
+        "写入文件 {} 失败：{err}（请检查目标目录是否可写，或切换到可写工作目录）",
+        path.display()
+    ))
+}
+
+async fn delete_file_with_priv(
+    path: &Path,
+    priv_fs: Option<&dyn PrivilegedFileBackend>,
+) -> Result<bool, String> {
+    match fs::remove_file(path) {
+        Ok(()) => Ok(false),
+        Err(err) => {
+            if let Some(backend) = priv_fs {
+                backend
+                    .delete_path(&path.to_string_lossy())
+                    .await
+                    .map_err(|pe| {
+                        format!(
+                            "删除文件 {} 失败（本地：{err}；特权通道：{pe}）",
+                            path.display()
+                        )
+                    })?;
+                return Ok(true);
+            }
+            Err(format!("删除文件 {} 失败：{err}", path.display()))
+        }
+    }
+}
+
+async fn rollback_backups_async(
+    backups: &[PatchBackup],
+    priv_fs: Option<&dyn PrivilegedFileBackend>,
+) {
+    for b in backups.iter().rev() {
+        if b.via_priv {
+            if let Some(backend) = priv_fs {
+                match &b.prev {
+                    Some(content) => {
+                        let _ = backend
+                            .write_bytes(&b.path.to_string_lossy(), content.as_bytes())
+                            .await;
+                    }
+                    None => {
+                        let _ = backend.delete_path(&b.path.to_string_lossy()).await;
+                    }
+                }
+                continue;
+            }
+        }
+        match &b.prev {
+            Some(content) => {
+                let _ = fs::write(&b.path, content);
+            }
+            None => {
+                let _ = fs::remove_file(&b.path);
+            }
+        }
+    }
+}
+
+fn plan_single_patch_sync(
+    workspace_root: &Path,
+    fp: FilePatch,
+) -> Result<(String, PlannedWrite), String> {
+    let is_delete = fp.new_path.is_none();
+    let is_create = fp.old_path.is_none();
+    let is_move = !is_delete && !is_create && fp.old_path.as_deref() != fp.new_path.as_deref();
+    let src_rel = fp
+        .old_path
+        .as_deref()
+        .or(fp.new_path.as_deref())
+        .ok_or_else(|| "补丁缺少文件路径。".to_string())?;
+    let dst_rel = fp.new_path.as_deref().unwrap_or(src_rel);
+    let src_resolved = resolve_safe_path(workspace_root, src_rel)?;
+    let dst_resolved = resolve_safe_path(workspace_root, dst_rel)?;
+
+    if is_delete {
+        if !src_resolved.exists() {
+            return Err(format!("待删除文件不存在：{src_rel}"));
+        }
+        let original =
+            fs::read_to_string(&src_resolved).map_err(|e| format!("读取 {src_rel} 失败：{e}"))?;
+        if !fp.hunks.is_empty() {
+            let _ = apply_hunks(&original, &fp.hunks, src_rel)?;
+        }
+        Ok((format!("D {src_rel}"), PlannedWrite::Delete(src_resolved)))
+    } else if is_create {
+        let next = apply_hunks("", &fp.hunks, dst_rel)?;
+        if next.len() > MAX_PATCH_FILE_BYTES {
+            return Err(format!("补丁产物 {dst_rel} 超过单文件 2MB 上限。"));
+        }
+        Ok((
+            format!("A {dst_rel}"),
+            PlannedWrite::Write(dst_resolved, next),
+        ))
+    } else {
+        let original =
+            fs::read_to_string(&src_resolved).map_err(|e| format!("读取 {src_rel} 失败：{e}"))?;
+        let next = apply_hunks(&original, &fp.hunks, src_rel)?;
+        if next.len() > MAX_PATCH_FILE_BYTES {
+            return Err(format!("补丁产物 {dst_rel} 超过单文件 2MB 上限。"));
+        }
+        if is_move {
+            Ok((
+                format!("R {src_rel} -> {dst_rel}"),
+                PlannedWrite::MoveWrite {
+                    src: src_resolved,
+                    dst: dst_resolved,
+                    content: next,
+                },
+            ))
+        } else {
+            Ok((
+                format!("M {dst_rel}"),
+                PlannedWrite::Write(dst_resolved, next),
+            ))
+        }
+    }
+}
+
+fn commit_plans_sync(plans: Vec<(String, PlannedWrite)>) -> Result<String, String> {
+    let mut backups: Vec<(PathBuf, Option<String>)> = Vec::with_capacity(plans.len() * 2);
     let mut report = Vec::with_capacity(plans.len());
     for (label, action) in plans {
         match action {
@@ -136,12 +449,32 @@ pub fn apply_unified_patch_atomic(workspace_root: &Path, raw: &str) -> Result<St
                 if let Some(parent) = path.parent() {
                     if let Err(e) = fs::create_dir_all(parent) {
                         rollback_backups(&backups);
-                        return Err(format!("创建目录失败：{e}"));
+                        return Err(format!("创建目录 {} 失败：{e}", parent.display()));
                     }
                 }
                 if let Err(e) = fs::write(&path, content) {
                     rollback_backups(&backups);
-                    return Err(format!("写入文件失败：{e}"));
+                    return Err(format!("写入文件 {} 失败：{e}", path.display()));
+                }
+            }
+            PlannedWrite::MoveWrite { src, dst, content } => {
+                let prev_dst = fs::read_to_string(&dst).ok();
+                backups.push((dst.clone(), prev_dst));
+                if let Some(parent) = dst.parent() {
+                    if let Err(e) = fs::create_dir_all(parent) {
+                        rollback_backups(&backups);
+                        return Err(format!("创建目录 {} 失败：{e}", parent.display()));
+                    }
+                }
+                if let Err(e) = fs::write(&dst, content) {
+                    rollback_backups(&backups);
+                    return Err(format!("写入文件 {} 失败：{e}", dst.display()));
+                }
+                let prev_src = fs::read_to_string(&src).ok();
+                backups.push((src.clone(), prev_src));
+                if let Err(e) = fs::remove_file(&src) {
+                    rollback_backups(&backups);
+                    return Err(format!("删除原文件 {} 失败：{e}", src.display()));
                 }
             }
             PlannedWrite::Delete(path) => {
@@ -149,13 +482,12 @@ pub fn apply_unified_patch_atomic(workspace_root: &Path, raw: &str) -> Result<St
                 backups.push((path.clone(), prev));
                 if let Err(e) = fs::remove_file(&path) {
                     rollback_backups(&backups);
-                    return Err(format!("删除文件失败：{e}"));
+                    return Err(format!("删除文件 {} 失败：{e}", path.display()));
                 }
             }
         }
         report.push(label);
     }
-
     Ok(format!(
         "已原子应用 {} 处文件补丁：\n{}",
         report.len(),
@@ -174,193 +506,6 @@ fn rollback_backups(backups: &[(PathBuf, Option<String>)]) {
             }
         }
     }
-}
-
-fn clean_diff_path(raw: &str) -> Option<String> {
-    let token = raw.split('\t').next().unwrap_or(raw).trim();
-    if token.is_empty() || token == "/dev/null" {
-        return None;
-    }
-    let stripped = token
-        .strip_prefix("a/")
-        .or_else(|| token.strip_prefix("b/"))
-        .unwrap_or(token);
-    Some(stripped.to_string())
-}
-
-fn parse_unified_diff(raw: &str) -> Result<Vec<FilePatch>, String> {
-    let lines: Vec<&str> = raw.lines().collect();
-    let mut i = 0;
-    let mut patches = Vec::new();
-
-    while i < lines.len() {
-        let line = lines[i];
-        if let Some(old_raw) = line.strip_prefix("--- ") {
-            if i + 1 >= lines.len() {
-                break;
-            }
-            let Some(new_raw) = lines[i + 1].strip_prefix("+++ ") else {
-                i += 1;
-                continue;
-            };
-            let old_path = clean_diff_path(old_raw);
-            let new_path = clean_diff_path(new_raw);
-            i += 2;
-            let mut hunks = Vec::new();
-            while i < lines.len() {
-                let cur = lines[i];
-                if cur.starts_with("--- ") || cur.starts_with("diff --git ") {
-                    break;
-                }
-                if cur.starts_with("@@ ") {
-                    let old_start = parse_hunk_old_start(cur)?;
-                    i += 1;
-                    let mut hunk_lines = Vec::new();
-                    while i < lines.len() {
-                        let hl = lines[i];
-                        if hl.starts_with("@@ ")
-                            || hl.starts_with("--- ")
-                            || hl.starts_with("diff --git ")
-                        {
-                            break;
-                        }
-                        if let Some(rest) = hl.strip_prefix('+') {
-                            hunk_lines.push(DiffLine::Add(rest.to_string()));
-                        } else if let Some(rest) = hl.strip_prefix('-') {
-                            hunk_lines.push(DiffLine::Remove(rest.to_string()));
-                        } else if let Some(rest) = hl.strip_prefix(' ') {
-                            hunk_lines.push(DiffLine::Context(rest.to_string()));
-                        } else if hl == "\\ No newline at end of file" {
-                            // ignore marker
-                        } else {
-                            hunk_lines.push(DiffLine::Context(hl.to_string()));
-                        }
-                        i += 1;
-                    }
-                    hunks.push(Hunk {
-                        old_start,
-                        lines: hunk_lines,
-                    });
-                } else {
-                    i += 1;
-                }
-            }
-            if !hunks.is_empty() {
-                patches.push(FilePatch {
-                    old_path,
-                    new_path,
-                    hunks,
-                });
-            }
-        } else {
-            i += 1;
-        }
-    }
-    Ok(patches)
-}
-
-fn parse_hunk_old_start(header: &str) -> Result<usize, String> {
-    // @@ -12,4 +12,5 @@
-    let after = header
-        .strip_prefix("@@ -")
-        .ok_or_else(|| format!("非法 hunk 头：{header}"))?;
-    let num_part = after.split([',', ' ']).next().unwrap_or("");
-    num_part
-        .parse::<usize>()
-        .map_err(|_| format!("无法解析 hunk 起始行号：{header}"))
-}
-
-fn apply_hunks(original: &str, hunks: &[Hunk], file_label: &str) -> Result<String, String> {
-    let had_trailing_nl = original.ends_with('\n');
-    let mut src: Vec<String> = if original.is_empty() {
-        Vec::new()
-    } else {
-        original.lines().map(ToOwned::to_owned).collect()
-    };
-
-    let mut offset: isize = 0;
-    for hunk in hunks {
-        let expected: Vec<&str> = hunk
-            .lines
-            .iter()
-            .filter_map(|dl| match dl {
-                DiffLine::Context(s) | DiffLine::Remove(s) => Some(s.as_str()),
-                DiffLine::Add(_) => None,
-            })
-            .collect();
-
-        let base_idx = if hunk.old_start == 0 {
-            0
-        } else {
-            ((hunk.old_start as isize - 1) + offset).max(0) as usize
-        };
-
-        let match_pos = if expected.is_empty() {
-            base_idx.min(src.len())
-        } else if matches_at(&src, base_idx, &expected) {
-            base_idx
-        } else {
-            // 允许在 ±20 行范围内轻微漂移自动对齐
-            find_nearby_match(&src, base_idx, &expected, 20).ok_or_else(|| {
-                format!(
-                    "文件 {file_label} 在第 {} 行附近上下文不匹配，已拒绝整批补丁。",
-                    hunk.old_start
-                )
-            })?
-        };
-
-        let replacement: Vec<String> = hunk
-            .lines
-            .iter()
-            .filter_map(|dl| match dl {
-                DiffLine::Context(s) | DiffLine::Add(s) => Some(s.clone()),
-                DiffLine::Remove(_) => None,
-            })
-            .collect();
-
-        let removed_len = expected.len();
-        let added_len = replacement.len();
-        src.splice(match_pos..match_pos + removed_len, replacement);
-        offset += added_len as isize - removed_len as isize;
-    }
-
-    let mut out = src.join("\n");
-    if !out.is_empty() && (had_trailing_nl || original.is_empty()) {
-        out.push('\n');
-    }
-    Ok(out)
-}
-
-fn matches_at(src: &[String], start: usize, expected: &[&str]) -> bool {
-    if start + expected.len() > src.len() {
-        return false;
-    }
-    src[start..start + expected.len()]
-        .iter()
-        .zip(expected.iter())
-        .all(|(a, b)| a == b)
-}
-
-fn find_nearby_match(
-    src: &[String],
-    hint: usize,
-    expected: &[&str],
-    radius: usize,
-) -> Option<usize> {
-    let low = hint.saturating_sub(radius);
-    let high = (hint + radius).min(src.len().saturating_sub(expected.len()));
-    for delta in 1..=radius {
-        if let Some(p) = hint.checked_sub(delta) {
-            if p >= low && matches_at(src, p, expected) {
-                return Some(p);
-            }
-        }
-        let p2 = hint + delta;
-        if p2 <= high && matches_at(src, p2, expected) {
-            return Some(p2);
-        }
-    }
-    None
 }
 
 /// 打包工作区目录为 ZIP 字节流（内置 20MB 总大小上限，自动跳过 `.git` / `target` / `node_modules`）。

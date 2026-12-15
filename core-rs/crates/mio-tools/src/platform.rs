@@ -36,6 +36,15 @@ pub struct BrowserSessionStatus {
     pub tabs: Vec<BrowserTabInfo>,
 }
 
+/// 浏览器截图捕获结果：支持平台后端直接复用其私有缓存落盘路径（如 Android `cacheDir/browser-shots`），
+/// 避免公共核在工作区产生垃圾文件或往无权访问的 `/data/local/tmp` 二次落盘。
+#[derive(Debug, Clone)]
+pub struct BrowserScreenshotCapture {
+    pub bytes: Vec<u8>,
+    pub ext: &'static str,
+    pub cached_path: Option<PathBuf>,
+}
+
 /// 统一无头/嵌入式浏览器后端插座（供 `browser_*` 12 件公共工具壳转发）。
 #[async_trait]
 pub trait BrowserBackend: Send + Sync {
@@ -160,6 +169,65 @@ pub trait BrowserBackend: Send + Sync {
         quality: Option<u8>,
     ) -> Result<(Vec<u8>, &'static str), String> {
         self.screenshot_with_options(tab_id, quality).await
+    }
+    /// 带可选缓存落盘路径的截屏接口；默认回落 `screenshot_captured`。
+    async fn screenshot_captured_to_file(
+        &self,
+        tab_id: Option<&str>,
+        grid: bool,
+        numbers: bool,
+        quality: Option<u8>,
+    ) -> Result<BrowserScreenshotCapture, String> {
+        let (bytes, ext) = self
+            .screenshot_captured(tab_id, grid, numbers, quality)
+            .await?;
+        Ok(BrowserScreenshotCapture {
+            bytes,
+            ext,
+            cached_path: None,
+        })
+    }
+    /// 可选原生隔离世界观察实现（返回 `None` 时工具层走通用 `eval_js` 扫描脚本）。
+    async fn native_observe(
+        &self,
+        _tab_id: Option<&str>,
+        _args: &Map<String, Value>,
+    ) -> Option<Result<String, String>> {
+        None
+    }
+    /// 可选原生正文深读实现（避免主世界 `eval_js` 字符上限截断整页 HTML；返回 `None` 时走通用路径）。
+    async fn native_read(
+        &self,
+        _tab_id: Option<&str>,
+        _args: &Map<String, Value>,
+    ) -> Option<Result<String, String>> {
+        None
+    }
+    /// 可选原生条件等待实现（返回 `None` 时工具层走通用轮询）。
+    async fn native_wait(
+        &self,
+        _tab_id: Option<&str>,
+        _condition: &str,
+        _value: Option<&str>,
+        _timeout_ms: u64,
+    ) -> Option<Result<String, String>> {
+        None
+    }
+    /// 可选原生语义动作执行（隔离世界定位 + 原生输入；返回 `None` 时工具层走通用定位 + click/type/eval）。
+    async fn native_act(
+        &self,
+        _tab_id: Option<&str>,
+        _args: &Map<String, Value>,
+    ) -> Option<Result<String, String>> {
+        None
+    }
+    /// 可选原生坐标触控实现（`isTrusted=true` 真输入事件；返回 `None` 时走通用 JS 触控脚本）。
+    async fn native_touch(
+        &self,
+        _tab_id: Option<&str>,
+        _args: &Map<String, Value>,
+    ) -> Option<Result<String, String>> {
+        None
     }
     async fn activate_tab(&self, tab_id: &str) -> Result<String, String> {
         let _ = self.snapshot(Some(tab_id)).await?;

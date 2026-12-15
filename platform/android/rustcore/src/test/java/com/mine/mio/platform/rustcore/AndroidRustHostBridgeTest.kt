@@ -163,12 +163,14 @@ class AndroidRustHostBridgeTest {
 
         val clickOk = json.parseToJsonElement(bridge.dispatch("browser", "click", """{"selector":"#submit"}""")).jsonObject
         assertTrue(clickOk["ok"]!!.jsonPrimitive.boolean)
+        assertEquals("act", captured[0]["op"]!!.jsonPrimitive.content)
         assertEquals("click", captured[0]["action"]!!.jsonPrimitive.content)
         assertEquals("css", captured[0]["locator"]!!.jsonObject["by"]!!.jsonPrimitive.content)
         assertEquals("#submit", captured[0]["locator"]!!.jsonObject["value"]!!.jsonPrimitive.content)
 
         val fillOk = json.parseToJsonElement(bridge.dispatch("browser", "type_text", """{"selector":"#name","text":"Mio"}""")).jsonObject
         assertTrue(fillOk["ok"]!!.jsonPrimitive.boolean)
+        assertEquals("act", captured[1]["op"]!!.jsonPrimitive.content)
         assertEquals("fill", captured[1]["action"]!!.jsonPrimitive.content)
         assertEquals("css", captured[1]["locator"]!!.jsonObject["by"]!!.jsonPrimitive.content)
         assertEquals("#name", captured[1]["locator"]!!.jsonObject["value"]!!.jsonPrimitive.content)
@@ -211,6 +213,7 @@ class AndroidRustHostBridgeTest {
         assertTrue(resp["ok"]!!.jsonPrimitive.boolean, "Screenshot failed: $resp")
         val data = resp["data"]!!.jsonObject
         assertEquals("jpg", data["ext"]!!.jsonPrimitive.content)
+        assertEquals(shotFile.absolutePath, data["path"]!!.jsonPrimitive.content)
         val decoded = Base64.getDecoder().decode(data["base64"]!!.jsonPrimitive.content)
         assertArrayEquals(jpgBytes, decoded)
         assertTrue(seenGrid)
@@ -542,5 +545,174 @@ class AndroidRustHostBridgeTest {
 
         bridge.dispatch("host_fs", "priv_delete", """{"path":"/data/adb/b"}""")
         assertEquals("/data/adb/b", deleted)
+    }
+
+    @Test
+    fun `browser native act, touch, observe, read, wait, status and open load_failed enforce protocol`() {
+        val capturedActs = mutableListOf<JsonObject>()
+        var pressedKey: String? = null
+        var touchCall: Triple<String, Int?, Int?>? = null
+        var openShouldFail = true
+        val sampleElement = com.mine.mio.core.browser.BrowserElement(
+            id = 7,
+            kind = "button",
+            name = "登录",
+            region = "main",
+            visibility = "visible",
+            disabled = false,
+            manual = false,
+        )
+        val sampleSnap = com.mine.mio.core.browser.BrowserSnapshot(
+            documentId = "doc_abc",
+            url = "https://example.test/login",
+            title = "登录页",
+            revision = 1,
+            elements = listOf(sampleElement),
+        )
+        val bridge = AndroidRustHostBridge(
+            browserProvider = {
+                object : FakeBrowserBackend() {
+                    override suspend fun sessionStatus(): JsonObject = buildJsonObject {
+                        put("running", true)
+                        put("visible", true)
+                        put("desktop", false)
+                        put("url", "https://example.test/login")
+                    }
+
+                    override suspend fun open(
+                        sessionId: String,
+                        rawUrl: String,
+                        newTab: Boolean,
+                        desktop: Boolean?,
+                        trace: BrowserTraceCall?,
+                    ): BrowserResult = if (openShouldFail) {
+                        com.mine.mio.core.browser.BrowserLoadFailure("network", -2, "ERR_NAME_NOT_RESOLVED", rawUrl).toResult()
+                    } else {
+                        BrowserResult("ready", sampleSnap)
+                    }
+
+                    override suspend fun observe(
+                        sessionId: String,
+                        arguments: JsonObject,
+                        trace: BrowserTraceCall?,
+                    ): BrowserResult = BrowserResult("ready", sampleSnap, text = "欢迎登录")
+
+                    override suspend fun readPageContent(
+                        sessionId: String,
+                        request: BrowserReadRequest,
+                    ): Pair<String, BrowserReadOutcome> =
+                        "https://example.test/login" to BrowserReadOutcome.Ok("# Full Body", 11, false)
+
+                    override suspend fun waitFor(
+                        sessionId: String,
+                        condition: String,
+                        value: String,
+                        timeoutMs: Long,
+                    ): JsonObject = if (value == "NEVER") {
+                        buildJsonObject { put("status", "timeout"); put("url", "https://example.test/login") }
+                    } else {
+                        buildJsonObject { put("status", "condition_met"); put("url", "https://example.test/login") }
+                    }
+
+                    override suspend fun act(
+                        sessionId: String,
+                        command: JsonObject,
+                        waitText: String,
+                        trace: BrowserTraceCall?,
+                    ): BrowserResult {
+                        capturedActs += command
+                        return if (command["locator"]?.jsonObject?.get("value")?.jsonPrimitive?.content == "不存在") {
+                            BrowserResult("locator_not_found", sampleSnap)
+                        } else {
+                            BrowserResult("navigation_observed", sampleSnap.copy(url = "https://example.test/home"))
+                        }
+                    }
+
+                    override suspend fun pressKey(sessionId: String, keyName: String): JsonObject {
+                        pressedKey = keyName
+                        return buildJsonObject { put("status", "dispatched"); put("key", keyName); put("url", "https://example.test/home") }
+                    }
+
+                    override suspend fun touch(
+                        sessionId: String,
+                        action: String,
+                        x: Int?,
+                        y: Int?,
+                        fromX: Int?,
+                        fromY: Int?,
+                        toX: Int?,
+                        toY: Int?,
+                        durationMs: Long?,
+                    ): JsonObject {
+                        touchCall = Triple(action, x, y)
+                        return if (x == 999) {
+                            buildJsonObject { put("status", "needs_visible_page") }
+                        } else {
+                            buildJsonObject { put("status", "dispatched"); put("action", action); put("navigated", false) }
+                        }
+                    }
+                }
+            },
+        )
+
+        // 1. status 透传真实 visible=true
+        val st = json.parseToJsonElement(bridge.dispatch("browser", "status", "{}")).jsonObject
+        assertTrue(st["data"]!!.jsonObject["visible"]!!.jsonPrimitive.boolean)
+
+        // 2. 反例：open 遇到 load_failed 必红灯报错，绝不伪造成功
+        val badOpen = json.parseToJsonElement(bridge.dispatch("browser", "open", """{"url":"https://bad.invalid"}""")).jsonObject
+        assertFalse(badOpen["ok"]!!.jsonPrimitive.boolean)
+        assertTrue(badOpen["error"]!!.jsonPrimitive.content.contains("ERR_NAME_NOT_RESOLVED"))
+        openShouldFail = false
+        assertTrue(json.parseToJsonElement(bridge.dispatch("browser", "open", """{"url":"https://example.test/login"}""")).jsonObject["ok"]!!.jsonPrimitive.boolean)
+
+        // 3. observe / read / wait 正反例
+        val obs = json.parseToJsonElement(bridge.dispatch("browser", "observe", "{}")).jsonObject
+        assertTrue(obs["ok"]!!.jsonPrimitive.boolean)
+        assertTrue(obs["data"]!!.jsonPrimitive.content.contains("doc_abc:7"))
+
+        val read = json.parseToJsonElement(bridge.dispatch("browser", "read", """{"format":"markdown"}""")).jsonObject
+        assertTrue(read["ok"]!!.jsonPrimitive.boolean)
+        assertTrue(read["data"]!!.jsonPrimitive.content.contains("# Full Body"))
+
+        val waitTimeout = json.parseToJsonElement(
+            bridge.dispatch("browser", "wait", """{"condition":"text_appear","value":"NEVER","timeoutMs":500}"""),
+        ).jsonObject
+        assertFalse(waitTimeout["ok"]!!.jsonPrimitive.boolean)
+        assertTrue(waitTimeout["error"]!!.jsonPrimitive.content.contains("等待超时"))
+
+        // 4. act 必带 op="act"：支持 target(docId:id)、locator 与 scroll，并在 locator_not_found 时回传可见候选
+        val refAct = json.parseToJsonElement(
+            bridge.dispatch("browser", "act", """{"action":"click","target":"doc_abc:7"}"""),
+        ).jsonObject
+        assertTrue(refAct["ok"]!!.jsonPrimitive.boolean, "$refAct")
+        assertEquals("act", capturedActs[0]["op"]!!.jsonPrimitive.content)
+        assertEquals("doc_abc", capturedActs[0]["documentId"]!!.jsonPrimitive.content)
+        assertEquals(7, capturedActs[0]["id"]!!.jsonPrimitive.content.toInt())
+        assertTrue(refAct["data"]!!.jsonPrimitive.content.contains("https://example.test/home"))
+
+        val missAct = json.parseToJsonElement(
+            bridge.dispatch("browser", "act", """{"action":"click","locator":{"by":"text","value":"不存在"}}"""),
+        ).jsonObject
+        assertFalse(missAct["ok"]!!.jsonPrimitive.boolean)
+        assertEquals("act", capturedActs[1]["op"]!!.jsonPrimitive.content)
+        assertTrue(missAct["error"]!!.jsonPrimitive.content.contains("doc_abc:7"))
+
+        val scrollAct = json.parseToJsonElement(bridge.dispatch("browser", "scroll", """{"deltaY":600}""")).jsonObject
+        assertTrue(scrollAct["ok"]!!.jsonPrimitive.boolean)
+        assertEquals("act", capturedActs[2]["op"]!!.jsonPrimitive.content)
+
+        // 5. press_key 与 touch 正反例
+        val keyOk = json.parseToJsonElement(bridge.dispatch("browser", "act", """{"action":"press_key","value":"Enter"}""")).jsonObject
+        assertTrue(keyOk["ok"]!!.jsonPrimitive.boolean)
+        assertEquals("Enter", pressedKey)
+
+        val touchOk = json.parseToJsonElement(bridge.dispatch("browser", "touch", """{"action":"tap","x":500,"y":300}""")).jsonObject
+        assertTrue(touchOk["ok"]!!.jsonPrimitive.boolean)
+        assertEquals(Triple("tap", 500, 300), touchCall)
+
+        val touchHidden = json.parseToJsonElement(bridge.dispatch("browser", "touch", """{"action":"tap","x":999,"y":300}""")).jsonObject
+        assertFalse(touchHidden["ok"]!!.jsonPrimitive.boolean)
+        assertTrue(touchHidden["error"]!!.jsonPrimitive.content.contains("reveal=true"))
     }
 }
