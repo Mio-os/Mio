@@ -27,13 +27,13 @@ import com.mine.mio.feature.settings.R
 
 private val LocalServerCardCorner = 12.dp
 
-// 本机控制大卡片：运行引擎（JVM / Rust 胶囊切换）+ 独立 Server 模式，复用公共 CardGroup，外圆角对齐 EntityCard（Medium 12dp）。
+// 本机控制大卡片：单进程运行引擎（Rust 默认 / JVM 备用）+ 主进程内热切换局域网开放（端口/令牌），复用公共 CardGroup。
 @Composable
 internal fun LocalNodeServerCard(
     state: LocalNodeServerState,
     busy: Boolean,
     onSelectRustEngine: (Boolean) -> Unit = {},
-    onToggleServerMode: (Boolean) -> Unit,
+    @Suppress("UNUSED_PARAMETER") onToggleServerMode: (Boolean) -> Unit = {},
     onToggleExposeLan: (Boolean) -> Unit,
     onOpenPortEditor: () -> Unit,
     onCopyAddress: (String) -> Unit,
@@ -42,29 +42,18 @@ internal fun LocalNodeServerCard(
     modifier: Modifier = Modifier,
     showTitle: Boolean = true,
 ) {
-    val statusText = when {
-        !state.isServerMode && state.useRustEngine && state.starting ->
-            stringResource(R.string.settings_local_server_mode_embedded_rust_starting)
-        !state.isServerMode && state.useRustEngine && state.loopbackUrl.isNotBlank() ->
-            stringResource(R.string.settings_local_server_mode_embedded_rust, state.loopbackUrl)
-        !state.isServerMode && state.useRustEngine && !state.lastError.isNullOrBlank() ->
-            state.lastError.orEmpty()
-        !state.isServerMode -> stringResource(R.string.settings_local_server_mode_embedded)
-        state.starting -> stringResource(R.string.settings_local_server_mode_starting)
-        state.running && state.processPid != null ->
-            stringResource(R.string.settings_local_server_mode_running_pid, state.processPid!!, state.loopbackUrl)
-        state.running -> stringResource(R.string.settings_local_server_mode_running, state.loopbackUrl)
-        !state.lastError.isNullOrBlank() -> state.lastError.orEmpty()
-        else -> state.loopbackUrl
-    }
-
     val engineSupporting = if (!state.rustEngineAvailable && !state.useRustEngine) {
         stringResource(R.string.settings_local_engine_rust_unavailable)
     } else {
         stringResource(R.string.settings_local_engine_desc)
     }
 
-    val lanSummary = when {
+    val lanSupporting = when {
+        !state.useRustEngine -> stringResource(R.string.settings_local_server_expose_lan_jvm_hint)
+        state.starting -> stringResource(R.string.settings_local_server_mode_embedded_rust_starting)
+        !state.lastError.isNullOrBlank() && !state.running -> state.lastError.orEmpty()
+        !state.exposeLan && state.loopbackUrl.isNotBlank() ->
+            stringResource(R.string.settings_local_server_mode_embedded_rust, state.loopbackUrl)
         !state.exposeLan -> stringResource(R.string.settings_local_server_loopback_only)
         state.lanUrls.isNotEmpty() -> state.lanUrls.joinToString(" · ")
         else -> stringResource(R.string.settings_local_server_lan_pending)
@@ -88,12 +77,17 @@ internal fun LocalNodeServerCard(
             },
         )
         item(
-            onClick = if (!busy) ({ onToggleServerMode(!state.isServerMode) }) else null,
-            headlineContent = { Text(stringResource(R.string.settings_local_server_mode)) },
+            onClick = when {
+                !state.useRustEngine -> null
+                state.exposeLan && state.lanUrls.isNotEmpty() -> ({ onCopyAddress(state.lanUrls.first()) })
+                !busy && !state.starting -> ({ onToggleExposeLan(!state.exposeLan) })
+                else -> null
+            },
+            headlineContent = { Text(stringResource(R.string.settings_local_server_expose_lan)) },
             supportingContent = {
                 Text(
-                    text = statusText,
-                    color = if (!state.lastError.isNullOrBlank() && !state.running) {
+                    text = lanSupporting,
+                    color = if (state.useRustEngine && !state.lastError.isNullOrBlank() && !state.running) {
                         MaterialTheme.textColors.danger
                     } else {
                         MaterialTheme.textColors.secondary
@@ -102,33 +96,15 @@ internal fun LocalNodeServerCard(
             },
             trailingContent = {
                 Switch(
-                    checked = state.isServerMode,
-                    onCheckedChange = onToggleServerMode,
-                    enabled = !busy,
+                    checked = state.useRustEngine && state.exposeLan,
+                    onCheckedChange = onToggleExposeLan,
+                    enabled = state.useRustEngine && !busy && !state.starting,
                 )
             },
         )
-        if (state.isServerMode) {
+        if (state.useRustEngine && state.exposeLan) {
             item(
-                onClick = if (state.exposeLan && state.lanUrls.isNotEmpty()) {
-                    { onCopyAddress(state.lanUrls.first()) }
-                } else if (!busy) {
-                    { onToggleExposeLan(!state.exposeLan) }
-                } else {
-                    null
-                },
-                headlineContent = { Text(stringResource(R.string.settings_local_server_expose_lan)) },
-                supportingContent = { Text(lanSummary) },
-                trailingContent = {
-                    Switch(
-                        checked = state.exposeLan,
-                        onCheckedChange = onToggleExposeLan,
-                        enabled = !busy,
-                    )
-                },
-            )
-            item(
-                onClick = if (!busy) onOpenPortEditor else null,
+                onClick = if (!busy && !state.starting) onOpenPortEditor else null,
                 headlineContent = { Text(stringResource(R.string.settings_local_server_port)) },
                 supportingContent = { Text(state.port.toString()) },
             )
@@ -142,7 +118,7 @@ internal fun LocalNodeServerCard(
                 headlineContent = { Text(stringResource(R.string.settings_local_server_token)) },
                 supportingContent = { Text(maskedToken) },
                 trailingContent = {
-                    TextButton(onClick = onRotateToken, enabled = !busy) {
+                    TextButton(onClick = onRotateToken, enabled = !busy && !state.starting) {
                         Text(stringResource(R.string.settings_local_server_token_rotate))
                     }
                 },
@@ -209,7 +185,9 @@ private fun LocalNodeServerCardPreview() {
             )
             LocalNodeServerCard(
                 state = LocalNodeServerState(
-                    mode = NodeRuntimeMode.SERVER,
+                    mode = NodeRuntimeMode.EMBEDDED,
+                    useRustEngine = true,
+                    rustEngineAvailable = true,
                     running = true,
                     port = 8765,
                     exposeLan = true,
@@ -219,7 +197,6 @@ private fun LocalNodeServerCardPreview() {
                     processPid = 18432,
                 ),
                 busy = false,
-                onToggleServerMode = {},
                 onToggleExposeLan = {},
                 onOpenPortEditor = {},
                 onCopyAddress = {},

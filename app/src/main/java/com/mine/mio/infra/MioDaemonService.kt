@@ -42,14 +42,15 @@ class MioDaemonService : Service() {
         }
         val activeCount = intent?.getIntExtra(EXTRA_ACTIVE_COUNT, lastActiveCount) ?: lastActiveCount
         lastActiveCount = activeCount
-        if (!shouldKeepAlive(this) && activeCount <= 0) {
+        val exposeLan = com.mine.mio.server.LocalNodeServerConfigStore.readExposeLanFast(this)
+        if (!shouldKeepAlive(this) && activeCount <= 0 && !exposeLan) {
             releaseWakeLock()
             _state.value = DaemonState(running = false)
             stopSelf()
             return START_NOT_STICKY
         }
         try {
-            publishNotification(activeCount.coerceAtLeast(1))
+            publishNotification(activeCount, exposeLan)
             acquireWakeLock()
             _state.value = DaemonState(running = true, lastError = null)
             if (com.mine.mio.server.LocalNodeServerConfigStore.isJvmLocalKernelFast(this)) {
@@ -103,14 +104,14 @@ class MioDaemonService : Service() {
         wakeLock = null
     }
 
-    private fun publishNotification(activeCount: Int) {
+    private fun publishNotification(activeCount: Int, exposeLan: Boolean) {
         val manager = getSystemService(NotificationManager::class.java)
         val channel = NotificationChannel(
             CHANNEL_ID,
             "后台通道与保活服务",
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
-            description = "维持已启用的扩展插件通道与后台任务运行"
+            description = "维持已启用的扩展插件通道、局域网服务与后台任务运行"
             setShowBadge(false)
         }
         manager?.createNotificationChannel(channel)
@@ -123,11 +124,16 @@ class MioDaemonService : Service() {
             openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        val contentText = when {
+            activeCount > 0 && exposeLan -> "已托管 $activeCount 个后台扩展通道 · 局域网服务运行中"
+            exposeLan -> "本机局域网服务运行中"
+            else -> "已托管 ${activeCount.coerceAtLeast(1)} 个后台扩展通道"
+        }
         // 必须用单色扁平矢量资源（ic_launcher_monochrome），禁止传 adaptive-icon mipmap（Android 14+ 会导致通知构建失败）。
         val notification = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle("Mio 后台服务运行中")
-            .setContentText("已托管 $activeCount 个后台扩展通道")
+            .setContentText(contentText)
             .setOngoing(true)
             .setContentIntent(contentPendingIntent)
             .build()
@@ -160,10 +166,13 @@ class MioDaemonService : Service() {
         var lastActiveCount: Int = 0
             private set
 
-        fun shouldKeepAlive(context: Context): Boolean =
-            context.applicationContext
-                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getBoolean(KEY_SHOULD_RUN, false)
+        fun shouldKeepAlive(context: Context): Boolean {
+            val app = context.applicationContext
+            if (app.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_SHOULD_RUN, false)) {
+                return true
+            }
+            return com.mine.mio.server.LocalNodeServerConfigStore.readExposeLanFast(app)
+        }
 
         fun savedActiveCount(context: Context): Int =
             context.applicationContext
@@ -179,13 +188,19 @@ class MioDaemonService : Service() {
         fun sync(context: Context, activeCount: Int) {
             val app = context.applicationContext
             lastActiveCount = activeCount
-            val shouldRun = activeCount > 0
             app.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
-                putBoolean(KEY_SHOULD_RUN, shouldRun)
+                putBoolean(KEY_SHOULD_RUN, activeCount > 0)
                 putInt(KEY_ACTIVE_COUNT, activeCount)
             }
+            reconcile(app)
+        }
 
-            if (shouldRun) {
+        /** 统一收敛通道插件计数与主进程局域网开放两类保活需求，互不覆盖。 */
+        fun reconcile(context: Context) {
+            val app = context.applicationContext
+            val activeCount = savedActiveCount(app)
+            lastActiveCount = activeCount
+            if (shouldKeepAlive(app)) {
                 startSafe(app, activeCount)
                 DaemonWatchdogScheduler.schedule(app)
             } else {

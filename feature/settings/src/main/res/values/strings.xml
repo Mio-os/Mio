@@ -443,6 +443,7 @@
     <string name="settings_local_engine_desc">数据相互共用</string>
     <string name="settings_local_engine_rust_unavailable">未包含 Rust 原生库</string>
     <string name="settings_local_server_expose_lan">允许局域网连接</string>
+    <string name="settings_local_server_expose_lan_jvm_hint">切换至 Rust 引擎后可在主进程内开放局域网连接</string>
     <string name="settings_local_server_loopback_only">仅本机 127.0.0.1</string>
     <string name="settings_local_server_lan_pending">已监听 0.0.0.0（未检测到局域网 IP）</string>
     <string name="settings_local_server_port">端口</string>

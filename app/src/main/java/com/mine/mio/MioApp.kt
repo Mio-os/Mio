@@ -121,27 +121,23 @@ class MioApp : Application() {
         }
         // 运行期探针总控装配（默认全关零开销；设置→偏好→调试可即时翻转，高频明细落旁路文件）
         UiProbeController.install(cacheDir)
-        val runtimeMode = LocalNodeServerConfigStore.readModeFast(this)
-        val useRustEngine = LocalNodeServerConfigStore.readUseRustEngineFast(this) && MioRustNative.isAvailable()
-        val useEmbeddedRust = runtimeMode.isEmbedded && useRustEngine
-        val useJvmLocalKernel = runtimeMode.isEmbedded && !useRustEngine
-        // 数据恢复对账：独立 Server 模式下归 :mio_server 进程独占对账，单进程模式在主进程开库前对账
-        if (runtimeMode.isEmbedded) {
-            val restorePaths = BackupPaths(
-                filesDir = filesDir,
-                databasesDir = getDatabasePath(BackupPaths.MAIN_DB).parentFile
-                    ?: File(filesDir.parentFile, "databases"),
-                sharedPrefsDir = File(filesDir.parentFile, "shared_prefs"),
-            )
-            val reconciler = RestoreReconciler(restorePaths)
-            when (RestoreFiles.readState(restorePaths)?.phase) {
-                RestorePhase.APPLYING, RestorePhase.ROLLBACK_READY ->
-                    runCatching { reconciler.reconcile() }
-                        .onFailure { MineLog.e("RestoreReconciler", "启动对账失败（同步回滚）", it) }
-                else -> launchAfterFirstFrame {
-                    runCatching { reconciler.reconcile() }
-                        .onFailure { MineLog.e("RestoreReconciler", "启动对账失败（后台清理）", it) }
-                }
+        val useEmbeddedRust = LocalNodeServerConfigStore.isEmbeddedRustFast(this)
+        val useJvmLocalKernel = !useEmbeddedRust
+        // 单进程数据恢复对账：开库前同步处理 APPLYING/ROLLBACK_READY，其余阶段延后到首帧后清理
+        val restorePaths = BackupPaths(
+            filesDir = filesDir,
+            databasesDir = getDatabasePath(BackupPaths.MAIN_DB).parentFile
+                ?: File(filesDir.parentFile, "databases"),
+            sharedPrefsDir = File(filesDir.parentFile, "shared_prefs"),
+        )
+        val reconciler = RestoreReconciler(restorePaths)
+        when (RestoreFiles.readState(restorePaths)?.phase) {
+            RestorePhase.APPLYING, RestorePhase.ROLLBACK_READY ->
+                runCatching { reconciler.reconcile() }
+                    .onFailure { MineLog.e("RestoreReconciler", "启动对账失败（同步回滚）", it) }
+            else -> launchAfterFirstFrame {
+                runCatching { reconciler.reconcile() }
+                    .onFailure { MineLog.e("RestoreReconciler", "启动对账失败（后台清理）", it) }
             }
         }
         // Koin 先起：Coil 装配要按类型取共享 OkHttp 客户端（取不到就该启动时炸）
@@ -152,19 +148,8 @@ class MioApp : Application() {
         com.mine.mio.feature.datamanage.AppRestartHooks.beforeRestart = {
             runCatching { GlobalContext.getOrNull()?.get<com.mine.mio.platform.rustcore.RustEmbeddedRuntime>()?.stop() }
         }
-        if (runtimeMode.isServer) {
-            // 双进程 Server 模式：UI 首帧前同步预挂 127.0.0.1 回环句柄，绝不触碰主进程 localBackendLazy/Room；
-            // 由 :mio_server 独占数据库/内核/插件/自动化/媒体任务（按配置运行 JVM 或 Rust）。
-            val koin = GlobalContext.get()
-            val cfg = koin.get<LocalNodeServerConfigStore>().readOrInit()
-            koin.get<BackendRouter>().primeLoopbackServer(cfg.toLoopbackProfile())
-            appScope.launch {
-                koin.get<LocalNodeServerControllerImpl>().bootstrapOnAppStart()
-                koin.get<com.mine.mio.feature.chat.notify.ChatRunNotificationRouter>().ensureStarted()
-                koin.get<com.mine.mio.notify.AgentLiveUpdateCoordinator>().ensureStarted()
-            }
-        } else if (useEmbeddedRust) {
-            // 单进程 Rust 模式：同进程拉起 Rust 内核 + 全 5 大 Android 原生插头，共用同份 databases/ 与 files/，
+        if (useEmbeddedRust) {
+            // 主进程直嵌 Rust 模式（默认）：同进程拉起 Rust 内核 + 全 5 大 Android 原生插头，共用同份 databases/ 与 files/，
             // 首帧前同步预挂回环（或远端 SWR）句柄，绝不初始化 JVM Room / BootstrapService，彻底避免双引擎争锁。
             val koin = GlobalContext.get()
             val router = koin.get<BackendRouter>()
@@ -298,7 +283,22 @@ class MioApp : Application() {
         }
     }
 
-    // 主进程判定：:restart 进程不能初始化第二套 Koin/Room/DataStore
+    // 内存压力转发：释放公共渲染缓存，并在退后台 / 低内存时主动回收 Coil 内存缓存与空闲 WebView，
+    // 防止单进程常驻（含开放局域网服务）因历史 UI 资源滞留被系统 LMK 查杀。
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        RichContentMemoryGate.onTrimMemory(level)
+        if (!isMainProcess()) return
+        @Suppress("DEPRECATION")
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            runCatching { SingletonImageLoader.get(this).memoryCache?.clear() }
+            runCatching {
+                GlobalContext.getOrNull()?.getOrNull<com.mine.mio.core.browser.BrowserSession>()?.closeIfIdle()
+            }
+        }
+    }
+
+    // 主进程判定：:restart / :assist 进程不能初始化第二套 Koin/Room/DataStore
     private fun isMainProcess(): Boolean {
         val name = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             Application.getProcessName()
@@ -308,12 +308,6 @@ class MioApp : Application() {
             }.getOrNull()
         }
         return name == null || name == packageName
-    }
-
-    // 内存压力转发：转发给 feature:chat 的公共静态门（不解析 Koin，保惰性）
-    override fun onTrimMemory(level: Int) {
-        super.onTrimMemory(level)
-        RichContentMemoryGate.onTrimMemory(level)
     }
 
     // 日志文件汇点：W/E 行另落 files/logs/mine.log（adb 直读，不经 logd）作取证旁路；4MB 帽循环回收
