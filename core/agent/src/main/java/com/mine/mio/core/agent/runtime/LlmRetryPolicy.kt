@@ -26,8 +26,8 @@ data class LlmRetryConfig(
 // 已发出任何内容一律不重试（该判断由 caller 用 parts 增量守卫）。
 object LlmRetryPolicy {
 
-    // 总尝试 = 1 次首发 + MAX_RETRIES 次重试。
-    const val MAX_RETRIES = 3
+    // 总尝试 = 1 次首发 + MAX_RETRIES 次重试（对齐 docs/specs/agent-limits.md）。
+    const val MAX_RETRIES = 5
 
     sealed class Decision {
         object Stop : Decision()

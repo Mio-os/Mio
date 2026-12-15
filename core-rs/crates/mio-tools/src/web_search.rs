@@ -447,7 +447,7 @@ impl Tool for WebSearchTool {
                 "type": "object",
                 "properties": {
                     "query": { "type": "string", "description": "搜索关键词或问题" },
-                    "limit": { "type": "integer", "description": "返回条数（1-10，默认 5）" },
+                    "limit": { "type": "integer", "description": "返回条数（1-20，默认 5）" },
                     "service_id": { "type": "string", "description": "可选指定搜索引擎 ID" }
                 },
                 "required": ["query"]

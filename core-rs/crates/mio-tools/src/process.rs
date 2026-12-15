@@ -13,8 +13,8 @@ use uuid::Uuid;
 
 pub use crate::shell_tools::{WorkEnvProcessTool, WorkEnvShellTool};
 
-const MAX_WAIT_SECONDS: u64 = 120;
-const MAX_LOG_BYTES: usize = 512 * 1024;
+const MAX_WAIT_SECONDS: u64 = 300;
+const MAX_LOG_BYTES: usize = 4 * 1024 * 1024;
 const MAX_FINISHED_PROCESSES_PER_SESSION: usize = 30;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

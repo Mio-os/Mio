@@ -13,6 +13,7 @@ use zip::write::SimpleFileOptions;
 use zip::ZipWriter;
 
 const MAX_EXPORT_ZIP_BYTES: u64 = 20 * 1024 * 1024;
+const MAX_PATCH_FILE_BYTES: usize = 2 * 1024 * 1024;
 
 #[derive(Debug, Clone)]
 struct FilePatch {
@@ -109,11 +110,17 @@ pub fn apply_unified_patch_atomic(workspace_root: &Path, raw: &str) -> Result<St
             plans.push((format!("D {target_rel}"), PlannedWrite::Delete(resolved)));
         } else if is_create {
             let next = apply_hunks("", &fp.hunks, target_rel)?;
+            if next.len() > MAX_PATCH_FILE_BYTES {
+                return Err(format!("补丁产物 {target_rel} 超过单文件 2MB 上限。"));
+            }
             plans.push((format!("A {target_rel}"), PlannedWrite::Write(resolved, next)));
         } else {
             let original = fs::read_to_string(&resolved)
                 .map_err(|e| format!("读取 {target_rel} 失败：{e}"))?;
             let next = apply_hunks(&original, &fp.hunks, target_rel)?;
+            if next.len() > MAX_PATCH_FILE_BYTES {
+                return Err(format!("补丁产物 {target_rel} 超过单文件 2MB 上限。"));
+            }
             plans.push((format!("M {target_rel}"), PlannedWrite::Write(resolved, next)));
         }
     }

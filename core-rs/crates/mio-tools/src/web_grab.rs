@@ -10,7 +10,9 @@ use std::time::Duration;
 
 const DEFAULT_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36";
 const ACCEPT_LANGUAGE: &str = "zh-CN,zh;q=0.9,en;q=0.8";
-const DEFAULT_MAX_CHARS: usize = 16_000;
+const DEFAULT_MAX_CHARS: usize = 24_000;
+/// 原始网页流式下载物理上限（10 MiB，防超大二进制响应 OOM，见 `docs/specs/agent-limits.md`）。
+const MAX_DOWNLOAD_BYTES: usize = 10 * 1024 * 1024;
 
 /// 全平台公共网页抓取与正文 Markdown 提取客户端（对齐 JVM `WebGrab` URL 闸门 + 403/429/503 预热重试）。
 #[derive(Clone)]
@@ -122,7 +124,7 @@ impl WebGrabClient {
             req = req.header("Cookie", cookie);
         }
 
-        let resp = req
+        let mut resp = req
             .send()
             .await
             .map_err(|e| format!("网页抓取连接失败：{e}"))?;
@@ -133,7 +135,32 @@ impl WebGrabClient {
             .and_then(|v| v.to_str().ok())
             .unwrap_or("")
             .to_string();
-        let text = resp.text().await.unwrap_or_default();
+        if let Some(cl) = resp
+            .headers()
+            .get(reqwest::header::CONTENT_LENGTH)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.trim().parse::<usize>().ok())
+        {
+            if cl > MAX_DOWNLOAD_BYTES {
+                return Err(format!(
+                    "网页响应体过大（{cl} 字节，超过 10 MiB 物理下载上限），已拒绝加载。"
+                ));
+            }
+        }
+        let mut buf = Vec::new();
+        while let Ok(Some(chunk)) = resp.chunk().await {
+            let remaining = MAX_DOWNLOAD_BYTES.saturating_sub(buf.len());
+            if remaining == 0 {
+                break;
+            }
+            if chunk.len() <= remaining {
+                buf.extend_from_slice(&chunk);
+            } else {
+                buf.extend_from_slice(&chunk[..remaining]);
+                break;
+            }
+        }
+        let text = String::from_utf8_lossy(&buf).into_owned();
         Ok((status, text, ct))
     }
 

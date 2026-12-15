@@ -14,7 +14,8 @@ use std::time::SystemTime;
 
 const DEFAULT_HEAD_LIMIT: usize = 200;
 const HARD_CAP: usize = 1000;
-const MAX_GREP_FILE_BYTES: u64 = 2 * 1024 * 1024;
+const MAX_GREP_FILE_BYTES: u64 = 16 * 1024 * 1024;
+const MAX_GREP_LINE_CHARS: usize = 500;
 
 // ---- workenv_glob（基于 ripgrep 同源 ignore + globset）----
 
@@ -258,7 +259,13 @@ impl Tool for WorkEnvGrepTool {
                     _ => {
                         for (idx, line) in text.lines().enumerate() {
                             if rx.is_match(line) {
-                                out.push(format!("{rel_path}:{}: {line}", idx + 1));
+                                let shown = if line.chars().count() > MAX_GREP_LINE_CHARS {
+                                    let head: String = line.chars().take(MAX_GREP_LINE_CHARS).collect();
+                                    format!("{head}...（行截断）")
+                                } else {
+                                    line.to_string()
+                                };
+                                out.push(format!("{rel_path}:{}: {shown}", idx + 1));
                                 if out.len() >= head_limit {
                                     break;
                                 }

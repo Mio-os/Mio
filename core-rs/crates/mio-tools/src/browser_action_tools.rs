@@ -315,9 +315,16 @@ impl Tool for BrowserEvalTool {
         }
     }
     async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
+        const MAX_EVAL_EXPR_CHARS: usize = 16_000;
         let Some(expr) = arg_str(args, "expression").or_else(|| arg_str(args, "script")) else {
             return ToolResult::err("缺少参数 expression。");
         };
+        let char_len = expr.chars().count();
+        if char_len > MAX_EVAL_EXPR_CHARS {
+            return ToolResult::err(format!(
+                "browser_eval 脚本过长（{char_len} 字符，上限 {MAX_EVAL_EXPR_CHARS} 字符），请精简或拆分执行。"
+            ));
+        }
         let timeout_ms = args
             .get("timeout_ms")
             .and_then(Value::as_u64)

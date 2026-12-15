@@ -324,8 +324,8 @@ data: [DONE]
         }
         // 已发出内容后禁止重试
         assert_eq!(classify_retry(&err_429, true, 0, &cfg), RetryDecision::Stop);
-        // 超过重试次数停止
-        assert_eq!(classify_retry(&err_429, false, 3, &cfg), RetryDecision::Stop);
+        // 超过重试次数停止（默认 max_retries = 5）
+        assert_eq!(classify_retry(&err_429, false, cfg.max_retries, &cfg), RetryDecision::Stop);
     }
 
     #[tokio::test]

@@ -11,7 +11,7 @@ use mio_model::{NativeWebSearch, ProviderType};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 
-const FALLBACK_MAX_TOKENS: i32 = 8192;
+const FALLBACK_MAX_TOKENS: i32 = 16_384;
 const SUCCESSFUL_STOP_REASONS: &[&str] = &["end_turn", "stop_sequence", "tool_use", "pause_turn"];
 const BETA_BLOCK_BINDING: &str = "thinking-binding-controls-2026-08-01";
 const BETA_DISPLAY_UPDATES: &str = "thinking-display-updates-2026-08-18";
