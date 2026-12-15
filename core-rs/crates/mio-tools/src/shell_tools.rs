@@ -2,17 +2,34 @@
 
 use crate::process::{shell_runtime_summary, ProcessManager, ProcessStatus};
 use crate::registry::{
-    arg_bool, arg_raw_str, arg_str, arg_usize, resolve_safe_path, Tool, ToolCallContext, ToolResult,
+    arg_raw_str, arg_str, arg_usize, resolve_safe_path, Tool, ToolCallContext, ToolResult,
 };
 use crate::sandbox::{append_shell_syntax_hint, SandboxExecSpec};
 use async_trait::async_trait;
 use mio_llm::ToolDefinition;
 use mio_model::{SandboxMode, ToolAccess};
+use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
 const DEFAULT_WAIT_SECONDS: u64 = 30;
+
+#[derive(Debug, Deserialize)]
+struct WorkEnvShellArgs {
+    #[serde(default)]
+    command: String,
+    #[serde(default)]
+    description: Option<String>,
+    #[serde(default)]
+    cwd: Option<String>,
+    #[serde(default)]
+    wait_seconds: Option<u64>,
+    #[serde(default)]
+    run_in_background: bool,
+    #[serde(default)]
+    target: Option<String>,
+}
 
 pub struct WorkEnvShellTool {
     pub manager: Arc<ProcessManager>,
@@ -57,12 +74,14 @@ impl Tool for WorkEnvShellTool {
     }
 
     fn approval_display(&self, args: &Map<String, Value>) -> String {
-        let cmd = arg_str(args, "command").unwrap_or("");
-        if let Some(desc) = arg_str(args, "description") {
-            format!("{desc}\n$ {cmd}")
-        } else {
-            cmd.to_string()
+        if let Ok(parsed) = serde_json::from_value::<WorkEnvShellArgs>(Value::Object(args.clone())) {
+            let cmd = parsed.command.trim();
+            if let Some(desc) = parsed.description.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                return format!("{desc}\n$ {cmd}");
+            }
+            return cmd.to_string();
         }
+        arg_str(args, "command").unwrap_or("").to_string()
     }
 
     fn remember_pattern(&self, args: &Map<String, Value>) -> Option<(String, String)> {
@@ -75,14 +94,23 @@ impl Tool for WorkEnvShellTool {
     }
 
     async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
-        let Some(command) = arg_str(args, "command") else {
-            return ToolResult::err("缺少命令参数 command。");
+        let parsed: WorkEnvShellArgs = match serde_json::from_value(Value::Object(args.clone())) {
+            Ok(v) => v,
+            Err(e) => return ToolResult::err(format!("workenv_shell 参数格式错误：{e}")),
         };
-        let wait_secs = arg_usize(args, "wait_seconds")
-            .map(|v| v as u64)
-            .unwrap_or(DEFAULT_WAIT_SECONDS);
-        let bg = arg_bool(args, "run_in_background");
-        let target_arg = arg_str(args, "target").unwrap_or("auto");
+        let command = parsed.command.trim();
+        if command.is_empty() {
+            return ToolResult::err("缺少命令参数 command。");
+        }
+        let _desc_present = parsed.description.as_deref();
+        let wait_secs = parsed.wait_seconds.unwrap_or(DEFAULT_WAIT_SECONDS);
+        let bg = parsed.run_in_background;
+        let target_arg = parsed
+            .target
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("auto");
 
         let effective_target = if ctx.sandbox_mode == SandboxMode::Strict {
             "sandbox".to_string()
@@ -103,9 +131,9 @@ impl Tool for WorkEnvShellTool {
 
         let is_privileged_track =
             ctx.sandbox_mode != SandboxMode::Strict && matches!(effective_target.as_str(), "adb" | "root");
-        let cwd = match arg_str(args, "cwd") {
-            Some(rel) if is_privileged_track && std::path::Path::new(rel.trim()).is_absolute() => {
-                std::path::PathBuf::from(rel.trim())
+        let cwd = match parsed.cwd.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            Some(rel) if is_privileged_track && std::path::Path::new(rel).is_absolute() => {
+                std::path::PathBuf::from(rel)
             }
             Some(rel) => match resolve_safe_path(&ctx.workspace_root, rel) {
                 Ok(p) => p,

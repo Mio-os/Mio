@@ -7,7 +7,8 @@
 param(
   [string]$ServerExe = "",
   [switch]$SkipBuild,
-  [switch]$SkipZip
+  [switch]$SkipZip,
+  [switch]$AllowStaleServer
 )
 
 $ErrorActionPreference = "Stop"
@@ -32,30 +33,66 @@ if ($env:CARGO_HOME -and (Test-Path (Join-Path $env:CARGO_HOME "bin"))) {
   }
 }
 
-# 2. 定位最新 Release 版 mio-server-rs.exe
+# 2. 定位最新 Release 版 mio-server-rs.exe（按修改时间选最新，并校验不落后于 core-rs 源码）
 $serverCandidates = @()
-if ($ServerExe) { $serverCandidates += $ServerExe }
-$serverCandidates += (Join-Path $repoRoot "out\sidecar\mio-server-rs-x86_64-pc-windows-msvc.exe")
-if ($env:CARGO_TARGET_DIR) {
-  $serverCandidates += (Join-Path $env:CARGO_TARGET_DIR "release\mio-server-rs.exe")
-  $serverCandidates += (Join-Path $env:CARGO_TARGET_DIR "core-rs\release\mio-server-rs.exe")
+if ($ServerExe) {
+  $serverCandidates += $ServerExe
+} else {
+  $serverCandidates += (Join-Path $repoRoot "out\sidecar\mio-server-rs-x86_64-pc-windows-msvc.exe")
+  if ($env:CARGO_TARGET_DIR) {
+    $serverCandidates += (Join-Path $env:CARGO_TARGET_DIR "release\mio-server-rs.exe")
+    $serverCandidates += (Join-Path $env:CARGO_TARGET_DIR "core-rs\release\mio-server-rs.exe")
+  }
+  $serverCandidates += "D:\CodeCache\target\release\mio-server-rs.exe"
+  $serverCandidates += (Join-Path $repoRoot "core-rs\target\release\mio-server-rs.exe")
+  $serverCandidates += (Join-Path $desktopDir "src-tauri\binaries\mio-server-rs-x86_64-pc-windows-msvc.exe")
+  $serverCandidates += (Join-Path $desktopDir "src-tauri\binaries\mio-server-rs.exe")
 }
-$serverCandidates += "D:\CodeCache\target\release\mio-server-rs.exe"
-$serverCandidates += (Join-Path $repoRoot "core-rs\target\release\mio-server-rs.exe")
-$serverCandidates += (Join-Path $desktopDir "src-tauri\binaries\mio-server-rs-x86_64-pc-windows-msvc.exe")
-$serverCandidates += (Join-Path $desktopDir "src-tauri\binaries\mio-server-rs.exe")
 
-$resolvedServer = $null
+$existingServers = @()
 foreach ($c in $serverCandidates) {
   if ($c -and (Test-Path -LiteralPath $c -PathType Leaf)) {
-    $resolvedServer = (Resolve-Path -LiteralPath $c).Path
-    break
+    $existingServers += (Get-Item -LiteralPath $c)
   }
 }
-if (-not $resolvedServer) {
+$resolvedServerItem = $existingServers | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+
+$latestCoreSrc = Get-ChildItem -Path (Join-Path $repoRoot "core-rs") -Recurse -File -Include "*.rs","Cargo.toml" |
+  Where-Object { $_.FullName -notmatch "\\target\\" } |
+  Sort-Object LastWriteTimeUtc -Descending |
+  Select-Object -First 1
+
+$serverIsStale = (-not $resolvedServerItem) -or (
+  $latestCoreSrc -and ($resolvedServerItem.LastWriteTimeUtc -lt $latestCoreSrc.LastWriteTimeUtc)
+)
+if ($serverIsStale -and -not $AllowStaleServer) {
+  if ($SkipBuild) {
+    $srcInfo = if ($latestCoreSrc) { "$($latestCoreSrc.FullName) ($($latestCoreSrc.LastWriteTime))" } else { "core-rs" }
+    $binInfo = if ($resolvedServerItem) { "$($resolvedServerItem.FullName) ($($resolvedServerItem.LastWriteTime))" } else { "未找到" }
+    throw "拒绝打包过期内核！最新源码 $srcInfo 晚于当前二进制 $binInfo。请先在 core-rs 下执行 cargo build --release -p mio-server，或去掉 -SkipBuild 自动重编。"
+  }
+  Write-Host "[1/4] 检测到 core-rs 源码已更新，自动重编 Release 版 mio-server-rs.exe..."
+  Push-Location (Join-Path $repoRoot "core-rs")
+  try {
+    & cargo build --release -p mio-server --bin mio-server-rs
+    if ($LASTEXITCODE -ne 0) {
+      throw "cargo build --release -p mio-server 失败（退出码 $LASTEXITCODE）"
+    }
+  } finally {
+    Pop-Location
+  }
+  $targetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $repoRoot "core-rs\target" }
+  $freshBin = Join-Path $targetDir "release\mio-server-rs.exe"
+  if (-not (Test-Path -LiteralPath $freshBin -PathType Leaf)) {
+    throw "自动编译后未找到 $freshBin"
+  }
+  $resolvedServerItem = Get-Item -LiteralPath $freshBin
+}
+if (-not $resolvedServerItem) {
   throw "未找到 Release 版 mio-server-rs.exe，请先在 core-rs 下执行 cargo build --release -p mio-server，或通过 -ServerExe 指定路径。"
 }
-Write-Host "[1/4] 命中 Rust 内核: $resolvedServer"
+$resolvedServer = $resolvedServerItem.FullName
+Write-Host "[1/4] 命中最新 Rust 内核: $resolvedServer ($($resolvedServerItem.LastWriteTime))"
 
 # 3. 构建 Tauri 2 Release 可执行文件（内嵌 dist/ 前端静态资源，不打安装包）
 if (-not $SkipBuild) {
@@ -106,11 +143,23 @@ Mio Desktop Windows x64 绿色便携版
 4. 如需连接云端或其它设备节点，进入「设置 → 服务器节点」随时切换。
 "@
 
+$gitRev = (& git -C $repoRoot rev-parse --short HEAD 2>$null)
+if (-not $gitRev) { $gitRev = "unknown" }
+$serverSha = (Get-FileHash -LiteralPath $resolvedServer -Algorithm SHA256).Hash
+$appSha = (Get-FileHash -LiteralPath $resolvedAppExe -Algorithm SHA256).Hash
+$buildStampJson = (@{
+  gitCommit = $gitRev.Trim()
+  builtAtUtc = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+  mioExeSha256 = $appSha
+  mioServerSha256 = $serverSha
+} | ConvertTo-Json)
+
 $inPlaceSkipped = $false
 try {
   Copy-Item -LiteralPath $resolvedAppExe -Destination (Join-Path $portableDir "Mio.exe") -Force
   Copy-Item -LiteralPath $resolvedServer -Destination (Join-Path $portableDir "mio-server-rs.exe") -Force
   Set-Content -LiteralPath (Join-Path $portableDir "portable.flag") -Value "portable=1" -Encoding UTF8
+  Set-Content -LiteralPath (Join-Path $portableDir "build-stamp.json") -Value $buildStampJson -Encoding UTF8
   Set-Content -LiteralPath (Join-Path $portableDir "启动说明.txt") -Value $readme -Encoding UTF8
 } catch {
   $inPlaceSkipped = $true
@@ -127,6 +176,7 @@ if (-not $SkipZip) {
   Copy-Item -LiteralPath $resolvedAppExe -Destination (Join-Path $stageDir "Mio.exe") -Force
   Copy-Item -LiteralPath $resolvedServer -Destination (Join-Path $stageDir "mio-server-rs.exe") -Force
   Set-Content -LiteralPath (Join-Path $stageDir "portable.flag") -Value "portable=1" -Encoding UTF8
+  Set-Content -LiteralPath (Join-Path $stageDir "build-stamp.json") -Value $buildStampJson -Encoding UTF8
   Set-Content -LiteralPath (Join-Path $stageDir "启动说明.txt") -Value $readme -Encoding UTF8
   if (Test-Path -LiteralPath $zipPath) {
     Remove-Item -LiteralPath $zipPath -Force

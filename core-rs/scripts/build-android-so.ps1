@@ -73,10 +73,21 @@ $soDst = Join-Path $outDir "libmio_ffi.so"
 Copy-Item -Force $soSrc $soDst
 
 $sizeMb = [math]::Round((Get-Item $soDst).Length / 1MB, 2)
-Write-Host "[mio-android-so] 输出成功: $soDst ($sizeMb MB)"
+$gitRev = (& git -C $repoRoot rev-parse --short HEAD 2>$null)
+if (-not $gitRev) { $gitRev = "unknown" }
+$soSha = (Get-FileHash -LiteralPath $soDst -Algorithm SHA256).Hash
+Write-Host "[mio-android-so] 输出成功: $soDst ($sizeMb MB, git=$($gitRev.Trim()), sha256=$($soSha.Substring(0,16)))"
 
 if (Test-Path $readelf) {
     $loadLines = & $readelf -lW $soDst | Select-String "LOAD"
     Write-Host "[mio-android-so] ELF LOAD alignment check:"
-    $loadLines | ForEach-Object { Write-Host "  $_" }
+    $badAlign = @()
+    $loadLines | ForEach-Object {
+        $txt = $_.Line
+        Write-Host "  $txt"
+        if ($txt -notmatch "0x4000\s*$") { $badAlign += $txt }
+    }
+    if ($badAlign.Count -gt 0) {
+        throw "16KB ELF 对齐门禁失败！以下 LOAD 段不是 0x4000 对齐：`n$($badAlign -join "`n")"
+    }
 }

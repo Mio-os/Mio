@@ -1,0 +1,1254 @@
+{
+  "schemaVersion": 1,
+  "description": "权威 SQLite 核心 3 库（mio.db / knowledge.db / memory.db）列级黄金快照（列名、亲和类型、NOT NULL 与主键）。由 contractGate 与 Rust mio-db 联合校验。",
+  "databases": {
+    "mio": {
+      "agent_config": {
+        "baseline_json": {
+          "type": "TEXT",
+          "notNull": false,
+          "pk": false
+        },
+        "baseline_source_json": {
+          "type": "TEXT",
+          "notNull": false,
+          "pk": false
+        },
+        "overrides_json": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "owner_id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": true
+        },
+        "scope": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": true
+        },
+        "updated_at": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        }
+      },
+      "assistant": {
+        "alternate_greetings": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "avatar": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "created_at": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "description": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "first_message": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": true
+        },
+        "mes_examples": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "name": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "personality": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "scenario": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "sort_order": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "updated_at": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        }
+      },
+      "automation_round_cursors": {
+        "claimed_users": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "last_claimed_turn_at": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "session_id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": true
+        },
+        "task_id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": true
+        }
+      },
+      "automation_tasks": {
+        "anchor_id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "anchor_type": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "config_base_owner_id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "config_base_scope": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "consecutive_misses": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "created_at": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "enabled": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "execution": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": true
+        },
+        "kind": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "last_run_at": {
+          "type": "INTEGER",
+          "notNull": false,
+          "pk": false
+        },
+        "max_runs": {
+          "type": "INTEGER",
+          "notNull": false,
+          "pk": false
+        },
+        "next_fire_at": {
+          "type": "INTEGER",
+          "notNull": false,
+          "pk": false
+        },
+        "recurring": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "run_count": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "title": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "triggers_json": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "updated_at": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        }
+      },
+      "mcp_server": {
+        "args": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "command": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "created_at": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "enabled": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "headers_json": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": true
+        },
+        "name": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "sort_order": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "transport": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "updated_at": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "url": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        }
+      },
+      "media_profile": {
+        "id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": true
+        },
+        "kind": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "payload_json": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "updated_at": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        }
+      },
+      "message": {
+        "created_at": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "finished_at": {
+          "type": "INTEGER",
+          "notNull": false,
+          "pk": false
+        },
+        "id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": true
+        },
+        "is_selected": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "model_id": {
+          "type": "TEXT",
+          "notNull": false,
+          "pk": false
+        },
+        "preview": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "receipt_placement": {
+          "type": "TEXT",
+          "notNull": false,
+          "pk": false
+        },
+        "role": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "session_id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "slot_id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "slot_order": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "source": {
+          "type": "TEXT",
+          "notNull": false,
+          "pk": false
+        },
+        "stats_json": {
+          "type": "TEXT",
+          "notNull": false,
+          "pk": false
+        },
+        "version_index": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        }
+      },
+      "message_part": {
+        "arguments": {
+          "type": "TEXT",
+          "notNull": false,
+          "pk": false
+        },
+        "content": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "created_at": {
+          "type": "INTEGER",
+          "notNull": false,
+          "pk": false
+        },
+        "finished_at": {
+          "type": "INTEGER",
+          "notNull": false,
+          "pk": false
+        },
+        "folded_from_id": {
+          "type": "TEXT",
+          "notNull": false,
+          "pk": false
+        },
+        "folded_to_id": {
+          "type": "TEXT",
+          "notNull": false,
+          "pk": false
+        },
+        "id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": true
+        },
+        "message_id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "name": {
+          "type": "TEXT",
+          "notNull": false,
+          "pk": false
+        },
+        "part_index": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "signature": {
+          "type": "TEXT",
+          "notNull": false,
+          "pk": false
+        },
+        "tool_call_id": {
+          "type": "TEXT",
+          "notNull": false,
+          "pk": false
+        },
+        "type": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        }
+      },
+      "model": {
+        "capability_config": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "context_tokens": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "display_name": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "enabled": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": true
+        },
+        "input_modalities": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "max_output_tokens": {
+          "type": "INTEGER",
+          "notNull": false,
+          "pk": false
+        },
+        "model_type": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "output_modalities": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "provider_id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "temperature": {
+          "type": "REAL",
+          "notNull": false,
+          "pk": false
+        },
+        "thinking_config": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "top_p": {
+          "type": "REAL",
+          "notNull": false,
+          "pk": false
+        },
+        "wire_id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        }
+      },
+      "preset_entries": {
+        "content": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "enabled": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "entry_index": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": true
+        },
+        "forbid_overrides": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "identifier": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "injection_depth": {
+          "type": "INTEGER",
+          "notNull": false,
+          "pk": false
+        },
+        "injection_order": {
+          "type": "INTEGER",
+          "notNull": false,
+          "pk": false
+        },
+        "injection_position": {
+          "type": "INTEGER",
+          "notNull": false,
+          "pk": false
+        },
+        "marker": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "mounted": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "name": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "preset_id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": true
+        },
+        "role": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "system_prompt": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        }
+      },
+      "presets": {
+        "created_at": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": true
+        },
+        "name": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "squash_system_messages": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "updated_at": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        }
+      },
+      "provider": {
+        "api_key": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "base_url": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "enabled": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": true
+        },
+        "name": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "path": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "provider_kind": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "provider_type": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "sort_order": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "thinking_passback": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        }
+      },
+      "regex_groups": {
+        "created_at": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": true
+        },
+        "name": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "owner_assistant_id": {
+          "type": "TEXT",
+          "notNull": false,
+          "pk": false
+        },
+        "updated_at": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        }
+      },
+      "regex_scripts": {
+        "created_at": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "disabled": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "find_regex": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "group_id": {
+          "type": "TEXT",
+          "notNull": false,
+          "pk": false
+        },
+        "id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": true
+        },
+        "max_depth": {
+          "type": "INTEGER",
+          "notNull": false,
+          "pk": false
+        },
+        "min_depth": {
+          "type": "INTEGER",
+          "notNull": false,
+          "pk": false
+        },
+        "name": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "placement_json": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "replace_string": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "sort_order": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "trim_strings_json": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "updated_at": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        }
+      },
+      "run_terminal": {
+        "payload": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "run_id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": true
+        },
+        "session_id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "state": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        }
+      },
+      "server_setting": {
+        "key": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": true
+        },
+        "namespace": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": true
+        },
+        "updated_at": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "value": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        }
+      },
+      "session": {
+        "assistant_id": {
+          "type": "TEXT",
+          "notNull": false,
+          "pk": false
+        },
+        "created_at": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "depth": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": true
+        },
+        "origin_message_id": {
+          "type": "TEXT",
+          "notNull": false,
+          "pk": false
+        },
+        "parent_session_id": {
+          "type": "TEXT",
+          "notNull": false,
+          "pk": false
+        },
+        "pinned": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "session_type": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "title": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "updated_at": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "workspace_binding_id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "workspace_cwd": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        }
+      },
+      "session_permission": {
+        "grant_id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "mode": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "session_id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": true
+        },
+        "updated_at": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        }
+      },
+      "video_task": {
+        "attempts": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "detail": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "duration_ms": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "height": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": true
+        },
+        "next_at": {
+          "type": "INTEGER",
+          "notNull": false,
+          "pk": false
+        },
+        "operation": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "owner": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "phase": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "profile": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "profile_name": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "prompt": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "remote_id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "updated": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "width": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        }
+      }
+    },
+    "knowledge": {
+      "knowledge_base": {
+        "created_at": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "dimensions": {
+          "type": "INTEGER",
+          "notNull": false,
+          "pk": false
+        },
+        "embedding_model_id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": true
+        },
+        "name": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "rerank_model_id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "threshold": {
+          "type": "REAL",
+          "notNull": true,
+          "pk": false
+        },
+        "top_k": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        }
+      },
+      "knowledge_chunk": {
+        "created_at": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "dim": {
+          "type": "INTEGER",
+          "notNull": false,
+          "pk": false
+        },
+        "doc_id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "embedding": {
+          "type": "BLOB",
+          "notNull": false,
+          "pk": false
+        },
+        "id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": true
+        },
+        "kb_id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "model": {
+          "type": "TEXT",
+          "notNull": false,
+          "pk": false
+        },
+        "text": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        }
+      },
+      "knowledge_document": {
+        "char_count": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "chunk_count": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "created_at": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "fail_reason": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": true
+        },
+        "kb_id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "mime": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "name": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "status": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        }
+      },
+      "knowledge_document_source": {
+        "content": {
+          "type": "BLOB",
+          "notNull": true,
+          "pk": false
+        },
+        "doc_id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": true
+        },
+        "part": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": true
+        }
+      }
+    },
+    "memory": {
+      "memory_changes": {
+        "at": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "category": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "fact_key": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "file_name": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "forgotten": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "id": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": true
+        },
+        "lineage": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "operation": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "run_id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "scope_id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "scope_type": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "source_at": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "source_file": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "source_message": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "source_session": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "summary": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        }
+      },
+      "memory_file": {
+        "category": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": true
+        },
+        "content": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": false
+        },
+        "name": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": true
+        },
+        "pinned": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "scope_id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": true
+        },
+        "scope_type": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": true
+        },
+        "sort_order": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "updated_at": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        }
+      },
+      "memory_progress": {
+        "consolidated_at": {
+          "type": "INTEGER",
+          "notNull": true,
+          "pk": false
+        },
+        "message_id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": true
+        },
+        "scope_id": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": true
+        },
+        "scope_type": {
+          "type": "TEXT",
+          "notNull": true,
+          "pk": true
+        }
+      }
+    }
+  }
+}

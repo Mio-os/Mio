@@ -109,6 +109,16 @@
         "tools",
         "docs/INDEX.json"
       ]
+    },
+    {
+      "path": "docs/guides/engineering-standards.md",
+      "domain": "标准开发与质量工程手册（防细节回归与物理卡口）",
+      "codePrefixes": [
+        "tools",
+        "docs/specs/contracts.json",
+        "core/remote",
+        "desktop/scripts"
+      ]
     }
   ]
 }

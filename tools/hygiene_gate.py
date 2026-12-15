@@ -6,6 +6,8 @@ Prevents recurring small detail regressions across Rust & Kotlin:
       or explicit `// best-effort:` rationale (prevents silent error swallowing).
   H2. Kotlin typed empty `catch (x: Type) {}` with neither handling nor rationale comment.
   H3. Rust `core-rs/crates/` production `.stderr(Stdio::null())` dropping subprocess crash diagnostics.
+  H4. Android `feature/**/*ViewModel.kt` combining Repository flows into `loaded = false` skeleton state
+      without `.catch` / `.onStart` / resilient fallback.
 """
 
 from __future__ import annotations
@@ -189,6 +191,22 @@ def _check_rust_stderr_null(root: Path, errors: list[str]) -> None:
             )
 
 
+def _check_viewmodel_skeleton_combine(rel: str, text: str, errors: list[str]) -> None:
+    if not (rel.startswith("feature/") and rel.endswith("ViewModel.kt")):
+        return
+    if "combine(" in text and "loaded = false" in text and re.search(r"\b\w*Repo\.", text):
+        has_guard = (
+            ".onStart" in text
+            or ".catch" in text
+            or "resilient" in text.lower()
+            or "combine-guarded:" in text
+        )
+        if not has_guard:
+            errors.append(
+                f"hygieneGate[H4]: {rel} 将远端 Repository 流接入含 `loaded = false` 骨架屏的 `combine(...)` 却未设置 `.catch` / `.onStart` / resilient 兜底（防止单流异常拖死整页）"
+            )
+
+
 def run_hygiene_gate(root: Path) -> list[str]:
     errors: list[str] = []
     for p in _iter_prod_kotlin(root):
@@ -196,5 +214,6 @@ def run_hygiene_gate(root: Path) -> list[str]:
         text = p.read_text(encoding="utf-8")
         _check_kotlin_run_catching(rel, text, errors)
         _check_kotlin_empty_catch(rel, text, errors)
+        _check_viewmodel_skeleton_combine(rel, text, errors)
     _check_rust_stderr_null(root, errors)
     return errors

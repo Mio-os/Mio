@@ -71,8 +71,14 @@
     "INTERNAL_ERROR"
   ],
   "wireEnums": {
-    "sandboxMode": ["off", "strict"],
-    "sandboxNetwork": ["inherit", "deny"],
+    "sandboxMode": [
+      "off",
+      "strict"
+    ],
+    "sandboxNetwork": [
+      "inherit",
+      "deny"
+    ],
     "sandboxBackend": [
       "windows-appcontainer",
       "windows-low-il",
@@ -81,11 +87,37 @@
       "macos-seatbelt",
       "android-proot"
     ],
-    "backgroundJobState": ["running", "finished", "failed", "cancelled"],
-    "sessionStorageAccess": ["NONE", "SHARED", "SHARED_UNAVAILABLE"],
-    "toolApproval": ["ALLOW", "ASK", "DENY"],
-    "terminalKind": ["COMPLETED", "FAILED", "CANCELLED", "INTERRUPTED"],
-    "runSource": ["USER", "SCHEDULE", "JOB", "SUBAGENT", "EXTERNAL", "GOAL", "MEMORY"]
+    "backgroundJobState": [
+      "running",
+      "finished",
+      "failed",
+      "cancelled"
+    ],
+    "sessionStorageAccess": [
+      "NONE",
+      "SHARED",
+      "SHARED_UNAVAILABLE"
+    ],
+    "toolApproval": [
+      "ALLOW",
+      "ASK",
+      "DENY"
+    ],
+    "terminalKind": [
+      "COMPLETED",
+      "FAILED",
+      "CANCELLED",
+      "INTERRUPTED"
+    ],
+    "runSource": [
+      "USER",
+      "SCHEDULE",
+      "JOB",
+      "SUBAGENT",
+      "EXTERNAL",
+      "GOAL",
+      "MEMORY"
+    ]
   },
   "agentLimits": {
     "effectiveContextCeilingTokens": 400000,
@@ -134,6 +166,121 @@
       "memory_changes",
       "memory_file",
       "memory_progress"
+    ]
+  },
+  "coreDtoFields": {
+    "SessionConfig": [
+      "advancedImageProfileId",
+      "autoCheckpoints",
+      "chatModelId",
+      "compressKeepPercent",
+      "compressModelId",
+      "compressPrecompactPercent",
+      "compressRatio",
+      "compressTriggerPercent",
+      "defaultAssistantId",
+      "enabledHooks",
+      "imageModelId",
+      "knowledgeBaseId",
+      "localTools",
+      "memoryAutoExtract",
+      "memoryExtractModelId",
+      "memoryExtractPresetId",
+      "presetId",
+      "regexEnabled",
+      "regexGroupIds",
+      "sandboxMode",
+      "sandboxNetwork",
+      "videoProfileId",
+      "workenvId",
+      "workspaceBindingId",
+      "workspaceContext",
+      "workspaceCwd",
+      "workspaceId"
+    ],
+    "ChatSession": [
+      "assistantId",
+      "config",
+      "createdAt",
+      "depth",
+      "dispatchedByAutomation",
+      "id",
+      "modelId",
+      "originMessageId",
+      "parentSessionId",
+      "pinned",
+      "sessionType",
+      "title",
+      "updatedAt"
+    ],
+    "WorkEnv": [
+      "createdAt",
+      "hostPath",
+      "id",
+      "kind",
+      "name",
+      "updatedAt"
+    ],
+    "Workspace": [
+      "avatar",
+      "createdAt",
+      "id",
+      "name",
+      "path",
+      "updatedAt"
+    ],
+    "AutomationTask": [
+      "action",
+      "anchorId",
+      "anchorType",
+      "bindingOverrides",
+      "cancelOnJobId",
+      "consecutiveMisses",
+      "createdAt",
+      "enabled",
+      "execution",
+      "id",
+      "kind",
+      "lastRunAt",
+      "maxRuns",
+      "modelId",
+      "nextFireAt",
+      "position",
+      "presetBindingRequired",
+      "presetId",
+      "prompt",
+      "recipe",
+      "recurring",
+      "resolvedConfig",
+      "returnResult",
+      "runCount",
+      "scopeAvailable",
+      "title",
+      "toolGroups",
+      "triggers",
+      "updatedAt"
+    ],
+    "KnowledgeBase": [
+      "createdAt",
+      "dimensions",
+      "embeddingModelId",
+      "id",
+      "name",
+      "rerankModelId",
+      "threshold",
+      "topK"
+    ],
+    "ServerInfoResponse": [
+      "arch",
+      "capabilities",
+      "name",
+      "nodeId",
+      "osName",
+      "platform",
+      "protocolVersion",
+      "runtimeMode",
+      "sandboxBackend",
+      "sandboxReady"
     ]
   }
 }
