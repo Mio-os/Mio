@@ -33,7 +33,6 @@ internal fun LocalNodeServerCard(
     state: LocalNodeServerState,
     busy: Boolean,
     onSelectRustEngine: (Boolean) -> Unit = {},
-    @Suppress("UNUSED_PARAMETER") onToggleServerMode: (Boolean) -> Unit = {},
     onToggleExposeLan: (Boolean) -> Unit,
     onOpenPortEditor: () -> Unit,
     onCopyAddress: (String) -> Unit,
@@ -176,7 +175,6 @@ private fun LocalNodeServerCardPreview() {
             LocalNodeServerCard(
                 state = LocalNodeServerState(mode = NodeRuntimeMode.EMBEDDED, rustEngineAvailable = true),
                 busy = false,
-                onToggleServerMode = {},
                 onToggleExposeLan = {},
                 onOpenPortEditor = {},
                 onCopyAddress = {},

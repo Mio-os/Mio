@@ -73,11 +73,13 @@ internal fun CompressDetailBody(
             item(
                 onClick = { openPicker = SessionCompressPicker.Precompact },
                 headlineContent = { Text(stringResource(R.string.chat_config_compress_precompact_label)) },
+                supportingContent = { Text(stringResource(R.string.chat_config_compress_ceiling_hint)) },
                 trailingContent = { ValuePill(text = CompressWheels.percentOrOff(precompactPercent, offLabel)) },
             )
             item(
                 onClick = { openPicker = SessionCompressPicker.Trigger },
                 headlineContent = { Text(stringResource(R.string.chat_config_compress_trigger_label)) },
+                supportingContent = { Text(stringResource(R.string.chat_config_compress_ceiling_hint)) },
                 trailingContent = { ValuePill(text = CompressWheels.percentOrOff(triggerPercent, offLabel)) },
             )
             item(

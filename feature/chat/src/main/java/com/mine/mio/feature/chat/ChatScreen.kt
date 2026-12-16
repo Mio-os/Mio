@@ -198,6 +198,7 @@ fun ChatScreen(
                     onSwipeVersion = viewModel::onSwipeVersion,
                     onDeleteMessage = viewModel::onDeleteMessage,
                     onEditMessage = viewModel::onEditMessage,
+                    onUnfoldSummary = viewModel::onUnfoldSummary,
                     onExpandEdit = expandEditCallback,
                     onLoadPage = viewModel::onLoadPage,
                     onWarmPages = viewModel::onWarmPages,

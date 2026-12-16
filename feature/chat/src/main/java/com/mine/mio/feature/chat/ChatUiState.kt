@@ -8,7 +8,7 @@ import com.mine.mio.core.model.ChatMessagePart
 data class ChatUiState(
     // 消息列表（角色 + 多段内容块，含树字段）
     val messages: List<ChatMessage> = emptyList(),
-    // 每个消息 id → 其同轮全部版本 id（左右切换用；单版本只有自身）
+    // 单轨语义：仅首条用户消息前的开场白可含多版本 id（供 < 1/N > 左右切换），发消息后全收口单元素
     val versions: Map<String, List<String>> = emptyMap(),
     // 更早的页还没驻留（分页）：= 窗口没铺到链首 ⇒ 顶部预取该继续往上翻。短会话恒 false（不分页）
     val hasOlder: Boolean = false,

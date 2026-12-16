@@ -11,6 +11,7 @@ import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
+import com.mine.mio.core.model.ChatRole
 import com.mine.mio.core.model.ChatSession
 import com.mine.mio.core.model.RestoreCheckpointResult
 import com.mine.mio.core.model.WorkspaceCheckpoint
@@ -348,6 +349,8 @@ internal class RemoteMessageRepository(
         snapshotStore?.readSessionWindow(sessionId)
     override suspend fun hasAnyMessage(sessionId: String): Boolean =
         client.get<BoolResponseDto>("/sessions/${enc(sessionId)}/messages/exists").ok
+    override suspend fun hasUserMessage(sessionId: String): Boolean =
+        getTimeline(sessionId).messages.any { it.role == ChatRole.User }
     override suspend fun appendUser(
         sessionId: String,
         id: String,
@@ -378,6 +381,9 @@ internal class RemoteMessageRepository(
         client.put("/messages/${enc(messageId)}", EditPartsDto(parts))
     override suspend fun resetAfter(messageId: String) {
         client.postEmpty<BoolResponseDto>("/messages/${enc(messageId)}/reset-after")
+    }
+    override suspend fun resetFrom(messageId: String) {
+        throw UnsupportedOperationException("Remote resetFrom is server-owned")
     }
     override suspend fun isAttachmentReferenced(path: String): Boolean =
         client.post<AttachmentRefQueryDto, BoolResponseDto>("/messages/attachment-referenced", AttachmentRefQueryDto(path)).ok

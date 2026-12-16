@@ -254,67 +254,84 @@ export function AutomationSection({ createSignal }: AutomationSectionProps) {
               </div>
             </CardGroup>
           ) : selected ? (
-            <CardGroup>
-              <DetailPanelHeader
-                title={selected.title || selected.id}
-                subtitle={`${formatAutomationTrigger(selected.triggers[0])} · 已运行 ${selected.runCount} 次`}
-                actions={
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <Button
-                      onClick={() =>
-                        void client
-                          .runAutomation(selected.id, activeSessionId ?? undefined)
-                          .then(() => {
-                            setNotice(`已触发：${selected.title}`);
-                            return reload(selected.id);
-                          })
-                          .catch((e) => setError(String(e)))
-                      }
-                      variant="secondary"
-                    >
-                      运行
-                    </Button>
-                    <Button
-                      onClick={() => void handleToggleScope(selected)}
-                      variant="secondary"
-                    >
-                      {selected.anchorType === "GLOBAL" ? "绑当前会话" : "转全局"}
-                    </Button>
-                    <IconButton label="复制任务" size="sm" onClick={() => void handleCopy(selected)}>
-                      <AppIcons.Copy className="h-3.5 w-3.5" />
-                    </IconButton>
-                    <TactileSwitch
-                      checked={selected.enabled}
-                      onChange={(enabled) =>
-                        void client
-                          .upsertAutomation({ ...selected, enabled })
-                          .then(() => reload(selected.id))
-                      }
-                      label={selected.title}
+            (() => {
+              const isSystem = String(selected.kind ?? "").toUpperCase() === "SYSTEM";
+              return (
+                <CardGroup>
+                  <DetailPanelHeader
+                    title={selected.title || selected.id}
+                    subtitle={`${isSystem ? "系统内置（只读） · " : ""}${formatAutomationTrigger(selected.triggers[0])} · 已运行 ${selected.runCount} 次`}
+                    actions={
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Button
+                          onClick={() =>
+                            void client
+                              .runAutomation(selected.id, activeSessionId ?? undefined)
+                              .then(() => {
+                                setNotice(`已触发：${selected.title}`);
+                                return reload(selected.id);
+                              })
+                              .catch((e) => setError(String(e)))
+                          }
+                          variant="secondary"
+                        >
+                          运行
+                        </Button>
+                        {!isSystem && (
+                          <>
+                            <Button
+                              onClick={() => void handleToggleScope(selected)}
+                              variant="secondary"
+                            >
+                              {selected.anchorType === "GLOBAL" ? "绑当前会话" : "转全局"}
+                            </Button>
+                            <IconButton
+                              label="复制任务"
+                              size="sm"
+                              onClick={() => void handleCopy(selected)}
+                            >
+                              <AppIcons.Copy className="h-3.5 w-3.5" />
+                            </IconButton>
+                            <TactileSwitch
+                              checked={selected.enabled}
+                              onChange={(enabled) =>
+                                void client
+                                  .upsertAutomation({ ...selected, enabled })
+                                  .then(() => reload(selected.id))
+                                  .catch((e) =>
+                                    setError(e instanceof Error ? e.message : String(e)),
+                                  )
+                              }
+                              label={selected.title}
+                            />
+                            <IconButton
+                              label="删除任务"
+                              size="sm"
+                              danger
+                              onClick={() => setDeleteTarget(selected)}
+                            >
+                              <AppIcons.Delete className="h-3.5 w-3.5" />
+                            </IconButton>
+                          </>
+                        )}
+                      </div>
+                    }
+                  />
+                  <div className="mt-4">
+                    <AutomationEditorPanel
+                      task={selected}
+                      isNew={false}
+                      readOnly={isSystem}
+                      execError={execError}
+                      models={models}
+                      presets={presets}
+                      sessions={sessions}
+                      onSave={handleSave}
                     />
-                    <IconButton
-                      label="删除任务"
-                      size="sm"
-                      danger
-                      onClick={() => setDeleteTarget(selected)}
-                    >
-                      <AppIcons.Delete className="h-3.5 w-3.5" />
-                    </IconButton>
                   </div>
-                }
-              />
-              <div className="mt-4">
-                <AutomationEditorPanel
-                  task={selected}
-                  isNew={false}
-                  execError={execError}
-                  models={models}
-                  presets={presets}
-                  sessions={sessions}
-                  onSave={handleSave}
-                />
-              </div>
-            </CardGroup>
+                </CardGroup>
+              );
+            })()
           ) : null
         }
       />
@@ -330,9 +347,13 @@ export function AutomationSection({ createSignal }: AutomationSectionProps) {
           if (!client || !deleteTarget) return;
           const target = deleteTarget;
           setDeleteTarget(null);
-          await client.deleteAutomation(target.id);
-          await reload(selectedId === target.id ? null : selectedId);
-          setNotice(`已删除任务：${target.title}`);
+          try {
+            await client.deleteAutomation(target.id);
+            await reload(selectedId === target.id ? null : selectedId);
+            setNotice(`已删除任务：${target.title}`);
+          } catch (e) {
+            setError(e instanceof Error ? e.message : String(e));
+          }
         }}
       />
     </div>

@@ -89,7 +89,7 @@ class ChatRunNotificationRouter internal constructor(
                         runId = run.runId,
                         kind = AgentTerminalKind.FAILED,
                         replyId = run.resultMessageId,
-                        message = run.failureCode ?: DEFAULT_FAILURE_TEXT,
+                        message = formatRunFailureCode(run.failureCode) ?: DEFAULT_FAILURE_TEXT,
                     ),
                 )
             } else {
@@ -147,6 +147,16 @@ class ChatRunNotificationRouter internal constructor(
             dedupSet.remove(evicted)
         }
         true
+    }
+
+    private fun formatRunFailureCode(code: String?): String? {
+        val raw = code?.trim()?.takeIf(String::isNotEmpty) ?: return null
+        return when (raw.lowercase()) {
+            "doom_loop_tripped" -> "检测到重复失败循环，已安全熔断"
+            "terminal_commit_failed", "receipt_not_committed" -> "未能保存任务结果"
+            "turn_failed" -> "本轮执行失败"
+            else -> raw
+        }
     }
 
     private companion object {

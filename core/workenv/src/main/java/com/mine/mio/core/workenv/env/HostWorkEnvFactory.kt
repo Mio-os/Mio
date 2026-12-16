@@ -5,7 +5,7 @@ import com.mine.mio.core.model.WorkEnvKind
 import com.mine.mio.core.workenv.WorkEnvEngine
 import java.io.File
 import java.nio.file.Files
-import java.nio.file.Path
+import java.nio.file.Paths
 
 // 桌面/服务器宿主机存储网关：不依赖 Android 全文件权限弹窗，按宿主机用户目录与目录可读性直通
 class DesktopHostStorageGateway(
@@ -67,7 +67,7 @@ object HostWorkEnvFactory {
             containerShellBackendOverride = containerBackend,
             preferContainerWhenAvailable = false,
             platformProfile = profile,
-            symlinker = { target, link -> Files.createSymbolicLink(Path.of(link), Path.of(target)) },
+            symlinker = { target, link -> Files.createSymbolicLink(Paths.get(link), Paths.get(target)) },
             defaultWorkingDirProvider = resolvedDefaultWorkingDir,
         )
     }

@@ -62,10 +62,14 @@ export function SessionCompressTab({ onStatus }: SessionCompressTabProps) {
     setSaving(true);
     onStatus(null, null);
     try {
+      const normPercent = (val: number, min: number, max: number) => {
+        const rounded = Math.round(val);
+        return rounded <= 0 ? 0 : Math.max(min, Math.min(max, rounded));
+      };
       const saved = await chat.updateSessionConfig(client, {
         compressModelId,
-        compressPrecompactPercent: Math.max(0, Math.min(90, Math.round(precompact))),
-        compressTriggerPercent: Math.max(0, Math.min(95, Math.round(trigger))),
+        compressPrecompactPercent: normPercent(precompact, 30, 90),
+        compressTriggerPercent: normPercent(trigger, 50, 95),
         compressKeepPercent: Math.max(5, Math.min(90, Math.round(keep))),
         compressRatio: Math.max(2, Math.min(100, Math.round(ratio))),
       });
@@ -87,6 +91,10 @@ export function SessionCompressTab({ onStatus }: SessionCompressTabProps) {
       if (!res) return;
       if (res.foldedCount > 0) {
         onStatus(`压缩完成：已折叠 ${res.foldedCount} 条消息`);
+      } else if ((res.prunedCalls ?? 0) > 0 || (res.freedTokens ?? 0) > 0) {
+        onStatus(
+          `预压缩完成：已遮蔽 ${res.prunedCalls ?? 0} 条工具结果，释放约 ${(res.freedTokens ?? 0).toLocaleString()} token`,
+        );
       } else {
         onStatus(res.reason || "当前上下文未达到压缩条件");
       }
@@ -128,7 +136,7 @@ export function SessionCompressTab({ onStatus }: SessionCompressTabProps) {
         </FieldLabel>
 
         <div className="grid grid-cols-2 gap-3">
-          <FieldLabel label="预压缩比例（%，0 = 关闭）">
+          <FieldLabel label="预压缩比例（%，0 = 关闭）" hint="30–90，基于 min(模型窗口, 162K)">
             <TextInput
               type="number"
               min={0}
@@ -138,7 +146,7 @@ export function SessionCompressTab({ onStatus }: SessionCompressTabProps) {
               onChange={(e) => setPrecompact(Number(e.target.value) || 0)}
             />
           </FieldLabel>
-          <FieldLabel label="触顶压缩（%，0 = 关闭）">
+          <FieldLabel label="触顶压缩（%，0 = 关闭）" hint="50–95，基于 min(模型窗口, 162K)">
             <TextInput
               type="number"
               min={0}

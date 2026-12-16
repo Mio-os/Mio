@@ -57,6 +57,10 @@ const PHASE_LABELS: Record<string, string> = {
   STREAMING: "流式推理生成",
   TOOL_EXECUTING: "执行工具调用",
   AWAITING_ROUND: "准备下一轮推理",
+  COMPACTING: "压缩上下文中",
+  RETRYING: "等待重试",
+  DOOM_LOOP_TRIPPED: "死循环已熔断",
+  CANCELLED: "已取消",
   COMPLETED: "本轮已完成",
   FAILED: "执行异常",
 };

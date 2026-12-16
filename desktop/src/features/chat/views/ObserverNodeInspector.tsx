@@ -25,7 +25,7 @@ export const OBSERVER_NODE_META: Record<ObserverNodeId, ObserverNodeMeta> = {
   llm: { id: "llm", title: "模型推理", subtitle: "思考流与正文生成", Icon: AppIcons.Thinking },
   tools: { id: "tools", title: "工具与 MCP", subtitle: "本地工具、Shell 与任务清单", Icon: AppIcons.Tool },
   subagent: { id: "subagent", title: "子代理与后台", subtitle: "子会话编排与异步作业", Icon: AppIcons.BackgroundCenter },
-  storage: { id: "storage", title: "状态落库", subtitle: "时间线持久化与多版本槽", Icon: AppIcons.Database },
+  storage: { id: "storage", title: "状态落库", subtitle: "单轨时间线持久化", Icon: AppIcons.Database },
 };
 
 const PERMISSION_LABELS: Record<string, string> = {

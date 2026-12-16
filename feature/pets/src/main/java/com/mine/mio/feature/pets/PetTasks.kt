@@ -113,9 +113,10 @@ internal fun petStateLabel(state: String): String = when (state) {
     else -> state
 }
 
-private fun petFailureLabel(code: String): String = when (code) {
-    "TERMINAL_COMMIT_FAILED", "RECEIPT_NOT_COMMITTED" -> "未能保存任务结果"
-    "TURN_FAILED" -> "本轮执行失败"
+internal fun petFailureLabel(code: String): String = when (code.trim().lowercase()) {
+    "terminal_commit_failed", "receipt_not_committed" -> "未能保存任务结果"
+    "turn_failed" -> "本轮执行失败"
+    "doom_loop_tripped" -> "检测到重复失败循环，已安全熔断"
     else -> code
 }
 

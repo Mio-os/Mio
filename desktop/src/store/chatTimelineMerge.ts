@@ -7,10 +7,10 @@ export interface CommittedMergeResult {
 }
 
 /**
- * 将服务端提交落库的消息合并回当前会话时间线：
- * - 若该消息属于某组多版本（如「重新生成」产生的新兄弟版本），在原位替换同组旧版本，绝不并排堆叠两张气泡；
+ * 将服务端提交落库的消息合并回当前会话时间线（单轨 Agent 线性语义）：
+ * - 若正在单轨重试旧消息（replacingMessageId 命中），原位替换并截断其后的过期下游消息；
  * - 若同 id / replyId 已存在，原地更新，不破坏历史顺序；
- * - 用户消息落库时顺手清理 `optimistic-*` 乐观占位气泡。
+ * - 用户消息落库时清理 `optimistic-*` 乐观占位气泡，并立刻收口全部多版本映射为单元素（锁死开场白切换器）。
  */
 export function mergeCommittedMessage(
   messages: ChatMessage[],
@@ -42,6 +42,7 @@ export function mergeCommittedMessage(
     (siblingIds.size > 0 && siblingIds.has(m.id));
 
   const replaceIdx = messages.findIndex(matchesTarget);
+  const truncatingRegen = Boolean(replacingMessageId) && replaceIdx >= 0;
   const nextMessages: ChatMessage[] = [];
   let inserted = false;
 
@@ -54,6 +55,7 @@ export function mergeCommittedMessage(
       if (!inserted && i === replaceIdx) {
         nextMessages.push(committed);
         inserted = true;
+        if (truncatingRegen) break;
       }
       continue;
     }
@@ -63,10 +65,19 @@ export function mergeCommittedMessage(
     nextMessages.push(committed);
   }
 
-  const nextVersions = { ...versions };
-  if (Array.isArray(evVersions) && evVersions.length > 0) {
-    for (const vid of evVersions) {
-      nextVersions[vid] = evVersions;
+  const hasUser = nextMessages.some((m) => m.role === "User");
+  let nextVersions: Record<string, string[]>;
+  if (hasUser) {
+    nextVersions = {};
+    for (const m of nextMessages) {
+      nextVersions[m.id] = [m.id];
+    }
+  } else {
+    nextVersions = { ...versions };
+    if (Array.isArray(evVersions) && evVersions.length > 0) {
+      for (const vid of evVersions) {
+        nextVersions[vid] = evVersions;
+      }
     }
   }
 

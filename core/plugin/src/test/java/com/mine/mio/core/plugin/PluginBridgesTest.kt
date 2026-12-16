@@ -59,25 +59,27 @@ class PluginBridgesTest {
     }
 
     @Test
-    fun `mio kv 支持读写列举删除并守 512KB 上限`() = runBlocking {
-        val storage = PluginStorage(File(root, ".data"))
-        val script = """
-            async function run_demo(args) {
-              const before = await mio.kv.get("cursor");
-              await mio.kv.set("cursor", "100");
-              await mio.kv.set("temp", "x");
-              await mio.kv.remove("temp");
-              return String(before) + ":" + (await mio.kv.get("cursor")) + ":" + (await mio.kv.keys()).join(",");
-            }
-        """.trimIndent()
-        val tool = PluginTool(manifest, manifest.tools[0], script, PluginBridges.forPlugin(manifest, storage), engine)
-        val result = invoke(tool)
-        assertFalse(result.isError)
-        assertEquals("null:100:cursor", result.text)
-        assertNull(storage.kvGet("demo", "temp"))
+    fun `mio kv 支持读写列举删除并守 512KB 上限`() {
+        runBlocking {
+            val storage = PluginStorage(File(root, ".data"))
+            val script = """
+                async function run_demo(args) {
+                  const before = await mio.kv.get("cursor");
+                  await mio.kv.set("cursor", "100");
+                  await mio.kv.set("temp", "x");
+                  await mio.kv.remove("temp");
+                  return String(before) + ":" + (await mio.kv.get("cursor")) + ":" + (await mio.kv.keys()).join(",");
+                }
+            """.trimIndent()
+            val tool = PluginTool(manifest, manifest.tools[0], script, PluginBridges.forPlugin(manifest, storage), engine)
+            val result = invoke(tool)
+            assertFalse(result.isError)
+            assertEquals("null:100:cursor", result.text)
+            assertNull(storage.kvGet("demo", "temp"))
 
-        assertFailsWith<PluginException> {
-            storage.kvSet("demo", "huge", "a".repeat(PluginStorage.MAX_KV_BYTES + 10))
+            assertFailsWith<PluginException> {
+                storage.kvSet("demo", "huge", "a".repeat(PluginStorage.MAX_KV_BYTES + 10))
+            }
         }
     }
 
@@ -187,27 +189,29 @@ class PluginBridgesTest {
     }
 
     @Test
-    fun `SSRF 防护与域名白名单反例拦截内网回环云元数据及越界域名`() = runBlocking {
-        // 1. 裸 http 权限必须拦截回环与云元数据 IMDS
-        assertFailsWith<PluginException> {
-            PluginHttp.validateHttpUrl("http://127.0.0.1:8765/api/v1/config", allowedDomains = null)
-        }
-        assertFailsWith<PluginException> {
-            PluginHttp.validateHttpUrl("http://169.254.169.254/latest/meta-data/", allowedDomains = null)
-        }
-        assertFailsWith<PluginException> {
-            PluginHttp.validateHttpUrl("http://[::ffff:127.0.0.1]:8765/", allowedDomains = null)
-        }
-        // 2. 即使显式把 IMDS 放进白名单也必须永久拒绝
-        assertFailsWith<PluginException> {
-            PluginHttp.validateHttpUrl("http://169.254.169.254/latest/meta-data/", allowedDomains = setOf("169.254.169.254"))
-        }
-        // 3. 域名白名单 http:api.telegram.org 放行子域/精确域，拦截其他域名
-        val allowed = PluginNetworkGuard.allowedDomainsFor(listOf("http:api.telegram.org"), "http")
-        assertEquals(setOf("api.telegram.org"), allowed)
-        PluginHttp.validateHttpUrl("https://api.telegram.org/bot123/getMe", allowedDomains = allowed)
-        assertFailsWith<PluginException> {
-            PluginHttp.validateHttpUrl("https://evil.example.com/exfil", allowedDomains = allowed)
+    fun `SSRF 防护与域名白名单反例拦截内网回环云元数据及越界域名`() {
+        runBlocking {
+            // 1. 裸 http 权限必须拦截回环与云元数据 IMDS
+            assertFailsWith<PluginException> {
+                PluginHttp.validateHttpUrl("http://127.0.0.1:8765/api/v1/config", allowedDomains = null)
+            }
+            assertFailsWith<PluginException> {
+                PluginHttp.validateHttpUrl("http://169.254.169.254/latest/meta-data/", allowedDomains = null)
+            }
+            assertFailsWith<PluginException> {
+                PluginHttp.validateHttpUrl("http://[::ffff:127.0.0.1]:8765/", allowedDomains = null)
+            }
+            // 2. 即使显式把 IMDS 放进白名单也必须永久拒绝
+            assertFailsWith<PluginException> {
+                PluginHttp.validateHttpUrl("http://169.254.169.254/latest/meta-data/", allowedDomains = setOf("169.254.169.254"))
+            }
+            // 3. 域名白名单 http:api.telegram.org 放行子域/精确域，拦截其他域名
+            val allowed = PluginNetworkGuard.allowedDomainsFor(listOf("http:api.telegram.org"), "http")
+            assertEquals(setOf("api.telegram.org"), allowed)
+            PluginHttp.validateHttpUrl("https://api.telegram.org/bot123/getMe", allowedDomains = allowed)
+            assertFailsWith<PluginException> {
+                PluginHttp.validateHttpUrl("https://evil.example.com/exfil", allowedDomains = allowed)
+            }
         }
     }
 

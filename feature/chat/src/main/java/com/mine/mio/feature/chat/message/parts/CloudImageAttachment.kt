@@ -23,6 +23,7 @@ import com.mine.mio.core.domain.repository.MediaImageSize
 import com.mine.mio.core.domain.repository.MediaRepository
 import com.mine.mio.core.mediaview.MediaImageThumbnail
 import com.mine.mio.core.mediaview.rememberMediaImage
+import com.mine.mio.feature.chat.LocalChatRuntimeDeps
 import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.attachments.AttachmentThumbnailCorner
 import com.mine.mio.feature.chat.message.parts.richtext.ImagePreviewDialog
@@ -37,7 +38,8 @@ internal fun CloudImageAttachment(
     modifier: Modifier,
     userAttachment: Boolean,
     savedSize: MediaImageSize?,
-    media: MediaRepository = koinInject<com.mine.mio.core.domain.api.MioApi>().media.library,
+    media: MediaRepository = LocalChatRuntimeDeps.current.media
+        ?: koinInject<com.mine.mio.core.domain.api.MioApi>().media.library,
 ) {
     var revision by remember(reference) { mutableIntStateOf(0) }
     var preview by remember(reference) { mutableStateOf(false) }

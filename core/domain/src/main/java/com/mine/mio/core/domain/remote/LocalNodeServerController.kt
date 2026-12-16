@@ -30,7 +30,6 @@ data class LocalNodeServerState(
 interface LocalNodeServerController {
     val state: StateFlow<LocalNodeServerState>
 
-    suspend fun setServerModeEnabled(enabled: Boolean): Result<LocalNodeServerState>
     suspend fun setRustEngineEnabled(enabled: Boolean): Result<LocalNodeServerState>
     suspend fun updateConfig(port: Int, exposeLan: Boolean): Result<LocalNodeServerState>
     suspend fun rotateToken(): Result<LocalNodeServerState>

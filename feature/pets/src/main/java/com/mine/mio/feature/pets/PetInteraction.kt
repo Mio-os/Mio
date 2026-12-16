@@ -170,7 +170,8 @@ internal class PetInteraction(
             if (!isCurrent(binding, sessionId)) return
             controls.update { it.copy(unread = binding) }
             if (run.state != AgentRunView.State.COMPLETED) {
-                _outcomes.tryEmit(PetOutcomeNotice(runId, success = false, summary = run.failureCode ?: "任务未完成"))
+                val reason = run.failureCode?.takeIf(String::isNotBlank)?.let(::petFailureLabel) ?: "任务未完成"
+                _outcomes.tryEmit(PetOutcomeNotice(runId, success = false, summary = reason))
                 return
             }
             val reply = run.resultMessageId?.let { tasks.reply(it) }

@@ -13,6 +13,7 @@ import com.mine.mio.core.plugin.PluginWebSocketListener
 import com.mine.mio.core.plugin.PluginWsConnectRequest
 import com.mine.mio.core.tools.util.executeCancellable
 import java.io.InterruptedIOException
+import java.net.URI
 import java.util.Base64
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
@@ -44,9 +45,11 @@ class OkHttpPluginHttpClient(
     }
 
     private inline fun executeWith(request: PluginHttpRequest, runCall: (Call) -> Response): PluginHttpResponse {
-        PluginHttp.validateHttpUrl(request.url)
+        var currentUri = PluginHttp.validateHttpUrl(request.url, request.allowedDomains)
         val timeout = request.timeoutMs.toLong()
         val client = baseClient.newBuilder()
+            .followRedirects(false)
+            .followSslRedirects(false)
             .callTimeout(timeout, TimeUnit.MILLISECONDS)
             .connectTimeout(timeout, TimeUnit.MILLISECONDS)
             .readTimeout(timeout, TimeUnit.MILLISECONDS)
@@ -54,17 +57,90 @@ class OkHttpPluginHttpClient(
             .build()
 
         val hasMultipart = request.multipart.isNotEmpty()
-        val builder = Request.Builder().url(request.url)
-        request.headers.forEach { (k, v) ->
-            if (!hasMultipart || !k.equals("Content-Type", ignoreCase = true)) {
-                builder.header(k, v)
-            }
-        }
+        var currentMethod = request.method.uppercase()
+        var currentHeaders = request.headers
+        var activeCall: Call? = null
+        return try {
+            var redirects = 0
+            while (true) {
+                val builder = Request.Builder().url(currentUri.toString())
+                currentHeaders.forEach { (k, v) ->
+                    if (!hasMultipart || !k.equals("Content-Type", ignoreCase = true)) {
+                        builder.header(k, v)
+                    }
+                }
+                val requestBody: RequestBody? = if (redirects > 0 || currentMethod == "GET" || currentMethod == "HEAD") {
+                    null
+                } else {
+                    buildInitialRequestBody(request, hasMultipart)
+                }
+                builder.method(currentMethod, requestBody)
 
-        val method = request.method.uppercase()
+                val call = client.newCall(builder.build())
+                activeCall = call
+                val redirectNext: URI? = runCall(call).use { resp ->
+                    val location = resp.header("Location")?.trim()
+                    if (resp.code in setOf(301, 302, 303, 307, 308) && !location.isNullOrEmpty()) {
+                        if (redirects >= PluginHttp.MAX_REDIRECTS) {
+                            throw PluginException("HTTP 重定向次数超过上限（${PluginHttp.MAX_REDIRECTS}）")
+                        }
+                        val nextUri = currentUri.resolve(location)
+                        PluginHttp.validateHttpUrl(nextUri.toString(), request.allowedDomains)
+                        if (resp.code == 303 || ((resp.code == 301 || resp.code == 302) && currentMethod == "POST")) {
+                            currentMethod = "GET"
+                        }
+                        if (!sameOrigin(currentUri, nextUri)) {
+                            currentHeaders = currentHeaders.filterKeys { k ->
+                                !k.equals("Authorization", ignoreCase = true) && !k.equals("Cookie", ignoreCase = true)
+                            }
+                        }
+                        nextUri
+                    } else {
+                        val respHeaders = buildMap {
+                            resp.headers.names().forEach { name ->
+                                put(name, resp.headers.values(name).joinToString(", "))
+                            }
+                        }
+                        val bodyText = if (PluginHttp.isBase64Response(request) && resp.isSuccessful) {
+                            val bytes = resp.body.byteStream().use { PluginHttp.readBytesCapped(it) }
+                            Base64.getEncoder().encodeToString(bytes)
+                        } else {
+                            PluginHttp.truncateBody(resp.body.string())
+                        }
+                        return PluginHttpResponse(
+                            status = resp.code,
+                            ok = resp.isSuccessful,
+                            headers = respHeaders,
+                            body = bodyText,
+                        )
+                    }
+                }
+                currentUri = redirectNext ?: break
+                redirects++
+            }
+            throw PluginException("HTTP 重定向次数超过上限（${PluginHttp.MAX_REDIRECTS}）")
+        } catch (e: CancellationException) {
+            activeCall?.cancel()
+            throw e
+        } catch (e: PluginException) {
+            activeCall?.cancel()
+            throw e
+        } catch (e: InterruptedIOException) {
+            activeCall?.cancel()
+            if (Thread.currentThread().isInterrupted) throw PluginException("网络请求已取消")
+            throw PluginException("网络请求超时：${e.message ?: "超时"}")
+        } catch (e: Throwable) {
+            if (Thread.currentThread().isInterrupted) {
+                activeCall?.cancel()
+                throw PluginException("网络请求已取消")
+            }
+            throw PluginException("网络请求失败：${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    private fun buildInitialRequestBody(request: PluginHttpRequest, hasMultipart: Boolean): RequestBody {
         val resolvedBody = request.resolvedBody
-        val requestBody: RequestBody? = when {
-            method == "GET" || method == "HEAD" -> null
+        return when {
             hasMultipart -> buildMultipartBody(request.multipart)
             resolvedBody != null -> object : RequestBody() {
                 override fun contentType() = (request.headers.entries.firstOrNull {
@@ -81,46 +157,17 @@ class OkHttpPluginHttpClient(
                 (request.body ?: "").toRequestBody(contentType.toMediaTypeOrNull())
             }
         }
-        builder.method(method, requestBody)
+    }
 
-        val call = client.newCall(builder.build())
-        return try {
-            runCall(call).use { resp ->
-                val respHeaders = buildMap {
-                    resp.headers.names().forEach { name ->
-                        put(name, resp.headers.values(name).joinToString(", "))
-                    }
-                }
-                val bodyText = if (PluginHttp.isBase64Response(request) && resp.isSuccessful) {
-                    val bytes = resp.body.byteStream().use { PluginHttp.readBytesCapped(it) }
-                    Base64.getEncoder().encodeToString(bytes)
-                } else {
-                    PluginHttp.truncateBody(resp.body.string())
-                }
-                PluginHttpResponse(
-                    status = resp.code,
-                    ok = resp.isSuccessful,
-                    headers = respHeaders,
-                    body = bodyText,
-                )
-            }
-        } catch (e: CancellationException) {
-            call.cancel()
-            throw e
-        } catch (e: PluginException) {
-            call.cancel()
-            throw e
-        } catch (e: InterruptedIOException) {
-            call.cancel()
-            if (Thread.currentThread().isInterrupted) throw PluginException("网络请求已取消")
-            throw PluginException("网络请求超时：${e.message ?: "超时"}")
-        } catch (e: Throwable) {
-            if (Thread.currentThread().isInterrupted) {
-                call.cancel()
-                throw PluginException("网络请求已取消")
-            }
-            throw PluginException("网络请求失败：${e.message ?: e.javaClass.simpleName}")
-        }
+    private fun sameOrigin(a: URI, b: URI): Boolean =
+        a.scheme.equals(b.scheme, ignoreCase = true) &&
+            a.host.equals(b.host, ignoreCase = true) &&
+            effectivePort(a) == effectivePort(b)
+
+    private fun effectivePort(uri: URI): Int = when {
+        uri.port > 0 -> uri.port
+        uri.scheme.equals("https", ignoreCase = true) -> 443
+        else -> 80
     }
 
     private fun buildMultipartBody(parts: List<PluginHttpMultipartPart>): RequestBody {
@@ -160,7 +207,7 @@ class OkHttpPluginWebSocketClient(
         request: PluginWsConnectRequest,
         listener: PluginWebSocketListener,
     ): PluginWebSocketHandle {
-        PluginWebSocketHub.validateWsUrl(request.url)
+        PluginWebSocketHub.validateWsUrl(request.url, request.allowedDomains)
         val reqBuilder = Request.Builder().url(request.url)
         request.headers.forEach { (k, v) -> reqBuilder.header(k, v) }
 

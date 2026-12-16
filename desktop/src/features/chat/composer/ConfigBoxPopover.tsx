@@ -30,7 +30,7 @@ const PERMISSION_ITEMS: {
 }[] = [
   { id: "PLAN", label: "只读", desc: "仅允许查询与读取" },
   { id: "GUARDED", label: "自动审批", desc: "常规自动放行、高敏确认" },
-  { id: "FULL", label: "完全放行", desc: "直接执行无需审批" },
+  { id: "FULL", label: "完全放行", desc: "常规与变更自动放行（强询问与高危除外）" },
 ];
 
 /**

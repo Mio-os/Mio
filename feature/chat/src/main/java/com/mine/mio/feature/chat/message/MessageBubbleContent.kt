@@ -49,6 +49,8 @@ internal fun MessageBubbleContent(
     onExpandEdit: ((String, String) -> Unit)?,
     onEdit: (String, String) -> Unit,
     onDelete: (String) -> Unit,
+    sessionBusy: Boolean = false,
+    isGreeting: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val state = LocalMessageInteraction.current
@@ -87,6 +89,7 @@ internal fun MessageBubbleContent(
             InlineSelectionBody(selecting, rowKey, content)
             if (menu != null && enabled) {
                 val mutableMessage = message.parts.none { it is ChatMessagePart.Summary }
+                val canMutate = mutableMessage && !sessionBusy
                 val selectionParts = remember(displayedParts, config.markdownEnabled, message.role) {
                     val display = if (config.markdownEnabled && message.role == ChatRole.Assistant) {
                         displayedParts.withInlineSearchCitations()
@@ -99,15 +102,15 @@ internal fun MessageBubbleContent(
                     ttsPhase = ttsPhase.takeIf { mutableMessage },
                     onDismiss = { state.close(menu) },
                     onCopy = onCopy,
-                    onRetry = onRetry.takeIf { mutableMessage },
+                    onRetry = onRetry.takeIf { canMutate && !isGreeting },
                     onListen = onListen,
                     onSelect = if (selectionParts.isNotEmpty()) ({
                         state.select(menu, message, MessageSelectionBody(selectionParts, config.markdownEnabled, config.latexEnabled))
                     }) else null,
-                    onEdit = if (mutableMessage) ({
+                    onEdit = if (canMutate) ({
                         if (onExpandEdit != null) onExpandEdit(message.id, message.parts.copyableText()) else showEdit = true
                     }) else null,
-                    onDelete = if (mutableMessage) ({ onDelete(message.id) }) else null,
+                    onDelete = if (canMutate) ({ onDelete(message.id) }) else null,
                 )
             }
         }

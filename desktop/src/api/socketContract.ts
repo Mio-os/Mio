@@ -174,9 +174,9 @@ export interface MioBackendClient {
   editMessage(sessionId: string, messageId: string, text: string): Promise<void>;
   resetAfterMessage(messageId: string): Promise<void>;
   unfoldSummary(summaryId: string): Promise<void>;
-  regenerateMessage(sessionId: string, messageId: string, replyId: string): Promise<void>;
+  regenerateMessage(sessionId: string, messageId: string, replyId: string): Promise<string | null>;
   deleteMessage(sessionId: string, messageId: string): Promise<void>;
-  selectVersion(sessionId: string, versionId: string): Promise<void>;
+  selectVersion(sessionId: string, versionId: string): Promise<boolean>;
   resolveApproval(
     requestId: string,
     sessionId: string,
@@ -455,7 +455,7 @@ export interface MioBackendClient {
   getFlowSnapshot(sessionId?: string | null): Promise<FlowSnapshot | null>;
   subscribeFlowStream(sessionId: string | null, handlers: FlowStreamHandlers): () => void;
   listSubagentSessions(parentSessionId: string): Promise<ChatSession[]>;
-  listRuns(): Promise<Array<{ runId: string; sessionId: string; state: string }>>;
+  listRuns(): Promise<Array<{ runId: string; sessionId: string; state: string; failureCode?: string | null }>>;
   listBackgroundJobs(): Promise<BackgroundJobSnapshot[]>;
   readBackgroundJobOutput(jobId: string): Promise<string>;
   cancelBackgroundJob(jobId: string): Promise<void>;

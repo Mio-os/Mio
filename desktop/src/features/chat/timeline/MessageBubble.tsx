@@ -34,6 +34,7 @@ import {
 import { MessageStatsLine } from "./MessageStatsLine";
 import { ProcessFoldRow, type ProcessPart } from "./ProcessFoldRow";
 import { UserMessageBubble } from "./UserMessageBubble";
+import { WebSearchReportCard } from "./WebSearchReportCard";
 
 interface MessageBubbleProps {
   message: ChatMessage;
@@ -46,6 +47,8 @@ interface MessageBubbleProps {
   liveStats?: GenerationStats | null;
   liveView?: LiveViewInfo | null;
   versions?: string[];
+  isGreeting?: boolean;
+  hasDownstreamMessages?: boolean;
   streaming?: boolean;
   sessionBusy?: boolean;
   onRegenerate?: (messageId: string) => void;
@@ -155,6 +158,8 @@ export const MessageBubble = memo(function MessageBubble({
   liveStats = null,
   liveView = null,
   versions,
+  isGreeting = false,
+  hasDownstreamMessages = false,
   streaming = false,
   sessionBusy = false,
   onRegenerate,
@@ -171,7 +176,9 @@ export const MessageBubble = memo(function MessageBubble({
   const anchor = useListAnchor();
   const [copied, setCopied] = useState(false);
   const [speaking, setSpeaking] = useState(false);
-  const [pendingConfirm, setPendingConfirm] = useState<"reset" | "delete" | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<"regenerate" | "reset" | "delete" | null>(
+    null,
+  );
   const [previewDeliverable, setPreviewDeliverable] = useState<{
     path: string;
     description: string;
@@ -223,17 +230,32 @@ export const MessageBubble = memo(function MessageBubble({
   const confirmDialogNode = (
     <ConfirmDialog
       open={pendingConfirm !== null}
-      title={pendingConfirm === "reset" ? "清空后续消息" : "删除消息"}
-      description={
-        pendingConfirm === "reset"
-          ? "确定清空此条消息之后的全部后续对话？此操作不可撤销。"
-          : "确定删除这条消息？删除后将无法恢复。"
+      title={
+        pendingConfirm === "regenerate"
+          ? "重新生成并清空后续对话"
+          : pendingConfirm === "reset"
+            ? "清空后续消息"
+            : "删除消息"
       }
-      confirmLabel={pendingConfirm === "reset" ? "确认清空" : "确认删除"}
+      description={
+        pendingConfirm === "regenerate"
+          ? "重新生成此消息会永久删除其后的全部对话。如需保留原路线，请先在侧边栏使用「创建分支」。"
+          : pendingConfirm === "reset"
+            ? "确定清空此条消息之后的全部后续对话？此操作不可撤销。"
+            : "确定删除这条消息？删除后将无法恢复。"
+      }
+      confirmLabel={
+        pendingConfirm === "regenerate"
+          ? "确认重新生成"
+          : pendingConfirm === "reset"
+            ? "确认清空"
+            : "确认删除"
+      }
       danger
       onConfirm={() => {
         const kind = pendingConfirm;
         setPendingConfirm(null);
+        if (kind === "regenerate") onRegenerate?.(message.id);
         if (kind === "reset") onResetAfter?.(message.id);
         if (kind === "delete") onDelete?.(message.id);
       }}
@@ -257,7 +279,9 @@ export const MessageBubble = memo(function MessageBubble({
         userAvatarUrl={userAvatarUrl}
         onCopy={() => void handleCopy()}
         onEditMessage={onEditMessage}
-        onRequestReset={onResetAfter ? () => setPendingConfirm("reset") : undefined}
+        onRequestReset={
+          onResetAfter && hasDownstreamMessages ? () => setPendingConfirm("reset") : undefined
+        }
         onRequestDelete={onDelete ? () => setPendingConfirm("delete") : undefined}
         confirmDialogNode={confirmDialogNode}
       />
@@ -361,7 +385,7 @@ export const MessageBubble = memo(function MessageBubble({
                 >
                   <div className="mb-1 flex select-none items-center justify-between gap-2">
                     <span className="font-medium text-[var(--mio-text)]">上下文压缩摘要</span>
-                    {onUnfoldSummary && !streaming && (
+                    {onUnfoldSummary && !streaming && !sessionBusy && (
                       <button
                         type="button"
                         onClick={() => {
@@ -421,46 +445,7 @@ export const MessageBubble = memo(function MessageBubble({
               );
             }
             if (part.type === "web_search") {
-              const rep = part.report as { query?: string; sources?: { title?: string; url?: string }[] } | undefined;
-              const sources = Array.isArray(rep?.sources) ? rep.sources : [];
-              return (
-                <Surface
-                  key={`ws-${idx}`}
-                  slot="inset" className="my-2 flex flex-col gap-1.5 rounded-[12px] px-3.5 py-2.5 text-[12px]"
-                >
-                  <div className="flex items-center gap-1.5 font-medium text-[var(--mio-text)]">
-                    <AppIcons.Search className="h-3.5 w-3.5 text-[var(--mio-accent)]" />
-                    <span>联网搜索{rep?.query ? ` · ${rep.query}` : ""}</span>
-                  </div>
-                  {sources.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {sources.slice(0, 8).map((s, si) => {
-                        const label = s.title || s.url || `来源 ${si + 1}`;
-                        const isLink = Boolean(s.url && /^https?:\/\//i.test(s.url));
-                        return isLink ? (
-                          <a
-                            key={si}
-                            href={s.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            title={s.url}
-                            className="max-w-[220px] truncate rounded-full bg-[var(--mio-surface)] px-2 py-0.5 text-[11px] text-[var(--mio-accent)] underline-offset-2 hover:underline"
-                          >
-                            {label}
-                          </a>
-                        ) : (
-                          <span
-                            key={si}
-                            className="max-w-[220px] truncate rounded-full bg-[var(--mio-surface)] px-2 py-0.5 text-[11px] text-[var(--mio-text-muted)]"
-                          >
-                            {label}
-                          </span>
-                        );
-                      })}
-                    </div>
-                  )}
-                </Surface>
-              );
+              return <WebSearchReportCard key={`ws-${idx}`} report={part.report} />;
             }
             return null;
           })
@@ -499,12 +484,12 @@ export const MessageBubble = memo(function MessageBubble({
         </div>
       ) : (
         <div className="flex min-h-7 select-none items-center gap-1.5 px-1 text-[12px] text-[var(--mio-text-muted)]">
-          {/* 多版本切换器常显（绝不藏在 hover 里，一眼可见当前版本；切换版本先锁阅读态防跳底） */}
-          {!isSummaryMsg && versionList && versionIdx >= 0 && onSelectVersion && (
+          {/* 单轨语义：仅首条用户消息前的多版本开场白显示 < 1/N > 切换器；忙碌态禁点 */}
+          {!isSummaryMsg && isGreeting && versionList && versionIdx >= 0 && onSelectVersion && (
             <Surface slot="pill" className="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5">
               <button
                 type="button"
-                disabled={versionIdx <= 0}
+                disabled={sessionBusy || versionIdx <= 0}
                 onClick={() => {
                   anchor.enterReading();
                   onSelectVersion(versionList[versionIdx - 1]);
@@ -519,7 +504,7 @@ export const MessageBubble = memo(function MessageBubble({
               </span>
               <button
                 type="button"
-                disabled={versionIdx >= versionList.length - 1}
+                disabled={sessionBusy || versionIdx >= versionList.length - 1}
                 onClick={() => {
                   anchor.enterReading();
                   onSelectVersion(versionList[versionIdx + 1]);
@@ -555,12 +540,20 @@ export const MessageBubble = memo(function MessageBubble({
                 )}
               </IconButton>
             )}
-            {!isSummaryMsg && onRegenerate && !sessionBusy && (
-              <IconButton label="重新生成" size="sm" onClick={() => onRegenerate(message.id)}>
+            {!isSummaryMsg && !isGreeting && onRegenerate && !sessionBusy && (
+              <IconButton
+                label="重新生成"
+                size="sm"
+                onClick={() =>
+                  hasDownstreamMessages
+                    ? setPendingConfirm("regenerate")
+                    : onRegenerate(message.id)
+                }
+              >
                 <AppIcons.Regenerate className="h-3.5 w-3.5" />
               </IconButton>
             )}
-            {!isSummaryMsg && onResetAfter && !sessionBusy && (
+            {!isSummaryMsg && !isGreeting && hasDownstreamMessages && onResetAfter && !sessionBusy && (
               <IconButton
                 label="清空此条之后的消息"
                 size="sm"

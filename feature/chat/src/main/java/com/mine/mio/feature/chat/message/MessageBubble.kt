@@ -63,6 +63,7 @@ internal fun MessageBubble(
     onSwipeVersion: (String, Int) -> Unit,
     onDelete: (String) -> Unit,
     onEdit: (String, String) -> Unit,
+    onUnfoldSummary: ((String) -> Unit)? = null,
     onExpandEdit: ((String, String) -> Unit)? = null,
     modifier: Modifier = Modifier,
     config: MessageDisplayConfig = MessageDisplayConfig(),
@@ -71,6 +72,8 @@ internal fun MessageBubble(
     },
     surging: Boolean = false,
     streaming: Boolean = false,
+    sessionBusy: Boolean = streaming,
+    isGreeting: Boolean = false,
     // 完成折盒被读位延后（D2）：true 时按流式态直显，等读位结束后再折
     // 助手消息的朗读相位（null = 用户行/无朗读能力，不显示听按钮）。
     ttsPhase: com.mine.mio.core.audio.TtsPlaybackPhase? = null,
@@ -143,6 +146,8 @@ internal fun MessageBubble(
                             message = message,
                             displayedParts = renderParts,
                             enabled = !streaming && !bodyStreaming,
+                            sessionBusy = sessionBusy,
+                            isGreeting = isGreeting,
                             readOnly = readOnly,
                             config = config,
                             ttsPhase = listenPhase,
@@ -160,6 +165,7 @@ internal fun MessageBubble(
                             ) {
                                 BubbleParts(
                                     prepared = prepared, isUser = isUser, config = config, messageId = message.id,
+                                    onUnfoldSummary = onUnfoldSummary?.takeIf { !sessionBusy && !readOnly },
                                 )
                             }
                         }
@@ -180,6 +186,8 @@ internal fun MessageBubble(
                                 messageId = message.id,
                                 message = message,
                                 versions = versions,
+                                isGreeting = isGreeting,
+                                sessionBusy = sessionBusy,
                                 onCopy = copy,
                                 onRegenerate = retry,
                                 onSwipeVersion = onSwipeVersion,
@@ -200,6 +208,8 @@ internal fun MessageBubble(
                                 messageId = message.id,
                                 message = message,
                                 versions = versions,
+                                isGreeting = isGreeting,
+                                sessionBusy = sessionBusy,
                                 onCopy = copy,
                                 onRegenerate = retry,
                                 onSwipeVersion = onSwipeVersion,
@@ -262,7 +272,7 @@ private fun MessageBubblePreview() {
                     finishedAt = 1_700_000_004_500L,
                     usage = TokenUsage(promptTokens = 1284, cachedTokens = 640, completionTokens = 356),
                 ),
-                versions = listOf("a1", "a2"),
+                versions = listOf("a1"),
                 onRegenerate = {},
                 onSwipeVersion = { _, _ -> },
                 onDelete = {},

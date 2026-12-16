@@ -51,17 +51,6 @@ class ServerNodesViewModel(
         viewModelScope.launch { localServer.refreshStatus() }
     }
 
-    fun onToggleLocalServerMode(enabled: Boolean) {
-        if (localServerBusy.value) return
-        localServerBusy.value = true
-        viewModelScope.launch {
-            localServer.setServerModeEnabled(enabled)
-                .onSuccess { bannerMessage.value = null }
-                .onFailure { err -> bannerMessage.value = err.message ?: "切换运行模式失败" }
-            localServerBusy.value = false
-        }
-    }
-
     fun onToggleRustEngine(enabled: Boolean) {
         if (localServerBusy.value) return
         localServerBusy.value = true

@@ -66,11 +66,11 @@
     <string name="chat_permission_full">完全访问</string>
     <string name="chat_permission_plan_desc">文件仅可读取，不可编辑</string>
     <string name="chat_permission_guarded_desc">常规操作放行，危险操作需批准</string>
-    <string name="chat_permission_full_desc">所有调用直接放行，无需批准</string>
+    <string name="chat_permission_full_desc">常规与变更自动放行（强询问与高危除外）</string>
     <string name="chat_permission_new_chat">发送首条消息后可更改会话权限。</string>
     <string name="chat_permission_stopping">权限已收回，正在停止先前的操作。</string>
     <string name="chat_permission_confirm_title">要为当前会话启用完全访问吗？</string>
-    <string name="chat_permission_confirm_message">启用后，当前会话的工具调用无需逐次批准。操作可能导致数据丢失或泄露。切换档位可以收回权限。</string>
+    <string name="chat_permission_confirm_message">启用后，常规与变更类工具调用将自动放行（强制确认类高危操作仍需逐次批准）。切换档位可随时收回权限。</string>
     <string name="chat_permission_confirm">启用完全访问</string>
     <string name="chat_tool_approval_title">确认工具操作</string>
     <string name="chat_tool_approval_shell_title">允许执行命令？</string>
@@ -101,6 +101,7 @@
     <string name="chat_config_compress_off">关闭</string>
     <string name="chat_config_compress_ratio_label">压缩比</string>
     <string name="chat_config_compress_keep_label">保留比例</string>
+    <string name="chat_config_compress_ceiling_hint">按有效上限 min(模型窗口, 162K) 计算</string>
     <string name="chat_config_compress_now">立即压缩</string>
 
     <!-- 斜杠命令悬浮面板与回执 -->
@@ -164,12 +165,13 @@
     <string name="chat_config_flow">流程图</string>
     <string name="chat_flow_unbound">未绑定</string>
 
-    <!-- 上下文压缩·摘要卡（阶段 4；只读渲染，写操作二期） -->
+    <!-- 上下文压缩·摘要卡（支持点击展开摘要或取消折叠恢复原文） -->
     <string name="chat_summary_title">上下文摘要</string>
     <string name="chat_summary_tokens">≈%1$d token</string>
     <string name="chat_summary_hint">模型从此处起读：本摘要 + 以下对话（原文仍保留在链上）</string>
     <string name="chat_summary_expand">展开摘要</string>
     <string name="chat_summary_collapse">收起摘要</string>
+    <string name="chat_summary_unfold">恢复原文</string>
 
     <!-- 侧边栏（Drawer） -->
     <string name="drawer_switch_assistant">选择助手</string>
@@ -223,8 +225,12 @@
 
     <!-- 聊天·图片全屏预览 / 下载（2026-09-20 用户拍板：点击图片块放大预览 + 底部下载按钮） -->
 
-    <!-- 聊天·消息操作（复制 / 重新生成 / 左右切换版本 / 更多·编辑删除） -->
+    <!-- 聊天·消息操作（复制 / 重新生成 / 开场白左右切换 / 更多·编辑删除） -->
     <string name="chat_regenerate">重新生成</string>
+    <string name="chat_regenerate_confirm_title">重新生成并清空后续对话？</string>
+    <string name="chat_regenerate_confirm_message_count">重新生成此消息会永久删除其后的 %1$d 条消息。如需保留原路线，请先在侧边栏「创建分支」。</string>
+    <string name="chat_regenerate_confirm_message_all">重新生成此消息会永久删除其后的全部消息。如需保留原路线，请先在侧边栏「创建分支」。</string>
+    <string name="chat_regenerate_confirm_action">确认重新生成</string>
     <string name="chat_prev_version">上一个版本</string>
     <string name="chat_next_version">下一个版本</string>
     <string name="chat_message_options">消息操作</string>

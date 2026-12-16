@@ -18,6 +18,7 @@ import {
   runTogglePinSession,
   runUnfoldSummary,
 } from "./chatMessageActions";
+import { runRegenerateMessage, runSelectVersion } from "./chatTimelineActions";
 import {
   filterSessionsByWorkspace,
   nextThinkingSelection,
@@ -26,7 +27,6 @@ import {
 import {
   applySnapshotPatch,
   dispatchServerEvent,
-  makeClientId,
   type ChatState,
   type LiveReplyOverlay,
 } from "./chatServerEvents";
@@ -495,35 +495,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   resetAfterMessage: (client, messageId) => runResetAfterMessage(set, get, client, messageId),
   unfoldSummary: (client, summaryId) => runUnfoldSummary(set, get, client, summaryId),
 
-  async regenerateMessage(client, messageId) {
-    const sid = get().activeSessionId;
-    if (!client || !sid) return;
-    const replyId = makeClientId("reply");
-    try {
-      set((s) => ({
-        generatingSessions: { ...s.generatingSessions, [sid]: true },
-        liveReply: {
-          sessionId: sid,
-          replyId,
-          parts: [],
-          rev: 0,
-          startedAt: Date.now(),
-          replacingMessageId: messageId,
-        },
-      }));
-      await client.regenerateMessage(sid, messageId, replyId);
-    } catch (err) {
-      set((s) => {
-        const nextGen = { ...s.generatingSessions };
-        delete nextGen[sid];
-        return {
-          generatingSessions: nextGen,
-          liveReply: s.liveReply?.replyId === replyId ? null : s.liveReply,
-          bannerError: err instanceof Error ? err.message : String(err),
-        };
-      });
-    }
-  },
+  regenerateMessage: (client, messageId) => runRegenerateMessage(set, get, client, messageId),
 
   async deleteMessage(client, messageId) {
     const sid = get().activeSessionId;
@@ -539,19 +511,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
   },
 
-  async selectVersion(client, versionId) {
-    const sid = get().activeSessionId;
-    if (!client || !sid) return;
-    try {
-      await client.selectVersion(sid, versionId);
-      const tl = await client.getTimeline(sid);
-      if (get().activeSessionId === sid) {
-        set({ messages: tl.messages, versions: tl.versions });
-      }
-    } catch (err) {
-      set({ bannerError: err instanceof Error ? err.message : String(err) });
-    }
-  },
+  selectVersion: (client, versionId) => runSelectVersion(set, get, client, versionId),
 
   resolveApproval: (client, requestId, allow, rememberPattern) =>
     runResolveApproval(set, get, client, requestId, allow, rememberPattern),

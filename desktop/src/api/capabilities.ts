@@ -79,6 +79,15 @@ const SANDBOX_BACKEND_LABELS: Record<string, string> = {
   "android-proot": "Android PRoot",
 };
 
+/** 有效上下文防腐软顶（与 docs/specs/contracts.json `agentLimits.effectiveContextCeilingTokens` 单源对齐）。 */
+export const EFFECTIVE_CONTEXT_CEILING_TOKENS = 162_000;
+
+export function effectiveContextWindowTokens(nominalTokens?: number | null): number {
+  const n = nominalTokens ?? 0;
+  if (n <= 0) return 0;
+  return Math.min(n, EFFECTIVE_CONTEXT_CEILING_TOKENS);
+}
+
 /** 将 `/api/v1/info` 下发的 `sandboxBackend` 标识转为人话名称。 */
 export function formatSandboxBackendLabel(backend?: string | null): string {
   const key = (backend ?? "").trim().toLowerCase();

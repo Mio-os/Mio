@@ -37,7 +37,7 @@ class ShellExecutor(
     private val externalRoot: (String) -> File? = { null },
     private val skillsRoot: () -> File? = { null },
     private val symlinker: (target: String, link: String) -> Unit = { t, l ->
-        java.nio.file.Files.createSymbolicLink(java.nio.file.Path.of(l), java.nio.file.Path.of(t))
+        java.nio.file.Files.createSymbolicLink(java.nio.file.Paths.get(l), java.nio.file.Paths.get(t))
     },
 ) {
 

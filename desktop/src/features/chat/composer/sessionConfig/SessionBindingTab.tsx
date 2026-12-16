@@ -365,18 +365,32 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
       <CardGroup title="安全沙箱与代码快照" variant="inset" bodyClassName="flex flex-col gap-3">
         {showSandboxControls && (
           <>
-            <FieldLabel label={`执行沙箱模式（${sandboxBackendLabel}）`}>
+            <FieldLabel
+              label={`执行沙箱模式（${sandboxBackendLabel}）`}
+              hint={
+                !hasSandboxCap && !serverInfo?.sandboxBackend
+                  ? "当前节点未声明 OS 沙箱能力，仅支持切回关闭"
+                  : undefined
+              }
+            >
               <Select
                 value={effectiveCfg.sandboxMode === "strict" ? "strict" : "off"}
                 onChange={(e) => {
+                  const wantStrict = e.target.value === "strict";
+                  if (wantStrict && !hasSandboxCap && !serverInfo?.sandboxBackend) return;
                   onStatus(null, null);
                   void chat.updateSessionConfig(client, {
-                    sandboxMode: e.target.value === "strict" ? "strict" : "off",
+                    sandboxMode: wantStrict ? "strict" : "off",
                   });
                 }}
               >
                 <option value="off">关闭（宿主机直通，按会话权限审批）</option>
-                <option value="strict">严格 OS 沙箱（文件锁根 + 隔离 Shell）</option>
+                <option
+                  value="strict"
+                  disabled={!hasSandboxCap && !serverInfo?.sandboxBackend}
+                >
+                  严格 OS 沙箱（文件锁根 + 隔离 Shell）
+                </option>
               </Select>
             </FieldLabel>
 

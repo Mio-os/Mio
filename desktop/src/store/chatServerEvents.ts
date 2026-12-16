@@ -360,6 +360,8 @@ export function dispatchServerEvent(
     }
     case "terminal": {
       const sid = String(ev.sessionId);
+      const kind = String(ev.kind ?? "").toUpperCase();
+      const termMsg = typeof ev.message === "string" && ev.message.trim() ? ev.message.trim() : null;
       set((s) => {
         const nextGen = { ...s.generatingSessions };
         delete nextGen[sid];
@@ -368,7 +370,16 @@ export function dispatchServerEvent(
           generatingSessions: nextGen,
           liveReply: s.liveReply?.sessionId === sid ? null : s.liveReply,
           ...clearSessionInteractions(s, sid),
-          ...(isCurrent ? { activeRunId: null, liveView: null, liveStats: null } : {}),
+          ...(isCurrent
+            ? {
+                activeRunId: null,
+                liveView: null,
+                liveStats: null,
+                ...(kind === "FAILED" && termMsg && !s.bannerError
+                  ? { bannerError: termMsg }
+                  : {}),
+              }
+            : {}),
         };
       });
       break;

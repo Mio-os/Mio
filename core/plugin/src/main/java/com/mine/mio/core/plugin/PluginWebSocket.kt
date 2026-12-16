@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import java.net.URI
 
 @Serializable
@@ -14,6 +15,7 @@ data class PluginWsConnectRequest(
     val url: String,
     val headers: Map<String, String> = emptyMap(),
     val connectionId: String = DEFAULT_CONNECTION_ID,
+    @Transient val allowedDomains: Set<String>? = null,
 ) {
     companion object {
         const val DEFAULT_CONNECTION_ID = "default"
@@ -58,7 +60,7 @@ class PluginWebSocketHub(
     val events: SharedFlow<PluginDirectedEvent> = _events.asSharedFlow()
 
     fun connect(pluginId: String, request: PluginWsConnectRequest): PluginWsStatus {
-        validateWsUrl(request.url)
+        validateWsUrl(request.url, request.allowedDomains)
         val connId = normalizeConnectionId(request.connectionId)
         val key = ConnKey(pluginId, connId)
         val token = Any()

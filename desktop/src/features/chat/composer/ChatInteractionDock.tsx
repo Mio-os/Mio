@@ -2,6 +2,91 @@ import { useEffect, useState } from "react";
 import type { PendingQuestionInfo, ToolApprovalInfo } from "@/api/types";
 import { AppIcons, Button, Surface, TextInput } from "@/designsystem";
 
+const LEGACY_BOILERPLATE_WARNING = "此操作将修改工作区或执行宿主机命令，请确认后放行。";
+const MAX_COLLAPSED_LINES = 3;
+const MAX_COLLAPSED_CHARS = 180;
+
+function resolveApprovalTitle(toolName: string): string {
+  switch (toolName) {
+    case "workenv_shell":
+    case "device_adb_shell":
+      return "允许执行命令？";
+    case "workenv_write_file":
+    case "workenv_edit_file":
+    case "workenv_apply_patch":
+    case "workenv_move_file":
+      return "允许修改文件？";
+    case "workenv_delete_file":
+      return "允许删除文件？";
+    case "agent_run":
+      return "允许启动子代理？";
+    default:
+      return "确认工具操作";
+  }
+}
+
+interface ApprovalSummary {
+  subtitle: string | null;
+  preview: string;
+  fullText: string;
+  expandable: boolean;
+  riskWarning: string | null;
+}
+
+export function summarizeDesktopApproval(
+  toolName: string,
+  displayText: string,
+  riskWarning?: string | null,
+): ApprovalSummary {
+  const cleanedWarning =
+    riskWarning?.trim() && riskWarning.trim() !== LEGACY_BOILERPLATE_WARNING
+      ? riskWarning.trim()
+      : null;
+
+  const raw = (displayText || toolName).replace(/\r\n/g, "\n").trim();
+  let subtitle: string | null = null;
+  let body = raw;
+
+  const dollarSplit = raw.indexOf("\n$ ");
+  if (dollarSplit > 0) {
+    subtitle = raw.slice(0, dollarSplit).trim() || null;
+    body = raw.slice(dollarSplit + 1).trim();
+  } else if (raw.startsWith(`${toolName} {`)) {
+    const jsonStr = raw.slice(toolName.length + 1).trim();
+    try {
+      const parsed = JSON.parse(jsonStr) as Record<string, unknown>;
+      const pairs = Object.entries(parsed)
+        .filter(([, v]) => v !== null && v !== undefined && v !== "")
+        .slice(0, 4)
+        .map(([k, v]) => {
+          const val = typeof v === "string" ? v : JSON.stringify(v);
+          return `${k}: ${val.length > 60 ? `${val.slice(0, 60)}…` : val}`;
+        });
+      if (pairs.length > 0) {
+        body = pairs.join("\n");
+      }
+    } catch {
+      // 保持原始文本回退
+    }
+  }
+
+  const lines = body.split("\n").filter((l) => l.length > 0);
+  const fullText = raw;
+  const lineCapped = lines.slice(0, MAX_COLLAPSED_LINES).join("\n");
+  let preview = lineCapped;
+  if (preview.length > MAX_COLLAPSED_CHARS) {
+    preview = `${preview.slice(0, MAX_COLLAPSED_CHARS)}…`;
+  } else if (lines.length > MAX_COLLAPSED_LINES) {
+    preview = `${preview}\n…`;
+  }
+  const expandable =
+    lines.length > MAX_COLLAPSED_LINES ||
+    lineCapped.length > MAX_COLLAPSED_CHARS ||
+    (body !== raw && fullText.length > preview.length + 8);
+
+  return { subtitle, preview, fullText, expandable, riskWarning: cleanedWarning };
+}
+
 interface ChatInteractionDockProps {
   activeSessionId?: string | null;
   subagentTitleMap?: Record<string, string>;
@@ -32,12 +117,14 @@ export function ChatInteractionDock({
   const headQuestion = !headApproval ? (questions[0] ?? null) : null;
 
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [expandedApproval, setExpandedApproval] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [customAnswer, setCustomAnswer] = useState("");
 
   useEffect(() => {
     setSelected([]);
     setCustomAnswer("");
+    setExpandedApproval(false);
     setBusyId(null);
   }, [headApproval?.id, headQuestion?.id]);
 
@@ -46,6 +133,11 @@ export function ChatInteractionDock({
   if (headApproval) {
     const busy = busyId === headApproval.id;
     const remember = headApproval.rememberOption;
+    const summary = summarizeDesktopApproval(
+      headApproval.toolName,
+      headApproval.displayText,
+      headApproval.riskWarning,
+    );
 
     async function decide(allow: boolean, pattern?: string | null) {
       if (busy) return;
@@ -65,7 +157,7 @@ export function ChatInteractionDock({
               <AppIcons.Terminal className="h-4 w-4" />
             </span>
             <span className="truncate text-[13.5px] font-semibold text-[var(--mio-text)]">
-              工具执行审批
+              {resolveApprovalTitle(headApproval.toolName)}
             </span>
             {activeSessionId && headApproval.sessionId && headApproval.sessionId !== activeSessionId && (
               <span className="truncate rounded-full bg-[var(--mio-accent-soft)]/80 px-2 py-0.5 text-[11px] font-medium text-[var(--mio-accent-soft-fg)]">
@@ -83,33 +175,53 @@ export function ChatInteractionDock({
           )}
         </div>
 
-        {headApproval.riskWarning && (
-          <div className="mt-2.5 rounded-[10px] border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)]/75 px-3 py-1.5 text-[12px] text-[var(--mio-danger)]">
-            {headApproval.riskWarning}
+        {summary.subtitle && (
+          <div className="mt-1.5 truncate text-[12px] text-[var(--mio-text-muted)]">
+            {summary.subtitle}
           </div>
         )}
 
-        <Surface as="pre" slot="codeBlock" className="mio-scroll-hidden m-0 mt-2.5 max-h-[140px] select-text overflow-auto rounded-[12px] px-3 py-2 font-mono text-[12px] leading-relaxed whitespace-pre-wrap break-all text-[var(--mio-text)]">
-          {headApproval.displayText || headApproval.toolName}
+        {summary.riskWarning && (
+          <div className="mt-2 rounded-[10px] border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)]/75 px-3 py-1.5 text-[12px] text-[var(--mio-danger)]">
+            {summary.riskWarning}
+          </div>
+        )}
+
+        <Surface as="pre" slot="inset" className="mio-scroll-hidden m-0 mt-2 max-h-[160px] select-text overflow-auto rounded-[12px] px-3 py-2 font-mono text-[12px] leading-relaxed whitespace-pre-wrap break-all text-[var(--mio-text)]">
+          {expandedApproval ? summary.fullText : summary.preview}
         </Surface>
+
+        {summary.expandable && (
+          <div className="mt-1 flex justify-end">
+            <button
+              type="button"
+              onClick={() => setExpandedApproval((v) => !v)}
+              className="cursor-pointer text-[11.5px] font-medium text-[var(--mio-accent)] hover:underline"
+            >
+              {expandedApproval ? "收起" : "展开完整内容"}
+            </button>
+          </div>
+        )}
 
         <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
           <button
             type="button"
             disabled={busy}
             onClick={() => void decide(false, null)}
-            className="mio-tactile inline-flex h-8 cursor-pointer items-center rounded-full border border-[var(--mio-danger)]/40 px-3.5 text-[12px] font-medium text-[var(--mio-danger)] disabled:opacity-45"
+            className="mio-tactile inline-flex h-8 cursor-pointer items-center rounded-full border border-[var(--mio-border)] px-3.5 text-[12px] font-medium text-[var(--mio-text)] hover:border-[var(--mio-danger)]/50 hover:text-[var(--mio-danger)] disabled:opacity-45"
           >
             拒绝
           </button>
           {remember?.pattern && (
             <Button
               disabled={busy}
-              title={remember.label}
+              title={remember.label || remember.pattern}
               onClick={() => void decide(true, remember.pattern)}
               variant="secondary"
             >
-              本会话记住
+              <span className="max-w-[200px] truncate">
+                {remember.label ? `本会话记住：${remember.label}` : "本会话记住"}
+              </span>
             </Button>
           )}
           <Button

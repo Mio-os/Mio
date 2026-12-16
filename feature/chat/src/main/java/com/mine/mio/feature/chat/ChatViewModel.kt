@@ -162,6 +162,8 @@ class ChatViewModel internal constructor(
 
     fun onEditMessage(messageId: String, newText: String) = host.onEditMessage(messageId, newText)
 
+    fun onUnfoldSummary(summaryId: String) = host.onUnfoldSummary(summaryId)
+
     // 拼接更早一页（分页）：顶部预取上升沿 / 「正在加载更早」浮条共用入口，语义见 [ChatSessionManager.loadOlder]。
     fun onLoadPage(older: Boolean) = host.onLoadPage(older)
     fun onWarmPages(older: Boolean) = host.sessions.warmPages(older)

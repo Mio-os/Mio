@@ -20,12 +20,15 @@ import com.mine.mio.core.network.media.JvmMediaCodec
 import com.mine.mio.core.knowledge.di.knowledgeJvmModule
 import com.mine.mio.core.memory.di.memoryJvmModule
 import com.mine.mio.core.model.HostPlatform
+import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.network.di.networkCoreModule
 import com.mine.mio.core.plugin.ManagedNodeRuntime
 import com.mine.mio.core.plugin.NodeJsSandboxEngine
 import com.mine.mio.core.plugin.PluginJsEngine
 import com.mine.mio.core.repository.di.RepositoryPaths
 import com.mine.mio.core.repository.di.repositoryCoreModule
+import com.mine.mio.core.repository.security.ApiKeyCipher
+import com.mine.mio.core.repository.security.LocalFileAesKeyCipher
 import com.mine.mio.core.runtime.HeadlessBootstrap
 import com.mine.mio.core.tools.di.toolCoreModule
 import com.mine.mio.core.tools.local.google.GooglePlatformDeps
@@ -37,6 +40,8 @@ import com.mine.mio.core.workenv.WorkEnvEngine
 import com.mine.mio.core.workenv.di.hostWorkEnvModule
 import com.mine.mio.core.workenv.probe.ManagedRipgrepRuntime
 import java.io.File
+import java.util.Base64
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -91,7 +96,10 @@ fun mioDesktopNodeModules(
     networkCoreModule { config.cacheDir },
     memoryJvmModule(config.dbDir),
     knowledgeJvmModule(config.dbDir, config.cacheDir),
-    repositoryCoreModule(paths = { RepositoryPaths(config.filesDir, config.cacheDir, config.noBackupDir) }),
+    repositoryCoreModule(
+        paths = { RepositoryPaths(config.filesDir, config.cacheDir, config.noBackupDir) },
+        cipher = { p -> desktopApiKeyCipher(config.platform, p.noBackupDir) },
+    ),
     dataBackupCoreModule(
         paths = { backupPaths },
         hostInfo = { BackupHostInfo(appVersionName = config.appVersionName, device = config.nodeName) },
@@ -211,4 +219,52 @@ private fun desktopPlatformRuntimeModule(config: DesktopNodeConfig): Module = mo
             },
         )
     }
+}
+
+private const val DPAPI_UNPROTECT_TAG = "DesktopApiKeyCipher"
+
+/**
+ * 桌面/服务端跨引擎兼容主密钥编解码器：
+ * - 优先读既有 `keys/provider-api.key` 与 Rust 裸密钥 `api_key.key`；
+ * - Windows 下若存在 Rust DPAPI 托管的 `master.key.dpapi`，按当前用户上下文解封并缓存于内存（不回落明文文件），
+ *   确保 Rust `mio-server-rs` ↔ JVM `HeadlessMioServer` 双向无损互通。
+ */
+internal fun desktopApiKeyCipher(platform: HostPlatform, noBackupDir: File): ApiKeyCipher = LocalFileAesKeyCipher(
+    keyFile = File(noBackupDir, "keys/provider-api.key"),
+    fallbackFiles = listOf(File(noBackupDir, "api_key.key")),
+    protectedKeyLoader = if (platform == HostPlatform.WINDOWS) {
+        { unprotectWindowsDpapiKey(File(noBackupDir, "master.key.dpapi")) }
+    } else {
+        null
+    },
+)
+
+private fun unprotectWindowsDpapiKey(dpapiFile: File): ByteArray? {
+    if (!dpapiFile.isFile) return null
+    val script =
+        "Add-Type -AssemblyName System.Security; " +
+            "\$raw = [IO.File]::ReadAllBytes(\$env:MIO_DPAPI_KEY_FILE); " +
+            "\$plain = [Security.Cryptography.ProtectedData]::Unprotect(" +
+            "\$raw, \$null, [Security.Cryptography.DataProtectionScope]::CurrentUser); " +
+            "[Console]::Out.Write([Convert]::ToBase64String(\$plain))"
+    return runCatching {
+        val pb = ProcessBuilder("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script)
+        pb.environment()["MIO_DPAPI_KEY_FILE"] = dpapiFile.absolutePath
+        val proc = pb.start()
+        val stdout = proc.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().trim() }
+        val stderr = proc.errorStream.bufferedReader(Charsets.UTF_8).use { it.readText().trim() }
+        val finished = proc.waitFor(10, TimeUnit.SECONDS)
+        if (!finished) {
+            proc.destroyForcibly()
+            MineLog.w(DPAPI_UNPROTECT_TAG, "解封 master.key.dpapi 超时")
+            return null
+        }
+        if (proc.exitValue() != 0) {
+            MineLog.w(DPAPI_UNPROTECT_TAG, "解封 master.key.dpapi 失败（exit=${proc.exitValue()}）：$stderr")
+            return null
+        }
+        Base64.getDecoder().decode(stdout).takeIf { it.size == 32 }
+    }.onFailure { err ->
+        MineLog.w(DPAPI_UNPROTECT_TAG, "调用 Windows DPAPI 解封 master.key.dpapi 异常", err)
+    }.getOrNull()
 }

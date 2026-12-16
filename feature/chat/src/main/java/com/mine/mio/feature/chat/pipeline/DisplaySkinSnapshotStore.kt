@@ -17,7 +17,7 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.LinkedHashMap
 
-// 显示换肤快照仓：cacheDir/display_cache/ 每会话一文件的可再生派生缓存，L2 的跨进程镜像层；真相永远是库里的原文。
+// 显示换肤快照仓：cacheDir/nodes/<safeNodeId>/display_skin/ 每会话一文件的可再生派生缓存，真相永远是库里的原文。
 // 组合期零 IO（读取只在时间线加载同程提升进 L2）；条目自带烘焙指纹，内容被编辑/深度漂移即自然失效重算。
 internal class DisplaySkinSnapshotStore(
     private val dirProvider: () -> File,

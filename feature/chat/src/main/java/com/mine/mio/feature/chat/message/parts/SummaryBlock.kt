@@ -47,14 +47,14 @@ private val SummaryVerticalPadding = 8.dp
 private val SummaryIconSize = 16.dp
 private val SummaryIconGap = 8.dp
 
-// 上下文压缩摘要卡：链上一张只读真消息行，默认收起只露标题行、点开看全文。
-// 只读，不接任何写操作（尤其不得接删除——会 CASCADE 掉折叠点之后的整段对话）。
+// 上下文压缩摘要卡：默认收起只露标题行、点开看全文；支持通过专用 unfoldSummary 恢复原文（严禁走普通 delete）。
 @Composable
 internal fun SummaryBlock(
     part: ChatMessagePart.Summary,
     config: MessageDisplayConfig,
     modifier: Modifier = Modifier,
     preparedArtifact: MarkdownArtifact? = null,
+    onUnfold: (() -> Unit)? = null,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val anchor = LocalListAnchor.current
@@ -81,6 +81,7 @@ internal fun SummaryBlock(
                     if (!expanded) anchor?.enterReading()
                     expanded = !expanded
                 },
+                onUnfold = onUnfold,
             )
             if (expanded) {
                 TextPart(
@@ -99,7 +100,12 @@ internal fun SummaryBlock(
 
 // 标题行（整行可点 = 展开/收起）+ 常显的一行说明：摘要体量与「模型从此处起读」。
 @Composable
-private fun SummaryHeaderRow(part: ChatMessagePart.Summary, expanded: Boolean, onToggle: () -> Unit) {
+private fun SummaryHeaderRow(
+    part: ChatMessagePart.Summary,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onUnfold: (() -> Unit)? = null,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -121,6 +127,18 @@ private fun SummaryHeaderRow(part: ChatMessagePart.Summary, expanded: Boolean, o
                 .weight(1f)
                 .padding(start = SummaryIconGap),
         )
+        if (onUnfold != null) {
+            Text(
+                text = stringResource(R.string.chat_summary_unfold),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.textColors.link,
+                modifier = Modifier
+                    .padding(end = SummaryIconGap)
+                    .clip(MaterialTheme.shapes.small)
+                    .clickable(onClick = onUnfold)
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+        }
         Text(
             text = stringResource(R.string.chat_summary_tokens, CompressionBudget.estimateTokens(part.content)),
             style = MaterialTheme.typography.labelSmall,

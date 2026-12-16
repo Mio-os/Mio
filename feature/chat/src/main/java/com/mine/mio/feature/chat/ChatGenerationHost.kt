@@ -140,6 +140,7 @@ internal class ChatGenerationHost(
 
     internal val regenerator = ChatRegenerator(
         scope, uiState, selection, greetings, store, ::isSessionBusy, commands::regenerate, ::postErrorInternal,
+        onTruncateCache = sessions::invalidateCache,
     )
     internal fun isSessionBusy(sessionId: String?): Boolean =
         store.isGenerating(sessionId) || (sessionId != null && commands.busy(sessionId))
@@ -156,7 +157,17 @@ internal class ChatGenerationHost(
         ChatCompressor(scope, commands, _errorEvents, _noticeEvents)
     }
     internal val modelThinkingOps = ChatModelThinkingOps(scope, selection, modelRepo, providerRepo)
-    internal val ops = ChatMessageOps(scope, _uiState, selection, greetings, commands)
+    internal val ops = ChatMessageOps(
+        scope = scope,
+        uiState = _uiState,
+        selection = selection,
+        greetings = greetings,
+        commands = commands,
+        messageRepo = messageRepo,
+        isGenerating = ::isSessionBusy,
+        onReload = sessions::reload,
+        onError = ::postErrorInternal,
+    )
 
     val sessionScrolls: SavedScrollStore get() = sessions.sessionScrolls
 

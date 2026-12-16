@@ -60,10 +60,12 @@ internal class ChatTimelineStore(
     fun beginSend(sessionId: String?, pending: PendingSend) {
         val key = keyOf(sessionId)
         val st = timelineOf(key)
-        st.pendingSend = pending
+        val priorVersions = st.versions.takeIf { st.messages.none { m -> m.role == com.mine.mio.core.model.ChatRole.User } }
+        st.pendingSend = pending.copy(rollbackVersions = priorVersions)
         if (st.newerCount == 0 && st.messages.none { it.id == pending.userMessage.id }) {
             st.messages = st.messages + pending.userMessage
         }
+        st.versions = collapseVersionsIfHasUser(st.messages, st.versions)
         if (isActiveSession(sessionId)) {
             _uiState.update { cur ->
                 applyProjection(
@@ -84,7 +86,7 @@ internal class ChatTimelineStore(
         val merged = mergeAdoptedMessages(optimistic, st.messages)
         val ids = merged.mapTo(HashSet()) { it.id }
         st.messages = merged
-        st.versions = (_uiState.value.versions + st.versions).filterKeys { it in ids }
+        st.versions = collapseVersionsIfHasUser(merged, (_uiState.value.versions + st.versions).filterKeys { it in ids })
         st.hasOlder = false
         st.newerCount = 0
         st.loadingOlder = false
@@ -131,6 +133,7 @@ internal class ChatTimelineStore(
         val userMsgId = pending?.userMessage?.id ?: "user_$requestId"
         if (pending != null) st.pendingSend = null
         st.messages = st.messages.filterNot { it.id == userMsgId }
+        pending?.rollbackVersions?.let { if (st.messages.none { m -> m.role == com.mine.mio.core.model.ChatRole.User }) st.versions = it }
         if (isActiveSession(sessionId)) {
             _uiState.update { cur ->
                 val base = cur.copy(
@@ -146,14 +149,16 @@ internal class ChatTimelineStore(
     fun beginRegenerate(sessionId: String, pending: PendingRegenerate) {
         val st = timelineOf(sessionId)
         st.settledReplyIds.remove(pending.replyId)
-        st.pendingRegenerate = pending
+        st.pendingRegenerate = st.applySingleTrackRegenerate(pending)
         publishIfActive(sessionId, st)
     }
 
     fun rollbackRegenerate(sessionId: String, replyId: String) {
         val st = sessions[sessionId] ?: return
-        if (st.pendingRegenerate?.replyId == replyId) {
+        val rolled = st.pendingRegenerate?.takeIf { it.replyId == replyId }
+        if (rolled != null) {
             st.pendingRegenerate = null
+            st.restoreRegenerateRollback(rolled)
         }
         if (st.activeReply?.replyId == replyId) {
             coalescer.clear(replyId)

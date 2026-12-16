@@ -183,6 +183,10 @@ internal class ChatSessionManager(
     }
 
     // 同一视口内的重载保留已载两端；按会话串行合并 latest-wins，任何并发触发只让最新快照胜出（C4）。
+    fun invalidateCache(sessionId: String) {
+        cacheBySession.remove(sessionId)
+    }
+
     suspend fun reload(sessionId: String) {
         if (_uiState.value.sessionId == sessionId) cancelPage()
         val waiter = CompletableDeferred<Unit>()

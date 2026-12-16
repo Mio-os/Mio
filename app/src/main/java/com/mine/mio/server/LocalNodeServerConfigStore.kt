@@ -31,16 +31,6 @@ internal data class StoredLocalServerConfig(
     val useRustEngine: Boolean = true,
 )
 
-@Serializable
-internal data class LocalServerRuntimeStatus(
-    val running: Boolean = false,
-    val pid: Int? = null,
-    val boundHost: String = "127.0.0.1",
-    val actualPort: Int = LocalNodeServerState.DEFAULT_LOCAL_SERVER_PORT,
-    val updatedAtMs: Long = 0L,
-    val error: String? = null,
-)
-
 internal data class ResolvedLocalServerConfig(
     val mode: NodeRuntimeMode,
     val port: Int,
@@ -70,7 +60,6 @@ internal data class ResolvedLocalServerConfig(
  */
 internal class LocalNodeServerConfigStore(
     private val configFile: File,
-    private val statusFile: File,
     private val cipher: ApiKeyCipher,
     private val defaultNodeName: () -> String = {
         val model = runCatching { "${Build.MANUFACTURER} ${Build.MODEL}".trim() }.getOrDefault("")
@@ -135,17 +124,6 @@ internal class LocalNodeServerConfigStore(
         return next
     }
 
-    fun readRuntimeStatus(): LocalServerRuntimeStatus? {
-        if (!statusFile.isFile) return null
-        return runCatching {
-            ServerProtocol.json.decodeFromString<LocalServerRuntimeStatus>(statusFile.readText())
-        }.getOrNull()
-    }
-
-    fun writeRuntimeStatus(status: LocalServerRuntimeStatus) {
-        writeAtomic(statusFile, ServerProtocol.json.encodeToString(status))
-    }
-
     private fun readStoredConfig(): StoredLocalServerConfig? {
         if (!configFile.isFile) return null
         return runCatching {
@@ -168,11 +146,8 @@ internal class LocalNodeServerConfigStore(
 
     companion object {
         private const val CONFIG_FILE_NAME = "local_node_server.json"
-        private const val STATUS_FILE_NAME = "local_node_server_runtime.json"
 
         fun configFile(context: Context): File = File(context.noBackupFilesDir, CONFIG_FILE_NAME)
-
-        fun statusFile(context: Context): File = File(context.noBackupFilesDir, STATUS_FILE_NAME)
 
         /**
          * 启动最早期免 Koin / 免 Keystore 快速读取运行模式（Android 默认 `EMBEDDED`）。

@@ -132,17 +132,17 @@ private fun TaskActionSheet(
     EntityActionSheet(
         title = task.title,
         actions = buildList {
-            add(
-                SheetAction(
-                    icon = AppIcons.Chat_CopyOutline,
-                    label = stringResource(R.string.automation_copy),
-                    onClick = {
-                        onDismiss()
-                        onCopy()
-                    },
-                ),
-            )
             if (task.kind == AutomationKind.USER) {
+                add(
+                    SheetAction(
+                        icon = AppIcons.Chat_CopyOutline,
+                        label = stringResource(R.string.automation_copy),
+                        onClick = {
+                            onDismiss()
+                            onCopy()
+                        },
+                    ),
+                )
                 add(
                     SheetAction(
                         icon = AppIcons.Settings_Delete,

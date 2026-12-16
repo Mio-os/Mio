@@ -1,6 +1,7 @@
 package com.mine.mio.core.remote
 
 import com.mine.mio.core.model.ChatMessage
+import com.mine.mio.core.model.ChatRole
 import com.mine.mio.core.model.TimelineWindow
 import com.mine.mio.core.model.UserProfile
 import com.mine.mio.core.server.api.ServerProtocol
@@ -110,8 +111,12 @@ internal class RemoteNodeSnapshotStore(
                 val slotId = message.slotId
                 val idx = nextMessages.indexOfFirst { it.id == message.id || (slotId != null && it.slotId == slotId) }
                 if (idx >= 0) nextMessages[idx] = message else nextMessages += message
-                val nextVersions = existing.timeline.versions.toMutableMap()
-                if (slotVersions != null) {
+                val nextVersions = if (message.role == ChatRole.User) {
+                    nextMessages.associate { it.id to listOf(it.id) }.toMutableMap()
+                } else {
+                    existing.timeline.versions.toMutableMap()
+                }
+                if (slotVersions != null && message.role != ChatRole.User) {
                     nextVersions[message.id] = slotVersions
                     if (!slotId.isNullOrBlank()) nextVersions[slotId] = slotVersions
                 }

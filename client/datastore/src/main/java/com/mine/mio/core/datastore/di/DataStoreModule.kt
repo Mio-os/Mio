@@ -22,7 +22,7 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 // 进程级 Preferences DataStore 缓存（仅在未传受管 scope 时启用，如 Android 端）：
-// 满足 Jetpack DataStore 同进程同文件严格单实例约束，避免 :mio_server 重建 Koin 时撞 activeFiles 异常。
+// 满足 Jetpack DataStore 同进程同文件严格单实例约束，避免单进程内重建 Koin 时撞 activeFiles 异常。
 private val processScopedStores = ConcurrentHashMap<String, DataStore<Preferences>>()
 
 // 跨平台纯客户端偏好 Preferences DataStore 装配（Android / Windows / Linux 共用）：

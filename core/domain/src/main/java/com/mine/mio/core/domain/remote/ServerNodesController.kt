@@ -36,9 +36,13 @@ data class ActiveServerState(
 ) {
     val isRemote: Boolean get() = activeNodeId != LOCAL_SERVER_NODE_ID && status == ActiveServerStatus.CONNECTED
 
-    // 本机模式全开；远端按服务端宣告能力判定（兼容老服务端未填 capabilities 时放行）。
-    fun hasCapability(capability: String): Boolean =
-        !isRemote || capabilities.isEmpty() || capability in capabilities
+    // 只要节点宣告了能力集合（含本机直嵌 Rust / 远端节点）就严格按能力表判定；
+    // 纯本机嵌入式 JVM 兜底（status == LOCAL 且 capabilities 为空）显式不支持 OS 沙箱。
+    fun hasCapability(capability: String): Boolean = when {
+        capabilities.isNotEmpty() -> capability in capabilities
+        status == ActiveServerStatus.LOCAL -> capability != "sandbox"
+        else -> true
+    }
 }
 
 data class RemoteProbeSummary(

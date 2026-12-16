@@ -89,7 +89,14 @@ export function SessionTraceView({
           return true;
         }),
       }))
-      .filter((t) => t.spans.length > 0 || (filter === "error" && t.reason === "failed"));
+      .filter(
+        (t) =>
+          t.spans.length > 0 ||
+          (filter === "error" &&
+            (t.reason === "failed" ||
+              t.reason === "死循环已熔断" ||
+              t.reason === "doom_loop_tripped")),
+      );
   }, [turns, filter]);
 
   return (
@@ -200,7 +207,9 @@ export function SessionTraceView({
                     )}
                     <span
                       className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                        turn.reason === "failed"
+                        turn.reason === "failed" ||
+                        turn.reason === "死循环已熔断" ||
+                        turn.reason === "doom_loop_tripped"
                           ? "bg-[var(--mio-danger-soft)] text-[var(--mio-danger)]"
                           : "bg-[var(--mio-accent-soft)]/60 text-[var(--mio-accent-soft-fg)]"
                       }`}
@@ -211,7 +220,9 @@ export function SessionTraceView({
                           ? "中止"
                           : turn.reason === "failed"
                             ? "失败"
-                            : "运行中"}
+                            : turn.reason === "doom_loop_tripped" || turn.reason === "死循环已熔断"
+                              ? "死循环已熔断"
+                              : turn.reason || "运行中"}
                     </span>
                   </div>
                   <span className="font-mono text-[11.5px] text-[var(--mio-text-muted)]">

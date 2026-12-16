@@ -33,7 +33,7 @@ import com.mine.mio.core.workenv.store.WorkEnvStore
 import com.mine.mio.core.workenv.store.WorkspaceStore
 import java.io.File
 import java.nio.file.Files
-import java.nio.file.Path
+import java.nio.file.Paths
 
 // 跨平台 WorkEnv 执行环境门面（纯 JVM，零 Android 依赖）：
 // 通过 HostBinaryLocator / HostStorageGateway / ShellBackend / EnvironmentPathPolicy 四组端口分流平台差异。
@@ -57,7 +57,7 @@ class WorkEnvEngine(
     private val preferContainerWhenAvailable: Boolean = false,
     val platformProfile: PlatformWorkEnvProfile = PlatformWorkEnvProfile.forCurrentHost(abi = abiProvider()),
     private val symlinker: (target: String, link: String) -> Unit = { t, l ->
-        Files.createSymbolicLink(Path.of(l), Path.of(t))
+        Files.createSymbolicLink(Paths.get(l), Paths.get(t))
     },
     val ptyProvider: PtyProcessProvider? = null,
     // 默认用户工作目录提供者（与存放元数据的 baseDir 拆开：Linux/Windows 落用户目录，Android 授权后落 /storage/emulated/0/Mio）

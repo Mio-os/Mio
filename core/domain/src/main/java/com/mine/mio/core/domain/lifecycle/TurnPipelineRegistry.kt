@@ -22,6 +22,7 @@ fun interface HookRegistration {
 // 支持 Global / Assistant / Session / Run 四级作用域隔离与按作用域批量回收，内核和执行器不再写死具体业务。
 class TurnPipelineRegistry {
     private val seq = AtomicLong(0L)
+    private val mutationLock = Any()
     private val turnEntries = CopyOnWriteArrayList<Entry<TurnLifecycleHook>>()
     private val stepEntries = CopyOnWriteArrayList<Entry<AgentHook>>()
     private val sessionEntries = CopyOnWriteArrayList<Entry<SessionLifecycleHook>>()
@@ -54,11 +55,25 @@ class TurnPipelineRegistry {
         .map { it.hook }
         .toList()
 
+    private fun <T> upsertEntry(list: CopyOnWriteArrayList<Entry<T>>, entry: Entry<T>): HookRegistration {
+        synchronized(mutationLock) {
+            val idx = list.indexOfFirst { it.id == entry.id && it.scope == entry.scope }
+            if (idx >= 0) {
+                list[idx] = entry
+            } else {
+                list.add(entry)
+            }
+        }
+        return HookRegistration {
+            synchronized(mutationLock) {
+                list.remove(entry)
+            }
+        }
+    }
+
     fun registerTurnHook(hook: TurnLifecycleHook, scope: HookScope = HookScope.Global): HookRegistration {
         val entry = Entry(seq.incrementAndGet(), hook.id, hook.priority, scope, hook)
-        turnEntries.removeIf { it.id == hook.id && it.scope == scope }
-        turnEntries.add(entry)
-        return HookRegistration { turnEntries.remove(entry) }
+        return upsertEntry(turnEntries, entry)
     }
 
     fun registerStepHook(
@@ -68,23 +83,17 @@ class TurnPipelineRegistry {
         scope: HookScope = HookScope.Global,
     ): HookRegistration {
         val entry = Entry(seq.incrementAndGet(), id, priority, scope, hook)
-        stepEntries.removeIf { it.id == id && it.scope == scope }
-        stepEntries.add(entry)
-        return HookRegistration { stepEntries.remove(entry) }
+        return upsertEntry(stepEntries, entry)
     }
 
     fun registerSessionHook(hook: SessionLifecycleHook, scope: HookScope = HookScope.Global): HookRegistration {
         val entry = Entry(seq.incrementAndGet(), hook.id, hook.priority, scope, hook)
-        sessionEntries.removeIf { it.id == hook.id && it.scope == scope }
-        sessionEntries.add(entry)
-        return HookRegistration { sessionEntries.remove(entry) }
+        return upsertEntry(sessionEntries, entry)
     }
 
     fun registerSubagentHook(hook: SubagentLifecycleHook, scope: HookScope = HookScope.Global): HookRegistration {
         val entry = Entry(seq.incrementAndGet(), hook.id, hook.priority, scope, hook)
-        subagentEntries.removeIf { it.id == hook.id && it.scope == scope }
-        subagentEntries.add(entry)
-        return HookRegistration { subagentEntries.remove(entry) }
+        return upsertEntry(subagentEntries, entry)
     }
 
     fun registerPersistencePartsFilter(
@@ -94,9 +103,7 @@ class TurnPipelineRegistry {
         scope: HookScope = HookScope.Global,
     ): HookRegistration {
         val entry = Entry(seq.incrementAndGet(), id, priority, scope, filter)
-        persistenceFilters.removeIf { it.id == id && it.scope == scope }
-        persistenceFilters.add(entry)
-        return HookRegistration { persistenceFilters.remove(entry) }
+        return upsertEntry(persistenceFilters, entry)
     }
 
     fun preparePartsForPersistence(
@@ -115,9 +122,7 @@ class TurnPipelineRegistry {
         scope: HookScope = HookScope.Global,
     ): HookRegistration {
         val entry = Entry(seq.incrementAndGet(), contributor.id, contributor.priority, scope, contributor)
-        promptEntries.removeIf { it.id == contributor.id && it.scope == scope }
-        promptEntries.add(entry)
-        return HookRegistration { promptEntries.remove(entry) }
+        return upsertEntry(promptEntries, entry)
     }
 
     fun hasPromptContributor(id: String): Boolean = promptEntries.any { it.id == id }

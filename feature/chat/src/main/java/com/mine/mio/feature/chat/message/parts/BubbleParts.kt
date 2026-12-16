@@ -56,6 +56,7 @@ internal fun BubbleParts(
     config: MessageDisplayConfig,
     messageId: String,
     modifier: Modifier = Modifier,
+    onUnfoldSummary: ((String) -> Unit)? = null,
 ) {
     val renderParts = prepared.parts
     val blocks = prepared.blocks
@@ -83,6 +84,7 @@ internal fun BubbleParts(
                                 part = part,
                                 config = config,
                                 preparedArtifact = prepared.artifact(content.partIndex, part.content, config.latexEnabled),
+                                onUnfold = onUnfoldSummary?.let { cb -> { cb(messageId) } },
                             )
                             else -> Unit
                         }
@@ -122,7 +124,7 @@ internal fun BubbleParts(
             BubbleVerticalInset()
             val replyImage = renderParts.lastOrNull { it is ChatMessagePart.Image && it.isReplyImage() } as? ChatMessagePart.Image
             val docKeys = remember(messageId, renderParts) { contentDocumentKeys(messageId, renderParts) }
-            AssistantBlocks(visibleBlocks, prepared, config, messageId, a2uiHost, a2uiOrdinals, docKeys)
+            AssistantBlocks(visibleBlocks, prepared, config, messageId, a2uiHost, a2uiOrdinals, docKeys, onUnfoldSummary)
             InlineNonBodyContent { ReplyImageAttachment(replyImage, topSpacing = BubbleBlockSpacing) }
             BubbleVerticalInset()
         }
@@ -148,6 +150,7 @@ private fun AssistantBlocks(
     a2uiHost: A2uiCardHost?,
     a2uiOrdinals: Map<Int, Int>,
     contentKeys: List<String>,
+    onUnfoldSummary: ((String) -> Unit)? = null,
 ) {
     Column {
         blocks.forEachIndexed { index, block ->
@@ -164,7 +167,10 @@ private fun AssistantBlocks(
                             }
                             is MessagePartBlock.ContentBlock -> {
                                 val render: @Composable () -> Unit = {
-                                    AssistantContentBlock(block, prepared, config, messageId, a2uiHost, a2uiOrdinals[block.partIndex] ?: 0)
+                                    AssistantContentBlock(
+                                        block, prepared, config, messageId, a2uiHost, a2uiOrdinals[block.partIndex] ?: 0,
+                                        onUnfoldSummary = onUnfoldSummary,
+                                    )
                                 }
                                 if (block.part is ChatMessagePart.Text && config.markdownEnabled) render()
                                 else Box(Modifier.trackReadBlock(-1)) {
@@ -189,6 +195,7 @@ private fun AssistantContentBlock(
     messageId: String,
     a2uiHost: A2uiCardHost?,
     a2uiOrdinal: Int,
+    onUnfoldSummary: ((String) -> Unit)? = null,
 ) {
     ProvideRichContentContext(
         messageId, block.partIndex, config.mermaidEnabled,
@@ -208,6 +215,7 @@ private fun AssistantContentBlock(
                 part = part,
                 config = config,
                 preparedArtifact = prepared.artifact(block.partIndex, part.content, config.latexEnabled),
+                onUnfold = onUnfoldSummary?.let { cb -> { cb(messageId) } },
             )
             is ChatMessagePart.WebSearch -> NativeSearchSources(part.report)
             is ChatMessagePart.Deliverable -> Unit

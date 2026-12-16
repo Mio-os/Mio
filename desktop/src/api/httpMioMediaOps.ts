@@ -170,8 +170,9 @@ export class HttpMioMediaOpsClient extends HttpMioP1OpsClient {
   };
   listSubagentSessions = (parentSessionId: string): Promise<ChatSession[]> =>
     this.http.requestJson("GET", `/sessions?parentSessionId=${enc(parentSessionId)}`);
-  listRuns = (): Promise<Array<{ runId: string; sessionId: string; state: string }>> =>
-    this.http.getOptionalJson("/runs", []);
+  listRuns = (): Promise<
+    Array<{ runId: string; sessionId: string; state: string; failureCode?: string | null }>
+  > => this.http.getOptionalJson("/runs", []);
   listBackgroundJobs = (): Promise<BackgroundJobSnapshot[]> =>
     this.http.requestJson("GET", "/background-jobs");
   readBackgroundJobOutput = async (jobId: string): Promise<string> => {

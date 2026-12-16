@@ -152,13 +152,13 @@ const GROUP_META_MAP: Record<string, Omit<LocalToolGroupMeta, "id">> = {
   // 8. Agent（9 组）
   agent: {
     name: "子代理",
-    subtitle: "把任务派给子代理独立完成",
+    subtitle: "派发子代理独立执行，并支持 code_exec 代码编排",
     icon: "Agent",
     sectionId: "agent",
   },
   session: {
     name: "会话检索",
-    subtitle: "搜索其他消息和本会话日志",
+    subtitle: "搜索其他消息、会话日志并分段回查超长工具输出",
     icon: "Chat",
     sectionId: "agent",
   },
@@ -256,8 +256,8 @@ export function resolveToolGroupId(item: ToolCatalogItem): string {
   if (n.startsWith("memory_")) return "memory";
   if (n.startsWith("skill")) return "skill";
   if (n.startsWith("agent_") || n === "code_exec") return "agent";
-  if (n.startsWith("session_")) return "session";
-  if (n.startsWith("context_") || n.startsWith("read_tool_output")) return "context_view";
+  if (n.startsWith("session_") || n === "read_tool_output") return "session";
+  if (n.startsWith("context_")) return "context_view";
   if (n.startsWith("job_")) return "job";
   if (n.startsWith("ask_") || n === "present") return "interaction";
   if (n.startsWith("goal_")) return "goal";

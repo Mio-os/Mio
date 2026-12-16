@@ -128,7 +128,10 @@ data class RepositoryPaths(
 fun repositoryCoreModule(
     paths: Scope.() -> RepositoryPaths,
     cipher: Scope.(RepositoryPaths) -> ApiKeyCipher = { p ->
-        LocalFileAesKeyCipher(File(p.noBackupDir, "keys/provider-api.key"))
+        LocalFileAesKeyCipher(
+            keyFile = File(p.noBackupDir, "keys/provider-api.key"),
+            fallbackFiles = listOf(File(p.noBackupDir, "api_key.key")),
+        )
     },
     imageProfileKeys: Scope.(RepositoryPaths) -> ImageProfileKeys = { p ->
         ImageProfileKeys.fromFile(File(p.noBackupDir, "keys/advanced-image.key"), sharedCipher = getOrNull())
