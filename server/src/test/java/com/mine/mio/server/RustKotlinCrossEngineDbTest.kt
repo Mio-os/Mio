@@ -508,6 +508,7 @@ class RustKotlinCrossEngineDbTest {
         assertNotNull(prov, "$direction: Provider 丢失")
         assertEquals("CrossOpenAI", prov.name)
         assertEquals(ProviderType.OpenAI, prov.type)
+        assertEquals("sk-cross-engine-key", prov.apiKey, "$direction: Provider.apiKey 跨引擎解密不一致")
 
         val models = client.chat.models.models.first()
         val chatModel = models.firstOrNull { it.id == ids.chatModelId }

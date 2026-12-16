@@ -57,7 +57,17 @@ internal fun NativeSearchSources(snapshot: NativeSearchReport) {
                 else -> "搜索来源"
             }
             if (report.answer.isNotEmpty()) Text(report.answer, style = MaterialTheme.typography.bodyMedium)
-            Text("${report.channel.label} · $status", style = MaterialTheme.typography.labelMedium)
+            val querySuffix = report.queries.take(3).joinToString(" · ").takeIf(String::isNotBlank)
+            val header = buildString {
+                append(report.channel.label)
+                append(" · ")
+                append(status)
+                if (querySuffix != null) {
+                    append(" · ")
+                    append(querySuffix)
+                }
+            }
+            Text(header, style = MaterialTheme.typography.labelMedium)
             val linkColor = MaterialTheme.colorScheme.primary
             val uniqueCitations = remember(report.citations) {
                 report.citations.distinctBy { it.url to it.quote }

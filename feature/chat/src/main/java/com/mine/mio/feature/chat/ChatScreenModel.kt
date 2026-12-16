@@ -193,7 +193,9 @@ internal fun buildChatScreenShellState(
     val skinSessionKey = sessionId ?: skinStore.newChatSessionKey()
     val displaySkin = displaySkinHandle(displayScripts.orEmpty(), skinSessionKey, skinStore)
     val ringModelId = currentModelId
-    val ringWindow = TaskModelResolver.chatWindowTokens(models.firstOrNull { it.id == ringModelId })
+    val ringWindow = com.mine.mio.core.domain.task.CompressionPlanner.effectiveWindowTokens(
+        TaskModelResolver.chatWindowTokens(models.firstOrNull { it.id == ringModelId }),
+    )
     val configOwner = SessionConfigOwner(sessionId ?: selectedSessionId, currentAssistantId)
     return ChatScreenShellState(
         chatModels = chatModels,

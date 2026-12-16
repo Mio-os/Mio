@@ -16,6 +16,8 @@ const PREFIX: &str = "enc:v1:";
 const IV_LEN: usize = 12;
 const KEY_LEN: usize = 32;
 const RAW_KEY_FILE: &str = "api_key.key";
+const JVM_PROVIDER_KEY_SUBDIR: &str = "keys";
+const JVM_PROVIDER_KEY_FILE: &str = "provider-api.key";
 const DPAPI_KEY_FILE: &str = "master.key.dpapi";
 
 /// 平台级主密钥保护插槽（Windows 由 `mio-platform-windows` 用 DPAPI 实现；Android 由 `mio-platform-android`
@@ -146,22 +148,27 @@ impl ApiKeyCipher {
         let Some(dir) = st.key_dir.clone() else {
             return Ok(None);
         };
-        // 1. 优先兼容同目录既有 JVM `api_key.key`（保障 JVM <-> Rust 同库无损互切）
-        let raw_path = dir.join(RAW_KEY_FILE);
-        if let Ok(bytes) = fs::read(&raw_path) {
-            if bytes.len() == KEY_LEN {
-                let mut key = [0u8; KEY_LEN];
-                key.copy_from_slice(&bytes);
-                if let Some(ref prot) = st.protector {
-                    let dpapi_path = dir.join(DPAPI_KEY_FILE);
-                    if !dpapi_path.is_file() {
-                        if let Ok(blob) = prot.protect(&key) {
-                            let _ = fs::write(&dpapi_path, blob);
+        // 1. 优先兼容同目录既有 JVM `keys/provider-api.key` 与历史 `api_key.key`（保障 JVM <-> Rust 同库无损互切）
+        let raw_candidates = [
+            dir.join(JVM_PROVIDER_KEY_SUBDIR).join(JVM_PROVIDER_KEY_FILE),
+            dir.join(RAW_KEY_FILE),
+        ];
+        for raw_path in raw_candidates {
+            if let Ok(bytes) = fs::read(&raw_path) {
+                if bytes.len() == KEY_LEN {
+                    let mut key = [0u8; KEY_LEN];
+                    key.copy_from_slice(&bytes);
+                    if let Some(ref prot) = st.protector {
+                        let dpapi_path = dir.join(DPAPI_KEY_FILE);
+                        if !dpapi_path.is_file() {
+                            if let Ok(blob) = prot.protect(&key) {
+                                let _ = fs::write(&dpapi_path, blob);
+                            }
                         }
                     }
+                    st.cached_key = Some(key);
+                    return Ok(Some(key));
                 }
-                st.cached_key = Some(key);
-                return Ok(Some(key));
             }
         }
         // 2. 其次读取 DPAPI 保护主密钥 `master.key.dpapi`
@@ -294,5 +301,36 @@ mod tests {
         let res = cipher.try_encrypt("sk-should-fail");
         assert!(res.is_err(), "must fail instead of returning ephemeral in-memory key");
         let _ = fs::remove_file(&blocker);
+    }
+
+    #[test]
+    fn loads_jvm_provider_api_key_and_rejects_corrupt_length() {
+        let dir = std::env::temp_dir().join(format!("mio-jvm-key-{}", uuid::Uuid::new_v4()));
+        let jvm_key_path = dir.join("keys").join("provider-api.key");
+        fs::create_dir_all(jvm_key_path.parent().unwrap()).unwrap();
+
+        // 1. 正例：读取 JVM `keys/provider-api.key` 并解回用同密钥加密的 `enc:v1:` 密文
+        let mut raw_key = [0u8; KEY_LEN];
+        for (idx, byte) in raw_key.iter_mut().enumerate() {
+            *byte = (idx as u8).wrapping_mul(7).wrapping_add(3);
+        }
+        fs::write(&jvm_key_path, raw_key).unwrap();
+        let jvm_cipher = ApiKeyCipher::from_raw_key(raw_key);
+        let enc = jvm_cipher.encrypt("vck_jvm_to_rust_99");
+
+        let rust_cipher = ApiKeyCipher::open(dir.clone(), Some(Arc::new(XorTestProtector)));
+        assert_eq!(rust_cipher.decrypt(&enc), "vck_jvm_to_rust_99");
+        assert!(dir.join(DPAPI_KEY_FILE).is_file(), "should mirror JVM key into protected blob");
+
+        // 2. 反例：密钥文件长度损坏（16B）且无其他有效密钥时解密必须返回空串
+        let bad_dir = std::env::temp_dir().join(format!("mio-jvm-bad-key-{}", uuid::Uuid::new_v4()));
+        let bad_key_path = bad_dir.join("keys").join("provider-api.key");
+        fs::create_dir_all(bad_key_path.parent().unwrap()).unwrap();
+        fs::write(&bad_key_path, [1u8; 16]).unwrap();
+        let bad_cipher = ApiKeyCipher::open(bad_dir.clone(), None);
+        assert_eq!(bad_cipher.decrypt(&enc), "");
+
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::remove_dir_all(&bad_dir);
     }
 }

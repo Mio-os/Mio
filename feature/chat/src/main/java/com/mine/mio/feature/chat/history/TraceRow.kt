@@ -110,7 +110,9 @@ private fun TraceRecord.caption(): String {
         val name = event.field("name") ?: toolEvents.firstNotNullOfOrNull { it.event.field("name") }
         return if (name != null) "工具 · $name" else event.eventTitle()
     }
-    val extra = event.field("name") ?: event.field("model") ?: event.field("reason")
+    val extra = event.field("name")
+        ?: event.field("model")
+        ?: event.field("reason")?.let(::stateName)
     return listOfNotNull(event.eventTitle(), extra).joinToString(" · ")
 }
 

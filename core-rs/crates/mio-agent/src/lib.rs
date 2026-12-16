@@ -590,4 +590,38 @@ mod tests {
         assert!(err.to_string().contains("pause_turn"), "unexpected err: {err}");
         assert_eq!(bad_calls.load(Ordering::SeqCst), 9);
     }
+
+    #[test]
+    fn search_update_canonicalizes_and_merges_for_dual_core_wire_compat() {
+        let mut applier = RoundStreamApplier::new(Vec::new());
+        let d1 = applier
+            .apply(ChatStreamEvent::SearchUpdate(json!({
+                "provider": "claude",
+                "status": "searching",
+                "queries": ["mio single track"],
+                "sources": []
+            })))
+            .unwrap();
+        assert_eq!(d1.patches.len(), 1);
+        let d2 = applier
+            .apply(ChatStreamEvent::SearchUpdate(json!({
+                "provider": "claude",
+                "status": "completed",
+                "queries": ["mio single track", "rust"],
+                "sources": [{"title": "Rust", "url": "https://rust-lang.org"}]
+            })))
+            .unwrap();
+        assert_eq!(d2.patches.len(), 1);
+        let ChatMessagePart::WebSearch { report } = &applier.parts()[0] else {
+            panic!("expected WebSearch part");
+        };
+        assert_eq!(report["channel"], json!("CLAUDE"));
+        assert_eq!(report["used"], json!(true));
+        assert_eq!(report["running"], json!(false));
+        assert_eq!(report["queries"], json!(["mio single track", "rust"]));
+        assert_eq!(
+            report["citations"],
+            json!([{"url": "https://rust-lang.org", "title": "Rust"}])
+        );
+    }
 }

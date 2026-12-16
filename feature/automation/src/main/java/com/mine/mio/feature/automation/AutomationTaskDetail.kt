@@ -16,6 +16,7 @@ import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.domain.automation.ManualAutomation
 import com.mine.mio.core.domain.repository.AutomationScopeResult
+import com.mine.mio.core.model.AutomationKind
 import com.mine.mio.core.model.AutomationTask
 import com.mine.mio.core.model.SessionType
 import com.mine.mio.core.model.isSupportedSetup
@@ -55,11 +56,19 @@ fun AutomationTaskDetailScreen(
     }
 
     val models by viewModel.models.collectAsStateWithLifecycle()
+    val isSystemTask = current.kind == AutomationKind.SYSTEM
     val fixed = anchorSessionId != null && current.anchorType == "SESSION" && current.anchorId == anchorSessionId
     val scope = automationScopeState(current, assistants, fixed, viewModel::observeSession)
     var title by remember(current.id) { mutableStateOf(current.title) }
 
     SettingsPage(title = current.title, onBack = onBack) {
+        if (isSystemTask) {
+            Text(
+                text = "系统内置任务受保护（只读），不支持编辑或删除。",
+                color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+            )
+        }
         AutomationTaskForm(
             task = current,
             name = title,
@@ -68,16 +77,18 @@ fun AutomationTaskDetailScreen(
             presets = presets,
             scope = scope,
             onName = { value ->
+                if (isSystemTask) return@AutomationTaskForm
                 title = value
                 if (value.isNotBlank()) viewModel.setTitle(value)
             },
-            onTrigger = viewModel::saveTrigger,
-            onChange = viewModel::saveConfig,
-            onModelChange = { id -> viewModel.saveConfig { it.copy(modelId = id) } },
-            onOpenTools = { onOpenTools(current.id) },
-            onOpenBindings = onOpenBindings,
-            onSetGlobalScope = viewModel::setGlobalScope,
+            onTrigger = { f, k -> if (!isSystemTask) viewModel.saveTrigger(f, k) },
+            onChange = { ch -> if (!isSystemTask) viewModel.saveConfig(ch) },
+            onModelChange = { id -> if (!isSystemTask) viewModel.saveConfig { it.copy(modelId = id) } },
+            onOpenTools = { if (!isSystemTask) onOpenTools(current.id) },
+            onOpenBindings = { if (!isSystemTask) onOpenBindings() },
+            onSetGlobalScope = { if (!isSystemTask) viewModel.setGlobalScope() },
             onPickTimerSession = {
+                if (isSystemTask) return@AutomationTaskForm
                 onOpenScope(scope.picker()) { target ->
                     viewModel.saveConfig { old ->
                         val recipe = requireNotNull(old.recipe)
@@ -86,7 +97,7 @@ fun AutomationTaskDetailScreen(
                     AutomationScopeResult.APPLIED
                 }
             },
-            onPickScope = { onOpenScope(scope.picker(), viewModel::setScope) },
+            onPickScope = { if (!isSystemTask) onOpenScope(scope.picker(), viewModel::setScope) },
         ) {
             SavedTaskFeedback(current)
             if (anchorSessionId != null && current.recipe != null) {

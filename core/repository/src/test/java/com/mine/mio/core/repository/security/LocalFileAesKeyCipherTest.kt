@@ -43,4 +43,35 @@ class LocalFileAesKeyCipherTest {
             }
         }
     }
+
+    @Test
+    fun `adopts fallback api_key and protectedKeyLoader while rejecting invalid key lengths`(
+        @TempDir tempDir: File,
+    ) {
+        val rustRawKey = File(tempDir, "no-backup/api_key.key")
+        val jvmKey = File(tempDir, "no-backup/keys/provider-api.key")
+        val writer = LocalFileAesKeyCipher(rustRawKey)
+        val encFromRust = writer.encrypt("vck_rust_to_jvm")
+
+        // 正例 1：JVM 经 fallbackFiles 读取 Rust 裸密钥并解回密文，且续写时不另造冲突密钥
+        val readerViaFallback = LocalFileAesKeyCipher(jvmKey, fallbackFiles = listOf(rustRawKey))
+        assertEquals("vck_rust_to_jvm", readerViaFallback.decrypt(encFromRust))
+        val reEncrypted = readerViaFallback.encrypt("hc_roundtrip")
+        assertEquals("hc_roundtrip", writer.decrypt(reEncrypted))
+
+        // 正例 2：经 protectedKeyLoader（如 Windows DPAPI 解封回调）读取 32B 密钥成功解回
+        val rawBytes = rustRawKey.readBytes()
+        val readerViaProtected = LocalFileAesKeyCipher(
+            keyFile = File(tempDir, "isolated/keys/provider-api.key"),
+            protectedKeyLoader = { rawBytes },
+        )
+        assertEquals("vck_rust_to_jvm", readerViaProtected.decrypt(encFromRust))
+
+        // 反例：protectedKeyLoader 返回非法长度（16B）时拒绝采用并安全返回空串
+        val readerBadProtected = LocalFileAesKeyCipher(
+            keyFile = File(tempDir, "isolated-bad/keys/provider-api.key"),
+            protectedKeyLoader = { ByteArray(16) { 0x5A } },
+        )
+        assertEquals("", readerBadProtected.decrypt(encFromRust))
+    }
 }

@@ -35,7 +35,10 @@ internal object PluginWebSocketBridges {
                     val allowedDomains = PluginNetworkGuard.allowedDomainsFor(permissions, PluginPermission.WEBSOCKET.key)
                     val uri = try { java.net.URI(req.url) } catch (_: Throwable) { throw PluginException("WebSocket URL 非法：${req.url}") }
                     PluginNetworkGuard.validateTarget(uri, setOf("ws", "wss"), allowedDomains)
-                    json.encodeToString(PluginWsStatus.serializer(), checkNotNull(hub).connect(pluginId, req))
+                    json.encodeToString(
+                        PluginWsStatus.serializer(),
+                        checkNotNull(hub).connect(pluginId, req.copy(allowedDomains = allowedDomains)),
+                    )
                 },
             ),
             PluginBridgeMethod(

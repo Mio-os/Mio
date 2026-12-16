@@ -8,8 +8,8 @@
     <files-path name="workenv" path="workenv/" />
     <!-- 工作区二进制文件外部打开导出目录 -->
     <cache-path name="workenv_open" path="workenv_open/" />
-    <!-- 远端节点文件本地缓存目录 -->
-    <cache-path name="remote_files" path="remote-files/" />
+    <!-- 远端节点按 nodeId 隔离的本地缓存目录（NodeStorageLayout: cacheDir/nodes/<safeNodeId>/blobs/） -->
+    <cache-path name="node_blobs" path="nodes/" />
     <!-- read_image 降采样产物（#72 M1 视觉通道）：交付卡可打开 -->
     <cache-path name="read_image" path="read_image/" />
     <!-- 富内容 B 类激活层「外部浏览器打开」（富内容渲染 T7/T8b）：cacheDir/richcontent_external/

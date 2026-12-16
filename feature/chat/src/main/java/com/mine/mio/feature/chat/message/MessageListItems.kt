@@ -33,6 +33,8 @@ internal fun LazyListScope.messageItems(
     generating: Boolean,
     config: MessageDisplayConfig,
     actions: MessageListActions = MessageListActions(),
+    sessionBusy: Boolean = generating,
+    hasUserMessage: Boolean = true,
     // 完成折盒读位延后（仅作用末条）
     ttsController: TtsPlaybackController? = null,
     ttsState: TtsPlaybackState? = null,
@@ -114,10 +116,11 @@ internal fun LazyListScope.messageItems(
                 LocalRestoredReadBlock provides restoredBlock.takeIf { message.id == restoredAnchorId },
                 LocalMessagePhase provides phase,
             ) {
+                val isGreeting = !hasUserMessage && message.role == ChatRole.Assistant
                 MessageBubble(
                     message = message,
                     prepared = prepared,
-                    versions = versions[message.id],
+                    versions = if (isGreeting) versions[message.id] else null,
                     modifier = Modifier
                         .traceBubbleBounds(probeSlot, message.id)
                         .topStageAnchorMeasure(topStage, message.id),
@@ -125,12 +128,15 @@ internal fun LazyListScope.messageItems(
                     onSwipeVersion = actions.onSwipeVersion,
                     onDelete = actions.onDelete,
                     onEdit = actions.onEdit,
+                    onUnfoldSummary = actions.onUnfoldSummary,
                     onExpandEdit = actions.onExpandEdit,
                     config = config,
                     surging = phase.isActive && config.avatarSurge &&
                         message.role == ChatRole.Assistant && message.id == lastMessageId,
                     // 流式/交接中的末条：由 MessagePhase 统一收口快捷栏、头像与正文节奏
                     streaming = phase == MessagePhase.Streaming || (generating && isLast),
+                    sessionBusy = sessionBusy,
+                    isGreeting = isGreeting,
                     // 读位延后折：只在「末条刚结束、用户还在读」的窗口里生效
                     // 朗读相位与开关（text 由气泡侧从 parts 提取——朗读面与复制面同源）
                     ttsPhase = ttsPhase,

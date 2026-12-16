@@ -173,18 +173,19 @@ describe("桌面端主聊天滚动底座与防跳约束（Phase 1 + Phase 2）",
     expect(headerBtn).toHaveAttribute("aria-expanded", "false");
   });
 
-  it("MessageBubble 流式期保留同高底栏占位防收尾跳动，且切换版本 < 1/2 > 触发 enterReading", () => {
+  it("MessageBubble 流式期保留同高底栏占位防收尾跳动，且纯开场白切换版本 < 1/2 > 触发 enterReading", () => {
     const onManualExpand = vi.fn();
     const onManualCollapse = vi.fn();
     const enterReading = vi.fn();
     const onSelectVersion = vi.fn();
 
-    const msg = makeMsg("a2", "Assistant", "第二版回复");
+    const msg = makeMsg("a2", "Assistant", "第二版开场白");
     const { container, rerender } = render(
       <ListAnchorProvider value={{ onManualExpand, onManualCollapse, enterReading }}>
         <MessageBubble
           message={msg}
           versions={["a1", "a2"]}
+          isGreeting={true}
           streaming={true}
           onSelectVersion={onSelectVersion}
         />
@@ -200,6 +201,7 @@ describe("桌面端主聊天滚动底座与防跳约束（Phase 1 + Phase 2）",
         <MessageBubble
           message={msg}
           versions={["a1", "a2"]}
+          isGreeting={true}
           streaming={false}
           onSelectVersion={onSelectVersion}
         />

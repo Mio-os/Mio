@@ -35,6 +35,8 @@ internal fun ChatGenerationHost.onDeleteMessage(messageId: String) = ops.onDelet
 
 internal fun ChatGenerationHost.onEditMessage(messageId: String, newText: String) = ops.onEditMessage(messageId, newText)
 
+internal fun ChatGenerationHost.onUnfoldSummary(summaryId: String) = ops.onUnfoldSummary(summaryId)
+
 internal fun ChatGenerationHost.onModelSelect(modelId: String) = ops.onModelSelect(modelId)
 
 // 思考档位切换：写当前模型（见 ChatModelThinkingOps）。

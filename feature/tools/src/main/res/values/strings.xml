@@ -133,7 +133,7 @@
     <!-- 本地工具列表页（Agent 分区，2026-10-22 合并：子代理 / 任务清单 / 定时唤醒均属 Agent） -->
     <string name="tools_local_section_agent">Agent</string>
     <string name="tools_local_group_agent">子代理</string>
-    <string name="tools_local_group_agent_desc">把任务派给子代理独立完成</string>
+    <string name="tools_local_group_agent_desc">派发子代理独立执行，并支持 code_exec 代码编排</string>
 
     <!-- 任务清单（工具异步 T2：列表页分区 + 助手开关页） -->
     <string name="tools_local_group_todo">任务清单</string>
@@ -147,7 +147,7 @@
     <string name="tools_local_group_goal">目标</string>
     <string name="tools_local_group_goal_desc">设目标后自动连跑多轮直到完成</string>
     <string name="tools_local_group_session">会话检索</string>
-    <string name="tools_local_group_session_desc">搜索其他消息和本会话日志</string>
+    <string name="tools_local_group_session_desc">搜索其他消息、会话日志并分段回查超长输出</string>
     <string name="tools_local_group_context_view">无损上下文</string>
     <string name="tools_local_group_context_view_desc">折叠、钉选上下文与导出</string>
     <string name="tools_local_group_interaction">提问与交付</string>

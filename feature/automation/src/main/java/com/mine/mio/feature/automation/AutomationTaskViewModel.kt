@@ -10,9 +10,12 @@ import com.mine.mio.core.domain.repository.PresetRepository
 import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.domain.automation.applyExecutionChange
+import com.mine.mio.core.model.AutomationKind
 import com.mine.mio.core.model.AutomationTask
 import com.mine.mio.core.model.AutomationTarget
 import com.mine.mio.core.model.AutomationTrigger
+import com.mine.mio.core.model.log.MineLog
+import kotlinx.coroutines.CancellationException
 import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.TavernPreset
 import com.mine.mio.core.model.chatSelectable
@@ -70,7 +73,15 @@ class AutomationTaskViewModel(
 
     internal suspend fun setScope(target: AutomationTarget): AutomationScopeResult {
         val id = taskId.value ?: return AutomationScopeResult.MISSING_TASK
-        return updateMutex.withLock { repo.setScope(id, target) }
+        if (task.value?.kind == AutomationKind.SYSTEM) return AutomationScopeResult.MISSING_TASK
+        return updateMutex.withLock {
+            runCatching { repo.setScope(id, target) }
+                .onFailure { err ->
+                    if (err is CancellationException) throw err
+                    MineLog.w("AutomationTaskVM", "更新任务范围失败: $id", err)
+                }
+                .getOrDefault(AutomationScopeResult.MISSING_TASK)
+        }
     }
 
     internal fun setGlobalScope() {
@@ -104,8 +115,15 @@ class AutomationTaskViewModel(
 
     private fun update(block: (AutomationTask) -> AutomationTask) {
         val id = taskId.value ?: return
+        if (task.value?.kind == AutomationKind.SYSTEM) return
         viewModelScope.launch {
-            updateMutex.withLock { repo.updateTask(id, block) }
+            updateMutex.withLock {
+                runCatching { repo.updateTask(id, block) }
+                    .onFailure { err ->
+                        if (err is CancellationException) throw err
+                        MineLog.w("AutomationTaskVM", "更新自动化任务失败: $id", err)
+                    }
+            }
         }
     }
 }

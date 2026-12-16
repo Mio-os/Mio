@@ -37,7 +37,7 @@ private val ActionButtonPaddingH = 12.dp
 private val ActionButtonPaddingV = 8.dp
 private val ActionButtonGap = 4.dp
 
-// 摘要底栏仅提供复制，其余消息保留原有版本切换与快捷按钮。
+// 摘要底栏仅提供复制；单轨语义下仅首条用户消息前的开场白显示 < 1/N > 切换器并隐藏重试；生成中禁写。
 @Composable
 internal fun MessageActions(
     messageId: String,
@@ -48,11 +48,18 @@ internal fun MessageActions(
     onSwipeVersion: (String, Int) -> Unit,
     ttsPhase: TtsPlaybackPhase? = null,
     onListen: (() -> Unit)? = null,
+    isGreeting: Boolean = false,
+    sessionBusy: Boolean = false,
 ) {
     val isSummary = message.parts.any { it is ChatMessagePart.Summary }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        if (!isSummary) {
-            MessageVersionSwitcher(messageId = messageId, versions = versions, onSwipeVersion = onSwipeVersion)
+        if (!isSummary && isGreeting) {
+            MessageVersionSwitcher(
+                messageId = messageId,
+                versions = versions,
+                enabled = !sessionBusy,
+                onSwipeVersion = onSwipeVersion,
+            )
         }
         MessageActionIcon(
             icon = AppIcons.Chat_CopyOutline,
@@ -60,11 +67,13 @@ internal fun MessageActions(
             onClick = onCopy,
         )
         if (!isSummary) {
-            MessageActionIcon(
-                icon = AppIcons.Chat_Retry,
-                description = stringResource(R.string.chat_regenerate),
-                onClick = onRegenerate,
-            )
+            if (!isGreeting && !sessionBusy) {
+                MessageActionIcon(
+                    icon = AppIcons.Chat_Retry,
+                    description = stringResource(R.string.chat_regenerate),
+                    onClick = onRegenerate,
+                )
+            }
             if (ttsPhase != null && onListen != null) {
                 ListenActionIcon(phase = ttsPhase, onClick = onListen)
             }
@@ -72,11 +81,12 @@ internal fun MessageActions(
     }
 }
 
-// 版本切换块（仅多版本时渲染）：← n/N → + 间距。
+// 开场白版本切换块（仅首条用户消息前且多版本时渲染）：← n/N → + 间距。
 @Composable
 private fun MessageVersionSwitcher(
     messageId: String,
     versions: List<String>?,
+    enabled: Boolean,
     onSwipeVersion: (String, Int) -> Unit,
 ) {
     val total = versions?.size ?: 0
@@ -84,7 +94,7 @@ private fun MessageVersionSwitcher(
     val index = versions?.indexOf(messageId) ?: -1
     IconButton(
         onClick = { onSwipeVersion(messageId, -1) },
-        enabled = index > 0,
+        enabled = enabled && index > 0,
         modifier = Modifier.size(ActionButtonSize),
     ) {
         Icon(
@@ -101,7 +111,7 @@ private fun MessageVersionSwitcher(
     )
     IconButton(
         onClick = { onSwipeVersion(messageId, 1) },
-        enabled = index < total - 1,
+        enabled = enabled && index < total - 1,
         modifier = Modifier.size(ActionButtonSize),
     ) {
         Icon(

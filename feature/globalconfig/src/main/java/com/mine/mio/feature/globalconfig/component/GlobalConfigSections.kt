@@ -112,6 +112,7 @@ private fun GlobalCompressSection(config: SessionConfig, actions: GlobalConfigAc
         item(
             onClick = { actions.openPicker(GlobalConfigPicker.CompressPrecompact) },
             headlineContent = { Text(stringResource(R.string.global_config_compress_precompact)) },
+            supportingContent = { Text(stringResource(R.string.global_config_compress_ceiling_hint)) },
             trailingContent = {
                 ValuePill(text = CompressWheels.percentOrOff(config.compressPrecompactPercent, offLabel))
             },
@@ -119,6 +120,7 @@ private fun GlobalCompressSection(config: SessionConfig, actions: GlobalConfigAc
         item(
             onClick = { actions.openPicker(GlobalConfigPicker.CompressTrigger) },
             headlineContent = { Text(stringResource(R.string.global_config_compress_trigger)) },
+            supportingContent = { Text(stringResource(R.string.global_config_compress_ceiling_hint)) },
             trailingContent = {
                 ValuePill(text = CompressWheels.percentOrOff(config.compressTriggerPercent, offLabel))
             },

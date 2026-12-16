@@ -21,6 +21,7 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.domain.tool.PluginPermission
 import com.mine.mio.core.domain.tool.PluginPermissionTier
+import com.mine.mio.core.model.McpTransport
 import com.mine.mio.core.plugin.PluginManifest
 import com.mine.mio.core.plugin.PluginRuntimeSpec
 import com.mine.mio.core.plugin.PluginToolSpec
@@ -35,12 +36,10 @@ internal fun PluginInstallDialog(
     onCancel: () -> Unit,
 ) {
     val m = staged.manifest
-    val highRisk = remember(m.permissions) {
-        PluginPermission.resolveAll(m.permissions).filter { it.tier == PluginPermissionTier.HIGH_RISK }
-    }
+    val highRiskReasons = remember(m) { collectHighRiskReasons(m) }
     var confirmingHighRisk by remember(m.id, staged.stagingDir) { mutableStateOf(false) }
 
-    if (confirmingHighRisk && highRisk.isNotEmpty()) {
+    if (confirmingHighRisk && highRiskReasons.isNotEmpty()) {
         AlertDialog(
             onDismissRequest = { confirmingHighRisk = false },
             title = {
@@ -55,9 +54,9 @@ internal fun PluginInstallDialog(
                     verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
                 ) {
                     Text(stringResource(R.string.tools_plugin_high_risk_confirm_intro, m.name))
-                    highRisk.forEach { perm ->
+                    highRiskReasons.forEach { reason ->
                         Text(
-                            text = "· ${perm.title}：${perm.description}",
+                            text = "· $reason",
                             color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.bodySmall,
                         )
@@ -90,7 +89,7 @@ internal fun PluginInstallDialog(
         confirmButton = {
             TextButton(
                 onClick = {
-                    if (highRisk.isNotEmpty()) confirmingHighRisk = true else onConfirm(false)
+                    if (highRiskReasons.isNotEmpty()) confirmingHighRisk = true else onConfirm(false)
                 },
             ) { Text(stringResource(R.string.tools_plugin_install_confirm)) }
         },
@@ -98,6 +97,33 @@ internal fun PluginInstallDialog(
             TextButton(onClick = onCancel) { Text(stringResource(R.string.tools_plugin_cancel)) }
         },
     )
+}
+
+private val RUST_TIER3_ALIASES = setOf(
+    "shell", "exec", "fs.write", "fs.host", "fs.all", "system", "browser", "env", "process",
+)
+
+// 对齐双核 classify_risk / PluginManager 三级高敏围栏：除三级权限外，STDIO 本地 MCP 与未显式申报 agent.hooks 的钩子均须二次确认。
+internal fun collectHighRiskReasons(manifest: PluginManifest): List<String> = buildList {
+    PluginPermission.resolveAll(manifest.permissions)
+        .filter { it.tier == PluginPermissionTier.HIGH_RISK }
+        .forEach { perm -> add("${perm.title}：${perm.description}") }
+    manifest.permissions.forEach { raw ->
+        val norm = raw.trim().lowercase()
+        val isAlias = norm in RUST_TIER3_ALIASES || RUST_TIER3_ALIASES.any { norm.startsWith("$it:") }
+        if (isAlias && PluginPermission.fromKey(raw) == null) {
+            add("高敏宿主权限「$raw」：可能读写宿主机敏感数据或执行外部控制")
+        }
+    }
+    manifest.mcpServers
+        .filter { it.transport == McpTransport.STDIO }
+        .forEach { srv ->
+            val label = srv.name.ifBlank { srv.id }
+            add("本地 STDIO MCP 服务「$label」：将直接在本机启动外部子进程")
+        }
+    if (manifest.hooks.isNotEmpty() && manifest.permissions.none { it.equals("agent.hooks", ignoreCase = true) }) {
+        add("运行时钩子（${manifest.hooks.size} 项）：可拦截或改写每轮模型与工具流转")
+    }
 }
 
 @Composable

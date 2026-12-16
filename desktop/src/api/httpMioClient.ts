@@ -143,17 +143,31 @@ export class HttpMioClient extends HttpMioMediaOpsClient implements MioBackendCl
   stopSession = async (sid: string): Promise<void> => {
     await this.http.requestJson("POST", `/sessions/${enc(sid)}/stop`, {});
   };
-  regenerateMessage = async (sid: string, messageId: string, replyId: string): Promise<void> => {
-    await this.http.requestJson("POST", `/sessions/${enc(sid)}/regenerate`, {
-      messageId,
-      replyId,
-    });
+  regenerateMessage = async (
+    sid: string,
+    messageId: string,
+    replyId: string,
+  ): Promise<string | null> => {
+    const res = await this.http.requestJson<{ runId?: string | null }>(
+      "POST",
+      `/sessions/${enc(sid)}/regenerate`,
+      {
+        messageId,
+        replyId,
+      },
+    );
+    return res?.runId ?? null;
   };
   deleteMessage = async (sid: string, messageId: string): Promise<void> => {
     await this.http.requestJson("POST", `/sessions/${enc(sid)}/delete-message`, { messageId });
   };
-  selectVersion = async (sid: string, versionId: string): Promise<void> => {
-    await this.http.requestJson("POST", `/sessions/${enc(sid)}/select-version`, { versionId });
+  selectVersion = async (sid: string, versionId: string): Promise<boolean> => {
+    const res = await this.http.requestJson<{ ok?: boolean }>(
+      "POST",
+      `/sessions/${enc(sid)}/select-version`,
+      { versionId },
+    );
+    return Boolean(res?.ok);
   };
   resolveApproval = async (
     requestId: string,

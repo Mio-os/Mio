@@ -104,7 +104,16 @@ class ChatSendLifecycleTest {
 
     @Test fun repeatedRegenerationWhileCommandAwaitsAcceptanceUsesOneRegistration() = runTest {
         val f = Fixture(backgroundScope)
-        f.timelineStore.applyWindow("A", SessionCache(listOf(ChatMessage("m", ChatRole.Assistant, emptyList())), emptyMap()))
+        f.timelineStore.applyWindow(
+            "A",
+            SessionCache(
+                listOf(
+                    ChatMessage("u", ChatRole.User, listOf(ChatMessagePart.Text("hi"))),
+                    ChatMessage("m", ChatRole.Assistant, emptyList()),
+                ),
+                emptyMap(),
+            ),
+        )
         repeat(2) { f.regenerator.regenerate("m") }
         testScheduler.runCurrent()
         assertEquals(1, f.regenCalls)
@@ -116,7 +125,16 @@ class ChatSendLifecycleTest {
 
     @Test fun failedRegenerationReleasesRegistrationAndReportsTheFailure() = runTest {
         val f = Fixture(backgroundScope)
-        f.timelineStore.applyWindow("A", SessionCache(listOf(ChatMessage("m", ChatRole.Assistant, emptyList())), emptyMap()))
+        f.timelineStore.applyWindow(
+            "A",
+            SessionCache(
+                listOf(
+                    ChatMessage("u", ChatRole.User, listOf(ChatMessagePart.Text("hi"))),
+                    ChatMessage("m", ChatRole.Assistant, emptyList()),
+                ),
+                emptyMap(),
+            ),
+        )
         f.regenerator.regenerate("m")
         f.regenerate.completeExceptionally(IllegalStateException("unavailable"))
         testScheduler.runCurrent()
@@ -126,12 +144,30 @@ class ChatSendLifecycleTest {
 
     @Test fun cancelledRegenerationReleasesItsRegistrationSilently() = runTest {
         val f = Fixture(backgroundScope)
-        f.timelineStore.applyWindow("A", SessionCache(listOf(ChatMessage("m", ChatRole.Assistant, emptyList())), emptyMap()))
+        f.timelineStore.applyWindow(
+            "A",
+            SessionCache(
+                listOf(
+                    ChatMessage("u", ChatRole.User, listOf(ChatMessagePart.Text("hi"))),
+                    ChatMessage("m", ChatRole.Assistant, emptyList()),
+                ),
+                emptyMap(),
+            ),
+        )
         f.regenerator.regenerate("m")
         f.regenerate.cancel()
         testScheduler.runCurrent()
         assertFalse(f.timelineStore.isGenerating("A"))
         assertTrue(f.errors.replayCache.isEmpty())
+    }
+
+    @Test fun pureGreetingRegenerationIsRejectedWithoutCallingRuntime() = runTest {
+        val f = Fixture(backgroundScope)
+        f.timelineStore.applyWindow("A", SessionCache(listOf(ChatMessage("greet", ChatRole.Assistant, emptyList())), emptyMap()))
+        f.regenerator.regenerate("greet")
+        testScheduler.runCurrent()
+        assertEquals(0, f.regenCalls)
+        assertFalse(f.timelineStore.isGenerating("A"))
     }
 
     private companion object {

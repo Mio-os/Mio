@@ -79,15 +79,19 @@ class PluginAgentHookBridge(
     fun syncNow(plugins: List<InstalledPlugin>? = null) {
         synchronized(lock) {
             val current = plugins ?: pluginManager.plugins.value
-            activeRegistrations.forEach { it.unregister() }
-            activeRegistrations.clear()
+            val previous = activeRegistrations.toList()
+            val next = mutableListOf<HookRegistration>()
+            // 先注册新句柄（按 id+scope 原地替换），再注销旧句柄，彻底消灭热重载瞬间的空注册表竞态窗口。
             current
                 .filter { it.enabled && it.manifest.hooks.isNotEmpty() && PluginPermission.AGENT_HOOKS.key in it.manifest.permissions }
                 .forEach { plugin ->
                     plugin.manifest.hooks.forEachIndexed { index, spec ->
-                        registerOne(plugin, spec, index)?.let { activeRegistrations += it }
+                        registerOne(plugin, spec, index)?.let { next += it }
                     }
                 }
+            previous.forEach { it.unregister() }
+            activeRegistrations.clear()
+            activeRegistrations.addAll(next)
         }
     }
 

@@ -27,15 +27,35 @@ interface ApiKeyCipher {
     fun decrypt(stored: String): String
 }
 
-// 纯 JVM 本地密钥文件保管库（256-bit AES 主密钥落盘，POSIX 下自动收紧至 0600）。
-class LocalSecretKeyVault(private val keyFile: File) {
+// 纯 JVM 本地密钥文件保管库（256-bit AES 主密钥落盘，POSIX 下自动收紧至 0600）；
+// 支持 fallbackFiles（如 Rust 生成的 `api_key.key`）与平台保护密钥加载器（如 Windows DPAPI `master.key.dpapi`）。
+class LocalSecretKeyVault(
+    private val keyFile: File,
+    private val fallbackFiles: List<File> = emptyList(),
+    private val protectedKeyLoader: (() -> ByteArray?)? = null,
+) {
     private val lock = Any()
+    private var cachedKey: SecretKey? = null
 
     fun existing(): SecretKey? = synchronized(lock) {
-        if (!keyFile.isFile) return null
-        val bytes = runCatching { keyFile.readBytes() }.getOrNull() ?: return null
-        if (bytes.size != 32) return null
-        SecretKeySpec(bytes, "AES")
+        cachedKey?.let { return it }
+        readValidKeyFile(keyFile)?.let {
+            cachedKey = it
+            return it
+        }
+        for (fallback in fallbackFiles) {
+            readValidKeyFile(fallback)?.let {
+                cachedKey = it
+                return it
+            }
+        }
+        val protectedBytes = runCatching { protectedKeyLoader?.invoke() }.getOrNull()
+        if (protectedBytes != null && protectedBytes.size == 32) {
+            val key = SecretKeySpec(protectedBytes, "AES")
+            cachedKey = key
+            return key
+        }
+        null
     }
 
     fun writableKey(): SecretKey = synchronized(lock) {
@@ -44,7 +64,15 @@ class LocalSecretKeyVault(private val keyFile: File) {
         val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
         keyFile.writeBytes(key.encoded)
         restrictOwnerOnlyPermissions(keyFile)
+        cachedKey = key
         key
+    }
+
+    private fun readValidKeyFile(file: File): SecretKey? {
+        if (!file.isFile) return null
+        val bytes = runCatching { file.readBytes() }.getOrNull() ?: return null
+        if (bytes.size != 32) return null
+        return SecretKeySpec(bytes, "AES")
     }
 
     // 跨平台主密钥文件权限收紧：POSIX 走 chmod 0600；Windows NTFS 走 AclFileAttributeView 仅授予当前文件所有者读写权。
@@ -85,8 +113,12 @@ class LocalSecretKeyVault(private val keyFile: File) {
 }
 
 // 纯 JVM AES-256-GCM 字段级加密；落盘格式与 Android KeystoreApiKeyCipher 同为 enc:v1:<base64(iv||ciphertext)>。
-class LocalFileAesKeyCipher(keyFile: File) : ApiKeyCipher {
-    private val vault = LocalSecretKeyVault(keyFile)
+class LocalFileAesKeyCipher(
+    keyFile: File,
+    fallbackFiles: List<File> = emptyList(),
+    protectedKeyLoader: (() -> ByteArray?)? = null,
+) : ApiKeyCipher {
+    private val vault = LocalSecretKeyVault(keyFile, fallbackFiles, protectedKeyLoader)
     private val random = SecureRandom()
 
     override fun encrypt(plain: String): String {

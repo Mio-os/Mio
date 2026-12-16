@@ -17,23 +17,30 @@ internal class ChatRegenerator(
     private val busy: (String) -> Boolean,
     private val submit: suspend (String, String, String) -> String?,
     private val onError: (String) -> Unit,
+    private val onTruncateCache: (String) -> Unit = {},
 ) {
     fun regenerate(messageId: String) {
         val view = state.value
         val sid = view.sessionId ?: return
         if (busy(sid) || greetings.isVirtual(messageId)) return
         val target = view.messages.find { it.id == messageId } ?: return
+        // 单轨语义：首条用户消息前的纯开场白禁止重生成（直接左右切换即可）。
+        val hasUser = view.hasOlder || view.messages.any { it.role == ChatRole.User }
+        if (target.role == ChatRole.Assistant && !hasUser) return
         val replyId = UUID.randomUUID().toString()
         val replace = target.takeIf { it.role == ChatRole.Assistant }
+        onTruncateCache(sid)
         store.beginRegenerate(
             sid,
             PendingRegenerate(
                 replyId = replyId,
                 replacedId = replace?.id,
-                slotId = replace?.let { it.slotId ?: it.id },
+                slotId = null,
                 assistantId = selection.currentAssistantId.value,
                 modelId = selection.currentModelId.value.ifBlank { null },
                 createdAt = System.currentTimeMillis(),
+                targetId = target.id,
+                truncateInclusive = replace != null,
             ),
         )
         scope.launch {

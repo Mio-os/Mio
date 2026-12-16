@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from "react";
+import { effectiveContextWindowTokens } from "@/api/capabilities";
 import type { ChatMessage, ModelInfo } from "@/api/types";
 import { EmptyState, EntityCard } from "@/designsystem";
 import { useNodeStore } from "@/store/nodeStore";
@@ -156,7 +157,9 @@ export function SessionStatsView({
     };
   }, [messages, logs]);
 
-  const contextLimit = activeModel?.contextTokens ?? 0;
+  const nominalContextLimit = activeModel?.contextTokens ?? 0;
+  const contextLimit = effectiveContextWindowTokens(nominalContextLimit);
+  const contextCapped = nominalContextLimit > contextLimit && contextLimit > 0;
   const contextPct =
     contextLimit > 0 ? Math.min(100, (summary.latestPromptTokens / contextLimit) * 100) : 0;
 
@@ -226,6 +229,7 @@ export function SessionStatsView({
               <span className="font-mono text-[12px] text-[var(--mio-text-muted)]">
                 {summary.latestPromptTokens.toLocaleString()} / {contextLimit.toLocaleString()} (
                 {contextPct.toFixed(1)}%)
+                {contextCapped ? ` · 软顶（标称 ${nominalContextLimit.toLocaleString()}）` : ""}
               </span>
             </div>
             <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--mio-surface-container)]">

@@ -54,6 +54,30 @@ export function derivePluginRisk(manifest: PluginManifest): PluginRiskReport {
     }
   }
 
+  // 对齐 Rust `manifest.rs::classify_risk`：未申报 `agent.hooks` 仍挂载钩子、或附带 STDIO/远程 MCP 服务均按同档围栏升级。
+  const hasAgentHooksPerm = manifest.permissions.some(
+    (p) => p.trim().toLowerCase() === "agent.hooks",
+  );
+  if (Array.isArray(manifest.hooks) && manifest.hooks.length > 0 && !hasAgentHooksPerm) {
+    tier = "TIER3_HIGH_RISK";
+    warnings.push(
+      `声明了 ${manifest.hooks.length} 项运行时钩子（可拦截或改写每轮模型与工具流转），必须二次确认。`,
+    );
+  }
+  if (Array.isArray(manifest.mcpServers)) {
+    for (const srv of manifest.mcpServers) {
+      const transport = String(srv.transport ?? "").toUpperCase();
+      const label = srv.name || srv.id || "MCP 服务";
+      if (transport === "STDIO") {
+        tier = "TIER3_HIGH_RISK";
+        warnings.push(`附带本地 STDIO MCP 服务「${label}」：将直接在本机拉起外部子进程，必须二次确认。`);
+      } else if (transport === "HTTP" || transport === "SSE") {
+        if (tier === "TIER1_ROUTINE") tier = "TIER2_PRIVACY";
+        warnings.push(`附带远程 MCP 服务「${label}」（${transport}）：将向外部端点发送上下文。`);
+      }
+    }
+  }
+
   return {
     tier,
     requiresSecondConfirm: tier === "TIER3_HIGH_RISK",

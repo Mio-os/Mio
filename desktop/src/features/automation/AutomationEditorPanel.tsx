@@ -137,6 +137,7 @@ function initTriggerForm(t?: AutomationTrigger): TriggerFormState {
 interface AutomationEditorPanelProps {
   task: AutomationTask;
   isNew: boolean;
+  readOnly?: boolean;
   execError: string | null;
   models: ModelInfo[];
   presets: TavernPreset[];
@@ -151,6 +152,7 @@ interface AutomationEditorPanelProps {
 export function AutomationEditorPanel({
   task,
   isNew,
+  readOnly = false,
   execError,
   models,
   presets,
@@ -462,13 +464,15 @@ export function AutomationEditorPanel({
             取消
           </Button>
         )}
-        <Button
-          disabled={saving || !draft.title.trim()}
-          onClick={() => void handleSubmit()}
-          variant="primary"
-        >
-          {saving ? "保存中…" : isNew ? "创建任务" : "保存任务"}
-        </Button>
+        {!readOnly && (
+          <Button
+            disabled={saving || !draft.title.trim()}
+            onClick={() => void handleSubmit()}
+            variant="primary"
+          >
+            {saving ? "保存中…" : isNew ? "创建任务" : "保存任务"}
+          </Button>
+        )}
       </div>
     </div>
   );

@@ -70,14 +70,6 @@ internal class LocalNodeServerControllerImpl(
         _state.value = buildState(cfg, starting = false)
     }
 
-    /**
-     * 兼容历史接口：单进程收口后直接映射到本机局域网开放热切换（零 `:mio_server` 进程与 App 重启）。
-     */
-    override suspend fun setServerModeEnabled(enabled: Boolean): Result<LocalNodeServerState> {
-        val current = withContext(Dispatchers.IO) { configStore.readOrInit() }
-        return updateConfig(port = current.port, exposeLan = enabled)
-    }
-
     override suspend fun setRustEngineEnabled(enabled: Boolean): Result<LocalNodeServerState> = mutex.withLock {
         runCatching {
             if (enabled && !MioRustNative.isAvailable()) {

@@ -30,7 +30,7 @@ import java.util.Locale
 // （后块 updateComponents/updateDataModel/deleteSurface 能摸到前块建的面）。
 // 生命周期（M2.1 修复）：住 [A2uiCardHostRegistry] 进程级寄存表（LRU）——**出屏不销毁、回屏原样复用**：
 // 数据模型状态（TextField/勾选/拖动等双向绑定值）不回炉 + 回屏首帧即全高（feed 早已完成，零增长零弹跳）；
-// regenerate = 新版本行新 messageId ⇒ 新宿主自然重建；插话段重启（steer 清 parts 重长）= 同 messageId 新内容
+// regenerate = 单轨清空下文并新建 messageId ⇒ 新宿主自然重建；插话段重启（steer 清 parts 重长）= 同 messageId 新内容
 // ⇒ [resetForRestart] 删旧面清账本从零重喂。
 internal class A2uiCardHost(context: Context, bus: A2uiActionBus) {
     private val preparations = java.util.concurrent.ConcurrentHashMap<Int, A2uiPreparation>()

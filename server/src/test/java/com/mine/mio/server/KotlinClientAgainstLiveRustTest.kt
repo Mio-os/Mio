@@ -164,8 +164,14 @@ class KotlinClientAgainstLiveRustTest {
                     parts = listOf(ChatMessagePart.Text("第一版消息")),
                 )
                 val edited = socket.chat.messages.editMessage(m1.id, listOf(ChatMessagePart.Text("第二版消息")))
+                assertEquals(m1.id, edited.id, "单轨时间线编辑应原地覆写同 ID 消息")
+                assertEquals(
+                    "第二版消息",
+                    edited.parts.filterIsInstance<ChatMessagePart.Text>().joinToString("") { it.content },
+                    "编辑后正文应更新为第二版消息",
+                )
                 val versions = socket.chat.messages.versionsOf(edited.id)
-                assertTrue(versions.size >= 2, "编辑消息后应保留 2 个版本，实得 ${versions.size}")
+                assertEquals(1, versions.size, "单轨时间线发出用户消息后仅保留唯一当前版本，实得 ${versions.size}")
                 val window = socket.chat.messages.getWindow(created.id, TimelineWindowRequest())
                 assertTrue(window.timeline.messages.any { it.id == edited.id })
 

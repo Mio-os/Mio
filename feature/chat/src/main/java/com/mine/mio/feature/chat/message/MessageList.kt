@@ -7,6 +7,10 @@ import com.mine.mio.feature.chat.viewstate.initialMessageListPosition
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
@@ -14,6 +18,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -22,6 +27,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import com.mine.mio.feature.chat.pipeline.PreparedMessage
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
@@ -33,6 +39,8 @@ import com.mine.mio.core.model.ChatRole
 import com.mine.mio.core.model.log.ProbeGate
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.textColors
+import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.voice.LocalTtsPlayback
 import kotlinx.coroutines.launch
 
@@ -69,13 +77,14 @@ internal data class MessagePagingState(
     val onJumpToLatest: () -> Unit = {},
 )
 
-// 消息条目操作回调束（收口零散的 5 个气泡操作回调）。
+// 消息条目操作回调束（收口零散的气泡操作回调）。
 @Immutable
 internal data class MessageListActions(
     val onRegenerate: (String) -> Unit = {},
     val onSwipeVersion: (String, Int) -> Unit = { _, _ -> },
     val onDelete: (String) -> Unit = {},
     val onEdit: (String, String) -> Unit = { _, _ -> },
+    val onUnfoldSummary: (String) -> Unit = {},
     val onExpandEdit: ((String, String) -> Unit)? = null,
 )
 
@@ -178,20 +187,35 @@ internal fun MessageList(
     val awaiting = generation.awaitingFirstToken || generation.retrying != null || compactingStatus != null
     val awaitingRetry = generation.retrying?.let { retryLabel(it.attempt, it.maxAttempts, it.reason) }
 
+    val hasUserMessage = paging.hasOlder || messages.any { it.role == ChatRole.User }
+    var pendingRegenerateId by remember(sid) { mutableStateOf<String?>(null) }
+    val gatedActions = remember(actions, messages, newerCount) {
+        actions.copy(
+            onRegenerate = { messageId ->
+                val idx = messages.indexOfFirst { it.id == messageId }
+                val hasDownstream = idx >= 0 && (idx < messages.lastIndex || newerCount > 0)
+                if (hasDownstream) pendingRegenerateId = messageId else actions.onRegenerate(messageId)
+            },
+        )
+    }
+
     // content lambda 驻留（键 = 真正进条目的输入）：MessageList 域内其余状态翻转（读位起落/跟随翻转）
     // 不再重建 itemProvider ⇒ 可见项零重组合；键判等同值即命中（值语义，compose_stability.conf 同口径）
     val listContent: LazyListScope.() -> Unit = remember(
-        messages, preparedMessages, versions, generating, newerCount, rows, saved?.anchorId, restoreBlock,
-        config, ttsController, ttsState, actions,
+        messages, preparedMessages, versions, generating, newerCount, hasUserMessage, rows, saved?.anchorId, restoreBlock,
+        config, ttsController, ttsState, gatedActions,
         awaiting, awaitingRetry, compactingStatus, generation.skipInitialIndicatorEnter, probeSlot, readOnly,
     ) {
         {
             messageItems(
                 messages = messages, preparedMessages = preparedMessages, versions = versions,
-                generating = generating && newerCount == 0, newerCount = newerCount,
+                generating = generating && newerCount == 0,
+                sessionBusy = generating,
+                hasUserMessage = hasUserMessage,
+                newerCount = newerCount,
                 rows = rows, restoredAnchorId = saved?.anchorId, restoredBlock = restoreBlock,
                 config = config,
-                actions = actions,
+                actions = gatedActions,
                 ttsController = ttsController,
                 ttsState = ttsState,
                 awaiting = awaiting && newerCount == 0,
@@ -202,6 +226,43 @@ internal fun MessageList(
                 readOnly = readOnly,
             )
         }
+    }
+
+    val confirmTargetId = pendingRegenerateId
+    if (confirmTargetId != null) {
+        val targetIdx = messages.indexOfFirst { it.id == confirmTargetId }
+        val downstreamCount = if (targetIdx >= 0) (messages.lastIndex - targetIdx) + newerCount else 0
+        AlertDialog(
+            onDismissRequest = { pendingRegenerateId = null },
+            title = { Text(stringResource(R.string.chat_regenerate_confirm_title)) },
+            text = {
+                Text(
+                    if (newerCount > 0 || downstreamCount <= 0) {
+                        stringResource(R.string.chat_regenerate_confirm_message_all)
+                    } else {
+                        stringResource(R.string.chat_regenerate_confirm_message_count, downstreamCount)
+                    },
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingRegenerateId = null
+                        actions.onRegenerate(confirmTargetId)
+                    },
+                ) {
+                    Text(
+                        stringResource(R.string.chat_regenerate_confirm_action),
+                        color = MaterialTheme.textColors.danger,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRegenerateId = null }) {
+                    Text(stringResource(R.string.drawer_rename_cancel))
+                }
+            },
+        )
     }
 
     val initialColdTail = remember(sid) { initial.offset == TailScrollOffset }
@@ -244,7 +305,7 @@ private fun MessageListPreview() {
                     ),
                 ),
             ),
-            versions = mapOf("a1" to listOf("a1", "a2", "a3")),
+            versions = mapOf("u1" to listOf("u1"), "a1" to listOf("a1")),
             generation = MessageGenerationState(generating = true, awaitingFirstToken = true),
         )
     }

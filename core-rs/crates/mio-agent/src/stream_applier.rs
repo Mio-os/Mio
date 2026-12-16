@@ -347,8 +347,9 @@ impl RoundStreamApplier {
                 self.step_block_order = order.clone();
                 self.block_order = order;
             }
-            ChatStreamEvent::SearchUpdate(incoming) => {
+            ChatStreamEvent::SearchUpdate(mut incoming) => {
                 self.note_first_token(now);
+                canonicalize_search_report(&mut incoming);
                 if let Some((idx, ChatMessagePart::WebSearch { report })) = self
                     .parts
                     .iter_mut()
@@ -357,6 +358,7 @@ impl RoundStreamApplier {
                     .find(|(_, p)| matches!(p, ChatMessagePart::WebSearch { .. }))
                 {
                     merge_search_reports(report, &incoming);
+                    canonicalize_search_report(report);
                     out.patches.push(PartPatch::ReplacePart {
                         index: idx,
                         part: ChatMessagePart::WebSearch {
@@ -511,6 +513,70 @@ impl RoundStreamApplier {
         } else {
             None
         }
+    }
+}
+
+fn canonicalize_search_report(val: &mut serde_json::Value) {
+    let Some(obj) = val.as_object_mut() else {
+        return;
+    };
+    if !obj.contains_key("channel") {
+        let provider = obj
+            .get("provider")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let channel = match provider.as_str() {
+            "claude" | "anthropic" => "CLAUDE",
+            "gemini" | "google" => "GEMINI",
+            _ => "OPENAI",
+        };
+        obj.insert(
+            "channel".to_string(),
+            serde_json::Value::String(channel.to_string()),
+        );
+    }
+    if !obj.contains_key("used") {
+        obj.insert("used".to_string(), serde_json::Value::Bool(true));
+    }
+    let status = obj
+        .get("status")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if !status.is_empty() || !obj.contains_key("running") {
+        let running = status == "searching" || status == "running";
+        obj.insert("running".to_string(), serde_json::Value::Bool(running));
+    }
+    // 同步 sources → canonical citations，确保 Kotlin `NativeSearchReport` 与桌面端均可零损耗解析。
+    if let Some(sources) = obj.get("sources").and_then(|v| v.as_array()).cloned() {
+        let citations: Vec<serde_json::Value> = sources
+            .iter()
+            .filter_map(|item| {
+                let url = item.get("url").and_then(|v| v.as_str()).unwrap_or("").trim();
+                let title = item
+                    .get("title")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(url)
+                    .trim();
+                if url.is_empty() && title.is_empty() {
+                    return None;
+                }
+                let mut m = serde_json::Map::new();
+                m.insert("url".to_string(), serde_json::Value::String(url.to_string()));
+                m.insert(
+                    "title".to_string(),
+                    serde_json::Value::String(if title.is_empty() { url } else { title }.to_string()),
+                );
+                if let Some(q) = item.get("quote").and_then(|v| v.as_str()) {
+                    m.insert("quote".to_string(), serde_json::Value::String(q.to_string()));
+                }
+                Some(serde_json::Value::Object(m))
+            })
+            .collect();
+        obj.insert("citations".to_string(), serde_json::Value::Array(citations));
+    } else if !obj.contains_key("citations") {
+        obj.insert("citations".to_string(), serde_json::Value::Array(Vec::new()));
     }
 }
 

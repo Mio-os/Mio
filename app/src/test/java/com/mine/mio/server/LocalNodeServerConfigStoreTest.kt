@@ -25,8 +25,7 @@ class LocalNodeServerConfigStoreTest {
     @Test
     fun `defaults to embedded mode with generated encrypted token and persists updates`(@TempDir dir: File) {
         val configFile = File(dir, "local_node_server.json")
-        val statusFile = File(dir, "local_node_server_runtime.json")
-        val store = LocalNodeServerConfigStore(configFile, statusFile, testCipher) { "Pixel Test" }
+        val store = LocalNodeServerConfigStore(configFile, testCipher) { "Pixel Test" }
 
         val initial = store.readOrInit()
         assertEquals(NodeRuntimeMode.EMBEDDED, initial.mode)
@@ -60,29 +59,10 @@ class LocalNodeServerConfigStoreTest {
         }
 
         // 重新构造实例后完整还原
-        val reloaded = LocalNodeServerConfigStore(configFile, statusFile, testCipher) { "Other" }.readOrInit()
+        val reloaded = LocalNodeServerConfigStore(configFile, testCipher) { "Other" }.readOrInit()
         assertEquals(NodeRuntimeMode.SERVER, reloaded.mode)
         assertEquals(9001, reloaded.port)
         assertTrue(reloaded.exposeLan)
         assertEquals(rotated.token, reloaded.token)
-    }
-
-    @Test
-    fun `writes and reads cross-process runtime status snapshot atomically`(@TempDir dir: File) {
-        val store = LocalNodeServerConfigStore(
-            File(dir, "cfg.json"),
-            File(dir, "status.json"),
-            testCipher,
-        )
-        val snap = LocalServerRuntimeStatus(
-            running = true,
-            pid = 4242,
-            boundHost = "0.0.0.0",
-            actualPort = 8765,
-            updatedAtMs = 1_700_000_000_000L,
-            error = null,
-        )
-        store.writeRuntimeStatus(snap)
-        assertEquals(snap, store.readRuntimeStatus())
     }
 }

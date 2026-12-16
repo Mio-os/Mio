@@ -365,7 +365,7 @@ export function GlobalConfigSection() {
 
       <CardGroup title="上下文压缩与记忆" bodyClassName="flex flex-col gap-3.5">
         <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-4">
-          <FieldLabel label="预压缩阈值 (%)" hint="0 关闭，范围 30–90">
+          <FieldLabel label="预压缩阈值 (%)" hint="0 关闭，30–90，基于 min(模型窗口, 162K)">
             <TextInput
               type="number"
               min={0}
@@ -377,7 +377,7 @@ export function GlobalConfigSection() {
               }
             />
           </FieldLabel>
-          <FieldLabel label="触顶压缩 (%)" hint="0 关闭，范围 50–95">
+          <FieldLabel label="触顶压缩 (%)" hint="0 关闭，50–95，基于 min(模型窗口, 162K)">
             <TextInput
               type="number"
               min={0}
@@ -442,9 +442,17 @@ export function GlobalConfigSection() {
             <>
               <SwitchRow
                 label="严格 OS 沙箱（Strict）"
-                description={`文件工具锁死工作区根目录，Shell 强制经由 ${sandboxBackendLabel} 隔离执行且绝不降级裸跑`}
+                description={
+                  hasSandboxCap || Boolean(serverInfo?.sandboxBackend)
+                    ? `文件工具锁死工作区根目录，Shell 强制经由 ${sandboxBackendLabel} 隔离执行且绝不降级裸跑`
+                    : "当前节点未声明 OS 沙箱能力，仅支持关闭以回退宿主机模式"
+                }
                 checked={strictSandboxOn}
-                onChange={(v) => updateField("sandboxMode", v ? "strict" : "off", 150)}
+                disabled={!hasSandboxCap && !serverInfo?.sandboxBackend && !strictSandboxOn}
+                onChange={(v) => {
+                  if (v && !hasSandboxCap && !serverInfo?.sandboxBackend) return;
+                  updateField("sandboxMode", v ? "strict" : "off", 150);
+                }}
               />
               {strictSandboxOn && (
                 <SwitchRow

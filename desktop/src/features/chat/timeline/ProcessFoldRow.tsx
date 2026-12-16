@@ -179,6 +179,17 @@ function TimelineStepRow({
     (part.type === "hook" && part.running);
   const isRunning = streaming && rawIncomplete;
   const isInterrupted = !streaming && rawIncomplete;
+  const hookStatus = part.type === "hook" ? String(part.status ?? "").toLowerCase() : "";
+  const isHookError =
+    part.type === "hook" &&
+    !isRunning &&
+    /(fail|error|deny|block|reject|timeout)/.test(hookStatus);
+  const hookDurationLabel =
+    part.type === "hook" && typeof part.durationMs === "number" && part.durationMs >= 0
+      ? part.durationMs < 1000
+        ? `${Math.round(part.durationMs)}ms`
+        : `${(part.durationMs / 1000).toFixed(1)}s`
+      : null;
 
   const title =
     part.type === "thinking"
@@ -213,9 +224,11 @@ function TimelineStepRow({
           className={`flex h-5 w-5 items-center justify-center ${
             isRunning
               ? "text-[var(--mio-accent)]"
-              : isInterrupted
-                ? "text-[var(--mio-text-muted)]/60"
-                : "text-[var(--mio-text-muted)]"
+              : isHookError
+                ? "text-[var(--mio-danger)]"
+                : isInterrupted
+                  ? "text-[var(--mio-text-muted)]/60"
+                  : "text-[var(--mio-text-muted)]"
           }`}
         >
           {isRunning ? (
@@ -242,12 +255,24 @@ function TimelineStepRow({
           className={`flex h-5 w-full cursor-pointer select-none items-center justify-between gap-2 text-left text-[12.5px] font-medium transition-colors ${
             isRunning
               ? "text-[var(--mio-accent)]"
-              : "text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
+              : isHookError
+                ? "text-[var(--mio-danger)]"
+                : "text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
           }`}
         >
           <span className="truncate font-mono">{title}</span>
-          <span className="shrink-0 text-[11px] font-normal text-[var(--mio-text-muted)]">
-            {isRunning ? "进行中" : isInterrupted ? "已中断" : detailOpen ? "收起" : "展开"}
+          <span
+            className={`shrink-0 text-[11px] font-normal ${
+              isHookError ? "text-[var(--mio-danger)]" : "text-[var(--mio-text-muted)]"
+            }`}
+          >
+            {isRunning
+              ? "进行中"
+              : isHookError
+                ? `${hookDurationLabel ? `${hookDurationLabel} · ` : ""}失败/拦截`
+                : isInterrupted
+                  ? "已中断"
+                  : `${hookDurationLabel ? `${hookDurationLabel} · ` : ""}${detailOpen ? "收起" : "展开"}`}
           </span>
         </button>
 

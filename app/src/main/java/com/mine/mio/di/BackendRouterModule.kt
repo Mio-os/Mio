@@ -56,7 +56,6 @@ internal val backendRouterModule = module {
         val ctx = androidContext()
         LocalNodeServerConfigStore(
             configFile = LocalNodeServerConfigStore.configFile(ctx),
-            statusFile = LocalNodeServerConfigStore.statusFile(ctx),
             cipher = get(),
         )
     }

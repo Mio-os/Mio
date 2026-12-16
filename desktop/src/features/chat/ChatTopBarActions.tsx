@@ -217,6 +217,11 @@ export function ChatTopBarRightActions({
       if (res) {
         if (res.foldedCount > 0) {
           showToast(`上下文压缩完成：已折叠 ${res.foldedCount} 条消息`, "success");
+        } else if ((res.prunedCalls ?? 0) > 0 || (res.freedTokens ?? 0) > 0) {
+          showToast(
+            `预压缩完成：已遮蔽 ${res.prunedCalls ?? 0} 条工具结果，释放约 ${(res.freedTokens ?? 0).toLocaleString()} token`,
+            "success",
+          );
         } else {
           showToast(res.reason || "当前上下文未达压缩阈值", "info");
         }

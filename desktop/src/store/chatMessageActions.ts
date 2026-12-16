@@ -289,10 +289,12 @@ export async function runSendMessage(
     createdAt: Date.now(),
   };
   const prevMessages = get().messages;
+  const prevVersions = get().versions;
 
   const pendingKey = activeSid || "__new__";
   set((s) => ({
     messages: [...prevMessages, optimisticUser],
+    versions: {},
     bannerError: null,
     generatingSessions: { ...s.generatingSessions, [pendingKey]: true },
   }));
@@ -313,6 +315,7 @@ export async function runSendMessage(
         delete nextGen[pendingKey];
         return {
           messages: prevMessages,
+          versions: prevVersions,
           generatingSessions: nextGen,
           bannerError: resp.message || "发送被服务端拒绝",
         };
@@ -353,6 +356,7 @@ export async function runSendMessage(
       delete nextGen[pendingKey];
       return {
         messages: prevMessages,
+        versions: prevVersions,
         generatingSessions: nextGen,
         bannerError: err instanceof Error ? err.message : String(err),
       };

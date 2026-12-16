@@ -83,16 +83,11 @@ class ServerNodesViewModelTest {
     }
 
     @Test
-    fun `toggling local server mode, updating port, LAN exposure and rotating token updates state`() = runTest {
+    fun `updating port, LAN exposure, rotating token and switching engine updates state`() = runTest {
         val controller = FakeServerNodesController()
         val localServer = FakeLocalNodeServerController()
         val vm = ServerNodesViewModel(controller, localServer)
         val collectJob = launch { vm.uiState.collect() }
-
-        vm.onToggleLocalServerMode(true)
-        advanceUntilIdle()
-        assertEquals(NodeRuntimeMode.SERVER, vm.uiState.value.localServer.mode)
-        assertTrue(vm.uiState.value.localServer.running)
 
         vm.onToggleLocalServerExposeLan(true)
         advanceUntilIdle()
@@ -137,16 +132,6 @@ class ServerNodesViewModelTest {
             ),
         )
         private var tokenSeq = 1
-
-        override suspend fun setServerModeEnabled(enabled: Boolean): Result<LocalNodeServerState> {
-            val next = state.value.copy(
-                mode = if (enabled) NodeRuntimeMode.SERVER else NodeRuntimeMode.EMBEDDED,
-                running = enabled,
-                processPid = if (enabled) 9999 else null,
-            )
-            state.value = next
-            return Result.success(next)
-        }
 
         override suspend fun setRustEngineEnabled(enabled: Boolean): Result<LocalNodeServerState> {
             val next = state.value.copy(useRustEngine = enabled)

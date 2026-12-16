@@ -3,7 +3,7 @@ package com.mine.mio.core.workenv.linuxenv
 import com.mine.mio.core.workenv.env.HostBinaryLocator
 import java.io.File
 import java.nio.file.Files
-import java.nio.file.Path
+import java.nio.file.Paths
 
 // 宿主工具 farm：bin/ 内维护 rg 符号链接指向宿主二进制，
 // bind 进容器 /opt/mcbin 后容器内直接可用；幂等，清理目录内已退役旧链，单链接失败不抛。
@@ -12,7 +12,7 @@ class HostBinFarm(
     private val locator: HostBinaryLocator,
     // 建链缝（默认 NIO createSymbolicLink，纯 JVM 与 Android API 26+ 均可用；Android 也可注入 Os.symlink）
     private val symlinker: (target: String, link: String) -> Unit = { t, l ->
-        Files.createSymbolicLink(Path.of(l), Path.of(t))
+        Files.createSymbolicLink(Paths.get(l), Paths.get(t))
     },
 ) {
 

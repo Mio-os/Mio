@@ -65,6 +65,7 @@ internal fun ChatSessionSwitcher(
     onSwipeVersion: (String, Int) -> Unit,
     onDeleteMessage: (String) -> Unit,
     onEditMessage: (String, String) -> Unit,
+    onUnfoldSummary: (String) -> Unit = {},
     onExpandEdit: ((String, String) -> Unit)? = null,
     onLoadPage: (Boolean) -> Unit,
     onWarmPages: (Boolean) -> Unit,
@@ -83,6 +84,7 @@ internal fun ChatSessionSwitcher(
         onSwipeVersion = onSwipeVersion,
         onDeleteMessage = onDeleteMessage,
         onEditMessage = onEditMessage,
+        onUnfoldSummary = onUnfoldSummary,
         onExpandEdit = onExpandEdit,
         onLoadPage = onLoadPage,
         onWarmPages = onWarmPages,
@@ -103,6 +105,7 @@ internal fun ChatSessionSwitcher(
     onSwipeVersion: (String, Int) -> Unit,
     onDeleteMessage: (String) -> Unit,
     onEditMessage: (String, String) -> Unit,
+    onUnfoldSummary: (String) -> Unit = {},
     onExpandEdit: ((String, String) -> Unit)? = null,
     onLoadPage: (Boolean) -> Unit,
     onWarmPages: (Boolean) -> Unit,
@@ -120,6 +123,7 @@ internal fun ChatSessionSwitcher(
         onSwipeVersion = onSwipeVersion,
         onDeleteMessage = onDeleteMessage,
         onEditMessage = onEditMessage,
+        onUnfoldSummary = onUnfoldSummary,
         onExpandEdit = onExpandEdit,
         onLoadPage = onLoadPage,
         onWarmPages = onWarmPages,
@@ -140,6 +144,7 @@ private fun ChatSessionSwitcherContent(
     onSwipeVersion: (String, Int) -> Unit,
     onDeleteMessage: (String) -> Unit,
     onEditMessage: (String, String) -> Unit,
+    onUnfoldSummary: (String) -> Unit = {},
     onExpandEdit: ((String, String) -> Unit)? = null,
     onLoadPage: (Boolean) -> Unit,
     onWarmPages: (Boolean) -> Unit,
@@ -254,12 +259,13 @@ private fun ChatSessionSwitcherContent(
                                 onJumpToLatest = onJumpToLatest,
                             )
                         }
-                        val actions = remember(onRegenerate, onSwipeVersion, onDeleteMessage, onEditMessage, onExpandEdit) {
+                        val actions = remember(onRegenerate, onSwipeVersion, onDeleteMessage, onEditMessage, onUnfoldSummary, onExpandEdit) {
                             MessageListActions(
                                 onRegenerate = onRegenerate,
                                 onSwipeVersion = onSwipeVersion,
                                 onDelete = onDeleteMessage,
                                 onEdit = onEditMessage,
+                                onUnfoldSummary = onUnfoldSummary,
                                 onExpandEdit = onExpandEdit,
                             )
                         }

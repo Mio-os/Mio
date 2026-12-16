@@ -126,20 +126,53 @@ class ChatTimelineStoreTest {
     }
 
     @Test
-    fun regenerateKeepsOriginalBubbleUntilFirstTokenThenReplacesInPlace() {
+    fun regenerateTruncatesDownstreamImmediatelyAndRestoresSnapshotOnRollback() {
         val (store, _) = storeFor("A")
-        val u1 = ChatMessage("u1", ChatRole.User, listOf(ChatMessagePart.Text("q")), createdAt = 1L)
+        val u1 = ChatMessage("u1", ChatRole.User, listOf(ChatMessagePart.Text("q1")), createdAt = 1L)
         val a1 = ChatMessage("a1", ChatRole.Assistant, listOf(ChatMessagePart.Text("old answer")), slotId = "a1", createdAt = 2L, finishedAt = 3L)
-        store.applyWindow("A", SessionCache(listOf(u1, a1), mapOf("a1" to listOf("a1"))))
+        val u2 = ChatMessage("u2", ChatRole.User, listOf(ChatMessagePart.Text("q2")), createdAt = 4L)
+        val a2 = ChatMessage("a2", ChatRole.Assistant, listOf(ChatMessagePart.Text("tail answer")), slotId = "a2", createdAt = 5L, finishedAt = 6L)
+        store.applyWindow("A", SessionCache(listOf(u1, a1, u2, a2), mapOf("a1" to listOf("a1")), newerCount = 3))
 
-        store.beginRegenerate("A", PendingRegenerate("a2", replacedId = "a1", slotId = "a1", assistantId = "asst", modelId = "m2", createdAt = 4L))
-        assertEquals(listOf("u1", "a1"), store.uiState.value.messages.map { it.id }, "首字前保留旧气泡防跳空")
+        // 单轨中段重试 a1：立刻截断 u2/a2 并归零 newerCount，同时保留 a1 于链尾至首字到达防跳空
+        store.beginRegenerate(
+            "A",
+            PendingRegenerate("a_new", replacedId = "a1", targetId = "a1", truncateInclusive = true, assistantId = "asst", modelId = "m2", createdAt = 7L),
+        )
+        assertEquals(listOf("u1", "a1"), store.uiState.value.messages.map { it.id })
+        assertEquals(0, store.uiState.value.newerCount)
         assertTrue(store.uiState.value.generating)
 
-        store.onReplyStarted("A", "a2")
-        store.submitParts("A", "a2", listOf(ChatMessagePart.Text("new answer")))
-        assertEquals(listOf("u1", "a2"), store.uiState.value.messages.map { it.id }, "首字到达后原位替换旧气泡")
+        // 反例：若服务端拒收，rollbackRegenerate 必须完整恢复截断前快照与 newerCount
+        store.rollbackRegenerate("A", "a_new")
+        assertEquals(listOf("u1", "a1", "u2", "a2"), store.uiState.value.messages.map { it.id })
+        assertEquals(3, store.uiState.value.newerCount)
+        assertFalse(store.uiState.value.generating)
+
+        // 正例：确认接受后首字到达，新回复原位替换链尾 a1
+        store.beginRegenerate(
+            "A",
+            PendingRegenerate("a_new2", replacedId = "a1", targetId = "a1", truncateInclusive = true, assistantId = "asst", modelId = "m2", createdAt = 8L),
+        )
+        store.onReplyStarted("A", "a_new2")
+        store.submitParts("A", "a_new2", listOf(ChatMessagePart.Text("new answer")))
+        assertEquals(listOf("u1", "a_new2"), store.uiState.value.messages.map { it.id })
         assertEquals("m2", store.uiState.value.messages.last().modelId)
+    }
+
+    @Test
+    fun beginSendCollapsesGreetingVersionsImmediatelyAndRestoresOnRollback() {
+        val (store, _) = storeFor("A")
+        val g1 = ChatMessage("g1", ChatRole.Assistant, listOf(ChatMessagePart.Text("欢迎")), slotId = "g1")
+        store.applyWindow("A", SessionCache(listOf(g1), mapOf("g1" to listOf("g1", "g2"))))
+        assertEquals(listOf("g1", "g2"), store.uiState.value.versions["g1"])
+
+        val u1 = ChatMessage("user_1", ChatRole.User, listOf(ChatMessagePart.Text("hi")), createdAt = 10L)
+        store.beginSend("A", PendingSend("1", u1, assistantId = "a", modelId = null, createdAt = 10L))
+        assertEquals(listOf("g1"), store.uiState.value.versions["g1"], "发出首条用户消息即刻锁死开场白多版本")
+
+        store.rollbackSend("A", "1")
+        assertEquals(listOf("g1", "g2"), store.uiState.value.versions["g1"], "发送回滚后还原开场白多版本")
     }
 
     @Test

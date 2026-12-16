@@ -1,6 +1,7 @@
 package com.mine.mio.feature.chat
 
 import com.mine.mio.core.model.ChatMessage
+import com.mine.mio.core.model.ChatRole
 import com.mine.mio.core.model.TimelineWindow
 import com.mine.mio.core.model.TimelineWindowMode
 import com.mine.mio.core.model.TimelineWindowRequest
@@ -47,13 +48,15 @@ internal data class SessionCache(
                 messages.map { if (it.id == replacedId) message else it }
             else -> messages + message
         }
-        val nextVersions = if (slotVersions.isNullOrEmpty()) {
-            versions
-        } else {
-            val clean = slotVersions.distinct()
-            versions.toMutableMap().apply {
-                for (vid in clean) put(vid, clean)
-                put(message.id, clean)
+        val nextVersions = when {
+            message.role == ChatRole.User -> nextMessages.associate { it.id to listOf(it.id) }
+            slotVersions.isNullOrEmpty() -> versions
+            else -> {
+                val clean = slotVersions.distinct()
+                versions.toMutableMap().apply {
+                    for (vid in clean) put(vid, clean)
+                    put(message.id, clean)
+                }
             }
         }
         return copy(messages = nextMessages, versions = nextVersions)

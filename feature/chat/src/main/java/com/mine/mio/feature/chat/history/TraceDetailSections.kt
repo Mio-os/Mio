@@ -195,11 +195,11 @@ private fun GenericOverviewSections(
         if (status != null) add("状态" to stateName(status))
         record.resolvedDurationMs()?.let { add("耗时" to formatDuration(it)) }
         add("时间" to formatExactDateTime(event.ts))
-        event.field("reason")?.let { add("原因" to it) }
+        event.field("reason")?.let { add("原因" to stateName(it)) }
     }
     DetailFlatCard(
         rows = rows,
-        dangerLabels = if (isErrorStatus(status)) setOf("状态") else emptySet(),
+        dangerLabels = if (isErrorStatus(status)) setOf("状态", "原因") else emptySet(),
     )
 
     if (inspection == null) {

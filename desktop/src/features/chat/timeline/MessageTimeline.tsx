@@ -76,6 +76,11 @@ export function MessageTimeline({
     return map;
   }, [models]);
 
+  const hasUserMessage = useMemo(
+    () => messages.some((m) => m.role === "User"),
+    [messages],
+  );
+
   const allItems = useMemo<TimelineRenderItem[]>(() => {
     const out: TimelineRenderItem[] = messages.map((m) => ({
       key: m.id,
@@ -97,6 +102,9 @@ export function MessageTimeline({
       };
       if (existingIdx >= 0) {
         out[existingIdx] = { key: liveReply.replyId, message: liveMsg, streaming: true };
+        if (liveReply.replacingMessageId) {
+          out.splice(existingIdx + 1);
+        }
       } else {
         out.push({ key: liveReply.replyId, message: liveMsg, streaming: true });
       }
@@ -161,6 +169,8 @@ export function MessageTimeline({
                 ? modelMap.get(item.message.modelId)
                 : undefined;
               const isLast = idx === scroll.visibleItems.length - 1;
+              const isGreeting = !hasUserMessage && item.message.role === "Assistant";
+              const hasDownstreamMessages = !isLast;
               return (
                 <div
                   key={item.key}
@@ -182,7 +192,9 @@ export function MessageTimeline({
                       liveUsage={item.streaming ? liveStats?.usage : undefined}
                       liveStats={item.streaming ? liveStats?.stats : undefined}
                       liveView={item.streaming ? liveView : undefined}
-                      versions={versions[item.message.id]}
+                      versions={isGreeting ? versions[item.message.id] : undefined}
+                      isGreeting={isGreeting}
+                      hasDownstreamMessages={hasDownstreamMessages}
                       streaming={item.streaming}
                       sessionBusy={sessionBusy}
                       onRegenerate={onRegenerate}

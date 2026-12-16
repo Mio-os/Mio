@@ -124,6 +124,7 @@ internal fun TraceRecord.resolvedStatus(): String? = when {
         if (err) "failed" else toolDispatchEndEvent()?.field("status") ?: line.event.field("status")
     }
     else -> line.event.field("status")
+        ?: line.event.field("reason")?.takeIf { isErrorStatus(it) }
 }
 
 internal fun TraceRecord.resolvedDurationMs(): Long? = when {

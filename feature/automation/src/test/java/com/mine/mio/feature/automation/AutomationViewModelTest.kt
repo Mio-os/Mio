@@ -101,7 +101,7 @@ class AutomationViewModelTest {
     }
 
     @Test
-    fun `内置任务共用执行类型和范围的保存入口`() = runTest(mainDispatcher) {
+    fun `系统内置任务拒绝修改执行类型和范围`() = runTest(mainDispatcher) {
         val repo = Repo()
         repo.store.value = listOf(
             testTask("t1").copy(
@@ -117,15 +117,16 @@ class AutomationViewModelTest {
         val job = launch { vm.task.collect {} }
         advanceUntilIdle()
         vm.saveConfig { it.copy(execution = ExecutionKind.INJECT) }
+        vm.setTitle("被篡改")
         advanceUntilIdle()
-        assertEquals(ExecutionKind.INJECT, repo.store.value.single().execution, "执行类型就地可切")
-        assertEquals(AutomationScopeResult.APPLIED, vm.setScope(AutomationTarget.Session("s1", "a1")))
+        assertEquals(ExecutionKind.CHILD, repo.store.value.single().execution, "系统内置任务不得被改写")
+        assertEquals("t", repo.store.value.single().title)
+        assertEquals(AutomationScopeResult.MISSING_TASK, vm.setScope(AutomationTarget.Session("s1", "a1")))
         advanceUntilIdle()
-        val updated = repo.store.value.single()
-        assertEquals("SESSION", updated.anchorType)
-        assertEquals("s1", updated.anchorId)
-        assertEquals(com.mine.mio.core.model.AutomationKind.SYSTEM, updated.kind)
-        assertEquals(com.mine.mio.core.model.AutomationAction.PROMPT, updated.action)
+        val unchanged = repo.store.value.single()
+        assertEquals("GLOBAL", unchanged.anchorType)
+        assertEquals("", unchanged.anchorId)
+        assertEquals(com.mine.mio.core.model.AutomationKind.SYSTEM, unchanged.kind)
         job.cancel()
     }
 

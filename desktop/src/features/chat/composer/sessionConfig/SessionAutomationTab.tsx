@@ -108,43 +108,54 @@ export function SessionAutomationTab({ onStatus }: SessionAutomationTabProps) {
       {relevant.length === 0 ? (
         <EmptyState className="py-8" />
       ) : (
-        relevant.map((t) => (
-          <ListRow
-            key={t.id}
-            appearance="grouped"
-            title={t.title}
-            subtitle={
-              <span className="font-mono">
-                {summarizeTrigger(t.triggers)} ·{" "}
-                {t.execution === "SESSION_WAKE"
-                  ? "原会话唤醒"
-                  : t.execution === "CHILD"
-                    ? "独立子会话"
-                    : t.execution === "INJECT"
-                      ? "会话内注入"
-                      : t.execution}
-              </span>
-            }
-            trailing={
-              <>
-                <Button
-                  disabled={runningId === t.id}
-                  onClick={() => void handleRun(t)}
-                  variant="secondary"
-                >
-                  {runningId === t.id ? "运行中…" : "立即运行"}
-                </Button>
-                <TactileSwitch
-                  checked={t.enabled}
-                  onChange={(enabled) =>
-                    client && void client.upsertAutomation({ ...t, enabled }).then(() => reload())
-                  }
-                  label={t.title}
-                />
-              </>
-            }
-          />
-        ))
+        relevant.map((t) => {
+          const isSystem = String(t.kind ?? "").toUpperCase() === "SYSTEM";
+          return (
+            <ListRow
+              key={t.id}
+              appearance="grouped"
+              title={isSystem ? `${t.title}（系统内置）` : t.title}
+              subtitle={
+                <span className="font-mono">
+                  {summarizeTrigger(t.triggers)} ·{" "}
+                  {t.execution === "SESSION_WAKE"
+                    ? "原会话唤醒"
+                    : t.execution === "CHILD"
+                      ? "独立子会话"
+                      : t.execution === "INJECT"
+                        ? "会话内注入"
+                        : t.execution}
+                </span>
+              }
+              trailing={
+                <>
+                  <Button
+                    disabled={runningId === t.id}
+                    onClick={() => void handleRun(t)}
+                    variant="secondary"
+                  >
+                    {runningId === t.id ? "运行中…" : "立即运行"}
+                  </Button>
+                  {!isSystem && (
+                    <TactileSwitch
+                      checked={t.enabled}
+                      onChange={(enabled) =>
+                        client &&
+                        void client
+                          .upsertAutomation({ ...t, enabled })
+                          .then(() => reload())
+                          .catch((e) =>
+                            onStatus(null, e instanceof Error ? e.message : String(e)),
+                          )
+                      }
+                      label={t.title}
+                    />
+                  )}
+                </>
+              }
+            />
+          );
+        })
       )}
     </CardGroup>
   );

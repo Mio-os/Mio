@@ -60,11 +60,14 @@ internal class LiveRustServerProcess private constructor(
             val isWin = System.getProperty("os.name").lowercase().contains("win")
             val exe = if (isWin) "mio-server-rs.exe" else "mio-server-rs"
             val explicit = System.getenv("MIO_SERVER_RS_BIN")?.takeIf { it.isNotBlank() }?.let(::File)
+            if (explicit != null) {
+                require(explicit.isFile) { "MIO_SERVER_RS_BIN 指向的文件不存在: ${explicit.absolutePath}" }
+                return explicit
+            }
             val cargoTarget = System.getenv("CARGO_TARGET_DIR")?.takeIf { it.isNotBlank() }?.let(::File)
             val repoRoot = findRepoRoot()
 
             val candidates = buildList {
-                if (explicit != null) add(explicit)
                 if (cargoTarget != null) {
                     add(File(cargoTarget, "debug/$exe"))
                     add(File(cargoTarget, "release/$exe"))
@@ -74,11 +77,10 @@ internal class LiveRustServerProcess private constructor(
                 val sidecarDir = File(repoRoot, "out/sidecar")
                 if (sidecarDir.isDirectory) {
                     sidecarDir.listFiles { f -> f.isFile && f.name.startsWith("mio-server-rs") }
-                        ?.sortedByDescending { it.lastModified() }
                         ?.forEach(::add)
                 }
             }
-            val hit = candidates.firstOrNull { it.isFile }
+            val hit = candidates.filter { it.isFile }.maxByOrNull { it.lastModified() }
                 ?: error(
                     "未找到 mio-server-rs 可执行文件，请先运行 `cd core-rs; cargo build -p mio-server`。已查找: " +
                         candidates.joinToString { it.absolutePath },
