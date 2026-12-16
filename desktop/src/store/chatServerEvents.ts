@@ -1,6 +1,11 @@
 import type { MioBackendClient } from "@/api/mioClient";
 import { applyPartPatches } from "@/api/partPatch";
 import { useCreationStore } from "@/features/creation/creationStore";
+import {
+  applyServerPendingQueue,
+  getPendingQueueVersion,
+  reconcilePendingQueueOnTerminal,
+} from "./chatPendingActions";
 import type { ChatState } from "./chatStateTypes";
 import {
   applySnapshotPatch,
@@ -201,11 +206,17 @@ export function dispatchServerEvent(
       });
       if (needResync && client) {
         const snapStartTick = getLifecycleTick();
+        const pendingVersionAtStart = getPendingQueueVersion();
         client
           .watchSession(sid)
           .then((snap) => {
             if (!isStale() && get().activeSessionId === sid) {
-              set((s) => applySnapshotPatch(s, sid, snap, { startedAtTick: snapStartTick }));
+              set((s) =>
+                applySnapshotPatch(s, sid, snap, {
+                  startedAtTick: snapStartTick,
+                  pendingVersionAtStart,
+                }),
+              );
             }
           })
           .catch(() => {});
@@ -235,6 +246,7 @@ export function dispatchServerEvent(
         return clearSessionStreamingPatch(s, sid);
       });
       reconcileOptimisticIfNeeded(set, get, client, sid, isStale);
+      reconcilePendingQueueOnTerminal(set, get, client, sid, isStale);
       break;
     }
     case "display_failed": {
@@ -250,6 +262,7 @@ export function dispatchServerEvent(
         ...(s.activeSessionId === sid ? { bannerError: msg } : {}),
       }));
       reconcileOptimisticIfNeeded(set, get, client, sid, isStale);
+      reconcilePendingQueueOnTerminal(set, get, client, sid, isStale);
       break;
     }
     case "interactions": {
@@ -281,9 +294,8 @@ export function dispatchServerEvent(
     }
     case "pending_queue": {
       const sid = String(ev.sessionId);
-      if (get().activeSessionId !== sid) break;
       const items = Array.isArray(ev.items) ? (ev.items as PendingMessageItem[]) : [];
-      set({ pendingQueue: items });
+      applyServerPendingQueue(set, get, sid, items);
       break;
     }
     case "todo_state": {
@@ -313,6 +325,7 @@ export function dispatchServerEvent(
         };
       });
       reconcileOptimisticIfNeeded(set, get, client, sid, isStale);
+      reconcilePendingQueueOnTerminal(set, get, client, sid, isStale);
       break;
     }
     case "live_state": {
