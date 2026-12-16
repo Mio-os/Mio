@@ -1,0 +1,54 @@
+# 会话树、单轨时间线、SSE 事件总线与可观测性
+
+> **状态**：CANONICAL · **最后核对**：2026-12-16 · **覆盖范围**：Rust / JVM
+
+本篇定义 Mio 的**三层逻辑与二层配置模型、线性槽位消息版本、大部件 Blob 外置、单连接 SSE 事件总线与 `PartPatch` 增量协议以及可观测性底座**（决策见 [ADR-0004](../adr/0004-single-track-timeline-and-sse-delta.md)，线协议见 [api-and-protocol.md](../specs/api-and-protocol.md)）。
+
+---
+
+## 1. 逻辑三层 × 配置二层模型
+
+- **组织三层**：`全局（Global） → 工作区（Workspace） → 会话（Session）`（注：`agent_config` 表作用域为 `GLOBAL`、`SESSION`、`AUTOMATION`，工作区绑定存为会话的 `workspaceId` 及 `session.workspace_cwd`/`workspace_binding_id` 列）。
+- **配置二层（27 项 `SessionConfig` 字段，经 [contracts.json](../specs/contracts.json) 锁死）**：
+  - **JVM 稀疏实时继承**（[AgentConfigResolver.kt](../../core/domain/src/main/java/com/mine/mio/core/domain/session/AgentConfigResolver.kt) · [AgentConfigRows.kt](../../core/repository/src/main/java/com/mine/mio/core/repository/AgentConfigRows.kt)）：活跃会话（`baseline_json == null`）读时动态合并 `GLOBAL + SESSION overrides`；仅写入差异键，清空 13 个绑定键时存 `JsonNull` 并在解析时映射为 `""` 以覆盖非空全局绑定；`workspaceCwd`/`workspaceBindingId` 单独落在 `session` 表列。
+  - **Rust 现态差异**（[sessions_db.rs](../../core-rs/crates/mio-db/src/sessions_db.rs) · [kernel_sessions.rs](../../core-rs/crates/mio-kernel/src/kernel_sessions.rs)）：合并时严格剥离 `Value::Null` 防止击穿强类型客户端解码（[pitfalls.md](../guides/pitfalls.md)）；但创建会话时当前会把全部 27 项全局配置快照拷贝进会话 `overrides_json`（冻结实时继承），且 `list_sessions`/`get_session` 暂未回读 `session.workspace_cwd`/`workspace_binding_id`。
+
+---
+
+## 2. 线性槽位消息模型与 Blob 外置
+
+双核未采用严格多分支 DAG，而是共享**自由组合线性槽位模型**（匹配主聊天单轨时间线契约）：
+
+- **槽位结构**：每条消息挂于 `(slot_id, slot_order, version_index, is_selected)`，槽位步长 `SLOT_STEP = 10_000`；同一槽位内编辑/重生递增 `version_index` 并原子切换 `is_selected`，不影响后续槽位（[MessageTimeline.kt](../../core/repository/src/main/java/com/mine/mio/core/repository/MessageTimeline.kt) · [messages.rs](../../core-rs/crates/mio-db/src/messages.rs) · [messages_write.rs](../../core-rs/crates/mio-db/src/messages_write.rs)）。
+- **摘要锚点与分叉**：摘要作为标准 Assistant 行插在 `tailOrder` 与 `nextOrder` 中点；上下文窗口 `ChainWindow` 从最新 `Summary` 切到尾部。分叉（`fork`）复制全部消息与部件并重映射 `foldedFromId`/`foldedToId`。
+- **大部件 Blob 外置**：单部件超 **`131,072`** 字符自动原子落盘 `<data_root>/part_blobs/<sha256>.utf8`，SQLite 存哨兵 `mio-blob://v1/<sha256>?chars=<len>\n<2048字预览>`，防止 WAL 写放大与 SSE 帧膨胀（[blob_store.rs](../../core-rs/crates/mio-db/src/blob_store.rs) · [MessagePartBlobStore.kt](../../core/repository/src/main/java/com/mine/mio/core/repository/MessagePartBlobStore.kt)）。
+- **跨核序列化风险（现态）**：`mcp_app` 与 `hook` 部件在 JVM 写库时省略 `"type"` 鉴别键、Rust 写库含 `"type"`，双核互读存在静默丢弃或严格解码报错；Rust 写入 `run_terminal` 的 `DOOM_LOOP_TRIPPED` 状态尚未加入 JVM `RunState` 枚举。
+
+---
+
+## 3. 单连接 SSE 事件总线、`PartPatch` 与 0ms 升格
+
+```mermaid
+flowchart LR
+    Runner["TurnRunner / Route 写操作"] --> Bus["EventBus (1024 槽环形缓冲 + 单调 seq)"]
+    Bus -->|"GET /api/v1/events (Last-Event-ID)"| Client["客户端单一 SSE 连接"]
+    Bus -.->|"PartPatch (5 op, base_rev/rev)"| Client
+    Bus -.->|"Invalidate(scope, id) + committedMessage"| Client
+    Bus -.->|"断线跨圈 / 重启 -> Invalidate(ALL)"| Client
+```
+
+- **16 类事件 × 32 个 `InvalidateScopes`**：严格对齐 [contracts.json](../specs/contracts.json)，`PartPatch` 统一 5 种操作（`append_text`、`append_thinking`、`append_part`、`replace_part`、`reset`）与 `MAX_INPLACE_PATCHES = 3`（[part_patch.rs](../../core-rs/crates/mio-model/src/part_patch.rs) · [PartPatchCodec.kt](../../core/server-api/src/main/java/com/mine/mio/core/server/api/PartPatchCodec.kt)）。
+- **0ms 原位升格**：回复终态提交时在 `Invalidate(MESSAGES, Some(sessionId))` 中附带完整 `committedMessage` 与 `versions`，客户端原地替换在飞气泡，零闪烁。
+- **双核总线差异**：JVM [ServerEventBus.kt](../../core/server/src/main/java/com/mine/mio/core/server/ServerEventBus.kt) 为每订阅者维护 `2048` 槽独立队列并合并连续增量（`coalesceServerEventTail`），配合 `SessionLiveBridge`（`5s` 宽限 / `60s` 清理）；Rust [event_bus.rs](../../core-rs/crates/mio-server/src/event_bus.rs) 共享 `broadcast(1024)`（注：JVM `/messages/*` 5 条写路由当前 `id = null`，Rust 内核桥 `Lagged` 未补发 `Invalidate(ALL)`）。
+
+---
+
+## 4. 可观测性、JSONL 旁路日志与离线评测
+
+| 能力 | Rust 核现态 | JVM 核现态 | 源码落点 |
+|---|---|---|---|
+| **JSONL 旁路审计** | `<data_dir>/session_logs/`，`16 MiB` 切段、保留 **`5`** 历史段、`64 KiB` 尾扫续号 | `<data_dir>/session-log/`，`16 MiB` 切段、**当前无 5 段裁剪上限**，带索引摘要与 8 KiB 倒扫分页 | [jsonl_log.rs](../../core-rs/crates/mio-session/src/jsonl_log.rs) · [JsonlSessionLog.kt](../../core/session/src/main/java/com/mine/mio/core/session/JsonlSessionLog.kt) |
+| **提示词快照** | 内容寻址 `blobs/<sha256>.json[.gz]`（`>8 KiB` 压缩，键 `snapshotHash`） | 同路径与 `8 KiB` 阈值（键 `hash`） | [snapshot_store.rs](../../core-rs/crates/mio-session/src/snapshot_store.rs) · [PromptSnapshotStore.kt](../../core/session/src/main/java/com/mine/mio/core/session/PromptSnapshotStore.kt) |
+| **活体数据流（`FlowHub`）** | 12 模块 × 7 相位 × 31 端口，`150ms` 节流、`256` 最近环、`300s` TTL、`512` 总线 | 100% 对称模型与限值（双核无订阅时跳过推送与 detail 构造，但仍记录 active/recent 以支持随时拉取 snapshot） | [flow_hub.rs](../../core-rs/crates/mio-session/src/flow_hub.rs) · [FlowTelemetryHub.kt](../../core/domain/src/main/java/com/mine/mio/core/domain/observability/FlowTelemetryHub.kt) |
+| **会话删级联** | 停跑 + 删内存句柄 + 删传入 ID 数据库行（暂缺递归删子会话与 6 个旁路磁盘清理） | 挂起会话树 → `WITH RECURSIVE` 删整棵树 → 清理附件/自动化/日志/Spill/ContextView/记忆游标 | [kernel_sessions.rs](../../core-rs/crates/mio-kernel/src/kernel_sessions.rs) · [SessionLifecycle.kt](../../core/runtime/src/main/java/com/mine/mio/core/runtime/SessionLifecycle.kt) |
+| **离线评测（`mio_eval`）** | ✅ 独立评测库与 CLI（[eval.rs](../../core-rs/crates/mio-session/src/eval.rs) · [mio_eval.rs](../../core-rs/crates/mio-server/src/bin/mio_eval.rs)） | ❌ 仅 Rust 提供 | [eval.rs](../../core-rs/crates/mio-session/src/eval.rs) |

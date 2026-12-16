@@ -1,7 +1,7 @@
 # Mio 权威文档总目录（Canonical Docs）
 
 > **本目录是项目唯一现态真相源**（只记当前真实已落地状态，受 `docGate` 与 `contractGate` 机械保护）。
-> 临时草案与进行中计划仅放 [docs/plans/](plans/README.md)，**严禁作为现态依据**。全局一页总图见 [ARCHITECTURE.md](../ARCHITECTURE.md)。
+> 临时草案、进行中计划与阶段性审计报告仅放 [docs/plans/](plans/README.md)，**严禁作为现态依据**。全局一页总图见 [ARCHITECTURE.md](../ARCHITECTURE.md)。
 
 ---
 
@@ -9,22 +9,38 @@
 
 | 领域 | 权威文档 | 当前达成状态 |
 |---|---|---|
-| **系统总览与运行时** | [system-overview.md](architecture/system-overview.md) | ✅ 双核同协议 + 三端 UI 共集 + Android 单进程默认主进程 Rust（同进程热开局域网）与 Desktop Sidecar 已落地 |
+| **系统总览与运行时** | [system-overview.md](architecture/system-overview.md) | ✅ 双核同协议 + 三端 UI 共集 + Android 单进程默认主进程 Rust 与 Desktop Sidecar 已落地 |
+| **Agent 循环与 Harness** | [agent-loop-and-harness.md](architecture/agent-loop-and-harness.md) | ✅ 双核无硬步数循环 + 软着陆 + DoomLoop + Steer 已落地（双核在并行工具批、Harness 形态与恢复链存在差异，见正文核对表） |
+| **权限、审批与零信任安全** | [permissions-and-safety.md](architecture/permissions-and-safety.md) | ✅ 三档权限格 + `.mio/hooks.json` SHA-256 零信任 + 常量时间鉴权 + `enc:v1:` 已落地（双核安全缺口如实标注于正文） |
+| **工具管线与内置工具生态** | [tools-pipeline-and-builtins.md](architecture/tools-pipeline-and-builtins.md) | ✅ 25 组默认关闭 + 渐进揭示 `search_tools` + L1 32K 外置膜 + 97/96 内置工具已落地 |
+| **工作区、工作环境与 OS 沙箱** | [workspace-and-workenv.md](architecture/workspace-and-workenv.md) | ✅ Rust 全平台 OS 沙箱、PRoot `rootfs/`、`HostFsBackend`、特权文件桥与 Shadow-Git 已落地（JVM 未接线 `sandboxMode` 与 Shadow-Git） |
+| **LLM 协议、多模态与语音** | [llm-and-multimodal.md](architecture/llm-and-multimodal.md) | ✅ 4 大 LLM 线协议、180s/5× 重试、6 视觉窗口、6 ASR / 11 TTS 已落地（ComfyUI/高级创作与原生联网解析双核存差） |
+| **提示词、宏正则与上下文漏斗** | [prompt-and-context-engine.md](architecture/prompt-and-context-engine.md) | ✅ 单轨预设装配 + 400K 有效窗口三层漏斗已落地（JVM 55% 实为 LLM 摘要、ST Macros/Regex 双核存差） |
+| **会话模型、SSE 与可观测性** | [session-timeline-and-events.md](architecture/session-timeline-and-events.md) | ✅ 线性槽位版本 + Blob 外置 + 单连接 SSE/PartPatch/32 作用域 + FlowHub/`mio_eval` 已落地 |
+| **子代理、目标与自动化调度** | [subagents-and-automation.md](architecture/subagents-and-automation.md) | ✅ `SUBAGENT`（深度 3/并发 12/Worktree）+ 无顶 `Goal` + 7 类自动化触发器与 Doze 唤醒已落地 |
+| **知识库（RAG）与长期记忆** | [knowledge-and-memory.md](architecture/knowledge-and-memory.md) | ✅ `knowledge.db` 混合 RRF+重排 + 双层 `memory.db` 乐观锁与自动提取已落地 |
+| **插件、技能与 MCP 扩展** | [plugins-and-skills.md](architecture/plugins-and-skills.md) | ✅ Rust 落地 Agent Plugins 1.0.0 + QuickJS + 4 合 1/SEP-2640 + `code_exec`；JVM 落地 `2026-07-28` MCP Apps/Tasks 与旧 `manifest.json` |
+| **存储基线、备份与多节点隔离** | [storage-and-multi-node.md](architecture/storage-and-multi-node.md) | ✅ `mio`/`knowledge`/`memory` 三库字节互通 + `enc:v1:` + L0–L3 多节点隔离已落地（`usage`/`runtime` 为 JVM 独有，ZIP v3 跨核互导待对齐） |
 | **Client-Server 协议与契约** | [api-and-protocol.md](specs/api-and-protocol.md) · [contracts.json](specs/contracts.json) | ✅ 19 项节点能力、32 项 SSE `invalidate` 作用域与线协议枚举三方机器锁死 |
-| **Agent 限制与上下文漏斗** | [agent-limits.md](specs/agent-limits.md) | ✅ 无硬步数锁 + 可选上限软着陆 + 400K 有效窗口三层漏斗 + 极简物理安全底座 |
-| **工作区、工作环境与 OS 沙箱** | [workspace-and-workenv.md](architecture/workspace-and-workenv.md) | ✅ 双核全量对齐：OS 沙箱、实时 `proot_ready`、PRoot `rootfs/` 视图、`HostFsBackend`、跨 UID 特权文件桥与四轨 Shell 已闭环 |
-| **存储基线与多节点隔离** | [storage-and-multi-node.md](architecture/storage-and-multi-node.md) | ✅ 5 库 SQLite 字节级互通 + Android 分离 `databases/` 备份 + 统一 Keystore 密文 + L0–L3 多节点隔离已落地 |
-| **插件、技能与 MCP 扩展** | [plugins-and-skills.md](architecture/plugins-and-skills.md) | ✅ Agent Plugins 1.0.0 + 内嵌 QuickJS（含 Web API Polyfill 与全量系统桥）+ SEP-2640 4 合 1 技能目录 + 零信任钩子已落地 |
+| **Agent 限制与上下文漏斗契约** | [agent-limits.md](specs/agent-limits.md) | ✅ 无硬步数锁 + 可选上限软着陆 + 400K 有效窗口三层漏斗 + 极简物理安全底座 |
 
 ---
 
 ## 2. 权威目录索引
 
-### 架构现态（`docs/architecture/`）
+### 架构现态与公共逻辑层（`docs/architecture/`）
 - [系统总览与运行时主线](architecture/system-overview.md)
+- [Agent 执行循环与 Harness 架构](architecture/agent-loop-and-harness.md)
+- [权限控制、审批流与零信任安全围栏](architecture/permissions-and-safety.md)
+- [工具管线、渐进披露与内置工具生态](architecture/tools-pipeline-and-builtins.md)
 - [工作区、工作环境与 OS 级沙箱](architecture/workspace-and-workenv.md)
-- [存储基线与多节点隔离架构](architecture/storage-and-multi-node.md)
+- [LLM 协议适配、流式解析与多模态/语音通道](architecture/llm-and-multimodal.md)
+- [提示词组装、宏/正则管线与三层上下文漏斗](architecture/prompt-and-context-engine.md)
+- [会话树、单轨时间线、SSE 事件总线与可观测性](architecture/session-timeline-and-events.md)
+- [子代理编排、长期目标与后台自动化调度](architecture/subagents-and-automation.md)
+- [知识库（RAG）与两层长期记忆系统](architecture/knowledge-and-memory.md)
 - [插件、技能与 MCP 扩展体系](architecture/plugins-and-skills.md)
+- [存储基线、一致备份与多节点隔离架构](architecture/storage-and-multi-node.md)
 
 ### 协议与机器契约（`docs/specs/`）
 - [Client-Server 协议与 API 契约](specs/api-and-protocol.md)
@@ -44,3 +60,4 @@
 
 ### 非权威临时区（`docs/plans/`）
 - [临时计划区说明（非权威）](plans/README.md)
+- [公共逻辑层双核深度对比与行业标准评估审计报告](plans/core-logic-audit-report.md)

@@ -1,14 +1,14 @@
 # 系统总览与运行时主线
 
-> **状态**：CANONICAL · **最后核对**：2026-12-15 · **覆盖范围**：Rust / JVM / Android / Desktop
+> **状态**：CANONICAL · **最后核对**：2026-12-16 · **覆盖范围**：Rust / JVM / Android / Desktop
 
-本篇描述 Mio 当前已落地的端到端运行时架构、三端共集接入方式与模块入口；顶层依赖红线见 [ARCHITECTURE.md](../../ARCHITECTURE.md)。
+本篇描述 Mio 当前已落地的端到端运行时架构、三端共集接入方式与公共无头逻辑层功能域导航；顶层依赖红线见 [ARCHITECTURE.md](../../ARCHITECTURE.md)。
 
 ---
 
 ## 1. 四端部署与连接拓扑
 
-Mio 采用 **双核同协议无头核 + 平台插头 + 三端全能力共集外壳**：
+Mio 采用 **双核同协议无头核 + 平台插头 + 三端全能力共集外壳**（[ADR-0001](../adr/0001-dual-kernel-shared-protocol.md)）：
 
 | 形态 | 运行内核 | 连接方式 | 核心入口 |
 |---|---|---|---|
@@ -25,26 +25,45 @@ Mio 采用 **双核同协议无头核 + 平台插头 + 三端全能力共集外�
 
 ```mermaid
 flowchart TD
-    UI["客户端壳 (Android ChatTimelineStore / Desktop chatStore)"] -->|"POST /api/v1/sessions/send"| Kernel["会话调度器 (AgentKernel / KernelState)"]
-    Kernel -->|"同会话串行 · 跨会话并行"| Runner["回合装配 (runner/mod.rs)"]
-    Runner -->|"组装提示词 + 工具集 + 权限档位"| Loop["AgentLoop (状态机 + 死循环熔断 + 钩子总线)"]
-    Loop -->|"流式请求"| LLM["LLM 适配层 (OpenAI / Responses / Claude / Gemini)"]
-    Loop -->|"工具调用 · 入口权限/沙箱校验"| Tools["内置工具 + MCP + 插件工具"]
-    Tools -->|"结果回填"| Loop
+    UI["客户端壳 (Android ChatTimelineStore / Desktop chatStore)"] -->|"POST /api/v1/sessions/send"| Kernel["会话调度器 (Rust SessionActor / JVM AgentKernel)"]
+    Kernel -->|"同会话串行 · 跨会话并行"| Runner["回合装配 (PromptBuilder + 三层漏斗 + 权限档位)"]
+    Runner -->|"Append-Only + 钩子总线"| Loop["AgentLoop (状态机 + DoomLoop + 软着陆)"]
+    Loop -->|"流式请求 (4 大协议)"| LLM["LLM 适配层 (OpenAI / Responses / Claude / Gemini)"]
+    Loop -->|"工具调用 · 审批/沙箱校验"| Tools["内置工具 (25 组) + MCP + 插件工具 + code_exec"]
+    Tools -->|"L1 Spill 外置膜回填"| Loop
     Loop -->|"PartPatch / LivePhase / Invalidate"| SSE["/api/v1/events 单连接 SSE"]
-    Loop -->|"终态落库 + JSONL 旁路审计"| DB["mio.db + JSONL 日志"]
+    Loop -->|"终态落库 + JSONL 旁路审计"| DB["SQLite 共享基线 + JSONL 日志"]
     SSE --> UI
 ```
 
 ### 核心不变量
-1. **逻辑三层 × 配置二层**：组织维度 `全局 → 工作区 (Workspace) → 会话 (Session)`；配置维度 `全局配置 → 会话增量覆盖`（会话未覆盖项实时跟随全局；`agent_config` 合并严格剥离 `null`）。
+1. **逻辑三层 × 配置二层**：组织维度 `全局 → 工作区 (Workspace) → 会话 (Session)`；配置维度 `全局配置 → 会话增量覆盖`（输出严格剥离 `null`）。
 2. **主聊天单轨时间线**：客户端维护单源权威列表（[ChatTimelineStore.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/ChatTimelineStore.kt) / [chatStore.ts](../../desktop/src/store/chatStore.ts)），在飞回复 0ms 原位升格为持久消息；永远正向列表、永远一条消息一个完整气泡。
-3. **子代理与后台协作**：子代理以 `sessionType = SUBAGENT`、`parentSessionId` 挂载至父会话，独立上下文运行并继承父会话权限，支持 Git Worktree 隔离（`isolation = "worktree"`）与后台中心观测。
-4. **活体数据流可观测性**：节点宣告 `observability.flow` 能力，按需开启 `/api/v1/flow/stream` 与 `/api/v1/flow/snapshot`，无订阅时零开销。
+3. **公共核零平台分支**：`core/*` 与 `core-rs/crates/*` 禁止 OS 特例业务，宿主机私有能力统一经 `PlatformAdapters` / Koin 插槽注入。
 
 ---
 
-## 3. 权威源码入口
+## 3. 公共逻辑层功能域导航（按功能划分 · 双核对照）
+
+公共无头核（Rust `core-rs/crates/*` 12 crates + JVM `core/*` 24 modules）按 11 个正交功能域沉淀为权威文档：
+
+| 功能域 | 权威文档 | 核心回答的问题 |
+|---|---|---|
+| **Agent 循环与 Harness** | [agent-loop-and-harness.md](agent-loop-and-harness.md) | `AgentLoop` 状态机、Harness 底座、钩子总线、DoomLoop、SessionInbox 与恢复链 |
+| **权限、审批与零信任安全** | [permissions-and-safety.md](permissions-and-safety.md) | `PLAN`/`GUARDED`/`FULL` 权限格、Shell 分类、审批挂起、`.mio/hooks.json` 零信任、插件与传输加密 |
+| **工具管线与内置工具生态** | [tools-pipeline-and-builtins.md](tools-pipeline-and-builtins.md) | 25 工具组、渐进披露 `search_tools`、L1 Spill 外置膜、脏入参守卫与 97/96 内置工具全景 |
+| **工作区、工作环境与 OS 沙箱** | [workspace-and-workenv.md](workspace-and-workenv.md) | `Workspace` vs `WorkEnv` 边界、OS 严格沙箱、四轨 Shell、Shadow-Git 快照与 Worktree |
+| **LLM 协议、多模态与语音** | [llm-and-multimodal.md](llm-and-multimodal.md) | 4 大 LLM 线协议、思考签名与软着陆、活性超时重试、Embedding/Rerank、ComfyUI 与 6 ASR / 11 TTS |
+| **提示词、宏正则与上下文漏斗** | [prompt-and-context-engine.md](prompt-and-context-engine.md) | 显式预设管线、KV-Cache 前缀稳定性、Macros 2.0/展示正则、L1/L2/L3 上下文漏斗与熔断器 |
+| **会话模型、SSE 与可观测性** | [session-timeline-and-events.md](session-timeline-and-events.md) | 线性槽位版本、Blob 外置、单连接 SSE + `PartPatch` + 32 作用域、JSONL/FlowHub/`mio_eval` |
+| **子代理、目标与自动化调度** | [subagents-and-automation.md](subagents-and-automation.md) | `SUBAGENT` 并发/深度/Worktree、无顶 `Goal`、后台作业中心与 7 类自动化触发器 |
+| **知识库（RAG）与长期记忆** | [knowledge-and-memory.md](knowledge-and-memory.md) | 分块、FTS5/向量流式 Top-K/USearch ANN/RRF/重排、双层 `memory.db` 乐观锁与自动提取 |
+| **插件、技能与 MCP 扩展** | [plugins-and-skills.md](plugins-and-skills.md) | Agent Plugins 1.0.0、QuickJS vs V8/Node、4 合 1 技能与 SEP-2640、MCP 协议与 `code_exec` |
+| **存储基线、备份与多节点隔离** | [storage-and-multi-node.md](storage-and-multi-node.md) | SQLite 字节互通边界、ZIP v3 一致备份、Android FFI 内存收缩与 L0–L3 多节点隔离 |
+
+---
+
+## 4. 权威源码总入口
 
 - **Rust 公共核**：[mio-kernel/src/lib.rs](../../core-rs/crates/mio-kernel/src/lib.rs) · [runner/mod.rs](../../core-rs/crates/mio-kernel/src/runner/mod.rs) · [runner/ports.rs](../../core-rs/crates/mio-kernel/src/runner/ports.rs) · [mio-agent/src/lib.rs](../../core-rs/crates/mio-agent/src/lib.rs)
 - **Rust 平台插头**：[platform.rs](../../core-rs/crates/mio-tools/src/platform.rs) · [platforms/android](../../core-rs/platforms/android/src/lib.rs) · [platforms/desktop](../../core-rs/platforms/desktop/src/lib.rs) · [platforms/windows](../../core-rs/platforms/windows/src/lib.rs)

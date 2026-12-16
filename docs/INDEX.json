@@ -16,6 +16,46 @@
       ]
     },
     {
+      "path": "docs/architecture/agent-loop-and-harness.md",
+      "domain": "Agent 执行循环与 Harness 架构",
+      "codePrefixes": [
+        "core-rs/crates/mio-agent",
+        "core-rs/crates/mio-kernel/src/runner",
+        "core-rs/crates/mio-kernel/src/actor.rs",
+        "core-rs/crates/mio-kernel/src/workspace_hooks.rs",
+        "core/agent",
+        "core/domain/src/main/java/com/mine/mio/core/domain/harness",
+        "core/domain/src/main/java/com/mine/mio/core/domain/lifecycle",
+        "core/kernel"
+      ]
+    },
+    {
+      "path": "docs/architecture/permissions-and-safety.md",
+      "domain": "权限控制、审批流与零信任安全围栏",
+      "codePrefixes": [
+        "core-rs/crates/mio-tools/src/interaction.rs",
+        "core-rs/crates/mio-tools/src/sandbox.rs",
+        "core-rs/crates/mio-db/src/cipher.rs",
+        "core-rs/crates/mio-server/src/auth.rs",
+        "core-rs/crates/mio-server/src/web_auth.rs",
+        "core/tools/src/main/java/com/mine/mio/core/tools/permission",
+        "core/repository/src/main/java/com/mine/mio/core/repository/security"
+      ]
+    },
+    {
+      "path": "docs/architecture/tools-pipeline-and-builtins.md",
+      "domain": "工具管线、渐进披露与内置工具生态",
+      "codePrefixes": [
+        "core-rs/crates/mio-tools",
+        "core-rs/crates/mio-kernel/src/tool_spills.rs",
+        "core-rs/crates/mio-kernel/src/appconfig_tools.rs",
+        "core-rs/crates/mio-kernel/src/code_mode_tool.rs",
+        "core/tools",
+        "core/browser-core",
+        "core/device"
+      ]
+    },
+    {
       "path": "docs/architecture/workspace-and-workenv.md",
       "domain": "工作区、工作环境与 OS 级沙箱",
       "codePrefixes": [
@@ -28,16 +68,60 @@
       ]
     },
     {
-      "path": "docs/architecture/storage-and-multi-node.md",
-      "domain": "存储基线与多节点隔离架构",
+      "path": "docs/architecture/llm-and-multimodal.md",
+      "domain": "LLM 协议适配、流式解析与多模态/语音通道",
       "codePrefixes": [
-        "core-rs/crates/mio-db",
+        "core-rs/crates/mio-llm",
+        "core-rs/crates/mio-kernel/src/creation.rs",
+        "core-rs/crates/mio-kernel/src/r2_media.rs",
+        "core/network",
+        "core/comfy"
+      ]
+    },
+    {
+      "path": "docs/architecture/prompt-and-context-engine.md",
+      "domain": "提示词组装、宏/正则管线与三层上下文漏斗",
+      "codePrefixes": [
+        "core-rs/crates/mio-prompt",
+        "core-rs/crates/mio-kernel/src/compressor.rs",
+        "core/domain/src/main/java/com/mine/mio/core/domain/prompt",
+        "core/domain/src/main/java/com/mine/mio/core/domain/task",
+        "core/domain/src/main/java/com/mine/mio/core/domain/toolloop"
+      ]
+    },
+    {
+      "path": "docs/architecture/session-timeline-and-events.md",
+      "domain": "会话树、单轨时间线、SSE 事件总线与可观测性",
+      "codePrefixes": [
+        "core-rs/crates/mio-session",
+        "core-rs/crates/mio-server/src/event_bus.rs",
+        "core-rs/crates/mio-model/src/part_patch.rs",
+        "core/session",
+        "core/server",
+        "core/server-api"
+      ]
+    },
+    {
+      "path": "docs/architecture/subagents-and-automation.md",
+      "domain": "子代理编排、长期目标与后台自动化调度",
+      "codePrefixes": [
+        "core-rs/crates/mio-kernel/src/subagent.rs",
+        "core-rs/crates/mio-kernel/src/kernel_subagent_ops.rs",
+        "core-rs/crates/mio-kernel/src/automation.rs",
+        "core-rs/crates/mio-kernel/src/job_goal_tools.rs",
+        "core/automation",
+        "core/runtime"
+      ]
+    },
+    {
+      "path": "docs/architecture/knowledge-and-memory.md",
+      "domain": "知识库（RAG）与两层长期记忆系统",
+      "codePrefixes": [
         "core-rs/crates/mio-knowledge",
-        "core/database",
+        "core-rs/crates/mio-kernel/src/knowledge_ops.rs",
+        "core-rs/crates/mio-kernel/src/memory_extractor.rs",
         "core/knowledge",
-        "core/memory",
-        "core/remote",
-        "core/backup"
+        "core/memory"
       ]
     },
     {
@@ -48,6 +132,19 @@
         "core/plugin",
         "core/skill",
         "examples/plugins"
+      ]
+    },
+    {
+      "path": "docs/architecture/storage-and-multi-node.md",
+      "domain": "存储基线、一致备份与多节点隔离架构",
+      "codePrefixes": [
+        "core-rs/crates/mio-db",
+        "core-rs/crates/mio-knowledge",
+        "core/database",
+        "core/knowledge",
+        "core/memory",
+        "core/remote",
+        "core/backup"
       ]
     },
     {
