@@ -25,6 +25,7 @@
                 <action android:name="com.mine.mio.DEBUG_SET_TEMPERATURE" />
                 <action android:name="com.mine.mio.DEBUG_RUST_SMOKE" />
                 <action android:name="com.mine.mio.DEBUG_VIRTUAL_DISPLAY_SMOKE" />
+                <action android:name="com.mine.mio.DEBUG_SET_CLIPBOARD" />
             </intent-filter>
         </receiver>
     </application>

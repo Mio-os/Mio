@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -77,7 +78,7 @@ internal fun ChatTopBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(Modifier.height(topBarCircleSize).surface(surfaceStyle, RoundedCornerShape(topBarPillCornerRadius), hazeState)) {
-            ChatTopBarPillButton(AppIcons.Chat_Menu, stringResource(R.string.chat_open_menu), onMenuClick)
+            ChatTopBarPillButton(AppIcons.Chat_Menu, stringResource(R.string.chat_open_menu), onMenuClick, tag = "mio_chat_menu")
             SessionViewMenu(view, select, composer, effectiveConfig, configOwner) { open ->
                 ChatTopBarViewButton(view = view, onClick = open)
             }
@@ -96,6 +97,7 @@ internal fun ChatTopBar(
                     icon = AppIcons.Settings_Config,
                     contentDescription = stringResource(R.string.chat_config_box_desc),
                     onClick = onClick,
+                    tag = "mio_chat_config",
                 )
             }
             BackgroundCenterPillSlot(
@@ -107,6 +109,7 @@ internal fun ChatTopBar(
                 icon = AppIcons.Chat_New,
                 contentDescription = stringResource(R.string.chat_new_chat),
                 onClick = onNewChatClick,
+                tag = "mio_chat_new",
             )
         }
     }
@@ -119,7 +122,7 @@ private fun ChatTopBarViewButton(
 ) {
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier.size(topBarCircleSize).clickable(onClick = onClick),
+        modifier = Modifier.size(topBarCircleSize).testTag("mio_chat_view_switch").clickable(onClick = onClick),
     ) {
         Crossfade(
             targetState = view,
@@ -146,10 +149,14 @@ private fun ChatTopBarPillButton(
     icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
+    tag: String? = null,
 ) {
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier.size(topBarCircleSize).clickable(onClick = onClick),
+        modifier = Modifier
+            .size(topBarCircleSize)
+            .then(if (tag != null) Modifier.testTag(tag) else Modifier)
+            .clickable(onClick = onClick),
     ) {
         Icon(
             imageVector = icon,

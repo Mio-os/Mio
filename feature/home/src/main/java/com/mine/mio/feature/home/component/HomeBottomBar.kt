@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
@@ -155,11 +156,11 @@ private fun NormalHomeBottomBar(
                 .surface(solidStyle(SchemeColorSlot.SurfaceBright), CircleShape),
         )
         Row(modifier = Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            NormalTabSlot(slotEmphasis(displaySlot, 0), onHomeClick, AppIcons.Home_Tab, stringResource(R.string.home_tab_home))
-            NormalTabSlot(slotEmphasis(displaySlot, 1), onPetsClick, AppIcons.Home_Pets, stringResource(R.string.home_tab_pets))
+            NormalTabSlot(slotEmphasis(displaySlot, 0), onHomeClick, AppIcons.Home_Tab, stringResource(R.string.home_tab_home), "mio_home_tab_home")
+            NormalTabSlot(slotEmphasis(displaySlot, 1), onPetsClick, AppIcons.Home_Pets, stringResource(R.string.home_tab_pets), "mio_home_tab_pets")
             ChatOrb(onClick = onPlusClick, contentDescription = stringResource(R.string.home_chat_label))
-            NormalTabSlot(slotEmphasis(displaySlot, 3), onCreationClick, AppIcons.Home_Generation, stringResource(R.string.home_tab_creation))
-            NormalTabSlot(slotEmphasis(displaySlot, 4), onSettingsClick, AppIcons.Settings_Preference, stringResource(R.string.home_tab_settings))
+            NormalTabSlot(slotEmphasis(displaySlot, 3), onCreationClick, AppIcons.Home_Generation, stringResource(R.string.home_tab_creation), "mio_home_tab_creation")
+            NormalTabSlot(slotEmphasis(displaySlot, 4), onSettingsClick, AppIcons.Settings_Preference, stringResource(R.string.home_tab_settings), "mio_home_tab_settings")
         }
     }
 }
@@ -177,6 +178,7 @@ internal fun RowScope.ChatOrb(onClick: () -> Unit, contentDescription: String) {
         Box(
             modifier = Modifier
                 .size(homeChatOrbSize)
+                .testTag("mio_home_tab_chat")
                 .graphicsLayer { scaleX = scale; scaleY = scale }
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.primary)
@@ -189,7 +191,13 @@ internal fun RowScope.ChatOrb(onClick: () -> Unit, contentDescription: String) {
 }
 
 @Composable
-private fun RowScope.NormalTabSlot(emphasis: Float, onClick: () -> Unit, icon: ImageVector, contentDescription: String) {
+private fun RowScope.NormalTabSlot(
+    emphasis: Float,
+    onClick: () -> Unit,
+    icon: ImageVector,
+    contentDescription: String,
+    tag: String,
+) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -202,6 +210,7 @@ private fun RowScope.NormalTabSlot(emphasis: Float, onClick: () -> Unit, icon: I
         modifier = Modifier
             .weight(1f)
             .height(homeChatOrbSize)
+            .testTag(tag)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clickable(interactionSource = interaction, indication = null, role = Role.Tab, onClick = onClick),
         contentAlignment = Alignment.Center,

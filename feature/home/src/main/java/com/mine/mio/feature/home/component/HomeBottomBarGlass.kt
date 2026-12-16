@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.IntOffset
@@ -160,19 +161,20 @@ internal fun GlassHomeBottomBar(
 
 @Composable
 private fun RowScope.GlassIconsStrip(tint: Color, iconScale: () -> Float) {
-    GlassIconCell(AppIcons.Home_Tab, stringResource(R.string.home_tab_home), tint, iconScale)
-    GlassIconCell(AppIcons.Home_Pets, stringResource(R.string.home_tab_pets), tint, iconScale)
+    GlassIconCell(AppIcons.Home_Tab, stringResource(R.string.home_tab_home), "mio_home_tab_home", tint, iconScale)
+    GlassIconCell(AppIcons.Home_Pets, stringResource(R.string.home_tab_pets), "mio_home_tab_pets", tint, iconScale)
     Spacer(Modifier.weight(1f))
-    GlassIconCell(AppIcons.Home_Generation, stringResource(R.string.home_tab_creation), tint, iconScale)
-    GlassIconCell(AppIcons.Settings_Preference, stringResource(R.string.home_tab_settings), tint, iconScale)
+    GlassIconCell(AppIcons.Home_Generation, stringResource(R.string.home_tab_creation), "mio_home_tab_creation", tint, iconScale)
+    GlassIconCell(AppIcons.Settings_Preference, stringResource(R.string.home_tab_settings), "mio_home_tab_settings", tint, iconScale)
 }
 
 @Composable
-private fun RowScope.GlassIconCell(icon: ImageVector, desc: String, tint: Color, iconScale: () -> Float) {
+private fun RowScope.GlassIconCell(icon: ImageVector, desc: String, tag: String, tint: Color, iconScale: () -> Float) {
     Box(
         modifier = Modifier
             .weight(1f)
             .height(homeChatOrbSize)
+            .testTag(tag)
             .graphicsLayer {
                 val s = iconScale()
                 scaleX = s

@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.LocalHomeZoomAnchor
@@ -78,10 +79,12 @@ internal fun ComposerDecorPill(
     }
     val waveform = ComposerPillWaveform.rememberPillWaveform(voiceState, pillAmplitude)
     Box(
-        modifier = modifier.size(
-            width = ComposerDimens.pillWidth,
-            height = ComposerDimens.buttonSize + topTouchInset + bottomTouchInset,
-        ),
+        modifier = modifier
+            .size(
+                width = ComposerDimens.pillWidth,
+                height = ComposerDimens.buttonSize + topTouchInset + bottomTouchInset,
+            )
+            .testTag("mio_chat_decor_pill"),
     ) {
         ShortDoubleTapGestureLayer(
             onTap = { vibrate(pillHapticMs); onAttachTap() },
