@@ -212,7 +212,6 @@ export function ChatSidebar({
           />
         ) : (
           <div
-            onClick={() => (batchMode ? toggleSelectId(s.id) : onSelectSession(s.id))}
             onContextMenu={(e) => {
               if (batchMode) return;
               e.preventDefault();
@@ -230,8 +229,8 @@ export function ChatSidebar({
                   }
                 : undefined
             }
-            className={`mio-pressable relative flex cursor-pointer items-center justify-between gap-1.5 rounded-full px-3 py-[5.5px] text-[13px] leading-[20px] transition-colors ${
-              active ? "font-medium text-[var(--mio-text)]" : "text-[var(--mio-text)]/88"
+            className={`mio-pressable relative flex items-center justify-between gap-1 rounded-full transition-colors ${
+              batchMode ? "pl-2.5" : ""
             }`}
           >
             {batchMode && (
@@ -242,62 +241,71 @@ export function ChatSidebar({
                 onChange={() => toggleSelectId(s.id)}
               />
             )}
-            <span className="min-w-0 flex-1 truncate">{s.title || "新聊天"}</span>
-
-            <div className="flex shrink-0 items-center gap-0.5">
+            <button
+              type="button"
+              onClick={() => (batchMode ? toggleSelectId(s.id) : onSelectSession(s.id))}
+              aria-current={active ? "page" : undefined}
+              aria-pressed={batchMode ? checked : undefined}
+              title={s.title || "新对话"}
+              className={`flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-full py-[5.5px] text-left text-[13px] leading-[20px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--mio-accent)]/60 ${
+                batchMode ? "pl-1 pr-3" : "px-3"
+              } ${active ? "font-medium text-[var(--mio-text)]" : "text-[var(--mio-text)]/88"}`}
+            >
+              <span className="min-w-0 flex-1 truncate">{s.title || "新对话"}</span>
               {running && (
                 <span
                   aria-label="运行中"
                   className="mr-0.5 h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-[var(--mio-accent)]"
                 />
               )}
-              {!batchMode && (
-                <div
-                  className="hidden shrink-0 items-center gap-0.5 group-hover:flex"
-                  onClick={(e) => e.stopPropagation()}
+            </button>
+
+            {!batchMode && (
+              <div
+                className="hidden shrink-0 items-center gap-0.5 pr-1.5 group-hover:flex group-focus-within:flex"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <IconButton
+                  label={s.pinned ? "取消置顶" : "置顶"}
+                  size="sm"
+                  onClick={() => onTogglePin(s.id, !s.pinned)}
+                  className="!h-5 !w-5 rounded-full"
                 >
-                  <IconButton
-                    label={s.pinned ? "取消置顶" : "置顶"}
-                    size="sm"
-                    onClick={() => onTogglePin(s.id, !s.pinned)}
-                    className="!h-5 !w-5 rounded-full"
-                  >
-                    {s.pinned ? (
-                      <AppIcons.Unpin className="h-3 w-3" />
-                    ) : (
-                      <AppIcons.Pin className="h-3 w-3" />
-                    )}
-                  </IconButton>
-                  <IconButton
-                    label="重命名"
-                    size="sm"
-                    onClick={() => startRename(s)}
-                    className="!h-5 !w-5 rounded-full"
-                  >
-                    <AppIcons.Edit className="h-3 w-3" />
-                  </IconButton>
-                  {onBranchSession && (
-                    <IconButton
-                      label="创建分支"
-                      size="sm"
-                      onClick={() => onBranchSession(s.id)}
-                      className="!h-5 !w-5 rounded-full"
-                    >
-                      <AppIcons.Branch className="h-3 w-3" />
-                    </IconButton>
+                  {s.pinned ? (
+                    <AppIcons.Unpin className="h-3 w-3" />
+                  ) : (
+                    <AppIcons.Pin className="h-3 w-3" />
                   )}
+                </IconButton>
+                <IconButton
+                  label="重命名"
+                  size="sm"
+                  onClick={() => startRename(s)}
+                  className="!h-5 !w-5 rounded-full"
+                >
+                  <AppIcons.Edit className="h-3 w-3" />
+                </IconButton>
+                {onBranchSession && (
                   <IconButton
-                    label="删除会话"
+                    label="创建分支"
                     size="sm"
-                    danger
-                    onClick={() => onDeleteSession(s.id)}
+                    onClick={() => onBranchSession(s.id)}
                     className="!h-5 !w-5 rounded-full"
                   >
-                    <AppIcons.Delete className="h-3 w-3" />
+                    <AppIcons.Branch className="h-3 w-3" />
                   </IconButton>
-                </div>
-              )}
-            </div>
+                )}
+                <IconButton
+                  label="删除会话"
+                  size="sm"
+                  danger
+                  onClick={() => onDeleteSession(s.id)}
+                  className="!h-5 !w-5 rounded-full"
+                >
+                  <AppIcons.Delete className="h-3 w-3" />
+                </IconButton>
+              </div>
+            )}
           </div>
         )}
       </li>

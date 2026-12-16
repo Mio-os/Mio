@@ -553,6 +553,20 @@ impl super::ChatTurnRunner {
         spec: &super::TurnSpec,
         message: String,
     ) -> super::TurnOutcome {
+        let trace_reason = if message.contains("拦截") {
+            "blocked"
+        } else {
+            "failed"
+        };
+        self.trace.record_event_async(
+            spec.session_id.clone(),
+            "turn/end",
+            json!({
+                "runId": spec.run_id,
+                "reason": trace_reason,
+                "error": message,
+            }),
+        );
         self.clear_live_reply(&spec.session_id);
         let _ = self.events_tx.send(mio_model::ServerEvent::DisplayFailed {
             session_id: spec.session_id.clone(),
