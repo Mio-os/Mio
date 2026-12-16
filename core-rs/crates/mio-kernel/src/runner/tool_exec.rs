@@ -278,6 +278,9 @@ impl DbChatPorts {
                     arguments: serde_json::Value::Object(call.arguments.clone()),
                 })
                 .await;
+            if cancel.is_cancelled() {
+                return Err(AgentLoopError::Cancelled);
+            }
 
             if let HookVerdict::Block(reason) = verdict {
                 ToolResult::err(format!("插件钩子已拦截工具调用：{reason}"))
@@ -288,9 +291,8 @@ impl DbChatPorts {
                 };
                 match self.tools.get(&call.name) {
                     None => {
-                        let fut =
-                            self.invoke_external_tool(&call.name, &effective_args, cancel.clone());
-                        run_with_outer_timeout(&call.name, fut).await
+                        self.invoke_external_tool(&call.name, &effective_args, cancel.clone())
+                            .await?
                     }
                     Some(tool) => {
                         if let Err(arg_err) =
@@ -342,6 +344,9 @@ impl DbChatPorts {
                                 )
                                 .await
                         };
+                        if cancel.is_cancelled() {
+                            return Err(AgentLoopError::Cancelled);
+                        }
                         match approval {
                             Err(denied) => {
                                 guard_flow.finish_deny(Some(&format!("拒绝 · {}", call.name)), &denied);
@@ -383,11 +388,15 @@ impl DbChatPorts {
                                     privileged_files: self.tools.privileged_files(),
                                 };
                                 self.maybe_capture_turn_checkpoint(step, &call.name).await;
+                                if cancel.is_cancelled() {
+                                    return Err(AgentLoopError::Cancelled);
+                                }
                                 let res = run_with_outer_timeout(
                                     &call.name,
                                     tool.invoke(&effective_args, &ctx),
+                                    &cancel,
                                 )
-                                .await;
+                                .await?;
                                 if res.is_error {
                                     exec_flow.finish_err(
                                         Some(&format!("{} 异常", call.name)),
@@ -458,20 +467,37 @@ impl DbChatPorts {
     }
 }
 
-async fn run_with_outer_timeout<F>(tool_name: &str, fut: F) -> ToolResult
+pub(super) async fn run_with_outer_timeout<F>(
+    tool_name: &str,
+    fut: F,
+    cancel: &CancellationToken,
+) -> Result<ToolResult, AgentLoopError>
 where
     F: std::future::Future<Output = ToolResult>,
 {
-    match outer_tool_timeout(tool_name) {
-        None => fut.await,
-        Some(limit) => match tokio::time::timeout(limit, fut).await {
-            Ok(res) => res,
-            Err(_) => ToolResult::err(format!(
-                "工具 '{}' 执行超过外层兜底超时（{}s），已中止以防拖死回合。",
-                tool_name,
-                limit.as_secs()
-            )),
-        },
+    let run_fut = async move {
+        match outer_tool_timeout(tool_name) {
+            None => fut.await,
+            Some(limit) => match tokio::time::timeout(limit, fut).await {
+                Ok(res) => res,
+                Err(_) => ToolResult::err(format!(
+                    "工具 '{}' 执行超过外层兜底超时（{}s），已中止以防拖死回合。",
+                    tool_name,
+                    limit.as_secs()
+                )),
+            },
+        }
+    };
+    tokio::select! {
+        biased;
+        _ = cancel.cancelled() => Err(AgentLoopError::Cancelled),
+        res = run_fut => {
+            if cancel.is_cancelled() {
+                Err(AgentLoopError::Cancelled)
+            } else {
+                Ok(res)
+            }
+        }
     }
 }
 
@@ -518,6 +544,10 @@ impl super::ChatTurnRunner {
 
         match db
             .run_blocking(move |d| {
+                // 纵深防线：若会话行已先被删除则静默放弃落盘，杜绝 SQLite FOREIGN KEY 报错
+                if d.get_session(&sid)?.is_none() {
+                    return Ok(None);
+                }
                 d.save_assistant_reply(
                     &sid,
                     &rid,
@@ -528,10 +558,11 @@ impl super::ChatTurnRunner {
                     slot.as_deref(),
                     &stats_json,
                 )
+                .map(Some)
             })
             .await
         {
-            Ok((saved, versions)) => {
+            Ok(Some((saved, versions))) => {
                 let _ = self.events_tx.send(mio_model::ServerEvent::Invalidate {
                     scope: mio_model::invalidate_scopes::MESSAGES.to_string(),
                     id: Some(spec.session_id.clone()),
@@ -541,6 +572,7 @@ impl super::ChatTurnRunner {
                 });
                 Some(saved.id)
             }
+            Ok(None) => None,
             Err(e) => {
                 tracing::error!(error = %e, "取消/异常中断后保存半成品回复失败");
                 None
@@ -612,5 +644,103 @@ mod tests {
         assert_eq!(outer_tool_timeout("browser_wait"), Some(Duration::from_secs(330)));
         assert_eq!(outer_tool_timeout("workenv_read"), Some(Duration::from_secs(120)));
         assert_eq!(outer_tool_timeout("web_grab"), Some(Duration::from_secs(120)));
+    }
+
+    #[tokio::test]
+    async fn persist_partial_if_any_skips_deleted_session_without_fk_error_and_saves_live_session() {
+        let dir = std::env::temp_dir().join(format!(
+            "mio-persist-partial-{}",
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = mio_db::MioDb::open_with_paths(dir.join("mio.db"), &dir, &dir, None).unwrap();
+        let kernel = crate::AgentKernel::with_data_dir(db.clone(), dir.clone());
+        let runner = crate::ChatTurnRunner {
+            db: kernel.db().clone(),
+            llm: mio_llm::LlmClient::default(),
+            retry_config: mio_llm::LlmRetryConfig::default(),
+            events_tx: kernel.events_sender().clone(),
+            live_state: Arc::new(std::sync::Mutex::new(crate::ActiveReplyState::default())),
+            inbox: mio_agent::SessionInbox::new(),
+            tools: kernel.tools().clone(),
+            tool_reveal: kernel.tool_reveal.clone(),
+            context_views: kernel.context_views.clone(),
+            tool_spills: kernel.tool_spills.clone(),
+            goals: kernel.goals.clone(),
+            tool_descriptions: kernel.tool_descriptions.clone(),
+            interactions: kernel.interactions.clone(),
+            workspaces: kernel.workspaces.clone(),
+            workenvs: kernel.workenvs.clone(),
+            skills: kernel.skills.clone(),
+            knowledge_pipeline: kernel.knowledge_pipeline.clone(),
+            memory: kernel.memory.clone(),
+            memory_extractor: kernel.memory_extractor.clone(),
+            trace: kernel.trace.clone(),
+            hooks: kernel.hooks.clone(),
+            mcp_runtime: kernel.mcp_runtime.clone(),
+            plugins: kernel.plugins.clone(),
+            plugin_runtime: kernel.plugin_runtime.clone(),
+            user_profile: kernel.user_profile.clone(),
+        };
+
+        let make_applier = || {
+            Arc::new(std::sync::Mutex::new(mio_agent::RoundStreamApplier::new(vec![
+                ChatMessagePart::Text {
+                    content: "半成品内容".into(),
+                },
+                ChatMessagePart::Tool {
+                    name: "workenv_shell".into(),
+                    arguments: r#"{"command":"echo hi"}"#.into(),
+                    content: String::new(),
+                    running: true,
+                    tool_call_id: Some("tc-1".into()),
+                },
+            ])))
+        };
+
+        // 反例：会话行已删除时 persist_partial_if_any 必须直接返回 None 且绝不触发 SQLite FK 报错
+        let deleted_spec = crate::TurnSpec {
+            session_id: "session-already-deleted".into(),
+            run_id: "run-del".into(),
+            reply_id: "rep-del".into(),
+            user_message_id: None,
+            user_parts: None,
+            user_source: "user".into(),
+            target_slot_id: None,
+            truncate_after_message_id: None,
+            max_steps: None,
+        };
+        assert!(runner
+            .persist_partial_if_any(&deleted_spec, "rep-del", false, "m-1", &make_applier())
+            .await
+            .is_none());
+
+        // 正例边界：存活会话必须落盘半成品且把未完成工具的 running 置为 false
+        let live_session = kernel
+            .create_session(&mio_model::NewChatDto::default())
+            .await
+            .unwrap();
+        let live_spec = crate::TurnSpec {
+            session_id: live_session.id.clone(),
+            run_id: "run-live".into(),
+            reply_id: "rep-live".into(),
+            user_message_id: None,
+            user_parts: None,
+            user_source: "user".into(),
+            target_slot_id: None,
+            truncate_after_message_id: None,
+            max_steps: None,
+        };
+        let saved_id = runner
+            .persist_partial_if_any(&live_spec, "rep-live", false, "m-1", &make_applier())
+            .await
+            .expect("live session partial reply must persist");
+        let tl = db.get_timeline(&live_session.id).unwrap();
+        let msg = tl.messages.iter().find(|m| m.id == saved_id).unwrap();
+        assert!(msg.parts.iter().any(|p| matches!(
+            p,
+            ChatMessagePart::Tool { name, running: false, .. } if name == "workenv_shell"
+        )));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

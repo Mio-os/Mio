@@ -2,7 +2,6 @@ import type { StoreApi } from "zustand";
 import type { MioBackendClient } from "@/api/mioClient";
 import type { ChatMessage, ChatMessagePart } from "@/api/types";
 import { filterSessionsByWorkspace, resolveEffectiveModelId } from "./chatModelHelpers";
-import { bumpPendingQueueVersion, getPendingQueueVersion } from "./chatPendingActions";
 import { applySnapshotPatch, makeClientId, type ChatState } from "./chatServerEvents";
 export {
   runDeletePending,
@@ -11,7 +10,11 @@ export {
   runStopAndSendPending,
 } from "./chatPendingActions";
 import {
+  bumpSessionAllDomains,
+  bumpSessionDomain,
+  captureSessionDomainVersions,
   consumePendingSessionError,
+  flattenBySession,
   getLifecycleTick,
   isRunOrReplyTerminated,
 } from "./chatStreamLifecycle";
@@ -33,10 +36,13 @@ export async function runCancelPermission(
   }
   try {
     const res = await client.cancelSessionPermission(sid, cid);
-    set({
-      sessionPermission: res.mode,
-      permissionChallengeId: res.challengeId ?? null,
-    });
+    if (get().activeSessionId === sid) {
+      bumpSessionDomain(sid, "permission");
+      set({
+        sessionPermission: res.mode,
+        permissionChallengeId: res.challengeId ?? null,
+      });
+    }
   } catch (err) {
     set({ bannerError: `取消权限挑战失败：${err instanceof Error ? err.message : String(err)}` });
   }
@@ -288,7 +294,7 @@ export async function runSendMessage(
       const expectedUserMsgId = `user_${requestId}`;
       const shouldFetchInitialTimeline =
         !activeSid || alreadyTerminated || get().messages.some((m) => m.id.startsWith("optimistic-"));
-      const pendingVersionAtStart = getPendingQueueVersion();
+      const domainVersions = captureSessionDomainVersions(targetSid);
       const [snap, sessions, initialTl] = await Promise.all([
         client.watchSession(targetSid).catch(() => null),
         client.listSessions().catch(() => null),
@@ -303,7 +309,7 @@ export async function runSendMessage(
           ...(snap
             ? applySnapshotPatch(s, targetSid, snap, {
                 startedAtTick: sendStartTick,
-                pendingVersionAtStart,
+                domainVersions,
               })
             : {}),
           ...(lateErr && !s.bannerError ? { bannerError: lateErr } : {}),
@@ -414,10 +420,22 @@ export async function runDeleteSession(
       ? filterSessionsByWorkspace(remaining, state.workspaces, state.activeWorkspaceId)
       : [];
     const fallbackNext = nextScoped[0] ?? null;
-    if (wasActive && !fallbackNext) bumpPendingQueueVersion();
+    bumpSessionAllDomains(sessionId);
+    const nextGen = { ...state.generatingSessions };
+    delete nextGen[sessionId];
+    const nextApprovals = { ...state.approvalsBySession };
+    const nextQuestions = { ...state.questionsBySession };
+    delete nextApprovals[sessionId];
+    delete nextQuestions[sessionId];
+    const nextActiveId = wasActive && !fallbackNext ? null : state.activeSessionId;
     set({
       sessions: remaining,
       activeSubagents: remainingSubs,
+      generatingSessions: nextGen,
+      approvalsBySession: wasActive && !fallbackNext ? {} : nextApprovals,
+      questionsBySession: wasActive && !fallbackNext ? {} : nextQuestions,
+      pendingApprovals: wasActive && !fallbackNext ? [] : flattenBySession(nextActiveId, nextApprovals),
+      pendingQuestions: wasActive && !fallbackNext ? [] : flattenBySession(nextActiveId, nextQuestions),
       backgroundRevision: state.backgroundRevision + 1,
       ...(wasActive && !fallbackNext
         ? {
@@ -432,10 +450,6 @@ export async function runDeleteSession(
             todos: [],
             pendingQueue: [],
             liveStats: null,
-            approvalsBySession: {},
-            questionsBySession: {},
-            pendingApprovals: [],
-            pendingQuestions: [],
           }
         : {}),
     });
@@ -483,10 +497,24 @@ export async function runBatchDeleteSessions(
     const fallbackNext = wasActive
       ? filterSessionsByWorkspace(remaining, state.workspaces, state.activeWorkspaceId)[0] ?? null
       : null;
-    if (wasActive && !fallbackNext) bumpPendingQueueVersion();
+    const nextGen = { ...state.generatingSessions };
+    const nextApprovals = { ...state.approvalsBySession };
+    const nextQuestions = { ...state.questionsBySession };
+    for (const delId of ids) {
+      bumpSessionAllDomains(delId);
+      delete nextGen[delId];
+      delete nextApprovals[delId];
+      delete nextQuestions[delId];
+    }
+    const nextActiveId = wasActive && !fallbackNext ? null : state.activeSessionId;
     set({
       sessions: remaining,
       activeSubagents: remainingSubs,
+      generatingSessions: nextGen,
+      approvalsBySession: wasActive && !fallbackNext ? {} : nextApprovals,
+      questionsBySession: wasActive && !fallbackNext ? {} : nextQuestions,
+      pendingApprovals: wasActive && !fallbackNext ? [] : flattenBySession(nextActiveId, nextApprovals),
+      pendingQuestions: wasActive && !fallbackNext ? [] : flattenBySession(nextActiveId, nextQuestions),
       backgroundRevision: state.backgroundRevision + 1,
       bannerError: null,
       ...(wasActive && !fallbackNext
@@ -502,10 +530,6 @@ export async function runBatchDeleteSessions(
             todos: [],
             pendingQueue: [],
             liveStats: null,
-            approvalsBySession: {},
-            questionsBySession: {},
-            pendingApprovals: [],
-            pendingQuestions: [],
           }
         : {}),
     });

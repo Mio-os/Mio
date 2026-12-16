@@ -15,8 +15,6 @@ import {
   runUnfoldSummary,
 } from "./chatMessageActions";
 import {
-  bumpPendingQueueVersion,
-  getPendingQueueVersion,
   runDeletePending,
   runEnqueueMessage,
   runPromotePending,
@@ -35,6 +33,10 @@ import {
   type LiveReplyOverlay,
 } from "./chatServerEvents";
 import {
+  bumpAllDomains,
+  bumpSessionAllDomains,
+  bumpSessionDomain,
+  captureSessionDomainVersions,
   clearPendingSessionError,
   clearSessionStreamingPatch,
   getLifecycleTick,
@@ -108,7 +110,6 @@ export const useChatStore = create<ChatState>((set, get) => ({
   resetForNodeSwitch() {
     chatEpoch += 1;
     resetStreamLifecycle();
-    bumpPendingQueueVersion();
     useObserverStore.getState().resetAll();
     set({
       workspaces: [],
@@ -185,7 +186,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
 
     const effectiveModel = resolveEffectiveModelId(targetSession, globalConfig, selection.modelId, models);
-    bumpPendingQueueVersion();
+    bumpAllDomains();
     set({
       workspaces, activeWorkspaceId, assistants, sessions,
       activeSubagents: keptSub ? prevState.activeSubagents : [],
@@ -260,10 +261,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
     try {
       const res = await client.requestSessionPermission(sid, mode);
-      set({
-        sessionPermission: res.mode,
-        permissionChallengeId: res.challengeId ?? null,
-      });
+      if (get().activeSessionId === sid) {
+        bumpSessionDomain(sid, "permission");
+        set({ sessionPermission: res.mode, permissionChallengeId: res.challengeId ?? null });
+      }
     } catch (err) {
       set({ bannerError: `切换权限失败：${err instanceof Error ? err.message : String(err)}` });
     }
@@ -274,10 +275,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
     if (!client || !sid || !cid) return;
     try {
       const res = await client.confirmSessionPermission(sid, cid);
-      set({
-        sessionPermission: res.mode,
-        permissionChallengeId: res.challengeId ?? null,
-      });
+      if (get().activeSessionId === sid) {
+        bumpSessionDomain(sid, "permission");
+        set({ sessionPermission: res.mode, permissionChallengeId: res.challengeId ?? null });
+      }
     } catch (err) {
       set({ bannerError: `确认权限失败：${err instanceof Error ? err.message : String(err)}` });
     }
@@ -377,7 +378,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
       client.unwatchSession(prevId).catch(() => {});
     }
     if (!sessionId) {
-      bumpPendingQueueVersion();
+      if (prevId) bumpSessionAllDomains(prevId);
+      bumpAllDomains();
       set({
         activeSessionId: null,
         activeRunId: null,
@@ -411,7 +413,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
       state.selectedModelId,
       state.models,
     );
-    bumpPendingQueueVersion();
+    if (prevId && prevId !== sessionId) bumpSessionAllDomains(prevId);
+    bumpSessionAllDomains(sessionId);
     set({
       activeSessionId: sessionId,
       activeRunId: null,
@@ -419,6 +422,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       selectedModelId: nextModelId,
       loadingTimeline: true,
       bannerError: null,
+      liveReply: state.liveReply?.sessionId === sessionId ? state.liveReply : null,
       liveView: null,
       liveStats: null,
       activeGoal: null,
@@ -441,7 +445,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       }
       const parentForSubs = matchedSub?.parentSessionId || sessionId;
       const snapStartTick = getLifecycleTick();
-      const pendingVersionAtStart = getPendingQueueVersion();
+      const domainVersions = captureSessionDomainVersions(sessionId);
       const [snap, timeline, subs] = await Promise.all([
         client.watchSession(sessionId).catch(() => null),
         client.getTimeline(sessionId),
@@ -456,7 +460,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         ...(snap
           ? applySnapshotPatch(s, sessionId, snap, {
               startedAtTick: snapStartTick,
-              pendingVersionAtStart,
+              domainVersions,
             })
           : {}),
       }));
@@ -473,7 +477,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     runRefreshSubagents(set, get, client, parentSessionId),
 
   startNewChat() {
-    bumpPendingQueueVersion();
+    bumpAllDomains();
     set({
       activeSessionId: null,
       activeRunId: null,
@@ -512,6 +516,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
     try {
       const stopped = await client.stopSession(sid);
       if (!stopped) {
+        bumpSessionDomain(sid, "liveState");
+        bumpSessionDomain(sid, "interactions");
         set((s) => clearSessionStreamingPatch(s, sid));
         if (typeof client.getTimeline === "function") {
           const tl = await client.getTimeline(sid).catch(() => null);
