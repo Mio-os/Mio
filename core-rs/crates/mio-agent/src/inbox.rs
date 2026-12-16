@@ -53,16 +53,49 @@ impl PendingInput {
 /// 单会话待处理队列物理上限（防堆爆，对齐 `docs/specs/agent-limits.md`）。
 pub const MAX_INBOX_ITEMS: usize = 64;
 
+/// 队列实际变更时的非阻塞观察回调（在持锁状态内以变更后快照线性化触发，严禁重入 `SessionInbox` 或执行阻塞操作）。
+type InboxChangeCallback = Arc<dyn Fn(Vec<PendingMessageDto>) + Send + Sync>;
+
 /// 会话级共享收件箱（跨 run 存活，由 `SessionActor` 与在飞 `AgentLoop` 共享）。
-#[derive(Debug, Clone, Default)]
+#[derive(Clone, Default)]
 pub struct SessionInbox {
     inner: Arc<Mutex<VecDeque<PendingInput>>>,
     notify: Arc<Notify>,
+    on_change: Option<InboxChangeCallback>,
+}
+
+impl std::fmt::Debug for SessionInbox {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SessionInbox")
+            .field("inner", &self.inner)
+            .field("has_on_change", &self.on_change.is_some())
+            .finish()
+    }
 }
 
 impl SessionInbox {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// 构造带变更回调的共享收件箱：凡实际修改队列结构的操作，均在 `MutexGuard` 持锁区内
+    /// 以变更后的精确快照线性化触发回调，确保 SSE `pending_queue` 严格保序且不错漏 `AgentLoop` 侧消费。
+    pub fn with_on_change<F>(on_change: F) -> Self
+    where
+        F: Fn(Vec<PendingMessageDto>) + Send + Sync + 'static,
+    {
+        Self {
+            inner: Arc::new(Mutex::new(VecDeque::new())),
+            notify: Arc::new(Notify::new()),
+            on_change: Some(Arc::new(on_change)),
+        }
+    }
+
+    fn emit_change_locked(&self, q: &VecDeque<PendingInput>) {
+        if let Some(cb) = &self.on_change {
+            let snapshot: Vec<PendingMessageDto> = q.iter().map(PendingInput::to_dto).collect();
+            cb(snapshot);
+        }
     }
 
     /// 尝试投递一条立即插话（队列满 64 条时显式拒绝）。
@@ -135,6 +168,7 @@ impl SessionInbox {
             parts,
         };
         q.push_back(item.clone());
+        self.emit_change_locked(&q);
         drop(q);
         self.notify.notify_waiters();
         Ok(item)
@@ -166,6 +200,7 @@ impl SessionInbox {
             }
         }
         q.push_back(item.clone());
+        self.emit_change_locked(&q);
         drop(q);
         self.notify.notify_waiters();
         item
@@ -176,6 +211,7 @@ impl SessionInbox {
         let mut q = self.inner.lock().expect("session inbox lock poisoned");
         if let Some(item) = q.iter_mut().find(|i| i.id == id && i.kind == PendingKind::Turn) {
             item.kind = PendingKind::Steer;
+            self.emit_change_locked(&q);
             drop(q);
             self.notify.notify_waiters();
             return true;
@@ -188,6 +224,7 @@ impl SessionInbox {
         let mut q = self.inner.lock().expect("session inbox lock poisoned");
         if let Some(pos) = q.iter().position(|i| i.id == id) {
             q.remove(pos);
+            self.emit_change_locked(&q);
             return true;
         }
         false
@@ -197,7 +234,11 @@ impl SessionInbox {
     pub fn take_by_id(&self, id: &str) -> Option<PendingInput> {
         let mut q = self.inner.lock().expect("session inbox lock poisoned");
         let pos = q.iter().position(|i| i.id == id)?;
-        q.remove(pos)
+        let item = q.remove(pos);
+        if item.is_some() {
+            self.emit_change_locked(&q);
+        }
+        item
     }
 
     /// 两段式领取（读半段）：读取全部待注入的 `Steer`（不移除，待落库成功后由 `confirm_steers` 确认）。
@@ -215,20 +256,26 @@ impl SessionInbox {
             return;
         }
         let mut q = self.inner.lock().expect("session inbox lock poisoned");
+        let before = q.len();
         q.retain(|entry| !items.iter().any(|c| c.id == entry.id));
+        if q.len() < before {
+            self.emit_change_locked(&q);
+        }
     }
 
     /// 回合结束后取出下一条待发输入（`Steer` → `Turn` → `Receipt`，保持 FIFO）。
     pub fn take_next_turn(&self) -> Option<PendingInput> {
         let mut q = self.inner.lock().expect("session inbox lock poisoned");
-        if let Some(pos) = q.iter().position(|i| i.kind == PendingKind::Steer) {
-            return q.remove(pos);
+        let pos = q
+            .iter()
+            .position(|i| i.kind == PendingKind::Steer)
+            .or_else(|| q.iter().position(|i| i.kind == PendingKind::Turn))
+            .or_else(|| q.iter().position(|i| i.kind == PendingKind::Receipt))?;
+        let item = q.remove(pos);
+        if item.is_some() {
+            self.emit_change_locked(&q);
         }
-        if let Some(pos) = q.iter().position(|i| i.kind == PendingKind::Turn) {
-            return q.remove(pos);
-        }
-        let pos = q.iter().position(|i| i.kind == PendingKind::Receipt)?;
-        q.remove(pos)
+        item
     }
 
     pub fn has_steer(&self) -> bool {
@@ -252,6 +299,9 @@ impl SessionInbox {
             }
         }
         *q = keep;
+        if !claimed.is_empty() {
+            self.emit_change_locked(&q);
+        }
         claimed
     }
 
@@ -378,4 +428,151 @@ fn strip_file_uri(raw: &str) -> String {
         return rest.to_string();
     }
     raw.to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn text_part(s: &str) -> Vec<ChatMessagePart> {
+        vec![ChatMessagePart::Text {
+            content: s.to_string(),
+        }]
+    }
+
+    type SnapshotEntry = (String, String, String);
+
+    #[test]
+    fn on_change_emits_exact_post_mutation_snapshots_for_every_mutating_op() {
+        let log: Arc<Mutex<Vec<Vec<SnapshotEntry>>>> = Arc::new(Mutex::new(Vec::new()));
+        let log_cb = log.clone();
+        let inbox = SessionInbox::with_on_change(move |items| {
+            let entry = items
+                .into_iter()
+                .map(|d| (d.id, d.kind, d.preview))
+                .collect();
+            log_cb.lock().expect("log lock").push(entry);
+        });
+
+        let t1 = inbox.try_offer_turn(text_part("turn-1"), "user").unwrap();
+        let s1 = inbox.try_offer_steer(text_part("steer-1"), "user").unwrap();
+        let r1 = inbox.offer_receipt("rc-1".into(), text_part("receipt-1"), "external");
+        assert!(inbox.promote(&t1.id));
+        let peeked = inbox.peek_steers();
+        assert_eq!(peeked.len(), 2);
+        // peek_steers 只读，不得触发回调
+        assert_eq!(log.lock().unwrap().len(), 4);
+
+        // confirm_steers 精确移除已确认项并触发回调
+        inbox.confirm_steers(std::slice::from_ref(&s1));
+        // claim_receipts 认领匹配回执并触发回调
+        let wanted: HashSet<String> = [r1.id.clone()].into_iter().collect();
+        let claimed = inbox.claim_receipts(&wanted);
+        assert_eq!(claimed.len(), 1);
+
+        let t2 = inbox.offer_turn(text_part("turn-2"), "user");
+        let t3 = inbox.offer_turn(text_part("turn-3"), "user");
+        let taken = inbox.take_by_id(&t2.id).expect("take_by_id should find t2");
+        assert_eq!(taken.id, t2.id);
+        assert!(inbox.remove(&t3.id));
+
+        // 仅剩已升档的 t1（STEER），take_next_turn 取出后队列变空
+        let next = inbox.take_next_turn().expect("take_next_turn should yield t1");
+        assert_eq!(next.id, t1.id);
+
+        let events = log.lock().unwrap();
+        assert_eq!(events.len(), 11, "11 次真实变更应精确对应 11 次回调");
+        assert_eq!(events[0], vec![(t1.id.clone(), "TURN".into(), "turn-1".into())]);
+        assert_eq!(
+            events[1],
+            vec![
+                (t1.id.clone(), "TURN".into(), "turn-1".into()),
+                (s1.id.clone(), "STEER".into(), "steer-1".into()),
+            ]
+        );
+        assert_eq!(events[2].len(), 3);
+        // promote 后 t1 变为 STEER
+        assert_eq!(events[3][0], (t1.id.clone(), "STEER".into(), "turn-1".into()));
+        // confirm_steers([s1]) 后剩余 t1 与 r1
+        assert_eq!(
+            events[4],
+            vec![
+                (t1.id.clone(), "STEER".into(), "turn-1".into()),
+                (r1.id.clone(), "RECEIPT".into(), "receipt-1".into()),
+            ]
+        );
+        // claim_receipts([r1]) 后仅剩 t1
+        assert_eq!(events[5], vec![(t1.id.clone(), "STEER".into(), "turn-1".into())]);
+        // offer_turn(t2), offer_turn(t3), take_by_id(t2), remove(t3)
+        assert_eq!(events[6].len(), 2);
+        assert_eq!(events[7].len(), 3);
+        assert_eq!(
+            events[8],
+            vec![
+                (t1.id.clone(), "STEER".into(), "turn-1".into()),
+                (t3.id.clone(), "TURN".into(), "turn-3".into()),
+            ]
+        );
+        assert_eq!(events[9], vec![(t1.id.clone(), "STEER".into(), "turn-1".into())]);
+        // take_next_turn 消费完毕后回调精确收到空快照 []
+        assert!(events[10].is_empty());
+    }
+
+    #[test]
+    fn on_change_skips_all_no_op_calls_and_overflow_rejections() {
+        let count = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count_cb = count.clone();
+        let inbox = SessionInbox::with_on_change(move |_| {
+            count_cb.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        });
+
+        // 空队列上的所有无副作用操作均不得触发回调
+        assert!(!inbox.promote("missing"));
+        assert!(!inbox.remove("missing"));
+        assert!(inbox.take_by_id("missing").is_none());
+        assert!(inbox.take_next_turn().is_none());
+        inbox.confirm_steers(&[]);
+        assert!(inbox.claim_receipts(&HashSet::new()).is_empty());
+        let missing_set: HashSet<String> = ["rc-missing".into()].into_iter().collect();
+        assert!(inbox.claim_receipts(&missing_set).is_empty());
+        assert_eq!(count.load(std::sync::atomic::Ordering::SeqCst), 0);
+
+        let steer = inbox.try_offer_steer(text_part("s1"), "user").unwrap();
+        let receipt = inbox.offer_receipt("rc-1".into(), text_part("r1"), "external");
+        assert_eq!(count.load(std::sync::atomic::Ordering::SeqCst), 2);
+
+        // 反例：promote 作用于 Steer / Receipt / 不存在 ID 均无变化，零回调
+        assert!(!inbox.promote(&steer.id));
+        assert!(!inbox.promote(&receipt.id));
+        assert!(!inbox.promote("nope"));
+        // 反例：remove / take_by_id 不存在 ID，零回调
+        assert!(!inbox.remove("nope"));
+        assert!(inbox.take_by_id("nope").is_none());
+        // 反例：claim_receipts 传不存在 ID 或传 Steer ID，零回调
+        let non_receipt: HashSet<String> = [steer.id.clone(), "rc-other".into()].into_iter().collect();
+        assert!(inbox.claim_receipts(&non_receipt).is_empty());
+        assert_eq!(count.load(std::sync::atomic::Ordering::SeqCst), 2);
+
+        // 确认移除 steer（+1 次回调），随后重复 confirm_steers 同一对象应零回调
+        inbox.confirm_steers(std::slice::from_ref(&steer));
+        assert_eq!(count.load(std::sync::atomic::Ordering::SeqCst), 3);
+        inbox.confirm_steers(std::slice::from_ref(&steer));
+        assert_eq!(count.load(std::sync::atomic::Ordering::SeqCst), 3);
+
+        // 填满到 MAX_INBOX_ITEMS（当前已有 1 条 receipt，再加 63 条 turn）
+        for i in 0..(MAX_INBOX_ITEMS - 1) {
+            assert!(inbox.try_offer_turn(text_part(&format!("t-{i}")), "user").is_ok());
+        }
+        let full_count = count.load(std::sync::atomic::Ordering::SeqCst);
+        assert_eq!(full_count, 3 + (MAX_INBOX_ITEMS - 1));
+
+        // 反例：队列满 64 条时 try_offer_turn / try_offer_steer 被拒绝，零回调
+        assert!(inbox.try_offer_turn(text_part("overflow-turn"), "user").is_err());
+        assert!(inbox.try_offer_steer(text_part("overflow-steer"), "user").is_err());
+        assert_eq!(
+            count.load(std::sync::atomic::Ordering::SeqCst),
+            full_count,
+            "满队拒收不得触发伪变更回调"
+        );
+    }
 }

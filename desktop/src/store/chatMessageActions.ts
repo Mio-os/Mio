@@ -2,7 +2,14 @@ import type { StoreApi } from "zustand";
 import type { MioBackendClient } from "@/api/mioClient";
 import type { ChatMessage, ChatMessagePart } from "@/api/types";
 import { filterSessionsByWorkspace, resolveEffectiveModelId } from "./chatModelHelpers";
+import { bumpPendingQueueVersion, getPendingQueueVersion } from "./chatPendingActions";
 import { applySnapshotPatch, makeClientId, type ChatState } from "./chatServerEvents";
+export {
+  runDeletePending,
+  runEnqueueMessage,
+  runPromotePending,
+  runStopAndSendPending,
+} from "./chatPendingActions";
 import {
   consumePendingSessionError,
   getLifecycleTick,
@@ -149,89 +156,6 @@ export async function runUnfoldSummary(
   }
 }
 
-/** 运行中排队插话（Steer / Pending Queue）。 */
-export async function runEnqueueMessage(
-  set: SetState,
-  get: GetState,
-  client: MioBackendClient | null,
-  parts: ChatMessagePart[],
-): Promise<boolean> {
-  const sid = get().activeSessionId;
-  if (!client || !sid || parts.length === 0) return false;
-  try {
-    const ok = await client.enqueueMessage(sid, parts);
-    const pending = await client.listPendingMessages(sid).catch(() => get().pendingQueue);
-    if (get().activeSessionId === sid) {
-      set({ pendingQueue: pending, bannerError: null });
-    }
-    return ok;
-  } catch (err) {
-    set({ bannerError: `排队发送失败：${err instanceof Error ? err.message : String(err)}` });
-    return false;
-  }
-}
-
-/** 立刻中断当前生成并发送队列中的指定消息。 */
-export async function runStopAndSendPending(
-  set: SetState,
-  get: GetState,
-  client: MioBackendClient | null,
-  pendingId: string,
-): Promise<void> {
-  const { activeSessionId: sid, activeRunId } = get();
-  if (!client || !sid) return;
-  try {
-    await client.stopAndSendPending(sid, activeRunId ?? "", pendingId);
-    const pending = await client.listPendingMessages(sid).catch(() => []);
-    if (get().activeSessionId === sid) {
-      set({ pendingQueue: pending, bannerError: null });
-    }
-  } catch (err) {
-    set({ bannerError: `插队直发失败：${err instanceof Error ? err.message : String(err)}` });
-  }
-}
-
-/** 将排队消息提升至队首优先发送。 */
-export async function runPromotePending(
-  set: SetState,
-  get: GetState,
-  client: MioBackendClient | null,
-  pendingId: string,
-): Promise<void> {
-  const sid = get().activeSessionId;
-  if (!client || !sid) return;
-  try {
-    await client.promotePending(sid, pendingId);
-    const pending = await client.listPendingMessages(sid).catch(() => get().pendingQueue);
-    if (get().activeSessionId === sid) {
-      set({ pendingQueue: pending });
-    }
-  } catch (err) {
-    set({ bannerError: `置顶排队消息失败：${err instanceof Error ? err.message : String(err)}` });
-  }
-}
-
-/** 移除排队中的指定消息。 */
-export async function runDeletePending(
-  set: SetState,
-  get: GetState,
-  client: MioBackendClient | null,
-  pendingId: string,
-): Promise<void> {
-  const sid = get().activeSessionId;
-  if (!client || !sid) return;
-  const prev = get().pendingQueue;
-  set({ pendingQueue: prev.filter((item) => item.id !== pendingId) });
-  try {
-    await client.deletePending(sid, pendingId);
-  } catch (err) {
-    set({
-      pendingQueue: prev,
-      bannerError: `取消排队消息失败：${err instanceof Error ? err.message : String(err)}`,
-    });
-  }
-}
-
 /** 发送用户消息（支持文本 + 图片/文档多模态分片），并在需要时自动同步选中模型与懒建会话。 */
 export async function runSendMessage(
   set: SetState,
@@ -364,6 +288,7 @@ export async function runSendMessage(
       const expectedUserMsgId = `user_${requestId}`;
       const shouldFetchInitialTimeline =
         !activeSid || alreadyTerminated || get().messages.some((m) => m.id.startsWith("optimistic-"));
+      const pendingVersionAtStart = getPendingQueueVersion();
       const [snap, sessions, initialTl] = await Promise.all([
         client.watchSession(targetSid).catch(() => null),
         client.listSessions().catch(() => null),
@@ -375,7 +300,12 @@ export async function runSendMessage(
       set((s) => {
         const patch: Partial<ChatState> = {
           ...(sessions ? { sessions } : {}),
-          ...(snap ? applySnapshotPatch(s, targetSid, snap, { startedAtTick: sendStartTick }) : {}),
+          ...(snap
+            ? applySnapshotPatch(s, targetSid, snap, {
+                startedAtTick: sendStartTick,
+                pendingVersionAtStart,
+              })
+            : {}),
           ...(lateErr && !s.bannerError ? { bannerError: lateErr } : {}),
         };
         if (initialTl && s.activeSessionId === targetSid) {
@@ -484,6 +414,7 @@ export async function runDeleteSession(
       ? filterSessionsByWorkspace(remaining, state.workspaces, state.activeWorkspaceId)
       : [];
     const fallbackNext = nextScoped[0] ?? null;
+    if (wasActive && !fallbackNext) bumpPendingQueueVersion();
     set({
       sessions: remaining,
       activeSubagents: remainingSubs,
@@ -552,6 +483,7 @@ export async function runBatchDeleteSessions(
     const fallbackNext = wasActive
       ? filterSessionsByWorkspace(remaining, state.workspaces, state.activeWorkspaceId)[0] ?? null
       : null;
+    if (wasActive && !fallbackNext) bumpPendingQueueVersion();
     set({
       sessions: remaining,
       activeSubagents: remainingSubs,
