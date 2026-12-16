@@ -317,8 +317,10 @@ impl WebSearchStore {
             return Err(format!("DeepSeek 返回异常状态：{}", resp.status()));
         }
         let body: Value = resp.json().await.map_err(|e| e.to_string())?;
-        if let Some(err) = body.get("error").filter(|v| !v.is_null()) {
-            return Err(format!("DeepSeek 搜索接口报错：{err}"));
+        if body.get("error").is_some_and(|v| !v.is_null()) {
+            let detail = mio_llm::extract_error_detail(&body.to_string())
+                .unwrap_or_else(|| "上游服务返回错误".to_string());
+            return Err(format!("DeepSeek 搜索接口报错：{detail}"));
         }
         Ok(parse_hits(
             body.get("results").or_else(|| body.get("data")),

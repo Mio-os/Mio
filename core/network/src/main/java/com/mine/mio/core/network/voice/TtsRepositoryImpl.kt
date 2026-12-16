@@ -150,18 +150,27 @@ private fun ttsIoFailure(protocol: VoiceProtocol, cause: IOException): IOExcepti
 }
 
 private fun ttsHttpFailure(protocol: VoiceProtocol, response: Response): String {
-    val detail = if (protocol == VoiceProtocol.Qwen || protocol == VoiceProtocol.Gemini) "" else response.peekBody(1500).string().take(400)
+    val rawBody = if (protocol == VoiceProtocol.Qwen || protocol == VoiceProtocol.Gemini) {
+        ""
+    } else {
+        runCatching { response.peekBody(64L * 1024L).string() }.getOrDefault("")
+    }
     if (protocol == VoiceProtocol.Gemini && response.code in listOf(400, 404)) {
         return "Gemini TTS HTTP ${response.code}，请检查模型与音色；云端音色可重新获取后选用"
     }
     val message = if (protocol == VoiceProtocol.DeepSeek) when (response.code) {
-        400 -> if ("Content Exists Risk" in detail) "文本未通过内容审核" else "没有可朗读的文本或请求参数无效"
+        400 -> if ("Content Exists Risk" in rawBody) "文本未通过内容审核" else "没有可朗读的文本或请求参数无效"
         429 -> "语音合成并发已达上限"
         503 -> "语音合成服务繁忙"
         504 -> "语音合成超时"
         else -> HttpFailure.message(response.code)
     } else HttpFailure.message(response.code)
-    return "${protocol.label}：$message" + if (detail.isBlank()) "" else "｜$detail"
+    val detail = if (protocol == VoiceProtocol.Qwen || protocol == VoiceProtocol.Gemini) {
+        null
+    } else {
+        HttpFailure.extractErrorDetail(rawBody)
+    }
+    return "${protocol.label}：$message" + if (detail.isNullOrBlank()) "" else "｜$detail"
 }
 
 // OpenAI 兼容 /audio/speech 请求体：只发四键（最小请求 = 最大兼容）；voice 为空不写键

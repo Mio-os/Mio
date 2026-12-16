@@ -15,6 +15,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import com.mine.mio.core.network.comfy.ComfyPhase
+import com.mine.mio.core.network.transport.HttpFailure
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
@@ -57,9 +58,9 @@ internal fun extractVideoErrorDetail(body: String): String {
         }
         val plainError = json.string("error").orEmpty().trim()
         if (plainError.isNotEmpty()) return plainError.take(MaxVideoErrorLength)
+        return ""
     }
-    if (trimmed.startsWith("<")) return ""
-    return trimmed.replace(Regex("\\s+"), " ").take(MaxVideoErrorLength)
+    return HttpFailure.extractErrorDetail(trimmed).orEmpty()
 }
 
 private const val MaxVideoErrorLength = 240
@@ -117,9 +118,11 @@ class VideoNetworkGateway(base: OkHttpClient, private val comfy: com.mine.mio.co
     }
 
     private fun json(request: Request): JsonObject = client.newCall(request).execute().use { response ->
-        val text = response.body.string()
-        if (!response.isSuccessful) throw VideoHttpFailure(response.code, extractVideoErrorDetail(text))
-        Json.parseToJsonElement(text).jsonObject
+        if (!response.isSuccessful) {
+            val errBody = runCatching { response.peekBody(64L * 1024L).string() }.getOrDefault("")
+            throw VideoHttpFailure(response.code, extractVideoErrorDetail(errBody))
+        }
+        Json.parseToJsonElement(response.body.string()).jsonObject
     }
 
     override suspend fun download(url: String, destination: File): Unit = withContext(Dispatchers.IO) {
