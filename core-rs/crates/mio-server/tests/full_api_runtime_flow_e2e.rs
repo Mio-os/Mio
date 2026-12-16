@@ -260,12 +260,19 @@ async fn full_api_runtime_observability_and_automations_on_fresh_db() {
         !last_req.contains("FUTURE_SECRET_TOKEN"),
         "regenerate of turn 1 must NOT leak turn 2 into LLM prompt: {last_req}"
     );
+    // 单轨 Agent 语义：重生成第一轮助手消息后，旧助手消息与第二轮下游消息均已截断，仅保留 [u1, regen-1] 且零分支
+    let (_, tl_after_regen) = srv.get(&format!("/api/v1/sessions/{sid}/messages")).await;
+    let regen_msgs = tl_after_regen["messages"].as_array().unwrap();
+    assert_eq!(regen_msgs.len(), 2);
+    assert_eq!(regen_msgs[1]["id"], "regen-1");
+    assert_eq!(tl_after_regen["versions"]["regen-1"].as_array().unwrap().len(), 1);
+    let live_assistant_id = "regen-1".to_string();
 
     // 回归校验：regenerate 传入不存在或跨会话 messageId 必须返回 null（不启动幽灵 run）
     let (st, bad_regen) = srv
         .post(
             &format!("/api/v1/sessions/{other_sid}/regenerate"),
-            json!({ "messageId": first_assistant_id }),
+            json!({ "messageId": live_assistant_id }),
         )
         .await;
     assert_eq!(st, StatusCode::OK);
@@ -275,44 +282,45 @@ async fn full_api_runtime_observability_and_automations_on_fresh_db() {
     let (st, _) = srv
         .post(
             &format!("/api/v1/sessions/{other_sid}/edit"),
-            json!({ "messageId": first_assistant_id, "text": "hijack" }),
+            json!({ "messageId": live_assistant_id, "text": "hijack" }),
         )
         .await;
     assert_eq!(st, StatusCode::NOT_FOUND);
     let (st, _) = srv
         .post(
             &format!("/api/v1/sessions/{other_sid}/select-version"),
-            json!({ "versionId": first_assistant_id }),
+            json!({ "versionId": live_assistant_id }),
         )
         .await;
     assert_eq!(st, StatusCode::NOT_FOUND);
     let (st, _) = srv
         .post(
             &format!("/api/v1/sessions/{other_sid}/delete-message"),
-            json!({ "messageId": first_assistant_id }),
+            json!({ "messageId": live_assistant_id }),
         )
         .await;
     assert_eq!(st, StatusCode::NOT_FOUND);
 
-    // 合法本会话 edit / select-version / delete-message + compress
+    // 合法本会话原地 edit / 锁定态 select-version 返回 ok=false / delete-message + compress
     let (st, _) = srv
         .post(
             &format!("/api/v1/sessions/{sid}/edit"),
-            json!({ "messageId": first_assistant_id, "text": "Edited assistant v2" }),
+            json!({ "messageId": live_assistant_id, "text": "Edited assistant in-place" }),
         )
         .await;
     assert_eq!(st, StatusCode::OK);
-    let (st, _) = srv
+    let (st, sel_locked) = srv
         .post(
             &format!("/api/v1/sessions/{sid}/select-version"),
-            json!({ "versionId": first_assistant_id }),
+            json!({ "versionId": live_assistant_id }),
         )
         .await;
     assert_eq!(st, StatusCode::OK);
+    assert_eq!(sel_locked["ok"], false);
     let (st, _) = srv
         .post(
             &format!("/api/v1/sessions/{sid}/delete-message"),
-            json!({ "messageId": first_assistant_id }),
+            json!({ "messageId": live_assistant_id }),
         )
         .await;
     assert_eq!(st, StatusCode::OK);

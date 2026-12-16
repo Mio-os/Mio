@@ -1,6 +1,6 @@
 use crate::blob_store::MessagePartBlobStore;
 use crate::entities::now_ms;
-use crate::messages::{load_row_by_id, row_to_domain, MessageRow};
+use crate::messages::{has_user_message, load_row_by_id, row_to_domain, MessageRow};
 use crate::DbError;
 use mio_model::{message_source, ChatMessage, ChatMessagePart, ChatRole};
 use rusqlite::{params, Connection, OptionalExtension};
@@ -17,6 +17,11 @@ pub fn append_user(
     blob_store: Option<&MessagePartBlobStore>,
 ) -> Result<ChatMessage, DbError> {
     let tx = conn.unchecked_transaction()?;
+    // 发出用户消息即正式进入对话：自动清理所有未选中的开场白草稿及历史未选中遗留版本，锁死单轨时间线。
+    tx.execute(
+        "DELETE FROM message WHERE session_id = ?1 AND is_selected = 0",
+        params![session_id],
+    )?;
     let existing = load_row_by_id(&tx, id)?;
     let slot_id = existing
         .as_ref()
@@ -94,6 +99,11 @@ pub fn append_assistant(
     blob_store: Option<&MessagePartBlobStore>,
 ) -> Result<ChatMessage, DbError> {
     let tx = conn.unchecked_transaction()?;
+    // 发出用户消息即正式进入对话：自动清理所有未选中的开场白草稿及历史未选中遗留版本，锁死单轨时间线。
+    tx.execute(
+        "DELETE FROM message WHERE session_id = ?1 AND is_selected = 0",
+        params![session_id],
+    )?;
     let existing = load_row_by_id(&tx, id)?;
     let slot_id = existing
         .as_ref()
@@ -168,27 +178,31 @@ pub fn save_assistant_reply(
     blob_store: Option<&MessagePartBlobStore>,
 ) -> Result<(ChatMessage, Vec<String>), DbError> {
     let tx = conn.unchecked_transaction()?;
+    // 发出用户消息即正式进入对话：自动清理所有未选中的开场白草稿及历史未选中遗留版本，锁死单轨时间线。
+    tx.execute(
+        "DELETE FROM message WHERE session_id = ?1 AND is_selected = 0",
+        params![session_id],
+    )?;
     let existing = load_row_by_id(&tx, id)?;
 
     let (slot_id, slot_order, version_index) = if let Some(ref ex) = existing {
         (ex.slot_id.clone(), ex.slot_order, ex.version_index)
     } else if let Some(target_slot) = target_slot_id {
-        // SQLite 对空结果集执行 SELECT MIN(...), MAX(...) 恒返回 1 行 (NULL, NULL)，必须用 Option 解包防 InvalidColumnType 崩溃
-        let (min_order, max_ver): (Option<i64>, Option<i32>) = tx.query_row(
-            "SELECT MIN(slot_order), MAX(version_index) FROM message WHERE slot_id = ?1",
+        // 单轨 Agent 语义：复用目标槽位时直接覆盖清旧版，绝不再制造多版本分支残骸。
+        let min_order: Option<i64> = tx.query_row(
+            "SELECT MIN(slot_order) FROM message WHERE slot_id = ?1",
             params![target_slot],
-            |r| Ok((r.get(0)?, r.get(1)?)),
+            |r| r.get(0),
         )?;
-        match (min_order, max_ver) {
-            (Some(order), Some(max_ver)) => {
-                tx.execute(
-                    "UPDATE message SET is_selected = 0 WHERE slot_id = ?1",
-                    params![target_slot],
-                )?;
-                (target_slot.to_string(), order, max_ver + 1)
-            }
-            _ => (target_slot.to_string(), next_slot_order(&tx, session_id)?, 0),
-        }
+        tx.execute(
+            "DELETE FROM message WHERE slot_id = ?1 AND id != ?2",
+            params![target_slot, id],
+        )?;
+        let order = match min_order {
+            Some(o) => o,
+            None => next_slot_order(&tx, session_id)?,
+        };
+        (target_slot.to_string(), order, 0)
     } else {
         (id.to_string(), next_slot_order(&tx, session_id)?, 0)
     };
@@ -258,6 +272,10 @@ pub fn select_version(conn: &Connection, message_id: &str) -> Result<bool, DbErr
     let Some(row) = load_row_by_id(conn, message_id)? else {
         return Ok(false);
     };
+    // 仅允许在发出首条用户消息前切换开场白；一旦会话存在用户消息，立即拒绝切分支。
+    if has_user_message(conn, &row.session_id)? {
+        return Ok(false);
+    }
     let tx = conn.unchecked_transaction()?;
     tx.execute(
         "UPDATE message SET is_selected = 0 WHERE slot_id = ?1",
@@ -275,6 +293,7 @@ pub fn select_version(conn: &Connection, message_id: &str) -> Result<bool, DbErr
     Ok(true)
 }
 
+/// 原地更新消息内容（不创建多版本分支，清除旧统计并回收同槽历史未选中版本）。
 pub fn edit_message(
     conn: &Connection,
     message_id: &str,
@@ -285,62 +304,45 @@ pub fn edit_message(
         return Ok(None);
     };
     let tx = conn.unchecked_transaction()?;
-    let max_version: i32 = tx
-        .query_row(
-            "SELECT COALESCE(MAX(version_index), -1) FROM message WHERE slot_id = ?1",
-            params![row.slot_id],
-            |r| r.get(0),
-        )?;
-    let next_version = max_version + 1;
-    let new_id = uuid::Uuid::new_v4().to_string();
     let now = now_ms();
     let preview = ChatMessagePart::preview_text(parts);
+    if has_user_message(&tx, &row.session_id)? {
+        tx.execute(
+            "DELETE FROM message WHERE slot_id = ?1 AND id != ?2",
+            params![row.slot_id, row.id],
+        )?;
+    }
     tx.execute(
-        "UPDATE message SET is_selected = 0 WHERE slot_id = ?1",
-        params![row.slot_id],
+        "UPDATE message
+         SET preview = ?1, is_selected = 1, receipt_placement = NULL, stats_json = ''
+         WHERE id = ?2",
+        params![preview, row.id],
     )?;
-    tx.execute(
-        "INSERT INTO message (id, session_id, role, slot_id, slot_order, version_index, is_selected,
-                              preview, source, receipt_placement, model_id, created_at, finished_at, stats_json)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1, ?7, ?8, NULL, ?9, ?10, NULL, '')",
-        params![
-            new_id,
-            row.session_id,
-            row.role,
-            row.slot_id,
-            row.slot_order,
-            next_version,
-            preview,
-            row.source,
-            row.model_id,
-            now,
-        ],
-    )?;
-    persist_parts(&tx, &new_id, parts, blob_store)?;
+    persist_parts(&tx, &row.id, parts, blob_store)?;
     tx.execute(
         "UPDATE session SET updated_at = ?1 WHERE id = ?2",
         params![now, row.session_id],
     )?;
     tx.commit()?;
-    let created = MessageRow {
-        id: new_id.clone(),
+    let updated = MessageRow {
+        id: row.id.clone(),
         session_id: row.session_id,
         role: row.role,
         slot_id: row.slot_id,
         slot_order: row.slot_order,
-        version_index: next_version,
+        version_index: row.version_index,
         is_selected: true,
         preview,
         source: row.source,
         receipt_placement: None,
         model_id: row.model_id,
-        created_at: now,
-        finished_at: None,
+        created_at: row.created_at,
+        finished_at: row.finished_at,
         stats_json: String::new(),
     };
     let mut map = HashMap::new();
-    map.insert(new_id, parts.to_vec());
-    Ok(Some(row_to_domain(created, &map)))
+    map.insert(row.id, parts.to_vec());
+    Ok(Some(row_to_domain(updated, &map)))
 }
 
 pub fn delete_message(conn: &Connection, message_id: &str) -> Result<(), DbError> {
@@ -379,6 +381,24 @@ pub fn reset_after(conn: &Connection, message_id: &str) -> Result<(), DbError> {
     let tx = conn.unchecked_transaction()?;
     tx.execute(
         "DELETE FROM message WHERE session_id = ?1 AND slot_order > ?2",
+        params![row.session_id, row.slot_order],
+    )?;
+    tx.execute(
+        "UPDATE session SET updated_at = ?1 WHERE id = ?2",
+        params![now_ms(), row.session_id],
+    )?;
+    tx.commit()?;
+    Ok(())
+}
+
+/// 截断包含 `message_id` 本身及之后全部槽位（用于单轨重生成助手回复，避免残留旧回复或孤儿下文）。
+pub fn reset_from(conn: &Connection, message_id: &str) -> Result<(), DbError> {
+    let Some(row) = load_row_by_id(conn, message_id)? else {
+        return Ok(());
+    };
+    let tx = conn.unchecked_transaction()?;
+    tx.execute(
+        "DELETE FROM message WHERE session_id = ?1 AND slot_order >= ?2",
         params![row.session_id, row.slot_order],
     )?;
     tx.execute(

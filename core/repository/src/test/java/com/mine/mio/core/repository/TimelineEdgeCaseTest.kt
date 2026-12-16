@@ -52,12 +52,12 @@ class TimelineEdgeCaseTest {
     }
 
     @Test
-    fun `版本图_每个id映射全槽且按下标升序`() {
+    fun `版本图_开场白未发用户消息前每个id映射全槽且按下标升序`() {
         val rows = listOf(
-            testMsg("a", slotId = "g", slotOrder = 10_000L, version = 2, createdAt = 1),
-            testMsg("b", slotId = "g", slotOrder = 10_000L, version = 0, createdAt = 2),
-            testMsg("c", slotId = "g", slotOrder = 10_000L, version = 1, createdAt = 3),
-            testMsg("z", slotId = "z", slotOrder = 20_000L, createdAt = 4),
+            testMsg("a", slotId = "g", slotOrder = 10_000L, version = 2, createdAt = 1, role = "Assistant"),
+            testMsg("b", slotId = "g", slotOrder = 10_000L, version = 0, createdAt = 2, role = "Assistant"),
+            testMsg("c", slotId = "g", slotOrder = 10_000L, version = 1, createdAt = 3, role = "Assistant"),
+            testMsg("z", slotId = "z", slotOrder = 20_000L, createdAt = 4, role = "Assistant"),
         )
         val expected = listOf("b", "c", "a")
         assertEquals(
@@ -67,13 +67,20 @@ class TimelineEdgeCaseTest {
     }
 
     @Test
-    fun `版本图_下标平局保持行序`() {
-        val rows = listOf(
-            testMsg("p", slotId = "g", slotOrder = 10_000L, version = 0, createdAt = 1),
-            testMsg("q", slotId = "g", slotOrder = 10_000L, version = 0, createdAt = 2),
+    fun `版本图_开场白下标平局保持行序且出现用户消息后全槽锁死单元素`() {
+        val greetingRows = listOf(
+            testMsg("p", slotId = "g", slotOrder = 10_000L, version = 0, createdAt = 1, role = "Assistant"),
+            testMsg("q", slotId = "g", slotOrder = 10_000L, version = 0, createdAt = 2, role = "Assistant"),
         )
         val expected = listOf("p", "q")
-        assertEquals(mapOf("p" to expected, "q" to expected), buildVersions(rows))
+        assertEquals(mapOf("p" to expected, "q" to expected), buildVersions(greetingRows))
+
+        // 反例：一旦存在 User 消息，旧多版本槽位也强制收口为单元素 [rep.id]
+        val lockedRows = greetingRows + testMsg("u1", slotId = "u1", slotOrder = 20_000L, createdAt = 3, role = "User")
+        assertEquals(
+            mapOf("p" to listOf("p"), "q" to listOf("p"), "u1" to listOf("u1")),
+            buildVersions(lockedRows),
+        )
     }
 
     @Test

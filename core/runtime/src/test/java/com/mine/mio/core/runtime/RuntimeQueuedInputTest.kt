@@ -120,15 +120,16 @@ class RuntimeQueuedInputTest {
         assertFalse(f.commands.busy("s"))
         val firstUserId = f.messages.rows.single { it.role == ChatRole.User }.id
 
-        // 编辑用户消息：只建新分支，不自动发送
+        // 编辑用户消息：原地更新正文，不自动发送、不派生分支
         f.commands.edit("s", firstUserId, "修改后消息")
         testScheduler.runCurrent()
         assertTrue(f.commands.held("s"))
         assertFalse(f.commands.busy("s"))
         assertEquals(1, f.stream.calls)
         val editedUser = f.messages.rows.single { it.role == ChatRole.User }
+        assertEquals(firstUserId, editedUser.id)
         assertEquals(parts("修改后消息"), editedUser.parts)
-        assertEquals(1, editedUser.versionIndex)
+        assertEquals(0, editedUser.versionIndex)
 
         // 手动点重试：解除停止态并立即发送
         val retryRun = f.commands.regenerate("s", editedUser.id, "retry-after-stop")

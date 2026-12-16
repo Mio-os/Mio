@@ -16,7 +16,7 @@
 | **工作区、工作环境与 OS 沙箱** | [workspace-and-workenv.md](architecture/workspace-and-workenv.md) | ✅ Rust 全平台 OS 沙箱、PRoot `rootfs/`、`HostFsBackend`、特权文件桥与 Shadow-Git 已落地（JVM 未接线 `sandboxMode` 与 Shadow-Git） |
 | **LLM 协议、多模态与语音** | [llm-and-multimodal.md](architecture/llm-and-multimodal.md) | ✅ 4 大 LLM 线协议、180s/5× 重试、6/10→4 视觉窗口、Rust ComfyUI Canvas 图编译与原生搜索 `SearchUpdate`、6 ASR / 11 TTS 已落地 |
 | **提示词、宏正则与上下文漏斗** | [prompt-and-context-engine.md](architecture/prompt-and-context-engine.md) | ✅ 单轨预设装配（免对 `chatHistory` 求值宏）+ 双核统一 `162K` 软顶/`128K` 兜底 + 零成本 L2 观察遮蔽与按会话 L3 熔断已落地 |
-| **会话模型、SSE 与可观测性** | [session-timeline-and-events.md](architecture/session-timeline-and-events.md) | ✅ 线性槽位版本 + Blob 外置 + 单连接 SSE（心跳不篡改 `Last-Event-ID`）/32 作用域 + 6 类磁盘 Sidecar 级联清理 + `spawn_blocking` 可观测/FlowHub/`mio_eval` 已落地 |
+| **会话模型、SSE 与可观测性** | [session-timeline-and-events.md](architecture/session-timeline-and-events.md) | ✅ 单轨 Agent 时间线（开场白发消息前可切、发消息即锁死清废稿，重试双端截断下游、编辑原地更新）+ Blob 外置 + 单连接 SSE/32 作用域 + 6 类磁盘 Sidecar 级联清理 + `spawn_blocking` 可观测/FlowHub/`mio_eval` 已落地 |
 | **子代理、目标与自动化调度** | [subagents-and-automation.md](architecture/subagents-and-automation.md) | ✅ 双核真 3 层 `SUBAGENT`（12/父、24/树、异步并行扇出、Worktree RAII、停滞监控）+ 无顶 `Goal` + IANA DST Cron 与统一后台作业中心已落地 |
 | **知识库（RAG）与长期记忆** | [knowledge-and-memory.md](architecture/knowledge-and-memory.md) | ✅ `knowledge.db` 混合 RRF+重排 + 双层 `memory.db`（`foreign_keys = ON` + `EXTRACT_CURSOR` 对齐 + UTF-8 字节预算 + Mem0 增量提取）已落地 |
 | **插件、技能与 MCP 扩展** | [plugins-and-skills.md](architecture/plugins-and-skills.md) | ✅ 双核 Agent Plugins 1.0.0（JVM 兼容旧 `manifest.json`）+ `2026-07-28` MCP Apps/Tasks/分页/连接池/OAuth + Rust 4 合 1/SEP-2640 + `code_exec` 失败关闭与 L1 外置已落地 |

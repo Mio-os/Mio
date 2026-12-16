@@ -330,6 +330,10 @@ private fun Route.installSessionAndMessageRoutes(services: MioServerServices, ev
         post("/{id}/select") {
             val id = call.requirePathParam("id") ?: return@post
             val sid = services.messages.sessionIdOf(id)
+            if (sid != null && services.messages.hasUserMessage(sid)) {
+                call.respond(BoolResponseDto(false))
+                return@post
+            }
             services.messages.selectVersion(id)
             eventBus.invalidate(InvalidateScopes.MESSAGES, sid)
             call.respond(BoolResponseDto(true))

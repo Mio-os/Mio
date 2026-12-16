@@ -71,8 +71,9 @@ class ReceiptPlacementStorageTest {
         repo.unfoldSummary("summary")
         assertEquals(timeline, repo.getTimeline("s").messages)
         val edit = repo.editMessage("C", listOf(ChatMessagePart.Text("更正")))
+        assertEquals("C", edit.id)
         assertNull(edit.receiptPlacement)
-        assertEquals(ReceiptPlacement.NEW_RUN, repo.versionsOf(edit.id).first { it.id == "C" }.receiptPlacement)
+        assertNull(repo.versionsOf("C").single().receiptPlacement)
     }
 
     @Test fun batchRollsBackTogetherAndRedeliveryUsesOriginalRows() = runBlocking {

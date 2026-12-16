@@ -73,6 +73,7 @@ internal class FakePresenter : TurnPresenter {
     data class Persisted(val replyId: String, val sessionId: String, val targetId: String?, val parts: List<ChatMessagePart>)
     val registers = mutableListOf<Triple<String, String, String>>()
     val persistReplies = mutableListOf<Persisted>()
+    var onReply: suspend (Persisted) -> Unit = {}
     val persistRegenerates = mutableListOf<Persisted>()
     var onRegenerate: suspend (Persisted) -> Unit = {}
     val removes = mutableListOf<String>()
@@ -80,7 +81,9 @@ internal class FakePresenter : TurnPresenter {
         registers += Triple(replyId, sessionId, assistantId)
     }
     override suspend fun persistReply(replyId: String, sessionId: String, parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, startedAt: Long, finishedAt: Long) {
-        persistReplies += Persisted(replyId, sessionId, null, parts)
+        val persisted = Persisted(replyId, sessionId, null, parts)
+        persistReplies += persisted
+        onReply(persisted)
     }
     override suspend fun persistRegenerate(replyId: String, sessionId: String, existingId: String, parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, startedAt: Long, finishedAt: Long) {
         val persisted = Persisted(replyId, sessionId, existingId, parts)

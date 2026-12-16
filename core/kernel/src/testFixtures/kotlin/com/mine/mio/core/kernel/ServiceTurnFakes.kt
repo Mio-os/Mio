@@ -100,6 +100,7 @@ class FakeMessages : MessageRepository {
     val userSources = linkedMapOf<String, String>()
     var failUserAppendAtSize: Int? = null
     var resetAfterCalled: String? = null
+    var resetFromCalled: String? = null
     override suspend fun getWindow(
         sessionId: String,
         request: com.mine.mio.core.model.TimelineWindowRequest,
@@ -109,6 +110,7 @@ class FakeMessages : MessageRepository {
 
     override suspend fun getTimeline(sessionId: String): SessionTimeline = SessionTimeline(rows.toList(), emptyMap())
     override suspend fun hasAnyMessage(sessionId: String): Boolean = rows.isNotEmpty()
+    override suspend fun hasUserMessage(sessionId: String): Boolean = rows.any { it.role == ChatRole.User }
     override suspend fun appendUser(sessionId: String, id: String, parts: List<ChatMessagePart>, source: String): ChatMessage {
         check(rows.size != failUserAppendAtSize) { "injected append failure" }
         lastUserSource = source
@@ -139,7 +141,7 @@ class FakeMessages : MessageRepository {
         check(idx >= 0) { "目标行不存在" }
         val existing = rows[idx]
         val msg = ChatMessage(id = id, role = existing.role, parts = parts, slotId = existing.slotId ?: existing.id,
-            slotOrder = existing.slotOrder, versionIndex = existing.versionIndex + 1, finishedAt = finishedAt)
+            slotOrder = existing.slotOrder, versionIndex = 0, finishedAt = finishedAt)
         rows[idx] = msg
         return msg
     }
@@ -160,8 +162,7 @@ class FakeMessages : MessageRepository {
         val idx = rows.indexOfFirst { it.id == messageId }
         check(idx >= 0) { "目标行不存在" }
         val existing = rows[idx]
-        val edited = existing.copy(id = java.util.UUID.randomUUID().toString(), parts = parts,
-            slotId = existing.slotId ?: existing.id, versionIndex = existing.versionIndex + 1)
+        val edited = existing.copy(parts = parts, receiptPlacement = null, stats = null, usage = null, lastUsage = null)
         rows[idx] = edited
         return edited
     }
@@ -169,6 +170,11 @@ class FakeMessages : MessageRepository {
         resetAfterCalled = messageId
         val idx = rows.indexOfFirst { it.id == messageId }
         if (idx >= 0) rows.subList(idx + 1, rows.size).clear()
+    }
+    override suspend fun resetFrom(messageId: String) {
+        resetFromCalled = messageId
+        val idx = rows.indexOfFirst { it.id == messageId }
+        if (idx >= 0) rows.subList(idx, rows.size).clear()
     }
 }
 

@@ -37,7 +37,7 @@ class MessageWriteGuardTest {
     }
 
     @Test
-    fun `连续两次重生成各得新版本号且槽内单选`() = runBlocking {
+    fun `连续两次重生成单轨覆写槽位且槽内仅留最新单版`() = runBlocking {
         val f = Fixture()
         seed(f, "a0", createdAt = 1)
 
@@ -47,19 +47,20 @@ class MessageWriteGuardTest {
             usage = null, lastUsage = null, stats = null, createdAt = 2, finishedAt = null,
         )
         val r2 = f.repo.regenerate(
-            existingId = "a0", id = "r2",
+            existingId = "r1", id = "r2",
             parts = listOf(ChatMessagePart.Text("第二次重生成")), modelId = null,
             usage = null, lastUsage = null, stats = null, createdAt = 3, finishedAt = null,
         )
 
-        assertEquals(1, r1.versionIndex, "第一次重生成应得版本号 1")
-        assertEquals(2, r2.versionIndex, "第二次重生成应得版本号 2（撞号 = 两个 1）")
+        assertEquals(0, r1.versionIndex, "单轨覆写恒保持 versionIndex = 0")
+        assertEquals(0, r2.versionIndex, "单轨覆写不派生多余版本号")
         val slot = f.messages.rows.filter { it.slotId == "a0" }
+        assertEquals(listOf("r2"), slot.map { it.id }, "旧版本已清理，槽内仅留最新单版")
         assertEquals(1, slot.count { it.isSelected }, "槽内恒单选")
     }
 
     @Test
-    fun `automation output follows its original reply after switching to a regenerated version`() = runBlocking {
+    fun `automation output attaches only to live single-track reply and rejects overwritten reply`() = runBlocking {
         val f = Fixture()
         f.repo.appendUser("s1", "question", listOf(ChatMessagePart.Text("正文")))
         f.repo.appendAssistant(
@@ -68,11 +69,13 @@ class MessageWriteGuardTest {
         f.repo.regenerate("original", "selected", listOf(ChatMessagePart.Text("重写")), null, finishedAt = 4)
         val attachment = ChatMessagePart.Image("file:///sample.png")
 
-        assertTrue(f.repo.appendAutomationResult("s1", "original", "image-task", listOf(attachment)))
+        // 旧稿已被单轨覆写删除，不能再挂自动化结果；最新存活回复可幂等挂接且防跨会话
         assertEquals(false, f.repo.appendAutomationResult("s1", "original", "image-task", listOf(attachment)))
+        assertTrue(f.repo.appendAutomationResult("s1", "selected", "image-task", listOf(attachment)))
+        assertEquals(false, f.repo.appendAutomationResult("s1", "selected", "image-task", listOf(attachment)))
         assertEquals(false, f.repo.appendAutomationResult("s2", "selected", "image-task", listOf(attachment)))
-        assertEquals(listOf("question", "original"), f.repo.automationBranch("s1", "original").map { it.id })
-        assertEquals(listOf(attachment), f.repo.automationBranch("s1", "original").last().parts.filterIsInstance<ChatMessagePart.Image>())
-        assertEquals(listOf(ChatMessagePart.Text("重写")), f.repo.getTimeline("s1").messages.last().parts)
+        assertEquals(listOf("question", "selected"), f.repo.automationBranch("s1", "selected").map { it.id })
+        assertEquals(listOf(attachment), f.repo.automationBranch("s1", "selected").last().parts.filterIsInstance<ChatMessagePart.Image>())
+        assertEquals(listOf(ChatMessagePart.Text("重写"), attachment), f.repo.getTimeline("s1").messages.last().parts)
     }
 }

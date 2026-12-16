@@ -51,6 +51,22 @@ interface MessageDao {
     @Query("SELECT EXISTS(SELECT 1 FROM message WHERE session_id = :sessionId)")
     suspend fun hasAnyInSession(sessionId: String): Boolean
 
+    // 会话内是否已有任何用户消息（一旦为 true，开场白锁死且全会话禁切分支）。
+    @Query("SELECT EXISTS(SELECT 1 FROM message WHERE session_id = :sessionId AND LOWER(role) = 'user')")
+    suspend fun hasUserMessage(sessionId: String): Boolean
+
+    // 清理本会话全部未选中废稿行（发出首条用户消息锁死开场白时回收多余版本）。
+    @Query("DELETE FROM message WHERE session_id = :sessionId AND is_selected = 0")
+    suspend fun deleteUnselectedInSession(sessionId: String): Int
+
+    // 删掉同槽位除指定保留行外的其他版本（单轨覆写槽位防残留多版本）。
+    @Query("DELETE FROM message WHERE slot_id = :slotId AND id != :keepId")
+    suspend fun deleteOtherVersionsInSlot(slotId: String, keepId: String)
+
+    // 截断：删除槽序大于等于指定值的所有槽位（用于助手消息重生成清理本条及全部下游轮次）。
+    @Query("DELETE FROM message WHERE session_id = :sessionId AND slot_order >= :fromOrder")
+    suspend fun deleteFromSlotOrder(sessionId: String, fromOrder: Long)
+
     // 单条消息（重生成/编辑/切换/删除时读原行取槽位信息）。
     @Query("SELECT * FROM message WHERE id = :id")
     suspend fun getById(id: String): MessageEntity?

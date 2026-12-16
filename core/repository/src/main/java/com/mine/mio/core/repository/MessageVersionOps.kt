@@ -8,10 +8,11 @@ import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
 import com.mine.mio.core.model.GenerationStats
 import com.mine.mio.core.model.TokenUsage
-import java.util.UUID
 
-// 「同槽位追加新版本」事务体：重生成 = 同槽 max+1、继承 slot_id/slot_order、清场置选中，不动下游槽位；
-// 编辑 = 同槽新增版本（原版本保留可切换，不动下游槽位）；version_index 必须在事务内取 max+1（防并发撞号）。
+// 单轨槽位版本操作事务体：
+// - versionsOf：发出首条用户消息后仅返回当前选中单元素；首条用户消息前返回全部开场白版本；
+// - regenerate：单轨覆写目标槽位并清理同槽旧版本（version_index = 0，不再派生分支）；
+// - edit：原地更新目标行正文并清旧统计，同槽不派生新版本。
 internal class MessageVersionOps(
     private val messageDao: MessageDao,
     private val messagePartDao: MessagePartDao,
@@ -26,7 +27,12 @@ internal class MessageVersionOps(
 
     suspend fun versionsOf(messageId: String): List<ChatMessage> {
         val target = messageDao.getById(messageId) ?: return emptyList()
-        val entities = messageDao.getVersionsOfSlot(target.slotId)
+        val locked = messageDao.hasUserMessage(target.sessionId)
+        val entities = if (locked) {
+            listOf(messageDao.getSelectedOfSlot(target.slotId) ?: target)
+        } else {
+            messageDao.getVersionsOfSlot(target.slotId)
+        }
         return buildList {
             for (e in entities) add(StoredMessageParts(messagePartDao.getByMessage(e.id), 1, blobStore).read(e))
         }
@@ -48,15 +54,13 @@ internal class MessageVersionOps(
         val slotId = existing.slotId
         return tx.run {
             val already = messageDao.getById(id)
-            val versionIndex = already?.versionIndex
-                ?: ((messageDao.getVersionsOfSlot(slotId).maxOfOrNull { it.versionIndex } ?: -1) + 1)
             val entity = MessageEntity(
                 id = id,
                 sessionId = existing.sessionId,
                 role = ChatRole.Assistant.name,
                 slotId = slotId,
                 slotOrder = already?.slotOrder ?: existing.slotOrder,
-                versionIndex = versionIndex,
+                versionIndex = 0,
                 isSelected = true,
                 preview = parts.previewText(),
                 modelId = modelId,
@@ -64,7 +68,7 @@ internal class MessageVersionOps(
                 finishedAt = finishedAt,
                 statsJson = encodeMessageStats(usage, lastUsage, stats),
             )
-            messageDao.clearSelectedOfSlot(slotId)
+            messageDao.deleteOtherVersionsInSlot(slotId, id)
             messageDao.upsert(entity)
             messagePartDao.persistParts(id, parts, blobStore)
             entity.toDomain(parts)
@@ -76,25 +80,19 @@ internal class MessageVersionOps(
     suspend fun edit(messageId: String, parts: List<ChatMessagePart>): ChatMessage {
         val existing = messageDao.getById(messageId)
             ?: throw IllegalStateException("编辑失败：消息不存在（$messageId）")
-        val slotId = existing.slotId
-        val newId = UUID.randomUUID().toString()
         return tx.run {
-            val entity = MessageEntity(
-                id = newId,
-                sessionId = existing.sessionId,
-                role = existing.role,
-                slotId = slotId,
-                slotOrder = existing.slotOrder,
-                versionIndex = (messageDao.getVersionsOfSlot(slotId).maxOfOrNull { it.versionIndex } ?: -1) + 1,
+            val locked = messageDao.hasUserMessage(existing.sessionId)
+            val entity = existing.copy(
                 isSelected = true,
                 preview = parts.previewText(),
-                source = existing.source,
-                modelId = existing.modelId,
-                createdAt = System.currentTimeMillis(),
+                receiptPlacement = null,
+                statsJson = null,
             )
-            messageDao.clearSelectedOfSlot(slotId)
+            if (locked) {
+                messageDao.deleteOtherVersionsInSlot(existing.slotId, existing.id)
+            }
             messageDao.upsert(entity)
-            messagePartDao.persistParts(newId, parts, blobStore)
+            messagePartDao.persistParts(existing.id, parts, blobStore)
             entity.toDomain(parts)
         }
     }

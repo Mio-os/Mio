@@ -62,9 +62,14 @@ internal suspend fun readTimelineWindow(
                 .flatMap { messages.getByIds(it) }.associateBy { it.id }
             val windowParts = ids.chunked(ChainPager.PAGE_SIZE).flatMap { parts.getByMessages(it) }
             val parts = StoredMessageParts(windowParts, ids.size, blobStore)
+            val locked = messages.hasUserMessage(sessionId)
             val versions = ids.associateWith { id ->
-                val row = rowsById.getValue(id)
-                groups.getValue(row.slotId).sortedBy { it.versionIndex }.map { it.id }
+                if (locked) {
+                    listOf(id)
+                } else {
+                    val row = rowsById.getValue(id)
+                    groups.getValue(row.slotId).sortedBy { it.versionIndex }.map { it.id }
+                }
             }
             SessionTimeline(ids.map { parts.read(rowsById.getValue(it)) }, versions)
         }

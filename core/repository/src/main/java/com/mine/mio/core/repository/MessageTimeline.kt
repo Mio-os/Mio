@@ -2,6 +2,7 @@ package com.mine.mio.core.repository
 
 import com.mine.mio.core.database.dao.MessagePathRow
 import com.mine.mio.core.database.entity.MessageEntity
+import com.mine.mio.core.model.ChatRole
 
 // 稀疏槽序步长：支持中间插摘要行（取中点），连续插满再整会话重排。
 internal const val SLOT_STEP = 10_000L
@@ -71,15 +72,23 @@ private fun <Row : Any> selectedPath(
 internal fun resolveRepresentative(group: List<MessageEntity>?, fallback: MessageEntity): MessageEntity =
     group?.firstOrNull { it.isSelected } ?: group?.minByOrNull { it.versionIndex } ?: fallback
 
-// 版本图：每个消息 id → 其同槽位全部版本 id（按 versionIndex 升序）；键覆盖槽内每个 id，消费方拿任意版本 id 都能查到
+// 版本图：发出首条用户消息后锁死单轨，每个槽位仅暴露当前选中单元素 `[rep.id]`（所有端自动隐藏非开场白切换器）；
+// 首条用户消息前（纯开场白会话）保留全部开场白版本 id（按 versionIndex 升序）供左右切换。
 internal fun buildVersions(rows: List<MessageEntity>): Map<String, List<String>> {
     if (rows.isEmpty()) return emptyMap()
+    val locked = rows.any { it.role.equals(ChatRole.User.name, ignoreCase = true) }
     val bySlot = HashMap<String, MutableList<MessageEntity>>()
     for (r in rows) bySlot.getOrPut(r.slotId) { ArrayList(1) }.add(r)
     val out = HashMap<String, List<String>>(bySlot.size * 2)
     for (group in bySlot.values) {
-        val groupIds = group.sortedBy { it.versionIndex }.map { it.id }
-        for (id in groupIds) out[id] = groupIds
+        if (locked) {
+            val rep = resolveRepresentative(group, group.first())
+            val single = listOf(rep.id)
+            for (r in group) out[r.id] = single
+        } else {
+            val groupIds = group.sortedBy { it.versionIndex }.map { it.id }
+            for (id in groupIds) out[id] = groupIds
+        }
     }
     return out
 }

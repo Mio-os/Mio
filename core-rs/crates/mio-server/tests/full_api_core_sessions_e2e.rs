@@ -477,7 +477,7 @@ async fn full_api_core_assets_and_sessions_on_fresh_db() {
     assert_eq!(st, StatusCode::OK);
     assert_eq!(br_tl["messages"].as_array().unwrap().len(), 2);
 
-    // Edit creates new version in same slot, versions_of lists both, select switches back
+    // Single-track Agent timeline: edit updates in place, versions stays single-element, select is locked after user message
     let (st, edited) = srv
         .put(
             "/api/v1/messages/msg-u1",
@@ -486,15 +486,15 @@ async fn full_api_core_assets_and_sessions_on_fresh_db() {
         .await;
     assert_eq!(st, StatusCode::OK);
     let edited_id = edited["id"].as_str().unwrap().to_string();
-    assert_ne!(edited_id, "msg-u1");
+    assert_eq!(edited_id, "msg-u1");
 
     let (st, vers) = srv.get("/api/v1/messages/msg-u1/versions").await;
     assert_eq!(st, StatusCode::OK);
-    assert_eq!(vers.as_array().unwrap().len(), 2);
+    assert_eq!(vers.as_array().unwrap().len(), 1);
 
     let (st, sel_v) = srv.post_empty("/api/v1/messages/msg-u1/select").await;
     assert_eq!(st, StatusCode::OK);
-    assert_eq!(sel_v["ok"], true);
+    assert_eq!(sel_v["ok"], false);
 
     // Reset-after removes msg-u2 while keeping msg-u1
     let (st, _) = srv.post_empty("/api/v1/messages/msg-u1/reset-after").await;

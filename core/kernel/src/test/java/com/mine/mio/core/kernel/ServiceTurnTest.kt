@@ -122,10 +122,12 @@ class ServiceTurnTest {
     }
 
     @Test
-    fun `Regenerate 助手目标：原位替换走 persistRegenerate`() = runTest {
+    fun `Regenerate 助手目标：单轨截断本条及全部下游后走 persistReply`() = runTest {
         val stack = buildTurnStack(backgroundScope, listOf(listOf(text("新版"), done())))
-        stack.messages.rows += userRow("u0", "问题")
-        stack.messages.rows += assistantRow("a0", "旧答")
+        stack.messages.rows += userRow("u0", "问题1")
+        stack.messages.rows += assistantRow("a0", "旧答1")
+        stack.messages.rows += userRow("u1", "问题2")
+        stack.messages.rows += assistantRow("a1", "旧答2")
 
         val runId = stack.kernel.submit(
             TurnRequest.Regenerate(sessionId = "s1", targetMessageId = "a0", replyId = "r8", assistantId = "a1"),
@@ -133,8 +135,27 @@ class ServiceTurnTest {
         runCurrent()
         stack.kernel.await(runId)
 
-        assertNull(stack.messages.resetAfterCalled, "助手目标不清下游")
-        assertEquals("a0", stack.presenter.persistRegenerates.single().targetId)
+        assertNull(stack.messages.resetAfterCalled)
+        assertEquals("a0", stack.messages.resetFromCalled, "助手目标必须连同下游一起单轨截断")
+        assertEquals(listOf("u0"), stack.messages.rows.map { it.id }, "截断后仅保留 u0，u1/a1 与旧 a0 均被移除")
+        assertEquals("r8", stack.presenter.persistReplies.single().replyId)
+        assertTrue(stack.presenter.persistRegenerates.isEmpty(), "不再派生多版本分支")
+    }
+
+    @Test
+    fun `Regenerate 首条用户消息前的开场白：直接跳过不删除不生成`() = runTest {
+        val stack = buildTurnStack(backgroundScope, listOf(listOf(text("不应调用"), done())))
+        stack.messages.rows += assistantRow("g0", "开场白")
+
+        val runId = stack.kernel.submit(
+            TurnRequest.Regenerate(sessionId = "s1", targetMessageId = "g0", replyId = "r_skip", assistantId = "a1"),
+        )
+        runCurrent()
+        stack.kernel.await(runId)
+
+        assertNull(stack.messages.resetFromCalled)
+        assertEquals(listOf("g0"), stack.messages.rows.map { it.id })
+        assertEquals(0, stack.stream.calls)
         assertTrue(stack.presenter.persistReplies.isEmpty())
     }
 
