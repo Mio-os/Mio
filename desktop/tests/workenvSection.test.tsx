@@ -128,4 +128,81 @@ describe("WorkEnvSection (ADR-0003 alignment & remote Linux container management
     expect(screen.queryByText("宿主机原生终端")).toBeNull();
     expect(screen.queryByRole("button", { name: "安装容器" })).toBeNull();
   });
+
+  it("does not clobber clicking 安装容器 immediately after async mount, yet resets form when switching workenvs", async () => {
+    let resolveSnap!: (value: unknown) => void;
+    const snapPromise = new Promise((resolve) => {
+      resolveSnap = resolve;
+    });
+    const fakeClient = {
+      listWorkEnvs: vi.fn().mockResolvedValue([
+        {
+          id: "env-proot-race",
+          name: "Race 容器",
+          createdAt: 1,
+          updatedAt: 1,
+          kind: "ANDROID_PROOT",
+          hostPath: "",
+        },
+        {
+          id: "env-proot-second",
+          name: "Second 容器",
+          createdAt: 2,
+          updatedAt: 2,
+          kind: "ANDROID_PROOT",
+          hostPath: "",
+        },
+      ]),
+      getWorkEnvCapabilities: vi.fn().mockResolvedValue({
+        abi: "arm64-v8a",
+        ripgrep: true,
+        toybox: true,
+        detail: "Android PRoot",
+        proot: true,
+        rootfsStatus: "Alpine",
+        osName: "Android",
+        shellName: "/system/bin/sh",
+        supportsContainer: true,
+      }),
+      getLinuxEnvSnapshot: vi.fn(() => snapPromise),
+      getLinuxEnvPath: vi.fn().mockResolvedValue(""),
+    } as unknown as MioBackendClient;
+
+    useNodeStore.setState({
+      client: fakeClient,
+      serverInfo: { capabilities: ["workenv.proot"] } as never,
+    });
+
+    render(<WorkEnvSection createSignal={0} />);
+
+    // Negative counterexample: click synchronously on DOM commit before React passive mount effects flush
+    await new Promise<void>((resolve, reject) => {
+      const obs = new MutationObserver(() => {
+        const btn = screen.queryByRole("button", { name: "安装容器" });
+        if (!btn) return;
+        obs.disconnect();
+        try {
+          fireEvent.click(btn);
+          resolve();
+        } catch (err) {
+          reject(err);
+        }
+      });
+      obs.observe(document.body, { childList: true, subtree: true });
+      resolveSnap({
+        defaultContainerUrl: "https://example.com/alpine-race.tar.gz",
+        statuses: {
+          "env-proot-race": { type: "not_installed" },
+          "env-proot-second": { type: "not_installed" },
+        },
+        installFailures: {},
+      });
+    });
+
+    expect(screen.getByDisplayValue("https://example.com/alpine-race.tar.gz")).toBeInTheDocument();
+
+    // Positive boundary: switching to another workenv still resets the inline install form
+    fireEvent.click(screen.getByRole("button", { name: /Second 容器/ }));
+    expect(screen.queryByDisplayValue("https://example.com/alpine-race.tar.gz")).toBeNull();
+  });
 });

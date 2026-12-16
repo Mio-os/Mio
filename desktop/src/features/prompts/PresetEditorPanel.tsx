@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { PresetEntry, TavernPreset } from "@/api/configTypes";
 import {
   AppIcons,
@@ -43,9 +43,11 @@ export function PresetEditorPanel({
 }: PresetEditorPanelProps) {
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
 
-  useEffect(() => {
+  const [prevPresetId, setPrevPresetId] = useState(preset.id);
+  if (prevPresetId !== preset.id) {
+    setPrevPresetId(preset.id);
     setExpandedKey(null);
-  }, [preset.id]);
+  }
 
   function updateEntries(nextEntries: PresetEntry[]) {
     onChange({
