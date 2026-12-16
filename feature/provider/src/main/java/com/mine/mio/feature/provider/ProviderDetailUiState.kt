@@ -22,10 +22,16 @@ data class ProviderDetailUiState(
     val availableModels: List<ModelInfo> = emptyList(),
     // 正在拉取远端模型目录。
     val availableModelsLoading: Boolean = false,
+    // 拉取远端模型目录失败时的可读错误文案；null 表示无错误。
+    val availableModelsError: String? = null,
     // 正在做连接测试；底部左圆转圈并防重复点。
     val testing: Boolean = false,
-    // 保存校验：地址为空标红。
-    val baseUrlError: Boolean = false,
+    // 保存校验：名称错误信息。
+    val nameErrorMessage: String? = null,
+    // 保存校验：地址错误信息（空或格式非法时非空）。
+    val baseUrlErrorMessage: String? = null,
     // 保存校验：路径为空标红。
     val pathError: Boolean = false,
-)
+) {
+    val baseUrlError: Boolean get() = baseUrlErrorMessage != null
+}

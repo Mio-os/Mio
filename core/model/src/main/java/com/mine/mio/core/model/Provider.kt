@@ -41,7 +41,7 @@ data class Provider(
     val thinkingPassback: Boolean = true,
 )
 
-fun Provider.requestBaseUrl(): String = baseUrl.ifBlank { type.defaultBaseUrl }.trimEnd('/')
+fun Provider.requestBaseUrl(): String = baseUrl.trim().ifBlank { type.defaultBaseUrl }.trimEnd('/')
 
 fun Provider.requestPath(): String {
     val route = path.ifBlank { type.defaultPath }.trimStart('/')

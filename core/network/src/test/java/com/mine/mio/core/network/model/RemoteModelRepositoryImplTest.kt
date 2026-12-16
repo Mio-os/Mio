@@ -115,4 +115,48 @@ class RemoteModelRepositoryImplTest {
         assertEquals(2, models.size)
         assertEquals(listOf("gpt-4o", "text-embedding-3-small"), models.map { it.wireId })
     }
+
+    @Test
+    fun `反例：非空非法 baseUrl 在构建 OkHttp 请求前即被前置校验拦截`() {
+        var intercepted = 0
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                intercepted++
+                chain.proceed(chain.request())
+            }
+            .build()
+        val repo = RemoteModelRepositoryImpl.withClient(client)
+        val badProvider = provider.copy(baseUrl = "not-a-valid-url")
+        val ex = assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { repo.listModels(badProvider, forceRefresh = true) }
+        }
+        assertEquals("Base URL 格式无效：必须是以 http:// 或 https:// 开头的完整地址", ex.message)
+        assertEquals(0, intercepted, "非法 URL 必须在调用 OkHttp 之前拦截")
+    }
+
+    @Test
+    fun `正例边界：空 baseUrl 放行走协议默认地址，带首尾空白的合法 URL 正常请求`() = runBlocking {
+        val requestedUrls = mutableListOf<String>()
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                requestedUrls += chain.request().url.toString()
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body("""{"data":[{"id":"gpt-4o"}]}""".toResponseBody("application/json".toMediaType()))
+                    .build()
+            }
+            .build()
+        val repo = RemoteModelRepositoryImpl.withClient(client)
+
+        val blankResult = repo.listModels(provider.copy(baseUrl = "   "), forceRefresh = true)
+        assertEquals(listOf("gpt-4o"), blankResult.map { it.wireId })
+        assertEquals("https://api.openai.com/v1/models", requestedUrls.last())
+
+        val trimmedResult = repo.listModels(provider.copy(baseUrl = "  http://127.0.0.1:18080/v1  "), forceRefresh = true)
+        assertEquals(listOf("gpt-4o"), trimmedResult.map { it.wireId })
+        assertEquals("http://127.0.0.1:18080/v1/models", requestedUrls.last())
+    }
 }
