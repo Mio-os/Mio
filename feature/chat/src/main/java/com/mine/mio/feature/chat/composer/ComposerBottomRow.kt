@@ -12,6 +12,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -56,7 +57,7 @@ internal fun ComposerBottomRow(
             .padding(horizontal = ComposerDimens.barMargin)
             .height(ComposerDimens.buttonSize + topInset + bottomInset),
     ) {
-        Box(modifier = Modifier.align(Alignment.TopStart).padding(top = topInset)) { modelChip() }
+        Box(modifier = Modifier.align(Alignment.TopStart).padding(top = topInset).testTag("mio_chat_model_chip")) { modelChip() }
         Box(modifier = Modifier.align(Alignment.TopCenter)) {
             ComposerDecorPill(
                 onAttachTap = onAttachTap,
@@ -104,6 +105,7 @@ private fun ComposerSendStopButton(
         onClick = if (showStop) onCancelGenerate else onSendClick,
         modifier = modifier
             .size(ComposerDimens.buttonSize)
+            .testTag("mio_chat_send_stop")
             .semantics { contentDescription = sendStopLabel },
         shape = CircleShape,
         color = solidColor(SchemeColorSlot.SurfaceContainerHigh),

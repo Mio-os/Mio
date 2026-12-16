@@ -1,9 +1,12 @@
 package com.mine.mio.debug
 
 import android.content.BroadcastReceiver
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.util.Base64
 import android.util.Log
 import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.kernel.AgentKernel
@@ -25,6 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.core.context.GlobalContext
 
 // 内核 Debug 广播接收器：不经过 UI，直接从 ADB 调内核全部接口（debug 构建才生效）。
@@ -84,6 +88,20 @@ class KernelDebugReceiver : BroadcastReceiver() {
                 }
                 if (action == "com.mine.mio.DEBUG_VIRTUAL_DISPLAY_SMOKE") {
                     runVirtualDisplaySmoke(context)
+                    return@launch
+                }
+                if (action == "com.mine.mio.DEBUG_SET_CLIPBOARD") {
+                    val b64 = intent.getStringExtra("b64")
+                    val text = if (!b64.isNullOrEmpty()) {
+                        String(Base64.decode(b64, Base64.DEFAULT), Charsets.UTF_8)
+                    } else {
+                        intent.getStringExtra("text") ?: ""
+                    }
+                    withContext(Dispatchers.Main) {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        cm.setPrimaryClip(ClipData.newPlainText("mio_qa", text))
+                    }
+                    Log.i(TAG, "✅ SET_CLIPBOARD chars=${text.length}")
                     return@launch
                 }
                 if (action == "com.mine.mio.DEBUG_SEND_MESSAGE") {
