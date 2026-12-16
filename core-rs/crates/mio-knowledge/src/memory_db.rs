@@ -132,12 +132,10 @@ impl MemoryStore {
         content: &str,
         if_version: Option<&str>,
     ) -> Result<MemoryWriteResult, KnowledgeError> {
-        let trimmed_name = name.trim();
-        if trimmed_name.is_empty() {
-            return Ok(MemoryWriteResult::Rejected {
-                reason: "记忆文件名不能为空。".to_string(),
-            });
-        }
+        let trimmed_name = match crate::validate::validate_memory_file_name(name) {
+            Ok(n) => n,
+            Err(reason) => return Ok(MemoryWriteResult::Rejected { reason }),
+        };
         if content.len() > MEMORY_FILE_MAX_BYTES {
             return Ok(MemoryWriteResult::Rejected {
                 reason: format!(
@@ -269,12 +267,10 @@ impl MemoryStore {
         if_version: Option<&str>,
     ) -> Result<MemoryWriteResult, KnowledgeError> {
         let norm = scope.normalized();
-        let trimmed_name = name.trim();
-        if trimmed_name.is_empty() {
-            return Ok(MemoryWriteResult::Rejected {
-                reason: "记忆文件名不能为空。".to_string(),
-            });
-        }
+        let trimmed_name = match crate::validate::validate_memory_file_name(name) {
+            Ok(n) => n,
+            Err(reason) => return Ok(MemoryWriteResult::Rejected { reason }),
+        };
         let conn = self.conn.lock().expect("memory db lock poisoned");
         let current = get_file_locked(&conn, &norm, category, trimmed_name)?;
         if let Some(expected) = if_version.map(str::trim).filter(|s| !s.is_empty()) {
@@ -341,16 +337,20 @@ impl MemoryStore {
         body: &str,
     ) -> Result<MemoryWriteResult, KnowledgeError> {
         let src_name = name.trim();
-        let target_name = if new_name.trim().is_empty() {
+        let target_raw = if new_name.trim().is_empty() {
             src_name
         } else {
             new_name.trim()
         };
-        if src_name.is_empty() || target_name.is_empty() {
+        if src_name.is_empty() {
             return Ok(MemoryWriteResult::Rejected {
                 reason: "记忆文件名不能为空。".to_string(),
             });
         }
+        let target_name = match crate::validate::validate_memory_file_name(target_raw) {
+            Ok(n) => n,
+            Err(reason) => return Ok(MemoryWriteResult::Rejected { reason }),
+        };
         let composed = compose_memory_content(description, aliases, body);
         if composed.len() > MEMORY_FILE_MAX_BYTES {
             return Ok(MemoryWriteResult::Rejected {

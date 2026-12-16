@@ -9,6 +9,7 @@ import {
   StatusBanner,
   TextArea,
 } from "@/designsystem";
+import { validateSkillEntryRelPath } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 
 interface SkillFilesPanelProps {
@@ -98,17 +99,25 @@ export function SkillFilesPanel({ skillName, onSaved }: SkillFilesPanelProps) {
   }
 
   async function handleCreateEntry() {
-    if (!client || !creatingKind || !creatingName.trim()) return;
+    if (!client || !creatingKind) return;
+    const validationErr = validateSkillEntryRelPath(creatingName, creatingKind);
+    if (validationErr) {
+      setError(validationErr);
+      setNotice(null);
+      return;
+    }
     const clean = creatingName.trim().replace(/^\/+|\/+$/g, "");
     const relPath = dirPath ? `${dirPath}/${clean}` : clean;
     setError(null);
+    setNotice(null);
     try {
       if (creatingKind === "folder") {
         const ok = await client.createSkillFolder(skillName, relPath);
         if (!ok) throw new Error("创建目录失败（可能已存在或路径非法）");
         setNotice(`已新建目录：${relPath}`);
       } else {
-        await client.writeSkillText(skillName, relPath, "");
+        const ok = await client.writeSkillText(skillName, relPath, "");
+        if (!ok) throw new Error("创建文件失败（路径可能非法或技能不存在）");
         setNotice(`已新建文件：${relPath}`);
         await openFile(skillName, relPath);
       }

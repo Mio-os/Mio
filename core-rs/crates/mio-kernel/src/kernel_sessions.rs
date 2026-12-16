@@ -4,11 +4,65 @@ use crate::actor::{RegenerateTruncate, SessionActor, SessionCommand, SubmitReply
 use crate::runner::now_epoch_ms;
 use crate::AgentKernel;
 use mio_model::{
-    message_source, ChatMessagePart, ChatRole, ChatSession, GreetingPreviewDto, NewChatDto,
-    SessionPermission, SessionPermissionState, SessionType,
+    invalidate_scopes, message_source, ChatMessagePart, ChatRole, ChatSession, GreetingPreviewDto,
+    NewChatDto, ServerEvent, SessionPermission, SessionPermissionState, SessionType,
 };
 use tokio::sync::{mpsc, oneshot};
 use uuid::Uuid;
+
+const AUTO_TITLE_MAX_CHARS: usize = 24;
+
+/// 判断会话标题是否仍为系统默认占位（空串 /「新对话」/「新聊天」）。
+pub fn is_default_session_title(title: &str) -> bool {
+    matches!(title.trim(), "" | "新对话" | "新聊天")
+}
+
+fn truncate_auto_title(raw: &str) -> Option<String> {
+    let collapsed = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+    if collapsed.is_empty() {
+        return None;
+    }
+    if collapsed.chars().count() <= AUTO_TITLE_MAX_CHARS {
+        return Some(collapsed);
+    }
+    let prefix: String = collapsed.chars().take(AUTO_TITLE_MAX_CHARS).collect();
+    Some(format!("{}…", prefix.trim_end()))
+}
+
+/// 根据用户消息分片派生简短可读的会话标题：
+/// - 优先压缩首条文本中的换行与多余空白，超过 24 字截断并加省略号；
+/// - 无文本时若含文档附件，取首个非空文档名；
+/// - 仅含图片时回落「图片消息」。
+pub fn derive_session_title_from_parts(parts: &[ChatMessagePart]) -> Option<String> {
+    let text_joined = parts
+        .iter()
+        .filter_map(|p| match p {
+            ChatMessagePart::Text { content } => {
+                let t = content.trim();
+                (!t.is_empty()).then_some(t)
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+    if let Some(title) = truncate_auto_title(&text_joined) {
+        return Some(title);
+    }
+    for part in parts {
+        if let ChatMessagePart::Document { file_name, .. } = part {
+            if let Some(title) = truncate_auto_title(file_name) {
+                return Some(title);
+            }
+        }
+    }
+    if parts
+        .iter()
+        .any(|p| matches!(p, ChatMessagePart::Image { .. }))
+    {
+        return Some("图片消息".to_string());
+    }
+    None
+}
 
 impl AgentKernel {
     pub async fn choose_model(
@@ -537,11 +591,21 @@ impl AgentKernel {
             let sid_seed = sid.clone();
             let user_profile = self.user_profile.get();
             let now = now_epoch_ms();
-            let _ = self
+            let candidate_title = derive_session_title_from_parts(&parts);
+            let title_updated = self
                 .db
                 .run_blocking(move |d| {
+                    let mut renamed = false;
+                    if let Some(ref derived) = candidate_title {
+                        if let Some(sess) = d.get_session(&sid_seed)? {
+                            if is_default_session_title(&sess.title) {
+                                d.rename_session(&sid_seed, derived)?;
+                                renamed = true;
+                            }
+                        }
+                    }
                     if d.has_any_message(&sid_seed)? {
-                        return Ok(());
+                        return Ok(renamed);
                     }
                     let (texts, selected_idx) = if let Some(g) =
                         greeting.filter(|g| !g.texts.is_empty())
@@ -591,9 +655,19 @@ impl AgentKernel {
                     if !texts.is_empty() {
                         let _ = d.seed_greeting(&sid_seed, &texts, selected_idx, now)?;
                     }
-                    Ok(())
+                    Ok(renamed)
                 })
-                .await;
+                .await
+                .unwrap_or(false);
+            if title_updated {
+                let _ = self.events_tx.send(ServerEvent::Invalidate {
+                    scope: invalidate_scopes::SESSIONS.to_string(),
+                    id: Some(sid.clone()),
+                    reply_id: None,
+                    message: None,
+                    versions: None,
+                });
+            }
         }
         let actor = self.ensure_session_actor(&sid).await;
         let (reply_tx, reply_rx) = oneshot::channel();
@@ -677,5 +751,131 @@ impl AgentKernel {
             .await
             .map_err(|_| "会话 Actor 不可用".to_string())?;
         reply_rx.await.map_err(|_| "会话 Actor 未响应".to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mio_db::MioDb;
+
+    #[test]
+    fn default_session_title_detection_positive_and_negative() {
+        assert!(is_default_session_title(""));
+        assert!(is_default_session_title("   "));
+        assert!(is_default_session_title("新对话"));
+        assert!(is_default_session_title("  新对话 "));
+        assert!(is_default_session_title("新聊天"));
+
+        assert!(!is_default_session_title("Rust 所有权规则总结"));
+        assert!(!is_default_session_title("新对话 (分支)"));
+    }
+
+    #[test]
+    fn derive_session_title_handles_text_truncation_attachments_and_blank() {
+        let short = vec![ChatMessagePart::Text {
+            content: "  第一行\n\n  总结 Rust 所有权  ".to_string(),
+        }];
+        assert_eq!(
+            derive_session_title_from_parts(&short).as_deref(),
+            Some("第一行 总结 Rust 所有权")
+        );
+
+        let long = vec![ChatMessagePart::Text {
+            content: "一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十".to_string(),
+        }];
+        let derived_long = derive_session_title_from_parts(&long).unwrap();
+        assert_eq!(derived_long.chars().count(), 25); // 24 字 + 省略号
+        assert!(derived_long.ends_with('…'));
+
+        let doc_only = vec![ChatMessagePart::Document {
+            url: "file:///a.pdf".to_string(),
+            file_name: "架构设计评审报告.pdf".to_string(),
+        }];
+        assert_eq!(
+            derive_session_title_from_parts(&doc_only).as_deref(),
+            Some("架构设计评审报告.pdf")
+        );
+
+        let img_only = vec![ChatMessagePart::Image {
+            url: "file:///pic.png".to_string(),
+        }];
+        assert_eq!(
+            derive_session_title_from_parts(&img_only).as_deref(),
+            Some("图片消息")
+        );
+
+        let blank = vec![ChatMessagePart::Text {
+            content: "   \n\t  ".to_string(),
+        }];
+        assert_eq!(derive_session_title_from_parts(&blank), None);
+    }
+
+    #[tokio::test]
+    async fn send_chat_auto_titles_default_session_and_preserves_custom_title() {
+        let kernel = AgentKernel::new(MioDb::open_in_memory().unwrap());
+        let mut rx = kernel.subscribe_events();
+
+        // 正例：新建默认标题会话发送首条消息 -> 自动派生并持久化可读标题且广播 SESSIONS 失效
+        let (sid, _) = kernel
+            .send_chat(
+                None,
+                &NewChatDto::default(),
+                vec![ChatMessagePart::Text {
+                    content: "帮我总结 Rust 所有权规则".to_string(),
+                }],
+                message_source::USER,
+            )
+            .await
+            .expect("send_chat should succeed");
+
+        let sid_check = sid.clone();
+        let sess = kernel
+            .db
+            .run_blocking(move |d| d.get_session(&sid_check))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(sess.title, "帮我总结 Rust 所有权规则");
+
+        let mut saw_sessions_invalidate = false;
+        while let Ok(ev) = rx.try_recv() {
+            if let ServerEvent::Invalidate { scope, id, .. } = ev {
+                if scope == invalidate_scopes::SESSIONS && id.as_deref() == Some(sid.as_str()) {
+                    saw_sessions_invalidate = true;
+                    break;
+                }
+            }
+        }
+        assert!(saw_sessions_invalidate, "expected SESSIONS invalidate event");
+
+        // 反例：用户手动重命名后，再次发送消息绝不覆盖自定义标题
+        let sid_rename = sid.clone();
+        kernel
+            .db
+            .run_blocking(move |d| d.rename_session(&sid_rename, "我的自定义标题"))
+            .await
+            .unwrap();
+
+        let _ = kernel
+            .send_chat(
+                Some(sid.clone()),
+                &NewChatDto::default(),
+                vec![ChatMessagePart::Text {
+                    content: "这是后续第二条消息不应覆盖标题".to_string(),
+                }],
+                message_source::USER,
+            )
+            .await
+            .expect("second send_chat should succeed");
+
+        let sid_after = sid.clone();
+        let sess_after = kernel
+            .db
+            .run_blocking(move |d| d.get_session(&sid_after))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(sess_after.title, "我的自定义标题");
     }
 }

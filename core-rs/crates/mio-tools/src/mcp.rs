@@ -666,12 +666,7 @@ impl McpClient {
         params: Value,
         opts: &McpCallOptions,
     ) -> Result<Value, McpRpcError> {
-        if server.url.trim().is_empty() {
-            return Err(McpRpcError::plain(format!(
-                "MCP 服务器「{}」未配置 URL。",
-                server.name
-            )));
-        }
+        mio_llm::validate_http_url(&server.url, "MCP 服务 URL").map_err(McpRpcError::plain)?;
         let mut retried_404 = false;
         loop {
             let sess = if method != "initialize" {

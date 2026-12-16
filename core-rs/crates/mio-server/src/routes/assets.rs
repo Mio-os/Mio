@@ -158,7 +158,21 @@ async fn put_regex_script(
     Path(id): Path<String>,
     Json(mut script): Json<RegexScript>,
 ) -> Response {
+    let trimmed_name = script.name.trim();
+    if trimmed_name.is_empty() {
+        return bad_request("请填写显示正则名称");
+    }
+    if let Err(msg) = mio_kernel::validate_regex_pattern(&script.find_regex) {
+        return bad_request(msg);
+    }
     script.id = id.clone();
+    script.name = trimmed_name.to_string();
+    script.group_id = script
+        .group_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToOwned::to_owned);
     let to_save = script.clone();
     match state
         .kernel

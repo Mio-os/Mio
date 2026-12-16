@@ -719,6 +719,7 @@ impl DbChatPorts {
                     None
                 },
                 run_id: Some(self.spec.run_id.clone()),
+                session_id: Some(self.spec.session_id.clone()),
                 duration_ms: Some(dur_ms),
                 error: error.map(ToString::to_string),
             },

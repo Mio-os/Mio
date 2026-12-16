@@ -19,7 +19,7 @@ import {
   TextInput,
   type SegmentedOption,
 } from "@/designsystem";
-import { DisconnectedCard } from "@/shared";
+import { DisconnectedCard, validateMemoryFileName } from "@/shared";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { useScopeRevision } from "@/store/pageCacheStore";
@@ -49,6 +49,8 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
   const [draft, setDraft] = useState<{ name: string; content: string; isNew: boolean } | null>(
     null,
   );
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const [confirmClearScope, setConfirmClearScope] = useState(false);
   const [deleteFileTarget, setDeleteFileTarget] = useState<MemoryFile | null>(null);
   const [globalCfg, setGlobalCfg] = useState<SessionConfig>({});
@@ -57,6 +59,7 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const lastSignalRef = useRef(createSignal);
+  const prevFileNameRef = useRef<string | null>(null);
   const draftRef = useRef(draft);
   draftRef.current = draft;
   const filesRef = useRef(files);
@@ -104,17 +107,22 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
 
   useEffect(() => {
     if (!client) return;
-    reload(scope, null).catch((e) => setError(String(e)));
+    reload(scope, null).catch((e) => setError(e instanceof Error ? e.message : String(e)));
   }, [client, category, scope.type, scope.id]);
 
   useEffect(() => {
     if (!client || scopeRev === 0) return;
-    reload(scope, undefined, true).catch((e) => setError(String(e)));
+    reload(scope, undefined, true).catch((e) =>
+      setError(e instanceof Error ? e.message : String(e)),
+    );
   }, [scopeRev]);
 
   useEffect(() => {
     if (createSignal > lastSignalRef.current) {
+      prevFileNameRef.current =
+        draftRef.current && !draftRef.current.isNew ? draftRef.current.name : null;
       setDraft({ name: "", content: "", isNew: true });
+      setNameError(null);
       setNotice(null);
       setError(null);
     }
@@ -126,16 +134,42 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
   const activeFile = draft && !draft.isNew ? files.find((f) => f.name === draft.name) ?? null : null;
   const activeIdx = activeFile ? files.findIndex((f) => f.name === activeFile.name) : -1;
 
-  async function handleSave() {
-    if (!client || !draft || !draft.name.trim()) return;
-    const name = draft.name.trim();
+  function handleCancelNew() {
+    setNameError(null);
     setError(null);
+    setNotice(null);
+    const prev =
+      (prevFileNameRef.current && files.find((f) => f.name === prevFileNameRef.current)) ||
+      files[0] ||
+      null;
+    setDraft(prev ? { name: prev.name, content: prev.content, isNew: false } : null);
+  }
+
+  async function handleSave() {
+    if (!client || !draft || saving) return;
+    const validationErr = validateMemoryFileName(draft.name);
+    if (validationErr) {
+      setNameError(validationErr);
+      setError(validationErr);
+      setNotice(null);
+      return;
+    }
+    const name = draft.name.trim();
+    const isNew = draft.isNew;
+    setSaving(true);
+    setNameError(null);
+    setError(null);
+    setNotice(null);
     try {
       await client.writeMemoryFile(scope, category, name, draft.content);
       await reload(scope, name);
-      setNotice(draft.isNew ? `已新建记忆：${name}` : "记忆已保存");
+      setNotice(isNew ? `已新建记忆：${name}` : "记忆已保存");
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      const msg = e instanceof Error ? e.message : String(e);
+      setError(msg);
+      if (isNew) setNameError(msg);
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -279,7 +313,11 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
             key={f.name}
             appearance="grouped"
             active={!draft?.isNew && draft?.name === f.name}
-            onClick={() => setDraft({ name: f.name, content: f.content, isNew: false })}
+            onClick={() => {
+              setNameError(null);
+              setError(null);
+              setDraft({ name: f.name, content: f.content, isNew: false });
+            }}
             leading={<AppIcons.Memory className="h-4 w-4 text-[var(--mio-accent)]" />}
             title={f.name}
             badge={
@@ -342,11 +380,15 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
               />
 
               {draft.isNew && (
-                <FieldLabel label="记忆文件名">
+                <FieldLabel label="记忆文件名" error={nameError}>
                   <TextInput
                     autoFocus
                     value={draft.name}
-                    onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                    invalid={Boolean(nameError)}
+                    onChange={(e) => {
+                      setDraft({ ...draft, name: e.target.value });
+                      if (nameError) setNameError(null);
+                    }}
                     placeholder="如：coding-style.md"
                   />
                 </FieldLabel>
@@ -372,13 +414,20 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
                     </Button>
                   )}
                 </div>
-                <Button
-                  disabled={!draft.name.trim()}
-                  onClick={() => void handleSave()}
-                  variant="primary"
-                >
-                  {draft.isNew ? "创建并保存" : "保存记忆"}
-                </Button>
+                <div className="flex items-center gap-2">
+                  {draft.isNew && (
+                    <Button onClick={handleCancelNew} variant="secondary">
+                      取消
+                    </Button>
+                  )}
+                  <Button
+                    disabled={saving || !draft.name.trim()}
+                    onClick={() => void handleSave()}
+                    variant="primary"
+                  >
+                    {saving ? "保存中…" : draft.isNew ? "创建并保存" : "保存记忆"}
+                  </Button>
+                </div>
               </div>
             </CardGroup>
           )

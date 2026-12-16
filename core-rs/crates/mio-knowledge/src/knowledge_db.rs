@@ -122,12 +122,14 @@ impl KnowledgeStore {
     }
 
     pub fn upsert_base(&self, kb: &KnowledgeBase) -> Result<(), KnowledgeError> {
+        crate::validate::validate_knowledge_base(kb).map_err(KnowledgeError::Invalid)?;
         let conn = self.conn.lock().expect("knowledge db lock poisoned");
         let created = if kb.created_at > 0 {
             kb.created_at
         } else {
             now_epoch_ms()
         };
+        let clean_name = kb.name.trim();
         conn.execute(
             "INSERT INTO knowledge_base
              (id, name, embedding_model_id, rerank_model_id, top_k, threshold, dimensions, created_at)
@@ -141,7 +143,7 @@ impl KnowledgeStore {
                  dimensions = excluded.dimensions",
             params![
                 kb.id,
-                kb.name,
+                clean_name,
                 kb.embedding_model_id,
                 kb.rerank_model_id,
                 kb.top_k,

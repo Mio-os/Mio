@@ -6,9 +6,57 @@
 
 use base64::Engine;
 use mio_db::MioDb;
+use mio_llm::{validate_http_url, validate_optional_http_url};
 use mio_model::{AdvancedImageAccessDto, VideoAccessDto};
 use serde_json::{Map, Value};
 use std::path::Path;
+
+pub(crate) fn validate_and_extract_media_profile_id(
+    profile: &Value,
+    kind_label: &str,
+) -> Result<String, String> {
+    let id = profile
+        .get("id")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .unwrap_or("");
+    if id.is_empty() {
+        return Err(format!("{kind_label}缺少有效的 id"));
+    }
+    let name = profile
+        .get("name")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .unwrap_or("");
+    if name.is_empty() {
+        return Err(format!("请填写{kind_label}名称"));
+    }
+    let base_url = profile
+        .get("baseUrl")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    validate_http_url(base_url, "Base URL")?;
+    Ok(id.to_string())
+}
+
+pub(crate) fn validate_voice_profiles(profiles: &[Value]) -> Result<(), String> {
+    for profile in profiles {
+        let name = profile
+            .get("name")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .unwrap_or("");
+        if name.is_empty() {
+            return Err("请填写语音渠道名称".to_string());
+        }
+        let base_url = profile
+            .get("baseUrl")
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        validate_optional_http_url(base_url, "Base URL")?;
+    }
+    Ok(())
+}
 
 pub(crate) fn encode_flat_media_profile(
     db: &MioDb,

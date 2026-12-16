@@ -8,7 +8,11 @@ import {
   TextArea,
   Button,
 } from "@/designsystem";
-import { CANONICAL_LOCAL_TOOL_GROUP_IDS, getLocalToolGroupMeta } from "@/shared";
+import {
+  CANONICAL_LOCAL_TOOL_GROUP_IDS,
+  getLocalToolGroupMeta,
+  validateCronExpression,
+} from "@/shared";
 
 type TriggerKind = AutomationTrigger["type"];
 
@@ -143,6 +147,7 @@ interface AutomationEditorPanelProps {
   presets: TavernPreset[];
   sessions: ChatSession[];
   onCancel?: () => void;
+  onValidationError?: (msg: string | null) => void;
   onSave: (next: AutomationTask) => Promise<void>;
 }
 
@@ -158,6 +163,7 @@ export function AutomationEditorPanel({
   presets,
   sessions,
   onCancel,
+  onValidationError,
   onSave,
 }: AutomationEditorPanelProps) {
   const [draft, setDraft] = useState<AutomationTask>(() => ({
@@ -165,6 +171,7 @@ export function AutomationEditorPanel({
     toolGroups: [...(task.toolGroups ?? [])],
   }));
   const [trig, setTrig] = useState<TriggerFormState>(() => initTriggerForm(task.triggers[0]));
+  const [cronError, setCronError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const lastTaskIdRef = useRef(task.id);
 
@@ -173,6 +180,7 @@ export function AutomationEditorPanel({
     lastTaskIdRef.current = task.id;
     setDraft({ ...task, toolGroups: [...(task.toolGroups ?? [])] });
     setTrig(initTriggerForm(task.triggers[0]));
+    setCronError(null);
   }, [task]);
 
   const chatModels = models.filter((m) => m.type === "CHAT");
@@ -198,6 +206,16 @@ export function AutomationEditorPanel({
 
   async function handleSubmit() {
     if (!draft.title.trim()) return;
+    if (trig.kind === "cron") {
+      const err = validateCronExpression(trig.cronExpr);
+      if (err) {
+        setCronError(err);
+        onValidationError?.(err);
+        return;
+      }
+    }
+    setCronError(null);
+    onValidationError?.(null);
     setSaving(true);
     try {
       const built = buildTriggerFromForm(trig);
@@ -235,7 +253,13 @@ export function AutomationEditorPanel({
         <FieldLabel label="触发器类型">
           <Select
             value={trig.kind}
-            onChange={(e) => setTrig((prev) => ({ ...prev, kind: e.target.value as TriggerKind }))}
+            onChange={(e) => {
+              setTrig((prev) => ({ ...prev, kind: e.target.value as TriggerKind }));
+              if (cronError) {
+                setCronError(null);
+                onValidationError?.(null);
+              }
+            }}
           >
             {TRIGGER_LABELS.map((item) => (
               <option key={item.value} value={item.value}>
@@ -307,10 +331,14 @@ export function AutomationEditorPanel({
 
       {trig.kind === "cron" && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1.4fr_1fr]">
-          <FieldLabel label="Cron 表达式（5 段）">
+          <FieldLabel label="Cron 表达式（5 段）" error={cronError}>
             <TextInput
               value={trig.cronExpr}
-              onChange={(e) => setTrig((p) => ({ ...p, cronExpr: e.target.value }))}
+              invalid={Boolean(cronError)}
+              onChange={(e) => {
+                setTrig((p) => ({ ...p, cronExpr: e.target.value }));
+                if (cronError) setCronError(null);
+              }}
               placeholder="0 9 * * 1-5"
               mono
             />

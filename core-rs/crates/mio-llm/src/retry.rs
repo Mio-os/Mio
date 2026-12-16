@@ -58,7 +58,7 @@ pub fn classify_retry(
     }
 
     match err {
-        LlmError::Cancelled => RetryDecision::Stop,
+        LlmError::Cancelled | LlmError::InvalidUrl(_) => RetryDecision::Stop,
         LlmError::Timeout(_) | LlmError::Connect(_) | LlmError::Network(_) => {
             RetryDecision::Retry(compute_backoff(retries_so_far, None, config))
         }
@@ -96,6 +96,7 @@ pub fn retry_reason(err: &LlmError) -> String {
             408 => "408 请求超时".to_string(),
             code => format!("服务端错误 {code}"),
         },
+        LlmError::InvalidUrl(_) => "Base URL 格式无效".to_string(),
         LlmError::Timeout(_) => "请求超时".to_string(),
         LlmError::Connect(_) => "无法连接服务器".to_string(),
         LlmError::Network(_) => "网络断开".to_string(),

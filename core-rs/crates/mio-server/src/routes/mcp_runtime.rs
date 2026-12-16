@@ -11,8 +11,23 @@ use mio_model::{
     McpCallAppToolResponseDto, McpGetPromptRequestDto, McpGetSkillRequestDto,
     McpListSkillsRequestDto, McpOAuthCallbackRequestDto, McpOAuthStartRequestDto,
     McpOAuthStartResponseDto, McpReadDirectoryRequestDto, McpReadResourceDto,
-    McpReadSkillFileRequestDto, McpServerActionDto,
+    McpReadSkillFileRequestDto, McpServer, McpServerActionDto, McpTransport,
 };
+
+fn validate_mcp_server_target(server: &McpServer) -> Result<(), String> {
+    match server.transport {
+        McpTransport::Http | McpTransport::Sse => {
+            mio_kernel::validate_http_url(&server.url, "MCP 服务 URL").map(|_| ())
+        }
+        McpTransport::Stdio => {
+            if server.command.trim().is_empty() {
+                Err("请填写 STDIO 启动命令".to_string())
+            } else {
+                Ok(())
+            }
+        }
+    }
+}
 use std::sync::Arc;
 
 pub fn mcp_runtime_routes() -> Router<Arc<AppState>> {
@@ -56,6 +71,9 @@ async fn mcp_list_tools(
     State(state): State<Arc<AppState>>,
     Json(body): Json<McpServerActionDto>,
 ) -> Response {
+    if let Err(msg) = validate_mcp_server_target(&body.server) {
+        return bad_request(msg);
+    }
     let sid = body.server.id.clone();
     match state.kernel.mcp_runtime().list_tools(&body.server).await {
         Ok(tools) => {
@@ -110,6 +128,9 @@ async fn mcp_read_resource(
     State(state): State<Arc<AppState>>,
     Json(body): Json<McpReadResourceDto>,
 ) -> Response {
+    if let Err(msg) = validate_mcp_server_target(&body.server) {
+        return bad_request(msg);
+    }
     match state
         .kernel
         .mcp_runtime()
@@ -129,6 +150,9 @@ async fn mcp_list_resources(
     State(state): State<Arc<AppState>>,
     Json(body): Json<McpServerActionDto>,
 ) -> Response {
+    if let Err(msg) = validate_mcp_server_target(&body.server) {
+        return bad_request(msg);
+    }
     match state.kernel.mcp_runtime().list_resources(&body.server).await {
         Ok(items) => Json(items).into_response(),
         Err(e) => (
@@ -143,6 +167,9 @@ async fn mcp_read_directory(
     State(state): State<Arc<AppState>>,
     Json(body): Json<McpReadDirectoryRequestDto>,
 ) -> Response {
+    if let Err(msg) = validate_mcp_server_target(&body.server) {
+        return bad_request(msg);
+    }
     match state
         .kernel
         .mcp_runtime()
@@ -162,6 +189,9 @@ async fn mcp_list_skills(
     State(state): State<Arc<AppState>>,
     Json(body): Json<McpListSkillsRequestDto>,
 ) -> Response {
+    if let Err(msg) = validate_mcp_server_target(&body.server) {
+        return bad_request(msg);
+    }
     match state
         .kernel
         .mcp_runtime()
@@ -186,6 +216,9 @@ async fn mcp_get_skill(
     State(state): State<Arc<AppState>>,
     Json(body): Json<McpGetSkillRequestDto>,
 ) -> Response {
+    if let Err(msg) = validate_mcp_server_target(&body.server) {
+        return bad_request(msg);
+    }
     match state
         .kernel
         .mcp_runtime()
@@ -205,6 +238,9 @@ async fn mcp_read_skill_file(
     State(state): State<Arc<AppState>>,
     Json(body): Json<McpReadSkillFileRequestDto>,
 ) -> Response {
+    if let Err(msg) = validate_mcp_server_target(&body.server) {
+        return bad_request(msg);
+    }
     match state
         .kernel
         .mcp_runtime()
@@ -224,6 +260,9 @@ async fn mcp_list_prompts(
     State(state): State<Arc<AppState>>,
     Json(body): Json<McpServerActionDto>,
 ) -> Response {
+    if let Err(msg) = validate_mcp_server_target(&body.server) {
+        return bad_request(msg);
+    }
     match state.kernel.mcp_runtime().list_prompts(&body.server).await {
         Ok(items) => Json(items).into_response(),
         Err(e) => (
@@ -238,6 +277,9 @@ async fn mcp_get_prompt(
     State(state): State<Arc<AppState>>,
     Json(body): Json<McpGetPromptRequestDto>,
 ) -> Response {
+    if let Err(msg) = validate_mcp_server_target(&body.server) {
+        return bad_request(msg);
+    }
     match state
         .kernel
         .mcp_runtime()
@@ -257,6 +299,9 @@ async fn mcp_call_app_tool(
     State(state): State<Arc<AppState>>,
     Json(body): Json<McpCallAppToolDto>,
 ) -> Response {
+    if let Err(msg) = validate_mcp_server_target(&body.server) {
+        return bad_request(msg);
+    }
     match state
         .kernel
         .mcp_runtime()
@@ -280,6 +325,9 @@ async fn mcp_oauth_start(
     State(state): State<Arc<AppState>>,
     Json(body): Json<McpOAuthStartRequestDto>,
 ) -> Response {
+    if let Err(msg) = mio_kernel::validate_http_url(&body.server.url, "MCP 服务 URL") {
+        return bad_request(msg);
+    }
     match state
         .kernel
         .mcp_runtime()

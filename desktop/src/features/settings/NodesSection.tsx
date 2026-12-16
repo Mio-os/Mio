@@ -22,6 +22,7 @@ import {
   StatusDot,
   TextInput,
 } from "@/designsystem";
+import { validateHttpUrl } from "@/shared";
 import { useChatStore } from "@/store/chatStore";
 import { LOCAL_SIDECAR_NODE_ID, useNodeStore } from "@/store/nodeStore";
 
@@ -64,7 +65,10 @@ export function NodesSection({ onConnect, createSignal }: NodesSectionProps) {
   const [deleteTarget, setDeleteTarget] = useState<SavedNodeProfile | null>(null);
   const [sidecarStatus, setSidecarStatus] = useState<SidecarStatus | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [urlError, setUrlError] = useState<string | null>(null);
   const lastSignalRef = useRef(createSignal);
+  const prevSavedNodeIdRef = useRef<string | null>(null);
   const shellCaps = useMemo(() => getShellCapabilities(), []);
   const nodeCaps = useMemo(() => splitDeclaredCapabilities(node.serverInfo), [node.serverInfo]);
 
@@ -77,7 +81,12 @@ export function NodesSection({ onConnect, createSignal }: NodesSectionProps) {
 
   useEffect(() => {
     if (createSignal > lastSignalRef.current) {
+      if (draft && node.nodes.some((n) => n.id === draft.id)) {
+        prevSavedNodeIdRef.current = draft.id;
+      }
       setNotice(null);
+      setFormError(null);
+      setUrlError(null);
       setDraft({
         id: `node-${Date.now()}`,
         name: `节点 ${node.nodes.length + 1}`,
@@ -101,8 +110,29 @@ export function NodesSection({ onConnect, createSignal }: NodesSectionProps) {
     draft && draft.id === node.activeNodeId && node.status === "connected",
   );
 
+  function handleCancelDraft() {
+    setFormError(null);
+    setUrlError(null);
+    setNotice(null);
+    const prev =
+      (prevSavedNodeIdRef.current && node.nodes.find((n) => n.id === prevSavedNodeIdRef.current)) ||
+      node.nodes.find((n) => n.id === node.activeNodeId) ||
+      node.nodes[0] ||
+      null;
+    setDraft(prev ? { ...prev } : null);
+  }
+
   function handleSave(andConnect: boolean) {
     if (!draft) return;
+    const err = validateHttpUrl(draft.baseUrl, "服务地址");
+    if (err) {
+      setUrlError(err);
+      setFormError(err);
+      setNotice(null);
+      return;
+    }
+    setUrlError(null);
+    setFormError(null);
     const saved: SavedNodeProfile = {
       id: draft.id,
       name: draft.name.trim() || "未命名节点",
@@ -238,7 +268,7 @@ export function NodesSection({ onConnect, createSignal }: NodesSectionProps) {
         </div>
       </EntityCard>
 
-      <StatusBanner error={node.error} notice={notice} />
+      <StatusBanner error={formError ?? node.error} notice={notice} />
 
       <MasterDetailLayout
         listTitle={`已保存节点（${node.nodes.length}）`}
@@ -254,6 +284,8 @@ export function NodesSection({ onConnect, createSignal }: NodesSectionProps) {
               active={selected}
               onClick={() => {
                 setNotice(null);
+                setFormError(null);
+                setUrlError(null);
                 setDraft({ ...item });
               }}
               leading={<EntityIcon name={item.name} size={32} accent={live} />}
@@ -289,10 +321,15 @@ export function NodesSection({ onConnect, createSignal }: NodesSectionProps) {
                 />
               </FieldLabel>
 
-              <FieldLabel label="服务地址">
+              <FieldLabel label="服务地址" error={urlError}>
                 <TextInput
                   value={draft.baseUrl}
-                  onChange={(e) => setDraft({ ...draft, baseUrl: e.target.value })}
+                  invalid={Boolean(urlError)}
+                  onChange={(e) => {
+                    setDraft({ ...draft, baseUrl: e.target.value });
+                    if (urlError) setUrlError(null);
+                    if (formError) setFormError(null);
+                  }}
                   placeholder="http://127.0.0.1:8765"
                   mono
                 />
@@ -309,6 +346,11 @@ export function NodesSection({ onConnect, createSignal }: NodesSectionProps) {
               </FieldLabel>
 
               <div className="flex flex-wrap justify-end gap-2 border-t border-[var(--mio-border)]/60 pt-3">
+                {!isSavedNode && (
+                  <Button onClick={handleCancelDraft} variant="secondary">
+                    取消
+                  </Button>
+                )}
                 <Button onClick={() => handleSave(false)} variant="secondary">
                   仅保存
                 </Button>

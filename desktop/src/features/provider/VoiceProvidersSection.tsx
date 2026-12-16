@@ -15,7 +15,7 @@ import {
   TextInput,
   Select,
 } from "@/designsystem";
-import { DisconnectedCard } from "@/shared";
+import { DisconnectedCard, validateOptionalHttpUrl } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 import { useScopeRevision } from "@/store/pageCacheStore";
 
@@ -67,6 +67,7 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const lastSignalRef = useRef(createSignal);
+  const prevSavedIdRef = useRef<string | null>(null);
   const draftRef = useRef(draft);
   draftRef.current = draft;
   const allVoicesRef = useRef(allVoices);
@@ -133,6 +134,9 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
 
   useEffect(() => {
     if (createSignal > lastSignalRef.current) {
+      if (draftRef.current && allVoicesRef.current.some((v) => v.id === draftRef.current?.id)) {
+        prevSavedIdRef.current = draftRef.current.id;
+      }
       setError(null);
       setNotice(null);
       openDraft({
@@ -176,12 +180,35 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
     }
   }
 
+  function handleCancelDraft() {
+    setError(null);
+    setNotice(null);
+    const prev =
+      (prevSavedIdRef.current && scopedVoices.find((v) => v.id === prevSavedIdRef.current)) ||
+      scopedVoices[0] ||
+      null;
+    openDraft(prev ? { ...prev } : null);
+  }
+
   function handleSave() {
     if (!draft) return;
+    const trimmedName = draft.name.trim();
+    if (!trimmedName) {
+      setError("请填写语音渠道名称");
+      setNotice(null);
+      return;
+    }
+    const urlErr = validateOptionalHttpUrl(draft.baseUrl, "Base URL");
+    if (urlErr) {
+      setError(urlErr);
+      setNotice(null);
+      return;
+    }
     const cleaned: VoiceProfile = {
       ...draft,
       kind: targetVoiceKind,
-      name: draft.name.trim() || draft.model.trim() || draft.protocol,
+      name: trimmedName,
+      baseUrl: draft.baseUrl.trim(),
     };
     const exists = allVoices.some((v) => v.id === cleaned.id);
     const merged = exists
@@ -259,7 +286,14 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
 
   return (
     <div className="flex flex-col gap-3.5">
-      <StatusBanner error={error} notice={notice} />
+      <StatusBanner
+        error={error}
+        notice={notice}
+        onDismiss={() => {
+          setError(null);
+          setNotice(null);
+        }}
+      />
 
       <MasterDetailLayout
         listTitle={`${targetVoiceKind === "ASR" ? "ASR 渠道" : "TTS 渠道"}（${scopedVoices.length}）`}
@@ -521,11 +555,12 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
               )}
 
               <div className="flex justify-end gap-2 border-t border-[var(--mio-border)]/60 pt-3">
-                <Button
-                  disabled={busy}
-                  onClick={handleSave}
-                  variant="primary"
-                >
+                {!isSaved && (
+                  <Button disabled={busy} onClick={handleCancelDraft} variant="secondary">
+                    取消
+                  </Button>
+                )}
+                <Button disabled={busy || !draft.name.trim()} onClick={handleSave} variant="primary">
                   保存语音渠道
                 </Button>
               </div>

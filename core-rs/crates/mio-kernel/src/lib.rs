@@ -49,6 +49,7 @@ pub use context_view_tools::{ContextViewStore, ToolOutputSpillStore};
 pub use creation::{CreationService, CreationTaskDto};
 pub use creation_profiles::CreationProfileStore;
 pub use job_goal_tools::{GoalStore, SessionGoal};
+pub use kernel_sessions::{derive_session_title_from_parts, is_default_session_title};
 pub use knowledge_ops::{KnowledgeImportError, KnowledgePipeline};
 pub use mcp_runtime::McpRuntimeManager;
 pub use media::{parse_single_byte_range, MediaStore};
@@ -58,6 +59,9 @@ pub use node_stores::{
     list_bundled_skills, read_bundled_skill, AttachmentDocumentStore, ToolSettingsStore,
     UserProfileStore,
 };
+pub use mio_knowledge::{validate_knowledge_base, validate_memory_file_name, KnowledgeError};
+pub use mio_llm::{validate_http_url, validate_optional_http_url};
+pub use mio_prompt::validate_regex_pattern;
 pub use runner::{now_epoch_ms, ActiveReplyState, ChatTurnRunner, TurnOutcome, TurnSpec};
 pub use subagent::{SubagentManager, MAX_SUBAGENT_DEPTH};
 
@@ -274,6 +278,7 @@ impl AgentKernel {
                         last_byte_at: wire.last_byte_at,
                         cancel_source: None,
                         run_id: None,
+                        session_id: None,
                         duration_ms: Some(dur_ms),
                         error: err.map(ToString::to_string),
                     },

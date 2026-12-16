@@ -471,12 +471,9 @@ impl McpRuntimeManager {
         server: &McpServer,
         www_authenticate: Option<&str>,
     ) -> Result<String, String> {
-        let base = server.url.trim();
-        if base.is_empty() {
-            return Err("MCP OAuth 需要有效的 HTTP 服务器 URL".to_string());
-        }
+        let base = mio_llm::validate_http_url(&server.url, "MCP 服务 URL")?;
         self.prune_expired_pending_oauth();
-        let meta = discover_metadata(&self.http, base, www_authenticate).await?;
+        let meta = discover_metadata(&self.http, &base, www_authenticate).await?;
         let client_id = if let Some(ref reg_url) = meta.registration_endpoint {
             register_client(&self.http, reg_url).await?
         } else {

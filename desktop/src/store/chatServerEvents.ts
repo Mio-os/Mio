@@ -2,7 +2,11 @@ import type { MioBackendClient } from "@/api/mioClient";
 import { applyPartPatches } from "@/api/partPatch";
 import { useCreationStore } from "@/features/creation/creationStore";
 import type { ChatState } from "./chatStateTypes";
-import { mergeCommittedMessage, shouldClearLiveReplyOnCommit } from "./chatTimelineMerge";
+import {
+  mergeCommittedMessage,
+  reconcileServerTimeline,
+  shouldClearLiveReplyOnCommit,
+} from "./chatTimelineMerge";
 import { useObserverStore } from "./observerStore";
 import { usePageCacheStore } from "./pageCacheStore";
 import type {
@@ -157,6 +161,27 @@ function clearSessionInteractions(state: ChatState, sid: string): Partial<ChatSt
   };
 }
 
+function reconcileOptimisticIfNeeded(
+  set: SetState,
+  get: () => ChatState,
+  client: MioBackendClient | null,
+  sid: string,
+  isStale: () => boolean,
+) {
+  if (!client || get().activeSessionId !== sid) return;
+  if (!get().messages.some((m) => m.id.startsWith("optimistic-"))) return;
+  client
+    .getTimeline(sid)
+    .then((tl) => {
+      if (isStale() || get().activeSessionId !== sid) return;
+      set((s) => {
+        const rec = reconcileServerTimeline(s.messages, s.versions, tl.messages, tl.versions);
+        return rec.reconciled ? { messages: rec.messages, versions: rec.versions } : {};
+      });
+    })
+    .catch(() => {});
+}
+
 /** 统一 SSE 事件投影器：将服务端推送的运行态、流式分片、子代理审批、待办队列与失效信号投影回聊天 Store。 */
 export function dispatchServerEvent(
   set: SetState,
@@ -299,6 +324,7 @@ export function dispatchServerEvent(
           ...(isCurrent ? { activeRunId: null, liveStats: null } : {}),
         };
       });
+      reconcileOptimisticIfNeeded(set, get, client, sid, isStale);
       break;
     }
     case "display_failed": {
@@ -382,6 +408,7 @@ export function dispatchServerEvent(
             : {}),
         };
       });
+      reconcileOptimisticIfNeeded(set, get, client, sid, isStale);
       break;
     }
     case "live_state": {
@@ -468,6 +495,9 @@ export function dispatchServerEvent(
                 : s.liveReply,
             };
           });
+          if (committed.role !== "User") {
+            reconcileOptimisticIfNeeded(set, get, client, activeSid, isStale);
+          }
         } else if (client) {
           client
             .getTimeline(activeSid)

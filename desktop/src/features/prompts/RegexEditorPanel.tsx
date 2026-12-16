@@ -11,6 +11,7 @@ import {
   TextArea,
   TextInput,
 } from "@/designsystem";
+import { validateRegexPattern } from "@/shared";
 
 const PLACEMENT_OPTIONS: { value: RegexPlacement; label: string }[] = [
   { value: "USER_INPUT", label: "用户输入" },
@@ -23,6 +24,8 @@ interface RegexEditorPanelProps {
   isNew: boolean;
   groups: RegexGroupWithCount[];
   onSave: (next: RegexScript) => Promise<void>;
+  onError?: (msg: string | null) => void;
+  onCancel?: () => void;
   onRequestDelete?: () => void;
 }
 
@@ -35,6 +38,8 @@ export function RegexEditorPanel({
   isNew,
   groups,
   onSave,
+  onError,
+  onCancel,
   onRequestDelete,
 }: RegexEditorPanelProps) {
   const [draft, setDraft] = useState<RegexScript>({
@@ -43,6 +48,7 @@ export function RegexEditorPanel({
     trimStrings: [...script.trimStrings],
   });
   const [trimText, setTrimText] = useState((script.trimStrings ?? []).join("\n"));
+  const [regexError, setRegexError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -52,6 +58,7 @@ export function RegexEditorPanel({
       trimStrings: [...script.trimStrings],
     });
     setTrimText((script.trimStrings ?? []).join("\n"));
+    setRegexError(null);
   }, [script]);
 
   function togglePlacement(p: RegexPlacement) {
@@ -61,7 +68,18 @@ export function RegexEditorPanel({
   }
 
   async function handleSubmit() {
-    if (!draft.name.trim() || !draft.findRegex.trim()) return;
+    if (!draft.name.trim()) {
+      onError?.("请填写显示正则名称");
+      return;
+    }
+    const patternErr = validateRegexPattern(draft.findRegex);
+    if (patternErr) {
+      setRegexError(patternErr);
+      onError?.(patternErr);
+      return;
+    }
+    setRegexError(null);
+    onError?.(null);
     setSaving(true);
     try {
       const trimStrings = trimText
@@ -123,10 +141,14 @@ export function RegexEditorPanel({
         </FieldLabel>
       </div>
 
-      <FieldLabel label="查找正则">
+      <FieldLabel label="查找正则" error={regexError}>
         <TextInput
           value={draft.findRegex}
-          onChange={(e) => setDraft({ ...draft, findRegex: e.target.value })}
+          invalid={Boolean(regexError)}
+          onChange={(e) => {
+            setDraft({ ...draft, findRegex: e.target.value });
+            if (regexError) setRegexError(null);
+          }}
           placeholder="/pattern/g"
           mono
         />
@@ -206,6 +228,11 @@ export function RegexEditorPanel({
       </div>
 
       <div className="flex justify-end gap-2 border-t border-[var(--mio-border)]/60 pt-3">
+        {isNew && onCancel && (
+          <Button disabled={saving} onClick={onCancel} variant="secondary">
+            取消
+          </Button>
+        )}
         <Button
           disabled={saving || !draft.name.trim() || !draft.findRegex.trim()}
           onClick={() => void handleSubmit()}

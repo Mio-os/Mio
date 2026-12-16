@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { RegexGroupWithCount, RegexScript, TavernPreset } from "@/api/configTypes";
 import {
   AppIcons,
@@ -13,7 +13,7 @@ import {
   TextInput,
   type SegmentedOption,
 } from "@/designsystem";
-import { DisconnectedCard } from "@/shared";
+import { DisconnectedCard, validateRegexPattern } from "@/shared";
 import { useNavStore } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { useScopeRevision } from "@/store/pageCacheStore";
@@ -53,6 +53,7 @@ export function PromptsSection({
   const client = useNodeStore((s) => s.client);
   const scopeRev = useScopeRevision("presets", "regex");
   const initialSubTab = useNavStore((s) => s.settingsSubTab);
+  const setSettingsSection = useNavStore((s) => s.setSettingsSection);
   const [innerTab, setInnerTab] = useState<PromptsTab>(() =>
     fixedMode ?? (initialSubTab === "regex" ? "regex" : "presets"),
   );
@@ -83,9 +84,8 @@ export function PromptsSection({
     }
   }, [fixedMode, initialSubTab]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     onCreateLabelChange?.(tab === "presets" ? "新建提示预设" : "新建显示正则");
-    return () => onCreateLabelChange?.(null);
   }, [tab, onCreateLabelChange]);
 
   async function reload(preferPresetId?: string | null, preferRegexId?: string | null) {
@@ -112,12 +112,12 @@ export function PromptsSection({
 
   useEffect(() => {
     if (!client) return;
-    reload(null, null).catch((e) => setError(String(e)));
+    reload(null, null).catch((e) => setError(e instanceof Error ? e.message : String(e)));
   }, [client]);
 
   useEffect(() => {
     if (!client || scopeRev === 0) return;
-    reload().catch((e) => setError(String(e)));
+    reload().catch((e) => setError(e instanceof Error ? e.message : String(e)));
   }, [scopeRev]);
 
   useEffect(() => {
@@ -194,9 +194,20 @@ export function PromptsSection({
 
   async function handleSaveRegex(next: RegexScript) {
     if (!client) return;
+    const patternErr = validateRegexPattern(next.findRegex);
+    if (patternErr) {
+      setError(patternErr);
+      setNotice(null);
+      return;
+    }
+    setError(null);
+    setNotice(null);
     try {
       const wasNew = editingRegex?.isNew ?? false;
-      await client.upsertRegexScript(next);
+      await client.upsertRegexScript({
+        ...next,
+        groupId: next.groupId?.trim() ? next.groupId.trim() : null,
+      });
       await reload(undefined, next.id);
       setNotice(wasNew ? "正则脚本已添加" : "正则脚本已保存");
     } catch (e) {
@@ -207,9 +218,23 @@ export function PromptsSection({
   return (
     <div className="flex flex-col gap-4">
       {!fixedMode && (
-        <SettingsSubTabs value={tab} options={PROMPT_TABS} onChange={setInnerTab} />
+        <SettingsSubTabs
+          value={tab}
+          options={PROMPT_TABS}
+          onChange={(next) => {
+            setInnerTab(next);
+            setSettingsSection("prompts", next);
+          }}
+        />
       )}
-      <StatusBanner error={error} notice={notice} />
+      <StatusBanner
+        error={error}
+        notice={notice}
+        onDismiss={() => {
+          setError(null);
+          setNotice(null);
+        }}
+      />
 
       {tab === "presets" ? (
         <MasterDetailLayout
@@ -401,6 +426,16 @@ export function PromptsSection({
                   isNew={editingRegex.isNew}
                   groups={regexGroups}
                   onSave={handleSaveRegex}
+                  onError={(msg) => {
+                    setError(msg);
+                    if (msg) setNotice(null);
+                  }}
+                  onCancel={() => {
+                    setError(null);
+                    setNotice(null);
+                    const fallback = filteredRegexes[0] ?? regexes[0] ?? null;
+                    setEditingRegex(fallback ? { isNew: false, script: fallback } : null);
+                  }}
                   onRequestDelete={() => setDeleteRegexTarget(editingRegex.script)}
                 />
               )

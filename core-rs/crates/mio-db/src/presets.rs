@@ -255,9 +255,8 @@ pub fn get_regex_script(conn: &Connection, id: &str) -> Result<Option<RegexScrip
 
 pub fn upsert_regex_script(conn: &Connection, script: &RegexScript) -> Result<(), DbError> {
     let now = now_ms();
-    // 1:1 对齐 JVM RegexRepositoryImpl.groupFor：
     // 角色私有正则自动归入/创建 assistant-regex:{ownerId}（「私有正则」）；
-    // 全局正则未指定 groupId 时自动归入 builtin-regex-shared（「未分类」），避免丢失归属或游离于组外。
+    // 全局正则未指定 groupId 时直接落 NULL（保持唯一「未分组」语义，绝不自动新建实体「未分类」分组）。
     let resolved_group_id: Option<String> = if let Some(owner_id) = script
         .owner_assistant_id
         .as_deref()
@@ -283,21 +282,13 @@ pub fn upsert_regex_script(conn: &Connection, script: &RegexScript) -> Result<()
                 Some(gid)
             }
         }
-    } else if let Some(gid) = script
-        .group_id
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        Some(gid.to_string())
     } else {
-        let gid = "builtin-regex-shared";
-        conn.execute(
-            "INSERT OR IGNORE INTO regex_groups (id, name, owner_assistant_id, created_at, updated_at)
-             VALUES (?1, ?2, NULL, ?3, ?3)",
-            params![gid, "未分类", now],
-        )?;
-        Some(gid.to_string())
+        script
+            .group_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned)
     };
     let trim_json = serde_json::to_string(&script.trim_strings).unwrap_or_else(|_| "[]".into());
     let placement_codes: Vec<i32> = script.placement.iter().map(|p| p.code()).collect();

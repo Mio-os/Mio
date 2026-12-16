@@ -117,11 +117,17 @@ select.mio-field option {
   }
 }
 
-/* 居中弹窗遮罩（走语义遮罩变量，杜绝硬编码 bg-black 与内联 backdrop-blur） */
+/* 居中弹窗遮罩（走语义遮罩变量，增强模糊度防底层文字透视干扰阅读） */
 .mio-modal-backdrop {
   background: var(--mio-scrim);
-  backdrop-filter: blur(3px);
-  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+/* 居中弹窗高不透明度内容表面（压过 float 默认半透明底色，确保长文本与元数据表清晰无叠影） */
+.mio-slot-float.mio-modal-surface {
+  background-color: color-mix(in srgb, var(--mio-surface) 96%, transparent);
+  background-image: none;
 }
 
 /* 浮层柔和入场动画（纯位移淡入，无生硬放大弹跳） */

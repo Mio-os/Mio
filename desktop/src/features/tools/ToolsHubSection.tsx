@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { hasNodeCapability } from "@/api/capabilities";
 import type { ToolCatalogItem } from "@/api/configTypes";
 import { AppIcons, SettingsSubTabs, StatusBanner, type SegmentedOption } from "@/designsystem";
@@ -37,6 +37,7 @@ export function ToolsHubSection({
   const client = useNodeStore((s) => s.client);
   const serverInfo = useNodeStore((s) => s.serverInfo);
   const initialSubTab = useNavStore((s) => s.settingsSubTab);
+  const setSettingsSection = useNavStore((s) => s.setSettingsSection);
   const [catalog, setCatalog] = useState<ToolCatalogItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const catalogRev = useScopeRevision("tool_catalog", "tools", "mcp", "mcp_runtime", "plugins", "web_search");
@@ -73,9 +74,8 @@ export function ToolsHubSection({
     }
   }, [visibleTabs, tab]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     onCreateLabelChange?.(CREATE_LABEL_BY_TAB[tab]);
-    return () => onCreateLabelChange?.(null);
   }, [tab, onCreateLabelChange]);
 
   const reloadCatalog = useCallback(async () => {
@@ -97,7 +97,14 @@ export function ToolsHubSection({
 
   return (
     <div className="flex flex-col gap-4">
-      <SettingsSubTabs value={tab} options={visibleTabs} onChange={setTab} />
+      <SettingsSubTabs
+        value={tab}
+        options={visibleTabs}
+        onChange={(next) => {
+          setTab(next);
+          setSettingsSection("tools", next);
+        }}
+      />
       <StatusBanner error={error} />
 
       {tab === "local" && (

@@ -305,7 +305,20 @@ async fn full_api_core_assets_and_sessions_on_fresh_db() {
     assert_eq!(st, StatusCode::OK);
     let (st, rx_glob_got) = srv.get("/api/v1/regex/rx-glob").await;
     assert_eq!(st, StatusCode::OK);
-    assert_eq!(rx_glob_got["groupId"], "builtin-regex-shared");
+    assert!(
+        rx_glob_got["groupId"].is_null(),
+        "global ungrouped regex must persist groupId=null without auto-creating '未分类'"
+    );
+    let (st, rg_after) = srv.get("/api/v1/regex-groups").await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(
+        !rg_after
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|g| g["id"] == "builtin-regex-shared" || g["name"] == "未分类"),
+        "must not auto-create builtin-regex-shared / 未分类 group"
+    );
 
     let (st, rx_list) = srv.get("/api/v1/regex").await;
     assert_eq!(st, StatusCode::OK);
