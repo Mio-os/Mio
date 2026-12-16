@@ -20,6 +20,7 @@ interface UserMessageBubbleProps {
   copyableText: string;
   copied: boolean;
   isOptimistic: boolean;
+  hasDownstreamMessages?: boolean;
   sessionBusy: boolean;
   timeLabel: string | null;
   showUserAvatar: boolean;
@@ -27,6 +28,7 @@ interface UserMessageBubbleProps {
   userName?: string;
   userAvatarUrl?: string | null;
   onCopy: () => void;
+  onRequestRegenerate?: () => void;
   onEditMessage?: (messageId: string, text: string) => Promise<boolean>;
   onRequestReset?: () => void;
   onRequestDelete?: () => void;
@@ -40,6 +42,7 @@ export function UserMessageBubble({
   copyableText,
   copied,
   isOptimistic,
+  hasDownstreamMessages = false,
   sessionBusy,
   timeLabel,
   showUserAvatar,
@@ -47,6 +50,7 @@ export function UserMessageBubble({
   userName,
   userAvatarUrl = null,
   onCopy,
+  onRequestRegenerate,
   onEditMessage,
   onRequestReset,
   onRequestDelete,
@@ -74,6 +78,10 @@ export function UserMessageBubble({
       setSavingEdit(false);
     }
   }
+
+  const alwaysShowActions = Boolean(
+    !hasDownstreamMessages && !isOptimistic && !sessionBusy && onRequestRegenerate,
+  );
 
   return (
     <div className="group flex flex-col items-end gap-1 py-2.5">
@@ -167,7 +175,13 @@ export function UserMessageBubble({
           </span>
         )}
         {!editing && (
-          <div className="flex items-center gap-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100">
+          <div
+            className={`flex items-center gap-0.5 ${
+              alwaysShowActions
+                ? "opacity-100"
+                : "opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100"
+            }`}
+          >
             {copyableText && (
               <IconButton label="复制" size="sm" onClick={onCopy}>
                 {copied ? (
@@ -175,6 +189,11 @@ export function UserMessageBubble({
                 ) : (
                   <AppIcons.Copy className="h-3.5 w-3.5" />
                 )}
+              </IconButton>
+            )}
+            {onRequestRegenerate && !isOptimistic && !sessionBusy && (
+              <IconButton label="重新生成" size="sm" onClick={onRequestRegenerate}>
+                <AppIcons.Regenerate className="h-3.5 w-3.5" />
               </IconButton>
             )}
             {onEditMessage && !isOptimistic && !sessionBusy && plain && (

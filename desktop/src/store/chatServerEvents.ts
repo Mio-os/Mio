@@ -45,7 +45,7 @@ import type {
 } from "@/api/types";
 
 export { applySnapshotPatch, clearSessionInteractions };
-export type { ChatState, LiveReplyOverlay } from "./chatStateTypes";
+export type { BannerErrorRetry, ChatState, LiveReplyOverlay } from "./chatStateTypes";
 
 export function makeClientId(prefix: string): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -72,6 +72,8 @@ function isTrackedInteractionSession(state: ChatState, sid: string): boolean {
 type SetState = (
   partial: Partial<ChatState> | ((state: ChatState) => Partial<ChatState>),
 ) => void;
+
+let timelineFetchSeq = 0;
 
 function reconcileOptimisticIfNeeded(
   set: SetState,
@@ -139,7 +141,7 @@ export function dispatchServerEvent(
                   replacingMessageId: keepReplacing,
                 }
               : s.liveReply,
-          ...(s.activeSessionId === sid ? { liveStats: null } : {}),
+          ...(s.activeSessionId === sid ? { liveStats: null, bannerErrorRetry: null } : {}),
         };
       });
       break;
@@ -270,7 +272,9 @@ export function dispatchServerEvent(
       }
       set((s) => ({
         ...clearSessionStreamingPatch(s, sid),
-        ...(s.activeSessionId === sid ? { bannerError: msg } : {}),
+        ...(s.activeSessionId === sid
+          ? { bannerError: msg, bannerErrorRetry: { sessionId: sid, error: msg } }
+          : {}),
       }));
       reconcileOptimisticIfNeeded(set, get, client, sid, isStale);
       reconcilePendingQueueOnTerminal(set, get, client, sid, isStale);
@@ -332,10 +336,18 @@ export function dispatchServerEvent(
       }
       set((s) => {
         const isCurrent = s.activeSessionId === sid;
+        if (kind === "FAILED") {
+          return {
+            ...clearSessionStreamingPatch(s, sid),
+            ...(isCurrent && termMsg && !s.bannerError
+              ? { bannerError: termMsg, bannerErrorRetry: { sessionId: sid, error: termMsg } }
+              : {}),
+          };
+        }
         return {
           ...clearSessionStreamingPatch(s, sid),
-          ...(isCurrent && kind === "FAILED" && termMsg && !s.bannerError
-            ? { bannerError: termMsg }
+          ...(isCurrent || s.bannerErrorRetry?.sessionId === sid
+            ? { bannerErrorRetry: null }
             : {}),
         };
       });
@@ -408,6 +420,7 @@ export function dispatchServerEvent(
         pageCache.markSessionLogsStale(activeSid);
         const committed = ev.message as ChatMessage | null | undefined;
         if (committed && committed.id && targetId === activeSid) {
+          timelineFetchSeq += 1;
           let clearedLive = false;
           const evReplyId = ev.replyId ? String(ev.replyId) : null;
           set((s) => {
@@ -445,10 +458,15 @@ export function dispatchServerEvent(
             reconcileOptimisticIfNeeded(set, get, client, activeSid, isStale);
           }
         } else if (client) {
+          const fetchSeq = ++timelineFetchSeq;
           client
             .getTimeline(activeSid)
             .then((tl) => {
-              if (!isStale() && get().activeSessionId === activeSid) {
+              if (
+                !isStale() &&
+                get().activeSessionId === activeSid &&
+                timelineFetchSeq === fetchSeq
+              ) {
                 set({ messages: tl.messages, versions: tl.versions });
               }
             })

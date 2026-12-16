@@ -30,6 +30,11 @@ export interface LiveReplyOverlay {
   replacingMessageId?: string | null;
 }
 
+export interface BannerErrorRetry {
+  sessionId: string;
+  error: string;
+}
+
 export interface ChatState {
   workspaces: Workspace[];
   activeWorkspaceId: string | null;
@@ -63,6 +68,7 @@ export interface ChatState {
   backgroundRevision: number;
   loadingTimeline: boolean;
   bannerError: string | null;
+  bannerErrorRetry: BannerErrorRetry | null;
 
   sidebarOpen: boolean;
   inspectorOpen: boolean;
