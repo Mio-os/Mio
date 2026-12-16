@@ -589,6 +589,7 @@ pub(crate) fn attach_hook_observer(
     hooks: &AgentHookBus,
     events_tx: broadcast::Sender<ServerEvent>,
     trace: SessionTraceStore,
+    deleting_sessions: Arc<std::sync::Mutex<std::collections::HashSet<String>>>,
 ) {
     hooks.set_observer(Arc::new(move |hook_id, event, verdict, duration_ms| {
         if hook_id == "unified-signal-bridge" {
@@ -611,18 +612,24 @@ pub(crate) fn attach_hook_observer(
             detail: detail.clone(),
             run_id: rid.clone(),
         });
-        trace.record_event_async(
-            sid.clone(),
-            "hook/run",
-            serde_json::json!({
-                "hookId": hook_id,
-                "event": ev_name,
-                "outcome": outcome,
-                "durationMs": duration_ms,
-                "detail": detail,
-                "runId": rid,
-            }),
-        );
+        let is_deleting = deleting_sessions
+            .lock()
+            .ok()
+            .is_some_and(|g| g.contains(&sid));
+        if !matches!(event, HookEvent::SessionDeleted { .. }) && !is_deleting {
+            trace.record_event_async(
+                sid.clone(),
+                "hook/run",
+                serde_json::json!({
+                    "hookId": hook_id,
+                    "event": ev_name,
+                    "outcome": outcome,
+                    "durationMs": duration_ms,
+                    "detail": detail,
+                    "runId": rid,
+                }),
+            );
+        }
         let from_mod = if ev_name.starts_with("tool_") {
             mio_model::flow_modules::TOOLS
         } else {

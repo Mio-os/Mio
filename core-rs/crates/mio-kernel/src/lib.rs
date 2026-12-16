@@ -80,7 +80,7 @@ use mio_tools::{
     ToolDescriptionStore, ToolRegistry, ToolRevealRegistry, WebSearchStore, WebSearchTool,
     WorkEnvStore, WorkspaceStore,
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use tokio::sync::{broadcast, mpsc, Mutex as AsyncMutex};
@@ -99,6 +99,7 @@ pub struct AgentKernel {
     events_tx: broadcast::Sender<ServerEvent>,
     runs: Arc<Mutex<HashMap<String, RunViewDto>>>,
     sessions: Arc<AsyncMutex<HashMap<String, mpsc::Sender<SessionCommand>>>>,
+    deleting_sessions: Arc<Mutex<HashSet<String>>>,
     processes: Arc<ProcessManager>,
     interactions: Arc<InteractionHub>,
     tools: Arc<ToolRegistry>,
@@ -369,6 +370,7 @@ impl AgentKernel {
         );
         let runs = Arc::new(Mutex::new(HashMap::new()));
         let sessions = Arc::new(AsyncMutex::new(HashMap::new()));
+        let deleting_sessions = Arc::new(Mutex::new(HashSet::new()));
         let tool_reveal = ToolRevealRegistry::new();
         let context_views = ContextViewStore::new();
         let tool_spills = ToolOutputSpillStore::open(&data_dir);
@@ -393,7 +395,12 @@ impl AgentKernel {
             processes.clone(),
             plugin_runtime.workspace_hooks.clone(),
         )));
-        plugin_bridge::attach_hook_observer(&hooks, events_tx.clone(), trace.clone());
+        plugin_bridge::attach_hook_observer(
+            &hooks,
+            events_tx.clone(),
+            trace.clone(),
+            deleting_sessions.clone(),
+        );
 
         let mut registry = mio_tools::build_default_registry_with_platform(
             processes.clone(),
@@ -557,6 +564,7 @@ impl AgentKernel {
             let u_events = events_tx.clone();
             let u_runs = runs.clone();
             let u_sessions = sessions.clone();
+            let u_deleting = deleting_sessions.clone();
             let u_procs = processes.clone();
             let u_inter = interactions.clone();
             let u_reveal = tool_reveal.clone();
@@ -603,6 +611,7 @@ impl AgentKernel {
                     events_tx: u_events.clone(),
                     runs: u_runs.clone(),
                     sessions: u_sessions.clone(),
+                    deleting_sessions: u_deleting.clone(),
                     processes: u_procs.clone(),
                     interactions: u_inter.clone(),
                     tools,
@@ -664,6 +673,7 @@ impl AgentKernel {
             events_tx,
             runs,
             sessions,
+            deleting_sessions,
             processes,
             interactions,
             tools,
@@ -718,6 +728,11 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(reply_rx.await.unwrap(), "actor:s-1:alive");
-        let _ = tx.send(SessionCommand::Shutdown).await;
+        let _ = tx
+            .send(SessionCommand::Shutdown {
+                discard_partial: false,
+                reply: None,
+            })
+            .await;
     }
 }
